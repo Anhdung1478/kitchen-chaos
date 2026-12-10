@@ -12,3 +12,4 @@ export * from "./scene/index.js";
 export * from "./chefs/index.js";
 export * from "./cookware/index.js";
 export * from "./overlays/index.js";
+export * from "./fx/index.js";
