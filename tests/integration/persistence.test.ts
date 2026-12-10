@@ -8,6 +8,7 @@ import {
   type SettingsDto,
 } from "../../packages/shared/src";
 import { getTestPrisma, resetDatabase } from "./helpers/db";
+import { createConsoleLogger } from "../../apps/server/src/util/logger";
 import { startTestServer, type TestServer } from "./helpers/testServer";
 import { seedUser } from "./helpers/users";
 
@@ -371,6 +372,7 @@ describe("profile and settings", () => {
   it("keeps both fields of two parallel patches", async () => {
     const s = await start();
     const { cookie } = await seedUser(s);
+    const update = vi.spyOn(s.prisma.playerProfile, "update");
     const [one, two] = await Promise.all([
       request(s.url)
         .patch("/api/profile")
@@ -384,6 +386,11 @@ describe("profile and settings", () => {
         .send({ chefId: "peach" }),
     ]);
     expect([one.status, two.status]).toEqual([200, 200]);
+    // Each statement carries only its own column: no read-modify-write that could undo the other.
+    const written = update.mock.calls.map((call) => Object.keys(call[0].data as object));
+    expect(written).toHaveLength(2);
+    expect(written).toContainEqual(["displayName"]);
+    expect(written).toContainEqual(["chefId"]);
     const res = await request(s.url).get("/api/profile").set("Cookie", cookie);
     expect(res.body.profile.displayName).toBe("Parallel");
     expect(res.body.profile.chefId).toBe("peach");
@@ -417,5 +424,107 @@ describe("profile and settings", () => {
       expect(ApiErrorSchema.parse(res.body).error.code).toBe("internal_error");
       expect(JSON.stringify(res.body)).not.toContain(secret);
     }
+  });
+
+  it("keeps database messages, display names and settings out of the logs", async () => {
+    const lines: string[] = [];
+    server = await startTestServer({
+      logger: createConsoleLogger({ includeStack: true, sink: (_l, line) => lines.push(line) }),
+    });
+    const s = server;
+    const { cookie } = await seedUser(s);
+    const canary = "CANARY_NAME_7731 CANARYVALUE9942";
+    const failure = (): Error => Object.assign(new Error(`bad query ${canary}`), { code: "P1001" });
+    vi.spyOn(s.prisma.playerProfile, "update").mockRejectedValue(failure());
+    vi.spyOn(s.prisma.playerSettings, "findUnique").mockRejectedValue(failure());
+    vi.spyOn(s.prisma.playerSettings, "upsert").mockRejectedValue(failure());
+    vi.spyOn(s.prisma, "$transaction").mockRejectedValue(failure());
+    const calls = [
+      request(s.url)
+        .patch("/api/profile")
+        .set("Cookie", cookie)
+        .set("Origin", s.origin)
+        .send({ displayName: "CANARY_NAME_7731" }),
+      request(s.url).get("/api/settings").set("Cookie", cookie),
+      request(s.url)
+        .put("/api/settings")
+        .set("Cookie", cookie)
+        .set("Origin", s.origin)
+        .send({ ...VALID_SETTINGS, keyBindings: { interact: ["CANARYVALUE9942"] } }),
+      request(s.url).get("/api/profile").set("Cookie", cookie),
+    ];
+    for (const res of await Promise.all(calls)) {
+      expect(res.status).toBe(500);
+      expect(res.body.error.code).toBe("internal_error");
+    }
+    expect(lines.length).toBeGreaterThanOrEqual(4);
+    const all = lines.join(String.fromCharCode(10));
+    expect(all).not.toContain("CANARY");
+    expect(all).not.toContain("bad query");
+    expect(all).toContain("P1001");
+  });
+
+  it("creates the settings row once for two parallel first PUTs", async () => {
+    const s = await start();
+    const { user, cookie } = await seedUser(s);
+    await prisma.playerSettings.delete({ where: { userId: user.id } });
+    const put = (body: SettingsDto) =>
+      request(s.url).put("/api/settings").set("Cookie", cookie).set("Origin", s.origin).send(body);
+    const other: SettingsDto = { ...VALID_SETTINGS, language: "en" };
+    const [one, two] = await Promise.all([put(VALID_SETTINGS), put(other)]);
+    expect([one.status, two.status]).toEqual([200, 200]);
+    expect(await prisma.playerSettings.count({ where: { userId: user.id } })).toBe(1);
+    const get = await request(s.url).get("/api/settings").set("Cookie", cookie);
+    expect([VALID_SETTINGS, other]).toContainEqual(get.body.settings);
+  });
+
+  it("retries as an update when the insert of a first PUT hits a unique violation", async () => {
+    const s = await start();
+    const { user, cookie } = await seedUser(s);
+    vi.spyOn(s.prisma.playerSettings, "upsert").mockRejectedValue(
+      Object.assign(new Error("unique"), { code: "P2002" }),
+    );
+    const res = await request(s.url)
+      .put("/api/settings")
+      .set("Cookie", cookie)
+      .set("Origin", s.origin)
+      .send(VALID_SETTINGS);
+    expect(res.status).toBe(200);
+    expect(res.body.settings).toEqual(VALID_SETTINGS);
+    const row = await prisma.playerSettings.findUniqueOrThrow({ where: { userId: user.id } });
+    expect(row.language).toBe("vi");
+  });
+
+  it("answers 404 when the profile row is missing", async () => {
+    const s = await start();
+    const { user, cookie } = await seedUser(s);
+    vi.spyOn(s.prisma.playerProfile, "update").mockRejectedValue(
+      Object.assign(new Error("gone"), { code: "P2025" }),
+    );
+    const patch = await request(s.url)
+      .patch("/api/profile")
+      .set("Cookie", cookie)
+      .set("Origin", s.origin)
+      .send({ chefId: "basil" });
+    expect(patch.status).toBe(404);
+    expect(patch.body.error.code).toBe("not_found");
+    vi.restoreAllMocks();
+    // A real missing row: the session fails closed (401), the service itself answers 404.
+    await prisma.playerProfile.delete({ where: { userId: user.id } });
+    await expect(s.services.profiles.getProfile(user.id)).rejects.toMatchObject({ status: 404 });
+    await expect(
+      s.services.profiles.updateProfile(user.id, { chefId: "basil" }),
+    ).rejects.toMatchObject({
+      status: 404,
+    });
+  });
+
+  it("answers 404 when the profile read finds nothing", async () => {
+    const s = await start();
+    const { cookie } = await seedUser(s);
+    vi.spyOn(s.prisma, "$transaction").mockResolvedValue([null, []] as never);
+    const res = await request(s.url).get("/api/profile").set("Cookie", cookie);
+    expect(res.status).toBe(404);
+    expect(res.body.error.code).toBe("not_found");
   });
 });
