@@ -21,17 +21,23 @@ export interface BindingSlot {
   index: 0 | 1;
 }
 
-export const DEFAULT_BINDINGS: ResolvedBindings = {
-  moveUp: ["KeyW", "ArrowUp"],
-  moveDown: ["KeyS", "ArrowDown"],
-  moveLeft: ["KeyA", "ArrowLeft"],
-  moveRight: ["KeyD", "ArrowRight"],
-  interact: ["KeyE", null],
-  prepare: ["Space", null],
-  dash: ["ShiftLeft", "ShiftRight"],
-  throw: ["KeyQ", null],
-  settings: ["Escape", null],
-};
+/** A frozen pair, so shared constants can't be changed at run time. */
+function frozenPair(primary: string, secondary: string | null): KeyPair {
+  return Object.freeze([primary, secondary] as const);
+}
+
+/** The keys of game-design.md §2. Frozen deeply. */
+export const DEFAULT_BINDINGS: ResolvedBindings = Object.freeze({
+  moveUp: frozenPair("KeyW", "ArrowUp"),
+  moveDown: frozenPair("KeyS", "ArrowDown"),
+  moveLeft: frozenPair("KeyA", "ArrowLeft"),
+  moveRight: frozenPair("KeyD", "ArrowRight"),
+  interact: frozenPair("KeyE", null),
+  prepare: frozenPair("Space", null),
+  dash: frozenPair("ShiftLeft", "ShiftRight"),
+  throw: frozenPair("KeyQ", null),
+  settings: frozenPair("Escape", null),
+});
 
 const RESERVED_CODES: ReadonlySet<string> = new Set([
   "Tab",

@@ -56,6 +56,11 @@ describe("defaults", () => {
     expect(Object.keys(vi.bindings).sort()).toEqual([...BINDING_ACTIONS].sort());
   });
 
+  it("is frozen deeply", () => {
+    expect(Object.isFrozen(DEFAULT_BINDINGS)).toBe(true);
+    for (const a of BINDING_ACTIONS) expect(Object.isFrozen(DEFAULT_BINDINGS[a])).toBe(true);
+  });
+
   it("binds the keys of game-design.md §2", () => {
     expect(DEFAULT_BINDINGS).toEqual({
       moveUp: ["KeyW", "ArrowUp"],
@@ -158,6 +163,62 @@ describe("resolveBindings", () => {
     const b = resolveBindings({ moveUp: ["KeyE"], interact: ["Tab"] });
     expect(b).toEqual(DEFAULT_BINDINGS);
     expectUnique(b);
+  });
+});
+
+describe("resolveBindings cascades and fuzz", () => {
+  it("resolves a three-way cascade back to the defaults", () => {
+    // throw's entry is bad, so throw keeps KeyQ; that pushes interact (KeyQ) back to KeyE,
+    // which in turn pushes moveUp (KeyE) back to KeyW.
+    const b = resolveBindings({ moveUp: ["KeyE"], interact: ["KeyQ"], throw: ["Tab"] });
+    expect(b).toEqual(DEFAULT_BINDINGS);
+    // Without the bad entry the same rotation is a valid set and is kept.
+    const rotated = resolveBindings({ moveUp: ["KeyE"], interact: ["KeyQ"], throw: ["KeyW"] });
+    expect(rotated.moveUp).toEqual(["KeyE", null]);
+    expect(rotated.interact).toEqual(["KeyQ", null]);
+    expect(rotated.throw).toEqual(["KeyW", null]);
+  });
+
+  it("always ends with a complete, unique, storable set for random stored data", () => {
+    let seed = 12345;
+    const next = (n: number): number => {
+      seed = (seed * 1103515245 + 12345) % 2147483648;
+      return seed % n;
+    };
+    const pool: unknown[] = [
+      "KeyW",
+      "KeyE",
+      "KeyQ",
+      "ArrowUp",
+      "Space",
+      "ShiftLeft",
+      "Escape",
+      "Tab",
+      "F5",
+      "KeyJ",
+      "KeyK",
+      "",
+      "Key A",
+      5,
+      null,
+    ];
+    const keys = [...BINDING_ACTIONS, "jump", "__proto__"];
+    for (let i = 0; i < 2000; i++) {
+      const stored: Record<string, unknown> = {};
+      for (const k of keys) {
+        if (next(3) !== 0) continue;
+        const shape = next(6);
+        stored[k] =
+          shape === 0
+            ? pool[next(pool.length)]
+            : Array.from({ length: shape - 1 }, () => pool[next(pool.length)]);
+      }
+      const b = resolveBindings(stored);
+      for (const a of BINDING_ACTIONS) expect(typeof b[a][0]).toBe("string");
+      expectUnique(b);
+      expect(storable(toStored(b))).toBe(true);
+      expect(resolveBindings(toStored(b))).toEqual(b);
+    }
   });
 });
 

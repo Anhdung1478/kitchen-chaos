@@ -360,7 +360,7 @@ describe("InputSampler (DOM)", () => {
     expect(sampler.sample()).toEqual(frame({ throw: true }));
   });
 
-  it("returns zero while suspended and needs a new keydown after resume", () => {
+  it("returns zero while suspended and needs a new non-repeat keydown after resume", () => {
     down("KeyD");
     sampler.suspend("overlay");
     expect(sampler.isSuspended()).toBe(true);
@@ -476,5 +476,265 @@ describe("InputSampler (DOM)", () => {
     down("KeyD");
     sampler.detach();
     expect(sampler.sample()).toEqual(ZERO_INPUT);
+  });
+});
+
+describe("InputSampler: modifiers, lost keyups, focus and listeners", () => {
+  let sampler: InputSampler;
+
+  beforeEach(() => {
+    sampler = new InputSampler({ target: window, doc: document, bindings: DEFAULT_BINDINGS });
+    sampler.attach();
+    sampler.setBlockDefaults(true);
+  });
+
+  afterEach(() => {
+    sampler.detach();
+    document.body.innerHTML = "";
+  });
+
+  it("keeps every game key working while a bound Ctrl key is held", () => {
+    sampler.setBindings(rebound(DEFAULT_BINDINGS, "dash", 0, "ControlLeft"));
+    down("ControlLeft", { ctrlKey: true });
+    const e = down("KeyD", { ctrlKey: true });
+    expect(e.defaultPrevented).toBe(true);
+    expect(sampler.sample()).toEqual(frame({ mx: 1, dash: true }));
+    expect(sampler.sample()).toEqual(frame({ mx: 1 }));
+  });
+
+  it("keeps every game key working while a bound Alt key is held", () => {
+    sampler.setBindings(rebound(DEFAULT_BINDINGS, "dash", 1, "AltRight"));
+    down("AltRight", { altKey: true });
+    down("KeyW", { altKey: true });
+    expect(sampler.sample()).toEqual(frame({ my: -1, dash: true }));
+  });
+
+  it("ignores Ctrl+key and does not block it while Ctrl is unbound", () => {
+    down("ControlLeft", { ctrlKey: true });
+    const e = down("KeyD", { ctrlKey: true });
+    expect(e.defaultPrevented).toBe(false);
+    expect(sampler.sample()).toEqual(ZERO_INPUT);
+  });
+
+  it("releases held keys on any key event with Meta set", () => {
+    down("KeyD");
+    down("KeyW");
+    sampler.sample();
+    down("KeyC", { metaKey: true });
+    expect(sampler.sample()).toEqual(ZERO_INPUT);
+    down("KeyD");
+    sampler.sample();
+    up("KeyC", { metaKey: true });
+    expect(sampler.sample()).toEqual(ZERO_INPUT);
+  });
+
+  it("releases held keys when the Meta key itself goes down or up", () => {
+    for (const type of ["keydown", "keyup"] as const) {
+      down("KeyD");
+      sampler.sample();
+      key(type, "MetaLeft");
+      expect(sampler.sample(), type).toEqual(ZERO_INPUT);
+    }
+  });
+
+  it("releases held keys on contextmenu, window focus and pagehide", () => {
+    const events: [string, () => void][] = [
+      [
+        "contextmenu",
+        () => document.body.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true })),
+      ],
+      ["focus", () => window.dispatchEvent(new FocusEvent("focus"))],
+      ["pagehide", () => window.dispatchEvent(new Event("pagehide"))],
+    ];
+    for (const [name, fire] of events) {
+      down("KeyD");
+      sampler.sample();
+      fire();
+      expect(sampler.sample(), name).toEqual(ZERO_INPUT);
+    }
+  });
+
+  it("keeps a tap pressed just before a lost-keyup release", () => {
+    down("KeyE");
+    window.dispatchEvent(new Event("pagehide"));
+    expect(sampler.sample()).toEqual(frame({ interact: true }));
+  });
+
+  it("disables the game keys and releases held ones while a text input has focus", () => {
+    down("KeyD");
+    const input = document.createElement("input");
+    input.type = "text";
+    document.body.append(input);
+    input.focus();
+    expect(sampler.sample()).toEqual(ZERO_INPUT);
+    down("KeyW");
+    expect(sampler.sample()).toEqual(ZERO_INPUT);
+  });
+
+  it("keeps the game keys on a focused slider, checkbox or button", () => {
+    const range = document.createElement("input");
+    range.type = "range";
+    const checkbox = document.createElement("input");
+    checkbox.type = "checkbox";
+    const button = document.createElement("button");
+    document.body.append(range, checkbox, button);
+    for (const el of [range, checkbox, button]) {
+      down("KeyD");
+      el.focus();
+      expect(sampler.sample(), el.outerHTML).toEqual(frame({ mx: 1 }));
+      down("KeyW", {}, el);
+      expect(sampler.sample(), el.outerHTML).toEqual(frame({ mx: 1, my: -1 }));
+      up("KeyW", {}, el);
+      up("KeyD", {}, el);
+      sampler.sample();
+    }
+  });
+
+  it("gives zero for a key pressed in a field and released after focus left it", () => {
+    const input = document.createElement("input");
+    document.body.append(input);
+    input.focus();
+    down("KeyD", {}, input);
+    input.blur();
+    up("KeyD");
+    expect(sampler.sample()).toEqual(ZERO_INPUT);
+    expect(sampler.sample()).toEqual(ZERO_INPUT);
+  });
+
+  it("reads the focused field at attach time", () => {
+    sampler.detach();
+    const input = document.createElement("input");
+    document.body.append(input);
+    input.focus();
+    sampler.attach();
+    down("KeyD");
+    expect(sampler.sample()).toEqual(ZERO_INPUT);
+  });
+
+  it("releases a key whose keyup a component stops", () => {
+    const panel = document.createElement("div");
+    panel.addEventListener("keyup", (e) => e.stopPropagation());
+    document.body.append(panel);
+    down("KeyD");
+    sampler.sample();
+    up("KeyD", {}, panel);
+    expect(sampler.sample()).toEqual(ZERO_INPUT);
+  });
+
+  it("prevents the keyup of a prevented keydown even after a suspension started", () => {
+    expect(down("Space").defaultPrevented).toBe(true);
+    sampler.suspend("overlay");
+    expect(up("Space").defaultPrevented).toBe(true);
+    // Only once: a later keyup of a keydown that was not prevented is left alone.
+    expect(down("Space").defaultPrevented).toBe(false);
+    expect(up("Space").defaultPrevented).toBe(false);
+  });
+
+  it("resumes to zero while a movement key is still physically held", () => {
+    down("KeyD");
+    sampler.suspend("notPlaying");
+    sampler.resume("notPlaying");
+    down("KeyD", { repeat: true });
+    expect(sampler.sample()).toEqual(ZERO_INPUT);
+    down("KeyD");
+    expect(sampler.sample()).toEqual(frame({ mx: 1 }));
+  });
+});
+
+/** An event target that counts its live listeners by type and phase. */
+function countingTarget(): EventTarget & { live: () => string[] } {
+  const inner = new EventTarget();
+  const live: string[] = [];
+  const keyOf = (type: string, l: unknown, opts?: boolean | EventListenerOptions): string => {
+    const capture = typeof opts === "boolean" ? opts : Boolean(opts?.capture);
+    return `${type}:${capture}:${typeof l}`;
+  };
+  return Object.assign(inner, {
+    live: () => [...live].sort(),
+    addEventListener(
+      type: string,
+      l: EventListenerOrEventListenerObject | null,
+      opts?: boolean | AddEventListenerOptions,
+    ) {
+      live.push(keyOf(type, l, opts));
+      EventTarget.prototype.addEventListener.call(inner, type, l, opts);
+    },
+    removeEventListener(
+      type: string,
+      l: EventListenerOrEventListenerObject | null,
+      opts?: boolean | EventListenerOptions,
+    ) {
+      const i = live.indexOf(keyOf(type, l, opts));
+      if (i >= 0) live.splice(i, 1);
+      EventTarget.prototype.removeEventListener.call(inner, type, l, opts);
+    },
+  });
+}
+
+describe("InputSampler: listener lifecycle", () => {
+  function make(): {
+    s: InputSampler;
+    target: ReturnType<typeof countingTarget>;
+    doc: ReturnType<typeof countingTarget> & {
+      visibilityState: DocumentVisibilityState;
+      activeElement: Element | null;
+    };
+  } {
+    const target = countingTarget();
+    const doc = Object.assign(countingTarget(), {
+      visibilityState: "visible" as DocumentVisibilityState,
+      activeElement: null as Element | null,
+    });
+    const s = new InputSampler({
+      target: target as unknown as Window,
+      doc,
+      bindings: DEFAULT_BINDINGS,
+    });
+    return { s, target, doc };
+  }
+
+  it("has one set of listeners after attach, detach, attach (strict mode)", () => {
+    const { s, target, doc } = make();
+    s.attach();
+    const once = [target.live(), doc.live()];
+    expect(once[0]).toContain("keyup:true:function");
+    expect(once[1]).toEqual(
+      [
+        "focusin:false:function",
+        "focusout:false:function",
+        "visibilitychange:false:function",
+      ].sort(),
+    );
+    s.detach();
+    expect([target.live(), doc.live()]).toEqual([[], []]);
+    s.attach();
+    s.attach();
+    expect([target.live(), doc.live()]).toEqual(once);
+    const open = vi.fn();
+    s.onOpenSettings(open);
+    down("Escape", {}, target);
+    expect(open).toHaveBeenCalledTimes(1);
+    down("KeyE", {}, target);
+    expect(s.sample()).toEqual(frame({ interact: true }));
+    s.detach();
+  });
+
+  it("stops reacting to every event after detach", () => {
+    const { s, target, doc } = make();
+    const lost = vi.fn();
+    const open = vi.fn();
+    s.onFocusLost(lost);
+    s.onOpenSettings(open);
+    s.attach();
+    s.detach();
+    expect([target.live(), doc.live()]).toEqual([[], []]);
+    target.dispatchEvent(new FocusEvent("blur"));
+    doc.visibilityState = "hidden";
+    doc.dispatchEvent(new Event("visibilitychange"));
+    down("Escape", {}, target);
+    down("KeyD", {}, target);
+    expect(lost).not.toHaveBeenCalled();
+    expect(open).not.toHaveBeenCalled();
+    expect(s.sample()).toEqual(ZERO_INPUT);
   });
 });

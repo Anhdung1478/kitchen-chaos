@@ -8,6 +8,8 @@ import {
 /**
  * One fixed step of input: what `InputMsg` carries apart from `seq` (network-protocol.md §4).
  * The axes are raw −1/0/1; the server and the prediction clamp the length.
+ * When building an `InputMsg`, OMIT `dash`, `interact` and `throw` when they are false: the
+ * shared schema accepts only `true` for them and rejects `false`. `prep` is always sent.
  */
 export interface InputFrame {
   mx: -1 | 0 | 1;
@@ -93,6 +95,19 @@ export class InputCore {
     this.held.delete(code);
   }
 
+  /** True while `code` is down as a game key. */
+  isHeld(code: string): boolean {
+    return this.held.has(code);
+  }
+
+  /**
+   * Forgets every held key (for keyups the browser may never send), keeping the taps and
+   * presses not yet sampled: they really happened.
+   */
+  releaseHeld(): void {
+    this.held.clear();
+  }
+
   /** Forgets every held key and every press not yet sampled. */
   releaseAll(): void {
     this.held.clear();
@@ -164,28 +179,40 @@ const SCROLL_CODES: ReadonlySet<string> = new Set([
 /** Keys whose browser action is never blocked. */
 const NEVER_BLOCKED: ReadonlySet<string> = new Set(["Escape", "Tab", "F5", "F11", "F12"]);
 
+/** `<input>` types that take no text: focusing one must not disable the game keys. */
+const NON_TEXT_INPUT_TYPES: ReadonlySet<string> = new Set([
+  "checkbox",
+  "radio",
+  "range",
+  "button",
+  "submit",
+  "reset",
+  "color",
+  "file",
+  "image",
+]);
+
 interface MaybeEditable {
   tagName?: unknown;
+  type?: unknown;
   closest?: (selector: string) => unknown;
 }
 
-/** True for an input, textarea, select or contenteditable element (or inside one). */
-function isTypingTarget(node: unknown): boolean {
+/** True for a text-entry element: textarea, select, a text-taking input, or contenteditable. */
+function isTextEntry(node: unknown): boolean {
   if (typeof node !== "object" || node === null) return false;
   const el = node as MaybeEditable;
-  if (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT") return true;
+  if (el.tagName === "TEXTAREA" || el.tagName === "SELECT") return true;
+  if (el.tagName === "INPUT") {
+    return typeof el.type !== "string" || !NON_TEXT_INPUT_TYPES.has(el.type.toLowerCase());
+  }
   return (
     typeof el.closest === "function" &&
     el.closest('[contenteditable]:not([contenteditable="false"])') !== null
   );
 }
 
-/** Ctrl, Alt or Meta held with another key: a browser or system shortcut, not a game key. */
-function isShortcut(e: KeyboardEvent): boolean {
-  if (e.metaKey) return true;
-  if (e.ctrlKey && e.code !== "ControlLeft" && e.code !== "ControlRight") return true;
-  return e.altKey && e.code !== "AltLeft" && e.code !== "AltRight";
-}
+const META_CODES: ReadonlySet<string> = new Set(["MetaLeft", "MetaRight", "OSLeft", "OSRight"]);
 
 export interface InputTarget {
   addEventListener: Window["addEventListener"];
@@ -199,7 +226,7 @@ type InputDocument = Pick<
 
 /**
  * The browser adapter around `InputCore`: listens to the keyboard (by `KeyboardEvent.code`),
- * window blur and page visibility, and blocks browser defaults during a match.
+ * focus, window blur and page visibility, and blocks browser defaults during a match.
  */
 export class InputSampler {
   private readonly core: InputCore;
@@ -207,6 +234,10 @@ export class InputSampler {
   private readonly doc: InputDocument;
   private blockDefaults = false;
   private attached = false;
+  /** Focus is in a text-entry element; kept by focusin/focusout, not read per sample. */
+  private typing = false;
+  /** Codes whose keydown this sampler prevented; their keyup is prevented too. */
+  private readonly preventedDown = new Set<string>();
   private readonly settingsListeners = new Set<() => void>();
   private readonly focusLostListeners = new Set<() => void>();
 
@@ -219,19 +250,32 @@ export class InputSampler {
   attach(): void {
     if (this.attached) return;
     this.attached = true;
+    this.typing = isTextEntry(this.doc.activeElement);
     this.target.addEventListener("keydown", this.handleKeyDown);
-    this.target.addEventListener("keyup", this.handleKeyUp);
+    // Capture phase: a component that stops the keyup's propagation can't leave a key stuck.
+    this.target.addEventListener("keyup", this.handleKeyUp, true);
     this.target.addEventListener("blur", this.handleBlur);
+    this.target.addEventListener("focus", this.handleReleaseHeld);
+    this.target.addEventListener("pagehide", this.handleReleaseHeld);
+    this.target.addEventListener("contextmenu", this.handleReleaseHeld);
     this.doc.addEventListener("visibilitychange", this.handleVisibility);
+    this.doc.addEventListener("focusin", this.handleFocusIn);
+    this.doc.addEventListener("focusout", this.handleFocusOut);
   }
 
   detach(): void {
     if (!this.attached) return;
     this.attached = false;
     this.target.removeEventListener("keydown", this.handleKeyDown);
-    this.target.removeEventListener("keyup", this.handleKeyUp);
+    this.target.removeEventListener("keyup", this.handleKeyUp, true);
     this.target.removeEventListener("blur", this.handleBlur);
+    this.target.removeEventListener("focus", this.handleReleaseHeld);
+    this.target.removeEventListener("pagehide", this.handleReleaseHeld);
+    this.target.removeEventListener("contextmenu", this.handleReleaseHeld);
     this.doc.removeEventListener("visibilitychange", this.handleVisibility);
+    this.doc.removeEventListener("focusin", this.handleFocusIn);
+    this.doc.removeEventListener("focusout", this.handleFocusOut);
+    this.preventedDown.clear();
     this.core.releaseAll();
   }
 
@@ -244,6 +288,11 @@ export class InputSampler {
     this.blockDefaults = on;
   }
 
+  /**
+   * Stops game input for `r` (zero frames) until resumed. While suspended the sampler
+   * prevents no browser default, so a key-capture UI must call `preventDefault` and
+   * `stopPropagation` on the keys it takes itself.
+   */
   suspend(r: SuspendReason): void {
     this.core.suspend(r);
   }
@@ -258,10 +307,6 @@ export class InputSampler {
 
   /** Called once per fixed step; consumes latched presses. */
   sample(): InputFrame {
-    if (isTypingTarget(this.doc.activeElement)) {
-      this.core.releaseAll();
-      return { ...ZERO_INPUT };
-    }
     return this.core.sample();
   }
 
@@ -277,12 +322,35 @@ export class InputSampler {
   }
 
   private isTyping(e: Event): boolean {
-    return isTypingTarget(e.target) || isTypingTarget(this.doc.activeElement);
+    return this.typing || isTextEntry(e.target);
   }
 
-  private blockIfGameKey(e: KeyboardEvent): void {
-    if (!this.blockDefaults || this.core.isSuspended() || NEVER_BLOCKED.has(e.code)) return;
-    if (this.core.isBound(e.code) || SCROLL_CODES.has(e.code)) e.preventDefault();
+  /** A modifier counts as a game key when either of its codes is bound or held as one. */
+  private isGameModifier(left: string, right: string): boolean {
+    const core = this.core;
+    return core.isBound(left) || core.isBound(right) || core.isHeld(left) || core.isHeld(right);
+  }
+
+  /** Meta, or an unbound Ctrl or Alt, held with a key: a browser or system shortcut. */
+  private isShortcut(e: KeyboardEvent): boolean {
+    if (e.metaKey) return true;
+    if (e.ctrlKey && !this.isGameModifier("ControlLeft", "ControlRight")) return true;
+    return e.altKey && !this.isGameModifier("AltLeft", "AltRight");
+  }
+
+  /**
+   * Browsers may never send keyups while Meta is involved (macOS sends none for a key released
+   * while Meta is down), so any key event with Meta releases every held key.
+   */
+  private releaseIfMeta(e: KeyboardEvent): void {
+    if (e.metaKey || META_CODES.has(e.code)) this.core.releaseHeld();
+  }
+
+  private blockIfGameKey(e: KeyboardEvent): boolean {
+    if (!this.blockDefaults || this.core.isSuspended() || NEVER_BLOCKED.has(e.code)) return false;
+    if (!this.core.isBound(e.code) && !SCROLL_CODES.has(e.code)) return false;
+    e.preventDefault();
+    return true;
   }
 
   private readonly handleKeyDown = (e: KeyboardEvent): void => {
@@ -290,20 +358,39 @@ export class InputSampler {
       this.core.releaseAll();
       return;
     }
-    if (isShortcut(e)) return;
-    this.blockIfGameKey(e);
+    this.releaseIfMeta(e);
+    if (this.isShortcut(e)) return;
+    if (this.blockIfGameKey(e)) this.preventedDown.add(e.code);
     if (this.core.keyDown(e.code, e.repeat) === "settings") {
       for (const cb of [...this.settingsListeners]) cb();
     }
   };
 
   private readonly handleKeyUp = (e: KeyboardEvent): void => {
+    // A prevented keydown keeps its keyup prevented, even across a suspension, so a held
+    // Space can't turn into a click on a button that appeared meanwhile.
+    if (this.preventedDown.delete(e.code)) e.preventDefault();
     if (this.isTyping(e)) {
       this.core.releaseAll();
       return;
     }
-    if (!isShortcut(e)) this.blockIfGameKey(e);
+    this.releaseIfMeta(e);
+    if (!this.isShortcut(e)) this.blockIfGameKey(e);
     this.core.keyUp(e.code);
+  };
+
+  private readonly handleReleaseHeld = (): void => {
+    this.core.releaseHeld();
+  };
+
+  private readonly handleFocusIn = (e: FocusEvent): void => {
+    this.typing = isTextEntry(e.target);
+    if (this.typing) this.core.releaseAll();
+  };
+
+  private readonly handleFocusOut = (e: FocusEvent): void => {
+    // Focus leaving for nothing (the page body) fires no focusin.
+    this.typing = isTextEntry(e.relatedTarget);
   };
 
   private readonly handleBlur = (): void => {
@@ -315,6 +402,7 @@ export class InputSampler {
   };
 
   private loseFocus(): void {
+    this.preventedDown.clear();
     this.core.releaseAll();
     for (const cb of [...this.focusLostListeners]) cb();
   }
