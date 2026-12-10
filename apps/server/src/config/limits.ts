@@ -14,7 +14,10 @@ export const LIMITS = {
   socketInvalidPayloads: { limit: 20, windowMs: 10000 },
   roomCapacity: 4,
   minPlayersToStart: 2,
+  // Must equal hostMigrationMs: lobby host migration happens through the host's slot hold
+  // (RoomManager checks this at load).
   lobbySlotHoldMs: 20000,
+  // Must equal lobbySlotHoldMs (see above).
   hostMigrationMs: 20000,
   emptyRoomMs: 60000,
   idleLobbyMs: 1800000,

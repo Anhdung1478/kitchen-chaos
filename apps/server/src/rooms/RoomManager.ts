@@ -5,10 +5,26 @@ import type { Clock, TimerHandle } from "../time/clock";
 import type { Logger } from "../util/logger";
 import type { RandomSource } from "../util/random";
 import { generateRoomCode, normalizeRoomCode, RoomCodeExhaustedError } from "./codes";
-import { Room, type RoomErrorCode, type RoomMember, type RoomOutcome } from "./Room";
+import {
+  Room,
+  type RoomErrorCode,
+  type RoomMember,
+  type RoomOutcome,
+  type RoomPlayerState,
+} from "./Room";
 
 // The registry of live rooms, the one-room-per-user index and every room timer
 // (network-protocol.md §3 "Lifecycle rules"). Pure: no sockets or database.
+
+// Lobby host migration has no timer of its own: a host who stays disconnected in the lobby loses
+// the slot when the hold expires, and the removal passes the role on. That is "migration after
+// hostMigrationMs" only while the two durations are equal.
+if (LIMITS.lobbySlotHoldMs !== LIMITS.hostMigrationMs) {
+  throw new Error(
+    "LIMITS.lobbySlotHoldMs must equal LIMITS.hostMigrationMs: lobby host migration happens " +
+      "through the host's slot hold (rooms/RoomManager.ts).",
+  );
+}
 
 /** Why a player left a room without leaving it themselves (or `left` when they did). */
 export type RoomRemovalReason = "left" | "slot_expired" | "dropped_after_match";
@@ -16,16 +32,26 @@ export type RoomRemovalReason = "left" | "slot_expired" | "dropped_after_match";
 /**
  * Hears about room changes. Calls arrive after the manager's own state is final (index updated,
  * timers set), in the order the changes happened, so a listener may read or call back into the
- * manager. A listener that throws is logged; the other listeners still run.
+ * manager. A listener that throws is logged; the other listeners still run. No call is made
+ * after `closeAll`.
  */
 export interface RoomManagerListener {
   /** The room changed; it is live (never called for a deleted room). */
   roomChanged(room: Room): void;
-  /** The room was deleted. `formerUserIds` are the players it still had (already unindexed). */
+  /**
+   * The room was deleted: it is dead, use only `room.code`. `formerUserIds` are the players it
+   * still had (already unindexed).
+   */
   roomClosed(room: Room, reason: "idle" | "empty", formerUserIds: readonly string[]): void;
-  /** A player lost their slot; they are no longer in the room or the index. */
+  /**
+   * A player lost their slot; they are no longer in the room or the index. The room may be dead
+   * (the removal emptied it, and `roomClosed` follows): use only `room.code`.
+   */
   playerRemoved(room: Room, userId: string, reason: RoomRemovalReason): void;
 }
+
+/** What `backToLobby` did: the room is back in the lobby, or it was closed because nobody was left. */
+export type BackToLobbyResult = { closed: false; room: Room } | { closed: true; code: string };
 
 /** A timer the state calls for: `key` names the condition, `dueAt` is when it fires. */
 interface Want {
@@ -37,22 +63,27 @@ interface Armed extends Want {
   handle: TimerHandle;
 }
 
-/** A live (or just deleted) room and its timers. At most one timer of each kind. */
+/**
+ * A live (or just deleted) room and its timers, by slot: "idle", "empty", "host" and
+ * "hold:<userId>". One timer per slot.
+ */
 interface Entry {
   readonly code: string;
   readonly room: Room;
   live: boolean;
-  idle: Armed | null;
-  empty: Armed | null;
-  host: Armed | null;
-  /** Slot-hold timers by user id. */
-  readonly holds: Map<string, Armed>;
+  readonly timers: Map<string, Armed>;
+  /** When the room last started having nobody connected; null while someone is. */
+  emptySince: number | null;
+  /** `slot#key` of timers whose body threw: not re-armed until the room changes again. */
+  readonly failed: Set<string>;
 }
 
 type Notice =
   | { kind: "changed"; entry: Entry }
   | { kind: "closed"; entry: Entry; reason: "idle" | "empty"; formerUserIds: readonly string[] }
   | { kind: "removed"; entry: Entry; userId: string; reason: RoomRemovalReason };
+
+const HOLD = "hold:";
 
 function ok<T>(value: T): RoomOutcome<T> {
   return { ok: true, value };
@@ -62,8 +93,8 @@ function fail(code: RoomErrorCode): { ok: false; code: RoomErrorCode } {
   return { ok: false, code };
 }
 
-// Each timer kind is a function of the room's state: whether it should be pending and when it
-// fires. `#sync` makes the pending timers match; each firing re-checks its own condition.
+// Each timer kind is a function of the room's state and of times stored when a condition began,
+// never of "now": a re-evaluation (an early firing, a re-sync) always yields the same due time.
 
 /** A lobby closes `idleLobbyMs` after its last activity. */
 function idleWant(room: Room): Want | null {
@@ -72,10 +103,9 @@ function idleWant(room: Room): Want | null {
 }
 
 /** A player disconnected in the lobby loses the slot `lobbySlotHoldMs` after the disconnect. */
-function holdWant(room: Room, userId: string): Want | null {
-  if (room.phase !== "lobby") return null;
-  const at = room.player(userId)?.disconnectedAt ?? null;
-  if (at === null) return null;
+function holdWant(room: Room, player: RoomPlayerState): Want | null {
+  if (room.phase !== "lobby" || player.disconnectedAt === null) return null;
+  const at = player.disconnectedAt;
   return { key: `hold@${at}`, dueAt: at + LIMITS.lobbySlotHoldMs };
 }
 
@@ -94,10 +124,8 @@ function hostWant(room: Room): Want | null {
   };
 }
 
-/** A room with players but nobody connected is deleted `emptyRoomMs` after that began. */
-function emptyWant(room: Room, now: number): Want | null {
-  if (room.isEmpty || room.connectedPlayers().length > 0) return null;
-  return { key: "empty", dueAt: now + LIMITS.emptyRoomMs };
+function nobodyConnected(room: Room): boolean {
+  return !room.isEmpty && room.connectedPlayers().length === 0;
 }
 
 /**
@@ -107,10 +135,23 @@ function emptyWant(room: Room, now: number): Want | null {
  * - host migration (per room, results): `migrateHost()`;
  * - empty room (per room, any phase, nobody connected): the room is deleted (`empty`);
  * - idle lobby (per room, lobby): the room is deleted (`idle`).
- * After every change the pending timers are made to match the room's state (one of each kind at
- * most; a changed condition replaces its timer). A firing timer re-checks that its room is
- * still the same live room and that its condition still holds and is due; otherwise it does
- * nothing. A room that ends up with no player is deleted at once.
+ *
+ * After every change the pending timers are made to match the room's state: one per slot at
+ * most, a changed condition replaces its timer. Every due time comes from stored times
+ * (`disconnectedAt`, `lastActivityAt`, when the room started having nobody connected), never
+ * from the moment of evaluation.
+ *
+ * A firing timer re-checks that its room is still the same live room and that its condition
+ * still holds with the same key. It acts only when `clock.now()` has reached the due time; fired
+ * early (the system clock's timers run off the event loop's cached time, `now()` reads the wall
+ * clock), it re-arms for the remaining time only. Late, it acts once. A wall clock stepped
+ * backwards by S delays each pending timer by at most S (the firing looks early and waits out the
+ * difference); stepped forwards, pending timers act when they fire and timers armed afterwards
+ * fire up to S sooner. No timer is ever lost and none spins at zero delay.
+ *
+ * A timer body that throws is caught and logged (room code and timer kind only); the room is
+ * re-synced and notified, and that same timer is not re-armed until the room next changes, so a
+ * persistent fault cannot spin. A room that ends up with no player is deleted at once.
  */
 export class RoomManager {
   readonly #clock: Clock;
@@ -166,10 +207,9 @@ export class RoomManager {
       code,
       room,
       live: true,
-      idle: null,
-      empty: null,
-      host: null,
-      holds: new Map(),
+      timers: new Map(),
+      emptySince: null,
+      failed: new Set(),
     };
     this.#rooms.set(code, entry);
     this.#byUser.set(user.userId, entry);
@@ -189,7 +229,11 @@ export class RoomManager {
     return this.#done(ok(entry.room));
   }
 
-  /** Frees the user's slot in any phase (`playerRemoved(…, "left")`); the last player out deletes the room. */
+  /**
+   * Frees the user's slot in any phase (`playerRemoved(…, "left")`). The last player out deletes
+   * the room: the returned `room` may then be dead, so use only `room.code` (or check
+   * `room.isEmpty`); never call its `toState()`.
+   */
   leave(userId: string): RoomOutcome<{ room: Room; slot: number; phaseAtLeave: RoomPhase }> {
     const entry = this.#byUser.get(userId);
     if (!entry) return fail("not_in_room");
@@ -236,10 +280,10 @@ export class RoomManager {
 
   /**
    * results → lobby. Disconnected players are removed as `dropped_after_match`. If that was every
-   * player, the room is deleted (`roomClosed(…, "empty", [])`) and the returned room is dead
-   * (`isEmpty`): do not call its `toState()`.
+   * player, the room is deleted (`roomClosed(…, "empty", [])`) and the result is
+   * `{ closed: true, code }`, with no room to misuse; otherwise `{ closed: false, room }`.
    */
-  backToLobby(userId: string): RoomOutcome<Room> {
+  backToLobby(userId: string): RoomOutcome<BackToLobbyResult> {
     const entry = this.#byUser.get(userId);
     if (!entry) return fail("not_in_room");
     const { room } = entry;
@@ -247,9 +291,12 @@ export class RoomManager {
     if (!check.ok) return check;
     const result = room.backToLobby(this.#clock.now());
     this.#dropAll(entry, result.removedUserIds, "dropped_after_match");
-    if (result.empty) this.#delete(entry, "empty", []);
-    else this.#changed(entry);
-    return this.#done(ok(room));
+    if (result.empty) {
+      this.#delete(entry, "empty", []);
+      return this.#done(ok<BackToLobbyResult>({ closed: true, code: entry.code }));
+    }
+    this.#changed(entry);
+    return this.#done(ok<BackToLobbyResult>({ closed: false, room }));
   }
 
   /**
@@ -279,7 +326,8 @@ export class RoomManager {
 
   /**
    * A returning user: if they own a slot, marks them connected (their hold, the host migration
-   * and the empty-room timer stop applying) and returns the room; otherwise `undefined`.
+   * and the empty-room timer stop applying), calls `roomChanged` (also when they were already
+   * connected, so a rejoining socket gets the state) and returns the room; otherwise `undefined`.
    */
   connect(userId: string): Room | undefined {
     const entry = this.#byUser.get(userId);
@@ -304,9 +352,14 @@ export class RoomManager {
     this.#flush();
   }
 
-  /** Shutdown: cancels every timer and starts none afterwards. Safe to call twice. */
+  /**
+   * Shutdown: cancels every timer; afterwards no timer is started and no listener is called
+   * (queued notices are dropped). Rooms and the index stay readable and later calls do not throw.
+   * Safe to call twice.
+   */
   closeAll(): void {
     this.#closed = true;
+    this.#queue.length = 0;
     for (const entry of this.#rooms.values()) this.#cancelAll(entry);
   }
 
@@ -355,13 +408,11 @@ export class RoomManager {
     return ok({ slot: result.value.slot });
   }
 
-  /** Unindexes players the room has already removed and queues their notices. */
+  /** Unindexes players the room has already removed, cancels their holds, queues their notices. */
   #dropAll(entry: Entry, userIds: readonly string[], reason: RoomRemovalReason): void {
     for (const userId of userIds) {
       if (this.#byUser.get(userId) === entry) this.#byUser.delete(userId);
-      const hold = entry.holds.get(userId);
-      if (hold) this.#clock.clearTimeout(hold.handle);
-      entry.holds.delete(userId);
+      this.#cancel(entry, HOLD + userId);
       this.#queue.push({ kind: "removed", entry, userId, reason });
     }
   }
@@ -377,7 +428,9 @@ export class RoomManager {
     this.#queue.push({ kind: "closed", entry, reason, formerUserIds: [...formerUserIds] });
   }
 
+  /** After a change to the room: forget timer failures, sync, queue `roomChanged`. */
   #changed(entry: Entry): void {
+    entry.failed.clear();
     this.#sync(entry);
     this.#queue.push({ kind: "changed", entry });
   }
@@ -389,125 +442,111 @@ export class RoomManager {
 
   // ---------------------------------------------------------------- timers
 
-  /** Makes the room's pending timers match its state. */
+  /** The timers the room's state calls for, by slot. Reads `entry.emptySince`; changes nothing. */
+  #wants(entry: Entry): Map<string, Want> {
+    const wants = new Map<string, Want>();
+    if (this.#closed || !entry.live) return wants;
+    const { room } = entry;
+    const idle = idleWant(room);
+    if (idle) wants.set("idle", idle);
+    const host = hostWant(room);
+    if (host) wants.set("host", host);
+    if (entry.emptySince !== null && nobodyConnected(room)) {
+      const since = entry.emptySince;
+      wants.set("empty", { key: `empty@${since}`, dueAt: since + LIMITS.emptyRoomMs });
+    }
+    for (const p of room.players()) {
+      const hold = holdWant(room, p);
+      if (hold) wants.set(HOLD + p.userId, hold);
+    }
+    return wants;
+  }
+
+  /** Records when the room started having nobody connected, then makes its timers match `#wants`. */
   #sync(entry: Entry): void {
     if (!entry.live) return;
-    const { room } = entry;
-    const on = !this.#closed;
-    entry.idle = this.#keep(entry.idle, on ? idleWant(room) : null, (a) =>
-      this.#fireIdle(entry, a),
-    );
-    entry.host = this.#keep(entry.host, on ? hostWant(room) : null, (a) =>
-      this.#fireHost(entry, a),
-    );
-    entry.empty = this.#keep(entry.empty, on ? emptyWant(room, this.#clock.now()) : null, (a) =>
-      this.#fireEmpty(entry, a),
-    );
-    const userIds = new Set(room.players().map((p) => p.userId));
-    for (const [userId, armed] of entry.holds) {
-      if (!userIds.has(userId)) {
+    entry.emptySince = nobodyConnected(entry.room) ? (entry.emptySince ?? this.#clock.now()) : null;
+    const wants = this.#wants(entry);
+    for (const [slot, armed] of entry.timers) {
+      if (wants.get(slot)?.key !== armed.key) {
         this.#clock.clearTimeout(armed.handle);
-        entry.holds.delete(userId);
+        entry.timers.delete(slot);
       }
     }
-    for (const userId of userIds) {
-      const want = on ? holdWant(room, userId) : null;
-      const next = this.#keep(entry.holds.get(userId) ?? null, want, (a) =>
-        this.#fireHold(entry, userId, a),
-      );
-      if (next) entry.holds.set(userId, next);
-      else entry.holds.delete(userId);
+    for (const [slot, want] of wants) {
+      if (entry.timers.has(slot) || entry.failed.has(`${slot}#${want.key}`)) continue;
+      // `dueAt` is fixed by stored times, so an early firing re-arms for the remainder only.
+      const armed: Armed = {
+        ...want,
+        handle: this.#clock.setTimeout(
+          () => this.#fire(entry, slot, armed),
+          Math.max(0, want.dueAt - this.#clock.now()),
+        ),
+      };
+      entry.timers.set(slot, armed);
     }
   }
 
-  /** Keeps a timer whose condition is unchanged, replaces one whose condition changed. */
-  #keep(current: Armed | null, want: Want | null, fire: (armed: Armed) => void): Armed | null {
-    if (current && want && current.key === want.key) return current;
-    if (current) this.#clock.clearTimeout(current.handle);
-    if (!want) return null;
-    const armed: Armed = {
-      ...want,
-      handle: this.#clock.setTimeout(
-        () => fire(armed),
-        Math.max(0, want.dueAt - this.#clock.now()),
-      ),
-    };
-    return armed;
+  #cancel(entry: Entry, slot: string): void {
+    const armed = entry.timers.get(slot);
+    if (armed) this.#clock.clearTimeout(armed.handle);
+    entry.timers.delete(slot);
   }
 
   #cancelAll(entry: Entry): void {
-    for (const armed of [entry.idle, entry.empty, entry.host, ...entry.holds.values()]) {
-      if (armed) this.#clock.clearTimeout(armed.handle);
-    }
-    entry.idle = null;
-    entry.empty = null;
-    entry.host = null;
-    entry.holds.clear();
+    for (const armed of entry.timers.values()) this.#clock.clearTimeout(armed.handle);
+    entry.timers.clear();
   }
 
   /**
-   * The firing timer still belongs to this same live room and its condition is due. When it does
-   * not, the caller re-syncs: that re-arms only a changed condition or one not yet due, never the
-   * same due condition, so a stale timer cannot loop.
+   * A timer fired. It acts only if it is still its slot's timer, the room is the same live room,
+   * the condition holds with the same key, and its due time has come; otherwise the room is
+   * re-synced (an early firing re-arms for the remaining time; a changed condition gets its own
+   * timer). Every path delivers the queued notices; an exception is contained here.
    */
-  #applies(entry: Entry, armed: Armed, want: Want | null): boolean {
+  #fire(entry: Entry, slot: string, armed: Armed): void {
+    if (entry.timers.get(slot) !== armed) return;
+    entry.timers.delete(slot);
+    try {
+      if (this.#applies(entry, armed, this.#wants(entry).get(slot))) this.#run(entry, slot);
+      else this.#sync(entry);
+    } catch (err) {
+      this.#recover(entry, slot, armed, err);
+    }
+    this.#flush();
+  }
+
+  #applies(entry: Entry, armed: Armed, want: Want | undefined): boolean {
     if (this.#closed || !entry.live || this.#rooms.get(entry.code) !== entry) return false;
-    return want !== null && want.key === armed.key && this.#clock.now() >= armed.dueAt;
+    return want?.key === armed.key && this.#clock.now() >= armed.dueAt;
   }
 
-  #fireIdle(entry: Entry, armed: Armed): void {
-    if (entry.idle !== armed) return;
-    entry.idle = null;
-    if (this.#applies(entry, armed, idleWant(entry.room))) {
-      this.#delete(
-        entry,
-        "idle",
-        entry.room.players().map((p) => p.userId),
-      );
-    } else {
-      this.#sync(entry);
-    }
-    this.#flush();
+  /** What a due timer does. Each action ends its own condition, so nothing re-arms at once. */
+  #run(entry: Entry, slot: string): void {
+    const ids = (): string[] => entry.room.players().map((p) => p.userId);
+    if (slot === "idle") this.#delete(entry, "idle", ids());
+    else if (slot === "empty") this.#delete(entry, "empty", ids());
+    else if (slot === "host") {
+      // `hostWant` and `migrateHost` agree, so this always moves the role; if it ever did not,
+      // the timer is not re-armed here (the next change to the room re-evaluates it).
+      if (entry.room.migrateHost() !== null) this.#changed(entry);
+    } else this.#remove(entry, slot.slice(HOLD.length), "slot_expired");
   }
 
-  #fireEmpty(entry: Entry, armed: Armed): void {
-    if (entry.empty !== armed) return;
-    entry.empty = null;
-    if (this.#applies(entry, armed, emptyWant(entry.room, this.#clock.now()))) {
-      this.#delete(
-        entry,
-        "empty",
-        entry.room.players().map((p) => p.userId),
-      );
-    } else {
+  /** A timer body threw: log (no user ids), re-sync without this timer, notify the room. */
+  #recover(entry: Entry, slot: string, armed: Armed, err: unknown): void {
+    this.#logger.error("A room timer failed", {
+      room: entry.code,
+      timer: slot.startsWith(HOLD) ? "hold" : slot,
+      error: err instanceof Error ? err.name : typeof err,
+    });
+    entry.failed.add(`${slot}#${armed.key}`);
+    try {
       this.#sync(entry);
+      if (entry.live && !entry.room.isEmpty) this.#queue.push({ kind: "changed", entry });
+    } catch {
+      // Already logged above; the room is re-evaluated at its next change.
     }
-    this.#flush();
-  }
-
-  #fireHold(entry: Entry, userId: string, armed: Armed): void {
-    if (entry.holds.get(userId) !== armed) return;
-    entry.holds.delete(userId);
-    if (this.#applies(entry, armed, holdWant(entry.room, userId))) {
-      this.#remove(entry, userId, "slot_expired");
-    } else {
-      this.#sync(entry);
-    }
-    this.#flush();
-  }
-
-  #fireHost(entry: Entry, armed: Armed): void {
-    if (entry.host !== armed) return;
-    entry.host = null;
-    if (!this.#applies(entry, armed, hostWant(entry.room))) {
-      this.#sync(entry);
-    } else if (entry.room.migrateHost() !== null) {
-      this.#changed(entry);
-    }
-    // A due migration that changed nothing is not re-armed here (that could spin on a 0 ms
-    // timer); the next change to the room re-evaluates it. `hostWant` and `migrateHost` agree,
-    // so this does not happen.
-    this.#flush();
   }
 
   // ---------------------------------------------------------------- listeners
@@ -517,9 +556,12 @@ export class RoomManager {
     if (this.#flushing) return;
     this.#flushing = true;
     try {
-      for (let notice = this.#queue.shift(); notice; notice = this.#queue.shift()) {
+      while (!this.#closed) {
+        const notice = this.#queue.shift();
+        if (!notice) break;
         this.#deliver(notice);
       }
+      if (this.#closed) this.#queue.length = 0;
     } finally {
       this.#flushing = false;
     }
@@ -527,8 +569,8 @@ export class RoomManager {
 
   #deliver(notice: Notice): void {
     for (const listener of [...this.#listeners]) {
-      // An earlier listener may have deleted the room: never report a dead room as changed.
-      if (notice.kind === "changed" && !notice.entry.live) return;
+      // An earlier listener may have deleted the room or shut the manager down.
+      if (this.#closed || (notice.kind === "changed" && !notice.entry.live)) return;
       try {
         if (notice.kind === "changed") listener.roomChanged(notice.entry.room);
         else if (notice.kind === "closed") {

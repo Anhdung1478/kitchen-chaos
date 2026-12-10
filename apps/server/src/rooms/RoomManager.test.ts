@@ -1,11 +1,12 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { ROOM_CODE_ALPHABET } from "@kc/shared";
 import { LIMITS } from "../config/limits";
 import { createStaticCatalog } from "../content/catalog";
+import type { Clock, TimerHandle } from "../time/clock";
 import { ManualClock } from "../time/manualClock";
 import type { Logger } from "../util/logger";
 import { scriptedRandom, type RandomSource } from "../util/random";
-import type { Room, RoomMember, RoomOutcome } from "./Room";
+import { Room, type RoomMember, type RoomOutcome } from "./Room";
 import { RoomManager, type RoomManagerListener, type RoomRemovalReason } from "./RoomManager";
 
 // ---------------------------------------------------------------- fixtures
@@ -69,8 +70,8 @@ function recordingLogger(errors: string[]): Logger {
   return {
     info: () => undefined,
     warn: () => undefined,
-    error: (msg) => {
-      errors.push(msg);
+    error: (msg, fields) => {
+      errors.push(`${msg} ${JSON.stringify(fields)}`);
     },
   };
 }
@@ -81,6 +82,9 @@ interface Fixture {
   rec: Recorder;
   errors: string[];
 }
+
+/** What the room-building helpers need. */
+type Driver = Pick<Fixture, "m" | "rec">;
 
 /** A manager whose rooms get `codes` in order and whose matches get MATCH_IDS in order.
  * `first` listeners are registered before the recorder. */
@@ -99,18 +103,18 @@ function setup(
 }
 
 /** A lobby with players 0..n-1 (player 0 is host); the recorder is cleared. */
-function lobby(f: Fixture, n: number): Room {
+function lobby(f: Driver, n: number): Room {
   const room = expectOk(f.m.create(member(0)));
   for (let i = 1; i < n; i++) expectOk(f.m.join(member(i), room.code));
   f.rec.take();
   return room;
 }
 
-function readyAll(f: Fixture, room: Room): void {
+function readyAll(f: Driver, room: Room): void {
   for (const p of room.connectedPlayers()) expectOk(f.m.setReady(p.userId, true));
 }
 
-function playing(f: Fixture, n: number): Room {
+function playing(f: Driver, n: number): Room {
   const room = lobby(f, n);
   readyAll(f, room);
   expectOk(f.m.start(uid(0)));
@@ -119,7 +123,7 @@ function playing(f: Fixture, n: number): Room {
   return room;
 }
 
-function results(f: Fixture, n: number): Room {
+function results(f: Driver, n: number): Room {
   const room = playing(f, n);
   f.m.markResults(room.code);
   f.rec.take();
@@ -655,7 +659,7 @@ describe("results and host migration", () => {
     const room = results(f, 3);
     f.m.disconnect(uid(2));
     f.rec.take();
-    expectOk(f.m.backToLobby(uid(0)));
+    expect(expectOk(f.m.backToLobby(uid(0)))).toEqual({ closed: false, room });
     expect(room.phase).toBe("lobby");
     expect(room.players().map((p) => p.userId)).toEqual([uid(0), uid(1)]);
     expect(room.players().every((p) => !p.ready)).toBe(true);
@@ -681,7 +685,7 @@ describe("results and host migration", () => {
     f.m.disconnect(uid(1));
     f.m.disconnect(uid(0));
     f.rec.take();
-    expect(expectOk(f.m.backToLobby(uid(0)))).toBe(room);
+    expect(expectOk(f.m.backToLobby(uid(0)))).toEqual({ closed: true, code: "ABC234" });
     expect(f.rec.take()).toEqual([
       `removed ABC234 ${uid(0)} dropped_after_match`,
       `removed ABC234 ${uid(1)} dropped_after_match`,
@@ -973,7 +977,7 @@ describe("listeners", () => {
 // ---------------------------------------------------------------- shutdown
 
 describe("closeAll", () => {
-  it("clears every timer, may be called twice, and later calls neither throw nor start timers", () => {
+  it("clears every timer, may be called twice, and later calls neither throw, start timers nor notify", () => {
     const f = setup();
     const a = lobby(f, 3);
     f.m.disconnect(uid(2));
@@ -985,6 +989,7 @@ describe("closeAll", () => {
     f.m.disconnect(uid(3));
     f.m.disconnect(uid(4));
     expect(f.clock.pendingTimers()).toBe(3); // a: idle + hold; b: empty
+    f.rec.take();
     f.m.closeAll();
     expect(f.clock.pendingTimers()).toBe(0);
     f.m.closeAll();
@@ -997,11 +1002,253 @@ describe("closeAll", () => {
       f.m.markPlaying(a.code);
     }).not.toThrow();
     expect(f.clock.pendingTimers()).toBe(0);
-    f.rec.take();
+    expect(f.m.findByUser(uid(2))).toBe(a); // the state still changes
+    expect(a.player(uid(2))?.connected).toBe(true);
+    expectOk(f.m.leave(uid(4)));
+    expectOk(f.m.leave(uid(3))); // empties b: deleted, but nobody is told
+    expect(f.m.get(b.code)).toBeUndefined();
     f.clock.advance(2 * 60 * MIN);
-    expect(f.rec.take()).toEqual([]); // no timer removed or closed anything
-    expect(f.m.roomCount()).toBe(2);
+    expect(f.rec.take()).toEqual([]);
+    expect(f.clock.pendingTimers()).toBe(0);
+    expect(f.m.roomCount()).toBe(1);
     expect(f.errors).toEqual([]);
+  });
+});
+
+// ---------------------------------------------------------------- timers on a real-ish clock
+
+/** A clock whose timers the test fires by hand, with `now()` reading whatever the test chooses
+ * (like the system clock, where a timer may run a little before or after `now()` says it is due). */
+class HandClock implements Clock {
+  current = Date.UTC(2026, 0, 1);
+  #nextId = 1;
+  readonly timers = new Map<number, { fn: () => void; due: number }>();
+  now(): number {
+    return this.current;
+  }
+  setTimeout(fn: () => void, ms: number): TimerHandle {
+    const id = this.#nextId++;
+    this.timers.set(id, { fn, due: this.current + ms });
+    return { id };
+  }
+  clearTimeout(handle: TimerHandle): void {
+    this.timers.delete(handle.id);
+  }
+  setInterval(): TimerHandle {
+    throw new Error("RoomManager uses no intervals");
+  }
+  clearInterval(): void {
+    throw new Error("RoomManager uses no intervals");
+  }
+  /** The due times of the pending timers, sorted. */
+  dues(): number[] {
+    return [...this.timers.values()].map((t) => t.due).sort((a, b) => a - b);
+  }
+  /** Fires the one timer due at `due`, with the clock reading `at`. */
+  fire(due: number, at: number): void {
+    const hits = [...this.timers].filter(([, t]) => t.due === due);
+    const hit = hits[0];
+    if (hits.length !== 1 || hit === undefined) {
+      throw new Error(`expected one timer due at ${due}, found ${hits.length}`);
+    }
+    this.timers.delete(hit[0]);
+    this.current = at;
+    hit[1].fn();
+  }
+}
+
+interface HandFixture extends Driver {
+  clock: HandClock;
+  errors: string[];
+}
+
+function handSetup(): HandFixture {
+  const clock = new HandClock();
+  const random = scriptedRandom({ ints: codeInts("ABC234"), uuids: [...MATCH_IDS] });
+  const errors: string[] = [];
+  const m = new RoomManager({ clock, random, catalog, logger: recordingLogger(errors) });
+  const rec = new Recorder();
+  m.addListener(rec);
+  return { clock, m, rec, errors };
+}
+
+/** One timer kind: builds a room whose timer of that kind is due at `due` (everything happens
+ * at the clock's start time T); `others` are the other pending timers' due times. */
+interface KindCase {
+  kind: string;
+  arrange(f: HandFixture): {
+    due: number;
+    others: number[];
+    acted: () => boolean;
+    events: string[];
+  };
+}
+
+const KIND_CASES: KindCase[] = [
+  {
+    kind: "slot hold",
+    arrange(f) {
+      const t = f.clock.current;
+      const room = lobby(f, 2);
+      f.m.disconnect(uid(1));
+      f.rec.take();
+      return {
+        due: t + HOLD,
+        others: [t + IDLE],
+        acted: () => room.player(uid(1)) === undefined,
+        events: [`removed ABC234 ${uid(1)} slot_expired`, "changed ABC234"],
+      };
+    },
+  },
+  {
+    kind: "idle lobby",
+    arrange(f) {
+      const t = f.clock.current;
+      const room = lobby(f, 1);
+      return {
+        due: t + IDLE,
+        others: [],
+        acted: () => f.m.get(room.code) === undefined,
+        events: [`closed ABC234 idle [${uid(0)}]`],
+      };
+    },
+  },
+  {
+    kind: "empty room",
+    arrange(f) {
+      const t = f.clock.current;
+      const room = playing(f, 2);
+      f.m.disconnect(uid(0));
+      f.m.disconnect(uid(1));
+      f.rec.take();
+      return {
+        due: t + EMPTY,
+        others: [],
+        acted: () => f.m.get(room.code) === undefined,
+        events: [`closed ABC234 empty [${uid(0)},${uid(1)}]`],
+      };
+    },
+  },
+  {
+    kind: "host migration",
+    arrange(f) {
+      const t = f.clock.current;
+      const room = results(f, 3);
+      f.m.disconnect(uid(0));
+      f.rec.take();
+      return {
+        due: t + MIGRATE,
+        others: [],
+        acted: () => room.hostUserId === uid(1),
+        events: ["changed ABC234"],
+      };
+    },
+  },
+];
+
+describe.each(KIND_CASES)("the $kind timer on a clock that fires early or late", ({ arrange }) => {
+  it("fired 1 ms early does nothing and re-arms for the original due time; on time it acts", () => {
+    const f = handSetup();
+    const { due, others, acted, events } = arrange(f);
+    expect(f.clock.dues()).toEqual([...others, due].sort((a, b) => a - b));
+    f.clock.fire(due, due - 1);
+    expect(acted()).toBe(false);
+    expect(f.rec.take()).toEqual([]);
+    expect(f.clock.dues()).toEqual([...others, due].sort((a, b) => a - b));
+    f.clock.fire(due, due);
+    expect(acted()).toBe(true);
+    expect(f.rec.take()).toEqual(events);
+    expect(f.clock.dues()).not.toContain(due);
+    expect(f.errors).toEqual([]);
+  });
+
+  it("fired 10 minutes late acts once with the right notices", () => {
+    const f = handSetup();
+    const { due, acted, events } = arrange(f);
+    f.clock.fire(due, due + 10 * MIN);
+    expect(acted()).toBe(true);
+    expect(f.rec.take()).toEqual(events);
+    // Nothing of this kind is left to fire again: every pending timer is in the future.
+    for (const d of f.clock.dues()) expect(d).toBeGreaterThan(f.clock.current);
+    expect(f.errors).toEqual([]);
+  });
+});
+
+describe("a wall clock stepped backwards", () => {
+  it("delays a slot hold by at most the step, and the hold still ends", () => {
+    const f = handSetup();
+    const { due, others, acted } = KIND_CASES[0]?.arrange(f) ?? fail();
+    f.clock.fire(due, due - 5_000); // the timer ran on time; the wall clock reads 5 s behind
+    expect(acted()).toBe(false);
+    expect(f.clock.dues()).toEqual([due, ...others]);
+    f.clock.fire(due, due);
+    expect(acted()).toBe(true);
+  });
+});
+
+function fail(): never {
+  throw new Error("missing case");
+}
+
+// ---------------------------------------------------------------- faults inside a timer
+
+describe("a timer body that throws", () => {
+  it("is contained: one log line without user ids, queued notices delivered, state re-synced", () => {
+    const f = setup();
+    const room = lobby(f, 2);
+    f.m.disconnect(uid(1));
+    f.rec.take();
+    // A room double: the hold's re-check reads players() once, then the removal's re-sync reads
+    // it again; that second read throws, after the removal was queued.
+    const real = Room.prototype.players;
+    const spy = vi
+      .spyOn(room, "players")
+      .mockImplementationOnce(() => real.call(room))
+      .mockImplementationOnce(() => {
+        throw new Error(`boom for ${uid(1)}`);
+      });
+    expect(() => f.clock.advance(HOLD)).not.toThrow();
+    spy.mockRestore();
+    expect(f.errors).toHaveLength(1);
+    expect(f.errors[0]).toContain("A room timer failed");
+    expect(f.errors[0]).toContain("ABC234");
+    expect(f.errors[0]).toContain('"timer":"hold"');
+    expect(f.errors[0]).not.toContain("user-");
+    expect(f.rec.take()).toEqual([`removed ABC234 ${uid(1)} slot_expired`, "changed ABC234"]);
+    expect(f.m.findByUser(uid(1))).toBeUndefined();
+    expect(room.player(uid(1))).toBeUndefined();
+    expect(f.clock.pendingTimers()).toBe(1); // the idle timer, re-armed by the re-sync
+  });
+
+  it("that keeps throwing does not spin, and is retried after the room's next change", () => {
+    const f = setup();
+    const room = lobby(f, 2);
+    f.m.disconnect(uid(1));
+    const spy = vi.spyOn(room, "removePlayer").mockImplementation(() => {
+      throw new Error("boom");
+    });
+    f.clock.advance(HOLD);
+    expect(f.errors).toHaveLength(1);
+    expect(f.clock.pendingTimers()).toBe(1); // idle only: the failed hold is not re-armed
+    f.clock.advance(10 * MIN);
+    expect(f.errors).toHaveLength(1);
+    expect(room.player(uid(1))?.connected).toBe(false);
+    spy.mockRestore();
+    expectOk(f.m.setReady(uid(0), true));
+    expect(f.clock.pendingTimers()).toBe(2); // idle + the hold, already due
+    f.rec.take();
+    f.clock.advance(0);
+    expect(room.player(uid(1))).toBeUndefined();
+    expect(f.rec.take()).toEqual([`removed ABC234 ${uid(1)} slot_expired`, "changed ABC234"]);
+  });
+});
+
+describe("limits", () => {
+  it("lobby host migration relies on the slot hold lasting exactly hostMigrationMs", () => {
+    expect(
+      LIMITS.lobbySlotHoldMs,
+      "lobbySlotHoldMs must equal hostMigrationMs: lobby host migration is the host's slot hold",
+    ).toBe(LIMITS.hostMigrationMs);
   });
 });
 
@@ -1027,6 +1274,27 @@ function seededSource(rand: () => number): RandomSource {
     int: (max) => int(Math.min(max, 2)),
     bytes: (n) => Buffer.from(Array.from({ length: n }, () => int(256))),
     uuid: () => Array.from({ length: 32 }, () => int(16).toString(16)).join(""),
+  };
+}
+
+/** How far the jittery clock moves a timer, at most. */
+const JITTER = 3;
+
+/** A ManualClock seen through a clock that fires some long timers up to JITTER ms early or late,
+ * as the system clock does. Short re-arms (under 1 s) are exact, so an early firing settles. */
+function jitteryClock(inner: ManualClock, rand: () => number, seen: Set<string>): Clock {
+  return {
+    now: () => inner.now(),
+    setTimeout(fn, ms) {
+      if (ms < 1_000 || rand() < 0.5) return inner.setTimeout(fn, ms);
+      const shift = Math.floor(rand() * (2 * JITTER + 1)) - JITTER;
+      if (shift < 0) seen.add("jitter:early");
+      if (shift > 0) seen.add("jitter:late");
+      return inner.setTimeout(fn, ms + shift);
+    },
+    clearTimeout: (handle) => inner.clearTimeout(handle),
+    setInterval: (fn, ms) => inner.setInterval(fn, ms),
+    clearInterval: (handle) => inner.clearInterval(handle),
   };
 }
 
@@ -1068,7 +1336,8 @@ const FUZZ_OPS: readonly FuzzOp[] = (Object.keys(FUZZ_WEIGHTS) as FuzzOp[]).flat
 const ADVANCES = [0, 1, 999, 5_000, 15_000, 19_999, 20_000, 45_000, 60_000, 10 * MIN, 30 * MIN];
 const POOL = Array.from({ length: 6 }, (_, i) => i);
 
-/** Runs one seeded sequence, checking the whole manager after every step. */
+/** Runs one seeded sequence, checking the whole manager after every step. Every third seed
+ * calls `closeAll` somewhere in the second half and keeps going. */
 function fuzz(seed: number, steps: number, seen: Set<string>): void {
   const rand = seeded(seed);
   const pick = <T>(xs: readonly T[]): T => {
@@ -1079,33 +1348,42 @@ function fuzz(seed: number, steps: number, seen: Set<string>): void {
   const clock = new ManualClock();
   const errors: string[] = [];
   const m = new RoomManager({
-    clock,
+    clock: jitteryClock(clock, seeded(seed ^ 0x5bd1e995), seen),
     random: seededSource(rand),
     catalog,
     logger: recordingLogger(errors),
   });
+  const closeAt = seed % 3 === 0 ? Math.floor(steps * (0.5 + rand() / 2)) : -1;
+  let closed = false;
   const rooms: Room[] = []; // every room ever created
   const violations: string[] = [];
   let ctx = "";
   let advancing = false;
+  let changedRooms: Room[] = []; // rooms reported changed during the current step
   // What the test's own model knows, refreshed after every step.
   const zeroSince = new Map<Room, number>(); // when the room last had no connected player
-  const hostSince = new Map<Room, { key: string; since: number }>(); // when migration became due-able
+  const hostSince = new Map<Room, { key: string; since: number }>(); // when migration became possible
   const hostBefore = new Map<Room, string>();
   const awayAt = new Map<string, number>(); // disconnectedAt by user
   const bad = (msg: string): void => {
     violations.push(`${ctx}: ${msg}`);
   };
   const live = (): Room[] => rooms.filter((r) => m.get(r.code) === r);
+  /** A timer action happened `late` ms after its due time: allowed only within the jitter. */
+  const onTime = (late: number, what: string): void => {
+    if (late < 0 || late > JITTER) bad(`${what} ${late} ms after its due time`);
+  };
 
   m.addListener({
     roomChanged(room) {
+      if (closed) bad("roomChanged after closeAll");
       if (m.get(room.code) !== room) bad("roomChanged for a room that is not live");
       if (room.isEmpty) bad("roomChanged for an empty room");
       else room.toState();
       for (const p of room.players()) {
         if (m.findByUser(p.userId) !== room) bad(`${p.userId} not indexed in roomChanged`);
       }
+      changedRooms.push(room);
       const before = hostBefore.get(room);
       if (advancing && before !== undefined && before !== room.hostUserId) {
         const old = room.player(before);
@@ -1115,47 +1393,56 @@ function fuzz(seed: number, steps: number, seen: Set<string>): void {
           const away = old.disconnectedAt;
           if (room.phase !== "results" || away === null || since === undefined) {
             bad("migration outside results or without a disconnected host");
-          } else if (clock.now() !== Math.max(away + MIGRATE, since)) {
-            bad(`migration at the wrong time (${clock.now() - away} ms after the disconnect)`);
+          } else {
+            onTime(clock.now() - Math.max(away + MIGRATE, since), "migration");
           }
         }
       }
       hostBefore.set(room, room.hostUserId);
+      // A listener that calls back into the manager (not while timers run, so the model's
+      // timing stays exact): connect or disconnect one of the room's players.
+      if (!advancing && !closed && rand() < 0.05) {
+        const p = pick(room.players());
+        seen.add("reentrant");
+        if (rand() < 0.5) m.connect(p.userId);
+        else m.disconnect(p.userId);
+      }
     },
     roomClosed(room, reason, formerUserIds) {
+      if (closed) bad("roomClosed after closeAll");
       if (m.get(room.code) === room) bad("roomClosed for a room still live");
       for (const id of formerUserIds) {
         if (m.findByUser(id) === room) bad(`${id} still indexed to a closed room`);
       }
       if (reason === "idle") {
         seen.add("timer:idle");
-        if (!advancing || room.phase !== "lobby" || clock.now() - room.lastActivityAt !== IDLE) {
-          bad("idle close at the wrong time or phase");
-        }
+        if (!advancing || room.phase !== "lobby") bad("idle close outside a timer or the lobby");
+        onTime(clock.now() - room.lastActivityAt - IDLE, "idle close");
       } else if (formerUserIds.length > 0) {
         seen.add("timer:empty");
         const since = zeroSince.get(room);
-        if (!advancing || since === undefined || clock.now() !== since + EMPTY) {
-          bad("empty-room close at the wrong time");
-        }
+        if (!advancing || since === undefined) bad("empty-room close outside a timer");
+        else onTime(clock.now() - (since + EMPTY), "empty-room close");
       } else {
         seen.add("closed:empty-at-once");
         if (!room.isEmpty) bad("closed with no former users but players left");
       }
     },
     playerRemoved(room, userId, reason) {
+      if (closed) bad("playerRemoved after closeAll");
       if (m.findByUser(userId) === room) bad(`${userId} still indexed after removal`);
       if (room.player(userId) !== undefined) bad(`${userId} still in the room after removal`);
       seen.add(`removed:${reason}`);
       if (reason === "slot_expired" && advancing) {
         seen.add("timer:hold");
         const at = awayAt.get(userId);
-        if (at === undefined || clock.now() !== at + HOLD) bad("slot expired at the wrong time");
+        if (at === undefined) bad("slot expired for a player never seen away");
+        else onTime(clock.now() - (at + HOLD), "slot expiry");
       }
     },
   });
 
-  /** Checks every invariant and refreshes the model; returns nothing, records violations. */
+  /** Checks every invariant and refreshes the model; records violations. */
   const check = (): void => {
     const now = clock.now();
     const rs = live();
@@ -1193,10 +1480,14 @@ function fuzz(seed: number, steps: number, seen: Set<string>): void {
       } else {
         zeroSince.delete(room);
       }
-      for (const due of dues) {
-        if (advancing ? due <= now : due < now) bad(`a timer due at ${due - now} ms did not fire`);
+      if (!closed) {
+        for (const due of dues) {
+          if (due + JITTER < now || (advancing && due + JITTER === now)) {
+            bad(`a timer due ${now - due} ms ago did not fire`);
+          }
+        }
+        timers += dues.length;
       }
-      timers += dues.length;
       hostBefore.set(room, room.hostUserId);
     }
     for (const i of POOL) {
@@ -1215,7 +1506,13 @@ function fuzz(seed: number, steps: number, seen: Set<string>): void {
     const op = pick(FUZZ_OPS);
     const user = pick(POOL);
     ctx = `seed ${seed} step ${step} ${op} by ${uid(user)}`;
+    if (step === closeAt) {
+      m.closeAll();
+      closed = true;
+      seen.add("closeAll");
+    }
     advancing = op === "advance";
+    changedRooms = [];
     const someCode = (): string => {
       const code = rooms.length > 0 && rand() < 0.9 ? pick(rooms).code : "ZZZZZZ";
       return rand() < 0.3 ? code.toLowerCase() : code;
@@ -1232,9 +1529,12 @@ function fuzz(seed: number, steps: number, seen: Set<string>): void {
         out = codeOf(o);
         break;
       }
-      case "join":
-        out = codeOf(m.join(member(user), someCode()));
+      case "join": {
+        const rs = live();
+        const code = rs.length > 0 && rand() < 0.7 ? pick(rs).code : someCode();
+        out = codeOf(m.join(member(user), code));
         break;
+      }
       case "leave":
         out = codeOf(m.leave(uid(user)));
         break;
@@ -1253,21 +1553,32 @@ function fuzz(seed: number, steps: number, seen: Set<string>): void {
       case "restart":
         out = codeOf(m.restart(actor()));
         break;
-      case "back":
-        out = codeOf(m.backToLobby(actor()));
+      case "back": {
+        const o = m.backToLobby(actor());
+        out = o.ok ? (o.value.closed ? "closed" : "ok") : o.code;
         break;
+      }
       case "markPlaying":
         m.markPlaying(someCode());
         break;
       case "markResults":
         m.markResults(someCode());
         break;
-      case "connect":
-        out = m.connect(uid(user)) === undefined ? "none" : "room";
+      case "connect": {
+        const wasConnected = m.findByUser(uid(user))?.player(uid(user))?.connected === true;
+        const room = m.connect(uid(user));
+        out = room === undefined ? "none" : wasConnected ? "again" : "room";
+        if (room !== undefined && !closed && !changedRooms.includes(room)) {
+          bad("connect of a member did not report roomChanged");
+        }
         break;
-      case "disconnect":
-        m.disconnect(uid(user));
+      }
+      case "disconnect": {
+        // Often the host of a room in results, so host migrations happen often enough to test.
+        const inResults = live().filter((r) => r.phase === "results");
+        m.disconnect(inResults.length > 0 && rand() < 0.4 ? pick(inResults).hostUserId : uid(user));
         break;
+      }
       case "advance":
         clock.advance(pick(ADVANCES));
         break;
@@ -1284,9 +1595,9 @@ function fuzz(seed: number, steps: number, seen: Set<string>): void {
 }
 
 describe("randomised runs", () => {
-  it("keep the index, the rooms and the timers in agreement over 30 seeded runs", () => {
+  it("keep the index, the rooms and the timers in agreement over 60 seeded runs", () => {
     const seen = new Set<string>();
-    for (let seed = 1; seed <= 30; seed++) fuzz(seed, 500, seen);
+    for (let seed = 1; seed <= 60; seed++) fuzz(seed, 1000, seen);
     const required = [
       "create:ok",
       "create:already_in_room",
@@ -1301,6 +1612,7 @@ describe("randomised runs", () => {
       "restart:ok",
       "back:ok",
       "connect:room",
+      "connect:again",
       "phase:countdown",
       "phase:playing",
       "phase:results",
@@ -1312,6 +1624,10 @@ describe("randomised runs", () => {
       "timer:idle",
       "timer:empty",
       "closed:empty-at-once",
+      "closeAll",
+      "reentrant",
+      "jitter:early",
+      "jitter:late",
     ];
     expect(required.filter((k) => !seen.has(k))).toEqual([]);
   });
