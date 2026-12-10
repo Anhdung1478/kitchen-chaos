@@ -133,6 +133,8 @@ export function mountSoundBoard(root: HTMLElement, engine: AudioEngine): () => v
 
 ### How the web track should call it (guidance, not part of the contract)
 
+The bridge from game events and snapshots to the engine (everything in this list) is built by the web track, outside `apps/web/src/audio/**`; this track only provides the engine and `mapEvent`.
+
 - On the first `pointerdown` or `keydown`: `void engine.unlock()`. Add the volumes from the account (`audio` JSON) with `setVolumes` at any time.
 - `match:events` handler: `for (const e of events) engine.playEvent(e, { localSlot })`.
 - Things with no `GameEvent` (the web track derives them from snapshots and input):
@@ -145,26 +147,28 @@ export function mountSoundBoard(root: HTMLElement, engine: AudioEngine): () => v
 
 ## Dependencies to install
 
-None. The engine uses only the browser's Web Audio API. Tests use a small hand-written fake `AudioContext` (Task 1), so no mock library is needed. (The fake is needed because neither Vitest's `node` environment nor `jsdom` provides `AudioContext`, `OfflineAudioContext` or any other Web Audio class.) Nothing to verify with `npm view`.
+None. The engine uses only the browser's Web Audio API. Tests use a small hand-written fake `AudioContext` (Task 1), so no mock library is needed. (The fake is needed because jsdom, the environment the web app's tests run in, provides no `AudioContext`, `OfflineAudioContext` or any other Web Audio class.) Nothing to verify with `npm view`.
 
 ## Needs from other tracks
 
 | Need | From | Why |
 |---|---|---|
-| `GameEvent` exported as a type from `@kc/shared` (the exact union in `network-protocol.md` §4) | Foundation / contracts (the `@kc/shared` types) | `mapEvent` and `playEvent` are typed on it. If it is not exported, Task 7 defines a structural copy and the web track reconciles. |
-| `@kc/shared` listed as a dependency of `@kc/web`, and a Vitest setup in `apps/web` that runs `*.test.ts` under any environment (`node` is enough) | Foundation (m1) | Audio tests import the type and run with `pnpm --filter @kc/web test`. |
-| A dev route (for example `/dev/sound`, only when `import.meta.env.DEV`) that renders an empty `<div>` and calls `mountSoundBoard(div, engine)` in an effect, using the app's one shared engine | Web track (`apps/web/src/app/**`) | The sound board lives in `audio/` but needs a page to mount on. |
-| First-gesture `unlock()`, the `playEvent` call, footstep, dash, chop-hit, loop start/stop and tempo calls listed above, and volume persistence (Settings screen to `setVolumes`) | Web track | The audio track only provides the engine. |
+| `GameEvent` exported as a type from `@kc/shared` | Built: `packages/shared/src/protocol/match.ts` exports the `GameEvent` union (and `GameEventSchema`) | `mapEvent` and `playEvent` are typed on it. |
+| `@kc/shared` as a dependency of `@kc/web`, and the web Vitest setup | Built (foundation): `apps/web/vite.config.ts` runs tests in **jsdom** with `setupFiles: ./src/test/setup.ts` (jest-dom matchers, `cleanup` after each test, a `matchMedia` stub) and `restoreMocks: true` | Audio tests run from the repository root with `pnpm exec vitest run --project @kc/web apps/web/src/audio`, and must pass under that jsdom environment and setup: mocks and spies are restored after every test, so create them inside each test or `beforeEach`. |
+| The `/dev/sound` page (dev-only, `import.meta.env.DEV`) that renders an empty `<div>` and calls `mountSoundBoard(div, engine)` in an effect, using the app's one shared engine | Web track (its own files, outside `apps/web/src/audio/**`; this track does not build it) | The sound board lives in `audio/` but needs a page to mount on. |
+| The bridge from game events to sound: first-gesture `unlock()`, the `playEvent` call, footstep, dash, chop-hit, loop start/stop and tempo calls listed above, and volume persistence (Settings screen to `setVolumes`) | Web track (its own files, outside `apps/web/src/audio/**`) | The audio track only provides the engine. |
 | Nothing from server, content, core or renderer. | | |
 
 ### Assumptions to reconcile
-- `GameEvent` is imported from `@kc/shared`. If `contracts.md` puts it elsewhere, change the single import line in `events.ts`.
+- `GameEvent` is imported from `@kc/shared` (`import type { GameEvent } from "@kc/shared";`), where it is exported.
 - `countdown` with `n: 0` means "GO" (the protocol type allows `3 | 2 | 1 | 0` and nothing else says what 0 is).
 - The final fanfare is triggered by the web track from `MatchResult.stars`; there is no `GameEvent` for match end.
 - One `serve` event (`orderServed`) triggers both the ding and the jingle, with the jingle a little louder for a combo of 2 or more.
 
 ## Global Constraints
 
+- Change only `apps/web/src/audio/**`. Never edit a `package.json`, the lockfile, `apps/web/vite.config.ts`, `apps/web/src/test/setup.ts` or any root configuration, and never run `pnpm add` or `pnpm install`.
+- Tests run in the web app's jsdom environment with its setup file; the command is `pnpm exec vitest run --project @kc/web apps/web/src/audio[/<file>]` from the repository root. Web Audio still comes only from the fake of Task 1 (jsdom has none). Test output must be clean.
 - TypeScript `strict` with `noUncheckedIndexedAccess`, no `any`, named exports only. Casting the fake context to `AudioContext` uses `as unknown as AudioContext` in test helpers only.
 - No React, no DOM globals and no `window` or `document` access in `apps/web/src/audio/**` except inside `mountSoundBoard` (it receives an `HTMLElement`) and the default arguments of `createAudioEngine` and `attachVisibilityHandling`, evaluated lazily when called.
 - No audio files, no `fetch`, no `import` of any asset. Every sound is oscillators, noise buffers and filters.
@@ -392,7 +396,7 @@ Second time through the loop (every odd pass, counted from 0) the melody is tran
 - `pan` option: `play(..., { pan: 0.5 })` adds a panner node with `pan.value` 0.5; `pan: 0` adds none.
 - Fake self-test: `advance` fires `onended` for stopped sources in time order and not for unstopped ones.
 
-**Done when:** `pnpm --filter @kc/web exec vitest run src/audio` passes with no warnings, `pnpm --filter @kc/web typecheck` is clean, and one commit contains only the files above.
+**Done when:** `pnpm exec vitest run --project @kc/web apps/web/src/audio` passes with no warnings, `pnpm --filter @kc/web typecheck` is clean, and one commit contains only the files above.
 
 ### Task 2: Synthesis primitives and movement/handling sounds
 
@@ -426,7 +430,7 @@ Second time through the loop (every odd pass, counted from 0) the melody is tran
 - `pitch: 2` doubles the frequency of the first oscillator versus `pitch: 1` for `pickup`.
 - Noise sources start at a random offset (the `start` call's second argument is between 0 and 1.5).
 
-**Done when:** `pnpm --filter @kc/web exec vitest run src/audio/synth/handling.test.ts` passes, plus the full audio suite stays green; one commit of those files.
+**Done when:** `pnpm exec vitest run --project @kc/web apps/web/src/audio/synth/handling.test.ts` passes, plus the full audio suite stays green; one commit of those files.
 
 ### Task 3: Station and cooking sounds, one-shots and loops
 
@@ -459,7 +463,7 @@ Second time through the loop (every odd pass, counted from 0) the melody is tran
 - Stopping a loop stops its child events from being scheduled (a `tick` after `stopLoop` creates nothing).
 - No loop contains a `biquad` lowpass or bandpass centre above 8000 Hz, and the fire loop none above 6000 Hz.
 
-**Done when:** `pnpm --filter @kc/web exec vitest run src/audio/synth` passes with no warnings; one commit of those files.
+**Done when:** `pnpm exec vitest run --project @kc/web apps/web/src/audio/synth` passes with no warnings; one commit of those files.
 
 ### Task 4: Feedback, UI and countdown sounds
 
@@ -484,7 +488,7 @@ Second time through the loop (every odd pass, counted from 0) the melody is tran
 - `countdownTick` and `countdownGo` both exist; `countdownGo` lasts at least 400 ms and `countdownTick` at most 140 ms.
 - `uiHover` is the quietest entry in `SOUND_LEVELS`.
 
-**Done when:** `pnpm --filter @kc/web exec vitest run src/audio/synth/feedback.test.ts` passes; one commit of those files.
+**Done when:** `pnpm exec vitest run --project @kc/web apps/web/src/audio/synth/feedback.test.ts` passes; one commit of those files.
 
 ### Task 5: Results fanfares
 
@@ -508,7 +512,7 @@ Second time through the loop (every odd pass, counted from 0) the melody is tran
 - Peak gains are at most 1 and the levels are ordered `fanfare1 < fanfare2 < fanfare3` in `SOUND_LEVELS`.
 - All nodes are disconnected after the duration plus 100 ms.
 
-**Done when:** `pnpm --filter @kc/web exec vitest run src/audio/synth/fanfare.test.ts` passes; one commit of those files.
+**Done when:** `pnpm exec vitest run --project @kc/web apps/web/src/audio/synth/fanfare.test.ts` passes; one commit of those files.
 
 ### Task 6: Music sequencer
 
@@ -550,7 +554,7 @@ Second time through the loop (every odd pass, counted from 0) the melody is tran
 - `start()` twice does not double-schedule (event count equals a single start's).
 - Engine integration: `startMusic()` before unlock creates nothing and then plays after `unlock()`; `stopMusic()` before unlock cancels that pending start; `dispose()` stops the sequencer and clears its timer.
 
-**Done when:** `pnpm --filter @kc/web exec vitest run src/audio` passes with no warnings; one commit of those files.
+**Done when:** `pnpm exec vitest run --project @kc/web apps/web/src/audio` passes with no warnings; one commit of those files.
 
 ### Task 7: Event mapping and visibility handling
 
@@ -597,7 +601,7 @@ Second time through the loop (every odd pass, counted from 0) the melody is tran
 - `playEvent` on an engine with a spy `play` calls `play` once per cue with the right options; a locked engine plays nothing and does not throw.
 - Visibility: a fake target records listeners; dispatching `visibilitychange` with state `"hidden"` calls `suspend` once, with `"visible"` calls `resume` once; the returned remover removes the same function; after removal events do nothing.
 
-**Done when:** `pnpm --filter @kc/web exec vitest run src/audio/events.test.ts src/audio/visibility.test.ts` passes, the whole audio suite and `pnpm --filter @kc/web typecheck` are clean; one commit of those files.
+**Done when:** `pnpm exec vitest run --project @kc/web apps/web/src/audio/events.test.ts apps/web/src/audio/visibility.test.ts` passes, the whole audio suite and `pnpm --filter @kc/web typecheck` are clean; one commit of those files.
 
 ### Task 8: Dev sound board
 
@@ -610,17 +614,17 @@ Second time through the loop (every odd pass, counted from 0) the melody is tran
 
 **Interfaces:**
 - Consumes: `AudioEngine`, `OneShotName`, `LoopName`, `SOUND_LEVELS` (for the list of one-shots), `mapEvent`.
-- Produces: `mountSoundBoard` as in "Public API". The web track (see "Needs from other tracks") mounts it on a dev-only route.
+- Produces: `mountSoundBoard` as in "Public API", plus the pure `buildSoundBoardModel(engine)` returning the list of `{ group, label, action }` entries the DOM layer renders. The `/dev/sound` page that mounts it belongs to the web track (see "Needs from other tracks"); this task does not create it.
 
 **Behaviour:** `mountSoundBoard(root, engine)` clears nothing outside `root` and builds, with `document.createElement` through `root.ownerDocument`: (1) a heading and a "Start audio" button that calls `engine.unlock()`; (2) three range inputs (0–1, step 0.01) for master, music and SFX that call `engine.setVolumes`; (3) one button per one-shot name, in the groups used by the "Sound design" table, each calling `engine.play(name)`, plus "Spam x10 (50 ms apart)" for `footstep`, `chop` and `pickup` to check variation and rate limiting; (4) one toggle button per loop name, using key `board:<name>`, calling `startLoop`/`stopLoop` and showing on/off; also a "start three boils" button using keys `board:boil:1..3`; (5) Music: Start, Stop, "Normal tempo", "Final tempo (last 30 s)"; (6) a "Play event" dropdown of sample `GameEvent`s using `mapEvent` and `engine.playEvent`; (7) a state line showing `engine.state` and `activeLoopKeys()`, refreshed every 500 ms by a timer that the returned cleanup clears. Cleanup also stops all loops and the music and removes the DOM it created. No global stylesheet: small inline styles only.
 
-**Tests (write first, with a minimal `document`-like fake or jsdom if the web Vitest config already uses it; otherwise skip DOM-specific assertions by testing the pure `buildSoundBoardModel(engine)` that this task also exports, returning the list of `{ group, label, action }` entries the DOM layer renders):**
+**Tests (write first; the web tests run in jsdom, so `document` is available: mount into a `document.createElement("div")`, and test the model through `buildSoundBoardModel(engine)`):**
 - The model contains exactly one entry for every `OneShotName` (compare with `Object.keys(SOUND_LEVELS)`), one toggle per `LoopName`, music start, stop and both tempos.
 - Calling an entry's action calls the matching engine method (spy engine): `play` with the name, `startLoop(name, "board:<name>")`, `startMusic`, `setMusicTempo("final")`.
 - The loop toggle's second call calls `stopLoop` with the same key.
-- The cleanup returned by `mountSoundBoard` (tested only if a DOM is available) stops loops and music.
+- `mountSoundBoard` on a jsdom `div` creates the "Start audio" button and one button per one-shot inside `root` only; the cleanup it returns stops loops and music, clears the refresh timer (fake timers) and leaves `root` empty.
 
-**Done when:** `pnpm --filter @kc/web exec vitest run src/audio/sound-board.test.ts` passes. Manual check, by the web track once the route exists: open `/dev/sound`, press "Start audio", and listen to every button; the check is recorded in the PR or commit message, not in this plan. One commit of those files.
+**Done when:** `pnpm exec vitest run --project @kc/web apps/web/src/audio/sound-board.test.ts` passes. Manual check, by the web track once its `/dev/sound` page exists: open `/dev/sound`, press "Start audio", and listen to every button; the check is recorded in the PR or commit message, not in this plan. One commit of those files.
 
 ## Execution order and parallelism
 

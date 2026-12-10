@@ -18,16 +18,15 @@ Versions checked with `npm view <pkg> version` on 2026-12-10. None of them is a 
 | `@kc/game-renderer` | devDependencies | `vite` | `8.4.2` (gallery dev server) |
 | `@kc/game-renderer` | devDependencies | `playwright` | `1.65.2` (gallery screenshot capture) |
 
-`vitest` (5.1.2) and `typescript` (7.0.2) come from the root workspace (Foundation track). After installing, the orchestrator runs `pnpm --filter @kc/game-renderer exec playwright install chromium` once. Tasks never run `pnpm add` and never edit `package.json` or the lockfile.
+All of these are installed (commit 80bf54e), and Playwright's Chromium is installed. `vitest` (5.1.2) and `typescript` (6.0.3) come from the root workspace. Tasks never run `pnpm add` or `pnpm install` and never edit `package.json`, the lockfile or root configuration.
 
 ## Needs from other tracks
 
-**Foundation (`m1-foundation.md`, task 1.2, which creates the package):**
-- `packages/game-renderer/package.json` with `"type": "module"`, `"exports": { ".": "./src/index.ts" }`, and the dependencies above.
-- `packages/game-renderer/tsconfig.json` extending the base, with `"lib": ["ES2023", "DOM", "DOM.Iterable"]` (`@types/three` needs DOM types) and `include: ["src/**/*.ts", "gallery/**/*.ts"]`.
-- A Vitest setup for this package with `environment: "node"`. All renderer tests are headless: no WebGL context, so only geometry and scene-graph assertions.
-- ESLint: `game-renderer` may not import `@kc/game-core`, `react` or `@react-three/*`. `gallery/capture.mjs` is a Node script, so give it Node globals in the lint config (or let the lint config ignore `packages/game-renderer/gallery/*.mjs`).
-- An empty `src/index.ts`. Task 1 adds the first exports.
+**Foundation (`m1-foundation.md`, task 1.2; built). As it exists:**
+- `packages/game-renderer/package.json` with `"type": "module"`, `"exports": { ".": "./src/index.ts" }`, a `typecheck` script (`tsc --noEmit`), and the dependencies above.
+- `packages/game-renderer/tsconfig.json` extends `tsconfig.base.json` (`lib: ["ES2023"]`, `types: []`, `skipLibCheck`) with `include: ["src"]`. It has no DOM lib: `@types/three` compiles thanks to `skipLibCheck`, but code that uses `document` or `window` (the gallery's `src/gallery/main.ts`) needs the DOM lib, which Task 5 adds. Node types are not available, so tests do not import `node:fs` or read `process` (see Task 21).
+- No package Vitest config: the root `vitest.config.ts` makes the package the Vitest project `@kc/game-renderer` (environment `node`, default include). All renderer tests are headless: no WebGL context, so only geometry and scene-graph assertions. Test command, from the repository root: `pnpm exec vitest run --project @kc/game-renderer [path]`.
+- ESLint: `game-renderer` may not import `@kc/game-core` (rule in `eslint.config.js`); `react` and `@react-three/*` are excluded by this plan's own source-rules test (Task 21). Node globals are enabled for every file, so `gallery/capture.mjs` lints as a Node script.
 
 **Content (`track-content.md`):** only for Task 21's consistency test. The names it assumes are listed under "Assumptions to reconcile".
 
@@ -52,7 +51,7 @@ Versions checked with `npm view <pkg> version` on 2026-12-10. None of them is a 
 2. **Facing:** the renderer takes a yaw in radians. The web track converts game-core's facing with `yawFromGridDirection(dx, dy)`, which needs no angle convention.
 3. **Station ids:** `LevelStationLayout.id` equals game-core's station id, which `StationSnap.id` also uses.
 4. **Gangplank state:** the web track derives `extension` (0..1) and `warning` (true in the last 1.5 s before it retracts) from `EnvSnap`.
-5. **Content names (Task 21 only):** `CHEFS: readonly { id: string }[]`, `listIngredients(): readonly IngredientDef[]` where `IngredientDef` has `id` and `transitions: readonly { from: State; to: State; method?: CookMethod; action?: "chop" }[]`, and `getLevel(id)` returning `{ id, grid: readonly string[], crates: Record<string, string> }`. If the real names differ, Task 21 adapts its test, not the content track.
+5. **Content names (Task 21 only), as built in `packages/game-content/src/index.ts`:** `CHEFS: readonly ChefDef[]` (`{ id, nameKey, uniformColor, hat, face }`); `listIngredients(): IngredientDef[]` where `IngredientDef` is `{ id, nameKey, cookedNameKey?, transitions: { via: "chop" | CookMethod; from: "raw" | "chopped"; to: "chopped" | "cooked"; seconds }[] }`; `getLevel(id): LevelDef` with `{ id, grid: string[], crates: Record<string, string>, ... }` and `listLevels({ includeTest: true })`; and from `modelKeys.ts`: `requiredModelKeys(): string[]` (97 keys: every key the content can ask for, without the optional method-specific keys) and `ingredientModelKeys(id, state, method): string[]` (most specific first; it puts `ingredient:<id>:<state>:<method>` first for `cooked` **and** `burnt` with a method), plus `chefModelKey`, `cookwareModelKey`, `containerModelKey`, `equipmentModelKey`, `dishModelKey`, `stationModelKey`, `tileModelKey`, `envModelKey`.
 6. **Burnt for everything:** §4 Fire says any ingredient on a burning station is burnt, so every ingredient (even cucumber) has a `burnt` look.
 7. **test-kitchen:** its grid is defined by the content track; the renderer builds whatever `LevelLayout` it is given.
 
@@ -72,7 +71,7 @@ None. Effect kinds, gestures and theme names below are internal to this package 
 - `userData` is JSON-safe plain data only. `Object3D.clone` deep-copies it with `JSON.parse(JSON.stringify(...))`. Runtime objects such as rigs are looked up through a `WeakMap`.
 - Generators are deterministic: no `Math.random`, only `createPrng(seed)` from `geometry.ts`.
 - Before merging geometries, normalise them all to non-indexed geometry with exactly `position`, `normal`, `uv` and `color`. `RoundedBoxGeometry` is non-indexed but Capsule, Lathe and Sphere are indexed, and `mergeGeometries` returns `null` when the two kinds are mixed (verified).
-- Tests run in Node with no WebGL and must print nothing: no `console.warn` or `console.log`.
+- Tests run in Node with no WebGL and must print nothing: no `console.warn` or `console.log`. Run them from the repository root with `pnpm exec vitest run --project @kc/game-renderer [path]` (repo-relative paths, for example `packages/game-renderer/src/keys.test.ts`).
 - TypeScript `strict` and `noUncheckedIndexedAccess`, no `any`, named exports only (the Vite config's default export is the one exception).
 - Each task ends with one commit of only its own files. The last line of the commit message is exactly `Claude-Session: https://claude.ai/code/session_013QapQ3JW2gWseoepfNXLnN`. Never `git push`.
 - Every task that creates or changes visible models captures its gallery presets (`node packages/game-renderer/gallery/capture.mjs <preset…>`), opens the PNGs, checks the task's "Look checks" and records the result in the commit body. Unit tests can't tell whether a carrot looks like a carrot.
@@ -513,6 +512,13 @@ These limits are enforced by tests (Tasks 3, 14 and 21). Triangles are counted f
 ---
 
 ### Task 1: Ids, model keys and visual-language constants
+**Status:** done (84fb182, 68c7d65)
+**As built:** as specified, with these differences later tasks rely on (ledger rulings on the Task 1 review):
+- `BUDGETS` keys are `ingredient, cookware, container, item, dish, station, tile, chef, env, gangplank, levelStatic, effects, frame`, each entry of the exported type `Budget = { readonly triangles: number | null; readonly drawCalls: number }` (`effects` is `{ triangles: null, drawCalls: 11 }`: capacity-bound, 6 particle + 2 text + 3 overlay). `keyof typeof BUDGETS` is therefore that key list; budget checks must treat `triangles: null` as "no triangle limit".
+- `PIECE_LAYOUTS.fan4`, `fan5` and `fan6` are re-centred so their centroid is the origin (mean x and z subtracted, rounded to 4 decimals); `scatter14`, the fans and `pile6` are pinned by `src/style/proportions.test.ts`. `pile6` centre pieces have yaw 20 and 65.
+- `DEFAULT_ANCHORS` is typed `Record<ModelFamily, DefaultAnchors>` with a local `DefaultAnchors` interface (`top?`, `contents?`, `contentScale?`, `ring?`), because `ModelAnchors` is a Task 3 type. Task 3 replaces it.
+- `ParsedModelKey` accepts a method segment only for state `cooked`. A key can parse while no look exists for it (for example `ingredient:bread:chopped`: bread is a known id and chopped a known state, but bread has no chopped look), and `modelKeyForItem` can return such a key for an impossible item. Nothing registers those keys, so the registry's `resolve` returns `null` for them (Task 3).
+- `ALL_MODEL_KEYS` has 99 keys: content's 97 `requiredModelKeys()` plus `ingredient:egg:cooked:fry` and `ingredient:egg:cooked:boil` (Task 21 checks this).
 **Difficulty:** medium. Several constant tables must exactly match the id registry and the art direction, and a contrast test pins the palette.
 **Milestone:** 4.8
 **Depends on:** Foundation 1.2 (package scaffold).
@@ -631,9 +637,19 @@ These limits are enforced by tests (Tasks 3, 14 and 21). Triangles are counted f
 - Contrast: for each level, every ingredient that level's crates give (from `game-design.md` §9; test-kitchen uses all 18) has an sRGB Euclidean distance of at least 45 from `THEMES[level].counterTop`, for both `FOOD[id].raw` and the dominant cooked colour (`cooked`, `broth` or `sauce` where present).
 - The four slot colours are pairwise at least 80 apart, and the six chef uniforms are pairwise at least 60 apart.
 
-**Done when:** `pnpm --filter @kc/game-renderer exec vitest run src/keys.test.ts src/style` passes, and `pnpm typecheck` and `pnpm lint` are clean.
+**Done when:** `pnpm exec vitest run --project @kc/game-renderer packages/game-renderer/src/keys.test.ts packages/game-renderer/src/style` passes, and `pnpm typecheck` and `pnpm lint` are clean.
 
 ### Task 2: Material library, geometry builders and cache
+**Status:** done (c8a9621, 11a3f29, bbe931a)
+**As built:** as specified, with these differences later tasks rely on:
+- `createPrng(seed): () => number` (mulberry32, `[0, 1)`) lives in `src/prng.ts` and is re-exported from `geometry.ts` (so `import { createPrng } from "./geometry.js"` and the package index both work); `style/proportions.ts` imports it from `prng.ts` to avoid an import cycle. Its output is unchanged from Task 1's private generator (the pinned layout tests stay green).
+- `normalizeGeometry(g: BufferGeometry, keepGroups = false): BufferGeometry` returns a new non-indexed geometry with exactly `position`, `normal`, `uv` and `color`: it keeps an existing `color`, adds white `color` and zero `uv` when missing, computes normals when missing, and clears `groups` unless `keepGroups` is true (`bakeParts` passes `true` for cylinders with a `capColor`).
+- `deform` returns a new normalised geometry and recomputes smooth normals with a 60° crease angle (flat across sharper edges), then its bounding box and sphere.
+- `charredCopy(g, seed)`: scaled `(0.92, 0.8, 0.92)` about the bounding-box bottom centre; each vertex is `PALETTE.charred` moved 2.5% (`CHAR_TINT = 0.025`) towards the vertex's **own colour** (so a hint of hue survives), and 8% of vertices (`EMBER_SHARE`, chosen by `createPrng(seed)`) are `PALETTE.ember`. The brief's 25% towards grey could not meet `meanLuminance ≤ 0.05`; the 2.5% value meets it for a white box.
+- `triangleCount` counts only visible objects (an invisible object hides its subtree) and multiplies an `InstancedMesh`'s geometry by its `count`.
+- `meanLuminance` skips objects named `smoke-wisp` and objects whose `userData.kc.dynamic === true` (it reads `userData.kc` directly, because `getModelMeta` arrives in Task 3).
+- `bakeParts([])` throws `Error("bakeParts: no parts to merge")`. `materials.custom(name, …)` after `dispose()` throws. `createSmokeWisp` sets `frustumCulled = false` (the puffs rise outside the rest bounds).
+- `GeometryCache` and `GeometryStats` are declared in `geometry.ts`, `MaterialLibrary` and `MaterialStats` in `materials.ts`; `linearRgb` returns `[number, number, number]`.
 **Difficulty:** medium. Core infrastructure with subtle points: index normalisation, colour space, disposal accounting and determinism.
 **Milestone:** 4.8
 **Depends on:** Task 1.
@@ -727,7 +743,7 @@ These limits are enforced by tests (Tasks 3, 14 and 21). Triangles are counted f
 - `triangleCount(new RoundedBoxGeometry(1, 1, 1, 2, 0.08))` is 300; `CapsuleGeometry(0.3, 0.4, 4, 12, 1)` has a bounding-box height of 1.0 (verified facts).
 - `createSmokeWisp` called twice returns meshes sharing the same geometry and material.
 
-**Done when:** `pnpm --filter @kc/game-renderer exec vitest run src/materials.test.ts src/geometry.test.ts src/props` passes, and `pnpm typecheck` and `pnpm lint` are clean.
+**Done when:** `pnpm exec vitest run --project @kc/game-renderer packages/game-renderer/src/materials.test.ts packages/game-renderer/src/geometry.test.ts packages/game-renderer/src/props` passes, and `pnpm typecheck` and `pnpm lint` are clean.
 
 ### Task 3: Model registry, renderer kit, blockouts and model test helpers
 **Difficulty:** medium. Async-capable factories, the template/clone semantics, fallback resolution and the shared test helpers every family task uses.
@@ -741,10 +757,11 @@ These limits are enforced by tests (Tasks 3, 14 and 21). Triangles are counted f
 - `packages/game-renderer/src/builtins.ts` (created here with `export const BUILTIN_REGISTRARS: readonly Registrar[] = [];` and `export type Registrar = (registry: ModelRegistry) => void;`; family tasks append to it)
 - `packages/game-renderer/src/testing/model-assertions.ts`, `packages/game-renderer/src/testing/model-assertions.test.ts`
 - `packages/game-renderer/src/ingredients/common.ts`, `packages/game-renderer/src/ingredients/common.test.ts` (shared ingredient helpers for Tasks 8–10, which only read them)
+- `packages/game-renderer/src/style/proportions.ts` (modify: retype `DEFAULT_ANCHORS` as `Record<ModelFamily, ModelAnchors>`, importing the `ModelAnchors` type from `../meta.js`, and delete the local `DefaultAnchors` interface; the values stay)
 - `packages/game-renderer/src/index.ts` (append: `export * from "./registry.js"; export * from "./kit.js"; export * from "./meta.js";`)
 
 **Interfaces:**
-- Consumes: Tasks 1 and 2.
+- Consumes: Tasks 1 and 2 as built (see their "As built" notes): `BUDGETS` entries are `Budget` (`triangles: number | null`), `createPrng` from `geometry.ts`, `normalizeGeometry(g, keepGroups?)`, `triangleCount`, `meanLuminance`, `charredCopy`.
 - Produces: everything in the Public API section "registry and kit", plus these exports:
   - `setModelMeta(object: Object3D, meta: ModelMeta): void`
   - `markDynamic(object: Object3D): void`
@@ -778,7 +795,8 @@ These limits are enforced by tests (Tasks 3, 14 and 21). Triangles are counted f
   ```
 
 **Behaviour:**
-1. Metadata lives in `object.userData.kc` as plain JSON. `getModelMeta` returns it or `null`.
+1. Metadata lives in `object.userData.kc` as plain JSON (the same place `meanLuminance` already reads `dynamic` from). `getModelMeta` returns it or `null`. `ModelAnchors`, `ModelMeta` and `ContentLayer` are declared in `meta.ts`.
+1a. `resolve(key)` returns the first of `fallbackKeys(key)` that is registered, else `null`. A key that parses but has no look (for example `ingredient:bread:chopped`, see Task 1 "As built") is never registered, so `resolve` returns `null`, `has` returns false and `create` throws `UnknownModelKeyError`; callers that build keys from game data check `resolve(key) !== null` first.
 2. `register`:
    - throws `UnknownModelKeyError` for keys that `parseModelKey` rejects;
    - throws `Error("duplicate model key <key>")` for an existing key unless `replace` is set;
@@ -822,6 +840,9 @@ These limits are enforced by tests (Tasks 3, 14 and 21). Triangles are counted f
 
 **Tests:**
 - Registering `"station:oven"` throws `UnknownModelKeyError`; registering `"station:sink"` twice without `replace` throws.
+- In a fresh `createRendererKit()`, `registry.resolve("ingredient:bread:chopped")` is `null` and `create` of it throws `UnknownModelKeyError`.
+- `expectWithinBudget` skips the triangle check for a family whose budget has `triangles: null` (`effects`) and still checks draw calls.
+- `DEFAULT_ANCHORS` type-checks as `Record<ModelFamily, ModelAnchors>` and `DefaultAnchors` is no longer exported.
 - With only `ingredient:egg:cooked` registered, `create("ingredient:egg:cooked:fry")` uses that factory, and the meta key is `ingredient:egg:cooked:fry`.
 - In a template-mode entry, two `create` calls run the factory once and give two different objects that share geometry and material.
 - In a fresh-mode entry, two calls run the factory twice.
@@ -839,7 +860,7 @@ These limits are enforced by tests (Tasks 3, 14 and 21). Triangles are counted f
   - `pieces("fan5", …)` gives 5 parts;
   - `registerIngredient(reg, "cucumber", { cooked: f })` throws, because cucumber has no cooked look.
 
-**Done when:** `pnpm --filter @kc/game-renderer exec vitest run src/registry.test.ts src/kit.test.ts src/blockout.test.ts src/testing` passes, and `pnpm typecheck` and `pnpm lint` are clean. From this commit on, the web track can render every key (as blockouts).
+**Done when:** `pnpm exec vitest run --project @kc/game-renderer packages/game-renderer/src/registry.test.ts packages/game-renderer/src/kit.test.ts packages/game-renderer/src/blockout.test.ts packages/game-renderer/src/testing packages/game-renderer/src/style` passes, and `pnpm typecheck` and `pnpm lint` are clean. From this commit on, the web track can render every key (as blockouts).
 
 ### Task 4: Camera fit, lighting rigs and quality presets
 **Difficulty:** medium. Projection math with HUD bands, and shadow-camera fitting that must hold for all four level sizes.
@@ -902,12 +923,12 @@ These limits are enforced by tests (Tasks 3, 14 and 21). Triangles are counted f
 - Creating and disposing a rig leaves no quality listeners.
 - `createIconStage(...).frame` of a 0.5 unit box projects all corners into NDC [-1, 1].
 
-**Done when:** `pnpm --filter @kc/game-renderer exec vitest run src/scene` passes, and `pnpm typecheck` and `pnpm lint` are clean.
+**Done when:** `pnpm exec vitest run --project @kc/game-renderer packages/game-renderer/src/scene` passes, and `pnpm typecheck` and `pnpm lint` are clean.
 
 ### Task 5: Model gallery and screenshot capture
 **Difficulty:** medium. A browser page plus a capture script, and the only way any agent can see the models. It must use the exact game camera, lighting and quality settings.
 **Milestone:** 4.8, 4.12 (screenshots)
-**Depends on:** Tasks 3, 4. Installed `vite` and `playwright` with Chromium.
+**Depends on:** Tasks 3, 4. `vite` and `playwright` with Chromium (installed).
 **Files:**
 - `packages/game-renderer/gallery/index.html`
 - `packages/game-renderer/gallery/vite.config.ts`
@@ -919,6 +940,7 @@ These limits are enforced by tests (Tasks 3, 14 and 21). Triangles are counted f
 - `packages/game-renderer/src/gallery/views/types.ts`
 - `packages/game-renderer/src/gallery/views/grid.ts`
 - `packages/game-renderer/src/gallery/views/index.ts` (append-only list of views; later tasks add `chefs-anim`, `level`, `fx`, `overlays`)
+- `packages/game-renderer/tsconfig.json` (modify: add `"compilerOptions": { "lib": ["ES2023", "DOM", "DOM.Iterable"] }`, keep `include: ["src"]`; `src/gallery/main.ts` uses `document`. `gallery/vite.config.ts` and `gallery/capture.mjs` stay outside `include`: Vite and Node load them directly)
 
 **Interfaces:**
 - Consumes: the kit, registry, `ALL_MODEL_KEYS`, `parseModelKey`, `INGREDIENT_LOOKS`, `fitGameCamera`, `pixelsPerTile`, `createLightingRig`, `RENDER_SETTINGS` and `QUALITY_PRESETS`.
@@ -975,7 +997,7 @@ These limits are enforced by tests (Tasks 3, 14 and 21). Triangles are counted f
 - `catalog` with family `station` gives 11 cells.
 - Every preset name across `GALLERY_VIEWS` is unique.
 
-**Done when:** `pnpm --filter @kc/game-renderer exec vitest run src/gallery` passes, `pnpm typecheck` and `pnpm lint` are clean, and `node packages/game-renderer/gallery/capture.mjs ingredients-raw stations-starter-kitchen chefs` exits 0 and writes three PNGs that show labelled blockouts under the game camera. (Verified in a spike: headless Chromium with SwiftShader renders three r187 WebGL2 with PCF shadows, and Playwright screenshots it.)
+**Done when:** `pnpm exec vitest run --project @kc/game-renderer packages/game-renderer/src/gallery` passes, `pnpm typecheck` and `pnpm lint` are clean, and `node packages/game-renderer/gallery/capture.mjs ingredients-raw stations-starter-kitchen chefs` exits 0 and writes three PNGs that show labelled blockouts under the game camera. (Verified in a spike: headless Chromium with SwiftShader renders three r187 WebGL2 with PCF shadows, and Playwright screenshots it.)
 
 ### Task 6: Chef models
 **Difficulty:** hard. The characters carry the game's identity: they need a strong silhouette at 55° from above, six distinct faces and hats, and a bone hierarchy that the rig in Task 7 can animate without re-modelling.
@@ -1050,7 +1072,7 @@ These limits are enforced by tests (Tasks 3, 14 and 21). Triangles are counted f
 - The tools start hidden.
 
 **Look checks** (preset `chefs`): each chef reads at a glance from the 55° camera by hat silhouette plus uniform colour; the face is visible; nothing looks like a plain capsule; the head is clearly bigger than the torso; the apron is visible from the front.
-**Done when:** `pnpm --filter @kc/game-renderer exec vitest run src/chefs` passes, `pnpm typecheck` and `pnpm lint` are clean, `node packages/game-renderer/gallery/capture.mjs chefs` exits 0, and the look checks are recorded in the commit body.
+**Done when:** `pnpm exec vitest run --project @kc/game-renderer packages/game-renderer/src/chefs` passes, `pnpm typecheck` and `pnpm lint` are clean, `node packages/game-renderer/gallery/capture.mjs chefs` exits 0, and the look checks are recorded in the commit body.
 
 ### Task 7: Chef animation rig
 **Difficulty:** hard. Layered procedural animation (locomotion, activity, gesture, carry) with smooth blending, distance-driven stride, and deterministic, testable poses.
@@ -1120,7 +1142,7 @@ These limits are enforced by tests (Tasks 3, 14 and 21). Triangles are counted f
 - `connected: false` gives the grey ring and no footstep events while speed > 0.
 
 **Look checks** (presets `chefs-anim` and `chefs-anim-late`): the poses read clearly; arms don't go through the body; the carry pose looks like holding a tray in front; the chop arm is high on the up frame; nothing stretches except the dash.
-**Done when:** `pnpm --filter @kc/game-renderer exec vitest run src/animation src/chefs` passes, `pnpm typecheck` and `pnpm lint` are clean, `node packages/game-renderer/gallery/capture.mjs chefs-anim chefs-anim-late` exits 0, and the look checks are recorded.
+**Done when:** `pnpm exec vitest run --project @kc/game-renderer packages/game-renderer/src/animation packages/game-renderer/src/chefs` passes, `pnpm typecheck` and `pnpm lint` are clean, `node packages/game-renderer/gallery/capture.mjs chefs-anim chefs-anim-late` exits 0, and the look checks are recorded.
 
 ### Task 8: Ingredients, produce (carrot, cucumber, onion, lettuce, herbs, potato)
 **Difficulty:** medium. Six similar generators that follow a fixed recipe; the design is given below.
@@ -1188,7 +1210,7 @@ Readability rules:
 - Chopped clearly reads as "pieces" and cooked as "darker and shinier".
 - Burnt is black with smoke.
 
-**Done when:** `pnpm --filter @kc/game-renderer exec vitest run src/ingredients/produce` passes, `pnpm typecheck` and `pnpm lint` are clean, the presets above are captured, and the look checks are recorded.
+**Done when:** `pnpm exec vitest run --project @kc/game-renderer packages/game-renderer/src/ingredients/produce` passes, `pnpm typecheck` and `pnpm lint` are clean, the presets above are captured, and the look checks are recorded.
 
 ### Task 9: Ingredients, proteins and egg (pork, beef, chicken, shrimp, egg, soup-bones)
 **Difficulty:** medium. Same recipe as Task 8, with two special looks: the egg's two cooked methods, and broth as a liquid layer.
@@ -1247,7 +1269,7 @@ Readability rules:
 - The fried egg (flat white with a yellow dome) is unmistakable next to the boiled halves.
 - The broth puddle is amber.
 
-**Done when:** `pnpm --filter @kc/game-renderer exec vitest run src/ingredients/proteins` passes, `pnpm typecheck` and `pnpm lint` are clean, the presets are captured, and the look checks are recorded.
+**Done when:** `pnpm exec vitest run --project @kc/game-renderer packages/game-renderer/src/ingredients/proteins` passes, `pnpm typecheck` and `pnpm lint` are clean, the presets are captured, and the look checks are recorded.
 
 ### Task 10: Ingredients, pantry, grains and noodles (bread, rice, rice-noodles, wheat-noodles, rice-paper, curry-block)
 **Difficulty:** medium. Same recipe; the challenge is telling apart several near-white items (rice, rice noodles, rice paper, egg) by silhouette.
@@ -1296,7 +1318,7 @@ Readability rules:
 - Bread cooked `meanLuminance` < bread raw.
 
 **Look checks** (presets as in Task 8): the baguette with its slashes reads as bread; grill stripes show on cooked bread; the rice sack is clearly a sack and cooked rice a white dome; rice paper is a flat round sheet with a diamond pattern; the noodle bundle with its red band reads as dry noodles, the nests as cooked noodles; the curry block is a brown segmented bar with gold foil.
-**Done when:** `pnpm --filter @kc/game-renderer exec vitest run src/ingredients/pantry` passes, `pnpm typecheck` and `pnpm lint` are clean, the presets are captured, and the look checks are recorded.
+**Done when:** `pnpm exec vitest run --project @kc/game-renderer packages/game-renderer/src/ingredients/pantry` passes, `pnpm typecheck` and `pnpm lint` are clean, the presets are captured, and the look checks are recorded.
 
 ### Task 11: Cookware, containers and equipment
 **Difficulty:** medium. Seven models with anchors and dynamic parts (liquid, stacks) and the presentation helpers built on them.
@@ -1359,7 +1381,7 @@ Readability rules:
      - empty → `none`.
 
 **Tests:**
-- Each of the 9 keys (3 cookware, 4 containers, 2 items) fits half-extents 0.5 × 0.5 (pan included), sits on the ground, keeps max y ≤ 0.5, stays within the cookware budget, and creates no new resources.
+- Each of the 9 keys (3 cookware, 4 containers, 2 items) fits half-extents 0.5 × 0.5 (pan included), sits on the ground, keeps max y ≤ 0.5, stays within its family's budget (`BUDGETS.cookware`, `.container` or `.item`), and creates no new resources.
 - `container:plate` and `container:plate:dirty` have different signatures, and their `meanLuminance` differs by ≥ 15%; the same holds for the bowl.
 - The pot has 4 content anchors, the pan 1, the steamer 2, the plate 5 and the bowl 4.
 - `setCookwareLiquid(pot, "broth")` shows the liquid with the broth geometry; `"none"` hides it.
@@ -1368,7 +1390,7 @@ Readability rules:
 - `liquidFor` table: `("pot", [])` → none; `("pot", [{rice, raw}])` → water; `("pot", [{soup-bones, cooked}, {rice-noodles, cooked}])` → broth; `("pot", [{curry-block, cooked}])` → curry; `("pan", [{egg, raw}])` → oil; `("pot", [{rice, burnt}])` → none.
 
 **Look checks** (preset `cookware`): the red pot, the dark pan with its handle, and the bamboo steamer with its lid ajar are told apart instantly; dirty plates look grimy without being black; the extinguisher reads as a red extinguisher with a hose.
-**Done when:** `pnpm --filter @kc/game-renderer exec vitest run src/cookware` passes, `pnpm typecheck` and `pnpm lint` are clean, `capture.mjs cookware` is captured, and the look checks are recorded.
+**Done when:** `pnpm exec vitest run --project @kc/game-renderer packages/game-renderer/src/cookware` passes, `pnpm typecheck` and `pnpm lint` are clean, `capture.mjs cookware` is captured, and the look checks are recorded.
 
 ### Task 12: Stations and tiles
 **Difficulty:** medium. Eleven stations and four tiles across four themes, with a unique silhouette per station type, icon decals, dynamic parts and anchors.
@@ -1497,7 +1519,7 @@ Readability rules:
 - Every dynamic child carries `meta.dynamic === true`.
 
 **Look checks** (presets `stations-starter-kitchen`, `stations-night-market`, `stations-floating-restaurant`, `stations-test-kitchen`): every station type is identifiable without its label at 70 px per tile (stove ring, grill bars, sink faucet arc, round trash, tall serving window with a red header, hatch on the dirty return, crate posts with an ingredient heap); themes read as cream/wood, dark/teal and blue-white/plank; icons are legible.
-**Done when:** `pnpm --filter @kc/game-renderer exec vitest run src/stations` passes, `pnpm typecheck` and `pnpm lint` are clean, the four station presets are captured, and the look checks are recorded.
+**Done when:** `pnpm exec vitest run --project @kc/game-renderer packages/game-renderer/src/stations` passes, `pnpm typecheck` and `pnpm lint` are clean, the four station presets are captured, and the look checks are recorded.
 
 ### Task 13: Finished dishes and content arrangement
 **Difficulty:** medium. It composes existing ingredient geometry into six appetising, distinct dishes and implements the layer-based `arrangeContents`.
@@ -1542,7 +1564,7 @@ Readability rules:
 - Six toppings on a plate: no two share a position.
 
 **Look checks** (presets `dishes` and `dishes-real-scale`): at 50 px per tile each dish is recognisable and they differ from one another (sandwich, golden rice with egg, two different soup bowls with white vs yellow noodles, three rolls, rice-and-curry halves); they look appetising, not like piles of primitives.
-**Done when:** `pnpm --filter @kc/game-renderer exec vitest run src/dishes` passes, `pnpm typecheck` and `pnpm lint` are clean, the presets are captured, and the look checks are recorded.
+**Done when:** `pnpm exec vitest run --project @kc/game-renderer packages/game-renderer/src/dishes` passes, `pnpm typecheck` and `pnpm lint` are clean, the presets are captured, and the look checks are recorded.
 
 ### Task 14: Level builder
 **Difficulty:** hard. Static merging by material, instancing, station facing, dynamic handles, highlight proxies, anchors in world space, the gangplank and stats, all within the draw-call budget.
@@ -1615,7 +1637,7 @@ Readability rules:
 - `expectEnvRespectsGrid` rejects a test env containing a 1 × 1 × 1 box at a floor cell.
 
 **Look checks** (presets `level-*`, run after Tasks 15–17 add their envs; with blockout envs at first): the level reads as one coherent toy diorama; walls are tall at the back and low at the front, so nothing at the front is hidden; stations face the floor; the floor checker is visible but quiet.
-**Done when:** `pnpm --filter @kc/game-renderer exec vitest run src/environments` passes, `pnpm typecheck` and `pnpm lint` are clean, the `level-*` presets are captured, and the look checks are recorded.
+**Done when:** `pnpm exec vitest run --project @kc/game-renderer packages/game-renderer/src/environments` passes, `pnpm typecheck` and `pnpm lint` are clean, the `level-*` presets are captured, and the look checks are recorded.
 
 ### Task 15: Starter Kitchen and test kitchen environments
 **Difficulty:** medium. Decorative dressing that must frame the kitchen without ever covering play space.
@@ -1651,7 +1673,7 @@ Readability rules:
 - `buildLevel` for both fixtures still meets the Task 14 limits with these envs.
 
 **Look checks** (presets `level-starter-kitchen`, `level-test-kitchen`): cream tiles and wooden counters, warm and cosy; the back wall decorations are visible above the stations; nothing hides a station or a chef.
-**Done when:** `pnpm --filter @kc/game-renderer exec vitest run src/environments/starter-kitchen src/environments/test-kitchen` passes, `pnpm typecheck` and `pnpm lint` are clean, the presets are captured, and the look checks are recorded.
+**Done when:** `pnpm exec vitest run --project @kc/game-renderer packages/game-renderer/src/environments/starter-kitchen packages/game-renderer/src/environments/test-kitchen` passes, `pnpm typecheck` and `pnpm lint` are clean, the presets are captured, and the look checks are recorded.
 
 ### Task 16: Night Market environment
 **Difficulty:** medium. String lights, awnings and silhouettes that sell a night atmosphere while the play area stays well lit and readable.
@@ -1695,7 +1717,7 @@ Readability rules:
 - `buildLevel` still meets the Task 14 limits.
 
 **Look checks** (preset `level-night-market`): dark-blue night with warm string lights and striped awnings; the stalls in the play area are still bright and readable; teal counter tops pop against the dark floor; lights don't cover stations.
-**Done when:** `pnpm --filter @kc/game-renderer exec vitest run src/environments/night-market` passes, `pnpm typecheck` and `pnpm lint` are clean, `capture.mjs level-night-market` is captured, and the look checks are recorded.
+**Done when:** `pnpm exec vitest run --project @kc/game-renderer packages/game-renderer/src/environments/night-market` passes, `pnpm typecheck` and `pnpm lint` are clean, `capture.mjs level-night-market` is captured, and the look checks are recorded.
 
 ### Task 17: Floating Restaurant environment and water shader
 **Difficulty:** hard. A custom water `ShaderMaterial` (waves, toon caustics, shore foam from a CPU distance field, horizon fade), quality scaling, pilings from the layout, and floating props.
@@ -1763,7 +1785,7 @@ Readability rules:
 - Disposing the level view disposes the shore texture once.
 
 **Look checks** (presets `level-floating-restaurant` and `level-floating-restaurant-low`): two wooden decks on teal water with bright foam along the deck edges and a visible gangplank; red lanterns; the water fades into the sunset horizon; caustic lines are subtle; at Low the water is flat but still clearly water with foam.
-**Done when:** `pnpm --filter @kc/game-renderer exec vitest run src/environments/floating-restaurant` passes, `pnpm typecheck` and `pnpm lint` are clean, both presets are captured, and the look checks are recorded.
+**Done when:** `pnpm exec vitest run --project @kc/game-renderer packages/game-renderer/src/environments/floating-restaurant` passes, `pnpm typecheck` and `pnpm lint` are clean, both presets are captured, and the look checks are recorded.
 
 ### Task 18: Particle effects
 **Difficulty:** hard. A pooled, allocation-free, deterministic particle system: 6 instanced "looks", 7 bursts and 6 loops with per-kind physics, quality scaling and object following.
@@ -1834,7 +1856,7 @@ Readability rules:
 - `stats().drawCalls === 6`.
 
 **Look checks** (presets `fx` and `fx-late`): steam rises soft and white; the spatter is a quick bright pop; flames read as fire from above (orange to yellow cones, plus smoke); confetti is colourful and festive; the extinguisher spray is a white cone; nothing looks like stray cubes.
-**Done when:** `pnpm --filter @kc/game-renderer exec vitest run src/fx` passes, `pnpm typecheck` and `pnpm lint` are clean, both presets are captured, and the look checks are recorded.
+**Done when:** `pnpm exec vitest run --project @kc/game-renderer packages/game-renderer/src/fx` passes, `pnpm typecheck` and `pnpm lint` are clean, both presets are captured, and the look checks are recorded.
 
 ### Task 19: Stroke-font text, score pop-ups and countdown
 **Difficulty:** medium. A tiny geometric font, including Vietnamese diacritics, with layout and two animated uses, all instanced in two draw calls.
@@ -1889,7 +1911,7 @@ Readability rules:
 - `drawCalls === 2`.
 
 **Look checks** (presets `text` at t = 0.3: a pop-up "+32 x3", the countdown "3", and a second canvas with "COOK!" and "NẤU!"): chunky, toy-like, legible letters with a dark backing; the diacritics sit correctly.
-**Done when:** `pnpm --filter @kc/game-renderer exec vitest run src/text` passes, `pnpm typecheck` and `pnpm lint` are clean, the `text` preset is captured, and the look checks are recorded.
+**Done when:** `pnpm exec vitest run --project @kc/game-renderer packages/game-renderer/src/text` passes, `pnpm typecheck` and `pnpm lint` are clean, the `text` preset is captured, and the look checks are recorded.
 
 ### Task 20: Overlays: progress rings, warning badge, target highlight, contact shadows
 **Difficulty:** medium. Instanced shader rings with per-instance progress, camera-facing badges, and an inverted-hull outline that tracks any target without new materials.
@@ -1941,12 +1963,12 @@ Readability rules:
 - No overlay call creates a material after the first use.
 
 **Look checks** (preset `overlays`): rings are crisp, readable at 50 px per tile and face the camera; burn rings flash; the "!" badge is unmissable; the highlight outline reads clearly in slot colour on stations and items; contact shadows anchor items on the floor.
-**Done when:** `pnpm --filter @kc/game-renderer exec vitest run src/overlays` passes, `pnpm typecheck` and `pnpm lint` are clean, the `overlays` preset is captured, and the look checks are recorded.
+**Done when:** `pnpm exec vitest run --project @kc/game-renderer packages/game-renderer/src/overlays` passes, `pnpm typecheck` and `pnpm lint` are clean, the `overlays` preset is captured, and the look checks are recorded.
 
 ### Task 21: Consistency, budgets and disposal audit
 **Difficulty:** medium. Cross-cutting checks over everything, plus reconciling with the real game-content names.
 **Milestone:** 4.8, 5.9, 6.1, 6.9 (performance check support)
-**Depends on:** all earlier tasks; Content track data for every ingredient and level.
+**Depends on:** all earlier tasks; content track data for every ingredient and level and `modelKeys.ts` (built: content Tasks 2–8).
 **Files:**
 - `packages/game-renderer/src/audit/coverage.test.ts`
 - `packages/game-renderer/src/audit/budgets.test.ts`
@@ -1956,8 +1978,9 @@ Readability rules:
 - `packages/game-renderer/src/audit/public-api.test.ts`
 
 **Interfaces:**
-- Consumes: the whole package; from `@kc/game-content` the names in "Assumptions to reconcile" item 5 (adapt this test to the real names if they differ).
+- Consumes: the whole package; from `@kc/game-content` (test files only) `CHEFS`, `listIngredients`, `listLevels`, `getLevel`, `requiredModelKeys` and `ingredientModelKeys`, exactly as listed in "Assumptions to reconcile" item 5.
 - Produces: tests only.
+- Test files have no Node types (`types: []`): read source files with `import.meta.glob("../**/*.ts", { query: "?raw", import: "default", eager: true })` (declare the `glob` signature locally on `ImportMeta` if the types are missing), never `node:fs`; read the report flag as `(globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.["KC_BUDGET_REPORT"]`.
 
 **Behaviour:** this task adds no runtime code. It only adds the six test files below. If a test exposes a defect in an earlier task's module, fix that module in this task's commit and name the defect in the commit body.
 
@@ -1972,16 +1995,18 @@ Readability rules:
    - Every geometry, material and texture reachable from all of those objects has fired its `dispose` event exactly once (collect them by traversal before disposing).
    - `stats()` shows disposed = created for the geometry cache and the material library.
    - `kit.dispose()` again changes nothing.
-4. **Source rules** (read files with `node:fs` from the test):
+4. **Source rules** (read files with `import.meta.glob`, as above):
    - no colour literal (`/0x[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{6}\b/`) in `src/**/*.ts` outside `src/style/` and `*.test.ts`;
    - no `new (MeshStandardMaterial|MeshBasicMaterial|MeshPhongMaterial|MeshLambertMaterial|ShaderMaterial|PointsMaterial)\(` outside `src/materials.ts` or a line inside a `materials.custom(` callback (check that the file contains `materials.custom(` and the `new` is within 3 lines of it);
    - no `Math.random` in `src/`;
    - no import of `@kc/game-core`, `react` or `@react-three`.
 5. **Content consistency:**
    - every chef id in content `CHEFS` is in `CHEF_IDS` and vice versa;
-   - every content ingredient id is in `INGREDIENT_IDS`, and every state reachable through its transitions has a look (`raw` always; `chopped` if a chop transition exists; `cooked` if a heat transition exists; `cooked:<m>` keys exist only for methods it actually has);
-   - the `LEVEL_FIXTURES` rows and crate legends equal the content level grids, so the gallery shows the real levels.
+   - every content ingredient id is in `INGREDIENT_IDS`, and every state reachable through its transitions has a look (`raw` always; `chopped` if a transition with `via: "chop"` exists; `cooked` if a transition with another `via` exists; `cooked:<m>` keys exist only for methods `m` it has a transition `via: m` for);
+   - **model keys against content:** every key of `requiredModelKeys()` (97) is in `ALL_MODEL_KEYS` and resolves in a fresh kit. Every key of `ALL_MODEL_KEYS` that is not in `requiredModelKeys()` must be an optional method-specific look `ingredient:<id>:cooked:<m>` whose ingredient has a transition `via: m`, and the test lists them: today exactly `ingredient:egg:cooked:fry` and `ingredient:egg:cooked:boil` (the egg is the one ingredient with two cook methods and a look per method; content's `requiredModelKeys()` leaves method-specific keys out by design, and `ingredientModelKeys("egg", "cooked", "fry")` asks for the method key first). Any other extra renderer key fails the test, so it must be removed or explained here;
+   - for every content ingredient, every state it can reach (plus `burnt`) and every method it has, at least one key of `ingredientModelKeys(id, state, method)` resolves in the registry. The renderer never registers `ingredient:<id>:burnt:<method>` (it does not parse, and every ingredient has one `burnt` look), so for burnt food the second key, `ingredient:<id>:burnt`, is the one that resolves;
+   - the `LEVEL_FIXTURES` rows and crate legends equal the content level grids (`getLevel(id).grid` and `.crates` for every id in `listLevels({ includeTest: true })`), so the gallery shows the real levels.
 6. **Public API:** `src/index.ts` exports every value name listed in this plan's `## Public API` (check `typeof` is `function` or `object` for each).
 7. Console: the whole audit runs under `captureConsole()` and asserts zero warnings (for example, three's deprecation messages).
 
-**Done when:** `pnpm --filter @kc/game-renderer exec vitest run src/audit` passes, the full `pnpm --filter @kc/game-renderer exec vitest run` is green and silent, `pnpm typecheck` and `pnpm lint` are clean, and `node packages/game-renderer/gallery/capture.mjs all` exits 0. A final look over all PNGs (consistent palette, proportions and bevels across families; nothing reads as a raw primitive) is recorded in the commit body.
+**Done when:** `pnpm exec vitest run --project @kc/game-renderer packages/game-renderer/src/audit` passes, the full `pnpm exec vitest run --project @kc/game-renderer` is green and silent, `pnpm typecheck` and `pnpm lint` are clean, and `node packages/game-renderer/gallery/capture.mjs all` exits 0. A final look over all PNGs (consistent palette, proportions and bevels across families; nothing reads as a raw primitive) is recorded in the commit body.

@@ -6,45 +6,44 @@
 
 ## Dependencies to install
 
-Versions checked with `npm view <pkg> version` on 2026-12-10 (stable `latest` tags).
-
-| Workspace package | Kind | Package | Version | Note |
-|---|---|---|---|---|
-| `@kc/game-core` | dependency | `@kc/shared`, `@kc/game-content` | `workspace:*` | Expected from the foundation (master 1.2). Add only if missing. |
-| `@kc/game-core` | devDependency | `vitest` | 5.1.2 | Expected from the foundation (root or package). Add only if missing. |
-| `@kc/game-core` | devDependency | `tsx` | 4.23.15 | Runs `scripts/balance.ts` (Task 28). |
-
-Nothing else. The simulation has no runtime dependency beyond the two workspace packages.
+Nothing: everything is installed (commit 80bf54e). `packages/game-core/package.json` has the dependencies `@kc/shared` and `@kc/game-content` (`workspace:*`) and the devDependency `tsx` 4.23.15 (runs `scripts/balance.ts`, Task 28). `vitest` 5.1.2 and `typescript` 6.0.3 come from the repository root. The simulation has no runtime dependency beyond the two workspace packages.
 
 ## Needs from other tracks
 
-From the foundation (`m1-foundation.md`, master 1.2 and 1.6):
-- `packages/game-core` exists as `@kc/game-core` with `tsconfig.json` (strict, `noUncheckedIndexedAccess`), a Vitest setup, a placeholder `src/index.ts` and a smoke test (assumed at `packages/game-core/src/index.test.ts`; Task 10 replaces both).
-- `@kc/shared` exports, exactly as `network-protocol.md` §4 plus `contracts.md` §1: `InputMsg`, `Snapshot`, `PlayerSnap`, `ItemSnap`, `ItemLoc`, `StationSnap`, `OrderSnap`, `GameEvent` (with the O-2 change: `{ e: "washDone"; stationId: number }`), `MatchResult`, `DifficultyProfile`, `TileOverride`, `EnvSnap`, `PlayerMatchStats`, `PLAYER_FLAG`, and the constants `TICK_RATE`, `SNAPSHOT_EVERY_TICKS`, `KEYFRAME_EVERY_TICKS`, `INPUT_QUEUE_MAX`, `INPUT_CREDITS_MAX`, `INPUT_MAX_PER_TICK`, `INPUT_CATCHUP_THRESHOLD`, `INPUT_STALE_TICKS`.
-- The ESLint import-boundary rules allow `vitest` imports inside `packages/game-core/src/testing/**` (test-support files that production code never imports).
+From the foundation (built, milestone 1):
+- `packages/game-core` is `@kc/game-core`: `tsconfig.json` extends `tsconfig.base.json` (strict, `noUncheckedIndexedAccess`, `verbatimModuleSyntax`, `lib: ["ES2023"]`, `types: []`, so neither DOM nor Node globals are typed) with `include: ["src"]`. There is no package Vitest config: the root `vitest.config.ts` makes every `packages/*` folder a Vitest project named after its package, so this package's tests run as project `@kc/game-core` with the default include (`**/*.test.ts` under `packages/game-core`, `scripts/` included).
+- The placeholder `src/index.ts` exports `FIXED_DT = 1 / TICK_RATE`, and the smoke test `src/index.test.ts` imports it. Nothing else in the repository imports `FIXED_DT`. Task 10 overwrites both files (`TICK_DT` replaces `FIXED_DT`).
+- `@kc/shared` (`packages/shared/src/index.ts` re-exports `constants.ts` and `protocol/match.ts`) exports exactly the names used here: the types `InputMsg`, `Snapshot`, `PlayerSnap`, `ItemSnap`, `ItemLoc`, `StationSnap`, `OrderSnap`, `EnvSnap`, `GameEvent` (with `{ e: "washDone"; stationId: number }`), `MatchResult`, `PlayerMatchStats`, `DifficultyProfile`, `TileOverride`, `Stars`; the value `PLAYER_FLAG` (`moving` 1, `dashing` 2, `chopping` 4, `washing` 8, `spraying` 16, `connected` 32); and the constants `TICK_RATE` (60), `SNAPSHOT_EVERY_TICKS` (3), `KEYFRAME_EVERY_TICKS` (300), `INPUT_QUEUE_MAX` (12), `INPUT_CREDITS_MAX` (12), `INPUT_MAX_PER_TICK` (2), `INPUT_CATCHUP_THRESHOLD` (3), `INPUT_STALE_TICKS` (15). Wire facts the simulation must respect: `InputMsg` is `{ seq, mx, my, dash?: true, interact?: true, throw?: true, prep: boolean }`; `Snapshot.combo` is 1–4; `MatchResult.stars` is `Stars` (0–3) and `starThresholds` a tuple of three non-negative integers.
+- ESLint (`eslint.config.js`, checked): the `packages/game-core/**` rule forbids Node built-ins, rendering, UI, network and database modules and the workspace packages `@kc/game-renderer`, `@kc/server`, `@kc/web`. It says nothing about `vitest`, so `vitest` imports in `src/testing/**` and in test files already lint clean; no configuration change is needed. Relative imports are not restricted by ESLint (the purity test of Task 10 restricts them for non-test files).
 
-From the content track (`track-content.md`; `contracts.md` §2):
-- **Early (needed by Task 1 for `typecheck` only; tests run without it):** `packages/game-content/src/schema.ts` with every type in `contracts.md` §2.1, re-exported from `index.ts`, plus the runtime names `TUNING`, `MAP_SYMBOLS`, `STATION_TYPES`, `getIngredient`, `getRecipe`, `getCookware` (`contracts.md` §2.2, §2.3, §2.5). Tasks 27 and 28 also use `listLevels` and `listRecipes`. Schedule content's schema task before or alongside core Task 1.
-- **Late (needed only by Tasks 27 and 28):** the data for all 18 ingredients and 6 recipes (master 5.1), the three real levels (master 5.6) and their profiles (master 5.7).
-- Every other core test runs on core's own fixture data (Task 1), so no other core task waits for content data.
+From the content track (built: content Tasks 1–9, commits df0e018 to 92d964e; Task 10, the consistency tests, is in progress and changes no exported name). Exact runtime names from `packages/game-content/src/index.ts`:
+- `TUNING: Readonly<Tuning>`, `MAP_SYMBOLS: Readonly<Record<string, MapSymbolDef>>`, `STATION_TYPES: Readonly<Record<StationType, StationTypeDef>>` (all deep-frozen).
+- `getLevel(id)`, `getRecipe(id)`, `getIngredient(id)`, `getCookware(id: CookwareId)`, `getContainer(id: ContainerKind)`: each throws `Error("unknown <what>: <id>")` (for example `"unknown ingredient: nope"`). `hasLevel(id)`, `listLevels(opts?: { includeTest?: boolean })` (display order starter-kitchen, night-market, floating-restaurant, then test-kitchen only with `includeTest: true`), `listRecipes()`, `listIngredients()` (copies of the frozen lists).
+- `findTransition(ing, from: ItemState, via: ProcessVia): Transition | undefined` and `itemKindOf(def): ItemKind` (throws `"unknown item def: <def>"`).
+- Every type of `contracts.md` §2.1 from `schema.ts`, plus `DifficultyProfile` and `TileOverride` re-exported from `@kc/shared`, and the zod schemas (`TuningSchema`, `IngredientDefSchema`, `CookwareDefSchema`, `RecipeDefSchema`, `LevelDefSchema`, `MapSymbolDefSchema`, `StationTypeDefSchema`, …).
+- Shapes the simulation relies on: `Transition = { via: "chop" | CookMethod; from: "raw" | "chopped"; to: "chopped" | "cooked"; seconds }`; `CookwareDef = { id, nameKey, method, capacity }` (pot boil 4, pan fry 1, steamer steam 2); `RecipeDef = { id, nameKey, icon, container, components: { ingredient, state: "raw" | "chopped" | "cooked", method? }[], baseScore, deadlineSeconds, difficulty, stations, cookware }`; `MapSymbolDef` is `{ kind: "tile"; tile }`, `{ kind: "spawn"; spawnIndex: 0–3 }` or `{ kind: "station"; station: Exclude<StationType, "crate">; cookware?; extinguisher?: true }` (crates are lowercase letters, never in `MAP_SYMBOLS`); `LevelDef = { id, nameKey, grid, crates, menu, durationSeconds, profiles: { "2"; "3"; "4" }, environment: GangplankDef[], testOnly }`; `GangplankDef = { id: "gangplank", extendedSeconds, retractedSeconds, startsExtended }`; `DifficultyProfile = { orderInterval (s), maxActiveOrders, recipeWeights, deadlineMultiplier, starThresholds: [int, int, int] (positive, strictly ascending), plateCount, bowlCount, extraStations: TileOverride[] }`.
+- Units of `Tuning` (all fields of contracts §2.1, values in `tuning.ts`): seconds for every `*Seconds` field; tiles for `chefRadius` 0.35, `targetRange` 1.1, `dropReach` 0.75, `extinguisherRange` 2.0, `throwRange` 5, `catchRadius` 0.5; tiles/s for `walkSpeed` 4.2, `dashSpeed` 11, `throwSpeed` 8; tiles/s² for `acceleration` 40; degrees for `targetHalfAngleDeg` 60; fractions for `chefPushFraction` 0.5 and `repeatRecipeWeightFactor` 0.35; points for `tipHigh` 12, `tipMid` 8, `tipLow` 4, `expiryPenalty` 10; a count for `maxCombo` 4.
+- Importing `@kc/game-content` runs its data validation once at module load (`accessors.ts` calls `validateContent`); nothing in it touches `process`, the DOM or Node.
+- The test-support helper `packages/game-content/src/test-support/grid.ts` (`parseGrid(def, playerCount)`, `applyOverrides`, `StationInfo { id, x, y, symbol, type, cookware, extinguisher, crateIngredient }`) implements the contract's station-id and override rules independently; Task 5 cross-checks the loader against it. It is not exported from the package (`exports` is only `"."`), so the test imports it by relative path.
+- Every core test except Task 5's content cross-check, Task 27 and Task 28's CLI runs on core's own fixture data (Task 1).
 
 From the orchestrator:
 - `docs/balance.md` is outside this track. Task 28 prints the balance report as Markdown. The orchestrator writes it to `docs/balance.md`, and the content track copies the suggested `starThresholds` into the level data.
 
 What other tracks get from this one, and when (for scheduling):
 - Server (`createMatch`, `queueInput`, `tickMatch`, `setPlayerConnected`, `removePlayer`, `getPlayer`, `selectProfile`, `TICK_DT`, `MatchState`): from Task 10. `buildSnapshot`, `commitSnapshot`: from Task 12. A playable kitchen: from Task 19. `buildResult`: from Task 26.
-- Web (`loadLevel`, `stepMovement`, `toMoveInput`, `bodyFromSnap`, `TICK_DT`, `facingVector`): from Task 10. `promptFor`, `findTarget`, `isExactDish`, `componentOf`: from Task 25. `applyEnvSnaps`: from Task 24.
+- Web (`loadLevel`, `stationAt`, `isWalkableTile`, `stepMovement`, `toMoveInput`, `bodyFromSnap`, `createCollisionWorld`, `setTileSolid`, `selectProfile`, `TICK_DT`, `facingVector` and the types `LevelRuntime`, `StationInstance`, `ChefBody`, `MoveInput`, `CollisionWorld`): from Task 10. `promptFor` (interaction prompts and the target highlight), `findTarget`, `selectInteractRule`, `selectPrepKind`, `isExactDish`, `componentOf` and `finishedDishOf` (the finished-dish lookup for `dish:<id>` models): from Task 25. `applyEnvSnaps`: from Task 24. Prediction uses the same `toMoveInput` + `stepMovement` as the server; the client builds its own world with `loadLevel(getLevel(levelId), playerCount).world` and keeps its dynamic tiles current with `applyEnvSnaps`.
 
 ## Assumptions to reconcile
 
-1. **Content adapter.** Core reads content through one internal module, `src/content/index.ts` (Task 1). It exposes a `ContentSource` (tuning, map symbols, station types, and lookups by id), with a default built lazily from `@kc/game-content`, and `setContentSource()` that tests use to install fixture data. It is the only file that imports runtime values from `@kc/game-content`. Production code never calls `setContentSource`. This keeps core tests stable when content is re-tuned, and independent of when content data lands. It is not part of the public API.
-2. **Fixtures.** Core tests use the fixture levels, ingredients, recipes and tuning in `src/testing/fixtures.ts` (Task 1). The tuning values are the `contracts.md` §2.1 comments; the ingredients and recipes are `game-design.md` §3 and §6. Fixture levels are test data, and they do not have to satisfy the content invariants of `contracts.md` §2.6.
-3. **Commands.** `pnpm --filter @kc/game-core exec vitest run <path>` runs this package's tests, and `pnpm typecheck` and `pnpm lint` cover the package. If the foundation names them differently, only the "Done when" lines change.
+1. **Content adapter.** Core reads content through one internal module, `src/content/index.ts` (Task 1). It exposes a `ContentSource` (tuning, map symbols, station types, and lookups by id), with a default built lazily from the real `@kc/game-content` exports (`TUNING`, `MAP_SYMBOLS`, `STATION_TYPES`, `getIngredient`, `getRecipe`, `getCookware`), and `setContentSource()` that tests use to install fixture data. `transitionFor` is content's `findTransition`, re-exported under the name this plan uses. It is the only file that imports runtime values from `@kc/game-content`. Production code never calls `setContentSource`. This keeps core tests stable when content is re-tuned. It is not part of the public API.
+2. **Fixtures.** Core tests use the fixture levels, ingredients, recipes and tuning in `src/testing/fixtures.ts` (Task 1). The tuning values equal today's `TUNING`; the ingredients, cookware and recipes equal today's content data (`game-design.md` §3 and §6). Fixture definitions pass the content zod schemas (Task 1 tests this), but fixture levels do not have to satisfy the content invariants of `contracts.md` §2.6.
+3. **Commands.** Run from the repository root: `pnpm exec vitest run --project @kc/game-core [path]` runs this package's tests (paths are repo-relative, for example `packages/game-core/src/physics`), and `pnpm typecheck` and `pnpm lint` cover the package (`pnpm --filter @kc/game-core typecheck` checks only this package).
 4. **The foundation smoke test** is `packages/game-core/src/index.test.ts`. Task 10 overwrites it, and Task 26 extends it into the public-surface test.
-5. **Scripts.** `packages/game-core/scripts/**` is type-checked and its `*.test.ts` files run under Vitest. If the foundation's package config does not include them, Task 28 extends `packages/game-core/tsconfig.json` and the package Vitest config (both owned by this track).
-6. **The orchestrator rules on the contract gaps below** as written. If a ruling differs, the task named in the gap is the only one to change.
+5. **Scripts.** `packages/game-core/scripts/**/*.test.ts` already run as part of project `@kc/game-core` (default include). They are not type-checked yet (`include: ["src"]`), so Task 28 changes `packages/game-core/tsconfig.json` to `include: ["src", "scripts"]` (a package file owned by this track, not root configuration).
+6. **The orchestrator has ruled on the contract gaps below** (ledger: G1–G12 accepted as resolved here; G13: the contract wins, the server fixes its fake engine). The rulings are applied in the tasks named.
 
-## Contract gaps and the decisions taken here
+## Contract gaps and the decisions taken here (accepted by orchestrator ruling)
 
 - **G1 (contracts §5.8).** The plate and bowl conservation sum omits **pending respawns of dirty stacks**, which carry counts (a dirty stack dropped on the gangplank). Decision: they are counted. `checkInvariants` (Task 11) adds `PendingRespawn.dirty.plates/bowls` for `def === "dirty-stack"`.
 - **G2 (§3.9 `selectPrepKind`).** It is unclear whether "spray" needs a fire target, yet the function receives `fireTargetId`. Decision: it returns `"spray"` only when the chef holds the extinguisher **and** `fireTargetId !== null`, so the prompt shows "Space: Spray" only when facing a fire. `resolvePrep` still sets `activity.spraying` whenever Space is held with the extinguisher (§5.4). Tasks 6 and 17.
@@ -57,23 +56,29 @@ What other tracks get from this one, and when (for scheduling):
 - **G9 (§3.4 dash).** A head-on wall can zero the velocity during a dash, and then `normalise(v)` is undefined. Decision: use `facingVector(facing)` when `|v| = 0`. Task 4.
 - **G10 (§3.4 push).** The direction for two chefs with identical centres is undefined. Decision: `(1, 0)` from the lower array index to the higher. Task 7.
 - **G11 (§3.1 arrows).** Modules below `match/` may not import it at runtime, but they need "the player in slot s". Decision: `items/` exports `playerOf(state, slot)`. Task 11.
-- **G12.** `network-protocol.md` says `Snapshot.players` is "always all players", while contracts §4.1 says present players only. The contract is followed. Task 12.
-- **G13 (cross-track, no change here).** `track-server.md` Task 14's `FakeEngine` starts play at tick 180, and its keyframe rule is `tick − lastKeyframeTick >= 300`. Contracts O-18 and §3.15 say 181 and `tick % 300 === 0`. The real engine (this track) follows the contract, and the server's Task 20 adapter should be checked against it.
+- **G12.** `network-protocol.md` (and the doc comment on `Snapshot.players` in `packages/shared/src/protocol/match.ts`) says "always all players", while contracts §4.1 says present players only. Ruling: snapshots carry **present players only**, in slot order. Task 12.
+- **G13 (cross-track, no change here).** `track-server.md` Task 14's `FakeEngine` started play at tick 180 with the keyframe rule `tick − lastKeyframeTick >= 300`. Ruling: the contract wins. Play starts at `startsAtTick = 1 + ticks(countdownSeconds) = 181` (O-18: `createMatch` is tick 0, `countdown 3` at tick 1, the phase changes at the start of tick 181); snapshots are built after a tick with `tick % SNAPSHOT_EVERY_TICKS === 0` or the finishing tick, and they are keyframes when `tick % KEYFRAME_EVERY_TICKS === 0` or the match just finished (contracts §3.15, last paragraph). This track's engine follows it (Tasks 9, 10, 19); the server changes its fake engine.
 - **G14 (§3.9 `TargetCandidates`).** The comment "stations that are not removed" has no meaning, because stations are never removed. Every station is passed.
 
 ## Global Constraints
 
-- Change only `packages/game-core/**`. Never edit a `package.json` or the lockfile, and never run `pnpm add`.
-- `contracts.md` §3 is binding: every exported name, parameter, field and unit. Where a spec document differs, the contract wins. Where the contract is silent, the decision is in "Contract gaps" above.
-- **Imports.** `@kc/shared` and `@kc/game-content`, plus relative imports. Runtime values from `@kc/game-content` are imported **only** in `src/content/index.ts`; everything else goes through `content()`, `tuning()`, `ticks()` and `transitionFor()` from `../content`. Type-only imports from `@kc/game-content` are allowed everywhere. No `three`, React, socket, Express, Prisma, DOM or Node built-in, anywhere in `src`.
-- **Determinism.** No `Math.random`, `Date`, `performance`, `setTimeout`, `setInterval`, `process` or `crypto` in `src` (the purity test of Task 10 enforces this). All randomness comes from `state.rng`, only at the two points in contracts §5.6. Iterate players by slot, stations by id, items by id (`state.items` insertion order), orders oldest first, and mechanics in level order. Never iterate an object built from untrusted keys.
+- Change only `packages/game-core/**`. Never edit a `package.json`, the lockfile or any root configuration (`eslint.config.js`, `vitest.config.ts`, `tsconfig.base.json`), and never run `pnpm add` or `pnpm install`: everything is installed.
+- `contracts.md` §3 is binding: every exported name, parameter, field and unit. Where a spec document differs, the contract wins. Where the contract is silent, the decision is in "Contract gaps" above. Content and wire names are the real exports listed under "Needs from other tracks".
+- **Purity, as the repository enforces it.** game-core is pure TypeScript:
+  - No Node built-ins (`fs`, `node:*`, …), no rendering, UI, network or database modules (`three`, `react`, `react-dom`, `@react-three/*`, `socket.io`, `socket.io-client`, `socket.io-msgpack-parser`, `express`, `@prisma/*`), and none of `@kc/game-renderer`, `@kc/server`, `@kc/web`: ESLint's `no-restricted-imports` rule for `packages/game-core/**` fails `pnpm lint` on any of them (pinned by `tests/lint/import-boundaries.test.ts`).
+  - No DOM or Node globals: the package is compiled with `lib: ["ES2023"]` and `types: []`, so `window`, `document`, `process`, `Buffer` and even `console` do not type-check.
+  - No `Math.random`, no `Date` (`Date.now`, `new Date`), no `performance`, timers, `process`, `crypto` or `require`: the purity test of Task 10 fails on them in any non-test file under `src`.
+  - Randomness only from the seeded generator `state.rng` (`createRng`, mulberry32), consumed only at the two points of contracts §5.6.
+- **Imports.** `@kc/shared` and `@kc/game-content`, plus relative imports that stay inside `packages/game-core/src`. Runtime values from `@kc/game-content` are imported **only** in `src/content/index.ts`; everything else goes through `content()`, `tuning()`, `ticks()` and `transitionFor()` from `../content`. Type-only imports from `@kc/game-content` are allowed everywhere. Test files (`*.test.ts`) may also import `vitest`, `@kc/game-content` runtime values, and the content test-support helper by relative path (Task 5).
+- **Determinism.** Iterate players by slot, stations by id, items by id (`state.items` insertion order), orders oldest first, and mechanics in level order. Never iterate an object built from untrusted keys.
+- **Test command:** `pnpm exec vitest run --project @kc/game-core [path]`, from the repository root, with repo-relative paths (`packages/game-core/src/...`).
 - **No gameplay number literals in `src`.** Speeds, durations, ranges, thresholds, capacities and counts come from `tuning()`, content definitions, the profile, or `@kc/shared` constants. Seconds become ticks only through `ticks(s) = Math.round(s * TICK_RATE)`. Structural constants (256 facing steps, the 1e-9 epsilons, the neighbour order) are named constants in the file that uses them. Tests may restate the fixture numbers they assert.
 - **Module layout (Task 1).** Each module is a folder with `types.ts` (the contract types), `index.ts` (a barrel that only re-exports) and the implementation files listed in Task 1's skeleton table. Task 1 creates **every** barrel and every implementation file (as an empty module, `export {};`). Later tasks fill only the files they own and **never edit a barrel**. Cross-module imports go through the barrel (`../items`); imports within a module go to the file (`./store`).
 - **Runtime import direction** follows contracts §3.1. Below `match/`, no module imports `../match` or `../snapshot` at runtime (type imports are fine). Lower modules use `playerOf` from `../items`.
 - **Narrow surfaces.** A file exports only the contract names of its module, plus the extra names listed in its task's **Produces**. Helpers stay unexported.
 - **Errors.** A function documented as throwing throws `Error` with a message that starts with its own name (for example `"moveItem: station 12 is occupied"`). Rules check first and then call the primitives, so a primitive that throws during a rule is a bug.
 - **State.** Functions mutate `MatchState` in place. Nothing copies the whole state, except tests.
-- **Tests.** Vitest, colocated as `<file>.test.ts`. Write the tests first. Any test that touches content calls `useFixtureContent()` (Task 1) at the top of the file. Test output must be clean: no warnings and no console output.
+- **Tests.** Vitest, colocated as `<file>.test.ts`. Write the tests first. Any test that touches content calls `useFixtureContent()` (Task 1) at the top of the file, except the files that run on the real content on purpose (`level/load.content.test.ts`, Task 5; `match/recipes.content.test.ts`, Task 27). Test output must be clean: no warnings and no console output.
 - **Standing guards.** These must pass at the end of every task from the one that introduces them: the determinism test (Task 10), the purity test (Task 10), `checkInvariants` (Task 11), and the match fuzz (Task 20).
 - TypeScript `strict` with `noUncheckedIndexedAccess`, no `any`, named exports only.
 - Each task ends with one commit of only its own files. The commit message's last line is exactly:
@@ -99,7 +104,9 @@ Tasks in one group may run at the same time. A group starts when every task it d
 | K | 20 | Fuzz and simultaneous actions |
 | L | 24 | Wiring B |
 | M | 26 | Stats, `buildResult`, public surface |
-| N | 27, 28 | Real-content recipe tests, balance script (needs content data) |
+| N | 27, 28 | Real-content recipe tests, balance script (content data is built) |
+
+Task 28 depends only on Tasks 3 and 5, so the orchestrator may also run it alongside any group after C; it is listed last because nothing waits for it.
 
 Files edited by more than one task (every other file has exactly one owner). These tasks never share a group:
 
@@ -119,7 +126,7 @@ Files edited by more than one task (every other file has exactly one owner). The
 
 **Difficulty:** medium. It is mostly transcription, but every later task builds on these exact types, file names and fixture coordinates.
 **Milestone:** 3.4 (groundwork for all of them)
-**Depends on:** foundation 1.2 and 1.6; content's schema task (types only, for `typecheck`).
+**Depends on:** foundation 1.2 and 1.6 (built); content Tasks 1, 3 and 7 (built: the types, `TUNING`, `MAP_SYMBOLS`, `STATION_TYPES`, the accessors and `findTransition`).
 **Files:**
 - `packages/game-core/src/content/index.ts`, `packages/game-core/src/content/content.test.ts`
 - `packages/game-core/src/{rng,level,physics,scoring,recipes,items,orders,interaction,environment,match,snapshot}/types.ts`
@@ -146,7 +153,7 @@ Files edited by more than one task (every other file has exactly one owner). The
 | `snapshot` | `SnapshotCache` (§3.13) | `convert.ts` (12), `build.ts` (12) |
 
 **Interfaces:**
-- Consumes: types from `@kc/shared` and `@kc/game-content`. Runtime, only in `content/index.ts`: `TUNING`, `MAP_SYMBOLS`, `STATION_TYPES`, `getIngredient`, `getRecipe`, `getCookware` from `@kc/game-content`; `TICK_RATE` from `@kc/shared`.
+- Consumes: types from `@kc/shared` and `@kc/game-content`. Runtime, only in `content/index.ts`: `TUNING`, `MAP_SYMBOLS`, `STATION_TYPES`, `getIngredient`, `getRecipe`, `getCookware`, `findTransition` from `@kc/game-content`; `TICK_RATE` from `@kc/shared`. In `fixtures.test.ts` only (a test file): `TuningSchema`, `MapSymbolDefSchema`, `StationTypeDefSchema`, `IngredientDefSchema`, `CookwareDefSchema`, `RecipeDefSchema`, `LevelDefSchema`, `parseEntry`, `MAP_SYMBOLS`, `STATION_TYPES` from `@kc/game-content`.
 - Produces: every type above, character for character as in the contract sections named (comments may be shortened). Also:
 ```ts
 // src/content/index.ts
@@ -156,15 +163,16 @@ export interface ContentSource {
   readonly tuning: Readonly<Tuning>;
   readonly mapSymbols: Readonly<Record<string, MapSymbolDef>>;
   readonly stationTypes: Readonly<Record<StationType, StationTypeDef>>;
-  ingredient(id: string): IngredientDef;     // throws Error("unknown ingredient: <id>")
-  recipe(id: string): RecipeDef;             // throws Error("unknown recipe: <id>")
-  cookware(id: CookwareId): CookwareDef;
+  ingredient(id: string): IngredientDef;     // throws Error("unknown ingredient: <id>")  (content's getIngredient message)
+  recipe(id: string): RecipeDef;             // throws Error("unknown recipe: <id>")      (content's getRecipe message)
+  cookware(id: CookwareId): CookwareDef;     // throws Error("unknown cookware: <id>")    (content's getCookware message)
 }
 export function content(): ContentSource;                       // the installed source, else the default
 export function setContentSource(source: ContentSource | null): void;  // null restores the default
 export function tuning(): Readonly<Tuning>;                     // content().tuning
 export function ticks(seconds: number): number;                 // Math.round(seconds * TICK_RATE)
 export function transitionFor(ing: IngredientDef, from: ItemState, via: ProcessVia): Transition | undefined;
+  // = content's findTransition: `export { findTransition as transitionFor } from "@kc/game-content";`
 
 // src/testing/fixtures.ts
 export const FIXTURE_TUNING: Readonly<Tuning>;
@@ -188,12 +196,13 @@ export function useFixtureContent(): void;
 ```
 
 **Behaviour:**
-- `content()` builds the default source lazily on its first call, from the `@kc/game-content` runtime names, so that importing core never touches content data at import time. `transitionFor` returns the transition whose `from` and `via` both match, else `undefined`.
-- `FIXTURE_TUNING` holds exactly the values in the `Tuning` comments of contracts §2.1: chefRadius 0.35, walkSpeed 4.2, acceleration 40, dashSpeed 11, dashSeconds 0.15, dashCooldownSeconds 0.6, chefPushFraction 0.5, targetRange 1.1, targetHalfAngleDeg 60, dropReach 0.75, extinguisherRange 2.0, throwSpeed 8, throwRange 5, catchRadius 0.5, burnWarnSeconds 4, burnSeconds 8, igniteSeconds 6, fireSpreadSeconds 10, extinguishSeconds 1.5, dirtyReturnSeconds 7, washSeconds 2.5, equipmentRespawnSeconds 3, countdownSeconds 3, secondOrderDelaySeconds 3, repeatRecipeWeightFactor 0.35, disconnectDropSeconds 3, tipHigh 12, tipMid 8, tipLow 4, maxCombo 4, expiryPenalty 10.
-- `FIXTURE_MAP_SYMBOLS` is the table of contracts §2.2. `FIXTURE_STATION_TYPES` has `nameKey "station.<type>"`. `holdsItem` is true for counter, crate, board, stove and grill. `flammable` is true for counter, board, stove and grill.
+- `content()` builds the default source lazily on its first call, from the `@kc/game-content` runtime names: `tuning = TUNING`, `mapSymbols = MAP_SYMBOLS`, `stationTypes = STATION_TYPES`, `ingredient = getIngredient`, `recipe = getRecipe`, `cookware = getCookware` (their own error messages already have the form above). Importing `@kc/game-content` validates its data once at module load; the lazy build only defers creating the source object. `transitionFor` is `findTransition`: the transition whose `from` and `via` both match, else `undefined`.
+- All fixture values are typed with the content types (`Readonly<Tuning>`, `LevelDef`, …), so a renamed content field fails `typecheck`.
+- `FIXTURE_TUNING` holds exactly the values in the `Tuning` comments of contracts §2.1 (equal to today's `TUNING`): chefRadius 0.35, walkSpeed 4.2, acceleration 40, dashSpeed 11, dashSeconds 0.15, dashCooldownSeconds 0.6, chefPushFraction 0.5, targetRange 1.1, targetHalfAngleDeg 60, dropReach 0.75, extinguisherRange 2.0, throwSpeed 8, throwRange 5, catchRadius 0.5, burnWarnSeconds 4, burnSeconds 8, igniteSeconds 6, fireSpreadSeconds 10, extinguishSeconds 1.5, dirtyReturnSeconds 7, washSeconds 2.5, equipmentRespawnSeconds 3, countdownSeconds 3, secondOrderDelaySeconds 3, repeatRecipeWeightFactor 0.35, disconnectDropSeconds 3, tipHigh 12, tipMid 8, tipLow 4, maxCombo 4, expiryPenalty 10.
+- `FIXTURE_MAP_SYMBOLS` is the table of contracts §2.2 (22 symbols, with the `MapSymbolDef` shapes of `stations.ts`: `C` `{ kind: "station", station: "counter" }`, `X` the same plus `extinguisher: true`, `U`/`F`/`M` `stove` with `cookware` pot/pan/steamer, `1`–`4` `{ kind: "spawn", spawnIndex: 0–3 }`, `#` `.` `~` `=` `{ kind: "tile", tile }`; no lowercase letters). `FIXTURE_STATION_TYPES` has `type` and `nameKey "station.<type>"`. `holdsItem` is true for counter, crate, board, stove and grill. `flammable` is true for counter, board, stove and grill.
 - `FIXTURE_INGREDIENTS` holds the 18 ingredients of `game-design.md` §3 with their exact transitions and seconds, `nameKey "ingredient.<id>"`, and a `cookedNameKey` for `soup-bones` and `curry-block`. Egg has both `raw→fry 6` and `raw→boil 7`, and `rice-paper` has `[]`. `FIXTURE_COOKWARE`: pot boil 4, pan fry 1, steamer steam 2.
 - `FIXTURE_RECIPES` holds the 6 recipes of `game-design.md` §6 (container, components with method for every cooked one, base, deadline, difficulty), with `icon "dish:<id>"`. `stations` and `cookware` are: banh-mi `[crate, board, grill, plate-stack, serving-window]`, `[]`; fried-rice `[crate, board, stove, plate-stack, serving-window]`, `[pot, pan]`; pho-bo `[crate, board, stove, bowl-stack, serving-window]`, `[pot]`; spring-rolls `[crate, board, stove, plate-stack, serving-window]`, `[pot, steamer]`; ramen `[crate, board, stove, bowl-stack, serving-window]`, `[pot]`; curry-rice `[crate, board, stove, plate-stack, serving-window]`, `[pot]`.
-- Fixture levels (grids exactly as below; `nameKey "level.<id>"`, `testOnly: true`):
+- Fixture levels (grids exactly as below; `nameKey "level.<id>"`, `testOnly: true`; every profile override targets a plain counter `C`, as the ruling requires):
 ```text
 LEVEL_OPEN  "fx-open"      7 × 7, durationSeconds 5, crates {}, menu ["fried-rice"], environment []
 #######
@@ -240,10 +249,11 @@ profiles 2/3/4 (same): orderInterval 20, maxActiveOrders 2, recipeWeights {banh-
   - LEVEL_OPEN: station 1 C (3,3). Spawns (2,2), (4,2), (2,4), (4,4).
 
 **Tests:**
-- `content.test.ts`: after `setContentSource(FIXTURE_CONTENT)`, `content()` is that source and `tuning().walkSpeed === 4.2`; after `setContentSource(null)`, `content()` is not the fixture source; `ticks(1.5) === 90`, `ticks(0.15) === 9`, `ticks(2.5) === 150`, `ticks(0.6) === 36`; `transitionFor(pork, "raw", "chop")?.seconds === 2`, `transitionFor(pork, "chopped", "grill")?.seconds === 8`, `transitionFor(pork, "raw", "grill") === undefined`; `FIXTURE_CONTENT.ingredient("nope")` throws `"unknown ingredient: nope"`.
+- `content.test.ts`: after `setContentSource(FIXTURE_CONTENT)`, `content()` is that source and `tuning().walkSpeed === 4.2`; after `setContentSource(null)`, `content()` is not the fixture source; `ticks(1.5) === 90`, `ticks(0.15) === 9`, `ticks(2.5) === 150`, `ticks(0.6) === 36`; `transitionFor(pork, "raw", "chop")?.seconds === 2`, `transitionFor(pork, "chopped", "grill")?.seconds === 8`, `transitionFor(pork, "raw", "grill") === undefined`; `FIXTURE_CONTENT.ingredient("nope")` throws `"unknown ingredient: nope"`. With the default source (after `setContentSource(null)`): `content().tuning` is `TUNING` (same object), `content().ingredient("nope")` throws `"unknown ingredient: nope"`, and `content().cookware("pan").capacity === 1`.
 - `fixtures.test.ts`: each fixture grid is rectangular, with `1`–`4` each exactly once; every lowercase letter is in `crates`; `FIXTURE_TUNING` equals the list above; every recipe component's ingredient exists, and every cooked component has a `method` for which the ingredient has a transition ending in `cooked`; `withMenu(LEVEL_KITCHEN, ["fried-rice"])` has menu `["fried-rice"]` and `recipeWeights {fried-rice: 1}` in all three profiles and leaves `LEVEL_KITCHEN` unchanged.
+- `fixtures.test.ts`, schema check: every fixture passes the content zod schema with `parseEntry` (`FIXTURE_TUNING` with `TuningSchema`; each ingredient, cookware, recipe, map symbol and station type with its schema; `LEVEL_OPEN`, `LEVEL_KITCHEN`, `LEVEL_WATER` and `withMenu(LEVEL_KITCHEN, ["fried-rice"])` with `LevelDefSchema`, which also checks integer, positive, strictly ascending `starThresholds` and `recipeWeights` keys equal to `menu`). `FIXTURE_MAP_SYMBOLS` deep-equals `MAP_SYMBOLS` and `FIXTURE_STATION_TYPES` deep-equals `STATION_TYPES` (these tables are structure, not tuning).
 
-**Done when:** `pnpm --filter @kc/game-core exec vitest run src/content src/testing` passes, and `pnpm typecheck` and `pnpm lint` pass (the empty skeleton files and barrels compile).
+**Done when:** `pnpm exec vitest run --project @kc/game-core packages/game-core/src/content packages/game-core/src/testing` passes, and `pnpm typecheck` and `pnpm lint` pass (the empty skeleton files and barrels compile).
 
 ---
 ### Task 2: Pure helpers: rng, difficulty, collision world, scoring
@@ -274,7 +284,7 @@ export function starsFor(score: number, thresholds: readonly [number, number, nu
 - `createRng` is mulberry32 with the state `a = seed >>> 0`. Each `next()` runs exactly:
   `a = (a + 0x6D2B79F5) | 0; t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296;`
   `int(n) = Math.floor(next() * n)`, which is exactly one `next()` call.
-- `selectProfile` returns `def.profiles[String(playerCount)]` (the same object, not a copy).
+- `selectProfile` returns `def.profiles[String(playerCount) as "2" | "3" | "4"]` (the same object, not a copy; `profiles` has exactly the keys `"2"`, `"3"`, `"4"`, so the cast is needed under `noUncheckedIndexedAccess`).
 - `createCollisionWorld` sets `solid[y * width + x] = solidAt(x, y) ? 1 : 0` in row-major order.
 - Scoring (contracts §3.10, §5.6, O-14):
   - `createScoreState` = `{ score: 0, combo: 1, bestCombo: 1, ordersCompleted: 0, ordersFailed: 0, tipsTotal: 0 }`.
@@ -303,7 +313,7 @@ export function starsFor(score: number, thresholds: readonly [number, number, nu
   - `applyExpiry` at score 4 returns 4 and leaves 0; at score 30 it returns 10 and leaves 20. Both reset `combo` to 1 and add 1 to `ordersFailed`.
   - `starsFor` with thresholds `[60, 120, 180]` gives 0 at 59, 1 at 60, 2 at 179 and 3 at 180.
 
-**Done when:** `pnpm --filter @kc/game-core exec vitest run src/rng src/difficulty src/physics/world src/scoring` passes, and `pnpm typecheck` and `pnpm lint` pass.
+**Done when:** `pnpm exec vitest run --project @kc/game-core packages/game-core/src/rng packages/game-core/src/difficulty packages/game-core/src/physics/world packages/game-core/src/scoring` passes, and `pnpm typecheck` and `pnpm lint` pass.
 
 ---
 
@@ -337,7 +347,7 @@ export function starsFor(score: number, thresholds: readonly [number, number, nu
 - `matchOrder`: orders `[#1 banh-mi, #2 fried-rice, #3 fried-rice]` with a fried-rice dish → #2; a wrong dish → `null`; an empty list → `null`.
 - `componentOf` of a `pot` item → `null`.
 
-**Done when:** `pnpm --filter @kc/game-core exec vitest run src/recipes` passes, and `pnpm typecheck` and `pnpm lint` pass.
+**Done when:** `pnpm exec vitest run --project @kc/game-core packages/game-core/src/recipes` passes, and `pnpm typecheck` and `pnpm lint` pass.
 
 ---
 
@@ -376,7 +386,7 @@ export function starsFor(score: number, thresholds: readonly [number, number, nu
 - Facing:
   - `quantizeFacing(1,0) = 0`, `(0,1) = 64`, `(−1,0) = 128`, `(0,−1) = 192`, `(1,1) = 32`, `(−1,−1) = 160`.
   - `facingVector(0)` is `(1, 0)`; `facingVector(64)` is within 1e-12 of `(0, 1)`; `facingVector(256)` equals `facingVector(0)`.
-- Inputs: `toMoveInput({ mx: 3, my: 4, prep: false })` gives `(0.6, 0.8)`; `NaN` gives 0; `dash: undefined` gives false.
+- Inputs: `toMoveInput({ mx: 3, my: 4 })` gives `(0.6, 0.8)` (the parameter is `Pick<InputMsg, "mx" | "my" | "dash">`, so an object literal with `prep` would be an excess-property error; passing a whole `InputMsg` variable is fine); `NaN` gives 0; `dash` absent gives false, `dash: true` gives true.
 - Walking from rest with `mx = 1` in open space: `vx` after ticks 1…7 is `0.6667, 1.3333, 2.0, 2.6667, 3.3333, 4.0, 4.2` (to 1e-4), and the displacement after 7 ticks is `0.303333…` (to 1e-9). Releasing the input slows the chef to exactly 0 within 7 ticks.
 - Dash:
   - From rest, with zero move and facing 0: each of the first 9 ticks moves exactly `11/60` (1.65 in total, to 1e-9), and `dashTicks` is 8 after the first tick.
@@ -397,7 +407,7 @@ export function starsFor(score: number, thresholds: readonly [number, number, nu
 - Determinism: 600 ticks of a fixed pseudo-random input script (from `createRng(7)`), run twice on two bodies, give bit-identical bodies.
 - `bodyFromSnap({ slot: 0, x: 250, y: 150, facing: 64, flags: 0 })` gives `(2.5, 1.5)`, `v = 0` and both dash fields 0.
 
-**Done when:** `pnpm --filter @kc/game-core exec vitest run src/physics` passes, and `pnpm typecheck` and `pnpm lint` pass.
+**Done when:** `pnpm exec vitest run --project @kc/game-core packages/game-core/src/physics` passes, and `pnpm typecheck` and `pnpm lint` pass.
 
 ---
 
@@ -405,15 +415,16 @@ export function starsFor(score: number, thresholds: readonly [number, number, nu
 
 **Difficulty:** medium. A parser with a binding id order, overrides and validation.
 **Milestone:** 3.4
-**Depends on:** Task 2.
-**Files:** `packages/game-core/src/level/load.ts`, `packages/game-core/src/level/load.test.ts`, `packages/game-core/src/level/query.ts`, `packages/game-core/src/level/query.test.ts`
+**Depends on:** Task 2; content Tasks 4–6 and 9 (built: the four real levels and the grid test-support helper, used only by `load.content.test.ts`).
+**Files:** `packages/game-core/src/level/load.ts`, `packages/game-core/src/level/load.test.ts`, `packages/game-core/src/level/load.content.test.ts`, `packages/game-core/src/level/query.ts`, `packages/game-core/src/level/query.test.ts`
 
 **Interfaces:**
-- Consumes: `content().mapSymbols` and `content().stationTypes` from `../content`; `createCollisionWorld` and `isSolid` from `../physics`; `selectProfile` from `../difficulty`.
+- Consumes: `content().mapSymbols` and `content().stationTypes` from `../content`; `createCollisionWorld` and `isSolid` from `../physics`. The profile is read directly as `def.profiles[String(playerCount) as "2" | "3" | "4"]` (contracts §3.1: `level/` calls only `physics/` and content at run time, so it does not import `../difficulty`).
+- In `load.content.test.ts` only: `listLevels` from `@kc/game-content`, and `parseGrid` from the content package's test-support helper, imported by relative path: `import { parseGrid } from "../../../game-content/src/test-support/grid";` (the package's `exports` map only has `"."`, so a package-name import cannot reach it; ESLint's game-core rule restricts only named packages and Node/platform modules, so this relative import lints clean, and the Task 10 purity test scans non-test files only).
 - Produces exactly contracts §3.3: `loadLevel`, `stationAt`, `isWalkableTile`.
 
 **Behaviour** (the parsing order of contracts §2.2 is binding):
-1. Copy `grid`. Apply `selectProfile(def, playerCount).extraStations` in list order. The target `(x, y)` must be in bounds and hold a station symbol (an uppercase symbol with `kind: "station"`, or a crate letter). The replacement must be a station symbol, or a crate letter that is in `crates`.
+1. Copy `grid`. Apply the profile's `extraStations` in list order (ruling: overrides replace **plain counters only**, so station ids are the same at 2, 3 and 4 players). For each override: `(x, y)` must be in bounds; the same `(x, y)` must not appear twice in the list; the character there must be exactly `C`; the replacement `symbol` must be a station symbol (a `MAP_SYMBOLS` entry with `kind: "station"`) or a crate letter that is a key of `crates`.
 2. Validate:
    - There is at least one row, and all rows have the same length.
    - Every character is in `mapSymbols`, or is a lowercase letter in `crates`.
@@ -422,7 +433,7 @@ export function starsFor(score: number, thresholds: readonly [number, number, nu
 3. Scan rows top to bottom, and each row left to right. Every station character gets the next id, starting at 1. Each `StationInstance` gets `symbol` = the character, `crateIngredient` from `crates` (crates only, else `null`), `itemId null`, `clean 0`, `dirtyPlates 0`, `dirtyBowls 0`, `workTicks 0`, `fire null`.
 4. Build the rest of the runtime:
    - `tiles`: `#` is wall, `~` is water, `=` is gangplank; everything else (spawns and stations included) is floor.
-   - `spawns[i]` is the tile of the symbol `String(i + 1)`.
+   - `spawns[i]` is the tile of the symbol whose `MapSymbolDef` is `{ kind: "spawn", spawnIndex: i }` (`1`–`4`).
    - `dynamicTiles` is every `=` in row-major order, with mechanic `"gangplank"`.
    - `initialEquipment` lists, in station id order, the station of each `U`/`F`/`M` (pot, pan or steamer, from the symbol's `cookware`) and each `X` (`extinguisher`).
 5. `world` is solid for walls, water and every station tile. Gangplank tiles are solid too when the gangplank def has `startsExtended: false`.
@@ -437,13 +448,14 @@ export function starsFor(score: number, thresholds: readonly [number, number, nu
   - `world` is solid at (0,0), (4,3) and (8,7), and walkable at (1,2).
 - At 3 players station 10 is a `board` with symbol `B`. At 4 players station 10 is a `board` and 11 is a `grill`. The station count stays 26.
 - LEVEL_WATER: tile (4,2) is `gangplank` and walkable; `dynamicTiles` is `[{ pos: (4,2), mechanic: "gangplank" }]`; (4,1) is water and solid. With `startsExtended: false` (via `withLevel`), (4,2) is solid.
-- Each of these throws, with a message that starts `loadLevel(`: rows of unequal length; an unknown symbol `Z`; a lowercase letter missing from `crates`; spawn `3` missing; spawn `2` twice; an override on a floor tile; an override with symbol `Q`; an override out of bounds; `=` without a gangplank mechanic.
+- Each of these throws, with a message that starts `loadLevel(`: rows of unequal length; an unknown symbol `Z`; a lowercase letter missing from `crates`; spawn `3` missing; spawn `2` twice; an override on a floor tile; an override on a station that is not a plain counter (LEVEL_KITCHEN's board at (1,3)); the same override tile twice in one profile; an override with symbol `Q`; an override out of bounds; `=` without a gangplank mechanic.
 - Queries:
   - `stationAt(level, 8, 3).type === "stove"`; `stationAt(level, 2, 2) === null`; `stationAt(level, -1, 0) === null`.
   - `isWalkableTile` is false for walls, stations, water and out of bounds, and true for floor and spawns.
-- Purity: loading the same def twice gives deep-equal results, and the def is unchanged.
+- Purity: loading the same def twice gives deep-equal results, and the def is unchanged (the real levels are deep-frozen, so a write would throw).
+- `load.content.test.ts` (**required cross-check**, real content, no `useFixtureContent()`): for each of the four real levels (`listLevels({ includeTest: true })`: starter-kitchen, night-market, floating-restaurant, test-kitchen) at 2, 3 and 4 players, `loadLevel(def, n)` does not throw, and `level.stations.map(s => ({ id: s.id, x: s.x, y: s.y, type: s.type }))` equals `parseGrid(def, n).stations.map(s => ({ id: s.id, x: s.x, y: s.y, type: s.type }))`. Also each station's `crateIngredient` equals the helper's, and its `symbol` equals the helper's. For each level the station ids and positions are identical at 2, 3 and 4 players.
 
-**Done when:** `pnpm --filter @kc/game-core exec vitest run src/level` passes, and `pnpm typecheck` and `pnpm lint` pass.
+**Done when:** `pnpm exec vitest run --project @kc/game-core packages/game-core/src/level` passes (including the content cross-check), and `pnpm typecheck` and `pnpm lint` pass.
 
 ---
 
@@ -528,7 +540,7 @@ export function starsFor(score: number, thresholds: readonly [number, number, nu
   - `canGrill`: raw bread true, raw pork false, chopped pork true.
   - `cookwareRejects` returns each of the three reasons, in their order of precedence (a full pot holding a burnt item → `burnt`).
 
-**Done when:** `pnpm --filter @kc/game-core exec vitest run src/processing/predicates src/interaction/rules` passes, and `pnpm typecheck` and `pnpm lint` pass.
+**Done when:** `pnpm exec vitest run --project @kc/game-core packages/game-core/src/processing/predicates packages/game-core/src/interaction/rules` passes, and `pnpm typecheck` and `pnpm lint` pass.
 
 ---
 ### Task 7: Chef-to-chef soft push
@@ -559,7 +571,7 @@ export function starsFor(score: number, thresholds: readonly [number, number, nu
 - Three chefs in a row, 0.5 apart: the result equals a hand-computed sequence of pair pushes (0,1), (0,2), (1,2).
 - The same input run twice gives bit-identical output.
 
-**Done when:** `pnpm --filter @kc/game-core exec vitest run src/physics/push` passes, and `pnpm typecheck` and `pnpm lint` pass.
+**Done when:** `pnpm exec vitest run --project @kc/game-core packages/game-core/src/physics/push` passes, and `pnpm typecheck` and `pnpm lint` pass.
 
 ---
 
@@ -592,7 +604,7 @@ export function starsFor(score: number, thresholds: readonly [number, number, nu
 - `findFireTarget`: a burning station 1.9 tiles ahead → its id; 2.1 tiles ahead → `null`; stations not in the list are ignored.
 - `findDropTile`: a chef at (2.5, 2.5) facing 64 → (2, 3) when free; when (2, 3) is not free → (2, 2); when neither is free → `null`.
 
-**Done when:** `pnpm --filter @kc/game-core exec vitest run src/interaction/targeting` passes, and `pnpm typecheck` and `pnpm lint` pass.
+**Done when:** `pnpm exec vitest run --project @kc/game-core packages/game-core/src/interaction/targeting` passes, and `pnpm typecheck` and `pnpm lint` pass.
 
 ---
 
@@ -628,7 +640,7 @@ export function input(seq: number, fields?: Partial<Omit<InputMsg, "seq">>): Inp
   - Each player: `connected true`, `present true`, `disconnectedAtTick null`, all activity false, all stats 0.
   - `plateCount` is spread round-robin over the plate stacks in id order (`clean += 1` each); `bowlCount` likewise over the bowl stacks. A non-zero count with no stack of that kind throws.
   - `items` empty, `nextItemId 1`, `orders []`, `nextOrderId 1`, `nextOrderTick = startsAtTick`, `lastRecipeId null`, `scoring = createScoreState()`, `pendingReturns []`, `pendingRespawns []`, `env []` (Task 24 adds the environment), `pendingEvents []`, `snapshot = { items: new Map(), stations: new Map(), orderIds: "", env: "", removedItems: [] }`.
-- `queueInput(state, slot, input)` (contracts §5.2): the input is ignored unless all of these hold: `phase === "playing"`; `slot` is an integer whose player exists, is present and is connected; `seq`, `mx` and `my` are finite numbers; `seq > lastQueuedSeq`. If `credits < 1` it is dropped. Otherwise `credits −= 1`, `lastQueuedSeq = seq`, `ticksSinceReceived = 0`, and the input is appended; while the queue is longer than `INPUT_QUEUE_MAX`, the oldest is removed. It never throws.
+- `queueInput(state, slot, input)` (contracts §5.2): the input is ignored unless all of these hold: `phase === "playing"` (ruling: inputs count only from `startsAtTick`; the phase becomes `"playing"` inside the `tickMatch` call that simulates tick `startsAtTick`, so an input that arrives before that call is ignored, changes nothing and does not advance `lastQueuedSeq`, and the first real input is applied in tick `startsAtTick + 1` at the earliest; clients start sending from the first snapshot at or after `startsAtTick`); `slot` is an integer whose player exists, is present and is connected; `seq`, `mx` and `my` are finite numbers; `seq > lastQueuedSeq`. If `credits < 1` it is dropped. Otherwise `credits −= 1`, `lastQueuedSeq = seq`, `ticksSinceReceived = 0`, and the input is appended; while the queue is longer than `INPUT_QUEUE_MAX`, the oldest is removed. It never throws.
 - `takeTickInputs(q)`:
   - With an empty queue: one input `{ seq: q.ackSeq, mx, my, prep }` with `real: false`. It uses `lastMx`, `lastMy` and `lastPrep`, or zeros and `false` once `ticksSinceReceived ≥ INPUT_STALE_TICKS`, and it has no presses.
   - Otherwise, if at least `INPUT_CATCHUP_THRESHOLD` inputs are waiting, it removes and returns `min(INPUT_MAX_PER_TICK, waiting)` of them; else one.
@@ -659,7 +671,7 @@ export function input(seq: number, fields?: Partial<Omit<InputMsg, "seq">>): Inp
   - Removing a connected player → `present false` and `playerLeft`; removing a disconnected one → no event.
   - `getPlayer` returns the removed player, and `null` for slot 3.
 
-**Done when:** `pnpm --filter @kc/game-core exec vitest run src/match` passes, and `pnpm typecheck` and `pnpm lint` pass.
+**Done when:** `pnpm exec vitest run --project @kc/game-core packages/game-core/src/match` passes, and `pnpm typecheck` and `pnpm lint` pass.
 
 ---
 
@@ -683,7 +695,7 @@ export function feed(state: MatchState, slot: Slot, fields?: Partial<Omit<InputM
 /** Canonical JSON of the whole state: Maps as [key, value] arrays in insertion order, Uint8Array as a plain array, `rng` replaced by "rng", functions dropped. */
 export function stateDigest(state: MatchState): string;
 ```
-- `src/index.ts` becomes exactly the contracts §3.14 lines for `rng`, `level`, `physics`, `difficulty`, `scoring`, and the `match` line **without** `buildResult` (Task 26 adds it).
+- `src/index.ts` becomes exactly the contracts §3.14 lines for `rng`, `level`, `physics`, `difficulty`, `scoring`, and the `match` line **without** `buildResult` (Task 26 adds it). The foundation's `FIXED_DT` export is removed (nothing else imports it; `TICK_DT` replaces it).
 
 **Behaviour** (contracts §3.15):
 - Step 1: if `phase === "finished"`, return `[]`. Throw if `dt !== TICK_DT`. `tick += 1`. The tick's events start as `pendingEvents`, which is then emptied.
@@ -714,12 +726,13 @@ export function stateDigest(state: MatchState): string;
   `// step 12: orders (tickOrders) — wired by Task 19`.
 - Purity test (`src/purity.test.ts`): reads every non-test `.ts` file under `src` with `import.meta.glob("./**/*.ts", { query: "?raw", import: "default", eager: true })`. Declare the `glob` signature locally on `ImportMeta` if the types are missing. It fails, naming the file, on any of:
   - Any of these patterns (regular expressions): `Math\.random`, `\bDate\b`, `\bperformance\.`, `\bsetTimeout\(`, `\bsetInterval\(`, `\bprocess\.`, `\bcrypto\.`, `\brequire\(`. Use these exact patterns, so that words like `processing` or `cannot_process` do not match.
-  - An import specifier that is not relative, `@kc/shared` or `@kc/game-content`. `vitest` is allowed only under `src/testing/`.
+  - An import specifier that is not relative, `@kc/shared` or `@kc/game-content`, or a relative specifier that resolves outside `packages/game-core/src`. `vitest` is allowed only under `src/testing/`.
   - A non-type import from `@kc/game-content` outside `src/content/index.ts`.
   - A non-type import from `../match` or `../snapshot` inside `rng`, `level`, `physics`, `difficulty`, `scoring`, `recipes`, `items`, `processing`, `orders`, `interaction` or `environment`.
 
 **Tests** (`useFixtureContent()`):
 - `tick.test.ts`:
+  - Start of play (ruling: inputs count only from `startsAtTick`): with the state after 180 ticks, `queueInput` of `{seq 1, mx 1}` is ignored (queue empty, `lastQueuedSeq 0`); tick 181 sets `phase "playing"` and leaves the chefs where they were; the same input queued after tick 181 is accepted and moves the chef in tick 182, with `ack 1` after it.
   - Phases: tick 1 returns `[countdown 3]`, tick 61 `[countdown 2]` and tick 121 `[countdown 1]`. Tick 181's events **contain** `countdown 0` (use `toContainEqual`, because Task 19 adds `orderNew` to that tick), and `phase` is `"playing"`. On LEVEL_OPEN (`endsAtTick 481`), tick 481 sets `phase "finished"`; after that `tickMatch` returns `[]` and `tick` stays 481.
   - `dt = 1/30` throws.
   - During the countdown, inputs are ignored and the bodies do not move.
@@ -737,7 +750,7 @@ export function stateDigest(state: MatchState): string;
 - `purity.test.ts`: passes on the current tree. A string fixture containing `Math.random()` is flagged by the same checker function.
 - `index.test.ts`: `createRng`, `createMatch`, `tickMatch` and `stepMovement` imported from `./index` are functions.
 
-**Done when:** `pnpm --filter @kc/game-core exec vitest run` passes (the whole package), and `pnpm typecheck` and `pnpm lint` pass. A headless match now counts down, starts, moves chefs from inputs and ends.
+**Done when:** `pnpm exec vitest run --project @kc/game-core` passes (the whole package), and `pnpm typecheck` and `pnpm lint` pass. A headless match now counts down, starts, moves chefs from inputs and ends.
 
 ---
 
@@ -837,7 +850,7 @@ export function putOnFloor(state: MatchState, tx: number, ty: number, init: Omit
   - A player holding a plate, disconnected at tick t, still holds it after `t + 179` and drops it at `t + 180`, with a `place` event.
   - `removePlayer` drops the held item immediately, and the `place` event is in the next tick's events.
 
-**Done when:** `pnpm --filter @kc/game-core exec vitest run` passes (the whole package, including the Task 10 guards), and `pnpm typecheck` and `pnpm lint` pass.
+**Done when:** `pnpm exec vitest run --project @kc/game-core` passes (the whole package, including the Task 10 guards), and `pnpm typecheck` and `pnpm lint` pass.
 
 ---
 
@@ -864,6 +877,7 @@ export function putOnFloor(state: MatchState, tx: number, ty: number, init: Omit
   - `full`: every item (id order), every station (id order), every open order (possibly `[]`), and `env` (possibly `[]`); no `removedItems`.
   - Delta: the items whose `JSON.stringify(itemToSnap)` differs from `snapshot.items.get(id)` or is missing from it, plus every flying item; `removedItems` = a copy of the cache list when it is non-empty; the stations whose serialised form differs; `orders` (the full list) when `orders.map(o => o.id).join(",") !== cache.orderIds`; `env` (the full list) when `JSON.stringify(envSnaps) !== cache.env`. Empty optional arrays are omitted.
 - `commitSnapshot(state)` rebuilds `cache.items` and `cache.stations` from the current wire forms (so destroyed ids leave the cache), sets `orderIds` and `env`, and empties `removedItems`.
+- The broadcast rhythm is the server's, exactly as contracts §3.15 (last paragraph) says, and core tests that simulate it use the same rule: after a tick with `tick % SNAPSHOT_EVERY_TICKS === 0` or the tick that finished the match, build one snapshot per connected player, `full` when `tick % KEYFRAME_EVERY_TICKS === 0` or the match just finished, then `commitSnapshot` once. Keyframes for `match:start`, rejoin and resync are built with `full = true` and are not committed. `buildSnapshot` itself has no notion of the rhythm.
 
 **Tests** (`useFixtureContent()`):
 - `convert.test.ts`:
@@ -886,7 +900,7 @@ export function putOnFloor(state: MatchState, tx: number, ty: number, init: Omit
   - Two slots get the same delta except for `ack` and the own-player fields.
 - `prediction.test.ts`: a server match on LEVEL_KITCHEN is fed 120 ticks of a fixed input script for slot 0. A client copy starts from `bodyFromSnap` of the own `PlayerSnap` in a keyframe built after `startPlaying`, uses its own `loadLevel` world, and replays the same inputs with `stepMovement`. Its final position is within 0.005 tiles of the server's (no other chef is near, so no push happens).
 
-**Done when:** `pnpm --filter @kc/game-core exec vitest run` passes, and `pnpm typecheck` and `pnpm lint` pass. A headless match now ticks, moves chefs and emits snapshots.
+**Done when:** `pnpm exec vitest run --project @kc/game-core` passes, and `pnpm typecheck` and `pnpm lint` pass. A headless match now ticks, moves chefs and emits snapshots.
 
 ---
 ### Task 13: Orders and serving
@@ -938,7 +952,7 @@ export function putOnFloor(state: MatchState, tx: number, ty: number, init: Omit
   - Tip tiers at a third and two thirds of the duration left; a serve at `t === expiresAtTick` → tip 4.
 - `dirtyReturn.test.ts`: `scheduleDirtyReturn(state, "bowl")` at tick 500 → `{bowl, 920}`.
 
-**Done when:** `pnpm --filter @kc/game-core exec vitest run src/orders src/processing/dirtyReturn` passes, and `pnpm typecheck` and `pnpm lint` pass.
+**Done when:** `pnpm exec vitest run --project @kc/game-core packages/game-core/src/orders packages/game-core/src/processing/dirtyReturn` passes, and `pnpm typecheck` and `pnpm lint` pass.
 
 ---
 
@@ -977,7 +991,7 @@ export function putOnFloor(state: MatchState, tx: number, ty: number, init: Omit
 - A burning counter: 89 calls leave it burning with `sprayTicks 89`; the 90th → `fire null` and `fireOut`. A non-burning station → `false`.
 - Extinguishing stove 16 with a pan at `burnTicks 840` → 480; with `burnTicks 300` → it stays 300.
 
-**Done when:** `pnpm --filter @kc/game-core exec vitest run src/processing/work` passes, and `pnpm typecheck` and `pnpm lint` pass.
+**Done when:** `pnpm exec vitest run --project @kc/game-core packages/game-core/src/processing/work` passes, and `pnpm typecheck` and `pnpm lint` pass.
 
 ---
 
@@ -1022,7 +1036,7 @@ export function putOnFloor(state: MatchState, tx: number, ty: number, init: Omit
 - `igniteStation` on a burning station emits no second `fireStart`; on the sink (not flammable) it does nothing.
 - `checkInvariants(state) === []` after every scenario.
 
-**Done when:** `pnpm --filter @kc/game-core exec vitest run src/processing/heat` passes, and `pnpm typecheck` and `pnpm lint` pass.
+**Done when:** `pnpm exec vitest run --project @kc/game-core packages/game-core/src/processing/heat` passes, and `pnpm typecheck` and `pnpm lint` pass.
 
 ---
 
@@ -1083,7 +1097,7 @@ crate 1 from (1.5, 2.5) facing 192; serving window 6 from (6.5, 2.5) facing 192;
 - The curry walk-through of contracts §7 on a test-local level with two pots and the menu `[curry-rice]`: two pours fill a plate with the exact curry-rice dish.
 - Atomic simultaneity basics: slots 0 and 1 both at counter 10 holding a plate (approaching from (3.5, 3.5) and (4.5, 2.5)) and both pressing E in one simulated sequence (slot 0 first) → slot 0 `pickUp`, slot 1 `interactRejected nothing_to_take`. The full 4.7 suite is Task 20.
 
-**Done when:** `pnpm --filter @kc/game-core exec vitest run src/interaction` passes, and `pnpm typecheck` and `pnpm lint` pass.
+**Done when:** `pnpm exec vitest run --project @kc/game-core packages/game-core/src/interaction` passes, and `pnpm typecheck` and `pnpm lint` pass.
 
 ---
 
@@ -1114,7 +1128,7 @@ crate 1 from (1.5, 2.5) facing 192; serving window 6 from (6.5, 2.5) facing 192;
 - Two players at one sink → 1 per tick. Two extinguishers on one fire → 1 per tick, and both have `spraying`.
 - No `interactRejected` event in any of these.
 
-**Done when:** `pnpm --filter @kc/game-core exec vitest run src/interaction/prep` passes, and `pnpm typecheck` and `pnpm lint` pass.
+**Done when:** `pnpm exec vitest run --project @kc/game-core packages/game-core/src/interaction/prep` passes, and `pnpm typecheck` and `pnpm lint` pass.
 
 ---
 
@@ -1153,7 +1167,7 @@ crate 1 from (1.5, 2.5) facing 192; serving window 6 from (6.5, 2.5) facing 192;
   4. 150 `workWash` calls → plate stack 7 `clean` is back to 3, with `washDone {20}`.
   - `checkInvariants` is `[]` after every tick of the sequence, including the conservation sum (3 plates).
 
-**Done when:** `pnpm --filter @kc/game-core exec vitest run src/processing` passes, and `pnpm typecheck` and `pnpm lint` pass.
+**Done when:** `pnpm exec vitest run --project @kc/game-core packages/game-core/src/processing` passes, and `pnpm typecheck` and `pnpm lint` pass.
 
 ---
 ### Task 19: Wiring A: the playable kitchen through tickMatch, and the input driver
@@ -1223,7 +1237,7 @@ export function createDriver(state: MatchState, opts?: { checkInvariants?: boole
   - Through the tick, a pot of rice added at tick t reports `cookDone` at `t + 600` while its chef walks away, and the served plate returns dirty to station 21 exactly 420 ticks after the serve.
   - Determinism: the fried-rice script run twice gives equal `stateDigest` and event logs.
 
-**Done when:** `pnpm --filter @kc/game-core exec vitest run` passes (all earlier guards included), and `pnpm typecheck` and `pnpm lint` pass. The Starter-Kitchen-style loop is now playable by inputs.
+**Done when:** `pnpm exec vitest run --project @kc/game-core` passes (all earlier guards included), and `pnpm typecheck` and `pnpm lint` pass. The Starter-Kitchen-style loop is now playable by inputs.
 
 ---
 
@@ -1269,7 +1283,7 @@ export function runFuzz(o: FuzzOptions): FuzzResult;
   8. Both hold Space at board 9 with a raw carrot → `progressTicks` grows by exactly 1 per tick, and only slot 0 has the `chopping` flag in its `PlayerSnap`.
   9. One chef with two queued inputs in one catch-up tick, both with E, facing crate 1 with empty hands → `takeFromCrate`, then `putDown` on the crate top, in that order in the events.
 
-**Done when:** `pnpm --filter @kc/game-core exec vitest run` passes, and `pnpm typecheck` and `pnpm lint` pass. From now on the fuzz is a standing guard.
+**Done when:** `pnpm exec vitest run --project @kc/game-core` passes, and `pnpm typecheck` and `pnpm lint` pass. From now on the fuzz is a standing guard.
 
 ---
 
@@ -1312,7 +1326,7 @@ export function runFuzz(o: FuzzOptions): FuzzResult;
 - `canReceiveThrown`: a burning counter → false; a board with chopped carrot (not choppable) → false; an empty grill with raw bread → true.
 - `stats.itemsThrown` counts each throw.
 
-**Done when:** `pnpm --filter @kc/game-core exec vitest run src/interaction/throw` passes, and `pnpm typecheck` and `pnpm lint` pass.
+**Done when:** `pnpm exec vitest run --project @kc/game-core packages/game-core/src/interaction/throw` passes, and `pnpm typecheck` and `pnpm lint` pass.
 
 ---
 
@@ -1344,7 +1358,7 @@ export function runFuzz(o: FuzzOptions): FuzzResult;
 - The extinguisher can always be used: with every flammable station burning (counter 23 included), a chef picks the extinguisher off counter 23 (rule 1, `resolveInteract` from (5.5, 6.5) facing 64), is placed at (7.5, 4.5) facing 0, and holds Space 90 ticks with `resolvePrep` → stove 16 gets `fireOut`.
 - After that `fireOut`, the burnt pan on stove 16 has `burnTicks 480`. With `tickHeat` and `tickFire` alternating, it re-ignites exactly 360 calls later (`fireStart {16}`).
 
-**Done when:** `pnpm --filter @kc/game-core exec vitest run src/processing/fire` passes, and `pnpm typecheck` and `pnpm lint` pass.
+**Done when:** `pnpm exec vitest run --project @kc/game-core packages/game-core/src/processing/fire` passes, and `pnpm typecheck` and `pnpm lint` pass.
 
 ---
 
@@ -1384,7 +1398,7 @@ export function runFuzz(o: FuzzOptions): FuzzResult;
 - `applyEnvSnaps`: a client world from its own `loadLevel(LEVEL_WATER)`, given the server snap at tick 770, matches the server's walkability of (4,2) at each tick 771–800, while the server ticks the mechanic.
 - `initEnvironment` on LEVEL_KITCHEN → `[]`; `tickEnvironment` with no mechanics does nothing.
 
-**Done when:** `pnpm --filter @kc/game-core exec vitest run src/environment` passes, and `pnpm typecheck` and `pnpm lint` pass.
+**Done when:** `pnpm exec vitest run --project @kc/game-core packages/game-core/src/environment` passes, and `pnpm typecheck` and `pnpm lint` pass.
 
 ---
 
@@ -1403,14 +1417,14 @@ export function runFuzz(o: FuzzOptions): FuzzResult;
 
 **Tests** (`useFixtureContent()`):
 - `world.test.ts`:
-  - On LEVEL_WATER, the keyframe at tick 181 has `env [{gangplank, 0, 181}]`; the first delta after tick 781 carries `{gangplank, 1, 781}`; and tick 1261 brings phase 0 back.
+  - On LEVEL_WATER, driven with the broadcast rhythm of Task 12 (snapshot every 3 ticks, keyframe when `tick % 300 === 0`): a keyframe built (not committed) at tick 181 has `env [{gangplank, 0, 181}]`; the keyframe at tick 300 carries the same; the delta at tick 783 (the first broadcast after the toggle at 781) carries `{gangplank, 1, 781}`; the deltas at 786 and 789 carry no `env`; and the delta at 1263 carries `{gangplank, 0, 1261}`.
   - A chef driven across the plank while it is extended reaches the right deck. A chef parked on the plank at tick 781 ends that tick at (3.5, 2.5).
   - Prediction: a client world updated with `applyEnvSnaps(world, level, snap.env, snap.tick + k)` before each replayed input agrees with the server's `level.world` at (4,2) for every k from 1 to 30, across the toggle at 781.
   - Throw by input: slot 0 presses Q holding pork and slot 1 catches it (the positions of Task 21's catch test) → `throw`, then `catch`.
   - Fire by the tick: an egg left in the pan on stove 16 from tick t gives `fireStart {16}` at `t + 1200`. With seed 4, the spread at +600 matches a second run exactly (equal `stateDigest`), while orders also draw from the rng.
 - `fuzz-world.test.ts`: `runFuzz` on LEVEL_WATER and LEVEL_KITCHEN with 2, 3 and 4 players × seeds 1–6 × 5000 ticks → no violations. Two seeds run twice → equal digests.
 
-**Done when:** `pnpm --filter @kc/game-core exec vitest run` passes, and `pnpm typecheck` and `pnpm lint` pass.
+**Done when:** `pnpm exec vitest run --project @kc/game-core` passes, and `pnpm typecheck` and `pnpm lint` pass.
 
 ---
 
@@ -1419,15 +1433,24 @@ export function runFuzz(o: FuzzOptions): FuzzResult;
 **Difficulty:** medium. A view built from snapshot data that must select exactly the server's rule; equivalence is proven by a property test.
 **Milestone:** 4.3 (prompts, O-22)
 **Depends on:** Tasks 12 and 16.
-**Files:** `packages/game-core/src/interaction/prompt.ts`, `packages/game-core/src/interaction/prompt.test.ts`, `packages/game-core/src/index.ts` (modify: add the §3.14 `items`, `recipes`, `interaction` and `orders` lines)
+**Files:** `packages/game-core/src/interaction/prompt.ts`, `packages/game-core/src/interaction/prompt.test.ts`, `packages/game-core/src/index.ts` (modify: add the §3.14 `items`, `recipes`, `interaction` and `orders` lines, with `finishedDishOf` added to the `interaction` line after `promptFor`)
 
 **Interfaces:**
-- Consumes: `findTarget`, `findFireTarget`, `findDropTile` from `./targeting`; `selectInteractRule`, `selectPrepKind` from `./rules`; `isWalkableTile`, `stationAt` from `../level`; the `ItemSnap` and `StationSnap` types.
-- Produces `promptFor(input: SnapViewInput): Prompt` (contracts §3.9).
+- Consumes: `findTarget`, `findFireTarget`, `findDropTile` from `./targeting`; `selectInteractRule`, `selectPrepKind` from `./rules`; `isWalkableTile`, `stationAt` from `../level`; `componentOf`, `isExactDish` from `../recipes`; the `ItemSnap` and `StationSnap` types.
+- Produces `promptFor(input: SnapViewInput): Prompt` (contracts §3.9), and one extra client export in `prompt.ts`, the finished-dish lookup the web client needs to choose a `dish:<recipeId>` model (`track-web.md` Task 16; the matching rules stay in game-core, written once):
+```ts
+/**
+ * Display only: the first recipe in `menu` order whose exact dish (isExactDish) the container holds, else null.
+ * `container` must be a plate or bowl snap; its contents are the snaps with loc { t: "in", item: container.id }, sorted by index,
+ * converted with the same snap → ItemView rules as promptFor, then componentOf. Any non-ingredient content, an empty container
+ * or any other def gives null.
+ */
+export function finishedDishOf(container: ItemSnap, items: ReadonlyMap<number, ItemSnap>, menu: readonly RecipeDef[]): RecipeDef | null;
+```
 
 **Behaviour:**
 - **Item views from snaps:**
-  - `kind` comes from `def`: `pot`/`pan`/`steamer` → cookware; `plate`/`bowl` → container; `extinguisher`; `dirty-stack`; anything else → ingredient.
+  - `kind` comes from `def`: `pot`/`pan`/`steamer` → cookware; `plate`/`bowl` → container; `extinguisher`; `dirty-stack`; anything else → ingredient. This equals content's `itemKindOf` for every known def; it is written locally because only `src/content/index.ts` may import content runtime values, and an unknown def must not throw in a client prompt.
   - `state` and `method` are copied (`null` when missing).
   - `contents` = the snaps with `loc.t === "in"` and `loc.item === id`, sorted by `index`.
 - **Station views:** `onFire = snap.onFire === true`. `count`: a plate stack uses `plates ?? 0`, a bowl stack `bowls ?? 0`, a sink or dirty return `(plates ?? 0) + (bowls ?? 0)`, anything else 0. `crateIngredient` comes from `level`. A station missing from the map uses the defaults.
@@ -1445,8 +1468,9 @@ export function runFuzz(o: FuzzOptions): FuzzResult;
 - Subjects: at crate 5 with empty hands → `{takeFromCrate, subject "pork"}`; at plate stack 7 → `{takeClean, "plate"}`; holding a carrot at board 9 → `{putDown, "carrot"}`; holding a plate facing a pot with cooked rice → `{pourFromCookware, "pot"}`.
 - Prep: empty hands at board 9 with a raw carrot → `prep "chop"`; holding the extinguisher facing burning counter 10 → `"spray"`; holding it with no fire in range → `null`.
 - A rejected interact is still returned (the client hides it), with `subject null`.
+- `finishedDishOf`: plate snap 10 with four `in` snaps (rice cooked boil, egg cooked fry, carrot chopped, onion chopped; any index order) and the fixture menu → the `fried-rice` recipe; three of them → `null`; the same four in a bowl snap → `null`; egg cooked with `boil` instead → `null`; a pot snap → `null`; an empty plate → `null`. For each of the 300 random states of the equivalence test, every plate or bowl gives the same answer as `matchOrder`-style matching on the server items (`menu.find(r => isExactDish({ container, contents: contentsOf(item).map(componentOf) }, r))`, with any `null` component meaning no dish).
 
-**Done when:** `pnpm --filter @kc/game-core exec vitest run src/interaction` passes, and `pnpm typecheck` and `pnpm lint` pass.
+**Done when:** `pnpm exec vitest run --project @kc/game-core packages/game-core/src/interaction` passes, and `pnpm typecheck` and `pnpm lint` pass.
 
 ---
 
@@ -1462,7 +1486,7 @@ export function runFuzz(o: FuzzOptions): FuzzResult;
 - Produces `buildResult(state: MatchState): MatchResult` (contracts §3.12, §5.10).
 
 **Behaviour:**
-- `buildResult` throws unless `phase === "finished"`. It returns `{ matchId, levelId, playerCount, score, stars: starsFor(score, profile.starThresholds), starThresholds: [...profile.starThresholds], ordersCompleted, ordersFailed, tipsTotal, bestCombo, players }`. `players` is every `PlayerState`, removed ones included, in slot order, as `{ userId, slot, stats: { ...stats } }`.
+- `buildResult` throws unless `phase === "finished"`. It returns `{ matchId, levelId, playerCount, score, stars: starsFor(score, profile.starThresholds), starThresholds: [...profile.starThresholds], ordersCompleted, ordersFailed, tipsTotal, bestCombo, players }`, typed as `@kc/shared`'s `MatchResult` (`stars` is `Stars`; the thresholds are the profile's integers, which content's schema guarantees). `players` is every `PlayerState`, removed ones included, in slot order, as `{ userId, slot, stats: { ...stats } }`, plus `chefId: p.chefId` if `MatchResult.players` in `packages/shared/src/protocol/match.ts` has a `chefId` field when this task runs (the ledger prefers adding it; the type check then makes it required).
 - The statistics are already counted by their owners: `itemsChopped` and `dishesWashed` (Task 14), `itemsCooked` (Task 15), `ordersDelivered` (Task 13), `itemsThrown` (Task 21). This task only proves them end to end.
 
 **Tests** (`useFixtureContent()`):
@@ -1471,9 +1495,10 @@ export function runFuzz(o: FuzzOptions): FuzzResult;
   - Slot 1 takes the rice and adds it to the pot (so `itemsCooked` goes to slot 1 when it cooks), and also throws one extra onion onto the floor.
   - Slot 0 chops the carrot and an onion, adds the egg to the pan (it cooks for slot 0), plates and serves, then takes the returned dirty stack to the sink and washes it.
   - At the end, `buildResult` has `stats[0] = { ordersDelivered: 1, itemsChopped: 2, itemsCooked: 1, dishesWashed: 1, itemsThrown: 0 }` and `stats[1] = { ordersDelivered: 0, itemsChopped: 0, itemsCooked: 1, dishesWashed: 0, itemsThrown: 1 }`. `ordersCompleted` is 1, and `score` equals the `total` of the `orderServed` event.
-- `index.test.ts`: the sorted `Object.keys` of `import * as core from "./index"` is exactly these 40 names: `createRng, loadLevel, stationAt, isWalkableTile, TICK_DT, toMoveInput, stepMovement, resolveTileCollision, resolveChefPushes, quantizeFacing, facingVector, setTileSolid, createCollisionWorld, bodyFromSnap, selectProfile, checkInvariants, componentOf, componentMatches, isValidPartial, isExactDish, matchOrder, findTarget, findFireTarget, findDropTile, selectInteractRule, selectPrepKind, promptFor, tipFor, starsFor, applyEnvSnaps, ENV_MECHANICS, createMatch, queueInput, tickMatch, setPlayerConnected, removePlayer, buildResult, getPlayer, buildSnapshot, commitSnapshot`. A type-only import of every §3.14 type name from `./index` compiles.
+- `index.test.ts`: the sorted `Object.keys` of `import * as core from "./index"` is exactly these 41 names: `createRng, loadLevel, stationAt, isWalkableTile, TICK_DT, toMoveInput, stepMovement, resolveTileCollision, resolveChefPushes, quantizeFacing, facingVector, setTileSolid, createCollisionWorld, bodyFromSnap, selectProfile, checkInvariants, componentOf, componentMatches, isValidPartial, isExactDish, matchOrder, findTarget, findFireTarget, findDropTile, selectInteractRule, selectPrepKind, promptFor, finishedDishOf, tipFor, starsFor, applyEnvSnaps, ENV_MECHANICS, createMatch, queueInput, tickMatch, setPlayerConnected, removePlayer, buildResult, getPlayer, buildSnapshot, commitSnapshot`. A type-only import of every §3.14 type name from `./index` compiles.
+- `index.test.ts`, the web client's needs (`track-web.md` "Needs from other tracks"): `loadLevel`, `stationAt`, `isWalkableTile`, `toMoveInput`, `stepMovement`, `bodyFromSnap`, `createCollisionWorld`, `setTileSolid`, `applyEnvSnaps`, `selectProfile`, `facingVector`, `promptFor`, `findTarget`, `selectInteractRule`, `selectPrepKind`, `isExactDish`, `componentOf` and `finishedDishOf` are functions, and `TICK_DT === 1 / 60`.
 
-**Done when:** `pnpm --filter @kc/game-core exec vitest run` passes, and `pnpm typecheck` and `pnpm lint` pass. `src/index.ts` now matches contracts §3.14 exactly.
+**Done when:** `pnpm exec vitest run --project @kc/game-core` passes, and `pnpm typecheck` and `pnpm lint` pass. `src/index.ts` now matches contracts §3.14 exactly, plus `finishedDishOf` on the `interaction` line.
 
 ---
 
@@ -1481,7 +1506,7 @@ export function runFuzz(o: FuzzOptions): FuzzResult;
 
 **Difficulty:** hard. A generic bot cooks every recipe step by step by inputs on the real levels (including gangplank crossings and two-pot curry) and must stay deterministic and diagnosable.
 **Milestone:** 5.1 (the headless recipe tests), 5.2 (every station used for real)
-**Depends on:** Tasks 19 and 24; content track: the data for all 6 recipes and 18 ingredients (5.1) and the 3 levels with profiles (5.6, 5.7).
+**Depends on:** Tasks 19 and 24; content track: the data for all 6 recipes and 18 ingredients and the 3 levels with profiles (built: content Tasks 2, 4, 5, 6, 7).
 **Files:** `packages/game-core/src/testing/bot.ts`, `packages/game-core/src/match/recipes.content.test.ts`
 
 **Interfaces:**
@@ -1494,7 +1519,7 @@ export function cookAndServe(driver: Driver, slot: Slot, recipeId: string): void
 
 **Behaviour:**
 - This test file does **not** call `useFixtureContent()`: it runs on the real `@kc/game-content` data.
-- For each recipe in `listRecipes()` order, take the first level in `listLevels()` whose menu contains it. Build a match on `withMenu(level, [recipeId])`, 2 players, seed 1. Call `startPlaying`, then `removePlayer(1)` so the idle chef never blocks an aisle. Then run `cookAndServe(driver, 0, recipeId)`.
+- For each recipe in `listRecipes()` order (banh-mi, fried-rice, pho-bo, spring-rolls, ramen, curry-rice), take the first level in `listLevels()` (starter-kitchen, night-market, floating-restaurant) whose menu contains it. The real `LevelDef`s are deep-frozen; `withMenu` returns a copy, and nothing in core writes to a def. Build a match on `withMenu(level, [recipeId])`, 2 players, seed 1. Call `startPlaying`, then `removePlayer(1)` so the idle chef never blocks an aisle. Then run `cookAndServe(driver, 0, recipeId)`.
 - `cookAndServe` uses only driver actions (inputs) and reads the state only to choose targets and to wait:
   1. Find the stations it needs:
      - the recipe container's stack;
@@ -1514,7 +1539,7 @@ export function cookAndServe(driver: Driver, slot: Slot, recipeId: string): void
 - One test per recipe (`banh-mi`, `fried-rice`, `pho-bo`, `spring-rolls`, `ramen`, `curry-rice`): exactly one `orderServed` for an order of that recipe, a positive score, no `interactRejected` for slot 0, no `burnt` event, and the driver's per-tick `checkInvariants` never fails.
 - Running the `curry-rice` test twice gives equal `stateDigest`.
 
-**Done when:** `pnpm --filter @kc/game-core exec vitest run src/match/recipes.content` passes against the real content, and `pnpm typecheck` and `pnpm lint` pass. All six recipes can be cooked and served headlessly.
+**Done when:** `pnpm exec vitest run --project @kc/game-core packages/game-core/src/match/recipes.content` passes against the real content, and `pnpm typecheck` and `pnpm lint` pass. All six recipes can be cooked and served headlessly.
 
 ---
 
@@ -1522,8 +1547,8 @@ export function cookAndServe(driver: Driver, slot: Slot, recipeId: string): void
 
 **Difficulty:** medium. A documented, deterministic estimate from real path distances and content timings; the arithmetic is simple, and the assumptions are the point.
 **Milestone:** 5.8
-**Depends on:** Tasks 3 and 5; content track: the 3 levels and profiles (5.6, 5.7). It may run any time after those land; it is listed last.
-**Files:** `packages/game-core/scripts/balance.ts`, `packages/game-core/scripts/balance/model.ts`, `packages/game-core/scripts/balance/model.test.ts`, `packages/game-core/scripts/balance/report.ts`, `packages/game-core/tsconfig.json` (modify only if `scripts/**` is not yet type-checked), the package's Vitest config (modify only if `scripts/**/*.test.ts` is not yet included)
+**Depends on:** Tasks 3 and 5; content track: the 3 levels and profiles (built: content Tasks 4–6). It may run any time after Tasks 3 and 5; it is listed last.
+**Files:** `packages/game-core/scripts/balance.ts`, `packages/game-core/scripts/balance/model.ts`, `packages/game-core/scripts/balance/model.test.ts`, `packages/game-core/scripts/balance/report.ts`, `packages/game-core/tsconfig.json` (modify: `"include": ["src", "scripts"]`, nothing else). No Vitest config is needed: the root project `@kc/game-core` already includes `scripts/**/*.test.ts`.
 
 **Interfaces:**
 - Consumes: `loadLevel`, `isWalkableTile` from `../src/level`; `content()`, `ticks()`; `listLevels` from `@kc/game-content` (CLI only).
@@ -1569,13 +1594,13 @@ export function renderReport(estimates: readonly LevelEstimate[]): string;   // 
   - `rate = min(teamRate, stationRate)`, and `bottleneck` names the limiting term.
   - `orders = floor((durationSeconds − E[cookWait]) × rate)`.
   - `score = orders × E[base + tip × combo] − expired × expiryPenalty`. The tip is `tipMid` for average teams and `tipHigh` for fast teams, and `expired = max(0, floor(durationSeconds / orderInterval) − orders)`.
-  - `suggested = [round5(oneStarOfAverage × scoreAverage), round5(scoreAverage), round5(scoreFast)]`, made strictly ascending by +5 steps. `current` = the profile's `starThresholds`.
-- **CLI:** `scripts/balance.ts` loads every level from `listLevels()` (test-kitchen excluded) for 2, 3 and 4 players, and prints `renderReport` to stdout. It writes no file (the orchestrator stores the output in `docs/balance.md`).
+  - `suggested = [round5(oneStarOfAverage × scoreAverage), round5(scoreAverage), round5(scoreFast)]`, made strictly ascending by +5 steps, with the first at least 5. The values are integers (multiples of 5), positive and strictly ascending, because the content track copies them into `starThresholds`, which content's `DifficultyProfileSchema` and the wire `MatchResult` require to be integers. `current` = the profile's `starThresholds`.
+- **CLI:** `scripts/balance.ts` loads every level from `listLevels()` (test-kitchen excluded) for 2, 3 and 4 players, and prints `renderReport` to stdout. It writes no file and imports no Node module (ESLint forbids Node built-ins in `packages/game-core/**`). Because the package has no DOM or Node types, it declares the one global it uses at the top: `declare const console: { log(message: string): void };`. The orchestrator saves the printed Markdown as `docs/balance.md`; the content track then copies the suggested `starThresholds` into the level data.
 
 **Tests** (`model.test.ts`, with `useFixtureContent()` from `../../src/testing/content` on LEVEL_KITCHEN):
 - `stationDistance(level, 1, 12) === 7`, and the distance from a station to itself is 0.
 - `estimateRecipe(fried-rice)`: `handsOnSeconds 5.5` and `interactions 24`.
-- `estimateLevel` at 3 players gives `ordersAverage` ≥ that at 2 players; `suggested` is strictly ascending; `scoreFast ≥ scoreAverage`.
+- `estimateLevel` at 3 players gives `ordersAverage` ≥ that at 2 players; `suggested` is three positive integers, strictly ascending; `scoreFast ≥ scoreAverage`.
 - `renderReport` of 3 estimates has 3 table rows and lists every `MODEL` constant.
 
-**Done when:** `pnpm --filter @kc/game-core exec vitest run scripts` passes, `pnpm --filter @kc/game-core exec tsx scripts/balance.ts` prints a table with a row for each real level × 2, 3 and 4 players, and `pnpm typecheck` and `pnpm lint` pass.
+**Done when:** `pnpm exec vitest run --project @kc/game-core packages/game-core/scripts` passes, `pnpm --filter @kc/game-core exec tsx scripts/balance.ts` prints a table with a row for each real level × 2, 3 and 4 players, and `pnpm typecheck` and `pnpm lint` pass.

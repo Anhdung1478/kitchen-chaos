@@ -6,17 +6,17 @@
 
 ## Dependencies to install
 
-Versions checked with `npm view <pkg> version` on 2026-12-10 (all are the stable `latest` tag; `zod`'s `latest` is 4.6.7, its `next`/`beta`/`canary` tags are pre-releases and must not be used). Tasks must not run `pnpm add` or edit any `package.json` or the lockfile.
+Versions checked with `npm view <pkg> version` on 2026-12-10 (all are the stable `latest` tag; `zod`'s `latest` is 4.6.7, its `next`/`beta`/`canary` tags are pre-releases and must not be used). Everything below is installed (commit 80bf54e). Tasks must not run `pnpm add` or `pnpm install` and must not edit any `package.json`, the lockfile or root configuration.
 
 | Workspace package | Kind | Package | Version | Note |
 |---|---|---|---|---|
 | `@kc/game-content` | dependency | `zod` | 4.6.7 | Schemas. API used: `z.strictObject`, `z.enum(...).exclude`, `z.discriminatedUnion`, `z.record(keySchema, valueSchema)` (two arguments in zod 4), `.superRefine` with `ctx.addIssue({ code: "custom", message, path })`. All verified to work in 4.6.7. |
-| `@kc/game-content` | dependency | `@kc/shared` | `workspace:*` | Type-only imports (`DifficultyProfile`, `TileOverride`). Add if the foundation did not. |
-| `@kc/game-content` | devDependency | `vitest` 5.1.2, `typescript` 7.0.2 | as listed | Expected from the foundation (root). Install only if missing. |
+| `@kc/game-content` | dependency | `@kc/shared` | `workspace:*` | Type-only imports (`DifficultyProfile`, `TileOverride`). Installed. |
+| `@kc/game-content` | devDependency | `vitest` 5.1.2, `typescript` 6.0.3 | as listed | From the root workspace (installed). |
 
 ## Needs from other tracks
 
-- **Foundation (`m1-foundation.md`):** `packages/game-content` exists as `@kc/game-content` (`"type": "module"`, `src/` entry `src/index.ts`) with `test` (`vitest run`) and `typecheck` (`tsc --noEmit`) scripts, strict TypeScript including `noUncheckedIndexedAccess`, and `zod` 4.6.7 plus `@kc/shared` installed for it.
+- **Foundation (`m1-foundation.md`):** `packages/game-content` exists as `@kc/game-content` (`"type": "module"`, `src/` entry `src/index.ts`) with a `typecheck` (`tsc --noEmit`) script and no `test` script (tests run from the repository root as the root Vitest project `@kc/game-content`: `pnpm exec vitest run --project @kc/game-content [path]`, with repo-relative paths), strict TypeScript including `noUncheckedIndexedAccess`, and `zod` 4.6.7 plus `@kc/shared` installed for it.
 - **`@kc/shared`:** exports the types `DifficultyProfile` and `TileOverride` exactly as in contracts.md §1 (they live in `packages/shared/src/protocol/match.ts`). Task 1 imports them type-only. If they are missing when Task 1 starts, the orchestrator must land contracts.md §1 first.
 
 ## Offers to other tracks
@@ -65,6 +65,8 @@ Tasks 2 to 6 only need Task 1 and can run at the same time. Tasks 7 and 9 can ru
 ---
 
 ### Task 1: Schema, parse helpers, deep freeze
+**Status:** done (df0e018, 28d6f1f)
+**As built:** `DifficultyProfileSchema.starThresholds` is a tuple of three **integers** (`z.number().int()`), strictly ascending and positive (28d6f1f), because the wire `MatchResult.starThresholds` and core's balance script use integers. Every level's thresholds, including future re-tuning from `docs/balance.md`, must be positive integers.
 
 **Difficulty:** medium. One big schema file, but every rule is given here; the care is in getting zod 4 refinements and error messages right.
 **Milestone:** 4.1 (schemas), 5.1.
@@ -149,11 +151,12 @@ Tasks 2 to 6 only need Task 1 and can run at the same time. Tasks 7 and 9 can ru
 - `deepFreeze({ a: [1, { b: 2 }] })`: the object, the array and the nested object are frozen; `push` on the array throws `TypeError`; frozen input is returned unchanged (same reference).
 - A type-level test: `schema.ts` compiles with `SchemaTypeChecks` (covered by `typecheck`).
 
-**Done when:** `pnpm --filter @kc/game-content exec vitest run src/schema.test.ts src/freeze.test.ts` passes with no warnings, and `pnpm --filter @kc/game-content typecheck` is clean. One commit.
+**Done when:** `pnpm exec vitest run --project @kc/game-content packages/game-content/src/schema.test.ts packages/game-content/src/freeze.test.ts` passes with no warnings, and `pnpm --filter @kc/game-content typecheck` is clean. One commit.
 
 ---
 
 ### Task 2: Ingredients, cookware, containers, recipes
+**Status:** done (4525296)
 
 **Difficulty:** easy. Pure transcription of the tables below into data files, plus table-driven tests.
 **Milestone:** 4.1, 5.1.
@@ -222,7 +225,7 @@ Example entry shape: `{ id: "pork", nameKey: "ingredient.pork", transitions: [{ 
 
 **Tests:**
 - `INGREDIENTS.map(i => i.id)` equals `["bread","pork","cucumber","carrot","onion","rice","egg","soup-bones","rice-noodles","beef","herbs","rice-paper","shrimp","lettuce","wheat-noodles","chicken","potato","curry-block"]`.
-- A table-driven test holding the transitions table above as `[id, via, from, to, seconds][]` and checking each ingredient has exactly those transitions in that order (total 24 transitions: bread 1, pork 2, cucumber 1, carrot 2, onion 1, rice 1, egg 2, soup-bones 1, rice-noodles 1, beef 1, herbs 1, rice-paper 0, shrimp 1, lettuce 1, wheat-noodles 1, chicken 2, potato 2, curry-block 1).
+- A table-driven test holding the transitions table above as `[id, via, from, to, seconds][]` and checking each ingredient has exactly those transitions in that order (total 22 transitions: bread 1, pork 2, cucumber 1, carrot 2, onion 1, rice 1, egg 2, soup-bones 1, rice-noodles 1, beef 1, herbs 1, rice-paper 0, shrimp 1, lettuce 1, wheat-noodles 1, chicken 2, potato 2, curry-block 1).
 - Only `soup-bones` and `curry-block` have `cookedNameKey`, with the values above. `rice-paper.transitions` is empty.
 - `egg` has both a `fry` and a `boil` transition from `raw`.
 - `COOKWARE` is `[pot boil 4, pan fry 1, steamer steam 2]`; `CONTAINERS` is `[plate/plate-stack, bowl/bowl-stack]`.
@@ -233,11 +236,12 @@ Example entry shape: `{ id: "pork", nameKey: "ingredient.pork", transitions: [{ 
 - Exports are frozen: `Object.isFrozen(INGREDIENTS)`, of `INGREDIENTS[0]`, and of `INGREDIENTS[1]?.transitions`.
 - Importing a copy with a typo (call `parseList(IngredientDefSchema, [{ id: "pork", nameKey: "ingredient.porc", transitions: [] }], "ingredient")`) throws an error whose message contains `ingredient "pork"`.
 
-**Done when:** `pnpm --filter @kc/game-content exec vitest run src/ingredients.test.ts src/cookware.test.ts src/recipes.test.ts` passes; `pnpm --filter @kc/game-content typecheck` is clean. One commit.
+**Done when:** `pnpm exec vitest run --project @kc/game-content packages/game-content/src/ingredients.test.ts packages/game-content/src/cookware.test.ts packages/game-content/src/recipes.test.ts` passes; `pnpm --filter @kc/game-content typecheck` is clean. One commit.
 
 ---
 
 ### Task 3: Station types, map symbols, tuning, chefs
+**Status:** done (cb93ac3)
 
 **Difficulty:** easy. Tables to transcribe.
 **Milestone:** 4.1, 5.2, 5.5.
@@ -342,11 +346,12 @@ Example entry shape: `{ id: "pork", nameKey: "ingredient.pork", transitions: [{ 
 - `SLOT_COLORS.map(s => s.id)` equals `["coral","sky","lime","sun"]` and `SLOT_COLORS[i].slot === i`.
 - A malformed chef literal passed to `parseList(ChefDefSchema, ...)` throws with `chef "<id>"` in the message (proves the load path names the entry).
 
-**Done when:** `pnpm --filter @kc/game-content exec vitest run src/stations.test.ts src/tuning.test.ts src/chefs.test.ts` passes; `pnpm --filter @kc/game-content typecheck` clean. One commit.
+**Done when:** `pnpm exec vitest run --project @kc/game-content packages/game-content/src/stations.test.ts packages/game-content/src/tuning.test.ts packages/game-content/src/chefs.test.ts` passes; `pnpm --filter @kc/game-content typecheck` clean. One commit.
 
 ---
 
 ### Task 4: Starter Kitchen and test-kitchen
+**Status:** done (c8c3fae)
 
 **Difficulty:** medium. The grids and profile numbers are given, but the test-kitchen layout and its key-press script must be checked tile by tile.
 **Milestone:** 4.1, 4.11 (data), 5.6, 5.7.
@@ -463,11 +468,12 @@ Split between chefs (each starts next to what it needs): chef 1 (2,2) does steps
 - Every character of the test-kitchen grid is in `# . 1 2 3 4 n g e h U O K B W D T`; border characters are all `#`.
 - Both level exports are frozen; mutating `STARTER_KITCHEN.grid.push("x")` throws `TypeError`.
 
-**Done when:** `pnpm --filter @kc/game-content exec vitest run src/levels/starter-kitchen.test.ts src/levels/test-kitchen.test.ts` passes; `pnpm --filter @kc/game-content typecheck` clean. One commit.
+**Done when:** `pnpm exec vitest run --project @kc/game-content packages/game-content/src/levels/starter-kitchen.test.ts packages/game-content/src/levels/test-kitchen.test.ts` passes; `pnpm --filter @kc/game-content typecheck` clean. One commit.
 
 ---
 
 ### Task 5: Night Market
+**Status:** done (5f824e2)
 
 **Difficulty:** medium. Grid and legend are copied, but the profile numbers and override tiles are design decisions recorded here and must be transcribed exactly.
 **Milestone:** 5.6, 5.7.
@@ -521,11 +527,12 @@ Override tiles: row 5 is `#s.CCCC..CCCC.C#`, so (9,5) and (10,5) are counters in
 - Spawn tiles: `1` at (1,2), `2` at (14,2), `3` at (2,8), `4` at (13,8).
 - Frozen export.
 
-**Done when:** `pnpm --filter @kc/game-content exec vitest run src/levels/night-market.test.ts` passes; `pnpm --filter @kc/game-content typecheck` clean. One commit.
+**Done when:** `pnpm exec vitest run --project @kc/game-content packages/game-content/src/levels/night-market.test.ts` passes; `pnpm --filter @kc/game-content typecheck` clean. One commit.
 
 ---
 
 ### Task 6: Floating Restaurant
+**Status:** done (b4a344c)
 
 **Difficulty:** medium. Same shape as Task 5, plus the gangplank mechanic data.
 **Milestone:** 5.5 (data), 5.6, 5.7.
@@ -579,11 +586,12 @@ Override tiles: row 4 is `#y......C..CC..D#`, so (11,4) and (12,4) are the top t
 - Every `B` is at x ≤ 7 on the base grid (all boards are on the left deck), and the `O`, `K`, `D`, `P`, `W`, `T` symbols are all at x ≥ 9 (right deck).
 - Frozen export.
 
-**Done when:** `pnpm --filter @kc/game-content exec vitest run src/levels/floating-restaurant.test.ts` passes; `pnpm --filter @kc/game-content typecheck` clean. One commit.
+**Done when:** `pnpm exec vitest run --project @kc/game-content packages/game-content/src/levels/floating-restaurant.test.ts` passes; `pnpm --filter @kc/game-content typecheck` clean. One commit.
 
 ---
 
 ### Task 7: Accessors, cross-reference validation, index
+**Status:** done (54f389b)
 
 **Difficulty:** medium. Several small modules wired together, and the load-time validation must name the bad entry.
 **Milestone:** 4.1, 5.1, 5.6.
@@ -654,11 +662,12 @@ Override tiles: row 4 is `#y......C..CC..D#`, so (11,4) and (12,4) are the top t
 - `validateContent` accepts the real content, and throws the exact messages above for synthetic broken copies (an unknown ingredient in a component, `chicken` cooked by `fry`, a menu id `pho`, a crate for `meat`, a duplicate level id).
 - Importing `./index` exposes `TUNING`, `MAP_SYMBOLS`, `STATION_TYPES`, `CHEFS`, `SLOT_COLORS`, `getLevel` (a smoke test of the barrel; the `modelKeys` line is added in Task 8).
 
-**Done when:** `pnpm --filter @kc/game-content exec vitest run src/validate.test.ts src/accessors.test.ts` passes; `pnpm --filter @kc/game-content typecheck` clean. One commit.
+**Done when:** `pnpm exec vitest run --project @kc/game-content packages/game-content/src/validate.test.ts packages/game-content/src/accessors.test.ts` passes; `pnpm --filter @kc/game-content typecheck` clean. One commit.
 
 ---
 
 ### Task 8: Model keys
+**Status:** done (a363b97)
 
 **Difficulty:** easy. Small pure functions with an exact expected count.
 **Milestone:** 4.8 (keys), 5.9 (keys).
@@ -694,11 +703,12 @@ Override tiles: row 4 is `#y......C..CC..D#`, so (11,4) and (12,4) are the top t
 - Every key matches one of the registry patterns of `id-registry.md` (`chef:`, `ingredient:`, `cookware:`, `container:`, `item:`, `dish:`, `station:`, `tile:`, `env:`).
 - Two calls return different array objects with equal contents.
 
-**Done when:** `pnpm --filter @kc/game-content exec vitest run src/modelKeys.test.ts` passes; `pnpm --filter @kc/game-content typecheck` clean. One commit.
+**Done when:** `pnpm exec vitest run --project @kc/game-content packages/game-content/src/modelKeys.test.ts` passes; `pnpm --filter @kc/game-content typecheck` clean. One commit.
 
 ---
 
 ### Task 9: Grid test-support helper
+**Status:** done (92d964e)
 
 **Difficulty:** medium. Small algorithms, but station ids and the override rules are binding for core, so they must match contracts.md §2.2 exactly.
 **Milestone:** 5.6.
@@ -755,7 +765,7 @@ This module lives in `src/test-support/` because `@kc/game-content` cannot impor
 - Flood: on `["#######", "#1.~.2#", "#######"]` (a `~` between two spawns) from spawn 1 reaches exactly `(1,1)` and `(2,1)`; with `=` in place of `~`: `flood(..., [spawn1], false)` does not reach spawn 2 and `flood(..., [spawn1], true)` does; stations and walls never enter the set; `walkableTiles` lists `.` and spawn tiles (and `=` only when walkable).
 - Flood from a station tile (not walkable) returns an empty set.
 
-**Done when:** `pnpm --filter @kc/game-content exec vitest run src/test-support/grid.test.ts` passes; `pnpm --filter @kc/game-content typecheck` clean. One commit.
+**Done when:** `pnpm exec vitest run --project @kc/game-content packages/game-content/src/test-support/grid.test.ts` passes; `pnpm --filter @kc/game-content typecheck` clean. One commit.
 
 ---
 
@@ -811,17 +821,23 @@ For each recipe and component: the ingredient exists (`getIngredient`), `pathsTo
   Make the failure message name the level, player count, recipe and component.
 - *profiles:* each level has keys `"2"`, `"3"`, `"4"`; `recipeWeights` keys equal `menu`; weights are ≥ 0 and the real levels' weights sum to 100; every non-test level has at least two positive weights; `starThresholds` are strictly ascending; for real levels (not `testOnly`), across player counts 2 → 3 → 4: `orderInterval` strictly decreases, `maxActiveOrders` does not decrease, `deadlineMultiplier` does not increase, `plateCount` and `bowlCount` do not decrease, each of the three star thresholds strictly increases, and `extraStations.length` is exactly 0, 1, 2. For `testOnly` levels the three profiles are deep-equal and `maxActiveOrders` is 1.
 - *"more players, harder dishes":* for the real levels with a difficulty spread (all three), the weighted mean recipe difficulty `Σ weight × difficulty / Σ weight` strictly increases from 2 to 3 to 4 players. (Starter Kitchen has both dishes at difficulty 1, so skip it: assert it only for `night-market` and `floating-restaurant`.)
-- *overrides:* for every profile, `applyOverrides` does not throw (this checks coordinates exist and the targets and replacements are stations or legend crates); in addition (design rule of this plan) every override target in the base grid is the character `C`, and every replacement is a station symbol; the 3-player list is a prefix of the 4-player list; `parseGrid(level, 2).stations.length`, `(…, 3)` and `(…, 4)` are equal, and the `StationInfo[]` ids and `(x, y)` are identical at every player count (only `symbol`/`type`/`cookware` may differ), which proves station ids are stable across counts.
+- *overrides:* for every profile, `applyOverrides` does not throw (this checks coordinates exist, no tile is overridden twice, and the targets and replacements are stations or legend crates); in addition (orchestrator ruling: overrides replace plain counters only; core's `loadLevel` enforces the same) every override target in the base grid is the character `C`, and every replacement is a station symbol; the 3-player list is a prefix of the 4-player list; `parseGrid(level, 2).stations.length`, `(…, 3)` and `(…, 4)` are equal, and the `StationInfo[]` ids and `(x, y)` are identical at every player count (only `symbol`/`type`/`cookware` may differ), which proves station ids are stable across counts.
 - *listLevels:* `listLevels()` and `listLevels({ includeTest: false })` do not contain `test-kitchen`; `{ includeTest: true }` does, as the last element; `getLevel("test-kitchen")` works; `testOnly` is true only for it.
 - *immutability:* `getLevel("starter-kitchen")` is frozen and `grid.push` throws `TypeError`; `Object.isFrozen(TUNING)`.
 - Star thresholds are tunable data, so do not test their size against scores; the profile checks above only require them to be positive, strictly ascending and increasing with player count.
+
+**Extra checks assigned to this task by the orchestrator (ledger rulings; all required):**
+- *Recipe-component reachability cross-check:* `recipeReachability.test.ts` above is required, not optional, and its `pathsTo` alternatives must be checked against the real transitions with `findTransition` for every component of every recipe (an unreachable component is a data error).
+- *Per-station access:* no helper exists for this, so write it in `levels.test.ts`: for every level and player count, let `reach = flood(g, g.spawns.filter((p): p is Pos => p !== null), false)` (all four spawns, gangplank retracted; `flood` returns a `Set` of `"x,y"` keys); every station of `g.stations` has at least one 4-neighbour `(x±1, y)` or `(x, y±1)` in `reach`. The failure message names the level, player count, station id, type and `(x, y)`. On `floating-restaurant` also check it with the gangplank extended (the same call with `true`).
+- *Contracts §2.6 invariants:* the border, spawn and reachability checks above (*grid shape*, *spawns*, *reachability*) and the required stations are the §2.6 level invariants; each must have its own `it(...)` so a failure names the rule.
+- *Model keys:* Task 8's `requiredModelKeys()` count stays 97; the renderer's audit (track-renderer Task 21) explains its two extra keys (`ingredient:egg:cooked:fry`, `ingredient:egg:cooked:boil`), so content adds nothing for them.
 
 **Tests:** all of the above are the tests. Additionally two negative tests prove the checks can fail (so the suite is not vacuous). Write the checks as small functions inside `levels.test.ts` that return a list of problem strings: `checkCompletable(level, n)`, `checkGangplank(level)` (the grid has `=` iff the level has the mechanic) and `checkDecks(level)` (spawn 0 cannot reach spawn 1 with the gangplank retracted, and can with it extended). Assert `[]` for every real level and:
 - a copy of `starter-kitchen` with the rice crate `r` at (9,1) replaced by `C` makes `checkCompletable(copy, 2)` return a problem that mentions `fried-rice` and `rice`;
 - a copy of `floating-restaurant` with the `=` at (8,5) replaced by `~` makes `checkGangplank(copy)` return a problem (mechanic without a plank) and `checkDecks(copy)` return a problem (the decks never connect, even when extended).
 Build the copies with `structuredClone` of the frozen level (a frozen object cannot be edited in place).
 
-**Done when:** `pnpm --filter @kc/game-content test` passes with no warnings (all test files of Tasks 1 to 10), and `pnpm --filter @kc/game-content typecheck` is clean. One commit. After this task the track's acceptance criteria are met.
+**Done when:** `pnpm exec vitest run --project @kc/game-content` passes from the repository root with no warnings (all test files of Tasks 1 to 10), and `pnpm --filter @kc/game-content typecheck` is clean. One commit. After this task the track's acceptance criteria are met.
 
 ---
 
