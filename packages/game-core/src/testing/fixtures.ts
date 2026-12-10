@@ -1,6 +1,10 @@
 // Core's own game data for tests: stable when the real content is re-tuned. Typed with the
 // content types, so a renamed content field fails typecheck. Fixture levels need not satisfy the
 // content data invariants (contracts §2.6), only the content schemas.
+//
+// Every exported fixture is deep-frozen: a test or simulation step that writes into one throws a
+// TypeError (ES modules run in strict mode) instead of silently changing every later test. Copy
+// first (withMenu, withLevel, or a spread of the part you change).
 import type {
   CookwareDef,
   DifficultyProfile,
@@ -13,7 +17,16 @@ import type {
   Tuning,
 } from "@kc/game-content";
 
-export const FIXTURE_TUNING: Readonly<Tuning> = {
+/** Freezes `value` and everything reachable from it; returns it with its type unchanged. */
+function deepFreeze<T>(value: T): T {
+  if (typeof value === "object" && value !== null && !Object.isFrozen(value)) {
+    Object.freeze(value);
+    for (const child of Object.values(value)) deepFreeze(child);
+  }
+  return value;
+}
+
+export const FIXTURE_TUNING: Readonly<Tuning> = deepFreeze({
   chefRadius: 0.35,
   walkSpeed: 4.2,
   acceleration: 40,
@@ -45,9 +58,9 @@ export const FIXTURE_TUNING: Readonly<Tuning> = {
   tipLow: 4,
   maxCombo: 4,
   expiryPenalty: 10,
-};
+});
 
-export const FIXTURE_MAP_SYMBOLS: Readonly<Record<string, MapSymbolDef>> = {
+export const FIXTURE_MAP_SYMBOLS: Readonly<Record<string, MapSymbolDef>> = deepFreeze({
   "#": { kind: "tile", tile: "wall" },
   ".": { kind: "tile", tile: "floor" },
   "~": { kind: "tile", tile: "water" },
@@ -70,13 +83,13 @@ export const FIXTURE_MAP_SYMBOLS: Readonly<Record<string, MapSymbolDef>> = {
   D: { kind: "station", station: "dirty-return" },
   O: { kind: "station", station: "serving-window" },
   T: { kind: "station", station: "trash" },
-};
+});
 
 function stationType(type: StationType, holdsItem: boolean, flammable: boolean): StationTypeDef {
   return { type, nameKey: `station.${type}`, holdsItem, flammable };
 }
 
-export const FIXTURE_STATION_TYPES: Readonly<Record<StationType, StationTypeDef>> = {
+export const FIXTURE_STATION_TYPES: Readonly<Record<StationType, StationTypeDef>> = deepFreeze({
   counter: stationType("counter", true, true),
   crate: stationType("crate", true, false),
   board: stationType("board", true, true),
@@ -88,9 +101,9 @@ export const FIXTURE_STATION_TYPES: Readonly<Record<StationType, StationTypeDef>
   "dirty-return": stationType("dirty-return", false, false),
   "serving-window": stationType("serving-window", false, false),
   trash: stationType("trash", false, false),
-};
+});
 
-export const FIXTURE_INGREDIENTS: readonly IngredientDef[] = [
+export const FIXTURE_INGREDIENTS: readonly IngredientDef[] = deepFreeze([
   {
     id: "bread",
     nameKey: "ingredient.bread",
@@ -194,15 +207,15 @@ export const FIXTURE_INGREDIENTS: readonly IngredientDef[] = [
     cookedNameKey: "ingredient.curry-block.cooked",
     transitions: [{ via: "boil", from: "raw", to: "cooked", seconds: 6 }],
   },
-];
+]);
 
-export const FIXTURE_COOKWARE: readonly CookwareDef[] = [
+export const FIXTURE_COOKWARE: readonly CookwareDef[] = deepFreeze([
   { id: "pot", nameKey: "cookware.pot", method: "boil", capacity: 4 },
   { id: "pan", nameKey: "cookware.pan", method: "fry", capacity: 1 },
   { id: "steamer", nameKey: "cookware.steamer", method: "steam", capacity: 2 },
-];
+]);
 
-export const FIXTURE_RECIPES: readonly RecipeDef[] = [
+export const FIXTURE_RECIPES: readonly RecipeDef[] = deepFreeze([
   {
     id: "banh-mi",
     nameKey: "recipe.banh-mi",
@@ -306,7 +319,7 @@ export const FIXTURE_RECIPES: readonly RecipeDef[] = [
     stations: ["crate", "board", "stove", "plate-stack", "serving-window"],
     cookware: ["pot"],
   },
-];
+]);
 
 // ---- levels ------------------------------------------------------------------------------------
 
@@ -325,8 +338,15 @@ function profile(fields: Partial<DifficultyProfile>): DifficultyProfile {
   };
 }
 
-/** Station ids: 1 C (3,3). Spawns (2,2), (4,2), (2,4), (4,4). */
-export const LEVEL_OPEN: LevelDef = {
+/**
+ * An open room for movement and collision tests. Station ids: 1 C (3,3). Spawns (2,2), (4,2),
+ * (2,4), (4,4).
+ *
+ * Lacks (deliberately; it cannot complete its menu): every crate, board, stove, grill and piece of
+ * cookware; plate and bowl stacks (plateCount and bowlCount are 0); the serving window, sink,
+ * dirty-return, trash and extinguisher. Its one fried-rice order can never be served.
+ */
+export const LEVEL_OPEN: LevelDef = deepFreeze({
   id: "fx-open",
   nameKey: "level.fx-open",
   grid: [
@@ -348,7 +368,7 @@ export const LEVEL_OPEN: LevelDef = {
   },
   environment: [],
   testOnly: true,
-};
+});
 
 const KITCHEN_WEIGHTS = { "fried-rice": 2, "banh-mi": 1, ramen: 1 };
 const KITCHEN_BASE = {
@@ -359,12 +379,17 @@ const KITCHEN_BASE = {
 };
 
 /**
- * Station ids: 1 r (1,1), 2 e (2,1), 3 c (3,1), 4 o (4,1), 5 k (5,1), 6 O (6,1), 7 P (7,1),
+ * A full kitchen: every station type, one stove of each cookware, an empty stove, a grill and an
+ * extinguisher. Station ids: 1 r (1,1), 2 e (2,1), 3 c (3,1), 4 o (4,1), 5 k (5,1), 6 O (6,1), 7 P (7,1),
  * 8 W (8,1), 9 B (1,3), 10 C (4,3), 11 C (5,3), 12 U (8,3), 13 B (1,4), 14 C (4,4), 15 C (5,4),
  * 16 F (8,4), 17 G (1,5), 18 M (8,5), 19 C (1,7), 20 K (2,7), 21 D (3,7), 22 T (4,7), 23 X (5,7),
  * 24 b (6,7), 25 u (7,7), 26 S (8,7). Spawns (1,2), (8,2), (1,6), (8,6).
+ *
+ * Lacks (deliberately; it cannot complete its menu): crates for soup-bones, wheat-noodles and
+ * chicken, so ramen can never be cooked; only fried-rice (rice, egg, carrot, onion) and banh-mi
+ * (bread, pork, cucumber, carrot) can.
  */
-export const LEVEL_KITCHEN: LevelDef = {
+export const LEVEL_KITCHEN: LevelDef = deepFreeze({
   id: "fx-kitchen",
   nameKey: "level.fx-kitchen",
   grid: [
@@ -401,13 +426,18 @@ export const LEVEL_KITCHEN: LevelDef = {
   },
   environment: [],
   testOnly: true,
-};
+});
 
 /**
- * Station ids: 1 X (1,1), 2 U (7,1), 3 B (6,3), 4 k (1,4), 5 C (2,4), 6 P (7,4).
- * Gangplank tile (4,2). Spawns (1,2), (7,2), (1,3), (7,3).
+ * Two banks joined by a gangplank (the environment mechanic). Station ids: 1 X (1,1), 2 U (7,1),
+ * 3 B (6,3), 4 k (1,4), 5 C (2,4), 6 P (7,4). Gangplank tile (4,2). Spawns (1,2), (7,2), (1,3),
+ * (7,3).
+ *
+ * Lacks (deliberately; it cannot complete its menu): crates for bread, cucumber and carrot (pork is
+ * the only crate), a grill, the serving window, sink, dirty-return, trash and a bowl stack. Its
+ * banh-mi orders can never be served.
  */
-export const LEVEL_WATER: LevelDef = {
+export const LEVEL_WATER: LevelDef = deepFreeze({
   id: "fx-water",
   nameKey: "level.fx-water",
   grid: [
@@ -430,7 +460,7 @@ export const LEVEL_WATER: LevelDef = {
     { id: "gangplank", extendedSeconds: 10, retractedSeconds: 8, startsExtended: true },
   ],
   testOnly: true,
-};
+});
 
 /** Copy of `level` with menu = recipeIds and, in every profile, recipeWeights = weights (default: 1 each). */
 export function withMenu(

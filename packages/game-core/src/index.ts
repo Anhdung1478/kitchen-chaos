@@ -1,9 +1,5 @@
-import { TICK_RATE } from "@kc/shared";
-
-/** Length of one fixed simulation step, in seconds. */
-export const FIXED_DT = 1 / TICK_RATE;
-
-// Interim public surface: the finished modules only. Task 10 replaces this file with the full contracts §3.14 index.
+// The public index (contracts §3.14): the lines of the modules finished so far. Later tasks add
+// the items, recipes, interaction, orders, environment and snapshot lines, and buildResult (Task 26).
 export { createRng, type Rng } from "./rng";
 export {
   loadLevel,
@@ -20,6 +16,7 @@ export {
   toMoveInput,
   stepMovement,
   resolveTileCollision,
+  resolveChefPushes,
   quantizeFacing,
   facingVector,
   setTileSolid,
@@ -31,3 +28,17 @@ export {
 } from "./physics";
 export { selectProfile } from "./difficulty";
 export { tipFor, starsFor, type ScoreState } from "./scoring";
+export {
+  createMatch,
+  queueInput,
+  tickMatch,
+  setPlayerConnected,
+  removePlayer,
+  getPlayer,
+  type MatchState,
+  type MatchPhase,
+  type MatchPlayerInit,
+  type PlayerState,
+  type Slot,
+  type InputQueueState,
+} from "./match";

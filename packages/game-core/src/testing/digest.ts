@@ -1,0 +1,80 @@
+// A canonical text form of a whole MatchState, for the determinism guard. Never imported by non-test source.
+import type { MatchState } from "../match";
+
+/** Appends the canonical JSON of `value` to `out`; `path` names it in error messages. */
+function write(value: unknown, path: string, out: string[]): void {
+  if (value === null) {
+    out.push("null");
+    return;
+  }
+  switch (typeof value) {
+    case "number":
+      if (!Number.isFinite(value)) {
+        throw new Error(`stateDigest: ${String(value)} at ${path} (rule: every number is finite)`);
+      }
+      // -0 and 0 are different doubles; keep them apart so "bit-identical" means what it says.
+      out.push(Object.is(value, -0) ? "-0" : JSON.stringify(value));
+      return;
+    case "string":
+    case "boolean":
+      out.push(JSON.stringify(value));
+      return;
+    case "undefined":
+    case "function":
+      out.push("null"); // only reached inside arrays: object fields of these kinds are dropped
+      return;
+    case "object":
+      break;
+    default:
+      throw new Error(`stateDigest: unsupported ${typeof value} at ${path}`);
+  }
+  if (value instanceof Map) {
+    out.push("[");
+    let i = 0;
+    for (const [k, v] of value) {
+      if (i > 0) out.push(",");
+      out.push("[");
+      write(k, `${path}<key ${i}>`, out);
+      out.push(",");
+      write(v, `${path}.get(${String(k)})`, out);
+      out.push("]");
+      i += 1;
+    }
+    out.push("]");
+    return;
+  }
+  if (value instanceof Set) throw new Error(`stateDigest: unsupported Set at ${path}`);
+  if (Array.isArray(value) || value instanceof Uint8Array) {
+    const items: ArrayLike<unknown> = value;
+    out.push("[");
+    for (let i = 0; i < items.length; i++) {
+      if (i > 0) out.push(",");
+      write(items[i], `${path}[${i}]`, out);
+    }
+    out.push("]");
+    return;
+  }
+  const record = value as Record<string, unknown>;
+  const keys = Object.keys(record)
+    .filter((k) => record[k] !== undefined && typeof record[k] !== "function")
+    .sort();
+  out.push("{");
+  keys.forEach((k, i) => {
+    if (i > 0) out.push(",");
+    out.push(JSON.stringify(k), ":");
+    write(record[k], `${path}.${k}`, out);
+  });
+  out.push("}");
+}
+
+/**
+ * Canonical JSON of the whole state: Maps as [key, value] arrays in insertion order, Uint8Array as
+ * a plain array, `rng` replaced by "rng", functions dropped. Object keys are sorted, so only the
+ * values count. Throws, naming the path, on a non-finite number anywhere in the state (a NaN
+ * position must fail the determinism guard loudly, not compare equal as "null").
+ */
+export function stateDigest(state: MatchState): string {
+  const out: string[] = [];
+  write({ ...state, rng: "rng" }, "state", out);
+  return out.join("");
+}

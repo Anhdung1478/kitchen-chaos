@@ -7,9 +7,15 @@ import {
   RecipeDefSchema,
   STATION_TYPES,
   StationTypeDefSchema,
+  TUNING,
   TuningSchema,
+  getCookware,
+  listIngredients,
+  listRecipes,
   parseEntry,
   type LevelDef,
+  type RecipeDef,
+  type Tuning,
 } from "@kc/game-content";
 import { describe, expect, it } from "vitest";
 import {
@@ -142,9 +148,12 @@ describe("fixture ingredients, cookware and recipes", () => {
     expect(byId.get("rice-paper")?.transitions).toEqual([]);
   });
 
-  it("can make every recipe component", () => {
-    const byId = new Map(FIXTURE_INGREDIENTS.map((i) => [i.id, i]));
-    for (const recipe of FIXTURE_RECIPES) {
+  // One row per fixture recipe, all of them: a recipe added later is checked without editing this.
+  it.each(FIXTURE_RECIPES.map((r) => [r.id, r] as const))(
+    "can make every component of %s",
+    (_id, recipe) => {
+      const byId = new Map(FIXTURE_INGREDIENTS.map((i) => [i.id, i]));
+      expect(recipe.components.length).toBeGreaterThan(0);
       for (const c of recipe.components) {
         const ing = byId.get(c.ingredient);
         expect(ing, `${recipe.id}: ${c.ingredient}`).toBeDefined();
@@ -154,7 +163,82 @@ describe("fixture ingredients, cookware and recipes", () => {
           expect(ok, `${recipe.id}: ${c.ingredient} by ${c.method}`).toBe(true);
         }
       }
-    }
+    },
+  );
+});
+
+describe("fixtures that claim to be copies of the real content equal it", () => {
+  // track-core.md: "The tuning values equal today's TUNING; the ingredients, cookware and recipes
+  // equal today's content data". A re-tune of the content fails here on purpose: decide whether the
+  // fixture follows (and fix the tests that restate its numbers) or stops claiming to be a copy.
+  it("tuning", () => {
+    expect(FIXTURE_TUNING).toEqual(TUNING);
+  });
+
+  it("ingredients, in content order", () => {
+    expect(FIXTURE_INGREDIENTS).toEqual(listIngredients());
+  });
+
+  it("cookware", () => {
+    expect(FIXTURE_COOKWARE).toEqual(FIXTURE_COOKWARE.map((c) => getCookware(c.id)));
+    expect(FIXTURE_COOKWARE.map((c) => c.id)).toEqual(["pot", "pan", "steamer"]);
+  });
+
+  it("recipes, in content order", () => {
+    expect(FIXTURE_RECIPES).toEqual(listRecipes());
+  });
+});
+
+describe("fixtures are deep-frozen", () => {
+  const ROOTS: [string, unknown][] = [
+    ["FIXTURE_TUNING", FIXTURE_TUNING],
+    ["FIXTURE_MAP_SYMBOLS", FIXTURE_MAP_SYMBOLS],
+    ["FIXTURE_STATION_TYPES", FIXTURE_STATION_TYPES],
+    ["FIXTURE_INGREDIENTS", FIXTURE_INGREDIENTS],
+    ["FIXTURE_COOKWARE", FIXTURE_COOKWARE],
+    ["FIXTURE_RECIPES", FIXTURE_RECIPES],
+    ...LEVELS.map((l): [string, unknown] => [l.id, l]),
+  ];
+
+  it.each(ROOTS)("%s, at every depth", (name, root) => {
+    const open: string[] = [];
+    const visit = (value: unknown, path: string): void => {
+      if (typeof value !== "object" || value === null) return;
+      if (!Object.isFrozen(value)) open.push(path);
+      for (const [k, v] of Object.entries(value)) visit(v, `${path}.${k}`);
+    };
+    visit(root, name);
+    expect(open).toEqual([]);
+  });
+
+  it("throws on a write, in strict mode, instead of changing the fixture", () => {
+    expect(() => {
+      (FIXTURE_TUNING as Tuning).walkSpeed = 1;
+    }).toThrow(TypeError);
+    expect(() => {
+      LEVEL_KITCHEN.grid.push("#");
+    }).toThrow(TypeError);
+    expect(() => {
+      LEVEL_KITCHEN.profiles["2"].recipeWeights["ramen"] = 9;
+    }).toThrow(TypeError);
+    expect(() => {
+      LEVEL_OPEN.menu[0] = "ramen";
+    }).toThrow(TypeError);
+    const recipe = FIXTURE_RECIPES[0] as RecipeDef;
+    expect(() => {
+      recipe.components.splice(0, 1);
+    }).toThrow(TypeError);
+    expect(FIXTURE_TUNING.walkSpeed).toBe(4.2);
+    expect(LEVEL_KITCHEN.grid).toHaveLength(9);
+    expect(LEVEL_OPEN.menu).toEqual(["fried-rice"]);
+    expect(recipe.components).toHaveLength(4);
+  });
+
+  it("leaves copies made with withMenu and withLevel writable at the top", () => {
+    const level = withLevel(LEVEL_OPEN, { durationSeconds: 60 });
+    level.durationSeconds = 61;
+    expect(level.durationSeconds).toBe(61);
+    expect(LEVEL_OPEN.durationSeconds).toBe(5);
   });
 });
 
