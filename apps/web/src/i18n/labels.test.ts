@@ -2,37 +2,10 @@ import { describe, expect, it } from "vitest";
 import { en } from "./en";
 import { errorMessage, fieldErrorMessage, itemLabel } from "./labels";
 import { createTFrom } from "./translate";
-import type { Messages } from "./types";
 import { vi } from "./vi";
 
-// Task 3 supplies the real text; these fixtures extend the catalogues with just what the rules read.
-const enFixture: Messages = {
-  ...en,
-  ingredient: { pork: "Pork", egg: "Egg", "soup-bones": "Soup Bones" },
-  ingredientAs: {
-    egg: { "cooked-fry": "Fried Egg", "cooked-boil": "Boiled Egg" },
-    "soup-bones": { cooked: "Broth" },
-  },
-  stateAdj: { raw: "Raw", chopped: "Chopped", cooked: "Cooked", burnt: "Burnt" },
-  equipment: { pot: "Pot" },
-  error: { unknown: "Oops, something went wrong. Try again.", room_full: "Room full" },
-  fieldError: { too_short: "At least {min} characters", too_long: "At most {max} characters" },
-} as Messages;
-const viFixture: Messages = {
-  ...vi,
-  ingredient: { pork: "Thịt heo", egg: "Trứng", "soup-bones": "Xương hầm" },
-  ingredientAs: {
-    egg: { "cooked-fry": "Trứng chiên", "cooked-boil": "Trứng luộc" },
-    "soup-bones": { cooked: "Nước dùng" },
-  },
-  stateAdj: { raw: "sống", chopped: "thái", cooked: "chín", burnt: "cháy" },
-  equipment: { pot: "Nồi" },
-  error: { unknown: "Ối, có lỗi rồi. Thử lại nhé.", room_full: "Phòng đầy" },
-  fieldError: { too_short: "Ít nhất {min} ký tự", too_long: "Tối đa {max} ký tự" },
-} as Messages;
-
-const tEn = createTFrom(enFixture, "en");
-const tVi = createTFrom(viFixture, "vi");
+const tEn = createTFrom(en, "en");
+const tVi = createTFrom(vi, "vi");
 
 describe("itemLabel", () => {
   it("names a raw ingredient", () => {
@@ -68,7 +41,7 @@ describe("itemLabel", () => {
 
 describe("errorMessage", () => {
   it("maps a known code", () => {
-    expect(errorMessage(tEn, "room_full")).toBe("Room full");
+    expect(errorMessage(tEn, "room_full")).toBe("That room is full (4 chefs max).");
   });
 
   it("falls back to error.unknown", () => {
