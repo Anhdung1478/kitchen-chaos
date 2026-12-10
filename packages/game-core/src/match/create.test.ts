@@ -102,6 +102,12 @@ describe("createMatch: identity, level, profile, menu, rng", () => {
     expect(s.level.stations[9]?.type).toBe("board");
   });
 
+  it("every item id below nextItemId is in items, in id order (holds before and after the items task)", () => {
+    const s = make(LEVEL_KITCHEN, [0, 1]);
+    const ids = Array.from({ length: s.nextItemId - 1 }, (_, i) => i + 1);
+    expect([...s.items.keys()]).toEqual(ids);
+  });
+
   it("the rng is createRng(seed)", () => {
     const s = make(LEVEL_KITCHEN, [0, 1], 1);
     const ref = createRng(1);
@@ -110,8 +116,10 @@ describe("createMatch: identity, level, profile, menu, rng", () => {
     expect(make(LEVEL_KITCHEN, [0, 1], 9).rng.next()).toBe(createRng(9).next());
   });
 
-  it("everything else starts empty", () => {
-    const s = make(LEVEL_KITCHEN, [0, 1]);
+  it("everything else starts empty (LEVEL_OPEN: no initial equipment, no environment)", () => {
+    const s = make(LEVEL_OPEN, [0, 1]);
+    expect(s.level.initialEquipment).toEqual([]);
+    expect(LEVEL_OPEN.environment).toEqual([]);
     expect(s.items.size).toBe(0);
     expect(s.nextItemId).toBe(1);
     expect(s.orders).toEqual([]);

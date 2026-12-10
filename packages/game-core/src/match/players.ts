@@ -9,7 +9,9 @@ export function getPlayer(state: MatchState, slot: Slot): PlayerState | null {
 /**
  * Socket attached or lost; effective only for a present player whose flag changes. On false: the
  * waiting inputs are dropped and lastQueuedSeq = ackSeq, so the rejoining client resumes at
- * ack + 1; disconnectedAtTick = tick; playerLeft. On true: playerBack. The chef stays in the world.
+ * ack + 1; the input becomes neutral (lastMx = lastMy = 0, lastPrep = false), so after a drop of
+ * any length the chef never resumes the old move on its own; disconnectedAtTick = tick; playerLeft.
+ * On true: playerBack, nothing else is reset. The chef stays in the world.
  */
 export function setPlayerConnected(state: MatchState, slot: Slot, connected: boolean): void {
   const p = getPlayer(state, slot);
@@ -21,6 +23,9 @@ export function setPlayerConnected(state: MatchState, slot: Slot, connected: boo
   } else {
     p.input.queue = [];
     p.input.lastQueuedSeq = p.input.ackSeq;
+    p.input.lastMx = 0;
+    p.input.lastMy = 0;
+    p.input.lastPrep = false;
     p.connected = false;
     p.disconnectedAtTick = state.tick;
     state.pendingEvents.push({ e: "playerLeft", slot });

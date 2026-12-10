@@ -2,6 +2,7 @@ import type { InputMsg } from "@kc/shared";
 import {
   INPUT_CATCHUP_THRESHOLD,
   INPUT_CREDITS_MAX,
+  INPUT_MAX_PER_TICK,
   INPUT_QUEUE_MAX,
   INPUT_STALE_TICKS,
 } from "@kc/shared";
@@ -9,7 +10,7 @@ import { describe, expect, it } from "vitest";
 import { createRng } from "../rng";
 import { useFixtureContent } from "../testing/content";
 import { input, newMatch } from "../testing/match";
-import { queueInput, takeTickInputs } from "./inputQueue";
+import { queueInput, takeTickInputs, type TickInput } from "./inputQueue";
 import { getPlayer, removePlayer, setPlayerConnected } from "./players";
 import type { InputQueueState, MatchState, PlayerState, Slot } from "./types";
 
@@ -38,12 +39,22 @@ function playing(slots: Slot[] = [0, 1]): MatchState {
   return s;
 }
 
+/** What the driver hands one player in one tick, with the staleness counter it was taken at. */
+interface Fed {
+  slot: Slot;
+  tick: TickInput;
+  connected: boolean;
+  ticksSinceReceived: number;
+}
+
 /**
  * Test stand-in for the queue side of tickMatch (Task 10; contracts §3.15 steps 1–3 and 5, no
- * movement or presses): advance the tick and the phase, refill budgets, take each present player's
- * inputs and acknowledge the real ones. Returns the real inputs applied this tick as [slot, seq].
+ * movement or presses): advance the tick and the phase, refill budgets, then for each present
+ * player: a connected one takes its inputs with takeTickInputs; a disconnected one gets one
+ * explicit zero input (real: false) and its queue is not consulted. Real inputs are acknowledged.
+ * `observe` sees every input handed out. Returns the real inputs applied this tick as [slot, seq].
  */
-function tick(state: MatchState): [Slot, number][] {
+function tick(state: MatchState, observe?: (fed: Fed) => void): [Slot, number][] {
   state.tick += 1;
   if (state.tick === state.startsAtTick) state.phase = "playing";
   if (state.phase !== "playing") return [];
@@ -54,8 +65,20 @@ function tick(state: MatchState): [Slot, number][] {
   }
   const applied: [Slot, number][] = [];
   for (const p of state.players) {
-    if (!p.present || !p.connected) continue;
-    for (const { input: msg, real } of takeTickInputs(p.input)) {
+    if (!p.present) continue;
+    const zero: TickInput = {
+      input: { seq: p.input.ackSeq, mx: 0, my: 0, prep: false },
+      real: false,
+    };
+    const taken = p.connected ? takeTickInputs(p.input) : [zero];
+    for (const t of taken) {
+      observe?.({
+        slot: p.slot,
+        tick: t,
+        connected: p.connected,
+        ticksSinceReceived: p.input.ticksSinceReceived,
+      });
+      const { input: msg, real } = t;
       if (!real) continue;
       p.input.ackSeq = msg.seq;
       p.input.lastMx = msg.mx;
@@ -168,6 +191,38 @@ describe("queueInput: acceptance", () => {
     const before = inputs(s);
     expect(() => queueInput(s, slot, msg)).not.toThrow();
     expect(inputs(s)).toEqual(before);
+  });
+
+  // Ruling: seq must be Number.isSafeInteger(seq) && seq >= 0, as the wire schema. Checked on a
+  // fresh queue (lastQueuedSeq 0), where every one of these would otherwise pass seq > lastQueuedSeq
+  // (except -1).
+  it.each([
+    ["0.5", 0.5],
+    ["1.5", 1.5],
+    ["-1", -1],
+    ["2^53", 2 ** 53],
+    ["2^53 + 2", 2 ** 53 + 2],
+    ["1e300", 1e300],
+    ["NaN", Number.NaN],
+    ["Infinity", Number.POSITIVE_INFINITY],
+    ["the numeric string '1'", "1"],
+  ])("ignores seq %s with no state change", (_name, seq) => {
+    const s = playing();
+    const before = inputs(s);
+    expect(() => queueInput(s, 0, { ...input(1), seq: seq as number })).not.toThrow();
+    expect(inputs(s)).toEqual(before);
+  });
+
+  it("the largest safe integer is accepted and locks only the sender's slot", () => {
+    const s = playing();
+    queueInput(s, 0, input(Number.MAX_SAFE_INTEGER));
+    expect(q(s, 0).lastQueuedSeq).toBe(Number.MAX_SAFE_INTEGER);
+    const before = inputs(s)[0];
+    queueInput(s, 0, input(2 ** 53));
+    queueInput(s, 0, input(1));
+    expect(inputs(s)[0]).toEqual(before);
+    queueInput(s, 1, input(1));
+    expect(q(s, 1).queue).toEqual([input(1)]);
   });
 
   it("with credits 0 the input is dropped and its seq stays available", () => {
@@ -299,6 +354,28 @@ describe("takeTickInputs", () => {
     );
   });
 
+  it("catch-up count for every queue length from 0 to the capacity", () => {
+    // The rule in words: an empty queue gives one synthesized input and takes nothing; one or two
+    // waiting (fewer than the threshold of 3): take the oldest one; three or more: take the oldest
+    // two (up to INPUT_MAX_PER_TICK = 2). If either constant changes, this table must be re-read.
+    expect(INPUT_CATCHUP_THRESHOLD).toBe(3);
+    expect(INPUT_MAX_PER_TICK).toBe(2);
+    expect(INPUT_QUEUE_MAX).toBe(12);
+    const takenAt = [0, 1, 1, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2];
+    for (let waiting = 0; waiting <= INPUT_QUEUE_MAX; waiting++) {
+      const s = playing();
+      q(s, 0).credits = 100;
+      for (let seq = 1; seq <= waiting; seq++) queueInput(s, 0, input(seq));
+      const out = takeTickInputs(q(s, 0));
+      const real = out.filter((t) => t.real).map((t) => t.input.seq);
+      expect(real, `waiting ${waiting}`).toEqual(
+        Array.from({ length: takenAt[waiting] ?? -1 }, (_, i) => i + 1),
+      );
+      expect(out.length, `waiting ${waiting}`).toBe(waiting === 0 ? 1 : real.length);
+      expect(q(s, 0).queue.length, `waiting ${waiting}`).toBe(waiting - real.length);
+    }
+  });
+
   it("touches nothing but the queue (tickMatch owns ackSeq and the last* fields)", () => {
     const s = playing();
     for (let seq = 1; seq <= 4; seq++) queueInput(s, 0, input(seq, { mx: 1, prep: true }));
@@ -380,6 +457,31 @@ describe("the acknowledged seq over time (with the tickMatch stand-in)", () => {
     expect(q(s, 0).ackSeq).toBe(6);
   });
 
+  it("disconnect while moving: zero inputs while away; back after 5 ticks, the synthesized input is neutral", () => {
+    const s = playing();
+    queueInput(s, 0, input(1, { mx: 1, my: -1, prep: true }));
+    expect(tick(s)).toEqual([[0, 1]]);
+    setPlayerConnected(s, 0, false);
+    const fed: Fed[] = [];
+    for (let i = 0; i < 5; i++) tick(s, (f) => (f.slot === 0 ? fed.push(f) : undefined));
+    expect(fed.map((f) => [f.connected, f.tick])).toEqual(
+      Array.from({ length: 5 }, () => [
+        false,
+        { input: { seq: 1, mx: 0, my: 0, prep: false }, real: false },
+      ]),
+    );
+    setPlayerConnected(s, 0, true);
+    fed.length = 0;
+    tick(s, (f) => (f.slot === 0 ? fed.push(f) : undefined));
+    // Not stale yet (6 ticks since the last input), yet neutral: the disconnect cleared the move.
+    expect(fed[0]?.ticksSinceReceived).toBeLessThan(INPUT_STALE_TICKS);
+    expect(fed.map((f) => f.tick)).toEqual([
+      { input: { seq: 1, mx: 0, my: 0, prep: false }, real: false },
+    ]);
+    queueInput(s, 0, input(q(s, 0).ackSeq + 1, { my: 1 }));
+    expect(tick(s)).toEqual([[0, 2]]);
+  });
+
   it("seeded property: hostile clients never break the queue invariants or the ack", () => {
     const a = runScript(42, 4000);
     const b = runScript(42, 4000);
@@ -405,6 +507,28 @@ function runScript(seed: number, steps: number): { players: PlayerState[]; appli
   const accepted = new Map<Slot, Set<number>>(slots.map((slot) => [slot, new Set<number>()]));
   const applied = new Map<Slot, number[]>(slots.map((slot) => [slot, []]));
   const garbage = [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY];
+  // The move and prep of the last real input applied per slot; neutral again after a disconnect.
+  const neutral = { mx: 0, my: 0, prep: false };
+  const lastReal = new Map<Slot, { mx: number; my: number; prep: boolean }>(
+    slots.map((slot) => [slot, neutral]),
+  );
+  const seen = { repeat: 0, stale: 0, away: 0 };
+  const checkFed = (f: Fed): void => {
+    const st = player(s, f.slot).input;
+    if (f.tick.real) {
+      lastReal.set(f.slot, { mx: f.tick.input.mx, my: f.tick.input.my, prep: f.tick.input.prep });
+      return;
+    }
+    const expected =
+      f.connected && f.ticksSinceReceived < INPUT_STALE_TICKS
+        ? (lastReal.get(f.slot) ?? neutral)
+        : neutral;
+    if (!f.connected) seen.away += 1;
+    else if (f.ticksSinceReceived >= INPUT_STALE_TICKS) seen.stale += 1;
+    else if (expected !== neutral) seen.repeat += 1;
+    // Exactly { seq, mx, my, prep }: no presses. seq is the ack (nothing new was applied).
+    expect(f.tick.input).toStrictEqual({ seq: st.ackSeq, ...expected });
+  };
 
   const check = (): void => {
     for (const p of s.players) {
@@ -449,8 +573,10 @@ function runScript(seed: number, steps: number): { players: PlayerState[]; appli
       for (let k = 0; k < 40; k++) send(input(seq + k)); // flood
       nextSeq.set(slot, seq + 40);
     } else if (op < 65) {
-      if (p.connected) setPlayerConnected(s, slot, false);
-      else {
+      if (p.connected) {
+        setPlayerConnected(s, slot, false);
+        lastReal.set(slot, neutral);
+      } else {
         setPlayerConnected(s, slot, true);
         nextSeq.set(slot, p.input.ackSeq + 1); // the rejoin rule (§5.10)
       }
@@ -459,7 +585,7 @@ function runScript(seed: number, steps: number): { players: PlayerState[]; appli
     } else {
       const ackBefore = new Map(s.players.map((pl) => [pl.slot, pl.input.ackSeq]));
       const lastThisTick = new Map<Slot, number>();
-      for (const [sl, sq] of tick(s)) {
+      for (const [sl, sq] of tick(s, checkFed)) {
         expect(accepted.get(sl)?.has(sq)).toBe(true);
         const list = applied.get(sl) ?? [];
         expect(sq).toBeGreaterThan(list[list.length - 1] ?? 0);
@@ -474,5 +600,9 @@ function runScript(seed: number, steps: number): { players: PlayerState[]; appli
     }
     check();
   }
+  // Every kind of non-real input was exercised: repeats, stale zeros, and zeros while away.
+  expect(seen.repeat).toBeGreaterThan(50);
+  expect(seen.stale).toBeGreaterThan(50);
+  expect(seen.away).toBeGreaterThan(50);
   return { players: s.players, applied: slots.map((slot) => applied.get(slot) ?? []) };
 }

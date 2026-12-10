@@ -124,7 +124,7 @@ export function createMatch(opts: {
     "bowl",
   );
 
-  return {
+  const state: MatchState = {
     matchId: opts.matchId,
     levelId: def.id,
     seed: opts.seed,
@@ -147,8 +147,10 @@ export function createMatch(opts: {
     scoring: createScoreState(),
     pendingReturns: [],
     pendingRespawns: [],
-    env: [],
+    env: [], // Task 24: the environment is built here (contracts §3.12: before the initial items).
     pendingEvents: [],
     snapshot: { items: new Map(), stations: new Map(), orderIds: "", env: "", removedItems: [] },
   };
+  // Task 11: the initial equipment items are created here (level.initialEquipment, station id order).
+  return state;
 }

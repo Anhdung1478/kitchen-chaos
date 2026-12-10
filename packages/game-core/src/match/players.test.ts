@@ -47,6 +47,27 @@ describe("setPlayerConnected", () => {
     expect(s.pendingEvents).toEqual([{ e: "playerLeft", slot: 1 }]);
   });
 
+  it("disconnect makes the input neutral (ruling): lastMx, lastMy 0 and lastPrep false; reconnect resets nothing more", () => {
+    const s = midMatch();
+    const q = player(s, 1).input;
+    Object.assign(q, {
+      lastMx: 1,
+      lastMy: -0.5,
+      lastPrep: true,
+      ticksSinceReceived: 3,
+      credits: 7,
+    });
+    setPlayerConnected(s, 1, false);
+    expect(q).toMatchObject({ lastMx: 0, lastMy: 0, lastPrep: false });
+    expect(q).toMatchObject({ ticksSinceReceived: 3, credits: 7, ackSeq: 2 });
+    const before = clone(q);
+    setPlayerConnected(s, 1, true);
+    expect(q).toEqual(before);
+    expect(takeTickInputs(q)).toStrictEqual([
+      { input: { seq: 2, mx: 0, my: 0, prep: false }, real: false },
+    ]);
+  });
+
   it("a second disconnect adds nothing and keeps the first tick", () => {
     const s = midMatch();
     setPlayerConnected(s, 1, false);
