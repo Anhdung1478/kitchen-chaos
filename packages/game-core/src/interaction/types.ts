@@ -1,0 +1,92 @@
+import type { ItemSnap, StationSnap } from "@kc/shared";
+import type {
+  CookMethod,
+  IngredientId,
+  ItemKind,
+  ItemState,
+  RecipeDef,
+  StationType,
+} from "@kc/game-content";
+import type { LevelRuntime, TilePos } from "../level";
+import type { Slot } from "../match";
+import type { ChefBody } from "../physics";
+
+export type Target = { kind: "station"; stationId: number } | { kind: "floorItem"; itemId: number };
+
+export interface TargetCandidates {
+  stations: readonly { id: number; x: number; y: number }[]; // tiles; every station (stations are never removed, G14)
+  floorItems: readonly { id: number; tx: number; ty: number }[];
+}
+
+export interface ItemView {
+  id: number;
+  kind: ItemKind;
+  def: string;
+  state: ItemState | null;
+  method: CookMethod | null;
+  contents: ItemView[];
+}
+export interface StationView {
+  id: number;
+  type: StationType;
+  onFire: boolean;
+  item: ItemView | null;
+  /** plate-stack/bowl-stack: clean count. sink/dirty-return: dirtyPlates + dirtyBowls. Otherwise 0. */
+  count: number;
+  crateIngredient: IngredientId | null;
+}
+export interface InteractView {
+  held: ItemView | null;
+  target: { kind: "station"; station: StationView } | { kind: "floorItem"; item: ItemView } | null;
+  dropTile: TilePos | null; // only looked at when target is null
+  menu: RecipeDef[];
+}
+
+export type RejectReason =
+  | "no_target" // nothing in front and no free floor to drop on
+  | "nothing_to_take" // empty hands and nothing here to take (empty stack, empty return, bare counter)
+  | "occupied" // the target holds an item that does not combine with the held one
+  | "not_accepted" // this station never takes this item (a plate on a stove, a pot in the sink, ...)
+  | "on_fire"
+  | "cannot_process" // no transition for this ingredient in its state here
+  | "full" // cookware at capacity
+  | "burnt" // burnt food can't be added or poured
+  | "not_cooked" // cookware contents are not all cooked
+  | "not_in_recipe" // the result would not be a valid partial
+  | "nothing_to_serve" // nothing, or an empty container, at the serving window
+  | "nothing_to_trash" // empty container or cookware, the extinguisher, or a dirty stack at the trash
+  | "not_throwable"; // Q without a single uncontained ingredient
+
+export type InteractRule =
+  | { kind: "takeFromCrate" } // new raw ingredient into hands
+  | { kind: "pickUp" } // the target item into hands
+  | { kind: "takeClean" } // one clean container from a stack
+  | { kind: "takeDirty" } // the whole dirty stack from the dirty return (merged into a held dirty stack)
+  | { kind: "loadSink" } // held dirty stack into the sink
+  | { kind: "putDown" } // held item onto the empty target station (counter, crate top, board, grill, stove)
+  | { kind: "addToCookware" } // held ingredient into the target cookware
+  | { kind: "addToContainer" } // held ingredient onto the target plate/bowl
+  | { kind: "scoopIngredient" } // target ingredient onto the held plate/bowl (O-11)
+  | { kind: "pourIntoContainer" } // held cookware's contents onto the target plate/bowl
+  | { kind: "pourFromCookware" } // target cookware's contents onto the held plate/bowl
+  | { kind: "serve" }
+  | { kind: "trash" }
+  | { kind: "drop" } // held item onto dropTile
+  | { kind: "reject"; reason: RejectReason };
+
+export type PrepKind = "chop" | "wash" | "spray";
+
+export interface SnapViewInput {
+  slot: Slot;
+  body: ChefBody; // the predicted local chef
+  level: LevelRuntime;
+  items: ReadonlyMap<number, ItemSnap>; // the client's current item table
+  stations: ReadonlyMap<number, StationSnap>;
+  menu: RecipeDef[];
+}
+export interface Prompt {
+  target: Target | null; // for the highlight outline
+  interact: InteractRule; // label key "prompt.<kind>" (§9). Hidden when it is a reject
+  prep: PrepKind | null; // label key "prompt.<prepKind>"
+  subject: string | null; // def shown in the label, e.g. "pork" for "E: Take Pork"
+}
