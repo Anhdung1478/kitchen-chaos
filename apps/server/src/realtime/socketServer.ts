@@ -1,0 +1,211 @@
+import {
+  matchClientPayloadSchemas,
+  roomClientPayloadSchemas,
+  type ServerToClientEvents,
+} from "@kc/shared";
+import { AuthStoreError } from "../auth/authService";
+import { LIMITS } from "../config/limits";
+import type { ServerDeps } from "../deps";
+import type { Services } from "../services";
+import type { TimerHandle } from "../time/clock";
+import { ConnectionRegistry } from "./connections";
+import { createHandshakeMiddleware } from "./socketAuth";
+import { SocketGuard } from "./socketGuard";
+import type { KcServer, KcSocket } from "./types";
+
+/** What happens around a connection beyond authentication and the one-socket rule. */
+export interface ConnectionHooks {
+  /** Runs once a socket is authenticated and registered; `replaced` when it took over a live socket. */
+  connected(socket: KcSocket, info: { replaced: boolean }): void;
+  /** Runs when a user's current socket disconnects; never for a replaced (stale) socket. */
+  disconnected(socket: KcSocket): void;
+}
+
+/**
+ * Until rooms exist, nobody owns a slot, so every new socket is told `room:none {}` (the contract:
+ * after connecting, the server sends `room:state` or `room:none`). The room-events task (Task 13)
+ * and the rejoin task (Task 16, `onSocketConnected` / `onSocketDisconnected`) replace these.
+ */
+export const defaultConnectionHooks: ConnectionHooks = {
+  connected(socket) {
+    socket.emit("room:none", {});
+  },
+  disconnected() {
+    // nothing to release before rooms exist
+  },
+};
+
+export interface Realtime {
+  io: KcServer;
+  connections: ConnectionRegistry;
+  guard: SocketGuard;
+  /**
+   * Tells every live socket of the session `session:expired` and disconnects it (after logout).
+   * Synchronous; never throws.
+   */
+  disconnectSession(sessionId: string): void;
+  /** Stops every re-check and disconnects every socket left. Idempotent. */
+  close(): void;
+}
+
+const CLIENT_EVENTS: ReadonlySet<string> = new Set([
+  ...Object.keys(roomClientPayloadSchemas),
+  ...Object.keys(matchClientPayloadSchemas),
+]);
+
+type SessionEndEvent = Extract<keyof ServerToClientEvents, "session:replaced" | "session:expired">;
+
+function errorClass(error: unknown): string {
+  return error instanceof Error ? error.constructor.name : typeof error;
+}
+
+/**
+ * The Socket.IO layer (network-protocol.md §2): handshake authentication, one live socket per user,
+ * a session re-check every `LIMITS.socketSessionRecheckMs`, and per-socket limits. It registers no
+ * room or match events: later tasks add theirs for each authenticated `KcSocket`, using
+ * `connections` and `guard`.
+ */
+export function createRealtime(
+  io: KcServer,
+  deps: ServerDeps,
+  services: Services,
+  hooks: ConnectionHooks = defaultConnectionHooks,
+): Realtime {
+  const { clock, logger } = deps;
+  const connections = new ConnectionRegistry();
+  const guard = new SocketGuard(clock);
+  /** The re-check interval of every live socket; a socket is here exactly while it is live. */
+  const rechecks = new Map<KcSocket, TimerHandle>();
+  let closed = false;
+
+  /** Sends the event and disconnects the socket; never throws. */
+  function endSocket(socket: KcSocket, event: SessionEndEvent): void {
+    try {
+      socket.emit(event, {});
+      socket.disconnect(true);
+    } catch (error) {
+      logger.error("ending a socket failed", { event, errorClass: errorClass(error) });
+    }
+  }
+
+  function runHook(name: keyof ConnectionHooks, run: () => void): void {
+    try {
+      run();
+    } catch (error) {
+      logger.error("socket hook failed", { hook: name, errorClass: errorClass(error) });
+    }
+  }
+
+  /**
+   * Re-checks the socket's session on the injected clock. Logout disconnects its session's sockets at
+   * once (`disconnectSession`), but login and registration do not actively disconnect the sockets of
+   * a session they revoke (ruling): such a socket ends here, at most `socketSessionRecheckMs` later.
+   * A database failure skips one check and never disconnects; a result that arrives after the socket
+   * has gone does nothing. A check is skipped while the previous one is still running.
+   */
+  function startRecheck(socket: KcSocket): void {
+    const { userId } = socket.data.user;
+    let running = false;
+    const handle = clock.setInterval(() => {
+      if (running) return;
+      running = true;
+      void Promise.resolve()
+        .then(() => services.sessions.resolve(socket.data.token))
+        .then(
+          (resolved) => {
+            if (!rechecks.has(socket) || resolved !== null) return;
+            logger.info("socket session ended", { userId, outcome: "expired" });
+            endSocket(socket, "session:expired");
+          },
+          (error: unknown) => {
+            logger.error("socket session re-check failed", {
+              userId,
+              error: new AuthStoreError("session re-check", error).message,
+            });
+          },
+        )
+        .catch((error: unknown) => {
+          logger.error("socket session re-check failed", { userId, errorClass: errorClass(error) });
+        })
+        .finally(() => {
+          running = false;
+        });
+    }, LIMITS.socketSessionRecheckMs);
+    rechecks.set(socket, handle);
+  }
+
+  function stopRecheck(socket: KcSocket): void {
+    const handle = rechecks.get(socket);
+    if (handle === undefined) return;
+    clock.clearInterval(handle);
+    rechecks.delete(socket);
+  }
+
+  function onDisconnect(socket: KcSocket): void {
+    stopRecheck(socket);
+    guard.forget(socket.id);
+    const current = connections.unregister(socket);
+    logger.info("socket disconnected", { userId: socket.data.user.userId, stale: !current });
+    if (current) runHook("disconnected", () => hooks.disconnected(socket));
+  }
+
+  /** An event no client sends counts as an invalid payload; past the limit the socket is dropped. */
+  function onAnyEvent(socket: KcSocket, event: unknown): void {
+    if (typeof event === "string" && CLIENT_EVENTS.has(event)) return;
+    if (guard.recordInvalid(socket.id)) {
+      logger.info("socket disconnected for invalid payloads", { userId: socket.data.user.userId });
+      socket.disconnect(true);
+    }
+  }
+
+  io.use(createHandshakeMiddleware({ config: deps.config, sessions: services.sessions, logger }));
+
+  io.on("connection", (socket) => {
+    if (closed) {
+      socket.disconnect(true);
+      return;
+    }
+    const { userId } = socket.data.user;
+    const replaced = connections.register(socket);
+    socket.on("disconnect", () => {
+      onDisconnect(socket);
+    });
+    socket.onAny((event: unknown) => {
+      onAnyEvent(socket, event);
+    });
+    startRecheck(socket);
+    logger.info("socket connected", { userId, replaced: replaced !== undefined });
+    // The older socket's own disconnect runs inside this call and is stale: it is unregistered
+    // already, so `unregister` returns false for it.
+    if (replaced !== undefined) endSocket(replaced, "session:replaced");
+    runHook("connected", () => hooks.connected(socket, { replaced: replaced !== undefined }));
+  });
+
+  return {
+    io,
+    connections,
+    guard,
+    disconnectSession(sessionId) {
+      try {
+        const socket = connections.bySession(sessionId);
+        if (socket === undefined) return;
+        logger.info("socket session ended", { userId: socket.data.user.userId, outcome: "logout" });
+        endSocket(socket, "session:expired");
+      } catch (error) {
+        logger.error("disconnecting a session failed", { errorClass: errorClass(error) });
+      }
+    },
+    close() {
+      if (closed) return;
+      closed = true;
+      for (const socket of [...rechecks.keys()]) stopRecheck(socket);
+      for (const socket of connections.all()) {
+        try {
+          socket.disconnect(true);
+        } catch (error) {
+          logger.error("closing a socket failed", { errorClass: errorClass(error) });
+        }
+      }
+    },
+  };
+}

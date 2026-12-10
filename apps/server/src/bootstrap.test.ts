@@ -1,6 +1,6 @@
 import { io as connectClient, type Socket } from "socket.io-client";
 import * as msgpackParser from "socket.io-msgpack-parser";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { startServer, type RunningServer } from "./bootstrap";
 import { createUnitTestDeps } from "./testing/deps";
 
@@ -43,13 +43,40 @@ describe("startServer", () => {
     expect(await response.json()).toEqual({ ok: true });
   });
 
-  it("accepts a Socket.IO client using the msgpack parser over WebSocket", async () => {
+  it("accepts an authenticated Socket.IO client using the msgpack parser over WebSocket", async () => {
+    // No database in unit tests: the session look-up is stubbed.
+    const resolve = vi.spyOn(server.services.sessions, "resolve").mockResolvedValue({
+      user: {
+        sessionId: "session-1",
+        userId: "user-1",
+        username: "alice",
+        displayName: "Alice",
+        chefId: "onion",
+      },
+      expiresAt: new Date(0),
+      refreshed: false,
+    });
+    try {
+      const socket = connectClient(baseUrl, {
+        transports: ["websocket"],
+        parser: msgpackParser,
+        reconnection: false,
+        extraHeaders: { Origin: baseUrl, Cookie: `kc_session=${"a".repeat(43)}` },
+      });
+      expect(await tryConnect(socket)).toBe("connected");
+    } finally {
+      resolve.mockRestore();
+    }
+  });
+
+  it("refuses a Socket.IO client without a session", async () => {
     const socket = connectClient(baseUrl, {
       transports: ["websocket"],
       parser: msgpackParser,
       reconnection: false,
+      extraHeaders: { Origin: baseUrl },
     });
-    expect(await tryConnect(socket)).toBe("connected");
+    expect(await tryConnect(socket)).toBe("error: unauthorized");
   });
 
   it("refuses the HTTP long-polling transport", async () => {

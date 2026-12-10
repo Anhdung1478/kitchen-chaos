@@ -8,12 +8,15 @@ import { startLimiterPruning } from "./auth/rateLimiter";
 import { startSessionPurge } from "./auth/sessionService";
 import { LIMITS } from "./config/limits";
 import type { ServerDeps } from "./deps";
+import { createRealtime, type Realtime } from "./realtime/socketServer";
+import type { KcServer } from "./realtime/types";
 import { createServices, disposeServices, type Services } from "./services";
 
 export interface RunningServer {
   app: Express;
   httpServer: HttpServer;
-  io: SocketIOServer;
+  io: KcServer;
+  realtime: Realtime;
   services: Services;
   /** The port actually bound (useful when 0 was requested). */
   port: number;
@@ -29,14 +32,23 @@ export async function startServer(
   opts: { port?: number } = {},
 ): Promise<RunningServer> {
   const services = createServices(deps);
-  const app = createApp(deps, services);
+  // The app is built before the realtime layer: logout reaches the sockets through this holder,
+  // and a call made before it is filled does nothing.
+  const holder: { realtime?: Realtime } = {};
+  const app = createApp(deps, services, {
+    disconnectSession: (sessionId) => holder.realtime?.disconnectSession(sessionId),
+  });
   const httpServer = createServer(app);
-  const io = new SocketIOServer(httpServer, {
+  // No `cors` option: no cross-origin allowance; the handshake applies the same-origin rule.
+  const io: KcServer = new SocketIOServer(httpServer, {
     parser: msgpackParser,
     transports: ["websocket"],
     maxHttpBufferSize: LIMITS.socketMaxPayloadBytes,
     serveClient: false,
   });
+  const realtime = createRealtime(io, deps, services);
+  holder.realtime = realtime;
+  services.disposers.push(() => realtime.close());
 
   try {
     await new Promise<void>((resolve, reject) => {
@@ -66,6 +78,7 @@ export async function startServer(
     app,
     httpServer,
     io,
+    realtime,
     services,
     port: (httpServer.address() as AddressInfo).port,
     close: async () => {

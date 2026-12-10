@@ -1,0 +1,145 @@
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+import { Server as SocketIOServer } from "socket.io";
+import { io as connectClient, type Socket } from "socket.io-client";
+import * as msgpackParser from "socket.io-msgpack-parser";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { LIMITS } from "../config/limits";
+import { createServices } from "../services";
+import { createUnitTestDeps } from "../testing/deps";
+import type { ManualClock } from "../time/manualClock";
+import { createRealtime, type ConnectionHooks, type Realtime } from "./socketServer";
+import type { KcServer } from "./types";
+
+const TOKEN = "a".repeat(43);
+const cleanups: Array<() => Promise<void> | void> = [];
+
+afterEach(async () => {
+  for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
+  vi.restoreAllMocks();
+});
+
+/** A realtime layer on port 0 with the given hooks; the session look-up is stubbed (no database). */
+async function startRealtime(hooks: ConnectionHooks): Promise<{
+  realtime: Realtime;
+  url: string;
+  clock: ManualClock;
+  connect: () => Promise<Socket>;
+}> {
+  const deps = createUnitTestDeps();
+  const services = createServices(deps);
+  vi.spyOn(services.sessions, "resolve").mockImplementation((token) =>
+    Promise.resolve(
+      token === TOKEN
+        ? {
+            user: {
+              sessionId: "s1",
+              userId: "u1",
+              username: "alice",
+              displayName: "Alice",
+              chefId: "onion",
+            },
+            expiresAt: new Date(0),
+            refreshed: false,
+          }
+        : null,
+    ),
+  );
+  const httpServer = createServer();
+  const io: KcServer = new SocketIOServer(httpServer, {
+    parser: msgpackParser,
+    transports: ["websocket"],
+    maxHttpBufferSize: LIMITS.socketMaxPayloadBytes,
+    serveClient: false,
+  });
+  const realtime = createRealtime(io, deps, services, hooks);
+  await new Promise<void>((resolve) => httpServer.listen(0, resolve));
+  const url = `http://127.0.0.1:${(httpServer.address() as AddressInfo).port}`;
+  cleanups.push(async () => {
+    const closed = io.close();
+    realtime.close();
+    await closed;
+  });
+  const connect = (): Promise<Socket> =>
+    new Promise((resolve, reject) => {
+      const socket = connectClient(url, {
+        transports: ["websocket"],
+        parser: msgpackParser,
+        reconnection: false,
+        forceNew: true,
+        extraHeaders: { Origin: url, Cookie: `kc_session=${TOKEN}` },
+      });
+      cleanups.push(() => {
+        socket.close();
+      });
+      socket.once("connect", () => resolve(socket));
+      socket.once("connect_error", reject);
+    });
+  return { realtime, url, clock: deps.clock as ManualClock, connect };
+}
+
+describe("createRealtime hooks", () => {
+  it("runs connected for each socket and disconnected only for a current one, never a replaced one", async () => {
+    const connected = vi.fn<ConnectionHooks["connected"]>();
+    const disconnected = vi.fn<ConnectionHooks["disconnected"]>();
+    const { realtime, connect } = await startRealtime({ connected, disconnected });
+
+    const first = await connect();
+    await vi.waitFor(() => expect(connected).toHaveBeenCalledTimes(1));
+    expect(connected.mock.calls[0]?.[1]).toEqual({ replaced: false });
+
+    const second = await connect();
+    await vi.waitFor(() => expect(connected).toHaveBeenCalledTimes(2));
+    expect(connected.mock.calls[1]?.[1]).toEqual({ replaced: true });
+    await vi.waitFor(() => expect(first.connected).toBe(false));
+    expect(disconnected).not.toHaveBeenCalled(); // the first socket's disconnect is stale
+
+    second.close();
+    await vi.waitFor(() => expect(disconnected).toHaveBeenCalledTimes(1));
+    expect(realtime.connections.size()).toBe(0);
+    expect(realtime.connections.sessionCount()).toBe(0);
+  });
+
+  it("a hook that throws is contained: the socket stays connected", async () => {
+    const { realtime, connect } = await startRealtime({
+      connected: () => {
+        throw new Error("boom");
+      },
+      disconnected: () => undefined,
+    });
+    const socket = await connect();
+    await vi.waitFor(() => expect(realtime.connections.size()).toBe(1));
+    expect(socket.connected).toBe(true);
+  });
+
+  it("disconnectSession is a no-op for an unknown session and never throws", async () => {
+    const { realtime, connect } = await startRealtime({
+      connected: () => undefined,
+      disconnected: () => undefined,
+    });
+    expect(() => realtime.disconnectSession("nope")).not.toThrow();
+    const socket = await connect();
+    await vi.waitFor(() => expect(realtime.connections.size()).toBe(1));
+    const live = realtime.connections.bySession("s1");
+    if (live === undefined) throw new Error("not registered");
+    vi.spyOn(live, "emit").mockImplementation(() => {
+      throw new Error("emit failed");
+    });
+    expect(() => realtime.disconnectSession("s1")).not.toThrow();
+    expect(socket.connected).toBe(true);
+  });
+
+  it("close() clears every re-check and disconnects every socket; it is idempotent", async () => {
+    const { realtime, clock, connect } = await startRealtime({
+      connected: () => undefined,
+      disconnected: () => undefined,
+    });
+    const socket = await connect();
+    await vi.waitFor(() => expect(clock.pendingTimers()).toBe(1));
+    realtime.close();
+    realtime.close();
+    expect(clock.pendingTimers()).toBe(0);
+    expect(realtime.connections.size()).toBe(0);
+    await vi.waitFor(() => expect(socket.connected).toBe(false));
+  });
+});
