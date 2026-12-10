@@ -1,0 +1,55 @@
+.badge {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--kc-space-1);
+  padding: 2px var(--kc-space-3);
+  overflow: hidden;
+  background: var(--kc-badge-bg, var(--kc-cream-300));
+  color: var(--kc-ink-800);
+  border-radius: var(--kc-radius-pill);
+  font-size: var(--kc-text-micro-size);
+  line-height: var(--kc-text-micro-line);
+  font-weight: var(--kc-text-micro-weight);
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+}
+
+.neutral {
+  --kc-badge-bg: var(--kc-cream-300);
+}
+
+.success {
+  --kc-badge-bg: var(--kc-basil-200);
+}
+
+.warning {
+  --kc-badge-bg: var(--kc-yolk-200);
+}
+
+.danger {
+  --kc-badge-bg: var(--kc-chili-200);
+}
+
+.personalBest {
+  --kc-badge-bg: var(--kc-yolk-400);
+}
+
+.personalBest::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(100deg, transparent 30%, rgb(255 255 255 / 60%) 50%, transparent 70%);
+  transform: translateX(-100%);
+  animation: shine 2.4s var(--kc-ease-out) infinite;
+}
+
+@keyframes shine {
+  0%,
+  60% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(100%);
+  }
+}

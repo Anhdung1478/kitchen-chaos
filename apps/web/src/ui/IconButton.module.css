@@ -1,0 +1,57 @@
+.button {
+  --kc-edge: var(--kc-cream-300);
+  --btn-face: var(--kc-cream-100);
+  --btn-ink: var(--kc-ink-800);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  padding: 0;
+  background: var(--btn-face);
+  color: var(--btn-ink);
+  border: var(--kc-outline);
+  border-radius: 50%;
+  box-shadow: 0 4px 0 var(--kc-edge);
+  cursor: pointer;
+  transition:
+    transform var(--kc-dur-slow) var(--kc-ease-bounce),
+    box-shadow var(--kc-dur-slow) var(--kc-ease-bounce);
+}
+
+.button:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 0 var(--kc-edge);
+  transition-duration: var(--kc-dur-fast);
+  transition-timing-function: var(--kc-ease-out);
+}
+
+.button:active {
+  transform: translateY(3px) scale(0.98);
+  box-shadow: 0 1px 0 var(--kc-edge);
+  transition-duration: var(--kc-dur-instant);
+  transition-timing-function: var(--kc-ease-in);
+}
+
+.button[aria-disabled="true"] {
+  opacity: 0.5;
+  filter: saturate(0.4);
+  cursor: not-allowed;
+  transform: none;
+  box-shadow: 0 4px 0 var(--kc-edge);
+}
+
+.primary {
+  --btn-face: var(--kc-tomato-600);
+  --btn-ink: var(--kc-white);
+  --kc-edge: var(--kc-tomato-800);
+}
+
+.md {
+  width: 44px;
+  height: 44px;
+}
+
+.lg {
+  width: 56px;
+  height: 56px;
+}

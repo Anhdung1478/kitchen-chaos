@@ -1,0 +1,110 @@
+import { useId, useState, type KeyboardEvent } from "react";
+import { cx } from "./cx";
+import { Icon } from "./icons";
+import { IconButton } from "./IconButton";
+import styles from "./TextField.module.css";
+
+const ROOM_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+const CODE_LENGTH = 6;
+
+function normaliseCode(raw: string): string {
+  let out = "";
+  for (const ch of raw.toUpperCase()) {
+    if (ROOM_ALPHABET.includes(ch)) out += ch;
+  }
+  return out.slice(0, CODE_LENGTH);
+}
+
+export function TextField({
+  label,
+  value,
+  onChange,
+  kind = "text",
+  hint,
+  error,
+  autoComplete,
+  disabled = false,
+  maxLength,
+  inputTestId,
+  errorTestId,
+  revealTestId,
+  onEnter,
+  className,
+  "data-testid": testId,
+}: {
+  label: string;
+  value: string;
+  onChange(v: string): void;
+  kind?: "text" | "password" | "code";
+  hint?: string;
+  error?: string | null;
+  autoComplete?: string;
+  disabled?: boolean;
+  maxLength?: number;
+  inputTestId?: string;
+  errorTestId?: string;
+  revealTestId?: string;
+  onEnter?: () => void;
+  className?: string;
+  "data-testid"?: string;
+}) {
+  const id = useId();
+  const hintId = `${id}-hint`;
+  const errorId = `${id}-error`;
+  const [revealed, setRevealed] = useState(false);
+  const describedBy = [error ? errorId : null, hint ? hintId : null].filter(Boolean).join(" ");
+  const type = kind === "password" && !revealed ? "password" : "text";
+
+  const handleKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === "Enter" && onEnter) onEnter();
+  };
+
+  return (
+    <div className={cx(styles.field, className)} data-testid={testId}>
+      <label className={styles.label} htmlFor={id}>
+        {label}
+      </label>
+      <div className={styles.row}>
+        <input
+          id={id}
+          className={cx(styles.input, kind === "code" && styles.code, error && styles.invalid)}
+          type={type}
+          value={value}
+          onChange={(e) =>
+            onChange(kind === "code" ? normaliseCode(e.target.value) : e.target.value)
+          }
+          onKeyDown={handleKeyDown}
+          autoComplete={autoComplete}
+          autoCapitalize={kind === "code" ? "characters" : undefined}
+          spellCheck={kind === "text" ? undefined : false}
+          disabled={disabled}
+          maxLength={kind === "code" ? CODE_LENGTH : maxLength}
+          aria-invalid={error ? "true" : undefined}
+          aria-describedby={describedBy || undefined}
+          data-testid={inputTestId}
+        />
+        {kind === "password" ? (
+          <IconButton
+            icon={revealed ? "cross" : "sound"}
+            label={label}
+            pressed={revealed}
+            disabled={disabled}
+            onClick={() => setRevealed((r) => !r)}
+            data-testid={revealTestId}
+          />
+        ) : null}
+      </div>
+      {error ? (
+        <p id={errorId} className={styles.error} data-testid={errorTestId}>
+          <Icon name="cross" size={16} />
+          <span>{error}</span>
+        </p>
+      ) : null}
+      {hint ? (
+        <p id={hintId} className={styles.hint}>
+          {hint}
+        </p>
+      ) : null}
+    </div>
+  );
+}
