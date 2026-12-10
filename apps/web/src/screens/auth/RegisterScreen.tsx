@@ -1,6 +1,14 @@
 import { useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
-import { checkEmail, checkPassword, checkUsername, type FieldErrorCode } from "@kc/shared";
+import {
+  checkEmail,
+  checkPassword,
+  checkUsername,
+  EMAIL_MAX_LENGTH,
+  PASSWORD_MAX_LENGTH,
+  USERNAME_MAX_LENGTH,
+  type FieldErrorCode,
+} from "@kc/shared";
 import { PATHS, safeNext, withNext } from "../../app/paths";
 import { fieldErrorMessage } from "../../i18n/labels";
 import { useT } from "../../i18n/useT";
@@ -35,8 +43,20 @@ export function RegisterScreen() {
   const inFlight = useRef(false);
   const { formRef, focusFirstInvalid } = useFocusFirstInvalid();
 
+  // Editing a field re-checks an error it shows; the password error depends on the username too.
   const setValue = (field: Field) => (value: string) => {
-    setValues((v) => ({ ...v, [field]: value }));
+    const nextValues = { ...values, [field]: value };
+    setValues(nextValues);
+    setErrors((e) => {
+      const out = { ...e };
+      const recheck: Field[] = field === "username" ? ["username", "password"] : [field];
+      for (const f of recheck) {
+        if (e[f] === undefined) continue;
+        const code = check(f, nextValues);
+        out[f] = code === null ? undefined : fieldErrorMessage(t, code, f);
+      }
+      return out;
+    });
   };
 
   const textFor = (field: Field, code: FieldErrorCode): string => fieldErrorMessage(t, code, field);
@@ -90,6 +110,7 @@ export function RegisterScreen() {
             onChange={setValue("username")}
             error={errors.username}
             autoComplete="username"
+            maxLength={USERNAME_MAX_LENGTH}
             inputTestId="register-username"
             errorTestId="register-username-error"
           />
@@ -102,6 +123,7 @@ export function RegisterScreen() {
             onChange={setValue("email")}
             error={errors.email}
             autoComplete="email"
+            maxLength={EMAIL_MAX_LENGTH}
             inputTestId="register-email"
             errorTestId="register-email-error"
           />
@@ -115,6 +137,7 @@ export function RegisterScreen() {
             onChange={setValue("password")}
             error={errors.password}
             autoComplete="new-password"
+            maxLength={PASSWORD_MAX_LENGTH}
             revealLabels={{ show: t("auth.showPassword"), hide: t("auth.hidePassword") }}
             inputTestId="register-password"
             errorTestId="register-password-error"
@@ -122,7 +145,13 @@ export function RegisterScreen() {
           />
         </div>
         {formError ? (
-          <p className={styles.formError} role="alert" data-testid="register-error">
+          <p
+            className={styles.formError}
+            role="alert"
+            tabIndex={-1}
+            data-form-error=""
+            data-testid="register-error"
+          >
             <Icon name="cross" size={16} />
             <span>{formError}</span>
           </p>

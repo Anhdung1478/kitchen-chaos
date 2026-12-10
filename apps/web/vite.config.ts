@@ -9,7 +9,8 @@ export default defineConfig(({ mode }) => {
   // The server reads the same PORT from the root .env, so the proxy cannot drift from it.
   const env = loadEnv(mode, REPOSITORY_ROOT, "");
   /** The game server in development (pnpm dev starts both). */
-  const serverUrl = `http://localhost:${env.PORT ?? "122"}`;
+  const port = /^\d+$/.test(env.PORT ?? "") ? env.PORT : "122";
+  const serverUrl = `http://localhost:${port}`;
   return {
     plugins: [react()],
     server: {

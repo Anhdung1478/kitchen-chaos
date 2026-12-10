@@ -98,7 +98,13 @@ export function LoginScreen() {
           revealTestId="login-password-reveal"
         />
         {formError ? (
-          <p className={styles.formError} role="alert" data-testid="login-error">
+          <p
+            className={styles.formError}
+            role="alert"
+            tabIndex={-1}
+            data-form-error=""
+            data-testid="login-error"
+          >
             <Icon name="cross" size={16} />
             <span>{formError}</span>
           </p>

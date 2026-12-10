@@ -53,7 +53,7 @@ export function formErrorText(
     : `${form} ${t("error.retryAfter", { n: retryAfterSeconds })}`;
 }
 
-/** `focusFirstInvalid()` moves focus to the first invalid field of the form once errors are rendered. */
+/** `focusFirstInvalid()` moves focus to the first invalid field (else the form error) once errors are rendered. */
 export function useFocusFirstInvalid(): {
   formRef: RefObject<HTMLFormElement | null>;
   focusFirstInvalid(): void;
@@ -62,7 +62,11 @@ export function useFocusFirstInvalid(): {
   const [request, setRequest] = useState(0);
   useEffect(() => {
     if (request === 0) return;
-    formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+    const form = formRef.current;
+    const target =
+      form?.querySelector<HTMLElement>('[aria-invalid="true"]') ??
+      form?.querySelector<HTMLElement>("[data-form-error]");
+    target?.focus();
   }, [request]);
   return { formRef, focusFirstInvalid: () => setRequest((n) => n + 1) };
 }

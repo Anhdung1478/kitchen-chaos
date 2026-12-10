@@ -11,11 +11,14 @@ export const PATHS = {
   settings: "/settings",
 } as const;
 
-const KNOWN_PATHS: ReadonlySet<string> = new Set(Object.values(PATHS));
+/** Where a player may be sent after logging in: the guest screens are not (a pointless hop). */
+const KNOWN_PATHS: ReadonlySet<string> = new Set(
+  Object.values(PATHS).filter((p) => p !== PATHS.login && p !== PATHS.register),
+);
 
 /**
  * The `next` parameter of `/login?next=...` is attacker-controlled. It is accepted only when it is
- * exactly one of the app's own paths, which also rules out `//host`, `/\host`, absolute URLs and
+ * exactly one of the app's own paths (other than login and register), which also rules out `//host`, `/\host`, absolute URLs and
  * anything with a scheme. Anything else becomes the main menu.
  */
 export function safeNext(raw: string | null | undefined): string {

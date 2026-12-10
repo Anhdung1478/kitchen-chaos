@@ -135,3 +135,83 @@ describe("RegisterScreen", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });
+
+const apiError = (status: number, code: string, headers?: Record<string, string>) =>
+  Response.json({ error: { code, message: "x" } }, { status, ...(headers ? { headers } : {}) });
+
+describe("RegisterScreen server errors and editing", () => {
+  it("shows the wait time of a 429", async () => {
+    fetchMock.mockResolvedValue(apiError(429, "rate_limited", { "retry-after": "45" }));
+    renderRegister();
+    await fillAll();
+    await userEvent.click(screen.getByTestId("register-submit"));
+    const error = await screen.findByTestId("register-error");
+    expect(error).toHaveTextContent(t("error.rate_limited"));
+    expect(error).toHaveTextContent("Try again in 45 s.");
+  });
+
+  it("puts a taken username on the username field, focused and described", async () => {
+    fetchMock.mockResolvedValue(apiError(409, "username_taken"));
+    renderRegister();
+    await fillAll();
+    await userEvent.click(screen.getByTestId("register-submit"));
+    const input = screen.getByTestId("register-username");
+    expect(await screen.findByTestId("register-username-error")).toHaveTextContent(
+      t("error.username_taken"),
+    );
+    await waitFor(() => expect(input).toHaveFocus());
+    expect(input).toHaveAccessibleDescription(expect.stringContaining(t("error.username_taken")));
+    expect(screen.queryByTestId("register-error")).not.toBeInTheDocument();
+  });
+
+  it("shows the generic message for an unknown error code and focuses the form error", async () => {
+    fetchMock.mockResolvedValue(apiError(500, "something_new"));
+    renderRegister();
+    await fillAll();
+    await userEvent.click(screen.getByTestId("register-submit"));
+    const error = await screen.findByTestId("register-error");
+    expect(error).toHaveTextContent(t("error.unknown"));
+    await waitFor(() => expect(error).toHaveFocus());
+  });
+
+  it("re-checks a field error when the field is edited", async () => {
+    renderRegister();
+    await userEvent.type(screen.getByTestId("register-username"), "ab");
+    await userEvent.tab();
+    expect(screen.getByTestId("register-username-error")).toBeInTheDocument();
+    await userEvent.type(screen.getByTestId("register-username"), "c");
+    expect(screen.queryByTestId("register-username-error")).not.toBeInTheDocument();
+    await userEvent.type(screen.getByTestId("register-username"), "!");
+    expect(screen.queryByTestId("register-username-error")).not.toBeInTheDocument();
+  });
+
+  it("re-checks the password error when the username changes", async () => {
+    renderRegister();
+    await userEvent.type(screen.getByTestId("register-username"), "chef_one");
+    await userEvent.type(screen.getByTestId("register-password"), "CHEF_ONE");
+    await userEvent.tab();
+    expect(screen.getByTestId("register-password-error")).toHaveTextContent(
+      t("fieldError.same_as_username"),
+    );
+    await userEvent.type(screen.getByTestId("register-username"), "x");
+    expect(screen.queryByTestId("register-password-error")).not.toBeInTheDocument();
+  });
+
+  it("limits the fields to the shared maximum lengths", () => {
+    renderRegister();
+    expect(screen.getByTestId("register-username")).toHaveAttribute("maxlength", "20");
+    expect(screen.getByTestId("register-email")).toHaveAttribute("maxlength", "254");
+    expect(screen.getByTestId("register-password")).toHaveAttribute("maxlength", "128");
+  });
+
+  it("renders in Vietnamese", () => {
+    useLanguage.getState().setLang("vi");
+    renderRegister();
+    expect(
+      screen.getByRole("heading", { name: createT("vi")("auth.register.title") }),
+    ).toBeInTheDocument();
+    expect(screen.getByTestId("register-submit")).toHaveAccessibleName(
+      createT("vi")("auth.register.submit"),
+    );
+  });
+});

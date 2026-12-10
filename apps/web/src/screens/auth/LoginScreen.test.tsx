@@ -148,3 +148,22 @@ describe("LoginScreen", () => {
     expect(screen.getByTestId("register-submit")).toBeInTheDocument();
   });
 });
+
+describe("LoginScreen focus and language", () => {
+  it("focuses the form error when no field is invalid", async () => {
+    fetchMock.mockResolvedValue(apiError(401, "invalid_credentials"));
+    renderLogin();
+    await fill("chef_one", "wrong-password");
+    await userEvent.click(screen.getByTestId("login-submit"));
+    const error = await screen.findByTestId("login-error");
+    await waitFor(() => expect(error).toHaveFocus());
+  });
+
+  it("renders in Vietnamese", () => {
+    useLanguage.getState().setLang("vi");
+    renderLogin();
+    const vi = createT("vi");
+    expect(screen.getByRole("heading", { name: vi("auth.login.title") })).toBeInTheDocument();
+    expect(screen.getByTestId("login-submit")).toHaveAccessibleName(vi("auth.login.submit"));
+  });
+});
