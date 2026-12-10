@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { oneShotRegistry } from "../engine";
 import type { OneShotName, OneShotSynth, SynthParams } from "../types";
 import type { Voice } from "../voice";
-import { expectSoundRules } from "./sound-rules";
+import { checkGraphRules, expectSoundRules, playSound } from "./sound-rules";
 
 const saved = { ...oneShotRegistry };
 afterEach(() => {
@@ -159,4 +159,111 @@ describe("expectSoundRules", () => {
     }, "everything reaches out"));
   it("fails a synth that ignores params.gain", () =>
     broken((v) => blip(v, { gain: 1 } as SynthParams, { peak: 0.4 }), "gain scaling"));
+});
+
+/**
+ * A full-level note for "serve" (level 1, so p.gain is the level at out): attack 5 ms, back to the floor
+ * 0.1 s after `start` (or never, with `hold`), stopped 0.115 s after `start`.
+ */
+function note(v: Voice, p: SynthParams, start: number, hold = false): void {
+  const t = v.t0 + start;
+  const osc = v.osc("sine", 440);
+  const layer = v.gain(0);
+  osc.connect(layer);
+  layer.connect(v.out);
+  layer.gain.setValueAtTime(0, t);
+  layer.gain.linearRampToValueAtTime(p.gain, t + 0.005);
+  if (!hold) layer.gain.exponentialRampToValueAtTime(0.0001, t + 0.1);
+  v.start(osc, t);
+  v.stop(osc, t + 0.115);
+}
+
+describe("summed peak is time-aware", () => {
+  const limits = { maxNodes: 20, maxSeconds: 0.3 };
+
+  it("passes two sequential full-level notes", async () => {
+    oneShotRegistry.serve = (v, p) => {
+      note(v, p, 0);
+      note(v, p, 0.1);
+    };
+    await expectSoundRules("serve", limits);
+  });
+
+  it("fails the same two notes overlapping by 1 ms", async () => {
+    oneShotRegistry.serve = (v, p) => {
+      note(v, p, 0);
+      note(v, p, 0.099);
+    };
+    await expect(expectSoundRules("serve", limits)).rejects.toThrow('"summed peak"');
+  });
+
+  it("counts a layer whose envelope never returns to the floor as active until its source stops", async () => {
+    oneShotRegistry.serve = (v, p) => {
+      note(v, p, 0, true);
+      note(v, p, 0.11);
+    };
+    await expect(expectSoundRules("serve", limits)).rejects.toThrow('"summed peak"');
+    oneShotRegistry.serve = (v, p) => {
+      note(v, p, 0);
+      note(v, p, 0.11);
+    };
+    await expectSoundRules("serve", limits);
+  });
+
+  it("stays as strict as before for layers that overlap (three at once at 0.4)", async () => {
+    oneShotRegistry.serve = (v, p) => {
+      for (let i = 0; i < 3; i++) note(v, { ...p, gain: p.gain * 0.4 }, 0.02 * i);
+    };
+    await expect(expectSoundRules("serve", limits)).rejects.toThrow('"summed peak"');
+  });
+});
+
+describe("graph rules with an LFO on a param", () => {
+  /** A held layer at `level` with a 0.3 Hz LFO of `depth` on its gain; the LFO's target is `target`. */
+  function lfoSound(level: number, depth: number, target: "layer" | "orphan"): OneShotSynth {
+    return (v, p) => {
+      const osc = v.osc("sine", 440);
+      const layer = v.gain(p.gain * level);
+      osc.connect(layer);
+      layer.connect(v.out);
+      const lfo = v.osc("sine", 0.3);
+      const scale = v.gain(p.gain * depth);
+      lfo.connect(scale);
+      scale.connect(target === "layer" ? layer.gain : v.filter("lowpass", 1000).frequency);
+      for (const src of [osc, lfo]) {
+        v.start(src, v.t0);
+        v.stop(src, v.t0 + 1);
+      }
+    };
+  }
+
+  it("treats an LFO feeding a param of a node that reaches out as reaching out, below 20 Hz", async () => {
+    oneShotRegistry.serve = lfoSound(0.6, 0.3, "layer");
+    checkGraphRules(await playSound("serve"));
+  });
+
+  it("fails an LFO whose param belongs to a node that never reaches out", async () => {
+    oneShotRegistry.serve = lfoSound(0.6, 0.3, "orphan");
+    const s = await playSound("serve");
+    expect(() => checkGraphRules(s)).toThrow('"everything reaches out"');
+  });
+
+  it("adds the modulation depth to the layer's level in the summed peak", async () => {
+    oneShotRegistry.serve = lfoSound(0.8, 0.3, "layer");
+    const s = await playSound("serve");
+    expect(() => checkGraphRules(s)).toThrow('"summed peak"');
+  });
+
+  it("still fails a sub-audio oscillator that is heard directly", async () => {
+    oneShotRegistry.serve = (v, p) => {
+      const osc = v.osc("sine", 5);
+      const layer = v.gain(p.gain * 0.5);
+      osc.connect(layer);
+      layer.connect(v.out);
+      v.start(osc, v.t0);
+      v.stop(osc, v.t0 + 0.1);
+    };
+    const s = await playSound("serve");
+    expect(() => checkGraphRules(s)).toThrow('"frequency range"');
+  });
 });

@@ -9,18 +9,16 @@ const BRIGHT_LOWPASS_HZ = 8000;
 const STOP_TAIL_S = 0.015;
 
 /**
- * Mix scales. The recipes' relative balances are kept as written; a recipe whose layers, summed at their
- * peaks, would pass 1.0 at `out` is scaled down as a whole so that the sum stays under 1.0 at gain 1.
- * Each comment gives the summed relative peak and the result at the sound's level.
+ * Mix scales, only where layers that truly overlap would pass 1.0 at `out` at the table level (the
+ * time-aware "summed peak" rule). The recipe's relative balance is kept; the whole sound is scaled by
+ * the least factor that fits. Each comment gives the overlap, its relative sum and the result.
  */
-/** chopDone: chime 1 + 1, chop 0.6 x 1.75 = 3.05; x 0.5 x 0.65 = 0.991. */
-const CHOP_DONE_MIX = 0.65;
-/** cookDone: 1 + 1 + 0.2 = 2.2; x 0.6 x 0.75 = 0.99. */
-const COOK_DONE_MIX = 0.75;
-/** burnWarning: 3 x (1 + 0.2) = 3.6; x 0.55 x 0.5 = 0.99. */
-const BURN_WARNING_MIX = 0.5;
-/** fireStart: 1 + 0.7 + the loudest crackle tick (at most 0.55 x 1.6 = 0.88) = 2.58; x 0.55 x 0.7 = 0.993. */
-const FIRE_START_MIX = 0.7;
+/** chopDone: at 70 ms the G5 tail, the C6 attack and the chop thunk (0.6) overlap: 2.6 x 0.5 = 1.3; x 0.769 = 0.9997. */
+const CHOP_DONE_MIX = 0.769;
+/** cookDone: at 80 ms the bloop tail, the bell and its partial overlap: 2.2 x 0.6 = 1.32; x 0.757 = 0.9992. */
+const COOK_DONE_MIX = 0.757;
+/** fireStart: at 200 ms the whoomp and the loudest possible crackle (0.88) overlap: 1.88 x 0.55 = 1.034; x 0.967 = 0.9999. */
+const FIRE_START_MIX = 0.967;
 
 /** One fire crackle tick: white noise 4–12 ms through a bandpass `j(1800,.5)` Hz, Q 1.5, peak `j(0.55,.6)`. */
 interface CrackleTick {
@@ -125,7 +123,7 @@ const washDone: OneShotSynth = (v, p) => {
 
 /** Three alert beeps at 0, 140 and 280 ms, each 4% higher, with an octave overtone at 0.2. */
 const burnWarning: OneShotSynth = (v, p) => {
-  const peak = p.gain * BURN_WARNING_MIX;
+  const peak = p.gain;
   for (let i = 0; i < 3; i++) {
     const f = 880 * Math.pow(1.04, i) * p.pitch;
     const beep = { type: "sine", at: 0.14 * i, attackMs: 4, decayMs: 66 } as const;

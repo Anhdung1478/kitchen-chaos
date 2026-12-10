@@ -2,10 +2,10 @@ import { describe, expect, it } from "vitest";
 import type { OneShotName } from "../types";
 import { FakeBiquadFilterNode, FakeBufferSourceNode } from "../testing/fake-audio-context";
 import {
+  checkSummedPeak,
   expectSoundRules,
   frequencyLog,
   layerOfSource,
-  layersOf,
   noiseSourcesOf,
   oscillatorsOf,
   peakOf,
@@ -35,13 +35,9 @@ describe.each(SOUNDS)("%s", (name, seconds, nodeCount) => {
     await expectSoundRules(name, { nodes: nodeCount, maxSeconds: seconds + 0.03 });
   });
 
-  it("keeps the summed layer peaks at or under 1 at the random extremes", async () => {
-    for (const random of [() => 0, () => 0.999999]) {
-      const s = await playSound(name, { random });
-      // Every layer of these recipes feeds out directly, so the summed peak is the sum of layer peaks.
-      for (const layer of layersOf(s)) expect(layer.connections).toEqual([s.out]);
-      expect(layersOf(s).reduce((sum, l) => sum + peakOf(l), 0)).toBeLessThanOrEqual(1);
-    }
+  it("keeps the time-aware summed peak at or under 1 at the random extremes", async () => {
+    for (const random of [() => 0, () => 0.999999])
+      checkSummedPeak(await playSound(name, { random }));
   });
 
   it("starts noise sources at a random offset in [0, 1.5]", async () => {

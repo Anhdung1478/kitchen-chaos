@@ -8,6 +8,7 @@ import {
   FakeGainNode,
   FakeNode,
   FakeOscillatorNode,
+  FakeParam,
   FakeSourceNode,
   type AutomationEvent,
   type FakeAudioContext,
@@ -101,16 +102,16 @@ export async function playSound(
   };
 }
 
-export const sourcesOf = (s: PlayedSound): FakeSourceNode[] =>
+export const sourcesOf = (s: Pick<PlayedSound, "nodes">): FakeSourceNode[] =>
   s.nodes.filter((n): n is FakeSourceNode => n instanceof FakeSourceNode);
-export const oscillatorsOf = (s: PlayedSound): FakeOscillatorNode[] =>
+export const oscillatorsOf = (s: Pick<PlayedSound, "nodes">): FakeOscillatorNode[] =>
   s.nodes.filter((n): n is FakeOscillatorNode => n instanceof FakeOscillatorNode);
-export const noiseSourcesOf = (s: PlayedSound): FakeBufferSourceNode[] =>
+export const noiseSourcesOf = (s: Pick<PlayedSound, "nodes">): FakeBufferSourceNode[] =>
   s.nodes.filter((n): n is FakeBufferSourceNode => n instanceof FakeBufferSourceNode);
-export const filtersOf = (s: PlayedSound): FakeBiquadFilterNode[] =>
+export const filtersOf = (s: Pick<PlayedSound, "nodes">): FakeBiquadFilterNode[] =>
   s.nodes.filter((n): n is FakeBiquadFilterNode => n instanceof FakeBiquadFilterNode);
 /** The gain nodes the synth made with `voice.gain()` (created after the engine called the synth). */
-export const layersOf = (s: PlayedSound): FakeGainNode[] =>
+export const layersOf = (s: Pick<PlayedSound, "synthNodes">): FakeGainNode[] =>
   s.synthNodes.filter((n): n is FakeGainNode => n instanceof FakeGainNode);
 
 /** The first gain with automation downstream of `node` (its layer). */
@@ -134,7 +135,7 @@ export function peakOf(layer: FakeGainNode): number {
  * event of every param, and for sources the start time, stop time and noise offset. Two plays with the
  * same seed must give equal logs.
  */
-export function soundEventLog(s: PlayedSound): unknown[] {
+export function soundEventLog(s: Pick<PlayedSound, "nodes">): unknown[] {
   return s.nodes.map((n) => ({
     kind: n.kind,
     frequency:
@@ -157,7 +158,7 @@ const FLOOR = 0.0001;
 const hasValue = (e: AutomationEvent): e is Extract<AutomationEvent, { value: number }> =>
   "value" in e;
 
-function checkAnchoring(s: PlayedSound): void {
+function checkAnchoring(s: SoundGraph): void {
   for (const node of s.nodes) {
     for (const param of node.params()) {
       const ev = param.events;
@@ -235,7 +236,7 @@ function checkSources(s: PlayedSound, maxSeconds: number): void {
   );
 }
 
-function checkTimes(s: PlayedSound): void {
+function checkTimes(s: SoundGraph): void {
   for (const node of s.nodes) {
     for (const param of node.params()) {
       for (const e of param.events) {
@@ -249,51 +250,203 @@ function checkTimes(s: PlayedSound): void {
   }
 }
 
-function checkFrequencies(s: PlayedSound): void {
+function checkFrequencies(s: SoundGraph): void {
   for (const n of s.nodes) {
     if (!(n instanceof FakeOscillatorNode || n instanceof FakeBiquadFilterNode)) continue;
     const values = [n.frequency.value, ...n.frequency.events.filter(hasValue).map((e) => e.value)];
+    // An LFO (an oscillator that only drives params) runs below the audio range: it must be positive.
+    const low = isModulator(n, s.out) ? Number.MIN_VALUE : 20;
     for (const f of values)
-      rule("frequency range", f >= 20 && f <= 20000, `${f} Hz on a ${n.kind}`);
+      rule("frequency range", f >= low && f <= 20000, `${f} Hz on a ${n.kind}`);
   }
 }
 
-/** Every path from `node` to `out`, as the product of the gains along it (filters and sources count 1). */
-function pathLevels(node: FakeNode, out: FakeNode, seen: Set<FakeNode>): number[] {
-  if (node === out) return [1];
+/** The parts of a played sound the graph rules read (a loop's graph can be described the same way). */
+export type SoundGraph = Pick<
+  PlayedSound,
+  "nodes" | "synthNodes" | "out" | "outAssignmentsAtStart" | "t0"
+>;
+
+/** When a gain is sounding, as a half-open interval [from, to) in seconds. */
+interface Span {
+  from: number;
+  to: number;
+}
+
+const ALWAYS: Span = { from: -Infinity, to: Infinity };
+
+/**
+ * When an automated gain is active: from the start of the ramp that leads to its first value above the
+ * floor (or that event's own time if it is a "set" or a setTarget) until the first set or ramp at or below
+ * the floor after its last value above it; Infinity if its envelope never returns to the floor. A gain
+ * that never rises above the floor counts as active throughout (at its tiny peak).
+ */
+export function activeSpan(param: FakeParam): Span {
+  const ev = param.events.filter(hasValue);
+  const first = ev.findIndex((e) => e.value > FLOOR);
+  if (first < 0) return ALWAYS;
+  const rise = ev[first] as (typeof ev)[number];
+  const before = ev[first - 1];
+  const isRamp =
+    rise.type === "linearRampToValueAtTime" || rise.type === "exponentialRampToValueAtTime";
+  const from = isRamp && before ? before.time : rise.time;
+  let last = first;
+  ev.forEach((e, i) => {
+    if (e.value > FLOOR) last = i;
+  });
+  const back = ev.slice(last + 1).find((e) => e.value <= FLOOR && e.type !== "setTargetAtTime");
+  return { from, to: back ? back.time : Infinity };
+}
+
+/** The params of `nodes`, mapped to the node that owns each. */
+function paramOwners(nodes: readonly FakeNode[]): Map<FakeParam, FakeNode> {
+  const owners = new Map<FakeParam, FakeNode>();
+  for (const node of nodes) for (const param of node.params()) owners.set(param, node);
+  return owners;
+}
+
+/**
+ * How far modulators can push each param above its own value: the sum, over the nodes connected to the
+ * param, of their gain (a gain node fed by a unit-amplitude oscillator, the LFO pattern) or 1.
+ */
+function modulationDepths(nodes: readonly FakeNode[]): Map<FakeParam, number> {
+  const depths = new Map<FakeParam, number>();
+  for (const node of nodes) {
+    for (const c of node.connections) {
+      if (!(c instanceof FakeParam)) continue;
+      const depth =
+        node instanceof FakeGainNode
+          ? Math.abs(node.gain.events.length > 0 ? peakOf(node) : node.gain.value)
+          : 1;
+      depths.set(c, (depths.get(c) ?? 0) + depth);
+    }
+  }
+  return depths;
+}
+
+/** A source-to-out path: the product of the gains along it and when all of them are active. */
+interface PathLevel extends Span {
+  level: number;
+}
+
+/**
+ * Every path from `node` to `out`: the product of the gains along it (an automated gain counts its peak,
+ * a fixed gain its value, each plus any modulation depth on it; filters and sources count 1) and the
+ * intersection of the active spans of its automated gains.
+ */
+function pathLevels(
+  node: FakeNode,
+  out: FakeNode,
+  seen: Set<FakeNode>,
+  depths: ReadonlyMap<FakeParam, number> = new Map(),
+): PathLevel[] {
+  if (node === out) return [{ level: 1, ...ALWAYS }];
   if (seen.has(node)) return [];
   seen.add(node);
-  const own =
-    node instanceof FakeGainNode
-      ? node.gain.events.length > 0
-        ? peakOf(node)
-        : node.gain.value
-      : 1;
-  const levels: number[] = [];
+  let own = 1;
+  let span = ALWAYS;
+  if (node instanceof FakeGainNode) {
+    const automated = node.gain.events.length > 0;
+    own = (automated ? peakOf(node) : node.gain.value) + (depths.get(node.gain) ?? 0);
+    if (automated) span = activeSpan(node.gain);
+  }
+  const levels: PathLevel[] = [];
   for (const c of node.connections) {
-    if (c instanceof FakeNode) for (const l of pathLevels(c, out, seen)) levels.push(l * own);
+    if (!(c instanceof FakeNode)) continue;
+    for (const l of pathLevels(c, out, seen, depths)) {
+      levels.push({
+        level: l.level * own,
+        from: Math.max(l.from, span.from),
+        to: Math.min(l.to, span.to),
+      });
+    }
   }
   seen.delete(node);
   return levels;
 }
 
-function checkLevels(s: PlayedSound): void {
+/** True if `node` is `out`, feeds a node that reaches it, or feeds a param of a node that reaches it. */
+function reachesOut(
+  node: FakeNode,
+  out: FakeNode,
+  owners: ReadonlyMap<FakeParam, FakeNode>,
+  seen: Set<FakeNode> = new Set(),
+): boolean {
+  if (node === out) return true;
+  if (seen.has(node)) return false;
+  seen.add(node);
+  return node.connections.some((c) => {
+    const next = c instanceof FakeNode ? c : owners.get(c);
+    return next !== undefined && reachesOut(next, out, owners, seen);
+  });
+}
+
+/** Oscillators with no audio path to `out` that only drive params (LFOs). */
+function isModulator(node: FakeNode, out: FakeNode): boolean {
+  return node instanceof FakeOscillatorNode && pathLevels(node, out, new Set()).length === 0;
+}
+
+/**
+ * The "summed peak" rule, time-aware: at no instant does the sum of the levels of the source-to-out
+ * paths active at that instant exceed 1.0. A path is active while every automated gain on it is (see
+ * `activeSpan`), and never after its source's stop time. Notes that never overlap are not added.
+ */
+export function checkSummedPeak(s: SoundGraph): void {
+  const depths = modulationDepths(s.nodes);
+  const spans: PathLevel[] = [];
+  for (const src of s.nodes) {
+    if (!(src instanceof FakeSourceNode)) continue;
+    const stop = src.stoppedAt ?? Infinity;
+    for (const l of pathLevels(src, s.out, new Set(), depths)) {
+      const span = { ...l, to: Math.min(l.to, stop) };
+      if (span.from < span.to) spans.push(span);
+    }
+  }
+  let worst = 0;
+  let worstAt = 0;
+  for (const { from: t } of spans) {
+    let sum = 0;
+    for (const b of spans) if (b.from <= t && t < b.to) sum += b.level;
+    if (sum > worst) {
+      worst = sum;
+      worstAt = t;
+    }
+  }
+  rule(
+    "summed peak",
+    worst <= 1 + 1e-9,
+    `paths active together sum to ${worst} at out (at ${worstAt.toFixed(4)} s)`,
+  );
+}
+
+function checkLevels(s: SoundGraph): void {
   const out = s.out;
   rule(
     "out untouched",
     out.gain.events.length === 0 && out.gain.assignments.length === s.outAssignmentsAtStart,
     "the voice's out.gain was automated or assigned after the voice was created",
   );
+  const owners = paramOwners(s.nodes);
   for (const node of s.synthNodes) {
     rule(
       "everything reaches out",
-      pathLevels(node, out, new Set()).length > 0,
+      reachesOut(node, out, owners),
       `a ${node.kind} node never reaches the voice's out`,
     );
   }
-  let sum = 0;
-  for (const src of sourcesOf(s)) for (const l of pathLevels(src, out, new Set())) sum += l;
-  rule("summed peak", sum <= 1 + 1e-9, `source paths sum to ${sum} at out`);
+  checkSummedPeak(s);
+}
+
+/**
+ * The graph rules that do not depend on a one-shot's ending, for any sound graph (a loop's too): "anchored
+ * ramps", "positive exponential endpoints", "nothing in the past" (params), "frequency range", "out
+ * untouched", "everything reaches out" and the time-aware "summed peak".
+ */
+export function checkGraphRules(s: SoundGraph): void {
+  checkAnchoring(s);
+  checkTimes(s);
+  checkFrequencies(s);
+  checkLevels(s);
 }
 
 /** `nodes` pins the exact node count (voice set-up included); `maxNodes` only bounds it. */
@@ -319,7 +472,7 @@ export function frequencyLog(s: PlayedSound): number[] {
  *   previous event), exponential ramps start from and end at >= 0.0001, every source is started and
  *   stopped at a finite time not before its layer's envelope ends and no later than `maxSeconds`
  *   after the start, nothing scheduled before the voice's start, frequencies within 20 Hz to 20 kHz,
- *   `nodes` exactly (or at most `maxNodes`) nodes, no automation or assignment of `out.gain` after the synth starts, every synth node reaches `out`, and the level summed over all source-to-out paths (gains multiplied along a path) at most 1.0.
+ *   `nodes` exactly (or at most `maxNodes`) nodes, no automation or assignment of `out.gain` after the synth starts, every synth node reaches `out` (directly or by modulating a param of a node that does), and at no instant do the levels of the source-to-out paths active at that instant (gains multiplied along a path) sum above 1.0 (see `checkSummedPeak`).
  * - random 0 and ~1 at pitch 0.5 and 2: frequencies stay within 20 Hz to 20 kHz.
  * - gain 0.5 and 0: every layer's peak is half of the gain 1 peak, and at gain 0 no layer exceeds 0.0001.
  */
