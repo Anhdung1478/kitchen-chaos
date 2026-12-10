@@ -329,6 +329,62 @@ describe("loadLevel: validation", () => {
       2,
       /override 0 at \(4,9\).*outside the grid/,
     ],
+    ["empty first row", () => withGrid(LEVEL_OPEN, ["", ""]), 2, /row 0 is empty/],
+    [
+      "override with a fractional x",
+      () => withExtra(LEVEL_KITCHEN, "2", [{ x: 4.5, y: 3, symbol: "B" }]),
+      2,
+      /override 0 at \(4\.5,3\).*outside the grid/,
+    ],
+    [
+      "override with a fractional y",
+      () => withExtra(LEVEL_KITCHEN, "2", [{ x: 4, y: 3.5, symbol: "B" }]),
+      2,
+      /override 0 at \(4,3\.5\).*outside the grid/,
+    ],
+    [
+      "override with a negative x",
+      () => withExtra(LEVEL_KITCHEN, "2", [{ x: -1, y: 3, symbol: "B" }]),
+      2,
+      /override 0 at \(-1,3\).*outside the grid/,
+    ],
+    [
+      "override on the extinguisher counter X",
+      () => withExtra(LEVEL_KITCHEN, "2", [{ x: 5, y: 7, symbol: "B" }]),
+      2,
+      /override 0 at \(5,7\).*target is "X"/,
+    ],
+    [
+      "override with a spawn digit",
+      () => withExtra(LEVEL_KITCHEN, "2", [{ x: 4, y: 3, symbol: "1" }]),
+      2,
+      /replacement "1" is not a station symbol/,
+    ],
+    [
+      "override with floor",
+      () => withExtra(LEVEL_KITCHEN, "2", [{ x: 4, y: 3, symbol: "." }]),
+      2,
+      /replacement "\." is not a station symbol/,
+    ],
+    [
+      "ragged rows together with an out-of-bounds override (shape is reported first)",
+      () =>
+        withExtra(
+          withGrid(LEVEL_OPEN, [
+            "#######",
+            "#.....#",
+            "#.1.2.#",
+            "#..C.#",
+            "#.3.4.#",
+            "#.....#",
+            "#######",
+          ]),
+          "2",
+          [{ x: 6, y: 3, symbol: "B" }],
+        ),
+      2,
+      /row 3 has length 6, expected 7/,
+    ],
     [
       "gangplank without the mechanic",
       () => withLevel(LEVEL_WATER, { environment: [] }),
@@ -359,6 +415,25 @@ describe("loadLevel: validation", () => {
     expect(() => loadLevel(LEVEL_KITCHEN, 2)).toThrow(
       /station type "board" of "B" at \(1,3\) is not defined/,
     );
+  });
+});
+
+describe("loadLevel: dynamic tiles", () => {
+  it("lists every gangplank row by row, then column by column", () => {
+    const def = withGrid(LEVEL_WATER, [
+      "#########",
+      "#X.=~=.U#",
+      "#1..=..2#",
+      "#3..~.B4#",
+      "#kC=~..P#",
+      "#########",
+    ]);
+    expect(loadLevel(def, 2).dynamicTiles).toEqual([
+      { pos: { x: 3, y: 1 }, mechanic: "gangplank" },
+      { pos: { x: 5, y: 1 }, mechanic: "gangplank" },
+      { pos: { x: 4, y: 2 }, mechanic: "gangplank" },
+      { pos: { x: 3, y: 4 }, mechanic: "gangplank" },
+    ]);
   });
 });
 

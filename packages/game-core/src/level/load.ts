@@ -27,12 +27,10 @@ function isStationSymbol(def: LevelDef, ch: string): boolean {
   return r.kind === "crate" || (r.kind === "def" && r.def.kind === "station");
 }
 
+type Fail = (reason: string) => never;
+
 /** Step 1 of contracts §2.2: copy the grid and apply the profile's overrides in list order. */
-function applyOverrides(
-  def: LevelDef,
-  playerCount: 2 | 3 | 4,
-  fail: (m: string) => never,
-): string[] {
+function applyOverrides(def: LevelDef, playerCount: 2 | 3 | 4, fail: Fail): string[] {
   const rows = [...def.grid];
   const seen = new Set<string>();
   const profile = def.profiles[String(playerCount) as "2" | "3" | "4"];
@@ -55,7 +53,7 @@ function applyOverrides(
       );
     }
     seen.add(key);
-    const current = (row ?? "").charAt(x);
+    const current = row.charAt(x);
     if (current !== "C") {
       fail(
         `${where}: target is "${current}" (rule: an override may only replace a plain counter "C")`,
@@ -66,7 +64,7 @@ function applyOverrides(
         `${where}: replacement "${symbol}" is not a station symbol or a crate letter (rule: override symbol must be a station or crate)`,
       );
     }
-    rows[y] = (row ?? "").slice(0, x) + symbol + (row ?? "").slice(x + 1);
+    rows[y] = row.slice(0, x) + symbol + row.slice(x + 1);
   });
   return rows;
 }
@@ -79,14 +77,15 @@ function stationTypeOf(r: Resolved): StationType | null {
 
 /** Pure. Applies the profile's extraStations for playerCount, then parses as in contracts §2.2. */
 export function loadLevel(def: LevelDef, playerCount: 2 | 3 | 4): LevelRuntime {
-  const fail = (reason: string): never => {
+  const fail: Fail = (reason) => {
     throw new Error(`loadLevel(${def.id}): ${reason}`);
   };
 
   // Shape: at least one row, all rows the same length.
   const first = def.grid[0];
-  if (first === undefined || first.length === 0) fail("grid has no rows (rule: at least one row)");
-  const width = first?.length ?? 0;
+  if (first === undefined) fail("grid has no rows (rule: at least one row)");
+  if (first.length === 0) fail("row 0 is empty (rule: rows must not be empty)");
+  const width = first.length;
   def.grid.forEach((row, y) => {
     if (row.length !== width) {
       fail(`row ${y} has length ${row.length}, expected ${width} (rule: all rows the same length)`);

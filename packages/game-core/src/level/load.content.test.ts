@@ -1,6 +1,7 @@
 import { listLevels } from "@kc/game-content";
 import { describe, expect, it } from "vitest";
 import { parseGrid } from "../../../game-content/src/test-support/grid";
+import { isSolid } from "../physics";
 import { loadLevel } from "./load";
 
 // Real content, no fixtures: the station ids must match the content package's own parser.
@@ -35,6 +36,44 @@ describe("loadLevel on the real levels", () => {
       expect(level.height).toBe(parsed.height);
     });
 
+    it.each(COUNTS)("builds consistent tiles, ids, world and equipment at %i players", (n) => {
+      const level = loadLevel(def, n);
+      const parsed = parseGrid(def, n);
+      const startsExtended = def.environment.find((m) => m.id === "gangplank")?.startsExtended;
+      const stationTiles = new Set(parsed.stations.map((s) => `${s.x},${s.y}`));
+      let nonZero = 0;
+      for (const s of level.stations) {
+        expect(level.stationIdAt[s.y * level.width + s.x]).toBe(s.id);
+      }
+      for (let y = 0; y < level.height; y++) {
+        for (let x = 0; x < level.width; x++) {
+          const ch = parsed.at(x, y);
+          const expectedTile =
+            ch === "#" ? "wall" : ch === "~" ? "water" : ch === "=" ? "gangplank" : "floor";
+          expect(level.tiles[y * level.width + x], `tile (${x},${y})`).toBe(expectedTile);
+          const isStation = stationTiles.has(`${x},${y}`);
+          expect(level.stationIdAt[y * level.width + x] !== 0, `station (${x},${y})`).toBe(
+            isStation,
+          );
+          if (isStation) nonZero++;
+          const solid =
+            ch === "#" || ch === "~" || isStation || (ch === "=" && startsExtended === false);
+          expect(isSolid(level.world, x, y), `solid (${x},${y})`).toBe(solid);
+        }
+      }
+      expect(level.stationIdAt.filter((id) => id !== 0)).toHaveLength(level.stations.length);
+      expect(nonZero).toBe(level.stations.length);
+      const equipment = parsed.stations.flatMap((s) =>
+        s.cookware !== null
+          ? [{ stationId: s.id, def: s.cookware }]
+          : s.extinguisher
+            ? [{ stationId: s.id, def: "extinguisher" }]
+            : [],
+      );
+      expect(level.initialEquipment).toEqual(equipment);
+      expect(level.initialEquipment.length).toBeGreaterThan(0);
+    });
+
     it("has the same station ids and positions at 2, 3 and 4 players", () => {
       const [a, b, c] = COUNTS.map((n) =>
         brief(loadLevel(def, n).stations.map((s) => ({ ...s, type: "" }))),
@@ -66,4 +105,108 @@ describe("real level station ids pinned by hand", () => {
     ]);
     expect(level.initialEquipment).toEqual([{ stationId: 2, def: "pot" }]);
   });
+});
+
+describe("starter-kitchen ids pinned by hand", () => {
+  const def = levels.find((l) => l.id === "starter-kitchen");
+  if (def === undefined) throw new Error("starter-kitchen missing");
+  // Rows 1..8 of the grid, scanned top to bottom, left to right:
+  // y1 ids 1-12, y2 13-14, y3 15-16, y4 17-22, y5 23-28, y6 29-30, y7 31-32, y8 33-44.
+  const expected: [number, string, number, number][] = [
+    [1, "C", 1, 1],
+    [2, "b", 2, 1],
+    [3, "k", 3, 1],
+    [4, "u", 4, 1],
+    [5, "C", 5, 1],
+    [6, "O", 6, 1],
+    [7, "O", 7, 1],
+    [8, "C", 8, 1],
+    [9, "r", 9, 1],
+    [10, "e", 10, 1],
+    [11, "o", 11, 1],
+    [12, "C", 12, 1],
+    [13, "C", 1, 2],
+    [14, "C", 12, 2],
+    [15, "c", 1, 3],
+    [16, "U", 12, 3],
+    [17, "B", 1, 4],
+    [18, "C", 5, 4],
+    [19, "C", 6, 4],
+    [20, "C", 7, 4],
+    [21, "C", 8, 4],
+    [22, "F", 12, 4],
+    [23, "B", 1, 5],
+    [24, "C", 5, 5],
+    [25, "C", 6, 5],
+    [26, "C", 7, 5],
+    [27, "C", 8, 5],
+    [28, "G", 12, 5],
+    [29, "C", 1, 6],
+    [30, "G", 12, 6],
+    [31, "T", 1, 7],
+    [32, "C", 12, 7],
+    [33, "C", 1, 8],
+    [34, "P", 2, 8],
+    [35, "C", 3, 8],
+    [36, "K", 4, 8],
+    [37, "C", 5, 8],
+    [38, "D", 6, 8],
+    [39, "C", 7, 8],
+    [40, "X", 8, 8],
+    [41, "C", 9, 8],
+    [42, "C", 10, 8],
+    [43, "C", 11, 8],
+    [44, "C", 12, 8],
+  ];
+
+  it("2 players: 44 stations, no overrides", () => {
+    const level = loadLevel(def, 2);
+    expect(level.stations.map((s) => [s.id, s.symbol, s.x, s.y])).toEqual(expected);
+    expect(level.initialEquipment).toEqual([
+      { stationId: 16, def: "pot" },
+      { stationId: 22, def: "pan" },
+      { stationId: 40, def: "extinguisher" },
+    ]);
+  });
+
+  it("4 players: same ids and positions, counters 18 and 27 become B and G", () => {
+    const level = loadLevel(def, 4);
+    const withOverrides = expected.map(([id, symbol, x, y]) => [
+      id,
+      id === 18 ? "B" : id === 27 ? "G" : symbol,
+      x,
+      y,
+    ]);
+    expect(level.stations.map((s) => [s.id, s.symbol, s.x, s.y])).toEqual(withOverrides);
+    expect(level.stations[17]?.type).toBe("board");
+    expect(level.stations[26]?.type).toBe("grill");
+  });
+});
+
+describe("floating-restaurant tiles", () => {
+  const def = levels.find((l) => l.id === "floating-restaurant");
+  if (def === undefined) throw new Error("floating-restaurant missing");
+
+  it.each(COUNTS)(
+    "has one gangplank at (8,5) and water at x=8 on rows 1,3,6,8 at %i players",
+    (n) => {
+      const level = loadLevel(def, n);
+      const at = (x: number, y: number): string | undefined => level.tiles[y * level.width + x];
+      expect(level.dynamicTiles).toEqual([{ pos: { x: 8, y: 5 }, mechanic: "gangplank" }]);
+      expect(at(8, 5)).toBe("gangplank");
+      expect(level.tiles.filter((t) => t === "gangplank")).toHaveLength(1);
+      const water = [];
+      for (let y = 0; y < level.height; y++) {
+        for (let x = 0; x < level.width; x++) if (at(x, y) === "water") water.push([x, y]);
+      }
+      expect(water).toEqual([
+        [8, 1],
+        [8, 3],
+        [8, 6],
+        [8, 8],
+      ]);
+      expect(isSolid(level.world, 8, 5)).toBe(false);
+      expect(isSolid(level.world, 8, 6)).toBe(true);
+    },
+  );
 });
