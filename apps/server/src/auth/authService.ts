@@ -1,6 +1,7 @@
 import {
   LoginRequestSchema,
   normalizeEmail,
+  RegisterRequestSchema,
   type LoginRequest,
   type RegisterRequest,
   type UserDto,
@@ -51,7 +52,9 @@ function errorCode(error: unknown): string | undefined {
   return typeof error.code === "string" && /^P\d{4}$/.test(error.code) ? error.code : undefined;
 }
 
-const INVALID_CREDENTIALS: LoginResult = { ok: false, code: "invalid_credentials" };
+function invalidCredentials(): LoginResult {
+  return { ok: false, code: "invalid_credentials" };
+}
 
 type TakenFields = Extract<RegisterResult, { fields: unknown }>["fields"];
 
@@ -60,6 +63,10 @@ type TakenFields = Extract<RegisterResult, { fields: unknown }>["fields"];
  * account exists: an unknown identifier runs one dummy Argon2 verify like a wrong password does, and
  * both consume the same limits. Login limits are keyed by the normalised identifier (not the account),
  * so a lock-out reached through one identifier cannot show which other identifier is the same account.
+ * The per-IP login limit counts failures only: a success gives its reserved IP slot back.
+ *
+ * Accepted limitation: anyone can keep a known identifier locked by spending its attempts. Keys per
+ * identifier limit the damage: locking the username leaves the e-mail path open, and the reverse.
  */
 export class AuthService {
   readonly limiters: readonly SlidingWindowLimiter[];
@@ -92,8 +99,10 @@ export class AuthService {
     void deps.passwords.dummyVerify("");
   }
 
-  /** `input` must come from `RegisterRequestSchema`. */
+  /** `input` must come from `RegisterRequestSchema`; it is checked again before anything else. */
   async register(input: RegisterRequest, ip: string): Promise<RegisterResult> {
+    const parsed = RegisterRequestSchema.safeParse(input);
+    if (!parsed.success) throw new TypeError("AuthService.register: the input was not validated");
     if (!this.registrationsPerIp.tryConsume(ip)) {
       return {
         ok: false,
@@ -101,14 +110,14 @@ export class AuthService {
         retryAfterMs: this.registrationsPerIp.retryAfterMs(ip),
       };
     }
-    const username = input.username;
+    const username = parsed.data.username;
     const usernameLower = username.toLowerCase();
-    const email = normalizeEmail(input.email);
+    const email = normalizeEmail(parsed.data.email);
 
     const taken = await this.findTaken(usernameLower, email);
     if (taken !== null) return taken;
 
-    const passwordHash = await this.passwords.hash(input.password);
+    const passwordHash = await this.passwords.hash(parsed.data.password);
     try {
       const user = await this.prisma.$transaction(async (tx) => {
         const created = await tx.user.create({
@@ -132,14 +141,15 @@ export class AuthService {
     }
   }
 
-  /** `input` must come from `LoginRequestSchema`. */
+  /** `input` must come from `LoginRequestSchema`; it is checked again before anything else. */
   async login(input: LoginRequest, ip: string): Promise<LoginResult> {
     const parsed = LoginRequestSchema.safeParse(input);
     if (!parsed.success) throw new TypeError("AuthService.login: the input was not validated");
     const identifier = normalizeIdentifier(parsed.data.identifier);
     const password = parsed.data.password;
 
-    // Reserve the attempt before any await, so concurrent attempts cannot all pass the check.
+    // Check and reserve in one synchronous step. Nothing may `await` between the limit check and
+    // the consume, or concurrent attempts could all pass the check before any of them is counted.
     if (this.loginsPerAccount.isLimited(identifier) || this.loginsPerIp.isLimited(ip)) {
       return {
         ok: false,
@@ -156,13 +166,16 @@ export class AuthService {
     const user = await this.findForLogin(identifier);
     if (user === null) {
       await this.passwords.dummyVerify(password);
-      return INVALID_CREDENTIALS;
+      return invalidCredentials();
     }
     const verified = await this.passwords.verify(user.passwordHash, password);
     // Every account has a profile; one without cannot log in (as in SessionService.resolve).
-    if (!verified || user.profile === null) return INVALID_CREDENTIALS;
+    if (!verified || user.profile === null) return invalidCredentials();
 
+    // The account key is cleared; the IP gets back the slot this attempt reserved, so the IP limit
+    // counts failures only. A thrown hasher or database error above keeps both slots (fail closed).
     this.loginsPerAccount.reset(identifier);
+    this.loginsPerIp.release(ip);
     return {
       ok: true,
       user: {

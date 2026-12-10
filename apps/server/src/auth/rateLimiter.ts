@@ -6,14 +6,19 @@ export interface SlidingWindowLimiterOptions {
   windowMs: number;
   clock: Clock;
   /**
-   * The most keys stored at once (default: no cap). When full, a key that is not stored is treated
-   * as limited: `isLimited` is true, `tryConsume` refuses, `record` drops the event and
-   * `retryAfterMs` is `windowMs`. Stored keys are never evicted; expired ones leave at `prune()`.
+   * The most keys stored at once (default: no cap). When a new key arrives and the limiter is full:
+   * (a) expired keys are dropped, at most once per second; (b) if still full, the oldest stored key
+   * that is not limited is evicted; (c) only when every stored key is limited is the new key refused
+   * as limited (`isLimited` true, `tryConsume` false, `record` dropped, `retryAfterMs` the time until
+   * one can be admitted). A limited key is never evicted.
    */
   maxKeys?: number;
-  /** Warned at most once per `prune()` interval when a new key is refused because the limiter is full. */
+  /** Warned at most once per `prune()` interval when a new key is refused because every key is limited. */
   logger?: Logger;
 }
+
+/** The least time between two scans of all keys made to admit a new key into a full limiter. */
+const FULL_SCAN_INTERVAL_MS = 1000;
 
 /**
  * A sliding log of event times per key. An event at time `t` counts while `now - t < windowMs`.
@@ -28,6 +33,14 @@ export class SlidingWindowLimiter {
   private readonly logger: Logger | undefined;
   /** Whether the "full" warning was logged since the last `prune()`. */
   private fullLogged = false;
+  /** When a full limiter may next drop expired keys and restart its eviction pass. */
+  private nextScanAt = Number.NEGATIVE_INFINITY;
+  /** The eviction pass over the keys, oldest first; undefined once it has found nothing more. */
+  private evictionPass: Iterator<string> | undefined;
+  /** The earliest time a key seen limited during the current eviction pass stops being limited. */
+  private passFreeAt = Number.POSITIVE_INFINITY;
+  /** Until when a new key is refused, set when the eviction pass ends without finding a key. */
+  private refusedUntil = Number.NEGATIVE_INFINITY;
   /** Event times per key, oldest first (the clock never runs backwards). Never holds an empty list. */
   private readonly events = new Map<string, number[]>();
 
@@ -56,7 +69,7 @@ export class SlidingWindowLimiter {
   /** True when the key has reached the limit, or is not stored and the limiter is full. */
   isLimited(key: string): boolean {
     const list = this.live(key);
-    if (list === undefined) return this.refusesNewKey();
+    if (list === undefined) return !this.makeRoom();
     return list.length >= this.limit;
   }
 
@@ -65,7 +78,7 @@ export class SlidingWindowLimiter {
     const now = this.clock.now();
     const list = this.live(key);
     if (list !== undefined) list.push(now);
-    else if (!this.refusesNewKey()) this.events.set(key, [now]);
+    else if (this.makeRoom()) this.events.set(key, [now]);
   }
 
   /** Records the event and returns true unless the key is already limited; a refusal is not recorded. */
@@ -80,22 +93,33 @@ export class SlidingWindowLimiter {
   }
 
   /**
+   * Gives back one event: removes the key's newest live event (a no-op for an unknown key or one
+   * whose events have all expired) and forgets the key when none is left.
+   */
+  release(key: string): void {
+    const list = this.live(key);
+    if (list === undefined) return;
+    list.pop();
+    if (list.length === 0) this.events.delete(key);
+  }
+
+  /**
    * Milliseconds until the key can be used again: 0 when it is not limited, otherwise the time until
    * enough old events have left the window to bring the count below the limit (for a count equal to
    * the limit, that is the time until the oldest event leaves).
    */
   retryAfterMs(key: string): number {
     const list = this.live(key);
-    if (list === undefined) return this.events.size >= this.maxKeys ? this.windowMs : 0;
-    if (list.length < this.limit) return 0;
-    const blocking = list[list.length - this.limit];
-    if (blocking === undefined) return 0;
-    return Math.max(0, blocking + this.windowMs - this.clock.now());
+    const now = this.clock.now();
+    if (list === undefined) {
+      return this.events.size >= this.maxKeys ? Math.max(0, this.refusedUntil - now) : 0;
+    }
+    return Math.max(0, this.freeAt(list) - now);
   }
 
   /** Drops every key with no event in the window, and re-arms the "full" warning. */
   prune(): void {
-    for (const key of [...this.events.keys()]) this.live(key);
+    this.sweep();
     this.fullLogged = false;
   }
 
@@ -104,9 +128,34 @@ export class SlidingWindowLimiter {
     return this.events.size;
   }
 
-  /** True when there is no room for another key; warns once per prune interval (never the key). */
-  private refusesNewKey(): boolean {
-    if (this.events.size < this.maxKeys) return false;
+  /** When the key stops being limited: now or earlier if it is not limited. */
+  private freeAt(list: number[]): number {
+    const blocking = list[list.length - this.limit];
+    return blocking === undefined ? Number.NEGATIVE_INFINITY : blocking + this.windowMs;
+  }
+
+  /** Drops every key with no event in the window. */
+  private sweep(): void {
+    for (const key of [...this.events.keys()]) this.live(key);
+  }
+
+  /**
+   * True when there is room for one more key, making room if the limiter is full: drop expired keys
+   * (at most once per second, which also restarts the eviction pass), else evict the oldest key that
+   * is not limited. False only when every key is limited; warns once per prune interval (never a key).
+   */
+  private makeRoom(): boolean {
+    if (this.events.size < this.maxKeys) return true;
+    const now = this.clock.now();
+    if (now >= this.nextScanAt) {
+      this.nextScanAt = now + FULL_SCAN_INTERVAL_MS;
+      this.sweep();
+      this.evictionPass = this.events.keys();
+      this.passFreeAt = Number.POSITIVE_INFINITY;
+      if (this.events.size < this.maxKeys) return true;
+    }
+    if (this.evictOne()) return true;
+    this.refusedUntil = Math.max(this.passFreeAt, this.nextScanAt);
     if (!this.fullLogged) {
       this.fullLogged = true;
       this.logger?.warn("rate limiter full: refusing new keys", {
@@ -115,7 +164,27 @@ export class SlidingWindowLimiter {
         windowMs: this.windowMs,
       });
     }
-    return true;
+    return false;
+  }
+
+  /**
+   * Continues the eviction pass (a live `Map` iterator, so each key is visited once per pass) to the
+   * next key that is not limited and removes it. False when the pass ends without one.
+   */
+  private evictOne(): boolean {
+    const pass = this.evictionPass;
+    if (pass === undefined) return false;
+    for (let next = pass.next(); next.done !== true; next = pass.next()) {
+      const list = this.live(next.value);
+      if (list === undefined) return true; // it had expired and is gone
+      if (list.length < this.limit) {
+        this.events.delete(next.value);
+        return true;
+      }
+      this.passFreeAt = Math.min(this.passFreeAt, this.freeAt(list));
+    }
+    this.evictionPass = undefined;
+    return false;
   }
 
   /** The key's events still in the window; trims the expired ones and forgets an emptied key. */

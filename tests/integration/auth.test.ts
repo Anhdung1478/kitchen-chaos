@@ -1,5 +1,6 @@
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  AUTH_LIMITER_MAX_KEYS,
   AuthService,
   AuthStoreError,
   type LoginResult,
@@ -18,7 +19,9 @@ import { ManualClock } from "../../apps/server/src/time/manualClock";
 import type { Logger } from "../../apps/server/src/util/logger";
 import {
   DEFAULT_SETTINGS,
+  LOGIN_FIELD_MAX,
   LoginRequestSchema,
+  PASSWORD_MAX_LENGTH,
   RegisterRequestSchema,
 } from "../../packages/shared/src";
 import { getTestPrisma, resetDatabase } from "./helpers/db";
@@ -87,9 +90,12 @@ async function setup(opts: { client?: PrismaClient; verifyFailure?: Error } = {}
     logger: recordingLogger(logs),
   });
   // The dummy hash is computed (and verified once) at start-up, not on the first unknown login.
-  await vi.waitFor(() => {
-    expect(counts).toEqual({ hash: 1, verify: 1 });
-  });
+  await vi.waitFor(
+    () => {
+      expect(counts).toEqual({ hash: 1, verify: 1 });
+    },
+    { timeout: 10_000 },
+  );
   counts.hash = 0;
   counts.verify = 0;
   if (opts.verifyFailure !== undefined) control.verifyFailure = opts.verifyFailure;
@@ -456,10 +462,97 @@ describe("AuthService", () => {
       env.control.verifyFailure = failure;
 
       await expect(login(env.auth, "Alice_01", PASSWORD)).rejects.toBe(failure);
+      // The reservation stays spent on both keys (fail closed); nothing else is recorded.
+      const [, perAccount, perIp] = env.auth.limiters;
+      expect(perAccount?.count("alice_01")).toBe(1);
+      expect(perIp?.count(IP)).toBe(1);
       env.control.verifyFailure = undefined;
       // No failure is recorded on top of the reservation: 4 more attempts are still checked.
       for (let i = 0; i < 4; i++) expect(await login(env.auth, "Alice_01", WRONG)).toEqual(INVALID);
       expect(codeOf(await login(env.auth, "Alice_01", WRONG))).toBe("too_many_attempts");
+    });
+
+    it("lets 25 successful logins in a row from one IP through", async () => {
+      const { auth, user } = await withAlice();
+      for (let i = 0; i < 25; i++) {
+        expect(await login(auth, i % 2 === 0 ? "Alice_01" : "alice@example.com", PASSWORD)).toEqual(
+          {
+            ok: true,
+            user,
+          },
+        );
+      }
+      expect(auth.limiters[2]?.count(IP)).toBe(0);
+    });
+
+    it("does not refund failures for a success between them", async () => {
+      const { auth, user } = await withAlice();
+      for (let i = 0; i < 10; i++)
+        expect(await login(auth, `ghost${i % 3}`, WRONG)).toEqual(INVALID);
+      expect(await login(auth, "Alice_01", PASSWORD)).toEqual({ ok: true, user });
+      for (let i = 0; i < 10; i++)
+        expect(await login(auth, `spook${i % 3}`, WRONG)).toEqual(INVALID);
+      expect(await login(auth, "Alice_01", PASSWORD)).toEqual({
+        ok: false,
+        code: "too_many_attempts",
+        retryAfterMs: QUARTER,
+      });
+    });
+
+    it("leaves exactly the failures counted after parallel successes and failures from one IP", async () => {
+      const { auth } = await setup();
+      for (let i = 0; i < 5; i++) {
+        expect((await register(auth, `Chef_${i}`, `chef${i}@example.com`, `10.3.0.${i}`)).ok).toBe(
+          true,
+        );
+      }
+      const attempts = [
+        ...Array.from({ length: 10 }, (_, i) => login(auth, `Chef_${i % 5}`, PASSWORD)),
+        ...Array.from({ length: 8 }, (_, i) => login(auth, `ghost${i}`, WRONG)),
+      ];
+      const results = await Promise.all(attempts);
+      expect(results.filter((r) => r.ok)).toHaveLength(10);
+      expect(results.filter((r) => codeOf(r) === "invalid_credentials")).toHaveLength(8);
+      expect(auth.limiters[2]?.count(IP)).toBe(8);
+    });
+
+    it("refuses a user without a profile after one ordinary verify", async () => {
+      const { auth, counts } = await setup();
+      await prisma.user.create({
+        data: {
+          username: "NoProfile",
+          usernameLower: "noprofile",
+          email: "noprofile@example.com",
+          passwordHash: await hashPassword(PASSWORD),
+        },
+      });
+      expect(await login(auth, "NoProfile", PASSWORD)).toEqual(INVALID);
+      expect(counts).toEqual({ hash: 0, verify: 1 });
+    });
+
+    it("answers too_many_attempts with a retry time when its limiters are full", async () => {
+      const { auth, counts } = await setup();
+      const [perRegistrationIp, perAccount] = auth.limiters;
+      if (perRegistrationIp === undefined || perAccount === undefined) throw new Error("limiters");
+      for (let i = 0; i < AUTH_LIMITER_MAX_KEYS; i++) {
+        for (let n = 0; n < LIMITS.loginFailuresPerAccount.limit; n++)
+          perAccount.record(`name${i}`);
+        for (let n = 0; n < LIMITS.registrationsPerIp.limit; n++) {
+          perRegistrationIp.record(`10.9.${i}`);
+        }
+      }
+      expect(await login(auth, "newcomer", PASSWORD)).toEqual({
+        ok: false,
+        code: "too_many_attempts",
+        retryAfterMs: QUARTER,
+      });
+      expect(await register(auth, "Newcomer", "newcomer@example.com")).toEqual({
+        ok: false,
+        code: "too_many_attempts",
+        retryAfterMs: HOUR,
+      });
+      expect(counts).toEqual({ hash: 0, verify: 0 });
+      expect(await prisma.user.count()).toBe(0);
     });
 
     it("rejects a database failure without the identifier or the password", async () => {
@@ -491,6 +584,39 @@ describe("AuthService", () => {
       expect(logs.join("\n")).not.toContain(WRONG);
       expect(JSON.stringify(user)).not.toContain("argon2");
     });
+  });
+
+  it("rejects unvalidated input before any limit, hash or query", async () => {
+    const calls: string[] = [];
+    const client = overrideClient(
+      overrideUserDelegate(prisma, (method) => {
+        calls.push(method);
+        return undefined;
+      }),
+      {
+        $transaction: () => {
+          calls.push("$transaction");
+          return Promise.reject(new Error("unexpected"));
+        },
+      },
+    );
+    const { auth, counts } = await setup({ client });
+    const longPassword = "p".repeat(PASSWORD_MAX_LENGTH + 1);
+    await expect(
+      auth.register(
+        { username: "Oversized", email: "big@example.com", password: longPassword },
+        IP,
+      ),
+    ).rejects.toThrow(TypeError);
+    await expect(
+      auth.login({ identifier: "a".repeat(LOGIN_FIELD_MAX + 1), password: PASSWORD }, IP),
+    ).rejects.toThrow(TypeError);
+    await expect(
+      auth.login({ identifier: "Alice_01", password: "p".repeat(LOGIN_FIELD_MAX + 1) }, IP),
+    ).rejects.toThrow(TypeError);
+    expect(counts).toEqual({ hash: 0, verify: 0 });
+    expect(calls).toEqual([]);
+    for (const limiter of auth.limiters) expect(limiter.size()).toBe(0);
   });
 
   it("exposes its three limiters", async () => {

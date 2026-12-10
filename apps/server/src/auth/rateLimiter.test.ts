@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { ManualClock } from "../time/manualClock";
 import type { Logger } from "../util/logger";
 import { SlidingWindowLimiter, startLimiterPruning } from "./rateLimiter";
@@ -175,8 +175,58 @@ describe("SlidingWindowLimiter", () => {
   });
 });
 
+describe("SlidingWindowLimiter.release", () => {
+  it("removes the newest event, so the oldest still decides the retry time", () => {
+    const { clock, limiter } = setup(2);
+    const t0 = clock.now();
+    limiter.record("k");
+    clock.advance(100);
+    limiter.record("k");
+    clock.advance(100);
+    limiter.record("k"); // events at t0, t0+100, t0+200
+    limiter.release("k");
+    expect(limiter.count("k")).toBe(2);
+    expect(limiter.isLimited("k")).toBe(true);
+    // The blocking event is still the one at t0: the newest (t0+200) was removed.
+    expect(limiter.retryAfterMs("k")).toBe(t0 + WINDOW - clock.now());
+    limiter.release("k");
+    expect(limiter.count("k")).toBe(1);
+    expect(limiter.isLimited("k")).toBe(false);
+  });
+
+  it("never goes below zero, deletes an emptied key and ignores an unknown one", () => {
+    const { limiter } = setup();
+    limiter.release("unknown");
+    expect(limiter.size()).toBe(0);
+    limiter.record("k");
+    limiter.release("k");
+    expect(limiter.size()).toBe(0);
+    limiter.release("k");
+    expect(limiter.count("k")).toBe(0);
+    expect(limiter.size()).toBe(0);
+    expect(limiter.tryConsume("k")).toBe(true);
+    expect(limiter.count("k")).toBe(1);
+  });
+
+  it("does not remove an expired event or a key's earlier live events beyond the newest", () => {
+    const { clock, limiter } = setup();
+    limiter.record("old");
+    clock.advance(WINDOW);
+    limiter.release("old"); // its only event has expired: nothing to give back
+    expect(limiter.size()).toBe(0);
+
+    limiter.record("mixed");
+    clock.advance(WINDOW - 10);
+    limiter.record("mixed");
+    clock.advance(10); // the first event has expired, the second is live
+    limiter.release("mixed");
+    expect(limiter.count("mixed")).toBe(0);
+    expect(limiter.size()).toBe(0);
+  });
+});
+
 describe("SlidingWindowLimiter with maxKeys", () => {
-  function full(maxKeys = 3, limit = 2) {
+  function capped(maxKeys: number, limit: number) {
     const clock = new ManualClock(1_000_000);
     const warnings: { msg: string; fields: Record<string, unknown> | undefined }[] = [];
     const logger: Logger = {
@@ -185,58 +235,117 @@ describe("SlidingWindowLimiter with maxKeys", () => {
       error: () => undefined,
     };
     const limiter = new SlidingWindowLimiter({ limit, windowMs: WINDOW, clock, maxKeys, logger });
-    for (let i = 0; i < maxKeys; i++) expect(limiter.tryConsume(`k${i}`)).toBe(true);
-    return { clock, limiter, warnings };
+    const sweeps = vi.spyOn(limiter as unknown as { sweep: () => void }, "sweep");
+    return { clock, limiter, warnings, sweeps };
   }
 
-  it("refuses a new key as limited once full, without storing it", () => {
-    const { limiter } = full();
+  /** Stores `keys` with `events` events each, all at the current time. */
+  function fill(limiter: SlidingWindowLimiter, keys: string[], events: number) {
+    for (const key of keys) for (let i = 0; i < events; i++) limiter.record(key);
+  }
+
+  it("admits a new key at once when every stored key has expired, without waiting for prune", () => {
+    const { clock, limiter } = capped(3, 1);
+    fill(limiter, ["a", "b", "c"], 1);
+    clock.advance(WINDOW);
+    expect(limiter.isLimited("new")).toBe(false);
+    expect(limiter.tryConsume("new")).toBe(true);
+    expect(limiter.size()).toBe(1);
+  });
+
+  it("evicts the oldest key that is not limited and keeps the limited ones", () => {
+    const { limiter } = capped(4, 2);
+    fill(limiter, ["limited-1"], 2);
+    fill(limiter, ["open-1"], 1);
+    fill(limiter, ["limited-2"], 2);
+    fill(limiter, ["open-2"], 1);
+
+    expect(limiter.tryConsume("new-1")).toBe(true);
+    expect(limiter.count("open-1")).toBe(0); // the oldest unlimited key went
+    expect(limiter.count("open-2")).toBe(1);
+    expect(limiter.tryConsume("new-2")).toBe(true);
+    expect(limiter.count("open-2")).toBe(0);
+    for (const key of ["limited-1", "limited-2"]) expect(limiter.isLimited(key)).toBe(true);
+    expect(limiter.size()).toBe(4);
+  });
+
+  it("keeps serving the keys it already stores while full", () => {
+    const { limiter } = capped(3, 2);
+    fill(limiter, ["k0", "k1", "k2"], 1);
+    expect(limiter.tryConsume("k0")).toBe(true);
+    expect(limiter.isLimited("k0")).toBe(true);
+    expect(limiter.tryConsume("k0")).toBe(false);
+    expect(limiter.retryAfterMs("k1")).toBe(0);
     expect(limiter.size()).toBe(3);
+  });
+
+  it("refuses a new key only when every stored key is limited, with the time until one frees", () => {
+    const { clock, limiter } = capped(3, 1);
+    limiter.record("k0");
+    clock.advance(10_000);
+    limiter.record("k1");
+    clock.advance(10_000);
+    limiter.record("k2");
+    clock.advance(10_000); // k0 frees at +WINDOW, which is WINDOW - 30 s from now
+
     expect(limiter.isLimited("new")).toBe(true);
     expect(limiter.tryConsume("new")).toBe(false);
     limiter.record("new");
     expect(limiter.count("new")).toBe(0);
     expect(limiter.size()).toBe(3);
-    expect(limiter.retryAfterMs("new")).toBe(WINDOW);
+    expect(limiter.retryAfterMs("new")).toBe(WINDOW - 30_000);
+    for (const key of ["k0", "k1", "k2"]) expect(limiter.isLimited(key)).toBe(true);
+
+    clock.advance(WINDOW - 30_000);
+    expect(limiter.tryConsume("new")).toBe(true);
+    expect(limiter.count("k0")).toBe(0);
+    expect(limiter.isLimited("k1")).toBe(true);
   });
 
-  it("keeps serving the keys it already stores while full", () => {
-    const { limiter } = full();
-    expect(limiter.isLimited("k0")).toBe(false);
-    expect(limiter.tryConsume("k0")).toBe(true);
-    expect(limiter.isLimited("k0")).toBe(true);
-    expect(limiter.tryConsume("k0")).toBe(false);
-    expect(limiter.retryAfterMs("k1")).toBe(0);
+  it("never evicts a limited key, however many new keys arrive", () => {
+    const { clock, limiter } = capped(3, 1);
+    fill(limiter, ["victim-1", "victim-2", "victim-3"], 1);
+    for (let round = 0; round < 5; round++) {
+      for (let i = 0; i < 100; i++) expect(limiter.tryConsume(`flood-${round}-${i}`)).toBe(false);
+      clock.advance(1000);
+    }
+    for (const key of ["victim-1", "victim-2", "victim-3"])
+      expect(limiter.isLimited(key)).toBe(true);
   });
 
-  it("never evicts a key that is limited", () => {
-    const { clock, limiter } = full(3, 1);
-    for (let i = 0; i < 100; i++) expect(limiter.tryConsume(`flood-${i}`)).toBe(false);
-    clock.advance(WINDOW - 1);
-    limiter.prune();
-    for (let i = 0; i < 3; i++) expect(limiter.isLimited(`k${i}`)).toBe(true);
+  it("scans the stored keys at most once per second under a flood", () => {
+    const { clock, limiter, sweeps } = capped(3, 1);
+    fill(limiter, ["a", "b", "c"], 1);
+    expect(sweeps).not.toHaveBeenCalled(); // no scan while there is room
+
+    for (let i = 0; i < 1000; i++) limiter.tryConsume(`flood-${i}`);
+    expect(sweeps).toHaveBeenCalledTimes(1);
+    clock.advance(999);
+    for (let i = 0; i < 1000; i++) limiter.tryConsume(`more-${i}`);
+    expect(sweeps).toHaveBeenCalledTimes(1);
+    clock.advance(1);
+    for (let i = 0; i < 1000; i++) limiter.tryConsume(`again-${i}`);
+    expect(sweeps).toHaveBeenCalledTimes(2);
+  });
+
+  it("evicts without a new scan while the last scan is under a second old", () => {
+    const { limiter, sweeps } = capped(3, 2);
+    fill(limiter, ["a", "b", "c"], 1);
+    for (let i = 0; i < 50; i++) expect(limiter.tryConsume(`new-${i}`)).toBe(true);
+    expect(sweeps).toHaveBeenCalledTimes(1);
     expect(limiter.size()).toBe(3);
   });
 
-  it("accepts new keys again once old keys left the window and were pruned", () => {
-    const { clock, limiter } = full();
-    clock.advance(WINDOW);
-    expect(limiter.tryConsume("new")).toBe(false); // expired keys still hold their place
-    limiter.prune();
-    expect(limiter.size()).toBe(0);
-    expect(limiter.tryConsume("new")).toBe(true);
-    expect(limiter.tryConsume("other")).toBe(true);
-  });
-
   it("logs a refusal once per prune interval, without the key", () => {
-    const { limiter, warnings } = full();
+    const { limiter, warnings } = capped(3, 1);
+    fill(limiter, ["k0", "k1", "k2"], 1);
     for (let i = 0; i < 10; i++) limiter.tryConsume(`secret-${i}`);
     limiter.record("secret-x");
     limiter.isLimited("secret-y");
     expect(warnings).toEqual([
       {
         msg: "rate limiter full: refusing new keys",
-        fields: { maxKeys: 3, limit: 2, windowMs: WINDOW },
+        fields: { maxKeys: 3, limit: 1, windowMs: WINDOW },
       },
     ]);
     limiter.prune();
@@ -245,11 +354,13 @@ describe("SlidingWindowLimiter with maxKeys", () => {
     expect(JSON.stringify(warnings)).not.toContain("secret");
   });
 
-  it("does not log or refuse while below the cap", () => {
-    const { limiter, warnings } = full(3);
-    limiter.reset("k0");
+  it("does not log, scan or evict while below the cap", () => {
+    const { limiter, warnings, sweeps } = capped(3, 1);
+    fill(limiter, ["k0", "k1"], 1);
     expect(limiter.tryConsume("new")).toBe(true);
     expect(warnings).toEqual([]);
+    expect(sweeps).not.toHaveBeenCalled();
+    expect(limiter.size()).toBe(3);
   });
 });
 
