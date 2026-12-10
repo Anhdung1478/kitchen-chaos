@@ -1,0 +1,141 @@
+// Prisma 7 layout: the generated client is written into the server app, the
+// connection URL lives in prisma.config.ts (read from DATABASE_URL), and the
+// client connects through the pg driver adapter (@prisma/adapter-pg).
+generator client {
+  provider = "prisma-client"
+  output   = "../apps/server/src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model User {
+  id            String   @id @default(uuid()) @db.Uuid
+  /// As typed by the user (3–20 chars: letters, digits, underscore).
+  username      String   @db.VarChar(20)
+  /// Lowercased copy. Uniqueness is case-insensitive.
+  usernameLower String   @unique @db.VarChar(20)
+  /// Stored lowercased and trimmed.
+  email         String   @unique @db.VarChar(254)
+  /// Argon2id PHC string. Never a plaintext password.
+  passwordHash  String
+  createdAt     DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt     DateTime @updatedAt @db.Timestamptz(3)
+
+  profile       PlayerProfile?
+  settings      PlayerSettings?
+  sessions      Session[]
+  participations MatchParticipant[]
+  levelProgress LevelProgress[]
+}
+
+model PlayerProfile {
+  userId          String   @id @db.Uuid
+  displayName     String   @db.VarChar(24)
+  /// Chef preset id from game-content, e.g. "tomato".
+  chefId          String   @default("tomato") @db.VarChar(32)
+
+  // Lifetime statistics, updated once per finished match.
+  matchesPlayed   Int      @default(0)
+  ordersCompleted Int      @default(0)
+  ordersFailed    Int      @default(0)
+  totalScore      Int      @default(0)
+  bestScore       Int      @default(0)
+  /// Sum of each level's highest star rating.
+  totalStars      Int      @default(0)
+
+  /// Free-form profile preferences (e.g. favourite level). Validated by zod.
+  preferences     Json     @default("{}")
+  updatedAt       DateTime @updatedAt @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model PlayerSettings {
+  userId      String   @id @db.Uuid
+  /// { master: 0..1, music: 0..1, sfx: 0..1 }
+  audio       Json     @default("{\"master\":0.8,\"music\":0.6,\"sfx\":0.9}")
+  /// { quality: "low" | "medium" | "high" }
+  graphics    Json     @default("{\"quality\":\"medium\"}")
+  /// { moveUp: "KeyW", ..., interact: "KeyE", ... }. Empty = defaults.
+  keyBindings Json     @default("{}")
+  /// "en" | "vi"
+  language    String   @default("en") @db.VarChar(5)
+  updatedAt   DateTime @updatedAt @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Session {
+  id         String   @id @default(uuid()) @db.Uuid
+  /// SHA-256 (hex) of the cookie token. The raw token is never stored.
+  tokenHash  String   @unique @db.Char(64)
+  userId     String   @db.Uuid
+  createdAt  DateTime @default(now()) @db.Timestamptz(3)
+  lastUsedAt DateTime @default(now()) @db.Timestamptz(3)
+  expiresAt  DateTime @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model Match {
+  /// Random UUID chosen by the server when the match STARTS, not when it is
+  /// saved. That makes saving idempotent: the same match can only insert once.
+  id              String   @id @db.Uuid
+  /// Level id from game-content, e.g. "starter-kitchen".
+  levelId         String   @db.VarChar(48)
+  playerCount     Int      @db.SmallInt
+  startedAt       DateTime @db.Timestamptz(3)
+  endedAt         DateTime @db.Timestamptz(3)
+  finalScore      Int
+  stars           Int      @db.SmallInt
+  ordersCompleted Int
+  ordersFailed    Int
+  tipsTotal       Int      @default(0)
+  bestCombo       Int      @default(1) @db.SmallInt
+
+  participants MatchParticipant[]
+
+  @@index([levelId, finalScore(sort: Desc)])
+  @@index([endedAt(sort: Desc)])
+}
+
+model MatchParticipant {
+  matchId          String  @db.Uuid
+  userId           String  @db.Uuid
+  slot             Int     @db.SmallInt
+  chefId           String  @db.VarChar(32)
+
+  // Per-player statistics for the match.
+  ordersDelivered  Int     @default(0)
+  itemsChopped     Int     @default(0)
+  itemsCooked      Int     @default(0)
+  dishesWashed     Int     @default(0)
+  itemsThrown      Int     @default(0)
+  /// True if this was the player's best score on this level so far.
+  personalBest     Boolean @default(false)
+
+  match Match @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([matchId, userId])
+  @@unique([matchId, slot])
+  @@index([userId, matchId])
+}
+
+model LevelProgress {
+  userId           String   @db.Uuid
+  levelId          String   @db.VarChar(48)
+  bestScore        Int      @default(0)
+  bestStars        Int      @default(0) @db.SmallInt
+  matchesCompleted Int      @default(0)
+  updatedAt        DateTime @updatedAt @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, levelId])
+}
