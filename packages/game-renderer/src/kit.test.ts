@@ -1,0 +1,88 @@
+import { hostConsole } from "./host-console";
+import { describe, expect, it, vi } from "vitest";
+import { ALL_MODEL_KEYS } from "./keys";
+import { BUILTIN_REGISTRARS } from "./builtins";
+import { createRendererKit } from "./kit";
+
+describe("createRendererKit", () => {
+  it("resolves every key and creates a blockout for each", () => {
+    const kit = createRendererKit();
+    for (const key of ALL_MODEL_KEYS) {
+      expect(kit.registry.resolve(key), key).not.toBeNull();
+      expect(() => kit.registry.createSync(key), key).not.toThrow();
+      if (BUILTIN_REGISTRARS.length === 0) expect(kit.registry.isBlockout(key), key).toBe(true);
+    }
+    kit.dispose();
+  });
+
+  it("never throws for a key without a look and falls back to a blockout", () => {
+    const kit = createRendererKit();
+    const warn = vi.spyOn(hostConsole, "warn").mockImplementation(() => undefined);
+    try {
+      expect(() => kit.registry.createSync("ingredient:pork:burnt:grill")).not.toThrow();
+      expect(() => kit.registry.createSync("what:ever")).not.toThrow();
+    } finally {
+      warn.mockRestore();
+      kit.dispose();
+    }
+  });
+
+  it("advances time by update", () => {
+    const kit = createRendererKit();
+    kit.update(0.5, null);
+    kit.update(0.5, null);
+    expect(kit.time.value).toBe(1);
+    expect(kit.time).toBe(kit.materials.time);
+    kit.dispose();
+  });
+
+  it("updates and disposes owned resources once", () => {
+    const kit = createRendererKit();
+    const update = vi.fn();
+    const dispose = vi.fn();
+    kit.own({ update, dispose });
+    kit.update(0.25, null);
+    expect(update).toHaveBeenCalledWith(0.25, null);
+    kit.dispose();
+    kit.dispose();
+    expect(dispose).toHaveBeenCalledTimes(1);
+    expect(kit.disposed).toBe(true);
+    expect(() => kit.own({ dispose })).toThrow();
+  });
+
+  it("stops updating a resource once its un-track function ran", () => {
+    const kit = createRendererKit();
+    const update = vi.fn();
+    const untrack = kit.own({ update, dispose: () => undefined });
+    untrack();
+    kit.update(1, null);
+    expect(update).not.toHaveBeenCalled();
+    kit.dispose();
+  });
+
+  it("notifies quality listeners only on a change", () => {
+    const kit = createRendererKit({ quality: "high" });
+    const listener = vi.fn();
+    const off = kit.onQualityChange(listener);
+    kit.setQuality("high");
+    kit.setQuality("low");
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(listener).toHaveBeenCalledWith("low");
+    expect(kit.quality).toBe("low");
+    off();
+    kit.setQuality("medium");
+    expect(listener).toHaveBeenCalledTimes(1);
+    kit.dispose();
+  });
+
+  it("disposes every geometry and material it created", () => {
+    const kit = createRendererKit();
+    for (const key of ALL_MODEL_KEYS) kit.registry.createSync(key);
+    kit.dispose();
+    const g = kit.geometries.stats();
+    const m = kit.materials.stats();
+    expect(g.created).toBeGreaterThan(0);
+    expect(g.disposed).toBe(g.created);
+    expect(m.disposed).toBe(m.created);
+  });
+});

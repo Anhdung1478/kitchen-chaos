@@ -1,0 +1,6 @@
+import type { ModelRegistry } from "./registry";
+
+export type Registrar = (registry: ModelRegistry) => void;
+
+/** Family tasks append their registrars here; each registers its keys with replace: true. */
+export const BUILTIN_REGISTRARS: readonly Registrar[] = [];

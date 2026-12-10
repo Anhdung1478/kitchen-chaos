@@ -1,6 +1,6 @@
 import type { ModelFamily } from "../keys.js";
+import type { ModelAnchors } from "../meta";
 import { createPrng } from "../prng.js";
-import type { Vec3 } from "../types.js";
 
 export const DIMENSIONS = {
   /** Top surface of every counter-type station; items sit here. */
@@ -104,15 +104,8 @@ export const BUDGETS = budgetTable({
   frame: { triangles: 300000, drawCalls: 140 },
 });
 
-/** Anchors a model of a family has by default (mirrors ModelAnchors in the public API). */
-export interface DefaultAnchors {
-  readonly top?: Vec3;
-  readonly contents?: readonly Vec3[];
-  readonly contentScale?: number;
-  readonly ring?: Vec3;
-}
-
-export const DEFAULT_ANCHORS: Record<ModelFamily, DefaultAnchors> = {
+/** Anchors a model of a family has by default. */
+export const DEFAULT_ANCHORS: Record<ModelFamily, ModelAnchors> = {
   chef: {},
   ingredient: {},
   cookware: { contents: [[0, 0.2, 0]], contentScale: 0.55 },

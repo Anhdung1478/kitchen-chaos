@@ -5,3 +5,6 @@ export * from "./types.js";
 export * from "./style/index.js";
 export * from "./materials.js";
 export * from "./geometry.js";
+export * from "./registry";
+export * from "./kit";
+export * from "./meta";
