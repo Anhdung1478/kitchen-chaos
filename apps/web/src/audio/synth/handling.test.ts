@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { OneShotName } from "../types";
+import { FakeBiquadFilterNode } from "../testing/fake-audio-context";
 import {
   expectSoundRules,
   filtersOf,
@@ -117,8 +118,10 @@ describe("variation and options", () => {
       expect(triangles.length).toBeGreaterThan(0);
       for (const tri of triangles) {
         const lp = tri.connections[0];
-        expect(lp).toMatchObject({ kind: "biquad", type: "lowpass" });
-        expect((lp as { frequency: { value: number } }).frequency.value).toBe(8000);
+        expect(lp).toBeInstanceOf(FakeBiquadFilterNode);
+        const filter = lp as FakeBiquadFilterNode;
+        expect(filter.type).toBe("lowpass");
+        expect(filter.frequency.value).toBe(8000);
       }
     }
   });
