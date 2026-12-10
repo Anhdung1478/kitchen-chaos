@@ -1,12 +1,4 @@
-import {
-  Box3,
-  Color,
-  Fog,
-  PCFShadowMap,
-  Vector3,
-  WebGLRenderTarget,
-  type DirectionalLight,
-} from "three";
+import { Box3, Color, Fog, Vector3, WebGLRenderTarget, type DirectionalLight } from "three";
 import { describe, expect, it, vi } from "vitest";
 import { LEVEL_IDS, type LevelId } from "../keys";
 import { createRendererKit, type RendererKit } from "../kit";
