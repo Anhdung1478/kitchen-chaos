@@ -1,0 +1,112 @@
+import type { ErrorRequestHandler, Request, Response } from "express";
+import {
+  issuesToFieldErrors,
+  type API_ERROR_CODES,
+  type ApiError as ApiErrorBody,
+  type FieldErrorCode,
+} from "@kc/shared";
+import type { z } from "zod";
+import type { Logger } from "../util/logger";
+
+/** One list of codes, owned by `@kc/shared`. */
+export type ApiErrorCode = (typeof API_ERROR_CODES)[number];
+export type ApiFieldCode = FieldErrorCode | "username_taken" | "email_taken";
+
+const MESSAGES: Record<ApiErrorCode, string> = {
+  validation: "Check the highlighted fields.",
+  username_taken: "That username is already taken.",
+  email_taken: "That email is already registered.",
+  invalid_credentials: "Wrong username, email or password.",
+  too_many_attempts: "Too many attempts. Try again later.",
+  unauthorized: "Sign in to continue.",
+  forbidden_origin: "Request origin is not allowed.",
+  payload_too_large: "Request body is too large.",
+  not_found: "Not found.",
+  internal_error: "Internal error",
+};
+
+/** An error the API answers with its own status and the shared `{ error: { code, message } }` body. */
+export class ApiError extends Error {
+  readonly status: number;
+  readonly code: ApiErrorCode;
+  readonly fields: Record<string, ApiFieldCode> | undefined;
+  readonly retryAfterMs: number | undefined;
+
+  constructor(
+    status: number,
+    code: ApiErrorCode,
+    message?: string,
+    fields?: Record<string, ApiFieldCode>,
+    retryAfterMs?: number,
+  ) {
+    super(message ?? MESSAGES[code]);
+    this.name = "ApiError";
+    this.status = status;
+    this.code = code;
+    this.fields = fields;
+    this.retryAfterMs = retryAfterMs;
+  }
+}
+
+/** Parses `value` with `schema`; a failure becomes a 400 `validation` ApiError with field codes. */
+export function parseOrThrow<T>(schema: z.ZodType<T>, value: unknown): T {
+  const result = schema.safeParse(value);
+  if (result.success) return result.data;
+  throw new ApiError(400, "validation", undefined, issuesToFieldErrors(result.error.issues));
+}
+
+function body(error: ApiError): ApiErrorBody {
+  return {
+    error: {
+      code: error.code,
+      message: error.message,
+      ...(error.fields === undefined ? {} : { fields: error.fields }),
+    },
+  };
+}
+
+function send(res: Response, error: ApiError): void {
+  if (error.retryAfterMs !== undefined) {
+    res.set("Retry-After", String(Math.ceil(error.retryAfterMs / 1000)));
+  }
+  res.status(error.status).json(body(error));
+}
+
+/** Answers any unmatched `/api` request with 404 `not_found`. */
+export function notFound(_req: Request, res: Response): void {
+  send(res, new ApiError(404, "not_found"));
+}
+
+function bodyParserType(error: unknown): string | undefined {
+  if (typeof error === "object" && error !== null && "type" in error) {
+    const type = (error as { type: unknown }).type;
+    return typeof type === "string" ? type : undefined;
+  }
+  return undefined;
+}
+
+/** The last middleware: turns every thrown error into the shared error body. */
+export function createErrorHandler(logger: Logger): ErrorRequestHandler {
+  return (error: unknown, req, res, next) => {
+    if (res.headersSent) {
+      next(error);
+      return;
+    }
+    if (error instanceof ApiError) {
+      send(res, error);
+      return;
+    }
+    const type = bodyParserType(error);
+    if (type === "entity.too.large") {
+      send(res, new ApiError(413, "payload_too_large"));
+      return;
+    }
+    if (type === "entity.parse.failed") {
+      send(res, new ApiError(400, "validation"));
+      return;
+    }
+    // Method and path only: never the body, headers or query string.
+    logger.error("unhandled request error", { method: req.method, path: req.path, err: error });
+    send(res, new ApiError(500, "internal_error"));
+  };
+}

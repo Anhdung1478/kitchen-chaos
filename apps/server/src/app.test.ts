@@ -1,17 +1,17 @@
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
+import { ApiErrorSchema } from "@kc/shared";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createApp } from "./app";
+import { createServices } from "./services";
+import { createUnitTestDeps } from "./testing/deps";
 
 let server: Server;
 let baseUrl: string;
 
 beforeAll(async () => {
-  const app = createApp();
-  app.post("/api/test-echo", (req, res) => {
-    res.json({ received: req.body as unknown });
-  });
-  server = createServer(app);
+  const deps = createUnitTestDeps();
+  server = createServer(createApp(deps, createServices(deps)));
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const { port } = server.address() as AddressInfo;
   baseUrl = `http://127.0.0.1:${port}`;
@@ -22,6 +22,14 @@ afterAll(async () => {
     server.close((error) => (error ? reject(error) : resolve())),
   );
 });
+
+function postJson(path: string, text: string): Promise<Response> {
+  return fetch(`${baseUrl}${path}`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ text }),
+  });
+}
 
 describe("createApp", () => {
   it("GET /api/health returns 200 { ok: true }", async () => {
@@ -37,24 +45,22 @@ describe("createApp", () => {
     expect(response.headers.get("x-powered-by")).toBeNull();
   });
 
-  it("parses a JSON body up to 16 kB", async () => {
-    const response = await fetch(`${baseUrl}/api/test-echo`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ text: "a".repeat(15_000) }),
-    });
-    expect(response.status).toBe(200);
-    expect(((await response.json()) as { received: { text: string } }).received.text).toHaveLength(
-      15_000,
-    );
+  it("accepts a JSON body up to 16 kB (it reaches the 404 handler)", async () => {
+    const response = await postJson("/api/nope", "a".repeat(15_000));
+    expect(response.status).toBe(404);
   });
 
-  it("rejects a JSON body over 16 kB with 413", async () => {
-    const response = await fetch(`${baseUrl}/api/test-echo`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ text: "a".repeat(17_000) }),
-    });
+  it("rejects a JSON body over 16 kB with 413 payload_too_large", async () => {
+    const response = await postJson("/api/nope", "a".repeat(17_000));
     expect(response.status).toBe(413);
+    const body: unknown = await response.json();
+    expect(ApiErrorSchema.parse(body).error.code).toBe("payload_too_large");
+  });
+
+  it("answers an unknown /api path with 404 not_found", async () => {
+    const response = await fetch(`${baseUrl}/api/nope`);
+    expect(response.status).toBe(404);
+    const body: unknown = await response.json();
+    expect(ApiErrorSchema.parse(body).error.code).toBe("not_found");
   });
 });

@@ -1,13 +1,14 @@
 import { io as connectClient, type Socket } from "socket.io-client";
 import * as msgpackParser from "socket.io-msgpack-parser";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { startServer, type RunningServer } from "./server";
+import { startServer, type RunningServer } from "./bootstrap";
+import { createUnitTestDeps } from "./testing/deps";
 
 let server: RunningServer;
 let baseUrl: string;
 
 beforeAll(async () => {
-  server = await startServer(0, "127.0.0.1");
+  server = await startServer(createUnitTestDeps(), { port: 0 });
   baseUrl = `http://127.0.0.1:${server.port}`;
 });
 
@@ -30,6 +31,12 @@ function tryConnect(socket: Socket): Promise<string> {
 }
 
 describe("startServer", () => {
+  it("rejects when the port is already in use", async () => {
+    await expect(startServer(createUnitTestDeps(), { port: server.port })).rejects.toThrow(
+      /EADDRINUSE/,
+    );
+  });
+
   it("serves GET /api/health over HTTP", async () => {
     const response = await fetch(`${baseUrl}/api/health`);
     expect(response.status).toBe(200);

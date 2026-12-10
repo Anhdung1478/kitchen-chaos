@@ -23,6 +23,10 @@ export const API_ERROR_CODES = [
   "invalid_credentials",
   "too_many_attempts",
   "unauthorized",
+  "forbidden_origin",
+  "payload_too_large",
+  "not_found",
+  "internal_error",
 ] as const;
 export type KnownApiErrorCode = (typeof API_ERROR_CODES)[number];
 

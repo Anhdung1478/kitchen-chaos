@@ -1,0 +1,16 @@
+import type { ContentCatalog } from "./content/catalog";
+import type { AppConfig } from "./config/env";
+import type { PrismaClient } from "./db/prisma";
+import type { Clock } from "./time/clock";
+import type { Logger } from "./util/logger";
+import type { RandomSource } from "./util/random";
+
+/** Everything the server needs from outside, injected so tests can replace it. */
+export interface ServerDeps {
+  config: AppConfig;
+  prisma: PrismaClient;
+  clock: Clock;
+  random: RandomSource;
+  logger: Logger;
+  catalog: ContentCatalog;
+}

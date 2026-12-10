@@ -2,6 +2,7 @@ import { z } from "zod";
 import { describe, expect, it } from "vitest";
 import { MATCH_ID, USER_A, USER_B } from "./fixtures";
 import {
+  API_ERROR_CODES,
   ApiErrorSchema,
   DEFAULT_SETTINGS,
   HealthResponseSchema,
@@ -262,4 +263,21 @@ describe("MatchHistoryQuerySchema", () => {
       expect(MatchHistoryQuerySchema.safeParse(value).success).toBe(false);
     },
   );
+});
+
+describe("API_ERROR_CODES", () => {
+  it("lists every code the server can answer with", () => {
+    expect([...API_ERROR_CODES]).toEqual([
+      "validation",
+      "username_taken",
+      "email_taken",
+      "invalid_credentials",
+      "too_many_attempts",
+      "unauthorized",
+      "forbidden_origin",
+      "payload_too_large",
+      "not_found",
+      "internal_error",
+    ]);
+  });
 });
