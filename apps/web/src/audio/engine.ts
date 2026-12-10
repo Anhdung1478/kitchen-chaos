@@ -1,3 +1,4 @@
+import { mapEvent } from "./events";
 import { createNoiseBuffers } from "./noise";
 import { registeredLoops, registeredOneShots } from "./registry";
 import { createRateLimiter, type RateLimiter } from "./rate-limiter";
@@ -451,8 +452,9 @@ export function createAudioEngine(options: AudioEngineOptions = {}): AudioEngine
     isMusicPlaying() {
       return sequencer?.isPlaying() ?? false;
     },
-    // Event mapping arrives in a later task; until then this is a documented no-op.
-    playEvent() {},
+    playEvent(event, context) {
+      for (const cue of mapEvent(event, context)) engine.play(cue.name, cue.options);
+    },
 
     async suspend() {
       if (!graph || (state !== "running" && state !== "suspended")) return;

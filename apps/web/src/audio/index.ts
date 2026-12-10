@@ -1,4 +1,6 @@
 export { createAudioEngine } from "./engine";
+export { mapEvent } from "./events";
+export { attachVisibilityHandling, type VisibilityTarget } from "./visibility";
 export type {
   AudioEngine,
   AudioEngineOptions,
