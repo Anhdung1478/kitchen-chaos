@@ -10,11 +10,16 @@ import type { ChefBody, CollisionWorld, MoveInput } from "./types";
 export const TICK_DT = 1 / TICK_RATE;
 
 /**
- * A dash speed at or below this (tiles/s) counts as |v| = 0 for G9. The facing table's cos/sin
- * leave ~1e-16 on the other axis (facing 64 is (6e-17, 1)), so a wall that stops a dash head-on
- * leaves ~1e-15 tiles/s, which normalising would turn into a full-speed sideways dash.
+ * A dash speed at or below this (tiles/s) counts as |v| = 0 for G9. Removing the normal component
+ * of a head-on hit is not exact when the normal is not axis-aligned (a convex tile corner): it
+ * leaves ~1e-15 tiles/s, which normalising would turn into a full-speed dash in a noise direction.
  */
 const DASH_STALL_SPEED = 1e-9;
+
+/** |v| without Math.abs, so the hot path keeps to + − × ÷ and Math.sqrt. */
+function abs(v: number): number {
+  return v < 0 ? -v : v;
+}
 
 function finiteOrZero(v: number): number {
   return Number.isFinite(v) ? v : 0;
@@ -39,7 +44,19 @@ export function toMoveInput(msg: Pick<InputMsg, "mx" | "my" | "dash">): MoveInpu
   return { mx, my, dash: msg.dash === true };
 }
 
-/** One tick of movement for one chef: contracts §3.4 steps 1–5. dt must be TICK_DT. */
+/**
+ * One tick of movement for one chef: contracts §3.4 steps 1–5, plus the dash-end clamp. dt must be
+ * TICK_DT. Throws unless dashSpeed × dt < chefRadius < 0.5, which the no-tunnelling guarantee of
+ * resolveTileCollision needs: a chef moves less than its radius per tick, and fits in one tile.
+ *
+ * Dash end: on the tick whose step 3 brings dashTicks to 0 (the 9th dash tick), after that tick's
+ * movement has been integrated at dash speed and collided, a speed above walkSpeed is scaled down to
+ * exactly walkSpeed, keeping its direction. Ordinary acceleration applies from the next tick.
+ *
+ * The body is not repaired: NaN coordinates, or a position far outside the map, stay as they are
+ * (outside the grid is solid, so such a chef is not freed). Whatever makes a tile solid under a
+ * chef must relocate the chef itself (contracts §5.9).
+ */
 export function stepMovement(
   body: ChefBody,
   input: MoveInput,
@@ -48,23 +65,43 @@ export function stepMovement(
 ): void {
   if (dt !== TICK_DT) throw new Error(`stepMovement: dt must be TICK_DT, got ${dt}`);
   const t = tuning();
+  if (!(t.dashSpeed * dt < t.chefRadius && t.chefRadius < 0.5)) {
+    throw new Error(
+      `stepMovement: tuning breaks dashSpeed × dt < chefRadius < 0.5 ` +
+        `(dashSpeed ${t.dashSpeed}, chefRadius ${t.chefRadius})`,
+    );
+  }
   const { mx, my } = input;
-  const moveLen = Math.sqrt(mx * mx + my * my);
 
   // 1. Dash start.
   if (input.dash && body.dashTicks === 0 && body.dashCooldownTicks === 0) {
     body.dashTicks = ticks(t.dashSeconds);
     body.dashCooldownTicks = ticks(t.dashCooldownSeconds);
-    // A move too small to square (moveLen underflows to 0) cannot be normalised: use the facing.
-    const dir = moveLen > 0 ? { x: mx / moveLen, y: my / moveLen } : facingVector(body.facing);
-    body.vx = dir.x * t.dashSpeed;
-    body.vy = dir.y * t.dashSpeed;
+    // Normalise the move after dividing by its larger component, so a move too small to square
+    // still gives its own direction (the one quantizeFacing gives it in step 2).
+    const m = abs(mx) > abs(my) ? abs(mx) : abs(my);
+    let dirX: number;
+    let dirY: number;
+    if (m > 0) {
+      const sx = mx / m;
+      const sy = my / m;
+      const len = Math.sqrt(sx * sx + sy * sy);
+      dirX = sx / len;
+      dirY = sy / len;
+    } else {
+      const f = facingVector(body.facing);
+      dirX = f.x;
+      dirY = f.y;
+    }
+    body.vx = dirX * t.dashSpeed;
+    body.vy = dirY * t.dashSpeed;
   }
 
   // 2. Facing.
   if (mx !== 0 || my !== 0) body.facing = quantizeFacing(mx, my);
 
   // 3. Velocity.
+  let dashEnds = false;
   if (body.dashTicks > 0) {
     const speed = Math.sqrt(body.vx * body.vx + body.vy * body.vy);
     if (speed > DASH_STALL_SPEED) {
@@ -77,6 +114,7 @@ export function stepMovement(
       body.vy = f.y * t.dashSpeed;
     }
     body.dashTicks -= 1;
+    dashEnds = body.dashTicks === 0;
   } else {
     const dx = mx * t.walkSpeed - body.vx;
     const dy = my * t.walkSpeed - body.vy;
@@ -97,6 +135,15 @@ export function stepMovement(
   body.x += body.vx * dt;
   body.y += body.vy * dt;
   resolveTileCollision(body, world);
+
+  // Dash end: leave the dash at walking speed at most.
+  if (dashEnds) {
+    const speed = Math.sqrt(body.vx * body.vx + body.vy * body.vy);
+    if (speed > t.walkSpeed) {
+      body.vx = (body.vx / speed) * t.walkSpeed;
+      body.vy = (body.vy / speed) * t.walkSpeed;
+    }
+  }
 }
 
 /** Client reconciliation: the own PlayerSnap → ChefBody (centi-tiles → tiles; missing fields → 0). */

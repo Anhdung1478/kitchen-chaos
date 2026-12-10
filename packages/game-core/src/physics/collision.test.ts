@@ -174,6 +174,19 @@ describe("resolveTileCollision: single calls", () => {
       expect(b.y).toBe(3.5);
     });
 
+    it("with no open edge, leaves across the nearest edge and then out of that tile's open edge", () => {
+      // A 3 × 3 block (3…5, 3…5): (4, 4) has no free neighbour. Its nearest edge is −x (0.2), into
+      // (3, 4) at x = 3.65; (3, 4)'s only open edge is −x (0.65, onto the free (2, 4)): x = 2.65.
+      const block = createCollisionWorld(9, 9, (x, y) => x >= 3 && x <= 5 && y >= 3 && y <= 5);
+      const b = body(4.2, 4.5, { vx: 1, vy: 0.5 });
+      resolveTileCollision(b, block);
+      expect(b.x).toBeCloseTo(3 - R, 12);
+      expect(b.y).toBe(4.5);
+      expect(b.vx).toBe(0);
+      expect(b.vy).toBe(0.5);
+      expect(clearance(b, block)).toBeGreaterThanOrEqual(R - 1e-9);
+    });
+
     it("stays finite deep inside a solid block", () => {
       const block = createCollisionWorld(9, 9, (x, y) => x >= 2 && x <= 6 && y >= 2 && y <= 6);
       const b = body(4.5, 4.5, { vx: 3, vy: -2 });
@@ -246,6 +259,100 @@ describe("movement against walls (LEVEL_OPEN)", () => {
     run(b, move(1, 1), pillar, 120);
     expect(Math.abs(b.x - at.x)).toBeLessThan(1e-9);
     expect(Math.abs(b.y - at.y)).toBeLessThan(1e-9);
+  });
+});
+
+describe("passes", () => {
+  it("a slide along a wall at a non-representable coordinate takes one pass per tick", () => {
+    // Column 3 is solid. At x = 4.35 (the double just above 4.35) the centre is 0.35 − 4e-17 from
+    // the face x = 4: a contact whose push is below half an ulp of x, so it changes nothing.
+    const x = 4.35;
+    expect((x - 4) * (x - 4) < R * R).toBe(true);
+    const wall = createCollisionWorld(8, 12, (tx) => tx === 3);
+    let solidReads = 0;
+    const counted = new Proxy(wall, {
+      get(t, key, receiver) {
+        if (key === "solid") solidReads++;
+        return Reflect.get(t, key, receiver) as unknown;
+      },
+    });
+    const b = body(x, 1.5);
+    for (let t = 0; t < 100; t++) {
+      solidReads = 0;
+      stepMovement(b, move(0, 1), counted, TICK_DT);
+      expect(b.x).toBe(x);
+      // One pass reads `solid` once per tile of the box (all in the grid here).
+      const tiles =
+        (Math.floor(b.x + R) - Math.floor(b.x - R) + 1) *
+        (Math.floor(b.y + R) - Math.floor(b.y - R) + 1);
+      expect(solidReads, `tick ${t + 1}`).toBe(tiles);
+    }
+    expect(b.vy).toBe(WALK);
+  });
+});
+
+describe("mirror symmetry", () => {
+  it("mirrored across the diagonal, inputs give bit-for-bit mirrored motion", () => {
+    // Reflection across x = y swaps the coordinates, which is exact in floating point, and the
+    // facing table is exactly symmetric under f → 64 − f. (A left–right mirror x → W − x is not
+    // exact in floating point: W − x rounds.)
+    const rng = createRng(505);
+    for (let w = 0; w < 40; w++) {
+      const n = 5 + rng.int(8);
+      const solid = new Set<number>();
+      for (let y = 0; y < n; y++) {
+        for (let x = 0; x <= y; x++) {
+          if (rng.next() < 0.25) {
+            solid.add(y * n + x);
+            solid.add(x * n + y);
+          }
+        }
+      }
+      const world = createCollisionWorld(n, n, (x, y) => solid.has(y * n + x));
+      const start = randomStart(rng, world);
+      if (start === null) continue;
+      const a = { ...start };
+      const m = body(start.y, start.x, { facing: (64 - start.facing + 256) % 256 });
+      for (let t = 0; t < 300; t++) {
+        const inA = randomInput(rng);
+        stepMovement(a, inA, world, TICK_DT);
+        stepMovement(m, { mx: inA.my, my: inA.mx, dash: inA.dash }, world, TICK_DT);
+        const ok =
+          Object.is(a.x, m.y) &&
+          Object.is(a.y, m.x) &&
+          Object.is(a.vx, m.vy) &&
+          Object.is(a.vy, m.vx) &&
+          m.facing === (64 - a.facing + 256) % 256 &&
+          a.dashTicks === m.dashTicks &&
+          a.dashCooldownTicks === m.dashCooldownTicks;
+        expect(ok, `world ${w}, tick ${t + 1}`).toBe(true);
+      }
+    }
+  });
+});
+
+describe("G9 at a convex corner", () => {
+  it("a dash straight at a tile corner stays against it instead of bouncing off", () => {
+    // Pillar (5, 5). Dashing along a diagonal facing at one of its corners: the corner normal is
+    // not axis-aligned, so removing it from v leaves ~1e-15 tiles/s, which must count as zero.
+    for (const [facing, sx, sy, cx, cy] of [
+      [32, 4.3, 4.3, 5, 5],
+      [96, 6.7, 4.3, 6, 5],
+      [160, 6.7, 6.7, 6, 6],
+      [224, 4.3, 6.7, 5, 6],
+    ] as const) {
+      const pillar = createCollisionWorld(11, 11, (x, y) => x === 5 && y === 5);
+      const b = body(sx, sy, { facing });
+      let touched = false;
+      for (let t = 1; t <= 9; t++) {
+        stepMovement(b, move(0, 0, t === 1), pillar, TICK_DT);
+        const dist = Math.sqrt((b.x - cx) * (b.x - cx) + (b.y - cy) * (b.y - cy));
+        if (dist < R + 1e-9) touched = true;
+        if (touched) expect(dist, `facing ${facing}, tick ${t}`).toBeLessThan(R + 1e-9);
+        expect(Math.abs(Math.abs(b.x - cx) - Math.abs(b.y - cy))).toBeLessThan(1e-12);
+      }
+      expect(touched).toBe(true);
+    }
   });
 });
 
@@ -415,6 +522,19 @@ function randomInput(rng: Rng): MoveInput {
   return move(mx, my, dash);
 }
 
+/**
+ * The largest centre displacement in one tick. The integration moves L = dashSpeed × dt at most.
+ * A face push only takes back the part of the move into the face, so it never lengthens the step.
+ * A push off a tile corner P moves the centre radially back onto the circle of radius r around P;
+ * the farthest that can be from the start c (|c − P| ≥ r, |move| ≤ L) is the chord of angle φ with
+ * sin φ = L / r, i.e. r·sqrt(2 − 2·sqrt(1 − (L/r)²)) = 0.19054 for L = 11/60 (1.04 L). And with
+ * L < r the step stays shorter than 2r, so it cannot cross a tile between two clear positions.
+ */
+const STEP_BOUND = (() => {
+  const q = (DASH * TICK_DT) / R;
+  return R * Math.sqrt(2 - 2 * Math.sqrt(1 - q * q)) + 1e-12;
+})();
+
 describe("collision properties over random grids", () => {
   it.each([
     ["open", 0.08, 101],
@@ -435,11 +555,12 @@ describe("collision properties over random grids", () => {
         stepMovement(b, input, world, TICK_DT);
         expectFinite(b);
         expect(clearance(b, world)).toBeGreaterThanOrEqual(R - 1e-9);
-        // A per-tick step shorter than 2r between two overlap-free positions cannot cross a tile.
         const dx = b.x - px;
         const dy = b.y - py;
-        expect(Math.sqrt(dx * dx + dy * dy)).toBeLessThan(2 * R);
-        expect(Math.sqrt(b.vx * b.vx + b.vy * b.vy)).toBeLessThanOrEqual(DASH * (1 + 1e-12));
+        expect(Math.sqrt(dx * dx + dy * dy)).toBeLessThanOrEqual(STEP_BOUND);
+        const speed = Math.sqrt(b.vx * b.vx + b.vy * b.vy);
+        expect(speed).toBeLessThanOrEqual(DASH * (1 + 1e-12));
+        if (b.dashTicks === 0) expect(speed).toBeLessThanOrEqual(WALK * (1 + 1e-12));
         expect(isSolid(world, Math.floor(b.x), Math.floor(b.y))).toBe(false);
       }
     }

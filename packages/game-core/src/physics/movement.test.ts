@@ -2,8 +2,10 @@ import type { InputMsg, PlayerSnap } from "@kc/shared";
 import { describe, expect, it } from "vitest";
 import { createRng } from "../rng";
 import { LEVEL_OPEN } from "../testing/fixtures";
-import { useFixtureContent } from "../testing/content";
-import { facingVector } from "./facing";
+import { setContentSource } from "../content";
+import { FIXTURE_CONTENT, useFixtureContent } from "../testing/content";
+import { FIXTURE_TUNING } from "../testing/fixtures";
+import { facingVector, quantizeFacing } from "./facing";
 import { TICK_DT, bodyFromSnap, stepMovement, toMoveInput } from "./movement";
 import type { ChefBody, CollisionWorld, MoveInput } from "./types";
 import { createCollisionWorld } from "./world";
@@ -136,6 +138,37 @@ describe("stepMovement: walking", () => {
     expect(b.x).toBe(x);
   });
 
+  it("snaps to the target when it is exactly acceleration × dt away (≤, not <)", () => {
+    // Find v with |target − v| computing to exactly 40 × dt, where the ordinary step would not
+    // land exactly on the target, so only the snap gives the target bit-for-bit.
+    const a = 40 * TICK_DT;
+    let checked = 0;
+    for (let f = 0; f < 256 && checked < 8; f++) {
+      const u = facingVector(f);
+      for (const [mx, my] of [
+        [1, 0],
+        [0, 1],
+        [0.6, 0.8],
+      ] as const) {
+        const vx = mx * WALK - u.x * a;
+        const vy = my * WALK - u.y * a;
+        const dx = mx * WALK - vx;
+        const dy = my * WALK - vy;
+        const d = Math.sqrt(dx * dx + dy * dy);
+        if (d !== a) continue;
+        const stepX = vx + (dx / d) * 40 * TICK_DT;
+        const stepY = vy + (dy / d) * 40 * TICK_DT;
+        if (stepX === mx * WALK && stepY === my * WALK) continue;
+        checked++;
+        const b = body(20, 20, { vx, vy });
+        stepMovement(b, move(mx, my), BIG, TICK_DT);
+        expect(b.vx).toBe(mx * WALK);
+        expect(b.vy).toBe(my * WALK);
+      }
+    }
+    expect(checked).toBeGreaterThan(0);
+  });
+
   it("turns with the acceleration as a vector step, not per axis", () => {
     const b = body(10, 10, { vx: WALK });
     stepMovement(b, move(0, 1), BIG, TICK_DT);
@@ -183,11 +216,14 @@ describe("stepMovement: dash", () => {
     }
     const at = (t: number) => states[t - 1] ?? { dashTicks: -1, cd: -1, vx: Number.NaN };
     expect(at(1)).toEqual({ dashTicks: 8, cd: 35, vx: DASH });
-    // Tick 9: the last dash tick, still at dash speed.
-    expect(at(DASH_TICKS)).toEqual({ dashTicks: 0, cd: COOLDOWN_TICKS - DASH_TICKS, vx: DASH });
-    // Tick 10: the first tick after the dash decelerates at 40 tiles/s².
+    expect(at(DASH_TICKS - 1)).toEqual({ dashTicks: 1, cd: COOLDOWN_TICKS - 8, vx: DASH });
+    // Tick 9, the last dash tick: it moved at dash speed (checked above), then the dash-end
+    // clamp left it at exactly the walking speed.
+    expect(at(DASH_TICKS)).toEqual({ dashTicks: 0, cd: COOLDOWN_TICKS - DASH_TICKS, vx: WALK });
+    // Tick 10: the first tick after the dash decelerates at 40 tiles/s² from the walking speed.
     expect(at(DASH_TICKS + 1).dashTicks).toBe(0);
-    expect(at(DASH_TICKS + 1).vx).toBeCloseTo(DASH - 40 / 60, 12);
+    expect(at(DASH_TICKS + 1).vx).toBeCloseTo(WALK - 40 / 60, 12);
+    expect(at(DASH_TICKS + 1).vx).toBeLessThanOrEqual(WALK);
     // Tick 35 leaves 1 cooldown tick; tick 36 is the last tick of the cooldown.
     expect(at(COOLDOWN_TICKS - 1).cd).toBe(1);
     expect(at(COOLDOWN_TICKS).cd).toBe(0);
@@ -243,11 +279,80 @@ describe("stepMovement: dash", () => {
     const b = body(10, 10);
     stepMovement(b, move(1, 0, true), BIG, TICK_DT);
     for (let t = 2; t <= DASH_TICKS; t++) {
+      const { x, y } = b;
       stepMovement(b, move(0, -1), BIG, TICK_DT);
-      expect(b.vx).toBe(DASH);
+      expect(b.x - x).toBeCloseTo(DASH * TICK_DT, 12);
+      expect(b.y).toBe(y);
+      expect(b.vx).toBe(t < DASH_TICKS ? DASH : WALK);
       expect(b.vy).toBe(0);
       expect(b.facing).toBe(192);
     }
+  });
+
+  it("from rest with no input travels 110.2/60 = 1.83667 tiles in 15 ticks, then stops", () => {
+    // Ticks 1–9 at 11 tiles/s: 99/60. Tick 9 leaves v = 4.2 (dash-end clamp); ticks 10–15
+    // decelerate by 2/3 per tick: 3.5333 + 2.8667 + 2.2 + 1.5333 + 0.8667 + 0.2 = 11.2, so 11.2/60.
+    // Tick 16 snaps 0.2 to 0. Total (99 + 11.2) / 60 = 1.836666…
+    const b = body(10, 10);
+    const xs: number[] = [];
+    for (let t = 1; t <= 30; t++) {
+      stepMovement(b, move(0, 0, t === 1), BIG, TICK_DT);
+      xs.push(b.x);
+    }
+    expect(Math.abs(b.x - 10 - 110.2 / 60)).toBeLessThan(1e-9);
+    expect(xs[14]).toBeGreaterThan(xs[13] ?? Infinity); // tick 15 still moves
+    expect(xs[15]).toBe(xs[14]); // tick 16 does not
+    expect(xs[29]).toBe(xs[14]);
+    expect(b.vx).toBe(0);
+  });
+
+  it("never leaves the dash faster than walking, in any direction", () => {
+    for (let f = 0; f < 256; f += 5) {
+      const b = body(20, 20, { facing: f });
+      for (let t = 1; t <= DASH_TICKS + 1; t++) stepMovement(b, move(0, 0, t === 1), BIG, TICK_DT);
+      const speed = Math.sqrt(b.vx * b.vx + b.vy * b.vy);
+      expect(speed).toBeLessThanOrEqual(WALK);
+    }
+  });
+
+  it("holding a direction, continues at walking speed with no dip below it", () => {
+    for (const [mx, my] of [
+      [1, 0],
+      [0, -1],
+      [-Math.SQRT1_2, Math.SQRT1_2],
+      [0.6, -0.8],
+    ] as const) {
+      const b = body(20, 20);
+      for (let t = 1; t <= 40; t++) {
+        stepMovement(b, move(mx, my, t === 1), BIG, TICK_DT);
+        const speed = Math.sqrt(b.vx * b.vx + b.vy * b.vy);
+        if (t < DASH_TICKS) expect(speed).toBeCloseTo(DASH, 12);
+        else expect(Math.abs(speed - WALK)).toBeLessThan(1e-12);
+      }
+      if (mx === 1) expect(b.vx).toBe(WALK);
+    }
+  });
+
+  it("dashes in the direction of a move too small to square, as the facing does", () => {
+    for (const [mx, my] of [
+      [1e-200, 0],
+      [0, -1e-200],
+      [1e-200, 1e-200],
+      [-3e-310, 1e-310],
+      [5e-324, -5e-324],
+    ] as const) {
+      const b = body(20, 20, { facing: 100 });
+      stepMovement(b, move(mx, my, true), BIG, TICK_DT);
+      expect(b.facing).toBe(quantizeFacing(mx, my));
+      const f = facingVector(b.facing);
+      // Same direction as the facing, to within half a facing step (π/256 rad).
+      expect((b.vx * f.x + b.vy * f.y) / DASH).toBeGreaterThan(Math.cos(Math.PI / 256) - 1e-12);
+      expect(Math.sqrt(b.vx * b.vx + b.vy * b.vy)).toBeCloseTo(DASH, 12);
+    }
+    const exact = body(20, 20, { facing: 100 });
+    stepMovement(exact, move(1e-200, 0, true), BIG, TICK_DT);
+    expect(exact.vx).toBe(DASH);
+    expect(exact.vy).toBe(0);
   });
 
   it("continues along the facing after a head-on wall zeroes it, without turning (G9)", () => {
@@ -265,6 +370,9 @@ describe("stepMovement: dash", () => {
         expect(b.facing).toBe(facing);
         expect(Math.abs(b.x - start.x) + Math.abs(b.y - start.y)).toBeLessThan(0.2);
       }
+      // The clamp leaves a stalled dash alone: it is already slower than walking.
+      expect(b.vx).toBe(0);
+      expect(b.vy).toBe(0);
       const v = facingVector(facing);
       expect(Math.abs(b.x - start.x - v.x * 0.15)).toBeLessThan(1e-9);
       expect(Math.abs(b.y - start.y - v.y * 0.15)).toBeLessThan(1e-9);
@@ -282,6 +390,18 @@ describe("stepMovement: dash", () => {
 });
 
 describe("stepMovement: contract checks", () => {
+  it("throws unless dashSpeed × dt < chefRadius < 0.5", () => {
+    const withTuning = (over: Partial<typeof FIXTURE_TUNING>) => {
+      setContentSource({ ...FIXTURE_CONTENT, tuning: { ...FIXTURE_TUNING, ...over } });
+      return () => stepMovement(body(2.5, 2.5), NONE, OPEN, TICK_DT);
+    };
+    expect(withTuning({ dashSpeed: 30 })).toThrow(/dashSpeed × dt < chefRadius < 0\.5/);
+    expect(withTuning({ chefRadius: 0.15 })).toThrow(/chefRadius/);
+    expect(withTuning({ chefRadius: 0.5 })).toThrow(/chefRadius/);
+    expect(withTuning({ chefRadius: Number.NaN })).toThrow(/chefRadius/);
+    expect(withTuning({ chefRadius: 0.45, dashSpeed: 20 })).not.toThrow();
+  });
+
   it("throws unless dt is TICK_DT", () => {
     expect(() => stepMovement(body(2, 2), NONE, OPEN, 1 / 30)).toThrow();
     expect(() => stepMovement(body(2, 2), NONE, OPEN, 0.016666)).toThrow();
