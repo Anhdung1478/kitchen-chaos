@@ -3,7 +3,7 @@ import { INPUT_CREDITS_MAX } from "@kc/shared";
 import { describe, expect, it } from "vitest";
 import { createRng } from "../rng";
 import { useFixtureContent } from "../testing/content";
-import { LEVEL_KITCHEN, LEVEL_OPEN, withLevel } from "../testing/fixtures";
+import { LEVEL_KITCHEN, LEVEL_OPEN, LEVEL_WATER, withLevel } from "../testing/fixtures";
 import { createMatch } from "./create";
 import type { MatchPlayerInit, MatchState, Slot } from "./types";
 
@@ -144,6 +144,43 @@ describe("createMatch: identity, level, profile, menu, rng", () => {
       env: "",
       removedItems: [],
     });
+  });
+});
+
+describe("createMatch: initial equipment", () => {
+  /** [id, kind, def, station, home] of every item, in id order. */
+  const equipment = (s: MatchState) =>
+    [...s.items.values()].map((i) => [
+      i.id,
+      i.kind,
+      i.def,
+      i.loc.kind === "onStation" ? i.loc.stationId : null,
+      i.home,
+    ]);
+
+  it("LEVEL_KITCHEN: 1 pot (12), 2 pan (16), 3 steamer (18), 4 extinguisher (23), at every player count", () => {
+    for (const slots of [
+      [0, 1],
+      [0, 1, 2],
+      [0, 1, 2, 3],
+    ]) {
+      const s = make(LEVEL_KITCHEN, slots);
+      expect(equipment(s)).toEqual([
+        [1, "cookware", "pot", 12, 12],
+        [2, "cookware", "pan", 16, 16],
+        [3, "cookware", "steamer", 18, 18],
+        [4, "extinguisher", "extinguisher", 23, 23],
+      ]);
+      expect(s.nextItemId).toBe(5);
+      expect([12, 16, 18, 23].map((id) => s.level.stations[id - 1]?.itemId)).toEqual([1, 2, 3, 4]);
+    }
+  });
+
+  it("LEVEL_WATER: 1 extinguisher (1), 2 pot (2), in station id order", () => {
+    expect(equipment(make(LEVEL_WATER, [0, 1]))).toEqual([
+      [1, "extinguisher", "extinguisher", 1, 1],
+      [2, "cookware", "pot", 2, 2],
+    ]);
   });
 });
 

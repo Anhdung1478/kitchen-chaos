@@ -1,5 +1,5 @@
 // The public index (contracts §3.14): the lines of the modules finished so far. Later tasks add
-// the items, recipes, interaction, orders, environment and snapshot lines, and buildResult (Task 26).
+// the recipes, interaction, orders, environment and snapshot lines, and buildResult (Task 26).
 export { createRng, type Rng } from "./rng";
 export {
   loadLevel,
@@ -27,6 +27,7 @@ export {
   type CollisionWorld,
 } from "./physics";
 export { selectProfile } from "./difficulty";
+export { type Item, type ItemLocation, type DirtyCounts, checkInvariants } from "./items";
 export { tipFor, starsFor, type ScoreState } from "./scoring";
 export {
   createMatch,

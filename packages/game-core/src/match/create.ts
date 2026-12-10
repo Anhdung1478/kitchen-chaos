@@ -3,6 +3,7 @@ import type { LevelDef } from "@kc/game-content";
 import { INPUT_CREDITS_MAX, MAX_PLAYERS, MIN_PLAYERS } from "@kc/shared";
 import { content, ticks, tuning } from "../content";
 import { selectProfile } from "../difficulty";
+import { createItem } from "../items";
 import { loadLevel, type StationInstance, type TilePos } from "../level";
 import type { ChefBody } from "../physics";
 import { createRng } from "../rng";
@@ -88,8 +89,10 @@ function newPlayer(init: MatchPlayerInit, spawnIndex: 0 | 1 | 2 | 3, spawn: Tile
  * Builds the level (loadLevel), profile (selectProfile), rng (createRng(seed)), then the players,
  * sorted by slot, each at the centre of spawns[spawnIndex], facing 64, at rest. Clean plates and
  * bowls are spread round-robin over their stacks in id order. phase "countdown", tick 0.
+ * Then one cookware or extinguisher item per level.initialEquipment entry, in station id order, on
+ * its station with home = that station (ids 1, 2, …).
  * Throws if players.length is not 2–4, a slot is not an integer 0–3, or slots repeat.
- * Initial equipment items are added by Task 11 and the environment by Task 24.
+ * The environment is added by Task 24.
  */
 export function createMatch(opts: {
   matchId: string;
@@ -151,6 +154,13 @@ export function createMatch(opts: {
     pendingEvents: [],
     snapshot: { items: new Map(), stations: new Map(), orderIds: "", env: "", removedItems: [] },
   };
-  // Task 11: the initial equipment items are created here (level.initialEquipment, station id order).
+  for (const { stationId, def: equipment } of level.initialEquipment) {
+    createItem(state, {
+      kind: equipment === "extinguisher" ? "extinguisher" : "cookware",
+      def: equipment,
+      loc: { kind: "onStation", stationId },
+      home: stationId,
+    });
+  }
   return state;
 }

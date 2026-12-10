@@ -1,4 +1,5 @@
 // Players joining, losing and leaving a running match (contracts §3.12, §5.10).
+import { dropHeldNearChef } from "../items";
 import type { MatchState, PlayerState, Slot } from "./types";
 
 /** The player with that slot, present or not, or null. */
@@ -33,13 +34,14 @@ export function setPlayerConnected(state: MatchState, slot: Slot, connected: boo
 }
 
 /**
- * room:leave mid-match, for a present player: present = false (no body in collisions, targeting or
+ * room:leave mid-match, for a present player: the held item is dropped first (dropHeldNearChef; its
+ * place event goes to pendingEvents), then present = false (no body in collisions, targeting or
  * snapshots from now on), the waiting inputs are dropped, and playerLeft if it was connected.
  */
 export function removePlayer(state: MatchState, slot: Slot): void {
   const p = getPlayer(state, slot);
   if (p === null || !p.present) return;
-  // Task 11: the held item is dropped here first (dropHeldNearChef; its place event goes to pendingEvents).
+  dropHeldNearChef(state, slot, state.pendingEvents);
   p.present = false;
   p.input.queue = [];
   if (p.connected) {

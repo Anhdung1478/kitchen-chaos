@@ -31,6 +31,7 @@ describe("@kc/game-core public index", () => {
         "createCollisionWorld",
         "bodyFromSnap",
         "selectProfile",
+        "checkInvariants",
         "tipFor",
         "starsFor",
         "createMatch",

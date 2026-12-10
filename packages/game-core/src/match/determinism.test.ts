@@ -12,7 +12,7 @@ import { newMatch } from "../testing/match";
 import { feed, startPlaying } from "../testing/run";
 import { getPlayer, setPlayerConnected } from "./players";
 import { tickMatch } from "./tick";
-import type { Item } from "../items";
+import { checkInvariants, type Item } from "../items";
 import type { MatchState, Slot } from "./types";
 
 useFixtureContent();
@@ -59,8 +59,25 @@ interface Driver {
   step(): boolean;
 }
 
+/**
+ * The item invariants hold after every tick. LEVEL_OPEN is the one fixture with a known violation:
+ * fried-rice is served on a plate but plateCount is 0 (deliberate, contracts §2.6); it must stay
+ * exactly that one.
+ */
+function invariantGuard(state: MatchState, level: LevelDef): () => void {
+  const baseline = checkInvariants(state);
+  expect(baseline).toEqual(level === LEVEL_OPEN ? [expect.stringMatching(/^plate supply: /)] : []);
+  return () => {
+    const now = checkInvariants(state);
+    if (now.length !== baseline.length || now.some((v, i) => v !== baseline[i])) {
+      expect(now, `item invariants after tick ${state.tick}`).toEqual(baseline);
+    }
+  };
+}
+
 function drive(opts: Opts, script: ScriptTick[]): Driver {
   const state = newMatch(opts);
+  const checkItems = invariantGuard(state, opts.level);
   const d: Driver = {
     state,
     hashes: [],
@@ -76,6 +93,7 @@ function drive(opts: Opts, script: ScriptTick[]): Driver {
         }
       }
       d.events.push(tickMatch(state, TICK_DT));
+      checkItems();
       d.hashes.push(stateHash(state));
       return true;
     },
@@ -246,7 +264,7 @@ describe("the digest is not blind", () => {
   });
 
   it("canonicalises Maps, typed arrays and the rng, and refuses a NaN with its path", () => {
-    const s = newMatch();
+    const s = newMatch({ level: LEVEL_OPEN }); // no initial equipment: items starts empty
     const digest = stateDigest(s);
     expect(digest).toContain('"rng":"rng"');
     expect(digest).toContain(`"solid":[${Array.from(s.level.world.solid).join(",")}]`);

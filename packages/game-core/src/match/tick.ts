@@ -2,7 +2,8 @@
 // plug their systems in at the anchor comments, one line each, without reordering anything.
 import type { GameEvent } from "@kc/shared";
 import { INPUT_CREDITS_MAX } from "@kc/shared";
-import { ticks } from "../content";
+import { ticks, tuning } from "../content";
+import { dropHeldNearChef } from "../items";
 import { resolveChefPushes, stepMovement, TICK_DT, toMoveInput, type ChefBody } from "../physics";
 import { takeTickInputs, type TickInput } from "./inputQueue";
 import type { MatchState, PlayerState } from "./types";
@@ -33,6 +34,19 @@ function stepPlayer(state: MatchState, p: PlayerState, dt: number): void {
     }
   }
   // step 5: prep (resolvePrep) — wired by Task 19
+}
+
+/**
+ * Step 11: each present, disconnected player with t − disconnectedAtTick ≥
+ * ticks(disconnectDropSeconds) who holds an item drops it (dropHeldNearChef), in slot order.
+ */
+function dropDisconnectedItems(state: MatchState, t: number, events: GameEvent[]): void {
+  const dropAfter = ticks(tuning().disconnectDropSeconds);
+  for (const p of state.players) {
+    const since = p.disconnectedAtTick;
+    if (!p.present || p.connected || since === null || p.heldItemId === null) continue;
+    if (t - since >= dropAfter) dropHeldNearChef(state, p.slot, events);
+  }
 }
 
 /** Simulates exactly one tick (§3.15). dt must be TICK_DT. Returns the events of that tick. No-op returning [] once finished. */
@@ -83,7 +97,7 @@ export function tickMatch(state: MatchState, dt: number): GameEvent[] {
   // step 8: heat (tickHeat) — wired by Task 19
   // step 9: fire (tickFire) — wired by Task 24
   // step 10: returns and respawns (tickReturnsAndRespawns) — wired by Task 19
-  // step 11: disconnect drops (dropHeldNearChef) — wired by Task 11
+  dropDisconnectedItems(state, t, events); // 11. Disconnect drops.
   // step 12: orders (tickOrders) — wired by Task 19
 
   // 13. The events of this tick.
