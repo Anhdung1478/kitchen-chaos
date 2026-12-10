@@ -27,7 +27,7 @@ export function createApp(deps: ServerDeps, services: Services, options: AppOpti
   app.use(helmet());
   // First, so the origin check's 403 and the body parser's 400 and 413 on these routes have it too.
   app.use("/api/auth", noStore);
-  app.use(["/api/profile", "/api/settings"], noStore);
+  app.use(["/api/profile", "/api/settings", "/api/matches"], noStore);
   // Before the body parser: a foreign request is refused without its body being read.
   app.use(createSameOriginMiddleware(deps.config));
   app.use(express.json({ limit: LIMITS.jsonBodyBytes }));
@@ -52,6 +52,7 @@ export function createApp(deps: ServerDeps, services: Services, options: AppOpti
     "/api",
     createProfileRouter({
       profiles: services.profiles,
+      history: services.history,
       requireAuth: createRequireAuth({ sessions: services.sessions, config: deps.config }),
     }),
   );
