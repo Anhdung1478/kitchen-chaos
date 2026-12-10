@@ -3,6 +3,7 @@ import { createPasswordHasher, type PasswordHasher } from "./auth/password";
 import type { SlidingWindowLimiter } from "./auth/rateLimiter";
 import { SessionService } from "./auth/sessionService";
 import type { ServerDeps } from "./deps";
+import { MatchResultService } from "./persistence/matchResultService";
 
 /** The server's services. Later tasks add fields. */
 export interface Services {
@@ -19,6 +20,8 @@ export interface Services {
   auth: AuthService;
   /** Argon2id password hashing. */
   passwords: PasswordHasher;
+  /** Saves finished matches (one serializable, idempotent transaction each). */
+  results: MatchResultService;
 }
 
 export function createServices(deps: ServerDeps): Services {
@@ -35,6 +38,11 @@ export function createServices(deps: ServerDeps): Services {
     sessions: new SessionService({ prisma: deps.prisma, clock: deps.clock, random: deps.random }),
     auth,
     passwords,
+    results: new MatchResultService({
+      prisma: deps.prisma,
+      logger: deps.logger,
+      clock: deps.clock,
+    }),
   };
 }
 
