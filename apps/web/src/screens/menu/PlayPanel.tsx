@@ -164,6 +164,9 @@ export function PlayPanel() {
             hint={showHint ? t("menu.joinCodeHint", { length: ROOM_CODE_LENGTH }) : undefined}
             error={joinCode ? errorMessage(t, joinCode) : null}
             autoComplete="off"
+            autoCapitalize="characters"
+            spellCheck={false}
+            // No maxLength: a native limit would cut a pasted "ab c-2 34" before it is normalised.
             disabled={join.pending}
             inputTestId="menu-join-code"
             errorTestId="menu-join-error"

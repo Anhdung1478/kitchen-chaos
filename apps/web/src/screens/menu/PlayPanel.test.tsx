@@ -69,6 +69,25 @@ describe("PlayPanel", () => {
     expect(screen.getByText(hint)).toBeInTheDocument();
   });
 
+  it("carries the capitals, spellcheck and autocomplete attributes", () => {
+    render(<PlayPanel />);
+    const input = screen.getByTestId("menu-join-code");
+    expect(input).toHaveAttribute("autocapitalize", "characters");
+    expect(input).toHaveAttribute("spellcheck", "false");
+    expect(input).toHaveAttribute("autocomplete", "off");
+    expect(input).not.toHaveAttribute("maxlength");
+  });
+
+  it("keeps only the normalised characters of typed text and shows the hint", async () => {
+    render(<PlayPanel />);
+    const input = screen.getByTestId("menu-join-code");
+    await userEvent.type(input, "a b");
+    expect(input).toHaveValue("AB");
+    await userEvent.type(input, "!");
+    expect(input).toHaveValue("AB");
+    expect(screen.getByText(hint)).toBeInTheDocument();
+  });
+
   it("inserts a paste at the caret and cuts to the code length", async () => {
     render(<PlayPanel />);
     const input = screen.getByTestId("menu-join-code");

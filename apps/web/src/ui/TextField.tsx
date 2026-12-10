@@ -23,6 +23,8 @@ export function TextField({
   hint,
   error,
   autoComplete,
+  autoCapitalize,
+  spellCheck,
   disabled = false,
   maxLength,
   inputTestId,
@@ -40,6 +42,10 @@ export function TextField({
   hint?: string;
   error?: string | null;
   autoComplete?: string;
+  /** Overrides the kind's default (`characters` for a code). */
+  autoCapitalize?: string;
+  /** Overrides the kind's default (off for a code and a password). */
+  spellCheck?: boolean;
   disabled?: boolean;
   maxLength?: number;
   inputTestId?: string;
@@ -78,8 +84,8 @@ export function TextField({
           }
           onKeyDown={handleKeyDown}
           autoComplete={autoComplete}
-          autoCapitalize={kind === "code" ? "characters" : undefined}
-          spellCheck={kind === "text" ? undefined : false}
+          autoCapitalize={autoCapitalize ?? (kind === "code" ? "characters" : undefined)}
+          spellCheck={spellCheck ?? (kind === "text" ? undefined : false)}
           disabled={disabled}
           maxLength={kind === "code" ? CODE_LENGTH : maxLength}
           aria-invalid={error ? "true" : undefined}

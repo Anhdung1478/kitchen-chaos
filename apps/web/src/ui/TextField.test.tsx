@@ -99,4 +99,24 @@ describe("TextField", () => {
     expect(screen.getByTestId("in")).toBeInTheDocument();
     expect(screen.getByTestId("err")).toHaveTextContent("bad");
   });
+
+  it("forwards autoCapitalize and spellCheck, and leaves them off a plain field", () => {
+    const { unmount } = render(<TextField label="Plain" value="" onChange={() => undefined} />);
+    const plain = screen.getByLabelText("Plain");
+    expect(plain).not.toHaveAttribute("autocapitalize");
+    expect(plain).not.toHaveAttribute("spellcheck");
+    unmount();
+    render(
+      <TextField
+        label="Set"
+        value=""
+        onChange={() => undefined}
+        autoCapitalize="characters"
+        spellCheck={false}
+      />,
+    );
+    const set = screen.getByLabelText("Set");
+    expect(set).toHaveAttribute("autocapitalize", "characters");
+    expect(set).toHaveAttribute("spellcheck", "false");
+  });
 });
