@@ -191,7 +191,9 @@ function computeSmoothNormals(g: BufferGeometry): void {
 export function normalizeGeometry(g: BufferGeometry, keepGroups = false): BufferGeometry {
   const out = g.index ? g.toNonIndexed() : g.clone();
   for (const name of Object.keys(out.attributes)) {
-    if (name !== "position" && name !== "normal" && name !== "uv") out.deleteAttribute(name);
+    if (name !== "position" && name !== "normal" && name !== "uv" && name !== "color") {
+      out.deleteAttribute(name);
+    }
   }
   const count = out.getAttribute("position").count;
   if (!out.getAttribute("normal")) out.computeVertexNormals();

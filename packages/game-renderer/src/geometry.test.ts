@@ -44,6 +44,16 @@ describe("normalizeGeometry", () => {
     expect(colorAt(n, 0)).toEqual([1, 1, 1]);
   });
 
+  it("keeps an existing colour attribute", () => {
+    const red = bakeParts([{ shape: { kind: "sphere", radius: 1 }, color: 0xff0000 }]);
+    expect(
+      colorAt(
+        deform(red, (p) => p),
+        0,
+      ),
+    ).toEqual([1, 0, 0]);
+  });
+
   it("adds missing uv and normals", () => {
     const g = new BufferGeometry();
     g.setAttribute("position", new BoxGeometry(1, 1, 1).toNonIndexed().getAttribute("position"));
