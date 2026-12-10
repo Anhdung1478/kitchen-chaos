@@ -180,32 +180,93 @@ describe("removePlayer", () => {
     expect(room.phase).toBe("playing");
   });
 
+  it("passes the host by lowest slot, not by join order, when slots are reused", () => {
+    // A(0), B(1), C(2) join; B leaves; D joins and takes slot 1; A leaves: D is host.
+    const room = makeRoom(3);
+    expectOk(room.removePlayer(uid(1), T));
+    expect(expectOk(room.addPlayer(member(3), T)).slot).toBe(1);
+    expect(expectOk(room.removePlayer(uid(0), T)).newHostUserId).toBe(uid(3));
+    expect(room.hostUserId).toBe(uid(3));
+  });
+
   it("reports empty when the last player leaves", () => {
     const room = makeRoom(1);
+    expect(room.isEmpty).toBe(false);
     expect(expectOk(room.removePlayer(uid(0), T))).toEqual({
       slot: 0,
       newHostUserId: null,
       empty: true,
     });
     expect(room.players()).toEqual([]);
+    expect(room.isEmpty).toBe(true);
+  });
+
+  it("toState() on an empty room throws a clear error", () => {
+    const room = makeRoom(1);
+    expectOk(room.removePlayer(uid(0), T));
+    expect(() => room.toState()).toThrow(/room is empty/);
+  });
+
+  it("addPlayer on an empty room makes the joiner host", () => {
+    const room = makeRoom(1);
+    expectOk(room.removePlayer(uid(0), T));
+    expect(expectOk(room.addPlayer(member(4), T)).slot).toBe(0);
+    expect(room.hostUserId).toBe(uid(4));
+    expect(room.isEmpty).toBe(false);
+    expect(RoomStateSchema.safeParse(room.toState()).success).toBe(true);
   });
 });
 
 describe("migrateHost", () => {
-  it("makes the connected player with the lowest slot host and returns their id", () => {
-    const room = makeRoom(3);
-    room.setConnected(uid(0), false, T);
-    room.setConnected(uid(1), false, T);
-    expect(room.migrateHost()).toBe(uid(2));
-    expect(room.hostUserId).toBe(uid(2));
+  it("leaves a connected host in place and reports no change", () => {
+    const room = roomIn("results", 3);
+    expect(room.migrateHost()).toBeNull();
+    expect(room.hostUserId).toBe(uid(0));
   });
 
-  it("returns null and keeps the host when nobody is connected", () => {
+  it.each(["lobby", "results"] as const)(
+    "passes a disconnected host's role to the lowest connected slot in %s",
+    (phase) => {
+      const room = roomIn(phase, 3);
+      room.setConnected(uid(0), false, T);
+      room.setConnected(uid(1), false, T);
+      expect(room.migrateHost()).toBe(uid(2));
+      expect(room.hostUserId).toBe(uid(2));
+    },
+  );
+
+  it.each(["countdown", "playing"] as const)(
+    "changes nothing during a match (%s), even with the host disconnected",
+    (phase) => {
+      const room = roomIn(phase, 3);
+      room.setConnected(uid(0), false, T);
+      expect(room.migrateHost()).toBeNull();
+      expect(room.hostUserId).toBe(uid(0));
+    },
+  );
+
+  it("changes nothing when no other connected player exists", () => {
     const room = makeRoom(2);
     room.setConnected(uid(0), false, T);
     room.setConnected(uid(1), false, T);
     expect(room.migrateHost()).toBeNull();
     expect(room.hostUserId).toBe(uid(0));
+  });
+
+  it("a disconnected host keeps the role until migrated or removed", () => {
+    const room = makeRoom(3);
+    room.setConnected(uid(0), false, T);
+    expectOk(room.setReady(uid(1), true, T));
+    room.setConnected(uid(2), false, T);
+    room.setConnected(uid(2), true, T);
+    expect(room.hostUserId).toBe(uid(0));
+    expect(room.migrateHost()).toBe(uid(1));
+    expect(room.hostUserId).toBe(uid(1));
+
+    const other = makeRoom(2);
+    other.setConnected(uid(0), false, T);
+    expect(other.hostUserId).toBe(uid(0));
+    expect(expectOk(other.removePlayer(uid(0), T)).newHostUserId).toBe(uid(1));
   });
 });
 
@@ -218,6 +279,14 @@ describe("setConnected", () => {
     room.setConnected(uid(1), true, 8_000);
     expect(room.player(uid(1))).toMatchObject({ slot: 1, connected: true, disconnectedAt: null });
     expect(room.phase).toBe("playing");
+  });
+
+  it("a second setConnected(false) keeps the first disconnectedAt", () => {
+    const room = makeRoom(2);
+    room.setConnected(uid(1), false, 7_000);
+    room.setConnected(uid(1), false, 9_000);
+    expect(room.player(uid(1))?.disconnectedAt).toBe(7_000);
+    expect(room.lastActivityAt).toBe(7_000);
   });
 
   it("ignores a non-member", () => {
@@ -251,6 +320,13 @@ describe("setChef", () => {
     readyAll(room);
     expectOk(room.setChef(uid(1), "peach", isChef, T));
     expect(room.player(uid(1))).toMatchObject({ chefId: "peach", ready: true });
+  });
+
+  it("lets two players pick the same chef", () => {
+    const room = makeRoom(2);
+    expectOk(room.setChef(uid(0), "peach", isChef, T));
+    expectOk(room.setChef(uid(1), "peach", isChef, T));
+    expect(room.players().map((p) => p.chefId)).toEqual(["peach", "peach"]);
   });
 
   it("refuses an unknown chef with invalid_chef", () => {
@@ -359,8 +435,56 @@ describe("checkStart and beginMatch", () => {
   it("beginMatch passes the host on when it removes a disconnected host", () => {
     const room = makeRoom(3);
     room.setConnected(uid(0), false, T);
+    expectOk(room.setReady(uid(1), true, T));
+    expectOk(room.setReady(uid(2), true, T));
     expect(room.beginMatch(MATCH_ID, T).removedUserIds).toEqual([uid(0)]);
     expect(room.hostUserId).toBe(uid(1));
+  });
+
+  it("ignores a ready but disconnected player at checkStart and removes them at beginMatch", () => {
+    const room = makeRoom(3);
+    readyAll(room);
+    room.setConnected(uid(2), false, T);
+    expectOk(room.checkStart(uid(0)));
+    expect(room.beginMatch(MATCH_ID, T).removedUserIds).toEqual([uid(2)]);
+
+    const pair = makeRoom(2);
+    readyAll(pair);
+    pair.setConnected(uid(1), false, T);
+    expect(codeOf(pair.checkStart(uid(0)))).toBe("not_enough_players");
+  });
+
+  describe("beginMatch defends itself against a caller that skipped the check", () => {
+    function expectRefused(room: Room, reason: RegExp): void {
+      const before = room.toState();
+      expect(() => room.beginMatch(MATCH_ID_2, T)).toThrow(reason);
+      expect(room.toState()).toEqual(before);
+    }
+
+    it("throws in the lobby with one player", () => {
+      const room = makeRoom(1);
+      readyAll(room);
+      expectRefused(room, /not_enough_players/);
+    });
+
+    it("throws in the lobby with one connected player (the other disconnected)", () => {
+      const room = makeRoom(2);
+      readyAll(room);
+      room.setConnected(uid(1), false, T);
+      expectRefused(room, /not_enough_players/);
+    });
+
+    it("throws in the lobby when a connected player is not ready", () => {
+      const room = makeRoom(2);
+      expectOk(room.setReady(uid(0), true, T));
+      expectRefused(room, /players_not_ready/);
+    });
+
+    it("throws in results with one connected player", () => {
+      const room = roomIn("results", 2);
+      room.setConnected(uid(1), false, T);
+      expectRefused(room, /not_enough_players/);
+    });
   });
 
   it("markPlaying and markResults move countdown → playing → results and keep the match id", () => {
@@ -429,6 +553,18 @@ describe("results phase", () => {
 });
 
 // ---------------------------------------------------------------- activity and state
+
+describe("success values", () => {
+  it("are fresh objects, so one caller cannot change another's", () => {
+    const room = makeRoom(2);
+    const first = room.setReady(uid(1), true, T);
+    const second = room.setReady(uid(1), true, T);
+    expect(first).not.toBe(second);
+    (first as { value: unknown }).value = "tampered";
+    expect(room.checkStart(uid(0))).toEqual({ ok: false, code: "players_not_ready" });
+    expect(room.setReady(uid(0), true, T)).toEqual({ ok: true, value: undefined });
+  });
+});
 
 describe("lastActivityAt", () => {
   it("moves on every successful mutating call that takes now, and not on a refusal", () => {
@@ -689,6 +825,8 @@ const TABLE_ROWS = (Object.keys(TABLE) as RoomPhase[]).flatMap((phase) =>
 describe("phase table", () => {
   it.each(TABLE_ROWS)("$phase · $op → $expected", ({ phase, op, expected }) => {
     const room = roomIn(phase, 2);
+    // The lobby fixture satisfies the start condition, so "lobby · beginMatch" can succeed;
+    // its refusals have their own tests above.
     if (phase === "lobby") readyAll(room);
     const before = room.toState();
     const result = OPS[op](room);
@@ -752,165 +890,223 @@ function checkOutcome(outcome: RoomOutcome<unknown>, context: string): void {
   expect(NOT_ROOM_CODES, context).not.toContain(outcome.code);
 }
 
-describe("randomised operations", () => {
-  const seenCodes = new Set<string>();
-  const seenPhases = new Set<RoomPhase>();
-  const SEEDS = Array.from({ length: 30 }, (_, i) => 0x5eed + i * 7919);
-  const STEPS = 400;
+/** The outcome the brief's rules give for `checkStart` / `checkRestart`. */
+function expectedMatchCheck(room: Room, userId: string, op: "start" | "restart"): string {
+  const connected = room.connectedPlayers();
+  if (room.player(userId) === undefined) return "not_in_room";
+  if (room.hostUserId !== userId) return "not_host";
+  if (room.phase !== (op === "start" ? "lobby" : "results")) return "wrong_phase";
+  if (connected.length < LIMITS.minPlayersToStart) return "not_enough_players";
+  if (op === "start" && connected.some((p) => !p.ready)) return "players_not_ready";
+  return "ok";
+}
+
+/** Whether `beginMatch` may run now (the same condition, without the caller). */
+function beginMatchAllowed(room: Room): boolean {
+  const connected = room.connectedPlayers();
+  if (room.phase !== "lobby" && room.phase !== "results") return false;
+  if (connected.length < LIMITS.minPlayersToStart) return false;
+  return room.phase === "results" || connected.every((p) => p.ready);
+}
+
+/** The id `migrateHost` should report, or null for "unchanged". */
+function expectedMigration(room: Room): string | null {
+  if (room.phase === "countdown" || room.phase === "playing") return null;
+  if (room.player(room.hostUserId)?.connected) return null;
+  return room.connectedPlayers()[0]?.userId ?? null;
+}
+
+const FUZZ_OPS = [
+  "add",
+  "remove",
+  "ready",
+  "chef",
+  "level",
+  "start",
+  "restart",
+  "force",
+  "back",
+  "advance",
+  "connect",
+  "migrate",
+] as const;
+
+/** Runs one seeded sequence, checking every step; records what it saw in `seen`. */
+function fuzz(seed: number, steps: number, seen: Set<string>): void {
   const POOL = 6;
+  const rand = seeded(seed);
+  const pick = <T>(items: readonly T[]): T => {
+    const item = items[Math.floor(rand() * items.length)];
+    if (item === undefined) throw new Error("empty pick");
+    return item;
+  };
+  const fakeUuid = (): string => {
+    const hex = (n: number) =>
+      Array.from({ length: n }, () => Math.floor(rand() * 16).toString(16)).join("");
+    return `${hex(8)}-${hex(4)}-4${hex(3)}-a${hex(3)}-${hex(12)}`;
+  };
+  const fresh = (now: number) =>
+    new Room({
+      code: "K7MPQ2",
+      host: member(Math.floor(rand() * POOL)),
+      levelId: "starter-kitchen",
+      now,
+    });
 
-  it.each(SEEDS)("keep every invariant (seed %i)", (seed) => {
-    const rand = seeded(seed);
-    const pick = <T>(items: readonly T[]): T => {
-      const item = items[Math.floor(rand() * items.length)];
-      if (item === undefined) throw new Error("empty pick");
-      return item;
-    };
-    const fakeUuid = (): string => {
-      const hex = (n: number) =>
-        Array.from({ length: n }, () => Math.floor(rand() * 16).toString(16)).join("");
-      return `${hex(8)}-${hex(4)}-4${hex(3)}-a${hex(3)}-${hex(12)}`;
-    };
-    const fresh = (now: number) =>
-      new Room({
-        code: "K7MPQ2",
-        host: member(Math.floor(rand() * POOL)),
-        levelId: "starter-kitchen",
-        now,
-      });
+  let now = 0;
+  let room = fresh(now);
 
-    let now = 0;
-    let room = fresh(now);
-    const ops = [
-      "add",
-      "remove",
-      "ready",
-      "chef",
-      "level",
-      "start",
-      "restart",
-      "back",
-      "advance",
-      "connect",
-      "migrate",
-    ] as const;
+  for (let step = 0; step < steps; step++) {
+    now += 1 + Math.floor(rand() * 1000);
+    const op = pick(FUZZ_OPS);
+    const user = Math.floor(rand() * POOL);
+    const id = uid(user);
+    const context = `seed ${seed} step ${step} ${op} by ${user} in ${room.phase}`;
+    const before = JSON.stringify(room.toState());
+    let outcome: RoomOutcome<unknown> | null = null;
 
-    for (let step = 0; step < STEPS; step++) {
-      now += 1 + Math.floor(rand() * 1000);
-      const op = pick(ops);
-      const user = Math.floor(rand() * POOL);
-      const id = uid(user);
-      const context = `seed ${seed} step ${step} ${op} by ${user} in ${room.phase}`;
-      const before = JSON.stringify(room.toState());
-      let outcome: RoomOutcome<unknown> | null = null;
-
-      switch (op) {
-        case "add": {
-          // Reference model: the expected outcome from the brief's rules.
-          const taken = new Set<number>(room.players().map((p) => p.slot));
-          const lowestFree = [0, 1, 2, 3].find((s) => !taken.has(s));
-          const expected =
-            room.player(id) !== undefined
-              ? "already_in_room"
-              : room.phase !== "lobby"
-                ? "match_in_progress"
-                : lowestFree === undefined
-                  ? "room_full"
-                  : "ok";
-          const res = room.addPlayer(member(user), now);
-          outcome = res;
-          expect(codeOf(res), context).toBe(expected);
-          if (res.ok) expect(res.value.slot, context).toBe(lowestFree);
-          break;
-        }
-        case "remove": {
-          const wasHost = room.hostUserId === id;
-          const others = room.players().filter((p) => p.userId !== id);
-          const heir = (others.find((p) => p.connected) ?? others[0])?.userId ?? null;
-          const res = room.removePlayer(id, now);
-          outcome = res;
-          if (res.ok) {
-            expect(room.player(id), context).toBeUndefined();
-            expect(res.value.empty, context).toBe(room.players().length === 0);
-            expect(res.value.newHostUserId, context).toBe(wasHost ? heir : null);
-            if (res.value.newHostUserId !== null) {
-              expect(room.hostUserId, context).toBe(res.value.newHostUserId);
-            }
-          }
-          break;
-        }
-        case "ready":
-          outcome = room.setReady(id, rand() < 0.7, now);
-          break;
-        case "chef":
-          outcome = room.setChef(id, pick([...CHEFS, "banana"]), isChef, now);
-          break;
-        case "level":
-          outcome = room.setLevel(id, pick([...LEVELS, "moon-base"]), isLevel, now);
-          break;
-        case "start":
-        case "restart": {
-          outcome = op === "start" ? room.checkStart(id) : room.checkRestart(id);
-          expect(JSON.stringify(room.toState()), context).toBe(before);
-          if (outcome.ok) {
-            const wasDisconnected = room
-              .players()
-              .filter((p) => !p.connected)
-              .map((p) => p.userId);
-            const { removedUserIds } = room.beginMatch(fakeUuid(), now);
-            expect(removedUserIds, context).toEqual(wasDisconnected);
-            expect(room.phase, context).toBe("countdown");
-            expect(room.connectedPlayers().length, context).toBeGreaterThanOrEqual(
-              LIMITS.minPlayersToStart,
-            );
-          }
-          break;
-        }
-        case "back":
-          outcome = room.checkBackToLobby(id);
-          expect(JSON.stringify(room.toState()), context).toBe(before);
-          if (outcome.ok) {
-            room.backToLobby(now);
-            expect(room.phase, context).toBe("lobby");
-            expect(
-              room.players().every((p) => p.connected),
-              context,
-            ).toBe(true);
-          }
-          break;
-        case "advance":
-          if (room.phase === "countdown") room.markPlaying();
-          else if (room.phase === "playing") room.markResults(now);
-          break;
-        case "connect":
-          room.setConnected(id, rand() < 0.5, now);
-          break;
-        case "migrate": {
-          const next = room.migrateHost();
-          if (next !== null) {
-            expect(next, context).toBe(room.connectedPlayers()[0]?.userId);
-            expect(room.hostUserId, context).toBe(next);
-          }
-          break;
-        }
+    switch (op) {
+      case "add": {
+        // Reference model: the expected outcome from the brief's rules.
+        const taken = new Set<number>(room.players().map((p) => p.slot));
+        const lowestFree = [0, 1, 2, 3].find((s) => !taken.has(s));
+        const expected =
+          room.player(id) !== undefined
+            ? "already_in_room"
+            : room.phase !== "lobby"
+              ? "match_in_progress"
+              : lowestFree === undefined
+                ? "room_full"
+                : "ok";
+        const res = room.addPlayer(member(user), now);
+        outcome = res;
+        expect(codeOf(res), context).toBe(expected);
+        if (res.ok) expect(res.value.slot, context).toBe(lowestFree);
+        break;
       }
-
-      seenPhases.add(room.phase);
-      if (outcome !== null) {
-        seenCodes.add(codeOf(outcome));
-        checkOutcome(outcome, context);
-        if (!outcome.ok) expect(JSON.stringify(room.toState()), context).toBe(before);
+      case "remove": {
+        const wasHost = room.hostUserId === id;
+        const others = room.players().filter((p) => p.userId !== id);
+        const heir = (others.find((p) => p.connected) ?? others[0])?.userId ?? null;
+        const res = room.removePlayer(id, now);
+        outcome = res;
+        if (res.ok) {
+          expect(room.player(id), context).toBeUndefined();
+          expect(res.value.empty, context).toBe(room.isEmpty);
+          expect(res.value.newHostUserId, context).toBe(wasHost ? heir : null);
+          if (res.value.newHostUserId !== null) {
+            expect(room.hostUserId, context).toBe(res.value.newHostUserId);
+          }
+        }
+        break;
       }
-      checkInvariants(room, context);
-      if (room.players().length === 0) room = fresh(now);
+      case "ready":
+        outcome = room.setReady(id, rand() < 0.7, now);
+        break;
+      case "chef":
+        outcome = room.setChef(id, pick([...CHEFS, "banana"]), isChef, now);
+        break;
+      case "level":
+        outcome = room.setLevel(id, pick([...LEVELS, "moon-base"]), isLevel, now);
+        break;
+      case "start":
+      case "restart": {
+        const expected = expectedMatchCheck(room, id, op);
+        outcome = op === "start" ? room.checkStart(id) : room.checkRestart(id);
+        expect(codeOf(outcome), context).toBe(expected);
+        expect(JSON.stringify(room.toState()), context).toBe(before);
+        if (outcome.ok) {
+          const wasDisconnected = room
+            .players()
+            .filter((p) => !p.connected)
+            .map((p) => p.userId);
+          const { removedUserIds } = room.beginMatch(fakeUuid(), now);
+          expect(removedUserIds, context).toEqual(wasDisconnected);
+          expect(room.phase, context).toBe("countdown");
+          expect(room.connectedPlayers().length, context).toBeGreaterThanOrEqual(
+            LIMITS.minPlayersToStart,
+          );
+        }
+        break;
+      }
+      case "force": {
+        // A buggy caller that skips the check: beginMatch must refuse exactly when it should.
+        const allowed = beginMatchAllowed(room);
+        let threw = false;
+        try {
+          room.beginMatch(fakeUuid(), now);
+        } catch {
+          threw = true;
+        }
+        expect(threw, context).toBe(!allowed);
+        if (threw) expect(JSON.stringify(room.toState()), context).toBe(before);
+        seen.add(threw ? "force:refused" : "force:began");
+        break;
+      }
+      case "back":
+        outcome = room.checkBackToLobby(id);
+        expect(JSON.stringify(room.toState()), context).toBe(before);
+        if (outcome.ok) {
+          room.backToLobby(now);
+          expect(room.phase, context).toBe("lobby");
+          expect(
+            room.players().every((p) => p.connected),
+            context,
+          ).toBe(true);
+        }
+        break;
+      case "advance":
+        if (room.phase === "countdown") room.markPlaying();
+        else if (room.phase === "playing") room.markResults(now);
+        break;
+      case "connect":
+        room.setConnected(id, rand() < 0.5, now);
+        break;
+      case "migrate": {
+        const expected = expectedMigration(room);
+        const hostBefore = room.hostUserId;
+        const next = room.migrateHost();
+        expect(next, context).toBe(expected);
+        expect(room.hostUserId, context).toBe(next ?? hostBefore);
+        seen.add(next === null ? "migrate:unchanged" : "migrate:moved");
+        break;
+      }
     }
-  });
 
-  it("reached every phase and every room-level outcome", () => {
-    expect([...seenPhases].sort()).toEqual(["countdown", "lobby", "playing", "results"]);
+    seen.add(`phase:${room.phase}`);
+    if (outcome !== null) {
+      seen.add(codeOf(outcome));
+      checkOutcome(outcome, context);
+      if (!outcome.ok) expect(JSON.stringify(room.toState()), context).toBe(before);
+    }
+    if (room.isEmpty) {
+      expect(() => room.toState(), context).toThrow(/room is empty/);
+      room = fresh(now);
+    }
+    checkInvariants(room, context);
+  }
+}
+
+describe("randomised operations", () => {
+  it("keep every invariant over 30 seeded runs and reach every phase and outcome", () => {
+    const seen = new Set<string>();
+    for (let i = 0; i < 30; i++) fuzz(0x5eed + i * 7919, 400, seen);
+
     const roomLevel = SOCKET_ERROR_CODES.filter(
       (c) => !NOT_ROOM_CODES.includes(c) && c !== "room_not_found",
     );
-    expect([...seenCodes].sort()).toEqual(["ok", ...roomLevel].sort());
+    const expected = [
+      "ok",
+      ...roomLevel,
+      "phase:lobby",
+      "phase:countdown",
+      "phase:playing",
+      "phase:results",
+      "force:began",
+      "force:refused",
+      "migrate:moved",
+      "migrate:unchanged",
+    ];
+    expect([...seen].sort()).toEqual(expected.sort());
   });
 });

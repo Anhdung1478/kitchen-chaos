@@ -31,8 +31,8 @@ export interface RoomPlayerState extends RoomMember {
 type Slot = RoomPlayerState["slot"];
 
 const SLOTS: readonly Slot[] = ([0, 1, 2, 3] as const).filter((s) => s < LIMITS.roomCapacity);
-const OK: RoomOutcome<void> = { ok: true, value: undefined };
 
+/** A fresh success value each time, so no caller can change another's. */
 function ok<T>(value: T): RoomOutcome<T> {
   return { ok: true, value };
 }
@@ -47,6 +47,21 @@ interface Rule {
   phase: RoomPhase;
 }
 
+/**
+ * One room's lobby state machine.
+ *
+ * - `code` is stored exactly as given; callers key rooms by the shared normalised code
+ *   (`normalizeRoomCode`), and only ever create rooms with generated, already-normal codes.
+ * - A room whose last player left is dead: `removePlayer` reports `empty: true`, `isEmpty` is
+ *   true, and the caller deletes it. `toState()` throws on an empty room.
+ * - Host succession, wherever the host passes: the connected player with the LOWEST SLOT, or
+ *   the lowest slot if nobody is connected (network-protocol.md §3). Slots are reused, so this
+ *   is not "who joined first".
+ * - A `check*` call and the transition it guards (`checkStart`/`checkRestart` → `beginMatch`,
+ *   `checkBackToLobby` → `backToLobby`) must run in the same synchronous block, so nothing can
+ *   change the room in between. `beginMatch` re-checks its precondition and throws if a caller
+ *   broke that rule: a server bug must not start a one-player or not-ready match.
+ */
 export class Room {
   readonly code: string;
   #phase: RoomPhase = "lobby";
@@ -80,6 +95,10 @@ export class Room {
   get lastActivityAt(): number {
     return this.#lastActivityAt;
   }
+  /** True once the last player has left; the room is then dead and must be deleted. */
+  get isEmpty(): boolean {
+    return this.#players.length === 0;
+  }
 
   /** Copies of every player, ordered by slot. */
   players(): readonly RoomPlayerState[] {
@@ -109,7 +128,7 @@ export class Room {
     return ok({ ...player });
   }
 
-  /** Any phase. If the host leaves, the host passes at once (see `#nextHost`). */
+  /** Any phase. If the host leaves, the host passes at once (see the class comment). */
   removePlayer(
     userId: string,
     now: number,
@@ -131,10 +150,10 @@ export class Room {
     if (typeof player === "string") return fail(player);
     player.ready = ready;
     this.#lastActivityAt = now;
-    return OK;
+    return ok(undefined);
   }
 
-  /** Keeps ready flags. */
+  /** Keeps ready flags. Several players may pick the same chef. */
   setChef(
     userId: string,
     chefId: string,
@@ -146,7 +165,7 @@ export class Room {
     if (!isChef(chefId)) return fail("invalid_chef");
     player.chefId = chefId;
     this.#lastActivityAt = now;
-    return OK;
+    return ok(undefined);
   }
 
   /** Clears every player's ready flag. */
@@ -162,26 +181,33 @@ export class Room {
     this.#levelId = levelId;
     for (const p of this.#players) p.ready = false;
     this.#lastActivityAt = now;
-    return OK;
-  }
-
-  /** Whether the host may start: enough connected players, all of them ready. */
-  checkStart(userId: string): RoomOutcome<void> {
-    const player = this.#guard(userId, { hostOnly: true, phase: "lobby" });
-    if (typeof player === "string") return fail(player);
-    const connected = this.#players.filter((p) => p.connected);
-    if (connected.length < LIMITS.minPlayersToStart) return fail("not_enough_players");
-    if (connected.some((p) => !p.ready)) return fail("players_not_ready");
-    return OK;
+    return ok(undefined);
   }
 
   /**
-   * lobby or results → countdown, after `checkStart` or `checkRestart` succeeded. Removes every
-   * disconnected player (they are not in the match), clears ready flags (readiness only means
-   * something in the lobby) and sets the match id. Throws if called in another phase.
+   * Whether the host may start: enough connected players, every connected player ready.
+   * Disconnected players are ignored (`beginMatch` removes them). On success, call `beginMatch`
+   * in the same synchronous block.
+   */
+  checkStart(userId: string): RoomOutcome<void> {
+    const player = this.#guard(userId, { hostOnly: true, phase: "lobby" });
+    if (typeof player === "string") return fail(player);
+    const problem = this.#matchStartProblem();
+    return problem === null ? ok(undefined) : fail(problem);
+  }
+
+  /**
+   * lobby or results → countdown, in the same synchronous block as a successful `checkStart`
+   * or `checkRestart`. Removes every disconnected player (they are not in the match), clears
+   * ready flags (readiness only means something in the lobby) and sets the match id.
+   * Throws, changing nothing, in another phase or when the start condition does not hold.
    */
   beginMatch(matchId: string, now: number): { removedUserIds: string[] } {
     this.#expectPhase("beginMatch", "lobby", "results");
+    const problem = this.#matchStartProblem();
+    if (problem !== null) {
+      throw new Error(`Room ${this.code}: beginMatch in ${this.#phase} refused (${problem}).`);
+    }
     const removedUserIds = this.#removeDisconnected();
     for (const p of this.#players) p.ready = false;
     this.#matchId = matchId;
@@ -203,25 +229,31 @@ export class Room {
     this.#lastActivityAt = now;
   }
 
-  /** "Play again": host only, results only, enough connected players. */
+  /**
+   * "Play again": host only, results only, enough connected players. On success, call
+   * `beginMatch` in the same synchronous block.
+   */
   checkRestart(userId: string): RoomOutcome<void> {
     const player = this.#guard(userId, { hostOnly: true, phase: "results" });
     if (typeof player === "string") return fail(player);
-    const connected = this.#players.filter((p) => p.connected).length;
-    if (connected < LIMITS.minPlayersToStart) return fail("not_enough_players");
-    return OK;
-  }
-
-  /** "Back to lobby": host only, results only. */
-  checkBackToLobby(userId: string): RoomOutcome<void> {
-    const player = this.#guard(userId, { hostOnly: true, phase: "results" });
-    if (typeof player === "string") return fail(player);
-    return OK;
+    const problem = this.#matchStartProblem();
+    return problem === null ? ok(undefined) : fail(problem);
   }
 
   /**
-   * results → lobby, after `checkBackToLobby` succeeded. Removes every disconnected player,
-   * clears ready flags and the match id. Throws if called in another phase.
+   * "Back to lobby": host only, results only. On success, call `backToLobby` in the same
+   * synchronous block.
+   */
+  checkBackToLobby(userId: string): RoomOutcome<void> {
+    const player = this.#guard(userId, { hostOnly: true, phase: "results" });
+    if (typeof player === "string") return fail(player);
+    return ok(undefined);
+  }
+
+  /**
+   * results → lobby, in the same synchronous block as a successful `checkBackToLobby`. Removes
+   * every disconnected player, clears ready flags and the match id. Throws if called in
+   * another phase.
    */
   backToLobby(now: number): { removedUserIds: string[] } {
     this.#expectPhase("backToLobby", "results");
@@ -235,7 +267,9 @@ export class Room {
 
   /**
    * Records a connect or disconnect; `disconnectedAt` is when the player went away. Repeating
-   * the current state, or naming a non-member, changes nothing. No phase or slot change.
+   * the current state, or naming a non-member, changes nothing (a second disconnect keeps the
+   * first `disconnectedAt`). No phase, slot or host change: a disconnected host keeps the role
+   * until `migrateHost` or a removal passes it on.
    */
   setConnected(userId: string, connected: boolean, now: number): void {
     const player = this.#find(userId);
@@ -245,15 +279,25 @@ export class Room {
     this.#lastActivityAt = now;
   }
 
-  /** Makes the connected player with the lowest slot host; null (host unchanged) if none. */
+  /**
+   * Passes the host role on from a disconnected host, for RoomManager's host-migration timer.
+   * Returns the new host's id when the role moved, or null when nothing changed: the host is
+   * connected, the phase is countdown or playing (the host has no powers during a match), or
+   * no connected player exists. The new host is the connected player with the lowest slot.
+   */
   migrateHost(): string | null {
+    if (this.#phase === "countdown" || this.#phase === "playing") return null;
+    const host = this.#find(this.#hostUserId);
+    if (host?.connected) return null;
     const next = this.#players.find((p) => p.connected);
     if (!next) return null;
     this.#hostUserId = next.userId;
     return next.userId;
   }
 
+  /** The room as the clients see it. Throws on an empty (dead) room. */
   toState(): RoomState {
+    if (this.#players.length === 0) throw new Error(`Room ${this.code}: room is empty.`);
     return {
       code: this.code,
       phase: this.#phase,
@@ -282,6 +326,17 @@ export class Room {
     if (rule.hostOnly && userId !== this.#hostUserId) return "not_host";
     if (this.#phase !== rule.phase) return "wrong_phase";
     return player;
+  }
+
+  /**
+   * Why a match cannot start now, or null: too few connected players, or (in the lobby only)
+   * a connected player who is not ready.
+   */
+  #matchStartProblem(): "not_enough_players" | "players_not_ready" | null {
+    const connected = this.#players.filter((p) => p.connected);
+    if (connected.length < LIMITS.minPlayersToStart) return "not_enough_players";
+    if (this.#phase === "lobby" && connected.some((p) => !p.ready)) return "players_not_ready";
+    return null;
   }
 
   /** The connected player with the lowest slot, else the lowest slot. Needs a player. */
