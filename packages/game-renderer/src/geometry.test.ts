@@ -3,6 +3,7 @@ import {
   BufferGeometry,
   CapsuleGeometry,
   Group,
+  IcosahedronGeometry,
   InstancedMesh,
   Mesh,
   MeshBasicMaterial,
@@ -396,5 +397,74 @@ describe("createPrng and linearRgb", () => {
   it("converts sRGB hex to linear", () => {
     expect(linearRgb(0xff0000)).toEqual([1, 0, 0]);
     expect(linearRgb(0x808080)[0]).toBeCloseTo(0.2158, 3);
+  });
+});
+
+describe("smooth normals after deform", () => {
+  type V = [number, number, number];
+  const read = (g: BufferGeometry, name: "position" | "normal", i: number): V => {
+    const a = g.getAttribute(name);
+    return [a.getX(i), a.getY(i), a.getZ(i)];
+  };
+  const dot = (a: V, b: V): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+
+  const ellipsoid = (): BufferGeometry =>
+    deform(new IcosahedronGeometry(1, 2), ([x, y, z]) => [x * 1.3, y * 0.8, z * 1.1]);
+
+  it("keeps unit normals that point outward and differ between faces", () => {
+    const g = ellipsoid();
+    const distinct = new Set<string>();
+    for (let i = 0; i < g.getAttribute("position").count; i += 1) {
+      const n = read(g, "normal", i);
+      expect(Math.hypot(...n)).toBeCloseTo(1, 4);
+      expect(dot(n, read(g, "position", i))).toBeGreaterThan(0);
+      distinct.add(n.map((c) => c.toFixed(2)).join(","));
+    }
+    expect(distinct.size).toBeGreaterThan(20);
+  });
+
+  it("gives coincident vertices of a smooth shape the same normal", () => {
+    const g = ellipsoid();
+    const first = new Map<string, V>();
+    for (let i = 0; i < g.getAttribute("position").count; i += 1) {
+      const id = read(g, "position", i)
+        .map((c) => Math.round(c * 1e4))
+        .join(",");
+      const n = read(g, "normal", i);
+      const seen = first.get(id);
+      if (seen) {
+        expect(n[0]).toBeCloseTo(seen[0], 4);
+        expect(n[1]).toBeCloseTo(seen[1], 4);
+        expect(n[2]).toBeCloseTo(seen[2], 4);
+      } else first.set(id, n);
+    }
+  });
+
+  it("matches the normals of a Three.js box, so the sign convention is right", () => {
+    const original = normalizeGeometry(new BoxGeometry(1, 2, 3));
+    const again = deform(original, (p) => p);
+    for (let i = 0; i < original.getAttribute("position").count; i += 1) {
+      const a = read(original, "normal", i);
+      const b = read(again, "normal", i);
+      for (let k = 0; k < 3; k += 1) expect(Math.abs((a[k] ?? 0) - (b[k] ?? 0))).toBeLessThan(1e-4);
+    }
+  });
+
+  it("keeps six distinct outward normals on a charred box", () => {
+    const g = charredCopy(new BoxGeometry(1, 1, 1), 7);
+    const centre: V = [0, 0, 0];
+    g.computeBoundingBox();
+    const box = g.boundingBox;
+    centre[0] = ((box?.min.x ?? 0) + (box?.max.x ?? 0)) / 2;
+    centre[1] = ((box?.min.y ?? 0) + (box?.max.y ?? 0)) / 2;
+    centre[2] = ((box?.min.z ?? 0) + (box?.max.z ?? 0)) / 2;
+    const sides = new Set<string>();
+    for (let i = 0; i < g.getAttribute("position").count; i += 1) {
+      const n = read(g, "normal", i);
+      const p = read(g, "position", i);
+      expect(dot(n, [p[0] - centre[0], p[1] - centre[1], p[2] - centre[2]])).toBeGreaterThan(0);
+      sides.add(n.map((c) => c.toFixed(2)).join(","));
+    }
+    expect(sides.size).toBe(6);
   });
 });

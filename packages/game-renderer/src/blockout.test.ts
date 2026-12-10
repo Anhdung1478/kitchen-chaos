@@ -1,8 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it } from "vitest";
 import { INGREDIENT_IDS, STATION_TYPES, parseModelKey } from "./keys";
 import { ALL_MODEL_KEYS } from "./keys";
-import { createRendererKit } from "./kit";
+import { createBlockout } from "./blockout";
+import { createRendererKit, type RendererKit } from "./kit";
 import { getModelMeta } from "./meta";
+import { createModelRegistry } from "./registry";
 import { DEFAULT_ANCHORS } from "./style/proportions";
 import {
   expectFitsFootprint,
@@ -12,7 +14,13 @@ import {
 } from "./testing/model-assertions";
 
 describe("blockouts", () => {
-  const kit = createRendererKit();
+  const built = createRendererKit();
+  // The fallback itself: a registry with no built-in families, so every key resolves to a blockout
+  // however many families have landed. development: false keeps the fallback warnings out of the output.
+  const kit: RendererKit = {
+    ...built,
+    registry: createModelRegistry(() => kit, { blockout: createBlockout, development: false }),
+  };
 
   it("fits every station in one tile and stands on the ground", () => {
     for (const type of STATION_TYPES) {
@@ -43,6 +51,13 @@ describe("blockouts", () => {
     }
   });
 
+  it("resolves every key synchronously to a model with matching meta, with the built-ins", () => {
+    for (const key of ALL_MODEL_KEYS) {
+      const object = built.registry.createSync(key);
+      expect(getModelMeta(object)?.key, key).toBe(key);
+    }
+  });
+
   it("places the tiles as specified", () => {
     expect(measure(kit.registry.createSync("tile:floor")).box.max.y).toBeCloseTo(0, 5);
     expect(measure(kit.registry.createSync("tile:water")).box.max.y).toBeCloseTo(-0.2, 5);
@@ -59,5 +74,9 @@ describe("blockouts", () => {
     const a = measure(kit.registry.createSync("station:stove"));
     const b = measure(kit.registry.createSync("station:stove"));
     expect(a.signature).toBe(b.signature);
+  });
+
+  afterAll(() => {
+    built.dispose();
   });
 });

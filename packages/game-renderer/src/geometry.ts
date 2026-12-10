@@ -155,7 +155,8 @@ function computeSmoothNormals(g: BufferGeometry): void {
     b.fromBufferAttribute(pos, f * 3 + 1);
     c.fromBufferAttribute(pos, f * 3 + 2);
     // Cross product length is twice the area, so the unnormalised normal is area-weighted.
-    faceNormals.push(c.sub(b).cross(a.sub(b)));
+    // A new vector per face: pushing the scratch vector would make every entry the last face.
+    faceNormals.push(new Vector3().subVectors(c, b).cross(new Vector3().subVectors(a, b)));
     for (let k = 0; k < 3; k += 1) {
       const id = key(f * 3 + k);
       const list = buckets.get(id);
