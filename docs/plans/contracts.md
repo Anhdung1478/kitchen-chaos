@@ -195,7 +195,7 @@ As built, plus `room:none` (§1.7): `ROOM_PHASES` / `RoomPhase`, `RoomPlayer`, `
 ### 1.5 Client timing rules (web and server agree on these)
 
 - **Inputs start at play.** After `match:start`, the client starts its 60 Hz input step on the first snapshot whose `tick ≥ startsAtTick` (ruling). Before that it sends nothing (the server ignores inputs outside `playing`). The first `seq` is `keyframe.ack + 1`; after a rejoin, `seq` restarts at the rejoin keyframe's `ack + 1`.
-- **Clock.** The client estimates the server-tick clock from snapshot arrival times (each snapshot's `tick` against its local receive time), seeded by `MatchStart.serverTime`. There is no ping event (ruling).
+- **Clock.** The client estimates the server-tick clock from snapshot arrival times (each snapshot's `tick` against its local receive time); it is not seeded from a server timestamp. `MatchStart` still carries a `serverTime` field, but the client does not use it for the clock. There is no ping event (ruling).
 - **Reconciliation.** ONE threshold: if the replayed own state is within **0.05 tiles** of the current prediction, nothing visible changes; otherwise the error is blended out over 100 ms, or snapped when it is over 1.5 tiles. No other tolerance exists (ruling).
 - **Rejoin during the results phase:** the server sends `room:state`, then resends `match:end` (the `MatchResult`), then `match:saved` if the result has been saved (ruling).
 - **Snapshots carry present players only** (G12): `Snapshot.players` has one entry per player who is still in the match, in slot order; a player who left with `room:leave` is absent. A disconnected player is still present (its `connected` flag is clear).
@@ -214,9 +214,9 @@ What some fixed wire fields mean, where `network-protocol.md` leaves it open:
 
 ### 1.7 Changes the built `@kc/shared` code still needs
 
-The contract is binding; these changes are owned by the server track (which owns `packages/shared/src/**` after the foundation) and must land before the code that uses them:
-1. **`room:none`**: in `protocol/room.ts`, add `"room:none": (payload: EmptyPayload) => void` to `RoomServerEvents` and `"room:none": EmptyPayloadSchema` to `roomServerPayloadSchemas`, with a round-trip test.
-2. **`MatchResult.players[].chefId`**: in `protocol/match.ts`, the player entry becomes `{ userId: string; slot: number; chefId: string; stats: PlayerMatchStats }`, and `MatchResultSchema` adds `chefId: chefIdSchema`; `protocol/fixtures.ts` and the tests follow.
+The contract is binding; these changes are owned by the server track (which owns `packages/shared/src/**` after the foundation) and must land before the code that uses them. Items 1 and 2 are done (built in `packages/shared/src/protocol/`):
+1. **`room:none`** (done): in `protocol/room.ts`, add `"room:none": (payload: EmptyPayload) => void` to `RoomServerEvents` and `"room:none": EmptyPayloadSchema` to `roomServerPayloadSchemas`, with a round-trip test.
+2. **`MatchResult.players[].chefId`** (done): in `protocol/match.ts`, the player entry becomes `{ userId: string; slot: number; chefId: string; stats: PlayerMatchStats }`, and `MatchResultSchema` adds `chefId: chefIdSchema`; `protocol/fixtures.ts` and the tests follow.
 3. Comments only: `Snapshot.players` is documented as "present players, in slot order" (not "always all players"), and `StationSnap.progress` as "washing progress at a sink, or extinguishing progress on a burning station".
 
 ---
@@ -557,6 +557,8 @@ match/        ← all of the above
 snapshot/     ← match, items, environment
 ```
 Type-only imports between modules are allowed in any direction. Runtime calls follow the arrows.
+
+Each module's `types.ts` and its barrel (`index.ts`) files were created complete by the skeleton task (track-core Task 1); later tasks only fill in the stub implementation files.
 
 ### 3.2 `rng/`
 

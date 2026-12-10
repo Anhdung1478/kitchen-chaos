@@ -175,6 +175,7 @@ None. The engine uses only the browser's Web Audio API. Tests use a small hand-w
 - Nothing is created before `unlock()`: no `AudioContext`, no node, no buffer, no timer.
 - All gain changes go through `setTargetAtTime` or linear/exponential ramps. Every voice starts with an attack of at least 3 ms and ends with a release of at least 15 ms. Never `gain.value = x` on a running node and never an abrupt `stop()` on an audible source.
 - Every one-shot cleans up: all its sources are stopped at a scheduled time and its voice gain is disconnected when the last source ends.
+- Every one-shot sound is accepted through the shared test helper `expectSoundRules(name, limits)` in `apps/web/src/audio/testing/sound-rules.ts`, where `limits` is `{ maxSeconds }` plus an exact node count (`nodes`) or, where the plan allows it, `maxNodes`. A synth never automates or assigns the voice's output gain: each layer has its own gain node.
 - Sounds are friendly and cartoonish: no square waves above 1.2 kHz unmuffled, no noise bursts with a peak above -6 dBFS, nothing with a harsh top end (every voice passes a lowpass at or below 8 kHz except the short "ding" partials, which are sines).
 - Output stays below the limiter: bus levels are chosen so the typical busy scene (4 chefs, 3 loops, music) peaks around -6 dBFS before the master compressor.
 - Pure helpers (`mapEvent`, the rate limiter, the voice pool, music note data) have no Web Audio dependency and are tested without the fake context.

@@ -21,6 +21,7 @@ The one list of identifiers every package and plan uses. Use these exact strings
 - Station types: `counter`, `crate`, `board`, `stove`, `grill`, `sink`, `plate-stack`, `bowl-stack`, `dirty-return`, `serving-window`, `trash`
 - Tile types: `floor`, `wall`, `water`, `gangplank`
 - Map symbols `U`, `F`, `M`, `S` are all a `stove`; they differ only in the cookware that starts on it (`pot`, `pan`, `steamer`, none). Map symbol `X` is a `counter` that starts with the `extinguisher` on it. A lowercase letter is a `crate` whose ingredient comes from the level's legend.
+- Station ids start at 1: copy the grid, apply the player-count profile's extra-station overrides (each replaces exactly a plain counter `C`), then scan row by row, then column by column; every station character (plain counters `C` and `X`, lettered stations and lowercase crate letters) gets the next id, the first being 1. Walls, floor, water, the gangplank and spawn digits are not stations. See `contracts.md` §2.2.
 
 ## Recipes
 `banh-mi`, `fried-rice`, `pho-bo`, `spring-rolls`, `ramen`, `curry-rice`

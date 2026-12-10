@@ -49,7 +49,7 @@ All of these are installed (commit 80bf54e), and Playwright's Chromium is instal
 ### Assumptions to reconcile
 1. **World coordinates:** grid cell `(x, y)` covers world `[x, x+1] × [y, y+1]` on the `xz` plane, so its centre is `(x + 0.5, 0, y + 0.5)`. A position in tiles `(px, py)` maps to world `(px, 0, py)`. Floors have their top at world `y = 0`. To confirm with `track-core.md` (`level/`, `physics/`).
 2. **Facing:** the renderer takes a yaw in radians. The web track converts game-core's facing with `yawFromGridDirection(dx, dy)`, which needs no angle convention.
-3. **Station ids:** `LevelStationLayout.id` equals game-core's station id, which `StationSnap.id` also uses.
+3. **Station ids:** `LevelStationLayout.id` equals game-core's station id, which `StationSnap.id` also uses (ids start at 1; see contracts §2.2).
 4. **Gangplank state:** the web track derives `extension` (0..1) and `warning` (true in the last 1.5 s before it retracts) from `EnvSnap`.
 5. **Content names (Task 21 only), as built in `packages/game-content/src/index.ts`:** `CHEFS: readonly ChefDef[]` (`{ id, nameKey, uniformColor, hat, face }`); `listIngredients(): IngredientDef[]` where `IngredientDef` is `{ id, nameKey, cookedNameKey?, transitions: { via: "chop" | CookMethod; from: "raw" | "chopped"; to: "chopped" | "cooked"; seconds }[] }`; `getLevel(id): LevelDef` with `{ id, grid: string[], crates: Record<string, string>, ... }` and `listLevels({ includeTest: true })`; and from `modelKeys.ts`: `requiredModelKeys(): string[]` (97 keys: every key the content can ask for, without the optional method-specific keys) and `ingredientModelKeys(id, state, method): string[]` (most specific first; it puts `ingredient:<id>:<state>:<method>` first for `cooked` **and** `burnt` with a method), plus `chefModelKey`, `cookwareModelKey`, `containerModelKey`, `equipmentModelKey`, `dishModelKey`, `stationModelKey`, `tileModelKey`, `envModelKey`.
 6. **Burnt for everything:** §4 Fire says any ingredient on a burning station is burnt, so every ingredient (even cucumber) has a `burnt` look.
@@ -250,7 +250,7 @@ export interface ModelRegistry {
   keys(): readonly ModelKey[];
   /** First of fallbackKeys(key) that is registered, else null. */
   resolve(key: ModelKey): ModelKey | null;
-  /** Synchronous when the factory is synchronous or the template is preloaded; otherwise a Promise. Unknown → throws UnknownModelKeyError. */
+  /** Synchronous when the factory is synchronous or the template is preloaded; otherwise a Promise. Unknown key → throws UnknownModelKeyError only while the registry has no blockout; once the kit wires the blockout in, it returns a placeholder instead (a well-formed key gets the blockout, a key that does not parse gets an empty placeholder with `blockout: true` and family `"env"`) and warns in development. */
   create(key: ModelKey, variant?: ModelVariant): Object3D | Promise<Object3D>;
   /** Throws ModelNotReadyError if only an async factory exists and it was not preloaded. */
   createSync(key: ModelKey, variant?: ModelVariant): Object3D;
@@ -329,6 +329,7 @@ export function getChefRig(object: Object3D): ChefRig | null;
 export function yawFromGridDirection(dx: number, dy: number): number;
 
 // ───────────── levels (Task 14) ─────────────
+// LevelStationLayout and LevelLayout are declared in packages/game-renderer/src/types.ts; Task 14 imports them.
 export interface LevelStationLayout {
   readonly id: number;
   readonly type: StationType;
@@ -425,7 +426,7 @@ export function createContactShadow(kit: RendererKit, radius: number): Mesh;
 // ───────────── camera, lighting, quality (Task 4) ─────────────
 export const CAMERA_ELEVATION_DEG: 55;
 export interface CameraFitOptions { readonly margin?: number /* world units, default 0.4 */; readonly hudTop?: number /* fraction, default 0.16 */; readonly hudBottom?: number /* default 0.04 */ }
-/** Orthographic camera above and in front (+z) at 55°, fitting bounds into the viewport minus the HUD bands. */
+/** Orthographic camera above and in front (+z) at 55°, fitting bounds into the viewport minus the HUD bands. The fixed pose is always applied first; for a bad viewport (non-positive or non-finite) or empty bounds only the frustum fit is skipped, and the caller refits when the viewport becomes valid. */
 export function fitGameCamera(camera: OrthographicCamera, bounds: Box3, viewport: { readonly width: number; readonly height: number }, options?: CameraFitOptions): void;
 export function pixelsPerTile(camera: OrthographicCamera, viewportHeight: number): number;
 export interface IconStage { readonly scene: Scene; readonly camera: OrthographicCamera; frame(object: Object3D, padding?: number): void; dispose(): void }
@@ -453,8 +454,8 @@ export interface LightingRig {
   fitShadow(bounds: Box3): void;
   dispose(): void;
 }
-/** Follows kit quality: shadows, map size and radius. */
-export function createLightingRig(kit: RendererKit, levelId: LevelId): LightingRig;
+/** Follows kit quality: shadows, map size and radius. `options.shadows: false` keeps shadows off whatever the quality (the icon stage uses it; its scene has no fog, so icons are colour-true). */
+export function createLightingRig(kit: RendererKit, levelId: LevelId, options?: { readonly shadows?: boolean }): LightingRig;
 ```
 
 ### Suggested wiring for the web track (not binding)
@@ -796,14 +797,14 @@ These limits are enforced by tests (Tasks 3, 14 and 21). Triangles are counted f
 
 **Behaviour:**
 1. Metadata lives in `object.userData.kc` as plain JSON (the same place `meanLuminance` already reads `dynamic` from). `getModelMeta` returns it or `null`. `ModelAnchors`, `ModelMeta` and `ContentLayer` are declared in `meta.ts`.
-1a. `resolve(key)` returns the first of `fallbackKeys(key)` that is registered, else `null`. A key that parses but has no look (for example `ingredient:bread:chopped`, see Task 1 "As built") is never registered, so `resolve` returns `null`, `has` returns false and `create` throws `UnknownModelKeyError`; callers that build keys from game data check `resolve(key) !== null` first.
+1a. `resolve(key)` returns the first of `fallbackKeys(key)` that is registered, else `null`. A key that parses but has no look (for example `ingredient:bread:chopped`, see Task 1 "As built") is never registered, so `resolve` returns `null` and `has` returns false. `create` throws `UnknownModelKeyError` only in a registry without a blockout; with the kit's blockout wired in it never throws for an unknown key and returns a placeholder marked `blockout: true` (family `"env"` when the key does not parse), warning in development. Callers that build keys from game data check `resolve(key) !== null` first.
 2. `register`:
    - throws `UnknownModelKeyError` for keys that `parseModelKey` rejects;
    - throws `Error("duplicate model key <key>")` for an existing key unless `replace` is set;
    - stores `{ factory, mode }`;
    - a replace drops cached templates for that key.
 3. `create(key, variant)`:
-   - resolves via `resolve` (throws `UnknownModelKeyError` when unresolved) and resolves the variant (`theme` defaults to `"starter-kitchen"`, the rest to `null`).
+   - resolves via `resolve` (throws `UnknownModelKeyError` when unresolved and the registry has no blockout; with the kit's blockout it returns the blockout, or an empty `blockout: true` placeholder of family `"env"` for a key that does not parse, and warns in development) and resolves the variant (`theme` defaults to `"starter-kitchen"`, the rest to `null`).
    - mode `"fresh"`: calls the factory with `ctx` and returns its result.
    - mode `"template"`: the template cache key is `${resolved}|${theme}|${ingredient ?? "-"}`. On a hit it returns `template.clone(true)`. On a miss it calls the factory. A sync result is stored and its clone returned. A Promise is stored as pending, and the function returns a Promise of a clone (two concurrent misses share one factory call).
    - Every returned object gets meta `key` set to the **requested** key (so `ingredient:pork:cooked:grill` stays visible to callers even when it fell back).
@@ -840,7 +841,7 @@ These limits are enforced by tests (Tasks 3, 14 and 21). Triangles are counted f
 
 **Tests:**
 - Registering `"station:oven"` throws `UnknownModelKeyError`; registering `"station:sink"` twice without `replace` throws.
-- In a fresh `createRendererKit()`, `registry.resolve("ingredient:bread:chopped")` is `null` and `create` of it throws `UnknownModelKeyError`.
+- In a fresh `createRendererKit()`, `registry.resolve("ingredient:bread:chopped")` is `null`, and `create` of it returns a placeholder marked `blockout: true` and does not throw (a registry built without a blockout throws `UnknownModelKeyError`).
 - `expectWithinBudget` skips the triangle check for a family whose budget has `triangles: null` (`effects`) and still checks draw calls.
 - `DEFAULT_ANCHORS` type-checks as `Record<ModelFamily, ModelAnchors>` and `DefaultAnchors` is no longer exported.
 - With only `ingredient:egg:cooked` registered, `create("ingredient:egg:cooked:fry")` uses that factory, and the meta key is `ingredient:egg:cooked:fry`.
@@ -884,6 +885,7 @@ These limits are enforced by tests (Tasks 3, 14 and 21). Triangles are counted f
    - Project the 8 bounding-box corners into camera space and grow the projected extents by `margin` on every side.
    - Let the usable vertical fraction be `f = 1 - hudTop - hudBottom` and the aspect `a = width / height`. The frustum height is `H = max(extentH / f, extentW / a)`. Set `left/right = ∓H·a/2`, `top/bottom = ±H/2` and `zoom = 1`.
    - Shift the camera position along its up vector so the content centre lands at the centre of the usable band (moved by `(hudTop - hudBottom) / 2 · H`). Call `updateProjectionMatrix`.
+   - The fixed pose above is always applied first. For a bad viewport or empty bounds only this frustum fit is skipped; the caller refits when the viewport becomes valid.
 2. `pixelsPerTile(camera, viewportHeight)` returns `viewportHeight · camera.zoom / (camera.top - camera.bottom)`.
 3. `QUALITY_PRESETS` holds exactly:
    - low: shadows false, shadowMapSize 0, shadowRadius 0, ao null, particleScale 0.4, maxPixelRatio 1, waterWaves false;
@@ -900,7 +902,7 @@ These limits are enforced by tests (Tasks 3, 14 and 21). Triangles are counted f
    | test-kitchen | `0xffffff` | 2.4 | (-0.3, 1, 0.5) | `0xffffff` | `0xbfbfbf` | 1.2 | null |
 
    `background = THEMES[level].background`.
-6. `createLightingRig(kit, levelId)`:
+6. `createLightingRig(kit, levelId, options?)` (`options.shadows: false` keeps `castShadow` off whatever the quality):
    - a `DirectionalLight` whose position is `target + normalize(keyDirection) · 30`, with its target object added to `root`;
    - a `HemisphereLight`;
    - `castShadow = settings.shadows`, `shadow.mapSize = shadowMapSize`, `shadow.radius = shadowRadius`, `shadow.bias = -0.0005`, `shadow.normalBias = 0.02`;
@@ -908,7 +910,7 @@ These limits are enforced by tests (Tasks 3, 14 and 21). Triangles are counted f
    - `fitShadow(bounds)` centres the target on the bounds, sets the orthographic shadow camera to cover the bounds grown by 1.5 in light space (all 8 corners transformed by the light's view matrix), and calls `updateProjectionMatrix`;
    - owned by the kit; `dispose` removes the listener and disposes the shadow map.
 7. `createIconStage(kit, theme)`:
-   - a `Scene` with this level's lighting rig (shadows off);
+   - a `Scene` with this level's lighting rig, created with `{ shadows: false }`, and no fog (icons are colour-true);
    - a square orthographic camera at the 55° direction;
    - `frame(object, padding = 0.08)` adds the object (removing the previous one, without disposing it) and fits the camera to its bounding box using the same projection as rule 1 with aspect 1 and no HUD bands.
 
@@ -1596,7 +1598,8 @@ Readability rules:
    - `#` wall; `.` and `1`–`4` floor; `~` water; `=` gangplank;
    - `C` and `X` counter; `B` board; `U`, `F`, `M`, `S` stove; `G` grill; `K` sink; `P` plate-stack; `W` bowl-stack; `D` dirty-return; `O` serving-window; `T` trash;
    - a lowercase letter is a crate whose ingredient is `crates[letter]`.
-   - Station ids are 0, 1, 2… in row-major order. A station cell's tile is `floor`. It throws on an unknown symbol or ragged rows.
+   - Station ids follow contracts §2.2: copy the grid, apply the player-count profile's extra-station overrides (each replaces exactly a plain counter `C`), then scan row by row, then column by column; every station character (plain counters `C` and `X`, the lettered stations and lowercase crate letters) gets the next id, **the first being 1**. Walls, floor, water, the gangplank and the spawn digits are not stations. A station cell's tile is `floor`. It throws on an unknown symbol or ragged rows.
+   - `layoutFromAscii` is for development, tests and the gallery only and applies no player-count overrides. The game builds its `LevelLayout` from the simulation's `loadLevel(def, playerCount)` runtime, so ids and station types always match `StationSnap.id`.
    - Cookware and the extinguisher are items, which the web track places; the layout holds stations only.
 2. `inferFacing(layout, x, y)` faces the first walkable neighbour (floor or gangplank, and not a station cell) in the order south (`y+1`) → 0, east → 1, west → 3, north → 2. With none, it returns 0.
 3. `buildLevel(kit, layout)` builds these layers:

@@ -729,6 +729,13 @@ export function stateDigest(state: MatchState): string;
   - An import specifier that is not relative, `@kc/shared` or `@kc/game-content`, or a relative specifier that resolves outside `packages/game-core/src`. `vitest` is allowed only under `src/testing/`.
   - A non-type import from `@kc/game-content` outside `src/content/index.ts`.
   - A non-type import from `../match` or `../snapshot` inside `rng`, `level`, `physics`, `difficulty`, `scoring`, `recipes`, `items`, `processing`, `orders`, `interaction` or `environment`.
+  - A dynamic `import(` of a disallowed module (the same module rules as for static imports).
+  - `import.meta.glob` in any file outside test files.
+  - A non-test source file importing from `../testing` (or any `testing` path).
+- The purity test replaces Task 1's narrower content-import test, reusing its checker function.
+- This task adds a compile-time check that the simulation's `ItemState` and `CookMethod` types are mutually assignable with the content package's `IngredientState` and `CookingMethod`.
+- This task deep-freezes the test fixtures, so a test that mutates a fixture fails.
+- Each fixture level gets a doc comment listing what it lacks: the fixture levels are deliberately incomplete kitchens and cannot complete their menus.
 
 **Tests** (`useFixtureContent()`):
 - `tick.test.ts`:
@@ -1486,7 +1493,7 @@ export function finishedDishOf(container: ItemSnap, items: ReadonlyMap<number, I
 - Produces `buildResult(state: MatchState): MatchResult` (contracts §3.12, §5.10).
 
 **Behaviour:**
-- `buildResult` throws unless `phase === "finished"`. It returns `{ matchId, levelId, playerCount, score, stars: starsFor(score, profile.starThresholds), starThresholds: [...profile.starThresholds], ordersCompleted, ordersFailed, tipsTotal, bestCombo, players }`, typed as `@kc/shared`'s `MatchResult` (`stars` is `Stars`; the thresholds are the profile's integers, which content's schema guarantees). `players` is every `PlayerState`, removed ones included, in slot order, as `{ userId, slot, stats: { ...stats } }`, plus `chefId: p.chefId` if `MatchResult.players` in `packages/shared/src/protocol/match.ts` has a `chefId` field when this task runs (the ledger prefers adding it; the type check then makes it required).
+- `buildResult` throws unless `phase === "finished"`. It returns `{ matchId, levelId, playerCount, score, stars: starsFor(score, profile.starThresholds), starThresholds: [...profile.starThresholds], ordersCompleted, ordersFailed, tipsTotal, bestCombo, players }`, typed as `@kc/shared`'s `MatchResult` (`stars` is `Stars`; the thresholds are the profile's integers, which content's schema guarantees). `players` is every `PlayerState`, removed ones included, in slot order, as `{ userId, slot, stats: { ...stats } }`, plus `chefId: p.chefId`. `MatchResult.players[].chefId` is required by the shared schema (`packages/shared/src/protocol/match.ts`), so `buildResult` always sets it.
 - The statistics are already counted by their owners: `itemsChopped` and `dishesWashed` (Task 14), `itemsCooked` (Task 15), `ordersDelivered` (Task 13), `itemsThrown` (Task 21). This task only proves them end to end.
 
 **Tests** (`useFixtureContent()`):
