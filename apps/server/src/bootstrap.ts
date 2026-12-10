@@ -5,6 +5,7 @@ import { Server as SocketIOServer } from "socket.io";
 import * as msgpackParser from "socket.io-msgpack-parser";
 import { createApp } from "./app";
 import { startLimiterPruning } from "./auth/rateLimiter";
+import { startSessionPurge } from "./auth/sessionService";
 import { LIMITS } from "./config/limits";
 import type { ServerDeps } from "./deps";
 import { createServices, disposeServices, type Services } from "./services";
@@ -56,6 +57,9 @@ export async function startServer(
   }
   services.disposers.push(
     startLimiterPruning(deps.clock, services.limiters, LIMITS.limiterPruneIntervalMs),
+  );
+  services.disposers.push(
+    startSessionPurge(deps.clock, services.sessions, deps.logger, LIMITS.sessionPurgeIntervalMs),
   );
 
   return {

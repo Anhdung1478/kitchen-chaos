@@ -1,16 +1,10 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import { createPrismaClient } from "../../apps/server/src/db/prisma";
+import { getTestPrisma, resetDatabase } from "./helpers/db";
 
-const databaseUrl = process.env.DATABASE_URL;
-if (!databaseUrl) {
-  throw new Error("DATABASE_URL is not set for the integration tests.");
-}
-const prisma = createPrismaClient(databaseUrl);
+const prisma = getTestPrisma();
 
 beforeEach(async () => {
-  await prisma.$executeRawUnsafe(
-    'TRUNCATE TABLE "MatchParticipant", "Match", "LevelProgress", "Session", "PlayerSettings", "PlayerProfile", "User" CASCADE',
-  );
+  await resetDatabase(prisma);
 });
 
 afterAll(async () => {

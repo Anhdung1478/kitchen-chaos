@@ -1,4 +1,5 @@
 import type { SlidingWindowLimiter } from "./auth/rateLimiter";
+import { SessionService } from "./auth/sessionService";
 import type { ServerDeps } from "./deps";
 
 /** The server's services. Later tasks add fields. */
@@ -10,11 +11,16 @@ export interface Services {
    * so no timer survives a closed server. Whoever starts a recurring job pushes its stop function here.
    */
   disposers: Array<() => void>;
+  /** Login sessions; `startServer` runs its purge job on an interval. */
+  sessions: SessionService;
 }
 
-// eslint-disable-next-line @typescript-eslint/no-unused-vars -- used by the tasks that add services
-export function createServices(_deps: ServerDeps): Services {
-  return { limiters: [], disposers: [] };
+export function createServices(deps: ServerDeps): Services {
+  return {
+    limiters: [],
+    disposers: [],
+    sessions: new SessionService({ prisma: deps.prisma, clock: deps.clock, random: deps.random }),
+  };
 }
 
 /** Runs every stop function once, last registered first. One that throws does not stop the rest. */

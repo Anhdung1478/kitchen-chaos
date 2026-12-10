@@ -28,7 +28,7 @@ describe("the limiter prune job", () => {
     const server = await startServer({ ...createUnitTestDeps(), clock }, { port: 0 });
     const limiter = new SlidingWindowLimiter({ limit: 1, windowMs: 1000, clock });
     server.services.limiters.push(limiter);
-    expect(clock.pendingTimers()).toBe(1);
+    expect(clock.pendingTimers()).toBe(2); // the limiter prune job and the session purge job
 
     await server.close();
 
@@ -54,7 +54,7 @@ describe("the limiter prune job", () => {
     const during = timers();
     await server.close();
     const after = timers();
-    expect(during).toBe(before + 1);
+    expect(during).toBe(before + 2); // the limiter prune job and the session purge job
     expect(after).toBe(before);
   });
 
