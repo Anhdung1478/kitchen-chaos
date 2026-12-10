@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { createApiClient } from "./api";
+import { DEFAULT_SETTINGS } from "./protocol";
+import { createApiClient, setUnauthorizedHandler } from "./api";
 
 const USER = {
   id: "11111111-1111-4111-8111-111111111111",
@@ -84,5 +85,57 @@ describe("api client", () => {
     const result = await api.listMatches({ cursor: "abc", limit: 5 });
     expect(result).toEqual({ ok: true, data: { matches: [], nextCursor: null } });
     expect(fetchFn.mock.calls[0]?.[0]).toBe("/api/matches?cursor=abc&limit=5");
+  });
+
+  it.each([403, 413])("maps %i to its error code", async (status) => {
+    const { api } = client(() =>
+      Response.json({ error: { code: "forbidden_origin", message: "x" } }, { status }),
+    );
+    expect(await api.putSettings(DEFAULT_SETTINGS)).toMatchObject({
+      ok: false,
+      status,
+      code: "forbidden_origin",
+    });
+  });
+
+  it("reads a numeric Retry-After on 429 and ignores other values", async () => {
+    const body = { error: { code: "too_many_attempts", message: "x" } };
+    const a = client(() => Response.json(body, { status: 429, headers: { "retry-after": "30" } }));
+    expect(await a.api.login({ identifier: "x", password: "y" })).toMatchObject({
+      code: "too_many_attempts",
+      retryAfterSeconds: 30,
+    });
+    const b = client(() =>
+      Response.json(body, { status: 429, headers: { "retry-after": "soon" } }),
+    );
+    expect(await b.api.login({ identifier: "x", password: "y" })).not.toHaveProperty(
+      "retryAfterSeconds",
+    );
+  });
+
+  describe("unauthorized handler", () => {
+    const unauthorized = () =>
+      Response.json({ error: { code: "unauthorized", message: "x" } }, { status: 401 });
+
+    it("is called on a 401 from a protected route", async () => {
+      const handler = vi.fn();
+      setUnauthorizedHandler(handler);
+      const { api } = client(unauthorized);
+      await api.putSettings(DEFAULT_SETTINGS);
+      await api.getProfile();
+      expect(handler).toHaveBeenCalledTimes(2);
+      setUnauthorizedHandler(null);
+    });
+
+    it("is not called for login, register or me", async () => {
+      const handler = vi.fn();
+      setUnauthorizedHandler(handler);
+      const { api } = client(unauthorized);
+      await api.login({ identifier: "x", password: "y" });
+      await api.register({ username: "chef_one", email: "a@b.co", password: "pw" });
+      await api.me();
+      expect(handler).not.toHaveBeenCalled();
+      setUnauthorizedHandler(null);
+    });
   });
 });

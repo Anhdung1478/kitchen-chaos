@@ -27,7 +27,12 @@ beforeEach(() => {
   localStorage.clear();
   useLanguage.getState().setLang("en");
   useSettings.getState().reset();
-  useSession.setState({ status: "checking", user: null, notice: null });
+  useSession.setState({
+    status: "checking",
+    unreachableReason: null,
+    user: null,
+    notice: null,
+  });
 });
 afterEach(() => vi.unstubAllGlobals());
 
@@ -100,6 +105,64 @@ describe("session store", () => {
     useSession.getState().expire("replaced");
     expect(useSession.getState()).toMatchObject({ status: "anonymous", notice: "replaced" });
     useSession.getState().clearNotice();
+    expect(useSession.getState().notice).toBeNull();
+  });
+
+  it("bootstrap with a network error is unreachable/network, and retry recovers", async () => {
+    fetchMock.mockRejectedValueOnce(new TypeError("fetch failed"));
+    await useSession.getState().bootstrap();
+    expect(useSession.getState()).toMatchObject({
+      status: "unreachable",
+      unreachableReason: "network",
+    });
+    route({
+      "GET /api/auth/me": () => Response.json({ user: USER }),
+      "GET /api/settings": settingsRoute("en"),
+    });
+    await useSession.getState().retryBootstrap();
+    expect(useSession.getState()).toMatchObject({
+      status: "authenticated",
+      unreachableReason: null,
+    });
+  });
+
+  it("bootstrap with a 500 or an unparseable body is unreachable/server", async () => {
+    route({ "GET /api/auth/me": () => new Response("<html>", { status: 500 }) });
+    await useSession.getState().bootstrap();
+    expect(useSession.getState()).toMatchObject({
+      status: "unreachable",
+      unreachableReason: "server",
+    });
+    route({ "GET /api/auth/me": () => Response.json({ user: { id: "bad" } }) });
+    await useSession.getState().bootstrap();
+    expect(useSession.getState()).toMatchObject({
+      status: "unreachable",
+      unreachableReason: "server",
+    });
+  });
+
+  it("a 401 on a settings save expires the session; a 401 on login does not", async () => {
+    route({
+      "POST /api/auth/login": () => Response.json({ user: USER }),
+      "GET /api/settings": settingsRoute("en"),
+    });
+    await useSession.getState().login("chef_one", "pw");
+    route({
+      "PUT /api/settings": () =>
+        Response.json({ error: { code: "unauthorized", message: "x" } }, { status: 401 }),
+    });
+    await useSettings.getState().retry(); // nothing to retry
+    expect(useSession.getState().status).toBe("authenticated");
+    useSettings.setState({ saveStatus: "error" });
+    await useSettings.getState().retry();
+    expect(useSession.getState()).toMatchObject({ status: "anonymous", notice: "expired" });
+
+    useSession.setState({ status: "anonymous", notice: null });
+    route({
+      "POST /api/auth/login": () =>
+        Response.json({ error: { code: "invalid_credentials", message: "x" } }, { status: 401 }),
+    });
+    await useSession.getState().login("a", "b");
     expect(useSession.getState().notice).toBeNull();
   });
 });

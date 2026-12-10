@@ -92,7 +92,7 @@ describe("settings store", () => {
     await vi.advanceTimersByTimeAsync(600);
     expect(useSettings.getState().saveStatus).toBe("error");
     fetchMock.mockResolvedValueOnce(Response.json(settingsBody()));
-    await useSettings.getState().retrySave();
+    await useSettings.getState().retry();
     expect(useSettings.getState().saveStatus).toBe("saved");
   });
 
@@ -126,5 +126,62 @@ describe("settings store", () => {
     expect(useSettings.getState().value.audio.master).toBe(DEFAULT_SETTINGS.audio.master);
     expect(useSettings.getState().value.language).toBe("vi");
     expect(useLanguage.getState().lang).toBe("vi");
+  });
+
+  it("a failed load is visible and retry recovers it", async () => {
+    fetchMock.mockResolvedValueOnce(new Response("x", { status: 500 }));
+    await useSettings.getState().load();
+    expect(useSettings.getState().loadStatus).toBe("error");
+    expect(useSettings.getState().loaded).toBe(false);
+    fetchMock.mockResolvedValueOnce(Response.json(settingsBody()));
+    await useSettings.getState().retry();
+    expect(useSettings.getState().loadStatus).toBe("loaded");
+  });
+
+  it("retry does nothing while logged out", async () => {
+    await useSettings.getState().retry();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("a load that resolves after reset is ignored", async () => {
+    let release: (r: Response) => void = () => undefined;
+    fetchMock.mockReturnValueOnce(new Promise<Response>((r) => (release = r)));
+    const pending = useSettings.getState().load();
+    expect(useSettings.getState().loadStatus).toBe("loading");
+    useSettings.getState().reset();
+    release(Response.json(settingsBody({ language: "vi" })));
+    await pending;
+    expect(useSettings.getState().loaded).toBe(false);
+    expect(useSettings.getState().loadStatus).toBe("idle");
+    expect(useLanguage.getState().lang).toBe("en");
+  });
+
+  it("a stale save response is ignored and the status stays saving while a change is pending", async () => {
+    await loadSettings();
+    let release: (r: Response) => void = () => undefined;
+    fetchMock.mockReturnValueOnce(new Promise<Response>((r) => (release = r)));
+    setMaster(0.5);
+    await vi.advanceTimersByTimeAsync(600);
+    setMaster(0.6); // newer change pending while the first save is in flight
+    release(Response.json(settingsBody()));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(useSettings.getState().saveStatus).toBe("saving");
+    fetchMock.mockResolvedValueOnce(Response.json(settingsBody()));
+    await vi.advanceTimersByTimeAsync(600);
+    expect(useSettings.getState().saveStatus).toBe("saved");
+  });
+
+  it("a save in flight at reset is ignored and a pending save is never sent", async () => {
+    await loadSettings();
+    let release: (r: Response) => void = () => undefined;
+    fetchMock.mockReturnValueOnce(new Promise<Response>((r) => (release = r)));
+    setMaster(0.5);
+    await vi.advanceTimersByTimeAsync(600);
+    setMaster(0.6);
+    useSettings.getState().reset();
+    release(Response.json(settingsBody()));
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(useSettings.getState().saveStatus).toBe("idle");
   });
 });

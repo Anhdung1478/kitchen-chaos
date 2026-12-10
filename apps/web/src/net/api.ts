@@ -20,7 +20,14 @@ import {
 /** A request's outcome. Failures never throw: `code` is the server's error code, "network" or "unknown". */
 export type ApiResult<T> =
   | { ok: true; data: T }
-  | { ok: false; status: number; code: string; fields: Readonly<Record<string, string>> };
+  | {
+      ok: false;
+      status: number;
+      code: string;
+      fields: Readonly<Record<string, string>>;
+      /** Seconds to wait, from a numeric `Retry-After` header (429). */
+      retryAfterSeconds?: number;
+    };
 
 export interface ApiClient {
   register(body: RegisterRequest): Promise<ApiResult<UserResponse>>;
@@ -36,6 +43,19 @@ export interface ApiClient {
 
 interface Schema<T> {
   safeParse(data: unknown): { success: true; data: T } | { success: false };
+}
+
+let unauthorizedHandler: (() => void) | null = null;
+
+/** Called on a 401 from any route except login, register and the "me" check. */
+export function setUnauthorizedHandler(fn: (() => void) | null): void {
+  unauthorizedHandler = fn;
+}
+
+function retryAfter(response: Response): { retryAfterSeconds: number } | Record<string, never> {
+  const raw = response.headers.get("retry-after")?.trim() ?? "";
+  if (!/^\d+(\.\d+)?$/.test(raw)) return {};
+  return { retryAfterSeconds: Number(raw) };
 }
 
 function failure(
@@ -55,6 +75,7 @@ export function createApiClient(fetchImpl?: typeof fetch, base = ""): ApiClient 
     path: string,
     schema: Schema<T> | null,
     body?: unknown,
+    notifyUnauthorized = true,
   ): Promise<ApiResult<T>> {
     const headers: Record<string, string> = { accept: "application/json" };
     if (body !== undefined) headers["content-type"] = "application/json";
@@ -80,10 +101,12 @@ export function createApiClient(fetchImpl?: typeof fetch, base = ""): ApiClient 
     }
 
     if (!response.ok) {
+      if (response.status === 401 && notifyUnauthorized) unauthorizedHandler?.();
+      const extra = retryAfter(response);
       const parsed = ApiErrorSchema.safeParse(json);
-      if (!parsed.success) return failure(response.status, "unknown");
+      if (!parsed.success) return { ...failure(response.status, "unknown"), ...extra };
       const { code, fields } = parsed.data.error;
-      return failure(response.status, code, fields ?? {});
+      return { ...failure(response.status, code, fields ?? {}), ...extra };
     }
     if (schema === null) return { ok: true, data: null as T };
     const parsed = schema.safeParse(json);
@@ -92,10 +115,10 @@ export function createApiClient(fetchImpl?: typeof fetch, base = ""): ApiClient 
   }
 
   return {
-    register: (b) => request("POST", "/api/auth/register", UserResponseSchema, b),
-    login: (b) => request("POST", "/api/auth/login", UserResponseSchema, b),
+    register: (b) => request("POST", "/api/auth/register", UserResponseSchema, b, false),
+    login: (b) => request("POST", "/api/auth/login", UserResponseSchema, b, false),
     logout: () => request<null>("POST", "/api/auth/logout", null),
-    me: () => request("GET", "/api/auth/me", UserResponseSchema),
+    me: () => request("GET", "/api/auth/me", UserResponseSchema, undefined, false),
     getProfile: () => request("GET", "/api/profile", ProfileResponseSchema),
     patchProfile: (b) => request("PATCH", "/api/profile", UpdateProfileResponseSchema, b),
     getSettings: () => request("GET", "/api/settings", SettingsResponseSchema),

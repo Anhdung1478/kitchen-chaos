@@ -7,14 +7,18 @@ export { DEFAULT_SETTINGS };
 
 export type SaveStatus = "idle" | "saving" | "saved" | "error";
 
+export type LoadStatus = "idle" | "loading" | "loaded" | "error";
+
 export interface SettingsState {
   value: SettingsDto;
   /** True once the logged-in player's settings were loaded; only then are changes saved. */
   loaded: boolean;
   saveStatus: SaveStatus;
+  loadStatus: LoadStatus;
   load(): Promise<void>;
   update(patch: (v: SettingsDto) => SettingsDto): void;
-  retrySave(): Promise<void>;
+  /** Re-attempts a failed load or a failed save; does nothing otherwise (so nothing while logged out). */
+  retry(): Promise<void>;
   reset(): void;
 }
 
@@ -30,6 +34,7 @@ export function setSettingsApplier(fn: (v: SettingsDto) => void): void {
 
 let timer: ReturnType<typeof setTimeout> | undefined;
 let saveSeq = 0;
+let loadSeq = 0;
 
 function cancelTimer(): void {
   if (timer !== undefined) clearTimeout(timer);
@@ -42,12 +47,14 @@ export const useSettings = create<SettingsState>()((set, get) => {
     const seq = ++saveSeq;
     set({ saveStatus: "saving" });
     const result = await api.putSettings(get().value);
-    if (seq !== saveSeq) return; // a newer save superseded this one
+    if (seq !== saveSeq) return; // superseded or reset
+    if (timer !== undefined) return; // a newer change is pending: stay "saving"
     set({ saveStatus: result.ok ? "saved" : "error" });
   }
 
   function scheduleSave(): void {
     cancelTimer();
+    set({ saveStatus: "saving" });
     timer = setTimeout(() => void save(), SAVE_DEBOUNCE_MS);
   }
 
@@ -55,13 +62,20 @@ export const useSettings = create<SettingsState>()((set, get) => {
     value: { ...DEFAULT_SETTINGS, language: useLanguage.getState().lang },
     loaded: false,
     saveStatus: "idle",
+    loadStatus: "idle",
 
     async load() {
+      const seq = ++loadSeq;
+      set({ loadStatus: "loading" });
       const result = await api.getSettings();
-      if (!result.ok) return;
+      if (seq !== loadSeq) return; // reset (logout or expiry) or a newer load
+      if (!result.ok) {
+        set({ loadStatus: "error" });
+        return;
+      }
       const settings = result.data.settings;
       cancelTimer();
-      set({ value: settings, loaded: true, saveStatus: "idle" });
+      set({ value: settings, loaded: true, loadStatus: "loaded", saveStatus: "idle" });
       useLanguage.getState().setLang(settings.language);
       applier(settings);
     },
@@ -76,13 +90,18 @@ export const useSettings = create<SettingsState>()((set, get) => {
       if (get().loaded) scheduleSave();
     },
 
-    retrySave: save,
+    async retry() {
+      const { loadStatus, saveStatus } = get();
+      if (loadStatus === "error") await get().load();
+      else if (loadStatus === "loaded" && saveStatus === "error") await save();
+    },
 
     reset() {
       cancelTimer();
       saveSeq++;
+      loadSeq++;
       const value = { ...DEFAULT_SETTINGS, language: useLanguage.getState().lang };
-      set({ value, loaded: false, saveStatus: "idle" });
+      set({ value, loaded: false, loadStatus: "idle", saveStatus: "idle" });
       applier(value);
     },
   };
