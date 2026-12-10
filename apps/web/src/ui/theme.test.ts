@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import css from "./tokens.css?raw";
-import { CHEF_COLORS, MAP_COLORS, SLOT_COLORS, slotColor } from "./theme";
+import { CHEF_COLORS, HUD_SAFE_AREA, MAP_COLORS, MOTION_MS, SLOT_COLORS, slotColor } from "./theme";
 
 function cssValue(name: string): string | undefined {
   const match = new RegExp(`${name}:\\s*([^;]+);`, "i").exec(css);
@@ -16,6 +16,27 @@ describe("theme mirrors tokens.css", () => {
   });
   it.each(Object.entries(MAP_COLORS))("map %s", (name, hex) => {
     expect(cssValue(`--kc-map-${name}`)?.toLowerCase()).toBe(hex.toLowerCase());
+  });
+});
+
+function cssNumber(name: string, unit: "ms" | "px"): number {
+  const value = cssValue(name);
+  if (value === undefined) {
+    throw new Error(`Missing token ${name}`);
+  }
+  const match = new RegExp(`^(\\d+(?:\\.\\d+)?)${unit}$`).exec(value);
+  if (!match?.[1]) {
+    throw new Error(`Token ${name} is not a ${unit} value: ${value}`);
+  }
+  return Number(match[1]);
+}
+
+describe("motion and HUD tokens", () => {
+  it.each(Object.entries(MOTION_MS))("motion %s", (name, ms) => {
+    expect(cssNumber(`--kc-dur-${name}`, "ms")).toBe(ms);
+  });
+  it.each(Object.entries(HUD_SAFE_AREA))("hud %s", (name, px) => {
+    expect(cssNumber(`--kc-hud-${name}`, "px")).toBe(px);
   });
 });
 
