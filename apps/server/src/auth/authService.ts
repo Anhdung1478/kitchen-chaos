@@ -27,7 +27,10 @@ export type LoginResult =
   | { ok: false; code: "invalid_credentials" }
   | { ok: false; code: "too_many_attempts"; retryAfterMs: number };
 
-/** Keys each auth limiter may hold; when full, new keys are refused as limited (see the limiter). */
+/**
+ * Keys each auth limiter may hold. When full, expired entries are pruned, then the oldest key that is
+ * not limited is evicted; a new key is refused only when every stored key is limited (see the limiter).
+ */
 export const AUTH_LIMITER_MAX_KEYS = 50_000;
 
 /**

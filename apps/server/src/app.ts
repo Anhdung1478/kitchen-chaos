@@ -1,14 +1,19 @@
 import express, { type Express } from "express";
 import helmet from "helmet";
 import { createSameOriginMiddleware } from "./auth/origin";
+import { createAuthRouter } from "./auth/routes";
 import { LIMITS } from "./config/limits";
 import type { ServerDeps } from "./deps";
 import { createErrorHandler, notFound } from "./http/errors";
 import type { Services } from "./services";
 
+export interface AppOptions {
+  /** Disconnects every live socket of a session after logout revoked it. */
+  disconnectSession?: (sessionId: string) => void;
+}
+
 /** Builds the Express application: security headers, origin check, JSON parsing, API routes, errors. */
-// eslint-disable-next-line @typescript-eslint/no-unused-vars -- used by the tasks that add services
-export function createApp(deps: ServerDeps, _services: Services): Express {
+export function createApp(deps: ServerDeps, services: Services, options: AppOptions = {}): Express {
   const app = express();
   if (deps.config.trustProxyHops > 0) {
     app.set("trust proxy", deps.config.trustProxyHops);
@@ -21,6 +26,18 @@ export function createApp(deps: ServerDeps, _services: Services): Express {
   app.get("/api/health", (_req, res) => {
     res.json({ ok: true });
   });
+
+  app.use(
+    "/api/auth",
+    createAuthRouter({
+      auth: services.auth,
+      sessions: services.sessions,
+      config: deps.config,
+      logger: deps.logger,
+      // No sockets yet: Task 12 (socket authentication) supplies the real one.
+      disconnectSession: options.disconnectSession ?? (() => undefined),
+    }),
+  );
 
   app.use("/api", notFound);
   app.use(createErrorHandler(deps.logger));
