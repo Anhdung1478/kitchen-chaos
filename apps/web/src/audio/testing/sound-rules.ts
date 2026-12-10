@@ -1,6 +1,6 @@
 import { expect } from "vitest";
 import { createAudioEngine, oneShotRegistry } from "../engine";
-import type { OneShotName, OneShotSynth, PlayOptions } from "../types";
+import type { NoiseBuffers, OneShotName, OneShotSynth, PlayOptions } from "../types";
 import {
   createFakeContext,
   FakeBiquadFilterNode,
@@ -27,6 +27,8 @@ export interface PlayedSound {
   outAssignmentsAtStart: number;
   /** The voice's start time. */
   t0: number;
+  /** The engine's noise buffers (to tell which kind a noise source plays). */
+  noise: NoiseBuffers;
 }
 
 export interface PlaySoundOptions {
@@ -68,12 +70,14 @@ export async function playSound(
   fake.advance(1);
   const original = oneShotRegistry[name];
   expect(original, `no synth registered for ${name}`).toBeDefined();
-  let mark: { out: FakeGainNode; synthStart: number; assignments: number } | undefined;
+  let mark:
+    { out: FakeGainNode; synthStart: number; assignments: number; noise: NoiseBuffers } | undefined;
   oneShotRegistry[name] = (v, p) => {
     mark = {
       out: v.out as unknown as FakeGainNode,
       synthStart: fake.nodes.length,
       assignments: (v.out as unknown as FakeGainNode).gain.assignments.length,
+      noise: p.noise,
     };
     (original as OneShotSynth)(v, p);
   };
@@ -99,6 +103,7 @@ export async function playSound(
     out: mark.out,
     outAssignmentsAtStart: mark.assignments,
     t0: fake.currentTime,
+    noise: mark.noise,
   };
 }
 
@@ -279,7 +284,8 @@ const ALWAYS: Span = { from: -Infinity, to: Infinity };
  * When an automated gain is active: from the start of the ramp that leads to its first value above the
  * floor (or that event's own time if it is a "set" or a setTarget) until the first set or ramp at or below
  * the floor after its last value above it; Infinity if its envelope never returns to the floor. A gain
- * that never rises above the floor counts as active throughout (at its tiny peak).
+ * that never rises above the floor counts as active throughout (at its tiny peak). A plain value above
+ * the floor (held from the start until the first event) makes the gain active from the start.
  */
 export function activeSpan(param: FakeParam): Span {
   const ev = param.events.filter(hasValue);
@@ -289,7 +295,7 @@ export function activeSpan(param: FakeParam): Span {
   const before = ev[first - 1];
   const isRamp =
     rise.type === "linearRampToValueAtTime" || rise.type === "exponentialRampToValueAtTime";
-  const from = isRamp && before ? before.time : rise.time;
+  const from = param.value > FLOOR ? -Infinity : isRamp && before ? before.time : rise.time;
   let last = first;
   ev.forEach((e, i) => {
     if (e.value > FLOOR) last = i;
@@ -330,7 +336,8 @@ interface PathLevel extends Span {
 }
 
 /**
- * Every path from `node` to `out`: the product of the gains along it (an automated gain counts its peak,
+ * Every path from `node` to `out`: the product of the gains along it (an automated gain counts its peak
+ * or its plain value if larger,
  * a fixed gain its value, each plus any modulation depth on it; filters and sources count 1) and the
  * intersection of the active spans of its automated gains.
  */
@@ -347,7 +354,9 @@ function pathLevels(
   let span = ALWAYS;
   if (node instanceof FakeGainNode) {
     const automated = node.gain.events.length > 0;
-    own = (automated ? peakOf(node) : node.gain.value) + (depths.get(node.gain) ?? 0);
+    // An automated gain holds its plain value until its first event, so that counts too.
+    const peak = automated ? Math.max(peakOf(node), node.gain.value) : node.gain.value;
+    own = peak + (depths.get(node.gain) ?? 0);
     if (automated) span = activeSpan(node.gain);
   }
   const levels: PathLevel[] = [];

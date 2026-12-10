@@ -146,7 +146,7 @@ describe("Voice.child", () => {
       }),
     ).toThrow("bad event");
     const [osc] = created(fake, before) as FakeOscillatorNode[];
-    expect(osc?.stoppedAt).toBe(0);
+    expect(osc?.stoppedAt).toBe(0.1); // stopped at once, but never before its own start
     expect(osc?.disconnected).toBe(true);
     expect(control.trackedNodes).toBe(permanent);
     fake.advance(0.2);
@@ -185,7 +185,10 @@ describe("Voice.child", () => {
     control.kill();
     expect(control.cleanedUp).toBe(true);
     expect(fake.nodes.every((n) => n.disconnected)).toBe(true);
-    for (const n of fake.nodes) if (n instanceof FakeOscillatorNode) expect(n.stoppedAt).toBe(0);
+    // Stopped now, or at their own start if that is later: never a stop before a start.
+    for (const n of fake.nodes) {
+      if (n instanceof FakeOscillatorNode) expect(n.stoppedAt).toBe(n.startedAt);
+    }
     expect(() => v.child(0.2, blip)).toThrow("the voice has ended");
     expect(() => fake.advance(1)).not.toThrow();
   });
@@ -206,16 +209,15 @@ describe("Voice.child", () => {
     expect(inherited?.offset).toBeCloseTo(0.75, 9);
   });
 
-  it("over 10 simulated minutes of micro-events, live and tracked nodes stay bounded", async () => {
+  it("over 2 simulated minutes of micro-events, live and tracked nodes stay bounded at every step", async () => {
     const { fake, control, v } = await voiceOnFake();
     bed(v);
     const permanent = control.trackedNodes;
     // A loop-like ticker: every 100 ms, schedule the events of the next 200 ms, one every 50 ms.
+    // At most 5 events (2 nodes each) are scheduled or sounding at once.
     let next = 0;
     let events = 0;
-    let maxLive = 0;
-    let maxTracked = 0;
-    for (let step = 0; step < 6000; step++) {
+    for (let step = 0; step < 1200; step++) {
       const now = fake.currentTime;
       while (next < now + 0.2) {
         v.child(Math.max(next, now), blip);
@@ -223,12 +225,10 @@ describe("Voice.child", () => {
         events++;
       }
       fake.advance(0.1);
-      maxLive = Math.max(maxLive, live(fake));
-      maxTracked = Math.max(maxTracked, control.trackedNodes);
+      expect(live(fake)).toBeLessThan(60);
+      expect(control.trackedNodes).toBeLessThanOrEqual(permanent + 5 * 2);
     }
-    expect(events).toBeGreaterThan(11_000);
-    expect(maxLive).toBeLessThan(60);
-    expect(maxTracked).toBeLessThan(permanent + 20);
+    expect(events).toBeGreaterThan(2_000);
     control.fadeOut(0.08, 0.2);
     fake.advance(0.5);
     expect(control.cleanedUp).toBe(true);

@@ -1,12 +1,7 @@
 import type { OneShotName, OneShotSynth, SynthParams } from "../types";
 import { EXP_FLOOR, type Voice } from "../voice";
 import { handlingSynths } from "./handling";
-import { clampHz, jitter, noiseBurst, tone } from "./primitives";
-
-/** Bright waveforms (triangles) are low-passed here, per the plan's rule of at most 8 kHz. */
-const BRIGHT_LOWPASS_HZ = 8000;
-/** How long a hand-built source runs on after its envelope reaches the floor (as in the primitives). */
-const STOP_TAIL_S = 0.015;
+import { BRIGHT_LOWPASS_HZ, clampHz, jitter, noiseBurst, STOP_TAIL_S, tone } from "./primitives";
 
 /**
  * Mix scales, only where layers that truly overlap would pass 1.0 at `out` at the table level (the

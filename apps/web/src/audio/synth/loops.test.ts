@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { createAudioEngine, loopRegistry } from "../engine";
+import { createNoiseBuffers } from "../noise";
 import {
   createFakeContext,
+  FakeAudioContext,
   FakeBiquadFilterNode,
   FakeBufferSourceNode,
   FakeGainNode,
@@ -16,9 +18,10 @@ import {
   soundEventLog,
   type SoundGraph,
 } from "../testing/sound-rules";
-import type { LoopHandle, LoopName, LoopSynth } from "../types";
-import type { Voice } from "../voice";
-import { MAX_EVENTS_PER_TICK } from "./loops";
+import { expectRecipe, filterRow, type PathRow, recipeRows } from "../testing/recipe-table";
+import type { LoopHandle, LoopName, LoopSynth, NoiseBuffers } from "../types";
+import { createVoice, type Voice } from "../voice";
+import { cookingLoops, MAX_EVENTS_PER_TICK } from "./loops";
 
 const saved = { ...loopRegistry };
 afterEach(() => {
@@ -56,6 +59,9 @@ interface StartedLoop {
   /** Nodes made by the loop synth itself (beds, filters, LFOs). */
   permanent: FakeNode[];
   events: MicroEvent[];
+  noise: NoiseBuffers;
+  /** What the synth drew from the injected random while it built the loop. */
+  draws: number[];
 }
 
 /**
@@ -102,6 +108,8 @@ async function rig(random: () => number = seededRandom(1)) {
         handle: {},
         permanent: [],
         events: [],
+        noise: p.noise,
+        draws: [],
       };
       wrapped.child = (when, build, r) => {
         const first = fake.nodes.length;
@@ -114,7 +122,14 @@ async function rig(random: () => number = seededRandom(1)) {
         });
       };
       const first = fake.nodes.length;
-      const handle = real(wrapped, p);
+      let building = true;
+      const random = () => {
+        const x = p.random();
+        if (building) entry.draws.push(x);
+        return x;
+      };
+      const handle = real(wrapped, { ...p, random });
+      building = false;
       entry.permanent = fake.nodes.slice(first);
       const tick = handle.tick?.bind(handle);
       if (tick) {
@@ -180,6 +195,20 @@ function drive(l: StartedLoop, seconds: number, from = l.t0): number {
   return now;
 }
 
+/** How many LFOs each loop has. */
+const LFO_COUNT: Record<LoopName, number> = {
+  boil: 0,
+  fry: 1,
+  steam: 2,
+  grill: 0,
+  fire: 3,
+  extinguisher: 2,
+};
+
+/** The loop's LFO oscillators (oscillators made by the synth itself). */
+const lfosOf = (l: StartedLoop) =>
+  l.permanent.filter((n): n is FakeOscillatorNode => n instanceof FakeOscillatorNode);
+
 describe.each(LOOPS)("%s loop", (name) => {
   it("starts a sustained looping noise bed with a fade-in of at least 60 ms", async () => {
     const r = await rig();
@@ -241,27 +270,37 @@ describe.each(LOOPS)("%s loop", (name) => {
     expect(await run(5)).not.toEqual(await run(6));
   });
 
-  it("two instances with different keys get different noise offsets and LFO phases", async () => {
+  it("starts each LFO with the loop, at a true phase drawn from the loop's own random stream", async () => {
+    const r = await rig();
+    const l = r.start(name);
+    const lfos = lfosOf(l);
+    expect(lfos.length).toBe(LFO_COUNT[name]);
+    // The synth draws exactly one number from the injected random: the seed of its own stream.
+    expect(l.draws).toHaveLength(1);
+    const stream = seededRandom(Math.floor((l.draws[0] as number) * 2 ** 32));
+    for (const o of lfos) {
+      expect(o.startedAt).toBe(l.t0);
+      const wave = o.periodicWave;
+      expect(o.type).toBe("custom");
+      expect(wave?.disableNormalization).toBe(true);
+      const phase = 2 * Math.PI * stream();
+      expect(wave?.real).toEqual([0, expect.closeTo(Math.sin(phase), 12)]);
+      expect(wave?.imag).toEqual([0, expect.closeTo(Math.cos(phase), 12)]);
+    }
+  });
+
+  it("two instances started in the same frame get different noise offsets and LFO phases", async () => {
     const r = await rig();
     const a = r.start(name, "a");
     const b = r.start(name, "b");
+    expect(a.t0).toBe(b.t0);
     const offsets = (l: StartedLoop) =>
       l.permanent
         .filter((n) => n instanceof FakeBufferSourceNode)
         .map((n) => (n as FakeBufferSourceNode).offset);
     expect(offsets(a)).not.toEqual(offsets(b));
-    const lfoStarts = (l: StartedLoop) =>
-      l.permanent
-        .filter(
-          (n): n is FakeOscillatorNode => n instanceof FakeOscillatorNode && n.frequency.value < 20,
-        )
-        .map((o) => (o.startedAt as number) - l.t0);
-    if (name === "boil" || name === "grill") {
-      expect(lfoStarts(a)).toEqual([]);
-    } else {
-      expect(lfoStarts(a).length).toBeGreaterThan(0);
-      expect(lfoStarts(a)).not.toEqual(lfoStarts(b));
-    }
+    const phases = (l: StartedLoop) => lfosOf(l).map((o) => o.periodicWave?.real[1]);
+    if (LFO_COUNT[name] > 0) expect(phases(a)).not.toEqual(phases(b));
   });
 
   it("stopLoop fades out without a click, stops everything, and later ticks create nothing", async () => {
@@ -280,6 +319,7 @@ describe.each(LOOPS)("%s loop", (name) => {
       if (n instanceof FakeSourceNode && n.started) {
         expect(n.stoppedAt).not.toBeNull();
         expect(n.stoppedAt as number).toBeLessThanOrEqual(now + 0.2 + 1e-9);
+        expect(n.stoppedAt as number).toBeGreaterThanOrEqual(n.startedAt as number);
       }
     }
     const events = l.events.length;
@@ -310,7 +350,11 @@ describe("micro-events", () => {
     const r = await rig();
     const l = r.start(name);
     const before = l.events.length;
-    drive(l, 2, l.t0 + 0.2);
+    let now = l.t0 + 0.2;
+    for (let i = 0; i < 20; i++) {
+      l.handle.tick?.(now, now + 0.1);
+      now += 0.1;
+    }
     expect(l.events.length).toBeGreaterThan(before);
   });
 
@@ -417,17 +461,42 @@ describe("micro-events", () => {
     },
   );
 
-  it("fire: 10 simulated minutes of ticking keep fewer than 60 live nodes", async () => {
-    const r = await rig(seededRandom(13));
-    const l = r.start("fire");
-    let max = 0;
-    for (let i = 0; i < 6000; i++) {
-      r.step();
-      if (i % 10 === 0) max = Math.max(max, r.live());
+  it("fire: over 2 simulated minutes, live and tracked nodes stay bounded at every step", async () => {
+    // The real fire synth on a voice of its own, so the voice's own accounting can be read each step.
+    const fake = new FakeAudioContext();
+    await fake.resume();
+    const ctx = fake as unknown as AudioContext;
+    const random = seededRandom(13);
+    const noise = createNoiseBuffers(ctx, random);
+    const control = createVoice({
+      ctx,
+      destination: ctx.destination,
+      pan: 0,
+      noise,
+      random,
+      fadeIn: { floor: 0.0001, seconds: 0.06 },
+      onCleanup: () => {},
+    });
+    const handle = cookingLoops.fire(control.voice, {
+      random,
+      pitch: 1,
+      gain: 0.45,
+      noise,
+      counter: 0,
+    });
+    // out, gate, bed, low-pass, roar gain and three LFOs with their scaling gains.
+    expect(control.trackedNodes).toBe(11);
+    const live = () => fake.nodes.filter((n) => !n.disconnected).length;
+    // The 200 ms lookahead holds at most 5 crackles of 4 nodes (gaps of 40 ms or more), plus one ending.
+    for (let step = 0; step < 1200; step++) {
+      const now = fake.currentTime;
+      handle.tick?.(now, now + 0.2);
+      fake.advance(0.1);
+      expect(live()).toBeLessThan(60);
+      expect(control.trackedNodes).toBeLessThanOrEqual(11 + 6 * 4);
     }
-    expect(l.events.length).toBeGreaterThan(5000);
-    expect(max).toBeLessThan(60);
-  }, 60_000);
+    expect((fake.nodes.length - 11) / 4).toBeGreaterThan(1000);
+  });
 });
 
 describe("independence", () => {
@@ -458,4 +527,324 @@ describe("independence", () => {
     const { b, a } = await scenario(null);
     expect(a.events.map((e) => e.when)).not.toEqual(b.events.map((e) => e.when));
   });
+});
+
+// ------------------------------------------------------------------ the loop table, pinned
+
+/** Each loop's permanent graph at gain 1 (literal levels: the table level times the recipe's share). */
+const STRUCTURE: Array<[LoopName, PathRow[]]> = [
+  [
+    "boil",
+    [
+      {
+        source: "brown",
+        loop: true,
+        start: 0,
+        stop: null,
+        nodes: [filterRow("lowpass", 500), { node: "gain", value: 0.3 * 0.4 }],
+      },
+    ],
+  ],
+  [
+    "fry",
+    [
+      {
+        source: "white",
+        loop: true,
+        start: 0,
+        stop: null,
+        nodes: [
+          filterRow("highpass", 3000),
+          filterRow("lowpass", 7500),
+          { node: "gain", value: 0.3 * 0.35, lfo: [{ rate: 3.1, depth: 0.3 * 0.35 * 0.25 }] },
+        ],
+      },
+    ],
+  ],
+  [
+    "steam",
+    [
+      {
+        source: "pink",
+        loop: true,
+        start: 0,
+        stop: null,
+        nodes: [
+          filterRow("bandpass", 2800, 0.5),
+          filterRow("lowpass", 6000),
+          { node: "gain", value: 0.6 },
+          { node: "gain", value: 0.22, lfo: [{ rate: 0.7, depth: 0.22 * 0.3 }] },
+        ],
+      },
+      {
+        source: "pink",
+        loop: true,
+        start: 0,
+        stop: null,
+        nodes: [
+          { ...filterRow("lowpass", 2500), lfo: [{ rate: 0.4, depth: 700 }] },
+          { node: "gain", value: 0.4 },
+          { node: "gain", value: 0.22, lfo: [{ rate: 0.7, depth: 0.22 * 0.3 }] },
+        ],
+      },
+    ],
+  ],
+  [
+    "grill",
+    [
+      {
+        source: "brown",
+        loop: true,
+        start: 0,
+        stop: null,
+        nodes: [filterRow("lowpass", 400), { node: "gain", value: 0.28 * 0.15 }],
+      },
+    ],
+  ],
+  [
+    "fire",
+    [
+      {
+        source: "brown",
+        loop: true,
+        start: 0,
+        stop: null,
+        nodes: [
+          { ...filterRow("lowpass", 900), lfo: [{ rate: 0.5, depth: 200 }] },
+          {
+            node: "gain",
+            value: 0.45 * 0.5,
+            lfo: [
+              { rate: 5, depth: 0.45 * 0.5 * 0.175 },
+              { rate: 8.3, depth: 0.45 * 0.5 * 0.175 },
+            ],
+          },
+        ],
+      },
+    ],
+  ],
+  [
+    "extinguisher",
+    [
+      {
+        source: "white",
+        loop: true,
+        start: 0,
+        stop: null,
+        nodes: [
+          { ...filterRow("bandpass", 5000, 0.6), lfo: [{ rate: 0.3, depth: 500 }] },
+          filterRow("lowpass", 8000),
+          { node: "gain", value: 0.6 },
+          { node: "gain", value: 0.3, lfo: [{ rate: 14, depth: 0.3 * 0.1 }] },
+        ],
+      },
+      {
+        source: "pink",
+        loop: true,
+        start: 0,
+        stop: null,
+        nodes: [
+          filterRow("lowpass", 2500),
+          { node: "gain", value: 0.4 },
+          { node: "gain", value: 0.3, lfo: [{ rate: 14, depth: 0.3 * 0.1 }] },
+        ],
+      },
+    ],
+  ],
+];
+
+type Range = readonly [min: number, max: number];
+
+/** One path of a micro-event, as ranges: each event must fall inside, and the events must span them. */
+interface EventPathRange {
+  source: PathRow["source"];
+  /** Oscillators: the start frequency. */
+  freq?: Range;
+  /** Oscillators that glide: end over start. */
+  sweepRatio?: number;
+  sweepMs?: Range;
+  filters: ReadonlyArray<{ node: BiquadFilterType; value: Range; q: number }>;
+  /** The layer's peak at gain 1. */
+  peak: Range;
+  /** From the event's start to its envelope's floor. */
+  lengthMs: Range;
+}
+
+/** Each loop's micro-event variants at gain 1 (grill: a crack, or one in six a snap). */
+const EVENTS: Array<[LoopName, EventPathRange[][]]> = [
+  [
+    "boil",
+    [
+      [
+        {
+          source: "sine",
+          freq: [180, 450],
+          sweepRatio: 1.8,
+          sweepMs: [45 * 0.6, 45 * 1.4],
+          filters: [],
+          peak: [0.3 * 0.35 * 0.5, 0.3 * 0.35 * 1.5],
+          lengthMs: [3 + 45, 3 + 45],
+        },
+      ],
+    ],
+  ],
+  [
+    "fry",
+    [
+      [
+        {
+          source: "white",
+          filters: [{ node: "bandpass", value: [4500 * 0.7, 4500 * 1.3], q: 3 }],
+          peak: [0.3 * 0.4 * 0.5, 0.3 * 0.4 * 1.5],
+          lengthMs: [6, 6],
+        },
+      ],
+    ],
+  ],
+  [
+    "grill",
+    [
+      [
+        {
+          source: "white",
+          filters: [{ node: "bandpass", value: [2500 * 0.5, 2500 * 1.5], q: 2 }],
+          peak: [0.28 * 0.5 * 0.4, 0.28 * 0.5 * 1.6],
+          lengthMs: [4, 8],
+        },
+      ],
+      [
+        {
+          source: "triangle",
+          freq: [180, 180],
+          filters: [{ node: "lowpass", value: [8000, 8000], q: 1 }],
+          peak: [0.28 * 0.35, 0.28 * 0.35],
+          lengthMs: [8, 8],
+        },
+        {
+          source: "white",
+          filters: [{ node: "bandpass", value: [2500 * 0.5, 2500 * 1.5], q: 2 }],
+          peak: [0.28 * 0.35, 0.28 * 0.35],
+          lengthMs: [8, 8],
+        },
+      ],
+    ],
+  ],
+  [
+    "fire",
+    [
+      [
+        {
+          source: "white",
+          filters: [
+            { node: "bandpass", value: [1800 * 0.5, 1800 * 1.5], q: 1.5 },
+            { node: "lowpass", value: [6000, 6000], q: 1 },
+          ],
+          peak: [0.45 * 0.55 * 0.4, 0.45 * 0.55 * 1.6],
+          lengthMs: [4, 12],
+        },
+      ],
+    ],
+  ],
+];
+
+const first = (param: PathRow["freq"]): number =>
+  typeof param === "number" ? param : ((param?.[0]?.[1] as number) ?? Number.NaN);
+
+/** The measurable values of one event path (times relative to the event's start). */
+function measure(row: PathRow) {
+  const layer = row.nodes.at(-1);
+  const env = layer && typeof layer.value !== "number" ? layer.value : [];
+  const glide = typeof row.freq === "object" ? row.freq : undefined;
+  return {
+    source: row.source,
+    freq: row.freq === undefined ? undefined : first(row.freq),
+    sweepRatio: glide ? (glide[1]?.[1] as number) / (glide[0]?.[1] as number) : undefined,
+    sweepMs: glide ? ((glide[1]?.[2] as number) - (glide[0]?.[2] as number)) * 1000 : undefined,
+    filters: row.nodes.slice(0, -1).map((n) => ({ node: n.node, value: first(n.value), q: n.q })),
+    peak: Math.max(...env.map((e) => e[1])),
+    lengthMs: (env.find((e) => e[0] === "exp")?.[2] ?? Number.NaN) * 1000,
+  };
+}
+
+const EPS = 1e-6;
+const within = (x: number | undefined, [lo, hi]: Range) =>
+  x !== undefined &&
+  x >= lo - EPS * Math.max(1, Math.abs(lo)) &&
+  x <= hi + EPS * Math.max(1, Math.abs(hi));
+
+describe("the loop table", () => {
+  it.each(STRUCTURE)(
+    "%s: its permanent graph matches the recipe row by row",
+    async (name, rows) => {
+      const r = await rig();
+      const l = r.start(name);
+      expectRecipe(graphOf({ ...l, events: [] }), l.noise, rows);
+    },
+  );
+
+  it.each(EVENTS)(
+    "%s: its micro-events match the recipe's values and span its ranges",
+    async (name, variants) => {
+      const r = await rig(seededRandom(31));
+      const l = r.start(name);
+      drive(l, 120);
+      expect(l.events.length).toBeGreaterThan(500);
+      /** Per variant, per path, the observed min and max of each ranged field. */
+      const seen = variants.map((paths) => paths.map(() => new Map<string, number[]>()));
+      const note = (v: number, p: number, field: string, x: number) => {
+        const m = seen[v]?.[p] as Map<string, number[]>;
+        m.set(field, [...(m.get(field) ?? []), x]);
+      };
+      for (const e of l.events) {
+        const rows = recipeRows(
+          { nodes: e.nodes, synthNodes: e.nodes, out: l.out, outAssignmentsAtStart: 0, t0: e.when },
+          l.noise,
+        ).map(measure);
+        const v = variants.findIndex(
+          (paths) => paths.map((x) => x.source).join() === rows.map((x) => x.source).join(),
+        );
+        expect(v, `an event of ${rows.map((x) => x.source).join("+")}`).toBeGreaterThanOrEqual(0);
+        (variants[v] as EventPathRange[]).forEach((want, p) => {
+          const got = rows[p] as ReturnType<typeof measure>;
+          const check = (field: string, x: number | undefined, range: Range) => {
+            expect(within(x, range), `${name} ${field} ${x} not in ${range.join("..")}`).toBe(true);
+            note(v, p, field, x as number);
+          };
+          if (want.freq) check("freq", got.freq, want.freq);
+          if (want.sweepRatio !== undefined)
+            check("sweepRatio", got.sweepRatio, [want.sweepRatio, want.sweepRatio]);
+          if (want.sweepMs) check("sweepMs", got.sweepMs, want.sweepMs);
+          expect(got.filters.map((f) => [f.node, f.q])).toEqual(
+            want.filters.map((f) => [f.node, f.q]),
+          );
+          want.filters.forEach((f, i) => check(`filter ${i}`, got.filters[i]?.value, f.value));
+          check("peak", got.peak, want.peak);
+          check("lengthMs", got.lengthMs, want.lengthMs);
+        });
+      }
+      // The events span every range: the extremes come within 10% of its ends.
+      variants.forEach((paths, v) =>
+        paths.forEach((want, p) => {
+          const ranges: Array<[string, Range | undefined]> = [
+            ["freq", want.freq],
+            ["sweepMs", want.sweepMs],
+            ...want.filters.map((f, i): [string, Range] => [`filter ${i}`, f.value]),
+            ["peak", want.peak],
+            ["lengthMs", want.lengthMs],
+          ];
+          for (const [field, range] of ranges) {
+            if (!range || range[0] === range[1]) continue;
+            const xs = seen[v]?.[p]?.get(field) ?? [];
+            const slack = 0.1 * (range[1] - range[0]);
+            expect(Math.min(...xs), `${name} ${field} low end`).toBeLessThanOrEqual(
+              range[0] + slack,
+            );
+            expect(Math.max(...xs), `${name} ${field} high end`).toBeGreaterThanOrEqual(
+              range[1] - slack,
+            );
+          }
+        }),
+      );
+    },
+  );
 });

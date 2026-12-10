@@ -74,7 +74,7 @@ export interface VoiceControl {
   seal(): void;
   /** Fades the gate to 0 (setTargetAtTime, reaching ~5% after `fadeSeconds`), stops every playing source at now + `stopAfterSeconds`, and seals. */
   fadeOut(fadeSeconds: number, stopAfterSeconds: number): void;
-  /** Stops every playing source now and disconnects everything at once (dispose). */
+  /** Stops every playing source now (or at its start, if later) and disconnects everything at once (dispose). */
   kill(): void;
 }
 
@@ -145,6 +145,7 @@ export function createVoice(setup: VoiceSetup): VoiceControl {
   // Weak: entries of released children's sources must not be kept alive by the voice.
   const noiseSources = new WeakSet<AudioScheduledSourceNode>();
   const stopTimes = new WeakMap<AudioScheduledSourceNode, number>();
+  const startTimes = new WeakMap<AudioScheduledSourceNode, number>();
   /** Started sources (the voice's and its children's) whose `onended` has not fired yet. */
   const playing = new Set<AudioScheduledSourceNode>();
   let sealed = false;
@@ -190,7 +191,9 @@ export function createVoice(setup: VoiceSetup): VoiceControl {
     if (sealed && playing.size === 0) cleanup();
   }
 
-  function stopBy(source: AudioScheduledSourceNode, when: number): void {
+  /** Stops `source` by `when` (never later than an earlier stop, never before its own start). */
+  function stopBy(source: AudioScheduledSourceNode, requested: number): void {
+    const when = Math.max(requested, startTimes.get(source) ?? requested);
     const scheduled = stopTimes.get(source);
     if (scheduled !== undefined && scheduled <= when) return;
     source.stop(when);
@@ -261,6 +264,7 @@ export function createVoice(setup: VoiceSetup): VoiceControl {
         } else {
           source.start(when);
         }
+        startTimes.set(source, when);
         playing.add(source);
         owner?.playing.add(source);
       },

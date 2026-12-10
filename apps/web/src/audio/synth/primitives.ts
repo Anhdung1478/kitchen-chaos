@@ -1,7 +1,9 @@
 import { EXP_FLOOR, MIN_ATTACK_S, type Voice } from "../voice";
 
 /** How long a source runs on after its envelope reaches the floor, before `stop`. */
-const STOP_TAIL_S = 0.015;
+export const STOP_TAIL_S = 0.015;
+/** Bright waveforms (triangles, broadband noise) go through a low-pass at this cutoff or lower (the plan's 8 kHz rule). */
+export const BRIGHT_LOWPASS_HZ = 8000;
 const MIN_HZ = 20;
 const MAX_HZ = 20000;
 

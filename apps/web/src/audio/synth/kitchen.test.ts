@@ -2,10 +2,18 @@ import { describe, expect, it } from "vitest";
 import type { OneShotName } from "../types";
 import { FakeBiquadFilterNode, FakeBufferSourceNode } from "../testing/fake-audio-context";
 import {
+  expectRecipe,
+  filterRow,
+  glide,
+  type PathRow,
+  primitiveRow,
+} from "../testing/recipe-table";
+import {
   checkSummedPeak,
   expectSoundRules,
   frequencyLog,
   layerOfSource,
+  layersOf,
   noiseSourcesOf,
   oscillatorsOf,
   peakOf,
@@ -14,15 +22,18 @@ import {
   soundEventLog,
 } from "../testing/sound-rules";
 
-/** name, stated length in s, exact node count (the voice's out and gate included) */
+/**
+ * name, the recipe's stated length in s (the "Sound design" table: last note start plus its envelope),
+ * exact node count (the voice's out and gate included)
+ */
 const SOUNDS: Array<[OneShotName, number, number]> = [
-  ["chopDone", 0.245, 15],
-  ["cookDone", 0.478, 8],
-  ["washDone", 0.178, 9],
-  ["burnWarning", 0.365, 14],
-  ["burnt", 0.32, 8],
-  ["fireStart", 0.367, 10],
-  ["fireOut", 0.505, 8],
+  ["chopDone", 0.23, 15], // C6 at 70 ms for 160 ms
+  ["cookDone", 0.46, 8], // the bell at 80 ms decaying over 380 ms
+  ["washDone", 0.177, 9], // the second plink at +90 ms, env 2/70/0/15
+  ["burnWarning", 0.35, 14], // the third beep at 280 ms, 70 ms long
+  ["burnt", 0.325, 8], // env 5/300/0/20
+  ["fireStart", 0.38, 10], // the whoomp, env 10/250/0/120
+  ["fireOut", 0.49, 8], // 10 ms attack, held to 180 ms after it, then 300 ms release
 ];
 
 /** Sounds whose recipe has random jitter. */
@@ -171,3 +182,265 @@ describe("recipes", () => {
 function never(): never {
   throw new Error("missing node");
 }
+
+// ------------------------------------------------------------------ the recipe table, pinned
+
+/**
+ * Peak level at gain 1 of each sound's loudest layer: the "Sound design" level times the mix scale
+ * (1 where none). Literal numbers, not read from the source.
+ */
+const PEAKS: Array<[OneShotName, number]> = [
+  ["chopDone", 0.5 * 0.769],
+  ["cookDone", 0.6 * 0.757],
+  ["washDone", 0.4],
+  ["burnWarning", 0.55],
+  ["burnt", 0.45],
+  ["fireStart", 0.55 * 0.967],
+  ["fireOut", 0.4],
+];
+
+const CHOP_DONE = 0.5 * 0.769;
+const COOK_DONE = 0.6 * 0.757;
+const FIRE_START = 0.55 * 0.967;
+const THUNK = CHOP_DONE * 0.6;
+
+/** Each sound at gain 1, pitch 1 and random 0.5 (every `j(x, p)` is `x`), path by path. */
+const RECIPES: Array<[OneShotName, PathRow[]]> = [
+  [
+    "chopDone",
+    [
+      primitiveRow({
+        source: "sine",
+        freq: 784,
+        at: 0,
+        attack: 0.003,
+        decay: 0.087,
+        peak: CHOP_DONE,
+      }),
+      primitiveRow({
+        source: "sine",
+        freq: 1047,
+        at: 0.07,
+        attack: 0.003,
+        decay: 0.157,
+        peak: CHOP_DONE,
+      }),
+      // the chop thunk at 0.6 (Task 2's chop recipe)
+      primitiveRow({
+        source: "sine",
+        freq: glide(0, 210, 90, 0.08),
+        at: 0,
+        attack: 0.001,
+        decay: 0.09,
+        peak: THUNK,
+      }),
+      primitiveRow({
+        source: "triangle",
+        freq: 520,
+        at: 0,
+        attack: 0.001,
+        decay: 0.035,
+        peak: THUNK * 0.4,
+        filters: [filterRow("lowpass", 8000)],
+      }),
+      primitiveRow({
+        source: "white",
+        at: 0,
+        attack: 0.001,
+        decay: 0.018,
+        peak: THUNK * 0.35,
+        filters: [filterRow("highpass", 2500), filterRow("lowpass", 6500)],
+      }),
+    ],
+  ],
+  [
+    "cookDone",
+    [
+      primitiveRow({
+        source: "sine",
+        freq: glide(0, 440, 880, 0.09),
+        at: 0,
+        attack: 0.004,
+        decay: 0.09,
+        peak: COOK_DONE,
+      }),
+      primitiveRow({
+        source: "sine",
+        freq: 1318,
+        at: 0.08,
+        attack: 0.003,
+        decay: 0.38,
+        peak: COOK_DONE,
+      }),
+      primitiveRow({
+        source: "sine",
+        freq: 2636,
+        at: 0.08,
+        attack: 0.003,
+        decay: 0.2,
+        peak: COOK_DONE * 0.2,
+      }),
+    ],
+  ],
+  [
+    "washDone",
+    [
+      primitiveRow({
+        source: "sine",
+        freq: glide(0, 1250, 800, 0.07),
+        at: 0,
+        attack: 0.002,
+        decay: 0.07,
+        peak: 0.4,
+      }),
+      primitiveRow({
+        source: "sine",
+        freq: glide(0.09, 1250 * 1.25, 800 * 1.25, 0.07),
+        at: 0.09,
+        attack: 0.002,
+        decay: 0.07,
+        peak: 0.4 * 0.7,
+      }),
+      primitiveRow({
+        source: "pink",
+        at: 0,
+        attack: 0.005,
+        decay: 0.08,
+        peak: 0.4 * 0.15,
+        filters: [filterRow("bandpass", 3000, 2)],
+      }),
+    ],
+  ],
+  [
+    "burnWarning",
+    [880, 915.2, 951.808].flatMap((f, i) => [
+      primitiveRow({
+        source: "sine",
+        freq: f,
+        at: 0.14 * i,
+        attack: 0.004,
+        decay: 0.066,
+        peak: 0.55,
+      }),
+      primitiveRow({
+        source: "sine",
+        freq: f * 2,
+        at: 0.14 * i,
+        attack: 0.004,
+        decay: 0.066,
+        peak: 0.55 * 0.2,
+      }),
+    ]),
+  ],
+  [
+    "burnt",
+    [
+      primitiveRow({
+        source: "pink",
+        at: 0,
+        attack: 0.005,
+        decay: 0.3,
+        peak: 0.45,
+        filters: [filterRow("lowpass", glide(0, 3500, 500, 0.32))],
+      }),
+      primitiveRow({
+        source: "triangle",
+        freq: glide(0, 170, 80, 0.2),
+        at: 0,
+        attack: 0.005,
+        decay: 0.2,
+        peak: 0.45 * 0.5,
+        filters: [filterRow("lowpass", 8000)],
+      }),
+    ],
+  ],
+  [
+    "fireStart",
+    [
+      primitiveRow({
+        source: "brown",
+        at: 0,
+        attack: 0.01,
+        decay: 0.25,
+        peak: FIRE_START,
+        filters: [filterRow("lowpass", glide(0, 200, 2200, 0.25))],
+      }),
+      primitiveRow({
+        source: "sine",
+        freq: 90,
+        at: 0,
+        attack: 0.002,
+        decay: 0.12,
+        peak: FIRE_START * 0.7,
+      }),
+      // three crackle ticks (8 ms at random 0.5, bandpass 1800 Hz Q 1.5, peak 0.55) on one source
+      {
+        source: "white",
+        start: 0.2,
+        stop: 0.34 + 0.008 + 0.015,
+        nodes: [
+          filterRow(
+            "bandpass",
+            [0.2, 0.26, 0.34].map((at) => ["set", 1800, at] as const),
+            1.5,
+          ),
+          {
+            node: "gain",
+            value: [0.2, 0.26, 0.34].flatMap((at) => [
+              ["set", 0, at] as const,
+              ["lin", FIRE_START * 0.55, at + 0.003] as const,
+              ["exp", 0.0001, at + 0.008] as const,
+            ]),
+          },
+        ],
+      },
+    ],
+  ],
+  [
+    "fireOut",
+    [
+      {
+        source: "pink",
+        start: 0,
+        stop: 0.49 + 0.015,
+        nodes: [
+          filterRow("highpass", 1500),
+          filterRow("bandpass", 4000, 0.8),
+          {
+            node: "gain",
+            value: [
+              ["set", 0, 0],
+              ["lin", 0.4, 0.01],
+              ["set", 0.4, 0.19],
+              ["exp", 0.0001, 0.49],
+            ],
+          },
+        ],
+      },
+      primitiveRow({
+        source: "sine",
+        freq: glide(0, 700, 300, 0.4),
+        at: 0,
+        attack: 0.01,
+        decay: 0.39,
+        peak: 0.4 * 0.2,
+      }),
+    ],
+  ],
+];
+
+describe("the recipe table", () => {
+  it.each(PEAKS)("%s peaks at its table level times its mix scale (%f)", async (name, peak) => {
+    const s = await playSound(name, { random: () => 0.5 });
+    expect(Math.max(...layersOf(s).map(peakOf))).toBeCloseTo(peak, 9);
+  });
+
+  it.each(RECIPES)("%s matches its recipe row by row", async (name, rows) => {
+    const s = await playSound(name, { random: () => 0.5 });
+    expectRecipe(s, s.noise, rows);
+  });
+
+  it("covers every sound", () => {
+    expect(RECIPES.map(([n]) => n)).toEqual(SOUNDS.map(([n]) => n));
+  });
+});

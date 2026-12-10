@@ -1,6 +1,6 @@
 import type { OneShotName, OneShotSynth, SynthParams } from "../types";
 import type { Voice } from "../voice";
-import { clampHz, jitter, noiseBurst, tone } from "./primitives";
+import { BRIGHT_LOWPASS_HZ, clampHz, jitter, noiseBurst, tone } from "./primitives";
 
 /** Where and how loud a reused sub-sound plays inside a bigger one. */
 interface Placement {
@@ -10,9 +10,6 @@ interface Placement {
   /** Multiplies its frequencies on top of `params.pitch`. */
   pitch: number;
 }
-
-/** Bright waveforms (triangles) are low-passed here, per the plan's rule of at most 8 kHz. */
-const BRIGHT_LOWPASS_HZ = 8000;
 
 const HERE: Placement = { at: 0, level: 1, pitch: 1 };
 

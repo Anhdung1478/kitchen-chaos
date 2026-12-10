@@ -150,6 +150,7 @@ export class FakeSourceNode extends FakeNode {
     this.started = true;
     this.startedAt = when;
     this.offset = offset ?? null;
+    this.context.sourceStarted(this);
   }
 
   stop(when = 0): void {
@@ -159,13 +160,29 @@ export class FakeSourceNode extends FakeNode {
   }
 }
 
+/** A periodic wave as built by `createPeriodicWave`, with its coefficients recorded. */
+export class FakePeriodicWave {
+  constructor(
+    readonly real: readonly number[],
+    readonly imag: readonly number[],
+    readonly disableNormalization: boolean,
+  ) {}
+}
+
 export class FakeOscillatorNode extends FakeSourceNode {
   type: OscillatorType = "sine";
   readonly frequency = new FakeParam("frequency", 440);
   readonly detune = new FakeParam("detune", 0);
+  /** The wave given to `setPeriodicWave`, if any (the type is then "custom"). */
+  periodicWave: FakePeriodicWave | null = null;
 
   constructor(context: FakeAudioContext) {
     super(context, "oscillator");
+  }
+
+  setPeriodicWave(wave: FakePeriodicWave): void {
+    this.periodicWave = wave;
+    this.type = "custom";
   }
 }
 
@@ -264,6 +281,10 @@ export class FakeAudioContext {
   suspendCalls = 0;
   closeCalls = 0;
   private time = 0;
+  /** Started sources whose `onended` has not fired yet (what `advance` looks at). */
+  private readonly pending = new Set<FakeSourceNode>();
+  /** Creation index of each node: equal stop times end in creation order. */
+  private readonly created = new WeakMap<FakeNode, number>();
 
   constructor(options: FakeContextOptions = {}) {
     FakeAudioContext.contextsCreated++;
@@ -286,14 +307,20 @@ export class FakeAudioContext {
     const target = this.time + seconds;
     for (;;) {
       let next: FakeSourceNode | undefined;
-      for (const node of this.nodes) {
-        if (!(node instanceof FakeSourceNode) || node.ended || node.stoppedAt === null) continue;
-        if (node.stoppedAt > target) continue;
-        if (!next || node.stoppedAt < (next.stoppedAt as number)) next = node;
+      for (const node of this.pending) {
+        if (node.stoppedAt === null || node.stoppedAt > target) continue;
+        if (
+          !next ||
+          node.stoppedAt < (next.stoppedAt as number) ||
+          (node.stoppedAt === next.stoppedAt &&
+            (this.created.get(node) ?? 0) < (this.created.get(next) ?? 0))
+        )
+          next = node;
       }
       if (!next) break;
       this.time = Math.max(this.time, next.stoppedAt as number);
       next.ended = true;
+      this.pending.delete(next);
       next.onended?.();
     }
     this.time = target;
@@ -325,6 +352,26 @@ export class FakeAudioContext {
 
   createDynamicsCompressor(): FakeDynamicsCompressorNode {
     return this.track(new FakeDynamicsCompressorNode(this));
+  }
+
+  /** Records the coefficients; `constraints.disableNormalization` defaults to false, as in the real API. */
+  createPeriodicWave(
+    real: ArrayLike<number>,
+    imag: ArrayLike<number>,
+    constraints: { disableNormalization?: boolean } = {},
+  ): FakePeriodicWave {
+    if (real.length !== imag.length || real.length < 2)
+      throw new Error("IndexSizeError: real and imag must have the same length, at least 2");
+    return new FakePeriodicWave(
+      Array.from(real),
+      Array.from(imag),
+      constraints.disableNormalization ?? false,
+    );
+  }
+
+  /** Called by a source when it starts: `advance` only looks at started sources that have not ended. */
+  sourceStarted(source: FakeSourceNode): void {
+    this.pending.add(source);
   }
 
   createBuffer(numberOfChannels: number, length: number, sampleRate: number): FakeAudioBuffer {
@@ -359,6 +406,7 @@ export class FakeAudioContext {
     if (!this.supportsCancelAndHold) {
       for (const param of node.params()) param.cancelAndHoldAtTime = undefined;
     }
+    this.created.set(node, this.nodes.length);
     this.nodes.push(node);
     return node;
   }

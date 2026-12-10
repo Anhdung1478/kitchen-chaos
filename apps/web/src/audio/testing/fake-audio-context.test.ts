@@ -185,3 +185,50 @@ describe("FakeParam value assignments", () => {
     expect(gain.gain.events).toEqual([]);
   });
 });
+
+describe("periodic waves and the pending-source clock", () => {
+  it("records a periodic wave's coefficients and makes the oscillator custom", () => {
+    const ctx = new FakeAudioContext();
+    const wave = ctx.createPeriodicWave([0, 0.5], [0, 0.25], { disableNormalization: true });
+    expect(wave.real).toEqual([0, 0.5]);
+    expect(wave.imag).toEqual([0, 0.25]);
+    expect(wave.disableNormalization).toBe(true);
+    expect(ctx.createPeriodicWave([0, 1], [0, 0]).disableNormalization).toBe(false);
+    expect(() => ctx.createPeriodicWave([0, 1], [0])).toThrow("IndexSizeError");
+    const osc = ctx.createOscillator();
+    osc.setPeriodicWave(wave);
+    expect(osc.type).toBe("custom");
+    expect(osc.periodicWave).toBe(wave);
+  });
+
+  it("ends equal stop times in creation order, even when started in the other order", async () => {
+    const ctx = new FakeAudioContext();
+    await ctx.resume();
+    const order: string[] = [];
+    const a = ctx.createOscillator();
+    const b = ctx.createOscillator();
+    a.onended = () => order.push("a");
+    b.onended = () => order.push("b");
+    b.start(0);
+    a.start(0);
+    b.stop(0.1);
+    a.stop(0.1);
+    ctx.advance(0.2);
+    expect(order).toEqual(["a", "b"]);
+  });
+
+  it("fires onended once and ignores sources that never started", async () => {
+    const ctx = new FakeAudioContext();
+    await ctx.resume();
+    let ended = 0;
+    const never = ctx.createOscillator();
+    never.onended = () => ended++;
+    const once = ctx.createOscillator();
+    once.onended = () => ended++;
+    once.start(0);
+    once.stop(0.05);
+    ctx.advance(0.1);
+    ctx.advance(0.1);
+    expect(ended).toBe(1);
+  });
+});

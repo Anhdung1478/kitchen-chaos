@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { oneShotRegistry } from "../engine";
 import type { OneShotName, OneShotSynth, SynthParams } from "../types";
 import type { Voice } from "../voice";
-import { checkGraphRules, expectSoundRules, playSound } from "./sound-rules";
+import { checkGraphRules, checkSummedPeak, expectSoundRules, playSound } from "./sound-rules";
 
 const saved = { ...oneShotRegistry };
 afterEach(() => {
@@ -208,6 +208,25 @@ describe("summed peak is time-aware", () => {
       note(v, p, 0.11);
     };
     await expectSoundRules("serve", limits);
+  });
+
+  it("counts a gain's plain value, held from the start until its first automation event", async () => {
+    // A note at 0.9 at once, and a layer whose plain value is 0.5 until its envelope begins at 0.2 s.
+    oneShotRegistry.serve = (v, p) => {
+      note(v, { ...p, gain: p.gain * 0.9 }, 0);
+      const osc = v.osc("sine", 660);
+      const layer = v.gain(p.gain * 0.5);
+      osc.connect(layer);
+      layer.connect(v.out);
+      const t = v.t0 + 0.2;
+      layer.gain.setValueAtTime(0, t);
+      layer.gain.linearRampToValueAtTime(p.gain * 0.05, t + 0.005);
+      layer.gain.exponentialRampToValueAtTime(0.0001, t + 0.05);
+      v.start(osc, v.t0);
+      v.stop(osc, t + 0.065);
+    };
+    const s = await playSound("serve");
+    expect(() => checkSummedPeak(s)).toThrow('"summed peak"');
   });
 
   it("stays as strict as before for layers that overlap (three at once at 0.4)", async () => {
