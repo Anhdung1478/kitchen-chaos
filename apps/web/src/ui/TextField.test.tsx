@@ -53,16 +53,31 @@ describe("TextField", () => {
     expect(onEnter).toHaveBeenCalledTimes(1);
   });
 
-  it("reveals and hides a password", async () => {
-    render(<Controlled kind="password" label="Password" revealTestId="reveal" />);
+  it("reveals and hides a password with a button named differently from the field", async () => {
+    render(
+      <Controlled
+        kind="password"
+        label="Password"
+        revealTestId="reveal"
+        revealLabels={{ show: "Show password", hide: "Hide password" }}
+      />,
+    );
     const input = screen.getByLabelText("Password", { selector: "input" });
     expect(input).toHaveAttribute("type", "password");
-    const reveal = screen.getByTestId("reveal");
+    const reveal = screen.getByRole("button", { name: "Show password" });
+    expect(reveal).toBe(screen.getByTestId("reveal"));
+    expect(reveal).not.toHaveAttribute("aria-pressed");
     await userEvent.click(reveal);
     expect(input).toHaveAttribute("type", "text");
-    expect(reveal).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "Hide password" })).toBe(reveal);
     await userEvent.click(reveal);
     expect(input).toHaveAttribute("type", "password");
+    expect(reveal).toHaveAccessibleName("Show password");
+  });
+
+  it("shows no reveal button without revealLabels", () => {
+    render(<Controlled kind="password" label="Password" />);
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
   });
 
   it("disables the input", () => {

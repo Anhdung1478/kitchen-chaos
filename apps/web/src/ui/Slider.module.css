@@ -49,3 +49,7 @@
   opacity: 0.5;
   cursor: not-allowed;
 }
+
+.track:focus-visible {
+  box-shadow: var(--kc-ring-focus), var(--kc-shadow-inset);
+}

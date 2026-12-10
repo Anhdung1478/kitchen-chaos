@@ -17,7 +17,7 @@
 }
 
 .hud {
-  background: rgb(253 239 214 / 92%);
+  background: color-mix(in srgb, var(--kc-cream-100) 92%, transparent);
   border-radius: var(--kc-radius-md);
   box-shadow: var(--kc-shadow-float);
 }

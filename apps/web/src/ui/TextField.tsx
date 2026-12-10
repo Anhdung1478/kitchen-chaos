@@ -28,6 +28,7 @@ export function TextField({
   inputTestId,
   errorTestId,
   revealTestId,
+  revealLabels,
   onEnter,
   className,
   "data-testid": testId,
@@ -44,6 +45,8 @@ export function TextField({
   inputTestId?: string;
   errorTestId?: string;
   revealTestId?: string;
+  /** Names of the reveal button for a password field (already translated); without it no button is shown. */
+  revealLabels?: { show: string; hide: string };
   onEnter?: () => void;
   className?: string;
   "data-testid"?: string;
@@ -83,11 +86,10 @@ export function TextField({
           aria-describedby={describedBy || undefined}
           data-testid={inputTestId}
         />
-        {kind === "password" ? (
+        {kind === "password" && revealLabels ? (
           <IconButton
-            icon={revealed ? "cross" : "sound"}
-            label={label}
-            pressed={revealed}
+            icon={revealed ? "eyeOff" : "eye"}
+            label={revealed ? revealLabels.hide : revealLabels.show}
             disabled={disabled}
             onClick={() => setRevealed((r) => !r)}
             data-testid={revealTestId}

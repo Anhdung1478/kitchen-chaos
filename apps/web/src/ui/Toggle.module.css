@@ -36,3 +36,7 @@
   opacity: 0.5;
   cursor: not-allowed;
 }
+
+.toggle:focus-visible {
+  box-shadow: var(--kc-ring-focus), var(--kc-shadow-inset);
+}

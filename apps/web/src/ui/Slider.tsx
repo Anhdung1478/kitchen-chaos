@@ -9,6 +9,7 @@ export function Slider({
   min = 0,
   max = 100,
   step = 5,
+  formatValue = String,
   disabled = false,
   className,
   "data-testid": testId,
@@ -19,6 +20,8 @@ export function Slider({
   min?: number;
   max?: number;
   step?: number;
+  /** Text for the value readout and `aria-valuetext`; defaults to the plain number. */
+  formatValue?: (value: number) => string;
   disabled?: boolean;
   className?: string;
   "data-testid"?: string;
@@ -70,7 +73,7 @@ export function Slider({
         aria-valuemin={min}
         aria-valuemax={max}
         aria-valuenow={value}
-        aria-valuetext={`${value}%`}
+        aria-valuetext={formatValue(value)}
         aria-disabled={disabled || undefined}
         onKeyDown={handleKeyDown}
         onPointerDown={(e) => {
@@ -86,7 +89,7 @@ export function Slider({
         <div className={styles.knob} style={{ left: `${percent}%` }} />
       </div>
       <span className={styles.value} aria-hidden="true">
-        {value}%
+        {formatValue(value)}
       </span>
     </div>
   );

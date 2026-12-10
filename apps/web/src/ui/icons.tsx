@@ -25,7 +25,9 @@ export type IconName =
   | "image"
   | "keyboard"
   | "globe"
-  | "fullscreen";
+  | "fullscreen"
+  | "eye"
+  | "eyeOff";
 
 const SHAPES: Record<IconName, ReactNode> = {
   knife: <path d="M4 20 15 9c2-2 4-5 5-6-1 5-3 8-5 10l-2 2-3-3M7 17l-3 3" />,
@@ -127,6 +129,18 @@ const SHAPES: Record<IconName, ReactNode> = {
     </>
   ),
   fullscreen: <path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" />,
+  eye: (
+    <>
+      <path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z" />
+      <circle cx="12" cy="12" r="3" />
+    </>
+  ),
+  eyeOff: (
+    <>
+      <path d="M9.5 5.4A9.5 9.5 0 0 1 12 5c6 0 10 7 10 7a17 17 0 0 1-3 3.8M6 7.2C3.5 9 2 12 2 12s4 7 10 7c1.6 0 3-.4 4.2-1M10 10a3 3 0 0 0 4 4" />
+      <path d="M3 3l18 18" />
+    </>
+  ),
 };
 
 /** A 24x24 line icon drawn in `currentColor`. Decorative unless `title` is given. */

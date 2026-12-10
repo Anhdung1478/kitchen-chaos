@@ -75,7 +75,13 @@ export function Tabs<K extends string>({
           );
         })}
       </div>
-      <div className={styles.panel} role="tabpanel" id={panelId} aria-labelledby={tabId(active)}>
+      <div
+        className={styles.panel}
+        role="tabpanel"
+        tabIndex={0}
+        id={panelId}
+        aria-labelledby={tabId(active)}
+      >
         {children}
       </div>
     </div>

@@ -27,7 +27,7 @@
 
 .capturing {
   border-style: dashed;
-  animation: kc-pulse 900ms infinite;
+  animation: key-pulse 900ms infinite;
 }
 
 .conflict {
@@ -50,4 +50,26 @@
   box-shadow: 0 0 0 var(--kc-edge);
   transition-duration: var(--kc-dur-instant);
   transition-timing-function: var(--kc-ease-in);
+}
+
+.interactive:focus-visible,
+.interactive:hover:focus-visible {
+  box-shadow: var(--kc-ring-focus), var(--kc-shadow-edge-sm);
+}
+
+.interactive:active:focus-visible {
+  box-shadow:
+    var(--kc-ring-focus),
+    0 0 0 var(--kc-edge);
+}
+
+/* Local copy of global kc-pulse: CSS modules rename animation names, so the global one is not reachable. */
+@keyframes key-pulse {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.06);
+  }
 }

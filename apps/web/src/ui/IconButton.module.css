@@ -55,3 +55,28 @@
   width: 56px;
   height: 56px;
 }
+
+/* Focus ring: beats global.css and the hover, active and disabled rules above. */
+.button:focus-visible {
+  box-shadow:
+    var(--kc-ring-focus),
+    0 4px 0 var(--kc-edge);
+}
+
+.button:hover:focus-visible {
+  box-shadow:
+    var(--kc-ring-focus),
+    0 6px 0 var(--kc-edge);
+}
+
+.button:active:focus-visible {
+  box-shadow:
+    var(--kc-ring-focus),
+    0 1px 0 var(--kc-edge);
+}
+
+.button[aria-disabled="true"]:focus-visible {
+  box-shadow:
+    var(--kc-ring-focus),
+    0 4px 0 var(--kc-edge);
+}

@@ -42,3 +42,13 @@
   box-shadow: var(--kc-shadow-edge-sm);
   transform: translateY(-1px);
 }
+
+.active:focus-visible {
+  box-shadow:
+    var(--kc-ring-focus),
+    0 3px 0 var(--kc-cream-300);
+}
+
+.panel {
+  min-width: 0;
+}

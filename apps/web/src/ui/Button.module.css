@@ -117,7 +117,7 @@
 }
 
 .button[data-loading] .label {
-  visibility: hidden;
+  opacity: 0;
 }
 
 .loader {
@@ -154,4 +154,30 @@
   30% {
     transform: translateY(-6px);
   }
+}
+
+/* Focus ring: beats global.css and the hover, active and disabled rules above (later, same or higher specificity). */
+.button:focus-visible {
+  box-shadow:
+    var(--kc-ring-focus),
+    0 6px 0 var(--kc-edge);
+}
+
+.button:hover:focus-visible {
+  box-shadow:
+    var(--kc-ring-focus),
+    0 8px 0 var(--kc-edge);
+}
+
+.button:active:focus-visible,
+.button[data-pressed]:focus-visible {
+  box-shadow:
+    var(--kc-ring-focus),
+    0 2px 0 var(--kc-edge);
+}
+
+.button[aria-disabled="true"]:focus-visible {
+  box-shadow:
+    var(--kc-ring-focus),
+    0 6px 0 var(--kc-edge);
 }
