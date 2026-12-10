@@ -1,4 +1,12 @@
-import { BoxGeometry, Mesh, MeshBasicMaterial, Vector3 } from "three";
+import {
+  BoxGeometry,
+  BufferGeometry,
+  Float32BufferAttribute,
+  Mesh,
+  MeshBasicMaterial,
+  Points,
+  Vector3,
+} from "three";
 import { describe, expect, it } from "vitest";
 import { createRendererKit } from "../kit";
 import { createIconStage } from "./icon-stage";
@@ -75,5 +83,34 @@ describe("createIconStage", () => {
     expect(stage.scene.children).toHaveLength(0);
     expect(() => stage.dispose()).not.toThrow();
     expect(() => createIconStage(kit)).toThrow();
+  });
+
+  it("stays finite for a point-like object and a zero-size mesh at padding 0", () => {
+    const kit = createRendererKit();
+    const stage = createIconStage(kit);
+    const geometry = new BufferGeometry();
+    geometry.setAttribute("position", new Float32BufferAttribute([0, 0, 0], 3));
+    const objects = [new Points(geometry), boxMesh(0)];
+    for (const object of objects) {
+      object.position.set(1, 2, 3);
+      for (const padding of [0, 0.08]) {
+        stage.frame(object, padding);
+        stage.camera.updateMatrixWorld(true);
+        expect(stage.camera.projectionMatrix.toArray().every(Number.isFinite)).toBe(true);
+        const p = new Vector3(1, 2, 3).project(stage.camera);
+        expect(Math.abs(p.x)).toBeLessThanOrEqual(1);
+        expect(Math.abs(p.y)).toBeLessThanOrEqual(1);
+      }
+    }
+    kit.dispose();
+  });
+
+  it("has no fog, also for themes whose lighting rig has fog", () => {
+    const kit = createRendererKit();
+    for (const theme of ["night-market", "floating-restaurant"] as const) {
+      const stage = createIconStage(kit, theme);
+      expect(stage.scene.fog).toBeNull();
+    }
+    kit.dispose();
   });
 });

@@ -17,7 +17,7 @@ export function createIconStage(kit: RendererKit, theme: LevelId = "starter-kitc
   const rig = createLightingRig(kit, theme, { shadows: false });
   scene.add(rig.root);
   scene.background = rig.background;
-  scene.fog = rig.fog;
+  // Icons must be colour-true: the rig's fog is deliberately not applied.
   const camera = new OrthographicCamera(-1, 1, 1, -1, 0.1, 200);
   let current: Object3D | null = null;
   const box = new Box3();
@@ -28,8 +28,9 @@ export function createIconStage(kit: RendererKit, theme: LevelId = "starter-kitc
     current = object;
     object.updateMatrixWorld(true);
     box.setFromObject(object);
-    if (box.isEmpty()) return;
-    const longest = Math.max(box.max.x - box.min.x, box.max.y - box.min.y, box.max.z - box.min.z);
+    const longest = box.isEmpty()
+      ? 0
+      : Math.max(box.max.x - box.min.x, box.max.y - box.min.y, box.max.z - box.min.z);
     fitGameCamera(
       camera,
       box,

@@ -137,7 +137,7 @@ describe("fitGameCamera", () => {
     }
   });
 
-  it("leaves the camera untouched for a degenerate viewport or empty bounds", () => {
+  it("applies the fixed pose but not the frustum for a degenerate viewport or empty bounds", () => {
     const bad = [
       { width: 0, height: 720 },
       { width: 1280, height: 0 },
@@ -146,17 +146,78 @@ describe("fitGameCamera", () => {
       { width: Number.NaN, height: 720 },
       { width: 1280, height: Number.POSITIVE_INFINITY },
     ];
+    const box = boundsOf(14, 10);
+    const reference = new OrthographicCamera();
+    fitGameCamera(reference, box, { width: 1280, height: 720 });
     for (const viewport of bad) {
       const camera = new OrthographicCamera();
-      const before = camera.projectionMatrix.toArray();
-      const position = camera.position.toArray();
-      fitGameCamera(camera, boundsOf(14, 10), viewport);
-      expect(camera.projectionMatrix.toArray()).toEqual(before);
-      expect(camera.position.toArray()).toEqual(position);
+      const frustum = [camera.left, camera.right, camera.top, camera.bottom];
+      fitGameCamera(camera, box, viewport);
+      expect([camera.left, camera.right, camera.top, camera.bottom]).toEqual(frustum);
+      expect(camera.near).toBe(0.1);
+      expect(camera.far).toBe(200);
+      expect(camera.position.toArray()).toEqual(
+        new OrthographicCamera().position.set(7, SIN * 50, 5 + COS * 50).toArray(),
+      );
+      const dir = camera.getWorldDirection(new Vector3());
+      expect((Math.asin(-dir.y) * 180) / Math.PI).toBeCloseTo(55, 6);
+      expect(camera.projectionMatrix.toArray().every(Number.isFinite)).toBe(true);
+      // A later valid call equals a valid first call.
+      fitGameCamera(camera, box, { width: 1280, height: 720 });
+      expect(camera.projectionMatrix.toArray()).toEqual(reference.projectionMatrix.toArray());
+      expect(camera.matrixWorld.toArray()).toEqual(reference.matrixWorld.toArray());
     }
     const camera = new OrthographicCamera();
     fitGameCamera(camera, new Box3(), { width: 100, height: 100 });
-    expect(camera.position.toArray()).toEqual([0, 0, 0]);
+    expect(camera.position.toArray()).toEqual([0, SIN * 50, COS * 50]);
+    expect(camera.near).toBe(0.1);
+    expect(camera.far).toBe(200);
+  });
+
+  it("stays finite and keeps the centre in view for a zero-volume box", () => {
+    for (const margin of [0, 0.4]) {
+      const camera = new OrthographicCamera();
+      const point = new Vector3(4, 0.5, -3);
+      fitGameCamera(
+        camera,
+        new Box3(point.clone(), point.clone()),
+        { width: 1280, height: 720 },
+        { margin },
+      );
+      expect(camera.projectionMatrix.toArray().every(Number.isFinite)).toBe(true);
+      expect(camera.position.toArray().every(Number.isFinite)).toBe(true);
+      const p = point.clone().project(camera);
+      expect(Math.abs(p.x)).toBeLessThanOrEqual(1);
+      expect(p.y).toBeGreaterThanOrEqual(-1 + 2 * BOTTOM);
+      expect(p.y).toBeLessThanOrEqual(1 - 2 * TOP);
+    }
+  });
+
+  it("is tight on one axis at the default margin, measured against the margin-grown extents", () => {
+    for (const { w, d } of SIZES) {
+      for (const viewport of VIEWPORTS) {
+        const camera = new OrthographicCamera();
+        fitGameCamera(camera, boundsOf(w, d), viewport);
+        // Content with its margin fills the width or the band exactly.
+        const widthFill = (w + 0.8) / (camera.right - camera.left);
+        const bandFill =
+          (handVerticalExtent(d) + 0.8) / ((camera.top - camera.bottom) * (1 - TOP - BOTTOM));
+        expect(Math.max(widthFill, bandFill)).toBeGreaterThanOrEqual(0.98);
+        expect(Math.max(widthFill, bandFill)).toBeLessThanOrEqual(1 + 1e-9);
+      }
+    }
+  });
+
+  it("is fully replaced by a second call with different bounds", () => {
+    const camera = new OrthographicCamera();
+    fitGameCamera(camera, boundsOf(17, 10, 5, 5), { width: 800, height: 600 });
+    fitGameCamera(camera, boundsOf(14, 10), { width: 1280, height: 720 });
+    const fresh = new OrthographicCamera();
+    fitGameCamera(fresh, boundsOf(14, 10), { width: 1280, height: 720 });
+    expect(camera.zoom).toBe(1);
+    expect(camera.up.toArray()).toEqual([0, 1, 0]);
+    expect(camera.projectionMatrix.toArray()).toEqual(fresh.projectionMatrix.toArray());
+    expect(camera.matrixWorld.toArray()).toEqual(fresh.matrixWorld.toArray());
   });
 
   it("never produces NaN for absurd HUD bands or aspect ratios", () => {

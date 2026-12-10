@@ -17,10 +17,15 @@ const COS = Math.cos(ELEVATION);
 const DISTANCE = 50;
 /** Keeps the usable fraction positive when the HUD bands are absurdly large. */
 const MIN_USABLE_FRACTION = 0.05;
+/** Smallest projected extent, in world units, so a point-like box never gives a zero-size frustum. */
+const MIN_EXTENT = 1e-3;
 
 /**
  * Orthographic camera above and in front (+z) at 55 degrees, framing `bounds` between the HUD bands.
- * Leaves the camera untouched for an empty box or a viewport that is zero, negative or not finite.
+ * The fixed pose (elevation, distance, near, far, up, zoom) is always applied, looking at the bounds
+ * centre, or at the origin when the bounds are empty. For a viewport that is zero, negative or not
+ * finite, or empty bounds, the frustum is left as it was: the caller must refit once the viewport
+ * becomes valid.
  */
 export function fitGameCamera(
   camera: OrthographicCamera,
@@ -30,11 +35,23 @@ export function fitGameCamera(
 ): void {
   const { margin = 0.4, hudTop = 0.16, hudBottom = 0.04 } = options;
   const { width, height } = viewport;
-  if (!(width > 0 && height > 0) || !Number.isFinite(width) || !Number.isFinite(height)) return;
-  if (bounds.isEmpty()) return;
+  const usableBounds = !bounds.isEmpty();
+  const centreX = usableBounds ? (bounds.min.x + bounds.max.x) / 2 : 0;
+  const centreZ = usableBounds ? (bounds.min.z + bounds.max.z) / 2 : 0;
 
-  const centreX = (bounds.min.x + bounds.max.x) / 2;
-  const centreZ = (bounds.min.z + bounds.max.z) / 2;
+  camera.up.set(0, 1, 0);
+  camera.position.set(centreX, SIN * DISTANCE, centreZ + COS * DISTANCE);
+  camera.lookAt(centreX, 0, centreZ);
+  camera.zoom = 1;
+  camera.near = 0.1;
+  camera.far = 200;
+  const validViewport =
+    width > 0 && height > 0 && Number.isFinite(width) && Number.isFinite(height);
+  if (!validViewport || !usableBounds) {
+    camera.updateProjectionMatrix();
+    camera.updateMatrixWorld(true);
+    return;
+  }
 
   // Camera space: right = +x, up = (0, cos, -sin).
   let minX = Infinity;
@@ -53,17 +70,14 @@ export function fitGameCamera(
       }
     }
   }
-  const extentW = maxX - minX + 2 * margin;
-  const extentH = maxU - minU + 2 * margin;
+  const extentW = Math.max(maxX - minX + 2 * margin, MIN_EXTENT);
+  const extentH = Math.max(maxU - minU + 2 * margin, MIN_EXTENT);
 
   const usable = Math.max(1 - hudTop - hudBottom, MIN_USABLE_FRACTION);
   const aspect = width / height;
   const frustumH = Math.max(extentH / usable, extentW / aspect);
   const frustumW = frustumH * aspect;
 
-  camera.up.set(0, 1, 0);
-  camera.position.set(centreX, SIN * DISTANCE, centreZ + COS * DISTANCE);
-  camera.lookAt(centreX, 0, centreZ);
   // The content centre must land at the centre of the band between the HUDs.
   const shift = (minU + maxU) / 2 + ((hudTop - hudBottom) / 2) * frustumH;
   camera.position.addScaledVector(new Vector3(0, COS, -SIN), shift);
@@ -72,9 +86,6 @@ export function fitGameCamera(
   camera.right = frustumW / 2;
   camera.top = frustumH / 2;
   camera.bottom = -frustumH / 2;
-  camera.zoom = 1;
-  camera.near = 0.1;
-  camera.far = 200;
   camera.updateProjectionMatrix();
   camera.updateMatrixWorld(true);
 }

@@ -225,12 +225,36 @@ describe("createLightingRig", () => {
     }
   }
 
-  it("ignores empty bounds", () => {
+  it("ignores empty bounds: the whole shadow frustum is unchanged", () => {
     const kit = createRendererKit();
     const { rig, key } = keyOf(kit);
-    const before = key.position.toArray();
+    rig.fitShadow(level(14, 10));
+    const snapshot = () => {
+      const c = key.shadow.camera;
+      return [
+        key.position.toArray(),
+        key.target.position.toArray(),
+        [c.left, c.right, c.top, c.bottom, c.near, c.far],
+        c.projectionMatrix.toArray(),
+      ];
+    };
+    const before = snapshot();
     rig.fitShadow(new Box3());
-    expect(key.position.toArray()).toEqual(before);
+    expect(snapshot()).toEqual(before);
+    kit.dispose();
+  });
+
+  it("gives the same frustum when fitted twice", () => {
+    const kit = createRendererKit();
+    const { rig, key } = keyOf(kit);
+    const box = level(16, 11).translate(new Vector3(2, 0, 1));
+    rig.fitShadow(box);
+    const c = key.shadow.camera;
+    const first = [c.left, c.right, c.top, c.bottom, c.near, c.far, ...key.position.toArray()];
+    rig.fitShadow(box);
+    expect([c.left, c.right, c.top, c.bottom, c.near, c.far, ...key.position.toArray()]).toEqual(
+      first,
+    );
     kit.dispose();
   });
 
