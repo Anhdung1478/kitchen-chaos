@@ -1,0 +1,416 @@
+import { createNoiseBuffers } from "./noise";
+import { createRateLimiter, type RateLimiter } from "./rate-limiter";
+import type {
+  AudioEngine,
+  AudioEngineOptions,
+  EngineState,
+  LoopHandle,
+  LoopName,
+  LoopSynth,
+  NoiseBuffers,
+  OneShotName,
+  OneShotSynth,
+  SynthParams,
+  Volumes,
+} from "./types";
+import { createVoice, EXP_FLOOR, type VoiceControl, type VoiceSetup } from "./voice";
+import { createVoicePool } from "./voice-pool";
+
+// ------------------------------------------------------------------ registries
+
+/** Placeholder until the real recipe lands: a 50 ms sine blip. */
+const placeholderClick: OneShotSynth = (v, p) => {
+  const end = v.t0 + 0.05;
+  const osc = v.osc("sine", 660 * p.pitch);
+  osc.connect(v.out);
+  v.env(v.out.gain, [
+    ["set", 0, v.t0],
+    ["lin", p.gain, v.t0 + 0.005],
+    ["exp", EXP_FLOOR, end],
+  ]);
+  v.start(osc, v.t0);
+  v.stop(osc, end);
+};
+
+/** Placeholder until the real recipe lands: a steady low sine. */
+const placeholderHum: LoopSynth = (v, p) => {
+  const osc = v.osc("sine", 220);
+  const level = v.gain(p.gain);
+  osc.connect(level);
+  level.connect(v.out);
+  v.start(osc, v.t0);
+  return {};
+};
+
+/** The synth for each one-shot. Sound files add their entries here; a missing entry makes `play` return false. */
+export const oneShotRegistry: Partial<Record<OneShotName, OneShotSynth>> = {
+  uiClick: placeholderClick,
+};
+
+/** The synth for each loop. Sound files add their entries here; a missing entry makes `startLoop` a no-op. */
+export const loopRegistry: Partial<Record<LoopName, LoopSynth>> = {
+  boil: placeholderHum,
+};
+
+// ------------------------------------------------------------------ sound table
+
+/** Peak level of each one-shot before the SFX bus (the serve ding is 1.00, about -6 dBFS). */
+const ONE_SHOT_LEVELS: Record<OneShotName, number> = {
+  footstep: 0.3,
+  dash: 0.45,
+  chop: 0.55,
+  chopDone: 0.5,
+  cookDone: 0.6,
+  washDone: 0.4,
+  pickup: 0.4,
+  place: 0.35,
+  throw: 0.35,
+  catch: 0.4,
+  trash: 0.4,
+  orderNew: 0.3,
+  serve: 1,
+  success: 0.7,
+  expired: 0.55,
+  reject: 0.4,
+  burnWarning: 0.55,
+  burnt: 0.45,
+  fireStart: 0.55,
+  fireOut: 0.4,
+  countdownTick: 0.55,
+  countdownGo: 0.8,
+  fanfare1: 0.75,
+  fanfare2: 0.8,
+  fanfare3: 0.85,
+  uiClick: 0.3,
+  uiHover: 0.1,
+  playerLeft: 0.3,
+  playerBack: 0.3,
+};
+
+/** Steady-state level of each loop, relative to the ding. */
+const LOOP_LEVELS: Record<LoopName, number> = {
+  boil: 0.3,
+  fry: 0.3,
+  steam: 0.22,
+  grill: 0.28,
+  fire: 0.45,
+  extinguisher: 0.3,
+};
+
+/** Minimum gap between starts of one sound, in ms; every other sound has DEFAULT_MIN_GAP_MS. */
+const MIN_GAP_MS: Partial<Record<OneShotName, number>> = {
+  footstep: 60,
+  chop: 80,
+  pickup: 40,
+  place: 40,
+  throw: 40,
+  catch: 40,
+  trash: 40,
+  uiHover: 30,
+  uiClick: 30,
+  burnWarning: 250,
+  serve: 120,
+  success: 120,
+};
+const DEFAULT_MIN_GAP_MS = 20;
+/** One-shot starts allowed in any rolling second. */
+const MAX_STARTS_PER_SECOND = 30;
+
+// ------------------------------------------------------------------ engine constants
+
+const DEFAULT_VOLUMES: Volumes = { master: 0.8, music: 0.6, sfx: 0.9 };
+const VOLUME_TIME_CONSTANT_S = 0.02;
+const COMPRESSOR = { threshold: -14, knee: 10, ratio: 6, attack: 0.003, release: 0.2 };
+
+/** The gate's anti-click attack for one-shots, and the fade-in for loops. */
+const ONE_SHOT_FADE_IN: VoiceSetup["fadeIn"] = { floor: 0, seconds: 0.003 };
+const LOOP_FADE_IN: VoiceSetup["fadeIn"] = { floor: EXP_FLOOR, seconds: 0.06 };
+/** A stolen voice fades over 15 ms and its sources stop 50 ms later. */
+const STEAL_FADE_S = 0.015;
+const STEAL_STOP_AFTER_S = 0.05;
+/** stopLoop fades over 80 ms and stops the sources 200 ms later. */
+const LOOP_FADE_OUT_S = 0.08;
+const LOOP_STOP_AFTER_S = 0.2;
+/** LoopHandle.tick runs every 100 ms and schedules this far ahead. */
+const LOOP_TICK_MS = 100;
+const LOOP_LOOKAHEAD_S = 0.2;
+
+const DEFAULT_MAX_ONE_SHOT_VOICES = 24;
+const DEFAULT_MAX_LOOP_VOICES = 10;
+
+// ------------------------------------------------------------------ helpers
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(Math.max(value, min), max);
+}
+
+/** Clamps each volume to 0–1; a NaN keeps the previous value. */
+function clampVolumes(next: Volumes, previous: Volumes): Volumes {
+  const one = (v: number, prev: number) => (Number.isNaN(v) ? prev : clamp(v, 0, 1));
+  return {
+    master: one(next.master, previous.master),
+    music: one(next.music, previous.music),
+    sfx: one(next.sfx, previous.sfx),
+  };
+}
+
+function rateLimitConfig(): Record<string, { minGapMs: number }> {
+  const names = Object.keys(ONE_SHOT_LEVELS) as OneShotName[];
+  return Object.fromEntries(
+    names.map((name) => [name, { minGapMs: MIN_GAP_MS[name] ?? DEFAULT_MIN_GAP_MS }]),
+  );
+}
+
+/** Everything built by unlock(). */
+interface Graph {
+  ctx: AudioContext;
+  sfx: GainNode;
+  music: GainNode;
+  master: GainNode;
+  compressor: DynamicsCompressorNode;
+  noise: NoiseBuffers;
+  limiter: RateLimiter;
+}
+
+interface LoopEntry {
+  key: string;
+  control: VoiceControl;
+  handle: LoopHandle;
+}
+
+// ------------------------------------------------------------------ engine
+
+export function createAudioEngine(options: AudioEngineOptions = {}): AudioEngine {
+  const createContext =
+    options.createContext ?? (() => new AudioContext({ latencyHint: "interactive" }));
+  const now = options.now ?? (() => performance.now());
+  const timer = options.timer ?? {
+    // Number(): under Node a timer is an object whose primitive value is its id.
+    set: (fn: () => void, ms: number) => Number(setInterval(fn, ms)),
+    clear: (id: number) => clearInterval(id),
+  };
+  const random = options.random ?? Math.random;
+
+  let state: EngineState = "locked";
+  let volumes = clampVolumes(options.volumes ?? DEFAULT_VOLUMES, DEFAULT_VOLUMES);
+  let graph: Graph | null = null;
+  let pendingUnlock: Promise<void> | null = null;
+  let tickTimerId: number | null = null;
+  let nextVoiceId = 0;
+  /** Starts so far, per sound name (SynthParams.counter). */
+  const counters = new Map<string, number>();
+  /** Every voice not yet cleaned up, including stolen and stopping ones. */
+  const live = new Set<VoiceControl>();
+  const loops = new Map<string, LoopEntry>();
+  /** Read through a function: `state` can change while an async method awaits. */
+  const isDisposed = () => state === "disposed";
+
+  const oneShotPool = createVoicePool<VoiceControl>(
+    options.maxOneShotVoices ?? DEFAULT_MAX_ONE_SHOT_VOICES,
+    (control) => control.fadeOut(STEAL_FADE_S, STEAL_STOP_AFTER_S),
+  );
+  const loopPool = createVoicePool<LoopEntry>(
+    options.maxLoopVoices ?? DEFAULT_MAX_LOOP_VOICES,
+    (entry) => {
+      loops.delete(entry.key);
+      entry.control.fadeOut(STEAL_FADE_S, STEAL_STOP_AFTER_S);
+    },
+  );
+
+  function build(): Graph {
+    const ctx = createContext();
+    const compressor = ctx.createDynamicsCompressor();
+    compressor.threshold.value = COMPRESSOR.threshold;
+    compressor.knee.value = COMPRESSOR.knee;
+    compressor.ratio.value = COMPRESSOR.ratio;
+    compressor.attack.value = COMPRESSOR.attack;
+    compressor.release.value = COMPRESSOR.release;
+    const master = ctx.createGain();
+    const music = ctx.createGain();
+    const sfx = ctx.createGain();
+    sfx.connect(master);
+    music.connect(master);
+    master.connect(compressor);
+    compressor.connect(ctx.destination);
+    const t = ctx.currentTime;
+    master.gain.setValueAtTime(volumes.master ** 2, t);
+    music.gain.setValueAtTime(volumes.music ** 2, t);
+    sfx.gain.setValueAtTime(volumes.sfx ** 2, t);
+    return {
+      ctx,
+      sfx,
+      music,
+      master,
+      compressor,
+      noise: createNoiseBuffers(ctx, random),
+      limiter: createRateLimiter(rateLimitConfig(), MAX_STARTS_PER_SECOND, now),
+    };
+  }
+
+  function synthParams(name: string, gain: number, pitch: number): SynthParams {
+    const counter = counters.get(name) ?? 0;
+    counters.set(name, counter + 1);
+    return { random, pitch, gain, noise: (graph as Graph).noise, counter };
+  }
+
+  function newVoice(
+    g: Graph,
+    pan: number,
+    fadeIn: VoiceSetup["fadeIn"],
+    onCleanup: () => void,
+  ): VoiceControl {
+    const control = createVoice({
+      ctx: g.ctx,
+      destination: g.sfx,
+      pan,
+      noise: g.noise,
+      random,
+      fadeIn,
+      onCleanup: () => {
+        live.delete(control);
+        onCleanup();
+      },
+    });
+    live.add(control);
+    return control;
+  }
+
+  function tickLoops(): void {
+    if (!graph) return;
+    const t = graph.ctx.currentTime;
+    for (const entry of [...loops.values()]) entry.handle.tick?.(t, t + LOOP_LOOKAHEAD_S);
+  }
+
+  function stopTickerIfIdle(): void {
+    if (loops.size > 0 || tickTimerId === null) return;
+    timer.clear(tickTimerId);
+    tickTimerId = null;
+  }
+
+  const engine: AudioEngine = {
+    get state() {
+      return state;
+    },
+
+    unlock() {
+      if (state === "disposed") return Promise.resolve();
+      if (pendingUnlock) {
+        // A browser may hold resume() until a later gesture: retry it from this one.
+        if (graph && graph.ctx.state !== "running") graph.ctx.resume().catch(() => undefined);
+        return pendingUnlock;
+      }
+      pendingUnlock = (async () => {
+        graph ??= build();
+        if (graph.ctx.state !== "running") await graph.ctx.resume();
+        if (!isDisposed()) state = "running";
+      })().finally(() => {
+        pendingUnlock = null;
+      });
+      return pendingUnlock;
+    },
+
+    play(name, opts = {}) {
+      if (state !== "running" || !graph) return false;
+      const synth = oneShotRegistry[name];
+      if (!synth) return false;
+      const gain = clamp(opts.gain ?? 1, 0, 1);
+      const pitch = clamp(opts.pitch ?? 1, 0.5, 2);
+      const pan = clamp(opts.pan ?? 0, -1, 1);
+      if (Number.isNaN(gain) || Number.isNaN(pitch) || Number.isNaN(pan)) return false;
+      if (!graph.limiter.allow(name)) return false;
+
+      const id = String(nextVoiceId++);
+      const control = newVoice(graph, pan, ONE_SHOT_FADE_IN, () => oneShotPool.remove(id));
+      try {
+        synth(control.voice, synthParams(name, gain * ONE_SHOT_LEVELS[name], pitch));
+      } catch (error) {
+        control.kill();
+        throw error;
+      }
+      control.seal();
+      if (!control.ended) oneShotPool.add(id, control);
+      return true;
+    },
+
+    startLoop(name, key, opts = {}) {
+      if (state !== "running" || !graph || loops.has(key)) return;
+      const synth = loopRegistry[name];
+      if (!synth) return;
+      const gain = clamp(opts.gain ?? 1, 0, 1);
+      const pan = clamp(opts.pan ?? 0, -1, 1);
+      if (Number.isNaN(gain) || Number.isNaN(pan)) return;
+
+      const control = newVoice(graph, pan, LOOP_FADE_IN, () => {});
+      let handle: LoopHandle;
+      try {
+        handle = synth(control.voice, synthParams(name, gain * LOOP_LEVELS[name], 1));
+      } catch (error) {
+        control.kill();
+        throw error;
+      }
+      const entry: LoopEntry = { key, control, handle };
+      loops.set(key, entry);
+      loopPool.add(key, entry);
+      const t = control.voice.t0;
+      handle.tick?.(t, t + LOOP_LOOKAHEAD_S);
+      tickTimerId ??= timer.set(tickLoops, LOOP_TICK_MS);
+    },
+
+    stopLoop(key) {
+      const entry = loops.get(key);
+      if (!entry) return;
+      loops.delete(key);
+      loopPool.remove(key);
+      entry.control.fadeOut(LOOP_FADE_OUT_S, LOOP_STOP_AFTER_S);
+      stopTickerIfIdle();
+    },
+
+    stopAllLoops() {
+      for (const key of [...loops.keys()]) engine.stopLoop(key);
+    },
+
+    activeLoopKeys() {
+      return [...loops.keys()];
+    },
+
+    setVolumes(next) {
+      volumes = clampVolumes(next, volumes);
+      if (!graph || state === "disposed") return;
+      const t = graph.ctx.currentTime;
+      graph.master.gain.setTargetAtTime(volumes.master ** 2, t, VOLUME_TIME_CONSTANT_S);
+      graph.music.gain.setTargetAtTime(volumes.music ** 2, t, VOLUME_TIME_CONSTANT_S);
+      graph.sfx.gain.setTargetAtTime(volumes.sfx ** 2, t, VOLUME_TIME_CONSTANT_S);
+    },
+
+    getVolumes() {
+      return { ...volumes };
+    },
+
+    async suspend() {
+      if (!graph || (state !== "running" && state !== "suspended")) return;
+      await graph.ctx.suspend();
+      if (!isDisposed()) state = "suspended";
+    },
+
+    async resume() {
+      if (!graph || (state !== "running" && state !== "suspended")) return;
+      await graph.ctx.resume();
+      if (!isDisposed()) state = "running";
+    },
+
+    async dispose() {
+      if (state === "disposed") return;
+      state = "disposed";
+      for (const key of loops.keys()) loopPool.remove(key);
+      loops.clear();
+      stopTickerIfIdle();
+      for (const control of [...live]) control.kill();
+      if (!graph) return;
+      for (const node of [graph.sfx, graph.music, graph.master, graph.compressor])
+        node.disconnect();
+      await graph.ctx.close();
+    },
+  };
+
+  return engine;
+}

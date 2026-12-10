@@ -1,0 +1,358 @@
+/**
+ * A hand-written stand-in for the Web Audio `AudioContext`, for tests (neither Node nor jsdom has one).
+ * It implements only the members the audio engine uses, records every node and every automation call,
+ * and rejects what the real API rejects (exponential ramps to 0, start twice, stop before start…).
+ * Time moves only through `advance(seconds)`, which also fires `onended` of the sources whose stop time
+ * it passes, in time order.
+ */
+
+export type AutomationEvent =
+  | {
+      type: "setValueAtTime" | "linearRampToValueAtTime" | "exponentialRampToValueAtTime";
+      value: number;
+      time: number;
+    }
+  | { type: "setTargetAtTime"; value: number; time: number; timeConstant: number }
+  | { type: "cancelScheduledValues"; time: number };
+
+export type FakeNodeKind =
+  "oscillator" | "buffersource" | "gain" | "biquad" | "panner" | "compressor" | "destination";
+
+function checkTime(time: number): void {
+  if (!Number.isFinite(time)) throw new TypeError(`non-finite time ${time}`);
+  if (time < 0) throw new RangeError(`negative time ${time}`);
+}
+
+function checkValue(value: number): void {
+  if (!Number.isFinite(value)) throw new TypeError(`non-finite value ${value}`);
+}
+
+export class FakeParam {
+  value: number;
+  /** Every automation call, in call order. */
+  readonly events: AutomationEvent[] = [];
+
+  constructor(
+    readonly name: string,
+    readonly defaultValue: number,
+  ) {
+    this.value = defaultValue;
+  }
+
+  setValueAtTime(value: number, time: number): this {
+    checkValue(value);
+    checkTime(time);
+    this.events.push({ type: "setValueAtTime", value, time });
+    return this;
+  }
+
+  linearRampToValueAtTime(value: number, time: number): this {
+    checkValue(value);
+    checkTime(time);
+    this.events.push({ type: "linearRampToValueAtTime", value, time });
+    return this;
+  }
+
+  exponentialRampToValueAtTime(value: number, time: number): this {
+    checkValue(value);
+    checkTime(time);
+    if (value === 0) throw new RangeError("exponentialRampToValueAtTime: value must not be 0");
+    this.events.push({ type: "exponentialRampToValueAtTime", value, time });
+    return this;
+  }
+
+  setTargetAtTime(value: number, time: number, timeConstant: number): this {
+    checkValue(value);
+    checkTime(time);
+    checkValue(timeConstant);
+    if (timeConstant < 0) throw new RangeError(`negative time constant ${timeConstant}`);
+    this.events.push({ type: "setTargetAtTime", value, time, timeConstant });
+    return this;
+  }
+
+  cancelScheduledValues(time: number): this {
+    checkTime(time);
+    this.events.push({ type: "cancelScheduledValues", time });
+    return this;
+  }
+}
+
+export class FakeNode {
+  /** Every `connect` target, in call order. */
+  readonly connections: Array<FakeNode | FakeParam> = [];
+  disconnected = false;
+
+  constructor(
+    readonly context: FakeAudioContext,
+    readonly kind: FakeNodeKind,
+  ) {}
+
+  connect<T extends FakeNode>(target: T): T;
+  connect(target: FakeParam): undefined;
+  connect(target: FakeNode | FakeParam): FakeNode | undefined {
+    this.connections.push(target);
+    return target instanceof FakeNode ? target : undefined;
+  }
+
+  /** Only the no-argument form (disconnect from everything) is implemented. */
+  disconnect(...args: unknown[]): void {
+    if (args.length > 0) throw new Error("FakeAudioContext: disconnect(target) is not implemented");
+    this.disconnected = true;
+  }
+
+  /** The node's AudioParams. */
+  params(): FakeParam[] {
+    return Object.values(this).filter((v): v is FakeParam => v instanceof FakeParam);
+  }
+}
+
+export class FakeGainNode extends FakeNode {
+  readonly gain = new FakeParam("gain", 1);
+
+  constructor(context: FakeAudioContext) {
+    super(context, "gain");
+  }
+}
+
+export class FakeSourceNode extends FakeNode {
+  started = false;
+  startedAt: number | null = null;
+  offset: number | null = null;
+  stoppedAt: number | null = null;
+  ended = false;
+  onended: (() => void) | null = null;
+
+  start(when = 0, offset?: number): void {
+    if (this.started) throw new Error("InvalidStateError: start() called twice");
+    checkTime(when);
+    this.started = true;
+    this.startedAt = when;
+    this.offset = offset ?? null;
+  }
+
+  stop(when = 0): void {
+    if (!this.started) throw new Error("InvalidStateError: stop() before start()");
+    checkTime(when);
+    if (!this.ended) this.stoppedAt = when;
+  }
+}
+
+export class FakeOscillatorNode extends FakeSourceNode {
+  type: OscillatorType = "sine";
+  readonly frequency = new FakeParam("frequency", 440);
+  readonly detune = new FakeParam("detune", 0);
+
+  constructor(context: FakeAudioContext) {
+    super(context, "oscillator");
+  }
+}
+
+export class FakeAudioBuffer {
+  readonly duration: number;
+  private readonly channels: Float32Array[];
+
+  constructor(
+    readonly numberOfChannels: number,
+    readonly length: number,
+    readonly sampleRate: number,
+  ) {
+    this.duration = length / sampleRate;
+    this.channels = Array.from({ length: numberOfChannels }, () => new Float32Array(length));
+  }
+
+  getChannelData(channel: number): Float32Array {
+    const data = this.channels[channel];
+    if (!data) throw new RangeError(`no channel ${channel}`);
+    return data;
+  }
+}
+
+export class FakeBufferSourceNode extends FakeSourceNode {
+  buffer: FakeAudioBuffer | null = null;
+  loop = false;
+  readonly playbackRate = new FakeParam("playbackRate", 1);
+  readonly detune = new FakeParam("detune", 0);
+
+  constructor(context: FakeAudioContext) {
+    super(context, "buffersource");
+  }
+}
+
+export class FakeBiquadFilterNode extends FakeNode {
+  type: BiquadFilterType = "lowpass";
+  readonly frequency = new FakeParam("frequency", 350);
+  readonly Q = new FakeParam("Q", 1);
+  readonly gain = new FakeParam("gain", 0);
+  readonly detune = new FakeParam("detune", 0);
+
+  constructor(context: FakeAudioContext) {
+    super(context, "biquad");
+  }
+}
+
+export class FakeStereoPannerNode extends FakeNode {
+  readonly pan = new FakeParam("pan", 0);
+
+  constructor(context: FakeAudioContext) {
+    super(context, "panner");
+  }
+}
+
+export class FakeDynamicsCompressorNode extends FakeNode {
+  readonly threshold = new FakeParam("threshold", -24);
+  readonly knee = new FakeParam("knee", 30);
+  readonly ratio = new FakeParam("ratio", 12);
+  readonly attack = new FakeParam("attack", 0.003);
+  readonly release = new FakeParam("release", 0.25);
+
+  constructor(context: FakeAudioContext) {
+    super(context, "compressor");
+  }
+}
+
+interface NodeByKind {
+  oscillator: FakeOscillatorNode;
+  buffersource: FakeBufferSourceNode;
+  gain: FakeGainNode;
+  biquad: FakeBiquadFilterNode;
+  panner: FakeStereoPannerNode;
+  compressor: FakeDynamicsCompressorNode;
+}
+
+export class FakeAudioContext {
+  /** How many fakes were ever constructed (for "nothing before unlock" tests). */
+  static contextsCreated = 0;
+
+  /** Every node created, in creation order (the destination is not included). */
+  readonly nodes: FakeNode[] = [];
+  readonly destination: FakeNode;
+  readonly sampleRate: number;
+  /** A new context starts suspended, as one created outside a user gesture does. */
+  state: AudioContextState = "suspended";
+  resumeCalls = 0;
+  suspendCalls = 0;
+  closeCalls = 0;
+  private time = 0;
+
+  constructor(options: { sampleRate?: number } = {}) {
+    FakeAudioContext.contextsCreated++;
+    this.sampleRate = options.sampleRate ?? 48000;
+    this.destination = new FakeNode(this, "destination");
+  }
+
+  get currentTime(): number {
+    return this.time;
+  }
+
+  /**
+   * Moves the clock forward. Fires `onended` once for every started source whose stop time is now
+   * reached, in stop-time order, with `currentTime` at that stop time during the callback.
+   */
+  advance(seconds: number): void {
+    if (this.state !== "running") throw new Error(`advance() on a ${this.state} context`);
+    if (!(seconds >= 0)) throw new RangeError(`advance(${seconds})`);
+    const target = this.time + seconds;
+    for (;;) {
+      let next: FakeSourceNode | undefined;
+      for (const node of this.nodes) {
+        if (!(node instanceof FakeSourceNode) || node.ended || node.stoppedAt === null) continue;
+        if (node.stoppedAt > target) continue;
+        if (!next || node.stoppedAt < (next.stoppedAt as number)) next = node;
+      }
+      if (!next) break;
+      this.time = Math.max(this.time, next.stoppedAt as number);
+      next.ended = true;
+      next.onended?.();
+    }
+    this.time = target;
+  }
+
+  nodesOfKind<K extends keyof NodeByKind>(kind: K): NodeByKind[K][] {
+    return this.nodes.filter((n): n is NodeByKind[K] => n.kind === kind);
+  }
+
+  createOscillator(): FakeOscillatorNode {
+    return this.track(new FakeOscillatorNode(this));
+  }
+
+  createBufferSource(): FakeBufferSourceNode {
+    return this.track(new FakeBufferSourceNode(this));
+  }
+
+  createGain(): FakeGainNode {
+    return this.track(new FakeGainNode(this));
+  }
+
+  createBiquadFilter(): FakeBiquadFilterNode {
+    return this.track(new FakeBiquadFilterNode(this));
+  }
+
+  createStereoPanner(): FakeStereoPannerNode {
+    return this.track(new FakeStereoPannerNode(this));
+  }
+
+  createDynamicsCompressor(): FakeDynamicsCompressorNode {
+    return this.track(new FakeDynamicsCompressorNode(this));
+  }
+
+  createBuffer(numberOfChannels: number, length: number, sampleRate: number): FakeAudioBuffer {
+    return new FakeAudioBuffer(numberOfChannels, length, sampleRate);
+  }
+
+  resume(): Promise<void> {
+    this.resumeCalls++;
+    if (this.state === "closed")
+      return Promise.reject(new Error("InvalidStateError: context is closed"));
+    this.state = "running";
+    return Promise.resolve();
+  }
+
+  suspend(): Promise<void> {
+    this.suspendCalls++;
+    if (this.state === "closed")
+      return Promise.reject(new Error("InvalidStateError: context is closed"));
+    this.state = "suspended";
+    return Promise.resolve();
+  }
+
+  close(): Promise<void> {
+    this.closeCalls++;
+    if (this.state === "closed")
+      return Promise.reject(new Error("InvalidStateError: context is closed"));
+    this.state = "closed";
+    return Promise.resolve();
+  }
+
+  private track<T extends FakeNode>(node: T): T {
+    this.nodes.push(node);
+    return node;
+  }
+}
+
+export interface FakeContextHarness {
+  /** Pass as `AudioEngineOptions.createContext`: builds a new FakeAudioContext on each call. */
+  readonly createContext: () => AudioContext;
+  /** How many times `createContext` was called. */
+  readonly calls: number;
+  /** The context built by the last call; throws if none was built yet. */
+  readonly fake: FakeAudioContext;
+}
+
+export function createFakeContext(options: { sampleRate?: number } = {}): FakeContextHarness {
+  let calls = 0;
+  let last: FakeAudioContext | undefined;
+  return {
+    createContext: () => {
+      calls++;
+      last = new FakeAudioContext(options);
+      return last as unknown as AudioContext;
+    },
+    get calls() {
+      return calls;
+    },
+    get fake() {
+      if (!last) throw new Error("createContext() has not been called");
+      return last;
+    },
+  };
+}
