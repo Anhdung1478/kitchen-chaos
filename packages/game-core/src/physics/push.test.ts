@@ -1,0 +1,300 @@
+import { describe, expect, it } from "vitest";
+import { createRng } from "../rng";
+import { LEVEL_OPEN } from "../testing/fixtures";
+import { useFixtureContent } from "../testing/content";
+import { MAX_PUSH_RADII, resolveChefPushes } from "./push";
+import type { ChefBody, CollisionWorld } from "./types";
+import { createCollisionWorld, isSolid } from "./world";
+
+useFixtureContent();
+
+// Fixture tuning restated for hand-derived expectations: chefRadius 0.35, chefPushFraction 0.5.
+const R = 0.35;
+
+function worldFrom(grid: readonly string[]): CollisionWorld {
+  return createCollisionWorld(grid[0]?.length ?? 0, grid.length, (x, y) => grid[y]?.[x] === "#");
+}
+
+const OPEN_WORLD = worldFrom(LEVEL_OPEN.grid);
+const BIG = worldFrom([
+  "##########",
+  "#........#",
+  "#........#",
+  "#........#",
+  "#........#",
+  "#........#",
+  "#........#",
+  "##########",
+]);
+
+function body(x: number, y: number, over: Partial<ChefBody> = {}): ChefBody {
+  return { x, y, vx: 0, vy: 0, facing: 0, dashTicks: 0, dashCooldownTicks: 0, ...over };
+}
+
+function dist(a: ChefBody, b: ChefBody): number {
+  return Math.sqrt((b.x - a.x) * (b.x - a.x) + (b.y - a.y) * (b.y - a.y));
+}
+
+function overlapsSolid(b: ChefBody, world: CollisionWorld): boolean {
+  for (let ty = Math.floor(b.y - R); ty <= Math.floor(b.y + R); ty++) {
+    for (let tx = Math.floor(b.x - R); tx <= Math.floor(b.x + R); tx++) {
+      if (!isSolid(world, tx, ty)) continue;
+      const dx = b.x - Math.min(Math.max(b.x, tx), tx + 1);
+      const dy = b.y - Math.min(Math.max(b.y, ty), ty + 1);
+      if (dx * dx + dy * dy < R * R - 1e-9) return true;
+    }
+  }
+  return false;
+}
+
+function snapshot(bs: ChefBody[]): number[] {
+  return bs.flatMap((b) => [b.x, b.y]);
+}
+
+describe("resolveChefPushes", () => {
+  it("two chefs 0.2 apart end 0.45 apart after one call, each moved 0.125", () => {
+    const a = body(3, 3.5);
+    const b = body(3.2, 3.5);
+    resolveChefPushes([a, b], BIG);
+    expect(a.x).toBeCloseTo(2.875, 12);
+    expect(b.x).toBeCloseTo(3.325, 12);
+    expect(dist(a, b)).toBeCloseTo(0.45, 12);
+    expect(a.y).toBe(3.5);
+  });
+
+  it("the overlap is below 1e-6 after 20 calls", () => {
+    const a = body(3, 3.5);
+    const b = body(3.2, 3.5);
+    for (let i = 0; i < 20; i++) resolveChefPushes([a, b], BIG);
+    expect(2 * R - dist(a, b)).toBeLessThan(1e-6);
+  });
+
+  it("identical centres: the first body goes to smaller x, y unchanged", () => {
+    const a = body(3, 3.5);
+    const b = body(3, 3.5);
+    resolveChefPushes([a, b], BIG);
+    expect(a.x).toBeCloseTo(3 - 0.175, 12);
+    expect(b.x).toBeCloseTo(3 + 0.175, 12);
+    expect(a.y).toBe(3.5);
+    expect(b.y).toBe(3.5);
+  });
+
+  it("chefs that do not overlap are untouched, even touching exactly", () => {
+    const a = body(3, 3.5);
+    const b = body(3.7, 3.5);
+    resolveChefPushes([a, b], BIG);
+    expect([a.x, a.y, b.x, b.y]).toEqual([3, 3.5, 3.7, 3.5]);
+  });
+
+  it("an empty list and a single chef are fine", () => {
+    resolveChefPushes([], BIG);
+    const a = body(3, 3.5);
+    resolveChefPushes([a], BIG);
+    expect([a.x, a.y]).toEqual([3, 3.5]);
+  });
+
+  it("a chef pushed toward the left wall stays outside it", () => {
+    const a = body(1.4, 1.5);
+    const b = body(1.6, 1.5);
+    for (let i = 0; i < 30; i++) {
+      resolveChefPushes([b, a], OPEN_WORLD);
+      expect(a.x).toBeGreaterThanOrEqual(1.35 - 1e-12);
+      expect(b.x).toBeGreaterThanOrEqual(1.35 - 1e-12);
+    }
+    // b was first in the array, so it was pushed toward -x against the wall
+    expect(overlapsSolid(a, OPEN_WORLD)).toBe(false);
+    expect(overlapsSolid(b, OPEN_WORLD)).toBe(false);
+  });
+
+  it("velocity, facing and dash fields are unchanged", () => {
+    const a = body(3, 3.5, { vx: 1.5, vy: -2, facing: 77, dashTicks: 3, dashCooldownTicks: 9 });
+    const b = body(3.2, 3.5, { vx: -4, vy: 0.5, facing: 200, dashTicks: 0, dashCooldownTicks: 1 });
+    resolveChefPushes([a, b], BIG);
+    expect([a.vx, a.vy, a.facing, a.dashTicks, a.dashCooldownTicks]).toEqual([1.5, -2, 77, 3, 9]);
+    expect([b.vx, b.vy, b.facing, b.dashTicks, b.dashCooldownTicks]).toEqual([-4, 0.5, 200, 0, 1]);
+  });
+
+  it("three chefs in a row, 0.5 apart: equals the hand-computed pair pushes (0,1), (0,2), (1,2)", () => {
+    const bs = [body(3, 3.5), body(3.5, 3.5), body(4, 3.5)];
+    resolveChefPushes(bs, BIG);
+    // (0,1): overlap 0.2, s 0.05 -> x0 2.95, x1 3.55
+    // (0,2): d 1.05 >= 0.7, no push
+    // (1,2): d 0.45, overlap 0.25, s 0.0625 -> x1 3.4875, x2 4.0625
+    expect(bs[0]?.x).toBeCloseTo(2.95, 12);
+    expect(bs[1]?.x).toBeCloseTo(3.4875, 12);
+    expect(bs[2]?.x).toBeCloseTo(4.0625, 12);
+  });
+
+  it("a later pair sees the positions the earlier pair produced", () => {
+    // 0 and 1 coincide, 2 sits 0.3 right of them: (0,1) moves 0 and 1 by 0.175, (0,2) then sees 0 at 2.825.
+    const bs = [body(3, 3.5), body(3, 3.5), body(3.3, 3.5)];
+    resolveChefPushes(bs, BIG);
+    // (0,1): x0 2.825, x1 3.175. (0,2): d 0.475, overlap 0.225, s 0.05625 -> x0 2.76875, x2 3.35625.
+    // (1,2): d 0.18125, overlap 0.51875, s 0.1296875 -> x1 3.0453125, x2 3.4859375.
+    // Chefs 0 and 2 were then moved 0.23125 and 0.1859375 in total, above the 0.175 cap, so each
+    // is scaled back to exactly 0.175 from its start; chef 1 moved 0.0453125 and is untouched.
+    expect(bs[0]?.x).toBeCloseTo(2.825, 12);
+    expect(bs[1]?.x).toBeCloseTo(3.0453125, 12);
+    expect(bs[2]?.x).toBeCloseTo(3.475, 12);
+  });
+
+  it("the array order decides: swapping two coincident chefs swaps who goes left", () => {
+    const a = body(3, 3.5, { facing: 1 });
+    const b = body(3, 3.5, { facing: 2 });
+    resolveChefPushes([b, a], BIG);
+    expect(b.x).toBeLessThan(a.x);
+  });
+
+  it("the same input run twice gives bit-identical output", () => {
+    const make = (): ChefBody[] => {
+      const rng = createRng(7);
+      return Array.from({ length: 4 }, () => body(3 + rng.next() * 0.6, 3 + rng.next() * 0.6));
+    };
+    const one = make();
+    const two = make();
+    for (let i = 0; i < 5; i++) {
+      resolveChefPushes(one, BIG);
+      resolveChefPushes(two, BIG);
+    }
+    expect(snapshot(one)).toEqual(snapshot(two));
+  });
+
+  it("two equal chefs end symmetric about their midpoint", () => {
+    const a = body(3, 3.5, { vx: 1 });
+    const b = body(3.3, 3.5, { vx: -1 });
+    resolveChefPushes([a, b], BIG);
+    expect(Math.abs(a.x + b.x - 6.3)).toBeLessThan(1e-12);
+    expect(a.y + b.y).toBe(7);
+  });
+
+  it("a diagonal overlap is pushed along the line of centres", () => {
+    const a = body(3, 3);
+    const b = body(3.3, 3.4); // d = 0.5
+    resolveChefPushes([a, b], BIG);
+    const s = (0.2 * 0.5) / 2;
+    expect(a.x).toBeCloseTo(3 - 0.6 * s, 12);
+    expect(a.y).toBeCloseTo(3 - 0.8 * s, 12);
+    expect(b.x).toBeCloseTo(3.3 + 0.6 * s, 12);
+    expect(b.y).toBeCloseTo(3.4 + 0.8 * s, 12);
+  });
+});
+
+describe("walls and corners", () => {
+  it("two chefs overlapping next to a wall: neither overlaps a solid tile afterwards", () => {
+    const a = body(1.36, 3.5);
+    const b = body(1.55, 3.5);
+    resolveChefPushes([b, a], BIG);
+    expect(overlapsSolid(a, BIG)).toBe(false);
+    expect(overlapsSolid(b, BIG)).toBe(false);
+    const c = body(8.64, 2.5);
+    const d = body(8.4, 2.5);
+    resolveChefPushes([d, c], BIG);
+    expect(overlapsSolid(c, BIG)).toBe(false);
+    expect(overlapsSolid(d, BIG)).toBe(false);
+  });
+
+  it("a chef pinned in a corner does not jitter and is not squeezed through the wall", () => {
+    const a = body(1.35, 1.35);
+    const b = body(1.7, 1.7);
+    let prev: number[] = [];
+    for (let t = 0; t < 300; t++) {
+      resolveChefPushes([b, a], BIG);
+      expect(a.x).toBeGreaterThanOrEqual(1.35 - 1e-12);
+      expect(a.y).toBeGreaterThanOrEqual(1.35 - 1e-12);
+      expect(overlapsSolid(a, BIG)).toBe(false);
+      expect(overlapsSolid(b, BIG)).toBe(false);
+      if (t === 298) prev = snapshot([a, b]);
+    }
+    expect(snapshot([a, b])).toEqual(prev); // bit-identical once settled
+    expect(dist(a, b)).toBeGreaterThanOrEqual(2 * R - 1e-6);
+  });
+
+  it("a chef pinned in a corner by a chef that cannot move away stays put without jitter", () => {
+    // Narrow dead end: the pinner is boxed in too, so the pair settles as close to 0.7 as walls allow.
+    const world = worldFrom(["####", "#..#", "####"]);
+    const a = body(1.35, 1.5);
+    const b = body(1.6, 1.5);
+    let prev: number[] = [];
+    for (let t = 0; t < 300; t++) {
+      resolveChefPushes([b, a], world);
+      expect(a.x).toBeGreaterThanOrEqual(1.35 - 1e-12);
+      expect(b.x).toBeGreaterThanOrEqual(1.35 - 1e-12);
+      if (t === 298) prev = snapshot([a, b]);
+    }
+    expect(snapshot([a, b])).toEqual(prev);
+    expect(dist(a, b)).toBeGreaterThanOrEqual(2 * R - 1e-6);
+  });
+});
+
+describe("clusters", () => {
+  it("per-chef push in one tick is bounded by MAX_PUSH_RADII * radius, far below the radius", () => {
+    expect(MAX_PUSH_RADII * R).toBeLessThan(R);
+    expect(MAX_PUSH_RADII).toBeLessThanOrEqual(0.5);
+    const rng = createRng(11);
+    for (let trial = 0; trial < 500; trial++) {
+      const n = 2 + Math.floor(rng.next() * 3);
+      const bs = Array.from({ length: n }, () =>
+        // many coincident or nearly coincident starts: the worst case for the push
+        body(
+          4 + (trial % 3 === 0 ? 0 : rng.next() * 0.5),
+          3.5 + (trial % 3 === 0 ? 0 : rng.next() * 0.5),
+        ),
+      );
+      const before = snapshot(bs);
+      resolveChefPushes(bs, BIG);
+      bs.forEach((b, i) => {
+        const dx = b.x - (before[2 * i] ?? 0);
+        const dy = b.y - (before[2 * i + 1] ?? 0);
+        expect(Math.sqrt(dx * dx + dy * dy)).toBeLessThanOrEqual(MAX_PUSH_RADII * R + 1e-12);
+      });
+    }
+  });
+
+  it("four coincident chefs separate along x, finitely, and then stop moving", () => {
+    const bs = [body(5, 3.5), body(5, 3.5), body(5, 3.5), body(5, 3.5)];
+    for (let t = 0; t < 400; t++) resolveChefPushes(bs, BIG);
+    for (const b of bs) expect(Number.isFinite(b.x) && Number.isFinite(b.y)).toBe(true);
+    const before = snapshot(bs);
+    resolveChefPushes(bs, BIG);
+    expect(snapshot(bs)).toEqual(before);
+  });
+
+  it("random clusters of 3 and 4 chefs separate and stop moving within 400 ticks", () => {
+    const rng = createRng(2024);
+    for (let trial = 0; trial < 100; trial++) {
+      const n = 3 + (trial % 2);
+      const bs = Array.from({ length: n }, () => body(3.5 + rng.next() * 3, 2 + rng.next() * 3));
+      for (let t = 0; t < 400; t++) resolveChefPushes(bs, BIG);
+      const settled = snapshot(bs);
+      resolveChefPushes(bs, BIG);
+      expect(snapshot(bs)).toEqual(settled);
+      for (let i = 0; i < n; i++) {
+        const a = bs[i];
+        if (a === undefined) continue;
+        expect(overlapsSolid(a, BIG)).toBe(false);
+        for (let j = i + 1; j < n; j++) {
+          const b = bs[j];
+          if (b === undefined) continue;
+          expect(dist(a, b)).toBeGreaterThanOrEqual(2 * R - 1e-6);
+        }
+      }
+    }
+  });
+
+  it("a degenerate cluster in a one-tile corridor gives finite results, outside the walls", () => {
+    const corridor = worldFrom(["######", "#....#", "######"]);
+    const bs = [body(2, 1.5), body(2, 1.5), body(2, 1.5), body(2.1, 1.5)];
+    for (let t = 0; t < 300; t++) {
+      resolveChefPushes(bs, corridor);
+      for (const b of bs) {
+        expect(Number.isFinite(b.x) && Number.isFinite(b.y)).toBe(true);
+        expect(overlapsSolid(b, corridor)).toBe(false);
+      }
+    }
+    // Four chefs cannot fit in a 2.3-tile corridor: they squeeze together as walls allow and
+    // converge (the change per tick shrinks to far below anything visible).
+    const settled = snapshot(bs);
+    resolveChefPushes(bs, corridor);
+    snapshot(bs).forEach((v, i) => expect(Math.abs(v - (settled[i] ?? 0))).toBeLessThan(1e-6));
+  });
+});
