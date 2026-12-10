@@ -19,7 +19,9 @@ const ROSTER: readonly MatchPlayerInit[] = [
 ];
 
 function newMatch(playTicks?: number): FakeMatch {
-  const engine = new FakeEngine(playTicks === undefined ? {} : { playTicks });
+  const engine = new FakeEngine(
+    playTicks === undefined ? { record: true } : { playTicks, record: true },
+  );
   return engine.createMatch({
     matchId: "33333333-3333-4333-8333-333333333333",
     levelId: "test-kitchen",
@@ -43,8 +45,27 @@ function input(seq: number, mx = 0, my = 0, extra: Partial<InputMsg> = {}): Inpu
 }
 
 describe("FakeEngine", () => {
-  it("records created matches and rejects a bad roster", () => {
+  it("records nothing by default", () => {
     const engine = new FakeEngine();
+    const match = engine.createMatch({
+      matchId: "33333333-3333-4333-8333-333333333333",
+      levelId: "test-kitchen",
+      players: ROSTER,
+      seed: 1,
+    });
+    runTo(match, 181);
+    match.queueInput(0, input(1, 1));
+    match.setPlayerConnected(1, false);
+    match.removePlayer(1);
+    match.tick();
+    match.commitSnapshot();
+    expect(engine.created).toEqual([]);
+    expect(match.calls).toEqual({ connected: [], removed: [], queued: [], commits: [] });
+    expect(match.snapshot(0, false).ack).toBe(1);
+  });
+
+  it("records created matches and rejects a bad roster", () => {
+    const engine = new FakeEngine({ record: true });
     const match = engine.createMatch({
       matchId: "33333333-3333-4333-8333-333333333333",
       levelId: "test-kitchen",

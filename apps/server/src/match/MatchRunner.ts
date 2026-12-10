@@ -21,7 +21,11 @@ export interface MatchInit {
   seed: number;
 }
 
-/** Where the runner delivers what a match produces. */
+/**
+ * Where the runner delivers what a match produces. The callbacks run inside the match loop and
+ * MUST NOT throw: a throw is treated as a loop failure and ends the match for every player
+ * (`onError`). The owner catches its own per-socket errors (a failed emit to one player) itself.
+ */
 export interface MatchSink {
   /** Called once per connected, active slot on a broadcast tick. */
   snapshot(slot: number, snap: Snapshot): void;
@@ -37,7 +41,11 @@ export interface MatchRunnerDeps {
   clock: Clock;
   sink: MatchSink;
   logger: Logger;
-  /** The loop failed (the engine or a sink call threw): the match is stopped and gets no result. */
+  /**
+   * The loop failed (the engine or a sink call threw): the loop is stopped, the error is logged
+   * once, and this is called once. If the failure came from `sink.ended`, `ended` has already been
+   * called with the result; otherwise the match has no result.
+   */
   onError: (error: unknown) => void;
 }
 
@@ -48,10 +56,11 @@ interface SlotState {
 }
 
 interface Started {
+  /** A copy of the caller's init, taken in start(). */
   readonly init: MatchInit;
   readonly match: EngineMatch;
   readonly startedAt: Date;
-  /** Clock time of createMatch: tick n is due at t0 + n / TICK_RATE s. */
+  /** Monotonic time of createMatch: tick n is due at t0 + n / TICK_RATE s. */
   readonly t0: number;
   /** The engine's info after the last tick that ran. */
   info: EngineInfo;
@@ -60,8 +69,9 @@ interface Started {
 /**
  * Runs one match on a fixed 60 Hz timestep (architecture.md §4): a 4 ms interval wakes the loop,
  * which runs as many ticks as the clock says are due, at most `maxTicksPerWake` per wake. A backlog
- * beyond `maxBacklogTicks` is dropped, so after a long stall the match clock falls behind wall time
- * instead of fast-forwarding through it. Snapshots go out every SNAPSHOT_EVERY_TICKS ticks
+ * beyond `maxBacklogTicks` is dropped, so after a long stall (or a forward clock jump) the match
+ * clock falls behind wall time instead of fast-forwarding through it. A backwards clock step is
+ * absorbed: elapsed time never decreases. Snapshots go out every SNAPSHOT_EVERY_TICKS ticks
  * (contracts.md §3.15): keyframes on ticks divisible by KEYFRAME_EVERY_TICKS and on the final tick.
  */
 export class MatchRunner {
@@ -73,7 +83,11 @@ export class MatchRunner {
   private droppedTicks = 0;
   private playingSent = false;
   private ended: Date | null = null;
-  private failed = false;
+  private stoppedByOwner = false;
+  private failure = false;
+  /** The last clock reading and the total of every backwards step seen so far. */
+  private lastReading = 0;
+  private backwardsMs = 0;
 
   constructor(deps: MatchRunnerDeps) {
     this.deps = deps;
@@ -81,28 +95,44 @@ export class MatchRunner {
 
   start(init: MatchInit): void {
     if (this.started) throw new Error("MatchRunner: a runner runs one match only.");
-    const match = this.deps.engine.createMatch({
+    const own: MatchInit = {
       matchId: init.matchId,
       levelId: init.levelId,
-      players: init.players,
       seed: init.seed,
+      players: [...init.players].map((p) => ({ ...p })).sort((a, b) => a.slot - b.slot),
+    };
+    const match = this.deps.engine.createMatch({
+      matchId: own.matchId,
+      levelId: own.levelId,
+      players: own.players,
+      seed: own.seed,
     });
     const now = this.deps.clock.now();
-    this.started = { init, match, startedAt: new Date(now), t0: now, info: match.info() };
-    for (const p of [...init.players].sort((a, b) => a.slot - b.slot)) {
+    this.lastReading = now;
+    this.started = { init: own, match, startedAt: new Date(now), t0: now, info: match.info() };
+    for (const p of own.players) {
       this.slots.set(p.slot, { active: true, connected: true, guard: new SlotInputGuard() });
     }
     this.timer = this.deps.clock.setInterval(() => this.wake(), LIMITS.loopIntervalMs);
   }
 
-  /** Stops the loop without a result. Idempotent; the sink gets no call afterwards. */
+  /**
+   * Stops the loop without a result. Idempotent; the sink gets no call afterwards, also when called
+   * from inside a sink callback. After it, `matchStartFor` and `keyframeFor` throw.
+   */
   stop(): void {
-    if (this.timer) this.deps.clock.clearInterval(this.timer);
-    this.timer = null;
+    this.stoppedByOwner = true;
+    this.clearLoop();
   }
 
+  /** True from start() until the match ends, is stopped or fails. */
   get running(): boolean {
     return this.timer !== null;
+  }
+
+  /** True once the loop has failed (see `MatchRunnerDeps.onError`). */
+  get failed(): boolean {
+    return this.failure;
   }
 
   get matchId(): string {
@@ -117,14 +147,20 @@ export class MatchRunner {
     return this.ended;
   }
 
-  /** The phase after the last tick that ran. */
+  /**
+   * The last known phase: the engine's phase after the last tick that ran. After a stop or a
+   * failure it stays at the phase the match had then; it never calls the engine.
+   */
   phase(): EnginePhase {
     return this.require().info.phase;
   }
 
-  /** `match:start` for one player, also for a rejoin: the keyframe is built now and not committed. */
+  /**
+   * `match:start` for one player, also for a rejoin: the keyframe is built now and not committed.
+   * Works while running and after a normal end. Throws an Error after `stop()` or a failure.
+   */
   matchStartFor(slot: number): MatchStart {
-    const { init, match } = this.require();
+    const { init, match } = this.readable();
     const info = match.info();
     return {
       matchId: init.matchId,
@@ -132,23 +168,24 @@ export class MatchRunner {
       seed: init.seed,
       playerCount: toPlayerCount(init.players.length),
       profile: info.profile,
-      players: [...init.players]
-        .sort((a, b) => a.slot - b.slot)
-        .map(({ userId, slot: s, chefId, displayName }) => ({
-          userId,
-          slot: s,
-          chefId,
-          displayName,
-        })),
+      players: init.players.map(({ userId, slot: s, chefId, displayName }) => ({
+        userId,
+        slot: s,
+        chefId,
+        displayName,
+      })),
       serverTime: this.deps.clock.now(),
       startsAtTick: info.startsAtTick,
       keyframe: match.snapshot(slot, true),
     };
   }
 
-  /** A keyframe for `room:resync`, not committed. */
+  /**
+   * A keyframe for `room:resync`, not committed. Works while running and after a normal end.
+   * Throws an Error after `stop()` or a failure.
+   */
   keyframeFor(slot: number): Snapshot {
-    return this.require().match.snapshot(slot, true);
+    return this.readable().match.snapshot(slot, true);
   }
 
   submitInput(slot: number, input: InputMsg): InputVerdict {
@@ -184,24 +221,54 @@ export class MatchRunner {
     return this.started;
   }
 
-  /**
-   * The highest seq an honest client can have sent by now: it sends at most one input per tick of
-   * wall time from the start of play, starting at the keyframe's ack + 1. One second of slack.
-   */
-  private seqCeiling(): number {
-    return this.wallTicks() + TICK_RATE;
+  private readable(): Started {
+    const started = this.require();
+    if (this.failure) throw new Error("MatchRunner: the match failed; it has no state to send.");
+    if (this.stoppedByOwner) {
+      throw new Error("MatchRunner: the match was stopped; it has no state to send.");
+    }
+    return started;
   }
 
-  /** Ticks of wall-clock time since the match was created, without float drift. */
-  private wallTicks(): number {
-    const elapsed = this.deps.clock.now() - this.require().t0;
+  private clearLoop(): void {
+    if (this.timer) this.deps.clock.clearInterval(this.timer);
+    this.timer = null;
+  }
+
+  /**
+   * The clock made non-decreasing. The system clock can step backwards (a time correction, a VM
+   * resume); such a step is absorbed into an offset so elapsed time continues from where it was.
+   * A forward jump is left as it is: the loop's backlog rule handles it.
+   */
+  private monotonicNow(): number {
+    const now = this.deps.clock.now();
+    if (now < this.lastReading) this.backwardsMs += this.lastReading - now;
+    this.lastReading = now;
+    return now + this.backwardsMs;
+  }
+
+  /** Ticks of elapsed (monotonic) time since the match was created, without float drift. */
+  private elapsedTicks(): number {
+    const elapsed = this.monotonicNow() - this.require().t0;
     return Math.floor((elapsed * TICK_RATE) / 1000);
+  }
+
+  /**
+   * The highest seq an honest client can have sent by now: it sends at most one input per 1/60 s
+   * from the start of play (tick 181), starting at the keyframe's ack + 1, so its seq stays at
+   * least ~3 s of ticks below the elapsed ticks since createMatch. One more second of slack covers
+   * a client clock that runs fast (0.1 % fast is 0.6 s over a 10-minute match). The elapsed time
+   * is the loop's monotonic one, so a backwards server clock step cannot pull the ceiling below an
+   * honest client.
+   */
+  private seqCeiling(): number {
+    return this.elapsedTicks() + TICK_RATE;
   }
 
   private wake(): void {
     if (!this.running) return;
     try {
-      const due = this.wallTicks() - this.droppedTicks;
+      const due = this.elapsedTicks() - this.droppedTicks;
       let behind = due - this.ticksRun;
       if (behind > LIMITS.maxBacklogTicks) {
         this.droppedTicks += behind - LIMITS.maxBacklogTicks;
@@ -257,16 +324,16 @@ export class MatchRunner {
 
     if (finishing) {
       const result = match.result();
-      this.stop();
-      this.ended = new Date(this.deps.clock.now());
+      this.clearLoop();
+      this.ended = new Date(this.monotonicNow());
       sink.ended(result);
     }
   }
 
   private fail(error: unknown): void {
-    this.stop();
-    if (this.failed) return;
-    this.failed = true;
+    this.clearLoop();
+    if (this.failure) return;
+    this.failure = true;
     const fields = { matchId: this.started?.init.matchId, tick: this.started?.info.tick, error };
     this.deps.logger.error("Match loop failed; the match was stopped", fields);
     try {

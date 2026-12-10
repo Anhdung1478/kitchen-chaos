@@ -13,13 +13,20 @@ import type { MatchPlayerInit } from "./engine";
 import { FakeEngine, type FakeMatch } from "./fakeEngine";
 import { MatchRunner, type MatchInit, type MatchSink } from "./MatchRunner";
 
-/** A ManualClock whose time can also jump without firing timers: a late wake-up. */
+/**
+ * A ManualClock whose reading can also step without firing timers: a late wake-up (forward) or a
+ * system clock correction (backwards). Timers keep firing on the true time.
+ */
 class StallableClock extends ManualClock {
   private skew = 0;
   override now(): number {
     return super.now() + this.skew;
   }
-  /** Moves the time forward by `ms` without running any timer. */
+  /** The time without any step: what a client's own clock follows. */
+  trueNow(): number {
+    return super.now();
+  }
+  /** Steps the reading by `ms` (negative = backwards) without running any timer. */
   stall(ms: number): void {
     this.skew += ms;
   }
@@ -63,9 +70,13 @@ interface Setup {
   onError: ReturnType<typeof vi.fn>;
 }
 
-function setup(opts: { playTicks?: number; sink?: Partial<MatchSink> } = {}): Setup {
+function setup(
+  opts: { playTicks?: number; sink?: Partial<MatchSink>; init?: MatchInit } = {},
+): Setup {
   const clock = new StallableClock();
-  const engine = new FakeEngine(opts.playTicks === undefined ? {} : { playTicks: opts.playTicks });
+  const engine = new FakeEngine(
+    opts.playTicks === undefined ? { record: true } : { playTicks: opts.playTicks, record: true },
+  );
   const calls: SinkCall[] = [];
   const sink: MatchSink = {
     snapshot: (slot, snap) => calls.push({ kind: "snapshot", slot, snap }),
@@ -77,7 +88,7 @@ function setup(opts: { playTicks?: number; sink?: Partial<MatchSink> } = {}): Se
   const logger = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
   const onError = vi.fn();
   const runner = new MatchRunner({ engine, clock, sink, logger, onError });
-  runner.start(INIT);
+  runner.start(opts.init ?? INIT);
   return { clock, engine, runner, match: engine.created[0]!, calls, logger, onError };
 }
 
@@ -521,5 +532,347 @@ describe("MatchRunner engine failure", () => {
     expect(() => advanceInWakes(s.clock, 100)).not.toThrow();
     expect(s.onError).toHaveBeenCalledTimes(1);
     expect(s.clock.pendingTimers()).toBe(0);
+  });
+});
+
+/** An honest client for slot 0: one input per 1/60 s of true time from `playStart` on. */
+function honestClient(s: Setup, playStart: number): () => string[] {
+  let seq = 0;
+  return () => {
+    const verdicts: string[] = [];
+    const target = Math.floor(((s.clock.trueNow() - playStart) * 60) / 1000);
+    while (seq < target) {
+      seq += 1;
+      verdicts.push(s.runner.submitInput(0, input(seq)));
+    }
+    return verdicts;
+  };
+}
+
+/** Advances in 4 ms wakes; records the ticks run by each wake and the client's verdicts. */
+function playFor(
+  s: Setup,
+  ms: number,
+  send: () => string[],
+  perWake: number[],
+  verdicts: string[],
+) {
+  for (let left = ms; left > 0; left -= 4) {
+    const before = ticks(s);
+    s.clock.advance(4);
+    perWake.push(ticks(s) - before);
+    verdicts.push(...send());
+  }
+}
+
+describe("MatchRunner with a system clock that steps", () => {
+  it("keeps ticking at the normal rate after a 10 s backwards step in play", () => {
+    const s = setup();
+    advanceInWakes(s.clock, 3020); // tick 181
+    const send = honestClient(s, s.clock.trueNow());
+    const perWake: number[] = [];
+    const verdicts: string[] = [];
+    playFor(s, 2000, send, perWake, verdicts);
+    expect(ticks(s)).toBe(301);
+
+    s.clock.stall(-10_000);
+    s.calls.length = 0;
+    perWake.length = 0;
+    playFor(s, 1000, send, perWake, verdicts);
+    // No freeze: 60 ticks per second as before. The 4 ms between the last reading before the step
+    // and the first one after it cannot be measured, so 6016 ms have elapsed, not 6020.
+    expect(ticks(s)).toBe(Math.floor((6016 * 60) / 1000));
+    expect(Math.max(...perWake)).toBe(1); // no burst
+    expect(
+      snapshots(s.calls)
+        .filter((e) => e.slot === 0)
+        .map((e) => e.snap.tick),
+    ).toEqual(Array.from({ length: 20 }, (_, i) => 303 + 3 * i));
+    expect(verdicts).toHaveLength(180);
+    expect(verdicts.every((v) => v === "accepted")).toBe(true);
+    expect(s.runner.keyframeFor(0).ack).toBeGreaterThan(170);
+  });
+
+  it("starts play on time after a backwards step during the countdown", () => {
+    const s = setup();
+    advanceInWakes(s.clock, 1000);
+    expect(ticks(s)).toBe(60);
+    s.clock.stall(-10_000);
+    advanceInWakes(s.clock, 1000);
+    expect(ticks(s)).toBe(119); // the 4 ms across the step are not counted
+    advanceInWakes(s.clock, 1024);
+    expect(ticks(s)).toBe(181);
+    expect(s.calls.filter((c) => c.kind === "playing")).toEqual([{ kind: "playing", tick: 181 }]);
+  });
+
+  it("treats a forward step after a backwards one as a backlog to drop", () => {
+    const s = setup();
+    advanceInWakes(s.clock, 3020);
+    const send = honestClient(s, s.clock.trueNow());
+    const perWake: number[] = [];
+    const verdicts: string[] = [];
+    s.clock.stall(-10_000);
+    playFor(s, 1000, send, perWake, verdicts);
+    expect(ticks(s)).toBe(240); // the 4 ms across the step are not counted
+
+    s.clock.stall(10_000);
+    perWake.length = 0;
+    playFor(s, 52, send, perWake, verdicts);
+    expect(Math.max(...perWake)).toBe(5);
+    expect(ticks(s)).toBe(240 + 60 + Math.floor((52 * 60) / 1000));
+    const before = ticks(s);
+    playFor(s, 1000, send, perWake, verdicts);
+    expect(ticks(s)).toBe(before + 60);
+    expect(verdicts.every((v) => v === "accepted")).toBe(true);
+  });
+});
+
+describe("MatchRunner bursts and routing", () => {
+  it("sends every snapshot tick inside a multi-tick wake, in order, with the keyframe full", () => {
+    const order: string[] = [];
+    const s = setup({
+      sink: { snapshot: (slot, snap) => order.push(`snap ${snap.tick} ${slot} ${snap.full}`) },
+    });
+    const commit = s.match.commitSnapshot.bind(s.match);
+    vi.spyOn(s.match, "commitSnapshot").mockImplementation(() => {
+      order.push(`commit ${s.match.info().tick}`);
+      commit();
+    });
+    advanceInWakes(s.clock, 4920);
+    expect(ticks(s)).toBe(295);
+    order.length = 0;
+    s.clock.stall(96);
+    s.clock.advance(4); // 301 ticks due: this wake runs 296–300
+    expect(ticks(s)).toBe(300);
+    expect(order).toEqual([
+      "snap 297 0 false",
+      "snap 297 1 false",
+      "commit 297",
+      "snap 300 0 true",
+      "snap 300 1 true",
+      "commit 300",
+    ]);
+  });
+
+  it("routes all-player events together and each rejection to its own slot", () => {
+    const roster: MatchPlayerInit[] = [
+      ...ROSTER,
+      {
+        slot: 2,
+        userId: "44444444-4444-4444-8444-444444444444",
+        chefId: "mango",
+        displayName: "Cy",
+      },
+      {
+        slot: 3,
+        userId: "55555555-5555-4555-8555-555555555555",
+        chefId: "taro",
+        displayName: "Di",
+      },
+    ];
+    const s = setup({ init: { ...INIT, players: roster } });
+    advanceInWakes(s.clock, 3020);
+    s.calls.length = 0;
+    s.runner.setConnected(3, false);
+    for (const slot of [2, 1, 0]) {
+      expect(s.runner.submitInput(slot, input(1, { interact: true }))).toBe("accepted");
+    }
+    advanceInWakes(s.clock, 16); // tick 182
+    expect(s.calls.filter((c) => c.kind === "events")).toEqual([
+      {
+        kind: "events",
+        events: [
+          { e: "playerLeft", slot: 3 },
+          { e: "pickup", slot: 0, itemId: 1 },
+        ],
+        onlySlot: null,
+      },
+      {
+        kind: "events",
+        events: [{ e: "interactRejected", slot: 1, reason: "taken" }],
+        onlySlot: 1,
+      },
+      {
+        kind: "events",
+        events: [{ e: "interactRejected", slot: 2, reason: "taken" }],
+        onlySlot: 2,
+      },
+    ]);
+  });
+
+  it("does not reset the input guard on a setConnected that changes nothing", () => {
+    const s = setup();
+    advanceInWakes(s.clock, 3020);
+    expect(s.runner.submitInput(0, input(5))).toBe("accepted");
+    s.runner.setConnected(0, true);
+    expect(s.runner.submitInput(0, input(5))).toBe("invalid");
+    expect(s.runner.submitInput(0, input(6))).toBe("accepted");
+  });
+
+  it("keeps its own copy of the roster and the init", () => {
+    const players = ROSTER.map((p) => ({ ...p }));
+    const init = { ...INIT, players };
+    const s = setup({ init });
+    players[0]!.chefId = "mango";
+    players.reverse();
+    players.push({ ...ROSTER[0]!, slot: 2 });
+    init.seed = 1;
+    init.matchId = "44444444-4444-4444-8444-444444444444";
+    const start = s.runner.matchStartFor(0);
+    expect(start.matchId).toBe(INIT.matchId);
+    expect(start.seed).toBe(INIT.seed);
+    expect(start.playerCount).toBe(2);
+    expect(start.players).toEqual(ROSTER.map((p) => ({ ...p })));
+    expect(s.runner.matchId).toBe(INIT.matchId);
+  });
+});
+
+describe("MatchRunner stop from inside the sink", () => {
+  it("stops inside events: no more ticks in that wake or later", () => {
+    const holder: { runner?: MatchRunner } = {};
+    let calls = 0;
+    const s = setup({
+      sink: {
+        events: () => {
+          calls += 1;
+          holder.runner?.stop();
+        },
+      },
+    });
+    holder.runner = s.runner;
+    s.clock.stall(96);
+    s.clock.advance(4); // 6 ticks due; tick 1 emits countdown 3
+    expect(ticks(s)).toBe(1);
+    advanceInWakes(s.clock, 1000);
+    expect(ticks(s)).toBe(1);
+    expect(calls).toBe(1);
+    expect(s.clock.pendingTimers()).toBe(0);
+  });
+
+  it("stops inside playing: tick 182 never runs", () => {
+    const holder: { runner?: MatchRunner } = {};
+    const s = setup({ sink: { playing: () => holder.runner?.stop() } });
+    holder.runner = s.runner;
+    advanceInWakes(s.clock, 3004);
+    expect(ticks(s)).toBe(180);
+    s.clock.stall(96);
+    s.clock.advance(4);
+    advanceInWakes(s.clock, 1000);
+    expect(ticks(s)).toBe(181);
+    expect(s.runner.running).toBe(false);
+  });
+
+  it("stops inside ended without an error", () => {
+    const holder: { runner?: MatchRunner } = {};
+    let ended = 0;
+    const s = setup({
+      playTicks: 60,
+      sink: {
+        ended: () => {
+          ended += 1;
+          holder.runner?.stop();
+        },
+      },
+    });
+    holder.runner = s.runner;
+    advanceInWakes(s.clock, 5000);
+    expect(ended).toBe(1);
+    expect(s.runner.failed).toBe(false);
+    expect(s.onError).not.toHaveBeenCalled();
+    expect(s.runner.endedAt).not.toBeNull();
+    expect(s.clock.pendingTimers()).toBe(0);
+  });
+});
+
+describe("MatchRunner failure paths", () => {
+  it("a throwing sink.ended: ended was called, then onError once", () => {
+    const order: string[] = [];
+    const boom = new Error("ended failed");
+    const s = setup({
+      playTicks: 60,
+      sink: {
+        ended: () => {
+          order.push("ended");
+          throw boom;
+        },
+      },
+    });
+    s.onError.mockImplementation(() => order.push("onError"));
+    advanceInWakes(s.clock, 5000);
+    expect(order).toEqual(["ended", "onError"]);
+    expect(s.onError).toHaveBeenCalledExactlyOnceWith(boom);
+    expect(s.logger.error).toHaveBeenCalledTimes(1);
+    expect(s.runner.failed).toBe(true);
+    expect(s.runner.endedAt).not.toBeNull();
+    expect(s.clock.pendingTimers()).toBe(0);
+  });
+
+  const throwers: [string, (s: Setup) => void, Partial<MatchSink>][] = [
+    [
+      "sink.snapshot",
+      () => undefined,
+      {
+        snapshot: () => {
+          throw new Error("snap");
+        },
+      },
+    ],
+    [
+      "sink.events",
+      () => undefined,
+      {
+        events: () => {
+          throw new Error("events");
+        },
+      },
+    ],
+    [
+      "match.snapshot",
+      (s) => {
+        vi.spyOn(s.match, "snapshot").mockImplementation(() => {
+          throw new Error("build");
+        });
+      },
+      {},
+    ],
+  ];
+  for (const [name, arrange, sink] of throwers) {
+    it(`a throwing ${name} ends the match through the error path once`, () => {
+      const s = setup({ sink });
+      arrange(s);
+      expect(() => advanceInWakes(s.clock, 1000)).not.toThrow();
+      expect(s.onError).toHaveBeenCalledTimes(1);
+      expect(s.logger.error).toHaveBeenCalledTimes(1);
+      expect(s.runner.failed).toBe(true);
+      expect(s.runner.running).toBe(false);
+      expect(s.runner.phase()).toBe("countdown"); // the last known phase
+      expect(s.match.calls.commits).toEqual([]);
+      expect(s.clock.pendingTimers()).toBe(0);
+    });
+  }
+
+  it("matchStartFor and keyframeFor throw after stop() or a failure, and work after the end", () => {
+    const stopped = setup();
+    advanceInWakes(stopped.clock, 100);
+    stopped.runner.stop();
+    expect(stopped.runner.failed).toBe(false);
+    expect(() => stopped.runner.matchStartFor(0)).toThrow(/stopped/);
+    expect(() => stopped.runner.keyframeFor(0)).toThrow(/stopped/);
+
+    const broken = setup();
+    vi.spyOn(broken.match, "tick").mockImplementation(() => {
+      throw new Error("engine exploded");
+    });
+    advanceInWakes(broken.clock, 100);
+    expect(() => broken.runner.matchStartFor(0)).toThrow(/failed/);
+    expect(() => broken.runner.keyframeFor(0)).toThrow(/failed/);
+    broken.runner.stop();
+    expect(broken.runner.failed).toBe(true);
+    expect(() => broken.runner.keyframeFor(0)).toThrow(/failed/);
+
+    const finished = setup({ playTicks: 60 });
+    advanceInWakes(finished.clock, 5000);
+    expect(finished.runner.keyframeFor(0)).toMatchObject({ tick: 241, full: true });
+    expect(finished.runner.matchStartFor(1).keyframe.tick).toBe(241);
   });
 });

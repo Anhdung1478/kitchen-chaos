@@ -32,6 +32,7 @@ if (import.meta.main) {
     catalog: createStaticCatalog(config.nodeEnv),
     engine: new FakeEngine(), // the real simulation replaces it in Task 20
   });
+  logger.warn("Matches use a stand-in simulation (FakeEngine) until the real engine is wired in");
   logger.info("Kitchen Chaos server listening", {
     url: `http://localhost:${server.port}`,
     nodeEnv: config.nodeEnv,

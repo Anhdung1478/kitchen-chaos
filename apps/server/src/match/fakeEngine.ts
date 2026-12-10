@@ -42,13 +42,20 @@ interface FakePlayer {
   pickups: number;
 }
 
-/** A stand-in simulation with the contract's tick numbering (G13), for tests before Task 20. */
+/**
+ * A stand-in simulation with the contract's tick numbering (G13), for tests before Task 20.
+ * With `record: true` (tests only) it keeps every created match in `created` and every call in
+ * each match's `calls`; by default it keeps nothing, so a running server does not grow.
+ */
 export class FakeEngine implements MatchEngine {
+  /** The created matches, in order; always empty unless `record` is on. */
   readonly created: FakeMatch[] = [];
   private readonly playTicks: number;
+  private readonly record: boolean;
 
-  constructor(opts: { playTicks?: number } = {}) {
+  constructor(opts: { playTicks?: number; record?: boolean } = {}) {
     this.playTicks = opts.playTicks ?? DEFAULT_PLAY_TICKS;
+    this.record = opts.record ?? false;
   }
 
   createMatch(opts: {
@@ -57,13 +64,20 @@ export class FakeEngine implements MatchEngine {
     players: readonly MatchPlayerInit[];
     seed: number;
   }): FakeMatch {
-    const match = new FakeMatch(opts.matchId, opts.levelId, opts.players, this.playTicks);
-    this.created.push(match);
+    const match = new FakeMatch(
+      opts.matchId,
+      opts.levelId,
+      opts.players,
+      this.playTicks,
+      this.record,
+    );
+    if (this.record) this.created.push(match);
     return match;
   }
 }
 
 export class FakeMatch implements EngineMatch {
+  /** Every call, when recording is on; otherwise the lists stay empty. */
   readonly calls: {
     connected: [number, boolean][];
     removed: number[];
@@ -83,6 +97,7 @@ export class FakeMatch implements EngineMatch {
     private readonly levelId: string,
     roster: readonly MatchPlayerInit[],
     private readonly playTicks: number,
+    private readonly record = false,
   ) {
     if (roster.length < 2 || roster.length > 4) {
       throw new Error("FakeMatch: a match has 2 to 4 players.");
@@ -119,7 +134,7 @@ export class FakeMatch implements EngineMatch {
   }
 
   queueInput(slot: number, input: InputMsg): void {
-    this.calls.queued.push([slot, input]);
+    if (this.record) this.calls.queued.push([slot, input]);
     const p = this.player(slot);
     if (this.phase !== "playing" || !p || !p.present || !p.connected) return;
     if (![input.seq, input.mx, input.my].every(Number.isFinite)) return;
@@ -165,7 +180,7 @@ export class FakeMatch implements EngineMatch {
   }
 
   commitSnapshot(): void {
-    this.calls.commits.push(this.tickNo);
+    if (this.record) this.calls.commits.push(this.tickNo);
   }
 
   result(): MatchResult {
@@ -210,7 +225,7 @@ export class FakeMatch implements EngineMatch {
   }
 
   setPlayerConnected(slot: number, connected: boolean): void {
-    this.calls.connected.push([slot, connected]);
+    if (this.record) this.calls.connected.push([slot, connected]);
     const p = this.player(slot);
     if (!p || !p.present || p.connected === connected) return;
     p.connected = connected;
@@ -224,7 +239,7 @@ export class FakeMatch implements EngineMatch {
   }
 
   removePlayer(slot: number): void {
-    this.calls.removed.push(slot);
+    if (this.record) this.calls.removed.push(slot);
     const p = this.player(slot);
     if (!p || !p.present) return;
     p.present = false;
