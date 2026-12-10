@@ -1,0 +1,525 @@
+import { describe, expect, it, vi } from "vitest";
+import {
+  INPUT_CREDITS_MAX,
+  MatchStartSchema,
+  type GameEvent,
+  type InputMsg,
+  type MatchResult,
+  type Snapshot,
+} from "@kc/shared";
+import { ManualClock } from "../time/manualClock";
+import type { Logger } from "../util/logger";
+import type { MatchPlayerInit } from "./engine";
+import { FakeEngine, type FakeMatch } from "./fakeEngine";
+import { MatchRunner, type MatchInit, type MatchSink } from "./MatchRunner";
+
+/** A ManualClock whose time can also jump without firing timers: a late wake-up. */
+class StallableClock extends ManualClock {
+  private skew = 0;
+  override now(): number {
+    return super.now() + this.skew;
+  }
+  /** Moves the time forward by `ms` without running any timer. */
+  stall(ms: number): void {
+    this.skew += ms;
+  }
+}
+
+type SinkCall =
+  | { kind: "snapshot"; slot: number; snap: Snapshot }
+  | { kind: "events"; events: GameEvent[]; onlySlot: number | null }
+  | { kind: "playing"; tick: number }
+  | { kind: "ended"; result: MatchResult };
+
+const ROSTER: readonly MatchPlayerInit[] = [
+  {
+    slot: 0,
+    userId: "11111111-1111-4111-8111-111111111111",
+    chefId: "tomato",
+    displayName: "Alice",
+  },
+  {
+    slot: 1,
+    userId: "22222222-2222-4222-8222-222222222222",
+    chefId: "basil",
+    displayName: "Bob",
+  },
+];
+
+const INIT: MatchInit = {
+  matchId: "33333333-3333-4333-8333-333333333333",
+  levelId: "test-kitchen",
+  players: ROSTER,
+  seed: 12345,
+};
+
+interface Setup {
+  clock: StallableClock;
+  engine: FakeEngine;
+  runner: MatchRunner;
+  match: FakeMatch;
+  calls: SinkCall[];
+  logger: { [K in keyof Logger]: ReturnType<typeof vi.fn> };
+  onError: ReturnType<typeof vi.fn>;
+}
+
+function setup(opts: { playTicks?: number; sink?: Partial<MatchSink> } = {}): Setup {
+  const clock = new StallableClock();
+  const engine = new FakeEngine(opts.playTicks === undefined ? {} : { playTicks: opts.playTicks });
+  const calls: SinkCall[] = [];
+  const sink: MatchSink = {
+    snapshot: (slot, snap) => calls.push({ kind: "snapshot", slot, snap }),
+    events: (events, onlySlot) => calls.push({ kind: "events", events, onlySlot }),
+    playing: () => calls.push({ kind: "playing", tick: engine.created[0]!.info().tick }),
+    ended: (result) => calls.push({ kind: "ended", result }),
+    ...opts.sink,
+  };
+  const logger = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
+  const onError = vi.fn();
+  const runner = new MatchRunner({ engine, clock, sink, logger, onError });
+  runner.start(INIT);
+  return { clock, engine, runner, match: engine.created[0]!, calls, logger, onError };
+}
+
+/** Advances the clock in 4 ms steps, one loop wake-up each. */
+function advanceInWakes(clock: ManualClock, ms: number): void {
+  for (let left = ms; left > 0; left -= 4) clock.advance(Math.min(4, left));
+}
+
+function ticks(s: Setup): number {
+  return s.match.info().tick;
+}
+
+function snapshots(calls: SinkCall[]): { slot: number; snap: Snapshot }[] {
+  return calls.flatMap((c) => (c.kind === "snapshot" ? [{ slot: c.slot, snap: c.snap }] : []));
+}
+
+function input(seq: number, fields: Partial<InputMsg> = {}): InputMsg {
+  return { seq, mx: 0, my: 0, prep: false, ...fields };
+}
+
+describe("MatchRunner start", () => {
+  it("creates the match, records the start time and starts one loop timer", () => {
+    const s = setup();
+    expect(s.engine.created).toHaveLength(1);
+    expect(s.runner.running).toBe(true);
+    expect(s.runner.matchId).toBe(INIT.matchId);
+    expect(s.runner.startedAt).toEqual(new Date(s.clock.now()));
+    expect(s.runner.endedAt).toBeNull();
+    expect(s.runner.phase()).toBe("countdown");
+    expect(s.clock.pendingTimers()).toBe(1);
+  });
+
+  it("refuses to start twice", () => {
+    const s = setup();
+    expect(() => s.runner.start(INIT)).toThrow();
+    expect(s.engine.created).toHaveLength(1);
+  });
+});
+
+describe("MatchRunner loop timing", () => {
+  it("runs exactly 60 ticks for 1000 ms of 4 ms wakes, 600 for 10 000 ms", () => {
+    const s = setup();
+    advanceInWakes(s.clock, 1000);
+    expect(ticks(s)).toBe(60);
+    advanceInWakes(s.clock, 9000);
+    expect(ticks(s)).toBe(600);
+  });
+
+  it("runs ticks for exact elapsed times without drift", () => {
+    const s = setup();
+    let elapsed = 0;
+    for (const [at, total] of [
+      [16, 0],
+      [20, 1],
+      [36, 2],
+      [48, 2],
+      [52, 3],
+      [100, 6],
+      [1000, 60],
+      [60_000, 781],
+    ] as const) {
+      s.clock.advance(at - elapsed);
+      elapsed = at;
+      // floor(elapsed × 60 / 1000); wakes come every 4 ms. The match ends at tick 781.
+      expect(ticks(s), `at ${at} ms`).toBe(total);
+    }
+  });
+
+  it("runs at most 5 ticks on a late wake and catches up on the next ones", () => {
+    const s = setup();
+    s.clock.stall(96);
+    s.clock.advance(4);
+    expect(ticks(s)).toBe(5);
+    advanceInWakes(s.clock, 20);
+    expect(ticks(s)).toBe(Math.floor((120 * 60) / 1000));
+  });
+
+  it("drops a backlog beyond 60 ticks instead of replaying it", () => {
+    const s = setup();
+    advanceInWakes(s.clock, 1000);
+    expect(ticks(s)).toBe(60);
+
+    s.clock.stall(10_000);
+    s.clock.advance(4);
+    expect(ticks(s)).toBe(65);
+
+    // 60 ticks of backlog are kept; catching up at 5 per wake takes 12 wakes (48 ms).
+    advanceInWakes(s.clock, 48);
+    const elapsed = s.clock.now() - s.runner.startedAt.getTime();
+    const droppedTicks = 600 - 60; // the 10 s stall is 600 ticks; 60 of them are run
+    expect(ticks(s)).toBe(Math.floor((elapsed * 60) / 1000) - droppedTicks);
+    expect(ticks(s)).toBe(60 + 60 + Math.floor(((4 + 48) * 60) / 1000));
+
+    // Afterwards the match follows real time again.
+    const before = ticks(s);
+    advanceInWakes(s.clock, 1000);
+    expect(ticks(s)).toBe(before + 60);
+  });
+});
+
+describe("MatchRunner snapshots", () => {
+  it("sends one snapshot per connected slot on every third tick, full at 300 and 600", () => {
+    const s = setup();
+    advanceInWakes(s.clock, 10_000);
+    const snaps = snapshots(s.calls);
+    const byTick = new Map<number, { slot: number; snap: Snapshot }[]>();
+    for (const entry of snaps) {
+      byTick.set(entry.snap.tick, [...(byTick.get(entry.snap.tick) ?? []), entry]);
+    }
+    expect([...byTick.keys()]).toEqual(Array.from({ length: 200 }, (_, i) => 3 * (i + 1)));
+    for (const [tick, list] of byTick) {
+      expect(list.map((e) => e.slot)).toEqual([0, 1]);
+      expect(list.every((e) => e.snap.full === (tick === 300 || tick === 600))).toBe(true);
+    }
+    expect(s.match.calls.commits).toEqual([...byTick.keys()]);
+  });
+
+  it("commits once per broadcast tick, after that tick's snapshots", () => {
+    const order: string[] = [];
+    const s = setup({
+      sink: { snapshot: (slot, snap) => order.push(`snap ${snap.tick} ${slot}`) },
+    });
+    const commit = s.match.commitSnapshot.bind(s.match);
+    vi.spyOn(s.match, "commitSnapshot").mockImplementation(() => {
+      order.push(`commit ${s.match.info().tick}`);
+      commit();
+    });
+    advanceInWakes(s.clock, 100);
+    expect(order).toEqual(["snap 3 0", "snap 3 1", "commit 3", "snap 6 0", "snap 6 1", "commit 6"]);
+  });
+
+  it("sends nothing to a disconnected slot until it reconnects, and still commits", () => {
+    const s = setup();
+    s.runner.setConnected(1, false);
+    advanceInWakes(s.clock, 200); // ticks 1–12
+    expect(snapshots(s.calls).every((e) => e.slot === 0)).toBe(true);
+    s.runner.setConnected(0, false);
+    s.calls.length = 0;
+    advanceInWakes(s.clock, 100); // ticks 13–18
+    expect(snapshots(s.calls)).toEqual([]);
+    expect(s.match.calls.commits).toEqual([3, 6, 9, 12, 15, 18]);
+    s.runner.setConnected(1, true);
+    advanceInWakes(s.clock, 52); // ticks 19–21 (the wake at 352 ms)
+    expect(snapshots(s.calls).map((e) => [e.slot, e.snap.tick])).toEqual([[1, 21]]);
+    expect(s.match.calls.connected).toEqual([
+      [1, false],
+      [0, false],
+      [1, true],
+    ]);
+  });
+});
+
+describe("MatchRunner events and phases", () => {
+  it("calls playing() exactly once, on tick 181", () => {
+    const s = setup();
+    advanceInWakes(s.clock, 10_000);
+    expect(s.calls.filter((c) => c.kind === "playing")).toEqual([{ kind: "playing", tick: 181 }]);
+  });
+
+  it("routes countdown events to everyone", () => {
+    const s = setup();
+    advanceInWakes(s.clock, 3100);
+    const events = s.calls.filter((c) => c.kind === "events");
+    expect(events).toEqual([
+      { kind: "events", events: [{ e: "countdown", n: 3 }], onlySlot: null },
+      { kind: "events", events: [{ e: "countdown", n: 2 }], onlySlot: null },
+      { kind: "events", events: [{ e: "countdown", n: 1 }], onlySlot: null },
+      { kind: "events", events: [{ e: "countdown", n: 0 }], onlySlot: null },
+    ]);
+  });
+
+  it("sends interactRejected only to its slot and pickup to everyone", () => {
+    const s = setup();
+    advanceInWakes(s.clock, 3020); // tick 181 has run
+    expect(ticks(s)).toBe(181);
+    s.calls.length = 0;
+    expect(s.runner.submitInput(1, input(1, { interact: true }))).toBe("accepted");
+    expect(s.runner.submitInput(0, input(1, { interact: true }))).toBe("accepted");
+    advanceInWakes(s.clock, 16); // tick 182
+    expect(s.calls.filter((c) => c.kind === "events")).toEqual([
+      { kind: "events", events: [{ e: "pickup", slot: 0, itemId: 1 }], onlySlot: null },
+      {
+        kind: "events",
+        events: [{ e: "interactRejected", slot: 1, reason: "taken" }],
+        onlySlot: 1,
+      },
+    ]);
+  });
+
+  it("reports playerLeft in the next tick's events after setConnected(1, false)", () => {
+    const s = setup();
+    advanceInWakes(s.clock, 20); // tick 1
+    s.calls.length = 0;
+    s.runner.setConnected(1, false);
+    advanceInWakes(s.clock, 16); // tick 2
+    expect(s.calls).toEqual([
+      { kind: "events", events: [{ e: "playerLeft", slot: 1 }], onlySlot: null },
+    ]);
+  });
+});
+
+describe("MatchRunner inputs", () => {
+  it("refuses input during the countdown without queueing it", () => {
+    const s = setup();
+    advanceInWakes(s.clock, 1000);
+    expect(s.runner.submitInput(0, input(1, { mx: 1 }))).toBe("wrong_phase");
+    expect(s.match.calls.queued).toEqual([]);
+  });
+
+  it("refuses input after tick 180 until tick 181 has run", () => {
+    const s = setup();
+    advanceInWakes(s.clock, 3004); // floor(3004 × 0.06) = 180
+    expect(ticks(s)).toBe(180);
+    expect(s.runner.submitInput(0, input(1))).toBe("wrong_phase");
+    advanceInWakes(s.clock, 16); // tick 181
+    expect(ticks(s)).toBe(181);
+    expect(s.runner.phase()).toBe("playing");
+    expect(s.runner.submitInput(0, input(1))).toBe("accepted");
+    expect(s.match.calls.queued).toEqual([[0, input(1)]]);
+  });
+
+  it("moves the chef one tick's worth for one accepted input and acks its seq", () => {
+    const s = setup();
+    advanceInWakes(s.clock, 3020); // tick 181
+    const start = s.match.positionOf(0);
+    expect(s.runner.submitInput(0, input(1, { mx: 3, my: 4 }))).toBe("accepted");
+    s.calls.length = 0;
+    advanceInWakes(s.clock, 50); // ticks 182–184, snapshot at 183
+    const own = snapshots(s.calls).find((e) => e.slot === 0)!.snap;
+    expect(own.tick).toBe(183);
+    expect(own.ack).toBe(1);
+    expect(own.players[0]).toMatchObject({ slot: 0, x: start.x + 6, y: start.y + 8 });
+  });
+
+  it("refuses input for a removed slot or a slot not in the match", () => {
+    const s = setup();
+    advanceInWakes(s.clock, 3020);
+    s.runner.removePlayer(1);
+    expect(s.match.calls.removed).toEqual([1]);
+    expect(s.runner.submitInput(1, input(1))).toBe("not_in_match");
+    expect(s.runner.submitInput(3, input(1))).toBe("not_in_match");
+    expect(s.match.calls.queued).toEqual([]);
+    advanceInWakes(s.clock, 100);
+    expect(
+      snapshots(s.calls)
+        .filter((e) => e.snap.tick > 181)
+        .every((e) => e.slot === 0),
+    ).toBe(true);
+  });
+
+  it("refuses a malformed input", () => {
+    const s = setup();
+    advanceInWakes(s.clock, 3020);
+    expect(s.runner.submitInput(0, input(1, { mx: Number.NaN }))).toBe("invalid");
+    expect(s.runner.submitInput(0, { seq: 1 } as InputMsg)).toBe("invalid");
+    expect(s.match.calls.queued).toEqual([]);
+  });
+
+  it("refuses a seq that repeats or goes backwards", () => {
+    const s = setup();
+    advanceInWakes(s.clock, 3020);
+    expect(s.runner.submitInput(0, input(5))).toBe("accepted");
+    expect(s.runner.submitInput(0, input(5))).toBe("invalid");
+    expect(s.runner.submitInput(0, input(3))).toBe("invalid");
+    expect(s.match.calls.queued).toEqual([[0, input(5)]]);
+  });
+
+  it("refuses a seq further ahead than wall-clock time allows", () => {
+    const s = setup();
+    advanceInWakes(s.clock, 3020); // 181 ticks of wall time
+    expect(s.runner.submitInput(0, input(181 + 60 + 1))).toBe("invalid");
+    expect(s.runner.submitInput(0, input(181 + 60))).toBe("accepted");
+  });
+
+  it("refuses more than INPUT_CREDITS_MAX inputs per slot between two ticks", () => {
+    const s = setup();
+    advanceInWakes(s.clock, 3020);
+    for (let seq = 1; seq <= INPUT_CREDITS_MAX; seq += 1) {
+      expect(s.runner.submitInput(0, input(seq))).toBe("accepted");
+    }
+    expect(s.runner.submitInput(0, input(INPUT_CREDITS_MAX + 1))).toBe("too_many");
+    expect(s.runner.submitInput(1, input(1))).toBe("accepted");
+    advanceInWakes(s.clock, 16);
+    expect(s.runner.submitInput(0, input(INPUT_CREDITS_MAX + 1))).toBe("accepted");
+  });
+
+  it("lets a reconnecting client resume at ack + 1", () => {
+    const s = setup();
+    advanceInWakes(s.clock, 3020);
+    for (let seq = 1; seq <= 5; seq += 1) s.runner.submitInput(1, input(seq, { mx: 1 }));
+    advanceInWakes(s.clock, 16); // tick 182 applies seq 1
+    s.runner.setConnected(1, false);
+    s.runner.setConnected(1, true);
+    expect(s.runner.submitInput(1, input(2, { mx: 1 }))).toBe("accepted");
+    advanceInWakes(s.clock, 50);
+    expect(s.runner.keyframeFor(1).ack).toBe(2);
+  });
+});
+
+describe("MatchRunner match start and keyframes", () => {
+  it("builds MatchStart with an uncommitted keyframe", () => {
+    const s = setup();
+    advanceInWakes(s.clock, 500);
+    const commits = s.match.calls.commits.length;
+    const start = s.runner.matchStartFor(1);
+    expect(MatchStartSchema.parse(start)).toEqual(start);
+    expect(start).toMatchObject({
+      matchId: INIT.matchId,
+      levelId: INIT.levelId,
+      seed: INIT.seed,
+      playerCount: 2,
+      startsAtTick: 181,
+      serverTime: s.clock.now(),
+      players: ROSTER.map(({ userId, slot, chefId, displayName }) => ({
+        userId,
+        slot,
+        chefId,
+        displayName,
+      })),
+    });
+    expect(start.profile).toEqual(s.match.info().profile);
+    expect(start.keyframe).toEqual(s.match.snapshot(1, true));
+    expect(start.keyframe.full).toBe(true);
+    expect(s.runner.keyframeFor(0)).toEqual(s.match.snapshot(0, true));
+    expect(s.match.calls.commits).toHaveLength(commits);
+  });
+});
+
+describe("MatchRunner end and stop", () => {
+  it("ends at tick 781 with a full snapshot, then ended(result) once", () => {
+    const s = setup();
+    advanceInWakes(s.clock, 13_020); // floor(13 020 × 0.06) = 781
+    expect(ticks(s)).toBe(781);
+    const last = s.calls.slice(-3);
+    expect(last.map((c) => c.kind)).toEqual(["snapshot", "snapshot", "ended"]);
+    expect(snapshots(last).map((e) => [e.slot, e.snap.tick, e.snap.full])).toEqual([
+      [0, 781, true],
+      [1, 781, true],
+    ]);
+    expect(s.match.calls.commits.at(-1)).toBe(781);
+    expect(s.calls.filter((c) => c.kind === "ended")).toEqual([
+      { kind: "ended", result: s.match.result() },
+    ]);
+    expect(s.runner.running).toBe(false);
+    expect(s.runner.endedAt).toEqual(new Date(s.clock.now()));
+    expect(s.runner.phase()).toBe("finished");
+    expect(s.clock.pendingTimers()).toBe(0);
+
+    const count = s.calls.length;
+    advanceInWakes(s.clock, 1000);
+    expect(ticks(s)).toBe(781);
+    expect(s.calls).toHaveLength(count);
+    expect(s.runner.submitInput(0, input(1))).toBe("wrong_phase");
+  });
+
+  it("ends early when the engine finishes early", () => {
+    const s = setup();
+    advanceInWakes(s.clock, 3500);
+    s.match.finishNow();
+    advanceInWakes(s.clock, 20);
+    expect(s.calls.at(-1)?.kind).toBe("ended");
+    expect(s.clock.pendingTimers()).toBe(0);
+  });
+
+  it("stop() clears the timer, is idempotent and makes no more sink calls", () => {
+    const s = setup();
+    advanceInWakes(s.clock, 1000);
+    const count = s.calls.length;
+    s.runner.stop();
+    s.runner.stop();
+    expect(s.runner.running).toBe(false);
+    expect(s.runner.endedAt).toBeNull();
+    expect(s.clock.pendingTimers()).toBe(0);
+    advanceInWakes(s.clock, 20_000);
+    expect(s.calls).toHaveLength(count);
+    expect(ticks(s)).toBe(60);
+  });
+
+  it("stop() from inside a sink call ends that tick's sink calls too", () => {
+    const holder: { runner?: MatchRunner } = {};
+    const seen: number[] = [];
+    const s = setup({
+      sink: {
+        snapshot: (slot) => {
+          seen.push(slot);
+          holder.runner?.stop();
+        },
+      },
+    });
+    holder.runner = s.runner;
+    advanceInWakes(s.clock, 100);
+    expect(seen).toEqual([0]);
+    expect(s.match.calls.commits).toEqual([]);
+    expect(s.clock.pendingTimers()).toBe(0);
+  });
+});
+
+describe("MatchRunner engine failure", () => {
+  it("stops the match, logs once and reports the error when a tick throws", () => {
+    const s = setup();
+    advanceInWakes(s.clock, 1000);
+    const boom = new Error("engine exploded");
+    vi.spyOn(s.match, "tick").mockImplementation(() => {
+      throw boom;
+    });
+    const count = s.calls.length;
+    expect(() => advanceInWakes(s.clock, 1000)).not.toThrow();
+    expect(s.runner.running).toBe(false);
+    expect(s.clock.pendingTimers()).toBe(0);
+    expect(s.onError).toHaveBeenCalledExactlyOnceWith(boom);
+    expect(s.logger.error).toHaveBeenCalledTimes(1);
+    expect(s.logger.error.mock.calls[0]![1]).toMatchObject({ matchId: INIT.matchId, error: boom });
+    expect(s.calls).toHaveLength(count);
+    expect(s.runner.submitInput(0, input(1))).toBe("wrong_phase");
+    s.runner.setConnected(0, false);
+    expect(s.match.calls.connected).toEqual([]);
+    s.runner.stop();
+    expect(s.onError).toHaveBeenCalledTimes(1);
+  });
+
+  it("survives a snapshot or result that throws", () => {
+    const s = setup({ playTicks: 60 });
+    vi.spyOn(s.match, "result").mockImplementation(() => {
+      throw new Error("no result");
+    });
+    expect(() => advanceInWakes(s.clock, 5000)).not.toThrow();
+    expect(s.calls.some((c) => c.kind === "ended")).toBe(false);
+    expect(s.onError).toHaveBeenCalledTimes(1);
+    expect(s.logger.error).toHaveBeenCalledTimes(1);
+    expect(s.clock.pendingTimers()).toBe(0);
+  });
+
+  it("does not let a throwing onError escape the loop", () => {
+    const s = setup();
+    s.onError.mockImplementation(() => {
+      throw new Error("owner failed too");
+    });
+    vi.spyOn(s.match, "tick").mockImplementation(() => {
+      throw new Error("engine exploded");
+    });
+    expect(() => advanceInWakes(s.clock, 100)).not.toThrow();
+    expect(s.onError).toHaveBeenCalledTimes(1);
+    expect(s.clock.pendingTimers()).toBe(0);
+  });
+});

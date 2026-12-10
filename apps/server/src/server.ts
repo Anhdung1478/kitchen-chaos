@@ -4,6 +4,7 @@ import { startServer } from "./bootstrap";
 import { loadConfig } from "./config/env";
 import { createStaticCatalog } from "./content/catalog";
 import { createPrismaClient } from "./db/prisma";
+import { FakeEngine } from "./match/fakeEngine";
 import { systemClock } from "./time/clock";
 import { createConsoleLogger } from "./util/logger";
 import { systemRandom } from "./util/random";
@@ -29,6 +30,7 @@ if (import.meta.main) {
     random: systemRandom,
     logger,
     catalog: createStaticCatalog(config.nodeEnv),
+    engine: new FakeEngine(), // the real simulation replaces it in Task 20
   });
   logger.info("Kitchen Chaos server listening", {
     url: `http://localhost:${server.port}`,

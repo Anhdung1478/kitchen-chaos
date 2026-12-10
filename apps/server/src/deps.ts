@@ -1,6 +1,7 @@
 import type { ContentCatalog } from "./content/catalog";
 import type { AppConfig } from "./config/env";
 import type { PrismaClient } from "./db/prisma";
+import type { MatchEngine } from "./match/engine";
 import type { Clock } from "./time/clock";
 import type { Logger } from "./util/logger";
 import type { RandomSource } from "./util/random";
@@ -13,4 +14,5 @@ export interface ServerDeps {
   random: RandomSource;
   logger: Logger;
   catalog: ContentCatalog;
+  engine: MatchEngine;
 }

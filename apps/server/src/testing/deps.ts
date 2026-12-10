@@ -1,6 +1,7 @@
 import type { ServerDeps } from "../deps";
 import { createStaticCatalog } from "../content/catalog";
 import { createPrismaClient } from "../db/prisma";
+import { FakeEngine } from "../match/fakeEngine";
 import { ManualClock } from "../time/manualClock";
 import { silentLogger } from "../util/logger";
 import { systemRandom } from "../util/random";
@@ -22,5 +23,6 @@ export function createUnitTestDeps(): ServerDeps {
     random: systemRandom,
     logger: silentLogger,
     catalog: createStaticCatalog("test"),
+    engine: new FakeEngine(),
   };
 }
