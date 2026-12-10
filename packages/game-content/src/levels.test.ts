@@ -101,15 +101,18 @@ function stationsTouching(g: ParsedGrid, tiles: ReadonlySet<string>): StationInf
   return g.stations.filter((s) => neighbours(s).some((p) => tiles.has(key(p))));
 }
 
-/** Stations not next to any walkable tile reachable from a spawn, with every "=" treated as water. */
-function unreachableStations(
-  g: ParsedGrid,
-  skip: (s: StationInfo) => boolean = () => false,
-): string[] {
-  const reach = flood(g, spawnsOf(g), false);
-  const ok = new Set(stationsTouching(g, reach).map((s) => s.id));
-  return g.stations.filter((s) => !skip(s) && !ok.has(s.id)).map((s) => `${s.symbol}${show(s)}`);
+/**
+ * Stations not next to any walkable tile reachable from the spawns of the players present at
+ * count n, with every "=" treated as water.
+ */
+function unreachableStations(g: ParsedGrid, n: Count): StationInfo[] {
+  const ok = new Set(stationsTouching(g, flood(g, spawnsOf(g, n), false)).map((s) => s.id));
+  return g.stations.filter((s) => !ok.has(s.id));
 }
+
+/** A counter that starts empty: no extinguisher ("X"), no cookware, nothing placed on it. */
+const isPlainCounter = (s: StationInfo): boolean =>
+  s.type === "counter" && s.symbol === "C" && !s.extinguisher && s.cookware === null;
 
 // ---- the check functions ------------------------------------------------------------------------
 
@@ -460,49 +463,42 @@ describe("reachability", () => {
       }
     });
 
-    it(`${level.id}: every station other than a plain counter is next to a reachable walkable tile`, () => {
+    /*
+     * Station reachability (orchestrator ruling, Task 10). At every player count, with overrides
+     * applied and the gangplank retracted, reachable means next to a walkable tile reachable from a
+     * spawn of a present player:
+     * - every station that is not a plain counter (crates, boards, stoves, grills, sinks, serving
+     *   windows, dirty returns, trash, plate and bowl stacks, extinguisher holders) is reachable;
+     * - a plain counter may be unreachable (a corner of an L-shaped worktop is decoration) only if
+     *   it holds nothing at match start and is not the target of a tile override at any count.
+     */
+    it(`${level.id}: every station that is not a plain counter is reachable by a present player`, () => {
       for (const n of COUNTS) {
+        const bad = unreachableStations(parseGrid(level, n), n).filter((s) => !isPlainCounter(s));
         expect(
-          unreachableStations(parseGrid(level, n), (s) => s.symbol === "C"),
-          `${n}`,
+          bad.map((s) => `${s.symbol}${show(s)}`),
+          `${level.id} ${n}`,
         ).toEqual([]);
       }
     });
 
-    // Every station, plain counters included, next to a reachable tile, as the dispatch for this
-    // task requires. It FAILS on the corner counters of the three real grids, which come character
-    // for character from game-design.md §9 (not a transcription error), so the data stays as it is
-    // and the orchestrator rules (see the task-10 report). The unreachable counters:
-    //   starter-kitchen: C(1,1) C(12,1) C(1,8) C(12,8)
-    //   night-market: C(1,9) C(14,9)
-    //   floating-restaurant: C(1,1) C(15,1) C(1,8) C(15,8)
-    // test-kitchen passes. Turn it.fails into it once the grids or the rule change.
-    const strict = level.testOnly ? it : it.fails;
-    strict(
-      `${level.id}: every station, plain counters included, is next to a reachable tile`,
-      () => {
-        for (const n of COUNTS)
-          expect(unreachableStations(parseGrid(level, n)), `${n}`).toEqual([]);
-      },
-    );
-  }
-
-  // Pins the deviation above, so that it.fails cannot hide any other unreachable station.
-  it("leaves only the known corner counters unreachable", () => {
-    const known: Record<string, string[]> = {
-      "starter-kitchen": ["C(1,1)", "C(12,1)", "C(1,8)", "C(12,8)"],
-      "night-market": ["C(1,9)", "C(14,9)"],
-      "floating-restaurant": ["C(1,1)", "C(15,1)", "C(1,8)", "C(15,8)"],
-      "test-kitchen": [],
-    };
-    for (const level of ALL) {
+    it(`${level.id}: an unreachable plain counter starts empty and is never an override target`, () => {
+      const targets = new Set(COUNTS.flatMap((n) => profileOf(level, n).extraStations.map(key)));
       for (const n of COUNTS) {
-        expect(unreachableStations(parseGrid(level, n)), `${level.id} ${n}`).toEqual(
-          known[level.id],
-        );
+        const counters = unreachableStations(parseGrid(level, n), n).filter(isPlainCounter);
+        for (const s of counters) {
+          const where = `${level.id} ${n} ${show(s)}`;
+          expect(level.grid[s.y]?.charAt(s.x), where).toBe("C");
+          expect(s.extinguisher || s.cookware !== null || s.crateIngredient !== null, where).toBe(
+            false,
+          );
+          expect(targets.has(key(s)), `${where} is an override target`).toBe(false);
+        }
+        // Informational bound: a grid edit that walls off a whole worktop should be noticed.
+        expect(counters.length, `${level.id} ${n}`).toBeLessThanOrEqual(4);
       }
-    }
-  });
+    });
+  }
 });
 
 describe("gangplank mechanic", () => {
