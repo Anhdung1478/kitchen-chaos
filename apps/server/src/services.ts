@@ -1,3 +1,5 @@
+import { AuthService } from "./auth/authService";
+import { createPasswordHasher, type PasswordHasher } from "./auth/password";
 import type { SlidingWindowLimiter } from "./auth/rateLimiter";
 import { SessionService } from "./auth/sessionService";
 import type { ServerDeps } from "./deps";
@@ -13,13 +15,26 @@ export interface Services {
   disposers: Array<() => void>;
   /** Login sessions; `startServer` runs its purge job on an interval. */
   sessions: SessionService;
+  /** Registration and login; its limiters are in `limiters`. */
+  auth: AuthService;
+  /** Argon2id password hashing. */
+  passwords: PasswordHasher;
 }
 
 export function createServices(deps: ServerDeps): Services {
+  const passwords = createPasswordHasher();
+  const auth = new AuthService({
+    prisma: deps.prisma,
+    clock: deps.clock,
+    passwords,
+    logger: deps.logger,
+  });
   return {
-    limiters: [],
+    limiters: [...auth.limiters],
     disposers: [],
     sessions: new SessionService({ prisma: deps.prisma, clock: deps.clock, random: deps.random }),
+    auth,
+    passwords,
   };
 }
 
