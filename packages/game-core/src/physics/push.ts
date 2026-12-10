@@ -7,10 +7,15 @@ import type { ChefBody, CollisionWorld } from "./types";
 const COINCIDENT_D = 1e-9;
 
 /**
- * The push applied to one chef in one tick never exceeds this many chef radii. A single pair moves
- * each chef by at most chefRadius * chefPushFraction (= r / 2 at fraction 0.5, reached only for
- * coincident chefs), but a chef touching three others could add up to three of those, which would
- * break the "displacement below the radius" assumption behind the no-tunnelling guarantee.
+ * Safety bound on the push applied to one chef in one tick, in chef radii. It is NOT a tuning value
+ * (and deliberately not in the tuning data): tile collision only guarantees that a chef never
+ * tunnels through a wall if its displacement per tick stays below the radius, starting from a
+ * position that overlaps no solid tile. A single pair moves each chef by at most
+ * chefRadius * chefPushFraction (up to a full radius at fraction 1), and a chef touching three
+ * others adds up: four coincident chefs at fraction 0.5 give the lowest slot 0.175 + 0.13125 +
+ * 0.0984375 = 0.4047, above r / 2. Half the radius keeps a clear margin below the radius and is
+ * never reached by one pair at the shipped fraction 0.5, so ordinary pushes are unaffected.
+ * The cap scales the displacement vector, so its direction is kept.
  */
 export const MAX_PUSH_RADII = 0.5;
 

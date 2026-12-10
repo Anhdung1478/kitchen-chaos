@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { createRng } from "../rng";
-import { LEVEL_OPEN } from "../testing/fixtures";
-import { useFixtureContent } from "../testing/content";
+import { FIXTURE_CONTENT, useFixtureContent } from "../testing/content";
+import { FIXTURE_TUNING, LEVEL_OPEN } from "../testing/fixtures";
+import { setContentSource } from "../content";
 import { MAX_PUSH_RADII, resolveChefPushes } from "./push";
 import type { ChefBody, CollisionWorld } from "./types";
 import { createCollisionWorld, isSolid } from "./world";
@@ -101,7 +102,7 @@ describe("resolveChefPushes", () => {
       expect(a.x).toBeGreaterThanOrEqual(1.35 - 1e-12);
       expect(b.x).toBeGreaterThanOrEqual(1.35 - 1e-12);
     }
-    // b was first in the array, so it was pushed toward -x against the wall
+    // a (second in the array) is pushed toward -x, against the wall
     expect(overlapsSolid(a, OPEN_WORLD)).toBe(false);
     expect(overlapsSolid(b, OPEN_WORLD)).toBe(false);
   });
@@ -281,20 +282,158 @@ describe("clusters", () => {
     }
   });
 
-  it("a degenerate cluster in a one-tile corridor gives finite results, outside the walls", () => {
+  it("a degenerate cluster in a one-tile corridor stays in the free tiles, drifts boundedly and converges", () => {
     const corridor = worldFrom(["######", "#....#", "######"]);
     const bs = [body(2, 1.5), body(2, 1.5), body(2, 1.5), body(2.1, 1.5)];
+    const startX = bs.map((b) => b.x);
+    const change: number[] = [];
+    let drift = 0;
     for (let t = 0; t < 300; t++) {
+      const before = snapshot(bs);
       resolveChefPushes(bs, corridor);
-      for (const b of bs) {
+      let c = 0;
+      bs.forEach((b, i) => {
         expect(Number.isFinite(b.x) && Number.isFinite(b.y)).toBe(true);
         expect(overlapsSolid(b, corridor)).toBe(false);
+        // the free centre range of the corridor: x in [1 + r, 5 - r], y in [1 + r, 2 - r]
+        expect(b.x).toBeGreaterThanOrEqual(1.35 - 1e-9);
+        expect(b.x).toBeLessThanOrEqual(4.65 + 1e-9);
+        expect(b.y).toBeGreaterThanOrEqual(1.35 - 1e-9);
+        expect(b.y).toBeLessThanOrEqual(1.65 + 1e-9);
+        c = Math.max(c, Math.abs(b.x - (before[2 * i] ?? 0)));
+        drift = Math.max(drift, Math.abs(b.x - (startX[i] ?? 0)));
+      });
+      change.push(c);
+    }
+    // Pairs push along the corridor axis only, and the four chefs end in one pile of width
+    // 3 * 2r = 2.1 that contains where they started, so no chef drifts further than that.
+    expect(drift).toBeLessThanOrEqual(6 * R);
+    expect(change[299] ?? 1).toBeLessThan(change[30] ?? 0);
+    expect(change[299] ?? 1).toBeLessThan(1e-6);
+  });
+
+  it("four coincident chefs: the lowest slot is capped (uncapped sequential sum 0.4046875)", () => {
+    const bs = [body(5, 3.5), body(5, 3.5), body(5, 3.5), body(5, 3.5)];
+    resolveChefPushes(bs, BIG);
+    // Uncapped, pair by pair: chef 0 moves -0.175 (0,1), -0.13125 (0,2), -0.0984375 (0,3) = -0.4046875.
+    // Chef 1 ends +0.45390625, chef 2 -0.2037109375, chef 3 +0.1544921875 (below the cap, untouched).
+    expect(bs[0]?.x).toBeCloseTo(5 - 0.175, 12);
+    expect(bs[1]?.x).toBeCloseTo(5 + 0.175, 12);
+    expect(bs[2]?.x).toBeCloseTo(5 - 0.175, 12);
+    expect(bs[3]?.x).toBeCloseTo(5.1544921875, 12);
+    bs.forEach((b) => expect(b.y).toBe(3.5));
+  });
+
+  it("the cap scales the displacement vector (direction kept), not each axis", () => {
+    const rng = createRng(99);
+    let capped = 0;
+    for (let trial = 0; trial < 200; trial++) {
+      const bs = Array.from({ length: 4 }, () =>
+        body(4 + rng.next() * 0.3, 3.5 + rng.next() * 0.3),
+      );
+      // independent reference: the uncapped sequential pair pushes
+      const ref = bs.map((b) => ({ x: b.x, y: b.y }));
+      for (let i = 0; i < 4; i++) {
+        for (let j = i + 1; j < 4; j++) {
+          const a = ref[i];
+          const b = ref[j];
+          if (a === undefined || b === undefined) continue;
+          const dx = b.x - a.x;
+          const dy = b.y - a.y;
+          const d = Math.sqrt(dx * dx + dy * dy);
+          if (!(2 * R - d > 0)) continue;
+          const s = ((2 * R - d) * 0.5) / 2;
+          a.x -= (dx / d) * s;
+          a.y -= (dy / d) * s;
+          b.x += (dx / d) * s;
+          b.y += (dy / d) * s;
+        }
+      }
+      const start = snapshot(bs);
+      resolveChefPushes(bs, BIG);
+      bs.forEach((b, i) => {
+        const ux = (ref[i]?.x ?? 0) - (start[2 * i] ?? 0);
+        const uy = (ref[i]?.y ?? 0) - (start[2 * i + 1] ?? 0);
+        const len = Math.sqrt(ux * ux + uy * uy);
+        const k = len > R / 2 ? R / 2 / len : 1;
+        if (k < 1 && Math.abs(ux) > 1e-3 && Math.abs(uy) > 1e-3) capped++;
+        expect(b.x - (start[2 * i] ?? 0)).toBeCloseTo(ux * k, 10);
+        expect(b.y - (start[2 * i + 1] ?? 0)).toBeCloseTo(uy * k, 10);
+      });
+    }
+    expect(capped).toBeGreaterThan(20);
+  });
+
+  it("clusters against a wall or in a corner never end inside a solid tile", () => {
+    const rng = createRng(5);
+    for (let trial = 0; trial < 300; trial++) {
+      const n = 2 + (trial % 3);
+      const ox = trial % 2 === 0 ? 1.35 : 8.65 - 0.5;
+      const oy = trial % 4 < 2 ? 1.35 : 6.65 - 0.5;
+      const bs = Array.from({ length: n }, () =>
+        trial % 5 === 0 ? body(ox, oy) : body(ox + rng.next() * 0.5, oy + rng.next() * 0.5),
+      );
+      for (let t = 0; t < 5; t++) {
+        resolveChefPushes(bs, BIG);
+        for (const b of bs) {
+          expect(Number.isFinite(b.x) && Number.isFinite(b.y)).toBe(true);
+          expect(overlapsSolid(b, BIG)).toBe(false);
+        }
       }
     }
-    // Four chefs cannot fit in a 2.3-tile corridor: they squeeze together as walls allow and
-    // converge (the change per tick shrinks to far below anything visible).
-    const settled = snapshot(bs);
-    resolveChefPushes(bs, corridor);
-    snapshot(bs).forEach((v, i) => expect(Math.abs(v - (settled[i] ?? 0))).toBeLessThan(1e-6));
+  });
+});
+
+describe("tuning values and thresholds", () => {
+  function withTuning(radius: number, fraction: number): void {
+    setContentSource({
+      ...FIXTURE_CONTENT,
+      tuning: { ...FIXTURE_TUNING, chefRadius: radius, chefPushFraction: fraction },
+    });
+  }
+
+  it("uses chefRadius and chefPushFraction from the tuning data", () => {
+    withTuning(0.25, 0.8);
+    const a = body(3, 3.5);
+    const b = body(3.2, 3.5);
+    resolveChefPushes([a, b], BIG);
+    // overlap 0.5 - 0.2 = 0.3, s = 0.3 * 0.8 / 2 = 0.12 (below the cap 0.125)
+    expect(a.x).toBeCloseTo(2.88, 12);
+    expect(b.x).toBeCloseTo(3.32, 12);
+  });
+
+  it("with fraction 1 a coincident pair would move a full radius, so the cap (r / 2) applies", () => {
+    withTuning(0.25, 1);
+    const a = body(5, 3.5);
+    const b = body(5, 3.5);
+    resolveChefPushes([a, b], BIG);
+    expect(a.x).toBeCloseTo(4.875, 12);
+    expect(b.x).toBeCloseTo(5.125, 12);
+  });
+
+  it("the coincident threshold: just above 1e-9 uses the line of centres, just below uses (1, 0)", () => {
+    const above = [body(3, 3.5), body(3, 3.5 + 2e-9)];
+    resolveChefPushes(above, BIG);
+    expect(above[0]?.x).toBe(3);
+    expect(above[1]?.x).toBe(3);
+    expect(above[0]?.y).toBeLessThan(3.5);
+    expect(above[1]?.y).toBeGreaterThan(3.5);
+    const below = [body(3, 3.5), body(3, 3.5 + 5e-10)];
+    resolveChefPushes(below, BIG);
+    expect(below[0]?.y).toBe(3.5);
+    expect(below[1]?.y).toBe(3.5 + 5e-10);
+    expect(below[0]?.x).toBeLessThan(3);
+    expect(below[1]?.x).toBeGreaterThan(3);
+  });
+
+  it("next to a wall the push leaves velocities alone and tile collision removes only the part into the wall", () => {
+    const a = body(1.36, 1.5, { vx: -3, vy: 0.7 });
+    const b = body(1.56, 1.5, { vx: 2, vy: -0.4 });
+    resolveChefPushes([b, a], OPEN_WORLD);
+    // a is pushed 0.05 toward -x, into the left wall, then put back at x = 1.35
+    expect(a.x).toBeGreaterThanOrEqual(1.35 - 1e-12);
+    expect(a.vx).toBe(0);
+    expect(a.vy).toBe(0.7);
+    expect([b.vx, b.vy]).toEqual([2, -0.4]);
   });
 });
