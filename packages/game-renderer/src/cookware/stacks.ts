@@ -64,7 +64,8 @@ function pieceMatrix(index: number, step: number, dirty: boolean, shrink: number
 /** Which rim-only geometry goes with a full geometry; found through the geometry so clones need no extra state. */
 const RIM_OF = new WeakMap<BufferGeometry, BufferGeometry>();
 
-const tintOf = (index: number): Color => (index % 2 === 1 ? ODD_TINT : EVEN_TINT);
+/** The top piece is never tinted; pieces alternate downwards by their distance from it. */
+const tintOf = (fromTop: number): Color => (fromTop % 2 === 1 ? ODD_TINT : EVEN_TINT);
 
 function topOf(stack: InstancedMesh): InstancedMesh | null {
   const top = stack.children.find((child) => child instanceof InstancedMesh);
@@ -72,14 +73,19 @@ function topOf(stack: InstancedMesh): InstancedMesh | null {
 }
 
 /** Sets how many pieces are drawn: the rim-only pieces below, one full piece on top. */
-function showCount(stack: InstancedMesh, wanted: number): void {
+function showCount(stack: InstancedMesh, wanted: number, force = false): void {
   const info = stackInfo(stack);
   const count = Math.max(
     0,
     Math.min(Math.floor(Number.isFinite(wanted) ? wanted : 0), stack.instanceMatrix.count),
   );
+  const changed = force || count !== stack.count;
   stack.count = count;
   stack.visible = count > 0;
+  if (changed) {
+    for (let i = 0; i < count; i += 1) stack.setColorAt(i, tintOf(count - 1 - i));
+    if (stack.instanceColor) stack.instanceColor.needsUpdate = true;
+  }
   const top = topOf(stack);
   if (!top || !info) return;
   // With one piece the stack mesh itself draws it in full and the top mesh rests; otherwise the stack mesh draws
@@ -90,7 +96,7 @@ function showCount(stack: InstancedMesh, wanted: number): void {
   top.count = count > 1 ? 1 : 0;
   if (count < 2) return;
   top.setMatrixAt(0, pieceMatrix(count - 1, info.step, info.dirty, 1));
-  top.setColorAt(0, tintOf(count - 1));
+  top.setColorAt(0, EVEN_TINT);
   top.instanceMatrix.needsUpdate = true;
   if (top.instanceColor) top.instanceColor.needsUpdate = true;
 }
@@ -119,10 +125,8 @@ export function createStackMesh(
   mesh.name = `stack-${kind}`;
   for (let i = 0; i < capacity; i += 1) {
     mesh.setMatrixAt(i, pieceMatrix(i, step, dirty, RIM_SHRINK));
-    mesh.setColorAt(i, tintOf(i));
   }
   mesh.instanceMatrix.needsUpdate = true;
-  if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
   const top = new InstancedMesh(full, material, 1);
   top.name = `stack-${kind}-top`;
   for (const part of [mesh, top]) {
@@ -135,7 +139,7 @@ export function createStackMesh(
   RIM_OF.set(full, rim);
   mesh.add(top);
   mesh.userData["stack"] = { step, dirty };
-  showCount(mesh, capacity);
+  showCount(mesh, capacity, true);
   return mesh;
 }
 

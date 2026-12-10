@@ -417,7 +417,7 @@ describe("stack cost and look", () => {
     }
   });
 
-  it("draws one full piece on top of rim-only pieces, tints alternate pieces, and 0 draws nothing", () => {
+  it("draws one full piece on top of rim-only pieces, and 0 draws nothing", () => {
     const k = kit();
     const mesh = createStackMesh(k, "plate", false, 10, 0.03);
     setStackCounts(mesh, { plates: 4, bowls: 0 });
@@ -425,17 +425,52 @@ describe("stack cost and look", () => {
     expect(top.geometry).toBe(plateGeometry(k, false));
     expect(mesh.geometry).toBe(k.geometries.peek("container:plate:rim"));
     expect(top.count).toBe(1);
-    const tint = new Color();
-    mesh.getColorAt(0, tint);
-    const even = tint.r;
-    mesh.getColorAt(1, tint);
-    expect(tint.r).toBeCloseTo(even * 0.85, 6);
-    expect(top.getMatrixAt).toBeDefined();
     setStackCounts(mesh, { plates: 1, bowls: 0 });
     expect(mesh.geometry).toBe(plateGeometry(k, false));
     expect(top.count).toBe(0);
     setStackCounts(mesh, { plates: 0, bowls: 0 });
     expect(mesh.visible).toBe(false);
     expect(triangleCount(mesh)).toBe(0);
+  });
+
+  it("never tints the top piece and alternates the tint downwards, at every count", () => {
+    const k = kit();
+    const red = (m: InstancedMesh, i: number): number => {
+      const c = new Color();
+      m.getColorAt(i, c);
+      return c.r;
+    };
+    for (const [kind, capacity, step] of [
+      ["plate", 10, 0.03],
+      ["bowl", 8, 0.06],
+    ] as const) {
+      for (const dirty of [false, true]) {
+        const mesh = createStackMesh(k, kind, dirty, capacity, step);
+        for (let n = 1; n <= capacity; n += 1) {
+          setStackCounts(mesh, { plates: n, bowls: n });
+          const top = mesh.getObjectByName(`stack-${kind}-top`) as InstancedMesh;
+          expect(red(n === 1 ? mesh : top, 0), `${kind} ${n}: top tinted`).toBe(1);
+          for (let i = 0; i < n; i += 1) {
+            expect(red(mesh, i)).toBeCloseTo((n - 1 - i) % 2 === 1 ? 0.85 : 1, 6);
+            if (i + 1 < n) expect(red(mesh, i)).not.toBeCloseTo(red(mesh, i + 1), 3);
+          }
+        }
+      }
+    }
+  });
+
+  it("pins draw calls: default dirty stack 3, full dirty stack 4 (recorded exception), clean stacks 2", () => {
+    const k = kit();
+    const stack = k.registry.createSync("item:dirty-stack");
+    expect(measure(stack).drawCalls).toBeLessThanOrEqual(3);
+    setStackCounts(stack, { plates: 10, bowls: 8 });
+    expect(measure(stack).drawCalls).toBeLessThanOrEqual(4);
+    for (const kind of ["plate", "bowl"] as const) {
+      const mesh = createStackMesh(k, kind, false, 10, 0.03);
+      for (const n of [1, 5, 10]) {
+        setStackCounts(mesh, { plates: n, bowls: n });
+        expect(measure(mesh).drawCalls).toBeLessThanOrEqual(2);
+      }
+    }
   });
 });
