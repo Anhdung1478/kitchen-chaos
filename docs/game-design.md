@@ -70,6 +70,8 @@ Each ingredient has a **state** — `raw`, `chopped`, `cooked` or `burnt` — an
 
 - A cooked item remembers **how** it was cooked (`fry`, `boil` and so on). Recipes can require a specific method, and models use it (a fried egg looks different from a boiled egg).
 - **Burning:** once everything on the heat is cooked, a burn timer starts. After **4 s** the warning starts: the progress ring flashes red, a "!" icon pops up and a warning beep plays. After **8 s** the contents become `burnt`. Burnt food can't go on a plate or bowl; it must go in the trash.
+- **Several ingredients in one pot or steamer:** each one cooks on its own clock. The burn timer runs only while **everything** inside is cooked, and adding a raw ingredient stops and resets it. Cooked ingredients waiting for the others don't overcook.
+- Cookware can be poured out only when everything in it is cooked. If anything in it is burnt, the whole lot is burnt and must be emptied into the trash.
 - Every state has a distinct look: raw is whole, chopped is in pieces, cooked is browned or softened, and burnt is charred black with smoke.
 
 ## 4. Stations
@@ -80,29 +82,32 @@ Each ingredient has a **state** — `raw`, `chopped`, `cooked` or `burnt` — an
 | Floor | `.` | Walkable. Items can be dropped on it. |
 | Counter | `C` | Holds one item. |
 | Ingredient crate | lowercase letter | E with empty hands gives a fresh raw ingredient. Holds one item on top like a counter. Never runs out. |
-| Chopping board | `B` | Holds one item. Hold Space to chop it. Progress stays if you leave. |
+| Chopping board | `B` | Holds one ingredient. Hold Space to chop it, if it can be chopped. Progress stays if you leave. |
 | Stove + pot | `U` | Heat source with a pot (boil, holds up to 4 ingredients). |
 | Stove + pan | `F` | Heat source with a pan (fry, holds 1 ingredient). |
 | Stove + steamer | `M` | Heat source with a steamer basket (steam, holds 2 ingredients). |
 | Empty stove | `S` | Heat source. Any cookware placed on it starts cooking. |
-| Grill | `G` | Cooks 1 ingredient placed directly on it (grill). |
-| Sink | `K` | Put dirty plates or bowls in; hold Space to wash one every 2.5 s. |
-| Plate stack | `P` | Clean plates. E takes one. Washed plates return here. |
+| Grill | `G` | Cooks 1 ingredient placed directly on it. Only takes ingredients that can be grilled in their current state. |
+| Sink | `K` | Put a dirty stack in. Hold Space to wash one dish every 2.5 s. Each washed dish goes straight back to its plate or bowl stack, so nobody has to carry clean dishes. |
+| Plate stack | `P` | Clean plates. E takes one. Shows how many are left. Washed plates return here on their own. |
 | Bowl stack | `W` | Clean bowls. Same as the plate stack. |
-| Dirty return | `D` | Dirty plates and bowls appear here 7 s after serving, as a stack. |
+| Dirty return | `D` | Each served plate or bowl appears here dirty 7 s later. They pile into one **dirty stack** (plates and bowls together). |
 | Serving window | `O` | Put a finished dish here to serve it. |
 | Trash | `T` | Destroys an ingredient, or empties a plate, bowl or pot (you keep the container). |
 | Extinguisher | `X` | A counter that starts with the extinguisher on it. |
-| Water | `~` | Not walkable. Thrown items that land in it are lost. |
+| Water | `~` | Not walkable. Ingredients that land in it are lost. |
 | Gangplank | `=` | Walkable only while extended (see Floating Restaurant). |
 | Spawn | `1`–`4` | Floor tile where chef 1–4 starts. |
 
 Cookware (pot, pan, steamer) is an item. It can be picked up, carried to a plate, and put on any stove. It keeps cooking only while it is on a stove. Food on a heat source keeps cooking when nobody is nearby, and can burn.
 
+**Equipment is never lost.** The number of plates, bowls, pots, pans and steamers in a match never changes, so a kitchen can't become unwinnable. Plates and bowls only cycle: clean stack → dish → dirty return → sink → clean stack. If a plate, bowl, piece of cookware or the extinguisher would fall into water, it reappears at its home station 3 s later (and any food in it is lost). Only ingredients can be destroyed, and crates never run out.
+
 ### Fire
 - Burnt cookware left on a stove for another 6 s, or a burnt item left on a grill for 6 s, sets the station on **fire**.
 - Fire spreads to one random neighbouring counter-type station every 10 s.
-- A burning station can't be used, and anything cooking on it is burnt.
+- Fire spreads only to counters, chopping boards, stoves and grills. Crates, stacks, the sink, the dirty return, the trash and the serving window never burn.
+- A burning station can't be used and nothing can be put on it, and any ingredient on it is burnt. **Items can still be taken off it**, so the extinguisher, a pot or a plate is never trapped by a fire.
 - The **extinguisher** is an item. Hold Space while facing a fire within 2 tiles: 1.5 s of spraying puts out one tile.
 
 ## 5. Interactions (E)
@@ -115,7 +120,10 @@ The server resolves every interaction. The rules, in order of precedence:
 | nothing | station or floor with an item | Pick the item up. |
 | nothing | plate or bowl stack | Take one clean container. |
 | nothing | dirty return | Pick up the whole dirty stack. |
-| ingredient | empty counter, board, grill or floor | Put it down. |
+| dirty stack | sink | Put all of it in the sink. |
+| any item | empty counter | Put it down. |
+| ingredient | empty board or grill | Put it down, if that station can process it. |
+| cookware | empty stove | Put it on the heat. |
 | ingredient | cookware that accepts it | Add it, if the method has a transition and there is room. |
 | ingredient | plate or bowl | Add it, if the result is still part of a recipe this level can serve. |
 | cookware with cooked food | plate or bowl | Move all the contents in, if the result is still a valid partial recipe. |
@@ -179,7 +187,7 @@ The **level** defines one profile per player count (2, 3 and 4), and the match l
 | `deadlineMultiplier` | Scales every order's deadline. |
 | `starThresholds` | Scores for 1, 2 and 3 stars. |
 | `plateCount` / `bowlCount` | Clean containers at the start. |
-| `extraStations` | Stations turned on only at this count or above (for example a third chopping board at 3+ players). |
+| `extraStations` | Tile overrides for this player count: a listed tile becomes a different station (for example an island counter becomes a third chopping board at 3+ players). |
 
 Starter Kitchen example:
 
@@ -246,7 +254,7 @@ Crates: `n` soup bones, `g` wheat noodles, `e` egg, `h` chicken, `r` rice, `t` p
 #CvCCCCC~CUMCXCC#
 #################
 ```
-**Mechanic — gangplank:** the `=` tile is walkable for 10 s, then retracts for 8 s, then repeats (and it starts extended). A chef standing on it when it retracts is pushed to the nearest deck tile. Items dropped there fall in the water. Spawns put players on both decks: 1 and 3 on the left, 2 and 4 on the right.
+**Mechanic — gangplank:** the `=` tile is walkable for 10 s, then retracts for 8 s, then repeats (and it starts extended). A chef standing on it when it retracts is pushed to the nearest deck tile. Anything lying on it falls in the water: ingredients are lost, and equipment returns to its home station. Spawns put players on both decks: 1 and 3 on the left, 2 and 4 on the right.
 
 ## 10. Chefs
 
@@ -268,7 +276,7 @@ Chef build: a rounded capsule body with a short torso and a big head, stubby arm
 ## 11. Art direction
 
 - **Camera:** orthographic, high above (about 55°) and in front of the kitchen. The whole level is always in view, and it is fitted to the screen size.
-- **Look:** chunky, rounded, toy-like shapes with bevelled counters. The palette is warm and saturated, with a dark outline-free style. Readable silhouettes come first.
+- **Look:** chunky, rounded, toy-like shapes with bevelled counters. The palette is warm and saturated, with soft shading and no outlines. Readable silhouettes come first.
 - **Lighting:** a warm key light with soft shadows (PCF), a hemisphere fill, and AO (N8AO) at the High setting.
 - **Readability:** stations have unique shapes and an icon decal. Ingredients are large and brightly coloured, and each state has a clearly different shape or colour. Progress rings float above stations.
 - **Level themes:**
@@ -309,3 +317,5 @@ The visual style is game-like: chunky rounded panels, food colours, bouncy butto
 
 ## 14. Out of scope (this release)
 Public matchmaking, voice chat, friends, global leaderboards, ranked play, monetisation, AI chefs, story campaign, map editor, inventories.
+
+Also not in this release, because they need a mail service: email verification and password reset. An account's email is stored and must be unique, but no mail is sent.

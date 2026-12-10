@@ -11,7 +11,7 @@
  │                                              │        │                                              │
  │  net client ── inputs ──────────────────────►│  WSS   │  Socket.IO (cookie-authenticated)            │
  │      ▲        ◄────── snapshots / events ────│◄──────►│   RoomManager ── Room ── MatchRunner         │
- │      │                                       │        │                            │ 30 Hz tick     │
+ │      │                                       │        │                            │ 60 Hz tick     │
  │  prediction + interpolation (game-core)      │        │                            ▼                │
  │      │                                       │        │                  packages/game-core          │
  │      ▼                                       │        │                  (authoritative simulation)  │
@@ -43,7 +43,7 @@ Import rules (ESLint `no-restricted-imports`):
 - `game-renderer` must not import `game-core`. It renders a view model, not the simulation.
 - `apps/web` must not import server code, and the reverse.
 
-Workspace packages export TypeScript source (`"exports": { ".": "./src/index.ts" }`). Vite (web), `tsx` (server in development), Vitest and `tsup` (production server bundle) all compile it directly, so there is no per-package build step.
+Workspace packages export TypeScript source (`"exports": { ".": "./src/index.ts" }`). Vite (web), `tsx` (server in development), Vitest and `tsup` (production server bundle) all compile it directly, so there is no per-package build step. The production bundle keeps the Prisma client and `@node-rs/argon2` external, since both ship native or generated files.
 
 ## 3. game-core modules
 
@@ -88,10 +88,11 @@ apps/server/src/
   - `helmet` sets security headers.
   - The JSON body limit is 16 kB.
   - Login is limited to 5 failures per 15 min for each account and 20 per 15 min for each IP. Registration is limited to 5 per hour per IP.
-  - Origin allowlist on state-changing HTTP requests and on the Socket.IO handshake.
-  - Socket.IO allows 60 input events/s per socket and drops extras. Lobby actions are limited to 10/s.
+  - Same-origin check on state-changing HTTP requests and on the Socket.IO handshake: the `Origin` header must match the host the request arrived on (taken from `X-Forwarded-Host` when `TRUST_PROXY` is set), or be listed in the optional `EXTRA_ORIGINS`. This needs no configuration when the public address changes, which matters for quick tunnels: their address is new every time.
+  - Socket.IO allows 90 input events/s per socket (the normal rate is 60) and drops extras. Lobby actions are limited to 10/s.
+  - An input budget in the simulation (one credit per tick) stops a modified client from moving faster than real time.
 - **Validation:** every HTTP body and every socket payload goes through its zod schema from `shared`. Bad payloads are dropped, and repeated abuse disconnects the socket.
-- **MatchRunner:** a fixed-timestep loop. A `setInterval` of about 8 ms drives an accumulator that runs `tick(1/30)` as many times as needed. Snapshots go out every other tick or so (20 Hz). A match never blocks other rooms, because each tick is microseconds of CPU.
+- **MatchRunner:** a fixed-timestep loop. A `setInterval` of about 4 ms drives an accumulator that runs `tickMatch(state, 1/60)` as many times as real time requires, with at most 5 catch-up ticks per wake-up so a stall can't cause a spiral. A snapshot goes out every 3rd tick (20 Hz). A match never blocks other rooms, because each tick is microseconds of CPU.
 - **Room lifecycle:** `lobby → countdown → playing → results → (restart → countdown | back to lobby)`. Details are in `network-protocol.md`.
 
 ## 5. Web client
@@ -110,14 +111,14 @@ apps/web/src/
 ```
 
 - **Separate fast and slow state:** React state (Zustand) holds what the UI shows: orders, score, timer, lobby. Positions are updated every frame through refs inside `useFrame` and never go through React renders.
-- **Prediction:** for each local input (sequence number, move vector, dash), the client applies `stepMovement` right away and keeps it in a ring buffer. When a snapshot arrives with `lastProcessedSeq`, the client resets to the server's position and replays the inputs that haven't been acknowledged. A small mismatch is smoothed over 100 ms, and a large one snaps.
+- **Prediction:** the client runs its own fixed 60 Hz step, the same rate as the server. Each step produces one input (sequence number, move vector, actions), applies `stepMovement` to the local chef right away, and keeps it in a ring buffer. The server applies that input for exactly one tick, so both sides compute the same result. When a snapshot arrives with its `ack`, the client resets to the server's state and replays the inputs that haven't been acknowledged. A small mismatch is smoothed over 100 ms, and a large one snaps. Rendering blends between the last two predicted steps, so it is smooth at any refresh rate.
 - **Interpolation:** remote chefs, flying items and other moving things are drawn about 100 ms in the past, between the two snapshots on either side of that moment.
 - **Interactions:** E, Space and Q are sent at once. The client plays a small local "attempt" animation, but the result is shown only when the server's state or events arrive. With friends' pings of 30–100 ms this feels instant enough and is never wrong.
 
 ## 6. Rendering
 
 - `ModelRegistry.get(key, variant)` returns an `Object3D`. Keys look like `chef:tomato`, `station:stove`, `cookware:pot`, `ingredient:pork:chopped`, `container:plate`. Each entry has a factory `(ctx) => Object3D | Promise<Object3D>`, so a later GLTF loader can register under the same keys without callers changing.
-- Generators are built from rounded parts (`RoundedBoxGeometry`, `CapsuleGeometry`, lathe and tube shapes) plus a shared material palette (`MeshStandardMaterial` with a toon-like ramp via `onBeforeCompile`, or plain standard materials). Geometries and materials are cached and shared. Static kitchen parts are merged per level, and repeated objects (floor tiles, counters) use instancing.
+- Generators are built from rounded parts (`RoundedBoxGeometry`, `CapsuleGeometry`, lathe and tube shapes) plus a shared palette of plain `MeshStandardMaterial`s (high roughness, no textures needed for most parts; small canvas-drawn textures for faces, icons and decals). Geometries and materials are cached and shared. Static kitchen parts are merged per level, and repeated objects (floor tiles, counters) use instancing.
 - The renderer reads a **view model**: an array of entity views (`{ id, kind, modelKey, position, rotation, progress, flags }`) built from snapshots. It never sees gameplay rules.
 
 ## 7. Key decisions
@@ -126,10 +127,14 @@ apps/web/src/
 |---|---|
 | Authoritative server and an input-only protocol | Required by the spec. Cheating and desyncs are impossible by construction. |
 | Shared deterministic `game-core` | One implementation of the rules, testable headless in milliseconds. Prediction uses the same movement code. |
-| 30 Hz simulation, 20 Hz snapshots | Smooth enough for a cooking game, while staying light on bandwidth for 4 players. |
+| 60 Hz simulation on server and client, 20 Hz snapshots | The client predicts with the same fixed step as the server, so prediction is exact and movement feels immediate. Snapshots every 3rd tick keep bandwidth low. The simulation is tiny, so 60 Hz costs almost nothing. |
+| Reliable, ordered snapshots | Snapshots carry deltas, so none may be skipped. A keyframe every 5 s self-heals anything unexpected. |
+| Server-driven rejoin | The server knows which room a user belongs to, so reload, network drop and device switch all recover the same way, with no client-side room memory. |
+| Same-origin check, not a fixed origin list | Works unchanged behind a quick tunnel or any reverse proxy. |
 | msgpack parser for Socket.IO | 30–50% smaller payloads than JSON, and the same API. |
 | Session cookie, not JWT | Easy to revoke (logout, expiry), HTTP-only, and works for the Socket.IO handshake automatically. |
 | `@node-rs/argon2` | Argon2id with prebuilt binaries for Windows and Linux, with no native build toolchain needed. |
+| No email sending | Email is stored and unique, but there is no verification or password reset in this release, because that needs a mail service. Listed as a known limitation. |
 | ASCII level grids | Easy to read and diff in code review, and quick to author and validate. |
 | Data-driven recipes with multiset matching | New dishes are data only. |
 | Procedural audio | No asset licensing, tiny download. |

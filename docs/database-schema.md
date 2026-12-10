@@ -1,6 +1,8 @@
 # Kitchen Chaos — Database Schema
 
-PostgreSQL 17, accessed through Prisma. The schema file is `prisma/schema.prisma`, and changes go through Prisma migrations (`prisma migrate dev` in development, `prisma migrate deploy` in production).
+PostgreSQL 17, accessed through Prisma 7. The schema file is `prisma/schema.prisma`, and changes go through Prisma migrations (`prisma migrate dev` in development, `prisma migrate deploy` in production).
+
+Prisma is pinned to the 7.x line. When this was written, the npm `latest` tag pointed at an 8.0 release candidate, and this project doesn't build on pre-releases.
 
 Only accounts and finished results are stored. Rooms and running matches live in server memory, and nothing is written per movement, animation or tick.
 
@@ -17,13 +19,16 @@ User 1───* LevelProgress
 ## 2. Prisma models
 
 ```prisma
+// Prisma 7 layout: the generated client is written into the server app, the
+// connection URL lives in prisma.config.ts (read from DATABASE_URL), and the
+// client connects through the pg driver adapter (@prisma/adapter-pg).
 generator client {
-  provider = "prisma-client-js"
+  provider = "prisma-client"
+  output   = "../apps/server/src/generated/prisma"
 }
 
 datasource db {
   provider = "postgresql"
-  url      = env("DATABASE_URL")
 }
 
 model User {
@@ -99,7 +104,8 @@ model Session {
 }
 
 model Match {
-  /// Chosen by the server when the match STARTS. Makes saving idempotent.
+  /// Random UUID chosen by the server when the match STARTS, not when it is
+  /// saved. That makes saving idempotent: the same match can only insert once.
   id              String   @id @db.Uuid
   /// Level id from game-content, e.g. "starter-kitchen".
   levelId         String   @db.VarChar(48)
@@ -188,7 +194,7 @@ ALTER TABLE "User"
 | `Session.tokenHash` unique | Every authenticated request and socket handshake. |
 | `Session.userId` | "Log out everywhere", cascade deletes. |
 | `Session.expiresAt` | Hourly cleanup of expired sessions. |
-| `MatchParticipant (userId, matchId)` | A player's match history. Match ids are UUIDv7 (time-ordered), so this also returns them newest-first. |
+| `MatchParticipant (userId, matchId)` | A player's match history: find the user's matches, then join `Match` and sort by `endedAt` (newest first). Paging uses the cursor `(endedAt, id)`. A player has at most a few thousand rows, so this stays fast. |
 | `Match (levelId, finalScore desc)` | Best scores per level (and future leaderboards). |
 | `Match (endedAt desc)` | Recent matches, housekeeping. |
 | `LevelProgress (userId, levelId)` primary key | Profile and personal-best check. |
@@ -199,12 +205,14 @@ ALTER TABLE "User"
 Create `User`, `PlayerProfile` (display name = username) and `PlayerSettings` together. A unique-constraint error on `usernameLower` or `email` is turned into a field error ("username taken" or "email already registered"). The database constraint is the real guard, so two simultaneous registrations can't both succeed.
 
 ### Saving a match result (one transaction, idempotent)
-The server creates the match id (UUIDv7) when the match starts. When the match ends, `MatchResultService.save(result)` runs **one** transaction:
+The server creates the match id (`crypto.randomUUID()`) when the match starts. When the match ends, `MatchResultService.save(result, startedAt, endedAt)` runs **one** transaction at `Serializable` isolation:
 
 1. `INSERT Match` with that id. If the row already exists (Prisma error `P2002`), the result was already saved: stop and report success. This makes a retry or a double trigger harmless.
-2. `INSERT MatchParticipant` for every player who was in the match, including players who disconnected and didn't return.
-3. For each participant, upsert `LevelProgress`: `matchesCompleted + 1`, `bestScore = GREATEST(bestScore, score)`, `bestStars = GREATEST(bestStars, stars)`. The upsert reads the old row first (`SELECT … FOR UPDATE`) to work out `personalBest` and the star difference.
+2. `INSERT MatchParticipant` for every player who **started** the match, including players who disconnected or left before the end.
+3. For each participant, upsert `LevelProgress`: `matchesCompleted + 1`, `bestScore = GREATEST(bestScore, score)`, `bestStars = GREATEST(bestStars, stars)`. The old row is read first, inside the same transaction, to work out `personalBest` and the star difference. A personal best needs a score above 0 and above the old best.
 4. Update each participant's `PlayerProfile` counters: `matchesPlayed + 1`, orders, `totalScore`, `bestScore`, and `totalStars` by the star difference from step 3.
+
+`Serializable` isolation means a competing write to the same rows makes the transaction fail cleanly (Prisma error `P2034`) and it is simply retried. In practice there is no competitor, because a user can be in only one room at a time.
 
 The room also keeps an in-memory `resultSaved` flag, so the normal path only tries once. If the save fails (database down), the server retries with backoff up to 5 times, and the results screen shows "result not saved yet" until it succeeds.
 
