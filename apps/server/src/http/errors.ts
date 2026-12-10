@@ -67,7 +67,9 @@ function body(error: ApiError): ApiErrorBody {
 
 function send(res: Response, error: ApiError): void {
   if (error.retryAfterMs !== undefined) {
-    res.set("Retry-After", String(Math.ceil(error.retryAfterMs / 1000)));
+    // Whole seconds, rounded up, and never below 1: zero would invite an immediate retry.
+    const seconds = Number.isFinite(error.retryAfterMs) ? Math.ceil(error.retryAfterMs / 1000) : 1;
+    res.set("Retry-After", String(Math.max(1, seconds)));
   }
   res.status(error.status).json(body(error));
 }
@@ -77,12 +79,23 @@ export function notFound(_req: Request, res: Response): void {
   send(res, new ApiError(404, "not_found"));
 }
 
-function bodyParserType(error: unknown): string | undefined {
-  if (typeof error === "object" && error !== null && "type" in error) {
-    const type = (error as { type: unknown }).type;
-    return typeof type === "string" ? type : undefined;
-  }
-  return undefined;
+interface BodyParserFailure {
+  type: string | undefined;
+  status: number | undefined;
+}
+
+/**
+ * body-parser and raw-body errors: a string `type` such as "entity.too.large", or the http-errors
+ * shape `{ status, expose: true }` (a corrupt gzip body has a status but no type).
+ */
+function asBodyParserFailure(error: unknown): BodyParserFailure | undefined {
+  if (typeof error !== "object" || error === null) return undefined;
+  const { type, status, expose } = error as { type?: unknown; status?: unknown; expose?: unknown };
+  if (typeof type !== "string" && expose !== true) return undefined;
+  return {
+    type: typeof type === "string" ? type : undefined,
+    status: typeof status === "number" ? status : undefined,
+  };
 }
 
 /** The last middleware: turns every thrown error into the shared error body. */
@@ -96,13 +109,18 @@ export function createErrorHandler(logger: Logger): ErrorRequestHandler {
       send(res, error);
       return;
     }
-    const type = bodyParserType(error);
-    if (type === "entity.too.large") {
+    const failure = asBodyParserFailure(error);
+    if (failure?.type === "entity.too.large") {
       send(res, new ApiError(413, "payload_too_large"));
       return;
     }
-    if (type === "entity.parse.failed") {
+    if (failure?.type === "entity.parse.failed") {
       send(res, new ApiError(400, "validation"));
+      return;
+    }
+    // Any other client-side body problem (unsupported charset or encoding, aborted request, ...).
+    if (failure?.status !== undefined && failure.status >= 400 && failure.status < 500) {
+      send(res, new ApiError(failure.status, "validation"));
       return;
     }
     // Method and path only: never the body, headers or query string.

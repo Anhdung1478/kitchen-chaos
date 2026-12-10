@@ -49,6 +49,29 @@ describe("createConsoleLogger", () => {
     expect(last()).toMatchObject({ msg: "circ", loop: { name: "loop", self: "[Circular]" } });
   });
 
+  it("logs an object referenced twice without a cycle in full", () => {
+    const { logger, last } = capture(true);
+    const shared = { id: 7 };
+    logger.info("twice", { a: shared, b: shared, list: [shared, shared] });
+    expect(last()).toMatchObject({
+      a: { id: 7 },
+      b: { id: 7 },
+      list: [{ id: 7 }, { id: 7 }],
+    });
+  });
+
+  it("replaces only the real cycle when a shared object is also part of one", () => {
+    const { logger, last } = capture(true);
+    const shared: Record<string, unknown> = { id: 1 };
+    const parent: Record<string, unknown> = { shared };
+    shared.parent = parent;
+    logger.info("mixed", { first: shared, second: shared });
+    expect(last()).toMatchObject({
+      first: { id: 1, parent: { shared: "[Circular]" } },
+      second: { id: 1, parent: { shared: "[Circular]" } },
+    });
+  });
+
   it("does not throw on a BigInt value", () => {
     const { logger, last } = capture(true);
     expect(() => logger.info("big", { n: 10n })).not.toThrow();

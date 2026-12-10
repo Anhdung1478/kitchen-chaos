@@ -19,14 +19,18 @@ function consoleSink(level: Level, line: string): void {
   else console.error(line);
 }
 
-/** A JSON.stringify replacer that never throws: Errors, BigInts and circular references. */
-function makeReplacer(includeStack: boolean): (key: string, value: unknown) => unknown {
-  const seen = new WeakSet<object>();
-  return (_key, value) => {
+/**
+ * A JSON.stringify replacer that never throws: Errors, BigInts and circular references. Only a real
+ * cycle (a value inside itself) becomes "[Circular]"; an object referenced twice is logged twice.
+ */
+function makeReplacer(
+  includeStack: boolean,
+): (this: unknown, key: string, value: unknown) => unknown {
+  // The objects from the root down to the one being serialised.
+  const ancestors: object[] = [];
+  return function (this: unknown, _key, value) {
     if (typeof value === "bigint") return value.toString();
     if (typeof value !== "object" || value === null) return value;
-    if (seen.has(value)) return "[Circular]";
-    seen.add(value);
     if (value instanceof Error) {
       return {
         name: value.name,
@@ -34,6 +38,10 @@ function makeReplacer(includeStack: boolean): (key: string, value: unknown) => u
         ...(includeStack && value.stack !== undefined ? { stack: value.stack } : {}),
       };
     }
+    // `this` is the object holding this value: leave the finished branches behind it.
+    while (ancestors.length > 0 && ancestors[ancestors.length - 1] !== this) ancestors.pop();
+    if (ancestors.includes(value)) return "[Circular]";
+    ancestors.push(value);
     return value;
   };
 }

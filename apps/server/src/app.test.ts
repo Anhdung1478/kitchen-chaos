@@ -26,7 +26,7 @@ afterAll(async () => {
 function postJson(path: string, text: string): Promise<Response> {
   return fetch(`${baseUrl}${path}`, {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    headers: { "content-type": "application/json", origin: baseUrl },
     body: JSON.stringify({ text }),
   });
 }

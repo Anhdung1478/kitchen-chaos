@@ -4,9 +4,10 @@ import type { Express } from "express";
 import { Server as SocketIOServer } from "socket.io";
 import * as msgpackParser from "socket.io-msgpack-parser";
 import { createApp } from "./app";
+import { startLimiterPruning } from "./auth/rateLimiter";
 import { LIMITS } from "./config/limits";
 import type { ServerDeps } from "./deps";
-import { createServices, type Services } from "./services";
+import { createServices, disposeServices, type Services } from "./services";
 
 export interface RunningServer {
   app: Express;
@@ -36,13 +37,26 @@ export async function startServer(
     serveClient: false,
   });
 
-  await new Promise<void>((resolve, reject) => {
-    httpServer.once("error", reject);
-    httpServer.listen(opts.port ?? deps.config.port, () => {
-      httpServer.off("error", reject);
-      resolve();
+  try {
+    await new Promise<void>((resolve, reject) => {
+      httpServer.once("error", reject);
+      httpServer.listen(opts.port ?? deps.config.port, () => {
+        httpServer.off("error", reject);
+        resolve();
+      });
     });
-  });
+  } catch (error) {
+    // Stop whatever the services started; the listen error is the one to report.
+    try {
+      disposeServices(services);
+    } catch {
+      // ignored on purpose
+    }
+    throw error;
+  }
+  services.disposers.push(
+    startLimiterPruning(deps.clock, services.limiters, LIMITS.limiterPruneIntervalMs),
+  );
 
   return {
     app,
@@ -54,7 +68,11 @@ export async function startServer(
       // io.close() disconnects every socket and closes the HTTP server.
       const closed = io.close();
       httpServer.closeAllConnections();
-      await closed;
+      try {
+        disposeServices(services);
+      } finally {
+        await closed;
+      }
     },
   };
 }

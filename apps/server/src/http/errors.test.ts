@@ -74,6 +74,19 @@ describe("createErrorHandler", () => {
     expect(ApiErrorSchema.safeParse(res.body).success).toBe(true);
   });
 
+  it("never sends Retry-After as zero or negative", async () => {
+    const { logger } = recordingLogger();
+    for (const ms of [0, 1, -500, 999, Number.NaN]) {
+      const error = new ApiError(429, "too_many_attempts", undefined, undefined, ms);
+      const res = await request(appThrowing(error, logger)).post("/boom");
+      expect(res.headers["retry-after"]).toBe("1");
+    }
+    const exact = new ApiError(429, "too_many_attempts", undefined, undefined, 3000);
+    expect((await request(appThrowing(exact, logger)).post("/boom")).headers["retry-after"]).toBe(
+      "3",
+    );
+  });
+
   it("hides the detail of an unexpected error and logs only method and path", async () => {
     const { logger, entries } = recordingLogger();
     const res = await request(appThrowing(new Error("secret detail"), logger))
@@ -111,6 +124,39 @@ describe("createErrorHandler", () => {
     expect(res.status).toBe(400);
     expect(res.body.error.code).toBe("validation");
     expect(ApiErrorSchema.safeParse(res.body).success).toBe(true);
+  });
+
+  it("answers another 4xx body-parser error with its status and validation, without logging it", async () => {
+    const { logger, entries } = recordingLogger();
+    const res = await request(appThrowing(new Error("unused"), logger))
+      .post("/boom")
+      .set("Content-Type", "application/json")
+      .set("Content-Encoding", "unknown-coding")
+      .send("{}");
+    expect(res.status).toBe(415);
+    expect(res.body.error.code).toBe("validation");
+    expect(ApiErrorSchema.safeParse(res.body).success).toBe(true);
+    expect(entries).toHaveLength(0);
+  });
+
+  it("answers a corrupt compressed body with 400 validation, without logging it", async () => {
+    const { logger, entries } = recordingLogger();
+    const res = await request(appThrowing(new Error("unused"), logger))
+      .post("/boom")
+      .set("Content-Type", "application/json")
+      .set("Content-Encoding", "gzip")
+      .send("{}");
+    expect(res.status).toBe(400);
+    expect(res.body.error.code).toBe("validation");
+    expect(entries).toHaveLength(0);
+  });
+
+  it("still logs a non-body-parser error that merely has a 4xx status", async () => {
+    const { logger, entries } = recordingLogger();
+    const odd = Object.assign(new Error("x"), { status: 400 });
+    const res = await request(appThrowing(odd, logger)).post("/boom");
+    expect(res.status).toBe(500);
+    expect(entries).toHaveLength(1);
   });
 
   it("notFound answers 404 not_found", async () => {
