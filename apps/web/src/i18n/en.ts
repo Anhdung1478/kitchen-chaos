@@ -342,7 +342,7 @@ export const en = {
     prepare: "Prepare (hold)",
     dash: "Dash",
     throw: "Throw",
-    openSettings: "Settings",
+    settings: "Settings",
   },
   keys: {
     space: "Space",

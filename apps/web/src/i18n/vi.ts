@@ -345,7 +345,7 @@ export const vi: Messages = {
     prepare: "Sơ chế (giữ)",
     dash: "Lướt",
     throw: "Ném",
-    openSettings: "Cài đặt",
+    settings: "Cài đặt",
   },
   keys: {
     space: "Phím cách",
