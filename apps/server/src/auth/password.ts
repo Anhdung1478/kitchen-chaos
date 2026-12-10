@@ -16,27 +16,46 @@ export interface PasswordHasher {
   dummyVerify(plain: string): Promise<void>;
 }
 
-async function safeVerify(storedHash: string, plain: string): Promise<boolean> {
-  try {
-    return await verify(storedHash, plain);
-  } catch {
-    return false;
-  }
+export interface Argon2Functions {
+  hash(plain: string, options: Options): Promise<string>;
+  verify(storedHash: string, plain: string): Promise<boolean>;
 }
 
-export function createPasswordHasher(): PasswordHasher {
+const realArgon2: Argon2Functions = { hash, verify };
+
+function isMalformedHashError(error: unknown): boolean {
+  return (
+    typeof error === "object" && error !== null && "code" in error && error.code === "InvalidArg"
+  );
+}
+
+export function createPasswordHasher(argon2: Argon2Functions = realArgon2): PasswordHasher {
   let dummyHash: Promise<string> | undefined;
   const getDummyHash = (): Promise<string> => {
-    dummyHash ??= hash(systemRandom.bytes(32).toString("base64url"), ARGON2_OPTIONS);
-    return dummyHash;
+    const pending = argon2.hash(systemRandom.bytes(32).toString("base64url"), ARGON2_OPTIONS);
+    dummyHash = pending;
+    // A failed computation must not stay cached, or later calls would never retry.
+    pending.catch(() => {
+      if (dummyHash === pending) dummyHash = undefined;
+    });
+    return pending;
+  };
+
+  const verifyStored = async (storedHash: string, plain: string): Promise<boolean> => {
+    try {
+      return await argon2.verify(storedHash, plain);
+    } catch (error) {
+      if (isMalformedHashError(error)) return false;
+      throw error;
+    }
   };
 
   return {
-    hash: (plain) => hash(plain, ARGON2_OPTIONS),
-    verify: safeVerify,
+    hash: (plain) => argon2.hash(plain, ARGON2_OPTIONS),
+    verify: verifyStored,
     async dummyVerify(plain) {
       try {
-        await safeVerify(await getDummyHash(), plain);
+        await verifyStored(await (dummyHash ?? getDummyHash()), plain);
       } catch {
         // Timing-equalisation only; never surface a failure.
       }

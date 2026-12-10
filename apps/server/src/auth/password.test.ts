@@ -42,4 +42,29 @@ describe("password hashing", () => {
     expect(results).toEqual([undefined, undefined]);
     expect(await hasher.dummyVerify("again")).toBeUndefined();
   });
+
+  it("rethrows failures that are not a malformed hash", async () => {
+    const failure = Object.assign(new Error("out of memory"), { code: "GenericFailure" });
+    const hasher = createPasswordHasher({
+      hash: () => Promise.resolve("unused"),
+      verify: () => Promise.reject(failure),
+    });
+    await expect(hasher.verify("whatever", "x")).rejects.toBe(failure);
+  });
+
+  it("retries the dummy hash after a failed computation, without throwing", async () => {
+    let hashCalls = 0;
+    const hasher = createPasswordHasher({
+      hash: () => {
+        hashCalls += 1;
+        return hashCalls === 1 ? Promise.reject(new Error("transient")) : Promise.resolve("$bad");
+      },
+      verify: () => Promise.resolve(false),
+    });
+    await expect(hasher.dummyVerify("a")).resolves.toBeUndefined();
+    await expect(hasher.dummyVerify("b")).resolves.toBeUndefined();
+    expect(hashCalls).toBe(2);
+    await hasher.dummyVerify("c");
+    expect(hashCalls).toBe(2);
+  });
 });
