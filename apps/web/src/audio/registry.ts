@@ -1,4 +1,5 @@
 import { handlingSynths } from "./synth/handling";
+import { kitchenSynths } from "./synth/kitchen";
 import type { OneShotName, OneShotSynth } from "./types";
 
 /**
@@ -7,4 +8,5 @@ import type { OneShotName, OneShotSynth } from "./types";
  */
 export const registeredOneShots = {
   ...handlingSynths,
+  ...kitchenSynths,
 } satisfies Partial<Record<OneShotName, OneShotSynth>>;
