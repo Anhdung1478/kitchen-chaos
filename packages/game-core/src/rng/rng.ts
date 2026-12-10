@@ -11,6 +11,7 @@ export function createRng(seed: number): Rng {
   };
   return {
     next,
+    /** Uniform integer in [0, n). n must be a positive integer (not checked). Exactly one draw. */
     int: (n: number): number => Math.floor(next() * n),
   };
 }

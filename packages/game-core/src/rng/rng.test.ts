@@ -79,6 +79,16 @@ describe("createRng", () => {
     expect(a.next()).toBe(b.next());
   });
 
+  it("int(1) is always 0 and still consumes one draw", () => {
+    const a = createRng(11);
+    const b = createRng(11);
+    for (let i = 0; i < 20; i++) {
+      expect(a.int(1)).toBe(0);
+      b.next();
+    }
+    expect(a.next()).toBe(b.next());
+  });
+
   it("int(n) covers [0, n) with a roughly uniform spread", () => {
     const rng = createRng(2024);
     const counts = new Array<number>(6).fill(0);

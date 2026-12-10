@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { useFixtureContent } from "../testing/content";
+import { setContentSource } from "../content";
+import { FIXTURE_CONTENT, useFixtureContent } from "../testing/content";
+import { FIXTURE_TUNING } from "../testing/fixtures";
 import { applyExpiry, applyServe, createScoreState, starsFor, tipFor } from "./scoring";
 
 useFixtureContent();
@@ -122,5 +124,36 @@ describe("starsFor with thresholds [60, 120, 180]", () => {
     [10000, 3],
   ] as const)("score %i gives %i stars", (score, stars) => {
     expect(starsFor(score, [60, 120, 180])).toBe(stars);
+  });
+});
+
+describe("scoring follows tuning, not literals", () => {
+  it("uses tips 20/15/9, combo cap 3 and expiry penalty 7 from a different tuning", () => {
+    setContentSource({
+      ...FIXTURE_CONTENT,
+      tuning: {
+        ...FIXTURE_TUNING,
+        tipHigh: 20,
+        tipMid: 15,
+        tipLow: 9,
+        maxCombo: 3,
+        expiryPenalty: 7,
+      },
+    });
+    expect(tipFor(201, 300)).toBe(20);
+    expect(tipFor(200, 300)).toBe(15);
+    expect(tipFor(100, 300)).toBe(9);
+
+    const s = createScoreState();
+    const combos = [1, 2, 3, 4].map(() => applyServe(s, true, 10, 5).combo);
+    expect(combos).toEqual([1, 2, 3, 3]);
+    expect(s.combo).toBe(3);
+
+    s.score = 30;
+    expect(applyExpiry(s)).toBe(7);
+    expect(s.score).toBe(23);
+    s.score = 5;
+    expect(applyExpiry(s)).toBe(5);
+    // useFixtureContent's beforeEach/afterEach reinstalls the fixture for every test.
   });
 });

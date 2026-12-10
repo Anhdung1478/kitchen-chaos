@@ -43,4 +43,43 @@ describe("collision world", () => {
     expect(() => setTileSolid(w, 0, -1, true)).toThrow();
     expect(Array.from(w.solid)).toEqual([0, 0, 0, 0, 0, 0]);
   });
+
+  it("isSolid fails closed for fractional, NaN and infinite coordinates", () => {
+    const w = createCollisionWorld(3, 2, () => false);
+    expect(isSolid(w, 1.5, 0)).toBe(true);
+    expect(isSolid(w, 1, 0.5)).toBe(true);
+    expect(isSolid(w, Number.NaN, 0)).toBe(true);
+    expect(isSolid(w, 0, Number.NaN)).toBe(true);
+    expect(isSolid(w, Number.POSITIVE_INFINITY, 0)).toBe(true);
+    expect(isSolid(w, 0, Number.NEGATIVE_INFINITY)).toBe(true);
+  });
+
+  it("isSolid treats negative zero as tile 0", () => {
+    const w = createCollisionWorld(3, 2, () => false);
+    expect(isSolid(w, -0, -0)).toBe(false);
+    const s = createCollisionWorld(3, 2, (x, y) => x === 0 && y === 0);
+    expect(isSolid(s, -0, -0)).toBe(true);
+  });
+
+  it("setTileSolid throws on fractional, NaN and infinite coordinates", () => {
+    const w = createCollisionWorld(3, 2, () => false);
+    expect(() => setTileSolid(w, 1.5, 0, true)).toThrow();
+    expect(() => setTileSolid(w, 0, 0.5, true)).toThrow();
+    expect(() => setTileSolid(w, Number.NaN, 0, true)).toThrow();
+    expect(() => setTileSolid(w, 0, Number.POSITIVE_INFINITY, true)).toThrow();
+    expect(Array.from(w.solid)).toEqual([0, 0, 0, 0, 0, 0]);
+  });
+
+  it.each([
+    [1.5, 2],
+    [3, 0.5],
+    [0, 2],
+    [3, 0],
+    [-1, 2],
+    [3, -2],
+    [Number.NaN, 2],
+    [3, Number.POSITIVE_INFINITY],
+  ])("createCollisionWorld throws for size %f x %f", (width, height) => {
+    expect(() => createCollisionWorld(width, height, () => false)).toThrow(/size/);
+  });
 });
