@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createRendererKit } from "../kit";
-import { contactShadowBucket, createContactShadow } from "./contact-shadow";
+import { CONTACT_SHADOW_LAYERS, contactShadowBucket, createContactShadow } from "./contact-shadow";
 
 describe("createContactShadow", () => {
   it("shares one geometry per radius bucket", () => {
@@ -44,6 +44,18 @@ describe("createContactShadow", () => {
     for (let i = 0; i < 20; i += 1) createContactShadow(kit, 0.3);
     expect(kit.materials.stats().created).toBe(materials);
     expect(kit.geometries.stats().entries).toBe(geometries);
+    kit.dispose();
+  });
+
+  it("is the documented stack of discs and is marked for the highlight to skip", () => {
+    const kit = createRendererKit();
+    const mesh = createContactShadow(kit, 0.3);
+    expect(CONTACT_SHADOW_LAYERS).toEqual([1, 0.7, 0.4]);
+    // 28 triangles of 3 vertices per disc, not indexed.
+    expect(mesh.geometry.getAttribute("position").count).toBe(
+      CONTACT_SHADOW_LAYERS.length * 28 * 3,
+    );
+    expect(mesh.userData["noOutline"]).toBe(true);
     kit.dispose();
   });
 });

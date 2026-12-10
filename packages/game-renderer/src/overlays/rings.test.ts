@@ -1,9 +1,26 @@
-import { Matrix4, OrthographicCamera, Quaternion, Scene, Vector3, type InstancedMesh } from "three";
-import { describe, expect, it } from "vitest";
+import {
+  Matrix4,
+  ShaderChunk,
+  OrthographicCamera,
+  Quaternion,
+  Scene,
+  Vector3,
+  type InstancedMesh,
+} from "three";
+import { describe, expect, it, vi } from "vitest";
+import { hostConsole } from "../host-console";
 import { createRendererKit } from "../kit";
 import { PALETTE, SLOT_COLOR_HEX } from "../style/palette";
 import { createOverlayLayer } from "./overlay-layer";
-import { RING_COLORS, RING_CAPACITY, RING_SIZE } from "./rings";
+import {
+  RING_CAPACITY,
+  RING_COLORS,
+  RING_FLASH_HZ,
+  RING_FRAGMENT,
+  RING_SIZE,
+  RING_VERTEX,
+  ringFlashWhite,
+} from "./rings";
 
 const P = { x: 1, y: 0.7, z: 2 };
 
@@ -81,7 +98,12 @@ describe("rings", () => {
       layer.setRing(`r${i}`, P, { kind: "cook", progress: i / 100 });
     }
     expect(rings.count).toBe(RING_CAPACITY);
+    const warn = vi.spyOn(hostConsole, "warn").mockImplementation(() => undefined);
     expect(() => layer.setRing("extra", P, { kind: "cook", progress: 1 })).not.toThrow();
+    layer.setRing("extra2", P, { kind: "cook", progress: 1 });
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0]?.[0]).toContain("64");
+    warn.mockRestore();
     expect(rings.count).toBe(RING_CAPACITY);
     // An existing ring still updates when the pool is full.
     layer.setRing("r3", P, { kind: "cook", progress: 0.99 });
@@ -143,5 +165,40 @@ describe("rings", () => {
     expect(kit.materials.stats().created).toBe(before);
     expect(kit.geometries.stats().entries).toBe(geometries);
     kit.dispose();
+  });
+
+  it("uploads the matrices only when a ring or the camera changed, and only the live part", () => {
+    const { kit, layer, rings } = setup();
+    const camera = gameCamera();
+    for (let i = 0; i < 3; i += 1) layer.setRing(`r${i}`, P, { kind: "cook", progress: 0.5 });
+    kit.update(1 / 60, camera);
+    const version = rings.instanceMatrix.version;
+    expect(rings.instanceMatrix.updateRanges).toEqual([{ start: 0, count: 3 * 16 }]);
+    kit.update(1 / 60, camera);
+    kit.update(1 / 60, camera);
+    expect(rings.instanceMatrix.version).toBe(version);
+    layer.setRing("r1", { x: 5, y: 1, z: 1 }, { kind: "cook", progress: 0.6 });
+    kit.update(1 / 60, camera);
+    expect(rings.instanceMatrix.version).toBe(version + 1);
+    camera.position.x += 1;
+    camera.lookAt(0, 0, 0);
+    camera.updateMatrixWorld(true);
+    kit.update(1 / 60, camera);
+    expect(rings.instanceMatrix.version).toBe(version + 2);
+    kit.dispose();
+  });
+
+  it("flashes white at 4 Hz and includes only chunks Three has", () => {
+    expect(RING_FLASH_HZ).toBe(4);
+    expect(ringFlashWhite(0)).toBe(false);
+    expect(ringFlashWhite(0.125)).toBe(true);
+    expect(ringFlashWhite(0.25)).toBe(false);
+    expect(ringFlashWhite(0.375)).toBe(true);
+    expect(RING_FRAGMENT).toContain("fract(uTime * 4.0) >= 0.5");
+    for (const source of [RING_VERTEX, RING_FRAGMENT]) {
+      for (const match of source.matchAll(/#include <(\w+)>/g)) {
+        expect(Object.keys(ShaderChunk), match[1]).toContain(match[1]);
+      }
+    }
   });
 });

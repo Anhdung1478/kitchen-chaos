@@ -1,18 +1,30 @@
 import {
   BoxGeometry,
+  CylinderGeometry,
   Group,
   InstancedMesh,
   Matrix4,
   Mesh,
   MeshBasicMaterial,
   Scene,
+  ShaderChunk,
   ShaderMaterial,
+  SkinnedMesh,
   Vector3,
   type Object3D,
 } from "three";
 import { describe, expect, it } from "vitest";
 import { createRendererKit } from "../kit";
-import { createTargetHighlight } from "./highlight";
+import { createContactShadow } from "./contact-shadow";
+import {
+  createTargetHighlight,
+  HIGHLIGHT_FRAGMENT,
+  HIGHLIGHT_PULSE_HZ,
+  HIGHLIGHT_VERTEX,
+  HIGHLIGHT_WIDTH,
+  highlightPulse,
+} from "./highlight";
+import { buildSmoothHull } from "./smooth-hull";
 
 function boxes(count: number, material = new MeshBasicMaterial()): Group {
   const group = new Group();
@@ -38,8 +50,14 @@ describe("TargetHighlight", () => {
     const shown = visible(highlight.root);
     expect(shown).toHaveLength(2);
     const sources = target.children as Mesh[];
-    expect(shown[0]?.geometry).toBe(sources[0]?.geometry);
-    expect(shown[1]?.geometry).toBe(sources[1]?.geometry);
+    for (const [i, hull] of shown.entries()) {
+      const source = sources[i]?.geometry;
+      expect(hull.geometry.getAttribute("position")).toBe(source?.getAttribute("position"));
+      expect(hull.geometry.index).toBe(source?.index);
+      expect(hull.geometry.getAttribute("aSmooth").count).toBe(
+        source?.getAttribute("position").count,
+      );
+    }
     const material = kit.materials.custom<ShaderMaterial>("overlay-hull", () => {
       throw new Error("must exist");
     });
@@ -122,7 +140,9 @@ describe("TargetHighlight", () => {
     expect(hull?.visible).toBe(true);
     expect(hull?.instanceMatrix).toBe(instanced.instanceMatrix);
     expect(hull?.count).toBe(3);
-    expect(hull?.geometry).toBe(instanced.geometry);
+    expect(hull?.geometry.getAttribute("position")).toBe(
+      instanced.geometry.getAttribute("position"),
+    );
     highlight.setTarget(null);
     expect(hull?.visible).toBe(false);
     kit.dispose();
@@ -194,5 +214,143 @@ describe("TargetHighlight", () => {
     one.dispose();
     expect(objects()).toBe(startObjects);
     kit.dispose();
+  });
+
+  it("builds each hull geometry once per source geometry and frees it with the source", () => {
+    const kit = createRendererKit();
+    const highlight = createTargetHighlight(kit);
+    const target = boxes(1);
+    highlight.setTarget(target);
+    const first = visible(highlight.root)[0]?.geometry;
+    highlight.setTarget(null);
+    highlight.setTarget(target);
+    expect(visible(highlight.root)[0]?.geometry).toBe(first);
+    let disposed = false;
+    first?.addEventListener("dispose", () => {
+      disposed = true;
+    });
+    (target.children[0] as Mesh).geometry.dispose();
+    expect(disposed).toBe(true);
+    kit.dispose();
+  });
+
+  it("skips noOutline meshes, transparent meshes that cast no shadow, and skinned meshes", () => {
+    const kit = createRendererKit();
+    const highlight = createTargetHighlight(kit);
+    const target = new Group();
+    const solid = new Mesh(new BoxGeometry(1, 1, 1), new MeshBasicMaterial());
+    const marked = new Mesh(new BoxGeometry(1, 1, 1), new MeshBasicMaterial());
+    marked.userData["noOutline"] = true;
+    const glass = new Mesh(new BoxGeometry(1, 1, 1), new MeshBasicMaterial({ transparent: true }));
+    const castingGlass = new Mesh(
+      new BoxGeometry(1, 1, 1),
+      new MeshBasicMaterial({ transparent: true }),
+    );
+    castingGlass.castShadow = true;
+    const skinned = new SkinnedMesh(new BoxGeometry(1, 1, 1), new MeshBasicMaterial());
+    target.add(solid, marked, glass, castingGlass, skinned);
+    expect(() => highlight.setTarget(target)).not.toThrow();
+    expect(visible(highlight.root)).toHaveLength(2);
+    kit.dispose();
+  });
+
+  it("never outlines a contact shadow", () => {
+    const kit = createRendererKit();
+    const highlight = createTargetHighlight(kit);
+    const target = boxes(1);
+    target.add(createContactShadow(kit, 0.3));
+    highlight.setTarget(target);
+    expect(visible(highlight.root)).toHaveLength(1);
+    kit.dispose();
+  });
+
+  it("gives hull directions without a split at box edges and outward ones on a thin rim", () => {
+    const box = new BoxGeometry(1, 1, 1);
+    const hull = buildSmoothHull(box);
+    const smooth = hull.getAttribute("aSmooth");
+    const position = box.getAttribute("position");
+    const seen = new Map<string, string>();
+    for (let i = 0; i < position.count; i += 1) {
+      const place = [position.getX(i), position.getY(i), position.getZ(i)].join();
+      const direction = [smooth.getX(i), smooth.getY(i), smooth.getZ(i)]
+        .map((v) => v.toFixed(4))
+        .join();
+      expect(seen.get(place) ?? direction).toBe(direction);
+      seen.set(place, direction);
+      expect(Math.hypot(smooth.getX(i), smooth.getY(i), smooth.getZ(i))).toBeCloseTo(1);
+      // A corner direction points away from the centre on every axis.
+      expect(smooth.getX(i) * position.getX(i)).toBeGreaterThan(0);
+    }
+    const plate = new CylinderGeometry(0.3, 0.3, 0.02, 24);
+    const plateHull = buildSmoothHull(plate);
+    const plateDirection = plateHull.getAttribute("aSmooth");
+    const plateAt = plate.getAttribute("position");
+    let rim = 0;
+    for (let i = 0; i < plateAt.count; i += 1) {
+      const radial = Math.hypot(plateAt.getX(i), plateAt.getZ(i));
+      if (radial < 0.29) continue;
+      rim += 1;
+      const outward =
+        (plateDirection.getX(i) * plateAt.getX(i) + plateDirection.getZ(i) * plateAt.getZ(i)) /
+        radial;
+      expect(outward).toBeGreaterThan(0.3);
+    }
+    expect(rim).toBeGreaterThan(24);
+  });
+
+  it("does not dispose a hull that shares the source's matrices, and stops sharing when hidden", () => {
+    const kit = createRendererKit();
+    const highlight = createTargetHighlight(kit);
+    const instanced = new InstancedMesh(new BoxGeometry(1, 1, 1), new MeshBasicMaterial(), 2);
+    highlight.setTarget(instanced);
+    const hull = highlight.root.children.find(
+      (c) => (c as InstancedMesh).isInstancedMesh,
+    ) as InstancedMesh;
+    const mine = hull.instanceMatrix;
+    expect(mine).toBe(instanced.instanceMatrix);
+    highlight.setTarget(null);
+    expect(hull.instanceMatrix).not.toBe(instanced.instanceMatrix);
+    highlight.setTarget(instanced);
+    let sourceFreed = false;
+    instanced.addEventListener("dispose", () => {
+      sourceFreed = true;
+    });
+    let sharedAtDispose: boolean | null = null;
+    hull.addEventListener("dispose", () => {
+      sharedAtDispose = hull.instanceMatrix === instanced.instanceMatrix;
+    });
+    highlight.dispose();
+    expect(sharedAtDispose).toBe(false);
+    expect(sourceFreed).toBe(false);
+    kit.dispose();
+  });
+
+  it("uses the documented width, cancels the model scale and pulses 0.85 to 1 at 2 Hz", () => {
+    const kit = createRendererKit();
+    createTargetHighlight(kit);
+    const material = kit.materials.custom<ShaderMaterial>("overlay-hull", () => {
+      throw new Error("must exist");
+    });
+    expect(HIGHLIGHT_WIDTH).toBe(0.075);
+    expect(material.uniforms["uWidth"]?.value).toBe(HIGHLIGHT_WIDTH);
+    expect(material.uniforms["uTime"]).toBe(kit.time);
+    expect(HIGHLIGHT_VERTEX).toContain("uWidth / scale");
+    expect(HIGHLIGHT_VERTEX).toContain("length(model[0].xyz)");
+    expect(HIGHLIGHT_VERTEX).toContain("aSmooth");
+    expect(HIGHLIGHT_FRAGMENT).toContain("0.925 + 0.075 * sin(6.28318530718 * 2.0 * uTime)");
+    expect(HIGHLIGHT_PULSE_HZ).toBe(2);
+    expect(highlightPulse(0)).toBeCloseTo(0.925);
+    expect(highlightPulse(0.125)).toBeCloseTo(1);
+    expect(highlightPulse(0.375)).toBeCloseTo(0.85);
+    expect(highlightPulse(0.5)).toBeCloseTo(highlightPulse(0));
+    kit.dispose();
+  });
+
+  it("includes only shader chunks Three has", () => {
+    for (const source of [HIGHLIGHT_VERTEX, HIGHLIGHT_FRAGMENT]) {
+      for (const match of source.matchAll(/#include <(\w+)>/g)) {
+        expect(Object.keys(ShaderChunk), match[1]).toContain(match[1]);
+      }
+    }
   });
 });

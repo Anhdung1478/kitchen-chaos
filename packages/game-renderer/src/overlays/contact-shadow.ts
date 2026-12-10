@@ -5,7 +5,7 @@ import type { RendererKit } from "../kit";
 const BUCKET = 0.05;
 const Y = 0.003;
 /** Stacked discs of the same translucent black: darker towards the middle, so the edge is soft, not a stain. */
-const LAYERS = [1, 0.7, 0.4] as const;
+export const CONTACT_SHADOW_LAYERS = [1, 0.7, 0.4] as const;
 
 /** The radius a request is rounded to: its geometry is shared by every shadow in the bucket. */
 export function contactShadowBucket(radius: number): number {
@@ -19,7 +19,9 @@ export function contactShadowBucket(radius: number): number {
 export function createContactShadow(kit: RendererKit, radius: number): Mesh {
   const bucket = Math.max(Math.round(radius / BUCKET), 1);
   const geometry: BufferGeometry = kit.geometries.get(`overlay:contact-shadow:${bucket}`, () => {
-    const discs = LAYERS.map((share) => new CircleGeometry(bucket * BUCKET * share, 28));
+    const discs = CONTACT_SHADOW_LAYERS.map(
+      (share) => new CircleGeometry(bucket * BUCKET * share, 28),
+    );
     const merged = mergeGeometries(discs, false);
     for (const disc of discs) disc.dispose();
     if (merged === null) throw new Error("contact shadow: the discs cannot be merged");
@@ -32,5 +34,7 @@ export function createContactShadow(kit: RendererKit, radius: number): Mesh {
   mesh.renderOrder = -1;
   mesh.castShadow = false;
   mesh.receiveShadow = false;
+  // The target highlight skips it: a floor disc is not something to outline.
+  mesh.userData["noOutline"] = true;
   return mesh;
 }

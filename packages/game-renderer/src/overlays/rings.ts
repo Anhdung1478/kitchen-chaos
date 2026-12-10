@@ -10,6 +10,7 @@ import {
   type BufferGeometry,
 } from "three";
 import type { RendererKit } from "../kit";
+import { glsl } from "./glsl";
 import { CHEF_STYLES, PALETTE, SLOT_COLOR_HEX } from "../style/palette";
 import type { Vec3Like } from "../types";
 
@@ -22,6 +23,14 @@ export interface RingState {
 
 /** Rings the pool holds. A request beyond it is ignored (see RingPool.set). */
 export const RING_CAPACITY = 64;
+/** The burn ring alternates its colour with white this many times a second. */
+export const RING_FLASH_HZ = 4;
+/** True while a flashing ring shows white at kit time `time`: the same rule as the fragment shader. */
+export function ringFlashWhite(time: number): boolean {
+  return time * RING_FLASH_HZ - Math.floor(time * RING_FLASH_HZ) >= 0.5;
+}
+/** World radius of a ring: the outer edge of the annulus. */
+export const RING_RADIUS = 0.21;
 /** World size of a ring (its full width). */
 export const RING_SIZE = 0.42;
 
@@ -40,7 +49,7 @@ export const RING_COLORS: Readonly<Record<RingKind, number>> = Object.freeze({
   burn: PALETTE.warning,
 });
 
-const VERTEX = /* glsl */ `
+export const RING_VERTEX = /* glsl */ `
 attribute float aProgress;
 attribute vec3 aColor;
 attribute float aFlash;
@@ -57,7 +66,7 @@ void main() {
 }
 `;
 
-const FRAGMENT = /* glsl */ `
+export const RING_FRAGMENT = /* glsl */ `
 uniform float uTime;
 uniform vec3 uTrack;
 uniform vec3 uRim;
@@ -76,7 +85,7 @@ void main() {
   float angle = atan(p.x, p.y);
   if (angle < 0.0) angle += TAU;
   vec3 fill = vColor;
-  if (vFlash > 0.5 && fract(uTime * 4.0) >= 0.5) fill = uWhite;
+  if (vFlash > 0.5 && fract(uTime * ${glsl(RING_FLASH_HZ)}) >= 0.5) fill = uWhite;
   vec3 colour = angle < vProgress * TAU ? fill : uTrack;
   float edge = min(0.5 - r, r - 0.3);
   colour = mix(uRim, colour, smoothstep(0.034, 0.05, edge));
@@ -90,8 +99,8 @@ function ringMaterial(kit: RendererKit): ShaderMaterial {
     "overlay-ring",
     () =>
       new ShaderMaterial({
-        vertexShader: VERTEX,
-        fragmentShader: FRAGMENT,
+        vertexShader: RING_VERTEX,
+        fragmentShader: RING_FRAGMENT,
         uniforms: {
           uTime: kit.time,
           uTrack: { value: new Color(PALETTE.ink) },
@@ -115,8 +124,9 @@ const scratchColor = new Color();
 export interface RingPool {
   readonly mesh: InstancedMesh;
   readonly count: number;
-  /** Adds or updates. A new id when the pool is full is ignored: the game never crashes for a ring. */
-  set(id: string, at: Vec3Like, state: RingState): void;
+  /** Adds or updates. A new id when the pool is full is ignored (returns false): the game never crashes for a ring. */
+  set(id: string, at: Vec3Like, state: RingState): boolean;
+  has(id: string): boolean;
   remove(id: string): void;
   clear(): void;
   /** Writes the instance matrices: position plus the camera rotation. Allocates nothing. */
@@ -148,6 +158,14 @@ export function createRingPool(kit: RendererKit): RingPool {
   const slots = new Map<string, number>();
   const ids: string[] = [];
 
+  const lastRotation = new Quaternion();
+  let dirty = true;
+  const flag = (attribute: InstancedBufferAttribute): void => {
+    attribute.clearUpdateRanges();
+    attribute.addUpdateRange(0, ids.length * attribute.itemSize);
+    attribute.needsUpdate = true;
+  };
+
   const write = (slot: number, at: Vec3Like, state: RingState): void => {
     positions[slot * 3] = at.x;
     positions[slot * 3 + 1] = at.y;
@@ -156,9 +174,10 @@ export function createRingPool(kit: RendererKit): RingPool {
     scratchColor.setHex(RING_COLORS[state.kind]);
     color.setXYZ(slot, scratchColor.r, scratchColor.g, scratchColor.b);
     flash.setX(slot, state.kind === "burn" ? 1 : 0);
-    progress.needsUpdate = true;
-    color.needsUpdate = true;
-    flash.needsUpdate = true;
+    flag(progress);
+    flag(color);
+    flag(flash);
+    dirty = true;
   };
 
   const remove = (id: string): void => {
@@ -174,13 +193,14 @@ export function createRingPool(kit: RendererKit): RingPool {
       flash.setX(slot, flash.getX(last));
       ids[slot] = lastId;
       slots.set(lastId, slot);
-      progress.needsUpdate = true;
-      color.needsUpdate = true;
-      flash.needsUpdate = true;
     }
     ids.pop();
     slots.delete(id);
     mesh.count = ids.length;
+    dirty = true;
+    flag(progress);
+    flag(color);
+    flag(flash);
   };
 
   return {
@@ -188,24 +208,31 @@ export function createRingPool(kit: RendererKit): RingPool {
     get count() {
       return ids.length;
     },
+    has: (id) => slots.has(id),
     set(id, at, state) {
       let slot = slots.get(id);
       if (slot === undefined) {
-        if (ids.length >= RING_CAPACITY) return;
+        if (ids.length >= RING_CAPACITY) return false;
         slot = ids.length;
         ids.push(id);
         slots.set(id, slot);
         mesh.count = ids.length;
       }
       write(slot, at, state);
+      return true;
     },
     remove,
     clear() {
       ids.length = 0;
       slots.clear();
       mesh.count = 0;
+      dirty = true;
     },
     update(cameraRotation) {
+      // Matrices change only when a ring or the camera rotation did: no upload otherwise.
+      if (!dirty && lastRotation.equals(cameraRotation)) return;
+      lastRotation.copy(cameraRotation);
+      dirty = false;
       for (let i = 0; i < ids.length; i += 1) {
         scratchPosition.set(
           positions[i * 3] ?? 0,
@@ -215,7 +242,7 @@ export function createRingPool(kit: RendererKit): RingPool {
         scratchMatrix.compose(scratchPosition, cameraRotation, scratchScale);
         mesh.setMatrixAt(i, scratchMatrix);
       }
-      mesh.instanceMatrix.needsUpdate = true;
+      flag(mesh.instanceMatrix);
     },
     dispose() {
       mesh.removeFromParent();

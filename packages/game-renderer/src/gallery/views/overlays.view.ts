@@ -8,33 +8,63 @@ import {
   type Object3D,
 } from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
-import type { LevelId, ModelKey, SlotIndex } from "../../keys";
+import type { IngredientLook, ModelKey, SlotIndex } from "../../keys";
 import { getModelMeta } from "../../meta";
 import { createContactShadow } from "../../overlays/contact-shadow";
 import { createTargetHighlight } from "../../overlays/highlight";
 import { createOverlayLayer } from "../../overlays/overlay-layer";
 import type { RingKind } from "../../overlays/rings";
-import { THEMES } from "../../style/palette";
+import { CHEF_STYLES, THEMES } from "../../style/palette";
 import { preset } from "./preset";
 import type { GalleryContext, GalleryPreset, GalleryView } from "./types";
 
 const VIEW = "overlays";
 const SPACING = 1.5;
 const ROW_SPACING = 2.1;
-/** The outline colour shown per theme: the weakest ones sit on the lightest floors. */
-const THEME_SLOT: Readonly<Record<LevelId, SlotIndex>> = {
-  "starter-kitchen": 3,
-  "night-market": 0,
-  "floating-restaurant": 2,
-  "test-kitchen": 1,
+
+type Scene = "rings" | "warning" | "highlight" | "models" | "shadows";
+
+/**
+ * The query has no key for "which scene", so the scene rides on `family`, the one enumerated parameter this view does
+ * not otherwise need: station = rings over stations, cookware = the warning on pots, item = the highlight on simple
+ * things, container = the highlight on real models (plate, pot, chef), chef = contact shadows.
+ */
+const SCENE_OF_FAMILY: Readonly<Partial<Record<GalleryContext["params"]["family"], Scene>>> = {
+  station: "rings",
+  cookware: "warning",
+  item: "highlight",
+  container: "models",
+  chef: "shadows",
+};
+const FAMILY_OF_SCENE: Readonly<
+  Record<Scene, "station" | "cookware" | "item" | "container" | "chef">
+> = {
+  rings: "station",
+  warning: "cookware",
+  highlight: "item",
+  models: "container",
+  shadows: "chef",
 };
 
-type Scene = "rings" | "warning" | "highlight" | "shadows";
+/**
+ * The outline colour is a player slot, picked through `looks` (the only list parameter left): raw = slot 0 (coral),
+ * chopped = 1 (sky), cooked = 2 (lime), burnt = 3 (sun).
+ */
+const LOOK_OF_SLOT: readonly IngredientLook[] = ["raw", "chopped", "cooked", "burnt"];
 
-interface Kit {
+function slotOf(ctx: GalleryContext): SlotIndex {
+  const first = ctx.params.looks === "all" ? undefined : ctx.params.looks[0];
+  const index = first === undefined ? 0 : LOOK_OF_SLOT.indexOf(first);
+  return (index < 0 ? 0 : index) as SlotIndex;
+}
+
+interface Stage {
   readonly ctx: GalleryContext;
   readonly content: Group;
-  place(key: ModelKey, x: number, z: number, y?: number): Promise<Object3D>;
+  /** Creates the model, puts it in the scene and captions it when `label` is given. */
+  place(key: ModelKey, x: number, z: number, y?: number, label?: string): Promise<Object3D>;
+  /** Adds the floor and returns its bounds. */
+  floor(width: number, depth: number): Box3;
 }
 
 function shade(object: Object3D): void {
@@ -46,47 +76,45 @@ function shade(object: Object3D): void {
   });
 }
 
-function makeKit(ctx: GalleryContext): Kit {
+function makeStage(ctx: GalleryContext): Stage {
   const content = new Group();
   ctx.scene.add(content);
   const variant = { theme: ctx.params.theme };
   return {
     ctx,
     content,
-    async place(key, x, z, y = 0) {
+    async place(key, x, z, y = 0, label) {
       const model = await ctx.kit.registry.create(key, variant);
       model.position.set(x, y, z);
       shade(model);
       content.add(model);
-      const blockout = getModelMeta(model)?.blockout === true;
-      void blockout;
+      if (label !== undefined) {
+        ctx.addLabel(label, new Vector3(x, 0, z + 0.75), {
+          blockout: getModelMeta(model)?.blockout === true,
+        });
+      }
       return model;
     },
+    floor(width, depth) {
+      const theme = THEMES[ctx.params.theme];
+      const tiles = new Group();
+      const a = new MeshStandardMaterial({ color: theme.floorA, roughness: 1 });
+      const b = new MeshStandardMaterial({ color: theme.floorB, roughness: 1 });
+      const geometry = new PlaneGeometry(1, 1);
+      for (let ix = 0; ix < Math.ceil(width); ix += 1) {
+        for (let iz = 0; iz < Math.ceil(depth); iz += 1) {
+          const tile = new Mesh(geometry, (ix + iz) % 2 === 0 ? a : b);
+          tile.rotation.x = -Math.PI / 2;
+          tile.position.set(ix - width / 2 + 0.5, 0, iz - depth / 2 + 0.5);
+          tile.receiveShadow = true;
+          tiles.add(tile);
+        }
+      }
+      ctx.scene.add(tiles);
+      tiles.updateMatrixWorld(true);
+      return new Box3().setFromObject(tiles);
+    },
   };
-}
-
-function addFloor(ctx: GalleryContext, width: number, depth: number): Mesh {
-  const theme = THEMES[ctx.params.theme];
-  const floor = new Group();
-  const a = new MeshStandardMaterial({ color: theme.floorA, roughness: 1 });
-  const b = new MeshStandardMaterial({ color: theme.floorB, roughness: 1 });
-  const geometry = new PlaneGeometry(1, 1);
-  for (let ix = 0; ix < Math.ceil(width); ix += 1) {
-    for (let iz = 0; iz < Math.ceil(depth); iz += 1) {
-      const tile = new Mesh(geometry, (ix + iz) % 2 === 0 ? a : b);
-      tile.rotation.x = -Math.PI / 2;
-      tile.position.set(ix - width / 2 + 0.5, 0, iz - depth / 2 + 0.5);
-      tile.receiveShadow = true;
-      floor.add(tile);
-    }
-  }
-  ctx.scene.add(floor);
-  // The caller needs a mesh for the bounds only.
-  const bounds = new Mesh(new PlaneGeometry(width, depth));
-  bounds.rotation.x = -Math.PI / 2;
-  bounds.visible = false;
-  ctx.scene.add(bounds);
-  return bounds;
 }
 
 function ringAnchor(model: Object3D): Vector3 {
@@ -102,8 +130,8 @@ function topOf(model: Object3D): number {
   return getModelMeta(model)?.anchors.top?.[1] ?? 0.62;
 }
 
-async function buildRings(kit: Kit): Promise<Box3> {
-  const { ctx } = kit;
+async function buildRings(stage: Stage): Promise<Box3> {
+  const { ctx } = stage;
   const overlays = createOverlayLayer(ctx.kit);
   ctx.scene.add(overlays.root);
   const rows: readonly { kind: RingKind; station: ModelKey; label: string }[] = [
@@ -113,31 +141,31 @@ async function buildRings(kit: Kit): Promise<Box3> {
     { kind: "burn", station: "station:stove", label: "burn (flashing)" },
   ];
   const fractions = [0, 0.25, 0.5, 0.75, 1];
-  addFloor(ctx, fractions.length * SPACING + 1.5, rows.length * ROW_SPACING + 1);
+  const bounds = stage.floor(fractions.length * SPACING + 1.5, rows.length * ROW_SPACING + 1);
   for (const [r, row] of rows.entries()) {
     const z = (r - (rows.length - 1) / 2) * ROW_SPACING;
     ctx.addLabel(row.label, new Vector3(-(fractions.length * SPACING) / 2 - 0.2, 0, z + 0.7));
     for (const [c, share] of fractions.entries()) {
       const x = (c - (fractions.length - 1) / 2) * SPACING;
-      const model = await kit.place(row.station, x, z);
+      const model = await stage.place(row.station, x, z, 0, `${Math.round(share * 100)}%`);
       overlays.setRing(`${r}-${c}`, ringAnchor(model), { kind: row.kind, progress: share });
-      ctx.addLabel(`${Math.round(share * 100)}%`, new Vector3(x, 0, z + 0.7));
     }
   }
   ctx.scene.updateMatrixWorld(true);
-  return new Box3().setFromObject(kit.content).expandByPoint(new Vector3(0, 1.8, 0));
+  return bounds
+    .union(new Box3().setFromObject(stage.content))
+    .expandByPoint(new Vector3(0, 1.8, 0));
 }
 
-async function buildWarning(kit: Kit): Promise<Box3> {
-  const { ctx } = kit;
+async function buildWarning(stage: Stage): Promise<Box3> {
+  const { ctx } = stage;
   const overlays = createOverlayLayer(ctx.kit);
   ctx.scene.add(overlays.root);
-  addFloor(ctx, 7, 4);
-  const stoves = [-1.6, 0, 1.6];
-  for (const [i, x] of stoves.entries()) {
-    const stove = await kit.place("station:stove", x, 0);
-    const pot = await kit.place("cookware:pot", x, 0, topOf(stove));
-    void pot;
+  const bounds = stage.floor(7, 4);
+  const captions = ["cooking", "burn ring and badge", "badge only"];
+  for (const [i, x] of [-1.6, 0, 1.6].entries()) {
+    const stove = await stage.place("station:stove", x, 0, 0, captions[i]);
+    await stage.place("cookware:pot", x, 0, topOf(stove));
     const at = ringAnchor(stove);
     if (i === 0) overlays.setRing("a", at, { kind: "cook", progress: 0.6 });
     if (i === 1) {
@@ -146,16 +174,15 @@ async function buildWarning(kit: Kit): Promise<Box3> {
     }
     if (i === 2) overlays.setWarning("c", at);
   }
-  ctx.addLabel("cooking", new Vector3(-1.6, 0, 0.75));
-  ctx.addLabel("burn ring and badge", new Vector3(0, 0, 0.75));
-  ctx.addLabel("badge only", new Vector3(1.6, 0, 0.75));
   ctx.scene.updateMatrixWorld(true);
-  return new Box3().setFromObject(kit.content).expandByPoint(new Vector3(0, 2.1, 0));
+  return bounds
+    .union(new Box3().setFromObject(stage.content))
+    .expandByPoint(new Vector3(0, 2.1, 0));
 }
 
 function tallObject(): Group {
   const group = new Group();
-  const material = new MeshStandardMaterial({ color: 0x8a5bd6, roughness: 0.8 });
+  const material = new MeshStandardMaterial({ color: CHEF_STYLES.taro.uniform, roughness: 0.8 });
   const body = new Mesh(new RoundedBoxGeometry(0.5, 1.2, 0.5, 2, 0.05), material);
   body.position.y = 0.6;
   const cap = new Mesh(new RoundedBoxGeometry(0.7, 0.2, 0.7, 2, 0.05), material);
@@ -165,39 +192,48 @@ function tallObject(): Group {
   return group;
 }
 
-async function buildHighlight(kit: Kit): Promise<Box3> {
-  const { ctx } = kit;
-  const slot = THEME_SLOT[ctx.params.theme];
-  addFloor(ctx, 8, 4);
-  const targets: Object3D[] = [];
-  const counter = await kit.place("station:counter", -2.6, 0);
-  targets.push(counter);
-  const board = await kit.place("station:board", -1.2, 0);
-  void board;
-  const carrotOnCounter = await kit.place("ingredient:carrot:raw", 0.2, 0, topOf(counter));
-  const carrot = await kit.place("ingredient:carrot:raw", 1.4, 0.5);
-  targets.push(carrot);
-  void carrotOnCounter;
-  const tall = tallObject();
-  tall.position.set(2.8, 0, 0);
-  kit.content.add(tall);
-  targets.push(tall);
+function highlightAll(ctx: GalleryContext, targets: readonly Object3D[]): void {
+  const slot = slotOf(ctx);
   for (const target of targets) {
     const highlight = createTargetHighlight(ctx.kit);
     highlight.setSlot(slot);
     ctx.scene.add(highlight.root);
     highlight.setTarget(target);
   }
-  ctx.addLabel("station", new Vector3(-2.6, 0, 0.75));
-  ctx.addLabel("item", new Vector3(1.4, 0, 0.8));
-  ctx.addLabel("tall object", new Vector3(2.8, 0, 0.75));
-  ctx.scene.updateMatrixWorld(true);
-  return new Box3().setFromObject(kit.content);
 }
 
-async function buildShadows(kit: Kit): Promise<Box3> {
-  const { ctx } = kit;
-  addFloor(ctx, 7, 3.5);
+async function buildHighlight(stage: Stage): Promise<Box3> {
+  const { ctx } = stage;
+  const bounds = stage.floor(8, 4);
+  const counter = await stage.place("station:counter", -2.6, 0, 0, "station");
+  await stage.place("station:board", -1.2, 0);
+  await stage.place("ingredient:carrot:raw", 0.2, 0, topOf(counter));
+  const carrot = await stage.place("ingredient:carrot:raw", 1.4, 0.5, 0, "item");
+  const tall = tallObject();
+  tall.position.set(2.8, 0, 0);
+  stage.content.add(tall);
+  ctx.addLabel("tall object", new Vector3(2.8, 0, 0.75));
+  highlightAll(ctx, [counter, carrot, tall]);
+  ctx.scene.updateMatrixWorld(true);
+  return bounds.union(new Box3().setFromObject(stage.content));
+}
+
+/** The real models a player aims at: a flat plate, a pot with a lid-less opening, a chef. */
+async function buildModels(stage: Stage): Promise<Box3> {
+  const { ctx } = stage;
+  const bounds = stage.floor(7, 3.5);
+  const plate = await stage.place("container:plate", -2, 0, 0, "plate");
+  const pot = await stage.place("cookware:pot", -0.5, 0, 0, "pot");
+  const chef = await stage.place("chef:tomato", 1, 0, 0, "chef");
+  const board = await stage.place("station:board", 2.5, 0, 0, "board");
+  highlightAll(ctx, [plate, pot, chef, board]);
+  ctx.scene.updateMatrixWorld(true);
+  return bounds.union(new Box3().setFromObject(stage.content));
+}
+
+async function buildShadows(stage: Stage): Promise<Box3> {
+  const { ctx } = stage;
+  const bounds = stage.floor(7, 3.5);
   const items: readonly { key: ModelKey; radius: number; x: number }[] = [
     { key: "ingredient:carrot:raw", radius: 0.16, x: -2.2 },
     { key: "container:plate", radius: 0.3, x: -0.7 },
@@ -205,53 +241,50 @@ async function buildShadows(kit: Kit): Promise<Box3> {
     { key: "chef:tomato", radius: 0.38, x: 2.5 },
   ];
   for (const item of items) {
-    await kit.place(item.key, item.x, 0);
+    await stage.place(item.key, item.x, 0, 0, `radius ${item.radius}`);
     const shadow = createContactShadow(ctx.kit, item.radius);
     shadow.position.x = item.x;
-    kit.content.add(shadow);
-    ctx.addLabel(`radius ${item.radius}`, new Vector3(item.x, 0, 0.8));
+    stage.content.add(shadow);
   }
   ctx.scene.updateMatrixWorld(true);
-  return new Box3().setFromObject(kit.content);
+  return bounds.union(new Box3().setFromObject(stage.content));
 }
 
-const BUILDERS: Readonly<Record<Scene, (kit: Kit) => Promise<Box3>>> = {
+const BUILDERS: Readonly<Record<Scene, (stage: Stage) => Promise<Box3>>> = {
   rings: buildRings,
   warning: buildWarning,
   highlight: buildHighlight,
+  models: buildModels,
   shadows: buildShadows,
 };
 
-/**
- * The query has no key for "which scene", so the scene rides on `family`, the one enumerated parameter this view
- * does not otherwise need: station = rings over stations, cookware = the warning on pots, item = the highlight,
- * chef = contact shadows under things that stand on the floor.
- */
-const SCENE_OF_FAMILY: Readonly<Partial<Record<GalleryContext["params"]["family"], Scene>>> = {
-  station: "rings",
-  cookware: "warning",
-  item: "highlight",
-  chef: "shadows",
-};
-
-function sceneOf(ctx: GalleryContext): Scene {
-  return SCENE_OF_FAMILY[ctx.params.family] ?? "rings";
-}
-
 async function build(ctx: GalleryContext): Promise<Box3> {
-  const kit = makeKit(ctx);
-  return BUILDERS[sceneOf(ctx)](kit);
+  const scene = SCENE_OF_FAMILY[ctx.params.family] ?? "rings";
+  return BUILDERS[scene](makeStage(ctx));
 }
-
-const FAMILY_OF_SCENE: Readonly<Record<Scene, "station" | "cookware" | "item" | "chef">> = {
-  rings: "station",
-  warning: "cookware",
-  highlight: "item",
-  shadows: "chef",
-};
 
 const p = (name: string, scene: Scene, params: Parameters<typeof preset>[2]): GalleryPreset =>
   preset(VIEW, name, { px: 50, ...params, family: FAMILY_OF_SCENE[scene] });
+
+const THEME_SHORT = {
+  "starter-kitchen": "starter",
+  "night-market": "night",
+  "floating-restaurant": "floating",
+} as const;
+const SLOT_NAME = ["coral", "sky", "lime", "sun"] as const;
+
+/** Every slot colour on every theme the outline is judged on. */
+const HIGHLIGHT_PRESETS: readonly GalleryPreset[] = (
+  Object.keys(THEME_SHORT) as (keyof typeof THEME_SHORT)[]
+).flatMap((theme) =>
+  SLOT_NAME.map((slot, index) =>
+    p(`overlays-highlight-${THEME_SHORT[theme]}-${slot}`, "highlight", {
+      t: 0.3,
+      theme,
+      looks: [LOOK_OF_SLOT[index] as IngredientLook],
+    }),
+  ),
+);
 
 export const view: GalleryView = {
   name: VIEW,
@@ -262,10 +295,11 @@ export const view: GalleryView = {
     p("overlays-warning-a", "warning", { t: 0.25, px: 90 }),
     p("overlays-warning-b", "warning", { t: 0.42, px: 90 }),
     p("overlays-warning-night", "warning", { t: 0.42, px: 90, theme: "night-market" }),
-    p("overlays-highlight", "highlight", { t: 0.3 }),
-    p("overlays-highlight-night", "highlight", { t: 0.3, theme: "night-market" }),
-    p("overlays-highlight-floating", "highlight", { t: 0.3, theme: "floating-restaurant" }),
-    p("overlays-highlight-close", "highlight", { t: 0.3, px: 120 }),
+    ...HIGHLIGHT_PRESETS,
+    p("overlays-highlight-close", "highlight", { t: 0.3, px: 120, looks: ["burnt"] }),
+    p("overlays-models-starter", "models", { t: 0.3, looks: ["burnt"] }),
+    p("overlays-models-close", "models", { t: 0.3, px: 120, looks: ["burnt"] }),
+    p("overlays-models-night", "models", { t: 0.3, theme: "night-market" }),
     p("overlays-shadows", "shadows", { t: 0.3 }),
     p("overlays-shadows-close", "shadows", { t: 0.3, px: 120 }),
     p("overlays-shadows-night", "shadows", { t: 0.3, theme: "night-market" }),

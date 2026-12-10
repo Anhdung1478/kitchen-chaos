@@ -3,11 +3,16 @@ import {
   BufferGeometry,
   Color,
   Group,
+  InstancedBufferAttribute,
   InstancedMesh,
   Mesh,
   ShaderMaterial,
+  type Material,
   type Object3D,
+  type SkinnedMesh,
 } from "three";
+import { glsl } from "./glsl";
+import { buildSmoothHull } from "./smooth-hull";
 import type { RendererKit } from "../kit";
 import type { SlotIndex } from "../keys";
 import { SLOT_COLOR_HEX } from "../style/palette";
@@ -19,6 +24,14 @@ export interface TargetHighlight {
    * Outlines every visible mesh under `target` (the target itself included, instanced meshes too), following it
    * as it moves. The target's own materials are never touched. A target that was in a scene when it was set and is
    * taken out of it is released on the next update; one that never had a parent (a station proxy) is followed as is.
+   *
+   * Which meshes get an outline: every visible `Mesh` and `InstancedMesh` under the target except
+   * - a mesh whose `userData.noOutline` is true (contact shadows are marked this way),
+   * - a transparent mesh that does not cast shadows (liquids, glass, shadow discs: nothing solid to outline),
+   * - a `SkinnedMesh`: its hull would show the bind pose. The chefs are rigid parts under bone Object3Ds, not
+   *   skinned, so they are outlined and follow their animation.
+   * Outline directions come from welded, area-weighted normals computed once per source geometry (cached; the cache
+   * entry is freed when the source geometry is disposed), so hard-edged boxes and thin plates outline cleanly.
    */
   setTarget(target: Object3D | null): void;
   /** Outline colour: the local player's slot colour. */
@@ -27,7 +40,17 @@ export interface TargetHighlight {
 }
 
 /** World width of the outline, whatever the scale of the model. */
-export const HIGHLIGHT_WIDTH = 0.05;
+export const HIGHLIGHT_WIDTH = 0.075;
+export const HIGHLIGHT_PULSE_HZ = 2;
+export const HIGHLIGHT_PULSE_MIN = 0.85;
+export const HIGHLIGHT_PULSE_MAX = 1;
+
+/** The brightness factor of the outline at kit time `time`: the same formula as the fragment shader. */
+export function highlightPulse(time: number): number {
+  const mid = (HIGHLIGHT_PULSE_MAX + HIGHLIGHT_PULSE_MIN) / 2;
+  const half = (HIGHLIGHT_PULSE_MAX - HIGHLIGHT_PULSE_MIN) / 2;
+  return mid + half * Math.sin(2 * Math.PI * HIGHLIGHT_PULSE_HZ * time);
+}
 const SLOT_ORDER = [
   SLOT_COLOR_HEX.coral,
   SLOT_COLOR_HEX.sky,
@@ -35,7 +58,8 @@ const SLOT_ORDER = [
   SLOT_COLOR_HEX.sun,
 ] as const;
 
-const VERTEX = /* glsl */ `
+export const HIGHLIGHT_VERTEX = /* glsl */ `
+attribute vec3 aSmooth;
 uniform float uWidth;
 void main() {
   mat4 model = modelMatrix;
@@ -43,16 +67,16 @@ void main() {
   model = model * instanceMatrix;
   #endif
   float scale = max(length(model[0].xyz), 1e-5);
-  vec3 grown = position + normal * (uWidth / scale);
+  vec3 grown = position + aSmooth * (uWidth / scale);
   gl_Position = projectionMatrix * viewMatrix * model * vec4(grown, 1.0);
 }
 `;
 
-const FRAGMENT = /* glsl */ `
+export const HIGHLIGHT_FRAGMENT = /* glsl */ `
 uniform vec3 uColor;
 uniform float uTime;
 void main() {
-  float pulse = 0.925 + 0.075 * sin(6.28318530718 * 2.0 * uTime);
+  float pulse = ${glsl((HIGHLIGHT_PULSE_MAX + HIGHLIGHT_PULSE_MIN) / 2)} + ${glsl((HIGHLIGHT_PULSE_MAX - HIGHLIGHT_PULSE_MIN) / 2)} * sin(6.28318530718 * ${glsl(HIGHLIGHT_PULSE_HZ)} * uTime);
   gl_FragColor = vec4(uColor * pulse, 1.0);
   #include <colorspace_fragment>
 }
@@ -63,8 +87,8 @@ function hullMaterial(kit: RendererKit): ShaderMaterial {
     "overlay-hull",
     () =>
       new ShaderMaterial({
-        vertexShader: VERTEX,
-        fragmentShader: FRAGMENT,
+        vertexShader: HIGHLIGHT_VERTEX,
+        fragmentShader: HIGHLIGHT_FRAGMENT,
         uniforms: {
           uWidth: { value: HIGHLIGHT_WIDTH },
           uColor: { value: new Color(SLOT_ORDER[0]) },
@@ -90,8 +114,29 @@ export function createTargetHighlight(kit: RendererKit): TargetHighlight {
   let wasAttached = false;
   const found: Mesh[] = [];
   const collect = (object: Object3D): void => {
-    if ((object as Mesh).isMesh === true) found.push(object as Mesh);
+    const mesh = object as Mesh;
+    if (mesh.isMesh !== true || !isOutlined(mesh)) return;
+    found.push(mesh);
   };
+
+  // Hull geometry per source geometry; freed with the source.
+  const smooth = new WeakMap<BufferGeometry, BufferGeometry>();
+  const onSourceDispose = (event: { readonly target: unknown }): void => {
+    const source = event.target as BufferGeometry;
+    smooth.get(source)?.dispose();
+    smooth.delete(source);
+  };
+  const hullGeometryOf = (source: BufferGeometry): BufferGeometry => {
+    let hull = smooth.get(source);
+    if (hull === undefined) {
+      hull = buildSmoothHull(source);
+      smooth.set(source, hull);
+      source.addEventListener("dispose", onSourceDispose);
+    }
+    return hull;
+  };
+  // An instanced hull's own matrices, swapped back whenever it stops sharing the source's.
+  const ownMatrices = new WeakMap<InstancedMesh, InstancedBufferAttribute>();
 
   const hide = (hulls: readonly Mesh[], from: number): void => {
     for (let i = from; i < hulls.length; i += 1) {
@@ -99,6 +144,8 @@ export function createTargetHighlight(kit: RendererKit): TargetHighlight {
       if (hull === undefined || !hull.visible) continue;
       hull.visible = false;
       hull.geometry = idle;
+      const own = ownMatrices.get(hull as InstancedMesh);
+      if (own !== undefined) (hull as InstancedMesh).instanceMatrix = own;
     }
   };
 
@@ -119,6 +166,7 @@ export function createTargetHighlight(kit: RendererKit): TargetHighlight {
           made = new InstancedMesh(idle, material, 1);
           made.matrixAutoUpdate = false;
           made.frustumCulled = false;
+          ownMatrices.set(made, made.instanceMatrix);
           instancedHulls.push(made);
           root.add(made);
         }
@@ -140,7 +188,7 @@ export function createTargetHighlight(kit: RendererKit): TargetHighlight {
         hull = made;
       }
       hull.visible = true;
-      hull.geometry = source.geometry;
+      hull.geometry = hullGeometryOf(source.geometry);
       hull.matrix.copy(source.matrixWorld);
       hull.matrixWorld.copy(source.matrixWorld);
     }
@@ -164,7 +212,12 @@ export function createTargetHighlight(kit: RendererKit): TargetHighlight {
     release();
     target = null;
     found.length = 0;
-    for (const hull of instancedHulls) hull.dispose();
+    for (const hull of instancedHulls) {
+      // Never dispose while sharing the source's matrices: that would free the source's buffer.
+      const own = ownMatrices.get(hull);
+      if (own !== undefined) hull.instanceMatrix = own;
+      hull.dispose();
+    }
     instancedHulls.length = 0;
     meshHulls.length = 0;
     root.removeFromParent();
@@ -184,4 +237,16 @@ export function createTargetHighlight(kit: RendererKit): TargetHighlight {
     },
     dispose,
   };
+}
+
+function isTransparent(material: Material | readonly Material[]): boolean {
+  return Array.isArray(material)
+    ? material.every((m: Material) => m.transparent)
+    : (material as Material).transparent;
+}
+
+function isOutlined(mesh: Mesh): boolean {
+  if ((mesh as SkinnedMesh).isSkinnedMesh === true) return false;
+  if (mesh.userData["noOutline"] === true) return false;
+  return mesh.castShadow || !isTransparent(mesh.material);
 }

@@ -1,8 +1,16 @@
 import { Matrix4, Mesh, OrthographicCamera, Quaternion, Vector3, type InstancedMesh } from "three";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { hostConsole } from "../host-console";
 import { createRendererKit } from "../kit";
 import { createOverlayLayer } from "./overlay-layer";
-import { WARNING_CAPACITY } from "./warning";
+import { RING_CAPACITY, RING_RADIUS } from "./rings";
+import {
+  WARNING_CAPACITY,
+  WARNING_RADIUS,
+  WARNING_RENDER_ORDER,
+  WARNING_RING_OFFSET,
+  warningScale,
+} from "./warning";
 
 const P = { x: 0, y: 0.7, z: 0 };
 
@@ -78,7 +86,10 @@ describe("OverlayLayer", () => {
     layer.setWarning("x", { x: 1, y: 0.7, z: 0 });
     stepTo(1 / 60);
     expect(warnings.count).toBe(1);
+    const warn = vi.spyOn(hostConsole, "warn").mockImplementation(() => undefined);
     for (let i = 0; i < WARNING_CAPACITY + 5; i += 1) layer.setWarning(`w${i}`, P);
+    expect(warn).toHaveBeenCalledTimes(1);
+    warn.mockRestore();
     expect(warnings.count).toBe(WARNING_CAPACITY);
     layer.setWarning("x", null);
     expect(warnings.count).toBe(WARNING_CAPACITY - 1);
@@ -115,5 +126,63 @@ describe("OverlayLayer", () => {
     layer.dispose();
     expect(() => kit.update(1 / 60, camera())).not.toThrow();
     expect(() => kit.dispose()).not.toThrow();
+  });
+
+  it("reports counts and capacities", () => {
+    const { kit, layer } = setup();
+    expect(layer.capacity).toEqual({ rings: RING_CAPACITY, warnings: WARNING_CAPACITY });
+    layer.setRing("a", P, { kind: "chop", progress: 0.1 });
+    layer.setWarning("a", P);
+    layer.setWarning("b", P);
+    expect(layer.count).toEqual({ rings: 1, warnings: 2 });
+    kit.dispose();
+  });
+
+  it("lifts a badge clear of the ring of the same id, along the camera's up, at every bob phase", () => {
+    const { kit, layer, decompose } = setup();
+    const cam = camera();
+    const up = new Vector3(0, 1, 0).applyQuaternion(cam.quaternion);
+    layer.setRing("x", P, { kind: "burn", progress: 0.5 });
+    layer.setWarning("x", P);
+    let nearest = Infinity;
+    for (let i = 0; i < 120; i += 1) {
+      kit.update(1 / 60, cam);
+      const delta = decompose().position.sub(new Vector3(P.x, P.y, P.z));
+      expect(
+        delta
+          .clone()
+          .sub(up.clone().multiplyScalar(delta.dot(up)))
+          .length(),
+      ).toBeLessThan(1e-5);
+      nearest = Math.min(nearest, delta.dot(up));
+    }
+    expect(nearest).toBeGreaterThanOrEqual(RING_RADIUS + WARNING_RADIUS + 0.03 - 1e-6);
+    expect(WARNING_RING_OFFSET).toBeGreaterThan(RING_RADIUS + WARNING_RADIUS);
+    // Removing the ring puts the badge back on its own lift.
+    layer.setRing("x", null);
+    kit.update(1 / 60, cam);
+    expect(decompose().position.y).toBeCloseTo(P.y + 0.42, 1);
+    kit.dispose();
+  });
+
+  it("draws the badge after the rings", () => {
+    const { kit, layer, warnings } = setup();
+    const rings = layer.root.getObjectByName("overlay-rings");
+    expect(WARNING_RENDER_ORDER).toBeGreaterThan(rings?.renderOrder ?? Infinity);
+    expect(warnings.renderOrder).toBe(WARNING_RENDER_ORDER);
+    kit.dispose();
+  });
+
+  it("keeps the pop-in exact after hours of play", () => {
+    const { kit, layer, warnings } = setup();
+    kit.time.value = 3 * 3600 + 0.123;
+    layer.setWarning("x", P);
+    const cam = camera();
+    kit.update(0.06, cam);
+    const m = new Matrix4();
+    warnings.getMatrixAt(0, m);
+    const scale = new Vector3().fromArray(m.elements, 0).length();
+    expect(scale).toBeCloseTo(warningScale(0.06), 4);
+    kit.dispose();
   });
 });
