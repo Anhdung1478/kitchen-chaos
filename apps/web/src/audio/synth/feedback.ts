@@ -17,8 +17,6 @@ import {
  */
 /** serve: at the start the ding (1), its two partials (0.3 + 0.12) and the click (0.1) overlap: 1.52; x 0.657 = 0.9986. */
 const SERVE_MIX = 0.657;
-/** success: at 90 ms two notes (each triangle 1 + octave sine 0.3 = 1.3) overlap, at 0.7: 2 x 1.3 x 0.7 = 1.82; x 0.549 = 0.9992. */
-const SUCCESS_MIX = 0.549;
 /** countdownGo: the sine (1), the triangle (0.5) and the G6 (0.3) sound together: 1.8 x 0.8 = 1.44; x 0.694 = 0.9994. */
 const COUNTDOWN_GO_MIX = 0.694;
 
@@ -58,17 +56,21 @@ const serve: OneShotSynth = (v, p) => {
   });
 };
 
-/** The success arpeggio: note start (s), length (ms) and frequency. */
+/**
+ * The success arpeggio: note start (s), length (ms) and frequency. The plan's 120 ms notes are shortened
+ * to 88 ms (3 ms attack + 85 ms decay) so that they do not overlap at the 90 ms spacing: the notes then
+ * never sound together, the summed peak is 1.3 x 0.7 = 0.91 and no mix factor is needed.
+ */
 const SUCCESS_NOTES = [
-  { f: 523, at: 0, ms: 120 },
-  { f: 659, at: 0.09, ms: 120 },
-  { f: 784, at: 0.18, ms: 120 },
+  { f: 523, at: 0, ms: 88 },
+  { f: 659, at: 0.09, ms: 88 },
+  { f: 784, at: 0.18, ms: 88 },
   { f: 1047, at: 0.27, ms: 420 },
 ] as const;
 
 /** A C major arpeggio, each note a triangle with a sine an octave up at 0.3; `pitch` 1.122 lifts it to D major. */
 const success: OneShotSynth = (v, p) => {
-  const peak = p.gain * SUCCESS_MIX;
+  const peak = p.gain;
   for (const { f, at, ms } of SUCCESS_NOTES) {
     const note = { at, attackMs: 3, decayMs: ms - 3 };
     tone(v, {

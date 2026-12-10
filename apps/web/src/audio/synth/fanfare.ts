@@ -10,19 +10,26 @@ import { BRIGHT_LOWPASS_HZ, midiToHz, STOP_TAIL_S, tone } from "./primitives";
  */
 /** fanfare1: under the held E5 the triangle (1), its octave sine (0.25) and the C4 and E4 pad (2 x 0.2) sound together: 1.65 x 0.75 = 1.2375; x 0.808 = 0.9999. */
 const FANFARE1_MIX = 0.808;
-/** fanfare2: under the held C6 the triangle (1), its octave sine (0.25) and the C4 E4 G4 pad (3 x 0.2) sound together: 1.85 x 0.8 = 1.48; x 0.675 = 0.999. */
-const FANFARE2_MIX = 0.675;
 /**
- * fanfare3: at 960 ms the chord (4 x 0.6 = 2.4), the shimmer (2 x (0.15 + 0.075 tremolo depth) = 0.45),
- * the first bell's ding and partial (0.5 + 0.15), the second bell (0.5 + 0.15 + 0.06) and the third bell
- * (0.5 + 0.15 + 0.06) overlap: 4.92 x 0.85 = 4.182; x 0.239 = 0.9995.
+ * fanfare2: under the held C6 the triangle (1), its octave sine (0.25) and the C4 E4 G4 pad (3 x 0.15)
+ * sound together: 1.7 x 0.8 = 1.36; x 0.735 = 0.9996. (The pad is 0.15 per note, not 0.2, so that
+ * fanfare2 stays within 1 dB of fanfare1's loudest layer: at 0.2 the factor is 0.675 and it is 1.0004 dB down.)
  */
-const FANFARE3_MIX = 0.239;
+const FANFARE2_MIX = 0.735;
+/**
+ * fanfare3 (a deliberate departure from the plan's balance, which made the big fanfare the quietest:
+ * chord 0.2 per note not 0.6, shimmer 0.10 with tremolo depth 0.05, bells at 0.35 that do not overlap,
+ * run notes that do not overlap): at 560 ms the chord (4 x 0.2 = 0.8), the shimmer (2 x (0.10 + 0.05
+ * tremolo depth) = 0.30) and the first bell (0.35 + 0.105 + 0.042 = 0.497) sound together: 1.597 x 0.85
+ * = 1.357; x 0.736 = 0.9989 (0.737 gives 1.0004). The run notes (1.25 x 0.85 = 1.0625) fit as well.
+ */
+const FANFARE3_MIX = 0.736;
 
 /** The sine an octave above each fanfare note, relative to the triangle. */
 const OCTAVE = 0.25;
 /** Pad and chord sines are this loud relative to the notes. */
 const PAD = 0.2;
+const FANFARE2_PAD = 0.15;
 
 /** One fanfare note: triangle at `hz` plus a sine an octave up, `at` s after the start, `ms` long. */
 export interface FanfareNote {
@@ -90,8 +97,8 @@ const fanfare1: OneShotSynth = (v, p) => {
 };
 
 /**
- * Two stars: the same rising notes continued with G5 and C6 over a C major pad. E5 is 160 ms here (as
- * the other notes of the run) because the next note enters at 500 ms.
+ * Two stars: the same rising notes continued with G5 and C6 over a C major pad. E5 is 155 ms here
+ * because the next note enters at 500 ms and must not touch it.
  */
 const fanfare2: OneShotSynth = (v, p) => {
   const peak = p.gain * FANFARE2_MIX;
@@ -100,43 +107,53 @@ const fanfare2: OneShotSynth = (v, p) => {
     [
       { hz: 392, at: 0, ms: 160 },
       { hz: 523, at: 0.17, ms: 160 },
-      { hz: 659, at: 0.34, ms: 160 },
+      { hz: 659, at: 0.34, ms: 155 },
       { hz: 784, at: 0.5, ms: 160 },
       { hz: 1047, at: 0.67, ms: 700 },
     ],
     peak,
     p.pitch,
   );
-  playHeld(v, "sine", [C4, E4, G4], 0.67, 700, peak * PAD, p.pitch);
+  playHeld(v, "sine", [C4, E4, G4], 0.67, 700, peak * FANFARE2_PAD, p.pitch);
 };
 
 const RUN = [
-  { hz: 523, at: 0, ms: 130 },
-  { hz: 659, at: 0.12, ms: 130 },
-  { hz: 784, at: 0.24, ms: 130 },
-  { hz: 1047, at: 0.36, ms: 130 },
+  { hz: 523, at: 0, ms: 115 },
+  { hz: 659, at: 0.12, ms: 115 },
+  { hz: 784, at: 0.24, ms: 115 },
+  { hz: 1047, at: 0.36, ms: 115 },
 ] as const satisfies readonly FanfareNote[];
 
 const CHORD = [523, 659, 784, 1047] as const;
+const CHORD_PEAK = 0.2;
 const CHORD_AT = 0.52;
-const CHORD_MS = 1100;
-const SHIMMER_PEAK = 0.15;
+const CHORD_MS = 1200;
+const SHIMMER_PEAK = 0.1;
 const SHIMMER_RATE_HZ = 7;
-const SHIMMER_DEPTH = 0.5;
-const BELL_AT = [0.56, 0.76, 0.96] as const;
-/** The serve ding's partials: frequency, relative peak, decay ms (the decays stretched by 1.2 so that the last bell ends the fanfare at about 1.8 s). */
+const SHIMMER_DEPTH = 0.5; // of the shimmer peak: 0.05
+/**
+ * The serve ding's partials: frequency (x1.5), relative peak and decay as a fraction of the bell's main
+ * decay (serve: 700, 400 and 250 ms). Each bell has its own main decay so that no two bells overlap.
+ */
 const BELL_PARTIALS = [
-  [1047 * 1.5, 1, 840],
-  [2093 * 1.5, 0.3, 480],
-  [3136 * 1.5, 0.12, 300],
+  [1047 * 1.5, 1, 1],
+  [2093 * 1.5, 0.3, 4 / 7],
+  [3136 * 1.5, 0.12, 2.5 / 7],
 ] as const;
-const BELL_PEAK = 0.5;
+/** Bell start (s) and main decay (ms): 190, 120 and 75 ms, so each ends before the next starts. */
+const BELLS = [
+  [0.56, 190],
+  [0.76, 120],
+  [0.96, 75],
+] as const;
+const BELL_PEAK = 0.35;
 
 /**
- * Two sines with a 7 Hz amplitude tremolo of depth 0.5. The LFO (oscillator, then a scaling gain that
- * follows the shimmer's own envelope) feeds the gain param of each partial's layer, so the layer's
- * gain is its envelope times (1 + 0.5 sin): the tremolo fades with the shimmer and its depth counts
- * in the summed peak (0.15 + 0.075 per partial).
+ * Two sines with a 7 Hz amplitude tremolo. The LFO (oscillator, then a scaling gain with its own
+ * envelope, 0.5 of the shimmer's peak) feeds the gain param of each partial's layer: the layer's gain is
+ * its envelope plus the LFO. Both decay exponentially to the floor, so the depth starts at 0.5 of the
+ * level and drifts towards 1.0 of it as the note fades (0.5 x 2^x after a fraction x of the decay); it is
+ * not "envelope x (1 + 0.5 sin)" throughout. The depth counts in the summed peak (0.10 + 0.05 per partial).
  */
 function shimmer(v: Voice, at: number, ms: number, peak: number, pitch: number): void {
   v.child(v.t0 + at, (e) => {
@@ -171,16 +188,16 @@ function shimmer(v: Voice, at: number, ms: number, peak: number, pitch: number):
 const fanfare3: OneShotSynth = (v, p) => {
   const peak = p.gain * FANFARE3_MIX;
   playNotes(v, RUN, peak, p.pitch);
-  playHeld(v, "triangle", CHORD, CHORD_AT, CHORD_MS, peak * 0.6, p.pitch);
+  playHeld(v, "triangle", CHORD, CHORD_AT, CHORD_MS, peak * CHORD_PEAK, p.pitch);
   shimmer(v, CHORD_AT, CHORD_MS, peak * SHIMMER_PEAK, p.pitch);
-  for (const at of BELL_AT) {
+  for (const [at, mainMs] of BELLS) {
     v.child(v.t0 + at, (e) => {
-      for (const [hz, relative, ms] of BELL_PARTIALS) {
+      for (const [hz, relative, fraction] of BELL_PARTIALS) {
         tone(e, {
           type: "sine",
           from: hz * p.pitch,
           attackMs: 3,
-          decayMs: ms,
+          decayMs: Math.round(mainMs * fraction),
           peak: peak * BELL_PEAK * relative,
         });
       }

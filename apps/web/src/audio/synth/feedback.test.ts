@@ -166,7 +166,7 @@ describe("recipes", () => {
 const PEAKS: Array<[OneShotName, number]> = [
   ["orderNew", 0.3],
   ["serve", 1 * 0.657],
-  ["success", 0.7 * 0.549],
+  ["success", 0.7],
   ["expired", 0.55],
   ["reject", 0.4],
   ["countdownTick", 0.55],
@@ -178,7 +178,7 @@ const PEAKS: Array<[OneShotName, number]> = [
 ];
 
 const SERVE = 1 * 0.657;
-const SUCCESS = 0.7 * 0.549;
+const SUCCESS = 0.7;
 const GO = 0.8 * 0.694;
 
 const successNote = (f: number, at: number, ms: number): PathRow[] => [
@@ -276,9 +276,9 @@ const RECIPES: Array<[OneShotName, PathRow[]]> = [
   [
     "success",
     [
-      ...successNote(523, 0, 120),
-      ...successNote(659, 0.09, 120),
-      ...successNote(784, 0.18, 120),
+      ...successNote(523, 0, 88),
+      ...successNote(659, 0.09, 88),
+      ...successNote(784, 0.18, 88),
       ...successNote(1047, 0.27, 420),
     ],
   ],

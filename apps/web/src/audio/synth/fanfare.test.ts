@@ -32,8 +32,8 @@ type FanfareName = "fanfare1" | "fanfare2" | "fanfare3";
  */
 const FANFARES: Array<[FanfareName, number, number, number, number]> = [
   ["fanfare1", 0.84, 21, 0.9, 0.75 * 0.808], // E5 at 340 ms for 500 ms
-  ["fanfare2", 1.37, 33, 1.4, 0.8 * 0.675], // C6 at 670 ms for 700 ms
-  ["fanfare3", 1.803, 58, 1.8, 0.85 * 0.239], // the last bell at 960 ms rings 843 ms
+  ["fanfare2", 1.37, 33, 1.4, 0.8 * 0.735], // C6 at 670 ms for 700 ms
+  ["fanfare3", 1.72, 58, 1.8, 0.85 * 0.736], // the chord and shimmer from 520 ms for 1200 ms
 ];
 /** Brief tolerance on the total duration (s). */
 const TOTAL: Record<FanfareName, [number, number]> = {
@@ -108,7 +108,7 @@ describe.each(FANFARES)("%s", (name, seconds, nodeCount, planTotal, peak) => {
     control.kill();
     expect(control.cleanedUp).toBe(true);
     expect(fake.nodes.every((n) => n.disconnected)).toBe(true);
-    // Only the voice's own out and gate remain tracked; no child node is left.
+    // The 2 are the voice's own out and gate (a voice keeps them tracked after clean-up); every child node is gone.
     expect(control.trackedNodes).toBe(2);
     fake.advance(5);
     const sources = fake.nodes.filter((n): n is FakeSourceNode => n instanceof FakeSourceNode);
@@ -124,6 +124,19 @@ describe("the levels and the richness", () => {
     expect(SOUND_LEVELS.fanfare1).toBe(0.75);
     expect(SOUND_LEVELS.fanfare2).toBe(0.8);
     expect(SOUND_LEVELS.fanfare3).toBe(0.85);
+  });
+
+  it("never gets quieter from fanfare1 to fanfare3, and fanfare2 is within 1 dB of fanfare1", async () => {
+    // Loudest layer at gain 1: table level x mix factor x that layer's own level (1 for a note's triangle).
+    const loudest = async (n: OneShotName) => Math.max(...layersOf(await playSound(n)).map(peakOf));
+    const one = await loudest("fanfare1");
+    const two = await loudest("fanfare2");
+    const three = await loudest("fanfare3");
+    expect(one).toBeCloseTo(0.75 * 0.808, 9);
+    expect(two).toBeCloseTo(0.8 * 0.735, 9);
+    expect(three).toBeCloseTo(0.85 * 0.736, 9);
+    expect(three).toBeGreaterThanOrEqual(one);
+    expect(20 * Math.log10(two / one)).toBeGreaterThanOrEqual(-1);
   });
 
   it("creates more oscillators the more stars", async () => {
@@ -146,20 +159,20 @@ const TRIANGLES: Record<FanfareName, Array<[string, number, number, number]>> = 
   fanfare2: [
     ["G4", 392, 0, 0.16],
     ["C5", 523, 0.17, 0.16],
-    ["E5", 659, 0.34, 0.16],
+    ["E5", 659, 0.34, 0.155],
     ["G5", 784, 0.5, 0.16],
     ["C6", 1047, 0.67, 0.7],
   ],
   fanfare3: [
-    ["C5", 523, 0, 0.13],
-    ["E5", 659, 0.12, 0.13],
-    ["G5", 784, 0.24, 0.13],
-    ["C6", 1047, 0.36, 0.13],
+    ["C5", 523, 0, 0.115],
+    ["E5", 659, 0.12, 0.115],
+    ["G5", 784, 0.24, 0.115],
+    ["C6", 1047, 0.36, 0.115],
     // the held chord, from 520 ms for 1100 ms
-    ["C5", 523, 0.52, 1.1],
-    ["E5", 659, 0.52, 1.1],
-    ["G5", 784, 0.52, 1.1],
-    ["C6", 1047, 0.52, 1.1],
+    ["C5", 523, 0.52, 1.2],
+    ["E5", 659, 0.52, 1.2],
+    ["G5", 784, 0.52, 1.2],
+    ["C6", 1047, 0.52, 1.2],
   ],
 };
 
@@ -189,8 +202,8 @@ describe("the notes", () => {
 // ------------------------------------------------------------------ the recipe table, pinned
 
 const PEAK1 = 0.75 * 0.808;
-const PEAK2 = 0.8 * 0.675;
-const PEAK3 = 0.85 * 0.239;
+const PEAK2 = 0.8 * 0.735;
+const PEAK3 = 0.85 * 0.736;
 
 /** A note as `playNotes` builds it: a lowpassed triangle and a sine an octave up at 0.25. */
 const note = (hz: number, at: number, ms: number, peak: number): PathRow[] => [
@@ -227,29 +240,30 @@ const shimmerRow = (hz: number): PathRow => ({
   source: "sine",
   freq: hz,
   start: 0.52,
-  stop: 0.52 + 1.1 + 0.015,
+  stop: 0.52 + 1.2 + 0.015,
   nodes: [
     {
       node: "gain",
-      value: envelope(0.52, 0.003, 1.097, PEAK3 * 0.15),
+      value: envelope(0.52, 0.003, 1.197, PEAK3 * 0.1),
       lfo: [{ rate: 7, depth: 0 }],
     },
   ],
 });
 
-const bell = (at: number): PathRow[] =>
+/** A bell: the serve partials x1.5 (1570.5, 3139.5, 4704 Hz) at 1, 0.3 and 0.12 of 0.35, decays in ms. */
+const bell = (at: number, decays: [number, number, number]): PathRow[] =>
   [
-    [1570.5, 1, 0.84],
-    [3139.5, 0.3, 0.48],
-    [4704, 0.12, 0.3],
-  ].map(([hz, rel, decay]) =>
+    [1570.5, 1],
+    [3139.5, 0.3],
+    [4704, 0.12],
+  ].map(([hz, rel], i) =>
     primitiveRow({
       source: "sine",
       freq: hz as number,
       at,
       attack: 0.003,
-      decay: decay as number,
-      peak: PEAK3 * 0.5 * (rel as number),
+      decay: (decays[i] as number) / 1000,
+      peak: PEAK3 * 0.35 * (rel as number),
     }),
   );
 
@@ -268,35 +282,35 @@ const RECIPES: Array<[FanfareName, PathRow[]]> = [
     [
       ...note(392, 0, 160, PEAK2),
       ...note(523, 0.17, 160, PEAK2),
-      ...note(659, 0.34, 160, PEAK2),
+      ...note(659, 0.34, 155, PEAK2),
       ...note(784, 0.5, 160, PEAK2),
       ...note(1047, 0.67, 700, PEAK2),
-      ...pad([C4, E4, G4], 0.67, 700, PEAK2 * 0.2),
+      ...pad([C4, E4, G4], 0.67, 700, PEAK2 * 0.15),
     ],
   ],
   [
     "fanfare3",
     [
-      ...note(523, 0, 130, PEAK3),
-      ...note(659, 0.12, 130, PEAK3),
-      ...note(784, 0.24, 130, PEAK3),
-      ...note(1047, 0.36, 130, PEAK3),
+      ...note(523, 0, 115, PEAK3),
+      ...note(659, 0.12, 115, PEAK3),
+      ...note(784, 0.24, 115, PEAK3),
+      ...note(1047, 0.36, 115, PEAK3),
       ...[523, 659, 784, 1047].map((hz) =>
         primitiveRow({
           source: "triangle",
           freq: hz,
           at: 0.52,
           attack: 0.003,
-          decay: 1.097,
-          peak: PEAK3 * 0.6,
+          decay: 1.197,
+          peak: PEAK3 * 0.2,
           filters: [filterRow("lowpass", 8000)],
         }),
       ),
       shimmerRow(2093),
       shimmerRow(2637),
-      ...bell(0.56),
-      ...bell(0.76),
-      ...bell(0.96),
+      ...bell(0.56, [190, 109, 68]),
+      ...bell(0.76, [120, 69, 43]),
+      ...bell(0.96, [75, 43, 27]),
     ],
   ],
 ];
@@ -314,7 +328,7 @@ describe("the recipe table", () => {
     expect(lfos[0]?.frequency.value).toBe(7);
     const scale = lfos[0]?.connections[0];
     expect(scale && "gain" in scale ? peakOf(scale as never) : 0).toBeCloseTo(
-      0.85 * 0.239 * 0.15 * 0.5,
+      0.85 * 0.736 * 0.1 * 0.5,
       9,
     );
     expect(lfos[0]?.startedAt).toBeCloseTo(s.t0 + 0.52, 9);
