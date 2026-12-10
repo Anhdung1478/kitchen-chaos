@@ -1,0 +1,159 @@
+:root {
+  /* Colour */
+  --kc-cream-50: #fff8ec;
+  --kc-cream-100: #fdefd6;
+  --kc-cream-200: #f7e1bc;
+  --kc-cream-300: #ebcb98;
+  --kc-ink-800: #3b2a1e;
+  --kc-ink-600: #6e5038;
+  --kc-white: #ffffff;
+  --kc-tomato-400: #f0644f;
+  --kc-tomato-500: #d64535;
+  --kc-tomato-600: #c8392c;
+  --kc-tomato-800: #8e2419;
+  --kc-basil-600: #2e7d3e;
+  --kc-basil-500: #34894a;
+  --kc-basil-800: #1d5429;
+  --kc-basil-200: #cde8b5;
+  --kc-yolk-400: #ffc933;
+  --kc-yolk-700: #c78f00;
+  --kc-yolk-200: #ffe7a3;
+  --kc-blueberry-600: #2f64c9;
+  --kc-chili-700: #b3261e;
+  --kc-chili-900: #7a1812;
+  --kc-chili-200: #fbd3cc;
+  --kc-slot-coral: #ff7a66;
+  --kc-slot-sky: #4db2f0;
+  --kc-slot-lime: #9ed24a;
+  --kc-slot-sun: #ffc933;
+  --kc-timer-ok: #5db85c;
+  --kc-timer-warn: #ffc933;
+  --kc-timer-danger: #e0402f;
+  --kc-scrim: rgba(59, 42, 30, 0.55);
+  --kc-scrim-hud: rgba(59, 42, 30, 0.3);
+
+  /* Chef colours */
+  --kc-chef-tomato: #e2483b;
+  --kc-chef-basil: #4fa34a;
+  --kc-chef-blueberry: #4c6fd8;
+  --kc-chef-mango: #f4b728;
+  --kc-chef-taro: #9a6bc9;
+  --kc-chef-peach: #f59a62;
+
+  /* Map colours */
+  --kc-map-floor: #f3e6cc;
+  --kc-map-wall: #8b5e3c;
+  --kc-map-water: #4fa9d6;
+  --kc-map-gangplank: #b07b48;
+  --kc-map-counter: #c99a63;
+  --kc-map-crate: #a8743f;
+  --kc-map-board: #e8c690;
+  --kc-map-stove: #5b5f66;
+  --kc-map-grill: #3d3a3a;
+  --kc-map-sink: #7fb8d8;
+  --kc-map-plate-stack: #f4f1ea;
+  --kc-map-bowl-stack: #efe6d6;
+  --kc-map-dirty-return: #9c8e7a;
+  --kc-map-serving-window: #e2483b;
+  --kc-map-trash: #6b7a5a;
+
+  /* Fonts */
+  --kc-font-display: "Baloo 2 Variable", "Nunito Variable", system-ui, "Segoe UI", sans-serif;
+  --kc-font-body: "Nunito Variable", system-ui, "Segoe UI", Roboto, sans-serif;
+
+  /* Type scale */
+  --kc-text-countdown-size: 160px;
+  --kc-text-countdown-line: 1;
+  --kc-text-countdown-weight: 800;
+  --kc-text-hero-size: 72px;
+  --kc-text-hero-line: 1.05;
+  --kc-text-hero-weight: 800;
+  --kc-text-display-size: 48px;
+  --kc-text-display-line: 1.1;
+  --kc-text-display-weight: 800;
+  --kc-text-h1-size: 34px;
+  --kc-text-h1-line: 1.15;
+  --kc-text-h1-weight: 800;
+  --kc-text-h2-size: 26px;
+  --kc-text-h2-line: 1.2;
+  --kc-text-h2-weight: 700;
+  --kc-text-h3-size: 20px;
+  --kc-text-h3-line: 1.25;
+  --kc-text-h3-weight: 700;
+  --kc-text-body-lg-size: 18px;
+  --kc-text-body-lg-line: 1.45;
+  --kc-text-body-lg-weight: 600;
+  --kc-text-body-size: 16px;
+  --kc-text-body-line: 1.5;
+  --kc-text-body-weight: 600;
+  --kc-text-small-size: 14px;
+  --kc-text-small-line: 1.4;
+  --kc-text-small-weight: 700;
+  --kc-text-micro-size: 12px;
+  --kc-text-micro-line: 1.3;
+  --kc-text-micro-weight: 800;
+
+  /* Spacing */
+  --kc-space-1: 4px;
+  --kc-space-2: 8px;
+  --kc-space-3: 12px;
+  --kc-space-4: 16px;
+  --kc-space-5: 24px;
+  --kc-space-6: 32px;
+  --kc-space-7: 48px;
+  --kc-space-8: 64px;
+
+  /* Radius */
+  --kc-radius-sm: 10px;
+  --kc-radius-md: 16px;
+  --kc-radius-lg: 24px;
+  --kc-radius-xl: 32px;
+  --kc-radius-pill: 999px;
+
+  /* Borders */
+  --kc-outline: 3px solid var(--kc-ink-800);
+  --kc-panel-border: 4px solid var(--kc-cream-300);
+
+  /* Widths */
+  --kc-w-narrow: 440px;
+  --kc-w-medium: 760px;
+  --kc-w-wide: 1180px;
+
+  /* HUD safe area */
+  --kc-hud-top: 148px;
+  --kc-hud-bottom: 24px;
+  --kc-hud-side: 24px;
+
+  /* Layers */
+  --kc-z-scene: 0;
+  --kc-z-world-labels: 5;
+  --kc-z-hud: 10;
+  --kc-z-overlay: 50;
+  --kc-z-modal: 60;
+  --kc-z-toast: 70;
+
+  /* Shadows (components set --kc-edge to their -700/-800 shade) */
+  --kc-shadow-edge-sm: 0 3px 0 var(--kc-edge);
+  --kc-shadow-edge-md: 0 6px 0 var(--kc-edge);
+  --kc-shadow-panel: 0 8px 0 var(--kc-cream-300), 0 16px 32px rgba(59, 42, 30, 0.18);
+  --kc-shadow-float: 0 10px 24px rgba(59, 42, 30, 0.22);
+  --kc-shadow-inset: inset 0 3px 0 rgba(59, 42, 30, 0.08);
+  --kc-ring-focus: 0 0 0 3px var(--kc-cream-50), 0 0 0 6px var(--kc-blueberry-600);
+
+  /* Motion */
+  --kc-dur-instant: 80ms;
+  --kc-dur-fast: 140ms;
+  --kc-dur-base: 220ms;
+  --kc-dur-slow: 360ms;
+  --kc-dur-pop: 480ms;
+  --kc-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --kc-ease-in: cubic-bezier(0.5, 0, 0.75, 0);
+  --kc-ease-bounce: cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+@media (max-height: 800px) {
+  :root {
+    --kc-text-display-size: 40px;
+    --kc-text-hero-size: 60px;
+  }
+}
