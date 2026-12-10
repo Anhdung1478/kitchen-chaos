@@ -65,8 +65,9 @@ export class SessionService {
     return { token, expiresAt };
   }
 
-  async resolve(token: string | undefined): Promise<ResolvedSession | null> {
-    if (token === undefined || !isWellFormedToken(token)) return null;
+  /** Any non-string (an array from a parsed cookie or handshake, say) is `null`, never a throw. */
+  async resolve(token: unknown): Promise<ResolvedSession | null> {
+    if (typeof token !== "string" || !isWellFormedToken(token)) return null;
     const row = await this.prisma.session.findUnique({
       where: { tokenHash: hashToken(token) },
       select: {
@@ -130,8 +131,9 @@ export class SessionService {
 }
 
 /**
- * Runs `sessions.purgeExpired()` every `intervalMs` on the injected clock. A failed purge is logged,
- * never thrown. Returns the stop function (safe to call twice).
+ * Runs `sessions.purgeExpired()` every `intervalMs` on the injected clock, skipping a run while the
+ * previous one is still in flight. A failed purge is logged, never thrown, and later runs go on.
+ * Returns the stop function (safe to call twice).
  */
 export function startSessionPurge(
   clock: Clock,
@@ -139,11 +141,17 @@ export function startSessionPurge(
   logger: Logger,
   intervalMs: number,
 ): () => void {
+  let running = false;
   const handle = clock.setInterval(() => {
+    if (running) return;
+    running = true;
     void Promise.resolve()
       .then(() => sessions.purgeExpired())
       .catch((error: unknown) => {
         logger.error("session purge failed", { err: error });
+      })
+      .finally(() => {
+        running = false;
       });
   }, intervalMs);
   let stopped = false;

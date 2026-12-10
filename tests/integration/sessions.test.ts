@@ -1,9 +1,13 @@
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { hashToken, SessionService } from "../../apps/server/src/auth/sessionService";
+import {
+  hashToken,
+  SessionService,
+  startSessionPurge,
+} from "../../apps/server/src/auth/sessionService";
 import { LIMITS } from "../../apps/server/src/config/limits";
 import type { PrismaClient } from "../../apps/server/src/db/prisma";
 import { ManualClock } from "../../apps/server/src/time/manualClock";
-import type { Logger } from "../../apps/server/src/util/logger";
+import { silentLogger, type Logger } from "../../apps/server/src/util/logger";
 import { systemRandom, type RandomSource } from "../../apps/server/src/util/random";
 import { getTestPrisma, resetDatabase } from "./helpers/db";
 import { startTestServer } from "./helpers/testServer";
@@ -75,6 +79,21 @@ function wrapSessionDelegate(
     },
   });
   return { client, calls };
+}
+
+/** A client whose `session.<method>` rejects with `failure`; everything else is the real client. */
+function failingSessionMethod(real: PrismaClient, method: string, failure: Error): PrismaClient {
+  const delegate = new Proxy(real.session, {
+    get(target, prop, receiver) {
+      if (prop === method) return () => Promise.reject(failure);
+      return Reflect.get(target, prop, receiver) as unknown;
+    },
+  });
+  return new Proxy(real, {
+    get(target, prop, receiver) {
+      return prop === "session" ? delegate : Reflect.get(target, prop, receiver);
+    },
+  });
 }
 
 describe("SessionService.create", () => {
@@ -149,6 +168,24 @@ describe("SessionService.resolve", () => {
     expect(await sessions.resolve("x")).toBeNull();
     expect(await sessions.resolve(`${"a".repeat(42)}=`)).toBeNull();
     expect(calls).toEqual([]);
+  });
+
+  it("returns null for any non-string token without querying or throwing", async () => {
+    const userId = await createUser();
+    const { client, calls } = wrapSessionDelegate(prisma);
+    const { sessions } = setup(client);
+    const { token } = await sessions.create(userId);
+    calls.length = 0;
+    for (const bad of [[token], [token, token], 42, null, { token }, true, Symbol("t")]) {
+      expect(await sessions.resolve(bad)).toBeNull();
+    }
+    expect(calls).toEqual([]);
+  });
+
+  it("rejects when the database fails, instead of returning null", async () => {
+    const failure = new Error("database is down");
+    const { sessions } = setup(failingSessionMethod(prisma, "findUnique", failure));
+    await expect(sessions.resolve("a".repeat(43))).rejects.toBe(failure);
   });
 
   it("returns null for a well-formed token that was never issued", async () => {
@@ -239,6 +276,12 @@ describe("SessionService.revoke", () => {
     const { sessions } = setup();
     await expect(sessions.revoke("a".repeat(43))).resolves.toBeUndefined();
     await expect(sessions.revoke("x")).resolves.toBeUndefined();
+  });
+
+  it("rejects when the database fails", async () => {
+    const failure = new Error("database is down");
+    const { sessions } = setup(failingSessionMethod(prisma, "deleteMany", failure));
+    await expect(sessions.revoke("a".repeat(43))).rejects.toBe(failure);
   });
 
   it("leaves the user's other sessions valid", async () => {
@@ -387,6 +430,62 @@ describe("the session purge job", () => {
       expect(errors[0]?.fields?.err).toBeInstanceOf(Error);
     } finally {
       await server.close();
+    }
+  });
+
+  it("keeps purging on later intervals after a run failed", async () => {
+    const clock = new ManualClock();
+    const sessions = new SessionService({ prisma, clock, random: systemRandom });
+    const purge = vi
+      .spyOn(sessions, "purgeExpired")
+      .mockRejectedValueOnce(new Error("database is down"))
+      .mockResolvedValue(0);
+    const errors: string[] = [];
+    const logger: Logger = {
+      info: () => undefined,
+      warn: () => undefined,
+      error: (msg) => errors.push(msg),
+    };
+    const stop = startSessionPurge(clock, sessions, logger, 1000);
+    try {
+      await clock.advanceAsync(1000);
+      await vi.waitFor(() => {
+        expect(errors).toEqual(["session purge failed"]);
+      });
+      await clock.advanceAsync(1000);
+      await clock.advanceAsync(1000);
+      expect(purge).toHaveBeenCalledTimes(3);
+      expect(errors).toHaveLength(1);
+    } finally {
+      stop();
+    }
+  });
+
+  it("skips a run while the previous purge is still in flight", async () => {
+    const clock = new ManualClock();
+    const sessions = new SessionService({ prisma, clock, random: systemRandom });
+    let finish: (count: number) => void = () => undefined;
+    const purge = vi.spyOn(sessions, "purgeExpired").mockImplementation(
+      () =>
+        new Promise<number>((resolve) => {
+          finish = resolve;
+        }),
+    );
+    const stop = startSessionPurge(clock, sessions, silentLogger, 1000);
+    try {
+      await clock.advanceAsync(1000);
+      expect(purge).toHaveBeenCalledTimes(1);
+      await clock.advanceAsync(1000);
+      await clock.advanceAsync(1000);
+      expect(purge).toHaveBeenCalledTimes(1); // still running: these two runs are skipped
+
+      finish(0);
+      await vi.waitFor(async () => {
+        await clock.advanceAsync(1000);
+        expect(purge).toHaveBeenCalledTimes(2);
+      });
+    } finally {
+      stop();
     }
   });
 });
