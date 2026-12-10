@@ -10,3 +10,4 @@ export * from "./kit";
 export * from "./meta";
 export * from "./scene/index.js";
 export * from "./chefs/index.js";
+export * from "./cookware/index.js";
