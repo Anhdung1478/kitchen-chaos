@@ -3,7 +3,8 @@ import { createRendererKit } from "../kit";
 import { getModelMeta } from "../meta";
 import { measure } from "../testing/model-assertions";
 import { burntModel, ingredientModel, pieces, registerIngredient, softCoin } from "./common";
-import type { ModelContext } from "../registry";
+import { createBlockout } from "../blockout";
+import { createModelRegistry, type ModelContext } from "../registry";
 import { parseModelKey } from "../keys";
 
 function contextFor(kit: ReturnType<typeof createRendererKit>, key: string): ModelContext {
@@ -92,14 +93,16 @@ describe("softCoin", () => {
 describe("registerIngredient", () => {
   it("registers each look and refuses a look the ingredient does not have", () => {
     const kit = createRendererKit();
+    // A registry without the built-in families, so the test does not depend on which ones have landed.
+    const registry = createModelRegistry(() => kit, { blockout: createBlockout });
     const factory = (ctx: ModelContext) => ingredientModel(ctx, "cucumber", "raw", lowBox);
-    expect(() => registerIngredient(kit.registry, "cucumber", { cooked: factory })).toThrow();
-    expect(() => registerIngredient(kit.registry, "cucumber", { raw: undefined })).toThrow(
+    expect(() => registerIngredient(registry, "cucumber", { cooked: factory })).toThrow();
+    expect(() => registerIngredient(registry, "cucumber", { raw: undefined })).toThrow(
       /not a function/,
     );
-    registerIngredient(kit.registry, "cucumber", { raw: factory });
-    expect(kit.registry.isBlockout("ingredient:cucumber:raw")).toBe(false);
-    expect(kit.registry.isBlockout("ingredient:cucumber:chopped")).toBe(true);
+    registerIngredient(registry, "cucumber", { raw: factory });
+    expect(registry.isBlockout("ingredient:cucumber:raw")).toBe(false);
+    expect(registry.isBlockout("ingredient:cucumber:chopped")).toBe(true);
     kit.dispose();
   });
 });

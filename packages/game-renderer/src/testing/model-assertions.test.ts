@@ -17,7 +17,9 @@ import {
   type LookBuild,
 } from "../ingredients/common";
 import type { PartSpec } from "../geometry";
+import { createBlockout } from "../blockout";
 import { createRendererKit, type RendererKit } from "../kit";
+import { createModelRegistry } from "../registry";
 import { getModelMeta, setModelMeta, markDynamic, type ModelMeta } from "../meta";
 import { createSmokeWisp } from "../props/smoke-wisp";
 import {
@@ -116,9 +118,14 @@ describe("assertions", () => {
   });
 
   it("expectIngredientFamily fails on blockouts that cannot pass (not distinct or no wisp)", () => {
-    const k = createRendererKit();
+    const built = createRendererKit();
+    // Blockouts only: a registry without the built-in families, whichever of them have landed.
+    const k: RendererKit = {
+      ...built,
+      registry: createModelRegistry(() => k, { blockout: createBlockout }),
+    };
     expect(() => expectIngredientFamily(k, "cucumber")).toThrow();
-    k.dispose();
+    built.dispose();
   });
 
   it("captureConsole collects and restores", () => {
