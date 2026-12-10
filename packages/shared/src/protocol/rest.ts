@@ -1,0 +1,300 @@
+import { z } from "zod";
+import {
+  chefIdSchema,
+  displayNameSchema,
+  emailSchema,
+  levelIdSchema,
+  passwordSchema,
+  PASSWORD_MAX_LENGTH,
+  usernameSchema,
+  uuidSchema,
+  EMAIL_MAX_LENGTH,
+} from "../validation";
+import { PlayerMatchStatsSchema, StarsSchema, type PlayerMatchStats, type Stars } from "./match";
+
+// REST API DTOs (network-protocol.md §1). Every route takes and returns JSON.
+
+// ---------------------------------------------------------------- errors
+
+/** Error codes named in network-protocol.md §1. `code` stays a string so new codes can be added. */
+export const API_ERROR_CODES = [
+  "validation",
+  "username_taken",
+  "email_taken",
+  "invalid_credentials",
+  "too_many_attempts",
+  "unauthorized",
+] as const;
+export type KnownApiErrorCode = (typeof API_ERROR_CODES)[number];
+
+/** The one error shape: `{ error: { code, message, fields? } }`. `fields` maps a field to a code. */
+export interface ApiError {
+  error: {
+    code: string;
+    message: string;
+    fields?: Record<string, string>;
+  };
+}
+export const ApiErrorSchema: z.ZodType<ApiError> = z.object({
+  error: z.object({
+    code: z.string().min(1),
+    message: z.string(),
+    fields: z.record(z.string(), z.string()).optional(),
+  }),
+});
+
+// ---------------------------------------------------------------- user
+
+/** The public view of an account. Never contains another player's email or any hash. */
+export interface UserDto {
+  id: string;
+  username: string;
+  displayName: string;
+  chefId: string;
+}
+export const UserDtoSchema: z.ZodType<UserDto> = z.object({
+  id: uuidSchema,
+  username: usernameSchema,
+  displayName: displayNameSchema,
+  chefId: chefIdSchema,
+});
+
+/** `{ user }`: the success body of register, login and me. */
+export interface UserResponse {
+  user: UserDto;
+}
+export const UserResponseSchema: z.ZodType<UserResponse> = z.object({ user: UserDtoSchema });
+
+// ---------------------------------------------------------------- auth
+
+/** POST /api/auth/register */
+export interface RegisterRequest {
+  username: string;
+  email: string;
+  password: string;
+}
+export const RegisterRequestSchema: z.ZodType<RegisterRequest> = z.object({
+  username: usernameSchema,
+  email: emailSchema,
+  password: passwordSchema,
+});
+
+/** POST /api/auth/login. `identifier` is a username or an email. */
+export interface LoginRequest {
+  identifier: string;
+  password: string;
+}
+export const LoginRequestSchema: z.ZodType<LoginRequest> = z.object({
+  identifier: z.string().trim().min(1).max(EMAIL_MAX_LENGTH),
+  password: z.string().min(1).max(PASSWORD_MAX_LENGTH),
+});
+
+// ---------------------------------------------------------------- profile
+
+/** A player's profile and lifetime statistics. */
+export interface ProfileDto {
+  userId: string;
+  username: string;
+  displayName: string;
+  chefId: string;
+  matchesPlayed: number;
+  ordersCompleted: number;
+  ordersFailed: number;
+  totalScore: number;
+  bestScore: number;
+  totalStars: number;
+}
+const count = z.number().int().min(0);
+export const ProfileDtoSchema: z.ZodType<ProfileDto> = z.object({
+  userId: uuidSchema,
+  username: usernameSchema,
+  displayName: displayNameSchema,
+  chefId: chefIdSchema,
+  matchesPlayed: count,
+  ordersCompleted: count,
+  ordersFailed: count,
+  totalScore: count,
+  bestScore: count,
+  totalStars: count,
+});
+
+/** A player's best result on one level. */
+export interface LevelProgressDto {
+  levelId: string;
+  bestScore: number;
+  bestStars: Stars;
+  matchesCompleted: number;
+}
+export const LevelProgressDtoSchema: z.ZodType<LevelProgressDto> = z.object({
+  levelId: levelIdSchema,
+  bestScore: count,
+  bestStars: StarsSchema,
+  matchesCompleted: count,
+});
+
+/** GET /api/profile */
+export interface ProfileResponse {
+  profile: ProfileDto;
+  levelProgress: LevelProgressDto[];
+}
+export const ProfileResponseSchema: z.ZodType<ProfileResponse> = z.object({
+  profile: ProfileDtoSchema,
+  levelProgress: z.array(LevelProgressDtoSchema),
+});
+
+/** PATCH /api/profile. At least one field must be present. */
+export interface UpdateProfileRequest {
+  displayName?: string;
+  chefId?: string;
+}
+export const UpdateProfileRequestSchema: z.ZodType<UpdateProfileRequest> = z
+  .object({
+    displayName: displayNameSchema.optional(),
+    chefId: chefIdSchema.optional(),
+  })
+  .refine((body) => body.displayName !== undefined || body.chefId !== undefined, {
+    message: "Change at least one field.",
+  });
+
+/** PATCH /api/profile success body. */
+export interface UpdateProfileResponse {
+  profile: ProfileDto;
+}
+export const UpdateProfileResponseSchema: z.ZodType<UpdateProfileResponse> = z.object({
+  profile: ProfileDtoSchema,
+});
+
+// ---------------------------------------------------------------- settings
+
+/** The rebindable actions (game-design.md §2). */
+export const KEY_ACTIONS = [
+  "moveUp",
+  "moveDown",
+  "moveLeft",
+  "moveRight",
+  "interact",
+  "prepare",
+  "dash",
+  "throw",
+  "settings",
+] as const;
+export type KeyAction = (typeof KEY_ACTIONS)[number];
+
+export const LANGUAGES = ["en", "vi"] as const;
+export type Language = (typeof LANGUAGES)[number];
+
+export const GRAPHICS_QUALITIES = ["low", "medium", "high"] as const;
+export type GraphicsQuality = (typeof GRAPHICS_QUALITIES)[number];
+
+/** Per-account settings. `keyBindings` maps an action to a `KeyboardEvent.code`; missing = default. */
+export interface SettingsDto {
+  audio: { master: number; music: number; sfx: number };
+  graphics: { quality: GraphicsQuality };
+  keyBindings: Partial<Record<KeyAction, string>>;
+  language: Language;
+}
+const volume = z.number().min(0).max(1);
+export const SettingsDtoSchema: z.ZodType<SettingsDto> = z.object({
+  audio: z.object({ master: volume, music: volume, sfx: volume }),
+  graphics: z.object({ quality: z.enum(GRAPHICS_QUALITIES) }),
+  keyBindings: z.partialRecord(z.enum(KEY_ACTIONS), z.string().min(1).max(32)),
+  language: z.enum(LANGUAGES),
+});
+
+/** PUT /api/settings replaces all settings. */
+export type UpdateSettingsRequest = SettingsDto;
+export const UpdateSettingsRequestSchema: z.ZodType<UpdateSettingsRequest> = SettingsDtoSchema;
+
+/** GET and PUT /api/settings success body. */
+export interface SettingsResponse {
+  settings: SettingsDto;
+}
+export const SettingsResponseSchema: z.ZodType<SettingsResponse> = z.object({
+  settings: SettingsDtoSchema,
+});
+
+// ---------------------------------------------------------------- match history
+
+export const MATCH_HISTORY_DEFAULT_LIMIT = 20;
+export const MATCH_HISTORY_MAX_LIMIT = 50;
+
+/** GET /api/matches?cursor=&limit= (query strings, so `limit` is coerced from text). */
+export interface MatchHistoryQuery {
+  cursor?: string;
+  limit: number;
+}
+export const MatchHistoryQuerySchema: z.ZodType<MatchHistoryQuery, unknown> = z.object({
+  cursor: z.string().min(1).optional(),
+  limit: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(MATCH_HISTORY_MAX_LIMIT)
+    .default(MATCH_HISTORY_DEFAULT_LIMIT),
+});
+
+/** One finished match, as seen by the player who asks. Times are ISO 8601 strings. */
+export interface MatchHistoryEntry {
+  matchId: string;
+  levelId: string;
+  playerCount: number;
+  startedAt: string;
+  endedAt: string;
+  finalScore: number;
+  stars: Stars;
+  ordersCompleted: number;
+  ordersFailed: number;
+  tipsTotal: number;
+  bestCombo: number;
+  /** The asking player's own slot, chef, stats and personal-best flag. */
+  slot: number;
+  chefId: string;
+  personalBest: boolean;
+  stats: PlayerMatchStats;
+  /** Everyone who started the match, by slot. */
+  players: { userId: string; displayName: string; slot: number; chefId: string }[];
+}
+const slotNumber = z.number().int().min(0).max(3);
+export const MatchHistoryEntrySchema: z.ZodType<MatchHistoryEntry> = z.object({
+  matchId: uuidSchema,
+  levelId: levelIdSchema,
+  playerCount: z.number().int().min(2).max(4),
+  startedAt: z.iso.datetime(),
+  endedAt: z.iso.datetime(),
+  finalScore: count,
+  stars: StarsSchema,
+  ordersCompleted: count,
+  ordersFailed: count,
+  tipsTotal: count,
+  bestCombo: z.number().int().min(1),
+  slot: slotNumber,
+  chefId: chefIdSchema,
+  personalBest: z.boolean(),
+  stats: PlayerMatchStatsSchema,
+  players: z.array(
+    z.object({
+      userId: uuidSchema,
+      displayName: displayNameSchema,
+      slot: slotNumber,
+      chefId: chefIdSchema,
+    }),
+  ),
+});
+
+/** GET /api/matches success body. `nextCursor` is null on the last page. */
+export interface MatchHistoryResponse {
+  matches: MatchHistoryEntry[];
+  nextCursor: string | null;
+}
+export const MatchHistoryResponseSchema: z.ZodType<MatchHistoryResponse> = z.object({
+  matches: z.array(MatchHistoryEntrySchema),
+  nextCursor: z.string().min(1).nullable(),
+});
+
+// ---------------------------------------------------------------- health
+
+/** GET /api/health */
+export interface HealthResponse {
+  ok: true;
+}
+export const HealthResponseSchema: z.ZodType<HealthResponse> = z.object({ ok: z.literal(true) });

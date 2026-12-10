@@ -1,0 +1,167 @@
+import { describe, expect, it } from "vitest";
+import { keyframe, MATCH_ID, matchResult, matchStart, USER_A, USER_B } from "./fixtures";
+import {
+  DifficultyProfileSchema,
+  GameEventListSchema,
+  GameEventSchema,
+  InputMsgSchema,
+  ItemLocSchema,
+  matchClientPayloadSchemas,
+  MatchResultSchema,
+  MatchSavedSchema,
+  matchServerPayloadSchemas,
+  MatchStartSchema,
+  PLAYER_FLAG,
+  SnapshotSchema,
+  type GameEvent,
+} from "./match";
+import { roundTrip } from "./roundTrip";
+
+const allEvents: GameEvent[] = [
+  { e: "orderNew", id: 3, recipeId: "banh-mi" },
+  { e: "orderServed", id: 3, slot: 1, base: 20, tip: 12, combo: 2, total: 44 },
+  { e: "orderExpired", id: 4, penalty: 10 },
+  { e: "dishRejected", slot: 0 },
+  { e: "chopDone", itemId: 11 },
+  { e: "cookDone", itemId: 12 },
+  { e: "washDone", stationId: 8 },
+  { e: "burnWarning", itemId: 12 },
+  { e: "burnt", itemId: 12 },
+  { e: "fireStart", stationId: 21 },
+  { e: "fireOut", stationId: 21 },
+  { e: "pickup", slot: 0, itemId: 5 },
+  { e: "place", slot: 0, itemId: 5 },
+  { e: "throw", slot: 2, itemId: 6 },
+  { e: "catch", slot: 3, itemId: 6 },
+  { e: "trash", slot: 1, itemId: 7 },
+  { e: "interactRejected", slot: 1, reason: "out_of_range" },
+  { e: "countdown", n: 3 },
+  { e: "countdown", n: 0 },
+  { e: "playerLeft", slot: 2 },
+  { e: "playerBack", slot: 2 },
+];
+
+describe("match payload round trips", () => {
+  it("a keyframe snapshot survives JSON unchanged", () => {
+    expect(roundTrip(SnapshotSchema, keyframe)).toEqual(keyframe);
+  });
+
+  it("a minimal delta snapshot survives JSON unchanged", () => {
+    const delta = {
+      tick: 183,
+      full: false,
+      ack: 45,
+      timeLeft: 239.8,
+      score: 0,
+      combo: 1,
+      players: [{ slot: 0, x: 251, y: 293, facing: 64, flags: 33 }],
+    };
+    expect(roundTrip(SnapshotSchema, delta)).toEqual(delta);
+  });
+
+  it("match:start survives JSON unchanged", () => {
+    expect(roundTrip(MatchStartSchema, matchStart)).toEqual(matchStart);
+  });
+
+  it("match:end survives JSON unchanged", () => {
+    expect(roundTrip(MatchResultSchema, matchResult)).toEqual(matchResult);
+  });
+
+  it("match:saved survives JSON unchanged", () => {
+    const saved = { matchId: MATCH_ID, personalBests: { [USER_A]: true, [USER_B]: false } };
+    expect(roundTrip(MatchSavedSchema, saved)).toEqual(saved);
+  });
+
+  it.each(allEvents.map((event) => [event.e, event] as const))(
+    "game event %s survives JSON unchanged",
+    (_name, event) => {
+      expect(roundTrip(GameEventSchema, event)).toEqual(event);
+    },
+  );
+
+  it("match:events (a list) survives JSON unchanged", () => {
+    expect(roundTrip(GameEventListSchema, allEvents)).toEqual(allEvents);
+  });
+
+  it.each([
+    { seq: 0, mx: 0, my: 0, prep: false },
+    { seq: 1234, mx: -1, my: 0.70710678, dash: true, interact: true, throw: true, prep: true },
+  ])("input %o survives JSON unchanged", (input) => {
+    expect(roundTrip(InputMsgSchema, input)).toEqual(input);
+  });
+});
+
+describe("match payload rules", () => {
+  it("rejects input with a non-finite or out-of-range move vector", () => {
+    const input = { seq: 1, mx: 0, my: 0, prep: false };
+    expect(InputMsgSchema.safeParse({ ...input, mx: Number.NaN }).success).toBe(false);
+    expect(InputMsgSchema.safeParse({ ...input, my: Number.POSITIVE_INFINITY }).success).toBe(
+      false,
+    );
+    expect(InputMsgSchema.safeParse({ ...input, mx: 1.5 }).success).toBe(false);
+  });
+
+  it("rejects input with a negative or fractional seq, or press flags other than true", () => {
+    const input = { seq: 1, mx: 0, my: 0, prep: false };
+    expect(InputMsgSchema.safeParse({ ...input, seq: -1 }).success).toBe(false);
+    expect(InputMsgSchema.safeParse({ ...input, seq: 1.5 }).success).toBe(false);
+    expect(InputMsgSchema.safeParse({ ...input, dash: false }).success).toBe(false);
+    expect(InputMsgSchema.safeParse({ seq: 1, mx: 0, my: 0 }).success).toBe(false);
+  });
+
+  it("strips fields a client must never send, such as a position", () => {
+    const parsed = InputMsgSchema.parse({ seq: 1, mx: 0, my: 0, prep: false, x: 500, y: 500 });
+    expect(parsed).toEqual({ seq: 1, mx: 0, my: 0, prep: false });
+  });
+
+  it("rejects an unknown item location and an unknown game event", () => {
+    expect(ItemLocSchema.safeParse({ t: "teleport", x: 1, y: 1 }).success).toBe(false);
+    expect(GameEventSchema.safeParse({ e: "explode", itemId: 1 }).success).toBe(false);
+    expect(GameEventSchema.safeParse({ e: "countdown", n: 4 }).success).toBe(false);
+  });
+
+  it("identifies washDone by the sink's station id, not an item id", () => {
+    expect(GameEventSchema.safeParse({ e: "washDone", itemId: 13 }).success).toBe(false);
+    expect(GameEventSchema.safeParse({ e: "washDone", stationId: 8 }).success).toBe(true);
+  });
+
+  it("rejects a snapshot facing outside 0–255 or a combo above 4", () => {
+    const player = { slot: 0, x: 0, y: 0, facing: 256, flags: 0 };
+    expect(SnapshotSchema.safeParse({ ...keyframe, players: [player] }).success).toBe(false);
+    expect(SnapshotSchema.safeParse({ ...keyframe, combo: 5 }).success).toBe(false);
+  });
+
+  it("rejects a match result with stars above 3 or a player count of 1", () => {
+    expect(MatchResultSchema.safeParse({ ...matchResult, stars: 4 }).success).toBe(false);
+    expect(MatchResultSchema.safeParse({ ...matchResult, playerCount: 1 }).success).toBe(false);
+  });
+
+  it("requires exactly three ascending star thresholds in a difficulty profile", () => {
+    const two = { ...matchStart.profile, starThresholds: [60, 120] };
+    expect(DifficultyProfileSchema.safeParse(two).success).toBe(false);
+    const notAscending = { ...matchStart.profile, starThresholds: [60, 180, 120] };
+    expect(DifficultyProfileSchema.safeParse(notAscending).success).toBe(false);
+  });
+
+  it("rejects a gangplank env state with a negative phase or start tick", () => {
+    const env = [{ id: "gangplank", phase: -1, since: 0 }];
+    expect(SnapshotSchema.safeParse({ ...keyframe, env }).success).toBe(false);
+    const env2 = [{ id: "gangplank", phase: 1, since: -5 }];
+    expect(SnapshotSchema.safeParse({ ...keyframe, env: env2 }).success).toBe(false);
+  });
+
+  it("has distinct single-bit player flags", () => {
+    const bits = Object.values(PLAYER_FLAG);
+    expect(new Set(bits).size).toBe(bits.length);
+    for (const bit of bits) {
+      expect(bit & (bit - 1)).toBe(0);
+    }
+  });
+
+  it("has a payload schema for every match event", () => {
+    expect(Object.keys(matchServerPayloadSchemas).sort()).toEqual(
+      ["match:end", "match:events", "match:saved", "match:snap", "match:start"].sort(),
+    );
+    expect(Object.keys(matchClientPayloadSchemas)).toEqual(["match:input"]);
+  });
+});
