@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Kitchen Chaos model gallery</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        overflow: hidden;
+        background: #222;
+        font:
+          12px system-ui,
+          sans-serif;
+      }
+      canvas {
+        display: block;
+      }
+      #labels {
+        position: fixed;
+        inset: 0;
+        pointer-events: none;
+        overflow: hidden;
+      }
+      .label {
+        position: absolute;
+        transform: translate(-50%, 0);
+        max-width: 96px;
+        text-align: center;
+        color: #fff;
+        background: rgba(0, 0, 0, 0.55);
+        padding: 1px 3px;
+        border-radius: 3px;
+        font-size: 10px;
+        line-height: 11px;
+        overflow-wrap: anywhere;
+      }
+      .label.blockout {
+        color: #ffc857;
+        outline: 1px dashed #ffc857;
+      }
+      #panel {
+        position: fixed;
+        top: 6px;
+        left: 6px;
+        background: rgba(0, 0, 0, 0.75);
+        color: #fff;
+        padding: 6px 8px;
+        border-radius: 4px;
+        max-width: 260px;
+      }
+      #panel label {
+        display: block;
+        margin: 2px 0;
+      }
+      #panel .looks label {
+        display: inline-block;
+        margin-right: 6px;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="labels"></div>
+    <div id="panel"></div>
+    <script type="module" src="/src/gallery/main.ts"></script>
+  </body>
+</html>
