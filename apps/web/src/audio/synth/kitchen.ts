@@ -21,16 +21,16 @@ const COOK_DONE_MIX = 0.757;
 const FIRE_START_MIX = 0.967;
 
 /** One fire crackle tick: white noise 4–12 ms through a bandpass `j(1800,.5)` Hz, Q 1.5, peak `j(0.55,.6)`. */
-interface CrackleTick {
+export interface CrackleTick {
   lengthMs: number;
   centreHz: number;
   peak: number;
 }
 
-const CRACKLE_Q = 1.5;
+export const CRACKLE_Q = 1.5;
 
 /** Draws one crackle tick's random values (length, bandpass centre before pitch, relative peak). */
-function drawCrackle(random: () => number): CrackleTick {
+export function drawCrackle(random: () => number): CrackleTick {
   return {
     lengthMs: 4 + 8 * random(),
     centreHz: jitter(random, 1800, 0.5),
