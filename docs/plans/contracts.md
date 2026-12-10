@@ -9,6 +9,7 @@ Conventions used below:
 - Every id is the exact string from `id-registry.md`.
 - Data is in seconds. The simulation counts **ticks** (1/60 s). The conversion is always `ticks(s) = Math.round(s * 60)`.
 - "Tile" means grid coordinates, `x` to the right and `y` down, as in the ASCII maps (§5.3).
+- A tag `(Gn)` next to a rule marks a gap the simulation plan found and settled (`track-core.md`, "Contract gaps"); every one, G1 to G14, is accepted by orchestrator ruling and is binding here (list in §8). `(O-n)` marks an open point decided in §8.
 
 ---
 
@@ -449,7 +450,7 @@ export const STATION_TYPES: Readonly<Record<StationType, StationTypeDef>>;
 | `a`–`z` | floor | `crate`, `crateIngredient = crates[letter]` | — |
 
 The parsing order inside `loadLevel` is binding, because station ids depend on it:
-1. Copy `grid`. For each `TileOverride` in `profiles[String(playerCount)].extraStations`, in list order, replace the character at `(x, y)`. The target must be in bounds and already be a station symbol (uppercase station or crate letter). The replacement must be a station symbol or a crate letter from `crates`. (The parser accepts any station target; the content data rule in §2.6 is stricter: targets are plain counters.)
+1. Copy `grid`. For each `TileOverride` in `profiles[String(playerCount)].extraStations`, in list order, replace the character at `(x, y)`. The target must be in bounds and be exactly a plain counter `C`. The replacement must be a station symbol or a crate letter from `crates`. No tile may be overridden twice at one player count. `loadLevel` throws on a target that is not `C`, an out-of-bounds target, a bad replacement, or a second override of the same tile. So the number of stations, and every station id, is the same at every player count.
 2. Scan rows top to bottom (`y` ascending), each row left to right (`x` ascending). Every station character gets the next station id, starting at **1**.
 3. Every station blocks movement. Its tile type is `floor`.
 
@@ -526,7 +527,7 @@ Also exported through `export * from "./schema"` (as built): the zod schemas `It
 - A level with an `=` has the `gangplank` mechanic, and a level with the mechanic has at least one `=`.
 - **Decks** (a level with a gangplank, ruling): the decks are the connected walkable areas with every `=` treated as water; a deck is manned at `n` players when a present player's spawn is on it. Items move between manned decks only in these ways: a counter-type station with walkable tiles of two manned decks on either side passes any item; a throw along one row or column, over at most `TUNING.throwRange` tiles that are all water or gangplank, passes ingredients only; cookware and containers (plates, bowls, dirty stacks) cross only on such counters. The dirty return and a sink must be reachable by the chefs of one deck, or the deck that has the dirty return must be linked to a deck with a sink by such a counter, so dirty plates can come back to be washed.
 - `recipeWeights` keys are exactly `menu`. `starThresholds` are integers, the first > 0, strictly ascending (the wire schema accepts only integers, and content must never pass what the wire rejects). `plateCount > 0` if a menu recipe uses a plate, and `bowlCount > 0` if one uses a bowl; each is 0 otherwise.
-- `extraStations` follow §2.2 step 1. In level data, every override target is a plain counter `C` (ruling), so the number of stations, and therefore every station id, is the same at 2, 3 and 4 players. The 3-player list is a prefix of the 4-player list.
+- `extraStations` follow §2.2 step 1: every override target is a plain counter `C` (ruling) and no tile is overridden twice for one player count, so the number of stations, and therefore every station id, is the same at 2, 3 and 4 players. The 3-player list is a prefix of the 4-player list.
 - Every level ships its final menu from the start (ruling): the Starter Kitchen menu is `banh-mi`, `fried-rice` in every milestone. A milestone that needs fewer dishes restricts them in its own tests, not in content.
 - After overrides, at every player count, the level has: a `plate-stack` if any menu recipe uses a plate, and a `bowl-stack` if any uses a bowl; and at least one `sink`, `dirty-return`, `serving-window` and `trash`.
 - **Completability:** for each menu recipe and component, the level has a crate of that ingredient and a sequence of transitions from `raw` to the required state. Each step must have its station: a `board` for chop; for a cook method, a `grill` (grill) or a stove that starts with cookware of that method (`U`/`F`/`M`). Also, the set of `cooked` components that use the same cookware type fits that cookware's capacity × the number of such stoves.
@@ -977,6 +978,13 @@ export interface Prompt {
   subject: string | null;                    // def shown in the label, e.g. "pork" for "E: Take Pork"
 }
 export function promptFor(input: SnapViewInput): Prompt;
+/**
+ * Display only: the first recipe in `menu` order whose exact dish (isExactDish) the container holds, else null.
+ * `container` must be a plate or bowl snap; its contents are the snaps with loc { t: "in", item: container.id }, sorted by index,
+ * converted with the same snap → ItemView rules as promptFor, then componentOf. Any non-ingredient content, an empty container
+ * or any other def gives null. The web client uses it to choose a `dish:<recipeId>` model; the matching rules stay in game-core.
+ */
+export function finishedDishOf(container: ItemSnap, items: ReadonlyMap<number, ItemSnap>, menu: readonly RecipeDef[]): RecipeDef | null;
 ```
 
 ### 3.10 `orders/` and `scoring/`
@@ -1217,7 +1225,7 @@ export { TICK_DT, toMoveInput, stepMovement, resolveTileCollision, resolveChefPu
 export { selectProfile } from "./difficulty";
 export { type Item, type ItemLocation, type DirtyCounts, checkInvariants } from "./items";
 export { componentOf, componentMatches, isValidPartial, isExactDish, matchOrder, type Component, type Dish } from "./recipes";
-export { findTarget, findFireTarget, findDropTile, selectInteractRule, selectPrepKind, promptFor,
+export { findTarget, findFireTarget, findDropTile, selectInteractRule, selectPrepKind, promptFor, finishedDishOf,
   type Target, type TargetCandidates, type ItemView, type StationView, type InteractView, type InteractRule,
   type RejectReason, type PrepKind, type SnapViewInput, type Prompt } from "./interaction";
 export { type Order } from "./orders";
@@ -1228,9 +1236,11 @@ export { createMatch, queueInput, tickMatch, setPlayerConnected, removePlayer, b
 export { buildSnapshot, commitSnapshot } from "./snapshot";
 ```
 
+The public surface is exactly these 41 runtime names plus the listed types; nothing else is exported from the package index.
+
 Who uses what from outside the package:
 - **server:** `createMatch`, `queueInput`, `tickMatch`, `buildSnapshot`, `commitSnapshot`, `setPlayerConnected`, `removePlayer`, `buildResult`, `getPlayer`, `selectProfile`, `TICK_DT`, `MatchState` (read-only: `phase`, `tick`, `startsAtTick`, `profile`, `players`).
-- **web:** `loadLevel`, `stepMovement`, `toMoveInput`, `bodyFromSnap`, `applyEnvSnaps`, `TICK_DT`, `promptFor`, `findTarget`, `isExactDish` and `componentOf` (to choose a `dish:` model), `facingVector`.
+- **web:** `loadLevel`, `stepMovement`, `toMoveInput`, `bodyFromSnap`, `applyEnvSnaps`, `TICK_DT`, `promptFor`, `findTarget`, `finishedDishOf` (to choose a `dish:` model), `facingVector`.
 
 ### 3.15 Order of operations in one tick (`tickMatch`)
 
@@ -1264,7 +1274,7 @@ The server's `MatchRunner` calls `tickMatch`. Then, when `tick % SNAPSHOT_EVERY_
 | `Snapshot.ack` | `players[forSlot].input.ackSeq` (0 for a slot that isn't in the match) |
 | `Snapshot.timeLeft` | countdown: `(endsAtTick − startsAtTick) / 60`; playing: `(endsAtTick − tick) / 60`; finished: 0. Then `round1` |
 | `Snapshot.score`, `combo` | `scoring.score`, `scoring.combo` |
-| `PlayerSnap` | one per **present** player, in slot order |
+| `PlayerSnap` | one per **present** player, in slot order (G12) |
 | `.x`, `.y` | `Math.round(body.x * 100)`, `Math.round(body.y * 100)` |
 | `.facing` | `body.facing` (already 0–255) |
 | `.flags` | `PLAYER_FLAG` bits: moving if `hypot(vx, vy) ≥ 0.1`; dashing if `dashTicks > 0`; chopping/washing/spraying from `activity`; connected |
@@ -1307,7 +1317,7 @@ Items: a table keyed by id, upserted from `items` and deleted by `removedItems`,
 - Single-location invariant: every live item is in exactly one of `held` (its slot's `heldItemId` points to it), `onStation` (that station's `itemId` points to it), `inContainer` (its id appears exactly once in the parent's `contents`), `onFloor`, or `flying`. No two `onFloor` items share a tile. A station holds at most one item. A chef holds at most one.
 
 ### 5.2 Inputs (consumed by `queueInput` and step 5)
-- `queueInput` ignores the input unless: `phase === "playing"`; the slot is present and connected; `seq > lastQueuedSeq`; `seq`, `mx` and `my` are finite. If `credits < 1`, the input is dropped. Otherwise `credits −= 1`, `lastQueuedSeq = seq`, `ticksSinceReceived = 0`, and the input is appended. If the queue then holds more than `INPUT_QUEUE_MAX`, the oldest are dropped.
+- `queueInput` ignores the input unless: `phase === "playing"`, which is true only once tick `startsAtTick` (181) has run, so the first input any player gets applied is applied in tick 182; the slot is present and connected; `seq > lastQueuedSeq`; `seq`, `mx` and `my` are finite. If `credits < 1`, the input is dropped. Otherwise `credits −= 1`, `lastQueuedSeq = seq`, `ticksSinceReceived = 0`, and the input is appended. If the queue then holds more than `INPUT_QUEUE_MAX`, the oldest are dropped.
 - Per tick: with an empty queue, a synthesized input is used. It is `{ lastMx, lastMy, lastPrep }`, or all zero once `ticksSinceReceived ≥ INPUT_STALE_TICKS`, with no presses. Otherwise one input is taken. If at least `INPUT_CATCHUP_THRESHOLD` were waiting at the start of the tick, a second one is taken. Real inputs update `lastMx/lastMy/lastPrep`.
 - The client's first `seq` after `match:start` is `keyframe.ack + 1`. The client starts sending on the first snapshot whose `tick ≥ startsAtTick` (§1.5), not by a clock estimate.
 
@@ -1437,8 +1447,8 @@ Each station gets work from at most one player per tick: the first in slot order
 
 | Phase | Ticks | What happens |
 |---|---|---|
-| `countdown` | 1 … 180 | `countdown 3/2/1` at ticks 1/61/121. Inputs ignored. Chefs at spawns. Gangplank in its starting phase. Snapshots are still sent. |
-| `playing` | 181 (`startsAtTick`) … `endsAtTick − 1` | `countdown 0` and the first order at 181. Full simulation. |
+| `countdown` | 1 … 180 | `countdown 3/2/1` at ticks 1/61/121. Inputs ignored (`queueInput` drops them). Chefs at spawns. Gangplank in its starting phase. Snapshots are still sent. |
+| `playing` | 181 (`startsAtTick`) … `endsAtTick − 1` | `countdown 0` and the first order at 181. Full simulation. `queueInput` accepts inputs from the end of tick 181, so tick 181 itself runs with empty queues (zero inputs) and the first real input is applied in tick 182. |
 | `finished` | `endsAtTick` | No simulation. `tickMatch` returns `[]` from then on. The server sends a final full snapshot, then `match:end` with `buildResult`. |
 
 - **Spawns:** players sorted by slot get `spawnIndex` 0, 1, 2, 3 in that order (O-12).
@@ -1459,7 +1469,7 @@ Model conventions (shared with game-core's coordinates, §5.3): 1 unit = 1 tile;
 The web picks a model key for each `ItemSnap` like this:
 - An ingredient → the first key of `ingredientModelKeys(def, state, method)` that the registry has (the renderer's `modelKeyForItem` gives the same answer).
 - Cookware → `cookwareModelKey`.
-- A container → `containerModelKey(def, false)`. If its contents form an exact dish of some menu recipe (game-core `isExactDish`), `dishModelKey(recipeId)` is drawn on it instead of the individual ingredients. The renderer holds no recipe rules.
+- A container → `containerModelKey(def, false)`. If its contents form an exact dish of some menu recipe (game-core `finishedDishOf(container, items, menu)` returns that recipe), `dishModelKey(recipeId)` is drawn on it instead of the individual ingredients. The renderer holds no recipe rules.
 - The extinguisher or a dirty stack → `equipmentModelKey`.
 - Dirty plates and bowls on the dirty return or in the sink are drawn with the renderer's `setStackCounts`.
 
@@ -1518,13 +1528,13 @@ The web picks a model key for each `ItemSnap` like this:
 - **O-15** Order spawning when the list is full. **Decision:** that slot is skipped and the timer keeps its rhythm. An empty list spawns immediately without moving the timer. Expiry happens after inputs, so a serve on the expiry tick still counts (tip 4).
 - **O-16** Equipment respawn when its home station is occupied or burning. **Decision:** it waits and is retried every tick. A respawned item gets a new id. Washed dishes go to the lowest-id stack, plates first.
 - **O-17** "Prediction is exact" (architecture §5) is not quite true: positions are quantised on the wire, `Math.atan2` may differ across JS engines, and two catch-up inputs in one server tick share one environment state. **Decision:** accept it. Facing is stored quantised so it restores exactly, and the 0.05-tile reconciliation tolerance absorbs the rest.
-- **O-18** Countdown numbering. **Decision:** `createMatch` is tick 0, `countdown 3` comes at tick 1, and `startsAtTick = 181`. The phase changes at the start of that tick, and inputs are applied in it.
+- **O-18** Countdown numbering. **Decision:** `createMatch` is tick 0, `countdown 3` comes at tick 1, and `startsAtTick = 181`. The phase changes at the start of that tick. `queueInput` accepts inputs only once the phase is `playing`, so the first input is applied in tick 182 (tick 181 runs with empty queues).
 - **O-19** Thrown items: the spec doesn't say what a chef who can't catch does, or what landing over water and walls means. **Decision:** as in §5.7. Non-catching chefs don't stop the item, and an item stopped by a station or wall lands on the last free floor tile it passed. Thrown items land only on the targets the spec lists (counter, board, grill, cookware), never directly on a plate.
 - **O-20** "Stations needed" for a recipe: cookware isn't a station type. **Decision:** `RecipeDef` has both `stations` and `cookware`.
 - **O-21** The disconnect drop place isn't specified. **Decision:** the chef's tile if free, else BFS for the nearest free floor, else water rules.
 - **O-22** The client prompt ("E: Take Pork") would otherwise mean writing the rules twice. **Decision:** core exports `promptFor` over snapshot data, using the same `selectInteractRule` as the server.
 
-**Gaps found by the simulation plan** (`track-core.md`, "Contract gaps"; G1–G12 accepted as resolved there, G13 settled for the contract, G14 a clarification). Each is written into the section named:
+**Gaps found by the simulation plan** (`track-core.md`, "Contract gaps and the decisions taken here"). All accepted by orchestrator ruling: G1–G12 as the simulation plan resolves them, G13 with the contract winning, G14 as a clarification. Each is written into the section named, tagged `(Gn)` where the rule is stated:
 - **G1** (§5.8) dirty stacks waiting to respawn count toward plate and bowl conservation.
 - **G2** (§3.9) `selectPrepKind` returns `"spray"` only with a fire target; `activity.spraying` is still set whenever Space is held with the extinguisher.
 - **G3** (§5.5) a vessel's burn step runs before its cooking step in each tick.
