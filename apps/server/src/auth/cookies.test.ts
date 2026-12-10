@@ -86,3 +86,24 @@ describe("clearSessionCookie", () => {
     expect(attributes(header)).not.toContain("Secure");
   });
 });
+
+describe("Cache-Control", () => {
+  it("marks a response that sets or clears the session cookie no-store", async () => {
+    for (const write of [
+      (res: express.Response) => {
+        setSessionCookie(res, TOKEN, config(false));
+      },
+      (res: express.Response) => {
+        clearSessionCookie(res, config(false));
+      },
+    ]) {
+      const app = express();
+      app.get("/", (_req, res) => {
+        write(res);
+        res.status(204).end();
+      });
+      const res = await request(app).get("/");
+      expect(res.headers["cache-control"]).toBe("no-store");
+    }
+  });
+});

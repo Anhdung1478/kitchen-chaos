@@ -1,6 +1,6 @@
 import { SESSION_COOKIE_NAME } from "@kc/shared";
 import { parseCookie, stringifySetCookie, type SetCookie } from "cookie";
-import type { Response } from "express";
+import type { RequestHandler, Response } from "express";
 import type { AppConfig } from "../config/env";
 import { LIMITS } from "../config/limits";
 
@@ -27,12 +27,34 @@ function sessionCookie(value: string, maxAge: number, config: AppConfig): string
   return stringifySetCookie(cookie);
 }
 
-/** Sets the session cookie: HttpOnly, SameSite=Lax, Path=/, 14 days, Secure from the config. */
+/**
+ * Marks the response as never to be stored by any cache: it carries user data or a session cookie,
+ * which a shared cache could otherwise replay to another user.
+ */
+export function setNoStore(res: Response): void {
+  res.set("Cache-Control", "no-store");
+}
+
+/** Middleware form of `setNoStore`, for every response of a route (errors included). */
+export const noStore: RequestHandler = (_req, res, next) => {
+  setNoStore(res);
+  next();
+};
+
+/**
+ * Sets the session cookie: HttpOnly, SameSite=Lax, Path=/, 14 days, Secure from the config. The
+ * response is marked `Cache-Control: no-store`, whatever route sends it.
+ */
 export function setSessionCookie(res: Response, token: string, config: AppConfig): void {
+  setNoStore(res);
   res.append("Set-Cookie", sessionCookie(token, SESSION_MAX_AGE_SECONDS, config));
 }
 
-/** Tells the browser to drop the session cookie: an empty value, the same attributes, Max-Age=0. */
+/**
+ * Tells the browser to drop the session cookie: an empty value, the same attributes, Max-Age=0.
+ * The response is marked `Cache-Control: no-store`.
+ */
 export function clearSessionCookie(res: Response, config: AppConfig): void {
+  setNoStore(res);
   res.append("Set-Cookie", sessionCookie("", 0, config));
 }

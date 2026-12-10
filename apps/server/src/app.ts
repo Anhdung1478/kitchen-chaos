@@ -1,5 +1,6 @@
 import express, { type Express } from "express";
 import helmet from "helmet";
+import { noStore } from "./auth/cookies";
 import { createSameOriginMiddleware } from "./auth/origin";
 import { createAuthRouter } from "./auth/routes";
 import { LIMITS } from "./config/limits";
@@ -8,7 +9,10 @@ import { createErrorHandler, notFound } from "./http/errors";
 import type { Services } from "./services";
 
 export interface AppOptions {
-  /** Disconnects every live socket of a session after logout revoked it. */
+  /**
+   * Disconnects every live socket of a session after logout revoked it. It should be synchronous;
+   * a throw or a rejected promise is logged and the logout still succeeds.
+   */
   disconnectSession?: (sessionId: string) => void;
 }
 
@@ -19,6 +23,8 @@ export function createApp(deps: ServerDeps, services: Services, options: AppOpti
     app.set("trust proxy", deps.config.trustProxyHops);
   }
   app.use(helmet());
+  // First, so the origin check's 403 and the body parser's 400 and 413 on these routes have it too.
+  app.use("/api/auth", noStore);
   // Before the body parser: a foreign request is refused without its body being read.
   app.use(createSameOriginMiddleware(deps.config));
   app.use(express.json({ limit: LIMITS.jsonBodyBytes }));

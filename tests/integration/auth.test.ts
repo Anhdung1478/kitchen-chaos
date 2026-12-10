@@ -17,8 +17,10 @@ import {
   verifyPassword,
   type Argon2Functions,
 } from "../../apps/server/src/auth/password";
+import { createRequireAuth } from "../../apps/server/src/auth/middleware";
 import { hashToken } from "../../apps/server/src/auth/sessionService";
 import { LIMITS } from "../../apps/server/src/config/limits";
+import { createErrorHandler } from "../../apps/server/src/http/errors";
 import type { PrismaClient } from "../../apps/server/src/db/prisma";
 import { ManualClock } from "../../apps/server/src/time/manualClock";
 import { createConsoleLogger, type Logger } from "../../apps/server/src/util/logger";
@@ -704,6 +706,13 @@ describe("auth routes", () => {
     return Array.isArray(header) ? header.map(String) : [];
   }
 
+  /** The response headers, names and values, without the ones that vary by time or connection. */
+  function headerSet(res: Res): Record<string, unknown> {
+    const headers = { ...(res.headers as Record<string, unknown>) };
+    delete headers.date;
+    return headers;
+  }
+
   /** The one `Set-Cookie` header of the response, split into its parts. */
   function onlyCookie(res: Res): string[] {
     const cookies = setCookies(res);
@@ -851,17 +860,29 @@ describe("auth routes", () => {
       expect(expectUser(await me(server, sessionCookie(byEmail)), 200)).toEqual(user);
     });
 
-    it("answers an unknown user and a wrong password with byte-identical 401 bodies", async () => {
+    it("answers an unknown user, a wrong password and a user without a profile identically", async () => {
       const server = await start();
       await seedUser(server, { username: "ChefAnna" });
+      await prisma.user.create({
+        data: {
+          username: "NoProfile",
+          usernameLower: "noprofile",
+          email: "noprofile@example.com",
+          passwordHash: await server.services.passwords.hash(PASSWORD),
+        },
+      });
       const unknown = await login(server, "nobody", PASSWORD);
       const wrong = await login(server, "ChefAnna", WRONG);
+      const noProfile = await login(server, "NoProfile", PASSWORD);
       const error = expectError(unknown, 401, "invalid_credentials");
       expect(error.message).toBe("Wrong username, email or password.");
       expectError(wrong, 401, "invalid_credentials");
+      expectError(noProfile, 401, "invalid_credentials");
       expect(wrong.text).toBe(unknown.text);
+      expect(noProfile.text).toBe(unknown.text);
+      expect(headerSet(wrong)).toEqual(headerSet(unknown));
+      expect(headerSet(noProfile)).toEqual(headerSet(unknown));
       expect(setCookies(unknown)).toEqual([]);
-      expect(setCookies(wrong)).toEqual([]);
     });
 
     it("answers the 6th failed login for one account with 429 and Retry-After", async () => {
@@ -883,21 +904,84 @@ describe("auth routes", () => {
       expectUser(await login(server, "ChefAnna", PASSWORD), 200);
     });
 
-    it("spends no rate-limit slot on a 400: a correct login still succeeds at the boundary", async () => {
+    it("spends no rate-limit slot and runs no hash on a 400: a correct login still succeeds at both boundaries", async () => {
       const server = await start();
       await seedUser(server, { username: "ChefAnna" });
-      // 19 of the 20 failures one address may make, each on its own identifier.
-      for (let i = 0; i < LIMITS.loginFailuresPerIp.limit - 1; i++) {
+      const [, perAccount, perIp] = server.services.auth.limiters;
+      const accountLimit = LIMITS.loginFailuresPerAccount.limit;
+      const ipLimit = LIMITS.loginFailuresPerIp.limit;
+      // 4 of the 5 failures the account may take, and 19 of the 20 the address may make.
+      for (let i = 0; i < accountLimit - 1; i++) {
+        expectError(await login(server, "ChefAnna", WRONG), 401, "invalid_credentials");
+      }
+      for (let i = 0; i < ipLimit - accountLimit; i++) {
         expectError(await login(server, `ghost${i}`, WRONG), 401, "invalid_credentials");
       }
+      expect(perAccount?.count("chefanna")).toBe(accountLimit - 1);
+      expect(perIp?.count("127.0.0.1")).toBe(ipLimit - 1);
+
+      const hasher = server.services.passwords;
+      const spies = [
+        vi.spyOn(hasher, "hash"),
+        vi.spyOn(hasher, "verify"),
+        vi.spyOn(hasher, "dummyVerify"),
+      ];
       const longIdentifier = "a".repeat(LOGIN_FIELD_MAX + 1);
       expect(longIdentifier).toHaveLength(255);
       expectError(await login(server, longIdentifier, PASSWORD), 400, "validation");
       expectError(await login(server, "ChefAnna", "p".repeat(255)), 400, "validation");
+      expectError(
+        await post(server, "/api/auth/login", { identifier: "ChefAnna", password: WRONG, x: 1 }),
+        400,
+        "validation",
+      );
+      for (const spy of spies) expect(spy).not.toHaveBeenCalled();
+      expect(perAccount?.count("chefanna")).toBe(accountLimit - 1);
+      expect(perIp?.count("127.0.0.1")).toBe(ipLimit - 1);
+      vi.restoreAllMocks();
+
+      // The 5th attempt on the account and the 20th from the address.
       expectUser(await login(server, "ChefAnna", PASSWORD), 200);
-      // The success gave its slot back: one more failure is the 20th, the next attempt is refused.
+      // The success gave its address slot back: one more failure is the 20th; then refused.
       expectError(await login(server, "ghost-last", WRONG), 401, "invalid_credentials");
       expectError(await login(server, "ChefAnna", PASSWORD), 429, "too_many_attempts");
+    });
+
+    it("answers a same-origin form-encoded login with 400 and calls no service", async () => {
+      const server = await start();
+      await seedUser(server, { username: "ChefAnna" });
+      const loginSpy = vi.spyOn(server.services.auth, "login");
+      const createSpy = vi.spyOn(server.services.sessions, "create");
+      const res = await request(server.url)
+        .post("/api/auth/login")
+        .set("Origin", server.origin)
+        .type("form")
+        .send(`identifier=ChefAnna&password=${encodeURIComponent(PASSWORD)}`);
+      expectError(res, 400, "validation");
+      expect(res.headers["cache-control"]).toBe("no-store");
+      expect(setCookies(res)).toEqual([]);
+      expect(loginSpy).not.toHaveBeenCalled();
+      expect(createSpy).not.toHaveBeenCalled();
+    });
+
+    it("shares the login limit between IPv6 addresses of one /64", async () => {
+      const server = await start({ config: { trustProxyHops: 1 } });
+      const from = (ip: string) => ({ headers: { "X-Forwarded-For": ip } });
+      const pair = ["2001:db8:5:6::1", "2001:db8:5:6:aaaa::2"];
+      for (let i = 0; i < LIMITS.loginFailuresPerIp.limit; i++) {
+        const ip = pair[i % 2] ?? "";
+        expectError(await login(server, `ghost${i}`, WRONG, from(ip)), 401, "invalid_credentials");
+      }
+      expectError(
+        await login(server, "ghost-x", WRONG, from("2001:db8:5:6::ffff")),
+        429,
+        "too_many_attempts",
+      );
+      expectError(
+        await login(server, "ghost-y", WRONG, from("2001:db8:5:7::1")),
+        401,
+        "invalid_credentials",
+      );
     });
 
     it("revokes the session of the cookie presented at login", async () => {
@@ -1220,6 +1304,158 @@ describe("auth routes", () => {
       const hasher = await login(server, "nobody", PASSWORD);
       expect(hasher.status).toBe(500);
       expect(hasher.body).toEqual(GENERIC_500);
+    });
+  });
+
+  describe("logout hardening", () => {
+    async function logoutThrough(disconnectSession: (sessionId: string) => void) {
+      const lines: string[] = [];
+      const server = await start({ logger: capturingLogger(lines) });
+      const url = await serve(createApp(server.deps, server.services, { disconnectSession }));
+      const { cookie } = await seedUser(server);
+      const res = await request(url)
+        .post("/api/auth/logout")
+        .set("Origin", url)
+        .set("Cookie", cookie);
+      return { server, res, lines, cookie };
+    }
+
+    it("still answers 204 when disconnectSession throws, logging the error class only", async () => {
+      const { server, res, lines, cookie } = await logoutThrough(() => {
+        throw new TypeError("secret detail");
+      });
+      expect(res.status).toBe(204);
+      expect(onlyCookie(res)).toContain("Max-Age=0");
+      expectError(await me(server, cookie), 401, "unauthorized");
+      const failures = lines.filter((line) => line.includes("disconnecting"));
+      expect(failures).toHaveLength(1);
+      expect(failures[0]).toContain("TypeError");
+      expect(lines.join("\n")).not.toContain("secret detail");
+    });
+
+    it("still answers 204 when disconnectSession returns a rejected promise, and logs it", async () => {
+      const { server, res, lines, cookie } = await logoutThrough(() =>
+        Promise.reject(new RangeError("secret detail")),
+      );
+      expect(res.status).toBe(204);
+      expect(onlyCookie(res)).toContain("Max-Age=0");
+      expectError(await me(server, cookie), 401, "unauthorized");
+      await vi.waitFor(() => {
+        expect(lines.filter((line) => line.includes("disconnecting"))).toHaveLength(1);
+      });
+      const log = lines.join("\n");
+      expect(log).toContain("RangeError");
+      expect(log).not.toContain("secret detail");
+    });
+
+    it("touches no session row for a malformed cookie, yet answers 204 and clears it", async () => {
+      const calls: string[] = [];
+      const session = new Proxy(prisma.session, {
+        get(target, prop, receiver) {
+          const value: unknown = Reflect.get(target, prop, receiver);
+          if (typeof value !== "function") return value;
+          return (...args: unknown[]): unknown => {
+            calls.push(String(prop));
+            return (value as (...a: unknown[]) => unknown).apply(target, args);
+          };
+        },
+      });
+      const server = await start({ prisma: overrideClient(prisma, { session }) });
+      const { cookie } = await seedUser(server);
+      const resolveSpy = vi.spyOn(server.services.sessions, "resolve");
+      const revokeSpy = vi.spyOn(server.services.sessions, "revoke");
+      calls.length = 0;
+
+      for (const value of ["garbage", "x".repeat(44), "a b", ""]) {
+        const res = await post(server, "/api/auth/logout", undefined, {
+          cookie: `${SESSION_COOKIE_NAME}=${encodeURIComponent(value)}`,
+        });
+        expect(res.status).toBe(204);
+        expect(onlyCookie(res)).toContain("Max-Age=0");
+      }
+      expect(calls).toEqual([]);
+      expect(resolveSpy).not.toHaveBeenCalled();
+      expect(revokeSpy).not.toHaveBeenCalled();
+
+      // A well-formed token whose session does not exist is still revoked.
+      const unknown = "y".repeat(43);
+      const res = await post(server, "/api/auth/logout", undefined, {
+        cookie: `${SESSION_COOKIE_NAME}=${unknown}`,
+      });
+      expect(res.status).toBe(204);
+      expect(revokeSpy).toHaveBeenCalledWith(unknown);
+      expect(calls).toContain("deleteMany");
+      expectUser(await me(server, cookie), 200);
+    });
+  });
+
+  describe("Cache-Control", () => {
+    function expectNoStore(res: Res): void {
+      expect(res.headers["cache-control"]).toBe("no-store");
+    }
+
+    it("marks every auth response no-store, success and error alike", async () => {
+      const server = await start();
+      const { cookie } = await seedUser(server, { username: "ChefAnna" });
+      const responses: Res[] = [];
+      const keep = (res: Res, status: number) => {
+        expect(res.status).toBe(status);
+        responses.push(res);
+      };
+      keep(await me(server, cookie), 200);
+      keep(await me(server), 401);
+      keep(await login(server, "ChefAnna", PASSWORD), 200);
+      keep(await login(server, "ChefAnna", WRONG), 401);
+      keep(await register(server, "ChefBen", "ben@example.com"), 201);
+      keep(await register(server, "chefben", "other@example.com"), 409);
+      keep(await register(server, "ab", "ab@example.com"), 400);
+      keep(
+        await request(server.url)
+          .post("/api/auth/login")
+          .set("Origin", server.origin)
+          .set("Content-Type", "application/json")
+          .send("{not json"),
+        400,
+      );
+      keep(await login(server, "ChefAnna", PASSWORD, { origin: "https://evil.example" }), 403);
+      keep(await login(server, "ChefAnna", "a".repeat(17 * 1024)), 413);
+      keep(await post(server, "/api/auth/logout", undefined, { cookie }), 204);
+      for (let i = 0; i < 4; i++) await login(server, "ChefAnna", WRONG);
+      keep(await login(server, "ChefAnna", WRONG), 429);
+      vi.spyOn(server.services.auth, "login").mockRejectedValueOnce(new Error("db down"));
+      keep(await login(server, "ChefAnna", PASSWORD), 500);
+      for (const res of responses) expectNoStore(res);
+    });
+
+    it("marks a refreshed cookie on another authenticated route no-store", async () => {
+      const server = await start();
+      const requireAuth = createRequireAuth({
+        sessions: server.services.sessions,
+        config: server.deps.config,
+      });
+      server.app.get("/probe", requireAuth, (_req, res) => {
+        res.json({ ok: true });
+      });
+      // The app's own error handler sits before this route, so it gets one of its own.
+      server.app.use(createErrorHandler(server.deps.logger));
+      const { cookie } = await seedUser(server);
+
+      const fresh = await request(server.url).get("/probe").set("Cookie", cookie);
+      expect(fresh.status).toBe(200);
+      expect(setCookies(fresh)).toEqual([]);
+
+      server.clock.advance(2 * 60 * MINUTE);
+      const refreshed = await request(server.url).get("/probe").set("Cookie", cookie);
+      expect(refreshed.status).toBe(200);
+      expect(onlyCookie(refreshed)[0]).toBe(cookie);
+      expectNoStore(refreshed);
+
+      const cleared = await request(server.url)
+        .get("/probe")
+        .set("Cookie", `${SESSION_COOKIE_NAME}=garbage`);
+      expect(cleared.status).toBe(401);
+      expect(onlyCookie(cleared)).toContain("Max-Age=0");
+      expectNoStore(cleared);
     });
   });
 

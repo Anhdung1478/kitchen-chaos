@@ -1,4 +1,4 @@
-import { SESSION_COOKIE_NAME, type UserDto } from "../../../packages/shared/src";
+import { normalizeEmail, SESSION_COOKIE_NAME, type UserDto } from "../../../packages/shared/src";
 import type { TestServer } from "./testServer";
 
 const DEFAULT_PASSWORD = "correct horse battery";
@@ -16,7 +16,7 @@ export async function seedUser(
   seeded += 1;
   const username = opts.username ?? `chef_${seeded}`;
   const password = opts.password ?? DEFAULT_PASSWORD;
-  const email = (opts.email ?? `${username}@example.com`).trim().toLowerCase();
+  const email = normalizeEmail(opts.email ?? `${username}@example.com`);
   const passwordHash = await server.services.passwords.hash(password);
   const user = await server.prisma.$transaction(async (tx) => {
     const created = await tx.user.create({

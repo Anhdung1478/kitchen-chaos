@@ -10,16 +10,20 @@ import { ApiError, parseOrThrow, type ApiFieldCode } from "../http/errors";
 import type { Logger } from "../util/logger";
 import { addressKey } from "./addressKey";
 import { AuthStoreError, type AuthService, type RegisterResult } from "./authService";
-import { clearSessionCookie, readSessionToken, setSessionCookie } from "./cookies";
+import { clearSessionCookie, noStore, readSessionToken, setSessionCookie } from "./cookies";
 import { createRequireAuth, getSessionUser } from "./middleware";
-import type { SessionService } from "./sessionService";
+import { isWellFormedToken, type SessionService } from "./sessionService";
 
 export interface AuthRouterDeps {
   auth: AuthService;
   sessions: SessionService;
   config: AppConfig;
   logger: Logger;
-  /** Disconnects every live socket of a session; called after a logout revoked it. */
+  /**
+   * Disconnects every live socket of a session; called after a logout revoked it. It should be
+   * synchronous. A throw, or a rejected promise if it returns one, is logged (the error's class
+   * only) and the logout still succeeds.
+   */
   disconnectSession: (sessionId: string) => void;
 }
 
@@ -40,6 +44,11 @@ function clientKey(req: Request): string {
   const ip = req.ip;
   if (ip === undefined) throw new Error("the request has no client address");
   return addressKey(ip);
+}
+
+/** The class of a thrown value, the only part of an error from outside that is logged. */
+function errorClass(error: unknown): string {
+  return error instanceof Error ? error.constructor.name : typeof error;
 }
 
 function tooManyAttempts(retryAfterMs: number): ApiError {
@@ -64,6 +73,21 @@ export function createAuthRouter(deps: AuthRouterDeps): Router {
   const { auth, sessions, config, logger } = deps;
   const requireAuth = createRequireAuth({ sessions, config });
   const router = Router();
+  // Every answer of these routes, errors included, carries user data or a session cookie.
+  router.use(noStore);
+
+  /** Runs `disconnectSession`; a failure, synchronous or a rejected promise, is only logged. */
+  function disconnectSessionSafely(sessionId: string): void {
+    const logFailure = (error: unknown) => {
+      logger.error("disconnecting a logged-out session failed", { errorClass: errorClass(error) });
+    };
+    try {
+      const result: unknown = (deps.disconnectSession as (id: string) => unknown)(sessionId);
+      if (result instanceof Promise) result.catch(logFailure);
+    } catch (error) {
+      logFailure(error);
+    }
+  }
 
   /** Revokes the session cookie the client presented, if any, then starts a new session. */
   async function startSession(req: Request, res: Response, userId: string): Promise<void> {
@@ -108,7 +132,8 @@ export function createAuthRouter(deps: AuthRouterDeps): Router {
   router.post("/logout", async (req, res) => {
     const token = readSessionToken(req.headers.cookie);
     let session: { sessionId: string; userId: string } | undefined;
-    if (token !== undefined) {
+    // A value that is not shaped like a token cannot match a session: no database work for it.
+    if (token !== undefined && isWellFormedToken(token)) {
       try {
         session = (await sessions.resolve(token))?.user;
         await sessions.revoke(token);
@@ -117,7 +142,7 @@ export function createAuthRouter(deps: AuthRouterDeps): Router {
       }
     }
     clearSessionCookie(res, config);
-    if (session !== undefined) deps.disconnectSession(session.sessionId);
+    if (session !== undefined) disconnectSessionSafely(session.sessionId);
     logger.info("logout", { outcome: "ok", userId: session?.userId });
     res.status(204).end();
   });
