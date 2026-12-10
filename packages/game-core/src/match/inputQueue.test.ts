@@ -7,11 +7,14 @@ import {
   INPUT_STALE_TICKS,
 } from "@kc/shared";
 import { describe, expect, it } from "vitest";
+import { resolveChefPushes, stepMovement, TICK_DT, toMoveInput, type ChefBody } from "../physics";
 import { createRng } from "../rng";
 import { useFixtureContent } from "../testing/content";
 import { input, newMatch } from "../testing/match";
+import { startPlaying } from "../testing/run";
 import { queueInput, takeTickInputs, type TickInput } from "./inputQueue";
 import { getPlayer, removePlayer, setPlayerConnected } from "./players";
+import { tickMatch } from "./tick";
 import type { InputQueueState, MatchState, PlayerState, Slot } from "./types";
 
 useFixtureContent();
@@ -31,15 +34,14 @@ function q(state: MatchState, slot: Slot): InputQueueState {
   return player(state, slot).input;
 }
 
-/** A match whose phase has been set to "playing" (as tickMatch does at startsAtTick). */
+/** A match driven by the real tickMatch to its first playing tick (tick 181). */
 function playing(slots: Slot[] = [0, 1]): MatchState {
   const s = newMatch({ slots });
-  s.tick = s.startsAtTick;
-  s.phase = "playing";
+  startPlaying(s);
   return s;
 }
 
-/** What the driver hands one player in one tick, with the staleness counter it was taken at. */
+/** What the loop hands one player in one tick, with the staleness counter it was taken at. */
 interface Fed {
   slot: Slot;
   tick: TickInput;
@@ -47,45 +49,80 @@ interface Fed {
   ticksSinceReceived: number;
 }
 
+/** The input state and body one present player must have after this tick, and what it is fed. */
+interface Expected {
+  p: PlayerState;
+  input: InputQueueState;
+  body: ChefBody;
+  fed: Fed[];
+}
+
 /**
- * Test stand-in for the queue side of tickMatch (Task 10; contracts §3.15 steps 1–3 and 5, no
- * movement or presses): advance the tick and the phase, refill budgets, then for each present
- * player: a connected one takes its inputs with takeTickInputs; a disconnected one gets one
- * explicit zero input (real: false) and its queue is not consulted. Real inputs are acknowledged.
- * `observe` sees every input handed out. Returns the real inputs applied this tick as [slot, seq].
+ * Runs one tick of the real tickMatch and checks it against the queue rules (contracts §3.15
+ * steps 3, 5 and 6, §5.2): the expected outcome is worked out first on copies, from
+ * takeTickInputs, stepMovement and resolveChefPushes. A connected player takes its inputs with
+ * takeTickInputs; a disconnected one gets one explicit zero input (real: false). Real inputs set
+ * ackSeq and the last* fields. After the tick every player's input state and body must equal the
+ * copies; a removed player's must be unchanged. `observe` sees every input the loop handed out
+ * (verified through those equalities). Returns the real inputs applied, as [slot, seq].
  */
 function tick(state: MatchState, observe?: (fed: Fed) => void): [Slot, number][] {
-  state.tick += 1;
-  if (state.tick === state.startsAtTick) state.phase = "playing";
-  if (state.phase !== "playing") return [];
-  for (const p of state.players) {
-    if (!p.present) continue;
-    p.input.credits = Math.min(INPUT_CREDITS_MAX, p.input.credits + 1);
-    p.input.ticksSinceReceived += 1;
+  const t = state.tick + 1;
+  const plays =
+    state.phase !== "finished" &&
+    t !== state.endsAtTick &&
+    (state.phase === "playing" || t === state.startsAtTick);
+  const unchanged = state.players.map((p) => ({ p, input: clone(p.input), body: { ...p.body } }));
+  if (!plays) {
+    tickMatch(state, TICK_DT);
+    for (const u of unchanged) {
+      expect(u.p.input).toEqual(u.input);
+      expect(u.p.body).toEqual(u.body);
+    }
+    return [];
   }
+  const expected: Expected[] = [];
   const applied: [Slot, number][] = [];
   for (const p of state.players) {
     if (!p.present) continue;
-    const zero: TickInput = {
-      input: { seq: p.input.ackSeq, mx: 0, my: 0, prep: false },
-      real: false,
-    };
-    const taken = p.connected ? takeTickInputs(p.input) : [zero];
-    for (const t of taken) {
-      observe?.({
+    const q = clone(p.input);
+    q.credits = Math.min(INPUT_CREDITS_MAX, q.credits + 1);
+    q.ticksSinceReceived += 1;
+    const zero: TickInput = { input: { seq: q.ackSeq, mx: 0, my: 0, prep: false }, real: false };
+    const taken = p.connected ? takeTickInputs(q) : [zero];
+    const body = { ...p.body };
+    const fed: Fed[] = [];
+    for (const tk of taken) {
+      fed.push({
         slot: p.slot,
-        tick: t,
+        tick: clone(tk),
         connected: p.connected,
-        ticksSinceReceived: p.input.ticksSinceReceived,
+        ticksSinceReceived: q.ticksSinceReceived,
       });
-      const { input: msg, real } = t;
-      if (!real) continue;
-      p.input.ackSeq = msg.seq;
-      p.input.lastMx = msg.mx;
-      p.input.lastMy = msg.my;
-      p.input.lastPrep = msg.prep;
-      applied.push([p.slot, msg.seq]);
+      stepMovement(body, toMoveInput(tk.input), state.level.world, TICK_DT);
+      if (!tk.real) continue;
+      q.ackSeq = tk.input.seq;
+      q.lastMx = tk.input.mx;
+      q.lastMy = tk.input.my;
+      q.lastPrep = tk.input.prep === true;
+      applied.push([p.slot, tk.input.seq]);
     }
+    expected.push({ p, input: q, body, fed });
+  }
+  resolveChefPushes(
+    expected.map((e) => e.body),
+    state.level.world,
+  );
+  tickMatch(state, TICK_DT);
+  for (const e of expected) {
+    expect(e.p.input, `slot ${e.p.slot} input`).toEqual(e.input);
+    expect(e.p.body, `slot ${e.p.slot} body`).toEqual(e.body);
+    for (const f of e.fed) observe?.(f);
+  }
+  for (const u of unchanged) {
+    if (u.p.present) continue;
+    expect(u.p.input).toEqual(u.input);
+    expect(u.p.body).toEqual(u.body);
   }
   return applied;
 }
@@ -402,7 +439,7 @@ describe("takeTickInputs", () => {
   });
 });
 
-describe("the acknowledged seq over time (with the tickMatch stand-in)", () => {
+describe("the acknowledged seq over time (through the real tickMatch)", () => {
   it("burst: 6 inputs at once → ack 2, 4, 5, 6, then 6 while the queue is dry", () => {
     const s = playing();
     for (let seq = 1; seq <= 6; seq++) queueInput(s, 0, input(seq, { mx: 1 }));

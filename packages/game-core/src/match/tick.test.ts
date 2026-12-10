@@ -354,6 +354,32 @@ describe("connection", () => {
     runTicks(s, 30);
     expect(body(s, 1)).toEqual(removed);
   });
+
+  it("does not step a chef removed while moving, not even on the next tick", () => {
+    const s = newMatch();
+    startPlaying(s);
+    feed(s, 1, { mx: -1 });
+    runTicks(s, 10);
+    expect(body(s, 1).vx).toBeCloseTo(-4.2, 12);
+    removePlayer(s, 1);
+    const removed = { ...body(s, 1) };
+    tickMatch(s, TICK_DT);
+    expect(body(s, 1)).toEqual(removed);
+    runTicks(s, 10);
+    expect(body(s, 1)).toEqual(removed);
+  });
+});
+
+describe("activity", () => {
+  it("resets every present player's activity to all false each playing tick", () => {
+    const s = newMatch();
+    startPlaying(s);
+    for (const p of s.players) p.activity = { chopping: true, washing: true, spraying: true };
+    tickMatch(s, TICK_DT);
+    for (const p of s.players) {
+      expect(p.activity).toEqual({ chopping: false, washing: false, spraying: false });
+    }
+  });
 });
 
 describe("chef pushes", () => {
@@ -389,6 +415,27 @@ describe("chef pushes", () => {
     expect(body(s, 0)).toEqual(a);
     expect(body(s, 1)).toEqual(b);
     expect((a.x + b.x) / 2).toBeCloseTo(2.25, 12); // symmetric: the midpoint stays put
+  });
+
+  it("resolves a 3-chef pile-up in slot order, whatever order the players were given in", () => {
+    const s = newMatch({ level: LEVEL_OPEN, slots: [2, 0, 1] });
+    startPlaying(s);
+    expect(s.players.map((p) => p.slot)).toEqual([0, 1, 2]);
+    placeChef(s, 0, 2.3, 1.5, 0);
+    placeChef(s, 1, 2.5, 1.5, 0);
+    placeChef(s, 2, 2.7, 1.5, 0);
+    const inSlotOrder = ([0, 1, 2] as const).map((slot) => ({ ...body(s, slot) }));
+    resolveChefPushes(inSlotOrder, s.level.world);
+    const given = ([2, 0, 1] as const).map((slot) => ({ ...body(s, slot) }));
+    resolveChefPushes(given, s.level.world);
+    // The order matters for this pile-up: the given order would land elsewhere.
+    expect(given.map((b) => b.x)).not.toEqual([
+      inSlotOrder[2]?.x,
+      inSlotOrder[0]?.x,
+      inSlotOrder[1]?.x,
+    ]);
+    tickMatch(s, TICK_DT);
+    expect([body(s, 0), body(s, 1), body(s, 2)]).toEqual(inSlotOrder);
   });
 
   it("pushes after every chef has moved, including a disconnected one", () => {

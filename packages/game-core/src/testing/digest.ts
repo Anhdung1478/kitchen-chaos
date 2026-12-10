@@ -1,8 +1,13 @@
 // A canonical text form of a whole MatchState, for the determinism guard. Never imported by non-test source.
 import type { MatchState } from "../match";
 
+/** Receives the canonical JSON piece by piece. */
+interface Sink {
+  push(...pieces: string[]): void;
+}
+
 /** Appends the canonical JSON of `value` to `out`; `path` names it in error messages. */
-function write(value: unknown, path: string, out: string[]): void {
+function write(value: unknown, path: string, out: Sink): void {
   if (value === null) {
     out.push("null");
     return;
@@ -77,4 +82,26 @@ export function stateDigest(state: MatchState): string {
   const out: string[] = [];
   write({ ...state, rng: "rng" }, "state", out);
   return out.join("");
+}
+
+/** FNV-1a offset basis and prime (32-bit). */
+const FNV_OFFSET = 0x811c9dc5;
+const FNV_PRIME = 0x01000193;
+
+/**
+ * A 32-bit FNV-1a hash of exactly the text stateDigest would return (UTF-16 code units), computed
+ * without building the string. Same checks, same errors. For storing one number per tick; recompute
+ * stateDigest to show a difference.
+ */
+export function stateHash(state: MatchState): number {
+  let h = FNV_OFFSET;
+  const sink: Sink = {
+    push(...pieces: string[]): void {
+      for (const piece of pieces) {
+        for (let i = 0; i < piece.length; i++) h = Math.imul(h ^ piece.charCodeAt(i), FNV_PRIME);
+      }
+    },
+  };
+  write({ ...state, rng: "rng" }, "state", sink);
+  return h >>> 0;
 }

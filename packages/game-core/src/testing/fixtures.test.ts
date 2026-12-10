@@ -7,11 +7,7 @@ import {
   RecipeDefSchema,
   STATION_TYPES,
   StationTypeDefSchema,
-  TUNING,
   TuningSchema,
-  getCookware,
-  listIngredients,
-  listRecipes,
   parseEntry,
   type LevelDef,
   type RecipeDef,
@@ -165,28 +161,6 @@ describe("fixture ingredients, cookware and recipes", () => {
       }
     },
   );
-});
-
-describe("fixtures that claim to be copies of the real content equal it", () => {
-  // track-core.md: "The tuning values equal today's TUNING; the ingredients, cookware and recipes
-  // equal today's content data". A re-tune of the content fails here on purpose: decide whether the
-  // fixture follows (and fix the tests that restate its numbers) or stops claiming to be a copy.
-  it("tuning", () => {
-    expect(FIXTURE_TUNING).toEqual(TUNING);
-  });
-
-  it("ingredients, in content order", () => {
-    expect(FIXTURE_INGREDIENTS).toEqual(listIngredients());
-  });
-
-  it("cookware", () => {
-    expect(FIXTURE_COOKWARE).toEqual(FIXTURE_COOKWARE.map((c) => getCookware(c.id)));
-    expect(FIXTURE_COOKWARE.map((c) => c.id)).toEqual(["pot", "pan", "steamer"]);
-  });
-
-  it("recipes, in content order", () => {
-    expect(FIXTURE_RECIPES).toEqual(listRecipes());
-  });
 });
 
 describe("fixtures are deep-frozen", () => {

@@ -16,6 +16,9 @@ declare global {
 
 /** Characters after which a `/` starts a regular expression literal rather than a division. */
 const BEFORE_REGEX = new Set([..."(,=:[!&|?{};+-*%<>~^"]);
+/** Keywords after which a `/` starts a regular expression literal (checked on the code just before it). */
+const KEYWORD_BEFORE_REGEX =
+  /(?:^|[^\w$.])(?:return|typeof|case|in|of|void|delete|throw|yield|await|else|do)\s*$/;
 
 /**
  * The source with every comment blanked out (newlines kept, so line numbers stay right). Strings,
@@ -60,7 +63,7 @@ function stripComments(src: string): string {
       prev = c;
     } else if (
       c === "/" &&
-      (prev === "" || BEFORE_REGEX.has(prev) || /\breturn\s*$/.test(out.slice(-16)))
+      (prev === "" || BEFORE_REGEX.has(prev) || KEYWORD_BEFORE_REGEX.test(out.slice(-16)))
     ) {
       copyQuoted("/", true);
       prev = "/";
@@ -110,6 +113,28 @@ function importsOf(code: string): ImportRef[] {
   return refs;
 }
 
+/**
+ * The stripper's own guarantees, checked on every file: the text keeps its length (so indices and
+ * lines map back to the source), and a line that starts with `import` is never blanked (a string
+ * or regex literal mis-read as a comment opener would hide real imports from the rules). A
+ * commented-out import inside a block comment is reported too: delete dead imports instead.
+ */
+function stripperSelfCheck(source: string, code: string): { index: number; detail: string }[] {
+  if (code.length !== source.length) {
+    return [{ index: 0, detail: `length ${code.length} instead of ${source.length}` }];
+  }
+  const problems: { index: number; detail: string }[] = [];
+  let index = 0;
+  const codeLines = code.split("\n");
+  source.split("\n").forEach((line, n) => {
+    if (/^\s*import\b/.test(line) && !/^\s*import\b/.test(codeLines[n] ?? "")) {
+      problems.push({ index, detail: `blanked: ${line.trim()}` });
+    }
+    index += line.length + 1;
+  });
+  return problems;
+}
+
 /** Task 1's checker: true if the source imports or re-exports @kc/game-content at run time. */
 function hasRuntimeContentImport(source: string): boolean {
   return importsOf(stripComments(source)).some((r) => r.spec === "@kc/game-content" && !r.typeOnly);
@@ -131,6 +156,27 @@ const PATTERN_RULES: readonly { rule: string; re: RegExp }[] = [
   { rule: "require", re: /\brequire\(/g },
   { rule: "globalThis", re: /\bglobalThis\b/g },
   { rule: "import.meta.glob", re: /\bimport\.meta\.glob\b/g },
+  { rule: "console", re: /\bconsole\./g },
+  {
+    // Web and locale-dependent globals: read as identifiers, not as properties (x.window) or
+    // inside a kebab-case string ("serving-window").
+    rule: "web or locale global",
+    re: /(?<![-.\w$])(?:window|document|navigator|localStorage|sessionStorage|fetch|XMLHttpRequest|WebSocket|structuredClone|Intl)\b/g,
+  },
+  { rule: "web or locale global", re: /\.localeCompare\(/g },
+  { rule: "web or locale global", re: /\.toLocale\w*\(/g },
+];
+
+/** A top-level `let` or `var` (prettier puts top-level statements at column 0). */
+const MODULE_STATE_RE = /^(?:export\s+)?(?:let|var)\s+([\w$]+)/gm;
+
+/**
+ * The only module-level mutable state: the content adapter's installed source and its lazily built
+ * default (contracts §3.1, Task 1). Pinned by file and variable name.
+ */
+const MODULE_STATE_ALLOWED: readonly { file: string; name: string }[] = [
+  { file: "./content/index.ts", name: "installed" },
+  { file: "./content/index.ts", name: "defaultSource" },
 ];
 
 /**
@@ -246,6 +292,14 @@ function importViolation(path: string, ref: ImportRef): { rule: string; detail: 
 function checkSource(path: string, source: string): string[] {
   const code = stripComments(source);
   const found: { index: number; rule: string; detail: string }[] = [];
+  for (const problem of stripperSelfCheck(source, code)) {
+    found.push({ index: problem.index, rule: "stripper self-check", detail: problem.detail });
+  }
+  for (const m of code.matchAll(MODULE_STATE_RE)) {
+    const name = m[1] ?? "";
+    if (MODULE_STATE_ALLOWED.some((a) => a.file === path && a.name === name)) continue;
+    found.push({ index: m.index, rule: "module state", detail: m[0] });
+  }
   for (const { rule, re } of PATTERN_RULES) {
     for (const m of code.matchAll(re)) found.push({ index: m.index, rule, detail: m[0] });
   }
@@ -259,7 +313,7 @@ function checkSource(path: string, source: string): string[] {
     if (v !== null) found.push({ index: ref.index, ...v });
   }
   return found
-    .sort((a, b) => a.index - b.index || a.rule.localeCompare(b.rule))
+    .sort((a, b) => a.index - b.index || (a.rule < b.rule ? -1 : a.rule > b.rule ? 1 : 0))
     .map((f) => `${path}:${lineOf(code, f.index)}: [${f.rule}] ${f.detail}`);
 }
 
@@ -292,8 +346,28 @@ describe("the purity guard on the package", () => {
     for (const { file, fn } of MATH_ALLOWED) {
       expect(stripComments(files[file] ?? ""), `${file} ${fn}`).toContain(`Math.${fn}(`);
     }
+    for (const { file, name } of MODULE_STATE_ALLOWED) {
+      expect(stripComments(files[file] ?? ""), `${file} ${name}`).toMatch(
+        new RegExp(String.raw`^let ${name}\b`, "m"),
+      );
+    }
   });
 });
+
+const KEYWORDS = [
+  "return",
+  "typeof",
+  "case",
+  "in",
+  "of",
+  "void",
+  "delete",
+  "throw",
+  "yield",
+  "await",
+  "else",
+  "do",
+];
 
 describe("the checker", () => {
   const FILE = "./physics/sample.ts";
@@ -312,6 +386,35 @@ describe("the checker", () => {
     ["globalThis", FILE, "globalThis.x = 1;"],
     ["globalThis", FILE, "const g = globalThis;"],
     ["import.meta.glob", FILE, 'const m = import.meta.glob("./*.ts");'],
+    ["console", FILE, 'console.log("tick");'],
+    ...[
+      "window",
+      "document",
+      "navigator",
+      "localStorage",
+      "sessionStorage",
+      "fetch",
+      "XMLHttpRequest",
+      "WebSocket",
+      "structuredClone",
+      "Intl",
+    ].map((name): [string, string, string] => ["web or locale global", FILE, `const g = ${name};`]),
+    ["web or locale global", FILE, "const c = structuredClone(state);"],
+    ["web or locale global", FILE, "const r = fetch(url);"],
+    ["web or locale global", FILE, "ids.sort((a, b) => a.localeCompare(b));"],
+    ["web or locale global", FILE, "const s = n.toLocaleString();"],
+    ["web or locale global", FILE, "const u = s.toLocaleUpperCase();"],
+    // A regex literal after each keyword is read as one: its "//" does not start a comment that
+    // would hide the call after it.
+    ...KEYWORDS.map((kw): [string, string, string] => [
+      "Math.random",
+      FILE,
+      `x = ${kw} /\\/\\//g; Math.random();`,
+    ]),
+    ["module state", FILE, "let calls = 0;"],
+    ["module state", FILE, "export let current = null;"],
+    ["module state", FILE, "var legacy = 1;"],
+    ["module state", "./content/index.ts", "let other: number | null = null;"],
     ...FORBIDDEN_MATH.map((fn): [string, string, string] => [
       "forbidden maths",
       FILE,
@@ -348,6 +451,12 @@ describe("the checker", () => {
     expect(found.join("\n")).toContain(`${path}:1: [${rule}]`);
   });
 
+  it("reports a blanked import line (a block comment that hides one)", () => {
+    expect(checkSource(FILE, 'const a = 1;\n/*\nimport "./x";\n*/')).toEqual([
+      `${FILE}:3: [stripper self-check] blanked: import "./x";`,
+    ]);
+  });
+
   it("reports the line of a violation in a longer file", () => {
     const source = ["// header", "const a = 1;", "", "export const r = Math.random();"].join("\n");
     expect(checkSource(FILE, source)).toEqual([`${FILE}:4: [Math.random] Math.random`]);
@@ -374,6 +483,15 @@ describe("the checker", () => {
     ["./testing/content.ts", 'import { beforeEach } from "vitest";'],
     ["./testing/match.ts", 'import { LEVEL_KITCHEN } from "./fixtures";'],
     [FILE, 'type T = typeof import("./types");'],
+    [FILE, "// console.log is fine in a comment\nconst k = 1;"],
+    [FILE, "const consoleLines = 3;"],
+    [FILE, 'const type = "serving-window"; const w = view.window;'],
+    [FILE, "const fetched = 1; const documented = 2; const windowed = 3;"],
+    [FILE, "const sorted = ids.sort((a, b) => a - b);"],
+    ["./content/index.ts", "let installed: ContentSource | null = null;"],
+    ["./content/index.ts", "let defaultSource: ContentSource | null = null;"],
+    [FILE, "export function f(): void {\n  let x = 1;\n  x += 1;\n}"],
+    [FILE, "const n = 1; // let x = 2;"],
   ];
 
   it.each(ALLOWED)("allows in %s: %s", (path, source) => {
