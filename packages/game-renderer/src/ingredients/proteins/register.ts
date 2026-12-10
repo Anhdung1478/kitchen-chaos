@@ -1,0 +1,50 @@
+import { burntModel, ingredientModel, registerIngredient } from "../common";
+import type { ModelRegistry } from "../../registry";
+import { shadedModel } from "../produce/shared";
+import { rimBeef, beefRaw, beefSlices } from "./beef";
+import { chickenNuggets, chickenRaw } from "./chicken";
+import { crispEgg, eggBoiled, eggFried, eggRaw } from "./egg";
+import { porkRaw, porkSlices } from "./pork";
+import { bandShrimp, shrimp } from "./shrimp";
+import { bonesRaw, broth } from "./soup-bones";
+
+/** Registers every look of pork, beef, chicken, shrimp, egg and soup-bones (blockouts replaced). */
+export function registerProteins(registry: ModelRegistry): void {
+  registerIngredient(registry, "pork", {
+    raw: (ctx) => ingredientModel(ctx, "pork", "raw", porkRaw),
+    chopped: (ctx) => ingredientModel(ctx, "pork", "chopped", () => porkSlices(false)),
+    cooked: (ctx) => ingredientModel(ctx, "pork", "cooked", () => porkSlices(true)),
+    burnt: (ctx) => burntModel(ctx, "pork", () => porkSlices(true)),
+  });
+  registerIngredient(registry, "beef", {
+    raw: (ctx) => shadedModel(ctx, "beef", "raw", beefRaw, rimBeef),
+    chopped: (ctx) => ingredientModel(ctx, "beef", "chopped", beefSlices),
+    burnt: (ctx) => burntModel(ctx, "beef", beefRaw),
+  });
+  registerIngredient(registry, "chicken", {
+    raw: (ctx) => ingredientModel(ctx, "chicken", "raw", chickenRaw),
+    chopped: (ctx) => ingredientModel(ctx, "chicken", "chopped", () => chickenNuggets(false)),
+    cooked: (ctx) => ingredientModel(ctx, "chicken", "cooked", () => chickenNuggets(true)),
+    burnt: (ctx) => burntModel(ctx, "chicken", () => chickenNuggets(true)),
+  });
+  registerIngredient(registry, "shrimp", {
+    raw: (ctx) => shadedModel(ctx, "shrimp", "raw", () => shrimp(false), bandShrimp(false)),
+    cooked: (ctx) => shadedModel(ctx, "shrimp", "cooked", () => shrimp(true), bandShrimp(true)),
+    burnt: (ctx) => burntModel(ctx, "shrimp", () => shrimp(true)),
+  });
+  // "cooked" is the fallback look for a method without its own model: it is the boiled egg, sharing its geometry.
+  const boiled = (ctx: Parameters<typeof ingredientModel>[0]): ReturnType<typeof ingredientModel> =>
+    ingredientModel(ctx, "egg", "cooked:boil", eggBoiled);
+  registerIngredient(registry, "egg", {
+    raw: (ctx) => ingredientModel(ctx, "egg", "raw", eggRaw),
+    cooked: boiled,
+    "cooked:boil": boiled,
+    "cooked:fry": (ctx) => shadedModel(ctx, "egg", "cooked:fry", eggFried, crispEgg),
+    burnt: (ctx) => burntModel(ctx, "egg", eggFried),
+  });
+  registerIngredient(registry, "soup-bones", {
+    raw: (ctx) => ingredientModel(ctx, "soup-bones", "raw", bonesRaw),
+    cooked: (ctx) => ingredientModel(ctx, "soup-bones", "cooked", broth),
+    burnt: (ctx) => burntModel(ctx, "soup-bones", bonesRaw),
+  });
+}
