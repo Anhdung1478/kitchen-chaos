@@ -115,15 +115,14 @@ export interface AudioEngine {
   getVolumes(): Volumes;
 
   /**
-   * Starts the music loop from bar 1. If called before unlock(), music starts as soon as unlock() completes.
-   * (A no-op until the music sequencer lands.)
+   * Starts the music loop from bar 1, fading in over 400 ms. If called before unlock(), music starts as
+   * soon as unlock() completes. A no-op while the music is playing.
    */
   startMusic(): void;
-  /** Fades the music out over `fadeMs` (default 600) and stops the scheduler. (A no-op until the music sequencer lands.) */
+  /** Fades the music out over `fadeMs` (default 600) and stops the scheduler. Before unlock(), cancels a pending start. */
   stopMusic(options?: { fadeMs?: number }): void;
-  /** "normal" = 108 BPM, "final" = 132 BPM (last 30 s). The change ramps over 2 s. (A no-op until the music sequencer lands.) */
+  /** "normal" = 108 BPM, "final" = 132 BPM (last 30 s). The change ramps over 2 s; remembered while stopped. */
   setMusicTempo(mode: "normal" | "final"): void;
-  /** (Always false until the music sequencer lands.) */
   isMusicPlaying(): boolean;
 
   /** Maps the event to cues with `mapEvent` and plays them. (A no-op until the event mapping lands.) */

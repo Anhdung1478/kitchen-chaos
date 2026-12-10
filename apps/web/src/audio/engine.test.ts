@@ -828,18 +828,13 @@ function isStolen(gate: FakeGainNode): boolean {
   return gate.gain.events.some((e) => e.type === "setTargetAtTime");
 }
 
-describe("music and event stubs", () => {
-  it("are callable before and after unlock and create no node", async () => {
+describe("event stub", () => {
+  // The music methods are tested with the sequencer (music/sequencer.test.ts).
+  it("is callable before and after unlock and creates no node", async () => {
     const { harness, engine } = setup();
     const event = { e: "orderNew", id: 1, recipeId: "salad" } as const;
     const callAll = () => {
-      engine.startMusic();
-      engine.setMusicTempo("final");
-      engine.setMusicTempo("normal");
       engine.playEvent(event, { localSlot: 0 });
-      engine.stopMusic();
-      engine.stopMusic({ fadeMs: 100 });
-      expect(engine.isMusicPlaying()).toBe(false);
     };
     callAll();
     expect(harness.calls).toBe(0);

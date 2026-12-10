@@ -15,6 +15,7 @@ import type {
   Volumes,
 } from "./types";
 import { createVoice, EXP_FLOOR, type VoiceControl, type VoiceSetup } from "./voice";
+import { createSequencer, type Sequencer } from "./music/sequencer";
 import { createVoicePool } from "./voice-pool";
 import { SOUND_LEVELS } from "./synth/levels";
 
@@ -116,6 +117,9 @@ const LOOP_STOP_AFTER_S = 0.2;
 const LOOP_TICK_MS = 100;
 const LOOP_LOOKAHEAD_S = 0.2;
 
+/** stopMusic's default fade. */
+const MUSIC_FADE_MS = 600;
+
 const DEFAULT_MAX_ONE_SHOT_VOICES = 24;
 const DEFAULT_MAX_LOOP_VOICES = 10;
 
@@ -191,6 +195,11 @@ export function createAudioEngine(options: AudioEngineOptions = {}): AudioEngine
   /** One-shots neither stolen nor finished, oldest first. */
   const liveOneShots = new Map<string, OneShotEntry>();
   const loops = new Map<string, LoopEntry>();
+  /** The music sequencer, made at the first startMusic() once the context exists. */
+  let sequencer: Sequencer | null = null;
+  /** startMusic() was called and not cancelled by stopMusic(): unlock() starts it if still locked. */
+  let musicWanted = false;
+  let musicTempo: "normal" | "final" = "normal";
   /** Read through a function: `state` can change while an async method awaits. */
   const isDisposed = () => state === "disposed";
 
@@ -294,6 +303,19 @@ export function createAudioEngine(options: AudioEngineOptions = {}): AudioEngine
     for (const entry of [...loops.values()]) tickLoop(entry, t);
   }
 
+  function startMusicNow(g: Graph): void {
+    sequencer ??= createSequencer({
+      ctx: g.ctx,
+      out: g.music,
+      noise: g.noise,
+      timer,
+      random,
+      createVoice,
+    });
+    sequencer.setTempo(musicTempo);
+    sequencer.start();
+  }
+
   function stopTickerIfIdle(): void {
     if (loops.size > 0 || tickTimerId === null) return;
     timer.clear(tickTimerId);
@@ -317,6 +339,7 @@ export function createAudioEngine(options: AudioEngineOptions = {}): AudioEngine
           graph ??= build();
           if (graph.ctx.state !== "running") await graph.ctx.resume();
           if (!isDisposed()) state = "running";
+          if (musicWanted && !isDisposed()) startMusicNow(graph);
         } catch {
           // No audio (context creation or resume failed): stay locked; a later unlock() tries again.
         }
@@ -410,13 +433,25 @@ export function createAudioEngine(options: AudioEngineOptions = {}): AudioEngine
       return { ...volumes };
     },
 
-    // Music and event mapping arrive in later tasks; until then these are documented no-ops.
-    startMusic() {},
-    stopMusic() {},
-    setMusicTempo() {},
-    isMusicPlaying() {
-      return false;
+    startMusic() {
+      if (isDisposed()) return;
+      musicWanted = true;
+      // Before unlock() has finished, unlock() starts it.
+      if (graph && state !== "locked") startMusicNow(graph);
     },
+    stopMusic(opts = {}) {
+      musicWanted = false;
+      sequencer?.stop(opts.fadeMs ?? MUSIC_FADE_MS);
+    },
+    setMusicTempo(mode) {
+      if (isDisposed()) return;
+      musicTempo = mode;
+      sequencer?.setTempo(mode);
+    },
+    isMusicPlaying() {
+      return sequencer?.isPlaying() ?? false;
+    },
+    // Event mapping arrives in a later task; until then this is a documented no-op.
     playEvent() {},
 
     async suspend() {
@@ -437,6 +472,8 @@ export function createAudioEngine(options: AudioEngineOptions = {}): AudioEngine
       for (const key of loops.keys()) loopPool.remove(key);
       loops.clear();
       stopTickerIfIdle();
+      musicWanted = false;
+      sequencer?.dispose();
       for (const control of [...live]) control.kill();
       if (!graph) return;
       for (const node of [graph.sfx, graph.music, graph.master, graph.compressor])
