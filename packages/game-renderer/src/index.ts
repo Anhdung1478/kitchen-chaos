@@ -3,3 +3,5 @@ export const TILE_SIZE = 1;
 export * from "./keys.js";
 export * from "./types.js";
 export * from "./style/index.js";
+export * from "./materials.js";
+export * from "./geometry.js";

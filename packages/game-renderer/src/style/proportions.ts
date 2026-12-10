@@ -1,4 +1,5 @@
 import type { ModelFamily } from "../keys.js";
+import { createPrng } from "../prng.js";
 import type { Vec3 } from "../types.js";
 
 export const DIMENSIONS = {
@@ -58,21 +59,8 @@ function pile6(): readonly PieceSlot[] {
   return [...ring, [0, 0, 20, 0], [0, 0, 65, 0.06]];
 }
 
-// To be replaced by createPrng from Task 2.
-/** mulberry32, the same generator geometry.ts exposes as createPrng. */
-function mulberry32(seed: number): () => number {
-  let state = seed >>> 0;
-  return () => {
-    state = (state + 0x6d2b79f5) >>> 0;
-    let t = state;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
 function scatter(count: number, radius: number, seed: number): readonly PieceSlot[] {
-  const next = mulberry32(seed);
+  const next = createPrng(seed);
   return Array.from({ length: count }, () => {
     const r = radius * Math.sqrt(next());
     const angle = next() * Math.PI * 2;
@@ -90,7 +78,17 @@ export const PIECE_LAYOUTS = {
 } as const;
 
 /** Performance budgets from the plan. triangles is null where the plan says "capacity-bound"; effects drawCalls is 6 particle + 2 text + 3 overlay. */
-export const BUDGETS = {
+export interface Budget {
+  readonly triangles: number | null;
+  readonly drawCalls: number;
+}
+
+/** Keeps the keys literal while giving every entry the same type. */
+function budgetTable<K extends string>(table: Record<K, Budget>): Readonly<Record<K, Budget>> {
+  return table;
+}
+
+export const BUDGETS = budgetTable({
   ingredient: { triangles: 1500, drawCalls: 2 },
   cookware: { triangles: 2500, drawCalls: 3 },
   container: { triangles: 2500, drawCalls: 3 },
@@ -104,7 +102,7 @@ export const BUDGETS = {
   levelStatic: { triangles: 180000, drawCalls: 24 },
   effects: { triangles: null, drawCalls: 11 },
   frame: { triangles: 300000, drawCalls: 140 },
-} as const;
+});
 
 /** Anchors a model of a family has by default (mirrors ModelAnchors in the public API). */
 export interface DefaultAnchors {
