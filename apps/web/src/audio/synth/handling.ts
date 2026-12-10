@@ -1,4 +1,4 @@
-import type { OneShotSynth, SynthParams } from "../types";
+import type { OneShotName, OneShotSynth, SynthParams } from "../types";
 import type { Voice } from "../voice";
 import { clampHz, jitter, noiseBurst, tone } from "./primitives";
 
@@ -10,6 +10,9 @@ interface Placement {
   /** Multiplies its frequencies on top of `params.pitch`. */
   pitch: number;
 }
+
+/** Bright waveforms (triangles) are low-passed here, per the plan's rule of at most 8 kHz. */
+const BRIGHT_LOWPASS_HZ = 8000;
 
 const HERE: Placement = { at: 0, level: 1, pitch: 1 };
 
@@ -24,6 +27,7 @@ function pop(v: Voice, p: SynthParams, w: Placement): void {
     peak: p.gain * w.level * 0.3,
     ...sweep,
     to: sweep.to * 2,
+    lowpass: BRIGHT_LOWPASS_HZ,
   });
 }
 
@@ -42,7 +46,7 @@ function tap(v: Voice, p: SynthParams, w: Placement): void {
   });
   noiseBurst(v, {
     kind: "brown",
-    filter: [{ type: "lowpass", from: 1200 }],
+    filter: [{ type: "lowpass", from: 1200 * pm }],
     at: w.at,
     attackMs: 1,
     decayMs: 25,
@@ -102,6 +106,10 @@ const dash: OneShotSynth = (v, p) => {
   });
 };
 
+/**
+ * Layer peaks are 1 + 0.4 + 0.35 = 1.75 of the voice level, so 0.55 x 1.75 = 0.9625 summed at `out`;
+ * `expectSoundRules` guards that sum (at most 1.0).
+ */
 const chop: OneShotSynth = (v, p) => {
   const pm = p.pitch * (p.counter % 3 === 2 ? 1.12 : 1);
   tone(v, {
@@ -119,12 +127,13 @@ const chop: OneShotSynth = (v, p) => {
     attackMs: 1,
     decayMs: 35,
     peak: p.gain * 0.4,
+    lowpass: BRIGHT_LOWPASS_HZ,
   });
   noiseBurst(v, {
     kind: "white",
     filter: [
-      { type: "highpass", from: 2500 },
-      { type: "lowpass", from: 6500 },
+      { type: "highpass", from: 2500 * p.pitch },
+      { type: "lowpass", from: 6500 * p.pitch },
     ],
     attackMs: 1,
     decayMs: 18,
@@ -182,4 +191,4 @@ export const handlingSynths = {
   throw: throwIt,
   catch: catchIt,
   trash,
-} satisfies Partial<Record<string, OneShotSynth>>;
+} satisfies Partial<Record<OneShotName, OneShotSynth>>;

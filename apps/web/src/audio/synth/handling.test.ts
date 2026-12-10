@@ -1,227 +1,131 @@
 import { describe, expect, it } from "vitest";
-import { createAudioEngine } from "../engine";
+import type { OneShotName } from "../types";
 import {
-  createFakeContext,
-  FakeBiquadFilterNode,
-  FakeBufferSourceNode,
-  FakeGainNode,
-  FakeNode,
-  FakeOscillatorNode,
-  FakeSourceNode,
-  type FakeAudioContext,
-} from "../testing/fake-audio-context";
-import type { OneShotName, PlayOptions } from "../types";
-import { jitter, midiToHz } from "./primitives";
+  expectSoundRules,
+  filtersOf,
+  layersOf,
+  noiseSourcesOf,
+  oscillatorsOf,
+  peakOf,
+  playSound,
+  seededRandom,
+  soundEventLog,
+  sourcesOf,
+} from "../testing/sound-rules";
 
-function seeded(seed: number): () => number {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-interface Render {
-  fake: FakeAudioContext;
-  /** Nodes created by the last call only. */
-  nodes: FakeNode[];
-  t0: number;
-}
-
-/** Plays `name` `calls` times on a fresh engine (clock moves on between calls) and returns the last call's nodes. */
-async function render(
-  name: OneShotName,
-  random: () => number,
-  options: PlayOptions = {},
-  calls = 1,
-): Promise<Render> {
-  const harness = createFakeContext();
-  let clock = 0;
-  const engine = createAudioEngine({
-    createContext: harness.createContext,
-    now: () => clock,
-    random,
-  });
-  await engine.unlock();
-  const fake = harness.fake;
-  let before = 0;
-  for (let i = 0; i < calls; i++) {
-    clock += 1000;
-    before = fake.nodes.length;
-    expect(engine.play(name, options)).toBe(true);
-  }
-  return { fake, nodes: fake.nodes.slice(before), t0: fake.currentTime };
-}
-
-const sources = (r: Render) =>
-  r.nodes.filter((n): n is FakeSourceNode => n instanceof FakeSourceNode);
-const oscs = (r: Render) =>
-  r.nodes.filter((n): n is FakeOscillatorNode => n instanceof FakeOscillatorNode);
-
-/** The first gain node downstream of a source that has automation (its layer). */
-function layerOf(source: FakeNode): FakeGainNode | undefined {
-  const queue: FakeNode[] = [source];
-  while (queue.length > 0) {
-    const node = queue.shift() as FakeNode;
-    if (node instanceof FakeGainNode && node.gain.events.length > 0) return node;
-    for (const c of node.connections) if (c instanceof FakeNode) queue.push(c);
-  }
-  return undefined;
-}
-
+/** name, stated length in s, exact node count (the voice's out and gate included) */
 const SOUNDS: Array<[OneShotName, number, number]> = [
-  // name, stated length (s), node bound
-  ["footstep", 0.09, 14],
-  ["dash", 0.34, 14],
-  ["chop", 0.12, 20],
-  ["pickup", 0.08, 14],
-  ["place", 0.075, 14],
-  ["throw", 0.14, 24],
-  ["catch", 0.12, 28],
-  ["trash", 0.21, 30],
+  ["footstep", 0.09, 7],
+  ["dash", 0.34, 7],
+  ["chop", 0.12, 11],
+  ["pickup", 0.08, 7],
+  ["place", 0.075, 7],
+  ["throw", 0.14, 10],
+  ["catch", 0.12, 12],
+  ["trash", 0.21, 12],
 ];
 
-describe("jitter and midiToHz", () => {
-  it("maps the random range onto centre × (1 ± spread)", () => {
-    expect(jitter(() => 0, 100, 0.1)).toBeCloseTo(90, 9);
-    expect(jitter(() => 0.5, 100, 0.1)).toBe(100);
-    expect(jitter(() => 0.999999, 100, 0.1)).toBeCloseTo(110, 3);
-    expect(jitter(() => 0.999999, 100, 0.1)).toBeLessThan(110);
+/** Sounds whose recipe has random jitter. */
+const JITTERED = SOUNDS.filter(([n]) => n !== "dash");
+
+describe.each(SOUNDS)("%s", (name, maxSeconds, nodeCount) => {
+  it("obeys every sound rule", async () => {
+    await expectSoundRules(name, { maxNodes: nodeCount, maxSeconds: maxSeconds + 0.03 });
   });
 
-  it("converts MIDI notes to Hz", () => {
-    expect(midiToHz(69)).toBe(440);
-    expect(midiToHz(81)).toBeCloseTo(880, 9);
-    expect(midiToHz(60)).toBeCloseTo(261.6256, 3);
-  });
-});
-
-describe.each(SOUNDS)("%s", (name, length, maxNodes) => {
-  it("starts and stops every source within its stated length", async () => {
-    const r = await render(name, seeded(3));
-    const all = sources(r);
-    expect(all.length).toBeGreaterThan(0);
-    for (const s of all) {
-      expect(s.started).toBe(true);
-      expect(s.stoppedAt).not.toBeNull();
-      expect(Number.isFinite(s.stoppedAt)).toBe(true);
-      expect(s.startedAt as number).toBeGreaterThanOrEqual(r.t0);
-    }
-    const last = Math.max(...all.map((s) => s.stoppedAt as number));
-    expect(last - r.t0).toBeLessThanOrEqual(length + 0.03);
-    expect(r.nodes.length).toBeLessThanOrEqual(maxNodes);
-  });
-
-  it("stops each source after its envelope has reached the floor", async () => {
-    const r = await render(name, seeded(3));
-    for (const s of sources(r)) {
-      const layer = layerOf(s);
-      expect(layer).toBeDefined();
-      const end = Math.max(...(layer as FakeGainNode).gain.events.map((e) => e.time));
-      expect(s.stoppedAt as number).toBeGreaterThanOrEqual(end);
-    }
-  });
-
-  it("anchors every ramp, never ramps to 0 and never exceeds peak 1", async () => {
-    const r = await render(name, seeded(3));
-    for (const node of r.nodes) {
-      for (const param of node.params()) {
-        const ev = param.events;
-        ev.forEach((e, i) => {
-          if (e.type === "exponentialRampToValueAtTime")
-            expect(e.value).toBeGreaterThanOrEqual(0.0001);
-          if (e.type === "linearRampToValueAtTime" || e.type === "exponentialRampToValueAtTime") {
-            const prev = ev[i - 1];
-            expect(prev?.type).toBeDefined();
-            expect(prev?.time as number).toBeLessThanOrEqual(e.time);
-            if (i === 1 || prev?.type === "setValueAtTime") {
-              expect(ev[0]?.type).toBe("setValueAtTime");
-            }
-          }
-          if ("value" in e && node instanceof FakeGainNode) expect(e.value).toBeLessThanOrEqual(1);
-          if ("time" in e) expect(e.time).toBeGreaterThanOrEqual(r.t0);
-        });
-        if (ev.length > 0) expect(ev[0]?.type).toBe("setValueAtTime");
-      }
-    }
-  });
-
-  it("keeps every frequency within 20 Hz to 20 kHz, even at the pitch extremes and random extremes", async () => {
-    for (const random of [() => 0, () => 0.999999]) {
-      for (const pitch of [0.5, 2]) {
-        const r = await render(name, random, { pitch });
-        for (const n of r.nodes) {
-          if (n instanceof FakeOscillatorNode || n instanceof FakeBiquadFilterNode) {
-            const values = [
-              n.frequency.value,
-              ...n.frequency.events.map((e) => ("value" in e ? e.value : 0)),
-            ];
-            for (const f of values) {
-              expect(f).toBeGreaterThanOrEqual(20);
-              expect(f).toBeLessThanOrEqual(20000);
-            }
-          }
-        }
-      }
-    }
-  });
-
-  it("is deterministic for a seed", async () => {
-    const a = await render(name, seeded(11));
-    const b = await render(name, seeded(11));
-    const freqs = (r: Render) => oscs(r).map((o) => o.frequency.value);
-    expect(freqs(a)).toEqual(freqs(b));
+  it("creates exactly the pinned number of nodes", async () => {
+    expect((await playSound(name)).nodes).toHaveLength(nodeCount);
   });
 
   it("starts noise sources at a random offset in [0, 1.5]", async () => {
-    const r = await render(name, seeded(5));
-    for (const s of sources(r)) {
-      if (s instanceof FakeBufferSourceNode) {
-        expect(s.offset).toBeGreaterThanOrEqual(0);
-        expect(s.offset).toBeLessThanOrEqual(1.5);
-      }
+    for (const s of noiseSourcesOf(await playSound(name, { random: seededRandom(5) }))) {
+      expect(s.offset).toBeGreaterThanOrEqual(0);
+      expect(s.offset).toBeLessThanOrEqual(1.5);
     }
+  });
+
+  it("repeats exactly for the same seed (full event log)", async () => {
+    const a = soundEventLog(await playSound(name, { random: seededRandom(11) }));
+    const b = soundEventLog(await playSound(name, { random: seededRandom(11) }));
+    expect(a).toEqual(b);
+  });
+});
+
+describe.each(JITTERED)("%s variation", (name) => {
+  it("differs for a different seed", async () => {
+    const a = soundEventLog(await playSound(name, { random: seededRandom(11) }));
+    const b = soundEventLog(await playSound(name, { random: seededRandom(12) }));
+    expect(a).not.toEqual(b);
+  });
+});
+
+describe("timing offsets are in seconds", () => {
+  it("catch: the pop starts 0.04 s after the tap", async () => {
+    const s = await playSound("catch");
+    const starts = sourcesOf(s).map((x) => x.startedAt as number);
+    expect(starts.filter((t) => Math.abs(t - s.t0) < 1e-9)).toHaveLength(2);
+    expect(starts.filter((t) => Math.abs(t - (s.t0 + 0.04)) < 1e-9)).toHaveLength(2);
+  });
+
+  it("trash: the tap starts 0.12 s in", async () => {
+    const s = await playSound("trash");
+    const starts = sourcesOf(s).map((x) => x.startedAt as number);
+    expect(starts.filter((t) => Math.abs(t - (s.t0 + 0.12)) < 1e-9)).toHaveLength(2);
   });
 });
 
 describe("variation and options", () => {
-  it("footstep differs between seeds and repeats for the same seed", async () => {
-    const f = async (seed: number) =>
-      oscs(await render("footstep", seeded(seed)))[0]?.frequency.value;
-    expect(await f(1)).not.toBe(await f(2));
-    expect(await f(1)).toBe(await f(1));
-  });
+  const firstFreq = async (name: OneShotName, calls: number, pitch = 1) =>
+    oscillatorsOf(await playSound(name, { random: () => 0.5, calls, options: { pitch } }))[0]
+      ?.frequency.value as number;
 
   it("footstep alternates the foot: odd calls are about 7% lower", async () => {
-    const f = async (calls: number) =>
-      oscs(await render("footstep", () => 0.5, {}, calls))[0]?.frequency.value as number;
-    expect((await f(2)) / (await f(1))).toBeCloseTo(0.93, 6);
-    expect((await f(3)) / (await f(1))).toBeCloseTo(1, 6);
+    expect((await firstFreq("footstep", 2)) / (await firstFreq("footstep", 1))).toBeCloseTo(
+      0.93,
+      6,
+    );
+    expect((await firstFreq("footstep", 3)) / (await firstFreq("footstep", 1))).toBeCloseTo(1, 6);
   });
 
   it("chop raises pitch by 1.12 on every 3rd call", async () => {
-    const f = async (calls: number) =>
-      oscs(await render("chop", () => 0.5, {}, calls))[0]?.frequency.value as number;
-    expect((await f(3)) / (await f(1))).toBeCloseTo(1.12, 6);
-    expect((await f(2)) / (await f(1))).toBeCloseTo(1, 6);
-    expect((await f(6)) / (await f(1))).toBeCloseTo(1.12, 6);
+    expect((await firstFreq("chop", 3)) / (await firstFreq("chop", 1))).toBeCloseTo(1.12, 6);
+    expect((await firstFreq("chop", 2)) / (await firstFreq("chop", 1))).toBeCloseTo(1, 6);
+    expect((await firstFreq("chop", 6)) / (await firstFreq("chop", 1))).toBeCloseTo(1.12, 6);
   });
 
   it("pitch 2 doubles the first oscillator of pickup", async () => {
-    const f = async (pitch: number) =>
-      oscs(await render("pickup", () => 0.5, { pitch }))[0]?.frequency.value as number;
-    expect((await f(2)) / (await f(1))).toBeCloseTo(2, 6);
+    expect((await firstFreq("pickup", 1, 2)) / (await firstFreq("pickup", 1, 1))).toBeCloseTo(2, 6);
   });
 
-  it("scales peaks by the gain option", async () => {
-    const peak = async (gain: number) => {
-      const r = await render("place", () => 0.5, { gain });
-      const layer = layerOf(sources(r)[0] as FakeSourceNode) as FakeGainNode;
-      return Math.max(...layer.gain.events.map((e) => ("value" in e ? e.value : 0)));
-    };
-    expect((await peak(0.5)) / (await peak(1))).toBeCloseTo(0.5, 6);
+  it("pitch 2 doubles the noise filters of place and chop (inside the clamp)", async () => {
+    for (const name of ["place", "chop"] as const) {
+      const at = async (pitch: number) =>
+        filtersOf(await playSound(name, { options: { pitch } }))
+          .map((f) => f.frequency.value)
+          .filter((f) => f !== 8000);
+      const one = await at(1);
+      const two = await at(2);
+      expect(one.length).toBeGreaterThan(0);
+      two.forEach((f, i) => expect(f).toBeCloseTo((one[i] as number) * 2, 6));
+    }
+  });
+
+  it("low-passes the triangle layers of pop and chop at 8 kHz", async () => {
+    for (const name of ["pickup", "chop"] as const) {
+      const s = await playSound(name);
+      const triangles = oscillatorsOf(s).filter((o) => o.type === "triangle");
+      expect(triangles.length).toBeGreaterThan(0);
+      for (const tri of triangles) {
+        const lp = tri.connections[0];
+        expect(lp).toMatchObject({ kind: "biquad", type: "lowpass" });
+        expect((lp as { frequency: { value: number } }).frequency.value).toBe(8000);
+      }
+    }
+  });
+
+  it("chop sums to 0.9625 at out", async () => {
+    const s = await playSound("chop");
+    const sum = layersOf(s).reduce((a, l) => a + peakOf(l), 0);
+    expect(sum).toBeCloseTo(0.9625, 9);
   });
 });
