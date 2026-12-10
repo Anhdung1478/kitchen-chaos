@@ -9,3 +9,4 @@ export * from "./registry";
 export * from "./kit";
 export * from "./meta";
 export * from "./scene/index.js";
+export * from "./chefs/index.js";

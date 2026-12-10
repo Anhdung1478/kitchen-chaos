@@ -98,7 +98,7 @@ async function main(): Promise<void> {
     const shown = Math.round(pixelsPerTile(camera, height) * 10) / 10;
     const note =
       (view.name !== params.view ? `unknown view "${params.view}": showing ${view.name}. ` : "") +
-      `${shown} px/tile. No ambient occlusion here: contact shadows in the game�s high quality are slightly deeper.`;
+      `${shown} px/tile. No ambient occlusion here: contact shadows in the game's high quality are slightly deeper.`;
     buildPanel(panel, params, GALLERY_VIEWS, frozen, note);
   }
 
