@@ -1,0 +1,311 @@
+# Kitchen Chaos — Game Design
+
+An online 3D co-op cooking game for 2–4 friends. Everyone shares one kitchen, one order queue and one score. Orders keep arriving, food keeps cooking while you're away, and burnt pans catch fire. Teamwork and talking are the whole game.
+
+Everything here is original: recipes, ingredients, chefs, kitchens, models, sounds and names. The genre's core loop (prep → cook → plate → serve → wash) is shared with games like Overcooked 2, but no code, assets or level layouts are taken from them.
+
+All numbers below are starting values. They live in data files (`packages/game-content`) and will be tuned by playtesting and the headless balance test.
+
+---
+
+## 1. Core loop
+
+1. An **order** appears: a dish, its ingredients and a timer.
+2. Players take **raw ingredients** from crates.
+3. They **prepare** them: chop on a board, then boil, fry, grill or steam.
+4. They **assemble** the dish on a clean plate or bowl.
+5. They **serve** it at the serving window before the order runs out.
+6. Plates come back **dirty**, get **washed** at the sink, and go back on the stack.
+
+A match lasts 4–5 minutes. Score enough points for 1, 2 or 3 stars.
+
+All chefs have exactly the same abilities. There are no roles; the team decides who does what.
+
+## 2. Controls
+
+| Action | Default key | Notes |
+|---|---|---|
+| Move | WASD / arrow keys | 8 directions. The chef faces the way it moves. |
+| Interact | E | Pick up, put down, take from a crate, combine, serve, drop on the floor. |
+| Prepare | Space (hold) | Chop at a board, wash at the sink, spray the extinguisher. |
+| Dash | Shift | A short burst of speed with a cooldown. |
+| Throw | Q | Throws a single ingredient forward. |
+| Settings | Escape | Opens the settings overlay. **The online match keeps running.** |
+
+All keys can be rebound in Settings. Bindings are saved per account. While a match is on, the game blocks browser defaults for these keys (scrolling with Space and the arrows, for example).
+
+### Movement numbers
+- Tile size is 1 world unit. A chef is a circle with radius 0.35.
+- Walk speed is 4.2 units/s, reached with acceleration of 40 units/s².
+- A dash lasts 0.15 s at 11 units/s, with a 0.6 s cooldown.
+- Chefs collide with walls, stations and water. Chefs push each other gently instead of blocking.
+
+### Targeting
+A chef interacts with the **tile in front of it**: the station or floor item closest to the facing direction, within 1.1 units and 60°. The target gets a highlight outline, and a small prompt above it shows what E and Space would do (for example "E: Take Pork", "Space: Chop").
+
+## 3. Ingredients and states
+
+Each ingredient has a **state** — `raw`, `chopped`, `cooked` or `burnt` — and, while it is being worked on, a **progress** value. "Cooking" is shown whenever an ingredient sits on heat and is getting closer to the next state. Each ingredient lists its allowed transitions in data:
+
+| Ingredient | Crate gives | Transitions |
+|---|---|---|
+| Bread (baguette) | raw | raw →grill (5 s)→ cooked |
+| Pork | raw | raw →chop (2 s)→ chopped →grill (8 s)→ cooked |
+| Cucumber | raw | raw →chop (1.5 s)→ chopped |
+| Carrot | raw | raw →chop (1.5 s)→ chopped →boil (6 s)→ cooked |
+| Onion | raw | raw →chop (1.5 s)→ chopped |
+| Rice | raw | raw →boil (10 s)→ cooked |
+| Egg | raw | raw →fry (6 s)→ cooked (fried egg); raw →boil (7 s)→ cooked (boiled egg) |
+| Soup bones | raw | raw →boil (12 s)→ cooked, shown as **Broth** |
+| Rice noodles | raw | raw →boil (6 s)→ cooked |
+| Beef | raw | raw →chop (2.5 s)→ chopped |
+| Herbs | raw | raw →chop (1 s)→ chopped |
+| Rice paper | raw | used as is |
+| Shrimp | raw | raw →steam (8 s)→ cooked |
+| Lettuce | raw | raw →chop (1.5 s)→ chopped |
+| Wheat noodles | raw | raw →boil (8 s)→ cooked |
+| Chicken | raw | raw →chop (2.5 s)→ chopped →boil (9 s)→ cooked |
+| Potato | raw | raw →chop (2 s)→ chopped →boil (9 s)→ cooked |
+| Curry block | raw | raw →boil (6 s)→ cooked, shown as **Curry sauce** |
+
+- A cooked item remembers **how** it was cooked (`fry`, `boil` and so on). Recipes can require a specific method, and models use it (a fried egg looks different from a boiled egg).
+- **Burning:** once everything on the heat is cooked, a burn timer starts. After **4 s** the warning starts: the progress ring flashes red, a "!" icon pops up and a warning beep plays. After **8 s** the contents become `burnt`. Burnt food can't go on a plate or bowl; it must go in the trash.
+- Every state has a distinct look: raw is whole, chopped is in pieces, cooked is browned or softened, and burnt is charred black with smoke.
+
+## 4. Stations
+
+| Station | Map symbol | What it does |
+|---|---|---|
+| Wall | `#` | Blocks movement. |
+| Floor | `.` | Walkable. Items can be dropped on it. |
+| Counter | `C` | Holds one item. |
+| Ingredient crate | lowercase letter | E with empty hands gives a fresh raw ingredient. Holds one item on top like a counter. Never runs out. |
+| Chopping board | `B` | Holds one item. Hold Space to chop it. Progress stays if you leave. |
+| Stove + pot | `U` | Heat source with a pot (boil, holds up to 4 ingredients). |
+| Stove + pan | `F` | Heat source with a pan (fry, holds 1 ingredient). |
+| Stove + steamer | `M` | Heat source with a steamer basket (steam, holds 2 ingredients). |
+| Empty stove | `S` | Heat source. Any cookware placed on it starts cooking. |
+| Grill | `G` | Cooks 1 ingredient placed directly on it (grill). |
+| Sink | `K` | Put dirty plates or bowls in; hold Space to wash one every 2.5 s. |
+| Plate stack | `P` | Clean plates. E takes one. Washed plates return here. |
+| Bowl stack | `W` | Clean bowls. Same as the plate stack. |
+| Dirty return | `D` | Dirty plates and bowls appear here 7 s after serving, as a stack. |
+| Serving window | `O` | Put a finished dish here to serve it. |
+| Trash | `T` | Destroys an ingredient, or empties a plate, bowl or pot (you keep the container). |
+| Extinguisher | `X` | A counter that starts with the extinguisher on it. |
+| Water | `~` | Not walkable. Thrown items that land in it are lost. |
+| Gangplank | `=` | Walkable only while extended (see Floating Restaurant). |
+| Spawn | `1`–`4` | Floor tile where chef 1–4 starts. |
+
+Cookware (pot, pan, steamer) is an item. It can be picked up, carried to a plate, and put on any stove. It keeps cooking only while it is on a stove. Food on a heat source keeps cooking when nobody is nearby, and can burn.
+
+### Fire
+- Burnt cookware left on a stove for another 6 s, or a burnt item left on a grill for 6 s, sets the station on **fire**.
+- Fire spreads to one random neighbouring counter-type station every 10 s.
+- A burning station can't be used, and anything cooking on it is burnt.
+- The **extinguisher** is an item. Hold Space while facing a fire within 2 tiles: 1.5 s of spraying puts out one tile.
+
+## 5. Interactions (E)
+
+The server resolves every interaction. The rules, in order of precedence:
+
+| Holding | Target | Result |
+|---|---|---|
+| nothing | crate | Get a raw ingredient. |
+| nothing | station or floor with an item | Pick the item up. |
+| nothing | plate or bowl stack | Take one clean container. |
+| nothing | dirty return | Pick up the whole dirty stack. |
+| ingredient | empty counter, board, grill or floor | Put it down. |
+| ingredient | cookware that accepts it | Add it, if the method has a transition and there is room. |
+| ingredient | plate or bowl | Add it, if the result is still part of a recipe this level can serve. |
+| cookware with cooked food | plate or bowl | Move all the contents in, if the result is still a valid partial recipe. |
+| plate or bowl | cookware with cooked food | Same, in the other direction. |
+| plate or bowl with a dish | serving window | Serve (see §7). |
+| anything | trash | Ingredient is destroyed; containers and cookware are emptied. |
+| anything | empty floor in front | Dropped on the floor. |
+
+"Still part of a recipe" means the plate's contents, as a multiset of (ingredient, state, method), fit inside some recipe that is on this level's menu and uses that container. This stops pointless combinations and tells players what fits.
+
+### Throwing (Q)
+- Only a single uncontained ingredient can be thrown, not containers, cookware or the extinguisher.
+- It flies straight ahead at 8 tiles/s for up to 5 tiles.
+- It lands at the first thing in its path:
+  - A chef with empty hands, facing it, **catches** it.
+  - A station that can take it (empty counter, board, grill, or cookware that accepts it) **receives** it.
+  - Otherwise it drops on the last free floor tile, or is lost if that tile is water.
+
+## 6. Recipes
+
+Each recipe lives in data: id, display name (i18n key), icon, container, components (ingredient + state + optional method), base score, order deadline, difficulty 1–3, and the stations it needs. The recipe steps below are simplified for fun and clarity rather than accuracy.
+
+| Dish | Container | Components | Base | Deadline | Difficulty |
+|---|---|---|---|---|---|
+| **Bánh mì** | plate | bread cooked (grill), pork cooked (grill), cucumber chopped, carrot chopped | 20 | 75 s | 1 |
+| **Fried rice** | plate | rice cooked (boil), egg cooked (fry), carrot chopped, onion chopped | 20 | 80 s | 1 |
+| **Phở bò** | bowl | broth (soup bones cooked, boil), rice noodles cooked (boil), beef chopped, herbs chopped | 25 | 90 s | 2 |
+| **Fresh spring rolls** | plate | rice paper raw, shrimp cooked (steam), lettuce chopped, rice noodles cooked (boil) | 25 | 90 s | 2 |
+| **Ramen** | bowl | broth (soup bones cooked, boil), wheat noodles cooked (boil), egg cooked (boil), chicken cooked (boil) | 30 | 100 s | 3 |
+| **Curry rice** | plate | rice cooked (boil), chicken cooked (boil), potato cooked (boil), carrot cooked (boil), curry sauce (curry block cooked, boil) | 35 | 110 s | 3 |
+
+Example sequences:
+- **Bánh mì:** grill the bread · chop the pork, then grill it · chop the cucumber · chop the carrot · put all four on a plate · serve.
+- **Curry rice:** boil rice in one pot · chop the chicken, potato and carrot, then boil them with a curry block in a second pot (4 items fill it) · empty both pots onto a plate · serve.
+
+A dish's icon is its finished 3D model rendered to a small image, plus 2D ingredient icons in the order card.
+
+Adding a recipe later only needs new data and, for new ingredients, a model generator. No engine changes.
+
+## 7. Orders and scoring
+
+- **Order card:** dish name and icon, component icons with state badges (knife = chopped, flame = cooked, plus a method icon), and a timer bar that turns yellow, then red.
+- **Spawning:** the first order appears at the start of the match, a second one 3 s later, then one every `orderInterval` seconds while fewer than `maxActiveOrders` are open. If no orders are open, a new one appears right away. Recipes are drawn by the profile's weights, and the same dish is less likely to appear twice in a row.
+- **Serving:** the dish must exactly match an open order (same container and component multiset). If several orders match, it fills the **oldest** one.
+  - **Wrong dish:** it's rejected with a "Nobody ordered that!" bubble. The chef keeps it, and there's no penalty.
+- **Points for a served order:** `base + tip × combo`.
+  - **Tip** depends on how much time was left: more than ⅔ left gives 12, more than ⅓ gives 8, otherwise 4.
+  - **Combo:** serving the **oldest** open order raises the combo by 1, to at most ×4. Serving out of order resets it to ×1. Any expired order also resets it to ×1.
+- **Expired order:** −10 points (the score never drops below 0), a red flash and a buzzer.
+- **Stars:** the final score is compared with the level's three thresholds for this player count.
+
+## 8. Difficulty by player count
+
+The **level** defines one profile per player count (2, 3 and 4), and the match locks it in when it starts. Values are tuned individually per count, not multiplied:
+
+| Field | Meaning |
+|---|---|
+| `orderInterval` | Seconds between new orders. |
+| `maxActiveOrders` | Most orders open at once. |
+| `recipeWeights` | Chance of each dish on the menu. More players shift weight to harder dishes. |
+| `deadlineMultiplier` | Scales every order's deadline. |
+| `starThresholds` | Scores for 1, 2 and 3 stars. |
+| `plateCount` / `bowlCount` | Clean containers at the start. |
+| `extraStations` | Stations turned on only at this count or above (for example a third chopping board at 3+ players). |
+
+Starter Kitchen example:
+
+| | 2 players | 3 players | 4 players |
+|---|---|---|---|
+| orderInterval | 22 s | 18 s | 15 s |
+| maxActiveOrders | 3 | 4 | 5 |
+| deadlineMultiplier | 1.0 | 0.95 | 0.9 |
+| plates | 4 | 5 | 6 |
+| stars | 60 / 120 / 180 | 90 / 170 / 250 | 110 / 210 / 310 |
+| extra stations | — | board at island | board + grill at island |
+
+## 9. Levels
+
+A level is data: an ASCII grid (legend in §4, with crate letters mapped per level), the menu, match duration, profiles, extra stations and environment mechanics. A content test checks that every dish on a level's menu can actually be made with that level's crates and stations.
+
+### Level 1 — The Starter Kitchen (14 × 10, 4 min)
+A roomy kitchen that teaches the basics. Menu: **Bánh mì**, **Fried rice**.
+Crates: `b` bread, `k` pork, `u` cucumber, `c` carrot, `r` rice, `e` egg, `o` onion.
+```
+##############
+#CbkuCOOCreoC#
+#C1........2C#
+#c..........U#
+#B...CCCC...F#
+#B...CCCC...G#
+#C..........G#
+#T3........4C#
+#CPCKCDCXCCCC#
+##############
+```
+A walking loop around a central counter island. Prep is on the left, cooking on the right, and the serving window is at the top.
+
+### Level 2 — Night Market (16 × 11, 4.5 min)
+Street-food stalls with one-tile aisles. Players get in each other's way, share stations and fight for counter space. Menu: **Phở bò**, **Bánh mì**, **Fresh spring rolls**.
+Crates: `b` bread, `k` pork, `u` cucumber, `c` carrot, `f` beef, `h` herbs, `n` soup bones, `v` rice noodles, `p` rice paper, `s` shrimp, `l` lettuce.
+```
+################
+#CbkucCOOCfhnvC#
+#1............2#
+#C.BBGG..UUMM.C#
+#p............l#
+#s.CCCC..CCCC.C#
+#C............C#
+#K.CC..CC..BB.T#
+#D3..........4W#
+#CPCCXCCCCCCCCC#
+################
+```
+Three stall rows split by narrow aisles, with two crossing gaps in the middle. Stoves and grills sit on one shared stall row.
+
+### Level 3 — Floating Restaurant (17 × 10, 5 min)
+Two decks on the water. The **left deck** has the crates and chopping boards. The **right deck** has the stoves, dishes and serving window. Food crosses by pass-through counters, by throwing across the water, or over the gangplank. Menu: **Ramen**, **Curry rice**, **Fresh spring rolls**.
+Crates: `n` soup bones, `g` wheat noodles, `e` egg, `h` chicken, `r` rice, `t` potato, `c` carrot, `y` curry block, `p` rice paper, `s` shrimp, `l` lettuce, `v` rice noodles.
+```
+#################
+#CngehrC~CUUUMOC#
+#t......C......C#
+#c.BB.1.~.2....K#
+#y......C..CC..D#
+#p......=..CC..W#
+#s.BB.3.~.4....P#
+#l......C......T#
+#CvCCCCC~CUMCXCC#
+#################
+```
+**Mechanic — gangplank:** the `=` tile is walkable for 10 s, then retracts for 8 s, then repeats (and it starts extended). A chef standing on it when it retracts is pushed to the nearest deck tile. Items dropped there fall in the water. Spawns put players on both decks: 1 and 3 on the left, 2 and 4 on the right.
+
+## 10. Chefs
+
+Six original chef presets, chosen in the lobby and the profile. They differ in body colour, hat and face.
+
+| Id | Name | Look |
+|---|---|---|
+| `tomato` | Chef Tomato | Red uniform, tall classic hat, round eyes. |
+| `basil` | Chef Basil | Green uniform, short puffy hat, sleepy eyes. |
+| `blueberry` | Chef Blueberry | Blue uniform, bandana, big smile. |
+| `mango` | Chef Mango | Yellow uniform, beret, freckles. |
+| `taro` | Chef Taro | Purple uniform, tall hat with a leaf, glasses. |
+| `peach` | Chef Peach | Orange uniform, headband, rosy cheeks. |
+
+Two players may pick the same chef. Each **slot** also has its own colour (coral, sky, lime, sun), shown on the ground ring and the name tag, so players can always tell each other apart.
+
+Chef build: a rounded capsule body with a short torso and a big head, stubby arms and legs, a white apron, a hat on top, and simple eyes and a mouth. A carried item floats in front, held by both hands.
+
+## 11. Art direction
+
+- **Camera:** orthographic, high above (about 55°) and in front of the kitchen. The whole level is always in view, and it is fitted to the screen size.
+- **Look:** chunky, rounded, toy-like shapes with bevelled counters. The palette is warm and saturated, with a dark outline-free style. Readable silhouettes come first.
+- **Lighting:** a warm key light with soft shadows (PCF), a hemisphere fill, and AO (N8AO) at the High setting.
+- **Readability:** stations have unique shapes and an icon decal. Ingredients are large and brightly coloured, and each state has a clearly different shape or colour. Progress rings float above stations.
+- **Level themes:**
+  - **Starter Kitchen:** cream tiles and wooden counters.
+  - **Night Market:** dark-blue night with string lights and stall awnings.
+  - **Floating Restaurant:** wooden decks, water with a moving shader, lanterns.
+- **Animations:** idle bob, walk and run cycles (leg swing, body sway), a dash stretch, pick-up and put-down arm moves, carry pose, chop loop, stir/cook loop, throw swing, serve push.
+- **Effects:** steam from pots and steamers, oil spatter on pans, chopping flecks, smoke and flames for burning and fire, an extinguisher spray, confetti and a "+points" pop for a served order, red flashes for expiry, and a big 3-2-1-COOK! countdown.
+- **Quality settings:**
+  - **Low:** no shadows, no AO, fewer particles.
+  - **Medium:** shadows on.
+  - **High:** shadows and AO.
+
+## 12. Audio
+
+All sound effects are made with the WebAudio API at runtime, with no audio files and so no licensing issues. Sounds:
+- footsteps, dash whoosh
+- chop thunk, bubbling boil, sizzling fry, steam hiss, grill crackle
+- pick-up pop, put-down tap
+- serve ding, success jingle, expired-order buzzer
+- burn-warning beeps, fire crackle, extinguisher hiss
+- countdown ticks and GO
+- results fanfare (1, 2 or 3 stars)
+
+Background music is a light, generated loop that speeds up in the last 30 s. Volumes (master, music and SFX) are saved per account. Audio starts after the first click or key press, because browsers block autoplay.
+
+## 13. Screens
+
+- **Authentication:** Login and Register with errors shown inline.
+- **Main menu:** Play (create or join a room), Profile, Match history, How to play, Settings, Logout.
+- **Lobby:** room code with a copy button, 4 slots (name, chef preview, ready, host crown), the map picker (host only) with that map's difficulty for the current player count, and the Start button (host; enabled when at least 2 players are in and all are ready).
+- **HUD:** orders across the top, then score with combo, the timer, a connection badge, name tags over chefs and progress rings over stations.
+- **Results:** team score, stars, completed and failed orders, tips, a personal-best badge, Play again (host) and Back to lobby.
+- **Profile:** username, display name, chef, total matches, best score and stars per level, recent matches.
+- **Settings:** volumes, graphics quality, key bindings, fullscreen, language (English or Tiếng Việt).
+
+The visual style is game-like: chunky rounded panels, food colours, bouncy buttons and a display font.
+
+## 14. Out of scope (this release)
+Public matchmaking, voice chat, friends, global leaderboards, ranked play, monetisation, AI chefs, story campaign, map editor, inventories.

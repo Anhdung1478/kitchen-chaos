@@ -1,0 +1,140 @@
+# Kitchen Chaos — Architecture
+
+## 1. Overview
+
+```
+                 Browser (one per player)                                  Server (Node)
+ ┌──────────────────────────────────────────────┐        ┌──────────────────────────────────────────────┐
+ │ apps/web (React + Zustand)                   │  HTTPS │ apps/server (Express)                        │
+ │  screens: auth, menu, lobby, HUD, results    │◄──────►│  /api/auth, /api/profile, /api/settings,     │
+ │  i18n, settings, audio (WebAudio)            │  REST  │  /api/matches   (session cookie)             │
+ │                                              │        │                                              │
+ │  net client ── inputs ──────────────────────►│  WSS   │  Socket.IO (cookie-authenticated)            │
+ │      ▲        ◄────── snapshots / events ────│◄──────►│   RoomManager ── Room ── MatchRunner         │
+ │      │                                       │        │                            │ 30 Hz tick     │
+ │  prediction + interpolation (game-core)      │        │                            ▼                │
+ │      │                                       │        │                  packages/game-core          │
+ │      ▼                                       │        │                  (authoritative simulation)  │
+ │  R3F scene ── packages/game-renderer         │        │                            │ match end      │
+ │  (procedural Three.js models, FX)            │        │                            ▼                │
+ └──────────────────────────────────────────────┘        │  Prisma ── PostgreSQL (accounts, results)    │
+                                                         └──────────────────────────────────────────────┘
+        packages/game-content (recipes, ingredients, levels) and packages/shared (protocol, schemas)
+                                 are used by both sides
+```
+
+- **Authoritative server:** clients only send inputs. The server's simulation decides everything that matters.
+- **One simulation codebase:** `game-core` runs on the server for the real game. The client reuses only its movement and collision code for prediction. Gameplay rules are never written twice.
+- **Persistence is rare:** active rooms and matches live in memory. The database is written on account actions and once per finished match.
+
+## 2. Packages
+
+| Package | Depends on | Responsibility |
+|---|---|---|
+| `packages/shared` | zod | Network protocol: event names, payload types and zod schemas. API DTOs, validation rules (username, password, display name), constants (tick rates, room limits). |
+| `packages/game-content` | shared | Typed **data only**: ingredients, transitions, cookware, stations, recipes, levels (ASCII + legend), difficulty profiles, chef presets. Validated by zod schemas at load. |
+| `packages/game-core` | shared, game-content | Pure TypeScript, deterministic simulation with no DOM, three, React or Node APIs. Modules listed in §3. |
+| `packages/game-renderer` | three, game-content | `ModelRegistry` plus procedural model generators, shared materials and geometry cache, particle FX, animation rigs. No gameplay rules. |
+| `apps/server` | shared, game-core, game-content, Prisma | HTTP API, auth, sessions, Socket.IO, rooms, match runner, persistence. |
+| `apps/web` | shared, game-core, game-content, game-renderer, React, R3F, Zustand | UI, input, network client, prediction, interpolation, scene, audio, i18n. |
+
+Import rules (ESLint `no-restricted-imports`):
+- `game-core` and `game-content` must not import `three`, `react`, `@react-three/*`, `socket.io*`, `express`, `@prisma/*` or Node built-ins.
+- `game-renderer` must not import `game-core`. It renders a view model, not the simulation.
+- `apps/web` must not import server code, and the reverse.
+
+Workspace packages export TypeScript source (`"exports": { ".": "./src/index.ts" }`). Vite (web), `tsx` (server in development), Vitest and `tsup` (production server bundle) all compile it directly, so there is no per-package build step.
+
+## 3. game-core modules
+
+Each lives in its own folder under `packages/game-core/src/` with a small public API:
+
+| Module | Purpose |
+|---|---|
+| `level/` | Parses level data into a `LevelRuntime`: tile grid, station instances, spawns, extra stations for the player count, dynamic tiles. |
+| `physics/` | Circle-vs-tile collision, chef-vs-chef soft push, `stepMovement(state, input, dt)`. This exact function is shared with client prediction. |
+| `items/` | Item entities and their single location (`held`, `onStation`, `inContainer`, `flying`, `onFloor`), creation and destruction, id allocation. |
+| `interaction/` | Targeting (facing tile), the E and Space rules table, validation of range, facing and state. |
+| `processing/` | Chopping, washing, the heat tick for cookware and grills, burn timers, fire spread and extinguishing. |
+| `recipes/` | Multiset matching: `isValidPartial(contents, container, menu)`, `matchOrder(dish, openOrders)`. |
+| `orders/` | Order spawning with a seeded RNG, deadlines, expiry. |
+| `scoring/` | Base, tip, combo, penalties, star rating. |
+| `difficulty/` | Picks the profile for a player count. |
+| `environment/` | Dynamic mechanics (gangplank timer) as plug-ins: `{ id, tick(world, dt), isWalkable(tile) }`. |
+| `match/` | `MatchState` and `createMatch(level, players, seed)`, `tick(state, inputs, dt)` → events, and phases (`countdown`, `playing`, `finished`). |
+| `snapshot/` | Builds the network view of the state, tracks dirty entities, produces deltas and keyframes. |
+| `rng/` | Seeded PRNG (mulberry32), so a match is reproducible in tests. |
+
+The simulation is driven by `tick()`. Inputs for a tick are applied in a fixed order: players in slot order, then each player's queued inputs in sequence order. All item and station changes happen inside that single-threaded step, so two players grabbing the same item in the same tick resolve the same way every time. The first in slot order wins and the second gets an `interaction_rejected` event. Items cannot be duplicated, because every item has exactly one location and a move is a single "take from A, put in B" operation that either fully succeeds or does nothing.
+
+## 4. Server
+
+```
+apps/server/src/
+  config/        env parsing (zod), cookie and CORS settings
+  db/            Prisma client singleton
+  auth/          password hashing (Argon2id), session service, auth routes, rate limiter, middleware
+  profile/       profile, settings and match history routes
+  realtime/      Socket.IO setup, handshake auth, event routing, payload validation
+  rooms/         RoomManager, Room (lobby state machine), codes, cleanup
+  match/         MatchRunner (fixed-timestep loop around game-core), snapshot broadcaster
+  persistence/   MatchResultService (transactional, idempotent)
+  app.ts, server.ts
+```
+
+- **Sessions:** `crypto.randomBytes(32)` is sent to the client as a base64url cookie `kc_session` (`HttpOnly`, `SameSite=Lax`, `Path=/`, `Secure` in production). The database stores only `sha256(token)`. Sessions expire 14 days after last use, and the expiry is refreshed at most once per hour. Logout deletes the row. A periodic job deletes expired sessions.
+- **Passwords:** Argon2id via `@node-rs/argon2` (memory 19 MiB, 2 iterations, parallelism 1, the OWASP minimum). Rules: 8–128 characters, not equal to the username, and not on a small list of very common passwords. To avoid revealing whether an account exists through timing, a failed lookup still runs a dummy verify.
+- **Abuse protection:**
+  - `helmet` sets security headers.
+  - The JSON body limit is 16 kB.
+  - Login is limited to 5 failures per 15 min for each account and 20 per 15 min for each IP. Registration is limited to 5 per hour per IP.
+  - Origin allowlist on state-changing HTTP requests and on the Socket.IO handshake.
+  - Socket.IO allows 60 input events/s per socket and drops extras. Lobby actions are limited to 10/s.
+- **Validation:** every HTTP body and every socket payload goes through its zod schema from `shared`. Bad payloads are dropped, and repeated abuse disconnects the socket.
+- **MatchRunner:** a fixed-timestep loop. A `setInterval` of about 8 ms drives an accumulator that runs `tick(1/30)` as many times as needed. Snapshots go out every other tick or so (20 Hz). A match never blocks other rooms, because each tick is microseconds of CPU.
+- **Room lifecycle:** `lobby → countdown → playing → results → (restart → countdown | back to lobby)`. Details are in `network-protocol.md`.
+
+## 5. Web client
+
+```
+apps/web/src/
+  app/           router, layout, providers
+  screens/       Login, Register, MainMenu, Lobby, Game, Results, Profile, History, HowToPlay, Settings
+  ui/            game-style components (Panel, Button, Slot, OrderCard, ...), theme
+  state/         Zustand stores: session, room, match view, settings
+  net/           api client (fetch with credentials), socket client, protocol handlers
+  game/          input (keyboard, bindings), prediction, reconciliation, interpolation buffers
+  scene/         R3F components: KitchenScene, Chef, StationView, ItemView, Effects, Camera
+  audio/         WebAudio engine, SFX synths, music sequencer
+  i18n/          en.ts, vi.ts (vi typed as `typeof en`), useT()
+```
+
+- **Separate fast and slow state:** React state (Zustand) holds what the UI shows: orders, score, timer, lobby. Positions are updated every frame through refs inside `useFrame` and never go through React renders.
+- **Prediction:** for each local input (sequence number, move vector, dash), the client applies `stepMovement` right away and keeps it in a ring buffer. When a snapshot arrives with `lastProcessedSeq`, the client resets to the server's position and replays the inputs that haven't been acknowledged. A small mismatch is smoothed over 100 ms, and a large one snaps.
+- **Interpolation:** remote chefs, flying items and other moving things are drawn about 100 ms in the past, between the two snapshots on either side of that moment.
+- **Interactions:** E, Space and Q are sent at once. The client plays a small local "attempt" animation, but the result is shown only when the server's state or events arrive. With friends' pings of 30–100 ms this feels instant enough and is never wrong.
+
+## 6. Rendering
+
+- `ModelRegistry.get(key, variant)` returns an `Object3D`. Keys look like `chef:tomato`, `station:stove`, `cookware:pot`, `ingredient:pork:chopped`, `container:plate`. Each entry has a factory `(ctx) => Object3D | Promise<Object3D>`, so a later GLTF loader can register under the same keys without callers changing.
+- Generators are built from rounded parts (`RoundedBoxGeometry`, `CapsuleGeometry`, lathe and tube shapes) plus a shared material palette (`MeshStandardMaterial` with a toon-like ramp via `onBeforeCompile`, or plain standard materials). Geometries and materials are cached and shared. Static kitchen parts are merged per level, and repeated objects (floor tiles, counters) use instancing.
+- The renderer reads a **view model**: an array of entity views (`{ id, kind, modelKey, position, rotation, progress, flags }`) built from snapshots. It never sees gameplay rules.
+
+## 7. Key decisions
+
+| Decision | Why |
+|---|---|
+| Authoritative server and an input-only protocol | Required by the spec. Cheating and desyncs are impossible by construction. |
+| Shared deterministic `game-core` | One implementation of the rules, testable headless in milliseconds. Prediction uses the same movement code. |
+| 30 Hz simulation, 20 Hz snapshots | Smooth enough for a cooking game, while staying light on bandwidth for 4 players. |
+| msgpack parser for Socket.IO | 30–50% smaller payloads than JSON, and the same API. |
+| Session cookie, not JWT | Easy to revoke (logout, expiry), HTTP-only, and works for the Socket.IO handshake automatically. |
+| `@node-rs/argon2` | Argon2id with prebuilt binaries for Windows and Linux, with no native build toolchain needed. |
+| ASCII level grids | Easy to read and diff in code review, and quick to author and validate. |
+| Data-driven recipes with multiset matching | New dishes are data only. |
+| Procedural audio | No asset licensing, tiny download. |
+| Rooms in memory | Required by the spec for the first release. One server process is enough for groups of friends. |
+
+## 8. Scaling limits (first release)
+
+A single Node process holds every room. It handles many concurrent 4-player rooms, but rooms are lost on restart, and the game can't scale across several server instances. To scale later, use the Socket.IO Redis adapter and keep each room on one instance ("sticky" routing). This is documented as a future step.
