@@ -57,6 +57,15 @@ describe("FakeAudioContext", () => {
     ]);
   });
 
+  it("logs cancelAndHoldAtTime, and lacks it when built with cancelAndHold: false", () => {
+    const g = new FakeAudioContext().createGain().gain;
+    g.cancelAndHoldAtTime?.(0.4);
+    expect(g.events).toEqual([{ type: "cancelAndHoldAtTime", time: 0.4 }]);
+    const without = new FakeAudioContext({ cancelAndHold: false });
+    expect(without.createGain().gain.cancelAndHoldAtTime).toBeUndefined();
+    expect(without.createOscillator().frequency.cancelAndHoldAtTime).toBeUndefined();
+  });
+
   it("rejects automation the real API rejects", () => {
     const g = new FakeAudioContext().createGain().gain;
     expect(() => g.exponentialRampToValueAtTime(0, 1)).toThrow(RangeError);

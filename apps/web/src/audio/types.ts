@@ -1,3 +1,4 @@
+import type { GameEvent } from "@kc/shared";
 import type { Voice } from "./voice";
 
 /** Every one-shot sound. Each has a recipe in the audio plan's "Sound design". */
@@ -88,10 +89,6 @@ export interface AudioEngineOptions {
   maxLoopVoices?: number;
 }
 
-/**
- * The engine. Music (`startMusic`, `stopMusic`, `setMusicTempo`, `isMusicPlaying`) and `playEvent`
- * join this interface in the tasks that build them.
- */
 export interface AudioEngine {
   readonly state: EngineState;
 
@@ -116,6 +113,21 @@ export interface AudioEngine {
   /** Values clamped to 0–1. */
   setVolumes(volumes: Volumes): void;
   getVolumes(): Volumes;
+
+  /**
+   * Starts the music loop from bar 1. If called before unlock(), music starts as soon as unlock() completes.
+   * (A no-op until the music sequencer lands.)
+   */
+  startMusic(): void;
+  /** Fades the music out over `fadeMs` (default 600) and stops the scheduler. (A no-op until the music sequencer lands.) */
+  stopMusic(options?: { fadeMs?: number }): void;
+  /** "normal" = 108 BPM, "final" = 132 BPM (last 30 s). The change ramps over 2 s. (A no-op until the music sequencer lands.) */
+  setMusicTempo(mode: "normal" | "final"): void;
+  /** (Always false until the music sequencer lands.) */
+  isMusicPlaying(): boolean;
+
+  /** Maps the event to cues with `mapEvent` and plays them. (A no-op until the event mapping lands.) */
+  playEvent(event: GameEvent, context: EventContext): void;
 
   /** Suspends the context (tab hidden). Loops and music pause with it. */
   suspend(): Promise<void>;
@@ -146,21 +158,27 @@ export interface SynthParams {
   counter: number;
 }
 
-/** Returned by a loop synth. `tick` schedules the loop's random events in [now, until). */
+/**
+ * Returned by a loop synth. The engine calls `tick` once at `startLoop` and then every 100 ms, each
+ * time with `until = now + 0.2 s`. The windows therefore overlap: a handle must keep its own
+ * next-event cursor and schedule only events from that cursor up to `until`. A tick that throws loses
+ * only its own events. A tick must check `voice.ended` before building nodes.
+ */
 export interface LoopHandle {
   tick?(now: number, until: number): void;
 }
 
 /**
- * Builds a one-shot on `voice`. It writes its envelope on `voice.out.gain` (start with a "set" to 0 or
- * 0.0001), creates nodes only through the voice, connects them to `voice.out`, and schedules a stop for
- * every source it starts. The voice cleans itself up when its last source ends.
+ * Builds a one-shot on `voice`. It never automates `voice.out.gain`: every envelope goes on a layer gain
+ * made with `voice.gain()` (start it with a "set" to 0 or 0.0001) and connected to `voice.out`. It
+ * creates nodes only through the voice and schedules a stop for every source it starts. The voice
+ * cleans itself up when its last source ends.
  */
 export type OneShotSynth = (voice: Voice, params: SynthParams) => void;
 
 /**
- * Builds a loop on `voice`. The engine owns `voice.out.gain` (60 ms fade-in to 1, fade-out on stop): the
- * synth must not automate it, and scales its layers by `params.gain` instead. Its sources may run forever;
- * the engine stops them when the loop stops.
+ * Builds a loop on `voice`. Like a one-shot it never automates `voice.out.gain` and scales its layers by
+ * `params.gain`; the engine's gate does the 60 ms fade-in and the fade-out on stop. Its sources may run
+ * forever: the engine stops them when the loop stops.
  */
 export type LoopSynth = (voice: Voice, params: SynthParams) => LoopHandle;

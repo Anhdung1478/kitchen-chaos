@@ -22,8 +22,10 @@ import { createVoicePool } from "./voice-pool";
 const placeholderClick: OneShotSynth = (v, p) => {
   const end = v.t0 + 0.05;
   const osc = v.osc("sine", 660 * p.pitch);
-  osc.connect(v.out);
-  v.env(v.out.gain, [
+  const layer = v.gain(0);
+  osc.connect(layer);
+  layer.connect(v.out);
+  v.env(layer.gain, [
     ["set", 0, v.t0],
     ["lin", p.gain, v.t0 + 0.005],
     ["exp", EXP_FLOOR, end],
@@ -95,6 +97,42 @@ const LOOP_LEVELS: Record<LoopName, number> = {
   grill: 0.28,
   fire: 0.45,
   extinguisher: 0.3,
+};
+
+/**
+ * How many voices of each one-shot may sound at once. Playing one more steals the oldest live voice of
+ * that name (with the normal steal fade) before the global voice pool and rate limits apply.
+ */
+export const ONE_SHOT_MAX_AT_ONCE: Record<OneShotName, number> = {
+  footstep: 6,
+  dash: 3,
+  chop: 3,
+  chopDone: 3,
+  cookDone: 3,
+  washDone: 3,
+  pickup: 4,
+  place: 4,
+  throw: 4,
+  catch: 4,
+  trash: 4,
+  orderNew: 3,
+  serve: 2,
+  success: 2,
+  expired: 3,
+  reject: 3,
+  burnWarning: 2,
+  burnt: 3,
+  fireStart: 3,
+  fireOut: 3,
+  countdownTick: 3,
+  countdownGo: 3,
+  fanfare1: 3,
+  fanfare2: 3,
+  fanfare3: 3,
+  uiClick: 2,
+  uiHover: 1,
+  playerLeft: 3,
+  playerBack: 3,
 };
 
 /** Minimum gap between starts of one sound, in ms; every other sound has DEFAULT_MIN_GAP_MS. */
@@ -172,6 +210,12 @@ interface Graph {
   limiter: RateLimiter;
 }
 
+interface OneShotEntry {
+  id: string;
+  name: OneShotName;
+  control: VoiceControl;
+}
+
 interface LoopEntry {
   key: string;
   control: VoiceControl;
@@ -201,14 +245,30 @@ export function createAudioEngine(options: AudioEngineOptions = {}): AudioEngine
   const counters = new Map<string, number>();
   /** Every voice not yet cleaned up, including stolen and stopping ones. */
   const live = new Set<VoiceControl>();
+  /** One-shots neither stolen nor finished, oldest first. */
+  const liveOneShots = new Map<string, OneShotEntry>();
   const loops = new Map<string, LoopEntry>();
   /** Read through a function: `state` can change while an async method awaits. */
   const isDisposed = () => state === "disposed";
 
-  const oneShotPool = createVoicePool<VoiceControl>(
+  const oneShotPool = createVoicePool<OneShotEntry>(
     options.maxOneShotVoices ?? DEFAULT_MAX_ONE_SHOT_VOICES,
-    (control) => control.fadeOut(STEAL_FADE_S, STEAL_STOP_AFTER_S),
+    (entry) => {
+      liveOneShots.delete(entry.id);
+      entry.control.fadeOut(STEAL_FADE_S, STEAL_STOP_AFTER_S);
+    },
   );
+
+  /** Steals the oldest live voices of `name` until one more fits under its max-at-once. */
+  function makeRoomFor(name: OneShotName): void {
+    const same = [...liveOneShots.values()].filter((e) => e.name === name);
+    const excess = same.length - ONE_SHOT_MAX_AT_ONCE[name] + 1;
+    for (const entry of same.slice(0, Math.max(0, excess))) {
+      oneShotPool.remove(entry.id);
+      liveOneShots.delete(entry.id);
+      entry.control.fadeOut(STEAL_FADE_S, STEAL_STOP_AFTER_S);
+    }
+  }
   const loopPool = createVoicePool<LoopEntry>(
     options.maxLoopVoices ?? DEFAULT_MAX_LOOP_VOICES,
     (entry) => {
@@ -258,10 +318,11 @@ export function createAudioEngine(options: AudioEngineOptions = {}): AudioEngine
     pan: number,
     fadeIn: VoiceSetup["fadeIn"],
     onCleanup: () => void,
+    bus: "sfx" | "music" = "sfx",
   ): VoiceControl {
     const control = createVoice({
       ctx: g.ctx,
-      destination: g.sfx,
+      destination: g[bus],
       pan,
       noise: g.noise,
       random,
@@ -275,10 +336,19 @@ export function createAudioEngine(options: AudioEngineOptions = {}): AudioEngine
     return control;
   }
 
+  /** Runs one loop's tick; an exception is dropped so one failing loop cannot stop the others. */
+  function tickLoop(entry: LoopEntry, t: number): void {
+    try {
+      entry.handle.tick?.(t, t + LOOP_LOOKAHEAD_S);
+    } catch {
+      // A broken tick only loses that loop's events for this window.
+    }
+  }
+
   function tickLoops(): void {
     if (!graph) return;
     const t = graph.ctx.currentTime;
-    for (const entry of [...loops.values()]) entry.handle.tick?.(t, t + LOOP_LOOKAHEAD_S);
+    for (const entry of [...loops.values()]) tickLoop(entry, t);
   }
 
   function stopTickerIfIdle(): void {
@@ -300,9 +370,13 @@ export function createAudioEngine(options: AudioEngineOptions = {}): AudioEngine
         return pendingUnlock;
       }
       pendingUnlock = (async () => {
-        graph ??= build();
-        if (graph.ctx.state !== "running") await graph.ctx.resume();
-        if (!isDisposed()) state = "running";
+        try {
+          graph ??= build();
+          if (graph.ctx.state !== "running") await graph.ctx.resume();
+          if (!isDisposed()) state = "running";
+        } catch {
+          // No audio (context creation or resume failed): stay locked; a later unlock() tries again.
+        }
       })().finally(() => {
         pendingUnlock = null;
       });
@@ -318,9 +392,13 @@ export function createAudioEngine(options: AudioEngineOptions = {}): AudioEngine
       const pan = clamp(opts.pan ?? 0, -1, 1);
       if (Number.isNaN(gain) || Number.isNaN(pitch) || Number.isNaN(pan)) return false;
       if (!graph.limiter.allow(name)) return false;
+      makeRoomFor(name);
 
       const id = String(nextVoiceId++);
-      const control = newVoice(graph, pan, ONE_SHOT_FADE_IN, () => oneShotPool.remove(id));
+      const control = newVoice(graph, pan, ONE_SHOT_FADE_IN, () => {
+        oneShotPool.remove(id);
+        liveOneShots.delete(id);
+      });
       try {
         synth(control.voice, synthParams(name, gain * ONE_SHOT_LEVELS[name], pitch));
       } catch (error) {
@@ -328,7 +406,11 @@ export function createAudioEngine(options: AudioEngineOptions = {}): AudioEngine
         throw error;
       }
       control.seal();
-      if (!control.ended) oneShotPool.add(id, control);
+      if (!control.cleanedUp) {
+        const entry: OneShotEntry = { id, name, control };
+        liveOneShots.set(id, entry);
+        oneShotPool.add(id, entry);
+      }
       return true;
     },
 
@@ -351,8 +433,7 @@ export function createAudioEngine(options: AudioEngineOptions = {}): AudioEngine
       const entry: LoopEntry = { key, control, handle };
       loops.set(key, entry);
       loopPool.add(key, entry);
-      const t = control.voice.t0;
-      handle.tick?.(t, t + LOOP_LOOKAHEAD_S);
+      tickLoop(entry, control.voice.t0);
       tickTimerId ??= timer.set(tickLoops, LOOP_TICK_MS);
     },
 
@@ -385,6 +466,15 @@ export function createAudioEngine(options: AudioEngineOptions = {}): AudioEngine
     getVolumes() {
       return { ...volumes };
     },
+
+    // Music and event mapping arrive in later tasks; until then these are documented no-ops.
+    startMusic() {},
+    stopMusic() {},
+    setMusicTempo() {},
+    isMusicPlaying() {
+      return false;
+    },
+    playEvent() {},
 
     async suspend() {
       if (!graph || (state !== "running" && state !== "suspended")) return;

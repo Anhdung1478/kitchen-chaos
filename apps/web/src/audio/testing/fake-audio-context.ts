@@ -13,7 +13,7 @@ export type AutomationEvent =
       time: number;
     }
   | { type: "setTargetAtTime"; value: number; time: number; timeConstant: number }
-  | { type: "cancelScheduledValues"; time: number };
+  | { type: "cancelScheduledValues" | "cancelAndHoldAtTime"; time: number };
 
 export type FakeNodeKind =
   "oscillator" | "buffersource" | "gain" | "biquad" | "panner" | "compressor" | "destination";
@@ -69,6 +69,16 @@ export class FakeParam {
     this.events.push({ type: "setTargetAtTime", value, time, timeConstant });
     return this;
   }
+
+  /**
+   * Present unless the context was built with `{ cancelAndHold: false }` (like Firefox, which lacks it),
+   * so tests can exercise both the production path and the fallback.
+   */
+  cancelAndHoldAtTime: ((time: number) => this) | undefined = (time: number) => {
+    checkTime(time);
+    this.events.push({ type: "cancelAndHoldAtTime", time });
+    return this;
+  };
 
   cancelScheduledValues(time: number): this {
     checkTime(time);
@@ -219,6 +229,13 @@ interface NodeByKind {
   compressor: FakeDynamicsCompressorNode;
 }
 
+export interface FakeContextOptions {
+  /** Default 48000. */
+  sampleRate?: number;
+  /** Whether params have `cancelAndHoldAtTime`. Default true. */
+  cancelAndHold?: boolean;
+}
+
 export class FakeAudioContext {
   /** How many fakes were ever constructed (for "nothing before unlock" tests). */
   static contextsCreated = 0;
@@ -227,6 +244,8 @@ export class FakeAudioContext {
   readonly nodes: FakeNode[] = [];
   readonly destination: FakeNode;
   readonly sampleRate: number;
+  /** False when built with `{ cancelAndHold: false }`: params then lack `cancelAndHoldAtTime`. */
+  readonly supportsCancelAndHold: boolean;
   /** A new context starts suspended, as one created outside a user gesture does. */
   state: AudioContextState = "suspended";
   resumeCalls = 0;
@@ -234,9 +253,10 @@ export class FakeAudioContext {
   closeCalls = 0;
   private time = 0;
 
-  constructor(options: { sampleRate?: number } = {}) {
+  constructor(options: FakeContextOptions = {}) {
     FakeAudioContext.contextsCreated++;
     this.sampleRate = options.sampleRate ?? 48000;
+    this.supportsCancelAndHold = options.cancelAndHold ?? true;
     this.destination = new FakeNode(this, "destination");
   }
 
@@ -324,6 +344,9 @@ export class FakeAudioContext {
   }
 
   private track<T extends FakeNode>(node: T): T {
+    if (!this.supportsCancelAndHold) {
+      for (const param of node.params()) param.cancelAndHoldAtTime = undefined;
+    }
     this.nodes.push(node);
     return node;
   }
@@ -338,7 +361,7 @@ export interface FakeContextHarness {
   readonly fake: FakeAudioContext;
 }
 
-export function createFakeContext(options: { sampleRate?: number } = {}): FakeContextHarness {
+export function createFakeContext(options: FakeContextOptions = {}): FakeContextHarness {
   let calls = 0;
   let last: FakeAudioContext | undefined;
   return {

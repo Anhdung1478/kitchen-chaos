@@ -12,15 +12,27 @@ export type EnvPoint = readonly ["set" | "lin" | "exp", number, number];
 /**
  * What a synth builds a sound with. Nodes made through it are tracked: the voice stops what is still
  * playing when it is stolen or disposed, and disconnects every node when its last started source ends.
- * Synths connect the nodes themselves, ending at `out`, and start and stop sources only through
- * `start` and `stop` (never `node.start()`, never `onended`).
+ *
+ * The envelope contract: a synth NEVER automates `out.gain`. `out` is a plain summing node left at 1.
+ * Every envelope goes on a layer gain the synth makes with `gain()` and connects to `out`, so several
+ * recipes (a sound that reuses another's) can share one voice. After `out` comes the engine's gate,
+ * which does the anti-click attack and every fade-out.
+ *
+ * Synths connect the nodes themselves and start and stop sources only through `start` and `stop`
+ * (never `node.start()`, never `onended`).
  */
 export interface Voice {
   readonly ctx: AudioContext;
-  /** The voice's output gain, owned by the synth: its envelope goes here. It feeds the engine's gate. */
+  /** The voice's output: a plain summing gain at 1 that feeds the engine's gate. Never automate it. */
   readonly out: GainNode;
   /** Start time (ctx.currentTime when the voice was made). */
   readonly t0: number;
+  /**
+   * True once the voice is stopping (stolen, stopLoop, dispose) or cleaned up. From then on `osc`,
+   * `noise`, `filter` and `gain` throw instead of creating nodes, and `start` does nothing: a loop's
+   * late `tick` must check `ended` first.
+   */
+  readonly ended: boolean;
   osc(type: OscillatorType, freq: number): OscillatorNode;
   /** A source on the shared noise buffer; `start` begins it at a random offset. */
   noise(kind: "white" | "pink" | "brown", loop?: boolean): AudioBufferSourceNode;
@@ -31,7 +43,7 @@ export interface Voice {
   /**
    * Writes `[kind, value, timeSeconds]` automation points: "set" = setValueAtTime, "lin" = linear ramp,
    * "exp" = exponential ramp. A ramp right after a "set" ends at least 3 ms after it; exponential ramps
-   * (and a "set" just before one) are floored at 0.0001; times never go backwards.
+   * (and a "set" just before one) are floored at 0.0001; times never go backwards. Throws for `out.gain`.
    */
   env(param: AudioParam, points: ReadonlyArray<EnvPoint>): void;
 }
@@ -40,7 +52,7 @@ export interface Voice {
 export interface VoiceControl {
   readonly voice: Voice;
   /** True once every node of the voice has been disconnected. */
-  readonly ended: boolean;
+  readonly cleanedUp: boolean;
   /** Allows clean-up: from now on the voice disconnects when no started source is still playing. */
   seal(): void;
   /** Fades the gate to 0 (setTargetAtTime, reaching ~5% after `fadeSeconds`), stops every playing source at now + `stopAfterSeconds`, and seals. */
@@ -51,7 +63,7 @@ export interface VoiceControl {
 
 export interface VoiceSetup {
   ctx: AudioContext;
-  /** Where the voice's gate (or its panner) connects. */
+  /** The bus the voice's gate (or its panner) connects to. */
   destination: AudioNode;
   /** Adds a StereoPanner when not 0. */
   pan: number;
@@ -106,7 +118,9 @@ export function createVoice(setup: VoiceSetup): VoiceControl {
   const playing = new Set<AudioScheduledSourceNode>();
   const stopTimes = new Map<AudioScheduledSourceNode, number>();
   let sealed = false;
-  let ended = false;
+  /** Stopping: fadeOut or kill was called. */
+  let closing = false;
+  let cleanedUp = false;
 
   function track<T extends AudioNode>(node: T): T {
     nodes.push(node);
@@ -128,8 +142,8 @@ export function createVoice(setup: VoiceSetup): VoiceControl {
   gate.gain.linearRampToValueAtTime(1, t0 + setup.fadeIn.seconds);
 
   function cleanup(): void {
-    if (ended) return;
-    ended = true;
+    if (cleanedUp) return;
+    cleanedUp = true;
     playing.clear();
     for (const node of nodes) node.disconnect();
     setup.onCleanup();
@@ -146,17 +160,28 @@ export function createVoice(setup: VoiceSetup): VoiceControl {
     stopTimes.set(source, when);
   }
 
+  function assertOpen(what: string): void {
+    if (closing || cleanedUp) {
+      throw new Error(`Voice.${what}(): the voice has ended (check voice.ended before building)`);
+    }
+  }
+
   const voice: Voice = {
     ctx,
     out,
     t0,
+    get ended() {
+      return closing || cleanedUp;
+    },
     osc(type, freq) {
+      assertOpen("osc");
       const osc = track(ctx.createOscillator());
       osc.type = type;
       osc.frequency.value = freq;
       return osc;
     },
     noise(kind, loop = false) {
+      assertOpen("noise");
       const source = track(ctx.createBufferSource());
       source.buffer = setup.noise[kind];
       source.loop = loop;
@@ -164,6 +189,7 @@ export function createVoice(setup: VoiceSetup): VoiceControl {
       return source;
     },
     filter(type, freq, q) {
+      assertOpen("filter");
       const filter = track(ctx.createBiquadFilter());
       filter.type = type;
       filter.frequency.value = freq;
@@ -171,12 +197,13 @@ export function createVoice(setup: VoiceSetup): VoiceControl {
       return filter;
     },
     gain(value = 1) {
+      assertOpen("gain");
       const gain = track(ctx.createGain());
       gain.gain.value = value;
       return gain;
     },
     start(source, when) {
-      if (ended) return;
+      if (closing || cleanedUp) return;
       source.onended = () => {
         playing.delete(source);
         cleanupIfDone();
@@ -189,24 +216,29 @@ export function createVoice(setup: VoiceSetup): VoiceControl {
       playing.add(source);
     },
     stop(source, when) {
-      if (ended) return;
+      if (cleanedUp) return;
       source.stop(when);
       stopTimes.set(source, when);
     },
-    env: writeEnvelope,
+    env(param, points) {
+      if (param === out.gain)
+        throw new Error("Voice.env(): never automate out.gain; use a layer gain");
+      writeEnvelope(param, points);
+    },
   };
 
   return {
     voice,
-    get ended() {
-      return ended;
+    get cleanedUp() {
+      return cleanedUp;
     },
     seal() {
       sealed = true;
       cleanupIfDone();
     },
     fadeOut(fadeSeconds, stopAfterSeconds) {
-      if (ended) return;
+      if (closing || cleanedUp) return;
+      closing = true;
       const now = ctx.currentTime;
       holdAt(gate.gain, now);
       gate.gain.setTargetAtTime(0, now, fadeSeconds / 3);
@@ -215,7 +247,8 @@ export function createVoice(setup: VoiceSetup): VoiceControl {
       cleanupIfDone();
     },
     kill() {
-      if (ended) return;
+      if (cleanedUp) return;
+      closing = true;
       const now = ctx.currentTime;
       for (const source of playing) stopBy(source, now);
       cleanup();

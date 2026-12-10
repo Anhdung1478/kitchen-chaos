@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createAudioEngine, loopRegistry, oneShotRegistry } from "./engine";
+import { createAudioEngine, loopRegistry, ONE_SHOT_MAX_AT_ONCE, oneShotRegistry } from "./engine";
 import {
   createFakeContext,
   FakeAudioContext,
@@ -17,6 +17,7 @@ import type {
   OneShotSynth,
   SynthParams,
 } from "./types";
+import type { Voice } from "./voice";
 
 // ---------------------------------------------------------------- helpers
 
@@ -93,8 +94,10 @@ async function running(options: Partial<AudioEngineOptions> = {}) {
 function toneSound(seconds: number): OneShotSynth {
   return (v, p) => {
     const osc = v.osc("sine", 440 * p.pitch);
-    osc.connect(v.out);
-    v.env(v.out.gain, [
+    const layer = v.gain(0);
+    osc.connect(layer);
+    layer.connect(v.out);
+    v.env(layer.gain, [
       ["set", 0, v.t0],
       ["lin", p.gain, v.t0 + 0.005],
       ["exp", 0.0001, v.t0 + seconds],
@@ -148,6 +151,12 @@ function outs(fake: FakeAudioContext): FakeGainNode[] {
   return fake.nodesOfKind("gain").filter((g) => g.connections.some((c) => all.has(c)));
 }
 
+/** Layer gains: gains connected to a voice `out` (where synths put their envelopes). */
+function layers(fake: FakeAudioContext): FakeGainNode[] {
+  const all = new Set<unknown>(outs(fake));
+  return fake.nodesOfKind("gain").filter((g) => g.connections.some((c) => all.has(c)));
+}
+
 /** The bus that voices connect to (needs at least one voice to have been created). */
 function sfxBus(fake: FakeAudioContext): FakeGainNode {
   const { buses } = graph(fake);
@@ -177,14 +186,17 @@ function expectSoftStart(events: readonly AutomationEvent[]): void {
 }
 
 /**
- * No clicks: every voice gate, and every voice `out` a synth automated, starts silent with an attack
- * of at least 3 ms; no exponential ramp anywhere targets 0.
+ * No clicks: every voice gate, and every layer gain a synth automated, starts silent with an attack
+ * of at least 3 ms; no voice `out` is automated; no exponential ramp anywhere targets 0.
  */
 function expectNoClicks(fake: FakeAudioContext): void {
   const allGates = gates(fake);
   expect(allGates.length).toBeGreaterThan(0);
   for (const gate of allGates) expectSoftStart(gate.gain.events);
-  for (const out of outs(fake)) if (out.gain.events.length > 0) expectSoftStart(out.gain.events);
+  for (const out of outs(fake)) expect(out.gain.events).toEqual([]);
+  for (const layer of layers(fake)) {
+    if (layer.gain.events.length > 0) expectSoftStart(layer.gain.events);
+  }
   for (const node of fake.nodes) {
     for (const param of node.params()) {
       for (const e of param.events) {
@@ -470,8 +482,10 @@ describe("play()", () => {
   it("starts noise sources at a random offset of up to 1.5 s into the buffer", async () => {
     oneShotRegistry.burnt = (v, p) => {
       const n = v.noise("pink");
-      n.connect(v.out);
-      v.env(v.out.gain, [
+      const layer = v.gain(0);
+      n.connect(layer);
+      layer.connect(v.out);
+      v.env(layer.gain, [
         ["set", 0, v.t0],
         ["lin", p.gain, v.t0 + 0.005],
         ["exp", 0.0001, v.t0 + 0.1],
@@ -493,8 +507,10 @@ describe("Voice.env", () => {
   it("enforces a 3 ms minimum attack and the 0.0001 floor for exponential ramps", async () => {
     oneShotRegistry.chop = (v) => {
       const osc = v.osc("triangle", 520);
-      osc.connect(v.out);
-      v.env(v.out.gain, [
+      const layer = v.gain(0);
+      osc.connect(layer);
+      layer.connect(v.out);
+      v.env(layer.gain, [
         ["set", 0, v.t0],
         ["lin", 1, v.t0 + 0.001],
         ["exp", 0, v.t0 + 0.05],
@@ -509,7 +525,7 @@ describe("Voice.env", () => {
     const { fake, engine } = await running();
     fake.advance(1);
     engine.play("chop");
-    const out = only(outs(fake));
+    const out = only(layers(fake));
     expect(out.gain.events).toEqual([
       { type: "setValueAtTime", value: 0, time: 1 },
       { type: "linearRampToValueAtTime", value: 1, time: 1.003 },
@@ -527,8 +543,10 @@ describe("Voice.env", () => {
   it("keeps point times in order when the attack is lengthened", async () => {
     oneShotRegistry.chop = (v) => {
       const osc = v.osc("sine", 200);
-      osc.connect(v.out);
-      v.env(v.out.gain, [
+      const layer = v.gain(0);
+      osc.connect(layer);
+      layer.connect(v.out);
+      v.env(layer.gain, [
         ["set", 0.0001, v.t0],
         ["lin", 1, v.t0 + 0.001],
         ["lin", 0.5, v.t0 + 0.002],
@@ -539,7 +557,7 @@ describe("Voice.env", () => {
     };
     const { fake, engine } = await running();
     engine.play("chop");
-    const times = only(outs(fake)).gain.events.map((e) => e.time);
+    const times = only(layers(fake)).gain.events.map((e) => e.time);
     expect(times).toEqual([0, 0.003, 0.003, 0.05]);
   });
 });
@@ -789,5 +807,340 @@ describe("dispose()", () => {
     await engine.unlock();
     expect(harness.calls).toBe(0);
     expect(engine.state).toBe("disposed");
+  });
+});
+
+// ---------------------------------------------------------------- fix round 1
+
+/** The gate of the voice that the last `play`/`startLoop` made. */
+function lastGate(fake: FakeAudioContext): FakeGainNode {
+  const gate = gates(fake).at(-1);
+  expect(gate).toBeDefined();
+  return gate as FakeGainNode;
+}
+
+function isStolen(gate: FakeGainNode): boolean {
+  return gate.gain.events.some((e) => e.type === "setTargetAtTime");
+}
+
+describe("music and event stubs", () => {
+  it("are callable before and after unlock and create no node", async () => {
+    const { harness, engine } = setup();
+    const event = { e: "orderNew", id: 1, recipeId: "salad" } as const;
+    const callAll = () => {
+      engine.startMusic();
+      engine.setMusicTempo("final");
+      engine.setMusicTempo("normal");
+      engine.playEvent(event, { localSlot: 0 });
+      engine.stopMusic();
+      engine.stopMusic({ fadeMs: 100 });
+      expect(engine.isMusicPlaying()).toBe(false);
+    };
+    callAll();
+    expect(harness.calls).toBe(0);
+    await engine.unlock();
+    const before = harness.fake.nodes.length;
+    callAll();
+    expect(harness.fake.nodes.length).toBe(before);
+  });
+});
+
+describe("envelope contract", () => {
+  it("two recipes on one voice leave out.gain with no automation", async () => {
+    const pop = toneSound(0.08);
+    const thunk = toneSound(0.12);
+    oneShotRegistry.chopDone = (v, p) => {
+      pop(v, p);
+      thunk(v, { ...p, gain: p.gain * 0.6 });
+    };
+    const { fake, engine } = await running();
+    expect(engine.play("chopDone")).toBe(true);
+    const out = only(outs(fake));
+    expect(out.gain.events).toEqual([]);
+    expect(layers(fake)).toHaveLength(2);
+    fake.advance(0.2);
+    expect(out.disconnected).toBe(true);
+    expectNoClicks(fake);
+  });
+
+  it("Voice.env refuses out.gain", async () => {
+    oneShotRegistry.reject = (v) => {
+      v.env(v.out.gain, [["set", 0, v.t0]]);
+    };
+    const { fake, engine } = await running();
+    const baseline = liveCount(fake);
+    expect(() => engine.play("reject")).toThrow(/out\.gain/);
+    expect(liveCount(fake)).toBe(baseline);
+  });
+});
+
+describe("Voice.ended", () => {
+  it("a loop tick that runs after stopLoop creates nothing", async () => {
+    let voice: Voice | undefined;
+    let handle: LoopHandle | undefined;
+    let built = 0;
+    loopRegistry.fry = (v, p) => {
+      voice = v;
+      testLoop()(v, p);
+      return (handle = {
+        tick(now) {
+          if (v.ended) return;
+          const blip = v.osc("sine", 300);
+          blip.connect(v.out);
+          v.start(blip, now);
+          v.stop(blip, now + 0.05);
+          built++;
+        },
+      });
+    };
+    const { fake, engine } = await running();
+    engine.startLoop("fry", "pan:1");
+    expect(voice?.ended).toBe(false);
+    expect(built).toBe(1);
+    engine.stopLoop("pan:1");
+    expect(voice?.ended).toBe(true);
+    const before = fake.nodes.length;
+    // A late tick that checks `ended` builds nothing…
+    handle?.tick?.(1, 1.2);
+    expect(built).toBe(1);
+    // …and one that does not gets a clear error instead of a leaked node.
+    expect(() => voice?.osc("sine", 300)).toThrow(/ended/);
+    expect(() => voice?.gain()).toThrow(/ended/);
+    expect(() => voice?.filter("lowpass", 500)).toThrow(/ended/);
+    expect(() => voice?.noise("white")).toThrow(/ended/);
+    expect(fake.nodes.length).toBe(before);
+    fake.advance(0.5);
+    expect(voice?.ended).toBe(true);
+    expect(fake.nodes.length).toBe(before);
+  });
+
+  it("the engine's late tick after stopLoop creates nothing", async () => {
+    let tickVoice: Voice | undefined;
+    loopRegistry.fry = (v, p) => {
+      tickVoice = v;
+      testLoop()(v, p);
+      return {
+        tick(now) {
+          if (v.ended) return;
+          const blip = v.osc("sine", 300);
+          blip.connect(v.out);
+          v.start(blip, now);
+          v.stop(blip, now + 0.05);
+        },
+      };
+    };
+    const { fake, timer, engine } = await running();
+    engine.startLoop("fry", "a");
+    engine.startLoop("boil", "keep-timer-alive");
+    engine.stopLoop("a");
+    const before = fake.nodes.length;
+    timer.fire();
+    expect(tickVoice?.ended).toBe(true);
+    expect(fake.nodes.length).toBe(before);
+  });
+});
+
+describe("max at once per sound", () => {
+  it("steals the oldest voice of the same name and leaves other names alone", async () => {
+    oneShotRegistry.chop = toneSound(1);
+    oneShotRegistry.place = toneSound(1);
+    const { fake, engine } = await running();
+    expect(ONE_SHOT_MAX_AT_ONCE.chop).toBe(3);
+    const chops: FakeGainNode[] = [];
+    engine.play("place");
+    const place = lastGate(fake);
+    for (let i = 0; i < 3; i++) {
+      fake.advance(0.1);
+      expect(engine.play("chop")).toBe(true);
+      chops.push(lastGate(fake));
+    }
+    expect(chops.some(isStolen)).toBe(false);
+    fake.advance(0.1);
+    expect(engine.play("chop")).toBe(true);
+    expect(chops.map(isStolen)).toEqual([true, false, false]);
+    expect(isStolen(place)).toBe(false);
+    fake.advance(0.1);
+    expect(chops[0]?.disconnected).toBe(true);
+    expect(place.disconnected).toBe(false);
+  });
+
+  it("a name with limit 1 never has two live voices", async () => {
+    oneShotRegistry.uiHover = toneSound(1);
+    const { fake, engine } = await running();
+    expect(ONE_SHOT_MAX_AT_ONCE.uiHover).toBe(1);
+    const hovers: FakeGainNode[] = [];
+    for (let i = 0; i < 4; i++) {
+      expect(engine.play("uiHover")).toBe(true);
+      hovers.push(lastGate(fake));
+      expect(hovers.filter((g) => !isStolen(g) && !g.disconnected)).toHaveLength(1);
+      fake.advance(0.05);
+    }
+  });
+
+  it("lists a limit for every one-shot", () => {
+    for (const value of Object.values(ONE_SHOT_MAX_AT_ONCE))
+      expect(value).toBeGreaterThanOrEqual(1);
+    expect(Object.keys(ONE_SHOT_MAX_AT_ONCE)).toHaveLength(29);
+  });
+});
+
+describe("fade scheduling", () => {
+  it("holds the gate (cancelAndHoldAtTime) before setTargetAtTime when stealing", async () => {
+    oneShotRegistry.orderNew = toneSound(1);
+    const { fake, engine } = await running({ maxOneShotVoices: 1 });
+    engine.play("orderNew");
+    const first = lastGate(fake);
+    fake.advance(0.5);
+    engine.play("orderNew");
+    expect(first.gain.events.slice(2)).toEqual([
+      { type: "cancelAndHoldAtTime", time: 0.5 },
+      { type: "setTargetAtTime", value: 0, time: 0.5, timeConstant: 0.005 },
+    ]);
+  });
+
+  it("falls back to cancelScheduledValues + setValueAtTime without cancelAndHoldAtTime", async () => {
+    oneShotRegistry.orderNew = toneSound(1);
+    const harness = createFakeContext({ cancelAndHold: false });
+    const engine = createAudioEngine({
+      createContext: harness.createContext,
+      now: () => harness.fake.currentTime * 1000,
+      maxOneShotVoices: 1,
+    });
+    await engine.unlock();
+    const fake = harness.fake;
+    engine.play("orderNew");
+    const first = lastGate(fake);
+    expect(first.gain.cancelAndHoldAtTime).toBeUndefined();
+    fake.advance(0.5);
+    engine.play("orderNew");
+    expect(first.gain.events.slice(2).map((e) => [e.type, e.time])).toEqual([
+      ["cancelScheduledValues", 0.5],
+      ["setValueAtTime", 0.5],
+      ["setTargetAtTime", 0.5],
+    ]);
+    fake.advance(0.1);
+    expect(first.disconnected).toBe(true);
+  });
+
+  it("steals a voice during its 3 ms fade-in", async () => {
+    oneShotRegistry.orderNew = toneSound(1);
+    oneShotRegistry.reject = toneSound(1);
+    const { fake, engine } = await running({ maxOneShotVoices: 1 });
+    engine.play("orderNew");
+    const first = lastGate(fake);
+    fake.advance(0.001);
+    expect(engine.play("reject")).toBe(true);
+    expect(first.gain.events).toEqual([
+      { type: "setValueAtTime", value: 0, time: 0 },
+      { type: "linearRampToValueAtTime", value: 1, time: 0.003 },
+      { type: "cancelAndHoldAtTime", time: 0.001 },
+      { type: "setTargetAtTime", value: 0, time: 0.001, timeConstant: 0.005 },
+    ]);
+    fake.advance(0.1);
+    expect(first.disconnected).toBe(true);
+    expect(lastGate(fake).disconnected).toBe(false);
+  });
+
+  it("stopLoop right after startLoop fades from the fade-in and cleans up", async () => {
+    const { fake, timer, engine } = await running();
+    const before = fake.nodes.length;
+    engine.startLoop("boil", "b");
+    engine.stopLoop("b");
+    expect(engine.activeLoopKeys()).toEqual([]);
+    expect(timer.active).toEqual([]);
+    const gate = lastGate(fake);
+    expect(gate.gain.events.map((e) => e.type)).toEqual([
+      "setValueAtTime",
+      "linearRampToValueAtTime",
+      "cancelAndHoldAtTime",
+      "setTargetAtTime",
+    ]);
+    const loopNodes = fake.nodes.slice(before);
+    for (const node of loopNodes) {
+      if (node instanceof FakeSourceNode) expect(node.stoppedAt).toBeCloseTo(0.2);
+    }
+    fake.advance(0.5);
+    for (const node of loopNodes) expect(node.disconnected).toBe(true);
+  });
+
+  it("a stolen loop's clean-up does not remove a newer loop with the same key", async () => {
+    const { fake, engine } = await running({ maxLoopVoices: 2 });
+    engine.startLoop("boil", "a");
+    const oldA = lastGate(fake);
+    engine.startLoop("boil", "b");
+    engine.startLoop("boil", "c"); // steals a
+    engine.startLoop("boil", "a"); // steals b
+    const newA = lastGate(fake);
+    expect(engine.activeLoopKeys()).toEqual(["c", "a"]);
+    fake.advance(0.5);
+    expect(oldA.disconnected).toBe(true);
+    expect(newA.disconnected).toBe(false);
+    expect(engine.activeLoopKeys()).toEqual(["c", "a"]);
+    engine.startLoop("boil", "d"); // steals c, the oldest
+    expect(engine.activeLoopKeys()).toEqual(["a", "d"]);
+    expect(isStolen(newA)).toBe(false);
+  });
+
+  it("a stolen one-shot's clean-up does not remove a newer pool entry", async () => {
+    oneShotRegistry.orderNew = toneSound(1);
+    const { fake, engine } = await running({ maxOneShotVoices: 2 });
+    const g: FakeGainNode[] = [];
+    for (let i = 0; i < 3; i++) {
+      engine.play("orderNew");
+      g.push(lastGate(fake));
+      fake.advance(0.03);
+    }
+    expect(g.map(isStolen)).toEqual([true, false, false]);
+    fake.advance(0.1); // the stolen voice ends and cleans up
+    expect(g[0]?.disconnected).toBe(true);
+    engine.play("orderNew");
+    expect(g.map(isStolen)).toEqual([true, true, false]);
+  });
+});
+
+describe("robustness", () => {
+  it("one loop whose tick throws does not stop the others", async () => {
+    const ticks: number[] = [];
+    loopRegistry.fire = testLoop(() => {
+      throw new Error("broken tick");
+    });
+    loopRegistry.fry = testLoop((now) => ticks.push(now));
+    const { fake, timer, engine } = await running();
+    expect(() => engine.startLoop("fire", "f")).not.toThrow();
+    engine.startLoop("fry", "p");
+    expect(engine.activeLoopKeys()).toEqual(["f", "p"]);
+    fake.advance(0.1);
+    expect(() => timer.fire()).not.toThrow();
+    expect(ticks).toHaveLength(2);
+  });
+
+  it("unlock() resolves and stays locked when creating the context throws; a later unlock retries", async () => {
+    let attempts = 0;
+    const harness = createFakeContext();
+    const engine = createAudioEngine({
+      createContext: () => {
+        attempts++;
+        if (attempts === 1) throw new Error("no audio device");
+        return harness.createContext();
+      },
+    });
+    await expect(engine.unlock()).resolves.toBeUndefined();
+    expect(engine.state).toBe("locked");
+    expect(engine.play("uiClick")).toBe(false);
+    await engine.unlock();
+    expect(attempts).toBe(2);
+    expect(engine.state).toBe("running");
+  });
+
+  it("unlock() resolves and stays locked when resume() rejects", async () => {
+    const fake = new FakeAudioContext();
+    const realResume = fake.resume.bind(fake);
+    fake.resume = () => Promise.reject(new Error("not allowed"));
+    const engine = createAudioEngine({ createContext: () => fake as unknown as AudioContext });
+    await expect(engine.unlock()).resolves.toBeUndefined();
+    expect(engine.state).toBe("locked");
+    fake.resume = realResume;
+    await engine.unlock();
+    expect(engine.state).toBe("running");
   });
 });
