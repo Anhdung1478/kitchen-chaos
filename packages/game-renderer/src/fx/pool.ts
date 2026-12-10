@@ -1,5 +1,6 @@
 import {
   DynamicDrawUsage,
+  type BufferAttribute,
   InstancedBufferAttribute,
   InstancedMesh,
   type BufferGeometry,
@@ -60,6 +61,28 @@ export function sizeAt(f: number, size: number, grow: number): number {
   return size * grow * (1 - (f - PEAK) / (1 - PEAK));
 }
 
+interface UploadRange {
+  start: number;
+  count: number;
+}
+
+/**
+ * Asks the renderer to upload the first `count` values of an attribute. The renderer clears the ranges once it has
+ * uploaded them; until then a pending range only grows, so changes from several steps between two frames all reach
+ * the GPU. The range object is the pool's own and is reused.
+ */
+function markDirty(attribute: BufferAttribute, range: UploadRange, count: number): void {
+  if (attribute.updateRanges.length === 0 || attribute.updateRanges[0] !== range) {
+    attribute.clearUpdateRanges();
+    range.start = 0;
+    range.count = count;
+    attribute.updateRanges.push(range);
+  } else if (count > range.count) {
+    range.count = count;
+  }
+  attribute.needsUpdate = true;
+}
+
 export function createParticlePool(
   geometry: BufferGeometry,
   material: Material,
@@ -104,6 +127,8 @@ export function createParticlePool(
   const order = new Float64Array(capacity);
   const alive = new Uint8Array(capacity);
 
+  const matrixRange: UploadRange = { start: 0, count: 0 };
+  const colorRange: UploadRange = { start: 0, count: 0 };
   let live = 0;
   let highest = -1;
   /** No slot below this index is free. */
@@ -230,11 +255,13 @@ export function createParticlePool(
         highest = i;
         mesh.count = highest + 1;
       }
-      mesh.instanceMatrix.needsUpdate = true;
-      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+      markDirty(mesh.instanceMatrix, matrixRange, (i + 1) * 16);
+      if (mesh.instanceColor) markDirty(mesh.instanceColor, colorRange, (i + 1) * 3);
     },
     step(dt) {
-      if (!(dt > 0)) return;
+      // Nothing was or is live: nothing changes, nothing to upload.
+      if (!(dt > 0) || highest < 0) return;
+      const previous = highest;
       let top = -1;
       for (let i = 0; i <= highest; i += 1) {
         if (alive[i] === 0) continue;
@@ -272,16 +299,17 @@ export function createParticlePool(
       }
       highest = top;
       mesh.count = highest + 1;
-      mesh.instanceMatrix.needsUpdate = true;
+      // Up to the previous highest: slots that died this step must upload their zeros.
+      markDirty(mesh.instanceMatrix, matrixRange, (previous + 1) * 16);
     },
     clear() {
+      if (highest >= 0) markDirty(mesh.instanceMatrix, matrixRange, (highest + 1) * 16);
       matrices.fill(0);
       alive.fill(0);
       live = 0;
       highest = -1;
       firstFree = 0;
       mesh.count = 0;
-      mesh.instanceMatrix.needsUpdate = true;
     },
   };
 }

@@ -16,6 +16,7 @@ import {
   type FxLoopKind,
   type FxOptions,
 } from "../../fx/index";
+import { getModelMeta } from "../../meta";
 import { THEMES } from "../../style/palette";
 import { preset } from "./preset";
 import type { GalleryContext, GalleryPreset, GalleryView } from "./types";
@@ -41,7 +42,13 @@ const BURST_CELLS: readonly BurstCell[] = FX_BURST_KINDS.map((kind) => ({
   options: kind === "chopFlecks" ? { color: fxColorFor("carrot") } : {},
 }));
 
-/** Where each loop emits, above the counter top, and in which direction. */
+/** Loops drawn over real cookware, emitting from its anchors.fx. */
+const VESSEL: Readonly<Partial<Record<FxLoopKind, string>>> = {
+  steam: "cookware:pot",
+  frySpatter: "cookware:pan",
+};
+
+/** Where each other loop emits, above the counter top. */
 const LOOP_HEIGHT: Readonly<Record<FxLoopKind, number>> = {
   steam: 0.3,
   frySpatter: 0.1,
@@ -81,18 +88,32 @@ async function build(ctx: GalleryContext): Promise<Box3> {
   const fx = createFxSystem(kit);
   scene.add(fx.root);
 
-  // Back row: the loops, each following an emitter object (as the game does with cookware and stations).
-  FX_LOOP_KINDS.forEach((kind, i) => {
+  // Back row: the loops, each following an object as the game does: steam over the real pot and spatter over the
+  // real pan (through their anchors.fx), the others over an emitter on the counter.
+  for (const [i, kind] of FX_LOOP_KINDS.entries()) {
     const x = columnX(i, FX_LOOP_KINDS.length);
     const z = -ROW / 2;
     counter(x, z);
-    const emitter = new Group();
-    const spray = kind === "extinguisherSpray";
-    emitter.position.set(spray ? x - 0.45 : x, TOP + LOOP_HEIGHT[kind], z);
-    content.add(emitter);
-    fx.loop(kind, emitter, spray ? { direction: { x: 1, y: 0, z: 0.25 } } : {});
-    ctx.addLabel(kind, new Vector3(x, 0, z + 0.7));
-  });
+    const vessel = VESSEL[kind];
+    let blockout = false;
+    if (vessel !== undefined) {
+      const model = await kit.registry.create(vessel, { theme: params.theme });
+      model.position.set(x, TOP, z);
+      model.traverse((child) => {
+        child.castShadow = true;
+      });
+      content.add(model);
+      fx.loop(kind, model);
+      blockout = getModelMeta(model)?.blockout === true;
+    } else {
+      const emitter = new Group();
+      const spray = kind === "extinguisherSpray";
+      emitter.position.set(spray ? x - 0.45 : x, TOP + LOOP_HEIGHT[kind], z);
+      content.add(emitter);
+      fx.loop(kind, emitter, spray ? { direction: { x: 1, y: 0, z: 0.25 } } : {});
+    }
+    ctx.addLabel(kind, new Vector3(x, 0, z + 0.7), { blockout });
+  }
 
   // Front row: the bursts.
   const bursts = BURST_CELLS.map((cell, i) => {
@@ -144,6 +165,8 @@ const FX_PRESETS: readonly GalleryPreset[] = [
   p("fx-game", { t: 0.25, px: 55 }),
   p("fx-night-game", { t: 0.25, px: 55, theme: "night-market" }),
   p("fx-low", { t: 0.25, quality: "low" }),
+  p("fx-sunset", { t: 0.25, theme: "floating-restaurant" }),
+  p("fx-sunset-game", { t: 0.25, px: 55, theme: "floating-restaurant" }),
 ];
 
 export const view: GalleryView = { name: "fx", presets: FX_PRESETS, build };

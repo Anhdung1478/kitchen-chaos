@@ -20,6 +20,7 @@ export const PALETTE = {
   grime: 0xb59a72,
   crumbs: 0x8c6e4a,
   warning: 0xff4b3e,
+  flame: 0xff8a2a,
 } as const;
 
 export const SLOT_COLOR_HEX = {

@@ -60,6 +60,52 @@ describe("createRendererKit", () => {
     kit.dispose();
   });
 
+  it("updates safely while resources remove themselves and others during the walk", () => {
+    const kit = createRendererKit();
+    const calls: string[] = [];
+    const untrack: (() => void)[] = [];
+    untrack.push(
+      kit.own({
+        update: () => {
+          calls.push("a");
+          untrack[0]?.(); // removes itself
+          untrack[1]?.(); // and the next one, which still runs this frame
+        },
+        dispose: () => undefined,
+      }),
+    );
+    untrack.push(kit.own({ update: () => calls.push("b"), dispose: () => undefined }));
+    kit.own({ update: () => calls.push("c"), dispose: () => undefined });
+    kit.update(1 / 60, null);
+    expect(calls).toEqual(["a", "b", "c"]);
+    calls.length = 0;
+    kit.update(1 / 60, null);
+    expect(calls).toEqual(["c"]);
+    kit.dispose();
+  });
+
+  it("walks its resources on update without copying or iterating the list", () => {
+    const kit = createRendererKit();
+    let updates = 0;
+    for (let i = 0; i < 5; i += 1)
+      kit.own({ update: () => (updates += 1), dispose: () => undefined });
+    // A spread or for-of over the list would go through the array iterator.
+    const iterator = Array.prototype[Symbol.iterator];
+    let iterations = 0;
+    Array.prototype[Symbol.iterator] = function counted(this: unknown[]) {
+      iterations += 1;
+      return iterator.call(this);
+    };
+    try {
+      for (let i = 0; i < 100; i += 1) kit.update(1 / 60, null);
+    } finally {
+      Array.prototype[Symbol.iterator] = iterator;
+    }
+    expect(iterations).toBe(0);
+    expect(updates).toBe(500);
+    kit.dispose();
+  });
+
   it("notifies quality listeners only on a change", () => {
     const kit = createRendererKit({ quality: "high" });
     const listener = vi.fn();

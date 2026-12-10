@@ -91,7 +91,7 @@ describe("createFxSystem", () => {
       const mesh = meshOf(fx, look);
       expect(kit.geometries.peek(`fx:${look}`)).toBe(mesh.geometry);
     }
-    expect(meshOf(fx, "puff").material).toBe(kit.materials.matte);
+    expect(meshOf(fx, "puff").material).toBe(kit.materials.unlit);
     expect(meshOf(fx, "fleck").material).toBe(kit.materials.matte);
     expect(meshOf(fx, "spark").material).toBe(kit.materials.unlit);
     expect(meshOf(fx, "flame").material).toBe(kit.materials.unlit);
@@ -228,6 +228,97 @@ describe("createFxSystem", () => {
     scene.add(obj);
     steps(kit, 60);
     expect(fx.stats().live).toBe(0);
+  });
+
+  it("follows the anchor through the object's scale and rotation; particle sizes stay", () => {
+    const { kit, fx, scene } = setup();
+    const hand = new Group();
+    hand.position.set(1, 0.5, 0);
+    hand.scale.setScalar(0.65);
+    hand.rotation.y = Math.PI / 2;
+    scene.add(hand);
+    const pot = new Group();
+    setModelMeta(pot, {
+      key: "cookware:pot",
+      family: "cookware",
+      blockout: false,
+      anchors: { fx: [1, 0, 0] },
+      footprint: [0.3, 0.3],
+    });
+    hand.add(pot);
+    fx.loop("flames", pot); // flames: jitter ±0.1, no lift, 20 a second
+    steps(kit, 3);
+    // (1, 0, 0) scaled by 0.65 and turned a quarter about y: (0, 0, -0.65), from (1, 0.5, 0).
+    const flames = liveInstances(fx, "flame");
+    expect(flames.length).toBeGreaterThan(0);
+    for (const p of flames) {
+      expect(Math.abs((p[12] ?? 0) - 1)).toBeLessThanOrEqual(0.1 + 1e-6);
+      expect(Math.abs((p[14] ?? 0) + 0.65)).toBeLessThanOrEqual(0.1 + 1e-6);
+      expect(p[13]).toBeGreaterThan(0.5);
+    }
+    // Particles keep their own size: some flame flares past 0.65 × the largest it could be (0.15 × 1.5).
+    steps(kit, 27);
+    const scales = liveInstances(fx, "flame").map((p) =>
+      Math.hypot(p[4] ?? 0, p[5] ?? 0, p[6] ?? 0),
+    );
+    expect(Math.max(...scales)).toBeGreaterThan(0.65 * 0.15 * 1.5);
+  });
+
+  it("turns a followed spray with its object", () => {
+    const { kit, fx, scene } = setup();
+    const chef = new Group();
+    chef.rotation.y = Math.PI / 2; // local +z faces world +x
+    scene.add(chef);
+    const handle = fx.loop("extinguisherSpray", chef, { direction: { x: 0, y: 0, z: 1 } });
+    steps(kit, 20);
+    const sprayed = liveInstances(fx, "puff");
+    expect(sprayed.length).toBeGreaterThan(5);
+    for (const p of sprayed) {
+      expect(p[12]).toBeGreaterThanOrEqual(0);
+      expect(Math.abs(p[14] ?? 0)).toBeLessThanOrEqual(
+        (p[12] ?? 0) * Math.tan((18 * Math.PI) / 180) + 1e-6,
+      );
+    }
+    // setDirection still works, in the object's space: local +x faces world -z.
+    fx.clear();
+    const turned = fx.loop("extinguisherSpray", chef);
+    turned.setDirection({ x: 1, y: 0, z: 0 });
+    steps(kit, 20);
+    for (const p of liveInstances(fx, "puff")) expect(p[14]).toBeLessThanOrEqual(0);
+    expect(handle.active).toBe(false);
+  });
+
+  it("keeps fire, smoke and the extinguishing cloud thick at low quality", () => {
+    const steady = (quality: "low" | "high"): number => {
+      const { kit, fx } = setup(quality);
+      fx.loop("flames", { x: 0, y: 0, z: 0 });
+      steps(kit, 180);
+      return liveInstances(fx, "flame").length;
+    };
+    // 20 flames a second living 0.5 to 0.7 s: about 12 at high; the 0.75 floor keeps at least 8 at low.
+    expect(steady("high")).toBeGreaterThanOrEqual(10);
+    expect(steady("low")).toBeGreaterThanOrEqual(8);
+    const { fx } = setup("low");
+    fx.burst("extinguish", { x: 0, y: 0, z: 0 });
+    expect(fx.stats().live).toBe(Math.round(14 * 0.75) + Math.round(6 * 0.75));
+  });
+
+  it("uploads nothing while idle", () => {
+    const { kit, fx } = setup();
+    const versions = (): number[] =>
+      PARTICLE_LOOKS.flatMap((look) => [
+        meshOf(fx, look).instanceMatrix.version,
+        meshOf(fx, look).instanceColor?.version ?? -1,
+      ]);
+    const idle = versions();
+    steps(kit, 60);
+    expect(versions()).toEqual(idle);
+    fx.burst("sparkle", { x: 0, y: 0, z: 0 });
+    steps(kit, 60); // the sparkle lives 0.6 s
+    const settled = versions();
+    expect(settled).not.toEqual(idle);
+    steps(kit, 60);
+    expect(versions()).toEqual(settled);
   });
 
   it("waits for a followed object to join a scene before emitting", () => {

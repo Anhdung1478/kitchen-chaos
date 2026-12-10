@@ -14,6 +14,7 @@ import {
   LOOPS,
   PARTICLE_LOOKS,
   LOOK_CAPACITY,
+  QUALITY_FLOOR,
   type EmitterSpec,
   type FxBurstKind,
   type FxLoopKind,
@@ -28,7 +29,10 @@ export interface FxOptions {
   readonly color?: ColorValue;
   /** Multiplies every size, distance, speed and acceleration of the effect; timings stay. Default 1. */
   readonly scale?: number;
-  /** extinguisherSpray only: the direction of the spray (default +z). Need not be unit length. */
+  /**
+   * extinguisherSpray only: the direction of the spray (default +z). Need not be unit length. On a loop that follows
+   * an object it is in that object's local space (it turns with the object); otherwise it is in world space.
+   */
   readonly direction?: Vec3Like;
 }
 
@@ -55,8 +59,14 @@ export interface FxSystem {
   readonly root: Group;
   burst(kind: FxBurstKind, at: Vec3Like, options?: FxOptions): void;
   /**
-   * Follows the object's world position (plus its anchors.fx, rotated by its world rotation) when given an Object3D.
-   * A followed object emits only while it is in a Scene; once it has been in one and leaves it, the loop stops.
+   * Given an Object3D, follows its anchors.fx (or its origin) through its world matrix: position, rotation and scale.
+   * - A followed object emits only while it is in a Scene. A loop on an object that never joins a scene emits
+   *   nothing and lives until stopped.
+   * - Once the object has been in a scene and leaves it, the loop stops for good: a model swap (remove, then add a
+   *   new object) needs a new loop.
+   * - The object's world matrix is read during kit.update: create the fx system after the rigs that move the
+   *   objects it follows (the kit updates resources in creation order), or update those rigs first.
+   * - Each update advances at most FX_MAX_DT (0.1 s), so below 10 fps effects run slower than real time.
    */
   loop(kind: FxLoopKind, at: Vec3Like | Object3D, options?: FxOptions): FxLoopHandle;
   /** Removes every particle and stops every loop. */
@@ -183,6 +193,8 @@ interface LoopState {
   readonly direction: Vector3;
   intensity: number;
   readonly scale: number;
+  /** The lowest particle scale this kind runs at, whatever the quality. */
+  readonly minScale: number;
   readonly stream: Uint32Array;
   /** Fractional particles owed, per emitter. */
   readonly owed: Float64Array;
@@ -266,6 +278,7 @@ export function createFxSystem(kit: RendererKit, options?: { readonly seed?: num
     const follow = loop.follow;
     if (follow === null) {
       ORIGIN.copy(loop.position);
+      OFFSET.copy(loop.direction);
       return true;
     }
     if (!inScene(follow)) {
@@ -273,19 +286,21 @@ export function createFxSystem(kit: RendererKit, options?: { readonly seed?: num
       return false;
     }
     loop.attached = true;
-    follow.getWorldPosition(ORIGIN);
+    // Position, rotation and scale in one call: a carried pot drawn at 65 % puts its anchor 65 % as far out.
     const fx = getModelMeta(follow)?.anchors.fx;
-    if (fx !== undefined) {
-      follow.getWorldQuaternion(ROTATION);
-      ORIGIN.add(OFFSET.set(fx[0], fx[1], fx[2]).applyQuaternion(ROTATION));
-    }
+    if (fx !== undefined) ORIGIN.set(fx[0], fx[1], fx[2]);
+    else ORIGIN.set(0, 0, 0);
+    follow.localToWorld(ORIGIN);
+    // The direction is in the followed object's space, so a spray turns with the chef that carries it.
+    follow.getWorldQuaternion(ROTATION);
+    OFFSET.copy(loop.direction).applyQuaternion(ROTATION);
     return true;
   };
 
   const emitLoop = (loop: LoopState, dt: number): void => {
     if (!emissionPoint(loop)) return;
-    setFrame(loop.direction);
-    const rate = loop.intensity * particleScale * dt;
+    setFrame(OFFSET);
+    const rate = loop.intensity * Math.max(particleScale, loop.minScale) * dt;
     for (let e = 0; e < loop.specs.length; e += 1) {
       const spec = loop.specs[e];
       if (spec === undefined) continue;
@@ -306,11 +321,18 @@ export function createFxSystem(kit: RendererKit, options?: { readonly seed?: num
     const step = Math.min(dt, FX_MAX_DT);
     clock += step;
     startCount = 0;
-    for (const loop of loops) if (loop.active) emitLoop(loop, step);
-    for (const pool of poolList) pool.step(step);
+    // Index loops throughout: no iterator objects per frame.
+    for (let i = 0; i < loops.length; i += 1) {
+      const loop = loops[i];
+      if (loop?.active === true) emitLoop(loop, step);
+    }
+    for (let i = 0; i < poolList.length; i += 1) poolList[i]?.step(step);
     // Drop stopped loops in place.
     let kept = 0;
-    for (const loop of loops) if (loop.active) loops[kept++] = loop;
+    for (let i = 0; i < loops.length; i += 1) {
+      const loop = loops[i];
+      if (loop?.active === true) loops[kept++] = loop;
+    }
     loops.length = kept;
   };
 
@@ -332,6 +354,7 @@ export function createFxSystem(kit: RendererKit, options?: { readonly seed?: num
     burst(kind, at, burstOptions) {
       if (disposed || !finite(at)) return;
       const specs = BURSTS[kind];
+      const floor = QUALITY_FLOOR[kind] ?? 0;
       seedStream(burstStream, effectSeed(0, FX_BURST_KINDS.indexOf(kind), at));
       const scale = scaleOf(burstOptions);
       SCRATCH_COLOR.setHex(burstOptions?.color ?? DEFAULT_FLECK_COLOR);
@@ -340,9 +363,14 @@ export function createFxSystem(kit: RendererKit, options?: { readonly seed?: num
       fleckTint[2] = SCRATCH_COLOR.b;
       setFrame(burstOptions?.direction ?? DEFAULT_DIRECTION);
       ORIGIN.set(at.x, at.y, at.z);
-      for (const spec of specs) {
+      for (let e = 0; e < specs.length; e += 1) {
+        const spec = specs[e];
+        if (spec === undefined) continue;
         const pool = pools[spec.look];
-        const count = Math.min(Math.max(1, Math.round(spec.count * particleScale)), pool.capacity);
+        const count = Math.min(
+          Math.max(1, Math.round(spec.count * Math.max(particleScale, floor))),
+          pool.capacity,
+        );
         const ringPhase = nextRandom(burstStream) * Math.PI * 2;
         for (let i = 0; i < count; i += 1) {
           fill(spec, i, count, ringPhase, burstStream, ORIGIN, scale, fleckTint);
@@ -371,6 +399,7 @@ export function createFxSystem(kit: RendererKit, options?: { readonly seed?: num
         direction,
         intensity: 1,
         scale: scaleOf(loopOptions),
+        minScale: QUALITY_FLOOR[kind] ?? 0,
         stream: new Uint32Array(1),
         owed: new Float64Array(LOOPS[kind].length),
         handle: {

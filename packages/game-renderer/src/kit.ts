@@ -35,7 +35,9 @@ export function createRendererKit(options?: { readonly quality?: QualityLevel })
   const materials = createMaterialLibrary();
   const geometries = createGeometryCache();
   const registry = createModelRegistry(() => kit, { blockout: createBlockout });
-  const owned: KitResource[] = [];
+  // Copy-on-write: own() and un-tracking replace the array, so update() can walk the current one with no copy per
+  // frame, and a resource removed or added during an update does not disturb the walk.
+  let owned: readonly KitResource[] = [];
   const listeners = new Set<(quality: QualityLevel) => void>();
   let quality: QualityLevel = options?.quality ?? "high";
   let disposed = false;
@@ -64,15 +66,15 @@ export function createRendererKit(options?: { readonly quality?: QualityLevel })
     },
     own(resource) {
       if (disposed) throw new Error("RendererKit: own() after dispose()");
-      owned.push(resource);
+      owned = [...owned, resource];
       return () => {
-        const index = owned.indexOf(resource);
-        if (index >= 0) owned.splice(index, 1);
+        if (owned.includes(resource)) owned = owned.filter((r) => r !== resource);
       };
     },
     update(dt, camera) {
       materials.time.value += dt;
-      for (const resource of [...owned]) resource.update?.(dt, camera);
+      const list = owned;
+      for (let i = 0; i < list.length; i += 1) list[i]?.update?.(dt, camera);
     },
     dispose() {
       if (disposed) return;
@@ -81,15 +83,16 @@ export function createRendererKit(options?: { readonly quality?: QualityLevel })
       let firstError: unknown;
       // Resources go first: they may still use geometries and materials while disposing. One that throws
       // must not stop the others.
-      for (let i = owned.length - 1; i >= 0; i -= 1) {
+      const list = owned;
+      for (let i = list.length - 1; i >= 0; i -= 1) {
         try {
-          owned[i]?.dispose();
+          list[i]?.dispose();
         } catch (error) {
           if (!failed) firstError = error;
           failed = true;
         }
       }
-      owned.length = 0;
+      owned = [];
       registry.clearTemplates();
       geometries.dispose();
       materials.dispose();

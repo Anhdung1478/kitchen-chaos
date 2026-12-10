@@ -9,6 +9,10 @@ import { FX_BURST_KINDS, FX_LOOP_KINDS } from "./kinds";
  * Headless tests cannot watch the garbage collector, so this counts constructions instead: every maths class the fx
  * code could build is replaced (for every module importing "three") by a subclass that tallies its constructor, and
  * the global typed-array constructors are wrapped in counting proxies while the measured updates run.
+ *
+ * It cannot see object and array literals, spreads, closures, iterators (for-of, destructuring), boxed numbers or
+ * allocations inside three's own modules (they import the real classes): those are kept out by structure (index
+ * loops, module-level scratch, no literals in the update and spawn paths) and by review, not by this test.
  */
 const tally = vi.hoisted(() => {
   const counts = new Map<string, number>();

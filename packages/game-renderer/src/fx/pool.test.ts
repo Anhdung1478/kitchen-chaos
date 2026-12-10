@@ -121,6 +121,48 @@ describe("createParticlePool", () => {
     expect(Math.abs(y - expected) / Math.abs(expected)).toBeLessThan(0.02);
   });
 
+  it("integrates drag with gravity exactly, whatever the step", () => {
+    const rising = { vy: 3, gravity: -5, drag: 1.5, life: 5 };
+    const coarse = makePool(1);
+    const fine = makePool(1);
+    coarse.spawn(spawnAt(0, rising));
+    fine.spawn(spawnAt(0, rising));
+    coarse.step(0.1);
+    for (let i = 0; i < 10; i += 1) fine.step(0.01);
+    expect(matrixOf(fine, 0)[13]).toBeCloseTo(matrixOf(coarse, 0)[13] ?? NaN, 5);
+
+    // y(t) = (g/k)·t + (v0 - g/k)·(1 - e^(-k·t))/k
+    const pool = makePool(1);
+    pool.spawn(spawnAt(0, rising));
+    for (let i = 0; i < 36; i += 1) pool.step(1 / 60);
+    const t = 0.6;
+    const terminal = -5 / 1.5;
+    const expected = terminal * t + ((3 - terminal) * (1 - Math.exp(-1.5 * t))) / 1.5;
+    expect(matrixOf(pool, 0)[13]).toBeCloseTo(expected, 5);
+  });
+
+  it("uploads only what changed, and nothing while idle", () => {
+    const pool = makePool(16);
+    const matrices = pool.mesh.instanceMatrix;
+    const colors = pool.mesh.instanceColor;
+    const idle = matrices.version;
+    for (let i = 0; i < 10; i += 1) pool.step(1 / 60);
+    expect(matrices.version).toBe(idle);
+    for (let i = 0; i < 3; i += 1) pool.spawn(spawnAt(i, { life: 0.1 + 0.1 * i }));
+    expect(matrices.updateRanges).toEqual([{ start: 0, count: 3 * 16 }]);
+    expect(colors?.updateRanges).toEqual([{ start: 0, count: 3 * 3 }]);
+    matrices.clearUpdateRanges(); // what the renderer does after an upload
+    pool.step(0.25); // kills slots 0 and 1; slot 2 lives
+    expect(pool.mesh.count).toBe(3);
+    matrices.clearUpdateRanges(); // rendered
+    pool.step(0.1); // kills slot 2: its zeros must still upload
+    expect(pool.mesh.count).toBe(0);
+    expect(matrices.updateRanges).toEqual([{ start: 0, count: 3 * 16 }]);
+    const settled = matrices.version;
+    for (let i = 0; i < 10; i += 1) pool.step(1 / 60);
+    expect(matrices.version).toBe(settled);
+  });
+
   it("slows velocity by exp(-drag·dt)", () => {
     const pool = makePool(1);
     pool.spawn(spawnAt(0, { vx: 2, drag: 3, life: 5 }));
