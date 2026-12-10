@@ -3,6 +3,7 @@ import {
   BufferGeometry,
   CapsuleGeometry,
   Group,
+  InstancedMesh,
   Mesh,
   MeshBasicMaterial,
 } from "three";
@@ -192,6 +193,10 @@ describe("bakeParts", () => {
     expect(attrNames(baked)).toEqual(["color", "normal", "position", "uv"]);
   });
 
+  it("throws a named error for no parts", () => {
+    expect(() => bakeParts([])).toThrow(/bakeParts/);
+  });
+
   it("writes linear vertex colours", () => {
     const g = bakeParts([{ shape: { kind: "sphere", radius: 1 }, color: 0xff0000 }]);
     for (let i = 0; i < g.getAttribute("color").count; i += 1) {
@@ -295,6 +300,22 @@ describe("charredCopy", () => {
     expect(charred.boundingBox?.min.y).toBeCloseTo(box.boundingBox?.min.y ?? 0, 5);
   });
 
+  it("keeps a faint hue of the original colour", () => {
+    const share = (color: number, wins: (c: number[]) => boolean): number => {
+      const g = charredCopy(
+        bakeParts([{ shape: { kind: "roundedBox", size: [1, 1, 1], radius: 0.05 }, color }]),
+        2,
+      );
+      expect(meanLuminance(g)).toBeLessThanOrEqual(0.05);
+      const n = g.getAttribute("color").count;
+      let hits = 0;
+      for (let i = 0; i < n; i += 1) if (wins(colorAt(g, i))) hits += 1;
+      return hits / n;
+    };
+    expect(share(0xff0000, (c) => (c[0] ?? 0) > (c[1] ?? 0))).toBeGreaterThan(0.9);
+    expect(share(0x00ff00, (c) => (c[1] ?? 0) > (c[0] ?? 0))).toBeGreaterThan(0.8);
+  });
+
   it("is deterministic per seed", () => {
     const a = charredCopy(whiteBox(), 5).getAttribute("color").array;
     const b = charredCopy(whiteBox(), 5).getAttribute("color").array;
@@ -322,6 +343,22 @@ describe("meanLuminance and triangleCount", () => {
     root.add(wisp, dynamic);
     expect(meanLuminance(root)).toBeLessThanOrEqual(0.05);
     expect(triangleCount(root)).toBeGreaterThan(0);
+  });
+
+  it("counts instances and skips invisible meshes", () => {
+    const material = new MeshBasicMaterial();
+    const box = new BoxGeometry(1, 1, 1);
+    const instanced = new InstancedMesh(box, material, 10);
+    expect(triangleCount(instanced)).toBe(120);
+    instanced.count = 4;
+    expect(triangleCount(instanced)).toBe(48);
+    const hidden = new Mesh(box, material);
+    hidden.visible = false;
+    expect(triangleCount(hidden)).toBe(0);
+    const group = new Group();
+    group.visible = false;
+    group.add(new Mesh(box, material));
+    expect(triangleCount(group)).toBe(0);
   });
 
   it("counts known geometries", () => {

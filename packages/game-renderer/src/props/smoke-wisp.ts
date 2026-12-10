@@ -51,5 +51,7 @@ export function createSmokeWisp(materials: MaterialLibrary, geometries: Geometry
   const mesh = new Mesh(geometry, material);
   mesh.name = "smoke-wisp";
   mesh.castShadow = false;
+  // The puffs rise outside the rest-pose bounds.
+  mesh.frustumCulled = false;
   return mesh;
 }

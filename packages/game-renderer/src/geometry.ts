@@ -9,6 +9,7 @@ import {
   ExtrudeGeometry,
   Float32BufferAttribute,
   IcosahedronGeometry,
+  InstancedMesh,
   LatheGeometry,
   Matrix4,
   Mesh,
@@ -127,7 +128,7 @@ export interface PartSpec {
   scale?: Vec3 | number;
 }
 
-/** How far charred vertices drift towards the original luminance. Kept small so the result stays near black. */
+/** How far charred vertices drift towards their original colour. Kept small so the result stays near black. */
 const CHAR_TINT = 0.025;
 const EMBER_SHARE = 0.08;
 
@@ -372,6 +373,7 @@ export function transformed(
 
 /** One merged, normalised, coloured geometry. */
 export function bakeParts(parts: readonly PartSpec[]): BufferGeometry {
+  if (parts.length === 0) throw new Error("bakeParts: no parts to merge");
   const list = parts.map((part) => {
     const isCapped = part.shape.kind === "cylinder" && part.capColor !== undefined;
     const g = normalizeGeometry(rawShape(part.shape), isCapped);
@@ -446,11 +448,10 @@ export function charredCopy(g: BufferGeometry, seed: number): BufferGeometry {
   const next = createPrng(seed);
   return recolor(squashed, ([r, gr, b]) => {
     if (next() < EMBER_SHARE) return ember;
-    const grey = luminance(r, gr, b);
     return [
-      char[0] + (grey - char[0]) * CHAR_TINT,
-      char[1] + (grey - char[1]) * CHAR_TINT,
-      char[2] + (grey - char[2]) * CHAR_TINT,
+      char[0] + (r - char[0]) * CHAR_TINT,
+      char[1] + (gr - char[1]) * CHAR_TINT,
+      char[2] + (b - char[2]) * CHAR_TINT,
     ];
   });
 }
@@ -468,14 +469,15 @@ function eachMesh(root: Object3D, skip: (o: Object3D) => boolean, visit: (m: Mes
   walk(root);
 }
 
+/** Visible triangles; every instance of an InstancedMesh counts. */
 export function triangleCount(target: BufferGeometry | Object3D): number {
   if (target instanceof BufferGeometry) return geometryTriangles(target);
   let total = 0;
   eachMesh(
     target,
-    () => false,
+    (o) => !o.visible,
     (m) => {
-      total += geometryTriangles(m.geometry);
+      total += geometryTriangles(m.geometry) * (m instanceof InstancedMesh ? m.count : 1);
     },
   );
   return total;

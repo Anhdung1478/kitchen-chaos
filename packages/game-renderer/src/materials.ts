@@ -82,6 +82,7 @@ export function createMaterialLibrary(): MaterialLibrary {
     shadowBlob,
     time: { value: 0 },
     custom<T extends Material>(name: string, create: () => T): T {
+      if (isDisposed) throw new Error(`MaterialLibrary: custom("${name}") after dispose()`);
       const existing = customs.get(name);
       if (existing) return existing as T;
       const made = register(name, create());

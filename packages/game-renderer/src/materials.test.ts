@@ -66,4 +66,10 @@ describe("createMaterialLibrary", () => {
     for (const mat of all) expect(fired.get(mat)).toBe(1);
     expect(m.stats().disposed).toBe(m.stats().created);
   });
+
+  it("refuses new custom materials after dispose", () => {
+    const m = createMaterialLibrary();
+    m.dispose();
+    expect(() => m.custom("late", () => new MeshBasicMaterial())).toThrow(/dispose/);
+  });
 });
