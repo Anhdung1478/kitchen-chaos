@@ -2,7 +2,7 @@ import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 
 /** The game server in development (pnpm dev starts both). */
-const SERVER_URL = "http://localhost:3100";
+const SERVER_URL = "http://localhost:122";
 
 export default defineConfig({
   plugins: [react()],

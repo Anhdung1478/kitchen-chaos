@@ -7,7 +7,7 @@ describe("parseEnv", () => {
   it("applies defaults for NODE_ENV and PORT", () => {
     expect(parseEnv({ DATABASE_URL })).toEqual({
       NODE_ENV: "development",
-      PORT: 3100,
+      PORT: 122,
       DATABASE_URL,
     });
   });

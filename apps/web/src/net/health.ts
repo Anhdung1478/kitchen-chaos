@@ -1,7 +1,7 @@
 import type { ServerStatus } from "../state/appStore";
 
 /**
- * Asks the server whether it is up (GET /api/health, proxied to :3100 by Vite in development).
+ * Asks the server whether it is up (GET /api/health, proxied to :122 by Vite in development).
  * Never throws: any network or format problem counts as "offline".
  */
 export async function checkServerHealth(fetchFn: typeof fetch = fetch): Promise<ServerStatus> {
