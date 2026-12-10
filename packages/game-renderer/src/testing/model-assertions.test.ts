@@ -1,11 +1,22 @@
 import { hostConsole } from "../host-console";
 import { BoxGeometry, Group, Mesh, type Object3D } from "three";
 import { describe, expect, it } from "vitest";
-import { createRendererKit } from "../kit";
-import { setModelMeta, markDynamic } from "../meta";
+import {
+  burntModel,
+  ingredientModel,
+  pieces,
+  registerIngredient,
+  type LookBuild,
+} from "../ingredients/common";
+import type { PartSpec } from "../geometry";
+import { createRendererKit, type RendererKit } from "../kit";
+import { getModelMeta, setModelMeta, markDynamic, type ModelMeta } from "../meta";
+import { createSmokeWisp } from "../props/smoke-wisp";
 import {
   captureConsole,
+  expectDeterministic,
   expectDistinctLooks,
+  expectModelMeta,
   expectFitsFootprint,
   expectIngredientFamily,
   expectNoNewResources,
@@ -122,4 +133,182 @@ describe("assertions", () => {
     });
     expect(JSON.parse(JSON.stringify(g.userData))).toEqual(g.userData);
   });
+});
+
+describe("strict helpers", () => {
+  it("fail on an empty model unless emptiness is allowed", () => {
+    const empty = new Group();
+    expect(() => expectFitsFootprint(empty, 1, 1, 1)).toThrow(/empty bounding box/);
+    expect(() => expectOnGround(empty)).toThrow(/empty bounding box/);
+    expect(() => expectFitsFootprint(empty, 1, 1, 1, { allowEmpty: true })).not.toThrow();
+    expect(() => expectOnGround(empty, 0.005, { allowEmpty: true })).not.toThrow();
+  });
+
+  it("count one draw call per material group", () => {
+    const kit = createRendererKit();
+    const geometry = new BoxGeometry(0.2, 0.2, 0.2);
+    geometry.clearGroups();
+    geometry.addGroup(0, 12, 0);
+    geometry.addGroup(12, 12, 1);
+    geometry.addGroup(24, 12, 1);
+    const mesh = new Mesh(geometry, [kit.materials.matte, kit.materials.glossy]);
+    expect(measure(mesh).drawCalls).toBe(3);
+    kit.dispose();
+  });
+});
+
+describe("expectModelMeta", () => {
+  const kit = createRendererKit();
+  const station = (patch: Partial<ModelMeta> = {}, width = 0.9): Mesh => {
+    const mesh = box(kit, width);
+    mesh.position.y = 0.1;
+    setModelMeta(mesh, {
+      key: "station:sink",
+      family: "station",
+      blockout: false,
+      anchors: { top: [0, 0.2, 0], ring: [0, 1, 0] },
+      footprint: [0.5, 0.5],
+      ...patch,
+    });
+    return mesh;
+  };
+  const expected = { key: "station:sink", family: "station" } as const;
+
+  it("accepts a well-described model", () => {
+    expect(() => expectModelMeta(station(), expected)).not.toThrow();
+  });
+
+  it("names each problem", () => {
+    expect(() => expectModelMeta(box(kit, 0.4), expected)).toThrow(/no model meta/);
+    expect(() => expectModelMeta(station(), { ...expected, key: "station:trash" })).toThrow(
+      /meta\.key/,
+    );
+    expect(() => expectModelMeta(station(), { ...expected, family: "tile" })).toThrow(
+      /meta\.family/,
+    );
+    expect(() => expectModelMeta(station({ blockout: true }), expected)).toThrow(/blockout/);
+    expect(() => expectModelMeta(station({}, 1.4), expected)).toThrow(/declared footprint/);
+    expect(() => expectModelMeta(station({ anchors: { ring: [0, 1, 0] } }), expected)).toThrow(
+      /missing anchors\.top/,
+    );
+    expect(() =>
+      expectModelMeta(station({ anchors: { top: [0, 5, 0], ring: [0, 1, 0] } }), expected),
+    ).toThrow(/anchor top/);
+    expect(() =>
+      expectModelMeta(station({ anchors: { top: [0, 0.2, 0], ring: [3, 1, 0] } }), expected),
+    ).toThrow(/anchor ring/);
+  });
+});
+
+describe("expectDeterministic", () => {
+  it("passes for built-in keys, themed or not", () => {
+    expect(() => expectDeterministic("station:stove")).not.toThrow();
+    expect(() => expectDeterministic("station:stove", { theme: "night-market" })).not.toThrow();
+  });
+});
+
+describe("expectIngredientFamily on a synthetic ingredient", () => {
+  interface Flaws {
+    chopPieces?: number;
+    cookedLike?: boolean;
+    cookedMaterial?: "matte" | "glossy";
+    bigRaw?: boolean;
+    burntBright?: boolean;
+    noWisp?: boolean;
+    lifted?: boolean;
+    emptyRaw?: boolean;
+  }
+  const ID = "carrot";
+
+  function family(flaws: Flaws = {}): RendererKit {
+    const kit = createRendererKit();
+    const raw = (): LookBuild => ({
+      parts: [
+        {
+          shape: flaws.bigRaw
+            ? { kind: "sphere", radius: 0.15, widthSegments: 40, heightSegments: 40 }
+            : { kind: "roundedBox", size: [0.3, 0.2, 0.3], radius: 0.02 },
+          color: 0xe9b872,
+          position: [0, 0.1, 0],
+        },
+      ],
+      material: "matte",
+      layer: "base",
+      pieces: 1,
+    });
+    const chopped = (): LookBuild => ({
+      parts: pieces("fan4", () => [
+        { shape: { kind: "roundedBox", size: [0.08, 0.04, 0.08], radius: 0.01 }, color: 0xe9b872 },
+      ]),
+      material: "matte",
+      layer: "base",
+      pieces: flaws.chopPieces ?? 4,
+    });
+    const cooked = (): LookBuild => ({
+      parts: flaws.cookedLike
+        ? chopped().parts
+        : [
+            {
+              shape: { kind: "roundedBox", size: [0.3, 0.2, 0.3], radius: 0.02 },
+              color: 0x6b3a14,
+              position: [0, 0.1, 0],
+            },
+          ],
+      material: flaws.cookedMaterial ?? "glossy",
+      layer: "base",
+      pieces: 1,
+    });
+    const burntSource = (): LookBuild =>
+      flaws.burntBright ? raw() : { ...raw(), parts: raw().parts };
+    registerIngredient(kit.registry, ID, {
+      raw: (ctx) => {
+        if (flaws.emptyRaw) return new Group();
+        const model = ingredientModel(ctx, ID, "raw", raw);
+        if (flaws.lifted) model.position.y = 0.1;
+        return model;
+      },
+      chopped: (ctx) => ingredientModel(ctx, ID, "chopped", chopped),
+      cooked: (ctx) => ingredientModel(ctx, ID, "cooked", cooked),
+      burnt: (ctx) => {
+        if (flaws.burntBright) {
+          const bright = ingredientModel(ctx, ID, "burnt", () => ({
+            ...raw(),
+            parts: [{ ...(raw().parts[0] as PartSpec), color: 0xffffff }],
+          }));
+          const group = new Group();
+          group.add(bright, createSmokeWisp(ctx.kit.materials, ctx.kit.geometries));
+          setModelMeta(group, getModelMeta(bright) as ModelMeta);
+          return group;
+        }
+        const model = burntModel(ctx, ID, burntSource);
+        if (flaws.noWisp) model.remove(model.getObjectByName("smoke-wisp") as Object3D);
+        return model;
+      },
+    });
+    return kit;
+  }
+
+  it("passes for a good family", () => {
+    const kit = family();
+    expect(() => expectIngredientFamily(kit, ID)).not.toThrow();
+    kit.dispose();
+  });
+
+  const cases: [string, Flaws, RegExp][] = [
+    ["chopped without pieces", { chopPieces: 1 }, /chopped pieces/],
+    ["cooked like its source", { cookedLike: true }, /too like its source/],
+    ["cooked without a glossy material", { cookedMaterial: "matte" }, /glossy or liquid/],
+    ["burnt too bright", { burntBright: true }, /burnt luminance/],
+    ["burnt without a wisp", { noWisp: true }, /smoke wisp/],
+    ["over budget", { bigRaw: true }, /ingredient triangles/],
+    ["off the ground", { lifted: true }, /not on the ground/],
+    ["empty", { emptyRaw: true }, /empty bounding box/],
+  ];
+  for (const [name, flaws, message] of cases) {
+    it(`fails for ${name}`, () => {
+      const kit = family(flaws);
+      expect(() => expectIngredientFamily(kit, ID)).toThrow(message);
+      kit.dispose();
+    });
+  }
 });

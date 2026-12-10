@@ -76,6 +76,10 @@ export interface ModelRegistry {
   /** First of the fallback keys that is registered, else null. */
   resolve(key: ModelKey): ModelKey | null;
   /**
+   * Materials and geometry are shared between all instances of a key: callers must never mutate or dispose them.
+   * Per-instance state lives in child meshes' visibility and transforms (dynamic parts), never in shared resources.
+   * Throws after the kit is disposed.
+   *
    * Synchronous when the factory is synchronous or the template is preloaded; otherwise a Promise.
    * A key with no look never throws when the registry has a blockout: it gets the blockout (and a dev warning).
    */
@@ -89,6 +93,8 @@ export interface ModelRegistry {
 }
 
 export interface ModelRegistryOptions {
+  /** Whether a miss warns. Default: decided from NODE_ENV, else from Vite's import.meta.env.DEV. Tests force both modes. */
+  readonly development?: boolean;
   /** The stand-in for every key that has no look. Without it such a key throws UnknownModelKeyError. */
   readonly blockout?: ModelFactory;
 }
@@ -104,11 +110,15 @@ const isPromise = (value: Object3D | Promise<Object3D>): value is Promise<Object
 function isDevelopment(): boolean {
   const env = (globalThis as { process?: { env?: { NODE_ENV?: string } } }).process?.env;
   if (env?.NODE_ENV !== undefined) return env.NODE_ENV !== "production";
-  const meta = import.meta as unknown as { env?: { DEV?: boolean } };
-  return meta.env?.DEV === true;
+  // Written literally: Vite only injects import.meta.env where the source contains exactly this.
+  return import.meta.env?.DEV === true;
 }
 
-/** An invisible stand-in for a key that cannot even be parsed. */
+/**
+ * An invisible stand-in for a key that cannot even be parsed. ModelMeta.family has no "unknown" member and the public
+ * types stay as planned, so it claims "env": an empty group with a zero footprint, which is what env models may be.
+ * blockout is true, so a test for a real model rejects it.
+ */
 function placeholder(key: ModelKey): Object3D {
   const group = new Group();
   setModelMeta(group, {
@@ -126,23 +136,17 @@ export function createModelRegistry(
   options: ModelRegistryOptions = {},
 ): ModelRegistry {
   const { blockout } = options;
+  const development = (): boolean => options.development ?? isDevelopment();
+  const assertLive = (): void => {
+    if (getKit().disposed)
+      throw new Error("ModelRegistry: used after its RendererKit was disposed");
+  };
   const entries = new Map<ModelKey, Entry>();
   const templates = new Map<string, Object3D | Promise<Object3D>>();
   const warned = new Set<ModelKey>();
 
-  /** The fallback chain, plus "ingredient:<id>:<state>:<method>" keys that do not parse (such as burnt with a method). */
-  const candidates = (key: ModelKey): readonly ModelKey[] => {
-    const chain = fallbackKeys(key);
-    if (parseModelKey(key) === null) {
-      const parts = key.split(":");
-      if (parts.length === 4 && parts[0] === "ingredient")
-        return [...chain, parts.slice(0, 3).join(":")];
-    }
-    return chain;
-  };
-
   const resolve = (key: ModelKey): ModelKey | null =>
-    candidates(key).find((candidate) => entries.has(candidate)) ?? null;
+    fallbackKeys(key).find((candidate) => entries.has(candidate)) ?? null;
 
   const dropTemplates = (key: ModelKey): void => {
     for (const templateKey of [...templates.keys()]) {
@@ -196,6 +200,7 @@ export function createModelRegistry(
     }
     const pending = made.then(
       (template) => {
+        assertLive();
         if (templates.get(templateKey) === pending) templates.set(templateKey, template);
         return template;
       },
@@ -209,13 +214,14 @@ export function createModelRegistry(
   };
 
   const create = (key: ModelKey, variant?: ModelVariant): Object3D | Promise<Object3D> => {
+    assertLive();
     const resolved = resolve(key);
     if (resolved !== null) {
       const entry = entries.get(resolved);
       if (entry !== undefined) return build(key, resolved, entry, variant);
     }
     if (blockout === undefined) throw new UnknownModelKeyError(key);
-    if (isDevelopment() && !warned.has(key)) {
+    if (development() && !warned.has(key)) {
       warned.add(key);
       hostConsole.warn(`[game-renderer] no model for key "${key}": using a blockout`);
     }
@@ -245,6 +251,7 @@ export function createModelRegistry(
       return result;
     },
     async preload(keys, variant) {
+      assertLive();
       for (const key of keys) await create(key, variant);
     },
     isBlockout(key) {

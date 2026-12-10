@@ -94,6 +94,9 @@ describe("registerIngredient", () => {
     const kit = createRendererKit();
     const factory = (ctx: ModelContext) => ingredientModel(ctx, "cucumber", "raw", lowBox);
     expect(() => registerIngredient(kit.registry, "cucumber", { cooked: factory })).toThrow();
+    expect(() => registerIngredient(kit.registry, "cucumber", { raw: undefined })).toThrow(
+      /not a function/,
+    );
     registerIngredient(kit.registry, "cucumber", { raw: factory });
     expect(kit.registry.isBlockout("ingredient:cucumber:raw")).toBe(false);
     expect(kit.registry.isBlockout("ingredient:cucumber:chopped")).toBe(true);

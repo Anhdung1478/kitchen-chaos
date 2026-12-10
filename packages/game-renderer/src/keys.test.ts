@@ -45,6 +45,20 @@ describe("model keys", () => {
     expect(parseModelKey("widget:x")).toBeNull();
   });
 
+  it("parses a method on a burnt look, as id-registry.md allows", () => {
+    expect(parseModelKey("ingredient:pork:burnt:grill")).toEqual({
+      family: "ingredient",
+      ingredient: "pork",
+      state: "burnt",
+      method: "grill",
+    });
+    expect(parseModelKey("ingredient:pork:raw:grill")).toBeNull();
+    expect(fallbackKeys("ingredient:pork:burnt:grill")).toEqual([
+      "ingredient:pork:burnt:grill",
+      "ingredient:pork:burnt",
+    ]);
+  });
+
   it("builds fallback chains", () => {
     expect(fallbackKeys("ingredient:pork:cooked:grill")).toEqual([
       "ingredient:pork:cooked:grill",

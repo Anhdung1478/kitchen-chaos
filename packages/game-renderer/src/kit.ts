@@ -77,15 +77,23 @@ export function createRendererKit(options?: { readonly quality?: QualityLevel })
     dispose() {
       if (disposed) return;
       disposed = true;
-      try {
-        // Resources go first: they may still use geometries and materials while disposing.
-        for (let i = owned.length - 1; i >= 0; i -= 1) owned[i]?.dispose();
-      } finally {
-        owned.length = 0;
-        registry.clearTemplates();
-        geometries.dispose();
-        materials.dispose();
+      let failed = false;
+      let firstError: unknown;
+      // Resources go first: they may still use geometries and materials while disposing. One that throws
+      // must not stop the others.
+      for (let i = owned.length - 1; i >= 0; i -= 1) {
+        try {
+          owned[i]?.dispose();
+        } catch (error) {
+          if (!failed) firstError = error;
+          failed = true;
+        }
       }
+      owned.length = 0;
+      registry.clearTemplates();
+      geometries.dispose();
+      materials.dispose();
+      if (failed) throw firstError;
     },
   };
 

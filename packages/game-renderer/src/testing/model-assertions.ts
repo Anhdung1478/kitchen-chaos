@@ -10,8 +10,15 @@ import {
 } from "three";
 import { expect } from "vitest";
 import { meanLuminance, triangleCount } from "../geometry";
-import { INGREDIENT_LOOKS, type IngredientId, type IngredientLook, type ModelKey } from "../keys";
-import type { RendererKit } from "../kit";
+import {
+  INGREDIENT_LOOKS,
+  type IngredientId,
+  type IngredientLook,
+  type ModelFamily,
+  type ModelKey,
+} from "../keys";
+import { createRendererKit, type RendererKit } from "../kit";
+import type { Vec3 } from "../types";
 import { getModelMeta } from "../meta";
 import type { ModelVariant } from "../registry";
 import { BUDGETS } from "../style/proportions";
@@ -63,7 +70,8 @@ export function measure(object: Object3D): ModelMetrics {
   const signature: string[] = [];
   let drawCalls = 0;
   for (const { object: o, dynamic } of drawables(object)) {
-    drawCalls += 1;
+    // A mesh with a material array draws once per material group.
+    drawCalls += Array.isArray(o.material) ? Math.max(o.geometry.groups.length, 1) : 1;
     for (const material of materialsOf(o)) materials.add(material);
     geometries.add(o.geometry);
     if (o.name !== "smoke-wisp") {
@@ -100,14 +108,26 @@ const describeBox = (box: Box3): string =>
         .map((v) => v.toFixed(3))
         .join(", ")})`;
 
+export interface EmptyOption {
+  /** The env family is empty by design; everything else must have geometry. */
+  readonly allowEmpty?: boolean;
+}
+
 export function expectFitsFootprint(
   object: Object3D,
   halfX: number,
   halfZ: number,
   maxY: number,
+  options: EmptyOption = {},
 ): void {
   const { box } = measure(object);
-  if (box.isEmpty()) return;
+  if (box.isEmpty()) {
+    expect(
+      options.allowEmpty === true,
+      "empty bounding box: the model has no visible geometry",
+    ).toBe(true);
+    return;
+  }
   const ok =
     Math.max(-box.min.x, box.max.x) <= halfX + EPSILON &&
     Math.max(-box.min.z, box.max.z) <= halfZ + EPSILON &&
@@ -118,13 +138,134 @@ export function expectFitsFootprint(
   ).toBe(true);
 }
 
-export function expectOnGround(object: Object3D, tolerance = 0.005): void {
+export function expectOnGround(
+  object: Object3D,
+  tolerance = 0.005,
+  options: EmptyOption = {},
+): void {
   const { box } = measure(object);
-  if (box.isEmpty()) return;
+  if (box.isEmpty()) {
+    expect(
+      options.allowEmpty === true,
+      "empty bounding box: the model has no visible geometry",
+    ).toBe(true);
+    return;
+  }
   expect(
     Math.abs(box.min.y),
     `lowest point ${box.min.y.toFixed(4)} is not on the ground`,
   ).toBeLessThanOrEqual(tolerance);
+}
+
+/** Tolerance (world units) of expectModelMeta for footprints and anchors. */
+export const META_TOLERANCE = 0.01;
+
+/**
+ * Checks a real (non-blockout) model's metadata: key and family as expected, blockout false, the measured box inside
+ * the declared footprint (+ META_TOLERANCE), and the anchors the family needs present and in bounds. An anchor must lie
+ * within the footprint in x and z; "top" and "contents" must also lie within the box's height, while "ring" and "fx"
+ * may float above the model (y >= 0). Required: station top and ring; cookware and container contents.
+ */
+export function expectModelMeta(
+  object: Object3D,
+  expected: { readonly key: ModelKey; readonly family: ModelFamily } & EmptyOption,
+): void {
+  const meta = getModelMeta(object);
+  expect(meta, `${expected.key}: no model meta`).not.toBeNull();
+  if (meta === null) return;
+  expect(meta.key, "meta.key").toBe(expected.key);
+  expect(meta.family, `${expected.key}: meta.family`).toBe(expected.family);
+  expect(meta.blockout, `${expected.key}: meta.blockout is true, so this is still a blockout`).toBe(
+    false,
+  );
+  const { box } = measure(object);
+  if (box.isEmpty()) {
+    expect(expected.allowEmpty === true, `${expected.key}: empty bounding box`).toBe(true);
+    return;
+  }
+  const [halfX, halfZ] = meta.footprint;
+  expect(
+    Math.max(-box.min.x, box.max.x),
+    `${expected.key}: model is wider than its declared footprint ${halfX}`,
+  ).toBeLessThanOrEqual(halfX + META_TOLERANCE);
+  expect(
+    Math.max(-box.min.z, box.max.z),
+    `${expected.key}: model is deeper than its declared footprint ${halfZ}`,
+  ).toBeLessThanOrEqual(halfZ + META_TOLERANCE);
+
+  const { anchors } = meta;
+  const needsTop = expected.family === "station";
+  const needsRing = expected.family === "station";
+  const needsContents = expected.family === "cookware" || expected.family === "container";
+  if (needsTop) expect(anchors.top, `${expected.key}: missing anchors.top`).toBeDefined();
+  if (needsRing) expect(anchors.ring, `${expected.key}: missing anchors.ring`).toBeDefined();
+  if (needsContents) {
+    expect(
+      anchors.contents?.length ?? 0,
+      `${expected.key}: missing anchors.contents`,
+    ).toBeGreaterThan(0);
+  }
+  const check = (name: string, point: Vec3, inside: boolean): void => {
+    const [x, y, z] = point;
+    const ok =
+      Math.abs(x) <= halfX + META_TOLERANCE &&
+      Math.abs(z) <= halfZ + META_TOLERANCE &&
+      (inside
+        ? y >= box.min.y - META_TOLERANCE && y <= box.max.y + META_TOLERANCE
+        : y >= -META_TOLERANCE);
+    expect(
+      ok,
+      `${expected.key}: anchor ${name} (${point.join(", ")}) is outside the model's bounds`,
+    ).toBe(true);
+  };
+  if (anchors.top) check("top", anchors.top, true);
+  anchors.contents?.forEach((point, i) => check(`contents[${i}]`, point, true));
+  if (anchors.ring) check("ring", anchors.ring, false);
+  if (anchors.fx) check("fx", anchors.fx, false);
+}
+
+function meshesInOrder(root: Object3D): (Mesh | Points)[] {
+  const found: (Mesh | Points)[] = [];
+  root.traverse((o) => {
+    if (o instanceof Mesh || o instanceof Points) found.push(o);
+  });
+  return found;
+}
+
+/** The same key built in two fresh kits gives identical geometry (attribute arrays and index) and metadata. */
+export function expectDeterministic(key: ModelKey, variant?: ModelVariant): void {
+  const build = (): { meshes: (Mesh | Points)[]; meta: string; kit: RendererKit } => {
+    const kit = createRendererKit();
+    const object = kit.registry.createSync(key, variant);
+    return { meshes: meshesInOrder(object), meta: JSON.stringify(getModelMeta(object)), kit };
+  };
+  const a = build();
+  const b = build();
+  try {
+    expect(b.meta, `${key}: metadata differs between two builds`).toBe(a.meta);
+    expect(b.meshes.length, `${key}: mesh count differs between two builds`).toBe(a.meshes.length);
+    a.meshes.forEach((meshA, i) => {
+      const geoA = meshA.geometry;
+      const geoB = (b.meshes[i] as Mesh | Points).geometry;
+      expect(Object.keys(geoB.attributes), `${key}: attribute names differ`).toEqual(
+        Object.keys(geoA.attributes),
+      );
+      for (const name of Object.keys(geoA.attributes)) {
+        const arrayA = Array.from(geoA.getAttribute(name).array);
+        const arrayB = Array.from(geoB.getAttribute(name).array);
+        expect(arrayB, `${key}: geometry attribute "${name}" differs between two builds`).toEqual(
+          arrayA,
+        );
+      }
+      expect(
+        Array.from(geoB.index?.array ?? []),
+        `${key}: geometry index differs between two builds`,
+      ).toEqual(Array.from(geoA.index?.array ?? []));
+    });
+  } finally {
+    a.kit.dispose();
+    b.kit.dispose();
+  }
 }
 
 export function expectWithinBudget(object: Object3D, family: keyof typeof BUDGETS): void {
@@ -232,11 +373,9 @@ export function expectIngredientFamily(
       relativeDifference(c.size.z, s.size.z),
     );
     expect(
-      Math.max(luminance, size),
-      `${id}: ${look} must differ from its source in luminance (15%) or size (20%)`,
-    ).toBeGreaterThanOrEqual(0.15);
-    if (luminance < 0.15)
-      expect(size, `${id}: ${look} size difference`).toBeGreaterThanOrEqual(0.2);
+      luminance >= 0.15 || size >= 0.2,
+      `${id}: ${look} is too like its source: luminance differs ${luminance.toFixed(2)} (needs 0.15), size ${size.toFixed(2)} (needs 0.2)`,
+    ).toBe(true);
     expect(
       allMeshMaterialsAre(cooked, [kit.materials.glossy, kit.materials.liquid]),
       `${id}: ${look} must use the glossy or liquid material`,

@@ -125,7 +125,7 @@ export function parseModelKey(key: string): ParsedModelKey | null {
     case "ingredient": {
       if (!isOneOf(INGREDIENT_IDS, id) || !isOneOf(INGREDIENT_STATES, a)) return null;
       if (parts.length === 3) return { family, ingredient: id, state: a, method: null };
-      if (parts.length === 4 && a === "cooked" && isOneOf(COOK_METHODS, b)) {
+      if (parts.length === 4 && (a === "cooked" || a === "burnt") && isOneOf(COOK_METHODS, b)) {
         return { family, ingredient: id, state: a, method: b };
       }
       return null;
@@ -178,7 +178,7 @@ export function formatModelKey(parsed: ParsedModelKey): ModelKey {
   }
 }
 
-/** [key, ...fallbacks]: "ingredient:x:cooked:<m>" gives ["ingredient:x:cooked:<m>", "ingredient:x:cooked"]; others give [key]. */
+/** [key, ...fallbacks]: "ingredient:x:cooked:<m>" gives ["ingredient:x:cooked:<m>", "ingredient:x:cooked"], likewise for burnt; others give [key]. */
 export function fallbackKeys(key: ModelKey): readonly ModelKey[] {
   const parsed = parseModelKey(key);
   if (parsed?.family === "ingredient" && parsed.method !== null) {

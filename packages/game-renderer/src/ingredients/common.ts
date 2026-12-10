@@ -136,6 +136,10 @@ export function registerIngredient(
     if (!INGREDIENT_LOOKS[id].includes(look)) throw new Error(`${id} has no look "${look}"`);
   }
   for (const [look, factory] of entries) {
+    if (typeof factory !== "function")
+      throw new Error(`${id}: the factory for look "${look}" is not a function`);
+  }
+  for (const [look, factory] of entries) {
     registry.register(`ingredient:${id}:${look}`, factory, { replace: true, mode: "template" });
   }
 }

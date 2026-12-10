@@ -536,8 +536,10 @@ export function createGeometryCache(): GeometryCache {
   const entries = new Map<string, BufferGeometry>();
   let created = 0;
   let disposed = 0;
+  let isDisposed = false;
   return {
     get(id, build) {
+      if (isDisposed) throw new Error(`GeometryCache: get("${id}") after dispose()`);
       const hit = entries.get(id);
       if (hit) return hit;
       const g = normalizeGeometry(build());
@@ -554,6 +556,7 @@ export function createGeometryCache(): GeometryCache {
       return { entries: entries.size, created, disposed, triangles };
     },
     dispose() {
+      isDisposed = true;
       for (const g of entries.values()) {
         g.dispose();
         disposed += 1;

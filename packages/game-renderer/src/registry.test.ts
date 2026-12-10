@@ -152,7 +152,7 @@ describe("async factories", () => {
 
 describe("misses", () => {
   it("falls back to the blockout and warns once per key", () => {
-    const registry = setup({ blockout: () => new Group() });
+    const registry = setup({ blockout: () => new Group(), development: true });
     const spy = captureConsole();
     try {
       // Well-formed but not registered, and one that parseModelKey rejects.
@@ -167,5 +167,101 @@ describe("misses", () => {
     } finally {
       spy.restore();
     }
+  });
+});
+
+describe("miss warnings", () => {
+  const warningsFor = (development: boolean): string[] => {
+    const registry = setup({ blockout: () => new Group(), development });
+    const spy = captureConsole();
+    try {
+      registry.createSync("station:sink");
+      registry.createSync("station:sink");
+      registry.createSync("tile:wall");
+      return spy.warnings;
+    } finally {
+      spy.restore();
+    }
+  };
+
+  it("warns exactly once per key in development", () => {
+    const warnings = warningsFor(true);
+    expect(warnings.filter((w) => w.includes("station:sink"))).toHaveLength(1);
+    expect(warnings.filter((w) => w.includes("tile:wall"))).toHaveLength(1);
+  });
+
+  it("never warns in production mode", () => {
+    expect(warningsFor(false)).toEqual([]);
+  });
+});
+
+describe("burnt keys with a method", () => {
+  it("fall back to the burnt look in the one fallback chain", () => {
+    const registry = setup();
+    registry.register("ingredient:pork:burnt", () => new Group());
+    expect(registry.resolve("ingredient:pork:burnt:grill")).toBe("ingredient:pork:burnt");
+    expect(() => registry.register("ingredient:pork:burnt:grill", () => new Group())).not.toThrow();
+    expect(registry.resolve("ingredient:pork:burnt:grill")).toBe("ingredient:pork:burnt:grill");
+  });
+});
+
+describe("use after dispose", () => {
+  it("throws from create, createSync and preload", async () => {
+    const kit = createRendererKit();
+    const registry = createModelRegistry(() => kit);
+    registry.register("station:sink", () => new Group());
+    kit.dispose();
+    expect(() => registry.create("station:sink")).toThrow(/disposed/);
+    expect(() => registry.createSync("station:sink")).toThrow(/disposed/);
+    await expect(registry.preload(["station:sink"])).rejects.toThrow(/disposed/);
+  });
+
+  it("stores nothing when a factory promise resolves after dispose", async () => {
+    const kit = createRendererKit();
+    const registry = createModelRegistry(() => kit);
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    registry.register("dish:ramen", async () => {
+      await gate;
+      return new Group();
+    });
+    const pending = registry.create("dish:ramen") as Promise<Object3D>;
+    const outcome = expect(pending).rejects.toThrow(/disposed/);
+    kit.dispose();
+    release();
+    await outcome;
+    expect(kit.geometries.stats().entries).toBe(0);
+  });
+
+  it("makes the geometry cache refuse new entries", () => {
+    const kit = createRendererKit();
+    kit.dispose();
+    expect(() => kit.geometries.get("x", () => new BoxGeometry())).toThrow(/after dispose/);
+  });
+});
+
+describe("clone isolation", () => {
+  it("leaves the template and other clones untouched when one clone is changed", () => {
+    const registry = setup();
+    registry.register("cookware:pot", () => {
+      const mesh = new Mesh(sharedGeometry, sharedMaterial);
+      mesh.add(new Mesh(sharedGeometry, sharedMaterial));
+      return mesh;
+    });
+    const a = registry.createSync("cookware:pot");
+    const b = registry.createSync("cookware:pot");
+    const before = JSON.stringify(b.userData);
+    a.position.set(3, 4, 5);
+    a.visible = false;
+    a.children[0]?.position.set(1, 1, 1);
+    a.userData["kc"].key = "mutated";
+    const c = registry.createSync("cookware:pot");
+    expect(b.position.toArray()).toEqual([0, 0, 0]);
+    expect(b.visible).toBe(true);
+    expect(b.children[0]?.position.toArray()).toEqual([0, 0, 0]);
+    expect(JSON.stringify(b.userData)).toBe(before);
+    expect(getModelMeta(c)?.key).toBe("cookware:pot");
   });
 });

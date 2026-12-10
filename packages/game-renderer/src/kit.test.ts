@@ -86,3 +86,28 @@ describe("createRendererKit", () => {
     expect(m.disposed).toBe(m.created);
   });
 });
+
+describe("dispose with a throwing resource", () => {
+  it("disposes the others, then rethrows the first error", () => {
+    const kit = createRendererKit();
+    const calls: string[] = [];
+    kit.own({ dispose: () => calls.push("a") });
+    kit.own({
+      dispose: () => {
+        calls.push("b");
+        throw new Error("b failed");
+      },
+    });
+    kit.own({
+      dispose: () => {
+        calls.push("c");
+        throw new Error("c failed");
+      },
+    });
+    expect(() => kit.dispose()).toThrow("c failed");
+    expect(calls).toEqual(["c", "b", "a"]);
+    expect(kit.disposed).toBe(true);
+    expect(kit.geometries.stats().disposed).toBe(kit.geometries.stats().created);
+    expect(() => kit.dispose()).not.toThrow();
+  });
+});
