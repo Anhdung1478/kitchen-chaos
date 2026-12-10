@@ -37,7 +37,7 @@ All keys can be rebound in Settings, with up to two keys per action (moving uses
 ### Movement numbers
 - Tile size is 1 world unit. A chef is a circle with radius 0.35.
 - Walk speed is 4.2 units/s, reached with acceleration of 40 units/s².
-- A dash lasts 0.15 s at 11 units/s, with a 0.6 s cooldown.
+- A dash lasts 0.15 s at 11 units/s, with a 0.6 s cooldown. A dash ends at walking speed (no long slide).
 - Chefs collide with walls, stations and water. Chefs push each other gently instead of blocking.
 
 ### Targeting
@@ -129,7 +129,7 @@ The server resolves every interaction. The rules, in order of precedence (the ex
 | ingredient | plate or bowl | Add it, if the result is still part of a recipe this level can serve. |
 | cookware with cooked food | plate or bowl | Move all the contents in, if the result is still a valid partial recipe. |
 | plate or bowl | cookware with cooked food | Same, in the other direction. |
-| plate or bowl | ingredient on a counter or board | Scoop the ingredient onto it, with the same check as adding it. |
+| plate or bowl | ingredient on any station that holds items (counter, board, grill, crate top; a stove top holds cookware, so it does not apply) or on the floor | Scoop the ingredient onto it, with the same check as adding it. |
 | plate or bowl with a dish | serving window | Serve (see §7). |
 | anything | trash | Ingredient is destroyed; containers and cookware are emptied. |
 | anything | empty floor in front | Dropped on the floor. |

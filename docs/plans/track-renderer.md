@@ -44,7 +44,7 @@ All of these are installed (commit 80bf54e), and Playwright's Chromium is instal
 
 **Audio (`track-audio.md`):** none required. `ChefRig.update` returns `footstep`, `chopHit` and `throwRelease` events that the web track may forward to audio.
 
-**Orchestrator:** install the dependencies above and the Playwright Chromium. Two files are append-only and shared by parallel tasks: `packages/game-renderer/src/index.ts` and `packages/game-renderer/src/builtins.ts` (plus `src/gallery/views/index.ts`). When merging, keep both sides of any conflict in these files.
+**Orchestrator:** install the dependencies above and the Playwright Chromium. Two files are append-only and shared by parallel tasks: `packages/game-renderer/src/index.ts` and `packages/game-renderer/src/builtins.ts` (`src/gallery/views/index.ts` is no longer shared: views register themselves). When merging, keep both sides of any conflict in these files.
 
 ### Assumptions to reconcile
 1. **World coordinates:** grid cell `(x, y)` covers world `[x, x+1] × [y, y+1]` on the `xz` plane, so its centre is `(x + 0.5, 0, y + 0.5)`. A position in tiles `(px, py)` maps to world `(px, 0, py)`. Floors have their top at world `y = 0`. To confirm with `track-core.md` (`level/`, `physics/`).
@@ -941,8 +941,9 @@ These limits are enforced by tests (Tasks 3, 14 and 21). Triangles are counted f
 - `packages/game-renderer/src/gallery/params.ts`, `packages/game-renderer/src/gallery/params.test.ts`
 - `packages/game-renderer/src/gallery/views/types.ts`
 - `packages/game-renderer/src/gallery/views/grid.ts`
-- `packages/game-renderer/src/gallery/views/index.ts` (append-only list of views; later tasks add `chefs-anim`, `level`, `fx`, `overlays`)
-- `packages/game-renderer/tsconfig.json` (modify: add `"compilerOptions": { "lib": ["ES2023", "DOM", "DOM.Iterable"] }`, keep `include: ["src"]`; `src/gallery/main.ts` uses `document`. `gallery/vite.config.ts` and `gallery/capture.mjs` stay outside `include`: Vite and Node load them directly)
+- Views are registered automatically (`import.meta.glob`): later tasks add one file `src/gallery/views/<name>.view.ts` exporting `export const view: GalleryView` (`chefs-anim`, `level`, `fx`, `overlays`); presets are written with `preset(view, name, params, size?)` from `./preset`.
+- `packages/game-renderer/tsconfig.gallery.json` (DOM lib, includes `src/gallery`)
+- `packages/game-renderer/tsconfig.json` (modify: it stays without DOM and excludes `src/gallery`; `tsconfig.gallery.json` adds the DOM lib for `src/gallery`, which uses `document`; the `typecheck` script runs both; `capture.mjs` picks a free port in 5181–5199. `gallery/vite.config.ts` and `gallery/capture.mjs` stay outside `include`: Vite and Node load them directly)
 
 **Interfaces:**
 - Consumes: the kit, registry, `ALL_MODEL_KEYS`, `parseModelKey`, `INGREDIENT_LOOKS`, `fitGameCamera`, `pixelsPerTile`, `createLightingRig`, `RENDER_SETTINGS` and `QUALITY_PRESETS`.
@@ -960,8 +961,7 @@ These limits are enforced by tests (Tasks 3, 14 and 21). Triangles are counted f
   export interface GalleryContext { kit: RendererKit; scene: Scene; camera: OrthographicCamera; params: GalleryParams; addLabel(text: string, world: Vector3): void }
   export interface GalleryPreset { name: string; params: string /* query string */; width: number; height: number }
   export interface GalleryView { name: string; presets: readonly GalleryPreset[]; build(ctx: GalleryContext): Promise<Box3> /* content bounds */ }
-  // src/gallery/views/index.ts
-  export const GALLERY_VIEWS: readonly GalleryView[];
+  // src/gallery/views/<name>.view.ts: each exports `export const view: GalleryView`, collected with import.meta.glob
   ```
 
 **Behaviour:**
@@ -1085,7 +1085,7 @@ These limits are enforced by tests (Tasks 3, 14 and 21). Triangles are counted f
 - `packages/game-renderer/src/animation/chef-rig.ts`, `packages/game-renderer/src/animation/chef-rig.test.ts`
 - `packages/game-renderer/src/animation/index.ts`
 - `packages/game-renderer/src/chefs/register.ts` (change: `chef:<id>` now returns `createChef(kit, id).root`)
-- `packages/game-renderer/src/gallery/views/chefs-anim.ts`, plus an append to `src/gallery/views/index.ts`
+- `packages/game-renderer/src/gallery/views/chefs-anim.view.ts` (`export const view: GalleryView`, registered automatically)
 - `packages/game-renderer/src/index.ts` (append: `export * from "./animation/index.js";`)
 
 **Interfaces:**
@@ -1580,7 +1580,7 @@ Readability rules:
 - `packages/game-renderer/src/environments/ascii-layout.ts`, `packages/game-renderer/src/environments/ascii-layout.test.ts`
 - `packages/game-renderer/src/environments/env-guard.ts` (shared test helper for Tasks 15–17)
 - `packages/game-renderer/src/environments/index.ts`
-- `packages/game-renderer/src/gallery/views/level.ts`, plus an append to `src/gallery/views/index.ts`
+- `packages/game-renderer/src/gallery/views/level.view.ts` (`export const view: GalleryView`, registered automatically)
 - `packages/game-renderer/src/index.ts` (append: `export * from "./environments/index.js";`)
 
 **Interfaces:**
@@ -1799,7 +1799,7 @@ Readability rules:
 - `packages/game-renderer/src/fx/kinds.ts`
 - `packages/game-renderer/src/fx/fx-system.ts`, `packages/game-renderer/src/fx/fx-system.test.ts`
 - `packages/game-renderer/src/fx/index.ts`
-- `packages/game-renderer/src/gallery/views/fx.ts`, plus an append to `src/gallery/views/index.ts`
+- `packages/game-renderer/src/gallery/views/fx.view.ts` (`export const view: GalleryView`, registered automatically)
 - `packages/game-renderer/src/index.ts` (append: `export * from "./fx/index.js";`)
 
 **Interfaces:**
@@ -1870,7 +1870,7 @@ Readability rules:
 - `packages/game-renderer/src/text/layout.ts`, `packages/game-renderer/src/text/layout.test.ts`
 - `packages/game-renderer/src/text/text-fx.ts`, `packages/game-renderer/src/text/text-fx.test.ts`
 - `packages/game-renderer/src/text/index.ts`
-- `packages/game-renderer/src/gallery/views/text.ts`, plus an append to `src/gallery/views/index.ts`
+- `packages/game-renderer/src/gallery/views/text.view.ts` (`export const view: GalleryView`, registered automatically)
 - `packages/game-renderer/src/index.ts` (append: `export * from "./text/index.js";`)
 
 **Interfaces:**
@@ -1927,7 +1927,7 @@ Readability rules:
 - `packages/game-renderer/src/overlays/highlight.ts`, `packages/game-renderer/src/overlays/highlight.test.ts`
 - `packages/game-renderer/src/overlays/contact-shadow.ts`, `packages/game-renderer/src/overlays/contact-shadow.test.ts`
 - `packages/game-renderer/src/overlays/index.ts`
-- `packages/game-renderer/src/gallery/views/overlays.ts`, plus an append to `src/gallery/views/index.ts`
+- `packages/game-renderer/src/gallery/views/overlays.view.ts` (`export const view: GalleryView`, registered automatically)
 - `packages/game-renderer/src/index.ts` (append: `export * from "./overlays/index.js";`)
 
 **Interfaces:**

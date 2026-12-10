@@ -365,21 +365,25 @@ export function starsFor(score: number, thresholds: readonly [number, number, nu
 **Behaviour** (contracts §3.4 and §5.3; `game-design.md` §2):
 - `TICK_DT = 1 / TICK_RATE`.
 - `quantizeFacing(mx, my) = ((Math.round(Math.atan2(my, mx) * 128 / Math.PI) % 256) + 256) % 256`.
-- `facingVector(f)` reads a 256-entry table built once when the module loads, `{ x: Math.cos(i·2π/256), y: Math.sin(i·2π/256) }` (frozen entries), at index `((f % 256) + 256) % 256`.
-- `toMoveInput`: a non-finite `mx` or `my` becomes 0. If `len = sqrt(mx² + my²) > 1`, both are divided by `len`. `dash = msg.dash === true`.
+- `facingVector(f)` reads a 256-entry table at index `((f % 256) + 256) % 256`. The first octant (steps 0 to 32) is embedded as numeric literals for cos and sin of k·2π/256, each within 1e-15 of the true value; step 0 is (1, 0); step 32 uses 0.7071067811865476 for both coordinates. Step j = 33…63 is (sin, cos) of step 64 − j. Step k = 64q + j maps (c, s) to (c, s), (−s, c), (−c, −s), (s, −c) for q = 0…3. Negation is `0 − v`, so the table holds no −0. No trigonometric function runs at load.
+- `toMoveInput`: a non-finite `mx` or `my` becomes 0. Both are first divided by the larger absolute component (so tiny vectors normalise correctly); if `len = sqrt(mx² + my²) > 1`, both are divided by `len`. `dash = msg.dash === true`.
 - `stepMovement(body, input, world, dt)`:
   - Throws if `dt !== TICK_DT`.
   - Then runs the five steps of contracts §3.4 in order. At dash start, `dashTicks = ticks(dashSeconds)` (9) and `dashCooldownTicks = ticks(dashCooldownSeconds)` (36).
   - Velocity step when not dashing: `target = (mx, my) × walkSpeed` and `d = target − v`. If `|d| ≤ acceleration × dt`, then `v = target`; otherwise `v += d / |d| × acceleration × dt`.
-  - While dashing with `|v| = 0` (G9), use `facingVector(facing) × dashSpeed`.
+  - While dashing with `|v| ≤ 1e-9` tiles/s (G9), use `facingVector(facing) × dashSpeed`; otherwise `v/|v| × dashSpeed`.
+  - Dash start direction: with `m = max(|mx|, |my|) > 0` it is `(mx/m, my/m)` normalised; with `m = 0` it is `facingVector(facing)`.
+  - Dash end: on the tick whose step brings `dashTicks` to 0, after integration and collision, a speed above `walkSpeed` is scaled to `(v/|v|) × walkSpeed`. A dash from rest with no input travels 110.2/60 ≈ 1.84 tiles over 15 moving ticks (9 dash ticks, then 6 of deceleration).
+  - Throws unless `dashSpeed × dt < chefRadius < 0.5`.
   - Only `+ − × ÷` and `Math.sqrt` run on this path.
 - `resolveTileCollision(body, world)`, exact algorithm (`r = chefRadius`):
-  1. Repeat up to 4 passes. Each pass visits the tiles `ty = floor(y − r) … floor(y + r)`, and in each row `tx = floor(x − r) … floor(x + r)` (row-major; the bounds are recomputed for every pass).
+  1. Repeat up to 4 passes. Each pass collects the solid tiles under the bounding box `floor(x − r) … floor(x + r)` by `floor(y − r) … floor(y + r)` (recomputed for every pass), sorted by squared distance from the centre at the start of the pass, ties in row-major scan order.
   2. For each tile where `isSolid`: `cx = clamp(x, tx, tx + 1)`, `cy = clamp(y, ty, ty + 1)`, `dx = x − cx`, `dy = y − cy`, `d² = dx² + dy²`.
   3. If `d² < r²` and `d² > 1e-12`: `n = (dx, dy) / d` and `push = r − d`.
   4. If `d² < r²` and `d² ≤ 1e-12` (the centre is inside the tile): take the nearest tile edge (ties in the order −x, +x, −y, +y), `n` = its outward normal, and `push = r + the distance to that edge`.
   5. Then `x += n.x × push` and `y += n.y × push`. If `vn = v·n < 0`, then `v −= vn × n`.
-  6. Stop early after a pass with no push.
+  6. Stop early after a pass that changes none of x, y, vx, vy.
+  7. Centre inside a solid tile (squared distance ≤ 1e-12): leave across the nearest edge whose neighbouring tile is free, to a distance of `r` beyond it (ties −x, +x, −y, +y); if no edge is open, use the nearest edge overall and let later passes continue. NaN or far-outside bodies are not repaired. Anything that makes a tile solid under a chef must relocate the chef itself.
 - `bodyFromSnap(snap)`: `x = snap.x / 100`, `y = snap.y / 100`, `vx = (snap.vx ?? 0) / 100`, `vy = (snap.vy ?? 0) / 100`, `facing = snap.facing`, `dashTicks = snap.dashT ?? 0`, `dashCooldownTicks = snap.dashCd ?? 0`.
 
 **Tests** (`useFixtureContent()`. Each test builds LEVEL_OPEN's world itself with `createCollisionWorld`, from the grid characters: `#` and `C` are solid):
@@ -559,8 +563,9 @@ export function starsFor(score: number, thresholds: readonly [number, number, nu
   - `d` = the distance between the two centres; `overlap = 2r − d`.
   - If `overlap > 0`: `n = (bj − bi) / d` when `d > 1e-9`, else `(1, 0)` (G10). Then `s = overlap × chefPushFraction / 2`; `bi −= n × s` and `bj += n × s`.
   - Positions update immediately, so later pairs see them.
+- Each chef's total displacement from one call's pair phase is limited to `chefRadius / 2` by scaling the displacement vector, before tile collision (a safety bound, not a tuning value: four coincident chefs would otherwise move the lowest slot by about 0.405, above the radius).
 - Then `resolveTileCollision` for each body in array order.
-- Velocities, facing and dash fields are never changed.
+- Velocities are not changed by the push itself; tile collision afterwards may remove the velocity component into a wall. Facing and dash fields are never changed.
 
 **Tests** (`useFixtureContent()`):
 - Two chefs 0.2 apart horizontally: after one call they are 0.45 apart (each moved 0.125). After 20 calls the overlap is below 1e-6.
@@ -640,13 +645,13 @@ export function input(seq: number, fields?: Partial<Omit<InputMsg, "seq">>): Inp
   - Each player: `connected true`, `present true`, `disconnectedAtTick null`, all activity false, all stats 0.
   - `plateCount` is spread round-robin over the plate stacks in id order (`clean += 1` each); `bowlCount` likewise over the bowl stacks. A non-zero count with no stack of that kind throws.
   - `items` empty, `nextItemId 1`, `orders []`, `nextOrderId 1`, `nextOrderTick = startsAtTick`, `lastRecipeId null`, `scoring = createScoreState()`, `pendingReturns []`, `pendingRespawns []`, `env []` (Task 24 adds the environment), `pendingEvents []`, `snapshot = { items: new Map(), stations: new Map(), orderIds: "", env: "", removedItems: [] }`.
-- `queueInput(state, slot, input)` (contracts §5.2): the input is ignored unless all of these hold: `phase === "playing"` (ruling: inputs count only from `startsAtTick`; the phase becomes `"playing"` inside the `tickMatch` call that simulates tick `startsAtTick`, so an input that arrives before that call is ignored, changes nothing and does not advance `lastQueuedSeq`, and the first real input is applied in tick `startsAtTick + 1` at the earliest; clients start sending from the first snapshot at or after `startsAtTick`); `slot` is an integer whose player exists, is present and is connected; `seq`, `mx` and `my` are finite numbers; `seq > lastQueuedSeq`. If `credits < 1` it is dropped. Otherwise `credits −= 1`, `lastQueuedSeq = seq`, `ticksSinceReceived = 0`, and the input is appended; while the queue is longer than `INPUT_QUEUE_MAX`, the oldest is removed. It never throws.
+- `queueInput(state, slot, input)` (contracts §5.2): the input is ignored unless all of these hold: `phase === "playing"` (ruling: inputs count only from `startsAtTick`; the phase becomes `"playing"` inside the `tickMatch` call that simulates tick `startsAtTick`, so an input that arrives before that call is ignored, changes nothing and does not advance `lastQueuedSeq`, and the first real input is applied in tick `startsAtTick + 1` at the earliest; clients start sending from the first snapshot at or after `startsAtTick`); `slot` is an integer whose player exists, is present and is connected; `seq` is a non-negative safe integer, `mx` and `my` are finite numbers; `seq > lastQueuedSeq`. If `credits < 1` it is dropped. Otherwise `credits −= 1`, `lastQueuedSeq = seq`, `ticksSinceReceived = 0`, and the input is appended; while the queue is longer than `INPUT_QUEUE_MAX`, the oldest is removed. It never throws.
 - `takeTickInputs(q)`:
   - With an empty queue: one input `{ seq: q.ackSeq, mx, my, prep }` with `real: false`. It uses `lastMx`, `lastMy` and `lastPrep`, or zeros and `false` once `ticksSinceReceived ≥ INPUT_STALE_TICKS`, and it has no presses.
   - Otherwise, if at least `INPUT_CATCHUP_THRESHOLD` inputs are waiting, it removes and returns `min(INPUT_MAX_PER_TICK, waiting)` of them; else one.
   - It does not touch `ackSeq` or the `last*` fields: `tickMatch` does that (Task 10).
 - `setPlayerConnected(state, slot, connected)`, effective only for a present player whose flag actually changes:
-  - On `false`: `queue = []`, `lastQueuedSeq = ackSeq`, `connected = false`, `disconnectedAtTick = tick`, and push `playerLeft {slot}` to `pendingEvents`.
+  - On `false`: `queue = []`, `lastQueuedSeq = ackSeq`, `lastMx = 0`, `lastMy = 0`, `lastPrep = false`, `connected = false`, `disconnectedAtTick = tick`, and push `playerLeft {slot}` to `pendingEvents`.
   - On `true`: `connected = true`, `disconnectedAtTick = null`, and push `playerBack {slot}`.
 - `removePlayer(state, slot)`, for a present player: `present = false`, `queue = []`; if it was connected, `connected = false` and `playerLeft` goes to `pendingEvents`. (Task 11 adds the held-item drop.)
 - `getPlayer(state, slot)` returns the player with that slot, present or not, or `null`.

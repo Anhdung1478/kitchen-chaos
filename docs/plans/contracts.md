@@ -656,7 +656,7 @@ export interface CollisionWorld {
   readonly solid: Uint8Array;
 }
 
-/** InputMsg → MoveInput. A non-finite value becomes 0, and a vector longer than 1 is scaled to length 1. The server and the client use this same function. */
+/** InputMsg → MoveInput. A non-finite value becomes 0, and a vector longer than 1 is scaled to length 1; the vector is first divided by its larger absolute component, so tiny vectors normalise correctly. The server and the client use this same function. */
 export function toMoveInput(msg: Pick<InputMsg, "mx" | "my" | "dash">): MoveInput;
 
 /**
@@ -666,26 +666,46 @@ export function toMoveInput(msg: Pick<InputMsg, "mx" | "my" | "dash">): MoveInpu
  * dt must be TICK_DT (throws otherwise).
  * Steps, in order:
  *  1. Dash start: if input.dash && dashTicks === 0 && dashCooldownTicks === 0, then dashTicks = 9 and
- *     dashCooldownTicks = 36. dir = the move vector normalised if non-zero, else facingVector(facing).
+ *     dashCooldownTicks = 36. With m = max(|mx|, |my|) > 0 the direction is (mx/m, my/m) normalised; with m = 0 it is
+ *     facingVector(facing).
  *     v = dir × dashSpeed.
  *  2. Facing: if (mx, my) is non-zero, facing = quantizeFacing(mx, my).
- *  3. Velocity: if dashTicks > 0, v = normalise(v) × dashSpeed and dashTicks −= 1; when |v| = 0 (a head-on wall
- *     stopped the dash) normalise(v) is replaced by facingVector(facing) (G9). Otherwise v moves toward
+ *  3. Velocity: if dashTicks > 0, v = v/|v| × dashSpeed and dashTicks −= 1; when |v| ≤ 1e-9 tiles/s (a wall
+ *     stalled the dash) it is facingVector(facing) × dashSpeed instead (G9). Otherwise v moves toward
  *     (mx, my) × walkSpeed by at most acceleration × dt (vector step; snaps to the target when closer than that).
  *  4. If dashCooldownTicks > 0, it goes down by 1.
  *  5. x += vx·dt, y += vy·dt, then resolveTileCollision.
- * Uses only + − × ÷ and Math.sqrt on the hot path. Trig appears only in quantizeFacing and the facing lookup table.
+ *  Dash end: on the tick whose step brings dashTicks to 0, after that tick's integration and collision, a speed above
+ *     walkSpeed is scaled to (v/|v|) × walkSpeed; ordinary acceleration and deceleration apply from the next tick.
+ *     With the shipped tuning a dash from rest with no input travels 110.2/60 ≈ 1.84 tiles over 15 moving ticks
+ *     (9 dash ticks, then 6 ticks of deceleration from walking speed).
+ * Throws unless dashSpeed × dt < chefRadius < 0.5 (the no-tunnelling premise).
+ * Uses only + − × ÷ and Math.sqrt on the hot path. Trig appears only in quantizeFacing.
  */
 export function stepMovement(body: ChefBody, input: MoveInput, world: CollisionWorld, dt: number): void;
 
-/** Pushes the circle (radius TUNING.chefRadius) out of every solid tile and removes the velocity component pointing into the contact. */
+/** Pushes the circle (radius TUNING.chefRadius) out of every solid tile and removes the velocity component pointing into the contact.
+ *  Each pass collects the solid tiles under the circle's bounding box, sorted by squared distance from the centre at the start of
+ *  the pass (ties in row-major scan order); each is pushed out against the current position and the velocity component into the
+ *  contact is removed. At most 4 passes; a pass that changes none of x, y, vx, vy ends the loop.
+ *  Centre inside a solid tile (squared distance to the tile ≤ 1e-12): leave across the nearest edge whose neighbouring tile is
+ *  free, to a distance of the chef radius beyond it, ties in the order −x, +x, −y, +y. If no edge is open, use the nearest edge
+ *  overall; later passes continue from there. A body with NaN coordinates or far outside the map is not repaired. Anything that
+ *  makes a tile solid under a chef must relocate the chef itself. */
 export function resolveTileCollision(body: ChefBody, world: CollisionWorld): void;
 /** Server only (not predicted). Soft separation of overlapping chefs in array order, then resolveTileCollision for each.
- *  Two chefs with identical centres are separated along (1, 0), pushing the higher array index toward +x (G10). */
+ *  Two chefs with identical centres are separated along (1, 0), pushing the higher array index toward +x (G10).
+ *  Each chef's total displacement from one call's pair phase is limited to chefRadius / 2 by scaling the displacement vector,
+ *  before tile collision (a safety bound, not a tuning value: four coincident chefs would otherwise move the lowest slot by
+ *  about 0.405, above the radius). Velocities are not changed by the push itself; tile collision afterwards may remove the
+ *  velocity component into a wall. */
 export function resolveChefPushes(bodies: ChefBody[], world: CollisionWorld): void;
 /** Math.round(atan2(my, mx) × 128 / π), wrapped into 0–255. */
 export function quantizeFacing(mx: number, my: number): number;
-/** Unit vector for a facing byte, from a 256-entry table built once. */
+/** Unit vector for a facing byte, from a 256-entry table built once. The first octant (steps 0 to 32) is embedded as numeric
+ *  literals for cos and sin of k·2π/256, each within 1e-15 of the true value; step 0 is (1, 0); step 32 uses 0.7071067811865476
+ *  for both coordinates. Step j = 33…63 is (sin, cos) of step 64 − j. Step k = 64q + j maps (c, s) to (c, s), (−s, c), (−c, −s),
+ *  (s, −c) for q = 0…3. Negation is `0 − v`, so the table holds no −0. No trigonometric function runs at load. */
 export function facingVector(facing: number): { x: number; y: number };
 export function setTileSolid(world: CollisionWorld, x: number, y: number, solid: boolean): void;
 /** Builds the solid map: walls, water, stations and retracted dynamic tiles block. */
@@ -1178,7 +1198,7 @@ export function createMatch(opts: { matchId: string; level: LevelDef; players: M
 export function queueInput(state: MatchState, slot: number, input: InputMsg): void;
 /** Simulates exactly one tick (§3.15). dt must be TICK_DT. Returns the events of that tick. No-op returning [] once finished. */
 export function tickMatch(state: MatchState, dt: number): GameEvent[];
-/** Socket attached or lost. On false: queue cleared, lastQueuedSeq = ackSeq, playerLeft. On true: playerBack. */
+/** Socket attached or lost. On false: queue cleared, lastQueuedSeq = ackSeq, lastMx = lastMy = 0, lastPrep = false (a disconnected chef stands still and a short drop never resumes the old move), playerLeft. On true: playerBack. */
 export function setPlayerConnected(state: MatchState, slot: Slot, connected: boolean): void;
 /** room:leave mid-match: the held item is dropped now (dropHeldNearChef; its place event goes to pendingEvents), present = false, playerLeft if it was connected. */
 export function removePlayer(state: MatchState, slot: Slot): void;
@@ -1319,8 +1339,8 @@ Items: a table keyed by id, upserted from `items` and deleted by `removedItems`,
 - Single-location invariant: every live item is in exactly one of `held` (its slot's `heldItemId` points to it), `onStation` (that station's `itemId` points to it), `inContainer` (its id appears exactly once in the parent's `contents`), `onFloor`, or `flying`. No two `onFloor` items share a tile. A station holds at most one item. A chef holds at most one.
 
 ### 5.2 Inputs (consumed by `queueInput` and step 5)
-- `queueInput` ignores the input unless: `phase === "playing"`, which is true only once tick `startsAtTick` (181) has run, so the first input any player gets applied is applied in tick 182; the slot is present and connected; `seq > lastQueuedSeq`; `seq`, `mx` and `my` are finite. If `credits < 1`, the input is dropped. Otherwise `credits −= 1`, `lastQueuedSeq = seq`, `ticksSinceReceived = 0`, and the input is appended. If the queue then holds more than `INPUT_QUEUE_MAX`, the oldest are dropped.
-- Per tick: with an empty queue, a synthesized input is used. It is `{ lastMx, lastMy, lastPrep }`, or all zero once `ticksSinceReceived ≥ INPUT_STALE_TICKS`, with no presses. Otherwise one input is taken. If at least `INPUT_CATCHUP_THRESHOLD` were waiting at the start of the tick, a second one is taken. Real inputs update `lastMx/lastMy/lastPrep`.
+- `queueInput` ignores the input unless: `phase === "playing"`, which is true only once tick `startsAtTick` (181) has run, so the first input any player gets applied is applied in tick 182; the slot is present and connected; `seq` is a non-negative safe integer and `seq > lastQueuedSeq` (otherwise the message is ignored with no state change); `seq`, `mx` and `my` are finite. If `credits < 1`, the input is dropped. Otherwise `credits −= 1`, `lastQueuedSeq = seq`, `ticksSinceReceived = 0`, and the input is appended. If the queue then holds more than `INPUT_QUEUE_MAX`, the oldest are dropped.
+- Per tick: with an empty queue, a synthesized input is used. It is `{ lastMx, lastMy, lastPrep }`, or all zero once `ticksSinceReceived ≥ INPUT_STALE_TICKS`, with no presses. Otherwise one input is taken. When at least `INPUT_CATCHUP_THRESHOLD` inputs wait at the start of the tick, up to `INPUT_MAX_PER_TICK` are taken; otherwise one. Real inputs update `lastMx/lastMy/lastPrep`.
 - The client's first `seq` after `match:start` is `keyframe.ack + 1`. The client starts sending on the first snapshot whose `tick ≥ startsAtTick` (§1.5), not by a clock estimate.
 
 ### 5.3 Coordinates, facing, rounding
@@ -1341,7 +1361,7 @@ Let H = held item, T = target (`findTarget`), S = T's station, I = the item on S
 
 **H held**
 7. S burning → `reject on_fire`.
-8. H is a dirty stack: S sink → `loadSink`; S dirty-return with count > 0 → `takeDirty` (merge, O-9).
+8. H is a dirty stack: S sink → `loadSink`; S dirty-return with count > 0 → `takeDirty` (merge, O-9); otherwise continue with the following rows.
 9. S holds items and is empty:
    - counter or crate → `putDown`;
    - board → `putDown` if H is an ingredient and `canChop`, else `cannot_process` (non-ingredient: `not_accepted`);
@@ -1545,7 +1565,7 @@ The web picks a model key for each `ItemSnap` like this:
 - **G6** (§3.6, §5.7) a disconnect or leave drop emits `place`; a thrown item landing on the floor emits nothing.
 - **G7** (§3.8) `tickFire` iterates the stations burning when it starts; `igniteStation` on a burning or non-flammable station is a no-op.
 - **G8** (§5.7) landing searches from the current tile first, then from `lastFreeTile`.
-- **G9** (§3.4) a dash whose velocity a wall zeroed continues along `facingVector(facing)`.
+- **G9** (§3.4) a dash whose speed a wall reduced to |v| ≤ 1e-9 tiles/s continues along `facingVector(facing)`.
 - **G10** (§3.4) two chefs on the same centre separate along (1, 0), lower array index to higher.
 - **G11** (§3.6) `items/` exports `playerOf(state, slot)` (package-internal, not in the public index).
 - **G12** (§1.5, §4.1) snapshots carry present players only.

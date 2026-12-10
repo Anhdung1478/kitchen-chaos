@@ -167,7 +167,7 @@ interface MatchStart {
   playerCount: 2 | 3 | 4;
   profile: DifficultyProfile;     // the locked-in profile for this match
   players: { userId: string; slot: number; chefId: string; displayName: string }[];
-  serverTime: number;             // ms, for clock offset
+  serverTime: number;             // ms; sent, but the client ignores it
   startsAtTick: number;           // tick when play begins (after the countdown)
   keyframe: Snapshot;             // full initial state
 }
@@ -331,7 +331,7 @@ The client never sends positions, item ids or targets. The server works out the 
 - **Input budget:** a player earns one input credit per server tick and can bank at most 12. An input with no credit left is dropped. So nobody can move faster than real time by sending inputs faster, whatever their client does.
 
 ### Server-side input checks
-- `seq` must be higher than the last one accepted. Old or repeated values are ignored.
+- `seq` must be a non-negative safe integer and higher than the last one accepted. Old, repeated or invalid values are ignored with no state change. Catch-up: when at least `INPUT_CATCHUP_THRESHOLD` inputs wait at the start of a tick, up to `INPUT_MAX_PER_TICK` are taken; otherwise one. When a player disconnects the server also zeroes the remembered move and prep, so a disconnected chef stands still.
 - Numbers must be finite. The move vector is clamped to length 1.
 - Inputs are accepted only in the `playing` phase and only from the socket that owns the slot. The client starts sending on the first snapshot whose `tick` is at or after `startsAtTick`; its first `seq` is the keyframe's `ack + 1`.
 - An interaction that doesn't pass the range, facing or state rules produces `interactRejected` and changes nothing.
