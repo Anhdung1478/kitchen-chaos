@@ -1,0 +1,330 @@
+import { describe, expect, it } from "vitest";
+import {
+  ChefDefSchema,
+  ContainerDefSchema,
+  CookwareDefSchema,
+  DifficultyProfileSchema,
+  IngredientDefSchema,
+  LevelDefSchema,
+  MapSymbolDefSchema,
+  RecipeComponentSchema,
+  RecipeDefSchema,
+  StationTypeDefSchema,
+  TransitionSchema,
+  TuningSchema,
+  parseEntry,
+  parseList,
+} from "./schema";
+import type { z } from "zod";
+
+function messages(schema: z.ZodType, value: unknown): string {
+  const r = schema.safeParse(value);
+  if (r.success) return "";
+  return r.error.issues.map((i) => i.message).join("\n");
+}
+function fails(schema: z.ZodType, value: unknown, text?: string): void {
+  const r = schema.safeParse(value);
+  expect(r.success).toBe(false);
+  if (text !== undefined) expect(messages(schema, value)).toContain(text);
+}
+
+const pork = {
+  id: "pork",
+  nameKey: "ingredient.pork",
+  transitions: [
+    { via: "chop", from: "raw", to: "chopped", seconds: 2 },
+    { via: "grill", from: "chopped", to: "cooked", seconds: 8 },
+  ],
+};
+
+describe("IngredientDefSchema and TransitionSchema", () => {
+  it("accepts a valid ingredient", () => {
+    expect(IngredientDefSchema.safeParse(pork).success).toBe(true);
+  });
+  it("rejects a wrong nameKey, naming the expected one", () => {
+    fails(IngredientDefSchema, { ...pork, nameKey: "ingredient.porc" }, "ingredient.pork");
+  });
+  it("rejects a duplicate (from, via) pair", () => {
+    const dup = {
+      ...pork,
+      transitions: [
+        { via: "boil", from: "raw", to: "cooked", seconds: 5 },
+        { via: "boil", from: "raw", to: "cooked", seconds: 6 },
+      ],
+    };
+    fails(IngredientDefSchema, dup, "duplicate transition raw/boil");
+  });
+  it("rejects unknown keys", () => {
+    fails(IngredientDefSchema, { ...pork, foo: 1 }, "Unrecognized key");
+  });
+  it("checks cookedNameKey", () => {
+    const ok = IngredientDefSchema.safeParse({ ...pork, cookedNameKey: "ingredient.pork.cooked" });
+    expect(ok.success).toBe(true);
+    fails(IngredientDefSchema, { ...pork, cookedNameKey: "x" });
+  });
+  it("rejects bad transitions", () => {
+    fails(
+      TransitionSchema,
+      { via: "chop", from: "raw", to: "cooked", seconds: 1 },
+      'to must be "chopped"',
+    );
+    fails(
+      TransitionSchema,
+      { via: "chop", from: "chopped", to: "chopped", seconds: 1 },
+      "chop must start from raw",
+    );
+    fails(TransitionSchema, { via: "boil", from: "raw", to: "cooked", seconds: 0 });
+  });
+});
+
+describe("equipment and stations", () => {
+  it("rejects cookware with the wrong method", () => {
+    fails(CookwareDefSchema, { id: "pot", nameKey: "cookware.pot", method: "fry", capacity: 4 });
+    const ok = CookwareDefSchema.safeParse({
+      id: "pot",
+      nameKey: "cookware.pot",
+      method: "boil",
+      capacity: 4,
+    });
+    expect(ok.success).toBe(true);
+  });
+  it("rejects a container with the wrong stack", () => {
+    fails(ContainerDefSchema, { id: "bowl", nameKey: "container.bowl", stack: "plate-stack" });
+  });
+  it("rejects a flammable station that holds nothing", () => {
+    fails(StationTypeDefSchema, {
+      type: "crate",
+      nameKey: "station.crate",
+      holdsItem: false,
+      flammable: true,
+    });
+  });
+});
+
+describe("MapSymbolDefSchema", () => {
+  it("rejects a crate station", () => {
+    fails(MapSymbolDefSchema, { kind: "station", station: "crate" });
+  });
+  it("accepts valid symbols", () => {
+    for (const v of [
+      { kind: "station", station: "stove", cookware: "pot" },
+      { kind: "spawn", spawnIndex: 3 },
+      { kind: "tile", tile: "water" },
+    ]) {
+      expect(MapSymbolDefSchema.safeParse(v).success).toBe(true);
+    }
+  });
+  it("rejects spawnIndex 4", () => {
+    fails(MapSymbolDefSchema, { kind: "spawn", spawnIndex: 4 });
+  });
+});
+
+describe("RecipeComponentSchema and RecipeDefSchema", () => {
+  it("requires a method exactly on cooked components", () => {
+    fails(
+      RecipeComponentSchema,
+      { ingredient: "rice", state: "cooked" },
+      "cooked component needs a method",
+    );
+    fails(
+      RecipeComponentSchema,
+      { ingredient: "carrot", state: "chopped", method: "boil" },
+      "method is only allowed on cooked components",
+    );
+    const ok = RecipeComponentSchema.safeParse({
+      ingredient: "rice",
+      state: "cooked",
+      method: "boil",
+    });
+    expect(ok.success).toBe(true);
+  });
+
+  const recipe = {
+    id: "pork-rice",
+    nameKey: "recipe.pork-rice",
+    icon: "dish:pork-rice",
+    container: "plate",
+    components: [{ ingredient: "rice", state: "cooked", method: "boil" }],
+    baseScore: 20,
+    deadlineSeconds: 90,
+    difficulty: 2,
+    stations: ["crate", "stove"],
+    cookware: ["pot"],
+  };
+  it("accepts a valid recipe and rejects bad ones", () => {
+    expect(RecipeDefSchema.safeParse(recipe).success).toBe(true);
+    fails(RecipeDefSchema, { ...recipe, icon: "dish:other" });
+    fails(RecipeDefSchema, { ...recipe, stations: ["crate", "crate"] }, "duplicate entry crate");
+    fails(RecipeDefSchema, { ...recipe, difficulty: 4 });
+    fails(RecipeDefSchema, { ...recipe, components: [] });
+  });
+});
+
+describe("ChefDefSchema", () => {
+  const chef = {
+    id: "tomato",
+    nameKey: "chef.tomato",
+    uniformColor: "#ff0000",
+    hat: "tall",
+    face: "round-eyes",
+  };
+  it("validates colours and hats", () => {
+    expect(ChefDefSchema.safeParse(chef).success).toBe(true);
+    fails(ChefDefSchema, { ...chef, uniformColor: "red" });
+    fails(ChefDefSchema, { ...chef, uniformColor: "#FF0000" });
+    fails(ChefDefSchema, { ...chef, hat: "crown" });
+  });
+});
+
+const profile = {
+  orderInterval: 20,
+  maxActiveOrders: 3,
+  recipeWeights: { a: 1, b: 2 },
+  deadlineMultiplier: 1,
+  starThresholds: [60, 120, 180],
+  plateCount: 2,
+  bowlCount: 0,
+  extraStations: [],
+};
+
+describe("DifficultyProfileSchema", () => {
+  it("accepts a valid profile and rejects bad ones", () => {
+    expect(DifficultyProfileSchema.safeParse(profile).success).toBe(true);
+    fails(
+      DifficultyProfileSchema,
+      { ...profile, starThresholds: [60, 60, 180] },
+      "strictly ascending",
+    );
+    fails(DifficultyProfileSchema, { ...profile, starThresholds: [0, 10, 20] });
+    fails(DifficultyProfileSchema, { ...profile, maxActiveOrders: 0 });
+    fails(DifficultyProfileSchema, { ...profile, plateCount: -1 });
+  });
+});
+
+const level = {
+  id: "test-kitchen",
+  nameKey: "level.test-kitchen",
+  grid: ["#####", "#1.a#", "#####"],
+  crates: { a: "rice" },
+  menu: ["a", "b"],
+  durationSeconds: 240,
+  profiles: { "2": profile, "3": profile, "4": profile },
+  environment: [],
+  testOnly: true,
+};
+const gangplank = {
+  id: "gangplank",
+  extendedSeconds: 10,
+  retractedSeconds: 8,
+  startsExtended: true,
+};
+
+describe("LevelDefSchema", () => {
+  it("accepts a valid level", () => {
+    expect(LevelDefSchema.safeParse(level).success).toBe(true);
+  });
+  it("rejects ragged grids", () => {
+    fails(
+      LevelDefSchema,
+      { ...level, grid: ["#####", "#####", "####"] },
+      "grid row 2 has length 4, expected 5",
+    );
+  });
+  it("requires weight keys to equal the menu", () => {
+    const bad = {
+      ...level,
+      profiles: { ...level.profiles, "3": { ...profile, recipeWeights: { a: 1, c: 1 } } },
+    };
+    fails(LevelDefSchema, bad, "profile 3: recipeWeights keys must equal menu");
+  });
+  it("requires a positive weight", () => {
+    const zero = { ...profile, recipeWeights: { a: 0, b: 0 } };
+    fails(LevelDefSchema, { ...level, profiles: { ...level.profiles, "2": zero } });
+  });
+  it("rejects duplicate environment mechanics", () => {
+    fails(LevelDefSchema, { ...level, environment: [gangplank, gangplank] });
+    expect(LevelDefSchema.safeParse({ ...level, environment: [gangplank] }).success).toBe(true);
+  });
+  it("rejects non-lowercase crate keys", () => {
+    fails(LevelDefSchema, { ...level, crates: { A: "rice" } });
+  });
+});
+
+const tuning = {
+  chefRadius: 0.35,
+  walkSpeed: 4.2,
+  acceleration: 40,
+  dashSpeed: 11,
+  dashSeconds: 0.15,
+  dashCooldownSeconds: 0.6,
+  chefPushFraction: 0.5,
+  targetRange: 1.1,
+  targetHalfAngleDeg: 60,
+  dropReach: 0.75,
+  extinguisherRange: 2,
+  throwSpeed: 8,
+  throwRange: 5,
+  catchRadius: 0.5,
+  burnWarnSeconds: 4,
+  burnSeconds: 8,
+  igniteSeconds: 6,
+  fireSpreadSeconds: 10,
+  extinguishSeconds: 1.5,
+  dirtyReturnSeconds: 7,
+  washSeconds: 2.5,
+  equipmentRespawnSeconds: 3,
+  countdownSeconds: 3,
+  secondOrderDelaySeconds: 3,
+  repeatRecipeWeightFactor: 0.35,
+  disconnectDropSeconds: 3,
+  tipHigh: 12,
+  tipMid: 8,
+  tipLow: 4,
+  maxCombo: 4,
+  expiryPenalty: 10,
+};
+
+describe("TuningSchema", () => {
+  it("accepts the contract values and rejects inconsistent ones", () => {
+    expect(TuningSchema.safeParse(tuning).success).toBe(true);
+    fails(TuningSchema, { ...tuning, burnWarnSeconds: 9 });
+    fails(TuningSchema, { ...tuning, tipHigh: 4 });
+    fails(TuningSchema, { ...tuning, maxCombo: 2.5 });
+  });
+});
+
+describe("parseEntry and parseList", () => {
+  it("names the entry and the dotted path", () => {
+    const bad = {
+      ...pork,
+      transitions: [pork.transitions[0], { ...pork.transitions[1], seconds: 0 }],
+    };
+    expect(() => parseEntry(IngredientDefSchema, bad, 'ingredient "pork"')).toThrow(
+      /^Invalid ingredient "pork":\n {2}transitions\.1\.seconds: /,
+    );
+  });
+  it("reports (root) for root issues", () => {
+    expect(() => parseEntry(IngredientDefSchema, 5, "x")).toThrow("(root): ");
+  });
+  it("returns parsed values", () => {
+    expect(parseEntry(IngredientDefSchema, pork, "x")).toEqual(pork);
+  });
+  it("names failing list entries by id or index", () => {
+    expect(() => parseList(IngredientDefSchema, [{ ...pork, nameKey: "x" }], "ingredient")).toThrow(
+      'Invalid ingredient "pork":',
+    );
+    expect(() => parseList(IngredientDefSchema, [pork, 7], "ingredient")).toThrow(/#1/);
+  });
+  it("rejects duplicate ids", () => {
+    expect(() => parseList(IngredientDefSchema, [pork, pork], "ingredient")).toThrow(
+      'Duplicate ingredient id "pork"',
+    );
+  });
+  it("returns a new array of new objects", () => {
+    const input = [pork];
+    const out = parseList(IngredientDefSchema, input, "ingredient");
+    expect(out).not.toBe(input);
+    expect(out[0]).not.toBe(pork);
+    expect(out).toEqual(input);
+  });
+});
