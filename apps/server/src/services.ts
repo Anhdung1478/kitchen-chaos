@@ -4,6 +4,7 @@ import type { SlidingWindowLimiter } from "./auth/rateLimiter";
 import { SessionService } from "./auth/sessionService";
 import type { ServerDeps } from "./deps";
 import { MatchResultService } from "./persistence/matchResultService";
+import { ProfileService } from "./profile/profileService";
 
 /** The server's services. Later tasks add fields. */
 export interface Services {
@@ -22,6 +23,8 @@ export interface Services {
   passwords: PasswordHasher;
   /** Saves finished matches (one serializable, idempotent transaction each). */
   results: MatchResultService;
+  /** Profile and settings reads and updates. */
+  profiles: ProfileService;
 }
 
 export function createServices(deps: ServerDeps): Services {
@@ -43,6 +46,7 @@ export function createServices(deps: ServerDeps): Services {
       logger: deps.logger,
       clock: deps.clock,
     }),
+    profiles: new ProfileService({ prisma: deps.prisma, catalog: deps.catalog }),
   };
 }
 

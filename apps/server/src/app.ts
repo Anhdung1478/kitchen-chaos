@@ -2,10 +2,12 @@ import express, { type Express } from "express";
 import helmet from "helmet";
 import { noStore } from "./auth/cookies";
 import { createSameOriginMiddleware } from "./auth/origin";
+import { createRequireAuth } from "./auth/middleware";
 import { createAuthRouter } from "./auth/routes";
 import { LIMITS } from "./config/limits";
 import type { ServerDeps } from "./deps";
 import { createErrorHandler, notFound } from "./http/errors";
+import { createProfileRouter } from "./profile/routes";
 import type { Services } from "./services";
 
 export interface AppOptions {
@@ -25,6 +27,7 @@ export function createApp(deps: ServerDeps, services: Services, options: AppOpti
   app.use(helmet());
   // First, so the origin check's 403 and the body parser's 400 and 413 on these routes have it too.
   app.use("/api/auth", noStore);
+  app.use(["/api/profile", "/api/settings"], noStore);
   // Before the body parser: a foreign request is refused without its body being read.
   app.use(createSameOriginMiddleware(deps.config));
   app.use(express.json({ limit: LIMITS.jsonBodyBytes }));
@@ -42,6 +45,14 @@ export function createApp(deps: ServerDeps, services: Services, options: AppOpti
       logger: deps.logger,
       // No sockets yet: Task 12 (socket authentication) supplies the real one.
       disconnectSession: options.disconnectSession ?? (() => undefined),
+    }),
+  );
+
+  app.use(
+    "/api",
+    createProfileRouter({
+      profiles: services.profiles,
+      requireAuth: createRequireAuth({ sessions: services.sessions, config: deps.config }),
     }),
   );
 
