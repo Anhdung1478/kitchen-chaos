@@ -8,7 +8,22 @@ Thumbs.db
 node_modules/
 dist/
 build/
+coverage/
+*.tsbuildinfo
 
 # Env
 .env
 .env.*
+!.env.example
+
+# Generated Prisma client
+apps/server/src/generated/
+
+# Playwright output
+test-results/
+playwright-report/
+blob-report/
+playwright/.cache/
+
+# Local agent workspace
+.superpowers/

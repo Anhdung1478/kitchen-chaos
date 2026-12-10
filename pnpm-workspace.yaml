@@ -1,0 +1,9 @@
+packages:
+  - "packages/*"
+  - "apps/*"
+
+# pnpm runs dependency build scripts only for the packages listed here.
+allowBuilds:
+  "@prisma/engines": true
+  esbuild: true
+  prisma: true
