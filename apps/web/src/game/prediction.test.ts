@@ -22,6 +22,7 @@ import {
 import { FakeServer } from "./testing/fakeServer";
 import {
   fixedLink,
+  jitteredLink,
   runScenario,
   stalledLink,
   wanderScript,
@@ -183,33 +184,67 @@ describe("Predictor.step", () => {
     expect(p.pendingCount()).toBe(2);
   });
 
-  it("overflow: 300 steps keep the newest 256; an ack older than all of them replays what remains", () => {
+  it("overflow: 300 steps keep the newest 256; an ack before the kept inputs waits, one at their edge replays them", () => {
     const world = makeWorld();
     const initial = spawnBody(world);
     const p = new Predictor({ world, initial, firstSeq: 1 });
     const sent: InputMsg[] = [];
     for (let i = 0; i < 300; i++) sent.push(p.step(frame(i % 50 < 25 ? 1 : -1, 0)));
     expect(p.pendingCount()).toBe(256);
-    let r: Reconciliation | undefined;
-    expect(() => {
-      r = p.reconcile({ slot: 0, x: 250, y: 250, facing: 64, flags: 0 }, 0, 0);
-    }).not.toThrow();
-    expect(r?.replayed).toBe(256);
-    // The replay is the snapshot plus the kept inputs (seq 45…300) only.
+    const current = { ...p.current };
+    const previous = { ...p.previous };
+    // Seq 1…44 were overwritten: a snapshot acknowledging less than 44 cannot be replayed honestly.
+    for (const ack of [0, 20, 43]) {
+      let r: Reconciliation | undefined;
+      expect(() => {
+        r = p.reconcile({ slot: 0, x: 250, y: 250, facing: 64, flags: 0 }, ack, 0);
+      }).not.toThrow();
+      expect(r).toEqual({ kind: "waiting", error: 0, replayed: 0 });
+      expect(p.current).toEqual(current);
+      expect(p.previous).toEqual(previous);
+      expect(p.lastAck).toBe(0);
+      expect(p.pendingCount()).toBe(256);
+    }
+    // Ack 44 reaches the kept window: the snapshot plus seq 45…300.
+    const r = p.reconcile({ slot: 0, x: 250, y: 250, facing: 64, flags: 0 }, 44, 0);
+    expect(r.replayed).toBe(256);
     const expected = { ...initial };
     for (const m of sent.slice(44)) stepBody(expected, m, world);
-    expect(r?.kind).toBe("smoothed");
+    expect(r.kind).toBe("smoothed");
     expect(p.current).toEqual(expected);
-    expect(p.pendingCount()).toBe(256);
+    expect(p.lastAck).toBe(44);
   });
 
   it("a capacity option sizes the ring", () => {
     const world = makeWorld();
     const p = new Predictor({ world, initial: spawnBody(world), firstSeq: 1, capacity: 4 });
     for (let i = 0; i < 10; i++) p.step(STOP);
-    expect(p.pendingCount()).toBe(4);
-    expect(p.reconcile({ slot: 0, x: 250, y: 250, facing: 64, flags: 0 }, 2, 0).replayed).toBe(4);
+    expect(p.pendingCount()).toBe(4); // seq 7…10 kept, 1…6 overwritten
+    expect(p.reconcile({ slot: 0, x: 250, y: 250, facing: 64, flags: 0 }, 2, 0).kind).toBe(
+      "waiting",
+    );
+    expect(p.reconcile({ slot: 0, x: 250, y: 250, facing: 64, flags: 0 }, 6, 0).replayed).toBe(4);
     expect(p.reconcile({ slot: 0, x: 250, y: 250, facing: 64, flags: 0 }, 8, 0).replayed).toBe(2);
+    expect(p.reconcile({ slot: 0, x: 250, y: 250, facing: 64, flags: 0 }, 2, 0).kind).toBe("stale");
+  });
+
+  it.each([0, 1.5, Number.NaN, -3])("rejects capacity %s", (capacity) => {
+    const world = makeWorld();
+    expect(
+      () => new Predictor({ world, initial: spawnBody(world), firstSeq: 1, capacity }),
+    ).toThrow(/capacity must be an integer ≥ 1/);
+  });
+
+  it("capacity 1 keeps only the newest input", () => {
+    const world = makeWorld();
+    const p = new Predictor({ world, initial: spawnBody(world), firstSeq: 1, capacity: 1 });
+    p.step(frame(1, 0));
+    p.step(frame(1, 0));
+    expect(p.pendingCount()).toBe(1);
+    expect(p.reconcile({ slot: 0, x: 250, y: 250, facing: 64, flags: 0 }, 0, 0).kind).toBe(
+      "waiting",
+    );
+    expect(p.reconcile({ slot: 0, x: 250, y: 250, facing: 64, flags: 0 }, 1, 0).replayed).toBe(1);
   });
 });
 
@@ -411,16 +446,75 @@ describe("Predictor.reconcile", () => {
     expect(kinds.slice(firstOther + 1).every((k) => k === "none")).toBe(true);
   });
 
-  it("ack beyond every sent input: nothing pending, the snapshot is the state", () => {
+  it("an ack beyond every sent input is read as the last seq sent, so later real acks still count", () => {
     const world = makeWorld();
     const p = new Predictor({ world, initial: spawnBody(world), firstSeq: 1 });
     p.step(STOP);
+    expect(p.nextSeq()).toBe(2);
     const r = p.reconcile({ slot: 0, x: 450, y: 250, facing: 64, flags: 0 }, 9, 0);
     expect(r.kind).toBe("snapped");
     expect(r.replayed).toBe(0);
     expect(p.pendingCount()).toBe(0);
-    expect(p.lastAck).toBe(9);
+    expect(p.lastAck).toBe(1);
     expect(p.current.x).toBe(4.5);
+    // The next real acks (2, then 3) are reconciled, not stale.
+    p.step(STOP);
+    p.step(STOP);
+    expect(p.reconcile({ slot: 0, x: 450, y: 250, facing: 64, flags: 0 }, 2, 0).kind).toBe("none");
+    expect(p.lastAck).toBe(2);
+    expect(p.pendingCount()).toBe(1);
+    expect(p.reconcile({ slot: 0, x: 450, y: 250, facing: 64, flags: 0 }, 3, 0).kind).toBe("none");
+    expect(p.lastAck).toBe(3);
+  });
+
+  it("end-of-match settle: ack = nextSeq() − 1 drops every pending input and lands on the snapshot", () => {
+    const rig = new Rig(6);
+    for (let t = 0; t < 60; t++) {
+      rig.step(frame(1, 0));
+      const snap = rig.tick();
+      if (snap !== null) rig.predictor.reconcile(snap.own, snap.ack, rig.now());
+    }
+    // The server stops here: the 6 inputs in flight are never applied.
+    const own = rig.server.ownSnap();
+    expect(rig.server.ack()).toBe(54);
+    const p = rig.predictor;
+    const r = p.reconcile(own, p.nextSeq() - 1, rig.now());
+    expect(r.kind).toBe("smoothed");
+    expect(r.replayed).toBe(0);
+    expect(p.pendingCount()).toBe(0);
+    expect(p.lastAck).toBe(60);
+    expect(p.current).toEqual(bodyFromOwnSnap(own));
+    const at = pose();
+    p.renderPose(1, rig.now() + 2 * SMOOTH_MS, at);
+    expect(at.x).toBe(own.x / 100);
+    expect(at.y).toBe(own.y / 100);
+    // A late snapshot with the server's real ack is now stale.
+    expect(p.reconcile(own, 54, rig.now()).kind).toBe("stale");
+  });
+
+  it("none adopts the server's facing and dash timers, but not its rounded position", () => {
+    const rig = new Rig(0);
+    for (let t = 0; t < 30; t++) {
+      rig.step(frame(0, -1)); // pinned against the top wall
+      rig.tick();
+    }
+    // A dash into the wall that the server never receives (stepped past the rig: not sent).
+    rig.predictor.step(frame(0, -1, { dash: true }));
+    expect(rig.predictor.current.dashCooldownTicks).toBe(35); // 36, less this tick
+    rig.tick();
+    rig.step(frame(0, -1));
+    rig.tick();
+    rig.step(frame(0, -1));
+    const snap = rig.tick()!;
+    const before = { ...rig.predictor.current };
+    const r = rig.predictor.reconcile(snap.own, snap.ack, rig.now());
+    expect(r.kind).toBe("none");
+    expect(rig.predictor.current.dashCooldownTicks).toBe(0);
+    expect(rig.predictor.current.dashTicks).toBe(0);
+    expect(rig.predictor.current.x).toBe(before.x);
+    expect(rig.predictor.current.y).toBe(before.y);
+    expect(rig.predictor.current.vx).toBe(before.vx);
+    expect(rig.predictor.current.vy).toBe(before.vy);
   });
 
   it("back-to-back smoothed corrections keep the rendered pose continuous", () => {
@@ -510,10 +604,16 @@ describe("Predictor state is never shared", () => {
 const ROUNDING = 0.005 * Math.SQRT2;
 /**
  * A replay from a rounded snapshot can move a discrete contact (a wall reached during a dash, a
- * slide's first contact) by one tick: up to one tick of walking (4.2 / 60 = 0.07 tile) plus the
- * rounding. Measured worst over 8 seeds × 4500 ticks at 250 ms: 0.0700.
+ * slide's first contact, a convex corner) by one tick: the bound is one tick of movement plus the
+ * rounding, up to a tick of dashing (11 / 60 ≈ 0.18 tile) against a convex corner during a dash.
  */
-const CONTACT_FLIP = 4.2 / 60 + ROUNDING;
+const CONTACT_FLIP = 11 / 60 + ROUNDING;
+/**
+ * What the seeded runs below actually produce (walking, or dashing along a wall): about 0.05–0.07
+ * tile, measured worst 0.0700 over 8 seeds × 4500 ticks at 250 ms. A regression guard for these
+ * seeds, tighter than the general CONTACT_FLIP.
+ */
+const MEASURED_FLIP = 4.2 / 60 + ROUNDING;
 
 type Run = ReturnType<typeof runScenario>;
 
@@ -611,8 +711,8 @@ describe("prediction against the real simulation", () => {
         expect(kinds["snapped"] ?? 0).toBe(0);
         expect(kinds["stale"] ?? 0).toBe(0);
         expect(kinds["smoothed"] ?? 0).toBeLessThanOrEqual(5);
-        expect(maxOf(records.map((x) => x.result.error))).toBeLessThanOrEqual(CONTACT_FLIP);
-        expect(maxOf(r.seqErrors.map((e) => e.error))).toBeLessThanOrEqual(CONTACT_FLIP);
+        expect(maxOf(records.map((x) => x.result.error))).toBeLessThanOrEqual(MEASURED_FLIP);
+        expect(maxOf(r.seqErrors.map((e) => e.error))).toBeLessThanOrEqual(MEASURED_FLIP);
         expectPhasesRespected(r);
       }
     },
@@ -673,6 +773,57 @@ describe("prediction against the real simulation", () => {
     expect((kinds["none"] ?? 0) + (kinds["stale"] ?? 0)).toBe(inMatch(r).length);
     expect(maxOf(r.seqErrors.map((e) => e.error))).toBe(0);
     expect(r.maxRenderStep).toBeLessThanOrEqual(11 / 60 + 1e-9); // never faster than a dash
+    expectPhasesRespected(r);
+  });
+
+  it("a dash press lost on the way while pinned to a wall leaves no stale cooldown (100 ms)", () => {
+    // Pinned against the top wall; the dash into it (input 61) never reaches the server. Thirty
+    // ticks later, still inside the client's own cooldown, a dash along the wall: the server does
+    // it, and so must the prediction.
+    const script = (i: number): InputFrame =>
+      i === 60
+        ? f(0, -1, true)
+        : i < 90
+          ? f(0, -1)
+          : i === 90
+            ? f(1, 0, true)
+            : i < 130
+              ? f(1, 0)
+              : STOP;
+    const r = runScenario({
+      link: fixedLink(6, 6),
+      script,
+      durationSeconds: 8,
+      dropInput: (seq) => seq === 61,
+    });
+    expect(kindsOf(inMatch(r))).toEqual({ none: inMatch(r).length });
+    expect(maxOf(r.seqErrors.map((e) => e.error))).toBe(0);
+    expect(r.serverBody.x).toBeGreaterThan(2.5 + 2); // the server dashed along the wall
+    expectPhasesRespected(r);
+  });
+
+  it("seeded arrival jitter (0–4 ticks each way) over a whole match: repeats and catch-ups, no drift", () => {
+    const r = runScenario({
+      link: jitteredLink(6, 4, 1),
+      script: wanderScript(21),
+      durationSeconds: 240,
+    });
+    expect(r.maxAppliedPerTick).toBe(2); // catch-up ticks
+    expect(r.repeatTicks).toBeGreaterThan(1000); // empty-queue repeat ticks
+    const records = inMatch(r);
+    expect(records.every((x) => x.result.kind !== "snapped")).toBe(true);
+    // No drift: the mean prediction error is the same at the end of the match as at its start.
+    const windowMeans: number[] = [];
+    for (let lo = r.startsAtTick; lo + 3000 <= r.endsAtTick; lo += 3000) {
+      const es = r.seqErrors.filter((e) => e.tick >= lo && e.tick < lo + 3000).map((e) => e.error);
+      windowMeans.push(es.reduce((a, b) => a + b, 0) / es.length);
+    }
+    expect(windowMeans).toHaveLength(4);
+    for (const m of windowMeans) expect(m).toBeLessThan(0.25);
+    expect(windowMeans[3]!).toBeLessThan(1.5 * windowMeans[0]! + 0.05);
+    expect(maxOf(r.seqErrors.map((e) => e.error))).toBeLessThan(SNAP_DIST + 0.2);
+    // The blends keep the drawn chef below 2 dash ticks per tick.
+    expect(r.maxRenderStep).toBeLessThan(0.35);
     expectPhasesRespected(r);
   });
 

@@ -41,6 +41,27 @@ export function stalledLink(base: LinkPlan, from: number, ticks: number): LinkPl
   return { up: (t) => hold(base.up(t)), down: (t) => hold(base.down(t)) };
 }
 
+/**
+ * `base` delays plus a seeded jitter of 0…`maxJitter` ticks each way, kept in order (a stream
+ * never overtakes itself): bunched arrivals give the server both empty-queue repeat ticks and
+ * catch-up ticks.
+ */
+export function jitteredLink(base: number, maxJitter: number, seed: number): LinkPlan {
+  const rnd = seeded(seed);
+  let lastUp = 0;
+  let lastDown = 0;
+  return {
+    up: (t) => {
+      lastUp = Math.max(lastUp, t + Math.max(1, base) + Math.floor(rnd() * (maxJitter + 1)));
+      return [lastUp];
+    },
+    down: (t) => {
+      lastDown = Math.max(lastDown, t + base + Math.floor(rnd() * (maxJitter + 1)));
+      return [lastDown];
+    },
+  };
+}
+
 /** A deterministic PRNG (mulberry32) for scripts and link plans. */
 export function seeded(seed: number): () => number {
   let a = seed >>> 0;
@@ -107,6 +128,8 @@ export interface ScenarioOptions {
   durationSeconds: number;
   /** Slot 1's move at server tick t while playing; absent = slot 1 leaves at once (no pushes). */
   remote?: (t: number) => { mx: number; my: number };
+  /** Inputs of slot 0 lost on the way to the server, by seq. */
+  dropInput?: (seq: number) => boolean;
 }
 
 export interface ReconcileRecord {
@@ -131,13 +154,15 @@ export interface ScenarioResult {
   seqErrors: { seq: number; tick: number; error: number }[];
   /** The most inputs of slot 0 the server applied in one tick (2 = a catch-up tick). */
   maxAppliedPerTick: number;
+  /** Playing ticks, after the first applied input, on which slot 0's queue was empty (a repeat). */
+  repeatTicks: number;
   /** Server tick at which the first input of slot 0 was applied. */
   firstAppliedTick: number | null;
   /** Client tick of the first step. */
   firstStepAt: number | null;
   /** The rendered pose (alpha 1) changed before the first step. */
   movedBeforeStart: boolean;
-  /** Largest distance between the rendered positions of two consecutive client ticks. */
+  /** Largest distance between the rendered positions of two consecutive client ticks, before the end. */
   maxRenderStep: number;
   /** Rendered positions per client tick, after the end (the last SMOOTH_MS and beyond). */
   renderAfterEnd: { x: number; y: number }[];
@@ -221,6 +246,7 @@ export function runScenario(opts: ScenarioOptions): ScenarioResult {
   let movedBeforeStart = false;
   let maxRenderStep = 0;
   let maxAppliedPerTick = 0;
+  let repeatTicks = 0;
   const limit = state.endsAtTick + 600;
 
   for (let t = 1; !ended || t <= endAt + AFTER_END_TICKS; t++) {
@@ -236,6 +262,9 @@ export function runScenario(opts: ScenarioOptions): ScenarioResult {
       }
       const ackBefore = local.input.ackSeq;
       const waitingBefore = local.input.queue.length;
+      if (waitingBefore === 0 && firstAppliedTick !== null && state.phase === "playing") {
+        repeatTicks += 1;
+      }
       tickMatch(state, TICK_DT);
       maxAppliedPerTick = Math.max(maxAppliedPerTick, waitingBefore - local.input.queue.length);
       const ack = local.input.ackSeq;
@@ -280,12 +309,13 @@ export function runScenario(opts: ScenarioOptions): ScenarioResult {
       const msg = predictor.step(opts.script(sent));
       sent += 1;
       predictedAt.set(msg.seq, { x: predictor.current.x, y: predictor.current.y });
-      for (const d of opts.link.up(t)) enqueue(upQ, Math.max(d, t + 1), msg);
+      const ds = opts.dropInput?.(msg.seq) === true ? [] : opts.link.up(t);
+      for (const d of ds) enqueue(upQ, Math.max(d, t + 1), msg);
     }
 
     predictor.renderPose(1, now, pose);
     if (!started && (pose.x !== startPose.x || pose.y !== startPose.y)) movedBeforeStart = true;
-    maxRenderStep = Math.max(maxRenderStep, Math.hypot(pose.x - lastX, pose.y - lastY));
+    if (!ended) maxRenderStep = Math.max(maxRenderStep, Math.hypot(pose.x - lastX, pose.y - lastY));
     lastX = pose.x;
     lastY = pose.y;
     if (ended) renderAfterEnd.push({ x: pose.x, y: pose.y });
@@ -297,6 +327,7 @@ export function runScenario(opts: ScenarioOptions): ScenarioResult {
     reconciles,
     seqErrors,
     maxAppliedPerTick,
+    repeatTicks,
     firstAppliedTick,
     firstStepAt,
     movedBeforeStart,
