@@ -72,11 +72,33 @@ export interface OrderView {
   expiresAtTick: number;
 }
 
+/**
+ * What one `apply` did.
+ *
+ * Inconsistency: when an applied snapshot leaves the state untrustworthy (an item's holder, station
+ * or container is missing, a hand or station holds two items, a container cycle, an unknown station),
+ * `applied` is true and `inconsistent` gives a short reason. It is reported again on every applied
+ * snapshot until the state is consistent again (normally after the resync keyframe);
+ * `newlyInconsistent` is true only on the first of those reports, so the caller asks for
+ * `room:resync` once.
+ *
+ * A delta before the first keyframe is not corruption: it is `applied: false` with `inconsistent:
+ * "delta before keyframe"` and `newlyInconsistent: false`. It is normal at match start (the keyframe
+ * comes in MatchStart) and needs no resync. Corruption is always `applied: true`, so
+ * `applied === false && inconsistent !== null` means exactly "delta before keyframe".
+ *
+ * The id lists describe the net effect against the state before this snapshot, and an id appears in
+ * at most one of them, even when a snapshot lists it twice: absent before and present after → added;
+ * present before and absent after → removed; present in both as a different object → changed. An id
+ * that one delta both removes and lists again ends present, as listed, and is reported as changed.
+ */
 export interface ApplyResult {
   applied: boolean;
   full: boolean;
   /** A short reason when the state cannot be trusted (the caller asks for room:resync), else null. */
   inconsistent: string | null;
+  /** True only on the first inconsistent report since the last consistent state (see above). */
+  newlyInconsistent: boolean;
   itemsAdded: readonly number[];
   itemsRemoved: readonly number[];
   itemsChanged: readonly number[];
@@ -95,6 +117,7 @@ function notApplied(full: boolean, inconsistent: string | null): ApplyResult {
     applied: false,
     full,
     inconsistent,
+    newlyInconsistent: false,
     itemsAdded: NO_IDS,
     itemsRemoved: NO_IDS,
     itemsChanged: NO_IDS,
@@ -241,6 +264,11 @@ export class EntityView {
   private floorDirty = false;
   private flyDirty = false;
   private problem: string | null = null;
+  /** The view of each item and station this apply touched, as it was before (null = absent). */
+  private readonly itemsBefore = new Map<number, ItemView | null>();
+  private readonly stationsBefore = new Map<number, StationView>();
+  /** Whether the last applied snapshot was inconsistent. */
+  private inconsistentNow = false;
 
   constructor(stations: readonly { id: number; type: string; x: number; y: number }[]) {
     for (const s of stations) {
@@ -345,33 +373,50 @@ export class EntityView {
     this.dirtyContainers.clear();
     this.floorDirty = false;
     this.flyDirty = false;
+    this.itemsBefore.clear();
+    this.stationsBefore.clear();
 
     this.applyPlayers(s.players);
 
-    const added: number[] = [];
-    const removed: number[] = [];
-    const changed: number[] = [];
     const items = s.items ?? [];
     if (s.full) {
       const present = new Set<number>();
       for (const item of items) present.add(item.id);
-      for (const id of this.itemMap.keys()) if (!present.has(id)) this.removeItem(id, removed);
+      for (const id of this.itemMap.keys()) if (!present.has(id)) this.removeItem(id);
     } else if (s.removedItems !== undefined) {
-      for (const id of s.removedItems) this.removeItem(id, removed);
+      for (const id of s.removedItems) this.removeItem(id);
     }
-    for (const item of items) this.upsertItem(item, added, changed);
+    for (const item of items) this.upsertItem(item);
 
-    const stationsChanged = this.applyStations(s);
-    const ordersChanged = s.orders !== undefined;
-    if (s.orders !== undefined) this.applyOrders(s.orders, s.tick);
+    this.applyStations(s);
+    const ordersChanged = (s.orders !== undefined && this.applyOrders(s.orders, s.tick)) || first;
     const envChanged = this.applyEnv(s) || first;
 
     this.reindex();
+
+    const added: number[] = [];
+    const removed: number[] = [];
+    const changed: number[] = [];
+    for (const [id, before] of this.itemsBefore) {
+      const after = this.itemMap.get(id);
+      if (before === null) {
+        if (after !== undefined) added.push(id);
+      } else if (after === undefined) removed.push(id);
+      else if (after !== before) changed.push(id);
+    }
+    const stationsChanged: number[] = [];
+    for (const [id, before] of this.stationsBefore) {
+      if (this.stationMap.get(id) !== before) stationsChanged.push(id);
+    }
+
+    const newlyInconsistent = this.problem !== null && !this.inconsistentNow;
+    this.inconsistentNow = this.problem !== null;
 
     return {
       applied: true,
       full: s.full,
       inconsistent: this.problem,
+      newlyInconsistent,
       itemsAdded: added,
       itemsRemoved: removed,
       itemsChanged: changed,
@@ -417,17 +462,22 @@ export class EntityView {
     else if (loc.t === "fly") this.flyDirty = true;
   }
 
-  private removeItem(id: number, removed: number[]): void {
+  private noteItem(id: number): void {
+    if (!this.itemsBefore.has(id)) this.itemsBefore.set(id, this.itemMap.get(id) ?? null);
+  }
+
+  private removeItem(id: number): void {
     const view = this.itemMap.get(id);
     if (view === undefined) return; // unknown id: ignored (contracts §4.2)
+    this.noteItem(id);
     this.touch(view.loc);
     this.dirtyContainers.add(id);
     this.itemMap.delete(id);
     this.itemSnapMap.delete(id);
-    removed.push(id);
   }
 
-  private upsertItem(snap: ItemSnap, added: number[], changed: number[]): void {
+  private upsertItem(snap: ItemSnap): void {
+    this.noteItem(snap.id);
     const prevSnap = this.itemSnapMap.get(snap.id);
     const prevView = this.itemMap.get(snap.id);
     this.itemSnapMap.set(snap.id, snap);
@@ -436,7 +486,6 @@ export class EntityView {
       this.itemMap.set(snap.id, view);
       this.touch(view.loc);
       this.dirtyContainers.add(snap.id);
-      added.push(snap.id);
       return;
     }
     if (sameItemSnap(prevSnap, snap)) return;
@@ -444,52 +493,57 @@ export class EntityView {
     this.itemMap.set(snap.id, view);
     this.touch(prevView.loc);
     this.touch(view.loc);
-    changed.push(snap.id);
   }
 
-  private setStation(id: number, snap: StationSnap | undefined, changed: number[]): void {
+  private setStation(id: number, snap: StationSnap | undefined): void {
     const view = this.stationMap.get(id);
     if (view === undefined) {
       this.report(`unknown station ${id}`);
       return;
     }
+    if (!this.stationsBefore.has(id)) this.stationsBefore.set(id, view);
     if (snap === undefined) this.stationSnapMap.delete(id);
     else this.stationSnapMap.set(id, snap);
     if (stationMatches(view, snap)) return;
     this.stationMap.set(id, withStationSnap(view, snap));
-    changed.push(id);
   }
 
-  private applyStations(s: Snapshot): number[] {
-    const changed: number[] = [];
+  private applyStations(s: Snapshot): void {
     const list = s.stations ?? [];
-    for (const st of list) this.setStation(st.id, st, changed);
+    for (const st of list) this.setStation(st.id, st);
     if (s.full) {
       const present = new Set<number>();
       for (const st of list) present.add(st.id);
-      for (const id of this.stationMap.keys())
-        if (!present.has(id)) this.setStation(id, undefined, changed);
+      for (const id of this.stationMap.keys()) if (!present.has(id)) this.setStation(id, undefined);
     }
-    return changed;
   }
 
-  private applyOrders(list: readonly OrderSnap[], tick: number): void {
+  /**
+   * Replaces the order list; returns whether it changed. An order never changes in place on the
+   * server (its recipe and duration are fixed, its deadline too), so an order that stays keeps its
+   * object and its first `expiresAtTick` (no jitter from `timeLeft` rounding), and a list of the same
+   * orders keeps the array and reports no change (a periodic keyframe, for example).
+   */
+  private applyOrders(list: readonly OrderSnap[], tick: number): boolean {
     const known = new Map<number, OrderView>();
     for (const o of this.orderList) known.set(o.id, o);
-    this.orderList = Object.freeze(
-      list.map((o) => {
-        // An order's deadline is fixed on the server, so the first estimate is kept (no jitter from rounding).
-        const prev = known.get(o.id);
-        if (prev !== undefined && prev.recipeId === o.recipeId && prev.duration === o.duration)
-          return prev;
-        return {
-          id: o.id,
-          recipeId: o.recipeId,
-          duration: o.duration,
-          expiresAtTick: tick + Math.round(o.timeLeft * TICK_RATE),
-        };
-      }),
-    );
+    const next = list.map((o): OrderView => {
+      const prev = known.get(o.id);
+      if (prev !== undefined && prev.recipeId === o.recipeId && prev.duration === o.duration) {
+        return prev;
+      }
+      return {
+        id: o.id,
+        recipeId: o.recipeId,
+        duration: o.duration,
+        expiresAtTick: tick + Math.round(o.timeLeft * TICK_RATE),
+      };
+    });
+    const same =
+      next.length === this.orderList.length && next.every((o, i) => o === this.orderList[i]);
+    if (same) return false;
+    this.orderList = next.length === 0 ? NO_ORDERS : Object.freeze(next);
+    return true;
   }
 
   private applyEnv(s: Snapshot): boolean {

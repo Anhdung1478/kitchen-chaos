@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type {
+  CookingMethod,
   EnvSnap,
+  IngredientState,
   ItemLoc,
   ItemSnap,
   OrderSnap,
@@ -8,8 +10,15 @@ import type {
   Snapshot,
   StationSnap,
 } from "../net/protocol";
-import { PLAYER_FLAG } from "../net/protocol";
-import { EntityView, type ItemView, type PlayerView, type StationView } from "./entityView";
+import { MatchStartSchema, PLAYER_FLAG, SnapshotSchema } from "../net/protocol";
+import {
+  EntityView,
+  type ApplyResult,
+  type ItemView,
+  type OrderView,
+  type PlayerView,
+  type StationView,
+} from "./entityView";
 import {
   makeDelta,
   makeItemSnap,
@@ -352,11 +361,21 @@ describe("EntityView consistency checks", () => {
     expect(r.inconsistent).not.toBeNull();
   });
 
-  it("reports an item held by a slot that is not in the match", () => {
-    const view = viewAfter(makeKeyframe(10));
-    expect(
-      view.apply(makeDelta(13, { items: [makeItemSnap(1, held(3))] })).inconsistent,
-    ).not.toBeNull();
+  it("reports an item held by a slot that is not in the match, and keeps the data as received", () => {
+    const view = viewAfter(makeKeyframe(10, { items: [makeItemSnap(2, floor(150, 150))] }));
+    const r = view.apply(makeDelta(13, { items: [makeItemSnap(1, held(3))] }));
+    expect(r).toMatchObject({
+      applied: true,
+      inconsistent: "item 1 held by absent slot 3",
+      newlyInconsistent: true,
+      itemsAdded: [1],
+    });
+    expect(view.tick).toBe(13);
+    expect([...view.players.keys()]).toEqual([0, 1]);
+    expect(view.items.get(1)?.loc).toEqual({ t: "held", slot: 3 });
+    expect(view.heldBy(3)?.id).toBe(1);
+    expect(view.items.get(2)?.loc).toEqual({ t: "floor", x: 1.5, y: 1.5 });
+    expect(ids(view.floorItems())).toEqual([2]);
   });
 
   it("reports an item on a station that does not exist", () => {
@@ -388,15 +407,267 @@ describe("EntityView consistency checks", () => {
 
   it("is consistent again once a keyframe repairs the state", () => {
     const view = viewAfter(makeKeyframe(10));
-    view.apply(makeDelta(13, { items: [makeItemSnap(1, inside(77, 0))] }));
+    const bad = view.apply(makeDelta(13, { items: [makeItemSnap(1, inside(77, 0))] }));
+    expect(bad.inconsistent).toBe("item 1 in missing item 77");
+    expect(view.items.get(1)?.loc).toEqual({ t: "in", item: 77, index: 0 });
+    expect(view.contentsOf(77)).toEqual([]);
+    expect(view.floorItems()).toEqual([]);
     const r = view.apply(makeKeyframe(16, { items: [makeItemSnap(1, floor(150, 150))] }));
-    expect(r.inconsistent).toBeNull();
+    expect(r).toMatchObject({
+      applied: true,
+      inconsistent: null,
+      newlyInconsistent: false,
+      itemsAdded: [],
+      itemsRemoved: [],
+      itemsChanged: [1],
+    });
+    expect([...view.items.keys()]).toEqual([1]);
+    expect(view.items.get(1)?.loc).toEqual({ t: "floor", x: 1.5, y: 1.5 });
+    expect(view.itemSnaps.get(1)?.loc).toEqual({ t: "floor", x: 150, y: 150 });
     expect(ids(view.floorItems())).toEqual([1]);
+    expect(view.contentsOf(77)).toEqual([]);
+    expect(view.tick).toBe(16);
   });
 
   it("reports a player who left while still holding an item", () => {
     const view = viewAfter(makeKeyframe(10, { items: [makeItemSnap(1, held(1))] }));
-    expect(view.apply(makeDelta(13, { players: [makePlayerSnap(0)] })).inconsistent).not.toBeNull();
+    const r = view.apply(makeDelta(13, { players: [makePlayerSnap(0)] }));
+    expect(r.inconsistent).toBe("item 1 held by absent slot 1");
+    expect(view.players.has(1)).toBe(false);
+    expect(view.ownSnap(1)).toBeNull();
+    expect(view.items.get(1)?.loc).toEqual({ t: "held", slot: 1 });
+  });
+});
+
+describe("EntityView inconsistent signal", () => {
+  it("says a delta before the first keyframe is not corruption", () => {
+    const r = newView().apply(makeDelta(30));
+    expect(r).toMatchObject({
+      applied: false,
+      inconsistent: "delta before keyframe",
+      newlyInconsistent: false,
+    });
+  });
+
+  it("flags only the first report until the state is consistent again", () => {
+    const view = viewAfter(makeKeyframe(10, { items: [makeItemSnap(1, held(0))] }));
+    const first = view.apply(makeDelta(13, { items: [makeItemSnap(2, held(0))] }));
+    expect(first).toMatchObject({
+      inconsistent: "slot 0 holds two items",
+      newlyInconsistent: true,
+    });
+    const again = view.apply(makeDelta(16, { score: 5 }));
+    expect(again).toMatchObject({
+      inconsistent: "slot 0 holds two items",
+      newlyInconsistent: false,
+    });
+    const ignored = view.apply(makeDelta(16));
+    expect(ignored).toMatchObject({ applied: false, inconsistent: null, newlyInconsistent: false });
+    const other = view.apply(makeDelta(19, { items: [makeItemSnap(3, inside(50, 0))] }));
+    expect(other.inconsistent).toBe("slot 0 holds two items");
+    expect(other.newlyInconsistent).toBe(false);
+    // A delta that happens to clear every problem is a consistent state too.
+    const healed = view.apply(
+      makeDelta(22, { items: [makeItemSnap(2, floor(150, 150))], removedItems: [3] }),
+    );
+    expect(healed).toMatchObject({ inconsistent: null, newlyInconsistent: false });
+    const next = view.apply(makeDelta(25, { items: [makeItemSnap(4, onStation(99))] }));
+    expect(next).toMatchObject({
+      inconsistent: "item 4 on unknown station 99",
+      newlyInconsistent: true,
+    });
+    const repaired = view.apply(makeKeyframe(25));
+    expect(repaired).toMatchObject({ inconsistent: null, newlyInconsistent: false });
+    const later = view.apply(makeDelta(28, { items: [makeItemSnap(5, held(3))] }));
+    expect(later.newlyInconsistent).toBe(true);
+  });
+});
+
+describe("EntityView resync keyframes", () => {
+  // The server's last commit (tick 10): what every delta is computed against.
+  const committed = makeKeyframe(10, {
+    players: [makePlayerSnap(0), makePlayerSnap(1), makePlayerSnap(2)],
+    items: [
+      makeItemSnap(1, held(0)),
+      makeItemSnap(2, onStation(3), { def: "plate" }),
+      makeItemSnap(3, inside(2, 0)),
+      makeItemSnap(4, floor(450, 150)),
+    ],
+    stations: [makeStationSnap(3), makeStationSnap(5, { onFire: true, progress: 10 })],
+    orders: [makeOrderSnap(1, { timeLeft: 50 })],
+    env: [{ id: "gangplank", phase: 0, since: 0 }],
+  });
+  // A corrupt delta at tick 13 (item 5 lands in slot 0's full hand).
+  const corrupt = makeDelta(13, {
+    players: [makePlayerSnap(0), makePlayerSnap(1), makePlayerSnap(2)],
+    items: [makeItemSnap(5, held(0))],
+  });
+  // The true state at tick 13, sent as a resync keyframe outside the commit rhythm (not committed).
+  const resync = makeKeyframe(13, {
+    timeLeft: 230,
+    score: 40,
+    combo: 2,
+    players: [makePlayerSnap(0, { x: 160 }), makePlayerSnap(1)],
+    items: [
+      makeItemSnap(1, onStation(6)),
+      makeItemSnap(2, onStation(3), { def: "plate" }),
+      makeItemSnap(3, inside(2, 0), { state: "chopped" }),
+      makeItemSnap(5, held(0)),
+    ],
+    stations: [makeStationSnap(3), makeStationSnap(6, { progress: 20 })],
+    orders: [makeOrderSnap(1, { timeLeft: 49.9 }), makeOrderSnap(2, { timeLeft: 70 })],
+    env: [{ id: "gangplank", phase: 1, since: 12 }],
+  });
+
+  function repaired(): EntityView {
+    const view = viewAfter(committed);
+    expect(view.apply(corrupt).newlyInconsistent).toBe(true);
+    return view;
+  }
+
+  it("repairs everything with a keyframe at the same tick", () => {
+    const view = repaired();
+    const plate = view.items.get(2);
+    const r = view.apply(resync);
+    expect(r).toMatchObject({
+      applied: true,
+      full: true,
+      inconsistent: null,
+      newlyInconsistent: false,
+    });
+    expect(r.itemsRemoved).toEqual([4]);
+    expect(r.itemsAdded).toEqual([]);
+    expect(sorted(r.itemsChanged)).toEqual([1, 3]);
+    expect(sorted(r.stationsChanged)).toEqual([5, 6]);
+    expect(r.ordersChanged).toBe(true);
+    expect(r.envChanged).toBe(true);
+    expect(r.hudChanged).toBe(true);
+    expect(view.tick).toBe(13);
+    expect([view.timeLeft, view.score, view.combo]).toEqual([230, 40, 2]);
+    expect([...view.players.values()]).toEqual([
+      { slot: 0, x: 1.6, y: 2.5, facing: 0, flags: PLAYER_FLAG.connected, connected: true },
+      { slot: 1, x: 2.5, y: 2.5, facing: 0, flags: PLAYER_FLAG.connected, connected: true },
+    ]);
+    expect(sorted(view.items.keys())).toEqual([1, 2, 3, 5]);
+    expect(view.items.get(2)).toBe(plate);
+    expect(view.heldBy(0)?.id).toBe(5);
+    expect(view.onStation(6)?.id).toBe(1);
+    expect(view.onStation(3)?.id).toBe(2);
+    expect(view.contentsOf(2).map((i) => [i.id, i.state])).toEqual([[3, "chopped"]]);
+    expect(view.floorItems()).toEqual([]);
+    expect(view.stations.get(5)).toMatchObject({ onFire: false, progress: 0 });
+    expect(view.stations.get(6)).toMatchObject({ onFire: false, progress: 20 });
+    expect(view.stationSnaps.has(5)).toBe(false);
+    expect(view.orders).toEqual([
+      { id: 1, recipeId: "banh-mi", duration: 60, expiresAtTick: 10 + 3000 },
+      { id: 2, recipeId: "banh-mi", duration: 60, expiresAtTick: 13 + 4200 },
+    ]);
+    expect([...view.env.values()]).toEqual([{ id: "gangplank", phase: 1, since: 12 }]);
+  });
+
+  it("applies a later delta computed against the server's older commit", () => {
+    const view = repaired();
+    view.apply(resync);
+    const one = view.items.get(1);
+    // Against the tick-10 commit: item 4 removed, items 1, 3 and 5 dirty, stations 5 and 6 dirty,
+    // the order list and env differ. Item 6 is new since the resync.
+    const r = view.apply(
+      makeDelta(16, {
+        timeLeft: 230,
+        score: 40,
+        combo: 2,
+        players: [makePlayerSnap(0, { x: 160 }), makePlayerSnap(1)],
+        items: [
+          makeItemSnap(1, onStation(6)),
+          makeItemSnap(3, inside(2, 0), { state: "chopped", progress: 30 }),
+          makeItemSnap(5, held(0)),
+          makeItemSnap(6, floor(250, 350)),
+        ],
+        removedItems: [4],
+        stations: [makeStationSnap(5), makeStationSnap(6, { progress: 20 })],
+        orders: [makeOrderSnap(1, { timeLeft: 49.8 }), makeOrderSnap(2, { timeLeft: 69.9 })],
+        env: [{ id: "gangplank", phase: 1, since: 12 }],
+      }),
+    );
+    expect(r).toMatchObject({
+      applied: true,
+      inconsistent: null,
+      itemsAdded: [6],
+      itemsRemoved: [],
+      itemsChanged: [3],
+      stationsChanged: [],
+      ordersChanged: false,
+      envChanged: false,
+      hudChanged: false,
+    });
+    expect(view.items.get(1)).toBe(one);
+    expect(view.items.get(3)?.progress).toBe(30);
+    expect(ids(view.floorItems())).toEqual([6]);
+    expect(sorted(view.items.keys())).toEqual([1, 2, 3, 5, 6]);
+  });
+
+  it("replaces everything and moves the tick back for a keyframe with a lower tick", () => {
+    const view = viewAfter(committed, makeDelta(300, { score: 90 }));
+    const r = view.apply(
+      makeKeyframe(4, { items: [makeItemSnap(1, floor(150, 150))], score: 0, timeLeft: 240 }),
+    );
+    expect(r).toMatchObject({ applied: true, inconsistent: null, itemsChanged: [1] });
+    expect(sorted(r.itemsRemoved)).toEqual([2, 3, 4]);
+    expect(view.tick).toBe(4);
+    expect(view.score).toBe(0);
+    expect([...view.players.keys()]).toEqual([0, 1]);
+    expect(sorted(view.items.keys())).toEqual([1]);
+    expect(view.heldBy(0)).toBeNull();
+    expect(view.orders).toEqual([]);
+    expect(view.env.size).toBe(0);
+    expect([...view.stations.values()].every((s) => !s.onFire && s.progress === 0)).toBe(true);
+    expect(view.apply(makeDelta(4)).applied).toBe(false);
+    expect(view.apply(makeDelta(7, { score: 3 })).applied).toBe(true);
+    expect(view.score).toBe(3);
+  });
+});
+
+describe("EntityView duplicate ids in one snapshot", () => {
+  // Outcome: the lists give the net effect against the state before the snapshot, each id at most
+  // once; the last entry for an id wins.
+  it("reports an item listed twice once, with the last entry's data", () => {
+    const view = viewAfter(makeKeyframe(10, { items: [makeItemSnap(1, floor(150, 150))] }));
+    const r = view.apply(
+      makeDelta(13, {
+        items: [
+          makeItemSnap(1, floor(150, 150), { progress: 10 }),
+          makeItemSnap(1, floor(150, 150), { progress: 20 }),
+          makeItemSnap(2, held(0)),
+          makeItemSnap(2, held(1)),
+        ],
+      }),
+    );
+    expect(r).toMatchObject({ itemsAdded: [2], itemsChanged: [1], itemsRemoved: [] });
+    expect(view.items.get(1)?.progress).toBe(20);
+    expect(view.heldBy(0)).toBeNull();
+    expect(view.heldBy(1)?.id).toBe(2);
+  });
+
+  it("reports an id both removed and listed as changed, and a twice-removed id once", () => {
+    const view = viewAfter(
+      makeKeyframe(10, { items: [makeItemSnap(1, floor(150, 150)), makeItemSnap(2, held(0))] }),
+    );
+    const r = view.apply(
+      makeDelta(13, { removedItems: [1, 2, 2], items: [makeItemSnap(1, floor(150, 150))] }),
+    );
+    expect(r).toMatchObject({ itemsAdded: [], itemsChanged: [1], itemsRemoved: [2] });
+    expect(sorted(view.items.keys())).toEqual([1]);
+  });
+
+  it("reports a station listed twice once", () => {
+    const view = viewAfter(makeKeyframe(10));
+    const r = view.apply(
+      makeDelta(13, {
+        stations: [makeStationSnap(4, { onFire: true }), makeStationSnap(4, { progress: 5 })],
+      }),
+    );
+    expect(r.stationsChanged).toEqual([4]);
+    expect(view.stations.get(4)).toMatchObject({ onFire: false, progress: 5 });
   });
 });
 
@@ -529,6 +800,24 @@ describe("EntityView orders, env and HUD", () => {
     expect(view.orders[0]).toBe(orders[0]);
   });
 
+  it("reports no order change when a keyframe lists the same orders", () => {
+    const view = viewAfter(
+      makeKeyframe(10, { orders: [makeOrderSnap(1, { timeLeft: 50 }), makeOrderSnap(2)] }),
+    );
+    const orders = view.orders;
+    const r = view.apply(
+      makeKeyframe(300, {
+        orders: [makeOrderSnap(1, { timeLeft: 45.2 }), makeOrderSnap(2, { timeLeft: 55.2 })],
+      }),
+    );
+    expect(r.ordersChanged).toBe(false);
+    expect(view.orders).toBe(orders);
+    const r2 = view.apply(makeKeyframe(600, { orders: [makeOrderSnap(2, { timeLeft: 50.2 })] }));
+    expect(r2.ordersChanged).toBe(true);
+    expect(view.orders).toEqual([orders[1]]);
+    expect(view.orders[0]).toBe(orders[1]);
+  });
+
   it("merges env entries by id from a delta and replaces them all on a keyframe", () => {
     const plank: EnvSnap = { id: "gangplank", phase: 0, since: 181 };
     const view = viewAfter(makeKeyframe(10, { env: [plank, { id: "other", phase: 0, since: 0 }] }));
@@ -620,6 +909,38 @@ describe("makeMatchStart", () => {
   });
 });
 
+describe("testing/snapshots builders", () => {
+  it("produce wire data the shared schemas accept", () => {
+    const items = [
+      makeItemSnap(1, held(0)),
+      makeItemSnap(2, onStation(3), { def: "plate" }),
+      makeItemSnap(3, inside(2, 0), { state: "chopped", method: "fry", progress: 40, burn: 10 }),
+      makeItemSnap(4, floor(350, 450), { def: "dirty-stack", stack: { plates: 2, bowls: 1 } }),
+      makeItemSnap(5, flying(410, 275, 800, -400)),
+    ];
+    const keyframe = makeKeyframe(10, {
+      players: [makePlayerSnap(0, { vx: 10, vy: -20, dashT: 2, dashCd: 30 }), makePlayerSnap(1)],
+      items,
+      stations: [
+        makeStationSnap(1),
+        makeStationSnap(2, { onFire: true, progress: 50, plates: 2, bowls: 1 }),
+      ],
+      orders: [makeOrderSnap(1), makeOrderSnap(2, { recipeId: "fried-rice", timeLeft: 12.5 })],
+      env: [{ id: "gangplank", phase: 1, since: 5 }],
+    });
+    const delta = makeDelta(13, { items, removedItems: [7] });
+    expect(SnapshotSchema.safeParse(keyframe).error).toBeUndefined();
+    expect(SnapshotSchema.safeParse(delta).error).toBeUndefined();
+    expect(SnapshotSchema.safeParse(makeKeyframe(0)).error).toBeUndefined();
+    expect(SnapshotSchema.safeParse(makeDelta(3)).error).toBeUndefined();
+    for (const playerCount of [2, 3, 4] as const) {
+      const start = makeMatchStart({ playerCount, stations: makeStations() });
+      expect(MatchStartSchema.safeParse(start).error).toBeUndefined();
+    }
+    expect(MatchStartSchema.safeParse(makeMatchStart({ keyframe })).error).toBeUndefined();
+  });
+});
+
 // ---------------------------------------------------------------- randomised against a reference model
 
 function mulberry32(seed: number): () => number {
@@ -642,12 +963,17 @@ type Where =
 interface ServerItem {
   id: number;
   def: string;
+  state: IngredientState | undefined;
+  method: CookingMethod | undefined;
   progress: number;
   burn: number;
+  stack: { plates: number; bowls: number } | undefined;
   where: Where;
 }
 
 const STATION_COUNT = 12;
+const STATES: readonly IngredientState[] = ["raw", "chopped", "cooked", "burnt"];
+const METHODS: readonly CookingMethod[] = ["boil", "fry", "grill", "steam"];
 
 /** A tiny authoritative "server": a consistent world, mutated at random, serialised like contracts §4.2. */
 class FakeServer {
@@ -656,6 +982,7 @@ class FakeServer {
   combo = 1;
   timeLeft = 240;
   nextId = 1;
+  nextOrderId = 1;
   readonly items = new Map<number, ServerItem>();
   readonly contents = new Map<number, number[]>();
   readonly players = new Map<number, PlayerSnap>();
@@ -725,17 +1052,21 @@ class FakeServer {
       );
     }
     item.where = where;
-    if (where.t === "in")
+    if (where.t === "in") {
       this.contents.set(where.item, [...(this.contents.get(where.item) ?? []), item.id]);
+    }
   }
 
   create(): void {
     const id = this.nextId++;
     const item: ServerItem = {
       id,
-      def: this.pick(["tomato", "plate", "pot", "rice"]) ?? "tomato",
+      def: this.pick(["tomato", "plate", "pot", "rice", "dirty-stack"]) ?? "tomato",
+      state: undefined,
+      method: undefined,
       progress: 0,
       burn: 0,
+      stack: undefined,
       where: { t: "floor", x: 50, y: 50 },
     };
     const where = this.randomWhere(id);
@@ -757,8 +1088,9 @@ class FakeServer {
   }
 
   mutate(): void {
-    const op = this.int(12);
+    const op = this.int(13);
     const anyItem = this.pick([...this.items.keys()]);
+    const item = anyItem === undefined ? undefined : this.items.get(anyItem);
     switch (op) {
       case 0:
       case 1:
@@ -769,40 +1101,45 @@ class FakeServer {
         break;
       case 3:
       case 4:
-      case 5: {
-        const item = anyItem === undefined ? undefined : this.items.get(anyItem);
+      case 5:
         if (item !== undefined) this.place(item, this.randomWhere(item.id));
         break;
-      }
-      case 6: {
-        const item = anyItem === undefined ? undefined : this.items.get(anyItem);
+      case 6:
         if (item !== undefined) {
           item.progress = this.int(3) === 0 ? 0 : this.int(101);
           item.burn = this.int(4) === 0 ? this.int(101) : 0;
         }
         break;
-      }
-      case 7: {
+      case 7:
+        // Sets or clears state, method and the dirty-stack counts.
+        if (item !== undefined) {
+          item.state = this.int(3) === 0 ? undefined : this.pick(STATES);
+          item.method = this.int(2) === 0 ? undefined : this.pick(METHODS);
+          item.stack = this.int(2) === 0 ? undefined : { plates: this.int(4), bowls: this.int(4) };
+        }
+        break;
+      case 8: {
         const absent = [0, 1, 2, 3].filter((s) => !this.players.has(s));
         const joining = this.pick(absent);
         if (this.int(2) === 0 && joining !== undefined) {
           this.players.set(joining, makePlayerSnap(joining));
-          const sorted = [...this.players.values()].sort((a, b) => a.slot - b.slot);
+          const bySlot = [...this.players.values()].sort((a, b) => a.slot - b.slot);
           this.players.clear();
-          for (const p of sorted) this.players.set(p.slot, p);
+          for (const p of bySlot) this.players.set(p.slot, p);
         } else if (this.players.size > 1) {
           const leaving = this.pick([...this.players.keys()]);
           if (leaving !== undefined) {
             this.players.delete(leaving);
-            for (const item of this.items.values()) {
-              if (item.where.t === "held" && item.where.slot === leaving)
-                this.place(item, { t: "floor", x: 250, y: 250 });
+            for (const it of this.items.values()) {
+              if (it.where.t === "held" && it.where.slot === leaving) {
+                this.place(it, { t: "floor", x: 250, y: 250 });
+              }
             }
           }
         }
         break;
       }
-      case 8: {
+      case 9: {
         const id = 1 + this.int(STATION_COUNT);
         const s: StationSnap = { id };
         if (this.int(3) === 0) s.onFire = true;
@@ -812,14 +1149,23 @@ class FakeServer {
         this.stations.set(id, s);
         break;
       }
-      case 9:
+      case 10:
+        // Orders are only added or removed: an order never changes in place on the server (its
+        // recipe, duration and deadline are fixed), and its timeLeft is only sent when the id list
+        // changes (contracts §4.2). Its timeLeft does count down in advance().
         if (this.int(2) === 0 || this.orders.length === 0) {
-          this.orders = [...this.orders, makeOrderSnap(this.nextId++, { timeLeft: 60 })];
+          const recipeId = this.pick(["banh-mi", "fried-rice"]) ?? "banh-mi";
+          const duration = 40 + this.int(40);
+          this.orders = [
+            ...this.orders,
+            makeOrderSnap(this.nextOrderId++, { recipeId, duration, timeLeft: duration }),
+          ];
         } else {
-          this.orders = this.orders.slice(1);
+          const gone = this.int(this.orders.length);
+          this.orders = this.orders.filter((_, i) => i !== gone);
         }
         break;
-      case 10:
+      case 11:
         this.env.set("gangplank", { id: "gangplank", phase: this.int(2), since: this.tick });
         break;
       default:
@@ -829,20 +1175,25 @@ class FakeServer {
     }
   }
 
-  /** Advances the world by one snapshot period: players move, flying items move. */
-  advance(): void {
-    this.tick += 3;
-    this.timeLeft = Math.max(0, Math.round((this.timeLeft - 0.05) * 10) / 10);
+  /** Advances the world by `ticks`: players move, flying items move, the clocks run. */
+  advance(ticks: number): void {
+    this.tick += ticks;
+    const seconds = ticks / 60;
+    const round1 = (s: number) => Math.max(0, Math.round(s * 10) / 10);
+    this.timeLeft = round1(this.timeLeft - seconds);
+    this.orders = this.orders.map((o) => ({ ...o, timeLeft: round1(o.timeLeft - seconds) }));
     for (const [slot, p] of this.players) {
-      if (this.int(2) === 0)
+      if (this.int(2) === 0) {
         this.players.set(
           slot,
           makePlayerSnap(slot, { x: p.x + this.int(21) - 10, facing: this.int(256) }),
         );
+      }
     }
-    for (const item of this.items.values()) {
-      if (item.where.t === "fly")
-        item.where = { ...item.where, x: item.where.x + Math.round(item.where.dx / 20) };
+    for (const it of this.items.values()) {
+      if (it.where.t === "fly") {
+        it.where = { ...it.where, x: it.where.x + Math.round((it.where.dx * ticks) / 60) };
+      }
     }
   }
 
@@ -853,12 +1204,19 @@ class FakeServer {
         ? { t: "in", item: w.item, index: (this.contents.get(w.item) ?? []).indexOf(item.id) }
         : { ...w };
     const snap: ItemSnap = { id: item.id, def: item.def, loc };
+    if (item.state !== undefined) snap.state = item.state;
+    if (item.method !== undefined) snap.method = item.method;
     if (item.progress > 0) snap.progress = item.progress;
     if (item.burn > 0) snap.burn = item.burn;
+    if (item.stack !== undefined) snap.stack = { ...item.stack };
     return snap;
   }
 
-  emit(full: boolean): Snapshot {
+  /**
+   * A keyframe or a delta against the last commit. `commit: false` is a keyframe built outside the
+   * broadcast rhythm (a resync): it leaves the commit, and so the next delta, untouched.
+   */
+  emit(full: boolean, commit = true): Snapshot {
     const items: ItemSnap[] = [];
     for (const item of this.items.values()) {
       const snap = this.snapOf(item);
@@ -884,15 +1242,18 @@ class FakeServer {
     if (full || orderIds !== this.committedOrders) s.orders = this.orders.map((o) => ({ ...o }));
     if (full || envText !== this.committedEnv)
       s.env = [...this.env.values()].map((e) => ({ ...e }));
-    // commit
-    this.committedItems.clear();
-    for (const item of this.items.values())
-      this.committedItems.set(item.id, JSON.stringify(this.snapOf(item)));
-    this.committedStations.clear();
-    for (const st of this.stations.values()) this.committedStations.set(st.id, JSON.stringify(st));
-    this.committedOrders = orderIds;
-    this.committedEnv = envText;
-    this.removed = [];
+    if (commit) {
+      this.committedItems.clear();
+      for (const item of this.items.values()) {
+        this.committedItems.set(item.id, JSON.stringify(this.snapOf(item)));
+      }
+      this.committedStations.clear();
+      for (const st of this.stations.values())
+        this.committedStations.set(st.id, JSON.stringify(st));
+      this.committedOrders = orderIds;
+      this.committedEnv = envText;
+      this.removed = [];
+    }
     return s;
   }
 }
@@ -928,12 +1289,15 @@ function expectedPlayerView(p: PlayerSnap): PlayerView {
   };
 }
 
-function expectedStationView(base: StationView, s: StationSnap | undefined): StationView {
+const STATIONS = makeStations(STATION_COUNT);
+
+function expectedStationView(id: number, s: StationSnap | undefined): StationView {
+  const base = STATIONS[id - 1];
   return {
-    id: base.id,
-    type: base.type,
-    x: base.x,
-    y: base.y,
+    id,
+    type: base?.type ?? "",
+    x: base?.x ?? 0,
+    y: base?.y ?? 0,
     onFire: s?.onFire ?? false,
     progress: s?.progress ?? 0,
     plates: s?.plates ?? 0,
@@ -943,106 +1307,229 @@ function expectedStationView(base: StationView, s: StationSnap | undefined): Sta
 
 const sorted = (list: Iterable<number>): number[] => [...list].sort((a, b) => a - b);
 
+interface Before {
+  first: boolean;
+  items: Map<number, ItemView>;
+  stations: Map<number, StationView>;
+  orders: readonly OrderView[];
+}
+
+function capture(view: EntityView): Before {
+  return {
+    first: !view.hasKeyframe,
+    items: new Map(view.items),
+    stations: new Map(view.stations),
+    orders: view.orders,
+  };
+}
+
+/** The reported changes are exactly the difference between the view before and after. */
+function expectChangesReported(
+  view: EntityView,
+  r: ApplyResult,
+  before: Before,
+  s: Snapshot,
+): void {
+  const added: number[] = [];
+  const changed: number[] = [];
+  const listed = new Set((s.items ?? []).map((i) => i.id));
+  for (const [id, item] of view.items) {
+    const old = before.items.get(id);
+    if (old === undefined) added.push(id);
+    else if (JSON.stringify(old) !== JSON.stringify(item)) changed.push(id);
+    else expect(item).toBe(old); // unchanged data keeps its object
+    if (old !== undefined && !listed.has(id)) expect(item).toBe(old);
+  }
+  const removed = [...before.items.keys()].filter((id) => !view.items.has(id));
+  expect(sorted(r.itemsAdded)).toEqual(sorted(added));
+  expect(sorted(r.itemsChanged)).toEqual(sorted(changed));
+  expect(sorted(r.itemsRemoved)).toEqual(sorted(removed));
+  const stationsChanged: number[] = [];
+  for (const [id, st] of view.stations) {
+    const old = before.stations.get(id);
+    if (JSON.stringify(old) !== JSON.stringify(st)) stationsChanged.push(id);
+    else expect(st).toBe(old);
+  }
+  expect(sorted(r.stationsChanged)).toEqual(stationsChanged);
+  const key = (list: readonly OrderView[]) =>
+    list.map((o) => `${o.id}:${o.recipeId}:${o.duration}`).join(",");
+  expect(r.ordersChanged).toBe(before.first || key(before.orders) !== key(view.orders));
+  if (!r.ordersChanged) expect(view.orders).toBe(before.orders);
+}
+
+/** The view equals the server's world. */
+function expectEqualToServer(view: EntityView, server: FakeServer): void {
+  expect(view.tick).toBe(server.tick);
+  const expected = new Map([...server.items.values()].map((i) => [i.id, server.snapOf(i)]));
+  expect(sorted(view.items.keys())).toEqual(sorted(expected.keys()));
+  for (const [id, snap] of expected) {
+    expect(view.items.get(id)).toEqual(expectedItemView(snap));
+    expect(view.itemSnaps.get(id)).toEqual(snap);
+  }
+  for (let slot = 0; slot < 4; slot++) {
+    const holder = [...server.items.values()].find(
+      (i) => i.where.t === "held" && i.where.slot === slot,
+    );
+    expect(view.heldBy(slot)?.id ?? null).toBe(holder?.id ?? null);
+  }
+  for (let id = 1; id <= STATION_COUNT; id++) {
+    const on = [...server.items.values()].find((i) => i.where.t === "station" && i.where.id === id);
+    expect(view.onStation(id)?.id ?? null).toBe(on?.id ?? null);
+  }
+  for (const id of server.items.keys()) {
+    expect(ids(view.contentsOf(id))).toEqual(server.contents.get(id) ?? []);
+  }
+  const where = (t: Where["t"]) =>
+    sorted([...server.items.values()].filter((i) => i.where.t === t).map((i) => i.id));
+  expect(sorted(ids(view.floorItems()))).toEqual(where("floor"));
+  expect(sorted(ids(view.flyingItems()))).toEqual(where("fly"));
+  expect([...view.players.values()]).toEqual([...server.players.values()].map(expectedPlayerView));
+  for (const p of server.players.values()) expect(view.ownSnap(p.slot)).toEqual(p);
+  for (const [id, st] of view.stations) {
+    expect(st).toEqual(expectedStationView(id, server.stations.get(id)));
+  }
+  expect(view.orders.map((o) => [o.id, o.recipeId, o.duration])).toEqual(
+    server.orders.map((o) => [o.id, o.recipeId, o.duration]),
+  );
+  expect([...view.env.values()]).toEqual([...server.env.values()]);
+  expect([view.timeLeft, view.score, view.combo]).toEqual([
+    server.timeLeft,
+    server.score,
+    server.combo,
+  ]);
+}
+
+/**
+ * The view agrees with itself: every item is where its indexes say, no hand or station holds two
+ * items, every container exists and containment has no cycle. A view that reports itself
+ * consistent must always pass this, even when it is stale.
+ */
+function expectSelfConsistent(view: EntityView): void {
+  for (const item of view.items.values()) {
+    const loc = item.loc;
+    if (loc.t === "held") {
+      expect(view.players.has(loc.slot)).toBe(true);
+      expect(view.heldBy(loc.slot)).toBe(item);
+    } else if (loc.t === "station") {
+      expect(view.stations.has(loc.id)).toBe(true);
+      expect(view.onStation(loc.id)).toBe(item);
+    } else if (loc.t === "in") {
+      expect(view.items.has(loc.item)).toBe(true);
+      expect(view.contentsOf(loc.item)).toContain(item);
+      let current: ItemView | undefined = item;
+      for (let steps = 0; current?.loc.t === "in"; steps++) {
+        expect(steps).toBeLessThanOrEqual(view.items.size);
+        current = view.items.get(current.loc.item);
+        expect(current).not.toBe(item);
+      }
+    } else if (loc.t === "floor") {
+      expect(view.floorItems()).toContain(item);
+    } else {
+      expect(view.flyingItems()).toContain(item);
+    }
+    for (const c of view.contentsOf(item.id)) {
+      expect(view.items.get(c.id)).toBe(c);
+      expect(c.loc).toMatchObject({ t: "in", item: item.id });
+    }
+  }
+  for (const f of view.floorItems()) expect(view.items.get(f.id)).toBe(f);
+  for (const f of view.flyingItems()) expect(view.items.get(f.id)).toBe(f);
+}
+
 describe("EntityView against a reference model", () => {
-  it.each([1, 7, 42, 2024])(
+  const coverage = {
+    removedItems: 0,
+    resyncs: 0,
+    resyncsAfterInconsistency: 0,
+    drops: 0,
+    inconsistent: 0,
+    stale: 0,
+    stacks: 0,
+    keyframeWithoutOrderChange: 0,
+  };
+
+  it.each([1, 7, 42, 2024, 9001])(
     "matches the server world over 400 random snapshots (seed %i)",
     (seed) => {
       const rnd = mulberry32(seed);
       const server = new FakeServer(rnd);
-      const view = new EntityView(makeStations(STATION_COUNT));
+      const view = new EntityView(STATIONS);
       const sent: Snapshot[] = [];
-      let previous = new Map<number, ItemView>();
-      let previousStations = new Map<number, StationView>();
+      let diverged = false; // a delta was dropped and no keyframe has arrived since
+      let wasInconsistent = false;
+
+      const applyChecked = (s: Snapshot): ApplyResult => {
+        const before = capture(view);
+        const r = view.apply(s);
+        expect(r.applied).toBe(true);
+        expect(r.newlyInconsistent).toBe(r.inconsistent !== null && !wasInconsistent);
+        wasInconsistent = r.inconsistent !== null;
+        if (s.full) diverged = false;
+        expectChangesReported(view, r, before, s);
+        if (!diverged) {
+          expect(r.inconsistent).toBeNull();
+          expectEqualToServer(view, server);
+        } else if (r.inconsistent === null) {
+          expectSelfConsistent(view);
+        } else {
+          coverage.inconsistent++;
+        }
+        if (s.full && !r.ordersChanged) coverage.keyframeWithoutOrderChange++;
+        return r;
+      };
 
       for (let step = 0; step < 400; step++) {
         const mutations = Math.floor(rnd() * 4);
         for (let m = 0; m < mutations; m++) server.mutate();
-        server.advance();
+        server.advance(3);
         const full = step === 0 || step % 25 === 0 || rnd() < 0.02;
         const s = server.emit(full);
 
-        // Now and then a stale copy of an earlier snapshot turns up first: it must be ignored.
+        // A delta is lost (corruption): the store must report it or stay self-consistent.
+        if (!full && rnd() < 0.05) {
+          diverged = true;
+          coverage.drops++;
+          continue;
+        }
+
+        // Now and then a stale copy of an earlier delta turns up first: it must be ignored.
         const stale =
           sent.length > 0 && rnd() < 0.1 ? sent[Math.floor(rnd() * sent.length)] : undefined;
         if (stale !== undefined && !stale.full) {
+          const before = capture(view);
           const r = view.apply(stale);
-          expect(r.applied).toBe(false);
-          expect(r.inconsistent).toBeNull();
+          expect(r).toMatchObject({ applied: false, inconsistent: null, newlyInconsistent: false });
+          expect(view.items).toEqual(before.items);
+          coverage.stale++;
         }
         sent.push(s);
         if (sent.length > 20) sent.shift();
 
-        const r = view.apply(s);
-        expect(r.applied).toBe(true);
-        expect(r.inconsistent).toBeNull();
-        expect(view.tick).toBe(server.tick);
+        if ((s.removedItems?.length ?? 0) > 0) coverage.removedItems++;
+        if ((s.items ?? []).some((i) => i.stack !== undefined)) coverage.stacks++;
+        const r = applyChecked(s);
 
-        // Items: the table, each view, each raw snap, and what was reported.
-        const expected = new Map([...server.items.values()].map((i) => [i.id, server.snapOf(i)]));
-        expect(sorted(view.items.keys())).toEqual(sorted(expected.keys()));
-        const inDelta = new Set((s.items ?? []).map((i) => i.id));
-        const added: number[] = [];
-        const changed: number[] = [];
-        for (const [id, snap] of expected) {
-          const item = view.items.get(id);
-          expect(item).toEqual(expectedItemView(snap));
-          expect(view.itemSnaps.get(id)).toEqual(snap);
-          const before = previous.get(id);
-          if (before === undefined) added.push(id);
-          else if (JSON.stringify(before) !== JSON.stringify(item)) changed.push(id);
-          else expect(item).toBe(before);
-          if (!inDelta.has(id)) expect(item).toBe(before);
+        // A resync: when the runtime would ask (newly inconsistent), and at random. The keyframe is
+        // built outside the commit rhythm, at this tick or a tick later after more changes, and the
+        // next delta is still computed against the last commit.
+        if (r.newlyInconsistent || rnd() < 0.04) {
+          if (rnd() < 0.5) {
+            server.mutate();
+            server.advance(1);
+          }
+          if (r.newlyInconsistent) coverage.resyncsAfterInconsistency++;
+          coverage.resyncs++;
+          const k = server.emit(true, false);
+          expect(applyChecked(k).inconsistent).toBeNull();
         }
-        expect(sorted(r.itemsAdded)).toEqual(sorted(added));
-        expect(sorted(r.itemsChanged)).toEqual(sorted(changed));
-        expect(sorted(r.itemsRemoved)).toEqual(
-          sorted([...previous.keys()].filter((id) => !expected.has(id))),
-        );
-
-        // Indexes.
-        for (let slot = 0; slot < 4; slot++) {
-          const holder = [...server.items.values()].find(
-            (i) => i.where.t === "held" && i.where.slot === slot,
-          );
-          expect(view.heldBy(slot)?.id ?? null).toBe(holder?.id ?? null);
-        }
-        for (let id = 1; id <= STATION_COUNT; id++) {
-          const on = [...server.items.values()].find(
-            (i) => i.where.t === "station" && i.where.id === id,
-          );
-          expect(view.onStation(id)?.id ?? null).toBe(on?.id ?? null);
-        }
-        for (const id of server.items.keys()) {
-          expect(ids(view.contentsOf(id))).toEqual(server.contents.get(id) ?? []);
-        }
-        const where = (t: Where["t"]) =>
-          sorted([...server.items.values()].filter((i) => i.where.t === t).map((i) => i.id));
-        expect(sorted(ids(view.floorItems()))).toEqual(where("floor"));
-        expect(sorted(ids(view.flyingItems()))).toEqual(where("fly"));
-
-        // Players, stations, orders, env, HUD.
-        expect([...view.players.values()]).toEqual(
-          [...server.players.values()].map(expectedPlayerView),
-        );
-        for (const p of server.players.values()) expect(view.ownSnap(p.slot)).toEqual(p);
-        const stationsChanged: number[] = [];
-        for (const [id, st] of view.stations) {
-          const base = previousStations.get(id) ?? st;
-          expect(st).toEqual(expectedStationView(base, server.stations.get(id)));
-          if (previousStations.size > 0 && JSON.stringify(base) !== JSON.stringify(st))
-            stationsChanged.push(id);
-          else if (previousStations.size > 0) expect(st).toBe(base);
-        }
-        if (previousStations.size > 0) expect(sorted(r.stationsChanged)).toEqual(stationsChanged);
-        expect(view.orders.map((o) => o.id)).toEqual(server.orders.map((o) => o.id));
-        expect([...view.env.values()]).toEqual([...server.env.values()]);
-        expect(view.score).toBe(server.score);
-        expect(view.combo).toBe(server.combo);
-
-        previous = new Map(view.items);
-        previousStations = new Map(view.stations);
       }
     },
     20_000,
   );
+
+  it("covered removals, losses, resyncs, inconsistencies, stale copies, stacks and same-order keyframes", () => {
+    for (const [name, count] of Object.entries(coverage)) {
+      expect(count, name).toBeGreaterThan(0);
+    }
+  });
 });
