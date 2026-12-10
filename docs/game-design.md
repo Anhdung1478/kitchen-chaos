@@ -32,7 +32,7 @@ All chefs have exactly the same abilities. There are no roles; the team decides 
 | Throw | Q | Throws a single ingredient forward. |
 | Settings | Escape | Opens the settings overlay. **The online match keeps running.** |
 
-All keys can be rebound in Settings. Bindings are saved per account. While a match is on, the game blocks browser defaults for these keys (scrolling with Space and the arrows, for example).
+All keys can be rebound in Settings, with up to two keys per action (moving uses WASD and the arrows by default). Bindings are saved per account. While a match is on, the game blocks browser defaults for these keys (scrolling with Space and the arrows, for example).
 
 ### Movement numbers
 - Tile size is 1 world unit. A chef is a circle with radius 0.35.
@@ -72,7 +72,7 @@ Each ingredient has a **state** — `raw`, `chopped`, `cooked` or `burnt` — an
 - **Burning:** once everything on the heat is cooked, a burn timer starts. After **4 s** the warning starts: the progress ring flashes red, a "!" icon pops up and a warning beep plays. After **8 s** the contents become `burnt`. Burnt food can't go on a plate or bowl; it must go in the trash.
 - **Several ingredients in one pot or steamer:** each one cooks on its own clock. The burn timer runs only while **everything** inside is cooked, and adding a raw ingredient stops and resets it. Cooked ingredients waiting for the others don't overcook.
 - Cookware can be poured out only when everything in it is cooked. If anything in it is burnt, the whole lot is burnt and must be emptied into the trash.
-- Every state has a distinct look: raw is whole, chopped is in pieces, cooked is browned or softened, and burnt is charred black with smoke.
+- Every state has a distinct look: raw is whole, chopped is in pieces, cooked is browned or softened, and burnt is charred black with smoke. **Every** ingredient has a burnt look, even one that is never cooked (cucumber, rice paper), because fire burns anything on a burning station.
 
 ## 4. Stations
 
@@ -112,15 +112,16 @@ Cookware (pot, pan, steamer) is an item. It can be picked up, carried to a plate
 
 ## 5. Interactions (E)
 
-The server resolves every interaction. The rules, in order of precedence:
+The server resolves every interaction. The rules, in order of precedence (the exact table, with every reject reason, is `docs/plans/contracts.md` §5.4):
 
 | Holding | Target | Result |
 |---|---|---|
-| nothing | crate | Get a raw ingredient. |
-| nothing | station or floor with an item | Pick the item up. |
+| nothing | station or floor with an item (including an item lying on top of a crate) | Pick the item up. An item on a crate is picked up before the crate gives anything. |
+| nothing | empty crate | Get a raw ingredient. |
 | nothing | plate or bowl stack | Take one clean container. |
 | nothing | dirty return | Pick up the whole dirty stack. |
 | dirty stack | sink | Put all of it in the sink. |
+| dirty stack | dirty return with dishes | Add those dishes to the held stack. |
 | any item | empty counter | Put it down. |
 | ingredient | empty board or grill | Put it down, if that station can process it. |
 | cookware | empty stove | Put it on the heat. |
@@ -128,9 +129,12 @@ The server resolves every interaction. The rules, in order of precedence:
 | ingredient | plate or bowl | Add it, if the result is still part of a recipe this level can serve. |
 | cookware with cooked food | plate or bowl | Move all the contents in, if the result is still a valid partial recipe. |
 | plate or bowl | cookware with cooked food | Same, in the other direction. |
+| plate or bowl | ingredient on a counter or board | Scoop the ingredient onto it, with the same check as adding it. |
 | plate or bowl with a dish | serving window | Serve (see §7). |
 | anything | trash | Ingredient is destroyed; containers and cookware are emptied. |
 | anything | empty floor in front | Dropped on the floor. |
+
+**Space** (hold) chops at a board and washes at the sink only with **empty hands**, and only one chef works a station in a given tick. Holding the extinguisher, Space sprays.
 
 "Still part of a recipe" means the plate's contents, as a multiset of (ingredient, state, method), fit inside some recipe that is on this level's menu and uses that container. This stops pointless combinations and tells players what fits.
 
@@ -159,6 +163,8 @@ Example sequences:
 - **Bánh mì:** grill the bread · chop the pork, then grill it · chop the cucumber · chop the carrot · put all four on a plate · serve.
 - **Curry rice:** boil rice in one pot · chop the chicken, potato and carrot, then boil them with a curry block in a second pot (4 items fill it) · empty both pots onto a plate · serve.
 
+Dish names on screen: the English UI uses the names in the table above (Phở bò and Bánh mì keep their Vietnamese names); the Vietnamese UI uses Phở bò, Bánh mì, Cơm chiên, Mì ramen, Gỏi cuốn and Cơm cà ri. There are no subtitles.
+
 A dish's icon is its finished 3D model rendered to a small image, plus 2D ingredient icons in the order card.
 
 Adding a recipe later only needs new data and, for new ingredients, a model generator. No engine changes.
@@ -185,9 +191,9 @@ The **level** defines one profile per player count (2, 3 and 4), and the match l
 | `maxActiveOrders` | Most orders open at once. |
 | `recipeWeights` | Chance of each dish on the menu. More players shift weight to harder dishes. |
 | `deadlineMultiplier` | Scales every order's deadline. |
-| `starThresholds` | Scores for 1, 2 and 3 stars. |
+| `starThresholds` | Scores for 1, 2 and 3 stars: whole numbers, strictly rising. |
 | `plateCount` / `bowlCount` | Clean containers at the start. |
-| `extraStations` | Tile overrides for this player count: a listed tile becomes a different station (for example an island counter becomes a third chopping board at 3+ players). |
+| `extraStations` | Tile overrides for this player count: a listed tile becomes a different station (for example an island counter becomes a third chopping board at 3+ players). Overrides only ever replace a plain counter, so every other station keeps its place and id at every player count. |
 
 Starter Kitchen example:
 
@@ -202,7 +208,9 @@ Starter Kitchen example:
 
 ## 9. Levels
 
-A level is data: an ASCII grid (legend in §4, with crate letters mapped per level), the menu, match duration, profiles, extra stations and environment mechanics. A content test checks that every dish on a level's menu can actually be made with that level's crates and stations.
+A level is data: an ASCII grid (legend in §4, with crate letters mapped per level), the menu, match duration, profiles, extra stations and environment mechanics. A content test checks that every dish on a level's menu can actually be made with that level's crates and stations, and that every station other than a plain counter can be reached by a chef. The plain counters in the grid corners that no chef can face are decorative: they start empty and are never the target of an override.
+
+**Spawns** follow player order, not room slot: the players, sorted by slot, take spawns `1`, `2`, `3`, `4` in that order. So with two players in slots 0 and 2 they still start on spawns 1 and 2.
 
 ### Level 1 — The Starter Kitchen (14 × 10, 4 min)
 A roomy kitchen that teaches the basics. Menu: **Bánh mì**, **Fried rice**.
@@ -219,7 +227,7 @@ Crates: `b` bread, `k` pork, `u` cucumber, `c` carrot, `r` rice, `e` egg, `o` on
 #CPCKCDCXCCCC#
 ##############
 ```
-A walking loop around a central counter island. Prep is on the left, cooking on the right, and the serving window is at the top.
+A walking loop around a central counter island. Prep is on the left, cooking on the right, and the serving window is at the top. The level ships with both dishes from the start.
 
 ### Level 2 — Night Market (16 × 11, 4.5 min)
 Street-food stalls with one-tile aisles. Players get in each other's way, share stations and fight for counter space. Menu: **Phở bò**, **Bánh mì**, **Fresh spring rolls**.
@@ -254,7 +262,9 @@ Crates: `n` soup bones, `g` wheat noodles, `e` egg, `h` chicken, `r` rice, `t` p
 #CvCCCCC~CUMCXCC#
 #################
 ```
-**Mechanic — gangplank:** the `=` tile is walkable for 10 s, then retracts for 8 s, then repeats (and it starts extended). A chef standing on it when it retracts is pushed to the nearest deck tile. Anything lying on it falls in the water: ingredients are lost, and equipment returns to its home station. Spawns put players on both decks: 1 and 3 on the left, 2 and 4 on the right.
+**Mechanic — gangplank:** the `=` tile is walkable for 10 s, then retracts for 8 s, then repeats (and it starts extended). A chef standing on it when it retracts is pushed to the nearest deck tile. Anything lying on it falls in the water: ingredients are lost, and equipment returns to its home station. Spawns put players on both decks: 1 and 3 on the left, 2 and 4 on the right, so with players assigned in player order (see above) both decks are manned at every player count.
+
+**Crossing between decks.** The decks are the walkable areas with the gangplank counted as water. A counter with floor of two manned decks on either side passes any item. A throw along a row or column, over at most 5 tiles (the throw range) of water or gangplank, passes ingredients only. Cookware and containers (plates, bowls, the dirty stack) cross only on counters. The dirty return and the sink are on the same deck, or linked by such a counter, so plates can always come back to be washed.
 
 ## 10. Chefs
 
@@ -305,11 +315,11 @@ Background music is a light, generated loop that speeds up in the last 30 s. Vol
 
 ## 13. Screens
 
-- **Authentication:** Login and Register with errors shown inline.
+- **Authentication:** Login and Register with errors shown inline. If the server can't be reached, a "can't reach the server" screen with Retry is shown instead of the login form.
 - **Main menu:** Play (create or join a room), Profile, Match history, How to play, Settings, Logout.
 - **Lobby:** room code with a copy button, 4 slots (name, chef preview, ready, host crown), the map picker (host only) with that map's difficulty for the current player count, and the Start button (host; enabled when at least 2 players are in and all are ready).
 - **HUD:** orders across the top, then score with combo, the timer, a connection badge, name tags over chefs and progress rings over stations.
-- **Results:** team score, stars, completed and failed orders, tips, a personal-best badge, Play again (host) and Back to lobby.
+- **Results:** team score, stars, completed and failed orders, tips, a personal-best badge, and for the host Play again and Back to lobby. Other players see "Waiting for host" and a Leave room button.
 - **Profile:** username, display name, chef, total matches, best score and stars per level, recent matches.
 - **Settings:** volumes, graphics quality, key bindings, fullscreen, language (English or Tiếng Việt).
 

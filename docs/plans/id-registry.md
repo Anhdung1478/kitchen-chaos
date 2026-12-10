@@ -25,6 +25,17 @@ The one list of identifiers every package and plan uses. Use these exact strings
 ## Recipes
 `banh-mi`, `fried-rice`, `pho-bo`, `spring-rolls`, `ramen`, `curry-rice`
 
+Display names (`recipe.<id>`), per language (ruling; no subtitles):
+
+| Id | English UI | Vietnamese UI |
+|---|---|---|
+| `pho-bo` | Phở bò | Phở bò |
+| `banh-mi` | Bánh mì | Bánh mì |
+| `fried-rice` | Fried rice | Cơm chiên |
+| `ramen` | Ramen | Mì ramen |
+| `spring-rolls` | Fresh spring rolls | Gỏi cuốn |
+| `curry-rice` | Curry rice | Cơm cà ri |
+
 ## Levels
 `starter-kitchen`, `night-market`, `floating-restaurant`, and `test-kitchen` (test mode only)
 
@@ -39,8 +50,8 @@ The one list of identifiers every package and plan uses. Use these exact strings
 | Key | Meaning |
 |---|---|
 | `chef:<chefId>` | A chef preset. |
-| `ingredient:<id>:<state>` | An ingredient in a state. |
-| `ingredient:<id>:cooked:<method>` | Optional more specific cooked look (for example `ingredient:egg:cooked:fry`). Lookup tries this first, then falls back to `ingredient:<id>:cooked`. |
+| `ingredient:<id>:<state>` | An ingredient in a state. Every ingredient has a `burnt` look, also ones that are never cooked (fire burns anything on a burning station). |
+| `ingredient:<id>:cooked:<method>`, `ingredient:<id>:burnt:<method>` | Optional more specific look (for example `ingredient:egg:cooked:fry`). Lookup tries this first, then falls back to the key without the method. The renderer draws `ingredient:egg:cooked:fry` and `ingredient:egg:cooked:boil`. |
 | `cookware:<id>` | `pot`, `pan`, `steamer`. |
 | `container:<id>` and `container:<id>:dirty` | `plate`, `bowl`. |
 | `item:extinguisher`, `item:dirty-stack` | Equipment. |
@@ -50,7 +61,14 @@ The one list of identifiers every package and plan uses. Use these exact strings
 | `env:<levelId>` | The decorative surroundings of a level. |
 
 ## i18n keys
-`ingredient.<id>`, `recipe.<id>`, `level.<id>`, `chef.<id>`, `station.<type>`, `method.<method>`, `state.<state>`, `error.<code>` (error codes from `network-protocol.md`).
+`ingredient.<id>`, `ingredient.<id>.cooked` (only `soup-bones` = Broth and `curry-block` = Curry sauce), `recipe.<id>`, `level.<id>`, `chef.<id>`, `station.<type>`, `cookware.<id>`, `container.<id>`, `item.extinguisher`, `item.dirty-stack`, `method.<method>`, `state.<state>`, `prompt.<InteractRule kind>` and `prompt.chop` / `prompt.wash` / `prompt.spray`, `reject.<RejectReason>`, `bindings.<KeyAction>`, `fieldError.<FieldErrorCode>` (plus `fieldError.username_taken`, `fieldError.email_taken`), `error.<code>` (every REST code in `API_ERROR_CODES` and socket code in `SOCKET_ERROR_CODES`, `contracts.md` §1.3–§1.4). The `nameKey` fields in content data use exactly these keys.
+
+## Protocol ids
+- Key actions (`KEY_ACTIONS` in `@kc/shared`): `moveUp`, `moveDown`, `moveLeft`, `moveRight`, `interact`, `prepare`, `dash`, `throw`, `settings`.
+- REST error codes: `validation`, `username_taken`, `email_taken`, `invalid_credentials`, `too_many_attempts`, `unauthorized`, `forbidden_origin`, `payload_too_large`, `not_found`, `internal_error`.
+- Field error codes: `required`, `invalid`, `too_short`, `too_long`, `invalid_chars`, `invalid_format`, `same_as_username`, `too_common` (and `username_taken`, `email_taken` in `fields`).
+- Socket events, server → client: `room:state`, `room:closed`, `room:none`, `session:replaced`, `session:expired`, `match:start`, `match:snap`, `match:events`, `match:end`, `match:saved`. `room:closed` reason: `idle`.
+- Languages `en`, `vi`; graphics qualities `low`, `medium`, `high`.
 
 ## Code conventions
 - ES modules, TypeScript `strict` with `noUncheckedIndexedAccess`, named exports only (no default exports, except where a tool requires one, such as a config file).

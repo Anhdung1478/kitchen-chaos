@@ -79,7 +79,9 @@ model PlayerSettings {
   audio       Json     @default("{\"master\":0.8,\"music\":0.6,\"sfx\":0.9}")
   /// { quality: "low" | "medium" | "high" }
   graphics    Json     @default("{\"quality\":\"medium\"}")
-  /// { moveUp: "KeyW", ..., interact: "KeyE", ... }. Empty = defaults.
+  /// Sparse map from key action to one or two KeyboardEvent.code values,
+  /// e.g. { "moveUp": ["KeyI", "ArrowUp"], "interact": ["KeyF"] }. A missing action uses its defaults; {} = all defaults.
+  /// Actions: moveUp, moveDown, moveLeft, moveRight, interact, prepare, dash, throw, settings. Validated by SettingsDtoSchema.
   keyBindings Json     @default("{}")
   /// "en" | "vi"
   language    String   @default("en") @db.VarChar(5)

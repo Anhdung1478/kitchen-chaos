@@ -1,20 +1,32 @@
 # Kitchen Chaos Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
-
 **Goal:** Build a complete, playable, online 3D co-op cooking game for 2–4 authenticated players, with 6 recipes, 3 levels, persistent progress and a deployable server.
 
 **Architecture:** A pnpm monorepo. A pure, deterministic simulation (`game-core`) runs on an authoritative Node server at 60 Hz. Browsers send one input per tick and receive snapshots at 20 Hz over Socket.IO, predict their own movement with the same code at the same fixed step, and render with React Three Fiber using procedural Three.js models. Accounts and finished match results are stored in PostgreSQL through Prisma.
 
-**Tech Stack:** TypeScript, React, Vite, Three.js, React Three Fiber, Zustand, Node.js, Express, Socket.IO, PostgreSQL, Prisma, Argon2id (`@node-rs/argon2`), zod, Vitest, Playwright, Docker Compose, ESLint, Prettier.
+**Tech Stack:** TypeScript 6.0.3, React, Vite, Three.js, React Three Fiber, Zustand, Node.js, Express, Socket.IO, PostgreSQL, Prisma, Argon2id (`@node-rs/argon2`), zod, Vitest, Playwright, Docker Compose, ESLint, Prettier.
 
-**Spec:** [`game-design.md`](game-design.md), [`architecture.md`](architecture.md), [`database-schema.md`](database-schema.md), [`network-protocol.md`](network-protocol.md). These four documents are the specification. This plan says in what order to build them.
+**Spec:** [`game-design.md`](game-design.md), [`architecture.md`](architecture.md), [`database-schema.md`](database-schema.md), [`network-protocol.md`](network-protocol.md). These four documents are the specification. Cross-package names, types and shared rules are in [`plans/contracts.md`](plans/contracts.md), which wins where a spec document is less exact; shared ids are in [`plans/id-registry.md`](plans/id-registry.md).
 
-**How this plan is used:** this is the master plan. It is too large for one step-by-step document, so each milestone gets its own detailed plan (`docs/plans/mN-<name>.md`, with test-first steps and code) written at the start of that milestone from the task list below. The task lists, file paths and interface names here are binding for those plans.
+**How this plan is used:** this is the master plan. After the foundation (Milestone 1, `plans/m1-foundation.md`), the work runs as parallel **tracks**, each with its own plan in `docs/plans/` and its own set of paths (see `plans/README.md`):
+
+| Track | Plan | Owns |
+|---|---|---|
+| Content | `plans/track-content.md` | `packages/game-content/**` |
+| Simulation | `plans/track-core.md` | `packages/game-core/**` |
+| Renderer | `plans/track-renderer.md` | `packages/game-renderer/**` |
+| Server | `plans/track-server.md` | `apps/server/**`, `tests/integration/**`, `packages/shared/src/**` |
+| Web client | `plans/track-web.md` | `apps/web/**` except `apps/web/src/audio/**` |
+| Audio | `plans/track-audio.md` | `apps/web/src/audio/**` |
+
+Each track task names the master-plan tasks below that it serves (its `**Milestone:**` line). The task lists below say **what** each milestone must deliver and which track tasks deliver it; the files, interfaces and tests are in the track plans, which win over this summary. The milestones are **integration points**, not phases: tracks run ahead as far as their dependencies allow, and a milestone is done when its "Done when" line is true. At each gate the orchestrator runs `pnpm check`, runs the gate's integration tasks, and pushes to `origin/main`.
+
+**Integration tasks** are the tasks marked *(gate)* below. They belong to no track: end-to-end specs in `tests/e2e/**` and `playwright.config.ts`, manual playtests, performance checks and the release work of Milestone 8. The orchestrator dispatches each one, with its text here as the brief, once the track tasks it depends on are done.
 
 ## Global Constraints
 
-- Node 24 or newer, pnpm 12, PostgreSQL 17. Dependency versions are the latest **stable** at install time and are pinned by `pnpm-lock.yaml`. Never install a pre-release, even when npm's `latest` tag points at one: check with `npm view <pkg> version` first. Prisma stays on 7.x (its `latest` tag was an 8.0 release candidate when this was written).
+- Node 24 or newer, pnpm 12, PostgreSQL 17, TypeScript 6.0.3 (typescript-eslint 8.75.0 does not support 7.x). Dependency versions are the latest **stable** at install time and are pinned by `pnpm-lock.yaml`. Never install a pre-release, even when npm's `latest` tag points at one. Prisma stays on 7.x.
+- Dependencies are installed centrally by the orchestrator. Tasks never run `pnpm add` or `pnpm install`, and never edit a `package.json`, the lockfile or root configuration.
 - TypeScript `strict` everywhere, including `noUncheckedIndexedAccess`. No `any` in `game-core`, `game-content` or `shared`.
 - `game-core` and `game-content` import no rendering, UI, network, database or Node-only modules (ESLint enforces this).
 - The server is authoritative. Clients send inputs only: never positions, item ids, scores or results.
@@ -22,55 +34,56 @@
 - No database writes per tick, movement or animation. The only match write is the result transaction at match end.
 - Rooms hold 2–4 players. A match needs at least 2 connected players, all ready.
 - All content is original. Recipes, levels and ingredients are data in `game-content`; adding one must not need engine changes.
-- All visible text goes through i18n (`en` default, `vi`). Dish names stay Vietnamese in both languages.
+- All visible text goes through i18n (`en` default, `vi`). Dish names follow the language: the English UI uses Phở bò, Bánh mì, Fried rice, Ramen, Fresh spring rolls, Curry rice; the Vietnamese UI uses Phở bò, Bánh mì, Cơm chiên, Mì ramen, Gỏi cuốn, Cơm cà ri.
 - The 3D game is rendered with Three.js. No 2D canvas or CSS stand-in for gameplay.
 - Out of scope: public matchmaking, voice chat, friends, global leaderboards, ranked play, monetisation, AI chefs, story campaign, map editor, inventories.
 - Every task is test-first where it has logic (write the failing test, see it fail, implement, see it pass, commit).
-- Each milestone ends with `pnpm check` green, then a push to `origin/main`.
+- Each task commits only its own paths (`git commit … -- <paths>`). Tasks never push; the orchestrator pushes at milestone gates after `pnpm check` is green.
 
-## Commands (defined in Milestone 1)
+## Commands (root `package.json`)
 
 | Command | Does |
 |---|---|
-| `pnpm db:up` / `pnpm db:down` | Start or stop the Compose PostgreSQL container. |
+| `pnpm db:up` / `pnpm db:down` | `docker compose up -d --wait` / `docker compose down`: start or stop the Compose PostgreSQL container. |
 | `pnpm db:migrate` | `prisma migrate dev` on the development database. |
-| `pnpm dev` | Server on `:122` (`tsx watch`) and web on `:5173` (Vite, proxying `/api` and `/socket.io` to `:122`). |
-| `pnpm lint` / `pnpm typecheck` / `pnpm test` | ESLint + Prettier check / `tsc --noEmit` in all packages / Vitest unit tests. |
-| `pnpm test:integration` | Vitest server tests against the `kitchen_chaos_test` database. |
+| `pnpm dev` | Server on `:122` (`tsx watch`) and web on `:5173` (Vite, proxying `/api` and `/socket.io` to `:122`), in parallel. |
+| `pnpm lint` | `eslint .` and `prettier --check .`. `pnpm format` writes Prettier's fixes. |
+| `pnpm typecheck` | `tsc --noEmit` in every package (`pnpm -r typecheck`), then the root `tsconfig.json`. |
+| `pnpm test` | `vitest run`: the unit tests of every package (one Vitest project per package, named after it) plus `tests/lint`. |
+| `pnpm exec vitest run --project @kc/<name> [path]` | The unit tests of one package (for example `--project @kc/game-content`), optionally one file. Packages have no `test` script of their own. |
+| `pnpm test:integration` | Vitest with `vitest.integration.config.ts`: `tests/integration/**` against the `kitchen_chaos_test` database, one file at a time. |
 | `pnpm check` | `lint`, `typecheck`, `test`, `test:integration`. |
-| `pnpm e2e` | Playwright, which starts the server and web app in test mode. |
-| `pnpm build` / `pnpm start` | Production build (web `dist` + bundled server) / run it on `:122`. |
+| `pnpm e2e` | `playwright test`. The Playwright config, `@playwright/test` and the first specs come with the first E2E gate task (2.8). |
+| `pnpm build` / `pnpm start` | `pnpm -r --if-present build` (only the web app has a build script until Milestone 8) / `pnpm --filter @kc/server start`, on port 122. |
 
 ## File structure
 
 ```
-package.json  pnpm-workspace.yaml  tsconfig.base.json  eslint.config.js  .prettierrc
-docker-compose.yml  docker-compose.prod.yml  Dockerfile  .env.example
-prisma/schema.prisma  prisma/migrations/
+package.json  pnpm-workspace.yaml  tsconfig.base.json  tsconfig.json  eslint.config.js  .prettierrc
+vitest.config.ts  vitest.integration.config.ts  docker-compose.yml  .env.example  scripts/postinstall.mjs
+prisma/schema.prisma  prisma/migrations/  prisma.config.ts
 docker/postgres-init/01-create-test-db.sql
-packages/shared/src/        protocol/{rest,room,match}.ts  validation.ts  constants.ts  index.ts
-packages/game-content/src/  ingredients.ts  cookware.ts  stations.ts  recipes.ts  chefs.ts
-                            levels/{starter-kitchen,night-market,floating-restaurant,test-kitchen}.ts
-                            schema.ts  index.ts
-packages/game-core/src/     rng/  level/  physics/  items/  interaction/  processing/  recipes/
-                            orders/  scoring/  difficulty/  environment/  match/  snapshot/  index.ts
-packages/game-renderer/src/ registry.ts  materials.ts  geometry.ts  chefs/  ingredients/  stations/
-                            cookware/  environments/  fx/  animation/  index.ts
-apps/server/src/            config/  db/  auth/  profile/  realtime/  rooms/  match/  persistence/
-                            app.ts  server.ts
-apps/web/src/               app/  screens/  ui/  state/  net/  game/  scene/  audio/  i18n/  main.tsx
-tests/integration/          auth.test.ts  rooms.test.ts  match-flow.test.ts  persistence.test.ts
-tests/e2e/                  auth.spec.ts  lobby.spec.ts  match-2p.spec.ts  match-3p.spec.ts
-                            match-4p.spec.ts  reconnect.spec.ts  persistence.spec.ts  helpers/
-docs/                       this file, the four spec documents, deployment.md, plans/
+packages/shared/        @kc/shared         (contracts.md §1)
+packages/game-content/  @kc/game-content   (track-content.md; contracts.md §2)
+packages/game-core/     @kc/game-core      (track-core.md; contracts.md §3–§5)
+packages/game-renderer/ @kc/game-renderer  (track-renderer.md, "Public API")
+apps/server/            @kc/server         (track-server.md)
+apps/web/               @kc/web            (track-web.md; audio: track-audio.md)
+tests/integration/      server integration tests (server track)
+tests/e2e/              Playwright specs (integration tasks)
+docs/                   the four spec documents, this plan, plans/, and later balance.md, deployment.md, known-limitations.md
 ```
 
-## Core interfaces (names used across milestones)
+Milestone 8 adds `Dockerfile` and `docker-compose.prod.yml`. The files inside each package are listed in its track plan.
+
+## Core interfaces
+
+The binding names and signatures are in `plans/contracts.md` (shared, content, core), `plans/track-renderer.md` "Public API", `plans/track-audio.md` "Public API" and `plans/track-server.md`. The names most often referred to:
 
 ```ts
 // packages/game-content
 getLevel(id: string): LevelDef
-listLevels(): LevelDef[]                     // excludes test-kitchen unless NODE_ENV === "test"
+listLevels(opts?: { includeTest?: boolean }): LevelDef[]   // test-kitchen only with { includeTest: true }
 getRecipe(id: string): RecipeDef
 getIngredient(id: string): IngredientDef
 CHEFS: readonly ChefDef[]
@@ -89,142 +102,128 @@ isValidPartial(contents: Component[], container: ContainerKind, menu: RecipeDef[
 matchOrder(dish: Dish, openOrders: Order[]): Order | null
 
 // packages/game-renderer
-registry.register(key: string, factory: ModelFactory): void
-registry.create(key: string): Object3D | Promise<Object3D>
+createRendererKit(options?: { quality?: QualityLevel }): RendererKit
+kit.registry.register(key: string, factory: ModelFactory, options?: RegisterOptions): void
+kit.registry.create(key: string, variant?: ModelVariant): Object3D | Promise<Object3D>
 
 // apps/server
-SessionService: create(userId) → token; resolve(token) → SessionUser | null; revoke(token)
-RoomManager: create(user) / join(user, code) / leave(userId) / get(code)
-MatchRunner: start(room) / stop()
-MatchResultService.save(result: MatchResult, startedAt: Date, endedAt: Date): Promise<SaveOutcome>
+MatchResultService.save(result: MatchResult, startedAt: Date, endedAt: Date): Promise<SaveOutcome>   // chef ids come from result.players[].chefId
 ```
 
-`InputMsg`, `Snapshot`, `GameEvent`, `MatchResult`, `RoomState` are defined in `network-protocol.md` and live in `packages/shared`.
+`InputMsg`, `Snapshot`, `GameEvent`, `MatchResult`, `RoomState` are defined in `network-protocol.md` and `contracts.md` §1 and live in `packages/shared`.
 
 ---
 
-## Milestone 1 — Project foundation
+## Milestone 1 — Project foundation (done)
 
-Detailed plan: `docs/plans/m1-foundation.md`.
+Plan: `plans/m1-foundation.md`. Pushed to `origin/main` at `41e5647`.
 
-- [ ] **1.1 Workspace.** Root `package.json` (scripts above, `"packageManager": "pnpm@12.x"`), `pnpm-workspace.yaml`, `tsconfig.base.json`, ESLint flat config with the import-boundary rules, Prettier, `.gitignore`, `.editorconfig`. Check: `pnpm install` and `pnpm lint` pass on an empty tree.
-- [ ] **1.2 Packages.** Create `shared`, `game-content`, `game-core`, `game-renderer` with `package.json` (source exports), `tsconfig.json`, an `index.ts`, and one Vitest smoke test each. Check: `pnpm test` and `pnpm typecheck` pass.
-- [ ] **1.3 Database.** `docker-compose.yml` with `postgres:17-alpine`, a named volume, a health check and the init script that creates `kitchen_chaos_test`. `prisma/schema.prisma` exactly as in `database-schema.md`, `prisma.config.ts`, the `pg` driver adapter, the generated client folder git-ignored, the first migration including the raw-SQL check constraints, `.env.example`. Check: `pnpm db:up && pnpm db:migrate` succeeds and a test inserts and reads a `User`.
-- [ ] **1.4 Server skeleton.** `config/env.ts` (zod), `db/prisma.ts`, `app.ts` with `helmet`, JSON body limit and `GET /api/health`, `server.ts` with HTTP + Socket.IO (msgpack parser, WebSocket transport). Integration test: health returns `{ ok: true }`.
-- [ ] **1.5 Web skeleton.** Vite + React + TypeScript app, R3F canvas rendering one lit rounded box, Zustand store, Vite proxy, base theme tokens. Check: `pnpm dev` shows the page, and the browser console has no errors.
-- [ ] **1.6 Shared protocol types.** All types and zod schemas from `network-protocol.md` in `packages/shared`, with schema round-trip tests. Check: `pnpm check` green.
-- [ ] **1.7** README with local setup. Commit and push.
+- [x] **1.1 Workspace.** Root `package.json` (the scripts above), `pnpm-workspace.yaml`, `tsconfig.base.json`, ESLint flat config with the import-boundary rules, Prettier, `.gitignore`, `.editorconfig`.
+- [x] **1.2 Packages.** `shared`, `game-content`, `game-core`, `game-renderer` with source exports, `tsconfig.json`, an `index.ts` and a smoke test each.
+- [x] **1.3 Database.** Compose `postgres:17-alpine` with the test-database init script, `prisma/schema.prisma` exactly as in `database-schema.md`, `prisma.config.ts`, the `pg` driver adapter, the first migration with the check constraints, `.env.example`.
+- [x] **1.4 Server skeleton.** `config/env.ts`, `db/prisma.ts`, `app.ts` with `helmet`, the JSON body limit and `GET /api/health`, HTTP + Socket.IO (msgpack parser, WebSocket transport) on port 122.
+- [x] **1.5 Web skeleton.** Vite + React + R3F canvas, Zustand, the Vite proxy to `:122`, base theme tokens.
+- [x] **1.6 Shared protocol types.** Every type and zod schema of `network-protocol.md` plus `contracts.md` §1 in `packages/shared`, with round-trip tests.
+- [x] **1.7** README with local setup.
 
-**Done when:** a fresh clone can run `pnpm install`, `pnpm db:up`, `pnpm db:migrate`, `pnpm dev` and `pnpm check` with no errors.
+**Done when:** a fresh clone can run `pnpm install`, `pnpm db:up`, `pnpm db:migrate`, `pnpm dev` and `pnpm check` with no errors. (Met.)
 
 ## Milestone 2 — Account system
 
-Detailed plan: `docs/plans/m2-accounts.md`.
-
-- [ ] **2.1 Validation rules** in `shared/validation.ts` (username, email, password, display name) with table-driven tests for every rule in `network-protocol.md` §1.
-- [ ] **2.2 Password hashing** `auth/password.ts`: `hashPassword`, `verifyPassword` (Argon2id, OWASP parameters), plus the dummy verify for unknown users. Tests: a hash is never the plaintext, verify succeeds and fails correctly, the stored format starts with `$argon2id$`.
-- [ ] **2.3 Sessions** `auth/sessionService.ts`: create, resolve (sliding expiry), revoke, purge expired. Tests with fake time: an expired session resolves to `null`; only the hash is in the database.
-- [ ] **2.4 Auth routes** register, login, logout, me, with the rate limiter and the same-origin check (a request with a foreign `Origin` gets `403`; one arriving through a proxy host passes with `TRUST_PROXY`). Integration tests: register then me; duplicate username (any letter case) and duplicate email return `409`; bad credentials return `401` with one generic message; the 6th failed login returns `429`; the cookie has `HttpOnly` and `SameSite=Lax`; logout invalidates the cookie; an expired session returns `401`.
-- [ ] **2.5 Profile and settings routes** (`GET/PATCH /api/profile`, `GET/PUT /api/settings`) with zod validation, including the chef id against `CHEFS`. Integration tests for auth requirement, validation and persistence.
-- [ ] **2.6 i18n** `i18n/en.ts`, `i18n/vi.ts` (typed against `en`), `useT()`, a language store that reads `PlayerSettings.language`.
-- [ ] **2.7 UI theme and screens.** Game-style components (`Panel`, `Button`, `TextField`, `Toast`), Login, Register and Main menu screens, route guards, the session store. Field errors come from the API error shape.
-- [ ] **2.8 E2E** `auth.spec.ts`: register, log out, log in, reload keeps the session, duplicate username error is shown, wrong password error is shown.
-- [ ] **2.9** Commit and push.
+- [ ] **2.1 Validation rules** for username, email, password and display name, table-driven tests for every rule in `network-protocol.md` §1. Server Task 1 (done: the REST schemas live in `shared/protocol/rest.ts`, the field rules in `shared/validation.ts`).
+- [ ] **2.2 Password hashing** (Argon2id, OWASP parameters, dummy verify for unknown users). Server Task 4 (done).
+- [ ] **2.3 Sessions:** create, resolve with sliding expiry, revoke, purge expired; only the hash is stored. Server Tasks 2 (injected clock, done) and 6.
+- [ ] **2.4 Auth routes** register, login, logout, me, with the rate limiter and the same-origin check (a missing or foreign `Origin` gets `403 forbidden_origin`). Server Tasks 3 (app composition and errors, done), 5, 7, 8.
+- [ ] **2.5 Profile and settings routes** (`GET/PATCH /api/profile`, `GET/PUT /api/settings`), with the chef id checked against `CHEFS`. Server Task 9.
+- [ ] **2.6 i18n** in `en` and `vi` (`vi` typed against `en`), `useT()`, language from `PlayerSettings.language`. Web Tasks 2 and 3 (done).
+- [ ] **2.7 UI theme and screens:** game-style components, Login, Register and Main menu, route guards, the session store (with the `unreachable` state), field errors from the API error shape. Web Tasks 1, 4, 6 (done), 5, 7.
+- [ ] **2.8 E2E** *(gate)* `tests/e2e/auth.spec.ts`: register, log out, log in, reload keeps the session, a duplicate username error is shown, a wrong password error is shown. Includes `playwright.config.ts` (starts the server and `vite --mode test`) and the root `@playwright/test` dependency, installed by the orchestrator.
+- [ ] **2.9** *(gate)* `pnpm check` green; push.
 
 **Done when:** a user can register, log out, log in, and still be logged in after a server restart.
 
 ## Milestone 3 — Multiplayer foundation
 
-Detailed plan: `docs/plans/m3-multiplayer.md`.
-
-- [ ] **3.1 Socket auth.** Handshake middleware (same-origin check, cookie → session), one socket per user, periodic session re-check, per-socket rate limiter. Integration tests: no cookie is refused; a valid cookie connects; a second connection replaces the first; a logged-out session is disconnected.
-- [ ] **3.2 Room manager.** `rooms/RoomManager.ts`, `rooms/Room.ts`, `rooms/codes.ts`: create, join, leave, ready, chef, level, host migration, capacity, cleanup timers (injected clock). Unit tests for every rule in `network-protocol.md` §3, including: the 5th player gets `room_full`; start is refused with one player or an unready player; the host leaving promotes the lowest slot; an empty room is deleted after 60 s.
-- [ ] **3.3 Room events.** Wire the `room:*` events with payload validation and acks, and broadcast `room:state`. Integration test with 4 socket clients walking through create, join, ready, start.
-- [ ] **3.4 Level and physics.** `game-content` level schema and `starter-kitchen` layout. `game-core` `rng/`, `level/` (ASCII parser, validation) and `physics/` (`stepMovement`, circle-vs-tile, soft push, dash). Tests: a chef can't pass a wall, slides along it, can't leave the map; dash distance and cooldown; two chefs don't overlap after pushing; the same inputs give the same positions.
-- [ ] **3.5 Match skeleton.** `match/` with phases (countdown, playing, finished), input queue, timer. `snapshot/` with keyframes and deltas. Server `MatchRunner` (fixed timestep with an injected clock) and the `match:*` events. Tests: tick count over simulated time is exact; one input moves a chef by exactly one tick; an old `seq` is ignored; a non-member's input is ignored; with an empty queue the last move repeats, and after 250 ms without input the chef stops; a burst is caught up at 2 inputs per tick; sending inputs at twice the tick rate does not move a chef faster (input budget).
-- [ ] **3.6 Client networking.** Socket client, room store, a fixed 60 Hz input and prediction step (accumulator) with key bindings, prediction buffer, reconciliation, render blending between steps, remote interpolation, a zero input on window blur. Unit tests: a client and a headless server fed the same inputs reach the identical position (no correction needed); replay after a forced server correction gives the server's position; interpolation gives the midpoint between two snapshots.
-- [ ] **3.7 Lobby and blockout scene.** Lobby screen (code, copy, 4 slots, ready, host crown, map picker, start). Game screen with an orthographic camera, a blockout kitchen from the level grid, and capsule chefs moving in sync.
-- [ ] **3.8 Reconnect.** Slot hold, server-driven rejoin on connection (the server finds the user's slot; the client stores no room code), the Reconnecting overlay, routing by the room phase received. Integration tests: a client drops mid-match, connects again, and receives `room:state` and a keyframe with its old slot without asking; the same works from a brand-new socket (a page reload); a user with no slot gets nothing.
-- [ ] **3.9 E2E** `lobby.spec.ts`: two contexts create and join by code, both ready, the host starts, each sees the other's chef move. A third account can't join the running match.
-- [ ] **3.10** Commit and push.
+- [ ] **3.1 Socket auth:** handshake same-origin check, cookie → session, one socket per user, periodic session re-check, per-socket rate limits. Server Tasks 5 and 12.
+- [ ] **3.2 Room manager:** create, join, leave, ready, chef, level, host migration, capacity, cleanup timers on an injected clock. Server Tasks 10 and 11.
+- [ ] **3.3 Room events:** the `room:*` events with payload validation and acks, `room:state` broadcasts, `room:none` on connect for a user with no slot. Server Tasks 13 and 15.
+- [ ] **3.4 Level and physics:** the level schema and data (content Tasks 1–4), `rng/`, `level/`, `physics/` (core Tasks 1, 2, 4, 5, 7, 10). Tests: a chef can't pass a wall, slides along it, can't leave the map; dash distance and cooldown; two chefs don't overlap after pushing; the same inputs give the same positions.
+- [ ] **3.5 Match skeleton:** phases, the input queue, the timer and snapshots in `game-core` (core Tasks 9, 10, 12); the server's `MatchRunner` (fixed timestep on an injected clock) and the `match:*` events (server Tasks 14, 15, 20).
+- [ ] **3.6 Client networking:** socket client, room store, the fixed 60 Hz input step with key bindings, prediction and reconciliation (one 0.05-tile threshold), render blending, remote interpolation, a clock estimated from snapshot arrival, a zero input on window blur; inputs start on the first snapshot at or after `startsAtTick`. Web Tasks 8–13.
+- [ ] **3.7 Lobby and blockout scene:** Lobby screen and a Game screen with the orthographic camera, a blockout kitchen and capsule chefs moving in sync. Web Tasks 14 and 15.
+- [ ] **3.8 Reconnect:** slot hold, server-driven rejoin (the client stores no room code), the Reconnecting overlay, routing by room phase. Server Task 16; web Tasks 12, 13, 15. A user with no slot gets `room:none`.
+- [ ] **3.9 E2E** *(gate)* `tests/e2e/lobby.spec.ts`: two contexts create and join by code, both ready, the host starts, each sees the other's chef move. A third account can't join the running match. `tests/e2e/reconnect.spec.ts`: a player reloads mid-match and is back in the same slot with the match running; a player whose room was cleaned up sees "Your room has closed".
+- [ ] **3.10** *(gate)* `pnpm check` green; push.
 
 **Done when:** 2–4 logged-in players in separate browsers can meet in a room and see each other move smoothly.
 
 ## Milestone 4 — Playable kitchen
 
-Detailed plan: `docs/plans/m4-playable-kitchen.md`.
+- [ ] **4.1 Content.** Schemas, ingredient, cookware, station, recipe and level data. The Starter Kitchen ships its final menu (Bánh mì and Fried rice) from the start. Content Tasks 1–4 and 7.
+- [ ] **4.2 Items** with the single-location invariant and atomic moves. Core Tasks 11 and 20.
+- [ ] **4.3 Interaction:** targeting, the E rules table (`contracts.md` §5.4) and the client prompts. Core Tasks 6, 8, 16, 19, 25.
+- [ ] **4.4 Processing:** chopping, the heat tick, the burn timer and warning. Core Tasks 6, 14, 15, 17.
+- [ ] **4.5 Recipes, orders, scoring, difficulty.** Core Tasks 2, 3, 13.
+- [ ] **4.6 Plates:** stacks, serving, the dirty return, the sink and washing, plate conservation at every tick. Core Tasks 13, 14, 16, 17, 18, 20.
+- [ ] **4.7 Simultaneous actions.** Core Task 20.
+- [ ] **4.8 Renderer** for the Starter Kitchen and test kitchen: keys, materials, geometry, registry and kit, camera and lighting, gallery, chefs, the ingredients, cookware, containers, stations, the level builder and environments. Renderer Tasks 1–15 and 21; content Task 8 (model keys).
+- [ ] **4.9 Scene and HUD:** kitchen scene, items and carried items, target highlight and prompts, progress rings, order queue, score, combo, timer, connection badge, the 3-2-1 countdown. Web Tasks 5, 11, 16–19; renderer Tasks 7, 19, 20.
+- [ ] **4.10 Results:** `match:end` handling, Results screen; Play again and Back to lobby for the host, "Waiting for host" and Leave room for the others. Web Task 20.
+- [ ] **4.11 Test kitchen and E2E.** The `test-kitchen` level (content Task 4), the `window.__kcDebug` read-only hook (web Task 13, with `vite --mode test`), the server in test mode (server Task 20). *(gate)* `tests/e2e/match-2p.spec.ts`, `match-3p.spec.ts`, `match-4p.spec.ts`: real accounts in separate contexts complete an order in `test-kitchen` by key presses and the score rises on every screen; the match ends and shows results; restart works. The specs never run the one-chef script while idle chefs stand on their spawns: they use the cooperative split (each chef works the stations next to its own spawn: chef 1 bones and noodles, chef 2 chicken, chef 3 bowls and sink, chef 4 eggs and window) or first walk idle chefs to parking tiles, and they wait on state through `window.__kcDebug`, never on blind timing.
+- [ ] **4.12** *(gate)* Manual playtest in two browser windows, with screenshots of the kitchen checked in a real browser; `pnpm check` green; push.
 
-- [ ] **4.1 Content for one recipe.** Ingredient, cookware, station and recipe schemas in `game-content/schema.ts`. Data for rice, egg, carrot, onion, the pot, pan, plate, and **Fried rice**. Schema tests. Until Milestone 5, the Starter Kitchen's menu is Fried rice only, and its Bánh mì crates and grills are present but unused.
-- [ ] **4.2 Items.** `items/` with the single-location invariant and atomic moves. Property-style test: after any random sequence of valid moves, every item has exactly one location and no id appears twice.
-- [ ] **4.3 Interaction.** `interaction/` targeting and the E rules table from `game-design.md` §5 (crates, pick up, put down, floor drop, add to cookware, add to plate, pour cookware into plate, trash). One test per table row, plus rejected cases (out of range, wrong facing).
-- [ ] **4.4 Processing.** `processing/` chopping with Space (progress kept when leaving), the heat tick for pot and pan, the burn timer and warning. Tests: chopping takes its exact duration; a pot cooks with no player nearby; food burns 8 s after cooking finishes; the warning event fires at 4 s; in a pot with two ingredients each cooks on its own clock, the burn timer starts only when both are cooked, and adding a raw one resets it; a pot can't be poured until everything in it is cooked.
-- [ ] **4.5 Recipes, orders, scoring.** `recipes/`, `orders/`, `scoring/`, `difficulty/`. Tests: partial validity; exact dish match; the oldest matching order is filled; wrong dish is rejected; expiry penalty; tip tiers; combo rise and reset; star thresholds; an order never spawns above `maxActiveOrders`.
-- [ ] **4.6 Plates.** Plate stack, serving window, the dirty stack at the dirty return after 7 s, carrying it to the sink, washing, and washed dishes returning to their stack. Tests: the full cycle; and at every tick of a long random match, clean + in use + waiting to return + dirty + in the sink equals the starting plate count.
-- [ ] **4.7 Simultaneous actions.** Tests: two players take the same item in one tick and exactly one gets it; two players put items on one counter and one is rejected; no item is duplicated or lost.
-- [ ] **4.8 Renderer.** `registry.ts`, `materials.ts`, `geometry.ts`, and generators for the 6 chefs, the Starter Kitchen stations, the pot, pan, plate and the four ingredients in every state. Tests: every model key used by the Starter Kitchen content resolves, and each model's bounding box fits its tile.
-- [ ] **4.9 Scene and HUD.** `KitchenScene`, `StationView`, `ItemView`, `Chef` (carry pose), target highlight and prompts, progress rings, the order queue, score, combo, timer, connection badge, and the 3-2-1 countdown.
-- [ ] **4.10 Results.** `match:end` handling, Results screen, restart and back to lobby.
-- [ ] **4.11 Test kitchen and E2E.** A tiny `test-kitchen` level (test mode only) and the `window.__kcDebug` read-only hook. `match-2p.spec.ts`, `match-3p.spec.ts`, `match-4p.spec.ts`: real accounts in separate contexts complete an order by key presses and the score rises on every screen; the match ends and shows results; restart works.
-- [ ] **4.12** Manual playtest in two browser windows, with screenshots of the kitchen checked in a real browser. Commit and push.
-
-**Done when:** 2, 3 and 4 real players can finish a whole match of Fried rice in the Starter Kitchen.
+**Done when:** 2, 3 and 4 real players can finish a whole match in the Starter Kitchen (Fried rice and Bánh mì orders), and the E2E specs pass in `test-kitchen`.
 
 ## Milestone 5 — Content expansion
 
-Detailed plan: `docs/plans/m5-content.md`.
-
-- [ ] **5.1 All ingredients and recipes** from `game-design.md` §3 and §6 as data. A test builds each recipe step by step in a headless match and serves it.
-- [ ] **5.2 Remaining stations.** Grill, steamer, empty stove with movable cookware, bowl stack, trash rules for containers. Tests per station.
-- [ ] **5.3 Throwing.** Flight, catch, landing on stations, floor and water. Tests for each landing case and for the rule that containers can't be thrown.
-- [ ] **5.4 Fire.** Ignition, spread, blocked stations, the extinguisher. Tests with fixed seeds, including: fire never reaches a station type that can't burn; an item can always be taken off a burning station; the extinguisher can always be reached.
-- [ ] **5.5 Environment mechanics.** `environment/` plug-in interface and the gangplank (timer, walkability, push-off). Tests, including: equipment that falls in water returns to its home station after 3 s, and an ingredient is lost.
-- [ ] **5.6 Levels.** Night Market and Floating Restaurant layouts and menus. Content tests for every level: the grid parses; 4 spawns exist and are on floor; every floor tile is reachable from some spawn even with the gangplank retracted (so each deck of the Floating Restaurant has its own spawns, also at 2 players); **every menu recipe is completable** with the level's crates and stations; all profiles (2, 3, 4) exist.
-- [ ] **5.7 Difficulty profiles** for all three levels and player counts, with `extraStations`. Test: 2, 3 and 4 players get different, expected values.
-- [ ] **5.8 Balance model.** A script (`packages/game-core/scripts/balance.ts`) estimates, for each level and player count, how many orders a team can finish: per recipe it adds the hands-on time (chopping, washing), the waiting time (cooking), and a walking estimate from the level's real path distances between the stations used, then applies the station bottlenecks and the order rate. Set the star thresholds from it so an average team earns 1–2 stars and a fast team 3. Record the numbers and assumptions in `docs/balance.md`. This is an estimate, not a playtest: no bot plays the game (AI chefs are out of scope), so the thresholds stay easy-to-edit data and are expected to be tuned after real sessions with friends.
-- [ ] **5.9 Models and UI** for all new ingredients, states, stations, the two new environments, recipe icons, and the map picker's difficulty panel.
-- [ ] **5.10** E2E smoke test loads each level with 2 players. Commit and push.
+- [ ] **5.1 All ingredients and recipes** as data (content Tasks 1, 2, 7, 10), and a headless test that builds each recipe and serves it (core Task 27).
+- [ ] **5.2 Remaining stations:** grill, steamer, empty stove with movable cookware, bowl stack, trash rules. Core Tasks 6, 15, 16, 27; content Task 3.
+- [ ] **5.3 Throwing:** flight, catch, landing on stations, floor and water. Core Tasks 21 and 24.
+- [ ] **5.4 Fire:** ignition, spread, blocked stations, the extinguisher. Core Tasks 8, 14, 15, 17, 22, 24.
+- [ ] **5.5 Environment mechanics:** the plug-in interface and the gangplank; equipment lost in water returns home after 3 s. Core Tasks 11, 18, 23, 24; content Tasks 3 and 6.
+- [ ] **5.6 Levels:** Night Market and Floating Restaurant, and the content tests for every level (grid, spawns, reachability of every non-decorative station, deck rules, completability, profiles). Content Tasks 4–7, 9, 10.
+- [ ] **5.7 Difficulty profiles** for every level and player count, with `extraStations` (plain counters only). Content Tasks 4–6 and 10.
+- [ ] **5.8 Balance model** (`packages/game-core/scripts/balance.ts`): core Task 28. The orchestrator writes its report to `docs/balance.md`, and the content track copies the suggested star thresholds (whole numbers) into the level data. It is an estimate, not a playtest: the thresholds stay easy-to-edit data.
+- [ ] **5.9 Models and UI** for all new ingredients, stations, the two new environments, recipe icons and the map picker's difficulty panel. Renderer Tasks 8–13, 16, 17, 21; content Task 8; web Task 21.
+- [ ] **5.10** *(gate)* E2E smoke test loads each level with 2 players; `pnpm check` green; push.
 
 **Done when:** all six recipes can be cooked and served, and all three maps are playable by 2–4 players.
 
 ## Milestone 6 — Visual and audio polish
 
-Detailed plan: `docs/plans/m6-polish.md`.
-
-- [ ] **6.1 Models.** Rounded detail pass on chefs, ingredients, stations and environment dressing (stalls, lanterns, water shader). Shared geometry, instancing for repeated parts.
-- [ ] **6.2 Animation.** `animation/` rig driven by player flags: idle, walk, run, dash, pick up, carry, chop, cook, throw, serve.
-- [ ] **6.3 Effects.** `fx/` particle pools: steam, fry spatter, chop flecks, smoke and flames, extinguisher spray, confetti, score pop-ups, countdown.
-- [ ] **6.4 Lighting and quality.** Warm key light, soft shadows, N8AO on High, and the Low/Medium/High settings.
-- [ ] **6.5 Audio.** `audio/engine.ts`, the SFX synths listed in `game-design.md` §12, the music sequencer, volume buses, unlock on first gesture. Events from `match:events` trigger sounds.
-- [ ] **6.6 Settings screen and overlay.** Volumes, quality, key rebinding (with conflict detection), fullscreen, language. Saved to `PlayerSettings`. The in-match overlay doesn't pause the match (test: the timer still runs while it is open).
-- [ ] **6.7 How to play** screen with the controls and the cooking loop, in both languages.
-- [ ] **6.8 UI polish.** Display font, transitions, responsive layout down to 1280 × 720, focus states, the Vietnamese pass.
-- [ ] **6.9** Performance check on this PC with a 4-player match on each level: record frame times at Low, Medium and High, and fix anything that keeps Medium under 60 fps. Screenshots of every screen and level checked in a real browser. Commit and push.
+- [ ] **6.1 Models:** the detail level of every model family is built into its renderer task the first time (renderer Tasks 6, 8–17, 21).
+- [ ] **6.2 Animation:** the chef rig (renderer Task 7).
+- [ ] **6.3 Effects:** particles, score pop-ups, countdown text, overlays (renderer Tasks 18–20).
+- [ ] **6.4 Lighting and quality:** lighting rigs and quality presets (renderer Task 4); applying them in the scene (web Task 22).
+- [ ] **6.5 Audio:** the procedural engine, sounds, music and event mapping (audio Tasks 1–8).
+- [ ] **6.6 Settings screen and overlay:** volumes, quality, key rebinding (two keys per action, conflict detection), fullscreen, language; saved to `PlayerSettings`; the overlay doesn't pause the match. Web Tasks 6, 8, 23.
+- [ ] **6.7 How to play** in both languages. Web Tasks 3 and 24.
+- [ ] **6.8 UI polish:** display font, transitions, responsive layout down to 1280 × 720, focus states, the Vietnamese pass. Web Tasks 1, 3, 4, 5, 26.
+- [ ] **6.9** *(gate)* Performance check on this PC with a 4-player match on each level: frame times at Low, Medium and High, fixing anything that keeps Medium under 60 fps; screenshots of every screen and level in a real browser; `pnpm check` green; push.
 
 **Done when:** the game looks and sounds coherent, and every setting works and is saved.
 
 ## Milestone 7 — Progress persistence
 
-Detailed plan: `docs/plans/m7-progress.md`.
-
-- [ ] **7.1 MatchResultService.** The transaction from `database-schema.md` §5. Integration tests: one save writes all four tables; a second save of the same match id changes nothing; a failure in the middle leaves no partial rows; `personalBest` and the `totalStars` difference are right.
-- [ ] **7.2 Wiring.** The room saves on match end with retry and backoff, and emits `match:saved`. Per-player stats are collected in `game-core`.
-- [ ] **7.3 History and profile API.** `GET /api/matches` (cursor paging), the profile with level progress. Integration tests, including that a user can't read another user's history.
-- [ ] **7.4 Screens.** Profile (stats, best score and stars per level, chef and display name editing), Match history, the personal-best badge and "saving…" state on Results.
-- [ ] **7.5 E2E** `persistence.spec.ts`: play a match, see it in history and on the profile for every player, restart the server, and it is still there. A second, better match updates the best score.
-- [ ] **7.6** Commit and push.
+- [ ] **7.1 MatchResultService:** the transaction of `database-schema.md` §5. Server Task 17.
+- [ ] **7.2 Wiring:** save on match end with retry and backoff, `match:saved`, per-player stats from `game-core`. Server Tasks 18 and 20; core Task 26.
+- [ ] **7.3 History and profile API.** Server Tasks 9 and 19.
+- [ ] **7.4 Screens:** Profile, Match history, the personal-best badge and the "saving…" state on Results. Web Tasks 20 and 25.
+- [ ] **7.5 E2E** *(gate)* `tests/e2e/persistence.spec.ts`: play a match, see it in history and on the profile for every player, restart the server, and it is still there. A second, better match updates the best score.
+- [ ] **7.6** *(gate)* `pnpm check` green; push.
 
 **Done when:** match results, best scores and stars survive a server restart and show on the profile.
 
 ## Milestone 8 — Testing and deployment
 
-Detailed plan: `docs/plans/m8-release.md`.
+All tasks in this milestone are integration tasks *(gate)*.
 
 - [ ] **8.1 Test matrix.** Fill any gap against the table below, then run everything.
 - [ ] **8.2 Bug pass.** Fix every critical or gameplay-blocking bug found. List the rest in `docs/known-limitations.md`, together with the known design limits: single server process, rooms lost on restart, no email verification or password reset, star thresholds not yet tuned by real play.
-- [ ] **8.3 Production build.** `Dockerfile` (multi-stage; Express serves the built web app), `docker-compose.prod.yml` (app + postgres, migrations on start), secure cookie and `trust proxy` settings, `.env.example` completed.
-- [ ] **8.4 Deployment docs.** `docs/deployment.md`: local development, environment variables, migrations, production build, running with Compose, HTTPS and WebSocket setup behind a reverse proxy (Caddy example), hosting from this PC with a Cloudflare quick tunnel, and how to invite friends.
+- [ ] **8.3 Production build.** `Dockerfile` (multi-stage; Express serves the built web app), `docker-compose.prod.yml` (app + postgres, migrations on start), secure cookie and `TRUST_PROXY` hop-count settings, server start-up error and signal handling, `.env.example` completed.
+- [ ] **8.4 Deployment docs.** `docs/deployment.md`: local development, environment variables, migrations, production build, running with Compose, HTTPS and WebSocket setup behind a reverse proxy (Caddy example), hosting from this PC with a Cloudflare quick tunnel (`cloudflared tunnel --url http://localhost:122`, with `TRUST_PROXY=1`), and how to invite friends.
 - [ ] **8.5 Production check.** Build the image, run it, connect through a quick tunnel from a second browser profile, and confirm login, cookies and WebSockets work over HTTPS. Report exactly what was and wasn't verified.
-- [ ] **8.6 Final report.** README with project structure, the database schema, test results, known limitations and next steps. Commit and push.
+- [ ] **8.6 Final report.** README with project structure, the database schema, test results, known limitations and next steps. Push.
 
 **Done when:** every item in the spec's definition of done is met, and the docs let someone else run and host the game.
 
@@ -245,7 +244,7 @@ Detailed plan: `docs/plans/m8-release.md`.
 
 | Risk | Handling |
 |---|---|
-| Movement feels laggy or rubber-bands | The client and server step movement with the same code at the same fixed 60 Hz, one input per tick, so prediction is exact by design. This is built and unit-tested in Milestone 3, before any gameplay depends on it. |
+| Movement feels laggy or rubber-bands | The client and server step movement with the same code at the same fixed 60 Hz, one input per tick, so prediction matches the server up to the wire's rounding, which the 0.05-tile reconciliation threshold absorbs. This is built and unit-tested in Milestone 3, before any gameplay depends on it. |
 | The models look like plain boxes | A dedicated model pass in Milestones 4 and 6, with screenshots checked in a real browser. |
 | Balance is off for some player count | The balance model in 5.8 gives a starting point. Real tuning needs real players, and is a data-only change. |
 | E2E tests of real-time play are flaky | The tiny test level, generous timeouts, assertions on server-confirmed state, not on pixels. |

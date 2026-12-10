@@ -5,30 +5,48 @@ Two channels, both on the same origin:
 - **REST over HTTPS** (`/api/*`) for accounts, profile, settings and history.
 - **Socket.IO over WSS** (`/socket.io`) for rooms and the live match.
 
-All types below live in `packages/shared` together with a zod schema for each payload. Both sides import the same definitions.
+All types below live in `packages/shared` together with exactly one zod schema for each payload (named `<Type>Schema`). Both sides import the same definitions. The exact exported names are listed in `docs/plans/contracts.md` §1, which wins where this document is shorter.
 
 ---
 
 ## 1. REST API
 
-Every route takes and returns JSON. The session travels in the `kc_session` cookie (`HttpOnly`, `SameSite=Lax`, `Secure` in production). State-changing requests must be same-origin: the `Origin` header has to match the request's own host (or an optional `EXTRA_ORIGINS` list). Because the check compares against the host the request arrived on, it needs no configuration behind a tunnel or reverse proxy.
+Every route takes and returns JSON. The session travels in the `kc_session` cookie (`HttpOnly`, `SameSite=Lax`, `Secure` in production). State-changing requests (`POST`, `PUT`, `PATCH`, `DELETE`) must be same-origin: the `Origin` header must be present and match the request's own host (or an optional `EXTRA_ORIGINS` list); otherwise the answer is `403 forbidden_origin`. Because the check compares against the host the request arrived on, it needs no configuration behind a tunnel or reverse proxy.
 
-Errors use one shape: `{ "error": { "code": string, "message": string, "fields"?: { [field]: code } } }`.
+Errors use one shape: `{ "error": { "code": string, "message": string, "fields"?: { [field]: code } } }`. The codes:
+
+| Code | Status | When |
+|---|---|---|
+| `validation` | 400 | A body or query fails its schema, or the JSON is malformed. `fields` maps each failing field to a field code. |
+| `username_taken`, `email_taken` | 409 | Registration collides. |
+| `invalid_credentials` | 401 | Login failed (one generic message). |
+| `too_many_attempts` | 429 | Login or registration limit reached. The response has a `Retry-After` header in seconds. |
+| `unauthorized` | 401 | The route needs a session and there is no valid one. |
+| `forbidden_origin` | 403 | A state-changing request with a missing or foreign `Origin`. |
+| `payload_too_large` | 413 | The JSON body is over 16 kB. |
+| `not_found` | 404 | Any unknown `/api` path. |
+| `internal_error` | 500 | Anything unexpected; no details. |
+
+Field codes in `fields`: `required`, `invalid`, `too_short`, `too_long`, `invalid_chars`, `invalid_format`, `same_as_username`, `too_common`, and `username_taken` / `email_taken` on registration. A problem with the whole body is keyed `_form`.
 
 | Method and path | Auth | Body | Success | Errors |
 |---|---|---|---|---|
-| `POST /api/auth/register` | no | `{ username, email, password }` | `201 { user }` + cookie | `400 validation`, `409 username_taken` / `email_taken`, `429` |
+| `POST /api/auth/register` | no | `{ username, email, password }` | `201 { user }` + cookie | `400 validation`, `409 username_taken` / `email_taken`, `429 too_many_attempts` |
 | `POST /api/auth/login` | no | `{ identifier, password }` (username or email) | `200 { user }` + cookie | `401 invalid_credentials`, `429 too_many_attempts` |
 | `POST /api/auth/logout` | yes | — | `204`, cookie cleared | — |
 | `GET /api/auth/me` | yes | — | `200 { user }` | `401` |
 | `GET /api/profile` | yes | — | `200 { profile, levelProgress[] }` | `401` |
 | `PATCH /api/profile` | yes | `{ displayName?, chefId? }` | `200 { profile }` | `400`, `401` |
 | `GET /api/settings` | yes | — | `200 { settings }` | `401` |
-| `PUT /api/settings` | yes | `{ audio, graphics, keyBindings, language }` | `200 { settings }` | `400`, `401` |
+| `PUT /api/settings` | yes | `{ audio, graphics, keyBindings, language }` (replaces all) | `200 { settings }` | `400`, `401` |
 | `GET /api/matches?cursor=&limit=` | yes | — | `200 { matches[], nextCursor }` | `401` |
 | `GET /api/health` | no | — | `200 { ok: true }` | — |
 
 `user` is `{ id, username, displayName, chefId }`. It never contains the email of another player or any hash.
+
+`settings` is `{ audio: { master, music, sfx }, graphics: { quality: "low" | "medium" | "high" }, keyBindings, language: "en" | "vi" }`, volumes 0–1. `keyBindings` maps a key action (`moveUp`, `moveDown`, `moveLeft`, `moveRight`, `interact`, `prepare`, `dash`, `throw`, `settings`) to an array of one or two `KeyboardEvent.code` values, for example `{ "moveUp": ["KeyI", "ArrowUp"] }`. It is sparse: a missing action uses its default keys.
+
+`profile` is `{ userId, username, displayName, chefId, matchesPlayed, ordersCompleted, ordersFailed, totalScore, bestScore, totalStars }`; each `levelProgress` entry is `{ levelId, bestScore, bestStars, matchesCompleted }`. Each `matches` entry is `{ matchId, levelId, playerCount, startedAt, endedAt, finalScore, stars, ordersCompleted, ordersFailed, tipsTotal, bestCombo, slot, chefId, personalBest, stats, players: { userId, displayName, slot, chefId }[] }` (times in ISO 8601; `slot`, `chefId`, `personalBest` and `stats` are the asking player's own). `limit` is 1–50 (default 20); `nextCursor` is `null` on the last page.
 
 Validation rules (shared with the forms):
 - **username:** 3–20 characters, `A–Z a–z 0–9 _`. Unique without regard to case.
@@ -45,12 +63,13 @@ Levels, recipes and chefs are not served by the API. Both sides import the same 
 ## 2. Socket.IO connection
 
 - **Transport:** WebSocket only (`transports: ["websocket"]`), with the msgpack parser.
-- **Handshake:** the browser sends the session cookie automatically. The server middleware applies the same-origin check, reads `kc_session`, and looks up the session. With no valid session the connection is refused with error `unauthorized`.
+- **Handshake:** the browser sends the session cookie automatically. The server middleware applies the same-origin check (a missing or foreign `Origin` is refused with `forbidden_origin`), reads `kc_session`, and looks up the session. With no valid session the connection is refused with error `unauthorized`.
 - **One live socket per user:** when the same account connects again, the older socket gets `session:replaced` and is disconnected.
 - **Session checks:** each socket's session is re-checked every 60 s. If it has expired or been logged out, the socket gets `session:expired` and is disconnected.
 - **Acks:** lobby requests use Socket.IO acknowledgements: `(payload, ack: (res: Ok<T> | Err) => void)`. `Err` is `{ ok: false, code }`.
-- **Rate limits:** 90 `match:input` messages/s (the normal rate is 60) and 10 lobby requests/s per socket. Extra messages are dropped.
-- **Rejoining is automatic:** when a socket connects and its user already owns a slot in a room, the server attaches the socket to that slot and sends the current state without being asked (see §6).
+- **Rate limits:** 90 `match:input` messages/s (the normal rate is 60) and 10 lobby requests/s per socket. Extra messages are dropped. A socket that sends 20 invalid payloads within 10 s is disconnected.
+- **Empty payloads:** requests with no data send `{}`.
+- **Rejoining is automatic:** when a socket connects and its user already owns a slot in a room, the server attaches the socket to that slot and sends the current state without being asked (see §6). When the user owns no slot, the server sends `room:none {}` instead.
 
 ### Error codes
 `unauthorized`, `invalid_payload`, `rate_limited`, `room_not_found`, `room_full`, `match_in_progress`, `already_in_room`, `not_in_room`, `not_host`, `not_enough_players`, `players_not_ready`, `invalid_level`, `invalid_chef`, `wrong_phase`.
@@ -68,10 +87,10 @@ Levels, recipes and chefs are not served by the API. Both sides import the same 
 | `room:leave` | `{}` | `{ ok }` | Frees the slot. In a match, the chef is removed and anything it held drops to the floor. |
 | `room:setReady` | `{ ready }` | `{ ok }` | Lobby only. |
 | `room:setChef` | `{ chefId }` | `{ ok }` | Lobby only. Also saved to the profile. |
-| `room:setLevel` | `{ levelId }` | `{ ok }` | Host only, lobby only. Clears everyone's ready flag. |
-| `room:start` | `{}` | `{ ok }` | Host only. Needs at least 2 connected players, and every connected player ready. |
-| `room:restart` | `{}` | `{ ok }` | Host only, results phase. Needs at least 2 connected players. Starts a new match on the same level with the connected players. |
-| `room:backToLobby` | `{}` | `{ ok }` | Host only, results phase. Everyone's ready flag is cleared. |
+| `room:setLevel` | `{ levelId }` | `{ ok }` | Host only, lobby only. The level must be in `listLevels({ includeTest })`, where `includeTest` is true only when the server runs in test mode (`test-kitchen`); otherwise `invalid_level`. Clears everyone's ready flag. |
+| `room:start` | `{}` | `{ ok }` | Host only. Needs at least 2 connected players, and every connected player ready. Players who are disconnected at that moment are removed from the room and are not in the match. |
+| `room:restart` | `{}` | `{ ok }` | Host only ("Play again"), results phase. Needs at least 2 connected players. Starts a new match on the same level with the connected players. |
+| `room:backToLobby` | `{}` | `{ ok }` | Host only ("Back to lobby"), results phase. Everyone's ready flag is cleared. Non-hosts on the results screen see "Waiting for host" and can leave with `room:leave`. |
 | `room:resync` | `{}` | `{ ok, room, keyframe? }` | Asks for the full state again (after a gap or a tab wake-up). |
 
 ### Server → client
@@ -79,7 +98,8 @@ Levels, recipes and chefs are not served by the API. Both sides import the same 
 | Event | Payload | When |
 |---|---|---|
 | `room:state` | `RoomState` | After every lobby change. Always the full room state, since it is tiny. |
-| `room:closed` | `{ reason }` | The room was cleaned up. |
+| `room:closed` | `{ reason }` | The room was cleaned up. The only reason a connected client can receive is `idle`. |
+| `room:none` | `{}` | Right after a socket connects, when its user owns no slot in any room (§6). |
 | `session:replaced` / `session:expired` | `{}` | See §2. |
 
 ```ts
@@ -136,8 +156,8 @@ interface RoomPlayer {
 | `match:start` | `MatchStart` | Sent when the countdown begins. Has everything needed to build the scene. |
 | `match:snap` | `Snapshot` | 20 Hz, reliable and in order, one per player (the `ack` differs per player). Snapshots are **never** sent as volatile: they carry deltas, and a dropped delta would leave items stale. After a network stall the client receives the backlog at once, applies every one, and interpolates from the newest. |
 | `match:events` | `GameEvent[]` | Reliable, in order. One-off happenings for sound, effects and UI. `interactRejected` goes only to the player who tried. |
-| `match:end` | `MatchResult` | The match is over. The room moves to `results`. |
-| `match:saved` | `{ matchId, personalBests: { [userId]: boolean } }` | The result has been written to the database. |
+| `match:end` | `MatchResult` | The match is over. The room moves to `results`. Resent to a player who rejoins during the results phase. |
+| `match:saved` | `{ matchId, personalBests: { [userId]: boolean } }` | The result has been written to the database. Resent (after `match:end`) to a player who rejoins during the results phase, once the result is saved. |
 
 ```ts
 interface MatchStart {
@@ -159,7 +179,7 @@ interface Snapshot {
   timeLeft: number;               // seconds, rounded to 0.1
   score: number;
   combo: number;
-  players: PlayerSnap[];          // always all players
+  players: PlayerSnap[];          // every present player, in slot order (a player who left is absent)
   items?: ItemSnap[];             // changed or new items (all items if full)
   removedItems?: number[];
   stations?: StationSnap[];       // changed stations (all if full)
@@ -172,7 +192,7 @@ interface PlayerSnap {
   slot: number;
   x: number; y: number;           // centi-tiles
   facing: number;                 // 0–255 = 0–360°
-  flags: number;                  // bit field: moving, dashing, chopping, washing, spraying, connected
+  flags: number;                  // bit field, see PLAYER_FLAG
   // Only present in the receiving player's own entry (needed to replay prediction, see §5):
   vx?: number; vy?: number;       // velocity, centi-tiles/s
   dashT?: number; dashCd?: number; // dash time left and cooldown left, in ticks
@@ -199,7 +219,7 @@ type ItemLoc =
 interface StationSnap {
   id: number;
   onFire?: boolean;
-  progress?: number;              // washing progress at a sink, 0–100
+  progress?: number;              // 0–100: washing progress at a sink, or extinguishing progress on a burning station
   plates?: number;                // clean count on a plate stack; dirty count on a sink or dirty return
   bowls?: number;                 // same, for bowls
 }
@@ -216,12 +236,13 @@ type GameEvent =
   | { e: "orderServed"; id: number; slot: number; base: number; tip: number; combo: number; total: number }
   | { e: "orderExpired"; id: number; penalty: number }
   | { e: "dishRejected"; slot: number }
-  | { e: "chopDone" | "cookDone" | "washDone"; itemId: number }
+  | { e: "chopDone" | "cookDone"; itemId: number }
+  | { e: "washDone"; stationId: number }        // the sink that finished a dish (washing works on counts)
   | { e: "burnWarning" | "burnt"; itemId: number }
   | { e: "fireStart" | "fireOut"; stationId: number }
   | { e: "pickup" | "place" | "throw" | "catch" | "trash"; slot: number; itemId: number }
-  | { e: "interactRejected"; slot: number; reason: string }
-  | { e: "countdown"; n: 3 | 2 | 1 | 0 }
+  | { e: "interactRejected"; slot: number; reason: string }   // a RejectReason (contracts.md §3.9)
+  | { e: "countdown"; n: 3 | 2 | 1 | 0 }                      // 0 = "GO", sent at startsAtTick
   | { e: "playerLeft" | "playerBack"; slot: number };
 
 interface MatchResult {
@@ -235,9 +256,50 @@ interface MatchResult {
   ordersFailed: number;
   tipsTotal: number;
   bestCombo: number;
-  players: { userId: string; slot: number; stats: PlayerMatchStats }[];
+  players: { userId: string; slot: number; chefId: string; stats: PlayerMatchStats }[];   // everyone who started
 }
+
+/** Locked-in difficulty for one player count (game-design.md §8). */
+interface DifficultyProfile {
+  orderInterval: number;                      // seconds between scheduled orders
+  maxActiveOrders: number;                    // integer ≥ 1
+  recipeWeights: Record<string, number>;      // recipeId → weight ≥ 0; keys are exactly the level's menu
+  deadlineMultiplier: number;                 // scales each recipe's deadline
+  starThresholds: [number, number, number];   // strictly ascending integer scores for 1, 2 and 3 stars
+  plateCount: number;                         // clean plates at start
+  bowlCount: number;                          // clean bowls at start
+  extraStations: TileOverride[];              // the complete list for this player count
+}
+interface TileOverride { x: number; y: number; symbol: string }   // replaces the map symbol at (x, y)
+
+/** One environment mechanic's state. Changes only when its phase changes. */
+interface EnvSnap {
+  id: string;     // mechanic id, e.g. "gangplank"
+  phase: number;  // gangplank: 0 = extended, 1 = retracted
+  since: number;  // tick at which this phase began
+}
+
+/** Per-player statistics; the names match the MatchParticipant columns. */
+interface PlayerMatchStats {
+  ordersDelivered: number;
+  itemsChopped: number;
+  itemsCooked: number;
+  dishesWashed: number;
+  itemsThrown: number;
+}
+
+/** Bits of PlayerSnap.flags. */
+const PLAYER_FLAG = {
+  moving: 1 << 0,     // |velocity| ≥ 0.1 tiles/s
+  dashing: 1 << 1,
+  chopping: 1 << 2,   // chopped this tick
+  washing: 1 << 3,    // washed this tick
+  spraying: 1 << 4,   // Space held while holding the extinguisher
+  connected: 1 << 5,
+};
 ```
+
+Units the types above leave open: `ItemLoc { t: "floor" }` is the tile centre in centi-tiles; `ItemLoc { t: "fly" }` `dx`, `dy` are centi-tiles per second; `ItemLoc { t: "in" }` `index` is the position in the parent's contents. Every `ItemSnap` and `StationSnap` in a delta is the entity's complete current state (a missing optional field means 0 / none / false), not a patch. Field-by-field derivation: `docs/plans/contracts.md` §4.
 
 ### Client → server
 
@@ -257,7 +319,7 @@ interface InputMsg {
 }
 ```
 
-**One input is one tick of movement.** The client runs its own fixed 60 Hz step and sends exactly one `InputMsg` per step. The server applies each input for exactly one 1/60 s tick, in order. This is what makes prediction exact: the client and the server run the same `stepMovement` with the same input and the same `dt`, so they reach the same position.
+**One input is one tick of movement.** The client runs its own fixed 60 Hz step and sends exactly one `InputMsg` per step. The server applies each input for exactly one 1/60 s tick, in order. This is what makes prediction accurate: the client and the server run the same `stepMovement` with the same input and the same `dt`, so they reach the same position, apart from the 1/100-tile rounding of the snapshot the client replays from (well inside the 0.05-tile threshold of §5).
 
 The client never sends positions, item ids or targets. The server works out the target from the chef's own position and facing.
 
@@ -271,7 +333,7 @@ The client never sends positions, item ids or targets. The server works out the 
 ### Server-side input checks
 - `seq` must be higher than the last one accepted. Old or repeated values are ignored.
 - Numbers must be finite. The move vector is clamped to length 1.
-- Inputs are accepted only in the `playing` phase and only from the socket that owns the slot.
+- Inputs are accepted only in the `playing` phase and only from the socket that owns the slot. The client starts sending on the first snapshot whose `tick` is at or after `startsAtTick`; its first `seq` is the keyframe's `ack + 1`.
 - An interaction that doesn't pass the range, facing or state rules produces `interactRejected` and changes nothing.
 
 ---
@@ -279,10 +341,10 @@ The client never sends positions, item ids or targets. The server works out the 
 ## 5. Prediction, reconciliation, interpolation
 
 1. **Local chef.** The client keeps a time accumulator. For every 1/60 s that has passed, it samples the keys, builds an `InputMsg`, applies `stepMovement` from `game-core` to its own predicted chef, stores `{ seq, input, resultingState }` in a buffer, and sends the message. Between steps, the renderer blends the last two predicted states, so movement is smooth on any monitor refresh rate.
-2. **Reconciliation.** On every snapshot, the client takes the server's state for its own slot (position, velocity, dash timers), drops buffered inputs with `seq ≤ ack`, and replays the rest on top with the same fixed step. If the result is within 0.05 tiles of the current prediction, nothing visible happens. Otherwise the error is blended out over 100 ms, or snapped if it is more than 1.5 tiles (after a gangplank push, for example).
+2. **Reconciliation.** On every snapshot, the client takes the server's state for its own slot (position, velocity, dash timers), drops buffered inputs with `seq ≤ ack`, and replays the rest on top with the same fixed step. If the result is within 0.05 tiles of the current prediction, nothing visible happens. Otherwise the error is blended out over 100 ms, or snapped if it is more than 1.5 tiles (after a gangplank push, for example). 0.05 tiles is the only threshold.
 3. **Other chefs and flying items.** These are drawn 100 ms in the past, interpolated between the two snapshots around that time, using each snapshot's `tick` as its timestamp. If snapshots stop, positions are held (no extrapolation), and after 500 ms the connection badge turns yellow.
 4. **Everything else** (items, stations, orders, score) is applied when it arrives. `match:events` trigger the sounds and effects.
-5. **Clock.** The client estimates the server-clock offset from `serverTime` and ping measurements, and uses it for the timer and interpolation.
+5. **Clock.** The client estimates the server-tick clock from snapshot arrival times (each snapshot's `tick` against when it arrived), starting from `MatchStart.serverTime`, and uses it for the timer and interpolation. There is no ping message.
 
 For reconciliation to work, a snapshot's `PlayerSnap` for the receiving player's **own** slot also carries the movement state that doesn't show in a position: `vx`, `vy` (velocity, centi-tiles/s), `dashT` (dash time left, ticks) and `dashCd` (dash cooldown left, ticks). Other players' entries leave these out.
 
@@ -298,9 +360,10 @@ The server decides where a returning player belongs. The client keeps no room co
 2. The new socket is authenticated by the same cookie.
 3. On connection, the server looks up whether this user owns a slot in a room. If so, it attaches the new socket to that slot, marks the player connected, and broadcasts `room:state` and a `playerBack` event.
 4. The returning client receives `room:state`. If a match is running, it also receives `match:start` built from the **current** state (a keyframe) and the current tick, rebuilds the scene and resumes. Its input `seq` restarts from the `ack` in that keyframe.
-5. The client's screen follows the room phase it was sent: lobby, game or results.
+5. If the room is in the `results` phase, the server also resends `match:end` and, once the result is saved, `match:saved`.
+6. The client's screen follows the room phase it was sent: lobby, game or results.
 
-A user with no slot anywhere gets nothing extra on connection and stays on the main menu. A player whose room was cleaned up while they were away is in that situation, and the menu shows "Your room has closed".
+A user with no slot anywhere gets `room:none {}` on connection and stays on the main menu. A player whose room was cleaned up while they were away is in that situation, and the menu shows "Your room has closed".
 
 To leave for good instead of rejoining, the client sends `room:leave`.
 

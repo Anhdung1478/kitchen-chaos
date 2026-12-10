@@ -2,7 +2,7 @@
 
 Reference for every track. It is not a task list. Binding: every exported name, signature, field name, unit, and the rules in §5. How a function works inside is up to the track that owns it, unless a rule here says otherwise.
 
-If this file and a spec document disagree, the decision is recorded in §8 (Open points). This file applies until the orchestrator rules.
+This file wins over the five spec documents in `docs/` (orchestrator ruling); the reconciliation pass brought them into line with it. Its open-point decisions (§8, O-1 to O-22) and the simulation-plan gap decisions (§8, G1 to G14) are accepted. Where code is already built (`packages/shared/src/**`, `packages/game-content/src/**`), this file describes it as built; §1.7 lists the few changes the built code still needs to match this file. The renderer's and the audio engine's public APIs are owned by their plans (§6).
 
 Conventions used below:
 - Code blocks are labelled with the file they belong to. Function declarations are **signatures only**. Implementations belong to the owning track.
@@ -12,12 +12,20 @@ Conventions used below:
 
 ---
 
-## 1. Additions to `@kc/shared`
+## 1. `@kc/shared`
 
-`network-protocol.md` §4 is used exactly as written, with these additions. `MatchStart` and `MatchResult` reference `DifficultyProfile`, `EnvSnap` and `PlayerMatchStats`, but §4 never defines them, so they are defined here. One `GameEvent` member is changed; see Open point O-2. `@kc/shared` cannot import `@kc/game-content`, because content depends on shared. That is why `DifficultyProfile` lives in shared and content re-exports it.
+Built (foundation Task 6, server Tasks 1 and 3). Files: `packages/shared/src/constants.ts`, `validation.ts`, `protocol/rest.ts`, `protocol/room.ts`, `protocol/match.ts`, all re-exported by `index.ts`, which also defines `ClientToServerEvents` (= `RoomClientEvents & MatchClientEvents`) and `ServerToClientEvents` (= `RoomServerEvents & MatchServerEvents`) for Socket.IO's generics. Import everything from `"@kc/shared"`, never from a file path.
+
+**One schema per payload.** Every wire type has exactly one zod schema, named `<TypeName>Schema` in PascalCase, in the protocol file that defines the type (`RegisterRequestSchema`, `SettingsDtoSchema`, `RoomJoinPayloadSchema`, `InputMsgSchema`, …). No other file defines a second schema for the same payload. `validation.ts` holds only field rules (§1.3). The per-event lookup tables `roomClientPayloadSchemas`, `roomServerPayloadSchemas`, `matchServerPayloadSchemas` and `matchClientPayloadSchemas` map each event name to its payload schema.
+
+`network-protocol.md` §4 is used as written, with these additions. `@kc/shared` cannot import `@kc/game-content`, because content depends on shared. That is why `DifficultyProfile` lives in shared and content re-exports it.
+
+### 1.1 Match additions (`protocol/match.ts`)
+
+`MatchStart` and `MatchResult` reference `DifficultyProfile`, `EnvSnap` and `PlayerMatchStats`; they are defined here (O-1). One `GameEvent` member is changed (O-2).
 
 ```ts
-// packages/shared/src/protocol/match.ts — ADDITIONS (all other types exactly as network-protocol.md §4)
+// packages/shared/src/protocol/match.ts — ADDITIONS (all other types as network-protocol.md §4)
 
 /** Locked-in difficulty for one player count (game-design §8). Plain JSON. */
 export interface DifficultyProfile {
@@ -25,7 +33,7 @@ export interface DifficultyProfile {
   maxActiveOrders: number;                    // integer ≥ 1
   recipeWeights: Record<string, number>;      // recipeId → weight ≥ 0; keys are exactly the level's menu
   deadlineMultiplier: number;                 // scales RecipeDef.deadlineSeconds
-  starThresholds: [number, number, number];   // ascending scores for 1, 2 and 3 stars
+  starThresholds: [number, number, number];   // strictly ascending INTEGER scores for 1, 2 and 3 stars (content also requires the first > 0)
   plateCount: number;                         // clean plates at start (0 when no menu dish uses a plate)
   bowlCount: number;                          // clean bowls at start (0 when no menu dish uses a bowl)
   extraStations: TileOverride[];              // the complete list for this player count (not cumulative)
@@ -68,19 +76,130 @@ export const PLAYER_FLAG = {
 //   was: | { e: "chopDone" | "cookDone" | "washDone"; itemId: number }
 //   now: | { e: "chopDone" | "cookDone"; itemId: number }
 //        | { e: "washDone"; stationId: number }      // the sink
+
+// CHANGED: MatchResult.players[] carries the chef each player used (§1.7, decision D-1):
+//   players: { userId: string; slot: number; chefId: string; stats: PlayerMatchStats }[];
 ```
 
+Other names in `protocol/match.ts` (as built): the value types `IngredientState` and `INGREDIENT_STATES` (the same strings as content's `ItemState`), `CookingMethod` and `COOKING_METHODS` (= content's `CookMethod`), `Stars` (`0 | 1 | 2 | 3`) with `StarsSchema`; `MatchStartPlayer` (`{ userId, slot, chefId, displayName }`); `MatchSaved` (`{ matchId, personalBests: Record<userId, boolean> }`, the `match:saved` payload); `GameEventListSchema` (the `match:events` payload); the event maps `MatchServerEvents` (`match:start`, `match:snap`, `match:events`, `match:end`, `match:saved`) and `MatchClientEvents` (`match:input`, no ack). Schemas: `TileOverrideSchema`, `DifficultyProfileSchema`, `PlayerSnapSchema`, `ItemLocSchema`, `ItemSnapSchema`, `StationSnapSchema`, `OrderSnapSchema`, `EnvSnapSchema`, `SnapshotSchema`, `MatchStartPlayerSchema`, `MatchStartSchema`, `GameEventSchema`, `PlayerMatchStatsSchema`, `MatchResultSchema`, `MatchSavedSchema`, `InputMsgSchema`.
+
+### 1.2 Constants (`constants.ts`)
+
 ```ts
-// packages/shared/src/constants.ts — ADDITIONS
+// packages/shared/src/constants.ts (as built)
 export const TICK_RATE = 60;                 // simulation ticks per second, server and client
 export const SNAPSHOT_EVERY_TICKS = 3;       // 20 Hz
+export const SNAPSHOT_RATE = 20;             // TICK_RATE / SNAPSHOT_EVERY_TICKS
 export const KEYFRAME_EVERY_TICKS = 300;     // 5 s
+export const INTERPOLATION_DELAY_MS = 100;   // remote chefs and flying items are drawn this far in the past
+export const COUNTDOWN_SECONDS = 3;
 export const INPUT_QUEUE_MAX = 12;           // inputs waiting per player; the oldest are dropped beyond this
 export const INPUT_CREDITS_MAX = 12;         // input budget bank
 export const INPUT_MAX_PER_TICK = 2;
 export const INPUT_CATCHUP_THRESHOLD = 3;    // a 2nd input is taken in a tick when at least this many were waiting
 export const INPUT_STALE_TICKS = 15;         // 250 ms without any input → move and prep become zero
+export const POSITION_SCALE = 100;           // positions travel in centi-tiles
+export const FACING_STEPS = 256;             // facing travels as 0–255
+export const MIN_PLAYERS = 2;
+export const MAX_PLAYERS = 4;
+export const ROOM_CODE_LENGTH = 6;
+export const ROOM_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+export const MAX_INPUTS_PER_SECOND = 90;     // per socket; extras are dropped
+export const MAX_LOBBY_REQUESTS_PER_SECOND = 10;
+export const LOBBY_SLOT_HOLD_SECONDS = 20;
+export const HOST_MIGRATION_SECONDS = 20;
+export const EMPTY_ROOM_DELETE_SECONDS = 60;
+export const IDLE_LOBBY_CLOSE_SECONDS = 1800;
+export const ABANDONED_MATCH_SECONDS = 60;
+export const DISCONNECTED_DROP_ITEM_SECONDS = 3;
+export const SESSION_COOKIE_NAME = "kc_session";
+export const SESSION_RECHECK_SECONDS = 60;
 ```
+
+Server-only numbers (rate-limit windows, body size, retry delays) live in `apps/server/src/config/limits.ts` (`LIMITS`), not here.
+
+### 1.3 REST payloads (`protocol/rest.ts`) and field rules (`validation.ts`)
+
+`protocol/rest.ts` is the only home of the REST schemas (ruling). Each schema is strict where it parses client input (`z.strictObject`: unknown keys are a `validation` error).
+
+| Route | Request type / schema | Success type / schema |
+|---|---|---|
+| `POST /api/auth/register` | `RegisterRequest` `{ username, email, password }` / `RegisterRequestSchema` (runs `checkPassword` against the username; the issue path is `password`) | `201` `UserResponse` `{ user: UserDto }` |
+| `POST /api/auth/login` | `LoginRequest` `{ identifier, password }` / `LoginRequestSchema` (each 1–`LOGIN_FIELD_MAX` = 254 characters; no format rules, so a login never reveals them) | `200` `UserResponse` |
+| `POST /api/auth/logout` | — | `204` |
+| `GET /api/auth/me` | — | `200` `UserResponse` |
+| `GET /api/profile` | — | `200` `ProfileResponse` `{ profile: ProfileDto, levelProgress: LevelProgressDto[] }` |
+| `PATCH /api/profile` | `UpdateProfileRequest` `{ displayName?, chefId? }` (at least one) / `UpdateProfileRequestSchema` | `200` `UpdateProfileResponse` `{ profile: ProfileDto }` |
+| `GET /api/settings` | — | `200` `SettingsResponse` `{ settings: SettingsDto }` |
+| `PUT /api/settings` | `UpdateSettingsRequest` (= `SettingsDto`, replaces everything) / `UpdateSettingsRequestSchema` (= `SettingsDtoSchema`) | `200` `SettingsResponse` |
+| `GET /api/matches?cursor=&limit=` | `MatchHistoryQuery` `{ cursor?, limit }` / `MatchHistoryQuerySchema` (`limit` coerced from text, 1–`MATCH_HISTORY_MAX_LIMIT` = 50, default `MATCH_HISTORY_DEFAULT_LIMIT` = 20; `cursor` 1–200 characters) | `200` `MatchHistoryResponse` `{ matches: MatchHistoryEntry[], nextCursor: string \| null }` |
+| `GET /api/health` | — | `200` `HealthResponse` `{ ok: true }` |
+
+```ts
+// packages/shared/src/protocol/rest.ts (shapes as built; each has a <Name>Schema)
+interface UserDto { id: string; username: string; displayName: string; chefId: string }
+interface ProfileDto { userId: string; username: string; displayName: string; chefId: string;
+  matchesPlayed: number; ordersCompleted: number; ordersFailed: number; totalScore: number; bestScore: number; totalStars: number }
+interface LevelProgressDto { levelId: string; bestScore: number; bestStars: Stars; matchesCompleted: number }
+interface MatchHistoryEntry {
+  matchId: string; levelId: string; playerCount: number;
+  startedAt: string; endedAt: string;                 // ISO 8601
+  finalScore: number; stars: Stars; ordersCompleted: number; ordersFailed: number; tipsTotal: number; bestCombo: number;
+  slot: number; chefId: string; personalBest: boolean; stats: PlayerMatchStats;   // the asking player's own
+  players: { userId: string; displayName: string; slot: number; chefId: string }[]; // everyone who started, by slot
+}
+
+export const KEY_ACTIONS = ["moveUp", "moveDown", "moveLeft", "moveRight", "interact", "prepare", "dash", "throw", "settings"] as const;
+export type KeyAction = (typeof KEY_ACTIONS)[number];
+export const LANGUAGES = ["en", "vi"] as const;                 // type Language
+export const GRAPHICS_QUALITIES = ["low", "medium", "high"] as const;   // type GraphicsQuality
+interface SettingsDto {
+  audio: { master: number; music: number; sfx: number };      // each 0–1
+  graphics: { quality: GraphicsQuality };
+  /** 1 or 2 KeyboardEvent.code values per action (each /^[A-Za-z0-9]{1,32}$/). Sparse: a missing action uses its default keys. */
+  keyBindings: Partial<Record<KeyAction, string[]>>;
+  language: Language;
+}
+export const DEFAULT_SETTINGS: SettingsDto;   // { audio: { master: 0.8, music: 0.6, sfx: 0.9 }, graphics: { quality: "medium" }, keyBindings: {}, language: "en" }
+```
+
+- **Key bindings** (ruling): the action ids are exactly `KEY_ACTIONS`; the web client's binding list is `KEY_ACTIONS` itself, not a copy with other names. Default keys (`game-design.md` §2), primary / secondary: `moveUp` `KeyW`/`ArrowUp`, `moveDown` `KeyS`/`ArrowDown`, `moveLeft` `KeyA`/`ArrowLeft`, `moveRight` `KeyD`/`ArrowRight`, `interact` `KeyE`, `prepare` `Space`, `dash` `ShiftLeft`/`ShiftRight`, `throw` `KeyQ`, `settings` `Escape`. Only actions that differ from the defaults are stored.
+- **Errors.** One body shape, `ApiError` `{ error: { code, message, fields? } }` (`ApiErrorSchema`). `code` is one of `API_ERROR_CODES`:
+
+| Code | Status | When |
+|---|---|---|
+| `validation` | 400 | A body or query fails its schema, or the JSON is malformed. `fields` maps each failing field to a field code. |
+| `username_taken`, `email_taken` | 409 | Registration collides (also put in `fields` under `username` / `email`). |
+| `invalid_credentials` | 401 | Login failed. One generic message. |
+| `too_many_attempts` | 429 | Login or registration rate limit. The response carries `Retry-After` in whole seconds. |
+| `unauthorized` | 401 | No valid session on a route that needs one. |
+| `forbidden_origin` | 403 | A state-changing request (`POST`, `PUT`, `PATCH`, `DELETE`) whose `Origin` is missing or not same-origin (ruling: a missing `Origin` is refused). |
+| `payload_too_large` | 413 | The JSON body is over 16 kB. |
+| `not_found` | 404 | Any unmatched `/api` path. |
+| `internal_error` | 500 | Anything unexpected. Never carries details. |
+
+- **Field codes** (`fields` values): `FIELD_ERROR_CODES` = `required`, `invalid`, `too_short`, `too_long`, `invalid_chars`, `invalid_format`, `same_as_username`, `too_common`, plus `username_taken` and `email_taken` on registration. `issuesToFieldErrors(issues)` keys each issue by its first path segment, or `_form` for a whole-body issue (an empty `PATCH /api/profile` body), and maps any message that is not a field code to `invalid`. The i18n keys are `fieldError.<code>` for each of these codes, including `fieldError.invalid`; there is no other field code (no `control_chars`: a control character in a display name is `invalid_chars`). An error keyed `_form` is shown as a message for the whole form.
+- **Field rules** (`validation.ts`, as built): `checkUsername`, `checkEmail`, `checkPassword(password, username)`, `checkDisplayName` each return `FieldErrorCode | null`; `normalizeEmail` (trim + lowercase), `normalizeDisplayName` (trim); the field schemas `usernameSchema`, `emailSchema`, `displayNameSchema`, `chefIdSchema` (lowercase kebab id, ≤ `CHEF_ID_MAX_LENGTH` 32), `levelIdSchema` (≤ `LEVEL_ID_MAX_LENGTH` 48), `roomCodeSchema` (trims and uppercases, then 6 characters of `ROOM_CODE_ALPHABET`), `uuidSchema`; the limits `USERNAME_MIN_LENGTH` 3, `USERNAME_MAX_LENGTH` 20, `EMAIL_MAX_LENGTH` 254, `PASSWORD_MIN_LENGTH` 8, `PASSWORD_MAX_LENGTH` 128, `DISPLAY_NAME_MIN_LENGTH` 2, `DISPLAY_NAME_MAX_LENGTH` 24, `LOGIN_FIELD_MAX` 254; `COMMON_PASSWORDS`. Lengths count code points. Forms import these limits; they never restate the numbers.
+- **Client handling** (web): a `401` on any call except login, register and me expires the session; a network failure or a `5xx` while checking the session puts the session store in the `unreachable` state (a "can't reach the server" screen with Retry), never the login form; the API client exposes `retryAfterSeconds` from `Retry-After`.
+
+### 1.4 Rooms (`protocol/room.ts`)
+
+As built, plus `room:none` (§1.7): `ROOM_PHASES` / `RoomPhase`, `RoomPlayer`, `RoomState` (with schemas); the payloads `EmptyPayload` (`{}`), `RoomJoinPayload` `{ code }`, `RoomSetReadyPayload` `{ ready }`, `RoomSetChefPayload` `{ chefId }`, `RoomSetLevelPayload` `{ levelId }`, `RoomClosed` `{ reason }` (each with its `…Schema`); acks `Ok<T>`, `Err` `{ ok: false, code: SocketErrorCode }`, `AckResponse<T>`, `Ack<T>`, built with `ackResponseSchema(shape)` (`RoomAckSchema` for create and join, `RoomResyncAckSchema` for resync, `OkAckSchema` for the rest); `RoomResult` `{ room }`, `RoomResyncResult` `{ room, keyframe? }`; `SOCKET_ERROR_CODES` / `SocketErrorCode` (`network-protocol.md` §2); the event maps `RoomClientEvents` and `RoomServerEvents`.
+
+- Requests with no data send `{}` (never `undefined`): `EmptyPayloadSchema` is `z.object({})`.
+- `room:closed` reasons: `idle` (the only one a connected client can receive).
+- **`room:none {}`** (server → client, ruling): sent once right after a socket connects when the user owns no slot in any room. A client that was in a room (or waiting for a rejoin) and gets `room:none` shows "Your room has closed" on the main menu; there is no timer-based guess.
+- **Results phase:** "Back to lobby" (`room:backToLobby`) and "Play again" (`room:restart`) are host-only. Non-hosts see "Waiting for host" and a "Leave room" button (`room:leave`).
+
+### 1.5 Client timing rules (web and server agree on these)
+
+- **Inputs start at play.** After `match:start`, the client starts its 60 Hz input step on the first snapshot whose `tick ≥ startsAtTick` (ruling). Before that it sends nothing (the server ignores inputs outside `playing`). The first `seq` is `keyframe.ack + 1`; after a rejoin, `seq` restarts at the rejoin keyframe's `ack + 1`.
+- **Clock.** The client estimates the server-tick clock from snapshot arrival times (each snapshot's `tick` against its local receive time), seeded by `MatchStart.serverTime`. There is no ping event (ruling).
+- **Reconciliation.** ONE threshold: if the replayed own state is within **0.05 tiles** of the current prediction, nothing visible changes; otherwise the error is blended out over 100 ms, or snapped when it is over 1.5 tiles. No other tolerance exists (ruling).
+- **Rejoin during the results phase:** the server sends `room:state`, then resends `match:end` (the `MatchResult`), then `match:saved` if the result has been saved (ruling).
+- **Snapshots carry present players only** (G12): `Snapshot.players` has one entry per player who is still in the match, in slot order; a player who left with `room:leave` is absent. A disconnected player is still present (its `connected` flag is clear).
+
+### 1.6 Wire field meanings
 
 What some fixed wire fields mean, where `network-protocol.md` leaves it open:
 - `ItemLoc { t: "floor" }`: `x`, `y` are the **centre of the tile** in centi-tiles (`tx * 100 + 50`).
@@ -89,6 +208,15 @@ What some fixed wire fields mean, where `network-protocol.md` leaves it open:
 - `StationSnap.progress`: washing progress on a sink, **and** extinguishing progress on a burning station (O-3).
 - `ItemSnap.def` is one of: an ingredient id, `pot`, `pan`, `steamer`, `plate`, `bowl`, `extinguisher`, `dirty-stack`.
 - `GameEvent { e: "interactRejected" }.reason` is a `RejectReason` (§3.9).
+- `GameEvent { e: "countdown" }.n`: 3, 2, 1, then `0` = "GO" ("COOK!"), sent at `startsAtTick`.
+- `Snapshot.players`: present players only (§1.5).
+
+### 1.7 Changes the built `@kc/shared` code still needs
+
+The contract is binding; these changes are owned by the server track (which owns `packages/shared/src/**` after the foundation) and must land before the code that uses them:
+1. **`room:none`**: in `protocol/room.ts`, add `"room:none": (payload: EmptyPayload) => void` to `RoomServerEvents` and `"room:none": EmptyPayloadSchema` to `roomServerPayloadSchemas`, with a round-trip test.
+2. **`MatchResult.players[].chefId`**: in `protocol/match.ts`, the player entry becomes `{ userId: string; slot: number; chefId: string; stats: PlayerMatchStats }`, and `MatchResultSchema` adds `chefId: chefIdSchema`; `protocol/fixtures.ts` and the tests follow.
+3. Comments only: `Snapshot.players` is documented as "present players, in slot order" (not "always all players"), and `StationSnap.progress` as "washing progress at a sink, or extinguishing progress on a burning station".
 
 ---
 
@@ -321,7 +449,7 @@ export const STATION_TYPES: Readonly<Record<StationType, StationTypeDef>>;
 | `a`–`z` | floor | `crate`, `crateIngredient = crates[letter]` | — |
 
 The parsing order inside `loadLevel` is binding, because station ids depend on it:
-1. Copy `grid`. For each `TileOverride` in `profiles[String(playerCount)].extraStations`, replace the character at `(x, y)`. The target must already be a station symbol (uppercase station or crate letter). The replacement must be a station symbol or a crate letter from `crates`.
+1. Copy `grid`. For each `TileOverride` in `profiles[String(playerCount)].extraStations`, in list order, replace the character at `(x, y)`. The target must be in bounds and already be a station symbol (uppercase station or crate letter). The replacement must be a station symbol or a crate letter from `crates`. (The parser accepts any station target; the content data rule in §2.6 is stricter: targets are plain counters.)
 2. Scan rows top to bottom (`y` ascending), each row left to right (`x` ascending). Every station character gets the next station id, starting at **1**.
 3. Every station blocks movement. Its tile type is `floor`.
 
@@ -352,17 +480,23 @@ export function envModelKey(id: LevelId): string;                               
 export function requiredModelKeys(): string[];
 ```
 
+`requiredModelKeys()` returns 97 keys as built: 6 chefs; for each of the 18 ingredients `raw`, `chopped` (if it has a chop transition), `cooked` (if it has a cook transition) and **`burnt` for every ingredient** (ruling: fire burns anything on a burning station, so every ingredient has a burnt look); 3 cookware; `container:<id>` and `container:<id>:dirty` for plate and bowl; `item:extinguisher`, `item:dirty-stack`; 6 dishes; 11 stations; 4 tiles; 4 envs including `env:test-kitchen`. The method-specific keys (`ingredient:<id>:cooked:<method>`, `ingredient:<id>:burnt:<method>`) are optional looks; a caller tries the keys in order and uses the first one the renderer registry has. The renderer's own key list (`ALL_MODEL_KEYS`, 99 keys, `track-renderer.md` Task 1) is these 97 plus the two optional looks it draws, `ingredient:egg:cooked:fry` and `ingredient:egg:cooked:boil`; its audit task (renderer Task 21) checks that it contains every `requiredModelKeys()` entry.
+
 ### 2.5 Public API
 
 ```ts
-// packages/game-content/src/index.ts
+// packages/game-content/src/index.ts (as built; accessors live in ./accessors)
 export * from "./schema";
 export { MAP_SYMBOLS, STATION_TYPES } from "./stations";
 export { TUNING } from "./tuning";
+export { CHEFS, SLOT_COLORS } from "./chefs";
+export { getLevel, hasLevel, listLevels, getRecipe, listRecipes, getIngredient, listIngredients,
+  getCookware, getContainer, getChef, isChefId, itemKindOf, findTransition } from "./accessors";
 export * from "./modelKeys";
 import type { LevelDef, RecipeDef, IngredientDef, CookwareDef, ContainerDef, ChefDef, SlotColorDef,
   CookwareId, ContainerKind, ItemKind, ItemState, ProcessVia, Transition } from "./schema";
 
+// Signatures of the names re-exported above:
 export function getLevel(id: string): LevelDef;            // throws Error("unknown level: <id>"); also returns test-kitchen
 export function hasLevel(id: string): boolean;
 /** Levels for the map picker, in display order. test-kitchen only with { includeTest: true } (O-6). */
@@ -383,12 +517,17 @@ export function itemKindOf(def: string): ItemKind;
 export function findTransition(ing: IngredientDef, from: ItemState, via: ProcessVia): Transition | undefined;
 ```
 
+Also exported through `export * from "./schema"` (as built): the zod schemas `ItemStateSchema`, `CookMethodSchema`, `ProcessViaSchema`, `CookwareIdSchema`, `ContainerKindSchema`, `StationTypeSchema`, `TileTypeSchema`, `TransitionSchema`, `IngredientDefSchema`, `CookwareDefSchema`, `ContainerDefSchema`, `StationTypeDefSchema`, `MapSymbolDefSchema`, `RecipeComponentSchema`, `RecipeDefSchema`, `ChefDefSchema`, `SlotColorDefSchema`, `GangplankDefSchema`, `EnvMechanicDefSchema`, `TileOverrideSchema`, `DifficultyProfileSchema`, `LevelDefSchema`, `TuningSchema`; the helpers `parseEntry(schema, value, label)` and `parseList(schema, values, kind)`, which throw an `Error` naming the bad entry; and the compile-time check type `SchemaTypeChecks`. Content's `TileOverrideSchema` and `DifficultyProfileSchema` are stricter than the shared ones of the same name (strict objects, first star threshold > 0) and are for content data only; a module that needs both packages imports these names from one package explicitly, never `import *` from both. `selectProfile` lives in game-core (§3.5), not in content. Every accessor that "throws on an unknown id" throws `Error("unknown <what>: <id>")`.
+
 ### 2.6 Data invariants (content tests must check them)
 - Each grid is rectangular and its border is `#` or `~`. Every character is in `MAP_SYMBOLS` or is a lowercase letter defined in `crates`.
 - Spawns `1`–`4` each appear exactly once, on tiles that end up as floor. Every walkable tile can be reached from some spawn, also when every `=` is treated as water.
+- **Station reachability** (ruling): at every player count, with that count's overrides applied, every station that is not a plain counter (symbol `C`) is orthogonally adjacent to a walkable tile reachable from the spawn of a present player (spawns `1`…`n` for `n` players, gangplank treated as water). A plain counter `C` may be unreachable (the decorative corner counters of the real grids, kept as drawn in `game-design.md` §9) only if it holds nothing at match start and is not the target of a tile override.
 - A level with an `=` has the `gangplank` mechanic, and a level with the mechanic has at least one `=`.
-- `recipeWeights` keys are exactly `menu`. `starThresholds` are ascending. `plateCount > 0` if a menu recipe uses a plate, and `bowlCount > 0` if one uses a bowl.
-- `extraStations` follow §2.2 step 1.
+- **Decks** (a level with a gangplank, ruling): the decks are the connected walkable areas with every `=` treated as water; a deck is manned at `n` players when a present player's spawn is on it. Items move between manned decks only in these ways: a counter-type station with walkable tiles of two manned decks on either side passes any item; a throw along one row or column, over at most `TUNING.throwRange` tiles that are all water or gangplank, passes ingredients only; cookware and containers (plates, bowls, dirty stacks) cross only on such counters. The dirty return and a sink must be reachable by the chefs of one deck, or the deck that has the dirty return must be linked to a deck with a sink by such a counter, so dirty plates can come back to be washed.
+- `recipeWeights` keys are exactly `menu`. `starThresholds` are integers, the first > 0, strictly ascending (the wire schema accepts only integers, and content must never pass what the wire rejects). `plateCount > 0` if a menu recipe uses a plate, and `bowlCount > 0` if one uses a bowl; each is 0 otherwise.
+- `extraStations` follow §2.2 step 1. In level data, every override target is a plain counter `C` (ruling), so the number of stations, and therefore every station id, is the same at 2, 3 and 4 players. The 3-player list is a prefix of the 4-player list.
+- Every level ships its final menu from the start (ruling): the Starter Kitchen menu is `banh-mi`, `fried-rice` in every milestone. A milestone that needs fewer dishes restricts them in its own tests, not in content.
 - After overrides, at every player count, the level has: a `plate-stack` if any menu recipe uses a plate, and a `bowl-stack` if any uses a bowl; and at least one `sink`, `dirty-return`, `serving-window` and `trash`.
 - **Completability:** for each menu recipe and component, the level has a crate of that ingredient and a sequence of transitions from `raw` to the required state. Each step must have its station: a `board` for chop; for a cook method, a `grill` (grill) or a stove that starts with cookware of that method (`U`/`F`/`M`). Also, the set of `cooked` components that use the same cookware type fits that cookware's capacity × the number of such stoves.
 - Every `RecipeComponent.ingredient` exists. Every cooked component has a `method` for which the ingredient has a transition.
@@ -527,7 +666,8 @@ export function toMoveInput(msg: Pick<InputMsg, "mx" | "my" | "dash">): MoveInpu
  *     dashCooldownTicks = 36. dir = the move vector normalised if non-zero, else facingVector(facing).
  *     v = dir × dashSpeed.
  *  2. Facing: if (mx, my) is non-zero, facing = quantizeFacing(mx, my).
- *  3. Velocity: if dashTicks > 0, v = normalise(v) × dashSpeed and dashTicks −= 1. Otherwise v moves toward
+ *  3. Velocity: if dashTicks > 0, v = normalise(v) × dashSpeed and dashTicks −= 1; when |v| = 0 (a head-on wall
+ *     stopped the dash) normalise(v) is replaced by facingVector(facing) (G9). Otherwise v moves toward
  *     (mx, my) × walkSpeed by at most acceleration × dt (vector step; snaps to the target when closer than that).
  *  4. If dashCooldownTicks > 0, it goes down by 1.
  *  5. x += vx·dt, y += vy·dt, then resolveTileCollision.
@@ -537,7 +677,8 @@ export function stepMovement(body: ChefBody, input: MoveInput, world: CollisionW
 
 /** Pushes the circle (radius TUNING.chefRadius) out of every solid tile and removes the velocity component pointing into the contact. */
 export function resolveTileCollision(body: ChefBody, world: CollisionWorld): void;
-/** Server only (not predicted). Soft separation of overlapping chefs in array order, then resolveTileCollision for each. */
+/** Server only (not predicted). Soft separation of overlapping chefs in array order, then resolveTileCollision for each.
+ *  Two chefs with identical centres are separated along (1, 0), pushing the higher array index toward +x (G10). */
 export function resolveChefPushes(bodies: ChefBody[], world: CollisionWorld): void;
 /** Math.round(atan2(my, mx) × 128 / π), wrapped into 0–255. */
 export function quantizeFacing(mx: number, my: number): number;
@@ -564,7 +705,7 @@ export function selectProfile(def: LevelDef, playerCount: 2 | 3 | 4): Difficulty
 ```ts
 // packages/game-core/src/items/index.ts
 import type { ItemKind, ItemState, CookMethod, ProcessVia } from "@kc/game-content";
-import type { MatchState, Slot } from "../match";
+import type { MatchState, PlayerState, Slot } from "../match";
 import type { TilePos } from "../level";
 import type { GameEvent } from "@kc/shared";
 
@@ -617,6 +758,7 @@ export function createItem(state: MatchState, init: NewItem): Item;
  * Atomic move: takes the item out of its old location and puts it in the new one, updating the indexes
  * (StationInstance.itemId, PlayerState.heldItemId, parent.contents). It either fully succeeds or throws
  * without changing anything. Callers check first; a throw is a bug.
+ * Moving an ingredient off a grill, by any route, sets its burnTicks = 0 (G5).
  */
 export function moveItem(state: MatchState, itemId: number, to: ItemLocation): void;
 /** Removes the item and, recursively, its contents. Records every id for Snapshot.removedItems. */
@@ -630,15 +772,17 @@ export function contentsOf(state: MatchState, item: Item): Item[];
 export function isFreeFloorTile(state: MatchState, tx: number, ty: number): boolean;
 /** BFS over walkable tiles from (tx, ty), neighbours in the order +x, +y, −x, −y. First free floor tile, or null. */
 export function findFreeFloorTile(state: MatchState, tx: number, ty: number): TilePos | null;
-/** Drops the held item of a slot onto findFreeFloorTile(chef tile). With no free tile, loseToWater. */
+/** Drops the held item of a slot onto findFreeFloorTile(chef tile) and emits place {slot, itemId} (G6). With no free tile, loseToWater. */
 export function dropHeldNearChef(state: MatchState, slot: Slot, events: GameEvent[]): void;
+/** The player in a slot, present or not; null if the slot never was in the match. Lets modules below match/ find players (G11). */
+export function playerOf(state: MatchState, slot: Slot): PlayerState | null;
 /**
  * An item falls into water. An ingredient is destroyed. A container, cookware, the extinguisher or a dirty
  * stack is destroyed together with any contents, and a PendingRespawn is scheduled at its home
  * (equipmentRespawnSeconds later).
  */
 export function loseToWater(state: MatchState, itemId: number): void;
-/** Test helper: every invariant from §5.1 and §5.8. Returns the violations as text; an empty list means OK. */
+/** Test helper: every invariant from §5.1 and §5.8, plus "no ingredient away from a grill has burnTicks > 0" (G5). Returns the violations as text; an empty list means OK. */
 export function checkInvariants(state: MatchState): string[];
 ```
 
@@ -691,8 +835,13 @@ export function workSpray(state: MatchState, slot: Slot, stationId: number, even
 
 /** Cooking progress, burn timers, warnings, burning and ignition for every stove and grill (station id order). */
 export function tickHeat(state: MatchState, events: GameEvent[]): void;
-/** Burning stations: burn their ingredients, advance spread timers, spread with the rng. */
+/**
+ * Burning stations: burn their ingredients, advance spread timers, spread with the rng. Iterates the stations that are
+ * burning when it starts (G7): a station a spread ignites during the loop neither spreads nor counts this tick; one that
+ * tickHeat ignited earlier in the same tick is included (its spread timer is 1 after that tick).
+ */
 export function tickFire(state: MatchState, events: GameEvent[]): void;
+/** No-op on a station that is already burning or is not flammable (G7). */
 export function igniteStation(state: MatchState, stationId: number, events: GameEvent[]): void;
 /** Every ingredient on the station, including inside cookware or a container on it, becomes "burnt". */
 export function burnEverythingOn(state: MatchState, stationId: number): void;
@@ -717,7 +866,7 @@ import type { LevelRuntime, TilePos } from "../level";
 export type Target = { kind: "station"; stationId: number } | { kind: "floorItem"; itemId: number };
 
 export interface TargetCandidates {
-  stations: readonly { id: number; x: number; y: number }[];     // tiles; the server passes stations that are not removed
+  stations: readonly { id: number; x: number; y: number }[];     // tiles; every station (stations are never removed, G14)
   floorItems: readonly { id: number; tx: number; ty: number }[];
 }
 
@@ -792,7 +941,11 @@ export type PrepKind = "chop" | "wash" | "spray";
 
 /** The precedence table of §5.4. Pure: reads only the view and content. */
 export function selectInteractRule(view: InteractView): InteractRule;
-/** Space: "spray" if holding the extinguisher; "chop"/"wash" with empty hands at a board/sink that has work; else null. */
+/**
+ * Space: "spray" if holding the extinguisher AND fireTargetId !== null (G2: the prompt shows "Space: Spray" only when
+ * facing a fire); "chop"/"wash" with empty hands at a board/sink that has work; else null.
+ * resolvePrep still sets activity.spraying whenever Space is held with the extinguisher (§5.4).
+ */
 export function selectPrepKind(view: InteractView, fireTargetId: number | null): PrepKind | null;
 
 // ---- server side ----
@@ -1017,7 +1170,7 @@ export function queueInput(state: MatchState, slot: number, input: InputMsg): vo
 export function tickMatch(state: MatchState, dt: number): GameEvent[];
 /** Socket attached or lost. On false: queue cleared, lastQueuedSeq = ackSeq, playerLeft. On true: playerBack. */
 export function setPlayerConnected(state: MatchState, slot: Slot, connected: boolean): void;
-/** room:leave mid-match: the held item is dropped now (dropHeldNearChef), present = false, playerLeft if it was connected. */
+/** room:leave mid-match: the held item is dropped now (dropHeldNearChef; its place event goes to pendingEvents), present = false, playerLeft if it was connected. */
 export function removePlayer(state: MatchState, slot: Slot): void;
 /** Valid once phase === "finished". Includes every player who started, also removed ones. */
 export function buildResult(state: MatchState): MatchResult;
@@ -1076,7 +1229,7 @@ export { buildSnapshot, commitSnapshot } from "./snapshot";
 ```
 
 Who uses what from outside the package:
-- **server:** `createMatch`, `queueInput`, `tickMatch`, `buildSnapshot`, `commitSnapshot`, `setPlayerConnected`, `removePlayer`, `buildResult`, `selectProfile`, `TICK_DT`, `MatchState` (read-only: `phase`, `tick`, `startsAtTick`, `profile`, `players`).
+- **server:** `createMatch`, `queueInput`, `tickMatch`, `buildSnapshot`, `commitSnapshot`, `setPlayerConnected`, `removePlayer`, `buildResult`, `getPlayer`, `selectProfile`, `TICK_DT`, `MatchState` (read-only: `phase`, `tick`, `startsAtTick`, `profile`, `players`).
 - **web:** `loadLevel`, `stepMovement`, `toMoveInput`, `bodyFromSnap`, `applyEnvSnaps`, `TICK_DT`, `promptFor`, `findTarget`, `isExactDish` and `componentOf` (to choose a `dish:` model), `facingVector`.
 
 ### 3.15 Order of operations in one tick (`tickMatch`)
@@ -1097,7 +1250,7 @@ Who uses what from outside the package:
 12. **Orders:** `tickOrders`: expire, then spawn.
 13. Return the events.
 
-The server's `MatchRunner` calls `tickMatch`. Then, when `tick % SNAPSHOT_EVERY_TICKS === 0` or the match just finished, it calls `buildSnapshot(state, slot, full)` for each connected player, with `full` when `tick % KEYFRAME_EVERY_TICKS === 0` or the match just finished, and then `commitSnapshot(state)`. It sends `match:end` with `buildResult` once `phase === "finished"`.
+The server's `MatchRunner` calls `tickMatch`. Then, when `tick % SNAPSHOT_EVERY_TICKS === 0` or the match just finished, it calls `buildSnapshot(state, slot, full)` for each connected player, with `full` when `tick % KEYFRAME_EVERY_TICKS === 0` or the match just finished, and then `commitSnapshot(state)`. It sends `match:end` with `buildResult` once `phase === "finished"`. Any stand-in engine the server uses in tests (its `FakeEngine`) follows the same numbering exactly (G13): play starts at `startsAtTick` = 181, keyframes when `tick % KEYFRAME_EVERY_TICKS === 0` or the match just finished.
 
 ---
 
@@ -1156,12 +1309,12 @@ Items: a table keyed by id, upserted from `items` and deleted by `removedItems`,
 ### 5.2 Inputs (consumed by `queueInput` and step 5)
 - `queueInput` ignores the input unless: `phase === "playing"`; the slot is present and connected; `seq > lastQueuedSeq`; `seq`, `mx` and `my` are finite. If `credits < 1`, the input is dropped. Otherwise `credits −= 1`, `lastQueuedSeq = seq`, `ticksSinceReceived = 0`, and the input is appended. If the queue then holds more than `INPUT_QUEUE_MAX`, the oldest are dropped.
 - Per tick: with an empty queue, a synthesized input is used. It is `{ lastMx, lastMy, lastPrep }`, or all zero once `ticksSinceReceived ≥ INPUT_STALE_TICKS`, with no presses. Otherwise one input is taken. If at least `INPUT_CATCHUP_THRESHOLD` were waiting at the start of the tick, a second one is taken. Real inputs update `lastMx/lastMy/lastPrep`.
-- The client's first `seq` after `match:start` is `keyframe.ack + 1`. The client starts sending at `startsAtTick`, by its clock estimate.
+- The client's first `seq` after `match:start` is `keyframe.ack + 1`. The client starts sending on the first snapshot whose `tick ≥ startsAtTick` (§1.5), not by a clock estimate.
 
 ### 5.3 Coordinates, facing, rounding
 - Tile `(tx, ty)` covers `[tx, tx+1) × [ty, ty+1)`, and its centre is `(tx + 0.5, ty + 0.5)`. The tile of a point is `(Math.floor(x), Math.floor(y))`. 3D: grid `(x, y)` → world `(x, 0, y)`, y up.
 - Facing byte `f` → angle `θ = f · 2π / 256`, measured from +x toward +y. On the map: 0 = right, 64 = down (toward the camera), 128 = left, 192 = up. Direction = `facingVector(f)`. Renderer models face world +z at rotation 0, so `object.rotation.y = π/2 − θ`.
-- Rounding: positions and velocities `Math.round(v × 100)`; progress and burn `Math.floor`; times `round1`; data seconds → ticks `Math.round(s × 60)`. Chefs keep full-precision floats on the server, so prediction from a quantised snapshot is accurate to about 0.005 tiles, inside the 0.05 tolerance (O-17).
+- Rounding: positions and velocities `Math.round(v × 100)`; progress and burn `Math.floor`; times `round1`; data seconds → ticks `Math.round(s × 60)`. Chefs keep full-precision floats on the server, so prediction from a quantised snapshot is accurate to about 0.005 tiles, inside the 0.05-tile reconciliation threshold (O-17, §1.5). 0.05 is the only tolerance; no document uses another.
 
 ### 5.4 Interaction precedence (`selectInteractRule`)
 Let H = held item, T = target (`findTarget`), S = T's station, I = the item on S or the targeted floor item. "Container" = plate or bowl. The first matching row wins.
@@ -1201,7 +1354,7 @@ Applying a rule is one atomic step (`moveItem`, `createItem`, `destroyItem`). A 
 - Empty hands and T a non-burning board whose ingredient `canChop` → `workChop`.
 - Empty hands and T a sink with dirty dishes → `workWash`.
 
-Each station gets work from at most one player per tick: the first in slot order. Later players don't get the activity flag. Progress stays when work stops: on the item for chopping, on the station for washing and spraying. Space never produces `interactRejected`. **Q:** only a held ingredient (not in a container) can be thrown. Anything else → `interactRejected not_throwable`.
+Each station gets work from at most one player per tick: the first in slot order. Later players don't get the activity flag. No extra state field records this: `resolvePrep` recomputes the prep station of each earlier slot whose matching activity flag is set this tick (G4). Progress stays when work stops: on the item for chopping, on the station for washing and spraying. Space never produces `interactRejected`. **Q:** only a held ingredient (not in a container) can be thrown. Anything else → `interactRejected not_throwable`.
 
 **Events per rule.**
 - `pickup {slot, itemId}`: pickUp, takeFromCrate, takeClean, takeDirty. The item is the one now held.
@@ -1213,11 +1366,11 @@ Each station gets work from at most one player per tick: the first in slot order
 ### 5.5 Cooking, burning, fire
 - **Heat:** a stove that is not burning heats the cookware on it. A grill that is not burning heats the ingredient on it. Each tick, every heated ingredient that is not yet cooked gets `progressTicks += 1` toward `findTransition(def, state, via)`. For cookware, `via` is its method; for a grill, `grill`. When the transition completes: `state = "cooked"`, `method = via`, `progressTicks = 0`, emit `cookDone`, and `stats[lastHandler].itemsCooked += 1` if `lastHandler` is not null.
 - **Chop** completes: `state = "chopped"`, emit `chopDone`, and `stats[slot].itemsChopped += 1`.
-- **Burn timer:** `burnTicks` lives on the vessel: the cookware, or the ingredient directly on a grill. It goes up by 1 on every tick in which the vessel is heated and all its ingredients (at least one) are `cooked` or `burnt`.
+- **Burn timer:** `burnTicks` lives on the vessel: the cookware, or the ingredient directly on a grill. It goes up by 1 on every tick in which the vessel is heated and all its ingredients (at least one) are `cooked` or `burnt`. In each tick a vessel's burn step runs **before** its cooking step (G3), so the tick that completes cooking is not burn tick 1: `burnWarning` comes exactly `ticks(burnWarnSeconds)` after the `cookDone` tick, `burnt` 480 ticks after it and ignition 840 ticks after it.
   - At `burnTicks === ticks(burnWarnSeconds)` (240): emit `burnWarning`.
   - At `ticks(burnSeconds)` (480): every ingredient in it becomes `burnt`; emit `burnt`.
   - At `ticks(burnSeconds + igniteSeconds)` (840): `igniteStation`.
-  - Adding an ingredient that is not cooked sets `burnTicks = 0`. So does emptying the vessel (pour, trash) or the grill ingredient leaving the grill.
+  - Adding an ingredient that is not cooked sets `burnTicks = 0`. So does emptying the vessel (pour, trash) or the grill ingredient leaving the grill, by any route (`moveItem` applies it, G5).
   - Off heat, `burnTicks` is kept but doesn't advance (O-13).
   - Extinguishing a station sets the `burnTicks` of the vessel on it to 480 if it was higher, so it re-ignites 6 s later if it is still there.
 - **Pouring** needs every ingredient in the cookware to be `cooked`. Burnt contents can only be trashed.
@@ -1251,7 +1404,7 @@ Each station gets work from at most one player per tick: the first in slot order
   2. The current tile has a **station**: if `canReceiveThrown`, the item goes onto it (into its cookware if it has one), emit `place {slot: thrower}`. Otherwise it lands (step 5).
   3. The current tile is a **wall** or out of bounds → it lands (step 5).
   4. If the current tile is free floor, it becomes `lastFreeTile`. Water and retracted gangplank tiles don't change it. If `travelled ≥ throwRange`: when the current tile is water (or a retracted gangplank), `loseToWater`; otherwise it lands (step 5).
-  5. **Land:** onto `lastFreeTile` if it is still free. Otherwise onto `findFreeFloorTile` from the current tile, or from `lastFreeTile`. With none, `loseToWater`.
+  5. **Land:** onto `lastFreeTile` if it is still free. Otherwise onto `findFreeFloorTile` from the current tile; if that finds nothing, `findFreeFloorTile` from `lastFreeTile` (G8). With none, `loseToWater`. A floor landing emits no event (the item's `loc` change shows it, G6).
 
 ### 5.8 Plates, equipment and respawn
 - **Plate count invariant (also for bowls):** at every tick, these add up to `profile.plateCount`:
@@ -1260,7 +1413,8 @@ Each station gets work from at most one player per tick: the first in slot order
   - pending returns of plates;
   - `dirtyPlates` on dirty returns and sinks;
   - `dirty.plates` of dirty-stack items;
-  - pending respawns of plates.
+  - pending respawns of plates;
+  - `dirty.plates` of pending respawns of dirty stacks (a dirty stack lost in water carries its counts, G1).
 - **takeDirty** creates a dirty-stack item (`home` = that dirty-return) with all of its counts, and zeroes the counts. Merging into a held stack adds the counts to it instead. **loadSink** adds the counts to the sink and destroys the item.
 - **Respawn** (`PendingRespawn`, due `atTick = t + ticks(equipmentRespawnSeconds)`):
   - A plate or bowl adds 1 to `clean` on its home stack.
@@ -1288,65 +1442,28 @@ Each station gets work from at most one player per tick: the first in slot order
 | `finished` | `endsAtTick` | No simulation. `tickMatch` returns `[]` from then on. The server sends a final full snapshot, then `match:end` with `buildResult`. |
 
 - **Spawns:** players sorted by slot get `spawnIndex` 0, 1, 2, 3 in that order (O-12).
-- **Disconnect:** the chef gets zero inputs and its held item drops after 3 s (§3.15 step 11). On reconnect, the client resumes with `seq = ack + 1`.
+- **Disconnect:** the chef gets zero inputs and its held item drops after 3 s (§3.15 step 11; the drop emits `place`). On reconnect, the client resumes with `seq = ack + 1`. A player who is disconnected when a match is created (`room:start` or `room:restart`) is not in that match: the server removes them from the room at the start (ruling).
 - **Leave:** the item is dropped immediately. The chef disappears from snapshots, collisions and targeting.
-- **Result:** `MatchResult` is `{ matchId, levelId, playerCount, score, stars, starThresholds: profile.starThresholds, ordersCompleted, ordersFailed, tipsTotal, bestCombo, players: every PlayerState (also removed) as { userId, slot, stats } }`.
+- **Result:** `MatchResult` is `{ matchId, levelId, playerCount, score, stars, starThresholds: profile.starThresholds, ordersCompleted, ordersFailed, tipsTotal, bestCombo, players: every PlayerState (also removed) as { userId, slot, chefId, stats } }` (`chefId`: decision D-1, §1.7).
 
 ---
 
-## 6. `@kc/game-renderer` public API (consumed by `@kc/web`)
+## 6. Renderer and audio public APIs (consumed by `@kc/web`)
 
-The renderer imports `three` and `@kc/game-content`, never `@kc/game-core`.
+**Renderer.** The public API of `@kc/game-renderer` is owned by `track-renderer.md`, section "## Public API": every exported name, signature and type there is binding, and this file does not restate it. The names other documents rely on: `createRendererKit()` returns a `RendererKit` whose `registry` (`ModelRegistry`) has `register(key, factory, options?)`, `has(key)`, `resolve(key)` (first registered key of `fallbackKeys(key)`, or `null`), `create(key, variant?)` (`Object3D | Promise<Object3D>`), `createSync(key, variant?)` and `preload(keys, variant?)`; models are made with `registry.create`, never a `get`. Also `modelKeyForItem`, `ALL_MODEL_KEYS`, `createChef` / `ChefRig`, `createFxSystem` / `FxSystem` (`burst`, `loop`), `createTextFx`, `createOverlayLayer`, `createTargetHighlight`, `buildLevel` / `LevelLayout`, `fitGameCamera`, `QUALITY_PRESETS`, `RENDER_SETTINGS`, `createLightingRig`, `createIconStage`. The renderer imports `three` and (in one test) `@kc/game-content`, never `@kc/game-core`; the web track builds the `LevelLayout` from game-core's `LevelRuntime`.
 
-```ts
-// packages/game-renderer/src/index.ts
-import type { Object3D } from "three";
+Two renderer exports share a name with content exports but differ in type: the renderer's `STATION_TYPES` and `SLOT_COLORS` are id arrays, content's are a `Record<StationType, StationTypeDef>` and `SlotColorDef[]`. A web module that needs both imports one of them under an alias.
 
-export interface ModelContext { readonly key: string }            // plus renderer-internal shared materials and geometry
-export type ModelFactory = (ctx: ModelContext) => Object3D | Promise<Object3D>;
-
-export interface ModelRegistry {
-  register(key: string, factory: ModelFactory): void;            // throws on a duplicate key
-  has(key: string): boolean;
-  create(key: string): Object3D | Promise<Object3D>;              // a new instance each call; throws on an unknown key
-  /** Creates the first registered key in the list (fallback chains such as ingredientModelKeys). Throws if none is registered. */
-  createFirst(keys: readonly string[]): Object3D | Promise<Object3D>;
-}
-export function createModelRegistry(): ModelRegistry;
-/** Registers every key in requiredModelKeys(), plus optional method-specific ingredient keys. */
-export function registerDefaultModels(registry: ModelRegistry): void;
-
-/**
- * Model conventions: 1 unit = 1 tile. Origin at the tile centre (stations, tiles) or the base centre (items, chefs), on y = 0.
- * Front faces +z. A station fits inside 1 × 1 tile.
- */
-export const STATION_TOP_Y: number;                 // height at which an item rests on a station
-export const CARRY_OFFSET: readonly [number, number, number];  // carried item position in the chef's local space
-/** Local positions for n items shown on a container or in cookware (when no dish:<id> model applies). */
-export function contentLayout(n: number): [number, number, number][];
-
-export type ChefAction = "none" | "pickup" | "place" | "chop" | "wash" | "spray" | "throw" | "serve";
-export interface ChefPose { speed: number /* tiles/s */; dashing: boolean; carrying: boolean; action: ChefAction }
-export interface ChefRig { update(pose: ChefPose, dt: number): void }
-export function createChefRig(chef: Object3D): ChefRig;          // chef = registry.create("chef:<id>")
-
-export type FxKind = "steam" | "spatter" | "chopFlecks" | "smoke" | "flames" | "spray" | "confetti" | "splash";
-export interface FxSystem {
-  readonly root: Object3D;
-  emit(kind: FxKind, at: readonly [number, number, number]): void;                  // one burst
-  setLoop(id: string, kind: FxKind | null, at?: readonly [number, number, number]): void; // continuous effect; null stops it
-  update(dt: number): void;
-  dispose(): void;
-}
-export function createFxSystem(opts: { quality: "low" | "medium" | "high" }): FxSystem;
-```
+Model conventions (shared with game-core's coordinates, §5.3): 1 unit = 1 tile; grid `(x, y)` → world `(x, 0, y)`, so a tile centre is `(x + 0.5, 0, y + 0.5)`; models face `+z` at rotation 0 and sit on `y = 0`. The web converts a facing byte to a yaw with `yawFromGridDirection(facingVector(f).x, facingVector(f).y)`.
 
 The web picks a model key for each `ItemSnap` like this:
-- An ingredient → `ingredientModelKeys(def, state, method)` via `createFirst`.
+- An ingredient → the first key of `ingredientModelKeys(def, state, method)` that the registry has (the renderer's `modelKeyForItem` gives the same answer).
 - Cookware → `cookwareModelKey`.
-- A container → `containerModelKey(def, false)`. If its contents form an exact dish of some menu recipe (`isExactDish`), `dishModelKey(recipeId)` is drawn on it instead of the individual ingredients.
+- A container → `containerModelKey(def, false)`. If its contents form an exact dish of some menu recipe (game-core `isExactDish`), `dishModelKey(recipeId)` is drawn on it instead of the individual ingredients. The renderer holds no recipe rules.
 - The extinguisher or a dirty stack → `equipmentModelKey`.
-- Dirty plates and bowls on the dirty return or in the sink are drawn as `containerModelKey(kind, true)` × count.
+- Dirty plates and bowls on the dirty return or in the sink are drawn with the renderer's `setStackCounts`.
+
+**Audio.** The public API of the audio engine (`apps/web/src/audio/index.ts`: `createAudioEngine`, `AudioEngine`, `mapEvent`, `attachVisibilityHandling`, `mountSoundBoard`, `OneShotName`, `LoopName`, `Volumes`, …) is owned by `track-audio.md`, section "## Public API", and is binding in the same way. Sounds with no `GameEvent` (footsteps, dash, chop hits, cooking and fire loops, the 30-second tempo change, the results fanfare) are triggered by the web track from snapshots and input, as that section describes. Saved volumes from `GET /api/settings` go to `setVolumes`.
 
 ---
 
@@ -1382,7 +1499,7 @@ The web picks a model key for each `ItemSnap` like this:
 
 ---
 
-## 8. Open points (decision taken; the orchestrator rules)
+## 8. Open points and decisions (all accepted by the orchestrator)
 
 - **O-1** `DifficultyProfile`, `TileOverride`, `EnvSnap`, `PlayerMatchStats` and the `PLAYER_FLAG` bit order are used by the protocol but defined nowhere. **Decision:** defined in `@kc/shared` as in §1. Content re-exports `DifficultyProfile`.
 - **O-2** `GameEvent washDone { itemId }`: washing works on counts, so there is no item. **Decision:** split it into `{ e: "washDone"; stationId }` (§1). If rejected, the fallback is to send the sink's station id in `itemId`. That fallback is worse, because it mixes id spaces.
@@ -1407,11 +1524,31 @@ The web picks a model key for each `ItemSnap` like this:
 - **O-21** The disconnect drop place isn't specified. **Decision:** the chef's tile if free, else BFS for the nearest free floor, else water rules.
 - **O-22** The client prompt ("E: Take Pork") would otherwise mean writing the rules twice. **Decision:** core exports `promptFor` over snapshot data, using the same `selectInteractRule` as the server.
 
-**Spec text that I believe is wrong or inconsistent:**
-- architecture §3's `tick(state, inputs, dt)`, its env plug-in shape `{ id, tick(world, dt), isWalkable(tile) }`, and "`interaction_rejected`" disagree with implementation-plan / network-protocol (`tickMatch(state, dt)` + `queueInput`, `interactRejected`). The plan's names are used. The plug-in shape is §3.11.
-- network-protocol §4 references `DifficultyProfile`, `EnvSnap` and `PlayerMatchStats` without defining them, and `washDone` cannot carry an item id (O-1, O-2).
-- implementation-plan `listLevels` relies on `NODE_ENV` inside game-content (O-6).
-- game-design §5 table order contradicts crates holding an item (O-7). §9 "Spawns put players on both decks: 1 and 3 on the left, 2 and 4 on the right" only works if spawns follow player order rather than room slot (O-12).
+**Gaps found by the simulation plan** (`track-core.md`, "Contract gaps"; G1–G12 accepted as resolved there, G13 settled for the contract, G14 a clarification). Each is written into the section named:
+- **G1** (§5.8) dirty stacks waiting to respawn count toward plate and bowl conservation.
+- **G2** (§3.9) `selectPrepKind` returns `"spray"` only with a fire target; `activity.spraying` is still set whenever Space is held with the extinguisher.
+- **G3** (§5.5) a vessel's burn step runs before its cooking step in each tick.
+- **G4** (§5.4) one worker per station per tick, recomputed without a new state field.
+- **G5** (§3.6, §5.5) `moveItem` resets `burnTicks` of an ingredient leaving a grill by any route; an invariant checks it.
+- **G6** (§3.6, §5.7) a disconnect or leave drop emits `place`; a thrown item landing on the floor emits nothing.
+- **G7** (§3.8) `tickFire` iterates the stations burning when it starts; `igniteStation` on a burning or non-flammable station is a no-op.
+- **G8** (§5.7) landing searches from the current tile first, then from `lastFreeTile`.
+- **G9** (§3.4) a dash whose velocity a wall zeroed continues along `facingVector(facing)`.
+- **G10** (§3.4) two chefs on the same centre separate along (1, 0), lower array index to higher.
+- **G11** (§3.6) `items/` exports `playerOf(state, slot)` (package-internal, not in the public index).
+- **G12** (§1.5, §4.1) snapshots carry present players only.
+- **G13** (§3.15) the contract's tick numbering and keyframe rule bind the server's stand-in engine too.
+- **G14** (§3.9) every station is a targeting candidate (stations are never removed).
+
+**Decisions taken in the reconciliation pass** (the orchestrator may overrule):
+- **D-1** `MatchResult.players[]` gains `chefId` (§1.1, §1.7), so the results screen and `MatchResultService.save(result, startedAt, endedAt)` need no second source for the chef each player used. The ledger preferred this over an extra argument to `save`.
+- **D-2** After the foundation, the server track owns `packages/shared/src/**` (it already changed `protocol/rest.ts` and `API_ERROR_CODES`), so the `@kc/shared` changes in §1.7 have one owner.
+
+**Spec text that was wrong or inconsistent, now corrected in the spec documents:**
+- architecture §3's `tick(state, inputs, dt)`, its env plug-in shape `{ id, tick(world, dt), isWalkable(tile) }`, "`interaction_rejected`" and §6's `ModelRegistry.get` → `tickMatch(state, dt)` + `queueInput`, the `EnvMechanic` shape of §3.11, `interactRejected`, `registry.create`.
+- network-protocol §4 referenced `DifficultyProfile`, `EnvSnap` and `PlayerMatchStats` without defining them, `washDone` could not carry an item id, and `Snapshot.players` said "always all players" (O-1, O-2, G12).
+- implementation-plan `listLevels` relied on `NODE_ENV` inside game-content (O-6).
+- game-design §5 table order contradicted crates holding an item (O-7). §9 "Spawns put players on both decks: 1 and 3 on the left, 2 and 4 on the right" only works if spawns follow player order rather than room slot (O-12).
 
 ---
 
@@ -1421,5 +1558,8 @@ The web picks a model key for each `ItemSnap` like this:
 - i18n prompts: `prompt.<InteractRule kind>` (`prompt.takeFromCrate`, `prompt.pickUp`, …, `prompt.drop`) and `prompt.chop`, `prompt.wash`, `prompt.spray`.
 - Reject reasons (`RejectReason`, §3.9) as `GameEvent interactRejected.reason` values; i18n `reject.<reason>` if the web shows them.
 - Hat and face styles (§2.1 `HatStyle`, `FaceStyle`).
-- FX kinds (§6 `FxKind`), chef actions (§6 `ChefAction`).
+- FX kinds, chef activities and gestures: internal to the renderer (`track-renderer.md` "Public API").
+- API error codes (§1.3) as i18n `error.<code>`: `validation`, `username_taken`, `email_taken`, `invalid_credentials`, `too_many_attempts`, `unauthorized`, `forbidden_origin`, `payload_too_large`, `not_found`, `internal_error`; socket error codes (`SOCKET_ERROR_CODES`) likewise. Field codes (§1.3) as `fieldError.<code>`.
+- Socket event `room:none` (§1.4). `room:closed` reason `idle`.
+- Key action ids: `KEY_ACTIONS` (§1.3), i18n `bindings.<action>`.
 - Files: `packages/game-content/src/tuning.ts`, `packages/game-content/src/modelKeys.ts`, `packages/game-core/src/environment/gangplank.ts`.

@@ -4,16 +4,17 @@ The build runs as several **tracks** in parallel. Each track owns a set of direc
 
 | Plan | Track | Owns (only these paths may be changed) |
 |---|---|---|
-| `m1-foundation.md` | Foundation (runs first) | the whole repo scaffold |
-| `contracts.md` | — | Cross-package types every track builds against. Reference, not a task list. |
+| `m1-foundation.md` | Foundation (ran first; done) | the whole repo scaffold |
+| `contracts.md` | — | Cross-package types every track builds against. Reference, not a task list. It wins over the five spec documents. |
 | `track-content.md` | Content | `packages/game-content/**` |
 | `track-core.md` | Simulation | `packages/game-core/**` |
 | `track-renderer.md` | Renderer | `packages/game-renderer/**` |
-| `track-server.md` | Server | `apps/server/**`, `tests/integration/**`, `packages/shared/src/validation.ts` |
+| `track-server.md` | Server | `apps/server/**`, `tests/integration/**`, `packages/shared/src/**` (after the foundation; changes to the wire types follow `contracts.md` §1) |
 | `track-web.md` | Web client | `apps/web/**` except `apps/web/src/audio/**` |
 | `track-audio.md` | Audio | `apps/web/src/audio/**` |
+| `../implementation-plan.md`, tasks marked *(gate)* | Integration (orchestrator) | `tests/e2e/**`, `playwright.config.ts`, and in Milestone 8 `Dockerfile`, `docker-compose.prod.yml`, `docs/deployment.md`, `docs/known-limitations.md` |
 
-The specification is the five documents in `docs/`: `game-design.md`, `architecture.md`, `database-schema.md`, `network-protocol.md`, `implementation-plan.md`. Shared identifiers are in `id-registry.md`. The master plan's milestones remain the integration gates: a milestone is done when its "Done when" line is true.
+The specification is the five documents in `docs/`: `game-design.md`, `architecture.md`, `database-schema.md`, `network-protocol.md`, `implementation-plan.md`. Shared identifiers are in `id-registry.md`. The master plan's milestones remain the integration gates: a milestone is done when its "Done when" line is true. The renderer's public API is owned by `track-renderer.md` ("## Public API") and the audio engine's by `track-audio.md` ("## Public API"); `contracts.md` §6 points to them.
 
 ## Format of a track plan
 
@@ -58,7 +59,14 @@ A task must be understandable by someone who reads only that task, the files it 
 - Change only paths the track owns. If a task seems to need a change elsewhere, say so in the plan under "Needs from other tracks".
 - Test-first wherever there is logic. Test output must be clean: no warnings.
 - TypeScript `strict`, no `any`. `game-core` and `game-content` import no rendering, UI, network, database or Node-only modules.
-- Each task ends with one commit of only its own files. The commit message's last line is exactly:
+- Each task ends with one commit of only its own files, naming them: `git add <paths>` then `git commit -m "…" -- <paths>` (a plain `git commit` would also commit whatever another agent has staged). The commit message's last line is exactly:
   `Claude-Session: https://claude.ai/code/session_013QapQ3JW2gWseoepfNXLnN`
 - Never `git push`. The orchestrator pushes at milestone gates.
 - No placeholders ("TBD", "handle edge cases", "similar to Task N").
+- Never run `pnpm add` or `pnpm install`, and never edit a `package.json`, the lockfile or root configuration: dependencies are installed centrally. TypeScript is 6.0.3. The game server listens on port 122.
+
+## Status
+
+- Plans: `m1-foundation.md` (built and pushed), `contracts.md`, `id-registry.md`, and the six track plans `track-content.md`, `track-core.md`, `track-renderer.md`, `track-server.md`, `track-web.md`, `track-audio.md`. All of them, and the five spec documents, went through one reconciliation pass against the orchestrator's rulings and the code built so far (`@kc/shared`, most of `@kc/game-content`, and the first tasks of the other tracks). A task that is already built carries a `**Status:** done (<commit>)` line, and an `**As built:**` note where the code differs from the task text.
+- Two changes to the built `@kc/shared` code are still open (`contracts.md` §1.7: the `room:none` event and `MatchResult.players[].chefId`); the server track owns them.
+- Running tests: packages have no `test` script of their own. From the repository root, run `pnpm exec vitest run --project <@kc/name> [path]`, for example `pnpm exec vitest run --project @kc/game-content packages/game-content/src/accessors.test.ts`. `pnpm test` runs every package, `pnpm test:integration` the server integration tests, and `pnpm check` everything.

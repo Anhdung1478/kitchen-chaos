@@ -47,12 +47,12 @@ Workspace packages export TypeScript source (`"exports": { ".": "./src/index.ts"
 
 ## 3. game-core modules
 
-Each lives in its own folder under `packages/game-core/src/` with a small public API:
+Each lives in its own folder under `packages/game-core/src/` with a small public API. The exact names, signatures and rules are in `docs/plans/contracts.md` §3–§5, which wins where this summary is shorter:
 
 | Module | Purpose |
 |---|---|
 | `level/` | Parses level data into a `LevelRuntime`: tile grid, station instances, spawns, extra stations for the player count, dynamic tiles. |
-| `physics/` | Circle-vs-tile collision, chef-vs-chef soft push, `stepMovement(state, input, dt)`. This exact function is shared with client prediction. |
+| `physics/` | Circle-vs-tile collision, chef-vs-chef soft push, `stepMovement(body, input, world, dt)`. This exact function (with `toMoveInput` for the input) is shared with client prediction. |
 | `items/` | Item entities and their single location (`held`, `onStation`, `inContainer`, `flying`, `onFloor`), creation and destruction, id allocation. |
 | `interaction/` | Targeting (facing tile), the E and Space rules table, validation of range, facing and state. |
 | `processing/` | Chopping, washing, the heat tick for cookware and grills, burn timers, fire spread and extinguishing. |
@@ -60,26 +60,29 @@ Each lives in its own folder under `packages/game-core/src/` with a small public
 | `orders/` | Order spawning with a seeded RNG, deadlines, expiry. |
 | `scoring/` | Base, tip, combo, penalties, star rating. |
 | `difficulty/` | Picks the profile for a player count. |
-| `environment/` | Dynamic mechanics (gangplank timer) as plug-ins: `{ id, tick(world, dt), isWalkable(tile) }`. |
-| `match/` | `MatchState` and `createMatch(level, players, seed)`, `tick(state, inputs, dt)` → events, and phases (`countdown`, `playing`, `finished`). |
+| `environment/` | Dynamic mechanics (gangplank timer) as plug-ins: `EnvMechanic { id, init(def, level, startsAtTick), tick(env, state, events), isWalkableAt(env, x, y, atTick), toSnap(env), fromSnap(snap, level) }`, registered in `ENV_MECHANICS`. The client applies the latest `EnvSnap`s to its prediction world with `applyEnvSnaps`. |
+| `match/` | `MatchState`, `createMatch({ matchId, level, players, seed })`, `queueInput(state, slot, input)`, `tickMatch(state, dt)` → `GameEvent[]`, `setPlayerConnected`, `removePlayer`, `buildResult`, and phases (`countdown`, `playing`, `finished`). |
 | `snapshot/` | Builds the network view of the state, tracks dirty entities, produces deltas and keyframes. |
 | `rng/` | Seeded PRNG (mulberry32), so a match is reproducible in tests. |
 
-The simulation is driven by `tick()`. Inputs for a tick are applied in a fixed order: players in slot order, then each player's queued inputs in sequence order. All item and station changes happen inside that single-threaded step, so two players grabbing the same item in the same tick resolve the same way every time. The first in slot order wins and the second gets an `interaction_rejected` event. Items cannot be duplicated, because every item has exactly one location and a move is a single "take from A, put in B" operation that either fully succeeds or does nothing.
+The simulation is driven by `tickMatch(state, dt)`, one call per 1/60 s tick; the server queues each received input with `queueInput` between ticks. Inputs for a tick are applied in a fixed order: players in slot order, then each player's queued inputs in sequence order. All item and station changes happen inside that single-threaded step, so two players grabbing the same item in the same tick resolve the same way every time. The first in slot order wins and the second gets an `interactRejected` event. Items cannot be duplicated, because every item has exactly one location and a move is a single "take from A, put in B" operation that either fully succeeds or does nothing.
 
 ## 4. Server
 
 ```
 apps/server/src/
-  config/        env parsing (zod), cookie and CORS settings
-  db/            Prisma client singleton
+  config/        env parsing (zod) into AppConfig, server-only limits (LIMITS)
+  db/            Prisma client factory
+  time/, util/   injected Clock, RandomSource and Logger
+  http/          API errors and the error middleware
+  content/       the level and chef catalog the server validates against
   auth/          password hashing (Argon2id), session service, auth routes, rate limiter, middleware
   profile/       profile, settings and match history routes
   realtime/      Socket.IO setup, handshake auth, event routing, payload validation
   rooms/         RoomManager, Room (lobby state machine), codes, cleanup
   match/         MatchRunner (fixed-timestep loop around game-core), snapshot broadcaster
   persistence/   MatchResultService (transactional, idempotent)
-  app.ts, server.ts
+  app.ts (createApp(deps, services)), bootstrap.ts, deps.ts, services.ts, server.ts (entry)
 ```
 
 - **Sessions:** `crypto.randomBytes(32)` is sent to the client as a base64url cookie `kc_session` (`HttpOnly`, `SameSite=Lax`, `Path=/`, `Secure` in production). The database stores only `sha256(token)`. Sessions expire 14 days after last use, and the expiry is refreshed at most once per hour. Logout deletes the row. A periodic job deletes expired sessions.
@@ -88,10 +91,10 @@ apps/server/src/
   - `helmet` sets security headers.
   - The JSON body limit is 16 kB.
   - Login is limited to 5 failures per 15 min for each account and 20 per 15 min for each IP. Registration is limited to 5 per hour per IP.
-  - Same-origin check on state-changing HTTP requests and on the Socket.IO handshake: the `Origin` header must match the host the request arrived on (taken from `X-Forwarded-Host` when `TRUST_PROXY` is set), or be listed in the optional `EXTRA_ORIGINS`. This needs no configuration when the public address changes, which matters for quick tunnels: their address is new every time.
+  - Same-origin check on state-changing HTTP requests and on the Socket.IO handshake: the `Origin` header must be present and match the host the request arrived on (taken from `X-Forwarded-Host` when `TRUST_PROXY` is set; `TRUST_PROXY` is a hop count, not a boolean, so a client can't choose its own IP), or be listed in the optional `EXTRA_ORIGINS`. A state-changing request or a handshake without `Origin` is refused with `forbidden_origin`. This needs no configuration when the public address changes, which matters for quick tunnels: their address is new every time.
   - Socket.IO allows 90 input events/s per socket (the normal rate is 60) and drops extras. Lobby actions are limited to 10/s.
   - An input budget in the simulation (one credit per tick) stops a modified client from moving faster than real time.
-- **Validation:** every HTTP body and every socket payload goes through its zod schema from `shared`. Bad payloads are dropped, and repeated abuse disconnects the socket.
+- **Validation:** every HTTP body and every socket payload goes through its zod schema from `shared`. Bad payloads are dropped (socket requests ack `invalid_payload`), and a socket that sends 20 invalid payloads within 10 s is disconnected.
 - **MatchRunner:** a fixed-timestep loop. A `setInterval` of about 4 ms drives an accumulator that runs `tickMatch(state, 1/60)` as many times as real time requires, with at most 5 catch-up ticks per wake-up so a stall can't cause a spiral. A snapshot goes out every 3rd tick (20 Hz). A match never blocks other rooms, because each tick is microseconds of CPU.
 - **Room lifecycle:** `lobby → countdown → playing → results → (restart → countdown | back to lobby)`. Details are in `network-protocol.md`.
 
@@ -106,20 +109,21 @@ apps/web/src/
   net/           api client (fetch with credentials), socket client, protocol handlers
   game/          input (keyboard, bindings), prediction, reconciliation, interpolation buffers
   scene/         R3F components: KitchenScene, Chef, StationView, ItemView, Effects, Camera
-  audio/         WebAudio engine, SFX synths, music sequencer
+  audio/         WebAudio engine, SFX synths, music sequencer (public API: docs/plans/track-audio.md)
   i18n/          en.ts, vi.ts (vi typed as `typeof en`), useT()
 ```
 
 - **Separate fast and slow state:** React state (Zustand) holds what the UI shows: orders, score, timer, lobby. Positions are updated every frame through refs inside `useFrame` and never go through React renders.
-- **Prediction:** the client runs its own fixed 60 Hz step, the same rate as the server. Each step produces one input (sequence number, move vector, actions), applies `stepMovement` to the local chef right away, and keeps it in a ring buffer. The server applies that input for exactly one tick, so both sides compute the same result. When a snapshot arrives with its `ack`, the client resets to the server's state and replays the inputs that haven't been acknowledged. A small mismatch is smoothed over 100 ms, and a large one snaps. Rendering blends between the last two predicted steps, so it is smooth at any refresh rate.
+- **Session:** the session store's states are `checking`, `authenticated`, `anonymous` (only after a `401`) and `unreachable` (the server could not be reached, or answered `5xx`, while checking the session). `unreachable` shows a "can't reach the server" screen with Retry, never the login form.
+- **Prediction:** the client runs its own fixed 60 Hz step, the same rate as the server, starting on the first snapshot whose tick is at or after `startsAtTick`. Each step produces one input (sequence number, move vector, actions), applies `stepMovement` to the local chef right away, and keeps it in a ring buffer. The server applies that input for exactly one tick, so both sides compute the same result. When a snapshot arrives with its `ack`, the client resets to the server's state and replays the inputs that haven't been acknowledged. Within 0.05 tiles of the current prediction nothing visible changes; a larger mismatch is blended out over 100 ms, and one over 1.5 tiles snaps. Rendering blends between the last two predicted steps, so it is smooth at any refresh rate. The server-tick clock is estimated from snapshot arrival times.
 - **Interpolation:** remote chefs, flying items and other moving things are drawn about 100 ms in the past, between the two snapshots on either side of that moment.
 - **Interactions:** E, Space and Q are sent at once. The client plays a small local "attempt" animation, but the result is shown only when the server's state or events arrive. With friends' pings of 30–100 ms this feels instant enough and is never wrong.
 
 ## 6. Rendering
 
-- `ModelRegistry.get(key, variant)` returns an `Object3D`. Keys look like `chef:tomato`, `station:stove`, `cookware:pot`, `ingredient:pork:chopped`, `container:plate`. Each entry has a factory `(ctx) => Object3D | Promise<Object3D>`, so a later GLTF loader can register under the same keys without callers changing.
-- Generators are built from rounded parts (`RoundedBoxGeometry`, `CapsuleGeometry`, lathe and tube shapes) plus a shared palette of plain `MeshStandardMaterial`s (high roughness, no textures needed for most parts; small canvas-drawn textures for faces, icons and decals). Geometries and materials are cached and shared. Static kitchen parts are merged per level, and repeated objects (floor tiles, counters) use instancing.
-- The renderer reads a **view model**: an array of entity views (`{ id, kind, modelKey, position, rotation, progress, flags }`) built from snapshots. It never sees gameplay rules.
+- The renderer's public API is defined in `docs/plans/track-renderer.md` ("Public API"). `createRendererKit()` gives a kit whose `registry.create(key, variant?)` returns an `Object3D` (or a `Promise<Object3D>` for an async factory; `createSync` after `preload`). Keys look like `chef:tomato`, `station:stove`, `cookware:pot`, `ingredient:pork:chopped`, `container:plate`. Each entry has a factory `(ctx) => Object3D | Promise<Object3D>`, registered with `registry.register(key, factory)`, so a later GLTF loader can register under the same keys without callers changing.
+- Generators are built from rounded parts (`RoundedBoxGeometry`, `CapsuleGeometry`, lathe and tube shapes) with per-vertex colour on a handful of shared materials. Faces, decals and glyphs are geometry; the only texture is the one the water shader computes. Geometries and materials are cached and shared. Static kitchen parts are merged per level, and repeated objects (floor tiles, counters) use instancing.
+- The web client turns snapshots into a view model (model keys, positions, rotations, progress, flags) and drives the renderer's objects with it. The renderer never sees gameplay rules and never imports `game-core`.
 
 ## 7. Key decisions
 
@@ -127,7 +131,7 @@ apps/web/src/
 |---|---|
 | Authoritative server and an input-only protocol | Required by the spec. Cheating and desyncs are impossible by construction. |
 | Shared deterministic `game-core` | One implementation of the rules, testable headless in milliseconds. Prediction uses the same movement code. |
-| 60 Hz simulation on server and client, 20 Hz snapshots | The client predicts with the same fixed step as the server, so prediction is exact and movement feels immediate. Snapshots every 3rd tick keep bandwidth low. The simulation is tiny, so 60 Hz costs almost nothing. |
+| 60 Hz simulation on server and client, 20 Hz snapshots | The client predicts with the same fixed step as the server, so prediction matches the server up to the wire's 1/100-tile rounding (absorbed by the 0.05-tile reconciliation threshold) and movement feels immediate. Snapshots every 3rd tick keep bandwidth low. The simulation is tiny, so 60 Hz costs almost nothing. |
 | Reliable, ordered snapshots | Snapshots carry deltas, so none may be skipped. A keyframe every 5 s self-heals anything unexpected. |
 | Server-driven rejoin | The server knows which room a user belongs to, so reload, network drop and device switch all recover the same way, with no client-side room memory. |
 | Same-origin check, not a fixed origin list | Works unchanged behind a quick tunnel or any reverse proxy. |
