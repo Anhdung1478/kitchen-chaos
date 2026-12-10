@@ -100,6 +100,7 @@ export const en = {
     too_many_attempts: "Too many tries. Wait a few minutes and try again.",
     network: "Can't reach the kitchen. Check your connection.",
     timeout: "The kitchen didn't answer. Try again.",
+    offline: "You're offline. Reconnecting…",
     forbidden_origin: "This request isn't allowed from here.",
     payload_too_large: "That's too much data to send.",
     not_found: "We couldn't find that.",
