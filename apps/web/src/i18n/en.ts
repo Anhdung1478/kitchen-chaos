@@ -119,6 +119,7 @@ export const en = {
     joinCodeLabel: "Room code",
     joinCodePlaceholder: "ABC234",
     join: "Join",
+    joinCodeHint: "Room codes are {length} letters and numbers.",
     profile: "Profile",
     history: "Match history",
     howToPlay: "How to play",
@@ -159,6 +160,7 @@ export const en = {
       disconnected: "{name} lost connection.",
       reconnected: "{name} is back.",
       newHost: "{name} is now the host.",
+      levelChanged: "The kitchen is now {level}.",
     },
   },
   difficulty: {

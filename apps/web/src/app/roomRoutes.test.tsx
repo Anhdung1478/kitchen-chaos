@@ -64,10 +64,10 @@ describe("room routes", () => {
     "settles on %s's screen without bouncing to the menu",
     async (phase, path, testId) => {
       renderApp();
-      expect(screen.getByTestId("where")).toHaveTextContent("/");
+      expect(screen.getByTestId("where").textContent).toBe("/");
       act(() => useRoom.getState().setRoom(room(phase)));
       expect(await screen.findByTestId(testId)).toBeInTheDocument();
-      expect(screen.getByTestId("where")).toHaveTextContent(path);
+      expect(screen.getByTestId("where").textContent).toBe(path);
     },
   );
 
@@ -77,6 +77,6 @@ describe("room routes", () => {
     await screen.findByTestId("lobby");
     act(() => useRoom.getState().setRoom(null));
     expect(await screen.findByTestId("menu-greeting")).toBeInTheDocument();
-    expect(screen.getByTestId("where")).toHaveTextContent(/^\/$/);
+    expect(screen.getByTestId("where").textContent).toBe("/");
   });
 });

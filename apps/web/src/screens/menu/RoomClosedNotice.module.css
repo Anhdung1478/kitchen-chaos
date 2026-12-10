@@ -1,0 +1,13 @@
+.notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--kc-space-3);
+  width: 100%;
+  max-width: var(--kc-w-narrow);
+  padding: var(--kc-space-2) var(--kc-space-3) var(--kc-space-2) var(--kc-space-4);
+  background: var(--kc-yolk-200);
+  color: var(--kc-ink-800);
+  border: var(--kc-outline);
+  border-radius: var(--kc-radius-md);
+}

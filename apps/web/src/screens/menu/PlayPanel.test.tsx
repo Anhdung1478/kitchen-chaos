@@ -1,16 +1,18 @@
-import { act, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useLanguage } from "../../i18n/language";
 import { createT } from "../../i18n/translate";
 import type { AckResult } from "../../net/roomClient";
 import type { RoomState } from "../../net/protocol";
+import { useRoom } from "../../state/room";
 import { PlayPanel } from "./PlayPanel";
 
 const mocks = vi.hoisted(() => ({ create: vi.fn(), join: vi.fn() }));
 vi.mock("../../net/roomClient", () => ({ roomClient: mocks }));
 
 const t = createT("en");
+const hint = t("menu.joinCodeHint", { length: 6 });
 type RoomResult = AckResult<RoomState>;
 
 function deferred() {
@@ -25,6 +27,7 @@ beforeEach(() => {
   mocks.create.mockReset();
   mocks.join.mockReset();
   useLanguage.getState().setLang("en");
+  useRoom.setState({ room: null, closedNotice: null });
 });
 
 describe("PlayPanel", () => {
@@ -63,6 +66,69 @@ describe("PlayPanel", () => {
     await userEvent.click(screen.getByTestId("menu-join-code"));
     await userEvent.paste("ab c 2 34");
     expect(screen.getByTestId("menu-join-code")).toHaveValue("ABC234");
+    expect(screen.getByText(hint)).toBeInTheDocument();
+  });
+
+  it("inserts a paste at the caret and cuts to the code length", async () => {
+    render(<PlayPanel />);
+    const input = screen.getByTestId("menu-join-code");
+    await userEvent.type(input, "AB");
+    await userEvent.paste("CD");
+    expect(input).toHaveValue("ABCD");
+    await userEvent.paste("EFGH");
+    expect(input).toHaveValue("ABCDEF");
+  });
+
+  it("replaces only the selection with a paste, and keeps the caret after it", async () => {
+    render(<PlayPanel />);
+    const input = screen.getByTestId("menu-join-code") as HTMLInputElement;
+    await userEvent.type(input, "ABCDEF");
+    input.setSelectionRange(2, 4);
+    await userEvent.paste("xy");
+    expect(input).toHaveValue("ABXYEF");
+    expect(input.selectionStart).toBe(4);
+    input.setSelectionRange(0, 0);
+    await userEvent.paste("z");
+    expect(input).toHaveValue("ZABXYE");
+  });
+
+  it("leaves the field unchanged for a paste that normalises to nothing", async () => {
+    render(<PlayPanel />);
+    const input = screen.getByTestId("menu-join-code");
+    await userEvent.type(input, "AB");
+    await userEvent.paste("0o1i !");
+    expect(input).toHaveValue("AB");
+    expect(screen.getByText(hint)).toBeInTheDocument();
+  });
+
+  it("explains a code that is too short when Enter is pressed", async () => {
+    render(<PlayPanel />);
+    await userEvent.type(screen.getByTestId("menu-join-code"), "ab{Enter}");
+    expect(mocks.join).not.toHaveBeenCalled();
+    expect(screen.getByText(hint)).toBeInTheDocument();
+  });
+
+  it("leaves text alone during an input-method composition and cleans it when it ends", () => {
+    render(<PlayPanel />);
+    const input = screen.getByTestId("menu-join-code");
+    fireEvent.compositionStart(input);
+    fireEvent.change(input, { target: { value: "ab\u00e2" } });
+    expect(input).toHaveValue("ab\u00e2");
+    expect(screen.getByTestId("menu-join-submit")).toHaveAttribute("aria-disabled", "true");
+    fireEvent.compositionEnd(input);
+    expect(input).toHaveValue("AB");
+  });
+
+  it("clears the room-closed notice when a room is created or joined", async () => {
+    mocks.create.mockResolvedValue({ ok: false, code: "timeout" });
+    mocks.join.mockResolvedValue({ ok: false, code: "timeout" });
+    useRoom.setState({ closedNotice: "idle" });
+    render(<PlayPanel />);
+    await userEvent.click(screen.getByTestId("menu-create-room"));
+    expect(useRoom.getState().closedNotice).toBeNull();
+    useRoom.setState({ closedNotice: "closed" });
+    await userEvent.type(screen.getByTestId("menu-join-code"), "ABC234{Enter}");
+    expect(useRoom.getState().closedNotice).toBeNull();
   });
 
   it("shows the refusal under the field, focuses it, and clears it when the code is edited", async () => {

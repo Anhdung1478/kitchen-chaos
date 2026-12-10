@@ -18,6 +18,7 @@ export function useRequest(): {
     };
   }, []);
   const run = useCallback(async <T>(fn: () => Promise<T>): Promise<T | undefined> => {
+    // Defence against two events in one tick, before React has re-rendered the pending state.
     if (locked.current) return undefined;
     locked.current = true;
     setPending(true);

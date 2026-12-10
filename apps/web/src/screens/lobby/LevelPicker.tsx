@@ -1,3 +1,4 @@
+import { hasLevel } from "@kc/game-content";
 import { useT } from "../../i18n/useT";
 import { LevelMiniMap } from "./LevelMiniMap";
 import { OptionList } from "./OptionList";
@@ -10,12 +11,14 @@ export function LevelPicker({
   onChange,
   playerCount,
   disabled,
+  describedBy,
 }: {
   levels: readonly string[];
   value: string;
   onChange(id: string): void;
   playerCount: 2 | 3 | 4;
   disabled: boolean;
+  describedBy?: string;
 }) {
   const t = useT();
   const items = levels.map((id) => {
@@ -30,9 +33,11 @@ export function LevelPicker({
           <span className={styles.name} aria-hidden="true">
             {name}
           </span>
-          <span className={styles.map} aria-hidden="true">
-            <LevelMiniMap levelId={id} playerCount={playerCount} cell={6} />
-          </span>
+          {hasLevel(id) ? (
+            <span className={styles.map} aria-hidden="true">
+              <LevelMiniMap levelId={id} playerCount={playerCount} cell={6} />
+            </span>
+          ) : null}
         </>
       ),
     };
@@ -44,6 +49,7 @@ export function LevelPicker({
       value={value}
       onPick={onChange}
       disabled={disabled}
+      describedBy={describedBy}
       data-testid="lobby-level-list"
     />
   );

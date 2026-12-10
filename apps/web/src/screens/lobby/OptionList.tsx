@@ -21,6 +21,7 @@ export function OptionList({
   onPick,
   disabled = false,
   orientation = "horizontal",
+  describedBy,
   className,
   "data-testid": testId,
 }: {
@@ -30,6 +31,8 @@ export function OptionList({
   onPick(id: string): void;
   disabled?: boolean;
   orientation?: "horizontal" | "vertical";
+  /** The id of an element that explains the list (why it is disabled, say). */
+  describedBy?: string;
   className?: string;
   "data-testid"?: string;
 }) {
@@ -70,6 +73,7 @@ export function OptionList({
       aria-label={label}
       aria-orientation={orientation}
       aria-disabled={disabled || undefined}
+      aria-describedby={describedBy}
       className={cx(styles.list, styles[orientation], className)}
       onKeyDown={onKeyDown}
       data-testid={testId}

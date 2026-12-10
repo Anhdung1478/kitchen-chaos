@@ -5,6 +5,7 @@ import { useT } from "../../i18n/useT";
 import { useSession } from "../../state/session";
 import { Button, ChefPortrait, LanguageSwitch } from "../../ui";
 import { PlayPanel } from "./PlayPanel";
+import { RoomClosedNotice } from "./RoomClosedNotice";
 import styles from "./MainMenuScreen.module.css";
 
 /** The main menu: the Play panel (create and join a room) and the links to the other screens. */
@@ -33,6 +34,7 @@ export function MainMenuScreen() {
         </div>
       </div>
       <p className={styles.tagline}>{t("menu.tagline")}</p>
+      <RoomClosedNotice />
       <PlayPanel />
       <div className={styles.grid}>
         <Button variant="ghost" size="lg" onClick={go(PATHS.profile)} data-testid="menu-profile">

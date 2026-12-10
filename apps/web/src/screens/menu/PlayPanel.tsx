@@ -1,15 +1,23 @@
 import { ROOM_CODE_ALPHABET, ROOM_CODE_LENGTH } from "@kc/shared";
-import { useState, type ClipboardEvent, type FormEvent } from "react";
+import {
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ClipboardEvent,
+  type CompositionEvent,
+  type FormEvent,
+} from "react";
 import { errorMessage } from "../../i18n/labels";
 import { useT } from "../../i18n/useT";
 import { roomClient } from "../../net/roomClient";
+import { useRoom } from "../../state/room";
 import { Button, Icon, Panel, TextField } from "../../ui";
 import { useFocusFirstInvalid } from "../auth/formErrors";
 import { useRequest } from "../lobby/useRequest";
 import styles from "./PlayPanel.module.css";
 
-/** A pasted code with spaces or lower case: the input's own length limit would cut it short. */
-function normalisePaste(raw: string): string {
+/** Upper-case, drop everything outside the room-code alphabet, cut to the code length. */
+function normaliseCode(raw: string): string {
   return [...raw.toUpperCase()]
     .filter((c) => ROOM_CODE_ALPHABET.includes(c))
     .join("")
@@ -19,35 +27,89 @@ function normalisePaste(raw: string): string {
 /**
  * Create a room or join one by code. A success puts the room in the room store, and the phase
  * router then opens the lobby; this panel never navigates.
+ *
+ * The code field is a plain text field whose value is normalised here (not `kind="code"`), so that
+ * text arriving through an input-method composition is left alone until the composition ends.
  */
 export function PlayPanel() {
   const t = useT();
   const [code, setCode] = useState("");
+  const [showHint, setShowHint] = useState(false);
   const [joinCode, setJoinCode] = useState<string | null>(null);
   const [createCode, setCreateCode] = useState<string | null>(null);
   const create = useRequest();
   const join = useRequest();
   const { formRef, focusFirstInvalid } = useFocusFirstInvalid();
+  const composing = useRef(false);
+  const input = useRef<HTMLInputElement | null>(null);
+  const caret = useRef<number | null>(null);
   const busy = create.pending || join.pending;
-  const ready = code.length === ROOM_CODE_LENGTH;
+  const sendable = normaliseCode(code);
+  const ready = code.length === ROOM_CODE_LENGTH && sendable === code;
+
+  useLayoutEffect(() => {
+    if (caret.current !== null && input.current) {
+      input.current.setSelectionRange(caret.current, caret.current);
+    }
+    caret.current = null;
+  }, [code]);
+
+  const edit = (next: string, removed: boolean) => {
+    setCode(next);
+    setJoinCode(null);
+    setShowHint(removed);
+  };
+
+  const change = (raw: string) => {
+    if (composing.current) {
+      setCode(raw);
+      return;
+    }
+    const cleaned = normaliseCode(raw);
+    edit(cleaned, cleaned.length < raw.length);
+  };
+
+  const paste = (e: ClipboardEvent<HTMLElement>) => {
+    const el = e.target;
+    if (!(el instanceof HTMLInputElement)) return;
+    e.preventDefault();
+    input.current = el;
+    const text = e.clipboardData.getData("text");
+    const pasted = normaliseCode(text);
+    const removed = pasted.length < text.length;
+    if (pasted === "") {
+      setShowHint(removed);
+      return;
+    }
+    const start = el.selectionStart ?? el.value.length;
+    const end = el.selectionEnd ?? start;
+    const merged = normaliseCode(el.value.slice(0, start) + pasted + el.value.slice(end));
+    caret.current = Math.min(start + pasted.length, merged.length);
+    edit(merged, removed || start + pasted.length + (el.value.length - end) > merged.length);
+  };
+
+  const endComposition = (e: CompositionEvent<HTMLElement>) => {
+    composing.current = false;
+    if (e.target instanceof HTMLInputElement) change(e.target.value);
+  };
 
   const createRoom = () =>
     void create.run(async () => {
+      useRoom.getState().setClosedNotice(null);
       setCreateCode(null);
       const r = await roomClient.create();
       if (!r.ok) setCreateCode(r.code);
     });
 
-  const paste = (e: ClipboardEvent) => {
-    e.preventDefault();
-    setCode(normalisePaste(e.clipboardData.getData("text")));
-    setJoinCode(null);
-  };
-
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    if (!ready || busy) return;
+    if (busy) return;
+    if (!ready) {
+      setShowHint(true);
+      return;
+    }
     void join.run(async () => {
+      useRoom.getState().setClosedNotice(null);
       setJoinCode(null);
       const r = await roomClient.join(code);
       if (!r.ok) {
@@ -78,18 +140,28 @@ export function PlayPanel() {
           </p>
         ) : null}
       </div>
-      <form ref={formRef} className={styles.join} onSubmit={submit} onPaste={paste} noValidate>
+      <form
+        ref={formRef}
+        className={styles.join}
+        onSubmit={submit}
+        onPaste={paste}
+        onCompositionStart={() => {
+          composing.current = true;
+        }}
+        onCompositionEnd={endComposition}
+        noValidate
+      >
         <h3 className={styles.joinTitle}>{t("menu.joinRoom")}</h3>
         <div className={styles.joinRow}>
           <TextField
             className={styles.codeField}
             label={t("menu.joinCodeLabel")}
-            kind="code"
             value={code}
-            onChange={(v) => {
-              setCode(v);
-              setJoinCode(null);
+            onChange={change}
+            onEnter={() => {
+              if (!ready) setShowHint(true);
             }}
+            hint={showHint ? t("menu.joinCodeHint", { length: ROOM_CODE_LENGTH }) : undefined}
             error={joinCode ? errorMessage(t, joinCode) : null}
             autoComplete="off"
             disabled={join.pending}

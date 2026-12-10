@@ -4,12 +4,14 @@ import type { RoomState } from "../../net/protocol";
 
 interface Seen {
   host: string;
+  levelId: string;
   players: Map<string, { name: string; ready: boolean; connected: boolean }>;
 }
 
 function snapshot(room: RoomState): Seen {
   return {
     host: room.hostUserId,
+    levelId: room.levelId,
     players: new Map(
       room.players.map((p) => [
         p.userId,
@@ -20,7 +22,11 @@ function snapshot(room: RoomState): Seen {
 }
 
 /** One sentence per change since the last room state (join, leave, ready, connection, host); "" at first. */
-export function useRoomAnnouncements(room: RoomState | null, myUserId: string | undefined): string {
+export function useRoomAnnouncements(
+  room: RoomState | null,
+  myUserId: string | undefined,
+  isHost: boolean,
+): string {
   const t = useT();
   const [text, setText] = useState("");
   const seen = useRef<Seen | null>(null);
@@ -58,8 +64,12 @@ export function useRoomAnnouncements(room: RoomState | null, myUserId: string | 
       const host = now.players.get(now.host);
       if (host) lines.push(t("lobby.announce.newHost", { name: host.name }));
     }
+    if (now.levelId !== before.levelId && !isHost) {
+      const key = `level.${now.levelId}`;
+      lines.push(t("lobby.announce.levelChanged", { level: t.has(key) ? t(key) : now.levelId }));
+    }
     if (lines.length > 0) setText(lines.join(" "));
-  }, [room, myUserId, t]);
+  }, [room, myUserId, isHost, t]);
 
   return text;
 }

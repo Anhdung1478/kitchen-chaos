@@ -121,6 +121,7 @@ export const vi: Messages = {
     joinCodeLabel: "Mã phòng",
     joinCodePlaceholder: "ABC234",
     join: "Vào",
+    joinCodeHint: "Mã phòng gồm {length} chữ cái và chữ số.",
     profile: "Hồ sơ",
     history: "Lịch sử trận",
     howToPlay: "Cách chơi",
@@ -161,6 +162,7 @@ export const vi: Messages = {
       disconnected: "{name} bị mất kết nối.",
       reconnected: "{name} đã quay lại.",
       newHost: "{name} giờ là chủ phòng.",
+      levelChanged: "Căn bếp giờ là {level}.",
     },
   },
   difficulty: {

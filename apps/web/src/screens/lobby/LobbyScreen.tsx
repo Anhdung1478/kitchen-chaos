@@ -16,6 +16,7 @@ import styles from "./LobbyScreen.module.css";
 type Area = "chef" | "level" | "main";
 type Errors = Record<Area, string | null>;
 const NO_ERRORS: Errors = { chef: null, level: null, main: null };
+const MAP_HINT_ID = "lobby-map-hint";
 const SLOTS = [0, 1, 2, 3] as const;
 
 /** The level ids the picker offers; the room's own level is always among them. */
@@ -50,8 +51,21 @@ export function LobbyScreen() {
   const readyReq = useRequest();
   const startReq = useRequest();
   const leaveReq = useRequest();
-  const announcement = useRoomAnnouncements(room, userId);
+  const announcement = useRoomAnnouncements(room, userId, isHost);
   const myChef = me?.chefId;
+
+  // An error belongs to the state it was about: any newer room state ends it, and so does a
+  // change of the thing a chef or level error is about.
+  useEffect(() => {
+    setErrors((e) => (e.main === null ? e : { ...e, main: null }));
+  }, [room]);
+  useEffect(() => {
+    setErrors((e) => (e.chef === null ? e : { ...e, chef: null }));
+  }, [myChef]);
+  const levelId = room?.levelId;
+  useEffect(() => {
+    setErrors((e) => (e.level === null ? e : { ...e, level: null }));
+  }, [levelId]);
 
   // The server's chef replaces the optimistic one as soon as it differs from what we last saw.
   useEffect(() => {
@@ -60,10 +74,19 @@ export function LobbyScreen() {
 
   if (room === null) return null;
 
-  const fail = (area: Area, r: AckResult<unknown>) => {
+  /**
+   * Shows a refusal. `not_in_room` and `wrong_phase` mean the store is behind the server: ask for
+   * the room once. If the player holds no room after that, the store is cleared so the phase
+   * router leaves the lobby. A failed resync of a `wrong_phase` (a timeout, say) changes nothing.
+   */
+  const fail = async (area: Area, r: AckResult<unknown>) => {
     if (r.ok) return;
     setErrors((e) => ({ ...e, [area]: r.code }));
     useToasts.getState().push("error", errorMessage(t, r.code));
+    if (r.code !== "not_in_room" && r.code !== "wrong_phase") return;
+    const again = await roomClient.resync();
+    if (again.ok) return;
+    if (r.code === "not_in_room" || again.code === "not_in_room") useRoom.getState().setRoom(null);
   };
   const clear = (area: Area) => setErrors((e) => ({ ...e, [area]: null }));
 
@@ -84,29 +107,29 @@ export function LobbyScreen() {
       const r = await roomClient.setChef(id);
       if (!r.ok) {
         setChefChoice(null);
-        fail("chef", r);
+        await fail("chef", r);
       }
     });
   const pickLevel = (id: string) =>
     void levelReq.run(async () => {
       clear("level");
-      fail("level", await roomClient.setLevel(id));
+      await fail("level", await roomClient.setLevel(id));
     });
   const toggleReady = () =>
     void readyReq.run(async () => {
       if (!me) return;
       clear("main");
-      fail("main", await roomClient.setReady(!me.ready));
+      await fail("main", await roomClient.setReady(!me.ready));
     });
   const start = () =>
     void startReq.run(async () => {
       clear("main");
-      fail("main", await roomClient.start());
+      await fail("main", await roomClient.start());
     });
   const leave = () =>
     void leaveReq.run(async () => {
       clear("main");
-      fail("main", await roomClient.leave());
+      await fail("main", await roomClient.leave());
     });
 
   const { canStart, hint } = startState(room, userId ?? "");
@@ -180,8 +203,13 @@ export function LobbyScreen() {
               onChange={pickLevel}
               playerCount={effectivePlayerCount(room)}
               disabled={!isHost || levelReq.pending}
+              describedBy={isHost ? undefined : MAP_HINT_ID}
             />
-            {isHost ? null : <p className={styles.note}>{t("lobby.hostPicksMap")}</p>}
+            {isHost ? null : (
+              <p className={styles.note} id={MAP_HINT_ID}>
+                {t("lobby.hostPicksMap")}
+              </p>
+            )}
             <ErrorText code={errors.level} testId="lobby-level-error" />
             <section className={styles.difficulty} data-testid="lobby-difficulty">
               <h3 className={styles.levelName}>{t.has(levelKey) ? t(levelKey) : room.levelId}</h3>
