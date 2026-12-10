@@ -26,6 +26,32 @@ const TRIANGLE_CEILING = 1400;
 
 const key = (id: IngredientId, look: string): string => `ingredient:${id}:${look}`;
 
+interface Mean {
+  r: number;
+  g: number;
+  b: number;
+  lum: number;
+}
+
+function meanColor(kit: RendererKit, id: IngredientId, look: string): Mean {
+  let r = 0;
+  let g = 0;
+  let b = 0;
+  let n = 0;
+  kit.registry.createSync(key(id, look)).traverse((child) => {
+    if (!(child instanceof Mesh) || child.name === "smoke-wisp") return;
+    const color = child.geometry.getAttribute("color");
+    for (let i = 0; i < color.count; i += 1) {
+      r += color.getX(i);
+      g += color.getY(i);
+      b += color.getZ(i);
+      n += 1;
+    }
+  });
+  const lum = measure(kit.registry.createSync(key(id, look))).meanLuminance;
+  return { r: r / n, g: g / n, b: b / n, lum };
+}
+
 describe("produce family", () => {
   it("registers a real model for every look the content defines", () => {
     const kit = produceKit();
@@ -119,31 +145,7 @@ describe("produce family", () => {
 
   it("tells chopped, cooked and burnt apart by colour", () => {
     const kit = produceKit();
-    const mean = (
-      id: IngredientId,
-      look: string,
-    ): { r: number; g: number; b: number; lum: number } => {
-      let r = 0;
-      let g = 0;
-      let b = 0;
-      let n = 0;
-      kit.registry.createSync(key(id, look)).traverse((child) => {
-        if (!(child instanceof Mesh) || child.name === "smoke-wisp") return;
-        const color = child.geometry.getAttribute("color");
-        for (let i = 0; i < color.count; i += 1) {
-          r += color.getX(i);
-          g += color.getY(i);
-          b += color.getZ(i);
-          n += 1;
-        }
-      });
-      return {
-        r: r / n,
-        g: g / n,
-        b: b / n,
-        lum: measure(kit.registry.createSync(key(id, look))).meanLuminance,
-      };
-    };
+    const mean = (id: IngredientId, look: string): Mean => meanColor(kit, id, look);
     for (const id of ["carrot", "potato"] as const) {
       const chopped = mean(id, "chopped");
       const cooked = mean(id, "cooked");
@@ -158,6 +160,30 @@ describe("produce family", () => {
     const potato = mean("potato", "cooked");
     expect(carrot.g / carrot.r).toBeLessThan(0.45);
     expect(potato.g / potato.r).toBeGreaterThan(carrot.g / carrot.r + 0.05);
+    kit.dispose();
+  });
+
+  it("pins the state colours of cucumber, onion, lettuce and herbs", () => {
+    const kit = produceKit();
+    // [id, chopped luminance relative to raw: min, max]
+    const expected: [IngredientId, number, number][] = [
+      ["cucumber", 2.8, 4],
+      ["onion", 1.3, 5],
+      ["lettuce", 0.5, 5],
+      ["herbs", 0.5, 5],
+    ];
+    for (const [id, low, high] of expected) {
+      const raw = meanColor(kit, id, "raw");
+      const chopped = meanColor(kit, id, "chopped");
+      const burnt = meanColor(kit, id, "burnt");
+      const ratio = chopped.lum / raw.lum;
+      expect(ratio, `${id} chopped/raw luminance`).toBeGreaterThan(low);
+      expect(ratio, `${id} chopped/raw luminance`).toBeLessThan(high);
+      const apart = Math.hypot(chopped.r - raw.r, chopped.g - raw.g, chopped.b - raw.b);
+      expect(apart, `${id} chopped differs from raw`).toBeGreaterThan(0.02);
+      expect(burnt.lum, `${id} burnt is dark`).toBeLessThan(0.05);
+      expect(burnt.lum, `${id} burnt darker than raw`).toBeLessThan(raw.lum * 0.4);
+    }
     kit.dispose();
   });
 

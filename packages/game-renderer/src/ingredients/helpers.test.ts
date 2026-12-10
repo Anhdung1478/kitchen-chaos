@@ -6,7 +6,16 @@ import { parseModelKey } from "../keys";
 import { getModelMeta } from "../meta";
 import type { ModelContext } from "../registry";
 import { ingredientModel, type LookBuild } from "./common";
-import { centred, placeGroup, recolorBody, shadedModel } from "./helpers";
+import { Euler, Vector3 } from "three";
+import {
+  centred,
+  leafOutline,
+  placeGroup,
+  recolorBody,
+  rotationFromAxes,
+  rotationTo,
+  shadedModel,
+} from "./helpers";
 
 const RED = 0xff0000;
 const BLUE = 0x0000ff;
@@ -105,5 +114,44 @@ describe("shadedModel", () => {
     expect(shaded).toBeInstanceOf(Mesh);
     kit.dispose();
     kit2.dispose();
+  });
+});
+
+const apply = (rotation: readonly [number, number, number], v: Vector3): Vector3 =>
+  v.clone().applyEuler(new Euler(rotation[0], rotation[1], rotation[2], "XYZ"));
+
+describe("rotationTo", () => {
+  it("turns +y towards the direction", () => {
+    for (const d of [new Vector3(1, 0, 0), new Vector3(-1, 1, 0.5), new Vector3(0, 0, -1)]) {
+      const out = apply(rotationTo([d.x, d.y, d.z]), new Vector3(0, 1, 0));
+      expect(out.distanceTo(d.clone().normalize())).toBeLessThan(1e-6);
+    }
+  });
+});
+
+describe("rotationFromAxes", () => {
+  it("maps own x to the first axis and own y towards the second, made orthogonal", () => {
+    const rotation = rotationFromAxes([0, 0, 1], [0, 1, 0.5]);
+    expect(apply(rotation, new Vector3(1, 0, 0)).distanceTo(new Vector3(0, 0, 1))).toBeLessThan(
+      1e-6,
+    );
+    expect(apply(rotation, new Vector3(0, 1, 0)).distanceTo(new Vector3(0, 1, 0))).toBeLessThan(
+      1e-6,
+    );
+  });
+});
+
+describe("leafOutline", () => {
+  it("is a closed pointed shape of the given length and width with 2 * half points", () => {
+    const outline = leafOutline(0.08, 0.045, 6);
+    expect(outline).toHaveLength(12);
+    const xs = outline.map(([x]) => x);
+    const ys = outline.map(([, y]) => y);
+    expect(Math.min(...xs)).toBeCloseTo(-0.04, 6);
+    expect(Math.max(...xs)).toBeCloseTo(0.04, 6);
+    expect(Math.max(...ys)).toBeCloseTo(0.0225, 6);
+    expect(Math.min(...ys)).toBeCloseTo(-0.0225, 6);
+    // The two tips are on the axis.
+    expect(outline.filter(([, y]) => Math.abs(y) < 1e-9)).toHaveLength(2);
   });
 });
