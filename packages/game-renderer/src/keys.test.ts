@@ -1,0 +1,78 @@
+import { describe, expect, it } from "vitest";
+import {
+  ALL_MODEL_KEYS,
+  INGREDIENT_IDS,
+  INGREDIENT_LOOKS,
+  fallbackKeys,
+  formatModelKey,
+  modelKeyForItem,
+  parseModelKey,
+} from "./keys.js";
+
+describe("model keys", () => {
+  it("lists 99 unique keys that round-trip", () => {
+    expect(ALL_MODEL_KEYS).toHaveLength(99);
+    expect(new Set(ALL_MODEL_KEYS).size).toBe(99);
+    for (const key of ALL_MODEL_KEYS) {
+      const parsed = parseModelKey(key);
+      expect(parsed, key).not.toBeNull();
+      if (parsed) expect(formatModelKey(parsed)).toBe(key);
+    }
+  });
+
+  it("parses a method-specific cooked key", () => {
+    expect(parseModelKey("ingredient:egg:cooked:fry")).toEqual({
+      family: "ingredient",
+      ingredient: "egg",
+      state: "cooked",
+      method: "fry",
+    });
+  });
+
+  it.each([
+    "ingredient:egg:raw:fry",
+    "ingredient:tofu:raw",
+    "station:oven",
+    "chef:",
+    "container:plate:clean",
+  ])("rejects %s", (key) => {
+    expect(parseModelKey(key)).toBeNull();
+  });
+
+  it("rejects extra segments and unknown families", () => {
+    expect(parseModelKey("station:sink:extra")).toBeNull();
+    expect(parseModelKey("")).toBeNull();
+    expect(parseModelKey("widget:x")).toBeNull();
+  });
+
+  it("builds fallback chains", () => {
+    expect(fallbackKeys("ingredient:pork:cooked:grill")).toEqual([
+      "ingredient:pork:cooked:grill",
+      "ingredient:pork:cooked",
+    ]);
+    expect(fallbackKeys("station:sink")).toEqual(["station:sink"]);
+  });
+
+  it("maps items to keys", () => {
+    expect(modelKeyForItem({ def: "egg", state: "cooked", method: "fry" })).toBe(
+      "ingredient:egg:cooked:fry",
+    );
+    expect(modelKeyForItem({ def: "pork", state: "cooked", method: "grill" })).toBe(
+      "ingredient:pork:cooked",
+    );
+    expect(modelKeyForItem({ def: "carrot" })).toBe("ingredient:carrot:raw");
+    expect(modelKeyForItem({ def: "plate", dirty: true })).toBe("container:plate:dirty");
+    expect(modelKeyForItem({ def: "bowl" })).toBe("container:bowl");
+    expect(modelKeyForItem({ def: "pot" })).toBe("cookware:pot");
+    expect(modelKeyForItem({ def: "extinguisher" })).toBe("item:extinguisher");
+    expect(modelKeyForItem({ def: "spoon" })).toBeNull();
+  });
+
+  it("has raw and burnt looks for all 18 ingredients", () => {
+    expect(Object.keys(INGREDIENT_LOOKS)).toHaveLength(18);
+    for (const id of INGREDIENT_IDS) {
+      expect(INGREDIENT_LOOKS[id]).toContain("raw");
+      expect(INGREDIENT_LOOKS[id]).toContain("burnt");
+    }
+  });
+});

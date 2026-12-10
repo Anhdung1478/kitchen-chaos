@@ -1,0 +1,120 @@
+import type { ModelFamily } from "../keys.js";
+import type { Vec3 } from "../types.js";
+
+export const DIMENSIONS = {
+  /** Top surface of every counter-type station; items sit here. */
+  counterTop: 0.62,
+  stationFootprint: 0.96,
+  wallHeight: { back: 1.3, side: 0.9, front: 0.28 },
+  /** Without hat. */
+  chefHeight: 1.08,
+  /** Bottom of a carried item above the floor. */
+  carryHeight: 0.5,
+  stationTop: 0.07,
+  itemMaxHeight: 0.4,
+} as const;
+
+export const BEVEL = { station: 0.05, stationTop: 0.03, item: 0.035, piece: 0.015 } as const;
+
+export const SEGMENTS = {
+  roundedBoxLarge: 2,
+  roundedBoxSmall: 1,
+  radialLarge: 24,
+  radialItem: 16,
+  radialPiece: 10,
+  capsuleCap: 4,
+} as const;
+
+export const MATERIAL_SETTINGS = {
+  matte: { roughness: 0.82, metalness: 0 },
+  glossy: { roughness: 0.35, metalness: 0 },
+  satin: { roughness: 0.45, metalness: 0.2 },
+  liquid: { roughness: 0.12, metalness: 0 },
+  translucent: { roughness: 0.25, metalness: 0, opacity: 0.55 },
+  shadowBlob: { opacity: 0.28 },
+} as const;
+
+/** [x, z, yawDeg] and, for stacked pieces, a fourth element: the y offset. */
+export type PieceSlot = readonly [x: number, z: number, yawDeg: number, y?: number];
+
+const round4 = (value: number): number => Math.round(value * 1e4) / 1e4;
+
+function fan(count: number, radius: number, halfArcDeg: number): readonly PieceSlot[] {
+  return Array.from({ length: count }, (_, i) => {
+    const deg = -halfArcDeg + (2 * halfArcDeg * i) / (count - 1);
+    const rad = (deg * Math.PI) / 180;
+    return [round4(radius * Math.sin(rad)), round4(radius * Math.cos(rad)), deg] as const;
+  });
+}
+
+function pile6(): readonly PieceSlot[] {
+  const ring = [0, 90, 180, 270].map((deg) => {
+    const rad = (deg * Math.PI) / 180;
+    return [round4(0.11 * Math.sin(rad)), round4(0.11 * Math.cos(rad)), deg, 0] as const;
+  });
+  return [...ring, [0, 0, 20, 0], [0, 0, 65, 0.06]];
+}
+
+/** mulberry32, the same generator geometry.ts exposes as createPrng. */
+function mulberry32(seed: number): () => number {
+  let state = seed >>> 0;
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = state;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function scatter(count: number, radius: number, seed: number): readonly PieceSlot[] {
+  const next = mulberry32(seed);
+  return Array.from({ length: count }, () => {
+    const r = radius * Math.sqrt(next());
+    const angle = next() * Math.PI * 2;
+    const yaw = next() * 360;
+    return [round4(r * Math.cos(angle)), round4(r * Math.sin(angle)), round4(yaw)] as const;
+  });
+}
+
+export const PIECE_LAYOUTS = {
+  fan4: fan(4, 0.12, 45),
+  fan5: fan(5, 0.14, 60),
+  fan6: fan(6, 0.15, 70),
+  pile6: pile6(),
+  scatter14: scatter(14, 0.16, 7),
+} as const;
+
+export const BUDGETS = {
+  ingredient: { triangles: 1500, drawCalls: 2 },
+  holder: { triangles: 2500, drawCalls: 3 },
+  dish: { triangles: 5000, drawCalls: 3 },
+  station: { triangles: 3500, drawCalls: 5 },
+  tile: { triangles: 400, drawCalls: 2 },
+  gangplank: { triangles: 1500, drawCalls: 3 },
+  chef: { triangles: 4000, drawCalls: 9 },
+  environment: { triangles: 60000, drawCalls: 16 },
+  levelStatic: { triangles: 180000, drawCalls: 24 },
+  effects: { particleDrawCalls: 6, textDrawCalls: 2, overlayDrawCalls: 3 },
+  frame: { triangles: 300000, drawCalls: 140 },
+} as const;
+
+/** Anchors a model of a family has by default (mirrors ModelAnchors in the public API). */
+export interface DefaultAnchors {
+  readonly top?: Vec3;
+  readonly contents?: readonly Vec3[];
+  readonly contentScale?: number;
+  readonly ring?: Vec3;
+}
+
+export const DEFAULT_ANCHORS: Record<ModelFamily, DefaultAnchors> = {
+  chef: {},
+  ingredient: {},
+  cookware: { contents: [[0, 0.2, 0]], contentScale: 0.55 },
+  container: { contents: [[0, 0.03, 0]], contentScale: 0.6 },
+  item: {},
+  dish: {},
+  station: { top: [0, 0.62, 0], ring: [0, 1.15, 0] },
+  tile: {},
+  env: {},
+};

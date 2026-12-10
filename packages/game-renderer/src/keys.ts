@@ -1,0 +1,234 @@
+export const INGREDIENT_IDS = [
+  "bread",
+  "pork",
+  "cucumber",
+  "carrot",
+  "onion",
+  "rice",
+  "egg",
+  "soup-bones",
+  "rice-noodles",
+  "beef",
+  "herbs",
+  "rice-paper",
+  "shrimp",
+  "lettuce",
+  "wheat-noodles",
+  "chicken",
+  "potato",
+  "curry-block",
+] as const;
+export type IngredientId = (typeof INGREDIENT_IDS)[number];
+export const INGREDIENT_STATES = ["raw", "chopped", "cooked", "burnt"] as const;
+export type IngredientState = (typeof INGREDIENT_STATES)[number];
+export const COOK_METHODS = ["boil", "fry", "grill", "steam"] as const;
+export type CookMethod = (typeof COOK_METHODS)[number];
+export const COOKWARE_IDS = ["pot", "pan", "steamer"] as const;
+export type CookwareId = (typeof COOKWARE_IDS)[number];
+export const CONTAINER_IDS = ["plate", "bowl"] as const;
+export type ContainerId = (typeof CONTAINER_IDS)[number];
+export const EQUIPMENT_IDS = ["extinguisher", "dirty-stack"] as const;
+export type EquipmentId = (typeof EQUIPMENT_IDS)[number];
+export const STATION_TYPES = [
+  "counter",
+  "crate",
+  "board",
+  "stove",
+  "grill",
+  "sink",
+  "plate-stack",
+  "bowl-stack",
+  "dirty-return",
+  "serving-window",
+  "trash",
+] as const;
+export type StationType = (typeof STATION_TYPES)[number];
+export const TILE_TYPES = ["floor", "wall", "water", "gangplank"] as const;
+export type TileType = (typeof TILE_TYPES)[number];
+export const RECIPE_IDS = [
+  "banh-mi",
+  "fried-rice",
+  "pho-bo",
+  "spring-rolls",
+  "ramen",
+  "curry-rice",
+] as const;
+export type RecipeId = (typeof RECIPE_IDS)[number];
+export const LEVEL_IDS = [
+  "starter-kitchen",
+  "night-market",
+  "floating-restaurant",
+  "test-kitchen",
+] as const;
+export type LevelId = (typeof LEVEL_IDS)[number];
+export const CHEF_IDS = ["tomato", "basil", "blueberry", "mango", "taro", "peach"] as const;
+export type ChefId = (typeof CHEF_IDS)[number];
+export const SLOT_COLORS = ["coral", "sky", "lime", "sun"] as const;
+export type SlotColor = (typeof SLOT_COLORS)[number];
+export type SlotIndex = 0 | 1 | 2 | 3;
+
+/** One visual look of an ingredient. "cooked:<method>" exists only where the look differs by method. */
+export type IngredientLook = "raw" | "chopped" | "cooked" | `cooked:${CookMethod}` | "burnt";
+
+export const INGREDIENT_LOOKS: Readonly<Record<IngredientId, readonly IngredientLook[]>> = {
+  bread: ["raw", "cooked", "burnt"],
+  pork: ["raw", "chopped", "cooked", "burnt"],
+  cucumber: ["raw", "chopped", "burnt"],
+  carrot: ["raw", "chopped", "cooked", "burnt"],
+  onion: ["raw", "chopped", "burnt"],
+  rice: ["raw", "cooked", "burnt"],
+  egg: ["raw", "cooked", "cooked:fry", "cooked:boil", "burnt"],
+  "soup-bones": ["raw", "cooked", "burnt"],
+  "rice-noodles": ["raw", "cooked", "burnt"],
+  beef: ["raw", "chopped", "burnt"],
+  herbs: ["raw", "chopped", "burnt"],
+  "rice-paper": ["raw", "burnt"],
+  shrimp: ["raw", "cooked", "burnt"],
+  lettuce: ["raw", "chopped", "burnt"],
+  "wheat-noodles": ["raw", "cooked", "burnt"],
+  chicken: ["raw", "chopped", "cooked", "burnt"],
+  potato: ["raw", "chopped", "cooked", "burnt"],
+  "curry-block": ["raw", "cooked", "burnt"],
+};
+
+export type ModelKey = string;
+export type ModelFamily =
+  "chef" | "ingredient" | "cookware" | "container" | "item" | "dish" | "station" | "tile" | "env";
+export type ParsedModelKey =
+  | { readonly family: "chef"; readonly chef: ChefId }
+  | {
+      readonly family: "ingredient";
+      readonly ingredient: IngredientId;
+      readonly state: IngredientState;
+      readonly method: CookMethod | null;
+    }
+  | { readonly family: "cookware"; readonly cookware: CookwareId }
+  | { readonly family: "container"; readonly container: ContainerId; readonly dirty: boolean }
+  | { readonly family: "item"; readonly item: EquipmentId }
+  | { readonly family: "dish"; readonly recipe: RecipeId }
+  | { readonly family: "station"; readonly station: StationType }
+  | { readonly family: "tile"; readonly tile: TileType }
+  | { readonly family: "env"; readonly level: LevelId };
+
+function isOneOf<T extends string>(list: readonly T[], value: string | undefined): value is T {
+  return value !== undefined && (list as readonly string[]).includes(value);
+}
+
+/** null for anything that is not a well-formed key with known ids. */
+export function parseModelKey(key: string): ParsedModelKey | null {
+  const parts = key.split(":");
+  if (parts.some((part) => part === "")) return null;
+  const [family, id, a, b] = parts;
+  switch (family) {
+    case "chef":
+      return parts.length === 2 && isOneOf(CHEF_IDS, id) ? { family, chef: id } : null;
+    case "ingredient": {
+      if (!isOneOf(INGREDIENT_IDS, id) || !isOneOf(INGREDIENT_STATES, a)) return null;
+      if (parts.length === 3) return { family, ingredient: id, state: a, method: null };
+      if (parts.length === 4 && a === "cooked" && isOneOf(COOK_METHODS, b)) {
+        return { family, ingredient: id, state: a, method: b };
+      }
+      return null;
+    }
+    case "cookware":
+      return parts.length === 2 && isOneOf(COOKWARE_IDS, id) ? { family, cookware: id } : null;
+    case "container": {
+      if (!isOneOf(CONTAINER_IDS, id)) return null;
+      if (parts.length === 2) return { family, container: id, dirty: false };
+      if (parts.length === 3 && a === "dirty") return { family, container: id, dirty: true };
+      return null;
+    }
+    case "item":
+      return parts.length === 2 && isOneOf(EQUIPMENT_IDS, id) ? { family, item: id } : null;
+    case "dish":
+      return parts.length === 2 && isOneOf(RECIPE_IDS, id) ? { family, recipe: id } : null;
+    case "station":
+      return parts.length === 2 && isOneOf(STATION_TYPES, id) ? { family, station: id } : null;
+    case "tile":
+      return parts.length === 2 && isOneOf(TILE_TYPES, id) ? { family, tile: id } : null;
+    case "env":
+      return parts.length === 2 && isOneOf(LEVEL_IDS, id) ? { family, level: id } : null;
+    default:
+      return null;
+  }
+}
+
+export function formatModelKey(parsed: ParsedModelKey): ModelKey {
+  switch (parsed.family) {
+    case "chef":
+      return `chef:${parsed.chef}`;
+    case "ingredient":
+      return parsed.method === null
+        ? `ingredient:${parsed.ingredient}:${parsed.state}`
+        : `ingredient:${parsed.ingredient}:${parsed.state}:${parsed.method}`;
+    case "cookware":
+      return `cookware:${parsed.cookware}`;
+    case "container":
+      return parsed.dirty ? `container:${parsed.container}:dirty` : `container:${parsed.container}`;
+    case "item":
+      return `item:${parsed.item}`;
+    case "dish":
+      return `dish:${parsed.recipe}`;
+    case "station":
+      return `station:${parsed.station}`;
+    case "tile":
+      return `tile:${parsed.tile}`;
+    case "env":
+      return `env:${parsed.level}`;
+  }
+}
+
+/** [key, ...fallbacks]: "ingredient:x:cooked:<m>" gives ["ingredient:x:cooked:<m>", "ingredient:x:cooked"]; others give [key]. */
+export function fallbackKeys(key: ModelKey): readonly ModelKey[] {
+  const parsed = parseModelKey(key);
+  if (parsed?.family === "ingredient" && parsed.method !== null) {
+    return [key, formatModelKey({ ...parsed, method: null })];
+  }
+  return [key];
+}
+
+function buildAllModelKeys(): readonly ModelKey[] {
+  const keys: ModelKey[] = [];
+  for (const id of CHEF_IDS) keys.push(`chef:${id}`);
+  for (const id of INGREDIENT_IDS) {
+    for (const look of INGREDIENT_LOOKS[id]) keys.push(`ingredient:${id}:${look}`);
+  }
+  for (const id of COOKWARE_IDS) keys.push(`cookware:${id}`);
+  for (const id of CONTAINER_IDS) keys.push(`container:${id}`);
+  for (const id of CONTAINER_IDS) keys.push(`container:${id}:dirty`);
+  for (const id of EQUIPMENT_IDS) keys.push(`item:${id}`);
+  for (const id of RECIPE_IDS) keys.push(`dish:${id}`);
+  for (const id of STATION_TYPES) keys.push(`station:${id}`);
+  for (const id of TILE_TYPES) keys.push(`tile:${id}`);
+  for (const id of LEVEL_IDS) keys.push(`env:${id}`);
+  return keys;
+}
+
+/** Every key in id-registry.md: 99 in total. */
+export const ALL_MODEL_KEYS: readonly ModelKey[] = buildAllModelKeys();
+
+export interface ItemDescriptor {
+  readonly def: string;
+  readonly state?: IngredientState;
+  readonly method?: CookMethod;
+  readonly dirty?: boolean;
+}
+
+/** Maps an ItemSnap-like value to its key; null for an unknown def. */
+export function modelKeyForItem(item: ItemDescriptor): ModelKey | null {
+  const { def } = item;
+  if (isOneOf(INGREDIENT_IDS, def)) {
+    const state = item.state ?? "raw";
+    const base = `ingredient:${def}:${state}`;
+    if (state === "cooked" && item.method !== undefined) {
+      const look: IngredientLook = `cooked:${item.method}`;
+      if (INGREDIENT_LOOKS[def].includes(look)) return `${base}:${item.method}`;
+    }
+    return base;
+  }
+  if (isOneOf(COOKWARE_IDS, def)) return `cookware:${def}`;
+  if (isOneOf(CONTAINER_IDS, def))
+    return item.dirty === true ? `container:${def}:dirty` : `container:${def}`;
+  if (isOneOf(EQUIPMENT_IDS, def)) return `item:${def}`;
+  return null;
+}
