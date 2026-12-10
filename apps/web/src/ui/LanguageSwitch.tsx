@@ -22,7 +22,8 @@ export function LanguageSwitch() {
           type="button"
           className={styles.option}
           aria-pressed={lang === o.lang}
-          title={t(`common.languageName.${o.lang}`)}
+          aria-label={t(`common.languageName.${o.lang}`)}
+          data-testid={`language-switch-${o.lang}`}
           lang={o.lang}
           onClick={() => {
             if (lang === o.lang) return;

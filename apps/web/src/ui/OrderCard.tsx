@@ -26,20 +26,33 @@ const METHOD_ICON: Record<"boil" | "fry" | "grill" | "steam", IconName> = {
 
 const BAR_CLASSES = ["ok", "warn", "danger", "urgent"] as const;
 
-/** Sets the timer bar width and colour class. Direct DOM writes: safe to call every frame. */
+/**
+ * Sets the timer bar width, colour tier and urgency. Direct DOM writes, only when something changed:
+ * safe to call every frame. Writes `data-tier` (ok | warn | danger) and `data-urgent` for styling,
+ * and the class names ok / warn / danger / urgent for the HUD.
+ */
 export function setOrderBar(el: HTMLDivElement, fractionLeft: number): void {
   const f = Number.isFinite(fractionLeft) ? Math.min(1, Math.max(0, fractionLeft)) : 0;
   const width = `${Math.round(f * 1000) / 10}%`;
   if (el.style.width !== width) el.style.width = width;
-  const wanted: readonly string[] =
-    f > 2 / 3 ? ["ok"] : f > 1 / 3 ? ["warn"] : ["danger", "urgent"];
+  const tier = f > 2 / 3 ? "ok" : f > 1 / 3 ? "warn" : "danger";
+  const urgent = tier === "danger";
+  if (el.dataset.tier !== tier) el.dataset.tier = tier;
+  if (urgent) {
+    if (el.dataset.urgent !== "true") el.dataset.urgent = "true";
+  } else if (el.hasAttribute("data-urgent")) {
+    el.removeAttribute("data-urgent");
+  }
   for (const name of BAR_CLASSES) {
-    const has = el.classList.contains(name);
-    const want = wanted.includes(name);
-    if (has !== want) el.classList.toggle(name, want);
+    const want = name === tier || (name === "urgent" && urgent);
+    if (el.classList.contains(name) !== want) el.classList.toggle(name, want);
   }
 }
 
+/**
+ * A HUD order card. The `served` and `expired` states animate out by CSS, but the HUD must remove
+ * the card with its own timer: do not rely on `animationend` (it never fires under reduced motion).
+ */
 export function OrderCard({
   order,
   status = "active",
@@ -93,7 +106,12 @@ export function OrderCard({
         ))}
       </ul>
       <div className={styles.track}>
-        <div ref={barRef} className={cx(styles.fill, "ok")} style={{ width: "100%" }} />
+        <div
+          ref={barRef}
+          className={cx(styles.fill, "ok")}
+          style={{ width: "100%" }}
+          data-tier="ok"
+        />
       </div>
     </article>
   );

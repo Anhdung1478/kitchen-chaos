@@ -18,7 +18,8 @@ describe("ScreenFrame", () => {
         x
       </ScreenFrame>,
     );
-    await userEvent.click(screen.getByRole("button", { name: "Back" }));
+    await userEvent.click(screen.getByTestId("nav-back"));
+    expect(screen.getByRole("button", { name: "Back" })).toBeInTheDocument();
     expect(onBack).toHaveBeenCalledTimes(1);
   });
 });

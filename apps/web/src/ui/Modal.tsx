@@ -8,10 +8,64 @@ import styles from "./Modal.module.css";
 const FOCUSABLE =
   'a[href], button, input, select, textarea, [tabindex]:not([tabindex="-1"]), [contenteditable="true"]';
 
+/** Elements that must stay reachable while a modal is open (the toast host). */
+const LIVE_MARKER = "[data-kc-live]";
+
+function isShown(el: HTMLElement): boolean {
+  if (el.matches(":disabled") || el.closest("[hidden]")) return false;
+  if (el.getAttribute("aria-hidden") === "true") return false;
+  for (let node: HTMLElement | null = el; node; node = node.parentElement) {
+    if (getComputedStyle(node).display === "none") return false;
+  }
+  return true;
+}
+
 function focusables(root: HTMLElement): HTMLElement[] {
-  return Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(
-    (el) => el.getAttribute("aria-hidden") !== "true" && el.getAttribute("tabindex") !== "-1",
-  );
+  return Array.from(root.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(isShown);
+}
+
+interface Entry {
+  scrim: HTMLElement;
+  dialog: HTMLElement;
+}
+
+// Every open modal, bottom to top. Only the top one handles Escape and Tab.
+const stack: Entry[] = [];
+// The elements this module made inert (and so is responsible for restoring).
+const ours = new Set<HTMLElement>();
+
+/** Makes everything except the top modal and the live toast container inert; lifts it when no modal is left. */
+function syncInert(): void {
+  const top = stack[stack.length - 1];
+  const wanted = new Set<HTMLElement>();
+  if (top) {
+    for (const el of Array.from(document.body.children)) {
+      if (el instanceof HTMLElement && el !== top.scrim && !el.matches(LIVE_MARKER)) wanted.add(el);
+    }
+  }
+  for (const el of ours) {
+    if (!wanted.has(el)) {
+      el.removeAttribute("inert");
+      ours.delete(el);
+    }
+  }
+  for (const el of wanted) {
+    if (!el.hasAttribute("inert")) {
+      el.setAttribute("inert", "");
+      ours.add(el);
+    }
+  }
+}
+
+function restoreFocus(opener: HTMLElement | null): void {
+  if (opener?.isConnected) {
+    opener.focus();
+    return;
+  }
+  const root = document.getElementById("root");
+  const first = root ? focusables(root)[0] : undefined;
+  if (first) first.focus();
+  else if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
 }
 
 export function Modal({
@@ -38,43 +92,42 @@ export function Modal({
   const scrimRef = useRef<HTMLDivElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
-  onCloseRef.current = onClose;
+  const escapeRef = useRef(closeOnEscape);
+  useEffect(() => {
+    onCloseRef.current = onClose;
+    escapeRef.current = closeOnEscape;
+  });
 
-  // Focus into the dialog on open, make the rest of the page inert, and give focus back on close.
   useEffect(() => {
     if (!open) return;
-    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    const dialog = dialogRef.current;
     const scrim = scrimRef.current;
-    if (dialog) (focusables(dialog)[0] ?? dialog).focus();
-    const inerted: HTMLElement[] = [];
-    for (const el of Array.from(document.body.children)) {
-      if (el instanceof HTMLElement && el !== scrim && !el.hasAttribute("inert")) {
-        el.setAttribute("inert", "");
-        inerted.push(el);
-      }
-    }
-    return () => {
-      for (const el of inerted) el.removeAttribute("inert");
-      if (opener?.isConnected) opener.focus();
-    };
-  }, [open]);
-
-  useEffect(() => {
-    if (!open || !closeOnEscape) return;
+    const dialog = dialogRef.current;
+    if (!scrim || !dialog) return;
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const entry: Entry = { scrim, dialog };
+    stack.push(entry);
+    syncInert();
+    (focusables(dialog)[0] ?? dialog).focus();
     const onKey = (e: globalThis.KeyboardEvent) => {
-      if (e.key === "Escape") onCloseRef.current();
+      if (e.key !== "Escape" || stack[stack.length - 1] !== entry || !escapeRef.current) return;
+      onCloseRef.current();
     };
     document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [open, closeOnEscape]);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      const wasTop = stack[stack.length - 1] === entry;
+      stack.splice(stack.indexOf(entry), 1);
+      syncInert();
+      if (wasTop) restoreFocus(opener);
+    };
+  }, [open]);
 
   if (!open) return null;
 
   const trapTab = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.key !== "Tab") return;
     const dialog = dialogRef.current;
-    if (!dialog) return;
+    if (!dialog || stack[stack.length - 1]?.dialog !== dialog) return;
     const items = focusables(dialog);
     const first = items[0];
     const last = items[items.length - 1];

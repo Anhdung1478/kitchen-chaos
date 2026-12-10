@@ -1,14 +1,14 @@
 .host {
   position: fixed;
   top: var(--kc-space-4);
-  left: 50%;
+  inset-inline: 0;
   z-index: var(--kc-z-toast);
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: var(--kc-space-2);
   width: min(92vw, 420px);
-  transform: translateX(-50%);
+  margin-inline: auto;
   pointer-events: none;
 }
 

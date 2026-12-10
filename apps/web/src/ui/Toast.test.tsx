@@ -1,7 +1,8 @@
-import { act, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useToasts } from "../state/toasts";
+import { Modal } from "./Modal";
 import { ToastHost } from "./Toast";
 
 beforeEach(() => {
@@ -37,8 +38,13 @@ describe("ToastHost", () => {
   it("is a polite live region and the close button dismisses", async () => {
     vi.useRealTimers();
     render(<ToastHost />);
-    expect(screen.getByTestId("toast-host")).toHaveAttribute("aria-live", "polite");
+    expect(screen.queryAllByTestId("toast")).toHaveLength(0);
     act(() => void useToasts.getState().push("success", "Saved"));
+    expect(screen.getByTestId("toast")).toHaveAttribute("data-variant", "success");
+    expect(screen.getByRole("status")).toHaveTextContent("Saved");
+    expect(screen.getByRole("status")).not.toContainElement(
+      screen.getByRole("button", { name: "Close" }),
+    );
     await userEvent.click(screen.getByRole("button", { name: "Close" }));
     expect(screen.queryByText("Saved")).not.toBeInTheDocument();
   });
@@ -48,5 +54,60 @@ describe("ToastHost", () => {
     act(() => void useToasts.getState().push("info", "Bye"));
     unmount();
     expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("pauses while hovered or focused and resumes afterwards", () => {
+    render(<ToastHost />);
+    act(() => void useToasts.getState().push("info", "Hold"));
+    const toast = screen.getByTestId("toast");
+    act(() => void vi.advanceTimersByTime(3000));
+    fireEvent.mouseEnter(toast);
+    act(() => void vi.advanceTimersByTime(10000));
+    expect(screen.getByText("Hold")).toBeInTheDocument();
+    fireEvent.mouseLeave(toast);
+    act(() => void vi.advanceTimersByTime(900));
+    expect(screen.getByText("Hold")).toBeInTheDocument();
+    act(() => void vi.advanceTimersByTime(200));
+    expect(screen.queryByText("Hold")).not.toBeInTheDocument();
+
+    act(() => void useToasts.getState().push("info", "Focus"));
+    const button = screen.getByRole("button", { name: "Close" });
+    fireEvent.focus(button);
+    act(() => void vi.advanceTimersByTime(10000));
+    expect(screen.getByText("Focus")).toBeInTheDocument();
+    fireEvent.blur(button);
+    act(() => void vi.advanceTimersByTime(4100));
+    expect(screen.queryByText("Focus")).not.toBeInTheDocument();
+  });
+
+  it("clears the timer on manual dismiss and for a toast dropped from the queue", () => {
+    render(<ToastHost />);
+    act(() => {
+      for (const n of [1, 2, 3]) useToasts.getState().push("info", `T${n}`);
+    });
+    expect(vi.getTimerCount()).toBe(3);
+    act(() => void useToasts.getState().push("info", "T4"));
+    expect(vi.getTimerCount()).toBe(3);
+    fireEvent.click(screen.getAllByRole("button", { name: "Close" })[0] as HTMLElement);
+    expect(vi.getTimerCount()).toBe(2);
+  });
+
+  it("stays reachable while a modal is open", async () => {
+    vi.useRealTimers();
+    render(
+      <>
+        <ToastHost />
+        <Modal open onClose={() => undefined} title="Busy">
+          body
+        </Modal>
+      </>,
+    );
+    act(() => void useToasts.getState().push("error", "Boom"));
+    const alert = screen.getByRole("alert");
+    expect(alert).toHaveTextContent("Boom");
+    expect(alert.closest("[inert]")).toBeNull();
+    const toast = screen.getByTestId("toast");
+    await userEvent.click(within(toast).getByRole("button", { name: "Close" }));
+    expect(screen.queryByText("Boom")).not.toBeInTheDocument();
   });
 });

@@ -7,16 +7,21 @@ import { LanguageSwitch } from "./LanguageSwitch";
 afterEach(() => useLanguage.getState().setLang("en"));
 
 describe("LanguageSwitch", () => {
-  it("marks the current language", () => {
+  it("names each button by the language's own name and marks the current one", () => {
     render(<LanguageSwitch />);
-    expect(screen.getByRole("button", { name: "EN" })).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByRole("button", { name: "VI" })).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByRole("button", { name: "English" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "Tiếng Việt" })).toHaveAttribute(
+      "aria-pressed",
+      "false",
+    );
+    expect(screen.getByTestId("language-switch-en")).toHaveAttribute("lang", "en");
+    expect(screen.getByTestId("language-switch-vi")).toHaveAttribute("lang", "vi");
   });
 
   it("clicking VI sets the language to vi", async () => {
     render(<LanguageSwitch />);
-    await userEvent.click(screen.getByRole("button", { name: "VI" }));
+    await userEvent.click(screen.getByTestId("language-switch-vi"));
     expect(useLanguage.getState().lang).toBe("vi");
-    expect(screen.getByRole("button", { name: "VI" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByTestId("language-switch-vi")).toHaveAttribute("aria-pressed", "true");
   });
 });

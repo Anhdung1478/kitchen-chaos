@@ -35,6 +35,31 @@ describe("setOrderBar", () => {
     expect(el).not.toHaveClass("urgent");
   });
 
+  it("writes data-tier and data-urgent across both thresholds, down and back up", () => {
+    const el = document.createElement("div");
+    const read = () => [el.dataset.tier, el.dataset.urgent, el.className];
+    setOrderBar(el, 0.9);
+    expect(read()).toEqual(["ok", undefined, "ok"]);
+    setOrderBar(el, 0.5);
+    expect(read()).toEqual(["warn", undefined, "warn"]);
+    setOrderBar(el, 0.2);
+    expect(el.dataset.tier).toBe("danger");
+    expect(el.dataset.urgent).toBe("true");
+    expect(el).toHaveClass("danger", "urgent");
+    setOrderBar(el, 0.5);
+    expect(read()).toEqual(["warn", undefined, "warn"]);
+    setOrderBar(el, 0.8);
+    expect(read()).toEqual(["ok", undefined, "ok"]);
+  });
+
+  it("treats NaN as empty", () => {
+    const el = document.createElement("div");
+    setOrderBar(el, Number.NaN);
+    expect(el.style.width).toBe("0%");
+    expect(el.dataset.tier).toBe("danger");
+    expect(el.dataset.urgent).toBe("true");
+  });
+
   it("handles the thresholds and clamps", () => {
     const el = document.createElement("div");
     setOrderBar(el, 1 / 3);

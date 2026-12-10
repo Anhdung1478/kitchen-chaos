@@ -1,4 +1,5 @@
-import { useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useT } from "../i18n/useT";
 import { useToasts, type ToastItem } from "../state/toasts";
 import { cx } from "./cx";
@@ -12,20 +13,60 @@ function Toast({ item }: { item: ToastItem }) {
   const t = useT();
   const dismiss = useToasts((s) => s.dismiss);
   const { id, variant } = item;
+  const remaining = useRef(variant === "error" ? DISMISS_ERROR_MS : DISMISS_MS);
+  const startedAt = useRef(0);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const hovered = useRef(false);
+  const focused = useRef(false);
+
+  const stop = () => {
+    if (timer.current === null) return;
+    clearTimeout(timer.current);
+    timer.current = null;
+    remaining.current -= Date.now() - startedAt.current;
+  };
+  const start = () => {
+    if (timer.current !== null) return;
+    startedAt.current = Date.now();
+    timer.current = setTimeout(() => dismiss(id), Math.max(0, remaining.current));
+  };
+  const update = () => (hovered.current || focused.current ? stop() : start());
+
+  // Starts the countdown on mount; clears it on unmount, manual dismiss or being dropped from the queue.
   useEffect(() => {
-    const timer = setTimeout(
-      () => dismiss(id),
-      variant === "error" ? DISMISS_ERROR_MS : DISMISS_MS,
-    );
-    return () => clearTimeout(timer);
-  }, [id, variant, dismiss]);
+    start();
+    return () => {
+      if (timer.current !== null) clearTimeout(timer.current);
+      timer.current = null;
+    };
+  }, [id, dismiss]);
+
   return (
     <div
       className={cx(styles.toast, styles[variant])}
-      role={variant === "error" ? "alert" : "status"}
+      data-testid="toast"
       data-variant={variant}
+      onMouseEnter={() => {
+        hovered.current = true;
+        update();
+      }}
+      onMouseLeave={() => {
+        hovered.current = false;
+        update();
+      }}
+      onFocus={() => {
+        focused.current = true;
+        update();
+      }}
+      onBlur={(e) => {
+        if (e.currentTarget.contains(e.relatedTarget)) return;
+        focused.current = false;
+        update();
+      }}
     >
-      <span className={styles.text}>{item.text}</span>
+      <span className={styles.text} role={variant === "error" ? "alert" : "status"}>
+        {item.text}
+      </span>
       <button
         type="button"
         className={styles.close}
@@ -39,14 +80,31 @@ function Toast({ item }: { item: ToastItem }) {
   );
 }
 
-/** Renders the toast queue at the top centre; mount it once. */
+/**
+ * Renders the toast queue at the top centre; mount it once. It portals into its own body-level
+ * container (marked `data-kc-live`) so an open Modal never makes it inert.
+ */
 export function ToastHost() {
   const items = useToasts((s) => s.items);
-  return (
-    <div className={styles.host} aria-live="polite" data-testid="toast-host">
+  const [container, setContainer] = useState<HTMLElement | null>(null);
+  useEffect(() => {
+    const el = document.createElement("div");
+    el.setAttribute("data-kc-live", "");
+    el.setAttribute("data-testid", "toast-host");
+    document.body.appendChild(el);
+    setContainer(el);
+    return () => {
+      el.remove();
+      setContainer(null);
+    };
+  }, []);
+  if (!container) return null;
+  return createPortal(
+    <div className={styles.host}>
       {items.map((item) => (
         <Toast key={item.id} item={item} />
       ))}
-    </div>
+    </div>,
+    container,
   );
 }

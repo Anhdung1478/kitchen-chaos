@@ -20,7 +20,14 @@ export function ScreenFrame({
   return (
     <main className={cx(styles.frame, styles[width])}>
       <header className={styles.header}>
-        {onBack ? <IconButton icon="back" label={t("common.back")} onClick={onBack} /> : null}
+        {onBack ? (
+          <IconButton
+            icon="back"
+            label={t("common.back")}
+            onClick={onBack}
+            data-testid="nav-back"
+          />
+        ) : null}
         <h1 className={styles.title}>{title}</h1>
       </header>
       <div className={styles.content}>{children}</div>

@@ -1,10 +1,10 @@
 import { render } from "@testing-library/react";
 import { createRef } from "react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { ProgressRing, setRingValue } from "./ProgressRing";
 
-function fill(svg: SVGSVGElement): SVGCircleElement {
-  const el = svg.querySelector<SVGCircleElement>("circle[data-ring-fill]");
+function fill(svg: SVGSVGElement): SVGPathElement {
+  const el = svg.querySelector<SVGPathElement>("path[data-ring-fill]");
   if (!el) throw new Error("no fill");
   return el;
 }
@@ -21,6 +21,19 @@ describe("ProgressRing", () => {
     expect(Number(fill(svg).getAttribute("stroke-dashoffset"))).toBe(0);
     setRingValue(svg, 7);
     expect(Number(fill(svg).getAttribute("stroke-dashoffset"))).toBe(0);
+  });
+
+  it("treats NaN as empty and skips redundant writes", () => {
+    const ref = createRef<SVGSVGElement>();
+    render(<ProgressRing variant="progress" initial={0.5} ringRef={ref} />);
+    const svg = ref.current as SVGSVGElement;
+    const circ = Number(fill(svg).getAttribute("stroke-dasharray"));
+    setRingValue(svg, Number.NaN);
+    expect(Number(fill(svg).getAttribute("stroke-dashoffset"))).toBeCloseTo(circ, 5);
+    const spy = vi.spyOn(fill(svg), "setAttribute");
+    setRingValue(svg, 0);
+    setRingValue(svg, 0);
+    expect(spy).not.toHaveBeenCalled();
   });
 
   it("starts at the initial value and is full when done", () => {

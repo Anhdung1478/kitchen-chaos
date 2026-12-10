@@ -20,8 +20,6 @@
   stroke: var(--kc-basil-600);
   stroke-width: 5;
   stroke-linecap: round;
-  transform: rotate(-90deg);
-  transform-origin: 22px 22px;
 }
 
 .burn .fill,

@@ -1,23 +1,44 @@
-import type { Ref } from "react";
+import { useCallback, type Ref } from "react";
 import { cx } from "./cx";
 import styles from "./ProgressRing.module.css";
 
 const RADIUS = 17;
 const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
+// A full circle drawn clockwise from 12 o'clock, so the fill needs no rotation.
+const ARC = `M22 ${22 - RADIUS}a${RADIUS} ${RADIUS} 0 1 1 0 ${2 * RADIUS}a${RADIUS} ${RADIUS} 0 1 1 0 ${-2 * RADIUS}`;
 
-function offsetFor(value01: number): number {
+function offsetFor(value01: number): string {
   const v = Number.isFinite(value01) ? Math.min(1, Math.max(0, value01)) : 0;
-  return CIRCUMFERENCE * (1 - v);
+  return String(CIRCUMFERENCE * (1 - v));
 }
 
-/** Sets how full the ring is (0..1). Writes one attribute, so it is cheap to call every frame. */
+interface FillState {
+  fill: SVGPathElement;
+  offset: string;
+}
+// The fill element of each ring, registered by the ref ProgressRing hands out, so per-frame calls skip querySelector.
+const fills = new WeakMap<SVGSVGElement, FillState>();
+
+/** Sets how full the ring is (0..1). Writes one attribute, and only when it changed: cheap every frame. */
 export function setRingValue(el: SVGSVGElement, value01: number): void {
-  el.querySelector("circle[data-ring-fill]")?.setAttribute(
-    "stroke-dashoffset",
-    String(offsetFor(value01)),
-  );
+  let state = fills.get(el);
+  if (!state) {
+    const fill = el.querySelector<SVGPathElement>("path[data-ring-fill]");
+    if (!fill) return;
+    state = { fill, offset: fill.getAttribute("stroke-dashoffset") ?? "" };
+    fills.set(el, state);
+  }
+  const offset = offsetFor(value01);
+  if (offset === state.offset) return;
+  state.offset = offset;
+  state.fill.setAttribute("stroke-dashoffset", offset);
 }
 
+/**
+ * A progress ring. Drive it through `ringRef` and `setRingValue`. The `done` variant fades out by
+ * CSS, but callers must remove it with their own timer: do not rely on `animationend` (it never
+ * fires under reduced motion).
+ */
 export function ProgressRing({
   variant,
   size = 44,
@@ -30,9 +51,20 @@ export function ProgressRing({
   ringRef?: Ref<SVGSVGElement>;
 }) {
   const value = variant === "done" ? 1 : initial;
+  const setRef = useCallback(
+    (svg: SVGSVGElement | null) => {
+      if (svg) {
+        const fill = svg.querySelector<SVGPathElement>("path[data-ring-fill]");
+        if (fill) fills.set(svg, { fill, offset: fill.getAttribute("stroke-dashoffset") ?? "" });
+      }
+      if (typeof ringRef === "function") ringRef(svg);
+      else if (ringRef) ringRef.current = svg;
+    },
+    [ringRef],
+  );
   return (
     <svg
-      ref={ringRef}
+      ref={setRef}
       className={cx(styles.ring, styles[variant])}
       width={size}
       height={size}
@@ -43,12 +75,10 @@ export function ProgressRing({
     >
       <circle className={styles.disc} cx="22" cy="22" r="21" />
       <circle className={styles.track} cx="22" cy="22" r={RADIUS} />
-      <circle
+      <path
         className={styles.fill}
         data-ring-fill=""
-        cx="22"
-        cy="22"
-        r={RADIUS}
+        d={ARC}
         strokeDasharray={CIRCUMFERENCE}
         strokeDashoffset={offsetFor(value)}
       />

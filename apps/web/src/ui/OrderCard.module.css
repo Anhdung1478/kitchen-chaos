@@ -103,19 +103,21 @@
   border-radius: var(--kc-radius-pill);
 }
 
-.fill:global(.ok) {
+.fill[data-tier="ok"] {
   background: var(--kc-timer-ok);
 }
 
-.fill:global(.warn) {
+.fill[data-tier="warn"] {
   background: var(--kc-timer-warn);
 }
 
-.fill:global(.danger) {
+.fill[data-tier="danger"] {
   background: var(--kc-timer-danger);
 }
 
-.fill:global(.urgent) {
+/* Urgent without motion: an outline round the track. The pulse is an opacity animation for users who allow motion. */
+.track:has(.fill[data-urgent]) {
+  outline: 2px solid var(--kc-chili-700);
   animation: pulse 900ms ease-in-out infinite;
 }
 
@@ -148,10 +150,10 @@
 @keyframes pulse {
   0%,
   100% {
-    transform: scaleY(1);
+    opacity: 1;
   }
   50% {
-    transform: scaleY(1.4);
+    opacity: 0.6;
   }
 }
 

@@ -94,4 +94,116 @@ describe("Modal", () => {
     );
     expect(screen.queryByRole("button", { name: "Close dialog" })).not.toBeInTheDocument();
   });
+
+  it("with two modals one Escape closes only the top one", async () => {
+    const lower = vi.fn();
+    const upper = vi.fn();
+    render(
+      <>
+        <Modal open onClose={lower} title="Lower">
+          <button>a</button>
+        </Modal>
+        <Modal open onClose={upper} title="Upper">
+          <button>b</button>
+        </Modal>
+      </>,
+    );
+    await userEvent.keyboard("{Escape}");
+    expect(upper).toHaveBeenCalledTimes(1);
+    expect(lower).not.toHaveBeenCalled();
+  });
+
+  it("keeps the page inert until the last modal closes, in any order", () => {
+    const page = document.createElement("div");
+    document.body.appendChild(page);
+    const ui = (a: boolean, b: boolean) => (
+      <>
+        <Modal open={a} onClose={() => undefined} title="A">
+          x
+        </Modal>
+        <Modal open={b} onClose={() => undefined} title="B">
+          y
+        </Modal>
+      </>
+    );
+    const { rerender } = render(ui(true, true));
+    expect(page).toHaveAttribute("inert");
+    rerender(ui(false, true));
+    expect(page).toHaveAttribute("inert");
+    expect(screen.getByRole("dialog", { name: "B" }).closest("[inert]")).toBeNull();
+    rerender(ui(false, false));
+    expect(page).not.toHaveAttribute("inert");
+    page.remove();
+  });
+
+  it("lifts inert when unmounted while open", () => {
+    const page = document.createElement("div");
+    document.body.appendChild(page);
+    const { unmount } = render(
+      <Modal open onClose={() => undefined} title="A">
+        x
+      </Modal>,
+    );
+    expect(page).toHaveAttribute("inert");
+    unmount();
+    expect(page).not.toHaveAttribute("inert");
+    page.remove();
+  });
+
+  it("keeps focus on the dialog when nothing inside is focusable", async () => {
+    render(
+      <Modal open onClose={() => undefined} title="Plain" showClose={false}>
+        just text
+      </Modal>,
+    );
+    const dialog = screen.getByRole("dialog");
+    expect(dialog).toHaveFocus();
+    await userEvent.tab();
+    expect(dialog).toHaveFocus();
+  });
+
+  it("skips disabled and hidden controls in the Tab cycle", async () => {
+    render(
+      <Modal open onClose={() => undefined} title="T" showClose={false}>
+        <button>One</button>
+        <button disabled>Off</button>
+        <button hidden>Gone</button>
+        <button style={{ display: "none" }}>None</button>
+        <button>Two</button>
+      </Modal>,
+    );
+    expect(screen.getByRole("button", { name: "One" })).toHaveFocus();
+    await userEvent.tab();
+    expect(screen.getByRole("button", { name: "Two" })).toHaveFocus();
+    await userEvent.tab();
+    expect(screen.getByRole("button", { name: "One" })).toHaveFocus();
+  });
+
+  it("does not throw when the opener is gone on close", async () => {
+    function Gone() {
+      const [open, setOpen] = useState(false);
+      const [showOpener, setShowOpener] = useState(true);
+      return (
+        <>
+          {showOpener ? (
+            <button
+              onClick={() => {
+                setOpen(true);
+                setShowOpener(false);
+              }}
+            >
+              Open it
+            </button>
+          ) : null}
+          <Modal open={open} onClose={() => setOpen(false)} title="T">
+            x
+          </Modal>
+        </>
+      );
+    }
+    render(<Gone />);
+    await userEvent.click(screen.getByRole("button", { name: "Open it" }));
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
 });
