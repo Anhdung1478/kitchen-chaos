@@ -1,0 +1,16 @@
+{
+  "name": "@kc/game-core",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@kc/game-content": "workspace:*",
+    "@kc/shared": "workspace:*"
+  }
+}
