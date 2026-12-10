@@ -3,16 +3,24 @@ import { createT } from "../i18n/translate";
 import { useRoom } from "../state/room";
 import { useSession, type SessionState } from "../state/session";
 import { useToasts } from "../state/toasts";
-import type {
-  GameEvent,
-  MatchResult,
-  MatchSaved,
-  MatchStart,
-  RoomClosed,
-  RoomState,
-  Snapshot,
+import {
+  matchServerPayloadSchemas,
+  roomServerPayloadSchemas,
+  type GameEvent,
+  type MatchResult,
+  type MatchSaved,
+  type MatchStart,
+  type Snapshot,
 } from "./protocol";
+import { createPayloadCheck } from "./serverPayloads";
 import { createGameSocket, type GameSocket } from "./socket";
+
+/** After the server disconnects us (not for a session reason), one new attempt after 1 s. */
+export const KICK_RETRY_DELAY_MS = 1000;
+/** A second server disconnect within 10 s of that attempt means the connection is lost. */
+export const KICK_WINDOW_MS = 10_000;
+
+type TimerHandle = ReturnType<typeof setTimeout>;
 
 /** Where match traffic goes (the match controller). Without a sink it is dropped. */
 export interface MatchSink {
@@ -29,6 +37,8 @@ export interface MatchSink {
  * Owns the one game socket (network-protocol.md §2, §3, §6). It follows the session: a socket for
  * the logged-in user, none otherwise. The server decides where a returning player belongs, so the
  * manager keeps no room code: it applies `room:state`, `room:closed` and `room:none` as they come.
+ * Every server payload except `match:snap` is checked against its shared schema first; a bad one
+ * is dropped. (The contract has no client-side snapshot check, and snapshots are the hot path.)
  */
 export class ConnectionManager {
   private readonly createSocket: () => GameSocket;
@@ -39,17 +49,25 @@ export class ConnectionManager {
   private unbind: (() => void) | null = null;
   private unsubscribe: (() => void) | null = null;
   private connected = false;
+  /** Waiting to connect again after a server disconnect. */
+  private retryTimer: TimerHandle | null = null;
+  /** Running for 10 s after that attempt: a server disconnect meanwhile is final. */
+  private windowTimer: TimerHandle | null = null;
+  private readonly setTimer: (fn: () => void, ms: number) => TimerHandle;
+  private readonly clearTimer: (handle: TimerHandle) => void;
+  private readonly check = createPayloadCheck();
 
-  /**
-   * `setTimeout` and `clearTimeout` are accepted for the contract's signature; the manager has no
-   * timer since `room:none` replaced the 3-second guess.
-   */
+  /** `setTimeout` and `clearTimeout` drive the retry after a server disconnect (tests inject fakes). */
   constructor(opts: {
     createSocket: () => GameSocket;
     setTimeout?: typeof setTimeout;
     clearTimeout?: typeof clearTimeout;
   }) {
     this.createSocket = opts.createSocket;
+    const set = opts.setTimeout ?? setTimeout;
+    const clear = opts.clearTimeout ?? clearTimeout;
+    this.setTimer = (fn, ms) => set(fn, ms);
+    this.clearTimer = (handle) => clear(handle);
   }
 
   /** Follows the session: connect when authenticated, disconnect when anonymous or unreachable. Idempotent. */
@@ -97,8 +115,42 @@ export class ConnectionManager {
     this.current = s;
     this.owner = userId;
     this.unbind = this.bind(s);
+    useRoom.getState().setRoomKnown(false);
     useRoom.getState().setStatus("connecting");
     s.connect();
+  }
+
+  private clearTimers(): void {
+    if (this.retryTimer !== null) this.clearTimer(this.retryTimer);
+    if (this.windowTimer !== null) this.clearTimer(this.windowTimer);
+    this.retryTimer = null;
+    this.windowTimer = null;
+  }
+
+  /** Lost for good: the player must act (reload). No timer is left behind. */
+  private goOffline(): void {
+    this.clearTimers();
+    useRoom.getState().setStatus("offline");
+  }
+
+  /**
+   * The server disconnected us for a reason other than the session: try once more after 1 s.
+   * A second server disconnect within 10 s of that attempt is final (no kick loop).
+   */
+  private serverDisconnected(s: GameSocket): void {
+    if (this.windowTimer !== null || this.retryTimer !== null) {
+      this.goOffline();
+      return;
+    }
+    useRoom.getState().setStatus("reconnecting");
+    this.retryTimer = this.setTimer(() => {
+      this.retryTimer = null;
+      if (this.current !== s) return;
+      this.windowTimer = this.setTimer(() => {
+        this.windowTimer = null;
+      }, KICK_WINDOW_MS);
+      s.connect();
+    }, KICK_RETRY_DELAY_MS);
   }
 
   /** Removes every listener first, so nothing from this socket reaches the stores afterwards. */
@@ -109,10 +161,12 @@ export class ConnectionManager {
     this.unbind = null;
     this.current = null;
     this.owner = null;
+    this.clearTimers();
     s.disconnect();
     const room = useRoom.getState();
     room.setStatus("idle");
     room.setClosedNotice(null);
+    room.setRoomKnown(true);
     if (this.connected) {
       this.connected = false;
       this.sink?.onConnectionChange(false);
@@ -123,21 +177,29 @@ export class ConnectionManager {
   private bind(s: GameSocket): () => void {
     const live = (): boolean => this.current === s;
     const room = () => useRoom.getState();
+    const { check } = this;
+    const rooms = roomServerPayloadSchemas;
+    const matches = matchServerPayloadSchemas;
+    /** Set when the server ended the session on this socket: its disconnect is then not retried. */
+    let sessionEnded = false;
 
     const onConnect = (): void => {
       if (!live()) return;
       this.connected = true;
+      room().setRoomKnown(false);
       room().setStatus("connected");
       this.sink?.onConnectionChange(true);
     };
     const onDisconnect = (reason: string): void => {
       if (!live()) return;
-      const retrying = reason !== "io server disconnect" && reason !== "io client disconnect";
-      room().setStatus(retrying ? "reconnecting" : "offline");
       if (this.connected) {
         this.connected = false;
         this.sink?.onConnectionChange(false);
       }
+      if (reason === "io server disconnect" && !sessionEnded) this.serverDisconnected(s);
+      else if (reason === "io server disconnect" || reason === "io client disconnect")
+        this.goOffline();
+      else room().setStatus("reconnecting");
     };
     const onConnectError = (err: Error): void => {
       if (!live()) return;
@@ -146,41 +208,61 @@ export class ConnectionManager {
         useSession.getState().expire("expired");
         return;
       }
-      if (!s.active) room().setStatus("offline");
+      if (!s.active) this.goOffline();
     };
     const onGaveUp = (): void => {
-      if (live()) room().setStatus("offline");
+      if (live()) this.goOffline();
     };
-    const onRoomState = (r: RoomState): void => {
-      if (live()) room().setRoom(r);
+    const onRoomState = (raw: unknown): void => {
+      if (!live()) return;
+      const r = check("room:state", rooms["room:state"], raw);
+      if (r === null) return;
+      room().setRoom(r);
+      room().setRoomKnown(true);
     };
-    const onRoomClosed = ({ reason }: RoomClosed): void => {
-      if (live()) this.roomGone(reason === "idle" ? "idle" : "closed");
+    const onRoomClosed = (raw: unknown): void => {
+      if (!live()) return;
+      const closed = check("room:closed", rooms["room:closed"], raw);
+      if (closed !== null) this.roomGone(closed.reason === "idle" ? "idle" : "closed");
     };
-    const onRoomNone = (): void => {
+    const onRoomNone = (raw: unknown): void => {
+      if (!live() || check("room:none", rooms["room:none"], raw) === null) return;
       // Only news when we thought we had a room: a reconnect after it closed.
-      if (live() && room().room !== null) this.roomGone("closed");
+      if (room().room !== null) this.roomGone("closed");
+      room().setRoomKnown(true);
     };
-    const onReplaced = (): void => {
-      if (live()) useSession.getState().expire("replaced");
+    const onReplaced = (raw: unknown): void => {
+      if (!live() || check("session:replaced", rooms["session:replaced"], raw) === null) return;
+      sessionEnded = true;
+      useSession.getState().expire("replaced");
     };
-    const onExpired = (): void => {
-      if (live()) useSession.getState().expire("expired");
+    const onExpired = (raw: unknown): void => {
+      if (!live() || check("session:expired", rooms["session:expired"], raw) === null) return;
+      sessionEnded = true;
+      useSession.getState().expire("expired");
     };
-    const onMatchStart = (m: MatchStart): void => {
-      if (live()) this.sink?.onMatchStart(m);
+    const onMatchStart = (raw: unknown): void => {
+      if (!live()) return;
+      const m: MatchStart | null = check("match:start", matches["match:start"], raw);
+      if (m !== null) this.sink?.onMatchStart(m);
     };
     const onSnap = (snap: Snapshot): void => {
       if (live()) this.sink?.onSnapshot(snap);
     };
-    const onEvents = (events: GameEvent[]): void => {
-      if (live()) this.sink?.onEvents(events);
+    const onEvents = (raw: unknown): void => {
+      if (!live()) return;
+      const events: GameEvent[] | null = check("match:events", matches["match:events"], raw);
+      if (events !== null) this.sink?.onEvents(events);
     };
-    const onMatchEnd = (r: MatchResult): void => {
-      if (live()) this.sink?.onMatchEnd(r);
+    const onMatchEnd = (raw: unknown): void => {
+      if (!live()) return;
+      const r: MatchResult | null = check("match:end", matches["match:end"], raw);
+      if (r !== null) this.sink?.onMatchEnd(r);
     };
-    const onMatchSaved = (saved: MatchSaved): void => {
-      if (live()) this.sink?.onMatchSaved(saved);
+    const onMatchSaved = (raw: unknown): void => {
+      if (!live()) return;
+      const saved: MatchSaved | null = check("match:saved", matches["match:saved"], raw);
+      if (saved !== null) this.sink?.onMatchSaved(saved);
     };
 
     s.on("connect", onConnect);

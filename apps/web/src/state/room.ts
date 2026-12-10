@@ -1,6 +1,10 @@
 import { create, type StoreApi, type UseBoundStore } from "zustand";
 import type { RoomPlayer, RoomState } from "../net/protocol";
 
+/**
+ * `reconnecting`: the connection dropped and is being retried. `offline`: lost for good; the
+ * player must act (reload the page).
+ */
 export type ConnectionStatus = "idle" | "connecting" | "connected" | "reconnecting" | "offline";
 
 export interface RoomStoreState {
@@ -9,9 +13,16 @@ export interface RoomStoreState {
   status: ConnectionStatus;
   /** Why the room went away, for the main menu; cleared by whoever shows it. */
   closedNotice: "closed" | "idle" | null;
+  /**
+   * False from the moment a connection opens (and on every reconnect) until that connection's
+   * first `room:state` or `room:none`: until then `room` may be stale or not yet sent. True
+   * otherwise, including when there is no socket.
+   */
+  roomKnown: boolean;
   setRoom(r: RoomState | null): void;
   setStatus(s: ConnectionStatus): void;
   setClosedNotice(n: "closed" | "idle" | null): void;
+  setRoomKnown(known: boolean): void;
 }
 
 /** The room and the socket's state. Written by the connection manager and the room client. */
@@ -19,9 +30,11 @@ export const useRoom: UseBoundStore<StoreApi<RoomStoreState>> = create<RoomStore
   room: null,
   status: "idle",
   closedNotice: null,
+  roomKnown: true,
   setRoom: (room) => set({ room }),
   setStatus: (status) => set({ status }),
   setClosedNotice: (closedNotice) => set({ closedNotice }),
+  setRoomKnown: (roomKnown) => set({ roomKnown }),
 }));
 
 /** This player's entry in the room (`userId` is the session user's `id`). */
@@ -32,4 +45,16 @@ export function selectMyPlayer(s: RoomStoreState, userId: string | undefined): R
 
 export function selectIsHost(s: RoomStoreState, userId: string | undefined): boolean {
   return userId !== undefined && s.room !== null && s.room.hostUserId === userId;
+}
+
+/**
+ * The catalogue key of the connection message a screen should show: `error.offline` while
+ * reconnecting, `error.connectionLost` once the connection is lost for good, else null.
+ */
+export function selectConnectionMessage(
+  s: RoomStoreState,
+): "error.offline" | "error.connectionLost" | null {
+  if (s.status === "reconnecting") return "error.offline";
+  if (s.status === "offline") return "error.connectionLost";
+  return null;
 }

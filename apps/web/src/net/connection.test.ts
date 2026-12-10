@@ -1,11 +1,24 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
 import { useLanguage } from "../i18n/language";
 import { createT } from "../i18n/translate";
 import { useRoom } from "../state/room";
 import { useSession } from "../state/session";
 import { useToasts } from "../state/toasts";
-import { ConnectionManager, type MatchSink } from "./connection";
-import type { RoomState, Snapshot, UserDto } from "./protocol";
+import {
+  ConnectionManager,
+  KICK_RETRY_DELAY_MS,
+  KICK_WINDOW_MS,
+  type MatchSink,
+} from "./connection";
+import type {
+  GameEvent,
+  MatchResult,
+  MatchSaved,
+  MatchStart,
+  RoomState,
+  Snapshot,
+  UserDto,
+} from "./protocol";
 import { createRoomClient } from "./roomClient";
 import { FakeSocket } from "./testing/fakeSocket";
 
@@ -47,11 +60,74 @@ const SNAP: Snapshot = {
   combo: 1,
   players: [],
 };
+const MATCH_ID = "33333333-3333-4333-8333-333333333333";
+const MATCH_START: MatchStart = {
+  matchId: MATCH_ID,
+  levelId: "starter-kitchen",
+  seed: 42,
+  playerCount: 2,
+  profile: {
+    orderInterval: 22,
+    maxActiveOrders: 3,
+    recipeWeights: { "fried-rice": 1 },
+    deadlineMultiplier: 1,
+    starThresholds: [60, 120, 180],
+    plateCount: 4,
+    bowlCount: 0,
+    extraStations: [],
+  },
+  players: [{ userId: USER_A.id, slot: 0, chefId: "tomato", displayName: "Chef One" }],
+  serverTime: 1_765_000_000_000,
+  startsAtTick: 180,
+  keyframe: { ...SNAP, full: true },
+};
+const EVENTS: GameEvent[] = [{ e: "countdown", n: 3 }];
+const RESULT: MatchResult = {
+  matchId: MATCH_ID,
+  levelId: "starter-kitchen",
+  playerCount: 2,
+  score: 134,
+  stars: 2,
+  starThresholds: [60, 120, 180],
+  ordersCompleted: 6,
+  ordersFailed: 1,
+  tipsTotal: 44,
+  bestCombo: 3,
+  players: [
+    {
+      userId: USER_A.id,
+      slot: 0,
+      chefId: "tomato",
+      stats: {
+        ordersDelivered: 4,
+        itemsChopped: 9,
+        itemsCooked: 5,
+        dishesWashed: 2,
+        itemsThrown: 1,
+      },
+    },
+  ],
+};
+const SAVED: MatchSaved = { matchId: MATCH_ID, personalBests: { [USER_A.id]: true } };
 const en = createT("en");
+const ORIGINAL_EXPIRE = useSession.getState().expire;
 
 let sockets: FakeSocket[];
 let manager: ConnectionManager;
 let expire: ReturnType<typeof vi.fn<(reason: "expired" | "replaced") => void>>;
+let warn: MockInstance<Console["warn"]>;
+
+function newManager(): ConnectionManager {
+  return new ConnectionManager({
+    createSocket: () => {
+      const socket = new FakeSocket();
+      sockets.push(socket);
+      return socket.asGameSocket();
+    },
+    setTimeout,
+    clearTimeout,
+  });
+}
 
 function latest(): FakeSocket {
   const socket = sockets.at(-1);
@@ -85,26 +161,22 @@ function inRoom(): FakeSocket {
 }
 
 beforeEach(() => {
+  vi.useFakeTimers();
+  warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
   useLanguage.getState().setLang("en");
   useToasts.setState({ items: [] });
-  useRoom.setState({ room: null, status: "idle", closedNotice: null });
+  useRoom.setState({ room: null, status: "idle", closedNotice: null, roomKnown: true });
   useSession.setState({ status: "anonymous", unreachableReason: null, user: null, notice: null });
-  const original = useSession.getState().expire;
-  expire = vi.fn(original);
+  expire = vi.fn(ORIGINAL_EXPIRE);
   useSession.setState({ expire });
   sockets = [];
-  manager = new ConnectionManager({
-    createSocket: () => {
-      const socket = new FakeSocket();
-      sockets.push(socket);
-      return socket.asGameSocket();
-    },
-  });
+  manager = newManager();
   manager.start();
 });
 afterEach(() => {
   manager.stop();
   localStorage.clear();
+  vi.useRealTimers();
 });
 
 describe("connection manager: session", () => {
@@ -254,11 +326,145 @@ describe("connection manager: status", () => {
     expect(useRoom.getState().status).toBe("connected");
   });
 
-  it("is offline when the server disconnected us", () => {
+  it("tries once more 1 s after the server disconnected us", () => {
     logIn();
-    latest().serverConnect();
-    latest().serverDisconnect("io server disconnect");
+    const socket = latest();
+    socket.serverConnect();
+    socket.serverDisconnect("io server disconnect");
+    expect(useRoom.getState().status).toBe("reconnecting");
+    vi.advanceTimersByTime(KICK_RETRY_DELAY_MS - 1);
+    expect(socket.connectCalls).toBe(1);
+    vi.advanceTimersByTime(1);
+    expect(socket.connectCalls).toBe(2);
+    socket.serverConnect();
+    expect(useRoom.getState().status).toBe("connected");
+  });
+
+  it("schedules the retry through the injected setTimeout", () => {
+    manager.stop();
+    const delays: number[] = [];
+    const queued: (() => void)[] = [];
+    const injected = ((fn: () => void, ms: number) => {
+      delays.push(ms);
+      queued.push(fn);
+      return queued.length;
+    }) as unknown as typeof setTimeout;
+    manager = new ConnectionManager({
+      createSocket: () => {
+        const socket = new FakeSocket();
+        sockets.push(socket);
+        return socket.asGameSocket();
+      },
+      setTimeout: injected,
+      clearTimeout: vi.fn<typeof clearTimeout>(),
+    });
+    manager.start();
+    logIn();
+    const socket = latest();
+    socket.serverConnect();
+    socket.serverDisconnect("io server disconnect");
+    expect(delays).toEqual([KICK_RETRY_DELAY_MS]);
+    expect(vi.getTimerCount()).toBe(0);
+    queued[0]?.();
+    expect(socket.connectCalls).toBe(2);
+    expect(delays).toEqual([KICK_RETRY_DELAY_MS, KICK_WINDOW_MS]);
+  });
+
+  it("is offline, with no timer left, when the server disconnects again within 10 s", () => {
+    logIn();
+    const socket = latest();
+    socket.serverConnect();
+    socket.serverDisconnect("io server disconnect");
+    vi.advanceTimersByTime(KICK_RETRY_DELAY_MS);
+    socket.serverConnect();
+    vi.advanceTimersByTime(KICK_WINDOW_MS - 1);
+    socket.serverDisconnect("io server disconnect");
     expect(useRoom.getState().status).toBe("offline");
+    expect(vi.getTimerCount()).toBe(0);
+    vi.advanceTimersByTime(60_000);
+    expect(socket.connectCalls).toBe(2);
+  });
+
+  it("is offline when the retry's handshake is refused for another reason", () => {
+    logIn();
+    const socket = latest();
+    socket.serverConnect();
+    socket.serverDisconnect("io server disconnect");
+    vi.advanceTimersByTime(KICK_RETRY_DELAY_MS);
+    socket.active = false;
+    socket.fire("connect_error", new Error("forbidden_origin"));
+    expect(useRoom.getState().status).toBe("offline");
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("expires the session when the retry's handshake is unauthorized", () => {
+    logIn();
+    const socket = latest();
+    socket.serverConnect();
+    socket.serverDisconnect("io server disconnect");
+    vi.advanceTimersByTime(KICK_RETRY_DELAY_MS);
+    socket.active = false;
+    socket.fire("connect_error", new Error("unauthorized"));
+    expect(expire).toHaveBeenCalledWith("expired");
+    expect(useSession.getState().status).toBe("anonymous");
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("retries again after a server disconnect that comes later than 10 s", () => {
+    logIn();
+    const socket = latest();
+    socket.serverConnect();
+    socket.serverDisconnect("io server disconnect");
+    vi.advanceTimersByTime(KICK_RETRY_DELAY_MS);
+    socket.serverConnect();
+    vi.advanceTimersByTime(KICK_WINDOW_MS);
+    socket.serverDisconnect("io server disconnect");
+    expect(useRoom.getState().status).toBe("reconnecting");
+    vi.advanceTimersByTime(KICK_RETRY_DELAY_MS);
+    expect(socket.connectCalls).toBe(3);
+  });
+
+  it("a logout during the wait cancels the retry", () => {
+    logIn();
+    const socket = latest();
+    socket.serverConnect();
+    socket.serverDisconnect("io server disconnect");
+    useSession.setState({ status: "anonymous", user: null });
+    expect(vi.getTimerCount()).toBe(0);
+    vi.advanceTimersByTime(KICK_RETRY_DELAY_MS);
+    expect(socket.connectCalls).toBe(1);
+    expect(useRoom.getState().status).toBe("idle");
+  });
+
+  it("stop() during the wait cancels the retry", () => {
+    logIn();
+    const socket = latest();
+    socket.serverConnect();
+    socket.serverDisconnect("io server disconnect");
+    manager.stop();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("does not retry after session:replaced and the server's disconnect", () => {
+    logIn();
+    const socket = latest();
+    socket.serverConnect();
+    socket.fire("session:replaced", {});
+    socket.serverDisconnect("io server disconnect");
+    vi.advanceTimersByTime(KICK_WINDOW_MS);
+    expect(socket.connectCalls).toBe(1);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("does not retry a server disconnect that follows a session event, even if the session stayed", () => {
+    useSession.setState({ expire: vi.fn() });
+    logIn();
+    const socket = latest();
+    socket.serverConnect();
+    socket.fire("session:expired", {});
+    socket.serverDisconnect("io server disconnect");
+    expect(useRoom.getState().status).toBe("offline");
+    expect(vi.getTimerCount()).toBe(0);
   });
 
   it("is offline when the manager gives up", () => {
@@ -418,20 +624,16 @@ describe("connection manager: match sink", () => {
     const sink = fakeSink();
     manager.setMatchSink(sink);
     const socket = inRoom();
-    const start = { matchId: "m" };
-    const result = { score: 1 };
-    const saved = { matchId: "m" };
-    const events = [{ e: "countdown", n: 3 }];
-    socket.fire("match:start", start);
+    socket.fire("match:start", MATCH_START);
     socket.fire("match:snap", SNAP);
-    socket.fire("match:events", events);
-    socket.fire("match:end", result);
-    socket.fire("match:saved", saved);
-    expect(sink.onMatchStart).toHaveBeenCalledWith(start);
+    socket.fire("match:events", EVENTS);
+    socket.fire("match:end", RESULT);
+    socket.fire("match:saved", SAVED);
+    expect(sink.onMatchStart).toHaveBeenCalledWith(MATCH_START);
     expect(sink.onSnapshot).toHaveBeenCalledWith(SNAP);
-    expect(sink.onEvents).toHaveBeenCalledWith(events);
-    expect(sink.onMatchEnd).toHaveBeenCalledWith(result);
-    expect(sink.onMatchSaved).toHaveBeenCalledWith(saved);
+    expect(sink.onEvents).toHaveBeenCalledWith(EVENTS);
+    expect(sink.onMatchEnd).toHaveBeenCalledWith(RESULT);
+    expect(sink.onMatchSaved).toHaveBeenCalledWith(SAVED);
   });
 
   it("drops match events without a sink", () => {
@@ -453,5 +655,140 @@ describe("connection manager: match sink", () => {
     useSession.setState({ status: "anonymous", user: null });
     expect(sink.onConnectionChange.mock.calls).toEqual([[true], [false], [true], [false]]);
     expect(sink.onRoomLeft).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("connection manager: roomKnown", () => {
+  it("is false from open until room:state, and again on every reconnect", () => {
+    expect(useRoom.getState().roomKnown).toBe(true);
+    logIn();
+    const socket = latest();
+    expect(useRoom.getState().roomKnown).toBe(false);
+    socket.serverConnect();
+    expect(useRoom.getState().roomKnown).toBe(false);
+    socket.fire("room:state", ROOM);
+    expect(useRoom.getState().roomKnown).toBe(true);
+    socket.serverDisconnect();
+    socket.serverConnect();
+    expect(useRoom.getState().roomKnown).toBe(false);
+    socket.fire("room:state", ROOM);
+    expect(useRoom.getState().roomKnown).toBe(true);
+  });
+
+  it("is true after room:none, with the room already cleared", () => {
+    const socket = inRoom();
+    socket.serverDisconnect();
+    socket.serverConnect();
+    const seen: [boolean, RoomState | null][] = [];
+    const unsubscribe = useRoom.subscribe((s) => seen.push([s.roomKnown, s.room]));
+    socket.fire("room:none", {});
+    unsubscribe();
+    expect(useRoom.getState()).toMatchObject({ roomKnown: true, room: null });
+    expect(seen.some(([known, room]) => known && room !== null)).toBe(false);
+  });
+
+  it("is true again when the socket is disposed", () => {
+    logIn();
+    useSession.setState({ status: "anonymous", user: null });
+    expect(useRoom.getState().roomKnown).toBe(true);
+  });
+});
+
+describe("connection manager: payload checks", () => {
+  it("drops a malformed room:state without throwing and reports it once", () => {
+    const socket = inRoom();
+    expect(() => socket.fire("room:state", { ...ROOM, code: "nope" })).not.toThrow();
+    expect(() => socket.fire("room:state", undefined)).not.toThrow();
+    expect(useRoom.getState().room).toEqual(ROOM);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0]?.[0]).toContain("room:state");
+  });
+
+  it("drops an undefined room:closed without throwing", () => {
+    const socket = inRoom();
+    expect(() => socket.fire("room:closed", undefined)).not.toThrow();
+    expect(useRoom.getState()).toMatchObject({ room: ROOM, closedNotice: null });
+    expect(useToasts.getState().items).toEqual([]);
+  });
+
+  it("reports once per event name", () => {
+    const socket = inRoom();
+    socket.fire("room:closed", { reason: "" });
+    socket.fire("room:closed", null);
+    socket.fire("match:end", { score: 1 });
+    expect(warn).toHaveBeenCalledTimes(2);
+  });
+
+  it("drops malformed room:none and session events", () => {
+    const socket = inRoom();
+    socket.serverDisconnect();
+    socket.serverConnect();
+    socket.fire("room:none", null);
+    socket.fire("session:replaced", "x");
+    socket.fire("session:expired", undefined);
+    expect(useRoom.getState().room).toEqual(ROOM);
+    expect(expire).not.toHaveBeenCalled();
+  });
+
+  it("drops malformed match events but passes snapshots through unchecked", () => {
+    const sink = fakeSink();
+    manager.setMatchSink(sink);
+    const socket = inRoom();
+    socket.fire("match:start", { matchId: "m" });
+    socket.fire("match:events", [{ e: "nope" }]);
+    socket.fire("match:end", undefined);
+    socket.fire("match:saved", {});
+    const odd = { tick: 1 };
+    socket.fire("match:snap", odd);
+    expect(sink.onMatchStart).not.toHaveBeenCalled();
+    expect(sink.onEvents).not.toHaveBeenCalled();
+    expect(sink.onMatchEnd).not.toHaveBeenCalled();
+    expect(sink.onMatchSaved).not.toHaveBeenCalled();
+    expect(sink.onSnapshot).toHaveBeenCalledWith(odd);
+  });
+});
+
+describe("connection manager: more life-cycle", () => {
+  it("keeps the socket when an authenticated session goes back to checking", () => {
+    logIn();
+    latest().serverConnect();
+    useSession.setState({ status: "checking" });
+    expect(sockets).toHaveLength(1);
+    expect(latest().disconnectCalls).toBe(0);
+    expect(manager.socket()).not.toBeNull();
+  });
+
+  it("opens a new socket when an unreachable session becomes authenticated", () => {
+    useSession.setState({ status: "unreachable", unreachableReason: "network" });
+    expect(sockets).toHaveLength(0);
+    logIn();
+    expect(sockets).toHaveLength(1);
+    expect(latest().connectCalls).toBe(1);
+  });
+
+  it("clears the closed notice on dispose", () => {
+    const socket = inRoom();
+    socket.fire("room:closed", { reason: "idle" });
+    expect(useRoom.getState().closedNotice).toBe("idle");
+    useSession.setState({ status: "anonymous", user: null });
+    expect(useRoom.getState().closedNotice).toBeNull();
+  });
+
+  it("session:replaced with a sink tells it the room is left and the connection is down", () => {
+    const sink = fakeSink();
+    manager.setMatchSink(sink);
+    const socket = inRoom();
+    socket.fire("session:replaced", {});
+    expect(sink.onRoomLeft).toHaveBeenCalledTimes(1);
+    expect(sink.onConnectionChange.mock.calls).toEqual([[true], [false]]);
+  });
+
+  it("has the same listeners on the socket before and after a reconnect", () => {
+    const socket = inRoom();
+    const before = socket.listenerCount();
+    socket.serverDisconnect();
+    socket.serverConnect();
+    expect(socket.listenerCount()).toBe(before);
+    expect(before).toBeGreaterThan(0);
   });
 });

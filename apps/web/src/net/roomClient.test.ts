@@ -147,6 +147,20 @@ describe("room client", () => {
     expect(useRoom.getState().room).toEqual(ROOM);
   });
 
+  it("a successful join resolves the room and puts it in the store", async () => {
+    const pending = client.join("abc234");
+    ackLast("room:join", { ok: true, room: ROOM });
+    await expect(pending).resolves.toEqual({ ok: true, value: ROOM });
+    expect(useRoom.getState().room).toEqual(ROOM);
+  });
+
+  it("a failed join leaves the store alone", async () => {
+    const pending = client.join("abc234");
+    ackLast("room:join", { ok: false, code: "room_not_found" });
+    await pending;
+    expect(useRoom.getState().room).toBeNull();
+  });
+
   it("a successful leave calls onLeft; a failed one does not", async () => {
     const failed = client.leave();
     ackLast("room:leave", { ok: false, code: "not_in_room" });

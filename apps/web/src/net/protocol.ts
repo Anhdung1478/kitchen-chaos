@@ -19,6 +19,8 @@ export {
   TICK_RATE,
   UpdateProfileResponseSchema,
   UserResponseSchema,
+  matchServerPayloadSchemas,
+  roomServerPayloadSchemas,
 } from "@kc/shared";
 export type {
   Ack,

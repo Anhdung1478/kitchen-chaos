@@ -103,6 +103,7 @@ export const vi: Messages = {
     network: "Không kết nối được tới bếp. Kiểm tra mạng nhé.",
     timeout: "Bếp không phản hồi, thử lại nhé.",
     offline: "Bạn đang mất kết nối, đang kết nối lại…",
+    connectionLost: "Mất kết nối. Hãy tải lại trang để tiếp tục.",
     forbidden_origin: "Yêu cầu này không được phép.",
     payload_too_large: "Dữ liệu gửi lên quá lớn.",
     not_found: "Không tìm thấy nội dung này.",

@@ -101,6 +101,7 @@ export const en = {
     network: "Can't reach the kitchen. Check your connection.",
     timeout: "The kitchen didn't answer. Try again.",
     offline: "You're offline. Reconnecting…",
+    connectionLost: "Connection lost. Reload the page to continue.",
     forbidden_origin: "This request isn't allowed from here.",
     payload_too_large: "That's too much data to send.",
     not_found: "We couldn't find that.",

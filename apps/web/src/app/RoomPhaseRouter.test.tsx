@@ -1,8 +1,16 @@
 import { act, render } from "@testing-library/react";
 import { StrictMode } from "react";
-import { createMemoryRouter, RouterProvider } from "react-router";
-import { beforeEach, describe, expect, it } from "vitest";
+import {
+  createMemoryRouter,
+  Navigate,
+  Outlet,
+  RouterProvider,
+  type RouteObject,
+} from "react-router";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { ConnectionManager } from "../net/connection";
 import type { RoomPhase, RoomState } from "../net/protocol";
+import { FakeSocket } from "../net/testing/fakeSocket";
 import { useRoom } from "../state/room";
 import { useSession } from "../state/session";
 import { PATHS } from "./paths";
@@ -35,11 +43,38 @@ function room(phase: RoomPhase): RoomState {
   };
 }
 
+/** Every path exists. */
+const ALL_PATHS: RouteObject[] = [{ path: "*", element: <RoomPhaseRouter /> }];
+
+/**
+ * The app's shape: the given paths, and a catch-all that sends anything else to the menu. The
+ * catch-all gives up after 20 bounces, so a redirect loop fails the test instead of hanging it.
+ */
+function appRoutes(paths: string[]): RouteObject[] {
+  let bounces = 0;
+  function CatchAll() {
+    bounces += 1;
+    return bounces > 20 ? null : <Navigate to={PATHS.menu} replace />;
+  }
+  return [
+    {
+      element: (
+        <>
+          <RoomPhaseRouter />
+          <Outlet />
+        </>
+      ),
+      children: [
+        ...paths.map((path) => ({ path, element: <p>{path}</p> })),
+        { path: "*", element: <CatchAll /> },
+      ],
+    },
+  ];
+}
+
 /** Renders the router at `at` under StrictMode and counts every navigation it makes. */
-function renderAt(at: string) {
-  const router = createMemoryRouter([{ path: "*", element: <RoomPhaseRouter /> }], {
-    initialEntries: [at],
-  });
+function renderAt(at: string, routes: RouteObject[] = ALL_PATHS) {
+  const router = createMemoryRouter(routes, { initialEntries: [at] });
   const navigations: string[] = [];
   router.subscribe((state) => navigations.push(state.location.pathname));
   render(
@@ -50,9 +85,15 @@ function renderAt(at: string) {
   return { router, navigations, path: () => router.state.location.pathname };
 }
 
+let manager: ConnectionManager | null = null;
+
 beforeEach(() => {
-  useRoom.setState({ room: null, status: "idle", closedNotice: null });
+  useRoom.setState({ room: null, status: "idle", closedNotice: null, roomKnown: true });
   useSession.setState({ status: "authenticated", user: USER, notice: null });
+});
+afterEach(() => {
+  manager?.stop();
+  manager = null;
 });
 
 describe("routeForPhase", () => {
@@ -159,5 +200,84 @@ describe("RoomPhaseRouter", () => {
     const view = renderAt(PATHS.menu);
     expect(view.path()).toBe(PATHS.results);
     expect(view.navigations).toEqual([PATHS.results]);
+  });
+
+  it("redirects at most once when the target route does not exist, and settles", () => {
+    useRoom.getState().setRoom(room("lobby"));
+    const view = renderAt(PATHS.menu, appRoutes([PATHS.menu, PATHS.settings]));
+    expect(view.path()).toBe(PATHS.menu);
+    // One redirect by the router; the catch-all's <Navigate> may itself run twice under StrictMode.
+    expect(view.navigations.filter((p) => p === PATHS.lobby)).toEqual([PATHS.lobby]);
+    expect(view.navigations.slice(1).every((p) => p === PATHS.menu)).toBe(true);
+  });
+
+  it("corrects a player who leaves a running match for settings, every time", async () => {
+    useRoom.getState().setRoom(room("playing"));
+    const view = renderAt(PATHS.game, appRoutes([PATHS.menu, PATHS.game, PATHS.settings]));
+    await act(() => view.router.navigate(PATHS.settings));
+    expect(view.path()).toBe(PATHS.game);
+    await act(() => view.router.navigate(PATHS.settings));
+    expect(view.path()).toBe(PATHS.game);
+    expect(view.navigations).toEqual([PATHS.settings, PATHS.game, PATHS.settings, PATHS.game]);
+  });
+
+  it("follows lobby, game, results, lobby, game each time", () => {
+    const view = renderAt(
+      PATHS.menu,
+      appRoutes([PATHS.menu, PATHS.lobby, PATHS.game, PATHS.results]),
+    );
+    for (const phase of ["lobby", "playing", "results", "lobby", "playing"] as const) {
+      act(() => useRoom.getState().setRoom(room(phase)));
+    }
+    expect(view.navigations).toEqual([
+      PATHS.lobby,
+      PATHS.game,
+      PATHS.results,
+      PATHS.lobby,
+      PATHS.game,
+    ]);
+  });
+
+  it("does not navigate while the room is unknown", () => {
+    useRoom.setState({ roomKnown: false });
+    const view = renderAt(PATHS.game);
+    expect(view.navigations).toEqual([]);
+    act(() => useRoom.setState({ roomKnown: true }));
+    expect(view.navigations).toEqual([PATHS.menu]);
+  });
+});
+
+describe("RoomPhaseRouter after a page reload", () => {
+  function reload(): FakeSocket {
+    const sockets: FakeSocket[] = [];
+    manager = new ConnectionManager({
+      createSocket: () => {
+        const socket = new FakeSocket();
+        sockets.push(socket);
+        return socket.asGameSocket();
+      },
+    });
+    manager.start();
+    const socket = sockets[0];
+    if (!socket) throw new Error("no socket");
+    return socket;
+  }
+
+  it("stays on /game with a held room, never visiting the menu", () => {
+    const socket = reload();
+    const view = renderAt(PATHS.game, appRoutes([PATHS.menu, PATHS.game]));
+    act(() => socket.serverConnect());
+    act(() => socket.fire("room:state", room("playing")));
+    expect(view.path()).toBe(PATHS.game);
+    expect(view.navigations).toEqual([]);
+  });
+
+  it("goes to the menu once when the room is gone", () => {
+    const socket = reload();
+    const view = renderAt(PATHS.game, appRoutes([PATHS.menu, PATHS.game]));
+    act(() => socket.serverConnect());
+    act(() => socket.fire("room:none", {}));
+    expect(view.path()).toBe(PATHS.menu);
+    expect(view.navigations).toEqual([PATHS.menu]);
   });
 });
