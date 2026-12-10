@@ -1,4 +1,5 @@
 import { createNoiseBuffers } from "./noise";
+import { registeredOneShots } from "./registry";
 import { createRateLimiter, type RateLimiter } from "./rate-limiter";
 import type {
   AudioEngine,
@@ -47,6 +48,7 @@ const placeholderHum: LoopSynth = (v, p) => {
 /** The synth for each one-shot. Sound files add their entries here; a missing entry makes `play` return false. */
 export const oneShotRegistry: Partial<Record<OneShotName, OneShotSynth>> = {
   uiClick: placeholderClick,
+  ...registeredOneShots,
 };
 
 /** The synth for each loop. Sound files add their entries here; a missing entry makes `startLoop` a no-op. */
