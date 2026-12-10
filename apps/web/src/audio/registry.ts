@@ -1,3 +1,4 @@
+import { fanfareSynths } from "./synth/fanfare";
 import { feedbackSynths } from "./synth/feedback";
 import { handlingSynths } from "./synth/handling";
 import { kitchenSynths } from "./synth/kitchen";
@@ -12,6 +13,7 @@ export const registeredOneShots = {
   ...handlingSynths,
   ...kitchenSynths,
   ...feedbackSynths,
+  ...fanfareSynths,
 } satisfies Partial<Record<OneShotName, OneShotSynth>>;
 
 /** The real loop synths, by loop name. Each loop file adds one import and one spread here. */
