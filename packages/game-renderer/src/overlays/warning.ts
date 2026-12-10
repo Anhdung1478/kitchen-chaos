@@ -1,0 +1,149 @@
+import { InstancedMesh, Matrix4, Quaternion, Vector3, type BufferGeometry } from "three";
+import { bakeParts } from "../geometry";
+import type { RendererKit } from "../kit";
+import { PALETTE } from "../style/palette";
+import type { Vec3Like } from "../types";
+
+/** Badges the pool holds. A request beyond it is ignored. */
+export const WARNING_CAPACITY = 32;
+/** The badge floats this far above the point it is given. */
+export const WARNING_LIFT = 0.42;
+export const WARNING_BOB = 0.04;
+export const WARNING_BOB_HZ = 3;
+/** Seconds of the pop-in: scale 0 to 1.2 to 1. */
+export const WARNING_POP_SECONDS = 0.2;
+const POP_PEAK = 1.2;
+const POP_PEAK_AT = 0.12;
+
+/** Scale of a badge that was set `age` seconds ago. */
+export function warningScale(age: number): number {
+  if (age <= 0) return 0;
+  if (age < POP_PEAK_AT) {
+    const x = age / POP_PEAK_AT;
+    return POP_PEAK * x * (2 - x);
+  }
+  if (age < WARNING_POP_SECONDS) {
+    const x = (age - POP_PEAK_AT) / (WARNING_POP_SECONDS - POP_PEAK_AT);
+    return POP_PEAK + (1 - POP_PEAK) * x;
+  }
+  return 1;
+}
+
+/** The disc stands on its edge (faces +z, the way a camera-facing instance looks) with a "!" on the front. */
+function badgeGeometry(kit: RendererKit): BufferGeometry {
+  return kit.geometries.get("overlay:warning-badge", () =>
+    bakeParts([
+      {
+        shape: {
+          kind: "cylinder",
+          radiusTop: 0.16,
+          radiusBottom: 0.16,
+          height: 0.03,
+          radialSegments: 24,
+        },
+        color: PALETTE.warning,
+        rotation: [Math.PI / 2, 0, 0],
+      },
+      {
+        shape: { kind: "capsule", radius: 0.022, length: 0.11, capSegments: 3, radialSegments: 8 },
+        color: PALETTE.white,
+        position: [0, 0.04, 0.02],
+      },
+      {
+        shape: { kind: "sphere", radius: 0.026, widthSegments: 10, heightSegments: 8 },
+        color: PALETTE.white,
+        position: [0, -0.075, 0.02],
+        scale: [1, 1, 0.6],
+      },
+    ]),
+  );
+}
+
+const scratchMatrix = new Matrix4();
+const scratchPosition = new Vector3();
+const scratchScale = new Vector3();
+
+/** The pool of warning badges: one InstancedMesh, one draw call. */
+export interface WarningPool {
+  readonly mesh: InstancedMesh;
+  readonly count: number;
+  set(id: string, at: Vec3Like): void;
+  remove(id: string): void;
+  clear(): void;
+  /** Writes the instance matrices at kit time `time`. Allocates nothing. */
+  update(time: number, cameraRotation: Quaternion): void;
+  dispose(): void;
+}
+
+export function createWarningPool(kit: RendererKit): WarningPool {
+  const mesh = new InstancedMesh(badgeGeometry(kit), kit.materials.unlit, WARNING_CAPACITY);
+  mesh.name = "overlay-warnings";
+  mesh.count = 0;
+  mesh.frustumCulled = false;
+  mesh.renderOrder = 21;
+
+  const positions = new Float32Array(WARNING_CAPACITY * 3);
+  const starts = new Float32Array(WARNING_CAPACITY);
+  const slots = new Map<string, number>();
+  const ids: string[] = [];
+
+  return {
+    mesh,
+    get count() {
+      return ids.length;
+    },
+    set(id, at) {
+      let slot = slots.get(id);
+      if (slot === undefined) {
+        if (ids.length >= WARNING_CAPACITY) return;
+        slot = ids.length;
+        ids.push(id);
+        slots.set(id, slot);
+        starts[slot] = kit.time.value;
+        mesh.count = ids.length;
+      }
+      positions[slot * 3] = at.x;
+      positions[slot * 3 + 1] = at.y;
+      positions[slot * 3 + 2] = at.z;
+    },
+    remove(id) {
+      const slot = slots.get(id);
+      if (slot === undefined) return;
+      const last = ids.length - 1;
+      const lastId = ids[last];
+      if (lastId !== undefined && slot !== last) {
+        positions.copyWithin(slot * 3, last * 3, last * 3 + 3);
+        starts[slot] = starts[last] ?? 0;
+        ids[slot] = lastId;
+        slots.set(lastId, slot);
+      }
+      ids.pop();
+      slots.delete(id);
+      mesh.count = ids.length;
+    },
+    clear() {
+      ids.length = 0;
+      slots.clear();
+      mesh.count = 0;
+    },
+    update(time, cameraRotation) {
+      for (let i = 0; i < ids.length; i += 1) {
+        const age = time - (starts[i] ?? 0);
+        const bob = Math.sin(2 * Math.PI * WARNING_BOB_HZ * time) * WARNING_BOB;
+        scratchPosition.set(
+          positions[i * 3] ?? 0,
+          (positions[i * 3 + 1] ?? 0) + WARNING_LIFT + bob,
+          positions[i * 3 + 2] ?? 0,
+        );
+        scratchScale.setScalar(warningScale(age));
+        scratchMatrix.compose(scratchPosition, cameraRotation, scratchScale);
+        mesh.setMatrixAt(i, scratchMatrix);
+      }
+      mesh.instanceMatrix.needsUpdate = true;
+    },
+    dispose() {
+      mesh.removeFromParent();
+      mesh.dispose();
+    },
+  };
+}
