@@ -17,3 +17,4 @@ export {
   itemKindOf,
   findTransition,
 } from "./accessors";
+export * from "./modelKeys";
