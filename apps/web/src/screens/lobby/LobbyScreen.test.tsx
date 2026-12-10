@@ -1,0 +1,332 @@
+import { act, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { useLanguage } from "../../i18n/language";
+import { createT } from "../../i18n/translate";
+import type { RoomPlayer, RoomState } from "../../net/protocol";
+import type { AckResult } from "../../net/roomClient";
+import { useRoom } from "../../state/room";
+import { useSession } from "../../state/session";
+import { useToasts } from "../../state/toasts";
+import { ToastHost } from "../../ui";
+import { LobbyScreen } from "./LobbyScreen";
+
+const mocks = vi.hoisted(() => ({
+  setChef: vi.fn(),
+  setLevel: vi.fn(),
+  setReady: vi.fn(),
+  start: vi.fn(),
+  leave: vi.fn(),
+}));
+vi.mock("../../net/roomClient", () => ({ roomClient: mocks }));
+
+const t = createT("en");
+const ME = "11111111-1111-4111-8111-111111111111";
+const OTHER = "22222222-2222-4222-8222-222222222222";
+const THIRD = "33333333-3333-4333-8333-333333333333";
+
+function player(slot: 0 | 1 | 2 | 3, userId: string, over: Partial<RoomPlayer> = {}): RoomPlayer {
+  return {
+    userId,
+    slot,
+    displayName: `Chef${slot}`,
+    chefId: "tomato",
+    ready: false,
+    connected: true,
+    ...over,
+  };
+}
+
+function room(players: RoomPlayer[], over: Partial<RoomState> = {}): RoomState {
+  return {
+    code: "ABC234",
+    phase: "lobby",
+    hostUserId: ME,
+    levelId: "starter-kitchen",
+    players,
+    matchId: null,
+    ...over,
+  };
+}
+
+function setRoom(r: RoomState) {
+  act(() => useRoom.getState().setRoom(r));
+}
+
+function deferred<T>() {
+  let resolve!: (v: T) => void;
+  const promise = new Promise<T>((res) => {
+    resolve = res;
+  });
+  return { promise, resolve };
+}
+
+const ok: AckResult<null> = { ok: true, value: null };
+
+beforeEach(() => {
+  for (const m of Object.values(mocks)) m.mockReset();
+  useLanguage.getState().setLang("en");
+  useToasts.setState({ items: [] });
+  useSession.setState({
+    status: "authenticated",
+    user: { id: ME, username: "me", displayName: "Me", chefId: "tomato" },
+    notice: null,
+  });
+  useRoom.setState({ room: null, status: "connected", closedNotice: null });
+  mocks.setChef.mockResolvedValue(ok);
+  mocks.setLevel.mockResolvedValue(ok);
+  mocks.setReady.mockResolvedValue(ok);
+  mocks.start.mockResolvedValue(ok);
+  mocks.leave.mockResolvedValue(ok);
+});
+
+function renderLobby(r: RoomState) {
+  setRoom(r);
+  return render(
+    <>
+      <LobbyScreen />
+      <ToastHost />
+    </>,
+  );
+}
+
+const twoPlayers = () => [player(0, ME), player(1, OTHER)];
+
+describe("LobbyScreen layout", () => {
+  it("shows four slots, the host marker and the code", () => {
+    renderLobby(room(twoPlayers()));
+    expect(screen.getByTestId("lobby-slot-0")).toHaveAttribute("data-host", "true");
+    expect(screen.getByTestId("lobby-slot-1")).toHaveAttribute("data-host", "false");
+    expect(screen.getByTestId("lobby-slot-2")).toHaveAttribute("data-state", "empty");
+    expect(screen.getByTestId("lobby-slot-3")).toHaveAttribute("data-state", "empty");
+    expect(screen.getByTestId("lobby-code")).toHaveTextContent("ABC234");
+    expect(screen.getByText("Room code A B C 2 3 4")).toBeInTheDocument();
+  });
+
+  it("shows the level name and blurb in the difficulty section", () => {
+    renderLobby(room(twoPlayers()));
+    const section = screen.getByTestId("lobby-difficulty");
+    expect(section).toHaveTextContent(t("level.starter-kitchen"));
+    expect(section).toHaveTextContent(t("levelBlurb.starter-kitchen"));
+  });
+
+  it("renders nothing without a room", () => {
+    render(<LobbyScreen />);
+    expect(screen.queryByTestId("lobby")).toBeNull();
+  });
+});
+
+describe("host-only rules", () => {
+  it("lets a non-host look at the maps but not change them", async () => {
+    renderLobby(room(twoPlayers(), { hostUserId: OTHER }));
+    const level = screen.getByTestId("lobby-level-night-market");
+    expect(level).toHaveAttribute("aria-disabled", "true");
+    await userEvent.click(level);
+    expect(mocks.setLevel).not.toHaveBeenCalled();
+    expect(screen.getByTestId("lobby-start")).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByTestId("lobby-start-hint")).toHaveTextContent(t("lobby.waitingForHost"));
+    expect(screen.getByText(t("lobby.hostPicksMap"))).toBeInTheDocument();
+  });
+
+  it("lets the host pick a map, once", async () => {
+    const d = deferred<AckResult<null>>();
+    mocks.setLevel.mockReturnValue(d.promise);
+    renderLobby(room(twoPlayers()));
+    const level = screen.getByTestId("lobby-level-night-market");
+    expect(level).not.toHaveAttribute("aria-disabled");
+    await userEvent.dblClick(level);
+    expect(mocks.setLevel).toHaveBeenCalledExactlyOnceWith("night-market");
+    expect(level).toHaveAttribute("aria-disabled", "true");
+    await act(async () => d.resolve(ok));
+    expect(level).not.toHaveAttribute("aria-disabled");
+  });
+
+  it("hands the controls to the next player when the host leaves, without a remount", async () => {
+    renderLobby(room([player(0, ME), player(1, OTHER)], { hostUserId: OTHER }));
+    const level = screen.getByTestId("lobby-level-night-market");
+    expect(level).toHaveAttribute("aria-disabled", "true");
+    setRoom(room([player(1, ME, { slot: 1 })], { hostUserId: ME }));
+    expect(screen.getByTestId("lobby-level-night-market")).toBe(level);
+    expect(level).not.toHaveAttribute("aria-disabled");
+    expect(screen.getByTestId("lobby-slot-1")).toHaveAttribute("data-host", "true");
+    expect(screen.getByTestId("lobby-start-hint")).toHaveTextContent(t("lobby.startNeedPlayers"));
+    setRoom(room([player(0, OTHER), player(1, ME)], { hostUserId: OTHER }));
+    expect(level).toHaveAttribute("aria-disabled", "true");
+  });
+
+  it("enables Start only when two connected players are ready, and shows a refused start", async () => {
+    const d = deferred<AckResult<null>>();
+    mocks.start.mockReturnValue(d.promise);
+    renderLobby(room([player(0, ME, { ready: true }), player(1, OTHER)]));
+    const start = screen.getByTestId("lobby-start");
+    expect(start).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByTestId("lobby-start-hint")).toHaveTextContent(t("lobby.startNeedReady"));
+    await userEvent.click(start);
+    expect(mocks.start).not.toHaveBeenCalled();
+
+    setRoom(room([player(0, ME, { ready: true }), player(1, OTHER, { ready: true })]));
+    expect(start).not.toHaveAttribute("aria-disabled");
+    expect(screen.queryByTestId("lobby-start-hint")).toBeNull();
+    await userEvent.dblClick(start);
+    expect(mocks.start).toHaveBeenCalledTimes(1);
+    expect(start).toHaveAttribute("aria-busy", "true");
+    await act(async () => d.resolve({ ok: false, code: "players_not_ready" }));
+    expect(await screen.findByTestId("lobby-error")).toHaveTextContent(
+      t("error.players_not_ready"),
+    );
+    expect(
+      within(screen.getByTestId("toast")).getByText(t("error.players_not_ready")),
+    ).toBeInTheDocument();
+  });
+
+  it("does not wait for a disconnected unready player", () => {
+    renderLobby(
+      room([
+        player(0, ME, { ready: true }),
+        player(1, OTHER, { ready: true }),
+        player(2, THIRD, { connected: false }),
+      ]),
+    );
+    expect(screen.getByTestId("lobby-start")).not.toHaveAttribute("aria-disabled");
+  });
+});
+
+describe("own chef and ready state", () => {
+  it("sets the chef, highlighting it at once and keeping it for the server's state", async () => {
+    const d = deferred<AckResult<null>>();
+    mocks.setChef.mockReturnValue(d.promise);
+    renderLobby(room(twoPlayers()));
+    expect(screen.getByTestId("lobby-chef-tomato")).toHaveAttribute("aria-selected", "true");
+    await userEvent.click(screen.getByTestId("lobby-chef-basil"));
+    expect(mocks.setChef).toHaveBeenCalledExactlyOnceWith("basil");
+    expect(screen.getByTestId("lobby-chef-basil")).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByTestId("lobby-chef-basil")).toHaveAttribute("aria-disabled", "true");
+    await act(async () => d.resolve(ok));
+    expect(screen.getByTestId("lobby-chef-basil")).toHaveAttribute("aria-selected", "true");
+    setRoom(room([player(0, ME, { chefId: "basil" }), player(1, OTHER)]));
+    expect(screen.getByTestId("lobby-chef-basil")).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByTestId("lobby-chef-tomato")).toHaveAttribute("aria-selected", "false");
+  });
+
+  it("reverts the chef and shows the error when it is refused", async () => {
+    mocks.setChef.mockResolvedValue({ ok: false, code: "invalid_chef" });
+    renderLobby(room(twoPlayers()));
+    await userEvent.click(screen.getByTestId("lobby-chef-basil"));
+    expect(await screen.findByTestId("lobby-chef-error")).toHaveTextContent(
+      t("error.invalid_chef"),
+    );
+    expect(screen.getByTestId("lobby-chef-tomato")).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByTestId("lobby-chef-basil")).toHaveAttribute("aria-selected", "false");
+  });
+
+  it("toggles the ready flag of the player only", async () => {
+    renderLobby(room(twoPlayers()));
+    await userEvent.click(screen.getByTestId("lobby-ready"));
+    expect(mocks.setReady).toHaveBeenLastCalledWith(true);
+    setRoom(room([player(0, ME, { ready: true }), player(1, OTHER)]));
+    expect(screen.getByTestId("lobby-ready")).toHaveTextContent(t("lobby.setNotReady"));
+    await userEvent.click(screen.getByTestId("lobby-ready"));
+    expect(mocks.setReady).toHaveBeenLastCalledWith(false);
+  });
+
+  it("shows a refused ready request near the buttons", async () => {
+    mocks.setReady.mockResolvedValue({ ok: false, code: "wrong_phase" });
+    renderLobby(room(twoPlayers()));
+    await userEvent.click(screen.getByTestId("lobby-ready"));
+    expect(await screen.findByTestId("lobby-error")).toHaveTextContent(t("error.wrong_phase"));
+  });
+});
+
+describe("leave, copy and announcements", () => {
+  it("leaves once and shows a failure", async () => {
+    const d = deferred<AckResult<null>>();
+    mocks.leave.mockReturnValue(d.promise);
+    renderLobby(room(twoPlayers()));
+    await userEvent.dblClick(screen.getByTestId("lobby-leave"));
+    expect(mocks.leave).toHaveBeenCalledTimes(1);
+    await act(async () => d.resolve({ ok: false, code: "offline" }));
+    expect(await screen.findByTestId("lobby-error")).toHaveTextContent(t("error.offline"));
+  });
+
+  it("copies the code and says so", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
+    renderLobby(room(twoPlayers()));
+    await userEvent.click(screen.getByTestId("lobby-copy"));
+    expect(writeText).toHaveBeenCalledWith("ABC234");
+    expect(await screen.findByText(t("lobby.codeCopied"))).toBeInTheDocument();
+    vi.unstubAllGlobals();
+  });
+
+  it("does not throw when copying fails or the clipboard is missing", async () => {
+    renderLobby(room(twoPlayers()));
+    vi.stubGlobal("navigator", { ...navigator, clipboard: undefined });
+    await userEvent.click(screen.getByTestId("lobby-copy"));
+    expect(await screen.findByText(t("lobby.copyFailed"))).toBeInTheDocument();
+    vi.stubGlobal("navigator", {
+      ...navigator,
+      clipboard: { writeText: vi.fn().mockRejectedValue(new Error("denied")) },
+    });
+    await userEvent.click(screen.getByTestId("lobby-copy"));
+    expect(screen.getAllByText(t("lobby.copyFailed"))).not.toHaveLength(0);
+    vi.unstubAllGlobals();
+  });
+
+  it("announces joins, ready flags, disconnects and a new host, but not the first state", () => {
+    renderLobby(room(twoPlayers()));
+    const live = screen.getByTestId("lobby-announcer");
+    expect(live).toHaveTextContent("");
+    setRoom(room([...twoPlayers(), player(2, THIRD)]));
+    expect(live).toHaveTextContent("Chef2 joined the room.");
+    setRoom(room([player(0, ME), player(1, OTHER, { ready: true }), player(2, THIRD)]));
+    expect(live).toHaveTextContent("Chef1 is ready.");
+    setRoom(
+      room([
+        player(0, ME),
+        player(1, OTHER, { ready: true }),
+        player(2, THIRD, { connected: false }),
+      ]),
+    );
+    expect(live).toHaveTextContent("Chef2 lost connection.");
+    setRoom(
+      room([player(1, OTHER, { ready: true }), player(2, THIRD, { connected: false })], {
+        hostUserId: OTHER,
+      }),
+    );
+    expect(live).toHaveTextContent("Chef0 left the room. Chef1 is now the host.");
+  });
+
+  it("shows the lobby in Vietnamese", () => {
+    useLanguage.getState().setLang("vi");
+    renderLobby(room(twoPlayers()));
+    expect(screen.getByTestId("lobby-start")).toHaveTextContent(createT("vi")("lobby.start"));
+  });
+});
+
+describe("pickers by keyboard", () => {
+  it("moves focus with the arrow keys, wraps, and picks with Enter", async () => {
+    renderLobby(room(twoPlayers()));
+    const tomato = screen.getByTestId("lobby-chef-tomato");
+    tomato.focus();
+    await userEvent.keyboard("{ArrowRight}");
+    expect(screen.getByTestId("lobby-chef-basil")).toHaveFocus();
+    expect(mocks.setChef).not.toHaveBeenCalled();
+    await userEvent.keyboard("{ArrowLeft}{ArrowLeft}");
+    expect(screen.getByTestId("lobby-chef-peach")).toHaveFocus();
+    await userEvent.keyboard("{Home}");
+    expect(tomato).toHaveFocus();
+    await userEvent.keyboard("{End}{Enter}");
+    expect(mocks.setChef).toHaveBeenCalledWith("peach");
+    expect(screen.getByTestId("lobby-chef-peach")).toHaveAttribute("tabindex", "0");
+  });
+
+  it("has one tab stop per list and names the lists", () => {
+    renderLobby(room(twoPlayers()));
+    expect(screen.getByRole("listbox", { name: t("lobby.chooseChef") })).toBeInTheDocument();
+    expect(screen.getByRole("listbox", { name: t("lobby.map") })).toBeInTheDocument();
+    const chefs = screen.getAllByRole("option", {
+      name: /Chef (Tomato|Basil|Blueberry|Mango|Taro|Peach)/,
+    });
+    expect(chefs.filter((c) => c.getAttribute("tabindex") === "0")).toHaveLength(1);
+  });
+});

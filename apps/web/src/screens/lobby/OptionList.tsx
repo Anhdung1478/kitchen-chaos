@@ -1,0 +1,101 @@
+import { useRef, type KeyboardEvent, type ReactNode } from "react";
+import { cx } from "../../ui/cx";
+import styles from "./OptionList.module.css";
+
+export interface OptionItem {
+  id: string;
+  testId: string;
+  /** The accessible name of the option. */
+  label: string;
+  content: ReactNode;
+}
+
+/**
+ * A listbox of buttons: one tab stop, arrow keys, Home and End move focus, Enter or Space picks.
+ * A disabled list stays focusable and readable (`aria-disabled`) but picks nothing.
+ */
+export function OptionList({
+  label,
+  items,
+  value,
+  onPick,
+  disabled = false,
+  orientation = "horizontal",
+  className,
+  "data-testid": testId,
+}: {
+  label: string;
+  items: readonly OptionItem[];
+  value: string;
+  onPick(id: string): void;
+  disabled?: boolean;
+  orientation?: "horizontal" | "vertical";
+  className?: string;
+  "data-testid"?: string;
+}) {
+  const refs = useRef<(HTMLButtonElement | null)[]>([]);
+  const selected = items.findIndex((i) => i.id === value);
+  const tabStop = selected >= 0 ? selected : 0;
+
+  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    const from = refs.current.findIndex((b) => b === document.activeElement);
+    if (from < 0 || items.length === 0) return;
+    const last = items.length - 1;
+    let to: number;
+    switch (e.key) {
+      case "ArrowRight":
+      case "ArrowDown":
+        to = from === last ? 0 : from + 1;
+        break;
+      case "ArrowLeft":
+      case "ArrowUp":
+        to = from === 0 ? last : from - 1;
+        break;
+      case "Home":
+        to = 0;
+        break;
+      case "End":
+        to = last;
+        break;
+      default:
+        return;
+    }
+    e.preventDefault();
+    refs.current[to]?.focus();
+  };
+
+  return (
+    <div
+      role="listbox"
+      aria-label={label}
+      aria-orientation={orientation}
+      aria-disabled={disabled || undefined}
+      className={cx(styles.list, styles[orientation], className)}
+      onKeyDown={onKeyDown}
+      data-testid={testId}
+    >
+      {items.map((item, i) => (
+        <button
+          key={item.id}
+          ref={(el) => {
+            refs.current[i] = el;
+          }}
+          type="button"
+          role="option"
+          aria-selected={item.id === value}
+          aria-label={item.label}
+          aria-disabled={disabled || undefined}
+          tabIndex={i === tabStop ? 0 : -1}
+          className={styles.option}
+          data-selected={item.id === value}
+          onClick={() => {
+            if (!disabled && item.id !== value) onPick(item.id);
+          }}
+          data-testid={item.testId}
+        >
+          {item.content}
+        </button>
+      ))}
+    </div>
+  );
+}

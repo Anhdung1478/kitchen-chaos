@@ -147,6 +147,18 @@ export const en = {
     startNeedReady: "Waiting for everyone to be ready.",
     waitingForHost: "Waiting for the host to start…",
     leave: "Leave room",
+    roomCodeSpoken: "Room code {code}",
+    miniMapLabel: "Map of {level} for {count} chefs",
+    copyFailed: "Couldn't copy. Select the code and copy it by hand.",
+    announce: {
+      joined: "{name} joined the room.",
+      left: "{name} left the room.",
+      ready: "{name} is ready.",
+      notReady: "{name} is not ready.",
+      disconnected: "{name} lost connection.",
+      reconnected: "{name} is back.",
+      newHost: "{name} is now the host.",
+    },
   },
   difficulty: {
     title: "Kitchen rush",

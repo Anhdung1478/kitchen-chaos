@@ -1,0 +1,9 @@
+.name {
+  font-size: var(--kc-text-body-size);
+}
+
+.map {
+  display: flex;
+  justify-content: center;
+  width: 100%;
+}

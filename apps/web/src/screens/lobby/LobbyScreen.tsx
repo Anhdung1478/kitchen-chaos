@@ -1,0 +1,240 @@
+import { useEffect, useState } from "react";
+import { errorMessage } from "../../i18n/labels";
+import { useT } from "../../i18n/useT";
+import { roomClient, type AckResult } from "../../net/roomClient";
+import { selectIsHost, selectMyPlayer, useRoom } from "../../state/room";
+import { useSession } from "../../state/session";
+import { useToasts } from "../../state/toasts";
+import { Button, Icon, Panel, PlayerSlot, ScreenFrame } from "../../ui";
+import { ChefPicker } from "./ChefPicker";
+import { LevelPicker } from "./LevelPicker";
+import { effectivePlayerCount, pickableLevels, startState } from "./lobbyRules";
+import { useRequest } from "./useRequest";
+import { useRoomAnnouncements } from "./useRoomAnnouncements";
+import styles from "./LobbyScreen.module.css";
+
+type Area = "chef" | "level" | "main";
+type Errors = Record<Area, string | null>;
+const NO_ERRORS: Errors = { chef: null, level: null, main: null };
+const SLOTS = [0, 1, 2, 3] as const;
+
+/** The level ids the picker offers; the room's own level is always among them. */
+function levelChoices(current: string): readonly string[] {
+  const ids = pickableLevels(import.meta.env.MODE);
+  return ids.includes(current) ? ids : [...ids, current];
+}
+
+function ErrorText({ code, testId }: { code: string | null; testId: string }) {
+  const t = useT();
+  if (code === null) return null;
+  return (
+    <p className={styles.error} role="alert" data-testid={testId}>
+      <Icon name="cross" size={16} />
+      <span>{errorMessage(t, code)}</span>
+    </p>
+  );
+}
+
+/** The lobby. The phase router decides when this screen is shown; it never navigates by phase. */
+export function LobbyScreen() {
+  const t = useT();
+  const room = useRoom((s) => s.room);
+  const user = useSession((s) => s.user);
+  const userId = user?.id;
+  const isHost = useRoom((s) => selectIsHost(s, userId));
+  const me = useRoom((s) => selectMyPlayer(s, userId));
+  const [errors, setErrors] = useState<Errors>(NO_ERRORS);
+  const [chefChoice, setChefChoice] = useState<string | null>(null);
+  const chefReq = useRequest();
+  const levelReq = useRequest();
+  const readyReq = useRequest();
+  const startReq = useRequest();
+  const leaveReq = useRequest();
+  const announcement = useRoomAnnouncements(room, userId);
+  const myChef = me?.chefId;
+
+  // The server's chef replaces the optimistic one as soon as it differs from what we last saw.
+  useEffect(() => {
+    setChefChoice(null);
+  }, [myChef]);
+
+  if (room === null) return null;
+
+  const fail = (area: Area, r: AckResult<unknown>) => {
+    if (r.ok) return;
+    setErrors((e) => ({ ...e, [area]: r.code }));
+    useToasts.getState().push("error", errorMessage(t, r.code));
+  };
+  const clear = (area: Area) => setErrors((e) => ({ ...e, [area]: null }));
+
+  const copyCode = async () => {
+    try {
+      if (!navigator.clipboard) throw new Error("no clipboard");
+      await navigator.clipboard.writeText(room.code);
+      useToasts.getState().push("success", t("lobby.codeCopied"));
+    } catch {
+      useToasts.getState().push("warning", t("lobby.copyFailed"));
+    }
+  };
+
+  const pickChef = (id: string) =>
+    void chefReq.run(async () => {
+      clear("chef");
+      setChefChoice(id);
+      const r = await roomClient.setChef(id);
+      if (!r.ok) {
+        setChefChoice(null);
+        fail("chef", r);
+      }
+    });
+  const pickLevel = (id: string) =>
+    void levelReq.run(async () => {
+      clear("level");
+      fail("level", await roomClient.setLevel(id));
+    });
+  const toggleReady = () =>
+    void readyReq.run(async () => {
+      if (!me) return;
+      clear("main");
+      fail("main", await roomClient.setReady(!me.ready));
+    });
+  const start = () =>
+    void startReq.run(async () => {
+      clear("main");
+      fail("main", await roomClient.start());
+    });
+  const leave = () =>
+    void leaveReq.run(async () => {
+      clear("main");
+      fail("main", await roomClient.leave());
+    });
+
+  const { canStart, hint } = startState(room, userId ?? "");
+  const hintKey =
+    hint === "notHost"
+      ? "lobby.waitingForHost"
+      : hint === "needPlayers"
+        ? "lobby.startNeedPlayers"
+        : hint === "needReady"
+          ? "lobby.startNeedReady"
+          : null;
+  const levelKey = `level.${room.levelId}`;
+  const blurbKey = `levelBlurb.${room.levelId}`;
+
+  return (
+    <ScreenFrame title={t("lobby.title")} width="wide">
+      <div className={styles.screen} data-testid="lobby">
+        <Panel padding="sm">
+          <div className={styles.codeRow}>
+            <span className={styles.codeLabel}>{t("lobby.roomCode")}</span>
+            <span className={styles.code} aria-hidden="true" data-testid="lobby-code">
+              <span>{room.code.slice(0, 3)}</span>
+              <span>{room.code.slice(3)}</span>
+            </span>
+            <span className="kc-visually-hidden">
+              {t("lobby.roomCodeSpoken", { code: room.code.split("").join(" ") })}
+            </span>
+            <Button
+              variant="secondary"
+              size="sm"
+              icon="copy"
+              onClick={() => void copyCode()}
+              data-testid="lobby-copy"
+            >
+              {t("lobby.copyCode")}
+            </Button>
+            <span className={styles.share}>{t("lobby.shareHint")}</span>
+          </div>
+        </Panel>
+
+        <div className={styles.slots}>
+          {SLOTS.map((slot) => {
+            const p = room.players.find((x) => x.slot === slot) ?? null;
+            return (
+              <PlayerSlot
+                key={slot}
+                slot={slot}
+                player={p}
+                isHost={p !== null && p.userId === room.hostUserId}
+                isYou={p !== null && p.userId === userId}
+                testId={`lobby-slot-${slot}`}
+              />
+            );
+          })}
+        </div>
+
+        <div className={styles.columns}>
+          <Panel title={t("lobby.chooseChef")} padding="sm">
+            <ChefPicker
+              value={chefChoice ?? myChef ?? ""}
+              onChange={pickChef}
+              testIdPrefix="lobby-chef"
+              disabled={me === null || chefReq.pending}
+            />
+            <ErrorText code={errors.chef} testId="lobby-chef-error" />
+          </Panel>
+          <Panel title={t("lobby.map")} padding="sm">
+            <LevelPicker
+              levels={levelChoices(room.levelId)}
+              value={room.levelId}
+              onChange={pickLevel}
+              playerCount={effectivePlayerCount(room)}
+              disabled={!isHost || levelReq.pending}
+            />
+            {isHost ? null : <p className={styles.note}>{t("lobby.hostPicksMap")}</p>}
+            <ErrorText code={errors.level} testId="lobby-level-error" />
+            <section className={styles.difficulty} data-testid="lobby-difficulty">
+              <h3 className={styles.levelName}>{t.has(levelKey) ? t(levelKey) : room.levelId}</h3>
+              <p>{t.has(blurbKey) ? t(blurbKey) : ""}</p>
+            </section>
+          </Panel>
+        </div>
+
+        <div className={styles.actions}>
+          <Button
+            variant="ghost"
+            loading={leaveReq.pending}
+            onClick={leave}
+            data-testid="lobby-leave"
+          >
+            {t("lobby.leave")}
+          </Button>
+          <Button
+            variant="secondary"
+            size="lg"
+            loading={readyReq.pending}
+            disabled={me === null}
+            onClick={toggleReady}
+            data-testid="lobby-ready"
+          >
+            {me?.ready ? t("lobby.setNotReady") : t("lobby.setReady")}
+          </Button>
+          <Button
+            variant="primary"
+            size="lg"
+            loading={startReq.pending}
+            disabled={!canStart}
+            onClick={start}
+            data-testid="lobby-start"
+          >
+            {t("lobby.start")}
+          </Button>
+        </div>
+        {hintKey ? (
+          <p className={styles.hint} data-testid="lobby-start-hint">
+            {t(hintKey)}
+          </p>
+        ) : null}
+        <ErrorText code={errors.main} testId="lobby-error" />
+        <div
+          className="kc-visually-hidden"
+          role="status"
+          aria-live="polite"
+          data-testid="lobby-announcer"
+        >
+          {announcement}
+        </div>
+      </div>
+    </ScreenFrame>
+  );
+}

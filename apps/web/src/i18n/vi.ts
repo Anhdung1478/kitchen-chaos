@@ -149,6 +149,18 @@ export const vi: Messages = {
     startNeedReady: "Đang chờ mọi người sẵn sàng.",
     waitingForHost: "Đang chờ chủ phòng bắt đầu…",
     leave: "Rời phòng",
+    roomCodeSpoken: "Mã phòng {code}",
+    miniMapLabel: "Bản đồ {level} cho {count} đầu bếp",
+    copyFailed: "Không chép được. Hãy bôi đen mã rồi chép tay nhé.",
+    announce: {
+      joined: "{name} đã vào phòng.",
+      left: "{name} đã rời phòng.",
+      ready: "{name} đã sẵn sàng.",
+      notReady: "{name} chưa sẵn sàng.",
+      disconnected: "{name} bị mất kết nối.",
+      reconnected: "{name} đã quay lại.",
+      newHost: "{name} giờ là chủ phòng.",
+    },
   },
   difficulty: {
     title: "Độ bận của bếp",
