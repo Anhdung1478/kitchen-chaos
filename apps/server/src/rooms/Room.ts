@@ -200,20 +200,25 @@ export class Room {
    * lobby or results → countdown, in the same synchronous block as a successful `checkStart`
    * or `checkRestart`. Removes every disconnected player (they are not in the match), clears
    * ready flags (readiness only means something in the lobby) and sets the match id.
+   * `newHostUserId` is the new host if a removed player was host, else null. The room is never
+   * left empty: at least `minPlayersToStart` players are connected.
    * Throws, changing nothing, in another phase or when the start condition does not hold.
    */
-  beginMatch(matchId: string, now: number): { removedUserIds: string[] } {
+  beginMatch(
+    matchId: string,
+    now: number,
+  ): { removedUserIds: string[]; newHostUserId: string | null } {
     this.#expectPhase("beginMatch", "lobby", "results");
     const problem = this.#matchStartProblem();
     if (problem !== null) {
       throw new Error(`Room ${this.code}: beginMatch in ${this.#phase} refused (${problem}).`);
     }
-    const removedUserIds = this.#removeDisconnected();
+    const { removedUserIds, newHostUserId } = this.#removeDisconnected();
     for (const p of this.#players) p.ready = false;
     this.#matchId = matchId;
     this.#phase = "countdown";
     this.#lastActivityAt = now;
-    return { removedUserIds };
+    return { removedUserIds, newHostUserId };
   }
 
   /** countdown → playing. Throws if called in another phase. */
@@ -254,15 +259,24 @@ export class Room {
    * results → lobby, in the same synchronous block as a successful `checkBackToLobby`. Removes
    * every disconnected player, clears ready flags and the match id. Throws if called in
    * another phase.
+   * - `newHostUserId`: the new host if a removed player was host, else null (also null when the
+   *   room ends empty).
+   * - `empty`: true when every player was disconnected, so every player was removed. The room
+   *   is then dead, like after `removePlayer` reports `empty`: do not call `toState()` (it
+   *   throws); delete the room.
    */
-  backToLobby(now: number): { removedUserIds: string[] } {
+  backToLobby(now: number): {
+    removedUserIds: string[];
+    newHostUserId: string | null;
+    empty: boolean;
+  } {
     this.#expectPhase("backToLobby", "results");
-    const removedUserIds = this.#removeDisconnected();
+    const { removedUserIds, newHostUserId } = this.#removeDisconnected();
     for (const p of this.#players) p.ready = false;
     this.#matchId = null;
     this.#phase = "lobby";
     this.#lastActivityAt = now;
-    return { removedUserIds };
+    return { removedUserIds, newHostUserId, empty: this.#players.length === 0 };
   }
 
   /**
@@ -346,15 +360,20 @@ export class Room {
     return next.userId;
   }
 
-  /** Removes disconnected players, passing the host on if it was one of them. */
-  #removeDisconnected(): string[] {
-    const removed = this.#players.filter((p) => !p.connected).map((p) => p.userId);
-    if (removed.length === 0) return removed;
+  /**
+   * Removes disconnected players, passing the host on if it was one of them. `newHostUserId` is
+   * the new host, or null when the host did not change (or nobody is left).
+   */
+  #removeDisconnected(): { removedUserIds: string[]; newHostUserId: string | null } {
+    const removedUserIds = this.#players.filter((p) => !p.connected).map((p) => p.userId);
+    let newHostUserId: string | null = null;
+    if (removedUserIds.length === 0) return { removedUserIds, newHostUserId };
     this.#players = this.#players.filter((p) => p.connected);
-    if (this.#players.length > 0 && removed.includes(this.#hostUserId)) {
-      this.#hostUserId = this.#nextHost();
+    if (this.#players.length > 0 && removedUserIds.includes(this.#hostUserId)) {
+      newHostUserId = this.#nextHost();
+      this.#hostUserId = newHostUserId;
     }
-    return removed;
+    return { removedUserIds, newHostUserId };
   }
 
   #expectPhase(action: string, ...phases: RoomPhase[]): void {
