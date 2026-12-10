@@ -1,6 +1,58 @@
 # Kitchen Chaos
 
-An online 3D co-op cooking game for 2–4 friends, played in the browser. Work in progress: the design is written, and the build has not started yet.
+An online 3D co-op cooking game for 2–4 friends, played in the browser. Work in progress: Milestone 1 (project foundation) is built: the workspace, database, server and web skeletons, and the shared network protocol. There is no gameplay yet.
+
+## Requirements
+
+- Node.js 24 or newer
+- pnpm 12 (`corepack enable`, then `corepack prepare pnpm@12.28.0 --activate`)
+- Docker Desktop with Docker Compose, running
+
+## Local setup
+
+```sh
+git clone <repository-url> kitchen-chaos
+cd kitchen-chaos
+cp .env.example .env    # local development values; edit if you need other ports
+pnpm install            # also generates the Prisma client
+pnpm db:up              # starts PostgreSQL 17 and waits until it is healthy
+pnpm db:migrate         # applies the migrations to the development database
+pnpm dev                # server on http://localhost:122, web app on http://localhost:5173
+```
+
+Open http://localhost:5173. The page shows a lit 3D box and "Server online".
+
+`pnpm db:up` creates two databases in one container: `kitchen_chaos` for development and `kitchen_chaos_test` for the integration tests. PostgreSQL listens on `127.0.0.1:5432` with user and password `kitchen` (local development only). `pnpm db:down` stops the container and keeps the data. To start from an empty database, run `docker compose down -v` (this deletes all local data).
+
+## Commands
+
+| Command                                      | Does                                                                                                  |
+| -------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `pnpm db:up` / `pnpm db:down`                | Start or stop the Compose PostgreSQL container.                                                       |
+| `pnpm db:migrate`                            | `prisma migrate dev` on the development database.                                                     |
+| `pnpm dev`                                   | Server on `:122` (`tsx watch`) and web on `:5173` (Vite, proxying `/api` and `/socket.io` to `:122`). |
+| `pnpm lint` / `pnpm typecheck` / `pnpm test` | ESLint + Prettier check / `tsc --noEmit` in all packages / Vitest unit tests.                         |
+| `pnpm test:integration`                      | Vitest tests against the `kitchen_chaos_test` database (applies the migrations first).                |
+| `pnpm check`                                 | `lint`, `typecheck`, `test`, `test:integration`. Needs `pnpm db:up`.                                  |
+| `pnpm format`                                | Rewrites all files with Prettier.                                                                     |
+| `pnpm build` / `pnpm start`                  | Builds the web app into `apps/web/dist` / runs the server.                                            |
+| `pnpm e2e`                                   | Playwright end-to-end tests (added in Milestone 2).                                                   |
+
+## Project structure
+
+```
+apps/server/          Express + Socket.IO server (authoritative game server)
+apps/web/             React + Vite + React Three Fiber client
+packages/shared/      Network protocol types and zod schemas, validation rules, constants
+packages/game-content/  Recipes, ingredients, levels and chefs as data
+packages/game-core/   Deterministic game simulation
+packages/game-renderer/ Procedural Three.js models
+prisma/               Database schema and migrations
+tests/                Integration tests (tests/integration) and repo-level lint tests (tests/lint)
+docs/                 Design documents and plans
+```
+
+Workspace packages export their TypeScript source directly; there is no per-package build step.
 
 ## Planning docs
 
