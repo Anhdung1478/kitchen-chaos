@@ -80,6 +80,7 @@ export const matchResult: MatchResult = {
     {
       userId: USER_A,
       slot: 0,
+      chefId: "tomato",
       stats: {
         ordersDelivered: 4,
         itemsChopped: 9,
@@ -91,6 +92,7 @@ export const matchResult: MatchResult = {
     {
       userId: USER_B,
       slot: 1,
+      chefId: "basil",
       stats: {
         ordersDelivered: 2,
         itemsChopped: 3,

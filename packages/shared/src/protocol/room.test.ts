@@ -59,6 +59,7 @@ describe("room payload round trips", () => {
     ["room:setChef", RoomSetChefPayloadSchema, { chefId: "peach" }],
     ["room:setLevel", RoomSetLevelPayloadSchema, { levelId: "night-market" }],
     ["room:closed", RoomClosedSchema, { reason: "idle" }],
+    ["room:none", roomServerPayloadSchemas["room:none"], {}],
     ["Err", ErrSchema, { ok: false, code: "room_full" }],
     ["room ack", RoomAckSchema, { ok: true, room: roomState }],
     ["room ack error", RoomAckSchema, { ok: false, code: "room_not_found" }],
@@ -111,7 +112,7 @@ describe("room payload rules", () => {
       ].sort(),
     );
     expect(Object.keys(roomServerPayloadSchemas).sort()).toEqual(
-      ["room:closed", "room:state", "session:expired", "session:replaced"].sort(),
+      ["room:closed", "room:none", "room:state", "session:expired", "session:replaced"].sort(),
     );
   });
 });

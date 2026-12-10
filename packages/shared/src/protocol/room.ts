@@ -100,7 +100,7 @@ export const RoomStateSchema: z.ZodType<RoomState> = z.object({
 
 // ---------------------------------------------------------------- client → server payloads
 
-/** `{}`: the payload of room:create, leave, start, restart, backToLobby and resync. */
+/** `{}`: the payload of room:create, leave, start, restart, backToLobby, resync, room:none and the session events. */
 export type EmptyPayload = Record<never, never>;
 export const EmptyPayloadSchema: z.ZodType<EmptyPayload> = z.object({});
 
@@ -183,6 +183,7 @@ export interface RoomClientEvents {
 export interface RoomServerEvents {
   "room:state": (payload: RoomState) => void;
   "room:closed": (payload: RoomClosed) => void;
+  "room:none": (payload: EmptyPayload) => void;
   "session:replaced": (payload: EmptyPayload) => void;
   "session:expired": (payload: EmptyPayload) => void;
 }
@@ -205,6 +206,7 @@ export const roomClientPayloadSchemas = {
 export const roomServerPayloadSchemas = {
   "room:state": RoomStateSchema,
   "room:closed": RoomClosedSchema,
+  "room:none": EmptyPayloadSchema,
   "session:replaced": EmptyPayloadSchema,
   "session:expired": EmptyPayloadSchema,
 } as const;

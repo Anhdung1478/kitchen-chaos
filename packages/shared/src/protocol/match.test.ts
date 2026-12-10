@@ -136,6 +136,20 @@ describe("match payload rules", () => {
     expect(MatchResultSchema.safeParse({ ...matchResult, playerCount: 1 }).success).toBe(false);
   });
 
+  it("rejects a match result player without a chefId or with an invalid one", () => {
+    const [first, ...rest] = matchResult.players;
+    const withoutChef = { userId: first!.userId, slot: first!.slot, stats: first!.stats };
+    expect(
+      MatchResultSchema.safeParse({ ...matchResult, players: [withoutChef, ...rest] }).success,
+    ).toBe(false);
+    expect(
+      MatchResultSchema.safeParse({
+        ...matchResult,
+        players: [{ ...first, chefId: "Not A Chef!" }, ...rest],
+      }).success,
+    ).toBe(false);
+  });
+
   it("requires exactly three ascending star thresholds in a difficulty profile", () => {
     const two = { ...matchStart.profile, starThresholds: [60, 120] };
     expect(DifficultyProfileSchema.safeParse(two).success).toBe(false);

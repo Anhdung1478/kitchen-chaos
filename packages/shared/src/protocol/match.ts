@@ -159,7 +159,7 @@ export const ItemSnapSchema: z.ZodType<ItemSnap> = z.object({
 export interface StationSnap {
   id: number;
   onFire?: boolean;
-  /** Washing progress at a sink, 0–100. */
+  /** The station's work progress, 0–100; for a station on fire, the extinguishing progress. */
   progress?: number;
   /** Clean count on a plate stack; dirty count on a sink or dirty return. */
   plates?: number;
@@ -216,7 +216,7 @@ export interface Snapshot {
   timeLeft: number;
   score: number;
   combo: number;
-  /** Always all players. */
+  /** Present players only, in slot order. */
   players: PlayerSnap[];
   /** Changed or new items (all items if full). */
   items?: ItemSnap[];
@@ -366,7 +366,7 @@ export interface MatchResult {
   ordersFailed: number;
   tipsTotal: number;
   bestCombo: number;
-  players: { userId: string; slot: number; stats: PlayerMatchStats }[];
+  players: { userId: string; slot: number; chefId: string; stats: PlayerMatchStats }[];
 }
 export const MatchResultSchema: z.ZodType<MatchResult> = z.object({
   matchId: uuidSchema,
@@ -380,7 +380,14 @@ export const MatchResultSchema: z.ZodType<MatchResult> = z.object({
   tipsTotal: nonNegativeInt,
   bestCombo: int.min(1).max(4),
   players: z
-    .array(z.object({ userId: uuidSchema, slot: slotNumber, stats: PlayerMatchStatsSchema }))
+    .array(
+      z.object({
+        userId: uuidSchema,
+        slot: slotNumber,
+        chefId: chefIdSchema,
+        stats: PlayerMatchStatsSchema,
+      }),
+    )
     .min(1)
     .max(4),
 });
