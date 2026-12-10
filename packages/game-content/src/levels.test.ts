@@ -110,6 +110,12 @@ function unreachableStations(g: ParsedGrid, n: Count): StationInfo[] {
   return g.stations.filter((s) => !ok.has(s.id));
 }
 
+/** Walkable tiles not reachable from any spawn, with every "=" treated as water. */
+function unreachableTiles(g: ParsedGrid): Pos[] {
+  const reach = flood(g, spawnsOf(g), false);
+  return walkableTiles(g, false).filter((p) => !reach.has(key(p)));
+}
+
 /** A counter that starts empty: no extinguisher ("X"), no cookware, nothing placed on it. */
 const isPlainCounter = (s: StationInfo): boolean =>
   s.type === "counter" && s.symbol === "C" && !s.extinguisher && s.cookware === null;
@@ -122,7 +128,7 @@ const isPlainCounter = (s: StationInfo): boolean =>
  */
 function checkCompletable(level: LevelDef, n: Count): string[] {
   const g = parseGrid(level, n);
-  const usable = stationsTouching(g, flood(g, spawnsOf(g), false));
+  const usable = stationsTouching(g, flood(g, spawnsOf(g, n), false));
   const where = `${level.id} with ${n} players`;
   const problems: string[] = [];
   for (const id of level.menu) {
@@ -218,6 +224,8 @@ function checkDecks(level: LevelDef): string[] {
  *     TUNING.throwRange apart, with only water or gangplank tiles strictly between them (a station,
  *     wall or floor tile would stop the flight); the chef on the far tile catches. Only a single
  *     loose ingredient can be thrown (game-design §5), so this link carries ingredients only.
+ *     The link relies on a catcher standing on the receiving tile: an uncaught throw flies on to
+ *     the end of its range, and one that ends over water is lost (contracts §5.7).
  *   "Ingredient groups" are the connected groups of manned decks under both links, "carry groups"
  *   under counter links only.
  * - A menu recipe is completable when some carry group H has a usable stack of the recipe's container
@@ -227,7 +235,13 @@ function checkDecks(level: LevelDef): string[] {
  *   contains H (the loose ingredient is carried or thrown between them), and whose result reaches H:
  *   when the last step is a cookware method (boil, fry, steam), a stove with that cookware usable from
  *   a deck of H (cookware only crosses counters); otherwise (raw, chopped, grilled) the result is a
- *   loose ingredient, which reaches H because H lies inside G.
+ *   loose ingredient, which reaches H because H lies inside G. Capacity: for each cookware, the
+ *   recipe's cooked components with its method fit in capacity × the stoves holding it that are
+ *   usable from a deck of H (cooked food reaches the container only in cookware H can carry).
+ * - Dish cycle: served dishes arrive at the lowest-id dirty return and washed dishes go to the
+ *   lowest-id stack of their kind (contracts §3 washing, O-16). So some carry group must use that
+ *   dirty return and a sink ("wash group"), and for each container kind the menu uses, that home
+ *   stack must be usable from a deck of a wash group.
  */
 interface DeckModel {
   deckOf: Map<string, number>;
@@ -322,12 +336,27 @@ function checkDeckCompletable(level: LevelDef, n: Count): string[] {
     new Set([...decks].map((d) => m.carryGroup.get(d) ?? -1));
   const problems: string[] = [];
 
-  const dirty = carryGroupsOf(decksFor((s) => s.type === "dirty-return"));
+  // The dish cycle (see the rule above): the lowest-id dirty return, a sink, and the home stacks.
+  const firstOf = (type: StationType): StationInfo | undefined =>
+    g.stations.find((s) => s.type === type);
+  const returnHome = firstOf("dirty-return");
+  const dirty = carryGroupsOf(decksFor((s) => s.id === returnHome?.id));
   const sinks = carryGroupsOf(decksFor((s) => s.type === "sink"));
-  if (![...dirty].some((h) => sinks.has(h))) {
+  const washGroups = new Set([...dirty].filter((h) => sinks.has(h)));
+  if (washGroups.size === 0) {
     problems.push(
       `${where}: no manned decks can carry the dirty stack from a dirty return to a sink`,
     );
+  }
+  for (const kind of ["plate", "bowl"] as const) {
+    if (!usesContainer(level, kind)) continue;
+    const home = firstOf(getContainer(kind).stack);
+    const groupsOfHome = carryGroupsOf(decksFor((s) => s.id === home?.id));
+    if (![...groupsOfHome].some((h) => washGroups.has(h))) {
+      problems.push(
+        `${where}: washed ${kind}s return to ${home ? `${home.symbol}${show(home)}` : "no stack"}, which the chefs who wash cannot reach`,
+      );
+    }
   }
 
   for (const id of level.menu) {
@@ -379,7 +408,25 @@ function checkDeckCompletable(level: LevelDef, n: Count): string[] {
       }
       return out;
     };
-    if (hubs.some((h) => r.components.every((c) => gaps(c, h).length === 0))) continue;
+    /** Cookware capacity usable from carry group h, against the recipe's need. */
+    const capacityGaps = (h: number): string[] =>
+      COOKWARE_IDS.flatMap((cw) => {
+        const { method, capacity } = getCookware(cw);
+        const need = r.components.filter((c) => c.state === "cooked" && c.method === method).length;
+        const stoves = g.stations.filter(
+          (s) =>
+            s.type === "stove" &&
+            s.cookware === cw &&
+            m.usableFrom(s).some((d) => m.carryGroup.get(d) === h),
+        ).length;
+        return need > capacity * stoves
+          ? [
+              `${r.id} cooks ${need} by ${method} but the ${stoves} ${cw}(s) that can reach its ${r.container} hold ${capacity * stoves}`,
+            ]
+          : [];
+      });
+    const fitsAll = (h: number): boolean => r.components.every((c) => gaps(c, h).length === 0);
+    if (hubs.some((h) => fitsAll(h) && capacityGaps(h).length === 0)) continue;
     const before = problems.length;
     r.components.forEach((c, i) => {
       const why = hubs.map((h) => gaps(c, h));
@@ -389,7 +436,10 @@ function checkDeckCompletable(level: LevelDef, n: Count): string[] {
       );
     });
     if (problems.length === before) {
-      problems.push(`${where}: ${r.id} cannot gather all its components on one ${r.container}`);
+      const capacity = [...new Set(hubs.filter(fitsAll).flatMap(capacityGaps))];
+      if (capacity.length > 0) problems.push(...capacity.map((c) => `${where}: ${c}`));
+      else
+        problems.push(`${where}: ${r.id} cannot gather all its components on one ${r.container}`);
     }
   }
   return problems;
@@ -453,9 +503,7 @@ describe("reachability", () => {
   for (const level of ALL) {
     it(`${level.id}: every walkable tile is reachable from a spawn with "=" treated as water`, () => {
       for (const n of COUNTS) {
-        const g = parseGrid(level, n);
-        const reach = flood(g, spawnsOf(g), false);
-        const lost = walkableTiles(g, false).filter((p) => !reach.has(key(p)));
+        const lost = unreachableTiles(parseGrid(level, n));
         expect(
           lost.length,
           `${level.id} ${n}: unreachable ${lost.slice(0, 5).map(show).join(" ")}`,
@@ -486,19 +534,50 @@ describe("reachability", () => {
       const targets = new Set(COUNTS.flatMap((n) => profileOf(level, n).extraStations.map(key)));
       for (const n of COUNTS) {
         const counters = unreachableStations(parseGrid(level, n), n).filter(isPlainCounter);
+        // "Starts empty" is guaranteed by the isPlainCounter filter: a plain "C" has no
+        // extinguisher, cookware or crate, and nothing else is placed on a counter at match start.
         for (const s of counters) {
-          const where = `${level.id} ${n} ${show(s)}`;
-          expect(level.grid[s.y]?.charAt(s.x), where).toBe("C");
-          expect(s.extinguisher || s.cookware !== null || s.crateIngredient !== null, where).toBe(
+          expect(targets.has(key(s)), `${level.id} ${n} ${show(s)} is an override target`).toBe(
             false,
           );
-          expect(targets.has(key(s)), `${where} is an override target`).toBe(false);
         }
         // Informational bound: a grid edit that walls off a whole worktop should be noticed.
         expect(counters.length, `${level.id} ${n}`).toBeLessThanOrEqual(4);
       }
     });
   }
+});
+
+describe("reachability checkers can fail", () => {
+  const starter = getLevel("starter-kitchen");
+
+  it("reports a chopping board whose only access is walled off", () => {
+    const copy = editable(starter);
+    setTile(copy, 2, 4, "#"); // the floor tile in front of the board at (1,4)
+    const bad = unreachableStations(parseGrid(copy, 2), 2).filter((s) => !isPlainCounter(s));
+    expect(bad.map((s) => [s.symbol, s.x, s.y])).toEqual([["B", 1, 4]]);
+  });
+
+  it("reports a walkable pocket sealed off from every spawn", () => {
+    const copy = editable(starter);
+    for (const [x, y] of [
+      [5, 6],
+      [7, 6],
+      [6, 7],
+    ] as const)
+      setTile(copy, x, y, "#");
+    expect(unreachableTiles(parseGrid(copy, 2))).toEqual([{ x: 6, y: 6 }]);
+  });
+
+  it("finds the Starter Kitchen's four corner counters at 2 players", () => {
+    const counters = unreachableStations(parseGrid(starter, 2), 2).filter(isPlainCounter);
+    expect(counters.map((s) => [s.x, s.y])).toEqual([
+      [1, 1],
+      [12, 1],
+      [1, 8],
+      [12, 8],
+    ]);
+  });
 });
 
 describe("gangplank mechanic", () => {
@@ -634,6 +713,42 @@ describe("completability", () => {
       const copy = editable(level);
       for (const y of [2, 4, 7]) setTile(copy, 8, y, "#");
       for (const n of COUNTS) expect(checkDeckCompletable(copy, n), `${n}`).toEqual([]);
+    });
+
+    it("fails curry rice on capacity when only one pot is left", () => {
+      const copy = editable(level);
+      for (const y of [2, 4, 7]) setTile(copy, 8, y, "#");
+      for (const x of [10, 11, 12]) setTile(copy, x, 1, "C"); // 3 of the 4 pots; (10,8) stays
+      for (const n of [2, 3] as const) {
+        expect(checkDeckCompletable(copy, n), `${n}`).toEqual([
+          `floating-restaurant with ${n} players (gangplank retracted): curry-rice cooks 5 by boil but the 1 pot(s) that can reach its plate hold 4`,
+        ]);
+      }
+      // At 4 players the override pot at (12,4) makes two.
+      expect(checkDeckCompletable(copy, 4)).toEqual([]);
+    });
+
+    it("counts only the pots the plate's chefs can reach, not every pot on the map", () => {
+      const copy = editable(level);
+      for (const y of [2, 4, 7]) setTile(copy, 8, y, "#");
+      for (const x of [10, 11, 12]) setTile(copy, x, 1, "C");
+      setTile(copy, 7, 1, "U"); // a second pot, but on the left deck
+      expect(checkCompletable(copy, 2)).toEqual([]);
+      expect(checkDeckCompletable(copy, 2)).toEqual([
+        "floating-restaurant with 2 players (gangplank retracted): curry-rice cooks 5 by boil but the 1 pot(s) that can reach its plate hold 4",
+      ]);
+    });
+
+    it("fails when washed bowls return to a stack the washers cannot reach", () => {
+      const copy = editable(level);
+      for (const y of [2, 4, 7]) setTile(copy, 8, y, "#");
+      // A second bowl stack on the left deck at (7,1) gets a lower id than the one at (15,5), so
+      // washed bowls go there; the right deck still serves ramen from its own stack.
+      setTile(copy, 7, 1, "W");
+      expect(checkDeckCompletable(copy, 2)).toEqual([
+        "floating-restaurant with 2 players (gangplank retracted): washed bowls return to W(7,1), which the chefs who wash cannot reach",
+      ]);
+      expect(checkDeckCompletable(editable(level), 2)).toEqual([]);
     });
 
     it("fails when the whole channel is walled up (no hand-off between decks)", () => {
