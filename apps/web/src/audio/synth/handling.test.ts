@@ -4,6 +4,7 @@ import { FakeBiquadFilterNode } from "../testing/fake-audio-context";
 import {
   expectSoundRules,
   filtersOf,
+  frequencyLog,
   layersOf,
   noiseSourcesOf,
   oscillatorsOf,
@@ -31,11 +32,7 @@ const JITTERED = SOUNDS.filter(([n]) => n !== "dash");
 
 describe.each(SOUNDS)("%s", (name, maxSeconds, nodeCount) => {
   it("obeys every sound rule", async () => {
-    await expectSoundRules(name, { maxNodes: nodeCount, maxSeconds: maxSeconds + 0.03 });
-  });
-
-  it("creates exactly the pinned number of nodes", async () => {
-    expect((await playSound(name)).nodes).toHaveLength(nodeCount);
+    await expectSoundRules(name, { nodes: nodeCount, maxSeconds: maxSeconds + 0.03 });
   });
 
   it("starts noise sources at a random offset in [0, 1.5]", async () => {
@@ -53,9 +50,9 @@ describe.each(SOUNDS)("%s", (name, maxSeconds, nodeCount) => {
 });
 
 describe.each(JITTERED)("%s variation", (name) => {
-  it("differs for a different seed", async () => {
-    const a = soundEventLog(await playSound(name, { random: seededRandom(11) }));
-    const b = soundEventLog(await playSound(name, { random: seededRandom(12) }));
+  it("has different oscillator and filter frequencies for a different seed", async () => {
+    const a = frequencyLog(await playSound(name, { random: seededRandom(11) }));
+    const b = frequencyLog(await playSound(name, { random: seededRandom(12) }));
     expect(a).not.toEqual(b);
   });
 });

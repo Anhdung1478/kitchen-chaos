@@ -28,15 +28,27 @@ function checkValue(value: number): void {
 }
 
 export class FakeParam {
-  value: number;
+  private current: number;
   /** Every automation call, in call order. */
   readonly events: AutomationEvent[] = [];
+  /** Every direct `param.value = x` assignment, in order (the initial default is not one). Not part of `events`. */
+  readonly assignments: number[] = [];
 
   constructor(
     readonly name: string,
     readonly defaultValue: number,
   ) {
-    this.value = defaultValue;
+    this.current = defaultValue;
+  }
+
+  get value(): number {
+    return this.current;
+  }
+
+  set value(next: number) {
+    checkValue(next);
+    this.assignments.push(next);
+    this.current = next;
   }
 
   setValueAtTime(value: number, time: number): this {

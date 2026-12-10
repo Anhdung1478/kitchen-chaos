@@ -173,3 +173,15 @@ describe("FakeAudioContext", () => {
     expect(ctx).toBe(harness.fake as unknown as AudioContext);
   });
 });
+
+describe("FakeParam value assignments", () => {
+  it("logs direct assignments separately from automation and keeps reads working", () => {
+    const gain = new FakeAudioContext().createGain();
+    expect(gain.gain.value).toBe(1);
+    expect(gain.gain.assignments).toEqual([]);
+    gain.gain.value = 0.25;
+    expect(gain.gain.value).toBe(0.25);
+    expect(gain.gain.assignments).toEqual([0.25]);
+    expect(gain.gain.events).toEqual([]);
+  });
+});

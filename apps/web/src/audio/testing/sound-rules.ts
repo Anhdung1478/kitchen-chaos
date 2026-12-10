@@ -1,6 +1,6 @@
 import { expect } from "vitest";
-import { createAudioEngine } from "../engine";
-import type { OneShotName, PlayOptions } from "../types";
+import { createAudioEngine, oneShotRegistry } from "../engine";
+import type { OneShotName, OneShotSynth, PlayOptions } from "../types";
 import {
   createFakeContext,
   FakeBiquadFilterNode,
@@ -16,8 +16,14 @@ import {
 /** What one `playSound` call created. */
 export interface PlayedSound {
   fake: FakeAudioContext;
-  /** The nodes created by the last play only: `[0]` is the voice's `out`, `[1]` its gate, then the synth's own. */
+  /** Every node of the last play: the voice's own (out, gate, maybe a panner) and then the synth's. */
   nodes: FakeNode[];
+  /** Only the nodes the synth created (from the moment the engine called it). */
+  synthNodes: FakeNode[];
+  /** The voice's `out`, taken from the voice object the engine handed to the synth. */
+  out: FakeGainNode;
+  /** How many direct assignments `out.gain` had when the synth was called (set-up is excluded by position). */
+  outAssignmentsAtStart: number;
   /** The voice's start time. */
   t0: number;
 }
@@ -59,13 +65,40 @@ export async function playSound(
   await engine.unlock();
   const fake = harness.fake;
   fake.advance(1);
+  const original = oneShotRegistry[name];
+  expect(original, `no synth registered for ${name}`).toBeDefined();
+  let mark: { out: FakeGainNode; synthStart: number; assignments: number } | undefined;
+  oneShotRegistry[name] = (v, p) => {
+    mark = {
+      out: v.out as unknown as FakeGainNode,
+      synthStart: fake.nodes.length,
+      assignments: (v.out as unknown as FakeGainNode).gain.assignments.length,
+    };
+    (original as OneShotSynth)(v, p);
+  };
   let before = 0;
-  for (let i = 0; i < calls; i++) {
-    clock += 1000;
-    before = fake.nodes.length;
-    expect(engine.play(name, options)).toBe(true);
+  try {
+    for (let i = 0; i < calls; i++) {
+      clock += 1000;
+      before = fake.nodes.length;
+      expect(engine.play(name, options)).toBe(true);
+    }
+  } finally {
+    oneShotRegistry[name] = original;
   }
-  return { fake, nodes: fake.nodes.slice(before), t0: fake.currentTime };
+  if (!mark) throw new Error("the engine never called the synth");
+  const nodes = fake.nodes.slice(before);
+  const synthNodes = fake.nodes.slice(mark.synthStart);
+  if (!nodes.includes(mark.out))
+    throw new Error("the voice's out is not among the nodes of this play");
+  return {
+    fake,
+    nodes,
+    synthNodes,
+    out: mark.out,
+    outAssignmentsAtStart: mark.assignments,
+    t0: fake.currentTime,
+  };
 }
 
 export const sourcesOf = (s: PlayedSound): FakeSourceNode[] =>
@@ -76,9 +109,9 @@ export const noiseSourcesOf = (s: PlayedSound): FakeBufferSourceNode[] =>
   s.nodes.filter((n): n is FakeBufferSourceNode => n instanceof FakeBufferSourceNode);
 export const filtersOf = (s: PlayedSound): FakeBiquadFilterNode[] =>
   s.nodes.filter((n): n is FakeBiquadFilterNode => n instanceof FakeBiquadFilterNode);
-/** The gain nodes the synth made with `voice.gain()` (everything after the voice's `out` and gate). */
+/** The gain nodes the synth made with `voice.gain()` (created after the engine called the synth). */
 export const layersOf = (s: PlayedSound): FakeGainNode[] =>
-  s.nodes.slice(2).filter((n): n is FakeGainNode => n instanceof FakeGainNode);
+  s.synthNodes.filter((n): n is FakeGainNode => n instanceof FakeGainNode);
 
 /** The first gain with automation downstream of `node` (its layer). */
 export function layerOfSource(node: FakeNode): FakeGainNode | undefined {
@@ -169,9 +202,10 @@ function checkSources(s: PlayedSound, maxSeconds: number): void {
   rule("sources", sources.length > 0, "no oscillator or noise source");
   let lastStop = 0;
   for (const src of sources) {
+    rule("sources started", src.started, "a source was created but never started");
     rule(
       "sources stopped",
-      src.started && src.stoppedAt !== null && Number.isFinite(src.stoppedAt),
+      src.stoppedAt !== null && Number.isFinite(src.stoppedAt),
       "a started source is never stopped",
     );
     const stop = src.stoppedAt as number;
@@ -224,41 +258,91 @@ function checkFrequencies(s: PlayedSound): void {
   }
 }
 
+/** Every path from `node` to `out`, as the product of the gains along it (filters and sources count 1). */
+function pathLevels(node: FakeNode, out: FakeNode, seen: Set<FakeNode>): number[] {
+  if (node === out) return [1];
+  if (seen.has(node)) return [];
+  seen.add(node);
+  const own =
+    node instanceof FakeGainNode
+      ? node.gain.events.length > 0
+        ? peakOf(node)
+        : node.gain.value
+      : 1;
+  const levels: number[] = [];
+  for (const c of node.connections) {
+    if (c instanceof FakeNode) for (const l of pathLevels(c, out, seen)) levels.push(l * own);
+  }
+  seen.delete(node);
+  return levels;
+}
+
 function checkLevels(s: PlayedSound): void {
-  const out = s.nodes[0] as FakeNode;
-  for (const p of out.params())
-    rule("out untouched", p.events.length === 0, "the voice's out.gain was automated");
+  const out = s.out;
+  rule(
+    "out untouched",
+    out.gain.events.length === 0 && out.gain.assignments.length === s.outAssignmentsAtStart,
+    "the voice's out.gain was automated or assigned after the voice was created",
+  );
+  for (const node of s.synthNodes) {
+    rule(
+      "everything reaches out",
+      pathLevels(node, out, new Set()).length > 0,
+      `a ${node.kind} node never reaches the voice's out`,
+    );
+  }
   let sum = 0;
-  for (const layer of layersOf(s)) if (layer.connections.includes(out)) sum += peakOf(layer);
-  rule("summed peak", sum <= 1, `layer peaks sum to ${sum} at out`);
+  for (const src of sourcesOf(s)) for (const l of pathLevels(src, out, new Set())) sum += l;
+  rule("summed peak", sum <= 1 + 1e-9, `source paths sum to ${sum} at out`);
+}
+
+/** `nodes` pins the exact node count (voice set-up included); `maxNodes` only bounds it. */
+export type SoundLimits = { maxSeconds: number } & (
+  { nodes: number; maxNodes?: undefined } | { maxNodes: number; nodes?: undefined }
+);
+
+/** Frequencies of every oscillator and filter (start values), in creation order. */
+export function frequencyLog(s: PlayedSound): number[] {
+  return s.synthNodes.flatMap((n) =>
+    n instanceof FakeOscillatorNode || n instanceof FakeBiquadFilterNode ? [n.frequency.value] : [],
+  );
 }
 
 /**
  * Checks every rule a one-shot must obey, from the fake context's logs. Throws an Error naming the
  * broken rule. Plays `name` several times on fresh engines:
+ * - Rule names (in the error message): "anchored ramps", "positive exponential endpoints", "sources",
+ *   "sources started", "sources stopped", "sources stopped after the envelope floor", "nothing in the
+ *   past", "length", "frequency range", "out untouched", "everything reaches out", "summed peak",
+ *   "node count", "gain scaling".
  * - gain 1: anchored ramps (first event of each param is a set; every ramp starts at or after the
  *   previous event), exponential ramps start from and end at >= 0.0001, every source is started and
  *   stopped at a finite time not before its layer's envelope ends and no later than `maxSeconds`
  *   after the start, nothing scheduled before the voice's start, frequencies within 20 Hz to 20 kHz,
- *   at most `maxNodes` nodes, `out.gain` untouched, layer peaks summed at `out` at most 1.0.
+ *   `nodes` exactly (or at most `maxNodes`) nodes, no automation or assignment of `out.gain` after the synth starts, every synth node reaches `out`, and the level summed over all source-to-out paths (gains multiplied along a path) at most 1.0.
  * - random 0 and ~1 at pitch 0.5 and 2: frequencies stay within 20 Hz to 20 kHz.
  * - gain 0.5 and 0: every layer's peak is half of the gain 1 peak, and at gain 0 no layer exceeds 0.0001.
  */
-export async function expectSoundRules(
-  name: OneShotName,
-  limits: { maxNodes: number; maxSeconds: number },
-): Promise<void> {
+export async function expectSoundRules(name: OneShotName, limits: SoundLimits): Promise<void> {
   const full = await playSound(name);
   checkAnchoring(full);
   checkSources(full, limits.maxSeconds);
   checkTimes(full);
   checkFrequencies(full);
   checkLevels(full);
-  rule(
-    "node count",
-    full.nodes.length <= limits.maxNodes,
-    `${full.nodes.length} nodes, limit ${limits.maxNodes}`,
-  );
+  if (limits.nodes !== undefined) {
+    rule(
+      "node count",
+      full.nodes.length === limits.nodes,
+      `${full.nodes.length} nodes, expected exactly ${limits.nodes}`,
+    );
+  } else {
+    rule(
+      "node count",
+      full.nodes.length <= limits.maxNodes,
+      `${full.nodes.length} nodes, limit ${limits.maxNodes}`,
+    );
+  }
 
   for (const random of [() => 0, () => 0.999999]) {
     for (const pitch of [0.5, 2]) {
@@ -267,8 +351,7 @@ export async function expectSoundRules(
   }
 
   const fullPeaks = layersOf(full).map(peakOf);
-  const half = (await playSound(name, { options: { gain: 0.5 } })).nodes;
-  const halfLayers = half.slice(2).filter((n): n is FakeGainNode => n instanceof FakeGainNode);
+  const halfLayers = layersOf(await playSound(name, { options: { gain: 0.5 } }));
   rule("gain scaling", halfLayers.length === fullPeaks.length, "layer count changes with gain");
   halfLayers.forEach((layer, i) =>
     rule(

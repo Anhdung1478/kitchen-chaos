@@ -12,25 +12,41 @@ afterEach(() => {
 
 const LIMITS = { maxNodes: 20, maxSeconds: 0.3 };
 
+interface BlipOptions {
+  freq?: number;
+  freqTo?: number;
+  peak?: number;
+  stop?: number;
+  start?: number;
+  skipStart?: boolean;
+  skipStop?: boolean;
+  exp?: number;
+  anchor?: boolean;
+  /** Route the layer to out through a filter or a half-gain node instead of directly. */
+  route?: "filter" | "half";
+}
+
 /** A correct 100 ms blip; the broken synths below change one thing each. */
-function blip(
-  v: Voice,
-  p: SynthParams,
-  o: {
-    freq?: number;
-    peak?: number;
-    stop?: number;
-    start?: number;
-    skipStop?: boolean;
-    exp?: number;
-    anchor?: boolean;
-  } = {},
-): void {
+function blip(v: Voice, p: SynthParams, o: BlipOptions = {}): void {
   const t = v.t0 + (o.start ?? 0);
   const osc = v.osc("sine", o.freq ?? 440);
   const layer = v.gain(0);
   osc.connect(layer);
-  layer.connect(v.out);
+  if (o.route === "filter") {
+    const f = v.filter("lowpass", 2000);
+    layer.connect(f);
+    f.connect(v.out);
+  } else if (o.route === "half") {
+    const h = v.gain(0.5);
+    layer.connect(h);
+    h.connect(v.out);
+  } else {
+    layer.connect(v.out);
+  }
+  if (o.freqTo !== undefined) {
+    osc.frequency.setValueAtTime(o.freq ?? 440, t);
+    osc.frequency.exponentialRampToValueAtTime(o.freqTo, t + 0.1);
+  }
   if (o.anchor === false) {
     layer.gain.linearRampToValueAtTime(o.peak ?? p.gain, t + 0.005);
     layer.gain.exponentialRampToValueAtTime(0.0001, t + 0.1);
@@ -39,6 +55,7 @@ function blip(
     layer.gain.linearRampToValueAtTime(o.peak ?? p.gain, t + 0.005);
     layer.gain.exponentialRampToValueAtTime(o.exp ?? 0.0001, t + 0.1);
   }
+  if (o.skipStart) return;
   v.start(osc, t);
   if (!o.skipStop) v.stop(osc, o.stop ?? t + 0.115);
 }
@@ -71,6 +88,16 @@ describe("expectSoundRules", () => {
     broken((v, p) => blip(v, p, { freq: 25000 }), "frequency range"));
   it("fails something scheduled in the past", () =>
     broken((v, p) => blip(v, p, { start: -0.01 }), "nothing in the past"));
+  it("fails a node count that is not exact", () => {
+    oneShotRegistry.footstep = good;
+    return expect(expectSoundRules("footstep", { maxSeconds: 0.3, nodes: 99 })).rejects.toThrow(
+      '"node count"',
+    );
+  });
+  it("passes the exact node count", async () => {
+    oneShotRegistry.footstep = good;
+    await expectSoundRules("footstep", { maxSeconds: 0.3, nodes: 4 });
+  });
   it("fails too many nodes", () => {
     oneShotRegistry.footstep = good;
     return expect(expectSoundRules("footstep", { ...LIMITS, maxNodes: 3 })).rejects.toThrow(
@@ -93,6 +120,43 @@ describe("expectSoundRules", () => {
       blip(v, { gain: 1 } as SynthParams, { peak: 0.7 });
       blip(v, { gain: 1 } as SynthParams, { peak: 0.7 });
     }, "summed peak"));
+  it("fails layers that reach out through a filter and sum above 1", () =>
+    broken((v, p) => {
+      blip(v, p, { peak: p.gain * 2.7, route: "filter" });
+      blip(v, p, { peak: p.gain * 2.7, route: "filter" });
+    }, "summed peak"));
+  it("multiplies gains in series along a path (passes when the product is within 1)", async () => {
+    oneShotRegistry.footstep = (v, p) => {
+      blip(v, p, { peak: p.gain * 2.7, route: "half" });
+      blip(v, p, { peak: p.gain * 2.7, route: "half" });
+    };
+    await expectSoundRules("footstep", LIMITS);
+  });
+  it("fails an exponential ramp that starts below the floor", () =>
+    broken((v, p) => {
+      const osc = v.osc("sine", 440);
+      const layer = v.gain(0);
+      osc.connect(layer);
+      layer.connect(v.out);
+      layer.gain.setValueAtTime(0, v.t0);
+      layer.gain.exponentialRampToValueAtTime(p.gain, v.t0 + 0.1);
+      v.start(osc, v.t0);
+      v.stop(osc, v.t0 + 0.12);
+    }, "positive exponential endpoints"));
+  it("fails a frequency ramp that ends out of range", () =>
+    broken((v, p) => blip(v, p, { freqTo: 30000 }), "frequency range"));
+  it("fails a source that is created and never started", () =>
+    broken((v, p) => blip(v, p, { skipStart: true }), "sources started"));
+  it("fails a direct out.gain.value assignment", () =>
+    broken((v, p) => {
+      v.out.gain.value = 0.5;
+      blip(v, p);
+    }, "out untouched"));
+  it("fails a node that never reaches out", () =>
+    broken((v, p) => {
+      v.filter("lowpass", 1000);
+      blip(v, p);
+    }, "everything reaches out"));
   it("fails a synth that ignores params.gain", () =>
     broken((v) => blip(v, { gain: 1 } as SynthParams, { peak: 0.4 }), "gain scaling"));
 });
