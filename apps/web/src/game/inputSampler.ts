@@ -255,9 +255,10 @@ export class InputSampler {
     // Capture phase: a component that stops the keyup's propagation can't leave a key stuck.
     this.target.addEventListener("keyup", this.handleKeyUp, true);
     this.target.addEventListener("blur", this.handleBlur);
-    this.target.addEventListener("focus", this.handleReleaseHeld);
-    this.target.addEventListener("pagehide", this.handleReleaseHeld);
-    this.target.addEventListener("contextmenu", this.handleReleaseHeld);
+    // Capture phase, so a component that stops propagation can't skip these releases.
+    this.target.addEventListener("focus", this.handleWindowFocus, true);
+    this.target.addEventListener("contextmenu", this.handleReleaseHeld, true);
+    this.target.addEventListener("pagehide", this.handlePageHide);
     this.doc.addEventListener("visibilitychange", this.handleVisibility);
     this.doc.addEventListener("focusin", this.handleFocusIn);
     this.doc.addEventListener("focusout", this.handleFocusOut);
@@ -269,9 +270,9 @@ export class InputSampler {
     this.target.removeEventListener("keydown", this.handleKeyDown);
     this.target.removeEventListener("keyup", this.handleKeyUp, true);
     this.target.removeEventListener("blur", this.handleBlur);
-    this.target.removeEventListener("focus", this.handleReleaseHeld);
-    this.target.removeEventListener("pagehide", this.handleReleaseHeld);
-    this.target.removeEventListener("contextmenu", this.handleReleaseHeld);
+    this.target.removeEventListener("focus", this.handleWindowFocus, true);
+    this.target.removeEventListener("contextmenu", this.handleReleaseHeld, true);
+    this.target.removeEventListener("pagehide", this.handlePageHide);
     this.doc.removeEventListener("visibilitychange", this.handleVisibility);
     this.doc.removeEventListener("focusin", this.handleFocusIn);
     this.doc.removeEventListener("focusout", this.handleFocusOut);
@@ -322,6 +323,9 @@ export class InputSampler {
   }
 
   private isTyping(e: Event): boolean {
+    // A focused field removed from the page may fire no focusout: re-check, but only while
+    // the flag says typing, so the normal path never reads the DOM.
+    if (this.typing && !isTextEntry(this.doc.activeElement)) this.typing = false;
     return this.typing || isTextEntry(e.target);
   }
 
@@ -381,6 +385,18 @@ export class InputSampler {
 
   private readonly handleReleaseHeld = (): void => {
     this.core.releaseHeld();
+  };
+
+  /** Only the window's own focus (returning to the page), not an element's (no `nodeType`). */
+  private readonly handleWindowFocus = (e: FocusEvent): void => {
+    const node = e.target as { nodeType?: unknown } | null;
+    if (node === null || node.nodeType === undefined) this.core.releaseHeld();
+  };
+
+  /** Everything, presses included: a page restored from the back/forward cache starts clean. */
+  private readonly handlePageHide = (): void => {
+    this.preventedDown.clear();
+    this.core.releaseAll();
   };
 
   private readonly handleFocusIn = (e: FocusEvent): void => {

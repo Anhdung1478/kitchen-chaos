@@ -556,8 +556,59 @@ describe("InputSampler: modifiers, lost keyups, focus and listeners", () => {
 
   it("keeps a tap pressed just before a lost-keyup release", () => {
     down("KeyE");
-    window.dispatchEvent(new Event("pagehide"));
+    document.body.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true }));
     expect(sampler.sample()).toEqual(frame({ interact: true }));
+  });
+
+  it("releases everything on pagehide, unsampled presses included", () => {
+    down("ShiftLeft");
+    down("KeyE");
+    down("Space");
+    window.dispatchEvent(new Event("pagehide"));
+    expect(sampler.sample()).toEqual(ZERO_INPUT);
+  });
+
+  it("releases on a contextmenu whose propagation a component stops", () => {
+    const panel = document.createElement("div");
+    panel.addEventListener("contextmenu", (e) => e.stopPropagation());
+    document.body.append(panel);
+    down("KeyD");
+    sampler.sample();
+    panel.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true }));
+    expect(sampler.sample()).toEqual(ZERO_INPUT);
+  });
+
+  it("does not take an element's focus for the window's", () => {
+    const button = document.createElement("button");
+    document.body.append(button);
+    down("KeyD");
+    button.dispatchEvent(new FocusEvent("focus"));
+    expect(sampler.sample()).toEqual(frame({ mx: 1 }));
+  });
+
+  it("recovers when the focused text field is removed without a focusout", () => {
+    const input = document.createElement("input");
+    document.body.append(input);
+    input.focus();
+    down("KeyD");
+    expect(sampler.sample()).toEqual(ZERO_INPUT);
+    const swallow = (e: Event): void => e.stopPropagation();
+    window.addEventListener("focusout", swallow, true);
+    input.remove();
+    window.removeEventListener("focusout", swallow, true);
+    expect(document.activeElement).not.toBe(input);
+    down("KeyD");
+    expect(sampler.sample()).toEqual(frame({ mx: 1 }));
+  });
+
+  it("reads no active element on the normal path", () => {
+    const spy = vi.spyOn(document, "activeElement", "get");
+    down("KeyD");
+    up("KeyD");
+    down("KeyE");
+    sampler.sample();
+    sampler.sample();
+    expect(spy).not.toHaveBeenCalled();
   });
 
   it("disables the game keys and releases held ones while a text input has focus", () => {
@@ -697,7 +748,16 @@ describe("InputSampler: listener lifecycle", () => {
     const { s, target, doc } = make();
     s.attach();
     const once = [target.live(), doc.live()];
-    expect(once[0]).toContain("keyup:true:function");
+    expect(once[0]).toEqual(
+      [
+        "keydown:false:function",
+        "keyup:true:function",
+        "blur:false:function",
+        "focus:true:function",
+        "contextmenu:true:function",
+        "pagehide:false:function",
+      ].sort(),
+    );
     expect(once[1]).toEqual(
       [
         "focusin:false:function",
