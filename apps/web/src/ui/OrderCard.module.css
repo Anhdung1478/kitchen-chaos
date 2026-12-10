@@ -1,0 +1,189 @@
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--kc-space-1);
+  width: 168px;
+  height: 136px;
+  padding: var(--kc-space-2);
+  background: var(--kc-cream-50);
+  color: var(--kc-ink-800);
+  border: var(--kc-outline);
+  border-radius: var(--kc-radius-md);
+  box-shadow: var(--kc-shadow-float);
+  animation: pop var(--kc-dur-pop) var(--kc-ease-out) both;
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: var(--kc-space-2);
+  min-width: 0;
+}
+
+.icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+}
+
+.icon > * {
+  max-width: 100%;
+  max-height: 100%;
+}
+
+.title {
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--kc-text-small-size);
+  line-height: var(--kc-text-small-line);
+  font-weight: var(--kc-text-small-weight);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.components {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--kc-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.component {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+}
+
+.component > :first-child {
+  max-width: 100%;
+  max-height: 100%;
+}
+
+.state,
+.method {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--kc-cream-100);
+  border: 1px solid var(--kc-ink-800);
+}
+
+.state {
+  top: -4px;
+  right: -6px;
+}
+
+.method {
+  bottom: -4px;
+  right: -6px;
+}
+
+.track {
+  height: 10px;
+  overflow: hidden;
+  background: var(--kc-cream-200);
+  border-radius: var(--kc-radius-pill);
+  box-shadow: var(--kc-shadow-inset);
+}
+
+.fill {
+  width: 100%;
+  height: 100%;
+  background: var(--kc-timer-ok);
+  border-radius: var(--kc-radius-pill);
+}
+
+.fill:global(.ok) {
+  background: var(--kc-timer-ok);
+}
+
+.fill:global(.warn) {
+  background: var(--kc-timer-warn);
+}
+
+.fill:global(.danger) {
+  background: var(--kc-timer-danger);
+}
+
+.fill:global(.urgent) {
+  animation: pulse 900ms ease-in-out infinite;
+}
+
+.served {
+  animation: served 800ms var(--kc-ease-out) both;
+}
+
+.expired {
+  animation: expired 900ms var(--kc-ease-in) both;
+}
+
+@keyframes pop {
+  0% {
+    transform: scale(0.6);
+    opacity: 0;
+  }
+  60% {
+    transform: scale(1.08);
+    opacity: 1;
+  }
+  80% {
+    transform: scale(0.97);
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes pulse {
+  0%,
+  100% {
+    transform: scaleY(1);
+  }
+  50% {
+    transform: scaleY(1.4);
+  }
+}
+
+@keyframes served {
+  0%,
+  35% {
+    background-color: var(--kc-basil-200);
+    transform: translateY(0);
+    opacity: 1;
+  }
+  100% {
+    background-color: var(--kc-basil-200);
+    transform: translateY(-40px);
+    opacity: 0;
+  }
+}
+
+@keyframes expired {
+  0% {
+    background-color: var(--kc-chili-200);
+    transform: rotate(-3deg);
+  }
+  20% {
+    transform: rotate(3deg);
+  }
+  40% {
+    background-color: var(--kc-cream-50);
+    transform: rotate(0) scale(1);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(0);
+    opacity: 0;
+  }
+}

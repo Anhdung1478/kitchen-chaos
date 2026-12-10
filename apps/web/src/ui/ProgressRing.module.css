@@ -1,0 +1,63 @@
+.ring {
+  display: block;
+  overflow: visible;
+}
+
+.disc {
+  fill: var(--kc-cream-100);
+  stroke: var(--kc-cream-300);
+  stroke-width: 2;
+}
+
+.track {
+  fill: none;
+  stroke: var(--kc-cream-300);
+  stroke-width: 5;
+}
+
+.fill {
+  fill: none;
+  stroke: var(--kc-basil-600);
+  stroke-width: 5;
+  stroke-linecap: round;
+  transform: rotate(-90deg);
+  transform-origin: 22px 22px;
+}
+
+.burn .fill,
+.warning .fill {
+  stroke: var(--kc-chili-700);
+}
+
+.mark {
+  fill: var(--kc-chili-700);
+  font-family: var(--kc-font-display);
+  font-size: 22px;
+  font-weight: 800;
+  text-anchor: middle;
+  dominant-baseline: central;
+  animation: flash 0.5s steps(1, end) infinite;
+}
+
+.check {
+  color: var(--kc-basil-800);
+}
+
+.done {
+  animation: fade-out var(--kc-dur-base) var(--kc-ease-out) 0.6s both;
+}
+
+@keyframes flash {
+  0% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.2;
+  }
+}
+
+@keyframes fade-out {
+  to {
+    opacity: 0;
+  }
+}

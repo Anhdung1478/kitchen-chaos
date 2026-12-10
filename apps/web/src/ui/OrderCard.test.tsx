@@ -1,0 +1,77 @@
+import { render, screen } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
+import { OrderCard, setOrderBar, type OrderCardData } from "./OrderCard";
+
+const ORDER: OrderCardData = {
+  id: 7,
+  recipeId: "fried-rice",
+  title: "Fried rice",
+  icon: <span>R</span>,
+  components: [
+    { key: "a", icon: <span>egg</span>, state: "cooked", method: "fry" },
+    { key: "b", icon: <span>onion</span>, state: "chopped", method: null },
+    { key: "c", icon: <span>rice</span>, state: "raw", method: null },
+  ],
+};
+
+describe("setOrderBar", () => {
+  it("sets the width and colour class", () => {
+    const el = document.createElement("div");
+    setOrderBar(el, 0.7);
+    expect(el.style.width).toBe("70%");
+    expect(el).toHaveClass("ok");
+    expect(el).not.toHaveClass("urgent");
+    setOrderBar(el, 0.5);
+    expect(el.style.width).toBe("50%");
+    expect(el).toHaveClass("warn");
+    expect(el).not.toHaveClass("ok");
+    setOrderBar(el, 0.2);
+    expect(el.style.width).toBe("20%");
+    expect(el).toHaveClass("danger", "urgent");
+    expect(el).not.toHaveClass("warn");
+    setOrderBar(el, 0.9);
+    expect(el).toHaveClass("ok");
+    expect(el).not.toHaveClass("danger");
+    expect(el).not.toHaveClass("urgent");
+  });
+
+  it("handles the thresholds and clamps", () => {
+    const el = document.createElement("div");
+    setOrderBar(el, 1 / 3);
+    expect(el).toHaveClass("danger");
+    setOrderBar(el, 2 / 3);
+    expect(el).toHaveClass("warn");
+    setOrderBar(el, -1);
+    expect(el.style.width).toBe("0%");
+  });
+});
+
+describe("OrderCard", () => {
+  it("shows the dish, state badges and method icons", () => {
+    render(<OrderCard order={ORDER} testId="o" />);
+    expect(screen.getByRole("article", { name: "Fried rice" })).toHaveAttribute(
+      "data-status",
+      "active",
+    );
+    expect(screen.getByRole("img", { name: "Cooked" })).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "Chopped" })).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "Fry" })).toBeInTheDocument();
+    expect(screen.queryByRole("img", { name: "Raw" })).not.toBeInTheDocument();
+  });
+
+  it("hands the bar element to barRef and reflects the status", () => {
+    let bar: HTMLDivElement | null = null;
+    render(
+      <OrderCard
+        order={ORDER}
+        status="served"
+        barRef={(el) => {
+          bar = el;
+        }}
+        testId="o"
+      />,
+    );
+    expect(bar).toBeInstanceOf(HTMLDivElement);
+    expect(screen.getByTestId("o")).toHaveAttribute("data-status", "served");
+  });
+});

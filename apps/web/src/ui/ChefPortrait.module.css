@@ -1,0 +1,26 @@
+.portrait {
+  display: block;
+  flex: none;
+}
+
+.bg {
+  stroke: var(--kc-ink-800);
+  stroke-width: 3;
+}
+
+.hat {
+  fill: var(--kc-white);
+  stroke: var(--kc-ink-800);
+  stroke-width: 3;
+  stroke-linejoin: round;
+}
+
+.face {
+  fill: var(--kc-cream-100);
+  stroke: var(--kc-ink-800);
+  stroke-width: 3;
+}
+
+.eye {
+  fill: var(--kc-ink-800);
+}

@@ -1,0 +1,71 @@
+.scrim {
+  position: fixed;
+  inset: 0;
+  z-index: var(--kc-z-modal);
+  display: grid;
+  place-items: center;
+  padding: var(--kc-space-4);
+  background: var(--kc-scrim);
+  animation: fade var(--kc-dur-base) var(--kc-ease-out) both;
+}
+
+.hudOverlay {
+  z-index: var(--kc-z-overlay);
+  background: var(--kc-scrim-hud);
+}
+
+.dialog {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--kc-space-4);
+  width: min(100%, var(--kc-w-medium));
+  max-height: 100%;
+  padding: var(--kc-space-6);
+  overflow: auto;
+  background: var(--kc-cream-100);
+  color: var(--kc-ink-800);
+  border: var(--kc-panel-border);
+  border-radius: var(--kc-radius-xl);
+  box-shadow: var(--kc-shadow-panel);
+  animation: bounce-in var(--kc-dur-slow) var(--kc-ease-bounce) both;
+}
+
+.dialog:focus {
+  outline: none;
+}
+
+.title {
+  margin: 0;
+  padding-right: var(--kc-space-7);
+  font-family: var(--kc-font-display);
+  font-size: var(--kc-text-h1-size);
+  line-height: var(--kc-text-h1-line);
+  font-weight: var(--kc-text-h1-weight);
+}
+
+.close {
+  position: absolute;
+  top: var(--kc-space-3);
+  right: var(--kc-space-3);
+}
+
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes bounce-in {
+  from {
+    transform: scale(0.9);
+    opacity: 0;
+  }
+  to {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
