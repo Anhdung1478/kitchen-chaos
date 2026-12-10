@@ -12,6 +12,11 @@ export const LIMITS = {
   socketInputs: { limit: 90, windowMs: 1000 },
   socketLobbyRequests: { limit: 10, windowMs: 1000 },
   socketInvalidPayloads: { limit: 20, windowMs: 10000 },
+  socketHandshakesPerAddressPerMinute: 60,
+  // How long a logged-out session id is remembered, so a handshake that resolved just before the
+  // logout cannot connect after it; and the most ids remembered at once.
+  socketRevokedSessionMemoryMs: 10000,
+  socketRevokedSessionMemoryMax: 10000,
   roomCapacity: 4,
   minPlayersToStart: 2,
   // Must equal hostMigrationMs: lobby host migration happens through the host's slot hold

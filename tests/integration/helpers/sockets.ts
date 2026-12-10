@@ -15,6 +15,8 @@ export interface ConnectOptions {
   headers?: Record<string, string>;
   /** Default WebSocket only, as the game client. */
   transports?: Array<"websocket" | "polling">;
+  /** Default "/", the only namespace the server has. */
+  namespace?: string;
 }
 
 const DEFAULT_TIMEOUT_MS = 2000;
@@ -46,7 +48,7 @@ export function openSocket(server: TestServer, opts: ConnectOptions = {}): Clien
   const extraHeaders: Record<string, string> = { ...opts.headers };
   if (origin !== null) extraHeaders.Origin = origin;
   if (opts.cookie !== undefined) extraHeaders.Cookie = opts.cookie;
-  const socket = io(server.url, {
+  const socket = io(`${server.url}${opts.namespace ?? ""}`, {
     transports: opts.transports ?? ["websocket"],
     parser: msgpackParser,
     reconnection: false,
@@ -170,6 +172,20 @@ export function waitForDisconnect(
     }, timeoutMs);
     record.disconnectWaiters.push(done);
   });
+}
+
+/** Socket.IO packet types (socket.io-parser), for raw packets the client API refuses to send. */
+export const PACKET_TYPE = { CONNECT: 0, EVENT: 2 } as const;
+
+/**
+ * Sends a raw packet on the socket's namespace through the client's low-level packet method, which
+ * skips the client's own checks: an event named `disconnect`, say, or a second CONNECT.
+ */
+export function sendRawPacket(
+  socket: ClientSocket,
+  packet: { type: number; data?: unknown },
+): void {
+  (socket as unknown as { packet(packet: { type: number; data?: unknown }): void }).packet(packet);
 }
 
 /** Emits with an ack callback and resolves to the ack. */

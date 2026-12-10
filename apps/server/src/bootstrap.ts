@@ -8,6 +8,7 @@ import { startLimiterPruning } from "./auth/rateLimiter";
 import { startSessionPurge } from "./auth/sessionService";
 import { LIMITS } from "./config/limits";
 import type { ServerDeps } from "./deps";
+import { isAllowedHandshakeOrigin } from "./realtime/socketAuth";
 import { createRealtime, type Realtime } from "./realtime/socketServer";
 import type { KcServer } from "./realtime/types";
 import { createServices, disposeServices, type Services } from "./services";
@@ -41,10 +42,17 @@ export async function startServer(
   const httpServer = createServer(app);
   // No `cors` option: no cross-origin allowance; the handshake applies the same-origin rule.
   const io: KcServer = new SocketIOServer(httpServer, {
+    // The msgpack parser does not refuse reserved event names (`disconnect`, `error`, ...) as the
+    // default parser does: the per-socket middleware in `createRealtime` (`dropUnknownEvents`) is
+    // the defence, dropping every event that is not a client event before any listener runs.
     parser: msgpackParser,
     transports: ["websocket"],
     maxHttpBufferSize: LIMITS.socketMaxPayloadBytes,
     serveClient: false,
+    // A foreign or missing Origin never holds a connection; the handshake middleware checks again.
+    allowRequest: (req, callback) => {
+      callback(null, isAllowedHandshakeOrigin(req.headers, deps.config));
+    },
   });
   const realtime = createRealtime(io, deps, services);
   holder.realtime = realtime;

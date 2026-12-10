@@ -3,13 +3,15 @@ import {
   roomClientPayloadSchemas,
   type ServerToClientEvents,
 } from "@kc/shared";
-import { AuthStoreError } from "../auth/authService";
+import { AUTH_LIMITER_MAX_KEYS, AuthStoreError } from "../auth/authService";
+import { SlidingWindowLimiter } from "../auth/rateLimiter";
 import { LIMITS } from "../config/limits";
 import type { ServerDeps } from "../deps";
 import type { Services } from "../services";
 import type { TimerHandle } from "../time/clock";
 import { ConnectionRegistry } from "./connections";
-import { createHandshakeMiddleware } from "./socketAuth";
+import { RevokedSessions } from "./revokedSessions";
+import { createHandshakeMiddleware, HANDSHAKE_ERRORS } from "./socketAuth";
 import { SocketGuard } from "./socketGuard";
 import type { KcServer, KcSocket } from "./types";
 
@@ -55,6 +57,8 @@ const CLIENT_EVENTS: ReadonlySet<string> = new Set([
 
 type SessionEndEvent = Extract<keyof ServerToClientEvents, "session:replaced" | "session:expired">;
 
+const MINUTE_MS = 60_000;
+
 function errorClass(error: unknown): string {
   return error instanceof Error ? error.constructor.name : typeof error;
 }
@@ -63,7 +67,8 @@ function errorClass(error: unknown): string {
  * The Socket.IO layer (network-protocol.md §2): handshake authentication, one live socket per user,
  * a session re-check every `LIMITS.socketSessionRecheckMs`, and per-socket limits. It registers no
  * room or match events: later tasks add theirs for each authenticated `KcSocket`, using
- * `connections` and `guard`.
+ * `connections` and `guard`. Every incoming event first passes the per-socket middleware installed
+ * here, which drops any name that is not a client event (see `dropUnknownEvents`).
  */
 export function createRealtime(
   io: KcServer,
@@ -74,17 +79,35 @@ export function createRealtime(
   const { clock, logger } = deps;
   const connections = new ConnectionRegistry();
   const guard = new SocketGuard(clock);
+  const revoked = new RevokedSessions(
+    clock,
+    LIMITS.socketRevokedSessionMemoryMs,
+    LIMITS.socketRevokedSessionMemoryMax,
+  );
+  const handshakes = new SlidingWindowLimiter({
+    limit: LIMITS.socketHandshakesPerAddressPerMinute,
+    windowMs: MINUTE_MS,
+    clock,
+    maxKeys: AUTH_LIMITER_MAX_KEYS,
+    logger,
+  });
+  // Pruned with the other limiters by the job `startServer` runs.
+  services.limiters.push(handshakes);
   /** The re-check interval of every live socket; a socket is here exactly while it is live. */
   const rechecks = new Map<KcSocket, TimerHandle>();
   let closed = false;
 
-  /** Sends the event and disconnects the socket; never throws. */
+  /** Sends the event, then disconnects the socket even if the send failed; never throws. */
   function endSocket(socket: KcSocket, event: SessionEndEvent): void {
     try {
       socket.emit(event, {});
+    } catch (error) {
+      logger.error("sending a session event failed", { event, errorClass: errorClass(error) });
+    }
+    try {
       socket.disconnect(true);
     } catch (error) {
-      logger.error("ending a socket failed", { event, errorClass: errorClass(error) });
+      logger.error("disconnecting a socket failed", { event, errorClass: errorClass(error) });
     }
   }
 
@@ -100,8 +123,10 @@ export function createRealtime(
    * Re-checks the socket's session on the injected clock. Logout disconnects its session's sockets at
    * once (`disconnectSession`), but login and registration do not actively disconnect the sockets of
    * a session they revoke (ruling): such a socket ends here, at most `socketSessionRecheckMs` later.
-   * A database failure skips one check and never disconnects; a result that arrives after the socket
-   * has gone does nothing. A check is skipped while the previous one is still running.
+   * `resolve` may slide the session's expiry, as an HTTP request does (ruling: an open game tab is
+   * use of the session). A database failure skips one check and never disconnects; a result that
+   * arrives after the socket has gone does nothing. A check is skipped while the previous one is
+   * still running.
    */
   function startRecheck(socket: KcSocket): void {
     const { userId } = socket.data.user;
@@ -149,36 +174,73 @@ export function createRealtime(
     if (current) runHook("disconnected", () => hooks.disconnected(socket));
   }
 
-  /** An event no client sends counts as an invalid payload; past the limit the socket is dropped. */
-  function onAnyEvent(socket: KcSocket, event: unknown): void {
-    if (typeof event === "string" && CLIENT_EVENTS.has(event)) return;
-    if (guard.recordInvalid(socket.id)) {
-      logger.info("socket disconnected for invalid payloads", { userId: socket.data.user.userId });
-      socket.disconnect(true);
-    }
+  /**
+   * Per-socket event middleware, the first one, so it runs before every listener. The msgpack parser
+   * does not refuse reserved event names (the default parser does), so a client could otherwise
+   * emit `disconnect`, `disconnecting`, `error` or `newListener` on the server socket's own emitter.
+   * Any name that is not a string in the client-event set is dropped (`next` is never called) and
+   * counts as an invalid payload; past the limit the socket is disconnected. `onAny` listeners run
+   * before this middleware in Socket.IO and still see such events: do not use `onAny`.
+   */
+  function dropUnknownEvents(
+    socket: KcSocket,
+  ): (event: unknown[], next: (err?: Error) => void) => void {
+    return (event, next) => {
+      const name = event[0];
+      if (typeof name === "string" && CLIENT_EVENTS.has(name)) {
+        next();
+        return;
+      }
+      if (guard.recordInvalid(socket.id)) {
+        logger.info("socket disconnected for invalid payloads", {
+          userId: socket.data.user.userId,
+        });
+        socket.disconnect(true);
+      }
+    };
   }
 
-  io.use(createHandshakeMiddleware({ config: deps.config, sessions: services.sessions, logger }));
+  // Connections that finish their handshake after `close()` are refused.
+  io.use((_socket, next) => {
+    next(closed ? new Error(HANDSHAKE_ERRORS.internal) : undefined);
+  });
+  io.use(
+    createHandshakeMiddleware({
+      config: deps.config,
+      sessions: services.sessions,
+      logger,
+      handshakes,
+    }),
+  );
 
   io.on("connection", (socket) => {
     if (closed) {
       socket.disconnect(true);
       return;
     }
-    const { userId } = socket.data.user;
+    const { userId, sessionId } = socket.data.user;
+    if (revoked.has(sessionId)) {
+      // Its look-up finished just before a logout of this session: it must not live on.
+      logger.info("socket session ended", { userId, outcome: "logout" });
+      endSocket(socket, "session:expired");
+      return;
+    }
     const replaced = connections.register(socket);
     socket.on("disconnect", () => {
+      // A real close sets `connected` to false before emitting "disconnect" (Socket.IO 4.8
+      // `Socket._onclose`); anything else is not a disconnect.
+      if (socket.connected) return;
       onDisconnect(socket);
     });
-    socket.onAny((event: unknown) => {
-      onAnyEvent(socket, event);
-    });
+    socket.use(dropUnknownEvents(socket));
     startRecheck(socket);
-    logger.info("socket connected", { userId, replaced: replaced !== undefined });
     // The older socket's own disconnect runs inside this call and is stale: it is unregistered
     // already, so `unregister` returns false for it.
     if (replaced !== undefined) endSocket(replaced, "session:replaced");
-    runHook("connected", () => hooks.connected(socket, { replaced: replaced !== undefined }));
+    logger.info("socket connected", { userId, replaced: replaced !== undefined });
+    if (socket.connected) {
+      runHook("connected", () => hooks.connected(socket, { replaced: replaced !== undefined }));
+    }
   });
 
   return {
@@ -187,6 +249,7 @@ export function createRealtime(
     guard,
     disconnectSession(sessionId) {
       try {
+        revoked.add(sessionId);
         const socket = connections.bySession(sessionId);
         if (socket === undefined) return;
         logger.info("socket session ended", { userId: socket.data.user.userId, outcome: "logout" });

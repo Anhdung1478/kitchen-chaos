@@ -112,7 +112,7 @@ describe("createRealtime hooks", () => {
     expect(socket.connected).toBe(true);
   });
 
-  it("disconnectSession is a no-op for an unknown session and never throws", async () => {
+  it("disconnectSession never throws, and a failing emit still disconnects the socket", async () => {
     const { realtime, connect } = await startRealtime({
       connected: () => undefined,
       disconnected: () => undefined,
@@ -126,7 +126,39 @@ describe("createRealtime hooks", () => {
       throw new Error("emit failed");
     });
     expect(() => realtime.disconnectSession("s1")).not.toThrow();
-    expect(socket.connected).toBe(true);
+    expect(realtime.connections.size()).toBe(0);
+    await vi.waitFor(() => expect(socket.connected).toBe(false));
+  });
+
+  it("a socket of a session logged out just before it connected is ended and never reaches the hooks", async () => {
+    const connected = vi.fn<ConnectionHooks["connected"]>();
+    const { realtime, connect } = await startRealtime({ connected, disconnected: () => undefined });
+    // A logout recorded just before the handshake completes: the socket is ended at once.
+    realtime.disconnectSession("s1");
+    const socket = await connect();
+    await vi.waitFor(() => expect(socket.connected).toBe(false));
+    expect(connected).not.toHaveBeenCalled();
+    expect(realtime.connections.size()).toBe(0);
+  });
+
+  it("a disconnect event while the socket is still connected is ignored", async () => {
+    const disconnected = vi.fn<ConnectionHooks["disconnected"]>();
+    const { realtime, clock, connect } = await startRealtime({
+      connected: () => undefined,
+      disconnected,
+    });
+    const socket = await connect();
+    await vi.waitFor(() => expect(realtime.connections.size()).toBe(1));
+    const live = realtime.connections.bySession("s1");
+    if (live === undefined) throw new Error("not registered");
+    // What a forged "disconnect" event would run, if it ever reached the listeners.
+    for (const listener of live.listeners("disconnect")) listener("transport close");
+    expect(realtime.connections.bySession("s1")).toBe(live);
+    expect(clock.pendingTimers()).toBe(1);
+    expect(disconnected).not.toHaveBeenCalled();
+    socket.close();
+    await vi.waitFor(() => expect(disconnected).toHaveBeenCalledTimes(1));
+    expect(realtime.connections.size()).toBe(0);
   });
 
   it("close() clears every re-check and disconnects every socket; it is idempotent", async () => {
