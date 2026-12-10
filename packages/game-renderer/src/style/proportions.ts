@@ -40,11 +40,14 @@ export type PieceSlot = readonly [x: number, z: number, yawDeg: number, y?: numb
 const round4 = (value: number): number => Math.round(value * 1e4) / 1e4;
 
 function fan(count: number, radius: number, halfArcDeg: number): readonly PieceSlot[] {
-  return Array.from({ length: count }, (_, i) => {
+  const raw = Array.from({ length: count }, (_, i) => {
     const deg = -halfArcDeg + (2 * halfArcDeg * i) / (count - 1);
     const rad = (deg * Math.PI) / 180;
-    return [round4(radius * Math.sin(rad)), round4(radius * Math.cos(rad)), deg] as const;
+    return [radius * Math.sin(rad), radius * Math.cos(rad), deg] as const;
   });
+  const meanX = raw.reduce((sum, slot) => sum + slot[0], 0) / count;
+  const meanZ = raw.reduce((sum, slot) => sum + slot[1], 0) / count;
+  return raw.map(([x, z, yaw]) => [round4(x - meanX), round4(z - meanZ), yaw] as const);
 }
 
 function pile6(): readonly PieceSlot[] {
@@ -55,6 +58,7 @@ function pile6(): readonly PieceSlot[] {
   return [...ring, [0, 0, 20, 0], [0, 0, 65, 0.06]];
 }
 
+// To be replaced by createPrng from Task 2.
 /** mulberry32, the same generator geometry.ts exposes as createPrng. */
 function mulberry32(seed: number): () => number {
   let state = seed >>> 0;
@@ -85,17 +89,20 @@ export const PIECE_LAYOUTS = {
   scatter14: scatter(14, 0.16, 7),
 } as const;
 
+/** Performance budgets from the plan. triangles is null where the plan says "capacity-bound"; effects drawCalls is 6 particle + 2 text + 3 overlay. */
 export const BUDGETS = {
   ingredient: { triangles: 1500, drawCalls: 2 },
-  holder: { triangles: 2500, drawCalls: 3 },
+  cookware: { triangles: 2500, drawCalls: 3 },
+  container: { triangles: 2500, drawCalls: 3 },
+  item: { triangles: 2500, drawCalls: 3 },
   dish: { triangles: 5000, drawCalls: 3 },
   station: { triangles: 3500, drawCalls: 5 },
   tile: { triangles: 400, drawCalls: 2 },
-  gangplank: { triangles: 1500, drawCalls: 3 },
   chef: { triangles: 4000, drawCalls: 9 },
-  environment: { triangles: 60000, drawCalls: 16 },
+  env: { triangles: 60000, drawCalls: 16 },
+  gangplank: { triangles: 1500, drawCalls: 3 },
   levelStatic: { triangles: 180000, drawCalls: 24 },
-  effects: { particleDrawCalls: 6, textDrawCalls: 2, overlayDrawCalls: 3 },
+  effects: { triangles: null, drawCalls: 11 },
   frame: { triangles: 300000, drawCalls: 140 },
 } as const;
 
