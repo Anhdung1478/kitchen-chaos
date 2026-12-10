@@ -16,28 +16,12 @@ import type {
 } from "./types";
 import { createVoice, EXP_FLOOR, type VoiceControl, type VoiceSetup } from "./voice";
 import { createVoicePool } from "./voice-pool";
+import { SOUND_LEVELS } from "./synth/levels";
 
 // ------------------------------------------------------------------ registries
 
-/** Placeholder until the real recipe lands: a 50 ms sine blip. */
-const placeholderClick: OneShotSynth = (v, p) => {
-  const end = v.t0 + 0.05;
-  const osc = v.osc("sine", 660 * p.pitch);
-  const layer = v.gain(0);
-  osc.connect(layer);
-  layer.connect(v.out);
-  v.env(layer.gain, [
-    ["set", 0, v.t0],
-    ["lin", p.gain, v.t0 + 0.005],
-    ["exp", EXP_FLOOR, end],
-  ]);
-  v.start(osc, v.t0);
-  v.stop(osc, end);
-};
-
 /** The synth for each one-shot. Sound files add their entries here; a missing entry makes `play` return false. */
 export const oneShotRegistry: Partial<Record<OneShotName, OneShotSynth>> = {
-  uiClick: placeholderClick,
   ...registeredOneShots,
 };
 
@@ -47,39 +31,6 @@ export const loopRegistry: Partial<Record<LoopName, LoopSynth>> = {
 };
 
 // ------------------------------------------------------------------ sound table
-
-/** Peak level of each one-shot before the SFX bus (the serve ding is 1.00, about -6 dBFS). */
-const ONE_SHOT_LEVELS: Record<OneShotName, number> = {
-  footstep: 0.3,
-  dash: 0.45,
-  chop: 0.55,
-  chopDone: 0.5,
-  cookDone: 0.6,
-  washDone: 0.4,
-  pickup: 0.4,
-  place: 0.35,
-  throw: 0.35,
-  catch: 0.4,
-  trash: 0.4,
-  orderNew: 0.3,
-  serve: 1,
-  success: 0.7,
-  expired: 0.55,
-  reject: 0.4,
-  burnWarning: 0.55,
-  burnt: 0.45,
-  fireStart: 0.55,
-  fireOut: 0.4,
-  countdownTick: 0.55,
-  countdownGo: 0.8,
-  fanfare1: 0.75,
-  fanfare2: 0.8,
-  fanfare3: 0.85,
-  uiClick: 0.3,
-  uiHover: 0.1,
-  playerLeft: 0.3,
-  playerBack: 0.3,
-};
 
 /** Steady-state level of each loop, relative to the ding. */
 const LOOP_LEVELS: Record<LoopName, number> = {
@@ -185,7 +136,7 @@ function clampVolumes(next: Volumes, previous: Volumes): Volumes {
 }
 
 function rateLimitConfig(): Record<string, { minGapMs: number }> {
-  const names = Object.keys(ONE_SHOT_LEVELS) as OneShotName[];
+  const names = Object.keys(SOUND_LEVELS) as OneShotName[];
   return Object.fromEntries(
     names.map((name) => [name, { minGapMs: MIN_GAP_MS[name] ?? DEFAULT_MIN_GAP_MS }]),
   );
@@ -392,7 +343,7 @@ export function createAudioEngine(options: AudioEngineOptions = {}): AudioEngine
         liveOneShots.delete(id);
       });
       try {
-        synth(control.voice, synthParams(name, gain * ONE_SHOT_LEVELS[name], pitch));
+        synth(control.voice, synthParams(name, gain * SOUND_LEVELS[name], pitch));
       } catch (error) {
         control.kill();
         throw error;
