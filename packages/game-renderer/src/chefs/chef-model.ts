@@ -1,5 +1,4 @@
 import { Group, Mesh, Object3D, type BufferGeometry, type Material } from "three";
-import { bakeParts } from "../geometry";
 import { SLOT_COLORS, type ChefId, type SlotIndex } from "../keys";
 import type { RendererKit } from "../kit";
 import { setModelMeta } from "../meta";
@@ -16,7 +15,7 @@ import {
   headGeometry,
   legGeometry,
   ringGeometry,
-  toolParts,
+  toolGeometry,
   torsoParts,
   type ChefTool,
   type Side,
@@ -50,6 +49,15 @@ export interface ChefModel {
   readonly chefId: ChefId;
   readonly root: Group;
   readonly yaw: Group;
+  /**
+   * Bones, each at its joint with identity rotation at rest. Axes: +z forward, +y up, +x the chef's left.
+   * - armL, armR, legL, legR (both sides): a negative `rotation.x` swings the limb forward; -90 degrees points an arm
+   *   straight ahead. The arms use `rotation.order = "YXZ"`, so `rotation.y` is a turn about the body's vertical axis
+   *   applied after the pitch: on a pitched arm, a negative `rotation.y` on armL and a positive one on armR turn the
+   *   hand inward. The legs keep the default "XYZ".
+   * - body, head: a positive `rotation.x` tilts the top forward.
+   * - handL, handR: the ends of the arms; the tools hang from handR. carry: a held item's bottom centre.
+   */
   readonly bones: Readonly<Record<ChefBone, Object3D>>;
   /** A separate mesh so it can blink: its origin is on the eye line, so scale.y squashes the eyes in place. */
   readonly eyes: Mesh;
@@ -93,6 +101,14 @@ export function buildChefModel(kit: RendererKit, chefId: ChefId): ChefModel {
     geometries.get(`chef:ring:${color}`, () =>
       ringGeometry(color === "ash" ? PALETTE.ash : SLOT_COLOR_HEX[color]),
     );
+  // Resolved once, so setRing only swaps references.
+  const rings: Readonly<Record<RingColor, BufferGeometry>> = {
+    coral: ring("coral"),
+    sky: ring("sky"),
+    lime: ring("lime"),
+    sun: ring("sun"),
+    ash: ring("ash"),
+  };
 
   const root = new Group();
   root.name = `chef:${chefId}`;
@@ -139,6 +155,7 @@ export function buildChefModel(kit: RendererKit, chefId: ChefId): ChefModel {
         materials.matte,
       ),
     );
+    a.rotation.order = "YXZ";
     const hand = bone(side === 1 ? "handL" : "handR", handOffset(side));
     a.add(hand);
     body.add(a);
@@ -161,7 +178,7 @@ export function buildChefModel(kit: RendererKit, chefId: ChefId): ChefModel {
   const legL = leg(1);
   const legR = leg(-1);
 
-  const ringMesh = new Mesh(ring("coral"), materials.unlit);
+  const ringMesh = new Mesh(rings.coral, materials.unlit);
   ringMesh.name = "chef-ring";
   ringMesh.castShadow = false;
   ringMesh.receiveShadow = false;
@@ -169,7 +186,7 @@ export function buildChefModel(kit: RendererKit, chefId: ChefId): ChefModel {
   root.add(ringMesh);
 
   const tool = (name: ChefTool): Mesh => {
-    const g = geometries.get(`chef:tool:${name}`, () => bakeParts(toolParts(name)));
+    const g = geometries.get(`chef:tool:${name}`, () => toolGeometry(name));
     const mesh = shadedMesh(
       `chef-tool-${name}`,
       g,
@@ -212,7 +229,7 @@ export function buildChefModel(kit: RendererKit, chefId: ChefId): ChefModel {
         ringMesh.visible = false;
         return;
       }
-      ringMesh.geometry = ring(ringColor(slot, connected));
+      ringMesh.geometry = rings[ringColor(slot, connected)];
       ringMesh.visible = true;
     },
   };

@@ -11,6 +11,8 @@ export const DIMENSIONS = {
   chefHeight: 1.08,
   /** Bottom of a carried item above the floor. */
   carryHeight: 0.5,
+  /** Scale the chef rig applies to a carried item (not to the carry bone, so effects attached there keep their size). */
+  carryScale: 0.65,
   stationTop: 0.07,
   itemMaxHeight: 0.4,
 } as const;

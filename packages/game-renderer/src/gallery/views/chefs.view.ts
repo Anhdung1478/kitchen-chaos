@@ -2,6 +2,7 @@ import { Box3, Group, Mesh, MeshStandardMaterial, PlaneGeometry, Vector3 } from 
 import { buildChefModel, type ChefModel, type ChefTool } from "../../chefs/index";
 import { CHEF_IDS, parseModelKey, type ChefId, type SlotIndex } from "../../keys";
 import { THEMES } from "../../style/palette";
+import { DIMENSIONS } from "../../style/proportions";
 import { preset } from "./preset";
 import type { GalleryContext, GalleryPreset, GalleryView } from "./types";
 
@@ -25,15 +26,16 @@ const ROWS: readonly Row[] = [
   { label: "knife", yaw: Math.PI / 4, tool: "knife" },
   { label: "ladle", yaw: Math.PI / 4, tool: "ladle" },
   { label: "brush", yaw: Math.PI / 4, tool: "brush" },
-  { label: "carry", yaw: Math.PI / 2, carry: true },
+  { label: "carry, side", yaw: Math.PI / 2, carry: true },
+  { label: "carry, front", yaw: 0, carry: true },
 ];
 
-/** Held in the carry row, one per column: the biggest things a chef carries. */
+/** Held in the carry rows, one per column, at the rig's carry scale: the biggest things a chef carries. */
 const CARRIED = [
-  "dish:fried-rice",
   "cookware:pot",
-  "ingredient:carrot:raw",
   "container:plate",
+  "dish:fried-rice",
+  "ingredient:carrot:raw",
   "dish:ramen",
   "ingredient:lettuce:raw",
 ] as const;
@@ -79,6 +81,7 @@ async function build(ctx: GalleryContext): Promise<Box3> {
       pose(chef, row);
       if (row.carry === true) {
         const item = await kit.registry.create(CARRIED[c % CARRIED.length] ?? "dish:ramen");
+        item.scale.setScalar(DIMENSIONS.carryScale);
         chef.bones.carry.add(item);
       }
       chef.root.position.set(left + c * COLUMN_SPACING, 0, z);
@@ -111,7 +114,7 @@ const p = (
   size?: Parameters<typeof preset>[3],
 ): GalleryPreset => preset(VIEW, name, params, size);
 
-const CLOSE = { width: 1000, height: 1750 } as const;
+const CLOSE = { width: 1000, height: 2000 } as const;
 
 const PRESETS: readonly GalleryPreset[] = [
   p("chef-sheet", { px: 70 }),
@@ -125,7 +128,7 @@ const PRESETS: readonly GalleryPreset[] = [
   p(
     "chef-sheet-detail",
     { keys: ["chef:tomato", "chef:peach"], px: 240 },
-    { width: 1200, height: 2800 },
+    { width: 1200, height: 3100 },
   ),
 ];
 

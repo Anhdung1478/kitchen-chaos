@@ -7,6 +7,10 @@ import type { ColorValue, Vec3 } from "../types";
 /**
  * The chef's skeleton at rest, in floor space (the chef's feet at the origin, +y up, +z forward, +x the chef's left).
  * Every bone's origin is its joint; parts are modelled in floor space and moved into bone space when baked.
+ *
+ * Rotation signs (three.js, right-handed): for the arms and legs on both sides, a negative `rotation.x` swings the
+ * limb forward (-90 degrees points an arm straight ahead); for the body and the head, a positive `rotation.x` tilts
+ * the top forward.
  */
 export const CHEF_JOINTS = {
   /** Body pivot (hips), on the centre line. */
@@ -17,8 +21,8 @@ export const CHEF_JOINTS = {
   hip: { x: 0.09, y: 0.22 },
   /** Distance from the shoulder to the centre of the hand, along the arm. */
   armLength: 0.22,
-  /** Where a carried item's bottom centre sits. */
-  carry: [0, 0.5, 0.34],
+  /** Where a carried item's bottom centre sits (the rig scales the item by DIMENSIONS.carryScale, not this bone). */
+  carry: [0, 0.5, 0.46],
   /** Height of the eye line: the eyes mesh scales about it when blinking. */
   eyes: 0.88,
 } as const;
@@ -135,7 +139,7 @@ export function torsoParts(chefId: ChefId): PartSpec[] {
 }
 
 /** Hair colour: every chef has the same dark-brown bob under the hat. */
-export const HAIR_COLOR = darken(PALETTE.woodDark, 0.35);
+export const HAIR_COLOR = darken(PALETTE.woodDark, 0.15);
 
 /** Paint over the top of the head, e.g. a bandana covering the crown, from `fromY` (floor space) up. */
 export interface CrownPaint {
@@ -301,8 +305,35 @@ export function ringGeometry(color: ColorValue): BufferGeometry {
 
 export type ChefTool = "knife" | "ladle" | "brush";
 
-/** Tools in hand space (origin at the centre of the fist); each handle runs along +z, perpendicular to the arm. */
-export function toolParts(tool: ChefTool): PartSpec[] {
+/** Tools are 1.4 times their modelled size, so they read at game scale. */
+export const TOOL_SCALE = 1.4;
+
+/**
+ * Each tool's long axis in hand space: down the fist (-y), tilted 20 degrees towards +z. When the arm pitches forward
+ * (negative rotation.x) the tool points ahead and down: a knife's edge and a ladle's bowl face down.
+ */
+export const TOOL_DIRECTION: Vec3 = [
+  0,
+  -Math.cos((20 * Math.PI) / 180),
+  Math.sin((20 * Math.PI) / 180),
+];
+
+/** A tool in hand space (origin at the centre of the fist), scaled and laid along TOOL_DIRECTION. */
+export function toolGeometry(tool: ChefTool): BufferGeometry {
+  const g = bakeParts(toolParts(tool));
+  // The parts are modelled with the handle along +z and the working side down (-y); turning +z onto
+  // TOOL_DIRECTION is a rotation of 70 degrees about x, which turns the working side backwards-down.
+  const tilt = Math.atan2(-TOOL_DIRECTION[1], TOOL_DIRECTION[2]);
+  g.applyMatrix4(
+    new Matrix4()
+      .makeRotationX(tilt)
+      .multiply(new Matrix4().makeScale(TOOL_SCALE, TOOL_SCALE, TOOL_SCALE)),
+  );
+  return g;
+}
+
+/** Tools as modelled, before scaling and laying: the handle along +z from the fist, the working side down (-y). */
+function toolParts(tool: ChefTool): PartSpec[] {
   switch (tool) {
     case "knife":
       return [

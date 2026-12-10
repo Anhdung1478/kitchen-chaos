@@ -101,7 +101,7 @@ function mouth(): PartSpec {
   };
 }
 
-/** A big "U" smile that follows the curve of the head. */
+/** A big, wide "U" smile (0.65 as deep as it is wide) that follows the curve of the head. */
 function bigSmile(): PartSpec[] {
   const radius = 0.07;
   const tube = 0.015;
@@ -109,7 +109,9 @@ function bigSmile(): PartSpec[] {
   const points: Vec3[] = [];
   for (let i = 0; i <= 10; i += 1) {
     const angle = Math.PI * (i / 10);
-    points.push(onHead(radius * Math.cos(angle), top - radius * Math.sin(angle), 0.006).position);
+    points.push(
+      onHead(radius * Math.cos(angle), top - 0.65 * radius * Math.sin(angle), 0.006).position,
+    );
   }
   const first = points[0] as Vec3;
   const last = points[points.length - 1] as Vec3;

@@ -3,7 +3,7 @@ import type { PartSpec } from "../geometry";
 import type { ChefId } from "../keys";
 import { CHEF_STYLES } from "../style/palette";
 import type { Vec3 } from "../types";
-import type { CrownPaint } from "./parts";
+import { HAIR_COLOR, lighten, type CrownPaint } from "./parts";
 
 /** Every hat's top stays at or below this height (floor space). */
 export const HAT_MAX_Y = 1.38;
@@ -103,7 +103,9 @@ function basil(color: number): PartSpec[] {
   ];
 }
 
-function blueberry(color: number): PartSpec[] {
+function blueberry(crown: number): PartSpec[] {
+  // The band, knot and tails are lighter than the crown, so the knot and tails read against it from above.
+  const color = lighten(crown, 0.35);
   const tail = (side: 1 | -1): PartSpec => ({
     shape: {
       kind: "extrude",
@@ -172,7 +174,7 @@ function taro(color: number, leaf: number): PartSpec[] {
       puff(0.1, [0.05 * Math.sin(deg * DEG), 1.26, 0.05 * Math.cos(deg * DEG)], color),
     ),
     {
-      shape: { kind: "extrude", outline: almond(0.14, 0.07), depth: 0.01 },
+      shape: { kind: "extrude", outline: almond(0.14 * 1.3, 0.07 * 1.3), depth: 0.01 },
       color: leaf,
       // Up, leaning 30 degrees out towards the front-left (+z, +x).
       rotation: eulerOf(ry(45 * DEG), rx(30 * DEG)),
@@ -191,6 +193,12 @@ function peach(color: number): PartSpec[] {
   });
   return [
     band(0.25, 0.035, 0.95, color),
+    // A hair bun on top, so the band does not read as a pot rim from above.
+    {
+      shape: { kind: "sphere", radius: 0.08, widthSegments: 12, heightSegments: 8 },
+      color: HAIR_COLOR,
+      position: [0, 1.105, -0.035],
+    },
     lobe(0.055),
     lobe(-0.055),
     puff(0.028, [-0.28, 0.968, 0], color),
