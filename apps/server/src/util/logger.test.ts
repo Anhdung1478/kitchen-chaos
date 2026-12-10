@@ -72,6 +72,40 @@ describe("createConsoleLogger", () => {
     });
   });
 
+  it("detects a cycle that runs through a field of an Error", () => {
+    const { logger, last } = capture(false);
+    const holder: Record<string, unknown> = { id: 1 };
+    const err = new Error("boom");
+    Object.defineProperty(err, "message", { value: { holder } });
+    holder.err = err;
+    logger.error("through", { holder });
+    expect(last()).toMatchObject({
+      msg: "through",
+      holder: { id: 1, err: { name: "Error", message: { holder: "[Circular]" } } },
+    });
+  });
+
+  it("detects a cycle that leads back to the Error itself", () => {
+    const { logger, last } = capture(false);
+    const err = new Error("boom");
+    Object.defineProperty(err, "message", { value: { err } });
+    logger.error("self", { err });
+    expect(last()).toMatchObject({
+      msg: "self",
+      err: { name: "Error", message: { err: "[Circular]" } },
+    });
+  });
+
+  it("logs the same Error twice in full when there is no cycle", () => {
+    const { logger, last } = capture(false);
+    const err = new Error("again");
+    logger.error("twice", { a: err, b: { err } });
+    expect(last()).toMatchObject({
+      a: { name: "Error", message: "again" },
+      b: { err: { name: "Error", message: "again" } },
+    });
+  });
+
   it("does not throw on a BigInt value", () => {
     const { logger, last } = capture(true);
     expect(() => logger.info("big", { n: 10n })).not.toThrow();

@@ -28,19 +28,25 @@ function makeReplacer(
 ): (this: unknown, key: string, value: unknown) => unknown {
   // The objects from the root down to the one being serialised.
   const ancestors: object[] = [];
+  // The plain object that stands in for each serialised Error, mapped to that Error.
+  const replaced = new WeakMap<object, Error>();
   return function (this: unknown, _key, value) {
     if (typeof value === "bigint") return value.toString();
     if (typeof value !== "object" || value === null) return value;
+    // `this` is the object holding this value: leave the finished branches behind it.
+    while (ancestors.length > 0 && ancestors[ancestors.length - 1] !== this) ancestors.pop();
+    if (ancestors.some((a) => a === value || replaced.get(a) === value)) return "[Circular]";
     if (value instanceof Error) {
-      return {
+      const replacement = {
         name: value.name,
         message: value.message,
         ...(includeStack && value.stack !== undefined ? { stack: value.stack } : {}),
       };
+      // Its fields are serialised next, with `this` set to the replacement: it is their ancestor.
+      replaced.set(replacement, value);
+      ancestors.push(replacement);
+      return replacement;
     }
-    // `this` is the object holding this value: leave the finished branches behind it.
-    while (ancestors.length > 0 && ancestors[ancestors.length - 1] !== this) ancestors.pop();
-    if (ancestors.includes(value)) return "[Circular]";
     ancestors.push(value);
     return value;
   };

@@ -159,6 +159,18 @@ describe("createErrorHandler", () => {
     expect(entries).toHaveLength(1);
   });
 
+  it.each([404.5, Number.NaN, Number.POSITIVE_INFINITY, 399, 600, "400"])(
+    "answers a library error whose status is %s with 500 internal_error",
+    async (status) => {
+      const { logger, entries } = recordingLogger();
+      const odd = Object.assign(new Error("x"), { expose: true, status });
+      const res = await request(appThrowing(odd, logger)).post("/boom");
+      expect(res.status).toBe(500);
+      expect(res.body.error.code).toBe("internal_error");
+      expect(entries).toHaveLength(1);
+    },
+  );
+
   it("notFound answers 404 not_found", async () => {
     const { logger } = recordingLogger();
     const res = await request(appThrowing(new Error("unused"), logger)).get("/api/nope");

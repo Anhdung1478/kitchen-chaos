@@ -94,7 +94,11 @@ function asBodyParserFailure(error: unknown): BodyParserFailure | undefined {
   if (typeof type !== "string" && expose !== true) return undefined;
   return {
     type: typeof type === "string" ? type : undefined,
-    status: typeof status === "number" ? status : undefined,
+    // Only a real HTTP error status: anything else would make `res.status` throw.
+    status:
+      typeof status === "number" && Number.isInteger(status) && status >= 400 && status <= 599
+        ? status
+        : undefined,
   };
 }
 

@@ -2,9 +2,47 @@ import { describe, expect, it } from "vitest";
 import { SlidingWindowLimiter } from "./auth/rateLimiter";
 import { startServer } from "./bootstrap";
 import { LIMITS } from "./config/limits";
-import { systemClock } from "./time/clock";
+import { systemClock, type Clock, type TimerHandle } from "./time/clock";
 import { ManualClock } from "./time/manualClock";
 import { createUnitTestDeps } from "./testing/deps";
+
+/**
+ * Wraps a real clock and counts the intervals and timeouts it has running: started and not yet
+ * cleared (or, for a timeout, not yet fired). Unlike the process's active resources, this sees only
+ * the timers started through this clock.
+ */
+function spyClock(inner: Clock): { clock: Clock; live: () => number; unmatchedClears: number } {
+  const running = new Set<number>();
+  const spy = { clock: inner, live: () => running.size, unmatchedClears: 0 };
+  const clear = (handle: TimerHandle): void => {
+    if (!running.delete(handle.id)) spy.unmatchedClears += 1;
+  };
+  spy.clock = {
+    now: () => inner.now(),
+    setInterval(fn, ms) {
+      const handle = inner.setInterval(fn, ms);
+      running.add(handle.id);
+      return handle;
+    },
+    clearInterval(handle) {
+      clear(handle);
+      inner.clearInterval(handle);
+    },
+    setTimeout(fn, ms) {
+      const handle = inner.setTimeout(() => {
+        running.delete(handle.id);
+        fn();
+      }, ms);
+      running.add(handle.id);
+      return handle;
+    },
+    clearTimeout(handle) {
+      clear(handle);
+      inner.clearTimeout(handle);
+    },
+  };
+  return spy;
+}
 
 describe("the limiter prune job", () => {
   it("prunes every registered limiter on the prune interval", async () => {
@@ -47,15 +85,12 @@ describe("the limiter prune job", () => {
   });
 
   it("leaves no real timer behind with the system clock", async () => {
-    const timers = (): number =>
-      process.getActiveResourcesInfo().filter((name) => name === "Timeout").length;
-    const before = timers();
-    const server = await startServer({ ...createUnitTestDeps(), clock: systemClock }, { port: 0 });
-    const during = timers();
+    const spy = spyClock(systemClock);
+    const server = await startServer({ ...createUnitTestDeps(), clock: spy.clock }, { port: 0 });
+    expect(spy.live()).toBe(2); // the limiter prune job and the session purge job
     await server.close();
-    const after = timers();
-    expect(during).toBe(before + 2); // the limiter prune job and the session purge job
-    expect(after).toBe(before);
+    expect(spy.live()).toBe(0);
+    expect(spy.unmatchedClears).toBe(0);
   });
 
   it("does not leave the job running when the port is taken", async () => {
