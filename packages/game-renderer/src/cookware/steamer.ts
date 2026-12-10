@@ -1,15 +1,18 @@
 import type { BufferGeometry, Object3D } from "three";
-import { bakeParts, transformed, type PartSpec } from "../geometry.js";
+import { Mesh } from "three";
+import { bakeParts, type PartSpec } from "../geometry.js";
 import type { RendererKit } from "../kit.js";
 import type { ModelContext } from "../registry.js";
 import { FOOD, PALETTE } from "../style/palette.js";
 import { combine, lighten, modelMesh, paintedLathe } from "./common.js";
+import { markDynamic } from "../meta.js";
 import { createLiquidMesh, type LiquidShape } from "./liquid.js";
 
 export const STEAMER_ANCHORS = {
+  // The brief had (+-0.08, 0.03, 0.02); both moved right so the opened lid (which covers x < -0.06) leaves them in view.
   contents: [
-    [0.08, 0.03, 0.02],
-    [-0.08, 0.03, 0.02],
+    [0.12, 0.03, 0],
+    [0, 0.03, 0],
   ],
   contentScale: 0.65,
   fx: [0.1, 0.22, 0],
@@ -24,8 +27,12 @@ export const STEAMER_LIQUID: LiquidShape = {
   waterOnly: true,
 };
 
-/** The lid is hinged at the left rim and propped open on its right edge, so the contents stay in view. */
-const LID = { hingeX: -0.26, rimY: 0.162, lift: (22 * Math.PI) / 180, overhang: 0.2 } as const;
+const RIM_Y = 0.162;
+/**
+ * Open: the lid leans from the left rim down to the counter, 35 degrees, its left edge 0.275 past the rim; it covers
+ * nothing right of x = -0.059. Closed: centred on the basket, flat.
+ */
+const LID_OPEN = { hingeX: -0.26, lift: (35 * Math.PI) / 180, overhang: 0.275 } as const;
 const SLAT_XS = [-0.17, -0.085, 0, 0.085, 0.17] as const;
 
 /** Bamboo basket with weave bands, a slatted floor and a lid leaning ajar. */
@@ -67,16 +74,22 @@ export function steamerGeometry(kit: RendererKit): BufferGeometry {
       }),
     ]);
 
-    // The lid is baked around its own centre, moved so its left edge hangs `overhang` past the hinge, then tilted.
-    const lidCentre = 0.26 - LID.overhang;
-    const lid = combine([
+    return combine([basket, fittings]);
+  });
+}
+
+/** The lid, baked about its own centre with its bottom plane at y 0. */
+export function steamerLidGeometry(kit: RendererKit): BufferGeometry {
+  return kit.geometries.get("cookware:steamer-lid", () => {
+    const colour = lighten(FOOD.rice.raw, 0.1);
+    return combine([
       paintedLathe(
         [
-          { r: 0, y: 0, color: lighten(bamboo, 0.1) },
-          { r: 0.26, y: 0, color: lighten(bamboo, 0.1) },
-          { r: 0.25, y: 0.02, color: lighten(bamboo, 0.1) },
-          { r: 0.12, y: 0.07, color: lighten(bamboo, 0.1) },
-          { r: 0, y: 0.08, color: lighten(bamboo, 0.1) },
+          { r: 0, y: 0, color: colour },
+          { r: 0.26, y: 0, color: colour },
+          { r: 0.25, y: 0.02, color: colour },
+          { r: 0.12, y: 0.07, color: colour },
+          { r: 0, y: 0.08, color: colour },
         ],
         24,
       ),
@@ -95,14 +108,25 @@ export function steamerGeometry(kit: RendererKit): BufferGeometry {
         },
       ]),
     ]);
-    lid.translate(lidCentre, 0, 0);
-    const placedLid = transformed(lid, {
-      position: [LID.hingeX, LID.rimY, 0],
-      rotation: [0, 0, LID.lift],
-    });
-    lid.dispose();
-    return combine([basket, fittings, placedLid]);
   });
+}
+
+/** Closes the lid over the basket (hiding the contents) or leans it aside again. A no-op on models without a lid. */
+export function setSteamerLid(steamer: Object3D, open: boolean): void {
+  const lid = steamer.getObjectByName("lid");
+  if (!lid) return;
+  if (!open) {
+    lid.position.set(0, RIM_Y, 0);
+    lid.rotation.set(0, 0, 0);
+    return;
+  }
+  const along = 0.26 - LID_OPEN.overhang;
+  lid.position.set(
+    LID_OPEN.hingeX + along * Math.cos(LID_OPEN.lift),
+    RIM_Y + along * Math.sin(LID_OPEN.lift),
+    0,
+  );
+  lid.rotation.set(0, 0, LID_OPEN.lift);
 }
 
 export function createSteamer(ctx: ModelContext): Object3D {
@@ -110,8 +134,15 @@ export function createSteamer(ctx: ModelContext): Object3D {
   const body = modelMesh(ctx, steamerGeometry(kit), kit.materials.matte, {
     family: "cookware",
     anchors: STEAMER_ANCHORS,
-    footprint: [0.445, 0.27],
+    footprint: [0.49, 0.27],
   });
   body.add(createLiquidMesh(kit, "steamer", STEAMER_LIQUID));
+  const lid = new Mesh(steamerLidGeometry(kit), kit.materials.matte);
+  lid.name = "lid";
+  lid.castShadow = true;
+  lid.receiveShadow = true;
+  markDynamic(lid);
+  body.add(lid);
+  setSteamerLid(body, true);
   return body;
 }

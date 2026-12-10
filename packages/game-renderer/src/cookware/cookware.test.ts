@@ -1,4 +1,4 @@
-import { Box3, InstancedMesh, Mesh, Triangle, Vector3, type Object3D } from "three";
+import { Box3, Color, InstancedMesh, Mesh, Triangle, Vector3, type Object3D } from "three";
 import { afterEach, describe, expect, it } from "vitest";
 import { ALL_MODEL_KEYS, type ModelKey } from "../keys";
 import { createRendererKit, type RendererKit } from "../kit";
@@ -12,6 +12,8 @@ import {
   expectWithinBudget,
   measure,
 } from "../testing/model-assertions";
+import { triangleCount } from "../geometry";
+import { setSteamerLid } from "./steamer";
 import { createStackMesh, plateGeometry, bowlGeometry, setStackCounts } from "./stacks";
 
 const kits: RendererKit[] = [];
@@ -206,8 +208,6 @@ describe("stacks", () => {
     const clean = createStackMesh(k, "plate", false, 10, 0.03);
     expect(dirty.name).toBe("stack-plate");
     expect(createStackMesh(k, "bowl", true, 8, 0.06).name).toBe("stack-bowl");
-    const m = new (dirty.instanceMatrix.array.constructor as new (n: number) => Float32Array)(0);
-    expect(m.length).toBe(0);
     const again = createStackMesh(k, "plate", true, 10, 0.03);
     expect(Array.from(again.instanceMatrix.array)).toEqual(Array.from(dirty.instanceMatrix.array));
     const e = dirty.instanceMatrix.array;
@@ -216,7 +216,7 @@ describe("stacks", () => {
       expect(Math.abs(e[i * 16 + 14] ?? 9)).toBeLessThanOrEqual(0.015);
       expect(e[i * 16 + 13]).toBeCloseTo(i * 0.03, 6);
       // m[0] is cos(yaw): at most 0.3 rad of jitter
-      expect(e[i * 16] ?? 0).toBeGreaterThanOrEqual(Math.cos(0.3) - 1e-6);
+      expect(e[i * 16] ?? 0).toBeGreaterThanOrEqual(Math.cos(0.3) * 0.996 - 1e-6);
     }
     expect(
       Array.from(clean.instanceMatrix.array)
@@ -232,5 +232,210 @@ describe("registration", () => {
     const keys = ALL_MODEL_KEYS.filter((key) => /^(cookware|container|item):/.test(key));
     expect(keys).toHaveLength(9);
     for (const key of keys) expect(k.registry.isBlockout(key)).toBe(false);
+  });
+});
+
+const BRIEF_ANCHORS: Record<string, Record<string, unknown>> = {
+  "cookware:pot": {
+    contents: [
+      [0.08, 0.2, 0.08],
+      [-0.08, 0.2, 0.08],
+      [0.08, 0.2, -0.08],
+      [-0.08, 0.2, -0.08],
+    ],
+    contentScale: 0.55,
+    liquidRadius: 0.25,
+    liquidY: 0.2,
+    fx: [0, 0.3, 0],
+    ring: [0, 0.75, 0],
+  },
+  "cookware:pan": {
+    contents: [[-0.12, 0.03, 0]],
+    contentScale: 0.75,
+    liquidRadius: 0.25,
+    liquidY: 0.022,
+    fx: [-0.12, 0.1, 0],
+    ring: [-0.12, 0.6, 0],
+  },
+  // Contents moved right of the brief's (+-0.08, 0.03, 0.02) so the opened lid does not cover them.
+  "cookware:steamer": {
+    contents: [
+      [0.12, 0.03, 0],
+      [0, 0.03, 0],
+    ],
+    contentScale: 0.65,
+    fx: [0.1, 0.22, 0],
+    ring: [0, 0.75, 0],
+  },
+  "container:plate": {
+    contents: [
+      [0, 0.025, 0],
+      [0.12, 0.025, 0],
+      [-0.12, 0.025, 0],
+      [0, 0.025, 0.12],
+      [0, 0.025, -0.12],
+    ],
+    contentScale: 0.6,
+    liquidRadius: 0.2,
+    liquidY: 0.026,
+  },
+  "container:bowl": {
+    contents: [
+      [0, 0.1, 0],
+      [0.1, 0.13, 0],
+      [-0.05, 0.13, 0.087],
+      [-0.05, 0.13, -0.087],
+    ],
+    contentScale: 0.55,
+    liquidRadius: 0.22,
+    liquidY: 0.12,
+  },
+};
+
+describe("anchor values", () => {
+  it.each(Object.entries(BRIEF_ANCHORS))("%s keeps the specified anchors", (key, expected) => {
+    const k = kit();
+    expect(getModelMeta(k.registry.createSync(key))?.anchors).toEqual(expected);
+    if (key !== "container:plate" && key !== "container:bowl") return;
+    expect(getModelMeta(k.registry.createSync(`${key}:dirty`))?.anchors).toEqual(expected);
+  });
+  it("the extinguisher's fx is its nozzle tip, in front of and below the valve", () => {
+    const k = kit();
+    const fx = getModelMeta(k.registry.createSync("item:extinguisher"))?.anchors.fx;
+    expect(fx?.[2]).toBeGreaterThan(0.12);
+    expect(fx?.[1]).toBeLessThan(0.3);
+  });
+});
+
+describe("liquid discs", () => {
+  const RIM: Record<string, number> = {
+    "cookware:pot": 0.27,
+    "cookware:pan": 0.075,
+    "cookware:steamer": 0.16,
+  };
+  it.each(Object.entries(RIM))(
+    "%s: the disc sits at liquidY (one constant) and below the rim",
+    (key, rim) => {
+      const k = kit();
+      const model = k.registry.createSync(key);
+      const disc = model.getObjectByName("liquid") as Mesh;
+      const liquidY = getModelMeta(model)?.anchors.liquidY;
+      if (liquidY !== undefined) expect(disc.position.y).toBe(liquidY);
+      const top = disc.position.y + (disc.geometry.boundingBox?.max.y ?? 0);
+      expect(top).toBeLessThan(rim);
+      expect(disc.position.y).toBeGreaterThan(0);
+    },
+  );
+});
+
+describe("steamer lid", () => {
+  const lidBox = (model: Object3D): Box3 => {
+    model.updateWorldMatrix(true, true);
+    return new Box3().setFromObject(model.getObjectByName("lid") as Object3D, true);
+  };
+
+  it("is a named child and leans aside by default, leaving both contents in view and the model low", () => {
+    const k = kit();
+    const model = k.registry.createSync("cookware:steamer");
+    expect(model.getObjectByName("lid")).toBeDefined();
+    expect(lidBox(model).max.x).toBeLessThanOrEqual(-0.04);
+    const { box } = measure(model);
+    expect(box.max.y).toBeLessThanOrEqual(0.35);
+    expect(box.min.y).toBeGreaterThanOrEqual(-0.005);
+    for (const [x] of getModelMeta(model)?.anchors.contents ?? []) expect(x).toBeGreaterThan(-0.04);
+  });
+
+  it("closes over the basket, hiding the contents, and reopens to the same pose", () => {
+    const k = kit();
+    const model = k.registry.createSync("cookware:steamer");
+    const open = lidBox(model).clone();
+    setSteamerLid(model, false);
+    const closed = lidBox(model);
+    expect((closed.min.x + closed.max.x) / 2).toBeCloseTo(0, 6);
+    for (const [x, , z] of getModelMeta(model)?.anchors.contents ?? []) {
+      expect(x).toBeGreaterThan(closed.min.x);
+      expect(x).toBeLessThan(closed.max.x);
+      expect(z).toBeGreaterThan(closed.min.z);
+      expect(z).toBeLessThan(closed.max.z);
+    }
+    setSteamerLid(model, false);
+    expect(lidBox(model).max.x).toBeCloseTo(closed.max.x, 9);
+    setSteamerLid(model, true);
+    expect(lidBox(model).max.x).toBeCloseTo(open.max.x, 9);
+    expect(measure(model).box.max.y).toBeLessThanOrEqual(0.35);
+  });
+
+  it("moves one instance only and is a no-op on other models", () => {
+    const k = kit();
+    const a = k.registry.createSync("cookware:steamer");
+    const b = k.registry.createSync("cookware:steamer");
+    setSteamerLid(a, false);
+    expect(lidBox(b).max.x).toBeLessThanOrEqual(-0.04);
+    expect(() => setSteamerLid(k.registry.createSync("cookware:pot"), false)).not.toThrow();
+  });
+});
+
+describe("stack cost and look", () => {
+  const stackTris = (kind: "plate" | "bowl", dirty: boolean, n: number): number => {
+    const k = kit();
+    const mesh = createStackMesh(
+      k,
+      kind,
+      dirty,
+      kind === "plate" ? 10 : 8,
+      kind === "plate" ? 0.03 : 0.06,
+    );
+    setStackCounts(mesh, { plates: n, bowls: n });
+    return triangleCount(mesh);
+  };
+
+  it("10 clean plates and 8 clean bowls stay under 1800 triangles", () => {
+    expect(stackTris("plate", false, 10)).toBeLessThanOrEqual(1800);
+    expect(stackTris("bowl", false, 8)).toBeLessThanOrEqual(1800);
+  });
+
+  it("the full dirty stack (10 plates and 8 bowls) stays under 3500", () => {
+    const k = kit();
+    const stack = k.registry.createSync("item:dirty-stack");
+    setStackCounts(stack, { plates: 10, bowls: 8 });
+    expect(triangleCount(stack)).toBeLessThanOrEqual(3500);
+  });
+
+  it("keeps the silhouette height of a stack of full pieces", () => {
+    const k = kit();
+    for (const [kind, step, top] of [
+      ["plate", 0.03, 0.055],
+      ["bowl", 0.06, 0.18],
+    ] as const) {
+      for (const dirty of [false, true]) {
+        for (const n of [1, 2, 3, kind === "plate" ? 10 : 8]) {
+          const mesh = createStackMesh(k, kind, dirty, kind === "plate" ? 10 : 8, step);
+          setStackCounts(mesh, { plates: n, bowls: n });
+          expect(measure(mesh).box.max.y).toBeCloseTo((n - 1) * step + top, 3);
+        }
+      }
+    }
+  });
+
+  it("draws one full piece on top of rim-only pieces, tints alternate pieces, and 0 draws nothing", () => {
+    const k = kit();
+    const mesh = createStackMesh(k, "plate", false, 10, 0.03);
+    setStackCounts(mesh, { plates: 4, bowls: 0 });
+    const top = mesh.getObjectByName("stack-plate-top") as InstancedMesh;
+    expect(top.geometry).toBe(plateGeometry(k, false));
+    expect(mesh.geometry).toBe(k.geometries.peek("container:plate:rim"));
+    expect(top.count).toBe(1);
+    const tint = new Color();
+    mesh.getColorAt(0, tint);
+    const even = tint.r;
+    mesh.getColorAt(1, tint);
+    expect(tint.r).toBeCloseTo(even * 0.85, 6);
+    expect(top.getMatrixAt).toBeDefined();
+    setStackCounts(mesh, { plates: 1, bowls: 0 });
+    expect(mesh.geometry).toBe(plateGeometry(k, false));
+    expect(top.count).toBe(0);
+    setStackCounts(mesh, { plates: 0, bowls: 0 });
+    expect(mesh.visible).toBe(false);
+    expect(triangleCount(mesh)).toBe(0);
   });
 });

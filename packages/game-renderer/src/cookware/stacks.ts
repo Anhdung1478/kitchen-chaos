@@ -1,17 +1,31 @@
-import { InstancedMesh, Matrix4, Quaternion, Vector3, type Object3D } from "three";
+import {
+  Color,
+  InstancedMesh,
+  Matrix4,
+  Quaternion,
+  Vector3,
+  type BufferGeometry,
+  type Object3D,
+} from "three";
 import { createPrng } from "../geometry.js";
 import type { RendererKit } from "../kit.js";
 import { markDynamic } from "../meta.js";
-import { bowlGeometry, plateGeometry } from "./containers.js";
+import { bowlGeometry, bowlRimGeometry, plateGeometry, plateRimGeometry } from "./containers.js";
 
 export { bowlGeometry, plateGeometry } from "./containers.js";
 
 const Y_AXIS = new Vector3(0, 1, 0);
 const YAW_JITTER = 0.3;
 const OFFSET_JITTER = 0.015;
+/** Every other piece is a little darker so the rims read as separate pieces. */
+const ODD_TINT = new Color(0.85, 0.85, 0.85);
+const EVEN_TINT = new Color(1, 1, 1);
+/** The rim-only pieces are a hair narrower, so the top one hides inside the full piece drawn over it. */
+const RIM_SHRINK = 0.996;
 
 interface StackInfo {
   readonly step: number;
+  readonly dirty: boolean;
 }
 
 function stackInfo(mesh: Object3D): StackInfo | null {
@@ -20,18 +34,74 @@ function stackInfo(mesh: Object3D): StackInfo | null {
     typeof info === "object" &&
     info !== null &&
     "step" in info &&
-    typeof info.step === "number"
+    typeof info.step === "number" &&
+    "dirty" in info &&
+    typeof info.dirty === "boolean"
   ) {
-    return { step: info.step };
+    return { step: info.step, dirty: info.dirty };
   }
   return null;
 }
 
+/** Piece `index` of a stack: its height, and for a dirty stack a deterministic yaw and offset. */
+function pieceMatrix(index: number, step: number, dirty: boolean, shrink: number): Matrix4 {
+  let yaw = 0;
+  let dx = 0;
+  let dz = 0;
+  if (dirty) {
+    const next = createPrng(index);
+    yaw = (next() * 2 - 1) * YAW_JITTER;
+    dx = (next() * 2 - 1) * OFFSET_JITTER;
+    dz = (next() * 2 - 1) * OFFSET_JITTER;
+  }
+  return new Matrix4().compose(
+    new Vector3(dx, index * step, dz),
+    new Quaternion().setFromAxisAngle(Y_AXIS, yaw),
+    new Vector3(shrink, 1, shrink),
+  );
+}
+
+/** Which rim-only geometry goes with a full geometry; found through the geometry so clones need no extra state. */
+const RIM_OF = new WeakMap<BufferGeometry, BufferGeometry>();
+
+const tintOf = (index: number): Color => (index % 2 === 1 ? ODD_TINT : EVEN_TINT);
+
+function topOf(stack: InstancedMesh): InstancedMesh | null {
+  const top = stack.children.find((child) => child instanceof InstancedMesh);
+  return top instanceof InstancedMesh ? top : null;
+}
+
+/** Sets how many pieces are drawn: the rim-only pieces below, one full piece on top. */
+function showCount(stack: InstancedMesh, wanted: number): void {
+  const info = stackInfo(stack);
+  const count = Math.max(
+    0,
+    Math.min(Math.floor(Number.isFinite(wanted) ? wanted : 0), stack.instanceMatrix.count),
+  );
+  stack.count = count;
+  stack.visible = count > 0;
+  const top = topOf(stack);
+  if (!top || !info) return;
+  // With one piece the stack mesh itself draws it in full and the top mesh rests; otherwise the stack mesh draws
+  // rims and the top mesh draws the full top piece.
+  const rim = RIM_OF.get(top.geometry);
+  if (rim) stack.geometry = count === 1 ? top.geometry : rim;
+  top.visible = count > 1;
+  top.count = count > 1 ? 1 : 0;
+  if (count < 2) return;
+  top.setMatrixAt(0, pieceMatrix(count - 1, info.step, info.dirty, 1));
+  top.setColorAt(0, tintOf(count - 1));
+  top.instanceMatrix.needsUpdate = true;
+  if (top.instanceColor) top.instanceColor.needsUpdate = true;
+}
+
 /**
  * An instanced stack of `capacity` plates or bowls, `step` apart in y from the mesh's own origin (the caller positions
- * the mesh at the bottom of the stack), named "stack-plate" or "stack-bowl" and marked dynamic. Every instance is drawn:
- * lower `count` to show fewer. A dirty stack is messy: each index gets a deterministic yaw (±0.3 rad) and an xz offset
- * (±0.015) from createPrng(index); a clean stack is neat.
+ * the mesh at the bottom of the stack), named "stack-plate" or "stack-bowl" and marked dynamic. `count` is the number of
+ * pieces. The pieces below the top one use a rim-only geometry (they are covered by the piece above); the top one is a
+ * full-geometry child mesh ("stack-plate-top"), kept in step by setStackCounts. Every instance is drawn at first:
+ * lower the count with setStackCounts. A dirty stack is messy: each index gets a deterministic yaw (±0.3 rad) and an
+ * xz offset (±0.015) from createPrng(index); a clean stack is neat. Odd pieces are tinted 0.85 so rims read apart.
  */
 export function createStackMesh(
   kit: RendererKit,
@@ -40,42 +110,34 @@ export function createStackMesh(
   capacity: number,
   step: number,
 ): InstancedMesh {
-  const geometry = kind === "plate" ? plateGeometry(kit, dirty) : bowlGeometry(kit, dirty);
+  const rim: BufferGeometry =
+    kind === "plate" ? plateRimGeometry(kit, dirty) : bowlRimGeometry(kit, dirty);
+  const full: BufferGeometry =
+    kind === "plate" ? plateGeometry(kit, dirty) : bowlGeometry(kit, dirty);
   const material = dirty ? kit.materials.matte : kit.materials.glossy;
-  const mesh = new InstancedMesh(geometry, material, capacity);
+  const mesh = new InstancedMesh(rim, material, capacity);
   mesh.name = `stack-${kind}`;
-  const matrix = new Matrix4();
-  const rotation = new Quaternion();
-  const one = new Vector3(1, 1, 1);
   for (let i = 0; i < capacity; i += 1) {
-    let yaw = 0;
-    let dx = 0;
-    let dz = 0;
-    if (dirty) {
-      const next = createPrng(i);
-      yaw = (next() * 2 - 1) * YAW_JITTER;
-      dx = (next() * 2 - 1) * OFFSET_JITTER;
-      dz = (next() * 2 - 1) * OFFSET_JITTER;
-    }
-    rotation.setFromAxisAngle(Y_AXIS, yaw);
-    matrix.compose(new Vector3(dx, i * step, dz), rotation, one);
-    mesh.setMatrixAt(i, matrix);
+    mesh.setMatrixAt(i, pieceMatrix(i, step, dirty, RIM_SHRINK));
+    mesh.setColorAt(i, tintOf(i));
   }
   mesh.instanceMatrix.needsUpdate = true;
-  mesh.castShadow = true;
-  mesh.receiveShadow = true;
-  // The count changes at runtime, so the culling sphere of the full stack would be stale.
-  mesh.frustumCulled = false;
-  mesh.userData["stack"] = { step };
-  markDynamic(mesh);
+  if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+  const top = new InstancedMesh(full, material, 1);
+  top.name = `stack-${kind}-top`;
+  for (const part of [mesh, top]) {
+    part.castShadow = true;
+    part.receiveShadow = true;
+    // The count changes at runtime, so a culling sphere of the full stack would be stale.
+    part.frustumCulled = false;
+    markDynamic(part);
+  }
+  RIM_OF.set(full, rim);
+  mesh.add(top);
+  mesh.userData["stack"] = { step, dirty };
+  showCount(mesh, capacity);
   return mesh;
 }
-
-const clampCount = (mesh: InstancedMesh, wanted: number): number =>
-  Math.max(
-    0,
-    Math.min(Math.floor(Number.isFinite(wanted) ? wanted : 0), mesh.instanceMatrix.count),
-  );
 
 /**
  * Sets the visible count of the children named "stack-plate" and "stack-bowl" (capped at their capacity) and, when
@@ -87,8 +149,8 @@ export function setStackCounts(
 ): void {
   const plates = object.getObjectByName("stack-plate");
   const bowls = object.getObjectByName("stack-bowl");
-  if (plates instanceof InstancedMesh) plates.count = clampCount(plates, counts.plates);
-  if (bowls instanceof InstancedMesh) bowls.count = clampCount(bowls, counts.bowls);
+  if (plates instanceof InstancedMesh) showCount(plates, counts.plates);
+  if (bowls instanceof InstancedMesh) showCount(bowls, counts.bowls);
   if (plates instanceof InstancedMesh && bowls instanceof InstancedMesh) {
     const step = stackInfo(plates)?.step ?? 0;
     bowls.position.y = plates.position.y + plates.count * step;

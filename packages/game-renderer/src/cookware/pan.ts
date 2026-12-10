@@ -18,7 +18,7 @@ export const PAN_ANCHORS = {
   ring: [-0.12, 0.6, 0],
 } as const;
 
-export const PAN_LIQUID: LiquidShape = { radius: 0.25, height: 0.006, y: 0.022 };
+export const PAN_LIQUID: LiquidShape = { radius: 0.25, height: 0.006, y: PAN_ANCHORS.liquidY };
 
 /** Dark steel, a slightly lighter inside so a pan reads as a dish, and a wooden handle. */
 export function panGeometry(kit: RendererKit): BufferGeometry {

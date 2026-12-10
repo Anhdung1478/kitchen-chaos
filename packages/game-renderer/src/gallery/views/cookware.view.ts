@@ -8,6 +8,7 @@ import {
   type Object3D,
 } from "three";
 import { setCookwareLiquid, type LiquidKind } from "../../cookware/liquid";
+import { setSteamerLid } from "../../cookware/steamer";
 import { createStackMesh, setStackCounts } from "../../cookware/stacks";
 import { bakeParts } from "../../geometry";
 import { getModelMeta } from "../../meta";
@@ -163,35 +164,43 @@ interface StackCell {
   readonly dirty: boolean;
   readonly count: number;
 }
+function cells(kind: "plate" | "bowl", dirty: boolean, counts: readonly number[]): StackCell[] {
+  const name = `${dirty ? "dirty " : ""}${kind}s`;
+  return counts.map((count) => ({ label: `${name} ${count}`, kind, dirty, count }));
+}
 const STACK_ROWS: readonly (readonly StackCell[])[] = [
-  [1, 2, 3, 5, 10]
-    .map((count) => ({ label: `plates ${count}`, kind: "plate" as const, dirty: false, count }))
-    .concat(
-      [1, 3, 8].map((count) => ({
-        label: `bowls ${count}`,
-        kind: "bowl" as const,
-        dirty: false,
-        count,
-      })),
-    ),
-  [1, 2, 3, 10]
-    .map((count) => ({
-      label: `dirty plates ${count}`,
-      kind: "plate" as const,
-      dirty: true,
-      count,
-    }))
-    .concat(
-      [1, 4].map((count) => ({
-        label: `dirty bowls ${count}`,
-        kind: "bowl" as const,
-        dirty: true,
-        count,
-      })),
-    ),
+  [...cells("plate", false, [1, 2, 3, 5, 10]), ...cells("bowl", false, [1, 3, 8])],
+  [...cells("plate", true, [1, 2, 3, 10]), ...cells("bowl", true, [1, 4])],
 ];
 const STACK_COLUMN = 0.95;
 const STACK_ROW = 1.6;
+
+/** The steamer with its lid open and closed, two contents each, on the floor and on a counter. */
+async function buildLid(ctx: GalleryContext, content: Group): Promise<void> {
+  const top = await counterTop(ctx);
+  const cells = [
+    { label: "lid open", open: true, counter: false },
+    { label: "lid closed", open: false, counter: false },
+    { label: "lid open on counter", open: true, counter: true },
+    { label: "lid closed on counter", open: false, counter: true },
+  ];
+  for (const [i, cell] of cells.entries()) {
+    const model = await ctx.kit.registry.create("cookware:steamer", { theme: ctx.params.theme });
+    const meta = getModelMeta(model);
+    meta?.anchors.contents?.forEach(([ax, ay, az], j) => {
+      const piece = placeholder(ctx, j, meta.anchors.contentScale ?? 1);
+      piece.position.set(ax, ay, az);
+      model.add(piece);
+    });
+    setSteamerLid(model, cell.open);
+    const x = (i - 1.5) * 1.5;
+    if (cell.counter) await putOnCounter(ctx, content, model, x, 0, top);
+    else model.position.set(x, 0, 0);
+    shade(model);
+    content.add(model);
+    ctx.addLabel(cell.label, new Vector3(x, 0, 0.75), {});
+  }
+}
 
 async function buildStacks(ctx: GalleryContext, content: Group): Promise<void> {
   const columns = Math.max(...STACK_ROWS.map((row) => row.length + 2));
@@ -211,7 +220,7 @@ async function buildStacks(ctx: GalleryContext, content: Group): Promise<void> {
         cell.kind === "plate" ? 10 : 8,
         cell.kind === "plate" ? 0.03 : 0.06,
       );
-      mesh.count = cell.count;
+      setStackCounts(mesh, { plates: cell.count, bowls: cell.count });
       place(mesh, cell.label, c, r);
     });
   }
@@ -262,7 +271,8 @@ async function build(ctx: GalleryContext): Promise<Box3> {
   const content = new Group();
   ctx.scene.add(content);
   const family = ctx.params.family;
-  if (family === "container") await buildStacks(ctx, content);
+  if (ctx.params.keys?.includes("cookware:steamer")) await buildLid(ctx, content);
+  else if (family === "container") await buildStacks(ctx, content);
   else if (family === "item") await buildItems(ctx, content);
   else await buildContents(ctx, content);
   ctx.scene.updateMatrixWorld(true);
@@ -291,6 +301,9 @@ export const view: GalleryView = {
       theme: "night-market",
     }),
     preset(VIEW, "cookware-zoom", { family: "cookware", px: 200 }, { width: 2700, height: 1100 }),
+    p("steamer-lid", { keys: ["cookware:steamer"], px: 200 }),
+    p("steamer-lid-night", { keys: ["cookware:steamer"], px: 200, theme: "night-market" }),
+    preset(VIEW, "stacks-zoom", { family: "container", px: 200 }, { width: 2700, height: 1100 }),
     p("stacks", { family: "container", px: 90 }),
     p("stacks-night", { family: "container", px: 90, theme: "night-market" }),
     p("extinguisher", { family: "item", px: 100 }),

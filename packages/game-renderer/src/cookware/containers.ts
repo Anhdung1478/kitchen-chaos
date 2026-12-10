@@ -58,9 +58,7 @@ function plateClean(): BufferGeometry {
   return paintedLathe(
     [
       point(0, 0),
-      point(0.22, 0),
       point(0.26, 0.012),
-      point(0.32, 0.045),
       point(0.335, 0.05),
       point(0.32, 0.055),
       point(0.3, 0.045),
@@ -93,6 +91,38 @@ function bowlClean(): BufferGeometry {
       { r: 0, y: 0.035, color: inside },
     ],
     BOWL_SEGMENTS,
+  );
+}
+
+const RIM_SEGMENTS = 24;
+
+/**
+ * What shows of a plate once another sits on it: the outside of the rim, its tip and a strip of the inside. Pieces below
+ * the top of a stack use this; its colours match plateClean so the top piece blends in.
+ */
+function plateRim(): BufferGeometry {
+  const rim = lighten(THEMES["starter-kitchen"].accentA, 0.25);
+  return paintedLathe(
+    [
+      { r: 0.24, y: 0, color: PALETTE.white },
+      { r: 0.3, y: 0.034, color: rim },
+      { r: 0.335, y: 0.05, color: rim },
+      { r: 0.28, y: 0.035, color: PALETTE.white },
+    ],
+    RIM_SEGMENTS,
+  );
+}
+
+/** The top 0.06 of a bowl wall, the only part of a nested bowl that shows: the blue band and the lip. */
+function bowlRim(): BufferGeometry {
+  const blue = CHEF_STYLES.blueberry.uniform;
+  return paintedLathe(
+    [
+      { r: 0.2533, y: 0.13, color: blue },
+      { r: 0.2633, y: 0.16, color: blue },
+      { r: 0.27, y: 0.18, color: PALETTE.white },
+    ],
+    RIM_SEGMENTS,
   );
 }
 
@@ -135,7 +165,7 @@ const CRUMB_MIX = 0.6;
  * crumbs and a sauce smear lying on the inside floor. The noise is ranked over the vertices, so "35%" and "above 0.85"
  * mean the share of the surface, not the raw noise value (value noise rarely leaves the middle of its range).
  */
-function dirtyOf(clean: BufferGeometry, kind: ContainerId): BufferGeometry {
+function dirtyOf(clean: BufferGeometry, kind: ContainerId, withExtras = true): BufferGeometry {
   const noise = createNoise(51);
   const pos = clean.getAttribute("position");
   const raw = Array.from({ length: pos.count }, (_, i) =>
@@ -175,6 +205,7 @@ function dirtyOf(clean: BufferGeometry, kind: ContainerId): BufferGeometry {
     return [out[0] ?? 0, out[1] ?? 0, out[2] ?? 0];
   });
 
+  if (!withExtras) return stained;
   const floor = FLOOR[kind];
   const next = createPrng(52);
   const crumbParts: PartSpec[] = Array.from({ length: 4 }, () => {
@@ -234,5 +265,18 @@ export function createBowl(ctx: ModelContext, dirty: boolean): Object3D {
     bowlGeometry(kit, dirty),
     dirty ? kit.materials.matte : kit.materials.glossy,
     { family: "container", anchors: BOWL_ANCHORS, footprint: [0.27, 0.27] },
+  );
+}
+
+/** The cheap geometry for the pieces of a stack below the top one: "container:plate:rim" or "container:plate:dirty:rim". */
+export function plateRimGeometry(kit: RendererKit, dirty: boolean): BufferGeometry {
+  return kit.geometries.get(dirty ? "container:plate:dirty:rim" : "container:plate:rim", () =>
+    dirty ? dirtyOf(plateRim(), "plate", false) : plateRim(),
+  );
+}
+
+export function bowlRimGeometry(kit: RendererKit, dirty: boolean): BufferGeometry {
+  return kit.geometries.get(dirty ? "container:bowl:dirty:rim" : "container:bowl:rim", () =>
+    dirty ? dirtyOf(bowlRim(), "bowl", false) : bowlRim(),
   );
 }

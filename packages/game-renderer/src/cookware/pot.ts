@@ -23,7 +23,7 @@ export const POT_ANCHORS = {
   ring: [0, 0.75, 0],
 } as const;
 
-export const POT_LIQUID: LiquidShape = { radius: 0.255, height: 0.01, y: 0.2 };
+export const POT_LIQUID: LiquidShape = { radius: 0.255, height: 0.01, y: POT_ANCHORS.liquidY };
 
 /** Red enamel outside, cream rim and inside, an ink foot ring and two steel side handles. */
 export function potGeometry(kit: RendererKit): BufferGeometry {
