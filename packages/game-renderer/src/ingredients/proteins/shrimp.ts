@@ -3,7 +3,7 @@ import { linearRgb, recolor, type PartSpec } from "../../geometry";
 import { FOOD, PALETTE } from "../../style/palette";
 import type { Vec3 } from "../../types";
 import type { LookBuild } from "../common";
-import { centred, placeGroup } from "../produce/shared";
+import { centred, placeGroup } from "../helpers";
 
 const C = FOOD.shrimp;
 const RADIUS = 0.1;
@@ -11,7 +11,7 @@ const START = 50;
 const ARC = 260;
 const BODY_R = 0.045;
 const TAIL_R = 0.015;
-const RINGS = 96;
+const RINGS = 48;
 const rad = (deg: number): number => (deg * Math.PI) / 180;
 
 /** Centre line point at fraction f (0 head, 1 tail): a 260 degree arc in xz that sinks as the body thins. */
@@ -104,45 +104,57 @@ function layout(cooked: boolean): { parts: PartSpec[]; centre: readonly [number,
   return { parts: placed, centre: [first[0], first[2]] };
 }
 
-/** Raw (grey-pink) or cooked (orange) shrimp: a curled C with banded body, head, antennae, eyes and a two-fin tail. */
-export function shrimp(cooked: boolean): LookBuild {
-  return {
-    parts: layout(cooked).parts,
-    material: cooked ? "glossy" : "matte",
-    layer: "topping",
-    pieces: 1,
-  };
-}
-
-/**
- * Paints the body bands: one quad of the tube in every sixteen (six bands, one per sixth of the length), in `band` (raw)
- * or `cookedStripe`. Whole triangles get one colour, so the bands are crisp and thin.
- */
-export function bandShrimp(cooked: boolean): (baked: BufferGeometry) => BufferGeometry {
-  const { centre } = layout(cooked);
+/** One shrimp model: its parts and the vertex-colour step, from a single layout. */
+export function shrimpModel(cooked: boolean): {
+  build: () => LookBuild;
+  shade: (baked: BufferGeometry) => BufferGeometry;
+} {
+  const { parts, centre } = layout(cooked);
   const [br, bg, bb] = linearRgb(cooked ? C.cooked : C.raw);
+  const body = linearRgb(cooked ? C.cooked : C.raw);
+  const tailEnd = linearRgb(C.cookedTail);
   const stripe = linearRgb(cooked ? C.cookedStripe : C.band);
-  return (baked) => {
-    const pos = baked.getAttribute("position");
-    const quadOf = (triangle: number): number => {
-      let x = 0;
-      let z = 0;
-      for (let k = 0; k < 3; k += 1) {
-        x += pos.getX(triangle * 3 + k) / 3;
-        z += pos.getZ(triangle * 3 + k) / 3;
-      }
-      const degrees = (Math.atan2(z - centre[1], x - centre[0]) * 180) / Math.PI;
-      const fraction = ((((degrees - START) % 360) + 360) % 360) / ARC;
-      return Math.floor(fraction * RINGS);
-    };
-    return recolor(baked, (rgb, _p, i) => {
-      const same =
-        Math.abs(rgb[0] - br) < 1e-3 &&
-        Math.abs(rgb[1] - bg) < 1e-3 &&
-        Math.abs(rgb[2] - bb) < 1e-3;
-      if (!same) return rgb;
-      const quad = quadOf(Math.floor(i / 3));
-      return quad < RINGS && quad % 16 === 15 ? stripe : rgb;
-    });
+  /** Fraction of the length (0 head, 1 tail) for a point, by its angle round the arc centre; above 1 means off the body. */
+  const fractionAt = (x: number, z: number): number => {
+    const degrees = (Math.atan2(z - centre[1], x - centre[0]) * 180) / Math.PI;
+    return ((((degrees - START) % 360) + 360) % 360) / ARC;
+  };
+  return {
+    build: () => ({
+      parts,
+      material: cooked ? "glossy" : "matte",
+      layer: "topping",
+      pieces: 1,
+    }),
+    // Whole triangles get one colour, so the bands are crisp: one tube quad in eight (six bands, one per sixth).
+    // The cooked body also shades from `cooked` at the head towards `cookedTail`.
+    shade: (baked) => {
+      const pos = baked.getAttribute("position");
+      const quadOf = (triangle: number): number => {
+        let x = 0;
+        let z = 0;
+        for (let k = 0; k < 3; k += 1) {
+          x += pos.getX(triangle * 3 + k) / 3;
+          z += pos.getZ(triangle * 3 + k) / 3;
+        }
+        return Math.floor(fractionAt(x, z) * RINGS);
+      };
+      return recolor(baked, (rgb, [x, , z], i) => {
+        const same =
+          Math.abs(rgb[0] - br) < 1e-3 &&
+          Math.abs(rgb[1] - bg) < 1e-3 &&
+          Math.abs(rgb[2] - bb) < 1e-3;
+        if (!same) return rgb;
+        const quad = quadOf(Math.floor(i / 3));
+        if (quad < RINGS && quad % 8 === 7) return stripe;
+        if (!cooked) return rgb;
+        const t = Math.min(1, Math.max(0, fractionAt(x, z)));
+        return [
+          body[0] + (tailEnd[0] - body[0]) * t,
+          body[1] + (tailEnd[1] - body[1]) * t,
+          body[2] + (tailEnd[2] - body[2]) * t,
+        ];
+      });
+    },
   };
 }

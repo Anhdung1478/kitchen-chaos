@@ -1,8 +1,10 @@
+import { Mesh, type Object3D } from "three";
 import { describe, expect, it } from "vitest";
+import { linearRgb } from "../../geometry";
 import { createRendererKit, type RendererKit } from "../../kit";
 import { INGREDIENT_LOOKS, type IngredientId } from "../../keys";
 import { getModelMeta } from "../../meta";
-import { BUDGETS } from "../../style/proportions";
+import { FOOD } from "../../style/palette";
 import { expectIngredientFamily, measure } from "../../testing/model-assertions";
 import { registerProduce } from "../produce/register";
 import { registerProteins } from "./register";
@@ -22,7 +24,71 @@ function proteinKit(): RendererKit {
   return kit;
 }
 
+/** Tighter than BUDGETS.ingredient (1500): the largest look today is 1140 (burnt soup-bones), so growth shows up here first. */
+const TRIANGLE_CEILING = 1200;
+
 const key = (id: IngredientId, look: string): string => `ingredient:${id}:${look}`;
+
+interface Mean {
+  r: number;
+  g: number;
+  b: number;
+  lum: number;
+}
+
+function meshes(object: Object3D): Mesh[] {
+  const found: Mesh[] = [];
+  object.traverse((child) => {
+    if (child instanceof Mesh && child.name !== "smoke-wisp") found.push(child);
+  });
+  return found;
+}
+
+function meanColor(kit: RendererKit, id: IngredientId, look: string): Mean {
+  let r = 0;
+  let g = 0;
+  let b = 0;
+  let n = 0;
+  const object = kit.registry.createSync(key(id, look));
+  for (const mesh of meshes(object)) {
+    const color = mesh.geometry.getAttribute("color");
+    for (let i = 0; i < color.count; i += 1) {
+      r += color.getX(i);
+      g += color.getY(i);
+      b += color.getZ(i);
+      n += 1;
+    }
+  }
+  return { r: r / n, g: g / n, b: b / n, lum: measure(object).meanLuminance };
+}
+
+/** Whole triangles of the model whose three vertices all have this colour. */
+function trianglesOfColor(kit: RendererKit, id: IngredientId, look: string, hex: number): number {
+  const [r, g, b] = linearRgb(hex);
+  let count = 0;
+  for (const mesh of meshes(kit.registry.createSync(key(id, look)))) {
+    const color = mesh.geometry.getAttribute("color");
+    const hit = (i: number): boolean =>
+      Math.abs(color.getX(i) - r) < 1e-3 &&
+      Math.abs(color.getY(i) - g) < 1e-3 &&
+      Math.abs(color.getZ(i) - b) < 1e-3;
+    for (let t = 0; t < color.count / 3; t += 1) {
+      if (hit(t * 3) && hit(t * 3 + 1) && hit(t * 3 + 2)) count += 1;
+    }
+  }
+  return count;
+}
+
+function geometryData(kit: RendererKit, id: IngredientId, look: string): number[] {
+  const out: number[] = [];
+  for (const mesh of meshes(kit.registry.createSync(key(id, look)))) {
+    out.push(
+      ...Array.from(mesh.geometry.getAttribute("position").array),
+      ...Array.from(mesh.geometry.getAttribute("color").array),
+    );
+  }
+  return out;
+}
 
 describe("protein family", () => {
   it("registers a real model for every look the content defines", () => {
@@ -47,14 +113,176 @@ describe("protein family", () => {
     });
   }
 
-  it("keeps every look within the triangle budget", () => {
+  it("keeps every look under a ceiling tighter than the family budget", () => {
     const kit = proteinKit();
     for (const id of PROTEINS) {
       for (const look of INGREDIENT_LOOKS[id]) {
         const triangles = measure(kit.registry.createSync(key(id, look))).triangles;
-        expect(triangles, key(id, look)).toBeLessThanOrEqual(BUDGETS.ingredient.triangles ?? 0);
+        expect(triangles, key(id, look)).toBeLessThanOrEqual(TRIANGLE_CEILING);
       }
     }
+    kit.dispose();
+  });
+
+  it("centres every look on x and z", () => {
+    const kit = proteinKit();
+    for (const id of PROTEINS) {
+      for (const look of INGREDIENT_LOOKS[id]) {
+        const { box } = measure(kit.registry.createSync(key(id, look)));
+        expect(Math.abs((box.min.x + box.max.x) / 2), `${key(id, look)} x`).toBeLessThanOrEqual(
+          0.01,
+        );
+        expect(Math.abs((box.min.z + box.max.z) / 2), `${key(id, look)} z`).toBeLessThanOrEqual(
+          0.01,
+        );
+      }
+    }
+    kit.dispose();
+  });
+
+  it("declares the piece counts of the brief", () => {
+    const kit = proteinKit();
+    const counts: [IngredientId, string, number][] = [
+      ["pork", "raw", 1],
+      ["pork", "chopped", 4],
+      ["pork", "cooked", 4],
+      ["pork", "burnt", 4],
+      ["beef", "raw", 1],
+      ["beef", "chopped", 5],
+      ["beef", "burnt", 1],
+      ["chicken", "raw", 1],
+      ["chicken", "chopped", 6],
+      ["chicken", "cooked", 6],
+      ["chicken", "burnt", 6],
+      ["shrimp", "raw", 1],
+      ["shrimp", "cooked", 1],
+      ["shrimp", "burnt", 1],
+      ["egg", "raw", 1],
+      ["egg", "cooked", 2],
+      ["egg", "cooked:fry", 1],
+      ["egg", "cooked:boil", 2],
+      ["egg", "burnt", 1],
+      ["soup-bones", "raw", 1],
+      ["soup-bones", "cooked", 1],
+      ["soup-bones", "burnt", 1],
+    ];
+    for (const [id, look, pieces] of counts) {
+      expect(getModelMeta(kit.registry.createSync(key(id, look)))?.pieces, key(id, look)).toBe(
+        pieces,
+      );
+    }
+    kit.dispose();
+  });
+
+  it("keeps the height caps of the brief", () => {
+    const kit = proteinKit();
+    const caps: [IngredientId, string, number][] = [
+      ["pork", "raw", 0.12],
+      ["pork", "chopped", 0.08],
+      ["pork", "cooked", 0.08],
+      ["beef", "raw", 0.12],
+      ["beef", "chopped", 0.07],
+      ["chicken", "raw", 0.26],
+      ["shrimp", "raw", 0.12],
+      ["shrimp", "cooked", 0.12],
+      ["egg", "cooked:fry", 0.1],
+      ["egg", "cooked:boil", 0.12],
+      ["soup-bones", "raw", 0.18],
+      ["soup-bones", "cooked", 0.06],
+    ];
+    for (const [id, look, cap] of caps) {
+      const height = measure(kit.registry.createSync(key(id, look))).size.y;
+      expect(height, key(id, look)).toBeLessThanOrEqual(cap);
+    }
+    expect(measure(kit.registry.createSync(key("chicken", "raw"))).size.x).toBeGreaterThanOrEqual(
+      0.4,
+    );
+    kit.dispose();
+  });
+
+  it("uses matte for raw and chopped, glossy for cooked, liquid for the broth", () => {
+    const kit = proteinKit();
+    for (const id of PROTEINS) {
+      for (const look of INGREDIENT_LOOKS[id].filter((l) => l !== "burnt")) {
+        const wanted =
+          id === "soup-bones" && look === "cooked"
+            ? kit.materials.liquid
+            : look.startsWith("cooked")
+              ? kit.materials.glossy
+              : kit.materials.matte;
+        const materials = [...measure(kit.registry.createSync(key(id, look))).materials];
+        expect(materials, key(id, look)).toEqual([wanted]);
+      }
+    }
+    kit.dispose();
+  });
+
+  it("tells the states of every protein apart by colour", () => {
+    const kit = proteinKit();
+    const mean = (id: IngredientId, look: string): Mean => meanColor(kit, id, look);
+    for (const id of PROTEINS) {
+      const burnt = mean(id, "burnt");
+      expect(burnt.lum, `${id} burnt is dark`).toBeLessThan(0.05);
+    }
+    // pork: pink raw and chopped, deep brown cooked
+    const porkChopped = mean("pork", "chopped");
+    const porkCooked = mean("pork", "cooked");
+    expect(porkCooked.lum, "pork cooked darker than chopped").toBeLessThan(porkChopped.lum * 0.6);
+    expect(
+      porkChopped.r > porkChopped.g && porkChopped.g > porkChopped.b,
+      "pork chopped pink",
+    ).toBe(true);
+    expect(porkCooked.r > porkCooked.g && porkCooked.g > porkCooked.b, "pork cooked brown").toBe(
+      true,
+    );
+    // beef: deep red raw, red chopped
+    const beefRaw = mean("beef", "raw");
+    expect(beefRaw.r, "beef raw is red").toBeGreaterThan(beefRaw.g * 1.5);
+    expect(mean("beef", "chopped").r, "beef chopped is red").toBeGreaterThan(
+      mean("beef", "chopped").g * 2,
+    );
+    // chicken: pale raw and chopped, golden cooked
+    const chickenChopped = mean("chicken", "chopped");
+    const chickenCooked = mean("chicken", "cooked");
+    expect(chickenCooked.lum, "chicken cooked darker than chopped").toBeLessThan(
+      chickenChopped.lum * 0.75,
+    );
+    expect(chickenCooked.g / chickenCooked.r, "chicken cooked golden").toBeLessThan(0.7);
+    // shrimp: grey-pink raw, orange cooked
+    const shrimpRaw = mean("shrimp", "raw");
+    const shrimpCooked = mean("shrimp", "cooked");
+    expect(shrimpRaw.g / shrimpRaw.r, "shrimp raw grey-pink").toBeGreaterThan(0.6);
+    expect(shrimpCooked.g / shrimpCooked.r, "shrimp cooked orange").toBeLessThan(0.5);
+    // egg: cream raw, white fried, pale boiled
+    expect(mean("egg", "raw").lum, "egg raw is cream, darker than the white").toBeLessThan(
+      mean("egg", "cooked:fry").lum * 0.8,
+    );
+    expect(mean("egg", "cooked:boil").lum, "boiled egg is pale").toBeGreaterThan(0.7);
+    // soup-bones: bone-white raw, amber broth
+    const bones = mean("soup-bones", "raw");
+    const broth = mean("soup-bones", "cooked");
+    expect(broth.lum, "broth darker than bone").toBeLessThan(bones.lum * 0.7);
+    expect(broth.r > broth.g && broth.g > broth.b && broth.b / broth.r < 0.5, "broth amber").toBe(
+      true,
+    );
+    kit.dispose();
+  });
+
+  it("shows the beef rim ring and the fried egg's crisp edge", () => {
+    const kit = proteinKit();
+    expect(trianglesOfColor(kit, "beef", "raw", FOOD.beef.rim)).toBeGreaterThan(50);
+    expect(trianglesOfColor(kit, "beef", "raw", FOOD.beef.raw)).toBeGreaterThan(20);
+    expect(trianglesOfColor(kit, "beef", "chopped", FOOD.beef.sliceEdge)).toBeGreaterThan(50);
+    expect(trianglesOfColor(kit, "egg", "cooked:fry", FOOD.egg.crisp)).toBeGreaterThan(20);
+    expect(trianglesOfColor(kit, "egg", "cooked:fry", FOOD.egg.white)).toBeGreaterThan(10);
+    kit.dispose();
+  });
+
+  it("paints six body bands on the shrimp and none on the head", () => {
+    const kit = proteinKit();
+    // 6 bands x 6 sides x 2 triangles; the raw tail fins are also `band` (2 prisms x 8 triangles).
+    expect(trianglesOfColor(kit, "shrimp", "cooked", FOOD.shrimp.cookedStripe)).toBe(72);
+    expect(trianglesOfColor(kit, "shrimp", "raw", FOOD.shrimp.band)).toBe(72 + 16);
     kit.dispose();
   });
 
@@ -117,31 +345,30 @@ describe("protein family", () => {
     kit.dispose();
   });
 
-  it("builds the same shrimp in two fresh kits", () => {
-    const read = (kit: RendererKit): number[] => {
-      const object = kit.registry.createSync(key("shrimp", "cooked"));
-      let found: number[] = [];
-      object.traverse((child) => {
-        const geometry = (
-          child as { geometry?: { getAttribute(n: string): { array: ArrayLike<number> } } }
-        ).geometry;
-        if (geometry) found = Array.from(geometry.getAttribute("color").array);
-      });
-      return found;
-    };
+  it("builds the same shrimp, fried egg and broth in two fresh kits", () => {
     const [a, b] = [proteinKit(), proteinKit()];
-    expect(read(a).length).toBeGreaterThan(0);
-    expect(read(a)).toEqual(read(b));
+    for (const [id, look] of [
+      ["shrimp", "cooked"],
+      ["egg", "cooked:fry"],
+      ["soup-bones", "cooked"],
+    ] as const) {
+      const first = geometryData(a, id, look);
+      expect(first.length, key(id, look)).toBeGreaterThan(0);
+      expect(first, key(id, look)).toEqual(geometryData(b, id, look));
+    }
     a.dispose();
     b.dispose();
   });
 
-  it("writes no 0x colour literal in the protein sources", () => {
+  it("writes no colour literal and no Math.random in the protein sources", () => {
     const files = import.meta.glob("./*.ts", { query: "?raw", import: "default", eager: true });
     const sources = Object.entries(files).filter(([name]) => !name.endsWith(".test.ts"));
     expect(sources.length).toBeGreaterThanOrEqual(8);
     for (const [name, source] of sources) {
       expect(String(source), name).not.toMatch(/0x[0-9a-fA-F]{3,8}/);
+      expect(String(source), name).not.toMatch(/["'`]#[0-9a-fA-F]{3,8}\b/);
+      expect(String(source), name).not.toMatch(/rgba?\(/);
+      expect(String(source), name).not.toMatch(/Math\.random/);
     }
   });
 });

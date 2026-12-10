@@ -1,7 +1,9 @@
-import type { PartSpec } from "../../geometry";
+import type { BufferGeometry } from "three";
+import { buildShape, createPrng, deform, type PartSpec } from "../../geometry";
+import type { Vec3 } from "../../types";
 import { FOOD } from "../../style/palette";
 import { pieces, type LookBuild } from "../common";
-import { centred } from "../produce/shared";
+import { centred } from "../helpers";
 
 const C = FOOD.chicken;
 const PROFILE = [
@@ -59,27 +61,43 @@ export function chickenRaw(): LookBuild {
   return { parts: centred(parts), material: "matte", layer: "topping", pieces: 1 };
 }
 
-/** Six irregular nuggets on pile6, each with a streak plate on one side. `cooked` makes them 0.92 smaller, golden, glossy. */
+/** One lumpy chunk: an icosahedron pushed in and out by three seeded sine lobes, then scaled. */
+function chunk(seed: number): BufferGeometry {
+  const next = createPrng(seed);
+  const lobes = Array.from({ length: 3 }, () => ({
+    axis: [next() - 0.5, next() - 0.5, next() - 0.5] as Vec3,
+    phase: next() * Math.PI * 2,
+  }));
+  const squash: Vec3 = [1.2 * (0.9 + next() * 0.2), 0.8 * (0.9 + next() * 0.2), 0.9 + next() * 0.2];
+  return deform(
+    buildShape({ kind: "icosahedron", radius: 0.055, detail: 1 }),
+    ([x, y, z]): Vec3 => {
+      const length = Math.hypot(x, y, z) || 1;
+      let bump = 1;
+      for (const lobe of lobes) {
+        bump +=
+          0.16 *
+          Math.sin(
+            (14 * (x * lobe.axis[0] + y * lobe.axis[1] + z * lobe.axis[2])) / length + lobe.phase,
+          );
+      }
+      return [x * bump * squash[0], y * bump * squash[1], z * bump * squash[2]];
+    },
+  );
+}
+
+/** Six irregular chunks on pile6, paler on one side. `cooked` makes them 0.92 smaller, golden, glossy. */
 export function chickenNuggets(cooked: boolean): LookBuild {
   const scale = cooked ? 0.92 : 1;
-  const parts = pieces("pile6", () => {
-    const nugget: PartSpec[] = [
-      {
-        shape: { kind: "icosahedron", radius: 0.055, detail: 1 },
-        color: cooked ? C.cooked : C.raw,
-        position: [0, 0.044 * scale, 0],
-        scale: [1.2 * scale, 0.8 * scale, 1.0 * scale],
-      },
-    ];
-    if (!cooked) {
-      nugget.push({
-        shape: { kind: "roundedBox", size: [0.006, 0.05, 0.06], radius: 0.002 },
-        color: C.streak,
-        position: [0.064, 0.05, 0],
-      });
-    }
-    return nugget;
-  });
+  const parts = pieces("pile6", (i) => [
+    {
+      shape: { kind: "geometry", geometry: chunk(40 + i) },
+      color: cooked ? C.cooked : C.raw,
+      gradient: cooked ? undefined : ({ axis: "x", from: C.raw, to: C.streak } as const),
+      position: [0, 0.044 * scale, 0],
+      scale,
+    } satisfies PartSpec,
+  ]);
   return {
     parts: centred(parts),
     material: cooked ? "glossy" : "matte",

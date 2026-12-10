@@ -1,11 +1,11 @@
 import { burntModel, ingredientModel, registerIngredient } from "../common";
 import type { ModelRegistry } from "../../registry";
-import { shadedModel } from "../produce/shared";
-import { rimBeef, beefRaw, beefSlices } from "./beef";
+import { shadedModel } from "../helpers";
+import { beefRaw, beefSlices } from "./beef";
 import { chickenNuggets, chickenRaw } from "./chicken";
 import { crispEgg, eggBoiled, eggFried, eggRaw } from "./egg";
 import { porkRaw, porkSlices } from "./pork";
-import { bandShrimp, shrimp } from "./shrimp";
+import { shrimpModel } from "./shrimp";
 import { bonesRaw, broth } from "./soup-bones";
 
 /** Registers every look of pork, beef, chicken, shrimp, egg and soup-bones (blockouts replaced). */
@@ -17,7 +17,7 @@ export function registerProteins(registry: ModelRegistry): void {
     burnt: (ctx) => burntModel(ctx, "pork", () => porkSlices(true)),
   });
   registerIngredient(registry, "beef", {
-    raw: (ctx) => shadedModel(ctx, "beef", "raw", beefRaw, rimBeef),
+    raw: (ctx) => ingredientModel(ctx, "beef", "raw", beefRaw),
     chopped: (ctx) => ingredientModel(ctx, "beef", "chopped", beefSlices),
     burnt: (ctx) => burntModel(ctx, "beef", beefRaw),
   });
@@ -28,9 +28,15 @@ export function registerProteins(registry: ModelRegistry): void {
     burnt: (ctx) => burntModel(ctx, "chicken", () => chickenNuggets(true)),
   });
   registerIngredient(registry, "shrimp", {
-    raw: (ctx) => shadedModel(ctx, "shrimp", "raw", () => shrimp(false), bandShrimp(false)),
-    cooked: (ctx) => shadedModel(ctx, "shrimp", "cooked", () => shrimp(true), bandShrimp(true)),
-    burnt: (ctx) => burntModel(ctx, "shrimp", () => shrimp(true)),
+    raw: (ctx) => {
+      const model = shrimpModel(false);
+      return shadedModel(ctx, "shrimp", "raw", model.build, model.shade);
+    },
+    cooked: (ctx) => {
+      const model = shrimpModel(true);
+      return shadedModel(ctx, "shrimp", "cooked", model.build, model.shade);
+    },
+    burnt: (ctx) => burntModel(ctx, "shrimp", shrimpModel(true).build),
   });
   // "cooked" is the fallback look for a method without its own model: it is the boiled egg, sharing its geometry.
   const boiled = (ctx: Parameters<typeof ingredientModel>[0]): ReturnType<typeof ingredientModel> =>

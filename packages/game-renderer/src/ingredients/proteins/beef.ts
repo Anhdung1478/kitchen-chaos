@@ -1,10 +1,9 @@
-import type { BufferGeometry } from "three";
 import type { PartSpec } from "../../geometry";
 import { FOOD } from "../../style/palette";
 import type { Vec3 } from "../../types";
 import type { LookBuild } from "../common";
-import { edgeShade, ellipse } from "./edge";
-import { centred, placeGroup } from "../produce/shared";
+import { ellipse } from "./edge";
+import { centred, placeGroup } from "../helpers";
 
 const C = FOOD.beef;
 const FLAT: Vec3 = [-Math.PI / 2, 0, 0];
@@ -26,19 +25,30 @@ function wave(cx: number, cz: number, turn: number): Vec3[] {
     const side = 0.012 * Math.sin(i * 1.6);
     return [
       cx + along * Math.cos(turn) - side * Math.sin(turn),
-      0.1095,
+      0.1135,
       cz + along * Math.sin(turn) + side * Math.cos(turn),
     ];
   });
 }
 
-/** Raw steak: a deep red kidney slab (pale rim, see `rimBeef`) with four marbling lines. */
+/** The kidney outline shrunk about its middle, for the inset top plate that leaves a pale rim ring. */
+function inset(scale: number): [number, number][] {
+  return kidney().map(([x, y]) => [x * scale, y * scale]);
+}
+
+/** Raw steak: a pale-rimmed kidney slab with a deep red inset top plate and four marbling lines. */
 export function beefRaw(): LookBuild {
   const parts: PartSpec[] = [
     {
       shape: { kind: "extrude", outline: kidney(), depth: 0.08, bevel: BEVEL },
-      color: C.raw,
+      color: C.rim,
       position: [0, BEVEL, 0],
+      rotation: FLAT,
+    },
+    {
+      shape: { kind: "extrude", outline: inset(0.86), depth: 0.006 },
+      color: C.raw,
+      position: [0, 0.108, 0],
       rotation: FLAT,
     },
   ];
@@ -62,11 +72,6 @@ export function beefRaw(): LookBuild {
   return { parts: centred(parts), material: "matte", layer: "topping", pieces: 1 };
 }
 
-/** The pale rim: the sides and bevel of the raw steak take the `rim` colour, the top stays deep red. */
-export function rimBeef(baked: BufferGeometry): BufferGeometry {
-  return edgeShade(C.raw, C.rim)(baked);
-}
-
 /** Five pho-thin slices fanned like shingles (+0.05 in x, +0.01 in y each), each with a pale rim ring. */
 export function beefSlices(): LookBuild {
   const parts: PartSpec[] = [];
@@ -75,7 +80,7 @@ export function beefSlices(): LookBuild {
     const y = i * 0.01;
     const z = i % 2 === 0 ? -0.012 : 0.012;
     const yaw = (i % 2 === 0 ? 1 : -1) * 0.12;
-    const tilt = 0.1;
+    const tilt = 0.06;
     const own: PartSpec[] = [
       {
         shape: { kind: "extrude", outline: ellipse(0.09, 0.05), depth: 0.015 },
@@ -89,7 +94,7 @@ export function beefSlices(): LookBuild {
         rotation: FLAT,
       },
     ];
-    parts.push(...placeGroup(own, [0, yaw, tilt], [x, y + 0.012, z]));
+    parts.push(...placeGroup(own, [0, yaw, tilt], [x, y + 0.004, z]));
   }
   return { parts: centred(parts), material: "matte", layer: "topping", pieces: 5 };
 }

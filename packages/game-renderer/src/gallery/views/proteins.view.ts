@@ -33,22 +33,25 @@ interface Cell {
   readonly row: number;
 }
 
-/** The whole grid (one row per protein, one column per look) or, when `keys` is given, those keys in one row. */
+/**
+ * One row per state, so a missing look (no cooked beef) leaves a gap. The fried egg has its own row under "cooked", and
+ * `cooked:boil` is left out of the grid (the egg's plain `cooked` look is the same model); the state sheets show both.
+ */
+const ROWS = ["raw", "chopped", "cooked", "cooked:fry", "burnt"];
+
+/** The whole grid (one column per protein, one row per state) or, when `keys` is given, those keys in one row. */
 function cells(keys: readonly string[] | null): { cells: Cell[]; columns: number; rows: number } {
   if (keys !== null) {
     return { cells: keys.map((key, col) => ({ key, col, row: 0 })), columns: keys.length, rows: 1 };
   }
   const out: Cell[] = [];
-  for (const [row, id] of PROTEINS.entries()) {
-    for (const [col, look] of INGREDIENT_LOOKS[id].entries()) {
-      out.push({ key: `ingredient:${id}:${look}`, col, row });
+  for (const [col, id] of PROTEINS.entries()) {
+    for (const look of INGREDIENT_LOOKS[id]) {
+      const row = ROWS.indexOf(look);
+      if (row >= 0) out.push({ key: `ingredient:${id}:${look}`, col, row });
     }
   }
-  return {
-    cells: out,
-    columns: Math.max(...PROTEINS.map((id) => INGREDIENT_LOOKS[id].length)),
-    rows: PROTEINS.length,
-  };
+  return { cells: out, columns: PROTEINS.length, rows: ROWS.length };
 }
 
 /** Every protein look on one floor (the six tell-apart check), or just the listed keys, for a zoomed look. */
@@ -92,8 +95,8 @@ export const view: GalleryView = {
     preset("proteins", "proteins-chopped", { px: 230, keys: keysOf("chopped") }),
     preset("proteins", "proteins-cooked", { px: 230, keys: keysOf("cooked") }),
     preset("proteins", "proteins-burnt", { px: 230, keys: keysOf("burnt") }),
-    preset("proteins", "proteins-closeup", { px: 150 }),
-    preset("proteins", "proteins-closeup-night", { px: 150, theme: "night-market" }),
+    preset("proteins", "proteins-closeup", { px: 190 }),
+    preset("proteins", "proteins-closeup-night", { px: 190, theme: "night-market" }),
     preset("proteins", "proteins-game-scale", { px: 50 }, { width: 900, height: 700 }),
     preset(
       "proteins",

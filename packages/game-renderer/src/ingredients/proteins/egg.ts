@@ -1,12 +1,12 @@
 import type { BufferGeometry } from "three";
 import { edgeShade } from "./edge";
-import { createPrng, type PartSpec } from "../../geometry";
-import { FOOD } from "../../style/palette";
+import { bakeParts, createPrng, type PartSpec } from "../../geometry";
+import { FOOD, PALETTE } from "../../style/palette";
 import type { LookBuild } from "../common";
-import { centred, placeGroup } from "../produce/shared";
+import { centred, placeGroup } from "../helpers";
 
 const C = FOOD.egg;
-const SCALE = 1.3;
+const STRETCH = 1.3;
 const PROFILE: readonly (readonly [number, number])[] = [
   [0, 0],
   [0.07, 0.01],
@@ -15,7 +15,8 @@ const PROFILE: readonly (readonly [number, number])[] = [
   [0.09, 0.16],
   [0.055, 0.205],
   [0, 0.22],
-].map(([r, y]) => [(r ?? 0) * SCALE, (y ?? 0) * SCALE] as const);
+].map(([r, y]) => [r ?? 0, (y ?? 0) * STRETCH] as const);
+const TILT = (60 * Math.PI) / 180;
 
 /** Radius of the egg profile at height y. */
 function radiusAt(y: number): number {
@@ -27,26 +28,54 @@ function radiusAt(y: number): number {
   return 0;
 }
 
-/** Raw egg: the tall upright shell with four speckles. */
+/**
+ * Raw egg: the shell (0.21 wide, 0.29 long) tipped 60 degrees from upright and resting in a small straw nest ring,
+ * with five large speckles on the side that faces the camera and up.
+ */
 export function eggRaw(): LookBuild {
-  const parts: PartSpec[] = [
+  const shell: PartSpec[] = [
     { shape: { kind: "lathe", points: PROFILE, segments: 16 }, color: C.raw },
   ];
-  for (const [height, angle] of [
-    [0.08, 0.4],
-    [0.14, 2.3],
-    [0.2, 4.1],
-    [0.11, 5.3],
+  // Speckle spots: [height along the egg, angle round it]; angles 100 to 170 degrees face up and towards +z once tipped.
+  for (const [height, degrees] of [
+    [0.12, 120],
+    [0.2, 150],
+    [0.07, 135],
+    [0.17, 108],
+    [0.12, 165],
   ] as const) {
+    const angle = (degrees * Math.PI) / 180;
     const r = radiusAt(height);
-    parts.push({
-      shape: { kind: "icosahedron", radius: 0.016, detail: 0 },
+    shell.push({
+      shape: { kind: "icosahedron", radius: 0.02, detail: 0 },
       color: C.speckle,
-      position: [r * Math.cos(angle) * 0.97, height, r * Math.sin(angle) * 0.97],
+      position: [r * Math.cos(angle) * 0.98, height, r * Math.sin(angle) * 0.98],
+      scale: [1, 1, 0.5],
     });
   }
-  return { parts: centred(parts), material: "matte", layer: "topping", pieces: 1 };
+  const tipped = placeGroup(shell, [0, 0, -TILT]);
+  const lowest = Math.min(
+    ...bakeParts(tipped)
+      .getAttribute("position")
+      .array.filter((_, i) => i % 3 === 1),
+  );
+  const egg = placeGroup(tipped, [0, 0, 0], [-0.05, NEST_TUBE + 0.005 - lowest, 0]);
+  const nest: PartSpec = {
+    shape: {
+      kind: "torus",
+      radius: 0.13,
+      tube: NEST_TUBE,
+      radialSegments: 6,
+      tubularSegments: 20,
+    },
+    color: PALETTE.grime,
+    position: [0, NEST_TUBE, 0],
+    rotation: [Math.PI / 2, 0, 0],
+  };
+  return { parts: centred([...egg, nest]), material: "matte", layer: "topping", pieces: 1 };
 }
+
+const NEST_TUBE = 0.03;
 
 /** The wobbly outline of the fried white: 12 points, radius 0.17 to 0.21, from createPrng(21). */
 function wobble(): [number, number][] {

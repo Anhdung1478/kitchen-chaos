@@ -1,7 +1,7 @@
 import type { PartSpec } from "../../geometry";
 import { FOOD } from "../../style/palette";
 import { pieces, type LookBuild } from "../common";
-import { centred, placeGroup, rotationTo } from "../produce/shared";
+import { centred, placeGroup, rotationTo } from "../helpers";
 
 const C = FOOD.pork;
 const ALONG_X = rotationTo([1, 0, 0]);
