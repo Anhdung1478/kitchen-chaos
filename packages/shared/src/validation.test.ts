@@ -1,10 +1,17 @@
 import { describe, expect, it } from "vitest";
 import {
+  checkDisplayName,
+  checkEmail,
+  checkPassword,
+  checkUsername,
+  COMMON_PASSWORDS,
+  issuesToFieldErrors,
+  normalizeDisplayName,
+  normalizeEmail,
   chefIdSchema,
   displayNameSchema,
   emailSchema,
   levelIdSchema,
-  passwordSchema,
   roomCodeSchema,
   usernameSchema,
   uuidSchema,
@@ -25,17 +32,6 @@ describe("emailSchema", () => {
   });
   it.each(["not-an-email", "a@", `${"a".repeat(250)}@x.io`])("rejects %s", (value) => {
     expect(emailSchema.safeParse(value).success).toBe(false);
-  });
-});
-
-describe("passwordSchema", () => {
-  it("accepts 8 and 128 characters", () => {
-    expect(passwordSchema.safeParse("a".repeat(8)).success).toBe(true);
-    expect(passwordSchema.safeParse("a".repeat(128)).success).toBe(true);
-  });
-  it("rejects 7 and 129 characters", () => {
-    expect(passwordSchema.safeParse("a".repeat(7)).success).toBe(false);
-    expect(passwordSchema.safeParse("a".repeat(129)).success).toBe(false);
   });
 });
 
@@ -82,5 +78,86 @@ describe("uuidSchema", () => {
   it("accepts a UUID and rejects other strings", () => {
     expect(uuidSchema.safeParse("6f1c2e3a-8b4d-4c5e-9f60-718293a4b5c6").success).toBe(true);
     expect(uuidSchema.safeParse("not-a-uuid").success).toBe(false);
+  });
+});
+
+describe("checkUsername", () => {
+  it.each([
+    ["", "required"],
+    ["ab", "too_short"],
+    ["abc", null],
+    ["a".repeat(20), null],
+    ["a".repeat(21), "too_long"],
+    ["bad name", "invalid_chars"],
+    ["tên", "invalid_chars"],
+    ["Chef_42", null],
+  ])("%j -> %s", (value, expected) => {
+    expect(checkUsername(value)).toBe(expected);
+  });
+});
+
+describe("checkEmail", () => {
+  it.each([
+    ["  Foo@Example.COM ", null],
+    ["nope", "invalid_format"],
+    [`${"a".repeat(243)}@example.com`, "too_long"],
+    ["", "required"],
+    ["   ", "required"],
+  ])("%j -> %s", (value, expected) => {
+    expect(checkEmail(value)).toBe(expected);
+  });
+  it("normalizes", () => {
+    expect(normalizeEmail("  Foo@Example.COM ")).toBe("foo@example.com");
+  });
+});
+
+describe("checkPassword", () => {
+  it.each([
+    ["", "u", "required"],
+    ["abcdefg", "u", "too_short"],
+    ["zq8!kd2x", "u", null],
+    ["a".repeat(128), "u", null],
+    ["a".repeat(129), "u", "too_long"],
+    ["ChefBob99", "chefbob99", "same_as_username"],
+    ["Password1", "u", "too_common"],
+    ["12345678", "u", "too_common"],
+  ])("(%j, %j) -> %s", (password, username, expected) => {
+    expect(checkPassword(password, username)).toBe(expected);
+  });
+  it("has a lowercase list of at least 100 passwords of 8+ characters", () => {
+    expect(COMMON_PASSWORDS.size).toBeGreaterThanOrEqual(100);
+    for (const p of COMMON_PASSWORDS) {
+      expect(p.length).toBeGreaterThanOrEqual(8);
+      expect(p).toBe(p.toLowerCase());
+    }
+  });
+});
+
+describe("checkDisplayName", () => {
+  it.each([
+    [" A ", "too_short"],
+    ["", "required"],
+    ["  Chef Bob  ", null],
+    ["a".repeat(24), null],
+    ["a".repeat(25), "too_long"],
+    ["Bob", "invalid_chars"],
+    ["Bếp Trưởng", null],
+  ])("%j -> %s", (value, expected) => {
+    expect(checkDisplayName(value)).toBe(expected);
+  });
+  it("trims", () => {
+    expect(normalizeDisplayName("  Chef Bob  ")).toBe("Chef Bob");
+  });
+});
+
+describe("issuesToFieldErrors", () => {
+  it("keeps the first issue per key and maps unknown messages to invalid", () => {
+    expect(
+      issuesToFieldErrors([
+        { path: ["a"], message: "too_long" },
+        { path: ["a"], message: "required" },
+        { path: [], message: "whatever" },
+      ]),
+    ).toEqual({ a: "too_long", _form: "invalid" });
   });
 });

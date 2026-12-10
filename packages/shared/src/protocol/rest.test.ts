@@ -1,7 +1,9 @@
+import { z } from "zod";
 import { describe, expect, it } from "vitest";
 import { MATCH_ID, USER_A, USER_B } from "./fixtures";
 import {
   ApiErrorSchema,
+  DEFAULT_SETTINGS,
   HealthResponseSchema,
   LoginRequestSchema,
   MatchHistoryQuerySchema,
@@ -18,6 +20,7 @@ import {
   type SettingsDto,
 } from "./rest";
 import { roundTrip } from "./roundTrip";
+import { issuesToFieldErrors } from "../validation";
 
 const user = { id: USER_A, username: "Alice_01", displayName: "Alice", chefId: "tomato" };
 
@@ -37,7 +40,7 @@ const profile: ProfileDto = {
 const settings: SettingsDto = {
   audio: { master: 0.8, music: 0.6, sfx: 0.9 },
   graphics: { quality: "medium" },
-  keyBindings: { moveUp: "KeyW", interact: "KeyE", dash: "ShiftLeft" },
+  keyBindings: { moveUp: ["KeyW", "ArrowUp"], interact: ["KeyE"], dash: ["ShiftLeft"] },
   language: "vi",
 };
 
@@ -151,7 +154,8 @@ describe("REST DTO rules", () => {
       false,
     );
     expect(
-      UpdateSettingsRequestSchema.safeParse({ ...settings, keyBindings: { fly: "KeyF" } }).success,
+      UpdateSettingsRequestSchema.safeParse({ ...settings, keyBindings: { fly: ["KeyF"] } })
+        .success,
     ).toBe(false);
   });
 
@@ -168,4 +172,94 @@ describe("REST DTO rules", () => {
   it("only accepts { ok: true } as a health response", () => {
     expect(HealthResponseSchema.safeParse({ ok: false }).success).toBe(false);
   });
+});
+
+const errorsOf = (schema: z.ZodType, v: unknown) => {
+  const r = schema.safeParse(v);
+  return r.success ? null : issuesToFieldErrors(r.error.issues);
+};
+const issuePaths = (schema: z.ZodType, v: unknown) => {
+  const r = schema.safeParse(v);
+  return r.success ? [] : r.error.issues.map((i) => i.path[0]);
+};
+
+describe("RegisterRequestSchema", () => {
+  it("reports each field", () => {
+    expect(errorsOf(RegisterRequestSchema, { username: "ab", email: "x", password: "ab" })).toEqual(
+      {
+        username: "too_short",
+        email: "invalid_format",
+        password: "too_short",
+      },
+    );
+  });
+  it("rejects extra keys and wrong types", () => {
+    const ok = { username: "chef_bob", email: "a@b.io", password: "zq8!kd2x" };
+    expect(RegisterRequestSchema.parse({ ...ok, email: " A@B.io " }).email).toBe("a@b.io");
+    expect(errorsOf(RegisterRequestSchema, { ...ok, isAdmin: true })).toEqual({ _form: "invalid" });
+    expect(errorsOf(RegisterRequestSchema, { ...ok, username: 5 })).toEqual({
+      username: "invalid",
+    });
+  });
+});
+
+describe("LoginRequestSchema", () => {
+  it("does not apply registration rules", () => {
+    expect(LoginRequestSchema.parse({ identifier: " x ", password: "p" })).toEqual({
+      identifier: "x",
+      password: "p",
+    });
+    expect(LoginRequestSchema.safeParse({ identifier: "  ", password: "p" }).success).toBe(false);
+    expect(LoginRequestSchema.safeParse({ identifier: "x", password: "" }).success).toBe(false);
+  });
+});
+
+describe("UpdateProfileRequestSchema", () => {
+  it("needs a key and normalizes the display name", () => {
+    expect(errorsOf(UpdateProfileRequestSchema, {})).toEqual({ _form: "required" });
+    expect(UpdateProfileRequestSchema.parse({ displayName: "  Zed  " })).toEqual({
+      displayName: "Zed",
+    });
+    expect(UpdateProfileRequestSchema.safeParse({ chefId: "" }).success).toBe(false);
+  });
+});
+
+describe("UpdateSettingsRequestSchema", () => {
+  const withBindings = (keyBindings: unknown) => ({ ...DEFAULT_SETTINGS, keyBindings });
+  it("accepts the defaults and two keys per action", () => {
+    expect(UpdateSettingsRequestSchema.parse(DEFAULT_SETTINGS)).toEqual(DEFAULT_SETTINGS);
+    expect(
+      UpdateSettingsRequestSchema.safeParse(withBindings({ moveUp: ["KeyW", "ArrowUp"] })).success,
+    ).toBe(true);
+  });
+  it.each([
+    [
+      "master 1.5",
+      { ...DEFAULT_SETTINGS, audio: { ...DEFAULT_SETTINGS.audio, master: 1.5 } },
+      "audio",
+    ],
+    ["language fr", { ...DEFAULT_SETTINGS, language: "fr" }, "language"],
+    ["three keys", withBindings({ moveUp: ["KeyW", "KeyA", "KeyD"] }), "keyBindings"],
+    ["no keys", withBindings({ moveUp: [] }), "keyBindings"],
+    ["single string", withBindings({ moveUp: "KeyW" }), "keyBindings"],
+    ["bad code", withBindings({ moveUp: ["Key W"] }), "keyBindings"],
+    ["unknown action", withBindings({ fly: ["KeyF"] }), "keyBindings"],
+    ["no graphics", { audio: DEFAULT_SETTINGS.audio, keyBindings: {}, language: "en" }, "graphics"],
+    ["extra key", { ...DEFAULT_SETTINGS, theme: "x" }, undefined],
+  ])("rejects %s", (_name, value, path) => {
+    expect(issuePaths(UpdateSettingsRequestSchema, value)).toContain(path);
+  });
+});
+
+describe("MatchHistoryQuerySchema", () => {
+  it("defaults and coerces", () => {
+    expect(MatchHistoryQuerySchema.parse({})).toEqual({ limit: 20 });
+    expect(MatchHistoryQuerySchema.parse({ limit: "5" })).toEqual({ limit: 5 });
+  });
+  it.each([{ limit: "0" }, { limit: "51" }, { userId: "x" }, { cursor: "a".repeat(201) }])(
+    "rejects %j",
+    (value) => {
+      expect(MatchHistoryQuerySchema.safeParse(value).success).toBe(false);
+    },
+  );
 });

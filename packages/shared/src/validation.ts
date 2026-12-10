@@ -2,8 +2,6 @@ import { z } from "zod";
 import { ROOM_CODE_ALPHABET, ROOM_CODE_LENGTH } from "./constants";
 
 // Field rules shared by the protocol schemas and the forms (network-protocol.md §1).
-// Milestone 2 adds the remaining password rules (not equal to the username, not on the
-// common-password list) with their own tests.
 
 export const USERNAME_MIN_LENGTH = 3;
 export const USERNAME_MAX_LENGTH = 20;
@@ -16,26 +14,128 @@ export const DISPLAY_NAME_MAX_LENGTH = 24;
 export const CHEF_ID_MAX_LENGTH = 32;
 export const LEVEL_ID_MAX_LENGTH = 48;
 
+export const FIELD_ERROR_CODES = [
+  "required",
+  "invalid",
+  "too_short",
+  "too_long",
+  "invalid_chars",
+  "invalid_format",
+  "same_as_username",
+  "too_common",
+] as const;
+export type FieldErrorCode = (typeof FIELD_ERROR_CODES)[number];
+
+export const LOGIN_FIELD_MAX = 254;
+
+/** Well-known weak passwords of 8+ characters, lowercase. */
+export const COMMON_PASSWORDS: ReadonlySet<string> = new Set(
+  (
+    "password password1 password12 password123 passw0rd p@ssword p@ssw0rd 12345678 123456789 1234567890 " +
+    "123123123 11111111 00000000 22222222 88888888 87654321 987654321 12341234 11223344 1q2w3e4r " +
+    "1q2w3e4r5t 1qaz2wsx qwertyui qwertyuio qwertyuiop qwerty12 qwerty123 qwerty1234 qwertyui1 " +
+    "asdfghjk asdfghjkl asdfgh123 zxcvbnm1 zxcvbnm123 abc12345 abcd1234 abcdefgh abcdefg1 abc123456 " +
+    "iloveyou iloveyou1 iloveyou2 sunshine sunshine1 football football1 baseball princess princess1 " +
+    "superman starwars trustno1 letmein1 welcome1 welcome123 monkey123 dragon123 master123 shadow123 " +
+    "michael1 jennifer jordan23 charlie1 aa123456 a1234567 a12345678 q1w2e3r4 qazwsxedc 1234qwer " +
+    "qwer1234 asdf1234 zaq12wsx admin123 administrator letmein123 changeme changeme1 default1 " +
+    "computer internet whatever whatever1 trustno11 passpass password! password0 password2 password99 " +
+    "pass1234 pass12345 test1234 testtest test12345 hello123 hello1234 helloworld freedom1 batman123 " +
+    "pokemon1 chocolate chocolate1 butterfly basketball soccer123 cheese123 cooking1 kitchen1 " +
+    "chefchef 123qwe123 000000000 111111111 123321123 1111111111 0987654321 147258369 159753456 " +
+    "987654321a 123456abc 123456a1 1password"
+  ).split(" "),
+);
+
+const length = (value: string): number => [...value].length;
+
+export function checkUsername(value: string): FieldErrorCode | null {
+  const n = length(value);
+  if (n === 0) return "required";
+  if (n < USERNAME_MIN_LENGTH) return "too_short";
+  if (n > USERNAME_MAX_LENGTH) return "too_long";
+  if (!/^[A-Za-z0-9_]+$/.test(value)) return "invalid_chars";
+  return null;
+}
+
+export function normalizeEmail(value: string): string {
+  return value.trim().toLowerCase();
+}
+
+const emailFormat = z.email();
+
+export function checkEmail(value: string): FieldErrorCode | null {
+  const email = normalizeEmail(value);
+  const n = length(email);
+  if (n === 0) return "required";
+  if (n > EMAIL_MAX_LENGTH) return "too_long";
+  if (!emailFormat.safeParse(email).success) return "invalid_format";
+  return null;
+}
+
+export function checkPassword(password: string, username: string): FieldErrorCode | null {
+  const n = length(password);
+  if (n === 0) return "required";
+  if (n < PASSWORD_MIN_LENGTH) return "too_short";
+  if (n > PASSWORD_MAX_LENGTH) return "too_long";
+  if (password.toLowerCase() === username.toLowerCase()) return "same_as_username";
+  if (COMMON_PASSWORDS.has(password.toLowerCase())) return "too_common";
+  return null;
+}
+
+export function normalizeDisplayName(value: string): string {
+  return value.trim();
+}
+
+export function checkDisplayName(value: string): FieldErrorCode | null {
+  const name = normalizeDisplayName(value);
+  const n = length(name);
+  if (n === 0) return "required";
+  if (n < DISPLAY_NAME_MIN_LENGTH) return "too_short";
+  if (n > DISPLAY_NAME_MAX_LENGTH) return "too_long";
+  if (/\p{Cc}/u.test(name)) return "invalid_chars";
+  return null;
+}
+
+/** Adds one custom issue whose message is the failing check's code. */
+function checked(check: (value: string) => FieldErrorCode | null) {
+  return (value: string, ctx: z.RefinementCtx): void => {
+    const code = check(value);
+    if (code !== null) ctx.addIssue({ code: "custom", message: code });
+  };
+}
+
 /** 3–20 characters: A–Z, a–z, 0–9 and underscore. */
-export const usernameSchema = z
+export const usernameSchema: z.ZodType<string> = z.string().superRefine(checked(checkUsername));
+
+/** A valid email address of at most 254 characters; the output is trimmed and lowercased. */
+export const emailSchema: z.ZodType<string> = z
   .string()
-  .min(USERNAME_MIN_LENGTH)
-  .max(USERNAME_MAX_LENGTH)
-  .regex(/^[A-Za-z0-9_]+$/, "Use only letters, digits and underscores.");
+  .superRefine(checked(checkEmail))
+  .transform(normalizeEmail);
 
-/** A valid email address of at most 254 characters, trimmed and lowercased. */
-export const emailSchema = z.string().trim().toLowerCase().max(EMAIL_MAX_LENGTH).pipe(z.email());
-
-/** 8–128 characters. */
-export const passwordSchema = z.string().min(PASSWORD_MIN_LENGTH).max(PASSWORD_MAX_LENGTH);
-
-/** 2–24 characters after trimming, with no control characters. */
-export const displayNameSchema = z
+/** 2–24 characters after trimming, with no control characters; the output is trimmed. */
+export const displayNameSchema: z.ZodType<string> = z
   .string()
-  .trim()
-  .min(DISPLAY_NAME_MIN_LENGTH)
-  .max(DISPLAY_NAME_MAX_LENGTH)
-  .regex(/^[^\p{Cc}]*$/u, "Control characters are not allowed.");
+  .superRefine(checked(checkDisplayName))
+  .transform(normalizeDisplayName);
+
+const FIELD_ERROR_CODE_SET: ReadonlySet<string> = new Set(FIELD_ERROR_CODES);
+
+export function issuesToFieldErrors(
+  issues: readonly { path: readonly PropertyKey[]; message: string }[],
+): Record<string, FieldErrorCode> {
+  const errors: Record<string, FieldErrorCode> = {};
+  for (const issue of issues) {
+    const first = issue.path[0];
+    const key = first === undefined ? "_form" : String(first);
+    if (Object.hasOwn(errors, key)) continue;
+    errors[key] = FIELD_ERROR_CODE_SET.has(issue.message)
+      ? (issue.message as FieldErrorCode)
+      : "invalid";
+  }
+  return errors;
+}
 
 /** A content id such as "tomato" or "starter-kitchen": lowercase letters, digits and dashes. */
 const contentId = (maxLength: number) =>

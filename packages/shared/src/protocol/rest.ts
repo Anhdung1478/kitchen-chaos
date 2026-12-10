@@ -4,11 +4,10 @@ import {
   displayNameSchema,
   emailSchema,
   levelIdSchema,
-  passwordSchema,
-  PASSWORD_MAX_LENGTH,
+  checkPassword,
+  LOGIN_FIELD_MAX,
   usernameSchema,
   uuidSchema,
-  EMAIL_MAX_LENGTH,
 } from "../validation";
 import { PlayerMatchStatsSchema, StarsSchema, type PlayerMatchStats, type Stars } from "./match";
 
@@ -73,20 +72,21 @@ export interface RegisterRequest {
   email: string;
   password: string;
 }
-export const RegisterRequestSchema: z.ZodType<RegisterRequest> = z.object({
-  username: usernameSchema,
-  email: emailSchema,
-  password: passwordSchema,
-});
+export const RegisterRequestSchema: z.ZodType<RegisterRequest> = z
+  .strictObject({ username: usernameSchema, email: emailSchema, password: z.string() })
+  .superRefine((body, ctx) => {
+    const code = checkPassword(body.password, body.username);
+    if (code !== null) ctx.addIssue({ code: "custom", message: code, path: ["password"] });
+  });
 
 /** POST /api/auth/login. `identifier` is a username or an email. */
 export interface LoginRequest {
   identifier: string;
   password: string;
 }
-export const LoginRequestSchema: z.ZodType<LoginRequest> = z.object({
-  identifier: z.string().trim().min(1).max(EMAIL_MAX_LENGTH),
-  password: z.string().min(1).max(PASSWORD_MAX_LENGTH),
+export const LoginRequestSchema: z.ZodType<LoginRequest> = z.strictObject({
+  identifier: z.string().trim().min(1).max(LOGIN_FIELD_MAX),
+  password: z.string().min(1).max(LOGIN_FIELD_MAX),
 });
 
 // ---------------------------------------------------------------- profile
@@ -148,12 +148,14 @@ export interface UpdateProfileRequest {
   chefId?: string;
 }
 export const UpdateProfileRequestSchema: z.ZodType<UpdateProfileRequest> = z
-  .object({
+  .strictObject({
     displayName: displayNameSchema.optional(),
     chefId: chefIdSchema.optional(),
   })
-  .refine((body) => body.displayName !== undefined || body.chefId !== undefined, {
-    message: "Change at least one field.",
+  .superRefine((body, ctx) => {
+    if (body.displayName === undefined && body.chefId === undefined) {
+      ctx.addIssue({ code: "custom", message: "required", path: [] });
+    }
   });
 
 /** PATCH /api/profile success body. */
@@ -186,20 +188,31 @@ export type Language = (typeof LANGUAGES)[number];
 export const GRAPHICS_QUALITIES = ["low", "medium", "high"] as const;
 export type GraphicsQuality = (typeof GRAPHICS_QUALITIES)[number];
 
-/** Per-account settings. `keyBindings` maps an action to a `KeyboardEvent.code`; missing = default. */
+/**
+ * Per-account settings. `keyBindings` maps an action to one or two `KeyboardEvent.code` values
+ * (such as `["KeyW", "ArrowUp"]`); a missing action uses its default keys.
+ */
 export interface SettingsDto {
   audio: { master: number; music: number; sfx: number };
   graphics: { quality: GraphicsQuality };
-  keyBindings: Partial<Record<KeyAction, string>>;
+  keyBindings: Partial<Record<KeyAction, string[]>>;
   language: Language;
 }
 const volume = z.number().min(0).max(1);
-export const SettingsDtoSchema: z.ZodType<SettingsDto> = z.object({
-  audio: z.object({ master: volume, music: volume, sfx: volume }),
-  graphics: z.object({ quality: z.enum(GRAPHICS_QUALITIES) }),
-  keyBindings: z.partialRecord(z.enum(KEY_ACTIONS), z.string().min(1).max(32)),
+const keyCode = z.string().regex(/^[A-Za-z0-9]{1,32}$/);
+export const SettingsDtoSchema: z.ZodType<SettingsDto> = z.strictObject({
+  audio: z.strictObject({ master: volume, music: volume, sfx: volume }),
+  graphics: z.strictObject({ quality: z.enum(GRAPHICS_QUALITIES) }),
+  keyBindings: z.partialRecord(z.enum(KEY_ACTIONS), z.array(keyCode).min(1).max(2)),
   language: z.enum(LANGUAGES),
 });
+
+export const DEFAULT_SETTINGS: SettingsDto = {
+  audio: { master: 0.8, music: 0.6, sfx: 0.9 },
+  graphics: { quality: "medium" },
+  keyBindings: {},
+  language: "en",
+};
 
 /** PUT /api/settings replaces all settings. */
 export type UpdateSettingsRequest = SettingsDto;
@@ -223,8 +236,8 @@ export interface MatchHistoryQuery {
   cursor?: string;
   limit: number;
 }
-export const MatchHistoryQuerySchema: z.ZodType<MatchHistoryQuery, unknown> = z.object({
-  cursor: z.string().min(1).optional(),
+export const MatchHistoryQuerySchema: z.ZodType<MatchHistoryQuery, unknown> = z.strictObject({
+  cursor: z.string().min(1).max(200).optional(),
   limit: z.coerce
     .number()
     .int()
