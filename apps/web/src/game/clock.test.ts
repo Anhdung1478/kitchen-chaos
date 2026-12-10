@@ -32,6 +32,15 @@ function stream(from: number, to: number, delay: (k: number) => number): Arrival
   return out;
 }
 
+/** Socket.IO delivers in order: a snapshot cannot arrive before the one sent ahead of it. */
+function ordered(arrivals: readonly Arrival[]): Arrival[] {
+  let last = -Infinity;
+  return arrivals.map((a) => {
+    last = Math.max(last, a.at);
+    return { tick: a.tick, at: last };
+  });
+}
+
 /**
  * Feeds the arrivals in time order and reads the clock once per frame from `fromMs` to `toMs`.
  * Arrivals at or before a frame's time are delivered before that frame's read.
@@ -126,10 +135,12 @@ describe("TickClock", () => {
     const clock = new TickClock();
     const stallFrom = 20; // snapshots 20…31 are held back, then delivered 0.4 ms apart
     const stallEnd = LOCAL_BASE + stallFrom * SNAPSHOT_MS + 40 + 600;
-    const arrivals = stream(0, 60, () => 40).map((a, k) =>
-      k >= stallFrom && k < stallFrom + 12
-        ? { tick: a.tick, at: stallEnd + (k - stallFrom) * 0.4 }
-        : a,
+    const arrivals = ordered(
+      stream(0, 60, () => 40).map((a, k) =>
+        k >= stallFrom && k < stallFrom + 12
+          ? { tick: a.tick, at: stallEnd + (k - stallFrom) * 0.4 }
+          : a,
+      ),
     );
     const ticks: number[] = [];
     run(clock, arrivals, LOCAL_BASE, LOCAL_BASE + 3000, (_now, tick) => ticks.push(tick));
@@ -143,8 +154,10 @@ describe("TickClock", () => {
     const clock = new TickClock();
     const stallFrom = 30;
     const stallEnd = LOCAL_BASE + stallFrom * SNAPSHOT_MS + 40 + 300;
-    const arrivals = stream(0, 80, () => 40).map((a, k) =>
-      k >= stallFrom && k < stallFrom + 6 ? { tick: a.tick, at: stallEnd + (k - stallFrom) } : a,
+    const arrivals = ordered(
+      stream(0, 80, () => 40).map((a, k) =>
+        k >= stallFrom && k < stallFrom + 6 ? { tick: a.tick, at: stallEnd + (k - stallFrom) } : a,
+      ),
     );
     const ticks: number[] = [];
     run(clock, arrivals, LOCAL_BASE, LOCAL_BASE + 4000, (now, tick) => {
@@ -216,6 +229,84 @@ describe("TickClock", () => {
       for (let i = 1; i < ticks.length; i++) {
         expect(ticks[i]! - ticks[i - 1]!).toBeLessThan(1.1);
       }
+    }
+  });
+
+  it("stays on time when a 10 s backlog drains over 100–300 ms of local time", () => {
+    for (const drainMsPerSnapshot of [0.5, 1, 1.5]) {
+      const clock = new TickClock();
+      const pauseFromK = 40;
+      const pauseStart = LOCAL_BASE + pauseFromK * SNAPSHOT_MS;
+      const resumeAt = pauseStart + 10_000;
+      // The stream is ordered: everything sent from the pause on waits behind the backlog, which
+      // drains at drainMsPerSnapshot until it catches up with live snapshots (40 ms delay).
+      const arrivals = [
+        ...stream(0, pauseFromK, () => 40),
+        ...stream(pauseFromK, pauseFromK + 300, () => 40).map((a, i) => ({
+          tick: a.tick,
+          at: Math.max(resumeAt + i * drainMsPerSnapshot, a.at),
+        })),
+      ];
+      // The backlog catches up after about 100, 200 and 300 ms respectively.
+      run(clock, arrivals, LOCAL_BASE, pauseStart);
+      const ticks: number[] = [];
+      run(
+        clock,
+        arrivals.filter((a) => a.at > pauseStart),
+        resumeAt + 1,
+        resumeAt + 3000,
+        (now, tick) => {
+          ticks.push(tick);
+          expect(Math.abs(tick - trueTick(now, 40))).toBeLessThan(0.5);
+        },
+      );
+      expectNonDecreasing(ticks);
+      for (let i = 1; i < ticks.length; i++) {
+        expect(ticks[i]! - ticks[i - 1]!).toBeLessThan(1.1);
+      }
+    }
+  });
+
+  it("a backward error of 120 ticks (2 s more delay) stands time still for 2 s in all, never backwards", () => {
+    const clock = new TickClock();
+    // 2 s on time, then every snapshot arrives 2040 ms after it was sent. The window (2 s) must
+    // fill with late samples first (at +6 s); then the drop is slewed at most 3 ticks per 50 ms,
+    // which is exactly real time, so the clock stands still instead of running backwards. It
+    // cannot slow down any other way, so the 120 lost ticks are 2 s of standing still in all
+    // (counted below in 16 ms frames that advance less than a tenth of real time).
+    const arrivals = stream(0, 300, (k) => (k < 40 ? 40 : 2040));
+    let stillMs = 0;
+    let previous = -Infinity;
+    const ticks: number[] = [];
+    run(clock, arrivals, LOCAL_BASE, LOCAL_BASE + 15_000, (now, tick) => {
+      if (now > LOCAL_BASE + 100 && tick - previous < 0.1 * FRAME_MS * 0.06) {
+        stillMs += FRAME_MS;
+        expect(now).toBeGreaterThanOrEqual(LOCAL_BASE + 5990); // not before the window turns
+      }
+      if (now >= LOCAL_BASE + 10_000) {
+        expect(Math.abs(tick - trueTick(now, 2040))).toBeLessThan(0.5);
+      }
+      previous = tick;
+      ticks.push(tick);
+    });
+    expect(stillMs).toBeGreaterThan(1700);
+    expect(stillMs).toBeLessThanOrEqual(2000);
+    expectNonDecreasing(ticks);
+  });
+
+  it("reads a new match's timeline within one snapshot, with or without reset()", () => {
+    for (const explicitReset of [false, true]) {
+      const clock = new TickClock();
+      // A 5-minute match: 6000 snapshots up to tick 18 000.
+      for (let k = 0; k < 6000; k++) clock.onSnapshot(3 * k, LOCAL_BASE + k * SNAPSHOT_MS + 40);
+      const end = LOCAL_BASE + 6000 * SNAPSHOT_MS;
+      expect(clock.serverTick(end)).toBeGreaterThan(17_990);
+      if (explicitReset) clock.reset();
+      const at = end + 20_000; // the next match starts after a lobby
+      clock.onSnapshot(3, at);
+      expect(clock.serverTick(at)).toBeCloseTo(3, 9);
+      expect(clock.serverTick(at + 100)).toBeCloseTo(9, 9);
+      expect(clock.renderTick(at + 100)).toBeCloseTo(3, 9);
     }
   });
 

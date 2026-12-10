@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { lerpAngle, PoseBuffer, PoseBufferSet, TELEPORT_DIST, type Pose2D } from "./interpolation";
+import {
+  facingFromWire,
+  lerpAngle,
+  PoseBuffer,
+  PoseBufferSet,
+  TELEPORT_DIST,
+  type Pose2D,
+} from "./interpolation";
 
 const DEG = Math.PI / 180;
 
@@ -52,6 +59,25 @@ describe("lerpAngle", () => {
   });
 });
 
+describe("facingFromWire", () => {
+  it("turns the wire byte into radians in [−π, π)", () => {
+    expect(facingFromWire(0)).toBe(0);
+    expect(facingFromWire(64)).toBeCloseTo(Math.PI / 2, 12);
+    expect(facingFromWire(128)).toBeCloseTo(-Math.PI, 12);
+    expect(facingFromWire(255)).toBeCloseTo((-2 * Math.PI) / 256, 12);
+  });
+
+  it("turns the short way across the wrap from 255 to 0", () => {
+    const half = lerpAngle(facingFromWire(255), facingFromWire(0), 0.5);
+    expect(half).toBeCloseTo(-Math.PI / 256, 12);
+    for (let t = 0; t <= 1; t += 0.25) {
+      expect(
+        angleDist(lerpAngle(facingFromWire(255), facingFromWire(0), t), 0),
+      ).toBeLessThanOrEqual((2 * Math.PI) / 256 + 1e-12);
+    }
+  });
+});
+
 describe("PoseBuffer", () => {
   it("is empty at first: sample returns false and leaves out untouched", () => {
     const buffer = new PoseBuffer();
@@ -64,11 +90,19 @@ describe("PoseBuffer", () => {
   it("interpolates linearly between samples, holds the oldest before and the newest after", () => {
     const buffer = new PoseBuffer();
     buffer.push(100, pose(0));
-    buffer.push(103, pose(3));
-    expect(sampled(buffer, 101.5).x).toBeCloseTo(1.5, 12);
+    buffer.push(103, pose(0.3));
+    expect(sampled(buffer, 101.5).x).toBeCloseTo(0.15, 12);
     expect(sampled(buffer, 99).x).toBe(0);
-    expect(sampled(buffer, 110).x).toBe(3);
+    expect(sampled(buffer, 110).x).toBe(0.3);
     expect(buffer.latestTick()).toBe(103);
+  });
+
+  it("returns an interior sample exactly at its tick", () => {
+    const buffer = new PoseBuffer();
+    buffer.push(100, pose(0, 0, 0.1));
+    buffer.push(103, pose(0.4, 0.2, 0.2));
+    buffer.push(106, pose(0.5, 0.9, 0.3));
+    expect(sampled(buffer, 103)).toEqual(pose(0.4, 0.2, 0.2));
   });
 
   it("interpolates y and facing too, facing the short way", () => {
@@ -80,6 +114,16 @@ describe("PoseBuffer", () => {
     expect(out.facing).toBeCloseTo(0, 9);
   });
 
+  it("returns facing in [−π, π) on every path, stored samples included", () => {
+    const buffer = new PoseBuffer();
+    buffer.push(100, pose(0, 0, 350 * DEG));
+    buffer.push(103, pose(5, 0, 3 * Math.PI)); // a teleport: sampling copies stored samples
+    expect(sampled(buffer, 90).facing).toBeCloseTo(-10 * DEG, 12);
+    expect(sampled(buffer, 101).facing).toBeCloseTo(-10 * DEG, 12);
+    expect(sampled(buffer, 103).facing).toBeCloseTo(-Math.PI, 12);
+    expect(sampled(buffer, 200).facing).toBeCloseTo(-Math.PI, 12);
+  });
+
   it("snaps instead of sliding across a teleport (respawn)", () => {
     const buffer = new PoseBuffer();
     buffer.push(100, pose(0, 0));
@@ -88,38 +132,68 @@ describe("PoseBuffer", () => {
     expect(sampled(buffer, 103).x).toBe(5);
   });
 
-  it("measures the teleport distance in both axes, per tick between the samples", () => {
+  it("measures the teleport distance in both axes, and slides at exactly TELEPORT_DIST", () => {
     const buffer = new PoseBuffer();
     buffer.push(100, pose(0, 0));
-    buffer.push(101, pose(1.2, 1.2)); // 1.70 in 1 tick: more than TELEPORT_DIST, though each axis is less
-    expect(sampled(buffer, 100.5).x).toBe(0);
+    buffer.push(103, pose(1.2, 1.2)); // 1.70 apart: more than TELEPORT_DIST, though each axis is less
+    expect(sampled(buffer, 101.5).x).toBe(0);
     const near = new PoseBuffer();
     near.push(100, pose(0, 0));
-    near.push(101, pose(TELEPORT_DIST, 0)); // exactly at the threshold: still slides
-    expect(sampled(near, 100.5).x).toBeCloseTo(TELEPORT_DIST / 2, 12);
+    near.push(103, pose(TELEPORT_DIST, 0));
+    expect(sampled(near, 101.5).x).toBeCloseTo(TELEPORT_DIST / 2, 12);
   });
 
-  it("scales the teleport threshold with the tick gap", () => {
-    const fast = new PoseBuffer();
-    fast.push(100, pose(0, 0));
-    fast.push(103, pose(4, 0)); // 4 tiles in 3 ticks: within 3 × TELEPORT_DIST, slides
-    expect(sampled(fast, 101.5).x).toBeCloseTo(2, 12);
-    const gap = new PoseBuffer();
-    gap.push(100, pose(0, 0));
-    gap.push(130, pose(2, 0)); // a walk across a 30-tick gap in the samples, not a respawn
-    expect(sampled(gap, 115).x).toBeCloseTo(1, 12);
+  it("fills a gap: the entity holds still until one snapshot before the next sample, then slides", () => {
+    const buffer = new PoseBuffer();
+    buffer.push(100, pose(0, 0, 0.5));
+    buffer.push(130, pose(0.6, 0, 0.8));
+    for (const t of [100, 110, 120, 127]) expect(sampled(buffer, t)).toEqual(pose(0, 0, 0.5));
+    expect(sampled(buffer, 128.5).x).toBeCloseTo(0.3, 12);
+    expect(sampled(buffer, 128.5).facing).toBeCloseTo(0.65, 12);
+    expect(sampled(buffer, 130).x).toBe(0.6);
   });
 
-  it("ignores a tick older than the newest and replaces the same tick", () => {
+  it("fills a gap, then snaps when the new sample is far (8 tiles)", () => {
     const buffer = new PoseBuffer();
     buffer.push(100, pose(0));
-    buffer.push(103, pose(3));
+    buffer.push(130, pose(8));
+    expect(sampled(buffer, 129.9).x).toBe(0);
+    expect(sampled(buffer, 130).x).toBe(8);
+  });
+
+  it("stays strictly increasing through a gap-fill when full", () => {
+    const buffer = new PoseBuffer(4);
+    for (let i = 0; i < 4; i++) buffer.push(100 + 3 * i, pose(0.1 * i)); // 100 … 109, full
+    buffer.push(130, pose(1)); // adds 127 (copy of 109) and 130, dropping 100 and 103
+    expect(buffer.latestTick()).toBe(130);
+    expect(sampled(buffer, 0).x).toBeCloseTo(0.2, 12); // oldest kept: 106
+    expect(sampled(buffer, 107.5).x).toBeCloseTo(0.25, 12);
+    expect(sampled(buffer, 120).x).toBeCloseTo(0.3, 12); // held between 109 and 127
+    expect(sampled(buffer, 128.5).x).toBeCloseTo(0.65, 12);
+  });
+
+  it("ignores a tick slightly older than the newest and replaces the same tick", () => {
+    const buffer = new PoseBuffer();
+    buffer.push(100, pose(0));
+    buffer.push(103, pose(0.3));
     buffer.push(98, pose(-50));
     expect(sampled(buffer, 97).x).toBe(0);
     expect(buffer.latestTick()).toBe(103);
-    buffer.push(103, pose(1));
-    expect(sampled(buffer, 110).x).toBe(1);
-    expect(sampled(buffer, 101.5).x).toBeCloseTo(0.5, 12);
+    buffer.push(103, pose(0.6));
+    expect(sampled(buffer, 110).x).toBe(0.6);
+    expect(sampled(buffer, 101.5).x).toBeCloseTo(0.3, 12);
+  });
+
+  it("starts a new timeline on a tick far below the newest (a new match)", () => {
+    const buffer = new PoseBuffer();
+    buffer.push(18_000, pose(5));
+    buffer.push(18_003, pose(5.1));
+    buffer.push(18_003 - 300, pose(-1)); // within a keyframe interval: still a duplicate
+    expect(buffer.latestTick()).toBe(18_003);
+    buffer.push(3, pose(1));
+    expect(buffer.latestTick()).toBe(3);
+    expect(sampled(buffer, 0).x).toBe(1);
+    expect(sampled(buffer, 20_000).x).toBe(1);
   });
 
   it("a burst of 10 poses pushed at once, sampled 6 ticks behind the newest, interpolates", () => {
@@ -170,14 +244,17 @@ describe("PoseBuffer", () => {
     const out = pose(0);
     for (let run = 0; run < 200; run++) {
       const buffer = new PoseBuffer();
+      // The samples the buffer holds: what was pushed, plus the gap-fill copies.
       const samples: { tick: number; x: number; y: number }[] = [];
       let tick = Math.floor(random() * 1000);
       let x = random() * 20 - 10;
       let y = random() * 20 - 10;
       for (let i = 0; i < 12; i++) {
+        const prev = samples[samples.length - 1];
+        if (prev !== undefined && tick - prev.tick > 3) samples.push({ ...prev, tick: tick - 3 });
         samples.push({ tick, x, y });
         buffer.push(tick, pose(x, y, random() * 2 * Math.PI - Math.PI));
-        tick += 1 + Math.floor(random() * 5);
+        tick += 1 + Math.floor(random() * 8);
         x += random() * 2.4 - 1.2; // some steps teleport, most slide
         y += random() * 2.4 - 1.2;
       }
@@ -204,10 +281,10 @@ describe("PoseBufferSet", () => {
     const out = pose(0);
     expect(set.sample(1, 100, out)).toBe(false);
     set.push(1, 100, pose(0));
-    set.push(1, 103, pose(3));
+    set.push(1, 103, pose(0.3));
     set.push(2, 100, pose(10));
     expect(set.sample(1, 101.5, out)).toBe(true);
-    expect(out.x).toBeCloseTo(1.5, 12);
+    expect(out.x).toBeCloseTo(0.15, 12);
     expect(set.sample(2, 101.5, out)).toBe(true);
     expect(out.x).toBe(10);
     expect([...set.keys()].sort()).toEqual([1, 2]);
@@ -217,5 +294,25 @@ describe("PoseBufferSet", () => {
     set.push(1, 50, pose(4)); // a returning key starts from scratch
     expect(set.sample(1, 100, out)).toBe(true);
     expect(out.x).toBe(4);
+  });
+
+  it("a key reused after a long gap without delete holds its old pose, then snaps to the new", () => {
+    const set = new PoseBufferSet<string>();
+    const out = pose(0);
+    set.push("item-7", 100, pose(2, 2));
+    set.push("item-7", 4000, pose(9, 3)); // the id comes back far away, 65 s later
+    expect(set.sample("item-7", 3994, out)).toBe(true); // render tick: 6 behind the newest
+    expect(out).toEqual(pose(2, 2, 0));
+    expect(set.sample("item-7", 4000, out)).toBe(true);
+    expect(out).toEqual(pose(9, 3, 0));
+  });
+
+  it("clear forgets every key", () => {
+    const set = new PoseBufferSet<number>();
+    set.push(1, 100, pose(0));
+    set.push(2, 100, pose(1));
+    set.clear();
+    expect([...set.keys()]).toEqual([]);
+    expect(set.sample(1, 100, pose(0))).toBe(false);
   });
 });
