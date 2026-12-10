@@ -16,6 +16,7 @@ import {
   parseList,
 } from "./schema";
 import type { z } from "zod";
+import { DifficultyProfileSchema as SharedDifficultyProfileSchema } from "@kc/shared";
 
 function messages(schema: z.ZodType, value: unknown): string {
   const r = schema.safeParse(value);
@@ -196,8 +197,28 @@ describe("DifficultyProfileSchema", () => {
       "strictly ascending",
     );
     fails(DifficultyProfileSchema, { ...profile, starThresholds: [0, 10, 20] });
+    fails(DifficultyProfileSchema, { ...profile, starThresholds: [60.5, 120, 180] });
     fails(DifficultyProfileSchema, { ...profile, maxActiveOrders: 0 });
     fails(DifficultyProfileSchema, { ...profile, plateCount: -1 });
+  });
+});
+
+describe("content profiles against the wire schema", () => {
+  const profiles = [
+    profile,
+    { ...profile, plateCount: 0, bowlCount: 3, starThresholds: [1, 2, 3] },
+    {
+      ...profile,
+      maxActiveOrders: 5,
+      extraStations: [
+        { x: 0, y: 0, symbol: "S" },
+        { x: 3, y: 2, symbol: "a" },
+      ],
+    },
+  ];
+  it.each(profiles.map((p, i) => [i, p] as const))("profile %i is accepted by both", (_i, p) => {
+    expect(DifficultyProfileSchema.safeParse(p).success).toBe(true);
+    expect(SharedDifficultyProfileSchema.safeParse(p).success).toBe(true);
   });
 });
 
@@ -239,7 +260,11 @@ describe("LevelDefSchema", () => {
   });
   it("requires a positive weight", () => {
     const zero = { ...profile, recipeWeights: { a: 0, b: 0 } };
-    fails(LevelDefSchema, { ...level, profiles: { ...level.profiles, "2": zero } });
+    fails(
+      LevelDefSchema,
+      { ...level, profiles: { ...level.profiles, "2": zero } },
+      "profile 2: at least one recipe weight must be greater than 0",
+    );
   });
   it("rejects duplicate environment mechanics", () => {
     fails(LevelDefSchema, { ...level, environment: [gangplank, gangplank] });

@@ -482,7 +482,7 @@ export const DifficultyProfileSchema = z.strictObject({
   recipeWeights: z.record(z.string(), z.number().min(0)),
   deadlineMultiplier: z.number().positive(),
   starThresholds: z
-    .tuple([z.number(), z.number(), z.number()])
+    .tuple([z.number().int(), z.number().int(), z.number().int()])
     .refine(
       ([a, b, c]) => a > 0 && a < b && b < c,
       "starThresholds must be strictly ascending and positive",
