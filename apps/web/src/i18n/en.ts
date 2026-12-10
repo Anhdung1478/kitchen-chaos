@@ -1,0 +1,31 @@
+/** English text. Task 3 adds the rest of the namespaces. */
+export const en = {
+  common: {
+    appName: "Kitchen Chaos",
+    ok: "OK",
+    cancel: "Cancel",
+    back: "Back",
+    close: "Close",
+    save: "Save",
+    saving: "Saving…",
+    saved: "Saved!",
+    saveFailed: "Couldn't save.",
+    retry: "Try again",
+    loading: "Loading…",
+    copy: "Copy",
+    copied: "Copied!",
+    you: "You",
+    on: "On",
+    off: "Off",
+    players: { one: "{count} chef", other: "{count} chefs" },
+    seconds: "{n} s",
+    languageName: { en: "English", vi: "Tiếng Việt" },
+    a11y: {
+      closeDialog: "Close dialog",
+      stars: "{n} of 3 stars",
+      progress: "{n}% done",
+      chefPortrait: "{chef} portrait",
+    },
+  },
+  item: { withState: "{state} {name}" },
+};
