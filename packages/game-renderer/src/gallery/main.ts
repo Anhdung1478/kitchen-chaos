@@ -6,7 +6,7 @@ import { QUALITY_PRESETS, RENDER_SETTINGS } from "../scene/quality";
 import { hasTimeParam, parseGalleryParams } from "./params";
 import { buildPanel } from "./panel";
 import { pickView } from "./pick-view";
-import { GALLERY_VIEWS } from "./views/index";
+import { GRID_SPACING } from "./views/grid.view";
 
 interface PlacedLabel {
   el: HTMLElement;
@@ -17,10 +17,13 @@ declare global {
   interface Window {
     __galleryReady?: boolean;
     __galleryPresets?: unknown;
+    __galleryError?: string;
   }
 }
 
 async function main(): Promise<void> {
+  // Imported here, not at the top: a malformed view file throws while the list is built, and the page must report it.
+  const { GALLERY_VIEWS } = await import("./views/index");
   const params = parseGalleryParams(location.search);
   const frozen = hasTimeParam(location.search);
   const view = pickView(GALLERY_VIEWS, params.view);
@@ -75,7 +78,7 @@ async function main(): Promise<void> {
   rig.fitShadow(bounds);
 
   // A label is as wide as its cell, so neighbours never overlap; small cells get a smaller font.
-  const cellPx = pixelsPerTile(camera, height) * 1.4;
+  const cellPx = pixelsPerTile(camera, height) * GRID_SPACING;
   for (const { el } of labels) {
     el.style.maxWidth = `${Math.max(cellPx - 4, 40)}px`;
     if (cellPx < 90) el.style.fontSize = "9px";
@@ -95,7 +98,7 @@ async function main(): Promise<void> {
     const shown = Math.round(pixelsPerTile(camera, height) * 10) / 10;
     const note =
       (view.name !== params.view ? `unknown view "${params.view}": showing ${view.name}. ` : "") +
-      `${shown} px/tile`;
+      `${shown} px/tile. No ambient occlusion here: contact shadows in the game�s high quality are slightly deeper.`;
     buildPanel(panel, params, GALLERY_VIEWS, frozen, note);
   }
 
@@ -130,4 +133,5 @@ async function main(): Promise<void> {
 
 main().catch((error: unknown) => {
   console.error(error);
+  window.__galleryError = error instanceof Error ? error.message : String(error);
 });

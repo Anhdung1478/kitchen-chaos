@@ -1,5 +1,5 @@
 import {
-  INGREDIENT_LOOKS,
+  COOK_METHODS,
   LEVEL_IDS,
   parseModelKey,
   type IngredientLook,
@@ -52,30 +52,35 @@ export const GALLERY_FAMILIES: readonly ModelFamily[] = [
   "tile",
   "env",
 ];
-/** Every look an ingredient can have, in display order. */
+/** Every look an ingredient can have (the IngredientLook type), in display order. */
 export const GALLERY_LOOKS: readonly IngredientLook[] = [
   "raw",
   "chopped",
   "cooked",
-  "cooked:boil",
-  "cooked:fry",
-  "cooked:grill",
-  "cooked:steam",
+  ...COOK_METHODS.map((method): IngredientLook => `cooked:${method}`),
   "burnt",
 ];
 export const GALLERY_QUALITIES: readonly QualityLevel[] = ["low", "medium", "high"];
+
+/** Every query parameter the parser knows. */
+export const GALLERY_PARAM_KEYS: readonly string[] = [
+  "view",
+  "family",
+  "looks",
+  "keys",
+  "theme",
+  "quality",
+  "px",
+  "t",
+  "onCounter",
+  "level",
+];
 
 export const PX_MIN = 10;
 export const PX_MAX = 240;
 export const T_MAX = 60;
 const MAX_KEYS = 200;
 const VIEW_PATTERN = /^[a-z0-9-]{1,32}$/;
-
-// The look list is the one in keys.ts; this guards the display order above against drifting from it.
-const KNOWN_LOOKS = new Set<string>([
-  ...GALLERY_LOOKS,
-  ...Object.values(INGREDIENT_LOOKS).flatMap((list) => list),
-]);
 
 function oneOf<T extends string>(list: readonly T[], value: string | null, fallback: T): T {
   return value !== null && (list as readonly string[]).includes(value) ? (value as T) : fallback;
@@ -107,7 +112,7 @@ export function parseGalleryParams(search: string): GalleryParams {
 
   const view = q.get("view") ?? "";
   const looks = list(q.get("looks")).filter((look): look is IngredientLook =>
-    KNOWN_LOOKS.has(look),
+    (GALLERY_LOOKS as readonly string[]).includes(look),
   );
   const keys = list(q.get("keys"))
     .filter((key) => parseModelKey(key) !== null)
@@ -139,21 +144,36 @@ export function hasTimeParam(search: string): boolean {
   return params(search).has("t");
 }
 
-/** "?a=b&c=d" with only the values that differ from the defaults, in a fixed order; "" when there are none. */
-export function formatGalleryParams(p: Partial<GalleryParams>): string {
+export interface FormatOptions {
+  /** Parameters written even when they equal their default (a preset names its view and freezes its time). */
+  readonly always?: readonly ("view" | "t")[];
+}
+
+/**
+ * "?a=b&c=d" with only the values that differ from the defaults (plus `options.always`), in a fixed order, values
+ * percent-encoded; "" when there are none.
+ */
+export function formatGalleryParams(
+  p: Partial<GalleryParams>,
+  options: FormatOptions = {},
+): string {
   const d = DEFAULT_GALLERY_PARAMS;
+  const always = options.always ?? [];
   const out: string[] = [];
   const add = (name: string, value: string): void => {
     out.push(`${name}=${value}`);
   };
-  if (p.view !== undefined && p.view !== d.view) add("view", p.view);
+  const encode = (list: readonly string[]): string => list.map(encodeURIComponent).join(",");
+  const view = p.view ?? d.view;
+  if (view !== d.view || always.includes("view")) add("view", encodeURIComponent(view));
   if (p.family !== undefined && p.family !== d.family) add("family", p.family);
-  if (p.looks !== undefined && p.looks !== "all") add("looks", p.looks.join(","));
-  if (p.keys !== undefined && p.keys !== null) add("keys", p.keys.join(","));
+  if (p.looks !== undefined && p.looks !== "all") add("looks", encode(p.looks));
+  if (p.keys !== undefined && p.keys !== null) add("keys", encode(p.keys));
   if (p.theme !== undefined && p.theme !== d.theme) add("theme", p.theme);
   if (p.quality !== undefined && p.quality !== d.quality) add("quality", p.quality);
   if (p.px !== undefined && p.px !== null) add("px", String(p.px));
-  if (p.t !== undefined && p.t !== d.t) add("t", String(p.t));
+  const t = p.t ?? d.t;
+  if (t !== d.t || always.includes("t")) add("t", String(t));
   if (p.onCounter === true) add("onCounter", "1");
   if (p.level !== undefined && p.level !== null) add("level", p.level);
   return out.length > 0 ? `?${out.join("&")}` : "";

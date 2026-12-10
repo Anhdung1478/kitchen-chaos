@@ -1,9 +1,7 @@
-import type { GalleryView } from "./types";
-import { gridView } from "./grid";
-// ADD A NEW VIEW'S IMPORT ON THE LINE ABOVE THIS ONE: `import { fooView } from "./foo";`
+import { collectViews } from "./collect";
 
-/** Every gallery view. A later task adds one import line above and one entry below, and touches nothing else. */
-export const GALLERY_VIEWS: readonly GalleryView[] = [
-  gridView,
-  // ADD A NEW VIEW'S ENTRY ON THE LINE ABOVE THIS ONE: `fooView,`
-];
+/**
+ * Every gallery view, found automatically: each `src/gallery/views/*.view.ts` exports a `GalleryView` named `view`.
+ * Add a view by adding a file; no shared file changes.
+ */
+export const GALLERY_VIEWS = collectViews(import.meta.glob("./*.view.ts", { eager: true }));

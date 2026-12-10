@@ -84,9 +84,9 @@ export function buildPanel(
       px: fit.checked ? null : Number(px.value),
       onCounter: counter.checked,
       level: params.level,
+      t: params.t,
     };
-    const query = formatGalleryParams(next);
-    go(frozen ? `${query || "?"}${query ? "&" : ""}t=0` : query);
+    go(formatGalleryParams(next, { always: frozen ? ["t"] : [] }));
   });
   presets.addEventListener("change", () => {
     const preset = views.flatMap((v) => v.presets).find((p) => p.name === presets.value);

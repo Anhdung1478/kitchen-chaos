@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { INGREDIENT_LOOKS } from "../keys";
+import { COOK_METHODS, INGREDIENT_LOOKS } from "../keys";
 import {
   DEFAULT_GALLERY_PARAMS,
+  GALLERY_LOOKS,
   formatGalleryParams,
   hasTimeParam,
   parseGalleryParams,
@@ -148,10 +149,31 @@ describe("formatGalleryParams", () => {
     });
   });
 
-  it("knows every look of every ingredient", () => {
-    const every = [...new Set(Object.values(INGREDIENT_LOOKS).flat())];
-    const p = parseGalleryParams(`?looks=${every.join(",")}`);
-    expect(p.looks).not.toBe("all");
-    expect([...(p.looks as readonly string[])].sort()).toEqual([...every].sort());
+  it("knows every look the keys define", () => {
+    const defined = new Set<string>([
+      "raw",
+      "chopped",
+      "cooked",
+      "burnt",
+      ...COOK_METHODS.map((m) => `cooked:${m}`),
+    ]);
+    expect(new Set(GALLERY_LOOKS)).toEqual(defined);
+    for (const looks of Object.values(INGREDIENT_LOOKS)) {
+      for (const look of looks) expect(GALLERY_LOOKS).toContain(look);
+    }
+    const p = parseGalleryParams(`?looks=${GALLERY_LOOKS.map(encodeURIComponent).join(",")}`);
+    expect(p.looks).toEqual([...GALLERY_LOOKS]);
+  });
+
+  it("encodes values and can always write the view and the time", () => {
+    expect(formatGalleryParams({ keys: ["a b&c=d", "chef:tomato"] })).toBe(
+      "?keys=a%20b%26c%3Dd,chef%3Atomato",
+    );
+    expect(formatGalleryParams({}, { always: ["view", "t"] })).toBe("?view=grid&t=0");
+    const q = formatGalleryParams(
+      { keys: ["chef:tomato", "dish:ramen"], t: 2 },
+      { always: ["view"] },
+    );
+    expect(parseGalleryParams(q).keys).toEqual(["chef:tomato", "dish:ramen"]);
   });
 });

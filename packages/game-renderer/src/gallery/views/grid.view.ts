@@ -18,11 +18,12 @@ import {
 import { getModelMeta } from "../../meta";
 import { THEMES } from "../../style/palette";
 import { catalog } from "../catalog";
-import { formatGalleryParams, GALLERY_LOOKS, type GalleryParams } from "../params";
+import { GALLERY_LOOKS } from "../params";
+import { preset } from "./preset";
 import type { GalleryContext, GalleryPreset, GalleryView } from "./types";
 
 /** Between columns. Rows are further apart so a label never covers the model behind it. */
-const SPACING = 1.4;
+export const GRID_SPACING = 1.4;
 const ROW_SPACING = 1.9;
 /** With a counter under every model the cell is taller. */
 const ROW_SPACING_ON_COUNTER = 2.6;
@@ -43,7 +44,7 @@ function blockCount(rows: number, cols: number, canvasAspect: number, rowSpacing
   let bestError = Infinity;
   for (let blocks = 1; blocks <= Math.max(rows, 1); blocks += 1) {
     const rowsPer = Math.ceil(rows / blocks);
-    const width = (blocks * cols + (blocks - 1)) * SPACING;
+    const width = (blocks * cols + (blocks - 1)) * GRID_SPACING;
     const height = rowsPer * rowSpacing * SIN_ELEVATION + 1;
     const error = Math.abs(Math.log(width / height / (canvasAspect * USABLE)));
     if (error < bestError - 1e-9) {
@@ -79,7 +80,7 @@ async function build(ctx: GalleryContext): Promise<Box3> {
   scene.add(content);
 
   const floor = new Mesh(
-    new PlaneGeometry(totalCols * SPACING + 1, rowsPer * rowSpacing + 1),
+    new PlaneGeometry(totalCols * GRID_SPACING + 1, rowsPer * rowSpacing + 1),
     new MeshStandardMaterial({ color: THEMES[params.theme].floorA, roughness: 1 }),
   );
   floor.rotation.x = -Math.PI / 2;
@@ -95,7 +96,7 @@ async function build(ctx: GalleryContext): Promise<Box3> {
 
   for (const cell of cells) {
     const block = Math.floor(cell.row / rowsPer);
-    const x = (block * (cols + 1) + cell.col - (totalCols - 1) / 2) * SPACING;
+    const x = (block * (cols + 1) + cell.col - (totalCols - 1) / 2) * GRID_SPACING;
     const z = ((cell.row % rowsPer) - (rowsPer - 1) / 2) * rowSpacing;
     const model = await kit.registry.create(cell.key, variant);
     const meta = getModelMeta(model);
@@ -123,38 +124,33 @@ async function build(ctx: GalleryContext): Promise<Box3> {
   return new Box3().setFromObject(content).union(new Box3().setFromObject(floor));
 }
 
-/** Frozen at t=0 (formatGalleryParams leaves a zero time out, so it is appended; every preset sets px), 1600 x 900. */
-const timed = (name: string, p: Partial<GalleryParams>): GalleryPreset => ({
-  name,
-  params: `${formatGalleryParams(p)}&t=0`,
-  width: 1600,
-  height: 900,
-});
+const p = (name: string, params: Parameters<typeof preset>[2]): GalleryPreset =>
+  preset("grid", name, params);
 
 const GRID_PRESETS: readonly GalleryPreset[] = [
-  timed("ingredients-raw", { family: "ingredient", looks: ["raw"], px: 90 }),
-  timed("ingredients-chopped", { family: "ingredient", looks: ["chopped"], px: 90 }),
-  timed("ingredients-cooked", {
+  p("ingredients-raw", { family: "ingredient", looks: ["raw"], px: 90 }),
+  p("ingredients-chopped", { family: "ingredient", looks: ["chopped"], px: 90 }),
+  p("ingredients-cooked", {
     family: "ingredient",
     looks: GALLERY_LOOKS.filter((look) => look.startsWith("cooked")),
     px: 90,
   }),
-  timed("ingredients-burnt", { family: "ingredient", looks: ["burnt"], px: 90 }),
-  timed("ingredients-real-scale", { family: "ingredient", onCounter: true, px: 50 }),
-  timed("ingredients-night-market", {
+  p("ingredients-burnt", { family: "ingredient", looks: ["burnt"], px: 90 }),
+  p("ingredients-real-scale", { family: "ingredient", onCounter: true, px: 50 }),
+  p("ingredients-night-market", {
     family: "ingredient",
     onCounter: true,
     px: 50,
     theme: "night-market",
   }),
-  timed("ingredients-floating", {
+  p("ingredients-floating", {
     family: "ingredient",
     onCounter: true,
     px: 50,
     theme: "floating-restaurant",
   }),
-  timed("chefs", { family: "chef", px: 90 }),
-  timed("cookware", {
+  p("chefs", { family: "chef", px: 90 }),
+  p("cookware", {
     keys: [
       ...COOKWARE_IDS.map((id) => `cookware:${id}`),
       ...CONTAINER_IDS.map((id) => `container:${id}`),
@@ -163,10 +159,10 @@ const GRID_PRESETS: readonly GalleryPreset[] = [
     ],
     px: 90,
   }),
-  timed("dishes", { family: "dish", px: 90 }),
-  timed("dishes-real-scale", { family: "dish", onCounter: true, px: 50 }),
+  p("dishes", { family: "dish", px: 90 }),
+  p("dishes-real-scale", { family: "dish", onCounter: true, px: 50 }),
   ...LEVEL_IDS.map((theme) =>
-    timed(`stations-${theme}`, {
+    p(`stations-${theme}`, {
       keys: [
         ...STATION_TYPES.map((id) => `station:${id}`),
         ...TILE_TYPES.map((id) => `tile:${id}`),
@@ -177,4 +173,4 @@ const GRID_PRESETS: readonly GalleryPreset[] = [
   ),
 ];
 
-export const gridView: GalleryView = { name: "grid", presets: GRID_PRESETS, build };
+export const view: GalleryView = { name: "grid", presets: GRID_PRESETS, build };
