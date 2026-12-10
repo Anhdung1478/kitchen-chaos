@@ -38,7 +38,7 @@ export function onionRaw(): LookBuild {
         radialSegments: 8,
       },
       color: C.tip,
-      position: [0, BODY_Y + 0.32, 0],
+      position: [0, BODY_Y + 0.31, 0],
     },
   ];
   for (let i = 0; i < 5; i += 1) {

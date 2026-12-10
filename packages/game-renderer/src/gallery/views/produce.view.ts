@@ -19,6 +19,8 @@ const CHOPPED_KEYS = PRODUCE.filter((id) => INGREDIENT_LOOKS[id].includes("chopp
 );
 /** At game scale the captions would cover the models, so they are left out. */
 const LABEL_MAX_PX = 100;
+/** One row per state, so a missing look (no cooked onion) leaves a gap. */
+const STATES = ["raw", "chopped", "cooked", "burnt"];
 const COLUMN = 0.9;
 const ROW = 0.85;
 
@@ -35,14 +37,18 @@ function cells(keys: readonly string[] | null): { cells: Cell[]; columns: number
   }
   const out: Cell[] = [];
   for (const [col, id] of PRODUCE.entries()) {
-    for (const [row, look] of INGREDIENT_LOOKS[id].entries()) {
-      out.push({ key: `ingredient:${id}:${look}`, col, row });
+    for (const look of INGREDIENT_LOOKS[id]) {
+      out.push({
+        key: `ingredient:${id}:${look}`,
+        col,
+        row: STATES.indexOf(look.split(":")[0] ?? ""),
+      });
     }
   }
   return {
     cells: out,
     columns: PRODUCE.length,
-    rows: Math.max(...PRODUCE.map((id) => INGREDIENT_LOOKS[id].length)),
+    rows: STATES.length,
   };
 }
 

@@ -1,8 +1,8 @@
+import { Mesh } from "three";
 import { describe, expect, it } from "vitest";
 import { createRendererKit, type RendererKit } from "../../kit";
 import { INGREDIENT_LOOKS, type IngredientId } from "../../keys";
 import { getModelMeta } from "../../meta";
-import { BUDGETS } from "../../style/proportions";
 import { expectIngredientFamily, measure } from "../../testing/model-assertions";
 import { registerProduce } from "./register";
 
@@ -20,6 +20,9 @@ function produceKit(): RendererKit {
   registerProduce(kit.registry);
   return kit;
 }
+
+/** Tighter than BUDGETS.ingredient (1500): the largest look today is 1356, so growth shows up here first. */
+const TRIANGLE_CEILING = 1400;
 
 const key = (id: IngredientId, look: string): string => `ingredient:${id}:${look}`;
 
@@ -42,14 +45,119 @@ describe("produce family", () => {
     });
   }
 
-  it("keeps every look within the triangle budget", () => {
+  it("keeps every look under a ceiling tighter than the family budget", () => {
     const kit = produceKit();
     for (const id of PRODUCE) {
       for (const look of INGREDIENT_LOOKS[id]) {
         const triangles = measure(kit.registry.createSync(key(id, look))).triangles;
-        expect(triangles, key(id, look)).toBeLessThanOrEqual(BUDGETS.ingredient.triangles ?? 0);
+        expect(triangles, key(id, look)).toBeLessThanOrEqual(TRIANGLE_CEILING);
       }
     }
+    kit.dispose();
+  });
+
+  it("centres every look on x and z", () => {
+    const kit = produceKit();
+    for (const id of PRODUCE) {
+      for (const look of INGREDIENT_LOOKS[id]) {
+        const { box } = measure(kit.registry.createSync(key(id, look)));
+        expect(Math.abs((box.min.x + box.max.x) / 2), `${key(id, look)} x`).toBeLessThanOrEqual(
+          0.01,
+        );
+        expect(Math.abs((box.min.z + box.max.z) / 2), `${key(id, look)} z`).toBeLessThanOrEqual(
+          0.01,
+        );
+      }
+    }
+    kit.dispose();
+  });
+
+  it("declares the piece counts of the brief", () => {
+    const kit = produceKit();
+    const counts: [IngredientId, number][] = [
+      ["carrot", 5],
+      ["cucumber", 6],
+      ["onion", 10],
+      ["lettuce", 7],
+      ["herbs", 15],
+      ["potato", 6],
+    ];
+    for (const [id, pieces] of counts) {
+      expect(getModelMeta(kit.registry.createSync(key(id, "chopped")))?.pieces, id).toBe(pieces);
+    }
+    kit.dispose();
+  });
+
+  it("keeps the height caps of the brief", () => {
+    const kit = produceKit();
+    const caps: [IngredientId, string, number][] = [
+      ["herbs", "chopped", 0.08],
+      ["onion", "chopped", 0.06],
+      ["potato", "chopped", 0.18],
+      ["onion", "raw", 0.38],
+      ["herbs", "raw", 0.16],
+      ["carrot", "chopped", 0.08],
+    ];
+    for (const [id, look, cap] of caps) {
+      const height = measure(kit.registry.createSync(key(id, look))).size.y;
+      expect(height, key(id, look)).toBeLessThanOrEqual(cap);
+    }
+    kit.dispose();
+  });
+
+  it("uses matte for raw and chopped, glossy for cooked", () => {
+    const kit = produceKit();
+    for (const id of PRODUCE) {
+      for (const look of INGREDIENT_LOOKS[id].filter((l) => l !== "burnt")) {
+        const wanted = look === "cooked" ? kit.materials.glossy : kit.materials.matte;
+        const materials = [...measure(kit.registry.createSync(key(id, look))).materials];
+        expect(materials, key(id, look)).toEqual([wanted]);
+      }
+    }
+    kit.dispose();
+  });
+
+  it("tells chopped, cooked and burnt apart by colour", () => {
+    const kit = produceKit();
+    const mean = (
+      id: IngredientId,
+      look: string,
+    ): { r: number; g: number; b: number; lum: number } => {
+      let r = 0;
+      let g = 0;
+      let b = 0;
+      let n = 0;
+      kit.registry.createSync(key(id, look)).traverse((child) => {
+        if (!(child instanceof Mesh) || child.name === "smoke-wisp") return;
+        const color = child.geometry.getAttribute("color");
+        for (let i = 0; i < color.count; i += 1) {
+          r += color.getX(i);
+          g += color.getY(i);
+          b += color.getZ(i);
+          n += 1;
+        }
+      });
+      return {
+        r: r / n,
+        g: g / n,
+        b: b / n,
+        lum: measure(kit.registry.createSync(key(id, look))).meanLuminance,
+      };
+    };
+    for (const id of ["carrot", "potato"] as const) {
+      const chopped = mean(id, "chopped");
+      const cooked = mean(id, "cooked");
+      const burnt = mean(id, "burnt");
+      expect(cooked.lum, `${id} cooked darker than chopped`).toBeLessThan(chopped.lum * 0.85);
+      expect(burnt.lum, `${id} burnt darker than cooked`).toBeLessThan(cooked.lum * 0.3);
+      // Still warm food colours: red over green over blue.
+      expect(cooked.r > cooked.g && cooked.g > cooked.b, `${id} cooked is warm`).toBe(true);
+    }
+    // Carrot stays orange (red far above green); potato stays golden (green close to red).
+    const carrot = mean("carrot", "cooked");
+    const potato = mean("potato", "cooked");
+    expect(carrot.g / carrot.r).toBeLessThan(0.45);
+    expect(potato.g / potato.r).toBeGreaterThan(carrot.g / carrot.r + 0.05);
     kit.dispose();
   });
 

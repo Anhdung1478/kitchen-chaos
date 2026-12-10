@@ -18,7 +18,7 @@ const archAt = (t: number): number => 0.02 + 0.1 * t * (1 - 0.5 * t);
 export function herbsRaw(): LookBuild {
   const parts: PartSpec[] = [
     {
-      shape: { kind: "torus", radius: 0.03, tube: 0.012, radialSegments: 4, tubularSegments: 12 },
+      shape: { kind: "torus", radius: 0.04, tube: 0.02, radialSegments: 4, tubularSegments: 12 },
       color: C.twine,
       position: [0.05, 0.03, 0],
       rotation: [0, Math.PI / 2, 0],
@@ -82,12 +82,16 @@ export function herbsChopped(): LookBuild {
       shape: { kind: "sphere", radius: MOUND_RADIUS, widthSegments: 12, heightSegments: 8 },
       color: C.mound,
       scale: [1, MOUND_SQUASH, 1],
+      position: [0, MOUND_RADIUS * MOUND_SQUASH, 0],
     },
   ];
   const flecks = pieces("scatter14", (i) => {
     const [x = 0, z = 0] = PIECE_LAYOUTS.scatter14[i] ?? [0, 0];
     const r = Math.hypot(x, z);
-    const surface = r < MOUND_RADIUS ? MOUND_SQUASH * Math.sqrt(MOUND_RADIUS ** 2 - r ** 2) : 0;
+    const surface =
+      r < MOUND_RADIUS
+        ? MOUND_RADIUS * MOUND_SQUASH + MOUND_SQUASH * Math.sqrt(MOUND_RADIUS ** 2 - r ** 2)
+        : 0.006;
     const tilt = rad(i % 2 === 0 ? 20 : -25);
     const fleck: PartSpec = {
       shape: { kind: "extrude", outline: leafOutline(0.04, 0.022, 4), depth: 0.004 },

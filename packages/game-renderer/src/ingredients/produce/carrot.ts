@@ -81,21 +81,25 @@ export function carrotRaw(): LookBuild {
   return { parts: centred(parts), material: "matte", layer: "topping", pieces: 1 };
 }
 
+/** Raw coins lean 10-16 deg: the height cap 0.08 allows 2*r*sin(theta) + h*cos(theta), which is 0.078 at 16 deg. */
 const TILTS = [10, 16, 12, 15, 11] as const;
+/** Cooked coins lie almost flat. */
+const COOKED_TILTS = [0, 3, 1, 4, 2] as const;
 const RADIUS = 0.07;
 const HEIGHT = 0.04;
 
-/** Five leaning carrot coins on fan5. `cooked` makes them darker, flatter (y 0.85) and glossy. */
+/** Five leaning carrot coins on fan5. `cooked` makes them darker, flatter (y 0.7), wider and almost flat and glossy. */
 export function carrotCoins(cooked: boolean): LookBuild {
   const side = cooked ? C.cooked : C.raw;
   const cap = cooked ? C.cookedFlesh : C.flesh;
   const core = cooked ? C.cooked : C.core;
-  const squash = cooked ? 0.85 : 1;
+  const squash = cooked ? 0.7 : 1;
+  const k = cooked ? 1.06 : 1;
   const top = HEIGHT * squash;
   const parts = pieces("fan5", (i) => {
-    const tilt = rad(TILTS[i % TILTS.length] ?? 15);
+    const tilt = rad((cooked ? COOKED_TILTS : TILTS)[i % 5] ?? 0);
     const coin: PartSpec[] = [
-      { shape: softCoin(RADIUS, HEIGHT), color: side, scale: [1, squash, 1] },
+      { shape: softCoin(RADIUS * k, HEIGHT), color: side, scale: [1, squash, 1] },
       {
         shape: {
           kind: "cylinder",

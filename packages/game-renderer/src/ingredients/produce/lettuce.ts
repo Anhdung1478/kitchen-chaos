@@ -1,9 +1,9 @@
-import { buildShape, type PartSpec } from "../../geometry";
+import { buildShape, deform, type PartSpec } from "../../geometry";
 import { FOOD } from "../../style/palette";
 import { PIECE_LAYOUTS } from "../../style/proportions";
 import { pieces } from "../common";
 import type { LookBuild } from "../common";
-import { bend, centred } from "./shared";
+import { centred } from "./shared";
 
 const C = FOOD.lettuce;
 const rad = (deg: number): number => (deg * Math.PI) / 180;
@@ -32,7 +32,7 @@ function leafGeometry() {
   });
   patch.computeBoundingBox();
   const lowest = patch.boundingBox?.min.y ?? 0;
-  return bend(patch, ([x, y, z]) => {
+  return deform(patch, ([x, y, z]) => {
     const wave = y - lowest < RIM_BAND ? RIM_AMPLITUDE * Math.sin(12 * Math.atan2(z, x)) : 0;
     return [x, y + wave, z];
   });
@@ -52,6 +52,12 @@ export function lettuceRaw(): LookBuild {
       rotation: [0, yaw, 0],
     });
   }
+  // A green cap just under the leaf shell closes the gap where the six leaf tips meet at the top.
+  parts.push({
+    shape: { kind: "sphere", radius: LEAF_RADIUS - 0.005, widthSegments: 8, heightSegments: 5 },
+    color: C.raw,
+    position: [0, LIFT, 0],
+  });
   parts.push({
     shape: { kind: "sphere", radius: 0.1, widthSegments: 8, heightSegments: 6 },
     color: C.inner,
@@ -77,7 +83,7 @@ function shredOutline(): [number, number][] {
 export function lettuceChopped(): LookBuild {
   const shred = (colour: number): PartSpec => {
     const strip = buildShape({ kind: "extrude", outline: shredOutline(), depth: 0.012 });
-    const bent = bend(strip, ([x, y, z]) => [x, y, z + 0.02 * Math.sin(x * 30)]);
+    const bent = deform(strip, ([x, y, z]) => [x, y, z + 0.02 * Math.sin(x * 30)]);
     return {
       shape: { kind: "geometry", geometry: bent },
       color: colour,

@@ -1,9 +1,9 @@
 import type { BufferGeometry } from "three";
-import { buildShape, createPrng, linearRgb, type PartSpec } from "../../geometry";
+import { buildShape, createPrng, deform, linearRgb, type PartSpec } from "../../geometry";
 import { FOOD } from "../../style/palette";
 import { pieces, type LookBuild } from "../common";
 import type { Vec3 } from "../../types";
-import { bend, centred, recolorBody } from "./shared";
+import { centred, recolorBody } from "./shared";
 
 const C = FOOD.potato;
 const RADIUS = 0.16;
@@ -48,7 +48,7 @@ function surface(direction: Vec3, shape: readonly Lobe[]): Vec3 {
 /** Whole potato: a lumpy brown ellipsoid (mottled, see `mottlePotato`) with five sunken eyes. */
 export function potatoRaw(): LookBuild {
   const shape = lobes();
-  const body = bend(
+  const body = deform(
     buildShape({ kind: "sphere", radius: 1, widthSegments: 16, heightSegments: 12 }),
     ([x, y, z]) => surface([x, y, z], shape),
   );
@@ -117,6 +117,8 @@ const SIZE = 0.09;
 /** Six cubes on pile6, each with a skin plate on its +x face. `cooked` makes them softer, smaller, golden and glossy. */
 export function potatoCubes(cooked: boolean): LookBuild {
   const size = cooked ? SIZE * 0.95 : SIZE;
+  /** The plate is smaller than the face so its corners never overhang the rounded cube. */
+  const inset = cooked ? 0.04 : 0.02;
   const body = cooked ? C.cooked : C.flesh;
   const skin = cooked ? C.cookedSkin : C.raw;
   const parts = pieces("pile6", () => [
@@ -126,7 +128,7 @@ export function potatoCubes(cooked: boolean): LookBuild {
       position: [0, size / 2, 0],
     },
     {
-      shape: { kind: "roundedBox", size: [0.012, size, size], radius: 0.004 },
+      shape: { kind: "roundedBox", size: [0.012, size - inset, size - inset], radius: 0.004 },
       color: skin,
       position: [size / 2, size / 2, 0],
     },
