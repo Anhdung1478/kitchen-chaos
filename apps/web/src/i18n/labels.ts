@@ -46,6 +46,9 @@ export function fieldErrorMessage(
   code: string,
   field: "username" | "email" | "password" | "displayName",
 ): string {
-  const key = `fieldError.${code}`;
+  const key =
+    code === "invalid_chars" && field !== "username"
+      ? "fieldError.invalid_chars_other"
+      : `fieldError.${code}`;
   return t.has(key) ? t(key, FIELD_LIMITS[field]) : t("error.unknown");
 }

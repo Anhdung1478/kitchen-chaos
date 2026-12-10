@@ -64,13 +64,14 @@ export const en = {
   },
   fieldError: {
     required: "Required",
+    invalid: "That doesn't look right",
     too_short: "At least {min} characters",
     too_long: "At most {max} characters",
     invalid_chars: "Letters, numbers and _ only",
     invalid_format: "That doesn't look like an email",
     same_as_username: "Your password can't be your username",
     too_common: "That password is too common",
-    control_chars: "Contains characters that aren't allowed",
+    invalid_chars_other: "Contains characters that aren't allowed",
   },
   error: {
     unauthorized: "Please log in again.",
@@ -94,6 +95,10 @@ export const en = {
     too_many_attempts: "Too many tries. Wait a few minutes and try again.",
     network: "Can't reach the kitchen. Check your connection.",
     timeout: "The kitchen didn't answer. Try again.",
+    forbidden_origin: "This request isn't allowed from here.",
+    payload_too_large: "That's too much data to send.",
+    not_found: "We couldn't find that.",
+    internal_error: "The kitchen had a hiccup. Try again.",
     unknown: "Oops, something went wrong. Try again.",
   },
   menu: {

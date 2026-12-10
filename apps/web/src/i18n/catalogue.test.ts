@@ -1,5 +1,5 @@
 import { CHEFS, listIngredients, listLevels, listRecipes, STATION_TYPES } from "@kc/game-content";
-import { FIELD_ERROR_CODES, SOCKET_ERROR_CODES } from "@kc/shared";
+import { API_ERROR_CODES, FIELD_ERROR_CODES, SOCKET_ERROR_CODES } from "@kc/shared";
 import { describe, expect, it } from "vitest";
 import { en } from "./en";
 import { itemLabel } from "./labels";
@@ -19,16 +19,7 @@ const placeholders = (s: string): string[] =>
 const tEn = createTFrom(en, "en");
 const tVi = createTFrom(vi, "vi");
 
-const EXTRA_ERROR_CODES = [
-  "validation",
-  "username_taken",
-  "email_taken",
-  "invalid_credentials",
-  "too_many_attempts",
-  "network",
-  "timeout",
-  "unknown",
-];
+const CLIENT_ERROR_CODES = ["network", "timeout", "unknown"];
 
 describe("catalogue shape", () => {
   it("has the same keys in en and vi", () => {
@@ -102,32 +93,47 @@ describe("game data coverage", () => {
       has(`equipment.${e}`),
     );
     expect(SOCKET_ERROR_CODES).toHaveLength(14);
-    [...SOCKET_ERROR_CODES, ...EXTRA_ERROR_CODES].forEach((c) => has(`error.${c}`));
+    [...SOCKET_ERROR_CODES, ...API_ERROR_CODES, ...CLIENT_ERROR_CODES].forEach((c) =>
+      has(`error.${c}`),
+    );
   });
 
   it("covers the field error codes shared with the server", () => {
-    // "invalid" is the shared catch-all; labels.ts shows error.unknown for it.
-    FIELD_ERROR_CODES.filter((c) => c !== "invalid").forEach((c) => has(`fieldError.${c}`));
+    FIELD_ERROR_CODES.forEach((c) => has(`fieldError.${c}`));
+    has("fieldError.invalid_chars_other");
   });
 });
 
 describe("dish names", () => {
   it("pins the names of the six dishes", () => {
-    expect(
-      Object.fromEntries(
-        ["pho-bo", "banh-mi", "fried-rice", "ramen", "spring-rolls", "curry-rice"].map((id) => [
-          id,
-          [tEn(`recipe.${id}` as "recipe.ramen"), tVi(`recipe.${id}` as "recipe.ramen")],
-        ]),
-      ),
-    ).toEqual({
-      "pho-bo": ["Phở bò", "Phở bò"],
-      "banh-mi": ["Bánh mì", "Bánh mì"],
-      "fried-rice": ["Fried rice", "Cơm chiên"],
-      ramen: ["Ramen", "Mì ramen"],
-      "spring-rolls": ["Fresh spring rolls", "Gỏi cuốn"],
-      "curry-rice": ["Curry rice", "Cơm cà ri"],
+    const dishes = {
+      "pho-bo": "Phở bò",
+      "banh-mi": "Bánh mì",
+      "fried-rice": "Fried rice",
+      ramen: "Ramen",
+      "spring-rolls": "Fresh spring rolls",
+      "curry-rice": "Curry rice",
+    } as const;
+    expect(en.recipe).toEqual(dishes);
+    expect(vi.recipe).toEqual({
+      "pho-bo": "Phở bò",
+      "banh-mi": "Bánh mì",
+      "fried-rice": "Cơm chiên",
+      ramen: "Mì ramen",
+      "spring-rolls": "Gỏi cuốn",
+      "curry-rice": "Cơm cà ri",
     });
+  });
+});
+
+describe("Vietnamese terminology", () => {
+  it("says đầu bếp and trận, never bếp trưởng or ván", () => {
+    for (const [key, value] of viLeaves) {
+      // "cầu ván" is a gangplank, not a match.
+      const text = (value as string).replace(/cầu ván/gi, "");
+      expect(text, key).not.toMatch(/bếp trưởng/i);
+      expect(text, key).not.toMatch(/(^|[^\p{L}])ván([^\p{L}]|$)/iu);
+    }
   });
 });
 

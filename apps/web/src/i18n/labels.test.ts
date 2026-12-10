@@ -58,6 +58,18 @@ describe("fieldErrorMessage", () => {
     expect(fieldErrorMessage(tVi, "too_long", "email")).toBe("Tối đa 254 ký tự");
   });
 
+  it("uses the generic invalid_chars text only for the username", () => {
+    expect(fieldErrorMessage(tEn, "invalid_chars", "username")).toBe("Letters, numbers and _ only");
+    expect(fieldErrorMessage(tEn, "invalid_chars", "displayName")).toBe(
+      "Contains characters that aren't allowed",
+    );
+    expect(fieldErrorMessage(tVi, "invalid_chars", "email")).toBe("Có ký tự không hợp lệ");
+  });
+
+  it("has its own text for the invalid code", () => {
+    expect(fieldErrorMessage(tEn, "invalid", "email")).toBe("That doesn't look right");
+  });
+
   it("falls back to error.unknown for an unknown code", () => {
     expect(fieldErrorMessage(tEn, "weird", "email")).toBe("Oops, something went wrong. Try again.");
   });
