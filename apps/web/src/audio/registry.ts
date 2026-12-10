@@ -1,6 +1,6 @@
 import { handlingSynths } from "./synth/handling";
 import { kitchenSynths } from "./synth/kitchen";
-import type { OneShotName, OneShotSynth } from "./types";
+import type { LoopName, LoopSynth, OneShotName, OneShotSynth } from "./types";
 
 /**
  * The real synths, by sound name. Each sound file adds one import and one spread here; names with no
@@ -10,3 +10,6 @@ export const registeredOneShots = {
   ...handlingSynths,
   ...kitchenSynths,
 } satisfies Partial<Record<OneShotName, OneShotSynth>>;
+
+/** The real loop synths, by loop name. Each loop file adds one import and one spread here. */
+export const registeredLoops = {} satisfies Partial<Record<LoopName, LoopSynth>>;

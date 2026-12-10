@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createAudioEngine, loopRegistry, ONE_SHOT_MAX_AT_ONCE, oneShotRegistry } from "./engine";
 import {
   createFakeContext,
@@ -23,6 +23,11 @@ import type { Voice } from "./voice";
 
 const savedOneShots = { ...oneShotRegistry };
 const savedLoops = { ...loopRegistry };
+
+// The engine tests use a plain test loop for "boil", independent of the real loop recipes.
+beforeEach(() => {
+  loopRegistry.boil = testLoop();
+});
 
 afterEach(() => {
   for (const key of Object.keys(oneShotRegistry)) delete oneShotRegistry[key as OneShotName];

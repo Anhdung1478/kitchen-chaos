@@ -46,6 +46,21 @@ export interface Voice {
    * (and a "set" just before one) are floored at 0.0001; times never go backwards. Throws for `out.gain`.
    */
   env(param: AudioParam, points: ReadonlyArray<EnvPoint>): void;
+  /**
+   * Builds a short-lived event (a loop's bubble, pop or crackle) as a child voice. `build` runs at once
+   * with a `Voice` whose `t0` is `when` and whose `out` is this voice's `out` (so the event shares the
+   * gate, the fades and the pan). The child's nodes are tracked apart from the parent's:
+   * - its sources count as the parent's (the parent's clean-up waits for them, and ending the parent
+   *   stops them); `build` must schedule a stop for every source it starts;
+   * - when the last source it started has ended (the sources' own `ended` signal), the child disconnects
+   *   its nodes and the parent forgets them, so a long loop holds only its permanent nodes and the events
+   *   still sounding;
+   * - a child that starts no source is released as soon as `build` returns;
+   * - if `build` throws, the child's started sources are stopped, its nodes released, and the error rethrown.
+   * Noise sources of the child start at an offset drawn from `random` (default: the voice's random).
+   * Throws, like the factories, once this voice has ended; a child's factories throw once it is released.
+   */
+  child(when: number, build: (event: Voice) => void, random?: () => number): void;
 }
 
 /** The engine's handle on a voice. */
@@ -53,6 +68,8 @@ export interface VoiceControl {
   readonly voice: Voice;
   /** True once every node of the voice has been disconnected. */
   readonly cleanedUp: boolean;
+  /** Nodes the voice still tracks: its own (out and gate included) plus those of children not yet released. */
+  readonly trackedNodes: number;
   /** Allows clean-up: from now on the voice disconnects when no started source is still playing. */
   seal(): void;
   /** Fades the gate to 0 (setTargetAtTime, reaching ~5% after `fadeSeconds`), stops every playing source at now + `stopAfterSeconds`, and seals. */
@@ -109,29 +126,39 @@ function holdAt(param: AudioParam, time: number): void {
   }
 }
 
+/** A child voice's own bookkeeping. */
+interface ChildEvent {
+  readonly nodes: AudioNode[];
+  /** Its started sources whose `onended` has not fired yet. */
+  readonly playing: Set<AudioScheduledSourceNode>;
+  /** `build` has returned: the child is released once `playing` is empty. */
+  sealed: boolean;
+  released: boolean;
+}
+
 export function createVoice(setup: VoiceSetup): VoiceControl {
   const { ctx } = setup;
   const t0 = ctx.currentTime;
+  /** The voice's own nodes (children keep theirs apart). */
   const nodes: AudioNode[] = [];
-  const noiseSources = new Set<AudioScheduledSourceNode>();
-  /** Started sources whose `onended` has not fired yet. */
+  const children = new Set<ChildEvent>();
+  // Weak: entries of released children's sources must not be kept alive by the voice.
+  const noiseSources = new WeakSet<AudioScheduledSourceNode>();
+  const stopTimes = new WeakMap<AudioScheduledSourceNode, number>();
+  /** Started sources (the voice's and its children's) whose `onended` has not fired yet. */
   const playing = new Set<AudioScheduledSourceNode>();
-  const stopTimes = new Map<AudioScheduledSourceNode, number>();
   let sealed = false;
   /** Stopping: fadeOut or kill was called. */
   let closing = false;
   let cleanedUp = false;
 
-  function track<T extends AudioNode>(node: T): T {
-    nodes.push(node);
-    return node;
-  }
-
-  const out = track(ctx.createGain());
-  const gate = track(ctx.createGain());
+  const out = ctx.createGain();
+  const gate = ctx.createGain();
+  nodes.push(out, gate);
   out.connect(gate);
   if (setup.pan !== 0) {
-    const panner = track(ctx.createStereoPanner());
+    const panner = ctx.createStereoPanner();
+    nodes.push(panner);
     panner.pan.value = setup.pan;
     gate.connect(panner);
     panner.connect(setup.destination);
@@ -141,10 +168,20 @@ export function createVoice(setup: VoiceSetup): VoiceControl {
   gate.gain.setValueAtTime(setup.fadeIn.floor, t0);
   gate.gain.linearRampToValueAtTime(1, t0 + setup.fadeIn.seconds);
 
+  function releaseChild(child: ChildEvent): void {
+    if (child.released) return;
+    child.released = true;
+    children.delete(child);
+    for (const node of child.nodes) node.disconnect();
+    child.nodes.length = 0;
+    child.playing.clear();
+  }
+
   function cleanup(): void {
     if (cleanedUp) return;
     cleanedUp = true;
     playing.clear();
+    for (const child of [...children]) releaseChild(child);
     for (const node of nodes) node.disconnect();
     setup.onCleanup();
   }
@@ -160,77 +197,117 @@ export function createVoice(setup: VoiceSetup): VoiceControl {
     stopTimes.set(source, when);
   }
 
-  function assertOpen(what: string): void {
-    if (closing || cleanedUp) {
-      throw new Error(`Voice.${what}(): the voice has ended (check voice.ended before building)`);
+  /** The Voice API over one set of nodes: the voice's own (`owner` null) or a child's. */
+  function api(owner: ChildEvent | null, start0: number, random: () => number): Voice {
+    const closed = () => closing || cleanedUp || (owner?.released ?? false);
+    const own = owner ? owner.nodes : nodes;
+    function open(what: string): void {
+      if (closed()) {
+        throw new Error(`Voice.${what}(): the voice has ended (check voice.ended before building)`);
+      }
     }
+    function track<T extends AudioNode>(node: T): T {
+      own.push(node);
+      return node;
+    }
+    return {
+      ctx,
+      out,
+      t0: start0,
+      get ended() {
+        return closed();
+      },
+      osc(type, freq) {
+        open("osc");
+        const osc = track(ctx.createOscillator());
+        osc.type = type;
+        osc.frequency.value = freq;
+        return osc;
+      },
+      noise(kind, loop = false) {
+        open("noise");
+        const source = track(ctx.createBufferSource());
+        source.buffer = setup.noise[kind];
+        source.loop = loop;
+        noiseSources.add(source);
+        return source;
+      },
+      filter(type, freq, q) {
+        open("filter");
+        const filter = track(ctx.createBiquadFilter());
+        filter.type = type;
+        filter.frequency.value = freq;
+        if (q !== undefined) filter.Q.value = q;
+        return filter;
+      },
+      gain(value = 1) {
+        open("gain");
+        const gain = track(ctx.createGain());
+        gain.gain.value = value;
+        return gain;
+      },
+      start(source, when) {
+        if (closed()) return;
+        source.onended = () => {
+          playing.delete(source);
+          if (owner) {
+            owner.playing.delete(source);
+            if (owner.sealed && owner.playing.size === 0) releaseChild(owner);
+          }
+          cleanupIfDone();
+        };
+        if (noiseSources.has(source)) {
+          (source as AudioBufferSourceNode).start(when, random() * NOISE_MAX_OFFSET_S);
+        } else {
+          source.start(when);
+        }
+        playing.add(source);
+        owner?.playing.add(source);
+      },
+      stop(source, when) {
+        if (cleanedUp) return;
+        source.stop(when);
+        stopTimes.set(source, when);
+      },
+      env(param, points) {
+        if (param === out.gain)
+          throw new Error("Voice.env(): never automate out.gain; use a layer gain");
+        writeEnvelope(param, points);
+      },
+      child(when, build, childRandom) {
+        makeChild(when, build, childRandom ?? setup.random);
+      },
+    };
   }
 
-  const voice: Voice = {
-    ctx,
-    out,
-    t0,
-    get ended() {
-      return closing || cleanedUp;
-    },
-    osc(type, freq) {
-      assertOpen("osc");
-      const osc = track(ctx.createOscillator());
-      osc.type = type;
-      osc.frequency.value = freq;
-      return osc;
-    },
-    noise(kind, loop = false) {
-      assertOpen("noise");
-      const source = track(ctx.createBufferSource());
-      source.buffer = setup.noise[kind];
-      source.loop = loop;
-      noiseSources.add(source);
-      return source;
-    },
-    filter(type, freq, q) {
-      assertOpen("filter");
-      const filter = track(ctx.createBiquadFilter());
-      filter.type = type;
-      filter.frequency.value = freq;
-      if (q !== undefined) filter.Q.value = q;
-      return filter;
-    },
-    gain(value = 1) {
-      assertOpen("gain");
-      const gain = track(ctx.createGain());
-      gain.gain.value = value;
-      return gain;
-    },
-    start(source, when) {
-      if (closing || cleanedUp) return;
-      source.onended = () => {
-        playing.delete(source);
-        cleanupIfDone();
-      };
-      if (noiseSources.has(source)) {
-        (source as AudioBufferSourceNode).start(when, setup.random() * NOISE_MAX_OFFSET_S);
-      } else {
-        source.start(when);
-      }
-      playing.add(source);
-    },
-    stop(source, when) {
-      if (cleanedUp) return;
-      source.stop(when);
-      stopTimes.set(source, when);
-    },
-    env(param, points) {
-      if (param === out.gain)
-        throw new Error("Voice.env(): never automate out.gain; use a layer gain");
-      writeEnvelope(param, points);
-    },
-  };
+  function makeChild(when: number, build: (event: Voice) => void, random: () => number): void {
+    if (closing || cleanedUp) {
+      throw new Error("Voice.child(): the voice has ended (check voice.ended before building)");
+    }
+    const child: ChildEvent = { nodes: [], playing: new Set(), sealed: false, released: false };
+    children.add(child);
+    try {
+      build(api(child, when, random));
+    } catch (error) {
+      for (const source of child.playing) stopBy(source, ctx.currentTime);
+      releaseChild(child);
+      throw error;
+    }
+    child.sealed = true;
+    if (child.playing.size === 0) releaseChild(child);
+  }
+
+  const voice = api(null, t0, setup.random);
 
   return {
     voice,
     get cleanedUp() {
       return cleanedUp;
+    },
+    get trackedNodes() {
+      let count = nodes.length;
+      for (const child of children) count += child.nodes.length;
+      return count;
     },
     seal() {
       sealed = true;

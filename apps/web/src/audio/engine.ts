@@ -1,5 +1,5 @@
 import { createNoiseBuffers } from "./noise";
-import { registeredOneShots } from "./registry";
+import { registeredLoops, registeredOneShots } from "./registry";
 import { createRateLimiter, type RateLimiter } from "./rate-limiter";
 import type {
   AudioEngine,
@@ -35,16 +35,6 @@ const placeholderClick: OneShotSynth = (v, p) => {
   v.stop(osc, end);
 };
 
-/** Placeholder until the real recipe lands: a steady low sine. */
-const placeholderHum: LoopSynth = (v, p) => {
-  const osc = v.osc("sine", 220);
-  const level = v.gain(p.gain);
-  osc.connect(level);
-  level.connect(v.out);
-  v.start(osc, v.t0);
-  return {};
-};
-
 /** The synth for each one-shot. Sound files add their entries here; a missing entry makes `play` return false. */
 export const oneShotRegistry: Partial<Record<OneShotName, OneShotSynth>> = {
   uiClick: placeholderClick,
@@ -53,7 +43,7 @@ export const oneShotRegistry: Partial<Record<OneShotName, OneShotSynth>> = {
 
 /** The synth for each loop. Sound files add their entries here; a missing entry makes `startLoop` a no-op. */
 export const loopRegistry: Partial<Record<LoopName, LoopSynth>> = {
-  boil: placeholderHum,
+  ...registeredLoops,
 };
 
 // ------------------------------------------------------------------ sound table
