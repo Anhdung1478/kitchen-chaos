@@ -6,7 +6,7 @@
 
 ## Dependencies to install
 
-All versions checked with `npm view <pkg> version` on 2026-12-10 (the `latest` tag; every one is a stable release) and peer ranges checked against each other.
+All of these are already installed (commit 80bf54e, "Add the dependencies for all work tracks"). No task installs anything, edits a `package.json` or touches the lockfile. The tables below record what is available and why. TypeScript is 6.0.3.
 
 `@kc/web` — `dependencies`:
 
@@ -32,80 +32,104 @@ All versions checked with `npm view <pkg> version` on 2026-12-10 (the `latest` t
 | `@types/react` | 19.3.3 | |
 | `@types/react-dom` | 19.3.0 | |
 | `@types/three` | 0.187.0 | |
-| `vitest` | 5.1.2 | Probably already installed by the foundation; same version. |
+| `vitest` | 5.1.2 | |
 | `jsdom` | 31.1.0 | Test DOM for components. |
 | `@testing-library/react` | 16.3.3 | Peers: React 19, `@testing-library/dom` ^10. |
 | `@testing-library/dom` | 10.4.2 | |
 | `@testing-library/user-event` | 14.6.15 | |
 | `@testing-library/jest-dom` | 8.0.0 | Peer `vitest >=5 <6`; import `@testing-library/jest-dom/vitest`. |
 
-Not used, on purpose: `@react-three/drei` 10.7.9 (its `Text` fetches a font from a CDN by default, and everything else we need is a few lines of our own code); `@react-three/test-renderer` 9.1.1 (it hung in a headless experiment; scene logic is tested through pure functions on plain `three` objects instead). If the foundation already installs `vite` 8.4.2 and `@vitejs/plugin-react` 6.3.1, nothing else is needed for the build.
+Not used, on purpose: `@react-three/drei` 10.7.9 (its `Text` fetches a font from a CDN by default, and everything else we need is a few lines of our own code); `@react-three/test-renderer` 9.1.1 (it hung in a headless experiment; scene logic is tested through pure functions on plain `three` objects instead). `vite` 8.4.2 and `@vitejs/plugin-react` 6.3.1 are installed.
+
+**Commands** (used by every "Done when"): tests `pnpm exec vitest run --project @kc/web <paths under apps/web>` from the repository root (for example `pnpm exec vitest run --project @kc/web apps/web/src/ui`); types `pnpm --filter @kc/web typecheck`; lint `pnpm lint`. End-to-end runs start the web app in test mode, `pnpm --filter @kc/web exec vite --mode test`, so that `window.__kcDebug` exists. The game server listens on port 122.
 
 ## Needs from other tracks
 
+Every name below was checked against the real code or the owning plan at reconciliation time.
+
 | From | Plan and task | Exact names |
 |---|---|---|
-| Foundation | `m1-foundation.md` 1.5 | `apps/web` Vite + React + R3F app: `apps/web/index.html`, `apps/web/src/main.tsx` rendering `<App />` from `apps/web/src/app/App.tsx`, `apps/web/vite.config.ts` with the dev proxy for `/api` and `/socket.io` (with `ws: true`), `apps/web/tsconfig.json` (strict, `noUncheckedIndexedAccess`, `jsx: react-jsx`, `types: ["vite/client"]`). |
-| Foundation | `m1-foundation.md` 1.6 | `@kc/shared` types: `InputMsg`, `Snapshot`, `PlayerSnap`, `ItemSnap`, `ItemLoc`, `StationSnap`, `OrderSnap`, `EnvSnap`, `GameEvent`, `MatchStart`, `MatchResult`, `PlayerMatchStats`, `RoomState`, `RoomPlayer`, `RoomPhase`, the socket error-code union, the event maps `ServerToClientEvents` / `ClientToServerEvents`, REST DTOs (`PublicUser`, profile, level progress, settings, match summary, `ApiErrorBody`), constants for the tick rate (60) and the interpolation delay (100 ms). The web client imports them only through `apps/web/src/net/protocol.ts`, so a naming difference is fixed in one file. |
-| Server | `track-server.md` 2.1 | `packages/shared/src/validation.ts`: one validator per field (username, email, password with the username, display name) returning `null` or a field error code. Web maps codes to `fieldError.<code>`. |
-| Server | `track-server.md` 2.4, 2.5, 3.1–3.3, 3.5, 3.8, 7.2, 7.3 | REST routes and socket events exactly as in `network-protocol.md`, including `match:saved` and automatic rejoin. |
-| Content | `track-content.md` | `getLevel(id)`, `listLevels()`, `getRecipe(id)`, `getIngredient(id)`, `CHEFS`; `RecipeDef` with `id`, `container` (`"plate" \| "bowl"`), `components` (`{ ingredient, state, method? }[]`), `difficulty`; `LevelDef` with `id`, `menu` (recipe ids), match duration in seconds. |
-| Simulation | `track-core.md` 3.4, 5.5 | `loadLevel(def, playerCount): LevelRuntime` (with tile types and station instances `{ id, type, x, y }` whose ids match `StationSnap.id`); `stepMovement(body, input, world, dt)`; the `ChefBody`, `MoveInput` and `CollisionWorld` types and a way to build the world from a `LevelRuntime`; a way to apply `EnvSnap` state (gangplank) to that world; `selectProfile(def, playerCount)`. Web wraps all of it in `apps/web/src/game/coreAdapter.ts`. |
-| Renderer | `track-renderer.md` 4.8, 6.1–6.3 | `registry.create(key)` (returns `Object3D \| Promise<Object3D>`), `registry.has(key)`, a chef rig and a particle-effects API (exact assumptions below). Web wraps all of it in `apps/web/src/scene/rendererAdapter.ts`. |
-| Audio | `track-audio.md` 6.5 | `audio` from `apps/web/src/audio/index.ts` (assumptions below). Web calls it only from `apps/web/src/game/audioBridge.ts`. |
-| E2E owner | master plan 2.8, 3.9, 4.11, 5.10, 7.5 (`tests/e2e/**`, not owned by this track) | Runs the web app with `vite --mode test` (or a build with `VITE_KC_DEBUG=1`) so `window.__kcDebug` exists, and uses the `data-testid` list in "Test hooks" below. |
+| Foundation | `m1-foundation.md` (built) | `apps/web/index.html`, `apps/web/src/main.tsx` rendering `<App />` from `apps/web/src/app/App.tsx`, `apps/web/vite.config.ts` (dev proxy for `/api` and `/socket.io` with `ws: true`; the Vitest `test` block), `apps/web/tsconfig.json` (strict, `noUncheckedIndexedAccess`). Placeholders that Task 7 deletes: `src/state/appStore.ts`, `src/state/appStore.test.ts`, `src/net/health.ts`, `src/net/health.test.ts`, `src/scene/HelloScene.tsx`. |
+| Shared (built) | `packages/shared/src/protocol/{rest,room,match}.ts`, `constants.ts`, `validation.ts` | REST: `UserDto` (`id`, `username`, `displayName`, `chefId`), `UserResponse`, `RegisterRequest`, `LoginRequest`, `ProfileDto`, `LevelProgressDto`, `ProfileResponse`, `UpdateProfileRequest`, `UpdateProfileResponse`, `SettingsDto`, `SettingsResponse`, `DEFAULT_SETTINGS`, `KEY_ACTIONS`/`KeyAction`, `LANGUAGES`/`Language`, `GRAPHICS_QUALITIES`/`GraphicsQuality`, `MatchHistoryQuery`, `MatchHistoryEntry`, `MatchHistoryResponse`, `ApiError`, `API_ERROR_CODES`. Room: `RoomState`, `RoomPlayer`, `RoomPhase`, `ROOM_PHASES`, `SocketErrorCode`, `SOCKET_ERROR_CODES`, `AckResponse<T>`, `Ack<T>`, `RoomResult`, `RoomResyncResult` (`keyframe?: Snapshot`), `RoomClosed`, `EmptyPayload` (clients emit `{}`). Match: `MatchStart`, `MatchStartPlayer`, `Snapshot`, `PlayerSnap`, `ItemSnap`, `ItemLoc`, `StationSnap`, `OrderSnap`, `EnvSnap`, `GameEvent`, `MatchResult`, `MatchSaved`, `PlayerMatchStats`, `InputMsg`, `IngredientState`, `CookingMethod`, `PLAYER_FLAG`, `DifficultyProfile`, `Stars`. Event maps `ServerToClientEvents`, `ClientToServerEvents`. Constants `TICK_RATE`, `SNAPSHOT_EVERY_TICKS`, `INTERPOLATION_DELAY_MS`, `POSITION_SCALE`, `FACING_STEPS`, `MIN_PLAYERS`, `MAX_PLAYERS`, `ROOM_CODE_LENGTH`, `ROOM_CODE_ALPHABET`. Validators `checkUsername`, `checkEmail`, `checkPassword(password, username)`, `checkDisplayName`, `FIELD_ERROR_CODES`, the `*_MIN_LENGTH`/`*_MAX_LENGTH` limits. |
+| Shared / server | ruling "`room:none`" (not built yet) | `RoomServerEvents` gains `"room:none": (payload: EmptyPayload) => void`, sent on connect to a user who holds no room slot. Needed by Task 12. |
+| Server | `track-server.md` 8, 9 (auth, profile, settings routes), 13 (room events), 15 (match events), 16 (disconnect and server-driven rejoin, including resending `match:end` and `match:saved` during results), 18 (`match:saved`), 19 (match history), 20 (real engine) | REST routes and socket events exactly as the shared types above. Needed only for manual and end-to-end runs; unit tests use fakes. |
+| Content (built) | `packages/game-content/src/index.ts` | `CHEFS`, `getChef`, `getLevel(id)`, `hasLevel`, `listLevels({ includeTest })`, `getRecipe`, `listRecipes`, `getIngredient`, `itemKindOf(def)`, `findTransition`, `TUNING`; model-key functions `ingredientModelKeys(id, state, method)` (most specific first), `cookwareModelKey`, `containerModelKey(id, dirty)`, `equipmentModelKey`, `dishModelKey`, `stationModelKey`, `tileModelKey`, `envModelKey`; types `LevelDef` (`id`, `grid`, `crates`, `menu`, `durationSeconds`, `profiles`, `environment`, `testOnly`), `RecipeDef` (`id`, `container`, `components: { ingredient, state, method? }[]`, `difficulty`, …), `ItemState`, `CookMethod`, `StationType`, `TileType`, `GangplankDef`. `listLevels` reads no `process`; test mode passes `{ includeTest: true }`. |
+| Simulation | `track-core.md` (public index `packages/game-core/src/index.ts`, contracts §3.14) | Task 10 (index exists): `loadLevel(def, playerCount): LevelRuntime`, `stationAt`, `isWalkableTile`, `TICK_DT`, `toMoveInput`, `stepMovement(body, input, world, TICK_DT)`, `bodyFromSnap`, `facingVector`, `selectProfile`, types `ChefBody` (`x`, `y`, `vx`, `vy`, `facing` byte 0–255, `dashTicks`, `dashCooldownTicks`), `MoveInput`, `CollisionWorld`, `LevelRuntime`, `StationInstance`. Task 24: `applyEnvSnaps(world, level, snaps, atTick)`. Task 25: `promptFor(input: SnapViewInput): Prompt`, `findTarget`, `componentOf`, `isExactDish`, types `Prompt`, `Target`, `InteractRule`, `PrepKind`, `SnapViewInput`, `Component`, `Dish`. Prompts, targeting and the finished-dish check are never written again in the client. |
+| Renderer | `track-renderer.md` "## Public API" (built so far: Tasks 1–2 — keys, palette, `DIMENSIONS`, materials, geometry) | Task 3: `createRendererKit({ quality })` (`kit.registry.create/resolve/has`, `kit.update(dt, camera)`, `kit.setQuality`, `kit.dispose`; blockouts registered for every key). Task 4: `fitGameCamera(camera, bounds, viewport, { margin, hudTop, hudBottom })`, `QUALITY_PRESETS`, `RENDER_SETTINGS`, `createLightingRig(kit, levelId)`, `createIconStage(kit)`. Task 7: `createChef(kit, chefId, { slot })` → `ChefRig` (`root`, `carryAnchor`, `setFacing(yaw)`, `play(gesture)`, `attach(item)`, `update(dt, ChefDriveInput)`), `yawFromGridDirection`. Tasks 11–13: `setCookwareLiquid`, `liquidFor`, `setStackCounts`, `setHeatActive`, `arrangeContents`. Task 14: `buildLevel(kit, LevelLayout)` → `LevelView` (`bounds`, `station(id)`, `stationProxy(id)`, `itemAnchor(id)`, `ringAnchor(id)`, `setGangplank(extension, warning)`). Task 18: `createFxSystem(kit)` (`burst`, `loop`), `fxColorFor`. Task 20: `createTargetHighlight(kit)` (`setTarget`, `setSlot`). Not used, because the web track owns all 2D UI: `createOverlayLayer` (progress rings and "!" are the DOM `ProgressRing`) and `createTextFx` (score pops and the countdown are DOM). |
+| Audio | `track-audio.md` "Public API" (Task 1 built: `createAudioEngine` and the types) | `createAudioEngine()`, `AudioEngine` (`unlock()`, `play(name, options)`, `startLoop(name, key, options)`, `stopLoop(key)`, `stopAllLoops()`, `setVolumes({ master, music, sfx })`, `startMusic()`, `stopMusic()`, `setMusicTempo("normal" \| "final")`, `playEvent(event, { localSlot })`), `OneShotName`, `LoopName`, `attachVisibilityHandling` and `mapEvent` (Task 7), `mountSoundBoard` (Task 8). Imported only by `apps/web/src/game/audioBridge.ts` and the dev sound-board screen. |
+| E2E owner | master plan 2.8, 3.9, 4.11, 5.10, 7.5 (`tests/e2e/**`, not owned by this track) | Starts the web app with `pnpm --filter @kc/web exec vite --mode test` so `window.__kcDebug` exists, uses the `data-testid` list in "Test hooks", and follows "Rules for end-to-end scripts" there. |
 
-### Assumptions to reconcile
+### Assumptions checked at reconciliation
 
-1. **App shell.** The foundation's entry is `apps/web/src/main.tsx` → `apps/web/src/app/App.tsx`, the Vitest config for the web package is the `test` block of `apps/web/vite.config.ts`, and the web package has the `vitest` and `tsc` binaries available through `pnpm --filter @kc/web exec`. Task 7 replaces the foundation's placeholder `App.tsx` and deletes the foundation's placeholder store file (any file under `apps/web/src/state/` that Task 7 does not list) and placeholder scene; if the foundation used other names, Task 7 adapts the file list.
+1. **App shell.** As listed in the first row above. Task 7 replaces `App.tsx` and deletes the named placeholders.
 2. **Router:** `react-router` 8.5.4 in declarative mode, chosen by this plan.
-3. **Coordinates.** Tile `(tx, ty)` covers `[tx, tx+1) × [ty, ty+1)`, so its centre is `(tx+0.5, ty+0.5)`; a chef's `x, y` (and `PlayerSnap.x/100`) use the same frame. `facing` 0–255 maps to `0–2π` measured with `atan2(dy, dx)` in grid axes (0 = +x, π/2 = +y, i.e. towards the bottom of the map). `PlayerSnap.flags` bits are, from bit 0: moving, dashing, chopping, washing, spraying, connected.
-4. **Movement input.** The client sends the raw key vector (`mx`, `my` in {−1, 0, 1}); `stepMovement` (or a function game-core exports and the server also calls) does the length clamp. Then the server and the client clamp the same integers with the same code, and diagonals agree bit-for-bit. If the client clamped first and the server clamped again, `0.7071…` could round differently.
-5. **ChefBody.** It has `x, y, vx, vy` in tiles and tiles/s, `facing` in radians, and dash timers. If it stores the dash timers in seconds rather than integer ticks, `bodyFromOwnSnap` converts `ticks / 60`, and exactness then depends on core doing the same arithmetic; integer ticks are preferred.
-6. **Delta semantics.** An `ItemSnap` or `StationSnap` in a delta is the entity's **complete** current state (an absent optional field means "none / 0 / false"), not a patch. `orders`, when present, is the whole list. `EnvSnap` has a string `id` and is merged by id.
-7. **Renderer API** (beyond `registry.create`): `registry.has(key): boolean`; `createChefRig(chefId: string): ChefRig` with `root: Object3D`, `carryAnchor: Object3D`, `setPose(p: { speed: number; dashing: boolean; carrying: boolean; chopping: boolean; washing: boolean; spraying: boolean }): void`, `trigger(a: "pickup" | "place" | "throw" | "catch" | "serve"): void`, `update(dt: number): void`, `dispose(): void`; `createFx(parent: Object3D, quality: "low" | "medium" | "high"): FxSystem` with `emit(kind: string, at: { x: number; y: number; z: number }): void`, `setLoop(id: string, kind: string, at: { x: number; y: number; z: number } | null): void` (null stops it), `setQuality(q): void`, `update(dt: number): void`, `dispose(): void`, and effect kinds `steam`, `spatter`, `chopFlecks`, `smoke`, `flames`, `spray`, `confetti`, `sparkle`. Models and rigs face +z at rotation 0, sit on y = 0, and fit their tile. Surface heights are web constants in `apps/web/src/scene/coords.ts`.
-8. **Audio API:** `audio.play(name: string)`, `audio.setVolumes({ master, music, sfx })`, `audio.unlock()`, `audio.setMusic(mode: "off" | "match" | "matchFast")`, `audio.setLoop(id: string, name: string | null)`. Sound names used: `footstep`, `dash`, `chop`, `boil`, `fry`, `steam`, `grill`, `pickup`, `putdown`, `serve`, `success`, `expired`, `burnWarning`, `fire`, `extinguisher`, `countdownTick`, `countdownGo`, `fanfare1`, `fanfare2`, `fanfare3`, `click`.
-9. **Key bindings JSON.** `PlayerSettings.keyBindings` is `Partial<Record<BindingAction, string[]>>` with one or two `KeyboardEvent.code` values per action, stored sparse (only actions that differ from the defaults). The schema comment shows one string per action; two are needed because moving has WASD **and** the arrow keys by default.
-10. **Field error codes** from `validation.ts` and from the API's `fields` map: `required`, `too_short`, `too_long`, `invalid_chars`, `invalid_format`, `same_as_username`, `too_common`, `control_chars`; `409` maps `username_taken` to the username field and `email_taken` to the email field.
-11. **DTO shapes.** Profile: `{ userId, username, displayName, chefId, matchesPlayed, ordersCompleted, ordersFailed, totalScore, bestScore, totalStars }`; level progress: `{ levelId, bestScore, bestStars, matchesCompleted }`; match summary: `{ id, levelId, playerCount, endedAt (ISO string), finalScore, stars, ordersCompleted, ordersFailed, personalBest, participants: { displayName, chefId, slot }[] }`; `PlayerMatchStats`: `{ ordersDelivered, itemsChopped, itemsCooked, dishesWashed, itemsThrown }`; `match:saved` payload `{ matchId, personalBests: Record<userId, boolean> }`.
-12. **Test level in the browser.** `listLevels()` must be safe to call in a browser (no bare `process` access). In test mode the web client adds `test-kitchen` to the map picker itself via `getLevel("test-kitchen")`.
-13. **Prompts and targeting.** If `track-core.md` exports a pure targeting function and an "what would E / Space do" function that work on plain view data, Task 18 calls them instead of its own display-only versions. Otherwise web's versions are display hints only and never decide anything.
+3. **Coordinates (confirmed, contracts §5.3).** Tile `(tx, ty)` covers `[tx, tx+1) × [ty, ty+1)`, centre `(tx+0.5, ty+0.5)`; `PlayerSnap.x/100` and floor-item `loc.x/100` use the same frame (a floor item's `loc` is its tile centre). Grid `(x, y)` → world `(x, 0, y)`. **Facing is a byte** 0–255 everywhere in game-core and on the wire (`ChefBody.facing`, `PlayerSnap.facing`); angle `θ = f · 2π / 256` from +x towards +y (0 = right, 64 = down). Renderer models face +z at rotation 0, so `rotation.y = π/2 − θ`, which equals `yawFromGridDirection(facingVector(f).x, facingVector(f).y)`. `PlayerSnap.flags` bits are `PLAYER_FLAG` from `@kc/shared`.
+4. **Movement input (confirmed, contracts §3.4).** The client sends the raw key vector (`mx`, `my` in {−1, 0, 1}); client prediction and the server both call `toMoveInput` on the same message, so diagonals agree bit-for-bit.
+5. **ChefBody (confirmed).** Dash timers are integer ticks (`dashTicks`, `dashCooldownTicks`) and `bodyFromSnap` restores them exactly; the client uses `ChefBody` itself, with no web body type.
+6. **Delta semantics (confirmed, contracts §4.1–§4.3).** Every `ItemSnap` and `StationSnap` is the entity's complete state (an absent optional field means none / 0 / false). `orders` and `env`, when present, are whole lists. A keyframe clears the item table first. A `removedItems` id the client does not know is ignored. `Snapshot.players` carries **present** players only (a player removed from the match is absent).
+7. **Renderer API:** the real "Public API" of `track-renderer.md`, listed in the table above. Surface heights come from the renderer (`LevelView.itemAnchor`, `DIMENSIONS`), not from web constants.
+8. **Audio API:** the real "Public API" of `track-audio.md`, listed in the table above.
+9. **Key bindings (confirmed, ruling).** `SettingsDto.keyBindings` is `Partial<Record<KeyAction, string[]>>` with one or two `KeyboardEvent.code` values per action, stored sparse; the action list is the shared `KEY_ACTIONS`: `moveUp`, `moveDown`, `moveLeft`, `moveRight`, `interact`, `prepare`, `dash`, `throw`, `settings`.
+10. **Field error codes** are the shared `FIELD_ERROR_CODES`: `required`, `invalid`, `too_short`, `too_long`, `invalid_chars`, `invalid_format`, `same_as_username`, `too_common`. REST `409` maps `username_taken` to the username field and `email_taken` to the email field.
+11. **DTO shapes** are the shared types in the table above (`MatchHistoryEntry`, not a "match summary"; `MatchSaved { matchId, personalBests }`; `MatchResult.players[]` is `{ userId, slot, stats }`, so names and chefs come from the room).
+12. **Test level in the browser.** In test mode the client calls `listLevels({ includeTest: true })`.
+13. **Prompts and targeting** come from game-core's `promptFor` (contracts §3.9, O-22), which runs the server's own rules table on snapshot data.
 
 ### New ids
 
-These i18n key patterns are added (they are not in `id-registry.md` yet): `equipment.<id>` (pot, pan, steamer, plate, bowl, extinguisher, dirty-stack), `stateAdj.<state>`, `ingredientAs.<id>.<state>` and `ingredientAs.<id>.<state>-<method>` (special names such as Broth), `recipeSubtitle.<recipeId>`, `levelBlurb.<levelId>`, `bindings.<action>`, `fieldError.<code>`, and `error.network`, `error.timeout`, `error.unknown`, `error.validation`, `error.username_taken`, `error.email_taken`, `error.invalid_credentials`, `error.too_many_attempts` (the REST codes). Binding action ids: `moveUp`, `moveDown`, `moveLeft`, `moveRight`, `interact`, `prepare`, `dash`, `throw`, `openSettings`. Quality ids: `low`, `medium`, `high`.
+These i18n key patterns exist in the catalogues or are added by the task named: `equipment.<id>`, `stateAdj.<state>`, `ingredientAs.<id>.<state>` and `ingredientAs.<id>.<state>-<method>`, `levelBlurb.<levelId>`, `bindings.<KeyAction>` (Task 8 renames `bindings.openSettings` to `bindings.settings`), `fieldError.<FieldErrorCode>`, `error.<code>` for every socket and REST code plus `network`, `timeout`, `unknown`, `offline`; `prompt.<InteractRule kind>` plus `prompt.chop`, `prompt.wash`, `prompt.spray` and `prompt.empty` (Task 18). Quality ids: `low`, `medium`, `high`. `recipeSubtitle.*` is removed by Task 21 (dish names follow the ruling, no subtitles).
 
 ## Global Constraints
 
-- Change only `apps/web/**`, never `apps/web/src/audio/**`. Never run `pnpm add` or edit any `package.json` or the lockfile.
+- Change only `apps/web/**`, never `apps/web/src/audio/**`. Never run `pnpm add` / `pnpm install`, never edit any `package.json`, the lockfile or root configuration.
 - TypeScript `strict` with `noUncheckedIndexedAccess`, no `any`, named exports only (config files excepted). ES modules.
 - **Fast and slow state are separate.** Zustand stores hold only what the UI shows and change at most a few times per second (score, combo, whole timer seconds, orders list, room, phase, connection status). Per-frame values (positions, facing, interpolated poses, progress-ring fill, order-bar width) are written to `three` objects or DOM nodes through refs inside one `useFrame` pass or the frame bus. They never go through React state, props or Zustand.
-- **Pure modules stay pure.** Everything in `apps/web/src/game/` except `runtime.ts`, `matchController.ts`, `audioBridge.ts` and `debugHook.ts` imports no React, no `socket.io-client`, no `three`, no DOM globals (the input sampler takes its event target as a parameter). They are unit-tested with plain Vitest.
-- Prediction uses exactly one fixed 1/60 s step per input message, the same `stepMovement` as the server, and replays from the server's own-slot state on every snapshot.
-- All visible text goes through `useT()` / `t()`; no literal UI strings in components except the brand name "Kitchen Chaos", numbers, and key symbols. Every key exists in both `en.ts` and `vi.ts` (enforced by types). Dish names are the Vietnamese names in both languages.
-- Styling uses CSS Modules (`<Component>.module.css`) and the `--kc-*` tokens from the "UI design system" section by name. No raw hex colours outside `ui/tokens.css` and `ui/theme.ts`.
+- **Pure modules stay pure.** Everything in `apps/web/src/game/` except `runtime.ts`, `matchController.ts`, `audioBridge.ts` and `debugHook.ts` imports no React, no `socket.io-client`, no `three`, no `@kc/game-renderer`, no DOM globals (the input sampler and `fullscreen.ts` take their targets as parameters). They are unit-tested with plain Vitest.
+- **Import boundaries.** `apps/web/src/net/protocol.ts` is the only file that imports protocol **types and schemas** from `@kc/shared` (it re-exports them; each task that needs a new wire name adds it there). Constants and field validators (`TICK_RATE`, `MIN_PLAYERS`, `checkUsername`, the length limits, …) may be imported from `@kc/shared` directly. `@kc/game-renderer` is imported only under `apps/web/src/scene/`. `../audio` is imported only by `game/audioBridge.ts` and `screens/dev/SoundBoardScreen.tsx` (Task 28). Movement code from `@kc/game-core` only in `game/coreAdapter.ts`; other game-core helpers (`promptFor`, `isExactDish`, `componentOf`, `loadLevel`, `selectProfile`) may be imported where they are used.
+- **Rules are never written twice.** Targeting, the E/Space prompt rules and the finished-dish check come from game-core (`promptFor`, `findTarget`, `isExactDish`, `componentOf`); movement from `stepMovement`/`toMoveInput`; dynamic tiles from `applyEnvSnaps`.
+- Prediction uses exactly one fixed `TICK_DT` step per input message, the same `toMoveInput` + `stepMovement` as the server, and replays from the server's own-slot state on every snapshot. One correction threshold: 0.05 tiles.
+- All visible text goes through `useT()` / `t()`; no literal UI strings in components except the brand name "Kitchen Chaos", numbers, and key symbols. Every key exists in both `en.ts` and `vi.ts` (enforced by types and the parity test). Dish names are `recipe.<id>`, which follow the owner's ruling (English UI: Phở bò, Bánh mì, Fried rice, Ramen, Fresh spring rolls, Curry rice; Vietnamese UI: Phở bò, Bánh mì, Cơm chiên, Mì ramen, Gỏi cuốn, Cơm cà ri). No subtitles.
+- Styling uses CSS Modules (`<Component>.module.css`) and the `--kc-*` tokens from the "UI design system" section by name. No raw hex colours outside `ui/tokens.css` and `ui/theme.ts`. Class names are joined with `cx` from `ui/cx.ts`.
 - No runtime requests to third-party hosts (fonts, icons and models are bundled or generated).
 - Every interactive element carries its `data-testid` from the "Test hooks" list.
+- Disabled controls use `aria-disabled="true"` and ignore activation (Task 4 as built), not the native `disabled` attribute. Tests assert `toHaveAttribute("aria-disabled", "true")`, never `toBeDisabled()`. `TextField` inputs are the exception: they use native `disabled`.
 - Zustand v5: a selector that builds a new object or array must be wrapped in `useShallow` (from `zustand/react/shallow`), or it re-renders forever.
-- Shadows: `<Canvas shadows="percentage">` plus `light.shadow.radius`. Never `shadows` / `shadows="soft"`: three r187 removed `PCFSoftShadowMap` and logs a warning every frame it is requested.
-- Tests: Vitest with `jsdom`, Testing Library for components, colocated `<name>.test.ts(x)`. WebGL does not exist in tests, so scene code puts its logic in plain functions that take `three` objects (which work without WebGL) and the R3F components stay thin. Test output must be clean: no warnings, no `act` warnings.
-- Each task ends with one commit of only its own files; the commit message's last line is exactly `Claude-Session: https://claude.ai/code/session_013QapQ3JW2gWseoepfNXLnN`. Never push.
-- Each task is done only when its own tests, `pnpm --filter @kc/web exec tsc --noEmit` and `pnpm lint` pass.
+- Canvas: `<Canvas shadows="percentage">` with `gl` from the renderer's `RENDER_SETTINGS` (tone mapping, exposure, colour space). Never `shadows` / `shadows="soft"`: three r187 removed `PCFSoftShadowMap` and logs a warning every frame it is requested. The camera is framed with the renderer's `fitGameCamera`. One `RendererKit` per canvas; `kit.update(dt, camera)` once per frame; `kit.dispose()` on unmount. N8AO is mounted only at High quality.
+- Tests: Vitest with `jsdom`, Testing Library for components, colocated `<name>.test.ts(x)`. WebGL does not exist in tests, so scene code puts its logic in plain functions that take `three` objects (which work without WebGL; a real `createRendererKit()` with its blockout models also works headless) and the R3F components stay thin. Test output must be clean: no warnings, no `act` warnings.
+- Each task ends with one commit of only its own files, committed with `git commit ... -- <paths>`; the commit message's last line is exactly `Claude-Session: https://claude.ai/code/session_013QapQ3JW2gWseoepfNXLnN`. Never push.
+- Each task is done only when its own tests, `pnpm --filter @kc/web typecheck` and `pnpm lint` pass.
 
 ## Task order and parallelism
 
-| Wave | Tasks | Needs |
-|---|---|---|
-| A | 1, 2, 8, 9, 10, 11 in parallel | Foundation only (9 also needs core 3.4; 11 needs shared 1.6) |
-| B | 3 (after 2); 4 (after 1, 2); 6 (after 2); 16 (after 11) | |
-| C | 5 (after 3, 4); 7 (after 3, 5, 6) | |
-| D | 12 (after 6, 7); then 13 (after 8–12) | server 3.3, 3.5 for manual runs |
-| E | 14 and 15 in parallel (after 13; 14 also after 5; 15 also after 16) | |
-| F | 17, 18, 19, 20 in parallel (after 15; 17 needs renderer 4.8) | |
-| G | 21, 22, 23, 24, 25 in parallel | each lists its own |
-| H | 26 last | everything |
+Status at reconciliation: Tasks 1, 2, 3, 4 and 6 are built (3 and 4 were in review or a fix round). "Other tracks" names the task of another track that must be complete first.
 
-Difficulty: hard = 8, 9, 10, 11, 12, 13, 15, 17, 18; medium = 2, 4, 5, 6, 7, 14, 16, 19, 20, 21, 22, 23, 24, 25, 26; easy = 1, 3.
+| Task | Depends on (web) | Other tracks | Can start |
+|---|---|---|---|
+| 5 | 3, 4 | — | now (once the reviews of 3 and 4 close) |
+| 7 | 3, 5, 6 | — (server 8 for the manual check) | after 5 |
+| 8 | 6 | — | now |
+| 10 | — | — | now |
+| 11 | 6 | — | now |
+| 9 | 8, 11 | core 10 | waits for core Task 10 |
+| 12 | 6, 7, 11 | `room:none` in `@kc/shared` (cross-track need); server 13, 16 for manual runs | after 7 and the shared change |
+| 13 | 8, 9, 10, 11, 12 | core 10; audio 1 (built), audio 7 | after 9, 12 and audio Task 7 |
+| 14 | 5, 7, 12 | core 10 | after 12 |
+| 15 | 5, 13 | renderer 3, 4 | after 13 and renderer Task 4 |
+| 16 | 11, 15 | core 25 | after 15 and core Task 25 |
+| 17 | 15, 16 | renderer 7, 13, 14, 18 | after renderer Tasks 14 and 18 |
+| 18 | 15, 16 | core 25; renderer 20 | after core Task 25 and renderer Task 20 |
+| 19 | 5, 13, 15 | — | after 15 |
+| 20 | 5, 12, 13 | server 16, 18 for manual runs | after 13 |
+| 21 | 14, 17, 19 | renderer 4, 13 | after 17 |
+| 22 | 6, 17 | renderer 4 | after 17 |
+| 23 | 5, 6, 7, 8, 13, 19 | — | after 19 |
+| 24 | 7, 8, 21 | — | after 21 |
+| 25 | 6, 7, 14, 21 | server 19 for manual runs | after 21 |
+| 26 | all | — | last |
+| 27 | 9, 13 | core 24 | waits for core Task 24 |
+| 28 | 7, 13 | audio 8 | after audio Task 8 |
+
+Difficulty: hard = 8, 9, 10, 11, 12, 13, 15, 17, 18; medium = 2, 4, 5, 6, 7, 14, 16, 19, 20, 21, 22, 23, 24, 25, 26, 27; easy = 1, 3, 28.
 
 ## UI design system
 
@@ -239,9 +263,11 @@ All screens are centred on the tiled background and work at 1280×720 without sc
 - **Profile:** two columns in `--kc-w-wide`. Left card: big `ChefPortrait`, `@username`, the display-name field with Save, and the chef picker. Right: three stat tiles (matches played, best score, total stars), a "Kitchens" list (one row per level: name, best score, `StarRating sm`, matches played), and "Recent matches" (5 rows) with "See all".
 - **Match history:** a `Panel` with a table (date, kitchen, chefs as small portraits, score, stars, served / missed, a personal-best badge), scrolling inside the panel, and `Load more` at the bottom; an empty state with a cheerful line.
 - **Settings:** `ScreenFrame` with a `--kc-w-medium` `Panel` and `Tabs`: Sound (three sliders), Graphics (three quality choice cards with a one-line description each, plus a Fullscreen toggle), Controls (a bindings table: action, primary `KeyCap`, alternative `KeyCap`, "Reset to defaults"), Language (two big choice cards: English / Tiếng Việt). The save status sits bottom-right. The in-match overlay shows the same panel in a `hudOverlay` `Modal` with the note "The match keeps going while this is open!" and a `Leave match` danger button.
-- **How to play:** `ScreenFrame` with a `--kc-w-medium` scrolling `Panel`: the goal, the controls (`KeyCap`s showing the player's own bindings), the five-step cooking loop as numbered cards with icons, kitchen tips, and the six recipes as cards (icon, name, subtitle, component icons with state badges, container, kitchens where it appears).
+- **How to play:** `ScreenFrame` with a `--kc-w-medium` scrolling `Panel`: the goal, the controls (`KeyCap`s showing the player's own bindings), the five-step cooking loop as numbered cards with icons, kitchen tips, and the six recipes as cards (icon, `recipe.<id>` name with no subtitle, component icons with state badges, container, kitchens where it appears).
 
 ## i18n
+
+**The built catalogues `apps/web/src/i18n/en.ts` and `apps/web/src/i18n/vi.ts` are authoritative for all UI text.** The "Text" tables below are the historical input they were generated from and are not re-transcribed; where a table and a catalogue differ (dish names per the owner's ruling, `fieldError.invalid` and `fieldError.invalid_chars_other`, the added `error.forbidden_origin` / `payload_too_large` / `not_found` / `internal_error`, Vietnamese wording "đầu bếp", "Đầu bếp …" chef names and "trận"), the catalogue wins. A later task that needs a new key, or renames one, adds it directly to **both** catalogues in that task (the parity test in `catalogue.test.ts` enforces both languages). `TextField` takes `revealLabels: { show, hide }` from the catalogue's `auth.showPassword` / `auth.hidePassword`.
 
 ### Structure
 
@@ -250,7 +276,7 @@ All screens are centred on the tiled background and work at 1280×720 without sc
 - Parameters use `{name}` and are replaced literally; numbers are formatted with `Intl.NumberFormat(lang)` before replacing.
 - Plurals: a key with children `one` and `other` is a plural group, used through `t.plural(base, count, params)`. Vietnamese has no plural forms, so both its leaves hold the same text.
 - Item labels: raw ingredients use `ingredient.<id>`; other states first try `ingredientAs.<id>.<state>-<method>`, then `ingredientAs.<id>.<state>`, then the template `item.withState` with `{state}` = `stateAdj.<state>` and `{name}` = `ingredient.<id>`. Equipment uses `equipment.<id>`.
-- Dish names are Vietnamese in both languages (`recipe.<id>` is identical in `en` and `vi`); English players get an English `recipeSubtitle.<id>` under the name on the How-to-play recipe cards and in the difficulty panel tooltip.
+- Dish names are `recipe.<id>` per the owner's ruling: English UI "Phở bò, Bánh mì, Fried rice, Ramen, Fresh spring rolls, Curry rice"; Vietnamese UI "Phở bò, Bánh mì, Cơm chiên, Mì ramen, Gỏi cuốn, Cơm cà ri". No subtitle is shown anywhere; Task 21 deletes the unused `recipeSubtitle.*` keys.
 - Tone: friendly party game. Vietnamese uses "bạn" for the player, full diacritics, short sentences, and casual particles ("nhé", "nha", "thôi", "rồi") where an English line is playful. Use the modern accent placement ("hủy", "họa").
 
 ### Text
@@ -738,14 +764,14 @@ Both columns are binding. Keys are relative to the namespace in each heading.
 
 Dynamic parts are in angle brackets. Elements with state also expose the `data-*` attributes listed.
 
-- **Global:** `app-loading`, `toast` (`data-variant`), `nav-back`, `language-switch-en`, `language-switch-vi`.
+- **Global:** `app-loading`, `app-unreachable` (`data-reason` = `network`/`server`), `app-retry`, `toast` (`data-variant`), `nav-back`, `language-switch-en`, `language-switch-vi`.
 - **Login:** `login-identifier`, `login-password`, `login-password-reveal`, `login-submit`, `login-error`, `login-identifier-error`, `login-password-error`, `login-to-register`.
 - **Register:** `register-username`, `register-email`, `register-password`, `register-password-reveal`, `register-submit`, `register-error`, `register-username-error`, `register-email-error`, `register-password-error`, `register-to-login`.
 - **Main menu:** `menu-greeting`, `menu-create-room`, `menu-join-code`, `menu-join-submit`, `menu-join-error`, `menu-profile`, `menu-history`, `menu-how-to-play`, `menu-settings`, `menu-logout`.
 - **Lobby:** `lobby-code`, `lobby-copy-code`, `lobby-slot-<0..3>` (`data-state` = `empty`/`filled`, `data-ready`, `data-host`, `data-connected`, `data-you`, `data-user-id`), `lobby-ready-toggle` (`data-ready`), `lobby-chef-<chefId>` (`aria-pressed`), `lobby-level-<levelId>` (`aria-pressed`, disabled for non-hosts), `lobby-difficulty` (`data-player-count`), `lobby-start`, `lobby-start-hint`, `lobby-leave`, `lobby-error`.
-- **Game:** `game-canvas`, `hud-orders`, `hud-order-<orderId>` (`data-recipe`), `hud-score` (`data-score`), `hud-combo` (`data-combo`), `hud-timer` (`data-seconds`), `hud-connection` (`data-status` = `good`/`lagging`/`lost`), `hud-countdown` (`data-n`), `hud-prompt` (`data-e`, `data-space`: the prompt keys, e.g. `take`), `hud-settings`, `bubble-<slot>`, `reconnecting-overlay`.
+- **Game:** `game-canvas`, `hud-orders`, `hud-order-<orderId>` (`data-recipe`), `hud-score` (`data-score`), `hud-combo` (`data-combo`), `hud-timer` (`data-seconds`), `hud-connection` (`data-status` = `good`/`lagging`/`lost`), `hud-countdown` (`data-n`), `hud-prompt` (`data-e` = the `InteractRule` kind of game-core's `Prompt`, e.g. `takeFromCrate`, empty when it is a reject; `data-space` = the `PrepKind` or empty), `hud-settings`, `bubble-<slot>`, `reconnecting-overlay`.
 - **Settings (screen and overlay):** `settings-overlay`, `settings-close`, `settings-tab-<audio|graphics|controls|language>`, `settings-volume-<master|music|sfx>`, `settings-quality-<low|medium|high>` (`aria-pressed`), `settings-fullscreen`, `settings-bind-<action>-<0|1>` (`data-code`), `settings-bind-conflict`, `settings-bind-swap`, `settings-bind-cancel`, `settings-bind-clear`, `settings-bind-reset`, `settings-language-<en|vi>`, `settings-save-status` (`data-status` = `idle`/`saving`/`saved`/`error`), `settings-leave-match`, `settings-leave-confirm`.
-- **Results:** `results-score` (`data-score`), `results-stars` (`data-stars`), `results-completed`, `results-failed`, `results-tips`, `results-best-combo`, `results-personal-best`, `results-saving` (`data-status` = `saving`/`saved`/`delayed`), `results-player-<slot>`, `results-play-again`, `results-back-to-lobby`, `results-waiting-host`, `results-leave`.
+- **Results:** `results-score` (`data-score`), `results-stars` (`data-stars`), `results-completed`, `results-failed`, `results-tips`, `results-best-combo`, `results-personal-best`, `results-saving` (`data-status` = `saving`/`saved`/`delayed`), `results-player-<slot>`, `results-missed`, `results-play-again`, `results-back-to-lobby`, `results-waiting-host`, `results-leave`.
 - **Profile:** `profile-username`, `profile-display-name`, `profile-display-name-save`, `profile-display-name-error`, `profile-chef-<chefId>` (`aria-pressed`), `profile-total-matches`, `profile-best-score`, `profile-total-stars`, `profile-level-<levelId>` (`data-best-score`, `data-stars`, `data-matches`), `profile-recent-<matchId>`, `profile-see-all`.
 - **History:** `history-row-<matchId>` (`data-score`, `data-stars`, `data-level`), `history-load-more`, `history-empty`.
 - **How to play:** `howto-section-<goal|controls|loop|tips|recipes>`, `howto-recipe-<recipeId>`.
@@ -767,23 +793,31 @@ interface KcDebug {
     tick: number;                                      // last applied snapshot tick
     timeLeft: number; score: number; combo: number;
     orders: { id: number; recipeId: string; timeLeft: number }[];
-    players: { slot: number; x: number; y: number; facing: number; heldItemId: number | null; connected: boolean }[]; // server-confirmed, tiles, radians
-    me: { x: number; y: number; seq: number; ack: number; pending: number }; // predicted
-    items: { id: number; def: string; state: string | null; method: string | null; progress: number; loc: ItemLoc }[];
+    players: { slot: number; x: number; y: number; facing: number; heldItemId: number | null; connected: boolean }[]; // present players, server-confirmed, tiles, facing byte 0–255
+    me: { x: number; y: number; facing: number; seq: number; ack: number; pending: number }; // predicted ChefBody
+    items: { id: number; def: string; state: string | null; method: string | null; progress: number; loc: ItemLoc }[]; // loc as on the wire (centi-tiles)
     stations: { id: number; type: string; x: number; y: number; onFire: boolean; plates: number; bowls: number }[];
-    target: { kind: "station" | "item"; id: number; x: number; y: number } | null;
-    prompt: { e: string | null; space: string | null };  // prompt keys such as "take", "chop"
+    target: Target | null;                             // game-core Target: { kind: "station"; stationId } | { kind: "floorItem"; itemId }
+    prompt: { e: InteractRule["kind"] | null; space: PrepKind | null }; // e is null when the rule is a reject
   };
   result(): MatchResult | null;
-  saved(): { matchId: string; personalBest: boolean } | null;
+  saved(): { matchId: string; personalBest: boolean } | null; // personalBest = MatchSaved.personalBests[my user id]
   events(sinceIndex?: number): { index: number; event: GameEvent }[];  // last 200
-  stats(): { snapshots: number; corrections: { silent: number; smoothed: number; snapped: number }; inputsSent: number };
+  stats(): { snapshots: number; corrections: { smoothed: number; snapped: number }; inputsSent: number };
 }
 ```
+
+### Rules for end-to-end scripts
+
+- Start the web app with `pnpm --filter @kc/web exec vite --mode test` (the debug hook and `test-kitchen` in the map picker exist only then).
+- Wait on state read through `window.__kcDebug` (route, room phase, `match().phase`, item states, `saved()`), never on blind timing.
+- In `test-kitchen`, never run the single-chef script while idle chefs stand on their spawns (pushing can knock the scripted chef off line). Either use the cooperative split, where each chef works the station next to its own spawn (chef 1: bones and noodles; chef 2: chicken; chef 3: bowls and sink; chef 4: eggs and the serving window), or first walk the idle chefs to parking tiles and wait until `__kcDebug.match().players` shows them there.
 
 ## Tasks
 
 ### Task 1: Design tokens, fonts, global styles and the web test setup
+**Status:** done (9e35478, fix 0daa392)
+**As built:** `vite.config.ts` imports `defineConfig` from `"vitest/config"`; the `test` block also has `css: { include: [/tokens\.css/], modules: { classNameStrategy: "non-scoped" } }` (needed for `?raw` CSS). `theme.ts` exports exactly the names below (the foundation's `theme` / `themeToCssVariables` are gone). `HUD_SAFE_AREA` and `MOTION_MS` are `as const` objects with a drift test against `tokens.css`.
 
 **Difficulty:** easy — the values are all fixed in "UI design system"; this is transcription plus a small contrast helper.
 **Milestone:** 2.7, 6.8
@@ -828,9 +862,11 @@ export function contrastRatio(a: string, b: string): number;
 - Every text pair claimed in the colour table (ink-800 on cream-50/100/200, ink-600 on cream-100/200, white on tomato-600/basil-600/blueberry-600/chili-700, ink on each slot colour and on yolk-400, chili-700 and blueberry-600 on cream-50) is ≥ 4.5; white on tomato-500 and basil-500 is ≥ 3.
 - `theme.test.ts` reads `tokens.css` with `import css from "./tokens.css?raw"` and checks each `SLOT_COLORS`, `CHEF_COLORS` and `MAP_COLORS` value equals the matching `--kc-*` value; `slotColor(2)` is `#9ED24A`; `slotColor(4)` throws.
 
-**Done when:** `pnpm --filter @kc/web exec vitest run src/ui` passes; `pnpm dev` shows the foundation page in Baloo 2 / Nunito with no requests to any host other than the dev server (check the Network tab).
+**Done when:** `pnpm exec vitest run --project @kc/web apps/web/src/ui` passes; `pnpm dev` shows the foundation page in Baloo 2 / Nunito with no requests to any host other than the dev server (check the Network tab).
 
 ### Task 2: i18n runtime
+**Status:** done (fdddf1b)
+**As built:** `types.ts` also exports `PluralBase` (paths whose children are `one`/`other`) and `T.plural(base: PluralBase, …)`; `{count}` is filled automatically. `language.ts` exports `useLanguage` (state `{ lang, setLang }`) and `initialLang()`; it sets `<html lang>` at creation. The language store is the single source of truth for the language: the settings store mirrors it (Task 6).
 
 **Difficulty:** medium — recursive key types, the language store and the item-label rules need care.
 **Milestone:** 2.6
@@ -897,9 +933,11 @@ export function fieldErrorMessage(t: T, code: string, field: "username" | "email
 - `errorMessage(t, "no_such_code")` → the `error.unknown` text.
 - A type-level test (`// @ts-expect-error`) shows `t("common.nope")` does not compile.
 
-**Done when:** `pnpm --filter @kc/web exec vitest run src/i18n` passes and `tsc --noEmit` is clean.
+**Done when:** `pnpm exec vitest run --project @kc/web apps/web/src/i18n` passes and `pnpm --filter @kc/web typecheck` is clean.
 
 ### Task 3: Message catalogues in English and Vietnamese
+**Status:** done (0817123; review fixes in progress)
+**As built:** the catalogues are authoritative (see the note at the top of "i18n"). `labels.ts` uses typed literal keys and takes the field limits from `@kc/shared` (`USERNAME_MIN_LENGTH`, …). Review fixes add `error.forbidden_origin`, `error.payload_too_large`, `error.not_found`, `error.internal_error` and `fieldError.invalid`, and rename `fieldError.control_chars` to `fieldError.invalid_chars_other`.
 
 **Difficulty:** easy — every string is given in the "i18n → Text" tables; the work is transcription and the checks.
 **Milestone:** 2.6, 6.7, 6.8
@@ -925,9 +963,11 @@ export function fieldErrorMessage(t: T, code: string, field: "username" | "email
 - Every `vi` string under `howto`, `results`, `hud`, `lobby` contains at least one character outside ASCII (catches untranslated copies), except keys whose `en` and `vi` are equal by design (`hud.penalty`, `hud.points`, `hud.combo`, `hud.comboUp`, `hud.tip`, `hud.stackCount`).
 - `itemLabel` with the real catalogue: chopped carrot vi → "Cà rốt thái"; rice cooked vi → "Cơm".
 
-**Done when:** `pnpm --filter @kc/web exec vitest run src/i18n` passes.
+**Done when:** `pnpm exec vitest run --project @kc/web apps/web/src/i18n` passes.
 
 ### Task 4: UI components I — Panel, Button, IconButton, TextField, Toggle, Slider, Tabs, Badge, KeyCap, icons
+**Status:** done (1cace77; fix round 1 in progress)
+**As built:** every component takes `className?: string` and `"data-testid"?: string` props. `ui/cx.ts` exports `cx(...parts)` (class joiner). `Button`, `IconButton`, `Toggle` and `KeyCap` signal disabled with `aria-disabled="true"` and ignore clicks and keys (no native `disabled`); `Button` with `loading` behaves the same and sets `aria-busy="true"`. `IconButton` has an optional `pressed?: boolean` (`aria-pressed`). Fix round 1 adds: `TextField` `revealLabels?: { show: string; hide: string }` (the reveal button exists only when given; its name is the show/hide text), `Slider` `formatValue?: (v: number) => string` (readout and `aria-valuetext`; default plain number, so callers pass `` v => `${v}%` ``), icons `eye` and `eyeOff`, and a focusable tab panel. `ui/index.ts` re-exports `Badge`, `Button`, `ButtonVariant`, `Icon`, `IconName`, `IconButton`, `KeyCap`, `Panel`, `Slider`, `Tabs`, `TextField`, `Toggle`, `setUiSoundHandler`, `uiClick`.
 
 **Difficulty:** medium — several components with keyboard and ARIA behaviour, all specified in "UI design system → Components".
 **Milestone:** 2.7, 6.8
@@ -965,7 +1005,7 @@ export function uiClick(): void;
 - `KeyCap state="capturing"` renders "…"; `state="empty"` renders "—".
 - `Badge variant="slot" slot={1}` has the inline `--kc-badge-bg` of `--kc-slot-sky`.
 
-**Done when:** `pnpm --filter @kc/web exec vitest run src/ui` passes.
+**Done when:** `pnpm exec vitest run --project @kc/web apps/web/src/ui` passes.
 
 ### Task 5: UI components II — Toast, Modal, StarRating, ProgressRing, PlayerSlot, OrderCard, ChefPortrait, ScreenFrame, LanguageSwitch
 
@@ -1007,9 +1047,51 @@ export function LanguageSwitch(): JSX.Element;
 - `PlayerSlot` with `player=null` has `data-state="empty"`; with a disconnected host player it has `data-host="true"`, `data-connected="false"` and shows the crown.
 - `LanguageSwitch` click on "VI" sets the language to `vi`.
 
-**Done when:** `pnpm --filter @kc/web exec vitest run src/ui src/state/toasts` passes.
+**Done when:** `pnpm exec vitest run --project @kc/web apps/web/src/ui apps/web/src/state/toasts` passes.
 
 ### Task 6: REST API client, session store and settings store
+**Status:** done (78b4e3d, fix fdc31a6)
+**As built** (later tasks use these names, not the interface block below):
+```ts
+// net/protocol.ts re-exports (REST only so far): ApiErrorSchema, DEFAULT_SETTINGS, GRAPHICS_QUALITIES, KEY_ACTIONS, LANGUAGES,
+//   MatchHistoryResponseSchema, ProfileResponseSchema, SettingsDtoSchema, SettingsResponseSchema, UpdateProfileResponseSchema,
+//   UserResponseSchema and the types ApiError, FieldErrorCode, GraphicsQuality, KeyAction, KnownApiErrorCode, Language,
+//   LevelProgressDto, LoginRequest, MatchHistoryEntry, MatchHistoryQuery, MatchHistoryResponse, ProfileDto, ProfileResponse,
+//   RegisterRequest, SettingsDto, SettingsResponse, UpdateProfileRequest, UpdateProfileResponse, UserDto, UserResponse.
+// net/api.ts
+export type ApiResult<T> = { ok: true; data: T }
+  | { ok: false; status: number; code: string; fields: Readonly<Record<string, string>>; retryAfterSeconds?: number };
+export interface ApiClient {
+  register(body: RegisterRequest): Promise<ApiResult<UserResponse>>; login(body: LoginRequest): Promise<ApiResult<UserResponse>>;
+  logout(): Promise<ApiResult<null>>; me(): Promise<ApiResult<UserResponse>>;
+  getProfile(): Promise<ApiResult<ProfileResponse>>; patchProfile(body: UpdateProfileRequest): Promise<ApiResult<UpdateProfileResponse>>;
+  getSettings(): Promise<ApiResult<SettingsResponse>>; putSettings(settings: SettingsDto): Promise<ApiResult<SettingsResponse>>;
+  listMatches(query?: Partial<MatchHistoryQuery>): Promise<ApiResult<MatchHistoryResponse>>;
+}
+export function createApiClient(fetchImpl?: typeof fetch, base?: string): ApiClient;
+export const api: ApiClient;
+export function setUnauthorizedHandler(fn: (() => void) | null): void; // a 401 from any route except login, register, me
+// state/session.ts
+export type SessionStatus = "checking" | "authenticated" | "anonymous" | "unreachable";
+export type SessionNotice = "expired" | "replaced" | "loggedOut";
+export type UnreachableReason = "network" | "server";
+export interface SessionState { status: SessionStatus; unreachableReason: UnreachableReason | null; user: UserDto | null; notice: SessionNotice | null;
+  bootstrap(): Promise<void>; retryBootstrap(): Promise<void>;
+  login(identifier: string, password: string): Promise<ApiResult<UserResponse>>;
+  register(username: string, email: string, password: string): Promise<ApiResult<UserResponse>>;
+  logout(): Promise<void>; expire(reason: "expired" | "replaced"): void; patchUser(patch: Partial<UserDto>): void; clearNotice(): void }
+export const useSession: UseBoundStore<StoreApi<SessionState>>;
+// state/settings.ts — the value is the shared SettingsDto (no SettingsValue type)
+export { DEFAULT_SETTINGS };                 // from @kc/shared: master 0.8, music 0.6, sfx 0.9, "medium", {}, "en"
+export type SaveStatus = "idle" | "saving" | "saved" | "error";
+export type LoadStatus = "idle" | "loading" | "loaded" | "error";
+export interface SettingsState { value: SettingsDto; loaded: boolean; saveStatus: SaveStatus; loadStatus: LoadStatus;
+  load(): Promise<void>; update(patch: (v: SettingsDto) => SettingsDto): void; retry(): Promise<void>; reset(): void }
+export const useSettings: UseBoundStore<StoreApi<SettingsState>>;
+export const SAVE_DEBOUNCE_MS = 600;
+export function setSettingsApplier(fn: (v: SettingsDto) => void): void; // called on load, every update and reset
+```
+Behaviour as built: `bootstrap` → 200 authenticated (then `useSettings.load()`), 401 anonymous, network error or 5xx `unreachable` (no toast; Task 7 shows the unreachable screen with `retryBootstrap`). The session registers `expire("expired")` as the unauthorized handler. Responses are validated with the shared zod schemas, so out-of-range settings make `load` fail (`loadStatus: "error"`) instead of being clamped. Changes are saved only when `loaded`; `retry()` re-runs a failed load or a failed save. `keyBindings` is `Partial<Record<KeyAction, string[]>>`. The language store is the single source of truth: `update` with a new language calls `useLanguage.setLang`, and a `setLang` from anywhere is mirrored into the settings (and saved when logged in).
 
 **Difficulty:** medium — error mapping, the settings save debounce and applying settings to language and audio need care.
 **Milestone:** 2.7, 6.6
@@ -1067,18 +1149,21 @@ export function setSettingsApplier(fn: (v: SettingsValue) => void): void; // Tas
 - Settings (fake timers): three `update` calls within 600 ms → exactly one `PUT` with the last value; status goes `saving` → `saved`; a failing `PUT` → `error`, `retrySave` → `saved`.
 - `load` with `{ language: "vi", audio: { master: 3, … } }` → `vi` applied, master clamped to 1.
 
-**Done when:** `pnpm --filter @kc/web exec vitest run src/net/api src/state` passes.
+**Done when:** `pnpm exec vitest run --project @kc/web apps/web/src/net/api apps/web/src/state` passes.
 
 ### Task 7: App shell, routes, guards, Login, Register and Main menu
 
 **Difficulty:** medium — screens are built from existing components, with server error mapping and guard redirects.
 **Milestone:** 2.7
-**Depends on:** Tasks 3, 5, 6; `validation.ts` (server 2.1).
+**Depends on:** Tasks 3, 5, 6; the shared validators (`checkUsername`, `checkEmail`, `checkPassword(password, username)`, built). Server Task 8 only for the manual check.
 **Files:**
 - `apps/web/src/app/App.tsx` (replace the foundation's), `apps/web/src/app/paths.ts`, `apps/web/src/app/routes.tsx`, `apps/web/src/app/guards.tsx`, `apps/web/src/app/guards.test.tsx` (create)
 - `apps/web/src/screens/auth/AuthLayout.tsx`, `AuthLayout.module.css`, `LoginScreen.tsx`, `LoginScreen.test.tsx`, `RegisterScreen.tsx`, `RegisterScreen.test.tsx`, `formErrors.ts`, `formErrors.test.ts` (create, under `apps/web/src/screens/auth/`)
 - `apps/web/src/screens/menu/MainMenuScreen.tsx`, `MainMenuScreen.module.css`, `MainMenuScreen.test.tsx` (create)
-- delete the foundation's placeholder store and scene files if this plan does not list them (see Assumption 1)
+- `apps/web/src/app/UnreachableScreen.tsx`, `UnreachableScreen.module.css` (create)
+- `apps/web/vite.config.ts` (modify: the dev proxy target reads the server port from the environment)
+- `apps/web/src/i18n/en.ts`, `apps/web/src/i18n/vi.ts` (modify: add `error.retryAfter`: "Try again in {n} s." / "Thử lại sau {n} giây nhé." and `app.unreachable.title`: "The kitchen is closed right now" / "Bếp đang tạm đóng cửa")
+- delete `apps/web/src/state/appStore.ts`, `appStore.test.ts`, `apps/web/src/net/health.ts`, `health.test.ts` and `apps/web/src/scene/HelloScene.tsx` (the foundation's placeholders)
 
 **Interfaces:**
 - Produces:
@@ -1086,8 +1171,10 @@ export function setSettingsApplier(fn: (v: SettingsValue) => void): void; // Tas
 // app/paths.ts
 export const PATHS: { login: "/login"; register: "/register"; menu: "/"; lobby: "/lobby"; game: "/game"; results: "/results"; profile: "/profile"; history: "/history"; howToPlay: "/how-to-play"; settings: "/settings" };
 // app/guards.tsx
-export function RequireAuth(): JSX.Element;   // checking -> app-loading; anonymous -> /login?next=<path>; else <Outlet/>
-export function RequireGuest(): JSX.Element;  // authenticated -> next or /
+export function RequireAuth(): JSX.Element;   // checking -> app-loading; unreachable -> <UnreachableScreen/>; anonymous -> /login?next=<path>; else <Outlet/>
+export function RequireGuest(): JSX.Element;  // authenticated -> next or /; unreachable -> <UnreachableScreen/>
+// app/UnreachableScreen.tsx
+export function UnreachableScreen(): JSX.Element; // app-unreachable (data-reason) with errorMessage(network | internal_error) and an app-retry Button -> useSession.retryBootstrap()
 // app/routes.tsx
 export function AppRoutes(): JSX.Element;     // later tasks add their <Route> here
 // screens/auth/formErrors.ts
@@ -1098,37 +1185,42 @@ export function MainMenuScreen(): JSX.Element;
 
 **Behaviour:**
 - `App` = `BrowserRouter` + `AppRoutes` + `ToastHost`; calls `useSession.getState().bootstrap()` once on mount.
-- Login: fields identifier and password; client-side required checks; on submit disables the button (loading), calls `login`; `invalid_credentials` / `too_many_attempts` / `network` → form error (`login-error`); success → navigate to `next` or `/`. Register: validates on blur and on submit with the shared validators (`fieldError.*` text), server errors mapped by `mapApiError` (`username_taken` → username field, `email_taken` → email field, `validation` with `fields` → per field, others → form). Session notices (`expired`, `replaced`, `loggedOut`) show as a toast on the login screen and are cleared.
+- Session states (Task 6 as built): `checking` shows `app-loading`; `unreachable` (network error or 5xx on `me`) shows `UnreachableScreen`, never a bare login form; `anonymous` only after a 401.
+- `vite.config.ts`: `export default defineConfig(({ mode }) => …)`; the proxy target is `http://localhost:${env.PORT ?? "122"}` with `env = loadEnv(mode, <repository root>, "")`, so server and proxy read the same `PORT` from the root `.env` and cannot drift (deferred review finding of foundation Task 5).
+- Login: fields identifier and password; client-side required checks; on submit disables the button (loading), calls `login`; `invalid_credentials` / `too_many_attempts` / `network` → form error (`login-error`); a failure with `retryAfterSeconds` (429) adds `error.retryAfter` with `{ n }`; success → navigate to `next` or `/`. Both password fields pass `revealLabels={{ show: t("auth.showPassword"), hide: t("auth.hidePassword") }}` and `revealTestId` (`login-password-reveal`, `register-password-reveal`). Register: validates on blur and on submit with the shared validators (`fieldError.*` text), server errors mapped by `mapApiError` (`username_taken` → username field, `email_taken` → email field, `validation` with `fields` → per field, others → form). Session notices (`expired`, `replaced`, `loggedOut`) show as a toast on the login screen and are cleared.
 - Main menu: logo, greeting with `ChefPortrait`, the 2×2 navigation buttons and Log out (layout in "Screen layouts"). The Play panel is added by Task 14. Unknown paths redirect to `/`.
 
 **Tests:**
-- Guards in a `MemoryRouter`: anonymous at `/profile` → login screen, and after a successful login it lands on `/profile`; authenticated at `/login` → menu.
+- Guards in a `MemoryRouter`: anonymous at `/profile` → login screen, and after a successful login it lands on `/profile`; authenticated at `/login` → menu; `unreachable` → `app-unreachable`, and `app-retry` calls `retryBootstrap`.
+- Login with a fake 429 `too_many_attempts` and `retryAfterSeconds: 30` shows the attempts text plus "Try again in 30 s.".
 - Login: wrong password (fake API 401 `invalid_credentials`) shows `login-error` with the `error.invalid_credentials` text and keeps the identifier.
 - Register: username "ab" on blur shows `register-username-error` "At least 3 characters"; server 409 `email_taken` shows `register-email-error`; success navigates to `/`.
 - `mapApiError` with `{ code: "validation", fields: { password: "too_common" } }` → `fields.password` = the `too_common` text, `form` = `error.validation` text.
+- Disabled submit buttons are asserted with `aria-disabled="true"`.
 - Main menu: `menu-logout` calls `logout` and shows the login screen with the "See you next shift!" toast; all `data-testid`s from the list are present.
 
-**Done when:** `pnpm --filter @kc/web exec vitest run src/app src/screens` passes, and with `pnpm dev` and the server's auth routes a user can register, log out and log in, and a reload keeps them logged in.
+**Done when:** `pnpm exec vitest run --project @kc/web apps/web/src/app apps/web/src/screens` passes, and with `pnpm dev` and the server's auth routes a user can register, log out and log in, and a reload keeps them logged in.
 
 ### Task 8: Key bindings and the input sampler
 
 **Difficulty:** hard — held-versus-pressed semantics per tick, suspension rules and default blocking must match `InputMsg` exactly and never leak keys between states.
 **Milestone:** 3.6, 6.6
-**Depends on:** foundation 1.5.
+**Depends on:** Task 6 (`KEY_ACTIONS`, `KeyAction`, `SettingsDto` re-exported by `net/protocol.ts`).
 **Files:**
 - `apps/web/src/game/bindings.ts`, `apps/web/src/game/bindings.test.ts` (create)
 - `apps/web/src/game/keyLabels.ts`, `apps/web/src/game/keyLabels.test.ts` (create)
 - `apps/web/src/game/inputSampler.ts`, `apps/web/src/game/inputSampler.test.ts` (create)
+- `apps/web/src/i18n/en.ts`, `apps/web/src/i18n/vi.ts` (modify: rename `bindings.openSettings` to `bindings.settings`, same texts)
 
 **Interfaces:**
 - Produces:
 ```ts
 // bindings.ts
-export type BindingAction = "moveUp" | "moveDown" | "moveLeft" | "moveRight" | "interact" | "prepare" | "dash" | "throw" | "openSettings";
-export const BINDING_ACTIONS: readonly BindingAction[];   // in the order above (settings table order)
+export type BindingAction = KeyAction;                   // the shared list: moveUp, moveDown, moveLeft, moveRight, interact, prepare, dash, throw, settings
+export const BINDING_ACTIONS: readonly BindingAction[] = KEY_ACTIONS; // the shared array itself (settings table order)
 export type KeyPair = readonly [primary: string, secondary: string | null];
 export type ResolvedBindings = Readonly<Record<BindingAction, KeyPair>>;
-export type StoredKeyBindings = Partial<Record<BindingAction, string[]>>;
+export type StoredKeyBindings = SettingsDto["keyBindings"];   // Partial<Record<KeyAction, string[]>>
 export const DEFAULT_BINDINGS: ResolvedBindings;
 export function resolveBindings(stored: unknown): ResolvedBindings;
 export function toStored(b: ResolvedBindings): StoredKeyBindings;
@@ -1160,8 +1252,8 @@ export class InputSampler {
 ```
 
 **Behaviour:**
-- Defaults: moveUp `KeyW`/`ArrowUp`, moveDown `KeyS`/`ArrowDown`, moveLeft `KeyA`/`ArrowLeft`, moveRight `KeyD`/`ArrowRight`, interact `KeyE`/null, prepare `Space`/null, dash `ShiftLeft`/`ShiftRight`, throw `KeyQ`/null, openSettings `Escape`/null.
-- Reserved (can't be bound): `Tab`, `Escape` (except as openSettings' primary), `F1`–`F12`, `MetaLeft`, `MetaRight`, `OSLeft`, `OSRight`, `ContextMenu`, `PrintScreen`, `CapsLock`, `NumLock`, `ScrollLock`. `resolveBindings` ignores entries that are not arrays of strings, unknown actions, reserved codes and codes already used by an earlier action (the affected action keeps its default); `toStored` writes only actions that differ from the defaults.
+- Defaults: moveUp `KeyW`/`ArrowUp`, moveDown `KeyS`/`ArrowDown`, moveLeft `KeyA`/`ArrowLeft`, moveRight `KeyD`/`ArrowRight`, interact `KeyE`/null, prepare `Space`/null, dash `ShiftLeft`/`ShiftRight`, throw `KeyQ`/null, settings `Escape`/null.
+- Reserved (can't be bound): `Tab`, `Escape` (except as the `settings` action's primary), `F1`–`F12`, `MetaLeft`, `MetaRight`, `OSLeft`, `OSRight`, `ContextMenu`, `PrintScreen`, `CapsLock`, `NumLock`, `ScrollLock`. `resolveBindings` ignores entries that are not arrays of strings, unknown actions, reserved codes and codes already used by an earlier action (the affected action keeps its default); `toStored` writes only actions that differ from the defaults.
 - `assignKey` in `swap` mode moves the conflicting slot's key into the target slot and gives the target's old key to the conflicting slot; if that would leave a primary empty (the target slot was an empty secondary and the conflict is a primary), it returns `conflict` instead.
 - `keyLabel`: `KeyA`→"A", `Digit1`→"1", `Numpad1`→"Num 1", arrows → "↑", "↓", "←", "→", `Space` → `spaceWord`, `ShiftLeft`/`ShiftRight` → "Shift", `ControlLeft`/`ControlRight` → "Ctrl", `AltLeft`/`AltRight` → "Alt", `Enter` → "Enter", `Backspace` → "Backspace", `Escape` → "Esc", `Semicolon` → ";", `Quote` → "'", `Comma` → ",", `Period` → ".", `Slash` → "/", `Backquote` → "`", `BracketLeft`/`BracketRight` → "[" / "]", `Minus` → "-", `Equal` → "=", `Backslash` → "\"; with a layout map, the map's character (upper-cased) wins for `Key*`, `Digit*` and punctuation; anything else shows the code itself.
 - Sampler semantics (match `InputMsg` in `network-protocol.md` §4):
@@ -1172,7 +1264,7 @@ export class InputSampler {
   - `e.repeat` keydowns never latch.
   - Typing: when the event target or `doc.activeElement` is an `input`, `textarea`, `select` or `[contenteditable]` element, key events are ignored entirely and the held set is cleared.
   - Suspended (any reason): `sample()` returns `ZERO_INPUT`, the held set and latches are cleared when the suspension starts, and keys pressed while suspended are not remembered after resume. The caller keeps sampling and sending one message per tick (zero inputs), because sending nothing would make the server repeat the last move for 250 ms.
-  - An `openSettings` keydown (non-repeat, not typing, not suspended by `capture`) calls the `onOpenSettings` listeners instead of latching.
+  - A `settings` keydown (non-repeat, not typing, not suspended by `capture`) calls the `onOpenSettings` listeners instead of latching.
   - Window `blur` or `visibilityState === "hidden"`: clears held keys and latches, then calls the `onFocusLost` listeners (the runtime sends one zero input immediately).
   - Default blocking: while `setBlockDefaults(true)` and not typing, `preventDefault()` on `keydown`/`keyup` of every bound code and of `Space`, `ArrowUp`, `ArrowDown`, `ArrowLeft`, `ArrowRight`, `PageUp`, `PageDown`, `Home`, `End`; never on `Escape`, `Tab`, `F5`, `F11`, `F12`.
 
@@ -1194,13 +1286,13 @@ export class InputSampler {
 - `toStored(resolveBindings(toStored(x)))` equals `toStored(x)` for a binding set with two changes; `toStored(DEFAULT_BINDINGS)` is `{}`.
 - `keyLabel("ShiftLeft", "Space")` → "Shift"; `keyLabel("Space", "Phím cách")` → "Phím cách"; with a layout map `{ KeyQ: "a" }` → "A".
 
-**Done when:** `pnpm --filter @kc/web exec vitest run src/game/bindings src/game/keyLabels src/game/inputSampler` passes.
+**Done when:** `pnpm exec vitest run --project @kc/web apps/web/src/game/bindings apps/web/src/game/keyLabels apps/web/src/game/inputSampler` passes.
 
 ### Task 9: Prediction and reconciliation
 
 **Difficulty:** hard — exactness against the server's float state, the quantised snapshot, replay and visual error smoothing are subtle.
 **Milestone:** 3.6
-**Depends on:** Task 8 (the `InputFrame` type only); `@kc/game-core` `loadLevel`, `stepMovement`, `ChefBody`, `MoveInput`, the collision world (core 3.4); `@kc/game-content` `getLevel("starter-kitchen")`; `@kc/shared` `InputMsg`, `PlayerSnap`, `EnvSnap`.
+**Depends on:** Task 8 (the `InputFrame` type only); Task 11 (the wire types in `net/protocol.ts`); core Task 10 (`@kc/game-core` index with `loadLevel`, `TICK_DT`, `toMoveInput`, `stepMovement`, `bodyFromSnap`, `facingVector`, `ChefBody`, `CollisionWorld`, `LevelRuntime`); content `getLevel("starter-kitchen")` (built).
 **Files:**
 - `apps/web/src/game/coreAdapter.ts`, `apps/web/src/game/coreAdapter.test.ts` (create)
 - `apps/web/src/game/prediction.ts`, `apps/web/src/game/prediction.test.ts` (create)
@@ -1210,77 +1302,75 @@ export class InputSampler {
 - Produces:
 ```ts
 // coreAdapter.ts — the only file in apps/web that imports movement code from @kc/game-core
-export const STEP_S = 1 / 60;
-export interface PredictedBody { x: number; y: number; vx: number; vy: number; facing: number; dashT: number; dashCd: number } // core units
-export interface PredictionWorld { readonly level: LevelRuntime }   // plus whatever core needs, opaque to callers
+export type { ChefBody, LevelRuntime } from "@kc/game-core";
+export interface PredictionWorld { readonly level: LevelRuntime; readonly world: CollisionWorld } // world = level.world (the client's own copy from loadLevel)
 export function createPredictionWorld(level: LevelRuntime): PredictionWorld;
-export function applyEnvToWorld(world: PredictionWorld, env: readonly EnvSnap[]): void;
-export function stepBody(body: PredictedBody, input: InputFrame, world: PredictionWorld): void; // exactly one stepMovement of STEP_S
-export function bodyFromOwnSnap(p: PlayerSnap): PredictedBody;      // centi-tiles -> tiles, ticks -> core units, facing byte -> radians
-export function copyBody(from: Readonly<PredictedBody>, to: PredictedBody): void;
+export function stepBody(body: ChefBody, msg: InputMsg, world: PredictionWorld): void; // stepMovement(body, toMoveInput(msg), world.world, TICK_DT)
+export function bodyFromOwnSnap(p: PlayerSnap): ChefBody;          // game-core bodyFromSnap
+export function copyBody(from: Readonly<ChefBody>, to: ChefBody): void;
+export function facingRadians(facingByte: number): number;          // byte · 2π / 256
 // prediction.ts
-export const KEEP_EPS = 0.02;      // tiles: within this the local prediction is kept untouched
-export const SMOOTH_MIN = 0.05;    // tiles: the spec's "nothing visible happens" threshold
+export const RECONCILE_EPS = 0.05; // tiles: the one threshold (network-protocol §5, contracts O-17); within it the local prediction is kept
 export const SNAP_DIST = 1.5;      // tiles
 export const SMOOTH_MS = 100;
-export type CorrectionKind = "none" | "silent" | "smoothed" | "snapped" | "stale";
+export type CorrectionKind = "none" | "smoothed" | "snapped" | "stale";
 export interface Reconciliation { kind: CorrectionKind; error: number; replayed: number }
 export class Predictor {
-  constructor(opts: { world: PredictionWorld; initial: PredictedBody; firstSeq: number; capacity?: number /* 256 */ });
-  readonly current: Readonly<PredictedBody>;
-  readonly previous: Readonly<PredictedBody>;
+  constructor(opts: { world: PredictionWorld; initial: ChefBody; firstSeq: number; capacity?: number /* 256 */ });
+  readonly current: Readonly<ChefBody>;
+  readonly previous: Readonly<ChefBody>;
   readonly lastAck: number;
   nextSeq(): number;
   step(input: InputFrame): InputMsg;
   reconcile(own: PlayerSnap, ack: number, nowMs: number): Reconciliation;
-  renderPose(alpha: number, nowMs: number, out: { x: number; y: number; facing: number }): void;
+  renderPose(alpha: number, nowMs: number, out: { x: number; y: number; facing: number }): void; // facing in radians
   pendingCount(): number;
 }
 export function buildInputMsg(seq: number, f: InputFrame): InputMsg; // omits false press flags; prep always present
 // testing/fakeServer.ts
 export class FakeServer {
-  constructor(world: PredictionWorld, initial: PredictedBody);
+  constructor(world: PredictionWorld, initial: ChefBody);
   receive(msg: InputMsg): void; tick(): void;
-  body(): Readonly<PredictedBody>; ack(): number;
-  ownSnap(): PlayerSnap;                 // quantised exactly like a real snapshot
+  body(): Readonly<ChefBody>; ack(): number;
+  ownSnap(): PlayerSnap;                 // quantised exactly like contracts §4.1
   teleport(dx: number, dy: number): void;
 }
 ```
 
-**Behaviour:** (`network-protocol.md` §4 "One input is one tick", §5.1–§5.2)
-- `step`: `seq = nextSeq()` (starts at `firstSeq`, +1 per call); `previous ← current`; `stepBody(current, input)`; store `{ seq, input }` in a ring buffer (when full, the oldest entry is overwritten); return `buildInputMsg(seq, input)`.
+**Behaviour:** (`network-protocol.md` §4 "One input is one tick", §5.1–§5.2; contracts §3.4, §5.3)
+- `step`: `seq = nextSeq()` (starts at `firstSeq`, +1 per call); `msg = buildInputMsg(seq, input)`; `previous ← current`; `stepBody(current, msg)`; store `msg` in a ring buffer (when full, the oldest entry is overwritten); return `msg`. The client never clamps the vector itself: `toMoveInput` does it, exactly as on the server.
 - `reconcile(own, ack, now)`:
   1. If `ack < lastAck` → `stale`, change nothing. Otherwise drop buffered entries with `seq ≤ ack` and set `lastAck`.
-  2. `replay ← bodyFromOwnSnap(own)`; apply `stepBody` for each remaining buffered input in order.
+  2. `replay ← bodyFromOwnSnap(own)`; apply `stepBody` for each remaining buffered message in order.
   3. `error` = distance between `replay` and `current` (x, y).
-  4. `error ≤ KEEP_EPS` → `none`: keep `current`. It is the unquantised state and equals the server's internal state; adopting the replay would feed snapshot rounding (up to 0.005 tile per axis) back in on every snapshot.
-  5. `KEEP_EPS < error ≤ SMOOTH_MIN` → `silent`: `current ← replay`, `previous` shifted by the same delta, no visual offset.
-  6. `SMOOTH_MIN < error ≤ SNAP_DIST` → `smoothed`: adopt as in 5, plus a render offset `old − new` that decays linearly to 0 over `SMOOTH_MS`.
-  7. `error > SNAP_DIST` → `snapped`: adopt, clear any offset.
-- `renderPose(alpha, now)`: `lerp(previous, current, alpha)` for x and y, shortest-arc lerp for facing, plus the remaining offset at `now`.
+  4. `error ≤ RECONCILE_EPS` → `none`: keep `current` untouched. It is the unquantised state and equals the server's internal state; adopting the replay would feed snapshot rounding (up to 0.005 tile per axis) back in on every snapshot.
+  5. `RECONCILE_EPS < error ≤ SNAP_DIST` → `smoothed`: `current ← replay`, `previous` shifted by the same delta, plus a render offset `old − new` that decays linearly to 0 over `SMOOTH_MS`.
+  6. `error > SNAP_DIST` → `snapped`: adopt, clear any offset.
+- `renderPose(alpha, now)`: `lerp(previous, current, alpha)` for x and y, shortest-arc lerp of `facingRadians` for facing, plus the remaining offset at `now`.
 - `buildInputMsg`: `{ seq, mx, my, prep }` plus `dash: true`, `interact: true`, `throw: true` only when set.
-- `FakeServer` follows `network-protocol.md` §4 for one player: one queued input per tick (two when more than one is queued; oldest dropped beyond 12); an empty queue repeats the last `mx`, `my`, `prep` without press actions and without advancing `ack`. `ownSnap` rounds `x, y` to centi-tiles, `vx, vy` to centi-tiles/s, dash timers to ticks and facing to a byte.
+- `FakeServer` follows `network-protocol.md` §4 for one player: one queued input per tick (two when at least `INPUT_CATCHUP_THRESHOLD` are queued; oldest dropped beyond `INPUT_QUEUE_MAX`); an empty queue repeats the last `mx`, `my`, `prep` without press actions and without advancing `ack`. Each tick runs `stepMovement(body, toMoveInput(msg), world, TICK_DT)`. `ownSnap` rounds `x, y` with `Math.round(v × 100)`, `vx, vy` the same, copies `facing`, `dashT = dashTicks`, `dashCd = dashCooldownTicks`.
+- Dynamic tiles (gangplank) are added by Task 27.
 
-**Tests:** (world from `loadLevel(getLevel("starter-kitchen"), 2)`, starting at spawn 1)
+**Tests:** (world from `loadLevel(getLevel("starter-kitchen"), 2)`, starting at the centre of `level.spawns[0]`)
 - **Exact agreement:** a scripted 600-tick input sequence (straight lines, diagonals, wall slides, two dashes, stops) goes to `Predictor.step` and, 6 ticks later, to `FakeServer`; a snapshot every 3rd server tick is reconciled. Every reconciliation is `none`, and once the server has processed the last input, `predictor.current` equals `server.body()` with `toBe` on every field.
 - **Forced correction:** at server tick 200, `teleport(0.3, 0)`; the next reconciliation is `smoothed`; `current` equals the body the test computes independently by replaying the pending inputs from the quantised snapshot; `renderPose` at +0 ms is still at the old position, at +50 ms halfway, at +100 ms exactly `current`.
 - **Snap:** `teleport(2, 0)` → `snapped`; `renderPose` at +0 ms equals `current`.
-- **Silent:** `teleport(0.03, 0)` → `silent`, no offset.
+- **Below the threshold:** `teleport(0.03, 0)` → `none`, `current` unchanged, no offset.
 - **Burst of delayed snapshots:** hold delivery for 30 ticks, then deliver the 10 queued snapshots in one go: all reconcile `none`; `pendingCount()` equals `nextSeq() − 1 − lastAck`; a cloned predictor that reconciles only the last of them ends with an identical `current`.
 - **Stale ack:** reconcile with ack 50, then with ack 40 → `stale`, nothing changes.
-- **Late input on the server** (queue empty for one tick, so the server repeats the last move): the result is `silent` or `smoothed`, and the following snapshots return to `none`.
+- **Late input on the server** (queue empty for one tick, so the server repeats the last move): the result is `none` or `smoothed`, and the following snapshots return to `none`.
 - **Overflow:** 300 steps without reconciling keep 256 entries; reconciling with an ack older than the oldest kept entry replays what remains without throwing.
 - **Rejoin:** `firstSeq = 413` (a keyframe with `ack: 412`) → the first message has `seq: 413`, the next 414.
-- `renderPose(0.5)` with no offset is the midpoint of `previous` and `current`; facing 350° → 10° at 0.5 is 0°.
+- `renderPose(0.5)` with no offset is the midpoint of `previous` and `current`; facing byte 249 → byte 7 at 0.5 is ≈ 0 rad (shortest arc).
 - `buildInputMsg(7, { mx: 1, my: -1, dash: false, interact: true, throw: false, prep: false })` deep-equals `{ seq: 7, mx: 1, my: -1, prep: false, interact: true }`.
 
-**Done when:** `pnpm --filter @kc/web exec vitest run src/game/prediction src/game/coreAdapter` passes.
+**Done when:** `pnpm exec vitest run --project @kc/web apps/web/src/game/prediction apps/web/src/game/coreAdapter` passes.
 
 ### Task 10: Tick clock and interpolation buffers
 
 **Difficulty:** hard — clock estimation from arrival times must stay monotonic through stalls and bursts, and interpolation must never extrapolate.
 **Milestone:** 3.6
-**Depends on:** foundation 1.5.
+**Depends on:** nothing (the shared constants are built).
 **Files:**
 - `apps/web/src/game/clock.ts`, `apps/web/src/game/clock.test.ts` (create)
 - `apps/web/src/game/interpolation.ts`, `apps/web/src/game/interpolation.test.ts` (create)
@@ -1289,8 +1379,8 @@ export class FakeServer {
 - Produces:
 ```ts
 // clock.ts
-export const TICK_RATE = 60;
-export const INTERP_DELAY_TICKS = 6;   // 100 ms
+// TICK_RATE and INTERPOLATION_DELAY_MS are imported from @kc/shared (constants), not redefined
+export const INTERP_DELAY_TICKS = (INTERPOLATION_DELAY_MS * TICK_RATE) / 1000; // 6
 export const LAG_AFTER_MS = 500;
 export class TickClock {
   constructor(opts?: { windowSize?: number /* 40 samples = 2 s */; snapTicks?: number /* 30 */ });
@@ -1320,7 +1410,7 @@ export class PoseBufferSet<K> {
 export function lerpAngle(a: number, b: number, t: number): number;
 ```
 
-**Behaviour:** (`network-protocol.md` §5.3, §5.5; the protocol has no ping event, so the clock is estimated from snapshot arrival times)
+**Behaviour:** (`network-protocol.md` §5.3, §5.5; ruling: there is no ping event and `MatchStart.serverTime` is not used, so the clock is estimated from snapshot arrival times)
 - Each snapshot gives a sample `offset = tick − nowMs × 0.06`. The target offset is the **maximum** sample over the last `windowSize` samples (the least-delayed arrival). The used offset moves 10% of the way to the target on each snapshot, or jumps to it when they differ by more than `snapTicks` (a rejoin). `serverTick` is clamped to never go below the last value it returned, so a burst of late snapshots never moves time backwards.
 - `PoseBuffer.sample(t)`: before the oldest → the oldest; after the newest → the newest (hold, no extrapolation); between `a` and `b` → linear in tick for x and y and `lerpAngle` for facing; if `a` and `b` are more than `TELEPORT_DIST` apart → `a` until `b.tick`, then `b`.
 
@@ -1336,28 +1426,27 @@ export function lerpAngle(a: number, b: number, t: number): number;
 - Pushing tick 98 after 103 is ignored; pushing 103 again replaces it.
 - A burst of 10 poses pushed at once, sampled at the newest tick − 6, gives the right interpolated value.
 
-**Done when:** `pnpm --filter @kc/web exec vitest run src/game/clock src/game/interpolation` passes.
+**Done when:** `pnpm exec vitest run --project @kc/web apps/web/src/game/clock apps/web/src/game/interpolation` passes.
 
 ### Task 11: Entity view store
 
 **Difficulty:** hard — keyframe and delta application, consistency detection and the derived indexes are the base of the whole scene.
 **Milestone:** 3.6, 4.9
-**Depends on:** `@kc/shared` snapshot types (1.6).
+**Depends on:** Task 6 (`net/protocol.ts` exists); the shared match types (built).
 **Files:**
 - `apps/web/src/game/entityView.ts`, `apps/web/src/game/entityView.test.ts` (create)
 - `apps/web/src/game/testing/snapshots.ts` (create; builders for test snapshots and `MatchStart`s)
+- `apps/web/src/net/protocol.ts` (modify: re-export the room and match wire names every later task uses: `RoomState`, `RoomPlayer`, `RoomPhase`, `SocketErrorCode`, `AckResponse`, `Ack`, `RoomResult`, `RoomResyncResult`, `RoomClosed`, `EmptyPayload`, `MatchStart`, `MatchStartPlayer`, `Snapshot`, `PlayerSnap`, `ItemSnap`, `ItemLoc`, `StationSnap`, `OrderSnap`, `EnvSnap`, `GameEvent`, `MatchResult`, `MatchSaved`, `PlayerMatchStats`, `InputMsg`, `IngredientState`, `CookingMethod`, `DifficultyProfile`, `Stars`, `ServerToClientEvents`, `ClientToServerEvents`, and the value `PLAYER_FLAG`)
 
 **Interfaces:**
 - Produces:
 ```ts
-export type IngredientState = "raw" | "chopped" | "cooked" | "burnt";
-export type CookMethod = "boil" | "fry" | "grill" | "steam";
-export const PLAYER_FLAG = { moving: 1, dashing: 2, chopping: 4, washing: 8, spraying: 16, connected: 32 } as const;
-export interface PlayerView { slot: number; x: number; y: number; facing: number; flags: number; connected: boolean } // tiles, radians
+// IngredientState, CookingMethod and PLAYER_FLAG are the shared ones (from ../net/protocol), not redefined.
+export interface PlayerView { slot: number; x: number; y: number; facing: number; flags: number; connected: boolean } // tiles, facing byte 0–255
 export type ItemLocView =
   | { t: "held"; slot: number } | { t: "station"; id: number } | { t: "in"; item: number; index: number }
   | { t: "floor"; x: number; y: number } | { t: "fly"; x: number; y: number; dx: number; dy: number }; // tiles
-export interface ItemView { id: number; def: string; state: IngredientState | null; method: CookMethod | null; progress: number; burn: number; stack: { plates: number; bowls: number } | null; loc: ItemLocView }
+export interface ItemView { id: number; def: string; state: IngredientState | null; method: CookingMethod | null; progress: number; burn: number; stack: { plates: number; bowls: number } | null; loc: ItemLocView }
 export interface StationView { id: number; type: string; x: number; y: number; onFire: boolean; progress: number; plates: number; bowls: number }
 export interface OrderView { id: number; recipeId: string; duration: number; expiresAtTick: number }
 export interface ApplyResult {
@@ -1366,7 +1455,7 @@ export interface ApplyResult {
   stationsChanged: readonly number[]; ordersChanged: boolean; envChanged: boolean; hudChanged: boolean;
 }
 export class EntityView {
-  constructor(stations: readonly { id: number; type: string; x: number; y: number }[]);
+  constructor(stations: readonly { id: number; type: string; x: number; y: number }[]); // LevelRuntime.stations
   readonly tick: number; readonly hasKeyframe: boolean;
   readonly timeLeft: number; readonly score: number; readonly combo: number;
   readonly players: ReadonlyMap<number, PlayerView>;
@@ -1374,6 +1463,8 @@ export class EntityView {
   readonly stations: ReadonlyMap<number, StationView>;
   readonly orders: readonly OrderView[];
   readonly env: ReadonlyMap<string, EnvSnap>;
+  readonly itemSnaps: ReadonlyMap<number, ItemSnap>;       // the raw wire entries, for game-core promptFor (SnapViewInput.items)
+  readonly stationSnaps: ReadonlyMap<number, StationSnap>; // the latest StationSnap per id (SnapViewInput.stations)
   apply(s: Snapshot): ApplyResult;
   heldBy(slot: number): ItemView | null;
   onStation(stationId: number): ItemView | null;
@@ -1384,13 +1475,13 @@ export class EntityView {
 }
 ```
 
-**Behaviour:** (Assumption 6 for delta semantics)
+**Behaviour:** (contracts §4.2 for delta semantics)
 - Before the first keyframe, a delta is not applied: `applied: false`, `inconsistent: "delta before keyframe"`.
 - A delta whose `tick ≤ view.tick` is ignored (`applied: false`, not inconsistent). A keyframe is always applied.
-- Keyframe: players, items, stations' dynamic fields, orders and env are all replaced; items missing from it are reported in `itemsRemoved`.
-- Delta: `players` replaced (always all); each `ItemSnap` replaces that item (a new id → `itemsAdded`; an existing one → `itemsChanged` only if a field differs); `removedItems` are deleted (an unknown id → `inconsistent`); each `StationSnap` replaces the station's dynamic fields (absent = false / 0); `orders` present → the whole list is replaced and `ordersChanged`; `env` merged by `id`.
+- Keyframe: the item table is cleared first, then players, items, stations' dynamic fields, orders and env are all replaced; items missing from it are reported in `itemsRemoved`. A later delta whose changes are older than the keyframe is harmless (deltas carry absolute values; contracts §4.2).
+- Delta: `players` replaced (the list holds **present** players only, so a slot that is missing has left the match); each `ItemSnap` replaces that item whole (a new id → `itemsAdded`; an existing one → `itemsChanged` only if a field differs); `removedItems` are deleted (an unknown id is ignored, contracts §4.2); each `StationSnap` replaces the station's dynamic fields (absent = false / 0); `orders` present → the whole list is replaced and `ordersChanged`; `env` (a whole list when present) merged by `id`. `itemSnaps` and `stationSnaps` are updated in the same pass.
 - After applying, every item location is checked: a `held` slot exists in `players`, a `station` id exists, an `in` container exists and is not the item itself or one of its own containers, no slot holds two items, no station holds two items directly. A failure sets `inconsistent` with a short reason (the runtime then asks for `room:resync`).
-- Units: `PlayerSnap.x/y` and floor/fly `x, y, dx, dy` ÷ 100; facing byte × 2π/256. `OrderView.expiresAtTick = snapshot.tick + round(timeLeft × 60)`. `hudChanged` is true when `score`, `combo` or `ceil(timeLeft)` changed.
+- Units: `PlayerSnap.x/y` and floor/fly `x, y, dx, dy` ÷ 100 (a floor item's `x, y` is its tile centre); facing stays a byte. `OrderView.expiresAtTick = snapshot.tick + round(timeLeft × 60)`. `hudChanged` is true when `score`, `combo` or `ceil(timeLeft)` changed.
 - The indexes behind `heldBy`, `onStation` and `contentsOf` are updated inside `apply`, not rebuilt on each call.
 
 **Tests:**
@@ -1398,7 +1489,9 @@ export class EntityView {
 - A delta changing only an item's `progress` → `itemsChanged: [id]`; the same item data again at a later tick → `itemsChanged: []`.
 - A delta with the same `tick` as the current one → `applied: false`, `inconsistent: null`.
 - A delta before any keyframe → `inconsistent`.
-- `removedItems: [999]` (unknown) → `inconsistent`.
+- `removedItems: [999]` (unknown) → ignored, `inconsistent: null`.
+- A delta whose `players` lacks slot 2 → `players.has(2)` is false.
+- `itemSnaps.get(id)` is the exact last `ItemSnap` object received for that id; a keyframe without it removes it.
 - `loc: { t: "in", item: 77, index: 0 }` with 77 missing → `inconsistent`; an item inside itself → `inconsistent`.
 - Station delta `{ id: 4, onFire: true }`, then `{ id: 4 }` → `onFire` false.
 - `orders` absent in a delta → kept; present → replaced with `ordersChanged`; `expiresAtTick` = tick + timeLeft × 60.
@@ -1407,13 +1500,13 @@ export class EntityView {
 - A floor item at `{ x: 350, y: 420 }` → `loc.x` 3.5, `loc.y` 4.2.
 - `hudChanged`: `timeLeft` 100.0 → 99.9 gives false (both display 100); 99.9 → 99.0 gives true; a score change gives true.
 
-**Done when:** `pnpm --filter @kc/web exec vitest run src/game/entityView` passes.
+**Done when:** `pnpm exec vitest run --project @kc/web apps/web/src/game/entityView` passes.
 
 ### Task 12: Socket client, room store, connection manager and phase routing
 
 **Difficulty:** hard — reconnection, server-driven rejoin, session replacement and phase-based navigation interact in ways that are easy to get subtly wrong.
 **Milestone:** 3.6, 3.8
-**Depends on:** Tasks 6, 7; `@kc/shared` event maps (1.6).
+**Depends on:** Tasks 6, 7, 11 (wire names in `net/protocol.ts`); `room:none` in the shared `RoomServerEvents` (ruling; cross-track need, not built yet). Server Tasks 13 and 16 for manual runs.
 **Files:**
 - `apps/web/src/net/socket.ts` (create)
 - `apps/web/src/net/roomClient.ts`, `apps/web/src/net/roomClient.test.ts` (create)
@@ -1422,6 +1515,7 @@ export class EntityView {
 - `apps/web/src/state/room.ts`, `apps/web/src/state/room.test.ts` (create)
 - `apps/web/src/app/RoomPhaseRouter.tsx`, `apps/web/src/app/RoomPhaseRouter.test.tsx` (create)
 - `apps/web/src/app/App.tsx` (modify: `connection.start()` once, mount `<RoomPhaseRouter />` inside the router)
+- `apps/web/src/i18n/en.ts`, `apps/web/src/i18n/vi.ts` (modify: add `error.offline`: "You're offline. Reconnecting…" / "Bạn đang mất kết nối, đang kết nối lại…")
 
 **Interfaces:**
 - Produces:
@@ -1430,12 +1524,12 @@ export class EntityView {
 export type GameSocket = Socket<ServerToClientEvents, ClientToServerEvents>;
 export function createGameSocket(): GameSocket; // io({ path: "/socket.io", transports: ["websocket"], parser: msgpackParser, autoConnect: false, withCredentials: true })
 // net/roomClient.ts
-export type AckResult<T> = { ok: true; value: T } | { ok: false; code: string };
+export type AckResult<T> = { ok: true; value: T } | { ok: false; code: SocketErrorCode | "timeout" | "offline" };
 export interface RoomClient {
   create(): Promise<AckResult<RoomState>>; join(code: string): Promise<AckResult<RoomState>>; leave(): Promise<AckResult<null>>;
   setReady(ready: boolean): Promise<AckResult<null>>; setChef(chefId: string): Promise<AckResult<null>>; setLevel(levelId: string): Promise<AckResult<null>>;
   start(): Promise<AckResult<null>>; restart(): Promise<AckResult<null>>; backToLobby(): Promise<AckResult<null>>;
-  resync(): Promise<AckResult<{ room: RoomState; keyframe: Snapshot | null }>>;
+  resync(): Promise<AckResult<{ room: RoomState; keyframe: Snapshot | null }>>; // RoomResyncResult.keyframe is optional on the wire
 }
 export function createRoomClient(getSocket: () => GameSocket | null, onLeft: () => void, timeoutMs?: number /* 5000 */): RoomClient;
 export const roomClient: RoomClient;
@@ -1446,12 +1540,12 @@ export interface RoomStoreState {
   setRoom(r: RoomState | null): void; setStatus(s: ConnectionStatus): void; setClosedNotice(n: "closed" | "idle" | null): void;
 }
 export const useRoom: UseBoundStore<StoreApi<RoomStoreState>>;
-export function selectMyPlayer(s: RoomStoreState, userId: string | undefined): RoomPlayer | null;
+export function selectMyPlayer(s: RoomStoreState, userId: string | undefined): RoomPlayer | null; // userId = useSession user.id (UserDto.id)
 export function selectIsHost(s: RoomStoreState, userId: string | undefined): boolean;
 // net/connection.ts
 export interface MatchSink {
   onMatchStart(m: MatchStart): void; onSnapshot(s: Snapshot): void; onEvents(e: readonly GameEvent[]): void;
-  onMatchEnd(r: MatchResult): void; onMatchSaved(s: { matchId: string; personalBests: Readonly<Record<string, boolean>> }): void;
+  onMatchEnd(r: MatchResult): void; onMatchSaved(s: MatchSaved): void;
   onConnectionChange(connected: boolean): void; onRoomLeft(): void;
 }
 export class ConnectionManager {
@@ -1468,52 +1562,54 @@ export function routeForPhase(room: RoomState | null, currentPath: string): stri
 ```
 
 **Behaviour:** (`network-protocol.md` §2, §3, §6)
-- Connect when the session becomes `authenticated`; disconnect and clear the room when it becomes `anonymous`. Status: `connecting` before the first connect, `connected` on `connect`, `reconnecting` on a `disconnect` that Socket.IO will retry, `offline` when the server disconnected us (`io server disconnect`) or the manager gave up.
+- Connect when the session becomes `authenticated`; disconnect and clear the room when it becomes `anonymous` or `unreachable`. Status: `connecting` before the first connect, `connected` on `connect`, `reconnecting` on a `disconnect` that Socket.IO will retry, `offline` when the server disconnected us (`io server disconnect`) or the manager gave up.
 - `room:state` → `setRoom`. `room:closed { reason }` → room null, `closedNotice` `idle` when `reason === "idle"`, else `closed`, and a warning toast (`menu.roomClosedIdle` / `menu.roomClosed`); the sink's `onRoomLeft` is called.
-- **Room gone while away:** after a **re**connect (not the first connect of this page), if the store still has a room and no `room:state` arrives within 3 s, clear the room, set `closedNotice: "closed"`, toast, `onRoomLeft`. The first connect after a page load never shows the notice, because the client keeps no room memory across reloads (`network-protocol.md` §6).
+- **Room gone while away (ruling: `room:none` replaces the 3-second guess):** the server sends `room:none {}` on connect when the user holds no slot. If the store still has a room (a reconnect after the room closed), clear it, set `closedNotice: "closed"`, show the warning toast `menu.roomClosed` and call `onRoomLeft`. With no room in the store (the first connect after a page load) it changes nothing and shows nothing. There is no timer.
 - `session:replaced` → `useSession.getState().expire("replaced")`; `session:expired` → `expire("expired")`; a `connect_error` whose message is `unauthorized` → `expire("expired")`.
 - `match:start`, `match:snap`, `match:events`, `match:end`, `match:saved` go to the `MatchSink`; connection changes call `onConnectionChange`. Without a sink they are dropped.
-- Room client: each call emits with an ack; it resolves `{ ok: false, code: "timeout" }` after 5 s, and `{ ok: false, code: "offline" }` at once when not connected (nothing emitted). `join` upper-cases the code. A successful `leave` calls `onLeft` (which clears the room and calls the sink's `onRoomLeft`).
+- Room client: each call emits with an ack; requests without fields send `{}` (the shared `EmptyPayloadSchema` rejects `undefined`); it resolves `{ ok: false, code: "timeout" }` after 5 s, and `{ ok: false, code: "offline" }` at once when not connected (nothing emitted). `join` upper-cases the code. A successful `leave` calls `onLeft` (which clears the room and calls the sink's `onRoomLeft`).
 - `routeForPhase`: room null and current path in `/lobby`, `/game`, `/results` → `/`; phase `lobby` → `/lobby`; `countdown` or `playing` → `/game`; `results` → `/results`; null when already there. Exception: while the phase is `lobby`, `/settings`, `/how-to-play`, `/profile` and `/history` are allowed (players may browse while waiting) and return null. `RoomPhaseRouter` applies the result with `navigate(path, { replace: true })` whenever the room phase or the path changes.
 
 **Tests:** (`FakeSocket` implements `on`, `off`, `emit` with an ack callback, `connect`, `disconnect`, `connected`, and lets the test fire server events)
 - Session `authenticated` → `connect()` called; `anonymous` → `disconnect()` and room cleared.
 - `room:state` updates the store; `room:closed { reason: "idle" }` → room null, `closedNotice: "idle"`.
-- Reconnect while holding a room and no `room:state` within 3 s (fake timers) → room null, `closedNotice: "closed"`; with a `room:state` at 1 s → room kept, no notice.
-- First connect with no `room:state` → no notice.
+- Reconnect while holding a room, then `room:none` → room null, `closedNotice: "closed"`, one toast, `onRoomLeft` called; a reconnect followed by `room:state` → room kept, no notice.
+- `room:none` on the first connect with no room → no notice, no toast.
+- `roomClient.leave()` emits `room:leave` with `{}`.
 - `session:replaced` → session `anonymous` with notice `replaced`.
 - `roomClient.join("abc234")` emits `room:join` with `{ code: "ABC234" }`; ack `{ ok: false, code: "room_full" }` → `{ ok: false, code: "room_full" }`; no ack in 5 s → `timeout`; while disconnected → `offline`, nothing emitted.
 - `match:snap` with a sink → `onSnapshot` gets the payload; without a sink → nothing thrown.
 - `routeForPhase`: (lobby, "/") → "/lobby"; (playing, "/lobby") → "/game"; (results, "/game") → "/results"; (null, "/game") → "/"; (lobby, "/settings") → null; (playing, "/settings") → "/game"; (null, "/profile") → null.
 
-**Done when:** `pnpm --filter @kc/web exec vitest run src/net src/state/room src/app/RoomPhaseRouter` passes.
+**Done when:** `pnpm exec vitest run --project @kc/web apps/web/src/net apps/web/src/state/room apps/web/src/app/RoomPhaseRouter` passes.
 
 ### Task 13: Match runtime, HUD store, audio bridge and debug hook
 
 **Difficulty:** hard — this joins the fixed-step loop, prediction, the clock, the view store, input and sending, and decides exactly when inputs start, pause and stop.
-**Milestone:** 3.6, 3.8, 4.11
-**Depends on:** Tasks 8, 9, 10, 11, 12; `@kc/game-content` `getLevel`; `@kc/game-core` `loadLevel`; the audio track's `audio` (Assumption 8).
+**Milestone:** 3.6, 3.8, 4.11, 6.5
+**Depends on:** Tasks 8, 9, 10, 11, 12; content `getLevel` (built); core Task 10 (`loadLevel`); audio Task 1 (`createAudioEngine`, built) and audio Task 7 (`attachVisibilityHandling`, and `playEvent` mapping through `mapEvent`); the tests use a spy engine.
 **Files:**
 - `apps/web/src/game/runtime.ts`, `apps/web/src/game/runtime.test.ts` (create)
 - `apps/web/src/game/matchController.ts`, `apps/web/src/game/matchController.test.ts` (create)
 - `apps/web/src/state/matchHud.ts`, `apps/web/src/state/matchHud.test.ts` (create)
 - `apps/web/src/game/audioBridge.ts`, `apps/web/src/game/audioBridge.test.ts` (create)
+- `apps/web/src/game/soundDeriver.ts`, `apps/web/src/game/soundDeriver.test.ts` (create)
 - `apps/web/src/game/debugHook.ts`, `apps/web/src/game/debugHook.test.ts` (create)
-- `apps/web/src/app/App.tsx` (modify: create the controller and register it with `connection.setMatchSink`, attach `inputSampler`, `installDebugHook(window, import.meta.env)`, `unlockAudioOnFirstGesture(window)`, `setSettingsApplier` (volumes → `applyVolumes`, key bindings → `inputSampler.setBindings(resolveBindings(...))`), `setUiSoundHandler(uiClickSound)`)
+- `apps/web/src/app/App.tsx` (modify: create the controller and register it with `connection.setMatchSink`, attach `inputSampler`, `installDebugHook(window, import.meta.env)`, `unlockAudioOnFirstGesture(window)`, `setSettingsApplier((v) => { applyVolumes(v.audio); inputSampler.setBindings(resolveBindings(v.keyBindings)); })`, `setUiSoundHandler(uiClickSound)`)
 
 **Interfaces:**
 - Produces:
 ```ts
 // runtime.ts
 export const MAX_STEPS_PER_FRAME = 15;
-export interface ChefFrame { slot: number; x: number; y: number; facing: number; flags: number; connected: boolean; isLocal: boolean; speed: number }
+export interface ChefFrame { slot: number; x: number; y: number; facing: number /* radians */; flags: number; connected: boolean; isLocal: boolean; speed: number }
 export interface RenderFrame { nowMs: number; serverTick: number; renderTick: number; chefs: ChefFrame[]; flying: Map<number, Pose2D> } // reused every frame
 export type RuntimePhase = "countdown" | "playing" | "ended";
 export interface RuntimeListener { onApplied?(r: ApplyResult): void; onEvents?(e: readonly GameEvent[]): void }
 export class MatchRuntime {
   constructor(opts: { start: MatchStart; myUserId: string; sampler: InputSampler; send: (m: InputMsg) => void; isConnected: () => boolean; requestResync: () => void; nowMs: () => number });
   readonly start: MatchStart; readonly level: LevelRuntime; readonly mySlot: number;
-  readonly view: EntityView; readonly clock: TickClock; readonly predictor: Predictor;
+  readonly view: EntityView; readonly clock: TickClock; readonly predictor: Predictor; readonly world: PredictionWorld;
   readonly phase: RuntimePhase;
   frame(nowMs: number): RenderFrame;   // the only per-frame entry point
   onSnapshot(s: Snapshot): void;
@@ -1522,7 +1618,7 @@ export class MatchRuntime {
   onConnectionChange(connected: boolean): void;
   subscribe(l: RuntimeListener): () => void;
   eventLog(sinceIndex?: number): readonly { index: number; event: GameEvent }[]; // last 200
-  stats(): { snapshots: number; corrections: { silent: number; smoothed: number; snapped: number }; inputsSent: number };
+  stats(): { snapshots: number; corrections: { smoothed: number; snapped: number }; inputsSent: number };
   dispose(): void;
 }
 // matchController.ts
@@ -1534,41 +1630,46 @@ export type HudConnection = "good" | "lagging" | "lost";
 export interface HudState {
   phase: "none" | RuntimePhase; countdown: 3 | 2 | 1 | 0 | null; score: number; combo: number; timerSeconds: number;
   orders: readonly OrderView[]; connection: HudConnection;
-  result: MatchResult | null; saved: { matchId: string; personalBests: Readonly<Record<string, boolean>> } | null;
+  result: MatchResult | null; saved: MatchSaved | null;
   overlayOpen: boolean; captureActive: boolean;
   set(p: Partial<Omit<HudState, "set" | "reset">>): void; reset(): void;
 }
 export const useMatchHud: UseBoundStore<StoreApi<HudState>>;
-// audioBridge.ts — the only file that imports ../audio
-export function soundsForEvents(events: readonly GameEvent[], mySlot: number): string[]; // pure
-export function playEvents(events: readonly GameEvent[], mySlot: number): void;
-export function applyVolumes(v: { master: number; music: number; sfx: number }): void;
-export function setMusic(mode: "off" | "match" | "matchFast"): void;
-export function setLoop(id: string, name: string | null): void;
-export function playSound(name: string): void;
-export function uiClickSound(): void;
-export function unlockAudioOnFirstGesture(target: Pick<Window, "addEventListener" | "removeEventListener">): void;
+// audioBridge.ts — owns the app's one AudioEngine; the only game file that imports ../audio
+export const audioEngine: AudioEngine;                       // createAudioEngine()
+export function playEvents(events: readonly GameEvent[], mySlot: number): void; // engine.playEvent(e, { localSlot: mySlot }) for each
+export function applyVolumes(v: SettingsDto["audio"]): void;  // engine.setVolumes
+export function startMatchMusic(): void; export function setFinalTempo(): void; export function stopMatchMusic(): void;
+export function setLoop(key: string, name: LoopName | null): void; // startLoop(name, key) / stopLoop(key)
+export function playSound(name: OneShotName, options?: PlayOptions): void;
+export function uiClickSound(): void;                         // play("uiClick")
+export function unlockAudioOnFirstGesture(target: Pick<Window, "addEventListener" | "removeEventListener">): void; // engine.unlock() on the first pointerdown or keydown; also calls attachVisibilityHandling(audioEngine) once
+// soundDeriver.ts (pure) — sounds no server event announces
+export interface DerivedSoundInput { nowMs: number; mySlot: number; chefs: readonly { slot: number; flags: number }[]; localDashSent: boolean; timeLeft: number; playing: boolean }
+export interface DerivedSounds { oneShots: { name: OneShotName; options?: PlayOptions }[]; loopsOn: { key: string; name: LoopName }[]; loopsOff: string[]; finalTempo: boolean }
+export class SoundDeriver { update(input: DerivedSoundInput): DerivedSounds; reset(): void }
 // debugHook.ts
 export function isDebugEnabled(env: { MODE: string; VITE_KC_DEBUG?: string }): boolean;
 export function installDebugHook(target: { __kcDebug?: KcDebug }, env: { MODE: string; VITE_KC_DEBUG?: string }): void; // KcDebug as in "Test hooks"
 ```
 
 **Behaviour:** (`network-protocol.md` §4–§6, `architecture.md` §5)
-- Construction: `level = loadLevel(getLevel(start.levelId), start.playerCount)`; `mySlot` from `start.players` by `myUserId`; `view` built from the level's stations and given `start.keyframe`; `predictor` from my `PlayerSnap` in the keyframe with `firstSeq = keyframe.ack + 1`; `clock.onSnapshot(keyframe.tick, now)`. Phase `countdown`, or `playing` at once if `keyframe.tick ≥ startsAtTick` (a rejoin mid-match).
-- `onSnapshot(s)`: `clock.onSnapshot`; `view.apply`; if `inconsistent` → `requestResync()` (at most once per second) and stop here; push every other player's pose and every flying item into the interpolation sets at `s.tick`; `applyEnvToWorld`; when playing, `predictor.reconcile(view.ownSnap(mySlot), s.ack, now)` and count the correction kind; the first snapshot with `tick ≥ startsAtTick` switches to `playing` and resets the step accumulator (inputs sent before the server is in `playing` would be dropped and break the replay); write `useMatchHud` only for changed fields (`hudChanged` → score, combo, `timerSeconds = ceil(timeLeft)`; `ordersChanged` → orders); notify listeners.
+- Construction: `level = loadLevel(getLevel(start.levelId), start.playerCount)`; `world = createPredictionWorld(level)`; `mySlot` from `start.players` by `myUserId`; `view` built from `level.stations` and given `start.keyframe`; `predictor` from my `PlayerSnap` in the keyframe with `firstSeq = keyframe.ack + 1` (ruling: on rejoin the sequence restarts from the keyframe's ack); `clock.onSnapshot(keyframe.tick, now)`. Phase `countdown`, or `playing` at once if `keyframe.tick ≥ startsAtTick` (a rejoin mid-match).
+- `onSnapshot(s)`: `clock.onSnapshot`; `view.apply`; if `inconsistent` → `requestResync()` (at most once per second) and stop here; push every other present player's pose and every flying item into the interpolation sets at `s.tick`; when playing, `predictor.reconcile(view.ownSnap(mySlot), s.ack, now)` and count the correction kind; **the first snapshot with `tick ≥ startsAtTick` switches to `playing` and resets the step accumulator — inputs are sent only from then on (ruling)**; write `useMatchHud` only for changed fields (`hudChanged` → score, combo, `timerSeconds = ceil(timeLeft)`; `ordersChanged` → orders); notify listeners.
 - `frame(nowMs)`:
   1. If `playing`, connected, and not ended: `acc += nowMs − lastFrameMs`; run `floor(acc / STEP)` steps, at most `MAX_STEPS_PER_FRAME`, dropping the rest of `acc` when capped; each step is `send(predictor.step(sampler.sample()))`. Never send during `countdown`, after `ended`, or while disconnected (Socket.IO would buffer them and flood the server on reconnect; `network-protocol.md` §6.1 says inputs pause).
-  2. Fill `RenderFrame`: my chef from `predictor.renderPose(acc / STEP, nowMs)`; other chefs and flying items sampled at `clock.renderTick(nowMs)`; flags and `connected` from the view; `speed` = distance since the previous frame ÷ dt.
+  2. Fill `RenderFrame`: my chef from `predictor.renderPose(acc / STEP, nowMs)`; other present chefs and flying items sampled at `clock.renderTick(nowMs)` (positions in tiles, facing in radians); flags and `connected` from the view; `speed` = distance since the previous frame ÷ dt.
   3. Connection: `lost` while disconnected, `lagging` when `msSinceSnapshot > 500`, else `good` (store write only on change).
+  4. Sounds: `soundDeriver.update(...)` with the frame's chefs, whether a sent message this frame had `dash`, `timeLeft` and the phase; its one-shots go to `playSound`, its loops to `setLoop`, `finalTempo` to `setFinalTempo()`.
 - `sampler.onFocusLost` → if playing and connected, send one `predictor.step(ZERO_INPUT)` at once (`network-protocol.md` §4).
-- `onEvents`: `countdown` events set `useMatchHud.countdown` (0 shows "COOK!" and is cleared after 800 ms); `playEvents`; listeners; event log.
-- `onEnd`: phase `ended`, `result` stored, `setMusic("off")`. Music: `match` when playing starts, `matchFast` once `timeLeft ≤ 30`.
-- Controller: `onMatchStart` disposes the old runtime, creates a new one, bumps `generation`, resets the HUD store (keeping `overlayOpen`), `sampler.setBlockDefaults(true)`, `sampler.resume("notPlaying")`. `onRoomLeft` and a lost session dispose the runtime, set `runtime: null`, `setBlockDefaults(false)`, `suspend("notPlaying")`. `onMatchSaved` → `useMatchHud.saved`. A rejoin `match:start` simply rebuilds, and `seq` continues from the keyframe's ack.
+- `onEvents`: `countdown` events set `useMatchHud.countdown` (0 shows "COOK!" and is cleared after 800 ms; `countdown 0` also calls `startMatchMusic()`); `playEvents(events, mySlot)`; listeners; event log.
+- `onEnd`: phase `ended`, `result` stored, `stopMatchMusic()`, `setLoop` off for every derived loop.
+- `SoundDeriver` (audio plan "How the web track should call it"): footsteps every 0.28 s per chef while its `moving` flag is set (`gain` 1 for my slot, 0.4 for others); `dash` once when `localDashSent`, and once for another chef on the rising edge of its `dashing` flag; `chop` every 0.33 s per chef while its `chopping` flag is set; loop `"spray:<slot>"` (`extinguisher`) while a chef's `spraying` flag is set; `finalTempo` once when `timeLeft ≤ 30` while playing (the 30-seconds-left warning). Cooking and fire loops are derived by Task 16/17 from snapshots and sent through `setLoop`.
+- Controller: `onMatchStart` disposes the old runtime, creates a new one, bumps `generation`, resets the HUD store (keeping `overlayOpen`), `sampler.setBlockDefaults(true)`, `sampler.resume("notPlaying")`. `onMatchEnd` stores the result in `useMatchHud` even when no runtime exists (a player who reloads during results gets `match:end` and `match:saved` again from the server, without `match:start`). `onRoomLeft` and a lost session dispose the runtime, set `runtime: null`, `setBlockDefaults(false)`, `suspend("notPlaying")`, `audioEngine.stopAllLoops()`. `onMatchSaved` → `useMatchHud.saved`. A rejoin `match:start` simply rebuilds.
 - `useMatchHud.overlayOpen` / `captureActive` are mirrored into `sampler.suspend/resume("overlay" | "capture")` by a store subscription in the controller.
-- `soundsForEvents`: `orderServed` → `serve`, `success`; `orderExpired` → `expired`; `burnWarning` → `burnWarning`; `fireStart` → `fire`; `pickup`, `catch` → `pickup`; `place` → `putdown`; `throw` → `dash`; `countdown` 3/2/1 → `countdownTick`, 0 → `countdownGo`; everything else → nothing. Results fanfares are played by the Results screen.
-- Debug hook getters read `useSession`, `useRoom`, `useMatchHud`, `useRuntimeHolder` and the runtime (`target` and `prompt` come from Task 18's `useTargetStore`; until then they are `null`); positions in tiles; results are `structuredClone`d and deep-frozen.
+- Debug hook getters read `useSession`, `useRoom`, `useMatchHud`, `useRuntimeHolder` and the runtime (`target` and `prompt` come from Task 18's `useTargetStore`; until then they are `null`); positions in tiles, facing as bytes; results are `structuredClone`d and deep-frozen.
 
-**Tests:** (fake sampler, fake `send`, fake time; `MatchStart` from `testing/snapshots.ts` on the starter kitchen)
+**Tests:** (fake sampler, fake `send`, fake time; `MatchStart` from `testing/snapshots.ts` on the starter kitchen; a spy `AudioEngine`)
 - During `countdown`, 1 s of `frame` calls sends nothing.
 - After a snapshot with `tick ≥ startsAtTick`: 60 frames 16.667 ms apart send exactly 60 messages with consecutive `seq`; `frame(t)` then `frame(t + 1000)` sends exactly 15.
 - The first `seq` is the keyframe's `ack + 1`.
@@ -1578,18 +1679,20 @@ export function installDebugHook(target: { __kcDebug?: KcDebug }, env: { MODE: s
 - `suspend("overlay")` → a message still goes out every tick, all zero.
 - A snapshot changing only an item's progress does not call `useMatchHud.set`; a score change writes only `score`.
 - Three inconsistent snapshots within one second call `requestResync` once.
-- `onEnd` → phase `ended`, no more messages, `result` stored.
-- Controller: a second `match:start` disposes the first runtime and bumps `generation`; `onRoomLeft` sets `runtime: null` and `isSuspended()` true.
-- `soundsForEvents([{ e: "countdown", n: 0 }, { e: "orderServed", id: 1, slot: 0, base: 20, tip: 12, combo: 1, total: 32 }], 0)` → `["countdownGo", "serve", "success"]`.
+- `onEnd` → phase `ended`, no more messages, `result` stored, `stopMusic` called.
+- Controller: a second `match:start` disposes the first runtime and bumps `generation`; `onRoomLeft` sets `runtime: null` and `isSuspended()` true; `onMatchEnd` with no runtime stores the result.
+- `playEvents([{ e: "countdown", n: 0 }], 0)` calls `engine.playEvent` with `{ localSlot: 0 }`; `countdown 0` through the runtime calls `startMusic` once.
+- `SoundDeriver`: a chef moving for 1 s gives 4 footsteps (at 0, 0.28, 0.56 and 0.84 s) at gain 1 for my slot and 0.4 for another; a `dashing` rising edge of another chef gives one `dash`; `spraying` on → loop `spray:1` on, off → `spray:1` in `loopsOff`; `timeLeft` crossing 30 gives `finalTempo` once.
+- `unlockAudioOnFirstGesture`: the first `keydown` calls `unlock` once and removes the listeners.
 - Debug hook: absent for `MODE: "production"`; present for `MODE: "test"` and for `VITE_KC_DEBUG: "1"`; `match()` is null without a runtime; with one, it returns deep-frozen data whose mutation throws in strict mode and leaves the runtime unchanged; `me.seq` grows as messages are sent.
 
-**Done when:** `pnpm --filter @kc/web exec vitest run src/game src/state/matchHud` passes.
+**Done when:** `pnpm exec vitest run --project @kc/web apps/web/src/game apps/web/src/state/matchHud` passes.
 
 ### Task 14: Lobby screen and the Play panel
 
 **Difficulty:** medium — a screen built from existing components and the room client, with host-only rules.
 **Milestone:** 3.7
-**Depends on:** Tasks 5, 7, 12; `@kc/game-content` `CHEFS`, `listLevels`, `getLevel`; `@kc/game-core` `loadLevel`.
+**Depends on:** Tasks 5, 7, 12; content `CHEFS`, `listLevels({ includeTest })`, `getLevel` (built); core Task 10 (`loadLevel`).
 **Files:**
 - `apps/web/src/screens/menu/PlayPanel.tsx`, `PlayPanel.module.css`, `PlayPanel.test.tsx` (create, under `apps/web/src/screens/menu/`)
 - `apps/web/src/screens/menu/MainMenuScreen.tsx` (modify: add the Play panel)
@@ -1610,39 +1713,41 @@ export function ChefPicker(p: { value: string; onChange(id: string): void; testI
 export function LevelMiniMap(p: { levelId: string; playerCount: 2 | 3 | 4; cell?: number }): JSX.Element;
 // lobbyRules.ts (pure)
 export function startState(room: RoomState, myUserId: string): { canStart: boolean; hint: "notHost" | "needPlayers" | "needReady" | null };
-export function effectivePlayerCount(room: RoomState): 2 | 3 | 4;            // connected players clamped to 2..4
-export function pickableLevels(mode: string): readonly string[];            // listLevels() ids, plus "test-kitchen" when mode === "test"
+export function effectivePlayerCount(room: RoomState): 2 | 3 | 4;            // connected players clamped to MIN_PLAYERS..MAX_PLAYERS
+export function pickableLevels(mode: string): readonly string[];            // listLevels({ includeTest: mode === "test" }).map((l) => l.id)
 ```
 
 **Behaviour:** (`network-protocol.md` §3; layout in "Screen layouts → Lobby")
 - Play panel: `Create room` → `roomClient.create()` (loading state; the phase router then opens `/lobby`); the join row uses `TextField kind="code"`, Join is enabled at 6 characters, errors show under the field (`menu-join-error`, `errorMessage`).
 - Lobby: code chip with copy (`navigator.clipboard.writeText`, success toast `lobby.codeCopied`); four `PlayerSlot`s from `room.players` by slot; chef picker → `setChef` (optimistic highlight, reverted on error); the ready button toggles `setReady`; the level picker is interactive only for the host → `setLevel`; mini-maps draw the level grid as coloured cells (`MAP_COLORS`) for `effectivePlayerCount` (extra stations included); Start → `start()`; errors → `lobby-error` and an error toast; Leave → `leave()`.
-- `startState`: not host → `notHost`; fewer than 2 connected players → `needPlayers`; any connected player not ready → `needReady`; else `canStart`.
+- `startState` (host = `room.hostUserId === useSession user.id`): not host → `notHost`; fewer than `MIN_PLAYERS` connected players → `needPlayers`; any connected player not ready → `needReady`; else `canStart`.
 - The difficulty panel is added by Task 21; this task leaves a `<section>` with `data-testid="lobby-difficulty"` showing only the level name and blurb.
 
 **Tests:**
 - `startState`: host alone → `needPlayers`; host + 1 not ready → `needReady`; both ready → `canStart: true`; a disconnected unready player does not block; non-host → `notHost`.
 - `effectivePlayerCount` with 1 connected → 2; with 3 → 3.
 - `pickableLevels("production")` excludes `test-kitchen`; `pickableLevels("test")` ends with it.
-- Lobby render with a 2-player room (fake stores): `lobby-slot-0` has `data-host="true"`, `lobby-slot-2` `data-state="empty"`; non-host's `lobby-level-*` buttons are disabled; clicking `lobby-chef-basil` calls `setChef("basil")`.
-- Play panel: typing "abc2" leaves Join disabled; "abc234" enables it and submits "ABC234"; a `room_not_found` result shows its message.
+- Lobby render with a 2-player room (fake stores): `lobby-slot-0` has `data-host="true"`, `lobby-slot-2` `data-state="empty"`; non-host's `lobby-level-*` buttons have `aria-disabled="true"`; clicking `lobby-chef-basil` calls `setChef("basil")`.
+- Play panel: typing "abc2" leaves Join with `aria-disabled="true"`; "abc234" enables it and submits "ABC234"; a `room_not_found` result shows its message.
 - `LevelMiniMap` for `starter-kitchen` renders 14 × 10 cells.
 
-**Done when:** `pnpm --filter @kc/web exec vitest run src/screens/lobby src/screens/menu` passes, and with the server from milestone 3 two browsers can create, join by code, pick chefs, ready up and start.
+**Done when:** `pnpm exec vitest run --project @kc/web apps/web/src/screens/lobby apps/web/src/screens/menu` passes, and with the server from milestone 3 two browsers can create, join by code, pick chefs, ready up and start.
 
-### Task 15: Game screen — canvas, camera, blockout kitchen, chefs, countdown, Reconnecting overlay
+### Task 15: Game screen — canvas, renderer kit, camera, blockout kitchen, chefs, countdown, Reconnecting overlay
 
-**Difficulty:** hard — this sets up the per-frame path (one runtime frame per animation frame, refs only), the camera fit and the reconnect overlay that every later scene task builds on.
+**Difficulty:** hard — this sets up the per-frame path (one runtime frame per animation frame, refs only), the renderer kit, the camera fit and the reconnect overlay that every later scene task builds on.
 **Milestone:** 3.7, 3.8
-**Depends on:** Tasks 5, 13, 16 (`scene/coords.ts`); `@kc/game-core` `LevelRuntime`.
+**Depends on:** Tasks 5, 13; renderer Task 3 (`createRendererKit`) and Task 4 (`fitGameCamera`, `RENDER_SETTINGS`, `QUALITY_PRESETS`); core `LevelRuntime` (Task 10).
 **Files:**
 - `apps/web/src/screens/game/GameScreen.tsx`, `GameScreen.module.css`, `GameScreen.test.tsx` (create)
 - `apps/web/src/screens/game/ReconnectingOverlay.tsx`, `ReconnectingOverlay.test.tsx` (create)
 - `apps/web/src/screens/hud/CountdownOverlay.tsx`, `CountdownOverlay.module.css`, `CountdownOverlay.test.tsx` (create)
+- `apps/web/src/scene/coords.ts`, `coords.test.ts` (create; plain numbers, no `three` import)
+- `apps/web/src/scene/kit.ts` (create: the React context that holds the canvas's `RendererKit`)
 - `apps/web/src/scene/GameCanvas.tsx` (create)
 - `apps/web/src/scene/RuntimeDriver.tsx` (create)
 - `apps/web/src/scene/frameBus.ts`, `frameBus.test.ts` (create)
-- `apps/web/src/scene/cameraFit.ts`, `cameraFit.test.ts` (create)
+- `apps/web/src/scene/cameraFit.ts`, `cameraFit.test.ts` (create; a thin wrapper around `fitGameCamera`)
 - `apps/web/src/scene/CameraRig.tsx` (create)
 - `apps/web/src/scene/blockout.ts`, `blockout.test.ts` (create)
 - `apps/web/src/scene/LevelBlockout.tsx` (create)
@@ -1650,30 +1755,34 @@ export function pickableLevels(mode: string): readonly string[];            // l
 - `apps/web/src/scene/ChefsLayer.tsx` (create)
 - `apps/web/src/app/routes.tsx` (modify: `/game` inside `RequireAuth`)
 
-All `scene/*` files are under `apps/web/src/scene/`.
-
 **Interfaces:**
-- Consumes: `tileCenter`, `gridToWorld`, `facingToRotationY`, `levelBounds`, `WALL_HEIGHT` from `scene/coords.ts` (Task 16); `MatchRuntime`, `RenderFrame`, `ChefFrame`, `useRuntimeHolder`, `useMatchHud` (Task 13); `useRoom` (Task 12).
+- Consumes: `MatchRuntime`, `RenderFrame`, `ChefFrame`, `useRuntimeHolder`, `useMatchHud` (Task 13); `useRoom` (Task 12); `useSettings` (Task 6); from `@kc/game-renderer`: `createRendererKit`, `RendererKit`, `fitGameCamera`, `RENDER_SETTINGS`, `QUALITY_PRESETS`, `DIMENSIONS`.
 - Produces:
 ```ts
+// coords.ts (contracts §5.3)
+export const FLOOR_ITEM_Y = 0.05; export const FLY_Y = 0.9;
+export interface XYZ { x: number; y: number; z: number }      // structurally compatible with three's Vector3
+export function tileCenter(tx: number, ty: number): { x: number; z: number };      // (tx + 0.5, ty + 0.5)
+export function gridToWorld<T extends XYZ>(x: number, y: number, height: number, out: T): T; // grid x -> world x, grid y -> world z
+export function facingToRotationY(facingRadians: number): number;  // π/2 − θ (models face +z at rotation 0)
+// kit.ts
+export function useRendererKit(): RendererKit;                   // throws outside GameCanvas
 // frameBus.ts — per-frame fan-out outside React
 export function publishFrame(f: RenderFrame): void;
 export function subscribeFrame(cb: (f: RenderFrame) => void): () => void;
 export function latestFrame(): RenderFrame | null;
-// cameraFit.ts (pure math, no three)
-export interface CameraFit { position: [number, number, number]; target: [number, number, number]; zoom: number }
-export function fitOrthoCamera(bounds: ReturnType<typeof levelBounds>, viewport: { width: number; height: number }, safe: { top: number; bottom: number; side: number }, elevationDeg?: number /* 55 */): CameraFit;
-export function projectToScreen(fit: CameraFit, viewport: { width: number; height: number }, p: [number, number, number], elevationDeg?: number): [number, number]; // for tests and anchors
+// cameraFit.ts
+export function levelBox(level: LevelRuntime, out?: Box3): Box3;    // (0, 0, 0)–(width, DIMENSIONS.wallHeight.back, height); replaced by LevelView.bounds in Task 17
+export function hudFitOptions(viewport: { width: number; height: number }): CameraFitOptions; // { hudTop: HUD_SAFE_AREA.top / height, hudBottom: HUD_SAFE_AREA.bottom / height }
 // blockout.ts
-export function buildBlockoutLevel(level: LevelRuntime): Group;                    // instanced floor, walls, water, gangplank, one box per station type
-export function createBlockoutModel(key: string): Object3D;                        // simple coloured shape for any model key (fallback)
+export function buildBlockoutLevel(level: LevelRuntime): Group;   // instanced floor, walls, water, gangplank, one box per station type, MAP_COLORS
 // chefObject.ts
 export interface ChefObject { root: Object3D; carryAnchor: Object3D; setFrame(c: ChefFrame, dt: number): void; dispose(): void }
 export function createBlockoutChef(chefId: string, slot: number): ChefObject;      // capsule in CHEF_COLORS + ring in the slot colour
 // components
 export function GameScreen(): JSX.Element;
 export function GameCanvas(p: { runtime: MatchRuntime }): JSX.Element;
-export function RuntimeDriver(p: { runtime: MatchRuntime }): null;                // the one useFrame that calls runtime.frame + publishFrame
+export function RuntimeDriver(p: { runtime: MatchRuntime }): null;                // the one useFrame that calls runtime.frame + publishFrame + kit.update
 export function CameraRig(p: { level: LevelRuntime }): null;
 export function CountdownOverlay(): JSX.Element | null;
 export function ReconnectingOverlay(): JSX.Element | null;
@@ -1681,17 +1790,17 @@ export function ReconnectingOverlay(): JSX.Element | null;
 
 **Behaviour:**
 - `GameScreen` reads `useRuntimeHolder`; while the runtime is null it shows `app-loading`. It renders a full-viewport `div[data-testid="game-canvas"]` with `<GameCanvas key={generation} runtime={runtime} />`, then the HUD layer (Task 19 adds it), `CountdownOverlay` and `ReconnectingOverlay`. No React state changes per frame.
-- `GameCanvas`: `<Canvas orthographic dpr={[1, 2]} gl={{ antialias: true, powerPreference: "high-performance" }} frameloop="always">` (no shadows yet; Task 22), `RuntimeDriver`, `CameraRig`, `LevelBlockout`, `ChefsLayer`, a hemisphere light and one directional light.
-- `RuntimeDriver`: `useFrame(() => publishFrame(runtime.frame(performance.now())), -1)` — negative priority runs it before the default-priority callbacks and leaves rendering automatic (a positive priority would turn automatic rendering off).
-- `ChefsLayer`: one `ChefObject` per `start.players` entry, created imperatively in a `useEffect` and added to a `group` ref; one `useFrame` (priority 0) reads the latest frame from the bus and calls `setFrame` on each. Chef positions never touch React state.
+- `GameCanvas`: `<Canvas orthographic shadows="percentage" dpr={[1, QUALITY_PRESETS[q].maxPixelRatio]} gl={{ antialias: true, powerPreference: "high-performance", toneMapping: RENDER_SETTINGS.toneMapping, toneMappingExposure: RENDER_SETTINGS.toneMappingExposure, outputColorSpace: RENDER_SETTINGS.outputColorSpace }} frameloop="always">` where `q = useSettings.value.graphics.quality`. It creates one kit with `createRendererKit({ quality: q })` in a `useMemo`, provides it through `kit.ts`, and calls `kit.dispose()` on unmount. Children: `RuntimeDriver`, `CameraRig`, `LevelBlockout`, `ChefsLayer`, a hemisphere light and one directional light (the renderer's lighting rig replaces them in Task 22).
+- `RuntimeDriver`: `useFrame((state, dt) => { publishFrame(runtime.frame(performance.now())); kit.update(dt, state.camera); }, -1)` — negative priority runs it before the default-priority callbacks and leaves rendering automatic (a positive priority would turn automatic rendering off). `kit.update` runs exactly once per frame.
+- `ChefsLayer`: one `ChefObject` per `start.players` entry, created imperatively in a `useEffect` and added to a `group` ref; one `useFrame` (priority 0) reads the latest frame from the bus and calls `setFrame` on each present chef (a chef missing from the frame is hidden). Chef positions never touch React state.
 - `chefObject.setFrame`: position from `gridToWorld(x, y, 0)`, `rotation.y = facingToRotationY(facing)`, a 2 Hz bob of ±0.04 while `moving`, a dash stretch (scale z 1.15) while `dashing`, greyed material while not `connected`.
-- `CameraRig`: on mount and on every size change, applies `fitOrthoCamera(levelBounds(level), size, HUD_SAFE_AREA)` to the default orthographic camera (`position`, `lookAt(target)`, `zoom`, `updateProjectionMatrix()`).
-- `fitOrthoCamera`: camera direction from target `(0, sin 55°, cos 55°)` (above and in front, i.e. towards +z, the bottom of the map), distance 50; projects the 8 corners of the bounds onto the camera's right `(1, 0, 0)` and up `(0, cos 55°, −sin 55°)` axes; `zoom = min((W − 2·side) / width, (H − top − bottom) / height)`; then moves the target along the up axis so the box is centred in the safe rectangle rather than in the viewport.
-- `CountdownOverlay`: shows `useMatchHud.countdown` 3, 2, 1 as `--kc-text-countdown` digits and 0 as `hud.go` ("COOK!"), each entering with `kc-pop`; `data-testid="hud-countdown"` with `data-n`.
+- `CameraRig`: on mount and on every size change, `fitGameCamera(camera, levelBox(level), size, hudFitOptions(size))` on the default orthographic camera. The renderer owns the 55° angle and the fit math.
+- `CountdownOverlay`: shows `useMatchHud.countdown` 3, 2, 1 as `--kc-text-countdown` digits and 0 as `hud.go` ("COOK!"), each entering with `kc-pop`; `data-testid="hud-countdown"` with `data-n`. The countdown is 2D UI owned by this track (the renderer's `TextFx.countdown` is not used).
 - `ReconnectingOverlay`: a `dialog` `Modal` without a close button, shown while `useRoom.status` is `reconnecting` or `offline` and a runtime exists; after 15 s it adds `game.reconnecting.slow`; `data-testid="reconnecting-overlay"`. When the connection returns, the server's `match:start` rebuilds the scene (Task 13) and the overlay closes.
 
 **Tests:**
-- `fitOrthoCamera` for the starter kitchen bounds at 1280×720 and 1920×1080: every corner from `projectToScreen` lies inside the safe rectangle (`top` 148 … `H − 24`, `24` … `W − 24`) and the tighter axis fills at least 98% of the safe size; a 16 × 11 level at 1280×720 also fits.
+- `coords`: `tileCenter(3, 4)` → `{ x: 3.5, z: 4.5 }`; `facingToRotationY(Math.PI / 2)` → 0 (facing +y = +z); `facingToRotationY(0)` → π/2; for every byte f, `facingToRotationY(f · 2π / 256)` equals the renderer's `yawFromGridDirection(cos θ, sin θ)` within 1e-9 (checked in `cameraFit.test.ts`, which may import the renderer).
+- `cameraFit`: `levelBox` of the starter kitchen is (0, 0, 0)–(14, 1.3, 10); `hudFitOptions({ width: 1280, height: 720 })` → `hudTop` 148/720, `hudBottom` 24/720; after `fitGameCamera` with them on a real `OrthographicCamera`, every corner of the box projects inside the viewport below the 148 px HUD band.
 - `buildBlockoutLevel` for the starter kitchen: the floor `InstancedMesh` has as many instances as floor tiles plus station tiles; walls count = `#` tiles.
 - `createBlockoutChef("basil", 2)` ring colour is `SLOT_COLORS.lime`; `setFrame` with `x: 2.5, y: 3.5, facing: 0` → `root.position` (2.5, 0, 3.5) and `rotation.y` π/2.
 - `frameBus`: two subscribers both receive a published frame; an unsubscribed one does not.
@@ -1699,203 +1808,196 @@ export function ReconnectingOverlay(): JSX.Element | null;
 - `ReconnectingOverlay`: status `reconnecting` → visible; after 15 s (fake timers) the slow text appears; status `connected` → gone.
 - `GameScreen` with no runtime shows `app-loading`; with a runtime it renders `game-canvas` (Canvas mocked with `vi.mock("@react-three/fiber")` returning a `div`).
 
-**Done when:** `pnpm --filter @kc/web exec vitest run src/scene src/screens/game src/screens/hud` passes, and with the milestone-3 server two browsers see each other's capsule chefs move smoothly in the blockout kitchen, the countdown plays, and killing and restarting one browser's network (DevTools offline for 5 s) shows "Reconnecting…" and then resumes.
+**Done when:** `pnpm exec vitest run --project @kc/web apps/web/src/scene apps/web/src/screens/game apps/web/src/screens/hud` passes, and with the server two browsers see each other's capsule chefs move smoothly in the blockout kitchen, the countdown plays, the console shows no `PCFSoftShadowMap` warning, and turning one browser's network off for 5 s (DevTools offline) shows "Reconnecting…" and then resumes.
 
-### Task 16: Scene view-model — model keys, dish lookup, item placement, station indicators, ambient loops, station facing
+### Task 16: Scene view-model — model keys, dish lookup, item placement, station indicators, ambient loops
 
 **Difficulty:** medium — contained pure functions with clear rules, but many cases.
 **Milestone:** 4.9
-**Depends on:** Task 11; `@kc/game-content` `getRecipe`, `getIngredient`, `getLevel`; `@kc/game-core` `loadLevel`, `LevelRuntime`.
-**Files:** under `apps/web/src/game/view/`: `modelKeys.ts`, `modelKeys.test.ts`, `dishLookup.ts`, `dishLookup.test.ts`, `itemPlacement.ts`, `itemPlacement.test.ts`, `stationIndicators.ts`, `stationIndicators.test.ts`, `ambientLoops.ts`, `ambientLoops.test.ts`, `stationFacing.ts`, `stationFacing.test.ts` (create); and `apps/web/src/scene/coords.ts`, `apps/web/src/scene/coords.test.ts` (create; plain numbers, no `three` import, so the view-model stays pure).
+**Depends on:** Tasks 11, 15 (`scene/coords.ts`); content `getRecipe`, `itemKindOf`, `findTransition` and the model-key functions (built); core Task 25 (`isExactDish`, `componentOf` in the public index).
+**Files:** under `apps/web/src/game/view/`: `modelKeys.ts`, `modelKeys.test.ts`, `dishLookup.ts`, `dishLookup.test.ts`, `itemPlacement.ts`, `itemPlacement.test.ts`, `stationIndicators.ts`, `stationIndicators.test.ts`, `ambientLoops.ts`, `ambientLoops.test.ts` (create). These files import no `three` and no `@kc/game-renderer` (they stay pure); the renderer's key fallback, item anchors, content arrangement and station facing are used by Task 17.
 
 **Interfaces:**
 - Produces:
 ```ts
-// scene/coords.ts (Assumption 3; models face +z at rotation 0 — Assumption 7)
-export const STATION_TOP_Y: Readonly<Record<string, number>>; // 0.9 for every type except stove 0.95, sink 0.85, trash 0.8, serving-window 0.95
-export const FLOOR_ITEM_Y = 0.05; export const CARRY_Y = 1.0; export const FLY_Y = 0.9; export const WALL_HEIGHT = 1.2;
-export const CHEF_LABEL_Y = 2.1; export const STATION_LABEL_Y = 1.6;
-export interface XYZ { x: number; y: number; z: number }      // structurally compatible with three's Vector3
-export function tileCenter(tx: number, ty: number): { x: number; z: number };      // (tx + 0.5, ty + 0.5)
-export function gridToWorld<T extends XYZ>(x: number, y: number, height: number, out: T): T; // grid x -> world x, grid y -> world z
-export function facingToRotationY(facing: number): number;    // PI/2 - facing
-export function levelBounds(level: LevelRuntime): { minX: number; maxX: number; minZ: number; maxZ: number; maxY: number }; // maxY = WALL_HEIGHT
-
 // dishLookup.ts — display only; the server decides what is served
-export interface ComponentView { def: string; state: IngredientState | null; method: CookMethod | null }
-export function exactDish(container: "plate" | "bowl", contents: readonly ComponentView[], menu: readonly RecipeDef[]): string | null;
-// modelKeys.ts
-export function modelKeyForItem(item: ItemView, view: EntityView, menu: readonly RecipeDef[], has: (key: string) => boolean): string;
-export function stationModelKey(type: string): string;   // "station:<type>"
-export function tileModelKey(type: string): string;      // "tile:<type>"
-// itemPlacement.ts
-export interface ItemPlacement { parent: "world" | "chef" | "item"; parentId: number; x: number; y: number; z: number; rotY: number; visible: boolean }
-export function containerSlotOffset(containerDef: string, index: number, count: number): { x: number; y: number; z: number };
-export function placeItem(item: ItemView, view: EntityView, hiddenByDish: ReadonlySet<number>): ItemPlacement; // world coords for station/floor/fly; local offsets for held/in
-// stationIndicators.ts
-export type Indicator = { kind: "progress" | "burn" | "warning" | "fire"; value: number }; // value 0..1
-export function stationIndicator(stationId: number, view: EntityView): Indicator | null;
-// ambientLoops.ts
-export interface LoopSpec { id: string; sound: string | null; fx: "steam" | "spatter" | "smoke" | "flames" | null; stationId: number }
+export function exactDish(container: "plate" | "bowl", contents: readonly ItemView[], menu: readonly RecipeDef[]): string | null;
+// = the first recipe r in menu with isExactDish({ container, contents: contents.map(componentOf-of-view) }, r), else null.
+//   componentOf gets { kind: itemKindOf(def), def, state, method }; a non-ingredient content means null.
+// modelKeys.ts — most specific key; the renderer's registry.resolve() walks the fallbacks (cooked:<method> → cooked)
+export function modelKeyForItem(item: ItemView, view: EntityView, menu: readonly RecipeDef[]): string;
+// itemPlacement.ts (FLOOR_ITEM_Y and FLY_Y from ../../scene/coords, Task 15, which imports no three)
+export type ItemPlacement =
+  | { parent: "chef"; slot: number }                                 // attach to that chef rig's carry anchor
+  | { parent: "station"; stationId: number }                         // at LevelView.itemAnchor(stationId)
+  | { parent: "item"; containerId: number; index: number; hidden: boolean } // arranged by the renderer's arrangeContents; hidden under a dish model
+  | { parent: "world"; x: number; y: number; z: number };           // floor (FLOOR_ITEM_Y) and flying (FLY_Y; the runtime overrides with the interpolated pose)
+export function placeItem(item: ItemView, view: EntityView, hiddenByDish: ReadonlySet<number>): ItemPlacement;
+// stationIndicators.ts — the renderer's RingKind names, drawn as DOM ProgressRings by Task 18
+export interface Indicator { ring: { kind: "chop" | "cook" | "wash" | "burn"; progress: number /* 0..1 */ } | null; warning: boolean; fire: boolean }
+export function stationIndicator(stationId: number, view: EntityView): Indicator | null;   // null when nothing to show
+// ambientLoops.ts — audio LoopName and renderer FxLoopKind names
+export interface LoopSpec { id: string; sound: LoopName | null; fx: "steam" | "frySpatter" | "grillSmoke" | "smoke" | "flames" | null; stationId: number }
 export function activeLoops(view: EntityView): ReadonlyMap<string, LoopSpec>;
 export function diffLoops(prev: ReadonlyMap<string, LoopSpec>, next: ReadonlyMap<string, LoopSpec>): { start: LoopSpec[]; stop: LoopSpec[] };
-// stationFacing.ts
-export function stationFacing(level: LevelRuntime, x: number, y: number): number; // radians, towards the adjacent walkable tile
 ```
 
 **Behaviour:**
-- `exactDish`: the contents, as a multiset of `(def, state, method)`, equal the recipe's components exactly; a component without a `method` matches any method; the recipe's `container` must match; returns the recipe id or null.
-- `modelKeyForItem`: ingredient → `ingredient:<def>:<state>`, and for `cooked` with a method it returns `ingredient:<def>:cooked:<method>` when `has()` says it exists, else `ingredient:<def>:cooked`; `pot`/`pan`/`steamer` → `cookware:<def>`; `plate`/`bowl` → `dish:<recipeId>` when `exactDish` matches its contents and `has("dish:<id>")`, else `container:<def>`; `extinguisher` → `item:extinguisher`; `dirty-stack` → `item:dirty-stack`; anything else → `item:unknown` (the scene shows a blockout box).
-- `placeItem`: `held` → parent `chef` (the chef's carry anchor), offset 0; `station` → world, `tileCenter` + `STATION_TOP_Y[type]`, rotY from `stationFacing`; `in` → parent `item` with `containerSlotOffset`, and `visible: false` when the container shows a dish model (`hiddenByDish`); `floor` → world `(x, FLOOR_ITEM_Y, y)`; `fly` → world `(x, FLY_Y, y)` (the runtime overrides it with the interpolated pose).
-- `containerSlotOffset`: plate/bowl: one item at `(0, 0.06, 0)`, more on a circle of radius 0.16 starting at angle 0, y `0.06 + 0.02·index`; pot: circle radius 0.1 at y 0.25; pan: `(0, 0.12, 0)`; steamer: `(±0.12, 0.2, 0)`.
-- `stationIndicator` (`game-design.md` §3): fire → `{ fire, 1 }`; sink with `progress > 0` → progress; for the item on the station and, if it is cookware or a container, its contents: any `burn > 0` → the highest burn as `warning` when ≥ 50 (4 s of the 8 s) else `burn`; otherwise any `0 < progress < 100` → `progress` with the **lowest** such value; otherwise null.
-- `activeLoops`: per stove whose cookware holds an ingredient with `0 < progress < 100` or `burn > 0`: pot → sound `boil`, fx `steam`; pan → `fry`, `spatter`; steamer → `steam`, `steam`; per grill with an item cooking → `grill`, `smoke`; any item with state `burnt` on a heat station → an extra `smoke` loop without sound; per burning station → `fire`, `flames`. Ids are `"<kind>:<stationId>"`.
-- `stationFacing`: checks neighbours in order down (+y), left, right, up and faces the first walkable one (floor or gangplank); a station with none faces down.
+- `exactDish` uses game-core's `componentOf` and `isExactDish` only; no matching code is written here (contracts O-22).
+- `modelKeyForItem` (content's model-key functions): ingredient → `ingredientModelKeys(def, state, method)[0]` (the method key for cooked/burnt with a method); `pot`/`pan`/`steamer` → `cookwareModelKey(def)`; `plate`/`bowl` → `dishModelKey(recipeId)` when `exactDish` matches its contents, else `containerModelKey(def, false)`; `extinguisher` / `dirty-stack` → `equipmentModelKey(def)`; an unknown def → `item:unknown` (Task 17 shows a blockout box).
+- `placeItem`: `held` → `chef`; `station` → `station`; `in` → `item` with the content index and `hidden` when the container is in `hiddenByDish`; `floor` → world `(x, FLOOR_ITEM_Y, y)` in tiles (the tile centre); `fly` → world `(x, FLY_Y, y)`.
+- `stationIndicator` (`game-design.md` §3; contracts §4.1 "no progress field on cookware"): a burning station → `{ ring: null, warning: false, fire: true }`; a sink with `progress > 0` → ring `wash`; for the item on the station and, if it is cookware or a container, its contents: any `burn > 0` → ring `burn` with the highest burn, and `warning` when it is ≥ 50 (4 s of the 8 s); otherwise any `0 < progress < 100` → ring `chop` on a board, else `cook`, with the **lowest** such value; otherwise null.
+- `activeLoops`: per stove whose cookware holds an ingredient with `0 < progress < 100` or `burn > 0`: pot → sound `boil`, fx `steam`; pan → `fry`, `frySpatter`; steamer → `steam`, `steam`; per grill with an item cooking → `grill`, `grillSmoke`; any item with state `burnt` on a heat station → an extra fx `smoke` loop without sound; per burning station (`onFire`) → `fire`, `flames`. Ids are the audio plan's keys: `"cook:<stationId>"` for the cooking loop, `"smoke:<stationId>"`, `"fire:<stationId>"`. Fire loops come from the snapshot's `onFire`, so a rejoin restores them without the `fireStart` event.
 
 **Tests:**
-- `exactDish`: fried-rice contents in any order → `"fried-rice"`; one carrot missing → null; the right items on a bowl → null; egg cooked with `boil` where the recipe needs `fry` → null.
-- `modelKeyForItem`: chopped pork → `ingredient:pork:chopped`; fried egg with `has` true for the method key → `ingredient:egg:cooked:fry`, false → `ingredient:egg:cooked`; a plate holding all four fried-rice components → `dish:fried-rice`; a plate with two → `container:plate`.
-- `placeItem`: a held item → parent `chef`; an item on counter (3, 1) → x 3.5, z 1.5, y 0.9; the second of three items on a plate is on the circle; contents of a dish plate are invisible.
-- `stationIndicator`: board with chopping progress 40 → `{ progress, 0.4 }`; pot with two ingredients at 30 and 70 → 0.3; pot with burn 60 → `warning` 0.6; burn 20 → `burn` 0.2; burning counter → `fire`; empty counter → null.
-- `activeLoops` + `diffLoops`: a pan starting to fry adds `fry:<id>`; when it finishes cooking and has no burn the loop stops; when it starts burning the loop starts again.
-- `stationFacing` for the starter kitchen's top-row crate (2, 1) → facing down (π/2).
-- `coords`: `tileCenter(3, 4)` → `{ x: 3.5, z: 4.5 }`; `facingToRotationY(Math.PI / 2)` → 0 (facing +y = +z); `facingToRotationY(0)` → π/2; `levelBounds` of the starter kitchen → x 0…14, z 0…10, maxY 1.2.
+- `exactDish`: fried-rice contents in any order → `"fried-rice"`; one carrot missing → null; the right items on a bowl → null; egg cooked with `boil` where the recipe needs `fry` → null (real content recipes).
+- `modelKeyForItem`: chopped pork → `ingredient:pork:chopped`; fried egg → `ingredient:egg:cooked:fry`; a plate holding all four fried-rice components → `dish:fried-rice`; a plate with two → `container:plate`; `dirty-stack` → `item:dirty-stack`.
+- `placeItem`: a held item → `{ parent: "chef", slot }`; an item on station 7 → `{ parent: "station", stationId: 7 }`; contents of a dish plate are `hidden`; a floor item at loc (350, 450) → world (3.5, 0.05, 4.5).
+- `stationIndicator`: board with chopping progress 40 → ring `chop` 0.4; pot with two ingredients at 30 and 70 → `cook` 0.3; pot with burn 60 → `burn` 0.6 and `warning`; burn 20 → `burn` 0.2, no warning; burning counter → `fire: true`; empty counter → null.
+- `activeLoops` + `diffLoops`: a pan starting to fry adds `cook:<id>` with sound `fry` and fx `frySpatter`; when it finishes cooking and has no burn the loop stops; when it starts burning the loop starts again; a station with `onFire` has `fire:<id>`.
 
-**Done when:** `pnpm --filter @kc/web exec vitest run src/game/view` passes.
+**Done when:** `pnpm exec vitest run --project @kc/web apps/web/src/game/view` passes.
 
-### Task 17: Kitchen scene with renderer models — level, stations, items, carried items, effects
+### Task 17: Kitchen scene with renderer models — level, stations, items, carried items, chefs, effects
 
 **Difficulty:** hard — imperative object management (create, swap, reparent, dispose) driven by snapshot changes, async model loading, and the per-frame update path must stay allocation-free.
 **Milestone:** 4.9
-**Depends on:** Tasks 15, 16; `track-renderer.md` 4.8 (registry, chef models), 6.2 (rig), 6.3 (fx) — until 6.2/6.3 exist the adapter falls back to the blockout chef and no effects.
+**Depends on:** Tasks 15, 16; renderer Tasks 7 (`createChef`, `ChefRig`), 11–13 (`setCookwareLiquid`, `liquidFor`, `setStackCounts`, `setHeatActive`, `arrangeContents`, dish models), 14 (`buildLevel`, `LevelView`) and 18 (`createFxSystem`, `fxColorFor`).
 **Files:**
-- `apps/web/src/scene/rendererAdapter.ts`, `rendererAdapter.test.ts` (create)
-- `apps/web/src/scene/staticLevel.ts`, `staticLevel.test.ts` (create)
-- `apps/web/src/scene/LevelStatic.tsx` (create; replaces `LevelBlockout` in the canvas once the models are ready)
+- `apps/web/src/scene/levelLayout.ts`, `levelLayout.test.ts` (create: `LevelRuntime` → the renderer's `LevelLayout`)
+- `apps/web/src/scene/LevelStatic.tsx` (create; replaces `LevelBlockout` in the canvas)
 - `apps/web/src/scene/ItemLayer.ts`, `ItemLayer.test.ts` (create)
 - `apps/web/src/scene/StationLayer.ts`, `StationLayer.test.ts` (create)
 - `apps/web/src/scene/effectsForEvents.ts`, `effectsForEvents.test.ts` (create)
+- `apps/web/src/scene/gangplank.ts`, `gangplank.test.ts` (create)
 - `apps/web/src/scene/KitchenScene.tsx` (create)
-- `apps/web/src/scene/chefObject.ts` (modify: `createChef(chefId, slot, adapter)` using the renderer rig, blockout as fallback)
-- `apps/web/src/scene/ChefsLayer.tsx` (modify: carry pose and action triggers)
-- `apps/web/src/scene/GameCanvas.tsx` (modify: mount `KitchenScene`)
+- `apps/web/src/scene/chefObject.ts` (modify: `createChefObject(kit, chefId, slot)` wrapping the renderer's `ChefRig`; the blockout chef stays for tests)
+- `apps/web/src/scene/ChefsLayer.tsx` (modify: rig drive input and gestures)
+- `apps/web/src/scene/CameraRig.tsx`, `apps/web/src/scene/GameCanvas.tsx` (modify: mount `KitchenScene`; frame the camera on `LevelView.bounds`)
 
 **Interfaces:**
+- Consumes (renderer Public API): `RendererKit`, `buildLevel`, `LevelLayout`, `LevelView`, `createChef`, `ChefRig`, `ChefDriveInput`, `yawFromGridDirection`, `setCookwareLiquid`, `liquidFor`, `setStackCounts`, `setHeatActive`, `arrangeContents`, `createFxSystem`, `FxSystem`, `FxLoopHandle`, `fxColorFor`; `kit.registry.resolve` / `create`. Audio through the bridge: `setLoop`, `playSound`.
 - Produces:
 ```ts
-// rendererAdapter.ts — the only file that imports @kc/game-renderer
-export interface SceneAdapter {
-  has(key: string): boolean;
-  create(key: string): Promise<Object3D>;               // registry model, or createBlockoutModel(key) when missing
-  createChefRig(chefId: string): ChefRigLike | null;   // null when the renderer has no rig yet
-  createFx(parent: Object3D, quality: "low" | "medium" | "high"): FxLike | null;
-}
-export function createSceneAdapter(): SceneAdapter;
-export function instanceStatic(template: Object3D, matrices: readonly Matrix4[]): Group; // one InstancedMesh per Mesh in the template
-// staticLevel.ts
-export function buildStaticLevel(level: LevelRuntime, levelId: string, adapter: SceneAdapter): Promise<Group>;
+// levelLayout.ts
+export function levelLayoutFrom(level: LevelRuntime, levelId: string): LevelLayout; // tiles as-is; stations { id, type, x, y, ingredient: crateIngredient ?? undefined }
 // ItemLayer.ts
 export class ItemLayer {
-  constructor(root: Object3D, adapter: SceneAdapter, menu: readonly RecipeDef[]);
-  sync(view: EntityView, changes: ApplyResult): void;   // after each applied snapshot
-  update(frame: RenderFrame, chefAnchor: (slot: number) => Object3D | null): void; // per frame: held and flying items only
+  constructor(root: Object3D, kit: RendererKit, levelView: LevelView, menu: readonly RecipeDef[]);
+  sync(view: EntityView, changes: ApplyResult, chefRig: (slot: number) => ChefRig | null): void; // after each applied snapshot
+  update(frame: RenderFrame): void;                     // per frame: flying items only
   objectFor(itemId: number): Object3D | null;
   dispose(): void;
 }
 // StationLayer.ts
 export class StationLayer {
-  constructor(root: Object3D, level: LevelRuntime, adapter: SceneAdapter, fx: FxLike | null, sound: (id: string, name: string | null) => void);
-  sync(view: EntityView, changes: ApplyResult): void;   // stacks, fire tint, ambient loops
+  constructor(levelView: LevelView, fx: FxSystem, sound: (key: string, name: LoopName | null) => void);
+  sync(view: EntityView): void;                         // stacks, heat glow, fire, ambient loops
   dispose(): void;                                      // stops every loop
 }
-// effectsForEvents.ts (pure)
-export interface FxCall { kind: string; at: { x: number; y: number; z: number } }
-export function effectsForEvents(events: readonly GameEvent[], view: EntityView, level: LevelRuntime): FxCall[];
+// effectsForEvents.ts (pure over plain positions)
+export type FxCall = { burst: FxBurstKind; at: { x: number; y: number; z: number }; color?: number };
+export function effectsForEvents(events: readonly GameEvent[], view: EntityView, anchor: (stationId: number) => { x: number; y: number; z: number }): FxCall[];
+// gangplank.ts (pure)
+export function gangplankVisual(env: EnvSnap, def: GangplankDef, tick: number): { extension: 0 | 1; warning: boolean };
 export function KitchenScene(p: { runtime: MatchRuntime }): JSX.Element;
 ```
 
 **Behaviour:**
-- `buildStaticLevel`: floor-type tiles grouped by `tile:<type>` and stations grouped by `station:<type>` are each built once with `adapter.create` and instanced with `instanceStatic` at `tileCenter` with `stationFacing` rotation; `env:<levelId>` added once at the origin. Every mesh `castShadow`/`receiveShadow` = true (stations and walls cast; floor only receives). Until the promise resolves the blockout stays visible.
-- `ItemLayer.sync`: `itemsAdded` → create a holder `Group` and start loading `modelKeyForItem`; `itemsChanged` → recompute the key and swap the model only if it changed (raw → chopped), keeping the holder; `itemsRemoved` → remove and dispose the holder (a model promise that resolves after removal is discarded); then re-parent every changed item per `placeItem` (world root, the chef's carry anchor, or the container's holder) and set static transforms. Geometries and materials belong to the renderer's cache and are never disposed here.
-- `ItemLayer.update`: only items that are `held` (anchor follows the chef automatically, no work) or `fly` (position from `frame.flying`) are touched; no allocations (preallocated `Vector3`s).
-- `StationLayer.sync`: plate/bowl stacks show `min(count, 8)` clean `container:<def>` models stacked 0.04 apart plus nothing else (the count label is Task 18); sink and dirty return show `min(dirty, 6)` `container:<def>:dirty` models; a burning station gets an orange emissive tint; ambient loops from `diffLoops(activeLoops)` → `fx.setLoop` and `sound(id, name)` (the audio bridge's `setLoop`).
-- `effectsForEvents`: `chopDone` → `chopFlecks` at the board holding the item; `cookDone` → `sparkle` at its station; `burnt` → `smoke`; `fireOut` → `smoke`; `orderServed` → `confetti` at the serving window nearest the serving chef; others → none.
-- `KitchenScene`: owns one `useFrame` (priority 0) that pulls the latest frame from the bus, updates chefs, then `itemLayer.update`, then `fx.update(dt)`. It subscribes to the runtime for `onApplied` (→ `itemLayer.sync`, `stationLayer.sync`) and `onEvents` (→ effects, rig triggers: `pickup`, `place`, `throw`, `catch` for that slot, `serve` on `orderServed`).
-- Chefs: `setPose({ speed, dashing, carrying: view.heldBy(slot) !== null, chopping, washing, spraying })` from the flags; `update(dt)` per frame.
+- `LevelStatic`: `buildLevel(kit, levelLayoutFrom(level, levelId))`; the `LevelView.root` replaces the blockout, and `CameraRig` now fits `levelView.bounds`. Station facing, env models and static merging are the renderer's (`inferFacing`).
+- `ItemLayer.sync`: `itemsAdded` → create a holder `Group` and load `kit.registry.create(kit.registry.resolve(key) ?? "item:unknown")` for `modelKeyForItem` (a `Promise` result is awaited; a model that resolves after the item was removed is discarded); `itemsChanged` → recompute the key and swap the model only if it changed (raw → chopped), keeping the holder; `itemsRemoved` → remove and dispose the holder. Then place every changed item per `placeItem`: `chef` → `rig.attach(holder)`; `station` → world root at `levelView.itemAnchor(id)`; `item` → collect the container's visible content models and call `arrangeContents(containerObject, models)`; cookware gets `setCookwareLiquid(obj, liquidFor(def, contents))`; a dirty stack gets `setStackCounts(obj, stack)`. Geometries and materials belong to the kit and are never disposed here.
+- `ItemLayer.update`: only flying items are moved (position from `frame.flying`, preallocated `Vector3`s, no allocations); held items follow their rig's carry anchor.
+- `StationLayer.sync`: plate and bowl stacks, the sink and the dirty return → `setStackCounts(levelView.station(id), { plates, bowls })`; a stove whose cookware is cooking or a grill with an item → `setHeatActive(station, true)`, else false; ambient loops from `diffLoops(activeLoops(view))` → `fx.loop(kind, levelView.station(id))` handles kept by id (`stop()` on removal) and `sound(id, name)` (the audio bridge's `setLoop`, keys `cook:<id>` and `fire:<id>`).
+- `effectsForEvents` (renderer "Suggested wiring"): `chopDone` → `chopFlecks` at the board holding the item with `fxColorFor(ingredient)`; `orderServed` → `confetti` and `sparkle` at the serving window nearest the serving chef; `fireOut` → `extinguish` at the station; others → none. The score "+total" pop is DOM (Task 18).
+- Chefs: `createChef(kit, chefId, { slot })` per player; each frame `rig.setFacing(facingToRotationY(c.facing))` and `rig.update(dt, { speed, dashing, activity, carrying: view.heldBy(slot) !== null, connected })`, where `activity` is `chop`/`wash`/`spray` from `PLAYER_FLAG`, and `cook` for 1.0 s after a `place` event by that chef into cookware (the renderer's suggested rule; there is no cooking flag). A rising `dashing` flag → `fx.burst("dashPuff", feet)`. Rig `chopHit` events → `chopFlecks` at the board in front. Gestures: `pickup` → `play("pickUp")`, `place` → `"putDown"`, `throw` → `"throw"`, `catch` → `"catch"`, `orderServed` → `"serve"` for that slot.
+- Gangplank (only levels with a `gangplank` environment): `gangplankVisual` from the latest `EnvSnap` — `extension` 1 in phase 0, 0 in phase 1; `warning` while extended and `tick − since ≥ ticks(extendedSeconds) − 90` (the last 1.5 s) — then `levelView.setGangplank(extension, warning)` whenever it changes.
+- `KitchenScene`: creates `fx = createFxSystem(kit)` and adds `fx.root`; owns one `useFrame` (priority 0) that pulls the latest frame from the bus, updates chefs, then `itemLayer.update`. (`kit.update` in `RuntimeDriver` advances fx, water and every other kit-owned resource.) It subscribes to the runtime for `onApplied` (→ `itemLayer.sync`, `stationLayer.sync`, gangplank) and `onEvents` (→ effects and rig gestures). On unmount it disposes the layers, `fx` and the chef rigs.
 
-**Tests:** (plain `three` objects, a fake `SceneAdapter` whose `create` returns a named `Group` after a microtask)
-- `instanceStatic` of a template with 2 meshes and 5 matrices → a group with 2 `InstancedMesh`es of count 5 each.
-- `ItemLayer`: keyframe with a held pork → its holder is a child of slot 0's anchor; delta changing it to chopped on a board → the model key swaps to `ingredient:pork:chopped` and the holder moves to the world root at the board; delta removing it → the holder is gone and a late-resolving model is not attached anywhere.
-- A plate that becomes a complete fried rice → the plate model is `dish:fried-rice` and its four content holders are invisible.
+**Tests:** (plain `three` objects and a real `createRendererKit()`, whose blockout models work without WebGL)
+- `levelLayoutFrom(starter kitchen)` has the level's width, height, tiles and one station per `StationInstance`, crates with their ingredient.
+- `ItemLayer`: keyframe with a held pork → its holder is attached to slot 0's rig carry anchor; delta changing it to chopped on a board → the model key becomes `ingredient:pork:chopped` and the holder sits at `levelView.itemAnchor(board)`; delta removing it → the holder is gone and a late-resolving model is not attached anywhere.
+- A plate that becomes a complete fried rice → the plate object is the `dish:fried-rice` model and its four content holders are invisible.
 - A flying item follows `frame.flying` across two `update` calls.
-- `StationLayer`: plate stack with `plates: 3` → 3 plate models; later `plates: 1` → 1; a pan that starts frying calls `sound("fry:<id>", "fry")` once and `fx.setLoop` once; `dispose` stops it (`sound(id, null)`).
-- `effectsForEvents` for `chopDone` on an item on board 7 → one `chopFlecks` at board 7's top.
+- `StationLayer`: plate stack with `plates: 3` → `setStackCounts` called with 3 (spy); later `plates: 1` → 1; a pan that starts frying calls `sound("cook:<id>", "fry")` once and `fx.loop("frySpatter", …)` once; `dispose` stops it (`sound("cook:<id>", null)` and `handle.stop()`).
+- `effectsForEvents` for `chopDone` on an item on board 7 → one `chopFlecks` at board 7's anchor.
+- `gangplankVisual`: phase 0 since 181 with 10 s extended → no warning at tick 600, warning at tick 691; phase 1 → extension 0, no warning.
 
-**Done when:** `pnpm --filter @kc/web exec vitest run src/scene` passes, and in a real browser a 2-player Fried rice match in the Starter Kitchen shows the renderer's models, carried items in the chefs' hands, cooking loops and effects (screenshots checked as in master task 4.12).
+**Done when:** `pnpm exec vitest run --project @kc/web apps/web/src/scene` passes, and in a real browser a 2-player Fried rice match in the Starter Kitchen shows the renderer's models, carried items in the chefs' hands, cooking loops and effects (screenshots checked as in master task 4.12).
 
 ### Task 18: Targeting highlight, action prompts and world-anchored labels
 
-**Difficulty:** hard — the hint rules must mirror `game-design.md` §5 without deciding anything, and the DOM labels must follow 3D positions every frame without React renders.
+**Difficulty:** hard — the prompt must come from game-core's own rules on snapshot data, and the DOM labels must follow 3D positions every frame without React renders.
 **Milestone:** 4.9
-**Depends on:** Tasks 15, 16; `@kc/game-content` `getIngredient` (transitions) and crate ingredients from `LevelRuntime` (Assumption 13 applies).
+**Depends on:** Tasks 15, 16; core Task 25 (`promptFor`, `Prompt`, `Target`, `InteractRule`, `PrepKind`, `SnapViewInput`); renderer Task 20 (`createTargetHighlight`).
 **Files:**
-- `apps/web/src/game/view/targeting.ts`, `targeting.test.ts` (create)
-- `apps/web/src/game/view/prompts.ts`, `prompts.test.ts` (create)
-- `apps/web/src/state/target.ts` (create)
-- `apps/web/src/scene/TargetHighlight.tsx`, `apps/web/src/scene/highlight.ts`, `highlight.test.ts` (create)
+- `apps/web/src/game/view/promptLabel.ts`, `promptLabel.test.ts` (create)
+- `apps/web/src/state/target.ts`, `apps/web/src/state/target.test.ts` (create)
 - `apps/web/src/scene/anchors.ts`, `anchors.test.ts` (create)
-- `apps/web/src/scene/KitchenScene.tsx` (modify: compute the target each frame, call `anchors.project` last)
+- `apps/web/src/scene/KitchenScene.tsx` (modify: compute the prompt each frame, drive the highlight, call `anchors.project` last)
 - `apps/web/src/screens/hud/WorldLabels.tsx`, `WorldLabels.module.css`, `WorldLabels.test.tsx` (create)
 - `apps/web/src/screens/game/GameScreen.tsx` (modify: mount `WorldLabels`)
+- `apps/web/src/i18n/en.ts`, `apps/web/src/i18n/vi.ts` (modify: replace the `prompt` namespace by the keys below)
 
 **Interfaces:**
 - Produces:
 ```ts
-// targeting.ts
-export const TARGET_RANGE = 1.1;          // units
-export const TARGET_HALF_ANGLE = Math.PI / 3; // 60° either side of facing (see "spec issues")
-export type Target = { kind: "station"; id: number; x: number; y: number } | { kind: "item"; id: number; x: number; y: number };
-export function findTarget(level: LevelRuntime, view: EntityView, chef: { x: number; y: number; facing: number }): Target | null;
-// prompts.ts
-export type PromptKey = "take" | "pickUp" | "putDown" | "drop" | "takePlate" | "takeBowl" | "takeDirty" | "loadSink" | "putOnStove" | "putOnGrill" | "putOnBoard" | "addTo" | "pourInto" | "scoopFrom" | "serve" | "trash" | "empty" | "chop" | "wash" | "spray";
-export interface Prompt { e: PromptKey | null; eParams: { item?: LabelRef; target?: LabelRef }; space: PromptKey | null }
-export type LabelRef = { def: string; state: IngredientState | null; method: CookMethod | null } | { station: string };
-export function promptFor(target: Target | null, held: ItemView | null, view: EntityView, level: LevelRuntime): Prompt;
+// promptLabel.ts (pure)
+export interface PromptLabel { eKey: MessageKey | null; eParams: Params; spaceKey: MessageKey | null }
+export function promptLabel(t: T, p: Prompt, view: EntityView): PromptLabel;
 // state/target.ts
-export const useTargetStore: UseBoundStore<StoreApi<{ target: Target | null; prompt: Prompt; set(t: Target | null, p: Prompt): void }>>; // set() is a no-op when nothing changed
+export const useTargetStore: UseBoundStore<StoreApi<{ prompt: Prompt | null; set(p: Prompt | null): void }>>; // set() is a no-op when target, interact kind, prep and subject are unchanged
 // anchors.ts
 export class AnchorRegistry {
   register(id: string, el: HTMLElement, world: (out: Vector3) => boolean): () => void; // world() returns false to hide
   project(camera: Camera, size: { width: number; height: number }): void;           // writes style.transform / visibility
 }
 export const anchors: AnchorRegistry;
-// highlight.ts
-export function highlightPlacement(target: Target, level: LevelRuntime): { x: number; y: number; z: number; shape: "tile" | "ring" };
 export function WorldLabels(): JSX.Element;
 ```
+- Catalogue keys (both languages; contracts §9 "`prompt.<InteractRule kind>`"):
+
+| Key | en | vi |
+|---|---|---|
+| `prompt.takeFromCrate` | Take {item} | Lấy {item} |
+| `prompt.pickUp` | Pick up {item} | Cầm {item} |
+| `prompt.takeClean` | Take a {item} | Lấy một {item} |
+| `prompt.takeDirty` | Grab the dirty dishes | Ôm chồng chén bẩn |
+| `prompt.loadSink` | Put in the sink | Bỏ vào bồn rửa |
+| `prompt.putDown` | Put down | Đặt xuống |
+| `prompt.addToCookware` | Add {item} | Cho {item} vào |
+| `prompt.addToContainer` | Add {item} | Cho {item} vào |
+| `prompt.scoopIngredient` | Scoop up {item} | Xúc {item} lên |
+| `prompt.pourIntoContainer` | Pour it out | Đổ ra |
+| `prompt.pourFromCookware` | Scoop from the {item} | Múc từ {item} |
+| `prompt.serve` | Serve! | Trả món! |
+| `prompt.trash` | Throw away | Vứt đi |
+| `prompt.empty` | Empty it | Đổ bỏ |
+| `prompt.drop` | Drop | Thả xuống đất |
+| `prompt.chop` | Chop | Thái |
+| `prompt.wash` | Wash | Rửa |
+| `prompt.spray` | Spray | Xịt |
 
 **Behaviour:**
-- `findTarget`: candidates are station tiles and floor items; a candidate qualifies when its centre is within `TARGET_RANGE` of the chef and the angle between the facing and the direction to it is at most `TARGET_HALF_ANGLE`; pick the smallest angle, then the shortest distance. Runs every frame on the local chef's predicted pose.
-- `promptFor` follows the rows of `game-design.md` §5 in order (holding nothing: crate → `take` with the crate's ingredient; station or floor item → `pickUp`; plate stack with plates → `takePlate`; bowl stack → `takeBowl`; dirty return with dishes → `takeDirty`. Holding something: dirty stack + sink → `loadSink`; empty counter → `putDown`; ingredient + empty board/grill that can process it → `putOnBoard`/`putOnGrill`; cookware + empty stove → `putOnStove`; ingredient + cookware → `addTo`; ingredient + plate/bowl → `addTo`; cookware with cooked food + plate/bowl → `pourInto`; plate/bowl + cookware with cooked food → `scoopFrom`; plate/bowl + serving window → `serve`; trash → `trash` for an ingredient, `empty` for containers and cookware; nothing in front → `drop`). Space: a board holding an ingredient with a `chop` transition from its state → `chop`; a sink with dirty dishes → `wash`; holding the extinguisher with a burning station within 2 tiles in front → `spray`. It never checks capacity or recipe validity: it is a hint, and the server decides.
-- `KitchenScene` calls `findTarget` + `promptFor` each frame and `useTargetStore.set` (which only notifies on change), places the highlight via a ref, and finally `anchors.project(camera, size)`.
-- `TargetHighlight`: a rounded-square outline (tile) or ring (floor item) at the target, white, pulsing opacity 0.6 ↔ 1 at 1.5 Hz, slightly above the surface.
-- `WorldLabels` (DOM, `--kc-z-world-labels`, `pointer-events: none`): name tags for each chef (`Badge slot`, `hud.nameTagYou` for me); the prompt above the target (`KeyCap small` with the bound key label + `prompt.*` text with `itemLabel`/`station.*` params; `data-testid="hud-prompt"` with `data-e`/`data-space`); a `ProgressRing` per station whose `stationIndicator` is not null (the set of ringed stations lives in a tiny store updated only when a station gains or loses an indicator or changes kind; ring values are written per frame through `setRingValue`); stack counts `×N` on plate and bowl stacks; a speech bubble `hud.dishRejected` over the chef for 1.5 s on `dishRejected` (`bubble-<slot>`); `+total` score pops at the serving window on `orderServed` (`kc-rise-fade`); a `done` ring for 0.6 s on `chopDone`/`cookDone`.
+- `KitchenScene` calls, each frame, `promptFor({ slot: mySlot, body: predictor.current, level, items: view.itemSnaps, stations: view.stationSnaps, menu })` (`menu` = the level's menu recipes from `getRecipe`) and `useTargetStore.set` (which notifies only on change). Targeting and the E/Space rules are game-core's; nothing here decides what E or Space does.
+- `promptLabel`: `interact.kind === "reject"` → `eKey: null` (hidden); `trash` whose `subject` is cookware or a container → `prompt.empty`; any other kind → `prompt.<kind>`; `{item}` = `itemLabel(t, subject, state, method)` with the state and method of the item the prompt is about (looked up from `view` by the target or held item; `null` for crates, so a crate shows the raw name). `spaceKey` = `prompt.<prep>` or null.
+- Highlight: `createTargetHighlight(kit)` added to the scene, `setSlot(mySlot)`; each frame `setTarget(levelView.stationProxy(target.stationId))` for a station target, `setTarget(itemLayer.objectFor(target.itemId))` for a floor item, `setTarget(null)` for none. The renderer draws the outline in the slot colour.
+- `KitchenScene` finally calls `anchors.project(camera, size)`.
+- `WorldLabels` (DOM, `--kc-z-world-labels`, `pointer-events: none`): name tags for each present chef (`Badge slot`, `hud.nameTagYou` for me); the prompt above the target (`KeyCap small` with the bound key label + the `promptLabel` text; `data-testid="hud-prompt"` with `data-e` = the interact kind (empty when hidden) and `data-space` = the prep kind); a `ProgressRing` per station whose `stationIndicator` is not null, at `levelView.ringAnchor(id)` (the set of ringed stations lives in a tiny store updated only when a station gains or loses an indicator or changes ring kind; values are written per frame through `setRingValue`; `warning` uses the ring's `warning` variant); stack counts `×N` on plate and bowl stacks; a speech bubble `hud.dishRejected` over the chef for 1.5 s on `dishRejected` (`bubble-<slot>`); `+total` score pops at the serving window on `orderServed` (`kc-rise-fade`); a `done` ring for 0.6 s on `chopDone`/`cookDone`.
 
 **Tests:**
-- `findTarget`: chef at (2.5, 2.5) facing up (−π/2) below counter (2, 1) → that counter; facing down → null (nothing within range); two stations at 30° and 10° → the 10° one; a floor item at 0.8 ahead beats a station at 1.0 ahead at the same angle.
-- `promptFor`: empty hands at the pork crate → `{ e: "take", eParams.item: pork raw }`; holding a plate at the serving window → `serve`; holding raw pork at an empty board → `putOnBoard` and space null; board with raw pork, empty hands → e `pickUp`, space `chop`; holding a pot with cooked rice facing a plate on a counter → `pourInto`; holding an ingredient facing the trash → `trash`; holding a pan at the trash → `empty`; holding the extinguisher facing a burning stove 1.5 tiles ahead → space `spray`; nothing in front while holding → `drop`.
-- `useTargetStore.set` with an equal target and prompt does not notify subscribers.
+- `promptLabel` (with prompts built by hand in the `Prompt` shape): `{ interact: { kind: "takeFromCrate" }, subject: "pork" }` → "Take Pork" (en) / "Lấy Thịt heo" (vi); a reject → `eKey` null; `trash` with subject `pan` → `prompt.empty`; prep `chop` → `spaceKey` `prompt.chop`.
+- `useTargetStore.set` with an equal prompt does not notify subscribers.
 - `AnchorRegistry.project` with an `OrthographicCamera` looking at the origin: an anchor at the target point is placed at the viewport centre; `world()` returning false sets `visibility: hidden`.
-- `highlightPlacement` for a station → shape `tile` at the station top; for a floor item → `ring` at floor height.
-- `WorldLabels` with a stubbed target store renders `hud-prompt` with `data-e="take"` and the text "Take Pork" in en and "Lấy Thịt heo" in vi.
+- `WorldLabels` with a stubbed target store renders `hud-prompt` with `data-e="takeFromCrate"` and the text "Take Pork" in en and "Lấy Thịt heo" in vi.
+- Integration (real core, real content): on the starter kitchen with a keyframe putting my chef at a crate facing it, the `KitchenScene` prompt computation gives `interact.kind` `takeFromCrate` with the crate's ingredient as `subject`.
 
-**Done when:** `pnpm --filter @kc/web exec vitest run src/game/view src/scene src/screens/hud src/state/target` passes, and in a real browser the highlight and prompt follow the chef and match what E and Space then do.
+**Done when:** `pnpm exec vitest run --project @kc/web apps/web/src/game/view apps/web/src/scene apps/web/src/screens/hud apps/web/src/state/target` passes, and in a real browser the highlight and prompt follow the chef and match what E and Space then do.
 
 ### Task 19: HUD — order queue, score and combo, timer, connection badge, event feedback
 
 **Difficulty:** medium — composed from existing components; the order bars are written per frame through refs.
 **Milestone:** 4.9
-**Depends on:** Tasks 5, 13, 15; `@kc/game-content` `getRecipe`.
+**Depends on:** Tasks 5, 13, 15; content `getRecipe` (built).
 **Files:** under `apps/web/src/screens/hud/`: `Hud.tsx`, `Hud.module.css`, `OrderQueue.tsx`, `OrderQueue.test.tsx`, `orderCardData.tsx`, `orderCardData.test.tsx`, `ScoreBox.tsx`, `ScoreBox.test.tsx`, `TimerBox.tsx`, `TimerBox.test.tsx`, `ConnectionBadge.tsx`, `ConnectionBadge.test.tsx`, `HudFlash.tsx`, `ControlsHint.tsx`, `hudEvents.ts`, `hudEvents.test.ts` (create); `apps/web/src/screens/game/GameScreen.tsx` (modify: mount `Hud`).
 
 **Interfaces:**
@@ -1905,13 +2007,13 @@ export function Hud(): JSX.Element;
 export function buildOrderCardData(t: T, order: OrderView): OrderCardData;   // icons: fallback dots until Task 21
 export function orderFraction(order: OrderView, serverTick: number): number;  // clamp((expiresAtTick - serverTick) / (duration * 60), 0, 1)
 export interface HudEffects { toasts: { variant: "info" | "warning"; key: MessageKey; params?: Params }[]; flash: boolean; cardStatus: { id: number; status: "served" | "expired" }[]; comboPop: number | null; comboLost: boolean }
-export function hudEffectsForEvents(events: readonly GameEvent[], names: ReadonlyMap<number, string>, prevCombo: number): HudEffects;
+export function hudEffectsForEvents(events: readonly GameEvent[], names: ReadonlyMap<number, string>, prevCombo: number): HudEffects; // names: slot → displayName from MatchStart.players
 ```
 
 **Behaviour:** (layout in "Screen layouts → Game")
 - `OrderQueue` renders `useMatchHud.orders` (re-renders only when the list changes) as `OrderCard`s with `hud-order-<id>`; each card's bar ref is updated from the frame bus with `orderFraction` and `setOrderBar` (green > ⅔, yellow > ⅓, red ≤ ⅓, matching the tip tiers in `game-design.md` §7). A card that leaves the list because of `orderServed` or `orderExpired` stays for 600 ms with the `served`/`expired` status animation.
 - `ScoreBox`: score (`hud-score`, `data-score`) and combo chip (`hud-combo`, `data-combo`, shown from ×2; pops when it rises).
-- `TimerBox`: `m:ss` from `timerSeconds` (`hud-timer`, `data-seconds`); at ≤ 30 s it turns `--kc-chili-700`, pulses, and shows the `hud.lastSeconds` toast once.
+- `TimerBox`: `m:ss` from `timerSeconds` (`hud-timer`, `data-seconds`); at ≤ 30 s it turns `--kc-chili-700`, pulses, and shows the `hud.lastSeconds` toast once (the music's final tempo is Task 13's `SoundDeriver`).
 - `ConnectionBadge`: `hud-connection` with `data-status`; good = success badge + wifi icon, lagging = warning, lost = danger + wifi-off.
 - `HudFlash`: a full-screen red vignette (`kc-flash-red`) on `orderExpired`.
 - `hudEffectsForEvents`: `orderExpired` → flash, card `expired`, combo lost when the previous combo > 1; `orderServed` → card `served`, `comboPop` when `combo` rose; `playerLeft`/`playerBack` → info toasts with the player's name; `fireStart` → a warning toast `hud.fire` (at most once per 5 s).
@@ -1925,31 +2027,32 @@ export function hudEffectsForEvents(events: readonly GameEvent[], names: Readonl
 - `TimerBox` at 95 s → "1:35"; at 30 s it has the danger class.
 - `ConnectionBadge` with `lagging` → `data-status="lagging"` and the "Laggy" text.
 - `hudEffectsForEvents`: `orderExpired` with previous combo 3 → flash, comboLost; `playerLeft` slot 1 with name "Minh" → toast `hud.playerLeft` `{ name: "Minh" }`.
-- `buildOrderCardData` for `fried-rice` → title "Cơm chiên" in both languages and 4 components with states cooked/cooked/chopped/chopped.
+- `buildOrderCardData` for `fried-rice` → title "Fried rice" in en and "Cơm chiên" in vi (`recipe.<id>`, owner's ruling) and 4 components with states cooked/cooked/chopped/chopped.
 
-**Done when:** `pnpm --filter @kc/web exec vitest run src/screens/hud` passes.
+**Done when:** `pnpm exec vitest run --project @kc/web apps/web/src/screens/hud` passes.
 
 ### Task 20: Results screen
 
 **Difficulty:** medium — a screen from existing components with host rules, saving state and the personal-best badge.
 **Milestone:** 4.10, 7.4
-**Depends on:** Tasks 5, 12, 13.
-**Files:** `apps/web/src/screens/results/ResultsScreen.tsx`, `ResultsScreen.module.css`, `ResultsScreen.test.tsx`, `apps/web/src/screens/results/countUp.ts`, `countUp.test.ts` (create); `apps/web/src/app/routes.tsx` (modify: `/results`); `apps/web/src/i18n/en.ts`, `apps/web/src/i18n/vi.ts` (modify: add `results.missed`: "You missed the end of this match." / "Bạn lỡ mất đoạn kết trận này rồi.").
+**Depends on:** Tasks 5, 12, 13. Server Tasks 16 and 18 for manual runs.
+**Files:** `apps/web/src/screens/results/ResultsScreen.tsx`, `ResultsScreen.module.css`, `ResultsScreen.test.tsx`, `apps/web/src/screens/results/countUp.ts`, `countUp.test.ts` (create); `apps/web/src/app/routes.tsx` (modify: `/results`); `apps/web/src/i18n/en.ts`, `apps/web/src/i18n/vi.ts` (modify: add `results.missed`: "You missed the end of this match." / "Bạn lỡ mất đoạn kết trận này rồi." and `results.loading`: "Counting the score…" / "Đang tính điểm…").
 
 **Interfaces:**
 - Produces:
 ```ts
 export function ResultsScreen(): JSX.Element;
 export function countUpValue(target: number, elapsedMs: number, durationMs?: number /* 800 */): number; // ease-out, integer, reaches target exactly
-export function savingStatus(result: MatchResult | null, saved: { matchId: string } | null, msSinceEnd: number): "saving" | "saved" | "delayed";
+export function savingStatus(result: MatchResult | null, saved: MatchSaved | null, msSinceEnd: number): "saving" | "saved" | "delayed";
+export const MISSED_AFTER_MS = 5000;   // results phase with no MatchResult for this long → the "missed" fallback
 ```
 
 **Behaviour:** (layout in "Screen layouts → Results"; `database-schema.md` §5 retry wording)
-- Reads `useMatchHud.result`, `saved`, the room and the session. Player names and chefs come from the runtime's `start.players` (the runtime stays alive after `match:end` until the next `match:start` or leaving).
+- Reads `useMatchHud.result`, `saved`, the room and the session. Player names and chefs come from `useRoom` (`RoomPlayer.displayName`, `chefId`, by `userId`), because `MatchResult.players` has only `userId`, `slot` and `stats` and a reloaded player has no runtime.
 - Headline `results.headline.<stars>`; score counts up with `countUpValue`; `StarRating lg reveal` with `results.starThreshold` captions from `result.starThresholds`; stats; `results-personal-best` badge when `saved.personalBests[myUserId]`; saving line `saving` → `saved` when `saved.matchId === result.matchId`, `delayed` (`results.savingSlow`) after 10 s without it.
-- Plays `fanfare<stars>` once on mount via `playSound` (nothing for 0 stars).
-- Host: `Play again` → `roomClient.restart()`, `Back to lobby` → `backToLobby()` (the phase router navigates). Others: `results-waiting-host` text and `Leave room` → `leave()`. Ack errors → error toast (`errorMessage`).
-- No result (a player who reloaded during the results phase only gets `room:state`): show `results.missed` with the same footer buttons.
+- Plays `fanfare<stars>` once when the result is first shown, via `playSound` (nothing for 0 stars).
+- Ruling: `Play again` and `Back to lobby` are host-only. Host: `Play again` → `roomClient.restart()`, `Back to lobby` → `backToLobby()` (the phase router navigates). Others: `results-waiting-host` ("Waiting for the host…") and `Leave room` (`results-leave`) → `leave()`. Ack errors → error toast (`errorMessage`).
+- A player who reloads during the results phase gets `match:end` and `match:saved` again from the server (ruling), so the normal screen shows. Until the result arrives the score area shows `results.loading`; only if none has arrived `MISSED_AFTER_MS` after the screen opened does it show `results.missed` (`results-missed`) with the same footer — a fallback, not the normal path.
 
 **Tests:**
 - `countUpValue(200, 0)` → 0, `(200, 400)` between 100 and 200, `(200, 800)` → 200, `(200, 5000)` → 200.
@@ -1957,15 +2060,15 @@ export function savingStatus(result: MatchResult | null, saved: { matchId: strin
 - Render as host with a 2-star result → `results-stars` `data-stars="2"`, `results-play-again` enabled, clicking it calls `restart`.
 - Render as non-host → no `results-play-again`, `results-waiting-host` shown.
 - With `saved.personalBests[me] = true` → `results-personal-best` visible.
-- No result → the `results.missed` text.
+- No result: `results.loading` at first; after 5 s (fake timers) `results-missed`; a result arriving at 2 s shows the normal screen and never the missed text.
 
-**Done when:** `pnpm --filter @kc/web exec vitest run src/screens/results` passes, and in a real browser a finished match shows results on every client, the host's Play again starts a new match, and Back to lobby returns everyone to the lobby.
+**Done when:** `pnpm exec vitest run --project @kc/web apps/web/src/screens/results` passes, and in a real browser a finished match shows results on every client, the host's Play again starts a new match, and Back to lobby returns everyone to the lobby.
 
 ### Task 21: Rendered icons (recipes, ingredients, chefs) and the map difficulty panel
 
 **Difficulty:** medium — an offscreen thumbnail renderer with caching and fallbacks, plus a data panel built from existing components.
 **Milestone:** 5.9
-**Depends on:** Tasks 14, 17, 19; `@kc/game-core` `selectProfile`; `@kc/game-content` `getLevel`, `getRecipe`; renderer models for every recipe (`dish:<id>`), ingredient state and chef.
+**Depends on:** Tasks 14, 17, 19; core `selectProfile` (Task 10); content `getLevel`, `getRecipe` (built); renderer Task 4 (`createIconStage`) and Task 13 (dish models; until a model exists the registry's blockout is rendered).
 **Files:**
 - `apps/web/src/scene/thumbnails.ts`, `apps/web/src/scene/thumbnails.test.ts` (create)
 - `apps/web/src/scene/useThumbnail.ts` (create)
@@ -1974,15 +2077,16 @@ export function savingStatus(result: MatchResult | null, saved: { matchId: strin
 - `apps/web/src/screens/hud/orderCardData.tsx` (modify: `ModelIcon` for `dish:<id>` and `ingredient:<id>:<state>`)
 - `apps/web/src/screens/lobby/DifficultyPanel.tsx`, `DifficultyPanel.module.css`, `DifficultyPanel.test.tsx` (create)
 - `apps/web/src/screens/lobby/LobbyScreen.tsx` (modify: mount `DifficultyPanel` in `lobby-difficulty`)
+- `apps/web/src/i18n/en.ts`, `apps/web/src/i18n/vi.ts`, `apps/web/src/i18n/catalogue.test.ts` (modify: delete the unused `recipeSubtitle` namespace and its count check; dish names follow the owner's ruling, no subtitles)
 
 **Interfaces:**
 - Produces:
 ```ts
 // thumbnails.ts
 export interface ThumbnailBackend { render(model: Object3D, size: number): string | null } // returns a PNG data URL
-export function createWebGLBackend(): ThumbnailBackend | null;   // null when WebGL is unavailable
+export function createWebGLBackend(kit: RendererKit): ThumbnailBackend | null;   // null when WebGL is unavailable; uses the renderer's createIconStage(kit)
 export class ThumbnailService {
-  constructor(backend: ThumbnailBackend | null, adapter: SceneAdapter, schedule?: (cb: () => void) => void /* requestAnimationFrame */);
+  constructor(backend: ThumbnailBackend | null, kit: RendererKit, schedule?: (cb: () => void) => void /* requestAnimationFrame */);
   get(key: string, size: number): string | null;       // cached URL or null
   request(key: string, size: number): void;            // queues; one render per scheduled callback
   subscribe(cb: () => void): () => void;
@@ -1996,56 +2100,51 @@ export function DifficultyPanel(p: { levelId: string; playerCount: 2 | 3 | 4 }):
 ```
 
 **Behaviour:**
-- One shared `WebGLRenderer` on an offscreen canvas (`alpha: true`, `preserveDrawingBuffer: true`), an orthographic camera at 35° elevation and 30° yaw, a warm key light and a hemisphere fill. The model is centred on its bounding box and scaled to fill 80% of the frame. Results are cached by `key@size` for the session. Rendering happens one model per animation frame so the lobby stays smooth. If the backend is null, every `get` returns null and the fallback stays.
-- `DifficultyPanel` (`game-design.md` §8): `selectProfile(getLevel(levelId), playerCount)` → "With N chefs", order interval, max orders, deadline multiplier, star targets (three small `StarRating`s with scores), plates and bowls, an "extra stations" line when the profile has any, the match length (`formatDuration`), and the menu: one row per recipe with `ModelIcon dish:<id>`, the Vietnamese name, the `recipeSubtitle` (en only), and a difficulty badge. `data-testid="lobby-difficulty"` with `data-player-count`.
+- One shared `WebGLRenderer` on an offscreen canvas (`alpha: true`, `preserveDrawingBuffer: true`, `RENDER_SETTINGS` tone mapping) and one renderer `IconStage` from `createIconStage(kit)` (the game's angle and lighting); each model comes from `kit.registry.create(kit.registry.resolve(key) ?? key)` and is framed with `stage.frame(object)`. The web track owns these rendered icons. Results are cached by `key@size` for the session. Rendering happens one model per animation frame so the lobby stays smooth. If the backend is null, every `get` returns null and the fallback stays.
+- `DifficultyPanel` (`game-design.md` §8): `selectProfile(getLevel(levelId), playerCount)` → "With N chefs", order interval, max orders, deadline multiplier, star targets (three small `StarRating`s with scores), plates and bowls, an "extra stations" line when the profile has any, the match length (`formatDuration`), and the menu: one row per recipe with `ModelIcon dish:<id>`, the `recipe.<id>` name, and a difficulty badge. `data-testid="lobby-difficulty"` with `data-player-count`.
 
 **Tests:**
 - `ThumbnailService` with a fake backend returning `"data:x"` and a manual scheduler: `request` twice for the same key renders once; `get` returns null before the scheduled callback and `"data:x"` after; subscribers are notified once.
 - With a null backend, `get` stays null and nothing is scheduled.
 - `ModelIcon` shows the fallback until the service has the URL, then an `<img alt>` with it.
-- `DifficultyPanel` for `starter-kitchen` with 3 players (real content data) shows "New order every 18 s", "Up to 4 orders at once", stars 90 / 170 / 250 and 2 menu rows (Bánh mì, Cơm chiên), using whatever the content track's data holds for these fields.
+- `DifficultyPanel` for `starter-kitchen` with 3 players (real content data) shows "New order every 18 s", "Up to 4 orders at once", stars 90 / 170 / 250 and 2 menu rows ("Bánh mì", "Fried rice" in en; "Bánh mì", "Cơm chiên" in vi), using whatever the content track's data holds for these fields.
 
-**Done when:** `pnpm --filter @kc/web exec vitest run src/scene/thumbnails src/ui/ModelIcon src/screens/lobby` passes, and in a real browser the lobby shows chef portraits, recipe icons and the panel updates when a player joins.
+**Done when:** `pnpm exec vitest run --project @kc/web apps/web/src/scene/thumbnails apps/web/src/ui/ModelIcon apps/web/src/screens/lobby` passes, and in a real browser the lobby shows chef portraits, recipe icons and the panel updates when a player joins.
 
 ### Task 22: Quality settings in the scene — lighting, shadows, ambient occlusion, particles, pixel ratio
 
-**Difficulty:** medium — presets plus applying them live without remounting the scene.
+**Difficulty:** medium — applying the renderer's presets live without remounting the scene.
 **Milestone:** 6.4
-**Depends on:** Tasks 6, 17.
+**Depends on:** Tasks 6, 17; renderer Task 4 (`QUALITY_PRESETS`, `createLightingRig`, `RENDER_SETTINGS`).
 **Files:**
 - `apps/web/src/scene/quality.ts`, `apps/web/src/scene/quality.test.ts` (create)
 - `apps/web/src/scene/Lighting.tsx` (create)
-- `apps/web/src/scene/lightingPresets.ts`, `apps/web/src/scene/lightingPresets.test.ts` (create)
-- `apps/web/src/scene/PostFx.tsx` (create)
+- `apps/web/src/scene/PostFx.tsx`, `apps/web/src/scene/PostFx.test.tsx` (create)
 - `apps/web/src/scene/QualityApplier.tsx` (create)
-- `apps/web/src/scene/GameCanvas.tsx` (modify)
+- `apps/web/src/scene/GameCanvas.tsx` (modify: replace the placeholder lights by `Lighting`, mount `PostFx` and `QualityApplier`)
 
 **Interfaces:**
+- Consumes: `QUALITY_PRESETS`, `QualitySettings`, `QualityLevel`, `createLightingRig`, `LightingRig`, `RendererKit` from `@kc/game-renderer`; `useSettings` (Task 6).
 - Produces:
 ```ts
-export interface QualityPreset { shadows: boolean; shadowMapSize: 0 | 1024 | 2048; shadowRadius: number; ao: boolean; dpr: [number, number]; particleScale: number }
-export const QUALITY_PRESETS: Readonly<Record<Quality, QualityPreset>>;
-export interface LightingPreset { background: string; hemiSky: string; hemiGround: string; hemiIntensity: number; keyColor: string; keyIntensity: number; keyOffset: [number, number, number] }
-export function lightingFor(levelId: string): LightingPreset;
-export function applyQuality(target: { renderer: { shadowMap: { enabled: boolean }; setPixelRatio(r: number): void }; scene: Object3D; keyLight: { castShadow: boolean; shadow: { mapSize: { set(w: number, h: number): void }; radius: number; map: { dispose(): void } | null } }; fx: { setQuality(q: Quality): void } | null; devicePixelRatio: number }, q: Quality): void;
-export function Lighting(p: { level: LevelRuntime; levelId: string }): JSX.Element;
-export function PostFx(): JSX.Element | null;
+export function applyQuality(target: { kit: { setQuality(q: QualityLevel): void }; renderer: { shadowMap: { enabled: boolean }; setPixelRatio(r: number): void }; scene: Object3D; devicePixelRatio: number }, q: QualityLevel): void;
+export function Lighting(p: { levelId: string; bounds: Box3 }): JSX.Element;   // createLightingRig(kit, levelId); rig.fitShadow(bounds); disposed on unmount
+export function PostFx(): JSX.Element | null;                                    // N8AO only when QUALITY_PRESETS[q].ao !== null (High)
 export function QualityApplier(): null;
 ```
 
-**Behaviour:** (`game-design.md` §11)
-- Presets: **low** — no shadows, no AO, dpr `[1, 1]`, particles ×0.4; **medium** — shadows (1024, radius 3), no AO, dpr `[1, 1.5]`, particles ×0.75; **high** — shadows (2048, radius 4), N8AO, dpr `[1, 2]`, particles ×1.
-- Canvas: `shadows="percentage"` always (PCF; three r187 removed `PCFSoftShadowMap`, and `shadows` / `shadows="soft"` would log a warning every frame); softness comes from `shadow.radius`. `gl.shadowMap.enabled` follows the preset.
-- `applyQuality`: sets `shadowMap.enabled`, `keyLight.castShadow`, the map size and radius (disposing the old shadow map so it is rebuilt), marks every material in the scene `needsUpdate = true` when shadows toggle, sets the pixel ratio to `min(devicePixelRatio, dpr[1])`, and calls `fx.setQuality`. `QualityApplier` runs it whenever `useSettings.value.graphics.quality` changes, without remounting.
-- `Lighting`: a hemisphere light and one directional key light whose target is the level centre and position the centre plus `keyOffset`; the shadow camera is orthographic and covers `levelBounds` + 1 tile; `bias −0.0005`, `normalBias 0.02`. Presets: starter-kitchen — background `#F6E7CF`, hemi `#FFF1DC`/`#A07850` 0.9, key `#FFE2B8` 2.2 at (−6, 12, 8); night-market — background `#1E2A4A`, hemi `#3A4A7A`/`#2A2030` 0.6, key `#FFD9A0` 1.4 at (−4, 12, 6); floating-restaurant — background `#BFE3F2`, hemi `#CFE8FF`/`#8A6A48` 0.9, key `#FFE7C4` 2.0 at (−6, 12, 8); anything else uses the starter preset.
-- `PostFx` (high only): `<EffectComposer multisampling={4}><N8AO aoRadius={0.6} distanceFalloff={1} intensity={2.5} quality="medium" halfRes color="#3B2A1E" /></EffectComposer>`. Verified in a headless experiment: N8AO from `@react-three/postprocessing` 3.2.2 renders with an orthographic camera under R3F 9.8.2 and three 0.187 without errors.
+**Behaviour:** (`game-design.md` §11; renderer "Needs from other tracks")
+- The presets are the renderer's `QUALITY_PRESETS` (shadows, map size and radius, AO settings, particle scale, `maxPixelRatio`, water waves); nothing is redefined here. `kit.setQuality(q)` makes the lighting rig, the effects and the water follow.
+- Canvas: `shadows="percentage"` always (PCF; three r187 removed `PCFSoftShadowMap`, and `shadows` / `shadows="soft"` would log a warning every frame); softness comes from the rig's `shadow.radius`. `gl.shadowMap.enabled` follows the preset.
+- `applyQuality`: `kit.setQuality(q)`; sets `shadowMap.enabled = preset.shadows`; marks every material in the scene `needsUpdate = true` when shadows toggle; sets the pixel ratio to `min(devicePixelRatio, preset.maxPixelRatio)`. `QualityApplier` runs it whenever `useSettings.value.graphics.quality` changes, without remounting.
+- `Lighting`: `createLightingRig(kit, levelId)`; adds `rig.root`; sets the scene background (and fog when the rig has one); `rig.fitShadow(levelView.bounds)`. Lighting colours live in the renderer, not here.
+- `PostFx` (High only, mounted only when `preset.ao` is not `null`): `<EffectComposer multisampling={4}><N8AO aoRadius={ao.aoRadius} distanceFalloff={ao.distanceFalloff} intensity={ao.intensity} quality={ao.quality} halfRes={ao.halfRes} /></EffectComposer>` from `@react-three/postprocessing`. Verified in a headless experiment: N8AO from `@react-three/postprocessing` 3.2.2 renders with an orthographic camera under R3F 9.8.2 and three 0.187 without errors.
 
 **Tests:**
-- `QUALITY_PRESETS.low.shadows` false, `.high.ao` true, `.medium.shadowMapSize` 1024.
-- `applyQuality(fakes, "low")` → `shadowMap.enabled` false, `castShadow` false, pixel ratio 1, `fx.setQuality("low")`; then `"high"` with `devicePixelRatio` 3 → pixel ratio 2, map size 2048, the old map disposed, materials flagged.
-- `lightingFor("night-market").background` → `#1E2A4A`; `lightingFor("test-kitchen")` equals the starter preset.
+- `applyQuality(fakes, "low")` → `kit.setQuality("low")`, `shadowMap.enabled` equals `QUALITY_PRESETS.low.shadows`, pixel ratio `min(dpr, QUALITY_PRESETS.low.maxPixelRatio)`; then `"high"` with `devicePixelRatio` 3 → pixel ratio `QUALITY_PRESETS.high.maxPixelRatio`, materials flagged when the shadow setting changed.
+- `PostFx` renders nothing for `low` and `medium` (mocked `@react-three/postprocessing`), and one `N8AO` with the preset's values for `high`.
 
-**Done when:** `pnpm --filter @kc/web exec vitest run src/scene/quality src/scene/lightingPresets` passes, and in a real browser switching Low / Medium / High during a match changes shadows and AO at once with no console warnings other than R3F's one-time "THREE.Clock: This module has been deprecated" (R3F 9.8.2 creates a `THREE.Clock`; nothing in this repo can remove it).
+**Done when:** `pnpm exec vitest run --project @kc/web apps/web/src/scene/quality apps/web/src/scene/PostFx` passes, and in a real browser switching Low / Medium / High during a match changes shadows and AO at once with no console warnings other than R3F's one-time "THREE.Clock: This module has been deprecated" (R3F 9.8.2 creates a `THREE.Clock`; nothing in this repo can remove it).
 
 ### Task 23: Settings screen and in-match overlay with key rebinding
 
@@ -2073,11 +2172,11 @@ export function SettingsOverlay(): JSX.Element | null;
 ```
 
 **Behaviour:** (layout in "Screen layouts → Settings")
-- Sound: three `Slider`s (0–100% ↔ 0–1) → `useSettings.update`; volumes apply live through the settings applier.
+- Sound: three `Slider`s (0–100 ↔ 0–1, ``formatValue={(v) => `${v}%`}``) → `useSettings.update((v) => ({ ...v, audio: { ...v.audio, master } }))`; volumes apply live through the settings applier (Task 13 registers `applyVolumes`).
 - Graphics: three choice cards (`settings-quality-*`, `aria-pressed`) with the `settings.quality.*Desc` lines; a Fullscreen `Toggle` (not saved; the browser needs a click each time).
-- Controls: a table of `BINDING_ACTIONS` with two `KeyCap` buttons each (`settings-bind-<action>-<i>`, `data-code`), labels from `keyLabel` (with `loadLayoutMap()` when available). Clicking starts capture; while capturing, `useMatchHud.captureActive = true` (the sampler is suspended with `capture`), the overlay's `Modal` has `closeOnEscape={false}`, and a window `keydown` listener in the capture phase takes the next key with `preventDefault` + `stopPropagation`. `Escape` cancels; a reserved key shows `settings.bindings.reserved` and keeps capturing; a conflict shows `settings.bindings.conflict` with Swap / Cancel; a free key is assigned. The alternative key of an action can be removed (`settings-bind-clear`); "Reset to defaults" restores `DEFAULT_BINDINGS`. Changes go to `useSettings.update({ keyBindings: toStored(...) })`.
-- Language: two cards (`settings-language-en` / `-vi`).
-- Save status bottom-right from `useSettings.saveStatus` (`settings-save-status`), with Retry on error.
+- Controls: a table of `BINDING_ACTIONS` (the shared `KEY_ACTIONS`, labels `bindings.<action>`) with two `KeyCap` buttons each (`settings-bind-<action>-<i>`, `data-code`), labels from `keyLabel` (with `loadLayoutMap()` when available). Clicking starts capture; while capturing, `useMatchHud.captureActive = true` (the sampler is suspended with `capture`), the overlay's `Modal` has `closeOnEscape={false}`, and a window `keydown` listener in the capture phase takes the next key with `preventDefault` + `stopPropagation`. `Escape` cancels; a reserved key shows `settings.bindings.reserved` and keeps capturing; a conflict shows `settings.bindings.conflict` with Swap / Cancel; a free key is assigned. The alternative key of an action can be removed (`settings-bind-clear`); "Reset to defaults" restores `DEFAULT_BINDINGS`. Changes go to `useSettings.update((v) => ({ ...v, keyBindings: toStored(b) }))`.
+- Language: two cards (`settings-language-en` / `-vi`) that call `useLanguage.setLang` (the language store is the single source of truth; the settings store mirrors and saves it).
+- Save status bottom-right from `useSettings.saveStatus` (`settings-save-status`), with Retry (`useSettings.retry()`) on error. When `loadStatus` is `error` the panel shows `settings.saveStatus.error` with the same Retry, and edits are not saved until the load succeeds.
 - `SettingsScreen` = `ScreenFrame` + `SettingsPanel inMatch={false}`.
 - `SettingsOverlay`: open while `useMatchHud.overlayOpen`; `hudOverlay` `Modal` with `settings.overlayNote`, the panel, and `Leave match` → a confirm `Modal` → `roomClient.leave()`. Opening sets `overlayOpen` (the sampler sends zero inputs), closing clears it. **The match never pauses:** the runtime keeps stepping, sending and applying snapshots underneath.
 
@@ -2088,59 +2187,59 @@ export function SettingsOverlay(): JSX.Element | null;
 - Leave match → confirm → `roomClient.leave` called.
 - `toggleFullscreen` calls `requestFullscreen` when off and `exitFullscreen` when on (fake document).
 
-**Done when:** `pnpm --filter @kc/web exec vitest run src/screens/settings src/game/fullscreen` passes, and in a real browser rebinding a key works in the next match, survives a reload (saved per account), and the timer keeps running while the overlay is open.
+**Done when:** `pnpm exec vitest run --project @kc/web apps/web/src/screens/settings apps/web/src/game/fullscreen` passes, and in a real browser rebinding a key works in the next match, survives a reload (saved per account), and the timer keeps running while the overlay is open.
 
 ### Task 24: How to play
 
 **Difficulty:** medium — a content screen from existing components and game data, in both languages.
 **Milestone:** 6.7
-**Depends on:** Tasks 7, 8, 21; `@kc/game-content` `getRecipe`, `listLevels`, `getLevel`.
+**Depends on:** Tasks 7, 8, 21; content `getRecipe`, `listRecipes`, `listLevels` (built).
 **Files:** `apps/web/src/screens/howto/HowToPlayScreen.tsx`, `HowToPlayScreen.module.css`, `HowToPlayScreen.test.tsx`, `apps/web/src/screens/howto/recipeCards.ts`, `recipeCards.test.ts` (create); `apps/web/src/app/routes.tsx` (modify: `/how-to-play`).
 
 **Interfaces:**
 - Produces:
 ```ts
-export interface RecipeCardInfo { recipeId: string; container: "plate" | "bowl"; components: readonly { def: string; state: IngredientState; method: CookMethod | null }[]; levels: readonly string[] }
-export function recipeCards(): RecipeCardInfo[];   // the six recipes in id-registry order; levels whose menu has it, excluding test-kitchen
+export interface RecipeCardInfo { recipeId: string; container: "plate" | "bowl"; components: readonly { def: string; state: "raw" | "chopped" | "cooked"; method: CookMethod | null }[]; levels: readonly string[] }
+export function recipeCards(): RecipeCardInfo[];   // listRecipes() in id-registry order; levels = listLevels() (test-kitchen excluded) whose menu has it
 export function HowToPlayScreen(): JSX.Element;
 ```
 
-**Behaviour:** sections in "Screen layouts → How to play" with the `howto.*` text; `{prepare}`, `{throw}`, `{dash}` filled with `keyLabel` of the player's current primary bindings; the controls section lists every `BINDING_ACTIONS` entry with its `KeyCap`s; recipe cards use `ModelIcon` for the dish and ingredients, state badges as on order cards, the container line and `howto.recipes.levels` with `level.<id>` names joined by ", ".
+**Behaviour:** sections in "Screen layouts → How to play" with the `howto.*` text; `{prepare}`, `{throw}`, `{dash}` filled with `keyLabel` of the player's current primary bindings; the controls section lists every `BINDING_ACTIONS` (shared `KEY_ACTIONS`) entry with its `KeyCap`s; recipe cards show the `recipe.<id>` name (no subtitle), use `ModelIcon` for the dish and ingredients, state badges as on order cards, the container line and `howto.recipes.levels` with `level.<id>` names joined by ", ".
 
 **Tests:**
 - `recipeCards()` → 6 entries; `banh-mi` levels `["starter-kitchen", "night-market"]`; `ramen` container `bowl`.
 - The screen shows "Bấm Q để ném…" in vi with default bindings, and the new key after rebinding throw to `KeyR` ("Press R to toss…").
 - All five `howto-section-*` and six `howto-recipe-*` test ids exist.
 
-**Done when:** `pnpm --filter @kc/web exec vitest run src/screens/howto` passes.
+**Done when:** `pnpm exec vitest run --project @kc/web apps/web/src/screens/howto` passes.
 
 ### Task 25: Profile and match history
 
 **Difficulty:** medium — two screens from existing components with paging and a validated edit form.
 **Milestone:** 7.4
-**Depends on:** Tasks 6, 7, 14 (`ChefPicker`), 21 (`ChefPortrait`); server 7.3.
+**Depends on:** Tasks 6, 7, 14 (`ChefPicker`), 21 (`ChefPortrait`); server Tasks 9 and 19 for manual runs.
 **Files:** `apps/web/src/screens/profile/ProfileScreen.tsx`, `ProfileScreen.module.css`, `ProfileScreen.test.tsx` (create); `apps/web/src/screens/history/HistoryScreen.tsx`, `HistoryScreen.module.css`, `HistoryScreen.test.tsx`, `apps/web/src/screens/history/useMatchHistory.ts`, `useMatchHistory.test.ts` (create); `apps/web/src/app/routes.tsx` (modify: `/profile`, `/history`).
 
 **Interfaces:**
 - Produces:
 ```ts
-export interface HistoryState { items: readonly MatchSummaryDto[]; status: "loading" | "idle" | "error" | "done"; loadMore(): void; retry(): void }
+export interface HistoryState { items: readonly MatchHistoryEntry[]; status: "loading" | "idle" | "error" | "done"; loadMore(): void; retry(): void }
 export function useMatchHistory(pageSize?: number /* 20 */, client?: Pick<ApiClient, "listMatches">): HistoryState;
 export function ProfileScreen(): JSX.Element;
 export function HistoryScreen(): JSX.Element;
 ```
 
 **Behaviour:** (layouts in "Screen layouts")
-- Profile loads `getProfile()` and `listMatches({ limit: 5 })`. Display name: validated with the shared validator on change, saved with `patchProfile` (`profile-display-name-save`, loading state, success toast `profile.updated`, field error on 400), then `useSession.patchUser`. Chef: `ChefPicker` with prefix `profile-chef-`, saved immediately with `patchProfile`, reverted on error. Stats tiles, one row per level from `listLevels()` (levels without progress show `profile.notPlayed`), recent matches with "See all" → `/history`.
-- History: `useMatchHistory` loads the first page, `loadMore` appends the next page by `nextCursor`, drops duplicate ids, status `done` when `nextCursor` is null; rows show the date (`formatDate`), level name, chef portraits, score, `StarRating sm`, served / missed, and a `personalBest` badge.
+- Profile loads `getProfile()` (`{ profile: ProfileDto, levelProgress: LevelProgressDto[] }`) and `listMatches({ limit: 5 })`. Display name: validated with `checkDisplayName` on change, saved with `patchProfile({ displayName })` (`profile-display-name-save`, loading state, success toast `profile.updated`, field error on 400 from `fields.displayName`), then `useSession.patchUser({ displayName: profile.displayName })` from the response. Chef: `ChefPicker` with prefix `profile-chef-`, saved immediately with `patchProfile`, reverted on error. Stats tiles (`matchesPlayed`, `bestScore`, `totalStars`), one row per level from `listLevels()` (levels without progress show `profile.notPlayed`), recent matches with "See all" → `/history`.
+- History: `useMatchHistory` loads the first page, `loadMore` appends the next page by `nextCursor`, drops duplicate `matchId`s, status `done` when `nextCursor` is null; rows (`history-row-<matchId>`) show the date (`formatDate(endedAt)`), level name, chef portraits from `players[].chefId`, `finalScore`, `StarRating sm` of `stars`, `ordersCompleted` / `ordersFailed`, and a `personalBest` badge.
 
 **Tests:**
 - `useMatchHistory` with a fake client: first page 20 items + cursor → `idle`; `loadMore` → 40; a page overlapping by one id → no duplicate; `nextCursor: null` → `done`; a failure → `error`, `retry` refetches the same cursor.
-- Profile: display name "a" shows the `too_short` error and disables Save; a valid name calls `patchProfile({ displayName })` and updates the session user; clicking `profile-chef-mango` calls `patchProfile({ chefId: "mango" })`.
+- Profile: display name "a" shows the `too_short` error and gives Save `aria-disabled="true"`; a valid name calls `patchProfile({ displayName })` and updates the session user; clicking `profile-chef-mango` calls `patchProfile({ chefId: "mango" })`.
 - A level with progress `{ bestScore: 180, bestStars: 3, matchesCompleted: 4 }` → `profile-level-starter-kitchen` has `data-best-score="180"`, `data-stars="3"`.
 - History empty → `history-empty`.
 
-**Done when:** `pnpm --filter @kc/web exec vitest run src/screens/profile src/screens/history` passes.
+**Done when:** `pnpm exec vitest run --project @kc/web apps/web/src/screens/profile apps/web/src/screens/history` passes.
 
 ### Task 26: UI polish and responsiveness pass
 
@@ -2163,26 +2262,74 @@ export function HistoryScreen(): JSX.Element;
 - `lengths.test.ts`: every button, tab, badge and prompt string (`common.ok`, `common.cancel`, `common.back`, `common.close`, `common.save`, `common.retry`, `common.copy`, `common.copied`, `menu.play`, `menu.createRoom`, `menu.joinRoom`, `menu.join`, `menu.profile`, `menu.history`, `menu.howToPlay`, `menu.settings`, `menu.logout`, `lobby.setReady`, `lobby.setNotReady`, `lobby.start`, `lobby.leave`, `results.playAgain`, `results.backToLobby`, `results.leaveRoom`, `settings.tab.*`, `settings.bindings.swap`, `settings.bindings.clear`, `settings.bindings.reset`, `prompt.*`, `hud.connection.*`, `lobby.host`, `lobby.ready`, `lobby.notReady`, `history.pb`) is at most 24 characters in both languages, with parameters filled with a 10-character sample.
 - `focusOrder.test.tsx`: tabbing through Login reaches identifier, password, reveal, submit, register link in that order; through the main menu, Create room comes first and Log out last.
 - `ScreenTransition` with reduced motion stubbed on renders children without the animation class.
-- A grep test fails if any `.tsx` or `.module.css` file under `apps/web/src` other than `ui/tokens.css` and `ui/theme.ts` contains `#[0-9a-fA-F]{3,8}\b` colour literals (the lighting presets file is allowed: `scene/lightingPresets.ts`, and the N8AO colour in `scene/PostFx.tsx`).
+- A grep test fails if any `.ts`, `.tsx` or `.module.css` file under `apps/web/src` other than `ui/tokens.css`, `ui/theme.ts` and test files contains `#[0-9a-fA-F]{3,8}\b` colour literals (lighting colours come from the renderer's lighting rig, Task 22).
 
-**Done when:** `pnpm --filter @kc/web exec vitest run` (the whole web suite) passes with no warnings, `pnpm lint` and `tsc --noEmit` are clean, and every item in the checklist was checked in a real browser with screenshots of each screen in both languages at 1280×720.
+**Done when:** `pnpm exec vitest run --project @kc/web` (the whole web suite) passes with no warnings, `pnpm lint` and `pnpm --filter @kc/web typecheck` are clean, and every item in the checklist was checked in a real browser with screenshots of each screen in both languages at 1280×720.
+
+### Task 27: Gangplank in prediction (dynamic tiles)
+
+**Difficulty:** medium — the replayed inputs must see the plank exactly as the server will when it processes them.
+**Milestone:** 5.5
+**Depends on:** Tasks 9, 13; core Task 24 (`applyEnvSnaps` in the public index).
+**Files:**
+- `apps/web/src/game/coreAdapter.ts`, `coreAdapter.test.ts` (modify)
+- `apps/web/src/game/prediction.ts`, `prediction.test.ts` (modify)
+- `apps/web/src/game/runtime.ts`, `runtime.test.ts` (modify)
+
+**Interfaces:**
+- Produces:
+```ts
+// coreAdapter.ts
+export function applyEnvToWorld(world: PredictionWorld, env: readonly EnvSnap[], atTick: number): void; // game-core applyEnvSnaps(world.world, world.level, env, atTick)
+// prediction.ts — Predictor gains
+setEnv(env: readonly EnvSnap[]): void;   // the latest EnvSnaps (from EntityView.env)
+```
+
+**Behaviour:** (contracts §3.11, §5.9)
+- Before every `stepBody` the predictor calls `applyEnvToWorld(world, env, atTick)`, where `atTick` is the server tick at which that input will be processed: during a replay after a snapshot at tick `T`, the k-th remaining input (k = 1, 2, …) uses `T + k`; a live `step` uses `lastSnapshotTick + pendingCount()` after buffering. With no env (every level but the Floating Restaurant) nothing is called.
+- `MatchRuntime.onSnapshot` passes `view.env` values to `predictor.setEnv` before reconciling.
+
+**Tests:** (real content `floating-restaurant`, or core's water fixture through `loadLevel`)
+- A chef walking onto the plank while it is extended, with a `FakeServer` that also calls `applyEnvSnaps` per tick, reconciles `none` across the retract at `since + ticks(extendedSeconds)`; the predictor is pushed off exactly like the server (`current` equals `server.body()` once the server has processed the last input).
+- `applyEnvToWorld` sets the plank tiles solid at a tick inside the retracted phase and walkable inside the extended phase.
+
+**Done when:** `pnpm exec vitest run --project @kc/web apps/web/src/game/prediction apps/web/src/game/coreAdapter apps/web/src/game/runtime` passes.
+
+### Task 28: Dev sound-board route
+
+**Difficulty:** easy — one dev-only screen over the audio track's board.
+**Milestone:** 6.5
+**Depends on:** Tasks 7, 13; audio Task 8 (`mountSoundBoard`).
+**Files:**
+- `apps/web/src/screens/dev/SoundBoardScreen.tsx`, `SoundBoardScreen.test.tsx` (create)
+- `apps/web/src/app/routes.tsx` (modify: `/dev/sound`, only when `import.meta.env.DEV`)
+
+**Interfaces:**
+- Produces: `export function SoundBoardScreen(): JSX.Element;` — an empty `<div>` whose effect calls `mountSoundBoard(div, audioEngine)` (the app's one engine from `game/audioBridge.ts`) and returns its cleanup.
+
+**Behaviour:** the route exists only in development builds (`import.meta.env.DEV`), needs no login, and is the page the audio plan's Task 8 manual check uses ("open `/dev/sound`, press Start audio, listen to every button").
+
+**Tests:**
+- Rendering `SoundBoardScreen` with `mountSoundBoard` mocked calls it once with the div and the shared engine; unmounting calls the returned cleanup.
+
+**Done when:** `pnpm exec vitest run --project @kc/web apps/web/src/screens/dev` passes, and `/dev/sound` in `pnpm dev` shows the board.
 
 ## Notes on the spec
 
-Things this plan had to decide that the spec documents leave open or get slightly wrong; the orchestrator may want to fold them back into the spec:
+Things this plan had to decide that the spec documents leave open or get slightly wrong. Items marked **Resolved** are settled by a ledger ruling, `contracts.md` or the built code; the rest are still open for the orchestrator:
 
-1. **Snapshot quantisation vs. exact prediction.** Own-slot positions and velocities arrive rounded to 1/100 tile, so a replay from the snapshot is not bit-exact. The plan keeps the local prediction whenever the replay is within 0.02 tiles (Task 9), which keeps it exactly equal to the server's float state in the normal case.
-2. **Move-vector clamp.** "The server clamps the length to 1" only stays exact if client and server clamp the same raw integers with the same function (Assumption 4).
-3. **Dash timers** should be integer ticks in `ChefBody`, as they are in `PlayerSnap` (Assumption 5).
-4. **Inputs before play.** The server accepts inputs only in `playing`; the protocol should say the client starts its step loop on the first snapshot whose tick ≥ `startsAtTick` (Task 13), or acks would not line up.
-5. **No clock-sync message.** `network-protocol.md` §5.5 mentions ping measurements, but there is no ping event; the plan estimates the clock from snapshot arrival times (Task 10).
-6. **Room gone while away.** A user with no slot gets nothing on connect, so the client cannot tell "no room" from "slow". The plan waits 3 s after a reconnect (Task 12). An explicit `room:none` event (or an ack on connect) would remove the guess.
-7. **Delta semantics** of `ItemSnap`/`StationSnap` (replace vs. merge) and the `EnvSnap`, `PlayerMatchStats` and match-summary shapes are not defined (Assumptions 6, 11).
-8. **Targeting angle.** "Within 1.1 units and 60°" doesn't say whether 60° is the whole cone or each side; the plan uses 60° either side and will follow game-core if it differs. Prompts and the exact-dish lookup are display logic that needs the rules table; game-core exporting pure helpers would avoid a second copy (Assumption 13).
-9. **Key bindings JSON** needs two keys per action (WASD and arrows) while the schema comment shows one (Assumption 9).
-10. **Dish names.** The global constraint keeps dish names Vietnamese, but `game-design.md` §6 uses English names ("Fried rice", "Fresh spring rolls", "Ramen", "Curry rice"). The plan uses Cơm chiên, Gỏi cuốn, Mì ramen and Cơm cà ri everywhere, with English subtitles.
-11. **Back to lobby** is host-only in the protocol while §13 lists it for everyone on Results; non-hosts get "Waiting for the host…" and Leave room.
-12. **A player who reloads during the results phase** gets only `room:state`, not `match:end`, so the Results screen has a "You missed the end of this match" state (Task 20).
+1. **Resolved — snapshot quantisation vs. exact prediction.** One threshold of 0.05 tiles (ruling; contracts O-17): within it the local prediction is kept, so it stays equal to the server's float state (Task 9).
+2. **Resolved — move-vector clamp.** Client and server both call game-core `toMoveInput` on the raw integers (contracts §3.4).
+3. **Resolved — dash timers** are integer ticks in `ChefBody` (`dashTicks`, `dashCooldownTicks`), as in `PlayerSnap`.
+4. **Resolved — inputs before play.** Ruling: inputs are sent from the first snapshot whose tick ≥ `startsAtTick` (Task 13).
+5. **Resolved — no clock-sync message.** Ruling: the clock comes from snapshot arrival times (Task 10).
+6. **Resolved — room gone while away.** Ruling: the server sends `room:none` on connect; the 3-second guess is gone (Task 12).
+7. **Resolved — delta semantics** and the `EnvSnap`, `PlayerMatchStats` and history shapes are in `contracts.md` §4 and the shared DTOs (`MatchHistoryEntry`).
+8. **Resolved — targeting angle, prompts and the exact-dish lookup** come from game-core (`promptFor`, `findTarget`, `isExactDish`, `componentOf`); this plan has no copy (Tasks 16, 18).
+9. **Resolved — key bindings JSON** is `Partial<Record<KeyAction, string[]>>` in the shared `SettingsDto`.
+10. **Resolved — dish names.** Ruling: `recipe.<id>` per language (English UI "Fried rice"; Vietnamese UI "Cơm chiên"), no subtitles (Tasks 19, 21, 24).
+11. **Resolved — Back to lobby and Play again** are host-only (ruling); others see "Waiting for the host…" and Leave room (Task 20).
+12. **Resolved — a player who reloads during the results phase** gets `match:end` and `match:saved` again (ruling); the "missed" text is only a timeout fallback (Task 20).
 13. **Order timer colours** are not specified beyond "yellow, then red"; the plan uses the tip tiers (⅔ and ⅓).
 14. **Library facts (verified 2026-12-10):** three r187 removed `PCFSoftShadowMap` and R3F's `shadows` / `shadows="soft"` still requests it, logging a warning every frame, so the canvas uses `shadows="percentage"` with `shadow.radius`; R3F 9.8.2 logs one "THREE.Clock … deprecated" warning on startup with three 0.187, which "no console errors" checks must tolerate. Escape exits fullscreen in browsers before the page sees it, so in fullscreen the first Escape leaves fullscreen and the second opens Settings.
-15. `listLevels()` decides on `NODE_ENV`; in the browser it must not touch `process`, and the web client adds `test-kitchen` itself in test mode (Assumption 12).
+15. **Resolved — `listLevels`** takes `{ includeTest }` and does not read `process`; the web client passes `includeTest: mode === "test"` (Task 14).
