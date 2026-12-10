@@ -1,6 +1,7 @@
 import { hostConsole } from "../host-console";
 import {
   Box3,
+  InstancedMesh,
   Mesh,
   Points,
   Vector3,
@@ -160,111 +161,225 @@ export function expectOnGround(
 /** Tolerance (world units) of expectModelMeta for footprints and anchors. */
 export const META_TOLERANCE = 0.01;
 
+export interface ModelMetaExpectation extends EmptyOption {
+  readonly key: ModelKey;
+  readonly family: ModelFamily;
+  /**
+   * How much smaller than the declared footprint the model may be, for models whose footprint is deliberately the
+   * tile they occupy. Default 0: the measured half-extents must match the declared footprint within META_TOLERANCE.
+   */
+  readonly footprintSlack?: number;
+}
+
+const finite = (point: Vec3): boolean => point.every((v) => Number.isFinite(v));
+
 /**
- * Checks a real (non-blockout) model's metadata: key and family as expected, blockout false, the measured box inside
- * the declared footprint (+ META_TOLERANCE), and the anchors the family needs present and in bounds. An anchor must lie
- * within the footprint in x and z; "top" and "contents" must also lie within the box's height, while "ring" and "fx"
- * may float above the model (y >= 0). Required: station top and ring; cookware and container contents.
+ * Checks a real (non-blockout) model's metadata: key and family as expected, blockout false, the declared footprint
+ * equal to the measured half-extents (within META_TOLERANCE, or up to `footprintSlack` larger), and the anchors the
+ * family needs present, finite and in bounds. Anchors are checked against the measured box: x and z inside it, and
+ * "top" and "contents" also inside its height; "ring" and "fx" may float above the model (y >= the box bottom).
+ *
+ * Required anchors follow the plan's Public API (ModelAnchors): `top` is "where an item placed on this model sits
+ * (stations)", `contents` is the content slots "(cookware, containers)", and `ring` is where a station's progress ring
+ * floats. So stations require top and ring, cookware and containers require contents, and chef, ingredient, item,
+ * dish, tile and env models require none. fx, liquidRadius and so on stay optional everywhere.
+ * With allowEmpty the box checks are skipped; key, family, blockout and anchor finiteness are still checked.
  */
-export function expectModelMeta(
-  object: Object3D,
-  expected: { readonly key: ModelKey; readonly family: ModelFamily } & EmptyOption,
-): void {
+export function expectModelMeta(object: Object3D, expected: ModelMetaExpectation): void {
+  const name = expected.key;
   const meta = getModelMeta(object);
-  expect(meta, `${expected.key}: no model meta`).not.toBeNull();
+  expect(meta, `${name}: no model meta`).not.toBeNull();
   if (meta === null) return;
-  expect(meta.key, "meta.key").toBe(expected.key);
-  expect(meta.family, `${expected.key}: meta.family`).toBe(expected.family);
-  expect(meta.blockout, `${expected.key}: meta.blockout is true, so this is still a blockout`).toBe(
-    false,
-  );
-  const { box } = measure(object);
-  if (box.isEmpty()) {
-    expect(expected.allowEmpty === true, `${expected.key}: empty bounding box`).toBe(true);
-    return;
-  }
-  const [halfX, halfZ] = meta.footprint;
-  expect(
-    Math.max(-box.min.x, box.max.x),
-    `${expected.key}: model is wider than its declared footprint ${halfX}`,
-  ).toBeLessThanOrEqual(halfX + META_TOLERANCE);
-  expect(
-    Math.max(-box.min.z, box.max.z),
-    `${expected.key}: model is deeper than its declared footprint ${halfZ}`,
-  ).toBeLessThanOrEqual(halfZ + META_TOLERANCE);
+  expect(meta.key, `${name}: meta.key`).toBe(expected.key);
+  expect(meta.family, `${name}: meta.family`).toBe(expected.family);
+  expect(meta.blockout, `${name}: meta.blockout is true, so this is still a blockout`).toBe(false);
 
   const { anchors } = meta;
   const needsTop = expected.family === "station";
   const needsRing = expected.family === "station";
   const needsContents = expected.family === "cookware" || expected.family === "container";
-  if (needsTop) expect(anchors.top, `${expected.key}: missing anchors.top`).toBeDefined();
-  if (needsRing) expect(anchors.ring, `${expected.key}: missing anchors.ring`).toBeDefined();
+  if (needsTop) expect(anchors.top, `${name}: missing anchors.top`).toBeDefined();
+  if (needsRing) expect(anchors.ring, `${name}: missing anchors.ring`).toBeDefined();
   if (needsContents) {
-    expect(
-      anchors.contents?.length ?? 0,
-      `${expected.key}: missing anchors.contents`,
-    ).toBeGreaterThan(0);
+    expect(anchors.contents?.length ?? 0, `${name}: missing anchors.contents`).toBeGreaterThan(0);
   }
-  const check = (name: string, point: Vec3, inside: boolean): void => {
+  const named: [string, Vec3, boolean][] = [];
+  if (anchors.top) named.push(["top", anchors.top, true]);
+  anchors.contents?.forEach((point, i) => named.push([`contents[${i}]`, point, true]));
+  if (anchors.ring) named.push(["ring", anchors.ring, false]);
+  if (anchors.fx) named.push(["fx", anchors.fx, false]);
+  for (const [label, point] of named) {
+    expect(finite(point), `${name}: anchor ${label} (${point.join(", ")}) is not finite`).toBe(
+      true,
+    );
+  }
+
+  const { box } = measure(object);
+  if (box.isEmpty()) {
+    expect(expected.allowEmpty === true, `${name}: empty bounding box`).toBe(true);
+    return;
+  }
+  const [halfX, halfZ] = meta.footprint;
+  const slack = expected.footprintSlack ?? 0;
+  const matches = (declared: number, measured: number, axis: string): void => {
+    expect(
+      measured,
+      `${name}: model is bigger than its declared footprint (${axis} half-extent ${measured.toFixed(3)} > ${declared})`,
+    ).toBeLessThanOrEqual(declared + META_TOLERANCE);
+    expect(
+      measured,
+      `${name}: declared footprint is larger than the model (${axis} half-extent ${measured.toFixed(3)} vs declared ${declared}, slack ${slack})`,
+    ).toBeGreaterThanOrEqual(declared - META_TOLERANCE - slack);
+  };
+  matches(halfX, Math.max(-box.min.x, box.max.x), "x");
+  matches(halfZ, Math.max(-box.min.z, box.max.z), "z");
+
+  for (const [label, point, inside] of named) {
     const [x, y, z] = point;
     const ok =
-      Math.abs(x) <= halfX + META_TOLERANCE &&
-      Math.abs(z) <= halfZ + META_TOLERANCE &&
+      x >= box.min.x - META_TOLERANCE &&
+      x <= box.max.x + META_TOLERANCE &&
+      z >= box.min.z - META_TOLERANCE &&
+      z <= box.max.z + META_TOLERANCE &&
       (inside
         ? y >= box.min.y - META_TOLERANCE && y <= box.max.y + META_TOLERANCE
-        : y >= -META_TOLERANCE);
+        : y >= box.min.y - META_TOLERANCE);
     expect(
       ok,
-      `${expected.key}: anchor ${name} (${point.join(", ")}) is outside the model's bounds`,
+      `${name}: anchor ${label} (${point.join(", ")}) is outside the model's measured bounds (${describeBox(box)})`,
     ).toBe(true);
-  };
-  if (anchors.top) check("top", anchors.top, true);
-  anchors.contents?.forEach((point, i) => check(`contents[${i}]`, point, true));
-  if (anchors.ring) check("ring", anchors.ring, false);
-  if (anchors.fx) check("fx", anchors.fx, false);
+  }
 }
 
-function meshesInOrder(root: Object3D): (Mesh | Points)[] {
-  const found: (Mesh | Points)[] = [];
-  root.traverse((o) => {
-    if (o instanceof Mesh || o instanceof Points) found.push(o);
-  });
-  return found;
+type Tree = Object3D[];
+
+function treeOf(root: Object3D): Tree {
+  const nodes: Object3D[] = [];
+  root.traverse((o) => nodes.push(o));
+  return nodes;
 }
 
-/** The same key built in two fresh kits gives identical geometry (attribute arrays and index) and metadata. */
-export function expectDeterministic(key: ModelKey, variant?: ModelVariant): void {
-  const build = (): { meshes: (Mesh | Points)[]; meta: string; kit: RendererKit } => {
-    const kit = createRendererKit();
-    const object = kit.registry.createSync(key, variant);
-    return { meshes: meshesInOrder(object), meta: JSON.stringify(getModelMeta(object)), kit };
-  };
-  const a = build();
-  const b = build();
-  try {
-    expect(b.meta, `${key}: metadata differs between two builds`).toBe(a.meta);
-    expect(b.meshes.length, `${key}: mesh count differs between two builds`).toBe(a.meshes.length);
-    a.meshes.forEach((meshA, i) => {
-      const geoA = meshA.geometry;
-      const geoB = (b.meshes[i] as Mesh | Points).geometry;
-      expect(Object.keys(geoB.attributes), `${key}: attribute names differ`).toEqual(
-        Object.keys(geoA.attributes),
+function sameNumbers(a: ArrayLike<number>, b: ArrayLike<number>, tolerance: number): number {
+  if (a.length !== b.length) return Math.min(a.length, b.length);
+  for (let i = 0; i < a.length; i += 1) {
+    if (Math.abs((a[i] as number) - (b[i] as number)) > tolerance) return i;
+  }
+  return -1;
+}
+
+const MATERIAL_PROPS = [
+  "color",
+  "emissive",
+  "roughness",
+  "metalness",
+  "opacity",
+  "transparent",
+  "side",
+  "vertexColors",
+] as const;
+
+function materialLook(material: Material): Record<string, unknown> {
+  const record = material as unknown as Record<string, unknown>;
+  const look: Record<string, unknown> = { type: material.type };
+  for (const prop of MATERIAL_PROPS) {
+    const value = record[prop];
+    look[prop] =
+      typeof value === "object" && value !== null && "getHex" in value
+        ? (value as { getHex(): number }).getHex()
+        : value;
+  }
+  return look;
+}
+
+/**
+ * Two built objects are the same model: the same tree (names, types, visibility, transforms within 1e-9, metadata),
+ * and for every mesh the same geometry (attributes, index, draw groups), materials (type, colour, emissive, roughness,
+ * metalness, opacity, transparency, side, vertex colours) and, for instanced meshes, count and instance matrices.
+ * The failure message names what differs.
+ */
+export function expectSameModel(a: Object3D, b: Object3D): void {
+  const nodesA = treeOf(a);
+  const nodesB = treeOf(b);
+  expect(nodesB.length, "node count differs").toBe(nodesA.length);
+  nodesA.forEach((nodeA, i) => {
+    const nodeB = nodesB[i] as Object3D;
+    const at = `node ${i} ("${nodeA.name}")`;
+    expect(nodeB.type, `${at}: type differs`).toBe(nodeA.type);
+    expect(nodeB.name, `${at}: name differs`).toBe(nodeA.name);
+    expect(nodeB.visible, `${at}: visibility differs`).toBe(nodeA.visible);
+    expect(
+      sameNumbers(nodeA.position.toArray(), nodeB.position.toArray(), 1e-9),
+      `${at}: position differs`,
+    ).toBe(-1);
+    expect(
+      sameNumbers(
+        [nodeA.rotation.x, nodeA.rotation.y, nodeA.rotation.z],
+        [nodeB.rotation.x, nodeB.rotation.y, nodeB.rotation.z],
+        1e-9,
+      ),
+      `${at}: rotation differs`,
+    ).toBe(-1);
+    expect(
+      sameNumbers(nodeA.scale.toArray(), nodeB.scale.toArray(), 1e-9),
+      `${at}: scale differs`,
+    ).toBe(-1);
+    expect(JSON.stringify(nodeB.userData), `${at}: metadata (userData) differs`).toBe(
+      JSON.stringify(nodeA.userData),
+    );
+    if (!(nodeA instanceof Mesh || nodeA instanceof Points)) return;
+    const meshB = nodeB as Mesh | Points;
+    const geoA = nodeA.geometry;
+    const geoB = meshB.geometry;
+    expect(Object.keys(geoB.attributes), `${at}: geometry attribute names differ`).toEqual(
+      Object.keys(geoA.attributes),
+    );
+    for (const attribute of Object.keys(geoA.attributes)) {
+      const differsAt = sameNumbers(
+        geoA.getAttribute(attribute).array,
+        geoB.getAttribute(attribute).array,
+        0,
       );
-      for (const name of Object.keys(geoA.attributes)) {
-        const arrayA = Array.from(geoA.getAttribute(name).array);
-        const arrayB = Array.from(geoB.getAttribute(name).array);
-        expect(arrayB, `${key}: geometry attribute "${name}" differs between two builds`).toEqual(
-          arrayA,
-        );
-      }
       expect(
-        Array.from(geoB.index?.array ?? []),
-        `${key}: geometry index differs between two builds`,
-      ).toEqual(Array.from(geoA.index?.array ?? []));
+        differsAt,
+        `${at}: geometry attribute "${attribute}" differs at element ${differsAt}`,
+      ).toBe(-1);
+    }
+    const indexAt = sameNumbers(geoA.index?.array ?? [], geoB.index?.array ?? [], 0);
+    expect(indexAt, `${at}: geometry index differs at element ${indexAt}`).toBe(-1);
+    expect(JSON.stringify(geoB.groups), `${at}: geometry draw groups differ`).toBe(
+      JSON.stringify(geoA.groups),
+    );
+    const materialsA = materialsOf(nodeA);
+    const materialsB = materialsOf(meshB);
+    expect(materialsB.length, `${at}: material count differs`).toBe(materialsA.length);
+    materialsA.forEach((material, m) => {
+      expect(
+        JSON.stringify(materialLook(materialsB[m] as Material)),
+        `${at}: material ${m} look differs`,
+      ).toBe(JSON.stringify(materialLook(material)));
     });
+    if (nodeA instanceof InstancedMesh) {
+      const instancedB = meshB as InstancedMesh;
+      expect(instancedB.count, `${at}: instance count differs`).toBe(nodeA.count);
+      const matricesAt = sameNumbers(
+        nodeA.instanceMatrix.array,
+        instancedB.instanceMatrix.array,
+        1e-9,
+      );
+      expect(matricesAt, `${at}: instance matrices differ at element ${matricesAt}`).toBe(-1);
+    }
+  });
+}
+
+/** The same key built in two fresh kits gives the same model (see expectSameModel). */
+export function expectDeterministic(key: ModelKey, variant?: ModelVariant): void {
+  const kitA = createRendererKit();
+  const kitB = createRendererKit();
+  try {
+    expectSameModel(kitA.registry.createSync(key, variant), kitB.registry.createSync(key, variant));
   } finally {
-    a.kit.dispose();
-    b.kit.dispose();
+    kitA.dispose();
+    kitB.dispose();
   }
 }
 

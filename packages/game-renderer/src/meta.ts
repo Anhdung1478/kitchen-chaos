@@ -23,6 +23,11 @@ export type ContentLayer = "liquid" | "base" | "topping";
 
 export interface ModelMeta {
   readonly key: ModelKey;
+  /**
+   * The family of the key. A key with no look at all, and a key that does not even parse, yields an empty invisible
+   * placeholder with `blockout: true` and `family: "env"` (the "env" family may be empty): check `blockout` and the
+   * key, not the family alone, to tell it from a real environment model.
+   */
   readonly family: ModelFamily;
   readonly blockout: boolean;
   readonly anchors: ModelAnchors;

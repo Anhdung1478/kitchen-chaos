@@ -79,6 +79,8 @@ export interface ModelRegistry {
    * Materials and geometry are shared between all instances of a key: callers must never mutate or dispose them.
    * Per-instance state lives in child meshes' visibility and transforms (dynamic parts), never in shared resources.
    * Throws after the kit is disposed.
+   * A key with no look never throws when the registry has a blockout. A well-formed key gets a blockout model. A key
+   * that does not parse gets an empty placeholder with `blockout: true` and `family: "env"`.
    *
    * Synchronous when the factory is synchronous or the template is preloaded; otherwise a Promise.
    * A key with no look never throws when the registry has a blockout: it gets the blockout (and a dev warning).

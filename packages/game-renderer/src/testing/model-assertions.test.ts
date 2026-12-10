@@ -1,5 +1,13 @@
 import { hostConsole } from "../host-console";
-import { BoxGeometry, Group, Mesh, type Object3D } from "three";
+import {
+  BoxGeometry,
+  Group,
+  InstancedMesh,
+  Matrix4,
+  Mesh,
+  type MeshStandardMaterial,
+  type Object3D,
+} from "three";
 import { describe, expect, it } from "vitest";
 import {
   burntModel,
@@ -17,6 +25,7 @@ import {
   expectDeterministic,
   expectDistinctLooks,
   expectModelMeta,
+  expectSameModel,
   expectFitsFootprint,
   expectIngredientFamily,
   expectNoNewResources,
@@ -159,7 +168,7 @@ describe("strict helpers", () => {
 
 describe("expectModelMeta", () => {
   const kit = createRendererKit();
-  const station = (patch: Partial<ModelMeta> = {}, width = 0.9): Mesh => {
+  const station = (patch: Partial<ModelMeta> = {}, width = 1): Mesh => {
     const mesh = box(kit, width);
     mesh.position.y = 0.1;
     setModelMeta(mesh, {
@@ -187,9 +196,14 @@ describe("expectModelMeta", () => {
       /meta\.family/,
     );
     expect(() => expectModelMeta(station({ blockout: true }), expected)).toThrow(/blockout/);
-    expect(() => expectModelMeta(station({}, 1.4), expected)).toThrow(/declared footprint/);
+    expect(() => expectModelMeta(station({}, 1.4), expected)).toThrow(
+      /bigger than its declared footprint/,
+    );
     expect(() => expectModelMeta(station({ anchors: { ring: [0, 1, 0] } }), expected)).toThrow(
       /missing anchors\.top/,
+    );
+    expect(() => expectModelMeta(station({ anchors: { top: [0, 0.2, 0] } }), expected)).toThrow(
+      /missing anchors\.ring/,
     );
     expect(() =>
       expectModelMeta(station({ anchors: { top: [0, 5, 0], ring: [0, 1, 0] } }), expected),
@@ -197,7 +211,156 @@ describe("expectModelMeta", () => {
     expect(() =>
       expectModelMeta(station({ anchors: { top: [0, 0.2, 0], ring: [3, 1, 0] } }), expected),
     ).toThrow(/anchor ring/);
+    expect(() =>
+      expectModelMeta(
+        station({ anchors: { top: [Number.NaN, 0.2, 0], ring: [0, 1, 0] } }),
+        expected,
+      ),
+    ).toThrow(/not finite/);
   });
+
+  it("rejects a tiny model that declares a large footprint, unless slack is given", () => {
+    const tiny = station({}, 0.4);
+    expect(() => expectModelMeta(tiny, expected)).toThrow(
+      /declared footprint is larger than the model/,
+    );
+    expect(() => expectModelMeta(tiny, { ...expected, footprintSlack: 0.4 })).not.toThrow();
+  });
+
+  it("checks anchors against the measured box, not the declared footprint", () => {
+    const tiny = station({ anchors: { top: [0.4, 0.2, 0], ring: [0, 1, 0] } }, 0.4);
+    expect(() => expectModelMeta(tiny, { ...expected, footprintSlack: 0.4 })).toThrow(/anchor top/);
+  });
+
+  it("requires contents on cookware and containers", () => {
+    const pot = station({ key: "cookware:pot", family: "cookware", anchors: {} });
+    expect(() => expectModelMeta(pot, { key: "cookware:pot", family: "cookware" })).toThrow(
+      /missing anchors\.contents/,
+    );
+  });
+
+  it("still checks key, family and anchors on an allowed-empty model, and rejects the unparsable-key placeholder", () => {
+    const k = createRendererKit();
+    const spy = captureConsole();
+    try {
+      const placeholder = k.registry.createSync("what:ever");
+      expect(() =>
+        expectModelMeta(placeholder, { key: "what:ever", family: "env", allowEmpty: true }),
+      ).toThrow(/blockout/);
+    } finally {
+      spy.restore();
+      k.dispose();
+    }
+    const empty = new Group();
+    setModelMeta(empty, {
+      key: "env:test-kitchen",
+      family: "env",
+      blockout: false,
+      anchors: { fx: [Number.POSITIVE_INFINITY, 0, 0] },
+      footprint: [0, 0],
+    });
+    expect(() =>
+      expectModelMeta(empty, { key: "env:test-kitchen", family: "env", allowEmpty: true }),
+    ).toThrow(/not finite/);
+    expect(() => expectModelMeta(empty, { key: "env:test-kitchen", family: "env" })).toThrow();
+    expect(() =>
+      expectModelMeta(empty, { key: "env:other", family: "env", allowEmpty: true }),
+    ).toThrow(/meta\.key/);
+    k.dispose();
+  });
+});
+
+describe("expectSameModel", () => {
+  const kit = createRendererKit();
+  type Tweak = (root: Group, mesh: Mesh, instanced: InstancedMesh) => void;
+  function make(tweak?: Tweak): Group {
+    const root = new Group();
+    const mesh = new Mesh(
+      kit.geometries.get("same:a", () => new BoxGeometry(1, 1, 1)).clone(),
+      kit.materials.matte.clone(),
+    );
+    mesh.name = "body";
+    const instanced = new InstancedMesh(mesh.geometry, mesh.material, 2);
+    instanced.setMatrixAt(1, new Matrix4().makeTranslation(1, 0, 0));
+    root.add(mesh, instanced);
+    setModelMeta(root, {
+      key: "station:sink",
+      family: "station",
+      blockout: false,
+      anchors: {},
+      footprint: [0.5, 0.5],
+    });
+    tweak?.(root, mesh, instanced);
+    return root;
+  }
+
+  it("passes for identical models", () => {
+    expect(() => expectSameModel(make(), make())).not.toThrow();
+  });
+
+  const cases: [string, Tweak, RegExp][] = [
+    [
+      "a vertex",
+      (_r, m) => {
+        m.geometry.getAttribute("position").setX(3, 9);
+      },
+      /attribute "position" differs at element/,
+    ],
+    [
+      "the index",
+      (_r, m) => {
+        m.geometry.setIndex([0, 1, 2]);
+      },
+      /geometry index differs/,
+    ],
+    [
+      "a child's position",
+      (_r, m) => {
+        m.position.x = 0.5;
+      },
+      /position differs/,
+    ],
+    [
+      "a material colour",
+      (_r, m) => {
+        (m.material as MeshStandardMaterial).color.setHex(0x123456);
+      },
+      /material 0 look differs/,
+    ],
+    [
+      "visibility",
+      (_r, m) => {
+        m.visible = false;
+      },
+      /visibility differs/,
+    ],
+    [
+      "a metadata field",
+      (r) => {
+        r.userData["kc"].footprint = [0.4, 0.4];
+      },
+      /metadata \(userData\) differs/,
+    ],
+    [
+      "an instance matrix",
+      (_r, _m, i) => {
+        i.setMatrixAt(1, new Matrix4().makeTranslation(2, 0, 0));
+      },
+      /instance matrices differ/,
+    ],
+    [
+      "a node count",
+      (r) => {
+        r.add(new Group());
+      },
+      /node count differs/,
+    ],
+  ];
+  for (const [name, tweak, message] of cases) {
+    it(`names a difference in ${name}`, () => {
+      expect(() => expectSameModel(make(), make(tweak))).toThrow(message);
+    });
+  }
 });
 
 describe("expectDeterministic", () => {
