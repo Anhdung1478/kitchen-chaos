@@ -1,9 +1,9 @@
 import { Color } from "three";
-import { type PartSpec } from "../../geometry";
+import type { PartSpec } from "../../geometry";
 import { FOOD } from "../../style/palette";
 import type { LookBuild } from "../common";
 import { centred } from "../helpers";
-import { noodleNest } from "./noodle-nest";
+import { noodleNest, noodleNestPoints, type NoodleNestOptions } from "./noodle-nest";
 
 const C = FOOD["rice-noodles"];
 
@@ -47,8 +47,39 @@ export function noodleBundle(): LookBuild {
   return { parts: centred(parts), material: "matte", layer: "topping", pieces: 1 };
 }
 
-/** Cooked rice noodles: a low, glossy, pale nest. */
+/**
+ * The cooked nest: four thick strands (0.014) piled loosely into a ring with a hole in the middle, standing taller than
+ * a plain mound. The brief's six thin strands at 0.012 were a scribble at game size.
+ */
+export const RICE_NEST: NoodleNestOptions = {
+  color: C.cooked,
+  radius: 0.105,
+  tube: 0.014,
+  waves: 5,
+  seed: 41,
+  strands: 4,
+  inner: 0.8,
+  rise: 2,
+};
+
+/** Cooked rice noodles: a pale ring nest with two green herb flecks on the top strand. */
 export function riceNoodleNest(): LookBuild {
-  const parts = noodleNest({ color: C.cooked, radius: 0.15, tube: 0.012, waves: 5, seed: 41 });
+  const parts: PartSpec[] = noodleNest(RICE_NEST);
+  const top = noodleNestPoints(RICE_NEST).at(-1) ?? [];
+  // The flecks sit on the highest points of the top strand.
+  const highest = [...top].sort((a, b) => b[1] - a[1]);
+  const first = highest[0];
+  const second = highest.find(
+    (p) => first !== undefined && Math.hypot(p[0] - first[0], p[2] - first[2]) > 0.1,
+  );
+  for (const point of [first, second]) {
+    if (point === undefined) continue;
+    parts.push({
+      shape: { kind: "icosahedron", radius: 0.013, detail: 0 },
+      color: FOOD.herbs.fleck,
+      position: [point[0], point[1] + 0.012, point[2]],
+      scale: [1, 0.6, 1],
+    });
+  }
   return { parts: centred(parts), material: "glossy", layer: "base", pieces: 1 };
 }

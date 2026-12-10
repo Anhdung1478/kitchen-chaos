@@ -1,20 +1,34 @@
 import type { BufferGeometry } from "three";
-import { buildShape, createPrng, deform, type PartSpec } from "../../geometry";
+import { buildShape, createPrng, deform, type GeometryCache, type PartSpec } from "../../geometry";
 import { FOOD } from "../../style/palette";
 import type { LookBuild } from "../common";
-import { centred } from "../helpers";
+import { centred, placeGroup } from "../helpers";
 
 const C = FOOD.rice;
+const rad = (deg: number): number => (deg * Math.PI) / 180;
 
-/** The brief's sack profile (radius, height). */
-const SACK = [
+/**
+ * The sack's body (radius, height): a plump belly, a pinched neck at 0.3 to 0.32 and a flared, folded-back top. The
+ * brief's plain jar profile read as a clay jar, so the neck and the flare are new.
+ */
+const SACK_PROFILE = [
   [0, 0],
-  [0.15, 0.01],
-  [0.175, 0.08],
+  [0.12, 0.004],
+  [0.155, 0.04],
+  [0.17, 0.12],
   [0.16, 0.2],
-  [0.12, 0.26],
-  [0.13, 0.29],
+  [0.125, 0.26],
+  [0.07, 0.292],
+  [0.045, 0.312],
+  [0.045, 0.328],
+  [0.075, 0.35],
+  [0.115, 0.372],
 ] as const;
+/** The profile is squeezed to 0.96 of its height so that, leaning, the sack stays under the 0.4 ingredient height cap. */
+const SQUEEZE = 0.96;
+const SACK = SACK_PROFILE.map(([r, y]) => [r, y * SQUEEZE] as const);
+const NECK_Y = 0.31 * SQUEEZE;
+const RIM_Y = 0.372 * SQUEEZE;
 
 /**
  * Moves every vertex of a sphere piece along its radius by a random amount in [-amount, amount] and squashes it in y.
@@ -41,57 +55,137 @@ function lumpy(
   });
 }
 
-/** A tall sack (a lathe, a rolled rim, a red tie band) with a grain mound filling the open top. Height about 0.33. */
-export function riceSack(): LookBuild {
-  const mound = lumpy(
-    buildShape({
-      kind: "sphere",
-      radius: 0.12,
-      widthSegments: 16,
-      heightSegments: 6,
-      thetaLength: Math.PI / 2,
-    }),
-    31,
-    0.006,
-    0.35,
+/** The sack's body, soft and lumpy: the belly (below the neck) swells and sags in three slow waves. */
+function sackBody(): BufferGeometry {
+  return deform(
+    buildShape({ kind: "lathe", points: SACK, segments: 20 }),
+    ([x, y, z]): [number, number, number] => {
+      const belly = Math.max(0, 1 - y / 0.26);
+      const k = 1 + 0.05 * belly * Math.sin(3 * Math.atan2(z, x) + 14 * y);
+      return [x * k, y, z * k];
+    },
   );
-  const parts: PartSpec[] = [
-    { shape: { kind: "lathe", points: SACK, segments: 20 }, color: C.raw },
-    {
-      shape: { kind: "torus", radius: 0.125, tube: 0.02, radialSegments: 6, tubularSegments: 20 },
-      color: C.rim,
-      position: [0, 0.28, 0],
-      rotation: [Math.PI / 2, 0, 0],
-    },
-    {
-      shape: { kind: "torus", radius: 0.155, tube: 0.015, radialSegments: 5, tubularSegments: 20 },
-      color: C.band,
-      position: [0, 0.2, 0],
-      rotation: [Math.PI / 2, 0, 0],
-    },
-    { shape: { kind: "geometry", geometry: mound }, color: C.grain, position: [0, 0.285, 0] },
-  ];
-  return { parts: centred(parts), material: "matte", layer: "topping", pieces: 1 };
 }
 
-/** Cooked rice: a low glossy dome (upper half of a 0.17 sphere squashed to 0.65), which is what the base layer shows. */
-export function riceMound(): LookBuild {
-  const dome = lumpy(
+/** The rolled rim of the mouth, a torus whose height and radius ripple six times round, like gathered cloth. */
+function ruffledRim(): BufferGeometry {
+  return deform(
     buildShape({
-      kind: "sphere",
-      radius: 0.17,
-      widthSegments: 20,
-      heightSegments: 8,
-      thetaLength: Math.PI / 2,
+      kind: "torus",
+      radius: 0.115,
+      tube: 0.02,
+      radialSegments: 6,
+      tubularSegments: 36,
     }),
-    32,
-    0.008,
-    0.65,
+    ([x, y, z]): [number, number, number] => {
+      // The torus lies in the xy plane; the ripple depends on the angle round its axis (z).
+      const angle = Math.atan2(y, x);
+      const k = 1 + 0.1 * Math.sin(6 * angle);
+      return [x * k, y * k, z + 0.012 * Math.sin(6 * angle + 1)];
+    },
   );
+}
+
+/**
+ * A sack: a lumpy body with a pinched neck tied with a red band, a flared folded top with a rolled rim, grain showing
+ * in the mouth, leaning 4 degrees. Height about 0.395, which is what sets it apart from the egg.
+ */
+export function riceSack(geometries: GeometryCache): LookBuild {
+  const body = geometries.get("pantry:rice-sack-body", sackBody);
+  const grain = geometries.get("pantry:rice-sack-grain", () =>
+    lumpy(
+      buildShape({
+        kind: "sphere",
+        radius: 0.1,
+        widthSegments: 14,
+        heightSegments: 5,
+        thetaLength: Math.PI / 2,
+      }),
+      31,
+      0.005,
+      0.25,
+    ),
+  );
+  const rim = geometries.get("pantry:rice-sack-rim", ruffledRim);
+  const parts: PartSpec[] = [
+    { shape: { kind: "geometry", geometry: body }, color: C.raw },
+    {
+      shape: { kind: "geometry", geometry: rim },
+      color: C.rim,
+      position: [0, RIM_Y, 0],
+      rotation: [Math.PI / 2, 0, 0],
+    },
+    {
+      shape: { kind: "torus", radius: 0.075, tube: 0.014, radialSegments: 5, tubularSegments: 16 },
+      color: C.band,
+      position: [0, NECK_Y, 0],
+      rotation: [Math.PI / 2, 0, 0],
+    },
+    {
+      shape: { kind: "geometry", geometry: grain },
+      color: C.grain,
+      position: [0, 0.368 * SQUEEZE, 0],
+    },
+  ];
   return {
-    parts: centred([{ shape: { kind: "geometry", geometry: dome }, color: C.cooked }]),
-    material: "glossy",
-    layer: "base",
+    parts: centred(placeGroup(parts, [0, 0, rad(4)])),
+    material: "matte",
+    layer: "topping",
     pieces: 1,
   };
+}
+
+const MOUND_RADIUS = 0.145;
+const MOUND_SQUASH = 0.5;
+/** Three grain clumps on the crest: [x, z, radius]. */
+const CLUMPS = [
+  [0.035, 0.0, 0.034],
+  [-0.025, 0.04, 0.03],
+  [-0.03, -0.04, 0.028],
+] as const;
+/** Two herb flecks on the shoulder: [x, z]. */
+const FLECKS = [
+  [0.085, 0.05],
+  [-0.09, -0.02],
+] as const;
+
+/**
+ * Cooked rice: a flat glossy mound (upper half of a 0.145 sphere squashed to 0.5) with three clumps of grain on the
+ * crest and two green herb flecks, so that it is not just a white dome like the boiled egg.
+ */
+export function riceMound(geometries: GeometryCache): LookBuild {
+  const dome = geometries.get("pantry:rice-mound", () =>
+    lumpy(
+      buildShape({
+        kind: "sphere",
+        radius: MOUND_RADIUS,
+        widthSegments: 20,
+        heightSegments: 8,
+        thetaLength: Math.PI / 2,
+      }),
+      32,
+      0.006,
+      MOUND_SQUASH,
+    ),
+  );
+  const surface = (x: number, z: number): number =>
+    MOUND_RADIUS * MOUND_SQUASH * Math.sqrt(Math.max(0, 1 - (x * x + z * z) / MOUND_RADIUS ** 2));
+  const parts: PartSpec[] = [{ shape: { kind: "geometry", geometry: dome }, color: C.cooked }];
+  for (const [x, z, radius] of CLUMPS) {
+    parts.push({
+      shape: { kind: "sphere", radius, widthSegments: 8, heightSegments: 6 },
+      color: C.cooked,
+      position: [x, surface(x, z) + 0.004, z],
+      scale: [1, 0.75, 1],
+    });
+  }
+  for (const [x, z] of FLECKS) {
+    parts.push({
+      shape: { kind: "icosahedron", radius: 0.014, detail: 0 },
+      color: FOOD.herbs.fleck,
+      position: [x, surface(x, z) + 0.002, z],
+      scale: [1, 0.6, 1],
+    });
+  }
+  return { parts: centred(parts), material: "glossy", layer: "base", pieces: 1 };
 }

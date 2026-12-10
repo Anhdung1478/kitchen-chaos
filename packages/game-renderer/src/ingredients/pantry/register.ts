@@ -11,14 +11,15 @@ import { noodleBrick, wheatNoodleNest } from "./wheat-noodles";
 /** Registers every look of bread, rice, rice-noodles, wheat-noodles, rice-paper and curry-block (blockouts replaced). */
 export function registerPantry(registry: ModelRegistry): void {
   registerIngredient(registry, "bread", {
-    raw: (ctx) => ingredientModel(ctx, "bread", "raw", () => baguette(false)),
-    cooked: (ctx) => ingredientModel(ctx, "bread", "cooked", () => baguette(true)),
-    burnt: (ctx) => burntModel(ctx, "bread", () => baguette(true)),
+    raw: (ctx) => ingredientModel(ctx, "bread", "raw", () => baguette(false, ctx.kit.geometries)),
+    cooked: (ctx) =>
+      ingredientModel(ctx, "bread", "cooked", () => baguette(true, ctx.kit.geometries)),
+    burnt: (ctx) => burntModel(ctx, "bread", () => baguette(true, ctx.kit.geometries)),
   });
   registerIngredient(registry, "rice", {
-    raw: (ctx) => ingredientModel(ctx, "rice", "raw", riceSack),
-    cooked: (ctx) => ingredientModel(ctx, "rice", "cooked", riceMound),
-    burnt: (ctx) => burntModel(ctx, "rice", riceMound),
+    raw: (ctx) => ingredientModel(ctx, "rice", "raw", () => riceSack(ctx.kit.geometries)),
+    cooked: (ctx) => ingredientModel(ctx, "rice", "cooked", () => riceMound(ctx.kit.geometries)),
+    burnt: (ctx) => burntModel(ctx, "rice", () => riceMound(ctx.kit.geometries)),
   });
   registerIngredient(registry, "rice-noodles", {
     raw: (ctx) => ingredientModel(ctx, "rice-noodles", "raw", noodleBundle),

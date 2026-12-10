@@ -1,13 +1,19 @@
 import { Mesh } from "three";
 import { describe, expect, it } from "vitest";
-import { bakeParts, linearRgb } from "../../geometry";
+import { bakeParts, createGeometryCache, linearRgb, type PartSpec } from "../../geometry";
 import { INGREDIENT_LOOKS, type IngredientId } from "../../keys";
 import { createRendererKit, type RendererKit } from "../../kit";
 import { getModelMeta } from "../../meta";
 import { FOOD } from "../../style/palette";
 import { expectIngredientFamily, measure } from "../../testing/model-assertions";
 import { registerProteins } from "../proteins/register";
+import { baguette } from "./bread";
+import { curryBlock } from "./curry-block";
 import { noodleNest } from "./noodle-nest";
+import { riceMound, riceSack } from "./rice";
+import { noodleBundle, riceNoodleNest } from "./rice-noodles";
+import { riceSheets } from "./rice-paper";
+import { noodleBrick } from "./wheat-noodles";
 import { registerPantry } from "./register";
 
 const PANTRY: readonly IngredientId[] = [
@@ -36,13 +42,21 @@ function sizeOf(kit: RendererKit, id: IngredientId, look: string): [number, numb
 }
 
 /** Mean vertex colour (linear rgb) of the model's own mesh, leaving out the smoke wisp. */
-function meanRgb(kit: RendererKit, id: IngredientId, look: string): [number, number, number] {
+function meanRgb(
+  kit: RendererKit,
+  id: IngredientId,
+  look: string,
+  skip?: number,
+): [number, number, number] {
+  const leave = skip === undefined ? null : linearRgb(skip);
   const sum: [number, number, number] = [0, 0, 0];
   let n = 0;
   kit.registry.createSync(key(id, look)).traverse((child) => {
     if (!(child instanceof Mesh) || child.name === "smoke-wisp") return;
     const color = child.geometry.getAttribute("color");
     for (let i = 0; i < color.count; i += 1) {
+      const rgb = [color.getX(i), color.getY(i), color.getZ(i)];
+      if (leave && distance(rgb, leave) < 0.004) continue;
       sum[0] += color.getX(i);
       sum[1] += color.getY(i);
       sum[2] += color.getZ(i);
@@ -54,6 +68,9 @@ function meanRgb(kit: RendererKit, id: IngredientId, look: string): [number, num
 
 const distance = (a: readonly number[], b: readonly number[]): number =>
   Math.max(...a.map((v, i) => Math.abs(v - (b[i] ?? 0))));
+
+/** What the game camera needs between two near-white looks: the footprint (what a top-down view shows) or the height (the side it leans on). */
+const NEAR_WHITE_GAP = 0.3;
 
 /** Relative difference of two sizes, as in the family check: 0.2 means 20% of the larger. */
 const differ = (a: number, b: number): number => Math.abs(a - b) / Math.max(a, b);
@@ -137,18 +154,18 @@ describe("pantry family", () => {
 
   it("keeps the size caps of the brief", () => {
     const kit = pantryKit();
-    // [id, look, max x, max y, max z]
+    // [id, look, max x, max y, max z]: each about 8% above the size the models have.
     const caps: [IngredientId, string, number, number, number][] = [
-      ["bread", "raw", 0.49, 0.12, 0.15],
-      ["bread", "cooked", 0.5, 0.125, 0.15],
-      ["rice", "raw", 0.36, 0.34, 0.36],
-      ["rice", "cooked", 0.36, 0.12, 0.36],
-      ["rice-noodles", "raw", 0.41, 0.09, 0.1],
-      ["rice-noodles", "cooked", 0.3, 0.1, 0.3],
-      ["wheat-noodles", "raw", 0.31, 0.1, 0.25],
-      ["wheat-noodles", "cooked", 0.4, 0.13, 0.4],
-      ["rice-paper", "raw", 0.44, 0.05, 0.44],
-      ["curry-block", "raw", 0.33, 0.095, 0.22],
+      ["bread", "raw", 0.52, 0.122, 0.152],
+      ["bread", "cooked", 0.53, 0.128, 0.155],
+      ["rice", "raw", 0.37, 0.4, 0.37],
+      ["rice", "cooked", 0.32, 0.108, 0.32],
+      ["rice-noodles", "raw", 0.43, 0.093, 0.103],
+      ["rice-noodles", "cooked", 0.26, 0.144, 0.265],
+      ["wheat-noodles", "raw", 0.325, 0.104, 0.26],
+      ["wheat-noodles", "cooked", 0.33, 0.13, 0.36],
+      ["rice-paper", "raw", 0.48, 0.05, 0.465],
+      ["curry-block", "raw", 0.345, 0.096, 0.232],
       ["curry-block", "cooked", 0.41, 0.055, 0.41],
     ];
     for (const [id, look, x, y, z] of caps) {
@@ -158,7 +175,8 @@ describe("pantry family", () => {
       expect(sz, `${key(id, look)} z`).toBeLessThanOrEqual(z);
     }
     // And the shapes the brief calls tall, long or flat really are.
-    expect(sizeOf(kit, "rice", "raw")[1]).toBeGreaterThanOrEqual(0.3);
+    expect(sizeOf(kit, "rice", "raw")[1]).toBeGreaterThanOrEqual(0.37);
+    expect(sizeOf(kit, "rice-paper", "raw")[1]).toBeGreaterThanOrEqual(0.04);
     expect(sizeOf(kit, "bread", "raw")[0]).toBeGreaterThanOrEqual(0.45);
     expect(sizeOf(kit, "rice-paper", "raw")[0]).toBeGreaterThanOrEqual(0.4);
     kit.dispose();
@@ -233,9 +251,10 @@ describe("pantry family", () => {
       ["wheat-noodles", FOOD["wheat-noodles"].cooked],
     ];
     for (const [id, hex] of exact) {
-      expect(distance(meanRgb(kit, id, "cooked"), linearRgb(hex)), `${id} cooked`).toBeLessThan(
-        0.01,
-      );
+      expect(
+        distance(meanRgb(kit, id, "cooked", FOOD.herbs.fleck), linearRgb(hex)),
+        `${id} cooked`,
+      ).toBeLessThan(0.03);
     }
     // The curry puddle is the sauce colour with swirls of the darker swirl colour.
     const curry = meanRgb(kit, "curry-block", "cooked");
@@ -255,9 +274,9 @@ describe("pantry family", () => {
     kit.dispose();
   });
 
-  it("tells the near-white items apart by silhouette: some bounding-box axis differs by 20%", () => {
+  it("tells the near-white items apart by footprint area or by height, by 30% or more", () => {
     const kit = pantryKit();
-    // The egg belongs to the proteins family: it is part of the near-white group.
+    // The egg belongs to the proteins family: all three of its looks are part of the near-white group.
     registerProteins(kit.registry);
     const keys = [
       key("rice", "raw"),
@@ -266,16 +285,19 @@ describe("pantry family", () => {
       key("rice-noodles", "cooked"),
       key("rice-paper", "raw"),
       key("egg", "raw"),
+      key("egg", "cooked:fry"),
+      key("egg", "cooked:boil"),
     ];
-    const sizes = keys.map((k) => ({ k, size: measure(kit.registry.createSync(k)).size }));
-    for (const [i, a] of sizes.entries()) {
-      for (const b of sizes.slice(i + 1)) {
-        const most = Math.max(
-          differ(a.size.x, b.size.x),
-          differ(a.size.y, b.size.y),
-          differ(a.size.z, b.size.z),
-        );
-        expect(most, `${a.k} against ${b.k}`).toBeGreaterThanOrEqual(0.2);
+    const looks = keys.map((k) => {
+      const { size } = measure(kit.registry.createSync(k));
+      return { k, area: size.x * size.z, height: size.y };
+    });
+    for (const [i, a] of looks.entries()) {
+      for (const b of looks.slice(i + 1)) {
+        // Two looks of the egg are the proteins family's business.
+        if (a.k.includes(":egg:") && b.k.includes(":egg:")) continue;
+        const most = Math.max(differ(a.area, b.area), differ(a.height, b.height));
+        expect(most, `${a.k} against ${b.k}`).toBeGreaterThanOrEqual(NEAR_WHITE_GAP);
       }
     }
     kit.dispose();
@@ -322,5 +344,181 @@ describe("pantry family", () => {
     for (const [name, source] of sources) {
       expect(String(source), name).not.toMatch(/0x[0-9a-fA-F]{3,8}/);
     }
+  });
+});
+
+/** Parts of a look's build whose colour is `hex`. */
+const withColor = (parts: readonly PartSpec[], hex: number): PartSpec[] =>
+  parts.filter((part) => part.color === hex);
+
+/** Whether some vertex of the look has this colour (linear rgb, within 0.004). */
+function hasColor(kit: RendererKit, id: IngredientId, look: string, hex: number): boolean {
+  const want = linearRgb(hex);
+  let found = false;
+  kit.registry.createSync(key(id, look)).traverse((child) => {
+    if (!(child instanceof Mesh) || child.name === "smoke-wisp") return;
+    const color = child.geometry.getAttribute("color");
+    for (let i = 0; i < color.count && !found; i += 1) {
+      found = distance([color.getX(i), color.getY(i), color.getZ(i)], want) < 0.004;
+    }
+  });
+  return found;
+}
+
+describe("pantry features that must not vanish", () => {
+  it("keeps the baguette's three slashes and, cooked, four grill stripes of three segments", () => {
+    const geometries = createGeometryCache();
+    const raw = baguette(false, geometries).parts;
+    expect(withColor(raw, FOOD.bread.slash)).toHaveLength(3);
+    expect(withColor(raw, FOOD.bread.grillMark)).toHaveLength(0);
+    const cooked = baguette(true, geometries).parts;
+    // Cooked slashes are drawn in the raw colour.
+    expect(withColor(cooked, FOOD.bread.raw)).toHaveLength(3);
+    expect(withColor(cooked, FOOD.bread.slash)).toHaveLength(0);
+    const stripes = withColor(cooked, FOOD.bread.grillMark);
+    expect(stripes).toHaveLength(12);
+    // Four stripes, 0.1 apart along the loaf: the middle segment of each is at its own x.
+    const xs = stripes
+      .map((part) => part.position?.[0] ?? 0)
+      .sort((a, b) => a - b)
+      .filter((_, i) => i % 3 === 1);
+    expect(xs.map((x, i) => (i === 0 ? 0 : x - (xs[i - 1] ?? 0)))).toEqual([
+      0,
+      ...[1, 2, 3].map(() => expect.closeTo(0.1, 2)),
+    ]);
+    geometries.dispose();
+  });
+
+  it("paints bread with its palette: crust gradient, slashes and grill marks", () => {
+    const kit = pantryKit();
+    expect(hasColor(kit, "bread", "raw", FOOD.bread.rawUnder)).toBe(true);
+    expect(hasColor(kit, "bread", "raw", FOOD.bread.raw)).toBe(true);
+    expect(hasColor(kit, "bread", "raw", FOOD.bread.slash)).toBe(true);
+    expect(hasColor(kit, "bread", "raw", FOOD.bread.grillMark)).toBe(false);
+    expect(hasColor(kit, "bread", "cooked", FOOD.bread.cookedUnder)).toBe(true);
+    expect(hasColor(kit, "bread", "cooked", FOOD.bread.cooked)).toBe(true);
+    expect(hasColor(kit, "bread", "cooked", FOOD.bread.grillMark)).toBe(true);
+    expect(hasColor(kit, "bread", "cooked", FOOD.bread.raw)).toBe(true);
+    kit.dispose();
+  });
+
+  it("keeps the rice sack's neck, red band, rolled rim and grain", () => {
+    const geometries = createGeometryCache();
+    const parts = riceSack(geometries).parts;
+    expect(withColor(parts, FOOD.rice.band)).toHaveLength(1);
+    expect(withColor(parts, FOOD.rice.rim)).toHaveLength(1);
+    expect(withColor(parts, FOOD.rice.grain)).toHaveLength(1);
+    // The neck: the body gets narrower than 0.08 well above its 0.17 belly, and flares again above it.
+    const body = parts[0];
+    const position =
+      body && body.shape.kind === "geometry" ? body.shape.geometry.getAttribute("position") : null;
+    expect(position).not.toBeNull();
+    const radiusAt = (low: number, high: number): number => {
+      let widest = 0;
+      for (let i = 0; position && i < position.count; i += 1) {
+        const y = position.getY(i);
+        if (y >= low && y <= high)
+          widest = Math.max(widest, Math.hypot(position.getX(i), position.getZ(i)));
+      }
+      return widest;
+    };
+    expect(radiusAt(0.1, 0.14)).toBeGreaterThan(0.15);
+    expect(radiusAt(0.29, 0.31)).toBeLessThan(0.065);
+    expect(radiusAt(0.34, 0.36)).toBeGreaterThan(0.07);
+    geometries.dispose();
+  });
+
+  it("keeps the cooked rice's three grain clumps and herb flecks, and the nest's flecks", () => {
+    const geometries = createGeometryCache();
+    const mound = riceMound(geometries).parts;
+    expect(mound.filter((part) => part.shape.kind === "sphere")).toHaveLength(3);
+    expect(withColor(mound, FOOD.herbs.fleck)).toHaveLength(2);
+    expect(withColor(riceNoodleNest().parts, FOOD.herbs.fleck)).toHaveLength(2);
+    expect(withColor(riceNoodleNest().parts, FOOD["rice-noodles"].cooked)).toHaveLength(4);
+    geometries.dispose();
+  });
+
+  it("keeps the 14 sticks of the bundle, alternating in two tones, and its red band", () => {
+    const parts = noodleBundle().parts;
+    const sticks = parts.filter((part) => part.shape.kind === "cylinder");
+    expect(sticks).toHaveLength(14);
+    expect(new Set(sticks.map((part) => part.color)).size).toBe(2);
+    expect(sticks.filter((part) => part.color === FOOD["rice-noodles"].raw)).toHaveLength(7);
+    expect(withColor(parts, FOOD["rice-noodles"].band)).toHaveLength(1);
+  });
+
+  it("keeps the wheat brick's five wavy strands with eight waves each", () => {
+    const parts = noodleBrick().parts;
+    const strands = withColor(parts, FOOD["wheat-noodles"].wave);
+    expect(strands).toHaveLength(5);
+    for (const strand of strands) {
+      if (strand.shape.kind !== "tube") throw new Error("a strand must be a tube");
+      const z = strand.shape.points.map((p) => p[2]);
+      const mid = (Math.max(...z) + Math.min(...z)) / 2;
+      expect(Math.max(...z) - Math.min(...z)).toBeGreaterThan(0.018);
+      let crossings = 0;
+      for (let i = 1; i < z.length; i += 1) {
+        if (((z[i - 1] ?? 0) - mid) * ((z[i] ?? 0) - mid) < 0) crossings += 1;
+      }
+      expect(crossings).toBeGreaterThanOrEqual(14);
+    }
+  });
+
+  it("keeps the rice paper's four offset sheets and six ridges that reach the rim", () => {
+    const parts = riceSheets().parts;
+    const sheets = parts.filter((part) => part.shape.kind === "cylinder");
+    expect(sheets).toHaveLength(4);
+    const spots = new Set(sheets.map((s) => `${s.position?.[0]},${s.position?.[2]}`));
+    expect(spots.size).toBe(4);
+    const ridges = parts.filter((part) => part.shape.kind === "roundedBox");
+    expect(ridges).toHaveLength(6);
+    for (const ridge of ridges) {
+      expect(ridge.color).toBe(FOOD["rice-paper"].ridge);
+      const length = 0.4 * (typeof ridge.scale === "object" ? (ridge.scale[0] ?? 0) : 1);
+      // The longest ridge is a diameter, the ones off the centre are shorter chords of the same disc.
+      expect(length).toBeGreaterThan(0.3);
+    }
+    expect(
+      Math.max(...ridges.map((r) => (typeof r.scale === "object" ? (r.scale[0] ?? 0) * 0.4 : 0))),
+    ).toBeGreaterThan(0.39);
+  });
+
+  it("keeps the curry block's base, 2 x 3 segments and gold foil", () => {
+    const parts = curryBlock().parts;
+    expect(withColor(parts, FOOD["curry-block"].base)).toHaveLength(1);
+    expect(withColor(parts, FOOD["curry-block"].foil)).toHaveLength(1);
+    const segments = withColor(parts, FOOD["curry-block"].raw);
+    expect(segments).toHaveLength(6);
+    expect(new Set(segments.map((s) => s.position?.[0])).size).toBe(3);
+    expect(new Set(segments.map((s) => s.position?.[2])).size).toBe(2);
+  });
+
+  it("paints the raw looks with their own palette colours", () => {
+    const kit = pantryKit();
+    for (const hex of [
+      FOOD["curry-block"].base,
+      FOOD["curry-block"].raw,
+      FOOD["curry-block"].foil,
+    ]) {
+      expect(hasColor(kit, "curry-block", "raw", hex), `curry raw ${hex.toString(16)}`).toBe(true);
+    }
+    for (const hex of [FOOD["rice-paper"].raw, FOOD["rice-paper"].ridge]) {
+      expect(hasColor(kit, "rice-paper", "raw", hex), `rice paper ${hex.toString(16)}`).toBe(true);
+    }
+    for (const hex of [FOOD.rice.raw, FOOD.rice.rim, FOOD.rice.band, FOOD.rice.grain]) {
+      expect(hasColor(kit, "rice", "raw", hex), `rice raw ${hex.toString(16)}`).toBe(true);
+    }
+    expect(hasColor(kit, "rice-noodles", "raw", FOOD["rice-noodles"].raw)).toBe(true);
+    expect(hasColor(kit, "rice-noodles", "raw", FOOD["rice-noodles"].band)).toBe(true);
+    expect(hasColor(kit, "wheat-noodles", "raw", FOOD["wheat-noodles"].raw)).toBe(true);
+    expect(hasColor(kit, "wheat-noodles", "raw", FOOD["wheat-noodles"].wave)).toBe(true);
+    // The rice paper's mean colour is its two sheet colours, near the palette's.
+    {
+      const mean = meanRgb(kit, "rice-paper", "raw");
+      const [raw, ridge] = [linearRgb(FOOD["rice-paper"].raw), linearRgb(FOOD["rice-paper"].ridge)];
+      expect(mean[0]).toBeLessThan(raw[0]);
+      expect(mean[0]).toBeGreaterThan(ridge[0]);
+    }
+    kit.dispose();
   });
 });

@@ -32,6 +32,8 @@ const COOKED_KEYS = PANTRY.filter((id) => INGREDIENT_LOOKS[id].includes("cooked"
 const LABEL_MAX_PX = 100;
 /** One row per state, so a missing look (no cooked onion) leaves a gap. */
 const STATES = ["raw", "cooked", "burnt"];
+/** The near-white game-scale canvases are cropped to the floor, so a tile is about 50 px. */
+const WHITE_SIZE = { width: 300, height: 170 };
 const COLUMN = 0.9;
 const ROW = 0.85;
 
@@ -117,17 +119,18 @@ export const view: GalleryView = {
       { px: 50, theme: "night-market" },
       { width: 900, height: 700 },
     ),
-    preset(
-      "pantry",
-      "pantry-white-game-scale",
-      { px: 50, keys: NEAR_WHITE_KEYS },
-      { width: 900, height: 450 },
-    ),
+    preset("pantry", "pantry-white-game-scale", { px: 50, keys: NEAR_WHITE_KEYS }, WHITE_SIZE),
     preset(
       "pantry",
       "pantry-white-game-scale-night",
       { px: 50, theme: "night-market", keys: NEAR_WHITE_KEYS },
-      { width: 900, height: 450 },
+      WHITE_SIZE,
+    ),
+    preset(
+      "pantry",
+      "pantry-white-game-scale-floating",
+      { px: 50, theme: "floating-restaurant", keys: NEAR_WHITE_KEYS },
+      WHITE_SIZE,
     ),
     preset("pantry", "pantry-white-closeup", { px: 170, keys: NEAR_WHITE_KEYS }),
   ],

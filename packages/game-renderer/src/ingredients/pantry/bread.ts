@@ -1,5 +1,5 @@
 import { BoxGeometry } from "three";
-import { type PartSpec } from "../../geometry";
+import type { GeometryCache, PartSpec } from "../../geometry";
 import { FOOD } from "../../style/palette";
 import type { LookBuild } from "../common";
 import { centred, placeGroup, rotationTo } from "../helpers";
@@ -18,7 +18,7 @@ const GRILL_X = [-0.15, -0.05, 0.05, 0.15] as const;
  * A baguette lying along x. The capsule's own y axis is the length, so it is turned 90 degrees about z; its local x
  * then points up, which is why the squash and the colour gradient are on x.
  */
-export function baguette(cooked: boolean): LookBuild {
+export function baguette(cooked: boolean, geometries: GeometryCache): LookBuild {
   const k = cooked ? 1.02 : 1;
   const halfHeight = RADIUS * SQUASH * k;
   const parts: PartSpec[] = [
@@ -46,12 +46,16 @@ export function baguette(cooked: boolean): LookBuild {
   for (const x of SLASH_X) {
     parts.push({
       shape: { kind: "capsule", radius: 0.012, length: 0.09, capSegments: 3, radialSegments: 6 },
-      color: C.slash,
+      color: cooked ? C.raw : C.slash,
       position: [x * k, halfHeight * 2 - 0.01, 0],
       rotation: rotationTo(direction),
     });
   }
   if (cooked) {
+    const stripeBox = geometries.get(
+      "pantry:grill-stripe",
+      () => new BoxGeometry(0.012, 0.004, 0.05),
+    );
     // Grill stripes: three short segments per stripe that follow the round of the crust (a flat 0.16 plate would
     // overhang the 0.14 wide loaf), turned 15 degrees about the vertical.
     const halfWidth = RADIUS * k;
@@ -61,7 +65,7 @@ export function baguette(cooked: boolean): LookBuild {
       const stripe: PartSpec[] = [-0.045, 0, 0.045].map((z) => {
         const slope = (surface(z + 0.01) - surface(z - 0.01)) / 0.02;
         return {
-          shape: { kind: "geometry", geometry: new BoxGeometry(0.012, 0.004, 0.05) },
+          shape: { kind: "geometry", geometry: stripeBox },
           color: C.grillMark,
           position: [0, halfHeight + surface(z) + 0.0005, z],
           rotation: [-Math.atan(slope), 0, 0],
