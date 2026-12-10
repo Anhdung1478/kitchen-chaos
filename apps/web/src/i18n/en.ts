@@ -33,6 +33,11 @@ export const en = {
       chefPortrait: "{chef} portrait",
     },
   },
+  app: {
+    unreachable: {
+      title: "The kitchen is closed right now",
+    },
+  },
   auth: {
     login: {
       title: "Welcome back, chef!",
@@ -100,6 +105,7 @@ export const en = {
     not_found: "We couldn't find that.",
     internal_error: "The kitchen had a hiccup. Try again.",
     unknown: "Oops, something went wrong. Try again.",
+    retryAfter: "Try again in {n} s.",
   },
   menu: {
     greeting: "Hi, {name}!",

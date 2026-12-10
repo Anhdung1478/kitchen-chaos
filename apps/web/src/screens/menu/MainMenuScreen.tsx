@@ -1,0 +1,66 @@
+import { useState } from "react";
+import { useNavigate } from "react-router";
+import { PATHS } from "../../app/paths";
+import { useT } from "../../i18n/useT";
+import { useSession } from "../../state/session";
+import { Button, ChefPortrait, LanguageSwitch } from "../../ui";
+import styles from "./MainMenuScreen.module.css";
+
+/** The main menu. The Play panel (create and join a room) is added by the lobby task. */
+export function MainMenuScreen() {
+  const t = useT();
+  const navigate = useNavigate();
+  const user = useSession((s) => s.user);
+  const [loggingOut, setLoggingOut] = useState(false);
+
+  const go = (path: string) => () => void navigate(path);
+  const logout = () => {
+    setLoggingOut(true);
+    void useSession.getState().logout();
+  };
+
+  return (
+    <main className={styles.page}>
+      <div className={styles.top}>
+        <h1 className={styles.logo}>{t("common.appName")}</h1>
+        <div className={styles.user}>
+          {user ? <ChefPortrait chefId={user.chefId} size={48} /> : null}
+          <p className={styles.greeting} data-testid="menu-greeting">
+            {t("menu.greeting", { name: user?.displayName ?? "" })}
+          </p>
+          <LanguageSwitch />
+        </div>
+      </div>
+      <p className={styles.tagline}>{t("menu.tagline")}</p>
+      <div className={styles.grid}>
+        <Button variant="ghost" size="lg" onClick={go(PATHS.profile)} data-testid="menu-profile">
+          {t("menu.profile")}
+        </Button>
+        <Button variant="ghost" size="lg" onClick={go(PATHS.history)} data-testid="menu-history">
+          {t("menu.history")}
+        </Button>
+        <Button
+          variant="ghost"
+          size="lg"
+          onClick={go(PATHS.howToPlay)}
+          data-testid="menu-how-to-play"
+        >
+          {t("menu.howToPlay")}
+        </Button>
+        <Button variant="ghost" size="lg" onClick={go(PATHS.settings)} data-testid="menu-settings">
+          {t("menu.settings")}
+        </Button>
+      </div>
+      <Button
+        className={styles.logout}
+        variant="ghost"
+        size="sm"
+        loading={loggingOut}
+        onClick={logout}
+        data-testid="menu-logout"
+      >
+        {t("menu.logout")}
+      </Button>
+    </main>
+  );
+}

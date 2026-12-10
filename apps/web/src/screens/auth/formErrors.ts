@@ -1,0 +1,68 @@
+import { useEffect, useRef, useState, type RefObject } from "react";
+import { errorMessage, fieldErrorMessage } from "../../i18n/labels";
+import type { T } from "../../i18n/types";
+
+export type FormErrors<F extends string> = {
+  form: string | null;
+  fields: Partial<Record<F, string>>;
+};
+
+type LabelledField = Parameters<typeof fieldErrorMessage>[2];
+const LABELLED_FIELDS: readonly string[] = ["username", "email", "password", "displayName"];
+
+/**
+ * Turns a failed request into texts: `username_taken` and `email_taken` belong to their field,
+ * `validation` puts each server code on its field, everything else is a form-level error.
+ */
+export function mapApiError<F extends string>(
+  t: T,
+  r: { code: string; fields: Readonly<Record<string, string>> },
+  fields: readonly F[],
+): FormErrors<F> {
+  const has = (name: string): name is F => (fields as readonly string[]).includes(name);
+  const found: Record<string, string> = {};
+  let form: string | null = null;
+
+  if (r.code === "username_taken" && has("username")) {
+    found.username = errorMessage(t, r.code);
+  } else if (r.code === "email_taken" && has("email")) {
+    found.email = errorMessage(t, r.code);
+  } else if (r.code === "validation") {
+    form = errorMessage(t, r.code);
+    for (const [name, code] of Object.entries(r.fields)) {
+      if (!has(name)) continue;
+      found[name] = LABELLED_FIELDS.includes(name)
+        ? fieldErrorMessage(t, code, name as LabelledField)
+        : t("error.unknown");
+    }
+  } else {
+    form = errorMessage(t, r.code);
+  }
+  return { form, fields: found as Partial<Record<F, string>> };
+}
+
+/** The form-level text of a failure, with the wait time of a 429 added. */
+export function formErrorText(
+  t: T,
+  form: string | null,
+  retryAfterSeconds: number | undefined,
+): string | null {
+  if (form === null) return null;
+  return retryAfterSeconds === undefined
+    ? form
+    : `${form} ${t("error.retryAfter", { n: retryAfterSeconds })}`;
+}
+
+/** `focusFirstInvalid()` moves focus to the first invalid field of the form once errors are rendered. */
+export function useFocusFirstInvalid(): {
+  formRef: RefObject<HTMLFormElement | null>;
+  focusFirstInvalid(): void;
+} {
+  const formRef = useRef<HTMLFormElement | null>(null);
+  const [request, setRequest] = useState(0);
+  useEffect(() => {
+    if (request === 0) return;
+    formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+  }, [request]);
+  return { formRef, focusFirstInvalid: () => setRequest((n) => n + 1) };
+}

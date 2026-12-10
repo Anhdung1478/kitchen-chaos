@@ -35,6 +35,11 @@ export const vi: Messages = {
       chefPortrait: "Ảnh {chef}",
     },
   },
+  app: {
+    unreachable: {
+      title: "Bếp đang tạm đóng cửa",
+    },
+  },
   auth: {
     login: {
       title: "Chào mừng đầu bếp quay lại!",
@@ -102,6 +107,7 @@ export const vi: Messages = {
     not_found: "Không tìm thấy nội dung này.",
     internal_error: "Bếp gặp trục trặc rồi, thử lại nhé.",
     unknown: "Ối, có lỗi rồi. Thử lại nhé.",
+    retryAfter: "Thử lại sau {n} giây nhé.",
   },
   menu: {
     greeting: "Chào {name}!",

@@ -1,0 +1,24 @@
+.center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--kc-space-4);
+  min-height: 100%;
+  padding: var(--kc-space-5);
+  text-align: center;
+}
+
+.title {
+  margin: 0;
+  color: var(--kc-tomato-600);
+  font-family: var(--kc-font-display);
+  font-size: var(--kc-text-display-size);
+  line-height: var(--kc-text-display-line);
+  font-weight: var(--kc-text-display-weight);
+}
+
+.body {
+  max-width: var(--kc-w-narrow);
+  color: var(--kc-ink-600);
+}
