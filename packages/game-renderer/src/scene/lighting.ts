@@ -1,0 +1,180 @@
+import { Box3, Color, DirectionalLight, Fog, Group, HemisphereLight, Vector3 } from "three";
+import type { LevelId } from "../keys";
+import type { RendererKit } from "../kit";
+import { THEMES } from "../style/palette";
+import type { Vec3 } from "../types";
+import { QUALITY_PRESETS } from "./quality";
+
+export interface LightingPreset {
+  readonly keyColor: number;
+  readonly keyIntensity: number;
+  readonly keyDirection: Vec3;
+  readonly skyColor: number;
+  readonly groundColor: number;
+  readonly fillIntensity: number;
+  readonly fog: { readonly color: number; readonly near: number; readonly far: number } | null;
+}
+
+export const LIGHTING_PRESETS: Readonly<Record<LevelId, LightingPreset>> = Object.freeze({
+  "starter-kitchen": {
+    keyColor: 0xfff1d6,
+    keyIntensity: 2.6,
+    keyDirection: [-0.45, 1, 0.6],
+    skyColor: 0xfff7ea,
+    groundColor: 0xc9a27a,
+    fillIntensity: 1.1,
+    fog: null,
+  },
+  "night-market": {
+    keyColor: 0xffd9a0,
+    keyIntensity: 2.0,
+    keyDirection: [0.2, 1, 0.35],
+    skyColor: 0x5b6aa8,
+    groundColor: 0x2a2238,
+    fillIntensity: 0.9,
+    fog: { color: 0x141a33, near: 40, far: 90 },
+  },
+  "floating-restaurant": {
+    keyColor: 0xffd3a1,
+    keyIntensity: 2.4,
+    keyDirection: [0.6, 0.8, 0.4],
+    skyColor: 0xffe3c4,
+    groundColor: 0x3f8fa3,
+    fillIntensity: 1.0,
+    fog: { color: 0xf6c597, near: 45, far: 110 },
+  },
+  "test-kitchen": {
+    keyColor: 0xffffff,
+    keyIntensity: 2.4,
+    keyDirection: [-0.3, 1, 0.5],
+    skyColor: 0xffffff,
+    groundColor: 0xbfbfbf,
+    fillIntensity: 1.2,
+    fog: null,
+  },
+});
+
+export interface LightingRig {
+  readonly root: Group;
+  readonly key: DirectionalLight;
+  readonly fill: HemisphereLight;
+  readonly background: Color;
+  readonly fog: Fog | null;
+  fitShadow(bounds: Box3): void;
+  dispose(): void;
+}
+
+const KEY_DISTANCE = 30;
+const SHADOW_GROW = 1.5;
+
+/**
+ * Follows the kit quality: shadows, map size and radius.
+ * `options.shadows: false` keeps shadows off whatever the quality (used by the icon stage).
+ */
+export function createLightingRig(
+  kit: RendererKit,
+  levelId: LevelId,
+  options?: { readonly shadows?: boolean },
+): LightingRig {
+  const preset = LIGHTING_PRESETS[levelId];
+  const shadowsAllowed = options?.shadows ?? true;
+  const direction = new Vector3(...preset.keyDirection).normalize();
+
+  const root = new Group();
+  const key = new DirectionalLight(preset.keyColor, preset.keyIntensity);
+  key.position.copy(direction).multiplyScalar(KEY_DISTANCE);
+  root.add(key, key.target);
+  const fill = new HemisphereLight(preset.skyColor, preset.groundColor, preset.fillIntensity);
+  root.add(fill);
+  const fog = preset.fog ? new Fog(preset.fog.color, preset.fog.near, preset.fog.far) : null;
+
+  key.shadow.bias = -0.0005;
+  key.shadow.normalBias = 0.02;
+
+  const releaseSize = (): void => {
+    key.shadow.map?.dispose();
+    key.shadow.map = null;
+  };
+
+  const apply = (): void => {
+    const settings = QUALITY_PRESETS[kit.quality];
+    const on = shadowsAllowed && settings.shadows;
+    key.castShadow = on;
+    if (!on) {
+      releaseSize();
+      return;
+    }
+    const size = settings.shadowMapSize;
+    if (key.shadow.mapSize.x !== size || key.shadow.mapSize.y !== size) {
+      key.shadow.mapSize.set(size, size);
+      releaseSize();
+    }
+    key.shadow.radius = settings.shadowRadius;
+  };
+
+  let disposed = false;
+  let unsubscribe: () => void = () => undefined;
+  let untrack: () => void = () => undefined;
+  const dispose = (): void => {
+    if (disposed) return;
+    disposed = true;
+    unsubscribe();
+    untrack();
+    key.shadow.map?.dispose();
+    key.shadow.map = null;
+    key.dispose();
+    root.remove(key, key.target, fill);
+  };
+
+  // own() throws once the kit is disposed, before anything is subscribed.
+  untrack = kit.own({ dispose });
+  apply();
+  unsubscribe = kit.onQualityChange(apply);
+
+  const fitShadow = (bounds: Box3): void => {
+    if (bounds.isEmpty()) return;
+    bounds.getCenter(key.target.position);
+    key.position.copy(key.target.position).addScaledVector(direction, KEY_DISTANCE);
+    root.updateMatrixWorld(true);
+    const shadow = key.shadow;
+    shadow.updateMatrices(key);
+    const camera = shadow.camera;
+    let minX = Infinity;
+    let maxX = -Infinity;
+    let minY = Infinity;
+    let maxY = -Infinity;
+    let minDepth = Infinity;
+    let maxDepth = -Infinity;
+    const corner = new Vector3();
+    for (const x of [bounds.min.x, bounds.max.x]) {
+      for (const y of [bounds.min.y, bounds.max.y]) {
+        for (const z of [bounds.min.z, bounds.max.z]) {
+          corner.set(x, y, z).applyMatrix4(camera.matrixWorldInverse);
+          minX = Math.min(minX, corner.x);
+          maxX = Math.max(maxX, corner.x);
+          minY = Math.min(minY, corner.y);
+          maxY = Math.max(maxY, corner.y);
+          minDepth = Math.min(minDepth, -corner.z);
+          maxDepth = Math.max(maxDepth, -corner.z);
+        }
+      }
+    }
+    camera.left = minX - SHADOW_GROW;
+    camera.right = maxX + SHADOW_GROW;
+    camera.bottom = minY - SHADOW_GROW;
+    camera.top = maxY + SHADOW_GROW;
+    camera.near = Math.max(0.1, minDepth - SHADOW_GROW);
+    camera.far = maxDepth + SHADOW_GROW;
+    camera.updateProjectionMatrix();
+  };
+
+  return {
+    root,
+    key,
+    fill,
+    background: new Color(THEMES[levelId].background),
+    fog,
+    fitShadow,
+    dispose,
+  };
+}

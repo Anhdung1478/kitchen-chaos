@@ -8,3 +8,4 @@ export * from "./geometry.js";
 export * from "./registry";
 export * from "./kit";
 export * from "./meta";
+export * from "./scene/index.js";
