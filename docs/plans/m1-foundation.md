@@ -956,7 +956,7 @@ DATABASE_URL=postgresql://kitchen:kitchen@localhost:5432/kitchen_chaos
 TEST_DATABASE_URL=postgresql://kitchen:kitchen@localhost:5432/kitchen_chaos_test
 
 # Server
-PORT=3000
+PORT=122
 NODE_ENV=development
 ```
 
@@ -1537,7 +1537,7 @@ If `git add` or `git commit` fails because `.git/index.lock` exists, another tas
 **Interfaces:**
 - Consumes (Task 2): `apps/server/package.json` (`@kc/server`) with scripts `dev` = `tsx watch src/server.ts`, `start` = `tsx src/server.ts`, `typecheck` = `tsc --noEmit`, and installed dependencies `express` 5.3.0, `helmet` 9.0.0, `socket.io` 4.8.4, `socket.io-msgpack-parser` 3.0.2, `zod` 4.6.7; devDependencies `@types/express`, `socket.io-client` 4.8.4, `tsx`. Vitest project `@kc/server` (from `vitest.config.ts`). `tsconfig.base.json` at the repo root.
 - Produces (binding for later milestones):
-  - `apps/server/src/config/env.ts`: `export type Env = { NODE_ENV: "development" | "test" | "production"; PORT: number; DATABASE_URL: string }` (inferred from a zod schema) and `export function parseEnv(source: Record<string, string | undefined>): Env` — throws `Error("Invalid environment: …")` naming every bad variable. Defaults: `NODE_ENV` `development`, `PORT` `3000`. `DATABASE_URL` is required and must start with `postgres://` or `postgresql://`.
+  - `apps/server/src/config/env.ts`: `export type Env = { NODE_ENV: "development" | "test" | "production"; PORT: number; DATABASE_URL: string }` (inferred from a zod schema) and `export function parseEnv(source: Record<string, string | undefined>): Env` — throws `Error("Invalid environment: …")` naming every bad variable. Defaults: `NODE_ENV` `development`, `PORT` `122`. `DATABASE_URL` is required and must start with `postgres://` or `postgresql://`.
   - `apps/server/src/app.ts`: `export const JSON_BODY_LIMIT = "16kb"` and `export function createApp(): Express` — `helmet()`, `express.json({ limit: "16kb" })`, `GET /api/health` → `200 { ok: true }`.
   - `apps/server/src/server.ts`: `export interface RunningServer { httpServer: http.Server; io: socket.io Server; port: number; close(): Promise<void> }` and `export async function startServer(port: number, host?: string): Promise<RunningServer>` — Express and Socket.IO on one HTTP server; Socket.IO with `parser: socket.io-msgpack-parser`, `transports: ["websocket"]`, `serveClient: false`. When run as the entry file (`import.meta.main`), it loads the repo-root `.env` if present, validates with `parseEnv(process.env)` and listens on `PORT`.
   - A Socket.IO client must connect with `{ transports: ["websocket"], parser: msgpackParser }` (`import * as msgpackParser from "socket.io-msgpack-parser"`).
@@ -1568,7 +1568,7 @@ describe("parseEnv", () => {
   it("applies defaults for NODE_ENV and PORT", () => {
     expect(parseEnv({ DATABASE_URL })).toEqual({
       NODE_ENV: "development",
-      PORT: 3000,
+      PORT: 122,
       DATABASE_URL,
     });
   });
@@ -1615,7 +1615,7 @@ import { z } from "zod";
 
 const EnvSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
-  PORT: z.coerce.number().int().min(0).max(65535).default(3000),
+  PORT: z.coerce.number().int().min(0).max(65535).default(122),
   DATABASE_URL: z
     .string()
     .regex(/^postgres(ql)?:\/\//, "DATABASE_URL must be a postgresql:// connection URL"),
@@ -1907,15 +1907,15 @@ Expected: `$ tsc --noEmit` with no errors, no ESLint output, `All matched files 
 
 Run:
 ```bash
-cd /e/Project/kitchen-chaos && (DATABASE_URL=postgresql://kitchen:kitchen@localhost:5432/kitchen_chaos pnpm --filter @kc/server start > "$TEMP/kc-server.log" 2>&1 &) ; sleep 6 ; curl -s http://localhost:3000/api/health ; echo ; cat "$TEMP/kc-server.log"
+cd /e/Project/kitchen-chaos && (DATABASE_URL=postgresql://kitchen:kitchen@localhost:5432/kitchen_chaos pnpm --filter @kc/server start > "$TEMP/kc-server.log" 2>&1 &) ; sleep 6 ; curl -s http://localhost:122/api/health ; echo ; cat "$TEMP/kc-server.log"
 ```
-Expected: `{"ok":true}`, and the log contains `Kitchen Chaos server listening on http://localhost:3000 (development)`.
+Expected: `{"ok":true}`, and the log contains `Kitchen Chaos server listening on http://localhost:122 (development)`.
 
-Stop it (only the process listening on port 3000) with PowerShell:
+Stop it (only the process listening on port 122) with PowerShell:
 ```powershell
-Get-NetTCPConnection -LocalPort 3000 -State Listen -ErrorAction SilentlyContinue | ForEach-Object { Stop-Process -Id $_.OwningProcess -Force }
+Get-NetTCPConnection -LocalPort 122 -State Listen -ErrorAction SilentlyContinue | ForEach-Object { Stop-Process -Id $_.OwningProcess -Force }
 ```
-Expected: `curl -s http://localhost:3000/api/health` then fails to connect.
+Expected: `curl -s http://localhost:122/api/health` then fails to connect.
 
 - [ ] **Step 10: Commit**
 
@@ -1946,9 +1946,9 @@ If `git add` or `git commit` fails because `.git/index.lock` exists, another tas
 - Create: `apps/web/src/net/health.ts`, `apps/web/src/net/health.test.ts`
 
 **Interfaces:**
-- Consumes (Task 2): `apps/web/package.json` (`@kc/web`) with scripts `dev` = `vite`, `build` = `vite build`, `typecheck` = `tsc --noEmit`, and installed `react`/`react-dom` 19.3.1, `three` 0.187.0, `@react-three/fiber` 9.8.2, `zustand` 5.1.0, `vite` 8.4.2, `@vitejs/plugin-react` 6.3.1, `@types/react`, `@types/react-dom`, `@types/three`. Vitest project `@kc/web` (Vitest uses `apps/web/vite.config.ts` for it). The server's `GET /api/health` → `{ ok: true }` on port 3000 (Task 4; only needed for "Server online").
+- Consumes (Task 2): `apps/web/package.json` (`@kc/web`) with scripts `dev` = `vite`, `build` = `vite build`, `typecheck` = `tsc --noEmit`, and installed `react`/`react-dom` 19.3.1, `three` 0.187.0, `@react-three/fiber` 9.8.2, `zustand` 5.1.0, `vite` 8.4.2, `@vitejs/plugin-react` 6.3.1, `@types/react`, `@types/react-dom`, `@types/three`. Vitest project `@kc/web` (Vitest uses `apps/web/vite.config.ts` for it). The server's `GET /api/health` → `{ ok: true }` on port 122 (Task 4; only needed for "Server online").
 - Produces (binding for later milestones):
-  - Vite dev server on `http://localhost:5173` (`strictPort`), proxying `/api` and `/socket.io` (with WebSocket upgrade) to `http://localhost:3000`.
+  - Vite dev server on `http://localhost:5173` (`strictPort`), proxying `/api` and `/socket.io` (with WebSocket upgrade) to `http://localhost:122`.
   - `apps/web/src/ui/theme.ts`: `export const theme` (token groups `color`, `slot` — `coral`, `sky`, `lime`, `sun` —, `radius`, `font`) and `export function themeToCssVariables(tokens: typeof theme): Record<string, string>` (`theme.color.textMuted` → `--color-text-muted`). `main.tsx` sets these variables on `<html>`.
   - `apps/web/src/state/appStore.ts`: `export type ServerStatus = "checking" | "online" | "offline"`, `export interface AppState { serverStatus: ServerStatus; setServerStatus(status: ServerStatus): void }`, `export const useAppStore` (Zustand).
   - `apps/web/src/net/health.ts`: `export async function checkServerHealth(fetchFn?: typeof fetch): Promise<ServerStatus>` — never throws.
@@ -1976,7 +1976,7 @@ import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 
 /** The game server in development (pnpm dev starts both). */
-const SERVER_URL = "http://localhost:3000";
+const SERVER_URL = "http://localhost:122";
 
 export default defineConfig({
   plugins: [react()],
@@ -2230,7 +2230,7 @@ Create `apps/web/src/net/health.ts`:
 import type { ServerStatus } from "../state/appStore";
 
 /**
- * Asks the server whether it is up (GET /api/health, proxied to :3000 by Vite in development).
+ * Asks the server whether it is up (GET /api/health, proxied to :122 by Vite in development).
  * Never throws: any network or format problem counts as "offline".
  */
 export async function checkServerHealth(fetchFn: typeof fetch = fetch): Promise<ServerStatus> {
@@ -2502,7 +2502,7 @@ Run:
 ```bash
 cd "$TEMP/kc-browser-check" && node browser-check.mjs http://localhost:5173/ offline-ok
 ```
-Expected: the last line is `BROWSER CHECK PASSED`. `status` is `Server online` if Task 4's server happens to run on port 3000, otherwise `Server offline`, with exactly two `502 http://localhost:5173/api/health` responses and two matching `Failed to load resource … 502` console errors (React StrictMode runs the effect twice in development). Any other console error is a failure. Look at `$TEMP/kc-browser-check/screenshot.png` (open it with your image-reading tool): it must show the "Kitchen Chaos" title, the status badge and an orange rounded box casting a shadow on a light floor. React Three Fiber 9.8.2 logs one console **warning** `THREE.Clock: This module has been deprecated` with three 0.187; that is a known upstream warning, not an error.
+Expected: the last line is `BROWSER CHECK PASSED`. `status` is `Server online` if Task 4's server happens to run on port 122, otherwise `Server offline`, with exactly two `502 http://localhost:5173/api/health` responses and two matching `Failed to load resource … 502` console errors (React StrictMode runs the effect twice in development). Any other console error is a failure. Look at `$TEMP/kc-browser-check/screenshot.png` (open it with your image-reading tool): it must show the "Kitchen Chaos" title, the status badge and an orange rounded box casting a shadow on a light floor. React Three Fiber 9.8.2 logs one console **warning** `THREE.Clock: This module has been deprecated` with three 0.187; that is a known upstream warning, not an error.
 
 Stop Vite (only the process listening on port 5173) with PowerShell:
 ```powershell
@@ -4584,7 +4584,7 @@ If `git add` or `git commit` fails because `.git/index.lock` exists, another tas
 - Modify: `README.md` (replace)
 
 **Interfaces:**
-- Consumes: everything from Tasks 1–6 — root scripts `db:up`, `db:down`, `db:migrate`, `dev`, `lint`, `typecheck`, `test`, `test:integration`, `check`, `build`, `start`, `e2e`; `.env.example`; `docker-compose.yml` (project `kitchen-chaos`, service `postgres`); the server on `:3000` with `GET /api/health`; the web app on `:5173` with the status badge `data-testid="server-status"`.
+- Consumes: everything from Tasks 1–6 — root scripts `db:up`, `db:down`, `db:migrate`, `dev`, `lint`, `typecheck`, `test`, `test:integration`, `check`, `build`, `start`, `e2e`; `.env.example`; `docker-compose.yml` (project `kitchen-chaos`, service `postgres`); the server on `:122` with `GET /api/health`; the web app on `:5173` with the status badge `data-testid="server-status"`.
 - Produces: `README.md` with local setup instructions; a verified "Done when" for Milestone 1: a fresh clone runs `pnpm install`, `pnpm db:up`, `pnpm db:migrate`, `pnpm dev` and `pnpm check` with no errors.
 
 **If a check fails:** do not fix files you do not own. Find which task owns the failing file (`package.json`, configs and `scripts/` → Task 1; `packages/*` scaffolding, the app `package.json` files, Vitest configs, `tests/lint/` → Task 2; Docker, Prisma, `.env.example`, `apps/server/src/db/`, `tests/integration/` → Task 3; the rest of `apps/server/` → Task 4; `apps/web/` → Task 5; `packages/shared/src/` → Task 6), stop, and report the command, its output and the owning task.
@@ -4620,7 +4620,7 @@ cp .env.example .env    # local development values; edit if you need other ports
 pnpm install            # also generates the Prisma client
 pnpm db:up              # starts PostgreSQL 17 and waits until it is healthy
 pnpm db:migrate         # applies the migrations to the development database
-pnpm dev                # server on http://localhost:3000, web app on http://localhost:5173
+pnpm dev                # server on http://localhost:122, web app on http://localhost:5173
 ```
 
 Open http://localhost:5173. The page shows a lit 3D box and "Server online".
@@ -4633,7 +4633,7 @@ Open http://localhost:5173. The page shows a lit 3D box and "Server online".
 | -------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
 | `pnpm db:up` / `pnpm db:down`                | Start or stop the Compose PostgreSQL container.                                                         |
 | `pnpm db:migrate`                            | `prisma migrate dev` on the development database.                                                       |
-| `pnpm dev`                                   | Server on `:3000` (`tsx watch`) and web on `:5173` (Vite, proxying `/api` and `/socket.io` to `:3000`). |
+| `pnpm dev`                                   | Server on `:122` (`tsx watch`) and web on `:5173` (Vite, proxying `/api` and `/socket.io` to `:122`). |
 | `pnpm lint` / `pnpm typecheck` / `pnpm test` | ESLint + Prettier check / `tsc --noEmit` in all packages / Vitest unit tests.                           |
 | `pnpm test:integration`                      | Vitest tests against the `kitchen_chaos_test` database (applies the migrations first).                  |
 | `pnpm check`                                 | `lint`, `typecheck`, `test`, `test:integration`. Needs `pnpm db:up`.                                    |
@@ -4700,7 +4700,7 @@ Start both dev servers from the fresh clone:
 ```bash
 cd "$TEMP/kc-fresh" && (pnpm dev > "$TEMP/kc-dev.log" 2>&1 &) ; sleep 12 ; cat "$TEMP/kc-dev.log" ; curl -s http://localhost:5173/api/health ; echo
 ```
-Expected: the log shows `apps/server dev: Kitchen Chaos server listening on http://localhost:3000 (development)` and `apps/web dev:   VITE v8.4.2  ready in …`; the `curl` through the Vite proxy prints `{"ok":true}`.
+Expected: the log shows `apps/server dev: Kitchen Chaos server listening on http://localhost:122 (development)` and `apps/web dev:   VITE v8.4.2  ready in …`; the `curl` through the Vite proxy prints `{"ok":true}`.
 
 Set up the browser checker outside the repository (skip the install if `$TEMP/kc-browser-check` already exists from Task 5):
 ```bash
@@ -4769,9 +4769,9 @@ BROWSER CHECK PASSED
 ```
 Open `$TEMP/kc-browser-check/screenshot.png` with your image-reading tool: it shows the "Kitchen Chaos" title, a green "Server online" badge and an orange rounded box with a shadow. (One console **warning**, `THREE.Clock: This module has been deprecated`, comes from React Three Fiber 9.8.2 with three 0.187 and is expected.)
 
-Stop the dev servers (only the processes listening on ports 3000 and 5173) with PowerShell:
+Stop the dev servers (only the processes listening on ports 122 and 5173) with PowerShell:
 ```powershell
-Get-NetTCPConnection -LocalPort 3000,5173 -State Listen -ErrorAction SilentlyContinue | ForEach-Object { Stop-Process -Id $_.OwningProcess -Force }
+Get-NetTCPConnection -LocalPort 122,5173 -State Listen -ErrorAction SilentlyContinue | ForEach-Object { Stop-Process -Id $_.OwningProcess -Force }
 ```
 
 - [ ] **Step 6: Clean up and return the database to the repository's Compose setup**

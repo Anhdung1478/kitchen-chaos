@@ -34,12 +34,12 @@
 |---|---|
 | `pnpm db:up` / `pnpm db:down` | Start or stop the Compose PostgreSQL container. |
 | `pnpm db:migrate` | `prisma migrate dev` on the development database. |
-| `pnpm dev` | Server on `:3000` (`tsx watch`) and web on `:5173` (Vite, proxying `/api` and `/socket.io` to `:3000`). |
+| `pnpm dev` | Server on `:122` (`tsx watch`) and web on `:5173` (Vite, proxying `/api` and `/socket.io` to `:122`). |
 | `pnpm lint` / `pnpm typecheck` / `pnpm test` | ESLint + Prettier check / `tsc --noEmit` in all packages / Vitest unit tests. |
 | `pnpm test:integration` | Vitest server tests against the `kitchen_chaos_test` database. |
 | `pnpm check` | `lint`, `typecheck`, `test`, `test:integration`. |
 | `pnpm e2e` | Playwright, which starts the server and web app in test mode. |
-| `pnpm build` / `pnpm start` | Production build (web `dist` + bundled server) / run it on `:3000`. |
+| `pnpm build` / `pnpm start` | Production build (web `dist` + bundled server) / run it on `:122`. |
 
 ## File structure
 
