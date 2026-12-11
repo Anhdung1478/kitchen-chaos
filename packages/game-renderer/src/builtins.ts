@@ -5,6 +5,7 @@ import { registerPantry } from "./ingredients/pantry/register";
 import { registerProduce } from "./ingredients/produce/register";
 import { registerProteins } from "./ingredients/proteins/register";
 import type { ModelRegistry } from "./registry";
+import { registerStations } from "./stations/register";
 
 export type Registrar = (registry: ModelRegistry) => void;
 
@@ -16,4 +17,5 @@ export const BUILTIN_REGISTRARS: readonly Registrar[] = [
   registerProteins,
   registerCookware,
   registerDishes,
+  registerStations,
 ];

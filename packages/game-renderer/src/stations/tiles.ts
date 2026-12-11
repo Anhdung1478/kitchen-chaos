@@ -1,0 +1,309 @@
+import { Group, Mesh, PlaneGeometry, type BufferGeometry, type Object3D } from "three";
+import { bakeParts, createPrng, type PartSpec } from "../geometry.js";
+import type { LevelId } from "../keys.js";
+import type { RendererKit } from "../kit.js";
+import { markDynamic, setModelMeta } from "../meta.js";
+import type { ModelContext } from "../registry.js";
+import { FOOD, PALETTE, THEMES } from "../style/palette.js";
+import { boxFaces, darken, lighten, mix, roundedRect } from "./shared.js";
+
+export const TILE = {
+  floor: { size: 0.98, thickness: 0.04 },
+  pavers: { per: 2, bevel: 0.03, depth: 0.004 },
+  deck: { plank: [0.32, 0.05, 0.98], xs: [-0.33, 0, 0.33], bottom: -0.35, shade: 0.04 },
+  wall: { radius: 0.04, trim: { size: 1.02, height: 0.06 }, defaultHeight: 1.3 },
+  railing: { post: 0.08, x: 0.46, rail: [1, 0.05, 0.06], middle: 0.55, defaultHeight: 0.55 },
+  water: { y: -0.2 },
+  gangplank: {
+    plank: [0.98, 0.05, 0.28],
+    zs: [-0.3, 0, 0.3],
+    post: { radius: 0.035, height: 0.35, at: 0.46, bottom: -0.05 },
+    rope: { radius: 0.012, sag: 0.05 },
+    lamp: 0.04,
+    /** Planks travel this far in x, and drop by `drop`, when fully retracted. */
+    travel: 0.98,
+    drop: 0.06,
+  },
+} as const;
+
+const isFloating = (theme: LevelId): boolean => theme === "floating-restaurant";
+
+function floorParts(theme: LevelId, alternate: boolean): PartSpec[] {
+  const t = THEMES[theme];
+  const main = alternate ? t.floorB : t.floorA;
+  if (isFloating(theme)) {
+    const { plank, xs, bottom, shade } = TILE.deck;
+    const next = createPrng(alternate ? 2 : 1);
+    const planks = xs.map((x, i): PartSpec => {
+      const base = (i % 2 === 0) !== alternate ? t.floorA : t.floorB;
+      const amount = (next() * 2 - 1) * shade;
+      return {
+        shape: { kind: "roundedBox", size: plank, radius: 0.01, segments: 1 },
+        color: amount >= 0 ? lighten(base, amount) : darken(base, -amount),
+        position: [x, -plank[1] / 2, 0],
+      };
+    });
+    const deck: PartSpec = {
+      shape: {
+        kind: "geometry",
+        geometry: boxFaces(
+          [-0.5, bottom, -0.5],
+          [0.5, -plank[1], 0.5],
+          ["px", "nx", "py", "pz", "nz"],
+        ),
+      },
+      color: t.floorSide,
+    };
+    return [...planks, deck];
+  }
+  if (theme === "night-market") {
+    const { per, bevel, depth } = TILE.pavers;
+    const cell = TILE.floor.size / per;
+    const face = cell - 2 * bevel;
+    const thickness = depth + 2 * bevel;
+    const parts: PartSpec[] = [];
+    for (let i = 0; i < per; i += 1) {
+      for (let j = 0; j < per; j += 1) {
+        parts.push({
+          shape: { kind: "extrude", outline: roundedRect(face, face, 0.01, 1), depth, bevel },
+          color: main,
+          // Lying flat with the bevelled top face at y 0.
+          rotation: [-Math.PI / 2, 0, 0],
+          position: [(i - (per - 1) / 2) * cell, -thickness + bevel, (j - (per - 1) / 2) * cell],
+        });
+      }
+    }
+    return parts;
+  }
+  const { size, thickness } = TILE.floor;
+  return [
+    {
+      shape: { kind: "roundedBox", size: [size, thickness, size], radius: 0.01, segments: 1 },
+      color: main,
+      position: [0, -thickness / 2, 0],
+    },
+  ];
+}
+
+/**
+ * The floor of one cell, its top at y 0: a slab in floorA (floorB when `alternate`), pavers with bevelled edges at
+ * the night market, three planks on a deep deck at the floating restaurant. Cached per theme and colour.
+ */
+export function floorGeometry(
+  kit: RendererKit,
+  theme: LevelId,
+  alternate: boolean,
+): BufferGeometry {
+  return kit.geometries.get(`tile:floor|${theme}|${alternate ? "B" : "A"}`, () =>
+    bakeParts(floorParts(theme, alternate)),
+  );
+}
+
+function wallParts(theme: LevelId, height: number): PartSpec[] {
+  const t = THEMES[theme];
+  if (isFloating(theme)) {
+    const { post, x, rail, middle } = TILE.railing;
+    const railPart = (top: number): PartSpec => ({
+      shape: {
+        kind: "geometry",
+        geometry: boxFaces(
+          [-rail[0] / 2, top - rail[1], -rail[2] / 2],
+          [rail[0] / 2, top, rail[2] / 2],
+          ["px", "nx", "py", "ny", "pz", "nz"],
+        ),
+      },
+      color: t.wallBody,
+    });
+    return [
+      ...[-x, x].map((px): PartSpec => ({
+        shape: { kind: "roundedBox", size: [post, height, post], radius: 0.015, segments: 1 },
+        color: t.wallBody,
+        position: [px, height / 2, 0],
+      })),
+      railPart(middle * height + rail[1] / 2),
+      railPart(height),
+    ];
+  }
+  const { radius, trim } = TILE.wall;
+  const body = height - trim.height / 2;
+  const half = trim.size / 2;
+  return [
+    {
+      shape: { kind: "roundedBox", size: [1, body, 1], radius },
+      color: t.wallBody,
+      position: [0, body / 2, 0],
+    },
+    {
+      shape: {
+        kind: "geometry",
+        geometry: boxFaces(
+          [-half, height - trim.height, -half],
+          [half, height, half],
+          ["px", "nx", "py", "pz", "nz"],
+        ),
+      },
+      color: t.wallTrim,
+    },
+  ];
+}
+
+/**
+ * A wall block `height` tall (trim included): a rounded box in wallBody under a wallTrim cap that overhangs by 0.01.
+ * The floating restaurant has a railing instead (two posts and two rails). Cached per theme and height.
+ */
+export function wallGeometry(kit: RendererKit, theme: LevelId, height: number): BufferGeometry {
+  return kit.geometries.get(`tile:wall|${theme}|${height}`, () =>
+    bakeParts(wallParts(theme, height)),
+  );
+}
+
+function tileMesh(geometry: BufferGeometry, material: Mesh["material"], name: string): Mesh {
+  const mesh = new Mesh(geometry, material);
+  mesh.name = name;
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  return mesh;
+}
+
+function tileRoot(
+  ctx: ModelContext,
+  children: readonly Object3D[],
+  footprint: readonly [number, number],
+): Group {
+  const root = new Group();
+  root.name = ctx.key;
+  for (const child of children) root.add(child);
+  setModelMeta(root, { key: ctx.key, family: "tile", blockout: false, anchors: {}, footprint });
+  return root;
+}
+
+export function createFloorTile(ctx: ModelContext): Object3D {
+  const theme = ctx.variant.theme;
+  const mesh = tileMesh(floorGeometry(ctx.kit, theme, false), ctx.kit.materials.matte, "floor");
+  mesh.castShadow = false;
+  const half = isFloating(theme) ? 0.5 : TILE.floor.size / 2;
+  return tileRoot(ctx, [mesh], [half, half]);
+}
+
+export function createWallTile(ctx: ModelContext): Object3D {
+  const theme = ctx.variant.theme;
+  const height = isFloating(theme) ? TILE.railing.defaultHeight : TILE.wall.defaultHeight;
+  const mesh = tileMesh(wallGeometry(ctx.kit, theme, height), ctx.kit.materials.matte, "wall");
+  const footprint = isFloating(theme)
+    ? ([0.5, TILE.railing.post / 2] as const)
+    : ([TILE.wall.trim.size / 2, TILE.wall.trim.size / 2] as const);
+  return tileRoot(ctx, [mesh], footprint);
+}
+
+/** A flat quad of water a little below the floor, in the theme's ground colour blended halfway to water. */
+export function createWaterTile(ctx: ModelContext): Object3D {
+  const theme = ctx.variant.theme;
+  const geometry = ctx.kit.geometries.get(`tile:water|${theme}`, () =>
+    bakeParts([
+      {
+        shape: { kind: "geometry", geometry: new PlaneGeometry(1, 1) },
+        color: mix(THEMES[theme].ground, PALETTE.water, 0.5),
+        rotation: [-Math.PI / 2, 0, 0],
+        position: [0, TILE.water.y, 0],
+      },
+    ]),
+  );
+  const mesh = tileMesh(geometry, ctx.kit.materials.liquid, "water");
+  mesh.castShadow = false;
+  return tileRoot(ctx, [mesh], [0.5, 0.5]);
+}
+
+/** A gangplank: a sliding group of three planks, corner posts with sagging ropes, and two warning lamps. */
+export function createGangplank(ctx: ModelContext): Object3D {
+  const theme = ctx.variant.theme;
+  const t = THEMES[theme];
+  const g = TILE.gangplank;
+  const { kit } = ctx;
+  const planks = kit.geometries.get(`tile:gangplank|${theme}|planks`, () =>
+    bakeParts(
+      g.zs.map((z) => ({
+        shape: { kind: "roundedBox", size: g.plank, radius: 0.01, segments: 1 },
+        color: t.floorA,
+        position: [0, -g.plank[1] / 2, z],
+      })),
+    ),
+  );
+  const postTop = g.post.bottom + g.post.height;
+  const frame = kit.geometries.get(`tile:gangplank|${theme}|frame`, () =>
+    bakeParts([
+      ...[-1, 1].flatMap((sx) =>
+        [-1, 1].map((sz): PartSpec => ({
+          shape: {
+            kind: "capsule",
+            radius: g.post.radius,
+            length: g.post.height - 2 * g.post.radius,
+            radialSegments: 8,
+            capSegments: 2,
+          },
+          color: t.floorSide,
+          position: [sx * g.post.at, g.post.bottom + g.post.height / 2, sz * g.post.at],
+        })),
+      ),
+      ...[-1, 1].map((sz): PartSpec => ({
+        shape: {
+          kind: "tube",
+          points: [
+            [-g.post.at, postTop - 0.04, sz * g.post.at],
+            [0, postTop - 0.04 - g.rope.sag, sz * g.post.at],
+            [g.post.at, postTop - 0.04, sz * g.post.at],
+          ],
+          radius: g.rope.radius,
+          tubularSegments: 12,
+          radialSegments: 6,
+        },
+        color: FOOD.rice.rim,
+      })),
+    ]),
+  );
+  const lamps = kit.geometries.get("tile:gangplank|lamps", () =>
+    bakeParts(
+      [-1, 1].map((sz) => ({
+        shape: { kind: "sphere", radius: g.lamp, widthSegments: 8, heightSegments: 6 },
+        color: PALETTE.gold,
+        position: [g.post.at, postTop + g.lamp * 0.6, sz * g.post.at],
+      })),
+    ),
+  );
+  const plank = new Group();
+  plank.name = "plank";
+  plank.add(tileMesh(planks, kit.materials.matte, "planks"));
+  markDynamic(plank);
+  const warning = new Mesh(lamps, kit.materials.unlit);
+  warning.name = "warning";
+  warning.visible = false;
+  warning.userData["noOutline"] = true;
+  markDynamic(warning);
+  const half = g.post.at + g.post.radius;
+  return tileRoot(
+    ctx,
+    [tileMesh(frame, kit.materials.matte, "frame"), plank, warning],
+    [half, half],
+  );
+}
+
+/**
+ * Drives a gangplank: `extension` 1 lays the planks across, 0 slides them `travel` to the right and `drop` down
+ * (under the next deck); while `warning` is true the planks rock and the lamps blink at 2 Hz (on while floor(4t) is
+ * even). Transforms and visibility only, no allocation.
+ */
+export function setGangplankState(
+  gangplank: Object3D,
+  extension: number,
+  warning: boolean,
+  time: number,
+): void {
+  const plank = gangplank.getObjectByName("plank");
+  if (plank !== undefined) {
+    const out = 1 - extension;
+    plank.position.x = out * TILE.gangplank.travel;
+    plank.position.y = -out * TILE.gangplank.drop;
+    plank.rotation.z = warning ? 0.04 * Math.sin(30 * time) : 0;
+  }
+  const lamps = gangplank.getObjectByName("warning");
+  if (lamps !== undefined) lamps.visible = warning && Math.floor(time * 4) % 2 === 0;
+}

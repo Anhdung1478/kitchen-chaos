@@ -27,6 +27,8 @@ export const GRID_SPACING = 1.4;
 const ROW_SPACING = 1.9;
 /** With a counter under every model the cell is taller. */
 const ROW_SPACING_ON_COUNTER = 2.6;
+/** Stations stand up to 1.5 tall (the serving window): the row behind needs room for its labels. */
+const ROW_SPACING_STATIONS = 2.4;
 /** Where a label sits in front of its cell, in world units. */
 const LABEL_OFFSET = 0.62;
 /** Share of the canvas height the content may use, a little under 1 for the game's HUD bands. */
@@ -70,7 +72,12 @@ async function build(ctx: GalleryContext): Promise<Box3> {
   const rows = cells.reduce((max, c) => Math.max(max, c.row + 1), 0);
   const cols = cells.reduce((max, c) => Math.max(max, c.col + 1), 0);
   const aspect = (camera.right - camera.left) / (camera.top - camera.bottom);
-  const rowSpacing = params.onCounter ? ROW_SPACING_ON_COUNTER : ROW_SPACING;
+  const hasStations = cells.some((c) => c.key.startsWith("station:"));
+  const rowSpacing = params.onCounter
+    ? ROW_SPACING_ON_COUNTER
+    : hasStations
+      ? ROW_SPACING_STATIONS
+      : ROW_SPACING;
   const blocks = blockCount(rows, cols, aspect, rowSpacing);
   const rowsPer = Math.max(Math.ceil(rows / blocks), 1);
   const totalCols = Math.max(blocks * cols + (blocks - 1), 1);
@@ -107,6 +114,12 @@ async function build(ctx: GalleryContext): Promise<Box3> {
       shade(counter, true);
       content.add(counter);
       model.position.set(x, counterTop, z);
+    } else if (meta?.family === "tile") {
+      // Floor and water tiles sit at or below y 0, under the sheet's own floor: lift each onto it.
+      model.position.set(x, 0, z);
+      model.updateMatrixWorld(true);
+      const bottom = new Box3().setFromObject(model, true).min.y;
+      model.position.y = Number.isFinite(bottom) ? 0.002 - bottom : 0;
     } else {
       model.position.set(x, 0, z);
     }
