@@ -14,4 +14,5 @@ export * from "./cookware/index.js";
 export * from "./overlays/index.js";
 export * from "./fx/index.js";
 export * from "./text/index.js";
+export * from "./dishes/index.js";
 export * from "./animation/index.js";
