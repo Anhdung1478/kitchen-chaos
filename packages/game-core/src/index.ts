@@ -36,6 +36,7 @@ export {
   setPlayerConnected,
   removePlayer,
   getPlayer,
+  buildResult,
   type MatchState,
   type MatchPhase,
   type MatchPlayerInit,

@@ -40,6 +40,7 @@ describe("@kc/game-core public index", () => {
         "setPlayerConnected",
         "removePlayer",
         "getPlayer",
+        "buildResult",
         "buildSnapshot",
         "commitSnapshot",
       ].sort(),
