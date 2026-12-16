@@ -152,10 +152,11 @@ export const CHEF_COLOR_HEX: Readonly<Record<ChefId, number>>;
 export const INGREDIENT_COLOR_HEX: Readonly<Record<IngredientId, number>>;
 export const DIMENSIONS: {
   readonly counterTop: number;          // 0.62: top surface of every counter-type station; items sit here
-  readonly stationFootprint: number;    // 0.96
+  readonly stationFootprint: number;    // 0.96 (the body of a non-counter station; counters fill the tile, footprint 0.5)
   readonly wallHeight: { readonly back: number; readonly side: number; readonly front: number }; // 1.3, 0.9, 0.28
   readonly chefHeight: number;          // 1.08 without hat
   readonly carryHeight: number;         // 0.5: bottom of a carried item above the floor
+  readonly carryScale: number;          // 0.65: scale of a carried item
 };
 
 // ───────────── shared types (Task 1: src/types.ts) ─────────────
@@ -289,7 +290,7 @@ export function setCookwareLiquid(cookware: Object3D, liquid: LiquidKind): void;
 export function setStackCounts(object: Object3D, counts: { readonly plates: number; readonly bowls: number }): void;
 /** stove burner glow, grill coal glow, sink water. No-op on other models. */
 export function setHeatActive(object: Object3D, active: boolean): void;
-/** Parents and positions items (ingredient models) on a container or in cookware, by layer: liquids fill, bases centre, toppings around. */
+/** Parents and positions items (ingredient models) on a container or in cookware, by layer: liquids fill, bases centre (lifted clear of the liquid top when a liquid is present), toppings around. It never removes items that have left; the caller detaches them. */
 export function arrangeContents(holder: Object3D, items: readonly Object3D[]): void;
 
 // ───────────── chefs (Tasks 6, 7) ─────────────
@@ -484,7 +485,7 @@ These limits are enforced by tests (Tasks 3, 14 and 21). Triangles are counted f
 | Ingredient look | ≤ 1,500 | ≤ 2 (baked mesh + smoke wisp when burnt) |
 | Cookware, container, equipment | ≤ 2,500 | ≤ 3 (body, liquid, dynamic stack) |
 | Dish | ≤ 5,000 | ≤ 3 |
-| Station | ≤ 3,500 | ≤ 5 (it merges into the level's static meshes) |
+| Station | ≤ 3,500 | ≤ 5 (it merges into the level's static meshes); applies to the model at rest, live stacks are budgeted separately (≤ 3,500 triangles, ≤ 4 calls) |
 | Floor or wall tile | ≤ 400 | ≤ 2 |
 | Gangplank | ≤ 1,500 | ≤ 3 |
 | Chef | ≤ 4,000 | ≤ 9 (body, head, eyes, armL, armR, legL, legR, ring, tool) |
@@ -1422,7 +1423,7 @@ Readability rules:
   ```
 
 **Behaviour.** Every station:
-- footprint ≤ 0.49 half-extent, origin bottom centre, front `+z`;
+- footprint ≤ 0.49 half-extent (a counter-topped station fills the tile exactly: footprint 0.5), origin bottom centre, front `+z`;
 - top surface at `DIMENSIONS.counterTop` (0.62) unless stated, with anchors top `[0, top, 0]` and ring `[0, 1.15, 0]` unless stated;
 - built with the theme variant's colours (`ctx.variant.theme`);
 - matte, unless a part is named satin, glossy or unlit;
@@ -1482,14 +1483,14 @@ Readability rules:
    - a dark opening (a plane in `PALETTE.ink`) with three hanging flap strips (`PALETTE.steelDark`);
    - a drip tray (0.8 × 0.03 × 0.5, `PALETTE.steel`);
    - dynamic dirty stacks (capacity 10 plates and 8 bowls) on the tray.
-   - Anchors: top `[0, 0.66, 0.12]`. Height ≤ 1.15.
+   - Anchors: top `[0, 0.65, 0.12]`. Height ≤ 1.15.
 10. **serving-window**:
     - the counter base with `counterTop` replaced by `PALETTE.gold` (satin) for the pass shelf;
     - two posts (0.08 × 0.8 × 0.08, `PALETTE.woodDark`) at the back corners from 0.62 to 1.42;
     - a header board (0.96 × 0.18 × 0.1, `accentA`) at y 1.32–1.5 with the star icon on its front;
     - a ticket rail capsule under the header with three paper tickets (0.08 × 0.1 × 0.005, `PALETTE.white`);
     - a bell (a lathe dome of radius 0.07 in `PALETTE.gold` plus a button sphere) at the front right of the shelf.
-    - Anchors: top `[0, 0.64, 0.08]`, ring `[0, 1.15, 0.2]`. Height ≤ 1.55.
+    - Anchors: top `[0, 0.62, 0.08]`, ring `[0, 1.15, 0.2]`. Height ≤ 1.55.
 11. **trash**: the only round station.
     - a lathe bin `(0,0) (0.3,0) (0.33,0.55) (0.34,0.58)` in `PALETTE.ink` lightened 25% (night) or `CHEF_STYLES.basil.accent` (other themes), with a lighter band;
     - a domed lid lathe `(0,0.72) (0.2,0.7) (0.34,0.6)`, with a dark slot (rounded box 0.2 × 0.02 × 0.06);

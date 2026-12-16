@@ -66,6 +66,7 @@ Levels, recipes and chefs are not served by the API. Both sides import the same 
 - **Handshake:** the browser sends the session cookie automatically. The server middleware applies the same-origin check (a missing or foreign `Origin` is refused with `forbidden_origin`), reads `kc_session`, and looks up the session. With no valid session the connection is refused with error `unauthorized`.
 - **One live socket per user:** when the same account connects again, the older socket gets `session:replaced` and is disconnected.
 - **Session checks:** each socket's session is re-checked every 60 s. If it has expired or been logged out, the socket gets `session:expired` and is disconnected.
+- **Heartbeat:** Socket.IO `pingInterval` 5000 ms and `pingTimeout` 5000 ms, so a link that drops without closing is noticed in about 10 s at most. A client that stalls for longer is treated as disconnected and comes back through the slot hold.
 - **Acks:** lobby requests use Socket.IO acknowledgements: `(payload, ack: (res: Ok<T> | Err) => void)`. `Err` is `{ ok: false, code }`.
 - **Rate limits:** 90 `match:input` messages/s (the normal rate is 60) and 10 lobby requests/s per socket. Extra messages are dropped. A socket that sends 20 invalid payloads within 10 s is disconnected.
 - **Empty payloads:** requests with no data send `{}`.
@@ -156,8 +157,8 @@ interface RoomPlayer {
 | `match:start` | `MatchStart` | Sent when the countdown begins. Has everything needed to build the scene. |
 | `match:snap` | `Snapshot` | 20 Hz, reliable and in order, one per player (the `ack` differs per player). Snapshots are **never** sent as volatile: they carry deltas, and a dropped delta would leave items stale. After a network stall the client receives the backlog at once, applies every one, and interpolates from the newest. |
 | `match:events` | `GameEvent[]` | Reliable, in order. One-off happenings for sound, effects and UI. `interactRejected` goes only to the player who tried. |
-| `match:end` | `MatchResult` | The match is over. The room moves to `results`. Resent to a player who rejoins during the results phase. |
-| `match:saved` | `{ matchId, personalBests: { [userId]: boolean } }` | The result has been written to the database. Resent (after `match:end`) to a player who rejoins during the results phase, once the result is saved. |
+| `match:end` | `MatchResult` | The match is over. The room moves to `results`. Resent to a player who rejoins during the results phase. A match that fails on the server sends no `match:end`: the room goes through `results` back to the lobby and nothing is saved, so a client must cope with a results phase that has no result. A player who left the match receives nothing more from it. |
+| `match:saved` | `{ matchId, personalBests: { [userId]: boolean } }` | The result has been written to the database. Sent to every player in the result, whether or not they are still in the room; clients match it to their result by `matchId`. Resent (after `match:end`) to a player who rejoins during the results phase, once the result is saved. |
 
 ```ts
 interface MatchStart {
@@ -358,8 +359,8 @@ The server decides where a returning player belongs. The client keeps no room co
 
 1. The socket drops. Socket.IO reconnects automatically with backoff. The game shows a "Reconnecting…" overlay, and inputs are paused.
 2. The new socket is authenticated by the same cookie.
-3. On connection, the server looks up whether this user owns a slot in a room. If so, it attaches the new socket to that slot, marks the player connected, and broadcasts `room:state` and a `playerBack` event.
-4. The returning client receives `room:state`. If a match is running, it also receives `match:start` built from the **current** state (a keyframe) and the current tick, rebuilds the scene and resumes. Its input `seq` restarts from the `ack` in that keyframe.
+3. On connection, the server looks up whether this user owns a slot in a room. If so, it attaches the new socket to that slot, marks the player connected, and broadcasts `room:state` and, after a real disconnect, a `playerBack` event. When the new socket replaces a live one (a page reload or a second tab), the others see neither `playerLeft` nor `playerBack`.
+4. The returning client receives `room:state`. If the room is in `countdown` or `playing`, it also receives `match:start` built from the **current** state (a keyframe) and the current tick, on every reconnect including a takeover. It rebuilds the scene and resumes; its input `seq` restarts from the `ack` in that keyframe. Between a disconnect and the next `match:start` the client sends no inputs.
 5. If the room is in the `results` phase, the server also resends `match:end` and, once the result is saved, `match:saved`.
 6. The client's screen follows the room phase it was sent: lobby, game or results.
 

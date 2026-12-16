@@ -1272,7 +1272,7 @@ Who uses what from outside the package:
 4. **Environment:** `tickEnvironment` (mechanics in level order).
 5. **Players**, in slot order, present players only. Reset `activity`. A connected player takes 0, 1 or 2 inputs (§5.2). A disconnected one gets a zero input. For each input in seq order:
    `stepMovement(body, toMoveInput(input), level.world, dt)`. Then, if `interact`, `resolveInteract`. Then, if `throw`, `resolveThrow`. Then `ackSeq = input.seq`.
-   A synthesized input (empty queue) moves but has no presses and does not change `ackSeq`. After the player's inputs: `resolvePrep(state, slot, prep of the last input)`, exactly once.
+   A synthesized input (empty queue) moves but has no presses and does not change `ackSeq`. After that player's inputs: `resolvePrep(state, slot, prep of the last input)`, exactly once, before the next player's inputs run.
 6. **Chef push:** `resolveChefPushes` over present players' bodies in slot order.
 7. **Flights:** `stepFlights` (item id order).
 8. **Heat:** `tickHeat`.
@@ -1320,9 +1320,9 @@ There is no progress field on cookware. The client draws a stove's ring from the
 ### 4.2 Keyframes and deltas
 
 - **Full** (`full: true`): `items` = every item; `stations` = every station; `orders` = every open order (possibly `[]`); `env` = all (`[]` if none); no `removedItems`.
-- **Delta**: an entity is **dirty** when its serialised wire form differs from the one in `SnapshotCache` (or it isn't in the cache). Sent: `items` = dirty items, `removedItems` = ids destroyed since the last commit, `stations` = dirty stations, `orders` = the full list when the list of open order ids differs from the cache, `env` = the full list when any EnvSnap differs. Empty optional arrays are omitted. Flying items are dirty on every snapshot, because they move.
+- **Delta**: an entity is **dirty** when its serialised wire form differs from the one in `SnapshotCache` (or it isn't in the cache). Sent: `items` = dirty items, `removedItems` = ids destroyed since the last commit, `stations` = dirty stations, `orders` = the full list when the list of open order ids differs from the cache (even when the list is now empty: `[]`, so the client drops the last order), `env` = the full list when any EnvSnap differs. Otherwise empty optional arrays are omitted. Flying items are dirty on every snapshot, because they move.
 - `commitSnapshot` stores the current wire form of everything and clears `removedItems`. Deltas are relative to the **last commit**, which is shared by every player, so all players get the same delta apart from `ack` and their own `PlayerSnap` fields.
-- A keyframe built outside the broadcast rhythm (rejoin, `room:resync`) is not committed. Deltas carry absolute values, so applying a delta whose changes are older than a keyframe the client already has is harmless. A `removedItems` id the client doesn't know is ignored.
+- A keyframe built outside the broadcast rhythm (rejoin, `room:resync`) is not committed, and the server makes that slot's next broadcast snapshot full: deltas are relative to the last commit, so a change made and reverted between the commit and the keyframe would otherwise leave that client stale until the next scheduled keyframe. A `removedItems` id the client doesn't know is ignored.
 
 ### 4.3 What the client keeps
 Items: a table keyed by id, upserted from `items` and deleted by `removedItems`, and cleared first on `full`. Stations: from `loadLevel(getLevel(levelId), playerCount)` (same ids), with the latest `StationSnap` per id. Env: the latest `EnvSnap` per id.
