@@ -1,0 +1,430 @@
+import {
+  BoxGeometry,
+  Group,
+  InstancedMesh,
+  Matrix4,
+  Mesh,
+  PlaneGeometry,
+  Vector3,
+  type BufferGeometry,
+  type Object3D,
+} from "three";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { setStackCounts } from "../cookware/stacks";
+import { triangleCount } from "../geometry";
+import { LEVEL_IDS, type LevelId, type StationType } from "../keys";
+import { createRendererKit, type RendererKit } from "../kit";
+import { getModelMeta, markDynamic } from "../meta";
+import { setHeatActive } from "../stations/heat";
+import { captureConsole } from "../testing/model-assertions";
+import type { LevelLayout } from "../types";
+import { layoutFromAscii } from "./ascii-layout";
+import { expectEnvRespectsGrid } from "./env-guard";
+import { facingYaw, inferFacing } from "./facing";
+import { LEVEL_FIXTURES } from "./fixtures";
+import { buildLevel, tileToWorld, type LevelView } from "./level-builder";
+
+const kits: RendererKit[] = [];
+function kit(): RendererKit {
+  const k = createRendererKit();
+  kits.push(k);
+  return k;
+}
+afterEach(() => {
+  for (const k of kits.splice(0)) k.dispose();
+});
+
+const layoutOf = (id: LevelId): LevelLayout => {
+  const f = LEVEL_FIXTURES[id];
+  return layoutFromAscii(id, f.rows, f.crates);
+};
+
+const isDynamic = (object: Object3D): boolean => {
+  const kc: unknown = object.userData["kc"];
+  return typeof kc === "object" && kc !== null && "dynamic" in kc && kc.dynamic === true;
+};
+
+/** Visible draw calls under `object`. */
+function drawCalls(object: Object3D): number {
+  let n = 0;
+  const walk = (o: Object3D): void => {
+    if (!o.visible) return;
+    if (o instanceof Mesh && !(o instanceof InstancedMesh && o.count === 0)) n += 1;
+    for (const child of o.children) walk(child);
+  };
+  walk(object);
+  return n;
+}
+
+const stationOf = (layout: LevelLayout, type: StationType, index = 0): number => {
+  const found = layout.stations.filter((s) => s.type === type)[index];
+  if (found === undefined) throw new Error(`no ${type}`);
+  return found.id;
+};
+
+const staticGroup = (level: LevelView): Group => {
+  const group = level.root.getObjectByName("static");
+  if (!(group instanceof Group)) throw new Error("no static group");
+  return group;
+};
+
+describe("tileToWorld", () => {
+  it("is the centre of the cell at floor height", () => {
+    expect(tileToWorld(5, 4).toArray()).toEqual([5.5, 0, 4.5]);
+    const out = new Vector3();
+    expect(tileToWorld(0, 0, out)).toBe(out);
+    expect(out.toArray()).toEqual([0.5, 0, 0.5]);
+  });
+});
+
+describe.each(LEVEL_IDS)("buildLevel %s", (id) => {
+  it("stays within the static budget (24 draw calls, 180,000 triangles), silently", () => {
+    const k = kit();
+    const console = captureConsole();
+    let level: LevelView;
+    try {
+      level = buildLevel(k, layoutOf(id));
+    } finally {
+      console.restore();
+    }
+    expect(console.warnings).toEqual([]);
+    expect(level.stats.drawCalls).toBeLessThanOrEqual(24);
+    expect(level.stats.triangles).toBeLessThanOrEqual(180_000);
+    expect(level.stats.drawCalls).toBe(drawCalls(staticGroup(level)) + 2);
+    expect(level.stats.triangles).toBe(
+      triangleCount(staticGroup(level)) +
+        level.root.children
+          .filter((c): c is InstancedMesh => c instanceof InstancedMesh)
+          .reduce((sum, m) => sum + triangleCount(m), 0),
+    );
+  });
+
+  it("keeps dynamic parts live: each station handle draws little at rest, nothing dynamic is merged", () => {
+    const k = kit();
+    const layout = layoutOf(id);
+    const level = buildLevel(k, layout);
+    for (const s of layout.stations) {
+      const handle = level.station(s.id);
+      expect(drawCalls(handle), `${s.type} ${s.id}`).toBeLessThanOrEqual(4);
+      handle.traverse((o) => {
+        if (o !== handle && o instanceof Mesh) {
+          let marked = false;
+          for (let p: Object3D | null = o; p !== null && p !== handle; p = p.parent)
+            marked ||= isDynamic(p);
+          expect(marked, `${s.type} ${s.id}: ${o.name}`).toBe(true);
+        }
+      });
+    }
+    staticGroup(level).traverse((o) => {
+      expect(o instanceof InstancedMesh).toBe(false);
+      expect(isDynamic(o)).toBe(false);
+    });
+  });
+
+  it("resolves every station id with station() and stationProxy(), with the station's transform and meta", () => {
+    const k = kit();
+    const layout = layoutOf(id);
+    const level = buildLevel(k, layout);
+    level.root.updateMatrixWorld(true);
+    for (const s of layout.stations) {
+      const handle = level.station(s.id);
+      expect(getModelMeta(handle)?.key).toBe(`station:${s.type}`);
+      expect(handle.position.toArray()).toEqual(tileToWorld(s.x, s.y).toArray());
+      expect(handle.rotation.y).toBeCloseTo(facingYaw(inferFacing(layout, s.x, s.y)), 6);
+      const proxy = level.stationProxy(s.id);
+      expect(level.stationProxy(s.id)).toBe(proxy);
+      expect(proxy.parent).toBeNull();
+      expect(proxy.matrixAutoUpdate).toBe(false);
+      expect(proxy.matrixWorld.equals(handle.matrixWorld)).toBe(true);
+      expect(getModelMeta(proxy)?.key).toBe(`station:${s.type}`);
+      expect(triangleCount(proxy)).toBeGreaterThan(triangleCount(handle));
+    }
+    expect(() => level.station(9999)).toThrow(/station 9999/);
+    expect(() => level.stationProxy(9999)).toThrow(/station 9999/);
+  });
+
+  it("is deterministic", () => {
+    const k = kit();
+    const a = staticGroup(buildLevel(k, layoutOf(id)));
+    const b = staticGroup(buildLevel(k, layoutOf(id)));
+    expect(a.children.length).toBe(b.children.length);
+    a.children.forEach((child, i) => {
+      const ga = (child as Mesh).geometry;
+      const gb = (b.children[i] as Mesh).geometry;
+      expect(Array.from(ga.getAttribute("position").array)).toEqual(
+        Array.from(gb.getAttribute("position").array),
+      );
+    });
+  });
+});
+
+describe("buildLevel layers", () => {
+  it("lays a checker floor of two instanced meshes over floor and station cells", () => {
+    const k = kit();
+    const layout = layoutOf("starter-kitchen");
+    const level = buildLevel(k, layout);
+    const floors = level.root.children.filter(
+      (c): c is InstancedMesh => c instanceof InstancedMesh,
+    );
+    expect(floors).toHaveLength(2);
+    const floorCells = layout.tiles.filter((t) => t === "floor").length;
+    expect(floors.reduce((n, m) => n + m.count, 0)).toBe(floorCells);
+    expect(floors[0]?.geometry).not.toBe(floors[1]?.geometry);
+    const m = new Matrix4();
+    const p = new Vector3();
+    for (const floor of floors) {
+      expect(floor.receiveShadow).toBe(true);
+      const parity = new Set<number>();
+      for (let i = 0; i < floor.count; i += 1) {
+        floor.getMatrixAt(i, m);
+        p.setFromMatrixPosition(m);
+        parity.add((Math.floor(p.x) + Math.floor(p.z)) % 2);
+      }
+      expect(parity.size).toBe(1);
+    }
+  });
+
+  it("covers the wall cells too on the floating restaurant, but not water or gangplank", () => {
+    const k = kit();
+    const layout = layoutOf("floating-restaurant");
+    const level = buildLevel(k, layout);
+    const floors = level.root.children.filter(
+      (c): c is InstancedMesh => c instanceof InstancedMesh,
+    );
+    const expected = layout.tiles.filter((t) => t === "floor" || t === "wall").length;
+    expect(floors.reduce((n, m) => n + m.count, 0)).toBe(expected);
+  });
+
+  it("builds walls tall at the back, middling at the sides, low at the front", () => {
+    const k = kit();
+    const layout = layoutOf("starter-kitchen");
+    const level = buildLevel(k, layout);
+    let back = 0;
+    let side = 0;
+    let front = 0;
+    const v = new Vector3();
+    for (const child of staticGroup(level).children) {
+      const pos = (child as Mesh).geometry.getAttribute("position");
+      for (let i = 0; i < pos.count; i += 1) {
+        v.fromBufferAttribute(pos, i);
+        if (v.z < 1 - 0.05) back = Math.max(back, v.y);
+        else if (v.z > layout.height - 1 + 0.05) front = Math.max(front, v.y);
+        else if (
+          v.z > 1.05 &&
+          v.z < layout.height - 1.05 &&
+          (v.x < 1 - 0.05 || v.x > layout.width - 1 + 0.05)
+        )
+          side = Math.max(side, v.y);
+      }
+    }
+    expect(back).toBeCloseTo(1.3, 3);
+    expect(side).toBeCloseTo(0.9, 3);
+    expect(front).toBeCloseTo(0.28, 3);
+  });
+
+  it("bounds the grid: 1.3 high, 0.55 on the floating restaurant", () => {
+    const k = kit();
+    const starter = buildLevel(k, layoutOf("starter-kitchen"));
+    expect(starter.bounds.min.toArray()).toEqual([0, 0, 0]);
+    expect(starter.bounds.max.toArray()).toEqual([14, 1.3, 10]);
+    const floating = buildLevel(k, layoutOf("floating-restaurant"));
+    expect(floating.bounds.max.toArray()).toEqual([17, 0.55, 10]);
+  });
+
+  it("honours an explicit facing", () => {
+    const k = kit();
+    const base = layoutOf("starter-kitchen");
+    const target = base.stations.find((s) => s.x === 5 && s.y === 4);
+    if (target === undefined) throw new Error("no counter at (5,4)");
+    const layout: LevelLayout = {
+      ...base,
+      stations: base.stations.map((s) => (s.id === target.id ? { ...s, facing: 2 } : s)),
+    };
+    const level = buildLevel(k, layout);
+    expect(level.station(target.id).rotation.y).toBeCloseTo(Math.PI, 6);
+  });
+});
+
+describe("buildLevel anchors and dynamic parts", () => {
+  it("puts the item anchor of the counter at (5,4) at (5.5, 0.62, 4.5) and its ring above", () => {
+    const k = kit();
+    const layout = layoutOf("starter-kitchen");
+    const counter = layout.stations.find((s) => s.x === 5 && s.y === 4);
+    expect(counter?.type).toBe("counter");
+    const level = buildLevel(k, layout);
+    const anchor = level.itemAnchor(counter?.id ?? 0);
+    expect(anchor.distanceTo(new Vector3(5.5, 0.62, 4.5))).toBeLessThan(0.001);
+    const out = new Vector3();
+    expect(level.ringAnchor(counter?.id ?? 0, out)).toBe(out);
+    expect(out.distanceTo(new Vector3(5.5, 1.15, 4.5))).toBeLessThan(0.001);
+  });
+
+  it("follows the root's transform", () => {
+    const k = kit();
+    const layout = layoutOf("starter-kitchen");
+    const level = buildLevel(k, layout);
+    level.root.position.set(-7, 0, -5);
+    const counter = layout.stations.find((s) => s.x === 5 && s.y === 4);
+    expect(
+      level.itemAnchor(counter?.id ?? 0).distanceTo(new Vector3(-1.5, 0.62, -0.5)),
+    ).toBeLessThan(0.001);
+  });
+
+  it("drives the plate stack and the stove heat through the station handles", () => {
+    const k = kit();
+    const layout = layoutOf("starter-kitchen");
+    const level = buildLevel(k, layout);
+    const plates = level.station(stationOf(layout, "plate-stack"));
+    const stack = plates.getObjectByName("stack-plate");
+    if (!(stack instanceof InstancedMesh)) throw new Error("no plate stack");
+    const before = stack.count;
+    setStackCounts(plates, { plates: 2, bowls: 0 });
+    expect(before).not.toBe(2);
+    expect(stack.count).toBe(2);
+    const stove = level.station(stationOf(layout, "stove"));
+    const heat = stove.getObjectByName("heat");
+    expect(heat?.visible).toBe(false);
+    setHeatActive(stove, true);
+    expect(heat?.visible).toBe(true);
+  });
+
+  it("moves the floating restaurant's planks with setGangplank; a no-op elsewhere", () => {
+    const k = kit();
+    const level = buildLevel(k, layoutOf("floating-restaurant"));
+    const gangplank = level.root.getObjectByName("tile:gangplank");
+    const plank = gangplank?.getObjectByName("plank");
+    expect(plank).toBeDefined();
+    expect(gangplank?.position.toArray()).toEqual([8.5, 0, 5.5]);
+    expect(plank?.position.x).toBe(0);
+    level.setGangplank(0.5, false);
+    expect(plank?.position.x).toBeCloseTo(0.49, 6);
+    expect(() => buildLevel(k, layoutOf("starter-kitchen")).setGangplank(0, true)).not.toThrow();
+  });
+});
+
+describe("buildLevel environment", () => {
+  it("passes the layout to env:<level>, merges its static meshes and keeps its dynamic children live", () => {
+    const k = kit();
+    const layout = layoutOf("test-kitchen");
+    const factory = vi.fn((ctx: { kit: RendererKit; variant: { layout: LevelLayout | null } }) => {
+      const env = new Group();
+      const backdrop = new Mesh(
+        k.geometries.get("test|env-box", () => new BoxGeometry(1, 1, 1)),
+        ctx.kit.materials.satin,
+      );
+      backdrop.position.set(-3, 0.5, 2);
+      env.add(backdrop);
+      const lamp = new Mesh(
+        k.geometries.get("test|env-lamp", () => new BoxGeometry(0.2, 0.2, 0.2)),
+        ctx.kit.materials.unlit,
+      );
+      lamp.name = "lamp";
+      lamp.position.set(4, 2, -1);
+      markDynamic(lamp);
+      env.add(lamp);
+      return env;
+    });
+    k.registry.register("env:test-kitchen", factory, { replace: true, mode: "fresh" });
+    const level = buildLevel(k, layout);
+    expect(factory).toHaveBeenCalledTimes(1);
+    expect(factory.mock.calls[0]?.[0].variant.layout).toBe(layout);
+    const lamp = level.root.getObjectByName("lamp");
+    expect(lamp).toBeDefined();
+    level.root.updateMatrixWorld(true);
+    expect(
+      new Vector3().setFromMatrixPosition(lamp?.matrixWorld ?? new Matrix4()).toArray(),
+    ).toEqual([4, 2, -1]);
+    const satin = staticGroup(level).children.find(
+      (c) => (c as Mesh).material === k.materials.satin,
+    ) as Mesh;
+    const box = satin.geometry.boundingBox;
+    expect(box?.min.x).toBeCloseTo(-3.5, 5);
+  });
+});
+
+describe("LevelView.dispose", () => {
+  it("disposes the merged geometries once, removes the root and un-tracks itself", () => {
+    const k = kit();
+    const untracks: ReturnType<typeof vi.fn>[] = [];
+    const own = k.own.bind(k);
+    vi.spyOn(k, "own").mockImplementation((resource) => {
+      const untrack = vi.fn(own(resource));
+      untracks.push(untrack);
+      return untrack;
+    });
+    const level = buildLevel(k, layoutOf("starter-kitchen"));
+    const scene = new Group();
+    scene.add(level.root);
+    const disposed = new Map<BufferGeometry, number>();
+    const merged = staticGroup(level).children.map((c) => (c as Mesh).geometry);
+    for (const g of merged)
+      g.addEventListener("dispose", () => disposed.set(g, (disposed.get(g) ?? 0) + 1));
+    level.dispose();
+    expect(level.root.parent).toBeNull();
+    expect(untracks).toHaveLength(1);
+    expect(untracks[0]).toHaveBeenCalledTimes(1);
+    for (const g of merged) expect(disposed.get(g)).toBe(1);
+    level.dispose();
+    k.dispose();
+    for (const g of merged) expect(disposed.get(g)).toBe(1);
+  });
+
+  it("is disposed by kit.dispose() when the caller never disposes it", () => {
+    const k = kit();
+    const level = buildLevel(k, layoutOf("test-kitchen"));
+    const g = (staticGroup(level).children[0] as Mesh).geometry;
+    let count = 0;
+    g.addEventListener("dispose", () => (count += 1));
+    k.dispose();
+    expect(count).toBe(1);
+  });
+});
+
+describe("expectEnvRespectsGrid", () => {
+  const layout = layoutOf("starter-kitchen");
+  const box = (k: RendererKit, x: number, y: number, z: number): Mesh => {
+    const mesh = new Mesh(
+      k.geometries.get("test|unit", () => new BoxGeometry(1, 1, 1)),
+      k.materials.matte,
+    );
+    mesh.position.set(x, y, z);
+    return mesh;
+  };
+
+  it("rejects a 1 x 1 x 1 box standing on a floor cell", () => {
+    const k = kit();
+    const env = new Group();
+    env.add(box(k, 3.5, 0.5, 3.5));
+    expect(() => expectEnvRespectsGrid(env, layout)).toThrow(/intrudes on cell \(3, 3\)/);
+  });
+
+  it("rejects an instance on a floor cell", () => {
+    const k = kit();
+    const env = new Group();
+    const mesh = new InstancedMesh(
+      k.geometries.get("test|unit", () => new BoxGeometry(1, 1, 1)),
+      k.materials.matte,
+      2,
+    );
+    mesh.setMatrixAt(0, new Matrix4().makeTranslation(-3, 0.5, 0));
+    mesh.setMatrixAt(1, new Matrix4().makeTranslation(5.5, 0.5, 5.5));
+    env.add(mesh);
+    expect(() => expectEnvRespectsGrid(env, layout)).toThrow(/cell \(5, 5\)/);
+  });
+
+  it("accepts meshes outside the grid, over walls only, high above, or flat on the ground", () => {
+    const k = kit();
+    const env = new Group();
+    env.add(box(k, -2, 0.5, 4)); // outside
+    env.add(box(k, 0.5, 0.5, 4.5)); // on a wall cell
+    env.add(box(k, 6, 2.5, 5)); // above
+    const plane = new Mesh(
+      k.geometries.get("test|plane", () => new PlaneGeometry(14, 10)),
+      k.materials.liquid,
+    );
+    plane.rotation.x = -Math.PI / 2;
+    plane.position.set(7, -0.2, 5);
+    env.add(plane);
+    expect(() => expectEnvRespectsGrid(env, layout)).not.toThrow();
+  });
+});
