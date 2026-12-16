@@ -4,7 +4,7 @@ import { checkInvariants, createItem, getItem, moveItem, stationOf } from "../it
 import type { MatchState, Slot } from "../match";
 import { stateDigest } from "../testing/digest";
 import { useFixtureContent } from "../testing/content";
-import { ingredientInit, putOn } from "../testing/items";
+import { ingredientInit, putOn, putOnFloor } from "../testing/items";
 import { newMatch, placeChef } from "../testing/match";
 import { resolvePrep } from "./prep";
 
@@ -151,6 +151,56 @@ describe("resolvePrep: chopping", () => {
   });
 });
 
+describe("resolvePrep: one worker per station, edge cases", () => {
+  it("is not fooled by a floor item that lands in the earlier chopper's cone", () => {
+    const s = newMatch();
+    const carrot = putOn(s, BOARD, ingredientInit("carrot"));
+    placeChef(s, 0, 2.5, 3.5, 128);
+    placeChef(s, 1, 1.5, 2.5, 64);
+    for (const p of s.players) p.activity = { chopping: false, washing: false, spraying: false };
+    const ev: GameEvent[] = [];
+    resolvePrep(s, 0, true, ev);
+    expect(carrot.progressTicks).toBe(1);
+    // Slot 1 drops an item right in front of slot 0, nearer than the board, before its own prep runs.
+    putOnFloor(s, 2, 3, ingredientInit("onion"));
+    resolvePrep(s, 1, true, ev);
+    expect(carrot.progressTicks).toBe(1);
+    expect(activity(s, 0).chopping).toBe(true);
+    expect(activity(s, 1).chopping).toBe(false);
+    expect(checkInvariants(s)).toEqual([]);
+  });
+
+  it("is not blocked by an absent earlier slot with a stale flag", () => {
+    const s = newMatch();
+    const carrot = putOn(s, BOARD, ingredientInit("carrot"));
+    placeChef(s, 0, 2.5, 3.5, 128);
+    placeChef(s, 1, 1.5, 2.5, 64);
+    const p0 = s.players[0];
+    if (p0 === undefined) throw new Error("setup");
+    p0.present = false;
+    p0.activity.chopping = true;
+    resolvePrep(s, 1, true, []);
+    expect(carrot.progressTicks).toBe(1);
+    expect(activity(s, 1).chopping).toBe(true);
+  });
+
+  it("lets the second slot find the board chopped when the first completed it", () => {
+    const s = newMatch();
+    const carrot = putOn(s, BOARD, ingredientInit("carrot"), {
+      progressVia: "chop",
+      progressTicks: 89,
+    });
+    placeChef(s, 0, 2.5, 3.5, 128);
+    placeChef(s, 1, 1.5, 2.5, 64);
+    const ev: GameEvent[] = [];
+    tick(s, { 0: true, 1: true }, ev);
+    expect(carrot.state).toBe("chopped");
+    expect(carrot.progressTicks).toBe(0);
+    expect(ev).toEqual([{ e: "chopDone", itemId: carrot.id }]);
+    expect(activity(s, 1).chopping).toBe(false);
+  });
+});
+
 describe("resolvePrep: washing", () => {
   function sinkSetup(): MatchState {
     const s = newMatch();
@@ -168,6 +218,34 @@ describe("resolvePrep: washing", () => {
     expect(sink.workTicks).toBe(1);
     expect(activity(s, 0).washing).toBe(true);
     expect(activity(s, 1).washing).toBe(false);
+  });
+
+  it("does nothing without prep", () => {
+    const s = sinkSetup();
+    placeChef(s, 0, 2.5, 6.5, 64);
+    const before = stateDigest(s);
+    run(s, 10, { 0: false }, []);
+    expect(stateDigest(s)).toBe(before);
+  });
+
+  it("does nothing while holding an item", () => {
+    const s = sinkSetup();
+    placeChef(s, 0, 2.5, 6.5, 64);
+    createItem(s, { ...ingredientInit("carrot"), loc: { kind: "held", slot: 0 } });
+    const ev: GameEvent[] = [];
+    run(s, 10, { 0: true }, ev);
+    expect(stationOf(s, SINK).workTicks).toBe(0);
+    expect(activity(s, 0).washing).toBe(false);
+    expect(ev).toEqual([]);
+  });
+
+  it("emits no interactRejected while washing", () => {
+    const s = sinkSetup();
+    placeChef(s, 0, 2.5, 6.5, 64);
+    const ev: GameEvent[] = [];
+    run(s, 150, { 0: true }, ev);
+    expect(ev).toEqual([{ e: "washDone", stationId: SINK }]);
+    expect(ev.some((e) => e.e === "interactRejected")).toBe(false);
   });
 
   it("flags nothing at an empty sink", () => {
@@ -188,6 +266,7 @@ describe("resolvePrep: spraying", () => {
     tick(s, { 0: true }, ev);
     expect(activity(s, 0).spraying).toBe(true);
     expect(ev).toEqual([]);
+    expect(ev.some((e) => e.e === "interactRejected")).toBe(false);
     activity(s, 0).spraying = false;
     expect(stateDigest(s)).toBe(before);
   });

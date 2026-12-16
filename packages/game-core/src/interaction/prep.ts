@@ -5,7 +5,7 @@ import type { GameEvent } from "@kc/shared";
 import { heldItem, playerOf } from "../items";
 import type { MatchState, Slot } from "../match";
 import { workChop, workSpray, workWash } from "../processing";
-import { findFireTarget } from "./targeting";
+import { findFireTarget, findTarget } from "./targeting";
 import { selectPrepKind } from "./rules";
 import { buildInteractView } from "./view";
 
@@ -19,10 +19,15 @@ function fireTargetOf(state: MatchState, slot: Slot): number | null {
   return player === null ? null : findFireTarget(player.body, burningStations(state));
 }
 
-/** The id of the station `slot` aims at, or null (floor item, nothing). */
-function stationTargetOf(state: MatchState, slot: Slot): number | null {
-  const target = buildInteractView(state, slot).target;
-  return target?.kind === "station" ? target.station.id : null;
+/**
+ * The station `slot` works at when its chop/wash flag is set. Stations only, no floor items: an item that
+ * landed in its cone after it worked (another chef's E) must not hide the station it really worked.
+ */
+function workedStationOf(state: MatchState, slot: Slot): number | null {
+  const player = playerOf(state, slot);
+  if (player === null) return null;
+  const target = findTarget(player.body, { stations: state.level.stations, floorItems: [] });
+  return target?.kind === "station" ? target.stationId : null;
 }
 
 /** Whether a slot before `slot` (in player order) has `flag` set and `targetOf` gives `id`. */
@@ -56,6 +61,8 @@ export function resolvePrep(
     player.activity.spraying = true;
     const fire = fireTargetOf(state, slot);
     if (fire === null) return;
+    // This dedupe exists for G4 only; after a fire goes out the recomputed target may differ from the one the
+    // earlier slot used (harmless: at most one skipped spray tick).
     if (earlierWorker(state, slot, "spraying", fire, (s) => fireTargetOf(state, s))) return;
     workSpray(state, slot, fire, events);
     return;
@@ -67,10 +74,10 @@ export function resolvePrep(
   const station = view.target?.kind === "station" ? view.target.station.id : null;
   if (station === null) return;
   if (kind === "chop") {
-    if (earlierWorker(state, slot, "chopping", station, (s) => stationTargetOf(state, s))) return;
+    if (earlierWorker(state, slot, "chopping", station, (s) => workedStationOf(state, s))) return;
     player.activity.chopping = workChop(state, slot, station, events);
   } else {
-    if (earlierWorker(state, slot, "washing", station, (s) => stationTargetOf(state, s))) return;
+    if (earlierWorker(state, slot, "washing", station, (s) => workedStationOf(state, s))) return;
     player.activity.washing = workWash(state, slot, station, events);
   }
 }
