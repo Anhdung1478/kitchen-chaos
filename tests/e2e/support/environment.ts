@@ -19,20 +19,53 @@ for (const port of [E2E_SERVER_PORT, E2E_WEB_PORT]) {
   if (FORBIDDEN_PORTS.has(port)) throw new Error(`e2e: port ${port} is reserved; pick another.`);
 }
 
-/** Throws unless the URL names exactly the `kitchen_chaos_test` database. */
+const LOCAL_DATABASE_HOSTS: ReadonlySet<string> = new Set(["localhost", "127.0.0.1"]);
+
+/** Throws unless the URL names exactly the `kitchen_chaos_test` database on this machine. */
 export function assertE2eDatabaseUrl(url: string): void {
-  let name: string;
+  let parsed: URL;
   try {
-    name = decodeURIComponent(new URL(url).pathname.slice(1));
+    parsed = new URL(url);
   } catch {
     throw new Error("e2e: the test database URL is not a valid URL.");
   }
+  if (!/^postgres(ql)?:$/.test(parsed.protocol)) {
+    throw new Error("e2e: refusing to start: the test database URL must be postgresql://.");
+  }
+  if (!LOCAL_DATABASE_HOSTS.has(parsed.hostname)) {
+    throw new Error(
+      `e2e: refusing to start: the database host must be localhost or 127.0.0.1, got "${parsed.hostname}".`,
+    );
+  }
+  const name = decodeURIComponent(parsed.pathname.slice(1));
   if (name !== E2E_DATABASE_NAME) {
     throw new Error(
       `e2e: refusing to start: the database must be "${E2E_DATABASE_NAME}", got "${name}". ` +
         "Check TEST_DATABASE_URL.",
     );
   }
+}
+
+// The guard checks itself every time the config loads: these must pass and fail as listed.
+for (const [url, accepted] of [
+  ["postgresql://u:p@localhost:5432/kitchen_chaos_test", true],
+  ["postgres://u:p@127.0.0.1:5432/kitchen_chaos_test?schema=public", true],
+  ["postgresql://u:p@localhost:5432/kitchen_chaos", false],
+  ["postgresql://u:p@localhost:5432/kitchen_chaos_test_2", false],
+  ["postgresql://u:p@localhost:5432/", false],
+  ["postgresql://u:p@db.example.com:5432/kitchen_chaos_test", false],
+  ["postgresql://u:p@192.168.1.5:5432/kitchen_chaos_test", false],
+  ["postgresql://u:p@localhost.example.com/kitchen_chaos_test", false],
+  ["mysql://u:p@localhost:3306/kitchen_chaos_test", false],
+  ["not a url", false],
+] as const) {
+  let ok = true;
+  try {
+    assertE2eDatabaseUrl(url);
+  } catch {
+    ok = false;
+  }
+  if (ok !== accepted) throw new Error(`e2e: the database guard misjudged ${url}`);
 }
 
 /**

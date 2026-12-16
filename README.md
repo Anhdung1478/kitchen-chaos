@@ -36,7 +36,11 @@ Open http://localhost:5173. The page shows a lit 3D box and "Server online".
 | `pnpm check`                                 | `lint`, `typecheck`, `test`, `test:integration`. Needs `pnpm db:up`.                                  |
 | `pnpm format`                                | Rewrites all files with Prettier.                                                                     |
 | `pnpm build` / `pnpm start`                  | Builds the web app into `apps/web/dist` / runs the server.                                            |
-| `pnpm e2e`                                   | Playwright end-to-end tests (added in Milestone 2).                                                   |
+| `pnpm e2e`                                   | Playwright end-to-end tests (see "End-to-end tests" below).                                           |
+
+### End-to-end tests
+
+`pnpm e2e` runs the Playwright specs in `tests/e2e`. It needs `pnpm db:up`. It starts its own game server on port 4122 and `vite --mode test` on port 4173, and refuses to start if either port is taken. It uses only the `kitchen_chaos_test` database, on localhost. It is not part of `pnpm check`. Never run it at the same time as `pnpm test:integration`: that suite empties every table, including the accounts the end-to-end tests are using.
 
 ## Project structure
 
@@ -48,7 +52,7 @@ packages/game-content/  Recipes, ingredients, levels and chefs as data
 packages/game-core/   Deterministic game simulation
 packages/game-renderer/ Procedural Three.js models
 prisma/               Database schema and migrations
-tests/                Integration tests (tests/integration) and repo-level lint tests (tests/lint)
+tests/                Integration tests (tests/integration), end-to-end tests (tests/e2e) and repo-level lint tests (tests/lint)
 docs/                 Design documents and plans
 ```
 

@@ -7,6 +7,8 @@ export interface Player {
   page: Page;
   /** Uncaught page errors seen so far; the fixture fails the test if any are left at the end. */
   pageErrors: string[];
+  /** Console errors and warnings seen so far, as "type: text"; specs that need none assert it. */
+  consoleProblems: string[];
 }
 
 let nextAddress = Math.floor(Math.random() * 60_000);
@@ -18,16 +20,23 @@ function fakeClientAddress(): string {
 }
 
 export const test = base.extend<{ openPlayer: () => Promise<Player> }>({
-  openPlayer: async ({ browser }, use) => {
+  openPlayer: async ({ browser, viewport }, use) => {
     const players: Player[] = [];
     await use(async () => {
       const context = await browser.newContext({
         baseURL: E2E_BASE_URL,
         extraHTTPHeaders: { "X-Forwarded-For": fakeClientAddress() },
+        viewport,
       });
       const page = await context.newPage();
-      const player: Player = { context, page, pageErrors: [] };
+      const player: Player = { context, page, pageErrors: [], consoleProblems: [] };
       page.on("pageerror", (error) => player.pageErrors.push(error.message));
+      page.on("console", (message) => {
+        const type = message.type();
+        if (type === "error" || type === "warning") {
+          player.consoleProblems.push(`${type}: ${message.text()}`);
+        }
+      });
       players.push(player);
       return player;
     });

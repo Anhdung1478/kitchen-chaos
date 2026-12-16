@@ -39,23 +39,29 @@ export async function waitForPhase(
 }
 
 /**
- * Host and guest (both on the main menu): create, join by code, both ready, the host starts.
- * Returns the room code once both pages show the game canvas.
+ * Host and guests (all on the main menu): create, every guest joins by code, all ready, the host
+ * starts. Returns the room code once every page shows the game canvas.
  */
-export async function startTwoPlayerMatch(host: Page, guest: Page): Promise<string> {
+export async function startMatch(host: Page, guests: readonly Page[]): Promise<string> {
   const code = await createRoom(host);
-  await joinRoom(guest, code);
-  await expect(host.getByTestId("lobby-slot-1")).toHaveAttribute("data-state", "filled");
-  await setReady(host);
-  await setReady(guest);
-  for (const slot of [0, 1]) {
+  for (const [i, guest] of guests.entries()) {
+    await joinRoom(guest, code);
+    await expect(host.getByTestId(`lobby-slot-${i + 1}`)).toHaveAttribute("data-state", "filled");
+  }
+  const everyone = [host, ...guests];
+  for (const page of everyone) await setReady(page);
+  for (const slot of everyone.keys()) {
     await expect(host.getByTestId(`lobby-slot-${slot}`)).toHaveAttribute("data-ready", "true");
   }
   await expect(host.getByTestId("lobby-start")).toBeEnabled();
   await host.getByTestId("lobby-start").click();
-  for (const page of [host, guest]) {
+  for (const page of everyone) {
     await expect(page).toHaveURL(/\/game$/);
     await expect(page.getByTestId("game-canvas").locator("canvas")).toBeVisible();
   }
   return code;
+}
+
+export function startTwoPlayerMatch(host: Page, guest: Page): Promise<string> {
+  return startMatch(host, [guest]);
 }
