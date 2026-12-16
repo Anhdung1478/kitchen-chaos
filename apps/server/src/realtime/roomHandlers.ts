@@ -7,15 +7,16 @@ import type { Logger } from "../util/logger";
 import type { ConnectionRegistry } from "./connections";
 import { onLobbyRequest, roomChannel, type HandlerResult } from "./handle";
 import { clientPayloadSchemas, type LobbyEvent } from "./schemas";
-import type { ConnectionHooks } from "./socketServer";
 import type { SocketGuard } from "./socketGuard";
 import type { KcServer, KcSocket } from "./types";
 
-/** What starts a match (Task 15 replaces the no-op) and what a rejoining player is sent. */
+/** What starts a match, what a resyncing player is sent, and what removes a leaver's chef. */
 export interface MatchLauncher {
   /** The room just entered its countdown; start the match for `room.toState().matchId`. */
   launch(room: Room): void;
   keyframeFor(userId: string): Snapshot | undefined;
+  /** `room:leave` during the countdown or play, while the user is still in the room. */
+  playerLeft(userId: string, slot: number): void;
 }
 
 export const noMatchLauncher: MatchLauncher = {
@@ -24,6 +25,9 @@ export const noMatchLauncher: MatchLauncher = {
   },
   keyframeFor() {
     return undefined;
+  },
+  playerLeft() {
+    // no match runtime yet
   },
 };
 
@@ -80,6 +84,13 @@ export function registerRoomHandlers(socket: KcSocket, deps: RoomHandlerDeps): v
   });
 
   on("room:leave", () => {
+    // In a match the chef is removed first, while the user still owns the slot; the player stays
+    // in the match's result and cannot rejoin. Nothing between this and `leave` can change the room.
+    const room = rooms.findByUser(userId);
+    const slot = room?.player(userId)?.slot;
+    if (slot !== undefined && (room?.phase === "countdown" || room?.phase === "playing")) {
+      launcher.playerLeft(userId, slot);
+    }
     const left = rooms.leave(userId);
     if (!left.ok) return { ok: false, code: left.code };
     // Deliberate safety net: `playerRemoved` already made this socket leave the channel.
@@ -161,29 +172,6 @@ export function createRoomBroadcaster(
     },
     playerRemoved(room, userId) {
       void connections.current(userId)?.leave(roomChannel(room.code));
-    },
-  };
-}
-
-/**
- * What happens around a connection for rooms: an owner of a slot gets its socket into the room's
- * channel and the current state (the manager's `connect` notifies the channel); anyone else is
- * told `room:none {}`. A user's current socket going away marks the user disconnected.
- */
-export function createRoomConnectionHooks(rooms: RoomManager): ConnectionHooks {
-  return {
-    connected(socket) {
-      const { userId } = socket.data.user;
-      const room = rooms.findByUser(userId);
-      if (room === undefined) {
-        socket.emit("room:none", {});
-        return;
-      }
-      void socket.join(roomChannel(room.code));
-      rooms.connect(userId);
-    },
-    disconnected(socket) {
-      rooms.disconnect(socket.data.user.userId);
     },
   };
 }

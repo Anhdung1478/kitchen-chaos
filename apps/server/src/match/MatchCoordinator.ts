@@ -168,6 +168,71 @@ export class MatchCoordinator implements MatchLauncher, RoomManagerListener {
     }
   }
 
+  /**
+   * A slot owner's socket connected during the countdown or play (a rejoin, a page reload or a
+   * quick transport reconnect). Unless they were still marked connected (`wasConnected`: this
+   * socket took over a live one), their slot is marked connected first, so core queues
+   * `playerBack` for the next tick and resets the input sequence to the keyframe's `ack`. Then,
+   * in the same synchronous block, they are ALWAYS sent `match:start` built from the current
+   * state: the client's match runtime sends no inputs after a disconnect until a new
+   * `match:start` arrives (ruling). The keyframe is off-rhythm, so the slot's next broadcast is
+   * full. Nothing happens outside the countdown and play.
+   */
+  playerConnected(userId: string, wasConnected: boolean): void {
+    const found = this.#live(userId);
+    if (!found) return;
+    const { active, slot } = found;
+    let start: MatchStart;
+    try {
+      if (!wasConnected) active.runner.setConnected(slot, true);
+      start = active.runner.matchStartFor(slot);
+    } catch (error) {
+      this.#deps.logger.error("bringing a player back failed", {
+        room: active.code,
+        errorClass: errorClass(error),
+      });
+      return;
+    }
+    this.#send(() => this.#deps.out.toUser(userId, "match:start", start));
+  }
+
+  /**
+   * A slot owner's current socket went away during the countdown or play: the slot is held, the
+   * chef stops (no inputs), core queues `playerLeft` for the next tick and drops a held item after
+   * 3 s, and the slot gets no snapshots until the player is back.
+   */
+  playerDisconnected(userId: string): void {
+    const found = this.#live(userId);
+    if (!found) return;
+    try {
+      found.active.runner.setConnected(found.slot, false);
+    } catch (error) {
+      this.#deps.logger.error("marking a player disconnected failed", {
+        room: found.active.code,
+        errorClass: errorClass(error),
+      });
+    }
+  }
+
+  /**
+   * `room:leave` during the countdown or play, called while the user is still in the room (just
+   * before `rooms.leave`): the chef is removed for good (core drops its held item at once and
+   * queues `playerLeft`), and the slot gets no further snapshots. The player stays in the result.
+   * Ignored when `slot` is not the user's slot in the room's current match.
+   */
+  playerLeft(userId: string, slot: number): void {
+    const found = this.#live(userId);
+    if (!found || found.slot !== slot) return;
+    try {
+      found.active.runner.removePlayer(slot);
+    } catch (error) {
+      this.#deps.logger.error("removing a player from the match failed", {
+        room: found.active.code,
+        errorClass: errorClass(error),
+      });
+    }
+  }
+
   /** Hands the input to the runner for the user's own slot; `not_in_match` without one. */
   submitInput(userId: string, input: InputMsg): InputVerdict {
     const room = this.#deps.rooms.findByUser(userId);
@@ -206,8 +271,12 @@ export class MatchCoordinator implements MatchLauncher, RoomManagerListener {
     this.#forget(room.code);
   }
 
+  /**
+   * Nothing to do: `room:leave` mid-match removes the chef through `playerLeft`, other removals
+   * happen outside a match, and the sink sends a match's output only to users still in its room.
+   */
   playerRemoved(): void {
-    // Leaving mid-match is handled by Task 16.
+    // See above.
   }
 
   // ---------------------------------------------------------------- internals
@@ -245,9 +314,19 @@ export class MatchCoordinator implements MatchLauncher, RoomManagerListener {
       const active = current();
       return active && this.#matches.get(code) === active ? active : undefined;
     };
+    /**
+     * The player of `slot`, while they are still in the match's room. A player who left keeps
+     * their roster entry, but their current socket may be in another room by now: it must get
+     * nothing more from this match.
+     */
+    const member = (active: ActiveMatch, slot: number): string | undefined => {
+      const userId = active.userBySlot.get(slot);
+      return userId !== undefined && rooms.findByUser(userId)?.code === code ? userId : undefined;
+    };
     return {
       snapshot: (slot: number, snap: Snapshot) => {
-        const userId = mine()?.userBySlot.get(slot);
+        const active = mine();
+        const userId = active && member(active, slot);
         if (userId !== undefined) this.#send(() => out.toUser(userId, "match:snap", snap));
       },
       events: (events: GameEvent[], onlySlot: number | null) => {
@@ -257,7 +336,7 @@ export class MatchCoordinator implements MatchLauncher, RoomManagerListener {
           this.#send(() => out.toRoom(code, "match:events", events));
           return;
         }
-        const userId = active.userBySlot.get(onlySlot);
+        const userId = member(active, onlySlot);
         if (userId !== undefined) this.#send(() => out.toUser(userId, "match:events", events));
       },
       playing: () => {
@@ -291,31 +370,39 @@ export class MatchCoordinator implements MatchLauncher, RoomManagerListener {
   }
 
   /**
-   * The match failed (its loop threw, or it could not start). With its result already delivered
-   * nothing more is needed. Otherwise the match is forgotten and its room is walked back to the
-   * lobby through the manager's own transitions (countdown → playing → results → lobby), so no
-   * room stays stuck in a match that no longer runs.
+   * The match failed (its loop threw, or it could not start). If its room still shows the match
+   * in countdown or play (always, unless the failure came after the room reached `results`), the
+   * match is forgotten and the room is walked back to the lobby through the manager's own
+   * transitions (countdown → playing → results → lobby), so no room stays stuck in a match that no
+   * longer runs. A failure after the room reached `results` (the result was delivered) is only
+   * logged.
    */
   #failed(active: ActiveMatch, error: unknown): void {
     const { code } = active;
-    if (active.ended) {
-      this.#deps.logger.error("match failed after its end", {
-        room: code,
-        errorClass: errorClass(error),
-      });
+    const { rooms, logger } = this.#deps;
+    const stuck = (): boolean => {
+      const room = rooms.get(code);
+      return (
+        room !== undefined &&
+        room.matchId === active.matchId &&
+        (room.phase === "countdown" || room.phase === "playing")
+      );
+    };
+    if (active.ended && !stuck()) {
+      logger.error("match failed after its end", { room: code, errorClass: errorClass(error) });
       return;
     }
-    this.#deps.logger.error("match failed; the room returns to the lobby", {
-      room: code,
-      matchId: active.matchId,
-      errorClass: errorClass(error),
-    });
+    logger.error(
+      active.ended
+        ? "match failed after its end; the room returns to the lobby"
+        : "match failed; the room returns to the lobby",
+      { room: code, matchId: active.matchId, errorClass: errorClass(error) },
+    );
     if (this.#matches.get(code) !== active) return;
     this.#forget(code);
-    const { rooms } = this.#deps;
     try {
       const room = rooms.get(code);
-      if (!room || room.matchId !== active.matchId) return;
+      if (!room || !stuck()) return;
       rooms.markPlaying(code);
       rooms.markResults(code);
       rooms.backToLobby(room.hostUserId);

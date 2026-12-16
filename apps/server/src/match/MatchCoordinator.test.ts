@@ -60,6 +60,26 @@ class FlakyEngine implements MatchEngine {
   }
 }
 
+/** A FakeEngine whose matches reject an interaction of slot 1 on every tick of play. */
+class RejectingEngine implements MatchEngine {
+  readonly inner = new FakeEngine({ record: true });
+  createMatch(opts: {
+    matchId: string;
+    levelId: string;
+    players: readonly MatchPlayerInit[];
+    seed: number;
+  }): EngineMatch {
+    const match = this.inner.createMatch(opts);
+    const tick = match.tick.bind(match);
+    match.tick = () => {
+      const events = tick();
+      if (match.info().phase !== "playing") return events;
+      return [...events, { e: "interactRejected", slot: 1, reason: "taken" }];
+    };
+    return match;
+  }
+}
+
 function setup(opts: { engine?: MatchEngine; outboundThrows?: boolean } = {}) {
   const clock = new ManualClock();
   const random = scriptedRandom({});
@@ -356,7 +376,7 @@ describe("MatchCoordinator.keyframeFor and matchStartFor", () => {
     expect(match?.calls.commits.slice(commits)).toEqual([312, 315]);
   });
 
-  it("serve the current state during a match only", () => {
+  it("serves the current state during a match only", () => {
     const { clock, rooms, coordinator, startRoom } = setup();
     expect(coordinator.keyframeFor(A.userId)).toBeUndefined();
     const room = startRoom();
@@ -442,5 +462,206 @@ describe("MatchCoordinator failures and shutdown", () => {
     coordinator.launch(first);
     expect(ofEvent("match:start")).toHaveLength(before);
     expect(clock.pendingTimers()).toBe(0);
+  });
+});
+
+/** `[userId, tick, full]` of every match:snap sent so far. */
+function snapsOf(sent: readonly Sent[]): [string, number, boolean][] {
+  return sent.flatMap((s): [string, number, boolean][] => {
+    if (s.event !== "match:snap" || s.to !== "user") return [];
+    const snap = SnapshotSchema.parse(s.payload);
+    return [[s.userId, snap.tick, snap.full]];
+  });
+}
+
+/** Every event sent to the room's channel so far, flattened. */
+function roomEventsOf(sent: readonly Sent[]): GameEvent[] {
+  return sent.flatMap((s) =>
+    s.event === "match:events" && s.to === "room" ? (s.payload as GameEvent[]) : [],
+  );
+}
+
+describe("MatchCoordinator disconnect and rejoin", () => {
+  it("marks a disconnected player's slot: playerLeft with the next tick, no snapshots for it", () => {
+    const { clock, engine, sent, rooms, coordinator, startRoom } = setup();
+    startRoom();
+    clock.advance(msToTick(300));
+    rooms.disconnect(B.userId);
+    coordinator.playerDisconnected(B.userId);
+    const match = (engine as FakeEngine).created[0];
+    expect(match?.calls.connected).toEqual([[1, false]]);
+    sent.length = 0;
+    clock.advance(msToTick(309) - msToTick(300));
+    expect(roomEventsOf(sent).filter((e) => e.e === "playerLeft")).toEqual([
+      { e: "playerLeft", slot: 1 },
+    ]);
+    const snaps = snapsOf(sent);
+    expect(snaps.length).toBeGreaterThan(0);
+    expect(snaps.every(([userId]) => userId === A.userId)).toBe(true);
+  });
+
+  it("brings a returning player back: setPlayerConnected, match:start, playerBack once, then a full snapshot", () => {
+    const { clock, engine, sent, rooms, coordinator, ofEvent, startRoom } = setup();
+    const room = startRoom();
+    clock.advance(msToTick(300));
+    rooms.disconnect(B.userId);
+    coordinator.playerDisconnected(B.userId);
+    clock.advance(msToTick(310) - msToTick(300)); // the last broadcast was tick 309
+    rooms.connect(B.userId);
+    sent.length = 0;
+    coordinator.playerConnected(B.userId, false);
+    const match = (engine as FakeEngine).created[0];
+    expect(match?.calls.connected).toEqual([
+      [1, false],
+      [1, true],
+    ]);
+    const starts = ofEvent("match:start");
+    expect(starts).toHaveLength(1);
+    expect(starts[0]).toMatchObject({ to: "user", userId: B.userId });
+    const start = MatchStartSchema.parse(starts[0]?.payload);
+    expect(start.matchId).toBe(room.matchId);
+    expect(start.keyframe.full).toBe(true);
+    expect(start.keyframe.tick).toBe(310);
+    expect(start.keyframe.players.filter((p) => p.vx !== undefined).map((p) => p.slot)).toEqual([
+      1,
+    ]);
+    clock.advance(msToTick(315) - msToTick(310));
+    expect(snapsOf(sent)).toEqual([
+      [A.userId, 312, false],
+      [B.userId, 312, true],
+      [A.userId, 315, false],
+      [B.userId, 315, false],
+    ]);
+    expect(roomEventsOf(sent).filter((e) => e.e === "playerBack")).toEqual([
+      { e: "playerBack", slot: 1 },
+    ]);
+  });
+
+  it("sends match:start after a socket takeover without touching the engine's connection", () => {
+    const { clock, engine, sent, coordinator, ofEvent, startRoom } = setup();
+    startRoom();
+    clock.advance(msToTick(250));
+    sent.length = 0;
+    coordinator.playerConnected(B.userId, true);
+    expect(ofEvent("match:start")).toHaveLength(1);
+    expect(ofEvent("match:start")[0]).toMatchObject({ to: "user", userId: B.userId });
+    expect((engine as FakeEngine).created[0]?.calls.connected).toEqual([]);
+    clock.advance(msToTick(400) - msToTick(250));
+    expect(roomEventsOf(sent).filter((e) => e.e === "playerBack" || e.e === "playerLeft")).toEqual(
+      [],
+    );
+  });
+
+  it("sends match:start during the countdown too", () => {
+    const { clock, coordinator, ofEvent, startRoom } = setup();
+    startRoom();
+    clock.advance(msToTick(60));
+    const before = ofEvent("match:start").length;
+    coordinator.playerConnected(A.userId, true);
+    const starts = ofEvent("match:start");
+    expect(starts).toHaveLength(before + 1);
+    expect(MatchStartSchema.parse(starts.at(-1)?.payload).keyframe.tick).toBe(60);
+  });
+
+  it("does nothing outside the countdown and play", () => {
+    const { clock, engine, rooms, sent, coordinator, startRoom } = setup();
+    rooms.create(C);
+    coordinator.playerConnected(C.userId, false);
+    coordinator.playerDisconnected(C.userId);
+    coordinator.playerConnected(D.userId, false);
+    expect(sent).toEqual([]);
+    startRoom();
+    clock.advance(msToTick(781));
+    sent.length = 0;
+    coordinator.playerDisconnected(B.userId);
+    coordinator.playerConnected(B.userId, false);
+    expect(sent).toEqual([]);
+    expect((engine as FakeEngine).created[0]?.calls.connected).toEqual([]);
+  });
+});
+
+describe("MatchCoordinator leaving a match", () => {
+  it("removes the leaver's chef: no snapshot or per-slot event for them, others no longer see the slot", () => {
+    const engine = new RejectingEngine();
+    const { clock, rooms, sent, coordinator, startRoom } = setup({ engine });
+    startRoom();
+    clock.advance(msToTick(300));
+    const toB = (): Sent[] => sent.filter((s) => s.to === "user" && s.userId === B.userId);
+    expect(toB().some((s) => s.event === "match:events")).toBe(true);
+    coordinator.playerLeft(B.userId, 0); // not B's slot: ignored
+    expect(engine.inner.created[0]?.calls.removed).toEqual([]);
+    coordinator.playerLeft(B.userId, 1);
+    expect(rooms.leave(B.userId).ok).toBe(true);
+    expect(engine.inner.created[0]?.calls.removed).toEqual([1]);
+    sent.length = 0;
+    clock.advance(msToTick(400) - msToTick(300));
+    expect(toB()).toEqual([]);
+    expect(roomEventsOf(sent).filter((e) => e.e === "playerLeft")).toEqual([
+      { e: "playerLeft", slot: 1 },
+    ]);
+    const lastToA = sent.filter((s) => s.event === "match:snap").at(-1);
+    expect(SnapshotSchema.parse(lastToA?.payload).players.map((p) => p.slot)).toEqual([0]);
+  });
+
+  it("sends nothing to a user once they are no longer in the match's room", () => {
+    const engine = new RejectingEngine();
+    const { clock, rooms, sent, startRoom } = setup({ engine });
+    startRoom();
+    clock.advance(msToTick(300));
+    // Left without the chef being removed (the guard alone), then in a room of their own.
+    expect(rooms.leave(B.userId).ok).toBe(true);
+    expect(rooms.create(B).ok).toBe(true);
+    sent.length = 0;
+    clock.advance(msToTick(400) - msToTick(300));
+    expect(sent.filter((s) => s.to === "user" && s.userId === B.userId)).toEqual([]);
+    expect(snapsOf(sent).length).toBeGreaterThan(0);
+  });
+
+  it("does not resend match:start to a leaver", () => {
+    const { clock, rooms, coordinator, ofEvent, startRoom } = setup();
+    startRoom();
+    clock.advance(msToTick(250));
+    coordinator.playerLeft(B.userId, 1);
+    rooms.leave(B.userId);
+    const before = ofEvent("match:start").length;
+    coordinator.playerConnected(B.userId, false);
+    expect(ofEvent("match:start")).toHaveLength(before);
+  });
+});
+
+describe("MatchCoordinator keyframes between broadcasts", () => {
+  it("makes the next broadcast full exactly once after two off-rhythm keyframes", () => {
+    const { clock, sent, coordinator, startRoom } = setup();
+    startRoom();
+    clock.advance(msToTick(310)); // the last broadcast was tick 309
+    expect(coordinator.keyframeFor(B.userId)?.full).toBe(true);
+    expect(coordinator.matchStartFor(B.userId)?.keyframe.full).toBe(true);
+    sent.length = 0;
+    clock.advance(msToTick(318) - msToTick(310));
+    expect(snapsOf(sent)).toEqual([
+      [A.userId, 312, false],
+      [B.userId, 312, true],
+      [A.userId, 315, false],
+      [B.userId, 315, false],
+      [A.userId, 318, false],
+      [B.userId, 318, false],
+    ]);
+  });
+});
+
+describe("MatchCoordinator a failure at the match's end", () => {
+  it("walks the room back to the lobby when moving it to results throws", () => {
+    const { clock, rooms, logger, coordinator, startRoom } = setup();
+    const room = startRoom();
+    vi.spyOn(rooms, "markResults").mockImplementationOnce(() => {
+      throw new RangeError("results failed");
+    });
+    clock.advance(msToTick(781));
+    expect(rooms.get(room.code)?.phase).toBe("lobby");
+    expect(coordinator.runnerFor(room.code)).toBeUndefined();
+    expect(logger.error).toHaveBeenCalledWith(
+      "match failed after its end; the room returns to the lobby",
+      expect.objectContaining({ room: room.code, errorClass: "RangeError" }),
+    );
   });
 });

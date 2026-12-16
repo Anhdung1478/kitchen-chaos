@@ -19,10 +19,12 @@ import { getTestPrisma, resetDatabase } from "./helpers/db";
 import {
   closeSockets,
   connectAsUser,
+  connectSocket,
   emitAck,
   nextEvent,
   pendingEvents,
   settle,
+  waitForDisconnect,
   type ClientSocket,
 } from "./helpers/sockets";
 import { startTestServer, type TestServer } from "./helpers/testServer";
@@ -36,6 +38,8 @@ const sockets: ClientSocket[] = [];
 interface Player {
   socket: ClientSocket;
   userId: string;
+  /** The session cookie, for connecting the same account again. */
+  cookie: string;
 }
 
 beforeEach(async () => {
@@ -53,7 +57,7 @@ async function player(): Promise<Player> {
   const connected = await connectAsUser(server);
   sockets.push(connected.socket);
   expect(await nextEvent(connected.socket, "room:none")).toEqual({});
-  return { socket: connected.socket, userId: connected.user.id };
+  return { socket: connected.socket, userId: connected.user.id, cookie: connected.cookie };
 }
 
 type Ack = { ok: boolean; code?: string; room?: RoomState; keyframe?: Snapshot };
@@ -291,5 +295,336 @@ describe("match flow", () => {
     expect(server.clock.pendingTimers()).toBeGreaterThan(0);
     await server.close();
     expect(server.clock.pendingTimers()).toBe(0);
+  });
+});
+
+describe("disconnect and rejoin", () => {
+  /** Ticks in ten minutes of play. */
+  const TEN_MINUTES_TICKS = 10 * 60 * 60;
+
+  /** Replaces this test's server with one whose matches last `playTicks`. */
+  async function useEngine(playTicks: number): Promise<void> {
+    closeSockets(sockets.splice(0));
+    await server.close();
+    engine = new FakeEngine({ playTicks, record: true });
+    server = await startTestServer({ engine });
+  }
+
+  /** The same account on a new socket (an old socket still open is replaced). */
+  async function reconnect(p: Player): Promise<Player> {
+    const socket = await connectSocket(server, { cookie: p.cookie });
+    sockets.push(socket);
+    return { ...p, socket };
+  }
+
+  /** Closes the client's transport underneath Socket.IO, as a network drop does. */
+  function dropTransport(p: Player): void {
+    (p.socket.io.engine as unknown as { close(): void }).close();
+  }
+
+  /** The next `room:state` for which `test` holds; earlier states are skipped. */
+  async function stateWhere(p: Player, test: (state: RoomState) => boolean): Promise<RoomState> {
+    for (;;) {
+      const state = roomServerPayloadSchemas["room:state"].parse(
+        await nextEvent(p.socket, "room:state"),
+      );
+      if (test(state)) return state;
+    }
+  }
+
+  function connectedIn(state: RoomState, userId: string): boolean | undefined {
+    return state.players.find((p) => p.userId === userId)?.connected;
+  }
+
+  /** The first game event for which `test` holds, from the next `match:events` on. */
+  async function eventWhere(p: Player, test: (event: GameEvent) => boolean): Promise<GameEvent> {
+    for (;;) {
+      const found = (await nextEvent<GameEvent[]>(p.socket, "match:events")).find(test);
+      if (found !== undefined) return found;
+    }
+  }
+
+  function xOf(snap: Snapshot, slot: number): number {
+    return snap.players.find((p) => p.slot === slot)?.x ?? Number.NaN;
+  }
+
+  /** Sends seq `from`..`to` walking right and waits until the engine has them all. */
+  async function walk(p: Player, slot: number, from: number, to: number): Promise<void> {
+    const queuedFor = (): number =>
+      currentMatch().calls.queued.filter(([queuedSlot]) => queuedSlot === slot).length;
+    const before = queuedFor();
+    for (let seq = from; seq <= to; seq += 1) p.socket.emit("match:input", input(seq, { mx: 1 }));
+    await until(() => queuedFor() === before + to - from + 1);
+  }
+
+  /** A started room in play (past tick 181). */
+  async function playingRoom(): Promise<{ a: Player; b: Player; code: string }> {
+    const { a, b, code } = await startedRoom();
+    await server.clock.advanceAsync(3100);
+    await statePhase(a, "playing");
+    await statePhase(b, "playing");
+    return { a, b, code };
+  }
+
+  it("brings a player back after a transport drop: playerLeft, then match:start with their keyframe, playerBack once, and inputs move the chef again", async () => {
+    const { a, b } = await playingRoom();
+    const startX = xOf(await snapAt(a.socket, lastBroadcastTick()), 1);
+    await walk(b, 1, 1, 5);
+    await server.clock.advanceAsync(200);
+    expect(xOf(await snapAt(a.socket, lastBroadcastTick()), 1)).toBe(startX + 50);
+
+    dropTransport(b);
+    const away = await stateWhere(a, (s) => connectedIn(s, b.userId) === false);
+    expect(away.phase).toBe("playing");
+    expect(currentMatch().calls.connected).toEqual([[1, false]]);
+    await server.clock.advanceAsync(50);
+    expect(await eventWhere(a, (e) => e.e === "playerLeft")).toEqual({ e: "playerLeft", slot: 1 });
+    // A keeps receiving snapshots.
+    await server.clock.advanceAsync(100);
+    const during = await snapAt(a.socket, lastBroadcastTick());
+    expect(during.tick).toBe(lastBroadcastTick());
+    await settle(50);
+    await takeAll(a.socket, "match:events");
+
+    const back = await reconnect(b);
+    const state = await stateWhere(back, (s) => connectedIn(s, b.userId) === true);
+    expect(state.phase).toBe("playing");
+    const start = MatchStartSchema.parse(await nextEvent(back.socket, "match:start"));
+    expect(start.players.find((p) => p.userId === b.userId)?.slot).toBe(1);
+    expect(start.keyframe.full).toBe(true);
+    expect(start.keyframe.tick).toBe(currentMatch().info().tick);
+    expect(start.keyframe.ack).toBe(5);
+    const own = start.keyframe.players.filter((p) => p.vx !== undefined);
+    expect(own.map((p) => p.slot)).toEqual([1]);
+    expect(own[0]?.x).toBe(startX + 50);
+    expect(currentMatch().calls.connected).toEqual([
+      [1, false],
+      [1, true],
+    ]);
+
+    await walk(back, 1, start.keyframe.ack + 1, start.keyframe.ack + 10);
+    await server.clock.advanceAsync(300);
+    const moved = await snapAt(back.socket, lastBroadcastTick());
+    expect(moved.ack).toBe(15);
+    expect(xOf(moved, 1)).toBe(startX + 150);
+    expect(xOf(await snapAt(a.socket, moved.tick), 1)).toBe(startX + 150);
+    await settle(50);
+    const seenByA = (await takeAll<GameEvent[]>(a.socket, "match:events")).flat();
+    expect(seenByA.filter((e) => e.e === "playerBack")).toEqual([{ e: "playerBack", slot: 1 }]);
+  });
+
+  it("takes over the slot on a page reload: session:replaced, match:start, no playerLeft or playerBack", async () => {
+    const { a, b } = await playingRoom();
+    const startX = xOf(await snapAt(a.socket, lastBroadcastTick()), 1);
+    await walk(b, 1, 1, 5);
+    await server.clock.advanceAsync(200);
+    await settle(50);
+    await takeAll(a.socket, "match:events");
+
+    const reloaded = await reconnect(b);
+    expect(await nextEvent(b.socket, "session:replaced")).toEqual({});
+    await waitForDisconnect(b.socket);
+    const state = await stateWhere(reloaded, (s) => connectedIn(s, b.userId) === true);
+    expect(state.phase).toBe("playing");
+    const start = MatchStartSchema.parse(await nextEvent(reloaded.socket, "match:start"));
+    expect(start.keyframe.full).toBe(true);
+    expect(start.keyframe.ack).toBe(5);
+    expect(start.keyframe.players.filter((p) => p.vx !== undefined).map((p) => p.slot)).toEqual([
+      1,
+    ]);
+    expect(currentMatch().calls.connected).toEqual([]);
+
+    await walk(reloaded, 1, start.keyframe.ack + 1, start.keyframe.ack + 10);
+    await server.clock.advanceAsync(300);
+    const moved = await snapAt(reloaded.socket, lastBroadcastTick());
+    expect(moved.ack).toBe(15);
+    expect(xOf(moved, 1)).toBe(startX + 150);
+    await settle(50);
+    const seenByA = (await takeAll<GameEvent[]>(a.socket, "match:events")).flat();
+    expect(seenByA.filter((e) => e.e === "playerLeft" || e.e === "playerBack")).toEqual([]);
+  });
+
+  it("tells a user with no slot room:none {} and nothing else", async () => {
+    const connected = await connectAsUser(server);
+    sockets.push(connected.socket);
+    const none = await nextEvent(connected.socket, "room:none");
+    expect(roomServerPayloadSchemas["room:none"].parse(none)).toEqual({});
+    await settle(100);
+    expect(pendingEvents(connected.socket)).toEqual([]);
+    const c: Player = { socket: connected.socket, userId: connected.user.id, cookie: "" };
+    expect(await ack(c, "room:resync")).toEqual({ ok: false, code: "not_in_room" });
+  });
+
+  it("removes a player who is disconnected at the start; they come back to room:none", async () => {
+    const a = await player();
+    const b = await player();
+    const c = await player();
+    const code = (await ack(a, "room:create")).room?.code;
+    expect((await ack(b, "room:join", { code })).ok).toBe(true);
+    expect((await ack(c, "room:join", { code })).ok).toBe(true);
+    expect(await ack(a, "room:setReady", { ready: true })).toEqual({ ok: true });
+    expect(await ack(b, "room:setReady", { ready: true })).toEqual({ ok: true });
+    c.socket.close();
+    await stateWhere(a, (s) => connectedIn(s, c.userId) === false);
+    expect(await ack(a, "room:start")).toEqual({ ok: true });
+    const countdown = await statePhase(a, "countdown");
+    expect(countdown.players.map((p) => p.userId)).toEqual([a.userId, b.userId]);
+    expect(MatchStartSchema.parse(await nextEvent(a.socket, "match:start")).playerCount).toBe(2);
+
+    const back = await reconnect(c);
+    expect(await nextEvent(back.socket, "room:none")).toEqual({});
+    await settle(100);
+    expect(pendingEvents(back.socket)).toEqual([]);
+  });
+
+  it("refuses a third account joining the running match", async () => {
+    const { code } = await startedRoom();
+    const c = await player();
+    expect(await ack(c, "room:join", { code })).toEqual({ ok: false, code: "match_in_progress" });
+  });
+
+  it("holds a disconnected player's slot through a long match; back to the lobby removes them", async () => {
+    await useEngine(TEN_MINUTES_TICKS + 3600);
+    const { a, b, code } = await startedRoom();
+    b.socket.close();
+    await stateWhere(a, (s) => connectedIn(s, b.userId) === false);
+    await server.clock.advanceAsync(10 * 60_000);
+    expect(server.services.rooms.get(code)?.player(b.userId)?.connected).toBe(false);
+
+    currentMatch().finishNow();
+    await server.clock.advanceAsync(50);
+    const result = MatchResultSchema.parse(await nextEvent(a.socket, "match:end"));
+    expect(result.players.map((p) => p.userId)).toEqual([a.userId, b.userId]);
+    const results = await statePhase(a, "results");
+    expect(results.players.map((p) => p.userId)).toEqual([a.userId, b.userId]);
+    expect(await ack(a, "room:restart")).toEqual({ ok: false, code: "not_enough_players" });
+    expect(await ack(a, "room:backToLobby")).toEqual({ ok: true });
+    const lobby = await statePhase(a, "lobby");
+    expect(lobby.players.map((p) => p.userId)).toEqual([a.userId]);
+  }, 60_000);
+
+  it("drops a player still disconnected when the host plays again", async () => {
+    const a = await player();
+    const b = await player();
+    const c = await player();
+    const code = (await ack(a, "room:create")).room?.code;
+    for (const p of [b, c]) expect((await ack(p, "room:join", { code })).ok).toBe(true);
+    for (const p of [a, b, c]) {
+      expect(await ack(p, "room:setReady", { ready: true })).toEqual({ ok: true });
+    }
+    expect(await ack(a, "room:start")).toEqual({ ok: true });
+    for (const p of [a, b]) await nextEvent(p.socket, "match:start");
+    c.socket.close();
+    await stateWhere(a, (s) => connectedIn(s, c.userId) === false);
+    await server.clock.advanceAsync(13_100);
+    const result = MatchResultSchema.parse(await nextEvent(a.socket, "match:end"));
+    expect(result.players.map((p) => p.userId)).toEqual([a.userId, b.userId, c.userId]);
+    await statePhase(a, "results");
+
+    expect(await ack(a, "room:restart")).toEqual({ ok: true });
+    const countdown = await statePhase(a, "countdown");
+    expect(countdown.players.map((p) => p.userId)).toEqual([a.userId, b.userId]);
+    const restart = MatchStartSchema.parse(await nextEvent(a.socket, "match:start"));
+    expect(restart.playerCount).toBe(2);
+  });
+
+  it("holds a lobby slot for 20 s: back in time keeps it, later frees it, and the host role moves on", async () => {
+    const { a, b, code } = await readyLobby();
+    b.socket.close();
+    await stateWhere(a, (s) => connectedIn(s, b.userId) === false);
+    await server.clock.advanceAsync(10_000);
+    const back = await reconnect(b);
+    const kept = await stateWhere(back, (s) => connectedIn(s, b.userId) === true);
+    expect(kept.phase).toBe("lobby");
+    expect(kept.players.find((p) => p.userId === b.userId)?.slot).toBe(1);
+    await settle(100);
+    expect(pendingEvents(back.socket).filter((e) => e.startsWith("match:"))).toEqual([]);
+
+    back.socket.close();
+    await stateWhere(a, (s) => connectedIn(s, b.userId) === false);
+    await server.clock.advanceAsync(20_000);
+    const freed = await stateWhere(a, (s) => !s.players.some((p) => p.userId === b.userId));
+    expect(freed.players.map((p) => p.userId)).toEqual([a.userId]);
+
+    const again = await reconnect(b);
+    expect(await nextEvent(again.socket, "room:none")).toEqual({});
+    expect((await ack(again, "room:join", { code })).ok).toBe(true);
+    a.socket.close();
+    await stateWhere(again, (s) => connectedIn(s, a.userId) === false);
+    await server.clock.advanceAsync(20_000);
+    const migrated = await stateWhere(again, (s) => s.hostUserId === b.userId);
+    expect(migrated.players.map((p) => p.userId)).toEqual([b.userId]);
+  });
+
+  it("abandons a match nobody is connected to after 60 s: no match:end, and only room:none afterwards", async () => {
+    await useEngine(TEN_MINUTES_TICKS);
+    const { a, b, code } = await startedRoom();
+    await server.clock.advanceAsync(3100);
+    const runner = server.realtime.matches.runnerFor(code);
+    expect(runner?.running).toBe(true);
+    a.socket.close();
+    b.socket.close();
+    await until(() => server.services.rooms.get(code)?.connectedPlayers().length === 0);
+    await server.clock.advanceAsync(60_000);
+    expect(server.services.rooms.get(code)).toBeUndefined();
+    expect(runner?.running).toBe(false);
+    for (const p of [a, b]) expect(pendingEvents(p.socket)).not.toContain("match:end");
+
+    const back = await reconnect(a);
+    expect(await nextEvent(back.socket, "room:none")).toEqual({});
+    await settle(100);
+    expect(pendingEvents(back.socket)).toEqual([]);
+  }, 30_000);
+
+  it("removes a leaver's chef: playerLeft, no slot 1 in later snapshots, room:none on return, still in the result", async () => {
+    const { a, b } = await playingRoom();
+    await settle(50);
+    await takeAll(a.socket, "match:events");
+    expect(await ack(b, "room:leave")).toEqual({ ok: true });
+    expect(currentMatch().calls.removed).toEqual([1]);
+    await server.clock.advanceAsync(100);
+    expect(await eventWhere(a, (e) => e.e === "playerLeft")).toEqual({ e: "playerLeft", slot: 1 });
+    const later = await snapAt(a.socket, lastBroadcastTick());
+    expect(later.players.map((p) => p.slot)).toEqual([0]);
+    await settle(50);
+    await takeAll(b.socket, "match:snap");
+    await server.clock.advanceAsync(200);
+    await settle(100);
+    expect(pendingEvents(b.socket)).not.toContain("match:snap");
+
+    const back = await reconnect(b);
+    expect(await nextEvent(back.socket, "room:none")).toEqual({});
+    await settle(100);
+    expect(pendingEvents(back.socket)).toEqual([]);
+
+    currentMatch().finishNow();
+    await server.clock.advanceAsync(50);
+    const result = MatchResultSchema.parse(await nextEvent(a.socket, "match:end"));
+    expect(result.players.map((p) => p.userId)).toEqual([a.userId, b.userId]);
+  });
+
+  it("sends a leaver nothing more from the match after they create another room", async () => {
+    const { b } = await playingRoom();
+    expect(await ack(b, "room:leave")).toEqual({ ok: true });
+    expect((await ack(b, "room:create")).ok).toBe(true);
+    await settle(50);
+    await takeAll(b.socket, "match:snap");
+    await takeAll(b.socket, "match:events");
+    await server.clock.advanceAsync(500);
+    await settle(150);
+    expect(pendingEvents(b.socket).filter((e) => e.startsWith("match:"))).toEqual([]);
+  });
+
+  it("resends the result to a player who reloads in the results phase", async () => {
+    const { b } = await startedRoom();
+    await server.clock.advanceAsync(13_100);
+    const ended = MatchResultSchema.parse(await nextEvent(b.socket, "match:end"));
+    await statePhase(b, "results");
+
+    const reloaded = await reconnect(b);
+    await until(() => pendingEvents(reloaded.socket).includes("match:end"));
+    expect(pendingEvents(reloaded.socket)).toEqual(["room:state", "match:end"]);
+    expect((await stateWhere(reloaded, () => true)).phase).toBe("results");
+    expect(MatchResultSchema.parse(await nextEvent(reloaded.socket, "match:end"))).toEqual(ended);
   });
 });

@@ -14,11 +14,8 @@ import { ConnectionRegistry } from "./connections";
 import { roomChannel } from "./handle";
 import { registerMatchHandlers } from "./matchHandlers";
 import { RevokedSessions } from "./revokedSessions";
-import {
-  createRoomBroadcaster,
-  createRoomConnectionHooks,
-  registerRoomHandlers,
-} from "./roomHandlers";
+import { onSocketConnected, onSocketDisconnected } from "./presence";
+import { createRoomBroadcaster, registerRoomHandlers } from "./roomHandlers";
 import { createHandshakeMiddleware, HANDSHAKE_ERRORS } from "./socketAuth";
 import { SocketGuard } from "./socketGuard";
 import type { KcServer, KcSocket } from "./types";
@@ -71,7 +68,7 @@ export function createRealtime(
   io: KcServer,
   deps: ServerDeps,
   services: Services,
-  hooks: ConnectionHooks = createRoomConnectionHooks(services.rooms),
+  hooks?: ConnectionHooks,
 ): Realtime {
   const { clock, logger } = deps;
   const connections = new ConnectionRegistry();
@@ -113,6 +110,15 @@ export function createRealtime(
   });
   services.rooms.addListener(createRoomBroadcaster(io, connections));
   services.rooms.addListener(matches);
+  /** By default the presence rules: the server-driven rejoin and the slot hold (presence.ts). */
+  const connectionHooks: ConnectionHooks = hooks ?? {
+    connected(socket, { replaced }) {
+      onSocketConnected(socket, { rooms: services.rooms, matches, replaced });
+    },
+    disconnected(socket) {
+      onSocketDisconnected(socket, { rooms: services.rooms, matches, connections });
+    },
+  };
 
   /** Sends the event, then disconnects the socket even if the send failed; never throws. */
   function endSocket(socket: KcSocket, event: SessionEndEvent): void {
@@ -188,7 +194,7 @@ export function createRealtime(
     guard.forget(socket.id);
     const current = connections.unregister(socket);
     logger.info("socket disconnected", { userId: socket.data.user.userId, stale: !current });
-    if (current) runHook("disconnected", () => hooks.disconnected(socket));
+    if (current) runHook("disconnected", () => connectionHooks.disconnected(socket));
   }
 
   /**
@@ -264,7 +270,9 @@ export function createRealtime(
     if (replaced !== undefined) endSocket(replaced, "session:replaced");
     logger.info("socket connected", { userId, replaced: replaced !== undefined });
     if (socket.connected) {
-      runHook("connected", () => hooks.connected(socket, { replaced: replaced !== undefined }));
+      runHook("connected", () =>
+        connectionHooks.connected(socket, { replaced: replaced !== undefined }),
+      );
     }
   });
 
