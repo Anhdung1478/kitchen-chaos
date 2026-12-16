@@ -1,4 +1,5 @@
 import { Color, MeshBasicMaterial, MeshStandardMaterial, type Material } from "three";
+import { SHADOW_COLOR } from "./style/palette.js";
 import { MATERIAL_SETTINGS } from "./style/proportions.js";
 
 export interface MaterialStats {
@@ -65,7 +66,7 @@ export function createMaterialLibrary(): MaterialLibrary {
   const shadowBlob = register(
     "shadowBlob",
     new MeshBasicMaterial({
-      color: new Color(0x000000),
+      color: new Color(SHADOW_COLOR),
       transparent: true,
       opacity: MATERIAL_SETTINGS.shadowBlob.opacity,
       depthWrite: false,

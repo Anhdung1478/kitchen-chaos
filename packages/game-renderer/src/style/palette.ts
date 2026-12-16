@@ -210,3 +210,17 @@ export const THEMES: Record<LevelId, ThemePalette> = {
     background: 0xdfe3e8,
   },
 };
+
+/** Light and fog colours of each level's lighting rig (scene/lighting.ts). */
+export const LIGHTING_COLORS: Record<
+  LevelId,
+  { key: number; sky: number; ground: number; fog: number | null }
+> = {
+  "starter-kitchen": { key: 0xfff1d6, sky: 0xfff7ea, ground: 0xc9a27a, fog: null },
+  "night-market": { key: 0xffd9a0, sky: 0x5b6aa8, ground: 0x2a2238, fog: 0x141a33 },
+  "floating-restaurant": { key: 0xffd3a1, sky: 0xffe3c4, ground: 0x3f8fa3, fog: 0xf6c597 },
+  "test-kitchen": { key: 0xffffff, sky: 0xffffff, ground: 0xbfbfbf, fog: null },
+};
+
+/** The contact-shadow discs. */
+export const SHADOW_COLOR = 0x000000;

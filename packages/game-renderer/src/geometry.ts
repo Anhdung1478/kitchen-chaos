@@ -25,6 +25,7 @@ import {
 } from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { isDynamic } from "./meta.js";
 import { createPrng } from "./prng.js";
 import { PALETTE } from "./style/palette.js";
 import { SEGMENTS } from "./style/proportions.js";
@@ -488,8 +489,7 @@ export function triangleCount(target: BufferGeometry | Object3D): number {
 
 function isExcluded(o: Object3D): boolean {
   if (o.name === "smoke-wisp") return true;
-  const kc: unknown = o.userData["kc"];
-  return typeof kc === "object" && kc !== null && "dynamic" in kc && kc.dynamic === true;
+  return isDynamic(o);
 }
 
 /** Area-weighted mean linear Rec.709 luminance of vertex colours. */

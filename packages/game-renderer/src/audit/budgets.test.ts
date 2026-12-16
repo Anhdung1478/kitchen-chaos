@@ -1,0 +1,198 @@
+import { Group, Scene, type Object3D } from "three";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { setStackCounts } from "../cookware/stacks";
+import { buildLevel } from "../environments/level-builder";
+import { createChef } from "../animation/chef-rig";
+import { createFxSystem } from "../fx/fx-system";
+import { FX_LOOP_KINDS } from "../fx/kinds";
+import { hostConsole } from "../host-console";
+import { createPrng } from "../prng";
+import { ALL_MODEL_KEYS, CHEF_IDS, LEVEL_IDS, parseModelKey, type ModelKey } from "../keys";
+import { createRendererKit, type RendererKit } from "../kit";
+import { createOverlayLayer } from "../overlays/overlay-layer";
+import { isDynamic } from "../meta";
+import { BUDGETS } from "../style/proportions";
+import { captureConsole, measure } from "../testing/model-assertions";
+import { createTextFx } from "../text/text-fx";
+import { fixtureLayout, frameStats } from "./helpers";
+import { MILESTONE_5_ENV_KEYS, MILESTONE_5_REASON } from "./milestone5";
+
+const console_ = captureConsole();
+let kit: RendererKit;
+beforeAll(() => {
+  kit = createRendererKit();
+});
+afterAll(() => {
+  kit.dispose();
+  console_.restore();
+});
+
+const reportOn =
+  (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.[
+    "KC_BUDGET_REPORT"
+  ] !== undefined;
+const rows: string[] = [];
+const note = (line: string): void => {
+  rows.push(line);
+};
+
+type BudgetKey = keyof typeof BUDGETS;
+function budgetOf(key: ModelKey): BudgetKey {
+  if (key === "tile:gangplank") return "gangplank";
+  const parsed = parseModelKey(key);
+  if (parsed === null) throw new Error(key);
+  return parsed.family;
+}
+
+function variantFor(key: ModelKey) {
+  const parsed = parseModelKey(key);
+  if (parsed?.family !== "env") return undefined;
+  return { theme: parsed.level, layout: fixtureLayout(parsed.level) };
+}
+
+/** Triangles and draw calls of each outermost dynamic subtree of `object` (water, a stack group), every part switched on. */
+function liveParts(object: Object3D): { name: string; drawCalls: number; triangles: number }[] {
+  const parts: { name: string; drawCalls: number; triangles: number }[] = [];
+  const walk = (o: Object3D): void => {
+    if (isDynamic(o)) {
+      const wasVisible = o.visible;
+      o.visible = true;
+      parts.push({ name: o.name, ...frameStats(o) });
+      o.visible = wasVisible;
+      return;
+    }
+    for (const child of o.children) walk(child);
+  };
+  walk(object);
+  return parts;
+}
+
+describe("budgets: every model is within its family", () => {
+  const checked = ALL_MODEL_KEYS.filter((k) => !MILESTONE_5_ENV_KEYS.includes(k));
+
+  it.each(checked)("%s", (key) => {
+    const budget = BUDGETS[budgetOf(key)];
+    const object = kit.registry.createSync(key, variantFor(key));
+    const m = measure(object);
+    note(
+      `${key.padEnd(40)} ${String(m.triangles).padStart(7)} tri ${String(m.drawCalls).padStart(3)} calls`,
+    );
+    if (budget.triangles !== null)
+      expect(m.triangles, `${key} triangles`).toBeLessThanOrEqual(budget.triangles);
+    expect(m.drawCalls, `${key} draw calls`).toBeLessThanOrEqual(budget.drawCalls);
+  });
+
+  it("keeps each live stack of a station within 3,500 triangles and 4 draw calls", () => {
+    for (const type of ["plate-stack", "bowl-stack", "dirty-return", "sink"]) {
+      const object = kit.registry.createSync(`station:${type}`);
+      setStackCounts(object, { plates: 99, bowls: 99 });
+      for (const part of liveParts(object)) {
+        expect(part.triangles, `${type} ${part.name} live triangles`).toBeLessThanOrEqual(3500);
+        expect(part.drawCalls, `${type} ${part.name} live draw calls`).toBeLessThanOrEqual(4);
+      }
+    }
+  });
+
+  for (const key of MILESTONE_5_ENV_KEYS) {
+    it.todo(`${key} is within the environment budget (${MILESTONE_5_REASON})`);
+  }
+});
+
+describe("budgets: levels", () => {
+  it.each(LEVEL_IDS)("%s meets the static limits", (id) => {
+    const level = buildLevel(kit, fixtureLayout(id));
+    const budget = BUDGETS.levelStatic;
+    note(
+      `level ${id.padEnd(34)} ${String(level.stats.triangles).padStart(7)} tri ${String(level.stats.drawCalls).padStart(3)} calls`,
+    );
+    expect(level.stats.triangles).toBeLessThanOrEqual(budget.triangles ?? Infinity);
+    expect(level.stats.drawCalls).toBeLessThanOrEqual(budget.drawCalls);
+    level.dispose();
+  });
+
+  for (const id of ["night-market", "floating-restaurant"]) {
+    it.todo(`${id} meets the static limits with its environment (${MILESTONE_5_REASON})`);
+  }
+});
+
+describe("budgets: a busy frame", () => {
+  it("stays within 140 draw calls and 300,000 triangles", () => {
+    const scene = new Scene();
+    const level = buildLevel(kit, fixtureLayout("starter-kitchen"));
+    scene.add(level.root);
+    const chefs = CHEF_IDS.slice(0, 4).map((id, i) => {
+      const chef = createChef(kit, id, { slot: i as 0 | 1 | 2 | 3 });
+      chef.root.position.set(3 + i, 0, 4);
+      scene.add(chef.root);
+      return chef;
+    });
+    const itemKeys = ALL_MODEL_KEYS.filter((k) => {
+      const family = parseModelKey(k)?.family;
+      return (
+        family === "ingredient" ||
+        family === "dish" ||
+        family === "container" ||
+        family === "cookware"
+      );
+    });
+    const next = createPrng(2026);
+    const items = new Group();
+    for (let i = 0; i < 40; i += 1) {
+      const key = itemKeys[Math.floor(next() * itemKeys.length)];
+      if (key === undefined) throw new Error("no item key");
+      const item = kit.registry.createSync(key);
+      item.position.set(2 + next() * 10, 0.7, 2 + next() * 5);
+      items.add(item);
+    }
+    scene.add(items);
+    const fx = createFxSystem(kit);
+    scene.add(fx.root);
+    for (const kind of FX_LOOP_KINDS) fx.loop(kind, { x: 6, y: 0.7, z: 4 });
+    const text = createTextFx(kit);
+    scene.add(text.root);
+    text.scorePopup({ x: 5, y: 1, z: 4 }, 120, { combo: 3 });
+    text.countdown(3);
+    const overlays = createOverlayLayer(kit);
+    scene.add(overlays.root);
+    overlays.setRing("a", { x: 4, y: 1, z: 4 }, { kind: "cook", progress: 0.5 });
+    overlays.setWarning("a", { x: 4, y: 1.3, z: 4 });
+    for (let i = 0; i < 60; i += 1) {
+      for (const chef of chefs)
+        chef.update(1 / 60, {
+          speed: 3,
+          dashing: false,
+          activity: "none",
+          carrying: false,
+          connected: true,
+        });
+      kit.update(1 / 60, null);
+    }
+    const stats = frameStats(scene);
+    note(
+      `frame (level, 4 chefs, 40 items, fx, text, overlays) ${stats.triangles} tri ${stats.drawCalls} calls`,
+    );
+    expect(stats.drawCalls).toBeLessThanOrEqual(BUDGETS.frame.drawCalls);
+    expect(stats.triangles).toBeLessThanOrEqual(BUDGETS.frame.triangles ?? Infinity);
+    expect(fx.stats().live).toBeGreaterThan(0);
+    expect(items.children).toHaveLength(40);
+  });
+
+  it("keeps the effects within their own draw-call budget", () => {
+    const roots = [createFxSystem(kit).root, createTextFx(kit).root, createOverlayLayer(kit).root];
+    let drawables = 0;
+    for (const root of roots) {
+      root.traverse((o) => {
+        if ("isMesh" in o || "isPoints" in o) drawables += 1;
+      });
+    }
+    expect(drawables).toBeLessThanOrEqual(BUDGETS.effects.drawCalls);
+  });
+
+  it("prints the measurements only on request, and stays silent otherwise", () => {
+    expect(console_.warnings).toEqual([]);
+    if (reportOn) {
+      console_.restore();
+      hostConsole.log(rows.join("\n"));
+    }
+  });
+});

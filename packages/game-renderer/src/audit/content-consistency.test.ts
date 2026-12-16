@@ -1,0 +1,153 @@
+import {
+  CHEFS,
+  getLevel,
+  ingredientModelKeys,
+  listIngredients,
+  listLevels,
+  requiredModelKeys,
+} from "@kc/game-content";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { layoutFromAscii } from "../environments/ascii-layout";
+import { LEVEL_FIXTURES } from "../environments/fixtures";
+import {
+  ALL_MODEL_KEYS,
+  CHEF_IDS,
+  COOK_METHODS,
+  INGREDIENT_IDS,
+  INGREDIENT_LOOKS,
+  LEVEL_IDS,
+  parseModelKey,
+  type CookMethod,
+  type IngredientId,
+  type ModelKey,
+} from "../keys";
+import { createRendererKit, type RendererKit } from "../kit";
+import { captureConsole } from "../testing/model-assertions";
+import { fixtureLayout } from "./helpers";
+import { MILESTONE_5_ENV_KEYS, MILESTONE_5_REASON } from "./milestone5";
+
+const console_ = captureConsole();
+let kit: RendererKit;
+beforeAll(() => {
+  kit = createRendererKit();
+});
+afterAll(() => {
+  kit.dispose();
+  console_.restore();
+});
+
+const sorted = (values: readonly string[]): string[] => [...values].sort();
+const ingredients = listIngredients();
+
+describe("content consistency: chefs and ingredients", () => {
+  it("has the content chef ids and no others", () => {
+    expect(sorted(CHEFS.map((c) => c.id))).toEqual(sorted(CHEF_IDS));
+  });
+
+  it("has the content ingredient ids and no others", () => {
+    expect(sorted(ingredients.map((i) => i.id))).toEqual(sorted(INGREDIENT_IDS));
+  });
+
+  it.each(ingredients.map((i) => [i.id, i] as const))(
+    "%s has the looks its transitions reach",
+    (id, def) => {
+      const looks = INGREDIENT_LOOKS[id as IngredientId];
+      const chops = def.transitions.some((t) => t.via === "chop");
+      const cooks = def.transitions.filter((t) => t.via !== "chop");
+      expect(looks.includes("raw")).toBe(true);
+      expect(looks.includes("burnt")).toBe(true);
+      expect(looks.includes("chopped")).toBe(chops);
+      expect(looks.includes("cooked")).toBe(cooks.length > 0);
+      const methods = new Set(cooks.map((t) => t.via));
+      for (const method of COOK_METHODS) {
+        if (looks.includes(`cooked:${method}`)) {
+          expect(
+            methods.has(method),
+            `${id} has a cooked:${method} look but no ${method} transition`,
+          ).toBe(true);
+        }
+      }
+    },
+  );
+});
+
+describe("content consistency: model keys against content", () => {
+  const required = requiredModelKeys();
+
+  it("requires 97 keys, every one of them a renderer key", () => {
+    expect(required).toHaveLength(97);
+    expect(required.filter((k) => !ALL_MODEL_KEYS.includes(k))).toEqual([]);
+  });
+
+  it("resolves every required key to a real model in a fresh kit", () => {
+    const missing = required.filter((k) => kit.registry.resolve(k) === null);
+    expect(missing).toEqual([]);
+    const blockouts = required.filter((k) => kit.registry.isBlockout(k));
+    // Milestone 5 builds these two; until then the registry serves a blockout for them.
+    expect(blockouts.sort()).toEqual([...MILESTONE_5_ENV_KEYS].sort());
+  });
+
+  for (const key of MILESTONE_5_ENV_KEYS) {
+    it.todo(`${key} is a real model, not a blockout (${MILESTONE_5_REASON})`);
+  }
+
+  it("has no renderer key the content does not require, except the method looks of the egg", () => {
+    const extra = ALL_MODEL_KEYS.filter((k) => !required.includes(k));
+    expect(extra.sort()).toEqual(["ingredient:egg:cooked:boil", "ingredient:egg:cooked:fry"]);
+    for (const key of extra) {
+      const parsed = parseModelKey(key);
+      if (parsed?.family !== "ingredient" || parsed.method === null) throw new Error(key);
+      const def = ingredients.find((i) => i.id === parsed.ingredient);
+      expect(def?.transitions.some((t) => t.via === parsed.method)).toBe(true);
+    }
+  });
+
+  it("finds a look for every state, method and ingredient the content can reach", () => {
+    const unresolved: string[] = [];
+    for (const def of ingredients) {
+      const methods = new Set<CookMethod>();
+      for (const t of def.transitions) if (t.via !== "chop") methods.add(t.via);
+      const asks: ["raw" | "chopped" | "cooked" | "burnt", CookMethod | null][] = [["raw", null]];
+      if (def.transitions.some((t) => t.via === "chop")) asks.push(["chopped", null]);
+      for (const method of methods) asks.push(["cooked", method]);
+      if (methods.size > 0) asks.push(["cooked", null]);
+      asks.push(["burnt", null]);
+      for (const method of methods) asks.push(["burnt", method]);
+      for (const [state, method] of asks) {
+        const keys: ModelKey[] = ingredientModelKeys(def.id, state, method);
+        if (!keys.some((k) => kit.registry.resolve(k) !== null)) {
+          unresolved.push(`${def.id} ${state} ${method ?? ""}`);
+        }
+      }
+    }
+    expect(unresolved).toEqual([]);
+  });
+
+  it("never registers a method-specific burnt key (the second key, ingredient:<id>:burnt, resolves)", () => {
+    expect(ALL_MODEL_KEYS.filter((k) => /^ingredient:[^:]+:burnt:/.test(k))).toEqual([]);
+    expect(kit.registry.resolve("ingredient:egg:burnt")).toBe("ingredient:egg:burnt");
+  });
+});
+
+describe("content consistency: level fixtures", () => {
+  const ids = listLevels({ includeTest: true }).map((l) => l.id);
+
+  it("has a fixture for every content level and no others", () => {
+    expect(sorted(ids)).toEqual(sorted(LEVEL_IDS));
+  });
+
+  it.each(ids)("%s: fixture rows and crate legend equal the content grid", (id) => {
+    const level = getLevel(id);
+    const fixture = LEVEL_FIXTURES[id as (typeof LEVEL_IDS)[number]];
+    expect([...fixture.rows]).toEqual([...level.grid]);
+    expect({ ...fixture.crates }).toEqual({ ...level.crates });
+    expect(() => fixtureLayout(id as (typeof LEVEL_IDS)[number])).not.toThrow();
+    expect(
+      layoutFromAscii(id as (typeof LEVEL_IDS)[number], level.grid, fixture.crates).stations.length,
+    ).toBeGreaterThan(0);
+  });
+
+  it("is silent", () => {
+    expect(console_.warnings).toEqual([]);
+  });
+});

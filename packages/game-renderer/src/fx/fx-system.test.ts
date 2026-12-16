@@ -47,12 +47,19 @@ function liveInstances(fx: FxSystem, look: ParticleLook): number[][] {
   return out;
 }
 
-function snapshot(fx: FxSystem): number[][] {
+/** Copies of every pool's buffers (typed arrays: comparing them is cheap even on a loaded machine). */
+function snapshot(fx: FxSystem): Float32Array[] {
   return PARTICLE_LOOKS.flatMap((look) => {
     const mesh = meshOf(fx, look);
-    return [Array.from(mesh.instanceMatrix.array), Array.from(mesh.instanceColor?.array ?? [])];
+    return [
+      Float32Array.from(mesh.instanceMatrix.array),
+      Float32Array.from(mesh.instanceColor?.array ?? []),
+    ];
   });
 }
+
+const sameBuffers = (a: readonly Float32Array[], b: readonly Float32Array[]): boolean =>
+  a.length === b.length && a.every((buffer, i) => buffer.every((v, j) => Object.is(v, b[i]?.[j])));
 
 const steps = (kit: RendererKit, n: number, dt = FRAME): void => {
   for (let i = 0; i < n; i += 1) kit.update(dt, null);
@@ -407,7 +414,7 @@ describe("createFxSystem", () => {
   });
 
   it("treats a 5 s update exactly as a 0.1 s one", () => {
-    const run = (dt: number): number[][] => {
+    const run = (dt: number): Float32Array[] => {
       const { kit, fx } = setup();
       fx.loop("extinguisherSpray", { x: 0, y: 0, z: 0 });
       fx.loop("steam", { x: 1, y: 0, z: 0 });
@@ -462,8 +469,9 @@ describe("createFxSystem", () => {
       a.kit.update(dt, null);
       b.kit.update(dt, null);
       c.kit.update(dt, null);
-      expect(snapshot(b.fx)).toEqual(snapshot(a.fx));
-      if (JSON.stringify(snapshot(c.fx)) !== JSON.stringify(snapshot(a.fx))) differs = true;
+      const fromA = snapshot(a.fx);
+      expect(sameBuffers(snapshot(b.fx), fromA), `frame ${frame}`).toBe(true);
+      if (!sameBuffers(snapshot(c.fx), fromA)) differs = true;
     }
     expect(differs).toBe(true);
   });

@@ -1,7 +1,7 @@
 import { Box3, Color, DirectionalLight, Fog, Group, HemisphereLight, Vector3 } from "three";
 import type { LevelId } from "../keys";
 import type { RendererKit } from "../kit";
-import { THEMES } from "../style/palette";
+import { LIGHTING_COLORS, THEMES } from "../style/palette";
 import type { Vec3 } from "../types";
 import { QUALITY_PRESETS } from "./quality";
 
@@ -17,38 +17,38 @@ export interface LightingPreset {
 
 export const LIGHTING_PRESETS: Readonly<Record<LevelId, LightingPreset>> = Object.freeze({
   "starter-kitchen": {
-    keyColor: 0xfff1d6,
+    keyColor: LIGHTING_COLORS["starter-kitchen"].key,
     keyIntensity: 2.6,
     keyDirection: [-0.45, 1, 0.6],
-    skyColor: 0xfff7ea,
-    groundColor: 0xc9a27a,
+    skyColor: LIGHTING_COLORS["starter-kitchen"].sky,
+    groundColor: LIGHTING_COLORS["starter-kitchen"].ground,
     fillIntensity: 1.1,
     fog: null,
   },
   "night-market": {
-    keyColor: 0xffd9a0,
+    keyColor: LIGHTING_COLORS["night-market"].key,
     keyIntensity: 2.0,
     keyDirection: [0.2, 1, 0.35],
-    skyColor: 0x5b6aa8,
-    groundColor: 0x2a2238,
+    skyColor: LIGHTING_COLORS["night-market"].sky,
+    groundColor: LIGHTING_COLORS["night-market"].ground,
     fillIntensity: 0.9,
-    fog: { color: 0x141a33, near: 40, far: 90 },
+    fog: { color: LIGHTING_COLORS["night-market"].fog ?? 0, near: 40, far: 90 },
   },
   "floating-restaurant": {
-    keyColor: 0xffd3a1,
+    keyColor: LIGHTING_COLORS["floating-restaurant"].key,
     keyIntensity: 2.4,
     keyDirection: [0.6, 0.8, 0.4],
-    skyColor: 0xffe3c4,
-    groundColor: 0x3f8fa3,
+    skyColor: LIGHTING_COLORS["floating-restaurant"].sky,
+    groundColor: LIGHTING_COLORS["floating-restaurant"].ground,
     fillIntensity: 1.0,
-    fog: { color: 0xf6c597, near: 45, far: 110 },
+    fog: { color: LIGHTING_COLORS["floating-restaurant"].fog ?? 0, near: 45, far: 110 },
   },
   "test-kitchen": {
-    keyColor: 0xffffff,
+    keyColor: LIGHTING_COLORS["test-kitchen"].key,
     keyIntensity: 2.4,
     keyDirection: [-0.3, 1, 0.5],
-    skyColor: 0xffffff,
-    groundColor: 0xbfbfbf,
+    skyColor: LIGHTING_COLORS["test-kitchen"].sky,
+    groundColor: LIGHTING_COLORS["test-kitchen"].ground,
     fillIntensity: 1.2,
     fog: null,
   },
