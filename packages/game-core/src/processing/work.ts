@@ -15,6 +15,7 @@ export function workChop(
   const station = stationOf(state, stationId);
   if (station.type !== "board" || station.fire !== null) return false;
   const item = stationItem(state, stationId);
+  // canChop already implies a state; the null check only narrows the type for transitionFor.
   if (item === null || !canChop(item) || item.state === null) return false;
   const transition = transitionFor(content().ingredient(item.def), item.state, "chop");
   if (transition === undefined) return false;

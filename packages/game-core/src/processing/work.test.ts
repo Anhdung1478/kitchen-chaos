@@ -84,7 +84,43 @@ describe("workChop", () => {
   });
 });
 
+describe("stats go to the working slot", () => {
+  it("counts a chop for slot 1 only", () => {
+    const s = newMatch();
+    putOn(s, BOARD, ingredientInit("carrot"));
+    repeat(90, () => workChop(s, 1, BOARD, []));
+    expect(s.players[1]?.stats.itemsChopped).toBe(1);
+    expect(s.players[0]?.stats.itemsChopped).toBe(0);
+  });
+
+  it("counts a wash for slot 1 only", () => {
+    const s = newMatch();
+    stationOf(s, SINK).dirtyPlates = 1;
+    stationOf(s, 7).clean -= 1;
+    repeat(150, () => workWash(s, 1, SINK, []));
+    expect(s.players[1]?.stats.dishesWashed).toBe(1);
+    expect(s.players[0]?.stats.dishesWashed).toBe(0);
+  });
+});
+
 describe("workWash", () => {
+  it("keeps workTicks across a pause", () => {
+    const s = newMatch();
+    stationOf(s, SINK).dirtyPlates = 1;
+    stationOf(s, 7).clean -= 1;
+    repeat(60, () => workWash(s, 0, SINK, []));
+    expect(stationOf(s, SINK).workTicks).toBe(60);
+    repeat(90, () => workWash(s, 0, SINK, []));
+    expect(stationOf(s, SINK).dirtyPlates).toBe(0);
+  });
+
+  it("throws when the level has no stack of that kind", () => {
+    const s = newMatch();
+    stationOf(s, 7).type = "counter";
+    stationOf(s, SINK).dirtyPlates = 1;
+    expect(() => repeat(150, () => workWash(s, 0, SINK, []))).toThrow(/plate-stack/);
+  });
+
   it("washes the plate first, then the bowl", () => {
     const s = newMatch();
     const sink = stationOf(s, SINK);
@@ -164,6 +200,25 @@ describe("workSpray", () => {
     expect(st.fire).toBeNull();
     expect(ev).toEqual([{ e: "fireOut", stationId: COUNTER }]);
     expect(checkInvariants(s)).toEqual([]);
+  });
+
+  it("keeps sprayTicks across a pause", () => {
+    const s = newMatch();
+    burn(s, COUNTER);
+    repeat(40, () => workSpray(s, 0, COUNTER, []));
+    expect(stationOf(s, COUNTER).fire?.sprayTicks).toBe(40);
+    repeat(50, () => workSpray(s, 0, COUNTER, []));
+    expect(stationOf(s, COUNTER).fire).toBeNull();
+  });
+
+  it("clamps burnTicks of an ingredient lying on a grill", () => {
+    const s = newMatch();
+    const grill = s.level.stations.find((st) => st.type === "grill");
+    if (grill === undefined) throw new Error("fixture has a grill");
+    const meat = putOn(s, grill.id, ingredientInit("pork"), { burnTicks: 900 });
+    burn(s, grill.id);
+    repeat(90, () => workSpray(s, 0, grill.id, []));
+    expect(meat.burnTicks).toBe(480);
   });
 
   it("returns false on a station that is not burning", () => {
