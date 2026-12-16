@@ -3,8 +3,11 @@
 import type { GameEvent } from "@kc/shared";
 import { INPUT_CREDITS_MAX } from "@kc/shared";
 import { ticks, tuning } from "../content";
+import { resolveInteract, resolvePrep } from "../interaction";
 import { dropHeldNearChef } from "../items";
+import { spawnOrder, tickOrders } from "../orders";
 import { resolveChefPushes, stepMovement, TICK_DT, toMoveInput, type ChefBody } from "../physics";
+import { tickHeat, tickReturnsAndRespawns } from "../processing";
 import { takeTickInputs, type TickInput } from "./inputQueue";
 import type { MatchState, PlayerState } from "./types";
 
@@ -16,15 +19,17 @@ function neutralInput(p: PlayerState): TickInput {
   return { input: { seq: p.input.ackSeq, mx: 0, my: 0, prep: false }, real: false };
 }
 
-/** Step 5 for one present player: its inputs in seq order, then prep once. */
-function stepPlayer(state: MatchState, p: PlayerState, dt: number): void {
+/** Step 5 for one present player: its inputs in seq order, then prep once with the last input's prep. */
+function stepPlayer(state: MatchState, p: PlayerState, dt: number, events: GameEvent[]): void {
   p.activity.chopping = false;
   p.activity.washing = false;
   p.activity.spraying = false;
   const inputs = p.connected ? takeTickInputs(p.input) : [neutralInput(p)];
+  let prep = false;
   for (const { input, real } of inputs) {
     stepMovement(p.body, toMoveInput(input), state.level.world, dt);
-    // step 5: interact (resolveInteract) — wired by Task 19
+    // A synthesized input never carries presses; checking `real` keeps that true whatever it holds.
+    if (real && input.interact === true) resolveInteract(state, p.slot, events);
     // step 5: throw (resolveThrow) — wired by Task 24
     if (real) {
       p.input.ackSeq = input.seq;
@@ -32,8 +37,9 @@ function stepPlayer(state: MatchState, p: PlayerState, dt: number): void {
       p.input.lastMy = input.my;
       p.input.lastPrep = input.prep === true;
     }
+    prep = input.prep === true;
   }
-  // step 5: prep (resolvePrep) — wired by Task 19
+  resolvePrep(state, p.slot, prep, events);
 }
 
 /**
@@ -66,7 +72,8 @@ export function tickMatch(state: MatchState, dt: number): GameEvent[] {
   if (t === state.startsAtTick) {
     state.phase = "playing";
     events.push({ e: "countdown", n: 0 });
-    // step 2: first order (spawnOrder, nextOrderTick) — wired by Task 19
+    spawnOrder(state, events);
+    state.nextOrderTick = t + ticks(tuning().secondOrderDelaySeconds);
   }
   if (t === state.endsAtTick) {
     state.phase = "finished";
@@ -85,7 +92,7 @@ export function tickMatch(state: MatchState, dt: number): GameEvent[] {
 
   // 5. Players, in slot order (state.players is sorted by slot).
   for (const p of state.players) {
-    if (p.present) stepPlayer(state, p, dt);
+    if (p.present) stepPlayer(state, p, dt, events);
   }
 
   // 6. Chef push, after every chef has moved.
@@ -94,11 +101,11 @@ export function tickMatch(state: MatchState, dt: number): GameEvent[] {
   resolveChefPushes(bodies, state.level.world);
 
   // step 7: flights (stepFlights) — wired by Task 24
-  // step 8: heat (tickHeat) — wired by Task 19
+  tickHeat(state, events); // 8. Heat.
   // step 9: fire (tickFire) — wired by Task 24
-  // step 10: returns and respawns (tickReturnsAndRespawns) — wired by Task 19
+  tickReturnsAndRespawns(state, events); // 10. Returns and respawns.
   dropDisconnectedItems(state, t, events); // 11. Disconnect drops.
-  // step 12: orders (tickOrders) — wired by Task 19
+  tickOrders(state, events); // 12. Orders: expire, then spawn.
 
   // 13. The events of this tick.
   return events;

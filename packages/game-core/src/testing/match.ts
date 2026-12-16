@@ -4,15 +4,17 @@
 import type { LevelDef } from "@kc/game-content";
 import type { InputMsg } from "@kc/shared";
 import { createMatch, getPlayer, type MatchState, type Slot } from "../match";
+import { countRngDraws } from "./digest";
 import { LEVEL_KITCHEN } from "./fixtures";
 
 /**
  * A fresh match at tick 0 (countdown). Defaults: LEVEL_KITCHEN, slots [0, 1], seed 1, matchId
  * "test-match". Each player is { slot, userId "u<slot>", chefId "tomato", displayName "P<slot>" }.
+ * Its rng draws are counted (countRngDraws), so the digest sees them.
  */
 export function newMatch(opts?: { level?: LevelDef; slots?: Slot[]; seed?: number }): MatchState {
   const slots = opts?.slots ?? [0, 1];
-  return createMatch({
+  const state = createMatch({
     matchId: "test-match",
     level: opts?.level ?? LEVEL_KITCHEN,
     players: slots.map((slot) => ({
@@ -23,6 +25,8 @@ export function newMatch(opts?: { level?: LevelDef; slots?: Slot[]; seed?: numbe
     })),
     seed: opts?.seed ?? 1,
   });
+  countRngDraws(state);
+  return state;
 }
 
 /** Puts the chef of `slot` at (x, y) with the given facing, at rest: v = 0, dash fields 0. Throws for an unknown slot. */

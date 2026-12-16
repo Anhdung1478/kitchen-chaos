@@ -1,5 +1,42 @@
 // A canonical text form of a whole MatchState, for the determinism guard. Never imported by non-test source.
 import type { MatchState } from "../match";
+import type { Rng } from "../rng";
+
+/** The draw count of each rng wrapped by countRngDraws. */
+const drawCounts = new WeakMap<Rng, { n: number }>();
+
+/**
+ * Replaces state.rng with a wrapper that gives the same values and counts every next() and int() call
+ * (one each). stateDigest and stateHash then include the count as `rngDraws`, so a run that draws a
+ * different number of times differs in the digest on the tick it happens. Idempotent.
+ */
+export function countRngDraws(state: MatchState): void {
+  const inner = state.rng;
+  if (drawCounts.has(inner)) return;
+  const count = { n: 0 };
+  const counted: Rng = {
+    next: () => {
+      count.n += 1;
+      return inner.next();
+    },
+    int: (n) => {
+      count.n += 1;
+      return inner.int(n);
+    },
+  };
+  drawCounts.set(counted, count);
+  state.rng = counted;
+}
+
+/** The draws counted on state.rng since countRngDraws, or null when it is not counted. */
+export function rngDraws(state: MatchState): number | null {
+  return drawCounts.get(state.rng)?.n ?? null;
+}
+
+/** What the digest writes: the state with the rng as "rng" and its draw count (null when not counted). */
+function digestable(state: MatchState): Record<string, unknown> {
+  return { ...state, rng: "rng", rngDraws: rngDraws(state) };
+}
 
 /** Receives the canonical JSON piece by piece. */
 interface Sink {
@@ -74,13 +111,13 @@ function write(value: unknown, path: string, out: Sink): void {
 
 /**
  * Canonical JSON of the whole state: Maps as [key, value] arrays in insertion order, Uint8Array as
- * a plain array, `rng` replaced by "rng", functions dropped. Object keys are sorted, so only the
+ * a plain array, `rng` replaced by "rng" plus `rngDraws` (see countRngDraws), functions dropped. Object keys are sorted, so only the
  * values count. Throws, naming the path, on a non-finite number anywhere in the state (a NaN
  * position must fail the determinism guard loudly, not compare equal as "null").
  */
 export function stateDigest(state: MatchState): string {
   const out: string[] = [];
-  write({ ...state, rng: "rng" }, "state", out);
+  write(digestable(state), "state", out);
   return out.join("");
 }
 
@@ -102,6 +139,6 @@ export function stateHash(state: MatchState): number {
       }
     },
   };
-  write({ ...state, rng: "rng" }, "state", sink);
+  write(digestable(state), "state", sink);
   return h >>> 0;
 }
