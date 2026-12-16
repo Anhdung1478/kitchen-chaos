@@ -32,7 +32,6 @@ useFixtureContent();
 
 // LEVEL_KITCHEN. Initial items: 1 pot on stove 12, 2 pan on 16, 3 steamer on 18, 4 extinguisher on 23.
 const POT = 1;
-const PAN = 2;
 const CRATE_RICE = 1;
 const WINDOW = 6;
 const PLATES = 7;
@@ -193,27 +192,80 @@ describe("two players, one tick: the lower slot acts first", () => {
     expect(checkInvariants(d.state)).toEqual([]);
   });
 
-  it("6. a pan's fried egg and a pot's rice poured onto one plate of rice: slot 0 pours, slot 1 not_in_recipe", () => {
-    const d = setup();
-    const p = plate(d.state, { kind: "onStation", stationId: COUNTER });
-    const plateRice = putIn(d.state, p.id, ingredientInit("rice", "cooked"), { method: "boil" });
-    moveItem(d.state, PAN, { kind: "held", slot: 0 });
-    const egg = putIn(d.state, PAN, ingredientInit("egg", "cooked"), { method: "fry" });
-    moveItem(d.state, POT, { kind: "held", slot: 1 });
-    const potRice = putIn(d.state, POT, ingredientInit("rice", "cooked"), { method: "boil" });
-    stand(d.state, 0, "counter10");
-    stand(d.state, 1, "counter10");
-    expect(actions(tick(d, bothPress))).toEqual([
-      { e: "place", slot: 0, itemId: p.id },
-      { e: "interactRejected", slot: 1, reason: "not_in_recipe" },
-    ]);
-    expect(p.contents).toEqual([plateRice.id, egg.id]);
-    expect(getItem(d.state, PAN).contents).toEqual([]);
-    expect(contentsOf(d.state, getItem(d.state, POT)).map((i) => i.id)).toEqual([potRice.id]);
-    expect(countDef(d.state, "rice")).toBe(2);
-    expect(countDef(d.state, "egg")).toBe(1);
-    expect(checkInvariants(d.state)).toEqual([]);
-  });
+  it.each([
+    { who: "both press", inputs: bothPress, slot1: "not_in_recipe" },
+    { who: "slot 1 alone", inputs: { 1: { interact: true } }, slot1: "pours" },
+  ] as const)(
+    "6. an empty plate on counter 10, slot 0 adds grilled bread and slot 1 pours a pot of rice ($who): slot 1 is refused only after slot 0",
+    ({ inputs, slot1 }) => {
+      const d = setup();
+      const p = plate(d.state, { kind: "onStation", stationId: COUNTER });
+      const bread = give(d.state, 0, ingredientInit("bread", "cooked"), { method: "grill" });
+      moveItem(d.state, POT, { kind: "held", slot: 1 });
+      const rice = putIn(d.state, POT, ingredientInit("rice", "cooked"), { method: "boil" });
+      stand(d.state, 0, "counter10");
+      stand(d.state, 1, "counter10");
+      const acted = actions(tick(d, inputs));
+      if (slot1 === "pours") {
+        // Rice alone is a valid start of fried rice: the pour succeeds on the empty plate.
+        expect(acted).toEqual([{ e: "place", slot: 1, itemId: p.id }]);
+        expect(p.contents).toEqual([rice.id]);
+        expect(getItem(d.state, POT).contents).toEqual([]);
+      } else {
+        // Bread (banh mi) and rice (fried rice) are in no recipe together.
+        expect(acted).toEqual([
+          { e: "place", slot: 0, itemId: bread.id },
+          { e: "interactRejected", slot: 1, reason: "not_in_recipe" },
+        ]);
+        expect(p.contents).toEqual([bread.id]);
+        expect(getItem(d.state, POT).contents).toEqual([rice.id]);
+      }
+      expect(countDef(d.state, "rice")).toBe(1);
+      expect(countDef(d.state, "bread")).toBe(1);
+      expect(checkInvariants(d.state)).toEqual([]);
+    },
+  );
+
+  it.each([
+    {
+      order: "slot 0 takes, slot 1 places",
+      taker: 0,
+      placer: 1,
+      expected: (plateId: number, onionId: number): GameEvent[] => [
+        { e: "pickup", slot: 0, itemId: plateId },
+        { e: "place", slot: 1, itemId: onionId },
+      ],
+      onCounter: "onion",
+    },
+    {
+      order: "reversed: slot 0 places, slot 1 takes",
+      taker: 1,
+      placer: 0,
+      expected: (plateId: number): GameEvent[] => [
+        { e: "interactRejected", slot: 0, reason: "not_in_recipe" },
+        { e: "pickup", slot: 1, itemId: plateId },
+      ],
+      onCounter: null,
+    },
+  ] as const)(
+    "10. a plate on counter 10 taken while a raw onion is put there in the same tick ($order)",
+    ({ taker, placer, expected, onCounter }) => {
+      const d = setup();
+      const p = plate(d.state, { kind: "onStation", stationId: COUNTER });
+      const onion = give(d.state, placer, ingredientInit("onion"));
+      stand(d.state, 0, "counter10");
+      stand(d.state, 1, "counter10");
+      // Taken first, the counter is empty for the onion; placed first, the raw onion meets the plate
+      // (H ingredient, I container: a raw onion is in no recipe) and is refused.
+      expect(actions(tick(d, bothPress))).toEqual(expected(p.id, onion.id));
+      expect(heldItem(d.state, taker)?.id).toBe(p.id);
+      expect(stationItem(d.state, COUNTER)?.def ?? null).toBe(onCounter);
+      expect(heldItem(d.state, placer)?.id ?? null).toBe(onCounter === null ? onion.id : null);
+      expect(p.contents).toEqual([]);
+      expect(countDef(d.state, "plate")).toBe(1);
+      expect(checkInvariants(d.state)).toEqual([]);
+    },
+  );
 
   it("7. one open fried-rice order, two complete plates served: slot 0 is served, slot 1 is rejected and keeps its plate", () => {
     const d = setup([0, 1], ["fried-rice"]);
@@ -317,6 +369,28 @@ describe("one player, one tick: inputs in seq order, then prep once", () => {
       expect(checkInvariants(d.state)).toEqual([]);
     },
   );
+
+  it("prep runs exactly once per tick: two queued inputs at board 9, both with Space, chop the carrot 1 tick, not 2", () => {
+    const d = setup();
+    stand(d.state, 0, "board9");
+    const carrot = give(d.state, 0, ingredientInit("carrot"));
+    feed(d.state, 0, { interact: true, prep: true }); // puts the carrot on board 9
+    feed(d.state, 0, { prep: true });
+    feed(d.state, 0, { prep: true }); // waits: makes the tick a catch-up tick
+    expect(actions(tick(d, {}))).toEqual([{ e: "place", slot: 0, itemId: carrot.id }]);
+    expect(getPlayer(d.state, 0)?.input.ackSeq).toBe(2);
+    expect(carrot.progressTicks).toBe(1);
+    expect(checkInvariants(d.state)).toEqual([]);
+  });
+
+  it("control for the row above: the same two inputs in two ticks chop it 2 ticks, so a prep per input would show", () => {
+    const d = setup();
+    stand(d.state, 0, "board9");
+    const carrot = give(d.state, 0, ingredientInit("carrot"));
+    tick(d, { 0: { interact: true, prep: true } });
+    tick(d, { 0: { prep: true } });
+    expect(carrot.progressTicks).toBe(2);
+  });
 
   it("within one input, E comes before Space: a carrot put on board 9 is chopped in the same tick", () => {
     const d = setup();
