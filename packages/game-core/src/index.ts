@@ -28,6 +28,35 @@ export {
 } from "./physics";
 export { selectProfile } from "./difficulty";
 export { type Item, type ItemLocation, type DirtyCounts, checkInvariants } from "./items";
+export {
+  componentOf,
+  componentMatches,
+  isValidPartial,
+  isExactDish,
+  matchOrder,
+  type Component,
+  type Dish,
+} from "./recipes";
+export {
+  findTarget,
+  findFireTarget,
+  findDropTile,
+  selectInteractRule,
+  selectPrepKind,
+  promptFor,
+  finishedDishOf,
+  type Target,
+  type TargetCandidates,
+  type ItemView,
+  type StationView,
+  type InteractView,
+  type InteractRule,
+  type RejectReason,
+  type PrepKind,
+  type SnapViewInput,
+  type Prompt,
+} from "./interaction";
+export { type Order } from "./orders";
 export { tipFor, starsFor, type ScoreState } from "./scoring";
 export {
   createMatch,

@@ -1,0 +1,505 @@
+import type { CookMethod, ItemState } from "@kc/game-content";
+import type { ItemSnap, StationSnap } from "@kc/shared";
+import { describe, expect, it } from "vitest";
+import { getItem, type Item } from "../items";
+import { isWalkableTile } from "../level";
+import { facingVector } from "../physics";
+import { getPlayer, type MatchState, type Slot } from "../match";
+import { componentOf, isExactDish } from "../recipes";
+import { createRng } from "../rng";
+import { buildSnapshot } from "../snapshot";
+import { useFixtureContent } from "../testing/content";
+import { FIXTURE_RECIPES } from "../testing/fixtures";
+import { give, ingredientInit, putIn, putOn, putOnFloor } from "../testing/items";
+import { newMatch, placeChef } from "../testing/match";
+import { selectInteractRule, selectPrepKind } from "./rules";
+import { findFireTarget, findTarget } from "./targeting";
+import { buildInteractView } from "./view";
+import { finishedDishOf, promptFor } from "./prompt";
+import type { SnapViewInput } from "./types";
+
+useFixtureContent();
+
+// LEVEL_KITCHEN stations: 1 crate rice, 5 crate pork, 6 window, 7 plate stack, 8 bowl stack, 9 board,
+// 10 counter, 12/16/26 stoves (1 pot on 12, 2 pan on 16), 17 grill, 18 stove with the steamer,
+// 20 sink, 21 dirty return, 22 trash, 23 counter with the extinguisher.
+const AT = {
+  crate5: [5.5, 2.5, 192],
+  plates7: [7.5, 2.5, 192],
+  board9: [2.5, 3.5, 128],
+  counter10: [3.5, 3.5, 0],
+  stove12: [7.5, 3.5, 0],
+} as const;
+
+function inputFor(state: MatchState, slot: Slot): SnapViewInput {
+  const snap = buildSnapshot(state, slot, true);
+  const body = getPlayer(state, slot)?.body;
+  if (body === undefined) throw new Error("no chef");
+  return {
+    slot,
+    body,
+    level: state.level,
+    items: new Map((snap.items ?? []).map((i: ItemSnap) => [i.id, i])),
+    stations: new Map((snap.stations ?? []).map((s: StationSnap) => [s.id, s])),
+    menu: state.menu,
+  };
+}
+
+function stand(state: MatchState, at: keyof typeof AT): void {
+  const [x, y, f] = AT[at];
+  placeChef(state, 0, x, y, f);
+}
+
+function prompt(state: MatchState) {
+  return promptFor(inputFor(state, 0));
+}
+
+describe("promptFor subjects", () => {
+  it("empty hands at the pork crate: takeFromCrate, subject pork", () => {
+    const state = newMatch();
+    stand(state, "crate5");
+    expect(prompt(state)).toMatchObject({
+      interact: { kind: "takeFromCrate" },
+      subject: "pork",
+      target: { kind: "station", stationId: 5 },
+    });
+  });
+
+  it("empty hands at the plate stack: takeClean, subject plate", () => {
+    const state = newMatch();
+    stand(state, "plates7");
+    expect(prompt(state)).toMatchObject({ interact: { kind: "takeClean" }, subject: "plate" });
+  });
+
+  it("holding a carrot at the board: putDown, subject carrot", () => {
+    const state = newMatch();
+    give(state, 0, ingredientInit("carrot"));
+    stand(state, "board9");
+    expect(prompt(state)).toMatchObject({ interact: { kind: "putDown" }, subject: "carrot" });
+  });
+
+  it("holding a plate at a pot with cooked rice: pourFromCookware, subject pot", () => {
+    const state = newMatch();
+    const rice = putIn(state, 1, ingredientInit("rice", "cooked"), { method: "boil" });
+    expect(rice.loc).toEqual({ kind: "inContainer", containerId: 1 });
+    give(state, 0, { kind: "container", def: "plate" });
+    stand(state, "stove12");
+    expect(prompt(state)).toMatchObject({
+      interact: { kind: "pourFromCookware" },
+      subject: "pot",
+    });
+  });
+
+  it("a rejected interact is still returned, with subject null", () => {
+    const state = newMatch();
+    give(state, 0, { kind: "container", def: "plate" });
+    stand(state, "board9");
+    expect(prompt(state)).toMatchObject({
+      interact: { kind: "reject", reason: "not_accepted" },
+      subject: null,
+    });
+  });
+});
+
+describe("promptFor prep", () => {
+  it("empty hands at the board with a raw carrot: chop", () => {
+    const state = newMatch();
+    putOn(state, 9, ingredientInit("carrot"));
+    stand(state, "board9");
+    expect(prompt(state).prep).toBe("chop");
+  });
+
+  it("holding the extinguisher facing a burning counter: spray; no fire: null", () => {
+    const state = newMatch();
+    const ext = getItem(state, 4);
+    expect(ext.def).toBe("extinguisher");
+    state.items.delete(ext.id);
+    const counter = state.level.stations[23 - 1];
+    if (counter === undefined) throw new Error("no counter");
+    counter.itemId = null;
+    state.items.set(ext.id, ext);
+    ext.loc = { kind: "held", slot: 0 };
+    const p = getPlayer(state, 0);
+    if (p === null) throw new Error("no player");
+    p.heldItemId = ext.id;
+    placeChef(state, 0, 5.5, 6.5, 64);
+    expect(prompt(state).prep).toBeNull();
+    counter.fire = { spreadTicks: 0, sprayTicks: 0 };
+    expect(prompt(state).prep).toBe("spray");
+  });
+});
+
+// ---- the agreement property --------------------------------------------------------------
+
+const INGREDIENTS = ["rice", "egg", "carrot", "onion", "pork", "bread", "cucumber"] as const;
+const STATES: ItemState[] = ["raw", "chopped", "chopped", "cooked", "cooked", "raw", "burnt"];
+const METHODS: (CookMethod | null)[] = [null, "boil", "fry"];
+
+function pick<T>(rng: ReturnType<typeof createRng>, list: readonly T[]): T {
+  const v = list[Math.floor(rng.next() * list.length)];
+  if (v === undefined) throw new Error("empty list");
+  return v;
+}
+
+function randomIngredient(rng: ReturnType<typeof createRng>) {
+  return {
+    init: ingredientInit(pick(rng, INGREDIENTS), pick(rng, STATES)),
+    method: pick(rng, METHODS),
+  };
+}
+
+/** Half the time one tile from a random station, facing it; otherwise any walkable spot and facing. */
+function placeSomewhere(state: MatchState, slot: Slot, rng: ReturnType<typeof createRng>): void {
+  const level = state.level;
+  if (rng.next() < 0.9) {
+    const loaded = level.stations.filter((st) => st.itemId !== null);
+    const type = pick(rng, [...new Set(level.stations.map((st) => st.type))]);
+    const ofType = level.stations.filter((st) => st.type === type);
+    const s = pick(rng, rng.next() < 0.4 && loaded.length > 0 ? loaded : ofType);
+    const facing = pick(rng, [0, 64, 128, 192]);
+    const f = facingVector(facing);
+    const x = s.x + 0.5 - f.x;
+    const y = s.y + 0.5 - f.y;
+    if (isWalkableTile(level, Math.floor(x), Math.floor(y))) {
+      placeChef(state, slot, x, y, facing);
+      return;
+    }
+  }
+  for (;;) {
+    const tx = Math.floor(rng.next() * level.width);
+    const ty = Math.floor(rng.next() * level.height);
+    if (!isWalkableTile(level, tx, ty)) continue;
+    const facing = Math.floor(rng.next() * 256);
+    placeChef(state, slot, tx + 0.15 + rng.next() * 0.7, ty + 0.15 + rng.next() * 0.7, facing);
+    return;
+  }
+}
+
+function randomState(rng: ReturnType<typeof createRng>): MatchState {
+  const state = newMatch();
+  const level = state.level;
+  const holders = level.stations.filter((s) =>
+    ["counter", "board", "stove", "grill", "crate"].includes(s.type),
+  );
+  // Ingredients and containers on free stations.
+  for (const s of holders) {
+    if (s.itemId !== null || rng.next() < 0.5) continue;
+    const roll = rng.next();
+    if (roll < 0.5) {
+      const { init, method } = randomIngredient(rng);
+      putOn(state, s.id, init, method === null ? undefined : { method });
+    } else if (roll < 0.85) {
+      const def = rng.next() < 0.7 ? "plate" : "bowl";
+      const c = putOn(state, s.id, { kind: "container", def });
+      const n = Math.floor(rng.next() * 4);
+      for (let i = 0; i < n; i++) {
+        const { init, method } = randomIngredient(rng);
+        putIn(state, c.id, init, method === null ? undefined : { method });
+      }
+    }
+  }
+  // Cookware contents.
+  for (const [id, capacity] of [
+    [1, 4],
+    [2, 1],
+    [3, 2],
+  ] as const) {
+    const n = rng.next() < 0.6 ? 0 : Math.floor(rng.next() * (capacity + 1));
+    for (let i = 0; i < n; i++) {
+      const { init, method } = randomIngredient(rng);
+      putIn(state, id, init, method === null ? undefined : { method });
+    }
+  }
+  // Floor items.
+  for (let i = 0; i < 4; i++) {
+    const tx = 1 + Math.floor(rng.next() * (level.width - 2));
+    const ty = 1 + Math.floor(rng.next() * (level.height - 2));
+    if (!isWalkableTile(level, tx, ty) || level.stationIdAt[ty * level.width + tx] !== 0) continue;
+    if (
+      [...state.items.values()].some(
+        (it) => it.loc.kind === "onFloor" && it.loc.tx === tx && it.loc.ty === ty,
+      )
+    )
+      continue;
+    putOnFloor(state, tx, ty, randomIngredient(rng).init);
+  }
+  // Stack counts, fire.
+  for (const s of level.stations) {
+    if (s.type === "sink" || s.type === "dirty-return") {
+      s.dirtyPlates = Math.floor(rng.next() * 3);
+      s.dirtyBowls = Math.floor(rng.next() * 2);
+    } else if (s.type === "plate-stack" || s.type === "bowl-stack") {
+      s.clean = Math.floor(rng.next() * 3);
+    }
+    if (rng.next() < 0.04) s.fire = { spreadTicks: 0, sprayTicks: 0 };
+  }
+  // Held items and poses. Moving a held item out of the way is not needed: held is a fresh item.
+  for (const slot of [0, 1] as const) {
+    const roll = rng.next();
+    if (roll < 0.25) {
+      give(state, slot, randomIngredient(rng).init);
+    } else if (roll < 0.5) {
+      const c = give(state, slot, { kind: "container", def: rng.next() < 0.7 ? "plate" : "bowl" });
+      const n = Math.floor(rng.next() * 3);
+      for (let i = 0; i < n; i++) putIn(state, c.id, randomIngredient(rng).init);
+    } else if (roll < 0.6) {
+      give(state, slot, { kind: "extinguisher", def: "extinguisher" });
+    } else if (roll < 0.8) {
+      const d = give(state, slot, {
+        kind: "dirty-stack",
+        def: "dirty-stack",
+        dirty: { plates: 1, bowls: 0 },
+      });
+      expect(d.kind).toBe("dirty-stack");
+    }
+    placeSomewhere(state, slot, rng);
+  }
+  return state;
+}
+
+/** Asserts the snapshot prompt equals the server's selection for `slot`; returns the rule label. */
+function expectAgreement(state: MatchState, slot: Slot): string {
+  const view = buildInteractView(state, slot);
+  const body = getPlayer(state, slot)?.body;
+  if (body === undefined) throw new Error("no chef");
+  const serverTarget = findTarget(body, {
+    stations: state.level.stations,
+    floorItems: [...state.items.values()].flatMap((i) =>
+      i.loc.kind === "onFloor" ? [{ id: i.id, tx: i.loc.tx, ty: i.loc.ty }] : [],
+    ),
+  });
+  const serverRule = selectInteractRule(view);
+  const serverPrep = selectPrepKind(
+    view,
+    findFireTarget(
+      body,
+      state.level.stations.filter((s) => s.fire !== null),
+    ),
+  );
+  const p = promptFor(inputFor(state, slot));
+  expect(p.interact).toEqual(serverRule);
+  expect(p.target).toEqual(serverTarget);
+  expect(p.prep).toEqual(serverPrep);
+  return serverRule.kind === "reject" ? `reject:${serverRule.reason}` : serverRule.kind;
+}
+
+describe("promptFor agrees with the server's rule selection", () => {
+  it("names the same rule, target and prep over 300 random states", () => {
+    const rng = createRng(11);
+    const kinds = new Set<string>();
+    const preps = new Set<string | null>();
+    for (let n = 0; n < 300; n++) {
+      const state = randomState(rng);
+      for (const slot of [0, 1] as const) {
+        kinds.add(expectAgreement(state, slot));
+        const view = buildInteractView(state, slot);
+        const body = getPlayer(state, slot)?.body;
+        if (body === undefined) throw new Error("no chef");
+        preps.add(
+          selectPrepKind(
+            view,
+            findFireTarget(
+              body,
+              state.level.stations.filter((s) => s.fire !== null),
+            ),
+          ),
+        );
+      }
+    }
+    expect(kinds.size).toBeGreaterThanOrEqual(12);
+    expect([...kinds].some((k) => k.startsWith("reject:"))).toBe(true);
+    expect(preps.has(null)).toBe(true);
+    expect(preps.has("chop") || preps.has("wash") || preps.has("spray")).toBe(true);
+  });
+
+  const STAGED: [string, (state: MatchState) => void][] = [
+    ["takeFromCrate", (st) => placeChef(st, 0, 5.5, 2.5, 192)],
+    ["takeClean", (st) => placeChef(st, 0, 7.5, 2.5, 192)],
+    [
+      "takeDirty",
+      (st) => {
+        const ret = st.level.stations[21 - 1];
+        if (ret === undefined) throw new Error("no return");
+        ret.dirtyPlates = 1;
+        placeChef(st, 0, 3.5, 6.5, 64);
+      },
+    ],
+    [
+      "loadSink",
+      (st) => {
+        give(st, 0, { kind: "dirty-stack", def: "dirty-stack", dirty: { plates: 1, bowls: 0 } });
+        placeChef(st, 0, 2.5, 6.5, 64);
+      },
+    ],
+    [
+      "pickUp",
+      (st) => {
+        putOn(st, 10, ingredientInit("carrot"));
+        placeChef(st, 0, 3.5, 3.5, 0);
+      },
+    ],
+    [
+      "putDown",
+      (st) => {
+        give(st, 0, ingredientInit("carrot"));
+        placeChef(st, 0, 2.5, 3.5, 128);
+      },
+    ],
+    [
+      "addToCookware",
+      (st) => {
+        give(st, 0, ingredientInit("rice"));
+        placeChef(st, 0, 7.5, 3.5, 0);
+      },
+    ],
+    [
+      "addToContainer",
+      (st) => {
+        putOn(st, 10, { kind: "container", def: "plate" });
+        give(st, 0, ingredientInit("carrot", "chopped"));
+        placeChef(st, 0, 3.5, 3.5, 0);
+      },
+    ],
+    [
+      "scoopIngredient",
+      (st) => {
+        putOn(st, 10, ingredientInit("carrot", "chopped"));
+        give(st, 0, { kind: "container", def: "plate" });
+        placeChef(st, 0, 3.5, 3.5, 0);
+      },
+    ],
+    [
+      "pourIntoContainer",
+      (st) => {
+        putOn(st, 10, { kind: "container", def: "plate" });
+        const pot = give(st, 0, { kind: "cookware", def: "pot" });
+        putIn(st, pot.id, ingredientInit("rice", "cooked"), { method: "boil" });
+        placeChef(st, 0, 3.5, 3.5, 0);
+      },
+    ],
+    [
+      "pourFromCookware",
+      (st) => {
+        putIn(st, 1, ingredientInit("rice", "cooked"), { method: "boil" });
+        give(st, 0, { kind: "container", def: "plate" });
+        placeChef(st, 0, 7.5, 3.5, 0);
+      },
+    ],
+    [
+      "serve",
+      (st) => {
+        const plate = give(st, 0, { kind: "container", def: "plate" });
+        putIn(st, plate.id, ingredientInit("carrot", "chopped"));
+        placeChef(st, 0, 6.5, 2.5, 192);
+      },
+    ],
+    [
+      "trash",
+      (st) => {
+        give(st, 0, ingredientInit("carrot"));
+        placeChef(st, 0, 4.5, 6.5, 64);
+      },
+    ],
+    [
+      "drop",
+      (st) => {
+        give(st, 0, ingredientInit("carrot"));
+        placeChef(st, 0, 5.5, 5.5, 0);
+      },
+    ],
+    ["reject:nothing_to_take", (st) => placeChef(st, 0, 3.5, 6.5, 64)],
+  ];
+
+  it.each(STAGED)("agrees on the staged %s case", (label, setup) => {
+    const state = newMatch();
+    setup(state);
+    expect(expectAgreement(state, 0)).toBe(label);
+  });
+});
+
+// ---- finishedDishOf ----------------------------------------------------------------------
+
+function snap(
+  id: number,
+  def: string,
+  loc: ItemSnap["loc"],
+  state?: ItemSnap["state"],
+  method?: ItemSnap["method"],
+): ItemSnap {
+  const s: ItemSnap = { id, def, loc };
+  if (state !== undefined) s.state = state;
+  if (method !== undefined) s.method = method;
+  return s;
+}
+
+function table(...snaps: ItemSnap[]): Map<number, ItemSnap> {
+  return new Map(snaps.map((s) => [s.id, s]));
+}
+
+const MENU = FIXTURE_RECIPES;
+
+describe("finishedDishOf", () => {
+  const plate = snap(10, "plate", { t: "station", id: 10 });
+  const rice = snap(11, "rice", { t: "in", item: 10, index: 2 }, "cooked", "boil");
+  const egg = snap(12, "egg", { t: "in", item: 10, index: 0 }, "cooked", "fry");
+  const carrot = snap(13, "carrot", { t: "in", item: 10, index: 3 }, "chopped");
+  const onion = snap(14, "onion", { t: "in", item: 10, index: 1 }, "chopped");
+
+  it("returns fried-rice for the four components in any index order", () => {
+    const dish = finishedDishOf(plate, table(plate, rice, egg, carrot, onion), MENU);
+    expect(dish?.id).toBe("fried-rice");
+  });
+
+  it("returns null for three components", () => {
+    expect(finishedDishOf(plate, table(plate, rice, egg, carrot), MENU)).toBeNull();
+  });
+
+  it("returns null for the same four in a bowl", () => {
+    const bowl = snap(10, "bowl", { t: "station", id: 10 });
+    expect(finishedDishOf(bowl, table(bowl, rice, egg, carrot, onion), MENU)).toBeNull();
+  });
+
+  it("returns null when the egg was boiled, not fried", () => {
+    const boiled = snap(12, "egg", { t: "in", item: 10, index: 0 }, "cooked", "boil");
+    expect(finishedDishOf(plate, table(plate, rice, boiled, carrot, onion), MENU)).toBeNull();
+  });
+
+  it("returns null for a pot, an empty plate and a plate holding a non-ingredient", () => {
+    const pot = snap(10, "pot", { t: "station", id: 12 });
+    expect(finishedDishOf(pot, table(pot, rice, egg, carrot, onion), MENU)).toBeNull();
+    expect(finishedDishOf(plate, table(plate), MENU)).toBeNull();
+    const pan = snap(15, "pan", { t: "in", item: 10, index: 4 });
+    expect(finishedDishOf(plate, table(plate, rice, egg, carrot, onion, pan), MENU)).toBeNull();
+  });
+
+  it("matches the server's isExactDish on every plate and bowl of the random states", () => {
+    const rng = createRng(11);
+    let dishes = 0;
+    for (let n = 0; n < 300; n++) {
+      const state = randomState(rng);
+      const input = inputFor(state, 0);
+      for (const item of state.items.values()) {
+        if (item.def !== "plate" && item.def !== "bowl") continue;
+        const container = item.def;
+        const comps = item.contents.map((id) => componentOf(getItem(state, id)));
+        const expected =
+          comps.length === 0 || comps.some((c) => c === null)
+            ? null
+            : (state.menu.find((r) =>
+                isExactDish(
+                  { container, contents: comps.flatMap((c) => (c === null ? [] : [c])) },
+                  r,
+                ),
+              ) ?? null);
+        const snapOf = input.items.get(item.id);
+        if (snapOf === undefined) throw new Error("missing snap");
+        const got = finishedDishOf(snapOf, input.items, state.menu);
+        expect(got?.id ?? null).toBe(expected?.id ?? null);
+        if (got !== null) dishes++;
+      }
+    }
+    expect(dishes).toBeGreaterThanOrEqual(0);
+  });
+});
+
+export type { Item };
