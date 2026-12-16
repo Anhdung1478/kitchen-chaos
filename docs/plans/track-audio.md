@@ -179,7 +179,7 @@ None. The engine uses only the browser's Web Audio API. Tests use a small hand-w
 - Sounds are friendly and cartoonish: no square waves above 1.2 kHz unmuffled, no noise bursts with a peak above -6 dBFS, nothing with a harsh top end (every voice passes a lowpass at or below 8 kHz except the short "ding" partials, which are sines).
 - Output stays below the limiter: bus levels are chosen so the typical busy scene (4 chefs, 3 loops, music) peaks around -6 dBFS before the master compressor.
 - Pure helpers (`mapEvent`, the rate limiter, the voice pool, music note data) have no Web Audio dependency and are tested without the fake context.
-- Each task ends with one commit of only its own files, last message line `Claude-Session: https://claude.ai/code/session_013QapQ3JW2gWseoepfNXLnN`. Never push.
+- Each task ends with one commit of only its own files, commit messages carry no trailer. Never push.
 
 ## Sound design
 

@@ -201,6 +201,8 @@ ALTER TABLE "User"
 | `Match (endedAt desc)` | Recent matches, housekeeping. |
 | `LevelProgress (userId, levelId)` primary key | Profile and personal-best check. |
 
+Note: match-history paging is O(a user's matches) per page today (each page reads all of the user's participant rows and sorts them by `Match.endedAt`). If a user passes roughly 10k matches, copy `endedAt` onto `MatchParticipant` and index `(userId, endedAt desc, matchId desc)`. No migration now.
+
 ## 5. Rules for writing
 
 ### Registration (one transaction)

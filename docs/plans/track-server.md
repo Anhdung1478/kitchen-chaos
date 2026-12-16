@@ -87,8 +87,7 @@ Task 17 depends only on Task 3 in substance, but it edits `services.ts`, so it r
 - **Integration tests:** each file calls `resetDatabase(prisma)` in `beforeEach` and starts its own server with `startTestServer()` (Task 3) on port 0 with a `ManualClock`; `afterAll` calls `server.close()` and then `server.prisma.$disconnect()`. Integration test files import shared code by relative path (`../../packages/shared/src`), because the root has no `@kc/shared` link, and server code by relative path (`../../apps/server/src/...`). Because the clock only moves when the test moves it, tests that send more than 10 lobby requests or 90 inputs from one socket advance the clock 1 s between bursts.
 - **Short matches in tests.** The `FakeEngine` (Task 14) takes `playTicks`, so integration tests of the results flow choose their own match length. The real `test-kitchen` level lasts 60 s; for a test that needs a shorter real match, Task 20 adds `GameCoreEngine({ matchSecondsOverride })` and the environment variable `KC_TEST_MATCH_SECONDS`, which `loadConfig` accepts only when `NODE_ENV=test` and refuses in every other mode, so production cannot reach it.
 - TypeScript `strict`, `noUncheckedIndexedAccess`, no `any`, named exports only. Relative imports in `apps/server/src` are extensionless (`./deps`, `../config/limits`), as in `app.ts` and `bootstrap.ts`. When a parameter that carries an `eslint-disable … no-unused-vars` comment (Task 3: `createApp`'s `_services`, `createServices`' `_deps`) or the `no-empty-object-type` comment on `Services` becomes used, rename it and delete the comment.
-- Each task ends with one commit of only its own files (`git add <paths>`, then `git commit … -- <paths>`). The commit message's last line is exactly:
-  `Claude-Session: https://claude.ai/code/session_013QapQ3JW2gWseoepfNXLnN`
+- Each task ends with one commit of only its own files (`git add <paths>`, then `git commit … -- <paths>`). Commit messages carry no trailer.
 - Never `git push`. Never install packages, edit configuration, or stop a process you did not start.
 
 ## New ids
@@ -943,7 +942,7 @@ export interface MatchLauncher { launch(room: Room): void; keyframeFor(userId: s
 export const noMatchLauncher: MatchLauncher;            // launch does nothing; keyframeFor → undefined (replaced in Task 15)
 export function registerRoomHandlers(socket: KcSocket, deps: { rooms: RoomManager; profiles: ProfileService; guard: SocketGuard; logger: Logger; launcher: MatchLauncher }): void;
 export function createRoomBroadcaster(io: KcServer, connections: ConnectionRegistry): RoomManagerListener;
-// Services gains: rooms: RoomManager (createServices builds it from deps.clock, deps.random, deps.catalog)
+// Services gains: rooms: RoomManager (createServices builds it from deps.clock, deps.random, deps.catalog, deps.logger)
 ```
 
 **Behaviour** (`network-protocol.md` §2 "Acks", "Rate limits", §3):

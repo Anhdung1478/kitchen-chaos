@@ -81,8 +81,7 @@ What other tracks get from this one, and when (for scheduling):
 - **Tests.** Vitest, colocated as `<file>.test.ts`. Write the tests first. Any test that touches content calls `useFixtureContent()` (Task 1) at the top of the file, except the files that run on the real content on purpose (`level/load.content.test.ts`, Task 5; `match/recipes.content.test.ts`, Task 27). Test output must be clean: no warnings and no console output.
 - **Standing guards.** These must pass at the end of every task from the one that introduces them: the determinism test (Task 10), the purity test (Task 10), `checkInvariants` (Task 11), and the match fuzz (Task 20).
 - TypeScript `strict` with `noUncheckedIndexedAccess`, no `any`, named exports only.
-- Each task ends with one commit of only its own files. The commit message's last line is exactly:
-  `Claude-Session: https://claude.ai/code/session_013QapQ3JW2gWseoepfNXLnN`
+- Each task ends with one commit of only its own files. Commit messages carry no trailer.
 - Never `git push`.
 
 ## Schedule: parallel groups and shared files

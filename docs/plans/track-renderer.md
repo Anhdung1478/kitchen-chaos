@@ -73,7 +73,7 @@ None. Effect kinds, gestures and theme names below are internal to this package 
 - Before merging geometries, normalise them all to non-indexed geometry with exactly `position`, `normal`, `uv` and `color`. `RoundedBoxGeometry` is non-indexed but Capsule, Lathe and Sphere are indexed, and `mergeGeometries` returns `null` when the two kinds are mixed (verified).
 - Tests run in Node with no WebGL and must print nothing: no `console.warn` or `console.log`. Run them from the repository root with `pnpm exec vitest run --project @kc/game-renderer [path]` (repo-relative paths, for example `packages/game-renderer/src/keys.test.ts`).
 - TypeScript `strict` and `noUncheckedIndexedAccess`, no `any`, named exports only (the Vite config's default export is the one exception).
-- Each task ends with one commit of only its own files. The last line of the commit message is exactly `Claude-Session: https://claude.ai/code/session_013QapQ3JW2gWseoepfNXLnN`. Never `git push`.
+- Each task ends with one commit of only its own files. Commit messages carry no trailer. Never `git push`.
 - Every task that creates or changes visible models captures its gallery presets (`node packages/game-renderer/gallery/capture.mjs <preset…>`), opens the PNGs, checks the task's "Look checks" and records the result in the commit body. Unit tests can't tell whether a carrot looks like a carrot.
 
 ## Public API
@@ -310,7 +310,7 @@ export interface ChefDriveInput {
 export interface ChefRig {
   readonly chefId: ChefId;
   readonly root: Group;            // origin between the feet; the caller sets root.position; the rig owns the yaw
-  readonly carryAnchor: Object3D;  // a carried item's bottom-centre sits here (≈ y 0.5, 0.34 in front)
+  readonly carryAnchor: Object3D;  // a carried item's bottom-centre sits here (≈ y 0.5, 0.46 in front)
   readonly locomotion: ChefLocomotion;
   readonly activity: ChefActivity;
   readonly gesture: ChefGesture | null;
@@ -1034,7 +1034,7 @@ These limits are enforced by tests (Tasks 3, 14 and 21). Triangles are counted f
   ```
 
 **Behaviour:**
-1. Hierarchy: `root` (at the feet; the caller positions it) → `yaw` (rotation y) → `body` (pivot at the hips, y 0.22). `body` contains the torso mesh, `head` (pivot at the neck, y 0.62 above the floor), `armL` and `armR` (shoulder pivots at x ±0.22, y 0.56), and `carry` (local position (0, 0.5, 0.34) relative to the floor, expressed in body space). `legL` and `legR` (hip pivots at x ±0.09, y 0.22) are children of `yaw`, not `body`, so body bob does not move the feet. `handL` and `handR` sit at the end of each arm.
+1. Hierarchy: `root` (at the feet; the caller positions it) → `yaw` (rotation y) → `body` (pivot at the hips, y 0.22). `body` contains the torso mesh, `head` (pivot at the neck, y 0.62 above the floor), `armL` and `armR` (shoulder pivots at x ±0.22, y 0.56, Euler order "YXZ"), and `carry` (local position (0, 0.5, 0.46) relative to the floor, expressed in body space). `legL` and `legR` (hip pivots at x ±0.09, y 0.22) are children of `yaw`, not `body`, so body bob does not move the feet. `handL` and `handR` sit at the end of each arm.
 2. The parts are baked into **one geometry per bone** with vertex colours, using `materials.matte`. That gives seven meshes per chef (`body`, `head`, `eyes`, `armL`, `armR`, `legL`, `legR`) plus the ring and the active tool. Geometry ids are `chef:<id>:<bone>`. The `legL` and `legR` geometries are shared by all chefs (`chef:legs`). Measurements, in floor space at rest:
    - **legs:** capsule radius 0.065, straight 0.08 (y 0.04–0.25), trousers `PALETTE.ink` lightened 20%; shoe rounded box 0.11 × 0.07 × 0.16 (radius 0.03) at y 0–0.07, z +0.02, `PALETTE.ink`.
    - **torso:** capsule radius 0.22, straight 0.06, centre y 0.43 (spans y 0.18–0.68), uniform colour; apron: an open cylinder of radius 0.228, height 0.3, `thetaLength` 140° centred on +z, spanning y 0.24–0.54, `PALETTE.white`; apron bib: rounded box 0.18 × 0.14 × 0.02 at y 0.6, z 0.2; pocket: rounded box 0.1 × 0.06 × 0.015 at y 0.34, z 0.235, `PALETTE.cream`; two buttons: spheres of radius 0.015 in `accent` at y 0.62/0.56, x 0.13.
@@ -1066,7 +1066,7 @@ These limits are enforced by tests (Tasks 3, 14 and 21). Triangles are counted f
 **Tests:**
 - For each of the 6 chefs: `createSync("chef:<id>")` (or `buildChefModel`) has a bounding box with half-extents ≤ 0.42 in x and z (ring included), min y within 0.005 of 0, and max y ≤ 1.4; it has at most 9 draw calls and at most 4,000 triangles.
 - Each chef has the bones `body`, `head`, `armL`, `armR`, `legL`, `legR`, `handL`, `handR` and `carry`.
-- The `carry` world position at rest is at y 0.5 ± 0.03 and z 0.34 ± 0.03.
+- The `carry` world position at rest is at y 0.5 ± 0.03 and z 0.46 ± 0.03.
 - The six chefs' head geometries are pairwise different objects; their `legL` geometry is the same object.
 - Building all six chefs twice creates no new materials.
 - `setRing(2, true)` gives the ring a different geometry than `setRing(0, true)`; `setRing(null, true)` hides it; `setRing(1, false)` uses the grey geometry.
@@ -1100,14 +1100,14 @@ These limits are enforced by tests (Tasks 3, 14 and 21). Triangles are counted f
    - else `run`.
    - The game has a single move speed (4.2 units/s), so normal movement shows `run`, and `walk` appears while accelerating, sliding along walls or being pushed.
 2. **Phase:** the gait phase advances by `distance / stride`, where `distance = speed · dt`, the stride is 0.7 for walk and 1.1 for run, and one cycle is two steps. A `footstep` event fires each time the phase crosses 0.25 (foot `L`) or 0.75 (foot `R`) while walking or running.
-3. **Pose targets** (angles in degrees; pitch is rotation about x, positive swings a limb forward):
+3. **Pose targets** (angles in degrees; pitch is rotation about x: a NEGATIVE angle swings a limb (arm or leg) forward, a positive angle tilts the body or head forward):
 
    | Layer | Legs (hip pitch) | Arms (shoulder pitch) | Body |
    |---|---|---|---|
    | idle | 0 | ±3 sway at 0.8 Hz | bob y = 0.02·sin(2π·1.6t); head roll ±2° at 0.5 Hz |
    | walk | ±28·sin(2π·phase) | ∓22 (counter-swing) | bob 0.035·|sin(2π·phase)|; roll ±4°; lean 4° |
    | run | ±40 | ∓35, elbows bent (shoulder yaw ±8) | bob 0.05; roll ±6°; lean 10° |
-   | dash | -35 (tucked back) | +50 back | lean 18°; scale (0.88, 0.9, 1.25) for the dash, then elastic recovery over 0.12 s |
+   | dash | +35 (tucked back) | +50 back | lean 18°; scale (0.88, 0.9, 1.25) for the dash, then elastic recovery over 0.12 s |
    | carry (upper override) | — | both -75, yaw inward 12°, ±4° bob only | — |
    | chop (activity) | idle legs | R: -100 ↔ -40 at 4 Hz with the knife shown; L: -60 steady | bob 0.01 synced; `chopHit` when R reaches -40 |
    | cook | idle legs | R: -70 with a circular stir (yaw ±15° and pitch ±10°, 90° out of phase, 2 Hz), ladle shown | — |
@@ -1124,7 +1124,7 @@ These limits are enforced by tests (Tasks 3, 14 and 21). Triangles are counted f
 6. **Blinks:** every 3.2 s ± 1.2 s (`createPrng(seed = chef index)`), the eyes' `scale.y` goes to 0.1 for 0.12 s.
 7. **Disconnected** (`connected: false`): idle with the head pitched down 20°, the grey ring, no events.
 8. `setFacing` sets a target yaw. Each update turns `yaw.rotation.y` towards it by the shortest angle at up to 18 rad/s; `immediate` snaps.
-9. `attach` parents the item to `bones.carry` with position, rotation and scale at identity, and detaches the previous item (`removeFromParent`).
+9. `attach` parents the item to `bones.carry` with position and rotation at identity and scales the item by `DIMENSIONS.carryScale` (0.65); `detach` resets the item's scale to 1 (never scale `bones.carry` itself). It also detaches the previous item (`removeFromParent`).
 10. `getChefRig` uses a module `WeakMap<Object3D, ChefRig>`. `dispose` hides the tools, detaches any carried item without disposing it, and removes `root` from its parent.
 11. The gallery view `chefs-anim` shows two chefs (tomato and taro) in a grid of 12 poses frozen at `t`: idle, walk, run, dash, carry while walking, chop, cook, wash, spray, throw at 0.15 s, serve at 0.2 s, pickUp at 0.15 s. Presets: `chefs-anim` (t = 0.3) and `chefs-anim-late` (t = 0.9).
 

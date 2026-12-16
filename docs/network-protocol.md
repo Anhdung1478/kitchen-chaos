@@ -33,7 +33,7 @@ Field codes in `fields`: `required`, `invalid`, `too_short`, `too_long`, `invali
 |---|---|---|---|---|
 | `POST /api/auth/register` | no | `{ username, email, password }` | `201 { user }` + cookie | `400 validation`, `409 username_taken` / `email_taken`, `429 too_many_attempts` |
 | `POST /api/auth/login` | no | `{ identifier, password }` (username or email) | `200 { user }` + cookie | `401 invalid_credentials`, `429 too_many_attempts` |
-| `POST /api/auth/logout` | yes | — | `204`, cookie cleared | — |
+| `POST /api/auth/logout` | no (answers 204 with or without a session) | — | `204`, cookie cleared | — |
 | `GET /api/auth/me` | yes | — | `200 { user }` | `401` |
 | `GET /api/profile` | yes | — | `200 { profile, levelProgress[] }` | `401` |
 | `PATCH /api/profile` | yes | `{ displayName?, chefId? }` | `200 { profile }` | `400`, `401` |

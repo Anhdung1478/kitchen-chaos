@@ -43,7 +43,7 @@ Versions checked with `npm view <pkg> version` on 2026-12-10 (all are the stable
 - Every data module validates itself at import with `parseList`/`parseEntry`, so a typo fails at load with a message naming the bad entry.
 - TypeScript `strict` with `noUncheckedIndexedAccess`; named exports only; tests are Vitest, colocated as `<name>.test.ts`; test output must be clean (no warnings).
 - Test-first: write the failing test, see it fail, implement, see it pass.
-- Each task ends with one commit of only its own files. The commit message's last line is exactly `Claude-Session: https://claude.ai/code/session_013QapQ3JW2gWseoepfNXLnN`. Never `git push`.
+- Each task ends with one commit of only its own files. Commit messages carry no trailer. Never `git push`.
 
 ## Task map
 

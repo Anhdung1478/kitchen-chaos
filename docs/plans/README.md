@@ -59,8 +59,7 @@ A task must be understandable by someone who reads only that task, the files it 
 - Change only paths the track owns. If a task seems to need a change elsewhere, say so in the plan under "Needs from other tracks".
 - Test-first wherever there is logic. Test output must be clean: no warnings.
 - TypeScript `strict`, no `any`. `game-core` and `game-content` import no rendering, UI, network, database or Node-only modules.
-- Each task ends with one commit of only its own files, naming them: `git add <paths>` then `git commit -m "…" -- <paths>` (a plain `git commit` would also commit whatever another agent has staged). The commit message's last line is exactly:
-  `Claude-Session: https://claude.ai/code/session_013QapQ3JW2gWseoepfNXLnN`
+- Each task ends with one commit of only its own files, naming them: `git add <paths>` then `git commit -m "…" -- <paths>` (a plain `git commit` would also commit whatever another agent has staged). Commit messages carry no trailer.
 - Never `git push`. The orchestrator pushes at milestone gates.
 - No placeholders ("TBD", "handle edge cases", "similar to Task N").
 - Never run `pnpm add` or `pnpm install`, and never edit a `package.json`, the lockfile or root configuration: dependencies are installed centrally. TypeScript is 6.0.3. The game server listens on port 122.
