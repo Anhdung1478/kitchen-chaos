@@ -1,10 +1,10 @@
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { startServer } from "./bootstrap";
+import { startServer, type RunningServer } from "./bootstrap";
 import { loadConfig } from "./config/env";
-import { createStaticCatalog } from "./content/catalog";
-import { createPrismaClient } from "./db/prisma";
-import { FakeEngine } from "./match/fakeEngine";
+import { createContentCatalog } from "./content/catalog";
+import { createPrismaClient, type PrismaClient } from "./db/prisma";
+import { GameCoreEngine } from "./match/gameCoreEngine";
 import { systemClock } from "./time/clock";
 import { createConsoleLogger } from "./util/logger";
 import { systemRandom } from "./util/random";
@@ -17,38 +17,60 @@ function loadDotEnv(): void {
   }
 }
 
+/** How long a shutdown waits for result saves that are still in flight. */
+const SHUTDOWN_SAVE_WAIT_MS = 5000;
+
 // The entry point, and the only file that reads process.env.
 if (import.meta.main) {
-  loadDotEnv();
-  const config = loadConfig(process.env);
-  const prisma = createPrismaClient(config.databaseUrl);
-  const logger = createConsoleLogger({ includeStack: config.nodeEnv !== "production" });
-  const server = await startServer({
-    config,
-    prisma,
-    clock: systemClock,
-    random: systemRandom,
-    logger,
-    catalog: createStaticCatalog(config.nodeEnv),
-    engine: new FakeEngine(), // the real simulation replaces it in Task 20
-  });
-  logger.warn("Matches use a stand-in simulation (FakeEngine) until the real engine is wired in");
-  logger.info("Kitchen Chaos server listening", {
-    url: `http://localhost:${server.port}`,
-    nodeEnv: config.nodeEnv,
-  });
+  // Until the config is read, startup errors are logged with a stack (development behaviour).
+  let logger = createConsoleLogger({ includeStack: false });
+  let prisma: PrismaClient | undefined;
+  let server: RunningServer;
+  try {
+    loadDotEnv();
+    const config = loadConfig(process.env);
+    logger = createConsoleLogger({ includeStack: config.nodeEnv !== "production" });
+    prisma = createPrismaClient(config.databaseUrl);
+    server = await startServer({
+      config,
+      prisma,
+      clock: systemClock,
+      random: systemRandom,
+      logger,
+      catalog: createContentCatalog(config.nodeEnv),
+      engine: new GameCoreEngine({ matchSecondsOverride: config.testMatchSeconds }),
+    });
+    logger.info("Kitchen Chaos server listening", {
+      url: `http://localhost:${server.port}`,
+      nodeEnv: config.nodeEnv,
+    });
+  } catch (error) {
+    // Only the message: it never holds the DATABASE_URL value or another secret.
+    logger.error("Kitchen Chaos server failed to start", {
+      message: error instanceof Error ? error.message : String(error),
+    });
+    await prisma?.$disconnect().catch(() => undefined);
+    process.exit(1);
+  }
 
   let stopping = false;
   const shutdown = (): void => {
-    if (stopping) return;
+    if (stopping) process.exit(1);
     stopping = true;
-    void server
-      .close()
-      .then(() => prisma.$disconnect())
-      .then(
-        () => process.exit(0),
-        () => process.exit(1),
-      );
+    void (async () => {
+      // Saves in flight finish first: the database must not close under them.
+      await server.realtime.drainSaves(SHUTDOWN_SAVE_WAIT_MS);
+      await server.close();
+      await prisma?.$disconnect();
+    })().then(
+      () => process.exit(0),
+      (error: unknown) => {
+        logger.error("Kitchen Chaos server failed to stop cleanly", {
+          message: error instanceof Error ? error.message : String(error),
+        });
+        process.exit(1);
+      },
+    );
   };
   process.on("SIGINT", shutdown);
   process.on("SIGTERM", shutdown);

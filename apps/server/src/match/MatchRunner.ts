@@ -364,7 +364,11 @@ export class MatchRunner {
     this.clearLoop();
     if (this.failure) return;
     this.failure = true;
-    const fields = { matchId: this.started?.init.matchId, tick: this.started?.info.tick, error };
+    const fields = {
+      matchId: this.started?.init.matchId,
+      tick: this.started?.info.tick,
+      errorClass: error instanceof Error ? error.constructor.name : typeof error,
+    };
     this.deps.logger.error("Match loop failed; the match was stopped", fields);
     try {
       this.deps.onError(error);

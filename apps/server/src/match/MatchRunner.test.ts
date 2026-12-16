@@ -541,7 +541,10 @@ describe("MatchRunner engine failure", () => {
     expect(s.clock.pendingTimers()).toBe(0);
     expect(s.onError).toHaveBeenCalledExactlyOnceWith(boom);
     expect(s.logger.error).toHaveBeenCalledTimes(1);
-    expect(s.logger.error.mock.calls[0]![1]).toMatchObject({ matchId: INIT.matchId, error: boom });
+    expect(s.logger.error.mock.calls[0]![1]).toMatchObject({
+      matchId: INIT.matchId,
+      errorClass: "Error",
+    });
     expect(s.calls).toHaveLength(count);
     expect(s.runner.submitInput(0, input(1))).toBe("wrong_phase");
     s.runner.setConnected(0, false);

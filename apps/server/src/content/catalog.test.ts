@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createStaticCatalog } from "./catalog";
+import { createContentCatalog, createStaticCatalog } from "./catalog";
 
 describe("createStaticCatalog", () => {
   it("knows the six chefs and the default level", () => {
@@ -18,5 +18,35 @@ describe("createStaticCatalog", () => {
     expect(createStaticCatalog("test").isLevel("test-kitchen")).toBe(true);
     expect(createStaticCatalog("development").isLevel("test-kitchen")).toBe(false);
     expect(createStaticCatalog("production").isLevel("test-kitchen")).toBe(false);
+  });
+});
+
+describe("createContentCatalog", () => {
+  const chefs = ["tomato", "basil", "blueberry", "mango", "taro", "peach", "nobody", ""];
+  const levels = [
+    "starter-kitchen",
+    "night-market",
+    "floating-restaurant",
+    "test-kitchen",
+    "nowhere",
+    "",
+  ];
+
+  it.each(["test", "development", "production"] as const)(
+    "agrees with the static catalog under %s",
+    (nodeEnv) => {
+      const real = createContentCatalog(nodeEnv);
+      const fixed = createStaticCatalog(nodeEnv);
+      for (const id of chefs) expect(real.isChef(id)).toBe(fixed.isChef(id));
+      for (const id of levels) expect(real.isLevel(id)).toBe(fixed.isLevel(id));
+      expect(real.defaultLevelId).toBe("starter-kitchen");
+      expect(fixed.defaultLevelId).toBe("starter-kitchen");
+    },
+  );
+
+  it("offers test-kitchen only under test", () => {
+    expect(createContentCatalog("test").isLevel("test-kitchen")).toBe(true);
+    expect(createContentCatalog("production").isLevel("test-kitchen")).toBe(false);
+    expect(createContentCatalog("development").isLevel("test-kitchen")).toBe(false);
   });
 });

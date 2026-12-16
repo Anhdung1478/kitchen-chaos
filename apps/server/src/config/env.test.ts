@@ -50,7 +50,43 @@ describe("loadConfig", () => {
       trustProxyHops: 0,
       extraOrigins: [],
       cookieSecure: false,
+      testMatchSeconds: null,
     });
+  });
+
+  it.each([
+    ["", 122],
+    ["8080", 8080],
+  ])("reads PORT %j as %j", (value, port) => {
+    expect(loadConfig({ ...base, PORT: value }).port).toBe(port);
+  });
+
+  it.each(["0", "abc", "65536", "1.5"])("rejects PORT %j", (value) => {
+    expect(() => loadConfig({ ...base, PORT: value })).toThrow(/PORT/);
+  });
+
+  it("reads KC_TEST_MATCH_SECONDS only under NODE_ENV=test", () => {
+    expect(loadConfig(base).testMatchSeconds).toBeNull();
+    expect(loadConfig({ ...base, KC_TEST_MATCH_SECONDS: "" }).testMatchSeconds).toBeNull();
+    const test = { ...base, NODE_ENV: "test" };
+    expect(loadConfig({ ...test, KC_TEST_MATCH_SECONDS: "10" }).testMatchSeconds).toBe(10);
+    expect(loadConfig({ ...test, KC_TEST_MATCH_SECONDS: "5" }).testMatchSeconds).toBe(5);
+    expect(loadConfig({ ...test, KC_TEST_MATCH_SECONDS: "600" }).testMatchSeconds).toBe(600);
+  });
+
+  it.each(["production", "development"])(
+    "refuses KC_TEST_MATCH_SECONDS under NODE_ENV=%s",
+    (env) => {
+      expect(() => loadConfig({ ...base, NODE_ENV: env, KC_TEST_MATCH_SECONDS: "10" })).toThrow(
+        "KC_TEST_MATCH_SECONDS is allowed only when NODE_ENV=test",
+      );
+    },
+  );
+
+  it.each(["4", "601", "1.5", "abc", "-10"])("rejects KC_TEST_MATCH_SECONDS %j", (value) => {
+    expect(() => loadConfig({ ...base, NODE_ENV: "test", KC_TEST_MATCH_SECONDS: value })).toThrow(
+      /KC_TEST_MATCH_SECONDS/,
+    );
   });
 
   it.each([

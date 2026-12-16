@@ -17,6 +17,7 @@ export function createUnitTestDeps(): ServerDeps {
       trustProxyHops: 0,
       extraOrigins: [],
       cookieSecure: false,
+      testMatchSeconds: null,
     },
     prisma: createPrismaClient(databaseUrl),
     clock: new ManualClock(),

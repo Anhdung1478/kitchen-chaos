@@ -15,7 +15,9 @@ import {
   type RoomState,
   type Snapshot,
 } from "../../packages/shared/src";
+import { createContentCatalog } from "../../apps/server/src/content/catalog";
 import { FakeEngine } from "../../apps/server/src/match/fakeEngine";
+import { GameCoreEngine } from "../../apps/server/src/match/gameCoreEngine";
 import { getTestPrisma, resetDatabase } from "./helpers/db";
 import {
   closeSockets,
@@ -562,6 +564,8 @@ describe("disconnect and rejoin", () => {
   it("abandons a match nobody is connected to after 60 s: no match:end, and only room:none afterwards", async () => {
     await useEngine(TEN_MINUTES_TICKS);
     const { a, b, code } = await startedRoom();
+    const endedSpy: unknown[] = [];
+    server.realtime.matches.onMatchEnded((info) => endedSpy.push(info));
     await server.clock.advanceAsync(3100);
     const runner = server.realtime.matches.runnerFor(code);
     expect(runner?.running).toBe(true);
@@ -572,6 +576,9 @@ describe("disconnect and rejoin", () => {
     expect(server.services.rooms.get(code)).toBeUndefined();
     expect(runner?.running).toBe(false);
     for (const p of [a, b]) expect(pendingEvents(p.socket)).not.toContain("match:end");
+    // The checks above run on closed sockets; these can fail: no result was ever produced.
+    expect(server.realtime.matches.lastResult(code)).toBeUndefined();
+    expect(endedSpy).toEqual([]);
 
     const back = await reconnect(a);
     expect(await nextEvent(back.socket, "room:none")).toEqual({});
@@ -689,4 +696,80 @@ describe("saving", () => {
     expect(server.clock.pendingTimers()).toBe(0);
     expect(server.realtime.saver.pendingCount()).toBe(0);
   });
+});
+
+describe("real engine", () => {
+  beforeEach(async () => {
+    closeSockets(sockets.splice(0));
+    await server.close();
+    server = await startTestServer({
+      engine: new GameCoreEngine({ matchSecondsOverride: 5 }),
+      catalog: createContentCatalog("test"),
+    });
+  });
+
+  /** The next snapshot for which the condition holds; earlier ones are skipped. */
+  async function snapWhere(p: Player, ok: (snap: Snapshot) => boolean): Promise<Snapshot> {
+    for (;;) {
+      const snap = SnapshotSchema.parse(await nextEvent(p.socket, "match:snap"));
+      if (ok(snap)) return snap;
+    }
+  }
+
+  it("runs a match on test-kitchen: inputs are acknowledged, then match:end and match:saved", async () => {
+    const a = await player();
+    const b = await player();
+    const created = await ack(a, "room:create");
+    const code = created.room?.code ?? "";
+    expect((await ack(b, "room:join", { code })).ok).toBe(true);
+    expect(await ack(a, "room:setLevel", { levelId: "test-kitchen" })).toEqual({ ok: true });
+    expect(await ack(a, "room:setReady", { ready: true })).toEqual({ ok: true });
+    expect(await ack(b, "room:setReady", { ready: true })).toEqual({ ok: true });
+    expect(await ack(a, "room:start")).toEqual({ ok: true });
+    const starts = [
+      MatchStartSchema.parse(await nextEvent(a.socket, "match:start")),
+      MatchStartSchema.parse(await nextEvent(b.socket, "match:start")),
+    ];
+    for (const start of starts) {
+      expect(start.levelId).toBe("test-kitchen");
+      expect(start.keyframe.full).toBe(true);
+      expect(start.keyframe.players).toHaveLength(2);
+    }
+    const [startA] = starts;
+    if (startA === undefined) throw new Error("no match:start");
+    const startX = startA.keyframe.players.find((p) => p.slot === 0)?.x ?? Number.NaN;
+
+    await server.clock.advanceAsync(3100); // past tick 181
+    await statePhase(a, "playing");
+    const base = startA.keyframe.ack;
+    for (let seq = base + 1; seq <= base + 30; seq += 1) {
+      a.socket.emit("match:input", input(seq, { mx: 1 }));
+      await server.clock.advanceAsync(17);
+    }
+    await server.clock.advanceAsync(100);
+    const moved = await snapWhere(a, (snap) => snap.ack === base + 30);
+    const own = moved.players.find((p) => p.slot === 0);
+    expect(own?.x).not.toBe(startX);
+
+    const runner = server.realtime.matches.runnerFor(code);
+    if (runner === undefined) throw new Error("no runner");
+    // The match ends at tick 481 (181 + 5 s of play): the ticks still to run, plus a second.
+    const ticksLeft =
+      481 - Math.floor(((server.clock.now() - runner.startedAt.getTime()) * 60) / 1000);
+    await server.clock.advanceAsync((Math.max(ticksLeft, 0) / 60) * 1000 + 1000);
+    for (const p of [a, b]) {
+      const result = MatchResultSchema.parse(await nextEvent(p.socket, "match:end"));
+      expect(result.players.map((x) => x.userId)).toEqual([a.userId, b.userId]);
+    }
+    for (const p of [a, b]) {
+      const saved = MatchSavedSchema.parse(await nextEvent(p.socket, "match:saved"));
+      expect(saved.matchId).toBe(starts[0]?.matchId);
+    }
+    const row = await prisma.match.findUnique({
+      where: { id: startA.matchId },
+      include: { participants: true },
+    });
+    expect(row?.levelId).toBe("test-kitchen");
+    expect(row?.participants.map((x) => x.userId).sort()).toEqual([a.userId, b.userId].sort());
+  }, 30_000);
 });

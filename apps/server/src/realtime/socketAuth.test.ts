@@ -26,6 +26,7 @@ function config(overrides: Partial<AppConfig> = {}): AppConfig {
     trustProxyHops: 0,
     extraOrigins: [],
     cookieSecure: false,
+    testMatchSeconds: null,
     ...overrides,
   };
 }

@@ -1,3 +1,4 @@
+import { isChefId, listLevels } from "@kc/game-content";
 import type { AppConfig } from "../config/env";
 
 export interface ContentCatalog {
@@ -22,6 +23,18 @@ export function createStaticCatalog(nodeEnv: AppConfig["nodeEnv"]): ContentCatal
   return {
     isChef: (id) => CHEFS.has(id),
     isLevel: (id) => levels.has(id),
+    defaultLevelId: "starter-kitchen",
+  };
+}
+
+/** The catalog from the `game-content` data. `test-kitchen` is offered only under NODE_ENV=test. */
+export function createContentCatalog(nodeEnv: AppConfig["nodeEnv"]): ContentCatalog {
+  const levelIds = new Set(
+    listLevels({ includeTest: nodeEnv === "test" }).map((level) => level.id),
+  );
+  return {
+    isChef: isChefId,
+    isLevel: (id) => levelIds.has(id),
     defaultLevelId: "starter-kitchen",
   };
 }

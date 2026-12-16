@@ -2,7 +2,11 @@ import { z } from "zod";
 
 const EnvSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
-  PORT: z.coerce.number().int().min(0).max(65535).default(122),
+  // An empty PORT counts as unset. Port 0 is refused here; tests that need it pass it to startServer.
+  PORT: z.preprocess(
+    (value) => (value === "" ? undefined : value),
+    z.coerce.number().int().min(1).max(65535).default(122),
+  ),
   DATABASE_URL: z
     .string()
     .regex(/^postgres(ql)?:\/\//, "DATABASE_URL must be a postgresql:// connection URL"),
@@ -36,6 +40,31 @@ export interface AppConfig {
   /** Extra allowed browser origins, normalised with `new URL(x).origin`. */
   extraOrigins: readonly string[];
   cookieSecure: boolean;
+  /** Test-only match length in seconds (KC_TEST_MATCH_SECONDS); always null outside NODE_ENV=test. */
+  testMatchSeconds: number | null;
+}
+
+const TEST_MATCH_SECONDS_MIN = 5;
+const TEST_MATCH_SECONDS_MAX = 600;
+
+function parseTestMatchSeconds(value: string | undefined, nodeEnv: string): number | null {
+  if (value === undefined || value === "") return null;
+  if (nodeEnv !== "test") {
+    throw new Error(
+      "Invalid environment: KC_TEST_MATCH_SECONDS is allowed only when NODE_ENV=test",
+    );
+  }
+  const seconds = /^\d+$/.test(value) ? Number(value) : Number.NaN;
+  if (
+    !Number.isInteger(seconds) ||
+    seconds < TEST_MATCH_SECONDS_MIN ||
+    seconds > TEST_MATCH_SECONDS_MAX
+  ) {
+    throw new Error(
+      `Invalid environment: KC_TEST_MATCH_SECONDS: expected an integer from ${TEST_MATCH_SECONDS_MIN} to ${TEST_MATCH_SECONDS_MAX}`,
+    );
+  }
+  return seconds;
 }
 
 /**
@@ -86,5 +115,6 @@ export function loadConfig(source: Record<string, string | undefined>): AppConfi
     trustProxyHops: parseTrustProxy(source.TRUST_PROXY),
     extraOrigins: parseExtraOrigins(source.EXTRA_ORIGINS),
     cookieSecure: env.NODE_ENV === "production",
+    testMatchSeconds: parseTestMatchSeconds(source.KC_TEST_MATCH_SECONDS, env.NODE_ENV),
   };
 }

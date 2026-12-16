@@ -193,6 +193,7 @@ const CONFIG: AppConfig = {
   trustProxyHops: 0,
   extraOrigins: ["http://localhost:5173"],
   cookieSecure: false,
+  testMatchSeconds: null,
 };
 
 function appWith(config: AppConfig): express.Express {

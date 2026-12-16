@@ -649,6 +649,31 @@ describe("MatchCoordinator keyframes between broadcasts", () => {
   });
 });
 
+describe("MatchCoordinator a rejoin when the engine fails", () => {
+  it("still sends match:start when setPlayerConnected throws", () => {
+    const { clock, engine, rooms, ofEvent, logger, coordinator, startRoom } = setup();
+    startRoom();
+    clock.advance(msToTick(300));
+    rooms.disconnect(B.userId);
+    coordinator.playerDisconnected(B.userId);
+    rooms.connect(B.userId);
+    const match = (engine as FakeEngine).created[0];
+    if (!match) throw new Error("no match");
+    match.setPlayerConnected = () => {
+      throw new RangeError("engine down");
+    };
+    const before = ofEvent("match:start").length;
+    coordinator.playerConnected(B.userId, false);
+    const starts = ofEvent("match:start");
+    expect(starts).toHaveLength(before + 1);
+    expect(starts.at(-1)).toMatchObject({ to: "user", userId: B.userId });
+    expect(logger.error).toHaveBeenCalledWith(
+      "bringing a player back failed",
+      expect.objectContaining({ errorClass: "RangeError" }),
+    );
+  });
+});
+
 describe("MatchCoordinator a failure at the match's end", () => {
   it("walks the room back to the lobby when moving it to results throws", () => {
     const { clock, rooms, logger, coordinator, startRoom } = setup();
@@ -661,6 +686,22 @@ describe("MatchCoordinator a failure at the match's end", () => {
     expect(coordinator.runnerFor(room.code)).toBeUndefined();
     expect(logger.error).toHaveBeenCalledWith(
       "match failed after its end; the room returns to the lobby",
+      expect.objectContaining({ room: room.code, errorClass: "RangeError" }),
+    );
+  });
+
+  it("closes the room when walking it back to the lobby fails as well", () => {
+    const { clock, rooms, logger, coordinator, startRoom } = setup();
+    const room = startRoom();
+    vi.spyOn(rooms, "markResults").mockImplementation(() => {
+      throw new RangeError("results failed");
+    });
+    clock.advance(msToTick(781));
+    expect(rooms.get(room.code)).toBeUndefined();
+    expect(rooms.findByUser(A.userId)).toBeUndefined();
+    expect(coordinator.runnerFor(room.code)).toBeUndefined();
+    expect(logger.error).toHaveBeenCalledWith(
+      "returning a failed match's room to the lobby failed",
       expect.objectContaining({ room: room.code, errorClass: "RangeError" }),
     );
   });

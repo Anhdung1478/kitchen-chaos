@@ -182,12 +182,22 @@ export class MatchCoordinator implements MatchLauncher, RoomManagerListener {
     const found = this.#live(userId);
     if (!found) return;
     const { active, slot } = found;
+    if (!wasConnected) {
+      try {
+        active.runner.setConnected(slot, true);
+      } catch (error) {
+        // Still try to send the match state below: otherwise this client stays frozen.
+        this.#deps.logger.error("bringing a player back failed", {
+          room: active.code,
+          errorClass: errorClass(error),
+        });
+      }
+    }
     let start: MatchStart;
     try {
-      if (!wasConnected) active.runner.setConnected(slot, true);
       start = active.runner.matchStartFor(slot);
     } catch (error) {
-      this.#deps.logger.error("bringing a player back failed", {
+      this.#deps.logger.error("building a returning player's match start failed", {
         room: active.code,
         errorClass: errorClass(error),
       });
@@ -410,6 +420,26 @@ export class MatchCoordinator implements MatchLauncher, RoomManagerListener {
       this.#deps.logger.error("returning a failed match's room to the lobby failed", {
         room: code,
         errorClass: errorClass(recoveryError),
+      });
+      this.#closeStuckRoom(code);
+    }
+  }
+
+  /**
+   * Last resort when walking a failed match's room back to the lobby failed: the room is closed
+   * by removing every player (the last one out deletes it), so rejoiners get `room:none` and are
+   * not stuck in a match that no longer runs.
+   */
+  #closeStuckRoom(code: string): void {
+    const { rooms, logger } = this.#deps;
+    try {
+      const room = rooms.get(code);
+      if (!room) return;
+      for (const player of [...room.players()]) rooms.leave(player.userId);
+    } catch (error) {
+      logger.error("closing a failed match's room failed", {
+        room: code,
+        errorClass: errorClass(error),
       });
     }
   }
