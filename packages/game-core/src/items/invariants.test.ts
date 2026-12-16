@@ -84,9 +84,12 @@ describe("checkInvariants on sound states", () => {
     expect(checkInvariants(rich().s)).toEqual([]);
   });
   it("returns [] for a fresh LEVEL_OPEN match at 2, 3 and 4 players", () => {
-    for (const slots of [[0, 1], [0, 1, 2], [0, 1, 2, 3]] as Slot[][]) {
-    for (const n of [2, 3, 4]) {
-      expect(checkInvariants(newMatch({ level: LEVEL_OPEN, players: n }))).toEqual([]);
+    for (const slots of [
+      [0, 1],
+      [0, 1, 2],
+      [0, 1, 2, 3],
+    ] as Slot[][]) {
+      expect(checkInvariants(newMatch({ level: LEVEL_OPEN, slots }))).toEqual([]);
     }
   });
 });
