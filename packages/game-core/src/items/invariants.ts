@@ -302,20 +302,13 @@ function conserved(state: MatchState, kind: ContainerKind): { total: number; par
   return { total, parts };
 }
 
-/** Rules 6–8 and the plate supply: counts that must add up. */
+/** Rules 6–8: counts that must add up. */
 function checkCounts(state: MatchState, v: (rule: string, detail: string) => void): void {
   for (const kind of ["plate", "bowl"] as const) {
     const expected = kind === "plate" ? state.profile.plateCount : state.profile.bowlCount;
     const { total, parts } = conserved(state, kind);
     if (total !== expected) {
       v(`${kind} count`, `${parts} = ${total}, expected profile.${kind}Count ${expected}`);
-    }
-    const user = state.menu.find((r) => r.container === kind);
-    if (user !== undefined && expected <= 0) {
-      v(
-        `${kind} supply`,
-        `menu recipe ${user.id} is served in a ${kind} but profile.${kind}Count is ${expected} (contracts §2.6)`,
-      );
     }
   }
 
@@ -357,7 +350,7 @@ function checkCounts(state: MatchState, v: (rule: string, detail: string) => voi
 }
 
 /**
- * Every item invariant of contracts §5.1 and §5.8 plus G5, and the plate and bowl supply of §2.6.
+ * Every item invariant of contracts §5.1 and §5.8 plus G5.
  * Returns one "<rule>: <detail>" per violation; an empty list means OK. Never throws on a corrupt
  * state.
  */

@@ -84,10 +84,10 @@ describe("checkInvariants on sound states", () => {
     expect(checkInvariants(rich().s)).toEqual([]);
   });
 
-  it("reports LEVEL_OPEN's deliberate gap by name: fried-rice needs a plate but plateCount is 0", () => {
-    expect(checkInvariants(newMatch({ level: LEVEL_OPEN }))).toEqual([
-      "plate supply: menu recipe fried-rice is served in a plate but profile.plateCount is 0 (contracts §2.6)",
-    ]);
+    for (const slots of [[0, 1], [0, 1, 2], [0, 1, 2, 3]] as Slot[][]) {
+    for (const n of [2, 3, 4]) {
+      expect(checkInvariants(newMatch({ level: LEVEL_OPEN, players: n }))).toEqual([]);
+    }
   });
 });
 

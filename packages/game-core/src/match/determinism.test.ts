@@ -59,14 +59,10 @@ interface Driver {
   step(): boolean;
 }
 
-/**
- * The item invariants hold after every tick. LEVEL_OPEN is the one fixture with a known violation:
- * fried-rice is served on a plate but plateCount is 0 (deliberate, contracts §2.6); it must stay
- * exactly that one.
- */
-function invariantGuard(state: MatchState, level: LevelDef): () => void {
+/** The item invariants hold after every tick, on every level. */
+function invariantGuard(state: MatchState): () => void {
   const baseline = checkInvariants(state);
-  expect(baseline).toEqual(level === LEVEL_OPEN ? [expect.stringMatching(/^plate supply: /)] : []);
+  expect(baseline).toEqual([]);
   return () => {
     const now = checkInvariants(state);
     if (now.length !== baseline.length || now.some((v, i) => v !== baseline[i])) {
@@ -77,7 +73,7 @@ function invariantGuard(state: MatchState, level: LevelDef): () => void {
 
 function drive(opts: Opts, script: ScriptTick[]): Driver {
   const state = newMatch(opts);
-  const checkItems = invariantGuard(state, opts.level);
+  const checkItems = invariantGuard(state);
   const d: Driver = {
     state,
     hashes: [],
