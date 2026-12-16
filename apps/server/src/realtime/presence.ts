@@ -1,4 +1,5 @@
 import type { MatchCoordinator } from "../match/MatchCoordinator";
+import type { ResultSaver } from "../persistence/resultSaver";
 import type { RoomManager } from "../rooms/RoomManager";
 import type { ConnectionRegistry } from "./connections";
 import { roomChannel } from "./handle";
@@ -16,7 +17,7 @@ import type { KcSocket } from "./types";
  * - countdown / playing: `matches.playerConnected`, which marks the slot connected again unless
  *   the player was still marked connected (this socket took over a live one, so the engine never
  *   saw a disconnect) and always sends this socket `match:start` with a keyframe for its slot;
- * - results: the match's result again (`match:end`);
+ * - results: the match's result again (`match:end`, then `match:saved` if it is saved);
  * - lobby: nothing more.
  * Everything runs synchronously inside the connection handler, so these events reach the client
  * before the answer to any request it sends next. `replaced` says whether a live socket was taken
@@ -25,9 +26,14 @@ import type { KcSocket } from "./types";
  */
 export function onSocketConnected(
   socket: KcSocket,
-  deps: { rooms: RoomManager; matches: MatchCoordinator; replaced: boolean },
+  deps: {
+    rooms: RoomManager;
+    matches: MatchCoordinator;
+    saver: Pick<ResultSaver, "outcomeFor">;
+    replaced: boolean;
+  },
 ): void {
-  const { rooms, matches } = deps;
+  const { rooms, matches, saver } = deps;
   const { userId } = socket.data.user;
   const room = rooms.findByUser(userId);
   if (room === undefined) {
@@ -40,7 +46,7 @@ export function onSocketConnected(
   if (room.phase === "countdown" || room.phase === "playing") {
     matches.playerConnected(userId, wasConnected);
   } else if (room.phase === "results") {
-    resendResult(socket, matches, room.code);
+    resendResult(socket, matches, saver, room.code);
   }
 }
 
@@ -65,11 +71,20 @@ export function onSocketDisconnected(
 
 /**
  * A rejoin in the results phase gets the result again, so a reloaded page can show the results
- * screen (ruling). SEAM (Task 18): right after `match:end`, send `match:saved` to this socket
- * when the result saver has an outcome for `result.matchId`.
+ * screen (ruling). Right after `match:end` comes `match:saved` when the result saver has an
+ * outcome for the match (while the save is pending, the saver sends it to everyone when done).
  */
-function resendResult(socket: KcSocket, matches: MatchCoordinator, code: string): void {
+function resendResult(
+  socket: KcSocket,
+  matches: MatchCoordinator,
+  saver: Pick<ResultSaver, "outcomeFor">,
+  code: string,
+): void {
   const result = matches.lastResult(code);
   if (result === undefined) return;
   socket.emit("match:end", result);
+  const outcome = saver.outcomeFor(result.matchId);
+  if (outcome !== undefined) {
+    socket.emit("match:saved", { matchId: result.matchId, personalBests: outcome.personalBests });
+  }
 }

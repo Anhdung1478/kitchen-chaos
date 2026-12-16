@@ -7,6 +7,7 @@ import { AUTH_LIMITER_MAX_KEYS, AuthStoreError } from "../auth/authService";
 import { SlidingWindowLimiter } from "../auth/rateLimiter";
 import { LIMITS } from "../config/limits";
 import type { ServerDeps } from "../deps";
+import { ResultSaver } from "../persistence/resultSaver";
 import { MatchCoordinator, type MatchOutbound } from "../match/MatchCoordinator";
 import type { Services } from "../services";
 import type { TimerHandle } from "../time/clock";
@@ -34,12 +35,14 @@ export interface Realtime {
   guard: SocketGuard;
   /** The match runtime: the rooms' launcher, and every running match. */
   matches: MatchCoordinator;
+  /** Saves each finished match and announces it (`match:saved`). */
+  saver: ResultSaver;
   /**
    * Tells every live socket of the session `session:expired` and disconnects it (after logout).
    * Synchronous; never throws.
    */
   disconnectSession(sessionId: string): void;
-  /** Stops every match and re-check and disconnects every socket left. Idempotent. */
+  /** Stops every match, the result saver and re-check and disconnects every socket left. Idempotent. */
   close(): void;
 }
 
@@ -108,12 +111,23 @@ export function createRealtime(
     out,
     logger,
   });
+  // `match:saved` goes to each participant's current socket: the room may be gone by then.
+  const saver = new ResultSaver({
+    service: services.results,
+    clock,
+    logger,
+    notify(info, outcome) {
+      const payload = { matchId: info.result.matchId, personalBests: outcome.personalBests };
+      for (const player of info.result.players) out.toUser(player.userId, "match:saved", payload);
+    },
+  });
+  matches.onMatchEnded((info) => saver.enqueue(info));
   services.rooms.addListener(createRoomBroadcaster(io, connections));
   services.rooms.addListener(matches);
   /** By default the presence rules: the server-driven rejoin and the slot hold (presence.ts). */
   const connectionHooks: ConnectionHooks = hooks ?? {
     connected(socket, { replaced }) {
-      onSocketConnected(socket, { rooms: services.rooms, matches, replaced });
+      onSocketConnected(socket, { rooms: services.rooms, matches, saver, replaced });
     },
     disconnected(socket) {
       onSocketDisconnected(socket, { rooms: services.rooms, matches, connections });
@@ -281,6 +295,7 @@ export function createRealtime(
     connections,
     guard,
     matches,
+    saver,
     disconnectSession(sessionId) {
       try {
         revoked.add(sessionId);
@@ -301,6 +316,7 @@ export function createRealtime(
       } catch (error) {
         logger.error("stopping the matches failed", { errorClass: errorClass(error) });
       }
+      saver.stop();
       for (const socket of [...rechecks.keys()]) stopRecheck(socket);
       for (const socket of connections.all()) {
         try {

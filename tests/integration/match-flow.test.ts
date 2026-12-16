@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   MatchResultSchema,
+  MatchSavedSchema,
   MatchStartSchema,
   OkAckSchema,
   RoomAckSchema,
@@ -50,6 +51,8 @@ beforeEach(async () => {
 
 afterEach(async () => {
   closeSockets(sockets.splice(0));
+  // A save in flight would race the next test's database reset.
+  await until(() => server.realtime.saver.pendingCount() === 0);
   await server.close();
 });
 
@@ -615,16 +618,75 @@ describe("disconnect and rejoin", () => {
     expect(pendingEvents(b.socket).filter((e) => e.startsWith("match:"))).toEqual([]);
   });
 
-  it("resends the result to a player who reloads in the results phase", async () => {
-    const { b } = await startedRoom();
+  it("resends the result, then match:saved, to a player who reloads in the results phase", async () => {
+    const { b, starts } = await startedRoom();
     await server.clock.advanceAsync(13_100);
     const ended = MatchResultSchema.parse(await nextEvent(b.socket, "match:end"));
     await statePhase(b, "results");
+    await until(() => server.realtime.saver.outcomeFor(starts[1].matchId) !== undefined);
 
     const reloaded = await reconnect(b);
-    await until(() => pendingEvents(reloaded.socket).includes("match:end"));
-    expect(pendingEvents(reloaded.socket)).toEqual(["room:state", "match:end"]);
+    await until(() => pendingEvents(reloaded.socket).includes("match:saved"));
+    expect(pendingEvents(reloaded.socket)).toEqual(["room:state", "match:end", "match:saved"]);
     expect((await stateWhere(reloaded, () => true)).phase).toBe("results");
     expect(MatchResultSchema.parse(await nextEvent(reloaded.socket, "match:end"))).toEqual(ended);
+    const saved = MatchSavedSchema.parse(await nextEvent(reloaded.socket, "match:saved"));
+    expect(saved.matchId).toBe(ended.matchId);
+  });
+});
+
+describe("saving", () => {
+  it("saves the result when the match ends and sends match:saved to both players", async () => {
+    const { a, b, code } = await readyLobby();
+    const launchedAt = server.clock.now();
+    expect(await ack(a, "room:start")).toEqual({ ok: true });
+    for (const p of [a, b]) await nextEvent(p.socket, "match:start");
+    const matchId = server.services.rooms.get(code)?.matchId ?? "";
+    await server.clock.advanceAsync(13_100);
+
+    for (const p of [a, b]) {
+      const saved = MatchSavedSchema.parse(await nextEvent(p.socket, "match:saved"));
+      expect(saved.matchId).toBe(matchId);
+      expect(Object.keys(saved.personalBests).sort()).toEqual([a.userId, b.userId].sort());
+      expect(pendingEvents(p.socket)).not.toContain("match:saved");
+    }
+
+    const row = await prisma.match.findUnique({
+      where: { id: matchId },
+      include: { participants: true },
+    });
+    expect(row?.startedAt.getTime()).toBe(launchedAt);
+    const ended = server.realtime.matches.runnerFor(code)?.endedAt;
+    expect(row?.endedAt.getTime()).toBe(ended?.getTime());
+    expect(row?.endedAt.getTime()).toBeGreaterThan(launchedAt);
+    expect(row?.endedAt.getTime()).toBeLessThanOrEqual(server.clock.now());
+    expect(row?.participants.map((x) => x.userId).sort()).toEqual([a.userId, b.userId].sort());
+    expect(await prisma.match.count()).toBe(1);
+  });
+
+  it("writes no Match row for a match that was abandoned", async () => {
+    closeSockets(sockets.splice(0));
+    await server.close();
+    engine = new FakeEngine({ playTicks: 10 * 60 * 60, record: true });
+    server = await startTestServer({ engine });
+    const { a, b, code } = await startedRoom();
+    await server.clock.advanceAsync(3100);
+    a.socket.close();
+    b.socket.close();
+    await until(() => server.services.rooms.get(code)?.connectedPlayers().length === 0);
+    await server.clock.advanceAsync(60_000);
+    expect(server.services.rooms.get(code)).toBeUndefined();
+    await settle(100);
+    expect(await prisma.match.count()).toBe(0);
+    expect(server.realtime.saver.pendingCount()).toBe(0);
+  }, 30_000);
+
+  it("leaves no timer behind after a normal match and a close", async () => {
+    const { a, b } = await startedRoom();
+    await server.clock.advanceAsync(13_100);
+    for (const p of [a, b]) await nextEvent(p.socket, "match:saved");
+    await server.close();
+    expect(server.clock.pendingTimers()).toBe(0);
+    expect(server.realtime.saver.pendingCount()).toBe(0);
   });
 });

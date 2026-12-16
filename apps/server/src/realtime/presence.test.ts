@@ -7,6 +7,7 @@ import { RoomManager } from "../rooms/RoomManager";
 import { ManualClock } from "../time/manualClock";
 import { silentLogger } from "../util/logger";
 import { scriptedRandom } from "../util/random";
+import type { SaveOutcome } from "../persistence/matchResultService";
 import { ConnectionRegistry } from "./connections";
 import { roomChannel } from "./handle";
 import { onSocketConnected, onSocketDisconnected } from "./presence";
@@ -71,6 +72,8 @@ function setup() {
   });
   rooms.addListener(matches);
   const connections = new ConnectionRegistry();
+  const outcomes = new Map<string, SaveOutcome>();
+  const saver = { outcomeFor: (matchId: string) => outcomes.get(matchId) };
   function startRoom(): string {
     const created = rooms.create(A);
     if (!created.ok) throw new Error(created.code);
@@ -82,25 +85,25 @@ function setup() {
     matches.launch(started.value.room);
     return created.value.code;
   }
-  return { clock, engine, rooms, matches, connections, toUser, startRoom };
+  return { clock, engine, rooms, matches, connections, toUser, startRoom, saver, outcomes };
 }
 
 describe("onSocketConnected", () => {
   it("tells a user with no slot room:none {} and nothing else", () => {
-    const { rooms, matches } = setup();
+    const { rooms, matches, saver } = setup();
     const c = fakeSocket(C.userId);
-    onSocketConnected(c.socket, { rooms, matches, replaced: false });
+    onSocketConnected(c.socket, { rooms, matches, saver, replaced: false });
     expect(c.emitted).toEqual([["room:none", {}]]);
     expect(c.joined).toEqual([]);
   });
 
   it("attaches a lobby member to the room's channel and marks them connected", () => {
-    const { rooms, matches, toUser } = setup();
+    const { rooms, matches, saver, toUser } = setup();
     const created = rooms.create(A);
     if (!created.ok) throw new Error(created.code);
     rooms.disconnect(A.userId);
     const a = fakeSocket(A.userId);
-    onSocketConnected(a.socket, { rooms, matches, replaced: false });
+    onSocketConnected(a.socket, { rooms, matches, saver, replaced: false });
     expect(a.joined).toEqual([roomChannel(created.value.code)]);
     expect(rooms.findByUser(A.userId)?.player(A.userId)?.connected).toBe(true);
     expect(a.emitted).toEqual([]);
@@ -108,14 +111,14 @@ describe("onSocketConnected", () => {
   });
 
   it("brings a disconnected player back into the match with match:start", () => {
-    const { clock, engine, rooms, matches, toUser, startRoom } = setup();
+    const { clock, engine, rooms, matches, saver, toUser, startRoom } = setup();
     const code = startRoom();
     clock.advance(msToTick(250));
     rooms.disconnect(B.userId);
     matches.playerDisconnected(B.userId);
     toUser.length = 0;
     const b = fakeSocket(B.userId);
-    onSocketConnected(b.socket, { rooms, matches, replaced: false });
+    onSocketConnected(b.socket, { rooms, matches, saver, replaced: false });
     expect(b.joined).toEqual([roomChannel(code)]);
     expect(rooms.get(code)?.player(B.userId)?.connected).toBe(true);
     expect(engine.created[0]?.calls.connected).toEqual([
@@ -127,26 +130,41 @@ describe("onSocketConnected", () => {
   });
 
   it("sends match:start after a takeover without marking the slot again", () => {
-    const { clock, engine, rooms, matches, toUser, startRoom } = setup();
+    const { clock, engine, rooms, matches, saver, toUser, startRoom } = setup();
     startRoom();
     clock.advance(msToTick(250));
     toUser.length = 0;
-    onSocketConnected(fakeSocket(B.userId).socket, { rooms, matches, replaced: true });
+    onSocketConnected(fakeSocket(B.userId).socket, { rooms, matches, saver, replaced: true });
     expect(engine.created[0]?.calls.connected).toEqual([]);
     expect(toUser.map((s) => [s.userId, s.event])).toEqual([[B.userId, "match:start"]]);
   });
 
   it("resends the result to a player who comes back in the results phase", () => {
-    const { clock, rooms, matches, toUser, startRoom } = setup();
+    const { clock, rooms, matches, saver, toUser, startRoom } = setup();
     const code = startRoom();
     clock.advance(msToTick(781));
     expect(rooms.get(code)?.phase).toBe("results");
     rooms.disconnect(B.userId);
     toUser.length = 0;
     const b = fakeSocket(B.userId);
-    onSocketConnected(b.socket, { rooms, matches, replaced: false });
+    onSocketConnected(b.socket, { rooms, matches, saver, replaced: false });
     expect(b.emitted).toEqual([["match:end", matches.lastResult(code)]]);
     expect(toUser).toEqual([]);
+  });
+
+  it("sends match:saved right after match:end once the result is saved", () => {
+    const { clock, rooms, matches, saver, outcomes, startRoom } = setup();
+    const code = startRoom();
+    clock.advance(msToTick(781));
+    const matchId = matches.lastResult(code)?.matchId ?? "";
+    outcomes.set(matchId, { status: "already_saved", personalBests: { [B.userId]: true } });
+    rooms.disconnect(B.userId);
+    const b = fakeSocket(B.userId);
+    onSocketConnected(b.socket, { rooms, matches, saver, replaced: false });
+    expect(b.emitted).toEqual([
+      ["match:end", matches.lastResult(code)],
+      ["match:saved", { matchId, personalBests: { [B.userId]: true } }],
+    ]);
   });
 });
 

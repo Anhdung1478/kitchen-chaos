@@ -13,6 +13,14 @@ import { createRealtime, type Realtime } from "./realtime/socketServer";
 import type { KcServer } from "./realtime/types";
 import { createServices, disposeServices, type Services } from "./services";
 
+/**
+ * Why: with the defaults (25 s + 20 s) a silently dropped link is noticed only after about 45 s,
+ * far too late for a short match. Cost: a client stalled for over ~10 s is treated as disconnected
+ * and rejoins through the slot hold.
+ */
+export const SOCKET_PING_INTERVAL_MS = 5000;
+export const SOCKET_PING_TIMEOUT_MS = 5000;
+
 export interface RunningServer {
   app: Express;
   httpServer: HttpServer;
@@ -49,6 +57,8 @@ export async function startServer(
     transports: ["websocket"],
     maxHttpBufferSize: LIMITS.socketMaxPayloadBytes,
     serveClient: false,
+    pingInterval: SOCKET_PING_INTERVAL_MS,
+    pingTimeout: SOCKET_PING_TIMEOUT_MS,
     // A foreign or missing Origin never holds a connection; the handshake middleware checks again.
     allowRequest: (req, callback) => {
       callback(null, isAllowedHandshakeOrigin(req.headers, deps.config));

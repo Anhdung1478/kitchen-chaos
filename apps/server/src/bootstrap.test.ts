@@ -1,7 +1,12 @@
 import { io as connectClient, type Socket } from "socket.io-client";
 import * as msgpackParser from "socket.io-msgpack-parser";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { startServer, type RunningServer } from "./bootstrap";
+import {
+  SOCKET_PING_INTERVAL_MS,
+  SOCKET_PING_TIMEOUT_MS,
+  startServer,
+  type RunningServer,
+} from "./bootstrap";
 import { createUnitTestDeps } from "./testing/deps";
 
 let server: RunningServer;
@@ -31,6 +36,13 @@ function tryConnect(socket: Socket): Promise<string> {
 }
 
 describe("startServer", () => {
+  it("probes a socket every 5 s and gives it 5 s to answer", () => {
+    expect(SOCKET_PING_INTERVAL_MS).toBe(5000);
+    expect(SOCKET_PING_TIMEOUT_MS).toBe(5000);
+    expect(server.io.engine.opts.pingInterval).toBe(5000);
+    expect(server.io.engine.opts.pingTimeout).toBe(5000);
+  });
+
   it("rejects when the port is already in use", async () => {
     await expect(startServer(createUnitTestDeps(), { port: server.port })).rejects.toThrow(
       /EADDRINUSE/,
