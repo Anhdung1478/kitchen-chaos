@@ -1,0 +1,83 @@
+import { describe, expect, it } from "vitest";
+import { makeItemSnap, makeStationSnap } from "../../game/testing/snapshots";
+import type { ItemSnap } from "../../net/protocol";
+import { activeLoops, diffLoops } from "./ambientLoops";
+import { viewWith } from "./testing";
+
+const onS1 = { t: "station", id: 1 } as const;
+const panWith = (over: Partial<ItemSnap>): ItemSnap[] => [
+  makeItemSnap(1, onS1, { def: "pan" }),
+  makeItemSnap(2, { t: "in", item: 1, index: 0 }, { def: "egg", ...over }),
+];
+
+describe("activeLoops and diffLoops", () => {
+  it("follows a pan from frying to done to burning", () => {
+    const idle = activeLoops(viewWith(["stove"], panWith({ state: "raw" })));
+    expect(idle.size).toBe(0);
+    const frying = activeLoops(viewWith(["stove"], panWith({ state: "raw", progress: 30 })));
+    expect(frying.get("cook:1")).toEqual({
+      id: "cook:1",
+      sound: "fry",
+      fx: "frySpatter",
+      stationId: 1,
+    });
+    expect(diffLoops(idle, frying).start.map((l) => l.id)).toEqual(["cook:1"]);
+    const done = activeLoops(viewWith(["stove"], panWith({ state: "cooked", method: "fry" })));
+    expect(diffLoops(frying, done)).toEqual({ start: [], stop: [frying.get("cook:1")] });
+    const burning = activeLoops(
+      viewWith(["stove"], panWith({ state: "cooked", method: "fry", burn: 20 })),
+    );
+    expect(diffLoops(done, burning).start.map((l) => l.id)).toEqual(["cook:1"]);
+  });
+  it("gives each cookware its sound and effect", () => {
+    for (const [def, sound, fx] of [
+      ["pot", "boil", "steam"],
+      ["pan", "fry", "frySpatter"],
+      ["steamer", "steam", "steam"],
+    ] as const) {
+      const v = viewWith(
+        ["stove"],
+        [
+          makeItemSnap(1, onS1, { def }),
+          makeItemSnap(2, { t: "in", item: 1, index: 0 }, { def: "rice", progress: 10 }),
+        ],
+      );
+      expect(activeLoops(v).get("cook:1")).toMatchObject({ sound, fx });
+    }
+  });
+  it("starts a grill loop for an item cooking on a grill", () => {
+    const v = viewWith(["grill"], [makeItemSnap(1, onS1, { def: "pork", progress: 20 })]);
+    expect(activeLoops(v).get("cook:1")).toMatchObject({ sound: "grill", fx: "grillSmoke" });
+  });
+  it("adds a silent smoke loop for burnt food on a heat station", () => {
+    const g = viewWith(["grill"], [makeItemSnap(1, onS1, { def: "pork", state: "burnt" })]);
+    expect(activeLoops(g).get("smoke:1")).toEqual({
+      id: "smoke:1",
+      sound: null,
+      fx: "smoke",
+      stationId: 1,
+    });
+    const s = viewWith(["stove"], panWith({ state: "burnt" }));
+    expect(activeLoops(s).get("smoke:1")?.fx).toBe("smoke");
+  });
+  it("has a fire loop for a station on fire", () => {
+    const v = viewWith(["counter"], [], [makeStationSnap(1, { onFire: true })]);
+    expect(activeLoops(v).get("fire:1")).toEqual({
+      id: "fire:1",
+      sound: "fire",
+      fx: "flames",
+      stationId: 1,
+    });
+  });
+  it("restarts a loop whose sound changed under the same id", () => {
+    const a = new Map([
+      ["cook:1", { id: "cook:1", sound: "fry", fx: "frySpatter", stationId: 1 } as const],
+    ]);
+    const b = new Map([
+      ["cook:1", { id: "cook:1", sound: "boil", fx: "steam", stationId: 1 } as const],
+    ]);
+    const d = diffLoops(a, b);
+    expect(d.stop).toHaveLength(1);
+    expect(d.start).toHaveLength(1);
+  });
+});
