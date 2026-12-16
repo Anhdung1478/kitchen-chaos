@@ -7,8 +7,8 @@ import { AUTH_LIMITER_MAX_KEYS, AuthStoreError } from "../auth/authService";
 import { SlidingWindowLimiter } from "../auth/rateLimiter";
 import { LIMITS } from "../config/limits";
 import type { ServerDeps } from "../deps";
-import { ResultSaver } from "../persistence/resultSaver";
 import { MatchCoordinator, type MatchOutbound } from "../match/MatchCoordinator";
+import { ResultSaver } from "../persistence/resultSaver";
 import type { Services } from "../services";
 import type { TimerHandle } from "../time/clock";
 import { ConnectionRegistry } from "./connections";
@@ -42,6 +42,11 @@ export interface Realtime {
    * Synchronous; never throws.
    */
   disconnectSession(sessionId: string): void;
+  /**
+   * Waits until every finished match is saved (retries keep their schedule), at most `timeoutMs`
+   * on the injected clock. Call before close() on shutdown.
+   */
+  drainSaves(timeoutMs: number): Promise<void>;
   /** Stops every match, the result saver and re-check and disconnects every socket left. Idempotent. */
   close(): void;
 }
@@ -296,6 +301,7 @@ export function createRealtime(
     guard,
     matches,
     saver,
+    drainSaves: (timeoutMs) => saver.drain(timeoutMs),
     disconnectSession(sessionId) {
       try {
         revoked.add(sessionId);

@@ -17,6 +17,8 @@ interface Job {
   info: MatchEndedInfo;
   /** The retries used so far. */
   retries: number;
+  /** True while a `save` call has not settled. */
+  inFlight: boolean;
 }
 
 interface RoomQueue {
@@ -49,6 +51,7 @@ export class ResultSaver {
   readonly #known = new Map<string, Known>();
   readonly #rooms = new Map<string, RoomQueue>();
   readonly #timers = new Set<TimerHandle>();
+  readonly #drains = new Set<() => void>();
   #pending = 0;
   #stopped = false;
 
@@ -63,7 +66,7 @@ export class ResultSaver {
     if (this.#known.has(matchId)) return;
     this.#known.set(matchId, "pending");
     this.#pending += 1;
-    const job: Job = { info, retries: 0 };
+    const job: Job = { info, retries: 0, inFlight: false };
     let queue = this.#rooms.get(info.roomCode);
     if (queue === undefined) {
       queue = { active: undefined, waiting: [] };
@@ -87,9 +90,41 @@ export class ResultSaver {
     return this.#pending;
   }
 
-  /** Cancels every retry; nothing is saved or sent afterwards. Idempotent. */
+  /**
+   * Resolves as soon as no match is pending or in flight, or after `timeoutMs` on the clock,
+   * whichever comes first. It does not stop retries: jobs keep their schedule meanwhile.
+   */
+  drain(timeoutMs: number): Promise<void> {
+    if (this.#pending === 0) return Promise.resolve();
+    return new Promise<void>((resolve) => {
+      const done = (): void => {
+        this.#deps.clock.clearTimeout(timer);
+        this.#timers.delete(timer);
+        this.#drains.delete(done);
+        resolve();
+      };
+      const timer = this.#deps.clock.setTimeout(done, timeoutMs);
+      this.#timers.add(timer);
+      this.#drains.add(done);
+    });
+  }
+
+  /**
+   * Cancels every retry; nothing is saved or sent afterwards. Idempotent. Logs (match id only) each
+   * match it abandons; a save in flight is logged when it settles and its outcome is dropped.
+   */
   stop(): void {
+    if (this.#stopped) return;
     this.#stopped = true;
+    for (const queue of this.#rooms.values()) {
+      for (const job of [queue.active, ...queue.waiting]) {
+        if (job === undefined || job.inFlight) continue;
+        this.#deps.logger.warn("a match result was not saved before shutdown", {
+          matchId: job.info.result.matchId,
+        });
+      }
+    }
+    for (const done of [...this.#drains]) done();
     for (const timer of this.#timers) this.#deps.clock.clearTimeout(timer);
     this.#timers.clear();
     this.#rooms.clear();
@@ -106,10 +141,15 @@ export class ResultSaver {
     const { matchId } = info.result;
     const { logger } = this.#deps;
     let outcome: SaveOutcome;
+    job.inFlight = true;
     try {
       outcome = await this.#deps.service.save(info.result, info.startedAt, info.endedAt);
     } catch (error) {
-      if (this.#stopped) return;
+      job.inFlight = false;
+      if (this.#stopped) {
+        this.#droppedAfterStop(matchId);
+        return;
+      }
       if (error instanceof InvalidMatchResultError) {
         logger.error("a match result is invalid and was not saved", {
           matchId,
@@ -142,13 +182,21 @@ export class ResultSaver {
       this.#timers.add(timer);
       return;
     }
-    if (this.#stopped) return;
+    job.inFlight = false;
+    if (this.#stopped) {
+      this.#droppedAfterStop(matchId);
+      return;
+    }
     this.#finish(queue, job, outcome);
     try {
       this.#deps.notify(info, outcome);
     } catch (error) {
       logger.error("announcing a saved match failed", { matchId, errorClass: errorClass(error) });
     }
+  }
+
+  #droppedAfterStop(matchId: string): void {
+    this.#deps.logger.warn("a save settled after shutdown; its outcome was dropped", { matchId });
   }
 
   #finish(queue: RoomQueue, job: Job, result: SaveOutcome | "given_up"): void {
@@ -159,6 +207,7 @@ export class ResultSaver {
     const next = queue.waiting.shift();
     if (next !== undefined) this.#start(queue, next);
     else this.#rooms.delete(job.info.roomCode);
+    if (this.#pending === 0) for (const done of [...this.#drains]) done();
   }
 
   #forgetOldest(): void {

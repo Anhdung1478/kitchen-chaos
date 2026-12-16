@@ -80,7 +80,7 @@ describe("ResultSaver", () => {
     const { saver, notify, clock, logger } = setup(save);
     const times: number[] = [];
     save.mockImplementation(() => {
-      times.push(clock.now() - 0);
+      times.push(clock.now());
       return Promise.reject(new Error("secret query argument"));
     });
     const start = clock.now();
@@ -197,5 +197,80 @@ describe("ResultSaver", () => {
     saver.enqueue(info("m2"));
     await flush();
     expect(save).toHaveBeenCalledTimes(1);
+  });
+
+  it("stop() while a save is in flight: no notify, no later call, the drop is logged once", async () => {
+    let finish: (outcome: SaveOutcome) => void = () => undefined;
+    const save = fakeSave();
+    save.mockImplementation(() => new Promise<SaveOutcome>((resolve) => (finish = resolve)));
+    const { saver, notify, logger, clock } = setup(save);
+    saver.enqueue(info("m1"));
+    await flush();
+    saver.stop();
+    expect(logger.warn).not.toHaveBeenCalled();
+    finish(OUTCOME);
+    await flush();
+    expect(notify).not.toHaveBeenCalled();
+    expect(saver.outcomeFor("m1")).toBeUndefined();
+    expect(logger.warn).toHaveBeenCalledTimes(1);
+    expect(logger.warn).toHaveBeenCalledWith(expect.any(String), { matchId: "m1" });
+    await clock.advanceAsync(60_000);
+    expect(save).toHaveBeenCalledTimes(1);
+  });
+
+  it("stop() logs each abandoned job once: the one awaiting a retry and those waiting behind it", async () => {
+    const save = failing(5);
+    const { saver, logger } = setup(save);
+    saver.enqueue(info("m1", "ROOM"));
+    saver.enqueue(info("m2", "ROOM"));
+    saver.enqueue(info("m3", "ROOM"));
+    await flush();
+    saver.stop();
+    const ids = vi.mocked(logger.warn).mock.calls.map((c) => (c[1] as { matchId: string }).matchId);
+    expect([...ids].sort()).toEqual(expect.arrayContaining(["m2", "m3"]));
+    expect(ids.filter((id) => id === "m1")).toHaveLength(2);
+    saver.stop();
+    expect(vi.mocked(logger.warn).mock.calls).toHaveLength(ids.length);
+  });
+
+  it("drain resolves at once on an idle saver", async () => {
+    const { saver, clock } = setup(fakeSave());
+    await saver.drain(10_000);
+    expect(clock.pendingTimers()).toBe(0);
+  });
+
+  it("drain resolves when the queue empties, leaving no timer", async () => {
+    const save = failing(1);
+    const { saver, clock } = setup(save);
+    saver.enqueue(info("m1"));
+    await flush();
+    let drained = false;
+    void saver.drain(30_000).then(() => (drained = true));
+    await flush();
+    expect(drained).toBe(false);
+    await clock.advanceAsync(1000);
+    await flush();
+    expect(drained).toBe(true);
+    expect(save).toHaveBeenCalledTimes(2);
+    expect(clock.pendingTimers()).toBe(0);
+  });
+
+  it("drain resolves at its timeout when the database stays down, and retries go on", async () => {
+    const save = fakeSave();
+    save.mockRejectedValue(new Error("down"));
+    const { saver, clock } = setup(save);
+    saver.enqueue(info("m1"));
+    await flush();
+    let drained = false;
+    void saver.drain(5000).then(() => (drained = true));
+    await clock.advanceAsync(4999);
+    await flush();
+    expect(drained).toBe(false);
+    await clock.advanceAsync(1);
+    await flush();
+    expect(drained).toBe(true);
+    expect(saver.pendingCount()).toBe(1);
+    expect(save.mock.calls.length).toBeGreaterThan(2);
+    saver.stop();
   });
 });
