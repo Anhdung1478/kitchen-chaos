@@ -1,6 +1,16 @@
-// The blockout chef: a capsule in the chef's colour with a nose that shows its facing, standing in
-// a floor ring of its slot colour. The renderer's chef rig replaces it in a later scene task.
-import { DIMENSIONS } from "@kc/game-renderer";
+// The match's chefs: createChefObject wraps the renderer's ChefRig (the game uses it); the blockout
+// chef, a capsule in the chef's colour with a nose and a ring of its slot colour, stays for tests.
+import {
+  CHEF_IDS,
+  createChef,
+  DIMENSIONS,
+  type ChefActivity,
+  type ChefAnimEvent,
+  type ChefId,
+  type ChefRig,
+  type RendererKit,
+  type SlotIndex,
+} from "@kc/game-renderer";
 import {
   BoxGeometry,
   CapsuleGeometry,
@@ -123,4 +133,65 @@ export function applyChefFrames(
     chef.root.visible = true;
     chef.setFrame(c, dt);
   }
+}
+
+/** How fast the speed fed to the rig follows the measured one (1/s): its gait thresholds have no hysteresis. */
+export const SPEED_SMOOTHING_RATE = 10;
+
+/** A chef drawn by the renderer's rig. */
+export interface RigChefObject {
+  readonly rig: ChefRig;
+  readonly root: Object3D;
+  /** Places, turns and animates the chef from its frame; returns the rig's events (a reused array). */
+  drive(
+    c: ChefFrame,
+    dt: number,
+    activity: ChefActivity,
+    carrying: boolean,
+  ): readonly ChefAnimEvent[];
+  dispose(): void;
+}
+
+function chefIdOf(id: string): ChefId {
+  return (CHEF_IDS as readonly string[]).includes(id) ? (id as ChefId) : "tomato";
+}
+
+function slotIndexOf(slot: number): SlotIndex | null {
+  return slot === 0 || slot === 1 || slot === 2 || slot === 3 ? slot : null;
+}
+
+export function createChefObject(kit: RendererKit, chefId: string, slot: number): RigChefObject {
+  const rig = createChef(kit, chefIdOf(chefId), { slot: slotIndexOf(slot) });
+  rig.root.name = `chef:${slot}`;
+  // One input object, rewritten every frame: the per-frame path allocates nothing.
+  const input = {
+    speed: 0,
+    dashing: false,
+    activity: "none" as ChefActivity,
+    carrying: false,
+    connected: true,
+  };
+  let speed = 0;
+  let posed = false;
+  return {
+    rig,
+    root: rig.root,
+    drive(c, dt, activity, carrying) {
+      const step = Number.isFinite(dt) && dt > 0 ? dt : 0;
+      const measured = Number.isFinite(c.speed) && c.speed > 0 ? c.speed : 0;
+      speed += (measured - speed) * (1 - Math.exp(-SPEED_SMOOTHING_RATE * step));
+      gridToWorld(c.x, c.y, 0, rig.root.position);
+      rig.setFacing(facingToRotationY(c.facing), !posed);
+      posed = true;
+      input.speed = speed;
+      input.dashing = (c.flags & PLAYER_FLAG.dashing) !== 0;
+      input.activity = activity;
+      input.carrying = carrying;
+      input.connected = c.connected;
+      return rig.update(step, input);
+    },
+    dispose() {
+      rig.dispose();
+    },
+  };
 }

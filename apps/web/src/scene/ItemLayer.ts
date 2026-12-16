@@ -1,0 +1,313 @@
+// Every item of the match as a renderer model, driven by the applied snapshots. Each item has a
+// holder Group that keeps its identity for the item's whole life (attached to a chef's carry anchor,
+// put on a station, arranged in a container, on the floor or flying); its model is a child that is
+// swapped only when the item's model key changes. Geometries and materials belong to the kit and are
+// never disposed here; per-clone instance buffers (stack meshes) are released with their model.
+import type { RecipeDef } from "@kc/game-content";
+import {
+  arrangeContents,
+  liquidFor,
+  setCookwareLiquid,
+  setStackCounts,
+  type ChefRig,
+  type CookwareId,
+  type IngredientId,
+  type IngredientState,
+  type LevelView,
+  type RendererKit,
+} from "@kc/game-renderer";
+import { Group, InstancedMesh, type Object3D } from "three";
+import type { ApplyResult, EntityView, ItemView } from "../game/entityView";
+import type { Pose2D } from "../game/interpolation";
+import type { RenderFrame } from "../game/runtime";
+import { placeItem } from "../game/view/itemPlacement";
+import { modelKeyForItem, UNKNOWN_ITEM_KEY } from "../game/view/modelKeys";
+import { FLY_Y } from "./coords";
+
+interface Entry {
+  readonly id: number;
+  readonly holder: Group;
+  /** The key modelKeyForItem gave when the model was last chosen. */
+  key: string | null;
+  model: Object3D | null;
+  /** The token of the model being loaded; 0 when none is pending. */
+  loading: number;
+  /** The slot whose rig carries the holder, else −1. */
+  slot: number;
+  removed: boolean;
+}
+
+const COOKWARE: ReadonlySet<string> = new Set(["pot", "pan", "steamer"]);
+
+/** Frees what a model clone owns itself (instance buffers); shared geometry and materials stay. */
+function releaseModel(model: Object3D): void {
+  model.removeFromParent();
+  model.traverse((o) => {
+    if (o instanceof InstancedMesh) o.dispose();
+  });
+}
+
+function resetTransform(o: Object3D): void {
+  o.position.set(0, 0, 0);
+  o.rotation.set(0, 0, 0);
+  o.scale.set(1, 1, 1);
+}
+
+export class ItemLayer {
+  private readonly root: Object3D;
+  private readonly kit: RendererKit;
+  private readonly levelView: LevelView;
+  private readonly menu: readonly RecipeDef[];
+  private readonly stationIds: ReadonlySet<number>;
+  private readonly entries = new Map<number, Entry>();
+  /** Containers drawn as a dish model: their contents are hidden. */
+  private readonly dishIds = new Set<number>();
+  /** The item id each slot's rig carries. */
+  private readonly carried = new Map<number, number>();
+  private view: EntityView | null = null;
+  private rigOf: (slot: number) => ChefRig | null = () => null;
+  private nextToken = 0;
+  private failureLogged = false;
+  private disposed = false;
+
+  constructor(root: Object3D, kit: RendererKit, levelView: LevelView, menu: readonly RecipeDef[]) {
+    this.root = root;
+    this.kit = kit;
+    this.levelView = levelView;
+    this.menu = menu;
+    this.stationIds = new Set(levelView.layout.stations.map((s) => s.id));
+  }
+
+  /** After each applied snapshot. */
+  sync(view: EntityView, changes: ApplyResult, chefRig: (slot: number) => ChefRig | null): void {
+    if (this.disposed) return;
+    this.view = view;
+    this.rigOf = chefRig;
+    const touched = new Set<number>();
+    const containers = new Set<number>();
+    for (const id of changes.itemsRemoved) {
+      const entry = this.entries.get(id);
+      if (entry === undefined) continue;
+      const parentId = this.containerOf(entry);
+      if (parentId !== null) containers.add(parentId);
+      this.remove(entry);
+    }
+    for (const id of changes.itemsAdded) touched.add(id);
+    for (const id of changes.itemsChanged) touched.add(id);
+    for (const id of touched) {
+      const item = view.items.get(id);
+      if (item === undefined) continue;
+      let entry = this.entries.get(id);
+      if (entry === undefined) entry = this.create(id);
+      const before = this.containerOf(entry);
+      if (before !== null) containers.add(before);
+      if (item.loc.t === "in") containers.add(item.loc.item);
+    }
+    // Keys first (a container's key depends on its contents), then places, then arrangements.
+    for (const id of touched) this.chooseModel(id);
+    for (const id of containers) if (!touched.has(id)) this.chooseModel(id);
+    for (const id of touched) this.place(id);
+    for (const id of containers) this.arrange(id);
+  }
+
+  /** Per frame: flying items only. */
+  update(frame: RenderFrame): void {
+    if (this.disposed) return;
+    frame.flying.forEach(this.moveFlying);
+  }
+
+  objectFor(itemId: number): Object3D | null {
+    return this.entries.get(itemId)?.holder ?? null;
+  }
+
+  dispose(): void {
+    if (this.disposed) return;
+    for (const entry of [...this.entries.values()]) this.remove(entry);
+    this.disposed = true;
+  }
+
+  private readonly moveFlying = (pose: Pose2D, id: number): void => {
+    const entry = this.entries.get(id);
+    if (entry !== undefined) entry.holder.position.set(pose.x, FLY_Y, pose.y);
+  };
+
+  private create(id: number): Entry {
+    const holder = new Group();
+    holder.name = `item-${id}`;
+    holder.userData["itemId"] = id;
+    const entry: Entry = {
+      id,
+      holder,
+      key: null,
+      model: null,
+      loading: 0,
+      slot: -1,
+      removed: false,
+    };
+    this.entries.set(id, entry);
+    return entry;
+  }
+
+  /** The item id of the container holding the entry's holder, else null. */
+  private containerOf(entry: Entry): number | null {
+    const id: unknown = entry.holder.parent?.userData["itemId"];
+    return typeof id === "number" ? id : null;
+  }
+
+  private remove(entry: Entry): void {
+    this.letGo(entry);
+    entry.removed = true;
+    entry.loading = 0;
+    if (entry.model !== null) releaseModel(entry.model);
+    entry.model = null;
+    entry.holder.removeFromParent();
+    this.entries.delete(entry.id);
+    this.dishIds.delete(entry.id);
+  }
+
+  /** Takes the holder out of the hands of the rig carrying it, if any. */
+  private letGo(entry: Entry): void {
+    if (entry.slot < 0) return;
+    const slot = entry.slot;
+    entry.slot = -1;
+    if (this.carried.get(slot) !== entry.id) return;
+    this.carried.delete(slot);
+    this.rigOf(slot)?.attach(null);
+  }
+
+  private chooseModel(id: number): void {
+    const entry = this.entries.get(id);
+    const item = this.view?.items.get(id);
+    if (entry === undefined || item === undefined || this.view === null) return;
+    const key = modelKeyForItem(item, this.view, this.menu);
+    if (key === entry.key) return;
+    entry.key = key;
+    if (key.startsWith("dish:")) this.dishIds.add(id);
+    else this.dishIds.delete(id);
+    this.load(entry, key);
+  }
+
+  private load(entry: Entry, key: string): void {
+    const token = ++this.nextToken;
+    entry.loading = token;
+    let made: Object3D | Promise<Object3D>;
+    try {
+      made = this.kit.registry.create(this.kit.registry.resolve(key) ?? UNKNOWN_ITEM_KEY);
+    } catch (error) {
+      this.logFailure(key, error);
+      entry.loading = 0;
+      return;
+    }
+    if (!(made instanceof Promise)) {
+      this.install(entry, made);
+      return;
+    }
+    made.then(
+      (model) => {
+        if (this.disposed || entry.removed || entry.loading !== token) {
+          releaseModel(model);
+          return;
+        }
+        this.install(entry, model);
+        this.refresh(entry);
+      },
+      (error: unknown) => {
+        if (entry.loading === token) entry.loading = 0;
+        this.logFailure(key, error);
+      },
+    );
+  }
+
+  private logFailure(key: string, error: unknown): void {
+    if (this.failureLogged) return;
+    this.failureLogged = true;
+    console.error(`[scene] the model for ${key} failed to load`, error);
+  }
+
+  private install(entry: Entry, model: Object3D): void {
+    if (entry.model !== null) releaseModel(entry.model);
+    entry.model = model;
+    entry.loading = 0;
+    entry.holder.add(model);
+    // The holder stands for its model: anchors and content layer for arrangeContents.
+    entry.holder.userData["kc"] = model.userData["kc"];
+    const item = this.view?.items.get(entry.id);
+    if (item !== undefined) this.applyState(entry, item);
+  }
+
+  /** After a late model arrives: seat it again where its item is. */
+  private refresh(entry: Entry): void {
+    const parentId = this.containerOf(entry);
+    this.place(entry.id);
+    this.arrange(entry.id);
+    if (parentId !== null) this.arrange(parentId);
+  }
+
+  private applyState(entry: Entry, item: ItemView): void {
+    if (entry.model !== null && item.stack !== null) setStackCounts(entry.model, item.stack);
+  }
+
+  private place(id: number): void {
+    const entry = this.entries.get(id);
+    const item = this.view?.items.get(id);
+    if (entry === undefined || item === undefined || this.view === null) return;
+    this.applyState(entry, item);
+    const holder = entry.holder;
+    const p = placeItem(item, this.view, this.dishIds);
+    if (p.parent === "item") return; // arranged with its container
+    if (p.parent === "chef") {
+      const rig = this.rigOf(p.slot);
+      if (rig !== null) {
+        if (entry.slot !== p.slot) this.letGo(entry);
+        rig.attach(holder);
+        entry.slot = p.slot;
+        this.carried.set(p.slot, id);
+        holder.visible = true;
+        return;
+      }
+    }
+    this.letGo(entry);
+    if (holder.parent !== this.root) this.root.add(holder);
+    resetTransform(holder);
+    holder.visible = true;
+    if (p.parent === "station") {
+      if (this.stationIds.has(p.stationId)) this.levelView.itemAnchor(p.stationId, holder.position);
+      else holder.visible = false;
+    } else if (p.parent === "world") {
+      holder.position.set(p.x, p.y, p.z);
+    } else {
+      holder.visible = false; // held by a slot without a chef
+    }
+  }
+
+  /** Parents, shows or hides and arranges the contents of a container or cookware. */
+  private arrange(containerId: number): void {
+    const container = this.entries.get(containerId);
+    const view = this.view;
+    if (container === undefined || view === null) return;
+    const contents = view.contentsOf(containerId);
+    const hidden = this.dishIds.has(containerId);
+    const shown: Object3D[] = [];
+    for (const item of contents) {
+      const entry = this.entries.get(item.id);
+      if (entry === undefined) continue;
+      this.letGo(entry);
+      if (entry.holder.parent !== container.holder) container.holder.add(entry.holder);
+      entry.holder.visible = !hidden;
+      if (!hidden) shown.push(entry.holder);
+    }
+    if (shown.length > 0) arrangeContents(container.holder, shown);
+    const def = view.items.get(containerId)?.def;
+    if (container.model !== null && def !== undefined && COOKWARE.has(def)) {
+      const parts = contents.map((c) => ({
+        ingredient: c.def as IngredientId,
+        state: (c.state ?? "raw") as IngredientState,
+      }));
+      setCookwareLiquid(container.model, liquidFor(def as CookwareId, parts));
+    }
+    // A carried container is seated again: its size changed with its contents.
+    if (container.slot >= 0 && this.carried.get(container.slot) === containerId) {
+      this.rigOf(container.slot)?.attach(container.holder);
+    }
+  }
+}

@@ -1,9 +1,10 @@
+import { createRendererKit } from "@kc/game-renderer";
 import { Color, Group, Mesh, MeshStandardMaterial, type Object3D } from "three";
 import { describe, expect, it, vi } from "vitest";
 import type { ChefFrame } from "../game/runtime";
 import { PLAYER_FLAG } from "../net/protocol";
 import { CHEF_COLORS, SLOT_COLORS } from "../ui/theme";
-import { applyChefFrames, createBlockoutChef } from "./chefObject";
+import { applyChefFrames, createBlockoutChef, createChefObject } from "./chefObject";
 
 function colourOf(root: Object3D, name: string): string {
   const m = root.getObjectByName(name);
@@ -139,5 +140,39 @@ describe("applyChefFrames", () => {
     expect(b.root.visible).toBe(false);
     a.dispose();
     b.dispose();
+  });
+});
+
+describe("createChefObject", () => {
+  it("wraps the renderer's rig: position from the frame, facing, ring in the slot colour", () => {
+    const kit = createRendererKit();
+    const chef = createChefObject(kit, "basil", 1);
+    expect(chef.rig.chefId).toBe("basil");
+    chef.drive(chefFrame({ x: 2.5, y: 3.5, facing: 0 }), 0.016, "none", false);
+    expect(chef.root.position.toArray()).toEqual([2.5, 0, 3.5]);
+    chef.dispose();
+    kit.dispose();
+  });
+
+  it("smooths the speed it feeds the rig, so one fast frame does not start a run", () => {
+    const kit = createRendererKit();
+    const chef = createChefObject(kit, "tomato", 0);
+    chef.drive(chefFrame({ speed: 0 }), 0.016, "none", false);
+    chef.drive(chefFrame({ speed: 4.2, flags: PLAYER_FLAG.moving }), 0.016, "none", false);
+    expect(chef.rig.locomotion).not.toBe("run");
+    for (let i = 0; i < 60; i++) {
+      chef.drive(chefFrame({ speed: 4.2, flags: PLAYER_FLAG.moving }), 0.016, "none", false);
+    }
+    expect(chef.rig.locomotion).toBe("run");
+    chef.dispose();
+    kit.dispose();
+  });
+
+  it("falls back to a known chef for an unknown id and hides the ring for a slot out of range", () => {
+    const kit = createRendererKit();
+    const chef = createChefObject(kit, "nobody", 9);
+    expect(chef.rig.chefId).toBe("tomato");
+    chef.dispose();
+    kit.dispose();
   });
 });

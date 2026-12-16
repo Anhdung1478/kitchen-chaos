@@ -11,10 +11,8 @@ import { useEffect, useMemo, useState } from "react";
 import { Object3D } from "three";
 import type { MatchRuntime } from "../game/runtime";
 import { useSettings } from "../state/settings";
-import { CameraRig } from "./CameraRig";
-import { ChefsLayer } from "./ChefsLayer";
 import { KitContext } from "./kit";
-import { LevelBlockout } from "./LevelBlockout";
+import { KitchenScene } from "./KitchenScene";
 import { RuntimeDriver } from "./RuntimeDriver";
 import { TargetLayer } from "./TargetLayer";
 
@@ -85,10 +83,8 @@ export function GameCanvas({ runtime }: { runtime: MatchRuntime }) {
       {kit !== null && !kit.disposed ? (
         <KitContext.Provider value={kit}>
           <RuntimeDriver runtime={runtime} />
-          <CameraRig level={runtime.level} />
           <BlockoutLights level={runtime.level} quality={quality} />
-          <LevelBlockout level={runtime.level} />
-          <ChefsLayer players={runtime.start.players} />
+          <KitchenScene runtime={runtime} />
           <TargetLayer runtime={runtime} />
         </KitContext.Provider>
       ) : null}
