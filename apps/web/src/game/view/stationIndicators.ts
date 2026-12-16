@@ -2,7 +2,7 @@
 // (contracts §4.1): the ring comes from the item on the station and, for cookware and containers,
 // from the items inside. RingKind names are the renderer's; Task 18 draws them as DOM rings.
 import { TUNING, itemKindOf } from "@kc/game-content";
-import type { EntityView, ItemView } from "../../game/entityView";
+import type { EntityView, ItemView } from "../entityView";
 
 export interface Indicator {
   ring: { kind: "chop" | "cook" | "wash" | "burn"; progress: number } | null;

@@ -1,7 +1,7 @@
 // Where an item is drawn. The renderer arranges contents and the level gives station anchors; this
 // only says which rule applies. Positions arrive in tiles (the wire's centi-tiles are already divided).
-import type { EntityView, ItemView } from "../../game/entityView";
-import { FLOOR_ITEM_Y, FLY_Y } from "../coords";
+import type { EntityView, ItemView } from "../entityView";
+import { FLOOR_ITEM_Y, FLY_Y } from "../../scene/coords";
 
 export type ItemPlacement =
   | { parent: "chef"; slot: number }

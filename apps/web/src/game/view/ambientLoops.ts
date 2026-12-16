@@ -2,7 +2,7 @@
 // rejoin restores them without the fireStart event. Ids follow the audio plan's keys.
 import { itemKindOf } from "@kc/game-content";
 import type { LoopName } from "../../audio";
-import type { EntityView, ItemView, StationView } from "../../game/entityView";
+import type { EntityView, ItemView, StationView } from "../entityView";
 
 export interface LoopSpec {
   id: string;

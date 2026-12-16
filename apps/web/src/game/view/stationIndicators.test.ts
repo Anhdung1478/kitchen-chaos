@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { makeItemSnap, makeStationSnap } from "../../game/testing/snapshots";
+import { makeItemSnap, makeStationSnap } from "../testing/snapshots";
 import { stationIndicator } from "./stationIndicators";
 import { viewWith } from "./testing";
 

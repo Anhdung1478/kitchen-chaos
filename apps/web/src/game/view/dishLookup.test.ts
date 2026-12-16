@@ -1,6 +1,6 @@
 import { listRecipes } from "@kc/game-content";
 import { describe, expect, it } from "vitest";
-import type { ItemView } from "../../game/entityView";
+import type { ItemView } from "../entityView";
 import { exactDish } from "./dishLookup";
 
 const menu = listRecipes();

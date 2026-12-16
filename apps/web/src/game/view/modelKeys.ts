@@ -12,7 +12,7 @@ import {
   itemKindOf,
 } from "@kc/game-content";
 import type { ContainerKind, CookwareId, IngredientId, RecipeDef } from "@kc/game-content";
-import type { EntityView, ItemView } from "../../game/entityView";
+import type { EntityView, ItemView } from "../entityView";
 import { exactDish } from "./dishLookup";
 
 /** Task 17 shows a blockout box for this key. */

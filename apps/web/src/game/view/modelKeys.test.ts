@@ -1,8 +1,8 @@
 import { listIngredients, listRecipes, requiredModelKeys, getCookware } from "@kc/game-content";
 import type { CookMethod, ItemState } from "@kc/game-content";
 import { describe, expect, it } from "vitest";
-import type { ItemView } from "../../game/entityView";
-import { makeItemSnap } from "../../game/testing/snapshots";
+import type { ItemView } from "../entityView";
+import { makeItemSnap } from "../testing/snapshots";
 import { modelKeyForItem } from "./modelKeys";
 import { viewWith } from "./testing";
 

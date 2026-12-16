@@ -1,7 +1,7 @@
 // Test-only helper: an EntityView with eight stations (ids 1-8) built from item snapshots.
-import { EntityView } from "../../game/entityView";
+import { EntityView } from "../entityView";
 import type { ItemSnap, StationSnap } from "../../net/protocol";
-import { makeKeyframe, makePlayerSnap } from "../../game/testing/snapshots";
+import { makeKeyframe, makePlayerSnap } from "../testing/snapshots";
 
 export function viewWith(
   stationTypes: readonly string[],

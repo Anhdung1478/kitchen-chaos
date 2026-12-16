@@ -4,7 +4,7 @@ import { itemKindOf } from "@kc/game-content";
 import type { RecipeDef } from "@kc/game-content";
 import { componentOf, isExactDish } from "@kc/game-core";
 import type { Component } from "@kc/game-core";
-import type { ItemView } from "../../game/entityView";
+import type { ItemView } from "../entityView";
 
 function safeKind(def: string): string | null {
   try {

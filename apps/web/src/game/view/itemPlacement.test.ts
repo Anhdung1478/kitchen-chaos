@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { ItemView } from "../../game/entityView";
-import { makeItemSnap } from "../../game/testing/snapshots";
+import type { ItemView } from "../entityView";
+import { makeItemSnap } from "../testing/snapshots";
 import { placeItem } from "./itemPlacement";
 import { viewWith } from "./testing";
 
