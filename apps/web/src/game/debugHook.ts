@@ -1,0 +1,222 @@
+// The read-only `window.__kcDebug` hook for end-to-end tests (track-web.md "Test hooks"). Installed
+// only in test mode or with VITE_KC_DEBUG=1. Every getter returns a fresh deep-frozen copy, so
+// changing a result cannot change the game.
+import type { GameEvent, ItemLoc, MatchResult, RoomState } from "../net/protocol";
+import { TICK_RATE } from "../net/protocol";
+import { useMatchHud } from "../state/matchHud";
+import { useRoom, type ConnectionStatus } from "../state/room";
+import { useSession } from "../state/session";
+import { useRuntimeHolder } from "./matchController";
+import type { MatchRuntime, RuntimePhase, RuntimeStats } from "./runtime";
+
+/** game-core's Target (Task 18 supplies it; null until then). */
+export type DebugTarget =
+  { kind: "station"; stationId: number } | { kind: "floorItem"; itemId: number };
+
+/** game-core's Prompt as the HUD shows it (Task 18 supplies it; null until then). */
+export interface DebugPrompt {
+  /** The InteractRule kind, or null when the rule is a reject. */
+  e: string | null;
+  /** The PrepKind, or null. */
+  space: string | null;
+}
+
+export interface DebugMatch {
+  matchId: string;
+  levelId: string;
+  mySlot: number;
+  phase: RuntimePhase;
+  /** The last applied snapshot's tick. */
+  tick: number;
+  timeLeft: number;
+  score: number;
+  combo: number;
+  orders: { id: number; recipeId: string; timeLeft: number }[];
+  /** Present players, server-confirmed; tiles, facing byte 0–255. */
+  players: {
+    slot: number;
+    x: number;
+    y: number;
+    facing: number;
+    heldItemId: number | null;
+    connected: boolean;
+  }[];
+  /** The predicted local chef. */
+  me: { x: number; y: number; facing: number; seq: number; ack: number; pending: number };
+  /** loc as on the wire (centi-tiles). */
+  items: {
+    id: number;
+    def: string;
+    state: string | null;
+    method: string | null;
+    progress: number;
+    loc: ItemLoc;
+  }[];
+  stations: {
+    id: number;
+    type: string;
+    x: number;
+    y: number;
+    onFire: boolean;
+    plates: number;
+    bowls: number;
+  }[];
+  target: DebugTarget | null;
+  prompt: DebugPrompt | null;
+}
+
+export interface KcDebug {
+  readonly version: 1;
+  route(): string;
+  session(): { userId: string; username: string; displayName: string } | null;
+  connection(): ConnectionStatus;
+  room(): RoomState | null;
+  match(): DebugMatch | null;
+  result(): MatchResult | null;
+  saved(): { matchId: string; personalBest: boolean } | null;
+  events(sinceIndex?: number): { index: number; event: GameEvent }[];
+  stats(): RuntimeStats;
+}
+
+declare global {
+  interface Window {
+    __kcDebug?: KcDebug;
+  }
+}
+
+export interface DebugEnv {
+  MODE: string;
+  VITE_KC_DEBUG?: string;
+}
+
+export function isDebugEnabled(env: DebugEnv): boolean {
+  return env.MODE === "test" || env.VITE_KC_DEBUG === "1";
+}
+
+function deepFreeze<T>(value: T): T {
+  if (typeof value === "object" && value !== null && !Object.isFrozen(value)) {
+    Object.freeze(value);
+    for (const key of Object.keys(value)) deepFreeze((value as Record<string, unknown>)[key]);
+  }
+  return value;
+}
+
+/** A detached, deep-frozen copy. */
+function snapshotOf<T>(value: T): T {
+  return deepFreeze(structuredClone(value));
+}
+
+function round1(n: number): number {
+  return Math.round(n * 10) / 10;
+}
+
+function describeMatch(rt: MatchRuntime): DebugMatch {
+  const view = rt.view;
+  const predictor = rt.predictor;
+  const own = rt.mySlot < 0 ? undefined : view.players.get(rt.mySlot);
+  const me =
+    predictor === null
+      ? {
+          x: own?.x ?? 0,
+          y: own?.y ?? 0,
+          facing: own?.facing ?? 0,
+          seq: rt.start.keyframe.ack,
+          ack: rt.start.keyframe.ack,
+          pending: 0,
+        }
+      : {
+          x: predictor.current.x,
+          y: predictor.current.y,
+          facing: predictor.current.facing,
+          seq: predictor.nextSeq() - 1,
+          ack: predictor.lastAck,
+          pending: predictor.pendingCount(),
+        };
+  return {
+    matchId: rt.start.matchId,
+    levelId: rt.start.levelId,
+    mySlot: rt.mySlot,
+    phase: rt.phase,
+    tick: view.tick,
+    timeLeft: view.timeLeft,
+    score: view.score,
+    combo: view.combo,
+    orders: view.orders.map((o) => ({
+      id: o.id,
+      recipeId: o.recipeId,
+      timeLeft: Math.max(0, round1((o.expiresAtTick - view.tick) / TICK_RATE)),
+    })),
+    players: [...view.players.values()].map((p) => ({
+      slot: p.slot,
+      x: p.x,
+      y: p.y,
+      facing: p.facing,
+      heldItemId: view.heldBy(p.slot)?.id ?? null,
+      connected: p.connected,
+    })),
+    me,
+    items: [...view.items.values()].map((item) => ({
+      id: item.id,
+      def: item.def,
+      state: item.state,
+      method: item.method,
+      progress: item.progress,
+      loc: view.itemSnaps.get(item.id)?.loc ?? { t: "floor", x: 0, y: 0 },
+    })),
+    stations: [...view.stations.values()].map((s) => ({
+      id: s.id,
+      type: s.type,
+      x: s.x,
+      y: s.y,
+      onFire: s.onFire,
+      plates: s.plates,
+      bowls: s.bowls,
+    })),
+    target: null,
+    prompt: null,
+  };
+}
+
+const NO_STATS: RuntimeStats = {
+  snapshots: 0,
+  corrections: { smoothed: 0, snapped: 0 },
+  inputsSent: 0,
+};
+
+function createKcDebug(): KcDebug {
+  const runtime = (): MatchRuntime | null => useRuntimeHolder.getState().runtime;
+  return {
+    version: 1,
+    route: () => globalThis.location?.pathname ?? "",
+    session: () => {
+      const user = useSession.getState().user;
+      return user === null
+        ? null
+        : snapshotOf({ userId: user.id, username: user.username, displayName: user.displayName });
+    },
+    connection: () => useRoom.getState().status,
+    room: () => snapshotOf(useRoom.getState().room),
+    match: () => {
+      const rt = runtime();
+      return rt === null ? null : snapshotOf(describeMatch(rt));
+    },
+    result: () => snapshotOf(useMatchHud.getState().result),
+    saved: () => {
+      const saved = useMatchHud.getState().saved;
+      if (saved === null) return null;
+      const me = useSession.getState().user?.id;
+      return snapshotOf({
+        matchId: saved.matchId,
+        personalBest: me === undefined ? false : saved.personalBests[me] === true,
+      });
+    },
+    events: (sinceIndex) => snapshotOf([...(runtime()?.eventLog(sinceIndex) ?? [])]),
+    stats: () => snapshotOf(runtime()?.stats() ?? NO_STATS),
+  };
+}
+
+/** Installs `__kcDebug` on `target` when the build allows it (see isDebugEnabled). */
+export function installDebugHook(target: { __kcDebug?: KcDebug }, env: DebugEnv): void {
+  if (!isDebugEnabled(env)) return;
+  target.__kcDebug = Object.freeze(createKcDebug());
+}

@@ -1,0 +1,200 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { InputMsg } from "../net/protocol";
+import { useMatchHud } from "../state/matchHud";
+import { useRoom } from "../state/room";
+import { useSession } from "../state/session";
+import { audioEngine } from "./audioBridge";
+import { DEFAULT_BINDINGS } from "./bindings";
+import { installDebugHook, isDebugEnabled, type KcDebug } from "./debugHook";
+import { InputSampler } from "./inputSampler";
+import { useRuntimeHolder } from "./matchController";
+import { MatchRuntime } from "./runtime";
+import {
+  TEST_MATCH_ID,
+  TEST_USER_IDS,
+  makeDelta,
+  makeItemSnap,
+  makeKeyframe,
+  makeMatchStart,
+  makePlayerSnap,
+} from "./testing/snapshots";
+
+const USER = {
+  id: TEST_USER_IDS[0],
+  username: "chef_one",
+  displayName: "Chef One",
+  chefId: "tomato",
+};
+
+let runtime: MatchRuntime | null = null;
+let now = 5000;
+const sent: InputMsg[] = [];
+
+function startRuntime(): MatchRuntime {
+  const players = [makePlayerSnap(0), makePlayerSnap(1)];
+  const start = makeMatchStart({
+    keyframe: makeKeyframe(0, {
+      players,
+      orders: [{ id: 7, recipeId: "fried-rice", timeLeft: 60, duration: 60 }],
+      items: [makeItemSnap(3, { t: "held", slot: 1 }, { state: "chopped" })],
+    }),
+  });
+  runtime = new MatchRuntime({
+    start,
+    myUserId: USER.id,
+    sampler: new InputSampler({ target: window, doc: document, bindings: DEFAULT_BINDINGS }),
+    send: (m) => sent.push(m),
+    isConnected: () => true,
+    requestResync: () => undefined,
+    nowMs: () => now,
+  });
+  useRuntimeHolder.setState({ runtime, generation: 1 });
+  return runtime;
+}
+
+function hook(): KcDebug {
+  const target: { __kcDebug?: KcDebug } = {};
+  installDebugHook(target, { MODE: "test" });
+  expect(target.__kcDebug).toBeDefined();
+  return target.__kcDebug!;
+}
+
+beforeEach(() => {
+  sent.length = 0;
+  now = 5000;
+  vi.spyOn(audioEngine, "playEvent").mockImplementation(() => undefined);
+  useMatchHud.getState().reset();
+  useRuntimeHolder.setState({ runtime: null, generation: 0 });
+  useSession.setState({ status: "authenticated", user: USER, notice: null });
+  useRoom.setState({ room: null, status: "connected", closedNotice: null, roomKnown: true });
+});
+
+afterEach(() => {
+  runtime?.dispose();
+  runtime = null;
+  useRuntimeHolder.setState({ runtime: null, generation: 0 });
+  useSession.setState({ status: "checking", user: null, notice: null });
+});
+
+describe("isDebugEnabled / installDebugHook", () => {
+  it("is off in production and on in test mode or with VITE_KC_DEBUG=1", () => {
+    expect(isDebugEnabled({ MODE: "production" })).toBe(false);
+    expect(isDebugEnabled({ MODE: "development" })).toBe(false);
+    expect(isDebugEnabled({ MODE: "test" })).toBe(true);
+    expect(isDebugEnabled({ MODE: "production", VITE_KC_DEBUG: "1" })).toBe(true);
+    expect(isDebugEnabled({ MODE: "production", VITE_KC_DEBUG: "0" })).toBe(false);
+  });
+
+  it("installs nothing in production", () => {
+    const target: { __kcDebug?: KcDebug } = {};
+    installDebugHook(target, { MODE: "production" });
+    expect(target.__kcDebug).toBeUndefined();
+  });
+
+  it("installs the hook for VITE_KC_DEBUG=1", () => {
+    const target: { __kcDebug?: KcDebug } = {};
+    installDebugHook(target, { MODE: "production", VITE_KC_DEBUG: "1" });
+    expect(target.__kcDebug?.version).toBe(1);
+  });
+});
+
+describe("KcDebug getters", () => {
+  it("reads the session, the connection, the room and the route", () => {
+    const d = hook();
+    expect(d.session()).toEqual({
+      userId: USER.id,
+      username: "chef_one",
+      displayName: "Chef One",
+    });
+    expect(d.connection()).toBe("connected");
+    expect(d.room()).toBeNull();
+    expect(d.route()).toBe(window.location.pathname);
+  });
+
+  it("returns null from match() without a runtime, and empty events and stats", () => {
+    const d = hook();
+    expect(d.match()).toBeNull();
+    expect(d.events()).toEqual([]);
+    expect(d.stats()).toEqual({
+      snapshots: 0,
+      corrections: { smoothed: 0, snapped: 0 },
+      inputsSent: 0,
+    });
+  });
+
+  it("describes the match in tiles and facing bytes", () => {
+    startRuntime();
+    const m = hook().match()!;
+    expect(m.matchId).toBe(TEST_MATCH_ID);
+    expect(m.levelId).toBe("starter-kitchen");
+    expect(m.mySlot).toBe(0);
+    expect(m.phase).toBe("countdown");
+    expect(m.tick).toBe(0);
+    expect(m.orders).toEqual([{ id: 7, recipeId: "fried-rice", timeLeft: 60 }]);
+    expect(m.players).toEqual([
+      { slot: 0, x: 1.5, y: 2.5, facing: 0, heldItemId: null, connected: true },
+      { slot: 1, x: 2.5, y: 2.5, facing: 0, heldItemId: 3, connected: true },
+    ]);
+    expect(m.items).toEqual([
+      {
+        id: 3,
+        def: "tomato",
+        state: "chopped",
+        method: null,
+        progress: 0,
+        loc: { t: "held", slot: 1 },
+      },
+    ]);
+    expect(m.stations.length).toBeGreaterThan(0);
+    expect(m.me).toMatchObject({ x: 1.5, y: 2.5, facing: 0, seq: 0, ack: 0, pending: 0 });
+    expect(m.target).toBeNull();
+    expect(m.prompt).toBeNull();
+  });
+
+  it("returns deep-frozen copies: mutation throws and leaves the runtime unchanged", () => {
+    const rt = startRuntime();
+    const m = hook().match()!;
+    expect(() => {
+      (m as { score: number }).score = 999;
+    }).toThrow(TypeError);
+    expect(() => {
+      (m.players[0] as { x: number }).x = 50;
+    }).toThrow(TypeError);
+    expect(() => {
+      (m.items[0]!.loc as { slot: number }).slot = 0;
+    }).toThrow(TypeError);
+    expect(rt.view.players.get(0)?.x).toBe(1.5);
+    expect(rt.view.items.get(3)?.loc).toEqual({ t: "held", slot: 1 });
+  });
+
+  it("me.seq grows as messages are sent", () => {
+    const rt = startRuntime();
+    const d = hook();
+    now += 50;
+    rt.onSnapshot(makeDelta(181, { players: [makePlayerSnap(0), makePlayerSnap(1)] }));
+    for (let i = 0; i < 5; i++) {
+      now += 16.667;
+      rt.frame(now);
+    }
+    expect(sent).toHaveLength(5);
+    expect(d.match()!.me.seq).toBe(5);
+    expect(d.match()!.me.pending).toBe(5);
+    expect(d.stats().inputsSent).toBe(5);
+  });
+
+  it("reads the result, the saved flag for my user and the event log", () => {
+    const rt = startRuntime();
+    const d = hook();
+    rt.onEvents([{ e: "orderNew", id: 7, recipeId: "fried-rice" }]);
+    expect(d.events()).toEqual([
+      { index: 0, event: { e: "orderNew", id: 7, recipeId: "fried-rice" } },
+    ]);
+    expect(d.events(1)).toEqual([]);
+    expect(d.saved()).toBeNull();
+    useMatchHud.getState().set({
+      saved: { matchId: TEST_MATCH_ID, personalBests: { [USER.id]: true } },
+    });
+    expect(d.saved()).toEqual({ matchId: TEST_MATCH_ID, personalBest: true });
+    expect(d.result()).toBeNull();
+  });
+});
