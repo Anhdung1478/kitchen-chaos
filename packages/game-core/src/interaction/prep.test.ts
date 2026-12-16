@@ -1,0 +1,233 @@
+import type { GameEvent } from "@kc/shared";
+import { describe, expect, it } from "vitest";
+import { checkInvariants, createItem, getItem, moveItem, stationOf } from "../items";
+import type { MatchState, Slot } from "../match";
+import { stateDigest } from "../testing/digest";
+import { useFixtureContent } from "../testing/content";
+import { ingredientInit, putOn } from "../testing/items";
+import { newMatch, placeChef } from "../testing/match";
+import { resolvePrep } from "./prep";
+
+useFixtureContent();
+
+// LEVEL_KITCHEN, slots [0, 1]. Boards 9 (1,3) and 13 (1,4); counter 10 (4,3); sink 20; extinguisher item 4.
+const BOARD = 9;
+const BOARD_2 = 13;
+const COUNTER = 10;
+const SINK = 20;
+
+/** One tick: reset every activity, then resolvePrep for each slot in order. */
+function tick(
+  state: MatchState,
+  preps: Record<number, boolean>,
+  events: GameEvent[],
+  sound = true,
+): void {
+  for (const p of state.players) p.activity = { chopping: false, washing: false, spraying: false };
+  for (const p of state.players) resolvePrep(state, p.slot, preps[p.slot] ?? false, events);
+  if (sound) expect(checkInvariants(state)).toEqual([]);
+}
+
+function run(state: MatchState, n: number, preps: Record<number, boolean>, ev: GameEvent[]): void {
+  for (let i = 0; i < n; i++) tick(state, preps, ev);
+}
+
+function activity(state: MatchState, slot: Slot) {
+  const p = state.players.find((q) => q.slot === slot);
+  if (p === undefined) throw new Error("no player");
+  return p.activity;
+}
+
+function holdExtinguisher(state: MatchState, slot: Slot): void {
+  moveItem(state, 4, { kind: "held", slot });
+}
+
+function holdPlate(state: MatchState, slot: Slot): void {
+  stationOf(state, 7).clean -= 1;
+  createItem(state, { kind: "container", def: "plate", home: 7, loc: { kind: "held", slot } });
+}
+
+function burn(state: MatchState, id: number): void {
+  stationOf(state, id).fire = { spreadTicks: 0, sprayTicks: 0 };
+}
+
+describe("resolvePrep: chopping", () => {
+  it("chops a raw carrot in 90 ticks of prep, flagging every tick", () => {
+    const s = newMatch();
+    const carrot = putOn(s, BOARD, ingredientInit("carrot"));
+    placeChef(s, 0, 2.5, 3.5, 128);
+    const ev: GameEvent[] = [];
+    for (let i = 0; i < 90; i++) {
+      tick(s, { 0: true }, ev);
+      expect(activity(s, 0).chopping).toBe(true);
+    }
+    expect(carrot.state).toBe("chopped");
+    expect(ev).toEqual([{ e: "chopDone", itemId: carrot.id }]);
+  });
+
+  it("does nothing without prep", () => {
+    const s = newMatch();
+    const carrot = putOn(s, BOARD, ingredientInit("carrot"));
+    placeChef(s, 0, 2.5, 3.5, 128);
+    const before = stateDigest(s);
+    const ev: GameEvent[] = [];
+    run(s, 30, { 0: false }, ev);
+    expect(carrot.progressTicks).toBe(0);
+    expect(activity(s, 0).chopping).toBe(false);
+    expect(stateDigest(s)).toBe(before);
+    expect(ev).toEqual([]);
+  });
+
+  it("does nothing for a chef holding a plate", () => {
+    const s = newMatch();
+    const carrot = putOn(s, BOARD, ingredientInit("carrot"));
+    placeChef(s, 0, 2.5, 3.5, 128);
+    holdPlate(s, 0);
+    const before = stateDigest(s);
+    const ev: GameEvent[] = [];
+    run(s, 30, { 0: true }, ev);
+    expect(carrot.progressTicks).toBe(0);
+    expect(activity(s, 0)).toEqual({ chopping: false, washing: false, spraying: false });
+    expect(stateDigest(s)).toBe(before);
+    expect(ev).toEqual([]);
+  });
+
+  it("does nothing for a slot that is not present", () => {
+    const s = newMatch();
+    const carrot = putOn(s, BOARD, ingredientInit("carrot"));
+    placeChef(s, 0, 2.5, 3.5, 128);
+    const p = s.players[0];
+    if (p === undefined) throw new Error("setup");
+    p.present = false;
+    run(s, 5, { 0: true }, []);
+    expect(carrot.progressTicks).toBe(0);
+  });
+
+  it("gives one board to the first slot only", () => {
+    const s = newMatch();
+    const carrot = putOn(s, BOARD, ingredientInit("carrot"));
+    placeChef(s, 0, 2.5, 3.5, 128);
+    placeChef(s, 1, 1.5, 2.5, 64);
+    const ev: GameEvent[] = [];
+    for (let i = 1; i <= 10; i++) {
+      tick(s, { 0: true, 1: true }, ev);
+      expect(carrot.progressTicks).toBe(i);
+      expect(activity(s, 0).chopping).toBe(true);
+      expect(activity(s, 1).chopping).toBe(false);
+    }
+  });
+
+  it("lets slot 1 chop when slot 0 is not pressing Space", () => {
+    const s = newMatch();
+    const carrot = putOn(s, BOARD, ingredientInit("carrot"));
+    placeChef(s, 0, 2.5, 3.5, 128);
+    placeChef(s, 1, 1.5, 2.5, 64);
+    run(s, 3, { 0: false, 1: true }, []);
+    expect(carrot.progressTicks).toBe(3);
+    expect(activity(s, 1).chopping).toBe(true);
+  });
+
+  it("chops two different boards at once", () => {
+    const s = newMatch();
+    const a = putOn(s, BOARD, ingredientInit("carrot"));
+    const b = putOn(s, BOARD_2, ingredientInit("carrot"));
+    placeChef(s, 0, 2.5, 3.5, 128);
+    placeChef(s, 1, 2.5, 4.5, 128);
+    tick(s, { 0: true, 1: true }, []);
+    expect(a.progressTicks).toBe(1);
+    expect(b.progressTicks).toBe(1);
+    expect(activity(s, 0).chopping).toBe(true);
+    expect(activity(s, 1).chopping).toBe(true);
+  });
+
+  it("does not chop a burning board", () => {
+    const s = newMatch();
+    const carrot = putOn(s, BOARD, ingredientInit("carrot"));
+    burn(s, BOARD);
+    placeChef(s, 0, 2.5, 3.5, 128);
+    run(s, 5, { 0: true }, []);
+    expect(carrot.progressTicks).toBe(0);
+    expect(activity(s, 0).chopping).toBe(false);
+  });
+});
+
+describe("resolvePrep: washing", () => {
+  function sinkSetup(): MatchState {
+    const s = newMatch();
+    stationOf(s, 7).clean = 0;
+    stationOf(s, SINK).dirtyPlates = 3;
+    return s;
+  }
+
+  it("washes at a sink with dirty dishes, one worker per tick", () => {
+    const s = sinkSetup();
+    placeChef(s, 0, 2.5, 6.5, 64);
+    placeChef(s, 1, 2.2, 6.5, 64);
+    const sink = stationOf(s, SINK);
+    tick(s, { 0: true, 1: true }, []);
+    expect(sink.workTicks).toBe(1);
+    expect(activity(s, 0).washing).toBe(true);
+    expect(activity(s, 1).washing).toBe(false);
+  });
+
+  it("flags nothing at an empty sink", () => {
+    const s = newMatch();
+    placeChef(s, 0, 2.5, 6.5, 64);
+    tick(s, { 0: true }, []);
+    expect(activity(s, 0).washing).toBe(false);
+  });
+});
+
+describe("resolvePrep: spraying", () => {
+  it("sets spraying with no fire in range and changes nothing else", () => {
+    const s = newMatch();
+    holdExtinguisher(s, 0);
+    placeChef(s, 0, 3.5, 3.5, 0);
+    const ev: GameEvent[] = [];
+    const before = stateDigest(s);
+    tick(s, { 0: true }, ev);
+    expect(activity(s, 0).spraying).toBe(true);
+    expect(ev).toEqual([]);
+    activity(s, 0).spraying = false;
+    expect(stateDigest(s)).toBe(before);
+  });
+
+  it("puts out a burning counter in 90 ticks", () => {
+    const s = newMatch();
+    holdExtinguisher(s, 0);
+    burn(s, COUNTER);
+    placeChef(s, 0, 3.5, 3.5, 0);
+    const ev: GameEvent[] = [];
+    run(s, 89, { 0: true }, ev);
+    expect(stationOf(s, COUNTER).fire?.sprayTicks).toBe(89);
+    expect(ev).toEqual([]);
+    tick(s, { 0: true }, ev);
+    expect(stationOf(s, COUNTER).fire).toBeNull();
+    expect(ev).toEqual([{ e: "fireOut", stationId: COUNTER }]);
+  });
+
+  it("lets two extinguishers on one fire add 1 per tick, both flagged", () => {
+    const s = newMatch();
+    holdExtinguisher(s, 0);
+    createItem(s, { kind: "extinguisher", def: "extinguisher", loc: { kind: "held", slot: 1 } });
+    burn(s, COUNTER);
+    placeChef(s, 0, 3.5, 3.5, 0);
+    placeChef(s, 1, 3.5, 3.5, 0);
+    // A second extinguisher breaks the one-extinguisher invariant, so the soundness check is skipped here.
+    tick(s, { 0: true, 1: true }, [], false);
+    expect(stationOf(s, COUNTER).fire?.sprayTicks).toBe(1);
+    expect(activity(s, 0).spraying).toBe(true);
+    expect(activity(s, 1).spraying).toBe(true);
+  });
+
+  it("does not spray when the item held is not an extinguisher", () => {
+    const s = newMatch();
+    burn(s, COUNTER);
+    placeChef(s, 0, 3.5, 3.5, 0);
+    holdPlate(s, 0);
+    tick(s, { 0: true }, []);
+    expect(stationOf(s, COUNTER).fire?.sprayTicks).toBe(0);
+    expect(activity(s, 0).spraying).toBe(false);
+    expect(getItem(s, 4).loc.kind).toBe("onStation");
+  });
+});
