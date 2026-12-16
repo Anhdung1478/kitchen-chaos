@@ -1,5 +1,5 @@
-// The public index (contracts §3.14): the lines of the modules finished so far. Later tasks add
-// the recipes, interaction, orders, environment and snapshot lines, and buildResult (Task 26).
+// The public index (contracts §3.14). The environment line (applyEnvSnaps, ENV_MECHANICS) is added
+// with its module (Milestone 5).
 export { createRng, type Rng } from "./rng";
 export {
   loadLevel,
