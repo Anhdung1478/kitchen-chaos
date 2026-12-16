@@ -18,8 +18,8 @@ import { createStrokeBuffer, writeStrokeText } from "./layout";
 export const TEXT_STROKE_CAPACITY = 768;
 /** Texts (a pop-up, the countdown, a gallery line) alive at once. */
 export const TEXT_ITEM_CAPACITY = 24;
-/** Strokes one text can hold. */
-export const TEXT_ITEM_STROKES = 96;
+/** Strokes one text can hold: room for a countdown word of about 19 letters with marks. */
+export const TEXT_ITEM_STROKES = 192;
 /** The dark backing is this much thicker than the stroke in front of it. */
 export const TEXT_BACKING_SCALE = 1.6;
 /** The backing sits this far behind the stroke, along the view direction. */
@@ -95,6 +95,10 @@ export interface TextPool {
   readonly count: number;
   /** Live texts. */
   readonly items: number;
+  /** Why the last addLine returned false: the pool's strokes ran out, or the slot's; "none" if it did not fail. */
+  readonly lastReject: "none" | "pool" | "slot";
+  /** Strokes a slot holds now. */
+  strokesOf(slot: number): number;
   /** Claims a text slot and returns its number, or -1 when all TEXT_ITEM_CAPACITY are in use. */
   open(): number;
   /**
@@ -178,6 +182,8 @@ export function createTextPool(kit: RendererKit): TextPool {
   const scratchScale = new Vector3();
   let structureDirty = true;
   let poseDirty = true;
+  let lastReject: "none" | "pool" | "slot" = "none";
+  let drawnSlots = -1;
 
   const flag = (attribute: InstancedBufferAttribute, count: number): void => {
     attribute.clearUpdateRanges();
@@ -203,6 +209,12 @@ export function createTextPool(kit: RendererKit): TextPool {
     get items() {
       return liveItems;
     },
+    get lastReject() {
+      return lastReject;
+    },
+    strokesOf(slot) {
+      return open[slot] === 1 ? (strokeCounts[slot] ?? 0) : 0;
+    },
     open() {
       for (let slot = 0; slot < TEXT_ITEM_CAPACITY; slot += 1) {
         if (open[slot] === 1) continue;
@@ -223,12 +235,17 @@ export function createTextPool(kit: RendererKit): TextPool {
       return -1;
     },
     addLine(slot, text, capHeight, color, x, y) {
+      lastReject = "none";
       if (open[slot] !== 1) return false;
       writeStrokeText(text, buffer);
       const have = strokeCounts[slot] ?? 0;
       let take = Math.min(buffer.count, TEXT_ITEM_STROKES - have);
-      if (liveStrokes + take > TEXT_STROKE_CAPACITY) return false;
+      if (liveStrokes + take > TEXT_STROKE_CAPACITY) {
+        lastReject = "pool";
+        return false;
+      }
       const fitsSlot = take === buffer.count && !buffer.truncated;
+      if (!fitsSlot) lastReject = "slot";
       take = Math.max(take, 0);
       const scale = capHeight / CAP_HEIGHT;
       scratchColor.setHex(color);
@@ -277,9 +294,18 @@ export function createTextPool(kit: RendererKit): TextPool {
       const turned = !lastRotation.equals(cameraRotation);
       if (!structureDirty && !poseDirty && !turned) return;
       lastRotation.copy(cameraRotation);
-      const recolor = structureDirty;
+      const wasStructureDirty = structureDirty;
       structureDirty = false;
       poseDirty = false;
+      // Which slots are drawn decides which instance holds which stroke: the colours are rewritten whenever that, or
+      // the content, changes, and not for a mere move.
+      let visible = 0;
+      for (let slot = 0; slot < TEXT_ITEM_CAPACITY; slot += 1) {
+        const pose = poses[slot];
+        if (pose !== undefined && open[slot] === 1 && pose.scale >= MIN_SCALE) visible |= 1 << slot;
+      }
+      const recolor = wasStructureDirty || visible !== drawnSlots;
+      drawnSlots = visible;
       let n = 0;
       for (let slot = 0; slot < TEXT_ITEM_CAPACITY; slot += 1) {
         const pose = poses[slot];
@@ -322,15 +348,14 @@ export function createTextPool(kit: RendererKit): TextPool {
           );
           worldMatrix.multiplyMatrices(itemMatrix, strokeMatrix);
           back.mesh.setMatrixAt(n, worldMatrix);
-          if (recolor) {
-            const tint = (slot * TEXT_ITEM_STROKES + s) * 3;
-            front.attribute.setXYZ(
-              n,
-              colors[tint] ?? 0,
-              colors[tint + 1] ?? 0,
-              colors[tint + 2] ?? 0,
-            );
-          }
+          // The colour is written with the matrix: which slots are drawn decides which instance holds which stroke.
+          const tint = (slot * TEXT_ITEM_STROKES + s) * 3;
+          front.attribute.setXYZ(
+            n,
+            colors[tint] ?? 0,
+            colors[tint + 1] ?? 0,
+            colors[tint + 2] ?? 0,
+          );
           n += 1;
         }
       }

@@ -239,3 +239,89 @@ describe("the unknown-character warning", () => {
     expect(String(warn.mock.calls[0]?.[0])).toContain("stroke font");
   });
 });
+
+describe("the character cache", () => {
+  afterEach(() => {
+    vi.resetModules();
+  });
+
+  it("is not poisoned by junk: after thousands of unknown code points a new valid letter keeps its glyph", async () => {
+    vi.resetModules();
+    const { hostConsole } = await import("../host-console");
+    vi.spyOn(hostConsole, "warn").mockImplementation(() => undefined);
+    const fresh = await import("./layout");
+    const junk = Array.from({ length: 5000 }, (_, i) => String.fromCodePoint(0x4e00 + i)).join("");
+    fresh.layoutStrokeText(junk);
+    fresh.layoutStrokeText(junk);
+    const expected = fresh.layoutStrokeText("A").strokes;
+    // Letters never seen before the junk, upper and lower case, plain and with marks.
+    const afterJunk = fresh.layoutStrokeText("a").strokes;
+    expect(afterJunk).toEqual(expected);
+    expect(fresh.layoutStrokeText("ự").unknown).toBe(0);
+    expect(fresh.layoutStrokeText("ự").strokes).toEqual(fresh.layoutStrokeText("Ự").strokes);
+    expect(fresh.layoutStrokeText("ự").strokes).not.toEqual(fresh.layoutStrokeText("?").strokes);
+    expect(fresh.layoutStrokeText("7").unknown).toBe(0);
+    vi.restoreAllMocks();
+  });
+});
+
+describe("all the Vietnamese letters, against the decomposition the test makes itself", () => {
+  // Every precomposed Vietnamese letter: Latin Extended Additional's block, the Latin-1 and Latin Extended-A ones.
+  const points: number[] = [];
+  for (let p = 0x1ea0; p <= 0x1ef9; p += 1) points.push(p);
+  for (const c of "àáâãèéêìíòóôõùúýÀÁÂÃÈÉÊÌÍÒÓÔÕÙÚÝăĂđĐĩĨũŨơƠưƯ")
+    points.push(c.codePointAt(0) ?? 0);
+  const MARK_POINTS = [0x300, 0x301, 0x302, 0x303, 0x306, 0x309, 0x31b, 0x323];
+
+  /** base letter and the set of marks, from the Unicode decomposition alone. */
+  const decompose = (character: string): { base: string; marks: number[] } => {
+    const parts = [...character.toLocaleUpperCase("vi").normalize("NFD")];
+    return {
+      base: parts[0] ?? "",
+      marks: parts
+        .slice(1)
+        .map((c) => c.codePointAt(0) ?? 0)
+        .sort((a, b) => a - b),
+    };
+  };
+
+  it("covers the block: every letter decomposes into a base and only the eight marks the font has", () => {
+    expect(points.length).toBeGreaterThanOrEqual(134);
+    for (const p of points) {
+      const { base, marks } = decompose(String.fromCodePoint(p));
+      expect(base).toMatch(/^[A-Z\u0110]$/);
+      for (const m of marks) expect(MARK_POINTS).toContain(m);
+    }
+  });
+
+  it("draws each as its base letter plus the strokes of its marks, and alike for alike decompositions", () => {
+    const byKey = new Map<string, string>();
+    for (const p of points) {
+      const character = String.fromCodePoint(p);
+      const { base, marks } = decompose(character);
+      const layout = layoutStrokeText(character);
+      expect(layout.unknown, character).toBe(0);
+      const markStrokes = marks.reduce(
+        (sum, m) => sum + (MARKS[String.fromCodePoint(m)]?.length ?? Infinity),
+        0,
+      );
+      expect(layout.strokes.length, character).toBe(
+        (GLYPHS[base]?.length ?? Infinity) + markStrokes,
+      );
+      // Lower case draws as upper case, precomposed as decomposed.
+      expect(layout.strokes, character).toEqual(
+        layoutStrokeText(character.toLocaleUpperCase("vi")).strokes,
+      );
+      expect(layout.strokes, character).toEqual(
+        layoutStrokeText(character.normalize("NFD")).strokes,
+      );
+      const key = `${base}|${marks.join(",")}`;
+      const picture = JSON.stringify(layout.strokes);
+      const seen = byKey.get(key);
+      if (seen !== undefined) expect(picture, character).toBe(seen);
+      byKey.set(key, picture);
+    }
+    // No two different decompositions draw the same picture.
+    expect(new Set(byKey.values()).size).toBe(byKey.size);
+  });
+});

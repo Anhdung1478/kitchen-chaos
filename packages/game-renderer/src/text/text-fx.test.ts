@@ -425,15 +425,17 @@ describe("capacity", () => {
   it("never throws when full: a text that does not fit is dropped, with one development warning", () => {
     const warn = vi.spyOn(hostConsole, "warn").mockImplementation(() => undefined);
     const { fx, front, run } = setup();
-    // 16 digits of zeros are more strokes than a text may hold.
-    fx.scorePopup(at, 1e15);
-    fx.scorePopup(at, 1e15);
+    // 16 digits of zeros are about 130 strokes a pop-up: the pool of 768 holds fewer than eight of them.
+    for (let i = 0; i < POPUP.capacity; i += 1) fx.scorePopup(at, 1e15);
+    run(DT);
+    expect(fx.count.popups).toBeLessThan(POPUP.capacity);
+    expect(front.count).toBeLessThanOrEqual(TEXT_STROKE_CAPACITY);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(String(warn.mock.calls[0]?.[0])).toContain("full");
+    fx.clear();
     fx.scorePopup(at, 5);
     run(DT);
     expect(front.count).toBe(strokeCount("+5"));
-    expect(fx.count.popups).toBe(1);
-    expect(warn).toHaveBeenCalledTimes(1);
-    expect(String(warn.mock.calls[0]?.[0])).toContain("full");
   });
 
   it("counts every character the font lacks and warns once", () => {
@@ -447,7 +449,7 @@ describe("capacity", () => {
     expect(warn.mock.calls.length).toBeLessThanOrEqual(1);
   });
 
-  it("holds the pool to its limits: no more than 24 texts, 96 strokes each, 768 strokes in all", () => {
+  it("holds the pool to its limits: no more than 24 texts, 192 strokes each, 768 strokes in all", () => {
     const kit = createRendererKit();
     const pool = createTextPool(kit);
     const slots: number[] = [];
@@ -455,7 +457,7 @@ describe("capacity", () => {
     expect(slots.filter((s) => s >= 0)).toHaveLength(TEXT_ITEM_CAPACITY);
     expect(slots[TEXT_ITEM_CAPACITY]).toBe(-1);
     // A slot keeps its first TEXT_ITEM_STROKES strokes when the text is longer, and says so.
-    const word = "W".repeat(30);
+    const word = "W".repeat(60);
     expect(pool.addLine(slots[0] ?? 0, word, 0.3, 0xffffff, 0, 0)).toBe(false);
     expect(pool.count).toBeLessThanOrEqual(TEXT_ITEM_STROKES);
     expect(pool.count).toBeGreaterThan(0);
@@ -511,3 +513,142 @@ describe("the shaders", () => {
 
 // Keeps the type import used by the helper signatures above.
 export type { TextFx, RendererKit };
+
+describe("fix round 1", () => {
+  const srgb = (hex: number): number[] =>
+    [16, 8, 0].map((shift) => {
+      const c = ((hex >> shift) & 0xff) / 255;
+      return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    });
+
+  it("exports the capacities", () => {
+    expect(TEXT_ITEM_STROKES).toBe(192);
+    expect(TEXT_ITEM_CAPACITY).toBe(24);
+    expect(TEXT_STROKE_CAPACITY).toBe(768);
+  });
+
+  it("colours a pop-up that starts at dt 0 and only becomes visible on a later frame", () => {
+    const { kit, fx, camera, front } = setup();
+    fx.scorePopup(at, 32);
+    kit.update(0, camera); // age 0: scale 0, nothing visible
+    expect(front.count).toBe(0);
+    kit.update(DT, camera);
+    expect(front.count).toBe(strokeCount("+32"));
+    const a = colours(front);
+    const want = srgb(SLOT_COLOR_HEX.sun);
+    for (let i = 0; i < front.count; i += 1) {
+      expect(a.getX(i)).toBeCloseTo(want[0] ?? 0, 4);
+      expect(a.getY(i)).toBeCloseTo(want[1] ?? 0, 4);
+      expect(a.getZ(i)).toBeCloseTo(want[2] ?? 0, 4);
+    }
+  });
+
+  it("recolours when a text between two others appears, so every stroke keeps its own colour", () => {
+    const kit = createRendererKit();
+    const pool = createTextPool(kit);
+    const q = new Quaternion();
+    const first = pool.open();
+    const middle = pool.open();
+    const last = pool.open();
+    pool.addLine(first, "I", 0.3, 0xff0000, 0, 0);
+    pool.addLine(middle, "I", 0.3, 0x00ff00, 0, 0);
+    pool.addLine(last, "I", 0.3, 0x0000ff, 0, 0);
+    pool.setPose(middle, 0, 0, 0, 0, 0);
+    pool.update(q);
+    const perText = layoutStrokeText("I").strokes.length;
+    expect(pool.front.count).toBe(perText * 2);
+    pool.setPose(middle, 0, 0, 0, 1, 0);
+    pool.update(q);
+    const a = pool.front.geometry.getAttribute("aColor") as InstancedBufferAttribute;
+    expect(pool.front.count).toBe(perText * 3);
+    expect(a.getY(perText)).toBeGreaterThan(0.5); // the middle text is green
+    expect(a.getX(perText)).toBe(0);
+    expect(a.getZ(perText * 2)).toBeGreaterThan(0.5); // the last is blue
+    expect(a.getX(perText * 2)).toBe(0);
+    kit.dispose();
+  });
+
+  it("keeps a countdown word of 100 to 192 strokes whole", () => {
+    const { fx, front, run } = setup();
+    let word = "SẴN SÀNG";
+    while (strokeCount(word) <= 100) word += " SẴN";
+    expect(strokeCount(word)).toBeGreaterThan(96);
+    expect(strokeCount(word)).toBeLessThanOrEqual(TEXT_ITEM_STROKES);
+    fx.countdown(0, { word });
+    run(0.5);
+    expect(front.count).toBe(strokeCount(word));
+  });
+
+  it("names the capacity that was hit in the warning", () => {
+    const hit = (act: (fx: TextFx) => void): string => {
+      const warn = vi.spyOn(hostConsole, "warn").mockImplementation(() => undefined);
+      const { fx, run } = setup();
+      act(fx);
+      run(DT);
+      expect(warn).toHaveBeenCalledTimes(1);
+      const message = String(warn.mock.calls[0]?.[0]);
+      warn.mockRestore();
+      return message;
+    };
+    expect(
+      hit((fx) => {
+        for (let i = 0; i < POPUP.capacity; i += 1) fx.scorePopup(at, 1e15);
+      }),
+    ).toContain(`pool of ${TEXT_STROKE_CAPACITY} strokes`);
+    expect(hit((fx) => fx.countdown(0, { word: "W".repeat(60) }))).toContain(
+      `more than ${TEXT_ITEM_STROKES} strokes`,
+    );
+  });
+
+  it("shows a countdown word that is too long cut after its last whole glyph, not nothing", () => {
+    vi.spyOn(hostConsole, "warn").mockImplementation(() => undefined);
+    const { fx, front, run } = setup();
+    fx.countdown(0, { word: "W".repeat(60) });
+    run(0.5);
+    expect(front.count).toBeGreaterThan(0);
+    expect(front.count).toBeLessThanOrEqual(TEXT_ITEM_STROKES);
+  });
+
+  it("keeps state finite when dt is NaN or Infinity", () => {
+    const { kit, fx, camera, front, run } = setup();
+    fx.scorePopup(at, 32);
+    fx.countdown(3);
+    run(0.1);
+    kit.update(Number.NaN, camera);
+    kit.update(Number.POSITIVE_INFINITY, camera);
+    fx.scorePopup(at, 5);
+    kit.update(DT, camera);
+    const m = front.instanceMatrix.array;
+    for (let i = 0; i < front.count * 16; i += 1) expect(Number.isFinite(m[i])).toBe(true);
+    expect(fx.count.popups).toBeGreaterThan(0);
+  });
+
+  it("keeps the caps round: the shader maths puts each end exactly thickness/2 past the stroke", () => {
+    const { kit, fx, camera, front, run } = setup();
+    fx.countdown(0, { word: "L" });
+    run(0.5);
+    // The maths of TEXT_VERTEX, in JS.
+    expect(TEXT_VERTEX).toContain("straight + (position.y - straight) * (thickness / stroke)");
+    const m = front.instanceMatrix.array;
+    const geometry = front.geometry.getAttribute("position");
+    for (let index = 0; index < front.count; index += 1) {
+      const o = index * 16;
+      const thickness = Math.hypot(m[o] ?? 0, m[o + 1] ?? 0, m[o + 2] ?? 0);
+      const stroke = Math.hypot(m[o + 4] ?? 0, m[o + 5] ?? 0, m[o + 6] ?? 0);
+      let top = -Infinity;
+      let bottom = Infinity;
+      for (let v = 0; v < geometry.count; v += 1) {
+        const y = geometry.getY(v);
+        const straight = Math.min(Math.max(y, -0.5), 0.5);
+        const shaped = straight + (y - straight) * (thickness / stroke);
+        top = Math.max(top, shaped * stroke);
+        bottom = Math.min(bottom, shaped * stroke);
+      }
+      expect(top).toBeCloseTo(stroke / 2 + thickness / 2, 6);
+      expect(bottom).toBeCloseTo(-(stroke / 2 + thickness / 2), 6);
+    }
+    kit.dispose();
+    void fx;
+    void camera;
+  });
+});

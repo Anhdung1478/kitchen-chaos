@@ -87,11 +87,15 @@ const NEWLINE: CharClass = { kind: KIND_NEWLINE, base: 0, mask: 0 };
 
 /**
  * Both caches are filled the first time a character is seen and only read afterwards: that is what keeps laying out
- * text free of allocation (no normalising, upper-casing or array building per character once warmed up). The bound
- * makes a stream of unique junk characters cost one lookup each instead of memory.
+ * text free of allocation (no normalising, upper-casing or array building per character once warmed up). Only
+ * recognised characters are kept, and only up to the bound; anything else is classified again each time, so a stream
+ * of unique junk characters can never make a later valid letter draw as "?".
  */
 const CACHE_LIMIT = 2048;
+/** Unknown characters are remembered too (a stray "@" every frame must not allocate), in a small set of their own. */
+const UNKNOWN_LIMIT = 256;
 const classes = new Map<number, CharClass>();
+const unknowns = new Set<number>();
 const runs = new Map<number, Float64Array>();
 
 function addStrokes(out: number[], strokes: readonly Stroke[], dy: number): void {
@@ -146,9 +150,13 @@ function classify(codePoint: number): CharClass {
 function classOf(codePoint: number): CharClass {
   const cached = classes.get(codePoint);
   if (cached !== undefined) return cached;
-  if (classes.size >= CACHE_LIMIT) return UNKNOWN;
+  if (unknowns.has(codePoint)) return UNKNOWN;
   const made = classify(codePoint);
-  classes.set(codePoint, made);
+  if (made === UNKNOWN) {
+    if (unknowns.size < UNKNOWN_LIMIT) unknowns.add(codePoint);
+  } else if (classes.size < CACHE_LIMIT) {
+    classes.set(codePoint, made);
+  }
   return made;
 }
 

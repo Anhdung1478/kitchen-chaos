@@ -5,7 +5,12 @@ import { PALETTE, SLOT_COLOR_HEX } from "../style/palette";
 import type { Vec3Like } from "../types";
 import { CAP_HEIGHT } from "./glyphs";
 import { createStrokeBuffer, writeStrokeText } from "./layout";
-import { createTextPool, TEXT_STROKE_CAPACITY } from "./text-pool";
+import {
+  createTextPool,
+  TEXT_ITEM_CAPACITY,
+  TEXT_ITEM_STROKES,
+  TEXT_STROKE_CAPACITY,
+} from "./text-pool";
 
 /** Score pop-ups: sizes in world units, times in seconds. Shared by the code and its tests. */
 export const POPUP = {
@@ -128,7 +133,7 @@ export function createTextFx(kit: RendererKit): TextFx {
   root.add(pool.back, pool.front);
   // Until the first update with a camera, text faces +z: the direction a camera at identity looks from.
   const rotation = new Quaternion();
-  const measure = createStrokeBuffer(96);
+  const measure = createStrokeBuffer(TEXT_ITEM_STROKES);
 
   const popSlot = new Int8Array(POPUP.capacity).fill(-1);
   const popStart = new Float64Array(POPUP.capacity);
@@ -149,11 +154,26 @@ export function createTextFx(kit: RendererKit): TextFx {
   let countY = 0;
   let countZ = 0;
 
+  // The animation clock. A NaN or infinite dt makes the kit's time so: the last finite time is kept instead.
+  let lastTime = 0;
+  const clock = (): number => {
+    const time = kit.time.value;
+    if (Number.isFinite(time)) lastTime = time;
+    return lastTime;
+  };
+
   let warned = false;
-  const warnFull = (): void => {
+  /** Says which of the three limits was hit; one warning per fx. */
+  const warnFull = (slot: number): void => {
     if (warned) return;
     warned = true;
-    warnInDevelopment(`text is full (${TEXT_STROKE_CAPACITY} strokes): a text was dropped`);
+    const which =
+      slot < 0
+        ? `all ${TEXT_ITEM_CAPACITY} text slots are in use`
+        : pool.lastReject === "slot"
+          ? `a text has more than ${TEXT_ITEM_STROKES} strokes`
+          : `the pool of ${TEXT_STROKE_CAPACITY} strokes is full`;
+    warnInDevelopment(`text is full (${which}): a text was dropped`);
   };
 
   const endPopup = (index: number): void => {
@@ -170,7 +190,7 @@ export function createTextFx(kit: RendererKit): TextFx {
   const release = kit.own({
     update(_dt: number, camera: Camera | null) {
       if (camera !== null) camera.getWorldQuaternion(rotation);
-      const now = kit.time.value;
+      const now = clock();
       right.set(1, 0, 0).applyQuaternion(rotation);
       up.set(0, 1, 0).applyQuaternion(rotation);
       for (let i = 0; i < POPUP.capacity; i += 1) {
@@ -228,7 +248,7 @@ export function createTextFx(kit: RendererKit): TextFx {
     capacity: { strokes: TEXT_STROKE_CAPACITY, popups: POPUP.capacity },
     drawCalls: 2,
     scorePopup(at, amount, options) {
-      const now = kit.time.value;
+      const now = clock();
       let index = popSlot.indexOf(-1);
       if (index < 0) {
         // Full: the oldest gives way (the first of equals).
@@ -271,8 +291,8 @@ export function createTextFx(kit: RendererKit): TextFx {
             -POPUP.comboOffset,
           ));
       if (!fits) {
+        warnFull(slot);
         if (slot >= 0) pool.release(slot);
-        warnFull();
         return;
       }
       const stack = stackOffset(earlier);
@@ -298,13 +318,18 @@ export function createTextFx(kit: RendererKit): TextFx {
       );
       const slot = pool.open();
       const color = word ? SLOT_COLOR_HEX.sun : PALETTE.white;
-      if (slot < 0 || !pool.addLine(slot, text, cap, color, 0, 0)) {
-        if (slot >= 0) pool.release(slot);
-        warnFull();
-        return;
+      const whole = slot >= 0 && pool.addLine(slot, text, cap, color, 0, 0);
+      // A word over the slot's strokes is shown cut after its last whole glyph, with a warning; nothing at all is shown
+      // only when the pool itself has no room.
+      if (!whole) {
+        warnFull(slot);
+        if (slot < 0 || pool.strokesOf(slot) === 0) {
+          if (slot >= 0) pool.release(slot);
+          return;
+        }
       }
       countSlot = slot;
-      countStart = kit.time.value;
+      countStart = clock();
       countWord = word;
       countX = options?.at?.x ?? 0;
       countY = options?.at?.y ?? COUNTDOWN.defaultHeight;
