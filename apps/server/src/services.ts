@@ -6,6 +6,7 @@ import type { ServerDeps } from "./deps";
 import { MatchResultService } from "./persistence/matchResultService";
 import { HistoryService } from "./profile/historyService";
 import { ProfileService } from "./profile/profileService";
+import { RoomManager } from "./rooms/RoomManager";
 
 /** The server's services. Later tasks add fields. */
 export interface Services {
@@ -28,6 +29,8 @@ export interface Services {
   profiles: ProfileService;
   /** The signed-in user's own finished matches, cursor-paged. */
   history: HistoryService;
+  /** The live rooms and every room timer; `Realtime.close()` calls `closeAll()`. */
+  rooms: RoomManager;
 }
 
 export function createServices(deps: ServerDeps): Services {
@@ -51,6 +54,12 @@ export function createServices(deps: ServerDeps): Services {
     }),
     profiles: new ProfileService({ prisma: deps.prisma, catalog: deps.catalog }),
     history: new HistoryService({ prisma: deps.prisma }),
+    rooms: new RoomManager({
+      clock: deps.clock,
+      random: deps.random,
+      catalog: deps.catalog,
+      logger: deps.logger,
+    }),
   };
 }
 

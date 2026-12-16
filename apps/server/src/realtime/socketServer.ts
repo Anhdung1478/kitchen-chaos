@@ -11,6 +11,13 @@ import type { Services } from "../services";
 import type { TimerHandle } from "../time/clock";
 import { ConnectionRegistry } from "./connections";
 import { RevokedSessions } from "./revokedSessions";
+import {
+  createRoomBroadcaster,
+  createRoomConnectionHooks,
+  noMatchLauncher,
+  registerRoomHandlers,
+  type MatchLauncher,
+} from "./roomHandlers";
 import { createHandshakeMiddleware, HANDSHAKE_ERRORS } from "./socketAuth";
 import { SocketGuard } from "./socketGuard";
 import type { KcServer, KcSocket } from "./types";
@@ -65,8 +72,8 @@ function errorClass(error: unknown): string {
 
 /**
  * The Socket.IO layer (network-protocol.md §2): handshake authentication, one live socket per user,
- * a session re-check every `LIMITS.socketSessionRecheckMs`, and per-socket limits. It registers no
- * room or match events: later tasks add theirs for each authenticated `KcSocket`, using
+ * a session re-check every `LIMITS.socketSessionRecheckMs`, and per-socket limits. It registers the
+ * `room:*` requests (`registerRoomHandlers`); the match events are added by a later task, using
  * `connections` and `guard`. Every incoming event first passes the per-socket middleware installed
  * here, which drops any name that is not a client event (see `dropUnknownEvents`).
  */
@@ -74,7 +81,8 @@ export function createRealtime(
   io: KcServer,
   deps: ServerDeps,
   services: Services,
-  hooks: ConnectionHooks = defaultConnectionHooks,
+  hooks: ConnectionHooks = createRoomConnectionHooks(services.rooms),
+  launcher: MatchLauncher = noMatchLauncher,
 ): Realtime {
   const { clock, logger } = deps;
   const connections = new ConnectionRegistry();
@@ -96,6 +104,7 @@ export function createRealtime(
   /** The re-check interval of every live socket; a socket is here exactly while it is live. */
   const rechecks = new Map<KcSocket, TimerHandle>();
   let closed = false;
+  services.rooms.addListener(createRoomBroadcaster(io, connections));
 
   /** Sends the event, then disconnects the socket even if the send failed; never throws. */
   function endSocket(socket: KcSocket, event: SessionEndEvent): void {
@@ -233,6 +242,13 @@ export function createRealtime(
       onDisconnect(socket);
     });
     socket.use(dropUnknownEvents(socket));
+    registerRoomHandlers(socket, {
+      rooms: services.rooms,
+      profiles: services.profiles,
+      guard,
+      logger,
+      launcher,
+    });
     startRecheck(socket);
     // The older socket's own disconnect runs inside this call and is stale: it is unregistered
     // already, so `unregister` returns false for it.
@@ -269,6 +285,8 @@ export function createRealtime(
           logger.error("closing a socket failed", { errorClass: errorClass(error) });
         }
       }
+      // After the sockets are gone: stops every room timer and silences the room listeners.
+      services.rooms.closeAll();
     },
   };
 }
