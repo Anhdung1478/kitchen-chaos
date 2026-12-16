@@ -187,6 +187,7 @@ export const en = {
     time: "Time",
     orders: "Orders",
     noOrders: "Orders are on the way…",
+    moreOrders: "{n} more orders",
     connection: {
       good: "Online",
       lagging: "Laggy",

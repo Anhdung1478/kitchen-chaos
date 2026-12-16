@@ -3,6 +3,7 @@ import type { OrderView } from "../../game/entityView";
 import { useT } from "../../i18n/useT";
 import { latestFrame, subscribeFrame } from "../../scene/frameBus";
 import { useMatchHud } from "../../state/matchHud";
+import { visibleOrderCount, type Viewport } from "../../ui/hudLayout";
 import { OrderCard, setOrderBar } from "../../ui/OrderCard";
 import styles from "./Hud.module.css";
 import { buildOrderCardData } from "./orderCardData";
@@ -28,7 +29,7 @@ interface Leaving {
  * out stays for ORDER_LEAVE_MS (removed by our own timer, never `animationend`, which does not fire
  * under reduced motion).
  */
-export function OrderQueue({ marks }: { marks: OrderMarks }) {
+export function OrderQueue({ marks, viewport }: { marks: OrderMarks; viewport?: Viewport }) {
   const t = useT();
   const orders = useMatchHud((s) => s.orders);
   const [leaving, setLeaving] = useState<readonly Leaving[]>([]);
@@ -113,6 +114,10 @@ export function OrderQueue({ marks }: { marks: OrderMarks }) {
     return list;
   }, [orders, leaving]);
 
+  // Cards that would run under the cluster are cut, newest first: the oldest order is the most urgent.
+  const count = viewport ? visibleOrderCount(shown.length, viewport) : shown.length;
+  const cut = shown.length - count;
+
   return (
     <div
       className={styles.orders}
@@ -121,7 +126,7 @@ export function OrderQueue({ marks }: { marks: OrderMarks }) {
       aria-label={t("hud.orders")}
     >
       {shown.length === 0 ? <p className={styles.noOrders}>{t("hud.noOrders")}</p> : null}
-      {shown.map(({ order, ghost }) => (
+      {shown.slice(0, count).map(({ order, ghost }) => (
         <div key={order.id} role="listitem" className={styles.orderSlot}>
           <OrderCard
             order={buildOrderCardData(t, order)}
@@ -138,6 +143,16 @@ export function OrderQueue({ marks }: { marks: OrderMarks }) {
           />
         </div>
       ))}
+      {cut > 0 ? (
+        <span
+          className={styles.more}
+          data-testid="hud-orders-more"
+          role="listitem"
+          aria-label={t("hud.moreOrders", { n: cut })}
+        >
+          +{cut}
+        </span>
+      ) : null}
     </div>
   );
 }

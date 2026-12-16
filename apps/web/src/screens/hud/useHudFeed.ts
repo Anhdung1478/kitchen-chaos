@@ -11,6 +11,7 @@ import type { OrderMark, OrderMarks } from "./OrderQueue";
 export const WARNING_GAP_MS = 5000;
 const MARK_MS = 2000;
 const POP_MS = 600;
+const DROP_SYNC_MS = 1000;
 const THROTTLED: ReadonlySet<MessageKey> = new Set(["hud.fire", "hud.burnWarning"]);
 
 export interface HudFeed {
@@ -35,6 +36,10 @@ export function useHudFeed(runtime: MatchRuntime | null): HudFeed {
   const [pop, setPop] = useState<number | null>(null);
 
   useEffect(() => {
+    // A new runtime (restart, rejoin) starts with a clean feed.
+    setMarks(new Map());
+    setFlash(0);
+    setPop(null);
     if (!runtime) return;
     const timers = new Set<ReturnType<typeof setTimeout>>();
     const later = (ms: number, fn: () => void) => {
@@ -49,6 +54,17 @@ export function useHudFeed(runtime: MatchRuntime | null): HudFeed {
     // The combo before each batch comes from the events themselves, not the store: the snapshot that
     // carries the new combo may already have been applied when the events arrive.
     let combo = useMatchHud.getState().combo;
+    // A snapshot can show a combo no event told us about (a missed message): follow a rise at once,
+    // and a drop when no event explained it within a moment.
+    const offStore = useMatchHud.subscribe((state, prev) => {
+      if (state.combo === prev.combo) return;
+      if (state.combo > combo) combo = state.combo;
+      else if (state.combo < combo) {
+        later(DROP_SYNC_MS, () => {
+          combo = useMatchHud.getState().combo;
+        });
+      }
+    });
     let popTimer: ReturnType<typeof setTimeout> | null = null;
 
     const off = runtime.subscribe({
@@ -88,6 +104,7 @@ export function useHudFeed(runtime: MatchRuntime | null): HudFeed {
     });
     return () => {
       off();
+      offStore();
       for (const timer of timers) clearTimeout(timer);
       timers.clear();
     };

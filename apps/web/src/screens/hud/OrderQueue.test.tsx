@@ -115,4 +115,20 @@ describe("OrderQueue", () => {
     unmount();
     expect(vi.getTimerCount()).toBe(0);
   });
+
+  it("cuts the newest cards that would run under the cluster and counts them", () => {
+    useMatchHud.getState().set({ orders: [1, 2, 3, 4, 5, 6].map((id) => order(id)) });
+    render(<OrderQueue marks={NONE} viewport={{ width: 640, height: 360 }} />);
+    const ids = screen.getAllByTestId(/^hud-order-/).map((c) => c.dataset.orderId);
+    expect(ids).toEqual(["1", "2", "3"]);
+    expect(screen.getByTestId("hud-orders-more")).toHaveTextContent("+3");
+    expect(screen.getByLabelText("3 more orders")).toBeInTheDocument();
+  });
+
+  it("shows no chip when every card fits", () => {
+    useMatchHud.getState().set({ orders: [1, 2, 3].map((id) => order(id)) });
+    render(<OrderQueue marks={NONE} viewport={{ width: 1280, height: 720 }} />);
+    expect(screen.getAllByTestId(/^hud-order-/)).toHaveLength(3);
+    expect(screen.queryByTestId("hud-orders-more")).toBeNull();
+  });
 });

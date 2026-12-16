@@ -5,7 +5,7 @@ import styles from "./Hud.module.css";
 
 /**
  * The team score and, from ×2, the combo chip. `pop` is the combo an order just raised it to (from
- * the events); the chip plays its pop animation again for every new value.
+ * the events); the chip carries the pop class while `pop` is set.
  */
 export function ScoreBox({ pop }: { pop: number | null }) {
   const t = useT();
@@ -21,7 +21,6 @@ export function ScoreBox({ pop }: { pop: number | null }) {
       </div>
       {combo >= 2 ? (
         <span
-          key={pop === combo ? `pop-${combo}` : "still"}
           className={pop === combo ? styles.pop : undefined}
           data-testid="hud-combo"
           data-combo={combo}

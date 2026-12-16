@@ -6,6 +6,7 @@ import type { GameEvent } from "../../net/protocol";
 import { useLanguage } from "../../i18n/language";
 import { makeTestRuntime, type TestRuntime } from "../../scene/testing/testRuntime";
 import { useMatchHud } from "../../state/matchHud";
+import { HUD_CLUSTER, hudLayoutFor } from "../../ui/hudLayout";
 import { useToasts } from "../../state/toasts";
 import { Hud } from "./Hud";
 import { CONTROLS_HINT_MS } from "./ControlsHint";
@@ -100,5 +101,65 @@ describe("Hud", () => {
     expect(hint.textContent).toMatch(/E/);
     act(() => vi.advanceTimersByTime(CONTROLS_HINT_MS + 1000));
     expect(screen.queryByTestId("hud-controls")).toBeNull();
+  });
+
+  it("marks a served order's card and pops the combo", () => {
+    vi.useFakeTimers();
+    useMatchHud.getState().set({
+      phase: "playing",
+      combo: 1,
+      orders: [{ id: 2, recipeId: "fried-rice", duration: 80, expiresAtTick: 9000 }],
+    });
+    render(<Hud />);
+    emit({ e: "orderServed", id: 2, slot: 0, base: 20, tip: 0, combo: 2, total: 20 });
+    act(() => useMatchHud.getState().set({ combo: 2, score: 20, orders: [] }));
+    expect(screen.getByTestId("hud-order-2")).toHaveAttribute("data-status", "served");
+    expect(screen.getByTestId("hud-combo")).toHaveAttribute("data-pop", "true");
+    act(() => vi.advanceTimersByTime(700));
+    expect(screen.queryByTestId("hud-order-2")).toBeNull();
+    expect(screen.getByTestId("hud-combo")).not.toHaveAttribute("data-pop");
+  });
+
+  it("loses the combo even when the snapshot raised it without an event", () => {
+    useMatchHud.getState().set({ phase: "playing", combo: 1 });
+    render(<Hud />);
+    act(() => useMatchHud.getState().set({ combo: 3 }));
+    emit({ e: "orderExpired", id: 1, penalty: 5 });
+    expect(useToasts.getState().items.map((i) => i.text)).toContain("Combo lost");
+  });
+
+  it("starts clean when the runtime changes", () => {
+    vi.useFakeTimers();
+    render(<Hud />);
+    emit({ e: "orderExpired", id: 1, penalty: 5 });
+    expect(screen.getByTestId("hud-flash")).toBeInTheDocument();
+    const next = makeTestRuntime();
+    act(() => useRuntimeHolder.setState({ runtime: next.runtime }));
+    expect(screen.queryByTestId("hud-flash")).toBeNull();
+    next.dispose();
+  });
+
+  it("hands the layout to the CSS as variables, the same numbers the camera fit uses", () => {
+    render(<Hud />);
+    const root = screen.getByTestId("hud");
+    const layout = hudLayoutFor({ width: window.innerWidth, height: window.innerHeight });
+    expect(root.dataset.size).toBe(layout.size);
+    expect(root.style.getPropertyValue("--hud-scale")).toBe(String(layout.scale));
+    expect(root.style.getPropertyValue("--hud-top")).toBe(`${layout.top}px`);
+    expect(root.style.getPropertyValue("--hud-cluster-h")).toBe(`${HUD_CLUSTER.height}px`);
+  });
+
+  it("switches to the small layout when the window shrinks", () => {
+    const { innerWidth, innerHeight } = window;
+    render(<Hud />);
+    act(() => {
+      Object.assign(window, { innerWidth: 640, innerHeight: 360 });
+      window.dispatchEvent(new Event("resize"));
+    });
+    expect(screen.getByTestId("hud").dataset.size).toBe("small");
+    act(() => {
+      Object.assign(window, { innerWidth, innerHeight });
+      window.dispatchEvent(new Event("resize"));
+    });
   });
 });

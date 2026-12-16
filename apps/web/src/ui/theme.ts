@@ -39,7 +39,11 @@ export const MAP_COLORS: Readonly<Record<string, string>> = {
 
 export const MOTION_MS = { instant: 80, fast: 140, base: 220, slow: 360, pop: 480 } as const;
 
-export const HUD_SAFE_AREA = { top: 148, bottom: 24, side: 24 } as const;
+/**
+ * The normal-size HUD's margins (the band at the top is the order cards' bottom edge; see
+ * hudLayout.ts, which also has the small-window values). tokens.css mirrors these.
+ */
+export const HUD_SAFE_AREA = { top: 152, bottom: 24, side: 24 } as const;
 
 /** The colour of a player slot (0..3). */
 export function slotColor(slot: number): string {

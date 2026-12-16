@@ -8,8 +8,8 @@ export const FLASH_MS = 600;
 export function HudFlash({ trigger }: { trigger: number }) {
   const [shown, setShown] = useState(0);
   useEffect(() => {
-    if (trigger === 0) return;
     setShown(trigger);
+    if (trigger === 0) return;
     const timer = setTimeout(() => setShown(0), FLASH_MS);
     return () => clearTimeout(timer);
   }, [trigger]);

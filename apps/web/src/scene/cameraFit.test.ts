@@ -4,6 +4,7 @@ import { fitGameCamera, yawFromGridDirection } from "@kc/game-renderer";
 import { Box3, OrthographicCamera, Vector3 } from "three";
 import { describe, expect, it } from "vitest";
 import { hudFitOptions, levelBox } from "./cameraFit";
+import { hudLayoutFor } from "../ui/hudLayout";
 import { facingToRotationY } from "./coords";
 
 const starter = loadLevel(getLevel("starter-kitchen"), 2);
@@ -29,15 +30,24 @@ describe("levelBox", () => {
 });
 
 describe("hudFitOptions", () => {
-  it("turns the HUD safe area into viewport fractions", () => {
+  it("turns the HUD layout for the window size into viewport fractions", () => {
     expect(hudFitOptions({ width: 1280, height: 720 })).toEqual({
-      hudTop: 148 / 720,
+      hudTop: 152 / 720,
       hudBottom: 24 / 720,
+    });
+    expect(hudFitOptions({ width: 640, height: 360 })).toEqual({
+      hudTop: 94 / 360,
+      hudBottom: 12 / 360,
     });
   });
 
-  it("frames the whole kitchen below the 148 px HUD band at 1280×720", () => {
-    const viewport = { width: 1280, height: 720 };
+  it.each([
+    [640, 360],
+    [1280, 720],
+    [1920, 1080],
+  ])("frames the whole kitchen inside the HUD bands at %i�%i", (width, height) => {
+    const viewport = { width, height };
+    const layout = hudLayoutFor(viewport);
     const camera = new OrthographicCamera();
     const box = levelBox(starter);
     fitGameCamera(camera, box, viewport, hudFitOptions(viewport));
@@ -50,8 +60,8 @@ describe("hudFitOptions", () => {
           const py = ((1 - p.y) / 2) * viewport.height;
           expect(px, `x of (${x}, ${y}, ${z})`).toBeGreaterThanOrEqual(0);
           expect(px, `x of (${x}, ${y}, ${z})`).toBeLessThanOrEqual(viewport.width);
-          expect(py, `y of (${x}, ${y}, ${z})`).toBeGreaterThanOrEqual(148);
-          expect(py, `y of (${x}, ${y}, ${z})`).toBeLessThanOrEqual(viewport.height - 24);
+          expect(py, `y of (${x}, ${y}, ${z})`).toBeGreaterThanOrEqual(layout.band - 0.5);
+          expect(py, `y of (${x}, ${y}, ${z})`).toBeLessThanOrEqual(height - layout.bottom + 0.5);
         }
       }
     }

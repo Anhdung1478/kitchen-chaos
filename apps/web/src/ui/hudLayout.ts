@@ -1,0 +1,73 @@
+// The one place that says how much of the window the match HUD occupies. The Hud sets these numbers
+// as CSS variables on its root and the camera fit keeps the same band clear, so the two cannot
+// drift apart. The sizes of the pieces (card, cluster) are checked against the CSS by a test.
+
+/** The order card's own size (OrderCard.module.css `.card`). */
+export const HUD_CARD = { width: 168, height: 136 } as const;
+/** The top-right cluster (timer, connection, gear, score, combo). */
+export const HUD_CLUSTER = { width: 304, height: 104 } as const;
+/** Space between order cards (before scaling), and the room a "+N" chip takes. */
+const CARD_GAP = 8;
+const MORE_CHIP = 52;
+/** Space between the queue and the cluster. */
+const QUEUE_GAP = 12;
+/** Space kept between the HUD's lowest edge and the camera's frame. */
+const BAND_GAP = 4;
+
+/** Windows this narrow or this short get the small layout (the same test for the CSS and the fit). */
+export const SMALL_MAX_WIDTH = 900;
+export const SMALL_MAX_HEIGHT = 480;
+
+export interface Viewport {
+  width: number;
+  height: number;
+}
+
+export interface HudLayout {
+  size: "normal" | "small";
+  /** Zoom of the cards and the cluster. */
+  scale: number;
+  /** Distance from the window's top edge to the cards and the cluster. */
+  top: number;
+  side: number;
+  bottom: number;
+  /** The height at the top the camera keeps clear: it reaches just below the lowest HUD piece. */
+  band: number;
+}
+
+function layout(size: HudLayout["size"], scale: number, top: number, side: number, bottom: number) {
+  const tallest = Math.max(HUD_CARD.height, HUD_CLUSTER.height) * scale;
+  return { size, scale, top, side, bottom, band: Math.ceil(top + tallest + BAND_GAP) };
+}
+
+const NORMAL: HudLayout = layout("normal", 1, 12, 24, 24);
+const SMALL: HudLayout = layout("small", 0.6, 8, 12, 12);
+
+export function isSmallViewport(v: Viewport): boolean {
+  return v.width <= SMALL_MAX_WIDTH || v.height <= SMALL_MAX_HEIGHT;
+}
+
+export function hudLayoutFor(v: Viewport): HudLayout {
+  return isSmallViewport(v) ? SMALL : NORMAL;
+}
+
+/** The share of the window's height the camera may use. */
+export function usableShare(v: Viewport): number {
+  const l = hudLayoutFor(v);
+  return v.height > 0 ? (v.height - l.band - l.bottom) / v.height : 0;
+}
+
+/**
+ * How many of `total` order cards fit between the left edge and the cluster. The oldest (leftmost,
+ * the most urgent) are kept; when some are cut, room is left for a "+N" chip. At least one is shown.
+ */
+export function visibleOrderCount(total: number, v: Viewport): number {
+  if (total <= 0) return 0;
+  const l = hudLayoutFor(v);
+  const free = (v.width - 2 * l.side - l.scale * HUD_CLUSTER.width - QUEUE_GAP) / l.scale;
+  const width = (n: number, chip: number) => n * HUD_CARD.width + (n - 1) * CARD_GAP + chip;
+  if (width(total, 0) <= free) return total;
+  let n = total - 1;
+  while (n > 1 && width(n, MORE_CHIP) > free) n -= 1;
+  return Math.max(1, n);
+}

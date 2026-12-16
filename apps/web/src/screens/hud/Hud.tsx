@@ -1,7 +1,9 @@
+import type { CSSProperties } from "react";
 import { useRuntimeHolder } from "../../game/matchController";
 import { useT } from "../../i18n/useT";
 import { useMatchHud } from "../../state/matchHud";
 import { IconButton } from "../../ui/IconButton";
+import { hudLayoutFor, HUD_CLUSTER } from "../../ui/hudLayout";
 import { Panel } from "../../ui/Panel";
 import { ConnectionBadge } from "./ConnectionBadge";
 import { ControlsHint } from "./ControlsHint";
@@ -11,6 +13,7 @@ import { OrderQueue } from "./OrderQueue";
 import { ScoreBox } from "./ScoreBox";
 import { TimerBox } from "./TimerBox";
 import { useHudFeed } from "./useHudFeed";
+import { useViewport } from "./useViewport";
 
 /**
  * The in-match HUD, drawn as DOM over the canvas: order queue top-left, the timer / score /
@@ -22,15 +25,26 @@ export function Hud() {
   const t = useT();
   const runtime = useRuntimeHolder((s) => s.runtime);
   const { marks, flash, pop } = useHudFeed(runtime);
+  const viewport = useViewport();
+  const layout = hudLayoutFor(viewport);
+  // The sizes come from ui/hudLayout.ts, the same numbers the camera fit keeps clear.
+  const vars = {
+    pointerEvents: "none",
+    "--hud-scale": layout.scale,
+    "--hud-top": `${layout.top}px`,
+    "--hud-side": `${layout.side}px`,
+    "--hud-bottom": `${layout.bottom}px`,
+    "--hud-cluster-w": `${HUD_CLUSTER.width}px`,
+    "--hud-cluster-h": `${HUD_CLUSTER.height}px`,
+  } as CSSProperties;
   return (
-    <div className={styles.root} data-testid="hud" style={{ pointerEvents: "none" }}>
+    <div className={styles.root} data-testid="hud" data-size={layout.size} style={vars}>
       <HudFlash trigger={flash} />
       <div className={styles.top}>
-        <OrderQueue marks={marks} />
+        <OrderQueue marks={marks} viewport={viewport} />
         <Panel variant="hud" padding="sm" className={styles.cluster}>
-          <TimerBox />
-          <ScoreBox pop={pop} />
-          <div className={styles.status}>
+          <div className={styles.rowTop}>
+            <TimerBox />
             <ConnectionBadge />
             <span style={{ pointerEvents: "auto" }}>
               <IconButton
@@ -45,6 +59,7 @@ export function Hud() {
               />
             </span>
           </div>
+          <ScoreBox pop={pop} />
         </Panel>
       </div>
       <ControlsHint />

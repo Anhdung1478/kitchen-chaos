@@ -189,6 +189,7 @@ export const vi: Messages = {
     time: "Thời gian",
     orders: "Đơn gọi món",
     noOrders: "Đơn sắp tới rồi…",
+    moreOrders: "Còn {n} đơn nữa",
     connection: {
       good: "Ổn định",
       lagging: "Mạng chập chờn",
