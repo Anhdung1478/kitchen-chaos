@@ -1,4 +1,5 @@
 import type {
+  EmptyPayload,
   GameEvent,
   InputMsg,
   MatchResult,
@@ -16,15 +17,13 @@ import type { MatchEngine, MatchPlayerInit } from "./engine";
 import type { InputVerdict } from "./inputGate";
 import { MatchRunner, type MatchSink } from "./MatchRunner";
 
-type MatchPayload<K extends keyof MatchServerEvents> = Parameters<MatchServerEvents[K]>[0];
+/** The match events, plus `room:none`, which is also sent to a player whose broken room was closed. */
+type OutEvents = MatchServerEvents & { "room:none": (payload: EmptyPayload) => void };
+type MatchPayload<K extends keyof OutEvents> = Parameters<OutEvents[K]>[0];
 
 /** How match events reach the players: one user's current socket, or a room's channel. */
 export interface MatchOutbound {
-  toUser<K extends keyof MatchServerEvents>(
-    userId: string,
-    event: K,
-    payload: MatchPayload<K>,
-  ): void;
+  toUser<K extends keyof OutEvents>(userId: string, event: K, payload: MatchPayload<K>): void;
   toRoom<K extends "match:events" | "match:end">(
     code: string,
     event: K,
@@ -427,15 +426,27 @@ export class MatchCoordinator implements MatchLauncher, RoomManagerListener {
 
   /**
    * Last resort when walking a failed match's room back to the lobby failed: the room is closed
-   * by removing every player (the last one out deletes it), so rejoiners get `room:none` and are
-   * not stuck in a match that no longer runs.
+   * by removing every player (the last one out deletes it), so rejoiners get `room:none`, and each
+   * connected player is told with `room:none` at once; nobody is left on a dead game screen.
    */
   #closeStuckRoom(code: string): void {
     const { rooms, logger } = this.#deps;
     try {
       const room = rooms.get(code);
       if (!room) return;
+      const connected = room.players().filter((p) => p.connected);
       for (const player of [...room.players()]) rooms.leave(player.userId);
+      // After the removal, so a resync cannot find the room again; each send is isolated.
+      for (const player of connected) {
+        try {
+          this.#deps.out.toUser(player.userId, "room:none", {});
+        } catch (error) {
+          logger.error("telling a player their room closed failed", {
+            room: code,
+            errorClass: errorClass(error),
+          });
+        }
+      }
     } catch (error) {
       logger.error("closing a failed match's room failed", {
         room: code,

@@ -100,7 +100,7 @@ Levels, recipes and chefs are not served by the API. Both sides import the same 
 |---|---|---|
 | `room:state` | `RoomState` | After every lobby change. Always the full room state, since it is tiny. |
 | `room:closed` | `{ reason }` | The room was cleaned up. The only reason a connected client can receive is `idle`. |
-| `room:none` | `{}` | Right after a socket connects, when its user owns no slot in any room (§6). |
+| `room:none` | `{}` | Right after a socket connects, when its user owns no slot in any room (§6). It may also be sent to a connected player when the server closes a room it could not recover after a failed match. |
 | `session:replaced` / `session:expired` | `{}` | See §2. |
 
 ```ts

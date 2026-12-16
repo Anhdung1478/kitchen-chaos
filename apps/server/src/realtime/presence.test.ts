@@ -53,7 +53,11 @@ function setup() {
     catalog: createStaticCatalog("test"),
     logger: silentLogger,
   });
-  const toUser: { userId: string; event: keyof MatchServerEvents; payload: unknown }[] = [];
+  const toUser: {
+    userId: string;
+    event: keyof MatchServerEvents | "room:none";
+    payload: unknown;
+  }[] = [];
   const out: MatchOutbound = {
     toUser(userId, event, payload) {
       toUser.push({ userId, event, payload });

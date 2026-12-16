@@ -33,8 +33,8 @@ const D = { userId: "44444444-4444-4444-8444-444444444444", displayName: "Dan", 
 const msToTick = (n: number): number => Math.ceil((n * 1000) / 60) + 4;
 
 type Sent =
-  | { to: "user"; userId: string; event: keyof MatchServerEvents; payload: unknown }
-  | { to: "room"; code: string; event: keyof MatchServerEvents; payload: unknown };
+  | { to: "user"; userId: string; event: keyof MatchServerEvents | "room:none"; payload: unknown }
+  | { to: "room"; code: string; event: keyof MatchServerEvents | "room:none"; payload: unknown };
 
 /** An engine whose `failingMatch`-th created match (0-based) throws from `tick` at `failAtTick`. */
 class FlakyEngine implements MatchEngine {
@@ -691,12 +691,18 @@ describe("MatchCoordinator a failure at the match's end", () => {
   });
 
   it("closes the room when walking it back to the lobby fails as well", () => {
-    const { clock, rooms, logger, coordinator, startRoom } = setup();
+    const { clock, rooms, sent, ofEvent, logger, coordinator, startRoom } = setup();
     const room = startRoom();
+    rooms.disconnect(B.userId); // B is away: only A is told
     vi.spyOn(rooms, "markResults").mockImplementation(() => {
       throw new RangeError("results failed");
     });
+    sent.length = 0;
     clock.advance(msToTick(781));
+    expect(ofEvent("room:none" as never)).toEqual([
+      { to: "user", userId: A.userId, event: "room:none", payload: {} },
+    ]);
+    expect(sent.filter((x) => x.event === ("room:none" as never))).toHaveLength(1);
     expect(rooms.get(room.code)).toBeUndefined();
     expect(rooms.findByUser(A.userId)).toBeUndefined();
     expect(coordinator.runnerFor(room.code)).toBeUndefined();

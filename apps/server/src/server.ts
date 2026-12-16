@@ -22,7 +22,7 @@ const SHUTDOWN_SAVE_WAIT_MS = 5000;
 
 // The entry point, and the only file that reads process.env.
 if (import.meta.main) {
-  // Until the config is read, startup errors are logged with a stack (development behaviour).
+  // A startup error is logged as one line with its message only (never a stack or a secret).
   let logger = createConsoleLogger({ includeStack: false });
   let prisma: PrismaClient | undefined;
   let server: RunningServer;

@@ -753,9 +753,10 @@ describe("real engine", () => {
 
     const runner = server.realtime.matches.runnerFor(code);
     if (runner === undefined) throw new Error("no runner");
-    // The match ends at tick 481 (181 + 5 s of play): the ticks still to run, plus a second.
+    // The match ends 5 s (the override) of play after startsAtTick; add a second.
+    const endsAtTick = runner.matchStartFor(0).startsAtTick + 5 * 60;
     const ticksLeft =
-      481 - Math.floor(((server.clock.now() - runner.startedAt.getTime()) * 60) / 1000);
+      endsAtTick - Math.floor(((server.clock.now() - runner.startedAt.getTime()) * 60) / 1000);
     await server.clock.advanceAsync((Math.max(ticksLeft, 0) / 60) * 1000 + 1000);
     for (const p of [a, b]) {
       const result = MatchResultSchema.parse(await nextEvent(p.socket, "match:end"));
