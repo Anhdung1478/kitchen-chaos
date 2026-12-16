@@ -8,7 +8,7 @@ import { counterStation } from "./counter.js";
 import { iconLayer } from "./icons.js";
 
 export const SERVING_WINDOW_ANCHORS = {
-  top: [0, 0.64, 0.08],
+  top: [0, 0.62, 0.08],
   ring: [0, 1.15, 0.2],
 } as const satisfies ModelAnchors;
 

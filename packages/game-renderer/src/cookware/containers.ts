@@ -1,4 +1,4 @@
-import type { BufferGeometry, Object3D } from "three";
+import { BufferGeometry, Float32BufferAttribute, type Object3D } from "three";
 import { bakeParts, createPrng, linearRgb, recolor, type PartSpec } from "../geometry.js";
 import type { ContainerId } from "../keys.js";
 import type { RendererKit } from "../kit.js";
@@ -46,6 +46,42 @@ const PLATE_SEGMENTS = 24;
 const BOWL_SEGMENTS = 24;
 const PLATE_BAND_EDGE = 0.2998;
 
+/**
+ * A painted lathe whose profile may repeat a point (a sharp tip): the repeated point gives each side of the tip its own
+ * normal, and the zero-area triangles that the repeat makes are dropped again, so the triangle count is unchanged.
+ */
+function sharpLathe(points: Parameters<typeof paintedLathe>[0], segments: number): BufferGeometry {
+  const lathe = paintedLathe(points, segments);
+  const pos = lathe.getAttribute("position");
+  const keep: number[] = [];
+  for (let i = 0; i + 2 < pos.count; i += 3) {
+    const [ax, ay, az] = [pos.getX(i), pos.getY(i), pos.getZ(i)];
+    const ux = pos.getX(i + 1) - ax;
+    const uy = pos.getY(i + 1) - ay;
+    const uz = pos.getZ(i + 1) - az;
+    const vx = pos.getX(i + 2) - ax;
+    const vy = pos.getY(i + 2) - ay;
+    const vz = pos.getZ(i + 2) - az;
+    const cx = uy * vz - uz * vy;
+    const cy = uz * vx - ux * vz;
+    const cz = ux * vy - uy * vx;
+    if (cx * cx + cy * cy + cz * cz > 1e-14) keep.push(i, i + 1, i + 2);
+  }
+  if (keep.length === pos.count) return lathe;
+  const out = new BufferGeometry();
+  for (const name of ["position", "normal", "uv", "color"] as const) {
+    const source = lathe.getAttribute(name);
+    const size = source.itemSize;
+    const data = new Float32Array(keep.length * size);
+    keep.forEach((from, to) => {
+      for (let k = 0; k < size; k += 1) data[to * size + k] = source.array[from * size + k] ?? 0;
+    });
+    out.setAttribute(name, new Float32BufferAttribute(data, size));
+  }
+  lathe.dispose();
+  return out;
+}
+
 function plateClean(): BufferGeometry {
   const rim = lighten(THEMES["starter-kitchen"].accentA, 0.25);
   const w = PALETTE.white;
@@ -55,10 +91,11 @@ function plateClean(): BufferGeometry {
     y,
     color: r >= PLATE_BAND_EDGE ? rim : w,
   });
-  return paintedLathe(
+  return sharpLathe(
     [
       point(0, 0),
       point(0.26, 0.012),
+      point(0.335, 0.05),
       point(0.335, 0.05),
       point(0.32, 0.055),
       point(0.3, 0.045),
@@ -102,10 +139,11 @@ const RIM_SEGMENTS = 24;
  */
 function plateRim(): BufferGeometry {
   const rim = lighten(THEMES["starter-kitchen"].accentA, 0.25);
-  return paintedLathe(
+  return sharpLathe(
     [
       { r: 0.24, y: 0, color: PALETTE.white },
       { r: 0.3, y: 0.034, color: rim },
+      { r: 0.335, y: 0.05, color: rim },
       { r: 0.335, y: 0.05, color: rim },
       { r: 0.28, y: 0.035, color: PALETTE.white },
     ],

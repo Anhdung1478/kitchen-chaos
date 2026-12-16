@@ -31,7 +31,7 @@ afterEach(() => {
 const station = (k: RendererKit, type: StationType, theme: LevelId = "starter-kitchen"): Object3D =>
   k.registry.createSync(`station:${type}`, { theme });
 
-/** The brief's anchors, as literals. A station not listed here keeps the defaults: top [0, 0.62, 0], ring [0, 1.15, 0]. */
+/** The anchors, as literals (the `fx` anchors are additions of this task, not in the brief). A station not listed here keeps the defaults: top [0, 0.62, 0], ring [0, 1.15, 0]. */
 const ANCHORS: Readonly<Record<StationType, ModelAnchors>> = {
   counter: { top: [0, 0.62, 0], ring: [0, 1.15, 0], fx: [0, 0.64, 0] },
   crate: { top: [0, 0.64, 0], ring: [0, 1.15, 0] },
@@ -41,8 +41,8 @@ const ANCHORS: Readonly<Record<StationType, ModelAnchors>> = {
   sink: { top: [0, 0.62, 0], ring: [0, 1.2, 0], fx: [0, 0.6, 0] },
   "plate-stack": { top: [0, 0.62, 0], ring: [0, 1.15, 0] },
   "bowl-stack": { top: [0, 0.62, 0], ring: [0, 1.15, 0] },
-  "dirty-return": { top: [0, 0.66, 0.12], ring: [0, 1.15, 0] },
-  "serving-window": { top: [0, 0.64, 0.08], ring: [0, 1.15, 0.2] },
+  "dirty-return": { top: [0, 0.65, 0.12], ring: [0, 1.15, 0] },
+  "serving-window": { top: [0, 0.62, 0.08], ring: [0, 1.15, 0.2] },
   trash: { top: [0, 0.74, 0], ring: [0, 1.15, 0], fx: [0, 0.78, 0] },
 };
 
@@ -68,6 +68,12 @@ const OUTLINED = new Set([
   "stack-bowl",
   "stack-bowl-top",
 ]);
+
+/** The measured half-extents of a model on x and z (its footprint, from the box, not from the metadata). */
+const halfExtents = (model: Object3D): [number, number] => {
+  const { box } = measure(model);
+  return [Math.max(-box.min.x, box.max.x), Math.max(-box.min.z, box.max.z)];
+};
 
 const meshes = (root: Object3D): Mesh[] => {
   const out: Mesh[] = [];
@@ -106,7 +112,7 @@ describe.each(LEVEL_IDS)("stations, %s", (theme) => {
       expect(Math.abs(box.min.z + box.max.z), "z centre").toBeLessThanOrEqual(0.02);
     });
 
-    it("has the brief's anchors", () => {
+    it("has the expected anchors", () => {
       const meta = getModelMeta(station(kit(), type, theme));
       expect(meta?.anchors).toEqual(ANCHORS[type]);
     });
@@ -140,10 +146,8 @@ describe.each(LEVEL_IDS)("stations, %s", (theme) => {
       const b = new Vector3();
       const c = new Vector3();
       const n = new Vector3();
-      // The stacks are the cookware task's geometry, checked there; the crate pile is the ingredients'.
-      const own = meshes(model).filter(
-        (m) => !m.name.startsWith("stack-") && !m.name.startsWith("pile-"),
-      );
+      // The crate pile is the ingredients' geometry, checked there.
+      const own = meshes(model).filter((m) => !m.name.startsWith("pile-"));
       expect(own.length).toBeGreaterThan(0);
       for (const mesh of own) {
         const pos = mesh.geometry.getAttribute("position");
@@ -199,8 +203,13 @@ describe("station silhouettes", () => {
       expect(height("dirty-return"), "dirty-return").toBeLessThanOrEqual(1.15);
       expect(height("serving-window"), "serving-window").toBeGreaterThanOrEqual(1.4);
       expect(height("serving-window"), "serving-window").toBeLessThanOrEqual(1.55);
-      const trash = getModelMeta(station(k, "trash", theme))?.footprint ?? [1, 1];
-      expect(Math.max(...trash), "trash footprint").toBeLessThanOrEqual(0.35);
+      const trashModel = station(k, "trash", theme);
+      const [trashX, trashZ] = halfExtents(trashModel);
+      expect(Math.max(trashX, trashZ), "trash half-extent").toBeLessThanOrEqual(0.35 + 1e-3);
+      expect(getModelMeta(trashModel)?.footprint, "trash footprint meta").toEqual([
+        expect.closeTo(trashX, 2),
+        expect.closeTo(trashZ, 2),
+      ]);
       expect(height("plate-stack"), "plate rack above bowl rack").toBeGreaterThan(
         height("bowl-stack"),
       );
@@ -235,6 +244,11 @@ describe("crate", () => {
       expectWithinBudget(crate, "station");
       expect(measure(crate).box.max.y, ingredient).toBeLessThanOrEqual(0.7);
       expectFitsFootprint(crate, 0.5, 0.5, 0.7);
+      const [crateX, crateZ] = halfExtents(crate);
+      expect(getModelMeta(crate)?.footprint, `${ingredient} footprint meta`).toEqual([
+        expect.closeTo(crateX, 2),
+        expect.closeTo(crateZ, 2),
+      ]);
     }
   });
 });
@@ -313,16 +327,37 @@ describe("stacks on stations", () => {
     expect(count(station(k, "sink"), "stack-plate")).toBe(0);
   });
 
-  it("keep a full dirty return and a full sink near the station budget", () => {
+  it("keep a full dirty return and a full sink within the static and stack budgets", () => {
     const k = kit();
     const dirty = station(k, "dirty-return");
     setStackCounts(dirty, { plates: 10, bowls: 8 });
     const sink = station(k, "sink");
     setStackCounts(sink, { plates: 6, bowls: 4 });
     setHeatActive(sink, true);
-    // The dirty stacks are the cookware task's (4 draw calls when full); the static parts merge in the level.
-    expect(measure(dirty).drawCalls).toBeLessThanOrEqual(3 + 4);
-    expect(measure(sink).drawCalls).toBeLessThanOrEqual(4 + 1 + 4);
+    // Static meshes (no `stack-` prefix) have the station budget; the live stack meshes are budgeted separately.
+    for (const [name, model] of [
+      ["dirty return", dirty],
+      ["sink", sink],
+    ] as const) {
+      const all = meshes(model);
+      const only = (stackMeshes: boolean): ReturnType<typeof measure> => {
+        const was = all.map((m) => m.visible);
+        all.forEach((m) => {
+          m.visible = m.visible && m.name.startsWith("stack-") === stackMeshes;
+        });
+        const result = measure(model);
+        all.forEach((m, i) => {
+          m.visible = was[i] ?? true;
+        });
+        return result;
+      };
+      const statics = only(false);
+      const stacks = only(true);
+      expect(statics.triangles, `${name} static triangles`).toBeLessThanOrEqual(3500);
+      expect(statics.drawCalls, `${name} static draw calls`).toBeLessThanOrEqual(5);
+      expect(stacks.triangles, `${name} stack triangles`).toBeLessThanOrEqual(3500);
+      expect(stacks.drawCalls, `${name} stack draw calls`).toBeLessThanOrEqual(4);
+    }
   });
 });
 

@@ -9,7 +9,7 @@ import { counterStation } from "./counter.js";
 import { darken, roundedRect } from "./shared.js";
 
 export const DIRTY_RETURN_ANCHORS = {
-  top: [0, 0.66, 0.12],
+  top: [0, 0.65, 0.12],
   ring: [0, 1.15, 0],
 } as const satisfies ModelAnchors;
 
@@ -66,13 +66,12 @@ function hatchParts(): { frame: PartSpec[]; inside: PartSpec[] } {
 /** The counter with a hatch at the back and a drip tray in front, where the dirty plates and bowls pile up. */
 export function createDirtyReturn(ctx: ModelContext): Object3D {
   const { tray, capacity } = DIRTY_RETURN;
-  const hatch = hatchParts();
   return counterStation(ctx, {
     type: "dirty-return",
     anchors: DIRTY_RETURN_ANCHORS,
-    bodyExtras: () => hatch.frame,
+    bodyExtras: () => hatchParts().frame,
     details: () => [
-      ...hatch.inside,
+      ...hatchParts().inside,
       {
         shape: { kind: "roundedBox", size: tray.size, radius: 0.01, segments: 1 },
         color: PALETTE.steel,

@@ -15,6 +15,7 @@ import {
 import { triangleCount } from "../geometry";
 import { setSteamerLid } from "./steamer";
 import { createStackMesh, plateGeometry, bowlGeometry, setStackCounts } from "./stacks";
+import { bowlRimGeometry, plateRimGeometry } from "./containers";
 
 const kits: RendererKit[] = [];
 function kit(): RendererKit {
@@ -136,6 +137,39 @@ describe("dirty containers", () => {
     expect(plateGeometry(k, false)).not.toBe(plateGeometry(k, true));
     k.registry.createSync("container:bowl:dirty");
     expect(k.geometries.peek("container:bowl:dirty")).toBe(bowlGeometry(k, true));
+  });
+});
+
+describe("container normals", () => {
+  it.each([
+    ["plate", plateGeometry],
+    ["plate rim", plateRimGeometry],
+    ["bowl", bowlGeometry],
+    ["bowl rim", bowlRimGeometry],
+  ] as const)("every triangle of a %s faces the same way as its vertex normals", (_name, build) => {
+    const k = kit();
+    for (const dirty of [false, true]) {
+      const geometry = build(k, dirty);
+      const pos = geometry.getAttribute("position");
+      const nor = geometry.getAttribute("normal");
+      const a = new Vector3();
+      const b = new Vector3();
+      const c = new Vector3();
+      const n = new Vector3();
+      let wrong = 0;
+      for (let i = 0; i + 2 < pos.count; i += 3) {
+        a.fromBufferAttribute(pos, i);
+        b.fromBufferAttribute(pos, i + 1).sub(a);
+        c.fromBufferAttribute(pos, i + 2).sub(a);
+        const face = b.clone().cross(c);
+        if (face.lengthSq() < 1e-14) continue;
+        for (let v = 0; v < 3; v += 1) {
+          n.fromBufferAttribute(nor, i + v);
+          if (face.dot(n) <= 0) wrong += 1;
+        }
+      }
+      expect(wrong, `${_name} dirty=${dirty}: vertex normals against their face`).toBe(0);
+    }
   });
 });
 
