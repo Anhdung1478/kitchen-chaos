@@ -23,6 +23,9 @@ vi.mock("../../game/audioBridge", () => ({ playSound: mocks.playSound }));
 const t = createT("en");
 const ME = "11111111-1111-4111-8111-111111111111";
 const OTHER = "22222222-2222-4222-8222-222222222222";
+const F1 = "f1f1f1f1-f1f1-4f1f-8f1f-f1f1f1f1f1f1";
+const F2 = "f2f2f2f2-f2f2-4f2f-8f2f-f2f2f2f2f2f2";
+const OTHER_MATCH = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
 const GONE = "33333333-3333-4333-8333-333333333333";
 const MATCH = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 
@@ -37,19 +40,19 @@ function player(slot: 0 | 1 | 2 | 3, userId: string): RoomPlayer {
   };
 }
 
-function setRoom(hostUserId: string) {
+function setRoom(hostUserId: string, matchId: string | null = MATCH) {
   const r: RoomState = {
     code: "ABC234",
     phase: "results",
     hostUserId,
     levelId: "starter-kitchen",
     players: [player(0, ME), player(1, OTHER)],
-    matchId: MATCH,
+    matchId,
   };
   useRoom.getState().setRoom(r);
 }
 
-function result(stars: 0 | 1 | 2 | 3): MatchResult {
+function result(stars: 0 | 1 | 2 | 3, matchId = MATCH): MatchResult {
   const stats = {
     ordersDelivered: 3,
     itemsChopped: 4,
@@ -58,7 +61,7 @@ function result(stars: 0 | 1 | 2 | 3): MatchResult {
     itemsThrown: 0,
   };
   return {
-    matchId: MATCH,
+    matchId,
     levelId: "starter-kitchen",
     playerCount: 2,
     score: 200,
@@ -190,8 +193,8 @@ describe("ResultsScreen", () => {
   });
 
   it("plays the fanfare once, about 300 ms after showing, and not on re-render", () => {
-    setRoom(ME);
-    useMatchHud.getState().set({ result: result(3) });
+    setRoom(ME, F1);
+    useMatchHud.getState().set({ result: result(3, F1) });
     const { rerender } = render(<ResultsScreen />);
     expect(mocks.playSound).not.toHaveBeenCalled();
     act(() => void vi.advanceTimersByTime(350));
@@ -201,6 +204,25 @@ describe("ResultsScreen", () => {
     act(() => useMatchHud.getState().set({ saved: { matchId: MATCH, personalBests: {} } }));
     act(() => void vi.advanceTimersByTime(2000));
     expect(mocks.playSound).toHaveBeenCalledTimes(1);
+  });
+
+  it("stays silent when the screen re-mounts with the same result, and plays for a new match", () => {
+    setRoom(ME, F2);
+    useMatchHud.getState().set({ result: result(2, F2) });
+    const first = render(<ResultsScreen />);
+    act(() => void vi.advanceTimersByTime(400));
+    first.unmount();
+    render(<ResultsScreen />).unmount();
+    const again = render(<ResultsScreen />);
+    act(() => void vi.advanceTimersByTime(1000));
+    expect(mocks.playSound).toHaveBeenCalledTimes(1);
+    again.unmount();
+    const next = "f3f3f3f3-f3f3-4f3f-8f3f-f3f3f3f3f3f3";
+    act(() => setRoom(ME, next));
+    act(() => useMatchHud.getState().set({ result: result(2, next) }));
+    render(<ResultsScreen />);
+    act(() => void vi.advanceTimersByTime(400));
+    expect(mocks.playSound).toHaveBeenCalledTimes(2);
   });
 
   it("plays nothing for 0 stars", () => {
@@ -226,5 +248,125 @@ describe("ResultsScreen", () => {
       .setup({ advanceTimers: vi.advanceTimersByTime })
       .click(screen.getByTestId("results-play-again"));
     expect(await screen.findByText(t("error.offline"))).toBeTruthy();
+  });
+
+  it("ignores personal bests from a saved line of another match", () => {
+    setRoom(ME);
+    useMatchHud.getState().set({
+      result: result(2),
+      saved: { matchId: OTHER_MATCH, personalBests: { [ME]: true } },
+    });
+    render(<ResultsScreen />);
+    expect(screen.queryByTestId("results-personal-best")).toBeNull();
+    expect(screen.getByTestId("results-saving").dataset.status).toBe("saving");
+  });
+
+  it("treats a result from a previous match as absent and falls back to missed", () => {
+    setRoom(ME, OTHER_MATCH);
+    useMatchHud.getState().set({
+      result: result(3),
+      saved: { matchId: MATCH, personalBests: { [ME]: true } },
+    });
+    render(<ResultsScreen />);
+    expect(screen.queryByTestId("results-stars")).toBeNull();
+    expect(screen.getByTestId("results-loading")).toBeTruthy();
+    act(() => void vi.advanceTimersByTime(5100));
+    expect(screen.getByTestId("results-missed")).toBeTruthy();
+    expect(screen.queryByTestId("results-personal-best")).toBeNull();
+  });
+
+  it("shows the missed fallback when the room has no result at all", () => {
+    setRoom(ME, null);
+    render(<ResultsScreen />);
+    act(() => void vi.advanceTimersByTime(5100));
+    expect(screen.getByTestId("results-missed")).toBeTruthy();
+  });
+
+  it("shows all three stars without the reveal animation at 0 stars", () => {
+    setRoom(ME);
+    useMatchHud.getState().set({ result: result(0) });
+    render(<ResultsScreen />);
+    const stars = screen.getByTestId("results-stars");
+    const svgs = stars.querySelectorAll("svg");
+    expect(svgs.length).toBe(3);
+    svgs.forEach((svg) => {
+      expect(svg.getAttribute("data-filled")).toBe("false");
+      expect(svg.getAttribute("class")).not.toMatch(/reveal/);
+    });
+    expect(stars.textContent).toContain("300");
+  });
+
+  it("shows the final score at once with reduced motion", () => {
+    const spy = vi
+      .spyOn(window, "matchMedia")
+      .mockReturnValue({ matches: true } as unknown as MediaQueryList);
+    setRoom(ME);
+    useMatchHud.getState().set({ result: result(1) });
+    render(<ResultsScreen />);
+    expect(screen.getByTestId("results-score-anim").textContent).toBe("200");
+    spy.mockRestore();
+  });
+
+  it("shows the buttons when the host changes to me", () => {
+    setRoom(OTHER);
+    useMatchHud.getState().set({ result: result(1) });
+    render(<ResultsScreen />);
+    expect(screen.queryByTestId("results-play-again")).toBeNull();
+    act(() => setRoom(ME));
+    expect(screen.getByTestId("results-play-again")).toBeTruthy();
+    expect(screen.queryByTestId("results-waiting-host")).toBeNull();
+  });
+
+  it("toasts ack errors from Back to lobby and Leave room", async () => {
+    setRoom(ME);
+    useMatchHud.getState().set({ result: result(1) });
+    mocks.backToLobby.mockResolvedValue({ ok: false, code: "offline" });
+    const view = render(
+      <>
+        <ResultsScreen />
+        <ToastHost />
+      </>,
+    );
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    await user.click(screen.getByTestId("results-back-to-lobby"));
+    expect(await screen.findByText(t("error.offline"))).toBeTruthy();
+    view.unmount();
+    useToasts.setState({ items: [] });
+    act(() => setRoom(OTHER));
+    mocks.leave.mockResolvedValue({ ok: false, code: "timeout" });
+    render(
+      <>
+        <ResultsScreen />
+        <ToastHost />
+      </>,
+    );
+    await user.click(screen.getByTestId("results-leave"));
+    expect(await screen.findByText(t("error.timeout"))).toBeTruthy();
+  });
+
+  it("resyncs once on wrong_phase and clears the room on not_in_room", async () => {
+    setRoom(ME);
+    useMatchHud.getState().set({ result: result(1) });
+    mocks.restart.mockResolvedValue({ ok: false, code: "wrong_phase" });
+    mocks.resync.mockResolvedValue({ ok: false, code: "timeout" });
+    render(<ResultsScreen />);
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    await user.click(screen.getByTestId("results-play-again"));
+    await vi.waitFor(() => expect(mocks.resync).toHaveBeenCalledTimes(1));
+    expect(useRoom.getState().room).not.toBeNull();
+    mocks.restart.mockResolvedValue({ ok: false, code: "not_in_room" });
+    mocks.resync.mockResolvedValue({ ok: false, code: "not_in_room" });
+    await user.click(screen.getByTestId("results-play-again"));
+    await vi.waitFor(() => expect(useRoom.getState().room).toBeNull());
+  });
+
+  it("shows each player's stat values", () => {
+    setRoom(ME);
+    useMatchHud.getState().set({ result: result(1) });
+    render(<ResultsScreen />);
+    const cells = Array.from(screen.getByTestId("results-player-0").querySelectorAll("td")).map(
+      (c) => c.textContent,
+    );
+    expect(cells).toEqual(["3", "4", "1"]);
   });
 });
