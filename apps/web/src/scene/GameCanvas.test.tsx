@@ -1,5 +1,6 @@
 import { render } from "@testing-library/react";
 import type { RendererKit } from "@kc/game-renderer";
+import { StrictMode } from "react";
 import { OrthographicCamera } from "three";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { latestFrame } from "./frameBus";
@@ -66,6 +67,29 @@ describe("GameCanvas", () => {
   });
 });
 
+describe("GameCanvas under StrictMode", () => {
+  afterEach(() => {
+    fiber.frames.length = 0;
+    kits.made.length = 0;
+    rt?.dispose();
+    rt = null;
+  });
+
+  it("disposes the kit of the discarded first mount and keeps the second one live", () => {
+    rt = makeTestRuntime();
+    const { unmount } = render(
+      <StrictMode>
+        <GameCanvas runtime={rt.runtime} />
+      </StrictMode>,
+    );
+    expect(kits.made).toHaveLength(2);
+    expect(kits.made[0]?.disposed).toBe(true);
+    expect(kits.made[1]?.disposed).toBe(false);
+    unmount();
+    expect(kits.made[1]?.disposed).toBe(true);
+  });
+});
+
 describe("RuntimeDriver", () => {
   afterEach(() => {
     fiber.frames.length = 0;
@@ -93,6 +117,20 @@ describe("RuntimeDriver", () => {
     expect(latestFrame()?.chefs).toHaveLength(2);
     expect(update).toHaveBeenCalledTimes(1);
     expect(update).toHaveBeenCalledWith(0.016, camera);
+  });
+
+  it("clears the latest frame when it unmounts", () => {
+    rt = makeTestRuntime();
+    const kit = { update: vi.fn() } as Partial<RendererKit> as RendererKit;
+    const { unmount } = render(
+      <KitContext.Provider value={kit}>
+        <RuntimeDriver runtime={rt.runtime} />
+      </KitContext.Provider>,
+    );
+    (fiber.frames[0]?.cb as FrameCallback)({ camera: new OrthographicCamera() }, 0.016);
+    expect(latestFrame()).not.toBeNull();
+    unmount();
+    expect(latestFrame()).toBeNull();
   });
 });
 

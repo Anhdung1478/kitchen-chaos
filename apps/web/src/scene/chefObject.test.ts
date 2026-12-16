@@ -1,5 +1,5 @@
-import { Color, Mesh, MeshStandardMaterial, type Object3D } from "three";
-import { describe, expect, it } from "vitest";
+import { Color, Group, Mesh, MeshStandardMaterial, type Object3D } from "three";
+import { describe, expect, it, vi } from "vitest";
 import type { ChefFrame } from "../game/runtime";
 import { PLAYER_FLAG } from "../net/protocol";
 import { CHEF_COLORS, SLOT_COLORS } from "../ui/theme";
@@ -84,6 +84,22 @@ describe("createBlockoutChef", () => {
     chef.setFrame(chefFrame(), 1 / 60);
     expect(colourOf(chef.root, "body")).toBe(normal);
     chef.dispose();
+  });
+
+  it("leaves its parent and frees every geometry and material on dispose", () => {
+    const chef = createBlockoutChef("tomato", 0);
+    const parent = new Group();
+    parent.add(chef.root);
+    const spies: ReturnType<typeof vi.fn>[] = [];
+    chef.root.traverse((o) => {
+      if (!(o instanceof Mesh)) return;
+      spies.push(vi.spyOn(o.geometry, "dispose"));
+      spies.push(vi.spyOn(o.material as MeshStandardMaterial, "dispose"));
+    });
+    expect(spies.length).toBe(6);
+    chef.dispose();
+    expect(chef.root.parent).toBeNull();
+    for (const spy of spies) expect(spy).toHaveBeenCalled();
   });
 
   it("has a carry anchor inside the chef", () => {

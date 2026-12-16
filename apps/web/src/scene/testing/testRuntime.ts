@@ -11,11 +11,14 @@ export interface TestRuntime {
   dispose(): void;
 }
 
-export function makeTestRuntime(playerCount: 2 | 3 | 4 = 2): TestRuntime {
+export function makeTestRuntime(
+  opts: { playerCount?: 2 | 3 | 4; matchId?: string } = {},
+): TestRuntime {
   const now = { t: 1000 };
+  const start = makeMatchStart({ playerCount: opts.playerCount ?? 2 });
   const sampler = new InputSampler({ target: window, doc: document, bindings: DEFAULT_BINDINGS });
   const runtime = new MatchRuntime({
-    start: makeMatchStart({ playerCount }),
+    start: { ...start, matchId: opts.matchId ?? start.matchId },
     myUserId: TEST_USER_IDS[0],
     sampler,
     send: () => undefined,

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type KeyboardEvent } from "react";
 import { useRuntimeHolder } from "../../game/matchController";
 import { useT } from "../../i18n/useT";
 import { useRoom } from "../../state/room";
@@ -38,6 +38,15 @@ export function ReconnectingOverlay({ reload = reloadPage }: { reload?: () => vo
   const hasRuntime = useRuntimeHolder((s) => s.runtime !== null);
   if (!hasRuntime || (status !== "reconnecting" && status !== "offline")) return null;
   const offline = status === "offline";
+  // The input sampler prevents the default of bound game keys (Space, Enter…), which would stop
+  // the button's own keyboard activation; the sampler has no suspend reason of its own for this
+  // overlay, so the button's wrapper handles those keys itself (before they reach the window).
+  const reloadByKey = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.key !== "Enter" && e.key !== " ") return;
+    if (!(e.target instanceof HTMLButtonElement)) return;
+    e.preventDefault();
+    reload();
+  };
   return (
     <Modal
       open
@@ -50,7 +59,9 @@ export function ReconnectingOverlay({ reload = reloadPage }: { reload?: () => vo
       {offline ? (
         <>
           <p role="alert">{t("error.connectionLost")}</p>
-          <Button onClick={reload}>{t("game.reload")}</Button>
+          <div onKeyDown={reloadByKey}>
+            <Button onClick={reload}>{t("game.reload")}</Button>
+          </div>
         </>
       ) : (
         <ReconnectingBody />

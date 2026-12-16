@@ -86,6 +86,38 @@ describe("ReconnectingOverlay", () => {
     expect(reload).toHaveBeenCalledTimes(1);
   });
 
+  it.each(["{Enter}", " "])(
+    "lets %s press Reload once, even when the game blocks that key's default",
+    async (key) => {
+      withRuntime();
+      const reload = vi.fn();
+      // The input sampler prevents the default of bound game keys on window (Space, Enter…).
+      const block = (e: KeyboardEvent) => e.preventDefault();
+      window.addEventListener("keydown", block);
+      window.addEventListener("keyup", block);
+      try {
+        render(<ReconnectingOverlay reload={reload} />);
+        act(() => useRoom.getState().setStatus("offline"));
+        screen.getByRole("button", { name: "Reload" }).focus();
+        await userEvent.keyboard(key);
+        expect(reload).toHaveBeenCalledTimes(1);
+      } finally {
+        window.removeEventListener("keydown", block);
+        window.removeEventListener("keyup", block);
+      }
+    },
+  );
+
+  it.each(["{Enter}", " "])("presses Reload once with %s when nothing blocks it", async (key) => {
+    withRuntime();
+    const reload = vi.fn();
+    render(<ReconnectingOverlay reload={reload} />);
+    act(() => useRoom.getState().setStatus("offline"));
+    screen.getByRole("button", { name: "Reload" }).focus();
+    await userEvent.keyboard(key);
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
   it("speaks Vietnamese", () => {
     withRuntime();
     useLanguage.getState().setLang("vi");

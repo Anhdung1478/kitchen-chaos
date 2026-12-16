@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { useRuntimeHolder } from "../../game/matchController";
 import { useLanguage } from "../../i18n/language";
+import { TEST_MATCH_ID } from "../../game/testing/snapshots";
 import { makeTestRuntime, type TestRuntime } from "../../scene/testing/testRuntime";
 import type { RoomState } from "../../net/protocol";
 import { useMatchHud } from "../../state/matchHud";
@@ -20,14 +21,16 @@ vi.mock("../../net/roomClient", () => ({ roomClient: mocks }));
 
 let rt: TestRuntime | null = null;
 
-function roomIn(phase: RoomState["phase"]): RoomState {
+const NEXT_MATCH_ID = "00000000-0000-4000-8000-0000000000bb";
+
+function roomIn(phase: RoomState["phase"], matchId: string | null = TEST_MATCH_ID): RoomState {
   return {
     code: "ABC234",
     phase,
     hostUserId: "11111111-1111-4111-8111-111111111111",
     levelId: "starter-kitchen",
     players: [],
-    matchId: null,
+    matchId,
   };
 }
 
@@ -46,12 +49,14 @@ describe("GameScreen", () => {
     useLanguage.getState().setLang("en");
     mocks.leave.mockResolvedValue({ ok: true, value: null });
     useRoom.getState().setRoom(roomIn("playing"));
+    useRoom.getState().setStatus("connected");
   });
   afterEach(() => {
     vi.useRealTimers();
     useRuntimeHolder.setState({ runtime: null });
     useMatchHud.getState().reset();
     useRoom.getState().setRoom(null);
+    useRoom.getState().setStatus("idle");
     rt?.dispose();
     rt = null;
   });
@@ -129,6 +134,43 @@ describe("GameScreen", () => {
     rt = makeTestRuntime();
     bumpGeneration(rt.runtime);
     expect(screen.getByTestId("game-canvas")).toBeInTheDocument();
+  });
+
+  it("takes the previous match's runtime for none: loader, then the new match's canvas", async () => {
+    rt = makeTestRuntime();
+    bumpGeneration(rt.runtime);
+    useRoom.getState().setRoom(roomIn("countdown", NEXT_MATCH_ID));
+    render(<GameScreen />);
+    expect(screen.getByTestId("app-loading")).toBeInTheDocument();
+    expect(screen.queryByTestId("game-canvas")).toBeNull();
+    const next = makeTestRuntime({ matchId: NEXT_MATCH_ID });
+    bumpGeneration(next.runtime);
+    expect(await screen.findByTestId("r3f-canvas")).toBeInTheDocument();
+    next.dispose();
+  });
+
+  it("offers Leave room when the new match's runtime never replaces the previous one", () => {
+    vi.useFakeTimers();
+    rt = makeTestRuntime();
+    bumpGeneration(rt.runtime);
+    useRoom.getState().setRoom(roomIn("countdown", NEXT_MATCH_ID));
+    render(<GameScreen />);
+    act(() => vi.advanceTimersByTime(NO_RUNTIME_GRACE_MS));
+    expect(screen.getByTestId("game-no-runtime")).toBeInTheDocument();
+    expect(screen.queryByTestId("game-canvas")).toBeNull();
+  });
+
+  it("starts the grace period only once connected", () => {
+    vi.useFakeTimers();
+    useRoom.getState().setStatus("connecting");
+    render(<GameScreen />);
+    act(() => vi.advanceTimersByTime(NO_RUNTIME_GRACE_MS * 3));
+    expect(screen.getByTestId("app-loading")).toBeInTheDocument();
+    act(() => useRoom.getState().setStatus("connected"));
+    act(() => vi.advanceTimersByTime(NO_RUNTIME_GRACE_MS - 1));
+    expect(screen.getByTestId("app-loading")).toBeInTheDocument();
+    act(() => vi.advanceTimersByTime(1));
+    expect(screen.getByTestId("game-no-runtime")).toBeInTheDocument();
   });
 
   it("speaks Vietnamese in the fallback", () => {
