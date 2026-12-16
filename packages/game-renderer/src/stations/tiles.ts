@@ -1,11 +1,18 @@
-import { Group, Mesh, PlaneGeometry, type BufferGeometry, type Object3D } from "three";
+import {
+  CylinderGeometry,
+  Group,
+  Mesh,
+  PlaneGeometry,
+  type BufferGeometry,
+  type Object3D,
+} from "three";
 import { bakeParts, createPrng, type PartSpec } from "../geometry.js";
 import type { LevelId } from "../keys.js";
 import type { RendererKit } from "../kit.js";
 import { markDynamic, setModelMeta } from "../meta.js";
 import type { ModelContext } from "../registry.js";
 import { FOOD, PALETTE, THEMES } from "../style/palette.js";
-import { boxFaces, darken, lighten, mix, roundedRect } from "./shared.js";
+import { boxFaces, darken, lighten, mix } from "./shared.js";
 
 export const TILE = {
   floor: { size: 0.98, thickness: 0.04 },
@@ -27,6 +34,27 @@ export const TILE = {
 } as const;
 
 const isFloating = (theme: LevelId): boolean => theme === "floating-restaurant";
+
+/**
+ * The top of one paver: a flat square face with a 45° chamfer `bevel` wide all round (a four-sided frustum, flat
+ * shaded), its top at y 0. 16 triangles, where an extruded bevel costs 92.
+ */
+function paverTop(cell: number, bevel: number): BufferGeometry {
+  const half = cell / 2;
+  const frustum = new CylinderGeometry(
+    (half - bevel) * Math.SQRT2,
+    half * Math.SQRT2,
+    bevel,
+    4,
+    1,
+    false,
+    Math.PI / 4,
+  ).toNonIndexed();
+  frustum.translate(0, -bevel / 2, 0);
+  frustum.deleteAttribute("normal");
+  frustum.computeVertexNormals();
+  return frustum;
+}
 
 function floorParts(theme: LevelId, alternate: boolean): PartSpec[] {
   const t = THEMES[theme];
@@ -59,18 +87,30 @@ function floorParts(theme: LevelId, alternate: boolean): PartSpec[] {
   if (theme === "night-market") {
     const { per, bevel, depth } = TILE.pavers;
     const cell = TILE.floor.size / per;
-    const face = cell - 2 * bevel;
-    const thickness = depth + 2 * bevel;
     const parts: PartSpec[] = [];
     for (let i = 0; i < per; i += 1) {
       for (let j = 0; j < per; j += 1) {
-        parts.push({
-          shape: { kind: "extrude", outline: roundedRect(face, face, 0.01, 1), depth, bevel },
-          color: main,
-          // Lying flat with the bevelled top face at y 0.
-          rotation: [-Math.PI / 2, 0, 0],
-          position: [(i - (per - 1) / 2) * cell, -thickness + bevel, (j - (per - 1) / 2) * cell],
-        });
+        const x = (i - (per - 1) / 2) * cell;
+        const z = (j - (per - 1) / 2) * cell;
+        parts.push(
+          {
+            shape: { kind: "geometry", geometry: paverTop(cell, bevel) },
+            color: main,
+            position: [x, 0, z],
+          },
+          {
+            shape: {
+              kind: "geometry",
+              geometry: boxFaces(
+                [-cell / 2, -bevel - depth - bevel, -cell / 2],
+                [cell / 2, -bevel, cell / 2],
+                ["px", "nx", "pz", "nz"],
+              ),
+            },
+            color: main,
+            position: [x, 0, z],
+          },
+        );
       }
     }
     return parts;
@@ -86,7 +126,7 @@ function floorParts(theme: LevelId, alternate: boolean): PartSpec[] {
 }
 
 /**
- * The floor of one cell, its top at y 0: a slab in floorA (floorB when `alternate`), pavers with bevelled edges at
+ * The floor of one cell, its top at y 0: a slab in floorA (floorB when `alternate`), pavers with chamfered edges at
  * the night market, three planks on a deep deck at the floating restaurant. Cached per theme and colour.
  */
 export function floorGeometry(
@@ -129,7 +169,8 @@ function wallParts(theme: LevelId, height: number): PartSpec[] {
   const half = trim.size / 2;
   return [
     {
-      shape: { kind: "roundedBox", size: [1, body, 1], radius },
+      // One rounding segment: a level repeats the block forty times or more.
+      shape: { kind: "roundedBox", size: [1, body, 1], radius, segments: 1 },
       color: t.wallBody,
       position: [0, body / 2, 0],
     },

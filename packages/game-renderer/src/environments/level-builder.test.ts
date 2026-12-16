@@ -14,7 +14,7 @@ import { setStackCounts } from "../cookware/stacks";
 import { triangleCount } from "../geometry";
 import { LEVEL_IDS, type LevelId, type StationType } from "../keys";
 import { createRendererKit, type RendererKit } from "../kit";
-import { getModelMeta, markDynamic } from "../meta";
+import { getModelMeta, isDynamic, markDynamic } from "../meta";
 import { setHeatActive } from "../stations/heat";
 import { captureConsole } from "../testing/model-assertions";
 import type { LevelLayout } from "../types";
@@ -37,11 +37,6 @@ afterEach(() => {
 const layoutOf = (id: LevelId): LevelLayout => {
   const f = LEVEL_FIXTURES[id];
   return layoutFromAscii(id, f.rows, f.crates);
-};
-
-const isDynamic = (object: Object3D): boolean => {
-  const kc: unknown = object.userData["kc"];
-  return typeof kc === "object" && kc !== null && "dynamic" in kc && kc.dynamic === true;
 };
 
 /** Visible draw calls under `object`. */
@@ -90,9 +85,12 @@ describe.each(LEVEL_IDS)("buildLevel %s", (id) => {
     expect(console.warnings).toEqual([]);
     expect(level.stats.drawCalls).toBeLessThanOrEqual(24);
     expect(level.stats.triangles).toBeLessThanOrEqual(180_000);
-    expect(level.stats.drawCalls).toBe(drawCalls(staticGroup(level)) + 2);
+    const envLive = level.root.getObjectByName("env-live");
+    if (envLive === undefined) throw new Error("no env-live group");
+    expect(level.stats.drawCalls).toBe(drawCalls(staticGroup(level)) + 2 + drawCalls(envLive));
     expect(level.stats.triangles).toBe(
       triangleCount(staticGroup(level)) +
+        triangleCount(envLive) +
         level.root.children
           .filter((c): c is InstancedMesh => c instanceof InstancedMesh)
           .reduce((sum, m) => sum + triangleCount(m), 0),
@@ -197,6 +195,8 @@ describe("buildLevel layers", () => {
 
   it("builds walls tall at the back, middling at the sides, low at the front", () => {
     const k = kit();
+    // An empty environment, so only the walls stand near the edges.
+    k.registry.register("env:starter-kitchen", () => new Group(), { replace: true, mode: "fresh" });
     const layout = layoutOf("starter-kitchen");
     const level = buildLevel(k, layout);
     let back = 0;
@@ -257,6 +257,30 @@ describe("buildLevel anchors and dynamic parts", () => {
     const out = new Vector3();
     expect(level.ringAnchor(counter?.id ?? 0, out)).toBe(out);
     expect(out.distanceTo(new Vector3(5.5, 1.15, 4.5))).toBeLessThan(0.001);
+  });
+
+  it("rotates offset anchors with the station: board (1,4) east, serving window (6,1) south and north", () => {
+    const k = kit();
+    const layout = layoutOf("starter-kitchen");
+    const level = buildLevel(k, layout);
+    const at = (x: number, y: number): number => {
+      const s = layout.stations.find((st) => st.x === x && st.y === y);
+      if (s === undefined) throw new Error(`no station at (${x}, ${y})`);
+      return s.id;
+    };
+    const board = at(1, 4);
+    expect(level.station(board).rotation.y).toBeCloseTo(Math.PI / 2, 6);
+    expect(level.itemAnchor(board).distanceTo(new Vector3(1.5, 0.66, 4.54))).toBeLessThan(0.001);
+    const hatch = at(6, 1);
+    expect(level.station(hatch).rotation.y).toBeCloseTo(0, 6);
+    expect(level.itemAnchor(hatch).distanceTo(new Vector3(6.5, 0.62, 1.58))).toBeLessThan(0.001);
+    expect(level.ringAnchor(hatch).distanceTo(new Vector3(6.5, 1.15, 1.7))).toBeLessThan(0.001);
+    const facingNorth: LevelLayout = {
+      ...layout,
+      stations: layout.stations.map((s) => (s.id === hatch ? { ...s, facing: 2 } : s)),
+    };
+    const turned = buildLevel(k, facingNorth);
+    expect(turned.itemAnchor(hatch).distanceTo(new Vector3(6.5, 0.62, 1.42))).toBeLessThan(0.001);
   });
 
   it("follows the root's transform", () => {
@@ -339,6 +363,32 @@ describe("buildLevel environment", () => {
     ) as Mesh;
     const box = satin.geometry.boundingBox;
     expect(box?.min.x).toBeCloseTo(-3.5, 5);
+  });
+});
+
+describe("buildLevel environment stats", () => {
+  it("counts the environment's live scenery (an InstancedMesh) in stats", () => {
+    const k = kit();
+    const layout = layoutOf("test-kitchen");
+    k.registry.register("env:test-kitchen", () => new Group(), { replace: true, mode: "fresh" });
+    const bare = buildLevel(k, layout).stats;
+    const geometry = k.geometries.get("test|env-instanced", () => new BoxGeometry(0.2, 0.2, 0.2));
+    k.registry.register(
+      "env:test-kitchen",
+      (ctx) => {
+        const env = new Group();
+        const bulbs = new InstancedMesh(geometry, ctx.kit.materials.unlit, 5);
+        for (let i = 0; i < 5; i += 1)
+          bulbs.setMatrixAt(i, new Matrix4().makeTranslation(i, 2, -1));
+        env.add(bulbs);
+        return env;
+      },
+      { replace: true, mode: "fresh" },
+    );
+    const level = buildLevel(k, layout);
+    expect(level.root.getObjectByName("env-live")?.children).toHaveLength(1);
+    expect(level.stats.drawCalls).toBe(bare.drawCalls + 1);
+    expect(level.stats.triangles).toBe(bare.triangles + 5 * triangleCount(geometry));
   });
 });
 

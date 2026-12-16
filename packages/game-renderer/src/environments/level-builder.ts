@@ -11,7 +11,7 @@ import {
 } from "three";
 import { triangleCount } from "../geometry.js";
 import type { RendererKit } from "../kit.js";
-import { getModelMeta, setModelMeta } from "../meta.js";
+import { getModelMeta, isDynamic, setModelMeta } from "../meta.js";
 import type { ModelVariant } from "../registry.js";
 import { floorGeometry, setGangplankState, wallGeometry } from "../stations/tiles.js";
 import { DEFAULT_ANCHORS, DIMENSIONS } from "../style/proportions.js";
@@ -22,11 +22,19 @@ import { mergeStatic } from "./merge-static.js";
 export interface LevelView {
   readonly root: Group;
   readonly layout: LevelLayout;
-  /** The grid, walls included: for camera and shadow fitting (the environment is left out). */
+  /**
+   * The grid, walls included: for camera and shadow fitting (the environment is left out). One shared, mutable Box3:
+   * clone it before changing it.
+   */
   readonly bounds: Box3;
   /** The station's dynamic handle: pass to setStackCounts / setHeatActive. Carries the station's ModelMeta (anchors). */
   station(id: number): Object3D;
-  /** The full station model at its world transform, not in the scene: give it to TargetHighlight. */
+  /**
+   * The full station model at its world transform, not in the scene: give it to TargetHighlight. Made on first use and
+   * cached. It shows the model's default state (a stack station holds its starting plates or bowls): call
+   * `setStackCounts(proxy, counts)` before outlining a stack. Its transform is frozen when it is made, so place the
+   * root before asking for proxies.
+   */
   stationProxy(id: number): Object3D;
   /** World point where an item placed on the station sits. */
   itemAnchor(id: number, out?: Vector3): Vector3;
@@ -34,7 +42,10 @@ export interface LevelView {
   ringAnchor(id: number, out?: Vector3): Vector3;
   /** No-op without a gangplank. */
   setGangplank(extension: number, warning: boolean): void;
-  /** The static layers (floor, walls, stations, environment); live parts (handles, gangplanks, env dynamics) excluded. */
+  /**
+   * The static scenery measured when the level is built: floor, walls, stations and the whole environment (its merged
+   * meshes and its live parts). Station handles and gangplanks are excluded (they are budgeted separately).
+   */
   readonly stats: { readonly drawCalls: number; readonly triangles: number };
   dispose(): void;
 }
@@ -50,9 +61,14 @@ export function tileToWorld(x: number, y: number, out: Vector3 = new Vector3()):
   return out.set(x + 0.5, 0, y + 0.5);
 }
 
-function isDynamic(object: Object3D): boolean {
-  const kc: unknown = object.userData["kc"];
-  return typeof kc === "object" && kc !== null && "dynamic" in kc && kc.dynamic === true;
+/** Visible draw calls under `object`: meshes (an instanced one only while it draws an instance) and points. */
+function visibleDrawCalls(object: Object3D): number {
+  let calls = 0;
+  object.traverseVisible((o) => {
+    if (o instanceof InstancedMesh) calls += o.count > 0 ? 1 : 0;
+    else if (o instanceof Mesh || o instanceof Points) calls += 1;
+  });
+  return calls;
 }
 
 /**
@@ -209,9 +225,10 @@ export function buildLevel(kit: RendererKit, layout: LevelLayout): LevelView {
     floorCalls += 1;
     floorTriangles += triangleCount(floor);
   }
+  // The environment's live parts (instanced scenery, lamps) are scenery too: they count towards the static budget.
   const stats = {
-    drawCalls: merged.drawCalls + floorCalls,
-    triangles: merged.triangles + floorTriangles,
+    drawCalls: merged.drawCalls + floorCalls + visibleDrawCalls(envLive),
+    triangles: merged.triangles + floorTriangles + triangleCount(envLive),
   };
 
   const handleOf = (id: number): Object3D => {

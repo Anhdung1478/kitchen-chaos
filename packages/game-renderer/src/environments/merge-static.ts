@@ -8,17 +8,29 @@ import {
 } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { normalizeGeometry, triangleCount } from "../geometry.js";
+import { isDynamic } from "../meta.js";
 
-function isDynamic(object: Object3D): boolean {
-  const kc: unknown = object.userData["kc"];
-  return typeof kc === "object" && kc !== null && "dynamic" in kc && kc.dynamic === true;
+/** Whether a hidden subtree holds a mergeable mesh (an empty marker, instanced or dynamic parts are harmless). */
+function holdsStaticMesh(o: Object3D): boolean {
+  if (isDynamic(o)) return false;
+  if (o instanceof Mesh && !(o instanceof InstancedMesh)) return true;
+  return o.children.some(holdsStaticMesh);
 }
 
-/** Visible, plain (not instanced) meshes outside any dynamic or invisible subtree, grouped by material in walk order. */
+/**
+ * Plain (not instanced) meshes outside any dynamic subtree, grouped by material in walk order. A static part that
+ * starts hidden is an error: merged, it could never be shown; a part that is shown later must be marked dynamic.
+ */
 function collect(root: Object3D): Map<Material, Mesh[]> {
   const groups = new Map<Material, Mesh[]>();
   const walk = (o: Object3D): void => {
-    if (!o.visible || isDynamic(o)) return;
+    if (isDynamic(o)) return;
+    if (!o.visible) {
+      if (!holdsStaticMesh(o)) return;
+      throw new Error(
+        `mergeStatic: "${o.name}" is invisible but not dynamic; a static part that is shown later must be marked with markDynamic`,
+      );
+    }
     if (o instanceof Mesh && !(o instanceof InstancedMesh)) {
       const material: unknown = o.material;
       if (Array.isArray(material)) {
@@ -38,8 +50,8 @@ function collect(root: Object3D): Map<Material, Mesh[]> {
 
 /**
  * Bakes the world transform of every visible static mesh under `root` and merges them into one Mesh per material,
- * castShadow and receiveShadow on. Instanced meshes, invisible subtrees and every subtree marked dynamic are left out
- * (they stay live elsewhere). The merged geometries are new: the caller owns and disposes them (they are not in the
+ * castShadow and receiveShadow on. Instanced meshes and every subtree marked dynamic are left out (they stay live
+ * elsewhere); a hidden subtree holding a mesh that is not marked dynamic throws. The merged geometries are new: the caller owns and disposes them (they are not in the
  * kit's geometry cache). Same input, same output, bit for bit.
  */
 export function mergeStatic(root: Object3D): {

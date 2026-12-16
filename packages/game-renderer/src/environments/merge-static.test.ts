@@ -72,7 +72,7 @@ describe("mergeStatic", () => {
     expect(box.getCenter(new Vector3()).x).toBeCloseTo(12.5, 4);
   });
 
-  it("skips dynamic subtrees, instanced meshes and invisible meshes", () => {
+  it("skips dynamic subtrees (hidden ones too) and instanced meshes", () => {
     const k = kit();
     const g = k.geometries.get("test|box", () => new BoxGeometry(1, 1, 1));
     const root = new Group();
@@ -86,16 +86,36 @@ describe("mergeStatic", () => {
     markDynamic(markedMesh);
     root.add(markedMesh);
     root.add(new InstancedMesh(g, k.materials.liquid, 3));
-    const hidden = new Group();
-    hidden.visible = false;
-    hidden.add(new Mesh(g, k.materials.unlit));
-    root.add(hidden);
-    const invisible = new Mesh(g, k.materials.translucent);
-    invisible.visible = false;
-    root.add(invisible);
+    const hiddenDynamic = new Mesh(g, k.materials.unlit);
+    hiddenDynamic.visible = false;
+    markDynamic(hiddenDynamic);
+    root.add(hiddenDynamic);
     const merged = mergeStatic(root);
     expect(merged.drawCalls).toBe(1);
     expect((merged.group.children[0] as Mesh).material).toBe(k.materials.matte);
+  });
+
+  it("throws on a static mesh that starts invisible, alone or in a hidden group", () => {
+    const k = kit();
+    const g = k.geometries.get("test|box", () => new BoxGeometry(1, 1, 1));
+    const lone = new Group();
+    const invisible = new Mesh(g, k.materials.translucent);
+    invisible.name = "glass";
+    invisible.visible = false;
+    lone.add(invisible);
+    expect(() => mergeStatic(lone)).toThrow(/"glass".*invisible.*markDynamic/);
+    const nested = new Group();
+    const hidden = new Group();
+    hidden.name = "awning";
+    hidden.visible = false;
+    hidden.add(new Mesh(g, k.materials.unlit));
+    nested.add(hidden);
+    expect(() => mergeStatic(nested)).toThrow(/"awning"/);
+    const emptyHidden = new Group();
+    const marker = new Group();
+    marker.visible = false;
+    emptyHidden.add(marker);
+    expect(() => mergeStatic(emptyHidden)).not.toThrow();
   });
 
   it("an empty root gives an empty group", () => {

@@ -1,5 +1,6 @@
 import { Mesh, type Object3D } from "three";
 import { afterEach, describe, expect, it } from "vitest";
+import { triangleCount } from "../geometry";
 import { LEVEL_IDS, TILE_TYPES } from "../keys";
 import { createRendererKit, type RendererKit } from "../kit";
 import {
@@ -11,6 +12,10 @@ import {
   measure,
 } from "../testing/model-assertions";
 import { floorGeometry, setGangplankState, wallGeometry } from "./tiles";
+
+/** Per-cell triangle ceilings: slabs, pavers and wall blocks stay near 100; the floating plank deck and railing are heavier. */
+const tileTriangles = (theme: string): { floor: number; wall: number } =>
+  theme === "floating-restaurant" ? { floor: 340, wall: 240 } : { floor: 110, wall: 120 };
 
 const kits: RendererKit[] = [];
 function kit(): RendererKit {
@@ -62,6 +67,20 @@ describe.each(LEVEL_IDS)("tiles, %s", (theme) => {
     const expected = theme === "floating-restaurant" ? 0.55 : 1.3;
     expect(Math.abs(box.max.y - expected)).toBeLessThanOrEqual(0.07);
     expect(box.min.y).toBeCloseTo(0, 3);
+  });
+
+  it("keeps floor and wall cells light: a level repeats them over a hundred times", () => {
+    const k = kit();
+    for (const alternate of [false, true]) {
+      expect(triangleCount(floorGeometry(k, theme, alternate))).toBeLessThanOrEqual(
+        tileTriangles(theme).floor,
+      );
+    }
+    for (const height of [1.3, 0.9, 0.55, 0.28]) {
+      expect(triangleCount(wallGeometry(k, theme, height))).toBeLessThanOrEqual(
+        tileTriangles(theme).wall,
+      );
+    }
   });
 
   it("caches floor and wall geometry per theme, checker side and height", () => {

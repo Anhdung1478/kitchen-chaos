@@ -63,3 +63,8 @@ export function setModelMeta(object: Object3D, meta: ModelMeta): void {
 export function markDynamic(object: Object3D): void {
   object.userData["kc"] = { ...kcOf(object), dynamic: true };
 }
+
+/** Whether `object` itself carries the dynamic mark (markDynamic); its ancestors are not consulted. */
+export function isDynamic(object: Object3D): boolean {
+  return kcOf(object)?.["dynamic"] === true;
+}
