@@ -4,6 +4,8 @@ import { registerDishes } from "./dishes/register";
 import { registerPantry } from "./ingredients/pantry/register";
 import { registerProduce } from "./ingredients/produce/register";
 import { registerProteins } from "./ingredients/proteins/register";
+import { registerStarterEnv } from "./environments/starter-kitchen/register";
+import { registerTestEnv } from "./environments/test-kitchen/register";
 import type { ModelRegistry } from "./registry";
 import { registerStations } from "./stations/register";
 
@@ -18,4 +20,6 @@ export const BUILTIN_REGISTRARS: readonly Registrar[] = [
   registerCookware,
   registerDishes,
   registerStations,
+  registerStarterEnv,
+  registerTestEnv,
 ];
