@@ -59,7 +59,7 @@ describe("room routes", () => {
     ["lobby", PATHS.lobby, "lobby"],
     ["countdown", PATHS.game, "game-placeholder"],
     ["playing", PATHS.game, "game-placeholder"],
-    ["results", PATHS.results, "results-placeholder"],
+    ["results", PATHS.results, "results"],
   ] as const)(
     "settles on %s's screen without bouncing to the menu",
     async (phase, path, testId) => {

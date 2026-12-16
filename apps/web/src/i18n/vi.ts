@@ -255,6 +255,8 @@ export const vi: Messages = {
   },
   results: {
     title: "Hết giờ!",
+    missed: "Bạn lỡ mất đoạn kết trận này rồi.",
+    loading: "Đang tính điểm…",
     headline: {
       "0": "Bếp loạn cào cào!",
       "1": "Cũng được đấy chứ!",

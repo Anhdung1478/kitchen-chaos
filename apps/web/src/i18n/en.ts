@@ -252,6 +252,8 @@ export const en = {
   },
   results: {
     title: "Time's up!",
+    missed: "You missed the end of this match.",
+    loading: "Counting the score…",
     headline: {
       "0": "Kitchen nightmare!",
       "1": "Not bad, chefs!",
