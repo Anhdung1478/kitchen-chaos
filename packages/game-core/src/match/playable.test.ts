@@ -65,10 +65,13 @@ function cookedOn(s: MatchState, stationId: number): boolean {
 /**
  * Steps 1–6 of the fried-rice script: a complete plate of fried rice lies on counter 10.
  *
- * The rice goes in after the onion, not first as the brief lists it: in the brief's order the rice
- * (in at tick 304, cooked 903) burns at 1383, two ticks before the egg (in at 1026) is cooked at 1385,
- * so the wait for both would never end. Putting the rice in just before the egg leaves ~300 ticks
- * before anything burns.
+ * The rice goes in after the onion, not first as the brief lists it. The brief's script fails because
+ * it WAITS for both the rice and the egg before pouring: cooked rice burns 480 ticks after it is done
+ * (rice in at tick 304, cooked 903, burnt 1383, two ticks before the egg, in at 1026, is cooked at
+ * 1385), so the wait for both would never end. The recipe itself is fine: a player pours the rice onto
+ * the plate when it is cooked, or lifts the pot off the stove, which pauses the burn timer. Putting the
+ * rice in just before the egg keeps this one-chef script simple and leaves ~300 ticks before anything
+ * burns.
  */
 function plateFriedRice(d: Driver): void {
   use(d, PLATES);
@@ -271,7 +274,7 @@ describe("two players in one tick", () => {
     d.step({ 0: { interact: true }, 1: { interact: true } });
     expect(d.events.slice(from)).toEqual([
       { e: "pickup", slot: 0, itemId: plate.id },
-      { e: "interactRejected", slot: 1, reason: expect.any(String) },
+      { e: "interactRejected", slot: 1, reason: "nothing_to_take" },
     ]);
     expect(heldItem(d.state, 0)?.id).toBe(plate.id);
     expect(heldItem(d.state, 1)).toBeNull();

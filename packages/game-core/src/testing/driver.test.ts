@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildInteractView } from "../interaction";
-import { getPlayer, removePlayer, type MatchState, type Slot } from "../match";
+import { getPlayer, removePlayer, setPlayerConnected, type MatchState, type Slot } from "../match";
 import { useFixtureContent } from "./content";
 import { accessTile, createDriver, createNavigator } from "./driver";
 import { LEVEL_KITCHEN, LEVEL_OPEN } from "./fixtures";
@@ -84,6 +84,25 @@ describe("driver", () => {
     expect(p?.input.ackSeq).toBe(4);
     expect(p?.input.lastPrep).toBe(true);
     expect(p?.input.lastMx).toBe(0);
+  });
+
+  it("records every input queueInput refused, with its tick and slot; accepted inputs are not listed", () => {
+    const s = newMatch();
+    const d = createDriver(s);
+    d.step({ 0: { mx: 1 } }); // countdown: queueInput takes nothing yet
+    startPlaying(s);
+    d.step({ 0: { mx: 1 }, 1: { mx: 1 } });
+    expect(d.refused).toEqual([{ tick: 1, slot: 0 }]);
+    setPlayerConnected(s, 1, false);
+    d.step({ 0: { mx: 1 }, 1: { mx: 1 } });
+    removePlayer(s, 0);
+    d.step({ 0: { mx: 1 } });
+    expect(d.refused).toEqual([
+      { tick: 1, slot: 0 },
+      { tick: 183, slot: 1 },
+      { tick: 184, slot: 0 },
+    ]);
+    expect(getPlayer(s, 0)?.input.ackSeq).toBe(2);
   });
 
   it("throws on the first invariant violation, naming the tick", () => {

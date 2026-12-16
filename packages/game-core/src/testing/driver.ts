@@ -166,6 +166,11 @@ export interface Driver {
   readonly events: GameEvent[];
   /** The tick of each entry of events (same index). */
   readonly eventTicks: number[];
+  /**
+   * Every input step() fed that queueInput refused (no credit, disconnected or removed slot), with
+   * the tick it was fed for: such an input never entered the queue, so no rule saw it.
+   */
+  readonly refused: { tick: number; slot: Slot }[];
   /** One tick; each listed slot gets one input. */
   step(inputs: Partial<Record<Slot, StepInput>>): void;
   idle(ticks: number): void;
@@ -185,11 +190,16 @@ export function createDriver(state: MatchState, opts?: { checkInvariants?: boole
   const check = opts?.checkInvariants ?? true;
   const events: GameEvent[] = [];
   const eventTicks: number[] = [];
+  const refused: { tick: number; slot: Slot }[] = [];
 
   const step = (inputs: Partial<Record<Slot, StepInput>>): void => {
     for (const slot of [0, 1, 2, 3] as const) {
       const fields = inputs[slot];
-      if (fields !== undefined) feed(state, slot, fields);
+      if (fields === undefined) continue;
+      const msg = feed(state, slot, fields);
+      if (playerIn(state, slot).input.lastQueuedSeq !== msg.seq) {
+        refused.push({ tick: state.tick + 1, slot });
+      }
     }
     for (const e of tickMatch(state, TICK_DT)) {
       events.push(e);
@@ -236,6 +246,7 @@ export function createDriver(state: MatchState, opts?: { checkInvariants?: boole
     state,
     events,
     eventTicks,
+    refused,
     step,
     idle: (ticks) => {
       for (let i = 0; i < ticks; i++) step({});
