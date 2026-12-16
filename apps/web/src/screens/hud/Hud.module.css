@@ -1,0 +1,155 @@
+.root {
+  position: fixed;
+  inset: 0;
+  z-index: var(--kc-z-hud);
+  overflow: hidden;
+}
+
+/* The band the camera fit keeps clear (HUD_SAFE_AREA.top): cards and cluster live in it. */
+.top {
+  position: absolute;
+  top: var(--kc-hud-side);
+  inset-inline: var(--kc-hud-side);
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--kc-space-3);
+}
+
+.orders {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  gap: var(--kc-space-2);
+}
+
+.orderSlot {
+  flex: none;
+}
+
+.noOrders {
+  margin: 0;
+  padding: var(--kc-space-1) var(--kc-space-3);
+  background: color-mix(in srgb, var(--kc-cream-100) 85%, transparent);
+  color: var(--kc-ink-800);
+  border-radius: var(--kc-radius-pill);
+  font-size: var(--kc-text-small-size);
+}
+
+.cluster {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--kc-space-1);
+}
+
+.timer {
+  color: var(--kc-ink-800);
+  font-family: var(--kc-font-display);
+  font-size: var(--kc-text-h1-size);
+  line-height: var(--kc-text-h1-line);
+  font-weight: var(--kc-text-h1-weight);
+  font-variant-numeric: tabular-nums;
+}
+
+.timer.danger {
+  color: var(--kc-chili-700);
+  animation: kc-pulse 1s ease-in-out infinite;
+}
+
+.scoreBox {
+  display: flex;
+  align-items: center;
+  gap: var(--kc-space-2);
+}
+
+.score {
+  font-size: var(--kc-text-h2-size);
+  line-height: var(--kc-text-h2-line);
+  font-weight: var(--kc-text-h2-weight);
+  font-variant-numeric: tabular-nums;
+}
+
+.scoreLabel {
+  font-size: var(--kc-text-small-size);
+  font-weight: 600;
+}
+
+.pop {
+  display: inline-block;
+  animation: kc-pop 480ms ease-out both;
+}
+
+.status {
+  display: flex;
+  align-items: center;
+  gap: var(--kc-space-2);
+}
+
+.flash {
+  position: absolute;
+  inset: 0;
+  opacity: 0.55;
+  animation: kc-flash-red 600ms ease-out both;
+}
+
+/* Without animation the flash would be invisible: keep a static red frame instead. */
+@media (prefers-reduced-motion: reduce) {
+  .flash {
+    background: transparent;
+    box-shadow: inset 0 0 0 8px var(--kc-chili-700);
+    opacity: 1;
+  }
+}
+
+.controls {
+  position: absolute;
+  bottom: var(--kc-hud-bottom);
+  left: var(--kc-hud-side);
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--kc-space-2) var(--kc-space-4);
+  margin: 0;
+  padding: var(--kc-space-2) var(--kc-space-3);
+  background: color-mix(in srgb, var(--kc-cream-100) 88%, transparent);
+  border-radius: var(--kc-radius-md);
+  color: var(--kc-ink-800);
+  font-size: var(--kc-text-small-size);
+  list-style: none;
+  transition: opacity 600ms ease-out;
+}
+
+.controls[data-fading="true"] {
+  opacity: 0;
+}
+
+.control {
+  display: flex;
+  align-items: center;
+  gap: var(--kc-space-2);
+}
+
+.keys {
+  display: inline-flex;
+  gap: 2px;
+}
+
+/* Small windows (640x360): the cards and the cluster shrink so the kitchen stays visible. */
+@media (max-width: 900px), (max-height: 480px) {
+  .orders {
+    zoom: 0.6;
+  }
+
+  .timer {
+    font-size: var(--kc-text-h2-size);
+  }
+
+  .score {
+    font-size: var(--kc-text-body-size);
+  }
+
+  .controls {
+    zoom: 0.8;
+  }
+}

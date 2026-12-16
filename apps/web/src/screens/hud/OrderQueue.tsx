@@ -1,0 +1,143 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { OrderView } from "../../game/entityView";
+import { useT } from "../../i18n/useT";
+import { latestFrame, subscribeFrame } from "../../scene/frameBus";
+import { useMatchHud } from "../../state/matchHud";
+import { OrderCard, setOrderBar } from "../../ui/OrderCard";
+import styles from "./Hud.module.css";
+import { buildOrderCardData } from "./orderCardData";
+import { orderFraction } from "./hudEvents";
+
+/** How long a served or expired card stays in the queue, playing its exit animation. */
+export const ORDER_LEAVE_MS = 600;
+/** How long a removed order is remembered while its event may still arrive. */
+const REMEMBER_MS = 2000;
+
+export type OrderMark = "served" | "expired";
+/** Orders the events said were served or ran out, by id. */
+export type OrderMarks = ReadonlyMap<number, OrderMark>;
+
+interface Leaving {
+  order: OrderView;
+  index: number;
+}
+
+/**
+ * The order cards, oldest first. The list re-renders only when the orders change; the bars are
+ * written straight into the DOM from the frame bus. A card that left because it was served or ran
+ * out stays for ORDER_LEAVE_MS (removed by our own timer, never `animationend`, which does not fire
+ * under reduced motion).
+ */
+export function OrderQueue({ marks }: { marks: OrderMarks }) {
+  const t = useT();
+  const orders = useMatchHud((s) => s.orders);
+  const [leaving, setLeaving] = useState<readonly Leaving[]>([]);
+  const previous = useRef<readonly OrderView[]>(orders);
+  const removed = useRef(new Map<number, Leaving & { at: number }>());
+  const timers = useRef(new Map<number, ReturnType<typeof setTimeout>>());
+  const bars = useRef(new Map<number, HTMLDivElement>());
+  const current = useRef(orders);
+  current.current = orders;
+
+  const keep = useCallback((id: number, entry: Leaving) => {
+    setLeaving((list) => [...list.filter((l) => l.order.id !== id), entry]);
+    clearTimeout(timers.current.get(id));
+    timers.current.set(
+      id,
+      setTimeout(() => {
+        timers.current.delete(id);
+        setLeaving((list) => list.filter((l) => l.order.id !== id));
+      }, ORDER_LEAVE_MS),
+    );
+  }, []);
+
+  // The list changed: note which orders left.
+  useEffect(() => {
+    const before = previous.current;
+    previous.current = orders;
+    const now = Date.now();
+    for (const [id, r] of removed.current) {
+      if (now - r.at > REMEMBER_MS) removed.current.delete(id);
+    }
+    const ids = new Set(orders.map((o) => o.id));
+    before.forEach((order, index) => {
+      if (ids.has(order.id)) return;
+      if (marks.has(order.id)) keep(order.id, { order, index });
+      else removed.current.set(order.id, { order, index, at: now });
+    });
+    // Only the list matters here; a newer mark is handled by the next effect.
+  }, [orders]);
+
+  // An event arrived after its order had already left the list.
+  useEffect(() => {
+    for (const id of marks.keys()) {
+      const r = removed.current.get(id);
+      if (!r) continue;
+      removed.current.delete(id);
+      keep(id, r);
+    }
+  }, [marks, keep]);
+
+  useEffect(() => {
+    const map = timers.current;
+    return () => {
+      for (const timer of map.values()) clearTimeout(timer);
+      map.clear();
+    };
+  }, []);
+
+  // Per-frame bars: direct DOM writes, no React.
+  const writeBars = useCallback((serverTick: number) => {
+    for (const order of current.current) {
+      const el = bars.current.get(order.id);
+      if (el) setOrderBar(el, orderFraction(order, serverTick));
+    }
+  }, []);
+  useEffect(() => subscribeFrame((f) => writeBars(f.serverTick)), [writeBars]);
+  // A card that appears between frames starts at the right width, not full.
+  useEffect(() => {
+    const f = latestFrame();
+    if (f) writeBars(f.serverTick);
+  }, [orders, writeBars]);
+
+  const shown = useMemo(() => {
+    const live = new Set(orders.map((o) => o.id));
+    const list: { order: OrderView; ghost: boolean }[] = orders.map((order) => ({
+      order,
+      ghost: false,
+    }));
+    for (const l of [...leaving].sort((a, b) => a.index - b.index)) {
+      if (live.has(l.order.id)) continue;
+      list.splice(Math.min(l.index, list.length), 0, { order: l.order, ghost: true });
+    }
+    return list;
+  }, [orders, leaving]);
+
+  return (
+    <div
+      className={styles.orders}
+      data-testid="hud-orders"
+      role="list"
+      aria-label={t("hud.orders")}
+    >
+      {shown.length === 0 ? <p className={styles.noOrders}>{t("hud.noOrders")}</p> : null}
+      {shown.map(({ order, ghost }) => (
+        <div key={order.id} role="listitem" className={styles.orderSlot}>
+          <OrderCard
+            order={buildOrderCardData(t, order)}
+            status={marks.get(order.id) ?? "active"}
+            barRef={
+              ghost
+                ? undefined
+                : (el) => {
+                    if (el) bars.current.set(order.id, el);
+                    else bars.current.delete(order.id);
+                  }
+            }
+            testId={`hud-order-${order.id}`}
+          />
+        </div>
+      ))}
+    </div>
+  );
+}

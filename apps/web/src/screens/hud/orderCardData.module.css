@@ -1,0 +1,15 @@
+.dot {
+  display: inline-block;
+  width: 24px;
+  height: 24px;
+  border: var(--kc-outline);
+  border-radius: 50%;
+}
+
+.dish {
+  display: inline-block;
+  width: 48px;
+  height: 48px;
+  border: var(--kc-outline);
+  border-radius: 50%;
+}

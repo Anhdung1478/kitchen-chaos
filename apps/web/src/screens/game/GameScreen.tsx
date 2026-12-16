@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useState } from "react";
 import { LoadingScreen } from "../../app/UnreachableScreen";
 import { useRuntimeHolder } from "../../game/matchController";
 import { useRoom } from "../../state/room";
+import { Hud } from "../hud/Hud";
 import { CountdownOverlay } from "../hud/CountdownOverlay";
 import styles from "./GameScreen.module.css";
 import { NoRuntimePanel } from "./NoRuntimePanel";
@@ -64,7 +65,7 @@ export function GameScreen() {
           </Suspense>
         </SceneErrorBoundary>
       </div>
-      {/* The HUD layer (Task 19) goes here. */}
+      <Hud />
       <CountdownOverlay />
       <ReconnectingOverlay />
     </div>

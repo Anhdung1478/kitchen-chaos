@@ -1,0 +1,118 @@
+import { act, render, screen } from "@testing-library/react";
+import { Profiler } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { OrderView } from "../../game/entityView";
+import type { RenderFrame } from "../../game/runtime";
+import { useLanguage } from "../../i18n/language";
+import { clearFrame, publishFrame } from "../../scene/frameBus";
+import { useMatchHud } from "../../state/matchHud";
+import { OrderQueue, ORDER_LEAVE_MS, type OrderMarks } from "./OrderQueue";
+
+const order = (id: number, expiresAtTick = 6000): OrderView => ({
+  id,
+  recipeId: id % 2 ? "fried-rice" : "banh-mi",
+  duration: 100,
+  expiresAtTick,
+});
+const frame = (serverTick: number): RenderFrame =>
+  ({ nowMs: 0, serverTick, renderTick: serverTick, chefs: [], flying: new Map() }) as RenderFrame;
+const NONE: OrderMarks = new Map();
+
+describe("OrderQueue", () => {
+  beforeEach(() => {
+    useLanguage.getState().setLang("en");
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    clearFrame();
+    useMatchHud.getState().reset();
+  });
+
+  it("renders the orders in list order", () => {
+    useMatchHud.getState().set({ orders: [order(1), order(2), order(3)] });
+    render(<OrderQueue marks={NONE} />);
+    const cards = screen.getAllByTestId(/^hud-order-/);
+    expect(cards.map((c) => c.dataset.orderId)).toEqual(["1", "2", "3"]);
+    expect(screen.getByTestId("hud-order-2")).toHaveAttribute("data-recipe", "banh-mi");
+    expect(screen.getByTestId("hud-orders")).toBeInTheDocument();
+  });
+
+  it("writes a frame into the bars without rendering again", () => {
+    useMatchHud.getState().set({ orders: [order(1), order(2)] });
+    const renders = vi.fn();
+    render(
+      <Profiler id="q" onRender={renders}>
+        <OrderQueue marks={NONE} />
+      </Profiler>,
+    );
+    const bar = () => screen.getByTestId("hud-order-1").querySelector("[data-tier]") as HTMLElement;
+    const before = renders.mock.calls.length;
+    // 100 s = 6000 ticks; 3000 left = half
+    act(() => publishFrame(frame(3000)));
+    expect(bar().style.width).toBe("50%");
+    expect(bar().dataset.tier).toBe("warn");
+    act(() => publishFrame(frame(5000)));
+    expect(bar().style.width).toBe("16.7%");
+    expect(bar().dataset.tier).toBe("danger");
+    expect(renders.mock.calls.length).toBe(before);
+  });
+
+  it("sets the bars of a card that appears after the last frame", () => {
+    act(() => publishFrame(frame(3000)));
+    useMatchHud.getState().set({ orders: [order(1)] });
+    render(<OrderQueue marks={NONE} />);
+    const bar = screen.getByTestId("hud-order-1").querySelector("[data-tier]") as HTMLElement;
+    expect(bar.style.width).toBe("50%");
+  });
+
+  it("keeps a served card for 600 ms after it leaves the list, then removes it", () => {
+    vi.useFakeTimers();
+    useMatchHud.getState().set({ orders: [order(1), order(2), order(3)] });
+    const { rerender } = render(<OrderQueue marks={NONE} />);
+    const marks: OrderMarks = new Map([[2, "served"]]);
+    rerender(<OrderQueue marks={marks} />);
+    act(() => useMatchHud.getState().set({ orders: [order(1), order(3)] }));
+    expect(screen.getByTestId("hud-order-2")).toHaveAttribute("data-status", "served");
+    expect(screen.getAllByTestId(/^hud-order-/).map((c) => c.dataset.orderId)).toEqual([
+      "1",
+      "2",
+      "3",
+    ]);
+    act(() => vi.advanceTimersByTime(ORDER_LEAVE_MS - 1));
+    expect(screen.queryByTestId("hud-order-2")).not.toBeNull();
+    act(() => vi.advanceTimersByTime(1));
+    expect(screen.queryByTestId("hud-order-2")).toBeNull();
+    expect(ORDER_LEAVE_MS).toBe(600);
+  });
+
+  it("also keeps a card whose event arrives after the list changed", () => {
+    vi.useFakeTimers();
+    useMatchHud.getState().set({ orders: [order(1), order(2)] });
+    const { rerender } = render(<OrderQueue marks={NONE} />);
+    act(() => useMatchHud.getState().set({ orders: [order(1)] }));
+    expect(screen.queryByTestId("hud-order-2")).toBeNull();
+    rerender(<OrderQueue marks={new Map([[2, "expired"]])} />);
+    expect(screen.getByTestId("hud-order-2")).toHaveAttribute("data-status", "expired");
+    act(() => vi.advanceTimersByTime(ORDER_LEAVE_MS));
+    expect(screen.queryByTestId("hud-order-2")).toBeNull();
+  });
+
+  it("drops a card without an event at once", () => {
+    useMatchHud.getState().set({ orders: [order(1), order(2)] });
+    render(<OrderQueue marks={NONE} />);
+    act(() => useMatchHud.getState().set({ orders: [] }));
+    expect(screen.queryByTestId("hud-order-1")).toBeNull();
+    expect(screen.getByText("Orders are on the way…")).toBeInTheDocument();
+  });
+
+  it("clears its timers on unmount", () => {
+    vi.useFakeTimers();
+    useMatchHud.getState().set({ orders: [order(1)] });
+    const { rerender, unmount } = render(<OrderQueue marks={NONE} />);
+    rerender(<OrderQueue marks={new Map([[1, "served"]])} />);
+    act(() => useMatchHud.getState().set({ orders: [] }));
+    expect(vi.getTimerCount()).toBeGreaterThan(0);
+    unmount();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+});

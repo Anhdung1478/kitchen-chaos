@@ -204,6 +204,7 @@ export const vi: Messages = {
     comboUp: "Combo ×{n}!",
     comboLost: "Mất combo rồi",
     fire: "Cháy rồi!",
+    burnWarning: "Có món sắp cháy rồi!",
     lastSeconds: "Còn 30 giây!",
     timeUp: "Hết giờ!",
     playerLeft: "{name} bị mất kết nối",

@@ -202,6 +202,7 @@ export const en = {
     comboUp: "Combo ×{n}!",
     comboLost: "Combo lost",
     fire: "Fire!",
+    burnWarning: "Something is about to burn!",
     lastSeconds: "30 seconds left!",
     timeUp: "Time's up!",
     playerLeft: "{name} disconnected",
