@@ -7,16 +7,17 @@ import { AUTH_LIMITER_MAX_KEYS, AuthStoreError } from "../auth/authService";
 import { SlidingWindowLimiter } from "../auth/rateLimiter";
 import { LIMITS } from "../config/limits";
 import type { ServerDeps } from "../deps";
+import { MatchCoordinator, type MatchOutbound } from "../match/MatchCoordinator";
 import type { Services } from "../services";
 import type { TimerHandle } from "../time/clock";
 import { ConnectionRegistry } from "./connections";
+import { roomChannel } from "./handle";
+import { registerMatchHandlers } from "./matchHandlers";
 import { RevokedSessions } from "./revokedSessions";
 import {
   createRoomBroadcaster,
   createRoomConnectionHooks,
-  noMatchLauncher,
   registerRoomHandlers,
-  type MatchLauncher,
 } from "./roomHandlers";
 import { createHandshakeMiddleware, HANDSHAKE_ERRORS } from "./socketAuth";
 import { SocketGuard } from "./socketGuard";
@@ -34,12 +35,14 @@ export interface Realtime {
   io: KcServer;
   connections: ConnectionRegistry;
   guard: SocketGuard;
+  /** The match runtime: the rooms' launcher, and every running match. */
+  matches: MatchCoordinator;
   /**
    * Tells every live socket of the session `session:expired` and disconnects it (after logout).
    * Synchronous; never throws.
    */
   disconnectSession(sessionId: string): void;
-  /** Stops every re-check and disconnects every socket left. Idempotent. */
+  /** Stops every match and re-check and disconnects every socket left. Idempotent. */
   close(): void;
 }
 
@@ -59,16 +62,16 @@ function errorClass(error: unknown): string {
 /**
  * The Socket.IO layer (network-protocol.md §2): handshake authentication, one live socket per user,
  * a session re-check every `LIMITS.socketSessionRecheckMs`, and per-socket limits. It registers the
- * `room:*` requests (`registerRoomHandlers`); the match events are added by a later task, using
- * `connections` and `guard`. Every incoming event first passes the per-socket middleware installed
- * here, which drops any name that is not a client event (see `dropUnknownEvents`).
+ * `room:*` requests (`registerRoomHandlers`) and `match:input` (`registerMatchHandlers`), and builds
+ * the `MatchCoordinator` that starts the rooms' matches and sends their events. Every incoming
+ * event first passes the per-socket middleware installed here, which drops any name that is not a
+ * client event (see `dropUnknownEvents`).
  */
 export function createRealtime(
   io: KcServer,
   deps: ServerDeps,
   services: Services,
   hooks: ConnectionHooks = createRoomConnectionHooks(services.rooms),
-  launcher: MatchLauncher = noMatchLauncher,
 ): Realtime {
   const { clock, logger } = deps;
   const connections = new ConnectionRegistry();
@@ -90,7 +93,26 @@ export function createRealtime(
   /** The re-check interval of every live socket; a socket is here exactly while it is live. */
   const rechecks = new Map<KcSocket, TimerHandle>();
   let closed = false;
+  const out: MatchOutbound = {
+    toUser(userId, event, payload) {
+      const socket = connections.current(userId);
+      if (socket === undefined) return;
+      (socket.emit as (name: string, data: unknown) => boolean)(event, payload);
+    },
+    toRoom(code, event, payload) {
+      (io.to(roomChannel(code)).emit as (name: string, data: unknown) => boolean)(event, payload);
+    },
+  };
+  const matches = new MatchCoordinator({
+    engine: deps.engine,
+    clock,
+    random: deps.random,
+    rooms: services.rooms,
+    out,
+    logger,
+  });
   services.rooms.addListener(createRoomBroadcaster(io, connections));
+  services.rooms.addListener(matches);
 
   /** Sends the event, then disconnects the socket even if the send failed; never throws. */
   function endSocket(socket: KcSocket, event: SessionEndEvent): void {
@@ -233,8 +255,9 @@ export function createRealtime(
       profiles: services.profiles,
       guard,
       logger,
-      launcher,
+      launcher: matches,
     });
+    registerMatchHandlers(socket, { coordinator: matches, guard, connections, logger });
     startRecheck(socket);
     // The older socket's own disconnect runs inside this call and is stale: it is unregistered
     // already, so `unregister` returns false for it.
@@ -249,6 +272,7 @@ export function createRealtime(
     io,
     connections,
     guard,
+    matches,
     disconnectSession(sessionId) {
       try {
         revoked.add(sessionId);
@@ -263,6 +287,12 @@ export function createRealtime(
     close() {
       if (closed) return;
       closed = true;
+      // First, so no match sends anything to the sockets closed below.
+      try {
+        matches.stopAll();
+      } catch (error) {
+        logger.error("stopping the matches failed", { errorClass: errorClass(error) });
+      }
       for (const socket of [...rechecks.keys()]) stopRecheck(socket);
       for (const socket of connections.all()) {
         try {

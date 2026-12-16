@@ -555,9 +555,11 @@ describe("per-socket limits", () => {
     expectRegistrySizes(0);
   });
 
-  it("ignores known events this task has no handler for", async () => {
+  it("drops well-formed inputs from a user in no match, over the input rate too", async () => {
     const { socket } = await connectUser();
-    for (let i = 0; i < 100; i++) socket.emit("match:input", { seq: i });
+    for (let i = 0; i < 100; i++) {
+      socket.emit("match:input", { seq: i + 1, mx: 0, my: 0, prep: false });
+    }
     await settle();
     expect(socket.connected).toBe(true);
   });

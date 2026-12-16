@@ -415,6 +415,47 @@ describe("MatchRunner match start and keyframes", () => {
     expect(s.runner.keyframeFor(0)).toEqual(s.match.snapshot(0, true));
     expect(s.match.calls.commits).toHaveLength(commits);
   });
+
+  it("makes a slot's next broadcast full after a keyframe built between broadcasts", () => {
+    const order: string[] = [];
+    const s = setup({
+      sink: { snapshot: (slot, snap) => order.push(`snap ${snap.tick} ${slot} ${snap.full}`) },
+    });
+    const commit = s.match.commitSnapshot.bind(s.match);
+    vi.spyOn(s.match, "commitSnapshot").mockImplementation(() => {
+      order.push(`commit ${s.match.info().tick}`);
+      commit();
+    });
+    advanceInWakes(s.clock, 5_168); // ticks 1–310: the last broadcast was tick 309
+    expect(ticks(s)).toBe(310);
+    expect(s.runner.keyframeFor(1).full).toBe(true);
+    order.length = 0;
+    advanceInWakes(s.clock, 100); // ticks 311–316
+    expect(order).toEqual([
+      "snap 312 0 false",
+      "snap 312 1 true",
+      "commit 312",
+      "snap 315 0 false",
+      "snap 315 1 false",
+      "commit 315",
+    ]);
+  });
+
+  it("does the same after a rejoin-style match:start, but not for the first one", () => {
+    const s = setup();
+    s.runner.matchStartFor(0); // before any commit: the baseline is empty
+    advanceInWakes(s.clock, 60); // ticks 1–3
+    expect(snapshots(s.calls).map((e) => e.snap.full)).toEqual([false, false]);
+    advanceInWakes(s.clock, 20); // tick 4
+    expect(ticks(s)).toBe(4);
+    s.runner.matchStartFor(0);
+    s.calls.length = 0;
+    advanceInWakes(s.clock, 32); // ticks 5–6
+    expect(snapshots(s.calls).map((e) => [e.slot, e.snap.full])).toEqual([
+      [0, true],
+      [1, false],
+    ]);
+  });
 });
 
 describe("MatchRunner end and stop", () => {

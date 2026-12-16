@@ -52,6 +52,12 @@ export interface MatchRunnerDeps {
 interface SlotState {
   active: boolean;
   connected: boolean;
+  /**
+   * The slot was sent a keyframe built off the broadcast rhythm (after the last commit): its next
+   * broadcast snapshot must be full, as a delta against the committed baseline could leave out an
+   * entity that changed and changed back since that keyframe.
+   */
+  nextFull: boolean;
   readonly guard: SlotInputGuard;
 }
 
@@ -82,6 +88,8 @@ export class MatchRunner {
   private ticksRun = 0;
   private droppedTicks = 0;
   private playingSent = false;
+  /** True once `commitSnapshot` has run: before it, a delta is against an empty baseline. */
+  private committed = false;
   private ended: Date | null = null;
   private stoppedByOwner = false;
   private failure = false;
@@ -111,7 +119,12 @@ export class MatchRunner {
     this.lastReading = now;
     this.started = { init: own, match, startedAt: new Date(now), t0: now, info: match.info() };
     for (const p of own.players) {
-      this.slots.set(p.slot, { active: true, connected: true, guard: new SlotInputGuard() });
+      this.slots.set(p.slot, {
+        active: true,
+        connected: true,
+        nextFull: false,
+        guard: new SlotInputGuard(),
+      });
     }
     this.timer = this.deps.clock.setInterval(() => this.wake(), LIMITS.loopIntervalMs);
   }
@@ -156,12 +169,14 @@ export class MatchRunner {
   }
 
   /**
-   * `match:start` for one player, also for a rejoin: the keyframe is built now and not committed.
-   * Works while running and after a normal end. Throws an Error after `stop()` or a failure.
+   * `match:start` for one player, also for a rejoin: the keyframe is built now and not committed,
+   * so the slot's next broadcast snapshot is full (see `SlotState.nextFull`). Works while running
+   * and after a normal end. Throws an Error after `stop()` or a failure.
    */
   matchStartFor(slot: number): MatchStart {
     const { init, match } = this.readable();
     const info = match.info();
+    const keyframe = this.offRhythmKeyframe(match, slot);
     return {
       matchId: init.matchId,
       levelId: init.levelId,
@@ -176,16 +191,16 @@ export class MatchRunner {
       })),
       serverTime: this.deps.clock.now(),
       startsAtTick: info.startsAtTick,
-      keyframe: match.snapshot(slot, true),
+      keyframe,
     };
   }
 
   /**
-   * A keyframe for `room:resync`, not committed. Works while running and after a normal end.
-   * Throws an Error after `stop()` or a failure.
+   * A keyframe for `room:resync`, not committed; the slot's next broadcast snapshot is full. Works
+   * while running and after a normal end. Throws an Error after `stop()` or a failure.
    */
   keyframeFor(slot: number): Snapshot {
-    return this.readable().match.snapshot(slot, true);
+    return this.offRhythmKeyframe(this.readable().match, slot);
   }
 
   submitInput(slot: number, input: InputMsg): InputVerdict {
@@ -214,6 +229,18 @@ export class MatchRunner {
     state.active = false;
     state.guard.reset();
     if (this.running) this.started.match.removePlayer(slot);
+  }
+
+  /**
+   * A keyframe built between broadcasts. Once a baseline has been committed, the slot's next
+   * broadcast snapshot is made full. Before the first commit every delta is against an empty
+   * baseline, so nothing is needed (the first `match:start`).
+   */
+  private offRhythmKeyframe(match: EngineMatch, slot: number): Snapshot {
+    const keyframe = match.snapshot(slot, true);
+    const state = this.slots.get(slot);
+    if (state && this.committed) state.nextFull = true;
+    return keyframe;
   }
 
   private require(): Started {
@@ -316,10 +343,13 @@ export class MatchRunner {
       const full = info.tick % KEYFRAME_EVERY_TICKS === 0 || finishing;
       for (const [slot, state] of this.slots) {
         if (!state.active || !state.connected) continue;
-        sink.snapshot(slot, match.snapshot(slot, full));
+        const snap = match.snapshot(slot, full || state.nextFull);
+        state.nextFull = false;
+        sink.snapshot(slot, snap);
         if (!this.running) return;
       }
       match.commitSnapshot();
+      this.committed = true;
     }
 
     if (finishing) {

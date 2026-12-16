@@ -1,0 +1,329 @@
+import type {
+  GameEvent,
+  InputMsg,
+  MatchResult,
+  MatchServerEvents,
+  MatchStart,
+  Snapshot,
+} from "@kc/shared";
+import type { MatchLauncher } from "../realtime/roomHandlers";
+import type { Room } from "../rooms/Room";
+import type { RoomManager, RoomManagerListener } from "../rooms/RoomManager";
+import type { Clock } from "../time/clock";
+import type { Logger } from "../util/logger";
+import type { RandomSource } from "../util/random";
+import type { MatchEngine, MatchPlayerInit } from "./engine";
+import type { InputVerdict } from "./inputGate";
+import { MatchRunner, type MatchSink } from "./MatchRunner";
+
+type MatchPayload<K extends keyof MatchServerEvents> = Parameters<MatchServerEvents[K]>[0];
+
+/** How match events reach the players: one user's current socket, or a room's channel. */
+export interface MatchOutbound {
+  toUser<K extends keyof MatchServerEvents>(
+    userId: string,
+    event: K,
+    payload: MatchPayload<K>,
+  ): void;
+  toRoom<K extends "match:events" | "match:end">(
+    code: string,
+    event: K,
+    payload: MatchPayload<K>,
+  ): void;
+}
+
+/** A match that ended normally. `result.players[]` carries each player's chef id (D-1). */
+export interface MatchEndedInfo {
+  roomCode: string;
+  result: MatchResult;
+  startedAt: Date;
+  endedAt: Date;
+}
+
+export interface MatchCoordinatorDeps {
+  engine: MatchEngine;
+  clock: Clock;
+  random: RandomSource;
+  rooms: RoomManager;
+  out: MatchOutbound;
+  logger: Logger;
+}
+
+/** The seed is drawn below this bound (a positive 31-bit integer). */
+const SEED_BOUND = 2 ** 31 - 1;
+
+interface ActiveMatch {
+  readonly code: string;
+  readonly matchId: string;
+  readonly runner: MatchRunner;
+  readonly userBySlot: ReadonlyMap<number, string>;
+  readonly slotByUser: ReadonlyMap<string, number>;
+  /** `sink.ended` has run: the result was delivered. */
+  ended: boolean;
+}
+
+function errorClass(error: unknown): string {
+  return error instanceof Error ? error.constructor.name : typeof error;
+}
+
+/**
+ * Ties the rooms to the match runners (network-protocol.md §3–§4): one runner per room, started
+ * when the room enters its countdown (`launch`), its output sent to the room's players, the room's
+ * phase moved to `playing` and `results` by the match, and the match abandoned when the room
+ * closes. Inputs reach a runner only through `submitInput` with the sender's own user id, so a
+ * client can only ever drive its own slot.
+ *
+ * A match whose loop fails (a throw in the engine's `tick` or `snapshot`) is stopped and its room
+ * returns to the lobby with no result; other matches and the process are not affected.
+ */
+export class MatchCoordinator implements MatchLauncher, RoomManagerListener {
+  readonly #deps: MatchCoordinatorDeps;
+  /** By room code. */
+  readonly #matches = new Map<string, ActiveMatch>();
+  readonly #results = new Map<string, MatchResult>();
+  readonly #endedListeners: ((info: MatchEndedInfo) => void)[] = [];
+  #closed = false;
+
+  constructor(deps: MatchCoordinatorDeps) {
+    this.#deps = deps;
+  }
+
+  onMatchEnded(listener: (info: MatchEndedInfo) => void): void {
+    this.#endedListeners.push(listener);
+  }
+
+  /**
+   * Starts the match of a room that just entered its countdown (`room.matchId`), with the room's
+   * players (all connected after `beginMatch`) in slot order, and sends every player their own
+   * `match:start`. A previous runner of the room is stopped first. Never throws: a match that
+   * cannot start is logged and its room returns to the lobby. Does nothing after `stopAll`.
+   */
+  launch(room: Room): void {
+    if (this.#closed) return;
+    const { code, matchId } = room;
+    this.#forget(code);
+    if (matchId === null) {
+      this.#deps.logger.error("launch called for a room without a match id", { room: code });
+      return;
+    }
+    const players: MatchPlayerInit[] = room.players().map((p) => ({
+      slot: p.slot,
+      userId: p.userId,
+      chefId: p.chefId,
+      displayName: p.displayName,
+    }));
+    const { engine, clock, logger, random } = this.#deps;
+    const holder: { active?: ActiveMatch } = {};
+    const runner = new MatchRunner({
+      engine,
+      clock,
+      logger,
+      sink: this.#sinkFor(code, () => holder.active),
+      onError: (error) => {
+        if (holder.active) this.#failed(holder.active, error);
+      },
+    });
+    const active: ActiveMatch = {
+      code,
+      matchId,
+      runner,
+      userBySlot: new Map(players.map((p) => [p.slot, p.userId])),
+      slotByUser: new Map(players.map((p) => [p.userId, p.slot])),
+      ended: false,
+    };
+    holder.active = active;
+    this.#matches.set(code, active);
+    try {
+      runner.start({ matchId, levelId: room.levelId, players, seed: random.int(SEED_BOUND) });
+      const starts = players.map((p) => [p.userId, runner.matchStartFor(p.slot)] as const);
+      for (const [userId, start] of starts)
+        this.#send(() => this.#deps.out.toUser(userId, "match:start", start));
+    } catch (error) {
+      runner.stop();
+      this.#failed(active, error);
+    }
+  }
+
+  /** A keyframe for `room:resync`: only while the user's room is in its countdown or playing. */
+  keyframeFor(userId: string): Snapshot | undefined {
+    const found = this.#live(userId);
+    if (!found) return undefined;
+    try {
+      return found.active.runner.keyframeFor(found.slot);
+    } catch (error) {
+      this.#deps.logger.error("building a keyframe failed", { errorClass: errorClass(error) });
+      return undefined;
+    }
+  }
+
+  /** `match:start` from the current state (a rejoin): only during the countdown or play. */
+  matchStartFor(userId: string): MatchStart | undefined {
+    const found = this.#live(userId);
+    if (!found) return undefined;
+    try {
+      return found.active.runner.matchStartFor(found.slot);
+    } catch (error) {
+      this.#deps.logger.error("building a match start failed", { errorClass: errorClass(error) });
+      return undefined;
+    }
+  }
+
+  /** Hands the input to the runner for the user's own slot; `not_in_match` without one. */
+  submitInput(userId: string, input: InputMsg): InputVerdict {
+    const room = this.#deps.rooms.findByUser(userId);
+    if (!room) return "not_in_match";
+    const active = this.#matches.get(room.code);
+    const slot = active?.slotByUser.get(userId);
+    if (!active || slot === undefined || room.matchId !== active.matchId) return "not_in_match";
+    return active.runner.submitInput(slot, input);
+  }
+
+  lastResult(roomCode: string): MatchResult | undefined {
+    return this.#results.get(roomCode);
+  }
+
+  runnerFor(roomCode: string): MatchRunner | undefined {
+    return this.#matches.get(roomCode)?.runner;
+  }
+
+  /** Shutdown: stops every runner (no result, no sink call) and refuses later launches. */
+  stopAll(): void {
+    this.#closed = true;
+    for (const active of this.#matches.values()) active.runner.stop();
+    this.#matches.clear();
+    this.#results.clear();
+  }
+
+  // ---------------------------------------------------------------- RoomManagerListener
+
+  /** Back in the lobby, the room's finished match and its result are forgotten. */
+  roomChanged(room: Room): void {
+    if (room.phase === "lobby") this.#forget(room.code);
+  }
+
+  /** The room is gone: its match is abandoned (not ended, not saved). */
+  roomClosed(room: Room): void {
+    this.#forget(room.code);
+  }
+
+  playerRemoved(): void {
+    // Leaving mid-match is handled by Task 16.
+  }
+
+  // ---------------------------------------------------------------- internals
+
+  /** The user's match while their room is in countdown or playing, with their slot. */
+  #live(userId: string): { active: ActiveMatch; slot: number } | undefined {
+    const room = this.#deps.rooms.findByUser(userId);
+    if (!room || (room.phase !== "countdown" && room.phase !== "playing")) return undefined;
+    const active = this.#matches.get(room.code);
+    const slot = active?.slotByUser.get(userId);
+    if (!active || slot === undefined || active.matchId !== room.matchId) return undefined;
+    if (!active.runner.running) return undefined;
+    return { active, slot };
+  }
+
+  #forget(code: string): void {
+    this.#matches.get(code)?.runner.stop();
+    this.#matches.delete(code);
+    this.#results.delete(code);
+  }
+
+  /** Sends to sockets; a failed send is logged, never thrown into the match loop. */
+  #send(send: () => void): void {
+    try {
+      send();
+    } catch (error) {
+      this.#deps.logger.error("sending a match event failed", { errorClass: errorClass(error) });
+    }
+  }
+
+  #sinkFor(code: string, current: () => ActiveMatch | undefined): MatchSink {
+    const { out, rooms } = this.#deps;
+    /** The match, while it is still the room's current one. */
+    const mine = (): ActiveMatch | undefined => {
+      const active = current();
+      return active && this.#matches.get(code) === active ? active : undefined;
+    };
+    return {
+      snapshot: (slot: number, snap: Snapshot) => {
+        const userId = mine()?.userBySlot.get(slot);
+        if (userId !== undefined) this.#send(() => out.toUser(userId, "match:snap", snap));
+      },
+      events: (events: GameEvent[], onlySlot: number | null) => {
+        const active = mine();
+        if (!active) return;
+        if (onlySlot === null) {
+          this.#send(() => out.toRoom(code, "match:events", events));
+          return;
+        }
+        const userId = active.userBySlot.get(onlySlot);
+        if (userId !== undefined) this.#send(() => out.toUser(userId, "match:events", events));
+      },
+      playing: () => {
+        if (mine()) rooms.markPlaying(code);
+      },
+      ended: (result: MatchResult) => {
+        const active = mine();
+        if (!active) return;
+        active.ended = true;
+        this.#send(() => out.toRoom(code, "match:end", result));
+        rooms.markResults(code);
+        this.#results.set(code, result);
+        const info: MatchEndedInfo = {
+          roomCode: code,
+          result,
+          startedAt: active.runner.startedAt,
+          endedAt: active.runner.endedAt ?? new Date(this.#deps.clock.now()),
+        };
+        for (const listener of [...this.#endedListeners]) {
+          try {
+            listener(info);
+          } catch (error) {
+            this.#deps.logger.error("a match-ended listener failed", {
+              room: code,
+              errorClass: errorClass(error),
+            });
+          }
+        }
+      },
+    };
+  }
+
+  /**
+   * The match failed (its loop threw, or it could not start). With its result already delivered
+   * nothing more is needed. Otherwise the match is forgotten and its room is walked back to the
+   * lobby through the manager's own transitions (countdown → playing → results → lobby), so no
+   * room stays stuck in a match that no longer runs.
+   */
+  #failed(active: ActiveMatch, error: unknown): void {
+    const { code } = active;
+    if (active.ended) {
+      this.#deps.logger.error("match failed after its end", {
+        room: code,
+        errorClass: errorClass(error),
+      });
+      return;
+    }
+    this.#deps.logger.error("match failed; the room returns to the lobby", {
+      room: code,
+      matchId: active.matchId,
+      errorClass: errorClass(error),
+    });
+    if (this.#matches.get(code) !== active) return;
+    this.#forget(code);
+    const { rooms } = this.#deps;
+    try {
+      const room = rooms.get(code);
+      if (!room || room.matchId !== active.matchId) return;
+      rooms.markPlaying(code);
+      rooms.markResults(code);
+      rooms.backToLobby(room.hostUserId);
+    } catch (recoveryError) {
+      this.#deps.logger.error("returning a failed match's room to the lobby failed", {
+        room: code,
+        errorClass: errorClass(recoveryError),
+      });
+    }
+  }
+}
