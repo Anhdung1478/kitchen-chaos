@@ -1,0 +1,82 @@
+// The local chef's action prompt, from game-core's promptFor (the server's own targeting and rules
+// table) on the runtime's snapshot tables and the predicted body. promptFor allocates a little, so
+// it runs only when the snapshot or the chef's position or facing changed; the input is reused.
+import { getRecipe, type RecipeDef } from "@kc/game-content";
+import { promptFor, type ChefBody, type Prompt, type SnapViewInput } from "@kc/game-core";
+import type { MatchRuntime } from "../game/runtime";
+
+export type PromptSource = Pick<MatchRuntime, "level" | "view" | "mySlot" | "predictor" | "phase">;
+
+export class PromptTracker {
+  private readonly src: PromptSource;
+  private readonly input: SnapViewInput | null;
+  private last: Prompt | null = null;
+  private stale = true;
+  private tick = -1;
+  private x = Number.NaN;
+  private y = Number.NaN;
+  private facing = Number.NaN;
+
+  constructor(src: PromptSource) {
+    this.src = src;
+    const predictor = src.predictor;
+    // The level's menu in menu order, built once (SnapViewInput.menu is a mutable array).
+    const menu: RecipeDef[] = src.level.def.menu.map((id) => getRecipe(id));
+    this.input =
+      predictor === null || src.mySlot < 0
+        ? null
+        : {
+            slot: src.mySlot as SnapViewInput["slot"],
+            body: predictor.current as ChefBody,
+            level: src.level,
+            items: src.view.itemSnaps,
+            stations: src.view.stationSnaps,
+            menu,
+          };
+  }
+
+  /** Forces the next update to recompute (a snapshot was applied). */
+  invalidate(): void {
+    this.stale = true;
+  }
+
+  /**
+   * The prompt now, or null when nothing may be shown: no chef of mine (spectating or removed),
+   * the countdown, or the match over.
+   */
+  update(): Prompt | null {
+    const { src, input } = this;
+    const predictor = src.predictor;
+    if (
+      input === null ||
+      predictor === null ||
+      src.phase !== "playing" ||
+      !src.view.players.has(src.mySlot)
+    ) {
+      this.last = null;
+      this.stale = true;
+      return null;
+    }
+    const body = predictor.current;
+    const tick = src.view.tick;
+    if (
+      !this.stale &&
+      tick === this.tick &&
+      body.x === this.x &&
+      body.y === this.y &&
+      body.facing === this.facing
+    ) {
+      return this.last;
+    }
+    this.stale = false;
+    this.tick = tick;
+    this.x = body.x;
+    this.y = body.y;
+    this.facing = body.facing;
+    input.body = body as ChefBody;
+    input.items = src.view.itemSnaps;
+    input.stations = src.view.stationSnaps;
+    this.last = promptFor(input);
+    return this.last;
+  }
+}

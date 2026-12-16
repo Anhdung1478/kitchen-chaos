@@ -1,0 +1,63 @@
+import { Mesh, Vector3 } from "three";
+import { describe, expect, it } from "vitest";
+import {
+  levelViewLookup,
+  registerSceneLookup,
+  sceneLookup,
+  sceneLookupVersion,
+  type SceneLookup,
+} from "./sceneLookup";
+
+const make = (): SceneLookup => ({
+  stationProxy: () => null,
+  itemObject: () => null,
+  itemAnchor: (_id: number, out: Vector3) => out,
+  ringAnchor: (_id: number, out: Vector3) => out,
+});
+
+describe("scene lookup registry", () => {
+  it("uses the highest priority, falls back when it is taken back, and bumps the version on change", () => {
+    expect(sceneLookup()).toBeNull();
+    const blockout = make();
+    const real = make();
+    const v0 = sceneLookupVersion();
+    const offBlockout = registerSceneLookup(blockout, 0);
+    expect(sceneLookup()).toBe(blockout);
+    const offReal = registerSceneLookup(real, 1);
+    expect(sceneLookup()).toBe(real);
+    const v2 = sceneLookupVersion();
+    expect(v2).toBe(v0 + 2);
+    // A lower priority registered later does not take over.
+    const offLate = registerSceneLookup(make(), 0);
+    expect(sceneLookup()).toBe(real);
+    expect(sceneLookupVersion()).toBe(v2);
+    offLate();
+    offReal();
+    expect(sceneLookup()).toBe(blockout);
+    offBlockout();
+    offBlockout();
+    expect(sceneLookup()).toBeNull();
+  });
+});
+
+describe("levelViewLookup", () => {
+  it("reads proxies and anchors from the level view and objects from the item layer", () => {
+    const proxy = new Mesh();
+    const item = new Mesh();
+    const lookup = levelViewLookup(
+      {
+        stationProxy: (id) => (id === 3 ? proxy : new Mesh()),
+        itemAnchor: (id, out = new Vector3()) => out.set(id, 0.62, 0),
+        ringAnchor: (id, out = new Vector3()) => out.set(id, 1.2, 0),
+      },
+      (id) => (id === 9 ? item : null),
+    );
+    expect(lookup.stationProxy(3)).toBe(proxy);
+    expect(lookup.itemObject(9)).toBe(item);
+    expect(lookup.itemObject(8)).toBeNull();
+    const out = new Vector3();
+    expect(lookup.itemAnchor(5, out)).toBe(out);
+    expect(out.toArray()).toEqual([5, 0.62, 0]);
+    expect(lookup.ringAnchor(5, new Vector3()).y).toBe(1.2);
+  });
+});

@@ -1,0 +1,77 @@
+// How the scene's label and highlight layer finds the 3D things a prompt is about, whichever level
+// view is mounted: the blockout's (registered by TargetLayer at priority 0) or the renderer's
+// LevelView with the item layer (registered by the kitchen scene at a higher priority).
+import type { LevelView } from "@kc/game-renderer";
+import type { Object3D, Vector3 } from "three";
+
+export interface SceneLookup {
+  /** The outline mesh for a station (LevelView.stationProxy); null when there is none. */
+  stationProxy(id: number): Object3D | null;
+  /** The object drawn for an item (ItemLayer.objectFor); null while not built. */
+  itemObject(id: number): Object3D | null;
+  /** World point where an item placed on the station sits (LevelView.itemAnchor). */
+  itemAnchor(id: number, out: Vector3): Vector3;
+  /** World point of the progress ring above the station (LevelView.ringAnchor). */
+  ringAnchor(id: number, out: Vector3): Vector3;
+}
+
+interface Registration {
+  readonly lookup: SceneLookup;
+  readonly priority: number;
+}
+
+const registrations: Registration[] = [];
+let current: SceneLookup | null = null;
+let version = 0;
+
+function pick(): void {
+  let best: Registration | null = null;
+  for (const r of registrations) if (best === null || r.priority >= best.priority) best = r;
+  const next = best?.lookup ?? null;
+  if (next !== current) {
+    current = next;
+    version += 1;
+  }
+}
+
+/**
+ * Makes `lookup` available; the highest priority wins (the latest among equals). Returns the
+ * function that takes it back.
+ */
+export function registerSceneLookup(lookup: SceneLookup, priority: number): () => void {
+  const r: Registration = { lookup, priority };
+  registrations.push(r);
+  pick();
+  return () => {
+    const i = registrations.indexOf(r);
+    if (i >= 0) registrations.splice(i, 1);
+    pick();
+  };
+}
+
+/** The lookup in use, or null when no scene is mounted. */
+export function sceneLookup(): SceneLookup | null {
+  return current;
+}
+
+/** Grows whenever the lookup in use changes (resolved objects must be looked up again). */
+export function sceneLookupVersion(): number {
+  return version;
+}
+
+/**
+ * The lookup of the renderer's level view and the item layer, for the kitchen scene to register
+ * (priority 1) once both exist: `registerSceneLookup(levelViewLookup(levelView, (id) =>
+ * items.objectFor(id)), 1)`, and the returned function called on unmount.
+ */
+export function levelViewLookup(
+  levelView: Pick<LevelView, "stationProxy" | "itemAnchor" | "ringAnchor">,
+  objectFor: (itemId: number) => Object3D | null,
+): SceneLookup {
+  return {
+    stationProxy: (id) => levelView.stationProxy(id),
+    itemObject: objectFor,
+    itemAnchor: (id, out) => levelView.itemAnchor(id, out),
+    ringAnchor: (id, out) => levelView.ringAnchor(id, out),
+  };
+}

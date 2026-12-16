@@ -4,6 +4,7 @@ import { useRuntimeHolder } from "../../game/matchController";
 import { useRoom } from "../../state/room";
 import { Hud } from "../hud/Hud";
 import { CountdownOverlay } from "../hud/CountdownOverlay";
+import { WorldLabels } from "../hud/WorldLabels";
 import styles from "./GameScreen.module.css";
 import { NoRuntimePanel } from "./NoRuntimePanel";
 import { ReconnectingOverlay } from "./ReconnectingOverlay";
@@ -65,6 +66,7 @@ export function GameScreen() {
           </Suspense>
         </SceneErrorBoundary>
       </div>
+      <WorldLabels />
       <Hud />
       <CountdownOverlay />
       <ReconnectingOverlay />

@@ -1,0 +1,390 @@
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type JSX,
+  type ReactNode,
+} from "react";
+import type { Vector3 } from "three";
+import { resolveBindings } from "../../game/bindings";
+import { keyLabel } from "../../game/keyLabels";
+import { useRuntimeHolder } from "../../game/matchController";
+import type { MatchRuntime } from "../../game/runtime";
+import { promptLabel } from "../../game/view/promptLabel";
+import type { T } from "../../i18n/types";
+import { useT } from "../../i18n/useT";
+import { anchors } from "../../scene/anchors";
+import { latestFrame } from "../../scene/frameBus";
+import { sceneLookup } from "../../scene/sceneLookup";
+import { useMatchHud } from "../../state/matchHud";
+import { useSettings } from "../../state/settings";
+import { useTargetStore } from "../../state/target";
+import { Badge } from "../../ui/Badge";
+import { cx } from "../../ui/cx";
+import { KeyCap } from "../../ui/KeyCap";
+import { ProgressRing, setRingValue } from "../../ui/ProgressRing";
+import styles from "./WorldLabels.module.css";
+import {
+  presentSlots,
+  ringsOf,
+  sameRingSet,
+  sameSlots,
+  sameStacks,
+  servingWindowNear,
+  stacksOf,
+  stationOfItem,
+  type RingMark,
+  type StackMark,
+} from "./worldLabelFeed";
+
+/** How long the short-lived labels stay. */
+export const BUBBLE_MS = 1500;
+export const DONE_RING_MS = 600;
+export const SCORE_POP_MS = 1000;
+
+/** Heights above the floor (world units). */
+const NAME_LIFT = 1.55;
+const OVER_CHEF_LIFT = 2.1;
+const PROMPT_LIFT = 0.7;
+const STACK_LIFT = 0.35;
+
+type World = (out: Vector3) => boolean;
+
+const HIDDEN = { visibility: "hidden" } as const;
+
+function chefPoint(slot: number, lift: number): World {
+  return (out) => {
+    const frame = latestFrame();
+    if (frame === null) return false;
+    for (const c of frame.chefs) {
+      if (c.slot !== slot) continue;
+      out.set(c.x, lift, c.y);
+      return true;
+    }
+    return false;
+  };
+}
+
+function stationPoint(id: number, at: "item" | "ring", lift: number): World {
+  return (out) => {
+    const lookup = sceneLookup();
+    if (lookup === null) return false;
+    if (at === "item") lookup.itemAnchor(id, out);
+    else lookup.ringAnchor(id, out);
+    out.y += lift;
+    return true;
+  };
+}
+
+/** A label that the scene's projection moves; hidden until it is first placed. */
+function Anchored({
+  id,
+  world,
+  centred = false,
+  children,
+  ...data
+}: {
+  id: string;
+  world: World;
+  centred?: boolean;
+  children: ReactNode;
+  "data-testid"?: string;
+  "data-e"?: string;
+  "data-space"?: string;
+  "data-variant"?: string;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const worldRef = useRef(world);
+  useLayoutEffect(() => {
+    worldRef.current = world;
+  });
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (el === null) return;
+    return anchors.register(id, el, (out) => worldRef.current(out));
+  }, [id]);
+  return (
+    <div
+      ref={ref}
+      className={cx(styles.anchor, centred && styles.centred)}
+      style={HIDDEN}
+      {...data}
+    >
+      {children}
+    </div>
+  );
+}
+
+interface PromptText {
+  e: string;
+  space: string;
+  eText: string;
+  spaceText: string;
+}
+const NO_PROMPT: PromptText = { e: "", space: "", eText: "", spaceText: "" };
+
+function promptTextOf(t: T, runtime: MatchRuntime): PromptText {
+  const p = useTargetStore.getState().prompt;
+  if (p === null) return NO_PROMPT;
+  const label = promptLabel(t, p, runtime.view, runtime.mySlot);
+  return {
+    e: label.eKey === null ? "" : p.interact.kind,
+    space: p.prep ?? "",
+    eText: label.eKey === null ? "" : t(label.eKey, label.eParams),
+    spaceText: label.spaceKey === null ? "" : t(label.spaceKey),
+  };
+}
+
+function samePromptText(a: PromptText, b: PromptText): boolean {
+  return a.e === b.e && a.space === b.space && a.eText === b.eText && a.spaceText === b.spaceText;
+}
+
+/** The prompt over the target: re-rendered only when its words change. */
+function PromptTag({ runtime, t }: { runtime: MatchRuntime; t: T }) {
+  const stored = useSettings((s) => s.value.keyBindings);
+  const [text, setText] = useState(() => promptTextOf(t, runtime));
+  const shown = useRef(false);
+  useEffect(() => {
+    const update = () => {
+      const next = promptTextOf(t, runtime);
+      setText((prev) => (samePromptText(prev, next) ? prev : next));
+    };
+    update();
+    const offStore = useTargetStore.subscribe(update);
+    const offRuntime = runtime.subscribe({ onApplied: update });
+    return () => {
+      offStore();
+      offRuntime();
+    };
+  }, [runtime, t]);
+  const visible = text.eText !== "" || text.spaceText !== "";
+  useLayoutEffect(() => {
+    shown.current = visible;
+  });
+
+  const world = useCallback<World>(
+    (out) => {
+      if (!shown.current) return false;
+      const target = useTargetStore.getState().prompt?.target ?? null;
+      if (target === null) return chefPoint(runtime.mySlot, OVER_CHEF_LIFT)(out);
+      if (target.kind === "station") {
+        return stationPoint(target.stationId, "item", PROMPT_LIFT)(out);
+      }
+      const item = runtime.view.items.get(target.itemId);
+      if (item === undefined || item.loc.t !== "floor") return false;
+      out.set(item.loc.x, PROMPT_LIFT, item.loc.y);
+      return true;
+    },
+    [runtime],
+  );
+
+  const bindings = resolveBindings(stored);
+  const spaceWord = t("keys.space");
+  return (
+    <Anchored
+      id="prompt"
+      world={world}
+      data-testid="hud-prompt"
+      data-e={text.e}
+      data-space={text.space}
+    >
+      {visible ? (
+        <span className={styles.prompt}>
+          {text.eText !== "" ? (
+            <span className={styles.action}>
+              <KeyCap size="small" label={keyLabel(bindings.interact[0], spaceWord)} />
+              {text.eText}
+            </span>
+          ) : null}
+          {text.spaceText !== "" ? (
+            <span className={styles.action}>
+              <KeyCap size="small" label={keyLabel(bindings.prepare[0], spaceWord)} />
+              {text.spaceText}
+            </span>
+          ) : null}
+        </span>
+      ) : null}
+    </Anchored>
+  );
+}
+
+/** A ring over a station; its value is written by the owner through `els`, never by a render. */
+function StationRing({ mark, els }: { mark: RingMark; els: Map<number, SVGSVGElement> }) {
+  const { stationId } = mark;
+  const ringRef = useCallback(
+    (svg: SVGSVGElement | null) => {
+      if (svg === null) els.delete(stationId);
+      else els.set(stationId, svg);
+    },
+    [els, stationId],
+  );
+  return (
+    <Anchored
+      id={`ring-${stationId}`}
+      world={stationPoint(stationId, "ring", 0)}
+      centred
+      data-testid={`ring-${stationId}`}
+      data-variant={mark.variant}
+    >
+      <ProgressRing variant={mark.variant} size={32} initial={mark.progress} ringRef={ringRef} />
+    </Anchored>
+  );
+}
+
+type Transient =
+  | { key: number; kind: "bubble"; slot: number }
+  | { key: number; kind: "score"; stationId: number; total: number }
+  | { key: number; kind: "done"; stationId: number };
+
+function Labels({ runtime }: { runtime: MatchRuntime }) {
+  const t = useT();
+  const view = runtime.view;
+  const [slots, setSlots] = useState(() => presentSlots(view));
+  const [rings, setRings] = useState<RingMark[]>(() => ringsOf(view));
+  const [stacks, setStacks] = useState<StackMark[]>(() => stacksOf(view));
+  const [transients, setTransients] = useState<Transient[]>([]);
+  const ringEls = useRef(new Map<number, SVGSVGElement>()).current;
+
+  useEffect(() => {
+    const timers = new Set<ReturnType<typeof setTimeout>>();
+    let nextKey = 1;
+    const add = (made: Transient, ms: number) => {
+      setTransients((list) => [...list, made]);
+      const timer = setTimeout(() => {
+        timers.delete(timer);
+        setTransients((list) => list.filter((x) => x.key !== made.key));
+      }, ms);
+      timers.add(timer);
+    };
+    const off = runtime.subscribe({
+      onApplied: () => {
+        const nextSlots = presentSlots(view);
+        setSlots((prev) => (sameSlots(prev, nextSlots) ? prev : nextSlots));
+        const nextRings = ringsOf(view);
+        setRings((prev) => (sameRingSet(prev, nextRings) ? prev : nextRings));
+        for (const r of nextRings) {
+          const el = ringEls.get(r.stationId);
+          if (el !== undefined) setRingValue(el, r.progress);
+        }
+        const nextStacks = stacksOf(view);
+        setStacks((prev) => (sameStacks(prev, nextStacks) ? prev : nextStacks));
+      },
+      onEvents: (events) => {
+        for (const e of events) {
+          if (e.e === "dishRejected") {
+            add({ key: nextKey++, kind: "bubble", slot: e.slot }, BUBBLE_MS);
+          } else if (e.e === "orderServed") {
+            const stationId = servingWindowNear(view, e.slot);
+            if (stationId !== null) {
+              add({ key: nextKey++, kind: "score", stationId, total: e.total }, SCORE_POP_MS);
+            }
+          } else if (e.e === "chopDone" || e.e === "cookDone") {
+            const stationId = stationOfItem(view, e.itemId);
+            if (stationId !== null) add({ key: nextKey++, kind: "done", stationId }, DONE_RING_MS);
+          }
+        }
+      },
+    });
+    return () => {
+      off();
+      for (const timer of timers) clearTimeout(timer);
+    };
+  }, [runtime, view, ringEls]);
+
+  // A spectator or a removed local player sees nothing.
+  if (!slots.includes(runtime.mySlot)) return null;
+
+  const names = new Map(runtime.start.players.map((p) => [p.slot, p.displayName]));
+  return (
+    <>
+      {slots.map((slot) => {
+        const name = names.get(slot) ?? "";
+        return (
+          <Anchored key={`name-${slot}`} id={`name-${slot}`} world={chefPoint(slot, NAME_LIFT)}>
+            <Badge variant="slot" slot={slot} data-testid={`nametag-${slot}`}>
+              {slot === runtime.mySlot ? t("hud.nameTagYou", { name }) : name}
+            </Badge>
+          </Anchored>
+        );
+      })}
+      <PromptTag runtime={runtime} t={t} />
+      {rings.map((mark) => (
+        <StationRing key={`${mark.stationId}:${mark.variant}`} mark={mark} els={ringEls} />
+      ))}
+      {stacks.map((s) => (
+        <Anchored
+          key={`stack-${s.stationId}`}
+          id={`stack-${s.stationId}`}
+          world={stationPoint(s.stationId, "ring", -STACK_LIFT)}
+          data-testid={`stack-${s.stationId}`}
+        >
+          <span className={styles.stack}>{t("hud.stackCount", { n: s.count })}</span>
+        </Anchored>
+      ))}
+      {transients.map((x) => {
+        const id = `fx-${x.key}`;
+        if (x.kind === "bubble") {
+          return (
+            <Anchored
+              key={id}
+              id={id}
+              world={chefPoint(x.slot, OVER_CHEF_LIFT)}
+              data-testid={`bubble-${x.slot}`}
+            >
+              <span className={styles.bubble}>{t("hud.dishRejected")}</span>
+            </Anchored>
+          );
+        }
+        if (x.kind === "score") {
+          return (
+            <Anchored
+              key={id}
+              id={id}
+              world={stationPoint(x.stationId, "ring", 0)}
+              data-testid="score-pop"
+            >
+              <span className={styles.pop}>{t("hud.points", { n: x.total })}</span>
+            </Anchored>
+          );
+        }
+        return (
+          <Anchored
+            key={id}
+            id={id}
+            world={stationPoint(x.stationId, "ring", 0)}
+            centred
+            data-testid={`done-${x.stationId}`}
+          >
+            <ProgressRing variant="done" size={32} />
+          </Anchored>
+        );
+      })}
+    </>
+  );
+}
+
+/**
+ * The DOM labels anchored in the 3D world: chef name tags, the action prompt over the target,
+ * progress rings, stack counts and the short-lived event labels. Positions are written by the
+ * scene's projection (scene/anchors.ts) every frame, never through React. Nothing is shown outside
+ * play (countdown, results) or without a chef of mine; a new match generation starts afresh. The
+ * layer never takes the pointer or the keyboard.
+ */
+export function WorldLabels(): JSX.Element {
+  const runtime = useRuntimeHolder((s) => s.runtime);
+  const generation = useRuntimeHolder((s) => s.generation);
+  const playing = useMatchHud((s) => s.phase === "playing");
+  const show = runtime !== null && playing && runtime.mySlot >= 0;
+  return (
+    <div
+      className={styles.root}
+      data-testid="world-labels"
+      aria-hidden="true"
+      style={{ pointerEvents: "none" }}
+    >
+      {show ? <Labels key={generation} runtime={runtime} /> : null}
+    </div>
+  );
+}

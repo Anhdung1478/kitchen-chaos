@@ -1,0 +1,226 @@
+import type { Prompt } from "@kc/game-core";
+import { act, render, screen } from "@testing-library/react";
+import { OrthographicCamera } from "three";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { useRuntimeHolder } from "../../game/matchController";
+import type { MatchRuntime } from "../../game/runtime";
+import { makeDelta, makePlayerSnap } from "../../game/testing/snapshots";
+import { useLanguage } from "../../i18n/language";
+import { anchors } from "../../scene/anchors";
+import { clearFrame, publishFrame } from "../../scene/frameBus";
+import { createBlockoutLookup } from "../../scene/blockoutLookup";
+import { registerSceneLookup } from "../../scene/sceneLookup";
+import {
+  FACING_UP,
+  runtimeAt,
+  stationIdAt,
+  type RuntimeAtOptions,
+} from "../../scene/testing/runtimeAt";
+import { useMatchHud } from "../../state/matchHud";
+import { DEFAULT_SETTINGS, useSettings } from "../../state/settings";
+import { useTargetStore } from "../../state/target";
+import { BUBBLE_MS, DONE_RING_MS, WorldLabels } from "./WorldLabels";
+
+const takePork: Prompt = {
+  target: { kind: "station", stationId: 4 },
+  interact: { kind: "takeFromCrate" },
+  prep: null,
+  subject: "pork",
+};
+
+let disposers: (() => void)[] = [];
+
+function mount(opts: Partial<RuntimeAtOptions> = {}): MatchRuntime {
+  const made = runtimeAt({ x: 3.5, y: 2.5, facing: FACING_UP, ...opts });
+  const lookup = createBlockoutLookup(made.runtime.level);
+  const unregister = registerSceneLookup(lookup, 0);
+  disposers.push(made.dispose, unregister, lookup.dispose);
+  act(() => useRuntimeHolder.setState({ runtime: made.runtime, generation: 1 }));
+  return made.runtime;
+}
+
+/** A camera over the starter kitchen, looking straight down at its middle. */
+function camera(): OrthographicCamera {
+  const c = new OrthographicCamera(-8, 8, 6, -6, 0.1, 100);
+  c.position.set(7, 20, 5);
+  c.up.set(0, 0, -1);
+  c.lookAt(7, 0, 5);
+  c.updateProjectionMatrix();
+  return c;
+}
+
+describe("WorldLabels", () => {
+  beforeEach(() => useLanguage.getState().setLang("en"));
+  afterEach(() => {
+    for (const d of disposers.reverse()) d();
+    disposers = [];
+    act(() => {
+      useRuntimeHolder.setState({ runtime: null });
+      useTargetStore.getState().set(null);
+      useMatchHud.getState().reset();
+      useSettings.setState({ value: DEFAULT_SETTINGS });
+    });
+    clearFrame();
+    vi.useRealTimers();
+  });
+
+  it("shows the prompt with its kind and the bound key: Take Pork / Lấy Thịt heo", () => {
+    mount();
+    render(<WorldLabels />);
+    act(() => useTargetStore.getState().set(takePork));
+    const prompt = screen.getByTestId("hud-prompt");
+    expect(prompt).toHaveAttribute("data-e", "takeFromCrate");
+    expect(prompt).toHaveAttribute("data-space", "");
+    expect(prompt).toHaveTextContent("Take Pork");
+    expect(prompt).toHaveTextContent(/^ETake Pork$/);
+    act(() => useLanguage.getState().setLang("vi"));
+    expect(screen.getByTestId("hud-prompt")).toHaveTextContent("Lấy Thịt heo");
+  });
+
+  it("shows the player's current binding for E and Space", () => {
+    mount();
+    act(() =>
+      useSettings.setState({
+        value: { ...DEFAULT_SETTINGS, keyBindings: { interact: ["KeyF"], prepare: ["KeyJ"] } },
+      }),
+    );
+    render(<WorldLabels />);
+    act(() => useTargetStore.getState().set({ ...takePork, prep: "chop" }));
+    const prompt = screen.getByTestId("hud-prompt");
+    expect(prompt).toHaveAttribute("data-space", "chop");
+    expect(prompt).toHaveTextContent(/^FTake PorkJChop$/);
+  });
+
+  it("hides E for a reject (empty data-e, no text)", () => {
+    mount();
+    render(<WorldLabels />);
+    act(() =>
+      useTargetStore.getState().set({
+        ...takePork,
+        interact: { kind: "reject", reason: "occupied" },
+        subject: null,
+      }),
+    );
+    const prompt = screen.getByTestId("hud-prompt");
+    expect(prompt).toHaveAttribute("data-e", "");
+    expect(prompt).toHaveTextContent(/^$/);
+  });
+
+  it("tags every present chef, me with (you)", () => {
+    mount();
+    render(<WorldLabels />);
+    expect(screen.getByTestId("nametag-0")).toHaveTextContent("Chef 1 (you)");
+    expect(screen.getByTestId("nametag-1")).toHaveTextContent(/^Chef 2$/);
+  });
+
+  it("is positioned by the scene's projection, not by React, and never takes the pointer", () => {
+    const runtime = mount();
+    render(<WorldLabels />);
+    expect(screen.getByTestId("world-labels")).toHaveStyle({ pointerEvents: "none" });
+    const tag = screen.getByTestId("nametag-0").parentElement as HTMLElement;
+    expect(tag.style.visibility).toBe("hidden");
+    publishFrame(runtime.frame(1000));
+    anchors.project(camera(), { width: 1280, height: 720 });
+    expect(tag.style.visibility).toBe("visible");
+    expect(tag.style.transform).toMatch(/^translate3d\(\d+px, \d+px, 0px\)$/);
+  });
+
+  it("shows nothing during the countdown, for a spectator, or after the end", () => {
+    mount({ startsAtTick: 400 });
+    const { rerender } = render(<WorldLabels />);
+    expect(screen.queryByTestId("hud-prompt")).toBeNull();
+    disposers.forEach((d) => d());
+    disposers = [];
+
+    mount({ user: "00000000-0000-4000-8000-0000000000ff" });
+    rerender(<WorldLabels />);
+    expect(screen.queryByTestId("hud-prompt")).toBeNull();
+    expect(screen.queryByTestId("nametag-1")).toBeNull();
+
+    mount();
+    rerender(<WorldLabels />);
+    expect(screen.getByTestId("hud-prompt")).toBeInTheDocument();
+    act(() => useMatchHud.getState().set({ phase: "ended" }));
+    expect(screen.queryByTestId("hud-prompt")).toBeNull();
+  });
+
+  it("shows nothing once my chef has left the match", () => {
+    const runtime = mount();
+    render(<WorldLabels />);
+    expect(screen.getByTestId("hud-prompt")).toBeInTheDocument();
+    act(() => runtime.onSnapshot(makeDelta(201, { players: [makePlayerSnap(1)] })));
+    expect(screen.queryByTestId("hud-prompt")).toBeNull();
+  });
+
+  it("unregisters its anchors on unmount and starts afresh for a new generation", () => {
+    mount();
+    const { unmount } = render(<WorldLabels />);
+    expect(anchors.size).toBeGreaterThan(0);
+    const before = screen.getByTestId("nametag-0");
+    mount();
+    act(() => useRuntimeHolder.setState({ generation: 2 }));
+    expect(screen.getByTestId("nametag-0")).not.toBe(before);
+    unmount();
+    expect(anchors.size).toBe(0);
+  });
+
+  it("rings a station while it has a progress indicator, and writes the value without a new ring", () => {
+    const board = 0;
+    const runtime = mount();
+    const boardId = runtime.level.stations.find((s) => s.type === "board")?.id ?? board;
+    render(<WorldLabels />);
+    expect(screen.queryByTestId(`ring-${boardId}`)).toBeNull();
+    const pork = (progress: number) => ({
+      id: 30,
+      def: "pork",
+      progress,
+      loc: { t: "station", id: boardId } as const,
+    });
+    act(() => runtime.onSnapshot(makeDelta(201, { items: [pork(40)] })));
+    const ring = screen.getByTestId(`ring-${boardId}`);
+    expect(ring).toHaveAttribute("data-variant", "progress");
+    const fill = ring.querySelector("path[data-ring-fill]");
+    const offset40 = fill?.getAttribute("stroke-dashoffset");
+    act(() => runtime.onSnapshot(makeDelta(202, { items: [pork(80)] })));
+    expect(screen.getByTestId(`ring-${boardId}`)).toBe(ring);
+    expect(fill?.getAttribute("stroke-dashoffset")).not.toBe(offset40);
+  });
+
+  it("counts the plates on a plate stack", () => {
+    const runtime = mount();
+    const stack = stationIdAt(runtime, 2, 8);
+    render(<WorldLabels />);
+    act(() => runtime.onSnapshot(makeDelta(201, { stations: [{ id: stack, plates: 3 }] })));
+    expect(screen.getByTestId(`stack-${stack}`)).toHaveTextContent("×3");
+  });
+
+  it("shows a rejected-dish bubble for 1.5 s, a done ring for 0.6 s and a score pop", () => {
+    vi.useFakeTimers();
+    const runtime = mount();
+    const boardId = runtime.level.stations.find((s) => s.type === "board")?.id ?? 0;
+    act(() =>
+      runtime.onSnapshot(
+        makeDelta(201, {
+          items: [{ id: 30, def: "pork", state: "chopped", loc: { t: "station", id: boardId } }],
+        }),
+      ),
+    );
+    render(<WorldLabels />);
+    act(() =>
+      runtime.onEvents([
+        { e: "dishRejected", slot: 1 },
+        { e: "chopDone", itemId: 30 },
+        { e: "orderServed", id: 1, slot: 0, base: 40, tip: 10, combo: 1, total: 50 },
+      ]),
+    );
+    expect(screen.getByTestId("bubble-1")).toHaveTextContent("Nobody ordered that!");
+    expect(screen.getByTestId(`done-${boardId}`)).toBeInTheDocument();
+    expect(screen.getByTestId("score-pop")).toHaveTextContent("+50");
+    act(() => vi.advanceTimersByTime(DONE_RING_MS));
+    expect(screen.queryByTestId(`done-${boardId}`)).toBeNull();
+    expect(screen.getByTestId("bubble-1")).toBeInTheDocument();
+    act(() => vi.advanceTimersByTime(BUBBLE_MS - DONE_RING_MS));
+    expect(screen.queryByTestId("bubble-1")).toBeNull();
+    expect(screen.queryByTestId("score-pop")).toBeNull();
+  });
+});

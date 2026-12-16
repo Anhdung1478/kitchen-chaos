@@ -16,6 +16,7 @@ import { ChefsLayer } from "./ChefsLayer";
 import { KitContext } from "./kit";
 import { LevelBlockout } from "./LevelBlockout";
 import { RuntimeDriver } from "./RuntimeDriver";
+import { TargetLayer } from "./TargetLayer";
 
 const GL = {
   antialias: true,
@@ -88,6 +89,7 @@ export function GameCanvas({ runtime }: { runtime: MatchRuntime }) {
           <BlockoutLights level={runtime.level} quality={quality} />
           <LevelBlockout level={runtime.level} />
           <ChefsLayer players={runtime.start.players} />
+          <TargetLayer runtime={runtime} />
         </KitContext.Provider>
       ) : null}
     </Canvas>

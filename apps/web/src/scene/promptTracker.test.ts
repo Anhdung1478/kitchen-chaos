@@ -1,0 +1,125 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import * as core from "@kc/game-core";
+import type { MatchRuntime } from "../game/runtime";
+import { makeDelta, makePlayerSnap } from "../game/testing/snapshots";
+import { PromptTracker } from "./promptTracker";
+import {
+  FACING_UP as UP,
+  runtimeAt,
+  stationIdAt,
+  type RuntimeAtOptions,
+} from "./testing/runtimeAt";
+
+vi.mock("@kc/game-core", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@kc/game-core")>();
+  return { ...real, promptFor: vi.fn(real.promptFor) };
+});
+
+let disposers: (() => void)[] = [];
+afterEach(() => {
+  for (const d of disposers) d();
+  disposers = [];
+  vi.mocked(core.promptFor).mockClear();
+});
+
+function runtimeWith(opts: RuntimeAtOptions): MatchRuntime {
+  const made = runtimeAt(opts);
+  disposers.push(made.dispose);
+  return made.runtime;
+}
+
+describe("PromptTracker (real core, real content)", () => {
+  it("gives takeFromCrate with the crate's ingredient when my chef stands at a crate facing it", () => {
+    const runtime = runtimeWith({ x: 3.5, y: 2.5, facing: UP });
+    const crateId = stationIdAt(runtime, 3, 1);
+    expect(runtime.level.stations[crateId - 1]?.crateIngredient).toBe("pork");
+    const prompt = new PromptTracker(runtime).update();
+    expect(prompt?.interact.kind).toBe("takeFromCrate");
+    expect(prompt?.subject).toBe("pork");
+    expect(prompt?.target).toEqual({ kind: "station", stationId: crateId });
+  });
+
+  it("passes the predicted body, my slot, the level, the snapshot tables and the level's menu", () => {
+    const runtime = runtimeWith({ x: 3.5, y: 2.5, facing: UP });
+    new PromptTracker(runtime).update();
+    const input = vi.mocked(core.promptFor).mock.calls[0]?.[0];
+    expect(input?.slot).toBe(0);
+    expect(input?.body).toBe(runtime.predictor?.current);
+    expect(input?.level).toBe(runtime.level);
+    expect(input?.items).toBe(runtime.view.itemSnaps);
+    expect(input?.stations).toBe(runtime.view.stationSnaps);
+    expect(input?.menu.map((r) => r.id)).toEqual(["banh-mi", "fried-rice"]);
+  });
+
+  it("recomputes only when the snapshot tick or my position or facing changed, reusing its input", () => {
+    const runtime = runtimeWith({ x: 3.5, y: 2.5, facing: UP });
+    const tracker = new PromptTracker(runtime);
+    const first = tracker.update();
+    expect(tracker.update()).toBe(first);
+    expect(tracker.update()).toBe(first);
+    expect(core.promptFor).toHaveBeenCalledTimes(1);
+
+    runtime.onSnapshot(
+      makeDelta(201, {
+        players: [makePlayerSnap(0, { x: 350, y: 250, facing: UP }), makePlayerSnap(1)],
+      }),
+    );
+    tracker.update();
+    expect(core.promptFor).toHaveBeenCalledTimes(2);
+
+    const body = runtime.predictor?.current as { facing: number };
+    body.facing = 0;
+    const turned = tracker.update();
+    expect(core.promptFor).toHaveBeenCalledTimes(3);
+    expect(turned?.target).not.toEqual(first?.target);
+    const calls = vi.mocked(core.promptFor).mock.calls;
+    expect(calls[2]?.[0]).toBe(calls[0]?.[0]);
+
+    tracker.invalidate();
+    tracker.update();
+    expect(core.promptFor).toHaveBeenCalledTimes(4);
+  });
+
+  it("gives null during the countdown", () => {
+    const runtime = runtimeWith({ x: 3.5, y: 2.5, facing: UP, startsAtTick: 400 });
+    expect(runtime.phase).toBe("countdown");
+    expect(new PromptTracker(runtime).update()).toBeNull();
+  });
+
+  it("gives null for a user with no slot (a spectator)", () => {
+    const runtime = runtimeWith({
+      x: 3.5,
+      y: 2.5,
+      facing: UP,
+      user: "00000000-0000-4000-8000-0000000000ff",
+    });
+    expect(runtime.mySlot).toBe(-1);
+    expect(new PromptTracker(runtime).update()).toBeNull();
+  });
+
+  it("gives null once my chef is no longer in the snapshot (removed) and after the match ends", () => {
+    const runtime = runtimeWith({ x: 3.5, y: 2.5, facing: UP });
+    const tracker = new PromptTracker(runtime);
+    expect(tracker.update()).not.toBeNull();
+    runtime.onSnapshot(makeDelta(201, { players: [makePlayerSnap(1)] }));
+    expect(tracker.update()).toBeNull();
+
+    const other = runtimeWith({ x: 3.5, y: 2.5, facing: UP });
+    const t2 = new PromptTracker(other);
+    expect(t2.update()).not.toBeNull();
+    other.onEnd({
+      matchId: other.start.matchId,
+      levelId: "starter-kitchen",
+      playerCount: 2,
+      score: 0,
+      stars: 0,
+      served: 0,
+      expired: 0,
+      bestCombo: 1,
+      durationSeconds: 240,
+      players: [],
+    } as unknown as Parameters<MatchRuntime["onEnd"]>[0]);
+    expect(other.phase).toBe("ended");
+    expect(t2.update()).toBeNull();
+  });
+});

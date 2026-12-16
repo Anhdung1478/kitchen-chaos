@@ -1,0 +1,78 @@
+/* World-anchored labels over the canvas. Each label is a zero-size anchor moved by the scene's
+   projection (an important inline transform); its content is centred above (or on) the point with
+   flexbox, not transforms, so the reduced-motion rule cannot move it. */
+.root {
+  position: fixed;
+  inset: 0;
+  z-index: var(--kc-z-world-labels);
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+}
+
+.anchor {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  width: 0;
+  height: 0;
+  white-space: nowrap;
+}
+
+.centred {
+  align-items: center;
+}
+
+.prompt {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--kc-space-2);
+  padding: var(--kc-space-1) var(--kc-space-3);
+  background: var(--kc-cream-50);
+  color: var(--kc-ink-800);
+  border-radius: var(--kc-radius-pill);
+  box-shadow: var(--kc-shadow-float);
+  font-size: var(--kc-text-small-size);
+  line-height: var(--kc-text-small-line);
+  font-weight: 700;
+}
+
+.action {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--kc-space-1);
+}
+
+.bubble {
+  padding: var(--kc-space-1) var(--kc-space-3);
+  background: var(--kc-white);
+  color: var(--kc-chili-700);
+  border-radius: var(--kc-radius-md);
+  box-shadow: var(--kc-shadow-float);
+  font-size: var(--kc-text-small-size);
+  line-height: var(--kc-text-small-line);
+  font-weight: 700;
+}
+
+.stack {
+  padding: 0 var(--kc-space-2);
+  background: var(--kc-cream-50);
+  color: var(--kc-ink-800);
+  border-radius: var(--kc-radius-pill);
+  font-size: var(--kc-text-micro-size);
+  line-height: var(--kc-text-micro-line);
+  font-weight: 700;
+}
+
+.pop {
+  color: var(--kc-basil-600);
+  font-family: var(--kc-font-display);
+  font-size: var(--kc-text-h2-size);
+  line-height: var(--kc-text-h2-line);
+  font-weight: 800;
+  text-shadow: 0 2px 0 var(--kc-white);
+  animation: kc-rise-fade 1s var(--kc-ease-out) forwards;
+}
