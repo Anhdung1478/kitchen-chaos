@@ -30,20 +30,6 @@ export interface ConnectionHooks {
   disconnected(socket: KcSocket): void;
 }
 
-/**
- * Until rooms exist, nobody owns a slot, so every new socket is told `room:none {}` (the contract:
- * after connecting, the server sends `room:state` or `room:none`). The room-events task (Task 13)
- * and the rejoin task (Task 16, `onSocketConnected` / `onSocketDisconnected`) replace these.
- */
-export const defaultConnectionHooks: ConnectionHooks = {
-  connected(socket) {
-    socket.emit("room:none", {});
-  },
-  disconnected() {
-    // nothing to release before rooms exist
-  },
-};
-
 export interface Realtime {
   io: KcServer;
   connections: ConnectionRegistry;

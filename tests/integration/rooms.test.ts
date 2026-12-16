@@ -10,6 +10,7 @@ import { LIMITS } from "../../apps/server/src/config/limits";
 import { getTestPrisma, resetDatabase } from "./helpers/db";
 import {
   closeSockets,
+  connectSocket,
   connectAsUser,
   connectError,
   emitAck,
@@ -29,6 +30,7 @@ const sockets: ClientSocket[] = [];
 interface Player {
   socket: ClientSocket;
   userId: string;
+  cookie: string;
 }
 
 beforeEach(async () => {
@@ -45,24 +47,33 @@ async function player(): Promise<Player> {
   const connected = await connectAsUser(server);
   sockets.push(connected.socket);
   expect(await nextEvent(connected.socket, "room:none")).toEqual({});
-  return { socket: connected.socket, userId: connected.user.id };
+  return { socket: connected.socket, userId: connected.user.id, cookie: connected.cookie };
 }
 
 type Ack = { ok: boolean; code?: string; room?: RoomState; keyframe?: unknown };
 
+const ACK_SCHEMAS = {
+  "room:create": RoomAckSchema,
+  "room:join": RoomAckSchema,
+  "room:resync": RoomResyncAckSchema,
+} as const;
+
+/** Sends a request and returns its ack after checking it against the shared ack schema. */
 async function ack(p: Player, event: string, payload: unknown = {}): Promise<Ack> {
-  return emitAck<Ack>(p.socket, event, payload);
+  const raw = await emitAck<unknown>(p.socket, event, payload);
+  const schema = ACK_SCHEMAS[event as keyof typeof ACK_SCHEMAS] ?? OkAckSchema;
+  return schema.parse(raw) as Ack;
 }
 
 async function createRoom(host: Player): Promise<RoomState> {
-  const result = RoomAckSchema.parse(await ack(host, "room:create"));
-  if (!result.ok) throw new Error("room:create failed");
+  const result = await ack(host, "room:create");
+  if (!result.ok || result.room === undefined) throw new Error("room:create failed");
   return result.room;
 }
 
 async function joinRoom(p: Player, code: string): Promise<RoomState> {
-  const result = RoomAckSchema.parse(await ack(p, "room:join", { code: code.toLowerCase() }));
-  if (!result.ok) throw new Error(`room:join failed: ${result.code}`);
+  const result = await ack(p, "room:join", { code: code.toLowerCase() });
+  if (!result.ok || result.room === undefined) throw new Error(`room:join failed: ${result.code}`);
   return result.room;
 }
 
@@ -137,7 +148,7 @@ describe("room events", () => {
     expect(await ack(a, "room:start")).toEqual({ ok: false, code: "players_not_ready" });
     expect(await ack(b, "room:start")).toEqual({ ok: false, code: "not_host" });
     await ack(c, "room:setReady", { ready: true });
-    expect(OkAckSchema.parse(await ack(a, "room:start"))).toEqual({ ok: true });
+    expect(await ack(a, "room:start")).toEqual({ ok: true });
     for (const m of [a, b, c, d]) {
       let seen = await state(m);
       while (seen.phase !== "countdown") seen = await state(m);
@@ -187,8 +198,7 @@ describe("room events", () => {
     const a = await player();
     expect(await ack(a, "room:resync")).toEqual({ ok: false, code: "not_in_room" });
     const room = await createRoom(a);
-    const result = RoomResyncAckSchema.parse(await ack(a, "room:resync"));
-    expect(result).toEqual({ ok: true, room });
+    expect(await ack(a, "room:resync")).toEqual({ ok: true, room });
   });
 
   it("rejects bad payloads, and an emit without an ack leaves the socket usable", async () => {
@@ -260,9 +270,11 @@ describe("room events", () => {
       );
       expect(closed).toEqual({ reason: "idle" });
     }
+    // The closed room's channel is empty: nobody is left in it to hear a later broadcast.
+    expect(server.io.sockets.adapter.rooms.has(`room:${idle.code}`)).toBe(false);
   });
 
-  it("restores the room state on reconnect and leaves no timer after close", async () => {
+  it("leaves no pending timer after close, even with a held slot", async () => {
     const { players } = await lobby(2);
     const [, b] = players as [Player, Player];
     b.socket.close();
@@ -272,5 +284,69 @@ describe("room events", () => {
     expect(server.clock.pendingTimers()).toBe(0);
     // afterEach closes it once more; give it a fresh server to close.
     server = await startTestServer();
+  });
+
+  it("gives a returning player their slot and the state, not room:none", async () => {
+    const { players } = await lobby(2);
+    const [a, b] = players as [Player, Player];
+    b.socket.close();
+    let seen = await state(a);
+    expect(seen.players.find((p) => p.userId === b.userId)?.connected).toBe(false);
+    const back = await connectSocket(server, { cookie: b.cookie });
+    sockets.push(back);
+    const mine = roomServerPayloadSchemas["room:state"].parse(await nextEvent(back, "room:state"));
+    expect(mine.players.find((p) => p.userId === b.userId)?.connected).toBe(true);
+    seen = await state(a);
+    expect(seen.players.find((p) => p.userId === b.userId)?.connected).toBe(true);
+    expect(pendingEvents(back)).not.toContain("room:none");
+  });
+
+  it("keeps the slot when a second connection replaces a live socket", async () => {
+    const { players } = await lobby(2);
+    const [a, b] = players as [Player, Player];
+    const next = await connectSocket(server, { cookie: b.cookie });
+    sockets.push(next);
+    const mine = roomServerPayloadSchemas["room:state"].parse(await nextEvent(next, "room:state"));
+    expect(mine.players).toHaveLength(2);
+    expect(await nextEvent(b.socket, "session:replaced")).toEqual({});
+    await waitForDisconnect(b.socket);
+    await settle(100);
+    expect(pendingEvents(next)).not.toContain("room:none");
+    const player = server.services.rooms.findByUser(b.userId)?.player(b.userId);
+    expect(player?.connected).toBe(true);
+    // The replaced socket's disconnect was stale: A never saw B drop.
+    while (pendingEvents(a.socket).includes("room:state")) {
+      const seen = await state(a);
+      expect(seen.players.find((p) => p.userId === b.userId)?.connected).toBe(true);
+    }
+  });
+
+  it("keeps a chef chosen on this connection for the next room", async () => {
+    const a = await player();
+    await createRoom(a);
+    expect(await ack(a, "room:setChef", { chefId: "mango" })).toEqual({ ok: true });
+    expect(await ack(a, "room:leave")).toEqual({ ok: true });
+    const room = await createRoom(a);
+    expect(room.players[0]?.chefId).toBe("mango");
+  });
+
+  it("restricts restart and backToLobby to the host and to the right phase", async () => {
+    const { players, code } = await lobby(2);
+    const [a, b] = players as [Player, Player];
+    for (const event of ["room:restart", "room:backToLobby"]) {
+      expect(await ack(a, event)).toEqual({ ok: false, code: "wrong_phase" });
+      expect(await ack(b, event)).toMatchObject({ ok: false });
+    }
+    await ack(a, "room:setReady", { ready: true });
+    await ack(b, "room:setReady", { ready: true });
+    expect(await ack(a, "room:start")).toEqual({ ok: true });
+    // No match runtime yet: play the countdown and the match out through the manager.
+    server.services.rooms.markPlaying(code);
+    server.services.rooms.markResults(code);
+    for (const event of ["room:restart", "room:backToLobby"]) {
+      expect(await ack(b, event)).toEqual({ ok: false, code: "not_host" });
+    }
+    expect(await ack(a, "room:backToLobby")).toEqual({ ok: true });
+    expect(await ack(a, "room:restart")).toEqual({ ok: false, code: "wrong_phase" });
   });
 });

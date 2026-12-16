@@ -53,6 +53,17 @@ export function registerRoomHandlers(socket: KcSocket, deps: RoomHandlerDeps): v
     onLobbyRequest(socket, guard, logger, event, handler);
   }
   const OK: HandlerResult = {};
+  /** The room is in countdown and everyone has the state: a failing launcher is logged, not fatal. */
+  function launchMatch(room: Room): void {
+    try {
+      launcher.launch(room);
+    } catch (error) {
+      logger.error("launching the match failed", {
+        userId,
+        errorClass: error instanceof Error ? error.constructor.name : typeof error,
+      });
+    }
+  }
 
   on("room:create", () => {
     const created = rooms.create(memberOf(socket));
@@ -71,6 +82,7 @@ export function registerRoomHandlers(socket: KcSocket, deps: RoomHandlerDeps): v
   on("room:leave", () => {
     const left = rooms.leave(userId);
     if (!left.ok) return { ok: false, code: left.code };
+    // Deliberate safety net: `playerRemoved` already made this socket leave the channel.
     void socket.leave(roomChannel(left.value.room.code));
     return OK;
   });
@@ -88,6 +100,8 @@ export function registerRoomHandlers(socket: KcSocket, deps: RoomHandlerDeps): v
   on("room:setChef", async ({ chefId }) => {
     const result = rooms.setChef(userId, chefId);
     if (!result.ok) return { ok: false, code: result.code };
+    // The next room this connection creates or joins must use the new chef (`memberOf` reads this).
+    socket.data.user.chefId = chefId;
     try {
       await profiles.setChef(userId, chefId);
     } catch (error) {
@@ -102,14 +116,14 @@ export function registerRoomHandlers(socket: KcSocket, deps: RoomHandlerDeps): v
   on("room:start", () => {
     const started = rooms.start(userId);
     if (!started.ok) return { ok: false, code: started.code };
-    launcher.launch(started.value.room);
+    launchMatch(started.value.room);
     return OK;
   });
 
   on("room:restart", () => {
     const restarted = rooms.restart(userId);
     if (!restarted.ok) return { ok: false, code: restarted.code };
-    launcher.launch(restarted.value.room);
+    launchMatch(restarted.value.room);
     return OK;
   });
 
