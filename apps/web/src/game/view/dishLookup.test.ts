@@ -47,16 +47,21 @@ describe("exactDish", () => {
     expect(exactDish("plate", [rice, it_(5, "pot", null)], menu)).toBeNull();
     expect(exactDish("plate", [it_(5, "nonsense", null)], menu)).toBeNull();
   });
-  it("names every recipe from its own components", () => {
+  it("names every recipe from its own components, in the order given", () => {
     for (const r of menu) {
       const contents = r.components.map((c, i) =>
         it_(i + 1, c.ingredient, c.state, c.method ?? null),
       );
-      const found = exactDish(r.container, contents, menu);
-      const first = menu.find(
-        (m) => m.container === r.container && m.components.length === contents.length,
-      );
-      expect(found === r.id || found === first?.id).toBe(true);
+      expect(exactDish(r.container, contents, menu), r.id).toBe(r.id);
     }
+  });
+  it("is null with an extra component or a wrong state", () => {
+    expect(
+      exactDish("plate", [rice, egg, carrot, onion, it_(5, "carrot", "chopped")], menu),
+    ).toBeNull();
+    expect(exactDish("plate", [it_(1, "rice", "raw"), egg, carrot, onion], menu)).toBeNull();
+  });
+  it("is null for a duplicate component standing in for a missing one", () => {
+    expect(exactDish("plate", [rice, egg, carrot, it_(5, "carrot", "chopped")], menu)).toBeNull();
   });
 });

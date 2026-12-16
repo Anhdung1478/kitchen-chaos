@@ -22,6 +22,12 @@ function holdsContents(def: string): boolean {
   }
 }
 
+/**
+ * The ring for a station. Allocates a fresh object: callers compare by value and call this only
+ * when the station or its items changed, not every frame. The burn timer lives on the vessel (the
+ * pot, pan or steamer item) or on the ingredient lying on a grill; cooking progress lives on the
+ * ingredients (inside the vessel).
+ */
 export function stationIndicator(stationId: number, view: EntityView): Indicator | null {
   const station = view.stations.get(stationId);
   if (station === undefined) return null;
@@ -36,26 +42,24 @@ export function stationIndicator(stationId: number, view: EntityView): Indicator
   const item = view.onStation(stationId);
   if (item === null) return null;
 
-  let maxBurn = 0;
+  const heat = station.type === "stove" || station.type === "grill";
+  if (heat && item.burn > 0) {
+    return {
+      ring: { kind: "burn", progress: item.burn / 100 },
+      warning: item.burn >= WARN_BURN,
+      fire: false,
+    };
+  }
+  const kind = station.type === "board" ? "chop" : heat ? "cook" : null;
+  if (kind === null) return null;
+
   let minProgress = 101;
   const scan = (it: ItemView): void => {
-    if (it.burn > maxBurn) maxBurn = it.burn;
     if (it.progress > 0 && it.progress < 100 && it.progress < minProgress)
       minProgress = it.progress;
   };
   scan(item);
   if (holdsContents(item.def)) for (const c of view.contentsOf(item.id)) scan(c);
-
-  if (maxBurn > 0) {
-    return {
-      ring: { kind: "burn", progress: maxBurn / 100 },
-      warning: maxBurn >= WARN_BURN,
-      fire: false,
-    };
-  }
-  if (minProgress <= 100) {
-    const kind = station.type === "board" ? "chop" : "cook";
-    return { ring: { kind, progress: minProgress / 100 }, warning: false, fire: false };
-  }
-  return null;
+  if (minProgress > 100) return null;
+  return { ring: { kind, progress: minProgress / 100 }, warning: false, fire: false };
 }

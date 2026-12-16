@@ -1,5 +1,6 @@
-import { listIngredients, listRecipes, requiredModelKeys, getCookware } from "@kc/game-content";
+import { listIngredients, listRecipes, requiredModelKeys } from "@kc/game-content";
 import type { CookMethod, ItemState } from "@kc/game-content";
+import { ALL_MODEL_KEYS } from "@kc/game-renderer";
 import { describe, expect, it } from "vitest";
 import type { ItemView } from "../entityView";
 import { makeItemSnap } from "../testing/snapshots";
@@ -50,29 +51,66 @@ describe("modelKeyForItem", () => {
     const two = viewWith(COUNTER, [makeItemSnap(1, at, { def: "plate" }), ...parts.slice(0, 2)]);
     expect(modelKeyForItem(two.items.get(1) as ItemView, two, menu)).toBe("container:plate");
   });
-  it("has a registered key for every ingredient state and every cookware, container and dish", () => {
+  it("gives every ingredient state and method the content can produce a registered key", () => {
     const required = new Set(requiredModelKeys());
     for (const ing of listIngredients()) {
-      for (const state of ["raw", "chopped", "cooked", "burnt"] as const) {
-        const methods = ing.transitions.filter((t) => t.via !== "chop").map((t) => t.via);
+      const chops = ing.transitions.some((t) => t.via === "chop");
+      const methods = ing.transitions
+        .map((t) => t.via)
+        .filter((v): v is CookMethod => v !== "chop");
+      const states: ItemState[] = ["raw", "burnt"];
+      if (chops) states.push("chopped");
+      if (methods.length > 0) states.push("cooked");
+      for (const state of states) {
         const k = key(ing.id, state);
-        if (state === "chopped" && !ing.transitions.some((t) => t.via === "chop")) continue;
-        if (state === "cooked" && methods.length === 0) continue;
+        expect(k).toBe(`ingredient:${ing.id}:${state}`);
         expect(required.has(k), k).toBe(true);
-        for (const m of methods as CookMethod[]) {
-          if (state === "cooked" || state === "burnt") {
-            expect(key(ing.id, state, m)).toBe(`ingredient:${ing.id}:${state}:${m}`);
+        if (state === "cooked" || state === "burnt") {
+          for (const m of methods) {
+            const mk = key(ing.id, state, m);
+            expect(mk).toBe(`ingredient:${ing.id}:${state}:${m}`);
+            expect(required.has(k), mk).toBe(true);
           }
         }
       }
     }
-    for (const id of ["pot", "pan", "steamer"] as const) {
-      expect(key(getCookware(id).id)).toBe(`cookware:${id}`);
-      expect(required.has(`cookware:${id}`)).toBe(true);
+  });
+  it("gives every cookware, container, equipment item and dish a required key", () => {
+    const required = requiredModelKeys();
+    const prefixed = (p: string) =>
+      required.filter((k) => k.startsWith(p) && k.split(":").length === 2);
+    const cookware = prefixed("cookware:");
+    expect(cookware.length).toBeGreaterThan(0);
+    for (const k of cookware) expect(key(k.slice("cookware:".length)), k).toBe(k);
+    const containers = prefixed("container:");
+    expect(containers.length).toBeGreaterThan(0);
+    for (const k of containers) expect(key(k.slice("container:".length)), k).toBe(k);
+    const equipment = prefixed("item:");
+    expect(equipment.sort()).toEqual(["item:dirty-stack", "item:extinguisher"]);
+    for (const k of equipment) expect(key(k.slice("item:".length)), k).toBe(k);
+    for (const r of menu) expect(required).toContain(`dish:${r.id}`);
+  });
+  it("only returns keys the renderer registers, directly or through its fallback", () => {
+    const registered = new Set<string>(ALL_MODEL_KEYS);
+    const keys: string[] = [];
+    for (const ing of listIngredients()) {
+      const cooks = ing.transitions.filter((t) => t.via !== "chop");
+      const states: ItemState[] = ["raw", "burnt"];
+      if (ing.transitions.some((t) => t.via === "chop")) states.push("chopped");
+      if (cooks.length > 0) states.push("cooked");
+      for (const state of states) {
+        keys.push(key(ing.id, state));
+        for (const t of cooks) if (t.via !== "chop") keys.push(key(ing.id, state, t.via));
+      }
     }
-    for (const id of ["plate", "bowl"]) {
-      expect(required.has(key(id))).toBe(true);
+    for (const k of requiredModelKeys()) {
+      if (/^(cookware|container|item):/.test(k) && k.split(":").length === 2) {
+        keys.push(key(k.slice(k.indexOf(":") + 1)));
+      }
     }
-    for (const r of menu) expect(required.has(`dish:${r.id}`)).toBe(true);
+    for (const k of keys) {
+      const fallback = k.split(":").slice(0, 3).join(":");
+      expect(registered.has(k) || registered.has(fallback), k).toBe(true);
+    }
   });
 });

@@ -1,3 +1,4 @@
+import { requiredModelKeys } from "@kc/game-content";
 import { describe, expect, it } from "vitest";
 import { makeItemSnap, makeStationSnap } from "../testing/snapshots";
 import type { ItemSnap } from "../../net/protocol";
@@ -5,8 +6,9 @@ import { activeLoops, diffLoops } from "./ambientLoops";
 import { viewWith } from "./testing";
 
 const onS1 = { t: "station", id: 1 } as const;
-const panWith = (over: Partial<ItemSnap>): ItemSnap[] => [
-  makeItemSnap(1, onS1, { def: "pan" }),
+// The burn timer is on the vessel, as the server sends it.
+const panWith = (over: Partial<ItemSnap>, burn?: number): ItemSnap[] => [
+  makeItemSnap(1, onS1, { def: "pan", burn }),
   makeItemSnap(2, { t: "in", item: 1, index: 0 }, { def: "egg", ...over }),
 ];
 
@@ -25,7 +27,7 @@ describe("activeLoops and diffLoops", () => {
     const done = activeLoops(viewWith(["stove"], panWith({ state: "cooked", method: "fry" })));
     expect(diffLoops(frying, done)).toEqual({ start: [], stop: [frying.get("cook:1")] });
     const burning = activeLoops(
-      viewWith(["stove"], panWith({ state: "cooked", method: "fry", burn: 20 })),
+      viewWith(["stove"], panWith({ state: "cooked", method: "fry" }, 20)),
     );
     expect(diffLoops(done, burning).start.map((l) => l.id)).toEqual(["cook:1"]);
   });
@@ -79,5 +81,37 @@ describe("activeLoops and diffLoops", () => {
     const d = diffLoops(a, b);
     expect(d.stop).toHaveLength(1);
     expect(d.start).toHaveLength(1);
+  });
+  it("restarts a loop whose effect alone changed", () => {
+    const a = new Map([
+      ["cook:1", { id: "cook:1", sound: "steam", fx: "steam", stationId: 1 } as const],
+    ]);
+    const b = new Map([
+      ["cook:1", { id: "cook:1", sound: "steam", fx: "smoke", stationId: 1 } as const],
+    ]);
+    const d = diffLoops(a, b);
+    expect(d.stop).toHaveLength(1);
+    expect(d.start).toHaveLength(1);
+  });
+  it("does nothing when the same loop only progresses", () => {
+    const at30 = activeLoops(viewWith(["stove"], panWith({ state: "raw", progress: 30 })));
+    const at60 = activeLoops(viewWith(["stove"], panWith({ state: "raw", progress: 60 })));
+    expect(diffLoops(at30, at60)).toEqual({ start: [], stop: [] });
+  });
+  it("gives every cookware in the content a cooking loop", () => {
+    const ids = requiredModelKeys()
+      .filter((k) => k.startsWith("cookware:"))
+      .map((k) => k.slice("cookware:".length));
+    expect(ids.length).toBeGreaterThan(0);
+    for (const def of ids) {
+      const v = viewWith(
+        ["stove"],
+        [
+          makeItemSnap(1, onS1, { def }),
+          makeItemSnap(2, { t: "in", item: 1, index: 0 }, { def: "rice", progress: 10 }),
+        ],
+      );
+      expect(activeLoops(v).get("cook:1")?.sound, def).not.toBeNull();
+    }
   });
 });

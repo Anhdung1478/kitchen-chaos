@@ -27,14 +27,13 @@ describe("stationIndicator", () => {
     );
     expect(stationIndicator(1, v)?.ring).toEqual({ kind: "cook", progress: 0.3 });
   });
-  it("shows the highest burn, warning from 50", () => {
+  it("shows the burn of the vessel, warning from 50 (boundary 49 / 50)", () => {
     const mk = (burn: number) =>
       viewWith(
         ["stove"],
         [
-          makeItemSnap(1, onS1, { def: "pot" }),
-          makeItemSnap(2, inS1(0), { def: "rice", progress: 50, burn: 10 }),
-          makeItemSnap(3, inS1(1), { def: "carrot", burn }),
+          makeItemSnap(1, onS1, { def: "pot", burn }),
+          makeItemSnap(2, inS1(0), { def: "rice", state: "cooked", method: "boil" }),
         ],
       );
     expect(stationIndicator(1, mk(60))).toEqual({
@@ -47,6 +46,22 @@ describe("stationIndicator", () => {
       warning: false,
       fire: false,
     });
+    expect(stationIndicator(1, mk(49))?.warning).toBe(false);
+    expect(stationIndicator(1, mk(50))?.warning).toBe(true);
+  });
+  it("shows the burn of an item lying on a grill, and its cooking progress", () => {
+    const burning = viewWith(["grill"], [makeItemSnap(1, onS1, { def: "pork", burn: 50 })]);
+    expect(stationIndicator(1, burning)).toEqual({
+      ring: { kind: "burn", progress: 0.5 },
+      warning: true,
+      fire: false,
+    });
+    const cooking = viewWith(["grill"], [makeItemSnap(1, onS1, { def: "pork", progress: 25 })]);
+    expect(stationIndicator(1, cooking)?.ring).toEqual({ kind: "cook", progress: 0.25 });
+  });
+  it("shows no ring for leftover progress on a station that neither chops nor heats", () => {
+    const v = viewWith(["counter"], [makeItemSnap(1, onS1, { def: "pork", progress: 40 })]);
+    expect(stationIndicator(1, v)).toBeNull();
   });
   it("shows fire on a burning station", () => {
     const v = viewWith(["counter"], [], [makeStationSnap(1, { onFire: true })]);
