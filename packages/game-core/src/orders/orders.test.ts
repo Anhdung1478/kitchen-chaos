@@ -143,4 +143,83 @@ describe("tickOrders", () => {
       expect(state.orders.length).toBeLessThanOrEqual(max);
     }
   });
+
+  it("expires two orders in one call, in list order, each penalty applied in sequence", () => {
+    const state = newMatch();
+    state.orders.push(
+      order(1, "fried-rice", 0, 10),
+      order(2, "banh-mi", 0, 10),
+      order(3, "fried-rice", 0, 4800),
+    );
+    state.nextOrderId = 4;
+    state.nextOrderTick = 99999;
+    state.scoring.score = 15;
+    state.tick = 10;
+    const events: GameEvent[] = [];
+    tickOrders(state, events);
+    expect(events).toEqual([
+      { e: "orderExpired", id: 1, penalty: 10 },
+      { e: "orderExpired", id: 2, penalty: 5 },
+    ]);
+    expect(state.scoring.score).toBe(0);
+    expect(state.scoring.ordersFailed).toBe(2);
+    expect(state.orders.map((x) => x.id)).toEqual([3]);
+  });
+});
+
+describe("rng draws", () => {
+  function counted(state: ReturnType<typeof newMatch>): { draws: () => number } {
+    const inner = state.rng;
+    let n = 0;
+    state.rng = {
+      next: () => {
+        n += 1;
+        return inner.next();
+      },
+      int: (k: number) => Math.floor(state.rng.next() * k),
+    };
+    return { draws: () => n };
+  }
+
+  it("draws once per spawned order", () => {
+    const state = newMatch();
+    const c = counted(state);
+    spawnOrder(state, []);
+    expect(c.draws()).toBe(1);
+  });
+
+  it("draws nothing on a tick with no spawn", () => {
+    const state = newMatch();
+    state.orders.push(order(1, "fried-rice", 0, 4800));
+    state.nextOrderTick = 1000;
+    state.tick = 500;
+    const c = counted(state);
+    tickOrders(state, []);
+    expect(c.draws()).toBe(0);
+  });
+
+  it("draws nothing when the spawn slot is skipped because the list is full", () => {
+    const state = newMatch();
+    for (let i = 1; i <= state.profile.maxActiveOrders; i++) {
+      state.orders.push(order(i, "fried-rice", 0, 4800));
+    }
+    state.nextOrderTick = 1000;
+    state.tick = 1000;
+    const c = counted(state);
+    tickOrders(state, []);
+    expect(c.draws()).toBe(0);
+  });
+
+  it("draws nothing on an expiry without a replacement, once when one spawns", () => {
+    const state = newMatch();
+    state.orders.push(order(1, "fried-rice", 0, 10), order(2, "fried-rice", 0, 4800));
+    state.nextOrderTick = 99999;
+    state.tick = 10;
+    const c = counted(state);
+    tickOrders(state, []);
+    expect(c.draws()).toBe(0);
+    state.orders = [order(3, "fried-rice", 0, 10)];
+    tickOrders(state, []);
+    expect(c.draws()).toBe(1);
+  });
 });

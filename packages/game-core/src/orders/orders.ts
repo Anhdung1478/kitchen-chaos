@@ -5,6 +5,7 @@ import { applyExpiry } from "../scoring";
 import { drawRecipe } from "./draw";
 import type { Order } from "./types";
 
+/** RNG use (contracts �5.6): exactly one rng.next() per spawned order, none anywhere else here. */
 export function spawnOrder(state: MatchState, events: GameEvent[]): Order {
   const recipeId = drawRecipe(
     state.rng,

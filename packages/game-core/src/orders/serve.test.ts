@@ -1,6 +1,6 @@
 import type { GameEvent } from "@kc/shared";
 import { describe, expect, it } from "vitest";
-import type { Item } from "../items";
+import { checkInvariants, type Item } from "../items";
 import type { MatchState, Slot } from "../match";
 import { useFixtureContent } from "../testing/content";
 import { stateDigest } from "../testing/digest";
@@ -48,6 +48,24 @@ function setup(orders: Order[]): MatchState {
   state.nextOrderId = orders.length + 1;
   state.tick = T0 + 10;
   return state;
+}
+
+/** A held container taken from the level's clean stack (keeps the supply counts). */
+function take(state: MatchState, slot: Slot, def: "plate" | "bowl"): Item {
+  const stack = state.level.stations.find((s) => s.type === `${def}-stack`);
+  if (stack === undefined || stack.clean < 1) throw new Error(`no clean ${def} in the level`);
+  stack.clean -= 1;
+  return give(state, slot, { kind: "container", def, home: stack.id });
+}
+
+function fill(
+  state: MatchState,
+  container: Item,
+  parts: readonly (readonly [string, "cooked" | "chopped", "boil" | "fry" | null])[],
+): void {
+  for (const [def, st, method] of parts) {
+    putIn(state, container.id, ingredientInit(def, st)).method = method;
+  }
 }
 
 describe("tryServe", () => {
@@ -136,5 +154,36 @@ describe("tryServe", () => {
     const events: GameEvent[] = [];
     tryServe(state, 0, plate.id, events);
     expect(events[0]).toMatchObject({ e: "orderServed", tip });
+  });
+
+  it("keeps the item invariants after serving a plate and after serving a bowl", () => {
+    const state = setup([order(1, "fried-rice", T0, 4800), order(2, "pho-bo", T0, 4800)]);
+    expect(checkInvariants(state)).toEqual([]);
+    const plate = take(state, 0, "plate");
+    fill(state, plate, [
+      ["rice", "cooked", "boil"],
+      ["egg", "cooked", "fry"],
+      ["carrot", "chopped", null],
+      ["onion", "chopped", null],
+    ]);
+    expect(tryServe(state, 0, plate.id, [])).toBe(true);
+    expect(checkInvariants(state)).toEqual([]);
+    expect(state.pendingReturns).toEqual([{ kind: "plate", atTick: T0 + 10 + 420 }]);
+
+    const bowl = take(state, 1, "bowl");
+    fill(state, bowl, [
+      ["soup-bones", "cooked", "boil"],
+      ["rice-noodles", "cooked", "boil"],
+      ["beef", "chopped", null],
+      ["herbs", "chopped", null],
+    ]);
+    const events: GameEvent[] = [];
+    expect(tryServe(state, 1, bowl.id, events)).toBe(true);
+    expect(events).toMatchObject([{ e: "orderServed", id: 2, base: 25 }]);
+    expect(checkInvariants(state)).toEqual([]);
+    expect(state.pendingReturns).toEqual([
+      { kind: "plate", atTick: T0 + 10 + 420 },
+      { kind: "bowl", atTick: T0 + 10 + 420 },
+    ]);
   });
 });
