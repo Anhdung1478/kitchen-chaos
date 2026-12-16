@@ -1,0 +1,57 @@
+import { existsSync, readFileSync } from "node:fs";
+import { parseEnv } from "node:util";
+
+// Everything the e2e run needs from the machine, in one place: the ports, the database and the
+// optional match length. playwright.config.ts and the specs both read it from here.
+
+/** The e2e game server. Not 122 (dev server), never 3000 (the owner's unrelated app). */
+export const E2E_SERVER_PORT = 4122;
+/** The e2e Vite server (`vite --mode test`). Not 5173 (dev Vite) or 1278 (the live site). */
+export const E2E_WEB_PORT = 4173;
+export const E2E_BASE_URL = `http://localhost:${E2E_WEB_PORT}`;
+
+/** The only database the e2e server may use. */
+export const E2E_DATABASE_NAME = "kitchen_chaos_test";
+const DEFAULT_TEST_DATABASE_URL = `postgresql://kitchen:kitchen@localhost:5432/${E2E_DATABASE_NAME}`;
+
+const FORBIDDEN_PORTS: ReadonlySet<number> = new Set([3000, 122, 5173, 1278]);
+for (const port of [E2E_SERVER_PORT, E2E_WEB_PORT]) {
+  if (FORBIDDEN_PORTS.has(port)) throw new Error(`e2e: port ${port} is reserved; pick another.`);
+}
+
+/** Throws unless the URL names exactly the `kitchen_chaos_test` database. */
+export function assertE2eDatabaseUrl(url: string): void {
+  let name: string;
+  try {
+    name = decodeURIComponent(new URL(url).pathname.slice(1));
+  } catch {
+    throw new Error("e2e: the test database URL is not a valid URL.");
+  }
+  if (name !== E2E_DATABASE_NAME) {
+    throw new Error(
+      `e2e: refusing to start: the database must be "${E2E_DATABASE_NAME}", got "${name}". ` +
+        "Check TEST_DATABASE_URL.",
+    );
+  }
+}
+
+/**
+ * TEST_DATABASE_URL from the environment, else from the repository's .env (read, not loaded: the
+ * dev DATABASE_URL and PORT in it must not reach the e2e servers), else the docker-compose default.
+ */
+export function resolveTestDatabaseUrl(): string {
+  let url = process.env.TEST_DATABASE_URL;
+  if (url === undefined && existsSync(".env")) {
+    url = parseEnv(readFileSync(".env", "utf8")).TEST_DATABASE_URL;
+  }
+  url ??= DEFAULT_TEST_DATABASE_URL;
+  assertE2eDatabaseUrl(url);
+  return url;
+}
+
+/**
+ * The play length (after the 3 s countdown) of every e2e match, in seconds: the server's
+ * KC_TEST_MATCH_SECONDS (NODE_ENV=test only, 5..600). Long enough for the lobby spec's ~8 s walk
+ * and the reconnect spec's reload; short enough that a match left running ends during the run.
+ */
+export const E2E_MATCH_SECONDS = 45;
