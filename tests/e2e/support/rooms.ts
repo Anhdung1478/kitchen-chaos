@@ -1,5 +1,5 @@
 import { expect, type Page } from "@playwright/test";
-import { debugMatch, type DebugMatch } from "./debug";
+import { debugMatch, debugRoom, type DebugMatch } from "./debug";
 
 /** Host: creates a room from the main menu and returns its code. */
 export async function createRoom(page: Page): Promise<string> {
@@ -39,11 +39,20 @@ export async function waitForPhase(
 }
 
 /**
- * Host and guests (all on the main menu): create, every guest joins by code, all ready, the host
- * starts. Returns the room code once every page shows the game canvas.
+ * Host and guests (all on the main menu): create (and pick the level, if given), every guest joins
+ * by code, all ready, the host starts. Returns the room code once every page shows the game canvas.
  */
-export async function startMatch(host: Page, guests: readonly Page[]): Promise<string> {
+export async function startMatch(
+  host: Page,
+  guests: readonly Page[],
+  opts: { levelId?: string } = {},
+): Promise<string> {
   const code = await createRoom(host);
+  if (opts.levelId !== undefined) {
+    const levelId = opts.levelId;
+    await host.getByTestId(`lobby-level-${levelId}`).click();
+    await expect.poll(async () => (await debugRoom(host))?.levelId).toBe(levelId);
+  }
   for (const [i, guest] of guests.entries()) {
     await joinRoom(guest, code);
     await expect(host.getByTestId(`lobby-slot-${i + 1}`)).toHaveAttribute("data-state", "filled");

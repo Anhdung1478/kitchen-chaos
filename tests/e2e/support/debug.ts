@@ -5,9 +5,34 @@ import type { Page } from "@playwright/test";
 
 export interface DebugPlayer {
   slot: number;
+  /** Tiles. */
   x: number;
   y: number;
+  /** Byte: 0 right, 64 down, 128 left, 192 up. */
+  facing: number;
+  heldItemId: number | null;
   connected: boolean;
+}
+
+export type DebugItemLoc =
+  | { t: "held"; slot: number }
+  | { t: "station"; id: number }
+  | { t: "in"; item: number; index: number }
+  | { t: "floor"; x: number; y: number }
+  | { t: "fly"; x: number; y: number; dx: number; dy: number };
+
+export interface DebugItem {
+  id: number;
+  def: string;
+  state: string | null;
+  loc: DebugItemLoc;
+}
+
+export interface DebugStation {
+  id: number;
+  type: string;
+  x: number;
+  y: number;
 }
 
 export interface DebugMatch {
@@ -16,7 +41,22 @@ export interface DebugMatch {
   phase: string;
   tick: number;
   timeLeft: number;
+  score: number;
   players: DebugPlayer[];
+  /** The predicted local chef (tiles). */
+  me: { x: number; y: number; facing: number; seq: number };
+  items: DebugItem[];
+  stations: DebugStation[];
+}
+
+export interface DebugResult {
+  matchId: string;
+  score: number;
+}
+
+export interface DebugRoom {
+  code: string;
+  levelId: string;
 }
 
 export interface DebugStats {
@@ -28,11 +68,13 @@ export interface DebugStats {
 interface KcDebugView {
   route(): string;
   connection(): string;
+  room(): DebugRoom | null;
   match(): DebugMatch | null;
+  result(): DebugResult | null;
   stats(): DebugStats;
 }
 
-type DebugQuery = "route" | "connection" | "match" | "stats";
+type DebugQuery = "route" | "connection" | "room" | "match" | "result" | "stats";
 
 /**
  * Calls one `__kcDebug` getter. Null while the hook is not installed yet or the page is between
@@ -53,6 +95,8 @@ export const debugMatch = (page: Page) => query<DebugMatch>(page, "match");
 export const debugStats = (page: Page) => query<DebugStats>(page, "stats");
 export const debugConnection = (page: Page) => query<string>(page, "connection");
 export const debugRoute = (page: Page) => query<string>(page, "route");
+export const debugRoom = (page: Page) => query<DebugRoom>(page, "room");
+export const debugResult = (page: Page) => query<DebugResult>(page, "result");
 
 /** Where `slot`'s chef is in this page's view, or null. */
 export async function chefPosition(
