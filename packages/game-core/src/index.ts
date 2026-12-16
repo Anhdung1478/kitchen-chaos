@@ -43,3 +43,4 @@ export {
   type Slot,
   type InputQueueState,
 } from "./match";
+export { buildSnapshot, commitSnapshot } from "./snapshot";

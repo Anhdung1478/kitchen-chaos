@@ -40,6 +40,8 @@ describe("@kc/game-core public index", () => {
         "setPlayerConnected",
         "removePlayer",
         "getPlayer",
+        "buildSnapshot",
+        "commitSnapshot",
       ].sort(),
     );
     for (const value of Object.values(api)) expect(value).toBeDefined();
