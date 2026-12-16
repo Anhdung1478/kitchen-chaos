@@ -1,7 +1,7 @@
-import type { CookMethod, ItemState } from "@kc/game-content";
+import { itemKindOf, listIngredients, type CookMethod, type ItemState } from "@kc/game-content";
 import type { ItemSnap, StationSnap } from "@kc/shared";
 import { describe, expect, it } from "vitest";
-import { getItem, type Item } from "../items";
+import { getItem } from "../items";
 import { isWalkableTile } from "../level";
 import { facingVector } from "../physics";
 import { getPlayer, type MatchState, type Slot } from "../match";
@@ -9,7 +9,7 @@ import { componentOf, isExactDish } from "../recipes";
 import { createRng } from "../rng";
 import { buildSnapshot } from "../snapshot";
 import { useFixtureContent } from "../testing/content";
-import { FIXTURE_RECIPES } from "../testing/fixtures";
+import { FIXTURE_COOKWARE, FIXTURE_INGREDIENTS, FIXTURE_RECIPES } from "../testing/fixtures";
 import { give, ingredientInit, putIn, putOn, putOnFloor } from "../testing/items";
 import { newMatch, placeChef } from "../testing/match";
 import { selectInteractRule, selectPrepKind } from "./rules";
@@ -408,6 +408,22 @@ describe("promptFor agrees with the server's rule selection", () => {
       },
     ],
     ["reject:nothing_to_take", (st) => placeChef(st, 0, 3.5, 6.5, 64)],
+    ["reject:no_target", (st) => placeChef(st, 0, 5.5, 5.5, 0)],
+    [
+      "pickUp",
+      (st) => {
+        putOnFloor(st, 3, 5, ingredientInit("carrot", "chopped"));
+        placeChef(st, 0, 4.5, 5.5, 128);
+      },
+    ],
+    [
+      "scoopIngredient",
+      (st) => {
+        putOnFloor(st, 3, 5, ingredientInit("carrot", "chopped"));
+        give(st, 0, { kind: "container", def: "plate" });
+        placeChef(st, 0, 4.5, 5.5, 128);
+      },
+    ],
   ];
 
   it.each(STAGED)("agrees on the staged %s case", (label, setup) => {
@@ -472,11 +488,51 @@ describe("finishedDishOf", () => {
     expect(finishedDishOf(plate, table(plate, rice, egg, carrot, onion, pan), MENU)).toBeNull();
   });
 
+  /** Stages an exact dish (or a near miss) for each fixture recipe on free holder stations. */
+  function stageDishes(state: MatchState, rng: ReturnType<typeof createRng>): void {
+    const free = state.level.stations.filter(
+      (s) => s.itemId === null && ["counter", "board", "grill"].includes(s.type),
+    );
+    // Two recipes per state, rotating, so every recipe gets many stagings.
+    const menu = state.menu;
+    const first = Math.floor(rng.next() * menu.length);
+    for (const recipe of [menu[first], menu[(first + 1) % menu.length]]) {
+      const s = free.shift();
+      if (s === undefined || recipe === undefined) return;
+      const flaw = rng.next();
+      const container =
+        flaw < 0.15 ? (recipe.container === "plate" ? "bowl" : "plate") : recipe.container;
+      const c = putOn(state, s.id, { kind: "container", def: container });
+      const parts = recipe.components.slice(
+        0,
+        flaw >= 0.15 && flaw < 0.3 ? recipe.components.length - 1 : undefined,
+      );
+      parts.forEach((r, i) => {
+        const wrongState = flaw >= 0.3 && flaw < 0.45 && i === 0;
+        const method = wrongState ? null : (r.method ?? null);
+        putIn(
+          state,
+          c.id,
+          ingredientInit(
+            r.ingredient,
+            wrongState ? (r.state === "raw" ? "chopped" : "raw") : r.state,
+          ),
+          {
+            method: method ?? undefined,
+          },
+        );
+      });
+      if (flaw >= 0.45 && flaw < 0.6) putIn(state, c.id, ingredientInit("onion", "raw"));
+    }
+  }
+
   it("matches the server's isExactDish on every plate and bowl of the random states", () => {
     const rng = createRng(11);
     let dishes = 0;
+    const found = new Set<string>();
     for (let n = 0; n < 300; n++) {
       const state = randomState(rng);
+      stageDishes(state, rng);
       const input = inputFor(state, 0);
       for (const item of state.items.values()) {
         if (item.def !== "plate" && item.def !== "bowl") continue;
@@ -495,11 +551,132 @@ describe("finishedDishOf", () => {
         if (snapOf === undefined) throw new Error("missing snap");
         const got = finishedDishOf(snapOf, input.items, state.menu);
         expect(got?.id ?? null).toBe(expected?.id ?? null);
-        if (got !== null) dishes++;
+        if (got !== null) {
+          dishes++;
+          found.add(`${got.id}/${container}`);
+        }
       }
     }
-    expect(dishes).toBeGreaterThanOrEqual(0);
+    expect(dishes).toBeGreaterThan(0);
+    // Every recipe of the level menu is recognised at least once, in its own container (plate and bowl both occur).
+    for (const r of newMatch().menu) expect(found.has(`${r.id}/${r.container}`), r.id).toBe(true);
+    expect([...found].some((f) => f.endsWith("/plate"))).toBe(true);
+    expect([...found].some((f) => f.endsWith("/bowl"))).toBe(true);
+  });
+
+  it("returns null for near misses of each recipe: wrong state, extra component, wrong container", () => {
+    for (const recipe of MENU) {
+      const build = (opts: { wrongState?: boolean; extra?: boolean; container?: string }) => {
+        const box = snap(100, opts.container ?? recipe.container, { t: "station", id: 10 });
+        const kids = recipe.components.map((r, i) =>
+          snap(
+            101 + i,
+            r.ingredient,
+            { t: "in", item: 100, index: i },
+            opts.wrongState === true && i === 0 ? (r.state === "raw" ? "chopped" : "raw") : r.state,
+            opts.wrongState === true && i === 0 ? undefined : r.method,
+          ),
+        );
+        if (opts.extra === true) {
+          kids.push(snap(150, "onion", { t: "in", item: 100, index: 9 }, "chopped"));
+        }
+        return finishedDishOf(box, table(box, ...kids), MENU);
+      };
+      expect(build({})?.id, `${recipe.id} exact`).toBe(recipe.id);
+      expect(build({ wrongState: true }), `${recipe.id} wrong state`).toBeNull();
+      expect(build({ extra: true }), `${recipe.id} extra`).toBeNull();
+      expect(
+        build({ container: recipe.container === "plate" ? "bowl" : "plate" }),
+        `${recipe.id} container`,
+      ).toBeNull();
+    }
   });
 });
 
-export type { Item };
+// ---- the kind rule behind the client view ------------------------------------------------
+
+describe("the snapshot view classifies every known def like game-content", () => {
+  const defs = [
+    ...listIngredients().map((i) => i.id),
+    ...FIXTURE_INGREDIENTS.map((i) => i.id),
+    ...FIXTURE_COOKWARE.map((c) => c.id),
+    "plate",
+    "bowl",
+    "extinguisher",
+    "dirty-stack",
+  ];
+  it.each([...new Set(defs)])("holding %s on an empty counter: same rule as the server", (def) => {
+    const state = newMatch();
+    const kind = itemKindOf(def);
+    give(
+      state,
+      0,
+      kind === "dirty-stack"
+        ? { kind, def, dirty: { plates: 1, bowls: 0 } }
+        : kind === "ingredient"
+          ? ingredientInit(def)
+          : { kind, def },
+    );
+    placeChef(state, 0, 3.5, 3.5, 0);
+    expectAgreement(state, 0);
+  });
+});
+
+// ---- predicted bodies --------------------------------------------------------------------
+// promptFor reads only the LOCAL body (other chefs never enter a prompt), so the realistic error is the
+// local prediction: positions on the wire are 0.01-tile steps, so the client body differs from the server's
+// by at most 0.005 per axis. Agreement is required except when the chef stands within that step of a
+// tie, range or cone boundary. The random poses are deliberately aimed at station centres (exact ties
+// between neighbours), so the bound is generous: measured 21 of 600 (3.5%), limit 30 (5%).
+
+describe("promptFor with a predicted body offset by the quantisation step", () => {
+  const STEP = 0.005;
+  function offsetInput(state: MatchState, slot: Slot, rng: ReturnType<typeof createRng>) {
+    const input = inputFor(state, slot);
+    return {
+      ...input,
+      body: {
+        ...input.body,
+        x: input.body.x + (rng.next() * 2 - 1) * STEP,
+        y: input.body.y + (rng.next() * 2 - 1) * STEP,
+      },
+    };
+  }
+
+  it("staged cases (clear of every boundary) agree exactly", () => {
+    const rng = createRng(5);
+    const cases: [number, number, number][] = [
+      [5.5, 2.5, 192],
+      [7.5, 2.5, 192],
+      [2.5, 3.5, 128],
+      [3.5, 3.5, 0],
+      [7.5, 3.5, 0],
+    ];
+    for (const [x, y, f] of cases) {
+      const state = newMatch();
+      give(state, 0, ingredientInit("carrot"));
+      placeChef(state, 0, x, y, f);
+      const exact = promptFor(inputFor(state, 0));
+      for (let i = 0; i < 20; i++) {
+        expect(promptFor(offsetInput(state, 0, rng))).toEqual(exact);
+      }
+    }
+  });
+
+  it("random states: disagreements with the server stay under 5% of 600 prompts", () => {
+    const rng = createRng(11);
+    let total = 0;
+    let disagree = 0;
+    for (let n = 0; n < 300; n++) {
+      const state = randomState(rng);
+      for (const slot of [0, 1] as const) {
+        const exact = promptFor(inputFor(state, slot));
+        const shifted = promptFor(offsetInput(state, slot, rng));
+        total++;
+        if (JSON.stringify(exact) !== JSON.stringify(shifted)) disagree++;
+      }
+    }
+    expect(total).toBe(600);
+    expect(disagree).toBeLessThanOrEqual(30);
+  });
+});
