@@ -168,10 +168,11 @@ describe("arrangeContents with a liquid", () => {
     const broth = ingredient(k, "soup-bones", "cooked");
     const beef = ingredient(k, "beef", "chopped");
     arrangeContents(bowl, [beef, broth, noodles]);
-    expect(noodles.position.toArray()).toEqual([0, 0.1, 0]);
+    expect(noodles.position.y).toBeGreaterThanOrEqual(0.1); // lifted clear of the broth
+    expect(noodles.position.x).toBe(0);
     expect(noodles.scale.x).toBeCloseTo(0.55 * 1.15, 10);
     expect(beef.position.x).toBeCloseTo(0.1, 10);
-    expect(beef.position.y).toBeCloseTo(0.16, 10);
+    expect(beef.position.y).toBeCloseTo(0.16 + (noodles.position.y - 0.1), 10);
   });
 
   it("separates a second liquid so the two surfaces do not fight", () => {
@@ -333,5 +334,50 @@ describe("arrangeContents source", () => {
     expect(source).not.toMatch(/Math\.random/);
     expect(source).not.toMatch(/\bnew \w+\(/);
     expect(source).not.toMatch(/\.map\(|\.filter\(|\.slice\(|\.concat\(|\[\.\.\./);
+  });
+});
+
+describe("arrangeContents lifts a base clear of a liquid", () => {
+  const top = (o: Object3D, y: number, scaleY: number): number => {
+    let max = Number.NEGATIVE_INFINITY;
+    o.traverse((n) => {
+      if (n instanceof Mesh) {
+        n.geometry.computeBoundingBox();
+        max = Math.max(max, (n.geometry.boundingBox?.max.y ?? 0) * scaleY);
+      }
+    });
+    return y + max;
+  };
+  const cases = [
+    ["container:plate", "curry-block"],
+    ["container:bowl", "soup-bones"],
+  ] as const;
+  for (const [key, liquidId] of cases) {
+    it(`${key}: the rice top is 0.02 above the liquid top, idempotent`, () => {
+      const k = kit();
+      const holderObj = holder(k, key);
+      const rice = ingredient(k, "rice", "cooked");
+      const liquid = ingredient(k, liquidId, "cooked");
+      arrangeContents(holderObj, [liquid, rice]);
+      const first = transforms([liquid, rice]);
+      const liquidTop = top(liquid, liquid.position.y, liquid.scale.y);
+      const riceTop = top(rice, rice.position.y, rice.scale.y);
+      expect(riceTop - liquidTop).toBeGreaterThanOrEqual(0.02 - 1e-9);
+      expect(riceTop - liquidTop).toBeLessThan(0.021);
+      arrangeContents(holderObj, [liquid, rice]);
+      expect(transforms([liquid, rice])).toBe(first);
+    });
+  }
+
+  it("keeps the base at today's height without a liquid, and toppings keep their offset above it", () => {
+    const k = kit();
+    const plate = holder(k, "container:plate");
+    const rice = ingredient(k, "rice", "cooked");
+    const carrot = ingredient(k, "carrot", "chopped");
+    arrangeContents(plate, [rice, carrot]);
+    expect(rice.position.y).toBe(0.025);
+    const bare = carrot.position.y;
+    arrangeContents(plate, [ingredient(k, "curry-block", "cooked"), rice, carrot]);
+    expect(carrot.position.y - rice.position.y).toBeCloseTo(bare - 0.025, 10);
   });
 });
