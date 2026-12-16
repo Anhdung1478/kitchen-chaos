@@ -86,7 +86,10 @@ describe("budgets: every model is within its family", () => {
     for (const type of ["plate-stack", "bowl-stack", "dirty-return", "sink"]) {
       const object = kit.registry.createSync(`station:${type}`);
       setStackCounts(object, { plates: 99, bowls: 99 });
-      for (const part of liveParts(object)) {
+      const parts = liveParts(object);
+      // Every one of these stations has live stack parts; a lost markDynamic would otherwise run no assertion.
+      expect(parts.length, `${type} dynamic parts`).toBeGreaterThan(0);
+      for (const part of parts) {
         expect(part.triangles, `${type} ${part.name} live triangles`).toBeLessThanOrEqual(3500);
         expect(part.drawCalls, `${type} ${part.name} live draw calls`).toBeLessThanOrEqual(4);
       }

@@ -56,6 +56,88 @@ const OBJECTS = [
   "RENDER_SETTINGS",
 ] as const;
 
+/**
+ * Runtime exports the index has beyond the plan's list (tokens, geometry builders, registrars, test aids). The web
+ * track uses none of them today; the package's own gallery and tests do. Listed so that an accidental export fails.
+ */
+const EXTRA_EXPORTS = [
+  "BEVEL",
+  "BLEND_RATE",
+  "BUDGETS",
+  "CHEF_ACTIVITIES",
+  "CHEF_BONES",
+  "CHEF_GESTURES",
+  "CHEF_LOCOMOTIONS",
+  "CHEF_STYLES",
+  "CHEF_TOOLS",
+  "DEFAULT_ANCHORS",
+  "FOOD",
+  "FX_BURST_KINDS",
+  "FX_LOOP_KINDS",
+  "FX_MAX_DT",
+  "GESTURE_BLEND_RATE",
+  "GESTURE_DURATIONS",
+  "GLYPHS",
+  "LEVEL_FIXTURES",
+  "LIGHTING_COLORS",
+  "LIGHTING_PRESETS",
+  "LOOK_CAPACITY",
+  "MARKS",
+  "MATERIAL_SETTINGS",
+  "PALETTE",
+  "PARTICLE_LOOKS",
+  "PIECE_LAYOUTS",
+  "POSES",
+  "RIG_MAX_DT",
+  "RIG_MAX_SPEED",
+  "RING_COLORS",
+  "SEGMENTS",
+  "SHADOW_COLOR",
+  "STATION_ICON_OUTLINES",
+  "TEXT_COUNTDOWN",
+  "TEXT_ITEM_CAPACITY",
+  "TEXT_ITEM_STROKES",
+  "TEXT_POPUP",
+  "TEXT_STROKE_CAPACITY",
+  "THEMES",
+  "THROW_RELEASE_AT",
+  "TILE_SIZE",
+  "TURN_RATE",
+  "bakeParts",
+  "bowlGeometry",
+  "buildChefModel",
+  "buildShape",
+  "charredCopy",
+  "createGeometryCache",
+  "createMaterialLibrary",
+  "createModelRegistry",
+  "createParticlePool",
+  "createPrng",
+  "createStackMesh",
+  "deform",
+  "floorGeometry",
+  "isDynamic",
+  "layoutFromAscii",
+  "layoutStrokeText",
+  "linearRgb",
+  "markDynamic",
+  "meanLuminance",
+  "mergeStatic",
+  "normalizeGeometry",
+  "plateGeometry",
+  "recolor",
+  "registerChefs",
+  "registerCookware",
+  "registerDishes",
+  "registerStations",
+  "setGangplankState",
+  "setModelMeta",
+  "setSteamerLid",
+  "transformed",
+  "triangleCount",
+  "wallGeometry",
+] as const;
+
 describe("the public API", () => {
   const exported = api as Record<string, unknown>;
 
@@ -73,5 +155,10 @@ describe("the public API", () => {
 
   it("does not export the gallery", () => {
     expect(Object.keys(exported).filter((k) => /gallery/i.test(k))).toEqual([]);
+  });
+
+  it("exports exactly the plan's values plus the listed extras", () => {
+    const expected = [...FUNCTIONS, ...OBJECTS, "CAMERA_ELEVATION_DEG", ...EXTRA_EXPORTS].sort();
+    expect(Object.keys(exported).sort()).toEqual(expected);
   });
 });

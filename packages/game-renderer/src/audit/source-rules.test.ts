@@ -13,13 +13,39 @@ const sources = [
     ]),
   ),
 ].filter(([path]) => !path.endsWith(".test.ts"));
-const library = sources.filter(([path]) => !path.startsWith("src/gallery/"));
+// The gallery is a development tool outside the game's runtime path, with its own lifecycle: it is exempt from the
+// material rule only (deviation from track-renderer.md line 67, accepted in Milestone 4 by the orchestrator).
+const GALLERY = "src/gallery/";
+const library = sources.filter(([path]) => !path.startsWith(GALLERY));
 
-/** `text` with comments removed, line structure kept. */
+/**
+ * `text` with comments removed, line structure kept. It skips string and template literals, so a `//` inside one (a
+ * URL) does not swallow the rest of its line.
+ */
 function withoutComments(text: string): string {
-  return text
-    .replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, " "))
-    .replace(/\/\/.*$/gm, "");
+  let out = "";
+  let i = 0;
+  while (i < text.length) {
+    const c = text[i] ?? "";
+    const next = text[i + 1] ?? "";
+    if (c === "/" && next === "/") {
+      while (i < text.length && text[i] !== "\n") i += 1;
+    } else if (c === "/" && next === "*") {
+      const end = text.indexOf("*/", i + 2);
+      const stop = end < 0 ? text.length : end + 2;
+      out += text.slice(i, stop).replace(/[^\n]/g, " ");
+      i = stop;
+    } else if (c === '"' || c === "'" || c === "`") {
+      let j = i + 1;
+      while (j < text.length && text[j] !== c) j += text[j] === "\\" ? 2 : 1;
+      out += text.slice(i, j + 1);
+      i = j + 1;
+    } else {
+      out += c;
+      i += 1;
+    }
+  }
+  return out;
 }
 
 const offenders = (
@@ -43,7 +69,7 @@ describe("source rules", () => {
     ).toEqual([]);
   });
 
-  it("makes a material only in materials.ts or inside a materials.custom( callback (the gallery, a dev tool, aside)", () => {
+  it("makes a material only in materials.ts or inside a materials.custom( callback (src/gallery/ exempt, see above)", () => {
     const make =
       /new (MeshStandardMaterial|MeshBasicMaterial|MeshPhongMaterial|MeshLambertMaterial|ShaderMaterial|PointsMaterial)\(/;
     const bad: string[] = [];
@@ -83,5 +109,20 @@ describe("source rules", () => {
 
   it("uses no any", () => {
     expect(offenders(sources, (_p, code) => /:\s*any\b|\bas any\b|<any>/.test(code))).toEqual([]);
+  });
+
+  it("keeps the gallery out of the game-facing index", () => {
+    const index = files["../index.ts"] ?? "";
+    expect(index.length).toBeGreaterThan(0);
+    expect(/gallery/i.test(withoutComments(index))).toBe(false);
+    expect(offenders(library, (_p, code) => /["'][^"']*\/gallery\/[^"']*["']/.test(code))).toEqual(
+      [],
+    );
+  });
+
+  it("loads no textures, images or models", () => {
+    const rule =
+      /\b(?:TextureLoader|GLTFLoader|FBXLoader|OBJLoader|ImageLoader|FileLoader|ImageBitmapLoader)\b|new\s+(?:Canvas|Data|Compressed|Video|Data3D|DataArray)?Texture\s*\(|from\s+["'][^"']+\.(?:png|jpe?g|gif|webp|svg|glb|gltf|obj|fbx|ktx2?|hdr|exr)(?:\?[^"']*)?["']/;
+    expect(offenders(sources, (_p, code) => rule.test(code))).toEqual([]);
   });
 });
