@@ -1,0 +1,40 @@
+.screen {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background: var(--kc-cream-100);
+}
+
+.canvas {
+  position: absolute;
+  inset: 0;
+}
+
+.fallback {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 100%;
+  padding: var(--kc-space-5);
+}
+
+.fallbackBody {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--kc-space-4);
+  max-width: var(--kc-w-narrow);
+  text-align: center;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--kc-space-3);
+}
+
+.error {
+  margin: 0;
+  color: var(--kc-chili-700);
+}

@@ -57,8 +57,8 @@ beforeEach(() => {
 describe("room routes", () => {
   it.each([
     ["lobby", PATHS.lobby, "lobby"],
-    ["countdown", PATHS.game, "game-placeholder"],
-    ["playing", PATHS.game, "game-placeholder"],
+    ["countdown", PATHS.game, "app-loading"],
+    ["playing", PATHS.game, "app-loading"],
     ["results", PATHS.results, "results"],
   ] as const)(
     "settles on %s's screen without bouncing to the menu",

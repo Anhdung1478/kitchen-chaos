@@ -1,0 +1,127 @@
+import { Color, Mesh, MeshStandardMaterial, type Object3D } from "three";
+import { describe, expect, it } from "vitest";
+import type { ChefFrame } from "../game/runtime";
+import { PLAYER_FLAG } from "../net/protocol";
+import { CHEF_COLORS, SLOT_COLORS } from "../ui/theme";
+import { applyChefFrames, createBlockoutChef } from "./chefObject";
+
+function colourOf(root: Object3D, name: string): string {
+  const m = root.getObjectByName(name);
+  if (!(m instanceof Mesh) || !(m.material instanceof MeshStandardMaterial)) {
+    throw new Error(`no standard mesh ${name}`);
+  }
+  return m.material.color.getHexString();
+}
+
+function chefFrame(over: Partial<ChefFrame> = {}): ChefFrame {
+  return {
+    slot: 2,
+    x: 2.5,
+    y: 3.5,
+    facing: 0,
+    flags: 0,
+    connected: true,
+    isLocal: false,
+    speed: 0,
+    ...over,
+  };
+}
+
+const hex = (css: string): string => new Color(css).getHexString();
+
+describe("createBlockoutChef", () => {
+  it("rings the chef in its slot colour and paints the body in the chef colour", () => {
+    const chef = createBlockoutChef("basil", 2);
+    expect(colourOf(chef.root, "ring")).toBe(hex(SLOT_COLORS.lime));
+    expect(colourOf(chef.root, "body")).toBe(hex(CHEF_COLORS.basil ?? ""));
+    chef.dispose();
+  });
+
+  it("places and turns the chef from the frame (grid y is world z, facing +x is π/2)", () => {
+    const chef = createBlockoutChef("basil", 2);
+    chef.setFrame(chefFrame(), 1 / 60);
+    expect(chef.root.position.toArray()).toEqual([2.5, 0, 3.5]);
+    expect(chef.root.rotation.y).toBeCloseTo(Math.PI / 2, 12);
+    chef.dispose();
+  });
+
+  it("bobs by at most 0.04 while moving and rests when it stops", () => {
+    const chef = createBlockoutChef("tomato", 0);
+    const body = chef.root.getObjectByName("bodyPivot");
+    if (body === undefined) throw new Error("no body pivot");
+    const rest = body.position.y;
+    let maxOffset = 0;
+    for (let i = 0; i < 60; i++) {
+      chef.setFrame(chefFrame({ flags: PLAYER_FLAG.moving }), 1 / 60);
+      maxOffset = Math.max(maxOffset, Math.abs(body.position.y - rest));
+    }
+    expect(maxOffset).toBeGreaterThan(0.03);
+    expect(maxOffset).toBeLessThanOrEqual(0.04 + 1e-9);
+    chef.setFrame(chefFrame(), 1 / 60);
+    expect(body.position.y).toBe(rest);
+    chef.dispose();
+  });
+
+  it("stretches along z while dashing", () => {
+    const chef = createBlockoutChef("tomato", 0);
+    const body = chef.root.getObjectByName("bodyPivot");
+    chef.setFrame(chefFrame({ flags: PLAYER_FLAG.dashing }), 1 / 60);
+    expect(body?.scale.z).toBeCloseTo(1.15, 12);
+    chef.setFrame(chefFrame(), 1 / 60);
+    expect(body?.scale.z).toBe(1);
+    chef.dispose();
+  });
+
+  it("greys out while disconnected and gets its colour back", () => {
+    const chef = createBlockoutChef("tomato", 0);
+    const normal = colourOf(chef.root, "body");
+    chef.setFrame(chefFrame({ connected: false }), 1 / 60);
+    const grey = colourOf(chef.root, "body");
+    expect(grey).not.toBe(normal);
+    const c = new Color(`#${grey}`);
+    expect(c.r).toBeCloseTo(c.g, 6);
+    expect(c.g).toBeCloseTo(c.b, 6);
+    chef.setFrame(chefFrame(), 1 / 60);
+    expect(colourOf(chef.root, "body")).toBe(normal);
+    chef.dispose();
+  });
+
+  it("has a carry anchor inside the chef", () => {
+    const chef = createBlockoutChef("tomato", 0);
+    let inside = false;
+    chef.carryAnchor.traverseAncestors((a) => {
+      if (a === chef.root) inside = true;
+    });
+    expect(inside).toBe(true);
+    chef.dispose();
+  });
+});
+
+describe("applyChefFrames", () => {
+  it("poses the chefs in the frame and hides the missing ones", () => {
+    const a = createBlockoutChef("tomato", 0);
+    const b = createBlockoutChef("basil", 1);
+    const chefs = new Map([
+      [0, a],
+      [1, b],
+    ]);
+    applyChefFrames(
+      chefs,
+      {
+        nowMs: 0,
+        serverTick: 0,
+        renderTick: 0,
+        chefs: [chefFrame({ slot: 1, x: 5, y: 6 })],
+        flying: new Map(),
+      },
+      1 / 60,
+    );
+    expect(a.root.visible).toBe(false);
+    expect(b.root.visible).toBe(true);
+    expect(b.root.position.toArray()).toEqual([5, 0, 6]);
+    applyChefFrames(chefs, null, 1 / 60);
+    expect(b.root.visible).toBe(false);
+    a.dispose();
+    b.dispose();
+  });
+});

@@ -252,6 +252,7 @@ export const vi: Messages = {
     leaveConfirmBody:
       "Cả đội sẽ nấu tiếp mà không có bạn, và bạn không quay lại trận này được nữa.",
     stay: "Ở lại",
+    reload: "Tải lại trang",
   },
   results: {
     title: "Hết giờ!",

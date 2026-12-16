@@ -1,0 +1,26 @@
+.root {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.word {
+  display: inline-block;
+  color: var(--kc-white);
+  font-family: var(--kc-font-display);
+  font-size: var(--kc-text-countdown-size);
+  line-height: var(--kc-text-countdown-line);
+  font-weight: var(--kc-text-countdown-weight);
+  font-variant-numeric: tabular-nums;
+  -webkit-text-stroke: 6px var(--kc-ink-800);
+  paint-order: stroke fill;
+  text-shadow: 0 8px 0 var(--kc-ink-800);
+  animation: kc-pop 480ms ease-out both;
+}
+
+.go {
+  color: var(--kc-yolk-400);
+}

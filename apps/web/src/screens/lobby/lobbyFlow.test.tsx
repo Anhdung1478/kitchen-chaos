@@ -93,6 +93,6 @@ describe("from the menu to a started match", () => {
         .getState()
         .setRoom({ ...room([p(0, ME, true), p(1, OTHER, true)]), phase: "countdown" }),
     );
-    expect(await screen.findByTestId("game-placeholder")).toBeInTheDocument();
+    expect(await screen.findByTestId("app-loading")).toBeInTheDocument();
   });
 });

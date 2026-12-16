@@ -249,6 +249,7 @@ export const en = {
     leaveConfirmTitle: "Leave the match?",
     leaveConfirmBody: "Your team keeps cooking without you, and you can't come back to this match.",
     stay: "Stay",
+    reload: "Reload",
   },
   results: {
     title: "Time's up!",
