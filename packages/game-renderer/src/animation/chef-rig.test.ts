@@ -313,6 +313,43 @@ describe("createChef: facing, items, rings, lifecycle", () => {
     expect(rig.attach(null)).toBeNull();
   });
 
+  it("forgets an item the scene has moved into another chef's hands instead of taking it back", () => {
+    const k = kit();
+    const rigA = createChef(k, "tomato");
+    const rigB = createChef(k, "tomato");
+    const item = new Group();
+    rigA.attach(item);
+    rigB.attach(item);
+    const seated = item.position.toArray();
+    rigA.attach(null);
+    expect(item.parent).toBe(rigB.carryAnchor);
+    expect(item.scale.toArray()).toEqual(Array(3).fill(DIMENSIONS.carryScale));
+    expect(item.position.toArray()).toEqual(seated);
+  });
+
+  it("leaves an item the scene put on a station alone when the rig is disposed", () => {
+    const rig = createChef(kit(), "tomato");
+    const item = new Group();
+    const stand = new Object3D();
+    rig.attach(item);
+    stand.add(item);
+    item.position.set(0.1, 0.2, 0.3);
+    item.scale.setScalar(0.7);
+    rig.dispose();
+    expect(item.parent).toBe(stand);
+    expect(item.position.toArray()).toEqual([0.1, 0.2, 0.3]);
+    expect(item.scale.toArray()).toEqual(Array(3).fill(0.7));
+  });
+
+  it("still resets scale and removes an item it is holding on detach", () => {
+    const rig = createChef(kit(), "tomato");
+    const item = new Group();
+    rig.attach(item);
+    expect(rig.attach(null)).toBe(item);
+    expect(item.parent).toBeNull();
+    expect(item.scale.toArray()).toEqual([1, 1, 1]);
+  });
+
   it("seats a small item back against the hands, and leaves the largest at the anchor", async () => {
     const k = kit();
     const rig = createChef(k, "tomato");

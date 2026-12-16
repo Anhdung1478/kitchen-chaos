@@ -61,7 +61,8 @@ export interface ChefRig {
   /**
    * Parents item to carryAnchor (rotation 0, scale DIMENSIONS.carryScale, position 0, except that an item shallower
    * than the largest is moved back towards the chef until its near side meets the hands); returns the previous item,
-   * detached, with position 0, rotation 0 and scale 1.
+   * detached, with position 0, rotation 0 and scale 1. Seating is measured once at attach: call attach(item) again
+   * after the item's contents change.
    */
   attach(item: Object3D | null): Object3D | null;
   /** Advances the animation; the returned array is reused by the next call. */
@@ -232,9 +233,12 @@ export function createChef(
     const item = carried;
     carried = null;
     if (item !== null) {
-      item.removeFromParent();
-      resetTransform(item, 1);
-      item.updateMatrix();
+      // Only take the item back if it is still in the hands; the scene may have moved it elsewhere.
+      if (item.parent === bones.carry) {
+        item.removeFromParent();
+        resetTransform(item, 1);
+        item.updateMatrix();
+      }
     }
     return item;
   };
