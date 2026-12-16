@@ -121,6 +121,11 @@ export class SoundDeriver {
     return out;
   }
 
+  /** The final tempo is already set (a late join): finalTempo will not be given again. */
+  markFinalTempoDone(): void {
+    this.tempoDone = true;
+  }
+
   reset(): void {
     this.chefs.clear();
     this.tempoDone = false;

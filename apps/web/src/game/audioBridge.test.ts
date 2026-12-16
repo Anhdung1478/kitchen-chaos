@@ -99,4 +99,21 @@ describe("audioBridge", () => {
     expect(suspend).toHaveBeenCalledTimes(1);
     Object.defineProperty(document, "visibilityState", { configurable: true, value: "visible" });
   });
+
+  it("listens again when the unlock is refused, and unlocks on the next gesture", async () => {
+    const unlock = vi
+      .spyOn(audioEngine, "unlock")
+      .mockRejectedValueOnce(new Error("refused"))
+      .mockResolvedValue(undefined);
+    unlockAudioOnFirstGesture(window);
+    window.dispatchEvent(new KeyboardEvent("keydown", { code: "KeyW" }));
+    expect(unlock).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => {
+      window.dispatchEvent(new Event("pointerdown"));
+      expect(unlock).toHaveBeenCalledTimes(2);
+    });
+    window.dispatchEvent(new Event("pointerdown"));
+    await Promise.resolve();
+    expect(unlock).toHaveBeenCalledTimes(2);
+  });
 });

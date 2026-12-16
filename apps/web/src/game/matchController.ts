@@ -78,11 +78,17 @@ export function createMatchController(deps: MatchControllerDeps): MatchSink {
           nowMs: () => performance.now(),
         });
       } catch (err) {
-        // An unknown level (a client older than the server): there is nothing to play.
-        if (import.meta.env.DEV) console.warn("[kc] cannot build the match", err);
+        // An unknown level (a client older than the server) or a bug: nothing can be played.
+        // Reported in every build, so a swallowed constructor error stays visible.
+        console.error("[kc] cannot build the match", err);
       }
       useRuntimeHolder.setState((s) => ({ runtime, generation: s.generation + 1 }));
-      if (runtime === null) return;
+      if (runtime === null) {
+        // The old runtime's music (a rejoin mid-match) must not play on over nothing.
+        stopMatchMusic();
+        stopPlaying();
+        return;
+      }
       sampler.setBlockDefaults(true);
       sampler.resume("notPlaying");
     },

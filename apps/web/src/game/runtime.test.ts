@@ -159,6 +159,73 @@ describe("MatchRuntime: construction", () => {
     expect(audioEngine.startMusic).toHaveBeenCalledTimes(1);
     s.frames(3);
     expect(s.sent.map((m) => m.seq)).toEqual([901, 902, 903]);
+    // The final tempo was set by the late join; the deriver does not set it again.
+    const finals = vi.mocked(audioEngine.setMusicTempo).mock.calls.filter(([t]) => t === "final");
+    expect(finals).toHaveLength(1);
+  });
+});
+
+describe("MatchRuntime: dispose", () => {
+  it("removes the focus-loss listener", () => {
+    const s = setup();
+    s.sampler.attach();
+    s.play();
+    s.rt.frame(s.now.t);
+    s.rt.dispose();
+    window.dispatchEvent(new Event("blur"));
+    expect(s.sent).toEqual([]);
+  });
+
+  it("stops the derived loops that were running", () => {
+    const s = setup();
+    s.play();
+    s.snap(
+      makeDelta(STARTS_AT + 3, {
+        players: players({}, { flags: PLAYER_FLAG.connected | PLAYER_FLAG.spraying }),
+      }),
+    );
+    s.frames(1);
+    expect(audioEngine.startLoop).toHaveBeenCalledWith("extinguisher", "spray:1");
+    s.rt.dispose();
+    expect(audioEngine.stopLoop).toHaveBeenCalledWith("spray:1");
+  });
+
+  it("ignores every later call: no sends, no HUD writes, no listener calls", () => {
+    const s = setup();
+    s.play();
+    s.frames(5);
+    const onApplied = vi.fn();
+    const onEvents = vi.fn();
+    s.rt.subscribe({ onApplied, onEvents });
+    s.rt.dispose();
+    const set = vi.spyOn(useMatchHud.getState(), "set");
+    const sentBefore = s.sent.length;
+    s.snap(makeDelta(STARTS_AT + 3, { players: players(), score: 70 }));
+    s.rt.onEvents([{ e: "countdown", n: 0 }]);
+    s.frames(60);
+    s.rt.onConnectionChange(false);
+    s.rt.onEnd(RESULT);
+    expect(s.sent).toHaveLength(sentBefore);
+    expect(set).not.toHaveBeenCalled();
+    expect(onApplied).not.toHaveBeenCalled();
+    expect(onEvents).not.toHaveBeenCalled();
+    expect(s.rt.view.score).toBe(0);
+  });
+
+  it("is idempotent", () => {
+    const s = setup();
+    s.play();
+    s.snap(
+      makeDelta(STARTS_AT + 3, {
+        players: players({}, { flags: PLAYER_FLAG.connected | PLAYER_FLAG.spraying }),
+      }),
+    );
+    s.frames(1);
+    s.rt.dispose();
+    s.rt.dispose();
+    expect(
+      vi.mocked(audioEngine.stopLoop).mock.calls.filter(([k]) => k === "spray:1"),
+    ).toHaveLength(1);
   });
 });
 

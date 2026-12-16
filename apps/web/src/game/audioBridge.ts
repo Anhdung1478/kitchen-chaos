@@ -78,7 +78,8 @@ export function unlockAudioOnFirstGesture(target: GestureTarget): void {
     target.removeEventListener("keydown", onGesture);
     armed = false;
     audioEngine.unlock().catch(() => {
-      // No Web Audio (or the browser refused): the game simply stays silent.
+      // Refused (or no Web Audio): stay silent and try again on the next gesture.
+      unlockAudioOnFirstGesture(target);
     });
   };
   target.addEventListener("pointerdown", onGesture);

@@ -122,4 +122,10 @@ describe("SoundDeriver", () => {
     expect(after.loopsOff).toEqual([]);
     expect(after.finalTempo).toBe(true);
   });
+
+  it("gives no finalTempo after markFinalTempoDone", () => {
+    const d = new SoundDeriver();
+    d.markFinalTempoDone();
+    expect(d.update(input({ nowMs: 0, timeLeft: 20 })).finalTempo).toBe(false);
+  });
 });

@@ -197,7 +197,9 @@ export class MatchRuntime {
     if (this.phaseValue === "playing") {
       // A rejoin mid-match: no countdown event will come, so the music starts now.
       this.musicStarted = true;
-      startMatchMusic(this.view.timeLeft <= FINAL_TEMPO_AT_SECONDS ? "final" : "normal");
+      const final = this.view.timeLeft <= FINAL_TEMPO_AT_SECONDS;
+      if (final) this.deriver.markFinalTempoDone();
+      startMatchMusic(final ? "final" : "normal");
     }
 
     this.unsubscribeFocus = opts.sampler.onFocusLost(() => this.onFocusLost());

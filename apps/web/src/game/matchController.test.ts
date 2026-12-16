@@ -4,6 +4,7 @@ import type { InputMsg, MatchResult } from "../net/protocol";
 import { useMatchHud } from "../state/matchHud";
 import { audioEngine } from "./audioBridge";
 import { DEFAULT_BINDINGS } from "./bindings";
+import { EntityView } from "./entityView";
 import { InputSampler } from "./inputSampler";
 import { createMatchController, inputSampler, useRuntimeHolder } from "./matchController";
 import { TEST_MATCH_ID, TEST_USER_IDS, makeMatchStart } from "./testing/snapshots";
@@ -140,6 +141,44 @@ describe("createMatchController", () => {
     sink.onSnapshot({ ...makeMatchStart().keyframe, tick: -1 });
     expect(resync).toHaveBeenCalledTimes(1);
   });
+});
+
+describe("createMatchController: a match that cannot be built", () => {
+  function failingStarts(): [string, () => ReturnType<typeof makeMatchStart>][] {
+    return [
+      ["an unknown level", () => ({ ...makeMatchStart(), levelId: "no-such-level" })],
+      [
+        "a constructor error",
+        () => {
+          vi.spyOn(EntityView.prototype, "apply").mockImplementation(() => {
+            throw new Error("boom");
+          });
+          return makeMatchStart({ seed: 3 });
+        },
+      ],
+    ];
+  }
+
+  for (const [label, make] of failingStarts()) {
+    it(`handles ${label}: old runtime gone, music stopped, sampler suspended, error reported`, () => {
+      const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+      sink.onMatchStart(makeMatchStart());
+      const old = useRuntimeHolder.getState().runtime!;
+      const dispose = vi.spyOn(old, "dispose");
+      vi.mocked(audioEngine.stopMusic).mockClear();
+
+      sink.onMatchStart(make());
+
+      expect(dispose).toHaveBeenCalledTimes(1);
+      expect(audioEngine.stopMusic).toHaveBeenCalledTimes(1);
+      expect(useRuntimeHolder.getState().runtime).toBeNull();
+      expect(useRuntimeHolder.getState().generation).toBe(2);
+      expect(sampler.isSuspended()).toBe(true);
+      expect(error).toHaveBeenCalledTimes(1);
+      // Later traffic goes nowhere and throws nothing.
+      expect(() => sink.onSnapshot(makeMatchStart().keyframe)).not.toThrow();
+    });
+  }
 });
 
 describe("inputSampler", () => {
