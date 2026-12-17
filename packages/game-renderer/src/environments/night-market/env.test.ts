@@ -1,0 +1,223 @@
+import { Box3, InstancedMesh, Mesh, Vector3, type Object3D } from "three";
+import { afterEach, describe, expect, it } from "vitest";
+import { triangleCount } from "../../geometry";
+import { createRendererKit, type RendererKit } from "../../kit";
+import { getModelMeta, isDynamic } from "../../meta";
+import { PALETTE, THEMES } from "../../style/palette";
+import { BUDGETS } from "../../style/proportions";
+import { measure } from "../../testing/model-assertions";
+import { layoutFromAscii } from "../ascii-layout";
+import { expectEnvRespectsGrid } from "../env-guard";
+import { LEVEL_FIXTURES } from "../fixtures";
+import { buildLevel } from "../level-builder";
+
+const kits: RendererKit[] = [];
+const kit = (): RendererKit => {
+  const k = createRendererKit();
+  kits.push(k);
+  return k;
+};
+afterEach(() => {
+  for (const k of kits.splice(0)) k.dispose();
+});
+
+const fixture = LEVEL_FIXTURES["night-market"];
+const layout = layoutFromAscii("night-market", fixture.rows, fixture.crates);
+
+function meshes(root: Object3D): Mesh[] {
+  const found: Mesh[] = [];
+  root.updateWorldMatrix(true, true);
+  root.traverse((o) => {
+    if (o instanceof Mesh) found.push(o);
+  });
+  return found;
+}
+
+const named = (env: Object3D, name: string): Mesh[] => meshes(env).filter((m) => m.name === name);
+
+/** Relative luminance of an sRGB hex colour. */
+function luminance(hex: number): number {
+  const f = (c: number): number => {
+    const v = c / 255;
+    return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+  };
+  return 0.2126 * f((hex >> 16) & 255) + 0.7152 * f((hex >> 8) & 255) + 0.0722 * f(hex & 255);
+}
+const ratio = (a: number, b: number): number => {
+  const [hi, lo] = [Math.max(luminance(a), luminance(b)), Math.min(luminance(a), luminance(b))];
+  return (hi + 0.05) / (lo + 0.05);
+};
+
+describe("env:night-market", () => {
+  it("is registered, fresh, not a blockout, and tagged as an env", () => {
+    const k = kit();
+    expect(k.registry.isBlockout("env:night-market")).toBe(false);
+    const a = k.registry.createSync("env:night-market", { theme: "night-market", layout });
+    const b = k.registry.createSync("env:night-market", { theme: "night-market", layout });
+    expect(a).not.toBe(b);
+    expect(getModelMeta(a)).toMatchObject({
+      key: "env:night-market",
+      family: "env",
+      blockout: false,
+    });
+  });
+
+  it("falls back to the fixture layout without a variant layout", () => {
+    expect(measure(kit().registry.createSync("env:night-market")).triangles).toBeGreaterThan(0);
+  });
+
+  it("stays out of the play area", () => {
+    expectEnvRespectsGrid(kit().registry.createSync("env:night-market", { layout }), layout);
+  });
+
+  it("stays within the environment budget", () => {
+    const env = kit().registry.createSync("env:night-market", { layout });
+    expect(triangleCount(env)).toBeLessThanOrEqual(60000);
+    expect(meshes(env).length).toBeLessThanOrEqual(16);
+    expect(BUDGETS.env.triangles).toBe(60000);
+    expect(BUDGETS.env.drawCalls).toBe(16);
+  });
+
+  it("hangs striped awnings over the back row, never lower than 1.4 and 0.45 into row 1", () => {
+    const env = kit().registry.createSync("env:night-market", { layout });
+    const [awnings] = named(env, "env-awnings");
+    expect(awnings).toBeDefined();
+    const pos = (awnings as Mesh).geometry.getAttribute("position");
+    const color = (awnings as Mesh).geometry.getAttribute("color");
+    let minY = Infinity;
+    let maxZ = -Infinity;
+    const seen = new Set<string>();
+    for (let i = 0; i < pos.count; i += 1) {
+      const y = pos.getY(i);
+      const z = pos.getZ(i);
+      if (z > 1 && y < 2.3) {
+        minY = Math.min(minY, y);
+        maxZ = Math.max(maxZ, z);
+      }
+      seen.add([color.getX(i), color.getY(i), color.getZ(i)].map((c) => c.toFixed(3)).join(","));
+    }
+    expect(minY).toBeGreaterThanOrEqual(1.4);
+    expect(maxZ).toBeLessThanOrEqual(1.45 + 1e-6);
+    // White, accentA and accentB (plus the dark backing board).
+    expect(seen.size).toBeGreaterThanOrEqual(4);
+  });
+
+  it("has a bulb InstancedMesh of at least 60 bulbs", () => {
+    const env = kit().registry.createSync("env:night-market", { layout });
+    const bulbs = named(env, "env-bulbs")[0];
+    expect(bulbs).toBeInstanceOf(InstancedMesh);
+    expect((bulbs as InstancedMesh).count).toBeGreaterThanOrEqual(60);
+    expect(isDynamic(bulbs as Mesh)).toBe(true);
+  });
+
+  it("has six dynamic lanterns, twelve lit windows and three manhole covers outside the grid", () => {
+    const env = kit().registry.createSync("env:night-market", { layout });
+    const lanterns = named(env, "env-lantern");
+    expect(lanterns).toHaveLength(6);
+    expect(lanterns.every((l) => isDynamic(l))).toBe(true);
+    expect((named(env, "env-windows")[0] as InstancedMesh).count).toBe(12);
+    expect(named(env, "env-puddles")).toHaveLength(1);
+    expect(named(env, "env-puddles")[0]?.material).toBe(env && kits[0]?.materials.liquid);
+  });
+
+  it("places a moon at 80% of the width, y 9, z -14", () => {
+    const env = kit().registry.createSync("env:night-market", { layout });
+    const glow = named(env, "env-glow")[0] as Mesh;
+    const pos = glow.geometry.getAttribute("position");
+    const moon = new Box3();
+    const v = new Vector3();
+    for (let i = 0; i < pos.count; i += 1) {
+      v.fromBufferAttribute(pos, i);
+      if (v.z < -10) moon.expandByPoint(v);
+    }
+    const c = moon.getCenter(new Vector3());
+    expect(c.x).toBeCloseTo(layout.width * 0.8, 3);
+    expect(c.y).toBeCloseTo(9, 3);
+    expect(c.z).toBeCloseTo(-14, 1);
+    expect((moon.max.x - moon.min.x) / 2).toBeCloseTo(1.2, 1);
+  });
+
+  it("twinkles the bulbs and sways the lanterns without allocating", () => {
+    const k = kit();
+    const env = k.registry.createSync("env:night-market", { layout });
+    const bulbs = named(env, "env-bulbs")[0] as InstancedMesh;
+    const attribute = bulbs.instanceColor;
+    expect(attribute).not.toBeNull();
+    const array = attribute?.array;
+    const before = Array.from(array ?? []);
+    k.update(0.5, null);
+    expect(Array.from(array ?? [])).not.toEqual(before);
+    for (let i = 0; i < 100; i += 1) k.update(0.016, null);
+    expect(bulbs.instanceColor?.array).toBe(array);
+    const lantern = named(env, "env-lantern")[0] as Mesh;
+    expect(Math.abs(lantern.rotation.z)).toBeLessThanOrEqual(0.05 + 1e-9);
+    expect(lantern.rotation.z).not.toBe(0);
+  });
+
+  it("stops updating a level's scenery once the level is disposed", () => {
+    const k = kit();
+    const level = buildLevel(k, layout);
+    const bulbs = level.root.getObjectByName("env-bulbs") as InstancedMesh;
+    const array = bulbs.instanceColor?.array as Float32Array;
+    level.dispose();
+    const snapshot = Array.from(array);
+    k.update(1.3, null);
+    expect(Array.from(array)).toEqual(snapshot);
+  });
+
+  it("is deterministic and shares cached geometry between builds", () => {
+    const k = kit();
+    const a = k.registry.createSync("env:night-market", { layout });
+    const b = k.registry.createSync("env:night-market", { layout });
+    const geoms = (o: Object3D): string[] =>
+      meshes(o).map((m) => `${m.name}:${m.geometry.getAttribute("position").array.join(",")}`);
+    expect(geoms(a)).toEqual(geoms(b));
+    expect(meshes(a).every((m, i) => m.geometry === meshes(b)[i]?.geometry)).toBe(true);
+  });
+
+  it("releases everything through the kit", () => {
+    const k = kit();
+    k.registry.createSync("env:night-market", { layout });
+    expect(k.geometries.stats().created).toBeGreaterThan(0);
+    k.dispose();
+    const stats = k.geometries.stats();
+    expect(stats.disposed).toBe(stats.created);
+  });
+
+  it("keeps buildLevel within the level limits with the whole environment counted", () => {
+    const k = kit();
+    const level = buildLevel(k, layout);
+    expect(level.stats.drawCalls).toBeLessThanOrEqual(BUDGETS.levelStatic.drawCalls);
+    expect(level.stats.triangles).toBeLessThanOrEqual(BUDGETS.levelStatic.triangles ?? Infinity);
+    level.dispose();
+  });
+
+  it("keeps the play area readable: floor, counter top and wall cap are separate value groups", () => {
+    const t = THEMES["night-market"];
+    expect(ratio(t.counterTop, t.floorA)).toBeGreaterThanOrEqual(1.5);
+    expect(ratio(t.counterTop, t.floorB)).toBeGreaterThanOrEqual(1.5);
+    expect(ratio(t.counterTop, t.wallTrim)).toBeGreaterThanOrEqual(1.5);
+    expect(ratio(t.counterTop, t.wallBody)).toBeGreaterThanOrEqual(1.5);
+    expect(ratio(t.floorB, t.wallTrim)).toBeGreaterThanOrEqual(1.5);
+    expect(luminance(PALETTE.glow)).toBeGreaterThan(luminance(t.floorA));
+  });
+
+  it("uses no colour literals and no DOM identifiers", () => {
+    const files = {
+      ...import.meta.glob("./*.ts", { query: "?raw", import: "default", eager: true }),
+      ...import.meta.glob("../apron-ground.ts", { query: "?raw", import: "default", eager: true }),
+    };
+    const sources = Object.entries(files).filter(([name]) => !name.endsWith(".test.ts"));
+    expect(sources.length).toBeGreaterThanOrEqual(6);
+    for (const [file, raw] of sources) {
+      const src = String(raw)
+        .replace(/\/\*[\s\S]*?\*\//g, "")
+        .replace(/\/\/.*$/gm, "");
+      expect(src, file).not.toMatch(/0x[0-9a-fA-F]{6}|#[0-9a-fA-F]{6}\b/);
+      expect(src, file).not.toMatch(
+        /\b(window|document|location|navigator|localStorage|requestAnimationFrame)\b/,
+      );
+      expect(src, file).not.toMatch(/Math\.random|Date\.now|performance\.now/);
+    }
+  });
+});

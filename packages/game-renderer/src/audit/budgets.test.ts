@@ -113,7 +113,7 @@ describe("budgets: levels", () => {
     level.dispose();
   });
 
-  for (const id of ["night-market", "floating-restaurant"]) {
+  for (const id of ["floating-restaurant"]) {
     it.todo(`${id} meets the static limits with its environment (${MILESTONE_5_REASON})`);
   }
 });
