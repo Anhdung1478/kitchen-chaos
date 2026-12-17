@@ -32,6 +32,13 @@
   animation: pop var(--kc-dur-pop) var(--kc-ease-out) both;
 }
 
+/* A short window (hudLayout: compact): one line, tighter. Its height is hudLayout's TOAST_COMPACT_HEIGHT. */
+.compact {
+  padding: var(--kc-space-1) var(--kc-space-1) var(--kc-space-1) var(--kc-space-3);
+  font-size: var(--kc-text-small-size);
+  line-height: var(--kc-text-small-line);
+}
+
 .info {
   --toast-stripe: var(--kc-blueberry-600);
 }

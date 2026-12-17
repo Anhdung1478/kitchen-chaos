@@ -39,6 +39,8 @@ const BAND_GAP = 4;
 /** Windows this narrow or this short get the small layout (the same test for the CSS and the fit). */
 export const SMALL_MAX_WIDTH = 900;
 export const SMALL_MAX_HEIGHT = 480;
+/** Windows this short (640�360 and below) get the compact variant of the small layout. */
+export const COMPACT_MAX_HEIGHT = 400;
 
 export interface Viewport {
   width: number;
@@ -55,22 +57,56 @@ export interface HudLayout {
   bottom: number;
   /** The height at the top the camera keeps clear: it reaches just below the lowest HUD piece. */
   band: number;
+  /** A short window: the HUD takes less of the height, name tags and toasts are tighter. */
+  compact: boolean;
 }
 
-function layout(size: HudLayout["size"], scale: number, top: number, side: number, bottom: number) {
+function layout(
+  size: HudLayout["size"],
+  scale: number,
+  top: number,
+  side: number,
+  bottom: number,
+  compact = false,
+): HudLayout {
   const tallest = Math.max(HUD_CARD.height, HUD_CLUSTER.height) * scale;
-  return { size, scale, top, side, bottom, band: Math.ceil(top + tallest + BAND_GAP) };
+  return { size, scale, top, side, bottom, band: Math.ceil(top + tallest + BAND_GAP), compact };
 }
 
 const NORMAL: HudLayout = layout("normal", 1, 12, 24, 24);
 const SMALL: HudLayout = layout("small", 0.6, 8, 12, 12);
+// 640�360: the band is 85 px (23.6 % of the height) where SMALL's is 94 px (26.1 %).
+const COMPACT: HudLayout = layout("small", 0.55, 6, 12, 12, true);
 
 export function isSmallViewport(v: Viewport): boolean {
   return v.width <= SMALL_MAX_WIDTH || v.height <= SMALL_MAX_HEIGHT;
 }
 
 export function hudLayoutFor(v: Viewport): HudLayout {
-  return isSmallViewport(v) ? SMALL : NORMAL;
+  if (!isSmallViewport(v)) return NORMAL;
+  return v.height <= COMPACT_MAX_HEIGHT ? COMPACT : SMALL;
+}
+
+/** Space between the HUD band and the first toast shown during a match. */
+export const TOAST_GAP = 8;
+/** A one-line toast in the compact layout (Toast.module.css `.compact`): close button plus padding and border. */
+export const TOAST_COMPACT_HEIGHT = 46;
+/** Compact windows keep the toast stack above this share of the height. */
+const TOAST_BUDGET = 0.4;
+/** Space between two toasts (Toast.module.css `.host` gap, `--kc-space-2`). */
+const TOAST_STACK_GAP = 8;
+
+/**
+ * How many toasts a match window shows at once: all of them, except in a compact window, where the
+ * stack stays above 40 % of the height so it does not cover the kitchen's back row or the
+ * countdown word (at least one, the newest, is always shown).
+ */
+export function toastCapFor(v: Viewport): number {
+  const l = hudLayoutFor(v);
+  if (!l.compact) return Number.POSITIVE_INFINITY;
+  const room = TOAST_BUDGET * v.height - l.band - TOAST_GAP;
+  const n = Math.floor((room + TOAST_STACK_GAP) / (TOAST_COMPACT_HEIGHT + TOAST_STACK_GAP));
+  return Math.max(1, n);
 }
 
 /** The share of the window's height the camera may use. */

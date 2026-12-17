@@ -13,7 +13,7 @@ import { OrderQueue } from "./OrderQueue";
 import { ScoreBox } from "./ScoreBox";
 import { TimerBox } from "./TimerBox";
 import { useHudFeed } from "./useHudFeed";
-import { useViewport } from "./useViewport";
+import { useViewport } from "../../ui/useViewport";
 
 /**
  * The in-match HUD, drawn as DOM over the canvas: order queue top-left, the timer / score /

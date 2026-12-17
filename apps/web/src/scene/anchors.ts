@@ -4,7 +4,7 @@
 import type { Camera } from "three";
 import { Vector3 } from "three";
 import { hudLayoutFor } from "../ui/hudLayout";
-import { placePrompt } from "./promptPlacement";
+import { placePrompt, type ScreenRect } from "./promptPlacement";
 
 /** A label box on screen, anchored at its bottom centre (x, y), in CSS pixels. */
 export interface TagBox {
@@ -48,6 +48,8 @@ interface Entry extends TagBox {
   /** Labels of one group are kept from overlapping (separateTags); null for none. */
   readonly group: string | null;
   readonly place: Placement | null;
+  /** The element whose size is the label's (the anchor's first child, else the anchor). */
+  box: HTMLElement | null;
   /** The position last written. */
   wx: number;
   wy: number;
@@ -63,6 +65,8 @@ export interface Placement {
   avoid: (out: Vector3) => boolean;
   /** How big that thing is drawn around its point, in CSS pixels. */
   avoidSize: { w: number; h: number };
+  /** A group of labels (every chef's name tag) the label must not cover; none when omitted. */
+  avoidGroup?: string;
 }
 
 export interface AnchorOptions {
@@ -76,6 +80,19 @@ export interface AnchorOptions {
 
 const point = new Vector3();
 const avoidPoint = new Vector3();
+/** Reused every frame: the rectangles a prompt keeps clear, and where it ends up. */
+const rectPool: ScreenRect[] = [];
+const rects: ScreenRect[] = [];
+const spot = { x: 0, y: 0 };
+
+function rectAt(i: number): ScreenRect {
+  let r = rectPool[i];
+  if (r === undefined) {
+    r = { left: 0, right: 0, top: 0, bottom: 0 };
+    rectPool[i] = r;
+  }
+  return r;
+}
 
 function show(e: Entry, shown: boolean): void {
   if (e.shown === shown) return;
@@ -86,6 +103,20 @@ function show(e: Entry, shown: boolean): void {
 export class AnchorRegistry {
   private readonly entries = new Map<string, Entry>();
   private readonly grouped = new Map<string, Entry[]>();
+  /** Reports size changes of the measured boxes, so a frame never reads the layout. */
+  private readonly resizes: ResizeObserver | null =
+    typeof ResizeObserver === "undefined"
+      ? null
+      : new ResizeObserver((records) => {
+          for (const r of records) {
+            const e = this.boxes.get(r.target);
+            if (e === undefined) continue;
+            const size = r.borderBoxSize?.[0];
+            e.w = size ? size.inlineSize : (r.target as HTMLElement).offsetWidth;
+            e.h = size ? size.blockSize : (r.target as HTMLElement).offsetHeight;
+          }
+        });
+  private readonly boxes = new Map<Element, Entry>();
 
   get size(): number {
     return this.entries.size;
@@ -108,6 +139,7 @@ export class AnchorRegistry {
       group: options.group ?? null,
       place: options.place ?? null,
       order: options.order ?? 0,
+      box: null,
       x: 0,
       y: 0,
       w: 0,
@@ -120,7 +152,33 @@ export class AnchorRegistry {
     this.entries.set(id, entry);
     return () => {
       if (this.entries.get(id) === entry) this.entries.delete(id);
+      this.release(entry);
     };
+  }
+
+  private release(e: Entry): void {
+    if (e.box === null) return;
+    this.resizes?.unobserve(e.box);
+    this.boxes.delete(e.box);
+    e.box = null;
+  }
+
+  /**
+   * Keeps a label's size current. The size is read from the layout once, when the label's box
+   * first appears (or is replaced); after that the ResizeObserver reports changes. Without one
+   * (a test environment) the first reading stays.
+   */
+  private measure(e: Entry): void {
+    const box = e.el.firstElementChild instanceof HTMLElement ? e.el.firstElementChild : e.el;
+    if (box === e.box) return;
+    this.release(e);
+    e.box = box;
+    e.w = box.offsetWidth;
+    e.h = box.offsetHeight;
+    if (this.resizes !== null) {
+      this.boxes.set(box, e);
+      this.resizes.observe(box);
+    }
   }
 
   /**
@@ -146,11 +204,8 @@ export class AnchorRegistry {
       e.x = Math.round(((point.x + 1) / 2) * width);
       e.y = Math.round(((1 - point.y) / 2) * height);
       e.onScreen = point.z >= -1 && point.z <= 1 && e.x >= 0 && e.x <= width;
+      if (e.onScreen && (e.group !== null || e.place !== null)) this.measure(e);
       if (e.onScreen && e.group !== null) {
-        // A zero-size anchor is measured by its content.
-        const box = e.el.firstElementChild instanceof HTMLElement ? e.el.firstElementChild : e.el;
-        e.w = box.offsetWidth;
-        e.h = box.offsetHeight;
         let list = this.grouped.get(e.group);
         if (list === undefined) {
           list = [];
@@ -164,30 +219,46 @@ export class AnchorRegistry {
     for (const e of this.entries.values()) {
       if (e.place === null || !e.onScreen) continue;
       const { avoidSize } = e.place;
-      let avoid = null;
+      let n = 0;
       if (e.place.avoid(avoidPoint)) {
         avoidPoint.project(camera);
         const cx = ((avoidPoint.x + 1) / 2) * width;
         const cy = ((1 - avoidPoint.y) / 2) * height;
-        avoid = {
-          left: cx - avoidSize.w / 2,
-          right: cx + avoidSize.w / 2,
-          top: cy - avoidSize.h / 2,
-          bottom: cy + avoidSize.h / 2,
-        };
+        const r = rectAt(n);
+        r.left = cx - avoidSize.w / 2;
+        r.right = cx + avoidSize.w / 2;
+        r.top = cy - avoidSize.h / 2;
+        r.bottom = cy + avoidSize.h / 2;
+        rects[n++] = r;
       }
-      const box = e.el.firstElementChild instanceof HTMLElement ? e.el.firstElementChild : e.el;
-      const spot = placePrompt({
-        x: e.x,
-        y: e.y,
-        w: box.offsetWidth,
-        h: box.offsetHeight,
-        clearance: e.place.clearance,
-        avoid,
-        top,
-        bottom,
-        width,
-      });
+      // Every name tag (already separated) is kept clear too, the label's own chef's included.
+      const tags =
+        e.place.avoidGroup === undefined ? undefined : this.grouped.get(e.place.avoidGroup);
+      if (tags !== undefined) {
+        for (const tag of tags) {
+          const r = rectAt(n);
+          r.left = tag.x - tag.w / 2;
+          r.right = tag.x + tag.w / 2;
+          r.top = tag.y - tag.h;
+          r.bottom = tag.y;
+          rects[n++] = r;
+        }
+      }
+      rects.length = n;
+      placePrompt(
+        {
+          x: e.x,
+          y: e.y,
+          w: e.w,
+          h: e.h,
+          clearance: e.place.clearance,
+          avoid: rects,
+          top,
+          bottom,
+          width,
+        },
+        spot,
+      );
       e.x = spot.x;
       e.y = spot.y;
     }
@@ -205,6 +276,8 @@ export class AnchorRegistry {
 
   /** Forgets every label (a new match generation). */
   clear(): void {
+    this.resizes?.disconnect();
+    this.boxes.clear();
     this.entries.clear();
     this.grouped.clear();
   }

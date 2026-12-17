@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useMatchHud } from "../state/matchHud";
 import { useToasts } from "../state/toasts";
-import { hudLayoutFor } from "./hudLayout";
+import { hudLayoutFor, TOAST_COMPACT_HEIGHT, TOAST_GAP } from "./hudLayout";
 import { Modal } from "./Modal";
 import { ToastHost } from "./Toast";
 
@@ -48,6 +48,54 @@ describe("ToastHost", () => {
     expect(host().style.top).toBe(`${band + 8}px`);
     act(() => useMatchHud.getState().reset());
     expect(host().style.top).toBe("");
+  });
+
+  describe("in a 640�360 window during a match", () => {
+    const size = { innerWidth: window.innerWidth, innerHeight: window.innerHeight };
+    beforeEach(() => {
+      Object.assign(window, { innerWidth: 640, innerHeight: 360 });
+      useMatchHud.getState().set({ phase: "playing" });
+    });
+    afterEach(() => {
+      Object.assign(window, size);
+      useMatchHud.getState().reset();
+    });
+
+    it("shows only the newest of a 3-toast stack, compact, so it stays above 40 % of the height", () => {
+      render(<ToastHost />);
+      act(() => {
+        for (const n of [1, 2, 3]) useToasts.getState().push("warning", `Toast ${n}`);
+      });
+      expect(screen.getAllByTestId("toast")).toHaveLength(1);
+      expect(screen.getByText("Toast 3")).toBeInTheDocument();
+      expect(screen.getByTestId("toast").className).toContain("compact");
+      const host = screen.getByTestId("toast-host").firstElementChild as HTMLElement;
+      const bottom = parseFloat(host.style.top) + TOAST_COMPACT_HEIGHT;
+      expect(host.style.top).toBe(
+        `${hudLayoutFor({ width: 640, height: 360 }).band + TOAST_GAP}px`,
+      );
+      expect(bottom).toBeLessThanOrEqual(0.4 * 360);
+    });
+
+    it("shows the older toast again once the newest is dismissed", () => {
+      render(<ToastHost />);
+      act(() => {
+        for (const n of [1, 2]) useToasts.getState().push("info", `Toast ${n}`);
+      });
+      expect(screen.queryByText("Toast 1")).not.toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "Close" }));
+      expect(screen.getByText("Toast 1")).toBeInTheDocument();
+    });
+
+    it("is not compact outside a match (the menu screens keep all three, full size)", () => {
+      act(() => useMatchHud.getState().reset());
+      render(<ToastHost />);
+      act(() => {
+        for (const n of [1, 2, 3]) useToasts.getState().push("info", `Toast ${n}`);
+      });
+      expect(screen.getAllByTestId("toast")).toHaveLength(3);
+      expect(screen.getAllByTestId("toast")[0]?.className).not.toContain("compact");
+    });
   });
 
   it("is a polite live region and the close button dismisses", async () => {

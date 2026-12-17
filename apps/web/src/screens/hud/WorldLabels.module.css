@@ -96,3 +96,14 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* A short window (640x360): the type is already the smallest token (micro), so the tag shrinks by
+   dropping its vertical padding and letter-spacing and cutting a long name sooner. */
+.nametagCompact {
+  padding: 0 var(--kc-space-2);
+  letter-spacing: 0;
+}
+
+.nametagCompact .nametagText {
+  max-width: 96px;
+}

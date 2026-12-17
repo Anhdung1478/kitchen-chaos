@@ -17,8 +17,8 @@ export interface PlaceInput {
   h: number;
   /** Space kept between the target point and the prompt: the ring's radius and a gap. */
   clearance: number;
-  /** Where the chef who acts is drawn, or null when there is none to keep clear. */
-  avoid: ScreenRect | null;
+  /** What must stay visible: the acting chef and every chef's name tag. Empty for nothing. */
+  avoid: readonly ScreenRect[];
   /** The HUD bands and the window width the prompt must stay inside. */
   top: number;
   bottom: number;
@@ -28,23 +28,35 @@ export interface PlaceInput {
 const SIDE_GAP = 4;
 
 /**
- * The prompt's bottom-centre point. Above the target by default; below it when above would hit the
- * chef or the top HUD band. A spot inside the bands beats one that avoids the chef; when neither
- * is clear the prompt stays above.
+ * The prompt's bottom-centre point. Above the target by default; below it when above is the
+ * worse spot. A spot inside the bands beats one outside them; between two spots inside the bands
+ * the one that covers fewer of the `avoid` rectangles wins, and a tie stays above. When neither
+ * is inside the bands the prompt stays above. Writes into `out` (no allocation).
  */
-export function placePrompt(p: PlaceInput): { x: number; y: number } {
+export function placePrompt(p: PlaceInput, out = { x: 0, y: 0 }): { x: number; y: number } {
   const half = p.w / 2;
   const x = Math.min(Math.max(p.x, half + SIDE_GAP), p.width - half - SIDE_GAP);
-  const spots = [p.y - p.clearance, p.y + p.clearance + p.h];
-  const fits = (y: number) => y - p.h >= p.top && y <= p.bottom;
-  const clear = (y: number) =>
-    p.avoid === null ||
-    x + half <= p.avoid.left ||
-    x - half >= p.avoid.right ||
-    y <= p.avoid.top ||
-    y - p.h >= p.avoid.bottom;
-  const [above, below] = spots as [number, number];
-  const chosen =
-    [above, below].find((y) => fits(y) && clear(y)) ?? [above, below].find((y) => fits(y)) ?? above;
-  return { x, y: chosen };
+  const above = p.y - p.clearance;
+  const below = p.y + p.clearance + p.h;
+  const fitsAbove = above - p.h >= p.top && above <= p.bottom;
+  const fitsBelow = below - p.h >= p.top && below <= p.bottom;
+  let chosen = above;
+  if (fitsAbove && fitsBelow) {
+    if (covered(p, x, below) < covered(p, x, above)) chosen = below;
+  } else if (fitsBelow) {
+    chosen = below;
+  }
+  out.x = x;
+  out.y = chosen;
+  return out;
+}
+
+/** How many of the rectangles a prompt with its bottom centre at (x, y) would cover. */
+function covered(p: PlaceInput, x: number, y: number): number {
+  const half = p.w / 2;
+  let n = 0;
+  for (const r of p.avoid) {
+    if (x + half > r.left && x - half < r.right && y > r.top && y - p.h < r.bottom) n += 1;
+  }
+  return n;
 }

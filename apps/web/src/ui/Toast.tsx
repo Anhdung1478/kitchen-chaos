@@ -3,18 +3,16 @@ import { createPortal } from "react-dom";
 import { useT } from "../i18n/useT";
 import { useMatchHud } from "../state/matchHud";
 import { useToasts, type ToastItem } from "../state/toasts";
-import { useViewport } from "../screens/hud/useViewport";
 import { cx } from "./cx";
-import { hudLayoutFor } from "./hudLayout";
+import { hudLayoutFor, toastCapFor, TOAST_GAP } from "./hudLayout";
 import { Icon } from "./icons";
 import styles from "./Toast.module.css";
+import { useViewport } from "./useViewport";
 
 const DISMISS_MS = 4000;
-/** Space between the HUD band and a toast shown during a match. */
-const TOAST_GAP = 8;
 const DISMISS_ERROR_MS = 6000;
 
-function Toast({ item }: { item: ToastItem }) {
+function Toast({ item, compact }: { item: ToastItem; compact: boolean }) {
   const t = useT();
   const dismiss = useToasts((s) => s.dismiss);
   const { id, variant } = item;
@@ -48,7 +46,7 @@ function Toast({ item }: { item: ToastItem }) {
 
   return (
     <div
-      className={cx(styles.toast, styles[variant])}
+      className={cx(styles.toast, styles[variant], compact && styles.compact)}
       data-testid="toast"
       data-variant={variant}
       onMouseEnter={() => {
@@ -106,6 +104,10 @@ export function ToastHost() {
     };
   }, []);
   if (!container) return null;
+  // A short window shows the newest toast(s) only, tighter, so the stack stays above the kitchen's
+  // back row and the countdown word (toastCapFor); the older ones come back as these are dismissed.
+  const compact = inMatch && hudLayoutFor(viewport).compact;
+  const shown = inMatch ? items.slice(-Math.min(items.length, toastCapFor(viewport))) : items;
   return createPortal(
     <div
       className={styles.host}
@@ -113,8 +115,8 @@ export function ToastHost() {
       // height is the shared one from hudLayout.
       style={inMatch ? { top: hudLayoutFor(viewport).band + TOAST_GAP } : undefined}
     >
-      {items.map((item) => (
-        <Toast key={item.id} item={item} />
+      {shown.map((item) => (
+        <Toast key={item.id} item={item} compact={compact} />
       ))}
     </div>,
     container,

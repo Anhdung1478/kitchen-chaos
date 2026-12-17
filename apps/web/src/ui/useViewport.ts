@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { Viewport } from "../../ui/hudLayout";
+import type { Viewport } from "./hudLayout";
 
 function read(): Viewport {
   return { width: window.innerWidth, height: window.innerHeight };

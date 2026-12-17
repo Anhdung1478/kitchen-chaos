@@ -9,7 +9,11 @@ import {
   HUD_CARD,
   HUD_CLUSTER,
   hudLayoutFor,
+  COMPACT_MAX_HEIGHT,
   isSmallViewport,
+  toastCapFor,
+  TOAST_COMPACT_HEIGHT,
+  TOAST_GAP,
   usableShare,
   visibleOrderCount,
 } from "./hudLayout";
@@ -54,6 +58,63 @@ describe("hudLayoutFor", () => {
     [1920, 1080, 0.82],
   ])("leaves %i×%i at least %d of the height for the kitchen", (width, height, min) => {
     expect(usableShare({ width, height })).toBeGreaterThanOrEqual(min);
+  });
+});
+
+describe("the compact layout (windows up to 400 px tall)", () => {
+  it("applies at 640�360 and not at 1280�720, 800�450 or 900�401", () => {
+    expect(COMPACT_MAX_HEIGHT).toBe(400);
+    expect(hudLayoutFor({ width: 640, height: 360 }).compact).toBe(true);
+    expect(hudLayoutFor({ width: 1280, height: 720 }).compact).toBe(false);
+    expect(hudLayoutFor({ width: 800, height: 450 }).compact).toBe(false);
+    expect(hudLayoutFor({ width: 900, height: 401 }).compact).toBe(false);
+  });
+
+  it("takes the HUD band at 640�360 from 94 px (26.1 %) to 85 px (23.6 %), and leaves 1280�720 as it was", () => {
+    const small = hudLayoutFor({ width: 640, height: 360 });
+    expect({ scale: small.scale, top: small.top, band: small.band }).toEqual({
+      scale: 0.55,
+      top: 6,
+      band: 85,
+    });
+    expect(small.size).toBe("small");
+    expect(small.band / 360).toBeLessThan(0.24);
+    expect(hudLayoutFor({ width: 800, height: 450 }).band).toBe(94); // the 0.6 small layout, as before
+    const normal = hudLayoutFor({ width: 1280, height: 720 });
+    expect({ scale: normal.scale, top: normal.top, band: normal.band }).toEqual({
+      scale: 1,
+      top: 12,
+      band: 152,
+    });
+  });
+});
+
+describe("toastCapFor", () => {
+  it("caps nothing where there is room, and shows one toast at 640�360", () => {
+    expect(toastCapFor({ width: 1280, height: 720 })).toBe(Infinity);
+    expect(toastCapFor({ width: 640, height: 360 })).toBe(1);
+  });
+
+  it("keeps the toast stack above 40 % of the height in every compact window", () => {
+    for (const height of [200, 300, 360, 400]) {
+      const vp = { width: 640, height };
+      const n = toastCapFor(vp);
+      const bottom = hudLayoutFor(vp).band + TOAST_GAP + n * TOAST_COMPACT_HEIGHT + (n - 1) * 8;
+      expect(n).toBeGreaterThanOrEqual(1);
+      // a single toast is always allowed, even where it cannot stay above the line
+      if (n > 1 || height >= 360) expect(bottom).toBeLessThanOrEqual(0.4 * height);
+    }
+  });
+
+  it("the compact toast height is what the stylesheet adds up to (padding, border, close button)", () => {
+    const css = read("./Toast.module.css");
+    const tokens = read("./tokens.css");
+    const px = (name: string) => Number(new RegExp(`${name}:\\s*(\\d+)px`).exec(tokens)?.[1]);
+    const rule = /\.compact\s*\{([^}]*)\}/.exec(css)?.[1] ?? "";
+    expect(rule).toMatch(/padding:\s*var\(--kc-space-1\)/);
+    const close = Number(/\.close\s*\{[^}]*height:\s*(\d+)px/.exec(css)?.[1]);
+    const outline = Number(/--kc-outline:\s*(\d+)px/.exec(tokens)?.[1]);
+    expect(TOAST_COMPACT_HEIGHT).toBe(close + 2 * px("--kc-space-1") + 2 * outline);
   });
 });
 

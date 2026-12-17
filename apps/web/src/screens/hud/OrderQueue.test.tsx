@@ -120,9 +120,9 @@ describe("OrderQueue", () => {
     useMatchHud.getState().set({ orders: [1, 2, 3, 4, 5, 6].map((id) => order(id)) });
     render(<OrderQueue marks={NONE} viewport={{ width: 640, height: 360 }} />);
     const ids = screen.getAllByTestId(/^hud-order-/).map((c) => c.dataset.orderId);
-    expect(ids).toEqual(["1", "2", "3"]);
-    expect(screen.getByTestId("hud-orders-more")).toHaveTextContent("+3");
-    expect(screen.getByLabelText("3 more orders")).toBeInTheDocument();
+    expect(ids).toEqual(["1", "2", "3", "4"]);
+    expect(screen.getByTestId("hud-orders-more")).toHaveTextContent("+2");
+    expect(screen.getByLabelText("2 more orders")).toBeInTheDocument();
   });
 
   it("shows no chip when every card fits", () => {

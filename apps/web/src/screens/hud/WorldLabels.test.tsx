@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Prompt } from "@kc/game-core";
 import { act, render, screen } from "@testing-library/react";
-import { OrthographicCamera } from "three";
+import { OrthographicCamera, Vector3 } from "three";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useRuntimeHolder } from "../../game/matchController";
 import type { MatchRuntime } from "../../game/runtime";
@@ -85,6 +85,49 @@ describe("WorldLabels", () => {
     expect(rule("nametagSuffix")).toMatch(/flex-shrink:\s*0/);
     expect(tag.className).not.toContain("kc-upper");
     expect(tag.querySelector("[class*=nametagText]")).toHaveAttribute("title", "Chef 1");
+  });
+
+  it("keeps the prompt clear of every chef's name tag, and of its own chef only when it has a target", () => {
+    const register = vi.spyOn(anchors, "register");
+    const runtime = mount();
+    render(<WorldLabels />);
+    act(() => useTargetStore.getState().set(takePork));
+    publishFrame(runtime.frame(1000));
+    const place = register.mock.calls.find(([id]) => id === "prompt")?.[3]?.place;
+    expect(place?.avoidGroup).toBe("nametag");
+    expect(register.mock.calls.find(([id]) => id === "name-0")?.[3]?.group).toBe("nametag");
+    const out = new Vector3();
+    // a target at a station: the acting chef is drawn near it, so the prompt keeps clear of the chef
+    expect(place?.avoid(out)).toBe(true);
+    // no target: the prompt already sits over the chef's head, so there is no chef to avoid
+    act(() =>
+      useTargetStore.getState().set({ ...takePork, target: null, interact: { kind: "drop" } }),
+    );
+    expect(place?.avoid(out)).toBe(false);
+    register.mockRestore();
+  });
+
+  it("uses a compact name tag in a 640�360 window, and the usual one otherwise", () => {
+    const css = readFileSync(join(import.meta.dirname, "WorldLabels.module.css"), "utf8");
+    const rule = (name: string) => new RegExp(`\\.${name}\\s*\\{([^}]*)\\}`).exec(css)?.[1] ?? "";
+    // The type is already the smallest token (micro); the saving is in padding and name width.
+    expect(rule("nametagCompact")).toMatch(/padding:\s*0\s+var\(--kc-space-2\)/);
+    expect(rule("nametagCompact")).toMatch(/letter-spacing:\s*0/);
+    expect(css).toMatch(/\.nametagCompact\s+\.nametagText\s*\{[^}]*max-width:\s*96px/);
+    mount();
+    const { unmount } = render(<WorldLabels />);
+    expect(screen.getByTestId("nametag-0").className).not.toContain("nametagCompact");
+    unmount();
+    const size = { innerWidth: window.innerWidth, innerHeight: window.innerHeight };
+    Object.assign(window, { innerWidth: 640, innerHeight: 360 });
+    try {
+      render(<WorldLabels />);
+      const tag = screen.getByTestId("nametag-0");
+      expect(tag.className).toContain("nametagCompact");
+      expect(tag).toHaveTextContent(/\(you\)$/);
+    } finally {
+      Object.assign(window, size);
+    }
   });
 
   it("shows the prompt with its kind and the bound key: Take Pork / Lấy Thịt heo", () => {

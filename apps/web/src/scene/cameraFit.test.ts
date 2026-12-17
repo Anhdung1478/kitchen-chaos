@@ -36,7 +36,7 @@ describe("hudFitOptions", () => {
       hudBottom: 24 / 720,
     });
     expect(hudFitOptions({ width: 640, height: 360 })).toEqual({
-      hudTop: 94 / 360,
+      hudTop: 85 / 360,
       hudBottom: 12 / 360,
     });
   });

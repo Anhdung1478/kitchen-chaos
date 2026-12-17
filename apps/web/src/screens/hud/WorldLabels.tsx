@@ -24,8 +24,10 @@ import { useSettings } from "../../state/settings";
 import { useTargetStore } from "../../state/target";
 import { Badge } from "../../ui/Badge";
 import { cx } from "../../ui/cx";
+import { hudLayoutFor } from "../../ui/hudLayout";
 import { KeyCap } from "../../ui/KeyCap";
 import { ProgressRing, setRingValue } from "../../ui/ProgressRing";
+import { useViewport } from "../../ui/useViewport";
 import styles from "./WorldLabels.module.css";
 import {
   presentSlots,
@@ -56,6 +58,8 @@ export const PROMPT_CLEARANCE = 28;
 const CHEF_MID = 0.9;
 const CHEF_SIZE = { w: 56, h: 100 } as const;
 const STACK_LIFT = 0.35;
+/** The anchor group of the chefs' name tags: kept apart from each other and clear of the prompt. */
+const NAME_TAG_GROUP = "nametag";
 
 type World = (out: Vector3) => boolean;
 
@@ -196,14 +200,17 @@ function PromptTag({ runtime, t }: { runtime: MatchRuntime; t: T }) {
   );
 
   // Clear of the target's ring and of the chef who acts on it (above, or below when that is in the way).
-  const place = useMemo<Placement>(
-    () => ({
+  // With no target the prompt hangs over the chef's own head, so there is nothing of the chef to
+  // avoid. Every chef's name tag is kept clear in both cases.
+  const place = useMemo<Placement>(() => {
+    const chef = chefPoint(runtime.mySlot, CHEF_MID);
+    return {
       clearance: PROMPT_CLEARANCE,
-      avoid: chefPoint(runtime.mySlot, CHEF_MID),
+      avoid: (out) => useTargetStore.getState().prompt?.target != null && chef(out),
       avoidSize: CHEF_SIZE,
-    }),
-    [runtime],
-  );
+      avoidGroup: NAME_TAG_GROUP,
+    };
+  }, [runtime]);
   const bindings = resolveBindings(stored);
   const spaceWord = t("keys.space");
   return (
@@ -265,6 +272,7 @@ type Transient =
 
 function Labels({ runtime }: { runtime: MatchRuntime }) {
   const t = useT();
+  const compact = hudLayoutFor(useViewport()).compact;
   const view = runtime.view;
   const [slots, setSlots] = useState(() => presentSlots(view));
   const [rings, setRings] = useState<RingMark[]>(() => ringsOf(view));
@@ -334,13 +342,13 @@ function Labels({ runtime }: { runtime: MatchRuntime }) {
             key={`name-${slot}`}
             id={`name-${slot}`}
             world={chefPoint(slot, NAME_LIFT)}
-            group="nametag"
+            group={NAME_TAG_GROUP}
             order={slot}
           >
             <Badge
               variant="slot"
               slot={slot}
-              className={styles.nametag}
+              className={cx(styles.nametag, compact && styles.nametagCompact)}
               upper={false}
               data-testid={`nametag-${slot}`}
             >

@@ -1,5 +1,5 @@
 import { OrthographicCamera, Vector3 } from "three";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { AnchorRegistry, separateTags, type TagBox } from "./anchors";
 
 const SIZE = { width: 800, height: 600 };
@@ -98,7 +98,7 @@ describe("AnchorRegistry", () => {
     cases.forEach(([id, , want], i) => expect(made[i]?.style.visibility, id).toBe(want));
   });
 
-  it("uses the small layout's bands in a small window (640 × 360: top 94, bottom 12)", () => {
+  it("uses the small layout's bands in a small window (640 × 360: top 85, bottom 12)", () => {
     const reg = new AnchorRegistry();
     const cases = [
       ["top", -4, "hidden"], // y = 84 px
@@ -224,5 +224,143 @@ describe("AnchorRegistry placement", () => {
     });
     reg.project(topDown(), SIZE);
     expect(label.style.transform).toBe("translate3d(400px, 352px, 0px)");
+  });
+});
+
+/** An element whose box (a span inside, like the real labels) counts every size read. */
+function counted(w: number, h: number): { el: HTMLElement; box: HTMLElement; reads: () => number } {
+  const el = document.createElement("div");
+  const box = document.createElement("span");
+  let n = 0;
+  Object.defineProperty(box, "offsetWidth", {
+    get: () => {
+      n += 1;
+      return w;
+    },
+  });
+  Object.defineProperty(box, "offsetHeight", {
+    get: () => {
+      n += 1;
+      return h;
+    },
+  });
+  el.appendChild(box);
+  return { el, box, reads: () => n };
+}
+
+describe("AnchorRegistry measuring", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("reads a label's size once, not every frame (a steady frame does no layout read)", () => {
+    const reg = new AnchorRegistry();
+    const tag = counted(100, 24);
+    const prompt = counted(120, 28);
+    reg.register("name-0", tag.el, at(0, 0, 0), { group: "nametag", order: 0 });
+    reg.register("prompt", prompt.el, at(0, 0, 0), {
+      place: { clearance: 28, avoid: () => false, avoidSize: { w: 40, h: 80 } },
+    });
+    const camera = topDown();
+    reg.project(camera, SIZE);
+    const after = [tag.reads(), prompt.reads()];
+    expect(after[0]).toBeGreaterThan(0);
+    expect(after[1]).toBeGreaterThan(0);
+    for (let i = 0; i < 5; i++) reg.project(camera, SIZE);
+    expect([tag.reads(), prompt.reads()]).toEqual(after);
+  });
+
+  it("follows a size change reported by the ResizeObserver, without reading the layout", () => {
+    let callback: ResizeObserverCallback = () => undefined;
+    const observed: Element[] = [];
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(cb: ResizeObserverCallback) {
+          callback = cb;
+        }
+        observe(target: Element) {
+          observed.push(target);
+        }
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+    const reg = new AnchorRegistry();
+    const label = counted(100, 24);
+    reg.register("prompt", label.el, at(0, 0, 0), {
+      place: { clearance: 28, avoid: () => false, avoidSize: { w: 40, h: 80 } },
+    });
+    const camera = topDown();
+    reg.project(camera, SIZE);
+    expect(observed).toEqual([label.box]);
+    expect(label.el.style.transform).toBe("translate3d(400px, 272px, 0px)");
+    const reads = label.reads();
+    // Pushed to the left edge by its width: the box grows to 900 px, so it is held inside 800.
+    callback(
+      [{ target: label.box, borderBoxSize: [{ inlineSize: 60, blockSize: 40 }] }] as never,
+      {} as ResizeObserver,
+    );
+    reg.project(camera, SIZE);
+    expect(label.el.style.transform).toBe("translate3d(400px, 272px, 0px)");
+    expect(label.reads()).toBe(reads);
+  });
+});
+
+describe("AnchorRegistry prompt and name tags", () => {
+  const sizedAt = (w: number, h: number): HTMLElement => counted(w, h).el;
+  const clearOfTags = { clearance: 28, avoid: () => false, avoidSize: { w: 40, h: 80 } };
+
+  it("drops the prompt below its point when a name tag (any chef's) sits where it would be", () => {
+    const reg = new AnchorRegistry();
+    const tag = sizedAt(100, 24);
+    const prompt = sizedAt(100, 24);
+    // the tag's bottom is at y 272 (0.7 units above the centre), where the prompt would go
+    reg.register("name-1", tag, at(0, 0, -0.7), { group: "nametag", order: 1 });
+    reg.register("prompt", prompt, at(0, 0, 0), {
+      place: { ...clearOfTags, avoidGroup: "nametag" },
+    });
+    reg.project(topDown(), SIZE);
+    expect(tag.style.transform).toBe("translate3d(400px, 272px, 0px)");
+    expect(prompt.style.transform).toBe("translate3d(400px, 352px, 0px)");
+  });
+
+  it("with two chefs side by side, clears both tags and keeps the tags where they are", () => {
+    const reg = new AnchorRegistry();
+    const mine = sizedAt(100, 24);
+    const theirs = sizedAt(100, 24);
+    const prompt = sizedAt(100, 24);
+    reg.register("name-0", mine, at(-1.5, 0, -0.7), { group: "nametag", order: 0 });
+    reg.register("name-1", theirs, at(1.5, 0, -0.7), { group: "nametag", order: 1 });
+    reg.register("prompt", prompt, at(0, 0, 0), {
+      place: { ...clearOfTags, avoidGroup: "nametag" },
+    });
+    reg.project(topDown(), SIZE);
+    // tags 100 wide at x 340 and 460 (120 apart, so not lifted): the prompt (x 350-450) overlaps both
+    expect(mine.style.transform).toBe("translate3d(340px, 272px, 0px)");
+    expect(theirs.style.transform).toBe("translate3d(460px, 272px, 0px)");
+    expect(prompt.style.transform).toBe("translate3d(400px, 352px, 0px)");
+  });
+
+  it("stays above when above and below are equally blocked (the tie goes to above)", () => {
+    const reg = new AnchorRegistry();
+    const above = sizedAt(100, 24);
+    const below = sizedAt(100, 24);
+    const prompt = sizedAt(100, 24);
+    reg.register("name-0", above, at(0, 0, -0.7), { group: "nametag", order: 0 });
+    reg.register("name-1", below, at(0, 0, 1.6), { group: "nametag", order: 1 }); // bottom y 364
+    reg.register("prompt", prompt, at(0, 0, 0), {
+      place: { ...clearOfTags, avoidGroup: "nametag" },
+    });
+    reg.project(topDown(), SIZE);
+    expect(prompt.style.transform).toBe("translate3d(400px, 272px, 0px)");
+  });
+
+  it("ignores the tags when the placement names no group", () => {
+    const reg = new AnchorRegistry();
+    const tag = sizedAt(100, 24);
+    const prompt = sizedAt(100, 24);
+    reg.register("name-1", tag, at(0, 0, -0.7), { group: "nametag", order: 1 });
+    reg.register("prompt", prompt, at(0, 0, 0), { place: clearOfTags });
+    reg.project(topDown(), SIZE);
+    expect(prompt.style.transform).toBe("translate3d(400px, 272px, 0px)");
   });
 });
