@@ -329,7 +329,7 @@ Background music is a light, generated loop that speeds up in the last 30 s. Vol
 The visual style is game-like: chunky rounded panels, food colours, bouncy buttons and a display font.
 
 ## 14. Out of scope (this release)
-**Platform: PC (desktop and laptop) browsers only.** The owner decided (2026-12-17) that everyone will play on a PC, so no phone, tablet or touch support is planned or tested (no touch controls, no layouts for narrow portrait screens). Small desktop windows, down to 640×360, remain supported as a PC case.
+**Platform: PC (desktop and laptop) browsers only.** The owner decided (2026-12-17) that everyone will play on a PC, so no phone, tablet or touch support is planned or tested (no touch controls, no layouts for narrow portrait screens). Small desktop windows, down to 640×360, remain supported as a PC case. Macs and the Safari browser are not supported and not tested for now (nobody in the owner's group plays on a Mac); the game is built and tested in Chromium only (the real-browser passes and the end-to-end suite run in Chromium), and Firefox and Edge were not tested. Support is deferred: it is to be added later, if it is needed (when someone in the group plays on a Mac).
 
 Public matchmaking, voice chat, friends, global leaderboards, ranked play, monetisation, AI chefs, story campaign, map editor, inventories.
 
