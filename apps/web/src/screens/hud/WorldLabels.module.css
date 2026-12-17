@@ -84,6 +84,14 @@
   flex-shrink: 0;
 }
 
+/* The anchors are painted in document order and the name tags come first, so a stack count, a
+   bubble, a score pop or a done ring drawn later would cover the end of a tag: the "(you)" / "(bạn)"
+   marker. The anchor that holds a name tag goes above them (the prompt keeps clear of tags by its
+   own placement). */
+.anchor:has(> .nametag) {
+  z-index: 1;
+}
+
 .nametagSuffix {
   flex-shrink: 0;
 }

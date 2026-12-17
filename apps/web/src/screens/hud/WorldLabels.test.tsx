@@ -83,6 +83,8 @@ describe("WorldLabels", () => {
     expect(tag.querySelector("[class*=nametagText]")).toHaveTextContent(/^Chef 1$/);
     expect(tag.querySelector("[class*=nametagSuffix]")).toHaveTextContent("(you)");
     expect(rule("nametagSuffix")).toMatch(/flex-shrink:\s*0/);
+    // painted above the stack counts, bubbles and pops that come after it in the document
+    expect(css).toMatch(/\.anchor:has\(>\s*\.nametag\)\s*\{[^}]*z-index:\s*1/);
     expect(tag.className).not.toContain("kc-upper");
     expect(tag.querySelector("[class*=nametagText]")).toHaveAttribute("title", "Chef 1");
   });
