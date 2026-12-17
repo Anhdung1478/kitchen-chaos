@@ -98,7 +98,7 @@ export function strandLines(layout: LevelLayout): Vec3[][] {
   ];
 }
 
-/** The poles (capsules) whose feet are on the back or the front row, . */
+/** The poles (capsules) whose feet are on the back row (z < 0) or on the front row (z > height). */
 function poleParts(layout: LevelLayout, front: boolean): PartSpec[] {
   const { poleHeight, poleRadius } = LIGHTS;
   const feet = polePositions(layout).filter(([, z]) => z > 0 === front);

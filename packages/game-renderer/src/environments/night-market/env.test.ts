@@ -10,6 +10,7 @@ import { layoutFromAscii } from "../ascii-layout";
 import { expectEnvRespectsGrid } from "../env-guard";
 import { LEVEL_FIXTURES } from "../fixtures";
 import { buildLevel } from "../level-builder";
+import { LIGHTS, strandLines } from "./string-lights";
 
 const kits: RendererKit[] = [];
 const kit = (): RendererKit => {
@@ -102,11 +103,19 @@ describe("env:night-market", () => {
     expect(seen.size).toBeGreaterThanOrEqual(4);
   });
 
-  it("has a bulb InstancedMesh of at least 60 bulbs", () => {
+  it("has one bulb InstancedMesh with a bulb for every spacing step of every strand", () => {
     const env = kit().registry.createSync("env:night-market", { layout });
     const bulbs = named(env, "env-bulbs")[0];
     expect(bulbs).toBeInstanceOf(InstancedMesh);
-    expect((bulbs as InstancedMesh).count).toBeGreaterThanOrEqual(60);
+    const derived = strandLines(layout).reduce((sum, line) => {
+      let length = 0;
+      for (let i = 1; i < line.length; i += 1) {
+        const [a, b] = [line[i - 1], line[i]];
+        if (a && b) length += Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+      }
+      return sum + Math.floor(length / LIGHTS.bulbSpacing + 1e-9) + 1;
+    }, 0);
+    expect((bulbs as InstancedMesh).count).toBe(derived);
     expect(isDynamic(bulbs as Mesh)).toBe(true);
   });
 
