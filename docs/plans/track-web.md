@@ -536,6 +536,7 @@ Both columns are binding. Keys are relative to the namespace in each heading.
 | `failed` | Orders missed | Đơn bị lỡ |
 | `tips` | Tips | Tiền boa |
 | `bestCombo` | Best combo | Combo cao nhất |
+| `bestComboHint` (**as built, Milestone 6**; the title of the Best combo figure and its `aria-describedby`; the HUD keeps "Combo ×N", the multiplier of the next serve) | Highest multiplier a served dish earned | Hệ số cao nhất mà một món đã phục vụ nhận được |
 | `personalBest` | New personal best! | Kỷ lục mới của bạn! |
 | `saving` | Saving your result… | Đang lưu kết quả… |
 | `saved` | Result saved | Đã lưu kết quả |
@@ -618,7 +619,13 @@ Both columns are binding. Keys are relative to the namespace in each heading.
 | `bindings.swap` | Swap them | Đổi chỗ cho nhau |
 | `bindings.reserved` | {key} can't be used. | Không dùng được phím {key}. |
 | `bindings.clear` | Remove | Bỏ phím |
+| `bindings.refused` (**as built, Milestone 6**) | Those two keys can't be swapped. | Không đổi chỗ được hai phím này. |
+| `bindings.slotPrimary` | {action}, main key: {key}. Press to change. | {action}, phím chính: {key}. Bấm để đổi. |
+| `bindings.slotSecondary` | {action}, alternative key: {key}. Press to change. | {action}, phím phụ: {key}. Bấm để đổi. |
+| `bindings.slotEmpty` | {action}, alternative key: not set. Press to set one. | {action}, phím phụ: chưa đặt. Bấm để đặt phím. |
+| `bindings.clearFor` | Remove the alternative key for {action} | Bỏ phím phụ của {action} |
 | `bindings.reset` | Reset to defaults | Về mặc định |
+| `qualityNote` (**as built, Milestone 6**) | Edge smoothing changes from the next match; everything else applies at once. | Làm mượt viền chỉ đổi từ trận sau; các phần khác áp dụng ngay. |
 | `saveStatus.saving` | Saving… | Đang lưu… |
 | `saveStatus.saved` | All changes saved | Đã lưu hết thay đổi |
 | `saveStatus.error` | Couldn't save your settings. | Không lưu được cài đặt. |
@@ -666,8 +673,9 @@ Both columns are binding. Keys are relative to the namespace in each heading.
 | `tips.burn` | Cooked food starts to burn if you leave it on the heat. Watch for the red ring and the "!" sign. | Đồ chín rồi mà để trên lửa sẽ bị cháy. Để ý vòng đỏ và dấu "!" nhé. |
 | `tips.fire` | Burnt pans can catch fire. Grab the extinguisher and hold {prepare} while facing the flames. | Chảo cháy khét có thể bén lửa. Cầm bình chữa cháy, quay về phía lửa rồi giữ {prepare}. |
 | `tips.combo` | Serve the oldest order first to grow your combo and earn bigger tips. | Trả đơn cũ nhất trước để tăng combo và nhận thêm tiền boa. |
-| `tips.throw` | Press {throw} to toss a single ingredient to a teammate or onto a counter. | Bấm {throw} để ném một nguyên liệu cho đồng đội hoặc lên quầy. |
+| `tips.throw` (**as built, Milestone 6**) | Press {throw} to toss a single ingredient straight ahead. A teammate who is facing it with empty hands catches it; otherwise it lands on a counter, board, grill or in cookware, or drops to the floor. | Bấm {throw} để ném một nguyên liệu thẳng về phía trước. Đồng đội quay mặt về phía đó và đang tay không sẽ bắt được; nếu không, nó rơi lên quầy, thớt, vỉ nướng, vào nồi, chảo hoặc xuống sàn. |
 | `tips.dash` | Press {dash} to dash past traffic. | Bấm {dash} để lướt qua chỗ đông người. |
+| `tips.plank` (**as built, Milestone 6**) | On the Floating Restaurant the gangplank pulls in every so often and comes back later. A chef on it is pushed to the nearer deck, but food left on it is lost in the water. Pass ingredients across the middle counters instead. | Ở Nhà Hàng Nổi, cầu ván cứ một lúc lại thu về rồi mở ra. Đầu bếp đứng trên đó sẽ bị đẩy về bên gần nhất, còn đồ ăn để lại trên cầu sẽ rơi xuống nước. Hãy chuyền nguyên liệu qua các quầy ở giữa. |
 | `tips.stars` | Score enough points for 1, 2 or 3 stars. | Ghi đủ điểm để nhận 1, 2 hoặc 3 sao. |
 | `recipes.title` | Recipes | Công thức |
 | `recipes.plate` | Served on a plate | Bày trên đĩa |
@@ -800,11 +808,18 @@ interface KcDebug {
     stations: { id: number; type: string; x: number; y: number; onFire: boolean; plates: number; bowls: number }[];
     target: Target | null;                             // game-core Target: { kind: "station"; stationId } | { kind: "floorItem"; itemId }
     prompt: { e: InteractRule["kind"] | null; space: PrepKind | null }; // e is null when the rule is a reject
+    env: { gangplank: "extended" | "retracted" | null };    // Milestone 6: the plank as drawn (predicted tick); null on levels without one
   };
   result(): MatchResult | null;
   saved(): { matchId: string; personalBest: boolean } | null; // personalBest = MatchSaved.personalBests[my user id]
   events(sinceIndex?: number): { index: number; event: GameEvent }[];  // last 200
   stats(): { snapshots: number; corrections: { smoothed: number; snapped: number }; inputsSent: number };
+  graphics(): {                                        // Milestone 6 (the level smoke test reads it)
+    quality: "low" | "medium" | "high";
+    canvas: ActiveGraphics | null;                     // what the live canvas was made with (null without one)
+    scene: { blockout: boolean };                      // a placeholder model is in the scene right now (items and level; chefs are never counted)
+    render: { warmedUp: boolean; reducedMotion: boolean; programs: number }; // ShaderWarmup finished; the scene holds still; shader programs compiled so far
+  };
 }
 ```
 
@@ -2139,7 +2154,7 @@ export function DifficultyPanel(p: { levelId: string; playerCount: 2 | 3 | 4 }):
 - Produces:
 ```ts
 export function applyQuality(target: { kit: { setQuality(q: QualityLevel): void }; renderer: { shadowMap: { enabled: boolean }; setPixelRatio(r: number): void }; scene: Object3D; devicePixelRatio: number }, q: QualityLevel): void;
-export function Lighting(p: { levelId: string; bounds: Box3 }): JSX.Element;   // createLightingRig(kit, levelId); rig.fitShadow(bounds); disposed on unmount
+export function Lighting(p: { levelId: string; bounds: Box3 | null }): null;      // createLightingRig(kit, levelId); rig.fitShadow(bounds) once bounds is not null; disposed on unmount
 export function PostFx(): JSX.Element | null;                                    // N8AO only when QUALITY_PRESETS[q].ao !== null (High)
 export function QualityApplier(): null;
 ```
@@ -2154,6 +2169,13 @@ export function QualityApplier(): null;
 **Tests:**
 - `applyQuality(fakes, "low")` → `kit.setQuality("low")`, `shadowMap.enabled` equals `QUALITY_PRESETS.low.shadows`, pixel ratio `min(dpr, QUALITY_PRESETS.low.maxPixelRatio)`; then `"high"` with `devicePixelRatio` 3 → pixel ratio `QUALITY_PRESETS.high.maxPixelRatio`, materials flagged when the shadow setting changed.
 - `PostFx` renders nothing for `low` and `medium` (mocked `@react-three/postprocessing`), and one `N8AO` with the preset's values for `high`.
+
+**As built (Milestone 6):**
+- `Lighting` takes `bounds: Box3 | null` and is mounted from the first commit with the kit, before the level is built: the rig, the scene background and the fog are in place from the level id alone (the previous background and fog are restored on unmount or a level change), and the shadow camera is fitted in its own effect when the bounds arrive, without a new rig. `KitchenScene` has an optional `onLevelView` prop that gives `GameCanvas` the level view (and so the bounds).
+- `GameCanvas` passes `shadows="percentage"` as a constant; `QualityApplier` calls `applyQuality` on a quality change.
+- `PostFx` (High only) is `<EffectComposer multisampling={4}>` with `N8AO`, followed by a `ToneMapping` effect in `ToneMappingMode.NEUTRAL` (the renderer's `RENDER_SETTINGS.toneMapping`): `@react-three/postprocessing` sets `gl.toneMapping = NoToneMapping` while the composer is mounted and N8AO does not tone-map, so without it High would differ from Medium in colour; `PostFx.test` pins the mode.
+- `ShaderWarmup` (in `GameCanvas`): once the level, chefs, items and effect pools are mounted it calls `gl.compileAsync(scene, camera)` and never waits on it. It runs again for a new level and when the shadow pass or the composer is toggled. At High, three keys a program on whether a render target is bound, so a private 1×1 `WebGLRenderTarget` is bound for the synchronous part of the compile call. It reports `warmedUp` and the program count to the debug hook. Still compiled lazily on first use: the shadow depth programs, and materials created late (fire and smoke on stations, plates, burnt food, the gangplank barrier).
+- Reduced motion: `scene/reducedMotion.ts` (`prefersReducedMotion`, `subscribeReducedMotion`) reads the OS `prefers-reduced-motion` query (the game has no setting of its own); `GameCanvas` creates the kit with `createRendererKit({ reducedMotion })` and follows changes with `kit.setReducedMotion`; `ScreenTransition` and the Results count-up use the same helper.
 
 **Done when:** `pnpm exec vitest run --project @kc/web apps/web/src/scene/quality apps/web/src/scene/PostFx` passes, and in a real browser switching Low / Medium / High during a match changes shadows and AO at once with no console warnings other than R3F's one-time "THREE.Clock: This module has been deprecated" (R3F 9.8.2 creates a `THREE.Clock`; nothing in this repo can remove it).
 
@@ -2198,6 +2220,12 @@ export function SettingsOverlay(): JSX.Element | null;
 - Leave match → confirm → `roomClient.leave` called.
 - `toggleFullscreen` calls `requestFullscreen` when off and `exitFullscreen` when on (fake document).
 
+**As built (Milestone 6):**
+- Test ids: `settings-bind-clear-<action>` (the Remove button of an action's alternative key) and `settings-close` (the overlay's close button), besides those above.
+- `KeyCap` gains the optional props `dataCode` and `ariaLabel`, so a key cap is a named button (`settings.bindings.slotPrimary`, `slotSecondary`, `slotEmpty`, `clearFor`); a refused swap shows `settings.bindings.refused` and focus returns to the key cap. While a conflict is shown only Escape (cancel) and the Swap / Cancel buttons act, so the buttons are reachable by keyboard.
+- The match controller owns the flags `overlayOpen` and `captureActive` of `useMatchHud`: they are cleared when a match ends and when the room is left, and kept on a match start only for a rejoin into the same match while it is in `countdown` or `playing`; the overlay's open state is derived from the store. The sampler is suspended (`overlay`, `capture`) while either is set.
+- The Graphics tab shows `settings.qualityNote`: edge smoothing is fixed when the canvas is created, so it changes from the next match; the rest applies at once.
+
 **Done when:** `pnpm exec vitest run --project @kc/web apps/web/src/screens/settings apps/web/src/game/fullscreen` passes, and in a real browser rebinding a key works in the next match, survives a reload (saved per account), and the timer keeps running while the overlay is open.
 
 ### Task 24: How to play
@@ -2221,6 +2249,8 @@ export function HowToPlayScreen(): JSX.Element;
 - `recipeCards()` → 6 entries; `banh-mi` levels `["starter-kitchen", "night-market"]`; `ramen` container `bowl`.
 - The screen shows "Bấm Q để ném…" in vi with default bindings, and the new key after rebinding throw to `KeyR` ("Press R to toss…").
 - All five `howto-section-*` and six `howto-recipe-*` test ids exist.
+
+**As built (Milestone 6):** the page uses `ScreenFrame` in `fill` mode (the panel takes the remaining height and scrolls inside itself, no height arithmetic); `METHOD_ICON` is exported from `ui/OrderCard.tsx` and shared; the recipe cards are built with `buildOrderCardData` and `componentRow`; the route is inside `RequireAuth`; the throw tip states the catch rule and the plank tip says what happens to a chef and to food on the plank (strings in the `howto` table above).
 
 **Done when:** `pnpm exec vitest run --project @kc/web apps/web/src/screens/howto` passes.
 
@@ -2275,6 +2305,13 @@ export function HistoryScreen(): JSX.Element;
 - `ScreenTransition` with reduced motion stubbed on renders children without the animation class.
 - A grep test fails if any `.ts`, `.tsx` or `.module.css` file under `apps/web/src` other than `ui/tokens.css`, `ui/theme.ts` and test files contains `#[0-9a-fA-F]{3,8}\b` colour literals (lighting colours come from the renderer's lighting rig, Task 22).
 
+**As built (Milestone 6):**
+- `ScreenTransition` wraps the routed screen: it fades and rises 12 px (nothing under reduced motion), and on a route change focus moves to the new screen's `h1` (given `tabindex="-1"`, so by script only; the global `:focus-visible` rule keeps mouse users free of a ring). `ScreenFrame` has a `fill` prop; the main menu bar, Log out and the auth language switch sit in the layout flow, so they cannot cover content in a small window.
+- `lengths.test.ts` limits every button, tab, badge and prompt string to 24 characters in both languages; `rawColours.test.ts` is the grep test for colour literals (three literals in `scene/blockout.ts` and `scene/chefObject.ts` are still allowed through a `PENDING_SCENE_FILES` list); `focusOrder.test.tsx` and the field-error announcement (an error that appears on blur is announced; `tabindex="-1"` elements stay out of the modal's focus trap) are tested.
+- Compact HUD: in a window 400 px high or less (640×360) the small layout becomes the compact one in `ui/hudLayout.ts`: band 85 px, scale 0.55. Only one toast is shown there, the newest error if any error is active, otherwise the newest, on one line with an ellipsis; a hidden toast stays mounted and its timer runs from the push. The toast host announces every toast once, at push, through one visually hidden live region (polite for info, success and warning, assertive for errors); no toast element carries a live role.
+- The language chosen before registering is kept: the choice is mirrored in `sessionStorage` under `kc.keepLanguage`, applied and saved with the next successful settings load, and cleared after that, on reset, on a 401 bootstrap and on a login. A pending settings change is flushed with a `keepalive` PUT on `pagehide` and when the page becomes hidden.
+- The lobby has a media query for wide but short windows (the slots become rows) so the difficulty menu stays above the fold at 1280×720.
+
 **Done when:** `pnpm exec vitest run --project @kc/web` (the whole web suite) passes with no warnings, `pnpm lint` and `pnpm --filter @kc/web typecheck` are clean, and every item in the checklist was checked in a real browser with screenshots of each screen in both languages at 1280×720.
 
 ### Task 27: Gangplank in prediction (dynamic tiles)
@@ -2299,7 +2336,7 @@ setEnv(env: readonly EnvSnap[]): void;   // the latest EnvSnaps (from EntityView
 **Behaviour:** (contracts §3.11, §5.9)
 - Before every `stepBody` the predictor calls `applyEnvToWorld(world, env, atTick, body)` (game-core's `predictEnvStep`: the push-off is settled on the flip tick only, so the client has no copy of it), where `atTick` is the server tick at which that input will be processed: during a replay after a snapshot at tick `T`, the k-th remaining input (k = 1, 2, …) uses `T + k`; a live `step` uses `lastSnapshotTick + pendingCount()` after buffering. With no env (every level but the Floating Restaurant) nothing is called.
 - `MatchRuntime.onSnapshot` passes `view.env` values to `predictor.setEnv` before reconciling.
-- **As built, Milestone 5:** the `Predictor` constructor and `reconcile` take the snapshot's tick (`snapshotTick`, required) and `predictedTick()` returns `snapshotTick + pending`; the plank visual is drawn at that tick (`gangplankLook`, Task 17).
+- **As built, Milestone 5:** the `Predictor` constructor and `reconcile` take the snapshot's tick (`snapshotTick`, required) and `predictedTick()` returns `snapshotTick + pending` (**Milestone 6:** `pending` counts the inputs sent since the last ack, `seq − 1 − ack`, not the ring's size, so the predicted tick and the environment steps keep advancing when the input ring is full); the plank visual is drawn at that tick (`gangplankLook`, Task 17).
 
 **Tests:** (real content `floating-restaurant`, or core's water fixture through `loadLevel`)
 - A chef walking onto the plank while it is extended, with a `FakeServer` that also calls `applyEnvSnaps` per tick, reconciles `none` across the retract at `since + ticks(extendedSeconds)`; the predictor is pushed off exactly like the server (`current` equals `server.body()` once the server has processed the last input).
@@ -2315,15 +2352,17 @@ setEnv(env: readonly EnvSnap[]): void;   // the latest EnvSnaps (from EntityView
 **Depends on:** Tasks 7, 13; audio Task 8 (`mountSoundBoard`).
 **Files:**
 - `apps/web/src/screens/dev/SoundBoardScreen.tsx`, `SoundBoardScreen.test.tsx` (create)
-- `apps/web/src/app/routes.tsx` (modify: `/dev/sound`, only when `import.meta.env.DEV`)
+- `apps/web/src/app/routes.tsx` (modify: `/dev/sound`, only when `devRoutesEnabled()`)
 
 **Interfaces:**
 - Produces: `export function SoundBoardScreen(): JSX.Element;` — an empty `<div>` whose effect calls `mountSoundBoard(div, audioEngine)` (the app's one engine from `game/audioBridge.ts`) and returns its cleanup.
 
-**Behaviour:** the route exists only in development builds (`import.meta.env.DEV`), needs no login, and is the page the audio plan's Task 8 manual check uses ("open `/dev/sound`, press Start audio, listen to every button").
+**Behaviour:** the route exists only on the Vite dev server (`devRoutesEnabled()` in `app/paths.ts`: `import.meta.env.DEV && import.meta.env.MODE === "development"`, because the repo's `.env` sets `NODE_ENV=development` and `DEV` alone would ship the page in a plain build), needs no login, is outside `PATHS` (never a login target), and is the page the audio plan's Task 8 manual check uses ("open `/dev/sound`, press Start audio, listen to every button").
 
 **Tests:**
 - Rendering `SoundBoardScreen` with `mountSoundBoard` mocked calls it once with the div and the shared engine; unmounting calls the returned cleanup.
+
+**As built (Milestone 6):** `routes.tsx` loads the screen with a dynamic `import()`, and `SoundBoardScreen` imports the board straight from `audio/sound-board`: it is not re-exported from `audio/index.ts`, so no build carries it (checked in a plain build and in a `--mode test` build).
 
 **Done when:** `pnpm exec vitest run --project @kc/web apps/web/src/screens/dev` passes, and `/dev/sound` in `pnpm dev` shows the board.
 

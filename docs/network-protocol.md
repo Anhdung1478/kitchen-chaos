@@ -84,10 +84,10 @@ Levels, recipes and chefs are not served by the API. Both sides import the same 
 | Event | Payload | Ack | Rules |
 |---|---|---|---|
 | `room:create` | `{}` | `{ ok, room: RoomState }` | Caller becomes host in slot 0. Must not be in a room already. |
-| `room:join` | `{ code }` | `{ ok, room }` | Room exists, is in `lobby` phase, and has fewer than 4 players. The caller must not be in a room already. |
+| `room:join` | `{ code }` | `{ ok, room }` | Room exists, is in `lobby` phase, and has fewer than 4 players. The caller must not be in a room already. If another member already wears the joiner's saved chef, the joiner gets the first chef in content order (`CHEFS`) that no member wears, for that room only: the saved profile is unchanged, and when every chef is taken the joiner keeps their own. The rule runs only on join, so members who leave do not change the others' looks. |
 | `room:leave` | `{}` | `{ ok }` | Frees the slot. In a match, the chef is removed and anything it held drops to the floor. |
 | `room:setReady` | `{ ready }` | `{ ok }` | Lobby only. |
-| `room:setChef` | `{ chefId }` | `{ ok }` | Lobby only. Also saved to the profile. |
+| `room:setChef` | `{ chefId }` | `{ ok }` | Lobby only. Also saved to the profile. An explicit pick is always honoured, duplicates included. |
 | `room:setLevel` | `{ levelId }` | `{ ok }` | Host only, lobby only. The level must be in `listLevels({ includeTest })`, where `includeTest` is true only when the server runs in test mode (`test-kitchen`); otherwise `invalid_level`. Clears everyone's ready flag. |
 | `room:start` | `{}` | `{ ok }` | Host only. Needs at least 2 connected players, and every connected player ready. Players who are disconnected at that moment are removed from the room and are not in the match. |
 | `room:restart` | `{}` | `{ ok }` | Host only ("Play again"), results phase. Needs at least 2 connected players. Starts a new match on the same level with the connected players. |

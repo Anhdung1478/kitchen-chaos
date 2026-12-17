@@ -155,8 +155,10 @@ export const DIMENSIONS: {
   readonly stationFootprint: number;    // 0.96 (the body of a non-counter station; counters fill the tile, footprint 0.5)
   readonly wallHeight: { readonly back: number; readonly side: number; readonly front: number }; // 1.3, 0.9, 0.28
   readonly chefHeight: number;          // 1.08 without hat
-  readonly carryHeight: number;         // 0.5: bottom of a carried item above the floor
-  readonly carryScale: number;          // 0.65: scale of a carried item
+  readonly carryHeight: number;         // 0.64 (Milestone 6: counter top 0.62 + carryClearance 0.02): bottom of a carried item above the floor, so an item held at a counter clears it
+  readonly carryClearance: number;      // 0.02
+  readonly carryScale: number;          // 0.85 (Milestone 6): scale of a carried container or cookware
+  readonly carryScaleIngredient: number; // 1.2 (Milestone 6): absolute scale of a carried ingredient, readable from above
 };
 
 // ───────────── shared types (Task 1: src/types.ts) ─────────────
@@ -181,6 +183,7 @@ export interface MaterialLibrary {
   readonly translucent: MeshStandardMaterial;
   /** MeshBasicMaterial, vertexColors, toneMapped false. Bulbs, glow, burner and coal heat, badges. */
   readonly unlit: MeshBasicMaterial;
+  // Milestone 6: `instancedMaterial(materials, base, withColor = false)` (materials.ts) returns the library material's clone for an InstancedMesh (made on first use, cached by `<base.name>|instanced[-color]`). Instanced meshes never share a material with plain meshes: three compiles a different program for instanced draws, and a shared material made the renderer re-resolve its program whenever the draw order alternated. Used by the plate and bowl stacks, the floating-restaurant props, the fx pools and the highlight hulls.
   /** Black, transparent, opacity 0.28, depthWrite false. Contact shadow discs. */
   readonly shadowBlob: MeshBasicMaterial;
   /** A named singleton made on first use (water, smoke wisp, ring, hull, text). The same name always returns the same instance. */
@@ -269,8 +272,13 @@ export interface RendererKit {
   readonly quality: QualityLevel;
   readonly time: { value: number };     // === materials.time
   readonly disposed: boolean;
+  /** Milestone 6. Whether looping decorative motion (twinkle, sway, water, steam) is held still; off by default. */
+  readonly reducedMotion: boolean;
   setQuality(quality: QualityLevel): void;
   onQualityChange(listener: (quality: QualityLevel) => void): () => void;
+  /** Milestone 6. While on, environments and looping decorative effects hold a steady frame; gameplay effects (fire, burning smoke, progress, score pop-ups) and the gangplank's rock and lamp blink are not affected. */
+  setReducedMotion(on: boolean): void;
+  onReducedMotionChange(listener: (on: boolean) => void): () => void;
   /** Used by create* functions: the kit updates and disposes the resource; the returned function un-tracks it. */
   own(resource: KitResource): () => void;
   /** Advances time and every owned resource (fx, text, overlays, highlight, level views, water). Call once per frame. */
@@ -279,7 +287,7 @@ export interface RendererKit {
   dispose(): void;
 }
 /** Registers a blockout model for every key in ALL_MODEL_KEYS, then every built-in generator (replace: true). */
-export function createRendererKit(options?: { readonly quality?: QualityLevel }): RendererKit;
+export function createRendererKit(options?: { readonly quality?: QualityLevel; readonly reducedMotion?: boolean }): RendererKit; // reducedMotion: Milestone 6, default false
 
 // ───────────── dynamic model controls (Tasks 11, 12, 13) ─────────────
 export type LiquidKind = "none" | "water" | "broth" | "curry" | "oil";
@@ -311,7 +319,7 @@ export interface ChefDriveInput {
 export interface ChefRig {
   readonly chefId: ChefId;
   readonly root: Group;            // origin between the feet; the caller sets root.position; the rig owns the yaw
-  readonly carryAnchor: Object3D;  // a carried item's bottom-centre sits here (≈ y 0.5, 0.46 in front)
+  readonly carryAnchor: Object3D;  // a carried item's bottom-centre sits here (as built, Milestone 6: [0, 0.64, 0.54]; the rig moves an item back so its near side is no further out than the hands, CARRY_HANDS_Z 0.256)
   readonly locomotion: ChefLocomotion;
   readonly activity: ChefActivity;
   readonly gesture: ChefGesture | null;
@@ -437,7 +445,7 @@ export function createIconStage(kit: RendererKit, theme?: LevelId): IconStage;
 export interface AoSettings { readonly aoRadius: number; readonly distanceFalloff: number; readonly intensity: number; readonly quality: "performance" | "low" | "medium" | "high" | "ultra"; readonly halfRes: boolean }
 export interface QualitySettings {
   readonly shadows: boolean; readonly shadowMapSize: number; readonly shadowRadius: number;
-  readonly ao: AoSettings | null; readonly particleScale: number; readonly maxPixelRatio: number; readonly waterWaves: boolean;
+  readonly ao: AoSettings | null; readonly particleScale: number; readonly maxPixelRatio: number; readonly waterWaves: boolean; readonly waterSegments: number; // waterSegments: Milestone 6, low 1 / medium 80 / high 160
 }
 export const QUALITY_PRESETS: Readonly<Record<QualityLevel, QualitySettings>>;
 export const RENDER_SETTINGS: {
@@ -730,7 +738,7 @@ These limits are enforced by tests (Tasks 3, 14 and 21). Triangles are counted f
    - `meanLuminance` of the result is ≤ 0.05.
 7. `meanLuminance` uses each triangle's area × the mean of its three vertex colours' luminance (`0.2126 r + 0.7152 g + 0.0722 b`), summed over all meshes of an `Object3D`. It skips objects named `smoke-wisp` and children whose meta has `dynamic: true`.
 8. `createSmokeWisp`:
-   - one `Mesh` named `smoke-wisp`, with geometry from the cache (id `prop:smoke-wisp`): three icosahedra (radius 0.05, detail 0) baked at local heights 0, 0.12 and 0.24, coloured `PALETTE.smoke`;
+   - one `Mesh` named `smoke-wisp`, with geometry from the cache (id `prop:smoke-wisp`): three small rounded puffs (as built, Milestone 6: spheres of radius 0.05, 7 × 3 segments, in place of the icosahedra) baked at local heights 0, 0.12 and 0.24, coloured `PALETTE.smoke` and shaded like the effects' puffs (the top 1, the underside 0.63);
    - the caller positions the wisp at the model top;
    - its material is `materials.custom("smoke-wisp", …)`, a `ShaderMaterial`. The vertex shader derives each puff's phase from its rest height (`phase = floor(position.y / 0.12 + 0.5) / 3.0`), moves the puff about its own centre up by `fract(uTime * 0.6 + phase) * 0.3`, and scales it by `sin(3.14159 * fract(uTime * 0.6 + phase))`. Its `uTime` uniform **is** `materials.time` (the same object), so there are no per-instance uniforms and no extra attributes;
    - `castShadow` is false.
@@ -841,7 +849,7 @@ These limits are enforced by tests (Tasks 3, 14 and 21). Triangles are counted f
    - all looks are pairwise distinct by `signature`, except the given exempt pairs.
    - when both `raw` and `chopped` exist: `chopped.pieces ≥ 3`, `raw.pieces === 1`, and the bounding-box height or footprint area differs by at least 20%.
    - when `cooked` exists together with `raw` or `chopped`: compared with its source look (chopped if present, else raw), the mean luminance differs by ≥ 15% (relative) or the bounding-box size differs by ≥ 20% in some axis, and every mesh of `cooked` uses `glossy` or `liquid`.
-   - `burnt`: `meanLuminance ≤ 0.05`, and the look contains an object named `smoke-wisp`.
+   - `burnt`: `meanLuminance ≤ 0.05`, and the look contains an object named `smoke-wisp`. (**As built, Milestone 6:** the burnt look is `charredCopy` of the source geometry: shrunk to (0.88, 0.8, 0.88) about the bottom centre, a lumpy outline (sides pushed in and out by up to 10% of their radius), about 4% of the vertices grey ash flakes and some hot orange ember specks (`PALETTE.emberHot`), matte.)
 
 **Tests:**
 - Registering `"station:oven"` throws `UnknownModelKeyError`; registering `"station:sink"` twice without `replace` throws.
@@ -892,9 +900,9 @@ These limits are enforced by tests (Tasks 3, 14 and 21). Triangles are counted f
    - The fixed pose above is always applied first. For a bad viewport or empty bounds only this frustum fit is skipped; the caller refits when the viewport becomes valid.
 2. `pixelsPerTile(camera, viewportHeight)` returns `viewportHeight · camera.zoom / (camera.top - camera.bottom)`.
 3. `QUALITY_PRESETS` holds exactly:
-   - low: shadows false, shadowMapSize 0, shadowRadius 0, ao null, particleScale 0.4, maxPixelRatio 1, waterWaves false;
-   - medium: shadows true, 1024, radius 3, ao null, particleScale 0.75, maxPixelRatio 1.5, waterWaves true;
-   - high: shadows true, 2048, radius 4, ao `{ aoRadius: 0.8, distanceFalloff: 0.3, intensity: 2.5, quality: "medium", halfRes: true }`, particleScale 1, maxPixelRatio 2, waterWaves true.
+   - low: shadows false, shadowMapSize 0, shadowRadius 0, ao null, particleScale 0.4, maxPixelRatio 1, waterWaves false, waterSegments 1;
+   - medium: shadows true, 1024, radius 3, ao null, particleScale 0.75, maxPixelRatio 1.5, waterWaves true, waterSegments 80;
+   - high: shadows true, 2048, radius 4, ao `{ aoRadius: 0.8, distanceFalloff: 0.3, intensity: 2.5, quality: "medium", halfRes: true }`, particleScale 1, maxPixelRatio 2, waterWaves true, waterSegments 160.
 4. `RENDER_SETTINGS = { toneMapping: NeutralToneMapping, toneMappingExposure: 1, outputColorSpace: SRGBColorSpace, shadowMapType: PCFShadowMap }`. three r187 removed `PCFSoftShadowMap`; soft PCF comes from `shadow.radius`.
 5. `LIGHTING_PRESETS`:
 
@@ -1070,7 +1078,7 @@ These limits are enforced by tests (Tasks 3, 14 and 21). Triangles are counted f
 **Tests:**
 - For each of the 6 chefs: `createSync("chef:<id>")` (or `buildChefModel`) has a bounding box with half-extents ≤ 0.42 in x and z (ring included), min y within 0.005 of 0, and max y ≤ 1.4; it has at most 9 draw calls and at most 4,000 triangles.
 - Each chef has the bones `body`, `head`, `armL`, `armR`, `legL`, `legR`, `handL`, `handR` and `carry`.
-- The `carry` world position at rest is at y 0.5 ± 0.03 and z 0.46 ± 0.03.
+- The `carry` world position at rest is at y 0.5 ± 0.03 and z 0.46 ± 0.03. (**As built, Milestone 6:** the joint is `[0, DIMENSIONS.carryHeight, 0.54]`, i.e. y 0.64, z 0.54; a test pins that a carried plate, pot or carrot has its lowest point at or above the counter top.)
 - The six chefs' head geometries are pairwise different objects; their `legL` geometry is the same object.
 - Building all six chefs twice creates no new materials.
 - `setRing(2, true)` gives the ring a different geometry than `setRing(0, true)`; `setRing(null, true)` hides it; `setRing(1, false)` uses the grey geometry.
@@ -1112,7 +1120,7 @@ These limits are enforced by tests (Tasks 3, 14 and 21). Triangles are counted f
    | walk | ±28·sin(2π·phase) | ∓22 (counter-swing) | bob 0.035·|sin(2π·phase)|; roll ±4°; lean 4° |
    | run | ±40 | ∓35, elbows bent (shoulder yaw ±8) | bob 0.05; roll ±6°; lean 10° |
    | dash | +35 (tucked back) | +50 back | lean 18°; scale (0.88, 0.9, 1.25) for the dash, then elastic recovery over 0.12 s |
-   | carry (upper override) | — | both -75, yaw inward 12°, ±4° bob only | — |
+   | carry (upper override) | — | both -100 (Milestone 6; was -75), yaw inward 12°, ±4° bob only | — |
    | chop (activity) | idle legs | R: -100 ↔ -40 at 4 Hz with the knife shown; L: -60 steady | bob 0.01 synced; `chopHit` when R reaches -40 |
    | cook | idle legs | R: -70 with a circular stir (yaw ±15° and pitch ±10°, 90° out of phase, 2 Hz), ladle shown | — |
    | wash | idle legs | both -55, alternating ±12° at 5 Hz, brush shown | lean 8° |
@@ -1128,7 +1136,7 @@ These limits are enforced by tests (Tasks 3, 14 and 21). Triangles are counted f
 6. **Blinks:** every 3.2 s ± 1.2 s (`createPrng(seed = chef index)`), the eyes' `scale.y` goes to 0.1 for 0.12 s.
 7. **Disconnected** (`connected: false`): idle with the head pitched down 20°, the grey ring, no events.
 8. `setFacing` sets a target yaw. Each update turns `yaw.rotation.y` towards it by the shortest angle at up to 18 rad/s; `immediate` snaps.
-9. `attach` parents the item to `bones.carry` with position and rotation at identity and scales the item by `DIMENSIONS.carryScale` (0.65); `detach` resets the item's scale to 1 (never scale `bones.carry` itself). It also detaches the previous item (`removeFromParent`).
+9. `attach` parents the item to `bones.carry` with position and rotation at identity and scales the item by `DIMENSIONS.carryScale` (as built, Milestone 6: 0.85 for containers and cookware, `carryScaleIngredient` 1.2 for ingredients, an absolute value); `detach` resets the item's scale to 1 (never scale `bones.carry` itself). It also detaches the previous item (`removeFromParent`).
 10. `getChefRig` uses a module `WeakMap<Object3D, ChefRig>`. `dispose` hides the tools, detaches any carried item without disposing it, and removes `root` from its parent.
 11. The gallery view `chefs-anim` shows two chefs (tomato and taro) in a grid of 12 poses frozen at `t`: idle, walk, run, dash, carry while walking, chop, cook, wash, spray, throw at 0.15 s, serve at 0.2 s, pickUp at 0.15 s. Presets: `chefs-anim` (t = 0.3) and `chefs-anim-late` (t = 0.9).
 
@@ -1511,6 +1519,7 @@ Readability rules:
       - dynamic `plank` group: three planks along x (0.98 × 0.05 × 0.28, `floorA`), top at y 0;
       - four corner posts (capsules, height 0.35, `floorSide`), and rope rails (tubes of radius 0.012 sagging 0.05, `FOOD.rice.rim`);
       - dynamic `warning`: two lamp spheres (radius 0.04, `materials.unlit`, `PALETTE.gold`) on the posts at the right end, hidden.
+      - **As built, Milestone 6:** a dynamic `barrier`: a red and cream bead chain (6 beads of radius 0.08 at y 0.32, sagging 0.04) across both deck edges, shown while `extension < 0.5` (so a half-open plank is still marked unsafe); the lamps are lit steadily while `extension < 0.5` and blink at 2 Hz (on while `floor(4t)` is even) while `warning` is true. The model budget is 4 draw calls (was 3).
       - `setGangplankState(obj, e, w, t)` sets `plank.position.x = (1 - e) · 0.98` and `plank.position.y = -(1 - e) · 0.06` (the planks slide under the right deck), `plank.rotation.z = w ? 0.04 · sin(30t) : 0`, and shows `warning` while `w` is true and `floor(t · 4)` is even.
 
 **Tests:**
@@ -1712,10 +1721,10 @@ Readability rules:
    - three stall facades behind the back wall (z -2.5) in `wallBody`, each with a lit opening (an unlit `PALETTE.glow` quad) and a striped awning;
    - building silhouettes further back (boxes 2–4 wide and 3–6 tall, in `background` lightened 8%), with 12 lit windows (unlit `PALETTE.glow` quads, `InstancedMesh`);
    - a moon: an unlit disc of radius 1.2 in `PALETTE.cream` at (width × 0.8, 9, -14).
-6. **Props outside the grid:** stools (cylinders), stacked crates, a stall pot (the pot lathe, unlit glow inside). **As built, Milestone 5:** the pot has no steam yet (ruling: the environment sits at its 16 draw-call limit; steam is deferred to the polish milestone).
+6. **Props outside the grid:** stools (cylinders), stacked crates, a stall pot (the pot lathe, unlit glow inside). **As built, Milestone 5:** the pot had no steam (ruling: the environment sat at its 16 draw-call limit); Milestone 6 added the steam column by merging the back poles into the backdrop's draw (item 8).
 7. **Animation:** in an owned `update`, the bulbs twinkle: each instance colour is scaled by `0.8 + 0.2·sin(time·(0.5 + 0.7·h) + 6.28·h)` with `h = prng(i)`. Lanterns sway with `rotation.z = 0.05·sin(time·1.3 + i)`. No per-frame allocation.
-8. Budget: ≤ 60,000 triangles, ≤ 16 draw calls (as built: 23,400 triangles, 16 draw calls).
-9. **As built, Milestone 5, deviations from the text above:** the diagonal light string is gone (commit c9198b7); the apron reaches 8 tiles past the grid (shared `apron-ground.ts`), not 12; a backing board carries the awnings; the six lanterns hang from the two side strands (three each); the back strand is built in two spans; the stall pot has no steam.
+8. Budget: ≤ 60,000 triangles, ≤ 16 draw calls (as built: 23,400 triangles, 16 draw calls). **As built, Milestone 6:** the stall pot has a steam column (`steam.ts`: one `InstancedMesh` of 6 puffs of radius 0.24 rising 1.1 over 3.6 s on the translucent material; off at low quality, held at a still frame under reduced motion, which also holds the twinkle and the lantern sway); the back poles share the backdrop's draw (no mesh of their own); the test pins exactly 16 meshes.
+9. **As built, Milestone 5, deviations from the text above:** the diagonal light string is gone (commit c9198b7); the apron reaches 8 tiles past the grid (shared `apron-ground.ts`), not 12; a backing board carries the awnings; the six lanterns hang from the two side strands (three each); the back strand is built in two spans; the stall pot's steam came in Milestone 6.
 
 **Tests:**
 - `catenary` endpoints equal `a` and `b`, the midpoint is lowered by `sag` (±0.001), and it returns `segments + 1` points.
@@ -1754,7 +1763,7 @@ Readability rules:
    - each texel stores `min(1, distance in tiles from its centre to the nearest solid cell) · 255` (0 inside solid; **as built, Milestone 5:** a texel inside the gangplank cell measures its distance to the other solid cells only, so the plank cell reads as open water, a gap, when the plank is pulled in);
    - checks only the 5 × 5 neighbouring cells (the distance is clamped at 1 tile, so farther cells never matter).
    - The texture is a `DataTexture` (`RedFormat`, `UnsignedByteType`, linear filtering), owned by the water and disposed with it.
-2. `createWater` makes a `Mesh` with a `PlaneGeometry` of 80 × 80 rotated flat at y -0.25, centred on the grid: 160 × 160 segments when `QUALITY_PRESETS[q].waterWaves`, else 1 × 1. It swaps the geometry on a quality change; both geometries live in the kit cache.
+2. `createWater` makes a `Mesh` with a `PlaneGeometry` of 80 × 80 rotated flat at y -0.25, centred on the grid: `QUALITY_PRESETS[q].waterSegments` × the same segments when `waterWaves` (as built, Milestone 6: 80 at medium, 160 at high), else 1 × 1 (low, and under reduced motion): a single quad with the cheap `water-flat:<levelId>` shader (the shore tint, a still foam line, the horizon fade; no waves, caustics or sines). It swaps the geometry on a quality change; both geometries live in the kit cache.
    - The material is a `ShaderMaterial` made via `materials.custom("water:<levelId>")`. It does not receive shadows and has no lights. Uniforms:
      - `uTime` (the kit time object);
      - `uDeep` = `THEMES[...].ground`, `uShallow` = `accentB`, `uFoam` = `PALETTE.white`, `uFogColor` = `background`, all as linear `Color`;
@@ -1845,7 +1854,7 @@ Readability rules:
    - `frySpatter` 10/s sparks (`PALETTE.glow` and `FOOD.egg.yolk`, vy 1.2–2.0, gravity -6, size 0.025–0.04, life 0.35–0.55) plus 2/s small puffs.
    - `grillSmoke` 3/s: light grey puffs (`PALETTE.ash` lightened 30%), vy 0.6, life 1.4.
    - `smoke` 5/s: `PALETTE.smoke` puffs, vy 0.6, size 0.1, grow 3.5, life 1.6–2.2.
-   - `flames` 14/s flames (vy 0.8, size 0.12, life 0.5–0.7, x wobble ±0.06) plus 2/s sparks plus 4/s smoke.
+   - `flames` 14/s flames (vy 0.8, size 0.12, life 0.5–0.7, x wobble ±0.06) plus 2/s sparks plus 4/s smoke. (**As built, Milestone 6:** the flame particle is 0.24–0.26 in size, grows 1.5× mid-life, lives 0.5–0.7 s, and has a pale gold to white hot core inside the orange cone; the smoke above a fire lifts 0.95 so it does not hide the flames, with puffs of size 0.08; the plain `smoke` loop has puffs of 0.1 growing 3.5×. Fire and smoke keep a minimum particle scale whatever the quality.)
    - `extinguisherSpray` 40/s: white puffs along `direction` at 3.5 u/s with drag 3 and a ±18° spread cone, size 0.06, grow 5, life 0.5–0.7.
 5. **Following:** `loop(kind, object)` reads `object.getWorldPosition` plus its meta `anchors.fx` (rotated by the object's world quaternion) each update into a preallocated vector.
 6. **Determinism:** all randomness comes from `createPrng(options.seed ?? 1)`.
@@ -2017,6 +2026,6 @@ Readability rules:
 6. **Public API:** `src/index.ts` exports every value name listed in this plan's `## Public API` (check `typeof` is `function` or `object` for each).
 7. Console: the whole audit runs under `captureConsole()` and asserts zero warnings (for example, three's deprecation messages).
 
-**As built (Milestone 4 and 5):** the audit files are in `packages/game-renderer/src/audit/` (plus `helpers.ts`). The Milestone 5 re-run is complete: no `it.todo` is left, `audit/milestone5.ts` is deleted, all 99 model keys are built, and the busy frame is asserted for every real level with the water counted (calls / triangles, limits 140 / 300,000): starter-kitchen 112 / 141,285; night-market 123 / 181,766; floating-restaurant 122 / 257,274 (51,200 of them water at high); test-kitchen 110 / 108,445. Level static totals: starter-kitchen 6 draw calls / 54,539 triangles (after the contrast pass), night-market 15 / 88,972, floating-restaurant 11 / 117,532 without the water plane, test-kitchen 4 / 21,699. The water plane is marked explicitly (`markWaterPlane` sets a `userData` flag on that one mesh in `createWater`; at most one per level, only `env:floating-restaurant` has one) and is excluded only from the static count and the environment's triangle budget, which gives it a budget of its own (51,200 triangles at high). The audit also moved the lighting colours to `LIGHTING_COLORS` and `SHADOW_COLOR`, its source rules add "no textures or loaders" (the one exception is `shore-field.ts`, a single `DataTexture`), and the floating counter top is `0x8cc4cc` (contrast 1.66 against deck A, 2.08 against deck B, with a floating-specific floor of 1.5 where the project's target is 2).
+**As built (Milestone 4 and 5):** the audit files are in `packages/game-renderer/src/audit/` (plus `helpers.ts`). The Milestone 5 re-run is complete: no `it.todo` is left, `audit/milestone5.ts` is deleted, all 99 model keys are built, and the busy frame is asserted for every real level with the water counted (calls / triangles, limits 140 / 300,000): starter-kitchen 112 / 141,285; night-market 123 / 181,766 (Milestone 6: 124 calls with the steam column, gangplank model 4 calls, carried items and fire larger; the triangle figures here were not re-measured); floating-restaurant 122 / 257,274 (51,200 of them water at high); test-kitchen 110 / 108,445. Level static totals: starter-kitchen 6 draw calls / 54,539 triangles (after the contrast pass), night-market 15 / 88,972, floating-restaurant 11 / 117,532 without the water plane, test-kitchen 4 / 21,699. The water plane is marked explicitly (`markWaterPlane` sets a `userData` flag on that one mesh in `createWater`; at most one per level, only `env:floating-restaurant` has one) and is excluded only from the static count and the environment's triangle budget, which gives it a budget of its own (51,200 triangles at high). The audit also moved the lighting colours to `LIGHTING_COLORS` and `SHADOW_COLOR`, its source rules add "no textures or loaders" (the one exception is `shore-field.ts`, a single `DataTexture`), and the floating counter top is `0x8cc4cc` (contrast 1.66 against deck A, 2.08 against deck B, with a floating-specific floor of 1.5 where the project's target is 2).
 
 **Done when:** `pnpm exec vitest run --project @kc/game-renderer packages/game-renderer/src/audit` passes, the full `pnpm exec vitest run --project @kc/game-renderer` is green and silent, `pnpm typecheck` and `pnpm lint` are clean, and `node packages/game-renderer/gallery/capture.mjs all` exits 0. A final look over all PNGs (consistent palette, proportions and bevels across families; nothing reads as a raw primitive) is recorded in the commit body.

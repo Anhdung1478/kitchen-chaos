@@ -245,7 +245,7 @@ Crates: `b` bread, `k` pork, `u` cucumber, `c` carrot, `f` beef, `h` herbs, `n` 
 #CPCCXCCCCCCCCC#
 ################
 ```
-Three stall rows split by narrow aisles, with two crossing gaps in the middle. Stoves and grills sit on one shared stall row. The stall pot behind the back wall has no steam yet (polish milestone).
+Three stall rows split by narrow aisles, with two crossing gaps in the middle. Stoves and grills sit on one shared stall row. Steam rises from the stall pot behind the back wall (not at Low quality).
 
 ### Level 3 — Floating Restaurant (17 × 10, 5 min)
 Two decks on the water. The **left deck** has the crates and chopping boards. The **right deck** has the stoves, dishes and serving window. Food crosses by pass-through counters, by throwing across the water, or over the gangplank. Menu: **Ramen**, **Curry rice**, **Fresh spring rolls**.
@@ -281,7 +281,7 @@ Six original chef presets, chosen in the lobby and the profile. They differ in b
 | `taro` | Chef Taro | Purple uniform, tall hat with a leaf, glasses. |
 | `peach` | Chef Peach | Orange uniform, headband, rosy cheeks. |
 
-Two players may pick the same chef. Each **slot** also has its own colour (coral, sky, lime, sun), shown on the ground ring and the name tag, so players can always tell each other apart.
+Two players may pick the same chef, but a player who joins a room wearing a look that another member already has is given the first unused look (in the table's order) for that room only; the saved profile is unchanged, and a pick made in the room is always honoured. Each **slot** also has its own colour (coral, sky, lime, sun), shown on the ground ring and the name tag, so players can always tell each other apart.
 
 Chef build: a rounded capsule body with a short torso and a big head, stubby arms and legs, a white apron, a hat on top, and simple eyes and a mouth. A carried item floats in front, held by both hands.
 
@@ -301,6 +301,7 @@ Chef build: a rounded capsule body with a short torso and a big head, stubby arm
   - **Low:** no shadows, no AO, fewer particles.
   - **Medium:** shadows on.
   - **High:** shadows and AO.
+  - Low also draws the Floating Restaurant's water flat. Edge smoothing changes from the next match; everything else applies at once. Looping decorative motion (twinkling lights, sway, water, steam) holds still when the operating system asks for reduced motion.
 
 ## 12. Audio
 

@@ -93,7 +93,7 @@ export interface AudioEngine {
 
   /** Starts the music loop from bar 1. If called before unlock(), music starts as soon as unlock() completes. */
   startMusic(): void;
-  /** Fades the music out over `fadeMs` (default 600) and stops the scheduler. */
+  /** Fades the music out over `fadeMs` (default 600; a non-finite value such as NaN also means the default, Milestone 6) and stops the scheduler. */
   stopMusic(options?: { fadeMs?: number }): void;
   /** "normal" = 108 BPM, "final" = 132 BPM (last 30 s). The change ramps over 2 s. */
   setMusicTempo(mode: "normal" | "final"): void;
@@ -127,7 +127,7 @@ export function attachVisibilityHandling(
   target?: Pick<Document, "addEventListener" | "removeEventListener" | "visibilityState">,
 ): () => void;
 
-/** Dev-only sound board. Plain DOM, no React. Builds buttons inside `root`; returns a cleanup function. */
+/** Dev-only sound board (`audio/sound-board.ts`). Plain DOM, no React. Builds buttons inside `root`; returns a cleanup function. As built (Milestone 6): NOT re-exported from `audio/index.ts`; the dev screen imports it directly from `audio/sound-board`, so no build carries it. */
 export function mountSoundBoard(root: HTMLElement, engine: AudioEngine): () => void;
 ```
 
@@ -155,7 +155,7 @@ None. The engine uses only the browser's Web Audio API. Tests use a small hand-w
 |---|---|---|
 | `GameEvent` exported as a type from `@kc/shared` | Built: `packages/shared/src/protocol/match.ts` exports the `GameEvent` union (and `GameEventSchema`) | `mapEvent` and `playEvent` are typed on it. |
 | `@kc/shared` as a dependency of `@kc/web`, and the web Vitest setup | Built (foundation): `apps/web/vite.config.ts` runs tests in **jsdom** with `setupFiles: ./src/test/setup.ts` (jest-dom matchers, `cleanup` after each test, a `matchMedia` stub) and `restoreMocks: true` | Audio tests run from the repository root with `pnpm exec vitest run --project @kc/web apps/web/src/audio`, and must pass under that jsdom environment and setup: mocks and spies are restored after every test, so create them inside each test or `beforeEach`. |
-| The `/dev/sound` page (dev-only, `import.meta.env.DEV`) that renders an empty `<div>` and calls `mountSoundBoard(div, engine)` in an effect, using the app's one shared engine | Web track (its own files, outside `apps/web/src/audio/**`; this track does not build it) | The sound board lives in `audio/` but needs a page to mount on. |
+| The `/dev/sound` page (dev-only: on the Vite dev server only, `import.meta.env.DEV && import.meta.env.MODE === "development"`, loaded with a dynamic import) that renders an empty `<div>` and calls `mountSoundBoard(div, engine)` in an effect, using the app's one shared engine | Web track (its own files, outside `apps/web/src/audio/**`; this track does not build it) | The sound board lives in `audio/` but needs a page to mount on. |
 | The bridge from game events to sound: first-gesture `unlock()`, the `playEvent` call, footstep, dash, chop-hit, loop start/stop and tempo calls listed above, and volume persistence (Settings screen to `setVolumes`) | Web track (its own files, outside `apps/web/src/audio/**`) | The audio track only provides the engine. |
 | Nothing from server, content, core or renderer. | | |
 
@@ -611,7 +611,7 @@ Second time through the loop (every odd pass, counted from 0) the melody is tran
 **Depends on:** Tasks 1 to 7.
 **Files:**
 - Create `apps/web/src/audio/sound-board.ts`, `apps/web/src/audio/sound-board.test.ts`
-- Edit `apps/web/src/audio/index.ts` to export `mountSoundBoard`
+- ~~Edit `apps/web/src/audio/index.ts` to export `mountSoundBoard`~~ (as built, Milestone 6: not done; the page must not ship in any build and the re-export had no consumer, so the dev screen imports `audio/sound-board` directly)
 
 **Interfaces:**
 - Consumes: `AudioEngine`, `OneShotName`, `LoopName`, `SOUND_LEVELS` (for the list of one-shots), `mapEvent`.

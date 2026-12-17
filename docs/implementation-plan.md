@@ -196,23 +196,39 @@ Plan: `plans/m1-foundation.md`. Pushed to `origin/main` at `41e5647`.
 - The gangplank push-off exists once, in game-core: `settleChefsOffTiles` and `predictEnvStep` are two more public names (43 in all), and the web client's prediction calls `predictEnvStep` with the server tick of each input.
 - Star thresholds of the three levels come from the balance model (`docs/balance.md`, 1 star = 0.6 of the average team score, 2 stars = the average, 3 stars = halfway between the average and the near-perfect score): an estimate, to be retuned by playtest.
 - The Results table gains a Cooked column (Served, Chopped, Cooked, Washed).
-- The Night Market stall pot ships without steam (deferred to the polish milestone). The water plane stays out of the Floating Restaurant's static totals, while the busy-frame budget is asserted for every level with the water counted.
+- The Night Market stall pot shipped without steam in Milestone 5; Milestone 6 added a steam column (off at Low). The water plane stays out of the Floating Restaurant's static totals, while the busy-frame budget is asserted for every level with the water counted.
 - Open items from the Milestone 5 gate playtest, for Milestone 6: the Results table does not show the Thrown stat (the result carries `itemsThrown`); the HUD's "Combo ×N" is the multiplier of the next serve while Results' "Best combo" is the one applied; HUD and name-tag sizes at 640×360; the retracted plank's visibility and the fire's size at 720p; the smoke test wants two debug-hook additions (`env.gangplank` and `scene.blockout`; the hook has `graphics()` today); star thresholds need a human playtest (scripted teams scored 36 / 190 / 0 / 0 against first stars of 105 / 300 / 170 / 335).
 - On the Floating Restaurant a lone cook who tops up a hot pot across plank waits burns the dish: intended difficulty (two chefs, or filling the pot off the heat, manage); lengthen the plank's extended time before changing the global burn time if playtests show otherwise.
 
 ## Milestone 6 — Visual and audio polish
 
-- [ ] **6.1 Models:** the detail level of every model family is built into its renderer task the first time (renderer Tasks 6, 8–17, 21).
-- [ ] **6.2 Animation:** the chef rig (renderer Task 7).
-- [ ] **6.3 Effects:** particles, score pop-ups, countdown text, overlays (renderer Tasks 18–20).
-- [ ] **6.4 Lighting and quality:** lighting rigs and quality presets (renderer Task 4); applying them in the scene (web Task 22).
-- [ ] **6.5 Audio:** the procedural engine, sounds, music and event mapping (audio Tasks 1–8).
-- [ ] **6.6 Settings screen and overlay:** volumes, quality, key rebinding (two keys per action, conflict detection), fullscreen, language; saved to `PlayerSettings`; the overlay doesn't pause the match. Web Tasks 6, 8, 23.
-- [ ] **6.7 How to play** in both languages. Web Tasks 3 and 24.
-- [ ] **6.8 UI polish:** display font, transitions, responsive layout down to 1280 × 720, focus states, the Vietnamese pass. Web Tasks 1, 3, 4, 5, 26.
+- [x] **6.1 Models:** the detail level of every model family is built into its renderer task the first time (renderer Tasks 6, 8–17, 21).
+- [x] **6.2 Animation:** the chef rig (renderer Task 7).
+- [x] **6.3 Effects:** particles, score pop-ups, countdown text, overlays (renderer Tasks 18–20).
+- [x] **6.4 Lighting and quality:** lighting rigs and quality presets (renderer Task 4); applying them in the scene (web Task 22).
+- [x] **6.5 Audio:** the procedural engine, sounds, music and event mapping (audio Tasks 1–8).
+- [x] **6.6 Settings screen and overlay:** volumes, quality, key rebinding (two keys per action, conflict detection), fullscreen, language; saved to `PlayerSettings`; the overlay doesn't pause the match. Web Tasks 6, 8, 23.
+- [x] **6.7 How to play** in both languages. Web Tasks 3 and 24.
+- [x] **6.8 UI polish:** display font, transitions, responsive layout down to 1280 × 720, focus states, the Vietnamese pass. Web Tasks 1, 3, 4, 5, 26.
 - [ ] **6.9** *(gate)* Performance check on this PC with a 4-player match on each level: frame times at Low, Medium and High, fixing anything that keeps Medium under 60 fps; screenshots of every screen and level in a real browser; `pnpm check` green; push.
 
 **Done when:** the game looks and sounds coherent, and every setting works and is saved.
+
+**Decisions during Milestone 6** (the documents were synced to them: `network-protocol.md`, `game-design.md`, `plans/track-web.md` Tasks 22–28, `plans/track-renderer.md`, `plans/track-audio.md`):
+- A joining player whose chef look is already worn in the room gets the first unused look in content order, for that room only; the saved profile is untouched and an explicit `room:setChef` is always honoured, duplicates included.
+- The shared reduced-motion helper follows the operating system's preference (no setting of its own); the renderer kit holds looping decorative motion still while it is on.
+- The `/dev/sound` page exists only on the Vite dev server (`DEV` and mode `development`), is loaded with a dynamic import and is not re-exported from `audio/index.ts`.
+- Quality settings apply live except edge smoothing (next match); at High a NEUTRAL tone-mapping effect follows ambient occlusion; the scene's shaders are precompiled once per level.
+- Carried items clear the counter top (anchor height 0.64; ingredients 1.2, containers and cookware 0.85); at 640×360 the HUD is compact and one toast is shown (the newest error, else the newest); a thrown item's flight may still clip a tile corner (accepted).
+- The prediction's tick keeps advancing when the input ring is full (it counts inputs sent since the last ack).
+
+**Open items after Milestone 6** (not done; 6.9, the gate, is open):
+- A thrown item's flight can clip a tile corner (accepted); the Results table has no Thrown column (the result carries `itemsThrown`).
+- Star thresholds, the Floating Restaurant's burn pressure and the Night Market's aisle jams need a human playtest.
+- Sounds need retuning by ear: the fanfare balance, and the "done" sounds (about 2.3 dB quiet). Cooked rice looks unchanged.
+- Shadow depth programs and materials created late still compile on first use; the input jitter buffer is not built.
+- The repo's `.env` sets `NODE_ENV=development`, so a plain web build is a development-flavoured bundle (fix at deployment, Milestone 8).
+- Vietnamese strings added in Milestones 5 and 6 await the owner's confirmation.
 
 ## Milestone 7 — Progress persistence
 
