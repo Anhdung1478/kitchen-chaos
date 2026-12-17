@@ -271,6 +271,7 @@ export const vi: Messages = {
     failed: "Đơn bị lỡ",
     tips: "Tiền boa",
     bestCombo: "Combo cao nhất",
+    bestComboHint: "Hệ số cao nhất mà một món đã phục vụ nhận được",
     personalBest: "Kỷ lục mới của bạn!",
     saving: "Đang lưu kết quả…",
     saved: "Đã lưu kết quả",

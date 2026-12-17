@@ -268,6 +268,7 @@ export const en = {
     failed: "Orders missed",
     tips: "Tips",
     bestCombo: "Best combo",
+    bestComboHint: "Highest multiplier a served dish earned",
     personalBest: "New personal best!",
     saving: "Saving your result…",
     saved: "Result saved",

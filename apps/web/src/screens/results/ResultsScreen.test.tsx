@@ -119,6 +119,19 @@ describe("ResultsScreen", () => {
     expect(mocks.backToLobby).toHaveBeenCalledTimes(1);
   });
 
+  it("keeps the 'Best combo' header and says what it is in a title, in both languages", () => {
+    setRoom(ME);
+    useMatchHud.getState().set({ result: result(2) });
+    render(<ResultsScreen />);
+    const header = screen.getByText("Best combo");
+    expect(header).toHaveAttribute("title", "Highest multiplier a served dish earned");
+    expect(header.nextElementSibling).toHaveTextContent("x3");
+    act(() => useLanguage.getState().setLang("vi"));
+    const viHeader = screen.getByText("Combo cao nhất");
+    expect(viHeader).toHaveAttribute("title", "Hệ số cao nhất mà một món đã phục vụ nhận được");
+    act(() => useLanguage.getState().setLang("en"));
+  });
+
   it("heads the team table's Cooked column with the Vietnamese 'Đã nấu'", () => {
     useLanguage.getState().setLang("vi");
     setRoom(ME);

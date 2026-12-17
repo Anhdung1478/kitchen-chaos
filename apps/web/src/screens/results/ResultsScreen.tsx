@@ -214,7 +214,7 @@ export function ResultsScreen() {
               <dd>{result.tipsTotal}</dd>
             </div>
             <div>
-              <dt>{t("results.bestCombo")}</dt>
+              <dt title={t("results.bestComboHint")}>{t("results.bestCombo")}</dt>
               <dd>{`x${result.bestCombo}`}</dd>
             </div>
           </dl>
