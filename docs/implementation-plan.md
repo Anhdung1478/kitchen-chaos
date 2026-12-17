@@ -228,6 +228,7 @@ Plan: `plans/m1-foundation.md`. Pushed to `origin/main` at `41e5647`.
 **Open items after Milestone 6** (not done; 6.9, the gate, is open):
 - A thrown item's flight can clip a tile corner (accepted); the Results table has no Thrown column (the result carries `itemsThrown`).
 - Safari and Macs (owner decision, 2026-12-17): out of scope for now and to be added later, when needed (nobody in the group plays on a Mac); the timer fallback that draws order-card icons without `requestIdleCallback` (commit 9799181) landed before the decision and is left in the code, unused and untested in a real Safari; no further Safari or Mac work is planned.
+- The first time High is switched on in a page mid-match, the hand-over to post-processing costs one frame gap of about 130–180 ms (GPU-side buffer set-up; measured on the development PC; accepted).
 - Switching to Medium mid-match still costs one task of about 120–135 ms (the first frame with shadows on; accepted).
 - Star thresholds, the Floating Restaurant's burn pressure and the Night Market's aisle jams need a human playtest.
 - Sounds need retuning by ear: the fanfare balance, and the "done" sounds (about 2.3 dB quiet). Cooked rice looks unchanged.
