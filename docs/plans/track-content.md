@@ -372,12 +372,12 @@ Grid (copy exactly; this is `game-design.md` §9 level 1):
 ```
 ##############
 #CbkuCOOCreoC#
-#C1........2C#
-#c..........U#
+#C..........C#
+#c.1......2.U#
 #B...CCCC...F#
 #B...CCCC...G#
-#C..........G#
-#T3........4C#
+#C.3......4.G#
+#T..........C#
 #CPCKCDCXCCCC#
 ##############
 ```
@@ -497,9 +497,9 @@ Grid (copy exactly; `game-design.md` §9 level 2):
 #C.BBGG..UUMM.C#
 #p............l#
 #s.CCCC..CCCC.C#
-#C............C#
+#C.3........4.C#
 #K.CC..CC..BB.T#
-#D3..........4W#
+#D............W#
 #CPCCXCCCCCCCCC#
 ################
 ```
@@ -810,6 +810,7 @@ For each recipe and component: the ingredient exists (`getIngredient`), `pathsTo
 - *grid shape:* `parseGrid` does not throw (this covers rectangular rows, only known symbols, and every lowercase letter having a `crates` entry); the border (first and last row, first and last column) contains only `#` or `~`; every key of `crates` appears in the base grid (no dead legend entries); every ingredient in `crates` exists.
 - *spawns:* `spawns` has all four entries non-null (each of `1`-`4` appears exactly once, since `parseGrid` throws on a repeat), and each spawn tile is walkable floor (`isWalkable(ch, false)` is true for the character `1`-`4`; trivially true, but also assert that `applyOverrides` never turns a spawn tile into anything else: the override targets are never spawn tiles).
 - *reachability:* with `=` treated as water (`gangplankWalkable = false`), `flood(g, spawnsOnly, false)` contains every tile of `walkableTiles(g, false)`. Also assert the number of unreachable tiles is 0 and print the first few coordinates in the failure message.
+- *spawn access:* no spawn tile is the only access tile of a station other than a plain counter; every such station stays reachable from each spawn with the other spawns occupied (`levels/spawnAccess.test.ts`; `test-kitchen` is exempt, the end-to-end tests walk from its spawns).
 - *gangplank mechanic:* the grid contains `=` iff `level.environment` has an entry with `id: "gangplank"` (both directions); at most one entry per mechanic id (also in the schema).
 - *Floating Restaurant decks:* for `floating-restaurant` at every player count, flood from `spawns[0]` with the gangplank retracted does NOT contain `spawns[1]` (the first two spawns, in player order, are on different decks), contains `spawns[2]`, and the flood from `spawns[1]` contains `spawns[3]`; with the gangplank extended (`true`) the flood from `spawns[0]` DOES contain `spawns[1]`. Also its gangplank definition equals `{ id: "gangplank", extendedSeconds: 10, retractedSeconds: 8, startsExtended: true }`. Every other level has no `=` and no `environment`.
 - *required stations (contracts §2.6):* after overrides, at every player count: at least one `sink`, `dirty-return`, `serving-window`, `trash`; a `plate-stack` if any menu recipe uses a plate, a `bowl-stack` if any uses a bowl; and conversely no stack the menu does not need (Starter Kitchen has no `W`, which is intended). `profile.plateCount > 0` iff a menu recipe uses a plate, `profile.bowlCount > 0` iff a menu recipe uses a bowl (so 0 otherwise).

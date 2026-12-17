@@ -8,9 +8,9 @@ const GRID = [
   "#C.BBGG..UUMM.C#",
   "#p............l#",
   "#s.CCCC..CCCC.C#",
-  "#C............C#",
+  "#C.3........4.C#",
   "#K.CC..CC..BB.T#",
-  "#D3..........4W#",
+  "#D............W#",
   "#CPCCXCCCCCCCCC#",
   "################",
 ];
@@ -143,8 +143,8 @@ describe("NIGHT_MARKET", () => {
   it("has the spawn tiles, all on floor", () => {
     expect(find("1")).toEqual({ x: 1, y: 2 });
     expect(find("2")).toEqual({ x: 14, y: 2 });
-    expect(find("3")).toEqual({ x: 2, y: 8 });
-    expect(find("4")).toEqual({ x: 13, y: 8 });
+    expect(find("3")).toEqual({ x: 3, y: 6 });
+    expect(find("4")).toEqual({ x: 12, y: 6 });
     // Each spawn digit stands on walkable ground: its row neighbours include a floor tile.
     for (const s of ["1", "2", "3", "4"]) {
       const p = find(s);

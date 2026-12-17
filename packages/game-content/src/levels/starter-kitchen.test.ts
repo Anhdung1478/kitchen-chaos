@@ -4,12 +4,12 @@ import { STARTER_KITCHEN } from "./starter-kitchen";
 const GRID = [
   "##############",
   "#CbkuCOOCreoC#",
-  "#C1........2C#",
-  "#c..........U#",
+  "#C..........C#",
+  "#c.1......2.U#",
   "#B...CCCC...F#",
   "#B...CCCC...G#",
-  "#C..........G#",
-  "#T3........4C#",
+  "#C.3......4.G#",
+  "#T..........C#",
   "#CPCKCDCXCCCC#",
   "##############",
 ];
@@ -119,10 +119,10 @@ describe("STARTER_KITCHEN", () => {
       expect(STARTER_KITCHEN.grid.join("").split(symbol).length - 1, symbol).toBe(n);
     }
     expect(count("O")).toBe(2);
-    expect(find("1")).toEqual({ x: 2, y: 2 });
-    expect(find("2")).toEqual({ x: 11, y: 2 });
-    expect(find("3")).toEqual({ x: 2, y: 7 });
-    expect(find("4")).toEqual({ x: 11, y: 7 });
+    expect(find("1")).toEqual({ x: 3, y: 3 });
+    expect(find("2")).toEqual({ x: 10, y: 3 });
+    expect(find("3")).toEqual({ x: 3, y: 6 });
+    expect(find("4")).toEqual({ x: 10, y: 6 });
   });
 
   it("is frozen", () => {

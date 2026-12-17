@@ -171,8 +171,8 @@ describe("Predictor.step", () => {
     const initial = spawnBody(world);
     const p = new Predictor({ world, initial, firstSeq: 1, snapshotTick: 0 });
     initial.x = 7;
-    expect(p.current.x).toBe(2.5);
-    expect(p.previous.x).toBe(2.5);
+    expect(p.current.x).toBe(3.5);
+    expect(p.previous.x).toBe(3.5);
   });
 
   it("rejoin: firstSeq 413 (keyframe ack 412) numbers 413, then 414", () => {
@@ -197,7 +197,7 @@ describe("Predictor.step", () => {
     for (const ack of [0, 20, 43]) {
       let r: Reconciliation | undefined;
       expect(() => {
-        r = p.reconcile({ slot: 0, x: 250, y: 250, facing: 64, flags: 0 }, ack, 0, 0);
+        r = p.reconcile({ slot: 0, x: 350, y: 350, facing: 64, flags: 0 }, ack, 0, 0);
       }).not.toThrow();
       expect(r).toEqual({ kind: "waiting", error: 0, replayed: 0 });
       expect(p.current).toEqual(current);
@@ -206,7 +206,7 @@ describe("Predictor.step", () => {
       expect(p.pendingCount()).toBe(256);
     }
     // Ack 44 reaches the kept window: the snapshot plus seq 45…300.
-    const r = p.reconcile({ slot: 0, x: 250, y: 250, facing: 64, flags: 0 }, 44, 0, 0);
+    const r = p.reconcile({ slot: 0, x: 350, y: 350, facing: 64, flags: 0 }, 44, 0, 0);
     expect(r.replayed).toBe(256);
     const expected = { ...initial };
     for (const m of sent.slice(44)) stepBody(expected, m, world);
@@ -477,21 +477,21 @@ describe("Predictor.reconcile", () => {
     const p = new Predictor({ world, initial: spawnBody(world), firstSeq: 1, snapshotTick: 0 });
     p.step(STOP);
     expect(p.nextSeq()).toBe(2);
-    const r = p.reconcile({ slot: 0, x: 450, y: 250, facing: 64, flags: 0 }, 9, 0, 0);
+    const r = p.reconcile({ slot: 0, x: 550, y: 350, facing: 64, flags: 0 }, 9, 0, 0);
     expect(r.kind).toBe("snapped");
     expect(r.replayed).toBe(0);
     expect(p.pendingCount()).toBe(0);
     expect(p.lastAck).toBe(1);
-    expect(p.current.x).toBe(4.5);
+    expect(p.current.x).toBe(5.5);
     // The next real acks (2, then 3) are reconciled, not stale.
     p.step(STOP);
     p.step(STOP);
-    expect(p.reconcile({ slot: 0, x: 450, y: 250, facing: 64, flags: 0 }, 2, 0, 0).kind).toBe(
+    expect(p.reconcile({ slot: 0, x: 550, y: 350, facing: 64, flags: 0 }, 2, 0, 0).kind).toBe(
       "none",
     );
     expect(p.lastAck).toBe(2);
     expect(p.pendingCount()).toBe(1);
-    expect(p.reconcile({ slot: 0, x: 450, y: 250, facing: 64, flags: 0 }, 3, 0, 0).kind).toBe(
+    expect(p.reconcile({ slot: 0, x: 550, y: 350, facing: 64, flags: 0 }, 3, 0, 0).kind).toBe(
       "none",
     );
     expect(p.lastAck).toBe(3);
@@ -607,7 +607,7 @@ describe("Predictor.renderPose", () => {
     const p = new Predictor({ world, initial: spawnBody(world), firstSeq: 1, snapshotTick: 0 });
     const out = pose();
     p.renderPose(1, 0, out);
-    expect(out).toEqual({ x: 2.5, y: 2.5, facing: Math.PI / 2 });
+    expect(out).toEqual({ x: 3.5, y: 3.5, facing: Math.PI / 2 });
   });
 });
 

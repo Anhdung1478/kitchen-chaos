@@ -248,9 +248,13 @@ describe("the real levels unchanged (real menu and weights), one cook, the other
 
 describe("the real levels unchanged, with 3 and 4 chefs present (the others idle and step aside)", () => {
   // Floating Restaurant: one idle chef stands on the west landing of the gangplank, the cook's only
-  // way between the decks. On the other two levels spawn 3 is the only access tile of the plate stack.
+  // way between the decks. No spawn tile is the only access of a station any more (spawnAccess.test.ts
+  // in game-content), so on the other two levels one idle chef walks to the one tile the plate stack
+  // (and the trash or the dirty return) is used from: a pocket tile the cook has to wait for.
   const POSTS: Record<string, Partial<Record<Slot, TilePos>>> = {
     "floating-restaurant": { 2: { x: 7, y: 5 } },
+    "starter-kitchen": { 2: { x: 2, y: 7 } },
+    "night-market": { 1: { x: 2, y: 8 } },
   };
   const CASES: readonly { levelId: string; players: 3 | 4; seed: number }[] = LEVELS.flatMap((l) =>
     ([3, 4] as const).map((players) => ({ levelId: l.id, players, seed: 1 })),
