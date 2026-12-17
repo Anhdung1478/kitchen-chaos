@@ -130,6 +130,22 @@ describe("createRealtime hooks", () => {
     await vi.waitFor(() => expect(socket.connected).toBe(false));
   });
 
+  it("profileUpdated gives the live socket the new chef and name, and ignores an unknown user", async () => {
+    const { realtime, connect } = await startRealtime({
+      connected: () => undefined,
+      disconnected: () => undefined,
+    });
+    expect(() =>
+      realtime.profileUpdated("nobody", { chefId: "mango", displayName: "X" }),
+    ).not.toThrow();
+    await connect();
+    await vi.waitFor(() => expect(realtime.connections.size()).toBe(1));
+    const live = realtime.connections.bySession("s1");
+    if (live === undefined) throw new Error("not registered");
+    realtime.profileUpdated(live.data.user.userId, { chefId: "mango", displayName: "New Name" });
+    expect(live.data.user).toMatchObject({ chefId: "mango", displayName: "New Name" });
+  });
+
   it("a socket of a session logged out just before it connected is ended and never reaches the hooks", async () => {
     const connected = vi.fn<ConnectionHooks["connected"]>();
     const { realtime, connect } = await startRealtime({ connected, disconnected: () => undefined });

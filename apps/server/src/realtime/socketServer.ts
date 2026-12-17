@@ -43,6 +43,11 @@ export interface Realtime {
    */
   disconnectSession(sessionId: string): void;
   /**
+   * After `PATCH /api/profile`: the user's live socket takes the new chef and display name, which
+   * the next room it creates or joins uses. A room the user is already in is not changed.
+   */
+  profileUpdated(userId: string, profile: { chefId: string; displayName: string }): void;
+  /**
    * Waits until every finished match is saved (retries keep their schedule), at most `timeoutMs`
    * on the injected clock. Call before close() on shutdown.
    */
@@ -302,6 +307,12 @@ export function createRealtime(
     matches,
     saver,
     drainSaves: (timeoutMs) => saver.drain(timeoutMs),
+    profileUpdated(userId, profile) {
+      const socket = connections.current(userId);
+      if (socket === undefined) return;
+      socket.data.user.chefId = profile.chefId;
+      socket.data.user.displayName = profile.displayName;
+    },
     disconnectSession(sessionId) {
       try {
         revoked.add(sessionId);

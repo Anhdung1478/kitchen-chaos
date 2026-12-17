@@ -1,3 +1,4 @@
+import type { ProfileDto } from "@kc/shared";
 import express, { type Express } from "express";
 import helmet from "helmet";
 import { noStore } from "./auth/cookies";
@@ -16,6 +17,11 @@ export interface AppOptions {
    * a throw or a rejected promise is logged and the logout still succeeds.
    */
   disconnectSession?: (sessionId: string) => void;
+  /**
+   * Tells the user's live socket (if any) the profile a PATCH just stored, so the next room it
+   * creates or joins uses the new chef and display name. Synchronous; a throw is ignored.
+   */
+  profileUpdated?: (userId: string, profile: ProfileDto) => void;
 }
 
 /** Builds the Express application: security headers, origin check, JSON parsing, API routes, errors. */
@@ -54,6 +60,7 @@ export function createApp(deps: ServerDeps, services: Services, options: AppOpti
       profiles: services.profiles,
       history: services.history,
       requireAuth: createRequireAuth({ sessions: services.sessions, config: deps.config }),
+      profileUpdated: options.profileUpdated,
     }),
   );
 

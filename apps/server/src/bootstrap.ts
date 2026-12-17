@@ -46,6 +46,7 @@ export async function startServer(
   const holder: { realtime?: Realtime } = {};
   const app = createApp(deps, services, {
     disconnectSession: (sessionId) => holder.realtime?.disconnectSession(sessionId),
+    profileUpdated: (userId, profile) => holder.realtime?.profileUpdated(userId, profile),
   });
   const httpServer = createServer(app);
   // No `cors` option: no cross-origin allowance; the handshake applies the same-origin rule.

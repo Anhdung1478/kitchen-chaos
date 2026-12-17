@@ -3,6 +3,7 @@ import {
   UpdateProfileRequestSchema,
   UpdateSettingsRequestSchema,
   type MatchHistoryResponse,
+  type ProfileDto,
   type ProfileResponse,
   type SettingsResponse,
   type UpdateProfileResponse,
@@ -18,8 +19,10 @@ export function createProfileRouter(deps: {
   profiles: ProfileService;
   history: HistoryService;
   requireAuth: RequestHandler;
+  /** Told after a successful PATCH so a live socket can use the new values; a throw is ignored. */
+  profileUpdated?: (userId: string, profile: ProfileDto) => void;
 }): Router {
-  const { profiles, history, requireAuth } = deps;
+  const { profiles, history, requireAuth, profileUpdated } = deps;
   const router = Router();
 
   router.get("/profile", requireAuth, async (_req, res) => {
@@ -29,7 +32,13 @@ export function createProfileRouter(deps: {
 
   router.patch("/profile", requireAuth, async (req, res) => {
     const patch = parseOrThrow(UpdateProfileRequestSchema, req.body);
-    const profile = await profiles.updateProfile(getSessionUser(res).userId, patch);
+    const { userId } = getSessionUser(res);
+    const profile = await profiles.updateProfile(userId, patch);
+    try {
+      profileUpdated?.(userId, profile);
+    } catch {
+      // the stored profile is saved; a live socket that missed it catches up on its next connect
+    }
     const body: UpdateProfileResponse = { profile };
     res.json(body);
   });
