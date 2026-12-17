@@ -14,15 +14,16 @@
 //   anything else  -> 404; a request with an Origin header or another Host -> 403, so a web page on
 //                     this machine cannot restart the server.
 //
-// Its events (server started, exited by itself, restarted, a failed kill) are appended to the file
-// KC_E2E_SUPERVISOR_LOG (test-results/e2e-supervisor.log): Playwright does not show a web
-// server's output, and the game server's own log would flood the run's.
+// Its events (server started, exited by itself, restarted, a failed kill) go to the file
+// KC_E2E_SUPERVISOR_LOG (test-results/e2e-supervisor.log, emptied when the supervisor starts):
+// Playwright does not show a web server's output, and the game server's own log would flood the
+// run's.
 //
 // When Playwright ends the run it kills this process tree (taskkill /T /F on Windows), which takes
 // the game server with it; a SIGINT or SIGTERM here also kills the game server's tree first.
 
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
-import { appendFileSync, mkdirSync } from "node:fs";
+import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { createRequire } from "node:module";
 import { connect } from "node:net";
@@ -58,7 +59,11 @@ let running: Promise<Restarted> | null = null;
 /** Processes this script is stopping: their exit is not "on its own". */
 const stopping = new WeakSet<ChildProcess>();
 
-if (LOG_FILE !== undefined) mkdirSync(dirname(LOG_FILE), { recursive: true });
+// One run's events: the file starts empty each time the supervisor starts.
+if (LOG_FILE !== undefined) {
+  mkdirSync(dirname(LOG_FILE), { recursive: true });
+  writeFileSync(LOG_FILE, "");
+}
 
 function log(message: string): void {
   const line = `${new Date().toISOString()} [supervisor ${process.pid}] ${message}\n`;

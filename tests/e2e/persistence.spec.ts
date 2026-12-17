@@ -22,7 +22,7 @@ import { createRoom, startMatch, submitJoin, waitForPhase } from "./support/room
 
 const LEVEL = "test-kitchen";
 
-/** The menu's join error for the server's `room_not_found` (apps/web/src/i18n/en.ts). */
+/** The menu's join error for `room_not_found`: catalogue key `error.room_not_found` (apps/web/src/i18n/en.ts). */
 const ROOM_NOT_FOUND = "There's no room with that code.";
 
 /**
