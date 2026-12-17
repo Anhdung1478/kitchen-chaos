@@ -31,4 +31,14 @@ export const LIMITS = {
   maxBacklogTicks: 60,
   saveRetryDelaysMs: [1000, 2000, 4000, 8000, 16000],
   serializableAttempts: 3,
+  // Largest score and counters a saved match may carry. The hardest 3-star threshold is 935 and a
+  // 300 s match serves about 100 orders (a few thousand points at most), so these leave two orders
+  // of magnitude of headroom and stay far below the database's int4 limit (2147483647).
+  maxMatchScore: 1000000,
+  maxMatchCounter: 100000,
+  // The save transaction: how long it may wait for a connection, and how long it may run. Prisma's
+  // defaults are 2 s and 5 s. A stuck attempt can take maxWait + timeout (25 s), under the 31 s
+  // retry schedule's horizon; the shutdown drain is bounded by its own timeout and does not wait for it.
+  saveTransactionMaxWaitMs: 10000,
+  saveTransactionTimeoutMs: 15000,
 } as const;

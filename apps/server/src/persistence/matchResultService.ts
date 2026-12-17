@@ -27,7 +27,19 @@ class MatchAlreadySaved extends Error {
   }
 }
 
-const SERIALIZABLE = { isolationLevel: Prisma.TransactionIsolationLevel.Serializable };
+const TRANSACTION_OPTIONS = {
+  isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
+  maxWait: LIMITS.saveTransactionMaxWaitMs,
+  timeout: LIMITS.saveTransactionTimeoutMs,
+};
+
+/** The largest value of a PostgreSQL `integer` column. */
+export const INT4_MAX = 2147483647;
+
+/** `current + add`, never above int4: a profile total saturates instead of failing the whole save. */
+export function addClamped(current: number, add: number): number {
+  return Math.min(INT4_MAX, current + add);
+}
 
 /**
  * Saves a finished match (database-schema.md §5): the Match, its participants, each player's
@@ -59,7 +71,7 @@ export class MatchResultService {
       try {
         const personalBests = await this.prisma.$transaction(
           (tx) => writeResult(tx, valid, startedAt, endedAt),
-          SERIALIZABLE,
+          TRANSACTION_OPTIONS,
         );
         this.logger.info("match result saved", log(attempt, "saved"));
         return { status: "saved", personalBests };
@@ -111,6 +123,17 @@ function validate(result: MatchResult, startedAt: Date, endedAt: Date): MatchRes
   }
   if (players.length !== valid.playerCount) {
     throw new InvalidMatchResultError("playerCount differs from the number of players");
+  }
+  const counters = [
+    ["score", valid.score],
+    ["ordersCompleted", valid.ordersCompleted],
+    ["ordersFailed", valid.ordersFailed],
+    ["tipsTotal", valid.tipsTotal],
+    ...players.flatMap((p) => Object.entries(p.stats)),
+  ] as const;
+  for (const [name, value] of counters) {
+    const max = name === "score" ? LIMITS.maxMatchScore : LIMITS.maxMatchCounter;
+    if (value > max) throw new InvalidMatchResultError(`${name} is above ${max}`);
   }
   if (Number.isNaN(startedAt.getTime()) || Number.isNaN(endedAt.getTime())) {
     throw new InvalidMatchResultError("startedAt or endedAt is not a valid time");
@@ -188,17 +211,26 @@ async function writeResult(
     });
     const profile = await tx.playerProfile.findUnique({
       where: { userId },
-      select: { bestScore: true },
+      select: {
+        bestScore: true,
+        matchesPlayed: true,
+        ordersCompleted: true,
+        ordersFailed: true,
+        totalScore: true,
+        totalStars: true,
+      },
     });
+    // Read and written inside this Serializable transaction, so the sums cannot race; they saturate
+    // at int4 (see addClamped) rather than make the save fail for ever.
     await tx.playerProfile.update({
       where: { userId },
       data: {
-        matchesPlayed: { increment: 1 },
-        ordersCompleted: { increment: result.ordersCompleted },
-        ordersFailed: { increment: result.ordersFailed },
-        totalScore: { increment: score },
+        matchesPlayed: addClamped(profile?.matchesPlayed ?? 0, 1),
+        ordersCompleted: addClamped(profile?.ordersCompleted ?? 0, result.ordersCompleted),
+        ordersFailed: addClamped(profile?.ordersFailed ?? 0, result.ordersFailed),
+        totalScore: addClamped(profile?.totalScore ?? 0, score),
         bestScore: Math.max(profile?.bestScore ?? 0, score),
-        totalStars: { increment: starDiff },
+        totalStars: addClamped(profile?.totalStars ?? 0, starDiff),
       },
     });
   }
