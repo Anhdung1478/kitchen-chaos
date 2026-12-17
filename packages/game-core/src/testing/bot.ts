@@ -5,108 +5,15 @@ import type { ContainerKind, CookwareId, RecipeComponent } from "@kc/game-conten
 import type { GameEvent } from "@kc/shared";
 import { content, ticks, transitionFor, tuning } from "../content";
 import { contentsOf, heldItem, stationItem, type Item } from "../items";
-import type { StationInstance, TilePos } from "../level";
+import type { StationInstance } from "../level";
 import type { MatchState, Slot } from "../match";
-import { accessTile, type Driver } from "./driver";
+import type { Driver } from "./driver";
+import { cheapest, createDistances, placeable, routeOf } from "./kitchenMap";
 
-/** Neighbour order, as in the driver: +x, +y, −x, −y. */
-const STEPS: readonly (readonly [number, number])[] = [
-  [1, 0],
-  [0, 1],
-  [-1, 0],
-  [0, -1],
-];
 /** Every wait for cooking, chopping or washing allows the content's time plus this many ticks. */
 const WAIT_MARGIN = 600;
 /** Upper bound for one walk to a station, a gangplank wait included. */
 const WALK_TICKS = 2400;
-
-// ---- the static map ----------------------------------------------------------------------------
-
-/** Floor or a dynamic tile (counted walkable whatever its phase), and no station: the map for planning. */
-function plannable(state: MatchState, x: number, y: number): boolean {
-  const { level } = state;
-  if (x < 0 || y < 0 || x >= level.width || y >= level.height) return false;
-  const i = y * level.width + x;
-  if (level.stationIdAt[i] !== 0) return false;
-  const tile = level.tiles[i];
-  return tile === "floor" || tile === "gangplank";
-}
-
-function isDynamic(state: MatchState, x: number, y: number): boolean {
-  return state.level.dynamicTiles.some((d) => d.pos.x === x && d.pos.y === y);
-}
-
-function stationById(state: MatchState, id: number): StationInstance {
-  const s = state.level.stations[id - 1];
-  if (s?.id !== id) throw new Error(`bot: no station ${id}`);
-  return s;
-}
-
-/** The plannable 4-neighbours of a station that are not dynamic tiles. */
-function accessTiles(state: MatchState, s: StationInstance): TilePos[] {
-  return STEPS.map(([dx, dy]) => ({ x: s.x + dx, y: s.y + dy })).filter(
-    (t) => plannable(state, t.x, t.y) && !isDynamic(state, t.x, t.y),
-  );
-}
-
-/** A station the bot may place on: it has a static walkable side and no dynamic tile next to it. */
-function placeable(state: MatchState, s: StationInstance): boolean {
-  const nextToDynamic = STEPS.some(([dx, dy]) => isDynamic(state, s.x + dx, s.y + dy));
-  return !nextToDynamic && accessTiles(state, s).length > 0;
-}
-
-/** Path lengths between stations on the planning map (BFS from every access tile of the source). */
-function createDistances(state: MatchState): (a: number, b: number) => number {
-  const cache = new Map<number, number[]>();
-  const fromStation = (id: number): number[] => {
-    const hit = cache.get(id);
-    if (hit !== undefined) return hit;
-    const { width, height } = state.level;
-    const dist = new Array<number>(width * height).fill(Infinity);
-    const queue = accessTiles(state, stationById(state, id));
-    for (const t of queue) dist[t.y * width + t.x] = 0;
-    for (let head = 0; head < queue.length; head++) {
-      const cur = queue[head];
-      if (cur === undefined) break;
-      const base = dist[cur.y * width + cur.x] ?? Infinity;
-      for (const [dx, dy] of STEPS) {
-        const x = cur.x + dx;
-        const y = cur.y + dy;
-        if (!plannable(state, x, y) || dist[y * width + x] !== Infinity) continue;
-        dist[y * width + x] = base + 1;
-        queue.push({ x, y });
-      }
-    }
-    cache.set(id, dist);
-    return dist;
-  };
-  return (a, b) => {
-    const dist = fromStation(a);
-    const w = state.level.width;
-    return Math.min(
-      Infinity,
-      ...accessTiles(state, stationById(state, b)).map((t) => dist[t.y * w + t.x] ?? Infinity),
-    );
-  };
-}
-
-/** The candidate with the lowest cost (ties: lower station id); null if none is finite. */
-function cheapest(
-  candidates: readonly StationInstance[],
-  cost: (s: StationInstance) => number,
-): StationInstance | null {
-  let best: StationInstance | null = null;
-  let bestCost = Infinity;
-  for (const s of candidates) {
-    const c = cost(s);
-    if (c < bestCost || (c === bestCost && best !== null && s.id < best.id)) {
-      best = s;
-      bestCost = c;
-    }
-  }
-  return best;
-}
 
 // ---- the plan ----------------------------------------------------------------------------------
 
@@ -139,26 +46,6 @@ interface Plan {
 
 function fail(recipeId: string, what: string, state: MatchState): never {
   throw new Error(`cookAndServe(${recipeId}) on ${state.level.def.id}: ${what}`);
-}
-
-/** Chop first? and the cooking seconds, from the ingredient's transitions. */
-function routeOf(recipeId: string, c: RecipeComponent, state: MatchState) {
-  const def = content().ingredient(c.ingredient);
-  const chopT = transitionFor(def, "raw", "chop");
-  if (c.state === "raw") return { chop: false, cookSeconds: 0 };
-  if (c.state === "chopped") {
-    if (chopT === undefined) fail(recipeId, `${c.ingredient} cannot be chopped`, state);
-    return { chop: true, cookSeconds: 0 };
-  }
-  const method = c.method;
-  if (method === undefined) fail(recipeId, `cooked ${c.ingredient} has no method`, state);
-  const direct = transitionFor(def, "raw", method);
-  if (direct !== undefined) return { chop: false, cookSeconds: direct.seconds };
-  const afterChop = transitionFor(def, "chopped", method);
-  if (afterChop !== undefined && chopT !== undefined) {
-    return { chop: true, cookSeconds: afterChop.seconds };
-  }
-  return fail(recipeId, `no route to ${method} ${c.ingredient}`, state);
 }
 
 function planRecipe(state: MatchState, recipeId: string): Plan {
@@ -269,7 +156,7 @@ function lastEvents(d: Driver, from: number): GameEvent[] {
 export function useStation(d: Driver, slot: Slot, stationId: number, step: string): void {
   const before = d.events.length;
   try {
-    d.until((s) => accessTile(s, slot, stationId) !== null, maxPathWait(d.state));
+    d.until(() => d.accessTileFor(slot, stationId) !== null, maxPathWait(d.state));
     d.walkToStation(slot, stationId, WALK_TICKS);
   } catch (e) {
     throw new Error(`${step}: ${e instanceof Error ? e.message : String(e)}`, { cause: e });

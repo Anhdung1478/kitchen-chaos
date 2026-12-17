@@ -2,18 +2,21 @@
 // real @kc/game-content data (no fixture content is installed in this file): Milestone 5 items 5.1 and
 // 5.2. A scripted chef (testing/bot.ts) fetches from crates, chops on boards, grills, boils, fries and
 // steams in the right cookware, assembles on the right container and serves at the window while the
-// matching order is open; the dirty container then comes back and is washed. The driver checks every
-// invariant after every tick.
+// matching order is open; the dirty container then comes back and is washed. Other chefs are either
+// removed, present and idle (testing/idlers.ts), or a second scripted role (testing/coop.ts). The
+// driver checks every invariant after every tick.
 import { listLevels, listRecipes, type LevelDef } from "@kc/game-content";
 import type { GameEvent } from "@kc/shared";
 import { describe, expect, it } from "vitest";
-import { content } from "../content";
+import { content, tuning } from "../content";
 import { heldItem, stationItem } from "../items";
-import { isWalkableTile, stationAt } from "../level";
+import { isWalkableTile, stationAt, type TilePos } from "../level";
 import { cookAndServe, useStation, washReturned } from "../testing/bot";
+import { cook, passCounters, runRoles, supplier } from "../testing/coop";
 import { stateDigest } from "../testing/digest";
 import { createDriver, type Driver } from "../testing/driver";
 import { withMenu } from "../testing/fixtures";
+import { idlers } from "../testing/idlers";
 import { newMatch } from "../testing/match";
 import { startPlaying } from "../testing/run";
 import { removePlayer } from "./players";
@@ -22,40 +25,81 @@ import type { MatchState, Slot } from "./types";
 const LEVELS = listLevels();
 const ALL_SLOTS: readonly Slot[] = [0, 1, 2, 3];
 
+/** What the score rules need from the end of a tick. */
+interface TickRecord {
+  score: number;
+  combo: number;
+  orders: { id: number; expiresAtTick: number; durationTicks: number }[];
+}
+
 interface Run {
   d: Driver;
-  /** Times slot 0's chef went from one side of a dynamic tile's column to the other. */
-  crossings: () => number;
+  /** Times the chef of `slot` went from one side of the dynamic tiles' column to the other. */
+  crossings: (slot: Slot) => number;
+  /** Ticks the chef of `slot` ended on a dynamic tile. */
+  onPlank: (slot: Slot) => number;
   /** Clean containers per stack station at the start of play. */
   cleanAtStart: Map<number, number>;
   /** The recipe of every order seen so far, by order id. */
   orders: () => Map<number, string>;
+  /** Score, combo and open orders at the end of each tick, by tick. */
+  records: Map<number, TickRecord>;
 }
 
-/** The column of the level's dynamic tiles (the gangplank), or null without one. */
-function dividerOf(state: MatchState): number | null {
-  return state.level.dynamicTiles[0]?.pos.x ?? null;
+function record(s: MatchState): TickRecord {
+  return {
+    score: s.scoring.score,
+    combo: s.scoring.combo,
+    orders: s.orders.map((o) => ({
+      id: o.id,
+      expiresAtTick: o.expiresAtTick,
+      durationTicks: o.durationTicks,
+    })),
+  };
+}
+
+interface SetupOptions {
+  /** Keep the other chefs present (default: remove them). They idle, stepping aside when in the way. */
+  keep?: boolean;
+  /** With keep: a tile some kept chef walks to (by inputs) before idling. */
+  posts?: Partial<Record<Slot, TilePos>>;
+  /** Slots driven by the test itself (kept, not idlers). */
+  scripted?: Slot[];
 }
 
 /**
- * A match on `level` with `players` chefs and `seed`, driven to the start of play (startPlaying);
- * then every slot but 0 is removed so no idle chef blocks an aisle. The level's profile for that many
- * players applies (createMatch selects it).
+ * A match on `level` with `players` chefs and `seed`, driven to the start of play (startPlaying). By
+ * default every slot but 0 is then removed; with `keep` they stay present. The level's profile for that
+ * many players applies (createMatch selects it).
  */
-function setup(level: LevelDef, players: 2 | 3 | 4, seed: number): Run {
+function setup(level: LevelDef, players: 2 | 3 | 4, seed: number, opts: SetupOptions = {}): Run {
   const state = newMatch({ level, slots: ALL_SLOTS.slice(0, players), seed });
   const opening = startPlaying(state);
-  for (const slot of ALL_SLOTS.slice(1, players)) removePlayer(state, slot);
-  const divider = dividerOf(state);
-  let side = 0;
-  let crossings = 0;
+  const others = ALL_SLOTS.slice(1, players);
+  if (opts.keep !== true) for (const slot of others) removePlayer(state, slot);
+  const divider = state.level.dynamicTiles[0]?.pos.x ?? null;
+  const sides = new Map<Slot, number>();
+  const crossings = new Map<Slot, number>();
+  const onPlank = new Map<Slot, number>();
+  const records = new Map<number, TickRecord>([[state.tick, record(state)]]);
+  let background: ((s: MatchState) => void) | null = null;
   const onTick = (s: MatchState): void => {
-    const p = s.players[0];
-    if (divider === null || p === undefined) return;
-    const tx = Math.floor(p.body.x);
-    const now = Math.sign(tx - divider);
-    if (now !== 0 && side !== 0 && now !== side) crossings += 1;
-    if (now !== 0) side = now;
+    records.set(s.tick, record(s));
+    background?.(s);
+    if (divider === null) return;
+    for (const p of s.players) {
+      const tx = Math.floor(p.body.x);
+      const ty = Math.floor(p.body.y);
+      if (s.level.dynamicTiles.some((t) => t.pos.x === tx && t.pos.y === ty)) {
+        onPlank.set(p.slot, (onPlank.get(p.slot) ?? 0) + 1);
+      }
+      const now = Math.sign(tx - divider);
+      const was = sides.get(p.slot) ?? 0;
+      if (now !== 0 && was !== 0 && now !== was) {
+        crossings.set(p.slot, (crossings.get(p.slot) ?? 0) + 1);
+      }
+      if (now !== 0) sides.set(p.slot, now);
+    }
   };
   onTick(state);
   const cleanAtStart = new Map(
@@ -63,14 +107,28 @@ function setup(level: LevelDef, players: 2 | 3 | 4, seed: number): Run {
       .filter((s) => s.type === "plate-stack" || s.type === "bowl-stack")
       .map((s) => [s.id, s.clean]),
   );
-  const d = createDriver(state, { onTick });
+  const d = createDriver(state, { onTick, avoidChefs: opts.keep === true });
+  if (opts.keep === true) {
+    const idle = others.filter((slot) => opts.scripted?.includes(slot) !== true);
+    background = idlers(
+      idle.map((slot) => ({ slot, post: opts.posts?.[slot] ?? null })),
+      () => d.navStats.chefWaits,
+    );
+  }
   const orders = (): Map<number, string> =>
     new Map(
       [...opening, ...d.events]
         .filter((e): e is Extract<GameEvent, { e: "orderNew" }> => e.e === "orderNew")
         .map((e) => [e.id, e.recipeId]),
     );
-  return { d, crossings: () => crossings, cleanAtStart, orders };
+  return {
+    d,
+    crossings: (slot) => crossings.get(slot) ?? 0,
+    onPlank: (slot) => onPlank.get(slot) ?? 0,
+    cleanAtStart,
+    orders,
+    records,
+  };
 }
 
 function ofKind<K extends GameEvent["e"]>(d: Driver, e: K): Extract<GameEvent, { e: K }>[] {
@@ -83,6 +141,44 @@ function firstLevelWith(recipeId: string): LevelDef {
   return level;
 }
 
+function levelById(id: string): LevelDef {
+  const level = LEVELS.find((l) => l.id === id);
+  if (level === undefined) throw new Error(`no level ${id}`);
+  return level;
+}
+
+/**
+ * The accepted serve, scored by contracts §5.6: base is the recipe's base score; tip is tipFor(time
+ * left) against the order as it was open before the serve tick; the multiplier is the combo before
+ * the serve if the order was the oldest, else 1; total = base + tip × multiplier; and the match score
+ * rose by exactly total in that tick.
+ */
+function expectScored(run: Run, serve: Extract<GameEvent, { e: "orderServed" }>): void {
+  const recipeId = run.orders().get(serve.id);
+  if (recipeId === undefined) throw new Error(`no orderNew for order ${serve.id}`);
+  const t = run.d.eventTicks[run.d.events.indexOf(serve)] ?? -1;
+  const before = run.records.get(t - 1);
+  const after = run.records.get(t);
+  if (before === undefined || after === undefined) throw new Error(`no records around tick ${t}`);
+  const order = before.orders.find((o) => o.id === serve.id);
+  if (order === undefined) throw new Error(`order ${serve.id} was not open before tick ${t}`);
+  const tun = tuning();
+  const left = order.expiresAtTick - t;
+  const tip =
+    left * 3 > order.durationTicks * 2
+      ? tun.tipHigh
+      : left * 3 > order.durationTicks
+        ? tun.tipMid
+        : tun.tipLow;
+  const multiplier = before.orders[0]?.id === serve.id ? before.combo : 1;
+  expect(serve.base).toBe(content().recipe(recipeId).baseScore);
+  expect(serve.tip).toBe(tip);
+  expect(serve.combo).toBe(multiplier);
+  expect(serve.total).toBe(serve.base + serve.tip * serve.combo);
+  expect(ofKind(run.d, "orderExpired").filter((_, i) => run.d.eventTicks[i] === t)).toEqual([]);
+  expect(after.score - before.score).toBe(serve.total);
+}
+
 /** Cooks, serves and washes recipeId with slot 0; asserts the whole-dish contract. */
 function cookServeWash(run: Run, recipeId: string): void {
   const { d } = run;
@@ -93,8 +189,7 @@ function cookServeWash(run: Run, recipeId: string): void {
   if (serve === undefined) throw new Error("not served");
   expect(run.orders().get(serve.id)).toBe(recipeId);
   expect(serve.slot).toBe(0);
-  expect(serve.total).toBeGreaterThan(0);
-  expect(d.state.scoring.score).toBeGreaterThan(0);
+  expectScored(run, serve);
   expect(ofKind(d, "interactRejected").filter((e) => e.slot === 0)).toEqual([]);
   expect(ofKind(d, "dishRejected")).toEqual([]);
   expect(ofKind(d, "burnt")).toEqual([]);
@@ -112,17 +207,8 @@ function cookServeWash(run: Run, recipeId: string): void {
 }
 
 describe("every recipe, by inputs on the first real level whose menu has it (2 players, seed 1)", () => {
-  it("covers every recipe and every real level", () => {
-    const recipes = listRecipes().map((r) => r.id);
-    expect(recipes).toEqual([
-      "banh-mi",
-      "fried-rice",
-      "pho-bo",
-      "spring-rolls",
-      "ramen",
-      "curry-rice",
-    ]);
-    const levels = new Set(recipes.map((id) => firstLevelWith(id).id));
+  it("the recipes' first levels cover every real level", () => {
+    const levels = new Set(listRecipes().map((r) => firstLevelWith(r.id).id));
     expect([...levels]).toEqual(LEVELS.map((l) => l.id));
   });
 
@@ -131,30 +217,90 @@ describe("every recipe, by inputs on the first real level whose menu has it (2 p
     const run = setup(withMenu(level, [recipeId]), 2, 1);
     cookServeWash(run, recipeId);
     if (level.environment.some((m) => m.id === "gangplank")) {
-      expect(run.crossings()).toBeGreaterThan(0);
+      expect(run.crossings(0)).toBeGreaterThan(0);
     }
   });
 });
 
-describe("the real levels unchanged (real menu and weights), with 3 and 4 players", () => {
-  const CASES: readonly { levelId: string; players: 3 | 4; seed: number }[] = [
+describe("the real levels unchanged (real menu and weights), one cook, the other chefs removed", () => {
+  const CASES: readonly { levelId: string; players: 2 | 3 | 4; seed: number }[] = [
+    { levelId: "starter-kitchen", players: 2, seed: 1 },
     { levelId: "starter-kitchen", players: 3, seed: 2 },
     { levelId: "starter-kitchen", players: 4, seed: 6 },
+    { levelId: "night-market", players: 2, seed: 1 },
     { levelId: "night-market", players: 3, seed: 1 },
     { levelId: "night-market", players: 4, seed: 7 },
+    { levelId: "floating-restaurant", players: 2, seed: 1 },
     { levelId: "floating-restaurant", players: 3, seed: 2 },
     { levelId: "floating-restaurant", players: 4, seed: 1 },
   ];
   it.each(CASES)("$levelId, $players players, seed $seed: cooks what order 1 asks for", (c) => {
-    const level = LEVELS.find((l) => l.id === c.levelId);
-    if (level === undefined) throw new Error(`no level ${c.levelId}`);
+    const level = levelById(c.levelId);
     const run = setup(level, c.players, c.seed);
-    expect(run.d.state.profile).toEqual(level.profiles[String(c.players) as "3" | "4"]);
+    expect(run.d.state.profile).toEqual(level.profiles[String(c.players) as "2" | "3" | "4"]);
+    expect(run.d.state.menu.map((r) => r.id)).toEqual(level.menu);
     const first = run.d.state.orders[0];
     if (first === undefined) throw new Error("no order at the start of play");
     cookServeWash(run, first.recipeId);
-    if (level.environment.length > 0) expect(run.crossings()).toBeGreaterThan(0);
+    if (level.environment.length > 0) expect(run.crossings(0)).toBeGreaterThan(0);
   });
+});
+
+describe("the real levels unchanged, with 3 and 4 chefs present (the others idle and step aside)", () => {
+  // Floating Restaurant: one idle chef stands on the west landing of the gangplank, the cook's only
+  // way between the decks. On the other two levels spawn 3 is the only access tile of the plate stack.
+  const POSTS: Record<string, Partial<Record<Slot, TilePos>>> = {
+    "floating-restaurant": { 2: { x: 7, y: 5 } },
+  };
+  const CASES: readonly { levelId: string; players: 3 | 4; seed: number }[] = LEVELS.flatMap((l) =>
+    ([3, 4] as const).map((players) => ({ levelId: l.id, players, seed: 1 })),
+  );
+  it.each(CASES)("$levelId, $players players: the cook waits for or walks round them", (c) => {
+    const level = levelById(c.levelId);
+    const run = setup(level, c.players, c.seed, { keep: true, posts: POSTS[c.levelId] ?? {} });
+    const first = run.d.state.orders[0];
+    if (first === undefined) throw new Error("no order at the start of play");
+    cookServeWash(run, first.recipeId);
+    const { navStats, state } = run.d;
+    expect(state.players.map((p) => p.present)).toEqual(
+      ALL_SLOTS.slice(0, c.players).map(() => true),
+    );
+    expect(navStats.chefWaits + navStats.detours).toBeGreaterThan(0);
+    expect(navStats.pushThroughs).toBe(0);
+    expect(run.d.refused).toEqual([]);
+  });
+});
+
+describe("two chefs working together on the Floating Restaurant (2 players, real profile)", () => {
+  it.each(["ramen", "curry-rice", "spring-rolls"])(
+    "%s: the supplier passes over the middle counters, the cook cooks and serves; nobody crosses",
+    (recipeId) => {
+      const level = withMenu(levelById("floating-restaurant"), [recipeId]);
+      const run = setup(level, 2, 1, { keep: true, scripted: [1] });
+      const { d } = run;
+      const pass = passCounters(d.state, 0, 1);
+      expect(pass.length).toBeGreaterThan(0);
+      const ids = pass.map((s) => s.id);
+      runRoles(d, { 0: supplier(d, 0, recipeId, ids), 1: cook(d, 1, recipeId, ids) }, 6000);
+      const served = ofKind(d, "orderServed");
+      expect(served).toEqual([expect.objectContaining({ slot: 1 })]);
+      const [serve] = served;
+      if (serve === undefined) throw new Error("not served");
+      expect(run.orders().get(serve.id)).toBe(recipeId);
+      expectScored(run, serve);
+      expect(ofKind(d, "interactRejected")).toEqual([]);
+      expect(ofKind(d, "burnt")).toEqual([]);
+      // Every component reached the cook from the supplier's hands (over a pass counter).
+      const pickups = d.events.flatMap((e) => (e.e === "pickup" ? [e] : []));
+      const supplied = new Set(pickups.filter((e) => e.slot === 0).map((e) => e.itemId));
+      const handedOver = pickups.filter((e) => e.slot === 1 && supplied.has(e.itemId));
+      expect(handedOver).toHaveLength(content().recipe(recipeId).components.length);
+      expect([run.crossings(0), run.crossings(1), run.onPlank(0), run.onPlank(1)]).toEqual([
+        0, 0, 0, 0,
+      ]);
+      expect(d.refused).toEqual([]);
+    },
+  );
 });
 
 describe("the gangplank", () => {
@@ -175,7 +321,7 @@ describe("the gangplank", () => {
     cookServeWash(run, "ramen");
     const firstPickup = d.events.findIndex((e) => e.e === "pickup");
     expect(d.eventTicks[firstPickup]).toBeGreaterThan(startAt + 480 - 1);
-    expect(run.crossings()).toBeGreaterThan(0);
+    expect(run.crossings(0)).toBeGreaterThan(0);
   });
 });
 
@@ -286,6 +432,52 @@ describe("wrong dishes are refused with the contract's reason (starter-kitchen, 
     // Nothing got onto the plate.
     expect(stationItem(d.state, S(COUNTER))?.contents).toEqual([]);
   });
+
+  it("a dish burnt by a fire on its counter is refused at the window (dishRejected)", () => {
+    const { d } = setup(LEVEL, 2, 1);
+    const S = (p: [number, number]) => at(d, p[0], p[1]);
+    const BY_THE_POT: [number, number] = [12, 2]; // the counter next to the pot's stove
+    useStation(d, 0, S(PLATES), "take a plate");
+    useStation(d, 0, S(BY_THE_POT), "put the plate by the pot");
+    useStation(d, 0, S(CARROT), "take a carrot");
+    useStation(d, 0, S(BOARD), "put the carrot on the board");
+    d.holdPrep(0, 200);
+    useStation(d, 0, S(BOARD), "take the chopped carrot");
+    useStation(d, 0, S(BY_THE_POT), "add the chopped carrot");
+    // Rice left in the pot burns, the stove catches fire, and the fire spreads until it reaches the plate.
+    useStation(d, 0, S(RICE), "take rice");
+    useStation(d, 0, S(POT), "rice into the pot");
+    const plate = stationItem(d.state, S(BY_THE_POT));
+    if (plate === null) throw new Error("no plate");
+    d.until(() => d.state.items.get(plate.contents[0] ?? -1)?.state === "burnt", 6000);
+    expect(d.state.level.stations[S(BY_THE_POT) - 1]?.fire).not.toBeNull();
+    useStation(d, 0, S(BY_THE_POT), "take the burnt dish off the burning counter");
+    const open = d.state.orders.map((o) => o.id);
+    d.walkToStation(0, S(WINDOW));
+    const before = d.events.length;
+    d.interact(0);
+    expect(d.events.slice(before)).toEqual([{ e: "dishRejected", slot: 0 }]);
+    expect(d.state.orders.map((o) => o.id)).toEqual(open);
+    expect(d.state.scoring.score).toBe(0);
+  });
+});
+
+describe("the wrong vessel is refused (night-market, spring rolls)", () => {
+  it("shrimp in the pot and rice noodles in the steamer: cannot_process", () => {
+    const { d } = setup(withMenu(firstLevelWith("spring-rolls"), ["spring-rolls"]), 2, 1);
+    const POT = at(d, 9, 3);
+    const STEAMER = at(d, 11, 3);
+    expect(stationItem(d.state, POT)?.def).toBe("pot");
+    expect(stationItem(d.state, STEAMER)?.def).toBe("steamer");
+    useStation(d, 0, at(d, 1, 5), "take shrimp");
+    expectRejected(d, POT, "cannot_process");
+    useStation(d, 0, STEAMER, "shrimp into the steamer");
+    useStation(d, 0, at(d, 13, 1), "take rice noodles");
+    expectRejected(d, STEAMER, "cannot_process");
+    useStation(d, 0, POT, "rice noodles into the pot");
+    expect(stationItem(d.state, STEAMER)?.contents).toHaveLength(1);
+    expect(stationItem(d.state, POT)?.contents).toHaveLength(1);
+  });
 });
 
 describe("a washed container is used again (night-market, pho bo, 2 bowls)", () => {
@@ -304,7 +496,11 @@ describe("a washed container is used again (night-market, pho bo, 2 bowls)", () 
     expect(d.state.level.stations[bowls - 1]?.clean).toBe(1);
     cookAndServe(d, 0, "pho-bo");
     expect(d.state.level.stations[bowls - 1]?.clean).toBe(0);
-    expect(ofKind(d, "orderServed")).toHaveLength(2);
+    const served = ofKind(d, "orderServed");
+    expect(served).toHaveLength(2);
+    for (const serve of served) expectScored(run, serve);
+    // The second serve was of the oldest order again: the combo multiplier went up to 2.
+    expect(served.map((e) => e.combo)).toEqual([1, 2]);
     expect(ofKind(d, "interactRejected").filter((e) => e.slot === 0)).toEqual([]);
     expect(ofKind(d, "burnt")).toEqual([]);
     expect(d.state.scoring.score).toBeGreaterThan(0);

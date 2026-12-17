@@ -1,0 +1,165 @@
+// The static map of a level for test planning (core Task 27): floor and dynamic tiles counted walkable
+// whatever their phase, stations excluded; path lengths between stations; the open tiles; and how a
+// recipe component is reached from a crate. Reads game data through content() only. Never imported by
+// non-test source.
+import type { RecipeComponent } from "@kc/game-content";
+import { content, transitionFor } from "../content";
+import type { StationInstance, TilePos } from "../level";
+import type { MatchState } from "../match";
+
+/** Neighbour order, as in the driver: +x, +y, −x, −y. */
+export const STEPS: readonly (readonly [number, number])[] = [
+  [1, 0],
+  [0, 1],
+  [-1, 0],
+  [0, -1],
+];
+/** Floor or a dynamic tile (counted walkable whatever its phase), and no station: the map for planning. */
+export function plannable(state: MatchState, x: number, y: number): boolean {
+  const { level } = state;
+  if (x < 0 || y < 0 || x >= level.width || y >= level.height) return false;
+  const i = y * level.width + x;
+  if (level.stationIdAt[i] !== 0) return false;
+  const tile = level.tiles[i];
+  return tile === "floor" || tile === "gangplank";
+}
+
+export function isDynamic(state: MatchState, x: number, y: number): boolean {
+  return state.level.dynamicTiles.some((d) => d.pos.x === x && d.pos.y === y);
+}
+
+export function stationById(state: MatchState, id: number): StationInstance {
+  const s = state.level.stations[id - 1];
+  if (s?.id !== id) throw new Error(`bot: no station ${id}`);
+  return s;
+}
+
+/** The plannable 4-neighbours of a station that are not dynamic tiles. */
+export function accessTiles(state: MatchState, s: StationInstance): TilePos[] {
+  return STEPS.map(([dx, dy]) => ({ x: s.x + dx, y: s.y + dy })).filter(
+    (t) => plannable(state, t.x, t.y) && !isDynamic(state, t.x, t.y),
+  );
+}
+
+/** A station the bot may place on: it has a static walkable side and no dynamic tile next to it. */
+export function placeable(state: MatchState, s: StationInstance): boolean {
+  const nextToDynamic = STEPS.some(([dx, dy]) => isDynamic(state, s.x + dx, s.y + dy));
+  return !nextToDynamic && accessTiles(state, s).length > 0;
+}
+
+/** Path lengths between stations on the planning map (BFS from every access tile of the source). */
+export function createDistances(state: MatchState): (a: number, b: number) => number {
+  const cache = new Map<number, number[]>();
+  const fromStation = (id: number): number[] => {
+    const hit = cache.get(id);
+    if (hit !== undefined) return hit;
+    const { width, height } = state.level;
+    const dist = new Array<number>(width * height).fill(Infinity);
+    const queue = accessTiles(state, stationById(state, id));
+    for (const t of queue) dist[t.y * width + t.x] = 0;
+    for (let head = 0; head < queue.length; head++) {
+      const cur = queue[head];
+      if (cur === undefined) break;
+      const base = dist[cur.y * width + cur.x] ?? Infinity;
+      for (const [dx, dy] of STEPS) {
+        const x = cur.x + dx;
+        const y = cur.y + dy;
+        if (!plannable(state, x, y) || dist[y * width + x] !== Infinity) continue;
+        dist[y * width + x] = base + 1;
+        queue.push({ x, y });
+      }
+    }
+    cache.set(id, dist);
+    return dist;
+  };
+  return (a, b) => {
+    const dist = fromStation(a);
+    const w = state.level.width;
+    return Math.min(
+      Infinity,
+      ...accessTiles(state, stationById(state, b)).map((t) => dist[t.y * w + t.x] ?? Infinity),
+    );
+  };
+}
+
+/** The candidate with the lowest cost (ties: lower station id); null if none is finite. */
+export function cheapest(
+  candidates: readonly StationInstance[],
+  cost: (s: StationInstance) => number,
+): StationInstance | null {
+  let best: StationInstance | null = null;
+  let bestCost = Infinity;
+  for (const s of candidates) {
+    const c = cost(s);
+    if (c < bestCost || (c === bestCost && best !== null && s.id < best.id)) {
+      best = s;
+      bestCost = c;
+    }
+  }
+  return best;
+}
+
+/** Chop first? and the cooking seconds, from the ingredient's transitions. */
+export function routeOf(
+  recipeId: string,
+  c: RecipeComponent,
+  state: MatchState,
+): { chop: boolean; cookSeconds: number } {
+  const fail: (what: string) => never = (what) => {
+    throw new Error(`${recipeId} on ${state.level.def.id}: ${what}`);
+  };
+  const def = content().ingredient(c.ingredient);
+  const chopT = transitionFor(def, "raw", "chop");
+  if (c.state === "raw") return { chop: false, cookSeconds: 0 };
+  if (c.state === "chopped") {
+    if (chopT === undefined) fail(`${c.ingredient} cannot be chopped`);
+    return { chop: true, cookSeconds: 0 };
+  }
+  const method = c.method;
+  if (method === undefined) fail(`cooked ${c.ingredient} has no method`);
+  const direct = transitionFor(def, "raw", method);
+  if (direct !== undefined) return { chop: false, cookSeconds: direct.seconds };
+  const afterChop = transitionFor(def, "chopped", method);
+  if (afterChop !== undefined && chopT !== undefined) {
+    return { chop: true, cookSeconds: afterChop.seconds };
+  }
+  return fail(`no route to ${method} ${c.ingredient}`);
+}
+
+/** A tile with floor on all four sides: no station is reached from it and nobody needs to stand on it. */
+export function isOpenTile(state: MatchState, x: number, y: number): boolean {
+  if (!plannable(state, x, y) || isDynamic(state, x, y)) return false;
+  return STEPS.every(
+    ([dx, dy]) => plannable(state, x + dx, y + dy) && !isDynamic(state, x + dx, y + dy),
+  );
+}
+
+/** The tile keys (y × width + x) reachable from `from` on the planning map without stepping on a dynamic tile. */
+export function deckOf(state: MatchState, from: TilePos): Set<number> {
+  const { width } = state.level;
+  const seen = new Set<number>([from.y * width + from.x]);
+  const queue: TilePos[] = [from];
+  for (let head = 0; head < queue.length; head++) {
+    const cur = queue[head];
+    if (cur === undefined) break;
+    for (const [dx, dy] of STEPS) {
+      const x = cur.x + dx;
+      const y = cur.y + dy;
+      const key = y * width + x;
+      if (seen.has(key) || !plannable(state, x, y) || isDynamic(state, x, y)) continue;
+      seen.add(key);
+      queue.push({ x, y });
+    }
+  }
+  return seen;
+}
+
+/** The first access tile of the station (neighbour order +x, +y, −x, −y) on the given deck, or null. */
+export function accessOnDeck(
+  state: MatchState,
+  s: StationInstance,
+  deck: ReadonlySet<number>,
+): TilePos | null {
+  const w = state.level.width;
+  return accessTiles(state, s).find((t) => deck.has(t.y * w + t.x)) ?? null;
+}

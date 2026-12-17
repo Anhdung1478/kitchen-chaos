@@ -26,6 +26,8 @@ const ARRIVE_DISTANCE = 0.08;
 const ARRIVE_SPEED = 0.3;
 /** The path is recomputed every this many next() calls. */
 const REPLAN_EVERY = 60;
+/** With avoidChefs, a walk blocked only by chefs waits this many next() calls, then walks through them. */
+const CHEF_PATIENCE = 90;
 /** walkToStation's facing input: this long, towards the station's tile centre. */
 const FACE_NUDGE = 0.05;
 const DEFAULT_WALK_TICKS = 900;
@@ -45,13 +47,46 @@ function chefTile(p: PlayerState): TilePos {
 }
 
 /**
- * BFS over walkable tiles from `from` (neighbours +x, +y, −x, −y). Returns the path (from `from` to the
- * first dequeued tile with isGoal, both included) or null. `from` itself is visited even if not walkable.
+ * Navigation options. avoidChefs: a tile holding the centre of another present chef counts as blocked
+ * (looked up when a path is planned); when only chefs block the way the walk waits CHEF_PATIENCE calls,
+ * then takes the path through them (the push between chefs moves them aside). stats, if given, counts
+ * the detours, the waits and the walks through chefs.
+ */
+export interface NavOptions {
+  avoidChefs?: boolean;
+  stats?: NavStats;
+}
+
+export interface NavStats {
+  /** Walks whose path round the other chefs was longer than the path through them. */
+  detours: number;
+  /** next() calls that returned "blocked" although a path through the other chefs existed. */
+  chefWaits: number;
+  /** Walks that took the path through other chefs after waiting CHEF_PATIENCE calls. */
+  pushThroughs: number;
+}
+
+/** The tiles holding the centre of a present chef other than `slot`'s. */
+function chefTiles(state: MatchState, slot: Slot): (x: number, y: number) => boolean {
+  const taken = new Set<number>();
+  for (const p of state.players) {
+    if (p.slot === slot || !p.present) continue;
+    const t = chefTile(p);
+    taken.add(t.y * state.level.width + t.x);
+  }
+  return (x, y) => taken.has(y * state.level.width + x);
+}
+
+/**
+ * BFS over walkable tiles from `from` (neighbours +x, +y, −x, −y), skipping tiles where `blocked` holds.
+ * Returns the path (from `from` to the first dequeued tile with isGoal, both included) or null. `from`
+ * itself is visited even if not walkable.
  */
 function bfs(
   state: MatchState,
   from: TilePos,
   isGoal: (x: number, y: number) => boolean,
+  blocked?: (x: number, y: number) => boolean,
 ): TilePos[] | null {
   const w = state.level.width;
   const parent = new Map<number, number>([[from.y * w + from.x, -1]]);
@@ -71,6 +106,7 @@ function bfs(
       const y = cur.y + dy;
       const key = y * w + x;
       if (parent.has(key) || !isWalkableTile(state.level, x, y)) continue;
+      if (blocked?.(x, y) === true) continue;
       parent.set(key, cur.y * w + cur.x);
       queue.push({ x, y });
     }
@@ -83,16 +119,38 @@ export interface Navigator {
 }
 
 /** Walks one slot to the centre of tile (tx, ty) along a BFS path over currently walkable tiles. */
-export function createNavigator(state: MatchState, slot: Slot, tx: number, ty: number): Navigator {
+export function createNavigator(
+  state: MatchState,
+  slot: Slot,
+  tx: number,
+  ty: number,
+  opts?: NavOptions,
+): Navigator {
   const p = playerIn(state, slot);
   const gx = tx + 0.5;
   const gy = ty + 0.5;
   let path: TilePos[] | null = null;
   let index = 0;
   let calls = 0;
+  let detoured = false;
+  /** Whether the last plan found no path only because of other chefs. */
+  let waitingForChefs = false;
+  let waited = 0;
+  let pushing = false;
 
   const replan = (): void => {
-    path = bfs(state, chefTile(p), (x, y) => x === tx && y === ty);
+    const isGoal = (x: number, y: number): boolean => x === tx && y === ty;
+    path = bfs(state, chefTile(p), isGoal);
+    waitingForChefs = false;
+    if (opts?.avoidChefs === true && !pushing) {
+      const through = path;
+      path = bfs(state, chefTile(p), isGoal, chefTiles(state, slot));
+      waitingForChefs = path === null && through !== null;
+      if (path !== null && through !== null && path.length > through.length && !detoured) {
+        detoured = true;
+        if (opts.stats !== undefined) opts.stats.detours += 1;
+      }
+    }
     index = 0;
     // Already past the centre of the own tile towards the next one: do not walk back to it.
     const second = path?.[1];
@@ -121,7 +179,16 @@ export function createNavigator(state: MatchState, slot: Slot, tx: number, ty: n
       if (path === null || calls % REPLAN_EVERY === 0 || !onPath(path)) replan();
       calls += 1;
       const route: TilePos[] | null = path;
-      if (route === null) return "blocked";
+      if (route === null) {
+        if (!waitingForChefs) return "blocked";
+        if (opts?.stats !== undefined) opts.stats.chefWaits += 1;
+        waited += 1;
+        if (waited >= CHEF_PATIENCE) {
+          pushing = true;
+          if (opts?.stats !== undefined) opts.stats.pushThroughs += 1;
+        }
+        return "blocked";
+      }
 
       for (;;) {
         const wp = route[index];
@@ -144,17 +211,26 @@ export function createNavigator(state: MatchState, slot: Slot, tx: number, ty: n
 
 /**
  * The walkable 4-neighbour of the station with the shortest path from the slot's chef (ties: +x, +y, −x, −y),
- * or null. Ties are broken in BFS discovery order: the BFS from the chef's tile expands neighbours in the
+ * or null. With avoidChefs it prefers one reached without passing another chef, and falls back to the
+ * plain answer (the walk then waits for that chef, see NavOptions). Ties are broken in BFS discovery order: the BFS from the chef's tile expands neighbours in the
  * order +x, +y, −x, −y, and the first access tile it dequeues wins. From spawn (1,2) on LEVEL_KITCHEN,
  * station 12's access tiles (8,2) and (7,3) are both 7 steps away; (8,2) is discovered first.
  */
-export function accessTile(state: MatchState, slot: Slot, stationId: number): TilePos | null {
+export function accessTile(
+  state: MatchState,
+  slot: Slot,
+  stationId: number,
+  opts?: NavOptions,
+): TilePos | null {
   const station = state.level.stations[stationId - 1];
   if (station?.id !== stationId) throw new Error(`accessTile: no station ${stationId}`);
+  const blocked = opts?.avoidChefs === true ? chefTiles(state, slot) : undefined;
   const isAccess = (x: number, y: number): boolean =>
     isWalkableTile(state.level, x, y) &&
+    blocked?.(x, y) !== true &&
     STEPS.some(([dx, dy]) => x + dx === station.x && y + dy === station.y);
-  const path = bfs(state, chefTile(playerIn(state, slot)), isAccess);
+  const path = bfs(state, chefTile(playerIn(state, slot)), isAccess, blocked);
+  if (path === null && blocked !== undefined) return accessTile(state, slot, stationId);
   return path?.[path.length - 1] ?? null;
 }
 
@@ -171,6 +247,10 @@ export interface Driver {
    * the tick it was fed for: such an input never entered the queue, so no rule saw it.
    */
   readonly refused: { tick: number; slot: Slot }[];
+  /** Detours and waits caused by other chefs (counted only with avoidChefs). */
+  readonly navStats: NavStats;
+  /** accessTile with this driver's navigation options. */
+  accessTileFor(slot: Slot, stationId: number): TilePos | null;
   /** One tick; each listed slot gets one input. */
   step(inputs: Partial<Record<Slot, StepInput>>): void;
   idle(ticks: number): void;
@@ -188,13 +268,18 @@ export interface Driver {
 /**
  * checkInvariants defaults to true: after every tick the driver throws on the first violation, naming the tick.
  * onTick, if given, is called after every tick (after the invariant check) with the state.
+ * avoidChefs (default false): walks plan round the other present chefs, and wait when only chefs block the way.
  */
 export function createDriver(
   state: MatchState,
-  opts?: { checkInvariants?: boolean; onTick?: (state: MatchState) => void },
+  opts?: { checkInvariants?: boolean; onTick?: (state: MatchState) => void; avoidChefs?: boolean },
 ): Driver {
   const check = opts?.checkInvariants ?? true;
   const onTick = opts?.onTick;
+  const navStats: NavStats = { detours: 0, chefWaits: 0, pushThroughs: 0 };
+  const nav: NavOptions = { avoidChefs: opts?.avoidChefs ?? false, stats: navStats };
+  const accessTileFor = (slot: Slot, stationId: number): TilePos | null =>
+    accessTile(state, slot, stationId, nav);
   const events: GameEvent[] = [];
   const eventTicks: number[] = [];
   const refused: { tick: number; slot: Slot }[] = [];
@@ -233,9 +318,9 @@ export function createDriver(
   };
 
   const walkTo = (slot: Slot, tx: number, ty: number, maxTicks = DEFAULT_WALK_TICKS): void => {
-    const nav = createNavigator(state, slot, tx, ty);
+    const walker = createNavigator(state, slot, tx, ty, nav);
     for (let n = 0; ; n++) {
-      const move = nav.next();
+      const move = walker.next();
       if (move === "arrived") return;
       if (n >= maxTicks) {
         throw new Error(
@@ -255,6 +340,8 @@ export function createDriver(
     events,
     eventTicks,
     refused,
+    navStats,
+    accessTileFor,
     step,
     idle: (ticks) => {
       for (let i = 0; i < ticks; i++) step({});
@@ -262,7 +349,7 @@ export function createDriver(
     until,
     walkTo,
     walkToStation(slot, stationId, maxTicks = DEFAULT_WALK_TICKS) {
-      const tile = accessTile(state, slot, stationId);
+      const tile = accessTileFor(slot, stationId);
       if (tile === null) throw new Error(`driver.walkToStation: no way to station ${stationId}`);
       walkTo(slot, tile.x, tile.y, maxTicks);
       const station = state.level.stations[stationId - 1];
