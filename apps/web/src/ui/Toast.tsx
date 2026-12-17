@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import { useT } from "../i18n/useT";
 import { useMatchHud } from "../state/matchHud";
 import { useToasts, type ToastItem } from "../state/toasts";
 import { cx } from "./cx";
-import { hudLayoutFor, toastCapFor, TOAST_GAP } from "./hudLayout";
+import { hudLayoutFor, toastCapFor, toastDock } from "./hudLayout";
 import { Icon } from "./icons";
 import styles from "./Toast.module.css";
 import { useViewport } from "./useViewport";
@@ -146,12 +146,15 @@ export function ToastHost() {
   // and a toast that comes back is the same element (no second announcement).
   const compact = inMatch && hudLayoutFor(viewport).compact;
   const visible = inMatch ? visibleIds(items, toastCapFor(viewport)) : null;
+  const dock = toastDock(viewport);
+  const dockStyle: CSSProperties =
+    dock.edge === "bottom" ? { top: "auto", bottom: dock.offset } : { top: dock.offset };
   return createPortal(
     <div
       className={styles.host}
-      // In a match the toasts sit below the HUD band (order cards and the score cluster), whose
-      // height is the shared one from hudLayout.
-      style={inMatch ? { top: hudLayoutFor(viewport).band + TOAST_GAP } : undefined}
+      // In a match the toasts sit below the HUD band (order cards and the score cluster), or on
+      // the bottom edge in a compact window: hudLayout says where.
+      style={inMatch ? dockStyle : undefined}
     >
       <Announcer items={items} />
       {items.map((item) => (

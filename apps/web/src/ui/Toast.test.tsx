@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useMatchHud } from "../state/matchHud";
 import { useToasts } from "../state/toasts";
-import { hudLayoutFor, TOAST_COMPACT_HEIGHT, TOAST_GAP } from "./hudLayout";
+import { hudLayoutFor, TOAST_COMPACT_HEIGHT, toastDock } from "./hudLayout";
 import { Modal } from "./Modal";
 import { ToastHost } from "./Toast";
 
@@ -67,7 +67,7 @@ describe("ToastHost", () => {
       Object.assign(window, size);
       useMatchHud.getState().reset();
     });
-    it("shows only the newest of a 3-toast stack, compact, so it stays above 40 % of the height", () => {
+    it("shows only the newest of a 3-toast stack, compact, docked on the bottom edge", () => {
       render(<ToastHost />);
       act(() => {
         for (const n of [1, 2, 3]) useToasts.getState().push("warning", `Toast ${n}`);
@@ -78,11 +78,10 @@ describe("ToastHost", () => {
         "compact",
       );
       const host = screen.getByTestId("toast-host").firstElementChild as HTMLElement;
-      const bottom = parseFloat(host.style.top) + TOAST_COMPACT_HEIGHT;
-      expect(host.style.top).toBe(
-        `${hudLayoutFor({ width: 640, height: 360 }).band + TOAST_GAP}px`,
-      );
-      expect(bottom).toBeLessThanOrEqual(0.4 * 360);
+      const dock = toastDock({ width: 640, height: 360 });
+      expect(host.style.top).toBe("auto");
+      expect(host.style.bottom).toBe(`${dock.offset}px`);
+      expect(360 - dock.offset - TOAST_COMPACT_HEIGHT).toBe(314);
     });
 
     it("clamps a long message to one line and keeps the whole text in the title and the live region", () => {

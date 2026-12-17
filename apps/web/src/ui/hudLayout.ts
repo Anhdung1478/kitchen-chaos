@@ -89,24 +89,34 @@ export function hudLayoutFor(v: Viewport): HudLayout {
 
 /** Space between the HUD band and the first toast shown during a match. */
 export const TOAST_GAP = 8;
-/** A one-line toast in the compact layout (Toast.module.css `.compact`): close button plus padding and border. */
-export const TOAST_COMPACT_HEIGHT = 46;
-/** Compact windows keep the toast stack above this share of the height. */
-const TOAST_BUDGET = 0.4;
+/**
+ * A one-line toast in the compact layout (Toast.module.css `.compact`): the 28 px close button plus
+ * the outline above and below. 34 px is what the controls hint strip takes at the bottom edge.
+ */
+export const TOAST_COMPACT_HEIGHT = 34;
 /** Space between two toasts (Toast.module.css `.host` gap, `--kc-space-2`). */
 export const TOAST_STACK_GAP = 8;
 
 /**
+ * Where the toasts of a match sit. In a window with room they hang below the HUD band (the order
+ * cards and the score cluster). A compact window (640×360) has no free band: the toast would cover
+ * the kitchen's back row and a name tag there. Its single toast sits on the bottom edge instead, in
+ * the strip the controls hint uses (the HUD's own bottom margin up), over the floor apron below the
+ * kitchen on the three levels, and clear of the order cards and the timer.
+ */
+export function toastDock(v: Viewport): { edge: "top" | "bottom"; offset: number } {
+  const l = hudLayoutFor(v);
+  return l.compact
+    ? { edge: "bottom", offset: l.bottom }
+    : { edge: "top", offset: l.band + TOAST_GAP };
+}
+
+/**
  * How many toasts a match window shows at once: all of them, except in a compact window, where the
- * stack stays above 40 % of the height so it does not cover the kitchen's back row or the
- * countdown word (at least one, the newest, is always shown).
+ * one slot on the bottom edge shows the newest (an error first). Two would stack up into the kitchen.
  */
 export function toastCapFor(v: Viewport): number {
-  const l = hudLayoutFor(v);
-  if (!l.compact) return Number.POSITIVE_INFINITY;
-  const room = TOAST_BUDGET * v.height - l.band - TOAST_GAP;
-  const n = Math.floor((room + TOAST_STACK_GAP) / (TOAST_COMPACT_HEIGHT + TOAST_STACK_GAP));
-  return Math.max(1, n);
+  return hudLayoutFor(v).compact ? 1 : Number.POSITIVE_INFINITY;
 }
 
 /** The share of the window's height the camera may use. */
