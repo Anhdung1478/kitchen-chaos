@@ -127,14 +127,15 @@ describe("ScreenTransition entry clip", () => {
       </ScreenTransition>,
     );
     const root = screen.getByTestId("screen-transition");
-    expect(root.className).toContain("entering");
+    const clip = root.parentElement as HTMLElement;
+    expect(clip.className).toContain("entering");
     // jsdom has no CSS animations, so React listens for the prefixed event name
     fireEvent.animationEnd(root);
     fireEvent(root, new Event("webkitAnimationEnd", { bubbles: true }));
-    expect(root.className).not.toContain("entering");
+    expect(clip.className).not.toContain("entering");
     const css = readFileSync(join(import.meta.dirname, "ScreenTransition.module.css"), "utf8");
     expect(css).toMatch(/\.entering\s*\{[^}]*overflow:\s*clip/);
-    expect(css).not.toMatch(/\.root\s*\{[^}]*overflow/);
+    expect(css).not.toMatch(/\.(root|clip)\s*\{[^}]*overflow/);
   });
 
   it("never clips a screen that does not animate", () => {
@@ -143,6 +144,8 @@ describe("ScreenTransition entry clip", () => {
         <h1>M</h1>
       </ScreenTransition>,
     );
-    expect(screen.getByTestId("screen-transition").className).not.toContain("entering");
+    expect(screen.getByTestId("screen-transition").parentElement?.className).not.toContain(
+      "entering",
+    );
   });
 });

@@ -43,16 +43,18 @@ export function ScreenTransition({
   }, [routeKey]);
 
   return (
-    <div
-      key={routeKey}
-      ref={rootRef}
-      className={cx(styles.root, animate && !reduced && styles.enter, entering && styles.entering)}
-      onAnimationEnd={(e) => {
-        if (e.target === e.currentTarget) setSettledKey(routeKey);
-      }}
-      data-testid="screen-transition"
-    >
-      {children}
+    <div className={cx(styles.clip, entering && styles.entering)}>
+      <div
+        key={routeKey}
+        ref={rootRef}
+        className={cx(styles.root, animate && !reduced && styles.enter)}
+        onAnimationEnd={(e) => {
+          if (e.target === e.currentTarget) setSettledKey(routeKey);
+        }}
+        data-testid="screen-transition"
+      >
+        {children}
+      </div>
     </div>
   );
 }
