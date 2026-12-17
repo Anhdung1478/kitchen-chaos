@@ -6,10 +6,24 @@ import {
   type RendererKit,
 } from "@kc/game-renderer";
 import { WebGLRenderer, type Object3D } from "three";
+import { programsReady } from "./ShaderWarmupPrograms";
+
+/**
+ * A render in progress: `poll()` is undefined while the GPU still works on it (compiling, then
+ * drawing), then the PNG data URL, or null when it cannot be had (the context was lost).
+ */
+export interface RenderJob {
+  poll(): string | null | undefined;
+}
 
 /** Renders one model to a PNG data URL (null when it cannot). */
 export interface ThumbnailBackend {
   render(model: Object3D, size: number): string | null;
+  /**
+   * Starts the same render without waiting for the GPU: no call made here or in `poll()` blocks on
+   * a shader compile or on the draw (the image is read once a fence says the draw is done).
+   */
+  start?(model: Object3D, size: number): RenderJob;
   /** True once the GL context is gone: a render then gives a blank image, which must not be kept. */
   contextLost?(): boolean;
   dispose?(): void;
@@ -33,7 +47,34 @@ export interface IconRenderer {
   getContext(): { isContextLost(): boolean };
   dispose(): void;
   forceContextLoss(): void;
+  /** Present on a real renderer: what `start` needs to compile ahead of the draw. */
+  compile?(scene: IconStage["scene"], camera: IconStage["camera"]): unknown;
+  info?: { programs: readonly object[] | null };
+  debug?: { checkShaderErrors: boolean };
 }
+
+/** The WebGL2 fence calls `start` reads the draw's completion with (none of them blocks). */
+interface Fences {
+  fenceSync(condition: number, flags: number): unknown;
+  getSyncParameter(sync: never, pname: number): unknown;
+  deleteSync(sync: never): void;
+  flush(): void;
+}
+const SYNC_GPU_COMMANDS_COMPLETE = 0x9117;
+const SYNC_STATUS = 0x9114;
+const SIGNALED = 0x9119;
+function fences(context: object): Fences | null {
+  const c = context as Partial<Fences>;
+  return typeof c.fenceSync === "function" &&
+    typeof c.getSyncParameter === "function" &&
+    typeof c.deleteSync === "function" &&
+    typeof c.flush === "function"
+    ? (c as Fences)
+    : null;
+}
+
+/** Polls a staged render gives up waiting after: it then finishes (and may wait) rather than never. */
+export const MAX_JOB_POLLS = 120;
 
 export interface BackendSeams {
   createRenderer?: (canvas: HTMLCanvasElement) => IconRenderer;
@@ -77,18 +118,65 @@ export function createWebGLBackend(
   renderer.outputColorSpace = RENDER_SETTINGS.outputColorSpace;
   renderer.setPixelRatio(1);
   renderer.setClearColor(0x000000, 0);
+  // Reading a shader log waits for the GPU; the shipped shaders are checked in development.
+  if (renderer.debug !== undefined) renderer.debug.checkShaderErrors = import.meta.env.DEV;
   const stage = (seams.createStage ?? createIconStage)(kit);
   stage.scene.background = null;
   const isLost = (): boolean => lost || renderer.getContext().isContextLost();
+  // Resizing the canvas reallocates its buffer: only when the size changes.
+  let size = 0;
+  const sizeTo = (next: number): void => {
+    if (next === size) return;
+    renderer.setSize(next, next, false);
+    size = next;
+  };
+  const read = (): string | null => (isLost() ? null : renderer.domElement.toDataURL("image/png"));
+  const { compile, info } = renderer;
+  const fence = fences(renderer.getContext());
+  const start =
+    compile === undefined || info === undefined || fence === null
+      ? undefined
+      : (model: Object3D, next: number): RenderJob => {
+          let sync: unknown = null;
+          let polls = 0;
+          if (!isLost()) {
+            sizeTo(next);
+            stage.frame(model);
+            compile.call(renderer, stage.scene, stage.camera);
+          }
+          return {
+            poll() {
+              if (isLost()) return null;
+              polls += 1;
+              const patient = polls < MAX_JOB_POLLS;
+              if (sync === null) {
+                if (patient && !programsReady({ info })) return undefined;
+                // One model per stage: whatever drew last is replaced (the stage keeps one).
+                stage.frame(model);
+                renderer.render(stage.scene, stage.camera);
+                sync = fence.fenceSync(SYNC_GPU_COMMANDS_COMPLETE, 0);
+                fence.flush();
+                polls = 0;
+                if (sync !== null) return undefined;
+                return read();
+              }
+              if (patient && fence.getSyncParameter(sync as never, SYNC_STATUS) !== SIGNALED) {
+                return undefined;
+              }
+              fence.deleteSync(sync as never);
+              return read();
+            },
+          };
+        };
   return {
-    render(model, size) {
+    render(model, next) {
       if (isLost()) return null;
-      renderer.setSize(size, size, false);
+      sizeTo(next);
       stage.frame(model);
       renderer.render(stage.scene, stage.camera);
-      if (isLost()) return null;
-      return renderer.domElement.toDataURL("image/png");
+      return read();
     },
+    start,
     contextLost: isLost,
     dispose() {
       canvas.removeEventListener("webglcontextlost", onLost);
@@ -171,6 +259,8 @@ export class ThumbnailService {
   private backendInstance: ThumbnailBackend | null = null;
   private idleTimer: ReturnType<typeof setTimeout> | null = null;
   private disposed = false;
+  /** A staged render the GPU is still working on (one at a time). */
+  private job: { task: Task; job: RenderJob } | null = null;
 
   constructor(
     private readonly backend: BackendSource,
@@ -200,6 +290,17 @@ export class ThumbnailService {
     this.arm();
   }
 
+  /**
+   * Queues every key's icon at its render size, the larger ones first (the canvas is resized once
+   * between the two sizes, not per icon). The match screen preloads what its order cards will show,
+   * during the countdown, so no icon is first drawn in play.
+   */
+  preload(keys: readonly string[]): void {
+    const sized = keys.map((key) => ({ key, size: renderSizeFor(key) }));
+    sized.sort((a, b) => b.size - a.size);
+    for (const { key, size } of sized) this.request(key, size);
+  }
+
   subscribe(cb: () => void): () => void {
     this.listeners.add(cb);
     return () => {
@@ -211,17 +312,21 @@ export class ThumbnailService {
    * While busy (a match is on) the service waits for idle time and never forces its work; without an
    * idle API it renders nothing and holds its queue. When the match ends it resumes at once. On a
    * slow machine an icon first requested mid-match may not arrive until the match ends: the
-   * labelled fallback shows meanwhile.
+   * labelled fallback shows meanwhile. The backend is kept while busy (the match's icons are drawn
+   * with it); its idle release starts when the match ends.
    */
   setBusy(busy: boolean): void {
     this.busy = busy;
-    if (!busy && this.queue.length > 0) this.arm();
+    if (busy) this.clearIdle();
+    else if (this.queue.length > 0 || this.job !== null) this.arm();
+    else this.armIdle();
   }
 
   /** Frees the context and stops the timers. The cache stays readable. */
   dispose(): void {
     this.disposed = true;
     this.queue.length = 0;
+    this.job = null;
     this.clearIdle();
     this.release();
   }
@@ -241,6 +346,16 @@ export class ThumbnailService {
       this.arm();
       return;
     }
+    if (this.job !== null) {
+      this.pollJob(this.job.task, this.job.job);
+      return;
+    }
+    // In a match the context is made in a slice of its own, before any model.
+    if (this.busy && this.queue.length > 0 && this.makesBackend()) {
+      if (this.ensureBackend() === null) this.giveUp();
+      else this.arm();
+      return;
+    }
     const task = this.queue.shift();
     if (task === undefined) return;
     const model = this.buildModel(task.key);
@@ -250,8 +365,17 @@ export class ThumbnailService {
     }
     const backend = this.ensureBackend();
     if (backend === null) {
-      this.unavailable = true;
-      this.queue.length = 0;
+      this.giveUp();
+      return;
+    }
+    if (backend.start !== undefined) {
+      try {
+        this.job = { task, job: backend.start(model, task.size) };
+      } catch {
+        this.finish();
+        return;
+      }
+      this.arm();
       return;
     }
     try {
@@ -266,6 +390,36 @@ export class ThumbnailService {
       // The fallback stays: a failed render or a bad model never reaches the UI.
     }
     this.finish();
+  }
+
+  /** One look at a staged render: wait for another slice, or keep (or lose) its image. */
+  private pollJob(task: Task, job: RenderJob): void {
+    let url: string | null | undefined;
+    try {
+      url = job.poll();
+    } catch {
+      url = null;
+    }
+    if (url === undefined) {
+      this.arm();
+      return;
+    }
+    this.job = null;
+    if (url === null && this.backendInstance?.contextLost?.() === true) {
+      this.lose(task);
+      return;
+    }
+    if (url !== null) this.store(task.id, url);
+    this.finish();
+  }
+
+  private makesBackend(): boolean {
+    return this.backendInstance === null && typeof this.backend === "function";
+  }
+
+  private giveUp(): void {
+    this.unavailable = true;
+    this.queue.length = 0;
   }
 
   private finish(): void {
@@ -332,7 +486,7 @@ export class ThumbnailService {
   }
 
   private armIdle(): void {
-    if (typeof this.backend !== "function" || this.idleTimer !== null) return;
+    if (typeof this.backend !== "function" || this.idleTimer !== null || this.busy) return;
     this.idleTimer = setTimeout(() => {
       this.idleTimer = null;
       this.release();
@@ -345,6 +499,7 @@ export class ThumbnailService {
   }
 
   private release(): void {
+    this.job = null;
     if (typeof this.backend === "function") {
       try {
         this.backendInstance?.dispose?.();

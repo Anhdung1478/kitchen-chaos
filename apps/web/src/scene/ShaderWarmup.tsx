@@ -1,11 +1,12 @@
 import type { LevelView } from "@kc/game-renderer";
 import { useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useRef } from "react";
-import { WebGLRenderTarget, type BufferGeometry, type WebGLRenderer } from "three";
+import { WebGLRenderTarget, type BufferGeometry } from "three";
 import { reportWarmup, setProgramCounter } from "../game/graphicsInfo";
 import {
   compileComposer,
   compileShadowDepth,
+  programsReady,
   ShadowDepthStandIns,
   withTarget,
 } from "./ShaderWarmupPrograms";
@@ -20,25 +21,6 @@ const SHOWN_FRAMES_BEFORE_WARM = 2;
 /** What the warm-up needs of the composer (postprocessing's EffectComposer). */
 export interface ComposerLike {
   readonly passes: readonly object[];
-}
-
-interface Pollable {
-  isReady(): boolean;
-}
-function pollable(program: object): program is Pollable {
-  return typeof (program as Partial<Pollable>).isReady === "function";
-}
-
-/**
- * Whether every program the renderer has made can be used without the first draw waiting for it.
- * three's `isReady` asks for KHR_parallel_shader_compile's completion status, which never blocks;
- * without the extension it is always true (the first draw then compiles, as it would anyway).
- */
-export function programsReady(gl: Pick<WebGLRenderer, "info">): boolean {
-  const list = gl.info.programs;
-  if (list === null) return true;
-  for (const program of list) if (pollable(program) && !program.isReady()) return false;
-  return true;
 }
 
 interface Owned {

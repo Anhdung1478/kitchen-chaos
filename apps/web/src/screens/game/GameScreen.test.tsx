@@ -5,6 +5,7 @@ import { useRuntimeHolder } from "../../game/matchController";
 import { useLanguage } from "../../i18n/language";
 import { TEST_MATCH_ID } from "../../game/testing/snapshots";
 import { thumbnails } from "../../scene/thumbnails";
+import { matchIconKeys } from "../../scene/thumbnailsPreload";
 import { makeTestRuntime, type TestRuntime } from "../../scene/testing/testRuntime";
 import type { RoomState } from "../../net/protocol";
 import { useMatchHud } from "../../state/matchHud";
@@ -73,6 +74,18 @@ describe("GameScreen", () => {
     expect(busy).toHaveBeenLastCalledWith(true);
     unmount();
     expect(busy).toHaveBeenLastCalledWith(false);
+  });
+
+  it("preloads every icon the match's order cards can show once the match is on, not before", () => {
+    const preload = vi.spyOn(thumbnails, "preload").mockImplementation(() => undefined);
+    rt = makeTestRuntime();
+    bumpGeneration(rt.runtime);
+    act(() => useMatchHud.getState().set({ phase: "none" }));
+    render(<GameScreen />);
+    expect(preload).not.toHaveBeenCalled();
+    act(() => useMatchHud.getState().set({ phase: "countdown" }));
+    expect(preload).toHaveBeenCalledWith(matchIconKeys(rt.runtime.level.def.menu));
+    expect(preload.mock.calls[0]?.[0]).toContain(`dish:${rt.runtime.level.def.menu[0]}`);
   });
 
   it("shows the loader while there is no runtime", () => {

@@ -2,6 +2,7 @@ import { createRendererKit, type IconStage, type RendererKit } from "@kc/game-re
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   createWebGLBackend,
+  MAX_JOB_POLLS,
   MAX_LOSS_RETRIES,
   MAX_THUMBNAILS,
   renderSizeFor,
@@ -9,6 +10,7 @@ import {
   ThumbnailService,
   type IconRenderer,
   type IdleBudget,
+  type RenderJob,
   type Scheduler,
   type ThumbnailBackend,
 } from "./thumbnails";
@@ -517,5 +519,225 @@ describe("createWebGLBackend", () => {
       },
     });
     expect(backend).toBeNull();
+  });
+});
+
+/** A backend whose renders are staged: each job's image comes after `steps` polls. */
+function stagedBackend(steps = 2) {
+  const state = { started: [] as number[], polls: 0, lost: false, renders: 0 };
+  const backend: ThumbnailBackend = {
+    render() {
+      state.renders += 1;
+      return "data:sync";
+    },
+    start(_model, size): RenderJob {
+      state.started.push(size);
+      let left = steps;
+      return {
+        poll() {
+          state.polls += 1;
+          if (state.lost) return null;
+          left -= 1;
+          return left > 0 ? undefined : `data:${size}`;
+        },
+      };
+    },
+    contextLost: () => state.lost,
+  };
+  return { backend, state };
+}
+
+describe("preloading a match's icons", () => {
+  it("queues every key at its render size, the larger icons first, and each once", () => {
+    const { backend, state } = stagedBackend(1);
+    const sched = manualScheduler();
+    const svc = new ThumbnailService(backend, kit(), sched.schedule);
+    svc.preload(["ingredient:rice:raw", "dish:fried-rice", "ingredient:egg:raw", "dish:banh-mi"]);
+    svc.preload(["dish:fried-rice"]);
+    for (let i = 0; i < 8; i += 1) sched.runOne();
+    expect(state.started).toEqual([128, 128, 64, 64]);
+    expect(svc.get("dish:banh-mi", 128)).toBe("data:128");
+    expect(svc.get("ingredient:egg:raw", 64)).toBe("data:64");
+    expect(sched.pending).toBe(0);
+  });
+
+  it("makes the context in a slice of its own while a match is on, before any model", () => {
+    const { backend, state } = stagedBackend(1);
+    const makeBackend = vi.fn(() => backend);
+    const sched = manualScheduler();
+    const svc = new ThumbnailService(makeBackend, kit, sched.schedule);
+    svc.setBusy(true);
+    svc.preload(["dish:banh-mi"]);
+    sched.runOne();
+    expect(makeBackend).toHaveBeenCalledTimes(1);
+    expect(state.started).toEqual([]);
+    sched.runOne();
+    expect(state.started).toEqual([128]);
+    svc.dispose();
+  });
+
+  it("keeps the backend for the whole match and releases it only after the match ends", () => {
+    vi.useFakeTimers();
+    const { backend } = stagedBackend(1);
+    const disposed = vi.fn();
+    backend.dispose = disposed;
+    const sched = manualScheduler();
+    const svc = new ThumbnailService(() => backend, kit, sched.schedule, { releaseAfterMs: 1000 });
+    svc.setBusy(true);
+    svc.preload(["dish:banh-mi"]);
+    while (sched.pending > 0) sched.runOne();
+    expect(svc.get("dish:banh-mi", 128)).toBe("data:128");
+    vi.advanceTimersByTime(60_000);
+    expect(disposed).not.toHaveBeenCalled();
+    svc.setBusy(false);
+    vi.advanceTimersByTime(999);
+    expect(disposed).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(disposed).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("staged renders", () => {
+  it("polls one job per slice until its image is ready, and starts the next only then", () => {
+    const { backend, state } = stagedBackend(3);
+    const sched = manualScheduler();
+    const svc = new ThumbnailService(backend, kit(), sched.schedule);
+    svc.request("dish:banh-mi", 128);
+    svc.request("dish:pho-bo", 128);
+    sched.runOne();
+    expect(state.started).toEqual([128]);
+    sched.runOne();
+    sched.runOne();
+    expect(svc.get("dish:banh-mi", 128)).toBeNull();
+    expect(state.started).toEqual([128]);
+    sched.runOne();
+    expect(svc.get("dish:banh-mi", 128)).toBe("data:128");
+    expect(state.renders).toBe(0);
+    while (sched.pending > 0) sched.runOne();
+    expect(svc.get("dish:pho-bo", 128)).toBe("data:128");
+  });
+
+  it("respects the time budget between polls", () => {
+    const { backend, state } = stagedBackend(2);
+    const sched = manualScheduler();
+    const svc = new ThumbnailService(backend, kit(), sched.schedule);
+    svc.request("dish:banh-mi", 128);
+    sched.runOne();
+    sched.runOne({ timeRemaining: () => 1 });
+    expect(state.polls).toBe(0);
+    sched.runOne({ timeRemaining: () => 20 });
+    expect(state.polls).toBe(1);
+  });
+
+  it("drops a job whose context was lost and retries the icon on a new backend", () => {
+    const first = stagedBackend(2);
+    const second = stagedBackend(1);
+    const backends = [first.backend, second.backend];
+    const sched = manualScheduler();
+    const svc = new ThumbnailService(() => backends.shift() ?? null, kit, sched.schedule);
+    svc.request("dish:banh-mi", 128);
+    sched.runOne();
+    first.state.lost = true;
+    while (sched.pending > 0) sched.runOne();
+    expect(second.state.started).toEqual([128]);
+    expect(svc.get("dish:banh-mi", 128)).toBe("data:128");
+  });
+});
+
+describe("createWebGLBackend staged renders", () => {
+  function stagedSeams() {
+    const log: string[] = [];
+    const program = { ready: false };
+    const fence = { signaled: false };
+    const context = {
+      isContextLost: () => false,
+      fenceSync: () => {
+        log.push("fenceSync");
+        return { fence: true };
+      },
+      getSyncParameter: () => (fence.signaled ? 0x9119 : 0x9118),
+      deleteSync: () => log.push("deleteSync"),
+      flush: () => log.push("flush"),
+    };
+    const renderer: IconRenderer = {
+      domElement: document.createElement("canvas"),
+      toneMapping: 0,
+      toneMappingExposure: 0,
+      outputColorSpace: "",
+      setPixelRatio: () => undefined,
+      setClearColor: () => undefined,
+      setSize: (w, h) => log.push(`size ${w}x${h}`),
+      render: () => log.push("render"),
+      getContext: () => context,
+      dispose: () => undefined,
+      forceContextLoss: () => undefined,
+      compile: () => log.push("compile"),
+      info: { programs: [{ isReady: () => program.ready }] },
+      debug: { checkShaderErrors: !import.meta.env.DEV },
+    };
+    vi.spyOn(renderer.domElement, "toDataURL").mockImplementation(() => {
+      log.push("toDataURL");
+      return "data:image/png;base64,BBBB";
+    });
+    const stage = {
+      scene: { background: "x" },
+      camera: {},
+      frame: () => log.push("frame"),
+      dispose: () => undefined,
+    } as unknown as IconStage;
+    const backend = createWebGLBackend(kit(), {
+      createRenderer: () => renderer,
+      createStage: () => stage,
+    });
+    return { log, program, fence, renderer, backend };
+  }
+
+  it("compiles first, draws once the programs are ready, and reads the image once the draw's fence is signalled", () => {
+    const s = stagedSeams();
+    const job = s.backend?.start?.({} as never, 128);
+    expect(s.log).toEqual(["size 128x128", "frame", "compile"]);
+    expect(job?.poll()).toBeUndefined();
+    expect(s.log).not.toContain("render");
+    s.program.ready = true;
+    expect(job?.poll()).toBeUndefined();
+    expect(s.log.slice(3)).toEqual(["frame", "render", "fenceSync", "flush"]);
+    expect(job?.poll()).toBeUndefined();
+    expect(s.log).not.toContain("toDataURL");
+    s.fence.signaled = true;
+    expect(job?.poll()).toBe("data:image/png;base64,BBBB");
+    expect(s.log.slice(-2)).toEqual(["deleteSync", "toDataURL"]);
+  });
+
+  it("resizes the canvas only when the size changes", () => {
+    const s = stagedSeams();
+    s.program.ready = true;
+    s.fence.signaled = true;
+    s.backend?.start?.({} as never, 128);
+    s.backend?.start?.({} as never, 128);
+    s.backend?.render({} as never, 64);
+    expect(s.log.filter((l) => l.startsWith("size"))).toEqual(["size 128x128", "size 64x64"]);
+  });
+
+  it("stops waiting after MAX_JOB_POLLS rather than never finishing", () => {
+    const s = stagedSeams();
+    const job = s.backend?.start?.({} as never, 128);
+    let result: string | null | undefined;
+    for (let i = 0; i < MAX_JOB_POLLS * 2 + 2 && result === undefined; i += 1) result = job?.poll();
+    expect(result).toBe("data:image/png;base64,BBBB");
+  });
+
+  it("reads shader logs only in development builds", () => {
+    const s = stagedSeams();
+    expect(s.renderer.debug?.checkShaderErrors).toBe(import.meta.env.DEV);
+  });
+
+  it("has no staged render without fences (WebGL 1)", () => {
+    const s = stagedSeams();
+    const backend = createWebGLBackend(kit(), {
+      createRenderer: () => ({ ...s.renderer, getContext: () => ({ isContextLost: () => false }) }),
+      createStage: () =>
+        ({ scene: {}, camera: {}, frame: () => undefined, dispose: () => undefined }) as never,
+    });
+    expect(backend?.start).toBeUndefined();
   });
 });

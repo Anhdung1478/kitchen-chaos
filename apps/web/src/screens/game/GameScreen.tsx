@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useState } from "react";
 import { LoadingScreen } from "../../app/UnreachableScreen";
 import { useRuntimeHolder } from "../../game/matchController";
 import { thumbnails } from "../../scene/thumbnails";
+import { matchIconKeys } from "../../scene/thumbnailsPreload";
 import { useMatchHud } from "../../state/matchHud";
 import { useRoom } from "../../state/room";
 import { Hud } from "../hud/Hud";
@@ -51,6 +52,12 @@ export function GameScreen() {
     thumbnails.setBusy(matchOn);
     return () => thumbnails.setBusy(false);
   }, [matchOn]);
+  // Every icon this match's order cards can show is drawn from the countdown on (after the effect
+  // above, so in idle slices that never wait for the GPU), not when its first order arrives in play.
+  const menu = runtime?.level.def.menu ?? null;
+  useEffect(() => {
+    if (menu !== null && matchOn) thumbnails.preload(matchIconKeys(menu));
+  }, [menu, matchOn]);
 
   useEffect(() => {
     // Not while (re)connecting: a reload mid-match with a slow connect is still loading.

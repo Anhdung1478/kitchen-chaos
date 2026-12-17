@@ -15,7 +15,8 @@ import {
 } from "three";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { programCount, reportWarmup, warmupDone } from "../game/graphicsInfo";
-import { MAX_HOLD_MS, programsReady, ShaderWarmup, WARMUP_RENDER_PRIORITY } from "./ShaderWarmup";
+import { MAX_HOLD_MS, ShaderWarmup, WARMUP_RENDER_PRIORITY } from "./ShaderWarmup";
+import { programsReady } from "./ShaderWarmupPrograms";
 
 const fiber = vi.hoisted(() => ({
   state: null as unknown,

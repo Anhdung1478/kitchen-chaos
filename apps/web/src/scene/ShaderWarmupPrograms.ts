@@ -41,6 +41,25 @@ export function withTarget(
   }
 }
 
+interface Pollable {
+  isReady(): boolean;
+}
+function pollable(program: object): program is Pollable {
+  return typeof (program as Partial<Pollable>).isReady === "function";
+}
+
+/**
+ * Whether every program the renderer has made can be used without the first draw waiting for it.
+ * three's `isReady` asks for KHR_parallel_shader_compile's completion status, which never blocks;
+ * without the extension it is always true (the first draw then compiles, as it would anyway).
+ */
+export function programsReady(gl: { info: { programs: readonly object[] | null } }): boolean {
+  const list = gl.info.programs;
+  if (list === null) return true;
+  for (const program of list) if (pollable(program) && !program.isReady()) return false;
+  return true;
+}
+
 type Drawable = Object3D & { material: Material | Material[] };
 function isDrawable(o: Object3D): o is Drawable {
   const flags = o as Partial<{ isMesh: boolean; isLine: boolean; isPoints: boolean }>;
