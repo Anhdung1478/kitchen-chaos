@@ -123,6 +123,19 @@ describe("source rules", () => {
   it("loads no textures, images or models", () => {
     const rule =
       /\b(?:TextureLoader|GLTFLoader|FBXLoader|OBJLoader|ImageLoader|FileLoader|ImageBitmapLoader)\b|new\s+(?:Canvas|Data|Compressed|Video|Data3D|DataArray)?Texture\s*\(|from\s+["'][^"']+\.(?:png|jpe?g|gif|webp|svg|glb|gltf|obj|fbx|ktx2?|hdr|exr)(?:\?[^"']*)?["']/;
-    expect(offenders(sources, (_p, code) => rule.test(code))).toEqual([]);
+    // The one exemption: the water's shore distance field (Task 17), checked on its own below.
+    const exempt = "src/environments/floating-restaurant/shore-field.ts";
+    expect(offenders(sources, (path, code) => path !== exempt && rule.test(code))).toEqual([]);
+  });
+
+  it("allows one texture: the water's shore distance field, a DataTexture computed on the CPU", () => {
+    // track-renderer.md line 65: "The only texture is a DataTexture the water shader computes on the CPU". This file
+    // may make exactly that DataTexture; it still loads nothing, and no other texture kind is allowed in it.
+    const SHORE_FIELD = "src/environments/floating-restaurant/shore-field.ts";
+    const text = sources.find(([path]) => path === SHORE_FIELD)?.[1];
+    expect(text, SHORE_FIELD).toBeDefined();
+    const code = withoutComments(text ?? "");
+    expect(code.match(/new\s+\w*Texture\s*\(/g)).toEqual(["new DataTexture("]);
+    expect(/Loader\b|from\s+["'][^"']+\.(?:png|jpe?g|gif|webp|svg|hdr|exr)/.test(code)).toBe(false);
   });
 });

@@ -190,7 +190,8 @@ export const THEMES: Record<LevelId, ThemePalette> = {
     wallBody: 0x7b4f2c,
     wallTrim: 0xe0b43a,
     counterBody: 0xc9d6dc,
-    counterTop: 0x6fa3b5,
+    // A light sea-glass top: 1.66:1 from deck A, 2.08:1 from deck B, 3.6:1 from the railing (relative luminance).
+    counterTop: 0x8cc4cc,
     counterPanel: 0xaebfc7,
     stoveBody: 0xeae2d0,
     crateWood: 0xa8743f,

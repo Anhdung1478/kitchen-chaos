@@ -22,7 +22,7 @@ import { layoutFromAscii } from "./ascii-layout";
 import { expectEnvRespectsGrid } from "./env-guard";
 import { facingYaw, inferFacing } from "./facing";
 import { LEVEL_FIXTURES } from "./fixtures";
-import { buildLevel, tileToWorld, type LevelView } from "./level-builder";
+import { buildLevel, tileToWorld, WATER_MESH_NAME, type LevelView } from "./level-builder";
 
 const kits: RendererKit[] = [];
 function kit(): RendererKit {
@@ -87,10 +87,18 @@ describe.each(LEVEL_IDS)("buildLevel %s", (id) => {
     expect(level.stats.triangles).toBeLessThanOrEqual(180_000);
     const envLive = level.root.getObjectByName("env-live");
     if (envLive === undefined) throw new Error("no env-live group");
-    expect(level.stats.drawCalls).toBe(drawCalls(staticGroup(level)) + 2 + drawCalls(envLive));
+    // The floating restaurant's water plane is budgeted on its own and left out of the stats.
+    const water = envLive.getObjectByName(WATER_MESH_NAME);
+    expect(water === undefined).toBe(id !== "floating-restaurant");
+    const waterCalls = water === undefined ? 0 : 1;
+    const waterTriangles = water === undefined ? 0 : triangleCount(water);
+    expect(level.stats.drawCalls).toBe(
+      drawCalls(staticGroup(level)) + 2 + drawCalls(envLive) - waterCalls,
+    );
     expect(level.stats.triangles).toBe(
       triangleCount(staticGroup(level)) +
-        triangleCount(envLive) +
+        triangleCount(envLive) -
+        waterTriangles +
         level.root.children
           .filter((c): c is InstancedMesh => c instanceof InstancedMesh)
           .reduce((sum, m) => sum + triangleCount(m), 0),

@@ -1,7 +1,8 @@
 import { Group, Scene, type Object3D } from "three";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { setStackCounts } from "../cookware/stacks";
-import { buildLevel } from "../environments/level-builder";
+import { buildLevel, WATER_MESH_NAME } from "../environments/level-builder";
+import { triangleCount } from "../geometry";
 import { createChef } from "../animation/chef-rig";
 import { createFxSystem } from "../fx/fx-system";
 import { FX_LOOP_KINDS } from "../fx/kinds";
@@ -74,11 +75,17 @@ describe("budgets: every model is within its family", () => {
     const budget = BUDGETS[budgetOf(key)];
     const object = kit.registry.createSync(key, variantFor(key));
     const m = measure(object);
+    // The floating restaurant's water plane has a budget of its own (51,200 triangles at high, 2 at low): the
+    // environment budget leaves its triangles out, its draw call stays in.
+    const water = object.getObjectByName(WATER_MESH_NAME);
+    const waterTriangles = water === undefined ? 0 : triangleCount(water);
+    const triangles = m.triangles - waterTriangles;
     note(
-      `${key.padEnd(40)} ${String(m.triangles).padStart(7)} tri ${String(m.drawCalls).padStart(3)} calls`,
+      `${key.padEnd(40)} ${String(triangles).padStart(7)} tri ${String(m.drawCalls).padStart(3)} calls`,
     );
+    expect(waterTriangles, `${key} water triangles`).toBeLessThanOrEqual(51_200);
     if (budget.triangles !== null)
-      expect(m.triangles, `${key} triangles`).toBeLessThanOrEqual(budget.triangles);
+      expect(triangles, `${key} triangles`).toBeLessThanOrEqual(budget.triangles);
     expect(m.drawCalls, `${key} draw calls`).toBeLessThanOrEqual(budget.drawCalls);
   });
 
@@ -113,9 +120,9 @@ describe("budgets: levels", () => {
     level.dispose();
   });
 
-  for (const id of ["floating-restaurant"]) {
-    it.todo(`${id} meets the static limits with its environment (${MILESTONE_5_REASON})`);
-  }
+  it("builds every level with its real environment, not a blockout", () => {
+    for (const id of LEVEL_IDS) expect(kit.registry.isBlockout(`env:${id}`), id).toBe(false);
+  });
 });
 
 describe("budgets: a busy frame", () => {

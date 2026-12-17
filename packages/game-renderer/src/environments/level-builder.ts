@@ -16,6 +16,7 @@ import type { ModelVariant } from "../registry.js";
 import { floorGeometry, setGangplankState, wallGeometry } from "../stations/tiles.js";
 import { DEFAULT_ANCHORS, DIMENSIONS } from "../style/proportions.js";
 import type { LevelLayout, LevelStationLayout, Vec3 } from "../types.js";
+import { releaseAttached } from "./env-lifecycle.js";
 import { facingYaw, inferFacing } from "./facing.js";
 import { mergeStatic } from "./merge-static.js";
 
@@ -44,11 +45,18 @@ export interface LevelView {
   setGangplank(extension: number, warning: boolean): void;
   /**
    * The static scenery measured when the level is built: floor, walls, stations and the whole environment (its merged
-   * meshes and its live parts). Station handles and gangplanks are excluded (they are budgeted separately).
+   * meshes and its live parts). Station handles, gangplanks and the floating restaurant's water plane are excluded
+   * (they are budgeted separately).
    */
   readonly stats: { readonly drawCalls: number; readonly triangles: number };
   dispose(): void;
 }
+
+/**
+ * The name of the floating restaurant's animated water plane (environments/floating-restaurant/water.ts): ground
+ * dressing with its own budget (51,200 triangles at high, 2 at low), left out of `LevelView.stats`.
+ */
+export const WATER_MESH_NAME = "env-water";
 
 /** Wall heights: the back row, the side columns (and any wall inside), the front row. */
 const WALLS = {
@@ -61,14 +69,28 @@ export function tileToWorld(x: number, y: number, out: Vector3 = new Vector3()):
   return out.set(x + 0.5, 0, y + 0.5);
 }
 
-/** Visible draw calls under `object`: meshes (an instanced one only while it draws an instance) and points. */
-function visibleDrawCalls(object: Object3D): number {
-  let calls = 0;
-  object.traverseVisible((o) => {
-    if (o instanceof InstancedMesh) calls += o.count > 0 ? 1 : 0;
-    else if (o instanceof Mesh || o instanceof Points) calls += 1;
-  });
-  return calls;
+/**
+ * Visible draw calls and triangles under `object`: meshes (an instanced one only while it draws an instance, every
+ * instance counted) and points. The water plane is left out.
+ */
+function liveSceneryStats(object: Object3D): { drawCalls: number; triangles: number } {
+  let drawCalls = 0;
+  let triangles = 0;
+  const walk = (o: Object3D): void => {
+    if (!o.visible || o.name === WATER_MESH_NAME) return;
+    if (o instanceof InstancedMesh) {
+      drawCalls += o.count > 0 ? 1 : 0;
+      triangles += triangleCount(o.geometry) * o.count;
+    } else if (o instanceof Mesh) {
+      drawCalls += 1;
+      triangles += triangleCount(o.geometry);
+    } else if (o instanceof Points) {
+      drawCalls += 1;
+    }
+    for (const child of o.children) walk(child);
+  };
+  walk(object);
+  return { drawCalls, triangles };
 }
 
 /**
@@ -226,9 +248,10 @@ export function buildLevel(kit: RendererKit, layout: LevelLayout): LevelView {
     floorTriangles += triangleCount(floor);
   }
   // The environment's live parts (instanced scenery, lamps) are scenery too: they count towards the static budget.
+  const envStats = liveSceneryStats(envLive);
   const stats = {
-    drawCalls: merged.drawCalls + floorCalls + visibleDrawCalls(envLive),
-    triangles: merged.triangles + floorTriangles + triangleCount(envLive),
+    drawCalls: merged.drawCalls + floorCalls + envStats.drawCalls,
+    triangles: merged.triangles + floorTriangles + envStats.triangles,
   };
 
   const handleOf = (id: number): Object3D => {
@@ -278,6 +301,8 @@ export function buildLevel(kit: RendererKit, layout: LevelLayout): LevelView {
       if (disposed) return;
       disposed = true;
       untrack();
+      // The environment's own resources (its animation, the water's shore texture) go with the level.
+      releaseAttached(root);
       for (const g of mergedGeometries) g.dispose();
       const release = (o: Object3D): void => {
         if (o instanceof InstancedMesh) o.dispose();
