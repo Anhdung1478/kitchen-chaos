@@ -465,8 +465,22 @@ describe("smooth normals after deform", () => {
       expect(dot(n, [p[0] - centre[0], p[1] - centre[1], p[2] - centre[2]])).toBeGreaterThan(0);
       sides.add(n.map((c) => c.toFixed(2)).join(","));
     }
-    // Smoothed or merged normals would give far fewer; flat faces tilted by the lumps give at most two per face.
     expect(sides.size).toBeGreaterThanOrEqual(6);
-    expect(sides.size).toBeLessThanOrEqual(24);
+    // Hard edges: every corner keeps one normal per face meeting there (a smoothed box has one per corner).
+    const atCorner = new Map<string, Set<string>>();
+    for (let i = 0; i < g.getAttribute("position").count; i += 1) {
+      const corner = read(g, "position", i)
+        .map((c) => c.toFixed(3))
+        .join(",");
+      const set = atCorner.get(corner) ?? new Set<string>();
+      set.add(
+        read(g, "normal", i)
+          .map((c) => c.toFixed(2))
+          .join(","),
+      );
+      atCorner.set(corner, set);
+    }
+    expect(atCorner.size).toBeLessThanOrEqual(8);
+    for (const normals of atCorner.values()) expect(normals.size).toBeGreaterThanOrEqual(3);
   });
 });

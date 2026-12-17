@@ -32,11 +32,11 @@ const PUFF_SHADE = 0.63;
 /** Three rising, shrinking puffs. The caller positions the wisp at the model top. */
 export function createSmokeWisp(materials: MaterialLibrary, geometries: GeometryCache): Mesh {
   const geometry = geometries.get("prop:smoke-wisp", () =>
-    // Rounded puffs (80 triangles each) shaded like the effects' puffs: 1 at the top of each, PUFF_SHADE below.
+    // Rounded puffs (28 triangles each) shaded like the effects' puffs: 1 at the top of each, PUFF_SHADE below.
     recolor(
       bakeParts(
         PUFF_Y.map((y) => ({
-          shape: { kind: "icosahedron", radius: 0.05, detail: 1 } as const,
+          shape: { kind: "sphere", radius: 0.05, widthSegments: 7, heightSegments: 3 } as const,
           color: PALETTE.smoke,
           position: [0, y, 0] as const,
         })),

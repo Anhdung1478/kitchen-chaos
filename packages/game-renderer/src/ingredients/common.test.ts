@@ -1,5 +1,7 @@
+import { Mesh } from "three";
 import { describe, expect, it } from "vitest";
 import { createRendererKit } from "../kit";
+import { triangleCount } from "../geometry";
 import { getModelMeta } from "../meta";
 import { measure } from "../testing/model-assertions";
 import { burntModel, ingredientModel, pieces, registerIngredient, softCoin } from "./common";
@@ -63,7 +65,15 @@ describe("burntModel", () => {
     const object = burntModel(contextFor(kit, "ingredient:bread:burnt"), "bread", lowBox);
     const m = measure(object);
     expect(m.meanLuminance).toBeLessThanOrEqual(0.05);
-    expect(object.getObjectByName("smoke-wisp")).toBeDefined();
+    const wisp = object.getObjectByName("smoke-wisp") as Mesh;
+    expect(wisp).toBeDefined();
+    // The wisp is three rounded puffs in one mesh: 84 triangles and one draw call on top of the food's own mesh.
+    expect(triangleCount(wisp.geometry)).toBe(84);
+    let meshes = 0;
+    object.traverse((o) => {
+      if (o instanceof Mesh) meshes += 1;
+    });
+    expect(meshes).toBe(2);
     expect(getModelMeta(object)).toMatchObject({ layer: "base", pieces: 1 });
     expect(m.box.min.y).toBeCloseTo(0, 5);
     kit.dispose();
