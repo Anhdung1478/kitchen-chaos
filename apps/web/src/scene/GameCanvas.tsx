@@ -66,6 +66,17 @@ export function GameCanvas({ runtime }: { runtime: MatchRuntime }) {
     if (!on) setSettled(false);
   }, []);
   const onSettled = useCallback(() => setSettled(true), []);
+  // A composer switched on while the scene is shown (Settings → High mid-match) draws only once the
+  // warm-up has its programs ready: its first frame would otherwise wait for them (a 0.33 s task
+  // measured). The last frame stays on screen meanwhile (under a second).
+  const postOn = postFxActive(quality);
+  const [postSeen, setPostSeen] = useState(postOn);
+  const [composerWaits, setComposerWaits] = useState(false);
+  if (postSeen !== postOn) {
+    setPostSeen(postOn);
+    setComposerWaits(postOn && presented);
+  }
+  const onComposerWarm = useCallback(() => setComposerWaits(false), []);
   // The icon service waits until then: its image reads wait for the GPU process, which is busy with
   // the scene's compiles and first frames until then (161-739 ms reads measured).
   useEffect(() => {
@@ -74,7 +85,9 @@ export function GameCanvas({ runtime }: { runtime: MatchRuntime }) {
   }, [settled]);
   // The composer (High), for the warm-up to compile its passes before it first draws.
   const composerRef = useRef<EffectComposer | null>(null);
-  const composer = useCallback(() => composerRef.current, []);
+  // @react-three/postprocessing sets the ref to `undefined` (not null) until its composer exists:
+  // the getter returns null until then, and the warm-up compiles the passes once it has them.
+  const composer = useCallback(() => composerRef.current ?? null, []);
   // A context attribute: fixed when the canvas is made (off at low quality), so a quality change
   // reaches it on the next match's canvas.
   const [antialias] = useState(() => useSettings.getState().value.graphics.quality !== "low");
@@ -130,14 +143,15 @@ export function GameCanvas({ runtime }: { runtime: MatchRuntime }) {
           <ShaderWarmup
             levelView={levelView}
             shadows={preset.shadows}
-            postprocessing={postFxActive(quality)}
+            postprocessing={postOn}
             composer={composer}
             mayHold={sceneMayHold}
             onPresented={onPresented}
             onSettled={onSettled}
+            onComposerWarm={onComposerWarm}
           />
           <TargetLayer runtime={runtime} />
-          <PostFx enabled={presented} composerRef={composerRef} />
+          <PostFx enabled={presented && !composerWaits} composerRef={composerRef} />
         </KitContext.Provider>
       ) : null}
     </Canvas>

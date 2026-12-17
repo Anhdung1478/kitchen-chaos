@@ -932,13 +932,41 @@ describe("the countdown and play rules", () => {
     svc.dispose();
   });
 
-  it("makes no context in play through prepare (a rejoin mid-play keeps the dots)", () => {
-    const makeBackend = vi.fn(() => recordingBackend().backend);
-    const svc = new ThumbnailService(makeBackend, kit, () => true);
+  it("a page entering a match already in play (a reload) makes its context once, at entry, and draws staged", () => {
+    vi.useFakeTimers();
+    const { backend, state } = recordingBackend(3);
+    const makeBackend = vi.fn(() => backend);
+    const svc = new ThumbnailService(makeBackend, kit, scheduleIdle);
+    // GameScreen's effects on entry: busy, playing, then prepare and the preload.
     svc.setBusy(true);
     svc.setPlaying(true);
     svc.prepare();
-    expect(makeBackend).not.toHaveBeenCalled();
+    expect(makeBackend).toHaveBeenCalledTimes(1);
+    svc.preload(["dish:banh-mi", "ingredient:rice:raw"]);
+    vi.advanceTimersByTime(3000);
+    expect(svc.get("dish:banh-mi", 128)).toBe("data:128");
+    expect(svc.get("ingredient:rice:raw", 64)).toBe("data:64");
+    expect(state.mayForce.length).toBeGreaterThan(0);
+    expect(state.mayForce.every((f) => f === false)).toBe(true);
+    // A second call in that play makes none, even with the context gone.
+    svc.prepare();
+    (svc as unknown as { release(): void }).release();
+    svc.prepare();
+    svc.request("dish:pho-bo", 128);
+    vi.advanceTimersByTime(3000);
+    expect(makeBackend).toHaveBeenCalledTimes(1);
+    expect(svc.get("dish:pho-bo", 128)).toBeNull();
+    svc.dispose();
+  });
+
+  it("the countdown path is unchanged: one context at entry, none again in play", () => {
+    const makeBackend = vi.fn(() => recordingBackend().backend);
+    const svc = new ThumbnailService(makeBackend, kit, () => true);
+    svc.setBusy(true);
+    svc.prepare();
+    svc.setPlaying(true);
+    svc.prepare();
+    expect(makeBackend).toHaveBeenCalledTimes(1);
     svc.dispose();
   });
 

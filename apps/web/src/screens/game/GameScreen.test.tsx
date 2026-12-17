@@ -115,6 +115,18 @@ describe("GameScreen", () => {
     expect(order).toEqual(["prepare", "preload"]);
   });
 
+  it("entering a match already in play (a reload), tells the service play is on before prepare", () => {
+    const order: string[] = [];
+    vi.spyOn(thumbnails, "setPlaying").mockImplementation((on) => order.push(`playing ${on}`));
+    vi.spyOn(thumbnails, "prepare").mockImplementation(() => order.push("prepare"));
+    vi.spyOn(thumbnails, "preload").mockImplementation(() => order.push("preload"));
+    rt = makeTestRuntime();
+    bumpGeneration(rt.runtime);
+    act(() => useMatchHud.getState().set({ phase: "playing" }));
+    render(<GameScreen />);
+    expect(order).toEqual(["playing true", "prepare", "preload"]);
+  });
+
   it("shows the loader while there is no runtime", () => {
     render(<GameScreen />);
     expect(screen.getByTestId("app-loading")).toBeInTheDocument();

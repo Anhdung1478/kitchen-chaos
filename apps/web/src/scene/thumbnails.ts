@@ -311,6 +311,8 @@ export class ThumbnailService {
   private busy = false;
   private playing = false;
   private held = false;
+  /** Whether prepare() has made a context in the current play (a page entering mid-match). */
+  private preparedInPlay = false;
   private unavailable: boolean;
   private kitInstance: RendererKit | null = null;
   private ownsKit = false;
@@ -384,11 +386,12 @@ export class ThumbnailService {
    * While play is on (`setPlaying(true)`, inside a busy match) nothing may wait for the GPU or make a
    * context: a staged render in flight keeps polling and never forces its finish, a new one starts
    * only on an existing staged backend, and anything else (making the context, a one-shot render)
-   * waits for play to end. A player who rejoins mid-match after a reload has no context yet, so
-   * they see the labelled dots for icons not drawn before, until the match ends.
+   * waits for play to end. The one exception: a page that enters a match already in play (a reload
+   * mid-match) makes its context once, at entry (prepare).
    */
   setPlaying(playing: boolean): void {
     this.playing = playing;
+    if (!playing) this.preparedInPlay = false;
     if (!playing && (this.queue.length > 0 || this.job !== null)) this.arm();
   }
 
@@ -409,11 +412,16 @@ export class ThumbnailService {
    * Makes the icon context now, at match entry, before the match canvas mounts and holds the
    * service: making a context waits for the GPU process, so it must land neither among the scene's
    * compiles nor in play. With the context made here, icons still get drawn (staged, never waiting)
-   * when the scene settles only after play has started (a slow compile). Nothing in play: a player
-   * who rejoins mid-play after a reload keeps the labelled dots until the match ends.
+   * when the scene settles only after play has started (a slow compile). A page that enters a match
+   * already in play (a reload mid-match) makes it here too, once: one short task at entry rather
+   * than labelled dots for the rest of the match. Any later call in that play makes none.
    */
   prepare(): void {
-    if (this.unavailable || this.disposed || this.playing || !this.makesBackend()) return;
+    if (this.unavailable || this.disposed || !this.makesBackend()) return;
+    if (this.playing) {
+      if (this.preparedInPlay) return;
+      this.preparedInPlay = true;
+    }
     this.clearIdle();
     if (this.ensureBackend() === null) this.giveUp();
     else if (!this.busy) this.armIdle();

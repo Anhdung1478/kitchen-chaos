@@ -63,7 +63,8 @@ export function GameScreen() {
   const menu = runtime?.level.def.menu ?? null;
   useEffect(() => {
     if (menu === null || !matchOn) return;
-    // The icon context is made now, before the match canvas holds the service (never in play).
+    // The icon context is made now, before the match canvas holds the service. A page entering in
+    // play (a reload mid-match) makes it here too, once (see ThumbnailService.prepare).
     thumbnails.prepare();
     thumbnails.preload(matchIconKeys(menu));
   }, [menu, matchOn]);

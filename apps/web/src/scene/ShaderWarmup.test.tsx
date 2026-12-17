@@ -57,9 +57,10 @@ let unlinked: Set<string>;
 let scene: Scene;
 let camera: OrthographicCamera;
 let caster: Mesh;
-let composer: { passes: object[] } | null;
+let composer: { passes: object[] } | null | undefined;
 let mayHold: boolean;
 let onPresented: ReturnType<typeof vi.fn<(presented: boolean) => void>>;
+let onComposerWarm: ReturnType<typeof vi.fn<() => void>>;
 
 beforeEach(() => {
   bound = null;
@@ -70,6 +71,7 @@ beforeEach(() => {
   composer = null;
   mayHold = true;
   onPresented = vi.fn<(presented: boolean) => void>();
+  onComposerWarm = vi.fn<() => void>();
   fiber.frames = [];
   scene = new Scene();
   scene.fog = new Fog(0xffffff);
@@ -125,6 +127,7 @@ const mount = (props: { levelView?: LevelView | null; shadows?: boolean; post?: 
       composer={() => composer}
       mayHold={() => mayHold}
       onPresented={onPresented}
+      onComposerWarm={onComposerWarm}
     />
   );
 };
@@ -351,6 +354,39 @@ describe("ShaderWarmup", () => {
     rerender(mount({ shadows: true, post: true }));
     frame();
     expect(sceneCompiles()).toHaveLength(3);
+    expect(onPresented.mock.calls).toEqual([[true]]);
+  });
+
+  it("switching to High mid-match before the composer exists (its ref still undefined) does not throw, and warms the composer once it does", () => {
+    ready = true;
+    const { rerender } = render(mount());
+    frame(4);
+    expect(warmupDone()).toBe(true);
+    // @react-three/postprocessing leaves the ref undefined until its composer is made.
+    composer = undefined;
+    rerender(mount({ post: true }));
+    expect(() => frame(5)).not.toThrow();
+    expect(warmupDone()).toBe(false);
+    // The composer may not draw yet (GameCanvas keeps it disabled until told).
+    expect(onComposerWarm).not.toHaveBeenCalled();
+    const effect = new ShaderMaterial();
+    composer = {
+      passes: [{}, { screen: new Mesh(new BoxGeometry(), effect), renderToScreen: true }],
+    };
+    ready = false;
+    frame();
+    expect(calls.filter((c) => c.materials[0] === effect)).toHaveLength(2);
+    expect(onComposerWarm).not.toHaveBeenCalled();
+    ready = true;
+    frame();
+    expect(onComposerWarm).toHaveBeenCalledTimes(1);
+    frame();
+    expect(warmupDone()).toBe(true);
+    expect(failedProgramCount()).toBe(0);
+    // Issued once, told once.
+    frame(3);
+    expect(calls.filter((c) => c.materials[0] === effect)).toHaveLength(2);
+    expect(onComposerWarm).toHaveBeenCalledTimes(1);
     expect(onPresented.mock.calls).toEqual([[true]]);
   });
 

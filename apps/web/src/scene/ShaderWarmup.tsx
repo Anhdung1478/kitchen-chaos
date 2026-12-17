@@ -58,8 +58,8 @@ function settleStep(context: object, fence: unknown): unknown {
 }
 
 /** A composer with its effect passes in place (the render pass alone is not enough). */
-function composerBuilt(composer: ComposerLike | null): composer is ComposerLike {
-  return composer !== null && composer.passes.length > 1;
+function composerBuilt(composer: ComposerLike | null | undefined): composer is ComposerLike {
+  return composer !== null && composer !== undefined && composer.passes.length > 1;
 }
 
 /**
@@ -97,12 +97,13 @@ export function ShaderWarmup({
   mayHold = () => false,
   onPresented,
   onSettled,
+  onComposerWarm,
 }: {
   levelView: LevelView | null;
   shadows: boolean;
   postprocessing: boolean;
   /** The composer while it exists (High). */
-  composer?: () => ComposerLike | null;
+  composer?: () => ComposerLike | null | undefined;
   /** Whether the scene may still be held back: true before play starts. */
   mayHold?: () => boolean;
   /** Told when the scene starts being shown (true) and when a new level hides it again (false). */
@@ -113,6 +114,12 @@ export function ShaderWarmup({
    * with them, cold up to 0.75 s measured, and any call that reads from it waits that long.
    */
   onSettled?: () => void;
+  /**
+   * Told, once per change of the passes while the composer is on, when its programs are compiled and
+   * ready (or after MAX_HOLD_MS): a composer switched on mid-match (Settings, High) may draw from
+   * then on without waiting for a compile on its first frame.
+   */
+  onComposerWarm?: () => void;
 }): null {
   const gl = useThree((s) => s.gl);
   const scene = useThree((s) => s.scene);
@@ -128,6 +135,9 @@ export function ShaderWarmup({
     heldSince: 0,
     shownFrames: 0,
     reported: false,
+    /** When the passes last changed, and whether onComposerWarm was told since. */
+    changedAt: 0,
+    composerWarmTold: false,
     /** The fence after the first shown frames: null before it is placed, then "settled". */
     settle: null as unknown,
   });
@@ -182,6 +192,8 @@ export function ShaderWarmup({
       g.postprocessing = postprocessing;
       g.composerDue = postprocessing;
       g.reported = false;
+      g.changedAt = performance.now();
+      g.composerWarmTold = false;
       reportWarmup(false);
       // The hold's cap counts from this level's first frame: a toggle during the hold does not extend it.
       if (newLevel) g.heldSince = performance.now();
@@ -203,6 +215,14 @@ export function ShaderWarmup({
         }
       }
     }
+    if (
+      postprocessing &&
+      !g.composerWarmTold &&
+      ((!g.composerDue && programsReady(gl)) || performance.now() - g.changedAt >= MAX_HOLD_MS)
+    ) {
+      g.composerWarmTold = true;
+      onComposerWarm?.();
+    }
     if (!g.shown) {
       const waiting = g.composerDue || !programsReady(gl);
       if (waiting && mayHold() && performance.now() - g.heldSince < MAX_HOLD_MS) return;
@@ -220,6 +240,7 @@ export function ShaderWarmup({
     }
     if (
       !g.reported &&
+      !g.composerDue &&
       g.shownFrames > SHOWN_FRAMES_BEFORE_WARM &&
       own.links.failed === 0 &&
       programsReady(gl)
