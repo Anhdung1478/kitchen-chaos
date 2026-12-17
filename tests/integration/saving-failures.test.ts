@@ -71,7 +71,9 @@ function flakyDatabase(real: PrismaClient): FlakyDatabase {
       if (key !== "$transaction") return Reflect.get(target, key, receiver) as unknown;
       return (...args: Parameters<PrismaClient["$transaction"]>): unknown => {
         attempts += 1;
-        const realTransaction = real.$transaction as (...a: unknown[]) => Promise<unknown>;
+        const realTransaction = (real.$transaction as (...a: unknown[]) => Promise<unknown>).bind(
+          real,
+        );
         const refuse = (): Promise<never> =>
           Promise.reject(
             new Prisma.PrismaClientKnownRequestError("Can't reach database server", {
@@ -325,6 +327,10 @@ describe("saving a match while the database fails", () => {
     await server.clock.advanceAsync(13_100);
     await until(() => database.attempts() === 1);
     // The rows are committed although the saver saw a failure: it has no outcome yet.
+    // (`attempts()` counts the call, so the commit may still be in progress: wait for the row.)
+    for (let i = 0; i < 400 && (await prisma.match.count({ where: { id: matchId } })) === 0; i++) {
+      await settle(5);
+    }
     expect(await prisma.match.count({ where: { id: matchId } })).toBe(1);
     expect(server.realtime.saver.outcomeFor(matchId)).toBeUndefined();
     await settle(100);
