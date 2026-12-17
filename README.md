@@ -1,6 +1,6 @@
 # Kitchen Chaos
 
-An online 3D co-op cooking game for 2–4 friends, played in the browser. Work in progress: Milestone 1 (project foundation) is built: the workspace, database, server and web skeletons, and the shared network protocol. There is no gameplay yet.
+An online 3D co-op cooking game for 2–4 friends, played in the browser. Work in progress: Milestones 1 to 6 are complete (accounts, rooms, the three playable kitchens, content, visuals and audio), and Milestone 7 (progress persistence: saved matches, profile and match history) is in progress.
 
 ## Requirements
 
@@ -40,7 +40,7 @@ Open http://localhost:5173. The page shows a lit 3D box and "Server online".
 
 ### End-to-end tests
 
-`pnpm e2e` runs the Playwright specs in `tests/e2e`. It needs `pnpm db:up`. It starts its own game server on port 4122 and `vite --mode test` on port 4173, and refuses to start if either port is taken. It uses only the `kitchen_chaos_test` database, on localhost. It is not part of `pnpm check`. Never run it at the same time as `pnpm test:integration`: that suite empties every table, including the accounts the end-to-end tests are using.
+`pnpm e2e` runs the Playwright specs in `tests/e2e`. It needs `pnpm db:up`. It starts its own game server on port 4122 and `vite --mode test` on port 4173, and refuses to start if either port is taken. The game server runs under a small supervisor whose control API listens on 127.0.0.1:4124 (the persistence spec uses it to restart the server), so keep port 4124 free too. It uses only the `kitchen_chaos_test` database, on localhost. It is not part of `pnpm check`. Never run it at the same time as `pnpm test:integration`: that suite empties every table, including the accounts the end-to-end tests are using.
 
 ## Project structure
 

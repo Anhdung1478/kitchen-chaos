@@ -253,6 +253,8 @@ export const LIMITS: {
   readonly loopIntervalMs: 4; readonly maxTicksPerWake: 5; readonly maxBacklogTicks: 60;
   readonly saveRetryDelaysMs: readonly [1000, 2000, 4000, 8000, 16000];
   readonly serializableAttempts: 3;
+  readonly maxMatchScore: 1000000; readonly maxMatchCounter: 100000;
+  readonly saveTransactionMaxWaitMs: 10000; readonly saveTransactionTimeoutMs: 15000;
 };
 ```
 **Behaviour:**
@@ -656,14 +658,14 @@ export class ProfileService {
   getSettings(userId: string): Promise<SettingsDto>;
   putSettings(userId: string, settings: SettingsDto): Promise<SettingsDto>;
 }
-export function createProfileRouter(deps: { profiles: ProfileService; requireAuth: RequestHandler }): Router;
+export function createProfileRouter(deps: { profiles: ProfileService; requireAuth: RequestHandler; profileUpdated?: (userId: string, profile: ProfileDto) => void }): Router;
 // Services gains: profiles: ProfileService. createApp mounts the router on "/api" with the requireAuth of Task 8.
 ```
 
 **Behaviour** (`network-protocol.md` §1):
 - All four routes need auth (`401 unauthorized` otherwise). `PATCH` and `PUT` are also under the same-origin check.
 - `GET /api/profile` → `200 ProfileResponse` `{ profile, levelProgress }`. `profile` is the shared `ProfileDto`, including `userId` and `username`. `levelProgress` is every `LevelProgress` row of the user, sorted by `levelId`; `bestStars` is narrowed to `Stars` with `StarsSchema.parse` (the column is an integer 0–3).
-- `PATCH /api/profile` body through `UpdateProfileRequestSchema`; a `chefId` for which `catalog.isChef` is false → `400 validation` with `fields: { chefId: "invalid" }`. Updates only the given fields. → `200 UpdateProfileResponse` `{ profile }`. `/api/auth/me` reflects the change immediately (it reads the profile per request).
+- `PATCH /api/profile` body through `UpdateProfileRequestSchema`; a `chefId` for which `catalog.isChef` is false → `400 validation` with `fields: { chefId: "invalid" }`. Updates only the given fields. → `200 UpdateProfileResponse` `{ profile }`. `/api/auth/me` reflects the change immediately (it reads the profile per request). After the update the route calls `profileUpdated(userId, profile)` (a synchronous callback from `createApp`'s options, wired in `bootstrap.ts` to `Realtime.profileUpdated`; a throw is ignored): the user's live socket takes the new `chefId` and `displayName`, which the next `room:create` or `room:join` uses; a room the user is already in is unchanged, and a socket that registered after the handshake but before the commit keeps the old values until it reconnects (`tests/integration/profile-live.test.ts`).
 - `GET /api/settings` → `200 SettingsResponse` `{ settings }`. The four stored columns are assembled into one object and parsed with `SettingsDtoSchema`. If that fails, each field is tried on its own by parsing `{ ...DEFAULT_SETTINGS, [field]: stored[field] }` and keeping the stored value only if that passes; every other field falls back to `DEFAULT_SETTINGS` (`SettingsDtoSchema` is typed `z.ZodType<SettingsDto>` and has no `.shape` to pick parts from). An empty stored `keyBindings` `{}` is valid; a stored binding in an older form (a string instead of an array) falls back to `{}`.
 - `PUT /api/settings` body through `UpdateSettingsRequestSchema` (strict; `keyBindings` maps a `KeyAction` to an array of one or two `KeyboardEvent.code` values, ruling) and replaces all four fields → `200 { settings }`.
 - A user can only read and change their own rows: every query is keyed by the session's `userId`, never by a request parameter.
@@ -1228,13 +1230,13 @@ export class MatchResultService {
 (The master plan's signature. `MatchParticipant.chefId` comes from `result.players[].chefId`, which the shared protocol update adds (ruling D-1).)
 
 **Behaviour** (`database-schema.md` §5 "Saving a match result"):
-- `save` first parses `result` with the shared `MatchResultSchema` (a malformed result rejects before any write).
-- One `prisma.$transaction(async tx => …, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable })`:
+- `save` first parses `result` with the shared `MatchResultSchema` (a malformed result rejects before any write), then checks the limits: `score` above `LIMITS.maxMatchScore` (1,000,000) or any other counter (orders, tips, each player's stats) above `LIMITS.maxMatchCounter` (100,000) is an `InvalidMatchResultError`, never retried.
+- One `prisma.$transaction(async tx => …, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, maxWait: 10 s, timeout: 15 s })` (`LIMITS.saveTransactionMaxWaitMs`, `saveTransactionTimeoutMs`, so one attempt takes at most 25 s):
   1. `tx.match.create` with `id = result.matchId`, `levelId`, `playerCount`, `startedAt`, `endedAt`, `finalScore = score`, `stars`, `ordersCompleted`, `ordersFailed`, `tipsTotal`, `bestCombo`.
   2. For each entry of `result.players` (every player who started, including those who left or were disconnected): read the old `LevelProgress (userId, levelId)` (missing → best score 0, best stars 0); `personalBest = score > 0 && score > oldBestScore`; `starDiff = max(0, stars − oldBestStars)`.
   3. `tx.matchParticipant.create` with `slot`, `chefId` (from the result entry), the five stats (`ordersDelivered`, `itemsChopped`, `itemsCooked`, `dishesWashed`, `itemsThrown`) and `personalBest`.
   4. `tx.levelProgress.upsert`: create `{ bestScore: score, bestStars: stars, matchesCompleted: 1 }`, or update `matchesCompleted + 1`, `bestScore = max(old, score)`, `bestStars = max(old, stars)`.
-  5. `tx.playerProfile.update`: `matchesPlayed + 1`, `ordersCompleted + result.ordersCompleted`, `ordersFailed + result.ordersFailed`, `totalScore + score`, `bestScore = max(old, score)`, `totalStars + starDiff`.
+  5. `tx.playerProfile.update`: the old counters are read in the transaction and each total is written as `addClamped(old, add)` = `min(2147483647, old + add)` (`matchesPlayed + 1`, `ordersCompleted + result.ordersCompleted`, `ordersFailed + result.ordersFailed`, `totalScore + score`, `totalStars + starDiff`), with `bestScore = max(old, score)`; a total saturates at the int4 maximum instead of failing the save.
 - `isUniqueViolation` from the transaction (the `Match` id already exists) → return `{ status: "already_saved", personalBests }` with the flags read from that match's existing `MatchParticipant` rows. Nothing is written.
 - `isSerializationFailure` → retry the whole transaction, up to `LIMITS.serializableAttempts` (3) attempts in total; then rethrow.
 - Any other error rethrows; Postgres has rolled back everything.
@@ -1251,6 +1253,8 @@ export class MatchResultService {
   - Personal best: scores 100, 80, 150 on the same level → `true`, `false`, `true`; `bestScore` ends at 150. A score of 0 on a first match → `false`.
   - Stars on one level 1, 3, 2 → `totalStars` 1, 3, 3 and `bestStars` 3; a first match on a second level with 2 stars → `totalStars` 5.
   - A player who left mid-match (present in `result.players`) gets a participant row and progress like everyone else.
+  - A score above 1,000,000 or a counter above 100,000 is refused as invalid with nothing written; a profile total near the int4 maximum saturates and the save succeeds.
+  - `tests/integration/saving-failures.test.ts` (real database, a failing database client): a save that fails and is retried, a lost commit acknowledgement, a player who leaves, a reload during the failures, and giving up after the last attempt.
 
 **Done when:** `pnpm exec vitest run --project @kc/server apps/server/src/persistence` and `pnpm exec vitest run --config vitest.integration.config.ts tests/integration/match-results.test.ts` pass, and `pnpm --filter @kc/server typecheck`, `pnpm exec tsc --noEmit -p tsconfig.json`, `pnpm exec eslint` and `pnpm exec prettier --check` on the task's files pass.
 
@@ -1285,7 +1289,7 @@ export class ResultSaver {
 - On success (`saved` or `already_saved`), store the outcome and call `notify` once.
 - Wiring: `coordinator.onMatchEnded(info => saver.enqueue(info))`. `notify` sends `match:saved` (`MatchSaved` `{ matchId, personalBests }`) with `out.toUser` to every participant user's current socket (the room may already be gone, so it goes per user, not per channel).
 - Rejoin in `results` (Task 16; ruling: rejoin in the results phase resends `match:end` and `match:saved`): after `match:end`, also send `match:saved` when `outcomeFor(lastResult.matchId)` exists.
-- Each result is saved once. A retry reuses the same result object, and an invalid result (`InvalidMatchResultError`) is never retried. `drain(timeoutMs)` resolves when no save is in flight or waiting, or when the time runs out; `Realtime.drainSaves(timeoutMs)` exposes it. `stop()` cancels pending retry timers and logs each abandoned save by match id; `Realtime.close()` calls it, so `close()` leaves no retry timer behind.
+- If all six attempts fail the result is given up (the known limits in `database-schema.md` §5): `match:saved` is never sent, including to a rejoining player. Each result is saved once. A retry reuses the same result object, and an invalid result (`InvalidMatchResultError`) is never retried. `drain(timeoutMs)` resolves when no save is in flight or waiting, or when the time runs out; `Realtime.drainSaves(timeoutMs)` exposes it; `server.ts` waits at most 5 s for it on shutdown. `stop()` cancels pending retry timers and logs each abandoned save by match id; `Realtime.close()` calls it, so `close()` leaves no retry timer behind.
 
 **Tests:**
 - `resultSaver.test.ts` (ManualClock, a fake `save`): succeeds first time → one call, one `notify`; fails twice then succeeds → calls at 0 s, 1 s, 3 s and `notify` after the third; fails 6 times → 6 calls (at 0, 1, 3, 7, 15, 31 s), no `notify`, one error logged, `pendingCount()` 0; the same match enqueued twice → one `save` call; `stop()` during a pending retry → no further call.

@@ -214,11 +214,19 @@ The server creates the match id (`crypto.randomUUID()`) when the match starts. W
 1. `INSERT Match` with that id. If the row already exists (Prisma error `P2002`), the result was already saved: stop and report success. This makes a retry or a double trigger harmless.
 2. `INSERT MatchParticipant` for every player who **started** the match, including players who disconnected or left before the end.
 3. For each participant, upsert `LevelProgress`: `matchesCompleted + 1`, `bestScore = GREATEST(bestScore, score)`, `bestStars = GREATEST(bestStars, stars)`. The old row is read first, inside the same transaction, to work out `personalBest` and the star difference. A personal best needs a score above 0 and above the old best.
-4. Update each participant's `PlayerProfile` counters: `matchesPlayed + 1`, orders, `totalScore`, `bestScore`, and `totalStars` by the star difference from step 3.
+4. Update each participant's `PlayerProfile` counters: `matchesPlayed + 1`, orders, `totalScore`, `bestScore`, and `totalStars` by the star difference from step 3. The old counters are read inside the same transaction and each total is written as `min(int4 maximum, old + add)`: a total saturates at 2147483647 instead of making the save fail.
+
+Before any write the result is validated: the score must be at most 1,000,000 and every other counter (orders, tips, each player's stats) at most 100,000 (`LIMITS.maxMatchScore`, `LIMITS.maxMatchCounter`); a larger value is refused as an invalid result and never retried. The transaction waits at most 10 s for a connection and runs at most 15 s (`LIMITS.saveTransactionMaxWaitMs`, `saveTransactionTimeoutMs`).
 
 `Serializable` isolation means a competing write to the same rows makes the transaction fail cleanly (Prisma error `P2034`) and it is simply retried. In practice there is no competitor, because a user can be in only one room at a time.
 
-The room also keeps an in-memory `resultSaved` flag, so the normal path only tries once. If the save fails (database down), the server retries with backoff up to 5 times, and the results screen shows "result not saved yet" until it succeeds.
+The room also keeps an in-memory `resultSaved` flag, so the normal path only tries once. If the save fails (database down), the server retries with delays of 1, 2, 4, 8 and 16 s (six attempts in all), and the results screen shows "saving…" until it succeeds.
+
+### Known limits of saving
+Documented, not changed in code; Milestone 8.2 collects them with the other known limits.
+- A result whose save fails on all six attempts (about 31 s of database outage, plus the time each attempt takes) is given up: it is logged by match id, never written, the Results screen stays on "saving…", and a rejoining player never receives `match:saved`.
+- A server crash or restart between a match ending and its save completing loses that result. A graceful shutdown waits at most 5 s for saves in flight.
+- A restart during a match loses the match: rooms and running matches live in memory by design. Everything that was saved lives in PostgreSQL and survives a restart, including sessions, so players stay signed in.
 
 ### What is never stored
 Positions, items, timers, orders in progress, lobby state and room codes.

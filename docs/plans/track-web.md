@@ -2287,6 +2287,12 @@ export function HistoryScreen(): JSX.Element;
 - A level with progress `{ bestScore: 180, bestStars: 3, matchesCompleted: 4 }` → `profile-level-starter-kitchen` has `data-best-score="180"`, `data-stars="3"`.
 - History empty → `history-empty`.
 
+**As built (Milestone 7):**
+- Test ids and data attributes. Profile: `profile-username`, `profile-display-name-save`, the chef picker's `profile-chef-<id>` options (they use `aria-selected`), stat tiles `profile-stat-matches`, `profile-stat-best-score` and `profile-stat-stars` (each with `data-value`), `profile-level-<levelId>` for every level from `pickableLevels(MODE)` (`data-best-score`, `data-stars`, `data-matches`, zeros when there is no progress), `profile-recent-<matchId>`, `profile-see-all`, `profile-no-matches`, `profile-scroll` (the scroll region). History: `history-row-<matchId>` (`data-score`, `data-stars`, `data-level`, `data-personal-best`), `history-scroll`, `history-load-more`, `history-empty`, `history-loading`, `history-error` and `history-retry`.
+- When either Profile request fails, one error state with Retry shows (`profile.loadFailed`); the History hook's page failure shows `history.loadFailed` with Retry. The empty History state shows only when the list is complete (status `done`) with no items.
+- A chef change toasts `profile.updated` like a name change. Chef saves go one at a time: a click while one runs only records the wanted chef, the next save is sent when the running one settles, and a failure goes back to the last chef the server confirmed, so the picker, the session and the server agree.
+- Profile and History are routed inside the signed-in layout; the main menu reaches them through `menu.profile` and `menu.history`.
+
 **Done when:** `pnpm exec vitest run --project @kc/web apps/web/src/screens/profile apps/web/src/screens/history` passes.
 
 ### Task 26: UI polish and responsiveness pass

@@ -44,6 +44,8 @@ Field codes in `fields`: `required`, `invalid`, `too_short`, `too_long`, `invali
 
 `user` is `{ id, username, displayName, chefId }`. It never contains the email of another player or any hash.
 
+A successful `PATCH /api/profile` also gives the player's live socket the new chef and display name, so the next room the player creates or joins uses them without a reconnect. A player already in a room keeps what the room shows (`room:setChef` changes the chef inside a room). A socket whose handshake resolved before the `PATCH` committed keeps the old values until it reconnects.
+
 `settings` is `{ audio: { master, music, sfx }, graphics: { quality: "low" | "medium" | "high" }, keyBindings, language: "en" | "vi" }`, volumes 0–1. `keyBindings` maps a key action (`moveUp`, `moveDown`, `moveLeft`, `moveRight`, `interact`, `prepare`, `dash`, `throw`, `settings`) to an array of one or two `KeyboardEvent.code` values, for example `{ "moveUp": ["KeyI", "ArrowUp"] }`. It is sparse: a missing action uses its default keys.
 
 `profile` is `{ userId, username, displayName, chefId, matchesPlayed, ordersCompleted, ordersFailed, totalScore, bestScore, totalStars }`; each `levelProgress` entry is `{ levelId, bestScore, bestStars, matchesCompleted }`. Each `matches` entry is `{ matchId, levelId, playerCount, startedAt, endedAt, finalScore, stars, ordersCompleted, ordersFailed, tipsTotal, bestCombo, slot, chefId, personalBest, stats, players: { userId, displayName, slot, chefId }[] }` (times in ISO 8601; `slot`, `chefId`, `personalBest` and `stats` are the asking player's own). `limit` is 1–50 (default 20); `nextCursor` is `null` on the last page.

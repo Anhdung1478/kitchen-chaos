@@ -174,7 +174,7 @@ Plan: `plans/m1-foundation.md`. Pushed to `origin/main` at `41e5647`.
 
 **Done when:** 2, 3 and 4 real players can finish a whole match in the Starter Kitchen (Fried rice and Bánh mì orders), and the E2E specs pass in `test-kitchen`.
 
-## Milestone 5 — Content expansion
+## Milestone 5 — Content expansion (done)
 
 - [x] **5.1 All ingredients and recipes** as data (content Tasks 1, 2, 7, 10), and a headless test that builds each recipe and serves it (core Task 27).
 - [x] **5.2 Remaining stations:** grill, steamer, empty stove with movable cookware, bowl stack, trash rules. Core Tasks 6, 15, 16, 27; content Task 3.
@@ -200,7 +200,7 @@ Plan: `plans/m1-foundation.md`. Pushed to `origin/main` at `41e5647`.
 - Open items from the Milestone 5 gate playtest, for Milestone 6: the Results table does not show the Thrown stat (the result carries `itemsThrown`); the HUD's "Combo ×N" is the multiplier of the next serve while Results' "Best combo" is the one applied; HUD and name-tag sizes at 640×360; the retracted plank's visibility and the fire's size at 720p; the smoke test wants two debug-hook additions (`env.gangplank` and `scene.blockout`; the hook has `graphics()` today); star thresholds need a human playtest (scripted teams scored 36 / 190 / 0 / 0 against first stars of 105 / 300 / 170 / 335).
 - On the Floating Restaurant a lone cook who tops up a hot pot across plank waits burns the dish: intended difficulty (two chefs, or filling the pot off the heat, manage); lengthen the plank's extended time before changing the global burn time if playtests show otherwise.
 
-## Milestone 6 — Visual and audio polish
+## Milestone 6 — Visual and audio polish (done)
 
 - [x] **6.1 Models:** the detail level of every model family is built into its renderer task the first time (renderer Tasks 6, 8–17, 21).
 - [x] **6.2 Animation:** the chef rig (renderer Task 7).
@@ -241,12 +241,14 @@ Plan: `plans/m1-foundation.md`. Pushed to `origin/main` at `41e5647`.
 
 ## Milestone 7 — Progress persistence
 
-- [ ] **7.1 MatchResultService:** the transaction of `database-schema.md` §5. Server Task 17.
-- [ ] **7.2 Wiring:** save on match end with retry and backoff, `match:saved`, per-player stats from `game-core`. Server Tasks 18 and 20; core Task 26.
-- [ ] **7.3 History and profile API.** Server Tasks 9 and 19.
+- [x] **7.1 MatchResultService:** the transaction of `database-schema.md` §5. Server Task 17.
+- [x] **7.2 Wiring:** save on match end with retry and backoff, `match:saved`, per-player stats from `game-core`. Server Tasks 18 and 20; core Task 26.
+- [x] **7.3 History and profile API.** Server Tasks 9 and 19.
 - [ ] **7.4 Screens:** Profile, Match history, the personal-best badge and the "saving…" state on Results. Web Tasks 20 and 25.
 - [ ] **7.5 E2E** *(gate)* `tests/e2e/persistence.spec.ts`: play a match, see it in history and on the profile for every player, restart the server, and it is still there. A second, better match updates the best score.
 - [ ] **7.6** *(gate)* `pnpm check` green; push.
+
+**Persistence tests (as built):** `tests/integration/saving-failures.test.ts` (saving through database failures: retry, a lost commit acknowledgement, a leaver, a reload, giving up), `tests/integration/profile-live.test.ts` (a profile edit reaches the live socket), and `tests/integration/database.test.ts` (all ten check constraints, each tested by name with a valid control row). The end-to-end game server runs under a small supervisor (`tests/e2e/support/gameServerSupervisor.ts`) with a control API on 127.0.0.1:4124 (`POST /restart` stops the server process for real and starts a fresh one), so `tests/e2e/persistence.spec.ts` can restart it.
 
 **Done when:** match results, best scores and stars survive a server restart and show on the profile.
 
@@ -255,7 +257,7 @@ Plan: `plans/m1-foundation.md`. Pushed to `origin/main` at `41e5647`.
 All tasks in this milestone are integration tasks *(gate)*.
 
 - [ ] **8.1 Test matrix.** Fill any gap against the table below, then run everything.
-- [ ] **8.2 Bug pass.** Fix every critical or gameplay-blocking bug found. List the rest in `docs/known-limitations.md`, together with the known design limits: single server process, rooms lost on restart, no email verification or password reset, star thresholds not yet tuned by real play, PC browsers only (no phone, tablet or touch support, by the owner's decision); Macs and Safari not supported or tested, to be added later if needed (tested in Chromium only).
+- [ ] **8.2 Bug pass.** Fix every critical or gameplay-blocking bug found. List the rest in `docs/known-limitations.md`, together with the known design limits: single server process, rooms lost on restart, no email verification or password reset, star thresholds not yet tuned by real play, a result whose save fails on all six attempts is given up and never written, a result is lost when the server crashes or restarts between the match ending and its save completing, a restart during a match loses the match (see `database-schema.md` §5), PC browsers only (no phone, tablet or touch support, by the owner's decision); Macs and Safari not supported or tested, to be added later if needed (tested in Chromium only).
 - [ ] **8.3 Production build.** `Dockerfile` (multi-stage; Express serves the built web app), `docker-compose.prod.yml` (app + postgres, migrations on start), secure cookie and `TRUST_PROXY` hop-count settings, server start-up error and signal handling, `.env.example` completed.
 - [ ] **8.4 Deployment docs.** `docs/deployment.md`: local development, environment variables, migrations, production build, running with Compose, HTTPS and WebSocket setup behind a reverse proxy (Caddy example), hosting from this PC with a Cloudflare quick tunnel (`cloudflared tunnel --url http://localhost:122`, with `TRUST_PROXY=1`), and how to invite friends.
 - [ ] **8.5 Production check.** Build the image, run it, connect through a quick tunnel from a second browser profile, and confirm login, cookies and WebSockets work over HTTPS. Report exactly what was and wasn't verified.
@@ -275,7 +277,7 @@ All tasks in this milestone are integration tasks *(gate)*.
 | | simultaneous interactions | `packages/game-core/src/interaction/*.test.ts`, `tests/integration/match-flow.test.ts` |
 | | disconnect and reconnect, restart | `tests/integration/match-flow.test.ts`, `tests/e2e/reconnect.spec.ts` |
 | Gameplay | pickup, placement, chopping, cooking, burning, assembly, deliveries, expiry, scoring, difficulty, timer, level loading | `packages/game-core/src/**/*.test.ts`, `packages/game-content/src/**/*.test.ts` |
-| Persistence | accounts, profile, history, best scores, stars, duplicate result prevention | `tests/integration/persistence.test.ts`, `tests/e2e/persistence.spec.ts` |
+| Persistence | accounts, profile, history, best scores, stars, duplicate result prevention, saving through database failures, a profile edit reaching the live socket, every check constraint | `tests/integration/persistence.test.ts`, `match-results.test.ts`, `saving-failures.test.ts`, `profile-live.test.ts`, `database.test.ts`, `tests/e2e/persistence.spec.ts` |
 
 ## Risks
 
