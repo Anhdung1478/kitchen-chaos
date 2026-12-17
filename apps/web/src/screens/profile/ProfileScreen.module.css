@@ -1,0 +1,197 @@
+/*
+ * The page never gets a scrollbar at 1280x720: ScreenFrame's fill mode pins the frame to the page's
+ * height and everything below the title scrolls inside .scroll (kept keyboard-reachable, with room
+ * around it for the focus rings and the panels' edge shadows).
+ */
+.scroll {
+  flex: 1;
+  min-height: 0;
+  padding: var(--kc-space-2) var(--kc-space-3) var(--kc-space-5);
+  overflow-y: auto;
+}
+
+.scroll:focus-visible {
+  outline: var(--kc-outline);
+  outline-offset: -2px;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: minmax(300px, 380px) minmax(0, 1fr);
+  gap: var(--kc-space-5);
+  align-items: start;
+}
+
+.identity {
+  display: flex;
+  flex-direction: column;
+  gap: var(--kc-space-4);
+}
+
+.who {
+  display: flex;
+  align-items: center;
+  gap: var(--kc-space-4);
+}
+
+.names {
+  min-width: 0;
+}
+
+.shown {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-family: var(--kc-font-display);
+  font-size: var(--kc-text-h2-size);
+  line-height: var(--kc-text-h2-line);
+  font-weight: var(--kc-text-h2-weight);
+}
+
+.username {
+  margin: 0;
+  color: var(--kc-ink-600);
+}
+
+.nameForm {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--kc-space-2);
+}
+
+.nameForm > :first-child {
+  align-self: stretch;
+}
+
+.chefs {
+  display: flex;
+  flex-direction: column;
+  gap: var(--kc-space-2);
+}
+
+.heading {
+  margin: 0;
+  color: var(--kc-tomato-600);
+  font-family: var(--kc-font-display);
+  font-size: var(--kc-text-h3-size);
+  line-height: var(--kc-text-h3-line);
+  font-weight: var(--kc-text-h3-weight);
+}
+
+.stats {
+  display: flex;
+  flex-direction: column;
+  gap: var(--kc-space-4);
+  min-width: 0;
+}
+
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--kc-space-3);
+  margin: 0;
+}
+
+.tile {
+  padding: var(--kc-space-3) var(--kc-space-4);
+  background: var(--kc-cream-100);
+  border: var(--kc-panel-border);
+  border-radius: var(--kc-radius-md);
+  text-align: center;
+}
+
+.tileLabel {
+  color: var(--kc-ink-600);
+  font-size: var(--kc-text-small-size);
+  line-height: var(--kc-text-small-line);
+  font-weight: var(--kc-text-small-weight);
+}
+
+.tileValue {
+  margin: 0;
+  font-family: var(--kc-font-display);
+  font-size: var(--kc-text-h1-size);
+  line-height: var(--kc-text-h1-line);
+  font-weight: var(--kc-text-h1-weight);
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--kc-space-2);
+}
+
+.recentHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--kc-space-3);
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--kc-space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.level,
+.recent {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--kc-space-1) var(--kc-space-4);
+  min-height: 36px;
+  padding: var(--kc-space-1) var(--kc-space-3);
+  background: var(--kc-cream-50);
+  border-radius: var(--kc-radius-sm);
+}
+
+.levelName {
+  flex: 1 1 9rem;
+  min-width: 0;
+  font-weight: 800;
+}
+
+.levelBest,
+.recentScore {
+  font-family: var(--kc-font-display);
+  font-weight: 800;
+}
+
+.recentDate {
+  flex: 0 0 10.5rem;
+  color: var(--kc-ink-600);
+  font-size: var(--kc-text-small-size);
+}
+
+.muted {
+  margin: 0;
+  color: var(--kc-ink-600);
+}
+
+.state {
+  margin: 0;
+  padding: var(--kc-space-6);
+  text-align: center;
+}
+
+.error {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--kc-space-4);
+  text-align: center;
+}
+
+.error p {
+  margin: 0;
+}
+
+@media (max-width: 900px) {
+  .grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

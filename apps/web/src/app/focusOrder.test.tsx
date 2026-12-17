@@ -3,6 +3,8 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useLanguage } from "../i18n/language";
+import { api } from "../net/api";
+import type { MatchHistoryEntry } from "../net/protocol";
 import { useSession } from "../state/session";
 import { useSettings } from "../state/settings";
 import { useToasts } from "../state/toasts";
@@ -50,7 +52,10 @@ beforeEach(() => {
   useSettings.getState().reset();
   useToasts.setState({ items: [] });
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
 
 describe("focus order follows the visual order", () => {
   it("Login: identifier, password, reveal, submit, register link", async () => {
@@ -79,6 +84,65 @@ describe("focus order follows the visual order", () => {
     const order = withoutLanguageSwitch(all);
     expect(order[0]).toBe(screen.getByTestId("menu-create-room"));
     expect(order[order.length - 1]).toBe(screen.getByTestId("menu-logout"));
+  });
+
+  it("Profile: name, Save, the chef list, See all", async () => {
+    useSession.setState({ status: "authenticated", user: USER, notice: null });
+    vi.spyOn(api, "getProfile").mockResolvedValue({
+      ok: true,
+      data: {
+        profile: {
+          userId: USER.id,
+          username: USER.username,
+          displayName: "Lan",
+          chefId: "tomato",
+          matchesPlayed: 1,
+          ordersCompleted: 1,
+          ordersFailed: 0,
+          totalScore: 10,
+          bestScore: 10,
+          totalStars: 1,
+        },
+        levelProgress: [],
+      },
+    });
+    vi.spyOn(api, "listMatches").mockResolvedValue({
+      ok: true,
+      data: {
+        matches: [
+          {
+            matchId: "m-1",
+            levelId: "starter-kitchen",
+            playerCount: 2,
+            startedAt: "2026-12-01T10:00:00.000Z",
+            endedAt: "2026-12-01T10:05:00.000Z",
+            finalScore: 10,
+            stars: 1,
+            ordersCompleted: 1,
+            ordersFailed: 0,
+            tipsTotal: 0,
+            bestCombo: 1,
+            slot: 0,
+            chefId: "tomato",
+            personalBest: false,
+            stats: {} as MatchHistoryEntry["stats"],
+            players: [],
+          },
+        ],
+        nextCursor: null,
+      },
+    });
+    renderAt("/profile");
+    await screen.findByTestId("profile-display-name");
+    const ids = (await tabThrough(12)).map((el) => el.dataset.testid).filter(Boolean);
+    // Back, the scrolling region, the name field, Save (aria-disabled, still a stop), the chef list, See all.
+    expect(ids).toEqual([
+      "nav-back",
+      "profile-display-name",
+      "profile-display-name-save",
+      "profile-chef-tomato",
+      "profile-see-all",
+    ]);
   });
 
   it("lands on the new screen's h1 after navigating by link", async () => {

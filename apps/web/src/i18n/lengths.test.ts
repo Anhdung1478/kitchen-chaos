@@ -47,6 +47,8 @@ const SHORT = [
   "lobby.ready",
   "lobby.notReady",
   "history.pb",
+  "history.loadMore",
+  "profile.seeAll",
 ];
 
 function selected(catalogue: unknown): [string, string][] {

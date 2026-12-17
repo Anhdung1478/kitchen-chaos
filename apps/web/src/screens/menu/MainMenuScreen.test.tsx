@@ -56,10 +56,15 @@ describe("MainMenuScreen", () => {
     }
   });
 
-  it("goes back to the menu from a path that has no screen yet", async () => {
+  it("opens the Profile and the Match history screens", async () => {
     renderMenu();
     await userEvent.click(screen.getByTestId("menu-profile"));
-    expect(screen.getByTestId("menu-greeting")).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 1, name: "Profile" })).toBeInTheDocument();
+    await userEvent.click(screen.getByTestId("nav-back"));
+    await userEvent.click(await screen.findByTestId("menu-history"));
+    expect(
+      await screen.findByRole("heading", { level: 1, name: "Match history" }),
+    ).toBeInTheDocument();
   });
 
   it("logs out and shows the login screen with the goodbye toast", async () => {

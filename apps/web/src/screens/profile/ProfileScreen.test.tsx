@@ -1,0 +1,279 @@
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { MemoryRouter, Route, Routes } from "react-router";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { useLanguage } from "../../i18n/language";
+import { api, type ApiResult } from "../../net/api";
+import type {
+  LevelProgressDto,
+  MatchHistoryEntry,
+  ProfileDto,
+  ProfileResponse,
+  UpdateProfileResponse,
+} from "../../net/protocol";
+import { useSession } from "../../state/session";
+import { useSettings } from "../../state/settings";
+import { useToasts } from "../../state/toasts";
+import { AppRoutes } from "../../app/routes";
+
+const USER = {
+  id: "11111111-1111-4111-8111-111111111111",
+  username: "chef_one",
+  displayName: "Lan",
+  chefId: "tomato",
+};
+
+const PROFILE: ProfileDto = {
+  userId: USER.id,
+  username: USER.username,
+  displayName: "Lan",
+  chefId: "tomato",
+  matchesPlayed: 4,
+  ordersCompleted: 20,
+  ordersFailed: 3,
+  totalScore: 600,
+  bestScore: 180,
+  totalStars: 7,
+};
+
+const PROGRESS: LevelProgressDto = {
+  levelId: "starter-kitchen",
+  bestScore: 180,
+  bestStars: 3,
+  matchesCompleted: 4,
+};
+
+function match(n: number, over: Partial<MatchHistoryEntry> = {}): MatchHistoryEntry {
+  return {
+    matchId: `m-${n}`,
+    levelId: "starter-kitchen",
+    playerCount: 2,
+    startedAt: "2026-12-01T10:00:00.000Z",
+    endedAt: "2026-12-01T10:05:00.000Z",
+    finalScore: 100 + n,
+    stars: 2,
+    ordersCompleted: 3,
+    ordersFailed: 1,
+    tipsTotal: 0,
+    bestCombo: 1,
+    slot: 0,
+    chefId: "tomato",
+    personalBest: false,
+    stats: {} as MatchHistoryEntry["stats"],
+    players: [],
+    ...over,
+  };
+}
+
+const okProfile = (
+  profile: ProfileDto = PROFILE,
+  levelProgress: LevelProgressDto[] = [PROGRESS],
+): ApiResult<ProfileResponse> => ({ ok: true, data: { profile, levelProgress } });
+const fail = (status: number, code: string, fields: Record<string, string> = {}) =>
+  ({ ok: false, status, code, fields }) as const;
+
+function mockApi(
+  opts: {
+    profile?: ApiResult<ProfileResponse>;
+    matches?: MatchHistoryEntry[];
+    patch?: ApiResult<UpdateProfileResponse>;
+  } = {},
+) {
+  const getProfile = vi.spyOn(api, "getProfile").mockResolvedValue(opts.profile ?? okProfile());
+  const listMatches = vi.spyOn(api, "listMatches").mockResolvedValue({
+    ok: true,
+    data: { matches: opts.matches ?? [], nextCursor: null },
+  });
+  const patchProfile = vi
+    .spyOn(api, "patchProfile")
+    .mockResolvedValue(opts.patch ?? { ok: true, data: { profile: PROFILE } });
+  return { getProfile, listMatches, patchProfile };
+}
+
+function renderScreen() {
+  return render(
+    <MemoryRouter initialEntries={["/profile"]}>
+      <Routes>
+        <Route path="/history" element={<p data-testid="history-page" />} />
+        <Route path="*" element={<AppRoutes />} />
+      </Routes>
+    </MemoryRouter>,
+  );
+}
+
+beforeEach(() => {
+  localStorage.clear();
+  useLanguage.getState().setLang("en");
+  useSettings.getState().reset();
+  useToasts.setState({ items: [] });
+  useSession.setState({ status: "authenticated", user: USER, notice: null });
+});
+afterEach(() => vi.restoreAllMocks());
+
+describe("ProfileScreen", () => {
+  it("asks for the profile and the five newest matches", async () => {
+    const { getProfile, listMatches } = mockApi();
+    renderScreen();
+    await screen.findByTestId("profile-username");
+    expect(getProfile).toHaveBeenCalledTimes(1);
+    expect(listMatches).toHaveBeenCalledWith({ limit: 5 });
+  });
+
+  it("shows the username, the stat tiles and the kitchens", async () => {
+    mockApi();
+    renderScreen();
+    expect(await screen.findByTestId("profile-username")).toHaveTextContent("@chef_one");
+    expect(screen.getByTestId("profile-total-matches")).toHaveTextContent("4");
+    expect(screen.getByTestId("profile-best-score")).toHaveTextContent("180");
+    expect(screen.getByTestId("profile-total-stars")).toHaveTextContent("7");
+  });
+
+  it("a level with progress carries its best score, stars and matches", async () => {
+    mockApi();
+    renderScreen();
+    const row = await screen.findByTestId("profile-level-starter-kitchen");
+    expect(row).toHaveAttribute("data-best-score", "180");
+    expect(row).toHaveAttribute("data-stars", "3");
+    expect(row).toHaveAttribute("data-matches", "4");
+    expect(row).toHaveTextContent("Best: 180");
+    expect(row).toHaveTextContent("4 matches");
+  });
+
+  it("a level without progress says it was not played", async () => {
+    mockApi();
+    renderScreen();
+    const row = await screen.findByTestId("profile-level-night-market");
+    expect(row).toHaveTextContent("Not played yet");
+    expect(row).toHaveAttribute("data-matches", "0");
+  });
+
+  it("a brand-new account shows the empty recent list and no See all", async () => {
+    mockApi({
+      profile: okProfile({ ...PROFILE, matchesPlayed: 0, bestScore: 0, totalStars: 0 }, []),
+    });
+    renderScreen();
+    expect(await screen.findByTestId("profile-no-matches")).toHaveTextContent("No matches yet");
+    expect(screen.queryByTestId("profile-see-all")).toBeNull();
+    expect(screen.getByTestId("profile-total-matches")).toHaveTextContent("0");
+  });
+
+  it("lists the recent matches and See all goes to the history", async () => {
+    mockApi({ matches: [match(1), match(2, { personalBest: true })] });
+    renderScreen();
+    expect(await screen.findByTestId("profile-recent-m-1")).toHaveTextContent("101");
+    expect(within(screen.getByTestId("profile-recent-m-2")).getByText("Best")).toBeInTheDocument();
+    await userEvent.click(screen.getByTestId("profile-see-all"));
+    expect(await screen.findByTestId("history-page")).toBeInTheDocument();
+  });
+
+  it('display name "a" shows too_short and Save is aria-disabled', async () => {
+    const { patchProfile } = mockApi();
+    renderScreen();
+    const input = await screen.findByTestId("profile-display-name");
+    await userEvent.clear(input);
+    await userEvent.type(input, "a");
+    expect(screen.getByTestId("profile-display-name-error")).toHaveTextContent("At least 2");
+    const save = screen.getByTestId("profile-display-name-save");
+    expect(save).toHaveAttribute("aria-disabled", "true");
+    await userEvent.click(save);
+    expect(patchProfile).not.toHaveBeenCalled();
+  });
+
+  it("Save is disabled while the name is unchanged", async () => {
+    mockApi();
+    renderScreen();
+    await screen.findByTestId("profile-display-name");
+    expect(screen.getByTestId("profile-display-name-save")).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+  });
+
+  it("a valid name is saved, the session user is updated and a toast says so", async () => {
+    const { patchProfile } = mockApi({
+      patch: { ok: true, data: { profile: { ...PROFILE, displayName: "Lan Anh" } } },
+    });
+    renderScreen();
+    const input = await screen.findByTestId("profile-display-name");
+    await userEvent.clear(input);
+    await userEvent.type(input, "  Lan Anh ");
+    await userEvent.click(screen.getByTestId("profile-display-name-save"));
+    expect(patchProfile).toHaveBeenCalledWith({ displayName: "Lan Anh" });
+    await waitFor(() => expect(useSession.getState().user?.displayName).toBe("Lan Anh"));
+    expect(useToasts.getState().items.map((i) => [i.variant, i.text])).toEqual([
+      ["success", "Profile updated!"],
+    ]);
+    expect(input).toHaveValue("Lan Anh");
+  });
+
+  it("a 400 on the name puts the server's code on the field and keeps the user", async () => {
+    mockApi({ patch: fail(400, "validation", { displayName: "invalid_chars" }) });
+    renderScreen();
+    const input = await screen.findByTestId("profile-display-name");
+    await userEvent.type(input, "x");
+    await userEvent.click(screen.getByTestId("profile-display-name-save"));
+    expect(await screen.findByTestId("profile-display-name-error")).toHaveTextContent(
+      "Contains characters that aren't allowed",
+    );
+    expect(useSession.getState().user?.displayName).toBe("Lan");
+    expect(useToasts.getState().items).toEqual([]);
+  });
+
+  it("another failure of the name save shows an error toast", async () => {
+    mockApi({ patch: fail(0, "network") });
+    renderScreen();
+    const input = await screen.findByTestId("profile-display-name");
+    await userEvent.type(input, "x");
+    await userEvent.click(screen.getByTestId("profile-display-name-save"));
+    await waitFor(() => expect(useToasts.getState().items[0]?.variant).toBe("error"));
+  });
+
+  it("clicking a chef saves it at once and updates the session user", async () => {
+    const { patchProfile } = mockApi({
+      patch: { ok: true, data: { profile: { ...PROFILE, chefId: "mango" } } },
+    });
+    renderScreen();
+    await userEvent.click(await screen.findByTestId("profile-chef-mango"));
+    expect(patchProfile).toHaveBeenCalledWith({ chefId: "mango" });
+    expect(screen.getByTestId("profile-chef-mango")).toHaveAttribute("aria-selected", "true");
+    await waitFor(() => expect(useSession.getState().user?.chefId).toBe("mango"));
+  });
+
+  it("a failed chef save goes back to the old chef and says so", async () => {
+    mockApi({ patch: fail(500, "internal") });
+    renderScreen();
+    await userEvent.click(await screen.findByTestId("profile-chef-mango"));
+    await waitFor(() =>
+      expect(screen.getByTestId("profile-chef-tomato")).toHaveAttribute("aria-selected", "true"),
+    );
+    expect(screen.getByTestId("profile-chef-mango")).toHaveAttribute("aria-selected", "false");
+    expect(useSession.getState().user?.chefId).toBe("tomato");
+    expect(useToasts.getState().items[0]?.variant).toBe("error");
+  });
+
+  it("a failed load shows the message and Try again loads it again", async () => {
+    const { getProfile } = mockApi();
+    getProfile.mockResolvedValueOnce(fail(500, "internal"));
+    renderScreen();
+    expect(await screen.findByTestId("profile-error")).toHaveTextContent(
+      "Couldn't load your profile.",
+    );
+    await userEvent.click(screen.getByTestId("profile-retry"));
+    expect(await screen.findByTestId("profile-username")).toBeInTheDocument();
+    expect(getProfile).toHaveBeenCalledTimes(2);
+  });
+
+  it("shows a loading state first", () => {
+    mockApi();
+    renderScreen();
+    expect(screen.getByTestId("profile-loading")).toBeInTheDocument();
+  });
+
+  it("is in Vietnamese when the language is", async () => {
+    useLanguage.getState().setLang("vi");
+    mockApi();
+    renderScreen();
+    expect(await screen.findByRole("heading", { level: 1, name: "Hồ sơ" })).toBeInTheDocument();
+    expect(screen.getByTestId("profile-level-night-market")).toHaveTextContent("Chưa chơi lần nào");
+  });
+});

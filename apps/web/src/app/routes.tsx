@@ -3,9 +3,11 @@ import { Navigate, Outlet, Route, Routes, useLocation } from "react-router";
 import { LoginScreen } from "../screens/auth/LoginScreen";
 import { RegisterScreen } from "../screens/auth/RegisterScreen";
 import { GameScreen } from "../screens/game/GameScreen";
+import { HistoryScreen } from "../screens/history/HistoryScreen";
 import { HowToPlayScreen } from "../screens/howto/HowToPlayScreen";
 import { LobbyScreen } from "../screens/lobby/LobbyScreen";
 import { MainMenuScreen } from "../screens/menu/MainMenuScreen";
+import { ProfileScreen } from "../screens/profile/ProfileScreen";
 import { ResultsScreen } from "../screens/results/ResultsScreen";
 import { SettingsScreen } from "../screens/settings/SettingsScreen";
 import { RequireAuth, RequireGuest } from "./guards";
@@ -48,6 +50,8 @@ export function AppRoutes() {
           <Route path={PATHS.lobby} element={<LobbyScreen />} />
           <Route path={PATHS.game} element={<GameScreen />} />
           <Route path={PATHS.results} element={<ResultsScreen />} />
+          <Route path={PATHS.profile} element={<ProfileScreen />} />
+          <Route path={PATHS.history} element={<HistoryScreen />} />
           <Route path={PATHS.howToPlay} element={<HowToPlayScreen />} />
           <Route path={PATHS.settings} element={<SettingsScreen />} />
         </Route>

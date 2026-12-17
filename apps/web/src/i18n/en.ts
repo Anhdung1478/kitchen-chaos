@@ -305,6 +305,7 @@ export const en = {
     seeAll: "See all",
     noMatches: "No matches yet. Go cook something!",
     updated: "Profile updated!",
+    loadFailed: "Couldn't load your profile.",
   },
   history: {
     title: "Match history",
@@ -317,6 +318,7 @@ export const en = {
     loadMore: "Load more",
     empty: "No matches yet. Your history will show up here.",
     pb: "Best",
+    loadFailed: "Couldn't load your match history.",
   },
   settings: {
     title: "Settings",

@@ -308,6 +308,7 @@ export const vi: Messages = {
     seeAll: "Xem tất cả",
     noMatches: "Chưa có trận nào. Vào bếp thôi!",
     updated: "Đã cập nhật hồ sơ!",
+    loadFailed: "Không tải được hồ sơ.",
   },
   history: {
     title: "Lịch sử trận",
@@ -320,6 +321,7 @@ export const vi: Messages = {
     loadMore: "Xem thêm",
     empty: "Chưa có trận nào. Lịch sử sẽ hiện ở đây.",
     pb: "Kỷ lục",
+    loadFailed: "Không tải được lịch sử trận.",
   },
   settings: {
     title: "Cài đặt",

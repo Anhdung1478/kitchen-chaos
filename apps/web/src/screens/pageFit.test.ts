@@ -61,4 +61,14 @@ describe("menu-level screens in a window 800 px tall or less (1280x720: no page 
     const panel = readFileSync(join(import.meta.dirname, "settings/SettingsPanel.tsx"), "utf8");
     expect(panel).toMatch(/cx\(!inMatch && styles\.tabs\)/);
   });
+
+  it("Profile and Match history pin the frame to the page and scroll their content inside it", () => {
+    for (const rel of ["profile/ProfileScreen.tsx", "history/HistoryScreen.tsx"]) {
+      expect(readFileSync(join(import.meta.dirname, rel), "utf8")).toMatch(
+        /<ScreenFrame[\s\S]*?\bfill\b/,
+      );
+    }
+    expect(css("profile/ProfileScreen.module.css")).toMatch(/\.scroll\s*\{[^}]*overflow-y:\s*auto/);
+    expect(css("history/HistoryScreen.module.css")).toMatch(/\.scroll\s*\{[^}]*overflow-y:\s*auto/);
+  });
 });

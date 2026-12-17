@@ -1,0 +1,316 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useNavigate } from "react-router";
+import { checkDisplayName, normalizeDisplayName } from "@kc/shared";
+import { PATHS } from "../../app/paths";
+import { errorMessage, fieldErrorMessage } from "../../i18n/labels";
+import { formatDate, formatNumber } from "../../i18n/translate";
+import { useT } from "../../i18n/useT";
+import { api } from "../../net/api";
+import type { LevelProgressDto, MatchHistoryEntry, ProfileDto } from "../../net/protocol";
+import { useSession } from "../../state/session";
+import { useToasts } from "../../state/toasts";
+import { Badge, Button, ChefPortrait, Panel, ScreenFrame, StarRating, TextField } from "../../ui";
+import { useLanguage } from "../../i18n/language";
+import { levelLabel } from "../history/levelLabel";
+import { ChefPicker } from "../lobby/ChefPicker";
+import { pickableLevels } from "../lobby/lobbyRules";
+import { mapApiError } from "../auth/formErrors";
+import styles from "./ProfileScreen.module.css";
+
+const RECENT_COUNT = 5;
+
+interface Loaded {
+  profile: ProfileDto;
+  levelProgress: readonly LevelProgressDto[];
+  recent: readonly MatchHistoryEntry[];
+}
+
+type Load = { status: "loading" } | { status: "error" } | ({ status: "ready" } & Loaded);
+
+/** Loads the profile and the five newest matches together; any failure is one error with a retry. */
+function useProfileData(): { load: Load; reload(): void } {
+  const [load, setLoad] = useState<Load>({ status: "loading" });
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    let current = true;
+    void Promise.all([api.getProfile(), api.listMatches({ limit: RECENT_COUNT })]).then(
+      ([profile, matches]) => {
+        if (!current) return;
+        if (!profile.ok || !matches.ok) setLoad({ status: "error" });
+        else
+          setLoad({
+            status: "ready",
+            profile: profile.data.profile,
+            levelProgress: profile.data.levelProgress,
+            recent: matches.data.matches,
+          });
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, [attempt]);
+  const reload = useCallback(() => {
+    setLoad({ status: "loading" });
+    setAttempt((n) => n + 1);
+  }, []);
+  return { load, reload };
+}
+
+function Tile({ id, label, value }: { id: string; label: string; value: number }) {
+  const lang = useLanguage((s) => s.lang);
+  return (
+    <div className={styles.tile}>
+      <dt className={styles.tileLabel}>{label}</dt>
+      <dd className={styles.tileValue} data-testid={id}>
+        {formatNumber(value, lang)}
+      </dd>
+    </div>
+  );
+}
+
+function IdentityCard({ initial }: { initial: ProfileDto }) {
+  const t = useT();
+  const [name, setName] = useState(initial.displayName);
+  const [savedName, setSavedName] = useState(initial.displayName);
+  const [serverError, setServerError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [chef, setChef] = useState(initial.chefId);
+  const confirmedChef = useRef(initial.chefId);
+  const chefRequest = useRef(0);
+
+  const code = checkDisplayName(name);
+  const typedError = code === null ? null : fieldErrorMessage(t, code, "displayName");
+  const error = typedError ?? serverError;
+  const unchanged = normalizeDisplayName(name) === savedName;
+
+  const saveName = async () => {
+    if (saving || code !== null || unchanged) return;
+    setSaving(true);
+    const result = await api.patchProfile({ displayName: normalizeDisplayName(name) });
+    setSaving(false);
+    if (result.ok) {
+      const saved = result.data.profile.displayName;
+      setName(saved);
+      setSavedName(saved);
+      setServerError(null);
+      useSession.getState().patchUser({ displayName: saved });
+      useToasts.getState().push("success", t("profile.updated"));
+      return;
+    }
+    const mapped = mapApiError(t, result, ["displayName"]);
+    if (result.code === "validation" && mapped.fields.displayName !== undefined) {
+      setServerError(mapped.fields.displayName);
+    } else {
+      useToasts.getState().push("error", errorMessage(t, result.code));
+    }
+  };
+
+  const pickChef = async (id: string) => {
+    if (id === chef) return;
+    const mine = ++chefRequest.current;
+    setChef(id);
+    const result = await api.patchProfile({ chefId: id });
+    if (result.ok) {
+      confirmedChef.current = result.data.profile.chefId;
+      useSession.getState().patchUser({ chefId: result.data.profile.chefId });
+      if (mine === chefRequest.current) setChef(result.data.profile.chefId);
+      useToasts.getState().push("success", t("profile.updated"));
+      return;
+    }
+    if (mine === chefRequest.current) setChef(confirmedChef.current);
+    useToasts.getState().push("error", errorMessage(t, result.code));
+  };
+
+  return (
+    <Panel padding="md" className={styles.identity}>
+      <div className={styles.who}>
+        <ChefPortrait chefId={chef} size={80} />
+        <div className={styles.names}>
+          <p className={styles.shown}>{savedName}</p>
+          <p className={styles.username} data-testid="profile-username">
+            @{initial.username}
+          </p>
+        </div>
+      </div>
+      <form
+        className={styles.nameForm}
+        noValidate
+        onSubmit={(e) => {
+          e.preventDefault();
+          void saveName();
+        }}
+      >
+        <TextField
+          label={t("profile.displayName")}
+          hint={t("profile.displayNameHint")}
+          value={name}
+          onChange={(v) => {
+            setName(v);
+            setServerError(null);
+          }}
+          error={error}
+          autoComplete="nickname"
+          inputTestId="profile-display-name"
+          errorTestId="profile-display-name-error"
+        />
+        <Button
+          type="submit"
+          size="sm"
+          variant="secondary"
+          loading={saving}
+          disabled={code !== null || unchanged}
+          data-testid="profile-display-name-save"
+        >
+          {t("common.save")}
+        </Button>
+      </form>
+      <section className={styles.chefs} aria-label={t("profile.chef")}>
+        <h2 className={styles.heading}>{t("profile.chef")}</h2>
+        <ChefPicker value={chef} onChange={(id) => void pickChef(id)} testIdPrefix="profile-chef" />
+      </section>
+    </Panel>
+  );
+}
+
+function LevelRow({ levelId, progress }: { levelId: string; progress: LevelProgressDto | null }) {
+  const t = useT();
+  const lang = useLanguage((s) => s.lang);
+  return (
+    <li
+      className={styles.level}
+      data-testid={`profile-level-${levelId}`}
+      data-best-score={progress?.bestScore ?? 0}
+      data-stars={progress?.bestStars ?? 0}
+      data-matches={progress?.matchesCompleted ?? 0}
+    >
+      <span className={styles.levelName}>{levelLabel(t, levelId)}</span>
+      {progress === null ? (
+        <span className={styles.muted}>{t("profile.notPlayed")}</span>
+      ) : (
+        <>
+          <span className={styles.levelBest}>
+            {t("profile.levelBest", { score: formatNumber(progress.bestScore, lang) })}
+          </span>
+          <StarRating stars={progress.bestStars} size="sm" />
+          <span className={styles.muted}>
+            {t.plural("profile.levelMatches", progress.matchesCompleted, {
+              count: progress.matchesCompleted,
+            })}
+          </span>
+        </>
+      )}
+    </li>
+  );
+}
+
+function RecentRow({ match }: { match: MatchHistoryEntry }) {
+  const t = useT();
+  const lang = useLanguage((s) => s.lang);
+  return (
+    <li className={styles.recent} data-testid={`profile-recent-${match.matchId}`}>
+      <span className={styles.recentDate}>{formatDate(match.endedAt, lang)}</span>
+      <span className={styles.levelName}>{levelLabel(t, match.levelId)}</span>
+      <span className={styles.recentScore}>{formatNumber(match.finalScore, lang)}</span>
+      <StarRating stars={match.stars} size="sm" />
+      {match.personalBest ? <Badge variant="personalBest">{t("history.pb")}</Badge> : null}
+    </li>
+  );
+}
+
+function ProfileBody({ data }: { data: Loaded }) {
+  const t = useT();
+  const navigate = useNavigate();
+  const { profile, levelProgress, recent } = data;
+  const byLevel = new Map(levelProgress.map((p) => [p.levelId, p]));
+  return (
+    <div className={styles.scroll} tabIndex={0} role="region" aria-label={t("profile.title")}>
+      <div className={styles.grid}>
+        <IdentityCard initial={profile} />
+        <div className={styles.stats}>
+          <dl className={styles.tiles}>
+            <Tile
+              id="profile-total-matches"
+              label={t("profile.totalMatches")}
+              value={profile.matchesPlayed}
+            />
+            <Tile
+              id="profile-best-score"
+              label={t("profile.bestScore")}
+              value={profile.bestScore}
+            />
+            <Tile
+              id="profile-total-stars"
+              label={t("profile.totalStars")}
+              value={profile.totalStars}
+            />
+          </dl>
+          <Panel padding="sm" className={styles.section}>
+            <h2 className={styles.heading}>{t("profile.levels")}</h2>
+            <ul className={styles.list}>
+              {pickableLevels(import.meta.env.MODE).map((id) => (
+                <LevelRow key={id} levelId={id} progress={byLevel.get(id) ?? null} />
+              ))}
+            </ul>
+          </Panel>
+          <Panel padding="sm" className={styles.section}>
+            <div className={styles.recentHead}>
+              <h2 className={styles.heading}>{t("profile.recent")}</h2>
+              {recent.length > 0 ? (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => void navigate(PATHS.history)}
+                  data-testid="profile-see-all"
+                >
+                  {t("profile.seeAll")}
+                </Button>
+              ) : null}
+            </div>
+            {recent.length === 0 ? (
+              <p className={styles.muted} data-testid="profile-no-matches">
+                {t("profile.noMatches")}
+              </p>
+            ) : (
+              <ul className={styles.list}>
+                {recent.map((m) => (
+                  <RecentRow key={m.matchId} match={m} />
+                ))}
+              </ul>
+            )}
+          </Panel>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** The Profile screen: who you are, your lifetime numbers, your best per kitchen and your latest matches. */
+export function ProfileScreen() {
+  const t = useT();
+  const navigate = useNavigate();
+  const { load, reload } = useProfileData();
+  return (
+    <ScreenFrame
+      title={t("profile.title")}
+      onBack={() => void navigate(PATHS.menu)}
+      width="wide"
+      fill
+    >
+      {load.status === "loading" ? (
+        <p className={styles.state} role="status" data-testid="profile-loading">
+          {t("common.loading")}
+        </p>
+      ) : load.status === "error" ? (
+        <Panel className={styles.error} data-testid="profile-error">
+          <p>{t("profile.loadFailed")}</p>
+          <Button variant="secondary" onClick={reload} data-testid="profile-retry">
+            {t("common.retry")}
+          </Button>
+        </Panel>
+      ) : (
+        <ProfileBody data={load} />
+      )}
+    </ScreenFrame>
+  );
+}
