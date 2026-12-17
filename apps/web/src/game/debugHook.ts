@@ -1,24 +1,25 @@
 // The read-only `window.__kcDebug` hook for end-to-end tests (track-web.md "Test hooks"). Installed
 // only in test mode or with VITE_KC_DEBUG=1. Every getter returns a fresh deep-frozen copy, so
 // changing a result cannot change the game.
+import type { InteractRule, PrepKind, Target } from "@kc/game-core";
 import type { GameEvent, ItemLoc, MatchResult, RoomState } from "../net/protocol";
 import { TICK_RATE } from "../net/protocol";
 import { useMatchHud } from "../state/matchHud";
 import { useRoom, type ConnectionStatus } from "../state/room";
 import { useSession } from "../state/session";
+import { useTargetStore } from "../state/target";
 import { useRuntimeHolder } from "./matchController";
 import type { MatchRuntime, RuntimePhase, RuntimeStats } from "./runtime";
 
-/** game-core's Target (Task 18 supplies it; null until then). */
-export type DebugTarget =
-  { kind: "station"; stationId: number } | { kind: "floorItem"; itemId: number };
+/** game-core's Target of the local chef (from the target store). */
+export type DebugTarget = Target;
 
-/** game-core's Prompt as the HUD shows it (Task 18 supplies it; null until then). */
+/** The local chef's prompt as the HUD shows it (from the target store). */
 export interface DebugPrompt {
-  /** The InteractRule kind, or null when the rule is a reject. */
-  e: string | null;
+  /** The InteractRule kind, or null when the rule is a reject or there is no prompt. */
+  e: Exclude<InteractRule["kind"], "reject"> | null;
   /** The PrepKind, or null. */
-  space: string | null;
+  space: PrepKind | null;
 }
 
 export interface DebugMatch {
@@ -62,7 +63,7 @@ export interface DebugMatch {
     bowls: number;
   }[];
   target: DebugTarget | null;
-  prompt: DebugPrompt | null;
+  prompt: DebugPrompt;
 }
 
 export interface KcDebug {
@@ -112,6 +113,7 @@ function round1(n: number): number {
 
 function describeMatch(rt: MatchRuntime): DebugMatch {
   const view = rt.view;
+  const prompt = useTargetStore.getState().prompt;
   const predictor = rt.predictor;
   const own = rt.mySlot < 0 ? undefined : view.players.get(rt.mySlot);
   const me =
@@ -172,8 +174,11 @@ function describeMatch(rt: MatchRuntime): DebugMatch {
       plates: s.plates,
       bowls: s.bowls,
     })),
-    target: null,
-    prompt: null,
+    target: prompt?.target ?? null,
+    prompt: {
+      e: prompt === null || prompt.interact.kind === "reject" ? null : prompt.interact.kind,
+      space: prompt?.prep ?? null,
+    },
   };
 }
 

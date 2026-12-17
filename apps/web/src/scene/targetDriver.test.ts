@@ -1,5 +1,5 @@
 import { createRendererKit, type RendererKit, type TargetHighlight } from "@kc/game-renderer";
-import { BoxGeometry, Group, Mesh, OrthographicCamera, Vector3, type Object3D } from "three";
+import { BoxGeometry, Group, Mesh, OrthographicCamera, type Object3D } from "three";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useTargetStore } from "../state/target";
 import { anchors } from "./anchors";
@@ -120,8 +120,8 @@ describe("TargetDriver", () => {
     const real: SceneLookup = {
       stationProxy: (id) => (id === crate ? proxy : null),
       itemObject: () => null,
-      itemAnchor: (_id, out: Vector3) => out.set(0, 0, 0),
-      ringAnchor: (_id, out: Vector3) => out.set(0, 0, 0),
+      itemAnchor: () => false,
+      ringAnchor: () => false,
     };
     const unregister = registerSceneLookup(real, 1);
     driver.frame(camera, SIZE);
@@ -144,8 +144,8 @@ describe("TargetDriver", () => {
       {
         stationProxy: () => null,
         itemObject: (id) => (id === 40 ? built.obj : null),
-        itemAnchor: (_id, out: Vector3) => out,
-        ringAnchor: (_id, out: Vector3) => out,
+        itemAnchor: () => false,
+        ringAnchor: () => false,
       },
       1,
     );

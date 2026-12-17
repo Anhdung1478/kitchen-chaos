@@ -194,6 +194,28 @@ describe("WorldLabels", () => {
     expect(screen.getByTestId(`stack-${stack}`)).toHaveTextContent("×3");
   });
 
+  it("hides a station label the scene lookup does not know instead of drawing it at the origin", () => {
+    const runtime = mount();
+    const stack = stationIdAt(runtime, 2, 8);
+    render(<WorldLabels />);
+    act(() => runtime.onSnapshot(makeDelta(201, { stations: [{ id: stack, plates: 3 }] })));
+    const label = screen.getByTestId(`stack-${stack}`);
+    anchors.project(camera(), { width: 1280, height: 720 });
+    expect(label.style.visibility).toBe("visible");
+    const off = registerSceneLookup(
+      {
+        stationProxy: () => null,
+        itemObject: () => null,
+        itemAnchor: () => false,
+        ringAnchor: () => false,
+      },
+      1,
+    );
+    disposers.push(off);
+    anchors.project(camera(), { width: 1280, height: 720 });
+    expect(label.style.visibility).toBe("hidden");
+  });
+
   it("shows a rejected-dish bubble for 1.5 s, a done ring for 0.6 s and a score pop", () => {
     vi.useFakeTimers();
     const runtime = mount();

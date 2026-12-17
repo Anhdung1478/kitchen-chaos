@@ -47,7 +47,7 @@ export const SCORE_POP_MS = 1000;
 /** Heights above the floor (world units). */
 const NAME_LIFT = 1.55;
 const OVER_CHEF_LIFT = 2.1;
-const PROMPT_LIFT = 0.7;
+export const PROMPT_LIFT = 0.7;
 const STACK_LIFT = 0.35;
 
 type World = (out: Vector3) => boolean;
@@ -71,8 +71,8 @@ function stationPoint(id: number, at: "item" | "ring", lift: number): World {
   return (out) => {
     const lookup = sceneLookup();
     if (lookup === null) return false;
-    if (at === "item") lookup.itemAnchor(id, out);
-    else lookup.ringAnchor(id, out);
+    const found = at === "item" ? lookup.itemAnchor(id, out) : lookup.ringAnchor(id, out);
+    if (!found) return false; // a station the level does not have: hidden, not at the origin
     out.y += lift;
     return true;
   };
@@ -83,12 +83,17 @@ function Anchored({
   id,
   world,
   centred = false,
+  group,
+  order,
   children,
   ...data
 }: {
   id: string;
   world: World;
   centred?: boolean;
+  /** Labels of one group are moved apart when they would overlap (name tags). */
+  group?: string;
+  order?: number;
   children: ReactNode;
   "data-testid"?: string;
   "data-e"?: string;
@@ -103,8 +108,8 @@ function Anchored({
   useLayoutEffect(() => {
     const el = ref.current;
     if (el === null) return;
-    return anchors.register(id, el, (out) => worldRef.current(out));
-  }, [id]);
+    return anchors.register(id, el, (out) => worldRef.current(out), { group, order });
+  }, [id, group, order]);
   return (
     <div
       ref={ref}
@@ -302,7 +307,13 @@ function Labels({ runtime }: { runtime: MatchRuntime }) {
       {slots.map((slot) => {
         const name = names.get(slot) ?? "";
         return (
-          <Anchored key={`name-${slot}`} id={`name-${slot}`} world={chefPoint(slot, NAME_LIFT)}>
+          <Anchored
+            key={`name-${slot}`}
+            id={`name-${slot}`}
+            world={chefPoint(slot, NAME_LIFT)}
+            group="nametag"
+            order={slot}
+          >
             <Badge variant="slot" slot={slot} data-testid={`nametag-${slot}`}>
               {slot === runtime.mySlot ? t("hud.nameTagYou", { name }) : name}
             </Badge>

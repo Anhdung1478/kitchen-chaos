@@ -1,3 +1,4 @@
+import type { LevelView } from "@kc/game-renderer";
 import { Mesh, Vector3 } from "three";
 import { describe, expect, it } from "vitest";
 import {
@@ -11,8 +12,8 @@ import {
 const make = (): SceneLookup => ({
   stationProxy: () => null,
   itemObject: () => null,
-  itemAnchor: (_id: number, out: Vector3) => out,
-  ringAnchor: (_id: number, out: Vector3) => out,
+  itemAnchor: () => true,
+  ringAnchor: () => true,
 });
 
 describe("scene lookup registry", () => {
@@ -46,6 +47,7 @@ describe("levelViewLookup", () => {
     const item = new Mesh();
     const lookup = levelViewLookup(
       {
+        layout: { stations: [{ id: 3 }, { id: 5 }] } as unknown as LevelView["layout"],
         stationProxy: (id) => (id === 3 ? proxy : new Mesh()),
         itemAnchor: (id, out = new Vector3()) => out.set(id, 0.62, 0),
         ringAnchor: (id, out = new Vector3()) => out.set(id, 1.2, 0),
@@ -56,8 +58,29 @@ describe("levelViewLookup", () => {
     expect(lookup.itemObject(9)).toBe(item);
     expect(lookup.itemObject(8)).toBeNull();
     const out = new Vector3();
-    expect(lookup.itemAnchor(5, out)).toBe(out);
+    expect(lookup.itemAnchor(5, out)).toBe(true);
     expect(out.toArray()).toEqual([5, 0.62, 0]);
-    expect(lookup.ringAnchor(5, new Vector3()).y).toBe(1.2);
+    expect(lookup.ringAnchor(5, out)).toBe(true);
+    expect(out.y).toBe(1.2);
+  });
+
+  it("reports a station the level does not have instead of throwing", () => {
+    const fail = () => {
+      throw new Error("LevelView: no station");
+    };
+    const lookup = levelViewLookup(
+      {
+        layout: { stations: [{ id: 3 }] } as unknown as LevelView["layout"],
+        stationProxy: fail,
+        itemAnchor: fail,
+        ringAnchor: fail,
+      },
+      () => null,
+    );
+    const out = new Vector3(1, 2, 3);
+    expect(lookup.stationProxy(99)).toBeNull();
+    expect(lookup.itemAnchor(99, out)).toBe(false);
+    expect(lookup.ringAnchor(99, out)).toBe(false);
+    expect(out.toArray()).toEqual([1, 2, 3]);
   });
 });

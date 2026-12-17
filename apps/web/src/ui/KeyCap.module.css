@@ -73,3 +73,11 @@
     transform: scale(1.06);
   }
 }
+
+/* No hover lift or press dip under reduced motion. */
+@media (prefers-reduced-motion: reduce) {
+  .interactive:hover,
+  .interactive:active {
+    transform: none;
+  }
+}

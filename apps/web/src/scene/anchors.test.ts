@@ -1,6 +1,6 @@
 import { OrthographicCamera, Vector3 } from "three";
 import { afterEach, describe, expect, it } from "vitest";
-import { AnchorRegistry } from "./anchors";
+import { AnchorRegistry, separateTags, type TagBox } from "./anchors";
 
 const SIZE = { width: 800, height: 600 };
 
@@ -140,5 +140,57 @@ describe("AnchorRegistry", () => {
     label.style.transform = "translate3d(1px, 1px, 0px)";
     reg.project(camera, SIZE);
     expect(label.style.transform).toBe("translate3d(1px, 1px, 0px)");
+  });
+});
+
+describe("separateTags", () => {
+  const tag = (order: number, x: number, y: number): TagBox => ({ order, x, y, w: 100, h: 24 });
+
+  it("lifts the lower-slot tag by one tag height when two tags overlap", () => {
+    const a = tag(0, 400, 300);
+    const b = tag(1, 450, 310);
+    separateTags([a, b]);
+    expect(b.y).toBe(310);
+    expect(a.y).toBe(310 - 24);
+  });
+
+  it("leaves tags apart from each other alone", () => {
+    const a = tag(0, 400, 300);
+    const b = tag(1, 520, 300); // 120 px apart, boxes 100 wide
+    const c = tag(2, 400, 340); // below a, more than a tag height away
+    separateTags([a, b, c]);
+    expect([a.y, b.y, c.y]).toEqual([300, 300, 340]);
+  });
+
+  it("stacks three chefs on one spot, highest slot lowest, and checks again after a lift", () => {
+    const a = tag(0, 400, 300);
+    const b = tag(1, 400, 300);
+    const c = tag(2, 400, 300);
+    separateTags([a, b, c]);
+    expect(c.y).toBe(300);
+    expect(b.y).toBe(276);
+    expect(a.y).toBe(252);
+  });
+});
+
+describe("AnchorRegistry groups", () => {
+  it("moves overlapping name tags of one group apart in the projection", () => {
+    const reg = new AnchorRegistry();
+    const sized = (): HTMLElement => {
+      const made = document.createElement("div");
+      Object.defineProperty(made, "offsetWidth", { value: 100 });
+      Object.defineProperty(made, "offsetHeight", { value: 24 });
+      return made;
+    };
+    const mine = sized();
+    const theirs = sized();
+    const other = sized();
+    reg.register("name-0", mine, at(0, 0, 0), { group: "name", order: 0 });
+    reg.register("name-1", theirs, at(0.5, 0, 0), { group: "name", order: 1 });
+    reg.register("prompt", other, at(0, 0, 0)); // not in the group: not moved
+    reg.project(topDown(), SIZE);
+    expect(theirs.style.transform).toBe("translate3d(420px, 300px, 0px)");
+    expect(mine.style.transform).toBe("translate3d(400px, 276px, 0px)");
+    expect(other.style.transform).toBe("translate3d(400px, 300px, 0px)");
   });
 });

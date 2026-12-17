@@ -28,15 +28,18 @@ describe("createBlockoutLookup", () => {
     const lookup = createBlockoutLookup(level);
     const s = level.stations[3];
     if (s === undefined) throw new Error("no station");
-    expect(lookup.itemAnchor(s.id, new Vector3()).toArray()).toEqual([
-      s.x + 0.5,
-      DIMENSIONS.counterTop,
-      s.y + 0.5,
-    ]);
-    const ring = lookup.ringAnchor(s.id, new Vector3());
+    const at = new Vector3();
+    expect(lookup.itemAnchor(s.id, at)).toBe(true);
+    expect(at.toArray()).toEqual([s.x + 0.5, DIMENSIONS.counterTop, s.y + 0.5]);
+    const ring = new Vector3();
+    expect(lookup.ringAnchor(s.id, ring)).toBe(true);
     expect(ring.y).toBeGreaterThan(DIMENSIONS.counterTop);
     expect([ring.x, ring.z]).toEqual([s.x + 0.5, s.y + 0.5]);
     expect(lookup.itemObject(1)).toBeNull();
+    const untouched = new Vector3(1, 2, 3);
+    expect(lookup.itemAnchor(9999, untouched)).toBe(false);
+    expect(lookup.ringAnchor(9999, untouched)).toBe(false);
+    expect(untouched.toArray()).toEqual([1, 2, 3]);
     lookup.dispose();
   });
 });

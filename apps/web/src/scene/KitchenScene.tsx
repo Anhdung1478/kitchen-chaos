@@ -19,6 +19,7 @@ import { gangplankVisual } from "./gangplank";
 import { ItemLayer } from "./ItemLayer";
 import { useRendererKit } from "./kit";
 import { useLevelStatic } from "./LevelStatic";
+import { levelViewLookup, registerSceneLookup } from "./sceneLookup";
 import { StationLayer } from "./StationLayer";
 
 export interface Kitchen {
@@ -155,8 +156,14 @@ export function KitchenScene({ runtime }: { runtime: MatchRuntime }): JSX.Elemen
     if (levelView === null) return;
     const made = mountKitchen(kit, scene, runtime, levelView);
     kitchen.current = made;
+    // The target highlight and the world labels find stations and items through this lookup.
+    const offLookup = registerSceneLookup(
+      levelViewLookup(levelView, (id) => made.items.objectFor(id)),
+      1,
+    );
     return () => {
       kitchen.current = null;
+      offLookup();
       made.dispose();
     };
   }, [kit, scene, runtime, levelView]);

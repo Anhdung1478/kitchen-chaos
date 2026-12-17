@@ -1,6 +1,6 @@
 /* World-anchored labels over the canvas. Each label is a zero-size anchor moved by the scene's
    projection (an important inline transform); its content is centred above (or on) the point with
-   flexbox, not transforms, so the reduced-motion rule cannot move it. */
+   flexbox, so no transform of its own is needed. */
 .root {
   position: fixed;
   inset: 0;

@@ -3,6 +3,7 @@ import type { InputMsg } from "../net/protocol";
 import { useMatchHud } from "../state/matchHud";
 import { useRoom } from "../state/room";
 import { useSession } from "../state/session";
+import { useTargetStore } from "../state/target";
 import { audioEngine } from "./audioBridge";
 import { DEFAULT_BINDINGS } from "./bindings";
 import { installDebugHook, isDebugEnabled, type KcDebug } from "./debugHook";
@@ -148,7 +149,32 @@ describe("KcDebug getters", () => {
     expect(m.stations.length).toBeGreaterThan(0);
     expect(m.me).toMatchObject({ x: 1.5, y: 2.5, facing: 0, seq: 0, ack: 0, pending: 0 });
     expect(m.target).toBeNull();
-    expect(m.prompt).toBeNull();
+    expect(m.prompt).toEqual({ e: null, space: null });
+  });
+
+  it("reports the target and the prompt from the target store (e is null for a reject)", () => {
+    startRuntime();
+    useTargetStore.getState().set({
+      target: { kind: "station", stationId: 4 },
+      interact: { kind: "takeFromCrate" },
+      prep: "chop",
+      subject: "pork",
+    });
+    let m = hook().match()!;
+    expect(m.target).toEqual({ kind: "station", stationId: 4 });
+    expect(m.prompt).toEqual({ e: "takeFromCrate", space: "chop" });
+    expect(Object.isFrozen(m.target)).toBe(true);
+
+    useTargetStore.getState().set({
+      target: { kind: "floorItem", itemId: 9 },
+      interact: { kind: "reject", reason: "occupied" },
+      prep: null,
+      subject: null,
+    });
+    m = hook().match()!;
+    expect(m.target).toEqual({ kind: "floorItem", itemId: 9 });
+    expect(m.prompt).toEqual({ e: null, space: null });
+    useTargetStore.getState().set(null);
   });
 
   it("returns deep-frozen copies: mutation throws and leaves the runtime unchanged", () => {

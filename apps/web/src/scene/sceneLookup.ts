@@ -9,10 +9,13 @@ export interface SceneLookup {
   stationProxy(id: number): Object3D | null;
   /** The object drawn for an item (ItemLayer.objectFor); null while not built. */
   itemObject(id: number): Object3D | null;
-  /** World point where an item placed on the station sits (LevelView.itemAnchor). */
-  itemAnchor(id: number, out: Vector3): Vector3;
-  /** World point of the progress ring above the station (LevelView.ringAnchor). */
-  ringAnchor(id: number, out: Vector3): Vector3;
+  /**
+   * Writes the world point where an item placed on the station sits (LevelView.itemAnchor) into
+   * `out`; false (and `out` untouched) for a station the level does not have.
+   */
+  itemAnchor(id: number, out: Vector3): boolean;
+  /** Writes the world point of the station's progress ring (LevelView.ringAnchor); false if unknown. */
+  ringAnchor(id: number, out: Vector3): boolean;
 }
 
 interface Registration {
@@ -65,13 +68,23 @@ export function sceneLookupVersion(): number {
  * items.objectFor(id)), 1)`, and the returned function called on unmount.
  */
 export function levelViewLookup(
-  levelView: Pick<LevelView, "stationProxy" | "itemAnchor" | "ringAnchor">,
+  levelView: Pick<LevelView, "layout" | "stationProxy" | "itemAnchor" | "ringAnchor">,
   objectFor: (itemId: number) => Object3D | null,
 ): SceneLookup {
+  // The level view throws for a station it does not have; the lookup reports it instead.
+  const known = new Set(levelView.layout.stations.map((s) => s.id));
   return {
-    stationProxy: (id) => levelView.stationProxy(id),
+    stationProxy: (id) => (known.has(id) ? levelView.stationProxy(id) : null),
     itemObject: objectFor,
-    itemAnchor: (id, out) => levelView.itemAnchor(id, out),
-    ringAnchor: (id, out) => levelView.ringAnchor(id, out),
+    itemAnchor(id, out) {
+      if (!known.has(id)) return false;
+      levelView.itemAnchor(id, out);
+      return true;
+    },
+    ringAnchor(id, out) {
+      if (!known.has(id)) return false;
+      levelView.ringAnchor(id, out);
+      return true;
+    },
   };
 }

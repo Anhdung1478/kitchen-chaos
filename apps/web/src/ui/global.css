@@ -124,14 +124,20 @@ html[lang="en"] .kc-upper {
   }
 }
 
+/*
+ * Reduced motion stops animations and transitions only. Static transforms (centring, a toggle's
+ * knob, world-anchored labels) are layout and stay; components whose transform moves on hover or
+ * press switch it off in their own reduced-motion rule.
+ */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
   *::after {
     animation-name: none !important;
     animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
     transition-duration: 1ms !important;
-    transform: none !important;
+    scroll-behavior: auto !important;
   }
 }
 

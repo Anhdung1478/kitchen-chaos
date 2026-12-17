@@ -39,13 +39,15 @@ export function createBlockoutLookup(level: LevelRuntime): BlockoutLookup {
     itemObject: () => null,
     itemAnchor(id, out: Vector3) {
       const s = tile(id);
-      return s === null ? out.set(0, 0, 0) : out.set(s.x + 0.5, DIMENSIONS.counterTop, s.y + 0.5);
+      if (s === null) return false;
+      out.set(s.x + 0.5, DIMENSIONS.counterTop, s.y + 0.5);
+      return true;
     },
     ringAnchor(id, out: Vector3) {
       const s = tile(id);
-      return s === null
-        ? out.set(0, 0, 0)
-        : out.set(s.x + 0.5, DIMENSIONS.counterTop + RING_LIFT, s.y + 0.5);
+      if (s === null) return false;
+      out.set(s.x + 0.5, DIMENSIONS.counterTop + RING_LIFT, s.y + 0.5);
+      return true;
     },
     dispose() {
       proxies.clear();

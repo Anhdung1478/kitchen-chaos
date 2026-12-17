@@ -181,3 +181,12 @@
     var(--kc-ring-focus),
     0 6px 0 var(--kc-edge);
 }
+
+/* No hover lift or press dip under reduced motion. */
+@media (prefers-reduced-motion: reduce) {
+  .button:hover,
+  .button:active,
+  .button[data-pressed] {
+    transform: none;
+  }
+}
