@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -508,5 +510,39 @@ describe("level handling", () => {
     renderLobby(room(twoPlayers()));
     setRoom(room(twoPlayers(), { levelId: "night-market" }));
     expect(screen.getByTestId("lobby-announcer")).toHaveTextContent("");
+  });
+});
+
+describe("the lobby in a window 800 px tall or less", () => {
+  const read = (rel: string) => readFileSync(join(import.meta.dirname, rel), "utf8");
+  const shortWindow = (css: string) =>
+    /@media\s*\(max-height:\s*800px\)\s*and\s*\(min-width:\s*1101px\)\s*\{([\s\S]*)\}\s*$/.exec(
+      css,
+    )?.[1] ?? "";
+
+  it("tightens the gaps and the code, so the level's 'On the menu' list is not pushed below the fold", () => {
+    const css = shortWindow(read("./LobbyScreen.module.css"));
+    expect(css).toMatch(/\.screen\s*\{[^}]*gap:\s*var\(--kc-space-2\)/);
+    expect(css).toMatch(/\.slots,\s*\.columns\s*\{[^}]*gap:\s*var\(--kc-space-2\)/);
+    expect(css).toMatch(/\.code\s*\{[^}]*font-size:\s*var\(--kc-text-h1-size\)/);
+  });
+
+  it("lays the four chef slots out as rows of portrait and text instead of 220 px tall cards", () => {
+    const css = shortWindow(read("../../ui/PlayerSlot.module.css"));
+    const lobby = /\.lobby\s*\{([^}]*)\}/.exec(css)?.[1] ?? "";
+    expect(lobby).toMatch(/flex-direction:\s*row/);
+    expect(lobby).toMatch(/min-height:\s*0/);
+  });
+
+  it("still has every part of the lobby the tests and the end-to-end suite rely on", () => {
+    renderLobby(room(twoPlayers()));
+    for (const id of [
+      "lobby",
+      "lobby-code",
+      "lobby-slot-0",
+      "lobby-difficulty",
+      "lobby-difficulty-menu",
+    ])
+      expect(screen.getByTestId(id)).toBeInTheDocument();
   });
 });

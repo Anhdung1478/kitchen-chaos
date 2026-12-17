@@ -91,3 +91,20 @@
     font-size: var(--kc-text-h1-size);
   }
 }
+
+/* A wide window that is not tall (1280x720): tighter, so the level's difficulty panel and its
+   "On the menu" list stay above the fold. */
+@media (max-height: 800px) and (min-width: 1101px) {
+  .screen {
+    gap: var(--kc-space-2);
+  }
+
+  .slots,
+  .columns {
+    gap: var(--kc-space-2);
+  }
+
+  .code {
+    font-size: var(--kc-text-h1-size);
+  }
+}

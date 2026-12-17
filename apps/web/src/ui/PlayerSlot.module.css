@@ -158,3 +158,23 @@
     opacity: 1;
   }
 }
+
+/* A wide window that is not tall (1280x720): the lobby's slots are rows (portrait, then text)
+   instead of 220 px tall cards, so the lobby fits above the fold. */
+@media (max-height: 800px) and (min-width: 1101px) {
+  .lobby {
+    flex-direction: row;
+    justify-content: flex-start;
+    min-height: 0;
+    padding: var(--kc-space-4) var(--kc-space-3) var(--kc-space-3) var(--kc-space-4);
+    text-align: left;
+  }
+
+  .lobby .body {
+    align-items: flex-start;
+  }
+
+  .lobby .tags {
+    justify-content: flex-start;
+  }
+}
