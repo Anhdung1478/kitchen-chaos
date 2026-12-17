@@ -588,7 +588,8 @@ Both columns are binding. Keys are relative to the namespace in each heading.
 | `orders` | Served / missed | Trả / lỡ |
 | `loadMore` | Load more | Xem thêm |
 | `empty` | No matches yet. Your history will show up here. | Chưa có trận nào. Lịch sử sẽ hiện ở đây. |
-| `pb` | Best | Kỷ lục |
+| `pb` | New best | Kỷ lục mới |
+| `pbHint` | Set a new personal best when played | Lập kỷ lục mới khi chơi trận này |
 
 #### `settings`
 
@@ -2291,6 +2292,7 @@ export function HistoryScreen(): JSX.Element;
 - Test ids and data attributes. Profile: `profile-username`, `profile-display-name-save`, the chef picker's `profile-chef-<id>` options (they use `aria-selected`), stat tiles `profile-stat-matches`, `profile-stat-best-score` and `profile-stat-stars` (each with `data-value`), `profile-level-<levelId>` for every level from `pickableLevels(MODE)` (`data-best-score`, `data-stars`, `data-matches`, zeros when there is no progress), `profile-recent-<matchId>`, `profile-see-all`, `profile-no-matches`, `profile-scroll` (the scroll region). History: `history-row-<matchId>` (`data-score`, `data-stars`, `data-level`, `data-personal-best`), `history-scroll`, `history-load-more`, `history-empty`, `history-loading`, `history-error` and `history-retry`.
 - When either Profile request fails, one error state with Retry shows (`profile.loadFailed`); the History hook's page failure shows `history.loadFailed` with Retry. The empty History state shows only when the list is complete (status `done`) with no items.
 - A chef change toasts `profile.updated` like a name change. Chef saves go one at a time: a click while one runs only records the wanted chef, the next save is sent when the running one settles, and a failure goes back to the last chef the server confirmed, so the picker, the session and the server agree.
+- Fix round 3: the badge on History rows and Profile recent rows is the shared `PersonalBestBadge` (`screens/history/PersonalBestBadge.tsx`): `history.pb` ("New best" / "Kỷ lục mới") with a hidden description `history.pbHint` (also its `title`), because the stored flag means a personal best when the match was played and an older row can no longer be the best. Below 700 px wide the History table gets tighter cells, wrapping dates and column titles and smaller portraits, so it fits a 640×360 window without sideways scrolling. After "Load more" loads the last page, focus moves to the labelled scroll region (`history-scroll`) when the button has gone.
 - Profile and History are routed inside the signed-in layout; the main menu reaches them through `menu.profile` and `menu.history`.
 
 **Done when:** `pnpm exec vitest run --project @kc/web apps/web/src/screens/profile apps/web/src/screens/history` passes.

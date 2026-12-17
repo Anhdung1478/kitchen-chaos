@@ -1,6 +1,6 @@
 # Kitchen Chaos
 
-An online 3D co-op cooking game for 2–4 friends, played in the browser. Work in progress: Milestones 1 to 6 are complete (accounts, rooms, the three playable kitchens, content, visuals and audio), and Milestone 7 (progress persistence: saved matches, profile and match history) is in progress.
+An online 3D co-op cooking game for 2–4 friends, played in the browser. Work in progress: Milestones 1 to 7 are complete (accounts, rooms, the three playable kitchens, content, visuals and audio, and saved matches with a profile and match history); Milestone 8 (testing and deployment) is next.
 
 ## Requirements
 
