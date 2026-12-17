@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { content } from "../../src/content";
 import { loadLevel } from "../../src/level";
-import { LEVEL_KITCHEN } from "../../src/testing/fixtures";
+import { LEVEL_KITCHEN, LEVEL_WATER } from "../../src/testing/fixtures";
 import { useFixtureContent } from "../../src/testing/content";
-import { MODEL, estimateLevel, estimateRecipe, stationDistance } from "./model";
+import { MODEL, estimateLevel, estimateRecipe, stationDistance, stationLeg } from "./model";
 import type { LevelEstimate } from "./model";
 import { renderReport } from "./report";
 
@@ -18,6 +18,16 @@ describe("stationDistance", () => {
   it("is 0 from a station to itself", () => {
     const level = loadLevel(LEVEL_KITCHEN, 2);
     expect(stationDistance(level, 5, 5)).toBe(0);
+  });
+});
+
+describe("gangplank", () => {
+  it("adds the expected wait of one crossing", () => {
+    const level = loadLevel(LEVEL_WATER, 2);
+    const leg = stationLeg(level, 1, 2);
+    expect(leg.steps).toBe(6);
+    expect(leg.wait).toBeCloseTo((8 * 8) / (2 * (10 + 8)), 12);
+    expect(stationLeg(level, 1, 1).wait).toBe(0);
   });
 });
 
@@ -56,6 +66,40 @@ describe("estimateLevel", () => {
       expect(e.scoreFast).toBeGreaterThanOrEqual(e.scoreAverage);
       expect(e.current).toEqual([20, 60, 100]);
     }
+  });
+  it("pins the numbers of the fixture kitchen with 2 players", () => {
+    // 9 orders served by an average team: 9 � (20 + 8 � 1.5) = 288. The 12 scheduled orders
+    // (ceil(240 / 20)) are not all served, but only those whose deadline (80 s) falls inside the
+    // match expire: ceil((240 - 80) / 20) = 8 < 9, so no penalty. A fast team: 12 � (20 + 12 � 3) = 672.
+    const e = estimateLevel(LEVEL_KITCHEN, 2);
+    expect(e.ordersAverage).toBe(9);
+    expect(e.ordersFast).toBe(12);
+    expect(e.scoreAverage).toBe(288);
+    expect(e.scoreFast).toBe(672);
+    expect(e.bottleneck).toBe("team");
+    // 0.6 � 288 = 172.8 -> 175; 288 -> 290; 288 + 0.5 � (672 - 288) = 480.
+    expect(e.suggested).toEqual([175, 290, 480]);
+    expect(e.skippedRecipes).toEqual(["ramen"]);
+  });
+  it("pins the walk of one fried rice", () => {
+    const e = estimateRecipe(loadLevel(LEVEL_KITCHEN, 2), content().recipe("fried-rice"));
+    expect(e.walkTiles).toBe(40);
+  });
+  it("limits orders by supply when the team outruns the order spawns", () => {
+    const slow = {
+      ...LEVEL_KITCHEN,
+      profiles: {
+        ...LEVEL_KITCHEN.profiles,
+        "4": { ...LEVEL_KITCHEN.profiles["4"], orderInterval: 200 },
+      },
+    };
+    const e = estimateLevel(slow, 4);
+    expect(e.bottleneck).toBe("order supply");
+    expect(e.ordersAverage).toBe(11);
+    expect(estimateLevel(LEVEL_KITCHEN, 4).ordersAverage).toBeGreaterThan(e.ordersAverage);
+  });
+  it("throws for a real level that cannot cook its menu", () => {
+    expect(() => estimateLevel({ ...LEVEL_KITCHEN, testOnly: false }, 2)).toThrow(/ramen/);
   });
   it("is deterministic", () => {
     expect(estimateLevel(LEVEL_KITCHEN, 4)).toEqual(estimateLevel(LEVEL_KITCHEN, 4));

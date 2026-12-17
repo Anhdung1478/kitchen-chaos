@@ -20,6 +20,8 @@ export const MODEL = {
   fastCombo: 3,
   /** The first star is this share of the average team's score. */
   oneStarOfAverage: 0.6,
+  /** The third star sits this share of the way from the average score to the near-perfect score. */
+  threeStarShareOfGap: 0.5,
 } as const;
 
 export interface RecipeEstimate {
@@ -42,6 +44,8 @@ export interface LevelEstimate {
   bottleneck: string;
   suggested: [number, number, number];
   current: [number, number, number];
+  /** Menu recipes left out because an ingredient has no crate (test levels only). */
+  skippedRecipes: string[];
 }
 
 /** A walk between two stations: BFS steps and the expected gangplank wait in seconds. */
@@ -97,6 +101,15 @@ function crossingWait(level: LevelRuntime): number {
   if (plank === undefined) return 0;
   const { extendedSeconds, retractedSeconds } = plank;
   return (retractedSeconds * retractedSeconds) / (2 * (extendedSeconds + retractedSeconds));
+}
+
+/** Steps and expected gangplank wait of the walk between the closest access tiles of two stations. */
+export function stationLeg(
+  level: LevelRuntime,
+  fromStationId: number,
+  toStationId: number,
+): { steps: number; wait: number } {
+  return legBetween(level, station(level, fromStationId), station(level, toStationId));
 }
 
 function legBetween(level: LevelRuntime, from: StationInstance, to: StationInstance): Leg {
@@ -404,15 +417,23 @@ export function estimateLevel(def: LevelDef, players: 2 | 3 | 4): LevelEstimate 
   const level = loadLevel(def, players);
   const profile = selectProfile(def, players);
   const t = tuning();
-  const entries = def.menu
+  const weighted = def.menu
     .map((id) => ({ recipe: content().recipe(id), weight: profile.recipeWeights[id] ?? 0 }))
-    .filter((e) => e.weight > 0 && isCookable(level, e.recipe));
+    .filter((e) => e.weight > 0);
+  const entries = weighted.filter((e) => isCookable(level, e.recipe));
+  const skippedRecipes = weighted.filter((e) => !entries.includes(e)).map((e) => e.recipe.id);
+  if (skippedRecipes.length > 0 && !def.testOnly) {
+    throw new Error(
+      `level ${def.id} cannot cook ${skippedRecipes.join(", ")}: an ingredient has no crate`,
+    );
+  }
   const totalWeight = entries.reduce((sum, e) => sum + e.weight, 0);
   if (totalWeight <= 0) throw new Error(`level ${def.id} has no recipe that can be cooked`);
 
   let labour = 0;
   let cookWait = 0;
   let base = 0;
+  let deadline = 0;
   const busy: Record<string, number> = {};
   for (const { recipe, weight } of entries) {
     const share = weight / totalWeight;
@@ -420,6 +441,7 @@ export function estimateLevel(def: LevelDef, players: 2 | 3 | 4): LevelEstimate 
     labour += share * est.labourSeconds;
     cookWait += share * est.cookWaitSeconds;
     base += share * recipe.baseScore;
+    deadline += share * recipe.deadlineSeconds * profile.deadlineMultiplier;
     for (const [group, seconds] of Object.entries(est.stationBusy)) {
       addBusy(busy, group, share * seconds);
     }
@@ -437,16 +459,29 @@ export function estimateLevel(def: LevelDef, players: 2 | 3 | 4): LevelEstimate 
     }
   }
 
-  const arrivals = Math.floor(def.durationSeconds / profile.orderInterval);
+  // Orders: one spawns at the start and one every orderInterval (contracts 5.6), so `scheduled`
+  // arrive whatever the team does. A team that serves them all early finds the queue empty and an
+  // order spawns at once, but one at a time: each extra order then takes the single-order latency
+  // (cook wait plus labour shared by the team). Orders still open at the end cost nothing; an order
+  // that was not served expires when its deadline falls inside the match.
+  const scheduled = Math.ceil(def.durationSeconds / profile.orderInterval);
+  const expirable = Math.min(
+    scheduled,
+    Math.max(0, Math.ceil((def.durationSeconds - deadline) / profile.orderInterval)),
+  );
   const play = (efficiency: number, combo: number, tip: number) => {
     const teamRate = (players * efficiency) / labour;
     const rate = Math.min(teamRate, stationRate);
     const made = Math.max(0, Math.floor((def.durationSeconds - cookWait) * rate));
-    const orders = Math.min(made, arrivals);
-    const expired = Math.max(0, arrivals - orders);
+    let orders = made;
+    if (made > scheduled) {
+      const latency = cookWait + labour / (players * efficiency);
+      const leftover = def.durationSeconds - cookWait - scheduled / rate;
+      orders = Math.min(made, scheduled + Math.max(0, Math.floor(leftover / latency)));
+    }
+    const expired = Math.max(0, expirable - orders);
     const score = Math.max(0, orders * (base + tip * combo) - expired * t.expiryPenalty);
-    const bottleneck =
-      made > arrivals ? "order supply" : teamRate <= stationRate ? "team" : limiter;
+    const bottleneck = orders < made ? "order supply" : teamRate <= stationRate ? "team" : limiter;
     return { orders, score, bottleneck };
   };
   const avg = play(MODEL.averageEfficiency, MODEL.averageCombo, t.tipMid);
@@ -463,8 +498,9 @@ export function estimateLevel(def: LevelDef, players: 2 | 3 | 4): LevelEstimate 
     suggested: ascending(
       round5(MODEL.oneStarOfAverage * avg.score),
       round5(avg.score),
-      round5(fast.score),
+      round5(avg.score + MODEL.threeStarShareOfGap * (fast.score - avg.score)),
     ),
     current: [...profile.starThresholds],
+    skippedRecipes,
   };
 }
