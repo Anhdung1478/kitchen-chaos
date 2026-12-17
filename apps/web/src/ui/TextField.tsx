@@ -102,12 +102,15 @@ export function TextField({
           />
         ) : null}
       </div>
-      {error ? (
-        <p id={errorId} className={styles.error} role="alert" data-testid={errorTestId}>
-          <Icon name="cross" size={16} />
-          <span>{error}</span>
-        </p>
-      ) : null}
+      {/* Always mounted, so the text inserted into it on blur is announced (politely). */}
+      <div id={errorId} className={styles.errorRegion} role="status" aria-live="polite">
+        {error ? (
+          <p className={styles.error} data-testid={errorTestId}>
+            <Icon name="cross" size={16} />
+            <span>{error}</span>
+          </p>
+        ) : null}
+      </div>
       {hint ? (
         <p id={hintId} className={styles.hint}>
           {hint}

@@ -4,6 +4,11 @@
   gap: var(--kc-space-1);
 }
 
+/* Empty, the always-mounted region must not add a flex gap. */
+.errorRegion:empty {
+  margin-top: calc(-1 * var(--kc-space-1));
+}
+
 .label {
   font-size: var(--kc-text-small-size);
   line-height: var(--kc-text-small-line);

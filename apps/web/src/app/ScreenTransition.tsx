@@ -15,9 +15,12 @@ function subscribe(onChange: () => void): () => void {
  */
 export function ScreenTransition({
   routeKey,
+  animate = true,
   children,
 }: {
   routeKey: string;
+  /** False for a screen that holds fixed layers (the match): the animation's transform would move them. */
+  animate?: boolean;
   children: ReactNode;
 }) {
   const reduced = useSyncExternalStore(subscribe, prefersReducedMotion, () => false);
@@ -38,7 +41,7 @@ export function ScreenTransition({
     <div
       key={routeKey}
       ref={rootRef}
-      className={cx(styles.root, !reduced && styles.enter)}
+      className={cx(styles.root, animate && !reduced && styles.enter)}
       data-testid="screen-transition"
     >
       {children}

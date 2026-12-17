@@ -34,6 +34,21 @@ describe("ScreenTransition", () => {
     expect(screen.getByTestId("screen-transition")).toHaveClass(styles.enter!);
   });
 
+  it("does not animate when told not to, and still moves focus", () => {
+    const { rerender } = render(
+      <ScreenTransition routeKey="/a">
+        <Screen name="A" />
+      </ScreenTransition>,
+    );
+    rerender(
+      <ScreenTransition routeKey="/game" animate={false}>
+        <Screen name="Game" />
+      </ScreenTransition>,
+    );
+    expect(screen.getByTestId("screen-transition")).not.toHaveClass(styles.enter!);
+    expect(screen.getByRole("heading", { name: "Game" })).toHaveFocus();
+  });
+
   it("renders its children without the animation class under reduced motion", () => {
     stubReducedMotion(true);
     render(

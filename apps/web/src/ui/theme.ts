@@ -19,12 +19,21 @@ export const CHEF_COLORS: Readonly<Record<string, string>> = {
   peach: "#F59A62",
 };
 
+/** The colour of a map piece whose key has no entry in MAP_COLORS. */
+export const MAP_FALLBACK_COLOR = "#C99A63";
+
+/** `--kc-ink-800`. */
+export const INK_800 = "#3B2A1E";
+
+/** `--kc-chef-fallback`: a chef whose id has no colour. */
+export const CHEF_FALLBACK_COLOR = "#C9CED6";
+
 export const MAP_COLORS: Readonly<Record<string, string>> = {
   floor: "#F3E6CC",
   wall: "#8B5E3C",
   water: "#4FA9D6",
   gangplank: "#B07B48",
-  counter: "#C99A63",
+  counter: MAP_FALLBACK_COLOR,
   crate: "#A8743F",
   board: "#E8C690",
   stove: "#5B5F66",

@@ -33,6 +33,7 @@
   --kc-scrim-hud: rgba(59, 42, 30, 0.3);
 
   /* Chef colours */
+  --kc-chef-fallback: #c9ced6;
   --kc-chef-tomato: #e2483b;
   --kc-chef-basil: #4fa34a;
   --kc-chef-blueberry: #4c6fd8;

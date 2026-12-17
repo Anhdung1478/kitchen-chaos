@@ -40,9 +40,9 @@ describe("room-closed notice on the main menu", () => {
   ] as const)("shows the %s message in a status region", (notice, key) => {
     useRoom.setState({ closedNotice: notice });
     renderMenu();
-    const box = screen.getByRole("status");
+    const box = screen.getByTestId("menu-room-closed");
+    expect(box).toHaveAttribute("role", "status");
     expect(box).toHaveTextContent(t(key));
-    expect(box).toBe(screen.getByTestId("menu-room-closed"));
   });
 
   it("clears the store's notice when dismissed", async () => {

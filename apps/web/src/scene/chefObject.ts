@@ -23,7 +23,7 @@ import {
 } from "three";
 import type { ChefFrame, RenderFrame } from "../game/runtime";
 import { PLAYER_FLAG } from "../net/protocol";
-import { CHEF_COLORS, slotColor } from "../ui/theme";
+import { CHEF_COLORS, CHEF_FALLBACK_COLOR, INK_800, slotColor } from "../ui/theme";
 import { disposeObjectTree } from "./blockout";
 import { facingToRotationY, gridToWorld } from "./coords";
 
@@ -39,8 +39,8 @@ const LENGTH = DIMENSIONS.chefHeight - 2 * RADIUS;
 const BOB_HZ = 2;
 const BOB_AMPLITUDE = 0.04;
 const DASH_STRETCH = 1.15;
-const NOSE_COLOUR = "#3B2A1E";
-const FALLBACK_CHEF_COLOUR = "#C9CED6";
+const NOSE_COLOUR = INK_800;
+const FALLBACK_CHEF_COLOUR = CHEF_FALLBACK_COLOR;
 
 /** The same lightness in grey (linear channels), for a disconnected chef. */
 function greyOf(c: Color): Color {

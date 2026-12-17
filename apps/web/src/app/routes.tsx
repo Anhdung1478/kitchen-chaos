@@ -28,7 +28,7 @@ const SoundBoardScreen =
 function TransitionLayout() {
   const { pathname } = useLocation();
   return (
-    <ScreenTransition routeKey={pathname}>
+    <ScreenTransition routeKey={pathname} animate={pathname !== PATHS.game}>
       <Outlet />
     </ScreenTransition>
   );

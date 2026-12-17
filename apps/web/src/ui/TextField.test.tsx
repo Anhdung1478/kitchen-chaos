@@ -120,14 +120,18 @@ describe("TextField", () => {
     expect(set).toHaveAttribute("spellcheck", "false");
   });
 
-  it("announces an error that appears while the field is not focused", () => {
+  it("holds errors in an always-mounted polite region, not an alert", () => {
     const { rerender } = render(<TextField label="Name" value="" onChange={() => undefined} />);
-    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    const region = screen.getByRole("status");
+    expect(region).toHaveAttribute("aria-live", "polite");
+    expect(region).toBeEmptyDOMElement();
     rerender(<TextField label="Name" value="" onChange={() => undefined} error="Too short" />);
+    // The same element, now holding the text.
+    expect(screen.getByRole("status")).toBe(region);
+    expect(region).toHaveTextContent("Too short");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     const input = screen.getByLabelText("Name");
-    const alert = screen.getByRole("alert");
-    expect(alert).toHaveTextContent("Too short");
     expect(input).toHaveAttribute("aria-invalid", "true");
-    expect(input.getAttribute("aria-describedby")).toContain(alert.id);
+    expect(input.getAttribute("aria-describedby")).toContain(region.id);
   });
 });

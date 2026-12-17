@@ -46,10 +46,13 @@ describe("RegisterScreen", () => {
     renderRegister();
     await userEvent.type(screen.getByTestId("register-username"), "ab");
     await userEvent.tab();
-    expect(screen.getByRole("alert")).toHaveTextContent("At least 3 characters");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    const region = screen.getByTestId("register-username-error").parentElement;
+    expect(region).toHaveAttribute("role", "status");
+    expect(region).toHaveTextContent("At least 3 characters");
     expect(screen.getByTestId("register-username")).toHaveAttribute("aria-invalid", "true");
     expect(screen.getByTestId("register-username").getAttribute("aria-describedby")).toContain(
-      screen.getByRole("alert").id,
+      (region as HTMLElement).id,
     );
   });
 

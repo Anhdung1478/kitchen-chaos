@@ -13,7 +13,7 @@ import {
   MeshStandardMaterial,
   type Object3D,
 } from "three";
-import { MAP_COLORS } from "../ui/theme";
+import { MAP_COLORS, MAP_FALLBACK_COLOR } from "../ui/theme";
 
 const FLOOR_THICKNESS = 0.1;
 const WATER_TOP = -0.15;
@@ -32,7 +32,7 @@ interface BoxSpec {
 const matrix = new Matrix4();
 
 function colour(key: string): Color {
-  return new Color(MAP_COLORS[key] ?? MAP_COLORS.counter ?? "#C99A63");
+  return new Color(MAP_COLORS[key] ?? MAP_FALLBACK_COLOR);
 }
 
 function instanced(name: string, colourKey: string, boxes: readonly BoxSpec[]): InstancedMesh {
