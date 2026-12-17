@@ -1,7 +1,9 @@
 // Guided fuzz chefs: scripted step lists (station, action, wait-until) built from the state when a
 // plan starts, run through the same walk/wait/face/act machinery as random play (plans.ts), with
 // seeded perturbations. A cook makes fried rice, a washer brings dirty plates through the sink, a
-// firefighter puts fires out. They only read the state; every effect goes through their inputs.
+// firefighter puts fires out (a late one only once a fire has spread), a thrower throws ingredients
+// at its teammates and at stations, and a catcher faces whoever holds an ingredient. They only read
+// the state; every effect goes through their inputs.
 // Test support for fuzz.ts. Never imported by non-test source.
 import type { CookMethod, CookwareId, RecipeComponent, StationType } from "@kc/game-content";
 import { content } from "../content";
@@ -12,12 +14,15 @@ import { componentMatches, componentOf } from "../recipes";
 import {
   between,
   busyRandomPlan,
+  catchPlan,
   E,
   randomPlan,
   sequencePlan,
   idlePlan,
   taskPlan,
+  throwPlan,
   wanderPlan,
+  type Aim,
   type FloorSpot,
   type Plan,
   type PlanCtx,
@@ -25,7 +30,8 @@ import {
   type Task,
 } from "./plans";
 
-export type Role = "random" | "cook" | "washer" | "firefighter";
+export type Role =
+  "random" | "cook" | "washer" | "firefighter" | "lateFirefighter" | "thrower" | "catcher";
 
 /** The dish the cook makes (LEVEL_KITCHEN can cook it). */
 const RECIPE = "fried-rice";
@@ -48,6 +54,14 @@ const WASH_MAX_TICKS = 1500;
 const SPRAY_MAX_TICKS = 400;
 const SERVE_WAIT_MAX = 1500;
 const PLATE_WAIT_MAX = 900;
+/** A thrower aims at a teammate this often, else at a random station. */
+const AIM_AT_CHEF = 0.6;
+const CATCH_MIN_TICKS = 60;
+const CATCH_MAX_TICKS = 240;
+/** On a level with a dynamic tile, a thrower this often carries equipment or a plate onto it instead. */
+const DROP_ON_PLANK = 0.25;
+/** A late firefighter starts only when this many stations burn: one fire has spread. */
+const LATE_FIRE_COUNT = 2;
 
 /** A step of a guided plan: a station task, or a ready-made plan (wander, random play). */
 type Step = { task: Task } | { plan: () => Plan };
@@ -468,6 +482,77 @@ function firefighterPlan(ctx: PlanCtx): Plan {
   return run(ctx, steps);
 }
 
+/** The centre of the nearest other present chef (lowest slot on a tie) for which `pred` holds, or null. */
+function nearestChef(
+  s: MatchState,
+  slot: Slot,
+  pred: (other: Slot) => boolean,
+): { x: number; y: number } | null {
+  const me = s.players.find((p) => p.slot === slot)?.body;
+  let best: { x: number; y: number } | null = null;
+  let bestD = Infinity;
+  for (const p of s.players) {
+    if (!p.present || p.slot === slot || me === undefined || !pred(p.slot)) continue;
+    const d = (p.body.x - me.x) ** 2 + (p.body.y - me.y) ** 2;
+    if (d < bestD) [best, bestD] = [{ x: p.body.x, y: p.body.y }, d];
+  }
+  return best;
+}
+
+/**
+ * Takes an ingredient from a random crate, then throws it from a random tile at a teammate or a
+ * station. On a level with a dynamic tile it sometimes drops cookware, the extinguisher or a plate on
+ * that tile instead (where a retracting plank sends it to the water, and it respawns).
+ */
+function throwerPlan(ctx: PlanCtx): Plan {
+  const { state: s, slot, rng } = ctx;
+  const held = heldItem(s, slot);
+  if (held !== null && held.kind !== "ingredient") return run(ctx, clearHands(s, slot, held));
+  const plank = s.level.dynamicTiles[0];
+  if (held === null && plank !== undefined && rng.next() < DROP_ON_PLANK) {
+    const spot: FloorSpot = { kind: "floor", x: plank.pos.x, y: plank.pos.y };
+    const source =
+      rng.next() < 0.5
+        ? holding((i) => i.kind === "cookware" || i.kind === "extinguisher")
+        : ofType("plate-stack");
+    return run(ctx, [take(slot, source), put(slot, () => spot)]);
+  }
+  if (held === null) {
+    const crates = s.level.stations.filter((st) => st.type === "crate");
+    const crate = crates[rng.int(Math.max(1, crates.length))];
+    if (crate === undefined) return idlePlan(ctx, IDLE_TICKS);
+    return run(ctx, [take(slot, byId(crate.id))]);
+  }
+  const stations = s.level.stations;
+  const station = stations[rng.int(Math.max(1, stations.length))];
+  const aim: Aim =
+    rng.next() < AIM_AT_CHEF
+      ? (st) => nearestChef(st, slot, () => true)
+      : () => (station === undefined ? null : { x: station.x + 0.5, y: station.y + 0.5 });
+  return throwPlan(ctx, aim);
+}
+
+/** Empty hands: stand somewhere facing the nearest chef holding an ingredient. Full hands: clear them. */
+function catcherPlan(ctx: PlanCtx): Plan {
+  const { state: s, slot, rng } = ctx;
+  const held = heldItem(s, slot);
+  if (held !== null) return run(ctx, clearHands(s, slot, held));
+  const aim: Aim = (st) =>
+    nearestChef(st, slot, (other) => heldItem(st, other)?.kind === "ingredient");
+  return catchPlan(ctx, aim, between(rng, CATCH_MIN_TICKS, CATCH_MAX_TICKS));
+}
+
+/** A firefighter who lets a fire spread first: idle until two stations burn (or while holding the extinguisher). */
+function lateFirefighterPlan(ctx: PlanCtx): Plan {
+  const { state: s, slot } = ctx;
+  const burning = s.level.stations.filter((st) => st.fire !== null).length;
+  if (heldItem(s, slot)?.kind !== "extinguisher" && burning < LATE_FIRE_COUNT) {
+    const held = heldItem(s, slot);
+    return held === null ? idlePlan(ctx, IDLE_TICKS) : run(ctx, clearHands(s, slot, held));
+  }
+  return firefighterPlan(ctx);
+}
+
 /** The next plan of a chef with this role. */
 export function rolePlan(role: Role, ctx: PlanCtx): Plan {
   switch (role) {
@@ -479,5 +564,11 @@ export function rolePlan(role: Role, ctx: PlanCtx): Plan {
       return washerPlan(ctx);
     case "firefighter":
       return firefighterPlan(ctx);
+    case "lateFirefighter":
+      return lateFirefighterPlan(ctx);
+    case "thrower":
+      return throwerPlan(ctx);
+    case "catcher":
+      return catcherPlan(ctx);
   }
 }

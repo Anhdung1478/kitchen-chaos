@@ -4,9 +4,16 @@
 // options. Never imported by non-test source.
 import type { LevelDef } from "@kc/game-content";
 import { checkInvariants } from "../items";
-import { removePlayer, setPlayerConnected, type MatchState, type Slot } from "../match";
+import type { TilePos } from "../level";
+import {
+  removePlayer,
+  setPlayerConnected,
+  type MatchState,
+  type PendingRespawn,
+  type Slot,
+} from "../match";
 import { createRng } from "../rng";
-import { stateDigest, stateHash } from "./digest";
+import { rngDraws, stateDigest, stateHash } from "./digest";
 import { createDriver } from "./driver";
 import { rolePlan, type Role } from "./guided";
 import { newMatch } from "./match";
@@ -28,6 +35,27 @@ export interface FuzzOptions {
   check?: (state: MatchState) => string[];
 }
 
+/** What a run did, beyond the event counts (Milestone 5: throwing, fire spread, the environment). */
+export interface FuzzTotals {
+  throws: number;
+  catches: number;
+  /** Every ignition: by heat or by a spread. */
+  fireStarts: number;
+  /** Ignitions by a spread: each draws the match rng exactly once, and nothing but orders also draws (§5.6). */
+  fireSpreads: number;
+  fireOuts: number;
+  /**
+   * Items that loseToWater took: a flight ending over water or a retracted plank, a floor item on a
+   * retracting plank, or (O-21, any level) a landing or drop with no free floor tile left at all.
+   */
+  lostToWater: number;
+  /** Pending respawns that were scheduled, and those that came back. */
+  respawnsScheduled: number;
+  respawns: number;
+  /** A chef who stepped onto a dynamic tile from one side and off it onto the other. */
+  crossings: number;
+}
+
 export interface FuzzResult {
   digest: string;
   eventLog: string;
@@ -41,6 +69,7 @@ export interface FuzzResult {
   refusedInputs: number;
   /** Dirty plates and bowls that arrived on a dirty return (no event announces them). */
   dirtyReturns: number;
+  totals: FuzzTotals;
 }
 
 /** XOR mask that separates the input generator's seed from the match seed (brief). */
@@ -55,6 +84,52 @@ const RECONNECT_MAX_TICKS = 600;
 const MAX_VIOLATIONS = 20;
 /** A chef whose new plans all end at once this many times in a row stands still for the tick. */
 const PLAN_TRIES = 4;
+
+function isDynamicTile(state: MatchState, x: number, y: number): boolean {
+  return state.level.dynamicTiles.some((d) => d.pos.x === x && d.pos.y === y);
+}
+
+/** Ids of the items water can take in the next tick: flying ones, and floor items on a dynamic tile. */
+function itemsAtRisk(state: MatchState): number[] {
+  const ids: number[] = [];
+  for (const item of state.items.values()) {
+    const loc = item.loc;
+    if (loc.kind === "flying" || (loc.kind === "onFloor" && isDynamicTile(state, loc.tx, loc.ty))) {
+      ids.push(item.id);
+    }
+  }
+  return ids;
+}
+
+/**
+ * Counts gangplank crossings: per slot, the last deck tile before it stepped onto a dynamic tile, and
+ * that dynamic tile. Leaving onto a deck tile on the other side of it (negative dot product) counts.
+ */
+function createCrossingCounter(): (state: MatchState) => number {
+  const entered = new Map<Slot, { from: TilePos; via: TilePos }>();
+  const lastDeck = new Map<Slot, TilePos>();
+  return (state) => {
+    let n = 0;
+    for (const p of state.players) {
+      if (!p.present) continue;
+      const here = { x: Math.floor(p.body.x), y: Math.floor(p.body.y) };
+      if (isDynamicTile(state, here.x, here.y)) {
+        const from = lastDeck.get(p.slot);
+        if (!entered.has(p.slot) && from !== undefined) entered.set(p.slot, { from, via: here });
+        continue;
+      }
+      const e = entered.get(p.slot);
+      if (e !== undefined) {
+        const dot =
+          (e.from.x - e.via.x) * (here.x - e.via.x) + (e.from.y - e.via.y) * (here.y - e.via.y);
+        if (dot < 0) n += 1;
+        entered.delete(p.slot);
+      }
+      lastDeck.set(p.slot, here);
+    }
+    return n;
+  };
+}
 
 /** Runs a fuzz match (see the brief of Task 20): ticks of play after the countdown, inputs only. */
 export function runFuzz(o: FuzzOptions): FuzzResult {
@@ -72,6 +147,15 @@ export function runFuzz(o: FuzzOptions): FuzzResult {
   const hashes: number[] = [];
   let replay: string | null = null;
   let dirtyReturns = 0;
+  let lostToWater = 0;
+  let respawnsScheduled = 0;
+  let respawns = 0;
+  let crossings = 0;
+  const countCrossings = createCrossingCounter();
+  // Players are never taken out of the array (removePlayer clears `present`): a flying item's
+  // thrower slot must stay valid for the rest of the match.
+  const roster = state.players.map((p) => p.slot).join(",");
+  let waiting = new Set<PendingRespawn>(state.pendingRespawns);
   let inputs: Partial<Record<Slot, StepInput>> = {};
 
   const fail = (i: number, messages: string[]): void => {
@@ -128,19 +212,32 @@ export function runFuzz(o: FuzzOptions): FuzzResult {
 
     const next = state.tick + 1;
     for (const r of state.pendingReturns) if (r.atTick === next) dirtyReturns += 1;
+    const atRisk = itemsAtRisk(state);
     try {
       d.step(inputs);
     } catch (err) {
       fail(i, [`threw ${err instanceof Error ? err.message : String(err)}`]);
       break;
     }
-    const broken = [...checkInvariants(state), ...(o.check?.(state) ?? [])];
+    for (const id of atRisk) if (!state.items.has(id)) lostToWater += 1;
+    const now = new Set<PendingRespawn>(state.pendingRespawns);
+    for (const r of now) if (!waiting.has(r)) respawnsScheduled += 1;
+    for (const r of waiting) if (!now.has(r)) respawns += 1;
+    waiting = now;
+    crossings += countCrossings(state);
+    const rosterNow = state.players.map((p) => p.slot).join(",");
+    const broken = [
+      ...checkInvariants(state),
+      ...(rosterNow === roster ? [] : [`players changed from [${roster}] to [${rosterNow}]`]),
+      ...(o.check?.(state) ?? []),
+    ];
     if (broken.length > 0) fail(i, broken);
     if (o.traceHashes === true) hashes.push(stateHash(state));
   }
 
   const eventCounts: Record<string, number> = {};
   for (const e of d.events) eventCounts[e.e] = (eventCounts[e.e] ?? 0) + 1;
+  const count = (e: string): number => eventCounts[e] ?? 0;
   return {
     digest: stateDigest(state),
     eventLog: JSON.stringify(d.events),
@@ -150,5 +247,16 @@ export function runFuzz(o: FuzzOptions): FuzzResult {
     replay,
     refusedInputs: d.refused.length,
     dirtyReturns,
+    totals: {
+      throws: count("throw"),
+      catches: count("catch"),
+      fireStarts: count("fireStart"),
+      fireSpreads: (rngDraws(state) ?? 0) - count("orderNew"),
+      fireOuts: count("fireOut"),
+      lostToWater,
+      respawnsScheduled,
+      respawns,
+      crossings,
+    },
   };
 }

@@ -1,9 +1,10 @@
-// The standing fuzz guard (milestone 4.2, 4.6, 4.7): chefs play long matches on the fixture kitchen
+// The standing fuzz guard (milestone 4.2, 4.6, 4.7, 5): chefs play long matches on the fixture kitchen
 // through queueInput + tickMatch only, and every invariant must hold after every tick. Random chefs
 // (the brief's plans) and guided chefs (cook, washer, firefighter, with perturbations) are mixed, so
-// the plate cycle (serve, dirty return, wash) and fires (burn, ignite, spray out) are fuzzed too. A
-// failure names the seed, the tick and the last inputs (FuzzResult.replay); runFuzz with the same
-// options replays it exactly.
+// the plate cycle (serve, dirty return, wash) and fires (burn, ignite, spray out) are fuzzed too.
+// Since Milestone 5 throwers and catchers play too, and a late firefighter (or none) lets fires
+// spread. A failure names the seed, the tick and the last inputs (FuzzResult.replay); runFuzz with
+// the same options replays it exactly. The gangplank level is fuzzed in fuzz-world.test.ts.
 import { describe, expect, it } from "vitest";
 import { useFixtureContent } from "../testing/content";
 import { LEVEL_KITCHEN, withMenu } from "../testing/fixtures";
@@ -57,6 +58,17 @@ const GUIDED: readonly { seed: number; roles: Role[] }[] = [
   { seed: 6, roles: ["cook", "washer", "firefighter", "random"] },
   { seed: 7, roles: ["cook", "washer", "firefighter"] },
   { seed: 8, roles: ["cook", "washer", "firefighter"] },
+];
+
+/**
+ * Milestone 5: throwers and catchers, and fires that spread: a late firefighter starts only once two
+ * stations burn, and seed 11 has no firefighter at all (a spread fire then never goes out).
+ */
+const SPREAD: readonly { seed: number; roles: Role[] }[] = [
+  { seed: 9, roles: ["cook", "washer", "lateFirefighter", "thrower"] },
+  { seed: 10, roles: ["cook", "lateFirefighter", "thrower", "catcher"] },
+  { seed: 11, roles: ["cook", "thrower", "catcher"] },
+  { seed: 12, roles: ["cook", "lateFirefighter", "thrower", "catcher"] },
 ];
 
 function guided(seed: number, roles: Role[], ticks = GUIDED_TICKS): FuzzResult {
@@ -138,6 +150,29 @@ describe("runFuzz with guided chefs (cook, washer, firefighter) on the fixture k
       expect(total[e] ?? 0, `${e} in ${why}`).toBeGreaterThanOrEqual(1);
     }
     expect(returns, why).toBeGreaterThanOrEqual(1);
+  });
+});
+
+describe("runFuzz with throwers, catchers and spreading fires on the fixture kitchen", () => {
+  it.each(SPREAD)(
+    `seed $seed, $roles, ${GUIDED_TICKS} ticks: no invariant violation`,
+    ({ seed, roles }) => {
+      const r = guided(seed, roles);
+      expect(r.violations, r.replay ?? "").toEqual([]);
+      expect(r.refusedInputs).toBe(0);
+    },
+  );
+
+  it("throws, catches, fires that spread and fires put out: summed over these runs", () => {
+    const results = SPREAD.map(({ seed, roles }) => guided(seed, roles));
+    const t = results.map((r) => r.totals);
+    const why = JSON.stringify(t);
+    const sum = (k: keyof (typeof t)[number]): number => t.reduce((n, x) => n + x[k], 0);
+    for (const k of ["throws", "catches", "fireStarts", "fireSpreads", "fireOuts"] as const) {
+      expect(sum(k), `${k} in ${why}`).toBeGreaterThan(0);
+    }
+    // A spread is an ignition too: never more spreads than fireStart events.
+    for (const x of t) expect(x.fireSpreads).toBeLessThanOrEqual(x.fireStarts);
   });
 });
 

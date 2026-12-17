@@ -6,6 +6,7 @@ import type { InputMsg } from "@kc/shared";
 import { heldItem, stationItem } from "../items";
 import { isWalkableTile, type StationInstance, type TilePos } from "../level";
 import type { MatchState, Slot } from "../match";
+import { quantizeFacing } from "../physics";
 import type { Rng } from "../rng";
 import { accessTile, createNavigator } from "./driver";
 
@@ -394,5 +395,86 @@ export function busyRandomPlan(ctx: PlanCtx, ticks: number): Plan {
       current = null;
     }
     return null;
+  };
+}
+
+// ---- throwing and catching (Milestone 5) -----------------------------------------------------------
+
+/** The point a throw or a catch aims at, read from the state when the chef turns. */
+export type Aim = (state: MatchState) => { x: number; y: number } | null;
+
+/** A random walkable tile (any: deck, plank while extended), or null. */
+function randomWalkable(state: MatchState, rng: Rng): TilePos | null {
+  const tiles: TilePos[] = [];
+  for (let y = 0; y < state.level.height; y++) {
+    for (let x = 0; x < state.level.width; x++) {
+      if (isWalkableTile(state.level, x, y)) tiles.push({ x, y });
+    }
+  }
+  return tiles[rng.int(Math.max(1, tiles.length))] ?? null;
+}
+
+/** A small input towards (x, y) that turns the chef, or null when it already faces that way. */
+function turnTowards(state: MatchState, slot: Slot, x: number, y: number): StepInput | null {
+  const body = state.players.find((p) => p.slot === slot)?.body;
+  if (body === undefined) return null;
+  const dx = x - body.x;
+  const dy = y - body.y;
+  const d = Math.sqrt(dx * dx + dy * dy);
+  if (d === 0 || quantizeFacing(dx, dy) === body.facing) return null;
+  return { mx: (dx / d) * FACE_NUDGE, my: (dy / d) * FACE_NUDGE };
+}
+
+/** Walk to a random walkable tile (aborted after WALK_LIMIT ticks or when blocked: it throws from there). */
+function walkSomewhere(ctx: PlanCtx): Plan {
+  const spot = randomWalkable(ctx.state, ctx.rng);
+  const nav = spot === null ? null : createNavigator(ctx.state, ctx.slot, spot.x, spot.y);
+  let walked = 0;
+  return () => {
+    if (nav === null || walked >= WALK_LIMIT) return null;
+    walked += 1;
+    const move = nav.next();
+    return move === "arrived" || move === "blocked" ? null : move;
+  };
+}
+
+/** Walk to a random walkable tile, turn towards `aim` and press Q (whatever the hands hold). */
+export function throwPlan(ctx: PlanCtx, aim: Aim): Plan {
+  const walk = walkSomewhere(ctx);
+  let phase: "walk" | "turn" | "throw" | "over" = "walk";
+  return () => {
+    if (phase === "walk") {
+      const move = walk();
+      if (move !== null) return move;
+      phase = "turn";
+    }
+    if (phase === "turn") {
+      phase = "throw";
+      const at = aim(ctx.state);
+      const turn = at === null ? null : turnTowards(ctx.state, ctx.slot, at.x, at.y);
+      if (turn !== null) return turn;
+    }
+    if (phase === "throw") {
+      phase = "over";
+      return { throw: true };
+    }
+    return null;
+  };
+}
+
+/** Walk to a random walkable tile, then for `ticks` ticks keep facing `aim` (where a catch comes from). */
+export function catchPlan(ctx: PlanCtx, aim: Aim, ticks: number): Plan {
+  const walk = walkSomewhere(ctx);
+  let walking = true;
+  let left = ticks;
+  return () => {
+    if (walking) {
+      const move = walk();
+      if (move !== null) return move;
+      walking = false;
+    }
+    if (left-- <= 0) return null;
+    const at = aim(ctx.state);
+    return (at === null ? null : turnTowards(ctx.state, ctx.slot, at.x, at.y)) ?? {};
   };
 }
