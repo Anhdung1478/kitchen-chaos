@@ -111,7 +111,7 @@ type EmitterInput = Partial<EmitterSpec> &
 const emitter = (spec: EmitterInput): EmitterSpec => Object.freeze({ ...BASE, ...spec });
 
 const WHITE = rgbOf([PALETTE.white]);
-const SMOKE = rgbOf([PALETTE.smoke]);
+const SMOKE = rgbOf([lighten(PALETTE.smoke, 0.14)]);
 
 export const BURSTS: Readonly<Record<FxBurstKind, readonly EmitterSpec[]>> = {
   chopFlecks: [
@@ -314,11 +314,11 @@ export const LOOPS: Readonly<Record<FxLoopKind, readonly EmitterSpec[]>> = {
   flames: [
     emitter({
       look: "flame",
-      count: 20,
+      count: 26,
       rgb: UNTINTED,
-      vy: [0.8, 0.8],
+      vy: [1, 1],
       jitter: 0.1,
-      size: [0.15, 0.15],
+      size: [0.24, 0.26],
       // Flaring mid-life, so a burning station reads as fire from the elevated camera.
       grow: 1.5,
       life: [0.5, 0.7],
@@ -343,8 +343,8 @@ export const LOOPS: Readonly<Record<FxLoopKind, readonly EmitterSpec[]>> = {
       spread: 0.08,
       jitter: 0.08,
       // Above the flames, so from the elevated camera the smoke does not hide the fire.
-      lift: 0.6,
-      size: [0.07, 0.07],
+      lift: 0.95,
+      size: [0.08, 0.08],
       grow: 2.5,
       life: [1.4, 1.8],
       spin: 1,

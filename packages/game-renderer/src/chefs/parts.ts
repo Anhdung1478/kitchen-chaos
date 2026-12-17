@@ -22,7 +22,7 @@ export const CHEF_JOINTS = {
   /** Distance from the shoulder to the centre of the hand, along the arm. */
   armLength: 0.22,
   /** Where a carried item's bottom centre sits (the rig scales the item by DIMENSIONS.carryScale, not this bone). */
-  carry: [0, 0.5, 0.46],
+  carry: [0, 0.62, 0.6],
   /** Height of the eye line: the eyes mesh scales about it when blinking. */
   eyes: 0.88,
 } as const;

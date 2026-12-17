@@ -128,7 +128,7 @@ export const POSES = {
     springHz: 6.4,
     springDamping: 0.45,
   },
-  carry: { arm: -75, inward: 12, bob: 4 },
+  carry: { arm: -90, inward: 12, bob: 4 },
   /**
    * The counter top (0.62) is above the shoulder (0.56), so the knife reaches the board only with the arm raised: the
    * stroke runs from high above (-150) down to just above the board (-112). The wrist cocks the blade up at the top

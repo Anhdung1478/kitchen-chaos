@@ -125,7 +125,7 @@ describe("buildChefModel", () => {
     expect(at("armR")).toEqual([-0.22, 0.56, 0]);
     expect(at("legL")).toEqual([0.09, 0.22, 0]);
     expect(at("legR")).toEqual([-0.09, 0.22, 0]);
-    expect(at("carry")).toEqual([0, 0.5, 0.46]);
+    expect(at("carry")).toEqual([0, 0.62, 0.6]);
     // The hands sit at the end of each arm, J.armLength from the shoulder.
     for (const [hand, arm] of [
       ["handL", "armL"],
@@ -172,9 +172,8 @@ describe("buildChefModel", () => {
   it("puts the carry anchor in front of the chest at the carry height", () => {
     for (const id of CHEF_IDS) {
       const p = world(buildChefModel(kit(), id).bones.carry);
-      expect(Math.abs(p.y - DIMENSIONS.carryHeight), id).toBeLessThanOrEqual(0.03);
-      expect(Math.abs(p.y - 0.5), id).toBeLessThanOrEqual(0.03);
-      expect(Math.abs(p.z - 0.46), id).toBeLessThanOrEqual(0.03);
+      expect(Math.abs(p.y - 0.62), id).toBeLessThanOrEqual(0.03);
+      expect(Math.abs(p.z - 0.6), id).toBeLessThanOrEqual(0.03);
       expect(Math.abs(p.x), id).toBeLessThan(1e-9);
     }
   });

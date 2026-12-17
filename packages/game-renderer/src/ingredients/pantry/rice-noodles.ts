@@ -53,8 +53,8 @@ export function noodleBundle(): LookBuild {
  */
 export const RICE_NEST: NoodleNestOptions = {
   color: C.cooked,
-  radius: 0.112,
-  tube: 0.017,
+  radius: 0.125,
+  tube: 0.02,
   waves: 5,
   seed: 41,
   strands: 4,

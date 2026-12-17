@@ -15,6 +15,8 @@ export const PALETTE = {
   glow: 0xffcf7a,
   charred: 0x2a211d,
   ember: 0x5a3a2a,
+  /** The hot orange specks on burnt food (the coals' `ember` is a dull brown). */
+  emberHot: 0xff6a1a,
   ash: 0x6b6460,
   smoke: 0x5c5652,
   steam: 0xffffff,
@@ -105,7 +107,7 @@ export const FOOD = {
     cookedTail: 0xff5a3a,
   },
   lettuce: { raw: 0x8fd14f, inner: 0xc9ef8a, rib: 0xe9f7c8 },
-  "wheat-noodles": { raw: 0xf2c75c, wave: 0xe8b847, cooked: 0xf7d77a },
+  "wheat-noodles": { raw: 0xf2c75c, wave: 0xe8b847, cooked: 0xffe48f },
   chicken: { raw: 0xf7b7a6, streak: 0xfbe3dc, bone: 0xf4ead2, cooked: 0xd9a066 },
   potato: {
     raw: 0xa0703d,

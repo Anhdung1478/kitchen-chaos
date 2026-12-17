@@ -16,7 +16,7 @@ import { PALETTE, SLOT_COLOR_HEX } from "../style/palette.js";
 import type { ParticleLook } from "./kinds.js";
 
 /** Brightness of a puff's underside; its top is 1. */
-const PUFF_SHADE_BOTTOM = 0.75;
+const PUFF_SHADE_BOTTOM = 0.63;
 /** Height of the flame's collar, of a total height of 2. */
 const FLAME_COLLAR = 0.35;
 
@@ -25,9 +25,9 @@ const FLAME_COLLAR = 0.35;
  * instance colour, except the puff (a baked vertical shade) and the flame (its own gradient).
  */
 const BUILDERS: Readonly<Record<ParticleLook, () => BufferGeometry>> = {
-  // Drawn unlit, so its shading is baked: vertex colours from 1.0 at the top to 0.75 at the bottom.
+  // Drawn unlit, so its shading is baked: vertex colours from 1.0 at the top to 0.63 at the bottom.
   puff: () => {
-    const g = new IcosahedronGeometry(1, 0);
+    const g = new IcosahedronGeometry(1, 1);
     const position = g.getAttribute("position");
     const shade = new Float32Array(position.count * 3);
     for (let i = 0; i < position.count; i += 1) {
@@ -69,6 +69,20 @@ const BUILDERS: Readonly<Record<ParticleLook, () => BufferGeometry>> = {
         color: SLOT_COLOR_HEX.sun,
         gradient: { axis: "y", from: PALETTE.flame, to: SLOT_COLOR_HEX.sun },
         position: [0, FLAME_COLLAR + (2 - FLAME_COLLAR) / 2, 0],
+      },
+      // A hot core: a narrower, shorter tongue from pale gold to white inside the orange one, so the fire has a
+      // bright heart that reads against both dark and light floors.
+      {
+        shape: {
+          kind: "cylinder",
+          radiusTop: 0,
+          radiusBottom: 0.34,
+          height: 1.25,
+          radialSegments: 6,
+        },
+        color: PALETTE.glow,
+        gradient: { axis: "y", from: PALETTE.glow, to: PALETTE.white },
+        position: [0, FLAME_COLLAR + 0.5, 0],
       },
     ]),
   drop: () => new SphereGeometry(1, 6, 4),

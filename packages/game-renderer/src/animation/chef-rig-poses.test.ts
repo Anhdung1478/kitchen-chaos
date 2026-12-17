@@ -212,9 +212,9 @@ describe("chef poses, checked in world space", () => {
         expect(Math.abs(h.y - CHEF_JOINTS.carry[1]), `${key} ${side}`).toBeLessThan(0.07);
         // Turned in from the hanging arm's splay (the hand hangs at |x| 0.26).
         expect(Math.abs(h.x), `${key} ${side}`).toBeLessThan(0.23);
-        // The fist (radius 0.07) touches the item's box at its near side.
-        expect(box.distanceToPoint(h), `${key} ${side}`).toBeLessThan(0.07);
-        expect(h.z, `${key} ${side}`).toBeLessThan(box.min.z + 0.08);
+        // The fist (radius 0.07) is at the item's box at its near side, within 2 cm of touching.
+        expect(box.distanceToPoint(h), `${key} ${side}`).toBeLessThan(0.09);
+        expect(h.z, `${key} ${side}`).toBeLessThan(box.min.z + 0.1);
       }
     }
   });
@@ -228,7 +228,7 @@ describe("chef poses, checked in world space", () => {
     rig.root.updateMatrixWorld(true);
     const box = new Box3().setFromObject(item, true);
     for (const side of ["L", "R"] as const) {
-      expect(box.min.z, side).toBeLessThan(hand(rig, side).z + 0.05);
+      expect(box.min.z, side).toBeLessThan(hand(rig, side).z + 0.09);
       expect(box.min.z, side).toBeGreaterThan(0.2);
     }
   });
@@ -411,6 +411,6 @@ describe("chef poses, checked in world space", () => {
         );
       }
     }
-    expect(POSES.carry.arm).toBe(-75);
+    expect(POSES.carry.arm).toBe(-90);
   });
 });

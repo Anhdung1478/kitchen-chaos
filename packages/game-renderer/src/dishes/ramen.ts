@@ -19,7 +19,7 @@ export function ramenFood(kit: RendererKit): BufferGeometry {
   return assemble([
     {
       geometry: ingredientGeometry(kit, "wheat-noodles", "cooked"),
-      place: { position: [0, BROTH_Y, -0.04], scale: [1, 1.55, 1] },
+      place: { position: [0, BROTH_Y, -0.04], scale: [0.85, 1.3, 0.85] },
     },
     {
       geometry: ingredientGeometry(kit, "egg", "cooked:boil"),

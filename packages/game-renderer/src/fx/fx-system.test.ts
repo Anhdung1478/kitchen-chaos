@@ -253,7 +253,7 @@ describe("createFxSystem", () => {
       footprint: [0.3, 0.3],
     });
     hand.add(pot);
-    fx.loop("flames", pot); // flames: jitter ±0.1, no lift, 20 a second
+    fx.loop("flames", pot); // flames: jitter ±0.1, no lift, 26 a second
     steps(kit, 3);
     // (1, 0, 0) scaled by 0.65 and turned a quarter about y: (0, 0, -0.65), from (1, 0.5, 0).
     const flames = liveInstances(fx, "flame");
@@ -263,12 +263,12 @@ describe("createFxSystem", () => {
       expect(Math.abs((p[14] ?? 0) + 0.65)).toBeLessThanOrEqual(0.1 + 1e-6);
       expect(p[13]).toBeGreaterThan(0.5);
     }
-    // Particles keep their own size: some flame flares past 0.65 × the largest it could be (0.15 × 1.5).
+    // Particles keep their own size: some flame flares past 0.65 × the largest it could be (0.26 × 1.5).
     steps(kit, 27);
     const scales = liveInstances(fx, "flame").map((p) =>
       Math.hypot(p[4] ?? 0, p[5] ?? 0, p[6] ?? 0),
     );
-    expect(Math.max(...scales)).toBeGreaterThan(0.65 * 0.15 * 1.5);
+    expect(Math.max(...scales)).toBeGreaterThan(0.65 * 0.26 * 1.5);
   });
 
   it("turns a followed spray with its object", () => {

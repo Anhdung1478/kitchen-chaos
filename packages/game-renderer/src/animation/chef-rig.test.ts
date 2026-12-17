@@ -190,8 +190,8 @@ describe("createChef: locomotion", () => {
     const rig = createChef(kit(), "blueberry");
     drive(rig, 1, input({ speed: 4.2 }));
     drive(rig, 0.3, input({ speed: 4.2, carrying: true }));
-    expect(Math.abs(deg(bone(rig, "armL").rotation.x) + 75)).toBeLessThanOrEqual(10);
-    expect(Math.abs(deg(bone(rig, "armR").rotation.x) + 75)).toBeLessThanOrEqual(10);
+    expect(Math.abs(deg(bone(rig, "armL").rotation.x) + 90)).toBeLessThanOrEqual(10);
+    expect(Math.abs(deg(bone(rig, "armR").rotation.x) + 90)).toBeLessThanOrEqual(10);
   });
 });
 

@@ -16,10 +16,10 @@ export function phoBroth(kit: RendererKit): BufferGeometry {
 export function phoBoFood(kit: RendererKit): BufferGeometry {
   const noodles = ingredientGeometry(kit, "rice-noodles", "cooked");
   return assemble([
-    { geometry: noodles, place: { position: [0, BROTH_Y - 0.015, -0.03], scale: 1.45 } },
+    { geometry: noodles, place: { position: [0, BROTH_Y - 0.015, -0.03], scale: 1.26 } },
     {
       geometry: noodles,
-      place: { position: [0, BROTH_Y + 0.045, -0.03], rotation: [0, rad(40), 0], scale: 1.05 },
+      place: { position: [0, BROTH_Y + 0.045, -0.03], rotation: [0, rad(40), 0], scale: 0.91 },
     },
     {
       geometry: ingredientGeometry(kit, "beef", "chopped"),

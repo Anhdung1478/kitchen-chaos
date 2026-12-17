@@ -130,8 +130,8 @@ export interface PartSpec {
 }
 
 /** How far charred vertices drift towards their original colour. Kept small so the result stays near black. */
-const CHAR_TINT = 0.025;
-const EMBER_SHARE = 0.08;
+const CHAR_TINT = 0.012;
+const EMBER_SHARE = 0.045;
 
 export function linearRgb(hex: ColorValue): Rgb {
   const c = new Color(hex);
@@ -437,21 +437,55 @@ export function deform(g: BufferGeometry, fn: (p: Vec3, i: number) => Vec3): Buf
   return out;
 }
 
-/** A squashed, blackened copy: scaled (0.92, 0.8, 0.92) about the bottom centre, with ember flecks. */
+/** A stable pseudo-random number in [0, 1) for a position and a seed (the same place always gets the same value). */
+function hashAt(x: number, y: number, z: number, seed: number): number {
+  const v = Math.sin(x * 127.1 + y * 311.7 + z * 74.7 + seed * 19.19) * 43758.5453;
+  return v - Math.floor(v);
+}
+
+/** How far a charred piece shrinks sideways, and how far its outline is pushed in and out (a share of its radius). */
+const CHAR_SHRINK = 0.88;
+const CHAR_LUMP = 0.1;
+/** Shares of vertices that read as grey ash (flaked, cracked crust) and as hot orange specks. */
+const ASH_SHARE = 0.04;
+
+/**
+ * A shrunken, blackened copy: scaled (0.88, 0.8, 0.88) about the bottom centre with a lumpy outline (the sides pushed
+ * in and out by up to 10% of their radius, the same push at the same place so the surface stays closed), with grey
+ * ash flakes and hot orange ember specks. The top and bottom stay where the squash puts them.
+ */
 export function charredCopy(g: BufferGeometry, seed: number): BufferGeometry {
   const { min, max } = bboxOf(g);
   const cx = (min.x + max.x) / 2;
   const cz = (min.z + max.z) / 2;
-  const squashed = deform(g, ([x, y, z]) => [
-    cx + (x - cx) * 0.92,
-    min.y + (y - min.y) * 0.8,
-    cz + (z - cz) * 0.92,
-  ]);
+  const squashed = deform(g, ([x, y, z]) => {
+    const lump = 1 + CHAR_LUMP * (hashAt(x, y, z, seed) * 2 - 1);
+    return [
+      cx + (x - cx) * CHAR_SHRINK * lump,
+      min.y + (y - min.y) * 0.8,
+      cz + (z - cz) * CHAR_SHRINK * lump,
+    ];
+  });
+  // The lumps move the outline's centre a little: put it back, so the copy sits where the original did.
+  squashed.computeBoundingBox();
+  const lumped = squashed.boundingBox;
+  if (lumped !== null) {
+    squashed.translate(
+      cx - (lumped.min.x + lumped.max.x) / 2,
+      0,
+      cz - (lumped.min.z + lumped.max.z) / 2,
+    );
+    squashed.computeBoundingBox();
+    squashed.computeBoundingSphere();
+  }
   const char = linearRgb(PALETTE.charred);
-  const ember = linearRgb(PALETTE.ember);
-  const next = createPrng(seed);
-  return recolor(squashed, ([r, gr, b]) => {
-    if (next() < EMBER_SHARE) return ember;
+  const ember = linearRgb(PALETTE.emberHot);
+  const ash = linearRgb(PALETTE.ash);
+  return recolor(squashed, ([r, gr, b], _p, i) => {
+    // A golden-ratio sequence over the vertex index: the shares are exact however few vertices there are.
+    const roll = (i * 0.6180339887 + seed * 0.37) % 1;
+    if (roll < EMBER_SHARE) return ember;
+    if (roll < EMBER_SHARE + ASH_SHARE) return ash;
     return [
       char[0] + (r - char[0]) * CHAR_TINT,
       char[1] + (gr - char[1]) * CHAR_TINT,

@@ -4,6 +4,7 @@ import { CHEF_JOINTS } from "../chefs/parts";
 import { CHEF_IDS, type ChefId, type SlotIndex } from "../keys";
 import type { RendererKit } from "../kit";
 import { createPrng } from "../prng";
+import { getModelMeta } from "../meta";
 import { DIMENSIONS } from "../style/proportions";
 import {
   copyPoseState,
@@ -47,7 +48,7 @@ export interface ChefRig {
   readonly chefId: ChefId;
   /** Origin between the feet; the caller sets root.position; the rig owns the yaw. */
   readonly root: Group;
-  /** A carried item's bottom centre sits here (y 0.5, 0.46 in front of the chef). Never scaled by the rig. */
+  /** A carried item's bottom centre sits here (y 0.62, 0.6 in front of the chef). Never scaled by the rig. */
   readonly carryAnchor: Object3D;
   readonly locomotion: ChefLocomotion;
   readonly activity: ChefActivity;
@@ -59,7 +60,7 @@ export interface ChefRig {
   /** A new gesture replaces a running one (blending from where the old one had got to). */
   play(gesture: ChefGesture): void;
   /**
-   * Parents item to carryAnchor (rotation 0, scale DIMENSIONS.carryScale, position 0, except that an item shallower
+   * Parents item to carryAnchor (rotation 0, scale DIMENSIONS.carryScale (DIMENSIONS.carryScaleIngredient for an ingredient), position 0, except that an item shallower
    * than the largest is moved back towards the chef until its near side meets the hands); returns the previous item,
    * detached, with position 0, rotation 0 and scale 1. Seating is measured once at attach: call attach(item) again
    * after the item's contents change.
@@ -106,7 +107,7 @@ const TOOL_FOR: Readonly<Record<ChefActivity, ChefTool | null>> = {
 /** A work tool shows once the right arm and wrist are within this of the work pose: never from a lowered arm. */
 const TOOL_SHOW_WITHIN = 15 * DEG;
 /** How far in front of the chef the carry pose's hands are (floor space z): a carried item's near side sits there. */
-export const CARRY_HANDS_Z = 0.25;
+export const CARRY_HANDS_Z = 0.3;
 
 const CHANNEL_COUNT = POSE_CHANNELS.length;
 const channel = (i: number): PoseChannel => POSE_CHANNELS[i] as PoseChannel;
@@ -220,7 +221,12 @@ export function createChef(
   /** Parents a carried item at carry scale, its near side no further out than the hands. */
   const seat = (item: Object3D): void => {
     item.removeFromParent();
-    resetTransform(item, DIMENSIONS.carryScale);
+    resetTransform(
+      item,
+      getModelMeta(item)?.family === "ingredient"
+        ? DIMENSIONS.carryScaleIngredient
+        : DIMENSIONS.carryScale,
+    );
     item.updateMatrixWorld(true);
     itemBounds.setFromObject(item, true);
     const nearSide = CHEF_JOINTS.carry[2] + itemBounds.min.z;
