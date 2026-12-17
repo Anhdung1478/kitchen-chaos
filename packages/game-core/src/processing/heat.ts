@@ -55,7 +55,8 @@ function burnStep(state: MatchState, s: StationInstance, h: Heated, events: Game
     for (const i of ingredients) burn(i);
     events.push({ e: "burnt", itemId: vessel.id });
   }
-  if (vessel.burnTicks === ticks(t.burnSeconds + t.igniteSeconds)) {
+  // >=, not ===: a burnt vessel carried off its fire (past 840) ignites the next station that heats it.
+  if (vessel.burnTicks >= ticks(t.burnSeconds + t.igniteSeconds)) {
     igniteStation(state, s.id, events);
   }
 }

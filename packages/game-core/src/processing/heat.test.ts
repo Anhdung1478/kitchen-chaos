@@ -307,6 +307,21 @@ describe("tickHeat: burning stations", () => {
     expect(pan.burnTicks).toBe(840);
   });
 
+  it("a pan past the ignition count (carried off its fire) sets the next stove alight on its first heated call", () => {
+    const state = fresh();
+    putIn(state, PAN, ingredientInit("egg", "burnt"), { method: "fry" });
+    const pan = getItem(state, PAN);
+    pan.burnTicks = 840; // as left by its ignition on stove 16
+    igniteStation(state, PAN_STOVE, []);
+    moveItem(state, PAN, { kind: "onStation", stationId: EMPTY_STOVE });
+    const log = runChecked(state, 1);
+    expect(log).toEqual([{ call: 1, event: { e: "fireStart", stationId: EMPTY_STOVE } }]);
+    expect(pan.burnTicks).toBe(841);
+    // Burning, the stove heats it no more: the count stays and nothing more is emitted.
+    expect(runChecked(state, 600, 2)).toEqual([]);
+    expect(pan.burnTicks).toBe(841);
+  });
+
   it("a slot that is not in the match earns no stat and does not throw", () => {
     const state = fresh();
     const rice = putIn(state, POT, ingredientInit("rice"), { lastHandler: 3 });
