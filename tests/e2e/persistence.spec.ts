@@ -2,11 +2,11 @@ import type { Page } from "@playwright/test";
 import type { MatchHistoryResponse, ProfileResponse } from "../../packages/shared/src/index";
 import { expectMainMenu, registerNewAccount } from "./support/accounts";
 import { unexpectedConsoleProblems } from "./support/console";
-import { debugMatch, debugResult, debugSession } from "./support/debug";
+import { debugMatch, debugResult, debugRoom, debugSession } from "./support/debug";
 import { expect, test, type Player } from "./support/fixtures";
 import { ensureGameServerUp, restartGameServer } from "./support/gameServer";
 import { chefsBySpawn, cookRamen } from "./support/ramen";
-import { startMatch, waitForPhase } from "./support/rooms";
+import { createRoom, startMatch, submitJoin, waitForPhase } from "./support/rooms";
 
 // Plan item 7.5: two players play a match and each sees it in their match history and on their
 // profile; the game server is restarted (its process exits and a new one starts: rooms and other
@@ -80,8 +80,17 @@ test("a played match is in every player's history and profile, survives a server
   for (const page of pages) await expectRecorded(page, afterFirst, bestAfterFirst);
 
   // Restart: the same answers from the new server, and the screens show them again.
+  // The host opens a room first: rooms live only in the server's memory, so after the restart its
+  // code must no longer be joinable.
   let before = await Promise.all(pages.map(readSaved));
+  const code = await createRoom(host);
   await restartAndSignIn(accounts, "first restart");
+  await submitJoin(guest, code);
+  await expect(guest.getByTestId("menu-join-error")).toBeVisible();
+  await expect(guest.getByTestId("lobby")).toHaveCount(0);
+  expect(await debugRoom(guest), "the guest is in no room").toBeNull();
+  await guest.goto("/");
+  await expect(guest.getByTestId("menu-logout")).toBeVisible();
   expect(await Promise.all(pages.map(readSaved)), "saved data after the first restart").toEqual(
     before,
   );
@@ -92,6 +101,7 @@ test("a played match is in every player's history and profile, survives a server
     await cookRamen(await chefsBySpawn([host, guest]));
   });
   expect(second.score, "the second match scores more than the first").toBeGreaterThan(first.score);
+  test.info().annotations.push({ type: "matches", description: JSON.stringify({ first, second }) });
   for (const page of pages) await expect(page.getByTestId("results-personal-best")).toBeVisible();
   await leaveRoom(host, guest);
   const afterSecond: Played[] = [second, first];
@@ -160,11 +170,6 @@ async function leaveRoom(host: Page, guest: Page): Promise<void> {
   await expect(host.getByTestId("menu-logout")).toBeVisible();
 }
 
-/** A number on its own in a text ("12", "Matches 12"), not inside a longer one ("120"). */
-function numberIn(n: number): RegExp {
-  return new RegExp(`(^|\\D)${n}(\\D|$)`);
-}
-
 async function getJson<T>(page: Page, path: string): Promise<T> {
   const response = await page.request.get(path);
   expect(response.status(), `GET ${path}`).toBe(200);
@@ -230,9 +235,18 @@ async function expectRecorded(
   // The profile screen.
   await page.getByTestId("menu-profile").click();
   await expect(page).toHaveURL(/\/profile$/);
-  await expect(page.getByTestId("profile-total-matches")).toHaveText(numberIn(count));
-  await expect(page.getByTestId("profile-best-score")).toHaveText(numberIn(bestScore));
-  await expect(page.getByTestId("profile-total-stars")).toHaveText(numberIn(bestStars));
+  await expect(page.getByTestId("profile-stat-matches")).toHaveAttribute(
+    "data-value",
+    String(count),
+  );
+  await expect(page.getByTestId("profile-stat-best-score")).toHaveAttribute(
+    "data-value",
+    String(bestScore),
+  );
+  await expect(page.getByTestId("profile-stat-stars")).toHaveAttribute(
+    "data-value",
+    String(bestStars),
+  );
   const level = page.getByTestId(`profile-level-${LEVEL}`);
   await expect(level).toHaveAttribute("data-best-score", String(bestScore));
   await expect(level).toHaveAttribute("data-stars", String(bestStars));
@@ -248,10 +262,11 @@ async function expectRecorded(
     await expect(row).toHaveAttribute("data-score", String(p.score));
     await expect(row).toHaveAttribute("data-stars", String(p.stars));
     await expect(row).toHaveAttribute("data-level", LEVEL);
-    await expect(row).toHaveAttribute(
-      "data-personal-best",
-      String(personalBest[p.matchId] ?? false),
-    );
+    const best = personalBest[p.matchId] ?? false;
+    await expect(row).toHaveAttribute("data-personal-best", String(best));
+    // The visible badge, in the row's last cell.
+    if (best) await expect(row.locator("td").last()).not.toBeEmpty();
+    else await expect(row.locator("td").last()).toBeEmpty();
   }
   await expect(page.locator('[data-testid^="history-row-"]')).toHaveCount(count);
   await expect(page.getByTestId("history-empty")).toHaveCount(0);
