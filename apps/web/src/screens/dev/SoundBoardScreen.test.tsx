@@ -1,4 +1,4 @@
-import { render } from "@testing-library/react";
+import { render, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { describe, expect, it, vi } from "vitest";
 
@@ -22,13 +22,13 @@ describe("SoundBoardScreen", () => {
     expect(cleanup).toHaveBeenCalledTimes(1);
   });
 
-  it("is routed at /dev/sound without a login while import.meta.env.DEV is true", () => {
+  it("is routed at /dev/sound without a login while import.meta.env.DEV is true", async () => {
     mountSoundBoard.mockClear();
     render(
       <MemoryRouter initialEntries={["/dev/sound"]}>
         <AppRoutes />
       </MemoryRouter>,
     );
-    expect(mountSoundBoard).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(mountSoundBoard).toHaveBeenCalledTimes(1));
   });
 });
