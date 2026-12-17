@@ -91,7 +91,8 @@ for (const levelId of LEVELS) {
       frames.push(ms.toFixed(0));
       assertFrameRate(ms, `client ${i} on ${levelId}`);
     }
-    test.info().annotations.push({ type: "frame-ms", description: frames.join(" ") });
+    const frameNote = { type: "frame-ms", description: `start: ${frames.join(" ")}` };
+    test.info().annotations.push(frameNote);
     expect(unexpectedConsoleProblems(players), "console problems at the start").toEqual([]);
 
     // Each chef takes one step by key presses onto a tile the level's grid says a chef can stand
@@ -107,9 +108,10 @@ for (const levelId of LEVELS) {
       if (before === undefined) throw new Error(`client ${i}'s chef is not in the other view`);
       const idlerSlot = seen?.mySlot ?? -1;
       const idlerBefore = seen?.players.find((p) => p.slot === idlerSlot);
-      const [tx, ty] = await new Chef(`client ${i}`, page, m.mySlot).stepAnyFreeDirection(
-        standable,
-      );
+      const chef = new Chef(`client ${i}`, page, m.mySlot);
+      const [tx, ty] = await chef.stepAnyFreeDirection(standable);
+      // The chef's own frame sample at its first walk joins the start samples.
+      frameNote.description += `; ${chef.frames.join("; ")}`;
       // The other page's (server-confirmed) view of that chef reaches the tile it walked to.
       await expect
         .poll(
