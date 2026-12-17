@@ -6,17 +6,11 @@ import { keyLabel } from "../../game/keyLabels";
 import { useT } from "../../i18n/useT";
 import { useSettings } from "../../state/settings";
 import { componentRow } from "../../ui/hudLayout";
+import { METHOD_ICON } from "../../ui/OrderCard";
 import { Icon, KeyCap, Panel, ScreenFrame, type IconName } from "../../ui";
 import { buildOrderCardData } from "../hud/orderCardData";
 import { recipeCards, type RecipeCardInfo } from "./recipeCards";
 import styles from "./HowToPlayScreen.module.css";
-
-const METHOD_ICON: Record<"boil" | "fry" | "grill" | "steam", IconName> = {
-  boil: "pot",
-  fry: "pan",
-  grill: "grill",
-  steam: "steamer",
-};
 
 const LOOP_STEPS: readonly { id: "prep" | "cook" | "plate" | "serve" | "wash"; icon: IconName }[] =
   [
@@ -97,72 +91,74 @@ export function HowToPlayScreen() {
   const params = { prepare: key("prepare"), throw: key("throw"), dash: key("dash") };
 
   return (
-    <ScreenFrame title={t("howto.title")} onBack={() => navigate(PATHS.menu)}>
-      <Panel padding="sm">
-        <div
-          className={styles.scroll}
-          tabIndex={0}
-          role="region"
-          aria-label={t("howto.title")}
-          data-testid="howto-scroll"
-        >
-          <section className={styles.section} data-testid="howto-section-goal">
-            <h2 className={styles.heading}>{t("howto.goal.title")}</h2>
-            <p>{t("howto.goal.body")}</p>
-          </section>
+    <div className={styles.page}>
+      <ScreenFrame title={t("howto.title")} onBack={() => navigate(PATHS.menu)}>
+        <Panel padding="sm" className={styles.panel}>
+          <div
+            className={styles.scroll}
+            tabIndex={0}
+            role="region"
+            aria-label={t("howto.title")}
+            data-testid="howto-scroll"
+          >
+            <section className={styles.section} data-testid="howto-section-goal">
+              <h2 className={styles.heading}>{t("howto.goal.title")}</h2>
+              <p>{t("howto.goal.body")}</p>
+            </section>
 
-          <section className={styles.section} data-testid="howto-section-controls">
-            <h2 className={styles.heading}>{t("howto.controls.title")}</h2>
-            <ul className={styles.controls}>
-              {BINDING_ACTIONS.map((action) => (
-                <li key={action} className={styles.control} data-action={action}>
-                  <span>{t(`bindings.${action}`)}</span>
-                  <span className={styles.keys}>
-                    {bindings[action].flatMap((code) =>
-                      code === null ? [] : [<KeyCap key={code} label={keyLabel(code, space)} />],
-                    )}
-                  </span>
-                </li>
-              ))}
-            </ul>
-            <p className={styles.note}>{t("howto.controls.note")}</p>
-          </section>
+            <section className={styles.section} data-testid="howto-section-controls">
+              <h2 className={styles.heading}>{t("howto.controls.title")}</h2>
+              <ul className={styles.controls}>
+                {BINDING_ACTIONS.map((action) => (
+                  <li key={action} className={styles.control} data-action={action}>
+                    <span>{t(`bindings.${action}`)}</span>
+                    <span className={styles.keys}>
+                      {bindings[action].flatMap((code) =>
+                        code === null ? [] : [<KeyCap key={code} label={keyLabel(code, space)} />],
+                      )}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              <p className={styles.note}>{t("howto.controls.note")}</p>
+            </section>
 
-          <section className={styles.section} data-testid="howto-section-loop">
-            <h2 className={styles.heading}>{t("howto.loop.title")}</h2>
-            <ol className={styles.steps}>
-              {LOOP_STEPS.map((step, i) => (
-                <li key={step.id} className={styles.step}>
-                  <span className={styles.stepHead}>
-                    <span className={styles.number}>{i + 1}</span>
-                    <Icon name={step.icon} size={20} />
-                    <h3 className={styles.stepTitle}>{t(`howto.loop.${step.id}.title`)}</h3>
-                  </span>
-                  <p>{t(`howto.loop.${step.id}.body`, params)}</p>
-                </li>
-              ))}
-            </ol>
-          </section>
+            <section className={styles.section} data-testid="howto-section-loop">
+              <h2 className={styles.heading}>{t("howto.loop.title")}</h2>
+              <ol className={styles.steps}>
+                {LOOP_STEPS.map((step, i) => (
+                  <li key={step.id} className={styles.step}>
+                    <span className={styles.stepHead}>
+                      <span className={styles.number}>{i + 1}</span>
+                      <Icon name={step.icon} size={20} />
+                      <h3 className={styles.stepTitle}>{t(`howto.loop.${step.id}.title`)}</h3>
+                    </span>
+                    <p>{t(`howto.loop.${step.id}.body`, params)}</p>
+                  </li>
+                ))}
+              </ol>
+            </section>
 
-          <section className={styles.section} data-testid="howto-section-tips">
-            <h2 className={styles.heading}>{t("howto.tips.title")}</h2>
-            <ul className={styles.tips}>
-              {TIPS.map((tip) => (
-                <li key={tip}>{t(`howto.tips.${tip}`, params)}</li>
-              ))}
-            </ul>
-          </section>
+            <section className={styles.section} data-testid="howto-section-tips">
+              <h2 className={styles.heading}>{t("howto.tips.title")}</h2>
+              <ul className={styles.tips}>
+                {TIPS.map((tip) => (
+                  <li key={tip}>{t(`howto.tips.${tip}`, params)}</li>
+                ))}
+              </ul>
+            </section>
 
-          <section className={styles.section} data-testid="howto-section-recipes">
-            <h2 className={styles.heading}>{t("howto.recipes.title")}</h2>
-            <ul className={styles.recipes}>
-              {recipeCards().map((card) => (
-                <RecipeCard key={card.recipeId} card={card} />
-              ))}
-            </ul>
-          </section>
-        </div>
-      </Panel>
-    </ScreenFrame>
+            <section className={styles.section} data-testid="howto-section-recipes">
+              <h2 className={styles.heading}>{t("howto.recipes.title")}</h2>
+              <ul className={styles.recipes}>
+                {recipeCards().map((card) => (
+                  <RecipeCard key={card.recipeId} card={card} />
+                ))}
+              </ul>
+            </section>
+          </div>
+        </Panel>
+      </ScreenFrame>
+    </div>
   );
 }

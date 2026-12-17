@@ -18,7 +18,7 @@ export interface OrderCardData {
   }[];
 }
 
-const METHOD_ICON: Record<"boil" | "fry" | "grill" | "steam", IconName> = {
+export const METHOD_ICON: Record<"boil" | "fry" | "grill" | "steam", IconName> = {
   boil: "pot",
   fry: "pan",
   grill: "grill",

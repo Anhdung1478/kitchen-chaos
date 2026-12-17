@@ -1,11 +1,37 @@
 /*
- * The text scrolls inside its panel, so the page itself never gets a scrollbar: the panel takes
- * what is left of the window under the title (1280 x 720 and 640 x 360 alike).
+ * The page fills the window and the text scrolls inside its panel, so the page itself never gets a
+ * scrollbar at any window size: ScreenFrame's frame is pinned to the page's height, its content
+ * area takes the rest under the title, and the panel and the scroll region shrink into that.
  */
+.page {
+  height: 100%;
+  overflow: hidden;
+}
+
+.page > main {
+  height: 100%;
+}
+
+.page > main > div:last-child {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.panel {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
 .scroll {
   display: grid;
+  flex: 1;
+  align-content: start;
   gap: var(--kc-space-5);
-  max-height: max(160px, calc(100dvh - 150px));
+  min-height: 0;
   padding: var(--kc-space-2);
   overflow-y: auto;
   line-height: var(--kc-text-body-line);

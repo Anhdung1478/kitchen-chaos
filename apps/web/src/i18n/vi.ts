@@ -415,10 +415,10 @@ export const vi: Messages = {
       fire: "Chảo cháy khét có thể bén lửa. Cầm bình chữa cháy, quay về phía lửa rồi giữ {prepare}.",
       combo: "Trả đơn cũ nhất trước để tăng combo và nhận thêm tiền boa.",
       throw:
-        "Bấm {throw} để ném một nguyên liệu thẳng về phía trước. Đồng đội đứng đối diện, tay không sẽ bắt được, hoặc nó rơi lên quầy.",
+        "Bấm {throw} để ném một nguyên liệu thẳng về phía trước. Đồng đội quay mặt về phía đó và đang tay không sẽ bắt được; nếu không, nó rơi lên quầy, thớt, vỉ nướng hoặc vào nồi hoặc chảo, hoặc xuống sàn.",
       dash: "Bấm {dash} để lướt qua chỗ đông người.",
       plank:
-        "Ở Nhà Hàng Nổi, cầu ván chỉ đi được một lúc rồi sẽ thu lại. Đừng đứng trên đó, hãy chuyền đồ ăn qua mặt nước.",
+        "Ở Nhà Hàng Nổi, cầu ván cứ một lúc lại thu về rồi mở ra. Đầu bếp đứng trên đó sẽ bị đẩy về bên gần nhất, còn đồ ăn để lại trên cầu sẽ rơi xuống nước. Hãy chuyền nguyên liệu qua các quầy ở giữa.",
       stars: "Ghi đủ điểm để nhận 1, 2 hoặc 3 sao.",
     },
     recipes: {

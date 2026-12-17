@@ -412,10 +412,10 @@ export const en = {
       fire: "Burnt pans can catch fire. Grab the extinguisher and hold {prepare} while facing the flames.",
       combo: "Serve the oldest order first to grow your combo and earn bigger tips.",
       throw:
-        "Press {throw} to toss a single ingredient straight ahead. A teammate facing the throw with empty hands catches it, or it lands on a counter.",
+        "Press {throw} to toss a single ingredient straight ahead. A teammate who is facing it with empty hands catches it; otherwise it lands on a counter, board, grill or in cookware, or drops to the floor.",
       dash: "Press {dash} to dash past traffic.",
       plank:
-        "On the Floating Restaurant the gangplank only holds for a while, then pulls in. Don't stand on it, and pass food across the water instead.",
+        "On the Floating Restaurant the gangplank pulls in every so often and comes back later. A chef on it is pushed to the nearer deck, but food left on it is lost in the water. Pass ingredients across the middle counters instead.",
       stars: "Score enough points for 1, 2 or 3 stars.",
     },
     recipes: {
