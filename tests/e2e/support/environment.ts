@@ -9,13 +9,19 @@ export const E2E_SERVER_PORT = 4122;
 /** The e2e Vite server (`vite --mode test`). Not 5173 (dev Vite) or 1278 (the live site). */
 export const E2E_WEB_PORT = 4173;
 export const E2E_BASE_URL = `http://localhost:${E2E_WEB_PORT}`;
+/**
+ * The game-server supervisor's control port (support/gameServerSupervisor.ts), on 127.0.0.1 only:
+ * the persistence spec asks it to restart the game server.
+ */
+export const E2E_CONTROL_PORT = 4124;
+export const E2E_CONTROL_URL = `http://127.0.0.1:${E2E_CONTROL_PORT}`;
 
 /** The only database the e2e server may use. */
 export const E2E_DATABASE_NAME = "kitchen_chaos_test";
 const DEFAULT_TEST_DATABASE_URL = `postgresql://kitchen:kitchen@localhost:5432/${E2E_DATABASE_NAME}`;
 
 const FORBIDDEN_PORTS: ReadonlySet<number> = new Set([3000, 122, 5173, 1278]);
-for (const port of [E2E_SERVER_PORT, E2E_WEB_PORT]) {
+for (const port of [E2E_SERVER_PORT, E2E_WEB_PORT, E2E_CONTROL_PORT]) {
   if (FORBIDDEN_PORTS.has(port)) throw new Error(`e2e: port ${port} is reserved; pick another.`);
 }
 

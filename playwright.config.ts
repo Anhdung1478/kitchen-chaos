@@ -1,6 +1,7 @@
 import { defineConfig, devices } from "@playwright/test";
 import {
   E2E_BASE_URL,
+  E2E_CONTROL_PORT,
   E2E_SERVER_PORT,
   E2E_WEB_PORT,
   E2E_MATCH_SECONDS,
@@ -44,7 +45,9 @@ export default defineConfig({
   webServer: [
     {
       name: "server",
-      command: "pnpm exec tsx src/server.ts",
+      // The game server (tsx src/server.ts, from apps/server) under a small supervisor that the
+      // persistence spec asks to restart it (tests/e2e/support/gameServerSupervisor.ts).
+      command: "pnpm exec tsx ../../tests/e2e/support/gameServerSupervisor.ts",
       cwd: "apps/server",
       port: E2E_SERVER_PORT,
       reuseExistingServer: false,
@@ -57,6 +60,8 @@ export default defineConfig({
         // (5 registrations an hour) apply per simulated player instead of to the whole run.
         TRUST_PROXY: "1",
         KC_TEST_MATCH_SECONDS: String(E2E_MATCH_SECONDS),
+        // Read by the supervisor only (it does not pass it on to the game server).
+        KC_E2E_CONTROL_PORT: String(E2E_CONTROL_PORT),
       },
     },
     {

@@ -55,7 +55,11 @@ export interface DebugMatch {
 
 export interface DebugResult {
   matchId: string;
+  levelId: string;
   score: number;
+  stars: number;
+  ordersCompleted: number;
+  ordersFailed: number;
   players: { userId: string; slot: number; chefId: string }[];
 }
 
@@ -101,8 +105,16 @@ export interface DebugGraphics {
   render: { warmedUp: boolean; reducedMotion: boolean; programs: number; failed: number };
 }
 
+/** The signed-in user as the page's session store has it. */
+export interface DebugSession {
+  userId: string;
+  username: string;
+  displayName: string;
+}
+
 interface KcDebugView {
   route(): string;
+  session(): DebugSession | null;
   connection(): string;
   room(): DebugRoom | null;
   match(): DebugMatch | null;
@@ -111,7 +123,8 @@ interface KcDebugView {
   graphics(): DebugGraphics;
 }
 
-type DebugQuery = "route" | "connection" | "room" | "match" | "result" | "stats" | "graphics";
+type DebugQuery =
+  "route" | "session" | "connection" | "room" | "match" | "result" | "stats" | "graphics";
 
 /**
  * Calls one `__kcDebug` getter. Null while the hook is not installed yet or the page is between
@@ -132,6 +145,7 @@ export const debugMatch = (page: Page) => query<DebugMatch>(page, "match");
 export const debugStats = (page: Page) => query<DebugStats>(page, "stats");
 export const debugConnection = (page: Page) => query<string>(page, "connection");
 export const debugRoute = (page: Page) => query<string>(page, "route");
+export const debugSession = (page: Page) => query<DebugSession>(page, "session");
 export const debugRoom = (page: Page) => query<DebugRoom>(page, "room");
 export const debugResult = (page: Page) => query<DebugResult>(page, "result");
 export const debugGraphics = (page: Page) => query<DebugGraphics>(page, "graphics");
