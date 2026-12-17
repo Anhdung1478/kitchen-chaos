@@ -14,6 +14,14 @@ export const PATHS = {
 /** Dev-only sound board (routes.tsx adds it only when `import.meta.env.DEV`). Not in `PATHS`: never a login target. */
 export const DEV_SOUND_PATH = "/dev/sound";
 
+/**
+ * Dev routes exist only on the Vite dev server (mode "development"). `vite build` uses mode
+ * "production" and the end-to-end build "test", whatever NODE_ENV says.
+ */
+export function devRoutesEnabled(): boolean {
+  return import.meta.env.DEV && import.meta.env.MODE === "development";
+}
+
 /** Where a player may be sent after logging in: the guest screens are not (a pointless hop). */
 const KNOWN_PATHS: ReadonlySet<string> = new Set(
   Object.values(PATHS).filter((p) => p !== PATHS.login && p !== PATHS.register),

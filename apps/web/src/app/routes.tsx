@@ -9,16 +9,17 @@ import { MainMenuScreen } from "../screens/menu/MainMenuScreen";
 import { ResultsScreen } from "../screens/results/ResultsScreen";
 import { SettingsScreen } from "../screens/settings/SettingsScreen";
 import { RequireAuth, RequireGuest } from "./guards";
-import { DEV_SOUND_PATH, PATHS } from "./paths";
+import { DEV_SOUND_PATH, devRoutesEnabled, PATHS } from "./paths";
 
 /**
- * Dev-only (`import.meta.env.DEV`): a dynamic import, so no sound-board code ships in a production build.
+ * Dev-only (`devRoutesEnabled()`): a dynamic import, so no sound-board code ships in a production build.
  */
-const SoundBoardScreen = import.meta.env.DEV
-  ? lazy(() =>
-      import("../screens/dev/SoundBoardScreen").then((m) => ({ default: m.SoundBoardScreen })),
-    )
-  : null;
+const SoundBoardScreen =
+  import.meta.env.MODE === "development" && devRoutesEnabled()
+    ? lazy(() =>
+        import("../screens/dev/SoundBoardScreen").then((m) => ({ default: m.SoundBoardScreen })),
+      )
+    : null;
 
 /** Later tasks add their routes inside the `RequireAuth` group. */
 export function AppRoutes() {
