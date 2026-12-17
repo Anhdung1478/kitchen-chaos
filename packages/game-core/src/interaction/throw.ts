@@ -69,6 +69,9 @@ export function resolveThrow(state: MatchState, slot: Slot, events: GameEvent[])
 }
 
 /** Can this station receive a thrown ingredient (empty counter/crate top, board/grill that accepts it, cookware on it that accepts it, not burning)? */
+// Mirrors the E rules 9 (an empty station that holds items) and 10 (an ingredient into cookware) in
+// rules.ts, with one deliberate difference: a container (plate, bowl) on a station never receives a
+// thrown ingredient (O-19), although E can add an ingredient to it.
 export function canReceiveThrown(
   state: MatchState,
   stationId: number,
@@ -96,7 +99,10 @@ export function canReceiveThrown(
   );
 }
 
-/** The first present, connected chef in slot order, not the thrower, with empty hands, who can catch it. */
+/**
+ * The first present, connected chef in slot order, not the thrower, with empty hands, within
+ * catchRadius, facing the item within targetHalfAngleDeg, and towards whom the item is still moving.
+ */
 function findCatcher(state: MatchState, flight: Flight): Slot | null {
   const radius = tuning().catchRadius;
   const cosLimit = cosOfDegrees(tuning().targetHalfAngleDeg);
@@ -106,10 +112,12 @@ function findCatcher(state: MatchState, flight: Flight): Slot | null {
     if (p === null || !p.present || !p.connected || p.heldItemId !== null) continue;
     const dx = flight.x - p.body.x;
     const dy = flight.y - p.body.y;
+    // The item must still be approaching the chef (ruling, fix round 1). This also skips d = 0.
+    if (flight.dirX * dx + flight.dirY * dy >= 0) continue;
     const d = Math.sqrt(dx * dx + dy * dy);
     if (d > radius) continue;
     const f = facingVector(p.body.facing);
-    const cos = d === 0 ? 1 : (f.x * dx + f.y * dy) / d;
+    const cos = (f.x * dx + f.y * dy) / d;
     if (cos >= cosLimit - CONE_EPS) return slot;
   }
   return null;
