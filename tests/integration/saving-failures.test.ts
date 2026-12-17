@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   MatchResultSchema,
   MatchSavedSchema,
@@ -44,38 +44,55 @@ interface LogEntry {
 
 interface FlakyDatabase {
   client: PrismaClient;
-  /** The next `count` transactions fail with a connection error; a transaction counts as an attempt. */
-  failNext(count: number): void;
+  /**
+   * The next `count` transactions fail with a connection error; a transaction counts as an attempt.
+   * "before": it fails without reaching the database. "afterCommit": the real transaction runs and
+   * COMMITS, then the call fails (a lost acknowledgement).
+   * Arm LAST: the failure hits EVERY `$transaction` on the server's client (registration and
+   * profile updates use it too), so call this only after all players are set up.
+   */
+  failNext(count: number, mode?: "before" | "afterCommit"): void;
   /** Transactions started since the last `failNext`. */
   attempts(): number;
 }
 
-/** The test client, except that `$transaction` throws "can't reach the database" while armed. */
+/**
+ * The test client, except that `$transaction` throws "can't reach the database" while armed.
+ * The error code is incidental: the saver retries every error except `InvalidMatchResultError`.
+ * P1001 was chosen because it is NOT a serialization failure, so one `$transaction` call is one
+ * saver attempt (a 40001 would be retried by the service's inner loop and multiply the counts).
+ */
 function flakyDatabase(real: PrismaClient): FlakyDatabase {
   let failures = 0;
+  let afterCommit = false;
   let attempts = 0;
   const client = new Proxy(real, {
     get(target, key, receiver): unknown {
       if (key !== "$transaction") return Reflect.get(target, key, receiver) as unknown;
       return (...args: Parameters<PrismaClient["$transaction"]>): unknown => {
         attempts += 1;
-        if (failures > 0) {
-          failures -= 1;
-          return Promise.reject(
+        const realTransaction = real.$transaction as (...a: unknown[]) => Promise<unknown>;
+        const refuse = (): Promise<never> =>
+          Promise.reject(
             new Prisma.PrismaClientKnownRequestError("Can't reach database server", {
               code: "P1001",
               clientVersion: "test",
             }),
           );
+        if (failures > 0) {
+          failures -= 1;
+          if (!afterCommit) return refuse();
+          return realTransaction(...args).then(refuse);
         }
-        return (real.$transaction as (...a: unknown[]) => unknown)(...args);
+        return realTransaction(...args);
       };
     },
   });
   return {
     client,
-    failNext(count) {
+    failNext(count, mode = "before") {
       failures = count;
+      afterCommit = mode === "afterCommit";
       attempts = 0;
     },
     attempts: () => attempts,
@@ -110,9 +127,16 @@ beforeEach(async () => {
 
 afterEach(async () => {
   closeSockets(sockets.splice(0));
-  // A save in flight would race the next test's database reset.
-  await until(() => server.realtime.saver.pendingCount() === 0);
-  await server.close();
+  try {
+    // A save in flight would race the next test's database reset.
+    await until(() => server.realtime.saver.pendingCount() === 0);
+  } finally {
+    await server.close();
+  }
+});
+
+afterAll(async () => {
+  await prisma.$disconnect();
 });
 
 /** Polls (in real time) until the condition holds. */
@@ -214,6 +238,9 @@ async function rowsOf(matchId: string, userIds: string[]) {
 }
 
 describe("saving a match while the database fails", () => {
+  // Proves: the saver retries on its backoff after attempts that never reached the database, and
+  // both clients are told once, with the flags of the rows. It does NOT prove idempotency after a
+  // partial write: a refused attempt writes nothing (see the lost-acknowledgement case below).
   it("a save that fails twice is retried on the backoff and then both players get match:saved, with the rows written once", async () => {
     const { a, b, start } = await startedRoom();
     const { matchId } = start;
@@ -290,6 +317,37 @@ describe("saving a match while the database fails", () => {
     expect(server.services.rooms.findByUser(b.userId)).toBeUndefined();
   });
 
+  it("a save whose commit was acknowledged badly is retried and found already saved: both players told once, nothing counted twice", async () => {
+    const { a, b, start } = await startedRoom();
+    const { matchId } = start;
+    database.failNext(1, "afterCommit");
+
+    await server.clock.advanceAsync(13_100);
+    await until(() => database.attempts() === 1);
+    // The rows are committed although the saver saw a failure: it has no outcome yet.
+    expect(await prisma.match.count({ where: { id: matchId } })).toBe(1);
+    expect(server.realtime.saver.outcomeFor(matchId)).toBeUndefined();
+    await settle(100);
+    for (const p of [a, b]) expect(pendingEvents(p.socket)).not.toContain("match:saved");
+
+    await server.clock.advanceAsync(1500);
+    const bests = [await matchSaved(a, matchId), await matchSaved(b, matchId)];
+
+    expect(database.attempts()).toBe(2);
+    const rows = await rowsOf(matchId, [a.userId, b.userId]);
+    expect(rows.matches).toBe(1);
+    expect(rows.participants).toHaveLength(2);
+    const flags = Object.fromEntries(rows.participants.map((r) => [r.userId, r.personalBest]));
+    expect(bests[0]).toEqual(flags);
+    expect(bests[1]).toEqual(flags);
+    expect(rows.progress).toEqual([{ matchesCompleted: 1 }, { matchesCompleted: 1 }]);
+    expect(rows.played).toEqual([1, 1]);
+    await settle(100);
+    for (const p of [a, b]) expect(pendingEvents(p.socket)).not.toContain("match:saved");
+    expect(server.realtime.saver.pendingCount()).toBe(0);
+  });
+
+  // Pins today's behaviour: the protocol document does not promise delivery to an offline leaver.
   it("a leaver who is offline when the result is saved gets nothing and nothing breaks: the row is written, the others are told", async () => {
     const { a, b, start } = await playingRoom();
     await ackOk(b, "room:leave");
@@ -377,9 +435,11 @@ describe("saving a match while the database fails", () => {
     expect(gaveUp).toHaveLength(1);
     expect(gaveUp[0]?.level).toBe("error");
     expect(gaveUp[0]?.fields).toMatchObject({ matchId: start.matchId, attempts: attemptsInAll });
-    expect(JSON.stringify(entries.filter((e) => e.fields.matchId !== undefined))).not.toContain(
-      a.userId,
+    const saveEntries = entries.filter(
+      (e) => e.fields.matchId !== undefined || /match result/.test(e.msg),
     );
+    expect(saveEntries.length).toBeGreaterThan(0);
+    for (const p of [a, b]) expect(JSON.stringify(saveEntries)).not.toContain(p.userId);
     expect(server.realtime.saver.outcomeFor(start.matchId)).toBeUndefined();
     expect(await prisma.match.count()).toBe(0);
     expect(await prisma.matchParticipant.count()).toBe(0);
