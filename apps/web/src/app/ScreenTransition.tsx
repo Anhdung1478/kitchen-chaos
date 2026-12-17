@@ -1,4 +1,4 @@
-import { useEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { prefersReducedMotion, subscribeReducedMotion } from "../scene/reducedMotion";
 import { cx } from "../ui/cx";
 import styles from "./ScreenTransition.module.css";
@@ -25,6 +25,11 @@ export function ScreenTransition({
 }) {
   const reduced = useSyncExternalStore(subscribe, prefersReducedMotion, () => false);
   const rootRef = useRef<HTMLDivElement>(null);
+  // The route whose entry animation has finished. While it runs the root clips its overflow (the
+  // 12 px rise would otherwise make the page 12 px taller than the window for 220 ms); afterwards
+  // it clips nothing, so focus rings and sticky bars are never cut.
+  const [settledKey, setSettledKey] = useState<string | null>(null);
+  const entering = animate && !reduced && settledKey !== routeKey;
   // Compared, not a "first run" flag, so StrictMode's second effect run does not move focus.
   const shownKey = useRef(routeKey);
 
@@ -41,7 +46,10 @@ export function ScreenTransition({
     <div
       key={routeKey}
       ref={rootRef}
-      className={cx(styles.root, animate && !reduced && styles.enter)}
+      className={cx(styles.root, animate && !reduced && styles.enter, entering && styles.entering)}
+      onAnimationEnd={(e) => {
+        if (e.target === e.currentTarget) setSettledKey(routeKey);
+      }}
       data-testid="screen-transition"
     >
       {children}

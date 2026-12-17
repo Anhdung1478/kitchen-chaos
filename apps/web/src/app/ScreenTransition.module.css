@@ -8,6 +8,12 @@
   animation: enter var(--kc-dur-base) var(--kc-ease-out) backwards;
 }
 
+/* Only while the animation runs (ScreenTransition drops the class when it ends): the translated box
+   adds no scrollable overflow, so a screen that fits the window exactly gets no scrollbar flash. */
+.entering {
+  overflow: clip;
+}
+
 @keyframes enter {
   from {
     transform: translateY(12px);

@@ -1,4 +1,6 @@
-import { render, screen } from "@testing-library/react";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { StrictMode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ScreenTransition } from "./ScreenTransition";
@@ -114,5 +116,33 @@ describe("ScreenTransition", () => {
       </ScreenTransition>,
     );
     expect(screen.getByText("canvas")).toBeInTheDocument();
+  });
+});
+
+describe("ScreenTransition entry clip", () => {
+  it("clips overflow only until the entry animation ends", () => {
+    render(
+      <ScreenTransition routeKey="a">
+        <h1>A</h1>
+      </ScreenTransition>,
+    );
+    const root = screen.getByTestId("screen-transition");
+    expect(root.className).toContain("entering");
+    // jsdom has no CSS animations, so React listens for the prefixed event name
+    fireEvent.animationEnd(root);
+    fireEvent(root, new Event("webkitAnimationEnd", { bubbles: true }));
+    expect(root.className).not.toContain("entering");
+    const css = readFileSync(join(import.meta.dirname, "ScreenTransition.module.css"), "utf8");
+    expect(css).toMatch(/\.entering\s*\{[^}]*overflow:\s*clip/);
+    expect(css).not.toMatch(/\.root\s*\{[^}]*overflow/);
+  });
+
+  it("never clips a screen that does not animate", () => {
+    render(
+      <ScreenTransition routeKey="m" animate={false}>
+        <h1>M</h1>
+      </ScreenTransition>,
+    );
+    expect(screen.getByTestId("screen-transition").className).not.toContain("entering");
   });
 });
