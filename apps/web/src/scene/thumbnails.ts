@@ -79,6 +79,8 @@ function fences(context: object): Fences | null {
 
 /** Polls a staged render gives up waiting after: it then finishes (and may wait) rather than never. */
 export const MAX_JOB_POLLS = 120;
+/** Polls an encoding gets to report back (about a frame apart: some 10 s) before the dot stays. */
+export const MAX_ENCODE_POLLS = 600;
 
 export interface BackendSeams {
   createRenderer?: (canvas: HTMLCanvasElement) => IconRenderer;
@@ -168,6 +170,7 @@ export function createWebGLBackend(
       : (model: Object3D, next: number): RenderJob => {
           let sync: unknown = null;
           let encoded: { url: string | null | undefined } | null = null;
+          let encodePolls = 0;
           let polls = 0;
           if (!isLost()) {
             sizeTo(next);
@@ -181,9 +184,14 @@ export function createWebGLBackend(
               const patient = !mayForce || polls < MAX_JOB_POLLS;
               if (sync === null) {
                 if (patient && !programsReady({ info })) return undefined;
-                // A failed link would draw a blank icon: the labelled fallback stays instead.
-                links.run({ info, getContext: () => renderer.getContext(), debug: renderer.debug });
-                if (links.failed > 0) return null;
+                // A program that failed to link would draw a blank icon: the icon whose compile it
+                // came from keeps its labelled fallback (reported once); the others carry on.
+                const failed = links.run({
+                  info,
+                  getContext: () => renderer.getContext(),
+                  debug: renderer.debug,
+                });
+                if (failed > 0) return null;
                 // One model per stage: whatever drew last is replaced (the stage keeps one).
                 stage.frame(model);
                 renderer.render(stage.scene, stage.camera);
@@ -193,9 +201,14 @@ export function createWebGLBackend(
                 if (sync !== null) return undefined;
                 return read();
               }
-              // An encoding that never reports back gives up like the waits above (not in play).
-              if (encoded !== null)
-                return isLost() ? null : (encoded.url ?? (patient ? undefined : null));
+              // An encoding that never reports back gives up (the labelled dot), in play too: nothing
+              // is read or drawn by giving up.
+              if (encoded !== null) {
+                encodePolls += 1;
+                if (isLost()) return null;
+                if (encoded.url !== undefined) return encoded.url;
+                return encodePolls < MAX_ENCODE_POLLS ? undefined : null;
+              }
               if (patient && fence.getSyncParameter(sync as never, SYNC_STATUS) !== SIGNALED) {
                 return undefined;
               }
@@ -383,11 +396,27 @@ export class ThumbnailService {
    * While held (from the match canvas's mount until the GPU has finished the shown scene's first
    * frames, ShaderWarmup's onSettled) the service does nothing: an icon's image read waits for the
    * GPU process, which is busy with the scene's compiles and first frames until then (161–739 ms
-   * reads measured, even after the icon's own fence had signalled).
+   * reads measured, even after the icon's own fence had signalled). When that is only after play
+   * has started (a slow compile), the context made at match entry (prepare) lets the staged draws
+   * go on in play.
    */
   setHeld(held: boolean): void {
     this.held = held;
     if (!held && (this.queue.length > 0 || this.job !== null)) this.arm();
+  }
+
+  /**
+   * Makes the icon context now, at match entry, before the match canvas mounts and holds the
+   * service: making a context waits for the GPU process, so it must land neither among the scene's
+   * compiles nor in play. With the context made here, icons still get drawn (staged, never waiting)
+   * when the scene settles only after play has started (a slow compile). Nothing in play: a player
+   * who rejoins mid-play after a reload keeps the labelled dots until the match ends.
+   */
+  prepare(): void {
+    if (this.unavailable || this.disposed || this.playing || !this.makesBackend()) return;
+    this.clearIdle();
+    if (this.ensureBackend() === null) this.giveUp();
+    else if (!this.busy) this.armIdle();
   }
 
   /** Frees the context and stops the timers. The cache stays readable. */

@@ -62,7 +62,10 @@ export function GameScreen() {
   // above, so in idle slices that never wait for the GPU), not when its first order arrives in play.
   const menu = runtime?.level.def.menu ?? null;
   useEffect(() => {
-    if (menu !== null && matchOn) thumbnails.preload(matchIconKeys(menu));
+    if (menu === null || !matchOn) return;
+    // The icon context is made now, before the match canvas holds the service (never in play).
+    thumbnails.prepare();
+    thumbnails.preload(matchIconKeys(menu));
   }, [menu, matchOn]);
 
   useEffect(() => {

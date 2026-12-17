@@ -102,6 +102,19 @@ describe("GameScreen", () => {
     expect(preload.mock.calls[0]?.[0]).toContain(`dish:${rt.runtime.level.def.menu[0]}`);
   });
 
+  it("makes the icon context at match entry, before the preload", () => {
+    const order: string[] = [];
+    vi.spyOn(thumbnails, "prepare").mockImplementation(() => order.push("prepare"));
+    vi.spyOn(thumbnails, "preload").mockImplementation(() => order.push("preload"));
+    rt = makeTestRuntime();
+    bumpGeneration(rt.runtime);
+    act(() => useMatchHud.getState().set({ phase: "none" }));
+    render(<GameScreen />);
+    expect(order).toEqual([]);
+    act(() => useMatchHud.getState().set({ phase: "countdown" }));
+    expect(order).toEqual(["prepare", "preload"]);
+  });
+
   it("shows the loader while there is no runtime", () => {
     render(<GameScreen />);
     expect(screen.getByTestId("app-loading")).toBeInTheDocument();

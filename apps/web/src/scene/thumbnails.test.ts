@@ -2,6 +2,7 @@ import { createRendererKit, type IconStage, type RendererKit } from "@kc/game-re
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   createWebGLBackend,
+  MAX_ENCODE_POLLS,
   MAX_JOB_POLLS,
   MAX_LOSS_RETRIES,
   MAX_THUMBNAILS,
@@ -798,6 +799,20 @@ describe("createWebGLBackend staged renders", () => {
       expect(s.log).not.toContain("render");
       expect(error).toHaveBeenCalledTimes(1);
       expect(String(error.mock.calls[0]?.[0])).toContain("MeshStandardMaterial");
+      // Reported once: a later icon, with programs of its own that linked, is drawn.
+      s.program.linked = true;
+      (s.renderer.info?.programs as unknown as object[]).push({
+        isReady: () => true,
+        program: "q",
+        name: "",
+        type: "MeshBasicMaterial",
+      } as never);
+      s.fence.signaled = true;
+      const next = s.backend?.start?.({} as never, 128);
+      expect(next?.poll()).toBeUndefined();
+      expect(s.log).toContain("render");
+      expect(next?.poll()).toBe("data:image/png;base64,BBBB");
+      expect(error).toHaveBeenCalledTimes(1);
     } finally {
       error.mockRestore();
       vi.unstubAllEnvs();
@@ -888,6 +903,58 @@ describe("the countdown and play rules", () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+
+  it("a slow compile holds the icons until play has started: made at entry, they are drawn in play, staged", () => {
+    vi.useFakeTimers();
+    const { backend, state } = recordingBackend(3);
+    const makeBackend = vi.fn(() => backend);
+    const svc = new ThumbnailService(makeBackend, kit, scheduleIdle);
+    // Match entry (GameScreen): busy, the context made, the preload queued; then the canvas holds.
+    svc.setBusy(true);
+    svc.prepare();
+    expect(makeBackend).toHaveBeenCalledTimes(1);
+    svc.setHeld(true);
+    svc.preload(["dish:banh-mi", "ingredient:rice:raw"]);
+    vi.advanceTimersByTime(3000);
+    expect(state.started).toEqual([]);
+    // Play starts before the scene has settled; it settles later.
+    svc.setPlaying(true);
+    svc.prepare();
+    vi.advanceTimersByTime(500);
+    expect(state.started).toEqual([]);
+    svc.setHeld(false);
+    vi.advanceTimersByTime(3000);
+    expect(svc.get("dish:banh-mi", 128)).toBe("data:128");
+    expect(svc.get("ingredient:rice:raw", 64)).toBe("data:64");
+    expect(makeBackend).toHaveBeenCalledTimes(1);
+    expect(state.mayForce.every((f) => f === false)).toBe(true);
+    svc.dispose();
+  });
+
+  it("makes no context in play through prepare (a rejoin mid-play keeps the dots)", () => {
+    const makeBackend = vi.fn(() => recordingBackend().backend);
+    const svc = new ThumbnailService(makeBackend, kit, () => true);
+    svc.setBusy(true);
+    svc.setPlaying(true);
+    svc.prepare();
+    expect(makeBackend).not.toHaveBeenCalled();
+    svc.dispose();
+  });
+
+  it("frees a context prepared outside a match after the idle delay", () => {
+    vi.useFakeTimers();
+    const dispose = vi.fn();
+    const svc = new ThumbnailService(
+      () => ({ ...recordingBackend().backend, dispose }),
+      kit,
+      () => true,
+      { releaseAfterMs: 1000 },
+    );
+    svc.prepare();
+    vi.advanceTimersByTime(1500);
+    expect(dispose).toHaveBeenCalledTimes(1);
+    svc.dispose();
   });
 
   it("without requestIdleCallback, keeps a staged render going in play on the existing backend", () => {
@@ -1027,7 +1094,7 @@ describe("asynchronous encoding", () => {
     expect(job?.poll()).toBeNull();
   });
 
-  it("gives up on an encoding that never reports back, except in play", () => {
+  it("gives up on an encoding that never reports back, in play too (the dot stays)", () => {
     const context = {
       isContextLost: () => false,
       fenceSync: () => ({}),
@@ -1058,7 +1125,11 @@ describe("asynchronous encoding", () => {
     });
     const job = backend?.start?.({} as never, 128);
     let result: string | null | undefined;
-    for (let i = 0; i < MAX_JOB_POLLS * 2 && result === undefined; i += 1) result = job?.poll();
+    let polls = 0;
+    for (; polls < MAX_ENCODE_POLLS * 2 && result === undefined; polls += 1) {
+      result = job?.poll(false);
+    }
     expect(result).toBeNull();
+    expect(polls).toBeGreaterThan(MAX_ENCODE_POLLS);
   });
 });
