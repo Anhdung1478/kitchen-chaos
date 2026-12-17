@@ -29,15 +29,15 @@ describe("menu-level screens in a window 800 px tall or less (1280x720: no page 
     expect(rules).toMatch(/\.form\s*\{[^}]*gap:\s*var\(--kc-space-3\)/);
   });
 
-  it("the language switch leaves the flow only when the window is wide enough", () => {
+  it("the language switch shares the logo's row only when the window is wide enough, and stays in the flow", () => {
     const rules = media(
       css("auth/AuthLayout.module.css"),
       "(max-height: 800px) and (min-width: 801px)",
     );
-    expect(rules).toMatch(/\.language\s*\{[^}]*position:\s*absolute/);
-    // never in the base rules: a narrow window keeps it in the flow, clear of the logo
-    const base = css("auth/AuthLayout.module.css").split("@media")[0] ?? "";
-    expect(base).not.toMatch(/position:\s*absolute/);
+    expect(rules).toMatch(/\.page\s*\{[^}]*display:\s*grid/);
+    expect(rules).toMatch(/\.language\s*\{[^}]*grid-row:\s*1/);
+    expect(rules).toMatch(/\.logo\s*\{[^}]*grid-row:\s*1/);
+    expect(css("auth/AuthLayout.module.css")).not.toMatch(/position:\s*absolute/);
   });
 
   it("the settings screen pins the frame to the page and scrolls the open tab inside the panel", async () => {
