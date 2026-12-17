@@ -5,7 +5,14 @@ import { debugGraphics, debugMatch, debugRoom } from "./support/debug";
 import { expect, test, type Player } from "./support/fixtures";
 import { assertFrameRate, meanFrameMs } from "./support/frames";
 import { Chef } from "./support/kitchen";
-import { createRoom, joinRoom, pickLevel, setReady, waitForPhase } from "./support/rooms";
+import {
+  createRoom,
+  joinRoom,
+  pickLevel,
+  setReady,
+  startMatch,
+  waitForPhase,
+} from "./support/rooms";
 
 // Plan item 5.10: each real level loads and plays with two players. Two accounts meet in a room,
 // the host picks the level (the difficulty panel follows), both reach the playing phase on that
@@ -35,7 +42,7 @@ const LEVELS = ["starter-kitchen", "night-market", "floating-restaurant"] as con
 
 for (const levelId of LEVELS) {
   test(`${levelId} loads and plays with two players`, async ({ openPlayer }) => {
-    test.setTimeout(120_000);
+    test.setTimeout(150_000);
     const players = await registerTwo(openPlayer);
     const [host, guest] = players.map((p) => p.page) as [Page, Page];
     // Vite's own messages (hot updates, full reloads), as an annotation: another change to the
@@ -94,25 +101,36 @@ for (const levelId of LEVELS) {
       const seen = await debugMatch(other);
       const before = seen?.players.find((p) => p.slot === m.mySlot);
       if (before === undefined) throw new Error(`client ${i}'s chef is not in the other view`);
-      await new Chef(`client ${i}`, page, m.mySlot).stepAnyFreeDirection();
+      const [tx, ty] = await new Chef(`client ${i}`, page, m.mySlot).stepAnyFreeDirection();
+      // The other page's (server-confirmed) view of that chef reaches the tile it walked to.
       await expect
-        .poll(async () => {
-          const now = (await debugMatch(other))?.players.find((p) => p.slot === m.mySlot);
-          return now === undefined ? 0 : Math.hypot(now.x - before.x, now.y - before.y);
-        })
-        .toBeGreaterThan(0.5);
+        .poll(
+          async () => {
+            const now = (await debugMatch(other))?.players.find((p) => p.slot === m.mySlot);
+            return now === undefined ? Infinity : Math.hypot(now.x - tx - 0.5, now.y - ty - 0.5);
+          },
+          { timeout: 15_000, message: `client ${i}'s chef on (${tx}, ${ty}) in the other view` },
+        )
+        .toBeLessThan(0.5);
     }
 
     // Once, on the first level: an order card shows its dish as a rendered image or as the
     // labelled fallback dot (software GL may not have rendered the image yet).
     if (levelId === "starter-kitchen") {
       await expect
-        .poll(async () => (await debugMatch(host))?.orders.length ?? 0)
+        .poll(async () => (await debugMatch(host))?.orders.length ?? 0, { timeout: 20_000 })
         .toBeGreaterThan(0);
       const order = (await debugMatch(host))?.orders[0];
       if (order === undefined) throw new Error("no order");
       const card = host.getByTestId(`hud-order-${order.id}`);
-      await expect(card.locator('img, [role="img"][aria-label]').first()).toBeVisible();
+      await expect(card).toBeVisible({ timeout: 15_000 });
+      // The dish icon carries the dish name: as the image's alt, or as the fallback dot's label
+      // (the ingredient icons carry their own names).
+      const dish = await card.getAttribute("aria-label");
+      expect(dish, "the order card's dish name").toBeTruthy();
+      await expect(
+        card.locator(`img[alt="${dish}"], [role="img"][aria-label="${dish}"]`).first(),
+      ).toBeVisible({ timeout: 15_000 });
     }
 
     // The test match runs out; both reach the Results screen with the result saved.
@@ -124,6 +142,35 @@ for (const levelId of LEVELS) {
       });
     }
     expect(unexpectedConsoleProblems(players), "console problems in the match").toEqual([]);
+  });
+}
+
+// Every real level at the default (medium) quality, briefly: the walking tests above play the
+// night market and the floating restaurant at low, which skips the floating restaurant's wave-water
+// shader, shadows and antialias (and uses fewer particles). These start a match (a room needs two
+// players), let the scene render for about three seconds, and check the level, the canvas's quality,
+// shadows and antialias, and the console. No walking, so no frame-time limit: the mean frame time
+// is reported, not asserted.
+for (const levelId of LEVELS) {
+  test(`${levelId} renders at medium quality`, async ({ openPlayer }) => {
+    test.setTimeout(90_000);
+    const players = await registerTwo(openPlayer);
+    const [host, guest] = players.map((p) => p.page) as [Page, Page];
+    await startMatch(host, [guest], { levelId });
+    const frames: string[] = [];
+    for (const page of [host, guest]) {
+      const match = await waitForPhase(page, "playing", 20_000);
+      expect(match.levelId).toBe(levelId);
+      const graphics = await debugGraphics(page);
+      expect(graphics?.quality).toBe("medium");
+      expect(graphics?.canvas).toMatchObject({ quality: "medium", shadows: true, antialias: true });
+    }
+    for (const ms of await Promise.all([host, guest].map((page) => meanFrameMs(page, 3_000)))) {
+      frames.push(ms.toFixed(0));
+    }
+    test.info().annotations.push({ type: "frame-ms", description: frames.join(" ") });
+    console.log(`${levelId} at medium: ${frames.join(" ")} ms per frame`);
+    expect(unexpectedConsoleProblems(players), "console problems at medium").toEqual([]);
   });
 }
 

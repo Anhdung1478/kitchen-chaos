@@ -149,6 +149,10 @@ export class Chef {
    * neighbour holding a station, or outside the stations' bounds (the walls), is not tried; one
    * the chef still cannot reach (water, say) is given up and the next direction tried. For levels
    * whose layout the caller does not want to depend on.
+   *
+   * It knows stations only: water and gangplank tiles are not stations, so it may try one and
+   * fall back after a failed walk. With today's two-player spawns the first free direction is open
+   * floor on every real level.
    */
   async stepAnyFreeDirection(): Promise<[number, number]> {
     const m = await this.state();
