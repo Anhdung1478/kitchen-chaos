@@ -411,8 +411,11 @@ export const en = {
       burn: 'Cooked food starts to burn if you leave it on the heat. Watch for the red ring and the "!" sign.',
       fire: "Burnt pans can catch fire. Grab the extinguisher and hold {prepare} while facing the flames.",
       combo: "Serve the oldest order first to grow your combo and earn bigger tips.",
-      throw: "Press {throw} to toss a single ingredient to a teammate or onto a counter.",
+      throw:
+        "Press {throw} to toss a single ingredient straight ahead. A teammate facing the throw with empty hands catches it, or it lands on a counter.",
       dash: "Press {dash} to dash past traffic.",
+      plank:
+        "On the Floating Restaurant the gangplank only holds for a while, then pulls in. Don't stand on it, and pass food across the water instead.",
       stars: "Score enough points for 1, 2 or 3 stars.",
     },
     recipes: {

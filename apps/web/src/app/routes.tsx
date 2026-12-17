@@ -2,6 +2,7 @@ import { Navigate, Route, Routes } from "react-router";
 import { LoginScreen } from "../screens/auth/LoginScreen";
 import { RegisterScreen } from "../screens/auth/RegisterScreen";
 import { GameScreen } from "../screens/game/GameScreen";
+import { HowToPlayScreen } from "../screens/howto/HowToPlayScreen";
 import { LobbyScreen } from "../screens/lobby/LobbyScreen";
 import { MainMenuScreen } from "../screens/menu/MainMenuScreen";
 import { ResultsScreen } from "../screens/results/ResultsScreen";
@@ -21,6 +22,7 @@ export function AppRoutes() {
         <Route path={PATHS.lobby} element={<LobbyScreen />} />
         <Route path={PATHS.game} element={<GameScreen />} />
         <Route path={PATHS.results} element={<ResultsScreen />} />
+        <Route path={PATHS.howToPlay} element={<HowToPlayScreen />} />
       </Route>
       <Route path="*" element={<Navigate to={PATHS.menu} replace />} />
     </Routes>

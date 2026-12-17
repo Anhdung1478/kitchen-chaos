@@ -1,0 +1,194 @@
+/*
+ * The text scrolls inside its panel, so the page itself never gets a scrollbar: the panel takes
+ * what is left of the window under the title (1280 x 720 and 640 x 360 alike).
+ */
+.scroll {
+  display: grid;
+  gap: var(--kc-space-5);
+  max-height: max(160px, calc(100dvh - 150px));
+  padding: var(--kc-space-2);
+  overflow-y: auto;
+  line-height: var(--kc-text-body-line);
+}
+
+.scroll:focus-visible {
+  outline: var(--kc-outline);
+  outline-offset: 2px;
+}
+
+.section {
+  min-width: 0;
+}
+
+.section p {
+  margin: 0;
+}
+
+.heading {
+  margin: 0 0 var(--kc-space-3);
+  color: var(--kc-tomato-600);
+  font-family: var(--kc-font-display);
+  font-size: var(--kc-text-h2-size);
+  line-height: var(--kc-text-h2-line);
+  font-weight: var(--kc-text-h2-weight);
+}
+
+.controls,
+.tips,
+.steps,
+.recipes,
+.components {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.controls {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: var(--kc-space-2) var(--kc-space-4);
+}
+
+.control {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--kc-space-3);
+}
+
+.keys {
+  display: inline-flex;
+  gap: var(--kc-space-1);
+}
+
+.note {
+  margin-top: var(--kc-space-3) !important;
+  color: var(--kc-ink-600);
+  font-size: var(--kc-text-small-size);
+}
+
+.steps {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: var(--kc-space-3);
+}
+
+.step {
+  padding: var(--kc-space-3);
+  background: var(--kc-cream-200);
+  border-radius: var(--kc-radius-md);
+  box-shadow: var(--kc-shadow-inset);
+}
+
+.stepHead {
+  display: flex;
+  align-items: center;
+  gap: var(--kc-space-2);
+  margin-bottom: var(--kc-space-2);
+}
+
+.number {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  color: var(--kc-cream-50);
+  background: var(--kc-tomato-600);
+  border-radius: 50%;
+  font-family: var(--kc-font-display);
+  font-size: var(--kc-text-small-size);
+}
+
+.stepTitle {
+  margin: 0;
+  font-size: var(--kc-text-h3-size);
+  line-height: var(--kc-text-h3-line);
+  font-weight: var(--kc-text-h3-weight);
+}
+
+.tips {
+  display: grid;
+  gap: var(--kc-space-2);
+  padding-left: var(--kc-space-5);
+  list-style: disc;
+}
+
+.recipes {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: var(--kc-space-3);
+}
+
+.recipe {
+  display: grid;
+  gap: var(--kc-space-2);
+  padding: var(--kc-space-3);
+  background: var(--kc-cream-50);
+  border: var(--kc-outline);
+  border-radius: var(--kc-radius-md);
+}
+
+.recipeHead {
+  display: flex;
+  align-items: center;
+  gap: var(--kc-space-2);
+}
+
+.dish {
+  display: inline-flex;
+  flex: none;
+}
+
+.recipeName {
+  margin: 0;
+  font-family: var(--kc-font-display);
+  font-size: var(--kc-text-h3-size);
+  line-height: var(--kc-text-h3-line);
+  font-weight: var(--kc-text-h3-weight);
+}
+
+.components {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--kc-space-2) var(--cell-gap);
+  padding-right: 6px;
+}
+
+.component {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: var(--cell);
+  height: var(--cell);
+}
+
+.state,
+.method {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--kc-cream-100);
+  border: 1px solid var(--kc-ink-800);
+}
+
+.state {
+  top: -4px;
+  right: -6px;
+}
+
+.method {
+  right: -6px;
+  bottom: -4px;
+}
+
+.meta {
+  display: flex;
+  align-items: center;
+  gap: var(--kc-space-2);
+  color: var(--kc-ink-600);
+  font-size: var(--kc-text-small-size);
+  line-height: var(--kc-text-small-line);
+}
