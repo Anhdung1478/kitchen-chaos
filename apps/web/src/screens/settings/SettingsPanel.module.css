@@ -120,8 +120,12 @@
 }
 
 .captureNote {
-  min-height: 2.5rem;
   font-size: var(--kc-text-body-size);
+}
+
+/* The live region stays mounted but takes no room (and no flex gap) while it has nothing to say. */
+.captureNote:empty {
+  margin-bottom: calc(-1 * var(--kc-space-3));
 }
 
 .captureError {

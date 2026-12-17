@@ -49,6 +49,14 @@ describe("menu-level screens in a window 800 px tall or less (1280x720: no page 
     expect(sheet).toMatch(/\.screenPanel\s*\{[^}]*flex:\s*0 1 auto/);
   });
 
+  it("the Controls tab's message slot takes no room while it is empty (the live region stays mounted)", () => {
+    const sheet = css("settings/SettingsPanel.module.css");
+    expect(/\.captureNote\s*\{([^}]*)\}/.exec(sheet)?.[1]).not.toMatch(/min-height/);
+    expect(sheet).toMatch(
+      /\.captureNote:empty\s*\{[^}]*margin-bottom:\s*calc\(-1 \* var\(--kc-space-3\)\)/,
+    );
+  });
+
   it("the in-match overlay does not get the screen's scroll area", () => {
     const panel = readFileSync(join(import.meta.dirname, "settings/SettingsPanel.tsx"), "utf8");
     expect(panel).toMatch(/cx\(!inMatch && styles\.tabs\)/);
