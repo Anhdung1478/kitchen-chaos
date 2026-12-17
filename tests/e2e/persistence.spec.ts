@@ -2,7 +2,7 @@ import type { Page } from "@playwright/test";
 import type { MatchHistoryResponse, ProfileResponse } from "../../packages/shared/src/index";
 import { expectMainMenu, registerNewAccount } from "./support/accounts";
 import { unexpectedConsoleProblems } from "./support/console";
-import { debugMatch, debugResult, debugRoom, debugSession } from "./support/debug";
+import { debugConnection, debugMatch, debugResult, debugRoom, debugSession } from "./support/debug";
 import { expect, test, type Player } from "./support/fixtures";
 import { ensureGameServerUp, restartGameServer } from "./support/gameServer";
 import { chefsBySpawn, cookRamen } from "./support/ramen";
@@ -22,10 +22,23 @@ import { createRoom, startMatch, submitJoin, waitForPhase } from "./support/room
 
 const LEVEL = "test-kitchen";
 
+/** The menu's join error for the server's `room_not_found` (apps/web/src/i18n/en.ts). */
+const ROOM_NOT_FOUND = "There's no room with that code.";
+
+/**
+ * What a page logs while its game server is gone (seen in the runs): its socket.io WebSocket
+ * failing, and the dev server's proxy answering 5xx for a request the page made meanwhile.
+ */
+const SERVER_DOWN_SIGNATURES: readonly RegExp[] = [
+  /^error: WebSocket connection to 'ws:\/\/localhost:\d+\/socket\.io\/\?[^']*' failed: /,
+  /^error: Failed to load resource: the server responded with a status of 50[234] /,
+];
+
 // As in the match specs: software WebGL renders every page on the CPU.
 test.use({ viewport: { width: 480, height: 270 } });
 
-// Whatever happened in the test, the next spec finds a running, healthy game server.
+// Whatever happened in the test, the next spec finds a running, healthy game server. The after
+// hooks get the test's timeout (360 s) again, separately, which fits a recovery (ensureGameServerUp).
 test.afterEach(async () => {
   await ensureGameServerUp();
 });
@@ -85,8 +98,10 @@ test("a played match is in every player's history and profile, survives a server
   let before = await Promise.all(pages.map(readSaved));
   const code = await createRoom(host);
   await restartAndSignIn(accounts, "first restart");
+  // restartAndSignIn waited for every page's game socket to connect, so the join reaches the new
+  // server, which answers room_not_found.
   await submitJoin(guest, code);
-  await expect(guest.getByTestId("menu-join-error")).toBeVisible();
+  await expect(guest.getByTestId("menu-join-error")).toHaveText(ROOM_NOT_FOUND);
   await expect(guest.getByTestId("lobby")).toHaveCount(0);
   expect(await debugRoom(guest), "the guest is in no room").toBeNull();
   await guest.goto("/");
@@ -101,6 +116,11 @@ test("a played match is in every player's history and profile, survives a server
     await cookRamen(await chefsBySpawn([host, guest]));
   });
   expect(second.score, "the second match scores more than the first").toBeGreaterThan(first.score);
+  // Without a star in the second match, "its stars survive the restart" would prove nothing.
+  expect(second.stars, "the second match earns a star").toBeGreaterThan(0);
+  expect(second.stars, "the second match earns more stars than the first").toBeGreaterThan(
+    first.stars,
+  );
   test.info().annotations.push({ type: "matches", description: JSON.stringify({ first, second }) });
   for (const page of pages) await expect(page.getByTestId("results-personal-best")).toBeVisible();
   await leaveRoom(host, guest);
@@ -277,9 +297,10 @@ async function expectRecorded(
 
 /**
  * Restarts the game server (a new process: the old one's exit is reported), then reloads every
- * page: each player is still signed in (the session lives in the database), on the main menu.
- * Console messages from the pages while their server was gone (the lost connection) are moved to
- * an annotation; anything after the reload still counts.
+ * page: each player is still signed in (the session lives in the database), on the main menu, with
+ * the game socket connected to the new server. Of the console messages logged while the server was
+ * gone (from the restart request until it answered again), those that match SERVER_DOWN_SIGNATURES
+ * are moved to an annotation; every other message, and everything from the reload on, still counts.
  */
 async function restartAndSignIn(accounts: readonly Account[], label: string): Promise<void> {
   const marks = accounts.map((a) => a.player.consoleProblems.length);
@@ -289,13 +310,19 @@ async function restartAndSignIn(accounts: readonly Account[], label: string): Pr
   expect(restart.newPid, "a new game server process").not.toBe(restart.oldPid);
 
   const whileDown: string[] = [];
-  for (const [i, { player, username, userId }] of accounts.entries()) {
+  for (const [i, { player }] of accounts.entries()) {
+    const logged = player.consoleProblems.splice(marks[i] ?? 0);
+    for (const text of logged) {
+      if (SERVER_DOWN_SIGNATURES.some((re) => re.test(text)))
+        whileDown.push(`client ${i}: ${text}`);
+      else player.consoleProblems.push(text);
+    }
+  }
+  for (const { player, username, userId } of accounts) {
     await player.page.reload();
-    whileDown.push(
-      ...player.consoleProblems.splice(marks[i] ?? 0).map((text) => `client ${i}: ${text}`),
-    );
     await expectMainMenu(player.page, username);
     await expect.poll(async () => (await debugSession(player.page))?.userId).toBe(userId);
+    await expect.poll(() => debugConnection(player.page)).toBe("connected");
     const me = await player.page.request.get("/api/auth/me");
     expect(me.status(), "GET /api/auth/me after the restart").toBe(200);
   }

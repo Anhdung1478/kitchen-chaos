@@ -6,25 +6,34 @@
 // apps/server. It starts `tsx src/server.ts` there with that environment and serves a control API
 // on 127.0.0.1:KC_E2E_CONTROL_PORT:
 //
-//   GET  /status   -> 200 { pid, healthy }          pid null while no server runs
+//   GET  /status   -> 200 { pid, healthy, restarting }   pid null while no server runs
 //   POST /restart  -> 200 { oldPid, newPid, oldExit } once the old server's process tree has exited,
 //                     its port is free, and the new server answers GET /api/health;
-//                     500 { error } otherwise (a restart with no server running just starts one)
+//                     500 { error } otherwise. A restart with no server running just starts one; a
+//                     request while a restart runs waits for that one and gets its answer.
+//   anything else  -> 404; a request with an Origin header or another Host -> 403, so a web page on
+//                     this machine cannot restart the server.
+//
+// Its events (server started, exited by itself, restarted, a failed kill) are appended to the file
+// KC_E2E_SUPERVISOR_LOG (test-results/e2e-supervisor.log): Playwright does not show a web
+// server's output, and the game server's own log would flood the run's.
 //
 // When Playwright ends the run it kills this process tree (taskkill /T /F on Windows), which takes
 // the game server with it; a SIGINT or SIGTERM here also kills the game server's tree first.
 
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
-import { createServer, type ServerResponse } from "node:http";
+import { appendFileSync, mkdirSync } from "node:fs";
+import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { createRequire } from "node:module";
 import { connect } from "node:net";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 const GAME_PORT = Number(process.env.PORT);
 const CONTROL_PORT = Number(process.env.KC_E2E_CONTROL_PORT);
 if (!Number.isInteger(GAME_PORT) || !Number.isInteger(CONTROL_PORT)) {
   throw new Error("gameServerSupervisor: PORT and KC_E2E_CONTROL_PORT must be set");
 }
+const LOG_FILE = process.env.KC_E2E_SUPERVISOR_LOG;
 const SERVER_DIR = process.cwd();
 const TSX_CLI = createRequire(join(SERVER_DIR, "package.json")).resolve("tsx/cli");
 
@@ -32,21 +41,42 @@ const TSX_CLI = createRequire(join(SERVER_DIR, "package.json")).resolve("tsx/cli
 const STOP_TIMEOUT_MS = 15_000;
 /** The new server must answer GET /api/health within this (tsx compiles the server on start). */
 const START_TIMEOUT_MS = 60_000;
+/** taskkill must finish within this. */
+const KILL_TIMEOUT_MS = 10_000;
+/** The only Host values the control API answers. */
+const CONTROL_HOSTS: ReadonlySet<string> = new Set([
+  `127.0.0.1:${CONTROL_PORT}`,
+  `localhost:${CONTROL_PORT}`,
+]);
 
 type Exit = { code: number | null; signal: string | null };
+type Restarted = { oldPid: number | null; newPid: number; oldExit: Exit | null };
 
 let child: ChildProcess | null = null;
-let restarting = false;
+/** The restart under way, which a second request waits for. */
+let running: Promise<Restarted> | null = null;
 /** Processes this script is stopping: their exit is not "on its own". */
 const stopping = new WeakSet<ChildProcess>();
 
+if (LOG_FILE !== undefined) mkdirSync(dirname(LOG_FILE), { recursive: true });
+
 function log(message: string): void {
-  console.log(`[supervisor] ${message}`);
+  const line = `${new Date().toISOString()} [supervisor ${process.pid}] ${message}\n`;
+  if (LOG_FILE === undefined) {
+    process.stdout.write(line);
+    return;
+  }
+  try {
+    appendFileSync(LOG_FILE, line);
+  } catch {
+    process.stdout.write(line);
+  }
 }
 
 function startServer(): ChildProcess {
   const env = { ...process.env };
   delete env.KC_E2E_CONTROL_PORT;
+  delete env.KC_E2E_SUPERVISOR_LOG;
   const started = spawn(process.execPath, [TSX_CLI, "src/server.ts"], {
     cwd: SERVER_DIR,
     env,
@@ -68,7 +98,16 @@ function startServer(): ChildProcess {
 /** Kills the process and everything it started (tsx runs the server in a child process). */
 function killTree(pid: number): void {
   if (process.platform === "win32") {
-    spawnSync("taskkill", ["/pid", String(pid), "/T", "/F"], { windowsHide: true });
+    const result = spawnSync("taskkill", ["/pid", String(pid), "/T", "/F"], {
+      windowsHide: true,
+      timeout: KILL_TIMEOUT_MS,
+    });
+    // 128: the process is already gone.
+    if (result.error !== undefined || (result.status !== 0 && result.status !== 128)) {
+      log(
+        `taskkill of pid ${pid}: status ${result.status}, ${result.error?.message ?? "no error"}`,
+      );
+    }
   } else {
     try {
       process.kill(-pid, "SIGKILL");
@@ -106,7 +145,7 @@ async function withTimeout<T>(work: Promise<T>, ms: number, what: string): Promi
 /** True while something accepts connections on the game port. */
 function portTaken(): Promise<boolean> {
   return new Promise((resolve) => {
-    const socket = connect({ host: "localhost", port: GAME_PORT });
+    const socket = connect({ host: "127.0.0.1", port: GAME_PORT });
     socket.once("connect", () => {
       socket.destroy();
       resolve(true);
@@ -117,7 +156,7 @@ function portTaken(): Promise<boolean> {
 
 async function healthy(): Promise<boolean> {
   try {
-    const response = await fetch(`http://localhost:${GAME_PORT}/api/health`, {
+    const response = await fetch(`http://127.0.0.1:${GAME_PORT}/api/health`, {
       signal: AbortSignal.timeout(2_000),
     });
     return response.ok;
@@ -154,7 +193,7 @@ async function waitUntilHealthy(proc: ChildProcess): Promise<void> {
   throw new Error(`the new game server did not answer /api/health within ${START_TIMEOUT_MS} ms`);
 }
 
-async function restart(): Promise<{ oldPid: number | null; newPid: number; oldExit: Exit | null }> {
+async function restart(): Promise<Restarted> {
   // `child` stays the old server until it is gone, so a failed stop can be retried.
   const old = child;
   const oldExit = old === null ? null : await stopServer(old);
@@ -173,25 +212,40 @@ function reply(res: ServerResponse, status: number, body: unknown): void {
   res.end(JSON.stringify(body));
 }
 
+/** Only this machine's own tools: the expected Host, and no Origin (which every browser sends). */
+function fromTool(req: IncomingMessage): boolean {
+  return req.headers.origin === undefined && CONTROL_HOSTS.has(req.headers.host ?? "");
+}
+
 const control = createServer((req, res) => {
   void (async () => {
+    if (!fromTool(req)) {
+      reply(res, 403, { error: "forbidden" });
+      return;
+    }
     if (req.method === "GET" && req.url === "/status") {
-      reply(res, 200, { pid: child?.pid ?? null, healthy: child !== null && (await healthy()) });
+      reply(res, 200, {
+        pid: child?.pid ?? null,
+        healthy: child !== null && (await healthy()),
+        restarting: running !== null,
+      });
       return;
     }
     if (req.method === "POST" && req.url === "/restart") {
-      if (restarting) {
-        reply(res, 409, { error: "a restart is already running" });
-        return;
+      if (running === null) {
+        running = restart()
+          .catch((error: unknown) => {
+            log(`restart failed: ${error instanceof Error ? error.message : String(error)}`);
+            throw error;
+          })
+          .finally(() => {
+            running = null;
+          });
       }
-      restarting = true;
       try {
-        reply(res, 200, await restart());
+        reply(res, 200, await running);
       } catch (error) {
-        log(`restart failed: ${error instanceof Error ? error.message : String(error)}`);
         reply(res, 500, { error: error instanceof Error ? error.message : String(error) });
-      } finally {
-        restarting = false;
       }
       return;
     }
@@ -217,6 +271,6 @@ control.once("error", (error) => {
   process.exit(1);
 });
 control.listen(CONTROL_PORT, "127.0.0.1", () => {
-  log(`control API on http://127.0.0.1:${CONTROL_PORT}`);
+  log(`control API on http://127.0.0.1:${CONTROL_PORT}, game server port ${GAME_PORT}`);
   child = startServer();
 });

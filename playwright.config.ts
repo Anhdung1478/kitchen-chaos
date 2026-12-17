@@ -1,3 +1,4 @@
+import { resolve } from "node:path";
 import { defineConfig, devices } from "@playwright/test";
 import {
   E2E_BASE_URL,
@@ -60,8 +61,10 @@ export default defineConfig({
         // (5 registrations an hour) apply per simulated player instead of to the whole run.
         TRUST_PROXY: "1",
         KC_TEST_MATCH_SECONDS: String(E2E_MATCH_SECONDS),
-        // Read by the supervisor only (it does not pass it on to the game server).
+        // Read by the supervisor only (it does not pass them on to the game server). Its events go
+        // to a file next to the test results (the output folder itself is emptied at the start).
         KC_E2E_CONTROL_PORT: String(E2E_CONTROL_PORT),
+        KC_E2E_SUPERVISOR_LOG: resolve("test-results/e2e-supervisor.log"),
       },
     },
     {
