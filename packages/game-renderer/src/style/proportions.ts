@@ -2,17 +2,21 @@ import type { ModelFamily } from "../keys.js";
 import type { ModelAnchors } from "../meta";
 import { createPrng } from "../prng.js";
 
+const COUNTER_TOP = 0.62;
+
 export const DIMENSIONS = {
   /** Top surface of every counter-type station; items sit here. */
-  counterTop: 0.62,
+  counterTop: COUNTER_TOP,
   stationFootprint: 0.96,
   wallHeight: { back: 1.3, side: 0.9, front: 0.28 },
   /** Without hat. */
   chefHeight: 1.08,
-  /** Bottom of a carried item above the floor. */
-  carryHeight: 0.55,
+  /** How far a carried item's lowest point is held above a counter top, so it clears the counter the chef stands against. */
+  carryClearance: 0.02,
+  /** Bottom of a carried item above the floor: the counter top plus the clearance. */
+  carryHeight: COUNTER_TOP + 0.02,
   /** Scale the chef rig applies to a carried item (not to the carry bone, so effects attached there keep their size). */
-  carryScale: 0.9,
+  carryScale: 0.85,
   /** Scale of an ingredient in the hands, absolute (1 is its size on a counter): small things need more than a container. */
   carryScaleIngredient: 1.2,
   stationTop: 0.07,

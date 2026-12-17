@@ -2,6 +2,7 @@ import { Color, Euler, Matrix4, SRGBColorSpace, Vector3, type BufferGeometry } f
 import { bakeParts, type PartSpec } from "../geometry";
 import type { ChefId } from "../keys";
 import { CHEF_STYLES, PALETTE } from "../style/palette";
+import { DIMENSIONS } from "../style/proportions";
 import type { ColorValue, Vec3 } from "../types";
 
 /**
@@ -22,7 +23,7 @@ export const CHEF_JOINTS = {
   /** Distance from the shoulder to the centre of the hand, along the arm. */
   armLength: 0.22,
   /** Where a carried item's bottom centre sits (the rig scales the item by DIMENSIONS.carryScale, not this bone). */
-  carry: [0, 0.55, 0.56],
+  carry: [0, DIMENSIONS.carryHeight, 0.54],
   /** Height of the eye line: the eyes mesh scales about it when blinking. */
   eyes: 0.88,
 } as const;

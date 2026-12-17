@@ -1,4 +1,4 @@
-import { Group, Mesh, Object3D, Vector3, type BufferGeometry, type Material } from "three";
+import { Box3, Group, Mesh, Object3D, Vector3, type BufferGeometry, type Material } from "three";
 import { afterEach, describe, expect, it } from "vitest";
 import { CHEF_IDS } from "../keys";
 import { createRendererKit, type RendererKit } from "../kit";
@@ -186,12 +186,12 @@ describe("createChef: locomotion", () => {
     expect(Math.abs(body.scale.y - 1)).toBeLessThanOrEqual(0.02);
   });
 
-  it("holds the carry pose while running: both shoulders within 10° of -75° after 0.3 s", () => {
+  it("holds the carry pose while running: both shoulders within 10° of -100° after 0.3 s", () => {
     const rig = createChef(kit(), "blueberry");
     drive(rig, 1, input({ speed: 4.2 }));
     drive(rig, 0.3, input({ speed: 4.2, carrying: true }));
-    expect(Math.abs(deg(bone(rig, "armL").rotation.x) + 90)).toBeLessThanOrEqual(10);
-    expect(Math.abs(deg(bone(rig, "armR").rotation.x) + 90)).toBeLessThanOrEqual(10);
+    expect(Math.abs(deg(bone(rig, "armL").rotation.x) + 100)).toBeLessThanOrEqual(10);
+    expect(Math.abs(deg(bone(rig, "armR").rotation.x) + 100)).toBeLessThanOrEqual(10);
   });
 });
 
@@ -360,6 +360,19 @@ describe("createChef: facing, items, rings, lifecycle", () => {
     rig.attach(pot);
     expect(pot.scale.toArray()).toEqual(Array(3).fill(DIMENSIONS.carryScale));
     expect(DIMENSIONS.carryScaleIngredient).toBeLessThan(DIMENSIONS.carryScale * 1.5);
+  });
+
+  it("holds a plate, a pot and an ingredient with their lowest point at or above the counter top", async () => {
+    const k = kit();
+    for (const key of ["container:plate", "cookware:pot", "ingredient:carrot:raw"] as const) {
+      const rig = createChef(k, "tomato");
+      const item = await k.registry.create(key);
+      rig.attach(item);
+      drive(rig, 0.6, input({ carrying: true }));
+      rig.root.updateMatrixWorld(true);
+      const box = new Box3().setFromObject(item, true);
+      expect(box.min.y, key).toBeGreaterThanOrEqual(DIMENSIONS.counterTop);
+    }
   });
 
   it("seats a small item back against the hands, and leaves the largest at the anchor", async () => {

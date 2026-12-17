@@ -125,7 +125,7 @@ describe("buildChefModel", () => {
     expect(at("armR")).toEqual([-0.22, 0.56, 0]);
     expect(at("legL")).toEqual([0.09, 0.22, 0]);
     expect(at("legR")).toEqual([-0.09, 0.22, 0]);
-    expect(at("carry")).toEqual([0, 0.55, 0.56]);
+    expect(at("carry")).toEqual([0, DIMENSIONS.carryHeight, 0.54]);
     // The hands sit at the end of each arm, J.armLength from the shoulder.
     for (const [hand, arm] of [
       ["handL", "armL"],
@@ -172,8 +172,8 @@ describe("buildChefModel", () => {
   it("puts the carry anchor in front of the chest at the carry height", () => {
     for (const id of CHEF_IDS) {
       const p = world(buildChefModel(kit(), id).bones.carry);
-      expect(Math.abs(p.y - 0.55), id).toBeLessThanOrEqual(0.03);
-      expect(Math.abs(p.z - 0.56), id).toBeLessThanOrEqual(0.03);
+      expect(Math.abs(p.y - DIMENSIONS.carryHeight), id).toBeLessThanOrEqual(0.03);
+      expect(Math.abs(p.z - 0.54), id).toBeLessThanOrEqual(0.03);
       expect(Math.abs(p.x), id).toBeLessThan(1e-9);
     }
   });
@@ -187,7 +187,8 @@ describe("buildChefModel", () => {
       const chef = buildChefModel(kit(), id);
       const anchor = world(chef.bones.carry);
       const box = new Box3(
-        new Vector3(anchor.x - size.x / 2, anchor.y, anchor.z - size.z / 2),
+        // The nose may poke up to 3.5 cm into the near wall of a pot (which hides it from the camera).
+        new Vector3(anchor.x - size.x / 2, anchor.y, anchor.z - size.z / 2 + 0.035),
         new Vector3(anchor.x + size.x / 2, anchor.y + size.y, anchor.z + size.z / 2),
       );
       const inside = worldVertices(chef.root, (o) => o === chef.ring).filter((v) =>

@@ -39,6 +39,7 @@ async function build(ctx: GalleryContext): Promise<Box3> {
   scene.add(content);
   const keys = params.onCounter ? null : params.keys;
   if (params.onCounter) return buildFire(ctx, content);
+  if (params.family === "chef") return buildCounterCarry(ctx, content);
   const columns = keys === null ? CARRIED.length : keys.length;
   const rows = keys === null ? FACINGS.length : 1;
   const floor = new Mesh(
@@ -143,6 +144,61 @@ async function buildFire(ctx: GalleryContext, content: Group): Promise<Box3> {
   return bounds;
 }
 
+/** `family=chef`: a chef pressed against a counter (its centre 0.28 from the face) in each of the four facings, carrying. */
+async function buildCounterCarry(ctx: GalleryContext, content: Group): Promise<Box3> {
+  const { kit, params } = ctx;
+  const theme = THEMES[params.theme];
+  const row = 2.3;
+  const floor = new Mesh(
+    new PlaneGeometry(CARRIED.length * 1.9 + 1.5, FACINGS.length * row + 1),
+    new MeshStandardMaterial({ color: theme.floorA, roughness: 1 }),
+  );
+  floor.rotation.x = -Math.PI / 2;
+  floor.receiveShadow = true;
+  content.add(floor);
+  const box = new BoxGeometry(0.96, DIMENSIONS.counterTop, 0.96);
+  box.translate(0, DIMENSIONS.counterTop / 2, 0);
+  const top = new MeshStandardMaterial({ color: theme.counterTop, roughness: 0.8 });
+  for (const [r, facing] of FACINGS.entries()) {
+    const z = (r - (FACINGS.length - 1) / 2) * row;
+    ctx.addLabel(facing.label, new Vector3(-CARRIED.length * 0.95 - 0.4, 0, z));
+    for (const [c, key] of CARRIED.entries()) {
+      const x = (c - (CARRIED.length - 1) / 2) * 1.9;
+      const counter = new Mesh(box, top);
+      const dx = Math.sin(facing.yaw);
+      const dz = Math.cos(facing.yaw);
+      counter.position.set(x + dx * 0.76, 0, z + dz * 0.76);
+      counter.castShadow = true;
+      counter.receiveShadow = true;
+      content.add(counter);
+      const chef = createChef(kit, "tomato", { slot: c as 0 | 1 | 2 });
+      chef.root.position.set(x, 0, z);
+      chef.setFacing(facing.yaw, true);
+      chef.attach(await kit.registry.create(key));
+      for (let i = 0; i < 90; i += 1)
+        chef.update(1 / 60, {
+          speed: 0,
+          dashing: false,
+          activity: "none",
+          carrying: true,
+          connected: true,
+        });
+      content.add(chef.root);
+    }
+  }
+  kit.own({
+    update() {},
+    dispose() {
+      box.dispose();
+      top.dispose();
+    },
+  });
+  ctx.scene.updateMatrixWorld(true);
+  const bounds = new Box3().setFromObject(floor);
+  bounds.max.y = 1.6;
+  return bounds;
+}
+
 const p = (
   name: string,
   params: Parameters<typeof preset>[2],
@@ -171,6 +227,7 @@ export const view: GalleryView = {
     p("look-a-fire", { ...GAME, onCounter: true }),
     p("look-a-fire-night", { ...GAME, onCounter: true, theme: "night-market" }),
     p("look-a-fire-close", { px: 150, onCounter: true }),
+    p("look-a-carry-counter", { family: "chef", px: 120 }, { width: 900, height: 1300 }),
     p("look-a-carry", GAME),
     p("look-a-carry-night", { ...GAME, theme: "night-market" }),
     p("look-a-carry-close", { px: 130 }, { width: 900, height: 1200 }),

@@ -48,7 +48,7 @@ export interface ChefRig {
   readonly chefId: ChefId;
   /** Origin between the feet; the caller sets root.position; the rig owns the yaw. */
   readonly root: Group;
-  /** A carried item's bottom centre sits here (y 0.55, 0.56 in front of the chef). Never scaled by the rig. */
+  /** A carried item's bottom centre sits here (counter top + clearance, 0.54 in front of the chef). Never scaled by the rig. */
   readonly carryAnchor: Object3D;
   readonly locomotion: ChefLocomotion;
   readonly activity: ChefActivity;
@@ -107,7 +107,7 @@ const TOOL_FOR: Readonly<Record<ChefActivity, ChefTool | null>> = {
 /** A work tool shows once the right arm and wrist are within this of the work pose: never from a lowered arm. */
 const TOOL_SHOW_WITHIN = 15 * DEG;
 /** How far in front of the chef the carry pose's hands are (floor space z): a carried item's near side sits there. */
-export const CARRY_HANDS_Z = 0.26;
+export const CARRY_HANDS_Z = 0.256;
 
 const CHANNEL_COUNT = POSE_CHANNELS.length;
 const channel = (i: number): PoseChannel => POSE_CHANNELS[i] as PoseChannel;

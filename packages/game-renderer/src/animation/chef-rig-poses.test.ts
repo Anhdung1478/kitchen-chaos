@@ -411,6 +411,6 @@ describe("chef poses, checked in world space", () => {
         );
       }
     }
-    expect(POSES.carry.arm).toBe(-90);
+    expect(POSES.carry.arm).toBe(-100);
   });
 });
