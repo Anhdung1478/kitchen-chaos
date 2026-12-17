@@ -4,15 +4,16 @@
 import type { GameEvent, Snapshot } from "@kc/shared";
 import { describe, expect, it } from "vitest";
 import { applyEnvSnaps } from "../environment";
-import { checkInvariants, getItem, heldItem } from "../items";
+import { checkInvariants, getItem, heldItem, loseToWater, stationItem } from "../items";
 import { loadLevel } from "../level";
 import { isSolid, TICK_DT } from "../physics";
+import { igniteStation } from "../processing";
 import { buildSnapshot, commitSnapshot } from "../snapshot";
 import { useFixtureContent } from "../testing/content";
 import { rngDraws, stateDigest } from "../testing/digest";
 import { createDriver, type Driver } from "../testing/driver";
 import { LEVEL_KITCHEN, LEVEL_WATER } from "../testing/fixtures";
-import { give, ingredientInit, putIn } from "../testing/items";
+import { give, ingredientInit, putIn, putOn } from "../testing/items";
 import { newMatch, placeChef } from "../testing/match";
 import { getPlayer, removePlayer } from "./players";
 import { buildResult } from "./result";
@@ -183,6 +184,40 @@ describe("throwing by input", () => {
     expect(getItem(d.state, rice.id).progressTicks).toBe(1);
   });
 
+  it("Q and Space in one input: the throw empties the hands before resolvePrep, so the chop starts", () => {
+    const d = createDriver(newMatch({ level: LEVEL_KITCHEN }));
+    d.until((s) => s.phase === "playing", 200);
+    const carrot = putOn(d.state, 9, ingredientInit("carrot")); // board 9 (1, 3)
+    d.walkToStation(0, 9);
+    const pork = give(d.state, 0, ingredientInit("pork"));
+    d.step({ 0: { throw: true, prep: true } });
+    expect(d.events).toContainEqual({ e: "throw", slot: 0, itemId: pork.id });
+    expect(getPlayer(d.state, 0)?.activity.chopping).toBe(true);
+    expect(getItem(d.state, carrot.id).progressTicks).toBe(1);
+  });
+
+  it("the catch is tested after the chef push (§3.15 step 6 before step 7)", () => {
+    // Slot 1 stands 0.6 above the flight line, out of catchRadius; slot 2, almost on top of it,
+    // pushes it 0.1725 down towards the line in step 6 of the tick in which the item reaches
+    // x = 4.3. With the push first, slot 1 catches in that tick; with the flights first it is
+    // still out of reach then and catches one tick later.
+    const d = createDriver(newMatch({ level: LEVEL_KITCHEN, slots: [0, 1, 2] }));
+    d.until((s) => s.phase === "playing", 200);
+    placeChef(d.state, 0, 1.5, 6.5, 0);
+    placeChef(d.state, 1, 1.5, 3.5, 0); // out of the way until the decisive tick
+    placeChef(d.state, 2, 1.5, 4.5, 0);
+    const pork = give(d.state, 0, ingredientInit("pork"));
+    d.throwItem(0); // flight step 1 in this tick
+    d.idle(19); // 20 steps: x = 1.5 + 20 × 8/60 ≈ 4.167, still flying
+    expect(getItem(d.state, pork.id).loc.kind).toBe("flying");
+    placeChef(d.state, 1, 4.5, 5.9, 112);
+    placeChef(d.state, 2, 4.5, 5.89, 0);
+    d.step({}); // step 21: x = 4.3
+    expect(d.events.filter((e) => e.e === "catch")).toEqual([
+      { e: "catch", slot: 1, itemId: pork.id },
+    ]);
+  });
+
   it("Q with something that cannot fly is rejected (not_throwable) and changes nothing", () => {
     const d = createDriver(newMatch({ level: LEVEL_KITCHEN }));
     d.until((s) => s.phase === "playing", 200);
@@ -238,6 +273,28 @@ describe("fire spread by the tick (LEVEL_KITCHEN)", () => {
     // Orders draw from the rng, and so does the spread: exactly one draw.
     expect(rngDraws(d.state)).toBe(ofKind(d, "orderNew").length + 1);
     expect(ofKind(d, "orderNew").length).toBeGreaterThan(1);
+  });
+
+  it("a spread onto an empty cookware home in the tick its respawn is due makes it wait (step 9 before step 10)", () => {
+    // Stoves 16 (8,4) and 18 (8,5) are lit by hand after tick T; 18 has no flammable neighbour that
+    // is not burning, so 16's only candidate is 12 (8,3), the pot's home, and both spread at T + 600.
+    // The pot fell into the water at T + 420, so its respawn is due at T + 600 too. Fire first:
+    // 12 burns when the respawn runs and the pot waits (O-16). Respawns first, the pot would come
+    // back onto 12 and then burn there.
+    const d = createDriver(newMatch({ level: LEVEL_KITCHEN }));
+    const T = 300;
+    d.until((s) => s.tick === T, T + 1);
+    igniteStation(d.state, PAN_STOVE, []);
+    igniteStation(d.state, 18, []);
+    d.until((s) => s.tick === T + 420, 500);
+    loseToWater(d.state, 1); // the pot, home 12
+    expect(d.state.pendingRespawns).toEqual([
+      { def: "pot", homeStationId: 12, atTick: T + 600, dirty: null },
+    ]);
+    d.until((s) => s.tick === T + 600, 200);
+    expect(d.state.level.stations[11]?.fire).not.toBeNull();
+    expect(stationItem(d.state, 12)).toBeNull();
+    expect(d.state.pendingRespawns).toHaveLength(1);
   });
 
   it("the spread replays exactly: a second run with seed 4 gives an equal digest", () => {

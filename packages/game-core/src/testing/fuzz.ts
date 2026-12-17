@@ -45,8 +45,10 @@ export interface FuzzTotals {
   fireSpreads: number;
   fireOuts: number;
   /**
-   * Items that loseToWater took: a flight ending over water or a retracted plank, a floor item on a
-   * retracting plank, or (O-21, any level) a landing or drop with no free floor tile left at all.
+   * Flying items and floor items on a dynamic tile that loseToWater took: a flight ending over water
+   * or a retracted plank, a floor item on a retracting plank, or (O-21, any level) a flight landing
+   * with no free floor tile left at all. A held item dropped with no free floor tile left (a
+   * disconnect drop, O-21) is lost too, but is not counted here.
    */
   lostToWater: number;
   /** Pending respawns that were scheduled, and those that came back. */

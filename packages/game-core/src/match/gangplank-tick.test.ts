@@ -74,6 +74,20 @@ describe("the gangplank pushing chefs off", () => {
   });
 });
 
+describe("the environment runs before the players (§3.15 step 4 before step 5)", () => {
+  it("a chef walking right at full speed from x = 3.99 in the retract tick stops at 4 − chefRadius", () => {
+    // Environment first: the plank is solid when the chef's input runs, so tile collision holds it
+    // at 4 − r. Players first, the step would carry its centre onto the plank (x ≈ 4.06), and the
+    // retract would then relocate it to (3.5, 2.5).
+    const d = at(RETRACT_AT - 1);
+    placeChef(d.state, 0, 3.99, 2.5, 0);
+    bodyOf(d.state, 0).vx = tuning().walkSpeed;
+    d.step({ 0: { mx: 1, my: 0 } });
+    expect(d.state.tick).toBe(RETRACT_AT);
+    expect(bodyOf(d.state, 0).x).toBeCloseTo(4 - tuning().chefRadius, 12);
+  });
+});
+
 describe("a retracted plank", () => {
   it("cannot be walked onto: pushing right from (3.5, 2.5) stops at 4 − chefRadius, until it extends", () => {
     const d = at(RETRACT_AT);

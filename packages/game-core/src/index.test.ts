@@ -3,7 +3,42 @@ import type { CookingMethod, IngredientState } from "@kc/shared";
 import { describe, expect, it } from "vitest";
 import * as api from "./index";
 import { createMatch, createRng, stepMovement, tickMatch } from "./index";
-import type { Item } from "./items";
+import type {
+  ChefBody,
+  CollisionWorld,
+  Component,
+  DirtyCounts,
+  Dish,
+  EnvMechanic,
+  EnvRuntime,
+  FireState,
+  InitialEquipment,
+  InputQueueState,
+  InteractRule,
+  InteractView,
+  Item,
+  ItemLocation,
+  ItemView,
+  LevelRuntime,
+  MatchPhase,
+  MatchPlayerInit,
+  MatchState,
+  MoveInput,
+  Order,
+  PlayerState,
+  PrepKind,
+  Prompt,
+  RejectReason,
+  Rng,
+  ScoreState,
+  Slot,
+  SnapViewInput,
+  StationInstance,
+  StationView,
+  Target,
+  TargetCandidates,
+  TilePos,
+} from "./index";
 
 // The full §3.14 run-time list: 41 names, all exported since the environment line (Milestone 5).
 const ALL = [
@@ -103,6 +138,44 @@ export type SharedTypeChecks = [
   Check<Mutual<NonNullable<Item["state"]>, IngredientState>>,
   Check<Mutual<NonNullable<Item["method"]>, CookingMethod>>,
 ];
+// ---- compile-time: every type name of contracts §3.14 is exported from the index -------------
+export type PublicTypes = [
+  Rng,
+  LevelRuntime,
+  StationInstance,
+  FireState,
+  TilePos,
+  InitialEquipment,
+  ChefBody,
+  MoveInput,
+  CollisionWorld,
+  Item,
+  ItemLocation,
+  DirtyCounts,
+  Component,
+  Dish,
+  Target,
+  TargetCandidates,
+  ItemView,
+  StationView,
+  InteractView,
+  InteractRule,
+  RejectReason,
+  PrepKind,
+  SnapViewInput,
+  Prompt,
+  Order,
+  ScoreState,
+  EnvMechanic,
+  EnvRuntime,
+  MatchState,
+  MatchPhase,
+  MatchPlayerInit,
+  PlayerState,
+  Slot,
+  InputQueueState,
+];
+
 // The check is not vacuous: a one-sided match fails it.
 // @ts-expect-error "raw" is assignable to IngredientState but not the other way round
 export type NotMutual = Check<Mutual<"raw", IngredientState>>;

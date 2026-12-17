@@ -103,7 +103,7 @@ describe("what the random runs reach", () => {
     expect(water.crossings, JSON.stringify(water)).toBeGreaterThan(0);
     expect(kitchen.throws, JSON.stringify(kitchen)).toBeGreaterThan(0);
     expect(kitchen.crossings).toBe(0); // no dynamic tile
-  });
+  }, 60_000); // run alone it computes all 36 runs (~8 s)
 });
 
 describe("throwers and catchers on LEVEL_WATER", () => {
