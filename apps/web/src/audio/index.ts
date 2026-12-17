@@ -13,3 +13,4 @@ export type {
   SoundCue,
   Volumes,
 } from "./types";
+export { mountSoundBoard, buildSoundBoardModel, type SoundBoardEntry } from "./sound-board";
