@@ -20,18 +20,23 @@ export const PAN_ANCHORS = {
 
 export const PAN_LIQUID: LiquidShape = { radius: 0.25, height: 0.006, y: PAN_ANCHORS.liquidY };
 
-/** Dark steel, a slightly lighter inside so a pan reads as a dish, and a wooden handle. */
+/**
+ * Dark steel outside, a light steel rim, a mid-steel inside (lighter towards the middle) so the pan reads as metal and
+ * burnt food stays the darkest thing in it, and a wooden handle.
+ */
 export function panGeometry(kit: RendererKit): BufferGeometry {
   return kit.geometries.get("cookware:pan", () => {
-    const inside = lighten(PALETTE.ink, 0.1);
+    const inside = PALETTE.panSteel;
     const body = paintedLathe(
       [
         { r: 0.2, y: 0, color: PALETTE.steelDark },
         { r: 0.27, y: 0.015, color: PALETTE.steelDark },
-        { r: 0.3, y: 0.07, color: PALETTE.steelDark },
-        { r: 0.285, y: 0.075, color: inside },
+        { r: 0.298, y: 0.066, color: PALETTE.steelDark },
+        { r: 0.3, y: 0.07, color: PALETTE.steel },
+        { r: 0.285, y: 0.075, color: PALETTE.steel },
+        { r: 0.281, y: 0.07, color: inside },
         { r: 0.25, y: 0.02, color: inside },
-        { r: 0, y: 0.02, color: inside },
+        { r: 0, y: 0.02, color: lighten(inside, 0.15) },
       ],
       24,
     );

@@ -161,7 +161,7 @@ describe("pantry family", () => {
       ["rice", "raw", 0.37, 0.4, 0.37],
       ["rice", "cooked", 0.32, 0.108, 0.32],
       ["rice-noodles", "raw", 0.43, 0.093, 0.103],
-      ["rice-noodles", "cooked", 0.26, 0.144, 0.265],
+      ["rice-noodles", "cooked", 0.29, 0.17, 0.29],
       ["wheat-noodles", "raw", 0.325, 0.104, 0.26],
       ["wheat-noodles", "cooked", 0.33, 0.13, 0.36],
       ["rice-paper", "raw", 0.48, 0.05, 0.465],

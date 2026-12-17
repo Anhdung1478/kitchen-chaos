@@ -6,6 +6,8 @@ export const PALETTE = {
   cream: 0xf3e6c8,
   steel: 0xc9ced6,
   steelDark: 0x3a3f47,
+  /** The inside of the pan: a mid steel, so burnt food (near black) reads in it and the pan does not. */
+  panSteel: 0x7a828d,
   wood: 0xb7773f,
   woodDark: 0x8b5a2b,
   red: 0xe53935,
@@ -19,6 +21,9 @@ export const PALETTE = {
   water: 0x8fd3e8,
   grime: 0xb59a72,
   crumbs: 0x8c6e4a,
+  /** Leftover smears on a dirty plate or bowl: a muted brown-green and a darker spot. */
+  smear: 0x9a8f5c,
+  smearDark: 0x6e6540,
   warning: 0xff4b3e,
   flame: 0xff8a2a,
 } as const;
@@ -146,20 +151,20 @@ export interface ThemePalette {
 
 export const THEMES: Record<LevelId, ThemePalette> = {
   "starter-kitchen": {
-    floorA: 0xefd9b0,
-    floorB: 0xe5c999,
+    floorA: 0xf2dfba,
+    floorB: 0xe9d1a6,
     floorSide: 0xcfae7c,
-    ground: 0xd9b98a,
+    ground: 0x9cb276,
     wallBody: 0xf2c9a0,
-    wallTrim: 0xb7773f,
-    counterBody: 0xb7773f,
-    counterTop: 0xc98f5a,
-    counterPanel: 0x9c6434,
+    wallTrim: 0x8a4c3a,
+    counterBody: 0xa0643a,
+    counterTop: 0xb89c7e,
+    counterPanel: 0x7f4b28,
     stoveBody: 0xd7dde4,
     crateWood: 0xb7773f,
     accentA: 0xe8423b,
     accentB: 0x3e6fd8,
-    background: 0xf3d9b1,
+    background: 0x8a9f68,
   },
   "night-market": {
     floorA: 0x2c3350,
@@ -197,9 +202,9 @@ export const THEMES: Record<LevelId, ThemePalette> = {
     floorA: 0xd9dde3,
     floorB: 0xcfd4da,
     floorSide: 0xaab2bc,
-    ground: 0xc9ced6,
+    ground: 0xa3abb5,
     wallBody: 0xe9ecef,
-    wallTrim: 0x8d97a5,
+    wallTrim: 0x4a5260,
     counterBody: 0xbfc6ce,
     counterTop: 0x8d97a5,
     counterPanel: 0xa7b0ba,
@@ -207,7 +212,7 @@ export const THEMES: Record<LevelId, ThemePalette> = {
     crateWood: 0xb7773f,
     accentA: 0xe53935,
     accentB: 0x4fb3ff,
-    background: 0xdfe3e8,
+    background: 0x959ea9,
   },
 };
 

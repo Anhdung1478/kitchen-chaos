@@ -3,7 +3,7 @@ import { bakeParts, createPrng, linearRgb, recolor, type PartSpec } from "../geo
 import type { ContainerId } from "../keys.js";
 import type { RendererKit } from "../kit.js";
 import type { ModelContext } from "../registry.js";
-import { CHEF_STYLES, FOOD, PALETTE, THEMES } from "../style/palette.js";
+import { CHEF_STYLES, PALETTE, THEMES } from "../style/palette.js";
 import type { Vec3 } from "../types.js";
 import { combine, lighten, modelMesh, paintedLathe } from "./common.js";
 
@@ -109,6 +109,8 @@ function plateClean(): BufferGeometry {
 
 function bowlClean(): BufferGeometry {
   const blue = CHEF_STYLES.blueberry.uniform;
+  // The lip is the plate's rim colour, so bowls and plates read as one set.
+  const rim = lighten(THEMES["starter-kitchen"].accentA, 0.25);
   const inside = lighten(PALETTE.cream, 0.5);
   const w = PALETTE.white;
   // The outside wall climbs from (0.25, 0.12) to (0.27, 0.18); the band is y 0.13 to 0.16 on it.
@@ -121,8 +123,10 @@ function bowlClean(): BufferGeometry {
       { r: 0.25, y: 0.12, color: w },
       { r: wall(0.13), y: 0.13, color: blue },
       { r: wall(0.16), y: 0.16, color: blue },
-      { r: 0.27, y: 0.18, color: w },
-      { r: 0.255, y: 0.18, color: inside },
+      { r: wall(0.168), y: 0.168, color: w },
+      { r: 0.27, y: 0.18, color: rim },
+      { r: 0.255, y: 0.18, color: rim },
+      { r: 0.2535, y: 0.175, color: inside },
       { r: 0.235, y: 0.12, color: inside },
       { r: 0.13, y: 0.035, color: inside },
       { r: 0, y: 0.035, color: inside },
@@ -151,97 +155,42 @@ function plateRim(): BufferGeometry {
   );
 }
 
-/** The top 0.06 of a bowl wall, the only part of a nested bowl that shows: the blue band and the lip. */
+/** The top 0.06 of a bowl wall, the only part of a nested bowl that shows: the blue band and the rim-coloured lip. */
 function bowlRim(): BufferGeometry {
   const blue = CHEF_STYLES.blueberry.uniform;
+  const rim = lighten(THEMES["starter-kitchen"].accentA, 0.25);
   return paintedLathe(
     [
       { r: 0.2533, y: 0.13, color: blue },
       { r: 0.2633, y: 0.16, color: blue },
-      { r: 0.27, y: 0.18, color: PALETTE.white },
+      { r: 0.27, y: 0.18, color: rim },
     ],
     RIM_SEGMENTS,
   );
 }
 
-/** Smooth 3-D value noise on a small lattice filled from one seeded generator. */
-function createNoise(seed: number): (x: number, y: number, z: number) => number {
-  const size = 8;
-  const next = createPrng(seed);
-  const lattice = Array.from({ length: size ** 3 }, () => next());
-  const at = (i: number, j: number, k: number): number =>
-    lattice[
-      (((i % size) + size) % size) * size * size +
-        (((j % size) + size) % size) * size +
-        (((k % size) + size) % size)
-    ] ?? 0;
-  const smooth = (t: number): number => t * t * (3 - 2 * t);
-  return (x, y, z) => {
-    const [i, j, k] = [Math.floor(x), Math.floor(y), Math.floor(z)];
-    const [u, v, w] = [smooth(x - i), smooth(y - j), smooth(z - k)];
-    const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
-    return lerp(
-      lerp(lerp(at(i, j, k), at(i + 1, j, k), u), lerp(at(i, j + 1, k), at(i + 1, j + 1, k), u), v),
-      lerp(
-        lerp(at(i, j, k + 1), at(i + 1, j, k + 1), u),
-        lerp(at(i, j + 1, k + 1), at(i + 1, j + 1, k + 1), u),
-        v,
-      ),
-      w,
-    );
-  };
-}
+/** How far every vertex of a dirty piece moves towards grime: a flat, even dinginess, no noise patterns. */
+const DIRTY_TINT = 0.3;
 
-const NOISE_SCALE = 9;
-const GRIME_SHARE = 0.35;
-const GRIME_MIX = 0.7;
-const CRUMB_START = 0.85;
-const CRUMB_MIX = 0.6;
+/** The leftovers on the inside floor, as fractions of the floor radius: [angle, distance, length, width, dark]. */
+const SMEARS = [
+  [0.4, 0.35, 0.42, 0.24, false],
+  [2.6, 0.5, 0.3, 0.17, false],
+  [4.4, 0.42, 0.2, 0.14, true],
+] as const;
 
 /**
- * The clean lathe with 35% of its surface mixed 70% towards grime and the top of the noise towards crumbs, plus four
- * crumbs and a sauce smear lying on the inside floor. The noise is ranked over the vertices, so "35%" and "above 0.85"
- * mean the share of the surface, not the raw noise value (value noise rarely leaves the middle of its range).
+ * The clean lathe tinted evenly towards grime, plus three flat smears (muted brown-green, one darker) and four crumbs
+ * lying on the inside floor. Simple, deliberate shapes read as "dirty" at game scale; vertex noise across the long lathe
+ * triangles read as warped shading instead.
  */
 function dirtyOf(clean: BufferGeometry, kind: ContainerId, withExtras = true): BufferGeometry {
-  const noise = createNoise(51);
-  const pos = clean.getAttribute("position");
-  const raw = Array.from({ length: pos.count }, (_, i) =>
-    noise(
-      pos.getX(i) * NOISE_SCALE + 4,
-      pos.getY(i) * NOISE_SCALE + 4,
-      pos.getZ(i) * NOISE_SCALE + 4,
-    ),
-  );
-  const sorted = [...raw].sort((a, b) => a - b);
-  const rank = (value: number): number => {
-    let lo = 0;
-    let hi = sorted.length;
-    while (lo < hi) {
-      const mid = (lo + hi) >> 1;
-      if ((sorted[mid] ?? 0) < value) lo = mid + 1;
-      else hi = mid;
-    }
-    return lo / sorted.length;
-  };
   const grime = linearRgb(PALETTE.grime);
-  const crumbs = linearRgb(PALETTE.crumbs);
-  const mixed = (
-    a: readonly number[],
-    b: readonly number[],
-    t: number,
-  ): [number, number, number] => [
-    (a[0] ?? 0) + ((b[0] ?? 0) - (a[0] ?? 0)) * t,
-    (a[1] ?? 0) + ((b[1] ?? 0) - (a[1] ?? 0)) * t,
-    (a[2] ?? 0) + ((b[2] ?? 0) - (a[2] ?? 0)) * t,
-  ];
-  const stained = recolor(clean, (rgb, _p, i) => {
-    const r = rank(raw[i] ?? 0);
-    let out: readonly number[] = rgb;
-    if (r >= 1 - GRIME_SHARE) out = mixed(out, grime, GRIME_MIX);
-    if (r >= CRUMB_START) out = mixed(out, crumbs, CRUMB_MIX);
-    return [out[0] ?? 0, out[1] ?? 0, out[2] ?? 0];
-  });
+  const stained = recolor(clean, (rgb) => [
+    (rgb[0] ?? 0) + ((grime[0] ?? 0) - (rgb[0] ?? 0)) * DIRTY_TINT,
+    (rgb[1] ?? 0) + ((grime[1] ?? 0) - (rgb[1] ?? 0)) * DIRTY_TINT,
+    (rgb[2] ?? 0) + ((grime[2] ?? 0) - (rgb[2] ?? 0)) * DIRTY_TINT,
+  ]);
 
   if (!withExtras) return stained;
   const floor = FLOOR[kind];
@@ -259,17 +208,18 @@ function dirtyOf(clean: BufferGeometry, kind: ContainerId, withExtras = true): B
       ] satisfies Vec3,
     };
   });
-  const extras = bakeParts([
-    ...crumbParts,
-    {
-      shape: { kind: "sphere", radius: 1, widthSegments: 8, heightSegments: 4 },
-      color: FOOD["curry-block"].swirl,
-      position: [floor.radius * 0.3, floor.y, -floor.radius * 0.1],
-      rotation: [0, 0.5, 0],
-      scale: [0.08, 0.01, 0.05],
-    },
-  ]);
-  return combine([stained, extras]);
+  const smearParts = SMEARS.map(([angle, distance, length, width, dark], i): PartSpec => ({
+    shape: { kind: "cylinder", radiusTop: 1, radiusBottom: 1, height: 1, radialSegments: 9 },
+    color: dark ? PALETTE.smearDark : PALETTE.smear,
+    position: [
+      Math.cos(angle) * distance * floor.radius,
+      floor.y + 0.002 + 0.0005 * i,
+      Math.sin(angle) * distance * floor.radius,
+    ],
+    rotation: [0, angle + 1.2, 0],
+    scale: [length * floor.radius, 0.003, width * floor.radius],
+  }));
+  return combine([stained, bakeParts([...smearParts, ...crumbParts])]);
 }
 
 /** The cached plate: id "container:plate" or "container:plate:dirty". Shared with stations and dishes. */

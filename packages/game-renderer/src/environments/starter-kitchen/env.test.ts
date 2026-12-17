@@ -1,8 +1,9 @@
-import { Box3, Mesh, Vector3, type Object3D } from "three";
+import { Box3, Color, Mesh, Vector3, type Object3D } from "three";
 import { afterEach, describe, expect, it } from "vitest";
 import { triangleCount } from "../../geometry";
 import { createRendererKit, type RendererKit } from "../../kit";
 import { getModelMeta } from "../../meta";
+import { THEMES } from "../../style/palette";
 import { BUDGETS } from "../../style/proportions";
 import { measure } from "../../testing/model-assertions";
 import { layoutFromAscii } from "../ascii-layout";
@@ -103,7 +104,10 @@ describe("env:starter-kitchen", () => {
       if (d < 1) centre = color.getX(i);
       if (d > 12) edge = Math.min(edge, color.getX(i));
     }
-    expect(edge / centre).toBeCloseTo(0.8, 2);
+    const theme = THEMES["starter-kitchen"];
+    expect(edge / new Color(theme.ground).r).toBeCloseTo(0.8, 2);
+    // Under the grid the ground is the floor's side colour, so slab gaps read as grout.
+    expect(centre).toBeCloseTo(new Color(theme.floorSide).r, 5);
   });
 
   it("dresses the back wall with jars, a window, a rail and a clock above 1.4", () => {

@@ -48,13 +48,13 @@ export function noodleBundle(): LookBuild {
 }
 
 /**
- * The cooked nest: four thick strands (0.014) piled loosely into a ring with a hole in the middle, standing taller than
+ * The cooked nest: four thick strands (0.017, up from 0.014 so the pale nest reads at game scale) piled loosely into a ring with a hole in the middle, standing taller than
  * a plain mound. The brief's six thin strands at 0.012 were a scribble at game size.
  */
 export const RICE_NEST: NoodleNestOptions = {
   color: C.cooked,
-  radius: 0.105,
-  tube: 0.014,
+  radius: 0.112,
+  tube: 0.017,
   waves: 5,
   seed: 41,
   strands: 4,
