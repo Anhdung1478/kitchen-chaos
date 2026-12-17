@@ -1,5 +1,4 @@
 .page {
-  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -9,15 +8,16 @@
   padding: var(--kc-space-5);
 }
 
+/* In the flow, not pinned over the content: when the window is short or narrow the bar wraps and
+   pushes the content down instead of covering it. The auto margins on the tagline and the grid
+   keep the middle block centred and the bar and Log out at the page's edges when there is room. */
 .top {
-  position: absolute;
-  top: var(--kc-space-4);
-  right: var(--kc-space-4);
-  left: var(--kc-space-4);
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: var(--kc-space-4);
+  gap: var(--kc-space-3) var(--kc-space-4);
+  width: 100%;
 }
 
 .logo {
@@ -32,6 +32,7 @@
 
 .user {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--kc-space-3);
 }
@@ -44,6 +45,7 @@
 }
 
 .tagline {
+  margin-top: auto;
   color: var(--kc-ink-600);
   text-align: center;
 }
@@ -54,10 +56,9 @@
   gap: var(--kc-space-4);
   width: 100%;
   max-width: var(--kc-w-narrow);
+  margin-bottom: auto;
 }
 
 .logout {
-  position: absolute;
-  right: var(--kc-space-4);
-  bottom: var(--kc-space-4);
+  align-self: flex-end;
 }

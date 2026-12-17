@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
 const css = (name: string) => readFileSync(join(import.meta.dirname, name), "utf8");
@@ -53,5 +53,13 @@ describe("global.css", () => {
     expect(css("global.css")).toMatch(
       /h1\[tabindex="-1"\]:focus-visible\s*\{[^}]*box-shadow:\s*none/,
     );
+  });
+});
+
+describe("screen headers do not float over the content", () => {
+  it("keeps the main menu bar, its Log out button and the auth language switch in the flow", () => {
+    const read = (rel: string) => readFileSync(resolve(import.meta.dirname, "..", rel), "utf8");
+    expect(read("screens/menu/MainMenuScreen.module.css")).not.toMatch(/position:\s*absolute/);
+    expect(read("screens/auth/AuthLayout.module.css")).not.toMatch(/position:\s*absolute/);
   });
 });
