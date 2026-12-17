@@ -306,6 +306,7 @@ export const en = {
     noMatches: "No matches yet. Go cook something!",
     updated: "Profile updated!",
     loadFailed: "Couldn't load your profile.",
+    details: "Profile details",
   },
   history: {
     title: "Match history",

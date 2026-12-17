@@ -309,6 +309,7 @@ export const vi: Messages = {
     noMatches: "Chưa có trận nào. Vào bếp thôi!",
     updated: "Đã cập nhật hồ sơ!",
     loadFailed: "Không tải được hồ sơ.",
+    details: "Chi tiết hồ sơ",
   },
   history: {
     title: "Lịch sử trận",

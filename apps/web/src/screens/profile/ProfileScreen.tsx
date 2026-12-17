@@ -5,7 +5,7 @@ import { PATHS } from "../../app/paths";
 import { errorMessage, fieldErrorMessage } from "../../i18n/labels";
 import { formatDate, formatNumber } from "../../i18n/translate";
 import { useT } from "../../i18n/useT";
-import { api } from "../../net/api";
+import { api, type ApiResult } from "../../net/api";
 import type { LevelProgressDto, MatchHistoryEntry, ProfileDto } from "../../net/protocol";
 import { useSession } from "../../state/session";
 import { useToasts } from "../../state/toasts";
@@ -81,6 +81,15 @@ function Tile({
   );
 }
 
+/** A request that rejects counts as a failed one (a network error). */
+async function attempt<T>(send: () => Promise<ApiResult<T>>): Promise<ApiResult<T>> {
+  try {
+    return await send();
+  } catch {
+    return { ok: false, status: 0, code: "network", fields: {} };
+  }
+}
+
 function IdentityCard({ initial }: { initial: ProfileDto }) {
   const t = useT();
   const [name, setName] = useState(initial.displayName);
@@ -92,6 +101,14 @@ function IdentityCard({ initial }: { initial: ProfileDto }) {
   const confirmedChef = useRef(initial.chefId);
   const wantedChef = useRef(initial.chefId);
   const chefSaving = useRef(false);
+  /** False once the card is gone: a save still finishes (and patches the session) but touches no state. */
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
 
   const code = checkDisplayName(name);
   const typedError = code === null ? null : fieldErrorMessage(t, code, "displayName");
@@ -102,7 +119,10 @@ function IdentityCard({ initial }: { initial: ProfileDto }) {
     if (saving || code !== null || unchanged) return;
     setSaving(true);
     const sent = normalizeDisplayName(name);
-    const result = await api.patchProfile({ displayName: sent });
+    const result = await attempt(() => api.patchProfile({ displayName: sent }));
+    if (result.ok)
+      useSession.getState().patchUser({ displayName: result.data.profile.displayName });
+    if (!mounted.current) return;
     setSaving(false);
     if (result.ok) {
       const saved = result.data.profile.displayName;
@@ -110,7 +130,6 @@ function IdentityCard({ initial }: { initial: ProfileDto }) {
       setName((typed) => (normalizeDisplayName(typed) === sent ? saved : typed));
       setSavedName(saved);
       setServerError(null);
-      useSession.getState().patchUser({ displayName: saved });
       useToasts.getState().push("success", t("profile.updated"));
       return;
     }
@@ -124,8 +143,9 @@ function IdentityCard({ initial }: { initial: ProfileDto }) {
 
   /**
    * One chef save at a time: a click while one runs only records what is wanted, and the loop sends
-   * it when the running save settles. A failure goes back to what the server last confirmed (unless a
-   * newer click wants something else), so the picker, the session and the server end up agreeing.
+   * it when the running save settles. A failure (or a rejection) goes back to what the server last
+   * confirmed (unless a newer click wants something else), so the picker, the session and the server
+   * end up agreeing. A save queued when the player leaves is still sent; only state and toasts stop.
    */
   const pickChef = async (id: string) => {
     if (id === wantedChef.current) return;
@@ -133,21 +153,24 @@ function IdentityCard({ initial }: { initial: ProfileDto }) {
     setChef(id);
     if (chefSaving.current) return;
     chefSaving.current = true;
-    while (wantedChef.current !== confirmedChef.current) {
-      const target = wantedChef.current;
-      const result = await api.patchProfile({ chefId: target });
-      if (result.ok) {
-        confirmedChef.current = result.data.profile.chefId;
-        useSession.getState().patchUser({ chefId: confirmedChef.current });
-        useToasts.getState().push("success", t("profile.updated"));
-        if (wantedChef.current === target) wantedChef.current = confirmedChef.current;
-      } else {
-        useToasts.getState().push("error", errorMessage(t, result.code));
+    try {
+      while (wantedChef.current !== confirmedChef.current) {
+        const target = wantedChef.current;
+        const result = await attempt(() => api.patchProfile({ chefId: target }));
+        if (result.ok) {
+          confirmedChef.current = result.data.profile.chefId;
+          useSession.getState().patchUser({ chefId: confirmedChef.current });
+          if (mounted.current) useToasts.getState().push("success", t("profile.updated"));
+        } else if (mounted.current) {
+          useToasts.getState().push("error", errorMessage(t, result.code));
+        }
         if (wantedChef.current === target) wantedChef.current = confirmedChef.current;
       }
+    } finally {
+      chefSaving.current = false;
+      wantedChef.current = confirmedChef.current;
+      if (mounted.current) setChef(wantedChef.current);
     }
-    chefSaving.current = false;
-    setChef(wantedChef.current);
   };
 
   return (
@@ -252,7 +275,13 @@ function ProfileBody({ data }: { data: Loaded }) {
   const { profile, levelProgress, recent } = data;
   const byLevel = new Map(levelProgress.map((p) => [p.levelId, p]));
   return (
-    <div className={styles.scroll} tabIndex={0} data-testid="profile-scroll">
+    <div
+      className={styles.scroll}
+      tabIndex={0}
+      role="region"
+      aria-label={t("profile.details")}
+      data-testid="profile-scroll"
+    >
       <div className={styles.grid}>
         <IdentityCard initial={profile} />
         <div className={styles.stats}>

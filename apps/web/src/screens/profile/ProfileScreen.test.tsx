@@ -193,7 +193,7 @@ describe("ProfileScreen", () => {
         (c) => screen.getByTestId(`profile-chef-${c}`).getAttribute("aria-selected") === "true",
       );
 
-    it("A then B, B fails first: everything ends on A", async () => {
+    it("A succeeds, the queued B fails: everything ends on A", async () => {
       const pending = deferred();
       renderScreen();
       await userEvent.click(await screen.findByTestId("profile-chef-mango"));
@@ -231,6 +231,61 @@ describe("ProfileScreen", () => {
       expect(useSession.getState().user?.chefId).toBe("taro");
     });
 
+    it("A, B, C clicked while A is in flight: only A and C are sent, ends on C", async () => {
+      const pending = deferred();
+      renderScreen();
+      await userEvent.click(await screen.findByTestId("profile-chef-mango"));
+      await userEvent.click(screen.getByTestId("profile-chef-basil"));
+      await userEvent.click(screen.getByTestId("profile-chef-taro"));
+      await act(async () => pending[0]?.settle(withChef("mango")));
+      await waitFor(() => expect(pending).toHaveLength(2));
+      expect(pending.map((p) => p.body)).toEqual([{ chefId: "mango" }, { chefId: "taro" }]);
+      await act(async () => pending[1]?.settle(withChef("taro")));
+      await waitFor(() => expect(useSession.getState().user?.chefId).toBe("taro"));
+      expect(selected()).toEqual(["taro"]);
+      expect(pending).toHaveLength(2);
+    });
+
+    it("A, B, then A again while A is in flight: one request, not stuck", async () => {
+      const pending = deferred();
+      renderScreen();
+      await userEvent.click(await screen.findByTestId("profile-chef-mango"));
+      await userEvent.click(screen.getByTestId("profile-chef-basil"));
+      await userEvent.click(screen.getByTestId("profile-chef-mango"));
+      await act(async () => pending[0]?.settle(withChef("mango")));
+      await waitFor(() => expect(selected()).toEqual(["mango"]));
+      expect(pending).toHaveLength(1);
+      await userEvent.click(screen.getByTestId("profile-chef-taro"));
+      expect(pending).toHaveLength(2);
+    });
+
+    it("leaving with one save in flight and one queued still sends the queued one", async () => {
+      const pending = deferred();
+      const errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
+      const view = renderScreen();
+      await userEvent.click(await screen.findByTestId("profile-chef-mango"));
+      await userEvent.click(screen.getByTestId("profile-chef-taro"));
+      view.unmount();
+      await act(async () => pending[0]?.settle(withChef("mango")));
+      await waitFor(() => expect(pending).toHaveLength(2));
+      await act(async () => pending[1]?.settle(withChef("taro")));
+      await waitFor(() => expect(useSession.getState().user?.chefId).toBe("taro"));
+      expect(useToasts.getState().items).toEqual([]);
+      expect(errors).not.toHaveBeenCalled();
+    });
+
+    it("a rejecting save goes back to the confirmed chef and is not stuck", async () => {
+      mockApi();
+      const patch = vi.spyOn(api, "patchProfile").mockRejectedValueOnce(new Error("boom"));
+      renderScreen();
+      await userEvent.click(await screen.findByTestId("profile-chef-mango"));
+      await waitFor(() => expect(selected()).toEqual(["tomato"]));
+      expect(useToasts.getState().items[0]?.variant).toBe("error");
+      patch.mockResolvedValueOnce(withChef("taro"));
+      await userEvent.click(screen.getByTestId("profile-chef-taro"));
+      await waitFor(() => expect(useSession.getState().user?.chefId).toBe("taro"));
+    });
+
     it("A fails and nothing else was clicked: back to the confirmed chef", async () => {
       const pending = deferred();
       renderScreen();
@@ -239,6 +294,32 @@ describe("ProfileScreen", () => {
       await waitFor(() => expect(selected()).toEqual(["tomato"]));
       expect(useSession.getState().user?.chefId).toBe("tomato");
     });
+  });
+
+  it("a name save that finishes after leaving patches the session and logs nothing", async () => {
+    mockApi();
+    let settle: (r: ApiResult<UpdateProfileResponse>) => void = () => undefined;
+    vi.spyOn(api, "patchProfile").mockImplementation(() => new Promise((r) => (settle = r)));
+    const errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const view = renderScreen();
+    await userEvent.type(await screen.findByTestId("profile-display-name"), "x");
+    await userEvent.click(screen.getByTestId("profile-display-name-save"));
+    view.unmount();
+    await act(async () =>
+      settle({ ok: true, data: { profile: { ...PROFILE, displayName: "Lanx" } } }),
+    );
+    expect(useSession.getState().user?.displayName).toBe("Lanx");
+    expect(useToasts.getState().items).toEqual([]);
+    expect(errors).not.toHaveBeenCalled();
+  });
+
+  it("the scroll region has its own accessible name, not the title's", async () => {
+    mockApi();
+    renderScreen();
+    const region = await screen.findByTestId("profile-scroll");
+    expect(region).toHaveAttribute("role", "region");
+    expect(region).toHaveAccessibleName("Profile details");
+    expect(screen.getByRole("heading", { level: 1 })).not.toHaveTextContent("Profile details");
   });
 
   it("keeps what was typed while the name save was running", async () => {
