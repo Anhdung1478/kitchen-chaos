@@ -104,7 +104,7 @@ describe("promptLabel", () => {
       interact: { kind: "pourFromCookware" },
       subject: "pan",
     });
-    expect(eText("en", pour, view)).toBe("Scoop from the Pan");
+    expect(eText("en", pour, view)).toBe("Scoop from Pan");
   });
 
   it("has a label in both languages for every interact rule kind and every prep kind", () => {

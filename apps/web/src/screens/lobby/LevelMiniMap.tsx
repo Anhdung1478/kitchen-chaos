@@ -66,7 +66,7 @@ export function LevelMiniMap({
           cy={(s.y + 0.5) * cell}
           r={cell * 0.32}
           fill={SLOT_COLORS[SLOT_COLOR_NAMES[i] ?? "coral"]}
-          stroke="#3b2a1e"
+          style={{ stroke: "var(--kc-ink-800)" }}
           strokeWidth={Math.max(1, cell / 8)}
           data-spawn={i}
         />

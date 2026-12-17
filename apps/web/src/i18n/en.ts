@@ -230,7 +230,7 @@ export const en = {
     addToContainer: "Add {item}",
     scoopIngredient: "Scoop up {item}",
     pourIntoContainer: "Pour it out",
-    pourFromCookware: "Scoop from the {item}",
+    pourFromCookware: "Scoop from {item}",
     serve: "Serve!",
     trash: "Throw away",
     empty: "Empty it",
