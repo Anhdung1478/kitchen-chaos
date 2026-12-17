@@ -3,16 +3,7 @@
 // kit in its passive cleanup, so the kit may go first or last. Both orders must be clean.
 import { act, render } from "@testing-library/react";
 import type { RendererKit } from "@kc/game-renderer";
-import {
-  Children,
-  isValidElement,
-  useInsertionEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  type ReactElement,
-  type ReactNode,
-} from "react";
+import { useInsertionEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { OrthographicCamera, Scene } from "three";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -26,18 +17,6 @@ const fiber = vi.hoisted(() => ({
   order: [] as string[],
 }));
 
-/** Drops the placeholder lights: their three.js intrinsic elements have no meaning in react-dom. */
-function withoutLights(node: ReactNode): ReactNode {
-  return Children.map(node, (child) => {
-    if (!isValidElement(child)) return child;
-    const el = child as ReactElement<{ children?: ReactNode }>;
-    const name = (el.type as { name?: string }).name;
-    if (name === "BlockoutLights") return null;
-    if (el.props.children === undefined) return el;
-    return { ...el, props: { ...el.props, children: withoutLights(el.props.children) } };
-  });
-}
-
 vi.mock("@react-three/fiber", () => ({
   // Like R3F: the children live in their own root, which is unmounted later, not in this commit.
   Canvas: ({ children }: { children?: ReactNode }) => {
@@ -45,7 +24,7 @@ vi.mock("@react-three/fiber", () => ({
     const root = useRef<Root | null>(null);
     useLayoutEffect(() => {
       root.current ??= createRoot(host);
-      root.current.render(<>{withoutLights(children)}</>);
+      root.current.render(<>{children}</>);
     });
     useInsertionEffect(
       () => () => {
@@ -96,7 +75,12 @@ describe("GameCanvas teardown", () => {
   beforeEach(() => {
     rt = makeTestRuntime();
     scene = new Scene();
-    fiber.state = { scene, camera: new OrthographicCamera(), size: { width: 1280, height: 720 } };
+    fiber.state = {
+      scene,
+      gl: { shadowMap: { enabled: true }, setPixelRatio: () => undefined },
+      camera: new OrthographicCamera(),
+      size: { width: 1280, height: 720 },
+    };
     fiber.order.length = 0;
     kits.made.length = 0;
     const itemsDispose = ItemLayer.prototype.dispose;

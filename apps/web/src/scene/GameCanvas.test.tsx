@@ -91,13 +91,14 @@ describe("GameCanvas quality", () => {
     rt = null;
   });
 
-  it("has no antialiasing, no shadow pass and a pixel ratio of 1 at low quality", () => {
+  it("has no antialiasing, reports no shadow pass and a pixel ratio of 1 at low quality", () => {
     setQuality("low");
     rt = makeTestRuntime();
     const { getByTestId, unmount } = render(<GameCanvas runtime={rt.runtime} />);
     const canvas = getByTestId("r3f-canvas");
     expect(canvas).toHaveAttribute("data-antialias", "false");
-    expect(canvas).toHaveAttribute("data-shadows", "false");
+    // The canvas always asks for percentage shadows; the shadow pass itself follows the preset.
+    expect(canvas).toHaveAttribute("data-shadows", "percentage");
     expect(canvas).toHaveAttribute("data-dpr", "[1,1]");
     expect(activeGraphics()).toEqual({
       quality: "low",

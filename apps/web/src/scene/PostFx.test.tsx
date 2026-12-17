@@ -1,0 +1,55 @@
+import { QUALITY_PRESETS } from "@kc/game-renderer";
+import { render } from "@testing-library/react";
+import type { ReactNode } from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { useSettings } from "../state/settings";
+import { PostFx } from "./PostFx";
+
+const spies = vi.hoisted(() => ({ n8ao: vi.fn<(p: Record<string, unknown>) => null>(() => null) }));
+vi.mock("@react-three/postprocessing", () => ({
+  EffectComposer: ({
+    children,
+    multisampling,
+  }: {
+    children?: ReactNode;
+    multisampling?: number;
+  }) => (
+    <div data-testid="composer" data-multisampling={multisampling}>
+      {children}
+    </div>
+  ),
+  N8AO: (p: Record<string, unknown>) => spies.n8ao(p),
+}));
+
+const original = useSettings.getState().value;
+const setQuality = (quality: "low" | "medium" | "high") =>
+  useSettings.setState({ value: { ...original, graphics: { ...original.graphics, quality } } });
+
+describe("PostFx", () => {
+  afterEach(() => {
+    useSettings.setState({ value: original });
+    spies.n8ao.mockClear();
+  });
+
+  it.each(["low", "medium"] as const)("renders nothing at %s", (q) => {
+    setQuality(q);
+    const { container } = render(<PostFx />);
+    expect(container).toBeEmptyDOMElement();
+    expect(spies.n8ao).not.toHaveBeenCalled();
+  });
+
+  it("renders one N8AO with the preset's values at high", () => {
+    setQuality("high");
+    const { getByTestId } = render(<PostFx />);
+    expect(getByTestId("composer")).toHaveAttribute("data-multisampling", "4");
+    const ao = QUALITY_PRESETS.high.ao;
+    expect(spies.n8ao).toHaveBeenCalledTimes(1);
+    expect(spies.n8ao.mock.calls[0]?.[0]).toMatchObject({
+      aoRadius: ao?.aoRadius,
+      distanceFalloff: ao?.distanceFalloff,
+      intensity: ao?.intensity,
+      quality: ao?.quality,
+      halfRes: ao?.halfRes,
+    });
+  });
+});

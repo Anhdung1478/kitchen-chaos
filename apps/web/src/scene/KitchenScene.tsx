@@ -151,11 +151,21 @@ export function mountKitchen(
  * the default priority: RuntimeDriver (priority −1) has already published the frame and advanced
  * the kit.
  */
-export function KitchenScene({ runtime }: { runtime: MatchRuntime }): JSX.Element {
+export function KitchenScene({
+  runtime,
+  onLevelView,
+}: {
+  runtime: MatchRuntime;
+  /** Told the built level (null while there is none), for the lighting's shadow fit. */
+  onLevelView?: (view: LevelView | null) => void;
+}): JSX.Element {
   const kit = useRendererKit();
   const scene = useThree((s) => s.scene);
   const levelView = useLevelStatic(kit, scene, runtime.level, runtime.start.levelId);
   const kitchen = useRef<Kitchen | null>(null);
+  useEffect(() => {
+    onLevelView?.(levelView);
+  }, [onLevelView, levelView]);
   useEffect(() => {
     if (levelView === null) return;
     const made = mountKitchen(kit, scene, runtime, levelView);
