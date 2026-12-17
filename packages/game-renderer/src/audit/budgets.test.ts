@@ -1,7 +1,8 @@
 import { Group, Scene, type Object3D } from "three";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { setStackCounts } from "../cookware/stacks";
-import { buildLevel, WATER_MESH_NAME } from "../environments/level-builder";
+import { buildLevel } from "../environments/level-builder";
+import { findWaterPlanes } from "../environments/water-plane";
 import { triangleCount } from "../geometry";
 import { createChef } from "../animation/chef-rig";
 import { createFxSystem } from "../fx/fx-system";
@@ -16,7 +17,6 @@ import { BUDGETS } from "../style/proportions";
 import { captureConsole, measure } from "../testing/model-assertions";
 import { createTextFx } from "../text/text-fx";
 import { fixtureLayout, frameStats } from "./helpers";
-import { MILESTONE_5_ENV_KEYS, MILESTONE_5_REASON } from "./milestone5";
 
 const console_ = captureConsole();
 let kit: RendererKit;
@@ -69,16 +69,15 @@ function liveParts(object: Object3D): { name: string; drawCalls: number; triangl
 }
 
 describe("budgets: every model is within its family", () => {
-  const checked = ALL_MODEL_KEYS.filter((k) => !MILESTONE_5_ENV_KEYS.includes(k));
-
-  it.each(checked)("%s", (key) => {
+  it.each(ALL_MODEL_KEYS)("%s", (key) => {
     const budget = BUDGETS[budgetOf(key)];
     const object = kit.registry.createSync(key, variantFor(key));
     const m = measure(object);
     // The floating restaurant's water plane has a budget of its own (51,200 triangles at high, 2 at low): the
-    // environment budget leaves its triangles out, its draw call stays in.
-    const water = object.getObjectByName(WATER_MESH_NAME);
-    const waterTriangles = water === undefined ? 0 : triangleCount(water);
+    // environment budget leaves its triangles out, its draw call stays in. Only that environment has one.
+    const planes = findWaterPlanes(object);
+    expect(planes.length, `${key} water planes`).toBe(key === "env:floating-restaurant" ? 1 : 0);
+    const waterTriangles = planes.reduce((sum, plane) => sum + triangleCount(plane.geometry), 0);
     const triangles = m.triangles - waterTriangles;
     note(
       `${key.padEnd(40)} ${String(triangles).padStart(7)} tri ${String(m.drawCalls).padStart(3)} calls`,
@@ -102,10 +101,6 @@ describe("budgets: every model is within its family", () => {
       }
     }
   });
-
-  for (const key of MILESTONE_5_ENV_KEYS) {
-    it.todo(`${key} is within the environment budget (${MILESTONE_5_REASON})`);
-  }
 });
 
 describe("budgets: levels", () => {
@@ -126,9 +121,10 @@ describe("budgets: levels", () => {
 });
 
 describe("budgets: a busy frame", () => {
-  it("stays within 140 draw calls and 300,000 triangles", () => {
+  // Every level, the whole frame: the floating restaurant's water plane (left out of the static stats) counts here.
+  it.each(LEVEL_IDS)("%s stays within 140 draw calls and 300,000 triangles", (id) => {
     const scene = new Scene();
-    const level = buildLevel(kit, fixtureLayout("starter-kitchen"));
+    const level = buildLevel(kit, fixtureLayout(id));
     scene.add(level.root);
     const chefs = CHEF_IDS.slice(0, 4).map((id, i) => {
       const chef = createChef(kit, id, { slot: i as 0 | 1 | 2 | 3 });
@@ -179,12 +175,14 @@ describe("budgets: a busy frame", () => {
     }
     const stats = frameStats(scene);
     note(
-      `frame (level, 4 chefs, 40 items, fx, text, overlays) ${stats.triangles} tri ${stats.drawCalls} calls`,
+      `frame ${id.padEnd(20)} (level, 4 chefs, 40 items, fx, text, overlays) ${stats.triangles} tri ${stats.drawCalls} calls`,
     );
     expect(stats.drawCalls).toBeLessThanOrEqual(BUDGETS.frame.drawCalls);
     expect(stats.triangles).toBeLessThanOrEqual(BUDGETS.frame.triangles ?? Infinity);
     expect(fx.stats().live).toBeGreaterThan(0);
     expect(items.children).toHaveLength(40);
+    expect(findWaterPlanes(scene)).toHaveLength(id === "floating-restaurant" ? 1 : 0);
+    level.dispose();
   });
 
   it("keeps the effects within their own draw-call budget", () => {

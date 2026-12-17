@@ -19,6 +19,7 @@ import type { LevelLayout, LevelStationLayout, Vec3 } from "../types.js";
 import { releaseAttached } from "./env-lifecycle.js";
 import { facingYaw, inferFacing } from "./facing.js";
 import { mergeStatic } from "./merge-static.js";
+import { isWaterPlane } from "./water-plane.js";
 
 export interface LevelView {
   readonly root: Group;
@@ -52,12 +53,6 @@ export interface LevelView {
   dispose(): void;
 }
 
-/**
- * The name of the floating restaurant's animated water plane (environments/floating-restaurant/water.ts): ground
- * dressing with its own budget (51,200 triangles at high, 2 at low), left out of `LevelView.stats`.
- */
-export const WATER_MESH_NAME = "env-water";
-
 /** Wall heights: the back row, the side columns (and any wall inside), the front row. */
 const WALLS = {
   standard: DIMENSIONS.wallHeight,
@@ -71,17 +66,17 @@ export function tileToWorld(x: number, y: number, out: Vector3 = new Vector3()):
 
 /**
  * Visible draw calls and triangles under `object`: meshes (an instanced one only while it draws an instance, every
- * instance counted) and points. The water plane is left out.
+ * instance counted) and points. The one mesh marked with `markWaterPlane` is left out (itself only, not its children).
  */
 function liveSceneryStats(object: Object3D): { drawCalls: number; triangles: number } {
   let drawCalls = 0;
   let triangles = 0;
   const walk = (o: Object3D): void => {
-    if (!o.visible || o.name === WATER_MESH_NAME) return;
+    if (!o.visible) return;
     if (o instanceof InstancedMesh) {
       drawCalls += o.count > 0 ? 1 : 0;
       triangles += triangleCount(o.geometry) * o.count;
-    } else if (o instanceof Mesh) {
+    } else if (o instanceof Mesh && !isWaterPlane(o)) {
       drawCalls += 1;
       triangles += triangleCount(o.geometry);
     } else if (o instanceof Points) {

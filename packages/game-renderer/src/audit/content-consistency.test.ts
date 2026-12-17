@@ -24,7 +24,6 @@ import {
 import { createRendererKit, type RendererKit } from "../kit";
 import { captureConsole } from "../testing/model-assertions";
 import { fixtureLayout } from "./helpers";
-import { MILESTONE_5_ENV_KEYS, MILESTONE_5_REASON } from "./milestone5";
 
 const console_ = captureConsole();
 let kit: RendererKit;
@@ -82,14 +81,9 @@ describe("content consistency: model keys against content", () => {
   it("resolves every required key to a real model in a fresh kit", () => {
     const missing = required.filter((k) => kit.registry.resolve(k) === null);
     expect(missing).toEqual([]);
-    const blockouts = required.filter((k) => kit.registry.isBlockout(k));
-    // Milestone 5 builds these two; until then the registry serves a blockout for them.
-    expect(blockouts.sort()).toEqual([...MILESTONE_5_ENV_KEYS].sort());
+    // Every required key, the three level environments included, is a real model.
+    expect(required.filter((k) => kit.registry.isBlockout(k))).toEqual([]);
   });
-
-  for (const key of MILESTONE_5_ENV_KEYS) {
-    it.todo(`${key} is a real model, not a blockout (${MILESTONE_5_REASON})`);
-  }
 
   it("has no renderer key the content does not require, except the method looks of the egg", () => {
     const extra = ALL_MODEL_KEYS.filter((k) => !required.includes(k));

@@ -13,7 +13,7 @@ import { markDynamic } from "../../meta.js";
 import { QUALITY_PRESETS } from "../../scene/quality.js";
 import { PALETTE, THEMES } from "../../style/palette.js";
 import type { LevelLayout, QualityLevel } from "../../types.js";
-import { WATER_MESH_NAME } from "../level-builder.js";
+import { markWaterPlane } from "../water-plane.js";
 import { computeShoreField, createShoreTexture, shoreRect } from "./shore-field.js";
 
 /** The water plane: its size, height and segments (with waves), the wave height and the horizon fade radii. */
@@ -96,6 +96,11 @@ const waveAmpFor = (quality: QualityLevel): number =>
  * colour towards the horizon). Unlit and shadowless. At a quality without `waterWaves` the plane is one quad and the
  * waves stop; the colours, caustics and foam stay. The material is a library singleton: the latest water of a level
  * sets its shore texture. The water owns that texture; `dispose` releases it (geometry and material belong to the kit).
+ * The mesh is marked with `markWaterPlane`, so the level leaves it out of its static stats.
+ *
+ * `toneMapped: false`: the horizon fade must end exactly on the scene's clear colour (the theme background), which the
+ * renderer does not tone-map. The consequence: the water reads slightly brighter than lit, tone-mapped scenery of the
+ * same colour, and its foam is the only pure white in the level.
  */
 export function createWater(
   kit: RendererKit,
@@ -134,7 +139,8 @@ export function createWater(
   (u["uCenter"]?.value as Vector2).set(layout.width / 2, layout.height / 2);
 
   const mesh = new Mesh(planeGeometry(kit, layout, segmentsFor(kit.quality)), material);
-  mesh.name = WATER_MESH_NAME;
+  mesh.name = "env-water";
+  markWaterPlane(mesh);
   mesh.castShadow = false;
   mesh.receiveShadow = false;
   markDynamic(mesh);

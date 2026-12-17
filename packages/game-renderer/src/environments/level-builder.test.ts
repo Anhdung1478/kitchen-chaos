@@ -22,7 +22,8 @@ import { layoutFromAscii } from "./ascii-layout";
 import { expectEnvRespectsGrid } from "./env-guard";
 import { facingYaw, inferFacing } from "./facing";
 import { LEVEL_FIXTURES } from "./fixtures";
-import { buildLevel, tileToWorld, WATER_MESH_NAME, type LevelView } from "./level-builder";
+import { buildLevel, tileToWorld, type LevelView } from "./level-builder";
+import { findWaterPlanes, markWaterPlane } from "./water-plane";
 
 const kits: RendererKit[] = [];
 function kit(): RendererKit {
@@ -88,10 +89,14 @@ describe.each(LEVEL_IDS)("buildLevel %s", (id) => {
     const envLive = level.root.getObjectByName("env-live");
     if (envLive === undefined) throw new Error("no env-live group");
     // The floating restaurant's water plane is budgeted on its own and left out of the stats.
-    const water = envLive.getObjectByName(WATER_MESH_NAME);
-    expect(water === undefined).toBe(id !== "floating-restaurant");
+    // At most one water plane per level, and only the floating restaurant has one.
+    const planes = findWaterPlanes(level.root);
+    expect(planes.length).toBeLessThanOrEqual(1);
+    expect(planes.length).toBe(id === "floating-restaurant" ? 1 : 0);
+    const water = planes[0];
+    if (water !== undefined) expect(water.parent).toBe(envLive);
     const waterCalls = water === undefined ? 0 : 1;
-    const waterTriangles = water === undefined ? 0 : triangleCount(water);
+    const waterTriangles = water === undefined ? 0 : triangleCount(water.geometry);
     expect(level.stats.drawCalls).toBe(
       drawCalls(staticGroup(level)) + 2 + drawCalls(envLive) - waterCalls,
     );
@@ -397,6 +402,37 @@ describe("buildLevel environment stats", () => {
     expect(level.root.getObjectByName("env-live")?.children).toHaveLength(1);
     expect(level.stats.drawCalls).toBe(bare.drawCalls + 1);
     expect(level.stats.triangles).toBe(bare.triangles + 5 * triangleCount(geometry));
+  });
+
+  it("leaves out only the one marked water mesh: not a namesake, not the mesh's children", () => {
+    const k = kit();
+    const layout = layoutOf("test-kitchen");
+    k.registry.register("env:test-kitchen", () => new Group(), { replace: true, mode: "fresh" });
+    const bare = buildLevel(k, layout).stats;
+    const box = k.geometries.get("test|env-water-box", () => new BoxGeometry(0.2, 0.2, 0.2));
+    const quad = k.geometries.get("test|env-water-quad", () => new PlaneGeometry(0.2, 0.2));
+    k.registry.register(
+      "env:test-kitchen",
+      (ctx) => {
+        const env = new Group();
+        // Named like the water but not marked: counted.
+        const namesake = new Mesh(box, ctx.kit.materials.unlit);
+        namesake.name = "env-water";
+        markDynamic(namesake);
+        // Marked: left out; its child is not the water and is counted.
+        const water = new Mesh(quad, ctx.kit.materials.unlit);
+        water.add(new Mesh(quad, ctx.kit.materials.unlit));
+        markWaterPlane(water);
+        markDynamic(water);
+        env.add(namesake, water);
+        return env;
+      },
+      { replace: true, mode: "fresh" },
+    );
+    const level = buildLevel(k, layout);
+    expect(findWaterPlanes(level.root)).toHaveLength(1);
+    expect(level.stats.drawCalls).toBe(bare.drawCalls + 2);
+    expect(level.stats.triangles).toBe(bare.triangles + triangleCount(box) + triangleCount(quad));
   });
 });
 

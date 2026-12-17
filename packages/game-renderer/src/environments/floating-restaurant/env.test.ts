@@ -20,7 +20,8 @@ import type { LevelLayout } from "../../types";
 import { layoutFromAscii } from "../ascii-layout";
 import { expectEnvRespectsGrid } from "../env-guard";
 import { LEVEL_FIXTURES } from "../fixtures";
-import { buildLevel, WATER_MESH_NAME } from "../level-builder";
+import { buildLevel } from "../level-builder";
+import { findWaterPlanes } from "../water-plane";
 
 const kits: RendererKit[] = [];
 const kit = (): RendererKit => {
@@ -106,7 +107,9 @@ describe("env:floating-restaurant", () => {
 
   it("stays within the environment budget, the water plane excluded", () => {
     const env = create(kit());
-    const water = named<Mesh>(env, WATER_MESH_NAME);
+    const planes = findWaterPlanes(env);
+    expect(planes).toHaveLength(1);
+    const water = planes[0] as Mesh;
     expect(triangleCount(water)).toBeLessThanOrEqual(51_200);
     expect(triangleCount(env) - triangleCount(water)).toBeLessThanOrEqual(
       BUDGETS.env.triangles ?? Infinity,
@@ -172,8 +175,12 @@ describe("env:floating-restaurant", () => {
   it("keeps the play area readable: deck, counter top and railing are separate value groups", () => {
     const t = THEMES["floating-restaurant"];
     // The railing is posts and rails in wallBody (the floating theme draws no wallTrim cap).
-    expect(contrast(t.counterTop, t.floorA)).toBeGreaterThanOrEqual(1.5);
-    expect(contrast(t.counterTop, t.floorB)).toBeGreaterThanOrEqual(1.5);
+    // Floating-specific floor of 1.5 (the project's working target is 2): measured 1.66 against deck A and 2.08
+    // against deck B. Acceptable here because the sea-glass top is opposite in hue to the orange-brown deck, stands
+    // 0.62 above it, and its front edge and light counter body outline every counter from the game camera.
+    const FLOATING_TOP_FLOOR = 1.5;
+    expect(contrast(t.counterTop, t.floorA)).toBeGreaterThanOrEqual(FLOATING_TOP_FLOOR);
+    expect(contrast(t.counterTop, t.floorB)).toBeGreaterThanOrEqual(FLOATING_TOP_FLOOR);
     expect(contrast(t.counterTop, t.wallBody)).toBeGreaterThanOrEqual(1.5);
     // The water along a deck edge is foam, then the shallow colour: lighter than either deck colour.
     expect(luminance(t.accentB)).toBeGreaterThan(luminance(t.floorA));
@@ -196,7 +203,7 @@ describe("the floating restaurant level with its environment", () => {
       const level = buildLevel(k, layout);
       expect(level.stats.drawCalls).toBeLessThanOrEqual(BUDGETS.levelStatic.drawCalls);
       expect(level.stats.triangles).toBeLessThanOrEqual(BUDGETS.levelStatic.triangles ?? Infinity);
-      const water = named<Mesh>(level.root, WATER_MESH_NAME);
+      const water = findWaterPlanes(level.root)[0] as Mesh;
       expect(water.parent?.name).toBe("env-live");
       // The water stays live (its geometry is the kit's cached plane, not a merged copy).
       expect(triangleCount(water)).toBe(51_200);
@@ -209,7 +216,7 @@ describe("the floating restaurant level with its environment", () => {
   it("disposes the shore texture once when the level view is disposed", () => {
     const k = kit();
     const level = buildLevel(k, layout);
-    const water = named<Mesh<BufferGeometry, ShaderMaterial>>(level.root, WATER_MESH_NAME);
+    const water = findWaterPlanes(level.root)[0] as Mesh<BufferGeometry, ShaderMaterial>;
     const texture = water.material.uniforms["uShore"]?.value as Texture;
     const spy = vi.fn();
     texture.addEventListener("dispose", spy);
@@ -222,5 +229,48 @@ describe("the floating restaurant level with its environment", () => {
     expect(instancePositions(lanterns)).toEqual(before);
     k.dispose();
     expect(spy).toHaveBeenCalledTimes(1);
+  });
+
+  it("returns the kit to its baseline of tracked resources, updaters and quality listeners after each build", () => {
+    const k = kit();
+    // Count what is live through the kit's own registration calls: each resource and listener until it is un-tracked.
+    const resources = new Set<object>();
+    const listeners = new Set<object>();
+    const own = k.own.bind(k);
+    const onQualityChange = k.onQualityChange.bind(k);
+    vi.spyOn(k, "own").mockImplementation((resource) => {
+      resources.add(resource);
+      const untrack = own(resource);
+      return () => {
+        resources.delete(resource);
+        untrack();
+      };
+    });
+    vi.spyOn(k, "onQualityChange").mockImplementation((listener) => {
+      listeners.add(listener);
+      const off = onQualityChange(listener);
+      return () => {
+        listeners.delete(listener);
+        off();
+      };
+    });
+    const updaters = (): number => [...resources].filter((r) => "update" in r).length;
+    const baseline = { resources: resources.size, updaters: updaters(), listeners: listeners.size };
+    for (let round = 0; round < 3; round += 1) {
+      const level = buildLevel(k, layout);
+      expect(resources.size, `round ${round}: resources while built`).toBeGreaterThan(
+        baseline.resources,
+      );
+      expect(listeners.size, `round ${round}: listeners while built`).toBeGreaterThan(
+        baseline.listeners,
+      );
+      k.update(1 / 60, null);
+      level.dispose();
+      expect({
+        resources: resources.size,
+        updaters: updaters(),
+        listeners: listeners.size,
+      }).toEqual(baseline);
+    }
   });
 });

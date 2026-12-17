@@ -12,7 +12,6 @@ import { getModelMeta } from "../meta";
 import type { ModelVariant } from "../registry";
 import { captureConsole } from "../testing/model-assertions";
 import { fixtureLayout } from "./helpers";
-import { MILESTONE_5_ENV_KEYS, MILESTONE_5_REASON } from "./milestone5";
 
 const console_ = captureConsole();
 let kit: RendererKit;
@@ -32,13 +31,11 @@ function variantFor(key: ModelKey): ModelVariant | undefined {
 }
 
 describe("coverage: every model key has a real model", () => {
-  const built = ALL_MODEL_KEYS.filter((key) => !MILESTONE_5_ENV_KEYS.includes(key));
-
   it("knows the 99 keys", () => {
     expect(ALL_MODEL_KEYS).toHaveLength(99);
   });
 
-  it.each(built)("%s is not a blockout and builds", (key) => {
+  it.each(ALL_MODEL_KEYS)("%s is not a blockout and builds", (key) => {
     expect(kit.registry.isBlockout(key)).toBe(false);
     const object = kit.registry.createSync(key, variantFor(key));
     const meta = getModelMeta(object);
@@ -47,14 +44,9 @@ describe("coverage: every model key has a real model", () => {
     expect(meta?.family).toBe(parseModelKey(key)?.family);
   });
 
-  it("leaves a blockout only on the environments that Milestone 5 builds", () => {
-    const blockouts = ALL_MODEL_KEYS.filter((key) => kit.registry.isBlockout(key));
-    expect(blockouts.sort()).toEqual([...MILESTONE_5_ENV_KEYS].sort());
+  it("leaves no built-in key on a blockout", () => {
+    expect(ALL_MODEL_KEYS.filter((key) => kit.registry.isBlockout(key))).toEqual([]);
   });
-
-  for (const key of MILESTONE_5_ENV_KEYS) {
-    it.todo(`${key} is a real environment model (${MILESTONE_5_REASON})`);
-  }
 
   describe("stations and tiles in every theme", () => {
     const keys = [

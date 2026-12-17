@@ -6,7 +6,7 @@ import { isDynamic } from "../../meta";
 import { PALETTE, THEMES } from "../../style/palette";
 import { layoutFromAscii } from "../ascii-layout";
 import { LEVEL_FIXTURES } from "../fixtures";
-import { WATER_MESH_NAME } from "../level-builder";
+import { isWaterPlane } from "../water-plane";
 import { createWater, WATER } from "./water";
 
 const kits: RendererKit[] = [];
@@ -89,13 +89,14 @@ describe("createWater", () => {
     expect(rect.w).toBe(14);
   });
 
-  it("lies flat at y -0.25, 80 × 80, centred on the grid, a dynamic mesh named for the level builder", () => {
+  it("lies flat at y -0.25, 80 × 80, centred on the grid, a dynamic mesh marked as the water plane", () => {
     const water = createWater(kit(), layout);
     const box = new Box3().setFromObject(water.mesh);
     expect(box.getSize(new Vector3()).toArray()).toEqual([80, 0, 80]);
     expect(box.getCenter(new Vector3()).toArray()).toEqual([8.5, WATER.y, 5]);
     expect(WATER.y).toBe(-0.25);
-    expect(water.mesh.name).toBe(WATER_MESH_NAME);
+    expect(isWaterPlane(water.mesh)).toBe(true);
+    expect(water.mesh.children).toHaveLength(0);
     expect(isDynamic(water.mesh)).toBe(true);
   });
 
