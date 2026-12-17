@@ -48,16 +48,26 @@ describe("the gangplank pushing chefs off", () => {
     expect(getItem(d.state, pork.id).loc).toEqual({ kind: "held", slot: 0 });
   });
 
-  it("two chefs on the plank at once are both moved off, then separated without going back onto it", () => {
+  it("two chefs on the plank, one on each half, go to opposite decks", () => {
     const d = at(RETRACT_AT - 1);
     placeChef(d.state, 0, 4.3, 2.5, 0);
     placeChef(d.state, 1, 4.7, 2.5, 0);
     d.step({});
     expect(isSolid(d.state.level.world, 4, 2)).toBe(true);
+    expect(bodyOf(d.state, 0)).toMatchObject({ x: 3.5, y: 2.5, vx: 0, vy: 0 });
+    expect(bodyOf(d.state, 1)).toMatchObject({ x: 5.5, y: 2.5, vx: 0, vy: 0 });
+  });
+
+  it("two chefs on the left half at once are both moved off, then separated without going back onto it", () => {
+    const d = at(RETRACT_AT - 1);
+    placeChef(d.state, 0, 4.2, 2.5, 0);
+    placeChef(d.state, 1, 4.4, 2.5, 0);
+    d.step({});
+    expect(isSolid(d.state.level.world, 4, 2)).toBe(true);
     expect(onPlank(d.state, 0)).toBe(false);
     expect(onPlank(d.state, 1)).toBe(false);
-    // Both were relocated to (3.5, 2.5); the soft push then separated them along +x, and tile
-    // collision kept slot 1 off the solid plank.
+    // Both were relocated to (3.5, 2.5), the deck tile nearest to each; the soft push then
+    // separated them along +x, and tile collision kept slot 1 off the solid plank.
     const b0 = bodyOf(d.state, 0);
     const b1 = bodyOf(d.state, 1);
     expect(b0.x).toBeLessThan(b1.x);

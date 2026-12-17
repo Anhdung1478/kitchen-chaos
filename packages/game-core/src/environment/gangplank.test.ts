@@ -103,12 +103,12 @@ describe("gangplank.tick: chefs on a retracting plank", () => {
     expect(body(s, 0)).toMatchObject({ x: 3.5, y: 2.5, vx: 0, vy: 0 });
   });
 
-  it("moves a chef whose centre is anywhere on the plank tile", () => {
+  it("moves a chef on the far half of the plank to the far deck (nearest to the chef)", () => {
     const { s, env } = setup();
     runTo(s, env, 780);
     placeChef(s, 1, 4.9, 2.1, 0);
     runTo(s, env, 781);
-    expect(body(s, 1)).toMatchObject({ x: 3.5, y: 2.5, vx: 0, vy: 0 });
+    expect(body(s, 1)).toMatchObject({ x: 5.5, y: 2.5, vx: 0, vy: 0 });
   });
 
   it("pushes a chef that only overlaps the plank out by tile collision", () => {

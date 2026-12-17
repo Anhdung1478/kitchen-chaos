@@ -203,8 +203,9 @@ describe("settleChefsOffTiles", () => {
     return level;
   }
 
-  it("relocates a body centred on a tile to the nearest deck tile (tie → lower x), at rest", () => {
+  it("relocates a body centred on a tile to the deck tile nearest to the body, at rest", () => {
     const level = retracted();
+    // (5,2): 0.8² + 0.3² = 0.73 beats (5,1): 0.8² + 0.7² = 1.13 and (3,2): 1.2² + 0.3² = 1.53.
     const b: ChefBody = {
       x: 4.7,
       y: 2.2,
@@ -216,7 +217,7 @@ describe("settleChefsOffTiles", () => {
     };
     settleChefsOffTiles(level, [{ x: 4, y: 2 }], [b]);
     expect(b).toEqual({
-      x: 3.5,
+      x: 5.5,
       y: 2.5,
       vx: 0,
       vy: 0,
