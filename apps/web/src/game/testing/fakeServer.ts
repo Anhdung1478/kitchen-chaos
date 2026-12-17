@@ -7,9 +7,10 @@ import {
   INPUT_QUEUE_MAX,
   INPUT_STALE_TICKS,
 } from "@kc/shared";
+import type { EnvSnap } from "@kc/shared";
 import { PLAYER_FLAG } from "../../net/protocol";
 import type { InputMsg, PlayerSnap } from "../../net/protocol";
-import { stepBody, type ChefBody, type PredictionWorld } from "../coreAdapter";
+import { applyEnvToWorld, stepBody, type ChefBody, type PredictionWorld } from "../coreAdapter";
 
 /** The receiving player's own PlayerSnap, quantised as contracts §4.1 (zero optionals omitted). */
 export function quantiseOwnSnap(
@@ -51,6 +52,8 @@ export class FakeServer {
   private lastMy = 0;
   private lastPrep = false;
   private ticksSinceReceived = 0;
+  private tickNo = 0;
+  private env: readonly EnvSnap[] = [];
 
   constructor(world: PredictionWorld, initial: ChefBody) {
     this.world = world;
@@ -68,8 +71,15 @@ export class FakeServer {
     while (this.queue.length > INPUT_QUEUE_MAX) this.queue.shift();
   }
 
+  /** The environment as the server's tick sees it: the snapshots it extrapolates from. */
+  setEnv(env: readonly EnvSnap[]): void {
+    this.env = env;
+  }
+
   /** One server tick: the budget, then this tick's inputs (tickMatch steps 3 and 5). */
   tick(): void {
+    this.tickNo += 1;
+    if (this.env.length > 0) applyEnvToWorld(this.world, this.env, this.tickNo, this.b);
     this.credits = Math.min(INPUT_CREDITS_MAX, this.credits + 1);
     this.ticksSinceReceived += 1;
     const waiting = this.queue.length;

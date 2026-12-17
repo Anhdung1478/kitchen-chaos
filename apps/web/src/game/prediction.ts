@@ -22,10 +22,16 @@
 // - Use ONE monotonic clock for reconcile(…, nowMs) and renderPose(…, nowMs).
 // - Cap the steps run in one frame after a stall (a frozen tab, a long GC): do not replay seconds
 //   of missed ticks as a burst of inputs; drop the excess time instead.
+// - Dynamic tiles (the gangplank): pass the latest env to setEnv before reconciling, and the
+//   snapshot's tick to reconcile. Before each body step the tiles are set for the tick at which
+//   that input will be processed: replay k after a snapshot at T uses T + k, a live step uses
+//   T + pendingCount(). With no env nothing is called.
 // - Never buffer inputs across a disconnect: while the socket is down, do not step; on reconnect
 //   the rejoin keyframe starts a new Predictor.
+import type { EnvSnap } from "@kc/shared";
 import type { InputMsg, PlayerSnap } from "../net/protocol";
 import {
+  applyEnvToWorld,
   bodyFromOwnSnap,
   copyBody,
   facingRadians,
@@ -97,6 +103,9 @@ export class Predictor {
   private ack: number;
   /** The highest seq the full ring has overwritten (firstSeq − 1 while none). */
   private lostUpTo: number;
+  /** The latest EnvSnaps and the tick of the snapshot last reconciled (or the keyframe). */
+  private env: readonly EnvSnap[] = [];
+  private snapTick: number;
   /** The visual offset at `offsetAtMs`, decaying linearly to 0 over SMOOTH_MS. */
   private offsetX = 0;
   private offsetY = 0;
@@ -107,7 +116,10 @@ export class Predictor {
     initial: ChefBody;
     firstSeq: number;
     capacity?: number /* 256 */;
+    /** The tick of the snapshot `initial` comes from (0 when there is no environment). */
+    snapshotTick?: number;
   }) {
+    this.snapTick = opts.snapshotTick ?? 0;
     this.world = opts.world;
     this.cur = { ...opts.initial };
     this.prev = { ...opts.initial };
@@ -141,11 +153,17 @@ export class Predictor {
     return this.seq;
   }
 
+  /** The latest EnvSnaps (EntityView.env); used by every step and replay from now on. */
+  setEnv(env: readonly EnvSnap[]): void {
+    this.env = env;
+  }
+
   /** Applies one input at once and keeps it until acknowledged; returns the message to send. */
   step(input: InputFrame): InputMsg {
     const msg = buildInputMsg(this.seq, input);
     this.seq += 1;
     copyBody(this.cur, this.prev);
+    this.applyEnv(this.cur, this.snapTick + this.count + 1);
     stepBody(this.cur, msg, this.world);
     const cap = this.ring.length;
     if (this.count < cap) {
@@ -160,13 +178,19 @@ export class Predictor {
   }
 
   /** Resets to the server's state for `ack` and replays the inputs after it (module comment). */
-  reconcile(own: PlayerSnap, rawAck: number, nowMs: number): Reconciliation {
+  reconcile(
+    own: PlayerSnap,
+    rawAck: number,
+    nowMs: number,
+    snapshotTick: number = this.snapTick,
+  ): Reconciliation {
     // The server cannot have applied an input never sent: an ack beyond it would latch lastAck
     // too high and turn every later real ack stale.
     const ack = Math.min(rawAck, this.seq - 1);
     if (ack < this.ack) return { kind: "stale", error: 0, replayed: 0 };
     if (ack < this.lostUpTo) return { kind: "waiting", error: 0, replayed: 0 };
     this.ack = ack;
+    this.snapTick = snapshotTick;
     const cap = this.ring.length;
     while (this.count > 0 && this.ring[this.head]!.seq <= ack) {
       this.ring[this.head] = undefined;
@@ -175,8 +199,10 @@ export class Predictor {
     }
 
     const replay = bodyFromOwnSnap(own);
-    for (let i = 0; i < this.count; i++)
+    for (let i = 0; i < this.count; i++) {
+      this.applyEnv(replay, snapshotTick + i + 1);
       stepBody(replay, this.ring[(this.head + i) % cap]!, this.world);
+    }
 
     const dx = replay.x - this.cur.x;
     const dy = replay.y - this.cur.y;
@@ -225,6 +251,10 @@ export class Predictor {
   /** Inputs sent and not yet acknowledged (at most the ring's capacity). */
   pendingCount(): number {
     return this.count;
+  }
+
+  private applyEnv(body: ChefBody, atTick: number): void {
+    if (this.env.length > 0) applyEnvToWorld(this.world, this.env, atTick, body);
   }
 
   /** The share of the offset still shown at `nowMs`: 1 at the correction, 0 from SMOOTH_MS on. */

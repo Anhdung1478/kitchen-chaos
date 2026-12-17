@@ -181,7 +181,9 @@ export class MatchRuntime {
             world: this.world,
             initial: bodyFromOwnSnap(own),
             firstSeq: keyframe.ack + 1,
+            snapshotTick: keyframe.tick,
           });
+    this.predictor?.setEnv([...this.view.env.values()]);
 
     this.phaseValue = keyframe.tick >= start.startsAtTick ? "playing" : "countdown";
     this.frameOut = { nowMs: now, serverTick: 0, renderTick: 0, chefs: [], flying: new Map() };
@@ -283,7 +285,8 @@ export class MatchRuntime {
     const own = this.ownSnap();
     if (predictor !== null && own !== null && this.phaseValue !== "countdown") {
       const ack = this.phaseValue === "ended" ? predictor.nextSeq() - 1 : s.ack;
-      this.countCorrection(predictor.reconcile(own, ack, now).kind);
+      predictor.setEnv([...this.view.env.values()]);
+      this.countCorrection(predictor.reconcile(own, ack, now, s.tick).kind);
     }
 
     this.writeHud(r);

@@ -59,8 +59,9 @@ interface Setup {
   play(): void;
 }
 
-function setup(opts: { keyframe?: Snapshot; myUserId?: string } = {}): Setup {
+function setup(opts: { keyframe?: Snapshot; myUserId?: string; levelId?: string } = {}): Setup {
   const start = makeMatchStart({
+    ...(opts.levelId === undefined ? {} : { levelId: opts.levelId }),
     startsAtTick: STARTS_AT,
     keyframe:
       opts.keyframe ??
@@ -421,6 +422,37 @@ describe("MatchRuntime: snapshots", () => {
     // Matching the prediction: no correction.
     s.snap(makeDelta(STARTS_AT + 9, { ack, players: players({ x: spawn.x + 300 }) }));
     expect(s.rt.stats().corrections).toEqual({ smoothed: 1, snapped: 1 });
+  });
+
+  it("predicts with the environment of the snapshots: a chef on a retracted plank is moved off", () => {
+    const plank = loadLevel(getLevel("floating-restaurant"), 2).dynamicTiles[0]!.pos;
+    const own = makePlayerSnap(0, { x: plank.x * 100 + 50, y: plank.y * 100 + 50 });
+    const retracted = [{ id: "gangplank", phase: 1, since: 0 }];
+    const s = setup({
+      levelId: "floating-restaurant",
+      keyframe: makeKeyframe(0, {
+        players: [own, makePlayerSnap(1, { x: 150, y: 150 })],
+        env: retracted,
+      }),
+    });
+    s.snap(makeDelta(STARTS_AT, { players: [own, makePlayerSnap(1, { x: 150, y: 150 })] }));
+    s.frames(2);
+    expect(Math.floor(s.rt.predictor!.current.x)).toBeLessThan(plank.x);
+  });
+
+  it("keeps playing when the server sends an environment snapshot the client cannot read", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const s = setup({
+      levelId: "floating-restaurant",
+      keyframe: makeKeyframe(0, {
+        players: [makePlayerSnap(0, { x: 250, y: 250 }), makePlayerSnap(1, { x: 150, y: 150 })],
+        env: [{ id: "tide", phase: 0, since: 0 }],
+      }),
+    });
+    s.snap(makeDelta(STARTS_AT, { players: [makePlayerSnap(0, { x: 250, y: 250 })] }));
+    expect(() => s.frames(5)).not.toThrow();
+    expect(s.sent.length).toBeGreaterThan(0);
+    warn.mockRestore();
   });
 
   it("notifies listeners of applied snapshots and events until unsubscribed", () => {

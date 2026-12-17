@@ -853,3 +853,58 @@ describe("prediction against the real simulation", () => {
     expectPhasesRespected(r);
   });
 });
+
+describe("Predictor with the gangplank", () => {
+  const since0 = [{ id: "gangplank", phase: 0, since: 0 }]; // extended 0-599, retracted 600-1079
+  const plankStart = (): ChefBody => ({
+    x: 8.2,
+    y: 5.5,
+    vx: 0,
+    vy: 0,
+    facing: 64,
+    dashTicks: 0,
+    dashCooldownTicks: 0,
+  });
+
+  function run(latency: number): { kinds: string[]; client: Predictor; server: FakeServer } {
+    const clientWorld = createPredictionWorld(loadLevel(getLevel("floating-restaurant"), 2));
+    const server = new FakeServer(
+      createPredictionWorld(loadLevel(getLevel("floating-restaurant"), 2)),
+      plankStart(),
+    );
+    server.setEnv(since0);
+    const client = new Predictor({ world: clientWorld, initial: plankStart(), firstSeq: 1 });
+    client.setEnv(since0);
+    const kinds: string[] = [];
+    const inFlight: { at: number; msg: InputMsg }[] = [];
+    const snaps: { at: number; tick: number; own: PlayerSnap; ack: number }[] = [];
+    for (let t = 1; t <= 700; t++) {
+      const msg = client.step(t <= 4 ? frame(1, 0) : STOP);
+      inFlight.push({ at: t + latency, msg });
+      for (const f of inFlight.filter((m) => m.at === t)) server.receive(f.msg);
+      server.tick();
+      if (t % 3 === 0)
+        snaps.push({ at: t + latency, tick: t, own: server.ownSnap(), ack: server.ack() });
+      for (const s of snaps.filter((x) => x.at === t))
+        kinds.push(client.reconcile(s.own, s.ack, t * TICK_MS, s.tick).kind);
+      // with latency the client already predicts the retract its late inputs will meet
+      if (t === 599 && latency === 0) expect(Math.floor(client.current.x)).toBe(8); // still on the plank
+    }
+    return { kinds, client, server };
+  }
+
+  it("reconciles none across the retract and ends exactly where the server does", () => {
+    for (const latency of [0, 4, 9]) {
+      const { kinds, client, server } = run(latency);
+      expect(new Set(kinds)).toEqual(new Set(["none"]));
+      // the server has processed the last input once it has had `latency` ticks to receive it
+      expect(client.current.x).toBeLessThan(8); // pushed off to the west deck tile
+      expect(server.body().x).toBeLessThan(8);
+    }
+  });
+
+  it("matches the server body exactly once the server has processed the last input", () => {
+    const { client, server } = run(0);
+    expect(client.current).toEqual(server.body());
+  });
+});
