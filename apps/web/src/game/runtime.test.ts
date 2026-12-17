@@ -424,19 +424,20 @@ describe("MatchRuntime: snapshots", () => {
     expect(s.rt.stats().corrections).toEqual({ smoothed: 1, snapped: 1 });
   });
 
-  it("predicts with the environment of the snapshots: a chef on a retracted plank is moved off", () => {
+  it("predicts with the environment of the snapshots: a chef on the plank is moved off at the retract tick", () => {
     const plank = loadLevel(getLevel("floating-restaurant"), 2).dynamicTiles[0]!.pos;
     const own = makePlayerSnap(0, { x: plank.x * 100 + 50, y: plank.y * 100 + 50 });
-    const retracted = [{ id: "gangplank", phase: 1, since: 0 }];
+    const extended = [{ id: "gangplank", phase: 0, since: STARTS_AT }]; // retracts at 781
     const s = setup({
       levelId: "floating-restaurant",
       keyframe: makeKeyframe(0, {
         players: [own, makePlayerSnap(1, { x: 150, y: 150 })],
-        env: retracted,
+        env: extended,
       }),
     });
-    s.snap(makeDelta(STARTS_AT, { players: [own, makePlayerSnap(1, { x: 150, y: 150 })] }));
-    s.frames(2);
+    // A delta without env keeps the env of the keyframe.
+    s.snap(makeDelta(780, { players: [own, makePlayerSnap(1, { x: 150, y: 150 })] }));
+    s.frames(1); // the input processed at tick 781: the plank has just retracted
     expect(Math.floor(s.rt.predictor!.current.x)).toBeLessThan(plank.x);
   });
 

@@ -97,7 +97,7 @@ class Rig {
 
   constructor(readonly delay = 6) {
     const initial = spawnBody(this.world);
-    this.predictor = new Predictor({ world: this.world, initial, firstSeq: 1 });
+    this.predictor = new Predictor({ world: this.world, initial, firstSeq: 1, snapshotTick: 0 });
     this.server = new FakeServer(this.world, initial);
   }
 
@@ -153,7 +153,7 @@ describe("Predictor.step", () => {
   it("numbers the inputs from firstSeq and moves the chef at once", () => {
     const world = makeWorld();
     const initial = spawnBody(world);
-    const p = new Predictor({ world, initial, firstSeq: 1 });
+    const p = new Predictor({ world, initial, firstSeq: 1, snapshotTick: 0 });
     expect(p.nextSeq()).toBe(1);
     expect(p.lastAck).toBe(0);
     const msg = p.step(frame(1, 1));
@@ -169,7 +169,7 @@ describe("Predictor.step", () => {
   it("copies the initial body", () => {
     const world = makeWorld();
     const initial = spawnBody(world);
-    const p = new Predictor({ world, initial, firstSeq: 1 });
+    const p = new Predictor({ world, initial, firstSeq: 1, snapshotTick: 0 });
     initial.x = 7;
     expect(p.current.x).toBe(2.5);
     expect(p.previous.x).toBe(2.5);
@@ -177,7 +177,7 @@ describe("Predictor.step", () => {
 
   it("rejoin: firstSeq 413 (keyframe ack 412) numbers 413, then 414", () => {
     const world = makeWorld();
-    const p = new Predictor({ world, initial: spawnBody(world), firstSeq: 413 });
+    const p = new Predictor({ world, initial: spawnBody(world), firstSeq: 413, snapshotTick: 0 });
     expect(p.lastAck).toBe(412);
     expect(p.step(STOP).seq).toBe(413);
     expect(p.step(STOP).seq).toBe(414);
@@ -187,7 +187,7 @@ describe("Predictor.step", () => {
   it("overflow: 300 steps keep the newest 256; an ack before the kept inputs waits, one at their edge replays them", () => {
     const world = makeWorld();
     const initial = spawnBody(world);
-    const p = new Predictor({ world, initial, firstSeq: 1 });
+    const p = new Predictor({ world, initial, firstSeq: 1, snapshotTick: 0 });
     const sent: InputMsg[] = [];
     for (let i = 0; i < 300; i++) sent.push(p.step(frame(i % 50 < 25 ? 1 : -1, 0)));
     expect(p.pendingCount()).toBe(256);
@@ -197,7 +197,7 @@ describe("Predictor.step", () => {
     for (const ack of [0, 20, 43]) {
       let r: Reconciliation | undefined;
       expect(() => {
-        r = p.reconcile({ slot: 0, x: 250, y: 250, facing: 64, flags: 0 }, ack, 0);
+        r = p.reconcile({ slot: 0, x: 250, y: 250, facing: 64, flags: 0 }, ack, 0, 0);
       }).not.toThrow();
       expect(r).toEqual({ kind: "waiting", error: 0, replayed: 0 });
       expect(p.current).toEqual(current);
@@ -206,7 +206,7 @@ describe("Predictor.step", () => {
       expect(p.pendingCount()).toBe(256);
     }
     // Ack 44 reaches the kept window: the snapshot plus seq 45…300.
-    const r = p.reconcile({ slot: 0, x: 250, y: 250, facing: 64, flags: 0 }, 44, 0);
+    const r = p.reconcile({ slot: 0, x: 250, y: 250, facing: 64, flags: 0 }, 44, 0, 0);
     expect(r.replayed).toBe(256);
     const expected = { ...initial };
     for (const m of sent.slice(44)) stepBody(expected, m, world);
@@ -217,34 +217,55 @@ describe("Predictor.step", () => {
 
   it("a capacity option sizes the ring", () => {
     const world = makeWorld();
-    const p = new Predictor({ world, initial: spawnBody(world), firstSeq: 1, capacity: 4 });
+    const p = new Predictor({
+      world,
+      initial: spawnBody(world),
+      firstSeq: 1,
+      snapshotTick: 0,
+      capacity: 4,
+    });
     for (let i = 0; i < 10; i++) p.step(STOP);
     expect(p.pendingCount()).toBe(4); // seq 7…10 kept, 1…6 overwritten
-    expect(p.reconcile({ slot: 0, x: 250, y: 250, facing: 64, flags: 0 }, 2, 0).kind).toBe(
+    expect(p.reconcile({ slot: 0, x: 250, y: 250, facing: 64, flags: 0 }, 2, 0, 0).kind).toBe(
       "waiting",
     );
-    expect(p.reconcile({ slot: 0, x: 250, y: 250, facing: 64, flags: 0 }, 6, 0).replayed).toBe(4);
-    expect(p.reconcile({ slot: 0, x: 250, y: 250, facing: 64, flags: 0 }, 8, 0).replayed).toBe(2);
-    expect(p.reconcile({ slot: 0, x: 250, y: 250, facing: 64, flags: 0 }, 2, 0).kind).toBe("stale");
+    expect(p.reconcile({ slot: 0, x: 250, y: 250, facing: 64, flags: 0 }, 6, 0, 0).replayed).toBe(
+      4,
+    );
+    expect(p.reconcile({ slot: 0, x: 250, y: 250, facing: 64, flags: 0 }, 8, 0, 0).replayed).toBe(
+      2,
+    );
+    expect(p.reconcile({ slot: 0, x: 250, y: 250, facing: 64, flags: 0 }, 2, 0, 0).kind).toBe(
+      "stale",
+    );
   });
 
   it.each([0, 1.5, Number.NaN, -3])("rejects capacity %s", (capacity) => {
     const world = makeWorld();
     expect(
-      () => new Predictor({ world, initial: spawnBody(world), firstSeq: 1, capacity }),
+      () =>
+        new Predictor({ world, initial: spawnBody(world), firstSeq: 1, snapshotTick: 0, capacity }),
     ).toThrow(/capacity must be an integer ≥ 1/);
   });
 
   it("capacity 1 keeps only the newest input", () => {
     const world = makeWorld();
-    const p = new Predictor({ world, initial: spawnBody(world), firstSeq: 1, capacity: 1 });
+    const p = new Predictor({
+      world,
+      initial: spawnBody(world),
+      firstSeq: 1,
+      snapshotTick: 0,
+      capacity: 1,
+    });
     p.step(frame(1, 0));
     p.step(frame(1, 0));
     expect(p.pendingCount()).toBe(1);
-    expect(p.reconcile({ slot: 0, x: 250, y: 250, facing: 64, flags: 0 }, 0, 0).kind).toBe(
+    expect(p.reconcile({ slot: 0, x: 250, y: 250, facing: 64, flags: 0 }, 0, 0, 0).kind).toBe(
       "waiting",
     );
-    expect(p.reconcile({ slot: 0, x: 250, y: 250, facing: 64, flags: 0 }, 1, 0).replayed).toBe(1);
+    expect(p.reconcile({ slot: 0, x: 250, y: 250, facing: 64, flags: 0 }, 1, 0, 0).replayed).toBe(
+      1,
+    );
   });
 });
 
@@ -260,7 +281,7 @@ describe("Predictor.reconcile", () => {
       if (t < script.length) rig.step(script[t]!);
       const snap = rig.tick();
       if (snap !== null) {
-        const r = rig.predictor.reconcile(snap.own, snap.ack, rig.now());
+        const r = rig.predictor.reconcile(snap.own, snap.ack, rig.now(), 0);
         kinds.add(r.kind);
         maxError = Math.max(maxError, r.error);
       }
@@ -297,7 +318,7 @@ describe("Predictor.reconcile", () => {
       rig.predictor.renderPose(1, now, before);
       const beforeMid = pose();
       rig.predictor.renderPose(0.5, now, beforeMid);
-      const r = rig.predictor.reconcile(snap.own, snap.ack, now);
+      const r = rig.predictor.reconcile(snap.own, snap.ack, now, 0);
       if (rig.serverTicks <= 200) {
         expect(r.kind).toBe("none");
         continue;
@@ -342,7 +363,7 @@ describe("Predictor.reconcile", () => {
     rig.tick();
     rig.step(STOP);
     const snap = rig.tick()!;
-    const r = rig.predictor.reconcile(snap.own, snap.ack, rig.now());
+    const r = rig.predictor.reconcile(snap.own, snap.ack, rig.now(), 0);
     expect(r.kind).toBe("snapped");
     expect(r.error).toBeGreaterThan(SNAP_DIST);
     expect(rig.predictor.current).toEqual(rig.replay(snap.own, snap.ack));
@@ -368,7 +389,7 @@ describe("Predictor.reconcile", () => {
     rig.step(STOP);
     const snap = rig.tick()!;
     const before = { ...rig.predictor.current };
-    const r = rig.predictor.reconcile(snap.own, snap.ack, rig.now());
+    const r = rig.predictor.reconcile(snap.own, snap.ack, rig.now(), 0);
     expect(r.kind).toBe("none");
     expect(r.error).toBeCloseTo(0.03, 9);
     expect(rig.predictor.current).toEqual(before);
@@ -380,7 +401,12 @@ describe("Predictor.reconcile", () => {
 
   it("burst of delayed snapshots: 10 held for 30 ticks reconcile none; one reconcile of the last gives the same current", () => {
     const rig = new Rig(6);
-    const twin = new Predictor({ world: rig.world, initial: spawnBody(rig.world), firstSeq: 1 });
+    const twin = new Predictor({
+      world: rig.world,
+      initial: spawnBody(rig.world),
+      firstSeq: 1,
+      snapshotTick: 0,
+    });
     const script = exactScript();
     const held: { own: PlayerSnap; ack: number }[] = [];
     for (let t = 0; t < 120; t++) {
@@ -390,19 +416,19 @@ describe("Predictor.reconcile", () => {
       const snap = rig.tick();
       if (snap === null) continue;
       if (t < 90) {
-        rig.predictor.reconcile(snap.own, snap.ack, rig.now());
-        twin.reconcile(snap.own, snap.ack, rig.now());
+        rig.predictor.reconcile(snap.own, snap.ack, rig.now(), 0);
+        twin.reconcile(snap.own, snap.ack, rig.now(), 0);
       } else held.push(snap);
     }
     expect(held).toHaveLength(10);
     for (const snap of held) {
-      expect(rig.predictor.reconcile(snap.own, snap.ack, rig.now()).kind).toBe("none");
+      expect(rig.predictor.reconcile(snap.own, snap.ack, rig.now(), 0).kind).toBe("none");
       expect(rig.predictor.pendingCount()).toBe(
         rig.predictor.nextSeq() - 1 - rig.predictor.lastAck,
       );
     }
     const last = held[held.length - 1]!;
-    expect(twin.reconcile(last.own, last.ack, rig.now()).kind).toBe("none");
+    expect(twin.reconcile(last.own, last.ack, rig.now(), 0).kind).toBe("none");
     expect(twin.current).toEqual(rig.predictor.current);
     expect(twin.lastAck).toBe(rig.predictor.lastAck);
     expect(twin.pendingCount()).toBe(rig.predictor.pendingCount());
@@ -417,18 +443,18 @@ describe("Predictor.reconcile", () => {
       rig.tick();
       byAck.set(rig.server.ack(), rig.server.ownSnap());
     }
-    expect(rig.predictor.reconcile(byAck.get(50)!, 50, rig.now()).kind).toBe("none");
+    expect(rig.predictor.reconcile(byAck.get(50)!, 50, rig.now(), 0).kind).toBe("none");
     const current = { ...rig.predictor.current };
     const previous = { ...rig.predictor.previous };
     const pending = rig.predictor.pendingCount();
-    const r = rig.predictor.reconcile(byAck.get(40)!, 40, rig.now());
+    const r = rig.predictor.reconcile(byAck.get(40)!, 40, rig.now(), 0);
     expect(r).toEqual({ kind: "stale", error: 0, replayed: 0 });
     expect(rig.predictor.current).toEqual(current);
     expect(rig.predictor.previous).toEqual(previous);
     expect(rig.predictor.lastAck).toBe(50);
     expect(rig.predictor.pendingCount()).toBe(pending);
     // The same ack again is not stale (a duplicate): it reconciles to none.
-    expect(rig.predictor.reconcile(byAck.get(50)!, 50, rig.now()).kind).toBe("none");
+    expect(rig.predictor.reconcile(byAck.get(50)!, 50, rig.now(), 0).kind).toBe("none");
   });
 
   it("late input on the server: the repeat costs one correction, then none again", () => {
@@ -438,7 +464,7 @@ describe("Predictor.reconcile", () => {
       // Input 60 reaches the server one tick late: for one tick its queue is empty.
       rig.step(frame(t < 100 ? 1 : 0, 0), t === 59 ? 1 : 0);
       const snap = rig.tick();
-      if (snap !== null) kinds.push(rig.predictor.reconcile(snap.own, snap.ack, rig.now()).kind);
+      if (snap !== null) kinds.push(rig.predictor.reconcile(snap.own, snap.ack, rig.now(), 0).kind);
     }
     const firstOther = kinds.findIndex((k) => k !== "none");
     expect(firstOther).toBeGreaterThan(0);
@@ -448,10 +474,10 @@ describe("Predictor.reconcile", () => {
 
   it("an ack beyond every sent input is read as the last seq sent, so later real acks still count", () => {
     const world = makeWorld();
-    const p = new Predictor({ world, initial: spawnBody(world), firstSeq: 1 });
+    const p = new Predictor({ world, initial: spawnBody(world), firstSeq: 1, snapshotTick: 0 });
     p.step(STOP);
     expect(p.nextSeq()).toBe(2);
-    const r = p.reconcile({ slot: 0, x: 450, y: 250, facing: 64, flags: 0 }, 9, 0);
+    const r = p.reconcile({ slot: 0, x: 450, y: 250, facing: 64, flags: 0 }, 9, 0, 0);
     expect(r.kind).toBe("snapped");
     expect(r.replayed).toBe(0);
     expect(p.pendingCount()).toBe(0);
@@ -460,10 +486,14 @@ describe("Predictor.reconcile", () => {
     // The next real acks (2, then 3) are reconciled, not stale.
     p.step(STOP);
     p.step(STOP);
-    expect(p.reconcile({ slot: 0, x: 450, y: 250, facing: 64, flags: 0 }, 2, 0).kind).toBe("none");
+    expect(p.reconcile({ slot: 0, x: 450, y: 250, facing: 64, flags: 0 }, 2, 0, 0).kind).toBe(
+      "none",
+    );
     expect(p.lastAck).toBe(2);
     expect(p.pendingCount()).toBe(1);
-    expect(p.reconcile({ slot: 0, x: 450, y: 250, facing: 64, flags: 0 }, 3, 0).kind).toBe("none");
+    expect(p.reconcile({ slot: 0, x: 450, y: 250, facing: 64, flags: 0 }, 3, 0, 0).kind).toBe(
+      "none",
+    );
     expect(p.lastAck).toBe(3);
   });
 
@@ -472,13 +502,13 @@ describe("Predictor.reconcile", () => {
     for (let t = 0; t < 60; t++) {
       rig.step(frame(1, 0));
       const snap = rig.tick();
-      if (snap !== null) rig.predictor.reconcile(snap.own, snap.ack, rig.now());
+      if (snap !== null) rig.predictor.reconcile(snap.own, snap.ack, rig.now(), 0);
     }
     // The server stops here: the 6 inputs in flight are never applied.
     const own = rig.server.ownSnap();
     expect(rig.server.ack()).toBe(54);
     const p = rig.predictor;
-    const r = p.reconcile(own, p.nextSeq() - 1, rig.now());
+    const r = p.reconcile(own, p.nextSeq() - 1, rig.now(), 0);
     expect(r.kind).toBe("smoothed");
     expect(r.replayed).toBe(0);
     expect(p.pendingCount()).toBe(0);
@@ -489,7 +519,7 @@ describe("Predictor.reconcile", () => {
     expect(at.x).toBe(own.x / 100);
     expect(at.y).toBe(own.y / 100);
     // A late snapshot with the server's real ack is now stale.
-    expect(p.reconcile(own, 54, rig.now()).kind).toBe("stale");
+    expect(p.reconcile(own, 54, rig.now(), 0).kind).toBe("stale");
   });
 
   it("none adopts the server's facing and dash timers, but not its rounded position", () => {
@@ -507,7 +537,7 @@ describe("Predictor.reconcile", () => {
     rig.step(frame(0, -1));
     const snap = rig.tick()!;
     const before = { ...rig.predictor.current };
-    const r = rig.predictor.reconcile(snap.own, snap.ack, rig.now());
+    const r = rig.predictor.reconcile(snap.own, snap.ack, rig.now(), 0);
     expect(r.kind).toBe("none");
     expect(rig.predictor.current.dashCooldownTicks).toBe(0);
     expect(rig.predictor.current.dashTicks).toBe(0);
@@ -519,7 +549,7 @@ describe("Predictor.reconcile", () => {
 
   it("back-to-back smoothed corrections keep the rendered pose continuous", () => {
     const world = makeWorld();
-    const p = new Predictor({ world, initial: spawnBody(world), firstSeq: 1 });
+    const p = new Predictor({ world, initial: spawnBody(world), firstSeq: 1, snapshotTick: 0 });
     const at = pose();
     const before = pose();
     let ack = 0;
@@ -528,7 +558,7 @@ describe("Predictor.reconcile", () => {
       ack += 1;
       const now = 1000 + i * 30;
       p.renderPose(1, now, before);
-      expect(p.reconcile({ slot: 0, x, y: 250, facing: 64, flags: 0 }, ack, now).kind).toBe(
+      expect(p.reconcile({ slot: 0, x, y: 250, facing: 64, flags: 0 }, ack, now, 0).kind).toBe(
         "smoothed",
       );
       p.renderPose(1, now, at);
@@ -543,7 +573,7 @@ describe("Predictor.reconcile", () => {
 describe("Predictor.renderPose", () => {
   it("is the midpoint of previous and current at alpha 0.5 with no offset", () => {
     const world = makeWorld();
-    const p = new Predictor({ world, initial: spawnBody(world), firstSeq: 1 });
+    const p = new Predictor({ world, initial: spawnBody(world), firstSeq: 1, snapshotTick: 0 });
     for (let i = 0; i < 10; i++) p.step(frame(1, 1));
     const at = pose();
     p.renderPose(0.5, 0, at);
@@ -558,9 +588,9 @@ describe("Predictor.renderPose", () => {
   it("turns the short way: facing byte 249 → 7 at 0.5 is ≈ 0 rad", () => {
     const world = makeWorld();
     const initial = { ...spawnBody(world), facing: 249 };
-    const p = new Predictor({ world, initial, firstSeq: 1 });
+    const p = new Predictor({ world, initial, firstSeq: 1, snapshotTick: 0 });
     // A small correction adopts the snapshot's facing 7 and keeps previous (facing 249).
-    expect(p.reconcile({ slot: 0, x: 260, y: 250, facing: 7, flags: 0 }, 0, 0).kind).toBe(
+    expect(p.reconcile({ slot: 0, x: 260, y: 250, facing: 7, flags: 0 }, 0, 0, 0).kind).toBe(
       "smoothed",
     );
     expect(p.previous.facing).toBe(249);
@@ -574,7 +604,7 @@ describe("Predictor.renderPose", () => {
 
   it("does not allocate its result: it writes into out", () => {
     const world = makeWorld();
-    const p = new Predictor({ world, initial: spawnBody(world), firstSeq: 1 });
+    const p = new Predictor({ world, initial: spawnBody(world), firstSeq: 1, snapshotTick: 0 });
     const out = pose();
     p.renderPose(1, 0, out);
     expect(out).toEqual({ x: 2.5, y: 2.5, facing: Math.PI / 2 });
@@ -584,12 +614,12 @@ describe("Predictor.renderPose", () => {
 describe("Predictor state is never shared", () => {
   it("current and previous are distinct objects that step and reconcile update in place", () => {
     const world = makeWorld();
-    const p = new Predictor({ world, initial: spawnBody(world), firstSeq: 1 });
+    const p = new Predictor({ world, initial: spawnBody(world), firstSeq: 1, snapshotTick: 0 });
     const cur = p.current;
     const prev = p.previous;
     expect(cur).not.toBe(prev);
     p.step(frame(1, 0));
-    p.reconcile({ slot: 0, x: 400, y: 250, facing: 0, flags: 0 }, 1, 0);
+    p.reconcile({ slot: 0, x: 400, y: 250, facing: 0, flags: 0 }, 1, 0, 0);
     expect(p.current).toBe(cur);
     expect(p.previous).toBe(prev);
   });
@@ -851,60 +881,5 @@ describe("prediction against the real simulation", () => {
       true,
     );
     expectPhasesRespected(r);
-  });
-});
-
-describe("Predictor with the gangplank", () => {
-  const since0 = [{ id: "gangplank", phase: 0, since: 0 }]; // extended 0-599, retracted 600-1079
-  const plankStart = (): ChefBody => ({
-    x: 8.2,
-    y: 5.5,
-    vx: 0,
-    vy: 0,
-    facing: 64,
-    dashTicks: 0,
-    dashCooldownTicks: 0,
-  });
-
-  function run(latency: number): { kinds: string[]; client: Predictor; server: FakeServer } {
-    const clientWorld = createPredictionWorld(loadLevel(getLevel("floating-restaurant"), 2));
-    const server = new FakeServer(
-      createPredictionWorld(loadLevel(getLevel("floating-restaurant"), 2)),
-      plankStart(),
-    );
-    server.setEnv(since0);
-    const client = new Predictor({ world: clientWorld, initial: plankStart(), firstSeq: 1 });
-    client.setEnv(since0);
-    const kinds: string[] = [];
-    const inFlight: { at: number; msg: InputMsg }[] = [];
-    const snaps: { at: number; tick: number; own: PlayerSnap; ack: number }[] = [];
-    for (let t = 1; t <= 700; t++) {
-      const msg = client.step(t <= 4 ? frame(1, 0) : STOP);
-      inFlight.push({ at: t + latency, msg });
-      for (const f of inFlight.filter((m) => m.at === t)) server.receive(f.msg);
-      server.tick();
-      if (t % 3 === 0)
-        snaps.push({ at: t + latency, tick: t, own: server.ownSnap(), ack: server.ack() });
-      for (const s of snaps.filter((x) => x.at === t))
-        kinds.push(client.reconcile(s.own, s.ack, t * TICK_MS, s.tick).kind);
-      // with latency the client already predicts the retract its late inputs will meet
-      if (t === 599 && latency === 0) expect(Math.floor(client.current.x)).toBe(8); // still on the plank
-    }
-    return { kinds, client, server };
-  }
-
-  it("reconciles none across the retract and ends exactly where the server does", () => {
-    for (const latency of [0, 4, 9]) {
-      const { kinds, client, server } = run(latency);
-      expect(new Set(kinds)).toEqual(new Set(["none"]));
-      // the server has processed the last input once it has had `latency` ticks to receive it
-      expect(client.current.x).toBeLessThan(8); // pushed off to the west deck tile
-      expect(server.body().x).toBeLessThan(8);
-    }
-  });
-
-  it("matches the server body exactly once the server has processed the last input", () => {
-    const { client, server } = run(0);
-    expect(client.current).toEqual(server.body());
   });
 });

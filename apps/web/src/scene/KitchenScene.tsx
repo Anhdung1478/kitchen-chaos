@@ -15,7 +15,7 @@ import { CameraRig } from "./CameraRig";
 import { ChefsLayer } from "./ChefsLayer";
 import { effectsForEvents } from "./effectsForEvents";
 import { latestFrame } from "./frameBus";
-import { gangplankVisual } from "./gangplank";
+import { gangplankLook } from "./gangplank";
 import { ItemLayer } from "./ItemLayer";
 import { useRendererKit } from "./kit";
 import { useLevelStatic } from "./LevelStatic";
@@ -85,12 +85,15 @@ export function mountKitchen(
   const stationIds = new Set(levelView.layout.stations.map((s) => s.id));
   const anchor = (id: number) => (stationIds.has(id) ? levelView.itemAnchor(id) : NOWHERE);
 
-  const gangplankDef = runtime.level.def.environment.find((m) => m.id === "gangplank");
+  // Drawn at the tick the local prediction is at (the server's phase for the input just sent).
+  const lookAt = gangplankLook(runtime.level);
   let plankShown = "";
   const showGangplank = (): void => {
     const env = view.env.get("gangplank");
-    if (gangplankDef === undefined || env === undefined) return;
-    const v = gangplankVisual(env, gangplankDef, view.tick);
+    if (env === undefined) return;
+    const tick = Math.max(view.tick, runtime.predictor?.predictedTick() ?? 0);
+    const v = lookAt(env, tick);
+    if (v === null) return;
     const shown = `${v.extension}/${String(v.warning)}`;
     if (shown === plankShown) return;
     plankShown = shown;
@@ -127,6 +130,7 @@ export function mountKitchen(
     frame(frame, dt) {
       if (disposed) return;
       chefs.update(frame, dt, view);
+      showGangplank();
       if (frame !== null) items.update(frame);
     },
     dispose() {

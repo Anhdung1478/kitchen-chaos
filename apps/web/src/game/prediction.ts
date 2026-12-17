@@ -116,10 +116,10 @@ export class Predictor {
     initial: ChefBody;
     firstSeq: number;
     capacity?: number /* 256 */;
-    /** The tick of the snapshot `initial` comes from (0 when there is no environment). */
-    snapshotTick?: number;
+    /** The tick of the keyframe `initial` comes from. */
+    snapshotTick: number;
   }) {
-    this.snapTick = opts.snapshotTick ?? 0;
+    this.snapTick = opts.snapshotTick;
     this.world = opts.world;
     this.cur = { ...opts.initial };
     this.prev = { ...opts.initial };
@@ -178,12 +178,7 @@ export class Predictor {
   }
 
   /** Resets to the server's state for `ack` and replays the inputs after it (module comment). */
-  reconcile(
-    own: PlayerSnap,
-    rawAck: number,
-    nowMs: number,
-    snapshotTick: number = this.snapTick,
-  ): Reconciliation {
+  reconcile(own: PlayerSnap, rawAck: number, nowMs: number, snapshotTick: number): Reconciliation {
     // The server cannot have applied an input never sent: an ack beyond it would latch lastAck
     // too high and turn every later real ack stale.
     const ack = Math.min(rawAck, this.seq - 1);
@@ -246,6 +241,11 @@ export class Predictor {
     out.x = this.prev.x * (1 - alpha) + this.cur.x * alpha + this.offsetX * keep;
     out.y = this.prev.y * (1 - alpha) + this.cur.y * alpha + this.offsetY * keep;
     out.facing = lerpAngle(facingRadians(this.prev.facing), facingRadians(this.cur.facing), alpha);
+  }
+
+  /** The server tick the newest input is predicted to be processed at (snapshot tick + pending). */
+  predictedTick(): number {
+    return this.snapTick + this.count;
   }
 
   /** Inputs sent and not yet acknowledged (at most the ring's capacity). */

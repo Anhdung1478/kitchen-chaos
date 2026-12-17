@@ -1,11 +1,11 @@
 import { getLevel } from "@kc/game-content";
 import {
+  isWalkableTile,
   loadLevel,
   stepMovement,
   TICK_DT,
   toMoveInput,
   type ChefBody,
-  type CollisionWorld,
 } from "@kc/game-core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { InputMsg } from "../net/protocol";
@@ -17,10 +17,6 @@ import {
   facingRadians,
   stepBody,
 } from "./coreAdapter";
-
-function isWalkableTileInWorld(world: CollisionWorld, x: number, y: number): boolean {
-  return world.solid[y * world.width + x] === 0;
-}
 
 function makeWorld() {
   return createPredictionWorld(loadLevel(getLevel("starter-kitchen"), 2));
@@ -149,13 +145,12 @@ describe("applyEnvToWorld", () => {
     const pw = plankWorld();
     const tiles = pw.level.dynamicTiles;
     expect(tiles.length).toBeGreaterThan(0);
-    const solid = (): boolean[] =>
-      tiles.map((d) => !isWalkableTileInWorld(pw.world, d.pos.x, d.pos.y));
-    applyEnvToWorld(pw, EXTENDED_AT_0, 599);
+    const solid = (): boolean[] => tiles.map((d) => !isWalkableTile(pw.level, d.pos.x, d.pos.y));
+    applyEnvToWorld(pw, EXTENDED_AT_0, 599, spawnBody());
     expect(solid().every((s) => !s)).toBe(true);
-    applyEnvToWorld(pw, EXTENDED_AT_0, 600);
+    applyEnvToWorld(pw, EXTENDED_AT_0, 600, spawnBody());
     expect(solid().every((s) => s)).toBe(true);
-    applyEnvToWorld(pw, EXTENDED_AT_0, 1080);
+    applyEnvToWorld(pw, EXTENDED_AT_0, 1080, spawnBody());
     expect(solid().every((s) => !s)).toBe(true);
   });
 
@@ -179,6 +174,22 @@ describe("applyEnvToWorld", () => {
     expect([body.vx, body.vy]).toEqual([0, 0]);
   });
 
+  it("settles a body only on the flip tick, not on every retracted tick", () => {
+    const pw = plankWorld();
+    const plank = pw.level.dynamicTiles[0]!.pos;
+    const body: ChefBody = {
+      x: plank.x + 0.5,
+      y: plank.y + 0.5,
+      vx: 3,
+      vy: 1,
+      facing: 64,
+      dashTicks: 0,
+      dashCooldownTicks: 0,
+    };
+    applyEnvToWorld(pw, EXTENDED_AT_0, 700, body);
+    expect([body.x, body.vx]).toEqual([plank.x + 0.5, 3]);
+  });
+
   it("skips a bad snapshot, warns once per distinct problem and still applies the good ones", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     const pw = plankWorld();
@@ -188,9 +199,9 @@ describe("applyEnvToWorld", () => {
       { id: "gangplank", phase: 7, since: 0 },
       { id: "gangplank", phase: 0, since: 0 },
     ];
-    expect(() => applyEnvToWorld(pw, bad, 700)).not.toThrow();
-    expect(() => applyEnvToWorld(pw, bad, 701)).not.toThrow();
-    expect(isWalkableTileInWorld(pw.world, t.x, t.y)).toBe(false); // the good snap: retracted at 700
+    expect(() => applyEnvToWorld(pw, bad, 700, spawnBody())).not.toThrow();
+    expect(() => applyEnvToWorld(pw, bad, 701, spawnBody())).not.toThrow();
+    expect(isWalkableTile(pw.level, t.x, t.y)).toBe(false); // the good snap: retracted at 700
     expect(warn).toHaveBeenCalledTimes(2);
   });
 

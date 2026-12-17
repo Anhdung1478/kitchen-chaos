@@ -324,7 +324,7 @@ export class MatchRuntime {
     const own = this.ownSnap();
     if (predictor !== null && own !== null) {
       this.countCorrection(
-        predictor.reconcile(own, predictor.nextSeq() - 1, this.opts.nowMs()).kind,
+        predictor.reconcile(own, predictor.nextSeq() - 1, this.opts.nowMs(), this.view.tick).kind,
       );
     }
     useMatchHud.getState().set({ phase: "ended", result: r });

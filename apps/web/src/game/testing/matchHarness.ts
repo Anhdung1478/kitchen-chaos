@@ -5,6 +5,7 @@
 import { getLevel } from "@kc/game-content";
 import {
   createMatch,
+  ENV_MECHANICS,
   getPlayer,
   loadLevel,
   queueInput,
@@ -14,7 +15,7 @@ import {
   type MatchState,
   type PlayerState,
 } from "@kc/game-core";
-import { SNAPSHOT_EVERY_TICKS, TICK_RATE } from "@kc/shared";
+import { SNAPSHOT_EVERY_TICKS, TICK_RATE, type EnvSnap } from "@kc/shared";
 import type { InputMsg, PlayerSnap } from "../../net/protocol";
 import { bodyFromOwnSnap, createPredictionWorld, type ChefBody } from "../coreAdapter";
 import type { InputFrame } from "../inputSampler";
@@ -122,9 +123,13 @@ export function wanderScript(seed: number): (i: number) => InputFrame {
 }
 
 export interface ScenarioOptions {
+  /** The level to play (default starter-kitchen); its environment is fed to the predictor. */
+  levelId?: string;
+  /** Slot 0's centre at the start of the match, tiles (default: its spawn). */
+  startAt?: { x: number; y: number };
   link: LinkPlan;
-  /** The i-th input the local player (slot 0) sends, from 0. */
-  script: (i: number) => InputFrame;
+  /** The i-th input the local player (slot 0) sends, from 0, at client tick `t`. */
+  script: (i: number, t: number) => InputFrame;
   durationSeconds: number;
   /** Slot 1's move at server tick t while playing; absent = slot 1 leaves at once (no pushes). */
   remote?: (t: number) => { mx: number; my: number };
@@ -170,6 +175,8 @@ export interface ScenarioResult {
   sent: number;
   predictor: Predictor;
   serverBody: Readonly<ChefBody>;
+  /** Slot 0's server body after each server tick. */
+  serverBodies: Map<number, Readonly<ChefBody>>;
   state: MatchState;
 }
 
@@ -177,6 +184,7 @@ interface WireSnap {
   tick: number;
   ack: number;
   own: PlayerSnap;
+  env: EnvSnap[];
   finished: boolean;
 }
 
@@ -204,7 +212,10 @@ const AFTER_END_TICKS = 30;
 
 /** Runs one match from tick 0 to past its end. */
 export function runScenario(opts: ScenarioOptions): ScenarioResult {
-  const level = { ...getLevel("starter-kitchen"), durationSeconds: opts.durationSeconds };
+  const level = {
+    ...getLevel(opts.levelId ?? "starter-kitchen"),
+    durationSeconds: opts.durationSeconds,
+  };
   const state = createMatch({
     matchId: "00000000-0000-4000-8000-0000000000aa",
     level,
@@ -216,6 +227,11 @@ export function runScenario(opts: ScenarioOptions): ScenarioResult {
   });
   if (opts.remote === undefined) removePlayer(state, 1);
   const local = mustPlayer(state, 0);
+  if (opts.startAt !== undefined) {
+    local.body.x = opts.startAt.x;
+    local.body.y = opts.startAt.y;
+  }
+  const envSnaps = (): EnvSnap[] => state.env.map((e) => ENV_MECHANICS[e.id].toSnap(e));
 
   // match:start: the keyframe's own entry and ack; the client's own copy of the level.
   const world = createPredictionWorld(loadLevel(level, 2));
@@ -223,12 +239,15 @@ export function runScenario(opts: ScenarioOptions): ScenarioResult {
     world,
     initial: bodyFromOwnSnap(quantiseOwnSnap(0, local.body)),
     firstSeq: local.input.ackSeq + 1,
+    snapshotTick: state.tick,
   });
+  predictor.setEnv(envSnaps());
 
   const upQ = new Map<number, InputMsg[]>();
   const downQ = new Map<number, WireSnap[]>();
   const predictedAt = new Map<number, { x: number; y: number }>();
   const reconciles: ReconcileRecord[] = [];
+  const serverBodies = new Map<number, Readonly<ChefBody>>();
   const seqErrors: { seq: number; tick: number; error: number }[] = [];
   const renderAfterEnd: { x: number; y: number }[] = [];
   const pose = { x: 0, y: 0, facing: 0 };
@@ -267,6 +286,7 @@ export function runScenario(opts: ScenarioOptions): ScenarioResult {
       }
       tickMatch(state, TICK_DT);
       maxAppliedPerTick = Math.max(maxAppliedPerTick, waitingBefore - local.input.queue.length);
+      serverBodies.set(state.tick, { ...local.body });
       const ack = local.input.ackSeq;
       if (ack !== ackBefore) {
         firstAppliedTick ??= state.tick;
@@ -282,6 +302,7 @@ export function runScenario(opts: ScenarioOptions): ScenarioResult {
           tick: state.tick,
           ack,
           own: quantiseOwnSnap(0, local.body),
+          env: envSnaps(),
           finished,
         };
         for (const d of opts.link.down(state.tick)) enqueue(downQ, Math.max(d, t), snap);
@@ -293,20 +314,21 @@ export function runScenario(opts: ScenarioOptions): ScenarioResult {
     for (const snap of take(downQ, t)) {
       if (ended) continue;
       if (snap.tick >= state.startsAtTick) started = true;
-      const result = predictor.reconcile(snap.own, snap.ack, now);
+      predictor.setEnv(snap.env);
+      const result = predictor.reconcile(snap.own, snap.ack, now, snap.tick);
       reconciles.push({ at: t, tick: snap.tick, ack: snap.ack, result, settle: false });
       if (snap.finished) {
         // The end: inputs still pending will never be applied. Settle on the server's state.
         ended = true;
         endAt = t;
         const ack = predictor.nextSeq() - 1;
-        const result = predictor.reconcile(snap.own, ack, now);
+        const result = predictor.reconcile(snap.own, ack, now, snap.tick);
         reconciles.push({ at: t, tick: snap.tick, ack, result, settle: true });
       }
     }
     if (started && !ended) {
       firstStepAt ??= t;
-      const msg = predictor.step(opts.script(sent));
+      const msg = predictor.step(opts.script(sent, t));
       sent += 1;
       predictedAt.set(msg.seq, { x: predictor.current.x, y: predictor.current.y });
       const ds = opts.dropInput?.(msg.seq) === true ? [] : opts.link.up(t);
@@ -336,6 +358,7 @@ export function runScenario(opts: ScenarioOptions): ScenarioResult {
     sent,
     predictor,
     serverBody: local.body,
+    serverBodies,
     state,
   };
 }
