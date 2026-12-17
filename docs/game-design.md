@@ -329,6 +329,8 @@ Background music is a light, generated loop that speeds up in the last 30 s. Vol
 The visual style is game-like: chunky rounded panels, food colours, bouncy buttons and a display font.
 
 ## 14. Out of scope (this release)
+**Platform: PC (desktop and laptop) browsers only.** The owner decided (2026-12-17) that everyone will play on a PC, so no phone, tablet or touch support is planned or tested (no touch controls, no layouts for narrow portrait screens). Small desktop windows, down to 640×360, remain supported as a PC case.
+
 Public matchmaking, voice chat, friends, global leaderboards, ranked play, monetisation, AI chefs, story campaign, map editor, inventories.
 
 Also not in this release, because they need a mail service: email verification and password reset. An account's email is stored and must be unique, but no mail is sent.

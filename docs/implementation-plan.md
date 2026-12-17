@@ -1,6 +1,6 @@
 # Kitchen Chaos Implementation Plan
 
-**Goal:** Build a complete, playable, online 3D co-op cooking game for 2–4 authenticated players, with 6 recipes, 3 levels, persistent progress and a deployable server.
+**Goal:** Build a complete, playable, online 3D co-op cooking game for 2–4 authenticated players, with 6 recipes, 3 levels, persistent progress and a deployable server. **Platform:** PC (desktop and laptop) browsers only, by the owner's decision of 2026-12-17: no phone, tablet or touch support is planned or tested; small desktop windows, down to 640×360, remain supported as a PC case.
 
 **Architecture:** A pnpm monorepo. A pure, deterministic simulation (`game-core`) runs on an authoritative Node server at 60 Hz. Browsers send one input per tick and receive snapshots at 20 Hz over Socket.IO, predict their own movement with the same code at the same fixed step, and render with React Three Fiber using procedural Three.js models. Accounts and finished match results are stored in PostgreSQL through Prisma.
 
@@ -209,7 +209,7 @@ Plan: `plans/m1-foundation.md`. Pushed to `origin/main` at `41e5647`.
 - [x] **6.5 Audio:** the procedural engine, sounds, music and event mapping (audio Tasks 1–8).
 - [x] **6.6 Settings screen and overlay:** volumes, quality, key rebinding (two keys per action, conflict detection), fullscreen, language; saved to `PlayerSettings`; the overlay doesn't pause the match. Web Tasks 6, 8, 23.
 - [x] **6.7 How to play** in both languages. Web Tasks 3 and 24.
-- [x] **6.8 UI polish:** display font, transitions, responsive layout down to 1280 × 720, focus states, the Vietnamese pass. Web Tasks 1, 3, 4, 5, 26.
+- [x] **6.8 UI polish:** display font, transitions, responsive layout down to 1280 × 720 (small desktop windows down to 640 × 360 are a PC case; no phone, tablet or touch layout, by the owner's decision), focus states, the Vietnamese pass. Web Tasks 1, 3, 4, 5, 26.
 - [ ] **6.9** *(gate)* Performance check on this PC with a 4-player match on each level: frame times at Low, Medium and High, fixing anything that keeps Medium under 60 fps; screenshots of every screen and level in a real browser; `pnpm check` green; push.
 
 **Done when:** the game looks and sounds coherent, and every setting works and is saved.
@@ -218,9 +218,12 @@ Plan: `plans/m1-foundation.md`. Pushed to `origin/main` at `41e5647`.
 - A joining player whose chef look is already worn in the room gets the first unused look in content order, for that room only; the saved profile is untouched and an explicit `room:setChef` is always honoured, duplicates included.
 - The shared reduced-motion helper follows the operating system's preference (no setting of its own); the renderer kit holds looping decorative motion still while it is on.
 - The `/dev/sound` page exists only on the Vite dev server (`DEV` and mode `development`), is loaded with a dynamic import and is not re-exported from `audio/index.ts`.
-- Quality settings apply live except edge smoothing (next match); at High a NEUTRAL tone-mapping effect follows ambient occlusion; the scene's shaders are precompiled once per level.
+- Quality settings apply live except edge smoothing (next match); at High a NEUTRAL tone-mapping effect follows ambient occlusion; the match scene is held back behind the match backdrop until its shader programs (scene, shadow depth, composer) report ready (exits: play starts, a rejoin, a 6 s cap), and the order-card icons are drawn during the countdown without waiting on the GPU, so the first frames and the countdown no longer freeze.
 - Carried items clear the counter top (anchor height 0.64; ingredients 1.2, containers and cookware 0.85); at 640×360 the HUD is compact and one toast is shown (the newest error, else the newest); a thrown item's flight may still clip a tile corner (accepted).
+- Scope (the owner, 2026-12-17): PC browsers only; no phone, tablet or touch support is planned or tested, and small desktop windows down to 640×360 remain supported. Milestones 7 and 8 have no mobile or touch item; 8.2's known-limitations list now names this.
 - The prediction's tick keeps advancing when the input ring is full (it counts inputs sent since the last ack).
+
+**End-to-end specs added in Milestone 6** (`tests/e2e/**`): `chefs.spec.ts` (two fresh accounts get different chefs; an explicit duplicate pick is kept; the match starts with the chefs the lobby showed), `settings.spec.ts` (a language and a rebound key survive a reload; in a match the overlay opens over a running clock and gives the keys back when closed; the scene's shaders are warmed up early), `how-to-play.spec.ts` (five sections, one card per recipe in the content package, the heading takes focus, Back returns to the menu). `levels-smoke.spec.ts` now waits until each page's scene is built and drawn (`render.warmedUp` and programs compiled) before asserting that no placeholder model is shown and that it stays so for two seconds, and watches the Floating Restaurant's gangplank from the start of play through one whole cycle. `lobby-4p.spec.ts` asserts that four fresh accounts get four different chefs, equal on every page and still equal once the match is playing. Global setup warms the Vite dev server's dependency pre-bundling before the tests (`support/viteWarmup.ts`, bounded to 180 s and failing on server errors): with a cold or invalidated cache Vite discovers some dependencies only when the lazily loaded match scene is first transformed, re-bundles, and answers requests already in flight with "504 Outdated Optimize Dep", so the first page to open a match would fail to load the scene.
 
 **Open items after Milestone 6** (not done; 6.9, the gate, is open):
 - A thrown item's flight can clip a tile corner (accepted); the Results table has no Thrown column (the result carries `itemsThrown`).
@@ -229,6 +232,9 @@ Plan: `plans/m1-foundation.md`. Pushed to `origin/main` at `41e5647`.
 - Shadow depth programs and materials created late still compile on first use; the input jitter buffer is not built.
 - The repo's `.env` sets `NODE_ENV=development`, so a plain web build is a development-flavoured bundle (fix at deployment, Milestone 8).
 - Vietnamese strings added in Milestones 5 and 6 await the owner's confirmation.
+- Accepted: the level build is 230–530 ms of JavaScript at match entry (a long task about 0.4 s after entering the game screen; splitting it over frames is a renderer change, open); the console warning X3595 from the ambient-occlusion pass's blur at High in non-production modes; Login and the Main menu scroll as pages at 640×360; a toast outside a match can cover the Results title for its few seconds; with three or more order cards at 640×360 during the controls hint the compact toast uses the bottom strip; the compact HUD scale stays 0.55 until a real-browser pass judges legibility.
+- Open: the end-to-end blockout check does not cover item models that load late (it needs a pending-models count in the debug hook).
+- Nothing claims a public deployment: Milestone 8.5 checks a quick tunnel only.
 
 ## Milestone 7 — Progress persistence
 
@@ -246,7 +252,7 @@ Plan: `plans/m1-foundation.md`. Pushed to `origin/main` at `41e5647`.
 All tasks in this milestone are integration tasks *(gate)*.
 
 - [ ] **8.1 Test matrix.** Fill any gap against the table below, then run everything.
-- [ ] **8.2 Bug pass.** Fix every critical or gameplay-blocking bug found. List the rest in `docs/known-limitations.md`, together with the known design limits: single server process, rooms lost on restart, no email verification or password reset, star thresholds not yet tuned by real play.
+- [ ] **8.2 Bug pass.** Fix every critical or gameplay-blocking bug found. List the rest in `docs/known-limitations.md`, together with the known design limits: single server process, rooms lost on restart, no email verification or password reset, star thresholds not yet tuned by real play, PC browsers only (no phone, tablet or touch support, by the owner's decision).
 - [ ] **8.3 Production build.** `Dockerfile` (multi-stage; Express serves the built web app), `docker-compose.prod.yml` (app + postgres, migrations on start), secure cookie and `TRUST_PROXY` hop-count settings, server start-up error and signal handling, `.env.example` completed.
 - [ ] **8.4 Deployment docs.** `docs/deployment.md`: local development, environment variables, migrations, production build, running with Compose, HTTPS and WebSocket setup behind a reverse proxy (Caddy example), hosting from this PC with a Cloudflare quick tunnel (`cloudflared tunnel --url http://localhost:122`, with `TRUST_PROXY=1`), and how to invite friends.
 - [ ] **8.5 Production check.** Build the image, run it, connect through a quick tunnel from a second browser profile, and confirm login, cookies and WebSockets work over HTTPS. Report exactly what was and wasn't verified.
@@ -261,7 +267,8 @@ All tasks in this milestone are integration tasks *(gate)*.
 | Authentication | register, login, logout, duplicates, invalid credentials, session expiry | `tests/integration/auth.test.ts`, `tests/e2e/auth.spec.ts` |
 | | unauthorized room access | `tests/integration/rooms.test.ts` |
 | Multiplayer | create, join, capacity, readiness, host departure, cleanup | `apps/server/src/rooms/*.test.ts`, `tests/integration/rooms.test.ts` |
-| | 2, 3 and 4 player matches, synchronized movement | `tests/e2e/match-{2,3,4}p.spec.ts` |
+| | 2, 3 and 4 player matches, synchronized movement | `tests/e2e/match-{2,3,4}p.spec.ts`, `tests/e2e/lobby-4p.spec.ts` |
+| | each real level loads and plays with two players; distinct chefs per room; settings and rebinding; how to play | `tests/e2e/levels-smoke.spec.ts`, `tests/e2e/chefs.spec.ts`, `tests/e2e/settings.spec.ts`, `tests/e2e/how-to-play.spec.ts` |
 | | simultaneous interactions | `packages/game-core/src/interaction/*.test.ts`, `tests/integration/match-flow.test.ts` |
 | | disconnect and reconnect, restart | `tests/integration/match-flow.test.ts`, `tests/e2e/reconnect.spec.ts` |
 | Gameplay | pickup, placement, chopping, cooking, burning, assembly, deliveries, expiry, scoring, difficulty, timer, level loading | `packages/game-core/src/**/*.test.ts`, `packages/game-content/src/**/*.test.ts` |
