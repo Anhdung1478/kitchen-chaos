@@ -68,7 +68,8 @@ export function GameCanvas({ runtime }: { runtime: MatchRuntime }) {
   const onSettled = useCallback(() => setSettled(true), []);
   // A composer switched on while the scene is shown (Settings → High mid-match) draws only once the
   // warm-up has its programs ready: its first frame would otherwise wait for them (a 0.33 s task
-  // measured). The last frame stays on screen meanwhile (under a second).
+  // measured). The warm-up draws the plain scene meanwhile, and tells every frame once it may draw
+  // (so a toggle between two frames cannot leave it disabled).
   const postOn = postFxActive(quality);
   const [postSeen, setPostSeen] = useState(postOn);
   const [composerWaits, setComposerWaits] = useState(false);
@@ -148,6 +149,7 @@ export function GameCanvas({ runtime }: { runtime: MatchRuntime }) {
             mayHold={sceneMayHold}
             onPresented={onPresented}
             onSettled={onSettled}
+            composerWaiting={composerWaits}
             onComposerWarm={onComposerWarm}
           />
           <TargetLayer runtime={runtime} />

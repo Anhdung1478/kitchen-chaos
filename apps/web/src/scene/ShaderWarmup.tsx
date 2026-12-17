@@ -1,4 +1,4 @@
-import type { LevelView } from "@kc/game-renderer";
+import { RENDER_SETTINGS, type LevelView } from "@kc/game-renderer";
 import { useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useRef } from "react";
 import { WebGLRenderTarget, type BufferGeometry } from "three";
@@ -57,6 +57,17 @@ function settleStep(context: object, fence: unknown): unknown {
   return SETTLED;
 }
 
+/** Runs `fn` with the renderer's own tone mapping, which a mounted composer turns off. */
+function withToneMapping(gl: { toneMapping: number }, fn: () => void): void {
+  const mounted = gl.toneMapping;
+  gl.toneMapping = RENDER_SETTINGS.toneMapping;
+  try {
+    fn();
+  } finally {
+    gl.toneMapping = mounted;
+  }
+}
+
 /** A composer with its effect passes in place (the render pass alone is not enough). */
 function composerBuilt(composer: ComposerLike | null | undefined): composer is ComposerLike {
   return composer !== null && composer !== undefined && composer.passes.length > 1;
@@ -97,6 +108,7 @@ export function ShaderWarmup({
   mayHold = () => false,
   onPresented,
   onSettled,
+  composerWaiting = false,
   onComposerWarm,
 }: {
   levelView: LevelView | null;
@@ -115,9 +127,15 @@ export function ShaderWarmup({
    */
   onSettled?: () => void;
   /**
-   * Told, once per change of the passes while the composer is on, when its programs are compiled and
-   * ready (or after MAX_HOLD_MS): a composer switched on mid-match (Settings, High) may draw from
-   * then on without waiting for a compile on its first frame.
+   * A composer switched on mid-match (Settings → High) that may not draw yet (GameCanvas keeps it
+   * disabled): its first frame would wait for its programs. Meanwhile the warm-up draws the plain
+   * scene every frame, with the renderer's own tone mapping (the mounted composer turns it off), so
+   * the picture never freezes and looks as at Medium until the composer takes over.
+   */
+  composerWaiting?: boolean;
+  /**
+   * Told every frame while `composerWaiting`, once the composer's programs are compiled and ready
+   * (or MAX_HOLD_MS after the wait began, or the composer is off again): it may then draw.
    */
   onComposerWarm?: () => void;
 }): null {
@@ -135,9 +153,8 @@ export function ShaderWarmup({
     heldSince: 0,
     shownFrames: 0,
     reported: false,
-    /** When the passes last changed, and whether onComposerWarm was told since. */
-    changedAt: 0,
-    composerWarmTold: false,
+    /** When the current composer wait began (0: not waiting). */
+    waitSince: 0,
     /** The fence after the first shown frames: null before it is placed, then "settled". */
     settle: null as unknown,
   });
@@ -192,14 +209,14 @@ export function ShaderWarmup({
       g.postprocessing = postprocessing;
       g.composerDue = postprocessing;
       g.reported = false;
-      g.changedAt = performance.now();
-      g.composerWarmTold = false;
       reportWarmup(false);
       // The hold's cap counts from this level's first frame: a toggle during the hold does not extend it.
       if (newLevel) g.heldSince = performance.now();
       try {
         withTarget(gl, postprocessing ? own.target : null, () => gl.compile(scene, camera));
         if (shadows) compileShadowDepth(gl, scene, camera, own.standIns, own.target);
+        // The composer switched on mid-match: the plain scene drawn while it waits, as at Medium.
+        if (postprocessing && g.shown) withToneMapping(gl, () => gl.compile(scene, camera));
       } catch {
         // Best effort: what failed to compile here compiles on its first draw.
       }
@@ -215,13 +232,16 @@ export function ShaderWarmup({
         }
       }
     }
-    if (
-      postprocessing &&
-      !g.composerWarmTold &&
-      ((!g.composerDue && programsReady(gl)) || performance.now() - g.changedAt >= MAX_HOLD_MS)
-    ) {
-      g.composerWarmTold = true;
-      onComposerWarm?.();
+    if (!composerWaiting) g.waitSince = 0;
+    else {
+      if (g.waitSince === 0) g.waitSince = performance.now();
+      if (
+        !postprocessing ||
+        (!g.composerDue && programsReady(gl)) ||
+        performance.now() - g.waitSince >= MAX_HOLD_MS
+      ) {
+        onComposerWarm?.();
+      }
     }
     if (!g.shown) {
       const waiting = g.composerDue || !programsReady(gl);
@@ -231,6 +251,7 @@ export function ShaderWarmup({
       onPresented?.(true);
     }
     if (!postprocessing) gl.render(scene, camera);
+    else if (composerWaiting) withToneMapping(gl, () => gl.render(scene, camera));
     if (own.links.run(gl) > 0) reportFailedPrograms(own.links.failed);
     // A few frames in, the composer has drawn too and made whatever it still needed.
     g.shownFrames += 1;

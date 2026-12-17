@@ -7,6 +7,8 @@ import {
   Mesh,
   MeshDepthMaterial,
   MeshStandardMaterial,
+  NeutralToneMapping,
+  NoToneMapping,
   type Object3D,
   OrthographicCamera,
   Scene,
@@ -43,6 +45,8 @@ let bound: unknown;
 let calls: CompileCall[];
 let ready: boolean;
 let throwOnCompile: boolean;
+/** The renderer's tone mapping at each draw. */
+let toneMappings: number[];
 let gl: {
   compile: ReturnType<typeof vi.fn>;
   render: ReturnType<typeof vi.fn>;
@@ -51,6 +55,7 @@ let gl: {
   info: { programs: object[] };
   debug: { checkShaderErrors: boolean };
   getContext: () => object;
+  toneMapping: number;
 };
 /** Programs (by their `program` handle) whose link fails. */
 let unlinked: Set<string>;
@@ -67,6 +72,7 @@ beforeEach(() => {
   calls = [];
   ready = false;
   throwOnCompile = false;
+  toneMappings = [];
   unlinked = new Set();
   composer = null;
   mayHold = true;
@@ -90,7 +96,8 @@ beforeEach(() => {
       });
       calls.push({ root, target: bound, lights, materials });
     }),
-    render: vi.fn(),
+    render: vi.fn(() => toneMappings.push(gl.toneMapping)),
+    toneMapping: NoToneMapping,
     setRenderTarget: vi.fn((t: unknown) => {
       bound = t;
     }),
@@ -117,7 +124,14 @@ function frame(times = 1): void {
   for (let i = 0; i < times; i += 1) for (const f of [...fiber.frames]) f.cb();
 }
 
-const mount = (props: { levelView?: LevelView | null; shadows?: boolean; post?: boolean } = {}) => {
+const mount = (
+  props: {
+    levelView?: LevelView | null;
+    shadows?: boolean;
+    post?: boolean;
+    waiting?: boolean;
+  } = {},
+) => {
   fiber.frames = [];
   return (
     <ShaderWarmup
@@ -127,6 +141,7 @@ const mount = (props: { levelView?: LevelView | null; shadows?: boolean; post?: 
       composer={() => composer}
       mayHold={() => mayHold}
       onPresented={onPresented}
+      composerWaiting={props.waiting ?? false}
       onComposerWarm={onComposerWarm}
     />
   );
@@ -353,7 +368,8 @@ describe("ShaderWarmup", () => {
     expect(sceneCompiles()).toHaveLength(2);
     rerender(mount({ shadows: true, post: true }));
     frame();
-    expect(sceneCompiles()).toHaveLength(3);
+    // Bound to the composer's target, and (shown, mid-match) for the plain draw while it waits.
+    expect(sceneCompiles()).toHaveLength(4);
     expect(onPresented.mock.calls).toEqual([[true]]);
   });
 
@@ -364,7 +380,7 @@ describe("ShaderWarmup", () => {
     expect(warmupDone()).toBe(true);
     // @react-three/postprocessing leaves the ref undefined until its composer is made.
     composer = undefined;
-    rerender(mount({ post: true }));
+    rerender(mount({ post: true, waiting: true }));
     expect(() => frame(5)).not.toThrow();
     expect(warmupDone()).toBe(false);
     // The composer may not draw yet (GameCanvas keeps it disabled until told).
@@ -380,14 +396,83 @@ describe("ShaderWarmup", () => {
     ready = true;
     frame();
     expect(onComposerWarm).toHaveBeenCalledTimes(1);
+    // GameCanvas enables the composer.
+    rerender(mount({ post: true }));
     frame();
     expect(warmupDone()).toBe(true);
     expect(failedProgramCount()).toBe(0);
-    // Issued once, told once.
+    // Issued once; not told again once the composer draws.
     frame(3);
     expect(calls.filter((c) => c.materials[0] === effect)).toHaveLength(2);
     expect(onComposerWarm).toHaveBeenCalledTimes(1);
     expect(onPresented.mock.calls).toEqual([[true]]);
+  });
+
+  it("draws the plain scene every frame while the composer waits, with the renderer's own tone mapping, then hands over", () => {
+    ready = true;
+    const { rerender } = render(mount({ shadows: true }));
+    frame(4);
+    const before = gl.render.mock.calls.length;
+    composer = undefined;
+    ready = false;
+    rerender(mount({ shadows: true, post: true, waiting: true }));
+    frame(3);
+    // The plain scene's programs (as drawn without the composer) are issued again at the switch.
+    expect(sceneCompiles().map((c) => c.target === null)).toEqual([true, false, true]);
+    expect(gl.render).toHaveBeenCalledTimes(before + 3);
+    // The mounted composer turns tone mapping off; the plain draw puts the renderer's own back.
+    expect(toneMappings.slice(-3)).toEqual([
+      NeutralToneMapping,
+      NeutralToneMapping,
+      NeutralToneMapping,
+    ]);
+    expect(gl.toneMapping).toBe(NoToneMapping);
+    composer = { passes: [{}, {}] };
+    ready = true;
+    frame();
+    expect(onComposerWarm).toHaveBeenCalled();
+    // Still drawn in the frame it is told (the composer is enabled at the next commit).
+    expect(gl.render).toHaveBeenCalledTimes(before + 4);
+    rerender(mount({ shadows: true, post: true }));
+    frame(3);
+    expect(gl.render).toHaveBeenCalledTimes(before + 4);
+  });
+
+  it("tells a waiting composer it may draw even when High, Low, High landed between two frames", () => {
+    ready = true;
+    composer = { passes: [{}, {}] };
+    const { rerender } = render(mount({ post: true }));
+    frame(4);
+    // Off and on again before any frame: the warm-up never sees the composer go.
+    rerender(mount({ post: false }));
+    rerender(mount({ post: true, waiting: true }));
+    frame();
+    expect(onComposerWarm).toHaveBeenCalledTimes(1);
+    expect(gl.render).toHaveBeenCalledTimes(1);
+    // Told every frame until GameCanvas lets it draw.
+    frame();
+    expect(onComposerWarm).toHaveBeenCalledTimes(2);
+  });
+
+  it("tells a waiting composer after MAX_HOLD_MS even when its programs never become ready", () => {
+    const now = vi.spyOn(performance, "now").mockReturnValue(1000);
+    try {
+      ready = true;
+      const { rerender } = render(mount());
+      frame(4);
+      ready = false;
+      composer = { passes: [{}, {}] };
+      rerender(mount({ post: true, waiting: true }));
+      frame();
+      now.mockReturnValue(1000 + MAX_HOLD_MS - 1);
+      frame();
+      expect(onComposerWarm).not.toHaveBeenCalled();
+      now.mockReturnValue(1000 + MAX_HOLD_MS);
+      frame();
+      expect(onComposerWarm).toHaveBeenCalledTimes(1);
+    } finally {
+      now.mockRestore();
+    }
   });
 
   it("holds a new level back again and resets the warmed-up flag first", () => {
