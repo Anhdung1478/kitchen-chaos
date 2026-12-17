@@ -76,6 +76,20 @@ describe("GameScreen", () => {
     expect(busy).toHaveBeenLastCalledWith(false);
   });
 
+  it("tells the icon service while play is on (countdown and the end are not play)", () => {
+    const playing = vi.spyOn(thumbnails, "setPlaying");
+    const { unmount } = render(<GameScreen />);
+    act(() => useMatchHud.getState().set({ phase: "countdown" }));
+    expect(playing).toHaveBeenLastCalledWith(false);
+    act(() => useMatchHud.getState().set({ phase: "playing" }));
+    expect(playing).toHaveBeenLastCalledWith(true);
+    act(() => useMatchHud.getState().set({ phase: "ended" }));
+    expect(playing).toHaveBeenLastCalledWith(false);
+    act(() => useMatchHud.getState().set({ phase: "playing" }));
+    unmount();
+    expect(playing).toHaveBeenLastCalledWith(false);
+  });
+
   it("preloads every icon the match's order cards can show once the match is on, not before", () => {
     const preload = vi.spyOn(thumbnails, "preload").mockImplementation(() => undefined);
     rt = makeTestRuntime();

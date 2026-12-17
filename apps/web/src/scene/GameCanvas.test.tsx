@@ -10,6 +10,7 @@ import { useMatchHud } from "../state/matchHud";
 import { GameCanvas, sceneMayHold } from "./GameCanvas";
 import { KitContext, useRendererKit } from "./kit";
 import { RuntimeDriver } from "./RuntimeDriver";
+import { thumbnails } from "./thumbnails";
 import { makeTestRuntime, type TestRuntime } from "./testing/testRuntime";
 
 type FrameCallback = (state: { camera: OrthographicCamera }, dt: number) => void;
@@ -83,12 +84,34 @@ describe("GameCanvas", () => {
     expect(kits.made[0]?.disposed).toBe(true);
   });
 
-  it("reads shader logs only in development builds (reading one waits for the GPU)", () => {
+  it.each([
+    ["production", false],
+    ["development", true],
+    ["test", true],
+  ] as const)(
+    "lets three read shader logs in a %s build: %s (reading one waits for the GPU)",
+    (mode, on) => {
+      vi.stubEnv("MODE", mode);
+      try {
+        rt = makeTestRuntime();
+        render(<GameCanvas runtime={rt.runtime} />);
+        const gl = { debug: { checkShaderErrors: !on } };
+        fiber.onCreated?.({ gl });
+        expect(gl.debug.checkShaderErrors).toBe(on);
+      } finally {
+        vi.unstubAllEnvs();
+      }
+    },
+  );
+
+  it("holds the icon service until the shown scene has settled, and lets go on unmount", () => {
+    const held = vi.spyOn(thumbnails, "setHeld");
     rt = makeTestRuntime();
-    render(<GameCanvas runtime={rt.runtime} />);
-    const gl = { debug: { checkShaderErrors: !import.meta.env.DEV } };
-    fiber.onCreated?.({ gl });
-    expect(gl.debug.checkShaderErrors).toBe(import.meta.env.DEV);
+    const { unmount } = render(<GameCanvas runtime={rt.runtime} />);
+    expect(held).toHaveBeenLastCalledWith(true);
+    unmount();
+    expect(held).toHaveBeenLastCalledWith(false);
+    held.mockRestore();
   });
 
   it("lets the warm-up hold the scene back before play only", () => {

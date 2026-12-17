@@ -6,14 +6,18 @@ import {
   type RendererKit,
 } from "@kc/game-renderer";
 import { WebGLRenderer, type Object3D } from "three";
-import { programsReady } from "./ShaderWarmupPrograms";
+import { LinkCheck, programsReady, shaderLogsWanted } from "./ShaderWarmupPrograms";
 
 /**
  * A render in progress: `poll()` is undefined while the GPU still works on it (compiling, then
  * drawing), then the PNG data URL, or null when it cannot be had (the context was lost).
  */
 export interface RenderJob {
-  poll(): string | null | undefined;
+  /**
+   * `mayForce` false (in play): keep waiting however long it takes, never draw or read before the
+   * GPU is done. Otherwise the job stops waiting after MAX_JOB_POLLS and finishes anyway.
+   */
+  poll(mayForce?: boolean): string | null | undefined;
 }
 
 /** Renders one model to a PNG data URL (null when it cannot). */
@@ -118,8 +122,6 @@ export function createWebGLBackend(
   renderer.outputColorSpace = RENDER_SETTINGS.outputColorSpace;
   renderer.setPixelRatio(1);
   renderer.setClearColor(0x000000, 0);
-  // Reading a shader log waits for the GPU; the shipped shaders are checked in development.
-  if (renderer.debug !== undefined) renderer.debug.checkShaderErrors = import.meta.env.DEV;
   const stage = (seams.createStage ?? createIconStage)(kit);
   stage.scene.background = null;
   const isLost = (): boolean => lost || renderer.getContext().isContextLost();
@@ -133,11 +135,39 @@ export function createWebGLBackend(
   const read = (): string | null => (isLost() ? null : renderer.domElement.toDataURL("image/png"));
   const { compile, info } = renderer;
   const fence = fences(renderer.getContext());
+  /**
+   * The image, encoded off the main thread's critical path: `toBlob` takes a copy of the canvas on
+   * the GPU and reads and encodes it asynchronously. `toDataURL` (and any other synchronous read)
+   * waits for everything the GPU process is doing for every context: 161–739 ms measured at match
+   * start, even after the icon's own fence had signalled.
+   */
+  const encodeLater = (): { url: string | null | undefined } => {
+    const out: { url: string | null | undefined } = { url: undefined };
+    const fail = (): void => {
+      out.url = null;
+    };
+    try {
+      renderer.domElement.toBlob((blob) => {
+        if (blob === null) return fail();
+        const reader = new FileReader();
+        reader.onload = () => {
+          out.url = typeof reader.result === "string" ? reader.result : null;
+        };
+        reader.onerror = fail;
+        reader.readAsDataURL(blob);
+      }, "image/png");
+    } catch {
+      fail();
+    }
+    return out;
+  };
+  const links = new LinkCheck();
   const start =
     compile === undefined || info === undefined || fence === null
       ? undefined
       : (model: Object3D, next: number): RenderJob => {
           let sync: unknown = null;
+          let encoded: { url: string | null | undefined } | null = null;
           let polls = 0;
           if (!isLost()) {
             sizeTo(next);
@@ -145,12 +175,15 @@ export function createWebGLBackend(
             compile.call(renderer, stage.scene, stage.camera);
           }
           return {
-            poll() {
+            poll(mayForce = true) {
               if (isLost()) return null;
               polls += 1;
-              const patient = polls < MAX_JOB_POLLS;
+              const patient = !mayForce || polls < MAX_JOB_POLLS;
               if (sync === null) {
                 if (patient && !programsReady({ info })) return undefined;
+                // A failed link would draw a blank icon: the labelled fallback stays instead.
+                links.run({ info, getContext: () => renderer.getContext(), debug: renderer.debug });
+                if (links.failed > 0) return null;
                 // One model per stage: whatever drew last is replaced (the stage keeps one).
                 stage.frame(model);
                 renderer.render(stage.scene, stage.camera);
@@ -160,14 +193,23 @@ export function createWebGLBackend(
                 if (sync !== null) return undefined;
                 return read();
               }
+              // An encoding that never reports back gives up like the waits above (not in play).
+              if (encoded !== null)
+                return isLost() ? null : (encoded.url ?? (patient ? undefined : null));
               if (patient && fence.getSyncParameter(sync as never, SYNC_STATUS) !== SIGNALED) {
                 return undefined;
               }
               fence.deleteSync(sync as never);
-              return read();
+              encoded = encodeLater();
+              return isLost() ? null : encoded.url;
             },
           };
         };
+  // Reading a shader log waits for the GPU: only outside production builds (shaderLogsWanted), and
+  // on the one-shot path (no staged render), which waits for the GPU anyway.
+  if (renderer.debug !== undefined) {
+    renderer.debug.checkShaderErrors = shaderLogsWanted() || start === undefined;
+  }
   return {
     render(model, next) {
       if (isLost()) return null;
@@ -214,13 +256,14 @@ export interface IdleBudget {
   didTimeout?: boolean;
 }
 /**
- * `force`: the work may run even with no idle time left (never while a match is on). Returns false
- * when it cannot schedule the work now (no idle API while a match is on): the service then holds
- * its queue until `setBusy(false)`.
+ * `force`: the work may run even with no idle time left (never while a match is on). `timer`: where
+ * there is no idle API, the work may run in a timer slice even though a match is on (staged,
+ * non-blocking work only). Returns false when it cannot schedule the work now: the service
+ * then holds its queue until the match (or play) ends.
  */
 export type Scheduler = (
   cb: (budget?: IdleBudget) => void,
-  opts: { force: boolean },
+  opts: { force: boolean; timer?: boolean },
 ) => boolean | void;
 
 interface ThumbnailOptions {
@@ -253,6 +296,8 @@ export class ThumbnailService {
   private readonly releaseMs: number;
   private scheduled = false;
   private busy = false;
+  private playing = false;
+  private held = false;
   private unavailable: boolean;
   private kitInstance: RendererKit | null = null;
   private ownsKit = false;
@@ -322,6 +367,29 @@ export class ThumbnailService {
     else this.armIdle();
   }
 
+  /**
+   * While play is on (`setPlaying(true)`, inside a busy match) nothing may wait for the GPU or make a
+   * context: a staged render in flight keeps polling and never forces its finish, a new one starts
+   * only on an existing staged backend, and anything else (making the context, a one-shot render)
+   * waits for play to end. A player who rejoins mid-match after a reload has no context yet, so
+   * they see the labelled dots for icons not drawn before, until the match ends.
+   */
+  setPlaying(playing: boolean): void {
+    this.playing = playing;
+    if (!playing && (this.queue.length > 0 || this.job !== null)) this.arm();
+  }
+
+  /**
+   * While held (from the match canvas's mount until the GPU has finished the shown scene's first
+   * frames, ShaderWarmup's onSettled) the service does nothing: an icon's image read waits for the
+   * GPU process, which is busy with the scene's compiles and first frames until then (161–739 ms
+   * reads measured, even after the icon's own fence had signalled).
+   */
+  setHeld(held: boolean): void {
+    this.held = held;
+    if (!held && (this.queue.length > 0 || this.job !== null)) this.arm();
+  }
+
   /** Frees the context and stops the timers. The cache stays readable. */
   dispose(): void {
     this.disposed = true;
@@ -332,16 +400,19 @@ export class ThumbnailService {
   }
 
   private arm(): void {
-    if (this.scheduled || this.disposed) return;
+    if (this.scheduled || this.disposed || this.held) return;
     this.scheduled = true;
-    if (this.schedule((budget) => this.step(budget), { force: !this.busy }) === false) {
+    const staged = this.backendInstance === null || this.backendInstance.start !== undefined;
+    // In play only for staged work already under way on the existing backend (never a new context).
+    const timer = this.busy && staged && (!this.playing || this.backendInstance !== null);
+    if (this.schedule((budget) => this.step(budget), { force: !this.busy, timer }) === false) {
       this.scheduled = false;
     }
   }
 
   private step(budget?: IdleBudget): void {
     this.scheduled = false;
-    if (this.disposed) return;
+    if (this.disposed || this.held) return;
     if (budget !== undefined && !budget.didTimeout && budget.timeRemaining() < MIN_BUDGET_MS) {
       this.arm();
       return;
@@ -350,6 +421,8 @@ export class ThumbnailService {
       this.pollJob(this.job.task, this.job.job);
       return;
     }
+    // In play: no context is made and no one-shot render waits for the GPU (setPlaying).
+    if (this.playing && (this.makesBackend() || this.backendInstance?.start === undefined)) return;
     // In a match the context is made in a slice of its own, before any model.
     if (this.busy && this.queue.length > 0 && this.makesBackend()) {
       if (this.ensureBackend() === null) this.giveUp();
@@ -396,7 +469,7 @@ export class ThumbnailService {
   private pollJob(task: Task, job: RenderJob): void {
     let url: string | null | undefined;
     try {
-      url = job.poll();
+      url = job.poll(!this.playing);
     } catch {
       url = null;
     }
@@ -521,21 +594,23 @@ export class ThumbnailService {
 
 /** The gap between two renders where there is no idle API (Safari): never back-to-back frames. */
 const FALLBACK_GAP_MS = 50;
+/** The gap between two staged slices in a match without an idle API: about a frame (none waits). */
+const STAGED_GAP_MS = 16;
 
 /**
  * Idle time when the browser offers it (forced after a second only when `force`, i.e. outside a
- * match). Without `requestIdleCallback` there is no way to know the main thread is free, so while a
- * match is on nothing is scheduled (returns false: the queue waits for `setBusy(false)`), and
- * otherwise one model is drawn per timer, FALLBACK_GAP_MS apart. An icon first requested mid-match
- * may therefore arrive only after the match; the labelled dot stays until then.
+ * match). Without `requestIdleCallback` (desktop Safari) there is no way to know the main thread is
+ * free: one slice per timer, FALLBACK_GAP_MS apart outside a match; in a match only for staged
+ * work (`timer`), whose slices never wait for the GPU, STAGED_GAP_MS apart; anything else waits for
+ * the match to end (returns false).
  */
-export const scheduleIdle: Scheduler = (cb, { force }) => {
+export const scheduleIdle: Scheduler = (cb, { force, timer = false }) => {
   if (typeof requestIdleCallback === "function") {
     requestIdleCallback((deadline) => cb(deadline), force ? { timeout: 1000 } : undefined);
     return true;
   }
-  if (!force) return false;
-  setTimeout(() => cb(), FALLBACK_GAP_MS);
+  if (!force && !timer) return false;
+  setTimeout(() => cb(), force ? FALLBACK_GAP_MS : STAGED_GAP_MS);
   return true;
 };
 

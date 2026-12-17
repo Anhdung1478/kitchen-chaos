@@ -52,6 +52,12 @@ export function GameScreen() {
     thumbnails.setBusy(matchOn);
     return () => thumbnails.setBusy(false);
   }, [matchOn]);
+  // In play the icon service never waits for the GPU nor makes a context (see setPlaying).
+  const playing = useMatchHud((s) => s.phase === "playing");
+  useEffect(() => {
+    thumbnails.setPlaying(playing);
+    return () => thumbnails.setPlaying(false);
+  }, [playing]);
   // Every icon this match's order cards can show is drawn from the countdown on (after the effect
   // above, so in idle slices that never wait for the GPU), not when its first order arrives in play.
   const menu = runtime?.level.def.menu ?? null;

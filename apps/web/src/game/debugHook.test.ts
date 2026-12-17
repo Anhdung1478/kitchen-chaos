@@ -9,6 +9,7 @@ import { audioEngine } from "./audioBridge";
 import { DEFAULT_BINDINGS } from "./bindings";
 import {
   reportBlockouts,
+  reportFailedPrograms,
   reportReducedMotion,
   reportWarmup,
   setProgramCounter,
@@ -285,11 +286,24 @@ describe("KcDebug graphics", () => {
     reportWarmup(true);
     reportReducedMotion(true);
     setProgramCounter(() => 7);
-    expect(d.graphics().render).toEqual({ warmedUp: true, reducedMotion: true, programs: 7 });
+    expect(d.graphics().render).toEqual({
+      warmedUp: true,
+      reducedMotion: true,
+      programs: 7,
+      failed: 0,
+    });
+    reportFailedPrograms(2);
+    expect(d.graphics().render.failed).toBe(2);
+    reportFailedPrograms(0);
     setProgramCounter(null);
     reportWarmup(false);
     reportReducedMotion(null);
-    expect(d.graphics().render).toEqual({ warmedUp: false, reducedMotion: false, programs: 0 });
+    expect(d.graphics().render).toEqual({
+      warmedUp: false,
+      reducedMotion: false,
+      programs: 0,
+      failed: 0,
+    });
   });
 
   it("reports the quality setting, and the active canvas settings while a canvas is up", () => {
@@ -298,7 +312,7 @@ describe("KcDebug graphics", () => {
       quality: useSettings.getState().value.graphics.quality,
       canvas: null,
       scene: { blockout: false },
-      render: { warmedUp: false, reducedMotion: false, programs: 0 },
+      render: { warmedUp: false, reducedMotion: false, programs: 0, failed: 0 },
     });
     setActiveGraphics({ quality: "low", antialias: false, shadows: false, maxPixelRatio: 1 });
     expect(d.graphics().canvas).toEqual({

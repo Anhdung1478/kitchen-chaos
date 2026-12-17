@@ -62,6 +62,7 @@ function fakeBackend() {
 afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
   while (kits.length) kits.pop()?.dispose();
 });
 
@@ -320,6 +321,7 @@ describe("without requestIdleCallback", () => {
     vi.stubGlobal("requestIdleCallback", undefined);
     const cb = vi.fn();
     expect(scheduleIdle(cb, { force: false })).toBe(false);
+    expect(scheduleIdle(cb, { force: false, timer: false })).toBe(false);
     vi.advanceTimersByTime(1000);
     expect(cb).not.toHaveBeenCalled();
     expect(scheduleIdle(cb, { force: true })).toBe(true);
@@ -327,6 +329,10 @@ describe("without requestIdleCallback", () => {
     expect(cb).not.toHaveBeenCalled();
     vi.advanceTimersByTime(60);
     expect(cb).toHaveBeenCalledTimes(1);
+    // A match's staged work: about a frame apart.
+    expect(scheduleIdle(cb, { force: false, timer: true })).toBe(true);
+    vi.advanceTimersByTime(17);
+    expect(cb).toHaveBeenCalledTimes(2);
     vi.unstubAllGlobals();
   });
 
@@ -647,10 +653,12 @@ describe("staged renders", () => {
 describe("createWebGLBackend staged renders", () => {
   function stagedSeams() {
     const log: string[] = [];
-    const program = { ready: false };
+    const program = { ready: false, linked: true };
     const fence = { signaled: false };
     const context = {
       isContextLost: () => false,
+      getProgramParameter: () => program.linked,
+      getProgramInfoLog: () => "link error",
       fenceSync: () => {
         log.push("fenceSync");
         return { fence: true };
@@ -672,13 +680,34 @@ describe("createWebGLBackend staged renders", () => {
       dispose: () => undefined,
       forceContextLoss: () => undefined,
       compile: () => log.push("compile"),
-      info: { programs: [{ isReady: () => program.ready }] },
+      info: {
+        programs: [
+          { isReady: () => program.ready, program: "p", name: "", type: "MeshStandardMaterial" },
+        ],
+      },
       debug: { checkShaderErrors: !import.meta.env.DEV },
     };
     vi.spyOn(renderer.domElement, "toDataURL").mockImplementation(() => {
       log.push("toDataURL");
-      return "data:image/png;base64,BBBB";
+      return "data:image/png;base64,SYNC";
     });
+    vi.spyOn(renderer.domElement, "toBlob").mockImplementation((done) => {
+      log.push("toBlob");
+      done(new Blob(["x"], { type: "image/png" }));
+    });
+    // The encoded image arrives in the reader's callback (synchronously here).
+    vi.stubGlobal(
+      "FileReader",
+      class {
+        result: string | null = null;
+        onload: (() => void) | null = null;
+        onerror: (() => void) | null = null;
+        readAsDataURL(): void {
+          this.result = "data:image/png;base64,BBBB";
+          this.onload?.();
+        }
+      },
+    );
     const stage = {
       scene: { background: "x" },
       camera: {},
@@ -692,7 +721,7 @@ describe("createWebGLBackend staged renders", () => {
     return { log, program, fence, renderer, backend };
   }
 
-  it("compiles first, draws once the programs are ready, and reads the image once the draw's fence is signalled", () => {
+  it("compiles first, draws once the programs are ready, and encodes the image asynchronously once the draw's fence is signalled", () => {
     const s = stagedSeams();
     const job = s.backend?.start?.({} as never, 128);
     expect(s.log).toEqual(["size 128x128", "frame", "compile"]);
@@ -702,10 +731,12 @@ describe("createWebGLBackend staged renders", () => {
     expect(job?.poll()).toBeUndefined();
     expect(s.log.slice(3)).toEqual(["frame", "render", "fenceSync", "flush"]);
     expect(job?.poll()).toBeUndefined();
-    expect(s.log).not.toContain("toDataURL");
+    expect(s.log).not.toContain("toBlob");
     s.fence.signaled = true;
     expect(job?.poll()).toBe("data:image/png;base64,BBBB");
-    expect(s.log.slice(-2)).toEqual(["deleteSync", "toDataURL"]);
+    expect(s.log.slice(-2)).toEqual(["deleteSync", "toBlob"]);
+    // Never a synchronous read of the WebGL canvas: it would wait for the whole GPU process.
+    expect(s.log).not.toContain("toDataURL");
   });
 
   it("resizes the canvas only when the size changes", () => {
@@ -726,9 +757,64 @@ describe("createWebGLBackend staged renders", () => {
     expect(result).toBe("data:image/png;base64,BBBB");
   });
 
-  it("reads shader logs only in development builds", () => {
+  it.each([
+    ["production", false],
+    ["development", true],
+    ["test", true],
+  ] as const)("lets three read shader logs in a %s build: %s", (mode, on) => {
+    vi.stubEnv("MODE", mode);
+    try {
+      expect(stagedSeams().renderer.debug?.checkShaderErrors).toBe(on);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("keeps the shader logs on for the one-shot render (no fences), which waits for the GPU anyway", () => {
+    vi.stubEnv("MODE", "production");
+    try {
+      const s = stagedSeams();
+      const renderer = { ...s.renderer, getContext: () => ({ isContextLost: () => false }) };
+      createWebGLBackend(kit(), {
+        createRenderer: () => renderer,
+        createStage: () =>
+          ({ scene: {}, camera: {}, frame: () => undefined, dispose: () => undefined }) as never,
+      });
+      expect(renderer.debug?.checkShaderErrors).toBe(true);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("keeps the fallback, and says so on the console, when an icon program fails to link", () => {
+    vi.stubEnv("MODE", "production");
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      const s = stagedSeams();
+      s.program.ready = true;
+      s.program.linked = false;
+      const job = s.backend?.start?.({} as never, 128);
+      expect(job?.poll()).toBeNull();
+      expect(s.log).not.toContain("render");
+      expect(error).toHaveBeenCalledTimes(1);
+      expect(String(error.mock.calls[0]?.[0])).toContain("MeshStandardMaterial");
+    } finally {
+      error.mockRestore();
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("never stops waiting while it may not force its finish (in play)", () => {
     const s = stagedSeams();
-    expect(s.renderer.debug?.checkShaderErrors).toBe(import.meta.env.DEV);
+    const job = s.backend?.start?.({} as never, 128);
+    for (let i = 0; i < MAX_JOB_POLLS * 3; i += 1) expect(job?.poll(false)).toBeUndefined();
+    expect(s.log).not.toContain("render");
+    s.program.ready = true;
+    expect(job?.poll(false)).toBeUndefined();
+    for (let i = 0; i < MAX_JOB_POLLS * 3; i += 1) expect(job?.poll(false)).toBeUndefined();
+    expect(s.log).not.toContain("toBlob");
+    s.fence.signaled = true;
+    expect(job?.poll(false)).toBe("data:image/png;base64,BBBB");
   });
 
   it("has no staged render without fences (WebGL 1)", () => {
@@ -739,5 +825,240 @@ describe("createWebGLBackend staged renders", () => {
         ({ scene: {}, camera: {}, frame: () => undefined, dispose: () => undefined }) as never,
     });
     expect(backend?.start).toBeUndefined();
+  });
+});
+
+describe("the countdown and play rules", () => {
+  /** A staged backend that records whether each poll may force its finish. */
+  function recordingBackend(steps = 2) {
+    const state = { started: [] as string[], mayForce: [] as (boolean | undefined)[] };
+    const backend: ThumbnailBackend = {
+      render: () => "data:sync",
+      start(_model, size): RenderJob {
+        state.started.push(String(size));
+        let left = steps;
+        return {
+          poll(mayForce) {
+            state.mayForce.push(mayForce);
+            left -= 1;
+            return left > 0 ? undefined : `data:${size}`;
+          },
+        };
+      },
+    };
+    return { backend, state };
+  }
+
+  it("without requestIdleCallback, preloads during the countdown in timer slices and finishes before play", () => {
+    vi.useFakeTimers();
+    vi.stubGlobal("requestIdleCallback", undefined);
+    try {
+      const { backend } = recordingBackend(3);
+      const makeBackend = vi.fn(() => backend);
+      const svc = new ThumbnailService(makeBackend, kit, scheduleIdle);
+      svc.setBusy(true);
+      svc.preload(["dish:banh-mi", "ingredient:egg:raw", "ingredient:rice:raw"]);
+      vi.advanceTimersByTime(3000);
+      expect(makeBackend).toHaveBeenCalledTimes(1);
+      expect(svc.get("dish:banh-mi", 128)).toBe("data:128");
+      expect(svc.get("ingredient:rice:raw", 64)).toBe("data:64");
+      svc.dispose();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("without requestIdleCallback, schedules nothing in play and resumes when play ends", () => {
+    vi.useFakeTimers();
+    vi.stubGlobal("requestIdleCallback", undefined);
+    try {
+      const { backend, state } = recordingBackend(2);
+      const svc = new ThumbnailService(() => backend, kit, scheduleIdle);
+      svc.setBusy(true);
+      svc.setPlaying(true);
+      svc.request("dish:banh-mi", 128);
+      vi.advanceTimersByTime(5000);
+      expect(state.started).toEqual([]);
+      expect(vi.getTimerCount()).toBe(0);
+      svc.setPlaying(false);
+      svc.setBusy(false);
+      vi.advanceTimersByTime(5000);
+      expect(svc.get("dish:banh-mi", 128)).toBe("data:128");
+      svc.dispose();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("without requestIdleCallback, keeps a staged render going in play on the existing backend", () => {
+    vi.useFakeTimers();
+    vi.stubGlobal("requestIdleCallback", undefined);
+    try {
+      const { backend, state } = recordingBackend(4);
+      const svc = new ThumbnailService(backend, kit(), scheduleIdle);
+      svc.setBusy(true);
+      svc.request("dish:banh-mi", 128);
+      vi.advanceTimersByTime(20);
+      expect(state.started).toEqual(["128"]);
+      svc.setPlaying(true);
+      svc.request("dish:pho-bo", 128);
+      vi.advanceTimersByTime(1000);
+      expect(svc.get("dish:banh-mi", 128)).toBe("data:128");
+      expect(svc.get("dish:pho-bo", 128)).toBe("data:128");
+      expect(state.mayForce.slice(1).every((f) => f === false)).toBe(true);
+      svc.dispose();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("makes no context in play (a rejoin after a reload keeps the dots until the match ends)", () => {
+    const { backend } = recordingBackend(1);
+    const makeBackend = vi.fn(() => backend);
+    const sched = manualScheduler();
+    const svc = new ThumbnailService(makeBackend, kit, sched.schedule);
+    svc.setBusy(true);
+    svc.setPlaying(true);
+    svc.preload(["dish:banh-mi"]);
+    while (sched.pending > 0) sched.runOne();
+    expect(makeBackend).not.toHaveBeenCalled();
+    expect(svc.get("dish:banh-mi", 128)).toBeNull();
+    svc.setPlaying(false);
+    svc.setBusy(false);
+    while (sched.pending > 0) sched.runOne();
+    expect(svc.get("dish:banh-mi", 128)).toBe("data:128");
+    svc.dispose();
+  });
+
+  it("does no one-shot render in play", () => {
+    const { backend, state } = fakeBackend();
+    const sched = manualScheduler();
+    const svc = new ThumbnailService(backend, kit(), sched.schedule);
+    svc.setBusy(true);
+    svc.setPlaying(true);
+    svc.request("dish:banh-mi", 128);
+    while (sched.pending > 0) sched.runOne();
+    expect(state.renders).toBe(0);
+    svc.setPlaying(false);
+    while (sched.pending > 0) sched.runOne();
+    expect(state.renders).toBe(1);
+    svc.dispose();
+  });
+
+  it("in play, a staged render in flight keeps polling without forcing, and new ones start on the existing backend", () => {
+    const { backend, state } = recordingBackend(3);
+    const sched = manualScheduler();
+    const svc = new ThumbnailService(backend, kit(), sched.schedule);
+    svc.setBusy(true);
+    svc.request("dish:banh-mi", 128);
+    sched.runOne();
+    sched.runOne();
+    expect(state.mayForce).toEqual([true]);
+    svc.setPlaying(true);
+    svc.request("dish:pho-bo", 128);
+    while (sched.pending > 0) sched.runOne();
+    expect(state.mayForce.slice(1).every((f) => f === false)).toBe(true);
+    expect(svc.get("dish:banh-mi", 128)).toBe("data:128");
+    expect(svc.get("dish:pho-bo", 128)).toBe("data:128");
+    svc.dispose();
+  });
+});
+
+describe("while the match scene compiles", () => {
+  it("does nothing while held, not even a staged render in flight, and resumes when released", () => {
+    const { backend, state } = stagedBackend(2);
+    const sched = manualScheduler();
+    const svc = new ThumbnailService(backend, kit(), sched.schedule);
+    svc.request("dish:banh-mi", 128);
+    sched.runOne();
+    expect(state.started).toEqual([128]);
+    svc.setHeld(true);
+    while (sched.pending > 0) sched.runOne();
+    svc.request("dish:pho-bo", 128);
+    expect(sched.pending).toBe(0);
+    expect(state.polls).toBe(0);
+    svc.setHeld(false);
+    while (sched.pending > 0) sched.runOne();
+    expect(svc.get("dish:banh-mi", 128)).toBe("data:128");
+    expect(svc.get("dish:pho-bo", 128)).toBe("data:128");
+    svc.dispose();
+  });
+});
+
+describe("asynchronous encoding", () => {
+  it("waits for the encoded image, and keeps the fallback when encoding fails", () => {
+    const pending: ((blob: Blob | null) => void)[] = [];
+    const context = {
+      isContextLost: () => false,
+      fenceSync: () => ({}),
+      getSyncParameter: () => 0x9119,
+      deleteSync: () => undefined,
+      flush: () => undefined,
+    };
+    const renderer: IconRenderer = {
+      domElement: document.createElement("canvas"),
+      toneMapping: 0,
+      toneMappingExposure: 0,
+      outputColorSpace: "",
+      setPixelRatio: () => undefined,
+      setClearColor: () => undefined,
+      setSize: () => undefined,
+      render: () => undefined,
+      getContext: () => context,
+      dispose: () => undefined,
+      forceContextLoss: () => undefined,
+      compile: () => undefined,
+      info: { programs: [] },
+    };
+    vi.spyOn(renderer.domElement, "toBlob").mockImplementation((done) => {
+      pending.push(done);
+    });
+    const backend = createWebGLBackend(kit(), {
+      createRenderer: () => renderer,
+      createStage: () =>
+        ({ scene: {}, camera: {}, frame: () => undefined, dispose: () => undefined }) as never,
+    });
+    const job = backend?.start?.({} as never, 128);
+    expect(job?.poll()).toBeUndefined();
+    expect(job?.poll()).toBeUndefined();
+    expect(pending).toHaveLength(1);
+    for (let i = 0; i < MAX_JOB_POLLS * 2; i += 1) expect(job?.poll(false)).toBeUndefined();
+    pending[0]?.(null);
+    expect(job?.poll()).toBeNull();
+  });
+
+  it("gives up on an encoding that never reports back, except in play", () => {
+    const context = {
+      isContextLost: () => false,
+      fenceSync: () => ({}),
+      getSyncParameter: () => 0x9119,
+      deleteSync: () => undefined,
+      flush: () => undefined,
+    };
+    const renderer = {
+      domElement: document.createElement("canvas"),
+      toneMapping: 0,
+      toneMappingExposure: 0,
+      outputColorSpace: "",
+      setPixelRatio: () => undefined,
+      setClearColor: () => undefined,
+      setSize: () => undefined,
+      render: () => undefined,
+      getContext: () => context,
+      dispose: () => undefined,
+      forceContextLoss: () => undefined,
+      compile: () => undefined,
+      info: { programs: [] },
+    } satisfies IconRenderer;
+    vi.spyOn(renderer.domElement, "toBlob").mockImplementation(() => undefined);
+    const backend = createWebGLBackend(kit(), {
+      createRenderer: () => renderer,
+      createStage: () =>
+        ({ scene: {}, camera: {}, frame: () => undefined, dispose: () => undefined }) as never,
+    });
+    const job = backend?.start?.({} as never, 128);
+    let result: string | null | undefined;
+    for (let i = 0; i < MAX_JOB_POLLS * 2 && result === undefined; i += 1) result = job?.poll();
+    expect(result).toBeNull();
   });
 });

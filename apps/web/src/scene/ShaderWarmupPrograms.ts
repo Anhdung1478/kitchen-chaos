@@ -60,6 +60,87 @@ export function programsReady(gl: { info: { programs: readonly object[] | null }
   return true;
 }
 
+/**
+ * Whether three reads the shader logs (`debug.checkShaderErrors`): every build but a production one
+ * (development, the e2e `test` mode, unit tests). Keyed on the mode, not on DEV: the repo's .env sets
+ * NODE_ENV=development, which makes DEV true in `vite build` too. Reading a log waits for the GPU, a
+ * stall behind every compile in flight at match start; LinkCheck still reports failed links there.
+ */
+export function shaderLogsWanted(mode: string = import.meta.env.MODE): boolean {
+  return mode !== "production";
+}
+
+const LINK_STATUS = 0x8b82;
+
+/** What LinkCheck reads of a renderer's context. */
+interface LinkReadable {
+  getProgramParameter(program: never, pname: number): unknown;
+  getProgramInfoLog(program: never): string | null;
+}
+function linkReadable(context: object): context is LinkReadable {
+  const c = context as Partial<LinkReadable>;
+  return typeof c.getProgramParameter === "function" && typeof c.getProgramInfoLog === "function";
+}
+
+/** The part of three's WebGLProgram LinkCheck reads. */
+interface CheckedProgram {
+  program: unknown;
+  name?: string;
+  type?: string;
+}
+
+/**
+ * Reads each program's link status once its compile has finished (then the read no longer waits for
+ * the driver) and reports every failure on the console, with the program's name and material type.
+ * Production builds do not let three read the logs (shaderLogsWanted), so a failed link would be
+ * silent: a blank kitchen or missing meshes. Where three reads them it reports the failure itself;
+ * this then only counts it. `failed` is what the debug hook shows.
+ */
+export class LinkCheck {
+  private readonly checked = new WeakSet<object>();
+  private lastCount = -1;
+  private lastProgram: object | undefined = undefined;
+  private pending = false;
+  failed = 0;
+
+  /** Checks the programs not checked yet. Returns the failures found by this call. */
+  run(gl: {
+    info: { programs: readonly object[] | null };
+    getContext(): object;
+    debug?: { checkShaderErrors: boolean };
+  }): number {
+    const list = gl.info.programs;
+    if (list === null) return 0;
+    const last = list[list.length - 1];
+    if (!this.pending && list.length === this.lastCount && last === this.lastProgram) return 0;
+    const context = gl.getContext();
+    if (!linkReadable(context)) return 0;
+    this.pending = false;
+    let found = 0;
+    for (const program of list) {
+      if (this.checked.has(program)) continue;
+      if (pollable(program) && !program.isReady()) {
+        this.pending = true;
+        continue;
+      }
+      this.checked.add(program);
+      const p = program as CheckedProgram;
+      if (context.getProgramParameter(p.program as never, LINK_STATUS) !== false) continue;
+      found += 1;
+      if (gl.debug?.checkShaderErrors !== true) {
+        console.error(
+          `THREE.WebGLProgram: shader program failed to link (${p.name || "unnamed"}, ${p.type ?? "unknown type"})`,
+          context.getProgramInfoLog(p.program as never) ?? "",
+        );
+      }
+    }
+    this.lastCount = list.length;
+    this.lastProgram = last;
+    this.failed += found;
+    return found;
+  }
+}
+
 type Drawable = Object3D & { material: Material | Material[] };
 function isDrawable(o: Object3D): o is Drawable {
   const flags = o as Partial<{ isMesh: boolean; isLine: boolean; isPoints: boolean }>;
@@ -100,8 +181,10 @@ export class ShadowDepthStandIns {
   }
 
   /**
-   * Frees the stand-ins. Only once the canvas goes: freeing a material releases its programs, which
-   * the shadow pass shares.
+   * Frees the stand-ins. three counts each program's users (`usedTimes`) and deletes the program
+   * when the count reaches zero: freed before the shadow pass has drawn (its own depth materials then
+   * become users too), a stand-in would take its programs with it. Freed once the canvas goes.
+   * The depth keys these stand-ins produce were checked against three r187 (WebGLShadowMap, WebGLPrograms).
    */
   dispose(): void {
     for (const m of this.made.values()) m.dispose();

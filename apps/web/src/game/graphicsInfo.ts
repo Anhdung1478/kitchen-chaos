@@ -59,6 +59,17 @@ export function reducedMotionOn(): boolean {
   return reducedMotion;
 }
 
+let failedPrograms = 0;
+
+/** Shader programs of the live match scene whose link failed (0 without a canvas). */
+export function reportFailedPrograms(count: number): void {
+  failedPrograms = count;
+}
+
+export function failedProgramCount(): number {
+  return failedPrograms;
+}
+
 let programCounter: (() => number) | null = null;
 
 /** The live canvas registers how to count its compiled shader programs; null when it goes away. */

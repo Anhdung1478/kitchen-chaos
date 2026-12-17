@@ -21,14 +21,17 @@ import { QualityApplier } from "./QualityApplier";
 import { prefersReducedMotion, subscribeReducedMotion } from "./reducedMotion";
 import { RuntimeDriver } from "./RuntimeDriver";
 import { ShaderWarmup } from "./ShaderWarmup";
+import { shaderLogsWanted } from "./ShaderWarmupPrograms";
 import { TargetLayer } from "./TargetLayer";
+import { thumbnails } from "./thumbnails";
 
 /**
- * Shader logs are read only in development: reading one waits for the GPU (a stall behind every
- * compile in flight at match start), and the shipped shaders are checked in development and tests.
+ * Shader logs are read in every build but a production one (shaderLogsWanted): reading one waits for
+ * the GPU, a stall behind every compile in flight at match start. ShaderWarmup's LinkCheck still
+ * reports a failed link in production.
  */
 function onCreated({ gl }: { gl: WebGLRenderer }): void {
-  gl.debug.checkShaderErrors = import.meta.env.DEV;
+  gl.debug.checkShaderErrors = shaderLogsWanted();
 }
 
 /** The scene may be held back (ShaderWarmup) only until play starts: before and during the countdown. */
@@ -56,7 +59,19 @@ export function GameCanvas({ runtime }: { runtime: MatchRuntime }) {
   const [levelView, setLevelView] = useState<LevelView | null>(null);
   // Whether ShaderWarmup shows the scene yet; the composer (High) starts drawing with it.
   const [presented, setPresented] = useState(false);
-  const onPresented = useCallback((on: boolean) => setPresented(on), []);
+  // Whether the GPU has finished the first frames of the shown scene (ShaderWarmup's onSettled).
+  const [settled, setSettled] = useState(false);
+  const onPresented = useCallback((on: boolean) => {
+    setPresented(on);
+    if (!on) setSettled(false);
+  }, []);
+  const onSettled = useCallback(() => setSettled(true), []);
+  // The icon service waits until then: its image reads wait for the GPU process, which is busy with
+  // the scene's compiles and first frames until then (161-739 ms reads measured).
+  useEffect(() => {
+    thumbnails.setHeld(!settled);
+    return () => thumbnails.setHeld(false);
+  }, [settled]);
   // The composer (High), for the warm-up to compile its passes before it first draws.
   const composerRef = useRef<EffectComposer | null>(null);
   const composer = useCallback(() => composerRef.current, []);
@@ -119,6 +134,7 @@ export function GameCanvas({ runtime }: { runtime: MatchRuntime }) {
             composer={composer}
             mayHold={sceneMayHold}
             onPresented={onPresented}
+            onSettled={onSettled}
           />
           <TargetLayer runtime={runtime} />
           <PostFx enabled={presented} composerRef={composerRef} />

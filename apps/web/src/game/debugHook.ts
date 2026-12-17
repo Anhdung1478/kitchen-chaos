@@ -13,6 +13,7 @@ import {
   activeGraphics,
   blockoutCount,
   programCount,
+  failedProgramCount,
   reducedMotionOn,
   warmupDone,
   type ActiveGraphics,
@@ -95,8 +96,12 @@ export interface KcDebug {
     canvas: ActiveGraphics | null;
     /** `blockout`: a placeholder model is in the scene right now. */
     scene: { blockout: boolean };
-    /** `warmedUp`: the match scene's shaders were precompiled; `reducedMotion`: the scene holds still; `programs`: shader programs compiled so far. */
-    render: { warmedUp: boolean; reducedMotion: boolean; programs: number };
+    /**
+     * `warmedUp`: the match scene's shaders were precompiled (never with a failed one); `reducedMotion`:
+     * the scene holds still; `programs`: shader programs compiled so far; `failed`: of those, the ones
+     * whose link failed.
+     */
+    render: { warmedUp: boolean; reducedMotion: boolean; programs: number; failed: number };
   };
 }
 
@@ -263,6 +268,7 @@ function createKcDebug(): KcDebug {
           warmedUp: warmupDone(),
           reducedMotion: reducedMotionOn(),
           programs: programCount(),
+          failed: failedProgramCount(),
         },
       }),
   };

@@ -14,7 +14,7 @@ import {
   WebGLRenderTarget,
 } from "three";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { programCount, reportWarmup, warmupDone } from "../game/graphicsInfo";
+import { failedProgramCount, programCount, reportWarmup, warmupDone } from "../game/graphicsInfo";
 import { MAX_HOLD_MS, ShaderWarmup, WARMUP_RENDER_PRIORITY } from "./ShaderWarmup";
 import { programsReady } from "./ShaderWarmupPrograms";
 
@@ -49,7 +49,11 @@ let gl: {
   setRenderTarget: ReturnType<typeof vi.fn>;
   getRenderTarget: () => unknown;
   info: { programs: object[] };
+  debug: { checkShaderErrors: boolean };
+  getContext: () => object;
 };
+/** Programs (by their `program` handle) whose link fails. */
+let unlinked: Set<string>;
 let scene: Scene;
 let camera: OrthographicCamera;
 let caster: Mesh;
@@ -62,6 +66,7 @@ beforeEach(() => {
   calls = [];
   ready = false;
   throwOnCompile = false;
+  unlinked = new Set();
   composer = null;
   mayHold = true;
   onPresented = vi.fn<(presented: boolean) => void>();
@@ -88,7 +93,18 @@ beforeEach(() => {
       bound = t;
     }),
     getRenderTarget: () => bound,
-    info: { programs: [{ isReady: () => ready }, {}, { isReady: () => true }] },
+    info: {
+      programs: [
+        { isReady: () => ready, program: "p0", name: "matte", type: "MeshStandardMaterial" },
+        { program: "p1", name: "", type: "ShaderMaterial" },
+        { isReady: () => true, program: "p2", name: "unlit", type: "MeshBasicMaterial" },
+      ],
+    },
+    debug: { checkShaderErrors: false },
+    getContext: () => ({
+      getProgramParameter: (program: string) => !unlinked.has(program),
+      getProgramInfoLog: () => "link error",
+    }),
   };
   fiber.state = { gl, scene, camera };
 });
@@ -178,6 +194,63 @@ describe("ShaderWarmup", () => {
       expect(gl.render).toHaveBeenCalledTimes(1);
     } finally {
       now.mockRestore();
+    }
+  });
+
+  it("counts the cap from the level's first frame: toggling shadows or the composer during the hold does not extend it", () => {
+    const now = vi.spyOn(performance, "now").mockReturnValue(1000);
+    try {
+      const { rerender } = render(mount());
+      frame();
+      now.mockReturnValue(1000 + MAX_HOLD_MS - 10);
+      rerender(mount({ shadows: true }));
+      frame();
+      expect(gl.render).not.toHaveBeenCalled();
+      now.mockReturnValue(1000 + MAX_HOLD_MS);
+      frame();
+      expect(gl.render).toHaveBeenCalledTimes(1);
+    } finally {
+      now.mockRestore();
+    }
+  });
+
+  it("reports a program whose link failed, counts it in the debug hook, and never claims warmed up", () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      unlinked.add("p1");
+      ready = true;
+      render(mount());
+      frame(6);
+      expect(error).toHaveBeenCalledTimes(1);
+      expect(String(error.mock.calls[0]?.[0])).toContain("ShaderMaterial");
+      expect(failedProgramCount()).toBe(1);
+      expect(warmupDone()).toBe(false);
+      // Each program is read once, not every frame.
+      frame(3);
+      expect(error).toHaveBeenCalledTimes(1);
+    } finally {
+      error.mockRestore();
+    }
+  });
+
+  it("reads a program's link status only once it is ready, and leaves the logging to three when it reads the logs itself", () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const read = vi.fn((program: string) => !unlinked.has(program));
+    gl.getContext = () => ({ getProgramParameter: read, getProgramInfoLog: () => "" });
+    gl.debug.checkShaderErrors = true;
+    try {
+      unlinked.add("p0");
+      mayHold = false;
+      render(mount());
+      frame(2);
+      expect(read.mock.calls.map((c) => c[0])).not.toContain("p0");
+      ready = true;
+      frame();
+      expect(read.mock.calls.map((c) => c[0])).toContain("p0");
+      expect(failedProgramCount()).toBe(1);
+      expect(error).not.toHaveBeenCalled();
+    } finally {
+      error.mockRestore();
     }
   });
 
@@ -317,6 +390,56 @@ describe("ShaderWarmup", () => {
     ready = true;
     frame();
     expect(warmupDone()).toBe(true);
+  });
+
+  it("says the scene has settled once the GPU has finished its first shown frames, once per level", () => {
+    const fence = { signaled: false };
+    const base = gl.getContext();
+    gl.getContext = () => ({
+      ...base,
+      fenceSync: () => ({ fence: true }),
+      getSyncParameter: () => (fence.signaled ? 0x9119 : 0x9118),
+      deleteSync: () => undefined,
+    });
+    const onSettled = vi.fn();
+    ready = true;
+    fiber.frames = [];
+    const props = {
+      levelView: view,
+      shadows: false,
+      postprocessing: false,
+      onPresented,
+      onSettled,
+    };
+    const { rerender } = render(<ShaderWarmup {...props} />);
+    frame(5);
+    expect(onSettled).not.toHaveBeenCalled();
+    fence.signaled = true;
+    frame();
+    expect(onSettled).toHaveBeenCalledTimes(1);
+    frame(3);
+    expect(onSettled).toHaveBeenCalledTimes(1);
+    fiber.frames = [];
+    rerender(<ShaderWarmup {...props} levelView={view2} />);
+    frame(5);
+    expect(onSettled).toHaveBeenCalledTimes(2);
+  });
+
+  it("settles right after the first shown frames where there are no fences", () => {
+    const onSettled = vi.fn();
+    ready = true;
+    fiber.frames = [];
+    render(
+      <ShaderWarmup
+        levelView={view}
+        shadows={false}
+        postprocessing={false}
+        onPresented={onPresented}
+        onSettled={onSettled}
+      />,
+    );
+    frame(3);
+    expect(onSettled).toHaveBeenCalledTimes(1);
   });
 
   it("lets the debug hook count the renderer's programs while mounted, and resets on unmount", () => {
