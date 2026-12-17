@@ -11,7 +11,7 @@ import {
   type MatchResult,
   type SettingsDto,
 } from "../../packages/shared/src";
-import { getTestPrisma, resetDatabase } from "./helpers/db";
+import { assertTestDatabaseUrl, getTestPrisma, resetDatabase } from "./helpers/db";
 import { PrismaPg } from "../../apps/server/node_modules/@prisma/adapter-pg";
 import { PrismaClient as LoggingPrismaClient } from "../../apps/server/src/generated/prisma/client";
 import { HistoryService } from "../../apps/server/src/profile/historyService";
@@ -812,8 +812,10 @@ describe("history and progress", () => {
     const a = await newUser(s);
     const b = await newUser(s);
     for (let i = 0; i < 6; i++) await saveMatch(s, [a.user.id, b.user.id]);
+    const counterUrl = process.env.DATABASE_URL ?? "";
+    assertTestDatabaseUrl(counterUrl);
     const counter = new LoggingPrismaClient({
-      adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL ?? "" }),
+      adapter: new PrismaPg({ connectionString: counterUrl }),
       log: [{ emit: "event", level: "query" }],
     });
     try {

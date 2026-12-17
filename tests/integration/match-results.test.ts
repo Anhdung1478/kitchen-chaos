@@ -15,11 +15,13 @@ import {
 import { ManualClock } from "../../apps/server/src/time/manualClock";
 import type { Logger } from "../../apps/server/src/util/logger";
 import type { MatchResult, PlayerMatchStats } from "../../packages/shared/src";
-import { getTestPrisma, resetDatabase } from "./helpers/db";
+import { assertTestDatabaseUrl, getTestPrisma, resetDatabase } from "./helpers/db";
 
 const prisma = getTestPrisma();
+const otherDatabaseUrl = process.env.DATABASE_URL ?? "";
+assertTestDatabaseUrl(otherDatabaseUrl);
 /** A second client with its own connection pool, for transactions that must run side by side. */
-const otherPrisma = createPrismaClient(process.env.DATABASE_URL ?? "");
+const otherPrisma = createPrismaClient(otherDatabaseUrl);
 
 beforeEach(async () => {
   await resetDatabase(prisma);
@@ -371,18 +373,66 @@ describe("MatchResultService", () => {
     expect((await profileOf(a)).matchesPlayed).toBe(1);
   });
 
-  it("a failure in the middle (the second player does not exist) writes nothing at all", async () => {
+  it("a failure in the middle (the last player does not exist) rolls back what was already written", async () => {
     const a = await createUser("Alice");
-    const { service } = makeService();
-    await service.save(makeResult([a, await createUser("Bob")], { score: 90 }), STARTED, ENDED);
+    const b = await createUser("Bob");
+    await makeService().service.save(makeResult([a, b], { score: 90 }), STARTED, ENDED);
     const before = await snapshot();
-    const ghost = randomUUID();
+    // Rows are written in user-id order, so a user id that sorts after every real one is written
+    // last: the Match row and both real players' rows exist inside the transaction when it fails.
+    const ghost = "ffffffff-ffff-4fff-8fff-ffffffffffff";
+    expect([a, b].every((id) => id < ghost)).toBe(true);
+    const failing = makeResult([a, b, ghost], { score: 500, stars: 3, levelId: OTHER_LEVEL });
 
-    const failing = makeResult([a, ghost], { score: 500, stars: 3, levelId: OTHER_LEVEL });
+    const seenInside: unknown[] = [];
+    const spying = withTransaction(
+      prisma,
+      (realTransaction) => (fn, options) =>
+        realTransaction(async (tx) => {
+          const participants = tx.matchParticipant;
+          const spyParticipants = new Proxy(participants, {
+            get(target, key): unknown {
+              if (key !== "create") return Reflect.get(target, key) as unknown;
+              return async (args: Prisma.MatchParticipantCreateArgs) => {
+                if (args.data.userId === ghost) {
+                  // Still inside the transaction, just before the failing insert.
+                  seenInside.push({
+                    match: await tx.match.count({ where: { id: failing.matchId } }),
+                    participants: await tx.matchParticipant.count({
+                      where: { matchId: failing.matchId },
+                    }),
+                    progress: await tx.levelProgress.count({ where: { levelId: OTHER_LEVEL } }),
+                    aliceMatchesPlayed: (
+                      await tx.playerProfile.findUniqueOrThrow({ where: { userId: a } })
+                    ).matchesPlayed,
+                  });
+                }
+                return target.create(args);
+              };
+            },
+          });
+          const spyTx = new Proxy(tx, {
+            get(target, key): unknown {
+              if (key === "matchParticipant") return spyParticipants;
+              return Reflect.get(target, key) as unknown;
+            },
+          });
+          return fn(spyTx);
+        }, options),
+    );
+    const { service } = makeService(spying);
+
     const error: unknown = await service.save(failing, STARTED, ENDED).catch((e: unknown) => e);
 
     expect(error).toMatchObject({ code: "P2003" });
+    // Before the failure the transaction had written the Match, both real players' participant and
+    // progress rows (OTHER_LEVEL is new for them) and had raised Alice's counter to 2.
+    expect(seenInside).toEqual([{ match: 1, participants: 2, progress: 2, aliceMatchesPlayed: 2 }]);
+    // After the rollback nothing of the failed match remains.
     expect(await prisma.match.findUnique({ where: { id: failing.matchId } })).toBeNull();
+    expect(await prisma.matchParticipant.count({ where: { matchId: failing.matchId } })).toBe(0);
+    expect(await progressOf(a, OTHER_LEVEL)).toBeNull();
+    expect((await profileOf(a)).matchesPlayed).toBe(1);
     expect(await snapshot()).toEqual(before);
   });
 
