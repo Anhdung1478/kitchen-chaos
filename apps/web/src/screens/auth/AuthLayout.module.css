@@ -61,3 +61,44 @@
   color: var(--kc-blueberry-600);
   font-weight: 800;
 }
+
+/* Not tall (1280x720): the logo and the form fit without a page scrollbar, a field error or two
+   included. The language switch moves to the corner (out of the flow) when the window is wide
+   enough for it not to meet the logo or the form. A short window (640x360) keeps it in the flow,
+   tightens further, and still scrolls as a page. */
+@media (max-height: 800px) {
+  .page {
+    padding-block: var(--kc-space-3);
+  }
+
+  .form {
+    gap: var(--kc-space-3);
+  }
+
+  .subtitle {
+    margin-bottom: var(--kc-space-3);
+  }
+
+  .switch {
+    margin-top: var(--kc-space-3);
+  }
+}
+
+@media (max-height: 800px) and (min-width: 801px) {
+  .page {
+    position: relative;
+  }
+
+  .language {
+    position: absolute;
+    top: var(--kc-space-3);
+    right: var(--kc-space-5);
+  }
+}
+
+@media (max-height: 480px) {
+  .page {
+    gap: var(--kc-space-3);
+    padding-block: var(--kc-space-2);
+  }
+}

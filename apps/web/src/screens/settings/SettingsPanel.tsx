@@ -32,6 +32,7 @@ export function SettingsPanel({ inMatch }: { inMatch: boolean }) {
         }))}
         active={tab}
         onChange={setTab}
+        className={cx(!inMatch && styles.tabs)}
       >
         {tab === "audio" ? <AudioTab /> : null}
         {tab === "graphics" ? <GraphicsTab /> : null}

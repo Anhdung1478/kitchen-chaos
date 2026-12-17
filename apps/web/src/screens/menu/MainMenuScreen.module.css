@@ -62,3 +62,18 @@
 .logout {
   align-self: flex-end;
 }
+
+/* Not tall (1280x720): the Play panel, the four buttons and Log out fit under the top bar without
+   a page scrollbar. A short window (640x360) tightens further; it still scrolls as a page. */
+@media (max-height: 800px) {
+  .page {
+    gap: var(--kc-space-4);
+  }
+}
+
+@media (max-height: 480px) {
+  .page {
+    gap: var(--kc-space-3);
+    padding: var(--kc-space-3) var(--kc-space-5);
+  }
+}

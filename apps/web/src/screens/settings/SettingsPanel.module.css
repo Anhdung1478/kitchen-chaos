@@ -8,6 +8,38 @@
   min-width: 0;
 }
 
+/*
+ * On the settings screen the page never gets a scrollbar: ScreenFrame's fill mode pins the frame to
+ * the page's height, the panel shrinks into what is left under the title (it does not grow), and
+ * the open tab scrolls inside it (the key table of Controls is the long one). The in-match overlay
+ * is its own scrolling dialog and does not use any of this.
+ */
+.screenPanel {
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.screenPanel > .panel {
+  flex: 0 1 auto;
+  min-height: 0;
+}
+
+.screenPanel > .panel > .tabs {
+  flex: 0 1 auto;
+  min-height: 0;
+}
+
+.tabs [role="tabpanel"] {
+  flex: 0 1 auto;
+  min-height: 0;
+  /* Room for the focus rings (6 px) of the controls at the edge of the scrolling area. */
+  margin: calc(-1 * var(--kc-space-2));
+  padding: var(--kc-space-2);
+  overflow-y: auto;
+}
+
 .rows {
   display: flex;
   flex-direction: column;

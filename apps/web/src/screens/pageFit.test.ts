@@ -1,0 +1,56 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+
+const css = (rel: string) => readFileSync(join(import.meta.dirname, rel), "utf8");
+
+/** The body of the first `@media <query> { ... }` block whose query is exactly `query`. */
+function media(source: string, query: string): string {
+  const start = source.indexOf(`@media ${query} {`);
+  if (start < 0) return "";
+  const open = source.indexOf("{", start);
+  let depth = 0;
+  for (let i = open; i < source.length; i++) {
+    if (source[i] === "{") depth += 1;
+    if (source[i] === "}" && --depth === 0) return source.slice(open + 1, i);
+  }
+  return "";
+}
+
+describe("menu-level screens in a window 800 px tall or less (1280x720: no page scrollbar)", () => {
+  it("the main menu tightens the gap between its blocks", () => {
+    const rules = media(css("menu/MainMenuScreen.module.css"), "(max-height: 800px)");
+    expect(rules).toMatch(/\.page\s*\{[^}]*gap:\s*var\(--kc-space-4\)/);
+  });
+
+  it("login and register tighten the page, the form and the switch line", () => {
+    const rules = media(css("auth/AuthLayout.module.css"), "(max-height: 800px)");
+    expect(rules).toMatch(/\.page\s*\{[^}]*padding-block:\s*var\(--kc-space-3\)/);
+    expect(rules).toMatch(/\.form\s*\{[^}]*gap:\s*var\(--kc-space-3\)/);
+  });
+
+  it("the language switch leaves the flow only when the window is wide enough", () => {
+    const rules = media(
+      css("auth/AuthLayout.module.css"),
+      "(max-height: 800px) and (min-width: 801px)",
+    );
+    expect(rules).toMatch(/\.language\s*\{[^}]*position:\s*absolute/);
+    // never in the base rules: a narrow window keeps it in the flow, clear of the logo
+    const base = css("auth/AuthLayout.module.css").split("@media")[0] ?? "";
+    expect(base).not.toMatch(/position:\s*absolute/);
+  });
+
+  it("the settings screen pins the frame to the page and scrolls the open tab inside the panel", async () => {
+    const screen = readFileSync(join(import.meta.dirname, "settings/SettingsScreen.tsx"), "utf8");
+    expect(screen).toMatch(/<ScreenFrame[\s\S]*?\bfill\b[\s\S]*?<Panel/);
+    const sheet = css("settings/SettingsPanel.module.css");
+    expect(sheet).toMatch(/\.tabs \[role="tabpanel"\]\s*\{[^}]*overflow-y:\s*auto/);
+    // the panel shrinks into the page, it never grows to fill it (the short tabs keep their look)
+    expect(sheet).toMatch(/\.screenPanel\s*\{[^}]*flex:\s*0 1 auto/);
+  });
+
+  it("the in-match overlay does not get the screen's scroll area", () => {
+    const panel = readFileSync(join(import.meta.dirname, "settings/SettingsPanel.tsx"), "utf8");
+    expect(panel).toMatch(/cx\(!inMatch && styles\.tabs\)/);
+  });
+});
