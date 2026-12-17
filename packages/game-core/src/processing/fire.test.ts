@@ -190,7 +190,34 @@ describe("tickFire: spread timing and the rng", () => {
     expect(rngDraws(state)).toBe(1);
   });
 
-  it("two fires spreading in one call draw in station id order", () => {
+  it("two fires with disjoint candidates draw in station id order, not in ignition order", () => {
+    // 10 (4,3) → candidates [11, 14]; 16 (8,4) → candidates [12, 18]. Lit 16 first, then 10: still 10 takes the
+    // first draw r1 and 16 the second draw r2. Seeds 1–4 and 6 have r1 ≠ r2 (seed 5: r1 = r2), so with the
+    // order reversed the burning set itself differs, not only the order of the events.
+    let differing = 0;
+    for (const seed of [1, 2, 3, 4, 5, 6]) {
+      const state = fresh(seed);
+      ignite(state, PAN_STOVE, COUNTER);
+      const log = run(state, 600);
+      const rng = createRng(seed);
+      const r1 = rng.int(2);
+      const r2 = rng.int(2);
+      if (r1 !== r2) differing += 1;
+      const fromCounter = r1 === 0 ? 11 : 14;
+      const fromStove = r2 === 0 ? POT_STOVE : STEAMER_STOVE;
+      expect(burningIds(state)).toEqual(
+        [COUNTER, fromCounter, fromStove, PAN_STOVE].sort((a, b) => a - b),
+      );
+      expect(log).toEqual([
+        { call: 600, event: { e: "fireStart", stationId: fromCounter } },
+        { call: 600, event: { e: "fireStart", stationId: fromStove } },
+      ]);
+      expect(rngDraws(state)).toBe(2);
+    }
+    expect(differing).toBe(5);
+  });
+
+  it("a later fire sees the candidates an earlier fire of the same call just took", () => {
     // 10 (4,3) and 15 (5,4) burning: the flammable neighbours of each are 11 and 14.
     // 10 goes first: it ignites [11, 14][r1]; 15 then has the one left: [that one][int(1)].
     for (const seed of [1, 2, 3, 4]) {

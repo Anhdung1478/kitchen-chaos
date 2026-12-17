@@ -27,7 +27,10 @@ function respawn(state: MatchState, r: PendingRespawn): boolean {
     home.dirtyBowls += r.dirty.bowls;
     return true;
   }
-  if (home.fire !== null || stationItem(state, home.id) !== null) return false;
+  // The extinguisher alone may land on a burning home (rule 1 lets it be taken off): otherwise a fire on its
+  // flammable home would keep it out forever, and nothing could put any fire out (Task 22 ruling).
+  const blockedByFire = home.fire !== null && r.def !== "extinguisher";
+  if (blockedByFire || stationItem(state, home.id) !== null) return false;
   createItem(state, {
     kind: r.def === "extinguisher" ? "extinguisher" : "cookware",
     def: r.def as CookwareId | "extinguisher",

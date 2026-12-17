@@ -1,9 +1,20 @@
 import type { GameEvent } from "@kc/shared";
 import { describe, expect, it } from "vitest";
-import { checkInvariants, destroyItem, getItem, stationItem, stationOf } from "../items";
-import type { MatchState } from "../match";
+import {
+  checkInvariants,
+  destroyItem,
+  getItem,
+  heldItem,
+  loseToWater,
+  stationItem,
+  stationOf,
+} from "../items";
+import { removePlayer, type MatchState } from "../match";
 import { useFixtureContent } from "../testing/content";
+import { createDriver } from "../testing/driver";
+import { ingredientInit, putOn } from "../testing/items";
 import { newMatch } from "../testing/match";
+import { igniteStation } from "./heat";
 import { tickReturnsAndRespawns } from "./respawn";
 
 useFixtureContent();
@@ -15,6 +26,7 @@ const STOVE_POT = 12;
 const RETURN = 21;
 const POT = 1;
 const PAN = 2;
+const EXT_HOME = 23; // the X counter: a flammable counter holding the extinguisher
 
 function step(s: MatchState, tick: number): void {
   s.tick = tick;
@@ -160,5 +172,85 @@ describe("tickReturnsAndRespawns: respawns", () => {
     tickReturnsAndRespawns(s, events);
     expect(events).toEqual([]);
     expect(getItem(s, s.nextItemId - 1).def).toBe("pot");
+  });
+});
+
+describe("tickReturnsAndRespawns: the extinguisher is never kept out by a fire", () => {
+  function loseExtinguisher(s: MatchState, atTick: number): void {
+    const ext = stationItem(s, EXT_HOME);
+    if (ext?.kind !== "extinguisher") throw new Error("no extinguisher on counter 23");
+    destroyItem(s, ext.id);
+    s.pendingRespawns.push({ def: "extinguisher", homeStationId: EXT_HOME, atTick, dirty: null });
+  }
+
+  it("respawns onto its burning, empty home at the due tick; the fire goes on", () => {
+    const s = newMatch();
+    loseExtinguisher(s, 10);
+    igniteStation(s, EXT_HOME, []);
+    step(s, 9);
+    expect(stationItem(s, EXT_HOME)).toBeNull();
+    step(s, 10);
+    expect(stationItem(s, EXT_HOME)).toMatchObject({ kind: "extinguisher", home: EXT_HOME });
+    expect(stationOf(s, EXT_HOME).fire).not.toBeNull();
+    expect(s.pendingRespawns).toEqual([]);
+  });
+
+  it("an occupied burning home still makes it wait, until the item is taken off", () => {
+    const s = newMatch();
+    loseExtinguisher(s, 10);
+    const carrot = putOn(s, EXT_HOME, ingredientInit("carrot"));
+    igniteStation(s, EXT_HOME, []);
+    step(s, 10);
+    step(s, 11);
+    expect(stationItem(s, EXT_HOME)?.id).toBe(carrot.id);
+    expect(s.pendingRespawns).toHaveLength(1);
+    destroyItem(s, carrot.id);
+    step(s, 12);
+    expect(stationItem(s, EXT_HOME)?.kind).toBe("extinguisher");
+    expect(s.pendingRespawns).toEqual([]);
+  });
+
+  it("in the same call a pot with a burning home keeps waiting while the extinguisher comes back", () => {
+    const s = newMatch();
+    destroyItem(s, POT);
+    s.pendingRespawns.push({ def: "pot", homeStationId: STOVE_POT, atTick: 10, dirty: null });
+    loseExtinguisher(s, 10);
+    igniteStation(s, STOVE_POT, []);
+    igniteStation(s, EXT_HOME, []);
+    step(s, 10);
+    expect(stationItem(s, EXT_HOME)?.kind).toBe("extinguisher");
+    expect(stationItem(s, STOVE_POT)).toBeNull();
+    expect(s.pendingRespawns).toEqual([
+      { def: "pot", homeStationId: STOVE_POT, atTick: 10, dirty: null },
+    ]);
+  });
+
+  it("end to end by inputs: lost to water while its home burns, back at the due tick, taken off and used on that fire", () => {
+    const d = createDriver(newMatch({ seed: 3 })); // checks the invariants after every tick
+    d.until((s) => s.tick === s.startsAtTick, 200);
+    removePlayer(d.state, 1);
+    d.walkToStation(0, EXT_HOME);
+    const ext = stationItem(d.state, EXT_HOME);
+    if (ext?.kind !== "extinguisher") throw new Error("no extinguisher on counter 23");
+    loseToWater(d.state, ext.id); // what the gangplank or a throw does to an item over water
+    const due = d.state.tick + 180; // equipmentRespawnSeconds 3
+    expect(d.state.pendingRespawns).toEqual([
+      { def: "extinguisher", homeStationId: EXT_HOME, atTick: due, dirty: null },
+    ]);
+    igniteStation(d.state, EXT_HOME, []);
+
+    d.until((s) => stationItem(s, EXT_HOME) !== null, 400);
+    expect(d.state.tick).toBe(due);
+    expect(stationOf(d.state, EXT_HOME).fire).not.toBeNull();
+
+    d.interact(0); // rule 1: an item can be taken off a burning station
+    expect(heldItem(d.state, 0)?.kind).toBe("extinguisher");
+    d.holdPrep(0, 89);
+    expect(stationOf(d.state, EXT_HOME).fire).not.toBeNull();
+    d.holdPrep(0, 1);
+    expect(stationOf(d.state, EXT_HOME).fire).toBeNull();
+    expect(d.events.filter((e) => e.e === "fireOut")).toEqual([
+      { e: "fireOut", stationId: EXT_HOME },
+    ]);
   });
 });
