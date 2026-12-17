@@ -1,7 +1,8 @@
-import { Group, InstancedMesh, Scene, Vector3 } from "three";
+import { Group, InstancedMesh, Scene, Vector3, type Material } from "three";
 import { describe, expect, it } from "vitest";
 import { linearRgb } from "../geometry";
 import { createRendererKit, type RendererKit } from "../kit";
+import { instancedMaterial } from "../materials";
 import { setModelMeta } from "../meta";
 import { createPrng } from "../prng";
 import { FOOD } from "../style/palette";
@@ -98,13 +99,22 @@ describe("createFxSystem", () => {
       const mesh = meshOf(fx, look);
       expect(kit.geometries.peek(`fx:${look}`)).toBe(mesh.geometry);
     }
-    expect(meshOf(fx, "puff").material).toBe(kit.materials.unlit);
-    expect(meshOf(fx, "fleck").material).toBe(kit.materials.matte);
-    expect(meshOf(fx, "spark").material).toBe(kit.materials.unlit);
-    expect(meshOf(fx, "flame").material).toBe(kit.materials.unlit);
-    expect(meshOf(fx, "drop").material).toBe(kit.materials.glossy);
+    // The pools are instanced with per-instance colour: each takes the instanced clone of its library material.
+    const variant = (base: Material): Material => instancedMaterial(kit.materials, base, true);
+    expect(meshOf(fx, "puff").material).toBe(variant(kit.materials.unlit));
+    expect(meshOf(fx, "fleck").material).toBe(variant(kit.materials.matte));
+    expect(meshOf(fx, "spark").material).toBe(variant(kit.materials.unlit));
+    expect(meshOf(fx, "flame").material).toBe(variant(kit.materials.unlit));
+    expect(meshOf(fx, "drop").material).toBe(variant(kit.materials.glossy));
     const confetti = meshOf(fx, "confetti").material;
-    expect(kit.materials.custom("fx-confetti", () => kit.materials.unlit)).toBe(confetti);
+    const base = kit.materials.custom("fx-confetti", () => kit.materials.unlit);
+    expect(confetti).toBe(variant(base));
+    // No pool shares a material with a plain mesh of the library.
+    for (const look of PARTICLE_LOOKS) {
+      const material = meshOf(fx, look).material;
+      for (const shared of [kit.materials.unlit, kit.materials.matte, kit.materials.glossy, base])
+        expect(material, look).not.toBe(shared);
+    }
   });
 
   it("spawns 40 confetti at high and 16 at low", () => {

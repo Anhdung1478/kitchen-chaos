@@ -1,5 +1,5 @@
 import { Mesh, ShaderMaterial } from "three";
-import { bakeParts, type GeometryCache } from "../geometry.js";
+import { bakeParts, recolor, type GeometryCache } from "../geometry.js";
 import type { MaterialLibrary } from "../materials.js";
 import { PALETTE } from "../style/palette.js";
 
@@ -25,15 +25,27 @@ void main() {
 }
 `;
 
+const PUFF_Y = [0, 0.12, 0.24] as const;
+/** Brightness of a puff's underside (its top is 1), as in the fx puffs. */
+const PUFF_SHADE = 0.63;
+
 /** Three rising, shrinking puffs. The caller positions the wisp at the model top. */
 export function createSmokeWisp(materials: MaterialLibrary, geometries: GeometryCache): Mesh {
   const geometry = geometries.get("prop:smoke-wisp", () =>
-    bakeParts(
-      [0, 0.12, 0.24].map((y) => ({
-        shape: { kind: "icosahedron", radius: 0.05, detail: 0 } as const,
-        color: PALETTE.smoke,
-        position: [0, y, 0] as const,
-      })),
+    // Rounded puffs (80 triangles each) shaded like the effects' puffs: 1 at the top of each, PUFF_SHADE below.
+    recolor(
+      bakeParts(
+        PUFF_Y.map((y) => ({
+          shape: { kind: "icosahedron", radius: 0.05, detail: 1 } as const,
+          color: PALETTE.smoke,
+          position: [0, y, 0] as const,
+        })),
+      ),
+      ([r, g, b], [, y]) => {
+        const local = y - Math.round(y / 0.12) * 0.12;
+        const k = PUFF_SHADE + (1 - PUFF_SHADE) * Math.min(1, Math.max(0, (local / 0.05 + 1) / 2));
+        return [r * k, g * k, b * k];
+      },
     ),
   );
   const material = materials.custom(

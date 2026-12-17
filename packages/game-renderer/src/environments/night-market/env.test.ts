@@ -1,6 +1,6 @@
 import { Box3, InstancedMesh, Matrix4, Mesh, Vector3, type Object3D } from "three";
 import { afterEach, describe, expect, it } from "vitest";
-import { triangleCount } from "../../geometry";
+import { bakeParts, triangleCount, type PartSpec } from "../../geometry";
 import { createRendererKit, type RendererKit } from "../../kit";
 import { getModelMeta, isDynamic } from "../../meta";
 import { PALETTE, THEMES } from "../../style/palette";
@@ -10,8 +10,8 @@ import { layoutFromAscii } from "../ascii-layout";
 import { expectEnvRespectsGrid } from "../env-guard";
 import { LEVEL_FIXTURES } from "../fixtures";
 import { buildLevel } from "../level-builder";
-import { POT } from "./scenery-parts";
-import { LIGHTS, strandLines } from "./string-lights";
+import { POT, awningBoardParts, backdropParts } from "./scenery-parts";
+import { LIGHTS, backPoleParts, strandLines } from "./string-lights";
 
 const kits: RendererKit[] = [];
 const kit = (options?: Parameters<typeof createRendererKit>[0]): RendererKit => {
@@ -75,7 +75,22 @@ describe("env:night-market", () => {
   it("stays within the environment budget", () => {
     const env = kit().registry.createSync("env:night-market", { layout });
     expect(triangleCount(env)).toBeLessThanOrEqual(60000);
-    expect(meshes(env).length).toBeLessThanOrEqual(16);
+    expect(meshes(env)).toHaveLength(16);
+    // The back poles share the backdrop's draw: no mesh of their own, and their geometry is in env-backdrop.
+    expect(named(env, "env-back-poles")).toHaveLength(0);
+    const backdrop = named(env, "env-backdrop");
+    expect(backdrop).toHaveLength(1);
+    const separate = (parts: PartSpec[]): number => {
+      const g = bakeParts(parts);
+      const count = g.getAttribute("position").count;
+      g.dispose();
+      return count;
+    };
+    expect(backdrop[0]?.geometry.getAttribute("position").count).toBe(
+      separate(backPoleParts(layout)) +
+        separate(awningBoardParts(layout)) +
+        separate(backdropParts(layout)),
+    );
     expect(BUDGETS.env.triangles).toBe(60000);
     expect(BUDGETS.env.drawCalls).toBe(16);
   });
@@ -205,7 +220,7 @@ describe("env:night-market", () => {
     const steam = named(env, "env-steam")[0] as InstancedMesh;
     expect(steam).toBeDefined();
     expect(isDynamic(steam)).toBe(true);
-    expect(meshes(env).filter((m) => m.visible).length).toBeLessThanOrEqual(BUDGETS.env.drawCalls);
+    expect(meshes(env).filter((m) => m.visible)).toHaveLength(BUDGETS.env.drawCalls);
     const positions = (): string => Array.from(steam.instanceMatrix.array).join(",");
     const array = steam.instanceMatrix.array;
     k.update(0.2, null);

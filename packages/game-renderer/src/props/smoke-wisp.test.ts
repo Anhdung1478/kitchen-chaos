@@ -19,10 +19,10 @@ describe("createSmokeWisp", () => {
     expect(materials.stats().created).toBe(8);
   });
 
-  it("has three icosahedra and reads the shared time uniform", () => {
+  it("has three rounded puffs (240 triangles) and reads the shared time uniform", () => {
     const materials = createMaterialLibrary();
     const wisp = createSmokeWisp(materials, createGeometryCache());
-    expect(triangleCount(wisp.geometry)).toBe(60);
+    expect(triangleCount(wisp.geometry)).toBe(240);
     expect(wisp.material).toBeInstanceOf(ShaderMaterial);
     const uniforms = (wisp.material as ShaderMaterial).uniforms;
     expect(uniforms["uTime"]).toBe(materials.time);

@@ -26,7 +26,8 @@ export interface RendererKit {
   onQualityChange(listener: (quality: QualityLevel) => void): () => void;
   /**
    * Turns reduced motion on or off. While on, environments and looping decorative effects hold a steady, pleasant
-   * frame; gameplay effects (fire, burning smoke, progress, score pop-ups) are not affected.
+   * frame; gameplay effects (fire, burning smoke, progress, score pop-ups) are not affected. The gangplank's rock and
+   * lamp blink keep animating too: they are gameplay signals (2 Hz, below the flash threshold).
    */
   setReducedMotion(on: boolean): void;
   onReducedMotionChange(listener: (on: boolean) => void): () => void;

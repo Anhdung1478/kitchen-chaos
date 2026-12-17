@@ -16,13 +16,10 @@ import type { LevelLayout, QualityLevel } from "../../types.js";
 import { markWaterPlane } from "../water-plane.js";
 import { computeShoreField, createShoreTexture, shoreRect } from "./shore-field.js";
 
-/** The water plane: its size, height and segments (with waves), the wave height and the horizon fade radii. */
+/** The water plane: its size and height, the wave height and the horizon fade radii. */
 export const WATER = {
   size: 80,
   y: -0.25,
-  /** Grid segments with waves at high; medium uses `mediumSegments` (1 unit cells still carry the 4-unit waves). */
-  segments: 160,
-  mediumSegments: 80,
   waveAmp: 0.03,
   /** The time the caustics and foam are frozen at under reduced motion. */
   stillTime: 2.4,
@@ -128,18 +125,14 @@ function planeGeometry(kit: RendererKit, layout: LevelLayout, segments: number):
 
 /** One quad when the waves are off (low quality, reduced motion); the reduced grid at medium; the full one at high. */
 const segmentsFor = (quality: QualityLevel, still: boolean): number =>
-  !QUALITY_PRESETS[quality].waterWaves || still
-    ? 1
-    : quality === "high"
-      ? WATER.segments
-      : WATER.mediumSegments;
+  still || !QUALITY_PRESETS[quality].waterWaves ? 1 : QUALITY_PRESETS[quality].waterSegments;
 const waveAmpFor = (quality: QualityLevel, still: boolean): number =>
   QUALITY_PRESETS[quality].waterWaves && !still ? WATER.waveAmp : 0;
 
 /**
- * The level's water: an 80 � 80 plane at y -0.25 centred on the grid, drawn by the shared `water:<levelId>` shader
+ * The level's water: an 80 × 80 plane at y -0.25 centred on the grid, drawn by the shared `water:<levelId>` shader
  * (waves in the vertex shader, shallow-to-deep colour, toon caustics and foam from the shore field, a fade into the sky
- * colour towards the horizon). Unlit and shadowless. High draws the 160 � 160 grid, medium an 80 � 80 one. Low (no
+ * colour towards the horizon). Unlit and shadowless. High draws the 160 × 160 grid, medium an 80 × 80 one. Low (no
  * `waterWaves`) is one quad with the cheap `water-flat:<levelId>` shader: the shore tint, a still foam line and the
  * horizon fade, no caustics. Under the kit's reduced motion the waves stop (one quad) and the caustics and foam hold
  * the frame of `WATER.stillTime`. The materials are library singletons: the latest water of a level sets their shore

@@ -164,7 +164,7 @@ describe("tile:gangplank", () => {
     setGangplankState(g, 1, true, 0.05);
     expect(barrier.visible).toBe(false);
     setGangplankState(g, 0, false, 0);
-    // The chain lies at both deck edges (x = �0.46), across the tile, above the water and the planks' path.
+    // The chain lies at both deck edges (x = ±0.46), across the tile, above the water and the planks' path.
     const box = new Box3().setFromObject(barrier);
     expect(box.min.x).toBeLessThan(-0.4);
     expect(box.max.x).toBeGreaterThan(0.4);

@@ -17,6 +17,8 @@ export interface QualitySettings {
   readonly particleScale: number;
   readonly maxPixelRatio: number;
   readonly waterWaves: boolean;
+  /** Grid segments per side of the water plane: 1 is a flat quad. */
+  readonly waterSegments: number;
 }
 
 export const QUALITY_PRESETS: Readonly<Record<QualityLevel, QualitySettings>> = Object.freeze({
@@ -28,6 +30,7 @@ export const QUALITY_PRESETS: Readonly<Record<QualityLevel, QualitySettings>> = 
     particleScale: 0.4,
     maxPixelRatio: 1,
     waterWaves: false,
+    waterSegments: 1,
   }),
   medium: Object.freeze({
     shadows: true,
@@ -37,6 +40,7 @@ export const QUALITY_PRESETS: Readonly<Record<QualityLevel, QualitySettings>> = 
     particleScale: 0.75,
     maxPixelRatio: 1.5,
     waterWaves: true,
+    waterSegments: 80,
   }),
   high: Object.freeze({
     shadows: true,
@@ -52,6 +56,7 @@ export const QUALITY_PRESETS: Readonly<Record<QualityLevel, QualitySettings>> = 
     particleScale: 1,
     maxPixelRatio: 2,
     waterWaves: true,
+    waterSegments: 160,
   }),
 });
 

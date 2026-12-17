@@ -82,9 +82,14 @@ void main() {
 }
 `;
 
-function hullMaterial(kit: RendererKit): ShaderMaterial {
+/**
+ * The outline hull's material. An `InstancedMesh` hull takes its own copy (`instanced`): three.js compiles another
+ * program for instanced draws, and one material drawn by both kinds would be re-resolved every frame. The copy is
+ * built, not cloned, so it reads the kit's time like the first; `setSlot` sets the colour of both.
+ */
+function hullMaterial(kit: RendererKit, instanced = false): ShaderMaterial {
   return kit.materials.custom(
-    "overlay-hull",
+    instanced ? "overlay-hull-instanced" : "overlay-hull",
     () =>
       new ShaderMaterial({
         vertexShader: HIGHLIGHT_VERTEX,
@@ -103,6 +108,7 @@ function hullMaterial(kit: RendererKit): ShaderMaterial {
 
 export function createTargetHighlight(kit: RendererKit): TargetHighlight {
   const material = hullMaterial(kit);
+  const instancedHullMaterial = hullMaterial(kit, true);
   const root = new Group();
   root.name = "target-highlight";
   // What an idle hull points at, so a hidden hull keeps no reference to a model that may be gone.
@@ -163,7 +169,7 @@ export function createTargetHighlight(kit: RendererKit): TargetHighlight {
         const sourceInstanced = source as InstancedMesh;
         let made = instancedHulls[instanced];
         if (made === undefined) {
-          made = new InstancedMesh(idle, material, 1);
+          made = new InstancedMesh(idle, instancedHullMaterial, 1);
           made.matrixAutoUpdate = false;
           made.frustumCulled = false;
           ownMatrices.set(made, made.instanceMatrix);
@@ -234,6 +240,7 @@ export function createTargetHighlight(kit: RendererKit): TargetHighlight {
     },
     setSlot(slot) {
       material.uniforms["uColor"]?.value.setHex(SLOT_ORDER[slot]);
+      instancedHullMaterial.uniforms["uColor"]?.value.setHex(SLOT_ORDER[slot]);
     },
     dispose,
   };

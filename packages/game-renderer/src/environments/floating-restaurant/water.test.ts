@@ -2,6 +2,7 @@ import { Box3, Color, DataTexture, ShaderMaterial, Texture, Vector3 } from "thre
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { triangleCount } from "../../geometry";
 import { createRendererKit, type RendererKit } from "../../kit";
+import { QUALITY_PRESETS } from "../../scene/quality";
 import { isDynamic } from "../../meta";
 import { PALETTE, THEMES } from "../../style/palette";
 import { layoutFromAscii } from "../ascii-layout";
@@ -106,7 +107,7 @@ describe("createWater", () => {
     expect(isDynamic(water.mesh)).toBe(true);
   });
 
-  it("scales with quality: a flat quad at low, a reduced 80 � 80 grid at medium, the full 160 � 160 at high", () => {
+  it("scales with quality: a flat quad at low, a reduced 80 × 80 grid at medium, the full 160 × 160 at high", () => {
     const k = kit();
     const water = createWater(k, layout);
     expect(full(k).uniforms["uWaveAmp"]?.value).toBe(0.03);
@@ -116,7 +117,7 @@ describe("createWater", () => {
     expect(triangleCount(water.mesh)).toBe(2);
     k.setQuality("medium");
     expect(full(k).uniforms["uWaveAmp"]?.value).toBe(0.03);
-    expect(triangleCount(water.mesh)).toBe(2 * WATER.mediumSegments ** 2);
+    expect(triangleCount(water.mesh)).toBe(2 * QUALITY_PRESETS.medium.waterSegments ** 2);
     k.setQuality("high");
     expect(full(k).uniforms["uWaveAmp"]?.value).toBe(0.03);
     expect(triangleCount(water.mesh)).toBe(51_200);

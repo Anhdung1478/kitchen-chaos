@@ -12,6 +12,7 @@ describe("QUALITY_PRESETS", () => {
       particleScale: 0.4,
       maxPixelRatio: 1,
       waterWaves: false,
+      waterSegments: 1,
     });
   });
 
@@ -24,6 +25,7 @@ describe("QUALITY_PRESETS", () => {
       particleScale: 0.75,
       maxPixelRatio: 1.5,
       waterWaves: true,
+      waterSegments: 80,
     });
   });
 
@@ -36,6 +38,7 @@ describe("QUALITY_PRESETS", () => {
       particleScale: 1,
       maxPixelRatio: 2,
       waterWaves: true,
+      waterSegments: 160,
     });
     expect(QUALITY_PRESETS.high.ao?.quality).toBe("medium");
     expect(QUALITY_PRESETS.low.ao).toBeNull();

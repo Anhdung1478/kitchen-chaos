@@ -21,6 +21,7 @@ import {
   type ParticleLook,
 } from "./kinds.js";
 import { lookGeometry, lookMaterial } from "./looks.js";
+import { instancedMaterial } from "../materials.js";
 import { createParticlePool, type ParticlePool, type ParticleSpawn } from "./pool.js";
 import { finishHash, hashNumber, hashWord, nextRandom, seedStream } from "./stream.js";
 
@@ -237,7 +238,7 @@ export function createFxSystem(kit: RendererKit, options?: { readonly seed?: num
   for (const look of PARTICLE_LOOKS) {
     const pool = createParticlePool(
       lookGeometry(kit, look),
-      lookMaterial(kit, look),
+      instancedMaterial(kit.materials, lookMaterial(kit, look), true),
       LOOK_CAPACITY[look],
     );
     pool.mesh.name = `fx-${look}`;

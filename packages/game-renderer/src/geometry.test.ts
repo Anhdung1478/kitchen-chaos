@@ -465,6 +465,8 @@ describe("smooth normals after deform", () => {
       expect(dot(n, [p[0] - centre[0], p[1] - centre[1], p[2] - centre[2]])).toBeGreaterThan(0);
       sides.add(n.map((c) => c.toFixed(2)).join(","));
     }
+    // Smoothed or merged normals would give far fewer; flat faces tilted by the lumps give at most two per face.
     expect(sides.size).toBeGreaterThanOrEqual(6);
+    expect(sides.size).toBeLessThanOrEqual(24);
   });
 });

@@ -10,11 +10,11 @@ export const DIMENSIONS = {
   /** Without hat. */
   chefHeight: 1.08,
   /** Bottom of a carried item above the floor. */
-  carryHeight: 0.62,
+  carryHeight: 0.55,
   /** Scale the chef rig applies to a carried item (not to the carry bone, so effects attached there keep their size). */
   carryScale: 0.9,
-  /** Extra carry scale for raw produce and other small ingredients (a carrot is a sliver at the plain carry scale). */
-  carryScaleIngredient: 1.35,
+  /** Scale of an ingredient in the hands, absolute (1 is its size on a counter): small things need more than a container. */
+  carryScaleIngredient: 1.2,
   stationTop: 0.07,
   itemMaxHeight: 0.4,
 } as const;

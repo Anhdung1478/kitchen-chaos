@@ -107,6 +107,8 @@ export function createMaterialLibrary(): MaterialLibrary {
  * draws (and again when the mesh has per-instance colours), so a material drawn by both plain and instanced meshes
  * makes the renderer re-resolve its program every time the draw order alternates (`getParameters` / `getProgram`
  * on every frame). Instanced meshes take their own clone: one per base material and colour mode, made on first use.
+ * For library materials only: the clone is a snapshot (it does not follow later changes to the base), and the cache
+ * key is the base's name, so two different bases with one name would share a clone.
  */
 export function instancedMaterial<T extends Material>(
   materials: MaterialLibrary,

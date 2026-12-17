@@ -148,6 +148,29 @@ describe("TargetHighlight", () => {
     kit.dispose();
   });
 
+  it("gives instanced and plain hulls separate materials, and one slot colour for both", () => {
+    const kit = createRendererKit();
+    const highlight = createTargetHighlight(kit);
+    const target = new Group();
+    target.add(new Mesh(new BoxGeometry(1, 1, 1), new MeshBasicMaterial()));
+    target.add(new InstancedMesh(new BoxGeometry(1, 1, 1), new MeshBasicMaterial(), 2));
+    highlight.setTarget(target);
+    const hulls = highlight.root.children as Mesh[];
+    const plain = hulls.find((c) => !(c as InstancedMesh).isInstancedMesh);
+    const instanced = hulls.find((c) => (c as InstancedMesh).isInstancedMesh);
+    expect(plain?.material).toBeDefined();
+    expect(instanced?.material).toBeDefined();
+    expect(plain?.material).not.toBe(instanced?.material);
+    highlight.setSlot(2);
+    const colors = [plain, instanced].map((m) =>
+      ((m?.material as ShaderMaterial).uniforms["uColor"]?.value as { getHex(): number }).getHex(),
+    );
+    expect(colors[0]).toBe(colors[1]);
+    // Both read the kit's time.
+    expect((instanced?.material as ShaderMaterial).uniforms["uTime"]).toBe(kit.time);
+    kit.dispose();
+  });
+
   it("changes the outline colour with one uniform", () => {
     const kit = createRendererKit();
     const highlight = createTargetHighlight(kit);

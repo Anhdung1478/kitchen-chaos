@@ -350,6 +350,18 @@ describe("createChef: facing, items, rings, lifecycle", () => {
     expect(item.scale.toArray()).toEqual([1, 1, 1]);
   });
 
+  it("carries an ingredient at its own absolute scale and a container at the carry scale", async () => {
+    const k = kit();
+    const rig = createChef(k, "tomato");
+    const carrot = await k.registry.create("ingredient:carrot:raw");
+    rig.attach(carrot);
+    expect(carrot.scale.toArray()).toEqual(Array(3).fill(DIMENSIONS.carryScaleIngredient));
+    const pot = await k.registry.create("cookware:pot");
+    rig.attach(pot);
+    expect(pot.scale.toArray()).toEqual(Array(3).fill(DIMENSIONS.carryScale));
+    expect(DIMENSIONS.carryScaleIngredient).toBeLessThan(DIMENSIONS.carryScale * 1.5);
+  });
+
   it("seats a small item back against the hands, and leaves the largest at the anchor", async () => {
     const k = kit();
     const rig = createChef(k, "tomato");
