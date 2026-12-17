@@ -1,7 +1,8 @@
-import type { Page } from "@playwright/test";
 import { registerNewAccount } from "./accounts";
+import { unexpectedConsoleProblems } from "./console";
 import { debugMatch, debugResult } from "./debug";
 import { expect, test, type Player } from "./fixtures";
+import { assertFrameRate, meanFrameMs } from "./frames";
 import type { Chef } from "./kitchen";
 import { chefsBySpawn, cookRamen } from "./ramen";
 import { startMatch, waitForPhase } from "./rooms";
@@ -22,6 +23,9 @@ export async function playRamenMatch(
   for (let i = 0; i < count; i += 1) {
     const player = await openPlayer();
     await registerNewAccount(player.page);
+    // The logged-out session check on the register page answers 401, which Chromium logs as a
+    // "Failed to load resource" error; the console is watched from the main menu on.
+    player.consoleProblems.length = 0;
     players.push(player);
   }
   const pages = players.map((p) => p.page);
@@ -31,19 +35,18 @@ export async function playRamenMatch(
   for (const page of pages) await waitForPhase(page, "playing", 20_000);
   const firstMatchId = (await debugMatch(host))?.matchId;
 
-  // The frame time paces the input steps (one frame runs every step due since the last), so it
-  // sets how finely a held key can move a chef: reported with each run.
-  const frameMs = await Promise.all(pages.map(meanFrameMs));
-  test.info().annotations.push({
-    type: "frame-ms",
-    description: frameMs.map((ms) => ms.toFixed(0)).join(" "),
-  });
+  // The frame time paces the input steps (a frame runs every step due since the last), so it sets
+  // how finely a held key moves a chef: sampled here on every page, then by each chef at its first
+  // walk and at the cook wait; over the limit, the run fails at once with that number.
+  const startFrames = await Promise.all(pages.map((page) => meanFrameMs(page)));
+  const frames = [`start: ${startFrames.map((ms) => ms.toFixed(0)).join(" ")}`];
+  startFrames.forEach((ms, i) => assertFrameRate(ms, `client ${i} at the start of the match`));
   const chefs = await chefsBySpawn(pages);
   const startedAt = Date.now();
   try {
     await cookRamen(chefs);
   } finally {
-    report(chefs, Date.now() - startedAt);
+    report(chefs, Date.now() - startedAt, frames);
   }
 
   // The score rises on every screen: the HUD and the client's state agree.
@@ -62,8 +65,12 @@ export async function playRamenMatch(
     await expect(page.getByTestId("results-saving")).toHaveAttribute("data-status", "saved", {
       timeout: 20_000,
     });
+    // The score on the screen: the counted-up figure people see, and its accessible twin.
+    await expect(page.getByTestId("results-score-anim")).toHaveText(String(FIRST_RAMEN_SCORE));
+    await expect(page.getByTestId("results-score")).toHaveText(String(FIRST_RAMEN_SCORE));
     expect((await debugResult(page))?.score).toBe(FIRST_RAMEN_SCORE);
   }
+  expect(unexpectedConsoleProblems(players), "console errors or warnings in the match").toEqual([]);
 
   // Play again: every client is back in a new match.
   await host.getByTestId("results-play-again").click();
@@ -77,33 +84,21 @@ export async function playRamenMatch(
       .toBe(true);
     await waitForPhase(page, "playing", 20_000);
   }
+  expect(unexpectedConsoleProblems(players), "console errors or warnings after Play again").toEqual(
+    [],
+  );
 }
 
 /** The steps each chef took, and any E that had to be repeated, as annotations. */
-function report(chefs: readonly Chef[], ms: number): void {
+function report(chefs: readonly Chef[], ms: number, frames: readonly string[]): void {
   const info = test.info();
+  info.annotations.push({
+    type: "frame-ms",
+    description: [...frames, ...chefs.flatMap((c) => c.frames)].join("; "),
+  });
   info.annotations.push({ type: "ramen-ms", description: String(ms) });
   const repeats = chefs.flatMap((c) => c.repeats);
   if (repeats.length > 0)
     info.annotations.push({ type: "repeated-E", description: repeats.join(" | ") });
   info.annotations.push({ type: "ramen-log", description: chefs.flatMap((c) => c.log).join("\n") });
-}
-
-/** The page's mean animation-frame interval over one second. */
-async function meanFrameMs(page: Page): Promise<number> {
-  return page.evaluate(
-    () =>
-      new Promise<number>((resolve) => {
-        const g = globalThis as unknown as { requestAnimationFrame(cb: () => void): number };
-        const t0 = performance.now();
-        let frames = 0;
-        const tick = (): void => {
-          frames += 1;
-          const elapsed = performance.now() - t0;
-          if (elapsed < 1_000) g.requestAnimationFrame(tick);
-          else resolve(elapsed / frames);
-        };
-        g.requestAnimationFrame(tick);
-      }),
-  );
 }

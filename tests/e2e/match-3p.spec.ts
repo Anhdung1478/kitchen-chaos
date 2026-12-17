@@ -2,8 +2,9 @@ import { test } from "./support/fixtures";
 import { playRamenMatch } from "./support/ramenMatch";
 
 // A small window: software WebGL renders every page on the CPU; fewer pixels keep the frame rate
-// (which paces the 60 Hz input steps) up.
-test.use({ viewport: { width: 320, height: 180 } });
+// (which paces the 60 Hz input steps) up. 480 × 270 is the largest size that keeps four pages well
+// under the helpers' frame limit here (about 100–145 ms against 200; 640 × 360 reached ~200).
+test.use({ viewport: { width: 480, height: 270 } });
 
 test("3 players serve a ramen by key presses, see the score, finish and play again", async ({
   openPlayer,

@@ -1,4 +1,5 @@
 import { registerNewAccount } from "./support/accounts";
+import { unexpectedConsoleProblems } from "./support/console";
 import { debugMatch, debugStats, type DebugMatch } from "./support/debug";
 import { expect, test, type Player } from "./support/fixtures";
 import {
@@ -9,16 +10,6 @@ import {
 } from "./support/predictionProbe";
 import { startMatch, waitForPhase } from "./support/rooms";
 import { walkInLegs, type Walker } from "./support/walking";
-
-/**
- * Console warnings tolerated: the known three.js deprecation, and the software-GL driver's own
- * performance notice (headless SwiftShader; no app code reads pixels back). Errors are never
- * tolerated.
- */
-const ALLOWED_WARNINGS = [
-  /THREE\.Clock: This module has been deprecated/,
-  /GL Driver Message \(OpenGL, Performance, .*\): GPU stall due to ReadPixels/,
-];
 
 /** Each client walks on its own pair of keys, so at any moment all four hold different keys. */
 const KEYS: readonly (readonly [string, string])[] = [
@@ -119,12 +110,6 @@ test("four players in one room all see each other's chefs move and reach the res
   }
   await host.page.screenshot({ path: test.info().outputPath("results-host.png") });
 
-  const problems = players.flatMap((p, i) =>
-    p.consoleProblems
-      .filter(
-        (text) => !(text.startsWith("warning: ") && ALLOWED_WARNINGS.some((re) => re.test(text))),
-      )
-      .map((text) => `client ${i}: ${text}`),
-  );
+  const problems = unexpectedConsoleProblems(players);
   expect(problems, "console errors or warnings").toEqual([]);
 });

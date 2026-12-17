@@ -1,10 +1,14 @@
-import { expect, type Page } from "@playwright/test";
+import type { Page } from "@playwright/test";
 import { debugMatch, type DebugItem, type DebugMatch } from "./debug";
+import { assertFrameRate, meanFrameMs } from "./frames";
 
 // A chef driven by key presses only (arrows, E, Space), with every wait on `__kcDebug` state: the
 // predicted position for walking and facing, the server-confirmed items for the effect of each E.
 // Movement stays inside the test kitchen's open 4 × 2 floor (x 2–5, y 2–3), which has no corners,
 // so walking one tile along an axis needs no steering on the other axis.
+//
+// Every wait also watches the match phase: if the match ends first (a run too slow to serve within
+// the 45 s test match), the chef fails at once, naming the step it was on.
 
 export type Dir = "up" | "down" | "left" | "right";
 
@@ -18,6 +22,11 @@ const KEY: Readonly<Record<Dir, string>> = {
 const FACING: Readonly<Record<Dir, number>> = { right: 0, down: 64, left: 128, up: 192 };
 /** TUNING.chefRadius: how close the chef's centre gets to a solid tile's edge. */
 const CHEF_RADIUS = 0.35;
+/** TUNING.walkSpeed (tiles/s) and TUNING.acceleration (tiles/s²), and the 60 Hz input step. */
+const WALK_SPEED = 4.2;
+const ACCELERATION = 40;
+const STEP_S = 1 / 60;
+const STEP_MS = 1000 / 60;
 /**
  * A walk ends within this distance of the tile centre, on the walking axis: still on the tile, and
  * after `face` presses against the station the target stays the station in front (with the
@@ -26,26 +35,60 @@ const CHEF_RADIUS = 0.35;
 const ARRIVE_TOLERANCE = 0.3;
 /** Tiles short of the centre a walk aims at (see stepTo). */
 const STOP_SHORT = 0.08;
-/** TUNING.acceleration (tiles/s²): how fast a released chef stops. */
-const ACCELERATION = 40;
-const MAX_MOVE_ATTEMPTS = 10;
+/** Farther than this from the aim, a walk holds the key; nearer, it uses short presses. */
+const FINE_RANGE = 0.5;
+/** Held-key moves before a walk switches to short presses wherever it is. */
+const MAX_HELD_MOVES = 3;
+/** Short presses (one-frame presses and taps) one walk may use. */
+const MAX_SHORT_PRESSES = 80;
 /** Seconds a released key may still take to reach the game, beyond the frame estimate. */
 const RELEASE_LEAD_S = 0.03;
 /** How long the effect of an E may take to show in this client's server-confirmed state. */
 const EFFECT_TIMEOUT_MS = 2_000;
 const MAX_PRESSES = 3;
+const POLL_MS = 50;
 
 type Me = DebugMatch["me"];
 
 /** The shape the page-side predicates read (they run in the page: no closures over Node code). */
 interface PageGlobals {
-  __kcDebug?: { match(): { me: Me } | null };
+  __kcDebug?: { match(): { me: Me; phase: string } | null };
+}
+
+/**
+ * How far one press moves a chef from rest when its key is held for `steps` input steps: the
+ * acceleration and the deceleration after it (game-core stepMovement, with nothing in the way).
+ */
+function travelForSteps(steps: number): number {
+  let v = 0;
+  let x = 0;
+  for (let i = 0; i < steps; i += 1) {
+    v = Math.min(WALK_SPEED, v + ACCELERATION * STEP_S);
+    x += v * STEP_S;
+  }
+  while (v > 0) {
+    v = Math.max(0, v - ACCELERATION * STEP_S);
+    x += v * STEP_S;
+  }
+  return x;
 }
 
 export class Chef {
   /** E presses that had to be repeated because the first showed no effect (reported). */
   readonly repeats: string[] = [];
   readonly log: string[] = [];
+  /** Frame-time samples taken during the match, as "chef k at <where>: <ms>" (reported). */
+  readonly frames: string[] = [];
+  /** The latest frame-time sample of this chef's page (ms), or null before the first walk. */
+  private frameMs: number | null = null;
+  /**
+   * How far the last one-frame press really moved the chef (tiles), or null before the first:
+   * when the keyup lands a frame late (a busy page), a "one-frame" press moves more than the
+   * frame time predicts, and the walk must then tap instead of swinging past the aim.
+   */
+  private lastFramePress: number | null = null;
+  /** The step in progress, for the message when the match ends during it. */
+  private step = "starting";
 
   constructor(
     readonly name: string,
@@ -53,10 +96,26 @@ export class Chef {
     readonly slot: number,
   ) {}
 
+  /** This client's match; throws a clear error when the match is no longer being played. */
   async state(): Promise<DebugMatch> {
     const m = await debugMatch(this.page);
-    if (m === null) throw new Error(`${this.name}: no match runtime`);
+    if (m === null) throw new Error(`${this.name}: no match runtime (during "${this.step}")`);
+    if (m.phase !== "playing") {
+      throw new Error(
+        `${this.name}: the match left "playing" (phase ${m.phase}, tick ${m.tick}, ` +
+          `${m.timeLeft} s left) during "${this.step}": the run was too slow to serve the ramen ` +
+          `in time (frame times: ${this.frames.join("; ") || "not sampled"})`,
+      );
+    }
     return m;
+  }
+
+  /** Samples this page's frame time, records it and fails fast when it is over the limit. */
+  async sampleFrames(where: string): Promise<void> {
+    const ms = await meanFrameMs(this.page, 500);
+    this.frameMs = ms;
+    this.frames.push(`${this.name} at ${where}: ${ms.toFixed(0)}`);
+    assertFrameRate(ms, `${this.name} at ${where}`);
   }
 
   private note(text: string, m?: DebugMatch): void {
@@ -65,12 +124,34 @@ export class Chef {
     this.log.push(`${this.name}: ${text}${where}`);
   }
 
+  /** Holds `key` while `during` runs, and releases it even when `during` throws. */
+  private async holding<T>(key: string, during: () => Promise<T>): Promise<T> {
+    await this.page.keyboard.down(key);
+    try {
+      return await during();
+    } finally {
+      await this.page.keyboard.up(key);
+    }
+  }
+
+  /** Polls this client's state until `cond` holds; the match ending fails at once (state()). */
+  private async until(cond: (m: DebugMatch) => boolean, timeout: number): Promise<boolean> {
+    const deadline = Date.now() + timeout;
+    for (;;) {
+      if (cond(await this.state())) return true;
+      if (Date.now() >= deadline) return false;
+      await new Promise((resolve) => setTimeout(resolve, POLL_MS));
+    }
+  }
+
   /** Walks through each listed tile in turn; consecutive tiles must share a row or a column. */
   async walk(...tiles: readonly (readonly [number, number])[]): Promise<void> {
+    if (this.frameMs === null) await this.sampleFrames("first walk");
     for (const tile of tiles) await this.stepTo(tile[0], tile[1]);
   }
 
   private async stepTo(tx: number, ty: number): Promise<void> {
+    this.step = `walk to (${tx}, ${ty})`;
     const start = await this.state();
     const fromX = Math.floor(start.me.x);
     const fromY = Math.floor(start.me.y);
@@ -84,22 +165,54 @@ export class Chef {
     // (the prediction does not know chef pushes; the server does).
     const target = goal + 0.5 - Math.sign(goal - from) * STOP_SHORT;
     const tries: string[] = [];
-    for (let attempt = 0; attempt < MAX_MOVE_ATTEMPTS; attempt += 1) {
+    let held = 0;
+    let short = 0;
+    for (;;) {
       const m = await this.state();
       const pos = m.me[axis];
-      tries.push(`${pos.toFixed(2)}@${m.tick}`);
       const err = target - pos;
       if (Math.abs(err) <= ARRIVE_TOLERANCE) {
-        this.note(`at (${tx}, ${ty})`, m);
+        this.note(`at (${tx}, ${ty}) [${tries.map((t) => t.split(" ")[0]).join(" ")}]`, m);
         return;
       }
       const dir: Dir = axis === "x" ? (err > 0 ? "right" : "left") : err > 0 ? "down" : "up";
-      const scratch = `__e2eMove_${this.slot}`;
-      await this.page.keyboard.down(KEY[dir]);
-      await this.page.waitForFunction(
+      if (Math.abs(err) > FINE_RANGE && held < MAX_HELD_MOVES) {
+        held += 1;
+        tries.push(`hold ${pos.toFixed(2)}@${m.tick}`);
+        await this.heldMove(dir, axis, target, pos);
+      } else if (short < MAX_SHORT_PRESSES) {
+        short += 1;
+        // One frame of held key moves `press` (from the sampled frame time): use it while that cannot carry the chef
+        // past the far edge of the tolerance; nearer, tap (a tap is latched for exactly one input
+        // step, about 0.01 tile), so the walk converges however much one frame moves.
+        const frameSteps = Math.min(15, Math.max(1, Math.round((this.frameMs ?? 50) / STEP_MS)));
+        const press = Math.max(travelForSteps(frameSteps), this.lastFramePress ?? 0);
+        if (press <= Math.abs(err) + ARRIVE_TOLERANCE * 0.8) {
+          tries.push(`frame ${pos.toFixed(2)}@${m.tick}`);
+          await this.framePress(dir, axis, pos);
+        } else {
+          tries.push(`tap ${pos.toFixed(2)}@${m.tick}`);
+          await this.tap(dir);
+        }
+      } else {
+        throw new Error(
+          `${this.name}: could not reach (${tx}, ${ty}) (aim ${target.toFixed(2)}; ` +
+            `frame ${this.frameMs?.toFixed(0) ?? "?"} ms; moves ${tries.join(", ")}): ` +
+            JSON.stringify(m.me),
+        );
+      }
+    }
+  }
+
+  /** Holds the key and releases it where the chef is predicted to stop at the aim. */
+  private async heldMove(dir: Dir, axis: "x" | "y", target: number, pos: number): Promise<void> {
+    const scratch = `__e2eMove_${this.slot}`;
+    await this.holding(KEY[dir], () =>
+      this.page.waitForFunction(
         ({ axis, target, start, scratch, accel, lead }) => {
-          const me = (globalThis as PageGlobals).__kcDebug?.match()?.me ?? null;
-          if (me === null) return true;
+          const match = (globalThis as PageGlobals).__kcDebug?.match() ?? null;
+          if (match === null || match.phase !== "playing") return true;
+          const me = match.me;
           const g = globalThis as unknown as Record<string, { p: number; t: number } | undefined>;
           const now = performance.now();
           const pos = me[axis];
@@ -119,16 +232,47 @@ export class Chef {
         },
         { axis, target, start: pos, scratch, accel: ACCELERATION, lead: RELEASE_LEAD_S },
         { polling: "raf", timeout: 5_000 },
-      );
-      await this.page.keyboard.up(KEY[dir]);
-      await this.page.evaluate((k) => {
-        delete (globalThis as Record<string, unknown>)[k];
-      }, scratch);
-      await this.settle();
-    }
-    throw new Error(
-      `${this.name}: could not reach (${tx}, ${ty}) (aim ${target.toFixed(2)}; tries ${tries.join(" ")}): ` +
-        `${JSON.stringify((await this.state()).me)}`,
+      ),
+    );
+    await this.page.evaluate((k) => {
+      delete (globalThis as Record<string, unknown>)[k];
+    }, scratch);
+    await this.settle();
+  }
+
+  /** Holds the key until one frame has stepped with it, then releases. */
+  private async framePress(dir: Dir, axis: "x" | "y", pos: number): Promise<void> {
+    const seq = (await this.state()).me.seq;
+    await this.holding(KEY[dir], () =>
+      this.page.waitForFunction(
+        (seq0) => {
+          const match = (globalThis as PageGlobals).__kcDebug?.match() ?? null;
+          return match === null || match.phase !== "playing" || match.me.seq > seq0;
+        },
+        seq,
+        { polling: "raf", timeout: 5_000 },
+      ),
+    );
+    await this.settle();
+    this.lastFramePress = Math.abs((await this.state()).me[axis] - pos);
+  }
+
+  /**
+   * Presses and releases the key at once: the game sees it for one input step (the sampler latches
+   * a tap), and the chef stops again on the next step. Waits for those two steps, not for a settle,
+   * so a run of taps costs about one frame each.
+   */
+  private async tap(dir: Dir): Promise<void> {
+    await this.holding(KEY[dir], async () => undefined);
+    // Read after the tap: the first step from here on has seen it, if an earlier one has not.
+    const seq = (await this.state()).me.seq;
+    await this.page.waitForFunction(
+      (seq0) => {
+        const match = (globalThis as PageGlobals).__kcDebug?.match() ?? null;
+        return match === null || match.phase !== "playing" || match.me.seq >= seq0 + 2;
+      },
+      seq,
+      { polling: "raf", timeout: 5_000 },
     );
   }
 
@@ -140,8 +284,9 @@ export class Chef {
     }, key);
     await this.page.waitForFunction(
       (k) => {
-        const me = (globalThis as PageGlobals).__kcDebug?.match()?.me ?? null;
-        if (me === null) return true;
+        const match = (globalThis as PageGlobals).__kcDebug?.match() ?? null;
+        if (match === null || match.phase !== "playing") return true;
+        const me = match.me;
         const g = globalThis as Record<string, unknown>;
         const prev = g[k] as Me | undefined;
         if (prev === undefined || Math.hypot(me.x - prev.x, me.y - prev.y) > 0.002) {
@@ -160,6 +305,7 @@ export class Chef {
    * station's tile (pressing against a solid station only turns the chef), then releases.
    */
   async face(dir: Dir): Promise<void> {
+    this.step = `face ${dir}`;
     const m = await this.state();
     const tileX = Math.floor(m.me.x);
     const tileY = Math.floor(m.me.y);
@@ -171,38 +317,33 @@ export class Chef {
           : dir === "left"
             ? { axis: "x" as const, at: tileX + CHEF_RADIUS }
             : { axis: "x" as const, at: tileX + 1 - CHEF_RADIUS };
-    await this.page.keyboard.down(KEY[dir]);
-    await this.page.waitForFunction(
-      ({ facing, axis, at }) => {
-        const me = (globalThis as PageGlobals).__kcDebug?.match()?.me ?? null;
-        return me === null || (me.facing === facing && Math.abs(me[axis] - at) < 0.06);
-      },
-      { facing: FACING[dir], axis: contact.axis, at: contact.at },
-      { polling: "raf", timeout: 5_000 },
+    await this.holding(KEY[dir], () =>
+      this.page.waitForFunction(
+        ({ facing, axis, at }) => {
+          const match = (globalThis as PageGlobals).__kcDebug?.match() ?? null;
+          if (match === null || match.phase !== "playing") return true;
+          return match.me.facing === facing && Math.abs(match.me[axis] - at) < 0.06;
+        },
+        { facing: FACING[dir], axis: contact.axis, at: contact.at },
+        { polling: "raf", timeout: 5_000 },
+      ),
     );
-    await this.page.keyboard.up(KEY[dir]);
     await this.settle();
     this.note(`faces ${dir}`, await this.state());
   }
 
   /** Presses E until `done` holds in this client's state (at most MAX_PRESSES presses). */
   async interact(what: string, done: (m: DebugMatch) => boolean): Promise<void> {
+    this.step = `E: ${what}`;
     for (let press = 1; press <= MAX_PRESSES; press += 1) {
       await this.page.keyboard.press("KeyE");
-      try {
-        await expect
-          .poll(async () => done(await this.state()), {
-            timeout: EFFECT_TIMEOUT_MS,
-            intervals: [50],
-          })
-          .toBe(true);
+      if (await this.until(done, EFFECT_TIMEOUT_MS)) {
         this.note(`E: ${what}${press > 1 ? ` (press ${press})` : ""}`, await this.state());
         return;
-      } catch {
-        this.repeats.push(
-          `${this.name}: E for "${what}" showed no effect within ${EFFECT_TIMEOUT_MS} ms`,
-        );
       }
+      this.repeats.push(
+        `${this.name}: E for "${what}" showed no effect within ${EFFECT_TIMEOUT_MS} ms`,
+      );
     }
     throw new Error(
       `${this.name}: E for "${what}" never took effect: ${describe(await this.state(), this.slot)}`,
@@ -211,23 +352,24 @@ export class Chef {
 
   /** Holds Space until `done` holds (the chopping is server state), then releases it. */
   async holdPrep(what: string, done: (m: DebugMatch) => boolean): Promise<void> {
-    await this.page.keyboard.down("Space");
-    await expect
-      .poll(async () => done(await this.state()), { timeout: 8_000, intervals: [50] })
-      .toBe(true);
-    await this.page.keyboard.up("Space");
+    this.step = `Space: ${what}`;
+    const ok = await this.holding("Space", () => this.until(done, 8_000));
+    if (!ok) {
+      throw new Error(
+        `${this.name}: Space for "${what}" never finished: ${describe(await this.state(), this.slot)}`,
+      );
+    }
     this.note(`Space: ${what}`, await this.state());
   }
 
   /** Waits (doing nothing) until `cond` holds in this client's state. */
   async waitFor(what: string, cond: (m: DebugMatch) => boolean, timeout = 20_000): Promise<void> {
-    await expect
-      .poll(async () => cond(await this.state()), {
-        timeout,
-        intervals: [50],
-        message: `${this.name} waits for ${what}`,
-      })
-      .toBe(true);
+    this.step = `wait for ${what}`;
+    if (!(await this.until(cond, timeout))) {
+      throw new Error(
+        `${this.name} waited ${timeout} ms for ${what}: ${describe(await this.state(), this.slot)}`,
+      );
+    }
     this.note(`waited for ${what}`, await this.state());
   }
 }

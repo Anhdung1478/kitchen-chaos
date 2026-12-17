@@ -96,6 +96,7 @@ async function takeBowl(c: Chef): Promise<void> {
 async function pourAndServe(c: Chef): Promise<void> {
   await c.walk([3, 3], [3, 2]);
   await c.face("up");
+  await c.sampleFrames("cook wait");
   await c.waitFor("everything in the pot cooked", potReady, 30_000);
   await c.interact("pours the ramen into the bowl", (m) => {
     const bowl = heldBy(m, c.slot);
