@@ -185,9 +185,16 @@ export interface Driver {
   holdPrep(slot: Slot, ticks: number): void;
 }
 
-/** checkInvariants defaults to true: after every tick the driver throws on the first violation, naming the tick. */
-export function createDriver(state: MatchState, opts?: { checkInvariants?: boolean }): Driver {
+/**
+ * checkInvariants defaults to true: after every tick the driver throws on the first violation, naming the tick.
+ * onTick, if given, is called after every tick (after the invariant check) with the state.
+ */
+export function createDriver(
+  state: MatchState,
+  opts?: { checkInvariants?: boolean; onTick?: (state: MatchState) => void },
+): Driver {
   const check = opts?.checkInvariants ?? true;
+  const onTick = opts?.onTick;
   const events: GameEvent[] = [];
   const eventTicks: number[] = [];
   const refused: { tick: number; slot: Slot }[] = [];
@@ -213,6 +220,7 @@ export function createDriver(state: MatchState, opts?: { checkInvariants?: boole
         );
       }
     }
+    onTick?.(state);
   };
 
   const until = (pred: (s: MatchState) => boolean, maxTicks: number): void => {
