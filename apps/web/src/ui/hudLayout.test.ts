@@ -62,7 +62,7 @@ describe("hudLayoutFor", () => {
 });
 
 describe("the compact layout (windows up to 400 px tall)", () => {
-  it("applies at 640�360 and not at 1280�720, 800�450 or 900�401", () => {
+  it("applies at 640×360 and not at 1280×720, 800×450 or 900×401", () => {
     expect(COMPACT_MAX_HEIGHT).toBe(400);
     expect(hudLayoutFor({ width: 640, height: 360 }).compact).toBe(true);
     expect(hudLayoutFor({ width: 1280, height: 720 }).compact).toBe(false);
@@ -70,7 +70,7 @@ describe("the compact layout (windows up to 400 px tall)", () => {
     expect(hudLayoutFor({ width: 900, height: 401 }).compact).toBe(false);
   });
 
-  it("takes the HUD band at 640�360 from 94 px (26.1 %) to 85 px (23.6 %), and leaves 1280�720 as it was", () => {
+  it("takes the HUD band at 640×360 from 94 px (26.1 %) to 85 px (23.6 %), and leaves 1280×720 as it was", () => {
     const small = hudLayoutFor({ width: 640, height: 360 });
     expect({ scale: small.scale, top: small.top, band: small.band }).toEqual({
       scale: 0.55,
@@ -90,7 +90,7 @@ describe("the compact layout (windows up to 400 px tall)", () => {
 });
 
 describe("toastCapFor", () => {
-  it("caps nothing where there is room, and shows one toast at 640�360", () => {
+  it("caps nothing where there is room, and shows one toast at 640×360", () => {
     expect(toastCapFor({ width: 1280, height: 720 })).toBe(Infinity);
     expect(toastCapFor({ width: 640, height: 360 })).toBe(1);
   });

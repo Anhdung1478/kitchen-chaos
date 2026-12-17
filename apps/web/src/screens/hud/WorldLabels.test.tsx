@@ -107,7 +107,7 @@ describe("WorldLabels", () => {
     register.mockRestore();
   });
 
-  it("uses a compact name tag in a 640�360 window, and the usual one otherwise", () => {
+  it("uses a compact name tag in a 640×360 window, and the usual one otherwise", () => {
     const css = readFileSync(join(import.meta.dirname, "WorldLabels.module.css"), "utf8");
     const rule = (name: string) => new RegExp(`\\.${name}\\s*\\{([^}]*)\\}`).exec(css)?.[1] ?? "";
     // The type is already the smallest token (micro); the saving is in padding and name width.

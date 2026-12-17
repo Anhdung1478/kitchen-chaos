@@ -39,7 +39,7 @@ const BAND_GAP = 4;
 /** Windows this narrow or this short get the small layout (the same test for the CSS and the fit). */
 export const SMALL_MAX_WIDTH = 900;
 export const SMALL_MAX_HEIGHT = 480;
-/** Windows this short (640�360 and below) get the compact variant of the small layout. */
+/** Windows this short (640×360 and below) get the compact variant of the small layout. */
 export const COMPACT_MAX_HEIGHT = 400;
 
 export interface Viewport {
@@ -75,7 +75,7 @@ function layout(
 
 const NORMAL: HudLayout = layout("normal", 1, 12, 24, 24);
 const SMALL: HudLayout = layout("small", 0.6, 8, 12, 12);
-// 640�360: the band is 85 px (23.6 % of the height) where SMALL's is 94 px (26.1 %).
+// 640×360: the band is 85 px (23.6 % of the height) where SMALL's is 94 px (26.1 %).
 const COMPACT: HudLayout = layout("small", 0.55, 6, 12, 12, true);
 
 export function isSmallViewport(v: Viewport): boolean {

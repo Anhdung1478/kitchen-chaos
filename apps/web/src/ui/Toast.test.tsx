@@ -50,7 +50,7 @@ describe("ToastHost", () => {
     expect(host().style.top).toBe("");
   });
 
-  describe("in a 640�360 window during a match", () => {
+  describe("in a 640×360 window during a match", () => {
     const size = { innerWidth: window.innerWidth, innerHeight: window.innerHeight };
     beforeEach(() => {
       Object.assign(window, { innerWidth: 640, innerHeight: 360 });
