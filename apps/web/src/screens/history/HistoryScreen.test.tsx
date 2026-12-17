@@ -95,6 +95,8 @@ describe("HistoryScreen", () => {
     renderScreen();
     await screen.findByTestId("history-row-m-1");
     expect(within(screen.getByTestId("history-row-m-2")).getByText("Best")).toBeInTheDocument();
+    expect(screen.getByTestId("history-row-m-2")).toHaveAttribute("data-personal-best", "true");
+    expect(screen.getByTestId("history-row-m-1")).toHaveAttribute("data-personal-best", "false");
     expect(within(screen.getByTestId("history-row-m-1")).queryByText("Best")).toBeNull();
   });
 

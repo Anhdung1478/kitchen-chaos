@@ -57,10 +57,20 @@ function useProfileData(): { load: Load; reload(): void } {
   return { load, reload };
 }
 
-function Tile({ id, label, value }: { id: string; label: string; value: number }) {
+function Tile({
+  id,
+  statId,
+  label,
+  value,
+}: {
+  id: string;
+  statId: string;
+  label: string;
+  value: number;
+}) {
   const lang = useLanguage((s) => s.lang);
   return (
-    <div className={styles.tile}>
+    <div className={styles.tile} data-testid={statId} data-value={value}>
       <dt className={styles.tileLabel}>{label}</dt>
       <dd className={styles.tileValue} data-testid={id}>
         {formatNumber(value, lang)}
@@ -125,7 +135,7 @@ function IdentityCard({ initial }: { initial: ProfileDto }) {
   return (
     <Panel padding="md" className={styles.identity}>
       <div className={styles.who}>
-        <ChefPortrait chefId={chef} size={80} />
+        <ChefPortrait chefId={chef} size={64} />
         <div className={styles.names}>
           <p className={styles.shown}>{savedName}</p>
           <p className={styles.username} data-testid="profile-username">
@@ -231,16 +241,19 @@ function ProfileBody({ data }: { data: Loaded }) {
           <dl className={styles.tiles}>
             <Tile
               id="profile-total-matches"
+              statId="profile-stat-matches"
               label={t("profile.totalMatches")}
               value={profile.matchesPlayed}
             />
             <Tile
               id="profile-best-score"
+              statId="profile-stat-best-score"
               label={t("profile.bestScore")}
               value={profile.bestScore}
             />
             <Tile
               id="profile-total-stars"
+              statId="profile-stat-stars"
               label={t("profile.totalStars")}
               value={profile.totalStars}
             />

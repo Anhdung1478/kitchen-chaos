@@ -139,6 +139,36 @@ describe("ProfileScreen", () => {
     expect(row).toHaveTextContent("4 matches");
   });
 
+  it("gives each stat tile a stable id and its number in data-value", async () => {
+    mockApi();
+    renderScreen();
+    await screen.findByTestId("profile-username");
+    expect(screen.getByTestId("profile-stat-matches")).toHaveAttribute("data-value", "4");
+    expect(screen.getByTestId("profile-stat-best-score")).toHaveAttribute("data-value", "180");
+    expect(screen.getByTestId("profile-stat-stars")).toHaveAttribute("data-value", "7");
+  });
+
+  it("lists the test kitchen in test mode only", async () => {
+    mockApi();
+    const first = renderScreen();
+    expect(await screen.findByTestId("profile-level-test-kitchen")).toBeInTheDocument();
+    first.unmount();
+    vi.stubEnv("MODE", "production");
+    renderScreen();
+    await screen.findByTestId("profile-level-starter-kitchen");
+    expect(screen.queryByTestId("profile-level-test-kitchen")).toBeNull();
+    vi.unstubAllEnvs();
+  });
+
+  it("ignores stored progress for a level the game no longer has", async () => {
+    mockApi({
+      profile: okProfile(PROFILE, [PROGRESS, { ...PROGRESS, levelId: "gone-kitchen" }]),
+    });
+    renderScreen();
+    expect(await screen.findByTestId("profile-level-starter-kitchen")).toBeInTheDocument();
+    expect(screen.queryByTestId("profile-level-gone-kitchen")).toBeNull();
+  });
+
   it("a level without progress says it was not played", async () => {
     mockApi();
     renderScreen();

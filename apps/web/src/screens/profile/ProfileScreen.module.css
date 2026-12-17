@@ -6,7 +6,7 @@
 .scroll {
   flex: 1;
   min-height: 0;
-  padding: var(--kc-space-2) var(--kc-space-3) var(--kc-space-5);
+  padding: var(--kc-space-2) var(--kc-space-3) var(--kc-space-4);
   overflow-y: auto;
 }
 
@@ -25,7 +25,7 @@
 .identity {
   display: flex;
   flex-direction: column;
-  gap: var(--kc-space-4);
+  gap: var(--kc-space-3);
 }
 
 .who {

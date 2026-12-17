@@ -73,6 +73,7 @@ export function HistoryScreen() {
                     data-score={m.finalScore}
                     data-stars={m.stars}
                     data-level={m.levelId}
+                    data-personal-best={m.personalBest}
                   >
                     <td className={styles.date}>{formatDate(m.endedAt, lang)}</td>
                     <td className={styles.level}>{levelLabel(t, m.levelId)}</td>
