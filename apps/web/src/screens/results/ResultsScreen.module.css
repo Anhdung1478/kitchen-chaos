@@ -1,9 +1,37 @@
+/*
+ * At 900 px and wider the summary and the team table sit side by side, so the whole screen fits a
+ * 1280 x 720 window; narrower, they stack. The actions are a sticky bar either way, and the team
+ * table scrolls inside its own card when there is not room for every row.
+ */
 .screen {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--kc-space-4);
   min-width: 0;
   text-align: center;
+}
+
+@media (min-width: 900px) {
+  .screen {
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+    align-items: start;
+  }
+}
+
+.summary {
+  min-width: 0;
+}
+
+.playersScroll {
+  min-width: 0;
+  max-height: max(160px, 38dvh);
+  overflow-y: auto;
+}
+
+@media (min-width: 900px) {
+  .playersScroll {
+    max-height: max(200px, calc(100dvh - 240px));
+  }
 }
 
 .headline {
@@ -81,6 +109,15 @@
 }
 
 .actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  grid-column: 1 / -1;
+  padding: var(--kc-space-3) var(--kc-space-4);
+  background: var(--kc-cream-100);
+  border: var(--kc-panel-border);
+  border-radius: var(--kc-radius-lg);
+  box-shadow: var(--kc-shadow-panel);
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -92,6 +129,17 @@
   margin: 0;
   color: var(--kc-ink-600);
   font-weight: 700;
+}
+
+/* Short windows: smaller headline and score so the summary and the bar fit. */
+@media (max-height: 560px) {
+  .headline {
+    font-size: var(--kc-text-h2-size);
+  }
+
+  .score {
+    font-size: var(--kc-text-h1-size);
+  }
 }
 
 @media (max-width: 480px) {

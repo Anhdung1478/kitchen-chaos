@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useRuntimeHolder } from "../../game/matchController";
 import type { GameEvent } from "../../net/protocol";
+import { makeDelta } from "../../game/testing/snapshots";
 import { useLanguage } from "../../i18n/language";
 import { makeTestRuntime, type TestRuntime } from "../../scene/testing/testRuntime";
 import { useMatchHud } from "../../state/matchHud";
@@ -78,6 +79,27 @@ describe("Hud", () => {
     act(() => vi.advanceTimersByTime(5000));
     emit({ e: "fireStart", stationId: 3 });
     expect(useToasts.getState().items.filter((i) => i.text === "Fire!")).toHaveLength(2);
+  });
+
+  it("takes the burn warning away once no vessel is in the warning state any more", () => {
+    vi.useFakeTimers();
+    render(<Hud />);
+    const stove = rt.runtime.level.stations.find((s) => s.type === "stove")?.id ?? 0;
+    const pan = (burn: number) => ({
+      id: 40,
+      def: "pan",
+      burn,
+      loc: { t: "station", id: stove } as const,
+    });
+    const warnings = () =>
+      useToasts.getState().items.filter((i) => i.text === "Something is about to burn!");
+    act(() => rt.runtime.onSnapshot(makeDelta(201, { items: [pan(80)] })));
+    emit({ e: "burnWarning", itemId: 40 });
+    expect(warnings()).toHaveLength(1);
+    act(() => rt.runtime.onSnapshot(makeDelta(202, { items: [pan(90)] })));
+    expect(warnings()).toHaveLength(1);
+    act(() => rt.runtime.onSnapshot(makeDelta(203, { items: [pan(0)] })));
+    expect(warnings()).toHaveLength(0);
   });
 
   it("stops listening and clears its timers when unmounted", () => {

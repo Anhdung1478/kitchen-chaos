@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -367,6 +369,30 @@ describe("ResultsScreen", () => {
     const cells = Array.from(screen.getByTestId("results-player-0").querySelectorAll("td")).map(
       (c) => c.textContent,
     );
-    expect(cells).toEqual(["3", "4", "1"]);
+    expect(cells).toEqual(["3", "4", "2", "1"]);
+  });
+
+  it("heads the team table with Served, Chopped, Cooked and Washed, so a chef who only cooked still shows work", () => {
+    setRoom(ME);
+    useMatchHud.getState().set({ result: result(1) });
+    render(<ResultsScreen />);
+    const heads = Array.from(
+      screen.getByTestId("results-players").querySelectorAll("thead th"),
+    ).map((h) => h.textContent);
+    expect(heads).toEqual([t("results.team"), "Served", "Chopped", "Cooked", "Washed"]);
+  });
+
+  it("keeps the actions in a sticky bar and lets the team table scroll inside its card", () => {
+    const css = readFileSync(join(import.meta.dirname, "ResultsScreen.module.css"), "utf8");
+    const rule = (name: string) => new RegExp(`\\.${name}\\s*\\{([^}]*)\\}`).exec(css)?.[1] ?? "";
+    expect(rule("actions")).toMatch(/position:\s*sticky/);
+    expect(rule("actions")).toMatch(/bottom:\s*0/);
+    expect(rule("playersScroll")).toMatch(/overflow-y:\s*auto/);
+    expect(rule("playersScroll")).toMatch(/max-height:/);
+    setRoom(ME);
+    useMatchHud.getState().set({ result: result(1) });
+    render(<ResultsScreen />);
+    expect(screen.getByTestId("results-players").className).toContain("playersScroll");
+    expect(screen.getByTestId("results-play-again")).toBeInTheDocument();
   });
 });

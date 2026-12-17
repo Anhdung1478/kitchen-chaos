@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { api, setUnauthorizedHandler, type ApiResult } from "../net/api";
 import type { UserDto, UserResponse } from "../net/protocol";
+import { useLanguage } from "../i18n/language";
 import { useSettings } from "./settings";
 
 export type SessionStatus = "checking" | "authenticated" | "anonymous" | "unreachable";
@@ -70,8 +71,15 @@ export const useSession = create<SessionState>()((set, get) => {
     },
 
     async register(username, email, password) {
+      // The account is created without a language (the API takes none), so it starts with the
+      // default; the language picked on the logged-out screens is applied and saved afterwards.
+      const chosen = useLanguage.getState().lang;
       const result = await api.register({ username, email, password });
       await accept(result);
+      const settings = useSettings.getState();
+      if (result.ok && settings.loaded && settings.value.language !== chosen) {
+        settings.update((v) => ({ ...v, language: chosen }));
+      }
       return result;
     },
 

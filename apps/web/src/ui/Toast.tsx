@@ -1,12 +1,17 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useT } from "../i18n/useT";
+import { useMatchHud } from "../state/matchHud";
 import { useToasts, type ToastItem } from "../state/toasts";
+import { useViewport } from "../screens/hud/useViewport";
 import { cx } from "./cx";
+import { hudLayoutFor } from "./hudLayout";
 import { Icon } from "./icons";
 import styles from "./Toast.module.css";
 
 const DISMISS_MS = 4000;
+/** Space between the HUD band and a toast shown during a match. */
+const TOAST_GAP = 8;
 const DISMISS_ERROR_MS = 6000;
 
 function Toast({ item }: { item: ToastItem }) {
@@ -86,6 +91,8 @@ function Toast({ item }: { item: ToastItem }) {
  */
 export function ToastHost() {
   const items = useToasts((s) => s.items);
+  const inMatch = useMatchHud((s) => s.phase === "countdown" || s.phase === "playing");
+  const viewport = useViewport();
   const [container, setContainer] = useState<HTMLElement | null>(null);
   useEffect(() => {
     const el = document.createElement("div");
@@ -100,7 +107,12 @@ export function ToastHost() {
   }, []);
   if (!container) return null;
   return createPortal(
-    <div className={styles.host}>
+    <div
+      className={styles.host}
+      // In a match the toasts sit below the HUD band (order cards and the score cluster), whose
+      // height is the shared one from hudLayout.
+      style={inMatch ? { top: hudLayoutFor(viewport).band + TOAST_GAP } : undefined}
+    >
       {items.map((item) => (
         <Toast key={item.id} item={item} />
       ))}

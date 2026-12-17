@@ -276,6 +276,7 @@ export const en = {
     stat: {
       delivered: "Served",
       chopped: "Chopped",
+      cooked: "Cooked",
       washed: "Washed",
     },
     playAgain: "Play again",

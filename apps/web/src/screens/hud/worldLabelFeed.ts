@@ -32,6 +32,11 @@ export function ringsOf(view: EntityView): RingMark[] {
   return out;
 }
 
+/** True while any vessel on the heat is in the burn-warning state (the ring's warning variant). */
+export function burnWarningActive(view: EntityView): boolean {
+  return ringsOf(view).some((r) => r.variant === "warning");
+}
+
 /** True when both lists ring the same stations with the same variants (progress is ignored). */
 export function sameRingSet(a: readonly RingMark[], b: readonly RingMark[]): boolean {
   return (

@@ -76,3 +76,18 @@
   text-shadow: 0 2px 0 var(--kc-white);
   animation: kc-rise-fade 1s var(--kc-ease-out) forwards;
 }
+
+/* A name tag sits in a zero-width flex anchor. The badge clips its own overflow, so without
+   flex-shrink: 0 it would shrink to its padding and show half a letter. Short names and slot labels
+   keep their whole width; only a long name is cut, with an ellipsis, at a fixed maximum. */
+.nametag {
+  flex-shrink: 0;
+}
+
+.nametagText {
+  display: block;
+  max-width: 140px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

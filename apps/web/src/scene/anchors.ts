@@ -4,6 +4,7 @@
 import type { Camera } from "three";
 import { Vector3 } from "three";
 import { hudLayoutFor } from "../ui/hudLayout";
+import { placePrompt } from "./promptPlacement";
 
 /** A label box on screen, anchored at its bottom centre (x, y), in CSS pixels. */
 export interface TagBox {
@@ -46,6 +47,7 @@ interface Entry extends TagBox {
   readonly world: (out: Vector3) => boolean;
   /** Labels of one group are kept from overlapping (separateTags); null for none. */
   readonly group: string | null;
+  readonly place: Placement | null;
   /** The position last written. */
   wx: number;
   wy: number;
@@ -53,14 +55,27 @@ interface Entry extends TagBox {
   shown: boolean | null;
 }
 
+/** Keeps a label clear of its point and of one thing that must stay visible (promptPlacement.ts). */
+export interface Placement {
+  /** Screen space kept between the label's point and the label (a ring's radius and a gap). */
+  clearance: number;
+  /** The world point of the thing to keep clear (the acting chef), false to keep nothing clear. */
+  avoid: (out: Vector3) => boolean;
+  /** How big that thing is drawn around its point, in CSS pixels. */
+  avoidSize: { w: number; h: number };
+}
+
 export interface AnchorOptions {
   /** Labels sharing a group are moved apart when they would overlap (name tags). */
   group?: string;
   /** Within a group, the lower order is the one lifted. */
   order?: number;
+  /** The label is moved above or below its point, clear of the acting chef. */
+  place?: Placement;
 }
 
 const point = new Vector3();
+const avoidPoint = new Vector3();
 
 function show(e: Entry, shown: boolean): void {
   if (e.shown === shown) return;
@@ -91,6 +106,7 @@ export class AnchorRegistry {
       el,
       world,
       group: options.group ?? null,
+      place: options.place ?? null,
       order: options.order ?? 0,
       x: 0,
       y: 0,
@@ -144,6 +160,37 @@ export class AnchorRegistry {
       }
     }
     for (const list of this.grouped.values()) if (list.length > 1) separateTags(list);
+
+    for (const e of this.entries.values()) {
+      if (e.place === null || !e.onScreen) continue;
+      const { avoidSize } = e.place;
+      let avoid = null;
+      if (e.place.avoid(avoidPoint)) {
+        avoidPoint.project(camera);
+        const cx = ((avoidPoint.x + 1) / 2) * width;
+        const cy = ((1 - avoidPoint.y) / 2) * height;
+        avoid = {
+          left: cx - avoidSize.w / 2,
+          right: cx + avoidSize.w / 2,
+          top: cy - avoidSize.h / 2,
+          bottom: cy + avoidSize.h / 2,
+        };
+      }
+      const box = e.el.firstElementChild instanceof HTMLElement ? e.el.firstElementChild : e.el;
+      const spot = placePrompt({
+        x: e.x,
+        y: e.y,
+        w: box.offsetWidth,
+        h: box.offsetHeight,
+        clearance: e.place.clearance,
+        avoid,
+        top,
+        bottom,
+        width,
+      });
+      e.x = spot.x;
+      e.y = spot.y;
+    }
 
     for (const e of this.entries.values()) {
       const visible = e.onScreen && e.y >= top && e.y <= bottom;

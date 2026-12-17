@@ -168,7 +168,7 @@ export function ResultsScreen() {
     const players = [...result.players].sort((a, b) => a.slot - b.slot);
     body = (
       <>
-        <Panel padding="lg" data-testid="results-summary">
+        <Panel padding="lg" className={styles.summary} data-testid="results-summary">
           <h2 className={styles.headline}>{t(`results.headline.${result.stars}`)}</h2>
           <p className={styles.scoreLabel}>{t("results.teamScore")}</p>
           <p className={styles.score}>
@@ -228,13 +228,14 @@ export function ResultsScreen() {
                 : t("results.saving")}
           </p>
         </Panel>
-        <Panel padding="sm" data-testid="results-players">
+        <Panel padding="sm" className={styles.playersScroll} data-testid="results-players">
           <table className={styles.players}>
             <thead>
               <tr>
                 <th scope="col">{t("results.team")}</th>
                 <th scope="col">{t("results.stat.delivered")}</th>
                 <th scope="col">{t("results.stat.chopped")}</th>
+                <th scope="col">{t("results.stat.cooked")}</th>
                 <th scope="col">{t("results.stat.washed")}</th>
               </tr>
             </thead>
@@ -253,6 +254,7 @@ export function ResultsScreen() {
                     </th>
                     <td>{p.stats.ordersDelivered}</td>
                     <td>{p.stats.itemsChopped}</td>
+                    <td>{p.stats.itemsCooked}</td>
                     <td>{p.stats.dishesWashed}</td>
                   </tr>
                 );

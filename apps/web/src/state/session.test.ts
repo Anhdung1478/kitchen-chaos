@@ -77,6 +77,30 @@ describe("session store", () => {
     expect(useSession.getState().status).toBe("authenticated");
   });
 
+  it("register keeps the language chosen before registering and saves it to the new account", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    let saved: unknown = null;
+    fetchMock.mockImplementation((input, init) => {
+      const key = `${init?.method ?? "GET"} ${String(input)}`;
+      if (key === "POST /api/auth/register") {
+        return Promise.resolve(Response.json({ user: USER }, { status: 201 }));
+      }
+      if (key === "GET /api/settings") return Promise.resolve(settingsRoute("en")());
+      if (key === "PUT /api/settings") {
+        saved = JSON.parse(String(init?.body));
+        return Promise.resolve(Response.json({ settings: saved }));
+      }
+      return Promise.resolve(new Response(null, { status: 404 }));
+    });
+    useLanguage.getState().setLang("vi");
+    await useSession.getState().register("chef_one", "a@b.co", "pw");
+    expect(useLanguage.getState().lang).toBe("vi");
+    expect(useSettings.getState().value.language).toBe("vi");
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(saved).toMatchObject({ language: "vi" });
+    vi.useRealTimers();
+  });
+
   it("logout goes anonymous with a notice and keeps the language", async () => {
     route({
       "POST /api/auth/login": () => Response.json({ user: USER }),

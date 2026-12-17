@@ -279,6 +279,7 @@ export const vi: Messages = {
     stat: {
       delivered: "Đã trả",
       chopped: "Đã thái",
+      cooked: "Đã nấu",
       washed: "Đã rửa",
     },
     playAgain: "Chơi lại",

@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import type { Prompt } from "@kc/game-core";
 import { act, render, screen } from "@testing-library/react";
 import { OrthographicCamera } from "three";
@@ -62,6 +64,22 @@ describe("WorldLabels", () => {
     });
     clearFrame();
     vi.useRealTimers();
+  });
+
+  it("never squeezes a name tag: the tag keeps its full width and only a long name is cut with an ellipsis", () => {
+    const css = readFileSync(join(import.meta.dirname, "WorldLabels.module.css"), "utf8");
+    const rule = (name: string) => new RegExp(`\\.${name}\\s*\\{([^}]*)\\}`).exec(css)?.[1] ?? "";
+    // The anchor is a zero-width flex box: without flex-shrink: 0 an overflow-hidden tag shrinks
+    // to its padding and shows half a letter.
+    expect(rule("nametag")).toMatch(/flex-shrink:\s*0/);
+    expect(rule("nametagText")).toMatch(/max-width:\s*\d+px/);
+    expect(rule("nametagText")).toMatch(/overflow:\s*hidden/);
+    expect(rule("nametagText")).toMatch(/text-overflow:\s*ellipsis/);
+    mount();
+    render(<WorldLabels />);
+    const tag = screen.getByTestId("nametag-0");
+    expect(tag.className).toContain("nametag");
+    expect(tag.querySelector("[class*=nametagText]")).toHaveTextContent(/\(you\)/);
   });
 
   it("shows the prompt with its kind and the bound key: Take Pork / Lấy Thịt heo", () => {

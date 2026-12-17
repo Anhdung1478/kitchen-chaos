@@ -1,7 +1,9 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { useMatchHud } from "../state/matchHud";
 import { useToasts } from "../state/toasts";
+import { hudLayoutFor } from "./hudLayout";
 import { Modal } from "./Modal";
 import { ToastHost } from "./Toast";
 
@@ -33,6 +35,19 @@ describe("ToastHost", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("Error one");
     act(() => void vi.advanceTimersByTime(1100));
     expect(screen.queryByText("Error one")).not.toBeInTheDocument();
+  });
+
+  it("sits below the HUD band during a match, clear of the order cards and the score cluster", () => {
+    const { rerender } = render(<ToastHost />);
+    const host = () => screen.getByTestId("toast-host").firstElementChild as HTMLElement;
+    act(() => useToasts.getState().push("warning", "Hot"));
+    expect(host().style.top).toBe("");
+    act(() => useMatchHud.getState().set({ phase: "playing" }));
+    rerender(<ToastHost />);
+    const band = hudLayoutFor({ width: window.innerWidth, height: window.innerHeight }).band;
+    expect(host().style.top).toBe(`${band + 8}px`);
+    act(() => useMatchHud.getState().reset());
+    expect(host().style.top).toBe("");
   });
 
   it("is a polite live region and the close button dismisses", async () => {

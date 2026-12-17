@@ -194,3 +194,35 @@ describe("AnchorRegistry groups", () => {
     expect(other.style.transform).toBe("translate3d(400px, 300px, 0px)");
   });
 });
+
+describe("AnchorRegistry placement", () => {
+  const sized = (): HTMLElement => {
+    const made = document.createElement("div");
+    const box = document.createElement("span");
+    Object.defineProperty(box, "offsetWidth", { value: 100 });
+    Object.defineProperty(box, "offsetHeight", { value: 24 });
+    made.appendChild(box);
+    return made;
+  };
+
+  it("lifts a placed label clear of its point (the ring) and keeps it there when nothing is in the way", () => {
+    const reg = new AnchorRegistry();
+    const label = sized();
+    reg.register("prompt", label, at(0, 0, 0), {
+      place: { clearance: 28, avoid: at(5, 0, 5), avoidSize: { w: 40, h: 80 } },
+    });
+    reg.project(topDown(), SIZE);
+    expect(label.style.transform).toBe("translate3d(400px, 272px, 0px)");
+  });
+
+  it("drops a placed label below its point when the acting chef stands where it would be", () => {
+    const reg = new AnchorRegistry();
+    const label = sized();
+    // the chef is drawn 10 px above the target on screen (0.25 units), so the prompt above hits it
+    reg.register("prompt", label, at(0, 0, 0), {
+      place: { clearance: 28, avoid: at(0, 0, -0.5), avoidSize: { w: 40, h: 80 } },
+    });
+    reg.project(topDown(), SIZE);
+    expect(label.style.transform).toBe("translate3d(400px, 352px, 0px)");
+  });
+});

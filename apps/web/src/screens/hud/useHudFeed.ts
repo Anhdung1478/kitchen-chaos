@@ -4,6 +4,7 @@ import type { MessageKey } from "../../i18n/types";
 import { useT } from "../../i18n/useT";
 import { useMatchHud } from "../../state/matchHud";
 import { useToasts } from "../../state/toasts";
+import { burnWarningActive } from "./worldLabelFeed";
 import { comboAfter, hudEffectsForEvents } from "./hudEvents";
 import type { OrderMark, OrderMarks } from "./OrderQueue";
 
@@ -67,7 +68,19 @@ export function useHudFeed(runtime: MatchRuntime | null): HudFeed {
     });
     let popTimer: ReturnType<typeof setTimeout> | null = null;
 
+    // The burn warning goes away with the danger: once a vessel was seen in the warning state
+    // and none is any more, its toast is dismissed (the timer and the close button still work).
+    let burnToast: number | null = null;
+    let burnSeen = false;
     const off = runtime.subscribe({
+      onApplied() {
+        if (burnToast === null) return;
+        if (burnWarningActive(runtime.view)) burnSeen = true;
+        else if (burnSeen) {
+          useToasts.getState().dismiss(burnToast);
+          burnToast = null;
+        }
+      },
       onEvents(events) {
         const fx = hudEffectsForEvents(events, names, combo);
         combo = comboAfter(events, combo);
@@ -79,7 +92,11 @@ export function useHudFeed(runtime: MatchRuntime | null): HudFeed {
             if (last !== undefined && now - last < WARNING_GAP_MS) continue;
             lastWarned.set(toast.key, now);
           }
-          toasts.push(toast.variant, translate.current(toast.key, toast.params));
+          const id = toasts.push(toast.variant, translate.current(toast.key, toast.params));
+          if (toast.key === "hud.burnWarning") {
+            burnToast = id;
+            burnSeen = burnWarningActive(runtime.view);
+          }
         }
         if (fx.comboLost) toasts.push("info", translate.current("hud.comboLost"));
         if (fx.flash) setFlash((n) => n + 1);

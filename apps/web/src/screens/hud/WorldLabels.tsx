@@ -2,6 +2,7 @@ import {
   useCallback,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type JSX,
@@ -15,7 +16,7 @@ import type { MatchRuntime } from "../../game/runtime";
 import { promptLabel } from "../../game/view/promptLabel";
 import type { T } from "../../i18n/types";
 import { useT } from "../../i18n/useT";
-import { anchors } from "../../scene/anchors";
+import { anchors, type Placement } from "../../scene/anchors";
 import { latestFrame } from "../../scene/frameBus";
 import { sceneLookup } from "../../scene/sceneLookup";
 import { useMatchHud } from "../../state/matchHud";
@@ -47,7 +48,13 @@ export const SCORE_POP_MS = 1000;
 /** Heights above the floor (world units). */
 const NAME_LIFT = 1.55;
 const OVER_CHEF_LIFT = 2.1;
-export const PROMPT_LIFT = 0.7;
+/** Height of a floor item's prompt point; a station's is its progress ring's centre. */
+export const PROMPT_LIFT = 0.3;
+/** Screen space between the prompt and the target's ring (the ring's radius and a gap). */
+export const PROMPT_CLEARANCE = 28;
+/** How big the acting chef is drawn, around the point `CHEF_MID` above the floor (CSS pixels). */
+const CHEF_MID = 0.9;
+const CHEF_SIZE = { w: 56, h: 100 } as const;
 const STACK_LIFT = 0.35;
 
 type World = (out: Vector3) => boolean;
@@ -85,6 +92,7 @@ function Anchored({
   centred = false,
   group,
   order,
+  place,
   children,
   ...data
 }: {
@@ -94,6 +102,8 @@ function Anchored({
   /** Labels of one group are moved apart when they would overlap (name tags). */
   group?: string;
   order?: number;
+  /** The label sits clear of its point and of one thing that must stay visible. */
+  place?: Placement;
   children: ReactNode;
   "data-testid"?: string;
   "data-e"?: string;
@@ -108,8 +118,8 @@ function Anchored({
   useLayoutEffect(() => {
     const el = ref.current;
     if (el === null) return;
-    return anchors.register(id, el, (out) => worldRef.current(out), { group, order });
-  }, [id, group, order]);
+    return anchors.register(id, el, (out) => worldRef.current(out), { group, order, place });
+  }, [id, group, order, place]);
   return (
     <div
       ref={ref}
@@ -175,7 +185,7 @@ function PromptTag({ runtime, t }: { runtime: MatchRuntime; t: T }) {
       const target = useTargetStore.getState().prompt?.target ?? null;
       if (target === null) return chefPoint(runtime.mySlot, OVER_CHEF_LIFT)(out);
       if (target.kind === "station") {
-        return stationPoint(target.stationId, "item", PROMPT_LIFT)(out);
+        return stationPoint(target.stationId, "ring", 0)(out);
       }
       const item = runtime.view.items.get(target.itemId);
       if (item === undefined || item.loc.t !== "floor") return false;
@@ -185,12 +195,22 @@ function PromptTag({ runtime, t }: { runtime: MatchRuntime; t: T }) {
     [runtime],
   );
 
+  // Clear of the target's ring and of the chef who acts on it (above, or below when that is in the way).
+  const place = useMemo<Placement>(
+    () => ({
+      clearance: PROMPT_CLEARANCE,
+      avoid: chefPoint(runtime.mySlot, CHEF_MID),
+      avoidSize: CHEF_SIZE,
+    }),
+    [runtime],
+  );
   const bindings = resolveBindings(stored);
   const spaceWord = t("keys.space");
   return (
     <Anchored
       id="prompt"
       world={world}
+      place={place}
       data-testid="hud-prompt"
       data-e={text.e}
       data-space={text.space}
@@ -314,8 +334,15 @@ function Labels({ runtime }: { runtime: MatchRuntime }) {
             group="nametag"
             order={slot}
           >
-            <Badge variant="slot" slot={slot} data-testid={`nametag-${slot}`}>
-              {slot === runtime.mySlot ? t("hud.nameTagYou", { name }) : name}
+            <Badge
+              variant="slot"
+              slot={slot}
+              className={styles.nametag}
+              data-testid={`nametag-${slot}`}
+            >
+              <span className={styles.nametagText}>
+                {slot === runtime.mySlot ? t("hud.nameTagYou", { name }) : name}
+              </span>
             </Badge>
           </Anchored>
         );
