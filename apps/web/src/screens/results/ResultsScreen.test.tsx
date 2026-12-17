@@ -430,6 +430,16 @@ describe("ResultsScreen", () => {
     expect(screen.getByTestId("results-play-again")).toBeInTheDocument();
   });
 
+  it("lets the action bar sit after the content in a window 480 px tall or less, so it never covers the stars", () => {
+    const css = readFileSync(join(import.meta.dirname, "ResultsScreen.module.css"), "utf8");
+    const start = css.indexOf("@media (max-height: 480px) {");
+    expect(start).toBeGreaterThan(0);
+    const block = css.slice(start, css.indexOf("\n}\n", start));
+    expect(block).toMatch(/\.actions\s*\{[^}]*position:\s*static/);
+    // the floating bar stays for every taller window
+    expect(css.slice(0, start)).toMatch(/\.actions\s*\{[^}]*position:\s*sticky/);
+  });
+
   it("keeps the stat columns whole and ellipsises the name, with the full name in title", () => {
     const css = readFileSync(join(import.meta.dirname, "ResultsScreen.module.css"), "utf8");
     expect(css).toMatch(

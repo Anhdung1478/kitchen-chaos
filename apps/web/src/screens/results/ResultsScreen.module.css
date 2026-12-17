@@ -184,6 +184,14 @@
   font-weight: 700;
 }
 
+/* A very short window (640x360): the bar would cover the lower half of the stars on arrival, so it
+   sits after the content, where scrolling reaches it, instead of floating over it. */
+@media (max-height: 480px) {
+  .actions {
+    position: static;
+  }
+}
+
 /* Short windows: smaller headline and score so the summary and the bar fit. */
 @media (max-height: 560px) {
   .headline {
