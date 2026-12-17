@@ -13,9 +13,10 @@ export interface GangplankLook {
 }
 
 /**
- * A look function for one level: (latest EnvSnap, tick) -> the look at that tick, or null when
- * the snapshot cannot be read (the last look stays). One runtime is kept per snapshot object, so
- * calling it every frame allocates nothing.
+ * A look function for one level: (latest EnvSnap, tick) -> the look at that tick, or the last
+ * good look (null before any) when the snapshot cannot be read; that is tried and warned about
+ * once per snapshot object, not every frame. One runtime is kept per snapshot object; a call
+ * allocates only a small look object.
  */
 export function gangplankLook(
   level: LevelRuntime,
@@ -24,18 +25,25 @@ export function gangplankLook(
   const tile = level.dynamicTiles.find((d) => d.mechanic === "gangplank")?.pos;
   let cachedFor: EnvSnap | null = null;
   let cached: ReturnType<typeof mechanic.fromSnap> | null = null;
+  let lastGood: GangplankLook | null = null;
   return (env, tick) => {
     if (tile === undefined) return null;
-    try {
-      if (cachedFor !== env || cached === null) {
+    if (cachedFor !== env) {
+      cachedFor = env;
+      try {
         cached = mechanic.fromSnap(env, level);
-        cachedFor = env;
+      } catch (e) {
+        cached = null;
+        if (import.meta.env.DEV)
+          console.warn(`[kc] ignoring a bad gangplank snapshot: ${String(e)}`);
       }
-      const at = (t: number): boolean => mechanic.isWalkableAt(cached!, tile.x, tile.y, t);
-      if (!at(tick)) return { extension: 0, warning: false };
-      return { extension: 1, warning: !at(tick + WARNING_TICKS) };
-    } catch {
-      return null;
     }
+    if (cached === null) return lastGood;
+    const runtime = cached;
+    const at = (t: number): boolean => mechanic.isWalkableAt(runtime, tile.x, tile.y, t);
+    lastGood = at(tick)
+      ? { extension: 1, warning: !at(tick + WARNING_TICKS) }
+      : { extension: 0, warning: false };
+    return lastGood;
   };
 }

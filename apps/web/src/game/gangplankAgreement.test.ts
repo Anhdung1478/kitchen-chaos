@@ -2,6 +2,7 @@
 // match harness) across the Floating Restaurant's gangplank toggles: the plank is extended for
 // ticks 181-780, retracts at tick 781 and extends again at 1261. The client is fed the env the
 // server would send and the snapshot tick, as the match runtime does.
+import { TUNING } from "@kc/game-content";
 import { describe, expect, it } from "vitest";
 import { bodyFromOwnSnap } from "./coreAdapter";
 import type { InputFrame } from "./inputSampler";
@@ -35,10 +36,11 @@ const CASES: Case[] = [
     toggle: RETRACT,
   },
   {
-    name: "moving west from x 7.8 across the retract (the drift case)",
-    startAt: { x: 7.8, y: 5.5 },
-    move: (p) => (p >= 776 ? -1 : 0),
-    precondition: (b) => Math.floor(b.x) === 7 && b.vx < -0.5,
+    name: "moving west from x 7.9 across the retract (the drift case)",
+    startAt: { x: 7.9, y: 5.5 },
+    move: (p) => (p >= 777 ? -1 : 0),
+    // the chef overlaps the plank tile (8,5) at the flip, so the settle has work to do
+    precondition: (b) => Math.floor(b.x) === 7 && b.x > 8 - TUNING.chefRadius && b.vx < -0.5,
     toggle: RETRACT,
   },
   {

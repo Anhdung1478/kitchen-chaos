@@ -1,6 +1,6 @@
 import { getLevel } from "@kc/game-content";
 import { loadLevel } from "@kc/game-core";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { gangplankLook } from "./gangplank";
 
 // floating-restaurant: extended 600 ticks, retracted 480.
@@ -26,8 +26,19 @@ describe("gangplankLook", () => {
     });
   });
 
-  it("returns null for a snapshot it cannot read, and for a level without a plank", () => {
-    expect(look({ id: "gangplank", phase: 5, since: 0 }, 10)).toBeNull();
+  it("keeps the last good look for a snapshot it cannot read, warning once", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const own = gangplankLook(level);
+    expect(own(extended, 700)).toEqual({ extension: 1, warning: true });
+    const bad = { id: "gangplank", phase: 5, since: 0 };
+    expect(own(bad, 800)).toEqual({ extension: 1, warning: true });
+    expect(own(bad, 801)).toEqual({ extension: 1, warning: true });
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(gangplankLook(level)(bad, 10)).toBeNull();
+    warn.mockRestore();
+  });
+
+  it("returns null for a level without a plank", () => {
     expect(gangplankLook(loadLevel(getLevel("starter-kitchen"), 2))(extended, 10)).toBeNull();
   });
 });
