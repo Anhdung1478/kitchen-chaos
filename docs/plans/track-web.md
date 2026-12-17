@@ -212,7 +212,7 @@ Rules: no display text with line height below 1.05 except the countdown (Vietnam
 
 ### Shadows
 
-- `--kc-shadow-edge-sm: 0 3px 0 var(--kc-edge)` and `--kc-shadow-edge-md: 0 6px 0 var(--kc-edge)` — the solid "3D" drop edge; each component sets `--kc-edge` to its colour's `-700/-800` shade.
+- `--kc-shadow-edge-sm: 0 3px 0 var(--kc-cream-300)` and `--kc-shadow-edge-md: 0 6px 0 var(--kc-ink-800)` — the solid "3D" drop edge (**as built, Milestone 6:** the colours are fixed in the token, because a root token cannot see a `--kc-edge` that a component sets; Button and IconButton still set `--kc-edge` locally for their own shadows; `cssVars.test.ts` fails on a dangling custom property).
 - `--kc-shadow-panel: 0 8px 0 var(--kc-cream-300), 0 16px 32px rgba(59, 42, 30, 0.18)`.
 - `--kc-shadow-float: 0 10px 24px rgba(59, 42, 30, 0.22)` — toasts, HUD clusters over the scene.
 - `--kc-shadow-inset: inset 0 3px 0 rgba(59, 42, 30, 0.08)` — sunken wells, inputs, slider tracks.

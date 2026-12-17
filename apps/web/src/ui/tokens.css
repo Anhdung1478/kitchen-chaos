@@ -133,9 +133,11 @@
   --kc-z-modal: 60;
   --kc-z-toast: 70;
 
-  /* Shadows (components set --kc-edge to their -700/-800 shade) */
-  --kc-shadow-edge-sm: 0 3px 0 var(--kc-edge);
-  --kc-shadow-edge-md: 0 6px 0 var(--kc-edge);
+  /* Shadows. A root token is computed on :root, so a colour a component sets later (--kc-edge)
+     cannot reach it: the drop edge colours are fixed here (sm: cream edge of keycaps, tabs,
+     slider knob; md: ink edge of the logo text). Buttons use their own --kc-edge locally. */
+  --kc-shadow-edge-sm: 0 3px 0 var(--kc-cream-300);
+  --kc-shadow-edge-md: 0 6px 0 var(--kc-ink-800);
   --kc-shadow-panel: 0 8px 0 var(--kc-cream-300), 0 16px 32px rgba(59, 42, 30, 0.18);
   --kc-shadow-float: 0 10px 24px rgba(59, 42, 30, 0.22);
   --kc-shadow-inset: inset 0 3px 0 rgba(59, 42, 30, 0.08);
