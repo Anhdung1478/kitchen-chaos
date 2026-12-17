@@ -223,8 +223,9 @@ export function LobbyScreen() {
           >
             {t("lobby.leave")}
           </Button>
+          <ErrorText code={errors.main} testId="lobby-error" />
           {hintKey ? (
-            <p className={styles.hint} data-testid="lobby-start-hint">
+            <p className={styles.hint} data-testid="lobby-start-hint" hidden={errors.main !== null}>
               {t(hintKey)}
             </p>
           ) : null}
@@ -249,7 +250,6 @@ export function LobbyScreen() {
             {t("lobby.start")}
           </Button>
         </div>
-        <ErrorText code={errors.main} testId="lobby-error" />
         <div
           className="kc-visually-hidden"
           role="status"

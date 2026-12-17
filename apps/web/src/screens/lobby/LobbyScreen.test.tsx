@@ -590,6 +590,12 @@ describe("the lobby in a window 800 px tall or less", () => {
     expect(hint.parentElement).toBe(screen.getByTestId("lobby-start").parentElement);
   });
 
+  it("shows a start or ready error in the button row, in the hint's place, so it is on screen", () => {
+    const css = read("./LobbyScreen.module.css");
+    expect(css).toMatch(/\.actions \.error\s*\{[^}]*flex:\s*1 1 14rem/);
+    expect(css).toMatch(/\.hint\[hidden\]\s*\{[^}]*display:\s*none/);
+  });
+
   it("still has every part of the lobby the tests and the end-to-end suite rely on", () => {
     renderLobby(room(twoPlayers()));
     for (const id of [

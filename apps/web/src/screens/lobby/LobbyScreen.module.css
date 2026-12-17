@@ -77,6 +77,18 @@
   margin-right: auto;
 }
 
+.hint[hidden] {
+  display: none;
+}
+
+/* A start or ready error takes the hint's place in the button row (the hint is hidden meanwhile),
+   so it is on screen without scrolling. */
+.actions .error {
+  flex: 1 1 14rem;
+  justify-content: flex-end;
+  margin: 0;
+}
+
 .error {
   display: flex;
   align-items: center;
