@@ -170,6 +170,8 @@ describe("match flow", () => {
         [0, a.userId],
         [1, b.userId],
       ]);
+      // Both accounts have the default look; the room gave the second player the next free one.
+      expect(start.players.map((p) => p.chefId)).toEqual(["tomato", "basil"]);
       expect(start.keyframe.full).toBe(true);
       expect(start.keyframe.players.find((p) => p.vx !== undefined)?.slot).toBe(i);
     }

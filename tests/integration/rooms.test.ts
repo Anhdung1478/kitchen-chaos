@@ -330,6 +330,17 @@ describe("room events", () => {
     expect(room.players[0]?.chefId).toBe("mango");
   });
 
+  it("gives four default accounts four different looks without changing their profiles", async () => {
+    const { players } = await lobby(4);
+    const resynced = await ack(players[3] as Player, "room:resync");
+    const seen = resynced.room as RoomState;
+    expect(seen.players.map((p) => p.chefId)).toEqual(["tomato", "basil", "blueberry", "mango"]);
+    for (const p of players) {
+      const profile = await prisma.playerProfile.findUnique({ where: { userId: p.userId } });
+      expect(profile?.chefId).toBe("tomato");
+    }
+  });
+
   it("restricts restart and backToLobby to the host and to the right phase", async () => {
     const { players, code } = await lobby(2);
     const [a, b] = players as [Player, Player];

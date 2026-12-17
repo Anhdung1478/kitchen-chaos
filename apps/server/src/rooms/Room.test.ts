@@ -1197,3 +1197,49 @@ describe("randomised operations", () => {
     expect([...seen].sort()).toEqual(expected.sort());
   });
 });
+
+describe("default chef looks", () => {
+  const tomato = (i: number): RoomMember => ({ ...member(i), chefId: "tomato" });
+
+  it("gives four default accounts four different looks, in content order", () => {
+    const room = new Room({ code: "ABC234", host: tomato(0), levelId: "starter-kitchen", now: T0 });
+    for (let i = 1; i < 4; i++) expectOk(room.addPlayer(tomato(i), T, CHEFS));
+    expect(room.players().map((p) => p.chefId)).toEqual(["tomato", "basil", "blueberry", "mango"]);
+  });
+
+  it("keeps a look that is free", () => {
+    const room = new Room({ code: "ABC234", host: tomato(0), levelId: "starter-kitchen", now: T0 });
+    const joiner = { ...member(1), chefId: "peach" };
+    expect(expectOk(room.addPlayer(joiner, T, CHEFS)).chefId).toBe("peach");
+    expect(expectOk(room.addPlayer(tomato(2), T, CHEFS)).chefId).toBe("basil");
+  });
+
+  it("lets the others keep their look when a member leaves, and fills the gap for the next joiner", () => {
+    const room = new Room({ code: "ABC234", host: tomato(0), levelId: "starter-kitchen", now: T0 });
+    for (let i = 1; i < 3; i++) expectOk(room.addPlayer(tomato(i), T, CHEFS));
+    expectOk(room.removePlayer(uid(1), T));
+    expect(room.players().map((p) => p.chefId)).toEqual(["tomato", "blueberry"]);
+    expect(expectOk(room.addPlayer(tomato(3), T, CHEFS)).chefId).toBe("basil");
+  });
+
+  it("keeps the assigned look through a disconnect and reconnect", () => {
+    const room = new Room({ code: "ABC234", host: tomato(0), levelId: "starter-kitchen", now: T0 });
+    expectOk(room.addPlayer(tomato(1), T, CHEFS));
+    room.setConnected(uid(1), false, T);
+    room.setConnected(uid(1), true, T);
+    expect(room.player(uid(1))?.chefId).toBe("basil");
+  });
+
+  it("honours an explicit pick even when it duplicates", () => {
+    const room = new Room({ code: "ABC234", host: tomato(0), levelId: "starter-kitchen", now: T0 });
+    expectOk(room.addPlayer(tomato(1), T, CHEFS));
+    expectOk(room.setChef(uid(1), "tomato", isChef, T));
+    expect(room.player(uid(1))?.chefId).toBe("tomato");
+  });
+
+  it("keeps the look when every look is taken", () => {
+    const room = new Room({ code: "ABC234", host: tomato(0), levelId: "starter-kitchen", now: T0 });
+    expectOk(room.addPlayer(tomato(1), T, ["tomato"]));
+    expect(room.player(uid(1))?.chefId).toBe("tomato");
+  });
+});

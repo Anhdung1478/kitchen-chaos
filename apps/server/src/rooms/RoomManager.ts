@@ -222,7 +222,7 @@ export class RoomManager {
     const entry = this.#entryByCode(code);
     if (!entry) return fail("room_not_found");
     if (this.#byUser.has(user.userId)) return fail("already_in_room");
-    const added = entry.room.addPlayer(user, this.#clock.now());
+    const added = entry.room.addPlayer(user, this.#clock.now(), this.#catalog.chefIds);
     if (!added.ok) return added;
     this.#byUser.set(user.userId, entry);
     this.#changed(entry);

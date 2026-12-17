@@ -50,3 +50,12 @@ describe("createContentCatalog", () => {
     expect(createContentCatalog("development").isLevel("test-kitchen")).toBe(false);
   });
 });
+
+describe("chefIds", () => {
+  it("lists the content chefs in content order, and the static catalog matches", async () => {
+    const { CHEFS } = await import("@kc/game-content");
+    const ids = CHEFS.map((c) => c.id);
+    expect(createContentCatalog("test").chefIds).toEqual(ids);
+    expect(createStaticCatalog("test").chefIds).toEqual(ids);
+  });
+});

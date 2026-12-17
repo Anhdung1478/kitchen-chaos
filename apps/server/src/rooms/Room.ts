@@ -114,14 +114,27 @@ export class Room {
     return this.#players.filter((p) => p.connected).map((p) => ({ ...p }));
   }
 
-  /** Precedence: already_in_room, match_in_progress, room_full. Takes the lowest free slot. */
-  addPlayer(member: RoomMember, now: number): RoomOutcome<RoomPlayerState> {
+  /**
+   * Precedence: already_in_room, match_in_progress, room_full. Takes the lowest free slot.
+   * If another member already wears the joiner's chef look, the joiner gets the first look of
+   * `chefOrder` that nobody wears (for this room only; the saved profile is untouched). When
+   * every look is taken, or `chefOrder` is empty, the joiner keeps their own.
+   */
+  addPlayer(
+    member: RoomMember,
+    now: number,
+    chefOrder: readonly string[] = [],
+  ): RoomOutcome<RoomPlayerState> {
     if (this.#find(member.userId)) return fail("already_in_room");
     if (this.#phase !== "lobby") return fail("match_in_progress");
     const taken = new Set(this.#players.map((p) => p.slot));
     const slot = SLOTS.find((s) => !taken.has(s));
     if (slot === undefined) return fail("room_full");
-    const player = newPlayer(member, slot);
+    const worn = new Set(this.#players.map((p) => p.chefId));
+    const chefId = worn.has(member.chefId)
+      ? (chefOrder.find((id) => !worn.has(id)) ?? member.chefId)
+      : member.chefId;
+    const player = newPlayer({ ...member, chefId }, slot);
     if (this.#players.length === 0) this.#hostUserId = player.userId;
     this.#players = [...this.#players, player].sort((a, b) => a.slot - b.slot);
     this.#lastActivityAt = now;

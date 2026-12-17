@@ -1632,3 +1632,14 @@ describe("randomised runs", () => {
     expect(required.filter((k) => !seen.has(k))).toEqual([]);
   });
 });
+
+describe("default chef looks", () => {
+  it("gives joiners with the same look the first unused look from the catalog", () => {
+    const f = setup();
+    const same = (i: number): RoomMember => ({ ...member(i), chefId: "tomato" });
+    const room = expectOk(f.m.create(same(0)));
+    expectOk(f.m.join(same(1), room.code));
+    expectOk(f.m.join(same(2), room.code));
+    expect(room.players().map((p) => p.chefId)).toEqual(catalog.chefIds.slice(0, 3));
+  });
+});
