@@ -6,9 +6,10 @@ import type { EnvSnap, GameEvent } from "@kc/shared";
 import type { EnvMechanicDef, GangplankDef } from "@kc/game-content";
 import { ticks } from "../content";
 import { floorItemAt, loseToWater } from "../items";
-import { isWalkableTile, type LevelRuntime, type TilePos } from "../level";
+import type { LevelRuntime, TilePos } from "../level";
 import type { MatchState } from "../match";
-import { resolveTileCollision, setTileSolid, type ChefBody } from "../physics";
+import { setTileSolid, type ChefBody } from "../physics";
+import { settleChefsOffTiles } from "./settle";
 import type { EnvMechanic, EnvRuntime } from "./types";
 
 const EXTENDED = 0;
@@ -59,53 +60,12 @@ function phaseAt(env: EnvRuntime, atTick: number): number {
   return phase;
 }
 
-function isDynamic(level: LevelRuntime, x: number, y: number): boolean {
-  return level.dynamicTiles.some((d) => d.pos.x === x && d.pos.y === y);
-}
-
-/**
- * The walkable, non-dynamic tile whose centre is nearest to the centre of (tx, ty). Squared
- * integer distances are exact; ties go to the lower y, then the lower x (row-major scan, strict <).
- */
-function nearestDeckTile(level: LevelRuntime, tx: number, ty: number): TilePos | null {
-  let best: TilePos | null = null;
-  let bestD2 = Infinity;
-  for (let y = 0; y < level.height; y++) {
-    for (let x = 0; x < level.width; x++) {
-      if (!isWalkableTile(level, x, y) || isDynamic(level, x, y)) continue;
-      const d2 = (x - tx) * (x - tx) + (y - ty) * (y - ty);
-      if (d2 < bestD2) {
-        bestD2 = d2;
-        best = { x, y };
-      }
-    }
-  }
-  return best;
-}
-
-function onTiles(tiles: readonly TilePos[], x: number, y: number): boolean {
-  return tiles.some((t) => t.x === x && t.y === y);
-}
-
 function retract(env: EnvRuntime, state: MatchState): void {
   const { level } = state;
   for (const t of env.tiles) setTileSolid(level.world, t.x, t.y, true);
   const bodies: ChefBody[] = [];
-  for (const p of state.players) {
-    if (!p.present) continue;
-    bodies.push(p.body);
-    const b = p.body;
-    if (!onTiles(env.tiles, Math.floor(b.x), Math.floor(b.y))) continue;
-    // A solid tile under a chef's centre is never left by resolveTileCollision alone (no free edge
-    // is guaranteed), so the chef is relocated explicitly first.
-    const to = nearestDeckTile(level, Math.floor(b.x), Math.floor(b.y));
-    if (to === null) continue;
-    b.x = to.x + 0.5;
-    b.y = to.y + 0.5;
-    b.vx = 0;
-    b.vy = 0;
-  }
-  for (const b of bodies) resolveTileCollision(b, level.world);
+  for (const p of state.players) if (p.present) bodies.push(p.body);
+  settleChefsOffTiles(level, env.tiles, bodies);
   for (const t of env.tiles) {
     const item = floorItemAt(state, t.x, t.y);
     if (item !== null) loseToWater(state, item.id);

@@ -40,7 +40,8 @@ import type {
   TilePos,
 } from "./index";
 
-// The full §3.14 run-time list: 41 names, all exported since the environment line (Milestone 5).
+// The full §3.14 run-time list: 43 names, all exported since the environment line (Milestone 5);
+// predictEnvStep and settleChefsOffTiles were added for the client's gangplank prediction.
 const ALL = [
   "createRng",
   "loadLevel",
@@ -73,6 +74,8 @@ const ALL = [
   "tipFor",
   "starsFor",
   "applyEnvSnaps",
+  "predictEnvStep",
+  "settleChefsOffTiles",
   "ENV_MECHANICS",
   "createMatch",
   "queueInput",
@@ -94,7 +97,7 @@ describe("@kc/game-core public index", () => {
   });
 
   it("exports exactly the run-time names of contracts §3.14", () => {
-    expect(ALL).toHaveLength(41);
+    expect(ALL).toHaveLength(43);
     expect(Object.keys(api).sort()).toEqual([...ALL].sort());
     for (const value of Object.values(api)) expect(value).toBeDefined();
     expect(api.TICK_DT).toBe(1 / 60);
@@ -120,6 +123,7 @@ describe("@kc/game-core public index", () => {
       "componentOf",
       "finishedDishOf",
       "applyEnvSnaps",
+      "predictEnvStep",
     ] as const) {
       expect(typeof api[name]).toBe("function");
     }

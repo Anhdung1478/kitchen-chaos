@@ -57,7 +57,14 @@ export {
 } from "./interaction";
 export { type Order } from "./orders";
 export { tipFor, starsFor, type ScoreState } from "./scoring";
-export { applyEnvSnaps, ENV_MECHANICS, type EnvMechanic, type EnvRuntime } from "./environment";
+export {
+  applyEnvSnaps,
+  predictEnvStep,
+  settleChefsOffTiles,
+  ENV_MECHANICS,
+  type EnvMechanic,
+  type EnvRuntime,
+} from "./environment";
 export {
   createMatch,
   queueInput,
