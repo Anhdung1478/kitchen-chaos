@@ -7,6 +7,7 @@ import { roomClient, type AckResult } from "../../net/roomClient";
 import { selectIsHost, useRoom } from "../../state/room";
 import { useMatchHud } from "../../state/matchHud";
 import { useSession } from "../../state/session";
+import { prefersReducedMotion } from "../../scene/reducedMotion";
 import { useToasts } from "../../state/toasts";
 import { Badge, Button, ChefPortrait, Panel, ScreenFrame, StarRating } from "../../ui";
 import { MISSED_AFTER_MS, SAVING_SLOW_AFTER_MS, countUpValue, savingStatus } from "./countUp";
@@ -67,13 +68,6 @@ function useFanfare(result: MatchResult | null): void {
     }, FANFARE_DELAY_MS);
     return () => clearTimeout(id);
   }, [matchId, stars]);
-}
-
-function prefersReducedMotion(): boolean {
-  return (
-    typeof window.matchMedia === "function" &&
-    window.matchMedia("(prefers-reduced-motion: reduce)").matches
-  );
 }
 
 /** The results screen. The phase router decides when it shows; it never navigates by phase. */
