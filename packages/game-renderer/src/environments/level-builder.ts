@@ -11,6 +11,7 @@ import {
 } from "three";
 import { triangleCount } from "../geometry.js";
 import type { RendererKit } from "../kit.js";
+import { instancedMaterial } from "../materials.js";
 import { getModelMeta, isDynamic, setModelMeta } from "../meta.js";
 import type { ModelVariant } from "../registry.js";
 import { floorGeometry, setGangplankState, wallGeometry } from "../stations/tiles.js";
@@ -117,7 +118,11 @@ function floorInstances(
   alternate: boolean,
 ): InstancedMesh {
   const geometry = floorGeometry(kit, layout.levelId, alternate);
-  const mesh = new InstancedMesh(geometry, kit.materials.matte, Math.max(cells.length, 1));
+  const mesh = new InstancedMesh(
+    geometry,
+    instancedMaterial(kit.materials, kit.materials.matte),
+    Math.max(cells.length, 1),
+  );
   mesh.name = alternate ? "floor-b" : "floor-a";
   const m = new Matrix4();
   cells.forEach(([x, y], i) => mesh.setMatrixAt(i, m.makeTranslation(x + 0.5, 0, y + 0.5)));

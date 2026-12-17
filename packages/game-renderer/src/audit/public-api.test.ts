@@ -117,6 +117,7 @@ const EXTRA_EXPORTS = [
   "deform",
   "floorGeometry",
   "isDynamic",
+  "instancedMaterial",
   "layoutFromAscii",
   "layoutStrokeText",
   "linearRgb",

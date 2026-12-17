@@ -172,6 +172,22 @@ describe("env:floating-restaurant", () => {
     }
   });
 
+  it("leaves the floating lanterns at rest under reduced motion and drifts them again afterwards", () => {
+    const k = kit();
+    const env = create(k);
+    const lanterns = named<InstancedMesh>(env, "env-floating-lanterns");
+    k.setReducedMotion(true);
+    k.update(1 / 10, null);
+    const rest = instancePositions(lanterns);
+    for (let i = 0; i < 50; i += 1) k.update(1 / 10, null);
+    expect(instancePositions(lanterns)).toEqual(rest);
+    k.setReducedMotion(false);
+    for (let i = 0; i < 50; i += 1) k.update(1 / 10, null);
+    expect(instancePositions(lanterns).some((p, i) => p.distanceTo(rest[i] ?? p) > 0.05)).toBe(
+      true,
+    );
+  });
+
   it("keeps the play area readable: deck, counter top and railing are separate value groups", () => {
     const t = THEMES["floating-restaurant"];
     // The railing is posts and rails in wallBody (the floating theme draws no wallTrim cap).

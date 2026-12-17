@@ -101,3 +101,20 @@ export function createMaterialLibrary(): MaterialLibrary {
     },
   };
 }
+
+/**
+ * The variant of a library material for an `InstancedMesh`: three.js compiles a different program for instanced
+ * draws (and again when the mesh has per-instance colours), so a material drawn by both plain and instanced meshes
+ * makes the renderer re-resolve its program every time the draw order alternates (`getParameters` / `getProgram`
+ * on every frame). Instanced meshes take their own clone: one per base material and colour mode, made on first use.
+ */
+export function instancedMaterial<T extends Material>(
+  materials: MaterialLibrary,
+  base: T,
+  withColor = false,
+): T {
+  return materials.custom(
+    `${base.name}|instanced${withColor ? "-color" : ""}`,
+    () => base.clone() as T,
+  );
+}

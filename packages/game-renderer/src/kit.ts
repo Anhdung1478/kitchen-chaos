@@ -20,8 +20,16 @@ export interface RendererKit {
   /** Same object as materials.time. */
   readonly time: { value: number };
   readonly disposed: boolean;
+  /** Whether looping decorative motion (twinkle, sway, water, steam) is held still. Off by default. */
+  readonly reducedMotion: boolean;
   setQuality(quality: QualityLevel): void;
   onQualityChange(listener: (quality: QualityLevel) => void): () => void;
+  /**
+   * Turns reduced motion on or off. While on, environments and looping decorative effects hold a steady, pleasant
+   * frame; gameplay effects (fire, burning smoke, progress, score pop-ups) are not affected.
+   */
+  setReducedMotion(on: boolean): void;
+  onReducedMotionChange(listener: (on: boolean) => void): () => void;
   /** Used by create* functions: the kit updates and disposes the resource; the returned function un-tracks it. */
   own(resource: KitResource): () => void;
   /** Advances time and every owned resource (fx, text, overlays, highlight, level views, water). Call once per frame. */
@@ -31,7 +39,10 @@ export interface RendererKit {
 }
 
 /** Registers a blockout model for every key in ALL_MODEL_KEYS, then every built-in generator (replace: true). */
-export function createRendererKit(options?: { readonly quality?: QualityLevel }): RendererKit {
+export function createRendererKit(options?: {
+  readonly quality?: QualityLevel;
+  readonly reducedMotion?: boolean;
+}): RendererKit {
   const materials = createMaterialLibrary();
   const geometries = createGeometryCache();
   const registry = createModelRegistry(() => kit, { blockout: createBlockout });
@@ -40,6 +51,8 @@ export function createRendererKit(options?: { readonly quality?: QualityLevel })
   let owned: readonly KitResource[] = [];
   const listeners = new Set<(quality: QualityLevel) => void>();
   let quality: QualityLevel = options?.quality ?? "high";
+  const motionListeners = new Set<(on: boolean) => void>();
+  let reducedMotion = options?.reducedMotion ?? false;
   let disposed = false;
 
   const kit: RendererKit = {
@@ -48,6 +61,9 @@ export function createRendererKit(options?: { readonly quality?: QualityLevel })
     geometries,
     get quality() {
       return quality;
+    },
+    get reducedMotion() {
+      return reducedMotion;
     },
     time: materials.time,
     get disposed() {
@@ -62,6 +78,17 @@ export function createRendererKit(options?: { readonly quality?: QualityLevel })
       listeners.add(listener);
       return () => {
         listeners.delete(listener);
+      };
+    },
+    setReducedMotion(on) {
+      if (on === reducedMotion) return;
+      reducedMotion = on;
+      for (const listener of [...motionListeners]) listener(on);
+    },
+    onReducedMotionChange(listener) {
+      motionListeners.add(listener);
+      return () => {
+        motionListeners.delete(listener);
       };
     },
     own(resource) {

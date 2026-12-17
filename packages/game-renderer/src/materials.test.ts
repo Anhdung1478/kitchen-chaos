@@ -1,6 +1,6 @@
 import { MeshBasicMaterial, MeshStandardMaterial } from "three";
 import { describe, expect, it } from "vitest";
-import { createMaterialLibrary } from "./materials.js";
+import { createMaterialLibrary, instancedMaterial } from "./materials.js";
 
 describe("createMaterialLibrary", () => {
   it("returns the same shared instance every time", () => {
@@ -71,5 +71,20 @@ describe("createMaterialLibrary", () => {
     const m = createMaterialLibrary();
     m.dispose();
     expect(() => m.custom("late", () => new MeshBasicMaterial())).toThrow(/dispose/);
+  });
+
+  it("gives instanced meshes their own clone of a library material, one per colour mode", () => {
+    const m = createMaterialLibrary();
+    const plain = instancedMaterial(m, m.matte);
+    const colored = instancedMaterial(m, m.matte, true);
+    expect(plain).not.toBe(m.matte);
+    expect(colored).not.toBe(plain);
+    expect(instancedMaterial(m, m.matte)).toBe(plain);
+    expect(instancedMaterial(m, m.matte, true)).toBe(colored);
+    expect(plain.roughness).toBe(m.matte.roughness);
+    expect(plain.vertexColors).toBe(true);
+    expect(instancedMaterial(m, m.unlit).toneMapped).toBe(false);
+    m.dispose();
+    expect(m.stats().disposed).toBe(m.stats().created);
   });
 });

@@ -26,7 +26,9 @@ export const TILE = {
     zs: [-0.3, 0, 0.3],
     post: { radius: 0.035, height: 0.35, at: 0.46, bottom: -0.05 },
     rope: { radius: 0.012, sag: 0.05 },
-    lamp: 0.04,
+    lamp: 0.06,
+    /** The chain across each deck edge while the planks are pulled back: height, bead radius, beads per edge. */
+    barrier: { y: 0.32, bead: 0.08, beads: 6, sag: 0.04 },
     /** Planks travel this far in x, and drop by `drop`, when fully retracted. */
     travel: 0.98,
     drop: 0.06,
@@ -310,6 +312,47 @@ export function createGangplank(ctx: ModelContext): Object3D {
       })),
     ),
   );
+  const barrier = tileMesh(
+    kit.geometries.get("tile:gangplank|barrier", () =>
+      bakeParts(
+        [-1, 1].flatMap((sx) => {
+          const b = g.barrier;
+          const edge = g.post.at;
+          const rope = (t: number): number => b.y - 4 * b.sag * t * (1 - t);
+          return [
+            {
+              shape: {
+                kind: "tube",
+                points: [0, 1 / 4, 1 / 2, 3 / 4, 1].map((t): [number, number, number] => [
+                  sx * edge,
+                  rope(t),
+                  -edge + 2 * edge * t,
+                ]),
+                radius: 0.02,
+                tubularSegments: 8,
+                radialSegments: 5,
+              },
+              color: PALETTE.red,
+            } satisfies PartSpec,
+            ...Array.from({ length: b.beads }, (_, i): PartSpec => {
+              const t = (i + 0.5) / b.beads;
+              return {
+                shape: { kind: "sphere", radius: b.bead, widthSegments: 6, heightSegments: 4 },
+                color: i % 2 === 0 ? PALETTE.red : PALETTE.cream,
+                position: [sx * edge, rope(t), -edge + 2 * edge * t],
+              };
+            }),
+          ];
+        }),
+      ),
+    ),
+    kit.materials.matte,
+    "barrier",
+  );
+  barrier.visible = false;
+  barrier.castShadow = false;
+  barrier.userData["noOutline"] = true;
+  markDynamic(barrier);
   const plank = new Group();
   plank.name = "plank";
   plank.add(tileMesh(planks, kit.materials.matte, "planks"));
@@ -322,14 +365,15 @@ export function createGangplank(ctx: ModelContext): Object3D {
   const half = g.post.at + g.post.radius;
   return tileRoot(
     ctx,
-    [tileMesh(frame, kit.materials.matte, "frame"), plank, warning],
+    [tileMesh(frame, kit.materials.matte, "frame"), plank, warning, barrier],
     [half, half],
   );
 }
 
 /**
  * Drives a gangplank: `extension` 1 lays the planks across, 0 slides them `travel` to the right and `drop` down
- * (under the next deck); while `warning` is true the planks rock and the lamps blink at 2 Hz (on while floor(4t) is
+ * (under the next deck) and shows the red and cream chain across both deck edges (below one half, so a half-open plank
+ * is still marked as unsafe) and keeps the lamps lit steadily; while `warning` is true the planks rock and the lamps blink at 2 Hz (on while floor(4t) is
  * even). Transforms and visibility only, no allocation.
  */
 export function setGangplankState(
@@ -345,6 +389,9 @@ export function setGangplankState(
     plank.position.y = -out * TILE.gangplank.drop;
     plank.rotation.z = warning ? 0.04 * Math.sin(30 * time) : 0;
   }
+  const barrier = gangplank.getObjectByName("barrier");
+  if (barrier !== undefined) barrier.visible = extension < 0.5;
   const lamps = gangplank.getObjectByName("warning");
-  if (lamps !== undefined) lamps.visible = warning && Math.floor(time * 4) % 2 === 0;
+  if (lamps !== undefined)
+    lamps.visible = extension < 0.5 || (warning && Math.floor(time * 4) % 2 === 0);
 }

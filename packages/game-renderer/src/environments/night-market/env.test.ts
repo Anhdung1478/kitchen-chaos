@@ -1,4 +1,4 @@
-import { Box3, InstancedMesh, Mesh, Vector3, type Object3D } from "three";
+import { Box3, InstancedMesh, Matrix4, Mesh, Vector3, type Object3D } from "three";
 import { afterEach, describe, expect, it } from "vitest";
 import { triangleCount } from "../../geometry";
 import { createRendererKit, type RendererKit } from "../../kit";
@@ -10,11 +10,12 @@ import { layoutFromAscii } from "../ascii-layout";
 import { expectEnvRespectsGrid } from "../env-guard";
 import { LEVEL_FIXTURES } from "../fixtures";
 import { buildLevel } from "../level-builder";
+import { POT } from "./scenery-parts";
 import { LIGHTS, strandLines } from "./string-lights";
 
 const kits: RendererKit[] = [];
-const kit = (): RendererKit => {
-  const k = createRendererKit();
+const kit = (options?: Parameters<typeof createRendererKit>[0]): RendererKit => {
+  const k = createRendererKit(options);
   kits.push(k);
   return k;
 };
@@ -161,6 +162,78 @@ describe("env:night-market", () => {
     const lantern = named(env, "env-lantern")[0] as Mesh;
     expect(Math.abs(lantern.rotation.z)).toBeLessThanOrEqual(0.05 + 1e-9);
     expect(lantern.rotation.z).not.toBe(0);
+  });
+
+  it("holds the twinkle at a steady pattern and the lanterns at rest under reduced motion", () => {
+    const k = kit();
+    const env = k.registry.createSync("env:night-market", { layout });
+    const bulbs = named(env, "env-bulbs")[0] as InstancedMesh;
+    const lantern = named(env, "env-lantern")[0] as Mesh;
+    k.update(0.5, null);
+    expect(lantern.rotation.z).not.toBe(0);
+    k.setReducedMotion(true);
+    k.update(0.1, null);
+    const steady = Array.from(bulbs.instanceColor?.array ?? []);
+    expect(lantern.rotation.z).toBe(0);
+    for (let i = 0; i < 50; i += 1) k.update(0.1, null);
+    expect(Array.from(bulbs.instanceColor?.array ?? [])).toEqual(steady);
+    expect(lantern.rotation.z).toBe(0);
+    k.setReducedMotion(false);
+    k.update(0.3, null);
+    expect(Array.from(bulbs.instanceColor?.array ?? [])).not.toEqual(steady);
+    expect(lantern.rotation.z).not.toBe(0);
+  });
+
+  it("holds the twinkle at low quality but keeps the lanterns swaying", () => {
+    const k = kit({ quality: "low" });
+    const env = k.registry.createSync("env:night-market", { layout });
+    const bulbs = named(env, "env-bulbs")[0] as InstancedMesh;
+    const lantern = named(env, "env-lantern")[0] as Mesh;
+    k.update(0.1, null);
+    const steady = Array.from(bulbs.instanceColor?.array ?? []);
+    k.update(2, null);
+    expect(Array.from(bulbs.instanceColor?.array ?? [])).toEqual(steady);
+    expect(lantern.rotation.z).not.toBe(0);
+    k.setQuality("high");
+    k.update(0.5, null);
+    expect(Array.from(bulbs.instanceColor?.array ?? [])).not.toEqual(steady);
+  });
+
+  it("puffs steam over the stall pot within the draw-call limit: rising, looping, still when reduced, off at low", () => {
+    const k = kit();
+    const env = k.registry.createSync("env:night-market", { layout });
+    const steam = named(env, "env-steam")[0] as InstancedMesh;
+    expect(steam).toBeDefined();
+    expect(isDynamic(steam)).toBe(true);
+    expect(meshes(env).filter((m) => m.visible).length).toBeLessThanOrEqual(BUDGETS.env.drawCalls);
+    const positions = (): string => Array.from(steam.instanceMatrix.array).join(",");
+    const array = steam.instanceMatrix.array;
+    k.update(0.2, null);
+    const first = positions();
+    k.update(0.7, null);
+    expect(positions()).not.toBe(first);
+    expect(steam.instanceMatrix.array).toBe(array);
+    const m = new Matrix4();
+    const at = new Vector3();
+    for (let i = 0; i < steam.count; i += 1) {
+      steam.getMatrixAt(i, m);
+      at.setFromMatrixPosition(m);
+      expect(Math.hypot(at.x - POT.x, at.z - POT.z)).toBeLessThan(0.6);
+      expect(at.y).toBeGreaterThan(POT.stand + 0.27 * POT.scale - 0.01);
+    }
+    k.setReducedMotion(true);
+    k.update(0.1, null);
+    const still = positions();
+    expect(steam.visible).toBe(true);
+    for (let i = 0; i < 20; i += 1) k.update(0.3, null);
+    expect(positions()).toBe(still);
+    k.setReducedMotion(false);
+    k.setQuality("low");
+    k.update(0.1, null);
+    expect(steam.visible).toBe(false);
+    k.setQuality("medium");
+    k.update(0.1, null);
+    expect(steam.visible).toBe(true);
   });
 
   it("stops updating a level's scenery once the level is disposed", () => {

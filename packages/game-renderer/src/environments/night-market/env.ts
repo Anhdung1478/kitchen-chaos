@@ -9,6 +9,7 @@ import {
 } from "three";
 import { bakeParts, type PartSpec } from "../../geometry.js";
 import type { RendererKit } from "../../kit.js";
+import { instancedMaterial } from "../../materials.js";
 import { markDynamic, setModelMeta } from "../../meta.js";
 import type { ModelContext } from "../../registry.js";
 import { lighten, darken } from "../../stations/shared.js";
@@ -34,8 +35,12 @@ import {
   frontPoleParts,
   strandLines,
 } from "./string-lights.js";
+import { createSteam } from "./steam.js";
 
 const theme = THEMES["night-market"];
+
+/** The time the bulbs hold their steady pattern at (low quality, reduced motion). */
+const TWINKLE_STILL_TIME = 1.7;
 
 /** The paper lanterns: hanging string length, sway amplitude and speed. */
 export const LANTERN = {
@@ -147,7 +152,11 @@ function windows(kit: RendererKit, layout: LevelLayout): InstancedMesh {
     ]),
   );
   const placements = windowPlacements(layout);
-  const mesh = new InstancedMesh(geometry, kit.materials.unlit, placements.length);
+  const mesh = new InstancedMesh(
+    geometry,
+    instancedMaterial(kit.materials, kit.materials.unlit),
+    placements.length,
+  );
   mesh.name = "env-windows";
   const m = new Matrix4();
   placements.forEach(([x, y, z], i) => mesh.setMatrixAt(i, m.makeTranslation(x, y, z)));
@@ -163,7 +172,7 @@ function windows(kit: RendererKit, layout: LevelLayout): InstancedMesh {
  * The Night Market around the play area: asphalt apron with five puddles and three manhole covers; striped awnings
  * over the back row; poles, cables and twinkling bulbs of the string lights with six swaying paper lanterns; three
  * lit stalls and a skyline of windowed buildings behind the back wall; a moon; stools, crates and a glowing stall pot
- * outside the grid. The bulbs and lanterns are live (updated through the kit); everything else is baked by material.
+ * outside the grid, with a puff of steam over it. The bulbs, lanterns and steam are live (updated through the kit); everything else is baked by material.
  */
 export function createNightMarketEnv(ctx: ModelContext): Object3D {
   const { kit } = ctx;
@@ -176,6 +185,7 @@ export function createNightMarketEnv(ctx: ModelContext): Object3D {
   const bulbs = createBulbs(kit, layout);
   markDynamic(bulbs.mesh);
   const lanterns = createLanterns(kit, layout);
+  const steam = createSteam(kit);
   root.add(
     apronGround(kit, layout),
     layer(kit, layout, "env-puddles", kit.materials.liquid, puddleParts),
@@ -185,28 +195,48 @@ export function createNightMarketEnv(ctx: ModelContext): Object3D {
       ...backAwningParts(layout),
       ...cableParts(layout),
     ]),
-    layer(kit, layout, "env-back-poles", matte, () => [
+    // The back poles, the backing board and the skyline share one draw: all of it lies in the wall row or behind it.
+    layer(kit, layout, "env-backdrop", matte, () => [
       ...backPoleParts(layout),
       ...awningBoardParts(layout),
+      ...backdropParts(layout),
     ]),
     layer(kit, layout, "env-front-poles", matte, () => frontPoleParts(layout)),
-    layer(kit, layout, "env-backdrop", matte, () => backdropParts(layout)),
     layer(kit, layout, "env-props", matte, () => sideProps(layout)),
     layer(kit, layout, "env-glow", kit.materials.unlit, () => glowParts(layout)),
     windows(kit, layout),
     bulbs.mesh,
+    steam.mesh,
     ...lanterns,
   );
+  // The twinkle holds one steady pattern at low quality and under reduced motion; the lanterns stop at rest under
+  // reduced motion only. Each is written once when it goes still, and again when it starts moving.
+  let twinkleStill = false;
+  let swayStill = false;
   const untrack = kit.own({
     update() {
       const time = kit.time.value;
-      bulbs.twinkle(time);
-      for (let i = 0; i < lanterns.length; i += 1) {
-        const lantern = lanterns[i];
-        if (lantern !== undefined) {
-          lantern.rotation.z = LANTERN.swayAmplitude * Math.sin(time * LANTERN.swaySpeed + i);
+      const reduced = kit.reducedMotion;
+      if (reduced || kit.quality === "low") {
+        if (!twinkleStill) bulbs.twinkle(TWINKLE_STILL_TIME);
+        twinkleStill = true;
+      } else {
+        twinkleStill = false;
+        bulbs.twinkle(time);
+      }
+      if (reduced) {
+        if (!swayStill) for (const lantern of lanterns) lantern.rotation.z = 0;
+        swayStill = true;
+      } else {
+        swayStill = false;
+        for (let i = 0; i < lanterns.length; i += 1) {
+          const lantern = lanterns[i];
+          if (lantern !== undefined) {
+            lantern.rotation.z = LANTERN.swayAmplitude * Math.sin(time * LANTERN.swaySpeed + i);
+          }
         }
       }
+      steam.update(time);
     },
     dispose: () => undefined,
   });

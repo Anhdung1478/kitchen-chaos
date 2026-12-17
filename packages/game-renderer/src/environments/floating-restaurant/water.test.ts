@@ -19,6 +19,10 @@ afterEach(() => {
   for (const k of kits.splice(0)) k.dispose();
 });
 
+/** The full water shader of the kit (the one with the waves), whichever the water draws at the moment. */
+const full = (k: RendererKit): ShaderMaterial =>
+  k.materials.custom("water:floating-restaurant", () => new ShaderMaterial());
+
 const fixture = LEVEL_FIXTURES["floating-restaurant"];
 const layout = layoutFromAscii("floating-restaurant", fixture.rows, fixture.crates);
 const theme = THEMES["floating-restaurant"];
@@ -31,6 +35,8 @@ const UNIFORMS = [
   "uShore",
   "uShoreRect",
   "uWaveAmp",
+  "uMotion",
+  "uStillTime",
   "uFogColor",
   "uCenter",
   "uFadeNear",
@@ -100,26 +106,77 @@ describe("createWater", () => {
     expect(isDynamic(water.mesh)).toBe(true);
   });
 
-  it("scales with quality: flat 2 triangles at low, 51,200 with waves at medium and high", () => {
+  it("scales with quality: a flat quad at low, a reduced 80 � 80 grid at medium, the full 160 � 160 at high", () => {
     const k = kit();
     const water = createWater(k, layout);
-    expect(water.material.uniforms["uWaveAmp"]?.value).toBe(0.03);
+    expect(full(k).uniforms["uWaveAmp"]?.value).toBe(0.03);
     expect(triangleCount(water.mesh)).toBe(51_200);
     k.setQuality("low");
-    expect(water.material.uniforms["uWaveAmp"]?.value).toBe(0);
+    expect(full(k).uniforms["uWaveAmp"]?.value).toBe(0);
     expect(triangleCount(water.mesh)).toBe(2);
     k.setQuality("medium");
-    expect(water.material.uniforms["uWaveAmp"]?.value).toBe(0.03);
-    expect(triangleCount(water.mesh)).toBe(51_200);
+    expect(full(k).uniforms["uWaveAmp"]?.value).toBe(0.03);
+    expect(triangleCount(water.mesh)).toBe(2 * WATER.mediumSegments ** 2);
     k.setQuality("high");
-    expect(water.material.uniforms["uWaveAmp"]?.value).toBe(0.03);
+    expect(full(k).uniforms["uWaveAmp"]?.value).toBe(0.03);
     expect(triangleCount(water.mesh)).toBe(51_200);
+  });
+
+  it("picks the cheap shader at low (no caustics, no sines) and the full one at medium and high", () => {
+    const k = kit("low");
+    const water = createWater(k, layout);
+    const low = water.material;
+    expect(low).toBe(
+      k.materials.custom("water-flat:floating-restaurant", () => new ShaderMaterial()),
+    );
+    expect(low.fragmentShader).not.toMatch(/sin\(/);
+    expect(low.fragmentShader).toContain("smoothstep(uFadeNear, uFadeFar");
+    expect(low.fragmentShader).toContain("#include <colorspace_fragment>");
+    expect(low.vertexShader).not.toContain("uWaveAmp");
+    for (const name of ["uDeep", "uShallow", "uShore", "uShoreRect", "uCenter"])
+      expect(low.uniforms, name).toHaveProperty(name);
+    for (const quality of ["medium", "high"] as const) {
+      k.setQuality(quality);
+      expect(water.mesh.material, quality).toBe(
+        k.materials.custom("water:floating-restaurant", () => new ShaderMaterial()),
+      );
+      expect(water.material.fragmentShader, quality).toMatch(/sin\(/);
+    }
+    k.setQuality("low");
+    expect(water.mesh.material).toBe(low);
+  });
+
+  it("holds still under reduced motion: no waves, one quad, caustics and foam fixed in time; back on when it ends", () => {
+    const k = kit("high");
+    const water = createWater(k, layout);
+    const u = water.material.uniforms;
+    expect(u["uMotion"]?.value).toBe(1);
+    k.setReducedMotion(true);
+    expect(u["uMotion"]?.value).toBe(0);
+    expect(u["uWaveAmp"]?.value).toBe(0);
+    expect(triangleCount(water.mesh)).toBe(2);
+    expect(water.material.fragmentShader).toContain("mix(uStillTime, uTime, uMotion)");
+    k.setReducedMotion(false);
+    expect(u["uMotion"]?.value).toBe(1);
+    expect(u["uWaveAmp"]?.value).toBe(0.03);
+    expect(triangleCount(water.mesh)).toBe(51_200);
+  });
+
+  it("starts still on a kit that already has reduced motion on, and follows quality while it does", () => {
+    const k = createRendererKit({ quality: "medium", reducedMotion: true });
+    kits.push(k);
+    const water = createWater(k, layout);
+    expect(full(k).uniforms["uMotion"]?.value).toBe(0);
+    expect(triangleCount(water.mesh)).toBe(2);
+    k.setQuality("high");
+    expect(triangleCount(water.mesh)).toBe(2);
+    expect(water.material.uniforms["uWaveAmp"]?.value).toBe(0);
   });
 
   it("starts flat on a low-quality kit, and both planes live in the kit's geometry cache", () => {
     const k = kit("low");
     const water = createWater(k, layout);
-    expect(water.material.uniforms["uWaveAmp"]?.value).toBe(0);
+    expect(full(k).uniforms["uWaveAmp"]?.value).toBe(0);
     expect(triangleCount(water.mesh)).toBe(2);
     const flat = water.mesh.geometry;
     k.setQuality("high");
@@ -142,6 +199,8 @@ describe("createWater", () => {
     expect(spy).toHaveBeenCalledTimes(1);
     const geometry = water.mesh.geometry;
     k.setQuality("low");
+    expect(water.mesh.geometry).toBe(geometry);
+    k.setReducedMotion(true);
     expect(water.mesh.geometry).toBe(geometry);
   });
 

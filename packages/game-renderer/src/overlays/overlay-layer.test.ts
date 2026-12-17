@@ -2,6 +2,7 @@ import { Matrix4, Mesh, OrthographicCamera, Quaternion, Vector3, type InstancedM
 import { describe, expect, it, vi } from "vitest";
 import { hostConsole } from "../host-console";
 import { createRendererKit } from "../kit";
+import { instancedMaterial } from "../materials";
 import { createOverlayLayer } from "./overlay-layer";
 import { RING_CAPACITY, RING_RADIUS } from "./rings";
 import {
@@ -107,7 +108,7 @@ describe("OverlayLayer", () => {
       if ((o as Mesh).isMesh) meshes.push(o as Mesh);
     });
     expect(meshes).toHaveLength(2);
-    expect(warnings.material).toBe(kit.materials.unlit);
+    expect(warnings.material).toBe(instancedMaterial(kit.materials, kit.materials.unlit));
     kit.dispose();
   });
 

@@ -121,6 +121,31 @@ describe("createRendererKit", () => {
     kit.dispose();
   });
 
+  it("holds a reduced-motion flag, off by default, and notifies listeners only on a change", () => {
+    const kit = createRendererKit();
+    expect(kit.reducedMotion).toBe(false);
+    const listener = vi.fn();
+    const off = kit.onReducedMotionChange(listener);
+    kit.setReducedMotion(false);
+    expect(listener).not.toHaveBeenCalled();
+    kit.setReducedMotion(true);
+    expect(kit.reducedMotion).toBe(true);
+    expect(listener).toHaveBeenCalledWith(true);
+    kit.setReducedMotion(true);
+    expect(listener).toHaveBeenCalledTimes(1);
+    off();
+    kit.setReducedMotion(false);
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(kit.reducedMotion).toBe(false);
+    kit.dispose();
+  });
+
+  it("can start with reduced motion on", () => {
+    const kit = createRendererKit({ reducedMotion: true });
+    expect(kit.reducedMotion).toBe(true);
+    kit.dispose();
+  });
+
   it("disposes every geometry and material it created", () => {
     const kit = createRendererKit();
     for (const key of ALL_MODEL_KEYS) kit.registry.createSync(key);

@@ -9,6 +9,7 @@ import {
 } from "three";
 import { createPrng } from "../geometry.js";
 import type { RendererKit } from "../kit.js";
+import { instancedMaterial } from "../materials.js";
 import { markDynamic } from "../meta.js";
 import { bowlGeometry, bowlRimGeometry, plateGeometry, plateRimGeometry } from "./containers.js";
 
@@ -120,7 +121,11 @@ export function createStackMesh(
     kind === "plate" ? plateRimGeometry(kit, dirty) : bowlRimGeometry(kit, dirty);
   const full: BufferGeometry =
     kind === "plate" ? plateGeometry(kit, dirty) : bowlGeometry(kit, dirty);
-  const material = dirty ? kit.materials.matte : kit.materials.glossy;
+  const material = instancedMaterial(
+    kit.materials,
+    dirty ? kit.materials.matte : kit.materials.glossy,
+    true,
+  );
   const mesh = new InstancedMesh(rim, material, capacity);
   mesh.name = `stack-${kind}`;
   for (let i = 0; i < capacity; i += 1) {

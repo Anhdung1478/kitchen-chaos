@@ -1,6 +1,7 @@
 import { InstancedMesh, Matrix4, Quaternion, Vector3, type BufferGeometry } from "three";
 import { bakeParts } from "../geometry";
 import type { RendererKit } from "../kit";
+import { instancedMaterial } from "../materials";
 import { PALETTE } from "../style/palette";
 import type { Vec3Like } from "../types";
 import { RING_RADIUS } from "./rings";
@@ -91,7 +92,11 @@ export interface WarningPool {
 }
 
 export function createWarningPool(kit: RendererKit): WarningPool {
-  const mesh = new InstancedMesh(badgeGeometry(kit), kit.materials.unlit, WARNING_CAPACITY);
+  const mesh = new InstancedMesh(
+    badgeGeometry(kit),
+    instancedMaterial(kit.materials, kit.materials.unlit),
+    WARNING_CAPACITY,
+  );
   mesh.name = "overlay-warnings";
   mesh.count = 0;
   mesh.frustumCulled = false;

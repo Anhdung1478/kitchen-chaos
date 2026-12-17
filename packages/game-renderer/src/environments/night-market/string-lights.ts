@@ -9,6 +9,7 @@ import { bakeParts, createPrng, type PartSpec } from "../../geometry.js";
 import type { RendererKit } from "../../kit.js";
 import { CHEF_STYLES, PALETTE, THEMES } from "../../style/palette.js";
 import type { LevelLayout, Vec3 } from "../../types.js";
+import { instancedMaterial } from "../../materials.js";
 
 /** The string-light rig: poles, strands, bulbs. All numbers in tiles. */
 export const LIGHTS = {
@@ -170,7 +171,11 @@ function bulbGeometry(kit: RendererKit): BufferGeometry {
 /** One InstancedMesh of bulbs, instance colours cycling BULB_COLORS, twinkling with `twinkle`. */
 export function createBulbs(kit: RendererKit, layout: LevelLayout): BulbRig {
   const positions = bulbPositions(layout);
-  const mesh = new InstancedMesh(bulbGeometry(kit), kit.materials.unlit, positions.length);
+  const mesh = new InstancedMesh(
+    bulbGeometry(kit),
+    instancedMaterial(kit.materials, kit.materials.unlit, true),
+    positions.length,
+  );
   mesh.name = "env-bulbs";
   mesh.castShadow = false;
   mesh.receiveShadow = false;

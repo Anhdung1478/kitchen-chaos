@@ -100,7 +100,7 @@ export const BUDGETS = budgetTable({
   tile: { triangles: 400, drawCalls: 2 },
   chef: { triangles: 4000, drawCalls: 9 },
   env: { triangles: 60000, drawCalls: 16 },
-  gangplank: { triangles: 1500, drawCalls: 3 },
+  gangplank: { triangles: 1500, drawCalls: 4 },
   levelStatic: { triangles: 180000, drawCalls: 24 },
   effects: { triangles: null, drawCalls: 11 },
   frame: { triangles: 300000, drawCalls: 140 },

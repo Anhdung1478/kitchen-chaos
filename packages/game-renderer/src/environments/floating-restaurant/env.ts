@@ -9,6 +9,7 @@ import {
 } from "three";
 import { bakeParts, linearRgb, recolor, type PartSpec } from "../../geometry.js";
 import type { RendererKit } from "../../kit.js";
+import { instancedMaterial } from "../../materials.js";
 import { markDynamic, setModelMeta } from "../../meta.js";
 import { createPrng } from "../../prng.js";
 import type { ModelContext } from "../../registry.js";
@@ -125,7 +126,13 @@ function pilings(kit: RendererKit, layout: LevelLayout): InstancedMesh {
     ]),
   );
   const spots = pilingCorners(layout).map(([x, z]) => [x, 0, z] as const);
-  return instanced(geometry, kit.materials.matte, "env-pilings", spots, false);
+  return instanced(
+    geometry,
+    instancedMaterial(kit.materials, kit.materials.matte),
+    "env-pilings",
+    spots,
+    false,
+  );
 }
 
 /** Lantern posts: a capsule post standing in the water with gold caps above and below the lantern; the lanterns and their glow. */
@@ -208,11 +215,29 @@ function lanternPosts(kit: RendererKit, layout: LevelLayout): InstancedMesh[] {
     return faded;
   });
   const spots = postSpots(layout).map(([x, z]) => [x, 0, z] as const);
-  const glowMesh = instanced(disc, kit.materials.translucent, "env-lantern-glow", spots, false);
+  const glowMesh = instanced(
+    disc,
+    instancedMaterial(kit.materials, kit.materials.translucent),
+    "env-lantern-glow",
+    spots,
+    false,
+  );
   glowMesh.receiveShadow = false;
   return [
-    instanced(posts, kit.materials.matte, "env-lantern-posts", spots, true),
-    instanced(body, kit.materials.unlit, "env-lanterns", spots, true),
+    instanced(
+      posts,
+      instancedMaterial(kit.materials, kit.materials.matte),
+      "env-lantern-posts",
+      spots,
+      true,
+    ),
+    instanced(
+      body,
+      instancedMaterial(kit.materials, kit.materials.unlit),
+      "env-lanterns",
+      spots,
+      true,
+    ),
     glowMesh,
   ];
 }
@@ -221,7 +246,7 @@ function lanternPosts(kit: RendererKit, layout: LevelLayout): InstancedMesh[] {
 function floatingLanterns(
   kit: RendererKit,
   layout: LevelLayout,
-): { mesh: InstancedMesh; update(time: number): void } {
+): { mesh: InstancedMesh; update(time: number): void; resting: boolean } {
   const { count, radius, y, bob, seed } = FLOATING.drifter;
   const geometry = kit.geometries.get("env:floating-restaurant|drifter", () =>
     bakeParts([
@@ -255,7 +280,11 @@ function floatingLanterns(
     const cz = side === 2 ? -off : side === 3 ? height + off : along * height;
     return { cx, cz, r, speed: (Math.PI * 2) / period, phase };
   });
-  const mesh = new InstancedMesh(geometry, kit.materials.unlit, count);
+  const mesh = new InstancedMesh(
+    geometry,
+    instancedMaterial(kit.materials, kit.materials.unlit),
+    count,
+  );
   mesh.name = "env-floating-lanterns";
   mesh.castShadow = false;
   mesh.receiveShadow = false;
@@ -278,7 +307,7 @@ function floatingLanterns(
     mesh.instanceMatrix.needsUpdate = true;
   };
   update(kit.time.value);
-  return { mesh, update };
+  return { mesh, update, resting: false };
 }
 
 function layer(
@@ -325,7 +354,16 @@ export function createFloatingEnv(ctx: ModelContext): Object3D {
     layer(kit, layout, "env-sun", kit.materials.unlit, () => sunParts(layout), false),
   );
   ownWithObject(kit, water.mesh, {
-    update: () => drifters.update(kit.time.value),
+    update: () => {
+      // Reduced motion: the lanterns rest at their starting spots (written once, then left alone).
+      if (kit.reducedMotion) {
+        if (!drifters.resting) drifters.update(0);
+        drifters.resting = true;
+        return;
+      }
+      drifters.resting = false;
+      drifters.update(kit.time.value);
+    },
     dispose: () => water.dispose(),
   });
   setModelMeta(root, {

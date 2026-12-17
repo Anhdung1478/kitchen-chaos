@@ -1,4 +1,4 @@
-import { Mesh, type Object3D } from "three";
+import { Box3, Mesh, type Object3D } from "three";
 import { afterEach, describe, expect, it } from "vitest";
 import { triangleCount } from "../geometry";
 import { LEVEL_IDS, TILE_TYPES } from "../keys";
@@ -145,6 +145,37 @@ describe("tile:gangplank", () => {
     setGangplankState(g, 1, false, 0.5);
     expect(lamps.visible).toBe(false);
     expect(plank.rotation.z).toBe(0);
+  });
+
+  it("shows a red and cream chain across both deck edges while the planks are pulled back, and hides it when they are laid", () => {
+    const g = kit().registry.createSync("tile:gangplank");
+    const barrier = child(g, "barrier");
+    expect(isDynamic(barrier)).toBe(true);
+    expect(barrier.userData["noOutline"]).toBe(true);
+    expect(barrier.visible).toBe(false);
+    setGangplankState(g, 0, false, 0);
+    expect(barrier.visible).toBe(true);
+    expect(child(g, "warning").visible).toBe(true);
+    setGangplankState(g, 0, false, 0.3);
+    expect(child(g, "warning").visible).toBe(true);
+    setGangplankState(g, 1, false, 0);
+    expect(barrier.visible).toBe(false);
+    expect(child(g, "warning").visible).toBe(false);
+    setGangplankState(g, 1, true, 0.05);
+    expect(barrier.visible).toBe(false);
+    setGangplankState(g, 0, false, 0);
+    // The chain lies at both deck edges (x = �0.46), across the tile, above the water and the planks' path.
+    const box = new Box3().setFromObject(barrier);
+    expect(box.min.x).toBeLessThan(-0.4);
+    expect(box.max.x).toBeGreaterThan(0.4);
+    expect(box.min.z).toBeLessThan(-0.4);
+    expect(box.max.z).toBeGreaterThan(0.4);
+    expect(box.min.y).toBeGreaterThan(0.1);
+    const colors = (barrier as Mesh).geometry.getAttribute("color");
+    const seen = new Set<string>();
+    for (let i = 0; i < colors.count; i += 1)
+      seen.add([colors.getX(i), colors.getY(i), colors.getZ(i)].map((c) => c.toFixed(3)).join(","));
+    expect(seen.size).toBe(2);
   });
 
   it("drives one clone only", () => {
