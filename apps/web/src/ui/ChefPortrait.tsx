@@ -1,5 +1,6 @@
 import { CHEF_COLORS } from "./theme";
 import { useT } from "../i18n/useT";
+import { renderSizeFor } from "../scene/thumbnails";
 import { useThumbnail } from "../scene/useThumbnail";
 import { cx } from "./cx";
 import styles from "./ChefPortrait.module.css";
@@ -20,7 +21,7 @@ export function ChefPortrait({
   const name = t.has(key) ? t(key) : chefId;
   const colour = CHEF_COLORS[chefId] ?? "var(--kc-cream-300)";
   const label = t("common.a11y.chefPortrait", { chef: name });
-  const url = useThumbnail(`chef:${chefId}`, size * 2);
+  const url = useThumbnail(`chef:${chefId}`, renderSizeFor(`chef:${chefId}`));
   if (url !== null) {
     return (
       <span

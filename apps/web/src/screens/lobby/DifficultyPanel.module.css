@@ -2,6 +2,10 @@
   margin-top: var(--kc-space-3);
   padding-top: var(--kc-space-2);
   border-top: 3px dashed var(--kc-cream-300);
+  /* Long panels scroll inside themselves so the actions below stay reachable at 1280x720. */
+  max-height: min(44vh, 380px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .levelName,

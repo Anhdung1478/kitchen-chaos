@@ -1,6 +1,8 @@
 import { lazy, Suspense, useEffect, useState } from "react";
 import { LoadingScreen } from "../../app/UnreachableScreen";
 import { useRuntimeHolder } from "../../game/matchController";
+import { thumbnails } from "../../scene/thumbnails";
+import { useMatchHud } from "../../state/matchHud";
 import { useRoom } from "../../state/room";
 import { Hud } from "../hud/Hud";
 import { CountdownOverlay } from "../hud/CountdownOverlay";
@@ -42,6 +44,12 @@ export function GameScreen() {
   /** The generation during which the grace period ran out without a runtime. */
   const [expiredAt, setExpiredAt] = useState<number | null>(null);
   const waiting = runtime === null;
+  // While the match runs, icons are only drawn in idle time and never forced (see ThumbnailService).
+  const matchOn = useMatchHud((s) => s.phase === "countdown" || s.phase === "playing");
+  useEffect(() => {
+    thumbnails.setBusy(matchOn);
+    return () => thumbnails.setBusy(false);
+  }, [matchOn]);
 
   useEffect(() => {
     // Not while (re)connecting: a reload mid-match with a slow connect is still loading.

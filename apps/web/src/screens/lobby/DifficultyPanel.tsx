@@ -39,6 +39,7 @@ export function DifficultyPanel({
       className={styles.panel}
       data-testid="lobby-difficulty"
       data-player-count={playerCount}
+      tabIndex={0}
     >
       <h3 className={styles.levelName}>{t.has(levelKey) ? t(levelKey) : levelId}</h3>
       <p className={styles.blurb}>{t.has(blurbKey) ? t(blurbKey) : ""}</p>
@@ -78,7 +79,7 @@ export function DifficultyPanel({
                   <ModelIcon
                     modelKey={`dish:${id}`}
                     size={DISH_ICON}
-                    alt={name}
+                    alt=""
                     fallback={<span className={styles.dot} aria-hidden="true" />}
                   />
                   <span className={styles.dishName}>{name}</span>

@@ -24,13 +24,13 @@ describe("ModelIcon", () => {
       />,
     );
     expect(screen.getByRole("img", { name: "Bánh mì (placeholder)" })).toBeInTheDocument();
-    expect(request).toHaveBeenCalledWith("dish:banh-mi", 96);
+    expect(request).toHaveBeenCalledWith("dish:banh-mi", 128);
     url = "data:image/png;base64,AAAA";
     act(() => notify());
     const img = screen.getByRole("img", { name: "Bánh mì" });
     expect(img).toHaveAttribute("src", url);
     expect(screen.queryByRole("img", { name: "Bánh mì (placeholder)" })).toBeNull();
-    expect(get).toHaveBeenCalledWith("dish:banh-mi", 96);
+    expect(get).toHaveBeenCalledWith("dish:banh-mi", 128);
   });
 
   it("keeps the labelled fallback where nothing can be rendered (jsdom has no WebGL)", () => {

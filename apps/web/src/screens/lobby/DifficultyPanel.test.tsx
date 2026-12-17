@@ -1,4 +1,6 @@
 import { render, screen, within } from "@testing-library/react";
+import { getLevel } from "@kc/game-content";
+import { selectProfile } from "@kc/game-core";
 import { act } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { useLanguage } from "../../i18n/language";
@@ -9,13 +11,18 @@ afterEach(() => act(() => useLanguage.getState().setLang("en")));
 describe("DifficultyPanel", () => {
   it("shows the starter kitchen's numbers for three chefs", () => {
     render(<DifficultyPanel levelId="starter-kitchen" playerCount={3} />);
+    const profile = selectProfile(getLevel("starter-kitchen"), 3);
     const panel = screen.getByTestId("lobby-difficulty");
     expect(panel).toHaveAttribute("data-player-count", "3");
     expect(within(panel).getByText("With 3 chefs")).toBeInTheDocument();
-    expect(within(panel).getByText("New order every 18 s")).toBeInTheDocument();
-    expect(within(panel).getByText("Up to 4 orders at once")).toBeInTheDocument();
-    for (const score of ["90", "170", "250"]) {
-      expect(within(panel).getByText(score)).toBeInTheDocument();
+    expect(
+      within(panel).getByText(`New order every ${profile.orderInterval} s`),
+    ).toBeInTheDocument();
+    expect(
+      within(panel).getByText(`Up to ${profile.maxActiveOrders} orders at once`),
+    ).toBeInTheDocument();
+    for (const score of profile.starThresholds) {
+      expect(within(panel).getByText(String(score))).toBeInTheDocument();
     }
     expect(within(panel).getAllByRole("img", { name: /star/i })).toHaveLength(3);
     const rows = within(within(panel).getByTestId("lobby-difficulty-menu")).getAllByRole(
@@ -32,7 +39,7 @@ describe("DifficultyPanel", () => {
     act(() => useLanguage.getState().setLang("vi"));
     render(<DifficultyPanel levelId="starter-kitchen" playerCount={3} />);
     const panel = screen.getByTestId("lobby-difficulty");
-    expect(within(panel).getByText("Cứ 18 giây có đơn mới")).toBeInTheDocument();
+    expect(within(panel).getByText(/^Cứ \d+ giây có đơn mới$/)).toBeInTheDocument();
     expect(within(panel).getByText("Bánh mì")).toBeInTheDocument();
     expect(within(panel).getByText("Cơm chiên")).toBeInTheDocument();
   });

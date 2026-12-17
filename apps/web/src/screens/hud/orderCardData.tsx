@@ -45,7 +45,6 @@ const COMPONENT_ICON = 26;
  * rendered thumbnail; the coloured dot shows until it is ready or where WebGL is unavailable. The
  * thumbnail swaps in inside the icon, so the card itself never re-renders for it.
  */
-
 export function buildOrderCardData(t: T, order: OrderView): OrderCardData {
   const key = `recipe.${order.recipeId}`;
   const title = t.has(key) ? t(key) : order.recipeId;

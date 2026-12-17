@@ -4,6 +4,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { useRuntimeHolder } from "../../game/matchController";
 import { useLanguage } from "../../i18n/language";
 import { TEST_MATCH_ID } from "../../game/testing/snapshots";
+import { thumbnails } from "../../scene/thumbnails";
 import { makeTestRuntime, type TestRuntime } from "../../scene/testing/testRuntime";
 import type { RoomState } from "../../net/protocol";
 import { useMatchHud } from "../../state/matchHud";
@@ -59,6 +60,19 @@ describe("GameScreen", () => {
     useRoom.getState().setStatus("idle");
     rt?.dispose();
     rt = null;
+  });
+
+  it("tells the icon service while a match is on, and lets go when it ends or the screen leaves", () => {
+    const busy = vi.spyOn(thumbnails, "setBusy");
+    const { unmount } = render(<GameScreen />);
+    act(() => useMatchHud.getState().set({ phase: "playing" }));
+    expect(busy).toHaveBeenLastCalledWith(true);
+    act(() => useMatchHud.getState().set({ phase: "ended" }));
+    expect(busy).toHaveBeenLastCalledWith(false);
+    act(() => useMatchHud.getState().set({ phase: "countdown" }));
+    expect(busy).toHaveBeenLastCalledWith(true);
+    unmount();
+    expect(busy).toHaveBeenLastCalledWith(false);
   });
 
   it("shows the loader while there is no runtime", () => {
