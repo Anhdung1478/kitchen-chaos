@@ -32,6 +32,17 @@ export function setSettingsApplier(fn: (v: SettingsDto) => void): void {
   applier = fn;
 }
 
+let keepLocalLanguage = false;
+
+/**
+ * The next successful load keeps the language the player has now (chosen on the register screen,
+ * before the account had settings) instead of the new account's default, and saves it. Used once,
+ * so a load that fails right after registering still applies the choice when a retry succeeds.
+ */
+export function keepLocalLanguageOnNextLoad(): void {
+  keepLocalLanguage = true;
+}
+
 let timer: ReturnType<typeof setTimeout> | undefined;
 let saveSeq = 0;
 let loadSeq = 0;
@@ -41,12 +52,14 @@ function cancelTimer(): void {
   timer = undefined;
 }
 
+let flushPending: () => void = () => undefined;
+
 export const useSettings = create<SettingsState>()((set, get) => {
-  async function save(): Promise<void> {
+  async function save(keepalive = false): Promise<void> {
     cancelTimer();
     const seq = ++saveSeq;
     set({ saveStatus: "saving" });
-    const result = await api.putSettings(get().value);
+    const result = await api.putSettings(get().value, keepalive);
     if (seq !== saveSeq) return; // superseded or reset
     if (timer !== undefined) return; // a newer change is pending: stay "saving"
     set({ saveStatus: result.ok ? "saved" : "error" });
@@ -57,6 +70,11 @@ export const useSettings = create<SettingsState>()((set, get) => {
     set({ saveStatus: "saving" });
     timer = setTimeout(() => void save(), SAVE_DEBOUNCE_MS);
   }
+
+  flushPending = () => {
+    // A change still waiting out its debounce goes now, as a request that outlives the page.
+    if (timer !== undefined && get().loaded) void save(true);
+  };
 
   return {
     value: { ...DEFAULT_SETTINGS, language: useLanguage.getState().lang },
@@ -73,11 +91,16 @@ export const useSettings = create<SettingsState>()((set, get) => {
         set({ loadStatus: "error" });
         return;
       }
-      const settings = result.data.settings;
+      const server = result.data.settings;
+      const lang = useLanguage.getState().lang;
+      const keep = keepLocalLanguage && server.language !== lang;
+      const settings = keep ? { ...server, language: lang } : server;
+      keepLocalLanguage = false;
       cancelTimer();
       set({ value: settings, loaded: true, loadStatus: "loaded", saveStatus: "idle" });
       useLanguage.getState().setLang(settings.language);
       applier(settings);
+      if (keep) scheduleSave();
     },
 
     update(patch) {
@@ -98,6 +121,7 @@ export const useSettings = create<SettingsState>()((set, get) => {
 
     reset() {
       cancelTimer();
+      keepLocalLanguage = false;
       saveSeq++;
       loadSeq++;
       const value = { ...DEFAULT_SETTINGS, language: useLanguage.getState().lang };
@@ -114,3 +138,11 @@ useLanguage.subscribe((state) => {
   if (state.lang === value.language) return;
   useSettings.getState().update((v) => ({ ...v, language: state.lang }));
 });
+
+// A change made in the last 600 ms would be lost with the page: send it as the page goes away.
+if (typeof window !== "undefined") {
+  window.addEventListener("pagehide", () => flushPending());
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") flushPending();
+  });
+}

@@ -37,7 +37,8 @@ export interface ApiClient {
   getProfile(): Promise<ApiResult<ProfileResponse>>;
   patchProfile(body: UpdateProfileRequest): Promise<ApiResult<UpdateProfileResponse>>;
   getSettings(): Promise<ApiResult<SettingsResponse>>;
-  putSettings(settings: SettingsDto): Promise<ApiResult<SettingsResponse>>;
+  /** `keepalive` lets the request finish after the page is gone (a save made as it unloads). */
+  putSettings(settings: SettingsDto, keepalive?: boolean): Promise<ApiResult<SettingsResponse>>;
   listMatches(query?: Partial<MatchHistoryQuery>): Promise<ApiResult<MatchHistoryResponse>>;
 }
 
@@ -76,6 +77,7 @@ export function createApiClient(fetchImpl?: typeof fetch, base = ""): ApiClient 
     schema: Schema<T> | null,
     body?: unknown,
     notifyUnauthorized = true,
+    keepalive = false,
   ): Promise<ApiResult<T>> {
     const headers: Record<string, string> = { accept: "application/json" };
     if (body !== undefined) headers["content-type"] = "application/json";
@@ -85,6 +87,7 @@ export function createApiClient(fetchImpl?: typeof fetch, base = ""): ApiClient 
         method,
         headers,
         credentials: "same-origin",
+        ...(keepalive ? { keepalive: true } : {}),
         ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
       });
     } catch {
@@ -122,7 +125,8 @@ export function createApiClient(fetchImpl?: typeof fetch, base = ""): ApiClient 
     getProfile: () => request("GET", "/api/profile", ProfileResponseSchema),
     patchProfile: (b) => request("PATCH", "/api/profile", UpdateProfileResponseSchema, b),
     getSettings: () => request("GET", "/api/settings", SettingsResponseSchema),
-    putSettings: (s) => request("PUT", "/api/settings", SettingsResponseSchema, s),
+    putSettings: (s, keepalive) =>
+      request("PUT", "/api/settings", SettingsResponseSchema, s, true, keepalive),
     listMatches: (q = {}) => {
       const params = new URLSearchParams();
       if (q.cursor !== undefined) params.set("cursor", q.cursor);

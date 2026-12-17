@@ -101,6 +101,50 @@ describe("session store", () => {
     vi.useRealTimers();
   });
 
+  it("register keeps the chosen language when loading the new account's settings fails, and saves it on the retry", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    let settingsStatus = 500;
+    let saved: unknown = null;
+    fetchMock.mockImplementation((input, init) => {
+      const key = `${init?.method ?? "GET"} ${String(input)}`;
+      if (key === "POST /api/auth/register") {
+        return Promise.resolve(Response.json({ user: USER }, { status: 201 }));
+      }
+      if (key === "GET /api/settings") {
+        return Promise.resolve(
+          settingsStatus === 200 ? settingsRoute("en")() : new Response(null, { status: 500 }),
+        );
+      }
+      if (key === "PUT /api/settings") {
+        saved = JSON.parse(String(init?.body));
+        return Promise.resolve(Response.json({ settings: saved }));
+      }
+      return Promise.resolve(new Response(null, { status: 404 }));
+    });
+    useLanguage.getState().setLang("vi");
+    await useSession.getState().register("chef_one", "a@b.co", "pw");
+    expect(useSettings.getState().loadStatus).toBe("error");
+    expect(useLanguage.getState().lang).toBe("vi");
+    settingsStatus = 200;
+    await useSettings.getState().retry();
+    expect(useLanguage.getState().lang).toBe("vi");
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(saved).toMatchObject({ language: "vi" });
+    vi.useRealTimers();
+  });
+
+  it("login still takes the account's language after a failed register", async () => {
+    route({
+      "POST /api/auth/register": () =>
+        Response.json({ error: { code: "conflict" } }, { status: 409 }),
+      "POST /api/auth/login": () => Response.json({ user: USER }),
+      "GET /api/settings": settingsRoute("vi"),
+    });
+    await useSession.getState().register("chef_one", "a@b.co", "pw");
+    await useSession.getState().login("chef_one", "pw");
+    expect(useLanguage.getState().lang).toBe("vi");
+  });
+
   it("logout goes anonymous with a notice and keeps the language", async () => {
     route({
       "POST /api/auth/login": () => Response.json({ user: USER }),

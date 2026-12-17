@@ -1,6 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useLanguage } from "../i18n/language";
-import { DEFAULT_SETTINGS, setSettingsApplier, useSettings } from "./settings";
+import {
+  DEFAULT_SETTINGS,
+  keepLocalLanguageOnNextLoad,
+  setSettingsApplier,
+  useSettings,
+} from "./settings";
 
 const fetchMock = vi.fn<typeof fetch>();
 
@@ -183,5 +188,93 @@ describe("settings store", () => {
     await vi.advanceTimersByTimeAsync(2000);
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(useSettings.getState().saveStatus).toBe("idle");
+  });
+
+  describe("a change still waiting for its 600 ms is not lost when the page goes away", () => {
+    const hide = (state: "hidden" | "visible") => {
+      Object.defineProperty(document, "visibilityState", { value: state, configurable: true });
+      document.dispatchEvent(new Event("visibilitychange"));
+    };
+    afterEach(() => hide("visible"));
+
+    it("sends it at once on pagehide, as a keepalive request, and not a second time", async () => {
+      await loadSettings();
+      fetchMock.mockResolvedValue(Response.json(settingsBody()));
+      setMaster(0.4);
+      window.dispatchEvent(new Event("pagehide"));
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      const [url, init] = fetchMock.mock.calls[0] ?? [];
+      expect(url).toBe("/api/settings");
+      expect(init?.method).toBe("PUT");
+      expect(init?.keepalive).toBe(true);
+      expect(JSON.parse(String(init?.body))).toMatchObject({ audio: { master: 0.4 } });
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+
+    it("sends it when the tab is hidden, but not when it becomes visible again", async () => {
+      await loadSettings();
+      fetchMock.mockResolvedValue(Response.json(settingsBody()));
+      setMaster(0.4);
+      hide("visible");
+      expect(fetchMock).not.toHaveBeenCalled();
+      hide("hidden");
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(fetchMock.mock.calls[0]?.[1]?.keepalive).toBe(true);
+    });
+
+    it("sends nothing when no change is pending", async () => {
+      await loadSettings();
+      window.dispatchEvent(new Event("pagehide"));
+      hide("hidden");
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it("a normal save is not a keepalive request", async () => {
+      await loadSettings();
+      fetchMock.mockResolvedValue(Response.json(settingsBody()));
+      setMaster(0.4);
+      await vi.advanceTimersByTimeAsync(600);
+      expect(fetchMock.mock.calls[0]?.[1]?.keepalive).toBeUndefined();
+    });
+  });
+
+  it("keeps the language chosen on the register screen when the first load fails and a retry succeeds", async () => {
+    useLanguage.getState().setLang("vi");
+    keepLocalLanguageOnNextLoad();
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 500 }));
+    await useSettings.getState().load();
+    expect(useSettings.getState().loadStatus).toBe("error");
+    expect(useLanguage.getState().lang).toBe("vi");
+    fetchMock.mockResolvedValue(Response.json(settingsBody({ language: "en" })));
+    await useSettings.getState().retry();
+    expect(useSettings.getState().loaded).toBe(true);
+    expect(useSettings.getState().value.language).toBe("vi");
+    expect(useLanguage.getState().lang).toBe("vi");
+    fetchMock.mockClear();
+    await vi.advanceTimersByTimeAsync(600);
+    expect(JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body))).toMatchObject({
+      language: "vi",
+    });
+  });
+
+  it("follows a language switched after registering, before the settings arrive", async () => {
+    useLanguage.getState().setLang("vi");
+    keepLocalLanguageOnNextLoad();
+    useLanguage.getState().setLang("en");
+    fetchMock.mockResolvedValue(Response.json(settingsBody({ language: "vi" })));
+    await useSettings.getState().load();
+    expect(useSettings.getState().value.language).toBe("en");
+    expect(useLanguage.getState().lang).toBe("en");
+  });
+
+  it("applies the server's language on a later load once the register choice was used", async () => {
+    keepLocalLanguageOnNextLoad();
+    fetchMock.mockResolvedValue(Response.json(settingsBody({ language: "en" })));
+    await useSettings.getState().load();
+    useSettings.getState().reset();
+    fetchMock.mockResolvedValue(Response.json(settingsBody({ language: "vi" })));
+    await useSettings.getState().load();
+    expect(useLanguage.getState().lang).toBe("vi");
   });
 });
