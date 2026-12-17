@@ -244,6 +244,10 @@ describe("heat, returns and the plate cycle through the tick", () => {
     d.holdPrep(0, 1);
     expect(at("fireOut")).toEqual([d.state.tick]);
     const out = d.state.tick;
+    // Out before its 600th burning tick, so the fire never spread: no spread, no rng draw for one.
+    expect(out - (at("fireStart")[0] ?? 0)).toBeLessThan(ticks(t.fireSpreadSeconds) - 1);
+    expect(at("fireStart")).toHaveLength(1);
+    expect(rngDraws(d.state)).toBe(ofKind(d, "orderNew").length);
     // The clamp leaves burnTicks at burnSeconds; heat runs again from this very tick (step 8 after step 5).
     expect(pan?.burnTicks).toBe(ticks(t.burnSeconds) + 1);
     d.until(() => at("fireStart").length === 2, 400);

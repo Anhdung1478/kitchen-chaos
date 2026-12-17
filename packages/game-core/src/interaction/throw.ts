@@ -20,6 +20,7 @@ import {
 import { isWalkableTile, stationAt, type TilePos } from "../level";
 import type { MatchState, Slot } from "../match";
 import { facingVector } from "../physics";
+import { cosOfDegrees } from "../physics/angles";
 import { canChop, canGrill, cookwareRejects } from "../processing";
 import { addIngredientToCookware } from "./apply";
 
@@ -28,19 +29,6 @@ type Flight = Extract<ItemLocation, { kind: "flying" }>;
 /** Tolerance of the catch cone test (`cos ≥ cos(limit) − 1e-9`), as in targeting. */
 const CONE_EPS = 1e-9;
 const SLOTS: readonly Slot[] = [0, 1, 2, 3];
-
-/** cos of an angle in degrees as a Taylor series (only + - * /): identical on every engine. */
-function cosOfDegrees(deg: number): number {
-  const x = (deg * Math.PI) / 180;
-  const x2 = x * x;
-  let term = 1;
-  let sum = 1;
-  for (let k = 1; k <= 16; k++) {
-    term = (-term * x2) / ((2 * k - 1) * (2 * k));
-    sum += term;
-  }
-  return sum;
-}
 
 /** Q for one input: starts a flight or emits interactRejected("not_throwable"). */
 export function resolveThrow(state: MatchState, slot: Slot, events: GameEvent[]): void {

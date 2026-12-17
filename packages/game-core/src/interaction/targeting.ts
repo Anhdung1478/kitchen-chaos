@@ -8,6 +8,7 @@
 // result could depend on list order; instead the best value is found first and every candidate within
 // TIE_EPS of that best value is kept, which does not depend on the order of the lists.
 import { facingVector, type ChefBody } from "../physics";
+import { cosOfDegrees } from "../physics/angles";
 import { tuning } from "../content";
 import type { TilePos } from "../level";
 import type { Target, TargetCandidates } from "./types";
@@ -18,19 +19,6 @@ import type { Target, TargetCandidates } from "./types";
  * difference between two tile centres (at least about 1e-3 in cosine for candidates within 3 tiles).
  */
 const TIE_EPS = 1e-9;
-
-/** cos of an angle in degrees as a Taylor series (only + - * /): identical on every engine. */
-function cosOfDegrees(deg: number): number {
-  const x = (deg * Math.PI) / 180;
-  const x2 = x * x;
-  let term = 1;
-  let sum = 1;
-  for (let k = 1; k <= 16; k++) {
-    term = (-term * x2) / ((2 * k - 1) * (2 * k));
-    sum += term;
-  }
-  return sum;
-}
 
 interface Scored {
   readonly target: Target;

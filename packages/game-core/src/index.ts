@@ -1,5 +1,4 @@
-// The public index (contracts §3.14). The environment line (applyEnvSnaps, ENV_MECHANICS) is added
-// with its module (Milestone 5).
+// The public index (contracts §3.14).
 export { createRng, type Rng } from "./rng";
 export {
   loadLevel,
@@ -58,6 +57,7 @@ export {
 } from "./interaction";
 export { type Order } from "./orders";
 export { tipFor, starsFor, type ScoreState } from "./scoring";
+export { applyEnvSnaps, ENV_MECHANICS, type EnvMechanic, type EnvRuntime } from "./environment";
 export {
   createMatch,
   queueInput,

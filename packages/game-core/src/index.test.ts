@@ -5,10 +5,7 @@ import * as api from "./index";
 import { createMatch, createRng, stepMovement, tickMatch } from "./index";
 import type { Item } from "./items";
 
-// The full �3.14 run-time list is the 41 names below; the environment module is not built yet.
-// Milestone 5: slice c moves these into ALL and the test then expects the full list.
-const NOT_YET = ["applyEnvSnaps", "ENV_MECHANICS"];
-
+// The full §3.14 run-time list: 41 names, all exported since the environment line (Milestone 5).
 const ALL = [
   "createRng",
   "loadLevel",
@@ -52,7 +49,6 @@ const ALL = [
   "buildSnapshot",
   "commitSnapshot",
 ];
-const EXPORTED = ALL.filter((n) => !NOT_YET.includes(n));
 
 describe("@kc/game-core public index", () => {
   it("exports the simulation entry points as functions", () => {
@@ -62,8 +58,9 @@ describe("@kc/game-core public index", () => {
     expect(typeof stepMovement).toBe("function");
   });
 
-  it("exports exactly the run-time names of contracts �3.14 that exist today", () => {
-    expect(Object.keys(api).sort()).toEqual(EXPORTED.sort());
+  it("exports exactly the run-time names of contracts §3.14", () => {
+    expect(ALL).toHaveLength(41);
+    expect(Object.keys(api).sort()).toEqual([...ALL].sort());
     for (const value of Object.values(api)) expect(value).toBeDefined();
     expect(api.TICK_DT).toBe(1 / 60);
   });
@@ -87,6 +84,7 @@ describe("@kc/game-core public index", () => {
       "isExactDish",
       "componentOf",
       "finishedDishOf",
+      "applyEnvSnaps",
     ] as const) {
       expect(typeof api[name]).toBe("function");
     }

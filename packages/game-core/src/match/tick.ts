@@ -1,13 +1,14 @@
-// One simulation tick (contracts §3.15). The order of the steps is the contract's; later tasks
-// plug their systems in at the anchor comments, one line each, without reordering anything.
+// One simulation tick (contracts §3.15). The order of the steps is the contract's; every system is
+// called at its numbered step, and nothing may be reordered.
 import type { GameEvent } from "@kc/shared";
 import { INPUT_CREDITS_MAX } from "@kc/shared";
 import { ticks, tuning } from "../content";
-import { resolveInteract, resolvePrep } from "../interaction";
+import { tickEnvironment } from "../environment";
+import { resolveInteract, resolvePrep, resolveThrow, stepFlights } from "../interaction";
 import { dropHeldNearChef } from "../items";
 import { spawnOrder, tickOrders } from "../orders";
 import { resolveChefPushes, stepMovement, TICK_DT, toMoveInput, type ChefBody } from "../physics";
-import { tickHeat, tickReturnsAndRespawns } from "../processing";
+import { tickFire, tickHeat, tickReturnsAndRespawns } from "../processing";
 import { takeTickInputs, type TickInput } from "./inputQueue";
 import type { MatchState, PlayerState } from "./types";
 
@@ -30,7 +31,7 @@ function stepPlayer(state: MatchState, p: PlayerState, dt: number, events: GameE
     stepMovement(p.body, toMoveInput(input), state.level.world, dt);
     // A synthesized input never carries presses; checking `real` keeps that true whatever it holds.
     if (real && input.interact === true) resolveInteract(state, p.slot, events);
-    // step 5: throw (resolveThrow) — wired by Task 24
+    if (real && input.throw === true) resolveThrow(state, p.slot, events);
     if (real) {
       p.input.ackSeq = input.seq;
       p.input.lastMx = input.mx;
@@ -88,7 +89,9 @@ export function tickMatch(state: MatchState, dt: number): GameEvent[] {
     p.input.ticksSinceReceived += 1;
   }
 
-  // step 4: environment (tickEnvironment) — wired by Task 24
+  // 4. Environment, on every playing tick: the clients extrapolate the phase cycle from the last
+  // EnvSnap, which only matches if each toggle happens exactly at sinceTick + duration.
+  tickEnvironment(state, events);
 
   // 5. Players, in slot order (state.players is sorted by slot).
   for (const p of state.players) {
@@ -100,9 +103,9 @@ export function tickMatch(state: MatchState, dt: number): GameEvent[] {
   for (const p of state.players) if (p.present) bodies.push(p.body);
   resolveChefPushes(bodies, state.level.world);
 
-  // step 7: flights (stepFlights) — wired by Task 24
+  stepFlights(state, events); // 7. Flights, in item id order.
   tickHeat(state, events); // 8. Heat.
-  // step 9: fire (tickFire) — wired by Task 24
+  tickFire(state, events); // 9. Fire: burn, then spread (one rng draw per spread with a candidate).
   tickReturnsAndRespawns(state, events); // 10. Returns and respawns.
   dropDisconnectedItems(state, t, events); // 11. Disconnect drops.
   tickOrders(state, events); // 12. Orders: expire, then spawn.

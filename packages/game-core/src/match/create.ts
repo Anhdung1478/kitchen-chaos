@@ -3,6 +3,7 @@ import type { LevelDef } from "@kc/game-content";
 import { INPUT_CREDITS_MAX, MAX_PLAYERS, MIN_PLAYERS } from "@kc/shared";
 import { content, ticks, tuning } from "../content";
 import { selectProfile } from "../difficulty";
+import { initEnvironment } from "../environment";
 import { createItem } from "../items";
 import { loadLevel, type StationInstance, type TilePos } from "../level";
 import type { ChefBody } from "../physics";
@@ -92,7 +93,8 @@ function newPlayer(init: MatchPlayerInit, spawnIndex: 0 | 1 | 2 | 3, spawn: Tile
  * Then one cookware or extinguisher item per level.initialEquipment entry, in station id order, on
  * its station with home = that station (ids 1, 2, …).
  * Throws if players.length is not 2–4, a slot is not an integer 0–3, or slots repeat.
- * The environment is added by Task 24.
+ * The environment (initEnvironment, level.def.environment order) is built before the initial items;
+ * its clock starts at startsAtTick, and loadLevel already put its tiles in their starting state.
  */
 export function createMatch(opts: {
   matchId: string;
@@ -150,7 +152,7 @@ export function createMatch(opts: {
     scoring: createScoreState(),
     pendingReturns: [],
     pendingRespawns: [],
-    env: [], // Task 24: the environment is built here (contracts §3.12: before the initial items).
+    env: initEnvironment(level, startsAtTick), // contracts §3.12: before the initial items
     pendingEvents: [],
     snapshot: { items: new Map(), stations: new Map(), orderIds: "", env: "", removedItems: [] },
   };

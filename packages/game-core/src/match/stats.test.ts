@@ -1,6 +1,6 @@
 // Player statistics end to end (contracts §3.12): a scripted fried-rice match driven by inputs only
-// (queueInput + tickMatch, through the driver), then buildResult. Throwing is wired in a later
-// milestone, so itemsThrown stays 0 here.
+// (queueInput + tickMatch, through the driver), then buildResult. Nobody throws in this script, so
+// itemsThrown stays 0 here; a thrown item's credit through the tick and buildResult is in world.test.ts.
 import type { GameEvent } from "@kc/shared";
 import { describe, expect, it } from "vitest";
 import { contentsOf, stationItem } from "../items";
