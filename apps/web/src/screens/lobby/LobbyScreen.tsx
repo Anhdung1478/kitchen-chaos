@@ -6,6 +6,7 @@ import { selectIsHost, selectMyPlayer, useRoom } from "../../state/room";
 import { useSession } from "../../state/session";
 import { useToasts } from "../../state/toasts";
 import { Button, Icon, Panel, PlayerSlot, ScreenFrame } from "../../ui";
+import { cx } from "../../ui/cx";
 import { ChefPicker } from "./ChefPicker";
 import { DifficultyPanel } from "./DifficultyPanel";
 import { LevelPicker } from "./LevelPicker";
@@ -205,7 +206,7 @@ export function LobbyScreen() {
               describedBy={isHost ? undefined : MAP_HINT_ID}
             />
             {isHost ? null : (
-              <p className={styles.note} id={MAP_HINT_ID}>
+              <p className={cx(styles.note, styles.mapNote)} id={MAP_HINT_ID}>
                 {t("lobby.hostPicksMap")}
               </p>
             )}

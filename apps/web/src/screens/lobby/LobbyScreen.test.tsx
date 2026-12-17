@@ -596,6 +596,20 @@ describe("the lobby in a window 800 px tall or less", () => {
     expect(css).toMatch(/\.hint\[hidden\]\s*\{[^}]*display:\s*none/);
   });
 
+  it("costs a guest no extra height: the host-picks line sits in the gap above the kitchen panel", () => {
+    const css = shortWindow(read("./LobbyScreen.module.css"));
+    const note = /\.mapNote\s*\{([^}]*)\}/.exec(css)?.[1] ?? "";
+    expect(note).toMatch(/position:\s*absolute/);
+    expect(note).toMatch(/top:\s*calc\(-1 \* var\(--kc-space-5\)\)/);
+    renderLobby(room(twoPlayers(), { hostUserId: OTHER }));
+    expect(screen.getByText(t("lobby.hostPicksMap")).className).toContain("mapNote");
+    // the panel and the menu keep the tighter rows that leave room under the buttons
+    expect(shortWindow(read("./LobbyScreen.module.css"))).toMatch(
+      /main\.frame\s*\{[^}]*padding-block:\s*var\(--kc-space-1\)/,
+    );
+    expect(read("./DifficultyPanel.module.css")).toMatch(/\.targets \.menu\s*\{[^}]*gap:\s*0/);
+  });
+
   it("still has every part of the lobby the tests and the end-to-end suite rely on", () => {
     renderLobby(room(twoPlayers()));
     for (const id of [

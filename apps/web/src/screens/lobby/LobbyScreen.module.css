@@ -121,7 +121,7 @@
 @media (max-height: 800px) and (min-width: 1101px) {
   main.frame {
     gap: var(--kc-space-2);
-    padding-block: var(--kc-space-2);
+    padding-block: var(--kc-space-1);
   }
 
   .screen {
@@ -136,6 +136,15 @@
   .code {
     padding-block: 0;
     font-size: var(--kc-text-h1-size);
+  }
+
+  /* The guests' "The host picks the kitchen." line costs no height here: it sits in the gap above
+     the panel, at its right end (the ribbon is centred), instead of in a row of its own. */
+  .mapNote {
+    position: absolute;
+    top: calc(-1 * var(--kc-space-5));
+    right: var(--kc-space-3);
+    margin: 0;
   }
 
   /* The ribbons of the two panels hang about 20 px above them: keep that clear of the slots. */

@@ -35,7 +35,7 @@ export function LevelPicker({
           </span>
           {hasLevel(id) ? (
             <span className={styles.map} aria-hidden="true">
-              <LevelMiniMap levelId={id} playerCount={playerCount} cell={6} />
+              <LevelMiniMap levelId={id} playerCount={playerCount} cell={5} />
             </span>
           ) : null}
         </>
