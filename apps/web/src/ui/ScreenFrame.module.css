@@ -5,7 +5,6 @@
   gap: var(--kc-space-5);
   min-height: 100%;
   padding: var(--kc-space-5);
-  animation: rise var(--kc-dur-base) var(--kc-ease-out) both;
 }
 
 .header {
@@ -30,6 +29,21 @@
   max-width: var(--frame-width);
 }
 
+/* Fill mode: the frame is exactly the page's height (the route wrapper is 100% tall), the content
+   area takes what is left under the title, and whatever it holds shrinks into that. */
+.fill {
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.fill .content {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
 .narrow {
   --frame-width: var(--kc-w-narrow);
 }
@@ -40,15 +54,4 @@
 
 .wide {
   --frame-width: var(--kc-w-wide);
-}
-
-@keyframes rise {
-  from {
-    transform: translateY(12px);
-    opacity: 0;
-  }
-  to {
-    transform: translateY(0);
-    opacity: 1;
-  }
 }

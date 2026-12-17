@@ -1,24 +1,7 @@
 /*
- * The page fills the window and the text scrolls inside its panel, so the page itself never gets a
- * scrollbar at any window size: ScreenFrame's frame is pinned to the page's height, its content
- * area takes the rest under the title, and the panel and the scroll region shrink into that.
+ * The text scrolls inside its panel and the page never gets a scrollbar: ScreenFrame's fill mode
+ * pins the frame to the page's height, and the panel and the scroll region shrink into it.
  */
-.page {
-  height: 100%;
-  overflow: hidden;
-}
-
-.page > main {
-  height: 100%;
-}
-
-.page > main > div:last-child {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  min-height: 0;
-}
-
 .panel {
   display: flex;
   flex: 1;
