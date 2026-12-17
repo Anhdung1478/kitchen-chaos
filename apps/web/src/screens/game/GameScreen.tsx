@@ -5,6 +5,7 @@ import { thumbnails } from "../../scene/thumbnails";
 import { useMatchHud } from "../../state/matchHud";
 import { useRoom } from "../../state/room";
 import { Hud } from "../hud/Hud";
+import { SettingsOverlay } from "../settings/SettingsOverlay";
 import { CountdownOverlay } from "../hud/CountdownOverlay";
 import { WorldLabels } from "../hud/WorldLabels";
 import styles from "./GameScreen.module.css";
@@ -78,6 +79,7 @@ export function GameScreen() {
       <Hud />
       <CountdownOverlay />
       <ReconnectingOverlay />
+      <SettingsOverlay />
     </div>
   );
 }

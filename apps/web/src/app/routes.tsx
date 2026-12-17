@@ -7,6 +7,7 @@ import { HowToPlayScreen } from "../screens/howto/HowToPlayScreen";
 import { LobbyScreen } from "../screens/lobby/LobbyScreen";
 import { MainMenuScreen } from "../screens/menu/MainMenuScreen";
 import { ResultsScreen } from "../screens/results/ResultsScreen";
+import { SettingsScreen } from "../screens/settings/SettingsScreen";
 import { RequireAuth, RequireGuest } from "./guards";
 import { DEV_SOUND_PATH, PATHS } from "./paths";
 
@@ -33,6 +34,7 @@ export function AppRoutes() {
         <Route path={PATHS.game} element={<GameScreen />} />
         <Route path={PATHS.results} element={<ResultsScreen />} />
         <Route path={PATHS.howToPlay} element={<HowToPlayScreen />} />
+        <Route path={PATHS.settings} element={<SettingsScreen />} />
       </Route>
       {SoundBoardScreen !== null && (
         <Route
