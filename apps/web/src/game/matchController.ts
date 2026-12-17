@@ -53,6 +53,7 @@ export function createMatchController(deps: MatchControllerDeps): MatchSink {
   });
 
   let runtime: MatchRuntime | null = null;
+  let runtimeMatchId: string | null = null;
 
   function stopPlaying(): void {
     sampler.setBlockDefaults(false);
@@ -64,9 +65,16 @@ export function createMatchController(deps: MatchControllerDeps): MatchSink {
       runtime?.dispose();
       runtime = null;
       const hud = useMatchHud.getState();
-      const overlayOpen = hud.overlayOpen;
+      // The overlay and a key capture survive only a rejoin into the same match that is still
+      // running; a restart or any other match starts with both closed.
+      const keep =
+        runtimeMatchId === m.matchId && (hud.phase === "countdown" || hud.phase === "playing");
+      const { overlayOpen, captureActive } = hud;
       hud.reset();
-      if (overlayOpen) useMatchHud.getState().set({ overlayOpen });
+      if (keep && (overlayOpen || captureActive)) {
+        useMatchHud.getState().set({ overlayOpen, captureActive });
+      }
+      runtimeMatchId = m.matchId;
       try {
         runtime = new MatchRuntime({
           start: m,
@@ -102,6 +110,8 @@ export function createMatchController(deps: MatchControllerDeps): MatchSink {
       // A player who reloads during the results gets match:end without match:start.
       if (runtime === null) useMatchHud.getState().set({ result: r });
       else runtime.onEnd(r);
+      // The store owns these flags: a screen that is not mounted cannot be relied on to clear them.
+      useMatchHud.getState().set({ overlayOpen: false, captureActive: false });
       stopPlaying();
     },
     onMatchSaved(s) {
@@ -113,6 +123,7 @@ export function createMatchController(deps: MatchControllerDeps): MatchSink {
     onRoomLeft() {
       runtime?.dispose();
       runtime = null;
+      runtimeMatchId = null;
       useRuntimeHolder.setState({ runtime: null });
       stopPlaying();
       stopMatchMusic();

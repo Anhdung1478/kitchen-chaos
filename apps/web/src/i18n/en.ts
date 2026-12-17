@@ -350,6 +350,11 @@ export const en = {
       swap: "Swap them",
       reserved: "{key} can't be used.",
       clear: "Remove",
+      refused: "Those two keys can't be swapped.",
+      slotPrimary: "{action}, main key: {key}. Press to change.",
+      slotSecondary: "{action}, alternative key: {key}. Press to change.",
+      slotEmpty: "{action}, alternative key: not set. Press to set one.",
+      clearFor: "Remove the alternative key for {action}",
       reset: "Reset to defaults",
     },
     saveStatus: {

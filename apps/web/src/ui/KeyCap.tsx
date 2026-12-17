@@ -9,6 +9,8 @@ export function KeyCap({
   onClick,
   className,
   "data-testid": testId,
+  dataCode,
+  ariaLabel,
 }: {
   label: string;
   size?: "default" | "small";
@@ -16,12 +18,22 @@ export function KeyCap({
   onClick?: () => void;
   className?: string;
   "data-testid"?: string;
+  /** The `KeyboardEvent.code` this cap shows, for tests and tools. */
+  dataCode?: string;
+  /** The accessible name, when the label alone (a bare "Q") does not say enough. */
+  ariaLabel?: string;
 }) {
   const text = state === "capturing" ? "…" : state === "empty" ? "—" : label;
   const classes = cx(styles.key, styles[size], styles[state], className);
   if (!onClick) {
     return (
-      <kbd className={classes} data-state={state} data-testid={testId}>
+      <kbd
+        className={classes}
+        data-state={state}
+        data-testid={testId}
+        data-code={dataCode}
+        aria-label={ariaLabel}
+      >
         {text}
       </kbd>
     );
@@ -36,6 +48,8 @@ export function KeyCap({
         onClick();
       }}
       data-testid={testId}
+      data-code={dataCode}
+      aria-label={ariaLabel}
     >
       {text}
     </button>

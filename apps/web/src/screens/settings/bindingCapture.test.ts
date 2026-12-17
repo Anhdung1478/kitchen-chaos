@@ -72,7 +72,7 @@ describe("captureReducer", () => {
     expect(captureReducer(IDLE, { t: "swap" }, DEFAULT_BINDINGS).state).toEqual(IDLE);
   });
 
-  it("a swap the rules refuse goes back to capturing", () => {
+  it("a swap the rules refuse goes back to capturing with the refused error", () => {
     // The secondary of throw is empty: swapping with interact's primary would empty a primary.
     const s = captureReducer(
       {
@@ -86,6 +86,11 @@ describe("captureReducer", () => {
       DEFAULT_BINDINGS,
     );
     expect(s.bindings).toBeNull();
-    expect(s.state).toEqual({ t: "capturing", action: "throw", index: 1, error: null });
+    expect(s.state).toEqual({ t: "capturing", action: "throw", index: 1, error: "refused" });
+  });
+
+  it("assigning a slot the key it already holds changes nothing", () => {
+    const r = captureReducer(start(IDLE), { t: "key", code: "KeyQ" }, DEFAULT_BINDINGS);
+    expect(r).toEqual({ state: { t: "idle" }, bindings: null });
   });
 });

@@ -3,7 +3,7 @@ import { assignKey, type BindingAction, type ResolvedBindings } from "../../game
 /** The key-capture state machine of the Controls tab. */
 export type CaptureState =
   | { t: "idle" }
-  | { t: "capturing"; action: BindingAction; index: 0 | 1; error: "reserved" | null }
+  | { t: "capturing"; action: BindingAction; index: 0 | 1; error: "reserved" | "refused" | null }
   | {
       t: "conflict";
       action: BindingAction;
@@ -40,7 +40,7 @@ export function captureReducer(
       const r = assignKey(b, s.action, s.index, s.code, "swap");
       if (r.ok) return { state: IDLE, bindings: r.bindings };
       return {
-        state: { t: "capturing", action: s.action, index: s.index, error: null },
+        state: { t: "capturing", action: s.action, index: s.index, error: "refused" },
         bindings: null,
       };
     }
@@ -48,6 +48,8 @@ export function captureReducer(
       if (s.t === "idle") return unchanged;
       if (e.code === "Escape") return { state: IDLE, bindings: null };
       if (s.t === "conflict") return unchanged;
+      // The slot already holds this key: nothing changes, so nothing is saved.
+      if (b[s.action][s.index] === e.code) return { state: IDLE, bindings: null };
       const r = assignKey(b, s.action, s.index, e.code, "reject");
       if (r.ok) return { state: IDLE, bindings: r.bindings };
       if (r.reason === "reserved" || !r.conflict) {

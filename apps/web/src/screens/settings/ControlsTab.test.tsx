@@ -64,7 +64,7 @@ describe("ControlsTab", () => {
     render(<ControlsTab />);
     await userEvent.click(screen.getByTestId("settings-bind-throw-0"));
     press("F5");
-    expect(screen.getByRole("alert")).toHaveTextContent("F5 can't be used.");
+    expect(screen.getByRole("status")).toHaveTextContent("F5 can't be used.");
     expect(useMatchHud.getState().captureActive).toBe(true);
     const reaching = vi.fn();
     window.addEventListener("keydown", reaching);
@@ -75,6 +75,84 @@ describe("ControlsTab", () => {
     expect(event.defaultPrevented).toBe(true);
     expect(useMatchHud.getState().captureActive).toBe(false);
     expect(code("settings-bind-throw-0")).toBe("KeyQ");
+  });
+
+  it("in the conflict state Tab, Enter and Space reach the buttons; only Escape is taken", async () => {
+    const update = vi.spyOn(useSettings.getState(), "update");
+    render(<ControlsTab />);
+    await userEvent.click(screen.getByTestId("settings-bind-throw-0"));
+    press("KeyE");
+    const swap = screen.getByTestId("settings-bind-swap");
+    const cancel = screen.getByTestId("settings-bind-cancel");
+    expect(swap).toHaveFocus();
+    await userEvent.tab();
+    expect(cancel).toHaveFocus();
+    const tab = new KeyboardEvent("keydown", { code: "Tab", bubbles: true, cancelable: true });
+    act(() => void window.dispatchEvent(tab));
+    expect(tab.defaultPrevented).toBe(false);
+    await userEvent.tab({ shift: true });
+    await userEvent.keyboard("{Enter}");
+    expect(code("settings-bind-throw-0")).toBe("KeyE");
+    expect(update).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId("settings-bind-throw-0")).toHaveFocus();
+  });
+
+  it("Space activates Cancel in the conflict state, and Escape cancels", async () => {
+    render(<ControlsTab />);
+    await userEvent.click(screen.getByTestId("settings-bind-throw-0"));
+    press("KeyE");
+    await userEvent.tab();
+    await userEvent.keyboard(" ");
+    expect(screen.queryByTestId("settings-bind-conflict")).toBeNull();
+    expect(code("settings-bind-throw-0")).toBe("KeyQ");
+    expect(useMatchHud.getState().captureActive).toBe(false);
+
+    await userEvent.click(screen.getByTestId("settings-bind-throw-0"));
+    press("KeyE");
+    const esc = new KeyboardEvent("keydown", { code: "Escape", bubbles: true, cancelable: true });
+    act(() => void window.dispatchEvent(esc));
+    expect(esc.defaultPrevented).toBe(true);
+    expect(screen.queryByTestId("settings-bind-conflict")).toBeNull();
+    expect(screen.getByTestId("settings-bind-throw-0")).toHaveFocus();
+  });
+
+  it("says so when a swap is refused", async () => {
+    render(<ControlsTab />);
+    // An empty alternative slot cannot be swapped with another action's primary.
+    await userEvent.click(screen.getByTestId("settings-bind-throw-1"));
+    press("KeyE");
+    await userEvent.click(screen.getByTestId("settings-bind-swap"));
+    expect(screen.getByRole("status")).toHaveTextContent("Those two keys can't be swapped.");
+    expect(code("settings-bind-interact-0")).toBe("KeyE");
+    expect(useMatchHud.getState().captureActive).toBe(true);
+  });
+
+  it("gives every key cap and Remove button its own accessible name", () => {
+    render(<ControlsTab />);
+    expect(
+      screen.getByRole("button", { name: "Throw, main key: Q. Press to change." }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Move up, alternative key: ↑. Press to change." }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Interact, alternative key: not set. Press to set one." }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Remove the alternative key for Move up" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Remove the alternative key for Dash" }),
+    ).toBeInTheDocument();
+  });
+
+  it("binding the key a slot already holds changes and saves nothing", async () => {
+    const update = vi.spyOn(useSettings.getState(), "update");
+    render(<ControlsTab />);
+    await userEvent.click(screen.getByTestId("settings-bind-throw-0"));
+    press("KeyQ");
+    expect(update).not.toHaveBeenCalled();
+    expect(useMatchHud.getState().captureActive).toBe(false);
   });
 
   it("takes no keys while not capturing", () => {

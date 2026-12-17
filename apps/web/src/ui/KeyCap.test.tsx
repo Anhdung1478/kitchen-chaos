@@ -20,6 +20,26 @@ describe("KeyCap", () => {
     expect(screen.getByText("—")).toBeInTheDocument();
   });
 
+  it("passes the code and the accessible name through, on both the key and the button", () => {
+    render(
+      <>
+        <KeyCap label="Q" dataCode="KeyQ" ariaLabel="Throw, main key: Q" data-testid="a" />
+        <KeyCap
+          label="Q"
+          dataCode="KeyQ"
+          ariaLabel="Throw, main key: Q"
+          onClick={() => undefined}
+          data-testid="b"
+        />
+      </>,
+    );
+    for (const id of ["a", "b"]) {
+      expect(screen.getByTestId(id)).toHaveAttribute("data-code", "KeyQ");
+      expect(screen.getByTestId(id)).toHaveAttribute("aria-label", "Throw, main key: Q");
+    }
+    expect(screen.getByRole("button", { name: "Throw, main key: Q" })).toBeInTheDocument();
+  });
+
   it("is a button when clickable", async () => {
     const onClick = vi.fn();
     render(<KeyCap label="Space" onClick={onClick} />);

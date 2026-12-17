@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   BINDING_ACTIONS,
   clearSecondary,
@@ -27,7 +27,9 @@ export function ControlsTab() {
   const [capture, setCaptureState] = useState<CaptureState>(IDLE);
   const [lastKey, setLastKey] = useState("");
   const [layout, setLayout] = useState<ReadonlyMap<string, string> | null>(null);
-  const tableRef = useRef<HTMLTableElement>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
+  /** The slot to give the focus back to when a capture ends; null when something else ended it. */
+  const slotRef = useRef<{ action: BindingAction; index: 0 | 1 } | null>(null);
   const captureRef = useRef<CaptureState>(IDLE);
   const bindingsRef = useRef<ResolvedBindings>(bindings);
   bindingsRef.current = bindings;
@@ -48,6 +50,7 @@ export function ControlsTab() {
 
   const dispatch = useCallback(
     (e: CaptureEvent) => {
+      if (e.t === "start") slotRef.current = { action: e.action, index: e.index };
       const r = captureReducer(captureRef.current, e, bindingsRef.current);
       captureRef.current = r.state;
       setCaptureState(r.state);
@@ -60,9 +63,12 @@ export function ControlsTab() {
   useEffect(() => {
     if (!capturing) return;
     useMatchHud.getState().set({ captureActive: true });
-    // The capture phase on window runs before the game's and the dialog's listeners; stopping
-    // the event here keeps the key (Escape included) from reaching them.
+    // The capture phase on window runs before the game's and the dialog's listeners. While a key is
+    // awaited it takes every key (so none reaches them); while Swap / Cancel wait it takes only
+    // Escape, and Tab, Enter and Space reach the buttons.
     const onKey = (e: KeyboardEvent) => {
+      const waiting = captureRef.current.t === "capturing";
+      if (!waiting && e.code !== "Escape") return;
       e.preventDefault();
       e.stopPropagation();
       if (e.repeat) return;
@@ -76,19 +82,19 @@ export function ControlsTab() {
     };
   }, [capturing, dispatch]);
 
-  const label = (code: string) => keyLabel(code, t("keys.space"), layout);
-
-  // KeyCap has no way to carry `data-code`, so it is set on the rendered button.
-  useLayoutEffect(() => {
-    for (const action of BINDING_ACTIONS) {
-      for (const index of [0, 1] as const) {
-        const el = tableRef.current?.querySelector(`[data-testid="${testId(action, index)}"]`);
-        const code = bindings[action][index];
-        if (code === null) el?.removeAttribute("data-code");
-        else el?.setAttribute("data-code", code);
-      }
+  // Focus follows the flow: the Swap button when a conflict asks, the key cap when it is over.
+  const wasCapturing = useRef(false);
+  useEffect(() => {
+    const focus = (selector: string) =>
+      rootRef.current?.querySelector<HTMLElement>(`[data-testid="${selector}"]`)?.focus();
+    if (capture.t === "conflict") focus("settings-bind-swap");
+    else if (capture.t === "idle" && wasCapturing.current && slotRef.current) {
+      focus(testId(slotRef.current.action, slotRef.current.index));
     }
-  });
+    wasCapturing.current = capture.t !== "idle";
+  }, [capture]);
+
+  const label = (code: string) => keyLabel(code, t("keys.space"), layout);
 
   const slotState = (action: BindingAction, index: 0 | 1) => {
     if (capture.t === "capturing" && capture.action === action && capture.index === index) {
@@ -103,16 +109,19 @@ export function ControlsTab() {
   };
 
   return (
-    <div className={styles.controls}>
+    <div ref={rootRef} className={styles.controls}>
       <div className={styles.captureNote} role="status" aria-live="polite">
         {capture.t === "capturing" ? (
           <>
             <strong>{t("settings.bindings.press")}</strong> {t("settings.bindings.pressHint")}
-            {capture.error ? (
-              <span className={styles.captureError} role="alert">
+            {capture.error === "reserved" ? (
+              <span className={styles.captureError}>
                 {" "}
                 {t("settings.bindings.reserved", { key: label(lastKey) })}
               </span>
+            ) : null}
+            {capture.error === "refused" ? (
+              <span className={styles.captureError}> {t("settings.bindings.refused")}</span>
             ) : null}
           </>
         ) : null}
@@ -121,27 +130,31 @@ export function ControlsTab() {
             {t("settings.bindings.conflict", {
               key: label(capture.code),
               action: t(`bindings.${capture.with.action}`),
-            })}{" "}
-            <Button
-              size="sm"
-              variant="accent"
-              onClick={() => dispatch({ t: "swap" })}
-              data-testid="settings-bind-swap"
-            >
-              {t("settings.bindings.swap")}
-            </Button>{" "}
-            <Button
-              size="sm"
-              variant="secondary"
-              onClick={() => dispatch({ t: "cancel" })}
-              data-testid="settings-bind-cancel"
-            >
-              {t("common.cancel")}
-            </Button>
+            })}
           </span>
         ) : null}
       </div>
-      <table ref={tableRef} className={styles.bindTable}>
+      {capture.t === "conflict" ? (
+        <div className={styles.confirmActions}>
+          <Button
+            size="sm"
+            variant="accent"
+            onClick={() => dispatch({ t: "swap" })}
+            data-testid="settings-bind-swap"
+          >
+            {t("settings.bindings.swap")}
+          </Button>
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={() => dispatch({ t: "cancel" })}
+            data-testid="settings-bind-cancel"
+          >
+            {t("common.cancel")}
+          </Button>
+        </div>
+      ) : null}
+      <table className={styles.bindTable}>
         <caption className={styles.srOnly}>{t("settings.bindings.title")}</caption>
         <thead>
           <tr>
@@ -156,6 +169,16 @@ export function ControlsTab() {
               <th scope="row">{t(`bindings.${action}`)}</th>
               {([0, 1] as const).map((index) => {
                 const code = bindings[action][index];
+                const name = t(`bindings.${action}`);
+                const ariaLabel =
+                  code === null
+                    ? t("settings.bindings.slotEmpty", { action: name })
+                    : t(
+                        index === 0
+                          ? "settings.bindings.slotPrimary"
+                          : "settings.bindings.slotSecondary",
+                        { action: name, key: label(code) },
+                      );
                 return (
                   <td key={index}>
                     <span className={styles.slot}>
@@ -164,6 +187,8 @@ export function ControlsTab() {
                         state={slotState(action, index)}
                         onClick={() => dispatch({ t: "start", action, index })}
                         data-testid={testId(action, index)}
+                        {...(code === null ? {} : { dataCode: code })}
+                        ariaLabel={ariaLabel}
                       />
                       {index === 1 && code !== null ? (
                         <Button
@@ -172,7 +197,10 @@ export function ControlsTab() {
                           onClick={() => save(clearSecondary(bindings, action))}
                           data-testid={`settings-bind-clear-${action}`}
                         >
-                          {t("settings.bindings.clear")}
+                          <span aria-hidden="true">{t("settings.bindings.clear")}</span>
+                          <span className={styles.srOnly}>
+                            {t("settings.bindings.clearFor", { action: name })}
+                          </span>
                         </Button>
                       ) : null}
                     </span>
@@ -186,6 +214,7 @@ export function ControlsTab() {
       <Button
         variant="secondary"
         onClick={() => {
+          slotRef.current = null;
           dispatch({ t: "cancel" });
           save(DEFAULT_BINDINGS);
         }}

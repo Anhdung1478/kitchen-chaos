@@ -9,6 +9,8 @@ import { InputSampler } from "./inputSampler";
 import { createMatchController, inputSampler, useRuntimeHolder } from "./matchController";
 import { TEST_MATCH_ID, TEST_USER_IDS, makeMatchStart } from "./testing/snapshots";
 
+const OTHER_MATCH_ID = "00000000-0000-4000-8000-0000000000cc";
+
 const RESULT: MatchResult = {
   matchId: TEST_MATCH_ID,
   levelId: "starter-kitchen",
@@ -71,14 +73,46 @@ describe("createMatchController", () => {
     expect(useRuntimeHolder.getState().generation).toBe(2);
   });
 
-  it("resets the HUD on match:start but keeps the overlay open", () => {
-    useMatchHud.getState().set({ score: 300, result: RESULT, overlayOpen: true });
+  it("resets the HUD on match:start, and a new match starts with the overlay closed", () => {
+    useMatchHud
+      .getState()
+      .set({ score: 300, result: RESULT, overlayOpen: true, captureActive: true });
     sink.onMatchStart(makeMatchStart());
     const hud = useMatchHud.getState();
     expect(hud.score).toBe(0);
     expect(hud.result).toBeNull();
-    expect(hud.overlayOpen).toBe(true);
+    expect(hud.overlayOpen).toBe(false);
+    expect(hud.captureActive).toBe(false);
     expect(hud.phase).toBe("countdown");
+    expect(sampler.isSuspended()).toBe(false);
+  });
+
+  it("keeps the overlay open on a rejoin into the same match that is still running", () => {
+    sink.onMatchStart(makeMatchStart());
+    useMatchHud.getState().set({ overlayOpen: true });
+    sink.onMatchStart(makeMatchStart());
+    expect(useMatchHud.getState().overlayOpen).toBe(true);
+    expect(sampler.isSuspended()).toBe(true);
+  });
+
+  it("closes the overlay for another match id, after the match ended and when the room is left", () => {
+    sink.onMatchStart(makeMatchStart());
+    useMatchHud.getState().set({ overlayOpen: true, captureActive: true });
+    sink.onMatchStart({ ...makeMatchStart(), matchId: OTHER_MATCH_ID });
+    expect(useMatchHud.getState().overlayOpen).toBe(false);
+
+    useMatchHud.getState().set({ overlayOpen: true, captureActive: true });
+    sink.onMatchEnd({ ...RESULT, matchId: OTHER_MATCH_ID });
+    expect(useMatchHud.getState().overlayOpen).toBe(false);
+    expect(useMatchHud.getState().captureActive).toBe(false);
+    // The same match id again after it ended is a new run, not a rejoin.
+    useMatchHud.getState().set({ overlayOpen: true });
+    sink.onMatchStart({ ...makeMatchStart(), matchId: OTHER_MATCH_ID });
+    expect(useMatchHud.getState().overlayOpen).toBe(false);
+
+    useMatchHud.getState().set({ overlayOpen: true });
+    sink.onRoomLeft();
+    expect(useMatchHud.getState().overlayOpen).toBe(false);
   });
 
   it("disposes the runtime and suspends the sampler when the room is left", () => {

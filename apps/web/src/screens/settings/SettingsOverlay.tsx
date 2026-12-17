@@ -4,7 +4,6 @@ import { useT } from "../../i18n/useT";
 import { inputSampler } from "../../game/matchController";
 import { roomClient } from "../../net/roomClient";
 import { useMatchHud } from "../../state/matchHud";
-import { useRoom } from "../../state/room";
 import { Button } from "../../ui/Button";
 import { IconButton } from "../../ui/IconButton";
 import { Modal } from "../../ui/Modal";
@@ -48,17 +47,6 @@ export function SettingsOverlay() {
   useEffect(() => {
     if (!open) setConfirm(false);
   }, [open]);
-
-  // Leaving the match screen for good closes the overlay; a runtime swap mid-match keeps it.
-  useEffect(
-    () => () => {
-      const phase = useRoom.getState().room?.phase;
-      if (phase !== "countdown" && phase !== "playing") {
-        useMatchHud.getState().set({ overlayOpen: false, captureActive: false });
-      }
-    },
-    [],
-  );
 
   const leave = () => {
     setLeaving(true);

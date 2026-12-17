@@ -353,6 +353,11 @@ export const vi: Messages = {
       swap: "Đổi chỗ cho nhau",
       reserved: "Không dùng được phím {key}.",
       clear: "Bỏ phím",
+      refused: "Không đổi chỗ được hai phím này.",
+      slotPrimary: "{action}, phím chính: {key}. Bấm để đổi.",
+      slotSecondary: "{action}, phím phụ: {key}. Bấm để đổi.",
+      slotEmpty: "{action}, phím phụ: chưa đặt. Bấm để đặt phím.",
+      clearFor: "Bỏ phím phụ của {action}",
       reset: "Về mặc định",
     },
     saveStatus: {

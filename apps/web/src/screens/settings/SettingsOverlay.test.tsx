@@ -3,10 +3,7 @@ import { loadLevel } from "@kc/game-core";
 import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { DEFAULT_BINDINGS } from "../../game/bindings";
-import { InputSampler } from "../../game/inputSampler";
-import { inputSampler } from "../../game/matchController";
-import { MatchRuntime } from "../../game/runtime";
+import { createMatchController, inputSampler, useRuntimeHolder } from "../../game/matchController";
 import {
   makeDelta,
   makeKeyframe,
@@ -34,59 +31,36 @@ const players = () =>
     return makePlayerSnap(slot, { x: spawn.x * 100 + 50, y: spawn.y * 100 + 50 });
   });
 
-interface Game {
-  runtime: MatchRuntime;
-  sent: InputMsg[];
-  now: { t: number };
-  frames(n: number): void;
+const now = { t: 10_000 };
+let sent: InputMsg[] = [];
+// The real match controller wires the HUD flags to the app-wide sampler; it has no way to
+// unsubscribe, so it is built once for the file.
+const sink = createMatchController({
+  sampler: inputSampler,
+  send: (m) => sent.push(m),
+  isConnected: () => true,
+  resync: () => undefined,
+  myUserId: () => TEST_USER_IDS[0],
+});
+
+function frames(n: number): void {
+  const runtime = useRuntimeHolder.getState().runtime!;
+  for (let i = 0; i < n; i++) {
+    now.t += FRAME_MS;
+    runtime.frame(now.t);
+  }
 }
 
-/** A real runtime on a fake clock, with the sampler suspended by the HUD flags like the match controller does. */
-function startMatch(): Game {
-  const now = { t: 10_000 };
-  const sent: InputMsg[] = [];
-  const sampler = new InputSampler({ target: window, doc: document, bindings: DEFAULT_BINDINGS });
-  sampler.attach();
-  sampler.setBlockDefaults(true);
-  useMatchHud.subscribe((s, prev) => {
-    if (s.overlayOpen !== prev.overlayOpen) {
-      if (s.overlayOpen) sampler.suspend("overlay");
-      else sampler.resume("overlay");
-    }
-  });
-  const runtime = new MatchRuntime({
-    start: makeMatchStart({
+function startMatch(): void {
+  sink.onMatchStart(
+    makeMatchStart({
       startsAtTick: STARTS_AT,
       keyframe: makeKeyframe(0, { timeLeft: 180, players: players() }),
     }),
-    myUserId: TEST_USER_IDS[0],
-    sampler,
-    send: (m) => sent.push(m),
-    isConnected: () => true,
-    requestResync: () => undefined,
-    nowMs: () => now.t,
-  });
-  teardown.push(() => {
-    runtime.dispose();
-    sampler.detach();
-  });
-  const game: Game = {
-    runtime,
-    sent,
-    now,
-    frames: (n) => {
-      for (let i = 0; i < n; i++) {
-        now.t += FRAME_MS;
-        runtime.frame(now.t);
-      }
-    },
-  };
+  );
   now.t += 50;
-  runtime.onSnapshot(makeDelta(STARTS_AT, { players: players(), timeLeft: 180 }));
-  return game;
+  sink.onSnapshot(makeDelta(STARTS_AT, { players: players(), timeLeft: 180 }));
 }
-
-let teardown: (() => void)[] = [];
 
 const key = (type: "keydown" | "keyup", code: string) =>
   act(
@@ -106,17 +80,17 @@ beforeEach(() => {
     matchId: null,
   });
   mocks.leave.mockResolvedValue({ ok: true, value: null });
+  sent = [];
+  now.t = 10_000;
+  vi.spyOn(performance, "now").mockImplementation(() => now.t);
   inputSampler.attach();
-  inputSampler.resume("notPlaying");
 });
 afterEach(() => {
+  sink.onRoomLeft();
   inputSampler.detach();
-  inputSampler.suspend("notPlaying");
-  teardown.forEach((f) => f());
-  teardown = [];
-  useMatchHud.getState().reset();
   useRoom.getState().setRoom(null);
-  vi.clearAllMocks();
+  vi.restoreAllMocks();
+  mocks.leave.mockReset();
 });
 
 describe("SettingsOverlay", () => {
@@ -128,36 +102,55 @@ describe("SettingsOverlay", () => {
     expect(screen.getByText("The match keeps going while this is open!")).toBeInTheDocument();
   });
 
-  it("the match keeps running while it is open: zero inputs go out and snapshots still apply", () => {
-    const g = startMatch();
+  it("the match keeps running while it is open: one zero input per tick, snapshots still apply", () => {
+    startMatch();
     render(
       <>
         <TimerBox />
         <SettingsOverlay />
       </>,
     );
-    g.frames(5);
+    frames(5);
     key("keydown", "KeyD");
-    g.frames(3);
-    expect(g.sent.at(-1)?.mx).toBe(1);
+    frames(3);
+    expect(sent.at(-1)?.mx).toBe(1);
+    key("keyup", "KeyD");
 
     act(() => useMatchHud.getState().set({ overlayOpen: true }));
-    const before = g.sent.length;
-    g.frames(6);
+    const before = sent.length;
+    const lastSeq = sent.at(-1)!.seq;
+    frames(6);
     key("keydown", "KeyD");
-    g.frames(6);
-    const during = g.sent.slice(before);
-    expect(during.length).toBeGreaterThanOrEqual(10);
+    frames(6);
+    const during = sent.slice(before);
+    expect(during.map((m) => m.seq)).toEqual(
+      Array.from({ length: during.length }, (_, i) => lastSeq + 1 + i),
+    );
+    expect(during).toHaveLength(12);
     expect(during.every((m) => !m.mx && !m.my && !m.prep)).toBe(true);
 
-    const seconds = screen.getByTestId("hud-timer").getAttribute("data-seconds");
-    g.now.t += 50;
-    act(() =>
-      g.runtime.onSnapshot(makeDelta(STARTS_AT + 6, { players: players(), timeLeft: 120 })),
-    );
-    g.frames(2);
-    expect(screen.getByTestId("hud-timer").getAttribute("data-seconds")).not.toBe(seconds);
+    expect(screen.getByTestId("hud-timer")).toHaveAttribute("data-seconds", "180");
+    now.t += 50;
+    act(() => sink.onSnapshot(makeDelta(STARTS_AT + 6, { players: players(), timeLeft: 120 })));
+    frames(2);
     expect(screen.getByTestId("hud-timer")).toHaveAttribute("data-seconds", "120");
+  });
+
+  it("a key held when the overlay closes sends no input until it is pressed again", () => {
+    startMatch();
+    render(<SettingsOverlay />);
+    frames(2);
+    key("keydown", "KeyD");
+    act(() => useMatchHud.getState().set({ overlayOpen: true }));
+    key("keydown", "KeyD");
+    act(() => useMatchHud.getState().set({ overlayOpen: false }));
+    const before = sent.length;
+    frames(4);
+    expect(sent.slice(before).every((m) => !m.mx)).toBe(true);
+    key("keyup", "KeyD");
+    key("keydown", "KeyD");
+    frames(2);
+    expect(sent.at(-1)?.mx).toBe(1);
   });
 
   it("Escape closes it and opens it again, once per press", () => {
@@ -214,11 +207,17 @@ describe("SettingsOverlay", () => {
     expect(await screen.findByRole("alert")).toBeInTheDocument();
   });
 
-  it("clears the flags when the match screen goes away after the match", () => {
-    const { unmount } = render(<SettingsOverlay />);
+  it("Escape during a conflict cancels the conflict and keeps the overlay open", async () => {
+    startMatch();
+    render(<SettingsOverlay />);
     act(() => useMatchHud.getState().set({ overlayOpen: true }));
-    act(() => useRoom.getState().setRoom(null));
-    unmount();
-    expect(useMatchHud.getState().overlayOpen).toBe(false);
+    await userEvent.click(screen.getByTestId("settings-tab-controls"));
+    await userEvent.click(screen.getByTestId("settings-bind-throw-0"));
+    key("keydown", "KeyE");
+    expect(screen.getByTestId("settings-bind-conflict")).toBeInTheDocument();
+    key("keydown", "Escape");
+    expect(screen.queryByTestId("settings-bind-conflict")).toBeNull();
+    expect(useMatchHud.getState().overlayOpen).toBe(true);
+    expect(screen.getByTestId("settings-overlay")).toBeInTheDocument();
   });
 });
