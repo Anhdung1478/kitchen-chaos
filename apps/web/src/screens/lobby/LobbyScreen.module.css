@@ -61,20 +61,6 @@
   text-align: right;
 }
 
-.difficulty {
-  margin-top: var(--kc-space-3);
-  padding-top: var(--kc-space-2);
-  border-top: 3px dashed var(--kc-cream-300);
-}
-
-.levelName {
-  margin: 0;
-  font-family: var(--kc-font-display);
-  font-size: var(--kc-text-h3-size);
-  line-height: var(--kc-text-h3-line);
-  font-weight: var(--kc-text-h3-weight);
-}
-
 .actions {
   display: flex;
   flex-wrap: wrap;

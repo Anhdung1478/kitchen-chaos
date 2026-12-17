@@ -1,7 +1,10 @@
 import { render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { thumbnails } from "../../scene/thumbnails";
 import { createT } from "../../i18n/translate";
 import { buildOrderCardData } from "./orderCardData";
+
+afterEach(() => vi.restoreAllMocks());
 
 const ORDER = { id: 5, recipeId: "fried-rice", duration: 80, expiresAtTick: 1000 };
 
@@ -37,5 +40,24 @@ describe("buildOrderCardData", () => {
     const data = buildOrderCardData(createT("en"), { ...ORDER, recipeId: "nope" });
     expect(data.title).toBe("nope");
     expect(data.components).toEqual([]);
+  });
+
+  it("asks for the dish and ingredient models and shows their thumbnails when ready", () => {
+    const asked: string[] = [];
+    vi.spyOn(thumbnails, "request").mockImplementation((key) => void asked.push(key));
+    vi.spyOn(thumbnails, "get").mockReturnValue("data:image/png;base64,AAAA");
+    const data = buildOrderCardData(createT("en"), ORDER);
+    render(
+      <div>
+        {data.icon}
+        {data.components.map((c) => (
+          <span key={c.key}>{c.icon}</span>
+        ))}
+      </div>,
+    );
+    expect(asked).toContain("dish:fried-rice");
+    expect(asked).toContain("ingredient:rice:cooked:boil");
+    expect(screen.getByRole("img", { name: "Fried rice" }).tagName).toBe("IMG");
+    expect(screen.getByRole("img", { name: "Chopped Carrot" }).tagName).toBe("IMG");
   });
 });

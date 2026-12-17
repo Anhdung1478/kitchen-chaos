@@ -507,14 +507,6 @@ export const en = {
     ramen: "Ramen",
     "curry-rice": "Curry rice",
   },
-  recipeSubtitle: {
-    "banh-mi": "Grilled pork baguette",
-    "fried-rice": "Egg fried rice",
-    "pho-bo": "Beef noodle soup",
-    "spring-rolls": "Fresh shrimp spring rolls",
-    ramen: "Chicken ramen",
-    "curry-rice": "Chicken curry with rice",
-  },
   level: {
     "starter-kitchen": "Starter Kitchen",
     "night-market": "Night Market",

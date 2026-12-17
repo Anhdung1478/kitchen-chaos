@@ -2,6 +2,7 @@ import { getRecipe } from "@kc/game-content";
 import type { OrderView } from "../../game/entityView";
 import { itemLabel } from "../../i18n/labels";
 import type { T } from "../../i18n/types";
+import { ModelIcon } from "../../ui/ModelIcon";
 import type { OrderCardData } from "../../ui/OrderCard";
 import styles from "./orderCardData.module.css";
 
@@ -13,7 +14,7 @@ function hueOf(name: string): number {
   return INGREDIENT_HUES[h % INGREDIENT_HUES.length] ?? 0;
 }
 
-/** A stand-in for a model icon (Task 21): a coloured dot that still carries the item's name. */
+/** The icon's fallback while (or where) no rendered image exists: a coloured dot that carries the name. */
 function Dot({ label, hue, big = false }: { label: string; hue: number; big?: boolean }) {
   return (
     <span
@@ -34,11 +35,17 @@ function findRecipe(id: string): ReturnType<typeof getRecipe> | null {
   }
 }
 
+/** Icon sizes in CSS pixels: they fit the card's 64 px and 28 px slots. */
+const DISH_ICON = 56;
+const COMPONENT_ICON = 26;
+
 /**
  * What an order card shows: the dish name (`recipe.<id>`; dish names stay Vietnamese in English,
- * as the catalogue has them) and one labelled icon per recipe component. Icons are fallback dots
- * until Task 21.
+ * as the catalogue has them) and one labelled icon per recipe component. Each icon is the model's
+ * rendered thumbnail; the coloured dot shows until it is ready or where WebGL is unavailable. The
+ * thumbnail swaps in inside the icon, so the card itself never re-renders for it.
  */
+
 export function buildOrderCardData(t: T, order: OrderView): OrderCardData {
   const key = `recipe.${order.recipeId}`;
   const title = t.has(key) ? t(key) : order.recipeId;
@@ -47,12 +54,30 @@ export function buildOrderCardData(t: T, order: OrderView): OrderCardData {
     id: order.id,
     recipeId: order.recipeId,
     title,
-    icon: <Dot label={title} hue={hueOf(order.recipeId)} big />,
-    components: (recipe?.components ?? []).map((c, i) => ({
-      key: `${i}-${c.ingredient}`,
-      icon: <Dot label={itemLabel(t, c.ingredient, c.state, c.method)} hue={hueOf(c.ingredient)} />,
-      state: c.state,
-      method: c.method ?? null,
-    })),
+    icon: (
+      <ModelIcon
+        modelKey={`dish:${order.recipeId}`}
+        size={DISH_ICON}
+        alt={title}
+        fallback={<Dot label={title} hue={hueOf(order.recipeId)} big />}
+      />
+    ),
+    components: (recipe?.components ?? []).map((c, i) => {
+      const label = itemLabel(t, c.ingredient, c.state, c.method);
+      const modelKey = `ingredient:${c.ingredient}:${c.state}${c.method ? `:${c.method}` : ""}`;
+      return {
+        key: `${i}-${c.ingredient}`,
+        icon: (
+          <ModelIcon
+            modelKey={modelKey}
+            size={COMPONENT_ICON}
+            alt={label}
+            fallback={<Dot label={label} hue={hueOf(c.ingredient)} />}
+          />
+        ),
+        state: c.state,
+        method: c.method ?? null,
+      };
+    }),
   };
 }

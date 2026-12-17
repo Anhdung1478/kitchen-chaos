@@ -57,13 +57,10 @@ describe("game data coverage", () => {
     ids.forEach((id) => has(`ingredient.${id}`));
   });
 
-  it("names every recipe, with a subtitle", () => {
+  it("names every recipe", () => {
     const ids = listRecipes().map((r) => r.id);
     expect(ids).toHaveLength(6);
-    ids.forEach((id) => {
-      has(`recipe.${id}`);
-      has(`recipeSubtitle.${id}`);
-    });
+    ids.forEach((id) => has(`recipe.${id}`));
   });
 
   it("names every level, test level included, with a blurb", () => {

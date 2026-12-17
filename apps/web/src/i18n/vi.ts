@@ -510,14 +510,6 @@ export const vi: Messages = {
     ramen: "Mì ramen",
     "curry-rice": "Cơm cà ri",
   },
-  recipeSubtitle: {
-    "banh-mi": "Bánh mì thịt nướng",
-    "fried-rice": "Cơm chiên trứng",
-    "pho-bo": "Phở bò tái",
-    "spring-rolls": "Gỏi cuốn tôm",
-    ramen: "Mì ramen gà",
-    "curry-rice": "Cà ri gà ăn với cơm",
-  },
   level: {
     "starter-kitchen": "Bếp Tập Sự",
     "night-market": "Chợ Đêm",

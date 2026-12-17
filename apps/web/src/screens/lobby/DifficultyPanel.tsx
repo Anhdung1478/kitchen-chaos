@@ -1,0 +1,98 @@
+import { getLevel, getRecipe, type LevelDef, type RecipeDef } from "@kc/game-content";
+import { selectProfile } from "@kc/game-core";
+import { formatDuration } from "../../i18n/translate";
+import { useT } from "../../i18n/useT";
+import { Badge, StarRating } from "../../ui";
+import { ModelIcon } from "../../ui/ModelIcon";
+import styles from "./DifficultyPanel.module.css";
+
+const DISH_ICON = 36;
+const BADGE_VARIANT = { 1: "success", 2: "warning", 3: "danger" } as const;
+
+function find<T>(read: () => T): T | null {
+  try {
+    return read();
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * What the chosen kitchen asks of this many chefs (game-design §8): pace, order limits, star
+ * targets, equipment, match length and the menu with a picture and a difficulty for each dish.
+ * An unknown level shows its name only.
+ */
+export function DifficultyPanel({
+  levelId,
+  playerCount,
+}: {
+  levelId: string;
+  playerCount: 2 | 3 | 4;
+}) {
+  const t = useT();
+  const levelKey = `level.${levelId}`;
+  const blurbKey = `levelBlurb.${levelId}`;
+  const level: LevelDef | null = find(() => getLevel(levelId));
+  const profile = level ? selectProfile(level, playerCount) : null;
+  return (
+    <section
+      className={styles.panel}
+      data-testid="lobby-difficulty"
+      data-player-count={playerCount}
+    >
+      <h3 className={styles.levelName}>{t.has(levelKey) ? t(levelKey) : levelId}</h3>
+      <p className={styles.blurb}>{t.has(blurbKey) ? t(blurbKey) : ""}</p>
+      {level && profile ? (
+        <>
+          <h4 className={styles.sub}>{t("difficulty.forPlayers", { count: playerCount })}</h4>
+          <ul className={styles.facts}>
+            <li>{t("difficulty.orderEvery", { s: profile.orderInterval })}</li>
+            <li>{t("difficulty.maxOrders", { n: profile.maxActiveOrders })}</li>
+            <li>{t("difficulty.orderTime", { x: profile.deadlineMultiplier })}</li>
+            <li>{t("difficulty.duration", { time: formatDuration(level.durationSeconds) })}</li>
+            <li>{t("difficulty.plates", { n: profile.plateCount })}</li>
+            <li>{t("difficulty.bowls", { n: profile.bowlCount })}</li>
+            {profile.extraStations.length > 0 ? (
+              <li data-testid="lobby-difficulty-extras">
+                {t("difficulty.extraStations")} (+{profile.extraStations.length})
+              </li>
+            ) : null}
+          </ul>
+          <h4 className={styles.sub}>{t("difficulty.stars")}</h4>
+          <ul className={styles.stars}>
+            {profile.starThresholds.map((score, i) => (
+              <li key={score}>
+                <StarRating stars={(i + 1) as 1 | 2 | 3} size="sm" />
+                <span>{score}</span>
+              </li>
+            ))}
+          </ul>
+          <h4 className={styles.sub}>{t("difficulty.menu")}</h4>
+          <ul className={styles.menu} data-testid="lobby-difficulty-menu">
+            {level.menu.map((id) => {
+              const recipe: RecipeDef | null = find(() => getRecipe(id));
+              const key = `recipe.${id}`;
+              const name = t.has(key) ? t(key) : id;
+              return (
+                <li key={id} className={styles.dish}>
+                  <ModelIcon
+                    modelKey={`dish:${id}`}
+                    size={DISH_ICON}
+                    alt={name}
+                    fallback={<span className={styles.dot} aria-hidden="true" />}
+                  />
+                  <span className={styles.dishName}>{name}</span>
+                  {recipe ? (
+                    <Badge variant={BADGE_VARIANT[recipe.difficulty]}>
+                      {t(`difficulty.recipeDifficulty.${recipe.difficulty}`)}
+                    </Badge>
+                  ) : null}
+                </li>
+              );
+            })}
+          </ul>
+        </>
+      ) : null}
+    </section>
+  );
+}

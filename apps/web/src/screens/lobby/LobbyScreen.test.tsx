@@ -114,6 +114,15 @@ describe("LobbyScreen layout", () => {
     expect(section).toHaveTextContent(t("levelBlurb.starter-kitchen"));
   });
 
+  it("updates the difficulty panel when a third player joins", () => {
+    renderLobby(room(twoPlayers()));
+    const panel = screen.getByTestId("lobby-difficulty");
+    expect(panel).toHaveAttribute("data-player-count", "2");
+    setRoom(room([...twoPlayers(), player(2, THIRD)]));
+    expect(screen.getByTestId("lobby-difficulty")).toHaveAttribute("data-player-count", "3");
+    expect(screen.getByTestId("lobby-difficulty")).toHaveTextContent("With 3 chefs");
+  });
+
   it("renders nothing without a room", () => {
     render(<LobbyScreen />);
     expect(screen.queryByTestId("lobby")).toBeNull();

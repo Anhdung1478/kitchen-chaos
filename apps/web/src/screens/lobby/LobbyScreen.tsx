@@ -7,6 +7,7 @@ import { useSession } from "../../state/session";
 import { useToasts } from "../../state/toasts";
 import { Button, Icon, Panel, PlayerSlot, ScreenFrame } from "../../ui";
 import { ChefPicker } from "./ChefPicker";
+import { DifficultyPanel } from "./DifficultyPanel";
 import { LevelPicker } from "./LevelPicker";
 import { effectivePlayerCount, pickableLevels, startState } from "./lobbyRules";
 import { useRequest } from "./useRequest";
@@ -141,8 +142,6 @@ export function LobbyScreen() {
         : hint === "needReady"
           ? "lobby.startNeedReady"
           : null;
-  const levelKey = `level.${room.levelId}`;
-  const blurbKey = `levelBlurb.${room.levelId}`;
 
   return (
     <ScreenFrame title={t("lobby.title")} width="wide">
@@ -211,10 +210,7 @@ export function LobbyScreen() {
               </p>
             )}
             <ErrorText code={errors.level} testId="lobby-level-error" />
-            <section className={styles.difficulty} data-testid="lobby-difficulty">
-              <h3 className={styles.levelName}>{t.has(levelKey) ? t(levelKey) : room.levelId}</h3>
-              <p>{t.has(blurbKey) ? t(blurbKey) : ""}</p>
-            </section>
+            <DifficultyPanel levelId={room.levelId} playerCount={effectivePlayerCount(room)} />
           </Panel>
         </div>
 

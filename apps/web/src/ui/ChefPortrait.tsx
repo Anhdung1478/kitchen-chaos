@@ -1,9 +1,11 @@
 import { CHEF_COLORS } from "./theme";
 import { useT } from "../i18n/useT";
+import { useThumbnail } from "../scene/useThumbnail";
 import { cx } from "./cx";
 import styles from "./ChefPortrait.module.css";
 
-/** A chef's portrait: a circle in the chef's colour with a hat. Task 21 adds the rendered thumbnail. */
+/** A chef's portrait: a circle in the chef's colour with a hat. The rendered `chef:<id>` thumbnail replaces
+ * the drawing once it is ready (never where WebGL is unavailable). */
 export function ChefPortrait({
   chefId,
   size = 64,
@@ -17,6 +19,19 @@ export function ChefPortrait({
   const key = `chef.${chefId}`;
   const name = t.has(key) ? t(key) : chefId;
   const colour = CHEF_COLORS[chefId] ?? "var(--kc-cream-300)";
+  const label = t("common.a11y.chefPortrait", { chef: name });
+  const url = useThumbnail(`chef:${chefId}`, size * 2);
+  if (url !== null) {
+    return (
+      <span
+        className={cx(styles.photo, className)}
+        style={{ width: size, height: size, background: colour }}
+        data-chef={chefId}
+      >
+        <img className={styles.photoImage} src={url} alt={label} draggable={false} />
+      </span>
+    );
+  }
   return (
     <svg
       className={cx(styles.portrait, className)}
@@ -24,7 +39,7 @@ export function ChefPortrait({
       height={size}
       viewBox="0 0 64 64"
       role="img"
-      aria-label={t("common.a11y.chefPortrait", { chef: name })}
+      aria-label={label}
       data-chef={chefId}
     >
       <circle className={styles.bg} cx="32" cy="32" r="30" fill={colour} />
