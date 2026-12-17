@@ -12,6 +12,7 @@ import { useTargetStore } from "../state/target";
 import {
   activeGraphics,
   blockoutCount,
+  programCount,
   reducedMotionOn,
   warmupDone,
   type ActiveGraphics,
@@ -94,8 +95,8 @@ export interface KcDebug {
     canvas: ActiveGraphics | null;
     /** `blockout`: a placeholder model is in the scene right now. */
     scene: { blockout: boolean };
-    /** `warmedUp`: the match scene's shaders were precompiled; `reducedMotion`: the scene holds still. */
-    render: { warmedUp: boolean; reducedMotion: boolean };
+    /** `warmedUp`: the match scene's shaders were precompiled; `reducedMotion`: the scene holds still; `programs`: shader programs compiled so far. */
+    render: { warmedUp: boolean; reducedMotion: boolean; programs: number };
   };
 }
 
@@ -258,7 +259,11 @@ function createKcDebug(): KcDebug {
         quality: useSettings.getState().value.graphics.quality,
         canvas: activeGraphics(),
         scene: { blockout: blockoutCount() > 0 },
-        render: { warmedUp: warmupDone(), reducedMotion: reducedMotionOn() },
+        render: {
+          warmedUp: warmupDone(),
+          reducedMotion: reducedMotionOn(),
+          programs: programCount(),
+        },
       }),
   };
 }

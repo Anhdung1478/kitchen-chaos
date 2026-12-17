@@ -51,4 +51,27 @@ describe("reduced motion preference", () => {
     expect(seen).toEqual([true, false]);
     expect(media.handlers.size).toBe(0);
   });
+
+  it("is false when matchMedia throws", () => {
+    vi.stubGlobal("matchMedia", () => {
+      throw new Error("no");
+    });
+    expect(prefersReducedMotion()).toBe(false);
+    expect(subscribeReducedMotion(() => undefined)()).toBeUndefined();
+  });
+
+  it("falls back to addListener on an old MediaQueryList", () => {
+    const handlers = new Set<(e: { matches: boolean }) => void>();
+    vi.stubGlobal("matchMedia", () => ({
+      matches: false,
+      addListener: (h: (e: { matches: boolean }) => void) => handlers.add(h),
+      removeListener: (h: (e: { matches: boolean }) => void) => handlers.delete(h),
+    }));
+    const seen: boolean[] = [];
+    const off = subscribeReducedMotion((on) => seen.push(on));
+    for (const h of handlers) h({ matches: true });
+    off();
+    expect(seen).toEqual([true]);
+    expect(handlers.size).toBe(0);
+  });
 });

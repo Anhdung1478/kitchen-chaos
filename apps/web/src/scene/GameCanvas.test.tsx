@@ -167,6 +167,7 @@ describe("GameCanvas reduced motion", () => {
     expect(kit?.reducedMotion).toBe(true);
     for (const h of [...handlers]) h({ matches: false });
     expect(kit?.reducedMotion).toBe(false);
+    expect(kits.made).toHaveLength(1);
     unmount();
     expect(handlers.size).toBe(0);
   });

@@ -81,6 +81,8 @@ describe("GameCanvas teardown", () => {
         shadowMap: { enabled: true },
         setPixelRatio: () => undefined,
         compileAsync: () => Promise.resolve(),
+        getRenderTarget: () => null,
+        info: { programs: null },
       },
       camera: new OrthographicCamera(),
       size: { width: 1280, height: 720 },

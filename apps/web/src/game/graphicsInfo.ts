@@ -58,3 +58,15 @@ export function warmupDone(): boolean {
 export function reducedMotionOn(): boolean {
   return reducedMotion;
 }
+
+let programCounter: (() => number) | null = null;
+
+/** The live canvas registers how to count its compiled shader programs; null when it goes away. */
+export function setProgramCounter(counter: (() => number) | null): void {
+  programCounter = counter;
+}
+
+/** Compiled shader programs of the live canvas, read when asked (0 without a canvas). */
+export function programCount(): number {
+  return programCounter?.() ?? 0;
+}

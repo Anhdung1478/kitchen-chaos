@@ -2,7 +2,11 @@
 const QUERY = "(prefers-reduced-motion: reduce)";
 
 function query(): MediaQueryList | null {
-  return typeof window.matchMedia === "function" ? window.matchMedia(QUERY) : null;
+  try {
+    return typeof window.matchMedia === "function" ? window.matchMedia(QUERY) : null;
+  } catch {
+    return null;
+  }
 }
 
 /** Whether the operating system asks for reduced motion right now. */
@@ -15,6 +19,11 @@ export function subscribeReducedMotion(listener: (on: boolean) => void): () => v
   const mql = query();
   if (mql === null) return () => undefined;
   const onChange = (e: { matches: boolean }): void => listener(e.matches);
-  mql.addEventListener("change", onChange);
-  return () => mql.removeEventListener("change", onChange);
+  if (typeof mql.addEventListener === "function") {
+    mql.addEventListener("change", onChange);
+    return () => mql.removeEventListener("change", onChange);
+  }
+  // Older browsers: the deprecated MediaQueryList listener methods.
+  mql.addListener(onChange);
+  return () => mql.removeListener(onChange);
 }

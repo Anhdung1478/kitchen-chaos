@@ -13,7 +13,7 @@ import { useSettings } from "../state/settings";
 import { KitContext } from "./kit";
 import { KitchenScene } from "./KitchenScene";
 import { Lighting } from "./Lighting";
-import { PostFx } from "./PostFx";
+import { PostFx, postFxActive } from "./PostFx";
 import { QualityApplier } from "./QualityApplier";
 import { prefersReducedMotion, subscribeReducedMotion } from "./reducedMotion";
 import { RuntimeDriver } from "./RuntimeDriver";
@@ -86,7 +86,11 @@ export function GameCanvas({ runtime }: { runtime: MatchRuntime }) {
           <QualityApplier />
           <Lighting levelId={runtime.start.levelId} bounds={levelView?.bounds ?? null} />
           <KitchenScene runtime={runtime} onLevelView={setLevelView} />
-          <ShaderWarmup levelView={levelView} shadows={preset.shadows} />
+          <ShaderWarmup
+            levelView={levelView}
+            shadows={preset.shadows}
+            postprocessing={postFxActive(quality)}
+          />
           <TargetLayer runtime={runtime} />
           <PostFx />
         </KitContext.Provider>
