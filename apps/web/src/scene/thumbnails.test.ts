@@ -5,6 +5,7 @@ import {
   MAX_LOSS_RETRIES,
   MAX_THUMBNAILS,
   renderSizeFor,
+  scheduleIdle,
   ThumbnailService,
   type IconRenderer,
   type IdleBudget,
@@ -283,6 +284,63 @@ describe("time budget", () => {
     svc.setBusy(true);
     svc.request("chef:tomato", 128);
     expect(sched.forced).toEqual([true, false, false]);
+    svc.dispose();
+  });
+});
+
+describe("without requestIdleCallback", () => {
+  it("renders nothing while busy and resumes at once when the match ends", () => {
+    const { backend } = fakeBackend();
+    const render = vi.spyOn(backend, "render");
+    const held: ((budget?: IdleBudget) => void)[] = [];
+    const schedule: Scheduler = (cb, { force }) => {
+      if (!force) return false;
+      held.push(cb);
+      return true;
+    };
+    const svc = new ThumbnailService(backend, kit(), schedule);
+    svc.setBusy(true);
+    svc.request("dish:banh-mi", 128);
+    svc.request("dish:pho-bo", 128);
+    expect(held).toHaveLength(0);
+    expect(render).not.toHaveBeenCalled();
+    svc.setBusy(false);
+    expect(held).toHaveLength(1);
+    held.shift()?.();
+    expect(svc.get("dish:banh-mi", 128)).toBe("data:x");
+    held.shift()?.();
+    expect(svc.get("dish:pho-bo", 128)).toBe("data:x");
+    svc.dispose();
+  });
+
+  it("the real fallback schedules nothing while busy and spaces renders with a timer otherwise", () => {
+    vi.useFakeTimers();
+    vi.stubGlobal("requestIdleCallback", undefined);
+    const cb = vi.fn();
+    expect(scheduleIdle(cb, { force: false })).toBe(false);
+    vi.advanceTimersByTime(1000);
+    expect(cb).not.toHaveBeenCalled();
+    expect(scheduleIdle(cb, { force: true })).toBe(true);
+    vi.advanceTimersByTime(10);
+    expect(cb).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(60);
+    expect(cb).toHaveBeenCalledTimes(1);
+    vi.unstubAllGlobals();
+  });
+
+  it("setBusy(false) kicks a queue that nothing was scheduled for", () => {
+    const { backend } = fakeBackend();
+    const sched = manualScheduler();
+    const svc = new ThumbnailService(backend, kit(), sched.schedule);
+    svc.request("dish:banh-mi", 128);
+    sched.runOne({ timeRemaining: () => 0, didTimeout: false });
+    expect(sched.pending).toBe(1);
+    sched.runOne({ timeRemaining: () => 0, didTimeout: false });
+    svc.setBusy(true);
+    svc.setBusy(false);
+    expect(sched.pending).toBeGreaterThan(0);
+    sched.runOne();
+    expect(svc.get("dish:banh-mi", 128)).toBe("data:x");
     svc.dispose();
   });
 });

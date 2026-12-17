@@ -125,8 +125,15 @@ export interface IdleBudget {
   timeRemaining(): number;
   didTimeout?: boolean;
 }
-/** `force`: the work may run even with no idle time left (never while a match is on). */
-export type Scheduler = (cb: (budget?: IdleBudget) => void, opts: { force: boolean }) => void;
+/**
+ * `force`: the work may run even with no idle time left (never while a match is on). Returns false
+ * when it cannot schedule the work now (no idle API while a match is on): the service then holds
+ * its queue until `setBusy(false)`.
+ */
+export type Scheduler = (
+  cb: (budget?: IdleBudget) => void,
+  opts: { force: boolean },
+) => boolean | void;
 
 interface ThumbnailOptions {
   /** How long a lazily created backend and kit stay alive with nothing to render. */
@@ -200,9 +207,15 @@ export class ThumbnailService {
     };
   }
 
-  /** While busy (a match is on) the service waits for idle time and never forces its work. */
+  /**
+   * While busy (a match is on) the service waits for idle time and never forces its work; without an
+   * idle API it renders nothing and holds its queue. When the match ends it resumes at once. On a
+   * slow machine an icon first requested mid-match may not arrive until the match ends: the
+   * labelled fallback shows meanwhile.
+   */
   setBusy(busy: boolean): void {
     this.busy = busy;
+    if (!busy && this.queue.length > 0) this.arm();
   }
 
   /** Frees the context and stops the timers. The cache stays readable. */
@@ -216,7 +229,9 @@ export class ThumbnailService {
   private arm(): void {
     if (this.scheduled || this.disposed) return;
     this.scheduled = true;
-    this.schedule((budget) => this.step(budget), { force: !this.busy });
+    if (this.schedule((budget) => this.step(budget), { force: !this.busy }) === false) {
+      this.scheduled = false;
+    }
   }
 
   private step(budget?: IdleBudget): void {
@@ -349,15 +364,24 @@ export class ThumbnailService {
   }
 }
 
+/** The gap between two renders where there is no idle API (Safari): never back-to-back frames. */
+const FALLBACK_GAP_MS = 50;
+
 /**
  * Idle time when the browser offers it (forced after a second only when `force`, i.e. outside a
- * match), else the next animation frame, else a timer.
+ * match). Without `requestIdleCallback` there is no way to know the main thread is free, so while a
+ * match is on nothing is scheduled (returns false: the queue waits for `setBusy(false)`), and
+ * otherwise one model is drawn per timer, FALLBACK_GAP_MS apart. An icon first requested mid-match
+ * may therefore arrive only after the match; the labelled dot stays until then.
  */
-const scheduleIdle: Scheduler = (cb, { force }) => {
+export const scheduleIdle: Scheduler = (cb, { force }) => {
   if (typeof requestIdleCallback === "function") {
     requestIdleCallback((deadline) => cb(deadline), force ? { timeout: 1000 } : undefined);
-  } else if (typeof requestAnimationFrame === "function") requestAnimationFrame(() => cb());
-  else setTimeout(cb, 16);
+    return true;
+  }
+  if (!force) return false;
+  setTimeout(() => cb(), FALLBACK_GAP_MS);
+  return true;
 };
 
 /** The app's one icon service. Nothing is created until the first icon is asked for. */
