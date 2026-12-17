@@ -25,7 +25,7 @@
 // - Dynamic tiles (the gangplank): pass the latest env to setEnv before reconciling, and the
 //   snapshot's tick to reconcile. Before each body step the tiles are set for the tick at which
 //   that input will be processed: replay k after a snapshot at T uses T + k, a live step uses
-//   T + pendingCount(). With no env nothing is called.
+//   T + the inputs sent since the snapshot's ack (the ring's size does not cap it). With no env nothing is called.
 // - Never buffer inputs across a disconnect: while the socket is down, do not step; on reconnect
 //   the rejoin keyframe starts a new Predictor.
 import type { EnvSnap } from "@kc/shared";
@@ -163,7 +163,8 @@ export class Predictor {
     const msg = buildInputMsg(this.seq, input);
     this.seq += 1;
     copyBody(this.cur, this.prev);
-    this.applyEnv(this.cur, this.snapTick + this.count + 1);
+    // seq was just advanced, so unacked() already counts this input
+    this.applyEnv(this.cur, this.snapTick + this.unacked());
     stepBody(this.cur, msg, this.world);
     const cap = this.ring.length;
     if (this.count < cap) {
@@ -243,9 +244,19 @@ export class Predictor {
     out.facing = lerpAngle(facingRadians(this.prev.facing), facingRadians(this.cur.facing), alpha);
   }
 
-  /** The server tick the newest input is predicted to be processed at (snapshot tick + pending). */
+  /**
+   * The server tick the newest input is predicted to be processed at: the snapshot's tick plus the
+   * inputs sent after its ack. Counted from the seqs, not from the ring, so it keeps advancing
+   * (and so do the environment steps) when a full ring has overwritten its oldest inputs: those
+   * were still sent, and the server processes each at its own tick.
+   */
   predictedTick(): number {
-    return this.snapTick + this.count;
+    return this.snapTick + this.unacked();
+  }
+
+  /** Inputs sent after the last reconciled ack, kept in the ring or not. */
+  private unacked(): number {
+    return this.seq - 1 - this.ack;
   }
 
   /** Inputs sent and not yet acknowledged (at most the ring's capacity). */
