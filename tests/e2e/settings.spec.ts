@@ -5,8 +5,8 @@ import { expect, test, type Player } from "./support/fixtures";
 import { startTwoPlayerMatch, waitForPhase } from "./support/rooms";
 import { distanceMoved, walkInLegs } from "./support/walking";
 
-// The settings, from the menu and over a running match: the language switches the screen's text
-// and back, a rebound key shows on its key cap and survives a reload (it is saved to the account),
+// The settings, from the menu and over a running match: the language switches the screen's text,
+// it and a rebound key (shown on its key cap) survive a reload (they are saved to the account),
 // and in a match the gear opens the overlay over a clock that keeps running, and closing it gives
 // the keys back to the game. The match scene's shaders are warmed up early.
 
@@ -19,7 +19,9 @@ async function freshPlayer(openPlayer: () => Promise<Player>): Promise<Player> {
   return player;
 }
 
-test("settings: language and back, a rebound key kept over a reload", async ({ openPlayer }) => {
+test("settings: a language and a rebound key kept over a reload, then English again", async ({
+  openPlayer,
+}) => {
   test.setTimeout(60_000);
   const player = await freshPlayer(openPlayer);
   const { page } = player;
@@ -30,13 +32,12 @@ test("settings: language and back, a rebound key kept over a reload", async ({ o
   await expect(heading).toBeVisible();
   const english = (await heading.innerText()).trim();
 
-  // Vietnamese, then English again: the heading follows.
+  // Vietnamese: the heading follows.
   await page.getByTestId("settings-tab-language").click();
   await page.getByTestId("settings-language-vi").click();
   await expect(page.getByTestId("settings-language-vi")).toHaveAttribute("aria-pressed", "true");
   await expect(heading).not.toHaveText(english);
-  await page.getByTestId("settings-language-en").click();
-  await expect(heading).toHaveText(english);
+  const vietnamese = (await heading.innerText()).trim();
 
   // Rebind Interact's empty second slot to J: the key cap shows it, and it is saved.
   await page.getByTestId("settings-tab-controls").click();
@@ -46,15 +47,22 @@ test("settings: language and back, a rebound key kept over a reload", async ({ o
   await page.keyboard.press("KeyJ");
   await expect(slot).toHaveAttribute("data-code", "KeyJ");
   await expect(slot).toContainText("J");
-  await expect(page.getByTestId("settings-save-status")).toHaveAttribute("data-status", "saved", {
-    timeout: 10_000,
-  });
+  const saveStatus = page.getByTestId("settings-save-status");
+  await expect(saveStatus).toHaveAttribute("data-status", "saved", { timeout: 10_000 });
 
-  // A reload loads the settings from the account: still J, and still English.
+  // A reload loads the settings from the account: still Vietnamese, and still J.
   await page.reload();
-  await expect(heading).toHaveText(english);
+  await expect(heading).toHaveText(vietnamese);
   await page.getByTestId("settings-tab-controls").click();
   await expect(page.getByTestId("settings-bind-interact-1")).toHaveAttribute("data-code", "KeyJ");
+
+  // English again: the heading is back, and the choice is saved.
+  await page.getByTestId("settings-tab-language").click();
+  await expect(page.getByTestId("settings-language-vi")).toHaveAttribute("aria-pressed", "true");
+  await page.getByTestId("settings-language-en").click();
+  await expect(page.getByTestId("settings-language-en")).toHaveAttribute("aria-pressed", "true");
+  await expect(heading).toHaveText(english);
+  await expect(saveStatus).toHaveAttribute("data-status", "saved", { timeout: 10_000 });
 
   // Back to the menu.
   await page.getByTestId("nav-back").click();

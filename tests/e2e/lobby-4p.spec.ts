@@ -61,10 +61,10 @@ test("four players in one room all see each other's chefs move and reach the res
       },
     },
   );
-  for (const { page } of players) expect(await roomChefs(page)).toEqual(lobbyChefs);
-
   const matches: DebugMatch[] = [];
   for (const { page } of players) matches.push(await waitForPhase(page, "playing"));
+  // Read once every page is playing, so the room state is the started room's.
+  for (const { page } of players) expect(await roomChefs(page)).toEqual(lobbyChefs);
   const slots = matches.map((m) => m.mySlot);
   expect(new Set(slots).size).toBe(4);
   expect(new Set(matches.map((m) => m.matchId)).size).toBe(1);

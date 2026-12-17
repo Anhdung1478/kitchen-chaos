@@ -169,16 +169,29 @@ for (const levelId of LEVELS) {
 // Every real level at the default (medium) quality, briefly: the walking tests above play the
 // night market and the floating restaurant at low, which skips the floating restaurant's wave-water
 // shader, shadows and antialias (and uses fewer particles). These start a match (a room needs two
-// players), let the scene render for about three seconds, and check the level, the canvas's quality,
-// shadows and antialias, and the console. No walking, so no frame-time limit: the mean frame time
-// is reported, not asserted.
+// players), wait for the scene to be built and drawn, and check the level, the canvas's quality,
+// shadows and antialias, that no placeholder model is shown, and the console. No walking, so no
+// frame-time limit: the mean frame time over about three seconds is reported, not asserted.
 for (const levelId of LEVELS) {
   test(`${levelId} renders at medium quality`, async ({ openPlayer }) => {
     test.setTimeout(120_000);
     const players = await registerTwo(openPlayer);
     const [host, guest] = players.map((p) => p.page) as [Page, Page];
     await startMatch(host, [guest], { levelId });
-    const frames: string[] = [];
+    await waitForPhase(host, "playing", 20_000);
+
+    // The floating restaurant's gangplank: watched from the start of play, alongside the checks
+    // below, so they do not use up the match time its whole cycle needs. Reported, and through one
+    // whole cycle (both changes) within the level's own phase lengths, with room for a slow
+    // software-GL page.
+    const cycle = gangplankCycle(getLevel(levelId));
+    const plankWatch =
+      cycle === null
+        ? null
+        : watchGangplank(host, (cycle.extendedSeconds + cycle.retractedSeconds + 12) * 1000);
+    // Awaited below; marked handled so an early failure is not reported as unhandled meanwhile.
+    plankWatch?.catch(() => undefined);
+
     for (const page of [host, guest]) {
       const match = await waitForPhase(page, "playing", 20_000);
       expect(match.levelId).toBe(levelId);
@@ -186,35 +199,54 @@ for (const levelId of LEVELS) {
       expect(graphics?.quality).toBe("medium");
       expect(graphics?.canvas).toMatchObject({ quality: "medium", shadows: true, antialias: true });
     }
+
+    for (const page of [host, guest]) await expectNoBlockout(page, levelId);
+
+    const frames: string[] = [];
     for (const ms of await Promise.all([host, guest].map((page) => meanFrameMs(page, 3_000)))) {
       frames.push(ms.toFixed(0));
     }
     test.info().annotations.push({ type: "frame-ms", description: frames.join(" ") });
     console.log(`${levelId} at medium: ${frames.join(" ")} ms per frame`);
 
-    // No placeholder model once the scene has loaded (models may still be arriving at first).
-    for (const page of [host, guest]) {
-      await expect
-        .poll(async () => (await debugGraphics(page))?.scene.blockout, {
-          timeout: 15_000,
-          message: `no blockout model on ${levelId}`,
-        })
-        .toBe(false);
-    }
-
-    // The floating restaurant's gangplank: reported, and through one whole cycle (both changes)
-    // within the level's own phase lengths, with room for a slow software-GL page.
-    const cycle = gangplankCycle(getLevel(levelId));
-    if (cycle !== null) {
-      const seen = await watchGangplank(
-        host,
-        (cycle.extendedSeconds + cycle.retractedSeconds + 12) * 1000,
-      );
+    if (plankWatch !== null) {
+      const seen = await plankWatch;
       test.info().annotations.push({ type: "gangplank", description: seen.join(" → ") });
       expect(seen.length, `gangplank changes seen: ${seen.join(" → ")}`).toBeGreaterThanOrEqual(3);
     }
     expect(unexpectedConsoleProblems(players), "console problems at medium").toEqual([]);
   });
+}
+
+/**
+ * No placeholder (blockout) model in the page's scene. `scene.blockout` is false too before any
+ * scene layer has reported, so it is read only once the scene is built and drawn: `render.warmedUp`
+ * turns true only after the level view exists (the level layer reports its count as it builds the
+ * view, before handing it on) and a few frames have been drawn with compiled shader programs. Then
+ * it must be false (item models may still be arriving at first) and stay false over two seconds.
+ */
+async function expectNoBlockout(page: Page, levelId: string): Promise<void> {
+  await expect
+    .poll(
+      async () => {
+        const render = (await debugGraphics(page))?.render;
+        return render !== undefined && render.warmedUp && render.programs > 0;
+      },
+      { timeout: 20_000, message: `the ${levelId} scene is built and drawn` },
+    )
+    .toBe(true);
+  await expect
+    .poll(async () => (await debugGraphics(page))?.scene.blockout, {
+      timeout: 15_000,
+      message: `no blockout model on ${levelId}`,
+    })
+    .toBe(false);
+  for (let i = 0; i < 8; i += 1) {
+    await page.waitForTimeout(250);
+    const graphics = await debugGraphics(page);
+    expect(graphics?.scene.blockout, `a blockout model appeared on ${levelId}`).toBe(false);
+    expect(graphics?.render.warmedUp, `the ${levelId} scene stays warmed up`).toBe(true);
+  }
 }
 
 /**

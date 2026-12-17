@@ -1,5 +1,6 @@
 // The level data the specs need, read from the content package itself (the same source the server
 // and the client build their levels from), so a content change cannot leave a spec behind.
+// Content data is imported for layout and timing only, never to derive expected game rules.
 import {
   getLevel,
   listRecipes,
