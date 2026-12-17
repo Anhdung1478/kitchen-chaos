@@ -111,3 +111,36 @@
 .empty p {
   margin: 0;
 }
+
+/* A narrow window (640 px): the table must fit its panel, so the cells get tighter, the date and the
+   column titles may wrap and the portraits shrink. Nothing is hidden. */
+@media (max-width: 700px) {
+  .table th,
+  .table td {
+    padding: var(--kc-space-1) var(--kc-space-2);
+  }
+
+  .table th {
+    white-space: normal;
+  }
+
+  .date {
+    white-space: normal;
+  }
+
+  .table td.num {
+    white-space: nowrap;
+  }
+
+  .chefs {
+    flex-wrap: wrap;
+    max-width: 90px;
+    gap: 2px;
+  }
+
+  .chefs > * {
+    /* The portrait sets its size inline (rendered thumbnails), so only !important shrinks it. */
+    width: 20px !important;
+    height: 20px !important;
+  }
+}

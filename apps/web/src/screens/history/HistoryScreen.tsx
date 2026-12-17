@@ -1,9 +1,11 @@
+import { useEffect, useRef } from "react";
 import { useNavigate } from "react-router";
 import { PATHS } from "../../app/paths";
 import { useLanguage } from "../../i18n/language";
 import { formatDate, formatNumber } from "../../i18n/translate";
 import { useT } from "../../i18n/useT";
-import { Badge, Button, ChefPortrait, Panel, ScreenFrame, StarRating } from "../../ui";
+import { Button, ChefPortrait, Panel, ScreenFrame, StarRating } from "../../ui";
+import { PersonalBestBadge } from "./PersonalBestBadge";
 import { levelLabel } from "./levelLabel";
 import { useMatchHistory } from "./useMatchHistory";
 import styles from "./HistoryScreen.module.css";
@@ -14,6 +16,18 @@ export function HistoryScreen() {
   const lang = useLanguage((s) => s.lang);
   const navigate = useNavigate();
   const { items, status, loadMore, retry } = useMatchHistory();
+  const scroll = useRef<HTMLDivElement>(null);
+  /** Set when the player pressed Load more, so focus is only moved for them. */
+  const askedForMore = useRef(false);
+  useEffect(() => {
+    if (!askedForMore.current || status === "loading") return;
+    askedForMore.current = false;
+    const region = scroll.current;
+    // The button is gone after the last page (or replaced by Retry): focus would fall to the body.
+    if (region !== null && !region.contains(document.activeElement)) {
+      region.focus({ preventScroll: true });
+    }
+  }, [status]);
   const empty = items.length === 0 && status === "done";
 
   return (
@@ -41,6 +55,7 @@ export function HistoryScreen() {
           </p>
         ) : (
           <div
+            ref={scroll}
             className={styles.scroll}
             tabIndex={0}
             role="region"
@@ -93,11 +108,7 @@ export function HistoryScreen() {
                     <td className={styles.num}>
                       {m.ordersCompleted} / {m.ordersFailed}
                     </td>
-                    <td>
-                      {m.personalBest ? (
-                        <Badge variant="personalBest">{t("history.pb")}</Badge>
-                      ) : null}
-                    </td>
+                    <td>{m.personalBest ? <PersonalBestBadge /> : null}</td>
                   </tr>
                 ))}
               </tbody>
@@ -116,7 +127,10 @@ export function HistoryScreen() {
                 <Button
                   variant="secondary"
                   loading={status === "loading"}
-                  onClick={loadMore}
+                  onClick={() => {
+                    askedForMore.current = true;
+                    loadMore();
+                  }}
                   data-testid="history-load-more"
                 >
                   {t("history.loadMore")}

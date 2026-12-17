@@ -9,8 +9,9 @@ import { api, type ApiResult } from "../../net/api";
 import type { LevelProgressDto, MatchHistoryEntry, ProfileDto } from "../../net/protocol";
 import { useSession } from "../../state/session";
 import { useToasts } from "../../state/toasts";
-import { Badge, Button, ChefPortrait, Panel, ScreenFrame, StarRating, TextField } from "../../ui";
+import { Button, ChefPortrait, Panel, ScreenFrame, StarRating, TextField } from "../../ui";
 import { useLanguage } from "../../i18n/language";
+import { PersonalBestBadge } from "../history/PersonalBestBadge";
 import { levelLabel } from "../history/levelLabel";
 import { ChefPicker } from "../lobby/ChefPicker";
 import { pickableLevels } from "../lobby/lobbyRules";
@@ -264,7 +265,7 @@ function RecentRow({ match }: { match: MatchHistoryEntry }) {
       <span className={styles.levelName}>{levelLabel(t, match.levelId)}</span>
       <span className={styles.recentScore}>{formatNumber(match.finalScore, lang)}</span>
       <StarRating stars={match.stars} size="sm" />
-      {match.personalBest ? <Badge variant="personalBest">{t("history.pb")}</Badge> : null}
+      {match.personalBest ? <PersonalBestBadge /> : null}
     </li>
   );
 }

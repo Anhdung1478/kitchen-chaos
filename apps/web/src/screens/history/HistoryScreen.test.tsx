@@ -106,10 +106,18 @@ describe("HistoryScreen", () => {
     );
     renderScreen();
     await screen.findByTestId("history-row-m-1");
-    expect(within(screen.getByTestId("history-row-m-2")).getByText("Best")).toBeInTheDocument();
+    expect(within(screen.getByTestId("history-row-m-2")).getByText("New best")).toBeInTheDocument();
+    const badge = within(screen.getByTestId("history-row-m-2")).getByText("New best");
+    expect(badge.closest("[title]")).toHaveAttribute(
+      "title",
+      "Set a new personal best when played",
+    );
+    expect(screen.getByTestId("history-row-m-2")).toHaveTextContent(
+      "Set a new personal best when played",
+    );
     expect(screen.getByTestId("history-row-m-2")).toHaveAttribute("data-personal-best", "true");
     expect(screen.getByTestId("history-row-m-1")).toHaveAttribute("data-personal-best", "false");
-    expect(within(screen.getByTestId("history-row-m-1")).queryByText("Best")).toBeNull();
+    expect(within(screen.getByTestId("history-row-m-1")).queryByText("New best")).toBeNull();
   });
 
   it("shows the players that are there when fewer than playerCount remain", async () => {
@@ -139,6 +147,23 @@ describe("HistoryScreen", () => {
     expect(screen.queryByTestId("history-load-more")).toBeNull();
   });
 
+  it("after the last page the button is gone and focus moves to the scroll region", async () => {
+    vi.spyOn(api, "listMatches")
+      .mockResolvedValueOnce(ok([entry(1)], "c1"))
+      .mockResolvedValueOnce(ok([entry(2)], null));
+    renderScreen();
+    await userEvent.click(await screen.findByTestId("history-load-more"));
+    await screen.findByTestId("history-row-m-2");
+    await waitFor(() => expect(screen.getByTestId("history-scroll")).toHaveFocus());
+  });
+
+  it("does not take focus when the player did not press Load more", async () => {
+    vi.spyOn(api, "listMatches").mockResolvedValue(ok([entry(1)], null));
+    renderScreen();
+    await screen.findByTestId("history-row-m-1");
+    expect(screen.getByTestId("history-scroll")).not.toHaveFocus();
+  });
+
   it("a failed load shows the message and Try again retries", async () => {
     const listMatches = vi
       .spyOn(api, "listMatches")
@@ -165,7 +190,8 @@ describe("HistoryScreen", () => {
     vi.spyOn(api, "listMatches").mockResolvedValue(ok([entry(1, { personalBest: true })]));
     renderScreen();
     const row = await screen.findByTestId("history-row-m-1");
-    expect(row).toHaveTextContent("Kỷ lục");
+    expect(row).toHaveTextContent("Kỷ lục mới");
+    expect(row).toHaveTextContent("Lập kỷ lục mới khi chơi trận này");
     expect(screen.getByRole("heading", { level: 1, name: "Lịch sử trận" })).toBeInTheDocument();
   });
 });

@@ -321,7 +321,8 @@ export const vi: Messages = {
     orders: "Trả / lỡ",
     loadMore: "Xem thêm",
     empty: "Chưa có trận nào. Lịch sử sẽ hiện ở đây.",
-    pb: "Kỷ lục",
+    pb: "Kỷ lục mới",
+    pbHint: "Lập kỷ lục mới khi chơi trận này",
     loadFailed: "Không tải được lịch sử trận.",
   },
   settings: {

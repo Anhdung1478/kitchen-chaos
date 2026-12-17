@@ -367,7 +367,9 @@ describe("ProfileScreen", () => {
     mockApi({ matches: [match(1), match(2, { personalBest: true })] });
     renderScreen();
     expect(await screen.findByTestId("profile-recent-m-1")).toHaveTextContent("101");
-    expect(within(screen.getByTestId("profile-recent-m-2")).getByText("Best")).toBeInTheDocument();
+    expect(
+      within(screen.getByTestId("profile-recent-m-2")).getByText("New best"),
+    ).toBeInTheDocument();
     await userEvent.click(screen.getByTestId("profile-see-all"));
     expect(await screen.findByTestId("history-page")).toBeInTheDocument();
   });

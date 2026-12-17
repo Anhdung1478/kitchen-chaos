@@ -318,7 +318,8 @@ export const en = {
     orders: "Served / missed",
     loadMore: "Load more",
     empty: "No matches yet. Your history will show up here.",
-    pb: "Best",
+    pb: "New best",
+    pbHint: "Set a new personal best when played",
     loadFailed: "Couldn't load your match history.",
   },
   settings: {
