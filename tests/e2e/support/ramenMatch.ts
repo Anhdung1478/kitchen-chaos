@@ -1,4 +1,4 @@
-import { registerNewAccount } from "./accounts";
+import { registerNewAccount, setGraphicsQuality } from "./accounts";
 import { unexpectedConsoleProblems } from "./console";
 import { debugMatch, debugResult } from "./debug";
 import { expect, test, type Player } from "./fixtures";
@@ -18,6 +18,7 @@ export const FIRST_RAMEN_SCORE = 42;
 export async function playRamenMatch(
   openPlayer: () => Promise<Player>,
   count: 2 | 3 | 4,
+  opts: { quality?: "low" | "medium" } = {},
 ): Promise<void> {
   const players: Player[] = [];
   for (let i = 0; i < count; i += 1) {
@@ -26,6 +27,7 @@ export async function playRamenMatch(
     // The logged-out session check on the register page answers 401, which Chromium logs as a
     // "Failed to load resource" error; the console is watched from the main menu on.
     player.consoleProblems.length = 0;
+    if (opts.quality !== undefined) await setGraphicsQuality(player.page, opts.quality);
     players.push(player);
   }
   const pages = players.map((p) => p.page);

@@ -46,3 +46,28 @@ export async function expectMainMenu(page: Page, username: string): Promise<void
   await expect(page.getByTestId("menu-logout")).toBeVisible();
   await expect(page.getByTestId("menu-greeting")).toContainText(username);
 }
+
+/**
+ * Sets this account's graphics quality the way the app saves it (GET then PUT /api/settings, from
+ * the page, so the request is same-origin), then reloads so the settings store loads it.
+ */
+export async function setGraphicsQuality(
+  page: Page,
+  quality: "low" | "medium" | "high",
+): Promise<void> {
+  const status = await page.evaluate(async (q) => {
+    const json = { accept: "application/json" };
+    const got = await fetch("/api/settings", { headers: json, credentials: "same-origin" });
+    const { settings } = (await got.json()) as { settings: Record<string, unknown> };
+    const put = await fetch("/api/settings", {
+      method: "PUT",
+      headers: { ...json, "content-type": "application/json" },
+      credentials: "same-origin",
+      body: JSON.stringify({ ...settings, graphics: { quality: q } }),
+    });
+    return put.status;
+  }, quality);
+  expect(status, "PUT /api/settings").toBe(200);
+  await page.reload();
+  await expect(page.getByTestId("menu-logout")).toBeVisible();
+}

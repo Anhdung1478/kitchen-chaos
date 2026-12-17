@@ -1,0 +1,142 @@
+import type { Page } from "@playwright/test";
+import { registerNewAccount, setGraphicsQuality } from "./support/accounts";
+import { unexpectedConsoleProblems } from "./support/console";
+import { debugGraphics, debugMatch, debugRoom } from "./support/debug";
+import { expect, test, type Player } from "./support/fixtures";
+import { assertFrameRate, meanFrameMs } from "./support/frames";
+import { Chef } from "./support/kitchen";
+import { createRoom, joinRoom, pickLevel, setReady, waitForPhase } from "./support/rooms";
+
+// Plan item 5.10: each real level loads and plays with two players. Two accounts meet in a room,
+// the host picks the level (the difficulty panel follows), both reach the playing phase on that
+// level with a rendering canvas and a clean console, each moves by key presses and the other sees
+// it, and the 45 s test match ends on the Results screen.
+//
+// Not checked, because `__kcDebug` does not expose them (reported, no app code added): the
+// floating restaurant's gangplank environment (the entity view's `env` is not in `match()`), and
+// whether the scene still uses a blockout model on a level.
+
+// As in the match specs: software WebGL renders every page on the CPU.
+test.use({ viewport: { width: 480, height: 270 } });
+
+/**
+ * The graphics quality each level is played at: the default (medium) on the starter kitchen (two
+ * software-GL pages: 90–155 ms per frame here); low (no shadows, still water) on the night market
+ * and the floating restaurant, whose medium scenes cost two such pages 175–253 ms per frame, over
+ * the key-driven walk's limit. Low measured 39–99 ms on the floating restaurant.
+ */
+const QUALITY: Readonly<Record<string, "low" | "medium">> = {
+  "starter-kitchen": "medium",
+  "night-market": "low",
+  "floating-restaurant": "low",
+};
+
+const LEVELS = ["starter-kitchen", "night-market", "floating-restaurant"] as const;
+
+for (const levelId of LEVELS) {
+  test(`${levelId} loads and plays with two players`, async ({ openPlayer }) => {
+    test.setTimeout(120_000);
+    const players = await registerTwo(openPlayer);
+    const [host, guest] = players.map((p) => p.page) as [Page, Page];
+    // Vite's own messages (hot updates, full reloads), as an annotation: another change to the
+    // shared tree landing mid-test shows here, which tells a disturbed run from a product failure.
+    const vite = { type: "vite", description: "" };
+    test.info().annotations.push(vite);
+    for (const [i, page] of [host, guest].entries()) {
+      page.on("console", (message) => {
+        const text = message.text();
+        if (text.startsWith("[vite]") && !/connect/.test(text))
+          vite.description += `client ${i}: ${text} | `;
+      });
+    }
+    const quality = QUALITY[levelId] ?? "medium";
+    if (quality !== "medium")
+      for (const page of [host, guest]) await setGraphicsQuality(page, quality);
+
+    // Lobby: the host picks the level; both see it chosen and its difficulty panel.
+    const code = await createRoom(host);
+    await pickLevel(host, levelId);
+    await joinRoom(guest, code);
+    await expect(host.getByTestId("lobby-slot-1")).toHaveAttribute("data-state", "filled");
+    for (const page of [host, guest]) {
+      await expect.poll(async () => (await debugRoom(page))?.levelId).toBe(levelId);
+      const name = (await host.getByTestId(`lobby-level-${levelId}`).innerText()).trim();
+      const panel = page.getByTestId("lobby-difficulty");
+      await expect(panel).toBeVisible();
+      await expect(panel.getByRole("heading", { level: 3 })).toHaveText(name);
+      await expect(panel.getByTestId("lobby-difficulty-menu")).toBeVisible();
+    }
+
+    // Start: after the countdown both play this level on a canvas that renders.
+    for (const page of [host, guest]) await setReady(page);
+    await expect(host.getByTestId("lobby-start")).toBeEnabled();
+    await host.getByTestId("lobby-start").click();
+    const frames: string[] = [];
+    for (const [i, page] of [host, guest].entries()) {
+      await expect(page).toHaveURL(/\/game$/);
+      await expect(page.getByTestId("game-canvas").locator("canvas")).toBeVisible();
+      const match = await waitForPhase(page, "playing", 20_000);
+      expect(match.levelId).toBe(levelId);
+      const graphics = await debugGraphics(page);
+      expect(graphics?.canvas, "the live canvas's graphics context").not.toBeNull();
+      expect(graphics?.canvas?.quality).toBe(quality);
+      const ms = await meanFrameMs(page);
+      frames.push(ms.toFixed(0));
+      assertFrameRate(ms, `client ${i} on ${levelId}`);
+    }
+    test.info().annotations.push({ type: "frame-ms", description: frames.join(" ") });
+    expect(unexpectedConsoleProblems(players), "console problems at the start").toEqual([]);
+
+    // Each chef takes one step by key presses; the other page sees it move.
+    for (const [i, page] of [host, guest].entries()) {
+      const other = i === 0 ? guest : host;
+      const m = await waitForPhase(page, "playing");
+      const seen = await debugMatch(other);
+      const before = seen?.players.find((p) => p.slot === m.mySlot);
+      if (before === undefined) throw new Error(`client ${i}'s chef is not in the other view`);
+      await new Chef(`client ${i}`, page, m.mySlot).stepAnyFreeDirection();
+      await expect
+        .poll(async () => {
+          const now = (await debugMatch(other))?.players.find((p) => p.slot === m.mySlot);
+          return now === undefined ? 0 : Math.hypot(now.x - before.x, now.y - before.y);
+        })
+        .toBeGreaterThan(0.5);
+    }
+
+    // Once, on the first level: an order card shows its dish as a rendered image or as the
+    // labelled fallback dot (software GL may not have rendered the image yet).
+    if (levelId === "starter-kitchen") {
+      await expect
+        .poll(async () => (await debugMatch(host))?.orders.length ?? 0)
+        .toBeGreaterThan(0);
+      const order = (await debugMatch(host))?.orders[0];
+      if (order === undefined) throw new Error("no order");
+      const card = host.getByTestId(`hud-order-${order.id}`);
+      await expect(card.locator('img, [role="img"][aria-label]').first()).toBeVisible();
+    }
+
+    // The test match runs out; both reach the Results screen with the result saved.
+    const left = (await debugMatch(host))?.timeLeft ?? 60;
+    for (const page of [host, guest]) {
+      await expect(page.getByTestId("results")).toBeVisible({ timeout: (left + 30) * 1000 });
+      await expect(page.getByTestId("results-saving")).toHaveAttribute("data-status", "saved", {
+        timeout: 20_000,
+      });
+    }
+    expect(unexpectedConsoleProblems(players), "console problems in the match").toEqual([]);
+  });
+}
+
+/** Two new accounts in their own contexts, each on the main menu with a clean console. */
+async function registerTwo(openPlayer: () => Promise<Player>): Promise<Player[]> {
+  const players: Player[] = [];
+  for (let i = 0; i < 2; i += 1) {
+    const player = await openPlayer();
+    await registerNewAccount(player.page);
+    // The logged-out session check on the register page answers 401, which Chromium logs as a
+    // "Failed to load resource" error; the console is watched from the main menu on.
+    player.consoleProblems.length = 0;
+    players.push(player);
+  }
+  return players;
+}

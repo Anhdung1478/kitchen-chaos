@@ -144,6 +144,49 @@ export class Chef {
     }
   }
 
+  /**
+   * Walks one tile in the first free direction (right, left, down, up) and returns the tile. A
+   * neighbour holding a station, or outside the stations' bounds (the walls), is not tried; one
+   * the chef still cannot reach (water, say) is given up and the next direction tried. For levels
+   * whose layout the caller does not want to depend on.
+   */
+  async stepAnyFreeDirection(): Promise<[number, number]> {
+    const m = await this.state();
+    const x = Math.floor(m.me.x);
+    const y = Math.floor(m.me.y);
+    const xs = m.stations.map((st) => st.x);
+    const ys = m.stations.map((st) => st.y);
+    const inside = (tx: number, ty: number): boolean =>
+      tx >= Math.min(...xs) &&
+      tx <= Math.max(...xs) &&
+      ty >= Math.min(...ys) &&
+      ty <= Math.max(...ys);
+    const failures: string[] = [];
+    for (const [dx, dy] of [
+      [1, 0],
+      [-1, 0],
+      [0, 1],
+      [0, -1],
+    ] as const) {
+      const tile: [number, number] = [x + dx, y + dy];
+      if (!inside(...tile) || m.stations.some((st) => st.x === tile[0] && st.y === tile[1])) {
+        continue;
+      }
+      try {
+        await this.walk(tile);
+        return tile;
+      } catch (error) {
+        if (error instanceof Error && error.message.includes('left "playing"')) throw error;
+        failures.push(
+          `(${tile.join(", ")}): ${error instanceof Error ? error.message : String(error)}`,
+        );
+      }
+    }
+    throw new Error(
+      `${this.name}: no free neighbour of (${x}, ${y}) to step onto: ${failures.join("; ")}`,
+    );
+  }
+
   /** Walks through each listed tile in turn; consecutive tiles must share a row or a column. */
   async walk(...tiles: readonly (readonly [number, number])[]): Promise<void> {
     if (this.frameMs === null) await this.sampleFrames("first walk");

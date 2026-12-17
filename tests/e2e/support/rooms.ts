@@ -10,6 +10,12 @@ export async function createRoom(page: Page): Promise<string> {
   return code;
 }
 
+/** Host, in the lobby: picks the level in the map picker and waits until the room has it. */
+export async function pickLevel(host: Page, levelId: string): Promise<void> {
+  await host.getByTestId(`lobby-level-${levelId}`).click();
+  await expect.poll(async () => (await debugRoom(host))?.levelId).toBe(levelId);
+}
+
 /** Types the room code on the main menu and presses Join; does not wait for the outcome. */
 export async function submitJoin(page: Page, code: string): Promise<void> {
   await page.getByTestId("menu-join-code").fill(code);
@@ -49,9 +55,7 @@ export async function startMatch(
 ): Promise<string> {
   const code = await createRoom(host);
   if (opts.levelId !== undefined) {
-    const levelId = opts.levelId;
-    await host.getByTestId(`lobby-level-${levelId}`).click();
-    await expect.poll(async () => (await debugRoom(host))?.levelId).toBe(levelId);
+    await pickLevel(host, opts.levelId);
   }
   for (const [i, guest] of guests.entries()) {
     await joinRoom(guest, code);

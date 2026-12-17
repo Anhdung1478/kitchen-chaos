@@ -37,11 +37,13 @@ export interface DebugStation {
 
 export interface DebugMatch {
   matchId: string;
+  levelId: string;
   mySlot: number;
   phase: string;
   tick: number;
   timeLeft: number;
   score: number;
+  orders: { id: number; recipeId: string; timeLeft: number }[];
   players: DebugPlayer[];
   /** The predicted local chef (tiles). */
   me: { x: number; y: number; facing: number; seq: number };
@@ -65,6 +67,20 @@ export interface DebugStats {
   inputsSent: number;
 }
 
+/** What the live game canvas was made with (apps/web graphicsInfo.ts ActiveGraphics). */
+export interface DebugCanvasGraphics {
+  quality: string;
+  antialias: boolean;
+  shadows: boolean;
+  maxPixelRatio: number;
+}
+
+/** The quality setting, and the live canvas's graphics, or null without a game canvas. */
+export interface DebugGraphics {
+  quality: string;
+  canvas: DebugCanvasGraphics | null;
+}
+
 interface KcDebugView {
   route(): string;
   connection(): string;
@@ -72,9 +88,10 @@ interface KcDebugView {
   match(): DebugMatch | null;
   result(): DebugResult | null;
   stats(): DebugStats;
+  graphics(): DebugGraphics;
 }
 
-type DebugQuery = "route" | "connection" | "room" | "match" | "result" | "stats";
+type DebugQuery = "route" | "connection" | "room" | "match" | "result" | "stats" | "graphics";
 
 /**
  * Calls one `__kcDebug` getter. Null while the hook is not installed yet or the page is between
@@ -97,6 +114,7 @@ export const debugConnection = (page: Page) => query<string>(page, "connection")
 export const debugRoute = (page: Page) => query<string>(page, "route");
 export const debugRoom = (page: Page) => query<DebugRoom>(page, "room");
 export const debugResult = (page: Page) => query<DebugResult>(page, "result");
+export const debugGraphics = (page: Page) => query<DebugGraphics>(page, "graphics");
 
 /** Where `slot`'s chef is in this page's view, or null. */
 export async function chefPosition(
