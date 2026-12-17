@@ -1,0 +1,470 @@
+import type { CookMethod, CookwareId, LevelDef, RecipeDef } from "@kc/game-content";
+import { content, tuning } from "../../src/content";
+import { selectProfile } from "../../src/difficulty";
+import { isWalkableTile, loadLevel } from "../../src/level";
+import type { LevelRuntime, StationInstance } from "../../src/level";
+
+/** Every assumption constant of the model. They are written out in the report. */
+export const MODEL = {
+  /** Seconds one pick up, put down, pour or serve takes. */
+  interactSeconds: 0.4,
+  /** Real paths are longer than BFS steps (turns, other chefs, positioning). */
+  walkOverhead: 1.25,
+  /** Share of the time an average team spends on useful work. */
+  averageEfficiency: 0.55,
+  /** The same for a fast team. */
+  fastEfficiency: 0.8,
+  /** Average combo multiplier of an average team. */
+  averageCombo: 1.5,
+  /** Average combo multiplier of a fast team. */
+  fastCombo: 3,
+  /** The first star is this share of the average team's score. */
+  oneStarOfAverage: 0.6,
+} as const;
+
+export interface RecipeEstimate {
+  recipeId: string;
+  handsOnSeconds: number;
+  walkTiles: number;
+  interactions: number;
+  labourSeconds: number;
+  cookWaitSeconds: number;
+  stationBusy: Record<string, number>;
+}
+
+export interface LevelEstimate {
+  levelId: string;
+  players: 2 | 3 | 4;
+  ordersAverage: number;
+  ordersFast: number;
+  scoreAverage: number;
+  scoreFast: number;
+  bottleneck: string;
+  suggested: [number, number, number];
+  current: [number, number, number];
+}
+
+/** A walk between two stations: BFS steps and the expected gangplank wait in seconds. */
+interface Leg {
+  steps: number;
+  wait: number;
+}
+const NO_LEG: Leg = { steps: Infinity, wait: 0 };
+const ZERO_LEG: Leg = { steps: 0, wait: 0 };
+
+function legSeconds(leg: Leg): number {
+  return (leg.steps * MODEL.walkOverhead) / tuning().walkSpeed + leg.wait;
+}
+
+function sumLegs(...legs: Leg[]): Leg {
+  let steps = 0;
+  let wait = 0;
+  for (const leg of legs) {
+    steps += leg.steps;
+    wait += leg.wait;
+  }
+  return { steps, wait };
+}
+
+const NEIGHBOURS: readonly (readonly [number, number])[] = [
+  [0, -1],
+  [-1, 0],
+  [1, 0],
+  [0, 1],
+];
+
+function isDynamic(level: LevelRuntime, x: number, y: number): boolean {
+  return level.dynamicTiles.some((t) => t.pos.x === x && t.pos.y === y);
+}
+
+function isPassable(level: LevelRuntime, x: number, y: number): boolean {
+  return isWalkableTile(level, x, y) || isDynamic(level, x, y);
+}
+
+function accessTiles(level: LevelRuntime, station: StationInstance): number[] {
+  const out: number[] = [];
+  for (const [dx, dy] of NEIGHBOURS) {
+    const x = station.x + dx;
+    const y = station.y + dy;
+    if (isPassable(level, x, y)) out.push(y * level.width + x);
+  }
+  return out;
+}
+
+/** Expected wait of one crossing: a chef arriving at a random moment of the cycle. */
+function crossingWait(level: LevelRuntime): number {
+  const plank = level.def.environment.find((m) => m.id === "gangplank");
+  if (plank === undefined) return 0;
+  const { extendedSeconds, retractedSeconds } = plank;
+  return (retractedSeconds * retractedSeconds) / (2 * (extendedSeconds + retractedSeconds));
+}
+
+function legBetween(level: LevelRuntime, from: StationInstance, to: StationInstance): Leg {
+  const size = level.width * level.height;
+  const dist = new Array<number>(size).fill(-1);
+  const cross = new Array<number>(size).fill(0);
+  const queue: number[] = [];
+  const dynamicAt = (i: number): boolean =>
+    isDynamic(level, i % level.width, Math.floor(i / level.width));
+  for (const i of accessTiles(level, from)) {
+    dist[i] = 0;
+    cross[i] = dynamicAt(i) ? 1 : 0;
+    queue.push(i);
+  }
+  for (let head = 0; head < queue.length; head += 1) {
+    const u = queue[head] as number;
+    const ux = u % level.width;
+    const uy = Math.floor(u / level.width);
+    const du = dist[u] as number;
+    for (const [dx, dy] of NEIGHBOURS) {
+      const x = ux + dx;
+      const y = uy + dy;
+      if (!isPassable(level, x, y)) continue;
+      const v = y * level.width + x;
+      const entering = dynamicAt(v) && !dynamicAt(u) ? 1 : 0;
+      const c = (cross[u] as number) + entering;
+      if (dist[v] === -1) {
+        dist[v] = du + 1;
+        cross[v] = c;
+        queue.push(v);
+      } else if (dist[v] === du + 1 && c < (cross[v] as number)) {
+        cross[v] = c;
+      }
+    }
+  }
+  let best: Leg = NO_LEG;
+  let bestSeconds = Infinity;
+  const perCrossing = crossingWait(level);
+  for (const i of accessTiles(level, to)) {
+    const d = dist[i] as number;
+    if (d < 0) continue;
+    const leg: Leg = { steps: d, wait: (cross[i] as number) * perCrossing };
+    const seconds = legSeconds(leg);
+    if (seconds < bestSeconds) {
+      best = leg;
+      bestSeconds = seconds;
+    }
+  }
+  return best;
+}
+
+function station(level: LevelRuntime, id: number): StationInstance {
+  const found = level.stations[id - 1];
+  if (found === undefined) throw new Error(`unknown station id ${id}`);
+  return found;
+}
+
+/** BFS steps between the closest access tiles of two stations (dynamic tiles counted as walkable). */
+export function stationDistance(
+  level: LevelRuntime,
+  fromStationId: number,
+  toStationId: number,
+): number {
+  if (fromStationId === toStationId) return 0;
+  const leg = legBetween(level, station(level, fromStationId), station(level, toStationId));
+  if (leg.steps === Infinity) throw new Error(`station ${toStationId} is unreachable`);
+  return leg.steps;
+}
+
+function leg(level: LevelRuntime, a: StationInstance, b: StationInstance): Leg {
+  return a.id === b.id ? ZERO_LEG : legBetween(level, a, b);
+}
+
+function ofType(level: LevelRuntime, type: StationInstance["type"]): StationInstance[] {
+  return level.stations.filter((s) => s.type === type);
+}
+
+function cookwareAt(level: LevelRuntime, s: StationInstance): CookwareId | null {
+  const eq = level.initialEquipment.find((e) => e.stationId === s.id);
+  return eq === undefined || eq.def === "extinguisher" ? null : eq.def;
+}
+
+function stovesWith(level: LevelRuntime, method: CookMethod): StationInstance[] {
+  return ofType(level, "stove").filter((s) => {
+    const cw = cookwareAt(level, s);
+    return cw !== null && content().cookware(cw).method === method;
+  });
+}
+
+function need<T>(list: readonly T[], what: string): readonly T[] {
+  if (list.length === 0) throw new Error(`the level has no ${what}`);
+  return list;
+}
+
+/** The pair (a, b) with the cheapest leg a → b; ties go to the lower station ids. */
+function closestPair(
+  level: LevelRuntime,
+  as: readonly StationInstance[],
+  bs: readonly StationInstance[],
+): { a: StationInstance; b: StationInstance; leg: Leg } {
+  let best: { a: StationInstance; b: StationInstance; leg: Leg } | null = null;
+  let bestSeconds = Infinity;
+  for (const a of as) {
+    for (const b of bs) {
+      const l = leg(level, a, b);
+      const seconds = legSeconds(l);
+      if (seconds < bestSeconds) {
+        best = { a, b, leg: l };
+        bestSeconds = seconds;
+      }
+    }
+  }
+  if (best === null) throw new Error("no reachable pair of stations");
+  return best;
+}
+
+interface ComponentPlan {
+  ingredient: string;
+  chopSeconds: number;
+  cookSeconds: number;
+  method: CookMethod | null;
+}
+
+function planComponent(recipe: RecipeDef, index: number): ComponentPlan {
+  const comp = recipe.components[index];
+  if (comp === undefined) throw new Error("component index out of range");
+  const transitions = content().ingredient(comp.ingredient).transitions;
+  const find = (via: string, from: string): number | undefined =>
+    transitions.find((t) => t.via === via && t.from === from)?.seconds;
+  let chopSeconds = 0;
+  let cookSeconds = 0;
+  let method: CookMethod | null = null;
+  if (comp.state === "chopped") {
+    chopSeconds = find("chop", "raw") ?? 0;
+  } else if (comp.state === "cooked" && comp.method !== undefined) {
+    method = comp.method;
+    const fromRaw = find(method, "raw");
+    if (fromRaw !== undefined) {
+      cookSeconds = fromRaw;
+    } else {
+      cookSeconds = find(method, "chopped") ?? 0;
+      chopSeconds = find("chop", "raw") ?? 0;
+    }
+  }
+  return { ingredient: comp.ingredient, chopSeconds, cookSeconds, method };
+}
+
+function addBusy(busy: Record<string, number>, key: string, seconds: number): void {
+  busy[key] = (busy[key] ?? 0) + seconds;
+}
+
+export function estimateRecipe(level: LevelRuntime, recipe: RecipeDef): RecipeEstimate {
+  const t = tuning();
+  const windows = need(ofType(level, "serving-window"), "serving window");
+  const counters = need(
+    ofType(level, "counter").filter((s) => cookwareAt(level, s) === null && s.symbol !== "X"),
+    "plain counter",
+  );
+  const assemblyPair = closestPair(level, counters, windows);
+  const assembly = assemblyPair.a;
+  const boards = ofType(level, "board");
+  const grills = ofType(level, "grill");
+
+  const plans = recipe.components.map((_, i) => planComponent(recipe, i));
+
+  // One stove per cookware: the one with the shortest round trip to the assembly point.
+  const stoveFor = new Map<CookwareId, StationInstance>();
+  for (const cw of recipe.cookware) {
+    const stoves = need(
+      ofType(level, "stove").filter((s) => cookwareAt(level, s) === cw),
+      `stove with a ${cw}`,
+    );
+    stoveFor.set(cw, closestPair(level, stoves, [assembly]).a);
+  }
+
+  let walk: Leg = ZERO_LEG;
+  let interactions = 0;
+  let chopTotal = 0;
+  const busy: Record<string, number> = {};
+  let cookWait = 0;
+  const cookwareCook = new Map<CookwareId, number>();
+
+  for (const plan of plans) {
+    const crates = need(
+      ofType(level, "crate").filter((s) => s.crateIngredient === plan.ingredient),
+      `crate of ${plan.ingredient}`,
+    );
+    const stops: StationInstance[][] = [[...crates]];
+    if (plan.chopSeconds > 0) stops.push([...need(boards, "board")]);
+    let cookCandidates: StationInstance[] | null = null;
+    let cookware: CookwareId | null = null;
+    if (plan.method === "grill") {
+      cookCandidates = [...need(grills, "grill")];
+    } else if (plan.method !== null) {
+      cookware =
+        recipe.cookware.find((cw) => content().cookware(cw).method === plan.method) ?? null;
+      const stove = cookware === null ? undefined : stoveFor.get(cookware);
+      cookCandidates =
+        stove === undefined ? [...need(stovesWith(level, plan.method), "stove")] : [stove];
+    }
+    if (cookCandidates !== null) stops.push(cookCandidates);
+    stops.push([assembly]);
+
+    // Cheapest chain through the candidate stations of each stop, by dynamic programming.
+    let costs = (stops[0] as StationInstance[]).map((s) => ({ s, leg: ZERO_LEG }));
+    for (let k = 1; k < stops.length; k += 1) {
+      costs = (stops[k] as StationInstance[]).map((s) => {
+        let best = { s, leg: NO_LEG };
+        let bestSeconds = Infinity;
+        for (const prev of costs) {
+          const total = sumLegs(prev.leg, leg(level, prev.s, s));
+          const seconds = legSeconds(total);
+          if (seconds < bestSeconds) {
+            best = { s, leg: total };
+            bestSeconds = seconds;
+          }
+        }
+        return best;
+      });
+    }
+    const chain = costs[0];
+    if (chain === undefined || chain.leg.steps === Infinity) {
+      throw new Error(`no walkable route for ${plan.ingredient}`);
+    }
+    walk = sumLegs(walk, chain.leg);
+
+    interactions += 2;
+    chopTotal += plan.chopSeconds;
+    if (plan.chopSeconds > 0) {
+      interactions += 2;
+      addBusy(busy, "board", plan.chopSeconds);
+    }
+    if (plan.method === "grill") {
+      interactions += 2;
+      addBusy(busy, "grill", plan.cookSeconds);
+    }
+    if (plan.method !== null) cookWait = Math.max(cookWait, plan.cookSeconds);
+    if (cookware !== null) {
+      cookwareCook.set(cookware, Math.max(cookwareCook.get(cookware) ?? 0, plan.cookSeconds));
+    }
+  }
+
+  // Each cookware: pick up, pour, put back; one round trip stove → assembly → stove.
+  for (const [cw, seconds] of cookwareCook) {
+    const stove = stoveFor.get(cw) as StationInstance;
+    const there = leg(level, stove, assembly);
+    walk = sumLegs(walk, there, there);
+    interactions += 3;
+    addBusy(busy, `stove:${content().cookware(cw).method}`, seconds);
+  }
+  // Container: stack → assembly, assembly → window; take, put, pick up, serve.
+  const stackType = recipe.container === "plate" ? "plate-stack" : "bowl-stack";
+  const stacks = need(ofType(level, stackType), stackType);
+  const stack = closestPair(level, stacks, [assembly]);
+  walk = sumLegs(walk, stack.leg, assemblyPair.leg);
+  interactions += 4;
+  // Dirty dish: dirty-return → sink; take, load.
+  const dirty = closestPair(
+    level,
+    need(ofType(level, "dirty-return"), "dirty-return"),
+    need(ofType(level, "sink"), "sink"),
+  );
+  walk = sumLegs(walk, dirty.leg);
+  interactions += 2;
+  addBusy(busy, "sink", t.washSeconds);
+
+  const handsOnSeconds = chopTotal + t.washSeconds;
+  const labourSeconds = handsOnSeconds + legSeconds(walk) + interactions * MODEL.interactSeconds;
+  return {
+    recipeId: recipe.id,
+    handsOnSeconds,
+    walkTiles: walk.steps,
+    interactions,
+    labourSeconds,
+    cookWaitSeconds: cookWait,
+    stationBusy: busy,
+  };
+}
+
+function round5(x: number): number {
+  return Math.round(x / 5) * 5;
+}
+
+/** Strictly ascending multiples of 5, the first at least 5. */
+function ascending(a: number, b: number, c: number): [number, number, number] {
+  const first = Math.max(5, a);
+  const second = Math.max(b, first + 5);
+  return [first, second, Math.max(c, second + 5)];
+}
+
+/** A recipe can be cooked on the level when every ingredient has a crate. */
+function isCookable(level: LevelRuntime, recipe: RecipeDef): boolean {
+  return recipe.components.every((c) =>
+    level.stations.some((s) => s.type === "crate" && s.crateIngredient === c.ingredient),
+  );
+}
+
+function groupCount(level: LevelRuntime, group: string): number {
+  if (group === "board" || group === "grill" || group === "sink")
+    return ofType(level, group).length;
+  return stovesWith(level, group.slice("stove:".length) as CookMethod).length;
+}
+
+export function estimateLevel(def: LevelDef, players: 2 | 3 | 4): LevelEstimate {
+  const level = loadLevel(def, players);
+  const profile = selectProfile(def, players);
+  const t = tuning();
+  const entries = def.menu
+    .map((id) => ({ recipe: content().recipe(id), weight: profile.recipeWeights[id] ?? 0 }))
+    .filter((e) => e.weight > 0 && isCookable(level, e.recipe));
+  const totalWeight = entries.reduce((sum, e) => sum + e.weight, 0);
+  if (totalWeight <= 0) throw new Error(`level ${def.id} has no recipe that can be cooked`);
+
+  let labour = 0;
+  let cookWait = 0;
+  let base = 0;
+  const busy: Record<string, number> = {};
+  for (const { recipe, weight } of entries) {
+    const share = weight / totalWeight;
+    const est = estimateRecipe(level, recipe);
+    labour += share * est.labourSeconds;
+    cookWait += share * est.cookWaitSeconds;
+    base += share * recipe.baseScore;
+    for (const [group, seconds] of Object.entries(est.stationBusy)) {
+      addBusy(busy, group, share * seconds);
+    }
+  }
+
+  let stationRate = Infinity;
+  let limiter = "team";
+  for (const group of Object.keys(busy).sort()) {
+    const seconds = busy[group] ?? 0;
+    if (seconds <= 0) continue;
+    const rate = groupCount(level, group) / seconds;
+    if (rate < stationRate) {
+      stationRate = rate;
+      limiter = group;
+    }
+  }
+
+  const arrivals = Math.floor(def.durationSeconds / profile.orderInterval);
+  const play = (efficiency: number, combo: number, tip: number) => {
+    const teamRate = (players * efficiency) / labour;
+    const rate = Math.min(teamRate, stationRate);
+    const made = Math.max(0, Math.floor((def.durationSeconds - cookWait) * rate));
+    const orders = Math.min(made, arrivals);
+    const expired = Math.max(0, arrivals - orders);
+    const score = Math.max(0, orders * (base + tip * combo) - expired * t.expiryPenalty);
+    const bottleneck =
+      made > arrivals ? "order supply" : teamRate <= stationRate ? "team" : limiter;
+    return { orders, score, bottleneck };
+  };
+  const avg = play(MODEL.averageEfficiency, MODEL.averageCombo, t.tipMid);
+  const fast = play(MODEL.fastEfficiency, MODEL.fastCombo, t.tipHigh);
+
+  return {
+    levelId: def.id,
+    players,
+    ordersAverage: avg.orders,
+    ordersFast: fast.orders,
+    scoreAverage: avg.score,
+    scoreFast: fast.score,
+    bottleneck: avg.bottleneck,
+    suggested: ascending(
+      round5(MODEL.oneStarOfAverage * avg.score),
+      round5(avg.score),
+      round5(fast.score),
+    ),
+    current: [...profile.starThresholds],
+  };
+}
