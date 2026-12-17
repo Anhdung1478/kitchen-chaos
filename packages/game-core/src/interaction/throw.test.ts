@@ -1,0 +1,484 @@
+import type { GameEvent } from "@kc/shared";
+import type { LevelDef } from "@kc/game-content";
+import { describe, expect, it } from "vitest";
+import {
+  checkInvariants,
+  createItem,
+  getItem,
+  heldItem,
+  moveItem,
+  stationItem,
+  type Item,
+} from "../items";
+import type { StationInstance } from "../level";
+import { getPlayer, setPlayerConnected, type MatchState, type Slot } from "../match";
+import { useFixtureContent } from "../testing/content";
+import { stateDigest } from "../testing/digest";
+import { LEVEL_OPEN, LEVEL_WATER, withLevel } from "../testing/fixtures";
+import { give, ingredientInit, putOn } from "../testing/items";
+import { newMatch, placeChef } from "../testing/match";
+import { canReceiveThrown, resolveThrow, stepFlights } from "./throw";
+
+useFixtureContent();
+
+// LEVEL_KITCHEN initial items: 1 pot on stove 12 (8,3), 2 pan on 16, 3 steamer on 18, 4 extinguisher
+// on counter 23. Plate stack 7 has 3 clean plates. LEVEL_WATER: the pot on stove 2 (7,1), board 3 (6,3).
+const POT = 1;
+const EXTINGUISHER = 4;
+
+/** A level with row 1 `#1.~~~~~~.#`: a throw from (1.5, 1.5) ends over the water at range. */
+const LEVEL_WATER_RUN: LevelDef = withLevel(LEVEL_OPEN, {
+  id: "fx-throw-water",
+  grid: [
+    "###########", // y 0
+    "#1.~~~~~~.#", // y 1
+    "#2.......3#", // y 2
+    "#4........#", // y 3
+    "###########", // y 4
+  ],
+});
+
+function setup(level?: LevelDef): MatchState {
+  const state = newMatch(level === undefined ? undefined : { level });
+  expect(checkInvariants(state)).toEqual([]);
+  return state;
+}
+
+function station(state: MatchState, id: number): StationInstance {
+  const s = state.level.stations[id - 1];
+  if (s === undefined) throw new Error(`no station ${id}`);
+  return s;
+}
+
+/** A plate taken off LEVEL_KITCHEN's plate stack 7 (keeps the plate count), held or on a station. */
+function plate(state: MatchState, where: { slot: Slot } | { stationId: number }): Item {
+  station(state, 7).clean -= 1;
+  const loc =
+    "slot" in where
+      ? { kind: "held" as const, slot: where.slot }
+      : { kind: "onStation" as const, stationId: where.stationId };
+  return createItem(state, { kind: "container", def: "plate", home: 7, loc });
+}
+
+/** Presses Q for `slot` and checks the invariants. */
+function throwFor(state: MatchState, slot: Slot = 0): GameEvent[] {
+  const events: GameEvent[] = [];
+  resolveThrow(state, slot, events);
+  expect(checkInvariants(state)).toEqual([]);
+  return events;
+}
+
+/** One stepFlights call, then the invariants. */
+function step(state: MatchState): GameEvent[] {
+  const events: GameEvent[] = [];
+  stepFlights(state, events);
+  expect(checkInvariants(state)).toEqual([]);
+  return events;
+}
+
+/** Steps until item `id` is no longer flying (or is gone): the number of calls and all their events. */
+function flyOut(
+  state: MatchState,
+  id: number,
+  limit = 100,
+): { calls: number; events: GameEvent[] } {
+  const events: GameEvent[] = [];
+  for (let calls = 1; calls <= limit; calls++) {
+    events.push(...step(state));
+    const item = state.items.get(id);
+    if (item === undefined || item.loc.kind !== "flying") return { calls, events };
+  }
+  throw new Error(`item ${id} still flying after ${limit} calls`);
+}
+
+/** A raw pork held by `slot`, thrown from (x, y) facing `facing`; returns its id. */
+function throwPork(
+  state: MatchState,
+  x: number,
+  y: number,
+  facing: number,
+  slot: Slot = 0,
+): number {
+  placeChef(state, slot, x, y, facing);
+  const pork = give(state, slot, ingredientInit("pork"));
+  expect(throwFor(state, slot)).toEqual([{ e: "throw", slot, itemId: pork.id }]);
+  return pork.id;
+}
+
+function statsOf(state: MatchState, slot: Slot) {
+  const p = getPlayer(state, slot);
+  if (p === null) throw new Error(`no player ${slot}`);
+  return p.stats;
+}
+
+// ---- launch ----------------------------------------------------------------------------------
+
+describe("resolveThrow", () => {
+  it("launches a held ingredient from the chef's centre along the facing", () => {
+    const state = setup();
+    placeChef(state, 0, 1.5, 2.5, 0);
+    const pork = give(state, 0, ingredientInit("pork"), { lastHandler: null });
+    expect(throwFor(state)).toEqual([{ e: "throw", slot: 0, itemId: pork.id }]);
+    expect(getItem(state, pork.id).loc).toEqual({
+      kind: "flying",
+      x: 1.5,
+      y: 2.5,
+      dirX: 1,
+      dirY: 0,
+      travelled: 0,
+      thrower: 0,
+      lastFreeTile: { x: 1, y: 2 },
+    });
+    expect(getItem(state, pork.id).lastHandler).toBe(0);
+    expect(heldItem(state, 0)).toBeNull();
+  });
+
+  it("starts with lastFreeTile null when the chef's tile is not free floor", () => {
+    const state = setup();
+    placeChef(state, 0, 2.5, 2.5, 64);
+    createItem(state, { ...ingredientInit("egg"), loc: { kind: "onFloor", tx: 2, ty: 2 } });
+    const pork = give(state, 0, ingredientInit("pork"));
+    throwFor(state);
+    const loc = getItem(state, pork.id).loc;
+    expect(loc).toMatchObject({ kind: "flying", dirX: 0, dirY: 1, lastFreeTile: null });
+  });
+
+  it.each([
+    ["a plate", (s: MatchState) => plate(s, { slot: 0 }).id],
+    [
+      "a pot",
+      (s: MatchState) => {
+        moveItem(s, POT, { kind: "held", slot: 0 });
+        return POT;
+      },
+    ],
+    [
+      "the extinguisher",
+      (s: MatchState) => {
+        moveItem(s, EXTINGUISHER, { kind: "held", slot: 0 });
+        return EXTINGUISHER;
+      },
+    ],
+    ["empty hands", () => null],
+  ])("rejects %s with not_throwable and moves nothing", (_name, hold) => {
+    const state = setup();
+    placeChef(state, 0, 1.5, 2.5, 0);
+    const id = hold(state);
+    const before = stateDigest(state);
+    expect(throwFor(state)).toEqual([{ e: "interactRejected", slot: 0, reason: "not_throwable" }]);
+    expect(stateDigest(state)).toBe(before);
+    if (id !== null) expect(heldItem(state, 0)?.id).toBe(id);
+    expect(statsOf(state, 0).itemsThrown).toBe(0);
+  });
+
+  it("counts each throw in stats.itemsThrown of the thrower", () => {
+    const state = setup();
+    throwPork(state, 1.5, 2.5, 0);
+    expect(statsOf(state, 0).itemsThrown).toBe(1);
+    throwPork(state, 1.5, 6.5, 0);
+    expect(statsOf(state, 0).itemsThrown).toBe(2);
+    expect(statsOf(state, 1).itemsThrown).toBe(0);
+    throwPork(state, 8.5, 2.5, 128, 1);
+    expect(statsOf(state, 1).itemsThrown).toBe(1);
+    expect(statsOf(state, 0).itemsThrown).toBe(2);
+  });
+});
+
+// ---- flight outcomes -------------------------------------------------------------------------
+
+describe("stepFlights", () => {
+  it("advances throwSpeed / 60 per call", () => {
+    const state = setup();
+    const id = throwPork(state, 1.5, 2.5, 0);
+    expect(step(state)).toEqual([]);
+    const loc = getItem(state, id).loc;
+    expect(loc).toMatchObject({ kind: "flying", x: 1.5 + 8 / 60, y: 2.5, travelled: 8 / 60 });
+  });
+
+  it("LEVEL_WATER: crosses the water and lands on board 3 after 19 calls", () => {
+    const state = setup(LEVEL_WATER);
+    const id = throwPork(state, 3.5, 3.5, 0);
+    const { calls, events } = flyOut(state, id);
+    expect(calls).toBe(19);
+    expect(events).toEqual([{ e: "place", slot: 0, itemId: id }]);
+    expect(getItem(state, id).loc).toEqual({ kind: "onStation", stationId: 3 });
+    expect(stationItem(state, 3)?.id).toBe(id);
+  });
+
+  it("LEVEL_WATER: the pot on stove 2 rejects raw pork, so it lands on (6, 1)", () => {
+    const state = setup(LEVEL_WATER);
+    const pot = stationItem(state, 2);
+    expect(pot?.def).toBe("pot");
+    const id = throwPork(state, 2.5, 1.5, 0);
+    const { events } = flyOut(state, id);
+    expect(events).toEqual([]);
+    expect(getItem(state, id).loc).toEqual({ kind: "onFloor", tx: 6, ty: 1 });
+    expect(pot?.contents).toEqual([]);
+  });
+
+  it("LEVEL_KITCHEN: with nobody in the way it lands on (6, 2) once travelled reaches 5", () => {
+    const state = setup();
+    const id = throwPork(state, 1.5, 2.5, 0);
+    let last = 0;
+    for (let calls = 1; calls <= 100; calls++) {
+      step(state);
+      const loc = getItem(state, id).loc;
+      if (loc.kind !== "flying") break;
+      expect(loc.travelled).toBeLessThan(5);
+      last = loc.travelled;
+    }
+    expect(last).toBeGreaterThan(5 - 8 / 60);
+    expect(getItem(state, id).loc).toEqual({ kind: "onFloor", tx: 6, ty: 2 });
+  });
+
+  it("LEVEL_OPEN: hits the wall and lands on (5, 1)", () => {
+    const state = setup(LEVEL_OPEN);
+    const id = throwPork(state, 4.5, 1.5, 0);
+    const { calls, events } = flyOut(state, id);
+    expect(calls).toBe(12); // 1.5 tiles to x = 6, the wall: ceil(1.5 / (8/60)) = 12
+    expect(events).toEqual([]);
+    expect(getItem(state, id).loc).toEqual({ kind: "onFloor", tx: 5, ty: 1 });
+  });
+
+  it("ends over water at range: the pork is destroyed and nothing respawns", () => {
+    const state = setup(LEVEL_WATER_RUN);
+    const id = throwPork(state, 1.5, 1.5, 0);
+    const { calls, events } = flyOut(state, id);
+    expect(calls).toBe(38); // ceil(5 / (8/60))
+    expect(events).toEqual([]);
+    expect(state.items.has(id)).toBe(false);
+    expect(state.snapshot.removedItems).toContain(id);
+    expect(state.pendingRespawns).toEqual([]);
+  });
+
+  it("puts raw rice into the pot on stove 12 and restarts its burnTicks", () => {
+    const state = setup();
+    getItem(state, POT).burnTicks = 100;
+    placeChef(state, 0, 6.5, 3.5, 0);
+    const rice = give(state, 0, ingredientInit("rice"));
+    throwFor(state);
+    const { events } = flyOut(state, rice.id);
+    expect(events).toEqual([{ e: "place", slot: 0, itemId: rice.id }]);
+    expect(getItem(state, rice.id).loc).toEqual({ kind: "inContainer", containerId: POT });
+    expect(getItem(state, POT).contents).toEqual([rice.id]);
+    expect(getItem(state, POT).burnTicks).toBe(0);
+    expect(getItem(state, rice.id).lastHandler).toBe(0);
+  });
+
+  it("lands on the floor before a counter that holds a plate (never onto the plate)", () => {
+    const state = setup();
+    const p = plate(state, { stationId: 10 }); // counter 10 at (4,3)
+    const id = throwPork(state, 2.5, 3.5, 0);
+    const { events } = flyOut(state, id);
+    expect(events).toEqual([]);
+    expect(getItem(state, id).loc).toEqual({ kind: "onFloor", tx: 3, ty: 3 });
+    expect(p.contents).toEqual([]);
+  });
+
+  it("lands on an empty counter in its path", () => {
+    const state = setup();
+    const id = throwPork(state, 2.5, 3.5, 0);
+    const { events } = flyOut(state, id);
+    expect(events).toEqual([{ e: "place", slot: 0, itemId: id }]);
+    expect(getItem(state, id).loc).toEqual({ kind: "onStation", stationId: 10 });
+  });
+
+  it("steps several flying items in id order in one call", () => {
+    const state = setup();
+    const a = throwPork(state, 1.5, 2.5, 0, 0);
+    const b = throwPork(state, 1.5, 6.5, 0, 1);
+    step(state);
+    expect(getItem(state, a).loc).toMatchObject({ travelled: 8 / 60 });
+    expect(getItem(state, b).loc).toMatchObject({ travelled: 8 / 60 });
+  });
+});
+
+// ---- landing fallbacks -----------------------------------------------------------------------
+
+describe("stepFlights: landing", () => {
+  it("lands on lastFreeTile while it is still free", () => {
+    const state = setup(LEVEL_OPEN);
+    const id = throwPork(state, 4.5, 1.5, 0);
+    flyOut(state, id);
+    expect(getItem(state, id).loc).toEqual({ kind: "onFloor", tx: 5, ty: 1 });
+  });
+
+  it("when lastFreeTile was taken meanwhile, searches from the current tile first (G8)", () => {
+    const state = setup(LEVEL_OPEN);
+    const id = throwPork(state, 4.5, 1.5, 0);
+    for (let i = 0; i < 11; i++) step(state); // x ≈ 5.97, still over (5, 1)
+    expect(getItem(state, id).loc).toMatchObject({ kind: "flying", lastFreeTile: { x: 5, y: 1 } });
+    createItem(state, { ...ingredientInit("egg"), loc: { kind: "onFloor", tx: 5, ty: 1 } });
+    expect(step(state)).toEqual([]); // the wall (6, 1)
+    // BFS from (6, 1): its only walkable neighbour is (5, 1), now taken; from there +x is the wall
+    // and +y (5, 2) is free.
+    expect(getItem(state, id).loc).toEqual({ kind: "onFloor", tx: 5, ty: 2 });
+  });
+
+  it("when nothing is free around the current tile, searches from lastFreeTile (G8)", () => {
+    // Row 1: thrown from (2, 1) over water into the wall (5, 1), whose neighbours are all water or wall.
+    const level = withLevel(LEVEL_OPEN, {
+      id: "fx-throw-island",
+      grid: ["#########", "#1.~~#~~#", "#2.~~~~~#", "#3.~~~~~#", "#4.~~~~~#", "#########"],
+    });
+    const state = setup(level);
+    const id = throwPork(state, 2.5, 1.5, 0);
+    expect(getItem(state, id).loc).toMatchObject({ lastFreeTile: { x: 2, y: 1 } });
+    for (let i = 0; i < 4; i++) step(state); // x ≈ 3.03, over the water
+    createItem(state, { ...ingredientInit("egg"), loc: { kind: "onFloor", tx: 2, ty: 1 } });
+    const { events } = flyOut(state, id);
+    expect(events).toEqual([]);
+    // BFS from (2, 1): +x (3, 1) is water, +y (2, 2) is free.
+    expect(getItem(state, id).loc).toEqual({ kind: "onFloor", tx: 2, ty: 2 });
+  });
+
+  it("with lastFreeTile null and no free tile from the current one, it is lost to the water", () => {
+    // Row 1 `#1C##`: the chef's own tile holds an egg (so lastFreeTile starts null) and the counter
+    // holds an egg (so it cannot receive); no other tile is reachable.
+    const level = withLevel(LEVEL_OPEN, {
+      id: "fx-throw-pocket",
+      grid: ["#####", "#1C##", "#####", "#2#3#", "#4###", "#####"],
+    });
+    const state = setup(level);
+    putOn(state, 1, ingredientInit("egg"));
+    createItem(state, { ...ingredientInit("egg"), loc: { kind: "onFloor", tx: 1, ty: 1 } });
+    const id = throwPork(state, 1.5, 1.5, 0);
+    expect(getItem(state, id).loc).toMatchObject({ lastFreeTile: null });
+    const { calls, events } = flyOut(state, id);
+    expect(calls).toBe(4); // x = 1.5 + 4 × 8/60 reaches the counter (2, 1)
+    expect(events).toEqual([]);
+    expect(state.items.has(id)).toBe(false);
+    expect(state.pendingRespawns).toEqual([]);
+  });
+});
+
+// ---- catching --------------------------------------------------------------------------------
+
+describe("stepFlights: catching", () => {
+  it("slot 1 facing the item with empty hands catches it", () => {
+    const state = setup();
+    placeChef(state, 1, 4.5, 2.5, 128);
+    const id = throwPork(state, 1.5, 2.5, 0);
+    const { calls, events } = flyOut(state, id);
+    expect(calls).toBe(19); // first within 0.5 of x = 4.5 at x = 1.5 + 19 × 8/60
+    expect(events).toEqual([{ e: "catch", slot: 1, itemId: id }]);
+    expect(heldItem(state, 1)?.id).toBe(id);
+    expect(getItem(state, id).loc).toEqual({ kind: "held", slot: 1 });
+    expect(getItem(state, id).lastHandler).toBe(1);
+  });
+
+  it("slot 1 facing across the path does not catch, and the item lands farther on", () => {
+    const state = setup();
+    placeChef(state, 1, 4.5, 2.5, 64); // facing +y: the item is always 90° off its facing
+    const id = throwPork(state, 1.5, 2.5, 0);
+    const { events } = flyOut(state, id);
+    expect(events).toEqual([]);
+    expect(heldItem(state, 1)).toBeNull();
+    expect(getItem(state, id).loc).toEqual({ kind: "onFloor", tx: 6, ty: 2 });
+  });
+
+  it("slot 1 facing 0 (away) does not catch while the item comes from behind", () => {
+    // Contract §5.7 step 1 tests the direction from the chef to the item, so once the item has passed
+    // the chef's centre it is in front of it: the literal rule then catches it (call 23, x ≈ 4.57).
+    const state = setup();
+    placeChef(state, 1, 4.5, 2.5, 0);
+    const id = throwPork(state, 1.5, 2.5, 0);
+    for (let calls = 1; calls <= 22; calls++) {
+      expect(step(state)).toEqual([]); // from call 19 it is within catchRadius, but behind the chef
+    }
+    expect(getItem(state, id).loc).toMatchObject({ kind: "flying" });
+    expect(step(state)).toEqual([{ e: "catch", slot: 1, itemId: id }]);
+  });
+
+  it("slot 1 holding a plate does not catch, and the item lands farther on", () => {
+    const state = setup();
+    placeChef(state, 1, 4.5, 2.5, 128);
+    const p = plate(state, { slot: 1 });
+    const id = throwPork(state, 1.5, 2.5, 0);
+    const { events } = flyOut(state, id);
+    expect(events).toEqual([]);
+    expect(heldItem(state, 1)?.id).toBe(p.id);
+    expect(p.contents).toEqual([]);
+    expect(getItem(state, id).loc).toEqual({ kind: "onFloor", tx: 6, ty: 2 });
+  });
+
+  it("a disconnected chef does not catch", () => {
+    const state = setup();
+    placeChef(state, 1, 4.5, 2.5, 128);
+    setPlayerConnected(state, 1, false);
+    const id = throwPork(state, 1.5, 2.5, 0);
+    flyOut(state, id);
+    expect(getItem(state, id).loc).toEqual({ kind: "onFloor", tx: 6, ty: 2 });
+  });
+
+  it("the thrower never catches its own item", () => {
+    const state = setup();
+    const id = throwPork(state, 1.5, 2.5, 0);
+    expect(step(state)).toEqual([]); // 0.133 from the thrower's centre, straight ahead of it
+    const { events } = flyOut(state, id);
+    expect(events).toEqual([]);
+    expect(heldItem(state, 0)).toBeNull();
+    expect(getItem(state, id).loc).toEqual({ kind: "onFloor", tx: 6, ty: 2 });
+  });
+
+  it("the first eligible chef in slot order catches", () => {
+    const state = newMatch({ slots: [0, 1, 2] });
+    placeChef(state, 2, 4.5, 2.4, 128);
+    placeChef(state, 1, 4.5, 2.6, 128);
+    const id = throwPork(state, 1.5, 2.5, 0);
+    const { events } = flyOut(state, id);
+    expect(events).toEqual([{ e: "catch", slot: 1, itemId: id }]);
+  });
+});
+
+// ---- canReceiveThrown ------------------------------------------------------------------------
+
+describe("canReceiveThrown", () => {
+  function held(state: MatchState, def: string, st?: "raw" | "chopped"): number {
+    return give(state, 0, ingredientInit(def, st)).id;
+  }
+
+  it("an empty counter or crate top: true; a burning counter: false", () => {
+    const state = setup();
+    const pork = held(state, "pork");
+    expect(canReceiveThrown(state, 10, pork)).toBe(true);
+    expect(canReceiveThrown(state, 1, pork)).toBe(true); // rice crate, empty top
+    station(state, 10).fire = { spreadTicks: 0, sprayTicks: 0 };
+    expect(canReceiveThrown(state, 10, pork)).toBe(false);
+  });
+
+  it("a counter holding a plate: false (O-19)", () => {
+    const state = setup();
+    plate(state, { stationId: 10 });
+    expect(canReceiveThrown(state, 10, held(state, "pork"))).toBe(false);
+  });
+
+  it("an empty board: only an ingredient it can chop", () => {
+    const state = setup();
+    expect(canReceiveThrown(state, 9, held(state, "carrot", "chopped"))).toBe(false);
+    const raw = setup();
+    expect(canReceiveThrown(raw, 9, held(raw, "carrot"))).toBe(true);
+  });
+
+  it("an empty grill: raw bread true, raw rice false", () => {
+    const state = setup();
+    expect(canReceiveThrown(state, 17, held(state, "bread"))).toBe(true);
+    const other = setup();
+    expect(canReceiveThrown(other, 17, held(other, "rice"))).toBe(false);
+  });
+
+  it("cookware on a station: true when cookwareRejects is null; an empty stove: false", () => {
+    const state = setup();
+    expect(canReceiveThrown(state, 12, held(state, "rice"))).toBe(true); // pot
+    const other = setup();
+    expect(canReceiveThrown(other, 12, held(other, "pork"))).toBe(false);
+    const empty = setup();
+    expect(canReceiveThrown(empty, 26, held(empty, "rice"))).toBe(false); // stove S, no cookware
+  });
+
+  it("other stations (serving window, trash, plate stack): false", () => {
+    const state = setup();
+    const pork = held(state, "pork");
+    for (const id of [6, 7, 22]) expect(canReceiveThrown(state, id, pork)).toBe(false);
+  });
+});
