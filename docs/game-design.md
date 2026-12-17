@@ -104,10 +104,10 @@ Cookware (pot, pan, steamer) is an item. It can be picked up, carried to a plate
 **Equipment is never lost.** The number of plates, bowls, pots, pans and steamers in a match never changes, so a kitchen can't become unwinnable. Plates and bowls only cycle: clean stack → dish → dirty return → sink → clean stack. If a plate, bowl, piece of cookware or the extinguisher would fall into water, it reappears at its home station 3 s later (and any food in it is lost). Only ingredients can be destroyed, and crates never run out.
 
 ### Fire
-- Burnt cookware left on a stove for another 6 s, or a burnt item left on a grill for 6 s, sets the station on **fire**.
-- Fire spreads to one random neighbouring counter-type station every 10 s.
+- Burnt cookware left on a stove for another 6 s, or a burnt item left on a grill for 6 s, sets the station on **fire**. The test is "at or past" that time: a burnt pot carried off a burning stove sets the next stove it is put on alight on its first heated tick.
+- Fire spreads to one random neighbouring counter-type station every 10 s (counted from the moment the station caught fire).
 - Fire spreads only to counters, chopping boards, stoves and grills. Crates, stacks, the sink, the dirty return, the trash and the serving window never burn.
-- A burning station can't be used and nothing can be put on it, and any ingredient on it is burnt. **Items can still be taken off it**, so the extinguisher, a pot or a plate is never trapped by a fire.
+- A burning station can't be used and nothing can be put on it, and any ingredient on it is burnt. **Items can still be taken off it**, so the extinguisher, a pot or a plate is never trapped by a fire. If the extinguisher falls in the water while its home counter is burning, it still reappears there when the counter is empty, so the extinguisher is never lost for good; other equipment waits for the fire to go out, and any occupied home waits.
 - The **extinguisher** is an item. Hold Space while facing a fire within 2 tiles: 1.5 s of spraying puts out one tile.
 
 ## 5. Interactions (E)
@@ -142,7 +142,7 @@ The server resolves every interaction. The rules, in order of precedence (the ex
 - Only a single uncontained ingredient can be thrown, not containers, cookware or the extinguisher.
 - It flies straight ahead at 8 tiles/s for up to 5 tiles.
 - It lands at the first thing in its path:
-  - A chef with empty hands, facing it, **catches** it.
+  - A chef with empty hands, facing it, **catches** it, as long as it is still flying towards them (an item that has already passed a chef is not caught by that chef).
   - A station that can take it (empty counter, board, grill, or cookware that accepts it) **receives** it.
   - Otherwise it drops on the last free floor tile, or is lost if that tile is water.
 
@@ -179,7 +179,7 @@ Adding a recipe later only needs new data and, for new ingredients, a model gene
   - **Tip** depends on how much time was left: more than ⅔ left gives 12, more than ⅓ gives 8, otherwise 4.
   - **Combo:** serving the **oldest** open order raises the combo by 1, to at most ×4. Serving out of order resets it to ×1. Any expired order also resets it to ×1.
 - **Expired order:** −10 points (the score never drops below 0), a red flash and a buzzer.
-- **Stars:** the final score is compared with the level's three thresholds for this player count.
+- **Stars:** the final score is compared with the level's three thresholds for this player count. The thresholds of the three levels come from the balance model (`docs/balance.md`): an estimate, to be retuned by playtest.
 
 ## 8. Difficulty by player count
 
@@ -203,7 +203,7 @@ Starter Kitchen example:
 | maxActiveOrders | 3 | 4 | 5 |
 | deadlineMultiplier | 1.0 | 0.95 | 0.9 |
 | plates | 4 | 5 | 6 |
-| stars (from the balance model, Milestone 5) | 105 / 170 / 340 | 190 / 320 / 550 | 270 / 450 / 755 |
+| stars (from the balance model, `docs/balance.md`; an estimate, to be retuned by playtest) | 105 / 170 / 340 | 190 / 320 / 550 | 270 / 450 / 755 |
 | extra stations | — | board at island | board + grill at island |
 
 ## 9. Levels
@@ -245,7 +245,7 @@ Crates: `b` bread, `k` pork, `u` cucumber, `c` carrot, `f` beef, `h` herbs, `n` 
 #CPCCXCCCCCCCCC#
 ################
 ```
-Three stall rows split by narrow aisles, with two crossing gaps in the middle. Stoves and grills sit on one shared stall row.
+Three stall rows split by narrow aisles, with two crossing gaps in the middle. Stoves and grills sit on one shared stall row. The stall pot behind the back wall has no steam yet (polish milestone).
 
 ### Level 3 — Floating Restaurant (17 × 10, 5 min)
 Two decks on the water. The **left deck** has the crates and chopping boards. The **right deck** has the stoves, dishes and serving window. Food crosses by pass-through counters, by throwing across the water, or over the gangplank. Menu: **Ramen**, **Curry rice**, **Fresh spring rolls**.
@@ -265,6 +265,8 @@ Crates: `n` soup bones, `g` wheat noodles, `e` egg, `h` chicken, `r` rice, `t` p
 **Mechanic — gangplank:** the `=` tile is walkable for 10 s, then retracts for 8 s, then repeats (and it starts extended). A chef standing on it when it retracts is pushed to the nearest deck tile. Anything lying on it falls in the water: ingredients are lost, and equipment returns to its home station. Spawns put players on both decks: 1 and 3 on the left, 2 and 4 on the right, so with players assigned in player order (see above) both decks are manned at every player count.
 
 **Crossing between decks.** The decks are the walkable areas with the gangplank counted as water. A counter with floor of two manned decks on either side passes any item. A throw along a row or column, over at most 5 tiles (the throw range) of water or gangplank, passes ingredients only. Cookware and containers (plates, bowls, the dirty stack) cross only on counters. The dirty return and the sink are on the same deck, or linked by such a counter, so plates can always come back to be washed.
+
+The level is designed for passing ingredients across the middle counters: one cook who tops up a hot pot one trip at a time across the plank waits lets the dish burn, while two chefs, or filling the pot off the heat, manage comfortably.
 
 ## 10. Chefs
 
@@ -319,7 +321,7 @@ Background music is a light, generated loop that speeds up in the last 30 s. Vol
 - **Main menu:** Play (create or join a room), Profile, Match history, How to play, Settings, Logout.
 - **Lobby:** room code with a copy button, 4 slots (name, chef preview, ready, host crown), the map picker (host only) with that map's difficulty for the current player count, and the Start button (host; enabled when at least 2 players are in and all are ready).
 - **HUD:** orders across the top, then score with combo, the timer, a connection badge, name tags over chefs and progress rings over stations.
-- **Results:** team score, stars, completed and failed orders, tips, a personal-best badge, and for the host Play again and Back to lobby. Other players see "Waiting for host" and a Leave room button.
+- **Results:** team score, stars, completed and failed orders, tips, a per-player table (Served, Chopped, Cooked, Washed), a personal-best badge, and for the host Play again and Back to lobby. Other players see "Waiting for host" and a Leave room button.
 - **Profile:** username, display name, chef, total matches, best score and stars per level, recent matches.
 - **Settings:** volumes, graphics quality, key bindings, fullscreen, language (English or Tiếng Việt).
 

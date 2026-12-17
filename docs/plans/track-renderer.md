@@ -608,7 +608,7 @@ These limits are enforced by tests (Tasks 3, 14 and 21). Triangles are counted f
      "night-market":        { floorA: 0x2c3350, floorB: 0x323a5a, floorSide: 0x1f2440, ground: 0x262b45, wallBody: 0x1f2440, wallTrim: 0xf5b041,
                               counterBody: 0x5a3b2e, counterTop: 0x3f8f8a, counterPanel: 0x4a3024, stoveBody: 0xb03a2e, crateWood: 0x6b4a33, accentA: 0xe94e4e, accentB: 0x3fa7d6, background: 0x141a33 },
      "floating-restaurant": { floorA: 0xb98552, floorB: 0xa8743f, floorSide: 0x7a4f2c, ground: 0x1f6f8b, wallBody: 0x7b4f2c, wallTrim: 0xe0b43a,
-                              counterBody: 0xc9d6dc, counterTop: 0x6fa3b5, counterPanel: 0xaebfc7, stoveBody: 0xeae2d0, crateWood: 0xa8743f, accentA: 0xe74c3c, accentB: 0x3fb5c4, background: 0xf4b183 },
+                              counterBody: 0xc9d6dc, counterTop: 0x8cc4cc, counterPanel: 0xaebfc7, stoveBody: 0xeae2d0, crateWood: 0xa8743f, accentA: 0xe74c3c, accentB: 0x3fb5c4, background: 0xf4b183 },
      "test-kitchen":        { floorA: 0xd9dde3, floorB: 0xcfd4da, floorSide: 0xaab2bc, ground: 0xa3abb5, wallBody: 0xe9ecef, wallTrim: 0x4a5260,
                               counterBody: 0xbfc6ce, counterTop: 0x8d97a5, counterPanel: 0xa7b0ba, stoveBody: 0xd7dde4, crateWood: 0xb7773f, accentA: 0xe53935, accentB: 0x4fb3ff, background: 0x959ea9 },
    };
@@ -1712,9 +1712,10 @@ Readability rules:
    - three stall facades behind the back wall (z -2.5) in `wallBody`, each with a lit opening (an unlit `PALETTE.glow` quad) and a striped awning;
    - building silhouettes further back (boxes 2–4 wide and 3–6 tall, in `background` lightened 8%), with 12 lit windows (unlit `PALETTE.glow` quads, `InstancedMesh`);
    - a moon: an unlit disc of radius 1.2 in `PALETTE.cream` at (width × 0.8, 9, -14).
-6. **Props outside the grid:** stools (cylinders), stacked crates, a steaming stall pot (the pot lathe, unlit glow inside).
+6. **Props outside the grid:** stools (cylinders), stacked crates, a stall pot (the pot lathe, unlit glow inside). **As built, Milestone 5:** the pot has no steam yet (ruling: the environment sits at its 16 draw-call limit; steam is deferred to the polish milestone).
 7. **Animation:** in an owned `update`, the bulbs twinkle: each instance colour is scaled by `0.8 + 0.2·sin(time·(0.5 + 0.7·h) + 6.28·h)` with `h = prng(i)`. Lanterns sway with `rotation.z = 0.05·sin(time·1.3 + i)`. No per-frame allocation.
-8. Budget: ≤ 60,000 triangles, ≤ 16 draw calls.
+8. Budget: ≤ 60,000 triangles, ≤ 16 draw calls (as built: 28,584 triangles, 16 draw calls).
+9. **As built, Milestone 5, deviations from the text above:** the apron reaches 8 tiles past the grid (shared `apron-ground.ts`), not 12; a backing board carries the awnings; the six lanterns hang from the two side strands (three each); the back strand is built in two spans; the stall pot has no steam.
 
 **Tests:**
 - `catenary` endpoints equal `a` and `b`, the midpoint is lowered by `sag` (±0.001), and it returns `segments + 1` points.
@@ -1750,7 +1751,7 @@ Readability rules:
 1. `computeShoreField`:
    - covers the grid plus `margin` tiles on every side;
    - "solid" cells are the in-grid cells that are not `water` (decks, walls and station cells; the gangplank counts as solid);
-   - each texel stores `min(1, distance in tiles from its centre to the nearest solid cell) · 255` (0 inside solid);
+   - each texel stores `min(1, distance in tiles from its centre to the nearest solid cell) · 255` (0 inside solid; **as built, Milestone 5:** a texel inside the gangplank cell measures its distance to the other solid cells only, so the plank cell reads as open water, a gap, when the plank is pulled in);
    - checks only the 5 × 5 neighbouring cells (the distance is clamped at 1 tile, so farther cells never matter).
    - The texture is a `DataTexture` (`RedFormat`, `UnsignedByteType`, linear filtering), owned by the water and disposed with it.
 2. `createWater` makes a `Mesh` with a `PlaneGeometry` of 80 × 80 rotated flat at y -0.25, centred on the grid: 160 × 160 segments when `QUALITY_PRESETS[q].waterWaves`, else 1 × 1. It swaps the geometry on a quality change; both geometries live in the kit cache.
@@ -1758,7 +1759,7 @@ Readability rules:
      - `uTime` (the kit time object);
      - `uDeep` = `THEMES[...].ground`, `uShallow` = `accentB`, `uFoam` = `PALETTE.white`, `uFogColor` = `background`, all as linear `Color`;
      - `uShore` (the texture);
-     - `uShoreRect` (`originX`, `originZ`, sizeX, sizeZ);
+     - `uShoreRect` (`originX`, `originZ`, sizeX, sizeZ; **as built, Milestone 5:** the origin is shifted back half a texel, so texel i is centred on `originX + i / texelsPerTile`);
      - `uWaveAmp` (0.03, or 0 at Low);
      - `uCenter`, `uFadeNear` 22, `uFadeFar` 40.
    - Vertex shader: world `y += uWaveAmp · 0.5 · (sin(x·1.3 + t·1.1) + sin(z·1.7 - t·0.9))`; pass the world xz.
@@ -2016,6 +2017,6 @@ Readability rules:
 6. **Public API:** `src/index.ts` exports every value name listed in this plan's `## Public API` (check `typeof` is `function` or `object` for each).
 7. Console: the whole audit runs under `captureConsole()` and asserts zero warnings (for example, three's deprecation messages).
 
-**As built (Milestone 4):** the Milestone 4 pass is done; the audit files are in `packages/game-renderer/src/audit/` (plus `helpers.ts` and `milestone5.ts`). It is re-run in Milestone 5 for the 8 named `it.todo` entries: `env:night-market` and `env:floating-restaurant` are still blockouts (a real model for each in coverage and in content-consistency, and in budgets an environment budget check for each plus the static totals of those two levels with their environments: 8 in all). Level static totals as built: starter-kitchen 6 draw calls / 54,539 triangles (after the contrast pass), night-market 5 / 65,572, floating-restaurant 5 / 109,514 (without environments yet), test-kitchen 4 / 21,699. The busy-frame budget (starter level, 4 chefs, 40 items, fx, text, overlays) is measured at 112 calls and about 141,000 triangles against the limits of 140 and 300,000. The audit also moved the lighting colours to `LIGHTING_COLORS` and `SHADOW_COLOR`, and its source rules add "no textures or loaders".
+**As built (Milestone 4 and 5):** the audit files are in `packages/game-renderer/src/audit/` (plus `helpers.ts`). The Milestone 5 re-run is complete: no `it.todo` is left, `audit/milestone5.ts` is deleted, all 99 model keys are built, and the busy frame is asserted for every real level with the water counted (calls / triangles, limits 140 / 300,000): starter-kitchen 112 / 141,285; night-market 123 / 181,766; floating-restaurant 122 / 257,274 (51,200 of them water at high); test-kitchen 110 / 108,445. Level static totals: starter-kitchen 6 draw calls / 54,539 triangles (after the contrast pass), night-market 15 / 94,156, floating-restaurant 11 / 117,532 without the water plane, test-kitchen 4 / 21,699. The water plane is marked explicitly (`markWaterPlane` sets a `userData` flag on that one mesh in `createWater`; at most one per level, only `env:floating-restaurant` has one) and is excluded only from the static count and the environment's triangle budget, which gives it a budget of its own (51,200 triangles at high). The audit also moved the lighting colours to `LIGHTING_COLORS` and `SHADOW_COLOR`, its source rules add "no textures or loaders" (the one exception is `shore-field.ts`, a single `DataTexture`), and the floating counter top is `0x8cc4cc` (contrast 1.66 against deck A, 2.08 against deck B, with a floating-specific floor of 1.5 where the project's target is 2).
 
 **Done when:** `pnpm exec vitest run --project @kc/game-renderer packages/game-renderer/src/audit` passes, the full `pnpm exec vitest run --project @kc/game-renderer` is green and silent, `pnpm typecheck` and `pnpm lint` are clean, and `node packages/game-renderer/gallery/capture.mjs all` exits 0. A final look over all PNGs (consistent palette, proportions and bevels across families; nothing reads as a raw primitive) is recorded in the commit body.

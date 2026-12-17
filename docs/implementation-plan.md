@@ -128,66 +128,76 @@ Plan: `plans/m1-foundation.md`. Pushed to `origin/main` at `41e5647`.
 
 **Done when:** a fresh clone can run `pnpm install`, `pnpm db:up`, `pnpm db:migrate`, `pnpm dev` and `pnpm check` with no errors. (Met.)
 
-## Milestone 2 — Account system
+## Milestone 2 — Account system (done)
 
-- [ ] **2.1 Validation rules** for username, email, password and display name, table-driven tests for every rule in `network-protocol.md` §1. Server Task 1 (done: the REST schemas live in `shared/protocol/rest.ts`, the field rules in `shared/validation.ts`).
-- [ ] **2.2 Password hashing** (Argon2id, OWASP parameters, dummy verify for unknown users). Server Task 4 (done).
-- [ ] **2.3 Sessions:** create, resolve with sliding expiry, revoke, purge expired; only the hash is stored. Server Tasks 2 (injected clock, done) and 6.
-- [ ] **2.4 Auth routes** register, login, logout, me, with the rate limiter and the same-origin check (a missing or foreign `Origin` gets `403 forbidden_origin`). Server Tasks 3 (app composition and errors, done), 5, 7, 8.
-- [ ] **2.5 Profile and settings routes** (`GET/PATCH /api/profile`, `GET/PUT /api/settings`), with the chef id checked against `CHEFS`. Server Task 9.
-- [ ] **2.6 i18n** in `en` and `vi` (`vi` typed against `en`), `useT()`, language from `PlayerSettings.language`. Web Tasks 2 and 3 (done).
-- [ ] **2.7 UI theme and screens:** game-style components, Login, Register and Main menu, route guards, the session store (with the `unreachable` state), field errors from the API error shape. Web Tasks 1, 4, 6 (done), 5, 7.
-- [ ] **2.8 E2E** *(gate)* `tests/e2e/auth.spec.ts`: register, log out, log in, reload keeps the session, a duplicate username error is shown, a wrong password error is shown. Includes `playwright.config.ts` (starts the server and `vite --mode test`) and the root `@playwright/test` dependency, installed by the orchestrator.
-- [ ] **2.9** *(gate)* `pnpm check` green; push.
+- [x] **2.1 Validation rules** for username, email, password and display name, table-driven tests for every rule in `network-protocol.md` §1. Server Task 1 (done: the REST schemas live in `shared/protocol/rest.ts`, the field rules in `shared/validation.ts`).
+- [x] **2.2 Password hashing** (Argon2id, OWASP parameters, dummy verify for unknown users). Server Task 4 (done).
+- [x] **2.3 Sessions:** create, resolve with sliding expiry, revoke, purge expired; only the hash is stored. Server Tasks 2 (injected clock, done) and 6.
+- [x] **2.4 Auth routes** register, login, logout, me, with the rate limiter and the same-origin check (a missing or foreign `Origin` gets `403 forbidden_origin`). Server Tasks 3 (app composition and errors, done), 5, 7, 8.
+- [x] **2.5 Profile and settings routes** (`GET/PATCH /api/profile`, `GET/PUT /api/settings`), with the chef id checked against `CHEFS`. Server Task 9.
+- [x] **2.6 i18n** in `en` and `vi` (`vi` typed against `en`), `useT()`, language from `PlayerSettings.language`. Web Tasks 2 and 3 (done).
+- [x] **2.7 UI theme and screens:** game-style components, Login, Register and Main menu, route guards, the session store (with the `unreachable` state), field errors from the API error shape. Web Tasks 1, 4, 6 (done), 5, 7.
+- [x] **2.8 E2E** *(gate)* `tests/e2e/auth.spec.ts`: register, log out, log in, reload keeps the session, a duplicate username error is shown, a wrong password error is shown. Includes `playwright.config.ts` (starts the server and `vite --mode test`) and the root `@playwright/test` dependency, installed by the orchestrator.
+- [x] **2.9** *(gate)* `pnpm check` green; push.
 
 **Done when:** a user can register, log out, log in, and still be logged in after a server restart.
 
-## Milestone 3 — Multiplayer foundation
+## Milestone 3 — Multiplayer foundation (done)
 
-- [ ] **3.1 Socket auth:** handshake same-origin check, cookie → session, one socket per user, periodic session re-check, per-socket rate limits. Server Tasks 5 and 12.
-- [ ] **3.2 Room manager:** create, join, leave, ready, chef, level, host migration, capacity, cleanup timers on an injected clock. Server Tasks 10 and 11.
-- [ ] **3.3 Room events:** the `room:*` events with payload validation and acks, `room:state` broadcasts, `room:none` on connect for a user with no slot. Server Tasks 13 and 15.
-- [ ] **3.4 Level and physics:** the level schema and data (content Tasks 1–4), `rng/`, `level/`, `physics/` (core Tasks 1, 2, 4, 5, 7, 10). Tests: a chef can't pass a wall, slides along it, can't leave the map; dash distance and cooldown; two chefs don't overlap after pushing; the same inputs give the same positions.
-- [ ] **3.5 Match skeleton:** phases, the input queue, the timer and snapshots in `game-core` (core Tasks 9, 10, 12); the server's `MatchRunner` (fixed timestep on an injected clock) and the `match:*` events (server Tasks 14, 15, 20).
-- [ ] **3.6 Client networking:** socket client, room store, the fixed 60 Hz input step with key bindings, prediction and reconciliation (one 0.05-tile threshold), render blending, remote interpolation, a clock estimated from snapshot arrival, a zero input on window blur; inputs start on the first snapshot at or after `startsAtTick`. Web Tasks 8–13.
-- [ ] **3.7 Lobby and blockout scene:** Lobby screen and a Game screen with the orthographic camera, a blockout kitchen and capsule chefs moving in sync. Web Tasks 14 and 15.
-- [ ] **3.8 Reconnect:** slot hold, server-driven rejoin (the client stores no room code), the Reconnecting overlay, routing by room phase. Server Task 16; web Tasks 12, 13, 15. A user with no slot gets `room:none`.
-- [ ] **3.9 E2E** *(gate)* `tests/e2e/lobby.spec.ts`: two contexts create and join by code, both ready, the host starts, each sees the other's chef move. A third account can't join the running match. `tests/e2e/reconnect.spec.ts`: a player reloads mid-match and is back in the same slot with the match running; a player whose room was cleaned up sees "Your room has closed".
-- [ ] **3.10** *(gate)* `pnpm check` green; push.
+- [x] **3.1 Socket auth:** handshake same-origin check, cookie → session, one socket per user, periodic session re-check, per-socket rate limits. Server Tasks 5 and 12.
+- [x] **3.2 Room manager:** create, join, leave, ready, chef, level, host migration, capacity, cleanup timers on an injected clock. Server Tasks 10 and 11.
+- [x] **3.3 Room events:** the `room:*` events with payload validation and acks, `room:state` broadcasts, `room:none` on connect for a user with no slot. Server Tasks 13 and 15.
+- [x] **3.4 Level and physics:** the level schema and data (content Tasks 1–4), `rng/`, `level/`, `physics/` (core Tasks 1, 2, 4, 5, 7, 10). Tests: a chef can't pass a wall, slides along it, can't leave the map; dash distance and cooldown; two chefs don't overlap after pushing; the same inputs give the same positions.
+- [x] **3.5 Match skeleton:** phases, the input queue, the timer and snapshots in `game-core` (core Tasks 9, 10, 12); the server's `MatchRunner` (fixed timestep on an injected clock) and the `match:*` events (server Tasks 14, 15, 20).
+- [x] **3.6 Client networking:** socket client, room store, the fixed 60 Hz input step with key bindings, prediction and reconciliation (one 0.05-tile threshold), render blending, remote interpolation, a clock estimated from snapshot arrival, a zero input on window blur; inputs start on the first snapshot at or after `startsAtTick`. Web Tasks 8–13.
+- [x] **3.7 Lobby and blockout scene:** Lobby screen and a Game screen with the orthographic camera, a blockout kitchen and capsule chefs moving in sync. Web Tasks 14 and 15.
+- [x] **3.8 Reconnect:** slot hold, server-driven rejoin (the client stores no room code), the Reconnecting overlay, routing by room phase. Server Task 16; web Tasks 12, 13, 15. A user with no slot gets `room:none`.
+- [x] **3.9 E2E** *(gate)* `tests/e2e/lobby.spec.ts`: two contexts create and join by code, both ready, the host starts, each sees the other's chef move. A third account can't join the running match. `tests/e2e/reconnect.spec.ts`: a player reloads mid-match and is back in the same slot with the match running; a player whose room was cleaned up sees "Your room has closed".
+- [x] **3.10** *(gate)* `pnpm check` green; push.
 
 **Done when:** 2–4 logged-in players in separate browsers can meet in a room and see each other move smoothly.
 
-## Milestone 4 — Playable kitchen
+## Milestone 4 — Playable kitchen (done)
 
-- [ ] **4.1 Content.** Schemas, ingredient, cookware, station, recipe and level data. The Starter Kitchen ships its final menu (Bánh mì and Fried rice) from the start. Content Tasks 1–4 and 7.
-- [ ] **4.2 Items** with the single-location invariant and atomic moves. Core Tasks 11 and 20.
-- [ ] **4.3 Interaction:** targeting, the E rules table (`contracts.md` §5.4) and the client prompts. Core Tasks 6, 8, 16, 19, 25.
-- [ ] **4.4 Processing:** chopping, the heat tick, the burn timer and warning. Core Tasks 6, 14, 15, 17.
-- [ ] **4.5 Recipes, orders, scoring, difficulty.** Core Tasks 2, 3, 13.
-- [ ] **4.6 Plates:** stacks, serving, the dirty return, the sink and washing, plate conservation at every tick. Core Tasks 13, 14, 16, 17, 18, 20. (As built, Milestone 4: plate conservation under fuzz is met by the guided fuzz of core Task 20, which brings dirty plates through the sink over long runs while `checkInvariants` runs after every tick.)
-- [ ] **4.7 Simultaneous actions.** Core Task 20.
-- [ ] **4.8 Renderer** for the Starter Kitchen and test kitchen: keys, materials, geometry, registry and kit, camera and lighting, gallery, chefs, the ingredients, cookware, containers, stations, the level builder and environments. Renderer Tasks 1–15 and 21; content Task 8 (model keys).
-- [ ] **4.9 Scene and HUD:** kitchen scene, items and carried items, target highlight and prompts, progress rings, order queue, score, combo, timer, connection badge, the 3-2-1 countdown. Web Tasks 5, 11, 16–19; renderer Tasks 7, 19, 20.
-- [ ] **4.10 Results:** `match:end` handling, Results screen; Play again and Back to lobby for the host, "Waiting for host" and Leave room for the others. Web Task 20.
-- [ ] **4.11 Test kitchen and E2E.** The `test-kitchen` level (content Task 4), the `window.__kcDebug` read-only hook (web Task 13, with `vite --mode test`), the server in test mode (server Task 20). *(gate)* `tests/e2e/match-2p.spec.ts`, `match-3p.spec.ts`, `match-4p.spec.ts`: real accounts in separate contexts complete an order in `test-kitchen` by key presses and the score rises on every screen; the match ends and shows results; restart works. The specs never run the one-chef script while idle chefs stand on their spawns: they use the cooperative split (each chef works the stations next to its own spawn: chef 1 bones and noodles, chef 2 chicken, chef 3 bowls, the pour and the serve, chef 4 the egg, as `docs/plans/track-content.md` "Split between chefs" has it) or first walk idle chefs to parking tiles, and they wait on state through `window.__kcDebug`, never on blind timing. (As built, Milestone 4: the match specs run in a small browser window, as configured in each spec with `test.use({ viewport })`, because software WebGL renders every page on the CPU and fewer pixels keep the frame rate, which paces the 60 Hz input steps, up.)
-- [ ] **4.12** *(gate)* Manual playtest in two browser windows, with screenshots of the kitchen checked in a real browser; `pnpm check` green; push.
+- [x] **4.1 Content.** Schemas, ingredient, cookware, station, recipe and level data. The Starter Kitchen ships its final menu (Bánh mì and Fried rice) from the start. Content Tasks 1–4 and 7.
+- [x] **4.2 Items** with the single-location invariant and atomic moves. Core Tasks 11 and 20.
+- [x] **4.3 Interaction:** targeting, the E rules table (`contracts.md` §5.4) and the client prompts. Core Tasks 6, 8, 16, 19, 25.
+- [x] **4.4 Processing:** chopping, the heat tick, the burn timer and warning. Core Tasks 6, 14, 15, 17.
+- [x] **4.5 Recipes, orders, scoring, difficulty.** Core Tasks 2, 3, 13.
+- [x] **4.6 Plates:** stacks, serving, the dirty return, the sink and washing, plate conservation at every tick. Core Tasks 13, 14, 16, 17, 18, 20. (As built, Milestone 4: plate conservation under fuzz is met by the guided fuzz of core Task 20, which brings dirty plates through the sink over long runs while `checkInvariants` runs after every tick.)
+- [x] **4.7 Simultaneous actions.** Core Task 20.
+- [x] **4.8 Renderer** for the Starter Kitchen and test kitchen: keys, materials, geometry, registry and kit, camera and lighting, gallery, chefs, the ingredients, cookware, containers, stations, the level builder and environments. Renderer Tasks 1–15 and 21; content Task 8 (model keys).
+- [x] **4.9 Scene and HUD:** kitchen scene, items and carried items, target highlight and prompts, progress rings, order queue, score, combo, timer, connection badge, the 3-2-1 countdown. Web Tasks 5, 11, 16–19; renderer Tasks 7, 19, 20.
+- [x] **4.10 Results:** `match:end` handling, Results screen; Play again and Back to lobby for the host, "Waiting for host" and Leave room for the others. Web Task 20.
+- [x] **4.11 Test kitchen and E2E.** The `test-kitchen` level (content Task 4), the `window.__kcDebug` read-only hook (web Task 13, with `vite --mode test`), the server in test mode (server Task 20). *(gate)* `tests/e2e/match-2p.spec.ts`, `match-3p.spec.ts`, `match-4p.spec.ts`: real accounts in separate contexts complete an order in `test-kitchen` by key presses and the score rises on every screen; the match ends and shows results; restart works. The specs never run the one-chef script while idle chefs stand on their spawns: they use the cooperative split (each chef works the stations next to its own spawn: chef 1 bones and noodles, chef 2 chicken, chef 3 bowls, the pour and the serve, chef 4 the egg, as `docs/plans/track-content.md` "Split between chefs" has it) or first walk idle chefs to parking tiles, and they wait on state through `window.__kcDebug`, never on blind timing. (As built, Milestone 4: the match specs run in a small browser window, as configured in each spec with `test.use({ viewport })`, because software WebGL renders every page on the CPU and fewer pixels keep the frame rate, which paces the 60 Hz input steps, up.)
+- [x] **4.12** *(gate)* Manual playtest in two browser windows, with screenshots of the kitchen checked in a real browser; `pnpm check` green; push.
 
 **Done when:** 2, 3 and 4 real players can finish a whole match in the Starter Kitchen (Fried rice and Bánh mì orders), and the E2E specs pass in `test-kitchen`.
 
 ## Milestone 5 — Content expansion
 
-- [ ] **5.1 All ingredients and recipes** as data (content Tasks 1, 2, 7, 10), and a headless test that builds each recipe and serves it (core Task 27).
-- [ ] **5.2 Remaining stations:** grill, steamer, empty stove with movable cookware, bowl stack, trash rules. Core Tasks 6, 15, 16, 27; content Task 3.
-- [ ] **5.3 Throwing:** flight, catch, landing on stations, floor and water. Core Tasks 21 and 24.
-- [ ] **5.4 Fire:** ignition, spread, blocked stations, the extinguisher. Core Tasks 8, 14, 15, 17, 22, 24.
-- [ ] **5.5 Environment mechanics:** the plug-in interface and the gangplank; equipment lost in water returns home after 3 s. Core Tasks 11, 18, 23, 24; content Tasks 3 and 6.
-- [ ] **5.6 Levels:** Night Market and Floating Restaurant, and the content tests for every level (grid, spawns, reachability of every non-decorative station, deck rules, completability, profiles). Content Tasks 4–7, 9, 10.
-- [ ] **5.7 Difficulty profiles** for every level and player count, with `extraStations` (plain counters only). Content Tasks 4–6 and 10.
-- [ ] **5.8 Balance model** (`packages/game-core/scripts/balance.ts`): core Task 28. The orchestrator writes its report to `docs/balance.md`, and the content track copies the suggested star thresholds (whole numbers) into the level data. It is an estimate, not a playtest: the thresholds stay easy-to-edit data.
-- [ ] **5.9 Models and UI** for all new ingredients, stations, the two new environments, recipe icons and the map picker's difficulty panel. Renderer Tasks 8–13, 16, 17, 21; content Task 8; web Task 21.
+- [x] **5.1 All ingredients and recipes** as data (content Tasks 1, 2, 7, 10), and a headless test that builds each recipe and serves it (core Task 27).
+- [x] **5.2 Remaining stations:** grill, steamer, empty stove with movable cookware, bowl stack, trash rules. Core Tasks 6, 15, 16, 27; content Task 3.
+- [x] **5.3 Throwing:** flight, catch, landing on stations, floor and water. Core Tasks 21 and 24.
+- [x] **5.4 Fire:** ignition, spread, blocked stations, the extinguisher. Core Tasks 8, 14, 15, 17, 22, 24.
+- [x] **5.5 Environment mechanics:** the plug-in interface and the gangplank; equipment lost in water returns home after 3 s. Core Tasks 11, 18, 23, 24; content Tasks 3 and 6.
+- [x] **5.6 Levels:** Night Market and Floating Restaurant, and the content tests for every level (grid, spawns, reachability of every non-decorative station, deck rules, completability, profiles). Content Tasks 4–7, 9, 10.
+- [x] **5.7 Difficulty profiles** for every level and player count, with `extraStations` (plain counters only). Content Tasks 4–6 and 10.
+- [x] **5.8 Balance model** (`packages/game-core/scripts/balance.ts`): core Task 28. The orchestrator writes its report to `docs/balance.md`, and the content track copies the suggested star thresholds (whole numbers) into the level data. It is an estimate, not a playtest: the thresholds stay easy-to-edit data.
+- [x] **5.9 Models and UI** for all new ingredients, stations, the two new environments, recipe icons and the map picker's difficulty panel. Renderer Tasks 8–13, 16, 17, 21; content Task 8; web Task 21.
 - [ ] **5.10** *(gate)* E2E smoke test loads each level with 2 players; `pnpm check` green; push.
 
 **Done when:** all six recipes can be cooked and served, and all three maps are playable by 2–4 players.
+
+**Decisions during Milestone 5** (the documents were synced to them: `contracts.md` §3.11, §3.14, §5.5, §5.7, §5.8, §5.9, O-16; `game-design.md`; the track plans):
+- Fire: ignition is at or past 840 heated ticks (`>=`); a station lit by heat spreads 599 ticks after its ignition tick, one lit by a spread 600 ticks after; only counter, board, stove and grill burn.
+- The extinguisher respawns onto its home even while the home burns, if the home holds no item; other equipment still waits.
+- A chef catches a thrown item only while it is still approaching them. A flying item can clip diagonally between two diagonally touching walls or stations: recorded, not fixed; the 10 plain corner counters without a walkable side on the real levels are accepted; floor items have no cap.
+- The gangplank push-off exists once, in game-core: `settleChefsOffTiles` and `predictEnvStep` are two more public names (43 in all), and the web client's prediction calls `predictEnvStep` with the server tick of each input.
+- Star thresholds of the three levels come from the balance model (`docs/balance.md`, 1 star = 0.6 of the average team score, 2 stars = the average, 3 stars = halfway between the average and the near-perfect score): an estimate, to be retuned by playtest.
+- The Results table gains a Cooked column (Served, Chopped, Cooked, Washed).
+- The Night Market stall pot ships without steam (deferred to the polish milestone). The water plane stays out of the Floating Restaurant's static totals, while the busy-frame budget is asserted for every level with the water counted.
+- On the Floating Restaurant a lone cook who tops up a hot pot across plank waits burns the dish: intended difficulty (two chefs, or filling the pot off the heat, manage); lengthen the plank's extended time before changing the global burn time if playtests show otherwise.
 
 ## Milestone 6 — Visual and audio polish
 

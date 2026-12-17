@@ -34,7 +34,7 @@ export interface DifficultyProfile {
   maxActiveOrders: number;                    // integer ≥ 1
   recipeWeights: Record<string, number>;      // recipeId → weight ≥ 0; keys are exactly the level's menu
   deadlineMultiplier: number;                 // scales RecipeDef.deadlineSeconds
-  starThresholds: [number, number, number];   // strictly ascending INTEGER scores for 1, 2 and 3 stars (content also requires the first > 0)
+  starThresholds: [number, number, number];   // strictly ascending INTEGER scores for 1, 2 and 3 stars (content also requires the first > 0; the real levels' values come from the balance model, docs/balance.md, an estimate to be retuned by playtest)
   plateCount: number;                         // clean plates at start (0 when no menu dish uses a plate)
   bowlCount: number;                          // clean bowls at start (0 when no menu dish uses a bowl)
   extraStations: TileOverride[];              // the complete list for this player count (not cumulative)
@@ -1094,6 +1094,14 @@ export function tickEnvironment(state: MatchState, events: GameEvent[]): void;
 export function envSnaps(state: MatchState): EnvSnap[];
 /** Client prediction: sets every dynamic tile of `world` to its walkability at atTick, from the latest EnvSnaps (§5.9). */
 export function applyEnvSnaps(world: CollisionWorld, level: LevelRuntime, snaps: readonly EnvSnap[], atTick: number): void;
+/**
+ * Client prediction, before stepping the input processed at atTick: the same per-snap work as applyEnvSnaps(level.world, ...),
+ * and the tiles that are walkable at atTick − 1 and solid at atTick (the flip tick) get settleChefsOffTiles(level, thoseTiles, [body]).
+ * Exact for atTick > snap.since. Throws on an unknown mechanic id or a bad snap.
+ */
+export function predictEnvStep(level: LevelRuntime, snaps: readonly EnvSnap[], atTick: number, body: ChefBody): void;
+// environment/settle.ts: steps 2–3 of §5.9, shared by the server's mechanic tick and predictEnvStep.
+export function settleChefsOffTiles(level: LevelRuntime, tiles: readonly TilePos[], bodies: readonly ChefBody[]): void;
 ```
 
 ```ts
@@ -1252,17 +1260,17 @@ export { findTarget, findFireTarget, findDropTile, selectInteractRule, selectPre
   type RejectReason, type PrepKind, type SnapViewInput, type Prompt } from "./interaction";
 export { type Order } from "./orders";
 export { tipFor, starsFor, type ScoreState } from "./scoring";
-export { applyEnvSnaps, ENV_MECHANICS, type EnvMechanic, type EnvRuntime } from "./environment";
+export { applyEnvSnaps, predictEnvStep, settleChefsOffTiles, ENV_MECHANICS, type EnvMechanic, type EnvRuntime } from "./environment";
 export { createMatch, queueInput, tickMatch, setPlayerConnected, removePlayer, buildResult, getPlayer,
   type MatchState, type MatchPhase, type MatchPlayerInit, type PlayerState, type Slot, type InputQueueState } from "./match";
 export { buildSnapshot, commitSnapshot } from "./snapshot";
 ```
 
-The public surface is exactly these 41 runtime names plus the listed types; nothing else is exported from the package index.
+The public surface is exactly these 43 runtime names plus the listed types; nothing else is exported from the package index.
 
 Who uses what from outside the package:
 - **server:** `createMatch`, `queueInput`, `tickMatch`, `buildSnapshot`, `commitSnapshot`, `setPlayerConnected`, `removePlayer`, `buildResult`, `getPlayer`, `selectProfile`, `TICK_DT`, `MatchState` (read-only: `phase`, `tick`, `startsAtTick`, `profile`, `players`).
-- **web:** `loadLevel`, `stepMovement`, `toMoveInput`, `bodyFromSnap`, `applyEnvSnaps`, `TICK_DT`, `promptFor`, `findTarget`, `finishedDishOf` (to choose a `dish:` model), `facingVector`.
+- **web:** `loadLevel`, `stepMovement`, `toMoveInput`, `bodyFromSnap`, `applyEnvSnaps`, `predictEnvStep`, `TICK_DT`, `promptFor`, `findTarget`, `finishedDishOf` (to choose a `dish:` model), `facingVector`.
 
 ### 3.15 Order of operations in one tick (`tickMatch`)
 
@@ -1398,16 +1406,16 @@ Each station gets work from at most one player per tick: the first in slot order
 ### 5.5 Cooking, burning, fire
 - **Heat:** a stove that is not burning heats the cookware on it. A grill that is not burning heats the ingredient on it. Each tick, every heated ingredient that is not yet cooked gets `progressTicks += 1` toward `findTransition(def, state, via)`. For cookware, `via` is its method; for a grill, `grill`. When the transition completes: `state = "cooked"`, `method = via`, `progressTicks = 0`, emit `cookDone`, and `stats[lastHandler].itemsCooked += 1` if `lastHandler` is not null.
 - **Chop** completes: `state = "chopped"`, emit `chopDone`, and `stats[slot].itemsChopped += 1`.
-- **Burn timer:** `burnTicks` lives on the vessel: the cookware, or the ingredient directly on a grill. It goes up by 1 on every tick in which the vessel is heated and all its ingredients (at least one) are `cooked` or `burnt`. In each tick a vessel's burn step runs **before** its cooking step (G3), so the tick that completes cooking is not burn tick 1: `burnWarning` comes exactly `ticks(burnWarnSeconds)` after the `cookDone` tick, `burnt` 480 ticks after it and ignition 840 ticks after it.
+- **Burn timer:** `burnTicks` lives on the vessel: the cookware, or the ingredient directly on a grill. It goes up by 1 on every tick in which the vessel is heated and all its ingredients (at least one) are `cooked` or `burnt`. In each tick a vessel's burn step runs **before** its cooking step (G3), so the tick that completes cooking is not burn tick 1: `burnWarning` comes exactly `ticks(burnWarnSeconds)` after the `cookDone` tick, `burnt` 480 ticks after it and ignition 840 ticks after it (the ignition test is `>=`, so a vessel already past 840 ignites the next stove that heats it; warning 240 and burnt 480 stay exact).
   - At `burnTicks === ticks(burnWarnSeconds)` (240): emit `burnWarning`.
   - At `ticks(burnSeconds)` (480): every ingredient in it becomes `burnt`; emit `burnt`.
-  - At `ticks(burnSeconds + igniteSeconds)` (840): `igniteStation`.
+  - At `burnTicks >= ticks(burnSeconds + igniteSeconds)` (840): `igniteStation`. A station that is already burning is skipped, so this cannot repeat `fireStart`. A burnt vessel carried off a burning stove therefore ignites the next stove on its first heated tick.
   - Adding an ingredient that is not cooked sets `burnTicks = 0`. So does emptying the vessel (pour, trash) or the grill ingredient leaving the grill, by any route (`moveItem` applies it, G5).
   - Off heat, `burnTicks` is kept but doesn't advance (O-13).
   - Extinguishing a station sets the `burnTicks` of the vessel on it to 480 if it was higher, so it re-ignites 6 s later if it is still there.
 - **Pouring** needs every ingredient in the cookware to be `cooked`. Burnt contents can only be trashed.
 - **Ignition:** `fire = { spreadTicks: 0, sprayTicks: 0 }`, emit `fireStart`, then `burnEverythingOn`. While a station is burning, `tickFire` calls `burnEverythingOn` every tick. A burning station heats nothing.
-- **Spread:** each burning station, in id order, does `spreadTicks += 1`. At `ticks(fireSpreadSeconds)` (600) it resets to 0. The candidates are its 4 orthogonal neighbours, in id order, that are `flammable` (counter, board, stove, grill) and not burning. With n ≥ 1 candidates, it ignites `candidates[rng.int(n)]`. A station ignited this tick doesn't spread this tick.
+- **Spread:** each burning station, in id order, does `spreadTicks += 1`. At `ticks(fireSpreadSeconds)` (600) it resets to 0. The candidates are its 4 orthogonal neighbours, in id order, that are `flammable` (counter, board, stove, grill) and not burning. With n ≥ 1 candidates, it ignites `candidates[rng.int(n)]`. A station ignited by a spread this tick doesn't spread this tick, so it spreads 600 ticks after it was lit; a station lit by heat (`tickHeat`, earlier in the same tick) is counted in the tick it was lit, so it spreads 599 ticks after its ignition tick. The sink is not `flammable` and never burns.
 - **Extinguish:** `workSpray` adds `sprayTicks += 1` on the target. At `ticks(extinguishSeconds)` (90): `fire = null`, emit `fireOut`.
 - **Wash:** sink `workTicks += 1`. At 150: one plate is washed if `dirtyPlates > 0`, otherwise one bowl. `workTicks = 0`. The clean count goes up at the lowest-id stack of that kind. Emit `washDone {stationId}` and `stats[slot].dishesWashed += 1`.
 
@@ -1432,11 +1440,12 @@ Each station gets work from at most one player per tick: the first in slot order
 ### 5.7 Throwing (`stepFlights`)
 - **Launch:** `loc = flying { x, y: chef centre, dir: facingVector(facing), travelled: 0, thrower, lastFreeTile: the chef's tile if isFreeFloorTile, else null }`. Emit `throw`, and `stats.itemsThrown += 1`.
 - **Each tick:** step `d = min(throwSpeed/60, throwRange − travelled)`, advance by `dir × d`, `travelled += d`. Then check, in this order:
-  1. **Catch:** the first present, connected chef in slot order, other than the thrower, with empty hands, within `catchRadius` of the item, whose facing is within `targetHalfAngleDeg` of the direction from it to the item → `held`, emit `catch {slot: catcher}`. Chefs who can't catch don't stop the item.
+  1. **Catch:** the first present, connected chef in slot order, other than the thrower, with empty hands, within `catchRadius` of the item, whose facing is within `targetHalfAngleDeg` of the direction from it to the item, and towards whom the item is still moving (`dir · (item − chef) < 0`; an item that has passed the chef's centre is not caught) → `held`, emit `catch {slot: catcher}`. Chefs who can't catch don't stop the item.
   2. The current tile has a **station**: if `canReceiveThrown`, the item goes onto it (into its cookware if it has one), emit `place {slot: thrower}`. Otherwise it lands (step 5).
   3. The current tile is a **wall** or out of bounds → it lands (step 5).
   4. If the current tile is free floor, it becomes `lastFreeTile`. Water and retracted gangplank tiles don't change it. If `travelled ≥ throwRange`: when the current tile is water (or a retracted gangplank), `loseToWater`; otherwise it lands (step 5).
   5. **Land:** onto `lastFreeTile` if it is still free. Otherwise onto `findFreeFloorTile` from the current tile; if that finds nothing, `findFreeFloorTile` from `lastFreeTile` (G8). With none, `loseToWater`. A floor landing emits no event (the item's `loc` change shows it, G6).
+  - Open note, not a rule: a flying item can clip diagonally between two diagonally touching walls or stations (only the tile holding its centre is tested). Recorded, not fixed; the 10 plain corner counters without a walkable side on the real levels are accepted for this reason.
 
 ### 5.8 Plates, equipment and respawn
 - **Plate count invariant (also for bowls):** at every tick, these add up to `profile.plateCount`:
@@ -1451,7 +1460,7 @@ Each station gets work from at most one player per tick: the first in slot order
 - **Respawn** (`PendingRespawn`, due `atTick = t + ticks(equipmentRespawnSeconds)`):
   - A plate or bowl adds 1 to `clean` on its home stack.
   - A dirty stack adds its counts to its home dirty-return.
-  - Cookware and the extinguisher become a **new item** (new id) on their home station. If that station is burning or holds an item, the respawn waits and is retried every tick (O-16).
+  - Cookware and the extinguisher become a **new item** (new id) on their home station. If that station holds an item, the respawn waits and is retried every tick; if it is burning, cookware also waits, but the extinguisher respawns onto its burning home when that home holds no item (O-16).
   - Food in it is lost.
 
 ### 5.9 Gangplank and dynamic tiles
@@ -1459,11 +1468,11 @@ Each station gets work from at most one player per tick: the first in slot order
 - In `tick` (step 4), when `t − sinceTick ≥ ticks(duration of the current phase)`, toggle the phase and set `sinceTick = t`.
 - **On retract:**
   1. Set every gangplank tile solid.
-  2. Each present chef whose **centre** is on one of those tiles is moved to the centre of the nearest walkable tile that is not dynamic (Euclidean distance between centres; ties go to lower y, then lower x), with `v = 0`.
+  2. Each present chef whose **centre** is on one of those tiles is moved to the centre of the nearest walkable tile that is not dynamic (Euclidean distance between tile centres, so a chef can be moved by about 1.4 tiles rather than 0.6; ties go to lower y, then lower x), with `v = 0`.
   3. Every chef then gets `resolveTileCollision`.
   4. Every `onFloor` item on those tiles gets `loseToWater`.
 - **On extend:** the tiles become walkable.
-- **Client prediction:** before stepping the input that is the k-th after `ack` (k ≥ 1), call `applyEnvSnaps(world, level, latestEnvSnaps, snapshot.tick + k)`. The server applies that input at about that tick, with the environment already updated for the tick (env runs before inputs). A mismatch is absorbed by reconciliation.
+- **Client prediction:** before stepping the input that is the k-th after `ack` (k ≥ 1), call `predictEnvStep(level, latestEnvSnaps, snapshot.tick + k, body)` (it does what `applyEnvSnaps` does and, on the flip tick only, also settles the body). The server applies that input at about that tick, with the environment already updated for the tick (env runs before inputs). A mismatch is absorbed by reconciliation.
 
 ### 5.10 Match phases and players
 
@@ -1548,7 +1557,7 @@ The web picks a model key for each `ItemSnap` like this:
 - **O-13** Burn timings are global (game-design §3), so `IngredientDef` has no burn fields. **Decision:** the burn timer pauses off heat and is kept, and extinguishing clamps it to 480 ticks. Fire also burns ingredients **inside** cookware or containers on a burning station.
 - **O-14** Combo: whether the multiplier applies before or after the increment is unstated. **Decision:** an in-order serve uses the current combo and then raises it. An out-of-order serve resets to ×1 and uses ×1. `tipsTotal` = Σ tip × multiplier. `bestCombo` = the highest multiplier applied.
 - **O-15** Order spawning when the list is full. **Decision:** that slot is skipped and the timer keeps its rhythm. An empty list spawns immediately without moving the timer. Expiry happens after inputs, so a serve on the expiry tick still counts (tip 4).
-- **O-16** Equipment respawn when its home station is occupied or burning. **Decision:** it waits and is retried every tick. A respawned item gets a new id. Washed dishes go to the lowest-id stack, plates first.
+- **O-16** Equipment respawn when its home station is occupied or burning. **Decision:** it waits and is retried every tick, except that the extinguisher respawns onto its home even while that home is burning if the home holds no item (otherwise a fire on the flammable home would leave the kitchen with no way to put any fire out). An occupied home waits for everyone. A respawned item gets a new id. Washed dishes go to the lowest-id stack, plates first.
 - **O-17** "Prediction is exact" (architecture §5) is not quite true: positions are quantised on the wire, `Math.atan2` may differ across JS engines, and two catch-up inputs in one server tick share one environment state. **Decision:** accept it. Facing is stored quantised so it restores exactly, and the 0.05-tile reconciliation tolerance absorbs the rest. Replay accuracy is about 0.005 tiles; rarely up to one tick of movement (0.05–0.07 measured, at most about 0.18 during a dash) when a wall contact shifts by a tick, absorbed by the blend. An ack that falls inside overwritten input history makes the predictor wait (`CorrectionKind` "waiting"); stale same-ack snapshots are dropped by the runtime (the snapshot tick must increase).
 - **O-18** Countdown numbering. **Decision:** `createMatch` is tick 0, `countdown 3` comes at tick 1, and `startsAtTick = 181`. The phase changes at the start of that tick. `queueInput` accepts inputs only once the phase is `playing`, so the first input is applied in tick 182 (tick 181 runs with empty queues).
 - **O-19** Thrown items: the spec doesn't say what a chef who can't catch does, or what landing over water and walls means. **Decision:** as in §5.7. Non-catching chefs don't stop the item, and an item stopped by a station or wall lands on the last free floor tile it passed. Thrown items land only on the targets the spec lists (counter, board, grill, cookware), never directly on a plate.

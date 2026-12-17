@@ -1026,7 +1026,7 @@ export function putOnFloor(state: MatchState, tx: number, ty: number, init: Omit
   1. **Burn step:** if there is at least one ingredient and every one is `cooked` or `burnt`, then `burnTicks += 1`.
      - At `ticks(burnWarnSeconds)`: emit `burnWarning {itemId: vessel}`.
      - At `ticks(burnSeconds)`: every ingredient becomes `burnt` (`method` kept, `progressTicks 0`, `progressVia null`); emit `burnt {itemId: vessel}`.
-     - At `ticks(burnSeconds + igniteSeconds)`: `igniteStation(station)`.
+     - At or past `ticks(burnSeconds + igniteSeconds)` (`burnTicks >= 840`; **as built, Milestone 5:** `>=`, not `===`, because the burn timer is kept off heat, O-13, so a vessel already past 840 ignites when it is put back on a stove; warning 240 and burnt 480 stay exact): `igniteStation(station)`. A burning station is skipped, so `>=` cannot repeat `fireStart`; a burnt vessel carried from a burning stove ignites the next stove on its first heated tick.
   2. **Cooking step:** each `raw` or `chopped` ingredient, in contents order, that has `transitionFor(def, state, via)`:
      - If `progressVia !== via`, reset `progressVia = via` and `progressTicks = 0`. Then `progressTicks += 1`.
      - At `ticks(seconds)`: `state = "cooked"`, `method = via`, `progressTicks = 0`, `progressVia = null`; emit `cookDone {itemId}`; add 1 to `itemsCooked` of `lastHandler` when it is not null.
@@ -1159,7 +1159,7 @@ crate 1 from (1.5, 2.5) facing 192; serving window 6 from (6.5, 2.5) facing 192;
 - **Respawns:** every `pendingRespawns` entry with `atTick ≤ tick`, in list order:
   - A `plate` or `bowl` adds 1 to `clean` of its home stack, and is removed.
   - A `dirty-stack` adds its counts to its home dirty return, and is removed.
-  - Cookware or the extinguisher is created on its home station (`createItem({ kind, def, loc: onStation home, home })`, a new id) **if** the home station is not burning and holds no item; then it is removed. Otherwise it stays and is retried next tick.
+  - Cookware or the extinguisher is created on its home station (`createItem({ kind, def, loc: onStation home, home })`, a new id) **if** the home station holds no item and is not burning, or the item is the extinguisher (**as built, Milestone 5:** the extinguisher respawns onto an empty home even while it burns, because rule 1 lets it be taken off and otherwise a fire on its flammable home could leave no way to put out any fire; cookware still waits for the fire); then it is removed. Otherwise it stays and is retried next tick.
 - It emits no events (the clients see the station and item changes in snapshots).
 
 **Tests** (`useFixtureContent()`; LEVEL_KITCHEN):
@@ -1168,7 +1168,7 @@ crate 1 from (1.5, 2.5) facing 192; serving window 6 from (6.5, 2.5) facing 192;
   - A plate respawn with home 7 → `clean +1`.
   - A pot respawn with home 12, on an empty stove 12 → a new pot item with a new id and `home 12`.
   - Stove 12 holding the pan → the pot waits; the pan is removed → the pot appears on the next call.
-  - Stove 12 burning → it waits until `fire = null`.
+  - Stove 12 burning → the pot waits until `fire = null`; an extinguisher whose home counter burns and is empty is created at once; an occupied home waits for everyone.
   - A dirty-stack respawn `{plates 2, bowls 1}` with home 21 → added to 21.
   - `checkInvariants` is `[]` after each call.
 - `cycle.test.ts` (the contracts §7 walk-through, by direct calls):
@@ -1319,10 +1319,11 @@ export function runFuzz(o: FuzzOptions): FuzzResult;
 - `canReceiveThrown(state, stationId, ingredientId)`: false if the station is burning. True for an empty counter or crate top; for an empty board when `canChop`; for an empty grill when `canGrill`; and for a station holding cookware when `cookwareRejects(cookware, contents, ingredient) === null`. False otherwise (a plate on a counter never receives, O-19).
 - `stepFlights(state, events)`, for each flying item in id order:
   1. `d = min(throwSpeed / 60, throwRange − travelled)`; advance by `dir × d`; `travelled += d`. The current tile is `(floor(x), floor(y))`.
-  2. **Catch:** the first present, connected chef in slot order that is not the thrower, has empty hands, is within `catchRadius` of the item, and whose facing is within `targetHalfAngleDeg` of the direction from the chef to the item (`cos ≥ cos(limit) − 1e-9`). The item moves to `held`, `lastHandler` = the catcher, emit `catch {slot: catcher, itemId}`. Done.
+  2. **Catch:** the first present, connected chef in slot order that is not the thrower, has empty hands, is within `catchRadius` of the item, whose facing is within `targetHalfAngleDeg` of the direction from the chef to the item (`cos ≥ cos(limit) − 1e-9`), and towards whom the item is still moving (**as built, Milestone 5:** `dir · (item − chef) < 0`, a chef the item has already passed does not catch it; the radius is compared without tolerance). The item moves to `held`, `lastHandler` = the catcher, emit `catch {slot: catcher, itemId}`. Done.
   3. **Station on the current tile:** if `canReceiveThrown`, the item goes onto it (into its cookware with `addIngredientToCookware(..., thrower)`, else onto the station), and emit `place {slot: thrower, itemId}`. Otherwise land. Done either way.
   4. **Wall or out of bounds:** land. Done.
   5. If the current tile is free floor, it becomes `lastFreeTile`. Then, if `travelled ≥ throwRange`: when the current tile is not walkable (water, or a retracted gangplank), `loseToWater`; otherwise land.
+- **Known gap (recorded, not fixed):** each step is 0.133 tiles and only the tile under the item after the step is tested, so a diagonal flight can clip between two diagonally touching walls or stations. The 10 plain corner counters without a walkable side on the real levels are accepted (an item landing there is only wasted).
 - **Land:** onto `lastFreeTile` if it is still free; else onto `findFreeFloorTile(current tile)`; else onto `findFreeFloorTile(lastFreeTile)` when it is not null; else `loseToWater`. A floor landing emits no event.
 
 **Tests** (`useFixtureContent()`; `stepFlights` called once per simulated tick; `checkInvariants === []` after every call):
@@ -1360,7 +1361,7 @@ export function runFuzz(o: FuzzOptions): FuzzResult;
   1. `burnEverythingOn`.
   2. `spreadTicks += 1`.
   3. At `ticks(fireSpreadSeconds)` (600): `spreadTicks = 0`. The candidates are the orthogonal neighbour stations (tiles (x±1, y) and (x, y±1)), sorted by id, that are `flammable` and not burning. With n ≥ 1 candidates, `igniteStation(candidates[state.rng.int(n)])`; with none, the rng is not used.
-- Stations ignited during this call do not spread or count until the next call.
+- A station ignited by this loop's own spread does not spread or count until the next call. **As built, Milestone 5:** a station lit by heat (`tickHeat`, step 8, earlier in the same tick) is counted by `tickFire` in that tick, so it first spreads 599 ticks after its ignition tick; one lit by a spread first spreads 600 ticks after. Ignition is at or past 840 heated ticks (Task 15), and the extinguisher can respawn onto its burning home (Task 17).
 
 **Tests** (`useFixtureContent()`; LEVEL_KITCHEN; seed s; `igniteStation` used to start fires):
 - Stove 16 burning: 599 calls spread nothing. Call 600 ignites `[12, 18][createRng(s).int(2)]` for s = 1, 2, 3 (the expectation is computed in the test with a fresh rng, because nothing else has used `state.rng`).
@@ -1412,6 +1413,8 @@ export function runFuzz(o: FuzzOptions): FuzzResult;
 - `applyEnvSnaps`: a client world from its own `loadLevel(LEVEL_WATER)`, given the server snap at tick 770, matches the server's walkability of (4,2) at each tick 771–800, while the server ticks the mechanic.
 - `initEnvironment` on LEVEL_KITCHEN → `[]`; `tickEnvironment` with no mechanics does nothing.
 
+**As built, Milestone 5 (follow-up, e735b20): the client's settle step.** Steps 2–3 of the retract moved into `environment/settle.ts` as `settleChefsOffTiles(level, tiles, bodies)` (relocate each body centred on `tiles` to the nearest walkable, non-dynamic tile centre, ties lower y then lower x, `v = 0`; then `resolveTileCollision` for every body passed, in order), and `retract` calls it. `mechanics.ts` gains `predictEnvStep(level, snaps, atTick, body)`: what `applyEnvSnaps(level.world, ...)` does, plus `settleChefsOffTiles` for the tiles that are walkable at `atTick − 1` and solid at `atTick`, so the push-off happens on the flip tick only. `applyEnvSnaps` is unchanged; the public index has 43 names. `predict.test.ts` compares a predicted body with the server's chef float for float at every tick across retract 781, extend 1261 and retract 1861. The relocation distance is measured between tile centres (a chef can be moved about 1.4 tiles rather than 0.6).
+
 **Done when:** `pnpm exec vitest run --project @kc/game-core packages/game-core/src/environment` passes, and `pnpm typecheck` and `pnpm lint` pass.
 
 ---
@@ -1425,7 +1428,7 @@ export function runFuzz(o: FuzzOptions): FuzzResult;
 
 **Interfaces:**
 - Consumes: `initEnvironment`, `tickEnvironment`, `applyEnvSnaps` from `../environment`; `resolveThrow`, `stepFlights` from `../interaction`; `tickFire` from `../processing`.
-- Produces: no new names. `src/index.ts` now exports `applyEnvSnaps`, `ENV_MECHANICS`, `EnvMechanic` and `EnvRuntime`.
+- Produces: no new names. `src/index.ts` now exports `applyEnvSnaps`, `ENV_MECHANICS`, `EnvMechanic` and `EnvRuntime` (**as built, Milestone 5:** `cosOfDegrees` lives once in `physics/angles.ts`, shared by targeting and catching, and is not exported from the package; a follow-up added `predictEnvStep` and `settleChefsOffTiles`, below).
 
 **Behaviour:** step 4 `tickEnvironment`; step 5 `resolveThrow` for each real input with `throw` (after `resolveInteract`); step 7 `stepFlights`; step 9 `tickFire`. No anchor comment remains in `tick.ts`.
 
@@ -1436,7 +1439,7 @@ export function runFuzz(o: FuzzOptions): FuzzResult;
   - Prediction: a client world updated with `applyEnvSnaps(world, level, snap.env, snap.tick + k)` before each replayed input agrees with the server's `level.world` at (4,2) for every k from 1 to 30, across the toggle at 781.
   - Throw by input: slot 0 presses Q holding pork and slot 1 catches it (the positions of Task 21's catch test) → `throw`, then `catch`.
   - Fire by the tick: an egg left in the pan on stove 16 from tick t gives `fireStart {16}` at `t + 1200`. With seed 4, the spread at +600 matches a second run exactly (equal `stateDigest`), while orders also draw from the rng.
-- `fuzz-world.test.ts`: `runFuzz` on LEVEL_WATER and LEVEL_KITCHEN with 2, 3 and 4 players × seeds 1–6 × 5000 ticks → no violations. Two seeds run twice → equal digests.
+- `fuzz-world.test.ts`: `runFuzz` on LEVEL_WATER and LEVEL_KITCHEN with 2, 3 and 4 players × seeds 1–6 × 5000 ticks → no violations. Two seeds run twice → equal digests. **As built, Milestone 5:** the fuzz also throws, catches and fights fires, and `fuzz-real.test.ts` runs the real Floating Restaurant (8000 ticks, random, thrower, catcher and late-firefighter chefs) with asserted minimum totals; `gangplank-tick.test.ts` drives the plank through `tickMatch` by inputs; the tick-step order 4 before 5, 6 before 7 and 9 before 10 is pinned by tests that fail with the steps swapped.
 
 **Done when:** `pnpm exec vitest run --project @kc/game-core` passes, and `pnpm typecheck` and `pnpm lint` pass.
 
@@ -1511,7 +1514,7 @@ export function finishedDishOf(container: ItemSnap, items: ReadonlyMap<number, I
   - Slot 1 takes the rice and adds it to the pot (so `itemsCooked` goes to slot 1 when it cooks), and also throws one extra onion onto the floor.
   - Slot 0 chops the carrot and an onion, adds the egg to the pan (it cooks for slot 0), plates and serves, then takes the returned dirty stack to the sink and washes it.
   - At the end, `buildResult` has `stats[0] = { ordersDelivered: 1, itemsChopped: 2, itemsCooked: 1, dishesWashed: 1, itemsThrown: 0 }` and `stats[1] = { ordersDelivered: 0, itemsChopped: 0, itemsCooked: 1, dishesWashed: 0, itemsThrown: 1 }`. `ordersCompleted` is 1, and `score` equals the `total` of the `orderServed` event.
-- `index.test.ts`: the sorted `Object.keys` of `import * as core from "./index"` is exactly these 41 names: `createRng, loadLevel, stationAt, isWalkableTile, TICK_DT, toMoveInput, stepMovement, resolveTileCollision, resolveChefPushes, quantizeFacing, facingVector, setTileSolid, createCollisionWorld, bodyFromSnap, selectProfile, checkInvariants, componentOf, componentMatches, isValidPartial, isExactDish, matchOrder, findTarget, findFireTarget, findDropTile, selectInteractRule, selectPrepKind, promptFor, finishedDishOf, tipFor, starsFor, applyEnvSnaps, ENV_MECHANICS, createMatch, queueInput, tickMatch, setPlayerConnected, removePlayer, buildResult, getPlayer, buildSnapshot, commitSnapshot`. A type-only import of every §3.14 type name from `./index` compiles.
+- `index.test.ts`: the sorted `Object.keys` of `import * as core from "./index"` is exactly these 41 names (**as built, Milestone 5:** 43 names, adding `predictEnvStep` and `settleChefsOffTiles`; the `NOT_YET` list is gone and a compile-time import checks the 34 public type names): `createRng, loadLevel, stationAt, isWalkableTile, TICK_DT, toMoveInput, stepMovement, resolveTileCollision, resolveChefPushes, quantizeFacing, facingVector, setTileSolid, createCollisionWorld, bodyFromSnap, selectProfile, checkInvariants, componentOf, componentMatches, isValidPartial, isExactDish, matchOrder, findTarget, findFireTarget, findDropTile, selectInteractRule, selectPrepKind, promptFor, finishedDishOf, tipFor, starsFor, applyEnvSnaps, ENV_MECHANICS, createMatch, queueInput, tickMatch, setPlayerConnected, removePlayer, buildResult, getPlayer, buildSnapshot, commitSnapshot`. A type-only import of every §3.14 type name from `./index` compiles.
 - `index.test.ts`, the web client's needs (`track-web.md` "Needs from other tracks"): `loadLevel`, `stationAt`, `isWalkableTile`, `toMoveInput`, `stepMovement`, `bodyFromSnap`, `createCollisionWorld`, `setTileSolid`, `applyEnvSnaps`, `selectProfile`, `facingVector`, `promptFor`, `findTarget`, `selectInteractRule`, `selectPrepKind`, `isExactDish`, `componentOf` and `finishedDishOf` are functions, and `TICK_DT === 1 / 60`.
 
 **Done when:** `pnpm exec vitest run --project @kc/game-core` passes, and `pnpm typecheck` and `pnpm lint` pass. `src/index.ts` now matches contracts §3.14 exactly, plus `finishedDishOf` on the `interaction` line.
@@ -1544,7 +1547,7 @@ export function cookAndServe(driver: Driver, slot: Slot, recipeId: string): void
      - a free board for chopping;
      - for cooked components: a grill, or the stoves holding cookware of the right method. Components are assigned to cookware in recipe order, respecting each cookware's capacity, so curry's five boiled components use two pots.
   2. Take the container and put it on the assembly counter.
-  3. For each cookware group, prepare each of its components (take from the crate; chop on a board first when its route needs `chopped`) and add it to the cookware.
+  3. For each cookware group, prepare each of its components (take from the crate; chop on a board first when its route needs `chopped`) and add it to the cookware. **As built, Milestone 5:** the bot lifts each cookware off its stove onto a staging counter, fills it there off the heat, puts them all back on their stoves together and pours each as soon as it is done: adding each ingredient to cookware already on a stove burned ramen and curry when one chef did it across the plank waits (the burn timer runs while a heated vessel holds only cooked ingredients).
   4. For each grilled component: prepare it, put it on a free grill, wait until it is cooked, and add it to the container.
   5. For each component used as is, raw or chopped: prepare it and add it to the container.
   6. For each cookware, in assignment order: wait until all its contents are `cooked`, pick it up, pour it into the container, and put it back on a free stove.
@@ -1553,7 +1556,7 @@ export function cookAndServe(driver: Driver, slot: Slot, recipeId: string): void
 
 **Tests:**
 - One test per recipe (`banh-mi`, `fried-rice`, `pho-bo`, `spring-rolls`, `ramen`, `curry-rice`): exactly one `orderServed` for an order of that recipe, a positive score, no `interactRejected` for slot 0, no `burnt` event, and the driver's per-tick `checkInvariants` never fails.
-- Running the `curry-rice` test twice gives equal `stateDigest`.
+- Running the `curry-rice` test twice gives equal `stateDigest`. **As built, Milestone 5:** every recipe is served on the real levels by inputs, wrong dishes are refused and then the right one accepted, a washed bowl is served again, and 3- and 4-player runs keep the extra chefs present.
 
 **Done when:** `pnpm exec vitest run --project @kc/game-core packages/game-core/src/match/recipes.content` passes against the real content, and `pnpm typecheck` and `pnpm lint` pass. All six recipes can be cooked and served headlessly.
 
@@ -1573,7 +1576,7 @@ export function cookAndServe(driver: Driver, slot: Slot, recipeId: string): void
 // scripts/balance/model.ts
 export const MODEL: {
   interactSeconds: 0.4; walkOverhead: 1.25; averageEfficiency: 0.55; fastEfficiency: 0.8;
-  averageCombo: 1.5; fastCombo: 3; oneStarOfAverage: 0.6;
+  averageCombo: 1.5; fastCombo: 3; oneStarOfAverage: 0.6; threeStarShareOfGap: 0.5;
 };
 export interface RecipeEstimate {
   recipeId: string; handsOnSeconds: number; walkTiles: number; interactions: number;
@@ -1610,7 +1613,7 @@ export function renderReport(estimates: readonly LevelEstimate[]): string;   // 
   - `rate = min(teamRate, stationRate)`, and `bottleneck` names the limiting term.
   - `orders = floor((durationSeconds − E[cookWait]) × rate)`.
   - `score = orders × E[base + tip × combo] − expired × expiryPenalty`. The tip is `tipMid` for average teams and `tipHigh` for fast teams, and `expired = max(0, floor(durationSeconds / orderInterval) − orders)`.
-  - `suggested = [round5(oneStarOfAverage × scoreAverage), round5(scoreAverage), round5(scoreFast)]`, made strictly ascending by +5 steps, with the first at least 5. The values are integers (multiples of 5), positive and strictly ascending, because the content track copies them into `starThresholds`, which content's `DifficultyProfileSchema` and the wire `MatchResult` require to be integers. `current` = the profile's `starThresholds`.
+  - `suggested = [round5(oneStarOfAverage × scoreAverage), round5(scoreAverage), round5(scoreAverage + threeStarShareOfGap × (scoreFast − scoreAverage))]` (**as built, Milestone 5:** `threeStarShareOfGap` is 0.5: the model's near-perfect score is the ceiling, not a target), made strictly ascending by +5 steps, with the first at least 5. The values are integers (multiples of 5), positive and strictly ascending, because the content track copies them into `starThresholds`, which content's `DifficultyProfileSchema` and the wire `MatchResult` require to be integers. `current` = the profile's `starThresholds`.
 - **CLI:** `scripts/balance.ts` loads every level from `listLevels()` (test-kitchen excluded) for 2, 3 and 4 players, and prints `renderReport` to stdout. It writes no file and imports no Node module (ESLint forbids Node built-ins in `packages/game-core/**`). Because the package has no DOM or Node types, it declares the one global it uses at the top: `declare const console: { log(message: string): void };`. The orchestrator saves the printed Markdown as `docs/balance.md`; the content track then copies the suggested `starThresholds` into the level data.
 
 **Tests** (`model.test.ts`, with `useFixtureContent()` from `../../src/testing/content` on LEVEL_KITCHEN):
