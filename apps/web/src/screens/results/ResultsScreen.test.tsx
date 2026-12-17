@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { useLanguage } from "../../i18n/language";
 import { createT } from "../../i18n/translate";
 import type { MatchResult, RoomPlayer, RoomState } from "../../net/protocol";
 import { useMatchHud } from "../../state/matchHud";
@@ -116,6 +117,16 @@ describe("ResultsScreen", () => {
       .setup({ advanceTimers: vi.advanceTimersByTime })
       .click(screen.getByTestId("results-back-to-lobby"));
     expect(mocks.backToLobby).toHaveBeenCalledTimes(1);
+  });
+
+  it("heads the team table's Cooked column with the Vietnamese 'Đã nấu'", () => {
+    useLanguage.getState().setLang("vi");
+    setRoom(ME);
+    useMatchHud.getState().set({ result: result(2) });
+    render(<ResultsScreen />);
+    const headers = screen.getAllByRole("columnheader").map((h) => h.textContent);
+    expect(headers).toContain("Đã nấu");
+    useLanguage.getState().setLang("en");
   });
 
   it("shows a waiting line and Leave room to a guest", async () => {

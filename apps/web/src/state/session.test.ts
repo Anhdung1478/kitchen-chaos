@@ -118,6 +118,22 @@ describe("session store", () => {
     expect(useSettings.getState().loaded).toBe(false);
   });
 
+  it("logout goes anonymous locally even when the request fails (design: local logout wins)", async () => {
+    route({
+      "POST /api/auth/login": () => Response.json({ user: USER }),
+      "GET /api/settings": settingsRoute("en"),
+      "POST /api/auth/logout": () =>
+        Response.json({ error: { code: "internal", message: "boom" } }, { status: 500 }),
+    });
+    await useSession.getState().login("chef_one", "pw");
+    await useSession.getState().logout();
+    expect(useSession.getState()).toMatchObject({
+      status: "anonymous",
+      user: null,
+      notice: "loggedOut",
+    });
+  });
+
   it("expire, patchUser and clearNotice", async () => {
     route({
       "POST /api/auth/login": () => Response.json({ user: USER }),
