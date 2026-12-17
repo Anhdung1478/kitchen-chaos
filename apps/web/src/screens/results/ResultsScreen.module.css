@@ -22,10 +22,18 @@
   min-width: 0;
 }
 
+/* The scroll area always shows its scrollbar (a gutter and a thin track), so a clipped row is a visible cue. */
 .playersScroll {
   min-width: 0;
   max-height: max(160px, 38dvh);
-  overflow-y: auto;
+  overflow-y: scroll;
+  scrollbar-color: var(--kc-ink-600) var(--kc-cream-200);
+  scrollbar-width: thin;
+}
+
+.playersScroll:focus-visible {
+  outline: var(--kc-outline);
+  outline-offset: 2px;
 }
 
 @media (min-width: 900px) {
@@ -102,10 +110,34 @@
   text-align: left;
 }
 
+/* The four stat columns keep their whole width; the name column takes what is left and ellipsises. */
+.players th:not(:first-child),
+.players td {
+  width: 1%;
+  white-space: nowrap;
+}
+
+.players th:first-child {
+  width: 100%;
+  max-width: 0;
+}
+
 .who {
-  display: inline-flex;
+  display: flex;
   align-items: center;
   gap: var(--kc-space-2);
+  min-width: 0;
+}
+
+.who > :first-child {
+  flex: none;
+}
+
+.name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .actions {

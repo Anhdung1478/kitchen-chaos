@@ -321,6 +321,8 @@ function Labels({ runtime }: { runtime: MatchRuntime }) {
   // A spectator or a removed local player sees nothing.
   if (!slots.includes(runtime.mySlot)) return null;
 
+  // "(you)" / "(bạn)": what "{name} (you)" adds after the name; it never shrinks.
+  const youSuffix = t("hud.nameTagYou", { name: "" }).trim();
   const names = new Map(runtime.start.players.map((p) => [p.slot, p.displayName]));
   return (
     <>
@@ -338,11 +340,15 @@ function Labels({ runtime }: { runtime: MatchRuntime }) {
               variant="slot"
               slot={slot}
               className={styles.nametag}
+              upper={false}
               data-testid={`nametag-${slot}`}
             >
-              <span className={styles.nametagText}>
-                {slot === runtime.mySlot ? t("hud.nameTagYou", { name }) : name}
+              <span className={styles.nametagText} title={name}>
+                {name}
               </span>
+              {slot === runtime.mySlot ? (
+                <span className={styles.nametagSuffix}>{youSuffix}</span>
+              ) : null}
             </Badge>
           </Anchored>
         );

@@ -79,7 +79,12 @@ describe("WorldLabels", () => {
     render(<WorldLabels />);
     const tag = screen.getByTestId("nametag-0");
     expect(tag.className).toContain("nametag");
-    expect(tag.querySelector("[class*=nametagText]")).toHaveTextContent(/\(you\)/);
+    // The name ellipsises; "(you)" is its own span that never shrinks; and no forced case.
+    expect(tag.querySelector("[class*=nametagText]")).toHaveTextContent(/^Chef 1$/);
+    expect(tag.querySelector("[class*=nametagSuffix]")).toHaveTextContent("(you)");
+    expect(rule("nametagSuffix")).toMatch(/flex-shrink:\s*0/);
+    expect(tag.className).not.toContain("kc-upper");
+    expect(tag.querySelector("[class*=nametagText]")).toHaveAttribute("title", "Chef 1");
   });
 
   it("shows the prompt with its kind and the bound key: Take Pork / Lấy Thịt heo", () => {
@@ -127,7 +132,7 @@ describe("WorldLabels", () => {
   it("tags every present chef, me with (you)", () => {
     mount();
     render(<WorldLabels />);
-    expect(screen.getByTestId("nametag-0")).toHaveTextContent("Chef 1 (you)");
+    expect(screen.getByTestId("nametag-0")).toHaveTextContent(/^Chef 1\s*\(you\)$/);
     expect(screen.getByTestId("nametag-1")).toHaveTextContent(/^Chef 2$/);
   });
 

@@ -228,39 +228,48 @@ export function ResultsScreen() {
                 : t("results.saving")}
           </p>
         </Panel>
-        <Panel padding="sm" className={styles.playersScroll} data-testid="results-players">
-          <table className={styles.players}>
-            <thead>
-              <tr>
-                <th scope="col">{t("results.team")}</th>
-                <th scope="col">{t("results.stat.delivered")}</th>
-                <th scope="col">{t("results.stat.chopped")}</th>
-                <th scope="col">{t("results.stat.cooked")}</th>
-                <th scope="col">{t("results.stat.washed")}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {players.map((p) => {
-                const rp = room?.players.find((x) => x.userId === p.userId);
-                const chefKey = `chef.${p.chefId}`;
-                const name = rp?.displayName ?? (t.has(chefKey) ? t(chefKey) : p.chefId);
-                return (
-                  <tr key={p.userId} data-testid={`results-player-${p.slot}`}>
-                    <th scope="row">
-                      <span className={styles.who}>
-                        <ChefPortrait chefId={rp?.chefId ?? p.chefId} size={32} />
-                        <span>{name}</span>
-                      </span>
-                    </th>
-                    <td>{p.stats.ordersDelivered}</td>
-                    <td>{p.stats.itemsChopped}</td>
-                    <td>{p.stats.itemsCooked}</td>
-                    <td>{p.stats.dishesWashed}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+        <Panel padding="sm" data-testid="results-players">
+          <div
+            className={styles.playersScroll}
+            role="region"
+            tabIndex={0}
+            aria-label={t("results.team")}
+          >
+            <table className={styles.players}>
+              <thead>
+                <tr>
+                  <th scope="col">{t("results.team")}</th>
+                  <th scope="col">{t("results.stat.delivered")}</th>
+                  <th scope="col">{t("results.stat.chopped")}</th>
+                  <th scope="col">{t("results.stat.cooked")}</th>
+                  <th scope="col">{t("results.stat.washed")}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {players.map((p) => {
+                  const rp = room?.players.find((x) => x.userId === p.userId);
+                  const chefKey = `chef.${p.chefId}`;
+                  const name = rp?.displayName ?? (t.has(chefKey) ? t(chefKey) : p.chefId);
+                  return (
+                    <tr key={p.userId} data-testid={`results-player-${p.slot}`}>
+                      <th scope="row">
+                        <span className={styles.who}>
+                          <ChefPortrait chefId={rp?.chefId ?? p.chefId} size={32} />
+                          <span className={styles.name} title={name}>
+                            {name}
+                          </span>
+                        </span>
+                      </th>
+                      <td>{p.stats.ordersDelivered}</td>
+                      <td>{p.stats.itemsChopped}</td>
+                      <td>{p.stats.itemsCooked}</td>
+                      <td>{p.stats.dishesWashed}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
         </Panel>
       </>
     );

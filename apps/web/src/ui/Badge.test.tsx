@@ -19,3 +19,18 @@ describe("Badge", () => {
     expect(screen.getByText("ok").style.getPropertyValue("--kc-badge-bg")).toBe("");
   });
 });
+
+describe("Badge case", () => {
+  it("upper-cases English text unless the badge shows a player's own text", () => {
+    render(
+      <>
+        <Badge data-testid="a">x</Badge>
+        <Badge upper={false} data-testid="b">
+          x
+        </Badge>
+      </>,
+    );
+    expect(screen.getByTestId("a").className).toContain("kc-upper");
+    expect(screen.getByTestId("b").className).not.toContain("kc-upper");
+  });
+});

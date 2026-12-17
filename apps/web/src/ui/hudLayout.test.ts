@@ -1,6 +1,11 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { listRecipes } from "@kc/game-content";
 import {
+  BADGE_OVERHANG,
+  CARD_BORDER,
+  CARD_PADDING,
+  componentRow,
   HUD_CARD,
   HUD_CLUSTER,
   hudLayoutFor,
@@ -100,5 +105,43 @@ describe("visibleOrderCount", () => {
         if (n > 1) expect(used).toBeLessThanOrEqual(free);
       }
     }
+  });
+});
+
+describe("componentRow", () => {
+  const MOST = Math.max(...listRecipes().map((r) => r.components.length));
+
+  it("covers the largest recipe in the content (5 today)", () => {
+    expect(MOST).toBeGreaterThanOrEqual(5);
+  });
+
+  it("keeps the row, with the last cell's badges, inside the card for 1 to the most components", () => {
+    const inner = HUD_CARD.width - 2 * (CARD_PADDING + CARD_BORDER);
+    for (let n = 1; n <= MOST; n++) {
+      const { cell, gap } = componentRow(n);
+      expect(cell).toBeGreaterThanOrEqual(20);
+      expect(n * cell + (n - 1) * gap + BADGE_OVERHANG).toBeLessThanOrEqual(inner);
+    }
+  });
+
+  it("holds at every HUD size: the card is zoomed whole, so the scaled row fits the scaled card", () => {
+    for (const v of [
+      { width: 1280, height: 720 },
+      { width: 640, height: 360 },
+    ]) {
+      const { scale } = hudLayoutFor(v);
+      const { cell, gap } = componentRow(MOST);
+      const row = (MOST * cell + (MOST - 1) * gap + BADGE_OVERHANG) * scale;
+      expect(row).toBeLessThanOrEqual((HUD_CARD.width - 2 * (CARD_PADDING + CARD_BORDER)) * scale);
+    }
+  });
+
+  it("uses the roomy size while it fits and the card's CSS takes the sizes from the row", () => {
+    expect(componentRow(4)).toEqual({ cell: 28, gap: 8 });
+    expect(componentRow(5)).toEqual({ cell: 24, gap: 4 });
+    const css = read("./OrderCard.module.css");
+    expect(css).toContain("var(--cell");
+    expect(css).toContain("var(--cell-gap");
+    expect(css).toMatch(/padding:\s*var\(--kc-space-2\)/);
   });
 });

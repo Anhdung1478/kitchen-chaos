@@ -1,6 +1,7 @@
-import type { ReactNode, Ref } from "react";
+import type { CSSProperties, ReactNode, Ref } from "react";
 import { useT } from "../i18n/useT";
 import { cx } from "./cx";
+import { componentRow } from "./hudLayout";
 import { Icon, type IconName } from "./icons";
 import styles from "./OrderCard.module.css";
 
@@ -65,6 +66,7 @@ export function OrderCard({
   testId?: string;
 }) {
   const t = useT();
+  const row = componentRow(order.components.length);
   return (
     <article
       className={cx(
@@ -84,7 +86,15 @@ export function OrderCard({
         </span>
         <span className={styles.title}>{order.title}</span>
       </div>
-      <ul className={styles.components}>
+      <ul
+        className={styles.components}
+        style={
+          {
+            "--cell": `${row.cell}px`,
+            "--cell-gap": `${row.gap}px`,
+          } as CSSProperties
+        }
+      >
         {order.components.map((c) => (
           <li key={c.key} className={styles.component} data-state={c.state}>
             {c.icon}

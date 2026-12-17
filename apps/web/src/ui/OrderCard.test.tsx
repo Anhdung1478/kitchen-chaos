@@ -1,5 +1,10 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { listRecipes } from "@kc/game-content";
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
+import type { MessageKey } from "../i18n/types";
+import { createT } from "../i18n/translate";
 import { OrderCard, setOrderBar, type OrderCardData } from "./OrderCard";
 
 const ORDER: OrderCardData = {
@@ -98,5 +103,20 @@ describe("OrderCard", () => {
     );
     expect(bar).toBeInstanceOf(HTMLDivElement);
     expect(screen.getByTestId("o")).toHaveAttribute("data-status", "served");
+  });
+});
+
+describe("OrderCard dish names", () => {
+  it("lists the longest dish names in English and Vietnamese and gives them two lines", () => {
+    const names = (lang: "en" | "vi") => {
+      const t = createT(lang);
+      return listRecipes().map((r) => t(`recipe.${r.id}` as MessageKey));
+    };
+    const longest = (list: string[]) => list.reduce((a, b) => (b.length > a.length ? b : a));
+    expect(longest(names("en"))).toBe("Fresh spring rolls"); // 18 characters
+    expect(longest(names("vi")).length).toBe(9); // Cơm chiên and Cơm cà ri
+    const css = readFileSync(join(import.meta.dirname, "OrderCard.module.css"), "utf8");
+    expect(css).toMatch(/-webkit-line-clamp:\s*2/);
+    expect(css).toMatch(/text-wrap:\s*balance/);
   });
 });

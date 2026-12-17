@@ -387,12 +387,26 @@ describe("ResultsScreen", () => {
     const rule = (name: string) => new RegExp(`\\.${name}\\s*\\{([^}]*)\\}`).exec(css)?.[1] ?? "";
     expect(rule("actions")).toMatch(/position:\s*sticky/);
     expect(rule("actions")).toMatch(/bottom:\s*0/);
-    expect(rule("playersScroll")).toMatch(/overflow-y:\s*auto/);
     expect(rule("playersScroll")).toMatch(/max-height:/);
     setRoom(ME);
     useMatchHud.getState().set({ result: result(1) });
     render(<ResultsScreen />);
-    expect(screen.getByTestId("results-players").className).toContain("playersScroll");
+    const region = screen.getByRole("region", { name: t("results.team") });
+    expect(region.className).toContain("playersScroll");
+    expect(region).toHaveAttribute("tabindex", "0");
+    expect(rule("playersScroll")).toMatch(/overflow-y:\s*scroll/);
     expect(screen.getByTestId("results-play-again")).toBeInTheDocument();
+  });
+
+  it("keeps the stat columns whole and ellipsises the name, with the full name in title", () => {
+    const css = readFileSync(join(import.meta.dirname, "ResultsScreen.module.css"), "utf8");
+    expect(css).toMatch(
+      /\.players th:not\(:first-child\),\s*\.players td\s*\{[^}]*white-space:\s*nowrap/,
+    );
+    expect(css).toMatch(/\.name\s*\{[^}]*text-overflow:\s*ellipsis/);
+    setRoom(ME);
+    useMatchHud.getState().set({ result: result(1) });
+    render(<ResultsScreen />);
+    expect(screen.getByText("Chef0")).toHaveAttribute("title", "Chef0");
   });
 });

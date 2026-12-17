@@ -84,8 +84,13 @@
   flex-shrink: 0;
 }
 
+.nametagSuffix {
+  flex-shrink: 0;
+}
+
 .nametagText {
   display: block;
+  min-width: 0;
   max-width: 140px;
   overflow: hidden;
   text-overflow: ellipsis;

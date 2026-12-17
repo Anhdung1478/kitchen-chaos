@@ -4,6 +4,28 @@
 
 /** The order card's own size (OrderCard.module.css `.card`). */
 export const HUD_CARD = { width: 168, height: 136 } as const;
+/** Inside the card: its padding and border (OrderCard.module.css), in the card's own pixels. */
+export const CARD_PADDING = 8;
+export const CARD_BORDER = 3;
+/** How far a state badge sticks out past the right edge of an ingredient cell. */
+export const BADGE_OVERHANG = 6;
+/** Ingredient cell size and gap on the order card; five components need the tighter pair. */
+const CELL = 28;
+const CELL_GAP = 8;
+const TIGHT_GAP = 4;
+
+/**
+ * The size of the ingredient cells and the gap between them for a card with `count` components,
+ * so that the whole row, with the last cell's badges, stays inside the card. The card is zoomed as
+ * a whole in the small layout, so the numbers are the same at every HUD size.
+ */
+export function componentRow(count: number): { cell: number; gap: number } {
+  const room = HUD_CARD.width - 2 * (CARD_PADDING + CARD_BORDER) - BADGE_OVERHANG;
+  const n = Math.max(1, count);
+  if (n * CELL + (n - 1) * CELL_GAP <= room) return { cell: CELL, gap: CELL_GAP };
+  return { cell: Math.min(CELL, Math.floor((room - (n - 1) * TIGHT_GAP) / n)), gap: TIGHT_GAP };
+}
+
 /** The top-right cluster (timer, connection, gear, score, combo). */
 export const HUD_CLUSTER = { width: 304, height: 104 } as const;
 /** Space between order cards (before scaling), and the room a "+N" chip takes. */
