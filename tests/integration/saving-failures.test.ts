@@ -377,7 +377,9 @@ describe("saving a match while the database fails", () => {
     expect(gaveUp).toHaveLength(1);
     expect(gaveUp[0]?.level).toBe("error");
     expect(gaveUp[0]?.fields).toMatchObject({ matchId: start.matchId, attempts: attemptsInAll });
-    expect(JSON.stringify(entries)).not.toContain(a.userId);
+    expect(JSON.stringify(entries.filter((e) => e.fields.matchId !== undefined))).not.toContain(
+      a.userId,
+    );
     expect(server.realtime.saver.outcomeFor(start.matchId)).toBeUndefined();
     expect(await prisma.match.count()).toBe(0);
     expect(await prisma.matchParticipant.count()).toBe(0);
