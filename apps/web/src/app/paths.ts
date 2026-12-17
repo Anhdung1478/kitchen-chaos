@@ -11,6 +11,9 @@ export const PATHS = {
   settings: "/settings",
 } as const;
 
+/** Dev-only sound board (routes.tsx adds it only when `import.meta.env.DEV`). Not in `PATHS`: never a login target. */
+export const DEV_SOUND_PATH = "/dev/sound";
+
 /** Where a player may be sent after logging in: the guest screens are not (a pointless hop). */
 const KNOWN_PATHS: ReadonlySet<string> = new Set(
   Object.values(PATHS).filter((p) => p !== PATHS.login && p !== PATHS.register),
