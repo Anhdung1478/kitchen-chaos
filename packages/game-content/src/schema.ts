@@ -574,7 +574,8 @@ export const TuningSchema = z
     dashCooldownSeconds: positive,
     chefPushFraction: z.number().gt(0).max(1),
     targetRange: positive,
-    targetHalfAngleDeg: positive,
+    // Below 90°: game-core tests the catch cone as two half-planes, which is the cone only then.
+    targetHalfAngleDeg: z.number().gt(0).lt(90),
     dropReach: positive,
     extinguisherRange: positive,
     throwSpeed: positive,

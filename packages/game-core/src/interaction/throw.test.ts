@@ -12,6 +12,7 @@ import {
 } from "../items";
 import type { StationInstance } from "../level";
 import { getPlayer, removePlayer, setPlayerConnected, type MatchState, type Slot } from "../match";
+import { tuning } from "../content";
 import { useFixtureContent } from "../testing/content";
 import { stateDigest } from "../testing/digest";
 import { LEVEL_OPEN, LEVEL_WATER, withLevel } from "../testing/fixtures";
@@ -496,6 +497,70 @@ describe("stepFlights: the catch is tested along the whole step", () => {
     // Facing 112 (157.5°, left and a little down) from 0.35 below the path: the item is inside the
     // 60° cone only while at least 0.456 before the chef along x, but within 0.5 only from 0.357.
     for (const x of PHASES) expect(flight(x, 4.5, 2.85, 112)).toEqual([]);
+  });
+
+  it("mirror image: the item leaves the cone on the other edge before catchRadius: never caught", () => {
+    // Facing 144 (202.5°, left and a little up) from 0.35 above the path: the item is inside the cone
+    // only while at least 0.35 / tan 37.5° = 0.456 before the chef, within 0.5 only from 0.357.
+    for (const x of PHASES) expect(flight(x, 4.5, 2.15, 144)).toEqual([]);
+  });
+
+  it.each([
+    ["below the path, facing up-left", 2.8, 160],
+    ["above the path, facing down-left", 2.2, 96],
+    ["below the path, facing the thrower", 2.8, 128],
+    ["above the path, facing the thrower", 2.2, 128],
+  ])(
+    "a catcher on either side of the flight line, %s, catches at every phase",
+    (_n, cy, facing) => {
+      for (const x of PHASES) {
+        expect(flight(x, 4.5, cy, facing), `thrower x ${x}`).toEqual([
+          { e: "catch", slot: 1, itemId: 5 },
+        ]);
+      }
+    },
+  );
+
+  it("the half-angle is below 90°, as the schema requires (the cone is two half-planes)", () => {
+    expect(tuning().targetHalfAngleDeg).toBeGreaterThan(0);
+    expect(tuning().targetHalfAngleDeg).toBeLessThan(90);
+  });
+
+  it("a zero-length last step is a point test at the item's position", () => {
+    const state = setup();
+    placeChef(state, 1, 6.8, 2.5, 128); // the item ends at x = 6.5, 0.3 before slot 1
+    const id = throwPork(state, 1.5, 2.5, 0);
+    const item = getItem(state, id);
+    const loc = item.loc;
+    if (loc.kind !== "flying") throw new Error("not flying");
+    for (const travelled of [5, 4.999999999999999]) {
+      item.loc = { ...loc, x: 6.5, travelled }; // a last step of 0 or ~1e-15
+      const events = step(state);
+      expect(events, `travelled ${travelled}`).toEqual([{ e: "catch", slot: 1, itemId: id }]);
+      moveItem(state, id, loc); // back into the air for the next case
+    }
+  });
+
+  it("a zero-length step catches nothing outside the radius or behind the chef", () => {
+    // 0.51 ahead facing the item (outside the radius); 0.1 behind facing the item (moving away);
+    // 0.3 ahead facing away (outside the cone).
+    for (const [cx, facing, travelled] of [
+      [7.01, 128, 5],
+      [6.4, 0, 5],
+      [6.8, 0, 5],
+      [7.01, 128, 4.999999999999999],
+      [6.4, 0, 4.999999999999999],
+      [6.8, 0, 4.999999999999999],
+    ] as const) {
+      const state = setup();
+      placeChef(state, 1, cx, 2.5, facing);
+      const id = throwPork(state, 1.5, 2.5, 0);
+      const item = getItem(state, id);
+      const loc = item.loc;
+      if (loc.kind !== "flying") throw new Error("not flying");
+      item.loc = { ...loc, x: 6.5, travelled };
+      expect(step(state), `catcher x ${cx}, travelled ${travelled}`).toEqual([]);
+    }
   });
 
   it("a catcher the item has already passed never catches, even facing it", () => {

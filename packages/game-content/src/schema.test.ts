@@ -318,6 +318,12 @@ describe("TuningSchema", () => {
     fails(TuningSchema, { ...tuning, tipHigh: 4 });
     fails(TuningSchema, { ...tuning, maxCombo: 2.5 });
   });
+  it("targetHalfAngleDeg must be in (0, 90): the catch cone is two half-planes", () => {
+    expect(TuningSchema.safeParse({ ...tuning, targetHalfAngleDeg: 89.9 }).success).toBe(true);
+    fails(TuningSchema, { ...tuning, targetHalfAngleDeg: 90 });
+    fails(TuningSchema, { ...tuning, targetHalfAngleDeg: 120 });
+    fails(TuningSchema, { ...tuning, targetHalfAngleDeg: 0 });
+  });
 });
 
 describe("parseEntry and parseList", () => {

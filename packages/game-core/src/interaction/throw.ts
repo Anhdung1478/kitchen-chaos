@@ -33,6 +33,8 @@ type Flight = Extract<ItemLocation, { kind: "flying" }>;
  * 1e-15), far below any real distance.
  */
 const APPROACH_EPS = 1e-9;
+/** A flight step shorter than this, in tiles, is caught by a point test at its start. */
+const MIN_STEP = 1e-9;
 const SLOTS: readonly Slot[] = [0, 1, 2, 3];
 
 /** Q for one input: starts a flight or emits interactRejected("not_throwable"). */
@@ -104,9 +106,10 @@ function cross(ax: number, ay: number, bx: number, by: number): number {
  * - cone: the cone of half-angle targetHalfAngleDeg around f is the intersection of the two
  *   half-planes bounded by its edges e± (f turned by ±targetHalfAngleDeg):
  *   cross(e−, w) ≥ 0 and cross(w, e+) ≥ 0, each linear in t. This equals the angle
- *   test only for a half-angle below 90° (the tuning value is 60°);
- * - approaching: dir · w(t) ≤ −APPROACH_EPS, linear in t and decreasing (dir · v = d > 0), so it
- *   holds somewhere on the set iff it holds at the set's smallest t.
+ *   test only for a half-angle below 90°, which the content TuningSchema enforces;
+ * - approaching: dir · w(t) ≤ −APPROACH_EPS. dir · w(t) is linear in t and increases with t
+ *   (dir · v = d > 0), so the condition holds somewhere on the set iff it holds at its smallest t.
+ * A step shorter than MIN_STEP (a last step of 0 or of rounding size) is a point test at `from`.
  */
 function earliestCatch(
   from: { x: number; y: number },
@@ -118,13 +121,6 @@ function earliestCatch(
 ): number | null {
   const wx = from.x - c.x;
   const wy = from.y - c.y;
-  const a = v.x * v.x + v.y * v.y; // > 0: a flight step is never 0
-  const b = wx * v.x + wy * v.y;
-  const disc = b * b - a * (wx * wx + wy * wy - limit.radius * limit.radius);
-  if (disc < 0) return null;
-  const root = Math.sqrt(disc);
-  let lo = Math.max(0, (-b - root) / a);
-  let hi = Math.min(1, (-b + root) / a);
   const { cos, sin } = limit;
   const ep = { x: f.x * cos - f.y * sin, y: f.x * sin + f.y * cos };
   const em = { x: f.x * cos + f.y * sin, y: -f.x * sin + f.y * cos };
@@ -132,6 +128,21 @@ function earliestCatch(
     [cross(em.x, em.y, wx, wy), cross(em.x, em.y, v.x, v.y)],
     [cross(wx, wy, ep.x, ep.y), cross(v.x, v.y, ep.x, ep.y)],
   ];
+  const r2 = limit.radius * limit.radius;
+  const a = v.x * v.x + v.y * v.y;
+  if (a < MIN_STEP * MIN_STEP) {
+    const caught =
+      wx * wx + wy * wy <= r2 &&
+      halfPlanes.every(([g0]) => g0 >= 0) &&
+      dir.x * wx + dir.y * wy <= -APPROACH_EPS;
+    return caught ? 0 : null;
+  }
+  const b = wx * v.x + wy * v.y;
+  const disc = b * b - a * (wx * wx + wy * wy - r2);
+  if (disc < 0) return null;
+  const root = Math.sqrt(disc);
+  let lo = Math.max(0, (-b - root) / a);
+  let hi = Math.min(1, (-b + root) / a);
   for (const [g0, g1] of halfPlanes) {
     // g0 + t·g1 ≥ 0
     if (g1 === 0) {
