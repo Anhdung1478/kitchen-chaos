@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useLanguage } from "../../i18n/language";
@@ -29,6 +29,18 @@ describe("SettingsPanel", () => {
     expect(useSettings.getState().value.graphics.quality).toBe("high");
     expect(screen.getByTestId("settings-quality-high")).toHaveAttribute("aria-pressed", "true");
     expect(screen.getByTestId("settings-quality-medium")).toHaveAttribute("aria-pressed", "false");
+  });
+
+  it("says that edge smoothing changes from the next match, in both languages", async () => {
+    render(<SettingsPanel inMatch={false} />);
+    await userEvent.click(screen.getByTestId("settings-tab-graphics"));
+    expect(screen.getByTestId("settings-quality-note")).toHaveTextContent(
+      "Edge smoothing changes from the next match",
+    );
+    act(() => useLanguage.getState().setLang("vi"));
+    expect(screen.getByTestId("settings-quality-note")).toHaveTextContent(
+      "Làm mượt viền chỉ đổi từ trận sau",
+    );
   });
 
   it("language cards switch the language store", async () => {

@@ -330,6 +330,7 @@ export const en = {
     music: "Music",
     sfx: "Sound effects",
     qualityLabel: "Graphics quality",
+    qualityNote: "Edge smoothing changes from the next match; everything else applies at once.",
     quality: {
       low: "Low",
       lowDesc: "No shadows. Best for older laptops.",

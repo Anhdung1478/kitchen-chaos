@@ -46,6 +46,9 @@ describe("HowToPlayScreen", () => {
     useLanguage.getState().setLang("vi");
     renderScreen();
     expect(screen.getByTestId("howto-section-tips")).toHaveTextContent("Bấm Q để ném");
+    expect(screen.getByTestId("howto-section-tips")).toHaveTextContent(
+      "nếu không, nó rơi lên quầy, thớt, vỉ nướng, vào nồi, chảo hoặc xuống sàn.",
+    );
   });
 
   it("follows a rebinding of throw to R", () => {

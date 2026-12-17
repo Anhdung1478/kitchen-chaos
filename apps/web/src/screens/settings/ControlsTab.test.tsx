@@ -127,6 +127,16 @@ describe("ControlsTab", () => {
     expect(useMatchHud.getState().captureActive).toBe(true);
   });
 
+  it("returns the focus to the slot's key cap when a swap is refused", async () => {
+    render(<ControlsTab />);
+    await userEvent.click(screen.getByTestId("settings-bind-throw-1"));
+    press("KeyE");
+    expect(screen.getByTestId("settings-bind-swap")).toHaveFocus();
+    await userEvent.click(screen.getByTestId("settings-bind-swap"));
+    expect(screen.queryByTestId("settings-bind-swap")).toBeNull();
+    expect(screen.getByTestId("settings-bind-throw-1")).toHaveFocus();
+  });
+
   it("gives every key cap and Remove button its own accessible name", () => {
     render(<ControlsTab />);
     expect(

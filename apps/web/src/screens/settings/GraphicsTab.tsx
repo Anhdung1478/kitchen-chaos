@@ -35,6 +35,9 @@ export function GraphicsTab() {
           </button>
         ))}
       </div>
+      <p className={styles.qualityNote} data-testid="settings-quality-note">
+        {t("settings.qualityNote")}
+      </p>
       <div className={styles.row}>
         <span className={styles.rowLabel}>{t("settings.fullscreen")}</span>
         <Toggle

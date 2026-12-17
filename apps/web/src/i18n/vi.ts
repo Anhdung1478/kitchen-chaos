@@ -333,6 +333,7 @@ export const vi: Messages = {
     music: "Nhạc nền",
     sfx: "Hiệu ứng âm thanh",
     qualityLabel: "Chất lượng đồ họa",
+    qualityNote: "Làm mượt viền chỉ đổi từ trận sau; các phần khác áp dụng ngay.",
     quality: {
       low: "Thấp",
       lowDesc: "Không có bóng đổ. Hợp với máy yếu.",
@@ -421,7 +422,7 @@ export const vi: Messages = {
       fire: "Chảo cháy khét có thể bén lửa. Cầm bình chữa cháy, quay về phía lửa rồi giữ {prepare}.",
       combo: "Trả đơn cũ nhất trước để tăng combo và nhận thêm tiền boa.",
       throw:
-        "Bấm {throw} để ném một nguyên liệu thẳng về phía trước. Đồng đội quay mặt về phía đó và đang tay không sẽ bắt được; nếu không, nó rơi lên quầy, thớt, vỉ nướng hoặc vào nồi hoặc chảo, hoặc xuống sàn.",
+        "Bấm {throw} để ném một nguyên liệu thẳng về phía trước. Đồng đội quay mặt về phía đó và đang tay không sẽ bắt được; nếu không, nó rơi lên quầy, thớt, vỉ nướng, vào nồi, chảo hoặc xuống sàn.",
       dash: "Bấm {dash} để lướt qua chỗ đông người.",
       plank:
         "Ở Nhà Hàng Nổi, cầu ván cứ một lúc lại thu về rồi mở ra. Đầu bếp đứng trên đó sẽ bị đẩy về bên gần nhất, còn đồ ăn để lại trên cầu sẽ rơi xuống nước. Hãy chuyền nguyên liệu qua các quầy ở giữa.",

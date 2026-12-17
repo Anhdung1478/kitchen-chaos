@@ -84,14 +84,19 @@ export function ControlsTab() {
 
   // Focus follows the flow: the Swap button when a conflict asks, the key cap when it is over.
   const wasCapturing = useRef(false);
+  const wasConflict = useRef(false);
   useEffect(() => {
     const focus = (selector: string) =>
       rootRef.current?.querySelector<HTMLElement>(`[data-testid="${selector}"]`)?.focus();
     if (capture.t === "conflict") focus("settings-bind-swap");
-    else if (capture.t === "idle" && wasCapturing.current && slotRef.current) {
+    // A refused swap unmounts the Swap button the focus was on: back to the slot being captured.
+    else if (capture.t === "capturing" && capture.error === "refused" && wasConflict.current) {
+      focus(testId(capture.action, capture.index));
+    } else if (capture.t === "idle" && wasCapturing.current && slotRef.current) {
       focus(testId(slotRef.current.action, slotRef.current.index));
     }
     wasCapturing.current = capture.t !== "idle";
+    wasConflict.current = capture.t === "conflict";
   }, [capture]);
 
   const label = (code: string) => keyLabel(code, t("keys.space"), layout);

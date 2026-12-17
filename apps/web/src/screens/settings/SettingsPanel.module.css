@@ -33,6 +33,13 @@
   line-height: var(--kc-text-h3-line);
 }
 
+.qualityNote {
+  margin: 0;
+  color: var(--kc-ink-600);
+  font-size: var(--kc-text-small-size);
+  line-height: var(--kc-text-small-line);
+}
+
 .cards {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
