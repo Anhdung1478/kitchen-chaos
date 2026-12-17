@@ -391,7 +391,7 @@ Profiles (`bowlCount` is 0 everywhere because no dish on the menu uses a bowl; t
 | maxActiveOrders | 3 | 4 | 5 |
 | recipeWeights `banh-mi` / `fried-rice` | 40 / 60 | 50 / 50 | 60 / 40 |
 | deadlineMultiplier | 1.0 | 0.95 | 0.9 |
-| starThresholds | [60, 120, 180] | [90, 170, 250] | [110, 210, 310] |
+| starThresholds (from the balance model, Milestone 5) | [105, 170, 340] | [190, 320, 550] | [270, 450, 755] |
 | plateCount | 4 | 5 | 6 |
 | bowlCount | 0 | 0 | 0 |
 | extraStations | `[]` | `[{ x: 5, y: 4, symbol: "B" }]` | `[{ x: 5, y: 4, symbol: "B" }, { x: 8, y: 5, symbol: "G" }]` |
@@ -513,7 +513,7 @@ Reasoning behind the profiles. The level is harder than the Starter Kitchen: thr
 | maxActiveOrders | 3 | 4 | 5 |
 | recipeWeights `pho-bo` / `banh-mi` / `spring-rolls` | 30 / 40 / 30 | 35 / 30 / 35 | 40 / 20 / 40 |
 | deadlineMultiplier | 1.1 | 1.0 | 0.95 |
-| starThresholds | [65, 125, 190] | [90, 170, 255] | [120, 225, 335] |
+| starThresholds (from the balance model, Milestone 5) | [210, 350, 560] | [300, 495, 755] | [365, 610, 935] |
 | plateCount | 3 | 4 | 5 |
 | bowlCount | 2 | 3 | 3 |
 | extraStations | `[]` | `[{ x: 10, y: 5, symbol: "B" }]` | `[{ x: 10, y: 5, symbol: "B" }, { x: 9, y: 5, symbol: "U" }]` |
@@ -571,7 +571,7 @@ Reasoning behind the profiles. The left deck (x 1 to 7) has all twelve crates an
 | maxActiveOrders | 3 | 4 | 4 |
 | recipeWeights `ramen` / `curry-rice` / `spring-rolls` | 30 / 25 / 45 | 35 / 30 / 35 | 40 / 40 / 20 |
 | deadlineMultiplier | 1.2 | 1.1 | 1.0 |
-| starThresholds | [55, 105, 160] | [85, 160, 240] | [110, 210, 320] |
+| starThresholds (from the balance model, Milestone 5) | [170, 285, 470] | [250, 420, 670] | [335, 560, 850] |
 | plateCount | 3 | 4 | 5 |
 | bowlCount | 2 | 3 | 3 |
 | extraStations | `[]` | `[{ x: 11, y: 4, symbol: "B" }]` | `[{ x: 11, y: 4, symbol: "B" }, { x: 12, y: 4, symbol: "U" }]` |

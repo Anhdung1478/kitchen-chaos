@@ -203,7 +203,7 @@ Starter Kitchen example:
 | maxActiveOrders | 3 | 4 | 5 |
 | deadlineMultiplier | 1.0 | 0.95 | 0.9 |
 | plates | 4 | 5 | 6 |
-| stars | 60 / 120 / 180 | 90 / 170 / 250 | 110 / 210 / 310 |
+| stars (from the balance model, Milestone 5) | 105 / 170 / 340 | 190 / 320 / 550 | 270 / 450 / 755 |
 | extra stations | — | board at island | board + grill at island |
 
 ## 9. Levels

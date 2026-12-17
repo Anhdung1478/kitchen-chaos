@@ -4,8 +4,10 @@ import {
   ContainerDefSchema,
   CookwareDefSchema,
   DifficultyProfileSchema,
+  GangplankDefSchema,
   IngredientDefSchema,
   LevelDefSchema,
+  MIN_GANGPLANK_PHASE_SECONDS,
   MapSymbolDefSchema,
   RecipeComponentSchema,
   RecipeDefSchema,
@@ -351,5 +353,24 @@ describe("parseEntry and parseList", () => {
     expect(out).not.toBe(input);
     expect(out[0]).not.toBe(pork);
     expect(out).toEqual(input);
+  });
+});
+
+describe("GangplankDefSchema", () => {
+  const plank = { id: "gangplank", extendedSeconds: 10, retractedSeconds: 8, startsExtended: true };
+
+  it("accepts phases of at least one simulation tick", () => {
+    expect(
+      GangplankDefSchema.safeParse({
+        ...plank,
+        extendedSeconds: MIN_GANGPLANK_PHASE_SECONDS,
+        retractedSeconds: MIN_GANGPLANK_PHASE_SECONDS,
+      }).success,
+    ).toBe(true);
+  });
+
+  it("rejects a phase shorter than one tick", () => {
+    fails(GangplankDefSchema, { ...plank, extendedSeconds: 0.01 });
+    fails(GangplankDefSchema, { ...plank, retractedSeconds: 0.01 });
   });
 });

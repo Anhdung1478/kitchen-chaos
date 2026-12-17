@@ -38,7 +38,8 @@ const raw = {
       maxActiveOrders: 3,
       recipeWeights: { ramen: 30, "curry-rice": 25, "spring-rolls": 45 },
       deadlineMultiplier: 1.2,
-      starThresholds: [55, 105, 160],
+      // From the balance model (docs/balance.md): an estimate, not a playtest. Easy to retune.
+      starThresholds: [170, 285, 470],
       plateCount: 3,
       bowlCount: 2,
       extraStations: [],
@@ -48,7 +49,8 @@ const raw = {
       maxActiveOrders: 4,
       recipeWeights: { ramen: 35, "curry-rice": 30, "spring-rolls": 35 },
       deadlineMultiplier: 1.1,
-      starThresholds: [85, 160, 240],
+      // From the balance model (docs/balance.md): an estimate, not a playtest. Easy to retune.
+      starThresholds: [250, 420, 670],
       plateCount: 4,
       bowlCount: 3,
       extraStations: [{ x: 11, y: 4, symbol: "B" }],
@@ -58,7 +60,8 @@ const raw = {
       maxActiveOrders: 4,
       recipeWeights: { ramen: 40, "curry-rice": 40, "spring-rolls": 20 },
       deadlineMultiplier: 1.0,
-      starThresholds: [110, 210, 320],
+      // From the balance model (docs/balance.md): an estimate, not a playtest. Easy to retune.
+      starThresholds: [335, 560, 850],
       plateCount: 5,
       bowlCount: 3,
       extraStations: [

@@ -33,7 +33,8 @@ const raw = {
       maxActiveOrders: 3,
       recipeWeights: { "banh-mi": 40, "fried-rice": 60 },
       deadlineMultiplier: 1.0,
-      starThresholds: [60, 120, 180],
+      // From the balance model (docs/balance.md): an estimate, not a playtest. Easy to retune.
+      starThresholds: [105, 170, 340],
       plateCount: 4,
       bowlCount: 0,
       extraStations: [],
@@ -43,7 +44,8 @@ const raw = {
       maxActiveOrders: 4,
       recipeWeights: { "banh-mi": 50, "fried-rice": 50 },
       deadlineMultiplier: 0.95,
-      starThresholds: [90, 170, 250],
+      // From the balance model (docs/balance.md): an estimate, not a playtest. Easy to retune.
+      starThresholds: [190, 320, 550],
       plateCount: 5,
       bowlCount: 0,
       extraStations: [{ x: 5, y: 4, symbol: "B" }],
@@ -53,7 +55,8 @@ const raw = {
       maxActiveOrders: 5,
       recipeWeights: { "banh-mi": 60, "fried-rice": 40 },
       deadlineMultiplier: 0.9,
-      starThresholds: [110, 210, 310],
+      // From the balance model (docs/balance.md): an estimate, not a playtest. Easy to retune.
+      starThresholds: [270, 450, 755],
       plateCount: 6,
       bowlCount: 0,
       extraStations: [

@@ -462,10 +462,14 @@ export const SlotColorDefSchema = z.strictObject({
   color: hexColor,
 });
 
+/** One simulation tick (60 per second): a shorter gangplank phase makes the simulation throw mid-match. */
+export const MIN_GANGPLANK_PHASE_SECONDS = 1 / 60;
+const gangplankPhaseSeconds = z.number().min(MIN_GANGPLANK_PHASE_SECONDS);
+
 export const GangplankDefSchema = z.strictObject({
   id: z.literal("gangplank"),
-  extendedSeconds: z.number().positive(),
-  retractedSeconds: z.number().positive(),
+  extendedSeconds: gangplankPhaseSeconds,
+  retractedSeconds: gangplankPhaseSeconds,
   startsExtended: z.boolean(),
 });
 export const EnvMechanicDefSchema = GangplankDefSchema;

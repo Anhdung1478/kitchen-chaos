@@ -68,16 +68,16 @@ describe("estimateLevel", () => {
     }
   });
   it("pins the numbers of the fixture kitchen with 2 players", () => {
-    // 9 orders served by an average team: 9 � (20 + 8 � 1.5) = 288. The 12 scheduled orders
+    // 9 orders served by an average team: 9 x (20 + 8 x 1.5) = 288. The 12 scheduled orders
     // (ceil(240 / 20)) are not all served, but only those whose deadline (80 s) falls inside the
-    // match expire: ceil((240 - 80) / 20) = 8 < 9, so no penalty. A fast team: 12 � (20 + 12 � 3) = 672.
+    // match expire: ceil((240 - 80) / 20) = 8 < 9, so no penalty. A fast team: 12 x (20 + 12 x 3) = 672.
     const e = estimateLevel(LEVEL_KITCHEN, 2);
     expect(e.ordersAverage).toBe(9);
     expect(e.ordersFast).toBe(12);
     expect(e.scoreAverage).toBe(288);
     expect(e.scoreFast).toBe(672);
     expect(e.bottleneck).toBe("team");
-    // 0.6 � 288 = 172.8 -> 175; 288 -> 290; 288 + 0.5 � (672 - 288) = 480.
+    // 0.6 x 288 = 172.8 -> 175; 288 -> 290; 288 + 0.5 x (672 - 288) = 480.
     expect(e.suggested).toEqual([175, 290, 480]);
     expect(e.skippedRecipes).toEqual(["ramen"]);
   });
