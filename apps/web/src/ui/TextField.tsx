@@ -103,7 +103,7 @@ export function TextField({
         ) : null}
       </div>
       {error ? (
-        <p id={errorId} className={styles.error} data-testid={errorTestId}>
+        <p id={errorId} className={styles.error} role="alert" data-testid={errorTestId}>
           <Icon name="cross" size={16} />
           <span>{error}</span>
         </p>

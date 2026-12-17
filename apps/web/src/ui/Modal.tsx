@@ -14,6 +14,8 @@ const LIVE_MARKER = "[data-kc-live]";
 function isShown(el: HTMLElement): boolean {
   if (el.matches(":disabled") || el.closest("[hidden]")) return false;
   if (el.getAttribute("aria-hidden") === "true") return false;
+  // Focusable by script but not by Tab (any element type, so the selector alone cannot tell).
+  if (el.getAttribute("tabindex") === "-1") return false;
   for (let node: HTMLElement | null = el; node; node = node.parentElement) {
     if (getComputedStyle(node).display === "none") return false;
   }

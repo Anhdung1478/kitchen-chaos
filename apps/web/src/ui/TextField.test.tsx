@@ -119,4 +119,15 @@ describe("TextField", () => {
     expect(set).toHaveAttribute("autocapitalize", "characters");
     expect(set).toHaveAttribute("spellcheck", "false");
   });
+
+  it("announces an error that appears while the field is not focused", () => {
+    const { rerender } = render(<TextField label="Name" value="" onChange={() => undefined} />);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    rerender(<TextField label="Name" value="" onChange={() => undefined} error="Too short" />);
+    const input = screen.getByLabelText("Name");
+    const alert = screen.getByRole("alert");
+    expect(alert).toHaveTextContent("Too short");
+    expect(input).toHaveAttribute("aria-invalid", "true");
+    expect(input.getAttribute("aria-describedby")).toContain(alert.id);
+  });
 });

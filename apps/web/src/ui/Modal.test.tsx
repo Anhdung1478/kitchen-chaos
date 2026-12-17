@@ -23,6 +23,20 @@ function Harness({ closeOnEscape = true }: { closeOnEscape?: boolean }) {
 }
 
 describe("Modal", () => {
+  it("wraps Tab around the tabbable elements, ignoring buttons with tabindex -1", async () => {
+    render(
+      <Modal open onClose={() => undefined} title="T">
+        <button>Real</button>
+        <button tabIndex={-1}>Skipped</button>
+      </Modal>,
+    );
+    screen.getByRole("button", { name: "Real" }).focus();
+    await userEvent.tab();
+    expect(screen.getByRole("button", { name: "Close dialog" })).toHaveFocus();
+    await userEvent.tab({ shift: true });
+    expect(screen.getByRole("button", { name: "Real" })).toHaveFocus();
+  });
+
   it("renders nothing when closed", () => {
     render(
       <Modal open={false} onClose={() => undefined} title="T">

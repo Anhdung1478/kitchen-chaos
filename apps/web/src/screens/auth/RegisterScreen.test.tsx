@@ -42,6 +42,17 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("RegisterScreen", () => {
+  it("announces a blur-time field error to screen readers", async () => {
+    renderRegister();
+    await userEvent.type(screen.getByTestId("register-username"), "ab");
+    await userEvent.tab();
+    expect(screen.getByRole("alert")).toHaveTextContent("At least 3 characters");
+    expect(screen.getByTestId("register-username")).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByTestId("register-username").getAttribute("aria-describedby")).toContain(
+      screen.getByRole("alert").id,
+    );
+  });
+
   it("validates the username on blur", async () => {
     renderRegister();
     await userEvent.type(screen.getByTestId("register-username"), "ab");
