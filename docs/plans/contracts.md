@@ -1440,7 +1440,7 @@ Each station gets work from at most one player per tick: the first in slot order
 ### 5.7 Throwing (`stepFlights`)
 - **Launch:** `loc = flying { x, y: chef centre, dir: facingVector(facing), travelled: 0, thrower, lastFreeTile: the chef's tile if isFreeFloorTile, else null }`. Emit `throw`, and `stats.itemsThrown += 1`.
 - **Each tick:** step `d = min(throwSpeed/60, throwRange − travelled)`, advance by `dir × d`, `travelled += d`. Then check, in this order:
-  1. **Catch:** the first present, connected chef in slot order, other than the thrower, with empty hands, within `catchRadius` of the item, whose facing is within `targetHalfAngleDeg` of the direction from it to the item, and towards whom the item is still moving (`dir · (item − chef) < 0`; an item that has passed the chef's centre is not caught) → `held`, emit `catch {slot: catcher}`. Chefs who can't catch don't stop the item.
+  1. **Catch:** among the present, connected chefs other than the thrower with empty hands, a chef catches the item if some point of the segment the item covered this tick (from its position at the start of the tick to its position after the step) is within `catchRadius` of the chef, within `targetHalfAngleDeg` of the chef's facing, and still approaching the chef (`dir · (point − chef) < 0`). If several can, the one reached earliest along the segment catches; ties go to the lower slot. The item → `held`, emit `catch {slot: catcher}`. Chefs who can't catch don't stop the item. Why a segment: a point test once per tick could step over a catch window narrower than one tick of flight (0.122 tile at a 0.37-tile lateral offset, against 8/60 = 0.133 tile per tick). The cone is tested as the intersection of two half-planes, which equals the angle test only while `targetHalfAngleDeg` < 90 (the tuning value is 60).
   2. The current tile has a **station**: if `canReceiveThrown`, the item goes onto it (into its cookware if it has one), emit `place {slot: thrower}`. Otherwise it lands (step 5).
   3. The current tile is a **wall** or out of bounds → it lands (step 5).
   4. If the current tile is free floor, it becomes `lastFreeTile`. Water and retracted gangplank tiles don't change it. If `travelled ≥ throwRange`: when the current tile is water (or a retracted gangplank), `loseToWater`; otherwise it lands (step 5).
@@ -1468,7 +1468,7 @@ Each station gets work from at most one player per tick: the first in slot order
 - In `tick` (step 4), when `t − sinceTick ≥ ticks(duration of the current phase)`, toggle the phase and set `sinceTick = t`.
 - **On retract:**
   1. Set every gangplank tile solid.
-  2. Each present chef whose **centre** is on one of those tiles is moved to the centre of the nearest walkable tile that is not dynamic (Euclidean distance between tile centres, so a chef can be moved by about 1.4 tiles rather than 0.6; ties go to lower y, then lower x), with `v = 0`.
+  2. Each present chef whose **centre** is on one of those tiles is moved to the centre of the walkable tile that is not dynamic whose centre is nearest to the chef's own position (Euclidean distance; ties go to lower y, then lower x; other chefs are not considered), with `v = 0`. A chef nearly across a retracting plank lands on the deck they were heading for.
   3. Every chef then gets `resolveTileCollision`.
   4. Every `onFloor` item on those tiles gets `loseToWater`.
 - **On extend:** the tiles become walkable.
@@ -1530,7 +1530,7 @@ The web picks a model key for each `ItemSnap` like this:
   3. Every 600 ticks the fire spreads to `rng.int` among F's flammable orthogonal neighbours that aren't burning (U, G).
   4. The pan can still be taken off (rule 1). The extinguisher (rule 3 on the X counter) and Space within 2 tiles → `workSpray` 90 ticks → `fireOut`. `burnTicks` of a burnt pan still on the stove is clamped to 480, so it re-ignites in 6 s unless it is trashed.
 - **Gangplank retracting under a chef.**
-  1. In step 4 of the tick where 600 ticks of phase 0 have passed: `setTileSolid(=)`. The chef with its centre on `=` is moved to the nearest deck tile with `v = 0`. Floor items on `=` get `loseToWater` (a dropped plate → `PendingRespawn` → `clean += 1` 180 ticks later).
+  1. In step 4 of the tick where 600 ticks of phase 0 have passed: `setTileSolid(=)`. The chef with its centre on `=` is moved to the deck tile nearest to the chef's own position with `v = 0`. Floor items on `=` get `loseToWater` (a dropped plate → `PendingRespawn` → `clean += 1` 180 ticks later).
   2. The `EnvSnap` changes `{phase: 1, since: t}` and is sent in the next delta. The client's `applyEnvSnaps` blocks the tile, and its reconciliation snaps the chef.
 - **Two players take the same item.**
   1. Both press E at a counter holding a plate in the same tick.

@@ -1394,7 +1394,7 @@ export function runFuzz(o: FuzzOptions): FuzzResult;
 - `gangplank.tick(env, state, events)`, with `t = state.tick`: the phase duration is `ticks(extendedSeconds)` for phase 0 and `ticks(retractedSeconds)` for phase 1. When `t − sinceTick ≥ duration`, toggle the phase and set `sinceTick = t`.
   - **On retract:**
     1. `setTileSolid` every tile.
-    2. Each present chef whose centre tile is one of the tiles moves to the centre of the nearest tile that is walkable and not dynamic (Euclidean distance between tile centres; ties go to the lower y, then the lower x), with `v = 0`.
+    2. Each present chef whose centre tile is one of the tiles moves to the centre of the walkable, non-dynamic tile whose centre is nearest to the chef's own position (**as built, Milestone 5:** Euclidean distance from the chef's position, not from the centre of the plank tile; ties go to the lower y, then the lower x; other chefs are not considered), with `v = 0`.
     3. `resolveTileCollision` for every present chef.
     4. `loseToWater` every `onFloor` item on the tiles.
   - **On extend:** every tile becomes walkable.
@@ -1405,7 +1405,7 @@ export function runFuzz(o: FuzzOptions): FuzzResult;
 **Tests** (`useFixtureContent()`; LEVEL_WATER; `state.env = initEnvironment(state.level, state.startsAtTick)` set in the test, since Task 24 wires it into `createMatch`; `state.tick` advanced by hand):
 - `init` → `phase 0`, `sinceTick 181`, tiles `[(4,2)]`.
 - `tick` with `t` from 181 to 780 → no change. At 781 → `phase 1`, `sinceTick 781`, and (4,2) is solid. At 1261 → `phase 0` again and walkable.
-- A chef centred at (4.5, 2.5) at 781 → moved to (3.5, 2.5) (the tie with (5.5, 2.5) goes to the lower x), with `v = 0`.
+- A chef centred at (4.5, 2.5) at 781 → moved to (3.5, 2.5) (equidistant from (3.5, 2.5) and (5.5, 2.5): the tie goes to the lower x), with `v = 0`.
 - A chef centred at (3.6, 2.5), overlapping the plank → pushed out by the collision (`x ≤ 3.65`).
 - On retract, a raw pork on (4,2) is destroyed; a plate there becomes a `PendingRespawn` that, after 180 ticks of `tickReturnsAndRespawns`, adds `clean +1` on stack 6; the pot there becomes a new pot on stove 2 after 180 ticks.
 - `isWalkableAt(env, 4, 2, t)` for `t` = 700 (true), 781 (false), 1260 (false), 1261 (true), 2000 (2000 − 181 = 1819 → phase 0 after 1080, phase 1 from 1680 → false).
@@ -1413,7 +1413,7 @@ export function runFuzz(o: FuzzOptions): FuzzResult;
 - `applyEnvSnaps`: a client world from its own `loadLevel(LEVEL_WATER)`, given the server snap at tick 770, matches the server's walkability of (4,2) at each tick 771–800, while the server ticks the mechanic.
 - `initEnvironment` on LEVEL_KITCHEN → `[]`; `tickEnvironment` with no mechanics does nothing.
 
-**As built, Milestone 5 (follow-up, e735b20): the client's settle step.** Steps 2–3 of the retract moved into `environment/settle.ts` as `settleChefsOffTiles(level, tiles, bodies)` (relocate each body centred on `tiles` to the nearest walkable, non-dynamic tile centre, ties lower y then lower x, `v = 0`; then `resolveTileCollision` for every body passed, in order), and `retract` calls it. `mechanics.ts` gains `predictEnvStep(level, snaps, atTick, body)`: what `applyEnvSnaps(level.world, ...)` does, plus `settleChefsOffTiles` for the tiles that are walkable at `atTick − 1` and solid at `atTick`, so the push-off happens on the flip tick only. `applyEnvSnaps` is unchanged; the public index has 43 names. `predict.test.ts` compares a predicted body with the server's chef float for float at every tick across retract 781, extend 1261 and retract 1861. The relocation distance is measured between tile centres (a chef can be moved about 1.4 tiles rather than 0.6).
+**As built, Milestone 5 (follow-up, e735b20): the client's settle step.** Steps 2–3 of the retract moved into `environment/settle.ts` as `settleChefsOffTiles(level, tiles, bodies)` (relocate each body centred on `tiles` to the walkable, non-dynamic tile whose centre is nearest to the body's own position, ties lower y then lower x, `v = 0`; then `resolveTileCollision` for every body passed, in order), and `retract` calls it. `mechanics.ts` gains `predictEnvStep(level, snaps, atTick, body)`: what `applyEnvSnaps(level.world, ...)` does, plus `settleChefsOffTiles` for the tiles that are walkable at `atTick − 1` and solid at `atTick`, so the push-off happens on the flip tick only. `applyEnvSnaps` is unchanged; the public index has 43 names. `predict.test.ts` compares a predicted body with the server's chef float for float at every tick across retract 781, extend 1261 and retract 1861. The relocation distance is measured from the chef's own position to the candidate tile centres, so a chef nearly across lands on the deck they were heading for; `settle.content.test.ts` checks this on the real Floating Restaurant plank (8, 5) with its own tie rule.
 
 **Done when:** `pnpm exec vitest run --project @kc/game-core packages/game-core/src/environment` passes, and `pnpm typecheck` and `pnpm lint` pass.
 
@@ -1557,6 +1557,12 @@ export function cookAndServe(driver: Driver, slot: Slot, recipeId: string): void
 **Tests:**
 - One test per recipe (`banh-mi`, `fried-rice`, `pho-bo`, `spring-rolls`, `ramen`, `curry-rice`): exactly one `orderServed` for an order of that recipe, a positive score, no `interactRejected` for slot 0, no `burnt` event, and the driver's per-tick `checkInvariants` never fails.
 - Running the `curry-rice` test twice gives equal `stateDigest`. **As built, Milestone 5:** every recipe is served on the real levels by inputs, wrong dishes are refused and then the right one accepted, a washed bowl is served again, and 3- and 4-player runs keep the extra chefs present.
+- **Test helpers added by the fix round (all under `src/testing/`, never imported by non-test source):**
+  - `kitchenMap.ts`: the static map of a level for planning (floor and dynamic tiles counted walkable whatever their phase, stations excluded), path lengths between stations, the open tiles, and how a recipe component is reached from a crate.
+  - `coop.ts`: two scripted chefs stepped in the same ticks (`runRoles`, generators yielding one input per tick): a `supplier` on the crate deck takes, chops and passes ingredients over the pass-through counters, a `cook` on the stove deck cooks, assembles and serves; neither crosses the gangplank (the Floating Restaurant's intended play).
+  - `idlers.ts`: background chefs that are present but idle and step aside when the cook has to wait for them, driven from the driver's `onTick`.
+  - `driver.ts`: the navigator option `avoidChefs` treats a tile holding another present chef's centre as blocked when a path is planned; when only chefs block the way it waits 90 calls, then walks through them (the chef push moves them aside). Optional `stats` counts detours, waits and walks through chefs.
+  - `environment/settle.content.test.ts` (Task 23): `settleChefsOffTiles` on the real Floating Restaurant plank (8, 5): the target is the walkable, non-dynamic tile nearest to the chef's own position.
 
 **Done when:** `pnpm exec vitest run --project @kc/game-core packages/game-core/src/match/recipes.content` passes against the real content, and `pnpm typecheck` and `pnpm lint` pass. All six recipes can be cooked and served headlessly.
 

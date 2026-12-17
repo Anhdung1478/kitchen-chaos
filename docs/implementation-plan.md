@@ -185,7 +185,7 @@ Plan: `plans/m1-foundation.md`. Pushed to `origin/main` at `41e5647`.
 - [x] **5.7 Difficulty profiles** for every level and player count, with `extraStations` (plain counters only). Content Tasks 4–6 and 10.
 - [x] **5.8 Balance model** (`packages/game-core/scripts/balance.ts`): core Task 28. The orchestrator writes its report to `docs/balance.md`, and the content track copies the suggested star thresholds (whole numbers) into the level data. It is an estimate, not a playtest: the thresholds stay easy-to-edit data.
 - [x] **5.9 Models and UI** for all new ingredients, stations, the two new environments, recipe icons and the map picker's difficulty panel. Renderer Tasks 8–13, 16, 17, 21; content Task 8; web Task 21.
-- [ ] **5.10** *(gate)* E2E smoke test loads each level with 2 players; `pnpm check` green; push.
+- [x] **5.10** *(gate)* E2E smoke test loads each level with 2 players; `pnpm check` green; push. (As built: `tests/e2e/levels-smoke.spec.ts` has three walking tests, one per real level with two players, and three medium-quality render checks, one per level. Software rendering is slow: the Night Market and Floating Restaurant walking tests and the 4-player match, `match-4p.spec.ts`, run at low graphics quality, and the specs use a small window.)
 
 **Done when:** all six recipes can be cooked and served, and all three maps are playable by 2–4 players.
 
@@ -197,6 +197,7 @@ Plan: `plans/m1-foundation.md`. Pushed to `origin/main` at `41e5647`.
 - Star thresholds of the three levels come from the balance model (`docs/balance.md`, 1 star = 0.6 of the average team score, 2 stars = the average, 3 stars = halfway between the average and the near-perfect score): an estimate, to be retuned by playtest.
 - The Results table gains a Cooked column (Served, Chopped, Cooked, Washed).
 - The Night Market stall pot ships without steam (deferred to the polish milestone). The water plane stays out of the Floating Restaurant's static totals, while the busy-frame budget is asserted for every level with the water counted.
+- Open items from the Milestone 5 gate playtest, for Milestone 6: the Results table does not show the Thrown stat (the result carries `itemsThrown`); the HUD's "Combo ×N" is the multiplier of the next serve while Results' "Best combo" is the one applied; HUD and name-tag sizes at 640×360; the retracted plank's visibility and the fire's size at 720p; the smoke test wants two debug-hook additions (`env.gangplank` and `scene.blockout`; the hook has `graphics()` today); star thresholds need a human playtest (scripted teams scored 36 / 190 / 0 / 0 against first stars of 105 / 300 / 170 / 335).
 - On the Floating Restaurant a lone cook who tops up a hot pot across plank waits burns the dish: intended difficulty (two chefs, or filling the pot off the heat, manage); lengthen the plank's extended time before changing the global burn time if playtests show otherwise.
 
 ## Milestone 6 — Visual and audio polish

@@ -524,7 +524,7 @@ Override tiles: row 5 is `#s.CCCC..CCCC.C#`, so (9,5) and (10,5) are counters in
 - `NIGHT_MARKET.grid` equals the eleven literal rows above, 16 wide and 11 tall, all rows 16 characters; `crates`, `menu`, `durationSeconds`, `environment` equal the values above.
 - The three profiles equal the table exactly, all fields (`recipeWeights` keys are exactly the menu); weights sum to 100; `extraStations` lengths 0, 1, 2; every override target is `"C"` in the grid; the 3-player list is a prefix of the 4-player list.
 - Symbol counts on the base grid: `B` 4, `G` 2, `U` 2, `M` 2, `O` 2, `K` 1, `D` 1, `P` 1, `W` 1, `T` 1, `X` 1, `F` 0, `S` 0; crate letters `b k u c f h n v p s l` appear exactly 1 time each (`c` once as the crate at (5,1) and `C` is a different, uppercase symbol).
-- Spawn tiles: `1` at (1,2), `2` at (14,2), `3` at (2,8), `4` at (13,8).
+- Spawn tiles: `1` at (1,2), `2` at (14,2), `3` at (3,6), `4` at (12,6).
 - Frozen export.
 
 **Done when:** `pnpm exec vitest run --project @kc/game-content packages/game-content/src/levels/night-market.test.ts` passes; `pnpm --filter @kc/game-content typecheck` clean. One commit.
