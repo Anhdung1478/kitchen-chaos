@@ -13,6 +13,8 @@ import { DEV_SOUND_PATH, devRoutesEnabled, PATHS } from "./paths";
 
 /**
  * Dev-only (`devRoutesEnabled()`): a dynamic import, so no sound-board code ships in a production build.
+ * The inline `MODE === "development"` is there so the bundler folds the whole branch (and the import)
+ * away at build time; a call to `devRoutesEnabled()` alone is not folded.
  */
 const SoundBoardScreen =
   import.meta.env.MODE === "development" && devRoutesEnabled()

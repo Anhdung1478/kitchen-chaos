@@ -11,7 +11,7 @@ export const PATHS = {
   settings: "/settings",
 } as const;
 
-/** Dev-only sound board (routes.tsx adds it only when `import.meta.env.DEV`). Not in `PATHS`: never a login target. */
+/** Dev-only sound board (routes.tsx adds it only when `devRoutesEnabled()`). Not in `PATHS`: never a login target. */
 export const DEV_SOUND_PATH = "/dev/sound";
 
 /**

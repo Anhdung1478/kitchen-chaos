@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { mountSoundBoard } from "../../audio";
+import { mountSoundBoard } from "../../audio/sound-board";
 import { audioEngine } from "../../game/audioBridge";
 
 /** Dev-only page (`/dev/sound`): the audio engine's button board. */
