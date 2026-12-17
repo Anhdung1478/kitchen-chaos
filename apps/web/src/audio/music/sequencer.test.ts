@@ -13,6 +13,7 @@ import {
 } from "../testing/fake-audio-context";
 import { checkGraphRules, layerOfSource, peakOf, seededRandom } from "../testing/sound-rules";
 import { createVoice, type VoiceControl } from "../voice";
+import { VELOCITY_SPREAD } from "./instruments";
 import { createSequencer } from "./sequencer";
 
 // ---------------------------------------------------------------- literal tables
@@ -289,6 +290,21 @@ describe("scheduling on the audio clock", () => {
     expect(twice.timer.active).toEqual([25]);
     expect(twice.voices).toHaveLength(1);
   });
+  it("start() on a suspended context starts, schedules the first window once and waits for the clock", () => {
+    const { fake, bus, timer, seq } = setup();
+    fake.state = "suspended";
+    seq.start();
+    expect(seq.isPlaying()).toBe(true);
+    expect(timer.active).toEqual([25]);
+    expect(startsOf(fake.nodes, "kick")).toEqual([0]);
+    const count = fake.nodes.length;
+    for (let i = 0; i < 100; i++) timer.fire();
+    expect(fake.nodes.length).toBe(count);
+    fake.state = "running";
+    run(fake, timer, 1);
+    expect(fake.nodes.length).toBeGreaterThan(count);
+    expect(fadersOf(fake, bus)).toHaveLength(1);
+  });
 });
 
 describe("tempo", () => {
@@ -380,6 +396,44 @@ describe("stop and clean-up", () => {
     expect(fake.nodes.filter((n) => n !== bus && !n.disconnected)).toEqual([]);
     seq.stop(600);
     expect(fake.nodes.length).toBe(count);
+  });
+
+  it("stop(NaN) fades over the shortest fade and never schedules at NaN", () => {
+    const { fake, bus, timer, seq } = setup();
+    seq.start();
+    run(fake, timer, 1);
+    const [fader] = fadersOf(fake, bus);
+    const now = fake.currentTime;
+    seq.stop(Number.NaN);
+    expect(fader?.gain.events.at(-1)).toEqual({
+      type: "linearRampToValueAtTime",
+      value: 0,
+      time: now + 0.015,
+    });
+    for (const n of fake.nodes) {
+      for (const s of n instanceof FakeSourceNode ? [n] : []) {
+        expect(Number.isNaN(s.stoppedAt)).toBe(false);
+      }
+    }
+    for (const e of fader?.gain.events ?? []) expect(Number.isNaN(e.time)).toBe(false);
+  });
+
+  it("currentBpm after stop() keeps following the clock and the remembered tempo", () => {
+    const { fake, timer, seq } = setup();
+    seq.start();
+    run(fake, timer, 1);
+    expect(seq.currentBpm()).toBe(108);
+    seq.setTempo("final");
+    run(fake, timer, 0.5);
+    seq.stop(100);
+    const mid = seq.currentBpm();
+    expect(mid).toBeGreaterThan(108);
+    expect(mid).toBeLessThan(132);
+    fake.advance(3);
+    expect(seq.currentBpm()).toBe(132);
+    seq.setTempo("normal");
+    fake.advance(3);
+    expect(seq.currentBpm()).toBe(108);
   });
 
   it("start() after stop() begins again at bar 1", () => {
@@ -479,6 +533,37 @@ describe("levels", () => {
       checkGraphRules(graphOf(fake, voices[0] as VoiceControl, bus));
     },
   );
+
+  it("keeps the summed peak under 1 on the lifted pass at 108 BPM too", () => {
+    const { fake, bus, timer, seq, voices } = setup(seededRandom(7));
+    seq.start();
+    run(fake, timer, 2 * PASS * SPB + 0.5);
+    // Pass 1 really is lifted: beat 16 is F6.
+    expect(
+      melodyNotes(fake.nodes).some((o) => Math.abs(o.frequency.value - 1396.9129) < 0.01),
+    ).toBe(true);
+    checkGraphRules(graphOf(fake, voices[0] as VoiceControl, bus));
+  });
+
+  it("pins VELOCITY_SPREAD at 0.1 and keeps every melody peak inside 0.9 to 1.1 of the base", () => {
+    expect(VELOCITY_SPREAD).toBe(0.1);
+    for (const random of [() => 0, () => 0.999999, seededRandom(11)]) {
+      const { fake, timer, seq } = setup(random);
+      seq.start();
+      run(fake, timer, PASS * SPB);
+      const peaks = melodyNotes(fake.nodes).map((o) => peakOf(layerOfSource(o) as FakeGainNode));
+      expect(peaks.length).toBeGreaterThan(0);
+      for (const p of peaks) {
+        expect(p).toBeGreaterThanOrEqual(PEAKS.melody * (1 - VELOCITY_SPREAD) - 1e-9);
+        expect(p).toBeLessThanOrEqual(PEAKS.melody * (1 + VELOCITY_SPREAD) + 1e-9);
+      }
+    }
+    const lo = setup(() => 0);
+    lo.seq.start();
+    run(lo.fake, lo.timer, 2);
+    const first = melodyNotes(lo.fake.nodes)[0] as FakeSourceNode;
+    expect(peakOf(layerOfSource(first) as FakeGainNode)).toBeCloseTo(PEAKS.melody * 0.9, 9);
+  });
 
   it("gives every part its table level times the mix factor", () => {
     const { fake, timer, seq } = setup(() => 0.5);
@@ -587,6 +672,27 @@ describe("engine integration", () => {
     expect(timer.active).toEqual([]);
     harness.fake.advance(1);
     expect(fader?.disconnected).toBe(true);
+  });
+
+  it("startMusic() while suspended is playing, schedules nothing until resume, and stopMusic(NaN) uses the default fade", async () => {
+    const { harness, timer, engine, musicBus } = engineSetup();
+    await engine.unlock();
+    await engine.suspend();
+    engine.startMusic();
+    expect(engine.isMusicPlaying()).toBe(true);
+    const count = harness.fake.nodes.length;
+    for (let i = 0; i < 50; i++) timer.fire();
+    expect(harness.fake.nodes.length).toBe(count);
+    await engine.resume();
+    run(harness.fake, timer, 1);
+    const [fader] = fadersOf(harness.fake, musicBus());
+    const now = harness.fake.currentTime;
+    engine.stopMusic({ fadeMs: Number.NaN });
+    expect(fader?.gain.events.at(-1)).toEqual({
+      type: "linearRampToValueAtTime",
+      value: 0,
+      time: now + 0.6,
+    });
   });
 
   it("remembers the tempo set before the music starts", async () => {

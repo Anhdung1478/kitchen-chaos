@@ -442,7 +442,8 @@ export function createAudioEngine(options: AudioEngineOptions = {}): AudioEngine
     },
     stopMusic(opts = {}) {
       musicWanted = false;
-      sequencer?.stop(opts.fadeMs ?? MUSIC_FADE_MS);
+      const fadeMs = opts.fadeMs;
+      sequencer?.stop(fadeMs !== undefined && Number.isFinite(fadeMs) ? fadeMs : MUSIC_FADE_MS);
     },
     setMusicTempo(mode) {
       if (isDisposed()) return;
