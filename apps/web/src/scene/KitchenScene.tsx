@@ -85,18 +85,22 @@ export function mountKitchen(
   const stationIds = new Set(levelView.layout.stations.map((s) => s.id));
   const anchor = (id: number) => (stationIds.has(id) ? levelView.itemAnchor(id) : NOWHERE);
 
-  // Drawn at the tick the local prediction is at (the server's phase for the input just sent).
+  // Drawn at the tick the local prediction is at (the server's phase for the input just sent). A
+  // steady look is applied once, when it changes; during the warning the renderer rocks the planks
+  // and blinks the lamps from its clock, so the view is driven on every frame until it ends (a
+  // gameplay signal: reduced motion does not stop it).
   const lookAt = gangplankLook(runtime.level);
-  let plankShown = "";
+  let plankExtension = -1;
+  let plankWarning = false;
   const showGangplank = (): void => {
     const env = view.env.get("gangplank");
     if (env === undefined) return;
     const tick = Math.max(view.tick, runtime.predictor?.predictedTick() ?? 0);
     const v = lookAt(env, tick);
     if (v === null) return;
-    const shown = `${v.extension}/${String(v.warning)}`;
-    if (shown === plankShown) return;
-    plankShown = shown;
+    if (!v.warning && v.extension === plankExtension && !plankWarning) return;
+    plankExtension = v.extension;
+    plankWarning = v.warning;
     levelView.setGangplank(v.extension, v.warning);
   };
 

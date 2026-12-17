@@ -123,7 +123,7 @@ describe("mountKitchen wiring", () => {
     );
   });
 
-  it("calls setGangplank only when the gangplank's look changes", () => {
+  it("calls setGangplank when a steady look changes, and on every update during the warning", () => {
     const rt = newRuntime("floating-restaurant");
     level = buildLevel(kit, levelLayoutFrom(rt.runtime.level, "floating-restaurant"));
     const setGangplank = vi.spyOn(level, "setGangplank");
@@ -141,8 +141,65 @@ describe("mountKitchen wiring", () => {
     expect(setGangplank.mock.calls).toEqual([
       [1, false],
       [1, true],
+      [1, true],
       [0, false],
     ]);
+  });
+
+  it("drives the gangplank on every frame of the warning and not at all while it is steady", () => {
+    const rt = newRuntime("floating-restaurant");
+    level = buildLevel(kit, levelLayoutFrom(rt.runtime.level, "floating-restaurant"));
+    const setGangplank = vi.spyOn(level, "setGangplank");
+    const k = mountKitchen(kit, scene, rt.runtime, level);
+    kitchen = k;
+    const env = (phase: number, since: number) => [{ id: "gangplank", phase, since }];
+    const frames = (n: number): void => {
+      for (let i = 0; i < n; i++) k.frame(rt.runtime.frame(rt.now.t), 0.016);
+    };
+    snapshot(rt.runtime, { env: env(0, 2) }); // extended, steady until tick 512
+    setGangplank.mockClear();
+    frames(5);
+    expect(setGangplank).not.toHaveBeenCalled();
+
+    tick = 512;
+    snapshot(rt.runtime, {}); // 515: the warning
+    setGangplank.mockClear();
+    frames(4);
+    expect(setGangplank.mock.calls).toEqual([
+      [1, true],
+      [1, true],
+      [1, true],
+      [1, true],
+    ]);
+
+    snapshot(rt.runtime, { env: env(1, 602) }); // retracted: steady again
+    setGangplank.mockClear();
+    frames(5);
+    expect(setGangplank).not.toHaveBeenCalled();
+  });
+
+  it("rocks the planks and blinks the lamps from frame to frame during the warning", () => {
+    const rt = newRuntime("floating-restaurant");
+    level = buildLevel(kit, levelLayoutFrom(rt.runtime.level, "floating-restaurant"));
+    const k = mountKitchen(kit, scene, rt.runtime, level);
+    kitchen = k;
+    snapshot(rt.runtime, { env: [{ id: "gangplank", phase: 0, since: 2 }] });
+    tick = 512;
+    snapshot(rt.runtime, {});
+    const plank = level.root.getObjectByName("plank");
+    const lamps = level.root.getObjectByName("warning");
+    if (plank === undefined || lamps === undefined) throw new Error("no gangplank parts");
+    const angles = new Set<number>();
+    const lit = new Set<boolean>();
+    // Half a second of frames: the kit's clock advances, the view follows it.
+    for (let i = 0; i < 30; i++) {
+      kit.update(1 / 60, null);
+      k.frame(rt.runtime.frame(rt.now.t), 1 / 60);
+      angles.add(plank.rotation.z);
+      lit.add(lamps.visible);
+    }
+    expect(angles.size).toBeGreaterThan(10);
+    expect([...lit].sort()).toEqual([false, true]);
   });
 
   it("runs the station layer after an item or station change only, never per frame", () => {
