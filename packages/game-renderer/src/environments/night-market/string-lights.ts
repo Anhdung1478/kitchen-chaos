@@ -19,8 +19,6 @@ export const LIGHTS = {
   backZ: -0.5,
   backSag: 0.35,
   sideSag: 0.3,
-  diagonalY: 3.2,
-  diagonalSag: 0.4,
   cableRadius: 0.01,
   bulbSpacing: 0.35,
   bulbRadius: 0.05,
@@ -86,7 +84,7 @@ export function polePositions(layout: LevelLayout): readonly (readonly [number, 
   ];
 }
 
-/** Strand polylines: two back spans (corner to middle pole to corner), both sides, and the diagonal. */
+/** Strand polylines: two back spans (corner to middle pole to corner), and both sides: all outside the grid, none crosses the play area. */
 export function strandLines(layout: LevelLayout): Vec3[][] {
   const { width, height } = layout;
   const o = LIGHTS.outset;
@@ -97,18 +95,12 @@ export function strandLines(layout: LevelLayout): Vec3[][] {
     catenary([width / 2, top, LIGHTS.backZ], [width + o, top, LIGHTS.backZ], LIGHTS.backSag, seg),
     catenary([-o, top, -o], [-o, top, height + o], LIGHTS.sideSag, seg),
     catenary([width + o, top, -o], [width + o, top, height + o], LIGHTS.sideSag, seg),
-    catenary(
-      [-o, LIGHTS.diagonalY, -o],
-      [width + o, LIGHTS.diagonalY, height + o],
-      LIGHTS.diagonalSag,
-      seg,
-    ),
   ];
 }
 
-/** The poles (capsules) whose feet are on the back or the front row, with the masts lifting two corner poles to the diagonal. */
+/** The poles (capsules) whose feet are on the back or the front row, . */
 function poleParts(layout: LevelLayout, front: boolean): PartSpec[] {
-  const { poleHeight, poleRadius, diagonalY } = LIGHTS;
+  const { poleHeight, poleRadius } = LIGHTS;
   const feet = polePositions(layout).filter(([, z]) => z > 0 === front);
   const parts: PartSpec[] = feet.map(([x, z]) => ({
     shape: {
@@ -121,19 +113,6 @@ function poleParts(layout: LevelLayout, front: boolean): PartSpec[] {
     color: PALETTE.steelDark,
     position: [x, poleHeight / 2, z],
   }));
-  const o = LIGHTS.outset;
-  const [x, z] = front ? [layout.width + o, layout.height + o] : [-o, -o];
-  parts.push({
-    shape: {
-      kind: "cylinder",
-      radiusTop: 0.02,
-      radiusBottom: 0.03,
-      height: diagonalY - poleHeight,
-      radialSegments: 6,
-    },
-    color: PALETTE.steelDark,
-    position: [x, (poleHeight + diagonalY) / 2, z],
-  });
   return parts;
 }
 

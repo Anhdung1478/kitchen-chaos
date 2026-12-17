@@ -40,3 +40,18 @@ describe("pointsAlong", () => {
     expect(points[3]?.[2]).toBeCloseTo(0.5);
   });
 });
+
+describe("strand layout", () => {
+  it("keeps every strand and bulb outside the play area's footprint", async () => {
+    const { layoutFromAscii } = await import("../ascii-layout");
+    const { LEVEL_FIXTURES } = await import("../fixtures");
+    const { strandLines, bulbPositions } = await import("./string-lights");
+    const f = LEVEL_FIXTURES["night-market"];
+    const layout = layoutFromAscii("night-market", f.rows, f.crates);
+    const outside = ([x, , z]: readonly [number, number, number]): boolean =>
+      x < -0.2 || x > layout.width + 0.2 || z < -0.2 || z > layout.height + 0.2;
+    for (const line of strandLines(layout)) expect(line.every(outside)).toBe(true);
+    expect(bulbPositions(layout).every(outside)).toBe(true);
+    expect(bulbPositions(layout).length).toBeGreaterThanOrEqual(60);
+  });
+});
