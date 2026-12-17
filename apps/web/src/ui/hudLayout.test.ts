@@ -12,6 +12,8 @@ import {
   COMPACT_MAX_HEIGHT,
   isSmallViewport,
   toastCapFor,
+  toastInBand,
+  TOAST_BAND_MIN_WIDTH,
   toastDock,
   TOAST_COMPACT_HEIGHT,
   TOAST_STACK_GAP,
@@ -122,6 +124,21 @@ describe("toastCapFor and toastDock", () => {
     expect(top).toBe(314);
     expect(top).toBeGreaterThan(hudLayoutFor(vp).band + 200);
     expect(top + TOAST_COMPACT_HEIGHT + toastDock(vp).offset).toBe(vp.height);
+  });
+
+  it("goes into the HUD band beside the cards while the controls hint shows (640×360)", () => {
+    const vp = { width: 640, height: 360 };
+    // no card: from the side margin up to 8 px short of the cluster (x 461 at this size)
+    expect(toastInBand(vp, 0)).toEqual({ top: 6, left: 12, right: 188 });
+    // one card (ends at 104): left of it is the card, right of it the toast
+    expect(toastInBand(vp, 104)).toEqual({ top: 6, left: 112, right: 188 });
+    // the toast ends at x 452 (cluster at 461 less 8): 452 - 112 >= 200
+    // three cards end near 298: not enough room, the toast keeps the bottom strip
+    expect(toastInBand(vp, 298)).toBeNull();
+    expect(TOAST_BAND_MIN_WIDTH).toBe(200);
+    // the stretch is always clear of the cluster
+    const band = toastInBand(vp, 104)!;
+    expect(vp.width - band.right).toBeLessThan(vp.width - 12 - 0.55 * 304);
   });
 
   it("the compact toast height is what the stylesheet adds up to (padding, border, close button)", () => {

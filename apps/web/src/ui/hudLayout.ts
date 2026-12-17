@@ -111,6 +111,28 @@ export function toastDock(v: Viewport): { edge: "top" | "bottom"; offset: number
     : { edge: "top", offset: l.band + TOAST_GAP };
 }
 
+/** The narrowest compact toast worth showing in the HUD band (a one-line message, ellipsised). */
+export const TOAST_BAND_MIN_WIDTH = 200;
+
+/**
+ * While the controls hint is on screen (the first 20 s of a match, about 530 px wide at 640×360,
+ * where the bottom strip is theirs) the compact toast must not cover it. It goes to the top, into
+ * the HUD band's free stretch between the last order card (`cardsRight`, 0 with no card) and the
+ * score cluster, level with the cards' top edge: clear of the cards, the timer and the kitchen.
+ * Where that stretch is narrower than TOAST_BAND_MIN_WIDTH (three or more cards at 640 px wide)
+ * there is no such room and the toast keeps the bottom strip.
+ */
+export function toastInBand(
+  v: Viewport,
+  cardsRight: number,
+): { top: number; left: number; right: number } | null {
+  const l = hudLayoutFor(v);
+  const left = Math.max(l.side, cardsRight + TOAST_GAP);
+  const clusterLeft = v.width - l.side - l.scale * HUD_CLUSTER.width;
+  const right = Math.ceil(v.width - (clusterLeft - TOAST_GAP));
+  return v.width - right - left >= TOAST_BAND_MIN_WIDTH ? { top: l.top, left, right } : null;
+}
+
 /**
  * How many toasts a match window shows at once: all of them, except in a compact window, where the
  * one slot on the bottom edge shows the newest (an error first). Two would stack up into the kitchen.

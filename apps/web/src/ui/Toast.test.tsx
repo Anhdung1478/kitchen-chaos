@@ -84,6 +84,30 @@ describe("ToastHost", () => {
       expect(360 - dock.offset - TOAST_COMPACT_HEIGHT).toBe(314);
     });
 
+    it("moves into the HUD band beside the order cards while the controls hint is on screen, and back when it is gone", () => {
+      vi.useFakeTimers();
+      const hint = document.createElement("ul");
+      hint.setAttribute("data-testid", "hud-controls");
+      const queue = document.createElement("div");
+      queue.setAttribute("data-testid", "hud-orders");
+      const card = document.createElement("div");
+      card.getBoundingClientRect = () => ({ right: 104 }) as DOMRect;
+      queue.appendChild(card);
+      document.body.append(hint, queue);
+      render(<ToastHost />);
+      act(() => void useToasts.getState().push("info", "Hello"));
+      const host = screen.getByTestId("toast-host").firstElementChild as HTMLElement;
+      act(() => void vi.advanceTimersByTime(250));
+      expect(host.style.top).toBe("6px");
+      expect(host.style.left).toBe("112px");
+      expect(host.style.right).toBe("188px");
+      hint.remove();
+      act(() => void vi.advanceTimersByTime(250));
+      expect(host.style.top).toBe("auto");
+      expect(host.style.left).toBe("");
+      queue.remove();
+    });
+
     it("clamps a long message to one line and keeps the whole text in the title and the live region", () => {
       const long =
         "Không thể kết nối tới máy chủ, hãy kiểm tra mạng của bạn rồi thử lại sau một lát nhé";

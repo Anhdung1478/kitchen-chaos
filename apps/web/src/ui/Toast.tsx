@@ -4,7 +4,7 @@ import { useT } from "../i18n/useT";
 import { useMatchHud } from "../state/matchHud";
 import { useToasts, type ToastItem } from "../state/toasts";
 import { cx } from "./cx";
-import { hudLayoutFor, toastCapFor, toastDock } from "./hudLayout";
+import { hudLayoutFor, toastInBand, toastCapFor, toastDock } from "./hudLayout";
 import { Icon } from "./icons";
 import styles from "./Toast.module.css";
 import { useViewport } from "./useViewport";
@@ -129,6 +129,29 @@ export function ToastHost() {
   const inMatch = useMatchHud((s) => s.phase === "countdown" || s.phase === "playing");
   const viewport = useViewport();
   const [container, setContainer] = useState<HTMLElement | null>(null);
+  const [cardsRight, setCardsRight] = useState<number | null>(null);
+  const watching = inMatch && items.length > 0 && hudLayoutFor(viewport).compact;
+  // The controls hint comes and goes by itself (it fades after 20 s): look at it while a toast shows.
+  useEffect(() => {
+    if (!watching) {
+      setCardsRight(null);
+      return;
+    }
+    const look = () => {
+      const hint = document.querySelector('[data-testid="hud-controls"]');
+      let right: number | null = null;
+      if (hint) {
+        right = 0;
+        const queue = document.querySelector('[data-testid="hud-orders"]');
+        for (const card of Array.from(queue?.children ?? []))
+          right = Math.max(right, Math.ceil(card.getBoundingClientRect().right));
+      }
+      setCardsRight((old) => (old === right ? old : right));
+    };
+    look();
+    const timer = setInterval(look, 200);
+    return () => clearInterval(timer);
+  }, [watching]);
   useEffect(() => {
     const el = document.createElement("div");
     el.setAttribute("data-kc-live", "");
@@ -149,6 +172,17 @@ export function ToastHost() {
   const dock = toastDock(viewport);
   const dockStyle: CSSProperties =
     dock.edge === "bottom" ? { top: "auto", bottom: dock.offset } : { top: dock.offset };
+  const band = compact && cardsRight !== null ? toastInBand(viewport, cardsRight) : null;
+  if (band !== null) {
+    Object.assign(dockStyle, {
+      top: band.top,
+      bottom: "auto",
+      left: band.left,
+      right: band.right,
+      width: "auto",
+      marginInline: 0,
+    });
+  }
   return createPortal(
     <div
       className={styles.host}
