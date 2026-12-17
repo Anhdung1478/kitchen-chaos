@@ -1,5 +1,6 @@
 import { QUALITY_PRESETS } from "@kc/game-renderer";
-import { EffectComposer, N8AO } from "@react-three/postprocessing";
+import { EffectComposer, N8AO, ToneMapping } from "@react-three/postprocessing";
+import { ToneMappingMode } from "postprocessing";
 import type { JSX } from "react";
 import { useSettings } from "../state/settings";
 
@@ -17,6 +18,9 @@ export function PostFx(): JSX.Element | null {
         quality={ao.quality}
         halfRes={ao.halfRes}
       />
+      {/* The composer turns the renderer's tone mapping off, so it is applied here, last
+          (the renderer's RENDER_SETTINGS.toneMapping is NeutralToneMapping; PostFx.test checks it). */}
+      <ToneMapping mode={ToneMappingMode.NEUTRAL} />
     </EffectComposer>
   );
 }

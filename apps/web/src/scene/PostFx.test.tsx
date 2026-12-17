@@ -1,11 +1,16 @@
-import { QUALITY_PRESETS } from "@kc/game-renderer";
+import { QUALITY_PRESETS, RENDER_SETTINGS } from "@kc/game-renderer";
 import { render } from "@testing-library/react";
+import { ToneMappingMode } from "postprocessing";
 import type { ReactNode } from "react";
+import { NeutralToneMapping } from "three";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { useSettings } from "../state/settings";
 import { PostFx } from "./PostFx";
 
-const spies = vi.hoisted(() => ({ n8ao: vi.fn<(p: Record<string, unknown>) => null>(() => null) }));
+const spies = vi.hoisted(() => ({
+  tone: vi.fn<(p: Record<string, unknown>) => null>(() => null),
+  n8ao: vi.fn<(p: Record<string, unknown>) => null>(() => null),
+}));
 vi.mock("@react-three/postprocessing", () => ({
   EffectComposer: ({
     children,
@@ -18,6 +23,7 @@ vi.mock("@react-three/postprocessing", () => ({
       {children}
     </div>
   ),
+  ToneMapping: (p: Record<string, unknown>) => spies.tone(p),
   N8AO: (p: Record<string, unknown>) => spies.n8ao(p),
 }));
 
@@ -29,6 +35,15 @@ describe("PostFx", () => {
   afterEach(() => {
     useSettings.setState({ value: original });
     spies.n8ao.mockClear();
+    spies.tone.mockClear();
+  });
+
+  it("applies the renderer's neutral tone mapping after N8AO at high, since the composer disables it", () => {
+    expect(RENDER_SETTINGS.toneMapping).toBe(NeutralToneMapping);
+    setQuality("high");
+    render(<PostFx />);
+    expect(spies.tone).toHaveBeenCalledTimes(1);
+    expect(spies.tone.mock.calls[0]?.[0]).toMatchObject({ mode: ToneMappingMode.NEUTRAL });
   });
 
   it.each(["low", "medium"] as const)("renders nothing at %s", (q) => {
