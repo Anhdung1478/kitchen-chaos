@@ -19,7 +19,7 @@ export function createProfileRouter(deps: {
   profiles: ProfileService;
   history: HistoryService;
   requireAuth: RequestHandler;
-  /** Told after a successful PATCH so a live socket can use the new values; a throw is ignored. */
+  /** Told after a successful PATCH so a live socket can use the new values; a throw is ignored. MUST be synchronous (a returned promise is not awaited). */
   profileUpdated?: (userId: string, profile: ProfileDto) => void;
 }): Router {
   const { profiles, history, requireAuth, profileUpdated } = deps;

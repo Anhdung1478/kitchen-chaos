@@ -44,7 +44,9 @@ export interface Realtime {
   disconnectSession(sessionId: string): void;
   /**
    * After `PATCH /api/profile`: the user's live socket takes the new chef and display name, which
-   * the next room it creates or joins uses. A room the user is already in is not changed.
+   * the next room it creates or joins uses. A room the user is already in is not changed. Accepted limit: a socket whose handshake
+   * resolved the session before the PATCH committed, but which registered after this ran, keeps the
+   * old chef and name until it reconnects.
    */
   profileUpdated(userId: string, profile: { chefId: string; displayName: string }): void;
   /**

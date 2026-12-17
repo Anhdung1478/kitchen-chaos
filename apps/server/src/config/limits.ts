@@ -37,8 +37,8 @@ export const LIMITS = {
   maxMatchScore: 1000000,
   maxMatchCounter: 100000,
   // The save transaction: how long it may wait for a connection, and how long it may run. Prisma's
-  // defaults are 2 s and 5 s. A stuck attempt can take maxWait + timeout (25 s), under the 31 s
-  // retry schedule's horizon; the shutdown drain is bounded by its own timeout and does not wait for it.
+  // defaults are 2 s and 5 s. Each saver attempt is therefore bounded by maxWait + timeout (25 s);
+  // the saver awaits an attempt before it schedules the next retry delay.
   saveTransactionMaxWaitMs: 10000,
   saveTransactionTimeoutMs: 15000,
 } as const;

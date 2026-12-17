@@ -19,7 +19,8 @@ export interface AppOptions {
   disconnectSession?: (sessionId: string) => void;
   /**
    * Tells the user's live socket (if any) the profile a PATCH just stored, so the next room it
-   * creates or joins uses the new chef and display name. Synchronous; a throw is ignored.
+   * creates or joins uses the new chef and display name. MUST be synchronous: a returned promise is
+   * not awaited. A throw is ignored.
    */
   profileUpdated?: (userId: string, profile: ProfileDto) => void;
 }
