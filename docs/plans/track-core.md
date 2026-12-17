@@ -1242,11 +1242,12 @@ export function createDriver(state: MatchState, opts?: { checkInvariants?: boole
     5. Takes an egg at crate 2 and adds it to the pan at stove 16.
     6. Waits (`until`) for the rice and the egg to be cooked, picks up the pan, pours it onto the plate, and puts it back on 16; then the same with the pot on 12.
     7. Picks up the plate and serves it at window 6.
+    - **As built (Milestone 4):** this order cannot finish as written. It waits for both the rice and the egg to be cooked before pouring, but cooked food burns 480 ticks after it is done: the rice goes in at tick 304, is cooked at 903 and is burnt at 1383, while the egg (in at 1026) is cooked only at 1385. The working order, which the test uses, is: plate, carrot, onion, rice, egg, wait, pan, pot, serve; that is, the rice goes into the pot just before the egg goes into the pan (or the player pours the rice as soon as it is cooked). Lifting a vessel off the stove pauses its burn timer. That leaves about 300 ticks of margin before anything burns.
     - Expect exactly one `orderServed` for order 1, with `base 20` and `combo 1`, and the score equal to its `total`. No `interactRejected`. No `burnt` event. The driver's invariant check passes on every tick.
   - Orders by the tick (no inputs): `orderNew` at tick 181 and 361, a third at 1561, and no fourth while 3 are open. Order 1 expires at `181 + 4800` with `orderExpired {penalty 0}`.
   - A serve on the expiry tick counts. A complete plate is held facing window 6 and `interact` is fed so it is applied at `t === expiresAtTick` of order 1 → `orderServed` with `tip 4`, and no `orderExpired` for order 1.
-  - Through the tick, a pot of rice added at tick t reports `cookDone` at `t + 600` while its chef walks away, and the served plate returns dirty to station 21 exactly 420 ticks after the serve.
-  - Determinism: the fried-rice script run twice gives equal `stateDigest` and event logs.
+  - Through the tick, a pot of rice added at tick t reports `cookDone` at `t + 600` while its chef walks away (**as built:** t is the tick when E is pressed, so E pressed at t is applied at t+1, heated that tick, and `cookDone` comes at t+600; likewise a stove put out by `fireOut` re-ignites 359 ticks after `fireOut`, which is 360 heated ticks counting the `fireOut` tick), and the served plate returns dirty to station 21 exactly 420 ticks after the serve.
+  - Determinism: the fried-rice script run twice gives equal `stateDigest` and event logs. **(As built:** the digest also carries an rng draw counter, `rngDraws`, written next to `"rng"`; `countRngDraws` in `testing/digest.ts` and `newMatch` in `testing/match.ts` wrap the match rng, and a match built with `createMatch` directly has `rngDraws: null`.)
 
 **Done when:** `pnpm exec vitest run --project @kc/game-core` passes (all earlier guards included), and `pnpm typecheck` and `pnpm lint` pass. The Starter-Kitchen-style loop is now playable by inputs.
 
@@ -1257,13 +1258,13 @@ export function createDriver(state: MatchState, opts?: { checkInvariants?: boole
 **Difficulty:** hard. Random play must reach real interactions, check every invariant on every tick, and stay reproducible. The simultaneous cases pin down slot-order resolution.
 **Milestone:** 4.2, 4.6 ("at every tick of a long random match"), 4.7
 **Depends on:** Task 19.
-**Files:** `packages/game-core/src/testing/fuzz.ts`, `packages/game-core/src/match/fuzz.test.ts`, `packages/game-core/src/interaction/simultaneous.test.ts`
+**Files:** `packages/game-core/src/testing/fuzz.ts`, `packages/game-core/src/match/fuzz.test.ts`, `packages/game-core/src/interaction/simultaneous.test.ts` (as built, Milestone 4: also `testing/plans.ts` and `testing/guided.ts`, split out of `fuzz.ts`)
 
 **Interfaces:**
 - Consumes: `createDriver`, `createNavigator`, `accessTile` from `../testing/driver`; `stateDigest`; `checkInvariants`; `setPlayerConnected`, `removePlayer`.
 - Produces test support:
 ```ts
-export interface FuzzOptions { level: LevelDef; slots: Slot[]; seed: number; ticks: number; removeAtTick?: number }
+export interface FuzzOptions { level: LevelDef; slots: Slot[]; seed: number; ticks: number; removeAtTick?: number; roles?: Role[]; traceHashes?: boolean; check?: (state: MatchState) => string[] } // as built, Milestone 4: roles ("random" | "cook" | "washer" | "firefighter"), traceHashes and check (extra per-tick checks, reported like invariant violations) are additions
 export interface FuzzResult { digest: string; eventLog: string; violations: string[]; eventCounts: Record<string, number> }
 export function runFuzz(o: FuzzOptions): FuzzResult;
 ```
@@ -1271,11 +1272,12 @@ export function runFuzz(o: FuzzOptions): FuzzResult;
 **Behaviour:**
 - **Setup:** `createMatch` with the given slots and seed, then `startPlaying`. Inputs come from a separate rng, `createRng((seed ^ 0x5bd1e995) >>> 0)`, so they never touch `state.rng`.
 - **Plans:** each present, connected player follows a plan, drawing a new one when the current one ends.
-  - **"visit"** (70%): pick a random station; navigate to its access tile; face it; then press E (60%), hold Space for 20–150 ticks (25%), press Q (10%), or do nothing (5%).
+  - **"visit"** (70%; as built, three odds were tuned so the 4-player runs reach `chopDone` and `cookDone`: `REVISIT_CHANCE` 0.5, `FOCUS_CHANCE` 0.85, and with empty hands at a board holding an item or a sink with dishes E 20% / Space 70% / Q 5% / nothing 5%): pick a random station; navigate to its access tile; face it; then press E (60%), hold Space for 20–150 ticks (25%), press Q (10%), or do nothing (5%).
   - **"wander"** (30%): 10–40 ticks in one of 8 directions or standing still, with E at 5% per tick, Q 1%, dash 2%, and Space held 30% of the time.
 - **Each tick:** one input per player from its plan, then `tickMatch`, then `checkInvariants`. Each violation is recorded as `"tick N: message"`, up to 20.
 - **Disruptions:** at 0.05% per tick a random present player's connection is toggled. At `removeAtTick`, the highest slot is removed.
-- **Result:** `eventLog` is the JSON of all events, `eventCounts` counts events by `e`, and `digest` is the final `stateDigest`.
+- **Result:** `eventLog` is the JSON of all events, `eventCounts` counts events by `e`, and `digest` is the final `stateDigest`. **(As built:** the result also has `hashes`, `replay` (how to replay the first failure: options, tick and the inputs fed) and `refusedInputs`; `Driver.refused` in `testing/driver.ts` lists every input `step()` fed that `queueInput` refused, and the fuzz tests assert 0.)
+- **Guided mode (as built, Milestone 4):** `testing/plans.ts` holds the plan machinery (walk, wait, face, act) and `testing/guided.ts` the role plans: a cook (makes fried rice), a washer (brings dirty plates through the sink) and a firefighter (puts fires out), each with seeded perturbations (dropped steps, inserted wandering, delays, wrong presses), mixed with random chefs in the same match. A guided chef that a connection toggle disconnects comes back after 60–600 ticks. They only read the state; every effect goes through inputs. Random play alone almost never serves an order, so the guided runs (12000 ticks, menu fried-rice 3 : banh-mi 1) must reach `orderServed`, a dirty return, `washDone`, `fireStart`, `fireOut` and `orderExpired` at least once, summed over the runs. This guided fuzz also meets the plate-conservation requirement of master item 4.6.
 
 **Tests** (`useFixtureContent()`):
 - `fuzz.test.ts`:
@@ -1293,6 +1295,7 @@ export function runFuzz(o: FuzzOptions): FuzzResult;
   7. One open fried-rice order, and two complete fried-rice plates served in the same tick → one `orderServed` (slot 0) and one `dishRejected` (slot 1); slot 1 still holds its plate.
   8. Both hold Space at board 9 with a raw carrot → `progressTicks` grows by exactly 1 per tick, and only slot 0 has the `chopping` flag in its `PlayerSnap`.
   9. One chef with two queued inputs in one catch-up tick, both with E, facing crate 1 with empty hands → `takeFromCrate`, then `putDown` on the crate top, in that order in the events.
+  - **As built (Milestone 4):** the file also has case 6 on an empty plate (slot 0 adds grilled bread, slot 1 pours a pot of rice: slot 1 is refused with `not_in_recipe` only after slot 0, and succeeds when alone), case 10 (a plate on counter 10 is taken while a raw onion is put there in the same tick, in both slot orders), and rows for one player with several inputs in a catch-up tick (every E in order, prep once per tick with the last input's value, E before Space within one input).
 
 **Done when:** `pnpm exec vitest run --project @kc/game-core` passes, and `pnpm typecheck` and `pnpm lint` pass. From now on the fuzz is a standing guard.
 
@@ -1486,6 +1489,8 @@ export function finishedDishOf(container: ItemSnap, items: ReadonlyMap<number, I
 ---
 
 ### Task 26: Player stats, buildResult and the public surface
+
+**As built (Milestone 4), split in three:** **26a** (`buildResult` and `result.test.ts`): done. **26b** (the stats test end to end without throwing, `stats.test.ts`, and the public-surface test in `index.test.ts` with `NOT_YET = ["applyEnvSnaps", "ENV_MECHANICS"]`, so 39 of the 41 names today): done. In 26b the scripted fried-rice match gives `stats[0] = { ordersDelivered: 1, itemsChopped: 2, itemsCooked: 1, dishesWashed: 1, itemsThrown: 0 }` and `stats[1]` with `itemsCooked: 1` and the rest 0, and the score assertion is the served total minus the expiry penalties (later orders expire before the 120 s end), not the served total alone. **26c** (Milestone 5): the full 41-name list with `NOT_YET` removed, `itemsThrown` asserted as 1 for slot 1's throw, and the environment exports `applyEnvSnaps` and `ENV_MECHANICS`.
 
 **Difficulty:** medium. A small result builder, an end-to-end statistics check, and an exact export-list test.
 **Milestone:** 7.2 (per-player stats collected in game-core); 3.5 (`match:end` data)

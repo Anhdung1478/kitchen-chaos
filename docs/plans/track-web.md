@@ -207,7 +207,7 @@ Rules: no display text with line height below 1.05 except the countdown (Vietnam
 - Radius: `--kc-radius-sm` 10 px (badges, key caps), `--kc-radius-md` 16 (buttons, inputs, cards), `--kc-radius-lg` 24 (panels), `--kc-radius-xl` 32 (modals, hero panels), `--kc-radius-pill` 999 px.
 - Borders: `--kc-outline: 3px solid var(--kc-ink-800)` (buttons, key caps, order cards, player slots); `--kc-panel-border: 4px solid var(--kc-cream-300)` (panels).
 - Widths: `--kc-w-narrow` 440 px (auth), `--kc-w-medium` 760 px (settings, how-to), `--kc-w-wide` 1180 px (lobby, profile).
-- HUD safe area (used by the camera fit): `--kc-hud-top` 148 px, `--kc-hud-bottom` 24 px, `--kc-hud-side` 24 px.
+- HUD safe area (used by the camera fit): `--kc-hud-top` 152 px, `--kc-hud-bottom` 24 px, `--kc-hud-side` 24 px (the normal layout; the match HUD takes its live numbers from `ui/hudLayout.ts`, see Task 19, and the small layout is 94 / 12 / 12). **(As built, Milestone 4:** the original fixed 148 px band was replaced by one layout module, `apps/web/src/ui/hudLayout.ts`.)
 - Layers: `--kc-z-scene` 0, `--kc-z-world-labels` 5, `--kc-z-hud` 10, `--kc-z-overlay` 50, `--kc-z-modal` 60, `--kc-z-toast` 70.
 
 ### Shadows
@@ -225,7 +225,7 @@ Rules: no display text with line height below 1.05 except the countdown (Vietnam
 - Keyframes in `global.css`: `kc-pop` (scale 0.6 → 1.08 → 0.97 → 1, opacity 0 → 1, `--kc-dur-pop`), `kc-wiggle` (rotate −3° → 3° → 0, 300 ms), `kc-flash-red` (background to `--kc-chili-200` and back, 400 ms), `kc-pulse` (scale 1 → 1.06 → 1, 900 ms infinite), `kc-rise-fade` (translateY 0 → −40 px, opacity 1 → 0, 900 ms; score pops).
 - **Button press bounce:** hover lifts `translateY(-2px)`, edge `6px → 8px`, over `--kc-dur-fast` `--kc-ease-out`. Press (`:active` or `data-pressed`) sinks `translateY(4px) scale(0.98)`, edge `→ 2px`, over `--kc-dur-instant` `--kc-ease-in`. Release returns to rest over `--kc-dur-slow` with `--kc-ease-bounce`, which overshoots, so the button visibly springs back.
 - Screen transitions: the incoming screen fades in and rises 12 px over `--kc-dur-base` `--kc-ease-out`. Modals scale from 0.9 with `--kc-ease-bounce` over `--kc-dur-slow`.
-- `prefers-reduced-motion: reduce`: all transforms and keyframes are off, durations become 1 ms, and only opacity changes remain (the countdown still shows each number).
+- `prefers-reduced-motion: reduce`: all transforms and keyframes are off, durations become 1 ms, and only opacity changes remain (the countdown still shows each number). **(As built, Milestone 4:** the global rule in `ui/global.css` stops animations and transitions only; there is no blanket `transform: none`, because static transforms such as centring and the world-anchored labels are layout. Components whose transform moves on hover or press switch it off in their own rule.)
 
 ### Components
 
@@ -807,6 +807,8 @@ interface KcDebug {
 }
 ```
 
+**As built (Milestone 4):** the shape above is what `apps/web/src/game/debugHook.ts` exposes. `match().target` and `.prompt` are filled from the target store (`state/target.ts`, written each frame by Task 18's `TargetDriver`); a reject gives `prompt.e: null`. Every getter returns a deep-frozen `structuredClone`.
+
 ### Rules for end-to-end scripts
 
 - Start the web app with `pnpm --filter @kc/web exec vite --mode test` (the debug hook and `test-kitchen` in the map picker exist only then).
@@ -845,7 +847,7 @@ export const SLOT_COLORS: Readonly<Record<SlotColorName, string>>; // hex
 export const CHEF_COLORS: Readonly<Record<string, string>>;        // chef id -> hex
 export const MAP_COLORS: Readonly<Record<string, string>>;         // tile and station type -> hex
 export const MOTION_MS: Readonly<{ instant: 80; fast: 140; base: 220; slow: 360; pop: 480 }>;
-export const HUD_SAFE_AREA: Readonly<{ top: 148; bottom: 24; side: 24 }>;
+export const HUD_SAFE_AREA: Readonly<{ top: 152; bottom: 24; side: 24 }>;  // the normal layout of ui/hudLayout.ts (as built, Milestone 4; was 148)
 export function slotColor(slot: number): string;                   // slot 0..3 -> hex; throws on others
 // ui/contrast.ts
 export function relativeLuminance(hex: string): number;
@@ -1773,7 +1775,7 @@ export function subscribeFrame(cb: (f: RenderFrame) => void): () => void;
 export function latestFrame(): RenderFrame | null;
 // cameraFit.ts
 export function levelBox(level: LevelRuntime, out?: Box3): Box3;    // (0, 0, 0)–(width, DIMENSIONS.wallHeight.back, height); replaced by LevelView.bounds in Task 17
-export function hudFitOptions(viewport: { width: number; height: number }): CameraFitOptions; // { hudTop: HUD_SAFE_AREA.top / height, hudBottom: HUD_SAFE_AREA.bottom / height }
+export function hudFitOptions(viewport: { width: number; height: number }): CameraFitOptions; // { hudTop: layout.band / height, hudBottom: layout.bottom / height } with layout = hudLayoutFor(viewport) from ui/hudLayout.ts (as built, Milestone 4: band 152 px normal, 94 px small; was a fixed 148)
 // blockout.ts
 export function buildBlockoutLevel(level: LevelRuntime): Group;   // instanced floor, walls, water, gangplank, one box per station type, MAP_COLORS
 // chefObject.ts
@@ -1800,7 +1802,7 @@ export function ReconnectingOverlay(): JSX.Element | null;
 
 **Tests:**
 - `coords`: `tileCenter(3, 4)` → `{ x: 3.5, z: 4.5 }`; `facingToRotationY(Math.PI / 2)` → 0 (facing +y = +z); `facingToRotationY(0)` → π/2; for every byte f, `facingToRotationY(f · 2π / 256)` equals the renderer's `yawFromGridDirection(cos θ, sin θ)` within 1e-9 (checked in `cameraFit.test.ts`, which may import the renderer).
-- `cameraFit`: `levelBox` of the starter kitchen is (0, 0, 0)–(14, 1.3, 10); `hudFitOptions({ width: 1280, height: 720 })` → `hudTop` 148/720, `hudBottom` 24/720; after `fitGameCamera` with them on a real `OrthographicCamera`, every corner of the box projects inside the viewport below the 148 px HUD band.
+- `cameraFit`: `levelBox` of the starter kitchen is (0, 0, 0)–(14, 1.3, 10); `hudFitOptions({ width: 1280, height: 720 })` → `hudTop` 152/720, `hudBottom` 24/720; after `fitGameCamera` with them on a real `OrthographicCamera`, every corner of the box projects inside the viewport below the HUD band (152 px at 1280×720 and 1920×1080, 94 px at 640×360; checked at all three sizes).
 - `buildBlockoutLevel` for the starter kitchen: the floor `InstancedMesh` has as many instances as floor tiles plus station tiles; walls count = `#` tiles.
 - `createBlockoutChef("basil", 2)` ring colour is `SLOT_COLORS.lime`; `setFrame` with `x: 2.5, y: 3.5, facing: 0` → `root.position` (2.5, 0, 3.5) and `rotation.y` π/2.
 - `frameBus`: two subscribers both receive a published frame; an unsubscribed one does not.
@@ -1811,6 +1813,8 @@ export function ReconnectingOverlay(): JSX.Element | null;
 **Done when:** `pnpm exec vitest run --project @kc/web apps/web/src/scene apps/web/src/screens/game apps/web/src/screens/hud` passes, and with the server two browsers see each other's capsule chefs move smoothly in the blockout kitchen, the countdown plays, the console shows no `PCFSoftShadowMap` warning, and turning one browser's network off for 5 s (DevTools offline) shows "Reconnecting…" and then resumes.
 
 ### Task 16: Scene view-model — model keys, dish lookup, item placement, station indicators, ambient loops
+
+**As built (Milestone 4):** the files live in `apps/web/src/game/view/` (not `scene/view/`), plus a test helper `testing.ts` that builds an `EntityView` from item and station snaps. Where the burn timer lives: `burn` is on the vessel (the pot, pan or steamer on a stove) or on the ingredient lying on a grill, never on a vessel's contents; cooking `progress` is on the ingredients. `stationIndicators` and `ambientLoops` read it from there (a stove's cook loop is active when the vessel's `burn > 0` or any content is cooking; a progress ring is chop on a board, cook on a stove or grill, none elsewhere).
 
 **Difficulty:** medium — contained pure functions with clear rules, but many cases.
 **Milestone:** 4.9
@@ -1859,6 +1863,8 @@ export function diffLoops(prev: ReadonlyMap<string, LoopSpec>, next: ReadonlyMap
 **Done when:** `pnpm exec vitest run --project @kc/web apps/web/src/game/view` passes.
 
 ### Task 17: Kitchen scene with renderer models — level, stations, items, carried items, chefs, effects
+
+**As built (Milestone 4):** `LevelStatic.tsx` exports the hook `useLevelStatic(kit, parent, level, levelId)`, which returns the `LevelView`. `CameraRig` takes `bounds: Box3` (`levelView.bounds`, read only) instead of the level. `ChefsLayer` is a plain class (no JSX) managing one rig per player, driven by `KitchenScene`'s single per-frame update (it has no `useFrame` of its own). An item whose key has no model is created through the registry's `create(key)`, so it gets the renderer's visible blockout and one development warning; the layer does not pre-resolve to an unknown key first (the code at the time of the sync still did, `create(resolve(key) ?? "item:unknown")`; a fix is in progress to make the code match this requirement). `StationLayer` also stops every loop and its sound on dispose.
 
 **Difficulty:** hard — imperative object management (create, swap, reparent, dispose) driven by snapshot changes, async model loading, and the per-frame update path must stay allocation-free.
 **Milestone:** 4.9
@@ -1925,6 +1931,8 @@ export function KitchenScene(p: { runtime: MatchRuntime }): JSX.Element;
 **Done when:** `pnpm exec vitest run --project @kc/web apps/web/src/scene` passes, and in a real browser a 2-player Fried rice match in the Starter Kitchen shows the renderer's models, carried items in the chefs' hands, cooking loops and effects (screenshots checked as in master task 4.12).
 
 ### Task 18: Targeting highlight, action prompts and world-anchored labels
+
+**As built (Milestone 4):** `scene/TargetLayer.tsx`, `scene/targetDriver.ts` (`TargetDriver`) and `scene/promptTracker.ts` (`PromptTracker`) do the work this text puts inside `KitchenScene` (the prompt computation, the highlight, the final `anchors.project`); `KitchenScene` mounts `<TargetLayer runtime>`. The scene registers its lookup with `registerSceneLookup(levelViewLookup(levelView, objectFor), 1)` (`scene/sceneLookup.ts`); the blockout's lookup (`scene/blockoutLookup.ts`) is the priority-0 fallback, and the highest priority wins. `promptLabel` takes a fourth argument, `slot`: `promptLabel(t, prompt, view, slot)`. Labels are written with an `!important` inline `transform` (so no stylesheet rule can pin them to the corner), and a label is hidden behind the HUD bands taken from `hudLayoutFor(size)` (`scene/anchors.ts`: 152 px top and 24 px bottom normally, 94 and 12 in the small layout). `__kcDebug.match().target` and `.prompt` are filled from the target store (`state/target.ts`). The global reduced-motion rule stops animations and transitions only.
 
 **Difficulty:** hard — the prompt must come from game-core's own rules on snapshot data, and the DOM labels must follow 3D positions every frame without React renders.
 **Milestone:** 4.9
@@ -1994,6 +2002,8 @@ export function WorldLabels(): JSX.Element;
 **Done when:** `pnpm exec vitest run --project @kc/web apps/web/src/game/view apps/web/src/scene apps/web/src/screens/hud apps/web/src/state/target` passes, and in a real browser the highlight and prompt follow the chef and match what E and Space then do.
 
 ### Task 19: HUD — order queue, score and combo, timer, connection badge, event feedback
+
+**As built (Milestone 4, fix round 1):** one module, `apps/web/src/ui/hudLayout.ts`, says how much of the window the HUD occupies. It exports `HUD_CARD` (168×136, the order card's size, checked against `OrderCard.module.css` by a test), `HUD_CLUSTER` (304×104, the top-right cluster of timer, connection badge, gear, score and combo, in two rows), `isSmallViewport` (width ≤ 900 or height ≤ 480; the same test for the CSS and the camera fit), `hudLayoutFor`, `usableShare` and `visibleOrderCount`. The band the camera keeps clear is 152 px in the normal layout and 94 px in the small layout (scale 0.6); the bottom margin is 24 and 12 px. The HUD sets `--hud-scale`, `--hud-top`, `--hud-side`, `--hud-bottom`, `--hud-cluster-w` and `--hud-cluster-h` on its root (and `data-size`) from `hudLayoutFor(window size)`; `Hud.module.css` has no media query (a test forbids one). `hudFitOptions` (`scene/cameraFit.ts`) and the world-label cut-off (`scene/anchors.ts`) use the same `hudLayoutFor`. Order cards that do not fit between the left edge and the cluster are cut newest-first (the oldest order is the most urgent) and a `+N` chip (`hud-orders-more`, `hud.moreOrders`) is shown; at least one card is always shown.
 
 **Difficulty:** medium — composed from existing components; the order bars are written per frame through refs.
 **Milestone:** 4.9
@@ -2252,7 +2262,7 @@ export function HistoryScreen(): JSX.Element;
 - Produces: `export function ScreenTransition(p: { routeKey: string; children: ReactNode }): JSX.Element;` (fade + 12 px rise over `--kc-dur-base`; nothing under reduced motion).
 
 **Behaviour / checklist:**
-- Every screen at 1280×720 and 1920×1080, in both languages: nothing clipped, nothing overlapping, no page scrollbar (History scrolls inside its panel), HUD cards and the timer cluster don't cover the kitchen (the camera safe area matches `--kc-hud-top`).
+- Every screen at 640×360, 1280×720 and 1920×1080, in both languages: nothing clipped, nothing overlapping, no page scrollbar (History scrolls inside its panel), HUD cards and the timer cluster don't cover the kitchen (the camera safe area is the band of `ui/hudLayout.ts`: 152 px normal, 94 px in the small layout, set on the HUD as CSS variables).
 - Vietnamese: no clipped diacritics in display text (check "Đỉnh của chóp!", "Bếp Khoai Môn", "Nhà Hàng Nổi"); no uppercase applied in `vi`.
 - Every interactive element has a visible `--kc-ring-focus` when reached by Tab; tab order follows the visual order; dialogs trap focus.
 - Hover, press and disabled states match "UI design system → Components"; motion respects `prefers-reduced-motion`.

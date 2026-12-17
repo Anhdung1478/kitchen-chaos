@@ -64,7 +64,7 @@ None. Effect kinds, gestures and theme names below are internal to this package 
 - Import only `three` (with `three/addons/...`) and, in Task 21's test only, `@kc/game-content`. Never `@kc/game-core`, `react` or `@react-three/*`.
 - Make everything in code. No loaded models, textures, fonts or network calls. Faces, decals and glyphs are geometry. The only texture is a `DataTexture` the water shader computes on the CPU.
 - Colours come only from `src/style/palette.ts`. A test fails on any `0x??????` or `#??????` colour literal in other `src/` files, except `*.test.ts`.
-- Materials come only from the `MaterialLibrary`. `new Mesh*Material`, `new ShaderMaterial` and `new PointsMaterial` appear only in `src/materials.ts` and inside `materials.custom(name, create)` callbacks. A test enforces this.
+- Materials come only from the `MaterialLibrary`. `new Mesh*Material`, `new ShaderMaterial` and `new PointsMaterial` appear only in `src/materials.ts` and inside `materials.custom(name, create)` callbacks. A test enforces this. **(As built, Milestone 4:** `src/gallery/` is exempt: it is a development tool outside the game's runtime path with its own lifecycle, and the audit asserts that the index and the library import nothing from it.)
 - Geometry is built with `src/geometry.ts` builders and cached with `GeometryCache`. Models share geometry and materials, and creating a model instance never allocates a new material or geometry (dynamic `InstancedMesh` counts aside).
 - Model conventions: origin at the bottom centre of the footprint, `+y` up, front faces `+z` (towards the camera), 1 unit = 1 tile.
 - Colour is per-vertex (`color` attribute, linear values from `THREE.Color`) on a handful of shared materials. This keeps draw calls low and lets tests measure colour.
@@ -459,6 +459,8 @@ export interface LightingRig {
 export function createLightingRig(kit: RendererKit, levelId: LevelId, options?: { readonly shadows?: boolean }): LightingRig;
 ```
 
+**As built (Milestone 4):** the index also exports 71 further runtime names (for example `BUDGETS`, `FOOD`, `CHEF_STYLES` and other tables and helpers) that the web track does not use; only the package's gallery, tests and internal modules do. They are not part of the contract above. `src/audit/public-api.test.ts` pins the exact list (this section's names plus `EXTRA_EXPORTS`), so an accidental export fails.
+
 ### Suggested wiring for the web track (not binding)
 
 | Source | Renderer call |
@@ -565,7 +567,8 @@ These limits are enforced by tests (Tasks 3, 14 and 21). Triangles are counted f
    export const PALETTE = { ink: 0x2b2230, white: 0xfbf7ef, cream: 0xf3e6c8, steel: 0xc9ced6, steelDark: 0x3a3f47,
      wood: 0xb7773f, woodDark: 0x8b5a2b, red: 0xe53935, gold: 0xe0b43a, glow: 0xffcf7a,
      charred: 0x2a211d, ember: 0x5a3a2a, ash: 0x6b6460, smoke: 0x5c5652, steam: 0xffffff,
-     water: 0x8fd3e8, grime: 0xb59a72, crumbs: 0x8c6e4a, warning: 0xff4b3e } as const;
+     water: 0x8fd3e8, grime: 0xb59a72, crumbs: 0x8c6e4a, warning: 0xff4b3e,
+     panSteel: 0x7a828d, smear: 0x9a8f5c, smearDark: 0x6e6540, flame: 0xff8a2a } as const; // panSteel, smear, smearDark added in the Milestone 4 readability pass (commit 04497ac); flame is also in palette.ts
    export const SLOT_COLOR_HEX = { coral: 0xff6f61, sky: 0x4fb3ff, lime: 0x9be15d, sun: 0xffd23f } as const;
    export const CHEF_STYLES = {
      tomato:    { uniform: 0xe8423b, skin: 0xffd9b8, hat: 0xfbf7ef, accent: 0xb82f2a },
@@ -600,14 +603,14 @@ These limits are enforced by tests (Tasks 3, 14 and 21). Triangles are counted f
    export interface ThemePalette { floorA: number; floorB: number; floorSide: number; ground: number; wallBody: number; wallTrim: number;
      counterBody: number; counterTop: number; counterPanel: number; stoveBody: number; crateWood: number; accentA: number; accentB: number; background: number }
    export const THEMES: Record<LevelId, ThemePalette> = {
-     "starter-kitchen":     { floorA: 0xefd9b0, floorB: 0xe5c999, floorSide: 0xcfae7c, ground: 0xd9b98a, wallBody: 0xf2c9a0, wallTrim: 0xb7773f,
-                              counterBody: 0xb7773f, counterTop: 0xc98f5a, counterPanel: 0x9c6434, stoveBody: 0xd7dde4, crateWood: 0xb7773f, accentA: 0xe8423b, accentB: 0x3e6fd8, background: 0xf3d9b1 },
+     "starter-kitchen":     { floorA: 0xf2dfba, floorB: 0xe9d1a6, floorSide: 0xcfae7c, ground: 0x9cb276, wallBody: 0xf2c9a0, wallTrim: 0x8a4c3a,
+                              counterBody: 0xa0643a, counterTop: 0xb89c7e, counterPanel: 0x7f4b28, stoveBody: 0xd7dde4, crateWood: 0xb7773f, accentA: 0xe8423b, accentB: 0x3e6fd8, background: 0x8a9f68 },
      "night-market":        { floorA: 0x2c3350, floorB: 0x323a5a, floorSide: 0x1f2440, ground: 0x262b45, wallBody: 0x1f2440, wallTrim: 0xf5b041,
                               counterBody: 0x5a3b2e, counterTop: 0x3f8f8a, counterPanel: 0x4a3024, stoveBody: 0xb03a2e, crateWood: 0x6b4a33, accentA: 0xe94e4e, accentB: 0x3fa7d6, background: 0x141a33 },
      "floating-restaurant": { floorA: 0xb98552, floorB: 0xa8743f, floorSide: 0x7a4f2c, ground: 0x1f6f8b, wallBody: 0x7b4f2c, wallTrim: 0xe0b43a,
                               counterBody: 0xc9d6dc, counterTop: 0x6fa3b5, counterPanel: 0xaebfc7, stoveBody: 0xeae2d0, crateWood: 0xa8743f, accentA: 0xe74c3c, accentB: 0x3fb5c4, background: 0xf4b183 },
-     "test-kitchen":        { floorA: 0xd9dde3, floorB: 0xcfd4da, floorSide: 0xaab2bc, ground: 0xc9ced6, wallBody: 0xe9ecef, wallTrim: 0x8d97a5,
-                              counterBody: 0xbfc6ce, counterTop: 0x8d97a5, counterPanel: 0xa7b0ba, stoveBody: 0xd7dde4, crateWood: 0xb7773f, accentA: 0xe53935, accentB: 0x4fb3ff, background: 0xdfe3e8 },
+     "test-kitchen":        { floorA: 0xd9dde3, floorB: 0xcfd4da, floorSide: 0xaab2bc, ground: 0xa3abb5, wallBody: 0xe9ecef, wallTrim: 0x4a5260,
+                              counterBody: 0xbfc6ce, counterTop: 0x8d97a5, counterPanel: 0xa7b0ba, stoveBody: 0xd7dde4, crateWood: 0xb7773f, accentA: 0xe53935, accentB: 0x4fb3ff, background: 0x959ea9 },
    };
    ```
 7. `src/style/proportions.ts` holds these exact values:
@@ -902,7 +905,7 @@ These limits are enforced by tests (Tasks 3, 14 and 21). Triangles are counted f
    | floating-restaurant | `0xffd3a1` | 2.4 | (0.6, 0.8, 0.4) | `0xffe3c4` | `0x3f8fa3` | 1.0 | `0xf6c597`, near 45, far 110 |
    | test-kitchen | `0xffffff` | 2.4 | (-0.3, 1, 0.5) | `0xffffff` | `0xbfbfbf` | 1.2 | null |
 
-   `background = THEMES[level].background`.
+   `background = THEMES[level].background`. **(As built, Milestone 4:** the key, sky, ground and fog colours of this table live in `LIGHTING_COLORS` in `src/style/palette.ts` (so no colour literal remains in `scene/lighting.ts`), and the contact-shadow colour is `SHADOW_COLOR` there; the values are unchanged. The Starter Kitchen and test-kitchen theme rows above are the values after the readability pass of commit 04497ac: the wall cap (`wallTrim`), counter top, body and panel, floor and ground were changed so that a counter, the wall ring and the floor read apart from above.)
 6. `createLightingRig(kit, levelId, options?)` (`options.shadows: false` keeps `castShadow` off whatever the quality):
    - a `DirectionalLight` whose position is `target + normalize(keyDirection) · 30`, with its target object added to `root`;
    - a `HemisphereLight`;
@@ -2012,5 +2015,7 @@ Readability rules:
    - the `LEVEL_FIXTURES` rows and crate legends equal the content level grids (`getLevel(id).grid` and `.crates` for every id in `listLevels({ includeTest: true })`), so the gallery shows the real levels.
 6. **Public API:** `src/index.ts` exports every value name listed in this plan's `## Public API` (check `typeof` is `function` or `object` for each).
 7. Console: the whole audit runs under `captureConsole()` and asserts zero warnings (for example, three's deprecation messages).
+
+**As built (Milestone 4):** the Milestone 4 pass is done; the audit files are in `packages/game-renderer/src/audit/` (plus `helpers.ts` and `milestone5.ts`). It is re-run in Milestone 5 for the 8 named `it.todo` entries: `env:night-market` and `env:floating-restaurant` are still blockouts (a real model for each in coverage and in content-consistency, and in budgets an environment budget check for each plus the static totals of those two levels with their environments: 8 in all). Level static totals as built: starter-kitchen 6 draw calls / 54,539 triangles (after the contrast pass), night-market 5 / 65,572, floating-restaurant 5 / 109,514 (without environments yet), test-kitchen 4 / 21,699. The busy-frame budget (starter level, 4 chefs, 40 items, fx, text, overlays) is measured at 112 calls and about 141,000 triangles against the limits of 140 and 300,000. The audit also moved the lighting colours to `LIGHTING_COLORS` and `SHADOW_COLOR`, and its source rules add "no textures or loaders".
 
 **Done when:** `pnpm exec vitest run --project @kc/game-renderer packages/game-renderer/src/audit` passes, the full `pnpm exec vitest run --project @kc/game-renderer` is green and silent, `pnpm typecheck` and `pnpm lint` are clean, and `node packages/game-renderer/gallery/capture.mjs all` exits 0. A final look over all PNGs (consistent palette, proportions and bevels across families; nothing reads as a raw primitive) is recorded in the commit body.
