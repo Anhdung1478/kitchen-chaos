@@ -12,7 +12,7 @@ import { useViewport } from "./useViewport";
 const DISMISS_MS = 4000;
 const DISMISS_ERROR_MS = 6000;
 
-function Toast({ item, compact }: { item: ToastItem; compact: boolean }) {
+function Toast({ item, compact, hidden }: { item: ToastItem; compact: boolean; hidden: boolean }) {
   const t = useT();
   const dismiss = useToasts((s) => s.dismiss);
   const { id, variant } = item;
@@ -49,6 +49,7 @@ function Toast({ item, compact }: { item: ToastItem; compact: boolean }) {
       className={cx(styles.toast, styles[variant], compact && styles.compact)}
       data-testid="toast"
       data-variant={variant}
+      hidden={hidden}
       onMouseEnter={() => {
         hovered.current = true;
         update();
@@ -67,7 +68,11 @@ function Toast({ item, compact }: { item: ToastItem; compact: boolean }) {
         update();
       }}
     >
-      <span className={styles.text} role={variant === "error" ? "alert" : "status"}>
+      <span
+        className={styles.text}
+        role={variant === "error" ? "alert" : "status"}
+        title={compact ? item.text : undefined}
+      >
         {item.text}
       </span>
       <button
@@ -81,6 +86,15 @@ function Toast({ item, compact }: { item: ToastItem; compact: boolean }) {
       </button>
     </div>
   );
+}
+
+/** The toasts a window with room for `cap` of them shows: errors first, then the newest. */
+function visibleIds(items: readonly ToastItem[], cap: number): Set<number> | null {
+  if (items.length <= cap) return null;
+  const ranked = [...items]
+    .reverse()
+    .sort((a, b) => Number(b.variant === "error") - Number(a.variant === "error"));
+  return new Set(ranked.slice(0, cap).map((i) => i.id));
 }
 
 /**
@@ -104,10 +118,11 @@ export function ToastHost() {
     };
   }, []);
   if (!container) return null;
-  // A short window shows the newest toast(s) only, tighter, so the stack stays above the kitchen's
-  // back row and the countdown word (toastCapFor); the older ones come back as these are dismissed.
+  // A short window shows one toast (toastCapFor): the newest error while one is active, else the
+  // newest toast. The others stay mounted but hidden, so each one's timer still runs from its push
+  // and a toast that comes back is the same element (no second announcement).
   const compact = inMatch && hudLayoutFor(viewport).compact;
-  const shown = inMatch ? items.slice(-Math.min(items.length, toastCapFor(viewport))) : items;
+  const visible = inMatch ? visibleIds(items, toastCapFor(viewport)) : null;
   return createPortal(
     <div
       className={styles.host}
@@ -115,8 +130,13 @@ export function ToastHost() {
       // height is the shared one from hudLayout.
       style={inMatch ? { top: hudLayoutFor(viewport).band + TOAST_GAP } : undefined}
     >
-      {shown.map((item) => (
-        <Toast key={item.id} item={item} compact={compact} />
+      {items.map((item) => (
+        <Toast
+          key={item.id}
+          item={item}
+          compact={compact}
+          hidden={visible !== null && !visible.has(item.id)}
+        />
       ))}
     </div>,
     container,

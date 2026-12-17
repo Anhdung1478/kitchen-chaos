@@ -39,6 +39,18 @@
   line-height: var(--kc-text-small-line);
 }
 
+.compact .text {
+  overflow: hidden;
+  overflow-wrap: normal;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A toast kept out of a compact window's single slot stays mounted (its timer runs from the push). */
+.toast[hidden] {
+  display: none;
+}
+
 .info {
   --toast-stripe: var(--kc-blueberry-600);
 }

@@ -32,7 +32,27 @@ export function setSettingsApplier(fn: (v: SettingsDto) => void): void {
   applier = fn;
 }
 
-let keepLocalLanguage = false;
+const KEEP_LANGUAGE_KEY = "kc.keepLanguage";
+
+function readKeepFlag(): boolean {
+  try {
+    return sessionStorage.getItem(KEEP_LANGUAGE_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function writeKeepFlag(on: boolean): void {
+  try {
+    if (on) sessionStorage.setItem(KEEP_LANGUAGE_KEY, "1");
+    else sessionStorage.removeItem(KEEP_LANGUAGE_KEY);
+  } catch {
+    // storage unavailable: the choice lasts until the page reloads
+  }
+}
+
+// Mirrored in sessionStorage so a reload between a failed load and its retry keeps the choice.
+let keepLocalLanguage = readKeepFlag();
 
 /**
  * The next successful load keeps the language the player has now (chosen on the register screen,
@@ -41,6 +61,13 @@ let keepLocalLanguage = false;
  */
 export function keepLocalLanguageOnNextLoad(): void {
   keepLocalLanguage = true;
+  writeKeepFlag(true);
+}
+
+/** Drops the choice (a login, a logout or an expiry means the next account's own language wins). */
+export function forgetLocalLanguageChoice(): void {
+  keepLocalLanguage = false;
+  writeKeepFlag(false);
 }
 
 let timer: ReturnType<typeof setTimeout> | undefined;
@@ -95,7 +122,7 @@ export const useSettings = create<SettingsState>()((set, get) => {
       const lang = useLanguage.getState().lang;
       const keep = keepLocalLanguage && server.language !== lang;
       const settings = keep ? { ...server, language: lang } : server;
-      keepLocalLanguage = false;
+      forgetLocalLanguageChoice();
       cancelTimer();
       set({ value: settings, loaded: true, loadStatus: "loaded", saveStatus: "idle" });
       useLanguage.getState().setLang(settings.language);
@@ -121,7 +148,7 @@ export const useSettings = create<SettingsState>()((set, get) => {
 
     reset() {
       cancelTimer();
-      keepLocalLanguage = false;
+      forgetLocalLanguageChoice();
       saveSeq++;
       loadSeq++;
       const value = { ...DEFAULT_SETTINGS, language: useLanguage.getState().lang };

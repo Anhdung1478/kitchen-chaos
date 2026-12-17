@@ -214,7 +214,12 @@ export function ResultsScreen() {
               <dd>{result.tipsTotal}</dd>
             </div>
             <div>
-              <dt title={t("results.bestComboHint")}>{t("results.bestCombo")}</dt>
+              <dt title={t("results.bestComboHint")} aria-describedby="results-best-combo-hint">
+                {t("results.bestCombo")}
+                <span id="results-best-combo-hint" className="kc-visually-hidden">
+                  {t("results.bestComboHint")}
+                </span>
+              </dt>
               <dd>{`x${result.bestCombo}`}</dd>
             </div>
           </dl>

@@ -25,6 +25,7 @@ beforeEach(() => {
   fetchMock.mockReset();
   vi.stubGlobal("fetch", fetchMock);
   localStorage.clear();
+  sessionStorage.clear();
   useLanguage.getState().setLang("en");
   useSettings.getState().reset();
   useSession.setState({
@@ -131,6 +132,44 @@ describe("session store", () => {
     await vi.advanceTimersByTimeAsync(1000);
     expect(saved).toMatchObject({ language: "vi" });
     vi.useRealTimers();
+  });
+
+  it("a registered-then-logged-out tab gives the next account's own language", async () => {
+    route({
+      "POST /api/auth/register": () => Response.json({ user: USER }, { status: 201 }),
+      "GET /api/settings": () => new Response(null, { status: 500 }),
+      "POST /api/auth/logout": () => new Response(null, { status: 204 }),
+      "POST /api/auth/login": () => Response.json({ user: USER }),
+    });
+    useLanguage.getState().setLang("vi");
+    await useSession.getState().register("chef_one", "a@b.co", "pw");
+    expect(sessionStorage.getItem("kc.keepLanguage")).toBe("1");
+    await useSession.getState().logout();
+    expect(sessionStorage.getItem("kc.keepLanguage")).toBeNull();
+    route({
+      "POST /api/auth/login": () => Response.json({ user: USER }),
+      "GET /api/settings": settingsRoute("en"),
+    });
+    await useSession.getState().login("other", "pw");
+    expect(useLanguage.getState().lang).toBe("en");
+  });
+
+  it("a stale register choice never reaches a login (expired session, then another account)", async () => {
+    route({
+      "POST /api/auth/register": () => Response.json({ user: USER }, { status: 201 }),
+      "GET /api/settings": () => new Response(null, { status: 500 }),
+    });
+    useLanguage.getState().setLang("vi");
+    await useSession.getState().register("chef_one", "a@b.co", "pw");
+    route({
+      "GET /api/auth/me": () => Response.json({}, { status: 401 }),
+      "POST /api/auth/login": () => Response.json({ user: USER }),
+      "GET /api/settings": settingsRoute("en"),
+    });
+    await useSession.getState().bootstrap();
+    expect(sessionStorage.getItem("kc.keepLanguage")).toBeNull();
+    await useSession.getState().login("other", "pw");
+    expect(useLanguage.getState().lang).toBe("en");
   });
 
   it("login still takes the account's language after a failed register", async () => {

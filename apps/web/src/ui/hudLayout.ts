@@ -94,7 +94,7 @@ export const TOAST_COMPACT_HEIGHT = 46;
 /** Compact windows keep the toast stack above this share of the height. */
 const TOAST_BUDGET = 0.4;
 /** Space between two toasts (Toast.module.css `.host` gap, `--kc-space-2`). */
-const TOAST_STACK_GAP = 8;
+export const TOAST_STACK_GAP = 8;
 
 /**
  * How many toasts a match window shows at once: all of them, except in a compact window, where the

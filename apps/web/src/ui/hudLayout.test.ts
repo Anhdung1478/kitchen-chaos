@@ -13,6 +13,7 @@ import {
   isSmallViewport,
   toastCapFor,
   TOAST_COMPACT_HEIGHT,
+  TOAST_STACK_GAP,
   TOAST_GAP,
   usableShare,
   visibleOrderCount,
@@ -115,6 +116,14 @@ describe("toastCapFor", () => {
     const close = Number(/\.close\s*\{[^}]*height:\s*(\d+)px/.exec(css)?.[1]);
     const outline = Number(/--kc-outline:\s*(\d+)px/.exec(tokens)?.[1]);
     expect(TOAST_COMPACT_HEIGHT).toBe(close + 2 * px("--kc-space-1") + 2 * outline);
+    // the gap between two toasts, and the one-line clamp that makes the height above true
+    expect(css).toMatch(/\.host\s*\{[^}]*gap:\s*var\(--kc-space-2\)/);
+    expect(TOAST_STACK_GAP).toBe(px("--kc-space-2"));
+    const text = /\.compact\s+\.text\s*\{([^}]*)\}/.exec(css)?.[1] ?? "";
+    expect(text).toMatch(/white-space:\s*nowrap/);
+    expect(text).toMatch(/overflow:\s*hidden/);
+    expect(text).toMatch(/text-overflow:\s*ellipsis/);
+    expect(css).toMatch(/\.toast\[hidden\]\s*\{[^}]*display:\s*none/);
   });
 });
 

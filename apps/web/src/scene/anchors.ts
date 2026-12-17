@@ -4,7 +4,7 @@
 import type { Camera } from "three";
 import { Vector3 } from "three";
 import { hudLayoutFor } from "../ui/hudLayout";
-import { placePrompt, type ScreenRect } from "./promptPlacement";
+import { placePrompt, type PlaceInput, type ScreenRect } from "./promptPlacement";
 
 /** A label box on screen, anchored at its bottom centre (x, y), in CSS pixels. */
 export interface TagBox {
@@ -84,6 +84,17 @@ const avoidPoint = new Vector3();
 const rectPool: ScreenRect[] = [];
 const rects: ScreenRect[] = [];
 const spot = { x: 0, y: 0 };
+const placeInput: PlaceInput = {
+  x: 0,
+  y: 0,
+  w: 0,
+  h: 0,
+  clearance: 0,
+  avoid: rects,
+  top: 0,
+  bottom: 0,
+  width: 0,
+};
 
 function rectAt(i: number): ScreenRect {
   let r = rectPool[i];
@@ -245,20 +256,15 @@ export class AnchorRegistry {
         }
       }
       rects.length = n;
-      placePrompt(
-        {
-          x: e.x,
-          y: e.y,
-          w: e.w,
-          h: e.h,
-          clearance: e.place.clearance,
-          avoid: rects,
-          top,
-          bottom,
-          width,
-        },
-        spot,
-      );
+      placeInput.x = e.x;
+      placeInput.y = e.y;
+      placeInput.w = e.w;
+      placeInput.h = e.h;
+      placeInput.clearance = e.place.clearance;
+      placeInput.top = top;
+      placeInput.bottom = bottom;
+      placeInput.width = width;
+      placePrompt(placeInput, spot);
       e.x = spot.x;
       e.y = spot.y;
     }

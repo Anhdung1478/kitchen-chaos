@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { api, setUnauthorizedHandler, type ApiResult } from "../net/api";
 import type { UserDto, UserResponse } from "../net/protocol";
-import { keepLocalLanguageOnNextLoad, useSettings } from "./settings";
+import { forgetLocalLanguageChoice, keepLocalLanguageOnNextLoad, useSettings } from "./settings";
 
 export type SessionStatus = "checking" | "authenticated" | "anonymous" | "unreachable";
 export type SessionNotice = "expired" | "replaced" | "loggedOut";
@@ -48,9 +48,10 @@ export const useSession = create<SessionState>()((set, get) => {
     async bootstrap() {
       const result = await api.me();
       if (result.ok) await accept(result);
-      else if (result.status === 401)
+      else if (result.status === 401) {
+        forgetLocalLanguageChoice();
         set({ status: "anonymous", unreachableReason: null, user: null });
-      else
+      } else
         set({
           status: "unreachable",
           unreachableReason: result.code === "network" ? "network" : "server",
@@ -65,6 +66,8 @@ export const useSession = create<SessionState>()((set, get) => {
 
     async login(identifier, password) {
       const result = await api.login({ identifier, password });
+      // An existing account has its own language: a register choice never reaches it.
+      if (result.ok) forgetLocalLanguageChoice();
       await accept(result);
       return result;
     },

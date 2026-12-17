@@ -268,9 +268,10 @@ describe("AnchorRegistry measuring", () => {
     expect([tag.reads(), prompt.reads()]).toEqual(after);
   });
 
-  it("follows a size change reported by the ResizeObserver, without reading the layout", () => {
+  /** Stubs ResizeObserver and records what the registry asks of it. */
+  function stubObserver() {
+    const log = { observed: [] as Element[], unobserved: [] as Element[], disconnects: 0 };
     let callback: ResizeObserverCallback = () => undefined;
-    const observed: Element[] = [];
     vi.stubGlobal(
       "ResizeObserver",
       class {
@@ -278,30 +279,66 @@ describe("AnchorRegistry measuring", () => {
           callback = cb;
         }
         observe(target: Element) {
-          observed.push(target);
+          log.observed.push(target);
         }
-        unobserve() {}
-        disconnect() {}
+        unobserve(target: Element) {
+          log.unobserved.push(target);
+        }
+        disconnect() {
+          log.disconnects += 1;
+        }
       },
     );
+    const resize = (target: Element, inlineSize: number, blockSize: number) =>
+      callback([{ target, borderBoxSize: [{ inlineSize, blockSize }] }] as never, {} as never);
+    return { log, resize };
+  }
+  const placed = { clearance: 28, avoid: () => false, avoidSize: { w: 40, h: 80 } };
+
+  it("follows a size change reported by the ResizeObserver, without reading the layout", () => {
+    const { log, resize } = stubObserver();
     const reg = new AnchorRegistry();
     const label = counted(100, 24);
-    reg.register("prompt", label.el, at(0, 0, 0), {
-      place: { clearance: 28, avoid: () => false, avoidSize: { w: 40, h: 80 } },
-    });
+    // 20 px from the left edge: the box is held inside the window, so its width decides x
+    reg.register("prompt", label.el, at(-9.5, 0, 0), { place: placed });
     const camera = topDown();
     reg.project(camera, SIZE);
-    expect(observed).toEqual([label.box]);
-    expect(label.el.style.transform).toBe("translate3d(400px, 272px, 0px)");
+    expect(log.observed).toEqual([label.box]);
+    expect(label.el.style.transform).toBe("translate3d(54px, 272px, 0px)");
     const reads = label.reads();
-    // Pushed to the left edge by its width: the box grows to 900 px, so it is held inside 800.
-    callback(
-      [{ target: label.box, borderBoxSize: [{ inlineSize: 60, blockSize: 40 }] }] as never,
-      {} as ResizeObserver,
-    );
+    resize(label.box, 200, 24);
     reg.project(camera, SIZE);
-    expect(label.el.style.transform).toBe("translate3d(400px, 272px, 0px)");
+    expect(label.el.style.transform).toBe("translate3d(104px, 272px, 0px)");
     expect(label.reads()).toBe(reads);
+  });
+
+  it("unobserves a label's box when it unregisters, and disconnects on clear()", () => {
+    const { log } = stubObserver();
+    const reg = new AnchorRegistry();
+    const label = counted(100, 24);
+    const off = reg.register("prompt", label.el, at(0, 0, 0), { place: placed });
+    reg.project(topDown(), SIZE);
+    off();
+    expect(log.unobserved).toEqual([label.box]);
+    reg.clear();
+    expect(log.disconnects).toBe(1);
+  });
+
+  it("measures again when the label's first child is replaced", () => {
+    const { log } = stubObserver();
+    const reg = new AnchorRegistry();
+    const label = counted(100, 24);
+    reg.register("prompt", label.el, at(-9.5, 0, 0), { place: placed });
+    const camera = topDown();
+    reg.project(camera, SIZE);
+    expect(label.el.style.transform).toBe("translate3d(54px, 272px, 0px)");
+    const next = counted(200, 24);
+    label.el.replaceChildren(next.box);
+    reg.project(camera, SIZE);
+    expect(next.reads()).toBeGreaterThan(0);
+    expect(log.unobserved).toEqual([label.box]);
+    expect(log.observed).toEqual([label.box, next.box]);
+    expect(label.el.style.transform).toBe("translate3d(104px, 272px, 0px)");
   });
 });
 

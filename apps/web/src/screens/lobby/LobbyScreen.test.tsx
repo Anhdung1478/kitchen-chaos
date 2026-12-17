@@ -515,10 +515,20 @@ describe("level handling", () => {
 
 describe("the lobby in a window 800 px tall or less", () => {
   const read = (rel: string) => readFileSync(join(import.meta.dirname, rel), "utf8");
-  const shortWindow = (css: string) =>
-    /@media\s*\(max-height:\s*800px\)\s*and\s*\(min-width:\s*1101px\)\s*\{([\s\S]*)\}\s*$/.exec(
-      css,
-    )?.[1] ?? "";
+  /** The body of the short-window media block, wherever it sits in the file. */
+  const shortWindow = (css: string) => {
+    const start = css.search(
+      /@media\s*\(max-height:\s*800px\)\s*and\s*\(min-width:\s*1101px\)\s*\{/,
+    );
+    if (start < 0) return "";
+    const open = css.indexOf("{", start);
+    let depth = 0;
+    for (let i = open; i < css.length; i++) {
+      if (css[i] === "{") depth += 1;
+      if (css[i] === "}" && --depth === 0) return css.slice(open + 1, i);
+    }
+    return "";
+  };
 
   it("tightens the gaps and the code, so the level's 'On the menu' list is not pushed below the fold", () => {
     const css = shortWindow(read("./LobbyScreen.module.css"));
@@ -532,6 +542,13 @@ describe("the lobby in a window 800 px tall or less", () => {
     const lobby = /\.lobby\s*\{([^}]*)\}/.exec(css)?.[1] ?? "";
     expect(lobby).toMatch(/flex-direction:\s*row/);
     expect(lobby).toMatch(/min-height:\s*0/);
+    // the name keeps its ellipsis in the narrower row (the base rule's three lines still apply)
+    const base = read("../../ui/PlayerSlot.module.css").replace(css, "");
+    const name = /\.name\s*\{([^}]*)\}/.exec(base)?.[1] ?? "";
+    expect(name).toMatch(/text-overflow:\s*ellipsis/);
+    expect(name).toMatch(/overflow:\s*hidden/);
+    expect(name).toMatch(/white-space:\s*nowrap/);
+    expect(css).not.toMatch(/text-overflow:\s*(clip|unset|initial)/);
   });
 
   it("still has every part of the lobby the tests and the end-to-end suite rely on", () => {

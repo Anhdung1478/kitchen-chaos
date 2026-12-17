@@ -45,7 +45,7 @@ describe("hudFitOptions", () => {
     [640, 360],
     [1280, 720],
     [1920, 1080],
-  ])("frames the whole kitchen inside the HUD bands at %i�%i", (width, height) => {
+  ])("frames the whole kitchen inside the HUD bands at %i×%i", (width, height) => {
     const viewport = { width, height };
     const layout = hudLayoutFor(viewport);
     const camera = new OrthographicCamera();

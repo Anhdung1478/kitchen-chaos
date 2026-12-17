@@ -60,15 +60,18 @@ describe("ToastHost", () => {
       Object.assign(window, size);
       useMatchHud.getState().reset();
     });
+    const visibleTexts = () => screen.queryAllByRole("status").map((el) => el.textContent);
 
     it("shows only the newest of a 3-toast stack, compact, so it stays above 40 % of the height", () => {
       render(<ToastHost />);
       act(() => {
         for (const n of [1, 2, 3]) useToasts.getState().push("warning", `Toast ${n}`);
       });
-      expect(screen.getAllByTestId("toast")).toHaveLength(1);
-      expect(screen.getByText("Toast 3")).toBeInTheDocument();
-      expect(screen.getByTestId("toast").className).toContain("compact");
+      expect(visibleTexts()).toEqual(["Toast 3"]);
+      expect(screen.getAllByTestId("toast").filter((el) => !el.hidden)).toHaveLength(1);
+      expect(screen.getByRole("status").closest("[data-testid=toast]")?.className).toContain(
+        "compact",
+      );
       const host = screen.getByTestId("toast-host").firstElementChild as HTMLElement;
       const bottom = parseFloat(host.style.top) + TOAST_COMPACT_HEIGHT;
       expect(host.style.top).toBe(
@@ -77,14 +80,55 @@ describe("ToastHost", () => {
       expect(bottom).toBeLessThanOrEqual(0.4 * 360);
     });
 
-    it("shows the older toast again once the newest is dismissed", () => {
+    it("clamps a long message to one line and keeps the whole text in the title and the live region", () => {
+      const long =
+        "Không thể kết nối tới máy chủ, hãy kiểm tra mạng của bạn rồi thử lại sau một lát nhé";
+      render(<ToastHost />);
+      act(() => void useToasts.getState().push("info", long));
+      const text = screen.getByRole("status");
+      expect(text).toHaveTextContent(long);
+      expect(text).toHaveAttribute("title", long);
+    });
+
+    it("shows the newest error while one is active, otherwise the newest toast", () => {
       render(<ToastHost />);
       act(() => {
-        for (const n of [1, 2]) useToasts.getState().push("info", `Toast ${n}`);
+        useToasts.getState().push("error", "Connection lost");
+        useToasts.getState().push("info", "Copied");
+        useToasts.getState().push("warning", "Hot");
       });
-      expect(screen.queryByText("Toast 1")).not.toBeInTheDocument();
-      fireEvent.click(screen.getByRole("button", { name: "Close" }));
-      expect(screen.getByText("Toast 1")).toBeInTheDocument();
+      expect(visibleTexts()).toEqual([]);
+      expect(screen.getByRole("alert")).toHaveTextContent("Connection lost");
+      act(() => void useToasts.getState().push("error", "Second error"));
+      expect(screen.getByRole("alert")).toHaveTextContent("Second error");
+      // the errors expire (6 s); the others (4 s) expired earlier, so nothing is left
+      act(() => void vi.advanceTimersByTime(6100));
+      expect(screen.queryAllByTestId("toast")).toHaveLength(0);
+    });
+
+    it("counts a toast's lifetime from its push, shown or not, and never announces it again", () => {
+      render(<ToastHost />);
+      act(() => void useToasts.getState().push("info", "Old"));
+      act(() => void vi.advanceTimersByTime(3000));
+      act(() => void useToasts.getState().push("info", "New"));
+      expect(visibleTexts()).toEqual(["New"]);
+      act(() => void vi.advanceTimersByTime(1100)); // Old's 4 s are up
+      expect(screen.queryByText("Old")).not.toBeInTheDocument();
+      expect(visibleTexts()).toEqual(["New"]);
+      expect(screen.getByText("New")).toBeVisible();
+    });
+
+    it("keeps the element of a hidden toast when it comes back (no second announcement)", () => {
+      render(<ToastHost />);
+      act(() => void useToasts.getState().push("info", "First"));
+      act(() => void useToasts.getState().push("info", "Second"));
+      const second = screen.getByText("Second");
+      act(() => void useToasts.getState().dismiss(useToasts.getState().items[1]?.id ?? 0));
+      const first = screen.getByText("First");
+      expect(first).toBeVisible();
+      act(() => void useToasts.getState().push("info", "Third"));
+      expect(screen.getByText("First")).toBe(first);
+      expect(second).not.toBeInTheDocument();
     });
 
     it("is not compact outside a match (the menu screens keep all three, full size)", () => {

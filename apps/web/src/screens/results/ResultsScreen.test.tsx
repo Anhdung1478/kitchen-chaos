@@ -125,10 +125,12 @@ describe("ResultsScreen", () => {
     render(<ResultsScreen />);
     const header = screen.getByText("Best combo");
     expect(header).toHaveAttribute("title", "Highest multiplier a served dish earned");
+    expect(header).toHaveAccessibleDescription("Highest multiplier a served dish earned");
     expect(header.nextElementSibling).toHaveTextContent("x3");
     act(() => useLanguage.getState().setLang("vi"));
     const viHeader = screen.getByText("Combo cao nhất");
     expect(viHeader).toHaveAttribute("title", "Hệ số cao nhất mà một món đã phục vụ nhận được");
+    expect(viHeader).toHaveAccessibleDescription("Hệ số cao nhất mà một món đã phục vụ nhận được");
     act(() => useLanguage.getState().setLang("en"));
   });
 

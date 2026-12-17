@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useLanguage } from "../i18n/language";
 import {
   DEFAULT_SETTINGS,
+  forgetLocalLanguageChoice,
   keepLocalLanguageOnNextLoad,
   setSettingsApplier,
   useSettings,
@@ -18,6 +19,7 @@ beforeEach(() => {
   fetchMock.mockReset();
   vi.stubGlobal("fetch", fetchMock);
   localStorage.clear();
+  sessionStorage.clear();
   useLanguage.getState().setLang("en");
   useSettings.getState().reset();
   setSettingsApplier(() => undefined);
@@ -256,6 +258,36 @@ describe("settings store", () => {
     expect(JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body))).toMatchObject({
       language: "vi",
     });
+  });
+
+  it("keeps the register-time language across a page reload between the failed load and the retry", async () => {
+    useLanguage.getState().setLang("vi");
+    keepLocalLanguageOnNextLoad();
+    expect(sessionStorage.getItem("kc.keepLanguage")).toBe("1");
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 500 }));
+    await useSettings.getState().load();
+    // the page reloads: every module starts afresh, only the storage survives
+    vi.resetModules();
+    const fresh = await import("./settings");
+    const freshLanguage = await import("../i18n/language");
+    expect(freshLanguage.useLanguage.getState().lang).toBe("vi");
+    fetchMock.mockResolvedValue(Response.json(settingsBody({ language: "en" })));
+    await fresh.useSettings.getState().load();
+    expect(fresh.useSettings.getState().value.language).toBe("vi");
+    expect(sessionStorage.getItem("kc.keepLanguage")).toBeNull();
+  });
+
+  it("clears the stored choice after the load that applied it, on reset and on forget", async () => {
+    keepLocalLanguageOnNextLoad();
+    fetchMock.mockResolvedValue(Response.json(settingsBody()));
+    await useSettings.getState().load();
+    expect(sessionStorage.getItem("kc.keepLanguage")).toBeNull();
+    keepLocalLanguageOnNextLoad();
+    useSettings.getState().reset();
+    expect(sessionStorage.getItem("kc.keepLanguage")).toBeNull();
+    keepLocalLanguageOnNextLoad();
+    forgetLocalLanguageChoice();
+    expect(sessionStorage.getItem("kc.keepLanguage")).toBeNull();
   });
 
   it("follows a language switched after registering, before the settings arrive", async () => {
