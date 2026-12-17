@@ -57,8 +57,8 @@ describe("layoutFromAscii", () => {
     const layout = starter();
     const at = (x: number, y: number): string | undefined => layout.tiles[y * layout.width + x];
     expect(at(1, 1)).toBe("floor"); // counter
-    expect(at(2, 2)).toBe("floor"); // spawn 1
-    expect(at(3, 3)).toBe("floor");
+    expect(at(3, 3)).toBe("floor"); // spawn 1
+    expect(at(4, 3)).toBe("floor");
     expect(at(13, 5)).toBe("wall");
     const f = LEVEL_FIXTURES["floating-restaurant"];
     const floating = layoutFromAscii("floating-restaurant", f.rows, f.crates);

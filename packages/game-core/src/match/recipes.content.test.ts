@@ -254,6 +254,8 @@ describe("the real levels unchanged, with 3 and 4 chefs present (the others idle
   const POSTS: Record<string, Partial<Record<Slot, TilePos>>> = {
     "floating-restaurant": { 2: { x: 7, y: 5 } },
     "starter-kitchen": { 2: { x: 2, y: 7 } },
+    // Slot 1, not 2: an idler of slot 2 on (2,8) waits on the cook in the one-tile column-2 corridor (the
+    // helper steps aside to the nearest tile with floor on all four sides, which is far from here).
     "night-market": { 1: { x: 2, y: 8 } },
   };
   const CASES: readonly { levelId: string; players: 3 | 4; seed: number }[] = LEVELS.flatMap((l) =>

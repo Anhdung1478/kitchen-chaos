@@ -553,12 +553,12 @@ describe("Predictor.reconcile", () => {
     const at = pose();
     const before = pose();
     let ack = 0;
-    for (const [i, x] of [260, 270, 245].entries()) {
+    for (const [i, x] of [360, 370, 345].entries()) {
       p.step(STOP);
       ack += 1;
       const now = 1000 + i * 30;
       p.renderPose(1, now, before);
-      expect(p.reconcile({ slot: 0, x, y: 250, facing: 64, flags: 0 }, ack, now, 0).kind).toBe(
+      expect(p.reconcile({ slot: 0, x, y: 350, facing: 64, flags: 0 }, ack, now, 0).kind).toBe(
         "smoothed",
       );
       p.renderPose(1, now, at);
@@ -566,7 +566,7 @@ describe("Predictor.reconcile", () => {
       expect(at.y).toBeCloseTo(before.y, 12);
     }
     p.renderPose(1, 1060 + SMOOTH_MS, at);
-    expect(at.x).toBe(2.45);
+    expect(at.x).toBe(3.45);
   });
 });
 
@@ -590,7 +590,7 @@ describe("Predictor.renderPose", () => {
     const initial = { ...spawnBody(world), facing: 249 };
     const p = new Predictor({ world, initial, firstSeq: 1, snapshotTick: 0 });
     // A small correction adopts the snapshot's facing 7 and keeps previous (facing 249).
-    expect(p.reconcile({ slot: 0, x: 260, y: 250, facing: 7, flags: 0 }, 0, 0, 0).kind).toBe(
+    expect(p.reconcile({ slot: 0, x: 360, y: 350, facing: 7, flags: 0 }, 0, 0, 0).kind).toBe(
       "smoothed",
     );
     expect(p.previous.facing).toBe(249);
@@ -619,7 +619,7 @@ describe("Predictor state is never shared", () => {
     const prev = p.previous;
     expect(cur).not.toBe(prev);
     p.step(frame(1, 0));
-    p.reconcile({ slot: 0, x: 400, y: 250, facing: 0, flags: 0 }, 1, 0, 0);
+    p.reconcile({ slot: 0, x: 500, y: 350, facing: 0, flags: 0 }, 1, 0, 0);
     expect(p.current).toBe(cur);
     expect(p.previous).toBe(prev);
   });
@@ -828,7 +828,7 @@ describe("prediction against the real simulation", () => {
     });
     expect(kindsOf(inMatch(r))).toEqual({ none: inMatch(r).length });
     expect(maxOf(r.seqErrors.map((e) => e.error))).toBe(0);
-    expect(r.serverBody.x).toBeGreaterThan(2.5 + 2); // the server dashed along the wall
+    expect(r.serverBody.x).toBeGreaterThan(3.5 + 2); // the server dashed along the wall
     expectPhasesRespected(r);
   });
 
