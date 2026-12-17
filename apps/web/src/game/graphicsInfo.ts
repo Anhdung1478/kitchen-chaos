@@ -37,3 +37,24 @@ export function blockoutCount(): number {
   for (const n of blockouts.values()) total += n;
   return total;
 }
+
+let warmedUp = false;
+let reducedMotion = false;
+
+/** The shader warm-up of the live match scene: true once its programs were precompiled. */
+export function reportWarmup(done: boolean): void {
+  warmedUp = done;
+}
+
+/** Whether the match scene runs with reduced motion; null when there is no canvas. */
+export function reportReducedMotion(on: boolean | null): void {
+  reducedMotion = on === true;
+}
+
+export function warmupDone(): boolean {
+  return warmedUp;
+}
+
+export function reducedMotionOn(): boolean {
+  return reducedMotion;
+}

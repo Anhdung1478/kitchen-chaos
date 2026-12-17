@@ -7,7 +7,7 @@ import {
 } from "@kc/game-renderer";
 import { Canvas } from "@react-three/fiber";
 import { useEffect, useMemo, useState } from "react";
-import { setActiveGraphics } from "../game/graphicsInfo";
+import { reportReducedMotion, setActiveGraphics } from "../game/graphicsInfo";
 import type { MatchRuntime } from "../game/runtime";
 import { useSettings } from "../state/settings";
 import { KitContext } from "./kit";
@@ -15,7 +15,9 @@ import { KitchenScene } from "./KitchenScene";
 import { Lighting } from "./Lighting";
 import { PostFx } from "./PostFx";
 import { QualityApplier } from "./QualityApplier";
+import { prefersReducedMotion, subscribeReducedMotion } from "./reducedMotion";
 import { RuntimeDriver } from "./RuntimeDriver";
+import { ShaderWarmup } from "./ShaderWarmup";
 import { TargetLayer } from "./TargetLayer";
 
 const GL = {
@@ -42,9 +44,22 @@ export function GameCanvas({ runtime }: { runtime: MatchRuntime }) {
   // Made in an effect, not a memo, so StrictMode's mount, unmount, mount disposes the first kit and
   // makes a second one instead of reusing a disposed kit.
   useEffect(() => {
-    const made = createRendererKit({ quality: useSettings.getState().value.graphics.quality });
+    const made = createRendererKit({
+      quality: useSettings.getState().value.graphics.quality,
+      reducedMotion: prefersReducedMotion(),
+    });
+    reportReducedMotion(made.reducedMotion);
+    // The operating system's preference, followed while the match is open.
+    const stopFollowing = subscribeReducedMotion((on) => {
+      made.setReducedMotion(on);
+      reportReducedMotion(on);
+    });
     setKit(made);
-    return () => made.dispose();
+    return () => {
+      stopFollowing();
+      reportReducedMotion(null);
+      made.dispose();
+    };
   }, []);
 
   useEffect(() => {
@@ -71,6 +86,7 @@ export function GameCanvas({ runtime }: { runtime: MatchRuntime }) {
           <QualityApplier />
           <Lighting levelId={runtime.start.levelId} bounds={levelView?.bounds ?? null} />
           <KitchenScene runtime={runtime} onLevelView={setLevelView} />
+          <ShaderWarmup levelView={levelView} shadows={preset.shadows} />
           <TargetLayer runtime={runtime} />
           <PostFx />
         </KitContext.Provider>

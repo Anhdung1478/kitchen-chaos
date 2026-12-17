@@ -77,7 +77,11 @@ describe("GameCanvas teardown", () => {
     scene = new Scene();
     fiber.state = {
       scene,
-      gl: { shadowMap: { enabled: true }, setPixelRatio: () => undefined },
+      gl: {
+        shadowMap: { enabled: true },
+        setPixelRatio: () => undefined,
+        compileAsync: () => Promise.resolve(),
+      },
       camera: new OrthographicCamera(),
       size: { width: 1280, height: 720 },
     };

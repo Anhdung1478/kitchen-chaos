@@ -7,7 +7,12 @@ import { useSession } from "../state/session";
 import { useTargetStore } from "../state/target";
 import { audioEngine } from "./audioBridge";
 import { DEFAULT_BINDINGS } from "./bindings";
-import { reportBlockouts, setActiveGraphics } from "./graphicsInfo";
+import {
+  reportBlockouts,
+  reportReducedMotion,
+  reportWarmup,
+  setActiveGraphics,
+} from "./graphicsInfo";
 import { installDebugHook, isDebugEnabled, type KcDebug } from "./debugHook";
 import { InputSampler } from "./inputSampler";
 import { useRuntimeHolder } from "./matchController";
@@ -274,12 +279,23 @@ describe("KcDebug graphics", () => {
     expect(d.graphics().scene).toEqual({ blockout: false });
   });
 
+  it("reports whether the shaders were warmed up and reduced motion is on", () => {
+    const d = hook();
+    reportWarmup(true);
+    reportReducedMotion(true);
+    expect(d.graphics().render).toEqual({ warmedUp: true, reducedMotion: true });
+    reportWarmup(false);
+    reportReducedMotion(null);
+    expect(d.graphics().render).toEqual({ warmedUp: false, reducedMotion: false });
+  });
+
   it("reports the quality setting, and the active canvas settings while a canvas is up", () => {
     const d = hook();
     expect(d.graphics()).toEqual({
       quality: useSettings.getState().value.graphics.quality,
       canvas: null,
       scene: { blockout: false },
+      render: { warmedUp: false, reducedMotion: false },
     });
     setActiveGraphics({ quality: "low", antialias: false, shadows: false, maxPixelRatio: 1 });
     expect(d.graphics().canvas).toEqual({

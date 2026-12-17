@@ -40,7 +40,7 @@ vi.mock("@react-three/fiber", () => ({
   useThree: () => undefined,
 }));
 
-const kits = vi.hoisted(() => ({ made: [] as { readonly disposed: boolean }[] }));
+const kits = vi.hoisted(() => ({ made: [] as import("@kc/game-renderer").RendererKit[] }));
 vi.mock("@kc/game-renderer", async (importOriginal) => {
   const real = await importOriginal<typeof import("@kc/game-renderer")>();
   return {
@@ -123,6 +123,52 @@ describe("GameCanvas quality", () => {
     );
     expect(activeGraphics()?.quality).toBe("high");
     unmount();
+  });
+});
+
+describe("GameCanvas reduced motion", () => {
+  type Handler = (e: { matches: boolean }) => void;
+  const handlers = new Set<Handler>();
+  const stub = (matches: boolean) => {
+    vi.stubGlobal("matchMedia", () => ({
+      matches,
+      addEventListener: (_: string, h: Handler) => handlers.add(h),
+      removeEventListener: (_: string, h: Handler) => handlers.delete(h),
+    }));
+  };
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    handlers.clear();
+    fiber.frames.length = 0;
+    kits.made.length = 0;
+    rt?.dispose();
+    rt = null;
+  });
+
+  it("makes the kit with the operating system's preference", () => {
+    stub(true);
+    rt = makeTestRuntime();
+    const { unmount } = render(<GameCanvas runtime={rt.runtime} />);
+    expect(kits.made[0]?.reducedMotion).toBe(true);
+    unmount();
+    stub(false);
+    kits.made.length = 0;
+    render(<GameCanvas runtime={rt.runtime} />);
+    expect(kits.made[0]?.reducedMotion).toBe(false);
+  });
+
+  it("follows a change of the preference while the match is open, and stops on unmount", () => {
+    stub(false);
+    rt = makeTestRuntime();
+    const { unmount } = render(<GameCanvas runtime={rt.runtime} />);
+    const kit = kits.made[0];
+    expect(handlers.size).toBe(1);
+    for (const h of [...handlers]) h({ matches: true });
+    expect(kit?.reducedMotion).toBe(true);
+    for (const h of [...handlers]) h({ matches: false });
+    expect(kit?.reducedMotion).toBe(false);
+    unmount();
+    expect(handlers.size).toBe(0);
   });
 });
 

@@ -9,7 +9,13 @@ import { useRoom, type ConnectionStatus } from "../state/room";
 import { useSettings } from "../state/settings";
 import { useSession } from "../state/session";
 import { useTargetStore } from "../state/target";
-import { activeGraphics, blockoutCount, type ActiveGraphics } from "./graphicsInfo";
+import {
+  activeGraphics,
+  blockoutCount,
+  reducedMotionOn,
+  warmupDone,
+  type ActiveGraphics,
+} from "./graphicsInfo";
 import { useRuntimeHolder } from "./matchController";
 import { gangplankLook } from "../scene/gangplank";
 import type { MatchRuntime, RuntimePhase, RuntimeStats } from "./runtime";
@@ -88,6 +94,8 @@ export interface KcDebug {
     canvas: ActiveGraphics | null;
     /** `blockout`: a placeholder model is in the scene right now. */
     scene: { blockout: boolean };
+    /** `warmedUp`: the match scene's shaders were precompiled; `reducedMotion`: the scene holds still. */
+    render: { warmedUp: boolean; reducedMotion: boolean };
   };
 }
 
@@ -250,6 +258,7 @@ function createKcDebug(): KcDebug {
         quality: useSettings.getState().value.graphics.quality,
         canvas: activeGraphics(),
         scene: { blockout: blockoutCount() > 0 },
+        render: { warmedUp: warmupDone(), reducedMotion: reducedMotionOn() },
       }),
   };
 }
