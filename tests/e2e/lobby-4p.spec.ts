@@ -1,6 +1,6 @@
 import { registerNewAccount } from "./support/accounts";
 import { unexpectedConsoleProblems } from "./support/console";
-import { debugMatch, debugStats, type DebugMatch } from "./support/debug";
+import { debugMatch, debugResult, debugStats, type DebugMatch } from "./support/debug";
 import { expect, test, type Player } from "./support/fixtures";
 import {
   installPredictionProbe,
@@ -8,7 +8,7 @@ import {
   readMaxMoved,
   readPredictionProbe,
 } from "./support/predictionProbe";
-import { startMatch, waitForPhase } from "./support/rooms";
+import { lobbySlotChefs, roomChefs, startMatch, waitForPhase } from "./support/rooms";
 import { walkInLegs, type Walker } from "./support/walking";
 
 /** Each client walks on its own pair of keys, so at any moment all four hold different keys. */
@@ -45,10 +45,23 @@ test("four players in one room all see each other's chefs move and reach the res
   }
   const [host, ...guests] = players;
   if (host === undefined) throw new Error("no host");
+  // Four fresh accounts get four different chefs (the server hands a joiner whose saved chef is
+  // taken the first unused one); every page's lobby shows them, and the match starts with them.
+  let lobbyChefs: string[] = [];
   await startMatch(
     host.page,
     guests.map((g) => g.page),
+    {
+      beforeStart: async () => {
+        lobbyChefs = await roomChefs(host.page);
+        expect(new Set(lobbyChefs).size, `chefs ${lobbyChefs.join(", ")}`).toBe(4);
+        for (const { page } of players) {
+          await expect.poll(() => lobbySlotChefs(page, 4)).toEqual(lobbyChefs);
+        }
+      },
+    },
   );
+  for (const { page } of players) expect(await roomChefs(page)).toEqual(lobbyChefs);
 
   const matches: DebugMatch[] = [];
   for (const { page } of players) matches.push(await waitForPhase(page, "playing"));
@@ -107,6 +120,11 @@ test("four players in one room all see each other's chefs move and reach the res
     await expect(page.getByTestId("results-saving")).toHaveAttribute("data-status", "saved", {
       timeout: 20_000,
     });
+    // The result names the chefs the match was played with.
+    const result = await debugResult(page);
+    expect(result?.players.toSorted((a, b) => a.slot - b.slot).map((p) => p.chefId)).toEqual(
+      lobbyChefs,
+    );
   }
   await host.page.screenshot({ path: test.info().outputPath("results-host.png") });
 

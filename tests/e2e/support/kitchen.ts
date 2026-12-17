@@ -145,26 +145,33 @@ export class Chef {
   }
 
   /**
-   * Walks one tile in the first free direction (right, left, down, up) and returns the tile. A
-   * neighbour holding a station, or outside the stations' bounds (the walls), is not tried; one
-   * the chef still cannot reach (water, say) is given up and the next direction tried. For levels
-   * whose layout the caller does not want to depend on.
-   *
-   * It knows stations only: water and gangplank tiles are not stations, so it may try one and
-   * fall back after a failed walk. With today's two-player spawns the first free direction is open
-   * floor on every real level.
+   * Walks one tile in the first free direction (right, left, down, up) and returns the tile.
+   * `standable` says which tiles a chef can stand on (support/levels.ts `standableTile`, from the
+   * level's own grid: floor and spawns, not walls, water, the gangplank or stations); without it,
+   * a neighbour holding a station or outside the stations' bounds (the walls) is skipped, and water
+   * or the plank could still be tried. A neighbour another chef stands on (an idler in the way) is
+   * skipped too. One the chef still cannot reach is given up and the next direction tried.
    */
-  async stepAnyFreeDirection(): Promise<[number, number]> {
+  async stepAnyFreeDirection(
+    standable?: (x: number, y: number) => boolean,
+  ): Promise<[number, number]> {
     const m = await this.state();
     const x = Math.floor(m.me.x);
     const y = Math.floor(m.me.y);
     const xs = m.stations.map((st) => st.x);
     const ys = m.stations.map((st) => st.y);
-    const inside = (tx: number, ty: number): boolean =>
-      tx >= Math.min(...xs) &&
-      tx <= Math.max(...xs) &&
-      ty >= Math.min(...ys) &&
-      ty <= Math.max(...ys);
+    const open =
+      standable ??
+      ((tx: number, ty: number): boolean =>
+        tx >= Math.min(...xs) &&
+        tx <= Math.max(...xs) &&
+        ty >= Math.min(...ys) &&
+        ty <= Math.max(...ys) &&
+        !m.stations.some((st) => st.x === tx && st.y === ty));
+    const occupied = (tx: number, ty: number): boolean =>
+      m.players.some(
+        (p) => p.slot !== this.slot && Math.floor(p.x) === tx && Math.floor(p.y) === ty,
+      );
     const failures: string[] = [];
     for (const [dx, dy] of [
       [1, 0],
@@ -173,9 +180,7 @@ export class Chef {
       [0, -1],
     ] as const) {
       const tile: [number, number] = [x + dx, y + dy];
-      if (!inside(...tile) || m.stations.some((st) => st.x === tile[0] && st.y === tile[1])) {
-        continue;
-      }
+      if (!open(...tile) || occupied(...tile)) continue;
       try {
         await this.walk(tile);
         return tile;

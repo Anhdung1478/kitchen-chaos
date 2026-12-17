@@ -5,6 +5,7 @@ import { debugGraphics, debugMatch, debugRoom } from "./support/debug";
 import { expect, test, type Player } from "./support/fixtures";
 import { assertFrameRate, meanFrameMs } from "./support/frames";
 import { Chef } from "./support/kitchen";
+import { gangplankCycle, getLevel, standableTile } from "./support/levels";
 import {
   createRoom,
   joinRoom,
@@ -19,9 +20,8 @@ import {
 // level with a rendering canvas and a clean console, each moves by key presses and the other sees
 // it, and the 45 s test match ends on the Results screen.
 //
-// Not checked, because `__kcDebug` does not expose them (reported, no app code added): the
-// floating restaurant's gangplank environment (the entity view's `env` is not in `match()`), and
-// whether the scene still uses a blockout model on a level.
+// At medium quality each level also shows no blockout (placeholder) model, and on the floating
+// restaurant the gangplank is reported and goes through its extended / retracted cycle.
 
 // As in the match specs: software WebGL renders every page on the CPU.
 test.use({ viewport: { width: 480, height: 270 } });
@@ -94,14 +94,22 @@ for (const levelId of LEVELS) {
     test.info().annotations.push({ type: "frame-ms", description: frames.join(" ") });
     expect(unexpectedConsoleProblems(players), "console problems at the start").toEqual([]);
 
-    // Each chef takes one step by key presses; the other page sees it move.
+    // Each chef takes one step by key presses onto a tile the level's grid says a chef can stand
+    // on; the other page sees it arrive, and the chef that stood still (the idler) stays put in
+    // both views.
+    const level = getLevel(levelId);
+    const standable = (x: number, y: number) => standableTile(level, x, y);
     for (const [i, page] of [host, guest].entries()) {
       const other = i === 0 ? guest : host;
       const m = await waitForPhase(page, "playing");
       const seen = await debugMatch(other);
       const before = seen?.players.find((p) => p.slot === m.mySlot);
       if (before === undefined) throw new Error(`client ${i}'s chef is not in the other view`);
-      const [tx, ty] = await new Chef(`client ${i}`, page, m.mySlot).stepAnyFreeDirection();
+      const idlerSlot = seen?.mySlot ?? -1;
+      const idlerBefore = seen?.players.find((p) => p.slot === idlerSlot);
+      const [tx, ty] = await new Chef(`client ${i}`, page, m.mySlot).stepAnyFreeDirection(
+        standable,
+      );
       // The other page's (server-confirmed) view of that chef reaches the tile it walked to.
       await expect
         .poll(
@@ -112,6 +120,17 @@ for (const levelId of LEVELS) {
           { timeout: 15_000, message: `client ${i}'s chef on (${tx}, ${ty}) in the other view` },
         )
         .toBeLessThan(0.5);
+      if (idlerBefore !== undefined) {
+        for (const view of [page, other]) {
+          const idler = (await debugMatch(view))?.players.find((p) => p.slot === idlerSlot);
+          expect(
+            idler === undefined
+              ? Infinity
+              : Math.hypot(idler.x - idlerBefore.x, idler.y - idlerBefore.y),
+            `the idle chef stays put while client ${i} walks`,
+          ).toBeLessThan(0.1);
+        }
+      }
     }
 
     // Once, on the first level: an order card shows its dish as a rendered image or as the
@@ -153,7 +172,7 @@ for (const levelId of LEVELS) {
 // is reported, not asserted.
 for (const levelId of LEVELS) {
   test(`${levelId} renders at medium quality`, async ({ openPlayer }) => {
-    test.setTimeout(90_000);
+    test.setTimeout(120_000);
     const players = await registerTwo(openPlayer);
     const [host, guest] = players.map((p) => p.page) as [Page, Page];
     await startMatch(host, [guest], { levelId });
@@ -170,8 +189,49 @@ for (const levelId of LEVELS) {
     }
     test.info().annotations.push({ type: "frame-ms", description: frames.join(" ") });
     console.log(`${levelId} at medium: ${frames.join(" ")} ms per frame`);
+
+    // No placeholder model once the scene has loaded (models may still be arriving at first).
+    for (const page of [host, guest]) {
+      await expect
+        .poll(async () => (await debugGraphics(page))?.scene.blockout, {
+          timeout: 15_000,
+          message: `no blockout model on ${levelId}`,
+        })
+        .toBe(false);
+    }
+
+    // The floating restaurant's gangplank: reported, and through one whole cycle (both changes)
+    // within the level's own phase lengths, with room for a slow software-GL page.
+    const cycle = gangplankCycle(getLevel(levelId));
+    if (cycle !== null) {
+      const seen = await watchGangplank(
+        host,
+        (cycle.extendedSeconds + cycle.retractedSeconds + 12) * 1000,
+      );
+      test.info().annotations.push({ type: "gangplank", description: seen.join(" → ") });
+      expect(seen.length, `gangplank changes seen: ${seen.join(" → ")}`).toBeGreaterThanOrEqual(3);
+    }
     expect(unexpectedConsoleProblems(players), "console problems at medium").toEqual([]);
   });
+}
+
+/**
+ * The gangplank states the page reports, each change once ("extended", "retracted", ...), until
+ * three states (two changes, a whole cycle) were seen or `timeoutMs` ran out. Fails at once if the
+ * plank is not reported or the match leaves `playing`.
+ */
+async function watchGangplank(page: Page, timeoutMs: number): Promise<string[]> {
+  const seen: string[] = [];
+  const deadline = Date.now() + timeoutMs;
+  while (seen.length < 3 && Date.now() < deadline) {
+    const m = await debugMatch(page);
+    if (m === null || m.phase !== "playing") throw new Error("the match left playing");
+    const plank = m.env.gangplank;
+    if (plank === null) throw new Error("the gangplank is not reported");
+    if (seen[seen.length - 1] !== plank) seen.push(plank);
+    await new Promise((resolve) => setTimeout(resolve, 200));
+  }
+  return seen;
 }
 
 /** Two new accounts in their own contexts, each on the main menu with a clean console. */

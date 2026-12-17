@@ -56,11 +56,22 @@ export interface DebugMatch {
 export interface DebugResult {
   matchId: string;
   score: number;
+  players: { userId: string; slot: number; chefId: string }[];
+}
+
+export interface DebugRoomPlayer {
+  userId: string;
+  slot: number;
+  chefId: string;
+  ready: boolean;
+  connected: boolean;
 }
 
 export interface DebugRoom {
   code: string;
+  phase: string;
   levelId: string;
+  players: DebugRoomPlayer[];
 }
 
 export interface DebugStats {
@@ -83,6 +94,8 @@ export interface DebugGraphics {
   canvas: DebugCanvasGraphics | null;
   /** `blockout`: a placeholder model is in the scene right now. */
   scene: { blockout: boolean };
+  /** `warmedUp`: the match scene's shaders were precompiled; `programs`: compiled so far. */
+  render: { warmedUp: boolean; reducedMotion: boolean; programs: number };
 }
 
 interface KcDebugView {

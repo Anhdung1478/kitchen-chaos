@@ -51,7 +51,11 @@ export async function waitForPhase(
 export async function startMatch(
   host: Page,
   guests: readonly Page[],
-  opts: { levelId?: string } = {},
+  opts: {
+    levelId?: string;
+    /** Runs in the lobby once everyone is ready, just before the host presses Start. */
+    beforeStart?: () => Promise<void>;
+  } = {},
 ): Promise<string> {
   const code = await createRoom(host);
   if (opts.levelId !== undefined) {
@@ -67,6 +71,7 @@ export async function startMatch(
     await expect(host.getByTestId(`lobby-slot-${slot}`)).toHaveAttribute("data-ready", "true");
   }
   await expect(host.getByTestId("lobby-start")).toBeEnabled();
+  await opts.beforeStart?.();
   await host.getByTestId("lobby-start").click();
   for (const page of everyone) {
     await expect(page).toHaveURL(/\/game$/);
@@ -77,4 +82,26 @@ export async function startMatch(
 
 export function startTwoPlayerMatch(host: Page, guest: Page): Promise<string> {
   return startMatch(host, [guest]);
+}
+
+/** The chef ids the lobby's player slots show on this page, slot 0 first (filled slots only). */
+export async function lobbySlotChefs(page: Page, count: number): Promise<string[]> {
+  const chefs: string[] = [];
+  for (let slot = 0; slot < count; slot += 1) {
+    const chef = await page
+      .getByTestId(`lobby-slot-${slot}`)
+      .locator("[data-chef]")
+      .first()
+      .getAttribute("data-chef");
+    if (chef === null) throw new Error(`lobby slot ${slot} shows no chef`);
+    chefs.push(chef);
+  }
+  return chefs;
+}
+
+/** The chef ids of the room's players as this page's room state has them, slot 0 first. */
+export async function roomChefs(page: Page): Promise<string[]> {
+  const room = await debugRoom(page);
+  if (room === null) throw new Error("no room state");
+  return [...room.players].sort((a, b) => a.slot - b.slot).map((p) => p.chefId);
 }
