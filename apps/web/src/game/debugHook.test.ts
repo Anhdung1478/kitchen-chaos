@@ -1,11 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { InputMsg } from "../net/protocol";
 import { useMatchHud } from "../state/matchHud";
+import { useSettings } from "../state/settings";
 import { useRoom } from "../state/room";
 import { useSession } from "../state/session";
 import { useTargetStore } from "../state/target";
 import { audioEngine } from "./audioBridge";
 import { DEFAULT_BINDINGS } from "./bindings";
+import { setActiveGraphics } from "./graphicsInfo";
 import { installDebugHook, isDebugEnabled, type KcDebug } from "./debugHook";
 import { InputSampler } from "./inputSampler";
 import { useRuntimeHolder } from "./matchController";
@@ -222,5 +224,27 @@ describe("KcDebug getters", () => {
     });
     expect(d.saved()).toEqual({ matchId: TEST_MATCH_ID, personalBest: true });
     expect(d.result()).toBeNull();
+  });
+});
+
+describe("KcDebug graphics", () => {
+  afterEach(() => {
+    setActiveGraphics(null);
+  });
+
+  it("reports the quality setting, and the active canvas settings while a canvas is up", () => {
+    const d = hook();
+    expect(d.graphics()).toEqual({
+      quality: useSettings.getState().value.graphics.quality,
+      canvas: null,
+    });
+    setActiveGraphics({ quality: "low", antialias: false, shadows: false, maxPixelRatio: 1 });
+    expect(d.graphics().canvas).toEqual({
+      quality: "low",
+      antialias: false,
+      shadows: false,
+      maxPixelRatio: 1,
+    });
+    expect(Object.isFrozen(d.graphics().canvas)).toBe(true);
   });
 });

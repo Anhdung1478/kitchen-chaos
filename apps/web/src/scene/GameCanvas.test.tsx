@@ -1,8 +1,10 @@
 import { render } from "@testing-library/react";
-import type { RendererKit } from "@kc/game-renderer";
+import { QUALITY_PRESETS, type RendererKit } from "@kc/game-renderer";
 import { StrictMode } from "react";
 import { OrthographicCamera } from "three";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { activeGraphics } from "../game/graphicsInfo";
+import { useSettings } from "../state/settings";
 import { latestFrame } from "./frameBus";
 import { GameCanvas } from "./GameCanvas";
 import { KitContext, useRendererKit } from "./kit";
@@ -16,12 +18,20 @@ const fiber = vi.hoisted(() => ({
 }));
 
 vi.mock("@react-three/fiber", () => ({
-  Canvas: (p: { shadows?: unknown; frameloop?: string; orthographic?: boolean }) => (
+  Canvas: (p: {
+    shadows?: unknown;
+    frameloop?: string;
+    orthographic?: boolean;
+    dpr?: unknown;
+    gl?: { antialias?: boolean };
+  }) => (
     <div
       data-testid="r3f-canvas"
       data-shadows={String(p.shadows)}
       data-frameloop={p.frameloop}
       data-orthographic={String(p.orthographic)}
+      data-dpr={JSON.stringify(p.dpr)}
+      data-antialias={String(p.gl?.antialias)}
     />
   ),
   useFrame: (cb: unknown, priority?: number) => {
@@ -64,6 +74,54 @@ describe("GameCanvas", () => {
     expect(kits.made[0]?.disposed).toBe(false);
     unmount();
     expect(kits.made[0]?.disposed).toBe(true);
+  });
+});
+
+describe("GameCanvas quality", () => {
+  const setQuality = (quality: "low" | "medium" | "high") => {
+    const v = useSettings.getState().value;
+    useSettings.setState({ value: { ...v, graphics: { ...v.graphics, quality } } });
+  };
+  const original = useSettings.getState().value;
+  afterEach(() => {
+    useSettings.setState({ value: original });
+    fiber.frames.length = 0;
+    kits.made.length = 0;
+    rt?.dispose();
+    rt = null;
+  });
+
+  it("has no antialiasing, no shadow pass and a pixel ratio of 1 at low quality", () => {
+    setQuality("low");
+    rt = makeTestRuntime();
+    const { getByTestId, unmount } = render(<GameCanvas runtime={rt.runtime} />);
+    const canvas = getByTestId("r3f-canvas");
+    expect(canvas).toHaveAttribute("data-antialias", "false");
+    expect(canvas).toHaveAttribute("data-shadows", "false");
+    expect(canvas).toHaveAttribute("data-dpr", "[1,1]");
+    expect(activeGraphics()).toEqual({
+      quality: "low",
+      antialias: false,
+      shadows: false,
+      maxPixelRatio: 1,
+    });
+    unmount();
+    expect(activeGraphics()).toBeNull();
+  });
+
+  it("antialiases and casts percentage shadows at high quality", () => {
+    setQuality("high");
+    rt = makeTestRuntime();
+    const { getByTestId, unmount } = render(<GameCanvas runtime={rt.runtime} />);
+    const canvas = getByTestId("r3f-canvas");
+    expect(canvas).toHaveAttribute("data-antialias", "true");
+    expect(canvas).toHaveAttribute("data-shadows", "percentage");
+    expect(canvas).toHaveAttribute(
+      "data-dpr",
+      JSON.stringify([1, QUALITY_PRESETS.high.maxPixelRatio]),
+    );
+    expect(activeGraphics()?.quality).toBe("high");
+    unmount();
   });
 });
 

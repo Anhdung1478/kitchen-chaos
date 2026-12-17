@@ -1,4 +1,4 @@
-// Test-only: a real MatchRuntime on the starter kitchen with a scripted clock and no socket.
+// Test-only: a real MatchRuntime (starter kitchen by default), a scripted clock and no socket.
 import { DEFAULT_BINDINGS } from "../../game/bindings";
 import { InputSampler } from "../../game/inputSampler";
 import { MatchRuntime } from "../../game/runtime";
@@ -12,10 +12,13 @@ export interface TestRuntime {
 }
 
 export function makeTestRuntime(
-  opts: { playerCount?: 2 | 3 | 4; matchId?: string } = {},
+  opts: { playerCount?: 2 | 3 | 4; matchId?: string; levelId?: string } = {},
 ): TestRuntime {
   const now = { t: 1000 };
-  const start = makeMatchStart({ playerCount: opts.playerCount ?? 2 });
+  const start = makeMatchStart({
+    playerCount: opts.playerCount ?? 2,
+    ...(opts.levelId === undefined ? {} : { levelId: opts.levelId }),
+  });
   const sampler = new InputSampler({ target: window, doc: document, bindings: DEFAULT_BINDINGS });
   const runtime = new MatchRuntime({
     start: { ...start, matchId: opts.matchId ?? start.matchId },

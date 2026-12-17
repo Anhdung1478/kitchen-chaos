@@ -8,18 +8,26 @@ import {
   arrangeContents,
   liquidFor,
   setCookwareLiquid,
+  setModelMeta,
   setStackCounts,
   type ChefRig,
-  type CookwareId,
   type IngredientId,
   type IngredientState,
   type LevelView,
   type RendererKit,
 } from "@kc/game-renderer";
-import { Group, InstancedMesh, type Object3D } from "three";
+import {
+  BoxGeometry,
+  Group,
+  InstancedMesh,
+  Mesh,
+  MeshStandardMaterial,
+  type Object3D,
+} from "three";
 import type { ApplyResult, EntityView, ItemView } from "../game/entityView";
 import type { Pose2D } from "../game/interpolation";
 import type { RenderFrame } from "../game/runtime";
+import { isCookwareDef } from "../game/view/cookware";
 import { placeItem } from "../game/view/itemPlacement";
 import { modelKeyForItem, UNKNOWN_ITEM_KEY } from "../game/view/modelKeys";
 import { FLY_Y } from "./coords";
@@ -37,7 +45,9 @@ interface Entry {
   removed: boolean;
 }
 
-const COOKWARE: ReadonlySet<string> = new Set(["pot", "pan", "steamer"]);
+/** The stand-in for an item the view-model does not know: a small neutral box, kit-owned resources. */
+const UNKNOWN_BOX_SIZE = 0.24;
+const UNKNOWN_BOX_COLOUR = 0xb9b2a6;
 
 /** Frees what a model clone owns itself (instance buffers); shared geometry and materials stay. */
 function releaseModel(model: Object3D): void {
@@ -68,6 +78,7 @@ export class ItemLayer {
   private rigOf: (slot: number) => ChefRig | null = () => null;
   private nextToken = 0;
   private failureLogged = false;
+  private unknownLogged = false;
   private disposed = false;
 
   constructor(root: Object3D, kit: RendererKit, levelView: LevelView, menu: readonly RecipeDef[]) {
@@ -85,13 +96,20 @@ export class ItemLayer {
     this.rigOf = chefRig;
     const touched = new Set<number>();
     const containers = new Set<number>();
+    const orphans: number[] = [];
     for (const id of changes.itemsRemoved) {
       const entry = this.entries.get(id);
       if (entry === undefined) continue;
       const parentId = this.containerOf(entry);
       if (parentId !== null) containers.add(parentId);
+      for (const child of entry.holder.children) {
+        const childId: unknown = child.userData["itemId"];
+        if (typeof childId === "number") orphans.push(childId);
+      }
       this.remove(entry);
     }
+    // Contents that outlive their container are placed again now, not left in a detached holder.
+    for (const id of orphans) if (this.entries.has(id)) touched.add(id);
     for (const id of changes.itemsAdded) touched.add(id);
     for (const id of changes.itemsChanged) touched.add(id);
     for (const id of touched) {
@@ -190,9 +208,15 @@ export class ItemLayer {
   private load(entry: Entry, key: string): void {
     const token = ++this.nextToken;
     entry.loading = token;
+    if (key === UNKNOWN_ITEM_KEY) {
+      this.install(entry, this.unknownBox());
+      return;
+    }
     let made: Object3D | Promise<Object3D>;
     try {
-      made = this.kit.registry.create(this.kit.registry.resolve(key) ?? UNKNOWN_ITEM_KEY);
+      // The registry walks the fallbacks itself and gives any well-formed key without a model its
+      // visible blockout (with one development warning per key).
+      made = this.kit.registry.create(key);
     } catch (error) {
       this.logFailure(key, error);
       entry.loading = 0;
@@ -212,14 +236,43 @@ export class ItemLayer {
         this.refresh(entry);
       },
       (error: unknown) => {
+        if (this.disposed || entry.removed) return;
         if (entry.loading === token) entry.loading = 0;
         this.logFailure(key, error);
       },
     );
   }
 
+  private unknownBox(): Object3D {
+    if (!this.unknownLogged && import.meta.env.DEV) {
+      this.unknownLogged = true;
+      console.warn("[scene] an item with an unknown def is shown as a plain box");
+    }
+    const geometry = this.kit.geometries.get("web:unknown-item-box", () =>
+      new BoxGeometry(UNKNOWN_BOX_SIZE, UNKNOWN_BOX_SIZE, UNKNOWN_BOX_SIZE).translate(
+        0,
+        UNKNOWN_BOX_SIZE / 2,
+        0,
+      ),
+    );
+    const material = this.kit.materials.custom(
+      "web:unknown-item",
+      () => new MeshStandardMaterial({ color: UNKNOWN_BOX_COLOUR, roughness: 0.8 }),
+    );
+    const box = new Mesh(geometry, material);
+    box.castShadow = true;
+    setModelMeta(box, {
+      key: UNKNOWN_ITEM_KEY,
+      family: "item",
+      blockout: true,
+      anchors: {},
+      footprint: [UNKNOWN_BOX_SIZE / 2, UNKNOWN_BOX_SIZE / 2],
+    });
+    return box;
+  }
+
   private logFailure(key: string, error: unknown): void {
-    if (this.failureLogged) return;
+    if (this.failureLogged || this.disposed) return;
     this.failureLogged = true;
     console.error(`[scene] the model for ${key} failed to load`, error);
   }
@@ -254,7 +307,7 @@ export class ItemLayer {
     this.applyState(entry, item);
     const holder = entry.holder;
     const p = placeItem(item, this.view, this.dishIds);
-    if (p.parent === "item") return; // arranged with its container
+    if (p.parent === "item" && this.entries.has(p.containerId)) return; // arranged with it
     if (p.parent === "chef") {
       const rig = this.rigOf(p.slot);
       if (rig !== null) {
@@ -276,7 +329,7 @@ export class ItemLayer {
     } else if (p.parent === "world") {
       holder.position.set(p.x, p.y, p.z);
     } else {
-      holder.visible = false; // held by a slot without a chef
+      holder.visible = false; // held by a slot without a chef, or in a container that is gone
     }
   }
 
@@ -298,12 +351,12 @@ export class ItemLayer {
     }
     if (shown.length > 0) arrangeContents(container.holder, shown);
     const def = view.items.get(containerId)?.def;
-    if (container.model !== null && def !== undefined && COOKWARE.has(def)) {
+    if (container.model !== null && def !== undefined && isCookwareDef(def)) {
       const parts = contents.map((c) => ({
         ingredient: c.def as IngredientId,
         state: (c.state ?? "raw") as IngredientState,
       }));
-      setCookwareLiquid(container.model, liquidFor(def as CookwareId, parts));
+      setCookwareLiquid(container.model, liquidFor(def, parts));
     }
     // A carried container is seated again: its size changed with its contents.
     if (container.slot >= 0 && this.carried.get(container.slot) === containerId) {

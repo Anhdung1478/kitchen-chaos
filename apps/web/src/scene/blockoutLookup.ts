@@ -1,5 +1,5 @@
-// The SceneLookup of the blockout kitchen (LevelBlockout): a box proxy per station for the outline,
-// anchors at the counter top, and no item objects (the blockout draws no items).
+// A SceneLookup from the grid alone (no level view): a box proxy per station for the outline, anchors
+// at the counter top, and no item objects. The kitchen scene's level-view lookup takes over from it.
 import type { LevelRuntime } from "@kc/game-core";
 import { DIMENSIONS } from "@kc/game-renderer";
 import { BoxGeometry, Mesh, MeshBasicMaterial, type Vector3 } from "three";

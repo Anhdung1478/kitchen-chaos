@@ -17,6 +17,7 @@ import {
 import { Vector3, type Object3D } from "three";
 import type { EntityView } from "../game/entityView";
 import type { ChefFrame, RenderFrame } from "../game/runtime";
+import { isCookwareDef } from "../game/view/cookware";
 import { PLAYER_FLAG, type GameEvent, type MatchStartPlayer } from "../net/protocol";
 import { createChefObject, type RigChefObject } from "./chefObject";
 
@@ -24,7 +25,6 @@ import { createChefObject, type RigChefObject } from "./chefObject";
 export const COOK_ACTIVITY_SECONDS = 1.0;
 /** How far ahead of the chef's centre the board it chops on is looked for, in tiles. */
 const REACH = 0.8;
-const COOKWARE: ReadonlySet<string> = new Set(["pot", "pan", "steamer"]);
 const MAX_SLOTS = 4;
 
 export interface ChefsLayerOptions {
@@ -50,7 +50,7 @@ function placedIntoCookware(view: EntityView, itemId: number): boolean {
   const loc = view.items.get(itemId)?.loc;
   if (loc?.t !== "in") return false;
   const container = view.items.get(loc.item);
-  return container !== undefined && COOKWARE.has(container.def);
+  return container !== undefined && isCookwareDef(container.def);
 }
 
 export class ChefsLayer {

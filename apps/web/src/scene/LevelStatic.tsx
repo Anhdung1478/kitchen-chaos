@@ -7,6 +7,22 @@ import { useEffect, useState } from "react";
 import type { Object3D } from "three";
 import { levelLayoutFrom } from "./levelLayout";
 
+/** Merged static meshes and floors never move: their matrices are composed once, not every frame. */
+export function freezeStatic(view: LevelView): void {
+  const freeze = (o: Object3D): void => {
+    o.updateMatrix();
+    o.matrixAutoUpdate = false;
+  };
+  freeze(view.root);
+  for (const child of view.root.children) {
+    if (child.name === "floor-a" || child.name === "floor-b") freeze(child);
+    if (child.name === "static") {
+      freeze(child);
+      for (const mesh of child.children) freeze(mesh);
+    }
+  }
+}
+
 /** The level view once built (null before), with its root added to `parent`. */
 export function useLevelStatic(
   kit: RendererKit,
@@ -17,6 +33,7 @@ export function useLevelStatic(
   const [view, setView] = useState<LevelView | null>(null);
   useEffect(() => {
     const built = buildLevel(kit, levelLayoutFrom(level, levelId));
+    freezeStatic(built);
     parent.add(built.root);
     setView(built);
     return () => {

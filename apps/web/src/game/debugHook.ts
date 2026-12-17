@@ -2,12 +2,14 @@
 // only in test mode or with VITE_KC_DEBUG=1. Every getter returns a fresh deep-frozen copy, so
 // changing a result cannot change the game.
 import type { InteractRule, PrepKind, Target } from "@kc/game-core";
-import type { GameEvent, ItemLoc, MatchResult, RoomState } from "../net/protocol";
+import type { GameEvent, GraphicsQuality, ItemLoc, MatchResult, RoomState } from "../net/protocol";
 import { TICK_RATE } from "../net/protocol";
 import { useMatchHud } from "../state/matchHud";
 import { useRoom, type ConnectionStatus } from "../state/room";
+import { useSettings } from "../state/settings";
 import { useSession } from "../state/session";
 import { useTargetStore } from "../state/target";
+import { activeGraphics, type ActiveGraphics } from "./graphicsInfo";
 import { useRuntimeHolder } from "./matchController";
 import type { MatchRuntime, RuntimePhase, RuntimeStats } from "./runtime";
 
@@ -77,6 +79,8 @@ export interface KcDebug {
   saved(): { matchId: string; personalBest: boolean } | null;
   events(sinceIndex?: number): { index: number; event: GameEvent }[];
   stats(): RuntimeStats;
+  /** The quality setting, and what the live game canvas was made with (null without a canvas). */
+  graphics(): { quality: GraphicsQuality; canvas: ActiveGraphics | null };
 }
 
 declare global {
@@ -217,6 +221,11 @@ function createKcDebug(): KcDebug {
     },
     events: (sinceIndex) => snapshotOf([...(runtime()?.eventLog(sinceIndex) ?? [])]),
     stats: () => snapshotOf(runtime()?.stats() ?? NO_STATS),
+    graphics: () =>
+      snapshotOf({
+        quality: useSettings.getState().value.graphics.quality,
+        canvas: activeGraphics(),
+      }),
   };
 }
 

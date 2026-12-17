@@ -9,7 +9,7 @@ import {
   type LevelView,
   type RendererKit,
 } from "@kc/game-renderer";
-import { Group, InstancedMesh, type Object3D } from "three";
+import { Group, InstancedMesh, Mesh, type Object3D } from "three";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { EntityView } from "../game/entityView";
 import type { RenderFrame } from "../game/runtime";
@@ -51,6 +51,13 @@ function delta(items: ItemSnap[], removedItems?: number[]): void {
   tick += 1;
   const over = removedItems === undefined ? { items } : { items, removedItems };
   layer.sync(view, view.apply(makeDelta(tick, over)), rigOf);
+}
+function visibleMeshes(o: Object3D): number {
+  let n = 0;
+  o.traverseVisible((c) => {
+    if (c instanceof Mesh) n++;
+  });
+  return n;
 }
 const keyOf = (o: Object3D | null): string | undefined =>
   o === null ? undefined : getModelMeta(o)?.key;
@@ -207,15 +214,89 @@ describe("ItemLayer", () => {
     expect((stack as InstancedMesh).count).toBe(2);
   });
 
-  it("does not crash on an unknown def and uses the renderer's fallback", () => {
+  it("shows a well-formed key with no model as the renderer's visible blockout, warning once", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    keyframe([
+      makeItemSnap(1, onStation(COUNTER), { def: "rice", state: "chopped" }),
+      makeItemSnap(2, onStation(BOARD), { def: "rice", state: "chopped" }),
+    ]);
+    const holder = layer.objectFor(1) as Object3D;
+    expect(getModelMeta(holder)?.key).toBe("ingredient:rice:chopped");
+    expect(getModelMeta(holder)?.blockout).toBe(true);
+    expect(visibleMeshes(holder)).toBeGreaterThan(0);
+    expect(visibleMeshes(layer.objectFor(2) as Object3D)).toBeGreaterThan(0);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(String(warn.mock.calls[0]?.[0])).toContain("ingredient:rice:chopped");
+  });
+
+  it("shows an item the view-model does not know as a small visible box, warning once", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     keyframe([
       makeItemSnap(1, onStation(COUNTER), { def: "nonsense" }),
       makeItemSnap(2, onStation(BOARD), { def: "nonsense" }),
     ]);
-    expect(layer.objectFor(1)).not.toBeNull();
-    expect(getModelMeta(layer.objectFor(1) as Object3D)?.blockout).toBe(true);
-    expect(warn.mock.calls.length).toBeLessThanOrEqual(1);
+    const holder = layer.objectFor(1) as Object3D;
+    expect(getModelMeta(holder)?.key).toBe("item:unknown");
+    expect(getModelMeta(holder)?.blockout).toBe(true);
+    expect(visibleMeshes(holder)).toBe(1);
+    expect(visibleMeshes(layer.objectFor(2) as Object3D)).toBe(1);
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
+
+  it("re-places the surviving contents of a container removed in the same snapshot", () => {
+    keyframe([
+      makeItemSnap(1, onStation(COUNTER), { def: "plate" }),
+      makeItemSnap(2, inside(1, 0), { def: "carrot", state: "chopped" }),
+      makeItemSnap(3, inside(1, 1), { def: "onion", state: "chopped" }),
+    ]);
+    const plate = layer.objectFor(1);
+    // The plate goes; item 2 is listed on the board, item 3 is not listed at all (a broken
+    // snapshot until the resync): neither may stay inside the detached plate holder.
+    delta([makeItemSnap(2, onStation(BOARD), { def: "carrot", state: "chopped" })], [1]);
+    expect(layer.objectFor(1)).toBeNull();
+    expect(plate?.children.filter((c) => c.userData["itemId"] !== undefined)).toEqual([]);
+    expect(layer.objectFor(2)?.parent).toBe(root);
+    expect(layer.objectFor(2)?.visible).toBe(true);
+    expect(layer.objectFor(3)?.parent).toBe(root);
+    expect(layer.objectFor(3)?.visible).toBe(false);
+    delta([makeItemSnap(3, onStation(COUNTER), { def: "onion", state: "chopped" })]);
+    expect(layer.objectFor(3)?.visible).toBe(true);
+    expect(layer.objectFor(3)?.position.distanceTo(levelView.itemAnchor(COUNTER))).toBeLessThan(
+      1e-9,
+    );
+  });
+
+  it("ignores a model that resolves or fails after the layer is disposed, silently", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    let resolve: (o: Object3D) => void = () => undefined;
+    let reject: (e: Error) => void = () => undefined;
+    kit.registry.register(
+      "ingredient:egg:raw",
+      () =>
+        new Promise<Object3D>((r) => {
+          resolve = r;
+        }),
+      { replace: true, mode: "fresh" },
+    );
+    kit.registry.register(
+      "ingredient:onion:raw",
+      () =>
+        new Promise<Object3D>((_r, j) => {
+          reject = j;
+        }),
+      { replace: true, mode: "fresh" },
+    );
+    keyframe([
+      makeItemSnap(1, held(0), { def: "egg", state: "raw" }),
+      makeItemSnap(2, onStation(COUNTER), { def: "onion", state: "raw" }),
+    ]);
+    layer.dispose();
+    const late = new Group();
+    resolve(late);
+    reject(new Error("gone"));
+    for (let i = 0; i < 4; i++) await Promise.resolve();
+    expect(late.parent).toBeNull();
+    expect(error).not.toHaveBeenCalled();
   });
 
   it("removes every holder, lets go of the chefs and frees instance buffers on dispose", () => {
