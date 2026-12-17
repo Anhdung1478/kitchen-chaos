@@ -14,7 +14,7 @@ export function HistoryScreen() {
   const lang = useLanguage((s) => s.lang);
   const navigate = useNavigate();
   const { items, status, loadMore, retry } = useMatchHistory();
-  const empty = items.length === 0 && (status === "idle" || status === "done");
+  const empty = items.length === 0 && status === "done";
 
   return (
     <ScreenFrame
@@ -35,7 +35,7 @@ export function HistoryScreen() {
               {t("common.retry")}
             </Button>
           </div>
-        ) : items.length === 0 ? (
+        ) : items.length === 0 && status === "loading" ? (
           <p className={styles.empty} role="status" data-testid="history-loading">
             {t("common.loading")}
           </p>

@@ -138,6 +138,7 @@ describe("focus order follows the visual order", () => {
     // Back, the scrolling region, the name field, Save (aria-disabled, still a stop), the chef list, See all.
     expect(ids).toEqual([
       "nav-back",
+      "profile-scroll",
       "profile-display-name",
       "profile-display-name-save",
       "profile-chef-tomato",

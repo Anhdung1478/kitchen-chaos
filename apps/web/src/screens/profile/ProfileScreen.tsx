@@ -33,8 +33,8 @@ function useProfileData(): { load: Load; reload(): void } {
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let current = true;
-    void Promise.all([api.getProfile(), api.listMatches({ limit: RECENT_COUNT })]).then(
-      ([profile, matches]) => {
+    Promise.all([api.getProfile(), api.listMatches({ limit: RECENT_COUNT })])
+      .then(([profile, matches]) => {
         if (!current) return;
         if (!profile.ok || !matches.ok) setLoad({ status: "error" });
         else
@@ -44,8 +44,10 @@ function useProfileData(): { load: Load; reload(): void } {
             levelProgress: profile.data.levelProgress,
             recent: matches.data.matches,
           });
-      },
-    );
+      })
+      .catch(() => {
+        if (current) setLoad({ status: "error" });
+      });
     return () => {
       current = false;
     };
@@ -86,8 +88,10 @@ function IdentityCard({ initial }: { initial: ProfileDto }) {
   const [serverError, setServerError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [chef, setChef] = useState(initial.chefId);
+  /** The chef the server last confirmed, the one the latest click wants, and whether a save is running. */
   const confirmedChef = useRef(initial.chefId);
-  const chefRequest = useRef(0);
+  const wantedChef = useRef(initial.chefId);
+  const chefSaving = useRef(false);
 
   const code = checkDisplayName(name);
   const typedError = code === null ? null : fieldErrorMessage(t, code, "displayName");
@@ -97,11 +101,13 @@ function IdentityCard({ initial }: { initial: ProfileDto }) {
   const saveName = async () => {
     if (saving || code !== null || unchanged) return;
     setSaving(true);
-    const result = await api.patchProfile({ displayName: normalizeDisplayName(name) });
+    const sent = normalizeDisplayName(name);
+    const result = await api.patchProfile({ displayName: sent });
     setSaving(false);
     if (result.ok) {
       const saved = result.data.profile.displayName;
-      setName(saved);
+      // Keep what was typed while the save was running.
+      setName((typed) => (normalizeDisplayName(typed) === sent ? saved : typed));
       setSavedName(saved);
       setServerError(null);
       useSession.getState().patchUser({ displayName: saved });
@@ -116,20 +122,32 @@ function IdentityCard({ initial }: { initial: ProfileDto }) {
     }
   };
 
+  /**
+   * One chef save at a time: a click while one runs only records what is wanted, and the loop sends
+   * it when the running save settles. A failure goes back to what the server last confirmed (unless a
+   * newer click wants something else), so the picker, the session and the server end up agreeing.
+   */
   const pickChef = async (id: string) => {
-    if (id === chef) return;
-    const mine = ++chefRequest.current;
+    if (id === wantedChef.current) return;
+    wantedChef.current = id;
     setChef(id);
-    const result = await api.patchProfile({ chefId: id });
-    if (result.ok) {
-      confirmedChef.current = result.data.profile.chefId;
-      useSession.getState().patchUser({ chefId: result.data.profile.chefId });
-      if (mine === chefRequest.current) setChef(result.data.profile.chefId);
-      useToasts.getState().push("success", t("profile.updated"));
-      return;
+    if (chefSaving.current) return;
+    chefSaving.current = true;
+    while (wantedChef.current !== confirmedChef.current) {
+      const target = wantedChef.current;
+      const result = await api.patchProfile({ chefId: target });
+      if (result.ok) {
+        confirmedChef.current = result.data.profile.chefId;
+        useSession.getState().patchUser({ chefId: confirmedChef.current });
+        useToasts.getState().push("success", t("profile.updated"));
+        if (wantedChef.current === target) wantedChef.current = confirmedChef.current;
+      } else {
+        useToasts.getState().push("error", errorMessage(t, result.code));
+        if (wantedChef.current === target) wantedChef.current = confirmedChef.current;
+      }
     }
-    if (mine === chefRequest.current) setChef(confirmedChef.current);
-    useToasts.getState().push("error", errorMessage(t, result.code));
+    chefSaving.current = false;
+    setChef(wantedChef.current);
   };
 
   return (
@@ -234,7 +252,7 @@ function ProfileBody({ data }: { data: Loaded }) {
   const { profile, levelProgress, recent } = data;
   const byLevel = new Map(levelProgress.map((p) => [p.levelId, p]));
   return (
-    <div className={styles.scroll} tabIndex={0} role="region" aria-label={t("profile.title")}>
+    <div className={styles.scroll} tabIndex={0} data-testid="profile-scroll">
       <div className={styles.grid}>
         <IdentityCard initial={profile} />
         <div className={styles.stats}>

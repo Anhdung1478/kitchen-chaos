@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -108,7 +108,10 @@ beforeEach(() => {
   useToasts.setState({ items: [] });
   useSession.setState({ status: "authenticated", user: USER, notice: null });
 });
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+});
 
 describe("ProfileScreen", () => {
   it("asks for the profile and the five newest matches", async () => {
@@ -157,7 +160,6 @@ describe("ProfileScreen", () => {
     renderScreen();
     await screen.findByTestId("profile-level-starter-kitchen");
     expect(screen.queryByTestId("profile-level-test-kitchen")).toBeNull();
-    vi.unstubAllEnvs();
   });
 
   it("ignores stored progress for a level the game no longer has", async () => {
@@ -167,6 +169,99 @@ describe("ProfileScreen", () => {
     renderScreen();
     expect(await screen.findByTestId("profile-level-starter-kitchen")).toBeInTheDocument();
     expect(screen.queryByTestId("profile-level-gone-kitchen")).toBeNull();
+  });
+
+  describe("chef saves in flight", () => {
+    type Patch = (r: ApiResult<UpdateProfileResponse>) => void;
+    const withChef = (chefId: string): ApiResult<UpdateProfileResponse> => ({
+      ok: true,
+      data: { profile: { ...PROFILE, chefId } },
+    });
+    function deferred() {
+      mockApi();
+      const pending: { body: unknown; settle: Patch }[] = [];
+      vi.spyOn(api, "patchProfile").mockImplementation(
+        (body) =>
+          new Promise((settle) => {
+            pending.push({ body, settle });
+          }),
+      );
+      return pending;
+    }
+    const selected = () =>
+      ["tomato", "basil", "mango", "taro"].filter(
+        (c) => screen.getByTestId(`profile-chef-${c}`).getAttribute("aria-selected") === "true",
+      );
+
+    it("A then B, B fails first: everything ends on A", async () => {
+      const pending = deferred();
+      renderScreen();
+      await userEvent.click(await screen.findByTestId("profile-chef-mango"));
+      await userEvent.click(screen.getByTestId("profile-chef-taro"));
+      expect(pending).toHaveLength(1);
+      await act(async () => pending[0]?.settle(withChef("mango")));
+      await waitFor(() => expect(pending).toHaveLength(2));
+      expect(pending[1]?.body).toEqual({ chefId: "taro" });
+      await act(async () => pending[1]?.settle(fail(500, "internal")));
+      await waitFor(() => expect(selected()).toEqual(["mango"]));
+      expect(useSession.getState().user?.chefId).toBe("mango");
+    });
+
+    it("A then B, A resolves after B was clicked: ends on B everywhere", async () => {
+      const pending = deferred();
+      renderScreen();
+      await userEvent.click(await screen.findByTestId("profile-chef-mango"));
+      await userEvent.click(screen.getByTestId("profile-chef-taro"));
+      await act(async () => pending[0]?.settle(withChef("mango")));
+      await waitFor(() => expect(pending).toHaveLength(2));
+      await act(async () => pending[1]?.settle(withChef("taro")));
+      await waitFor(() => expect(useSession.getState().user?.chefId).toBe("taro"));
+      expect(selected()).toEqual(["taro"]);
+    });
+
+    it("A fails then B succeeds: ends on B", async () => {
+      const pending = deferred();
+      renderScreen();
+      await userEvent.click(await screen.findByTestId("profile-chef-mango"));
+      await userEvent.click(screen.getByTestId("profile-chef-taro"));
+      await act(async () => pending[0]?.settle(fail(500, "internal")));
+      await waitFor(() => expect(pending).toHaveLength(2));
+      await act(async () => pending[1]?.settle(withChef("taro")));
+      await waitFor(() => expect(selected()).toEqual(["taro"]));
+      expect(useSession.getState().user?.chefId).toBe("taro");
+    });
+
+    it("A fails and nothing else was clicked: back to the confirmed chef", async () => {
+      const pending = deferred();
+      renderScreen();
+      await userEvent.click(await screen.findByTestId("profile-chef-mango"));
+      await act(async () => pending[0]?.settle(fail(500, "internal")));
+      await waitFor(() => expect(selected()).toEqual(["tomato"]));
+      expect(useSession.getState().user?.chefId).toBe("tomato");
+    });
+  });
+
+  it("keeps what was typed while the name save was running", async () => {
+    mockApi();
+    let settle: (r: ApiResult<UpdateProfileResponse>) => void = () => undefined;
+    vi.spyOn(api, "patchProfile").mockImplementation(() => new Promise((r) => (settle = r)));
+    renderScreen();
+    const input = await screen.findByTestId("profile-display-name");
+    await userEvent.type(input, "ab");
+    await userEvent.click(screen.getByTestId("profile-display-name-save"));
+    await userEvent.type(input, "cd");
+    await act(async () =>
+      settle({ ok: true, data: { profile: { ...PROFILE, displayName: "Lanab" } } }),
+    );
+    expect(input).toHaveValue("Lanabcd");
+    expect(useSession.getState().user?.displayName).toBe("Lanab");
+  });
+
+  it("a rejecting client ends in the error state, not in loading", async () => {
+    mockApi();
+    vi.spyOn(api, "getProfile").mockRejectedValue(new Error("boom"));
+    renderScreen();
+    expect(await screen.findByTestId("profile-error")).toBeInTheDocument();
   });
 
   it("a level without progress says it was not played", async () => {

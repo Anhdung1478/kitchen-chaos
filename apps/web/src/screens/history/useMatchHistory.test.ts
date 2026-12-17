@@ -124,15 +124,56 @@ describe("useMatchHistory", () => {
     expect(listMatches).toHaveBeenLastCalledWith({ limit: 20 });
   });
 
-  it("ignores a response that arrives after unmount", async () => {
+  it("a response after unmount starts nothing and updates nothing", async () => {
     let resolve: (r: ApiResult<MatchHistoryResponse>) => void = () => undefined;
-    const listMatches = vi.fn<ApiClient["listMatches"]>(
-      () => new Promise<ApiResult<MatchHistoryResponse>>((r) => (resolve = r)),
-    );
+    const listMatches = vi
+      .fn<ApiClient["listMatches"]>()
+      .mockResolvedValueOnce(ok(page(0, 20, "c1")))
+      .mockImplementationOnce(() => new Promise((r) => (resolve = r)));
+    const errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
     const { result, unmount } = renderHook(() => useMatchHistory(20, { listMatches }));
+    await waitFor(() => expect(result.current.status).toBe("idle"));
+    act(() => result.current.loadMore());
     unmount();
-    resolve(ok(page(0, 1, null)));
-    await Promise.resolve();
-    expect(result.current.status).toBe("loading");
+    // Without the guard an invalid cursor would restart from the first page (a third request).
+    resolve(fail(400, "validation", { cursor: "invalid" }));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(listMatches).toHaveBeenCalledTimes(2);
+    expect(errors).not.toHaveBeenCalled();
+  });
+
+  it("an answer of a request that a newer one replaced is dropped", async () => {
+    const resolvers: ((r: ApiResult<MatchHistoryResponse>) => void)[] = [];
+    const listMatches = vi.fn<ApiClient["listMatches"]>(
+      () => new Promise<ApiResult<MatchHistoryResponse>>((r) => resolvers.push(r)),
+    );
+    const { result, rerender } = renderHook(({ size }) => useMatchHistory(size, { listMatches }), {
+      initialProps: { size: 20 },
+    });
+    rerender({ size: 10 });
+    await waitFor(() => expect(resolvers).toHaveLength(2));
+    resolvers[1]?.(ok(page(0, 2, null)));
+    await waitFor(() => expect(result.current.status).toBe("done"));
+    resolvers[0]?.(ok(page(50, 5, "late")));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(result.current.items).toHaveLength(2);
+    expect(result.current.status).toBe("done");
+  });
+
+  it("loadMore while a page is loading makes no second request and loses nothing", async () => {
+    let resolve: (r: ApiResult<MatchHistoryResponse>) => void = () => undefined;
+    const listMatches = vi
+      .fn<ApiClient["listMatches"]>()
+      .mockResolvedValueOnce(ok(page(0, 20, "c1")))
+      .mockImplementationOnce(() => new Promise((r) => (resolve = r)));
+    const { result } = renderHook(() => useMatchHistory(20, { listMatches }));
+    await waitFor(() => expect(result.current.status).toBe("idle"));
+    act(() => result.current.loadMore());
+    act(() => result.current.loadMore());
+    act(() => result.current.loadMore());
+    expect(listMatches).toHaveBeenCalledTimes(2);
+    resolve(ok(page(20, 5, null)));
+    await waitFor(() => expect(result.current.status).toBe("done"));
+    expect(result.current.items).toHaveLength(25);
   });
 });

@@ -72,6 +72,18 @@ describe("HistoryScreen", () => {
     expect(screen.queryByTestId("history-load-more")).toBeNull();
   });
 
+  it("an empty page with a cursor is not 'no matches': Load more stays reachable", async () => {
+    const listMatches = vi
+      .spyOn(api, "listMatches")
+      .mockResolvedValueOnce(ok([], "c1"))
+      .mockResolvedValueOnce(ok([entry(1)], null));
+    renderScreen();
+    await userEvent.click(await screen.findByTestId("history-load-more"));
+    expect(await screen.findByTestId("history-row-m-1")).toBeInTheDocument();
+    expect(screen.queryByTestId("history-empty")).toBeNull();
+    expect(listMatches).toHaveBeenLastCalledWith({ limit: 20, cursor: "c1" });
+  });
+
   it("shows a row per match with its score, stars and level", async () => {
     vi.spyOn(api, "listMatches").mockResolvedValue(
       ok([entry(1), entry(2, { levelId: "night-market", stars: 3 })]),
