@@ -321,7 +321,8 @@ function Labels({ runtime }: { runtime: MatchRuntime }) {
   // A spectator or a removed local player sees nothing.
   if (!slots.includes(runtime.mySlot)) return null;
 
-  // "(you)" / "(bạn)": what "{name} (you)" adds after the name; it never shrinks.
+  // Assumes the suffix follows the name ("{name} (you)" / "{name} (bạn)"), true for both shipped
+  // languages. "(you)" / "(bạn)" is what "{name} (you)" adds after the name; it never shrinks.
   const youSuffix = t("hud.nameTagYou", { name: "" }).trim();
   const names = new Map(runtime.start.players.map((p) => [p.slot, p.displayName]));
   return (
@@ -347,7 +348,10 @@ function Labels({ runtime }: { runtime: MatchRuntime }) {
                 {name}
               </span>
               {slot === runtime.mySlot ? (
-                <span className={styles.nametagSuffix}>{youSuffix}</span>
+                <>
+                  {" "}
+                  <span className={styles.nametagSuffix}>{youSuffix}</span>
+                </>
               ) : null}
             </Badge>
           </Anchored>

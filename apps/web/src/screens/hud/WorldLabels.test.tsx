@@ -132,7 +132,7 @@ describe("WorldLabels", () => {
   it("tags every present chef, me with (you)", () => {
     mount();
     render(<WorldLabels />);
-    expect(screen.getByTestId("nametag-0")).toHaveTextContent(/^Chef 1\s*\(you\)$/);
+    expect(screen.getByTestId("nametag-0")).toHaveTextContent(/^Chef 1 \(you\)$/);
     expect(screen.getByTestId("nametag-1")).toHaveTextContent(/^Chef 2$/);
   });
 

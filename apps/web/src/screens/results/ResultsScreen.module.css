@@ -22,13 +22,34 @@
   min-width: 0;
 }
 
-/* The scroll area always shows its scrollbar (a gutter and a thin track), so a clipped row is a visible cue. */
+/*
+ * The team table scrolls inside its card. While rows are hidden below, a fade over the bottom edge
+ * says so (data-more, set from the real sizes by scrollCue.ts); it is gone when all rows show.
+ */
+.playersWrap {
+  position: relative;
+  min-width: 0;
+}
+
+.playersWrap::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  height: 28px;
+  background: linear-gradient(transparent, var(--kc-cream-100));
+  pointer-events: none;
+  opacity: 0;
+}
+
+.playersWrap[data-more="true"]::after {
+  opacity: 1;
+}
+
 .playersScroll {
   min-width: 0;
   max-height: max(160px, 38dvh);
-  overflow-y: scroll;
-  scrollbar-color: var(--kc-ink-600) var(--kc-cream-200);
-  scrollbar-width: thin;
+  overflow-y: auto;
 }
 
 .playersScroll:focus-visible {

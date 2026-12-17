@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { playSound } from "../../game/audioBridge";
 import { errorMessage } from "../../i18n/labels";
 import { useT } from "../../i18n/useT";
@@ -10,6 +10,7 @@ import { useSession } from "../../state/session";
 import { useToasts } from "../../state/toasts";
 import { Badge, Button, ChefPortrait, Panel, ScreenFrame, StarRating } from "../../ui";
 import { MISSED_AFTER_MS, SAVING_SLOW_AFTER_MS, countUpValue, savingStatus } from "./countUp";
+import { useMoreBelow } from "./scrollCue";
 import { useRequest } from "../lobby/useRequest";
 import styles from "./ResultsScreen.module.css";
 
@@ -93,6 +94,8 @@ export function ResultsScreen() {
   const lobbyReq = useRequest();
   const leaveReq = useRequest();
   const hasResult = result !== null;
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const more = useMoreBelow(scrollRef, result?.players.length ?? 0);
 
   const missed = useElapsed(!hasResult, MISSED_AFTER_MS);
   const slow = useElapsed(hasResult, SAVING_SLOW_AFTER_MS);
@@ -229,46 +232,49 @@ export function ResultsScreen() {
           </p>
         </Panel>
         <Panel padding="sm" data-testid="results-players">
-          <div
-            className={styles.playersScroll}
-            role="region"
-            tabIndex={0}
-            aria-label={t("results.team")}
-          >
-            <table className={styles.players}>
-              <thead>
-                <tr>
-                  <th scope="col">{t("results.team")}</th>
-                  <th scope="col">{t("results.stat.delivered")}</th>
-                  <th scope="col">{t("results.stat.chopped")}</th>
-                  <th scope="col">{t("results.stat.cooked")}</th>
-                  <th scope="col">{t("results.stat.washed")}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {players.map((p) => {
-                  const rp = room?.players.find((x) => x.userId === p.userId);
-                  const chefKey = `chef.${p.chefId}`;
-                  const name = rp?.displayName ?? (t.has(chefKey) ? t(chefKey) : p.chefId);
-                  return (
-                    <tr key={p.userId} data-testid={`results-player-${p.slot}`}>
-                      <th scope="row">
-                        <span className={styles.who}>
-                          <ChefPortrait chefId={rp?.chefId ?? p.chefId} size={32} />
-                          <span className={styles.name} title={name}>
-                            {name}
+          <div className={styles.playersWrap} data-more={more ? "true" : "false"}>
+            <div
+              ref={scrollRef}
+              className={styles.playersScroll}
+              role="region"
+              tabIndex={0}
+              aria-label={t("results.team")}
+            >
+              <table className={styles.players}>
+                <thead>
+                  <tr>
+                    <th scope="col">{t("results.team")}</th>
+                    <th scope="col">{t("results.stat.delivered")}</th>
+                    <th scope="col">{t("results.stat.chopped")}</th>
+                    <th scope="col">{t("results.stat.cooked")}</th>
+                    <th scope="col">{t("results.stat.washed")}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {players.map((p) => {
+                    const rp = room?.players.find((x) => x.userId === p.userId);
+                    const chefKey = `chef.${p.chefId}`;
+                    const name = rp?.displayName ?? (t.has(chefKey) ? t(chefKey) : p.chefId);
+                    return (
+                      <tr key={p.userId} data-testid={`results-player-${p.slot}`}>
+                        <th scope="row">
+                          <span className={styles.who}>
+                            <ChefPortrait chefId={rp?.chefId ?? p.chefId} size={32} />
+                            <span className={styles.name} title={name}>
+                              {name}
+                            </span>
                           </span>
-                        </span>
-                      </th>
-                      <td>{p.stats.ordersDelivered}</td>
-                      <td>{p.stats.itemsChopped}</td>
-                      <td>{p.stats.itemsCooked}</td>
-                      <td>{p.stats.dishesWashed}</td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+                        </th>
+                        <td>{p.stats.ordersDelivered}</td>
+                        <td>{p.stats.itemsChopped}</td>
+                        <td>{p.stats.itemsCooked}</td>
+                        <td>{p.stats.dishesWashed}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
           </div>
         </Panel>
       </>

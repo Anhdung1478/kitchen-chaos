@@ -35,7 +35,7 @@ function findRecipe(id: string): ReturnType<typeof getRecipe> | null {
   }
 }
 
-/** Icon sizes in CSS pixels: they fit the card's 64 px and 28 px slots. */
+/** Icon sizes in CSS pixels: they fit the card's 56 px dish slot and its ingredient cells (24-28 px, ui/hudLayout.ts). */
 const DISH_ICON = 56;
 const COMPONENT_ICON = 26;
 

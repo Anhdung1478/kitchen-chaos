@@ -124,16 +124,20 @@ describe("componentRow", () => {
     }
   });
 
-  it("holds at every HUD size: the card is zoomed whole, so the scaled row fits the scaled card", () => {
-    for (const v of [
-      { width: 1280, height: 720 },
-      { width: 640, height: 360 },
-    ]) {
-      const { scale } = hudLayoutFor(v);
-      const { cell, gap } = componentRow(MOST);
-      const row = (MOST * cell + (MOST - 1) * gap + BADGE_OVERHANG) * scale;
-      expect(row).toBeLessThanOrEqual((HUD_CARD.width - 2 * (CARD_PADDING + CARD_BORDER)) * scale);
-    }
+  it("uses the same numbers as the stylesheet and the tokens, so drift fails here", () => {
+    const tokens = read("./tokens.css");
+    const px = (name: string) => Number(new RegExp(`${name}:\\s*(\\d+)px`).exec(tokens)?.[1]);
+    const outline = Number(/--kc-outline:\s*(\d+)px/.exec(tokens)?.[1]);
+    const css = read("./OrderCard.module.css");
+    expect(CARD_PADDING).toBe(px("--kc-space-2"));
+    expect(css).toMatch(/\.card\s*\{[^}]*padding:\s*var\(--kc-space-2\)/);
+    expect(CARD_BORDER).toBe(outline);
+    expect(css).toMatch(/\.card\s*\{[^}]*border:\s*var\(--kc-outline\)/);
+    const badges = /\.state,\s*\.method\s*\{[^}]*\}[\s\S]*?\.state\s*\{[^}]*right:\s*-(\d+)px/.exec(
+      css,
+    );
+    expect(BADGE_OVERHANG).toBe(Number(badges?.[1]));
+    expect(css).toMatch(/\.method\s*\{[^}]*right:\s*-6px/);
   });
 
   it("uses the roomy size while it fits and the card's CSS takes the sizes from the row", () => {
@@ -142,6 +146,5 @@ describe("componentRow", () => {
     const css = read("./OrderCard.module.css");
     expect(css).toContain("var(--cell");
     expect(css).toContain("var(--cell-gap");
-    expect(css).toMatch(/padding:\s*var\(--kc-space-2\)/);
   });
 });

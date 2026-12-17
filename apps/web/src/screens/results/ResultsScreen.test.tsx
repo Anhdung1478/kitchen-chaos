@@ -394,7 +394,7 @@ describe("ResultsScreen", () => {
     const region = screen.getByRole("region", { name: t("results.team") });
     expect(region.className).toContain("playersScroll");
     expect(region).toHaveAttribute("tabindex", "0");
-    expect(rule("playersScroll")).toMatch(/overflow-y:\s*scroll/);
+    expect(rule("playersScroll")).toMatch(/overflow-y:\s*auto/);
     expect(screen.getByTestId("results-play-again")).toBeInTheDocument();
   });
 
