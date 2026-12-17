@@ -47,6 +47,11 @@ body {
   outline: none;
 }
 
+/* A screen's h1 takes focus by script after navigation (ScreenTransition): it is not a control, so no ring. */
+h1[tabindex="-1"]:focus-visible {
+  box-shadow: none;
+}
+
 .kc-visually-hidden {
   position: absolute;
   width: 1px;
@@ -139,44 +144,4 @@ html[lang="en"] .kc-upper {
     transition-duration: 1ms !important;
     scroll-behavior: auto !important;
   }
-}
-
-.app {
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-}
-
-.app-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 12px 24px;
-}
-
-.app-header h1 {
-  margin: 0;
-  font-family: var(--kc-font-display);
-  color: var(--kc-tomato-600);
-}
-
-.status {
-  padding: 6px 14px;
-  border-radius: var(--kc-radius-lg);
-  background: var(--kc-cream-100);
-  color: var(--kc-ink-600);
-  font-weight: 600;
-}
-
-.status-online {
-  color: var(--kc-basil-800);
-}
-
-.status-offline {
-  color: var(--kc-chili-700);
-}
-
-.app-scene {
-  flex: 1;
-  min-height: 0;
 }

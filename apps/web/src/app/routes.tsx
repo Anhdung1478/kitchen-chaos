@@ -1,5 +1,5 @@
 import { lazy, Suspense } from "react";
-import { Navigate, Route, Routes } from "react-router";
+import { Navigate, Outlet, Route, Routes, useLocation } from "react-router";
 import { LoginScreen } from "../screens/auth/LoginScreen";
 import { RegisterScreen } from "../screens/auth/RegisterScreen";
 import { GameScreen } from "../screens/game/GameScreen";
@@ -10,6 +10,7 @@ import { ResultsScreen } from "../screens/results/ResultsScreen";
 import { SettingsScreen } from "../screens/settings/SettingsScreen";
 import { RequireAuth, RequireGuest } from "./guards";
 import { DEV_SOUND_PATH, devRoutesEnabled, PATHS } from "./paths";
+import { ScreenTransition } from "./ScreenTransition";
 
 /**
  * Dev-only (`devRoutesEnabled()`): a dynamic import, so no sound-board code ships in a production build.
@@ -23,33 +24,45 @@ const SoundBoardScreen =
       )
     : null;
 
+/** Every screen's route element: the fade-in, and focus on the new screen's h1 after navigation. */
+function TransitionLayout() {
+  const { pathname } = useLocation();
+  return (
+    <ScreenTransition routeKey={pathname}>
+      <Outlet />
+    </ScreenTransition>
+  );
+}
+
 /** Later tasks add their routes inside the `RequireAuth` group. */
 export function AppRoutes() {
   return (
     <Routes>
-      <Route element={<RequireGuest />}>
-        <Route path={PATHS.login} element={<LoginScreen />} />
-        <Route path={PATHS.register} element={<RegisterScreen />} />
+      <Route element={<TransitionLayout />}>
+        <Route element={<RequireGuest />}>
+          <Route path={PATHS.login} element={<LoginScreen />} />
+          <Route path={PATHS.register} element={<RegisterScreen />} />
+        </Route>
+        <Route element={<RequireAuth />}>
+          <Route path={PATHS.menu} element={<MainMenuScreen />} />
+          <Route path={PATHS.lobby} element={<LobbyScreen />} />
+          <Route path={PATHS.game} element={<GameScreen />} />
+          <Route path={PATHS.results} element={<ResultsScreen />} />
+          <Route path={PATHS.howToPlay} element={<HowToPlayScreen />} />
+          <Route path={PATHS.settings} element={<SettingsScreen />} />
+        </Route>
+        {SoundBoardScreen !== null && (
+          <Route
+            path={DEV_SOUND_PATH}
+            element={
+              <Suspense fallback={null}>
+                <SoundBoardScreen />
+              </Suspense>
+            }
+          />
+        )}
+        <Route path="*" element={<Navigate to={PATHS.menu} replace />} />
       </Route>
-      <Route element={<RequireAuth />}>
-        <Route path={PATHS.menu} element={<MainMenuScreen />} />
-        <Route path={PATHS.lobby} element={<LobbyScreen />} />
-        <Route path={PATHS.game} element={<GameScreen />} />
-        <Route path={PATHS.results} element={<ResultsScreen />} />
-        <Route path={PATHS.howToPlay} element={<HowToPlayScreen />} />
-        <Route path={PATHS.settings} element={<SettingsScreen />} />
-      </Route>
-      {SoundBoardScreen !== null && (
-        <Route
-          path={DEV_SOUND_PATH}
-          element={
-            <Suspense fallback={null}>
-              <SoundBoardScreen />
-            </Suspense>
-          }
-        />
-      )}
-      <Route path="*" element={<Navigate to={PATHS.menu} replace />} />
     </Routes>
   );
 }

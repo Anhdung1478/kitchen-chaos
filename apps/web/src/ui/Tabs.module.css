@@ -52,3 +52,10 @@
 .panel {
   min-width: 0;
 }
+
+/* The lift is motion: without it the active tab is still told apart by its fill, colour and edge. */
+@media (prefers-reduced-motion: reduce) {
+  .active {
+    transform: none;
+  }
+}
