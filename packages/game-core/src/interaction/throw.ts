@@ -26,8 +26,13 @@ import { addIngredientToCookware } from "./apply";
 
 type Flight = Extract<ItemLocation, { kind: "flying" }>;
 
-/** Tolerance of the catch cone test (`cos ≥ cos(limit) − 1e-9`), as in targeting. */
-const CONE_EPS = 1e-9;
+/**
+ * Margin of the catch's approaching test, in tiles: the item must be at least this far before the
+ * chef along its direction. It keeps the cone's apex (the item exactly at the chef's centre, where
+ * both half-plane tests are 0) from passing on a rounding error. Far above rounding noise (about
+ * 1e-15), far below any real distance.
+ */
+const APPROACH_EPS = 1e-9;
 const SLOTS: readonly Slot[] = [0, 1, 2, 3];
 
 /** Q for one input: starts a flight or emits interactRejected("not_throwable"). */
@@ -87,28 +92,85 @@ export function canReceiveThrown(
   );
 }
 
+/** a.x·b.y − a.y·b.x */
+function cross(ax: number, ay: number, bx: number, by: number): number {
+  return ax * by - ay * bx;
+}
+
 /**
- * The first present, connected chef in slot order, not the thrower, with empty hands, within
- * catchRadius, facing the item within targetHalfAngleDeg, and towards whom the item is still moving.
+ * The smallest t in [0, 1] at which the point from + t·v (this tick's step) can be caught by a chef
+ * at c facing f, or null. Every condition is solved exactly, never sampled:
+ * - radius: |w(t)| ≤ catchRadius, with w(t) = from + t·v − c, is a quadratic in t: one interval;
+ * - cone: the cone of half-angle targetHalfAngleDeg around f is the intersection of the two
+ *   half-planes bounded by its edges e± (f turned by ±targetHalfAngleDeg):
+ *   cross(e−, w) ≥ 0 and cross(w, e+) ≥ 0, each linear in t. This equals the angle
+ *   test only for a half-angle below 90° (the tuning value is 60°);
+ * - approaching: dir · w(t) ≤ −APPROACH_EPS, linear in t and decreasing (dir · v = d > 0), so it
+ *   holds somewhere on the set iff it holds at the set's smallest t.
  */
-function findCatcher(state: MatchState, flight: Flight): Slot | null {
-  const radius = tuning().catchRadius;
-  const cosLimit = cosOfDegrees(tuning().targetHalfAngleDeg);
+function earliestCatch(
+  from: { x: number; y: number },
+  v: { x: number; y: number },
+  dir: { x: number; y: number },
+  c: { x: number; y: number },
+  f: { x: number; y: number },
+  limit: { radius: number; cos: number; sin: number },
+): number | null {
+  const wx = from.x - c.x;
+  const wy = from.y - c.y;
+  const a = v.x * v.x + v.y * v.y; // > 0: a flight step is never 0
+  const b = wx * v.x + wy * v.y;
+  const disc = b * b - a * (wx * wx + wy * wy - limit.radius * limit.radius);
+  if (disc < 0) return null;
+  const root = Math.sqrt(disc);
+  let lo = Math.max(0, (-b - root) / a);
+  let hi = Math.min(1, (-b + root) / a);
+  const { cos, sin } = limit;
+  const ep = { x: f.x * cos - f.y * sin, y: f.x * sin + f.y * cos };
+  const em = { x: f.x * cos + f.y * sin, y: -f.x * sin + f.y * cos };
+  const halfPlanes: readonly (readonly [number, number])[] = [
+    [cross(em.x, em.y, wx, wy), cross(em.x, em.y, v.x, v.y)],
+    [cross(wx, wy, ep.x, ep.y), cross(v.x, v.y, ep.x, ep.y)],
+  ];
+  for (const [g0, g1] of halfPlanes) {
+    // g0 + t·g1 ≥ 0
+    if (g1 === 0) {
+      if (g0 < 0) return null;
+    } else if (g1 > 0) {
+      lo = Math.max(lo, -g0 / g1);
+    } else {
+      hi = Math.min(hi, -g0 / g1);
+    }
+  }
+  if (lo > hi) return null;
+  const approach = dir.x * (wx + lo * v.x) + dir.y * (wy + lo * v.y);
+  return approach <= -APPROACH_EPS ? lo : null;
+}
+
+/**
+ * The catcher for this tick's step from `prev` to `flight` (§5.7 step 1, playtest ruling): among the
+ * present, connected chefs, not the thrower, with empty hands, one for whom some point of the step
+ * is within catchRadius, inside the facing cone and still approaching. The chef reached at the
+ * smallest t catches; ties go to the lower slot.
+ */
+function findCatcher(state: MatchState, prev: Flight, flight: Flight): Slot | null {
+  const cos = cosOfDegrees(tuning().targetHalfAngleDeg);
+  const limit = { radius: tuning().catchRadius, cos, sin: Math.sqrt(1 - cos * cos) };
+  const v = { x: flight.x - prev.x, y: flight.y - prev.y };
+  const dir = { x: flight.dirX, y: flight.dirY };
+  let best: Slot | null = null;
+  let bestT = Infinity;
   for (const slot of SLOTS) {
     if (slot === flight.thrower) continue;
     const p = playerOf(state, slot);
     if (p === null || !p.present || !p.connected || p.heldItemId !== null) continue;
-    const dx = flight.x - p.body.x;
-    const dy = flight.y - p.body.y;
-    // The item must still be approaching the chef (ruling, fix round 1). This also skips d = 0.
-    if (flight.dirX * dx + flight.dirY * dy >= 0) continue;
-    const d = Math.sqrt(dx * dx + dy * dy);
-    if (d > radius) continue;
-    const f = facingVector(p.body.facing);
-    const cos = (f.x * dx + f.y * dy) / d;
-    if (cos >= cosLimit - CONE_EPS) return slot;
+    const t = earliestCatch(prev, v, dir, p.body, facingVector(p.body.facing), limit);
+    if (t !== null && t < bestT) {
+      best = slot;
+      bestT = t;
+    }
   }
-  return null;
+  return best;
 }
 
 /**
@@ -149,7 +211,7 @@ function stepFlight(state: MatchState, item: Item, prev: Flight, events: GameEve
   const ty = Math.floor(flight.y);
 
   // 1. Catch.
-  const catcher = findCatcher(state, flight);
+  const catcher = findCatcher(state, prev, flight);
   if (catcher !== null) {
     moveItem(state, item.id, { kind: "held", slot: catcher });
     item.lastHandler = catcher;

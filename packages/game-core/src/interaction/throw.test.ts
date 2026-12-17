@@ -437,13 +437,81 @@ describe("stepFlights: catching", () => {
     expect(getItem(state, id).loc).toEqual({ kind: "onFloor", tx: 6, ty: 2 });
   });
 
-  it("the first eligible chef in slot order catches", () => {
+  it("two chefs reached at the same point of the step: the lower slot catches", () => {
     const state = newMatch({ slots: [0, 1, 2] });
     placeChef(state, 2, 4.5, 2.4, 128);
     placeChef(state, 1, 4.5, 2.6, 128);
     const id = throwPork(state, 1.5, 2.5, 0);
     const { events } = flyOut(state, id);
     expect(events).toEqual([{ e: "catch", slot: 1, itemId: id }]);
+  });
+});
+
+// ---- catching along the segment covered in the tick ------------------------------------------
+
+describe("stepFlights: the catch is tested along the whole step", () => {
+  const STEP = 8 / 60;
+  /** 16 thrower x positions spread across one tick of travel from x = 1.5. */
+  const PHASES = Array.from({ length: 16 }, (_, k) => 1.5 + (k / 16) * STEP);
+
+  /** Throws from (x, 2.5) facing +x with slot 1 at (cx, cy) facing `facing`; the events of the whole flight. */
+  function flight(x: number, cx: number, cy: number, facing: number): GameEvent[] {
+    const state = setup();
+    placeChef(state, 1, cx, cy, facing);
+    const id = throwPork(state, x, 2.5, 0);
+    return flyOut(state, id).events;
+  }
+
+  it("the playtest case: 0.37 to the side, facing the thrower, catches at every tick phase", () => {
+    // Floating Restaurant: thrower (7.14, 3.13) facing right, catcher (9.87, 3.50) facing left. The
+    // end-of-tick window (within 0.5, inside the 60° cone, still approaching) is only 0.123 long.
+    for (const x of PHASES) {
+      expect(flight(x, 1.5 + 2.73, 2.5 + 0.37, 128), `thrower x ${x}`).toEqual([
+        { e: "catch", slot: 1, itemId: 5 },
+      ]);
+    }
+  });
+
+  it.each([0, 0.1, 0.2, 0.3, 0.4, 0.45, 0.49, 0.499])(
+    "lateral offset %s, facing the path, catches at every tick phase",
+    (offset) => {
+      for (const x of PHASES) {
+        // Facing 160 = up-left: every approaching point within the radius is inside the cone.
+        expect(flight(x, 4.5, 2.5 + offset, 160), `thrower x ${x}`).toEqual([
+          { e: "catch", slot: 1, itemId: 5 },
+        ]);
+      }
+    },
+  );
+
+  it("just outside catchRadius never catches", () => {
+    for (const x of PHASES) expect(flight(x, 4.5, 2.5 + 0.5001, 160)).toEqual([]);
+  });
+
+  it("a catcher facing away never catches", () => {
+    for (const x of PHASES) expect(flight(x, 4.5, 2.7, 0)).toEqual([]);
+  });
+
+  it("the item leaves the cone before it comes within catchRadius: never caught", () => {
+    // Facing 112 (157.5°, left and a little down) from 0.35 below the path: the item is inside the
+    // 60° cone only while at least 0.456 before the chef along x, but within 0.5 only from 0.357.
+    for (const x of PHASES) expect(flight(x, 4.5, 2.85, 112)).toEqual([]);
+  });
+
+  it("a catcher the item has already passed never catches, even facing it", () => {
+    for (const x of PHASES) expect(flight(x, x - 0.3, 2.6, 0)).toEqual([]);
+  });
+
+  it("two catchers in one step: the one the item reaches first catches, whatever the slots", () => {
+    // From x = 1.59 call 19 covers x 3.99 → 4.12: slot 2 at 4.5 is reached at x = 4.0, slot 1 at 4.6
+    // only at x = 4.1. At the end point both qualify, but slot 2 qualified earlier in the step.
+    const state = newMatch({ slots: [0, 1, 2] });
+    placeChef(state, 1, 4.6, 2.5, 128);
+    placeChef(state, 2, 4.5, 2.5, 128);
+    const id = throwPork(state, 1.59, 2.5, 0);
+    const { calls, events } = flyOut(state, id);
+    expect(calls).toBe(19);
+    expect(events).toEqual([{ e: "catch", slot: 2, itemId: id }]);
   });
 });
 
