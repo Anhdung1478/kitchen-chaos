@@ -1,151 +1,357 @@
 import type { LevelView } from "@kc/game-renderer";
 import { render } from "@testing-library/react";
-import { OrthographicCamera, Scene, WebGLRenderTarget } from "three";
+import {
+  BoxGeometry,
+  DirectionalLight,
+  Fog,
+  Mesh,
+  MeshDepthMaterial,
+  MeshStandardMaterial,
+  type Object3D,
+  OrthographicCamera,
+  Scene,
+  ShaderMaterial,
+  WebGLRenderTarget,
+} from "three";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { programCount, reportWarmup, warmupDone } from "../game/graphicsInfo";
-import { ShaderWarmup } from "./ShaderWarmup";
+import { MAX_HOLD_MS, programsReady, ShaderWarmup, WARMUP_RENDER_PRIORITY } from "./ShaderWarmup";
 
-const fiber = vi.hoisted(() => ({ state: null as unknown }));
+const fiber = vi.hoisted(() => ({
+  state: null as unknown,
+  frames: [] as { cb: () => void; priority: number | undefined }[],
+}));
 vi.mock("@react-three/fiber", () => ({
   useThree: (select: (s: unknown) => unknown) => select(fiber.state),
+  useFrame: (cb: () => void, priority?: number) => {
+    fiber.frames.push({ cb, priority });
+  },
 }));
+
+interface CompileCall {
+  root: Object3D;
+  target: unknown;
+  lights: Scene | undefined;
+  /** The materials of the meshes the call walks, taken during the call. */
+  materials: unknown[];
+}
 
 const view = {} as LevelView;
 const view2 = {} as LevelView;
-let resolve: () => void;
-let reject: () => void;
 let bound: unknown;
-let boundDuringCompile: unknown[];
-let compileAsync: ReturnType<typeof vi.fn>;
-let setRenderTarget: ReturnType<typeof vi.fn>;
+let calls: CompileCall[];
+let ready: boolean;
+let throwOnCompile: boolean;
+let gl: {
+  compile: ReturnType<typeof vi.fn>;
+  render: ReturnType<typeof vi.fn>;
+  setRenderTarget: ReturnType<typeof vi.fn>;
+  getRenderTarget: () => unknown;
+  info: { programs: object[] };
+};
 let scene: Scene;
 let camera: OrthographicCamera;
-
-function install(compile: () => Promise<void>) {
-  boundDuringCompile = [];
-  bound = null;
-  compileAsync = vi.fn(() => {
-    boundDuringCompile.push(bound);
-    return compile();
-  });
-  setRenderTarget = vi.fn((t: unknown) => {
-    bound = t;
-  });
-  fiber.state = {
-    gl: {
-      compileAsync,
-      setRenderTarget,
-      getRenderTarget: () => bound,
-      info: { programs: [{}, {}, {}] },
-    },
-    scene,
-    camera,
-  };
-}
+let caster: Mesh;
+let composer: { passes: object[] } | null;
+let mayHold: boolean;
+let onPresented: ReturnType<typeof vi.fn<(presented: boolean) => void>>;
 
 beforeEach(() => {
+  bound = null;
+  calls = [];
+  ready = false;
+  throwOnCompile = false;
+  composer = null;
+  mayHold = true;
+  onPresented = vi.fn<(presented: boolean) => void>();
+  fiber.frames = [];
   scene = new Scene();
+  scene.fog = new Fog(0xffffff);
+  scene.add(new DirectionalLight());
+  caster = new Mesh(new BoxGeometry(), new MeshStandardMaterial());
+  caster.castShadow = true;
+  scene.add(caster);
+  scene.add(new Mesh(new BoxGeometry(), new MeshStandardMaterial()));
   camera = new OrthographicCamera();
-  install(
-    () =>
-      new Promise<void>((r) => {
-        resolve = r;
-      }),
-  );
+  gl = {
+    compile: vi.fn((root: Object3D, _camera: unknown, lights?: Scene) => {
+      if (throwOnCompile) throw new Error("boom");
+      const materials: unknown[] = [];
+      root.traverse((o) => {
+        if ((o as Mesh).isMesh) materials.push((o as Mesh).material);
+      });
+      calls.push({ root, target: bound, lights, materials });
+    }),
+    render: vi.fn(),
+    setRenderTarget: vi.fn((t: unknown) => {
+      bound = t;
+    }),
+    getRenderTarget: () => bound,
+    info: { programs: [{ isReady: () => ready }, {}, { isReady: () => true }] },
+  };
+  fiber.state = { gl, scene, camera };
 });
 afterEach(() => reportWarmup(false));
 
-const mount = (props: { levelView?: LevelView | null; shadows?: boolean; post?: boolean } = {}) => (
-  <ShaderWarmup
-    levelView={props.levelView === undefined ? view : props.levelView}
-    shadows={props.shadows ?? true}
-    postprocessing={props.post ?? false}
-  />
-);
+/** Runs every frame callback once, as R3F does each frame. */
+function frame(times = 1): void {
+  for (let i = 0; i < times; i += 1) for (const f of [...fiber.frames]) f.cb();
+}
+
+const mount = (props: { levelView?: LevelView | null; shadows?: boolean; post?: boolean } = {}) => {
+  fiber.frames = [];
+  return (
+    <ShaderWarmup
+      levelView={props.levelView === undefined ? view : props.levelView}
+      shadows={props.shadows ?? false}
+      postprocessing={props.post ?? false}
+      composer={() => composer}
+      mayHold={() => mayHold}
+      onPresented={onPresented}
+    />
+  );
+};
+
+/** The compile calls for the scene itself (not the shadow pass or the composer). */
+const sceneCompiles = () => calls.filter((c) => c.root === scene);
 
 describe("ShaderWarmup", () => {
+  it("draws the canvas itself: its frame callback outranks R3F's own render", () => {
+    render(mount());
+    expect(fiber.frames.map((f) => f.priority)).toEqual([WARMUP_RENDER_PRIORITY]);
+    expect(WARMUP_RENDER_PRIORITY).toBeGreaterThan(0);
+  });
+
   it("does nothing until the level exists", () => {
     render(mount({ levelView: null }));
-    expect(compileAsync).not.toHaveBeenCalled();
+    frame(3);
+    expect(gl.compile).not.toHaveBeenCalled();
+    expect(gl.render).not.toHaveBeenCalled();
+    expect(onPresented).not.toHaveBeenCalled();
   });
 
-  it("precompiles the scene once the level exists, and not again on a re-render", async () => {
+  it("issues the scene's programs on the first frame with the level, and not again", () => {
     const { rerender } = render(mount());
-    expect(compileAsync).toHaveBeenCalledTimes(1);
-    expect(compileAsync).toHaveBeenCalledWith(scene, camera);
-    expect(warmupDone()).toBe(false);
+    expect(gl.compile).not.toHaveBeenCalled();
+    frame();
+    expect(sceneCompiles()).toHaveLength(1);
+    expect(gl.compile).toHaveBeenCalledWith(scene, camera);
     rerender(mount());
-    expect(compileAsync).toHaveBeenCalledTimes(1);
-    resolve();
-    await vi.waitFor(() => expect(warmupDone()).toBe(true));
+    frame(3);
+    expect(sceneCompiles()).toHaveLength(1);
   });
 
-  it("compiles with no render target bound when there is no composer", () => {
+  it("holds the scene back while a program is still compiling, then draws it once all are ready", () => {
+    render(mount());
+    frame(3);
+    expect(gl.render).not.toHaveBeenCalled();
+    expect(onPresented).not.toHaveBeenCalled();
+    ready = true;
+    frame();
+    expect(onPresented).toHaveBeenCalledWith(true);
+    expect(gl.render).toHaveBeenCalledWith(scene, camera);
+    frame();
+    expect(gl.render).toHaveBeenCalledTimes(2);
+  });
+
+  it("shows the scene anyway once play has started (or on a rejoin), compiled or not", () => {
+    render(mount());
+    frame();
+    expect(gl.render).not.toHaveBeenCalled();
+    mayHold = false;
+    frame();
+    expect(onPresented).toHaveBeenCalledWith(true);
+    expect(gl.render).toHaveBeenCalledTimes(1);
+  });
+
+  it("never holds the scene longer than MAX_HOLD_MS", () => {
+    const now = vi.spyOn(performance, "now").mockReturnValue(1000);
+    try {
+      render(mount());
+      frame();
+      now.mockReturnValue(1000 + MAX_HOLD_MS - 1);
+      frame();
+      expect(gl.render).not.toHaveBeenCalled();
+      now.mockReturnValue(1000 + MAX_HOLD_MS);
+      frame();
+      expect(gl.render).toHaveBeenCalledTimes(1);
+    } finally {
+      now.mockRestore();
+    }
+  });
+
+  it("compiles with no render target bound when there is no composer, and binds its target once at mount", () => {
     render(mount({ post: false }));
-    expect(boundDuringCompile).toEqual([null]);
-    expect(setRenderTarget).not.toHaveBeenCalled();
+    // Bound and released at mount: the first bind is the one that queries the driver.
+    expect(gl.setRenderTarget.mock.calls.map((c) => c[0] instanceof WebGLRenderTarget)).toEqual([
+      true,
+      false,
+    ]);
+    frame();
+    expect(sceneCompiles().map((c) => c.target)).toEqual([null]);
   });
 
-  it("binds a private render target during the compile call while the composer is on, then restores", () => {
+  it("binds its private target while compiling the scene for the composer, then restores", () => {
+    composer = { passes: [{}, {}] };
     render(mount({ post: true }));
-    expect(boundDuringCompile[0]).toBeInstanceOf(WebGLRenderTarget);
+    frame();
+    expect(sceneCompiles()[0]?.target).toBeInstanceOf(WebGLRenderTarget);
     expect(bound).toBeNull();
-    expect(setRenderTarget).toHaveBeenLastCalledWith(null);
   });
 
-  it("restores the render target when the compile call throws, and does not throw", () => {
-    install(() => {
-      throw new Error("boom");
-    });
-    expect(() => render(mount({ post: true }))).not.toThrow();
+  it("issues the composer's pass programs once it has its effect passes, and holds until then", () => {
+    ready = true;
+    const effect = new ShaderMaterial();
+    const toScreen = new ShaderMaterial();
+    render(mount({ post: true }));
+    frame(2);
+    expect(onPresented).not.toHaveBeenCalled();
+    composer = { passes: [{ screen: new Mesh(new BoxGeometry(), new ShaderMaterial()) }] };
+    frame();
+    expect(onPresented).not.toHaveBeenCalled();
+    composer = {
+      passes: [
+        { screen: new Mesh(new BoxGeometry(), effect) },
+        { screen: new Mesh(new BoxGeometry(), toScreen), renderToScreen: true },
+      ],
+    };
+    frame();
+    const passCalls = calls.filter((c) => c.root !== scene);
+    expect(passCalls.map((c) => [c.materials[0], c.target instanceof WebGLRenderTarget])).toEqual([
+      [effect, true],
+      [toScreen, true],
+      [toScreen, false],
+    ]);
+    expect(onPresented).toHaveBeenCalledWith(true);
+    // The composer draws at High: the warm-up never draws the scene itself then.
+    frame(3);
+    expect(gl.render).not.toHaveBeenCalled();
+  });
+
+  it("issues the shadow pass's depth programs for the casters only, without fog, at shadow qualities", () => {
+    render(mount({ shadows: true }));
+    frame();
+    const depth = calls.filter((c) => c.root !== scene);
+    // One call per side the shared depth material may take.
+    expect(depth).toHaveLength(3);
+    for (const c of depth) {
+      expect(c.target).toBeInstanceOf(WebGLRenderTarget);
+      expect(c.materials).toHaveLength(1);
+      expect(c.materials[0]).toBeInstanceOf(MeshDepthMaterial);
+      expect(c.lights?.fog ?? null).toBeNull();
+      const lights: Object3D[] = [];
+      c.lights?.traverseVisible((o) => lights.push(o));
+      expect(lights).toHaveLength(1);
+      expect(lights[0]).toBeInstanceOf(DirectionalLight);
+    }
+    expect(new Set(depth.map((c) => (c.materials[0] as MeshDepthMaterial).side)).size).toBe(3);
+    // The caster has its own material back.
+    expect(caster.material).toBeInstanceOf(MeshStandardMaterial);
     expect(bound).toBeNull();
-    expect(warmupDone()).toBe(false);
   });
 
-  it("precompiles again when the shadow pass or the composer is toggled", () => {
-    const { rerender } = render(mount());
-    rerender(mount({ shadows: false }));
-    expect(compileAsync).toHaveBeenCalledTimes(2);
-    rerender(mount({ shadows: false, post: true }));
-    expect(compileAsync).toHaveBeenCalledTimes(3);
+  it("issues no depth programs without the shadow pass", () => {
+    render(mount({ shadows: false }));
+    frame();
+    expect(calls.filter((c) => c.root !== scene)).toHaveLength(0);
   });
 
-  it("re-warms for a new level and resets the flag first", async () => {
+  it("restores the render target and still shows the scene when a compile throws", () => {
+    throwOnCompile = true;
+    composer = { passes: [{}, {}] };
+    render(mount({ post: true, shadows: true }));
+    expect(() => frame()).not.toThrow();
+    expect(bound).toBeNull();
+    ready = true;
+    frame();
+    expect(onPresented).toHaveBeenCalledWith(true);
+  });
+
+  it("issues again when the shadow pass or the composer is toggled, without hiding the scene", () => {
+    ready = true;
     const { rerender } = render(mount());
-    resolve();
-    await vi.waitFor(() => expect(warmupDone()).toBe(true));
+    frame();
+    rerender(mount({ shadows: true }));
+    frame();
+    expect(sceneCompiles()).toHaveLength(2);
+    rerender(mount({ shadows: true, post: true }));
+    frame();
+    expect(sceneCompiles()).toHaveLength(3);
+    expect(onPresented.mock.calls).toEqual([[true]]);
+  });
+
+  it("holds a new level back again and resets the warmed-up flag first", () => {
+    ready = true;
+    const { rerender } = render(mount());
+    frame(4);
+    expect(warmupDone()).toBe(true);
+    ready = false;
     rerender(mount({ levelView: view2 }));
     expect(warmupDone()).toBe(false);
-    expect(compileAsync).toHaveBeenCalledTimes(2);
+    frame();
+    expect(onPresented.mock.calls).toEqual([[true], [false]]);
+    expect(sceneCompiles()).toHaveLength(2);
+    const draws = gl.render.mock.calls.length;
+    frame();
+    expect(gl.render).toHaveBeenCalledTimes(draws);
   });
 
-  it("ignores a compile that finishes after the canvas unmounted", async () => {
-    const { unmount } = render(mount());
-    unmount();
-    resolve();
-    await Promise.resolve();
-    await Promise.resolve();
-    expect(warmupDone()).toBe(false);
-  });
-
-  it("stays not warmed when the compile rejects", async () => {
-    install(
-      () =>
-        new Promise<void>((_, r) => {
-          reject = () => r();
-        }),
-    );
+  it("reports warmed up only once the scene has been drawn for a few frames with every program ready", () => {
     render(mount());
-    reject();
-    await Promise.resolve();
-    await Promise.resolve();
+    frame(5);
     expect(warmupDone()).toBe(false);
+    ready = true;
+    frame(2);
+    expect(warmupDone()).toBe(false);
+    frame();
+    expect(warmupDone()).toBe(true);
   });
 
-  it("lets the debug hook count the renderer's programs while mounted", () => {
+  it("reports warmed up even when the scene was shown before its programs were ready, once they are", () => {
+    mayHold = false;
+    render(mount());
+    frame(5);
+    expect(gl.render).toHaveBeenCalled();
+    expect(warmupDone()).toBe(false);
+    ready = true;
+    frame();
+    expect(warmupDone()).toBe(true);
+  });
+
+  it("lets the debug hook count the renderer's programs while mounted, and resets on unmount", () => {
+    ready = true;
     const { unmount } = render(mount());
+    frame(4);
     expect(programCount()).toBe(3);
     unmount();
     expect(programCount()).toBe(0);
+    expect(warmupDone()).toBe(false);
+  });
+
+  it("frees its depth stand-ins and target only when the canvas goes", () => {
+    const { unmount } = render(mount({ shadows: true }));
+    frame();
+    const standIn = calls.find((c) => c.root !== scene)?.materials[0] as MeshDepthMaterial;
+    const target = calls.find((c) => c.root !== scene)?.target as WebGLRenderTarget;
+    const freed = vi.fn();
+    const targetFreed = vi.fn();
+    standIn.addEventListener("dispose", freed);
+    target.addEventListener("dispose", targetFreed);
+    frame(3);
+    expect(freed).not.toHaveBeenCalled();
+    expect(targetFreed).not.toHaveBeenCalled();
+    unmount();
+    expect(freed).toHaveBeenCalled();
+    expect(targetFreed).toHaveBeenCalled();
+  });
+});
+
+describe("programsReady", () => {
+  it("is true when every program that can say is ready, and false while one is not", () => {
+    expect(programsReady({ info: { programs: [{}, { isReady: () => true }] } } as never)).toBe(
+      true,
+    );
+    expect(programsReady({ info: { programs: [{ isReady: () => false }] } } as never)).toBe(false);
+    expect(programsReady({ info: { programs: null } } as never)).toBe(true);
   });
 });

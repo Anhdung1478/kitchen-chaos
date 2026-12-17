@@ -6,7 +6,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { activeGraphics } from "../game/graphicsInfo";
 import { useSettings } from "../state/settings";
 import { latestFrame } from "./frameBus";
-import { GameCanvas } from "./GameCanvas";
+import { useMatchHud } from "../state/matchHud";
+import { GameCanvas, sceneMayHold } from "./GameCanvas";
 import { KitContext, useRendererKit } from "./kit";
 import { RuntimeDriver } from "./RuntimeDriver";
 import { makeTestRuntime, type TestRuntime } from "./testing/testRuntime";
@@ -15,6 +16,8 @@ type FrameCallback = (state: { camera: OrthographicCamera }, dt: number) => void
 
 const fiber = vi.hoisted(() => ({
   frames: [] as { cb: unknown; priority: number | undefined }[],
+  onCreated: undefined as
+    ((s: { gl: { debug: { checkShaderErrors: boolean } } }) => void) | undefined,
 }));
 
 vi.mock("@react-three/fiber", () => ({
@@ -24,16 +27,20 @@ vi.mock("@react-three/fiber", () => ({
     orthographic?: boolean;
     dpr?: unknown;
     gl?: { antialias?: boolean };
-  }) => (
-    <div
-      data-testid="r3f-canvas"
-      data-shadows={String(p.shadows)}
-      data-frameloop={p.frameloop}
-      data-orthographic={String(p.orthographic)}
-      data-dpr={JSON.stringify(p.dpr)}
-      data-antialias={String(p.gl?.antialias)}
-    />
-  ),
+    onCreated?: (s: { gl: { debug: { checkShaderErrors: boolean } } }) => void;
+  }) => {
+    fiber.onCreated = p.onCreated;
+    return (
+      <div
+        data-testid="r3f-canvas"
+        data-shadows={String(p.shadows)}
+        data-frameloop={p.frameloop}
+        data-orthographic={String(p.orthographic)}
+        data-dpr={JSON.stringify(p.dpr)}
+        data-antialias={String(p.gl?.antialias)}
+      />
+    );
+  },
   useFrame: (cb: unknown, priority?: number) => {
     fiber.frames.push({ cb, priority });
   },
@@ -74,6 +81,31 @@ describe("GameCanvas", () => {
     expect(kits.made[0]?.disposed).toBe(false);
     unmount();
     expect(kits.made[0]?.disposed).toBe(true);
+  });
+
+  it("reads shader logs only in development builds (reading one waits for the GPU)", () => {
+    rt = makeTestRuntime();
+    render(<GameCanvas runtime={rt.runtime} />);
+    const gl = { debug: { checkShaderErrors: !import.meta.env.DEV } };
+    fiber.onCreated?.({ gl });
+    expect(gl.debug.checkShaderErrors).toBe(import.meta.env.DEV);
+  });
+
+  it("lets the warm-up hold the scene back before play only", () => {
+    const phases = [
+      ["none", true],
+      ["countdown", true],
+      ["playing", false],
+      ["ended", false],
+    ] as const;
+    try {
+      for (const [phase, holds] of phases) {
+        useMatchHud.setState({ phase } as Partial<ReturnType<typeof useMatchHud.getState>>);
+        expect(sceneMayHold()).toBe(holds);
+      }
+    } finally {
+      useMatchHud.setState({ phase: "none" } as Partial<ReturnType<typeof useMatchHud.getState>>);
+    }
   });
 });
 

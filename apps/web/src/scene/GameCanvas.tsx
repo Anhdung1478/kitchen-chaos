@@ -6,9 +6,12 @@ import {
   type RendererKit,
 } from "@kc/game-renderer";
 import { Canvas } from "@react-three/fiber";
-import { useEffect, useMemo, useState } from "react";
+import type { EffectComposer } from "postprocessing";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { WebGLRenderer } from "three";
 import { reportReducedMotion, setActiveGraphics } from "../game/graphicsInfo";
 import type { MatchRuntime } from "../game/runtime";
+import { useMatchHud } from "../state/matchHud";
 import { useSettings } from "../state/settings";
 import { KitContext } from "./kit";
 import { KitchenScene } from "./KitchenScene";
@@ -20,6 +23,20 @@ import { RuntimeDriver } from "./RuntimeDriver";
 import { ShaderWarmup } from "./ShaderWarmup";
 import { TargetLayer } from "./TargetLayer";
 
+/**
+ * Shader logs are read only in development: reading one waits for the GPU (a stall behind every
+ * compile in flight at match start), and the shipped shaders are checked in development and tests.
+ */
+function onCreated({ gl }: { gl: WebGLRenderer }): void {
+  gl.debug.checkShaderErrors = import.meta.env.DEV;
+}
+
+/** The scene may be held back (ShaderWarmup) only until play starts: before and during the countdown. */
+export function sceneMayHold(): boolean {
+  const phase = useMatchHud.getState().phase;
+  return phase === "none" || phase === "countdown";
+}
+
 const GL = {
   powerPreference: "high-performance",
   toneMapping: RENDER_SETTINGS.toneMapping,
@@ -30,11 +47,19 @@ const GL = {
 /**
  * The match's WebGL canvas: one renderer kit for its lifetime (disposed on unmount, so a new
  * runtime's canvas gets a fresh one), the per-frame driver, the camera fit and the scene layers.
+ * ShaderWarmup draws the scene (or holds it back while its programs compile); the composer takes
+ * over the drawing at High once the scene is shown.
  */
 export function GameCanvas({ runtime }: { runtime: MatchRuntime }) {
   const quality = useSettings((s) => s.value.graphics.quality);
   const [kit, setKit] = useState<RendererKit | null>(null);
   const [levelView, setLevelView] = useState<LevelView | null>(null);
+  // Whether ShaderWarmup shows the scene yet; the composer (High) starts drawing with it.
+  const [presented, setPresented] = useState(false);
+  const onPresented = useCallback((on: boolean) => setPresented(on), []);
+  // The composer (High), for the warm-up to compile its passes before it first draws.
+  const composerRef = useRef<EffectComposer | null>(null);
+  const composer = useCallback(() => composerRef.current, []);
   // A context attribute: fixed when the canvas is made (off at low quality), so a quality change
   // reaches it on the next match's canvas.
   const [antialias] = useState(() => useSettings.getState().value.graphics.quality !== "low");
@@ -79,6 +104,7 @@ export function GameCanvas({ runtime }: { runtime: MatchRuntime }) {
       dpr={[1, preset.maxPixelRatio]}
       gl={gl}
       frameloop="always"
+      onCreated={onCreated}
     >
       {kit !== null && !kit.disposed ? (
         <KitContext.Provider value={kit}>
@@ -90,9 +116,12 @@ export function GameCanvas({ runtime }: { runtime: MatchRuntime }) {
             levelView={levelView}
             shadows={preset.shadows}
             postprocessing={postFxActive(quality)}
+            composer={composer}
+            mayHold={sceneMayHold}
+            onPresented={onPresented}
           />
           <TargetLayer runtime={runtime} />
-          <PostFx />
+          <PostFx enabled={presented} composerRef={composerRef} />
         </KitContext.Provider>
       ) : null}
     </Canvas>

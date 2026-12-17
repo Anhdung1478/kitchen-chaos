@@ -1,7 +1,7 @@
 import { QUALITY_PRESETS, RENDER_SETTINGS } from "@kc/game-renderer";
 import { render } from "@testing-library/react";
 import { ToneMappingMode } from "postprocessing";
-import type { ReactNode } from "react";
+import { createRef, type ReactNode, type Ref } from "react";
 import { NeutralToneMapping } from "three";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { useSettings } from "../state/settings";
@@ -15,11 +15,20 @@ vi.mock("@react-three/postprocessing", () => ({
   EffectComposer: ({
     children,
     multisampling,
+    enabled,
+    ref,
   }: {
     children?: ReactNode;
     multisampling?: number;
+    enabled?: boolean;
+    ref?: Ref<HTMLDivElement>;
   }) => (
-    <div data-testid="composer" data-multisampling={multisampling}>
+    <div
+      data-testid="composer"
+      data-multisampling={multisampling}
+      data-enabled={String(enabled)}
+      ref={ref}
+    >
       {children}
     </div>
   ),
@@ -51,6 +60,18 @@ describe("PostFx", () => {
     const { container } = render(<PostFx />);
     expect(container).toBeEmptyDOMElement();
     expect(spies.n8ao).not.toHaveBeenCalled();
+  });
+
+  it("draws only while enabled (ShaderWarmup holds it back until the scene is ready), and hands out the composer", () => {
+    setQuality("high");
+    const ref = createRef<never>();
+    const { getByTestId, rerender } = render(<PostFx enabled={false} composerRef={ref} />);
+    expect(getByTestId("composer")).toHaveAttribute("data-enabled", "false");
+    expect(ref.current).toBe(getByTestId("composer"));
+    rerender(<PostFx enabled composerRef={ref} />);
+    expect(getByTestId("composer")).toHaveAttribute("data-enabled", "true");
+    rerender(<PostFx />);
+    expect(getByTestId("composer")).toHaveAttribute("data-enabled", "true");
   });
 
   it("renders one N8AO with the preset's values at high", () => {

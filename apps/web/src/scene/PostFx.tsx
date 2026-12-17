@@ -1,7 +1,7 @@
 import { QUALITY_PRESETS } from "@kc/game-renderer";
 import { EffectComposer, N8AO, ToneMapping } from "@react-three/postprocessing";
-import { ToneMappingMode } from "postprocessing";
-import type { JSX } from "react";
+import { ToneMappingMode, type EffectComposer as EffectComposerImpl } from "postprocessing";
+import type { JSX, Ref } from "react";
 import type { GraphicsQuality } from "../net/protocol";
 import { useSettings } from "../state/settings";
 
@@ -10,13 +10,23 @@ export function postFxActive(quality: GraphicsQuality): boolean {
   return QUALITY_PRESETS[quality].ao !== null;
 }
 
-/** Ambient occlusion, mounted at High quality only (the preset's `ao` is null below it). */
-export function PostFx(): JSX.Element | null {
+/**
+ * Ambient occlusion, mounted at High quality only (the preset's `ao` is null below it). The composer
+ * draws the frame only while `enabled`: off while ShaderWarmup holds the scene back.
+ */
+export function PostFx({
+  enabled = true,
+  composerRef,
+}: {
+  enabled?: boolean;
+  /** Given the composer while it exists. */
+  composerRef?: Ref<EffectComposerImpl>;
+}): JSX.Element | null {
   const quality = useSettings((s) => s.value.graphics.quality);
   const ao = QUALITY_PRESETS[quality].ao;
   if (ao === null) return null;
   return (
-    <EffectComposer multisampling={4}>
+    <EffectComposer multisampling={4} enabled={enabled} ref={composerRef}>
       <N8AO
         aoRadius={ao.aoRadius}
         distanceFalloff={ao.distanceFalloff}
