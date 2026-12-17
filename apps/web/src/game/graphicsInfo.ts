@@ -19,3 +19,21 @@ export function setActiveGraphics(next: ActiveGraphics | null): void {
 export function activeGraphics(): ActiveGraphics | null {
   return active;
 }
+
+const blockouts = new Map<string, number>();
+
+/**
+ * A scene layer reports how many placeholder (blockout) models it holds right now; a layer that goes
+ * away reports 0. For the debug hook's `scene.blockout`.
+ */
+export function reportBlockouts(source: string, count: number): void {
+  if (count > 0) blockouts.set(source, count);
+  else blockouts.delete(source);
+}
+
+/** Placeholder models currently in the scene, over all reporting layers. */
+export function blockoutCount(): number {
+  let total = 0;
+  for (const n of blockouts.values()) total += n;
+  return total;
+}

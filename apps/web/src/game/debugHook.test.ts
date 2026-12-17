@@ -7,7 +7,7 @@ import { useSession } from "../state/session";
 import { useTargetStore } from "../state/target";
 import { audioEngine } from "./audioBridge";
 import { DEFAULT_BINDINGS } from "./bindings";
-import { setActiveGraphics } from "./graphicsInfo";
+import { reportBlockouts, setActiveGraphics } from "./graphicsInfo";
 import { installDebugHook, isDebugEnabled, type KcDebug } from "./debugHook";
 import { InputSampler } from "./inputSampler";
 import { useRuntimeHolder } from "./matchController";
@@ -33,10 +33,18 @@ let runtime: MatchRuntime | null = null;
 let now = 5000;
 const sent: InputMsg[] = [];
 
-function startRuntime(): MatchRuntime {
+function startRuntime(
+  over: {
+    levelId?: string;
+    tick?: number;
+    env?: { id: string; phase: number; since: number }[];
+  } = {},
+): MatchRuntime {
   const players = [makePlayerSnap(0), makePlayerSnap(1)];
   const start = makeMatchStart({
-    keyframe: makeKeyframe(0, {
+    ...(over.levelId === undefined ? {} : { levelId: over.levelId }),
+    keyframe: makeKeyframe(over.tick ?? 0, {
+      ...(over.env === undefined ? {} : { env: over.env }),
       players,
       orders: [{ id: 7, recipeId: "fried-rice", timeLeft: 60, duration: 60 }],
       items: [makeItemSnap(3, { t: "held", slot: 1 }, { state: "chopped" })],
@@ -227,9 +235,43 @@ describe("KcDebug getters", () => {
   });
 });
 
+describe("KcDebug env", () => {
+  // floating-restaurant: extended 600 ticks from 181, retracted 480 from 781.
+  it("is null without a gangplank on the level", () => {
+    startRuntime();
+    expect(hook().match()!.env).toEqual({ gangplank: null });
+  });
+
+  it("reads the gangplank phase at the tick the scene draws", () => {
+    startRuntime({
+      levelId: "floating-restaurant",
+      tick: 600,
+      env: [{ id: "gangplank", phase: 0, since: 181 }],
+    });
+    expect(hook().match()!.env).toEqual({ gangplank: "extended" });
+    runtime!.dispose();
+    startRuntime({
+      levelId: "floating-restaurant",
+      tick: 800,
+      env: [{ id: "gangplank", phase: 1, since: 781 }],
+    });
+    expect(hook().match()!.env).toEqual({ gangplank: "retracted" });
+  });
+});
+
 describe("KcDebug graphics", () => {
   afterEach(() => {
     setActiveGraphics(null);
+    reportBlockouts("test", 0);
+  });
+
+  it("reports whether any placeholder model is in the scene", () => {
+    const d = hook();
+    expect(d.graphics().scene).toEqual({ blockout: false });
+    reportBlockouts("test", 2);
+    expect(d.graphics().scene).toEqual({ blockout: true });
+    reportBlockouts("test", 0);
+    expect(d.graphics().scene).toEqual({ blockout: false });
   });
 
   it("reports the quality setting, and the active canvas settings while a canvas is up", () => {
@@ -237,6 +279,7 @@ describe("KcDebug graphics", () => {
     expect(d.graphics()).toEqual({
       quality: useSettings.getState().value.graphics.quality,
       canvas: null,
+      scene: { blockout: false },
     });
     setActiveGraphics({ quality: "low", antialias: false, shadows: false, maxPixelRatio: 1 });
     expect(d.graphics().canvas).toEqual({

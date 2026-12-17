@@ -12,6 +12,7 @@ import {
 import { Group, InstancedMesh, Mesh, type Object3D } from "three";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { EntityView } from "../game/entityView";
+import { blockoutCount } from "../game/graphicsInfo";
 import type { RenderFrame } from "../game/runtime";
 import { makeDelta, makeItemSnap, makeKeyframe } from "../game/testing/snapshots";
 import type { ItemLoc, ItemSnap } from "../net/protocol";
@@ -227,6 +228,20 @@ describe("ItemLayer", () => {
     expect(visibleMeshes(layer.objectFor(2) as Object3D)).toBeGreaterThan(0);
     expect(warn).toHaveBeenCalledTimes(1);
     expect(String(warn.mock.calls[0]?.[0])).toContain("ingredient:rice:chopped");
+  });
+
+  it("reports its placeholder models to the debug hook and clears them on removal and dispose", () => {
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    expect(blockoutCount()).toBe(0);
+    keyframe([
+      makeItemSnap(1, onStation(COUNTER), { def: "nonsense" }),
+      makeItemSnap(2, onStation(BOARD), { def: "nonsense" }),
+    ]);
+    expect(blockoutCount()).toBe(2);
+    delta([], [1]);
+    expect(blockoutCount()).toBe(1);
+    layer.dispose();
+    expect(blockoutCount()).toBe(0);
   });
 
   it("shows an item the view-model does not know as a small visible box, warning once", () => {

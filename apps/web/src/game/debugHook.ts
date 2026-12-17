@@ -9,8 +9,9 @@ import { useRoom, type ConnectionStatus } from "../state/room";
 import { useSettings } from "../state/settings";
 import { useSession } from "../state/session";
 import { useTargetStore } from "../state/target";
-import { activeGraphics, type ActiveGraphics } from "./graphicsInfo";
+import { activeGraphics, blockoutCount, type ActiveGraphics } from "./graphicsInfo";
 import { useRuntimeHolder } from "./matchController";
+import { gangplankLook } from "../scene/gangplank";
 import type { MatchRuntime, RuntimePhase, RuntimeStats } from "./runtime";
 
 /** game-core's Target of the local chef (from the target store). */
@@ -66,6 +67,8 @@ export interface DebugMatch {
   }[];
   target: DebugTarget | null;
   prompt: DebugPrompt;
+  /** Environment mechanics; null when the level has none of that kind. */
+  env: { gangplank: "extended" | "retracted" | null };
 }
 
 export interface KcDebug {
@@ -80,7 +83,12 @@ export interface KcDebug {
   events(sinceIndex?: number): { index: number; event: GameEvent }[];
   stats(): RuntimeStats;
   /** The quality setting, and what the live game canvas was made with (null without a canvas). */
-  graphics(): { quality: GraphicsQuality; canvas: ActiveGraphics | null };
+  graphics(): {
+    quality: GraphicsQuality;
+    canvas: ActiveGraphics | null;
+    /** `blockout`: a placeholder model is in the scene right now. */
+    scene: { blockout: boolean };
+  };
 }
 
 declare global {
@@ -113,6 +121,21 @@ function snapshotOf<T>(value: T): T {
 
 function round1(n: number): number {
   return Math.round(n * 10) / 10;
+}
+
+const plankLooks = new WeakMap<MatchRuntime, ReturnType<typeof gangplankLook>>();
+
+/** The plank as the scene draws it: the latest EnvSnap at the tick the prediction is at. */
+function gangplankOf(rt: MatchRuntime): "extended" | "retracted" | null {
+  let look = plankLooks.get(rt);
+  if (look === undefined) {
+    look = gangplankLook(rt.level);
+    plankLooks.set(rt, look);
+  }
+  const env = rt.view.env.get("gangplank");
+  if (env === undefined) return null;
+  const v = look(env, Math.max(rt.view.tick, rt.predictor?.predictedTick() ?? 0));
+  return v === null ? null : v.extension === 1 ? "extended" : "retracted";
 }
 
 function describeMatch(rt: MatchRuntime): DebugMatch {
@@ -183,6 +206,7 @@ function describeMatch(rt: MatchRuntime): DebugMatch {
       e: prompt === null || prompt.interact.kind === "reject" ? null : prompt.interact.kind,
       space: prompt?.prep ?? null,
     },
+    env: { gangplank: gangplankOf(rt) },
   };
 }
 
@@ -225,6 +249,7 @@ function createKcDebug(): KcDebug {
       snapshotOf({
         quality: useSettings.getState().value.graphics.quality,
         canvas: activeGraphics(),
+        scene: { blockout: blockoutCount() > 0 },
       }),
   };
 }

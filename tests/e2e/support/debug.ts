@@ -49,6 +49,8 @@ export interface DebugMatch {
   me: { x: number; y: number; facing: number; seq: number };
   items: DebugItem[];
   stations: DebugStation[];
+  /** Environment mechanics; gangplank is null when the level has none. */
+  env: { gangplank: "extended" | "retracted" | null };
 }
 
 export interface DebugResult {
@@ -79,6 +81,8 @@ export interface DebugCanvasGraphics {
 export interface DebugGraphics {
   quality: string;
   canvas: DebugCanvasGraphics | null;
+  /** `blockout`: a placeholder model is in the scene right now. */
+  scene: { blockout: boolean };
 }
 
 interface KcDebugView {

@@ -1,9 +1,10 @@
 import { getLevel } from "@kc/game-content";
 import { loadLevel } from "@kc/game-core";
-import { buildLevel, createRendererKit } from "@kc/game-renderer";
+import { buildLevel, createRendererKit, setModelMeta } from "@kc/game-renderer";
+import { Object3D } from "three";
 import { describe, expect, it } from "vitest";
 import { levelLayoutFrom } from "./levelLayout";
-import { freezeStatic } from "./LevelStatic";
+import { countLevelBlockouts, freezeStatic } from "./LevelStatic";
 
 describe("freezeStatic", () => {
   it("stops matrix updates on the level root, the floors and the merged statics only", () => {
@@ -25,6 +26,29 @@ describe("freezeStatic", () => {
     // Station handles hold live stacks and heat; they keep updating.
     expect(view.root.getObjectByName("stations")?.matrixAutoUpdate).toBe(true);
     expect(view.station(1).matrixAutoUpdate).toBe(true);
+    view.dispose();
+    kit.dispose();
+  });
+});
+
+describe("countLevelBlockouts", () => {
+  it("counts the placeholder models in a built level (none for the starter kitchen)", () => {
+    const kit = createRendererKit();
+    const view = buildLevel(
+      kit,
+      levelLayoutFrom(loadLevel(getLevel("starter-kitchen"), 2), "starter-kitchen"),
+    );
+    expect(countLevelBlockouts(view)).toBe(0);
+    const stand = new Object3D();
+    setModelMeta(stand, {
+      key: "x:y",
+      family: "env",
+      blockout: true,
+      anchors: {},
+      footprint: [0.5, 0.5],
+    });
+    view.root.add(stand);
+    expect(countLevelBlockouts(view)).toBe(1);
     view.dispose();
     kit.dispose();
   });

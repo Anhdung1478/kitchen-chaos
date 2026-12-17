@@ -6,6 +6,7 @@
 import type { RecipeDef } from "@kc/game-content";
 import {
   arrangeContents,
+  getModelMeta,
   liquidFor,
   setCookwareLiquid,
   setModelMeta,
@@ -30,6 +31,7 @@ import type { RenderFrame } from "../game/runtime";
 import { isCookwareDef } from "../game/view/cookware";
 import { placeItem } from "../game/view/itemPlacement";
 import { modelKeyForItem, UNKNOWN_ITEM_KEY } from "../game/view/modelKeys";
+import { reportBlockouts } from "../game/graphicsInfo";
 import { FLY_Y } from "./coords";
 
 interface Entry {
@@ -48,6 +50,8 @@ interface Entry {
 /** The stand-in for an item the view-model does not know: a small neutral box, kit-owned resources. */
 const UNKNOWN_BOX_SIZE = 0.24;
 const UNKNOWN_BOX_COLOUR = 0xb9b2a6;
+
+let layerCount = 0;
 
 /** Frees what a model clone owns itself (instance buffers); shared geometry and materials stay. */
 function releaseModel(model: Object3D): void {
@@ -80,6 +84,7 @@ export class ItemLayer {
   private failureLogged = false;
   private unknownLogged = false;
   private disposed = false;
+  private readonly reportKey = `items:${++layerCount}`;
 
   constructor(root: Object3D, kit: RendererKit, levelView: LevelView, menu: readonly RecipeDef[]) {
     this.root = root;
@@ -142,6 +147,16 @@ export class ItemLayer {
     if (this.disposed) return;
     for (const entry of [...this.entries.values()]) this.remove(entry);
     this.disposed = true;
+    reportBlockouts(this.reportKey, 0);
+  }
+
+  /** Tells the debug hook how many placeholder models the layer holds. */
+  private reportBlockouts(): void {
+    let n = 0;
+    for (const e of this.entries.values()) {
+      if (e.model !== null && getModelMeta(e.model)?.blockout === true) n++;
+    }
+    reportBlockouts(this.reportKey, n);
   }
 
   private readonly moveFlying = (pose: Pose2D, id: number): void => {
@@ -181,6 +196,7 @@ export class ItemLayer {
     entry.holder.removeFromParent();
     this.entries.delete(entry.id);
     this.dishIds.delete(entry.id);
+    this.reportBlockouts();
   }
 
   /** Takes the holder out of the hands of the rig carrying it, if any. */
@@ -284,6 +300,7 @@ export class ItemLayer {
     entry.holder.add(model);
     // The holder stands for its model: anchors and content layer for arrangeContents.
     entry.holder.userData["kc"] = model.userData["kc"];
+    this.reportBlockouts();
     const item = this.view?.items.get(entry.id);
     if (item !== undefined) this.applyState(entry, item);
   }
