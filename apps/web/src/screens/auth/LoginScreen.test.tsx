@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -128,7 +128,9 @@ describe("LoginScreen", () => {
   it("shows the session notice as a toast once and clears it", async () => {
     useSession.setState({ notice: "expired" });
     renderLogin();
-    expect(await screen.findByText(t("auth.sessionExpired"))).toBeInTheDocument();
+    expect(
+      await within(await screen.findByTestId("toast")).findByText(t("auth.sessionExpired")),
+    ).toBeInTheDocument();
     expect(screen.getAllByTestId("toast")).toHaveLength(1);
     expect(useSession.getState().notice).toBeNull();
   });

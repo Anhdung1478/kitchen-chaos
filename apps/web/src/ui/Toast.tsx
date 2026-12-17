@@ -68,11 +68,7 @@ function Toast({ item, compact, hidden }: { item: ToastItem; compact: boolean; h
         update();
       }}
     >
-      <span
-        className={styles.text}
-        role={variant === "error" ? "alert" : "status"}
-        title={compact ? item.text : undefined}
-      >
+      <span className={styles.text} title={compact ? item.text : undefined}>
         {item.text}
       </span>
       <button
@@ -84,6 +80,33 @@ function Toast({ item, compact, hidden }: { item: ToastItem; compact: boolean; h
       >
         <Icon name="cross" size={18} />
       </button>
+    </div>
+  );
+}
+
+/**
+ * The one place toasts are announced: each toast's full text enters a visually hidden live region
+ * when it is pushed (polite for info, success and warning, assertive for errors) and leaves it when
+ * the toast does. The visible toast elements carry no live role, so showing, hiding or showing
+ * them again (a short window shows one at a time) announces nothing.
+ */
+function Announcer({ items }: { items: readonly ToastItem[] }) {
+  return (
+    <div className="kc-visually-hidden" data-testid="toast-announcer">
+      <div role="status" aria-live="polite" aria-atomic="false">
+        {items
+          .filter((i) => i.variant !== "error")
+          .map((i) => (
+            <p key={i.id}>{i.text}</p>
+          ))}
+      </div>
+      <div role="alert" aria-live="assertive" aria-atomic="false">
+        {items
+          .filter((i) => i.variant === "error")
+          .map((i) => (
+            <p key={i.id}>{i.text}</p>
+          ))}
+      </div>
     </div>
   );
 }
@@ -130,6 +153,7 @@ export function ToastHost() {
       // height is the shared one from hudLayout.
       style={inMatch ? { top: hudLayoutFor(viewport).band + TOAST_GAP } : undefined}
     >
+      <Announcer items={items} />
       {items.map((item) => (
         <Toast
           key={item.id}

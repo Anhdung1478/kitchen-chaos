@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { act, render, screen } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useLanguage } from "../../i18n/language";
@@ -275,7 +275,9 @@ describe("ResultsScreen", () => {
     await userEvent
       .setup({ advanceTimers: vi.advanceTimersByTime })
       .click(screen.getByTestId("results-play-again"));
-    expect(await screen.findByText(t("error.offline"))).toBeTruthy();
+    expect(
+      await within(await screen.findByTestId("toast")).findByText(t("error.offline")),
+    ).toBeTruthy();
   });
 
   it("ignores personal bests from a saved line of another match", () => {
@@ -357,7 +359,9 @@ describe("ResultsScreen", () => {
     );
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     await user.click(screen.getByTestId("results-back-to-lobby"));
-    expect(await screen.findByText(t("error.offline"))).toBeTruthy();
+    expect(
+      await within(await screen.findByTestId("toast")).findByText(t("error.offline")),
+    ).toBeTruthy();
     view.unmount();
     useToasts.setState({ items: [] });
     act(() => setRoom(OTHER));
@@ -369,7 +373,9 @@ describe("ResultsScreen", () => {
       </>,
     );
     await user.click(screen.getByTestId("results-leave"));
-    expect(await screen.findByText(t("error.timeout"))).toBeTruthy();
+    expect(
+      await within(await screen.findByTestId("toast")).findByText(t("error.timeout")),
+    ).toBeTruthy();
   });
 
   it("resyncs once on wrong_phase and clears the room on not_in_room", async () => {

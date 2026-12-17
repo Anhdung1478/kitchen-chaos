@@ -270,7 +270,9 @@ describe("leave, copy and announcements", () => {
     renderLobby(room(twoPlayers()));
     await userEvent.click(screen.getByTestId("lobby-copy"));
     expect(writeText).toHaveBeenCalledWith("ABC234");
-    expect(await screen.findByText(t("lobby.codeCopied"))).toBeInTheDocument();
+    expect(
+      await within(await screen.findByTestId("toast")).findByText(t("lobby.codeCopied")),
+    ).toBeInTheDocument();
     vi.unstubAllGlobals();
   });
 
@@ -278,7 +280,9 @@ describe("leave, copy and announcements", () => {
     renderLobby(room(twoPlayers()));
     vi.stubGlobal("navigator", { ...navigator, clipboard: undefined });
     await userEvent.click(screen.getByTestId("lobby-copy"));
-    expect(await screen.findByText(t("lobby.copyFailed"))).toBeInTheDocument();
+    expect(
+      await within(await screen.findByTestId("toast")).findByText(t("lobby.copyFailed")),
+    ).toBeInTheDocument();
     vi.unstubAllGlobals();
   });
 
@@ -288,7 +292,9 @@ describe("leave, copy and announcements", () => {
     renderLobby(room(twoPlayers()));
     await userEvent.click(screen.getByTestId("lobby-copy"));
     expect(writeText).toHaveBeenCalledWith("ABC234");
-    expect(await screen.findByText(t("lobby.copyFailed"))).toBeInTheDocument();
+    expect(
+      await within(await screen.findByTestId("toast")).findByText(t("lobby.copyFailed")),
+    ).toBeInTheDocument();
     expect(screen.queryByText(t("lobby.codeCopied"))).toBeNull();
     vi.unstubAllGlobals();
   });

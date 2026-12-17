@@ -13,15 +13,23 @@ beforeEach(() => {
 });
 afterEach(() => vi.useRealTimers());
 
+/** The toast elements' texts, hidden ones included; and only the ones that are shown. */
+const allTexts = () => screen.queryAllByTestId("toast").map((el) => el.textContent);
+const visibleTexts = () =>
+  screen
+    .queryAllByTestId("toast")
+    .filter((el) => !el.hidden)
+    .map((el) => el.textContent);
+const announced = () => (id: "status" | "alert") =>
+  within(screen.getByTestId("toast-announcer")).getByRole(id);
+
 describe("ToastHost", () => {
   it("shows at most 3 toasts, dropping the oldest", () => {
     render(<ToastHost />);
     act(() => {
       for (const n of [1, 2, 3, 4]) useToasts.getState().push("info", `Toast ${n}`);
     });
-    expect(screen.getAllByRole("status")).toHaveLength(3);
-    expect(screen.queryByText("Toast 1")).not.toBeInTheDocument();
-    expect(screen.getByText("Toast 4")).toBeInTheDocument();
+    expect(allTexts()).toEqual(["Toast 2", "Toast 3", "Toast 4"]);
   });
 
   it("dismisses info after 4 s and errors after 6 s", () => {
@@ -31,10 +39,9 @@ describe("ToastHost", () => {
       useToasts.getState().push("error", "Error one");
     });
     act(() => void vi.advanceTimersByTime(5000));
-    expect(screen.queryByText("Info one")).not.toBeInTheDocument();
-    expect(screen.getByRole("alert")).toHaveTextContent("Error one");
+    expect(allTexts()).toEqual(["Error one"]);
     act(() => void vi.advanceTimersByTime(1100));
-    expect(screen.queryByText("Error one")).not.toBeInTheDocument();
+    expect(allTexts()).toEqual([]);
   });
 
   it("sits below the HUD band during a match, clear of the order cards and the score cluster", () => {
@@ -60,8 +67,6 @@ describe("ToastHost", () => {
       Object.assign(window, size);
       useMatchHud.getState().reset();
     });
-    const visibleTexts = () => screen.queryAllByRole("status").map((el) => el.textContent);
-
     it("shows only the newest of a 3-toast stack, compact, so it stays above 40 % of the height", () => {
       render(<ToastHost />);
       act(() => {
@@ -69,7 +74,7 @@ describe("ToastHost", () => {
       });
       expect(visibleTexts()).toEqual(["Toast 3"]);
       expect(screen.getAllByTestId("toast").filter((el) => !el.hidden)).toHaveLength(1);
-      expect(screen.getByRole("status").closest("[data-testid=toast]")?.className).toContain(
+      expect(screen.getAllByTestId("toast").find((el) => !el.hidden)?.className).toContain(
         "compact",
       );
       const host = screen.getByTestId("toast-host").firstElementChild as HTMLElement;
@@ -85,9 +90,10 @@ describe("ToastHost", () => {
         "Không thể kết nối tới máy chủ, hãy kiểm tra mạng của bạn rồi thử lại sau một lát nhé";
       render(<ToastHost />);
       act(() => void useToasts.getState().push("info", long));
-      const text = screen.getByRole("status");
+      const text = screen.getByTestId("toast").querySelector("[title]");
       expect(text).toHaveTextContent(long);
       expect(text).toHaveAttribute("title", long);
+      expect(announced()("status")).toHaveTextContent(long);
     });
 
     it("shows the newest error while one is active, otherwise the newest toast", () => {
@@ -97,10 +103,9 @@ describe("ToastHost", () => {
         useToasts.getState().push("info", "Copied");
         useToasts.getState().push("warning", "Hot");
       });
-      expect(visibleTexts()).toEqual([]);
-      expect(screen.getByRole("alert")).toHaveTextContent("Connection lost");
+      expect(visibleTexts()).toEqual(["Connection lost"]);
       act(() => void useToasts.getState().push("error", "Second error"));
-      expect(screen.getByRole("alert")).toHaveTextContent("Second error");
+      expect(visibleTexts()).toEqual(["Second error"]);
       // the errors expire (6 s); the others (4 s) expired earlier, so nothing is left
       act(() => void vi.advanceTimersByTime(6100));
       expect(screen.queryAllByTestId("toast")).toHaveLength(0);
@@ -113,22 +118,68 @@ describe("ToastHost", () => {
       act(() => void useToasts.getState().push("info", "New"));
       expect(visibleTexts()).toEqual(["New"]);
       act(() => void vi.advanceTimersByTime(1100)); // Old's 4 s are up
-      expect(screen.queryByText("Old")).not.toBeInTheDocument();
+      expect(allTexts()).toEqual(["New"]);
       expect(visibleTexts()).toEqual(["New"]);
-      expect(screen.getByText("New")).toBeVisible();
     });
 
     it("keeps the element of a hidden toast when it comes back (no second announcement)", () => {
       render(<ToastHost />);
       act(() => void useToasts.getState().push("info", "First"));
       act(() => void useToasts.getState().push("info", "Second"));
-      const second = screen.getByText("Second");
+      const [first, second] = screen.getAllByTestId("toast") as [HTMLElement, HTMLElement];
+      expect(first.hidden).toBe(true);
       act(() => void useToasts.getState().dismiss(useToasts.getState().items[1]?.id ?? 0));
-      const first = screen.getByText("First");
-      expect(first).toBeVisible();
-      act(() => void useToasts.getState().push("info", "Third"));
-      expect(screen.getByText("First")).toBe(first);
+      expect(first.hidden).toBe(false);
       expect(second).not.toBeInTheDocument();
+      act(() => void useToasts.getState().push("info", "Third"));
+      expect(screen.getAllByTestId("toast")[0]).toBe(first);
+      expect(first.hidden).toBe(true);
+    });
+
+    it("announces a toast that is not the visible one at push, and showing it later adds nothing", () => {
+      render(<ToastHost />);
+      const region = () => announced()("status");
+      const alerts = () => announced()("alert");
+      act(() => void useToasts.getState().push("error", "Connection lost"));
+      expect(alerts()).toHaveTextContent("Connection lost");
+      act(() => void useToasts.getState().push("info", "Copied"));
+      // Copied is hidden (the error is the visible one) but is announced now, once
+      expect(visibleTexts()).toEqual(["Connection lost"]);
+      expect(region()).toHaveTextContent("Copied");
+      act(() => void useToasts.getState().push("error", "Second error"));
+      expect(alerts().querySelectorAll("p")).toHaveLength(2);
+      const mutations: MutationRecord[] = [];
+      const watch = new MutationObserver((records) => mutations.push(...records));
+      watch.observe(screen.getByTestId("toast-announcer"), {
+        subtree: true,
+        childList: true,
+        characterData: true,
+      });
+      // both errors go; the info toast is shown for the first time
+      act(() => {
+        for (const item of useToasts.getState().items) {
+          if (item.variant === "error") useToasts.getState().dismiss(item.id);
+        }
+      });
+      expect(visibleTexts()).toEqual(["Copied"]);
+      watch.takeRecords().forEach((r) => mutations.push(r));
+      // nothing was added to either live region (only the dismissed errors' lines were removed)
+      expect(mutations.every((m) => m.addedNodes.length === 0)).toBe(true);
+      watch.disconnect();
+    });
+
+    it("keeps the live roles off the toast elements, in every stack, and uses the visually hidden class", () => {
+      render(<ToastHost />);
+      act(() => {
+        useToasts.getState().push("error", "E");
+        useToasts.getState().push("info", "I");
+      });
+      for (const el of screen.getAllByTestId("toast")) {
+        expect(el.querySelector("[role], [aria-live]")).toBeNull();
+      }
+      expect(screen.getByTestId("toast-announcer")).toHaveClass("kc-visually-hidden");
+      expect(announced()("status")).toHaveAttribute("aria-live", "polite");
+      expect(announced()("alert")).toHaveAttribute("aria-live", "assertive");
     });
 
     it("is not compact outside a match (the menu screens keep all three, full size)", () => {
@@ -148,12 +199,13 @@ describe("ToastHost", () => {
     expect(screen.queryAllByTestId("toast")).toHaveLength(0);
     act(() => void useToasts.getState().push("success", "Saved"));
     expect(screen.getByTestId("toast")).toHaveAttribute("data-variant", "success");
-    expect(screen.getByRole("status")).toHaveTextContent("Saved");
-    expect(screen.getByRole("status")).not.toContainElement(
+    expect(announced()("status")).toHaveTextContent("Saved");
+    expect(announced()("status")).not.toContainElement(
       screen.getByRole("button", { name: "Close" }),
     );
     await userEvent.click(screen.getByRole("button", { name: "Close" }));
-    expect(screen.queryByText("Saved")).not.toBeInTheDocument();
+    expect(allTexts()).toEqual([]);
+    expect(announced()("status").querySelectorAll("p")).toHaveLength(0);
   });
 
   it("clears timers on unmount", () => {
@@ -170,21 +222,21 @@ describe("ToastHost", () => {
     act(() => void vi.advanceTimersByTime(3000));
     fireEvent.mouseEnter(toast);
     act(() => void vi.advanceTimersByTime(10000));
-    expect(screen.getByText("Hold")).toBeInTheDocument();
+    expect(allTexts()).toEqual(["Hold"]);
     fireEvent.mouseLeave(toast);
     act(() => void vi.advanceTimersByTime(900));
-    expect(screen.getByText("Hold")).toBeInTheDocument();
+    expect(allTexts()).toEqual(["Hold"]);
     act(() => void vi.advanceTimersByTime(200));
-    expect(screen.queryByText("Hold")).not.toBeInTheDocument();
+    expect(allTexts()).toEqual([]);
 
     act(() => void useToasts.getState().push("info", "Focus"));
     const button = screen.getByRole("button", { name: "Close" });
     fireEvent.focus(button);
     act(() => void vi.advanceTimersByTime(10000));
-    expect(screen.getByText("Focus")).toBeInTheDocument();
+    expect(allTexts()).toEqual(["Focus"]);
     fireEvent.blur(button);
     act(() => void vi.advanceTimersByTime(4100));
-    expect(screen.queryByText("Focus")).not.toBeInTheDocument();
+    expect(allTexts()).toEqual([]);
   });
 
   it("clears the timer on manual dismiss and for a toast dropped from the queue", () => {
@@ -215,6 +267,6 @@ describe("ToastHost", () => {
     expect(alert.closest("[inert]")).toBeNull();
     const toast = screen.getByTestId("toast");
     await userEvent.click(within(toast).getByRole("button", { name: "Close" }));
-    expect(screen.queryByText("Boom")).not.toBeInTheDocument();
+    expect(allTexts()).toEqual([]);
   });
 });

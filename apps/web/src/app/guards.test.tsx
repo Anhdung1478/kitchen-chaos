@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -196,7 +196,9 @@ describe("guards with the real routes", () => {
     });
     expect(screen.getByTestId("where")).toHaveTextContent("/login?next=%2Fprofile");
     expect(screen.queryByTestId("profile-stub")).not.toBeInTheDocument();
-    expect(await screen.findByText(t("auth.sessionExpired"))).toBeInTheDocument();
+    expect(
+      await within(await screen.findByTestId("toast")).findByText(t("auth.sessionExpired")),
+    ).toBeInTheDocument();
     expect(screen.getAllByTestId("toast")).toHaveLength(1);
     expect(useSession.getState().status).toBe("anonymous");
   });
@@ -213,7 +215,9 @@ describe("guards with the real routes", () => {
     });
     expect(screen.getByTestId("where")).toHaveTextContent(/^\/login$/);
     expect(screen.queryByTestId("menu-greeting")).not.toBeInTheDocument();
-    expect(await screen.findByText(t("auth.sessionExpired"))).toBeInTheDocument();
+    expect(
+      await within(await screen.findByTestId("toast")).findByText(t("auth.sessionExpired")),
+    ).toBeInTheDocument();
   });
 
   it("renders nothing protected while checking", () => {

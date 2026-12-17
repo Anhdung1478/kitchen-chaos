@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -66,7 +66,9 @@ describe("MainMenuScreen", () => {
     renderMenu();
     await userEvent.click(screen.getByTestId("menu-logout"));
     expect(await screen.findByTestId("login-submit")).toBeInTheDocument();
-    expect(await screen.findByText(t("auth.loggedOut"))).toBeInTheDocument();
+    expect(
+      await within(await screen.findByTestId("toast")).findByText(t("auth.loggedOut")),
+    ).toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledWith(
       "/api/auth/logout",
       expect.objectContaining({ method: "POST" }),
