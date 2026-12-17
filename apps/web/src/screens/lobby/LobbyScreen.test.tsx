@@ -557,6 +557,39 @@ describe("the lobby in a window 800 px tall or less", () => {
     expect(css).not.toMatch(/text-overflow:\s*(clip|unset|initial)/);
   });
 
+  it("never lets the difficulty panel scroll inside itself, so no dish is hidden (any window)", () => {
+    const css = read("./DifficultyPanel.module.css");
+    const panel = /\.panel\s*\{([^}]*)\}/.exec(css)?.[1] ?? "";
+    expect(panel).not.toMatch(/max-height|overflow/);
+    // wide window: two columns, what the kitchen asks | the targets and the menu
+    expect(css).toMatch(
+      /@media\s*\(min-width:\s*1101px\)\s*\{\s*\.panel\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)\s*minmax\(0,\s*1fr\)/,
+    );
+  });
+
+  it("gives the kitchen column the wider share in a wide window", () => {
+    const css = read("./LobbyScreen.module.css");
+    expect(css).toMatch(
+      /@media\s*\(min-width:\s*1101px\)\s*\{\s*\.columns\s*\{[^}]*minmax\(0,\s*4fr\)\s*minmax\(0,\s*8fr\)/,
+    );
+  });
+
+  it("keeps a long chef name inside its slot, where it gets its ellipsis", () => {
+    const body = /\.body\s*\{([^}]*)\}/.exec(read("../../ui/PlayerSlot.module.css"))?.[1] ?? "";
+    expect(body).toMatch(/max-width:\s*100%/);
+  });
+
+  it("keeps clear of the panel ribbons that hang over the slots", () => {
+    const css = shortWindow(read("./LobbyScreen.module.css"));
+    expect(css).toMatch(/\.columns\s*\{[^}]*margin-top:\s*var\(--kc-space-3\)/);
+  });
+
+  it("puts the start hint in the button row, so it takes no row of its own", () => {
+    renderLobby(room([player(0, ME, { ready: true }), player(1, OTHER)]));
+    const hint = screen.getByTestId("lobby-start-hint");
+    expect(hint.parentElement).toBe(screen.getByTestId("lobby-start").parentElement);
+  });
+
   it("still has every part of the lobby the tests and the end-to-end suite rely on", () => {
     renderLobby(room(twoPlayers()));
     for (const id of [

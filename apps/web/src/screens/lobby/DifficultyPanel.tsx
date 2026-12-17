@@ -6,7 +6,7 @@ import { Badge, StarRating } from "../../ui";
 import { ModelIcon } from "../../ui/ModelIcon";
 import styles from "./DifficultyPanel.module.css";
 
-const DISH_ICON = 36;
+const DISH_ICON = 32;
 const BADGE_VARIANT = { 1: "success", 2: "warning", 3: "danger" } as const;
 
 function find<T>(read: () => T): T | null {
@@ -39,26 +39,31 @@ export function DifficultyPanel({
       className={styles.panel}
       data-testid="lobby-difficulty"
       data-player-count={playerCount}
-      tabIndex={0}
     >
-      <h3 className={styles.levelName}>{t.has(levelKey) ? t(levelKey) : levelId}</h3>
-      <p className={styles.blurb}>{t.has(blurbKey) ? t(blurbKey) : ""}</p>
+      <div className={styles.about}>
+        <h3 className={styles.levelName}>{t.has(levelKey) ? t(levelKey) : levelId}</h3>
+        <p className={styles.blurb}>{t.has(blurbKey) ? t(blurbKey) : ""}</p>
+        {level && profile ? (
+          <>
+            <h4 className={styles.sub}>{t("difficulty.forPlayers", { count: playerCount })}</h4>
+            <ul className={styles.facts}>
+              <li>{t("difficulty.orderEvery", { s: profile.orderInterval })}</li>
+              <li>{t("difficulty.maxOrders", { n: profile.maxActiveOrders })}</li>
+              <li>{t("difficulty.orderTime", { x: profile.deadlineMultiplier })}</li>
+              <li>{t("difficulty.duration", { time: formatDuration(level.durationSeconds) })}</li>
+              <li>{t("difficulty.plates", { n: profile.plateCount })}</li>
+              <li>{t("difficulty.bowls", { n: profile.bowlCount })}</li>
+              {profile.extraStations.length > 0 ? (
+                <li data-testid="lobby-difficulty-extras">
+                  {t("difficulty.extraStations")} (+{profile.extraStations.length})
+                </li>
+              ) : null}
+            </ul>
+          </>
+        ) : null}
+      </div>
       {level && profile ? (
-        <>
-          <h4 className={styles.sub}>{t("difficulty.forPlayers", { count: playerCount })}</h4>
-          <ul className={styles.facts}>
-            <li>{t("difficulty.orderEvery", { s: profile.orderInterval })}</li>
-            <li>{t("difficulty.maxOrders", { n: profile.maxActiveOrders })}</li>
-            <li>{t("difficulty.orderTime", { x: profile.deadlineMultiplier })}</li>
-            <li>{t("difficulty.duration", { time: formatDuration(level.durationSeconds) })}</li>
-            <li>{t("difficulty.plates", { n: profile.plateCount })}</li>
-            <li>{t("difficulty.bowls", { n: profile.bowlCount })}</li>
-            {profile.extraStations.length > 0 ? (
-              <li data-testid="lobby-difficulty-extras">
-                {t("difficulty.extraStations")} (+{profile.extraStations.length})
-              </li>
-            ) : null}
-          </ul>
+        <div className={styles.targets}>
           <h4 className={styles.sub}>{t("difficulty.stars")}</h4>
           <ul className={styles.stars}>
             {profile.starThresholds.map((score, i) => (
@@ -92,7 +97,7 @@ export function DifficultyPanel({
               );
             })}
           </ul>
-        </>
+        </div>
       ) : null}
     </section>
   );

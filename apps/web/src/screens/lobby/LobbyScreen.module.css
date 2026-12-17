@@ -57,7 +57,11 @@
   font-size: var(--kc-text-small-size);
 }
 
+/* Beside the buttons, not under them: it takes the room between Leave and Ready and wraps onto
+   its own line only when the row is too narrow. */
 .hint {
+  flex: 1 1 14rem;
+  margin: 0;
   text-align: right;
 }
 
@@ -92,9 +96,22 @@
   }
 }
 
-/* A wide window that is not tall (1280x720): tighter, so the level's difficulty panel and its
-   "On the menu" list stay above the fold. */
+/* A wide window: the chef picker is the narrower column, the kitchen (picker plus the two-column
+   difficulty panel) the wider one. */
+@media (min-width: 1101px) {
+  .columns {
+    grid-template-columns: minmax(0, 4fr) minmax(0, 8fr);
+  }
+}
+
+/* A wide window that is not tall (1280x720): tighter, so the whole screen, with the level's whole
+   "On the menu" list and the buttons, fits without a page scrollbar. */
 @media (max-height: 800px) and (min-width: 1101px) {
+  main.frame {
+    gap: var(--kc-space-2);
+    padding-block: var(--kc-space-2);
+  }
+
   .screen {
     gap: var(--kc-space-2);
   }
@@ -105,6 +122,16 @@
   }
 
   .code {
+    padding-block: 0;
     font-size: var(--kc-text-h1-size);
+  }
+
+  /* The ribbons of the two panels hang about 20 px above them: keep that clear of the slots. */
+  .columns {
+    margin-top: var(--kc-space-3);
+  }
+
+  section.codePanel {
+    padding-block: var(--kc-space-1);
   }
 }

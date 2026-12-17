@@ -144,9 +144,9 @@ export function LobbyScreen() {
           : null;
 
   return (
-    <ScreenFrame title={t("lobby.title")} width="wide">
+    <ScreenFrame title={t("lobby.title")} width="wide" className={styles.frame}>
       <div className={styles.screen} data-testid="lobby">
-        <Panel padding="sm">
+        <Panel padding="sm" className={styles.codePanel}>
           <div className={styles.codeRow}>
             <span className={styles.codeLabel}>{t("lobby.roomCode")}</span>
             <span className={styles.code} aria-hidden="true" data-testid="lobby-code">
@@ -223,6 +223,11 @@ export function LobbyScreen() {
           >
             {t("lobby.leave")}
           </Button>
+          {hintKey ? (
+            <p className={styles.hint} data-testid="lobby-start-hint">
+              {t(hintKey)}
+            </p>
+          ) : null}
           <Button
             variant="secondary"
             size="lg"
@@ -244,11 +249,6 @@ export function LobbyScreen() {
             {t("lobby.start")}
           </Button>
         </div>
-        {hintKey ? (
-          <p className={styles.hint} data-testid="lobby-start-hint">
-            {t(hintKey)}
-          </p>
-        ) : null}
         <ErrorText code={errors.main} testId="lobby-error" />
         <div
           className="kc-visually-hidden"

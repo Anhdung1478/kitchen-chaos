@@ -10,6 +10,7 @@ export function ScreenFrame({
   onBack,
   width = "medium",
   fill = false,
+  className,
   children,
 }: {
   title: string;
@@ -17,11 +18,13 @@ export function ScreenFrame({
   width?: "narrow" | "medium" | "wide";
   /** Pin the frame to the page height and make the content a full-height flex column, so a child panel can scroll inside it. */
   fill?: boolean;
+  /** For a screen that tightens its own frame (padding, gap) in a short window. */
+  className?: string;
   children: ReactNode;
 }) {
   const t = useT();
   return (
-    <main className={cx(styles.frame, styles[width], fill && styles.fill)}>
+    <main className={cx(styles.frame, styles[width], fill && styles.fill, className)}>
       <header className={styles.header}>
         {onBack ? (
           <IconButton

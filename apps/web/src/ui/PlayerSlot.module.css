@@ -68,6 +68,8 @@
   flex-direction: column;
   align-items: center;
   gap: var(--kc-space-1);
+  /* Never wider than the slot, so a long name gets its ellipsis instead of being cut on both sides. */
+  max-width: 100%;
   min-width: 0;
 }
 
@@ -166,7 +168,7 @@
     flex-direction: row;
     justify-content: flex-start;
     min-height: 0;
-    padding: var(--kc-space-4) var(--kc-space-3) var(--kc-space-3) var(--kc-space-4);
+    padding: var(--kc-space-2) var(--kc-space-3) var(--kc-space-2) var(--kc-space-4);
     text-align: left;
   }
 
