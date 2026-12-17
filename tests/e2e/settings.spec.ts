@@ -1,6 +1,6 @@
 import { registerNewAccount } from "./support/accounts";
 import { unexpectedConsoleProblems } from "./support/console";
-import { chefPosition, debugGraphics } from "./support/debug";
+import { chefPosition, waitForWarmScene } from "./support/debug";
 import { expect, test, type Player } from "./support/fixtures";
 import { startTwoPlayerMatch, waitForPhase } from "./support/rooms";
 import { distanceMoved, walkInLegs } from "./support/walking";
@@ -84,11 +84,7 @@ test.describe("in a match", () => {
     await startTwoPlayerMatch(host, guest);
 
     // The match scene precompiles its shaders during the countdown or the first seconds.
-    for (const page of [host, guest]) {
-      await expect
-        .poll(async () => (await debugGraphics(page))?.render.warmedUp, { timeout: 20_000 })
-        .toBe(true);
-    }
+    for (const page of [host, guest]) await waitForWarmScene(page);
     const match = await waitForPhase(host, "playing", 20_000);
 
     // The gear opens the overlay; the clock keeps running under it; the cross closes it.

@@ -94,8 +94,11 @@ export interface DebugGraphics {
   canvas: DebugCanvasGraphics | null;
   /** `blockout`: a placeholder model is in the scene right now. */
   scene: { blockout: boolean };
-  /** `warmedUp`: the match scene's shaders were precompiled; `programs`: compiled so far. */
-  render: { warmedUp: boolean; reducedMotion: boolean; programs: number };
+  /**
+   * `warmedUp`: the match scene's shaders were precompiled (never while one failed); `programs`:
+   * compiled so far; `failed`: of those, the ones whose link failed.
+   */
+  render: { warmedUp: boolean; reducedMotion: boolean; programs: number; failed: number };
 }
 
 interface KcDebugView {
@@ -156,4 +159,26 @@ export async function waitForTickOrEnd(page: Page, tick: number): Promise<DebugM
     { timeout: 20_000 },
   );
   return debugMatch(page);
+}
+
+/**
+ * Waits until the page's match scene is built and drawn: warmed up with compiled shader programs.
+ * A failed program link (which keeps `warmedUp` false) fails at once with the count: the console
+ * names the program. Returns how long the wait took, in milliseconds.
+ */
+export async function waitForWarmScene(page: Page, timeoutMs = 20_000): Promise<number> {
+  const started = Date.now();
+  let last = "no graphics";
+  while (Date.now() - started < timeoutMs) {
+    const render = (await debugGraphics(page))?.render;
+    if (render !== undefined) {
+      if (render.failed > 0) {
+        throw new Error(`${render.failed} shader program(s) failed to link (see the console)`);
+      }
+      if (render.warmedUp && render.programs > 0) return Date.now() - started;
+      last = `warmedUp ${render.warmedUp}, programs ${render.programs}`;
+    }
+    await page.waitForTimeout(100);
+  }
+  throw new Error(`the match scene was not warmed up within ${timeoutMs} ms (${last})`);
 }

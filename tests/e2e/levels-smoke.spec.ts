@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 import { registerNewAccount, setGraphicsQuality } from "./support/accounts";
 import { unexpectedConsoleProblems } from "./support/console";
-import { debugGraphics, debugMatch, debugRoom } from "./support/debug";
+import { debugGraphics, debugMatch, debugRoom, waitForWarmScene } from "./support/debug";
 import { expect, test, type Player } from "./support/fixtures";
 import { assertFrameRate, meanFrameMs } from "./support/frames";
 import { Chef } from "./support/kitchen";
@@ -200,7 +200,9 @@ for (const levelId of LEVELS) {
       expect(graphics?.canvas).toMatchObject({ quality: "medium", shadows: true, antialias: true });
     }
 
-    for (const page of [host, guest]) await expectNoBlockout(page, levelId);
+    const blockout: string[] = [];
+    for (const page of [host, guest]) blockout.push(await expectNoBlockout(page, levelId));
+    test.info().annotations.push({ type: "blockout", description: blockout.join("; ") });
 
     const frames: string[] = [];
     for (const ms of await Promise.all([host, guest].map((page) => meanFrameMs(page, 3_000)))) {
@@ -210,8 +212,11 @@ for (const levelId of LEVELS) {
     console.log(`${levelId} at medium: ${frames.join(" ")} ms per frame`);
 
     if (plankWatch !== null) {
-      const seen = await plankWatch;
-      test.info().annotations.push({ type: "gangplank", description: seen.join(" → ") });
+      const { seen, timeLeft } = await plankWatch;
+      test.info().annotations.push({
+        type: "gangplank",
+        description: `${seen.join(" → ")} (${timeLeft.toFixed(1)} s of the match left)`,
+      });
       expect(seen.length, `gangplank changes seen: ${seen.join(" → ")}`).toBeGreaterThanOrEqual(3);
     }
     expect(unexpectedConsoleProblems(players), "console problems at medium").toEqual([]);
@@ -224,17 +229,10 @@ for (const levelId of LEVELS) {
  * turns true only after the level view exists (the level layer reports its count as it builds the
  * view, before handing it on) and a few frames have been drawn with compiled shader programs. Then
  * it must be false (item models may still be arriving at first) and stay false over two seconds.
+ * Returns what it saw, for the report.
  */
-async function expectNoBlockout(page: Page, levelId: string): Promise<void> {
-  await expect
-    .poll(
-      async () => {
-        const render = (await debugGraphics(page))?.render;
-        return render !== undefined && render.warmedUp && render.programs > 0;
-      },
-      { timeout: 20_000, message: `the ${levelId} scene is built and drawn` },
-    )
-    .toBe(true);
+async function expectNoBlockout(page: Page, levelId: string): Promise<string> {
+  const warmMs = await waitForWarmScene(page);
   await expect
     .poll(async () => (await debugGraphics(page))?.scene.blockout, {
       timeout: 15_000,
@@ -247,25 +245,31 @@ async function expectNoBlockout(page: Page, levelId: string): Promise<void> {
     expect(graphics?.scene.blockout, `a blockout model appeared on ${levelId}`).toBe(false);
     expect(graphics?.render.warmedUp, `the ${levelId} scene stays warmed up`).toBe(true);
   }
+  return `warm after ${warmMs} ms, no blockout over 8 samples`;
 }
 
 /**
  * The gangplank states the page reports, each change once ("extended", "retracted", ...), until
  * three states (two changes, a whole cycle) were seen or `timeoutMs` ran out. Fails at once if the
- * plank is not reported or the match leaves `playing`.
+ * plank is not reported or the match leaves `playing`. Also returns the match time left at the end.
  */
-async function watchGangplank(page: Page, timeoutMs: number): Promise<string[]> {
+async function watchGangplank(
+  page: Page,
+  timeoutMs: number,
+): Promise<{ seen: string[]; timeLeft: number }> {
   const seen: string[] = [];
+  let timeLeft = 0;
   const deadline = Date.now() + timeoutMs;
   while (seen.length < 3 && Date.now() < deadline) {
     const m = await debugMatch(page);
     if (m === null || m.phase !== "playing") throw new Error("the match left playing");
+    timeLeft = m.timeLeft;
     const plank = m.env.gangplank;
     if (plank === null) throw new Error("the gangplank is not reported");
     if (seen[seen.length - 1] !== plank) seen.push(plank);
-    await new Promise((resolve) => setTimeout(resolve, 200));
+    if (seen.length < 3) await new Promise((resolve) => setTimeout(resolve, 200));
   }
-  return seen;
+  return { seen, timeLeft };
 }
 
 /** Two new accounts in their own contexts, each on the main menu with a clean console. */
