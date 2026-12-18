@@ -1,3 +1,4 @@
+import { listLevels } from "@kc/game-content";
 import { describe, expect, it } from "vitest";
 import { LEVEL_KITCHEN } from "../testing/fixtures";
 import { selectProfile } from "./select";
@@ -15,5 +16,34 @@ describe("selectProfile", () => {
     expect(selectProfile(LEVEL_KITCHEN, 2)).toBe(LEVEL_KITCHEN.profiles["2"]);
     expect(selectProfile(LEVEL_KITCHEN, 3)).toBe(LEVEL_KITCHEN.profiles["3"]);
     expect(selectProfile(LEVEL_KITCHEN, 4)).toBe(LEVEL_KITCHEN.profiles["4"]);
+  });
+});
+
+describe("selectProfile on every real level", () => {
+  const levels = listLevels().filter((level) => !level.testOnly);
+  const PLAYER_COUNTS = [2, 3, 4] as const;
+
+  it("covers the three real levels", () => {
+    expect(levels.length).toBeGreaterThanOrEqual(3);
+  });
+
+  describe.each(levels.map((level) => [level.id, level] as const))("%s", (_id, level) => {
+    it("defines exactly the profiles for 2, 3 and 4 players", () => {
+      expect(Object.keys(level.profiles).sort()).toEqual(["2", "3", "4"]);
+    });
+
+    it.each(PLAYER_COUNTS)("selects the level's own profile for %i players", (players) => {
+      const profile = selectProfile(level, players);
+      expect(profile).toBe(level.profiles[String(players) as "2" | "3" | "4"]);
+      expect(Object.values(level.profiles)).toContain(profile);
+      expect(profile.maxActiveOrders).toBeGreaterThan(0);
+    });
+
+    it("never lowers maxActiveOrders as players are added", () => {
+      const limits = PLAYER_COUNTS.map((n) => selectProfile(level, n).maxActiveOrders);
+      for (let i = 1; i < limits.length; i++) {
+        expect(limits[i]).toBeGreaterThanOrEqual(limits[i - 1] ?? 0);
+      }
+    });
   });
 });
