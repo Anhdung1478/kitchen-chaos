@@ -1,6 +1,5 @@
 import type { ProfileDto } from "@kc/shared";
 import express, { type Express } from "express";
-import helmet from "helmet";
 import { noStore } from "./auth/cookies";
 import { createSameOriginMiddleware } from "./auth/origin";
 import { createRequireAuth } from "./auth/middleware";
@@ -8,6 +7,8 @@ import { createAuthRouter } from "./auth/routes";
 import { LIMITS } from "./config/limits";
 import type { ServerDeps } from "./deps";
 import { createErrorHandler, notFound } from "./http/errors";
+import { securityHeaders } from "./http/securityHeaders";
+import { createWebAppRouter } from "./http/webApp";
 import { createProfileRouter } from "./profile/routes";
 import type { Services } from "./services";
 
@@ -25,13 +26,16 @@ export interface AppOptions {
   profileUpdated?: (userId: string, profile: ProfileDto) => void;
 }
 
-/** Builds the Express application: security headers, origin check, JSON parsing, API routes, errors. */
+/**
+ * Builds the Express application: security headers, origin check, JSON parsing, API routes, the
+ * built web app when configured, errors.
+ */
 export function createApp(deps: ServerDeps, services: Services, options: AppOptions = {}): Express {
   const app = express();
   if (deps.config.trustProxyHops > 0) {
     app.set("trust proxy", deps.config.trustProxyHops);
   }
-  app.use(helmet());
+  app.use(securityHeaders());
   // First, so the origin check's 403 and the body parser's 400 and 413 on these routes have it too.
   app.use("/api/auth", noStore);
   app.use(["/api/profile", "/api/settings", "/api/matches"], noStore);
@@ -66,6 +70,10 @@ export function createApp(deps: ServerDeps, services: Services, options: AppOpti
   );
 
   app.use("/api", notFound);
+  // Production only (webDistDir is null otherwise): in development and tests Vite serves the app.
+  if (deps.config.webDistDir !== null) {
+    app.use(createWebAppRouter(deps.config.webDistDir));
+  }
   app.use(createErrorHandler(deps.logger));
   return app;
 }

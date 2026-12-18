@@ -1,3 +1,4 @@
+import { isAbsolute } from "node:path";
 import { z } from "zod";
 
 const EnvSchema = z.object({
@@ -42,6 +43,11 @@ export interface AppConfig {
   cookieSecure: boolean;
   /** Test-only match length in seconds (KC_TEST_MATCH_SECONDS); always null outside NODE_ENV=test. */
   testMatchSeconds: number | null;
+  /**
+   * The built web app the server also serves (WEB_DIST_DIR, an absolute path); always null outside
+   * NODE_ENV=production, where Vite serves the web app.
+   */
+  webDistDir: string | null;
 }
 
 const TEST_MATCH_SECONDS_MIN = 5;
@@ -105,6 +111,14 @@ function parseExtraOrigins(value: string | undefined): string[] {
   });
 }
 
+function parseWebDistDir(value: string | undefined, nodeEnv: string): string | null {
+  if (nodeEnv !== "production" || value === undefined || value === "") return null;
+  if (!isAbsolute(value)) {
+    throw new Error(`Invalid environment: WEB_DIST_DIR: expected an absolute path, got "${value}"`);
+  }
+  return value;
+}
+
 /** Validates environment variables and returns the server's configuration. Throws on any problem. */
 export function loadConfig(source: Record<string, string | undefined>): AppConfig {
   const env = parseEnv(source);
@@ -116,5 +130,6 @@ export function loadConfig(source: Record<string, string | undefined>): AppConfi
     extraOrigins: parseExtraOrigins(source.EXTRA_ORIGINS),
     cookieSecure: env.NODE_ENV === "production",
     testMatchSeconds: parseTestMatchSeconds(source.KC_TEST_MATCH_SECONDS, env.NODE_ENV),
+    webDistDir: parseWebDistDir(source.WEB_DIST_DIR, env.NODE_ENV),
   };
 }

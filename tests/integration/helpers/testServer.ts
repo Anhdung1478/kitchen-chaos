@@ -31,6 +31,7 @@ export async function startTestServer(overrides: Overrides = {}): Promise<TestSe
     extraOrigins: [],
     cookieSecure: false,
     testMatchSeconds: null,
+    webDistDir: null,
     databaseUrl,
     ...overrides.config,
   };

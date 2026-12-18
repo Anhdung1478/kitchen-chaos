@@ -18,6 +18,7 @@ export function createUnitTestDeps(): ServerDeps {
       extraOrigins: [],
       cookieSecure: false,
       testMatchSeconds: null,
+      webDistDir: null,
     },
     prisma: createPrismaClient(databaseUrl),
     clock: new ManualClock(),

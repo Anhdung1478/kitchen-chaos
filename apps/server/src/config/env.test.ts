@@ -1,3 +1,4 @@
+import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { loadConfig, parseEnv } from "./env";
 
@@ -51,6 +52,7 @@ describe("loadConfig", () => {
       extraOrigins: [],
       cookieSecure: false,
       testMatchSeconds: null,
+      webDistDir: null,
     });
   });
 
@@ -127,5 +129,27 @@ describe("loadConfig", () => {
   it("sets cookieSecure only in production", () => {
     expect(loadConfig({ ...base, NODE_ENV: "production" }).cookieSecure).toBe(true);
     expect(loadConfig({ ...base, NODE_ENV: "test" }).cookieSecure).toBe(false);
+  });
+
+  it("reads WEB_DIST_DIR as an absolute path in production", () => {
+    const dir = resolve("web-dist");
+    expect(loadConfig({ ...base, NODE_ENV: "production", WEB_DIST_DIR: dir }).webDistDir).toBe(dir);
+  });
+
+  it.each([undefined, ""])("treats WEB_DIST_DIR %j as no web build", (value) => {
+    expect(loadConfig({ ...base, NODE_ENV: "production", WEB_DIST_DIR: value }).webDistDir).toBe(
+      null,
+    );
+  });
+
+  it.each(["development", "test"])("ignores WEB_DIST_DIR when NODE_ENV=%s", (nodeEnv) => {
+    const dir = resolve("web-dist");
+    expect(loadConfig({ ...base, NODE_ENV: nodeEnv, WEB_DIST_DIR: dir }).webDistDir).toBe(null);
+  });
+
+  it("rejects a relative WEB_DIST_DIR in production", () => {
+    expect(() =>
+      loadConfig({ ...base, NODE_ENV: "production", WEB_DIST_DIR: "apps/web/dist" }),
+    ).toThrow(/WEB_DIST_DIR/);
   });
 });

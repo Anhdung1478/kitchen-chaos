@@ -1,0 +1,26 @@
+# Secrets: never in the build context.
+.env
+.env.*
+
+# Installed and generated files: the image installs and builds its own.
+**/node_modules
+**/dist
+**/build
+**/coverage
+**/*.tsbuildinfo
+apps/server/src/generated
+.vitest
+
+# Repository, agent and test output; nothing the image needs.
+.git
+.superpowers
+.claude
+.vscode
+.idea
+test-results
+playwright-report
+blob-report
+playwright/.cache
+handoff.md
+docs
+tests

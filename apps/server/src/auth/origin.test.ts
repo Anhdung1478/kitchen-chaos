@@ -194,6 +194,7 @@ const CONFIG: AppConfig = {
   extraOrigins: ["http://localhost:5173"],
   cookieSecure: false,
   testMatchSeconds: null,
+  webDistDir: null,
 };
 
 function appWith(config: AppConfig): express.Express {

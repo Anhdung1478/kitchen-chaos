@@ -27,6 +27,7 @@ function config(overrides: Partial<AppConfig> = {}): AppConfig {
     extraOrigins: [],
     cookieSecure: false,
     testMatchSeconds: null,
+    webDistDir: null,
     ...overrides,
   };
 }

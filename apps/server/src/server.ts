@@ -54,16 +54,20 @@ if (import.meta.main) {
   }
 
   let stopping = false;
-  const shutdown = (): void => {
+  const shutdown = (signal: NodeJS.Signals): void => {
     if (stopping) process.exit(1);
     stopping = true;
+    logger.info("Kitchen Chaos server stopping", { signal });
     void (async () => {
       // Saves in flight finish first: the database must not close under them.
       await server.realtime.drainSaves(SHUTDOWN_SAVE_WAIT_MS);
       await server.close();
       await prisma?.$disconnect();
     })().then(
-      () => process.exit(0),
+      () => {
+        logger.info("Kitchen Chaos server stopped");
+        process.exit(0);
+      },
       (error: unknown) => {
         logger.error("Kitchen Chaos server failed to stop cleanly", {
           message: error instanceof Error ? error.message : String(error),

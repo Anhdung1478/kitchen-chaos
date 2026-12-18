@@ -1,0 +1,82 @@
+# Kitchen Chaos in production: the game server (which also serves the web app) and PostgreSQL.
+#
+#   docker compose -f docker-compose.prod.yml --env-file .env.production up -d --build
+#
+# Put the production values (see .env.example) in a git-ignored file such as .env.production and
+# pass it with --env-file, or export them in the shell. Without --env-file, Compose reads `.env` in
+# this folder, which in a development checkout is the development file.
+#
+# The project name below keeps these containers and the database volume apart from the
+# development compose project (docker-compose.yml). PostgreSQL is not published on the host. The
+# game listens on 127.0.0.1 only: put an HTTPS reverse proxy or a Cloudflare tunnel on the same
+# host in front of it (that proxy is the one hop TRUST_PROXY counts).
+name: kitchen-chaos-prod
+
+x-hardening: &hardening
+  read_only: true
+  tmpfs:
+    - /tmp
+  security_opt:
+    - no-new-privileges:true
+  cap_drop:
+    - ALL
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: kitchen
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD (URL-safe characters, e.g. openssl rand -hex 24)}
+      POSTGRES_DB: kitchen_chaos
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U kitchen -d kitchen_chaos"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  # Applies pending migrations once, then exits. The game starts only if it exited 0.
+  migrate:
+    <<: *hardening
+    build:
+      context: .
+      target: migrate
+    image: kitchen-chaos-migrate:latest
+    restart: "no"
+    environment:
+      DATABASE_URL: postgresql://kitchen:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@postgres:5432/kitchen_chaos
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  app:
+    <<: *hardening
+    build:
+      context: .
+      target: runtime
+    image: kitchen-chaos:latest
+    restart: unless-stopped
+    # tini as PID 1 forwards SIGTERM to Node and reaps zombies; Node then saves, closes and exits 0.
+    init: true
+    # The server waits up to 5 s for result saves in flight before it closes.
+    stop_grace_period: 20s
+    environment:
+      NODE_ENV: production
+      PORT: "8080"
+      DATABASE_URL: postgresql://kitchen:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}@postgres:5432/kitchen_chaos
+      # One reverse proxy or tunnel connector in front: the client address is the last
+      # X-Forwarded-For entry it adds. 0 when browsers reach this port directly (no proxy).
+      TRUST_PROXY: ${TRUST_PROXY:-1}
+      EXTRA_ORIGINS: ${EXTRA_ORIGINS:-}
+    ports:
+      - "${KC_BIND_ADDRESS:-127.0.0.1}:${KC_HOST_PORT:-8080}:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+
+volumes:
+  pgdata:
