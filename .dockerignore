@@ -1,6 +1,8 @@
-# Secrets: never in the build context.
-.env
-.env.*
+# Patterns are matched from the build context's root: `**/` makes one match in every folder.
+
+# Secrets: never in the build context, at any depth (Vite would read apps/web/.env* into the bundle).
+**/.env
+**/.env.*
 
 # Installed and generated files: the image installs and builds its own.
 **/node_modules
@@ -8,19 +10,19 @@
 **/build
 **/coverage
 **/*.tsbuildinfo
+**/.vitest
 apps/server/src/generated
-.vitest
 
 # Repository, agent and test output; nothing the image needs.
-.git
+**/.git
 .superpowers
 .claude
 .vscode
 .idea
-test-results
-playwright-report
-blob-report
-playwright/.cache
+**/test-results
+**/playwright-report
+**/blob-report
+**/playwright/.cache
 handoff.md
 docs
 tests

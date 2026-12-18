@@ -38,6 +38,7 @@ describe("securityHeaders", () => {
       "script-src-attr": "'none'",
       "style-src": "'self'",
       "worker-src": "'none'",
+      "upgrade-insecure-requests": "",
     });
   });
 
@@ -45,6 +46,7 @@ describe("securityHeaders", () => {
     const response = await request(app()).get("/");
     expect(response.headers["x-content-type-options"]).toBe("nosniff");
     expect(response.headers["x-frame-options"]).toBe("DENY");
+    expect(response.headers["strict-transport-security"]).toBe("max-age=31536000");
     expect(response.headers["cross-origin-opener-policy"]).toBe("same-origin");
     expect(response.headers["x-powered-by"]).toBeUndefined();
   });

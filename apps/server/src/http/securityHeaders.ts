@@ -26,16 +26,22 @@ const CONTENT_SECURITY_POLICY = {
   "style-src": ["'self'"],
   // The app starts no web worker.
   "worker-src": ["'none'"],
+  // helmet's default, kept: everything is same-origin, so behind HTTPS it changes nothing, and
+  // Chromium does not upgrade loopback addresses (http://localhost and 127.0.0.1 still load).
+  "upgrade-insecure-requests": [],
 };
 
 /**
- * helmet's security headers with the game's own content security policy. No
- * `upgrade-insecure-requests`: every resource is same-origin, so it adds nothing behind HTTPS and
- * breaks the page on a plain-HTTP address (a LAN address, or the local port before the proxy).
+ * helmet's security headers with the game's own content security policy. HSTS keeps helmet's one
+ * year but without `includeSubDomains`: browsers that once loaded the game over HTTPS will refuse
+ * plain HTTP to its host name for a year, which the game needs, but a host on an apex domain
+ * (example.org) would otherwise also force every other subdomain of that domain to HTTPS, which is
+ * not the game's decision to make. Browsers ignore HSTS received over plain HTTP.
  */
 export function securityHeaders(): RequestHandler {
   return helmet({
     contentSecurityPolicy: { useDefaults: false, directives: CONTENT_SECURITY_POLICY },
     frameguard: { action: "deny" },
+    strictTransportSecurity: { maxAge: 31_536_000, includeSubDomains: false },
   });
 }

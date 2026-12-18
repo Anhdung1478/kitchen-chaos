@@ -19,7 +19,16 @@ function isNavigation(req: Request): boolean {
   if (path === "/api" || path === "/socket.io") return false;
   if (RESERVED_PREFIXES.some((prefix) => path.startsWith(prefix))) return false;
   const lastSegment = path.slice(path.lastIndexOf("/") + 1);
-  return !lastSegment.includes(".");
+  return !decodeOrSelf(lastSegment).includes(".");
+}
+
+/** The percent-decoded text (so `%2eenv` counts as a file name), or the text itself if malformed. */
+function decodeOrSelf(text: string): string {
+  try {
+    return decodeURIComponent(text);
+  } catch {
+    return text;
+  }
 }
 
 /** The 4xx status of an error from `send` (an http-errors object), or undefined for anything else. */
