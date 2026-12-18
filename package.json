@@ -19,6 +19,7 @@
     "test:integration": "vitest run --config vitest.integration.config.ts",
     "check": "pnpm lint && pnpm typecheck && pnpm test && pnpm test:integration",
     "e2e": "playwright test",
+    "e2e:prod": "playwright test -c playwright.prod.config.ts",
     "build": "pnpm -r --if-present build",
     "start": "pnpm --filter @kc/server start"
   },

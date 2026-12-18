@@ -15,13 +15,19 @@ export const E2E_BASE_URL = `http://localhost:${E2E_WEB_PORT}`;
  */
 export const E2E_CONTROL_PORT = 4124;
 export const E2E_CONTROL_URL = `http://127.0.0.1:${E2E_CONTROL_PORT}`;
+/**
+ * The production-mode smoke suite (playwright.prod.config.ts): the real server entry with
+ * NODE_ENV=production serving the built web app and the API on this one port, as in the container.
+ */
+export const E2E_PROD_PORT = 4822;
+export const E2E_PROD_BASE_URL = `http://localhost:${E2E_PROD_PORT}`;
 
 /** The only database the e2e server may use. */
 export const E2E_DATABASE_NAME = "kitchen_chaos_test";
 const DEFAULT_TEST_DATABASE_URL = `postgresql://kitchen:kitchen@localhost:5432/${E2E_DATABASE_NAME}`;
 
 const FORBIDDEN_PORTS: ReadonlySet<number> = new Set([3000, 122, 5173, 1278]);
-for (const port of [E2E_SERVER_PORT, E2E_WEB_PORT, E2E_CONTROL_PORT]) {
+for (const port of [E2E_SERVER_PORT, E2E_WEB_PORT, E2E_CONTROL_PORT, E2E_PROD_PORT]) {
   if (FORBIDDEN_PORTS.has(port)) throw new Error(`e2e: port ${port} is reserved; pick another.`);
 }
 
