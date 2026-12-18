@@ -1,0 +1,75 @@
+# Known limitations of Kitchen Chaos
+
+This is a game for friends, and everything below is known and accepted for the first release. It was last checked against the code on 2026-12-18; the fixed bugs are not listed.
+
+## Hosting and scale
+
+- One server process holds every room and running match in memory, so the game cannot be spread over several servers.
+- The room cap is global: the server holds at most 200 rooms (`LIMITS.maxRooms`) and then refuses `room:create` with `too_many_rooms`. Someone holding about 200 accounts could keep every place taken and block room creation for everyone. A room whose players have all disconnected keeps its place until the slot hold or the idle close ends. The real limits are the registration rate limit (5 per hour per address) and one room per account.
+- Behind a reverse proxy or tunnel the server must be told how many proxies there are (`TRUST_PROXY`); otherwise all visitors share one address for the rate limits. The game port must then be reachable only through the proxy.
+- The same-origin check follows the Host header (or the trusted forwarded host). A LAN-only server is open to DNS rebinding; there is no allow-list of host names.
+- The server listens on all network interfaces; there is no setting to bind one.
+- All measurements were made on one PC with the server on the same machine. Play over a slow or unstable network was not measured, and there is no input buffer: the client smooths small position corrections.
+- If the server meets an internal error during a match, the match ends without a result and the room goes back to the lobby. If a room cannot be recovered, everyone returns to the menu without an explanation.
+
+## Accounts and security
+
+- There is no email verification and no password reset. An email is stored but no mail is sent, so a forgotten password cannot be recovered.
+- Login attempts are limited per account, so a person can use up another person's attempts for a few minutes.
+- Logging in on a second device ends the first device's game connection within about a minute (the server re-checks sessions every 60 s).
+- Display names may contain invisible or look-alike characters, and two players may have the same name. Only control characters are refused.
+
+## Saving and restarts
+
+- A finished match is saved right after it ends. If the database is unreachable the server tries six times (waiting 1, 2, 4, 8 and 16 s, about 31 s plus the time each attempt takes), then gives up on that match: the result is logged by match id and never written, and the Results screen keeps showing that the match is not saved yet.
+- A result is also lost if the server crashes or restarts between the match ending and the save completing. A normal shutdown waits at most 5 s for saves in flight.
+- A restart during a match loses the match, and nothing is written for it. Rooms and running matches live in memory by design; after a restart the old room code answers "no room with that code".
+- Everything that was saved (accounts, best scores, stars, history, settings) lives in PostgreSQL and survives a restart. Sessions survive too, so players stay signed in.
+- A personal-best flag follows the order in which results were saved, which differs from the order played only if an earlier match kept failing to save.
+
+## Gameplay and balance
+
+- Star thresholds are estimates from a model (`docs/balance.md`), not tuned by real play, and may be too hard or too easy. In the Milestone 7 browser check no match reached a star, so stars on Profile and History were seen only as 0; the total-stars rule is proven by the integration tests.
+- Results has no Thrown column; thrown items are saved but not shown.
+- On Results a guest who has left is listed by chef name (for example "Chef Basil") instead of their own name.
+- Chefs push each other, and the server alone decides the pushes, so a chef can look overlapped with another for a moment.
+- A thrown item can slip between two diagonally touching walls. Ten plain corner counters on the real levels have no walkable side, so an item that lands there is wasted.
+- On the Floating Restaurant the retracting plank moves a chef standing on it to the nearer deck, and food left on it falls into the water (the How to play screen says so). A chef standing on the plank's landing tile blocks the cook on the other side.
+- The Night Market's one-tile aisles let two chefs block each other.
+- Burn timing is the same on every level, so new players will burn food.
+
+## Graphics and performance
+
+- There are short stutters: the level build takes 230–530 ms at match entry, the first switch to High quality during a match leaves one frame gap of about 130–180 ms, and a switch to Medium costs one task of about 120–135 ms. In a cold browser at High the last countdown digit can appear up to about 170 ms late.
+- A page that reloads during a match shows the order-card icons 0.8–1.8 s late.
+- Edge smoothing changes only from the next match (Settings says so). Everything else applies at once.
+- The Floating Restaurant at High reaches 278,293 of the 300,000-triangle budget.
+- At the smallest supported window (640×360) the layout is cramped: the order-card icons are small, the "(you)" mark on the player's own name tag can be cut, Login and the Main menu scroll as pages, and a toast can cover the controls hint or the Results title for a few seconds.
+- The console shows a `THREE.Clock` deprecation warning on match pages. It comes from a library and is harmless.
+
+## Controls and accessibility
+
+- Tab, Escape, F1–F12, Ctrl, Alt, Meta, the context-menu key and the lock keys cannot be bound to an action; every other key can.
+- The game is played with a keyboard. There are no touch controls.
+
+## Browsers and devices
+
+- The game is built for PC browsers only (desktop and laptop), by the owner's decision. There is no phone or tablet support and no touch control.
+- It was built and tested in Chromium (the real-browser passes and the end-to-end suite). Edge is based on Chromium and is expected to work; Firefox was not tested.
+- Macs and the Safari browser are not supported and not tested for now, because nobody in the owner's group plays on a Mac. Support is to be added later, if it is needed. A small fallback for a missing `requestIdleCallback` is in the code, unused and untested in a real Safari.
+
+## Languages
+
+- The game is in English and Vietnamese. The Vietnamese text was written without a native review pass; see the next section.
+
+## Not yet judged by a person
+
+These need a human to look, listen or play; the automated checks cannot decide them.
+
+- Sound: the "done" sounds are about 2.3 dB quieter than the others by the loudness rule, and the fanfare balance, the volume sliders and the audibility of music were never judged by ear.
+- Star thresholds and difficulty: a human team should play each level with 2, 3 and 4 players and retune the numbers (they are data only). The same goes for the lone cook's burn pressure on the Floating Restaurant, the Night Market aisles and the burn timing.
+- Curry rice needs five boiled parts with a pot that holds four; only the test bot has cooked it.
+- Some looks await the owner's eye: carried items facing up, the burn-warning badge over burnt food, the fire's smoke over a stove, and cooked rice and noodles on pale dishes.
+- Play over a real network, and the Low quality preset on a weak PC, were not tried.
+- Vietnamese wording: the strings in `apps/web/src/i18n/vi.ts` still await the owner's confirmation (prompts, How to play tips, lobby announcements, Settings, Results and History labels, dish, level and chef names).
+- Never checked in a browser pass: the fullscreen toggle, Vietnamese room-code entry with a Telex input method, autofill, a catch on the Starter Kitchen, and three players on the Floating Restaurant.
