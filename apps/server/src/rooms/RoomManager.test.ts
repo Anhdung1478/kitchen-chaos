@@ -226,6 +226,15 @@ describe("room cap", () => {
     expect(codeOf(f.m.create(member(3)))).toBe("too_many_rooms");
   });
 
+  it("frees a place when the idle timer closes a room at the cap", () => {
+    const f = setup({ maxRooms: 1 });
+    expectOk(f.m.create(member(0)));
+    expect(codeOf(f.m.create(member(1)))).toBe("too_many_rooms");
+    f.clock.advance(IDLE);
+    expect(f.m.roomCount()).toBe(0);
+    expectOk(f.m.create(member(1)));
+  });
+
   it("answers already_in_room before the cap to a user who is in a room", () => {
     const f = setup({ maxRooms: 1 });
     expectOk(f.m.create(member(0)));

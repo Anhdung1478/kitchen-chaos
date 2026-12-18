@@ -92,7 +92,7 @@ describe("room payload rules", () => {
     expect(ErrSchema.safeParse({ ok: false, code: "oops" }).success).toBe(false);
   });
 
-  it("knows all 14 socket error codes", () => {
+  it("knows all 15 socket error codes", () => {
     expect(SOCKET_ERROR_CODES).toHaveLength(15);
   });
 

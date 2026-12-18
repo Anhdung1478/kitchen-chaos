@@ -187,7 +187,8 @@ export class RoomManager {
 
   /**
    * A new lobby on the default level with `user` as host. `already_in_room` if the user is in a
-   * room; `too_many_rooms` when the server holds `maxRooms` rooms; `room_full` (logged) in the practically impossible case that no free code is found.
+   * room; `too_many_rooms` when the server holds `maxRooms` rooms; `room_full` (logged) in the
+   * practically impossible case that no free code is found.
    */
   create(user: RoomMember): RoomOutcome<Room> {
     if (this.#byUser.has(user.userId)) return fail("already_in_room");
