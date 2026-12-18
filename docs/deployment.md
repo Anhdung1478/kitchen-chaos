@@ -49,7 +49,22 @@ The `Dockerfile` has two targets, built by Compose:
 
 The server sends a Content-Security-Policy that allows only the page's own origin (scripts, styles, fonts, `data:` images and connections), forbids framing, and sets the other helmet headers. HSTS is sent with a one-year max-age and without `includeSubDomains`: a browser that has loaded the game over HTTPS refuses plain HTTP to that host name for a year, but other subdomains of the same domain are not affected. The browser console shows no Content-Security-Policy violation in the local production-mode run.
 
-Without Docker you can run the same server code: build the web app with `NODE_ENV=production pnpm --filter @kc/web build`, then start the server with `NODE_ENV=production`, `PORT`, `DATABASE_URL` and `WEB_DIST_DIR` set to the absolute path of `apps/web/dist` (from `apps/server`: `node --import tsx src/server.ts`). Build with `NODE_ENV=production` set in the shell: a repository `.env` that says `development` would otherwise give a development bundle.
+Without Docker you can run the same server code. Build the web app with `NODE_ENV=production` set in the shell (a repository `.env` that says `development` would otherwise give a development bundle), then start the server from `apps/server` with `NODE_ENV=production`, `PORT`, `DATABASE_URL` and `WEB_DIST_DIR` set to the absolute path of `apps/web/dist`:
+
+```sh
+NODE_ENV=production pnpm --filter @kc/web build
+cd apps/server
+NODE_ENV=production PORT=8080 DATABASE_URL=postgresql://... WEB_DIST_DIR=/absolute/path/to/apps/web/dist node --import tsx src/server.ts
+```
+
+```powershell
+$env:NODE_ENV = 'production'; pnpm --filter @kc/web build
+cd apps/server
+$env:PORT = '8080'; $env:DATABASE_URL = 'postgresql://...'; $env:WEB_DIST_DIR = 'C:\absolute\path\to\apps\web\dist'
+node --import tsx src/server.ts
+```
+
+In PowerShell the variables stay set for that window; close it or remove them afterwards.
 
 ## Running with Compose
 
@@ -108,7 +123,7 @@ Caddy gets its certificate by itself, upgrades WebSocket connections without ext
 
 ## TRUST_PROXY
 
-`TRUST_PROXY` is the number of proxies between the browser and the server, not a yes-or-no switch. Each proxy adds the address it received the request from to the end of `X-Forwarded-For`; the server counts that many entries from the end and takes the next one as the visitor's address. That address is what the rate limits (5 registrations an hour, login attempts) are keyed on. The server also reads `X-Forwarded-Host` only when the value is above 0.
+`TRUST_PROXY` is the number of proxies between the browser and the server, not a yes-or-no switch. Each proxy adds the address it received the request from to the end of `X-Forwarded-For`. The server treats the connection's own peer as the first trusted hop and one more per extra count, and takes the address just beyond the trusted ones as the visitor: with 1 that is the last `X-Forwarded-For` entry, the one the single proxy added; with 2 it is the second from the end. That address is what the rate limits (5 registrations an hour, login attempts) are keyed on. The server also reads `X-Forwarded-Host` only when the value is above 0.
 
 - **Caddy or nginx on the same host:** 1 (the Compose default).
 - **Cloudflare tunnel (`cloudflared`) straight to the app:** 1. Cloudflare's edge adds the visitor's address and `cloudflared` is the server's only direct peer.

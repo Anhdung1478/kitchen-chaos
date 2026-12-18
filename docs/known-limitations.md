@@ -8,6 +8,7 @@ This is a game for friends, and everything below is known and accepted for the f
 - The room cap is global: the server holds at most 200 rooms (`LIMITS.maxRooms`) and then refuses `room:create` with `too_many_rooms`. Someone holding about 200 accounts could keep every place taken and block room creation for everyone. A room whose players have all disconnected keeps its place until the slot hold or the idle close ends. The real limits are the registration rate limit (5 per hour per address) and one room per account.
 - Behind a reverse proxy or tunnel the server must be told how many proxies there are (`TRUST_PROXY`); otherwise all visitors share one address for the rate limits. The game port must then be reachable only through the proxy.
 - The same-origin check follows the Host header (or the trusted forwarded host). A LAN-only server is open to DNS rebinding; there is no allow-list of host names.
+- In production the login cookie is `Secure`, so the game cannot be played over a plain `http://` LAN address such as `http://192.168.x.x`: a login does not stick. It needs HTTPS (a reverse proxy or a tunnel); `http://localhost` on the host machine itself is the one exception, in Chromium.
 - The server listens on all network interfaces; there is no setting to bind one.
 - At the time of writing the production container (`docker-compose.prod.yml`) has not been run end to end. The production-mode server was checked locally without Docker, and `docs/deployment.md` says what has been verified.
 - The Docker base images are pinned by tag (`node:24-bookworm-slim`, `postgres:17-alpine`), not by digest, so a rebuild can pick up a newer image with the same tag.
@@ -17,7 +18,8 @@ This is a game for friends, and everything below is known and accepted for the f
 ## Accounts and security
 
 - There is no email verification and no password reset. An email is stored but no mail is sent, so a forgotten password cannot be recovered.
-- Login attempts are limited per account, so a person can use up another person's attempts for a few minutes.
+- Login failures are limited per account (5 in 15 minutes), so a person can use up another person's attempts for up to 15 minutes. A session lasts 14 days.
+- Some limits are per address: 20 failed logins in 15 minutes, 5 registrations an hour and 60 socket connections a minute. Friends behind one shared address share them, and so does everyone when `TRUST_PROXY` is set too low (see `docs/deployment.md`).
 - Logging in on a second device ends the first device's game connection within about a minute (the server re-checks sessions every 60 s; no end-to-end test covers this periodic re-check).
 - Display names may contain invisible or look-alike characters, and two players may have the same name. Only control characters are refused.
 
