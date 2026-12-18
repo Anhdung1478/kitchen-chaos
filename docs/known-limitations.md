@@ -49,7 +49,7 @@ This is a game for friends, and everything below is known and accepted for the f
 
 ## Controls and accessibility
 
-- Tab, Escape, F1–F12, Ctrl, Alt, Meta, the context-menu key and the lock keys cannot be bound to an action; every other key can.
+- Tab, Escape, F1–F12, Ctrl, Alt, Meta, the context-menu key, Print Screen and the lock keys cannot be bound to an action; every other key can.
 - The game is played with a keyboard. There are no touch controls.
 
 ## Browsers and devices
@@ -60,7 +60,7 @@ This is a game for friends, and everything below is known and accepted for the f
 
 ## Languages
 
-- The game is in English and Vietnamese. The Vietnamese text was written without a native review pass; see the next section.
+- The game is in English and Vietnamese. The Vietnamese wording is a first version that the owner has yet to confirm; see the next section.
 
 ## Not yet judged by a person
 
