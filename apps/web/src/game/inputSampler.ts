@@ -329,17 +329,12 @@ export class InputSampler {
     return this.typing || isTextEntry(e.target);
   }
 
-  /** A modifier counts as a game key when either of its codes is bound or held as one. */
-  private isGameModifier(left: string, right: string): boolean {
-    const core = this.core;
-    return core.isBound(left) || core.isBound(right) || core.isHeld(left) || core.isHeld(right);
-  }
-
-  /** Meta, or an unbound Ctrl or Alt, held with a key: a browser or system shortcut. */
+  /**
+   * Meta, Ctrl or Alt held with a key: a browser or system shortcut (Ctrl and Alt can never be
+   * bound, because the browser acts on them), so the key is left alone.
+   */
   private isShortcut(e: KeyboardEvent): boolean {
-    if (e.metaKey) return true;
-    if (e.ctrlKey && !this.isGameModifier("ControlLeft", "ControlRight")) return true;
-    return e.altKey && !this.isGameModifier("AltLeft", "AltRight");
+    return e.metaKey || e.ctrlKey || e.altKey;
   }
 
   /**

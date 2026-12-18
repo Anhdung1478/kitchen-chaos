@@ -344,6 +344,26 @@ describe("InputSampler (DOM)", () => {
     }
   });
 
+  it("a stale Ctrl or Alt keydown (AltGr quirks) neither acts nor blocks a later movement press", () => {
+    for (const code of ["ControlLeft", "AltRight"]) {
+      down(code); // no chord flag on the event
+      expect(sampler.sample()).toEqual(ZERO_INPUT);
+      down("KeyD");
+      expect(sampler.sample()).toEqual(frame({ mx: 1 }));
+      up("KeyD");
+      up(code);
+      sampler.sample();
+    }
+  });
+
+  it("movement keys held through a Ctrl chord still work once Ctrl is released", () => {
+    down("KeyD");
+    down("ControlLeft", { ctrlKey: true });
+    down("KeyW", { ctrlKey: true }); // the chord: ignored
+    up("ControlLeft");
+    expect(sampler.sample()).toEqual(frame({ mx: 1 }));
+  });
+
   it("still releases a key whose keyup comes with a modifier held", () => {
     down("KeyD");
     up("KeyD", { ctrlKey: true });
