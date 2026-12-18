@@ -27,6 +27,8 @@ playwright/.cache/
 
 # Local agent workspace
 .superpowers/
+.claude/
+handoff.md
 
 # One-off Vitest JSON reports
 .vitest/

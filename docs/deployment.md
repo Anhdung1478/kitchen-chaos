@@ -127,7 +127,7 @@ Caddy gets its certificate by itself, upgrades WebSocket connections without ext
 
 - **Caddy or nginx on the same host:** 1 (the Compose default).
 - **Cloudflare tunnel (`cloudflared`) straight to the app:** 1. Cloudflare's edge adds the visitor's address and `cloudflared` is the server's only direct peer.
-- **Browsers connecting straight to the port, with no proxy:** 0.
+- **Browsers connecting straight to the port, with no proxy:** 0. This is for local use only (`http://localhost`): a public address with no HTTPS in front is not supported, because the login cookie is `Secure` and the Content-Security-Policy upgrades requests to https.
 - **Caddy and a tunnel both:** 2 only if each of them really appends to `X-Forwarded-For`. Caddy by default does not trust a forwarded address it receives and replaces it with the one it sees, so the simplest set-up is to point the tunnel straight at the app and not use Caddy as well.
 - **Too high:** the server reads an entry the visitor wrote, so anyone can pick their own address with a forged `X-Forwarded-For` header and get past the rate limits.
 - **Too low:** every visitor appears with the proxy's address and they all share one limit, so five registrations an hour in total and a shared login limit.

@@ -5,7 +5,7 @@ import { createStaticCatalog } from "../content/catalog";
 import type { Clock, TimerHandle } from "../time/clock";
 import { ManualClock } from "../time/manualClock";
 import type { Logger } from "../util/logger";
-import { scriptedRandom, type RandomSource } from "../util/random";
+import { scriptedRandom, systemRandom, type RandomSource } from "../util/random";
 import { Room, type RoomMember, type RoomOutcome } from "./Room";
 import { RoomManager, type RoomManagerListener, type RoomRemovalReason } from "./RoomManager";
 
@@ -247,8 +247,16 @@ describe("room cap", () => {
     expectOk(f.m.join(member(1), room.code));
   });
 
-  it("defaults to LIMITS.maxRooms", () => {
-    expect(LIMITS.maxRooms).toBe(200);
+  it("uses LIMITS.maxRooms when no value is passed", () => {
+    const m = new RoomManager({
+      clock: new ManualClock(),
+      random: systemRandom,
+      catalog,
+      logger: recordingLogger([]),
+    });
+    for (let i = 0; i < LIMITS.maxRooms; i++) expectOk(m.create(member(i)));
+    expect(m.roomCount()).toBe(LIMITS.maxRooms);
+    expect(codeOf(m.create(member(LIMITS.maxRooms)))).toBe("too_many_rooms");
   });
 });
 

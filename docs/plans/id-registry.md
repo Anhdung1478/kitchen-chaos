@@ -67,6 +67,7 @@ Display names (`recipe.<id>`), per language (ruling; no subtitles):
 ## Protocol ids
 - Key actions (`KEY_ACTIONS` in `@kc/shared`): `moveUp`, `moveDown`, `moveLeft`, `moveRight`, `interact`, `prepare`, `dash`, `throw`, `settings`.
 - REST error codes: `validation`, `username_taken`, `email_taken`, `invalid_credentials`, `too_many_attempts`, `unauthorized`, `forbidden_origin`, `payload_too_large`, `not_found`, `internal_error`.
+- Socket error codes (`SOCKET_ERROR_CODES`): `unauthorized`, `invalid_payload`, `rate_limited`, `room_not_found`, `room_full`, `match_in_progress`, `already_in_room`, `not_in_room`, `not_host`, `not_enough_players`, `players_not_ready`, `invalid_level`, `invalid_chef`, `wrong_phase`, `too_many_rooms`.
 - Field error codes: `required`, `invalid`, `too_short`, `too_long`, `invalid_chars`, `invalid_format`, `same_as_username`, `too_common` (and `username_taken`, `email_taken` in `fields`).
 - Socket events, server → client: `room:state`, `room:closed`, `room:none`, `session:replaced`, `session:expired`, `match:start`, `match:snap`, `match:events`, `match:end`, `match:saved`. `room:closed` reason: `idle`.
 - Languages `en`, `vi`; graphics qualities `low`, `medium`, `high`.
