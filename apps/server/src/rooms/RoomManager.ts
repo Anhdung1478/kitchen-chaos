@@ -158,6 +158,7 @@ export class RoomManager {
   readonly #random: RandomSource;
   readonly #catalog: ContentCatalog;
   readonly #logger: Logger;
+  readonly #maxRooms: number;
   readonly #rooms = new Map<string, Entry>();
   readonly #byUser = new Map<string, Entry>();
   readonly #listeners: RoomManagerListener[] = [];
@@ -170,11 +171,14 @@ export class RoomManager {
     random: RandomSource;
     catalog: ContentCatalog;
     logger: Logger;
+    /** The most rooms held at once; default `LIMITS.maxRooms`. */
+    maxRooms?: number;
   }) {
     this.#clock = deps.clock;
     this.#random = deps.random;
     this.#catalog = deps.catalog;
     this.#logger = deps.logger;
+    this.#maxRooms = deps.maxRooms ?? LIMITS.maxRooms;
   }
 
   addListener(listener: RoomManagerListener): void {
@@ -183,10 +187,12 @@ export class RoomManager {
 
   /**
    * A new lobby on the default level with `user` as host. `already_in_room` if the user is in a
-   * room; `room_full` (logged) in the practically impossible case that no free code is found.
+   * room; `too_many_rooms` when the server holds `maxRooms` rooms; `room_full` (logged) in the practically impossible case that no free code is found.
    */
   create(user: RoomMember): RoomOutcome<Room> {
     if (this.#byUser.has(user.userId)) return fail("already_in_room");
+    // Synchronous, so two creates cannot both pass this check; a closed room has left `#rooms`.
+    if (this.#rooms.size >= this.#maxRooms) return fail("too_many_rooms");
     let code: string;
     try {
       code = generateRoomCode(this.#random, (c) => this.#rooms.has(c));

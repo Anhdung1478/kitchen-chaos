@@ -75,7 +75,7 @@ Levels, recipes and chefs are not served by the API. Both sides import the same 
 - **Rejoining is automatic:** when a socket connects and its user already owns a slot in a room, the server attaches the socket to that slot and sends the current state without being asked (see §6). When the user owns no slot, the server sends `room:none {}` instead.
 
 ### Error codes
-`unauthorized`, `invalid_payload`, `rate_limited`, `room_not_found`, `room_full`, `match_in_progress`, `already_in_room`, `not_in_room`, `not_host`, `not_enough_players`, `players_not_ready`, `invalid_level`, `invalid_chef`, `wrong_phase`.
+`unauthorized`, `invalid_payload`, `rate_limited`, `room_not_found`, `room_full`, `match_in_progress`, `already_in_room`, `not_in_room`, `not_host`, `not_enough_players`, `players_not_ready`, `invalid_level`, `invalid_chef`, `wrong_phase`, `too_many_rooms` (`room:create` while the server already holds `LIMITS.maxRooms` rooms).
 
 ---
 

@@ -89,13 +89,24 @@ type Driver = Pick<Fixture, "m" | "rec">;
 /** A manager whose rooms get `codes` in order and whose matches get MATCH_IDS in order.
  * `first` listeners are registered before the recorder. */
 function setup(
-  opts: { codes?: string[]; ints?: number[]; first?: RoomManagerListener[] } = {},
+  opts: {
+    codes?: string[];
+    ints?: number[];
+    first?: RoomManagerListener[];
+    maxRooms?: number;
+  } = {},
 ): Fixture {
   const clock = new ManualClock();
   const ints = opts.ints ?? (opts.codes ?? ["ABC234", "DEF567", "GHJ892"]).flatMap(codeInts);
   const random = scriptedRandom({ ints, uuids: [...MATCH_IDS] });
   const errors: string[] = [];
-  const m = new RoomManager({ clock, random, catalog, logger: recordingLogger(errors) });
+  const m = new RoomManager({
+    clock,
+    random,
+    catalog,
+    logger: recordingLogger(errors),
+    maxRooms: opts.maxRooms,
+  });
   for (const l of opts.first ?? []) m.addListener(l);
   const rec = new Recorder();
   m.addListener(rec);
@@ -198,6 +209,37 @@ describe("create", () => {
     // The old room's players can join the new room: the index forgot them.
     expect(f.m.join(member(0), "ABC234").ok).toBe(true);
     expect(f.clock.pendingTimers()).toBe(1);
+  });
+});
+
+describe("room cap", () => {
+  it("refuses a create beyond maxRooms with too_many_rooms, and a closed room frees its place", () => {
+    const f = setup({ maxRooms: 2 });
+    expectOk(f.m.create(member(0)));
+    expectOk(f.m.create(member(1)));
+    expect(codeOf(f.m.create(member(2)))).toBe("too_many_rooms");
+    expect(f.m.roomCount()).toBe(2);
+    expectOk(f.m.leave(uid(1))); // the room empties and is deleted
+    expect(f.m.roomCount()).toBe(1);
+    expectOk(f.m.create(member(2)));
+    expect(f.m.roomCount()).toBe(2);
+    expect(codeOf(f.m.create(member(3)))).toBe("too_many_rooms");
+  });
+
+  it("answers already_in_room before the cap to a user who is in a room", () => {
+    const f = setup({ maxRooms: 1 });
+    expectOk(f.m.create(member(0)));
+    expect(codeOf(f.m.create(member(0)))).toBe("already_in_room");
+  });
+
+  it("does not limit joining a full-cap server's existing room", () => {
+    const f = setup({ maxRooms: 1 });
+    const room = expectOk(f.m.create(member(0)));
+    expectOk(f.m.join(member(1), room.code));
+  });
+
+  it("defaults to LIMITS.maxRooms", () => {
+    expect(LIMITS.maxRooms).toBe(200);
   });
 });
 

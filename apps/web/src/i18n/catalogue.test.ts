@@ -89,7 +89,7 @@ describe("game data coverage", () => {
     ["pot", "pan", "steamer", "plate", "bowl", "extinguisher", "dirty-stack"].forEach((e) =>
       has(`equipment.${e}`),
     );
-    expect(SOCKET_ERROR_CODES).toHaveLength(14);
+    expect(SOCKET_ERROR_CODES).toHaveLength(15);
     [...SOCKET_ERROR_CODES, ...API_ERROR_CODES, ...CLIENT_ERROR_CODES].forEach((c) =>
       has(`error.${c}`),
     );

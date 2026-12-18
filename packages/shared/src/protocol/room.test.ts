@@ -93,7 +93,7 @@ describe("room payload rules", () => {
   });
 
   it("knows all 14 socket error codes", () => {
-    expect(SOCKET_ERROR_CODES).toHaveLength(14);
+    expect(SOCKET_ERROR_CODES).toHaveLength(15);
   });
 
   it("has a payload schema for every room event", () => {

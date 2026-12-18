@@ -18,6 +18,9 @@ export const LIMITS = {
   socketRevokedSessionMemoryMs: 10000,
   socketRevokedSessionMemoryMax: 10000,
   roomCapacity: 4,
+  // Rooms the server holds at once (a room is held from creation until it closes). No value is
+  // planned in the docs; 200 is generous for a friends-sized game and bounds memory.
+  maxRooms: 200,
   minPlayersToStart: 2,
   // Must equal hostMigrationMs: lobby host migration happens through the host's slot hold
   // (RoomManager checks this at load).

@@ -28,6 +28,7 @@ export const SOCKET_ERROR_CODES = [
   "invalid_level",
   "invalid_chef",
   "wrong_phase",
+  "too_many_rooms",
 ] as const;
 export type SocketErrorCode = (typeof SOCKET_ERROR_CODES)[number];
 export const SocketErrorCodeSchema = z.enum(SOCKET_ERROR_CODES);

@@ -93,6 +93,7 @@ export const en = {
     invalid_level: "That kitchen isn't available.",
     invalid_chef: "That chef isn't available.",
     wrong_phase: "You can't do that right now.",
+    too_many_rooms: "The server has too many rooms right now. Try again in a bit.",
     validation: "Please check the highlighted fields.",
     username_taken: "That username is taken.",
     email_taken: "That email is already registered.",

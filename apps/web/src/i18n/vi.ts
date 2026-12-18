@@ -95,6 +95,7 @@ export const vi: Messages = {
     invalid_level: "Căn bếp này không có sẵn.",
     invalid_chef: "Đầu bếp này không có sẵn.",
     wrong_phase: "Giờ chưa làm vậy được đâu.",
+    too_many_rooms: "Máy chủ đang có quá nhiều phòng. Thử lại sau nhé!",
     validation: "Kiểm tra lại các ô được đánh dấu nhé.",
     username_taken: "Tên đăng nhập này có người dùng rồi.",
     email_taken: "Email này đã được đăng ký rồi.",

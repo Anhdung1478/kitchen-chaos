@@ -1178,7 +1178,7 @@ describe("randomised operations", () => {
     for (let i = 0; i < 30; i++) fuzz(0x5eed + i * 7919, 400, seen);
 
     const roomLevel = SOCKET_ERROR_CODES.filter(
-      (c) => !NOT_ROOM_CODES.includes(c) && c !== "room_not_found",
+      (c) => !NOT_ROOM_CODES.includes(c) && c !== "room_not_found" && c !== "too_many_rooms",
     );
     const expected = [
       "ok",
