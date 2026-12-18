@@ -86,6 +86,10 @@ describe("isReservedCode", () => {
       "F5",
       "F11",
       "F12",
+      "ControlLeft",
+      "ControlRight",
+      "AltLeft",
+      "AltRight",
       "MetaLeft",
       "MetaRight",
       "OSLeft",
@@ -107,7 +111,7 @@ describe("isReservedCode", () => {
   });
 
   it("allows ordinary keys", () => {
-    for (const code of ["KeyA", "Digit1", "Space", "ShiftLeft", "ControlRight", "F13", "Numpad5"]) {
+    for (const code of ["KeyA", "Digit1", "Space", "ShiftLeft", "ShiftRight", "F13", "Numpad5"]) {
       expect(isReservedCode(code), code).toBe(false);
     }
   });
@@ -336,6 +340,26 @@ describe("assignKey", () => {
       ok: false,
       reason: "reserved",
     });
+  });
+
+  it("refuses Ctrl and Alt", () => {
+    for (const code of ["ControlLeft", "ControlRight", "AltLeft", "AltRight"]) {
+      expect(assignKey(DEFAULT_BINDINGS, "interact", 1, code, "swap"), code).toEqual({
+        ok: false,
+        reason: "reserved",
+      });
+    }
+  });
+
+  it("falls back to the defaults for a stored Ctrl or Alt binding, keeping the others", () => {
+    const b = resolveBindings({
+      moveUp: ["ControlLeft"],
+      moveDown: ["KeyK", "AltRight"],
+      interact: ["KeyI"],
+    });
+    expect(b.moveUp).toEqual(DEFAULT_BINDINGS.moveUp);
+    expect(b.moveDown).toEqual(DEFAULT_BINDINGS.moveDown);
+    expect(b.interact).toEqual(["KeyI", null]);
   });
 
   it("lets Escape go back to the settings primary", () => {

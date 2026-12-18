@@ -102,6 +102,8 @@ function IdentityCard({ initial }: { initial: ProfileDto }) {
   const confirmedChef = useRef(initial.chefId);
   const wantedChef = useRef(initial.chefId);
   const chefSaving = useRef(false);
+  /** The chef toast on screen: the next one replaces it, so slow clicks do not stack either. */
+  const chefToast = useRef<number | null>(null);
   /** False once the card is gone: a save still finishes (and patches the session) but touches no state. */
   const mounted = useRef(true);
   useEffect(() => {
@@ -154,6 +156,7 @@ function IdentityCard({ initial }: { initial: ProfileDto }) {
     setChef(id);
     if (chefSaving.current) return;
     chefSaving.current = true;
+    let lastSaved = false;
     try {
       while (wantedChef.current !== confirmedChef.current) {
         const target = wantedChef.current;
@@ -161,16 +164,24 @@ function IdentityCard({ initial }: { initial: ProfileDto }) {
         if (result.ok) {
           confirmedChef.current = result.data.profile.chefId;
           useSession.getState().patchUser({ chefId: confirmedChef.current });
-          if (mounted.current) useToasts.getState().push("success", t("profile.updated"));
-        } else if (mounted.current) {
-          useToasts.getState().push("error", errorMessage(t, result.code));
+          lastSaved = true;
+        } else {
+          lastSaved = false;
+          if (mounted.current) useToasts.getState().push("error", errorMessage(t, result.code));
         }
         if (wantedChef.current === target) wantedChef.current = confirmedChef.current;
       }
     } finally {
       chefSaving.current = false;
       wantedChef.current = confirmedChef.current;
-      if (mounted.current) setChef(wantedChef.current);
+      if (mounted.current) {
+        setChef(wantedChef.current);
+        // One toast for a burst of quick changes, when its last save went through.
+        if (lastSaved) {
+          if (chefToast.current !== null) useToasts.getState().dismiss(chefToast.current);
+          chefToast.current = useToasts.getState().push("success", t("profile.updated"));
+        }
+      }
     }
   };
 

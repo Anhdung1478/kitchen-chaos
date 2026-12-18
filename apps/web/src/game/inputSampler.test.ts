@@ -351,13 +351,10 @@ describe("InputSampler (DOM)", () => {
     expect(sampler.sample()).toEqual(ZERO_INPUT);
   });
 
-  it("works with Shift held (dash) and with a bound Ctrl key", () => {
+  it("works with Shift held (dash)", () => {
     down("ShiftLeft", { shiftKey: true });
     down("KeyD", { shiftKey: true });
     expect(sampler.sample()).toEqual(frame({ mx: 1, dash: true }));
-    sampler.setBindings(rebound(DEFAULT_BINDINGS, "throw", 1, "ControlLeft"));
-    down("ControlLeft", { ctrlKey: true });
-    expect(sampler.sample()).toEqual(frame({ throw: true }));
   });
 
   it("returns zero while suspended and needs a new non-repeat keydown after resume", () => {
@@ -491,22 +488,6 @@ describe("InputSampler: modifiers, lost keyups, focus and listeners", () => {
   afterEach(() => {
     sampler.detach();
     document.body.innerHTML = "";
-  });
-
-  it("keeps every game key working while a bound Ctrl key is held", () => {
-    sampler.setBindings(rebound(DEFAULT_BINDINGS, "dash", 0, "ControlLeft"));
-    down("ControlLeft", { ctrlKey: true });
-    const e = down("KeyD", { ctrlKey: true });
-    expect(e.defaultPrevented).toBe(true);
-    expect(sampler.sample()).toEqual(frame({ mx: 1, dash: true }));
-    expect(sampler.sample()).toEqual(frame({ mx: 1 }));
-  });
-
-  it("keeps every game key working while a bound Alt key is held", () => {
-    sampler.setBindings(rebound(DEFAULT_BINDINGS, "dash", 1, "AltRight"));
-    down("AltRight", { altKey: true });
-    down("KeyW", { altKey: true });
-    expect(sampler.sample()).toEqual(frame({ my: -1, dash: true }));
   });
 
   it("ignores Ctrl+key and does not block it while Ctrl is unbound", () => {

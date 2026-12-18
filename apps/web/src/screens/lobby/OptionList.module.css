@@ -48,3 +48,15 @@
 .option[aria-disabled="true"][data-selected="true"]:hover {
   background: var(--kc-yolk-200);
 }
+
+/* Keyboard focus is a blue ring outside the card (outline, so nothing shifts), told apart from the
+   yellow selection ring; the mouse never shows it (:focus-visible). */
+.option:focus-visible {
+  outline: 3px solid var(--kc-blueberry-600);
+  outline-offset: 4px;
+  box-shadow: none;
+}
+
+.option[data-selected="true"]:focus-visible {
+  box-shadow: 0 0 0 4px var(--kc-yolk-400);
+}

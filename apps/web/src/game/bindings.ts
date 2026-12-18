@@ -54,6 +54,11 @@ const RESERVED_CODES: ReadonlySet<string> = new Set([
   "F10",
   "F11",
   "F12",
+  // The browser acts on these while they are held (Ctrl+W closes the tab, Alt+Left goes back).
+  "ControlLeft",
+  "ControlRight",
+  "AltLeft",
+  "AltRight",
   "MetaLeft",
   "MetaRight",
   "OSLeft",

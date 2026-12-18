@@ -286,6 +286,48 @@ describe("ProfileScreen", () => {
       await waitFor(() => expect(useSession.getState().user?.chefId).toBe("taro"));
     });
 
+    it("a burst of quick changes shows one 'Profile updated!' toast, after the last save", async () => {
+      const pending = deferred();
+      renderScreen();
+      await userEvent.click(await screen.findByTestId("profile-chef-mango"));
+      await userEvent.click(screen.getByTestId("profile-chef-basil"));
+      await userEvent.click(screen.getByTestId("profile-chef-taro"));
+      await act(async () => pending[0]?.settle(withChef("mango")));
+      expect(useToasts.getState().items).toEqual([]);
+      await waitFor(() => expect(pending).toHaveLength(2));
+      await act(async () => pending[1]?.settle(withChef("taro")));
+      await waitFor(() => expect(useToasts.getState().items).toHaveLength(1));
+      expect(useToasts.getState().items[0]).toMatchObject({
+        variant: "success",
+        text: "Profile updated!",
+      });
+    });
+
+    it("two changes one after the other leave one toast on screen", async () => {
+      mockApi();
+      vi.spyOn(api, "patchProfile")
+        .mockResolvedValueOnce(withChef("mango"))
+        .mockResolvedValueOnce(withChef("taro"));
+      renderScreen();
+      await userEvent.click(await screen.findByTestId("profile-chef-mango"));
+      await waitFor(() => expect(useToasts.getState().items).toHaveLength(1));
+      await userEvent.click(screen.getByTestId("profile-chef-taro"));
+      await waitFor(() => expect(useSession.getState().user?.chefId).toBe("taro"));
+      await waitFor(() => expect(useToasts.getState().items).toHaveLength(1));
+    });
+
+    it("a failed save of a burst shows its error and no success toast", async () => {
+      const pending = deferred();
+      renderScreen();
+      await userEvent.click(await screen.findByTestId("profile-chef-mango"));
+      await userEvent.click(screen.getByTestId("profile-chef-taro"));
+      await act(async () => pending[0]?.settle(withChef("mango")));
+      await waitFor(() => expect(pending).toHaveLength(2));
+      await act(async () => pending[1]?.settle(fail(500, "internal")));
+      await waitFor(() => expect(selected()).toEqual(["mango"]));
+      expect(useToasts.getState().items.map((i) => i.variant)).toEqual(["error"]);
+    });
+
     it("A fails and nothing else was clicked: back to the confirmed chef", async () => {
       const pending = deferred();
       renderScreen();
