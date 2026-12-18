@@ -1,0 +1,159 @@
+# Deploying Kitchen Chaos
+
+This document covers running the game on your own machine, building and running it in production with Docker Compose, putting HTTPS in front of it, and inviting friends. Limits of the game itself (one server process, rooms lost on a restart, PC browsers only) are in `docs/known-limitations.md`. Commands are for Linux or macOS shells; the PowerShell version is given where it differs.
+
+## What runs where
+
+- The **game server** is one Node process: Express (the API, and in production the built web app), Socket.IO (WebSocket only) and the match loop. It listens on one port.
+- **PostgreSQL 17** stores accounts, sessions, settings, profiles and saved matches. Rooms and running matches live only in the server's memory.
+- The browser talks to the server on its own origin: pages, `/api/*` and `/socket.io/*` all come from the same address.
+
+## Local development
+
+```sh
+cp .env.example .env     # PowerShell: Copy-Item .env.example .env
+pnpm install             # also generates the Prisma client
+pnpm db:up               # starts the development PostgreSQL (docker-compose.yml) and waits for it
+pnpm db:migrate          # prisma migrate dev on the development database
+pnpm dev                 # server on http://localhost:122, web app on http://localhost:5173
+```
+
+Open http://localhost:5173. Vite serves the web app and proxies `/api` and `/socket.io` to the server on port 122 (it reads `PORT` from `.env`). Port 122 alone does not serve pages in development. `pnpm db:down` stops the database and keeps its data. The development database is for local use only: its user and password are `kitchen`, and it listens on `127.0.0.1:5432`.
+
+## Environment variables
+
+The server reads these through `apps/server/src/config/env.ts`. Real environment variables win over a repository `.env` file (loaded only when it exists). A bad value stops the server at start with one error line.
+
+| Variable        | Default       | Meaning                                                                                                                                                       |
+| --------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `DATABASE_URL`  | none          | Required. A `postgresql://` URL.                                                                                                                              |
+| `PORT`          | `122`         | Port the server listens on (1-65535). The Docker image sets `8080`.                                                                                           |
+| `NODE_ENV`      | `development` | `development`, `test` or `production`. `production` makes the session cookie `Secure` and serves the built web app.                                           |
+| `TRUST_PROXY`   | `0`           | Number of reverse proxies in front of the server (0-10; `false` is 0, `true` is 1). See "TRUST_PROXY".                                                        |
+| `EXTRA_ORIGINS` | empty         | Extra browser origins allowed besides the page's own, comma-separated, each `scheme://host[:port]` with no path.                                              |
+| `WEB_DIST_DIR`  | unset         | Production only: absolute path of the built web app (`apps/web/dist`). Ignored in other modes. If the folder has no `index.html`, the server refuses to start. |
+
+`KC_TEST_MATCH_SECONDS` exists for the test suites only and is refused outside `NODE_ENV=test`. The Compose file adds `POSTGRES_PASSWORD`, `KC_BIND_ADDRESS`, `KC_HOST_PORT`, `TRUST_PROXY` and `EXTRA_ORIGINS`; see below. There is no session secret: a session is a random token stored (hashed) in the database.
+
+## Migrations
+
+- Development: `pnpm db:migrate` (`prisma migrate dev`).
+- Production: the Compose file has a `migrate` service that runs `prisma migrate deploy` once and exits. The game server starts only if it exited with 0, so a failed migration keeps the new version from starting. To run it by hand: `docker compose -f docker-compose.prod.yml --env-file .env.production run --rm migrate`.
+
+## Production build
+
+The `Dockerfile` has two targets, built by Compose:
+
+- `runtime` (the default): the game server and the built web app. The web app is built with `NODE_ENV=production`, and `scripts/check-web-bundle.mjs` fails the build if the bundle is a development build. It runs as the unprivileged `node` user and listens on port 8080 inside the container. No secret is baked in.
+- `migrate`: the Prisma CLI that applies the migrations.
+
+The server sends a Content-Security-Policy that allows only the page's own origin (scripts, styles, fonts, `data:` images and connections), forbids framing, and sets the other helmet headers. A browser may log one report about `eval` per page load; the game works without it.
+
+Without Docker you can run the same server code: build the web app with `NODE_ENV=production pnpm --filter @kc/web build`, then start the server with `NODE_ENV=production`, `PORT`, `DATABASE_URL` and `WEB_DIST_DIR` set to the absolute path of `apps/web/dist` (from `apps/server`: `node --import tsx src/server.ts`). Build with `NODE_ENV=production` set in the shell: a repository `.env` that says `development` would otherwise give a development bundle.
+
+## Running with Compose
+
+`docker-compose.prod.yml` is its own project (`kitchen-chaos-prod`) with its own database volume, separate from the development database. It starts PostgreSQL (not published on the host), the one-shot `migrate` service, and `app`, which is published on `127.0.0.1:8080` only. `app` has a read-only file system, no extra capabilities, a health check, `restart: unless-stopped`, and a 20 s stop grace period.
+
+**1. Create the secrets file.** Put the production values in `.env.production`. It is git-ignored (`.env.*`); never commit it or paste it into a chat or issue.
+
+```sh
+echo "POSTGRES_PASSWORD=$(openssl rand -hex 24)" > .env.production
+```
+
+```powershell
+$b = New-Object byte[] 24
+[Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b)
+"POSTGRES_PASSWORD=" + (($b | ForEach-Object { $_.ToString('x2') }) -join '') | Set-Content -Encoding ascii .env.production
+```
+
+Use URL-safe characters (hex is fine): the password is placed in the database URL. Optional lines in the same file: `TRUST_PROXY` (default `1`), `EXTRA_ORIGINS`, `KC_BIND_ADDRESS` (default `127.0.0.1`) and `KC_HOST_PORT` (default `8080`). Keep `KC_BIND_ADDRESS` at `127.0.0.1` when the proxy or tunnel runs on the same machine. Without `--env-file`, Compose reads `.env`, which in a development checkout is the development file, so pass `--env-file .env.production` on every command below.
+
+**2. Build and start.** Build one image at a time; two large builds in parallel have crashed Docker Desktop's engine.
+
+```sh
+docker compose -f docker-compose.prod.yml --env-file .env.production build migrate
+docker compose -f docker-compose.prod.yml --env-file .env.production build app
+docker compose -f docker-compose.prod.yml --env-file .env.production up -d
+```
+
+**3. Check it.** `docker compose -f docker-compose.prod.yml --env-file .env.production ps` shows `app` as healthy, and http://localhost:8080/api/health answers `{"ok":true}`. Chromium accepts the `Secure` session cookie on `http://localhost`, so you can try the game at http://localhost:8080 before adding HTTPS.
+
+Daily use (add the two flags as above):
+
+- Logs: `docker compose ... logs -f app`
+- Stop and start: `docker compose ... stop`, then `docker compose ... start`
+- Stop and remove the containers, keeping the data: `docker compose ... down`. **Never add `-v`** unless you want to delete the database volume.
+- Update: `git pull`, run the two `build` commands, then `docker compose ... up -d`. The migrations run on start. Restarting `app` ends every running match and room (see the limitations).
+- Back up the database:
+
+```sh
+docker compose -f docker-compose.prod.yml --env-file .env.production exec postgres pg_dump -U kitchen -Fc -f /tmp/kc.dump kitchen_chaos
+docker compose -f docker-compose.prod.yml --env-file .env.production cp postgres:/tmp/kc.dump ./kc.dump
+```
+
+- Restore a backup into an empty or existing database: copy it back with `cp ./kc.dump postgres:/tmp/kc.dump`, then `exec postgres pg_restore -U kitchen -d kitchen_chaos --clean --if-exists /tmp/kc.dump`.
+
+## HTTPS and WebSocket behind a reverse proxy
+
+Browsers keep the session cookie only over HTTPS (the cookie is `Secure` in production), so a public address needs HTTPS. The proxy must pass WebSocket upgrades (Socket.IO uses WebSocket only), keep the `Host` header, and add `X-Forwarded-For`. A Caddy example on the same host, with `game.example.com` pointing at it and ports 80 and 443 open:
+
+```
+game.example.com {
+	reverse_proxy 127.0.0.1:8080
+}
+```
+
+Caddy gets its certificate by itself, upgrades WebSocket connections without extra settings, and passes the original `Host`. With the default `TRUST_PROXY=1` in the Compose file this is a complete set-up. A proxy on another machine needs `KC_BIND_ADDRESS` set to an address it can reach (and a firewall that lets in only the proxy).
+
+## TRUST_PROXY
+
+`TRUST_PROXY` is the number of proxies between the browser and the server, not a yes-or-no switch. Each proxy adds the address it received the request from to the end of `X-Forwarded-For`; the server counts that many entries from the end and takes the next one as the visitor's address. That address is what the rate limits (5 registrations an hour, login attempts) are keyed on. The server also reads `X-Forwarded-Host` only when the value is above 0.
+
+- **Caddy or nginx on the same host:** 1 (the Compose default).
+- **Cloudflare tunnel (`cloudflared`) straight to the app:** 1. Cloudflare's edge adds the visitor's address and `cloudflared` is the server's only direct peer.
+- **Browsers connecting straight to the port, with no proxy:** 0.
+- **Caddy and a tunnel both:** 2 only if each of them really appends to `X-Forwarded-For`. Caddy by default does not trust a forwarded address it receives and replaces it with the one it sees, so the simplest set-up is to point the tunnel straight at the app and not use Caddy as well.
+- **Too high:** the server reads an entry the visitor wrote, so anyone can pick their own address with a forged `X-Forwarded-For` header and get past the rate limits.
+- **Too low:** every visitor appears with the proxy's address and they all share one limit, so five registrations an hour in total and a shared login limit.
+
+## Public origin and `EXTRA_ORIGINS`
+
+Every change to data (register, login, profile, settings) and every WebSocket connection checks the `Origin` header against the address the request arrived on: the `Host` header, or the first `X-Forwarded-Host` when `TRUST_PROXY` is above 0. They must have the same host and port. Behind Caddy nothing more is needed. If a proxy or tunnel rewrites `Host` (for example to `localhost:8080`) and sends no `X-Forwarded-Host`, requests fail with `403 forbidden_origin` and the socket is refused. Then list the public origin in `EXTRA_ORIGINS` (for example `EXTRA_ORIGINS=https://game.example.com`, no path, no trailing slash) and run `up -d` again. Origins listed there are allowed in addition to the rule above.
+
+## Hosting from this PC with a Cloudflare quick tunnel
+
+A quick tunnel gives a temporary `https://<random-words>.trycloudflare.com` address that reaches a port on your PC, with no account and no router changes. Install `cloudflared` (https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/), start the production stack as above, and run:
+
+```sh
+cloudflared tunnel --url http://localhost:8080
+```
+
+8080 is the port the Compose file publishes by default (`KC_HOST_PORT`). Keep `TRUST_PROXY=1`. Share the `https://...trycloudflare.com` address that `cloudflared` prints. If registering or logging in fails with `forbidden_origin`, set `EXTRA_ORIGINS` to that address as described above.
+
+The development servers are different: `pnpm dev` serves pages on port 5173 and the API on port 122, so `cloudflared tunnel --url http://localhost:5173` shows the game through Vite, with `TRUST_PROXY` left at 0 there and Vite's development host check possibly refusing the tunnel's host name. Use the production stack for anything other than a quick look.
+
+A quick tunnel's address changes every time it starts, and the game is online only while the PC, Docker and `cloudflared` are running. A tunnel with a fixed name needs a Cloudflare account and is not covered here.
+
+## Inviting friends
+
+1. Send them the HTTPS address (the `trycloudflare.com` address, or `https://game.example.com`).
+2. Each friend opens it in a PC browser (Chromium-based browsers such as Chrome and Edge were tested; Firefox was not; Macs and Safari are not supported for now) and registers an account.
+3. One player chooses Create room and sends the six-character room code; the others choose Join room and type it.
+4. Two to four players per room. Everyone picks a chef and presses ready, and the host starts the match.
+
+If the address changes (a new quick tunnel), send the new one; accounts and saved matches stay in the database. A room is lost when the server restarts.
+
+## Troubleshooting
+
+- **Logging in works but you are logged out at once, or no cookie is set:** the page is not served over HTTPS (the cookie is `Secure`), or the public origin does not match the request (see `EXTRA_ORIGINS`). `http://localhost` works in Chromium; a plain `http://` LAN address does not.
+- **`403 forbidden_origin` on register or login:** the proxy changed `Host`; set `EXTRA_ORIGINS`.
+- **The page loads but the game cannot connect:** the proxy does not pass WebSocket upgrades, or the origin check refuses the socket. Check the browser's Network tab for the `/socket.io/` request.
+- **"Too many attempts" for everyone at once:** `TRUST_PROXY` is lower than the number of proxies, so all visitors share one address.
+- **A blank page:** open the browser console and look for Content-Security-Policy errors; check that the page comes from the game server and not from another host in front of it that adds its own policy.
+- **The `app` container restarts or is unhealthy:** read `docker compose ... logs app`. A start error is one line; typical causes are a wrong `DATABASE_URL`, a bad `TRUST_PROXY` or `EXTRA_ORIGINS` value, or a failed migration (see the `migrate` logs).
+- **Compose says `Set POSTGRES_PASSWORD`:** the command was run without `--env-file .env.production`.
+
+## What was verified
+
+To be filled in by task 8.5 (production check): what was run and observed, and what was not.
