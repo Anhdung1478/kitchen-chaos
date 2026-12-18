@@ -9,6 +9,8 @@ This is a game for friends, and everything below is known and accepted for the f
 - Behind a reverse proxy or tunnel the server must be told how many proxies there are (`TRUST_PROXY`); otherwise all visitors share one address for the rate limits. The game port must then be reachable only through the proxy.
 - The same-origin check follows the Host header (or the trusted forwarded host). A LAN-only server is open to DNS rebinding; there is no allow-list of host names.
 - The server listens on all network interfaces; there is no setting to bind one.
+- At the time of writing the production container (`docker-compose.prod.yml`) has not been run end to end. The production-mode server was checked locally without Docker, and `docs/deployment.md` says what has been verified.
+- The Docker base images are pinned by tag (`node:24-bookworm-slim`, `postgres:17-alpine`), not by digest, so a rebuild can pick up a newer image with the same tag.
 - All measurements were made on one PC with the server on the same machine. Play over a slow or unstable network was not measured, and there is no input buffer: the client smooths small position corrections.
 - If the server meets an internal error during a match, the match ends without a result and the room goes back to the lobby. If a room cannot be recovered, everyone returns to the menu without an explanation.
 
@@ -16,7 +18,7 @@ This is a game for friends, and everything below is known and accepted for the f
 
 - There is no email verification and no password reset. An email is stored but no mail is sent, so a forgotten password cannot be recovered.
 - Login attempts are limited per account, so a person can use up another person's attempts for a few minutes.
-- Logging in on a second device ends the first device's game connection within about a minute (the server re-checks sessions every 60 s).
+- Logging in on a second device ends the first device's game connection within about a minute (the server re-checks sessions every 60 s; no end-to-end test covers this periodic re-check).
 - Display names may contain invisible or look-alike characters, and two players may have the same name. Only control characters are refused.
 
 ## Saving and restarts

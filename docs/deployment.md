@@ -47,7 +47,7 @@ The `Dockerfile` has two targets, built by Compose:
 - `runtime` (the default): the game server and the built web app. The web app is built with `NODE_ENV=production`, and `scripts/check-web-bundle.mjs` fails the build if the bundle is a development build. It runs as the unprivileged `node` user and listens on port 8080 inside the container. No secret is baked in.
 - `migrate`: the Prisma CLI that applies the migrations.
 
-The server sends a Content-Security-Policy that allows only the page's own origin (scripts, styles, fonts, `data:` images and connections), forbids framing, and sets the other helmet headers. A browser may log one report about `eval` per page load; the game works without it.
+The server sends a Content-Security-Policy that allows only the page's own origin (scripts, styles, fonts, `data:` images and connections), forbids framing, and sets the other helmet headers. HSTS is sent with a one-year max-age and without `includeSubDomains`: a browser that has loaded the game over HTTPS refuses plain HTTP to that host name for a year, but other subdomains of the same domain are not affected. The browser console shows no Content-Security-Policy violation in the local production-mode run.
 
 Without Docker you can run the same server code: build the web app with `NODE_ENV=production pnpm --filter @kc/web build`, then start the server with `NODE_ENV=production`, `PORT`, `DATABASE_URL` and `WEB_DIST_DIR` set to the absolute path of `apps/web/dist` (from `apps/server`: `node --import tsx src/server.ts`). Build with `NODE_ENV=production` set in the shell: a repository `.env` that says `development` would otherwise give a development bundle.
 
@@ -69,7 +69,7 @@ $b = New-Object byte[] 24
 
 Use URL-safe characters (hex is fine): the password is placed in the database URL. Optional lines in the same file: `TRUST_PROXY` (default `1`), `EXTRA_ORIGINS`, `KC_BIND_ADDRESS` (default `127.0.0.1`) and `KC_HOST_PORT` (default `8080`). Keep `KC_BIND_ADDRESS` at `127.0.0.1` when the proxy or tunnel runs on the same machine. Without `--env-file`, Compose reads `.env`, which in a development checkout is the development file, so pass `--env-file .env.production` on every command below.
 
-**2. Build and start.** Build one image at a time; two large builds in parallel have crashed Docker Desktop's engine.
+**2. Build and start.** Build one image at a time; two large builds in parallel have crashed Docker Desktop's engine. Do not build an image while the test suites run on the same machine: with many CPU cores and 16 GB of RAM, `pnpm test` starts one worker per core and can exhaust memory (`pnpm test --maxWorkers=6` uses fewer processes), and a Docker Desktop engine failure during an image build happened in exactly that situation.
 
 ```sh
 docker compose -f docker-compose.prod.yml --env-file .env.production build migrate
