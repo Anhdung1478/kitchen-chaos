@@ -775,4 +775,88 @@ describe("real engine", () => {
     expect(row?.levelId).toBe("test-kitchen");
     expect(row?.participants.map((x) => x.userId).sort()).toEqual([a.userId, b.userId].sort());
   }, 30_000);
+
+  it("two chefs pressing E at the same pot in one tick: the lower slot gets it, the other is refused, and both clients agree", async () => {
+    const a = await player();
+    const b = await player();
+    const code = (await ack(a, "room:create")).room?.code ?? "";
+    expect((await ack(b, "room:join", { code })).ok).toBe(true);
+    expect(await ack(a, "room:setLevel", { levelId: "test-kitchen" })).toEqual({ ok: true });
+    expect(await ack(a, "room:setReady", { ready: true })).toEqual({ ok: true });
+    expect(await ack(b, "room:setReady", { ready: true })).toEqual({ ok: true });
+    expect(await ack(a, "room:start")).toEqual({ ok: true });
+    const startA = MatchStartSchema.parse(await nextEvent(a.socket, "match:start"));
+    const startB = MatchStartSchema.parse(await nextEvent(b.socket, "match:start"));
+    // test-kitchen has one pot, on the stove at tile (3, 1): the only item that can be contested.
+    expect(startA.keyframe.items?.map((item) => item.def)).toEqual(["pot"]);
+    await server.clock.advanceAsync(3100);
+    await statePhase(a, "playing");
+
+    // One input per client per tick, each followed by 17 ms, so the input budget drops none.
+    // Slot 0 (starts at tile (2, 2)) walks east, then north; slot 1 (starts at (4, 3)) walks north
+    // along column 4, then west. Both end up next to the stove, facing it: slot 0 below it, slot 1
+    // to its right.
+    let seq = startA.keyframe.ack;
+    const step = async (
+      mine: Partial<InputMsg>,
+      theirs: Partial<InputMsg>,
+      extra?: { settle: boolean },
+    ): Promise<void> => {
+      seq += 1;
+      a.socket.emit("match:input", input(seq, mine));
+      b.socket.emit("match:input", input(seq, theirs));
+      if (extra?.settle === true) await settle(50);
+      await server.clock.advanceAsync(17);
+    };
+    for (let tick = 0; tick < 36; tick += 1) {
+      await step(tick < 10 ? { mx: 1 } : { my: -1 }, tick < 30 ? { my: -1 } : { mx: -1 });
+    }
+    for (let tick = 0; tick < 20; tick += 1) await step({ my: -1 }, { mx: -1 });
+    await server.clock.advanceAsync(200);
+    const placed = await snapWhere(a, (snap) => snap.ack >= seq);
+    const where = (slot: number) => placed.players.find((p) => p.slot === slot);
+    // Slot 0 stands in tile (3, 2) looking north; slot 1 in tile (4, 1) looking west.
+    expect([Math.floor((where(0)?.x ?? 0) / 100), Math.floor((where(0)?.y ?? 0) / 100)]).toEqual([
+      3, 2,
+    ]);
+    expect(where(0)?.facing).toBe(192);
+    expect([Math.floor((where(1)?.x ?? 0) / 100), Math.floor((where(1)?.y ?? 0) / 100)]).toEqual([
+      4, 1,
+    ]);
+    expect(where(1)?.facing).toBe(128);
+    for (const p of [a, b]) await takeAll(p.socket, "match:events");
+
+    // Both press E in the same tick: both inputs are in the server's queue before the clock moves.
+    await step({ interact: true }, { interact: true }, { settle: true });
+    await server.clock.advanceAsync(300);
+    await settle(100);
+
+    const eventsOf = async (p: Player): Promise<GameEvent[]> =>
+      (await takeAll<GameEvent[]>(p.socket, "match:events")).flat();
+    const eventsA = await eventsOf(a);
+    const eventsB = await eventsOf(b);
+    // Everyone sees the pickup; only the player who was refused hears the refusal.
+    for (const events of [eventsA, eventsB]) {
+      expect(events.filter((e) => e.e === "pickup")).toEqual([{ e: "pickup", slot: 0, itemId: 1 }]);
+    }
+    expect(eventsA.filter((e) => e.e === "interactRejected")).toEqual([]);
+    expect(eventsB.filter((e) => e.e === "interactRejected")).toEqual([
+      { e: "interactRejected", slot: 1, reason: "nothing_to_take" },
+    ]);
+    // Replay every snapshot each client got: where is each item now?
+    const finalItems = async (p: Player, start: MatchStart) => {
+      const known = new Map(start.keyframe.items?.map((item) => [item.id, item.loc]));
+      for (const snap of await takeAll<unknown>(p.socket, "match:snap")) {
+        const parsed = SnapshotSchema.parse(snap);
+        for (const item of parsed.items ?? []) known.set(item.id, item.loc);
+        for (const id of parsed.removedItems ?? []) known.delete(id);
+      }
+      return [...known.entries()];
+    };
+    const seenByA = await finalItems(a, startA);
+    const seenByB = await finalItems(b, startB);
+    // One pot, held by slot 0: nothing duplicated, nothing lost, and slot 1 holds nothing.
+    expect(seenByA).toEqual([[1, { t: "held", slot: 0 }]]);
+    expect(seenByB).toEqual(seenByA);
+  }, 30_000);
 });
