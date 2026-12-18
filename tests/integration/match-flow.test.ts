@@ -826,8 +826,21 @@ describe("real engine", () => {
     expect(where(1)?.facing).toBe(128);
     for (const p of [a, b]) await takeAll(p.socket, "match:events");
 
-    // Both press E in the same tick: both inputs are in the server's queue before the clock moves.
-    await step({ interact: true }, { interact: true }, { settle: true });
+    // Both press E in the same tick. The clock is manual, so no tick runs between the two emits:
+    // the server's tick counter is the same before the first emit and after both inputs have
+    // arrived, and the next tick that runs finds both in its queue.
+    const runner = server.realtime.matches.runnerFor(code);
+    if (runner === undefined) throw new Error("no runner");
+    const tickNow = (): number => runner.matchStartFor(0).keyframe.tick;
+    const tickBefore = tickNow();
+    seq += 1;
+    a.socket.emit("match:input", input(seq, { interact: true }));
+    // (A clock advance here would put the two presses in different ticks.)
+    b.socket.emit("match:input", input(seq, { interact: true }));
+    await settle(50);
+    expect(tickNow()).toBe(tickBefore);
+    await server.clock.advanceAsync(17);
+    expect(tickNow()).toBeGreaterThan(tickBefore);
     await server.clock.advanceAsync(300);
     await settle(100);
 
