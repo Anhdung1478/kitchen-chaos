@@ -344,13 +344,17 @@ export class ItemLayer {
     if (p.parent === "station") {
       if (this.stationIds.has(p.stationId)) {
         this.levelView.itemAnchor(p.stationId, holder.position);
-        if (entry.key.startsWith("ingredient:")) holder.scale.setScalar(STANDALONE_INGREDIENT_SCALE);
+        if (entry.key?.startsWith("ingredient:") === true) {
+          holder.scale.setScalar(STANDALONE_INGREDIENT_SCALE);
+        }
       } else {
         holder.visible = false;
       }
     } else if (p.parent === "world") {
       holder.position.set(p.x, p.y, p.z);
-      if (entry.key.startsWith("ingredient:")) holder.scale.setScalar(STANDALONE_INGREDIENT_SCALE);
+      if (entry.key?.startsWith("ingredient:") === true) {
+        holder.scale.setScalar(STANDALONE_INGREDIENT_SCALE);
+      }
     } else {
       holder.visible = false; // held by a slot without a chef, or in a container that is gone
     }
