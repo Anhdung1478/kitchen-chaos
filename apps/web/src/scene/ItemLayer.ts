@@ -49,6 +49,7 @@ interface Entry {
 
 /** The stand-in for an item the view-model does not know: a small neutral box, kit-owned resources. */
 const UNKNOWN_BOX_SIZE = 0.24;
+const STANDALONE_INGREDIENT_SCALE = 1.35;
 const UNKNOWN_BOX_COLOUR = 0xb9b2a6;
 
 let layerCount = 0;
@@ -341,10 +342,15 @@ export class ItemLayer {
     resetTransform(holder);
     holder.visible = true;
     if (p.parent === "station") {
-      if (this.stationIds.has(p.stationId)) this.levelView.itemAnchor(p.stationId, holder.position);
-      else holder.visible = false;
+      if (this.stationIds.has(p.stationId)) {
+        this.levelView.itemAnchor(p.stationId, holder.position);
+        if (entry.key.startsWith("ingredient:")) holder.scale.setScalar(STANDALONE_INGREDIENT_SCALE);
+      } else {
+        holder.visible = false;
+      }
     } else if (p.parent === "world") {
       holder.position.set(p.x, p.y, p.z);
+      if (entry.key.startsWith("ingredient:")) holder.scale.setScalar(STANDALONE_INGREDIENT_SCALE);
     } else {
       holder.visible = false; // held by a slot without a chef, or in a container that is gone
     }

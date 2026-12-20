@@ -30,14 +30,16 @@
   display: inline-flex;
   align-items: center;
   gap: var(--kc-space-2);
-  padding: var(--kc-space-1) var(--kc-space-3);
-  background: var(--kc-cream-50);
+  padding: 2px var(--kc-space-2);
+  background: color-mix(in srgb, var(--kc-cream-50) 58%, transparent);
+  backdrop-filter: blur(2px);
   color: var(--kc-ink-800);
   border-radius: var(--kc-radius-pill);
-  box-shadow: var(--kc-shadow-float);
-  font-size: var(--kc-text-small-size);
-  line-height: var(--kc-text-small-line);
+  box-shadow: 0 2px 8px rgba(46, 31, 22, 0.14);
+  font-size: var(--kc-text-micro-size);
+  line-height: var(--kc-text-micro-line);
   font-weight: 700;
+  opacity: 0.78;
 }
 
 .action {

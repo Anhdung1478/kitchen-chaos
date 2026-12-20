@@ -10,9 +10,9 @@ export const CARD_BORDER = 3;
 /** How far a state badge sticks out past the right edge of an ingredient cell. */
 export const BADGE_OVERHANG = 6;
 /** Ingredient cell size and gap on the order card; five components need the tighter pair. */
-const CELL = 28;
-const CELL_GAP = 8;
-const TIGHT_GAP = 4;
+const CELL = 32;
+const CELL_GAP = 4;
+const TIGHT_GAP = 2;
 
 /**
  * The size of the ingredient cells and the gap between them for a card with `count` components,

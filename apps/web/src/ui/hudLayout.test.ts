@@ -246,8 +246,8 @@ describe("componentRow", () => {
   });
 
   it("uses the roomy size while it fits and the card's CSS takes the sizes from the row", () => {
-    expect(componentRow(4)).toEqual({ cell: 28, gap: 8 });
-    expect(componentRow(5)).toEqual({ cell: 24, gap: 4 });
+    expect(componentRow(4)).toEqual({ cell: 32, gap: 4 });
+    expect(componentRow(5)).toEqual({ cell: 26, gap: 2 });
     const css = read("./OrderCard.module.css");
     expect(css).toContain("var(--cell");
     expect(css).toContain("var(--cell-gap");
