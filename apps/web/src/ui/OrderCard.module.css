@@ -186,6 +186,17 @@
   animation: pulse 900ms ease-in-out infinite;
 }
 
+.card:not(.served):not(.expired):has(.fill[data-urgent]) {
+  border-color: var(--kc-chili-700);
+  animation: vibrate 320ms linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card:not(.served):not(.expired):has(.fill[data-urgent]) {
+    animation: none;
+  }
+}
+
 .served {
   animation: served 800ms var(--kc-ease-out) both;
 }
@@ -219,6 +230,25 @@
   }
   50% {
     opacity: 0.6;
+  }
+}
+
+@keyframes vibrate {
+  0%,
+  100% {
+    transform: translate(0, 0) rotate(0deg);
+  }
+  20% {
+    transform: translate(-2px, 1px) rotate(-0.8deg);
+  }
+  40% {
+    transform: translate(2px, -1px) rotate(0.8deg);
+  }
+  60% {
+    transform: translate(-2px, -1px) rotate(-0.6deg);
+  }
+  80% {
+    transform: translate(2px, 1px) rotate(0.6deg);
   }
 }
 

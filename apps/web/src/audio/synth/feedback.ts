@@ -84,21 +84,20 @@ const success: OneShotSynth = (v, p) => {
   }
 };
 
-/** Pulse windows of the buzzer (start s) and their shape: 8 ms attack, hold, exponential release over 200 ms. */
-const EXPIRED_PULSES = [0, 0.3] as const;
-const EXPIRED_PULSE_S = 0.25;
-const EXPIRED_ATTACK_S = 0.008;
-const EXPIRED_RELEASE_S = 0.2;
-const EXPIRED_GLIDE_S = 0.38;
+/** Three grumpy syllable pulses (start s) and their shape: 10 ms attack, hold, exponential release. */
+const EXPIRED_PULSES = [0, 0.19, 0.37] as const;
+const EXPIRED_PULSE_S = 0.17;
+const EXPIRED_ATTACK_S = 0.01;
+const EXPIRED_RELEASE_S = 0.11;
+const EXPIRED_GLIDE_S = 0.52;
 
 /**
- * Cartoon "bwomp": two detuned triangles (each at half, so the pair peaks at the level) gliding down
- * through one 900 Hz low-pass, shaped by two 250 ms pulses (0-250 ms and 300-550 ms). `tone` has no hold
- * stage, so the pulse envelope is written here, on a layer gain.
+ * Grumpy customer grumble ("hrm-grr-mph"): two detuned low sawtooths gliding down through a
+ * resonant vocal low-pass (520 Hz, Q 3.2), shaped into three short descending syllables.
  */
 const expired: OneShotSynth = (v, p) => {
   const t = v.t0;
-  const lp = v.filter("lowpass", 900);
+  const lp = v.filter("lowpass", 520, 3.2);
   const layer = v.gain(0);
   lp.connect(layer);
   layer.connect(v.out);
@@ -109,12 +108,12 @@ const expired: OneShotSynth = (v, p) => {
     ["exp", EXP_FLOOR, t + at + EXPIRED_PULSE_S] as const,
   ]);
   v.env(layer.gain, points);
-  const end = t + (EXPIRED_PULSES[1] ?? 0) + EXPIRED_PULSE_S;
+  const end = t + (EXPIRED_PULSES[2] ?? 0) + EXPIRED_PULSE_S;
   for (const [from, to] of [
-    [196, 130],
-    [185, 185 * (130 / 196)],
+    [138, 82],
+    [129, 129 * (82 / 138)],
   ] as const) {
-    const osc = v.osc("triangle", clampHz(from * p.pitch));
+    const osc = v.osc("sawtooth", clampHz(from * p.pitch));
     const half = v.gain(0.5);
     osc.connect(half);
     half.connect(lp);
