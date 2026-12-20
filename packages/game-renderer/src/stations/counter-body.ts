@@ -23,6 +23,19 @@ export const COUNTER = {
   grooves: { xs: [-0.25, 0, 0.25], width: 0.012, depth: 0.004 },
 } as const;
 
+/** Subtle per-tile worktop inset pad so merged counter islands show crisp artisanal tile seams. */
+export function topInsetPart(color: ColorValue, top: number = COUNTER.top): PartSpec {
+  const pad = 0.47;
+  const lip = 0.005;
+  return {
+    shape: {
+      kind: "geometry",
+      geometry: boxFaces([-pad, top - lip, -pad], [pad, top, pad], ["px", "nx", "py", "pz", "nz"]),
+    },
+    color,
+  };
+}
+
 /** The top slab's side profile (z, y), front edge rounded top and bottom, extruded across the full tile width. */
 export function slabPart(color: ColorValue, top: number = COUNTER.top): PartSpec {
   const bottom = COUNTER.slabBottom;
