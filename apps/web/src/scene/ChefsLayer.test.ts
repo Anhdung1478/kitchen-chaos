@@ -169,6 +169,27 @@ describe("ChefsLayer", () => {
     expect(puffs).toHaveLength(1);
     expect(puffs[0]?.[1]).toMatchObject({ x: 4.5, y: 0, z: 2.5 });
   });
+
+  it("starts and stops the extinguisherSpray loop when spraying toggles", () => {
+    const stop = vi.fn();
+    const loop = vi.fn<NonNullable<ChefsLayerOptions["loop"]>>(() => ({
+      kind: "extinguisherSpray" as const,
+      active: true,
+      setPosition: vi.fn(),
+      setDirection: vi.fn(),
+      setIntensity: vi.fn(),
+      stop,
+    }));
+    const sprayLayer = new ChefsLayer({ parent, kit, players, level, levelView, burst, loop });
+    const spraying = chefFrame(0, { flags: PLAYER_FLAG.spraying | PLAYER_FLAG.connected });
+    sprayLayer.update(frameOf([spraying]), 0.016, view);
+    sprayLayer.update(frameOf([spraying]), 0.016, view);
+    expect(loop).toHaveBeenCalledTimes(1);
+    expect(loop.mock.calls[0]?.[0]).toBe("extinguisherSpray");
+    sprayLayer.update(frameOf([chefFrame(0)]), 0.016, view);
+    expect(stop).toHaveBeenCalledTimes(1);
+    sprayLayer.dispose();
+  });
 });
 
 function fail(): never {

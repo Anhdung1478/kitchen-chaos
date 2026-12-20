@@ -167,4 +167,17 @@ describe("StationLayer", () => {
     expect(sound).toHaveBeenLastCalledWith("fire:5", "fire");
     expect(sound.mock.calls.some(([key]) => key === "smoke:3")).toBe(false);
   });
+
+  it("animates the trash lid open on triggerTrash and closes it after 0.45 s", () => {
+    const { level, handles } = fakeLevel();
+    const lid = new Group();
+    lid.name = "lid";
+    handles.get(5)?.add(lid);
+    const layer = new StationLayer(level, fakeFx().fx, vi.fn());
+    layer.triggerTrash(5);
+    layer.update(0.1);
+    expect(lid.rotation.x).toBeLessThan(-0.5);
+    for (let i = 0; i < 6; i++) layer.update(0.08);
+    expect(lid.rotation.x).toBe(0);
+  });
 });

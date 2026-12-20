@@ -21,6 +21,26 @@ const STACK_TYPES: ReadonlySet<string> = new Set([
 ]);
 
 const NO_LOOPS: ReadonlyMap<string, LoopSpec> = new Map();
+/** Duration (s) of the trash bin lid flip-open and bounce-shut animation. */
+const TRASH_ANIM_SECONDS = 0.45;
+const TRASH_OPEN_ANGLE = -1.05;
+
+function trashLidAngle(elapsed: number): number {
+  const t = Math.min(1, Math.max(0, elapsed / TRASH_ANIM_SECONDS));
+  if (t < 0.3) {
+    // Fast swing open (ease-out quadratic).
+    const u = t / 0.3;
+    return TRASH_OPEN_ANGLE * (1 - (1 - u) * (1 - u));
+  }
+  if (t < 0.8) {
+    // Snap shut (ease-in-out).
+    const u = (t - 0.3) / 0.5;
+    return TRASH_OPEN_ANGLE * (1 - u * u * (3 - 2 * u));
+  }
+  // Small settle bounce.
+  const u = (t - 0.8) / 0.2;
+  return -0.14 * Math.sin(u * Math.PI);
+}
 
 export class StationLayer {
   private readonly levelView: LevelView;
@@ -31,6 +51,7 @@ export class StationLayer {
   private readonly heat = new Map<number, boolean>();
   private loops: ReadonlyMap<string, LoopSpec> = NO_LOOPS;
   private readonly handles = new Map<string, FxLoopHandle>();
+  private readonly trashAnims = new Map<number, number>();
   private disposed = false;
 
   constructor(
@@ -57,11 +78,35 @@ export class StationLayer {
     this.loops = next;
   }
 
+  /** Plays the lid flip animation on a trash station when an item is dropped into it. */
+  triggerTrash(stationId: number): void {
+    if (this.disposed) return;
+    this.trashAnims.set(stationId, 0);
+  }
+
+  /** Per frame: advances any active trash-lid animations. */
+  update(dt: number): void {
+    if (this.disposed || this.trashAnims.size === 0) return;
+    const step = Number.isFinite(dt) && dt > 0 ? Math.min(dt, 0.1) : 0;
+    for (const [id, elapsed] of [...this.trashAnims]) {
+      const next = elapsed + step;
+      const lid = this.levelView.station(id).getObjectByName("lid");
+      if (next >= TRASH_ANIM_SECONDS) {
+        if (lid !== undefined) lid.rotation.x = 0;
+        this.trashAnims.delete(id);
+      } else {
+        if (lid !== undefined) lid.rotation.x = trashLidAngle(next);
+        this.trashAnims.set(id, next);
+      }
+    }
+  }
+
   /** Stops every loop and its sound. */
   dispose(): void {
     if (this.disposed) return;
     for (const spec of this.loops.values()) this.stopLoop(spec);
     this.loops = NO_LOOPS;
+    this.trashAnims.clear();
     this.disposed = true;
   }
 

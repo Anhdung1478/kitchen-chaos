@@ -8,13 +8,15 @@ import {
   type ChefActivity,
   type ChefRig,
   type FxBurstKind,
+  type FxLoopHandle,
+  type FxLoopKind,
   type FxOptions,
   type IngredientId,
   type LevelView,
   type RendererKit,
   type Vec3Like,
 } from "@kc/game-renderer";
-import { Vector3, type Object3D } from "three";
+import { Object3D, Vector3 } from "three";
 import type { EntityView } from "../game/entityView";
 import type { ChefFrame, RenderFrame } from "../game/runtime";
 import { isCookwareDef } from "../game/view/cookware";
@@ -34,10 +36,15 @@ export interface ChefsLayerOptions {
   level: LevelRuntime;
   levelView: LevelView;
   burst: (kind: FxBurstKind, at: Vec3Like, options?: FxOptions) => void;
+  loop?: (kind: FxLoopKind, at: Vec3Like | Object3D, options?: FxOptions) => FxLoopHandle;
 }
+
+const SPRAY_DIRECTION: Vec3Like = { x: 0, y: 0.05, z: 1 };
 
 interface Chef {
   readonly object: RigChefObject;
+  readonly sprayOrigin: Object3D;
+  sprayLoop: FxLoopHandle | null;
   cookLeft: number;
   dashing: boolean;
 }
@@ -69,8 +76,12 @@ export class ChefsLayer {
       if (p.slot < 0 || p.slot >= MAX_SLOTS || this.chefs[p.slot] !== null) continue;
       const object = createChefObject(options.kit, p.chefId, p.slot);
       object.root.visible = false;
+      const sprayOrigin = new Object3D();
+      sprayOrigin.name = "spray-origin";
+      sprayOrigin.position.set(0, 0.72, 0.48);
+      object.root.add(sprayOrigin);
       options.parent.add(object.root);
-      this.chefs[p.slot] = { object, cookLeft: 0, dashing: false };
+      this.chefs[p.slot] = { object, sprayOrigin, sprayLoop: null, cookLeft: 0, dashing: false };
     }
   }
 
@@ -87,13 +98,20 @@ export class ChefsLayer {
       chef.object.root.visible = false;
       chef.cookLeft = Math.max(0, chef.cookLeft - (Number.isFinite(dt) && dt > 0 ? dt : 0));
     }
-    if (frame === null) return;
+    if (frame === null) {
+      for (let s = 0; s < MAX_SLOTS; s++) this.stopSpray(this.chefs[s] ?? null);
+      return;
+    }
     const chefs = frame.chefs;
     for (let i = 0; i < chefs.length; i++) {
       const c = chefs[i];
       const chef = c === undefined ? null : (this.chefs[c.slot] ?? null);
       if (c === undefined || chef === null) continue;
       this.drive(chef, c, dt, view);
+    }
+    for (let s = 0; s < MAX_SLOTS; s++) {
+      const chef = this.chefs[s];
+      if (chef !== null && chef !== undefined && !chef.object.root.visible) this.stopSpray(chef);
     }
   }
 
@@ -118,6 +136,9 @@ export class ChefsLayer {
         case "orderServed":
           this.rig(e.slot)?.play("serve");
           break;
+        case "trash":
+          this.rig(e.slot)?.play("putDown");
+          break;
         default:
           break;
       }
@@ -135,10 +156,17 @@ export class ChefsLayer {
     if (this.disposed) return;
     this.disposed = true;
     for (let s = 0; s < MAX_SLOTS; s++) {
+      this.stopSpray(this.chefs[s] ?? null);
       this.chefs[s]?.object.dispose();
       this.chefs[s] = null;
     }
     this.pending = [];
+  }
+
+  private stopSpray(chef: Chef | null): void {
+    if (chef === null || chef.sprayLoop === null) return;
+    chef.sprayLoop.stop();
+    chef.sprayLoop = null;
   }
 
   private startCooking(slot: number): void {
@@ -159,6 +187,14 @@ export class ChefsLayer {
     const dashing = (flags & PLAYER_FLAG.dashing) !== 0;
     if (dashing && !chef.dashing) this.options.burst("dashPuff", root.position);
     chef.dashing = dashing;
+    const spraying = (flags & PLAYER_FLAG.spraying) !== 0;
+    if (spraying && chef.sprayLoop === null && this.options.loop !== undefined) {
+      chef.sprayLoop = this.options.loop("extinguisherSpray", chef.sprayOrigin, {
+        direction: SPRAY_DIRECTION,
+      });
+    } else if (!spraying) {
+      this.stopSpray(chef);
+    }
     for (let i = 0; i < events.length; i++) {
       if (events[i]?.type === "chopHit") this.chopFlecks(c, view);
     }
