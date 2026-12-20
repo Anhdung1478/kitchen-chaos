@@ -30,14 +30,17 @@ import { ProgressRing, setRingValue } from "../../ui/ProgressRing";
 import { useViewport } from "../../ui/useViewport";
 import styles from "./WorldLabels.module.css";
 import {
+  heldRingsOf,
   presentSlots,
   ringsOf,
+  sameHeldRingSet,
   sameRingSet,
   sameSlots,
   sameStacks,
   servingWindowNear,
   stacksOf,
   stationOfItem,
+  type HeldRingMark,
   type RingMark,
   type StackMark,
 } from "./worldLabelFeed";
@@ -50,6 +53,8 @@ export const SCORE_POP_MS = 1000;
 /** Heights above the floor (world units). */
 const NAME_LIFT = 1.55;
 const OVER_CHEF_LIFT = 2.1;
+const HELD_RING_LIFT = 1.05;
+const HELD_RING_FORWARD = 0.42;
 /** Height of a floor item's prompt point; a station's is its progress ring's centre. */
 export const PROMPT_LIFT = 0.3;
 /** Screen space between the prompt and the target's ring (the ring's radius and a gap). */
@@ -72,6 +77,23 @@ function chefPoint(slot: number, lift: number): World {
     for (const c of frame.chefs) {
       if (c.slot !== slot) continue;
       out.set(c.x, lift, c.y);
+      return true;
+    }
+    return false;
+  };
+}
+
+function heldCookwarePoint(slot: number): World {
+  return (out) => {
+    const frame = latestFrame();
+    if (frame === null) return false;
+    for (const c of frame.chefs) {
+      if (c.slot !== slot) continue;
+      out.set(
+        c.x + Math.cos(c.facing) * HELD_RING_FORWARD,
+        HELD_RING_LIFT,
+        c.y + Math.sin(c.facing) * HELD_RING_FORWARD,
+      );
       return true;
     }
     return false;
@@ -265,6 +287,29 @@ function StationRing({ mark, els }: { mark: RingMark; els: Map<number, SVGSVGEle
   );
 }
 
+/** A ring over cookware held by a chef when its contents have cooking progress or are cooked. */
+function HeldRing({ mark, els }: { mark: HeldRingMark; els: Map<number, SVGSVGElement> }) {
+  const { slot } = mark;
+  const ringRef = useCallback(
+    (svg: SVGSVGElement | null) => {
+      if (svg === null) els.delete(slot);
+      else els.set(slot, svg);
+    },
+    [els, slot],
+  );
+  return (
+    <Anchored
+      id={`held-ring-${slot}`}
+      world={heldCookwarePoint(slot)}
+      centred
+      data-testid={`held-ring-${slot}`}
+      data-variant={mark.variant}
+    >
+      <ProgressRing variant={mark.variant} size={32} initial={mark.progress} ringRef={ringRef} />
+    </Anchored>
+  );
+}
+
 type Transient =
   | { key: number; kind: "bubble"; slot: number }
   | { key: number; kind: "score"; stationId: number; total: number }
@@ -276,9 +321,11 @@ function Labels({ runtime }: { runtime: MatchRuntime }) {
   const view = runtime.view;
   const [slots, setSlots] = useState(() => presentSlots(view));
   const [rings, setRings] = useState<RingMark[]>(() => ringsOf(view));
+  const [heldRings, setHeldRings] = useState<HeldRingMark[]>(() => heldRingsOf(view));
   const [stacks, setStacks] = useState<StackMark[]>(() => stacksOf(view));
   const [transients, setTransients] = useState<Transient[]>([]);
   const ringEls = useRef(new Map<number, SVGSVGElement>()).current;
+  const heldRingEls = useRef(new Map<number, SVGSVGElement>()).current;
 
   useEffect(() => {
     const timers = new Set<ReturnType<typeof setTimeout>>();
@@ -299,6 +346,12 @@ function Labels({ runtime }: { runtime: MatchRuntime }) {
         setRings((prev) => (sameRingSet(prev, nextRings) ? prev : nextRings));
         for (const r of nextRings) {
           const el = ringEls.get(r.stationId);
+          if (el !== undefined) setRingValue(el, r.progress);
+        }
+        const nextHeldRings = heldRingsOf(view);
+        setHeldRings((prev) => (sameHeldRingSet(prev, nextHeldRings) ? prev : nextHeldRings));
+        for (const r of nextHeldRings) {
+          const el = heldRingEls.get(r.slot);
           if (el !== undefined) setRingValue(el, r.progress);
         }
         const nextStacks = stacksOf(view);
@@ -324,7 +377,7 @@ function Labels({ runtime }: { runtime: MatchRuntime }) {
       off();
       for (const timer of timers) clearTimeout(timer);
     };
-  }, [runtime, view, ringEls]);
+  }, [runtime, view, ringEls, heldRingEls]);
 
   // A spectator or a removed local player sees nothing.
   if (!slots.includes(runtime.mySlot)) return null;
@@ -368,6 +421,9 @@ function Labels({ runtime }: { runtime: MatchRuntime }) {
       <PromptTag runtime={runtime} t={t} />
       {rings.map((mark) => (
         <StationRing key={`${mark.stationId}:${mark.variant}`} mark={mark} els={ringEls} />
+      ))}
+      {heldRings.map((mark) => (
+        <HeldRing key={`${mark.slot}:${mark.variant}`} mark={mark} els={heldRingEls} />
       ))}
       {stacks.map((s) => (
         <Anchored

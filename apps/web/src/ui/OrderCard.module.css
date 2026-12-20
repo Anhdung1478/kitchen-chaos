@@ -1,4 +1,5 @@
 .card {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: var(--kc-space-1);
@@ -11,6 +12,10 @@
   border-radius: var(--kc-radius-md);
   box-shadow: var(--kc-shadow-float);
   animation: pop var(--kc-dur-pop) var(--kc-ease-out) both;
+}
+
+.card:hover {
+  z-index: 2;
 }
 
 .head {
@@ -68,6 +73,13 @@
   height: var(--cell, 28px);
   background: color-mix(in srgb, var(--kc-ink-800) 15%, var(--kc-cream-200));
   border-radius: 8px;
+  pointer-events: auto;
+  cursor: help;
+}
+
+.component:hover {
+  z-index: 3;
+  outline: 2px solid var(--kc-ink-800);
 }
 
 .component > :first-child {
@@ -77,6 +89,46 @@
   max-height: 100%;
   object-fit: contain;
   transform: scale(1.12);
+}
+
+.tooltip {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: max-content;
+  max-width: 210px;
+  padding: var(--kc-space-1) var(--kc-space-2);
+  background: var(--kc-ink-800);
+  color: var(--kc-cream-50);
+  border: 2px solid var(--kc-cream-300);
+  border-radius: var(--kc-radius-sm);
+  box-shadow: var(--kc-shadow-float);
+  font-size: var(--kc-text-micro-size);
+  line-height: 1.25;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 100ms ease-out;
+}
+
+.component:hover .tooltip {
+  opacity: 1;
+  visibility: visible;
+}
+
+.tooltipName {
+  font-weight: 700;
+  color: var(--kc-cream-50);
+}
+
+.tooltipStep {
+  font-weight: 500;
+  color: var(--kc-cream-200);
 }
 
 .state,

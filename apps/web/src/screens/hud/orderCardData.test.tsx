@@ -60,4 +60,26 @@ describe("buildOrderCardData", () => {
     expect(screen.getByRole("img", { name: "Fried rice" }).tagName).toBe("IMG");
     expect(screen.getByRole("img", { name: "Chopped Carrot" }).tagName).toBe("IMG");
   });
+
+  it("populates ingredient tooltip names and preparation steps in English and Vietnamese", () => {
+    const en = buildOrderCardData(createT("en"), ORDER);
+    expect(en.components.map((c) => [c.name, c.steps])).toEqual([
+      ["Rice → Cooked Rice", "Boil (Pot)"],
+      ["Egg → Fried Egg", "Fry (Pan)"],
+      ["Carrot", "Chop (Chopping Board)"],
+      ["Onion", "Chop (Chopping Board)"],
+    ]);
+
+    const vi = buildOrderCardData(createT("vi"), { ...ORDER, recipeId: "banh-mi" });
+    expect(vi.components.map((c) => [c.name, c.steps])).toEqual([
+      ["Ổ bánh mì", "Nướng (Vỉ nướng)"],
+      ["Thịt heo", "Thái → Nướng (Vỉ nướng)"],
+      ["Dưa leo", "Thái (Thớt)"],
+      ["Cà rốt", "Thái (Thớt)"],
+    ]);
+
+    const rolls = buildOrderCardData(createT("en"), { ...ORDER, recipeId: "spring-rolls" });
+    expect(rolls.components[0]?.steps).toBe("Use raw");
+    expect(rolls.components[1]?.steps).toBe("Steam (Steamer)");
+  });
 });

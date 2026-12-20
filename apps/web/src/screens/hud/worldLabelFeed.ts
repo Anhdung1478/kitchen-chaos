@@ -2,12 +2,20 @@
 // frame): which stations carry a ring and of which kind, the counts on plate and bowl stacks, which
 // chefs are present, and where an event's short-lived label belongs.
 import type { EntityView } from "../../game/entityView";
+import { isCookwareDef } from "../../game/view/cookware";
 import { stationIndicator } from "../../game/view/stationIndicators";
 
 export type RingVariant = "progress" | "burn" | "warning";
 
 export interface RingMark {
   stationId: number;
+  variant: RingVariant;
+  /** 0..1 */
+  progress: number;
+}
+
+export interface HeldRingMark {
+  slot: number;
   variant: RingVariant;
   /** 0..1 */
   progress: number;
@@ -42,6 +50,39 @@ export function sameRingSet(a: readonly RingMark[], b: readonly RingMark[]): boo
   return (
     a.length === b.length &&
     a.every((r, i) => r.stationId === b[i]?.stationId && r.variant === b[i]?.variant)
+  );
+}
+
+/** Every chef currently holding cookware with partially or fully cooked contents, in slot order. */
+export function heldRingsOf(view: EntityView): HeldRingMark[] {
+  const out: HeldRingMark[] = [];
+  for (const slot of view.players.keys()) {
+    const held = view.heldBy(slot);
+    if (held === null || !isCookwareDef(held.def)) continue;
+    const contents = view.contentsOf(held.id);
+    if (contents.length === 0) continue;
+    if (contents.some((c) => c.state === "burnt")) continue;
+    let minInFlight = 101;
+    let cookedCount = 0;
+    for (const c of contents) {
+      if (c.progress > 0 && c.progress < 100 && c.progress < minInFlight) {
+        minInFlight = c.progress;
+      }
+      if (c.state === "cooked") cookedCount += 1;
+    }
+    if (minInFlight <= 100) {
+      out.push({ slot, variant: "progress", progress: minInFlight / 100 });
+    } else if (cookedCount > 0) {
+      out.push({ slot, variant: "progress", progress: cookedCount / contents.length });
+    }
+  }
+  return out;
+}
+
+/** True when both lists ring the same held cookware slots with the same variants (progress is ignored). */
+export function sameHeldRingSet(a: readonly HeldRingMark[], b: readonly HeldRingMark[]): boolean {
+  return (
+    a.length === b.length && a.every((r, i) => r.slot === b[i]?.slot && r.variant === b[i]?.variant)
   );
 }
 

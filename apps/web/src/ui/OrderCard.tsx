@@ -15,6 +15,8 @@ export interface OrderCardData {
     icon: ReactNode;
     state: "raw" | "chopped" | "cooked";
     method: "boil" | "fry" | "grill" | "steam" | null;
+    name?: string;
+    steps?: string;
   }[];
 }
 
@@ -110,6 +112,12 @@ export function OrderCard({
             {c.method ? (
               <span className={styles.method}>
                 <Icon name={METHOD_ICON[c.method]} size={10} title={t(`method.${c.method}`)} />
+              </span>
+            ) : null}
+            {c.name || c.steps ? (
+              <span className={styles.tooltip} role="tooltip">
+                {c.name ? <span className={styles.tooltipName}>{c.name}</span> : null}
+                {c.steps ? <span className={styles.tooltipStep}>{c.steps}</span> : null}
               </span>
             ) : null}
           </li>
