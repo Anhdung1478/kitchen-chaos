@@ -30,9 +30,11 @@ import { ProgressRing, setRingValue } from "../../ui/ProgressRing";
 import { useViewport } from "../../ui/useViewport";
 import styles from "./WorldLabels.module.css";
 import {
+  floorRingsOf,
   heldRingsOf,
   presentSlots,
   ringsOf,
+  sameFloorRingSet,
   sameHeldRingSet,
   sameRingSet,
   sameSlots,
@@ -40,6 +42,7 @@ import {
   servingWindowNear,
   stacksOf,
   stationOfItem,
+  type FloorRingMark,
   type HeldRingMark,
   type RingMark,
   type StackMark,
@@ -55,6 +58,7 @@ const NAME_LIFT = 1.55;
 const OVER_CHEF_LIFT = 2.1;
 const HELD_RING_LIFT = 1.05;
 const HELD_RING_FORWARD = 0.42;
+const FLOOR_RING_LIFT = 0.55;
 /** Height of a floor item's prompt point; a station's is its progress ring's centre. */
 export const PROMPT_LIFT = 0.3;
 /** Screen space between the prompt and the target's ring (the ring's radius and a gap). */
@@ -310,6 +314,46 @@ function HeldRing({ mark, els }: { mark: HeldRingMark; els: Map<number, SVGSVGEl
   );
 }
 
+/** A ring over cookware sitting on a floor tile when its contents have cooking progress or are cooked. */
+function FloorRing({
+  mark,
+  runtime,
+  els,
+}: {
+  mark: FloorRingMark;
+  runtime: MatchRuntime;
+  els: Map<number, SVGSVGElement>;
+}) {
+  const { itemId } = mark;
+  const ringRef = useCallback(
+    (svg: SVGSVGElement | null) => {
+      if (svg === null) els.delete(itemId);
+      else els.set(itemId, svg);
+    },
+    [els, itemId],
+  );
+  const world = useCallback<World>(
+    (out) => {
+      const item = runtime.view.items.get(itemId);
+      if (item === undefined || item.loc.t !== "floor") return false;
+      out.set(item.loc.x, FLOOR_RING_LIFT, item.loc.y);
+      return true;
+    },
+    [runtime, itemId],
+  );
+  return (
+    <Anchored
+      id={`floor-ring-${itemId}`}
+      world={world}
+      centred
+      data-testid={`floor-ring-${itemId}`}
+      data-variant={mark.variant}
+    >
+      <ProgressRing variant={mark.variant} size={32} initial={mark.progress} ringRef={ringRef} />
+    </Anchored>
+  );
+}
+
 type Transient =
   | { key: number; kind: "bubble"; slot: number }
   | { key: number; kind: "score"; stationId: number; total: number }
@@ -322,10 +366,12 @@ function Labels({ runtime }: { runtime: MatchRuntime }) {
   const [slots, setSlots] = useState(() => presentSlots(view));
   const [rings, setRings] = useState<RingMark[]>(() => ringsOf(view));
   const [heldRings, setHeldRings] = useState<HeldRingMark[]>(() => heldRingsOf(view));
+  const [floorRings, setFloorRings] = useState<FloorRingMark[]>(() => floorRingsOf(view));
   const [stacks, setStacks] = useState<StackMark[]>(() => stacksOf(view));
   const [transients, setTransients] = useState<Transient[]>([]);
   const ringEls = useRef(new Map<number, SVGSVGElement>()).current;
   const heldRingEls = useRef(new Map<number, SVGSVGElement>()).current;
+  const floorRingEls = useRef(new Map<number, SVGSVGElement>()).current;
 
   useEffect(() => {
     const timers = new Set<ReturnType<typeof setTimeout>>();
@@ -354,6 +400,12 @@ function Labels({ runtime }: { runtime: MatchRuntime }) {
           const el = heldRingEls.get(r.slot);
           if (el !== undefined) setRingValue(el, r.progress);
         }
+        const nextFloorRings = floorRingsOf(view);
+        setFloorRings((prev) => (sameFloorRingSet(prev, nextFloorRings) ? prev : nextFloorRings));
+        for (const r of nextFloorRings) {
+          const el = floorRingEls.get(r.itemId);
+          if (el !== undefined) setRingValue(el, r.progress);
+        }
         const nextStacks = stacksOf(view);
         setStacks((prev) => (sameStacks(prev, nextStacks) ? prev : nextStacks));
       },
@@ -377,7 +429,7 @@ function Labels({ runtime }: { runtime: MatchRuntime }) {
       off();
       for (const timer of timers) clearTimeout(timer);
     };
-  }, [runtime, view, ringEls, heldRingEls]);
+  }, [runtime, view, ringEls, heldRingEls, floorRingEls]);
 
   // A spectator or a removed local player sees nothing.
   if (!slots.includes(runtime.mySlot)) return null;
@@ -424,6 +476,14 @@ function Labels({ runtime }: { runtime: MatchRuntime }) {
       ))}
       {heldRings.map((mark) => (
         <HeldRing key={`${mark.slot}:${mark.variant}`} mark={mark} els={heldRingEls} />
+      ))}
+      {floorRings.map((mark) => (
+        <FloorRing
+          key={`${mark.itemId}:${mark.variant}`}
+          mark={mark}
+          runtime={runtime}
+          els={floorRingEls}
+        />
       ))}
       {stacks.map((s) => (
         <Anchored

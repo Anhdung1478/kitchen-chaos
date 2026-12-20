@@ -1,7 +1,7 @@
 // What the world labels show, derived from the entity view after each applied snapshot (never per
 // frame): which stations carry a ring and of which kind, the counts on plate and bowl stacks, which
 // chefs are present, and where an event's short-lived label belongs.
-import type { EntityView } from "../../game/entityView";
+import type { EntityView, ItemView } from "../../game/entityView";
 import { isCookwareDef } from "../../game/view/cookware";
 import { stationIndicator } from "../../game/view/stationIndicators";
 
@@ -21,9 +21,38 @@ export interface HeldRingMark {
   progress: number;
 }
 
+export interface FloorRingMark {
+  itemId: number;
+  variant: RingVariant;
+  /** 0..1 */
+  progress: number;
+}
+
 export interface StackMark {
   stationId: number;
   count: number;
+}
+
+/**
+ * Progress (0..1) of a cookware vessel (pot/pan/steamer) with partially cooked or cooked contents;
+ * null when empty, unstarted raw, or containing burnt food.
+ */
+function cookwareProgress(vessel: ItemView, view: EntityView): number | null {
+  if (!isCookwareDef(vessel.def)) return null;
+  const contents = view.contentsOf(vessel.id);
+  if (contents.length === 0) return null;
+  if (contents.some((c) => c.state === "burnt")) return null;
+  let minInFlight = 101;
+  let cookedCount = 0;
+  for (const c of contents) {
+    if (c.progress > 0 && c.progress < 100 && c.progress < minInFlight) {
+      minInFlight = c.progress;
+    }
+    if (c.state === "cooked") cookedCount += 1;
+  }
+  if (minInFlight <= 100) return minInFlight / 100;
+  if (cookedCount > 0) return cookedCount / contents.length;
+  return null;
 }
 
 /** Every station with a ring now, in station order. */
@@ -32,10 +61,18 @@ export function ringsOf(view: EntityView): RingMark[] {
   for (const id of view.stations.keys()) {
     const indicator = stationIndicator(id, view);
     const ring = indicator?.ring ?? null;
-    if (indicator === null || ring === null) continue;
-    const variant: RingVariant =
-      ring.kind === "burn" ? (indicator.warning ? "warning" : "burn") : "progress";
-    out.push({ stationId: id, variant, progress: ring.progress });
+    if (indicator !== null && ring !== null) {
+      const variant: RingVariant =
+        ring.kind === "burn" ? (indicator.warning ? "warning" : "burn") : "progress";
+      out.push({ stationId: id, variant, progress: ring.progress });
+      continue;
+    }
+    // Cookware sitting on any non-cooking station (e.g. counter) still shows its cooking progress.
+    if (indicator?.fire) continue;
+    const item = view.onStation(id);
+    if (item === null) continue;
+    const progress = cookwareProgress(item, view);
+    if (progress !== null) out.push({ stationId: id, variant: "progress", progress });
   }
   return out;
 }
@@ -58,23 +95,9 @@ export function heldRingsOf(view: EntityView): HeldRingMark[] {
   const out: HeldRingMark[] = [];
   for (const slot of view.players.keys()) {
     const held = view.heldBy(slot);
-    if (held === null || !isCookwareDef(held.def)) continue;
-    const contents = view.contentsOf(held.id);
-    if (contents.length === 0) continue;
-    if (contents.some((c) => c.state === "burnt")) continue;
-    let minInFlight = 101;
-    let cookedCount = 0;
-    for (const c of contents) {
-      if (c.progress > 0 && c.progress < 100 && c.progress < minInFlight) {
-        minInFlight = c.progress;
-      }
-      if (c.state === "cooked") cookedCount += 1;
-    }
-    if (minInFlight <= 100) {
-      out.push({ slot, variant: "progress", progress: minInFlight / 100 });
-    } else if (cookedCount > 0) {
-      out.push({ slot, variant: "progress", progress: cookedCount / contents.length });
-    }
+    if (held === null) continue;
+    const progress = cookwareProgress(held, view);
+    if (progress !== null) out.push({ slot, variant: "progress", progress });
   }
   return out;
 }
@@ -83,6 +106,28 @@ export function heldRingsOf(view: EntityView): HeldRingMark[] {
 export function sameHeldRingSet(a: readonly HeldRingMark[], b: readonly HeldRingMark[]): boolean {
   return (
     a.length === b.length && a.every((r, i) => r.slot === b[i]?.slot && r.variant === b[i]?.variant)
+  );
+}
+
+/** Every cookware vessel on the floor with partially or fully cooked contents, in item id order. */
+export function floorRingsOf(view: EntityView): FloorRingMark[] {
+  const out: FloorRingMark[] = [];
+  for (const item of view.items.values()) {
+    if (item.loc.t !== "floor") continue;
+    const progress = cookwareProgress(item, view);
+    if (progress !== null) out.push({ itemId: item.id, variant: "progress", progress });
+  }
+  return out;
+}
+
+/** True when both lists ring the same floor cookware items with the same variants (progress is ignored). */
+export function sameFloorRingSet(
+  a: readonly FloorRingMark[],
+  b: readonly FloorRingMark[],
+): boolean {
+  return (
+    a.length === b.length &&
+    a.every((r, i) => r.itemId === b[i]?.itemId && r.variant === b[i]?.variant)
   );
 }
 

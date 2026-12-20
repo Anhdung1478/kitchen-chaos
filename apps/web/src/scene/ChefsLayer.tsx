@@ -16,7 +16,7 @@ import {
   type RendererKit,
   type Vec3Like,
 } from "@kc/game-renderer";
-import { Object3D, Vector3 } from "three";
+import { Vector3, type Object3D } from "three";
 import type { EntityView } from "../game/entityView";
 import type { ChefFrame, RenderFrame } from "../game/runtime";
 import { isCookwareDef } from "../game/view/cookware";
@@ -39,11 +39,13 @@ export interface ChefsLayerOptions {
   loop?: (kind: FxLoopKind, at: Vec3Like | Object3D, options?: FxOptions) => FxLoopHandle;
 }
 
-const SPRAY_DIRECTION: Vec3Like = { x: 0, y: 0.05, z: 1 };
+/** World-space nozzle offset in front of the chef and height above the floor. */
+const SPRAY_FORWARD = 0.5;
+const SPRAY_HEIGHT = 0.72;
+const SPRAY_PITCH = 0.05;
 
 interface Chef {
   readonly object: RigChefObject;
-  readonly sprayOrigin: Object3D;
   sprayLoop: FxLoopHandle | null;
   cookLeft: number;
   dashing: boolean;
@@ -76,12 +78,8 @@ export class ChefsLayer {
       if (p.slot < 0 || p.slot >= MAX_SLOTS || this.chefs[p.slot] !== null) continue;
       const object = createChefObject(options.kit, p.chefId, p.slot);
       object.root.visible = false;
-      const sprayOrigin = new Object3D();
-      sprayOrigin.name = "spray-origin";
-      sprayOrigin.position.set(0, 0.72, 0.48);
-      object.root.add(sprayOrigin);
       options.parent.add(object.root);
-      this.chefs[p.slot] = { object, sprayOrigin, sprayLoop: null, cookLeft: 0, dashing: false };
+      this.chefs[p.slot] = { object, sprayLoop: null, cookLeft: 0, dashing: false };
     }
   }
 
@@ -188,10 +186,17 @@ export class ChefsLayer {
     if (dashing && !chef.dashing) this.options.burst("dashPuff", root.position);
     chef.dashing = dashing;
     const spraying = (flags & PLAYER_FLAG.spraying) !== 0;
-    if (spraying && chef.sprayLoop === null && this.options.loop !== undefined) {
-      chef.sprayLoop = this.options.loop("extinguisherSpray", chef.sprayOrigin, {
-        direction: SPRAY_DIRECTION,
-      });
+    if (spraying && this.options.loop !== undefined) {
+      const fx = Math.cos(c.facing);
+      const fz = Math.sin(c.facing);
+      const pos = { x: c.x + fx * SPRAY_FORWARD, y: SPRAY_HEIGHT, z: c.y + fz * SPRAY_FORWARD };
+      const dir = { x: fx, y: SPRAY_PITCH, z: fz };
+      if (chef.sprayLoop === null) {
+        chef.sprayLoop = this.options.loop("extinguisherSpray", pos, { direction: dir });
+      } else {
+        chef.sprayLoop.setPosition(pos);
+        chef.sprayLoop.setDirection(dir);
+      }
     } else if (!spraying) {
       this.stopSpray(chef);
     }

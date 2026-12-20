@@ -2,9 +2,11 @@ import { describe, expect, it } from "vitest";
 import { makeItemSnap, makeStationSnap } from "../../game/testing/snapshots";
 import { viewWith } from "../../game/view/testing";
 import {
+  floorRingsOf,
   heldRingsOf,
   presentSlots,
   ringsOf,
+  sameFloorRingSet,
   sameHeldRingSet,
   sameRingSet,
   sameStacks,
@@ -126,5 +128,25 @@ describe("worldLabelFeed", () => {
       ],
     );
     expect(heldRingsOf(idle)).toEqual([]);
+  });
+
+  it("rings cookware on a counter or on the floor when partially cooked or cooked", () => {
+    const view = viewWith(
+      ["counter"],
+      [
+        makeItemSnap(1, on(1), { def: "pan" }),
+        makeItemSnap(2, { t: "in", item: 1, index: 0 }, { def: "egg", progress: 45 }),
+        makeItemSnap(3, { t: "floor", x: 2.5, y: 2.5 }, { def: "pot" }),
+        makeItemSnap(4, { t: "in", item: 3, index: 0 }, { def: "rice", state: "cooked" }),
+      ],
+    );
+    expect(ringsOf(view)).toEqual([{ stationId: 1, variant: "progress", progress: 0.45 }]);
+    expect(floorRingsOf(view)).toEqual([{ itemId: 3, variant: "progress", progress: 1 }]);
+    expect(
+      sameFloorRingSet(
+        [{ itemId: 3, variant: "progress", progress: 0.2 }],
+        [{ itemId: 3, variant: "progress", progress: 0.8 }],
+      ),
+    ).toBe(true);
   });
 });

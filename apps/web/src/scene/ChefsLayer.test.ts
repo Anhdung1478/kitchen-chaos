@@ -170,22 +170,32 @@ describe("ChefsLayer", () => {
     expect(puffs[0]?.[1]).toMatchObject({ x: 4.5, y: 0, z: 2.5 });
   });
 
-  it("starts and stops the extinguisherSpray loop when spraying toggles", () => {
+  it("starts, aims along the chef's facing, and stops the extinguisherSpray loop when spraying toggles", () => {
     const stop = vi.fn();
+    const setPosition = vi.fn();
+    const setDirection = vi.fn();
     const loop = vi.fn<NonNullable<ChefsLayerOptions["loop"]>>(() => ({
       kind: "extinguisherSpray" as const,
       active: true,
-      setPosition: vi.fn(),
-      setDirection: vi.fn(),
+      setPosition,
+      setDirection,
       setIntensity: vi.fn(),
       stop,
     }));
     const sprayLayer = new ChefsLayer({ parent, kit, players, level, levelView, burst, loop });
-    const spraying = chefFrame(0, { flags: PLAYER_FLAG.spraying | PLAYER_FLAG.connected });
-    sprayLayer.update(frameOf([spraying]), 0.016, view);
-    sprayLayer.update(frameOf([spraying]), 0.016, view);
+    const east = chefFrame(0, { facing: 0, flags: PLAYER_FLAG.spraying | PLAYER_FLAG.connected });
+    const south = chefFrame(0, {
+      facing: Math.PI / 2,
+      flags: PLAYER_FLAG.spraying | PLAYER_FLAG.connected,
+    });
+    sprayLayer.update(frameOf([east]), 0.016, view);
     expect(loop).toHaveBeenCalledTimes(1);
     expect(loop.mock.calls[0]?.[0]).toBe("extinguisherSpray");
+    expect(loop.mock.calls[0]?.[2]?.direction).toMatchObject({ x: 1, z: 0 });
+    sprayLayer.update(frameOf([south]), 0.016, view);
+    expect(loop).toHaveBeenCalledTimes(1);
+    expect(setDirection).toHaveBeenCalledWith(expect.objectContaining({ z: 1 }));
+    expect(setPosition).toHaveBeenCalledTimes(1);
     sprayLayer.update(frameOf([chefFrame(0)]), 0.016, view);
     expect(stop).toHaveBeenCalledTimes(1);
     sprayLayer.dispose();
