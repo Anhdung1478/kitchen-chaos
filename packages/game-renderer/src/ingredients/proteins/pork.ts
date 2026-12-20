@@ -43,19 +43,19 @@ export function porkSlices(cooked: boolean): LookBuild {
     const lift = i * 0.01;
     const slice: PartSpec[] = [
       {
-        shape: { kind: "roundedBox", size: [0.2, 0.03, 0.12], radius: 0.012 },
+        shape: { kind: "roundedBox", size: [0.23, 0.04, 0.15], radius: 0.014 },
         color: body,
-        position: [0, 0.015 + lift, 0],
+        position: [0, 0.02 + lift, 0],
       },
       {
-        shape: { kind: "capsule", radius: 0.015, length: 0.17, capSegments: 2, radialSegments: 8 },
+        shape: { kind: "capsule", radius: 0.021, length: 0.19, capSegments: 2, radialSegments: 8 },
         color: edge,
-        position: [0, 0.015 + lift, -0.06],
+        position: [0, 0.02 + lift, -0.072],
         rotation: ALONG_X,
       },
     ];
     if (cooked) {
-      for (const x of [-0.04, 0.04]) {
+      for (const x of [-0.048, 0.048]) {
         slice.push(
           ...placeGroup(
             [
@@ -63,19 +63,19 @@ export function porkSlices(cooked: boolean): LookBuild {
                 shape: {
                   kind: "extrude",
                   outline: [
-                    [-0.006, -0.06],
-                    [0.006, -0.06],
-                    [0.006, 0.06],
-                    [-0.006, 0.06],
+                    [-0.01, -0.072],
+                    [0.01, -0.072],
+                    [0.01, 0.072],
+                    [-0.01, 0.072],
                   ],
-                  depth: 0.004,
+                  depth: 0.005,
                 },
                 color: C.grillMark,
                 rotation: [-Math.PI / 2, 0, 0],
               },
             ],
             [0, 0.45, 0],
-            [x, 0.028 + lift, 0],
+            [x, 0.038 + lift, 0],
           ),
         );
       }

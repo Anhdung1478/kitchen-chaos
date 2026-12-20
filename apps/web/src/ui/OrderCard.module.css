@@ -26,6 +26,8 @@
   place-items: center;
   width: 60px;
   height: 60px;
+  background: color-mix(in srgb, var(--kc-ink-800) 9%, var(--kc-cream-200));
+  border-radius: 50%;
 }
 
 .icon > * {
@@ -64,6 +66,8 @@
   place-items: center;
   width: var(--cell, 28px);
   height: var(--cell, 28px);
+  background: color-mix(in srgb, var(--kc-ink-800) 15%, var(--kc-cream-200));
+  border-radius: 8px;
 }
 
 .component > :first-child {

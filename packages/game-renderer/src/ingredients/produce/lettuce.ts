@@ -72,9 +72,9 @@ function shredOutline(): [number, number][] {
   const top: [number, number][] = [];
   const bottom: [number, number][] = [];
   for (let i = 0; i <= 12; i += 1) {
-    const x = -0.06 + (0.12 * i) / 12;
-    top.push([x, 0.03]);
-    bottom.push([x, -0.03]);
+    const x = -0.08 + (0.16 * i) / 12;
+    top.push([x, 0.042]);
+    bottom.push([x, -0.042]);
   }
   return [...bottom, ...top.reverse()];
 }

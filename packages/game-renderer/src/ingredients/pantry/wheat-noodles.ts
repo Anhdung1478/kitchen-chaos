@@ -45,6 +45,13 @@ export function noodleBrick(): LookBuild {
 
 /** Cooked wheat noodles: a wider, kinkier, yellow nest than the rice-noodle one. */
 export function wheatNoodleNest(): LookBuild {
-  const parts = noodleNest({ color: C.cooked, radius: 0.2, tube: 0.019, waves: 9, seed: 42 });
+  const parts = noodleNest({
+    color: C.cooked,
+    radius: 0.19,
+    tube: 0.021,
+    waves: 9,
+    seed: 42,
+    rise: 0.7,
+  });
   return { parts: centred(parts), material: "glossy", layer: "base", pieces: 1 };
 }
