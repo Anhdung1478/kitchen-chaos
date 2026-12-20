@@ -30,8 +30,8 @@ export function extinguisherGeometry(kit: RendererKit): BufferGeometry {
       {
         shape: {
           kind: "cylinder",
-          radiusTop: 0.075,
-          radiusBottom: 0.075,
+          radiusTop: 0.095,
+          radiusBottom: 0.095,
           height: 0.06,
           radialSegments: 16,
         },
@@ -39,31 +39,42 @@ export function extinguisherGeometry(kit: RendererKit): BufferGeometry {
         position: [0, 0.03, 0],
       },
       {
-        shape: { kind: "capsule", radius: 0.085, length: 0.22, radialSegments: 16 },
+        shape: { kind: "capsule", radius: 0.11, length: 0.22, radialSegments: 16 },
         color: PALETTE.red,
         position: [0, 0.225, 0],
       },
       {
         shape: {
           kind: "cylinder",
-          radiusTop: 0.087,
-          radiusBottom: 0.087,
-          height: 0.08,
+          radiusTop: 0.112,
+          radiusBottom: 0.112,
+          height: 0.09,
           radialSegments: 16,
         },
         color: PALETTE.white,
-        position: [0, 0.21, 0],
+        position: [0, 0.22, 0],
       },
       {
         shape: {
           kind: "cylinder",
-          radiusTop: 0.03,
-          radiusBottom: 0.03,
+          radiusTop: 0.05,
+          radiusBottom: 0.055,
+          height: 0.03,
+          radialSegments: 12,
+        },
+        color: PALETTE.gold,
+        position: [0, 0.4, 0],
+      },
+      {
+        shape: {
+          kind: "cylinder",
+          radiusTop: 0.032,
+          radiusBottom: 0.032,
           height: 0.05,
           radialSegments: 12,
         },
         color: PALETTE.steel,
-        position: [0, 0.43, 0],
+        position: [0, 0.435, 0],
       },
       {
         shape: { kind: "roundedBox", size: [0.12, 0.02, 0.03], radius: 0.008, segments: 1 },

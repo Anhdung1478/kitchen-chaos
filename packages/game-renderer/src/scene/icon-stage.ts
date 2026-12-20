@@ -1,6 +1,7 @@
-import { Box3, OrthographicCamera, Scene, type Object3D } from "three";
+import { Box3, OrthographicCamera, Scene, Vector3, type Object3D } from "three";
 import type { LevelId } from "../keys";
 import type { RendererKit } from "../kit";
+import { getModelMeta } from "../meta";
 import { fitGameCamera } from "./camera";
 import { createLightingRig } from "./lighting";
 
@@ -9,6 +10,41 @@ export interface IconStage {
   readonly camera: OrthographicCamera;
   frame(object: Object3D, padding?: number): void;
   dispose(): void;
+}
+
+const PORTRAIT_DIR = new Vector3(0.28, 0.34, 0.9).normalize();
+const PORTRAIT_DISTANCE = 20;
+
+function fitPortraitCamera(camera: OrthographicCamera, box: Box3, padding: number): void {
+  if (box.isEmpty()) return;
+  const centre = box.getCenter(new Vector3());
+  // Bias slightly upward so the chef's face and hat sit prominently in circular avatars.
+  const size = box.getSize(new Vector3());
+  centre.y += size.y * 0.08;
+  camera.position.copy(centre).addScaledVector(PORTRAIT_DIR, PORTRAIT_DISTANCE);
+  camera.up.set(0, 1, 0);
+  camera.lookAt(centre);
+  camera.updateMatrixWorld(true);
+
+  let half = 0.001;
+  const corner = new Vector3();
+  for (const x of [box.min.x, box.max.x]) {
+    for (const y of [box.min.y, box.max.y]) {
+      for (const z of [box.min.z, box.max.z]) {
+        corner.set(x, y, z).applyMatrix4(camera.matrixWorldInverse);
+        half = Math.max(half, Math.abs(corner.x), Math.abs(corner.y));
+      }
+    }
+  }
+  const extent = half * (1 + Math.max(padding, 0));
+  camera.left = -extent;
+  camera.right = extent;
+  camera.top = extent;
+  camera.bottom = -extent;
+  camera.near = 0.1;
+  camera.far = PORTRAIT_DISTANCE * 3;
+  camera.zoom = 1;
+  camera.updateProjectionMatrix();
 }
 
 /** A square scene with the game's angle and lighting, for rendering recipe and ingredient icons. */
@@ -28,6 +64,10 @@ export function createIconStage(kit: RendererKit, theme: LevelId = "starter-kitc
     current = object;
     object.updateMatrixWorld(true);
     box.setFromObject(object);
+    if (getModelMeta(object)?.family === "chef") {
+      fitPortraitCamera(camera, box, padding);
+      return;
+    }
     const longest = box.isEmpty()
       ? 0
       : Math.max(box.max.x - box.min.x, box.max.y - box.min.y, box.max.z - box.min.z);
