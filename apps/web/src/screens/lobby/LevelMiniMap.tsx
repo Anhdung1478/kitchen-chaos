@@ -2,7 +2,7 @@ import { getLevel, hasLevel } from "@kc/game-content";
 import { loadLevel } from "@kc/game-core";
 import { useMemo } from "react";
 import { useT } from "../../i18n/useT";
-import { MAP_COLORS, SLOT_COLORS, SLOT_COLOR_NAMES } from "../../ui/theme";
+import { LEVEL_MAP_THEMES, MAP_COLORS, SLOT_COLORS, SLOT_COLOR_NAMES } from "../../ui/theme";
 
 const DEFAULT_CELL = 8;
 
@@ -26,6 +26,7 @@ export function LevelMiniMap({
   const nameKey = `level.${levelId}`;
   const name = t.has(nameKey) ? t(nameKey) : levelId;
 
+  const levelPalette = LEVEL_MAP_THEMES[levelId];
   const cells = [];
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
@@ -40,7 +41,7 @@ export function LevelMiniMap({
           y={y * cell}
           width={cell}
           height={cell}
-          fill={MAP_COLORS[kind] ?? MAP_COLORS.floor}
+          fill={levelPalette?.[kind] ?? MAP_COLORS[kind] ?? MAP_COLORS.floor}
           data-cell={kind}
         />,
       );

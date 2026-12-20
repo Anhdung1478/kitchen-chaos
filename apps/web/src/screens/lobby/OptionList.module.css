@@ -18,10 +18,11 @@
   gap: var(--kc-space-1);
   min-width: 0;
   padding: var(--kc-space-2);
-  background: var(--kc-white);
+  background: var(--kc-cream-50);
   color: var(--kc-ink-800);
-  border: var(--kc-outline);
+  border: var(--kc-card-border);
   border-radius: var(--kc-radius-md);
+  box-shadow: var(--kc-shadow-card);
   font-family: var(--kc-font-display);
   font-size: var(--kc-text-small-size);
   font-weight: 700;
@@ -34,7 +35,8 @@
 
 .option[data-selected="true"] {
   background: var(--kc-yolk-200);
-  box-shadow: 0 0 0 4px var(--kc-yolk-400);
+  border-color: var(--kc-ink-800);
+  box-shadow: 0 0 0 3px var(--kc-yolk-400);
 }
 
 .option[aria-disabled="true"] {
@@ -42,7 +44,7 @@
 }
 
 .option[aria-disabled="true"]:hover {
-  background: var(--kc-white);
+  background: var(--kc-cream-50);
 }
 
 .option[aria-disabled="true"][data-selected="true"]:hover {

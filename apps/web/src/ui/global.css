@@ -16,25 +16,31 @@ body,
 
 body {
   background:
+    radial-gradient(ellipse at 50% 30%, transparent 45%, rgba(138, 92, 54, 0.14) 100%),
     linear-gradient(
       45deg,
-      rgb(253 239 214 / 60%) 25%,
+      rgb(247 232 206 / 52%) 25%,
       transparent 25%,
       transparent 75%,
-      rgb(253 239 214 / 60%) 75%
+      rgb(247 232 206 / 52%) 75%
     ),
     linear-gradient(
       45deg,
-      rgb(253 239 214 / 60%) 25%,
+      rgb(247 232 206 / 52%) 25%,
       transparent 25%,
       transparent 75%,
-      rgb(253 239 214 / 60%) 75%
+      rgb(247 232 206 / 52%) 75%
     ),
     var(--kc-cream-50);
-  background-size: 96px 96px;
+  background-size:
+    100% 100%,
+    96px 96px,
+    96px 96px;
   background-position:
     0 0,
+    0 0,
     48px 48px;
+  background-attachment: fixed;
   color: var(--kc-ink-800);
   font-family: var(--kc-font-body);
   font-size: var(--kc-text-body-size);

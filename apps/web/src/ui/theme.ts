@@ -23,7 +23,7 @@ export const CHEF_COLORS: Readonly<Record<string, string>> = {
 export const MAP_FALLBACK_COLOR = "#C99A63";
 
 /** `--kc-ink-800`. */
-export const INK_800 = "#3B2A1E";
+export const INK_800 = "#2E1F16";
 
 /** `--kc-chef-fallback`: a chef whose id has no colour. */
 export const CHEF_FALLBACK_COLOR = "#C9CED6";
@@ -44,6 +44,31 @@ export const MAP_COLORS: Readonly<Record<string, string>> = {
   "dirty-return": "#9C8E7A",
   "serving-window": "#E2483B",
   trash: "#6B7A5A",
+};
+
+/** Per-level mini-map palette overrides so Lobby cards preview each kitchen's real atmosphere. */
+export const LEVEL_MAP_THEMES: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+  "starter-kitchen": {
+    floor: "#F5E7CB",
+    counter: "#9FA89E",
+    crate: "#B7773F",
+  },
+  "night-market": {
+    floor: "#364066",
+    wall: "#5E3A2A",
+    counter: "#3E8B84",
+    crate: "#7A5238",
+    stove: "#A83B2E",
+    grill: "#2A242E",
+  },
+  "floating-restaurant": {
+    floor: "#BC8650",
+    wall: "#7B4F2C",
+    water: "#2A85A6",
+    gangplank: "#D29B5E",
+    counter: "#8CC4CC",
+    crate: "#9E6B3B",
+  },
 };
 
 export const MOTION_MS = { instant: 80, fast: 140, base: 220, slow: 360, pop: 480 } as const;

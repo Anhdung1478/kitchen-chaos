@@ -39,12 +39,13 @@
 }
 
 .button[aria-disabled="true"] {
-  opacity: 0.5;
-  filter: saturate(0.4);
+  background: var(--kc-disabled-bg);
+  color: var(--kc-disabled-ink);
+  border-color: var(--kc-disabled-edge);
+  opacity: 0.92;
   cursor: not-allowed;
   transform: none;
-  box-shadow: 0 6px 0 var(--kc-edge);
-  background: var(--btn-face);
+  box-shadow: 0 5px 0 var(--kc-disabled-edge);
 }
 
 .primary {

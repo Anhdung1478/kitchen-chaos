@@ -1,36 +1,39 @@
 :root {
-  /* Colour */
-  --kc-cream-50: #fff8ec;
-  --kc-cream-100: #fdefd6;
-  --kc-cream-200: #f7e1bc;
-  --kc-cream-300: #ebcb98;
-  --kc-ink-800: #3b2a1e;
-  --kc-ink-600: #6e5038;
+  /* Colour — Direction A: Warm Artisanal Street-Kitchen */
+  --kc-cream-50: #fff6e5;
+  --kc-cream-100: #f7e8ce;
+  --kc-cream-200: #edd6b3;
+  --kc-cream-300: #d9ba8c;
+  --kc-ink-800: #2e1f16;
+  --kc-ink-600: #664a37;
   --kc-white: #ffffff;
-  --kc-tomato-400: #f0644f;
-  --kc-tomato-500: #d64535;
-  --kc-tomato-600: #c8392c;
-  --kc-tomato-800: #8e2419;
-  --kc-basil-600: #2e7d3e;
-  --kc-basil-500: #34894a;
-  --kc-basil-800: #1d5429;
-  --kc-basil-200: #cde8b5;
-  --kc-yolk-400: #ffc933;
-  --kc-yolk-700: #c78f00;
-  --kc-yolk-200: #ffe7a3;
-  --kc-blueberry-600: #2f64c9;
+  --kc-tomato-400: #ec6450;
+  --kc-tomato-500: #dc4b39;
+  --kc-tomato-600: #c93b2b;
+  --kc-tomato-800: #8a2318;
+  --kc-basil-600: #2c7a42;
+  --kc-basil-500: #358c4e;
+  --kc-basil-800: #1b522a;
+  --kc-basil-200: #cde6be;
+  --kc-yolk-400: #f4b92a;
+  --kc-yolk-700: #bd8300;
+  --kc-yolk-200: #fce6a8;
+  --kc-blueberry-600: #2d5fc4;
   --kc-chili-700: #b3261e;
   --kc-chili-900: #7a1812;
   --kc-chili-200: #fbd3cc;
+  --kc-disabled-bg: #d9cbb6;
+  --kc-disabled-ink: #5c4838;
+  --kc-disabled-edge: #bba88e;
   --kc-slot-coral: #ff7a66;
   --kc-slot-sky: #4db2f0;
   --kc-slot-lime: #9ed24a;
   --kc-slot-sun: #ffc933;
   --kc-timer-ok: #5db85c;
-  --kc-timer-warn: #ffc933;
+  --kc-timer-warn: #f4b92a;
   --kc-timer-danger: #e0402f;
-  --kc-scrim: rgba(59, 42, 30, 0.55);
-  --kc-scrim-hud: rgba(59, 42, 30, 0.3);
+  --kc-scrim: rgba(46, 31, 22, 0.55);
+  --kc-scrim-hud: rgba(46, 31, 22, 0.34);
 
   /* Chef colours */
   --kc-chef-fallback: #c9ced6;
@@ -113,7 +116,8 @@
 
   /* Borders */
   --kc-outline: 3px solid var(--kc-ink-800);
-  --kc-panel-border: 4px solid var(--kc-cream-300);
+  --kc-card-border: 2px solid var(--kc-cream-300);
+  --kc-panel-border: 3px solid var(--kc-cream-300);
 
   /* Widths */
   --kc-w-narrow: 440px;
@@ -135,12 +139,14 @@
 
   /* Shadows. A root token is computed on :root, so a colour a component sets later (--kc-edge)
      cannot reach it: the drop edge colours are fixed here (sm: cream edge of keycaps, tabs,
-     slider knob; md: ink edge of the logo text). Buttons use their own --kc-edge locally. */
+     slider knob; md: ink edge of the hero logo text). Buttons use their own --kc-edge locally. */
   --kc-shadow-edge-sm: 0 3px 0 var(--kc-cream-300);
   --kc-shadow-edge-md: 0 6px 0 var(--kc-ink-800);
-  --kc-shadow-panel: 0 8px 0 var(--kc-cream-300), 0 16px 32px rgba(59, 42, 30, 0.18);
-  --kc-shadow-float: 0 10px 24px rgba(59, 42, 30, 0.22);
-  --kc-shadow-inset: inset 0 3px 0 rgba(59, 42, 30, 0.08);
+  --kc-shadow-logo-sm: 0 3px 0 var(--kc-ink-800);
+  --kc-shadow-card: 0 3px 0 var(--kc-cream-300), 0 6px 14px rgba(46, 31, 22, 0.08);
+  --kc-shadow-panel: 0 7px 0 var(--kc-cream-300), 0 18px 34px rgba(46, 31, 22, 0.16);
+  --kc-shadow-float: 0 10px 24px rgba(46, 31, 22, 0.24);
+  --kc-shadow-inset: inset 0 2px 4px rgba(46, 31, 22, 0.09);
   --kc-ring-focus: 0 0 0 3px var(--kc-cream-50), 0 0 0 6px var(--kc-blueberry-600);
 
   /* Motion */

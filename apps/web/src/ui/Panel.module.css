@@ -7,7 +7,9 @@
   background: var(--kc-cream-100);
   border: var(--kc-panel-border);
   border-radius: var(--kc-radius-lg);
-  box-shadow: var(--kc-shadow-panel);
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.55),
+    var(--kc-shadow-panel);
 }
 
 .well {
@@ -17,7 +19,8 @@
 }
 
 .hud {
-  background: color-mix(in srgb, var(--kc-cream-100) 92%, transparent);
+  background: color-mix(in srgb, var(--kc-cream-50) 94%, transparent);
+  border: var(--kc-card-border);
   border-radius: var(--kc-radius-md);
   box-shadow: var(--kc-shadow-float);
 }
@@ -43,7 +46,9 @@
   padding: var(--kc-space-1) var(--kc-space-5);
   background: var(--kc-tomato-600);
   color: var(--kc-white);
+  border: 2px solid var(--kc-ink-800);
   border-radius: var(--kc-radius-pill);
+  box-shadow: 0 3px 0 var(--kc-tomato-800);
   font-family: var(--kc-font-display);
   font-size: var(--kc-text-h3-size);
   line-height: var(--kc-text-h3-line);

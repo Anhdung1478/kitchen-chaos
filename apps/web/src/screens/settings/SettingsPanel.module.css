@@ -84,10 +84,11 @@
   align-items: flex-start;
   gap: var(--kc-space-1);
   padding: var(--kc-space-3);
-  background: var(--kc-white);
+  background: var(--kc-cream-50);
   color: var(--kc-ink-800);
-  border: var(--kc-outline);
+  border: var(--kc-card-border);
   border-radius: var(--kc-radius-md);
+  box-shadow: var(--kc-shadow-card);
   text-align: left;
   cursor: pointer;
 }
@@ -98,7 +99,8 @@
 
 .cardOn {
   background: var(--kc-yolk-200);
-  box-shadow: 0 0 0 4px var(--kc-yolk-400);
+  border-color: var(--kc-ink-800);
+  box-shadow: 0 0 0 3px var(--kc-yolk-400);
 }
 
 .cardTitle {
@@ -140,7 +142,7 @@
 
 .bindTable th,
 .bindTable td {
-  padding: var(--kc-space-1) var(--kc-space-2);
+  padding: 2px var(--kc-space-2);
   text-align: left;
   vertical-align: middle;
 }

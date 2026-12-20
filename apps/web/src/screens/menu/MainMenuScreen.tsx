@@ -37,21 +37,40 @@ export function MainMenuScreen() {
       <RoomClosedNotice />
       <PlayPanel />
       <div className={styles.grid}>
-        <Button variant="ghost" size="lg" onClick={go(PATHS.profile)} data-testid="menu-profile">
+        <Button
+          variant="ghost"
+          size="md"
+          icon="trophy"
+          onClick={go(PATHS.profile)}
+          data-testid="menu-profile"
+        >
           {t("menu.profile")}
         </Button>
-        <Button variant="ghost" size="lg" onClick={go(PATHS.history)} data-testid="menu-history">
+        <Button
+          variant="ghost"
+          size="md"
+          icon="clock"
+          onClick={go(PATHS.history)}
+          data-testid="menu-history"
+        >
           {t("menu.history")}
         </Button>
         <Button
           variant="ghost"
-          size="lg"
+          size="md"
+          icon="knife"
           onClick={go(PATHS.howToPlay)}
           data-testid="menu-how-to-play"
         >
           {t("menu.howToPlay")}
         </Button>
-        <Button variant="ghost" size="lg" onClick={go(PATHS.settings)} data-testid="menu-settings">
+        <Button
+          variant="ghost"
+          size="md"
+          icon="gear"
+          onClick={go(PATHS.settings)}
+          data-testid="menu-settings"
+        >
           {t("menu.settings")}
         </Button>
       </div>
