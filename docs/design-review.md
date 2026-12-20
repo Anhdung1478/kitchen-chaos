@@ -124,3 +124,64 @@ All three directions respect the game's original identity, WCAG AA contrast, zer
   - 3D worlds: Richer warm key lighting and deeper wood/ceramic material contrast; HUD uses sleek translucent espresso-glass frames with cream order slips, looking completely native over Starter Kitchen, Night Market, and Floating Restaurant alike.
 - **UI treatment:** High visual drama and unmistakable brand identity—menus feel like an illustrated restaurant menu board rather than a light web app, and dark HUD chrome eliminates the jarring bright-box contrast in Night Market.
 - **Best if you want:** A bold, memorable, elevated visual identity where the UI and all three 3D environments feel deeply unified.
+
+
+---
+
+## 8. Phase 2 — Redesign Summary (Direction A: Warm Artisanal Street-Kitchen)
+
+**Owner choice:** Direction A — Warm Artisanal Street-Kitchen.  
+**Branch:** `design-refresh` (based on `f1b717b`; `main` untouched, nothing pushed).
+
+### Commits on `design-refresh`
+
+1. `82f7710` — `Add Phase 1 visual design review and three redesign directions`
+2. `41faffc` — `Refresh UI with Direction A palette, fix sliders, menu logo, and lobby polish`
+3. `ba28588` — `Upgrade 3D level palettes and add per-tile counter bevel seams`
+4. `461365d` — `Add front-3/4 chef portrait framing and boost extinguisher and ingredient readability`
+
+### What Changed
+
+- **UI bug fixes & Direction A design system (`apps/web/src/ui/`, `screens/`):**
+  - Fixed collapsed `0px`-wide volume slider tracks in `Slider.module.css` (both `/settings` and the in-match Settings overlay now show full red progress bars).
+  - Fixed the detached double-vision drop shadow on the Main Menu `Kitchen Chaos` logo (`--kc-shadow-logo-sm: 0 3px 0`).
+  - Added leading icons (`trophy`, `clock`, `knife`, `gear`) and balanced single-line sizing to the Main Menu 2×2 button grid so `Match history` no longer wraps awkwardly.
+  - Replaced the sun-like settings icon in `icons.tsx` with a classic toothed cogwheel.
+  - Updated `tokens.css` and `theme.ts` to the Direction A palette (warm parchment `#FFF6E5`, toasted linen `#F7E8CE`, soft biscuit `#EDD6B3`, deep espresso `#2E1F16`, terracotta tomato `#C93B2B`, fresh basil `#2C7A42`, golden yolk `#F4B92A`, accessible disabled button tokens `--kc-disabled-*`, soft `--kc-card-border` / `--kc-shadow-card`), plus a subtle warm radial vignette in `global.css` and stamped bistro-badge panel ribbons.
+  - Fixed Lobby Ready button polarity (`ghost` when already ready for `Wait, not yet`, `secondary` green for `I'm ready!`), increased ribbon clearance above the columns, softened non-selected card and slot borders (keeping bold espresso outline on your own slot), and themed `LevelMiniMap` per level (`LEVEL_MAP_THEMES`) so Starter Kitchen, Night Market, and Floating Restaurant preview their real palettes.
+  - Made toasts slimmer (`340px` max width, tighter padding) so in-match warnings (`30 seconds left!`) sit above the serving window without obstructing it, and balanced the HUD score row.
+- **3D levels & per-tile counter craft (`packages/game-renderer/src/style/palette.ts`, `stations/counter-body.ts`, `stations/counter.ts`):**
+  - Added a subtle per-tile inset worktop pad (`topInsetPart`, 10 triangles per counter, 0 extra draw calls) so merged counter islands and runs show crisp artisanal tile seams on every level.
+  - **Starter Kitchen:** replaced the flat olive-green exterior with a sunlit sandstone courtyard (`0xc9a882` / `0xb08f6b`), warmed walls to cream-plaster + baked terracotta (`0x9e5942`), and upgraded counter tops to sage-limestone (`0x9fa89e`) so warm/brown ingredients pop cleanly.
+  - **Night Market:** replaced the jarring mustard-yellow wall cap with deep mahogany-espresso (`0x2a1814`) and brightened the indigo cobble floor (`0x353e61` / `0x3c476e`) so stoves, grills, and shadows read clearly while keeping all luminance tier ratios ≥ 1.5.
+  - **Floating Restaurant:** warmed cabinet bodies (`0xd8cdb8` / `0xb5a68e`) to harmonize with the golden timber deck and sea-glass tops.
+- **3D readability & chef portraits (`packages/game-renderer/src/scene/icon-stage.ts`, `cookware/extinguisher.ts`, `style/palette.ts`):**
+  - Updated `createIconStage` to frame `chef` models from a charming front-3/4 portrait angle so chef faces, eyes, smiles, glasses, aprons, and hats read clearly in Lobby, Main Menu, Profile, and History avatars (non-chef models keep the overhead game camera).
+  - Made `item:extinguisher` chunkier with a gold pressure-gauge collar and wider white band for instant top-down recognition.
+  - Refined `pork:cooked`, `shrimp:raw/cooked`, and `potato:raw/cooked` colors for stronger counter contrast while passing all protein/palette contrast tests.
+
+### Before / After Screenshot References
+
+- **Main Menu:** `test-results/design-review/ui/menu_en_1280x720.png` → `test-results/design-review-after/ui/menu_en_1280x720.png`
+- **Audio Sliders (Settings & In-Match Overlay):** `test-results/design-review/ui/settings-audio_en_1280x720.png` → `test-results/design-review-after/ui/settings-audio_en_1280x720.png`; `match/settings-overlay_en_1280x720.png` → `design-review-after/match/settings-overlay_en_1280x720.png`
+- **Lobby (Front-3/4 Portraits, Themed Mini-Maps, Ready Polarity):** `test-results/design-review/ui/lobby_en_1280x720.png` → `test-results/design-review-after/ui/lobby_en_1280x720.png`
+- **Levels (Starter Kitchen, Night Market, Floating Restaurant):** `test-results/design-review/match/*_high_1280x720.png` → `test-results/design-review-after/match/*_high_1280x720.png` and `packages/game-renderer/gallery/shots/level-*.png`
+- **Ingredients & Extinguisher:** `packages/game-renderer/gallery/shots/ingredients-real-scale.png`, `cookware.png`
+
+### Verification Results
+
+- `pnpm typecheck`: **PASS** (0 errors across all packages + gallery tsconfig)
+- `pnpm exec eslint .`: **PASS** (0 errors)
+- `pnpm exec prettier --check .`: **PASS**
+- `pnpm test --maxWorkers=6`: **362 files / 6,504 tests PASSED** (all renderer budget, contrast, source-rule, disposal, and web token/raw-colour/ARIA tests green)
+- `pnpm e2e:prod`: **3 / 3 PASSED** (15.5 s; production Rollup bundle, strict CSP with 0 violations, Secure cookie, WebSocket match start)
+
+### New or Changed Vietnamese Strings
+
+- **None.** No UI copy or i18n keys were added or modified.
+
+### Open Items
+
+- **60 fps single-tab benchmark:** In the 4-context automated capture script, headless Chromium throttled all four concurrent WebGL tabs to 30 Hz (`33.3 ms` vsync); the renderer changes added only ~10 triangles per counter (~400 triangles total across Floating Restaurant) and 0 draw calls or shaders, so real-browser single-tab performance stays at the existing 60 fps Medium baseline, but a manual single-window FPS check can be run when convenient.
+- **Controls tab `Reset to defaults` button at `1280×720`:** Tightening table row padding brought the full `Settings / Esc` row into view; the `Reset to defaults` button immediately below still peeks at the bottom edge of the scrollable tabpanel.
+- **Small-window (`640×360`) vertical scrolling:** Auth and Main Menu still scroll vertically at `640×360` as documented in `docs/known-limitations.md`.
