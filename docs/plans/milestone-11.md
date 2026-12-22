@@ -75,6 +75,7 @@ Every one of the 37 dishes appears in at least one stage; a check enforces this.
 
 - Every stage has its own numbers for 1, 2, 3 and 4 players: time between orders, orders at once, deadlines, plates and star scores.
 - **One star is a fair goal, not a wall.** In Chapter 1 it takes about 40% of what an average team scores, rising to about 60% (today's rule) in Chapter 3.
+- **Three stars alone are not promised.** Some stages have obstacles (split decks, a moving gangplank, long walks) that suit a team. There, even an expert may reach only 1 star alone and 3 stars with friends. Every stage can still be won alone with 1 star, so nobody gets stuck.
 - The balance model estimates every number and must show the stages of a chapter getting harder. A scripted solo chef must win each stage with at least 1 star. Real tuning comes from the owner's play.
 
 ## Screens
