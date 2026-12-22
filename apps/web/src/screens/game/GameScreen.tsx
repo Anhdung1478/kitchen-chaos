@@ -1,9 +1,6 @@
 import { lazy, Suspense, useEffect, useState } from "react";
 import { LoadingScreen } from "../../app/UnreachableScreen";
 import { useRuntimeHolder } from "../../game/matchController";
-import { thumbnails } from "../../scene/thumbnails";
-import { matchIconKeys } from "../../scene/thumbnailsPreload";
-import { useMatchHud } from "../../state/matchHud";
 import { useRoom } from "../../state/room";
 import { Hud } from "../hud/Hud";
 import { SettingsOverlay } from "../settings/SettingsOverlay";
@@ -46,29 +43,6 @@ export function GameScreen() {
   /** The generation during which the grace period ran out without a runtime. */
   const [expiredAt, setExpiredAt] = useState<number | null>(null);
   const waiting = runtime === null;
-  // While the match runs, icons are only drawn in idle time and never forced (see ThumbnailService).
-  const matchOn = useMatchHud((s) => s.phase === "countdown" || s.phase === "playing");
-  useEffect(() => {
-    thumbnails.setBusy(matchOn);
-    return () => thumbnails.setBusy(false);
-  }, [matchOn]);
-  // In play the icon service never waits for the GPU nor makes a context (see setPlaying).
-  const playing = useMatchHud((s) => s.phase === "playing");
-  useEffect(() => {
-    thumbnails.setPlaying(playing);
-    return () => thumbnails.setPlaying(false);
-  }, [playing]);
-  // Every icon this match's order cards can show is drawn from the countdown on (after the effect
-  // above, so in idle slices that never wait for the GPU), not when its first order arrives in play.
-  const menu = runtime?.level.def.menu ?? null;
-  useEffect(() => {
-    if (menu === null || !matchOn) return;
-    // The icon context is made now, before the match canvas holds the service. A page entering in
-    // play (a reload mid-match) makes it here too, once (see ThumbnailService.prepare).
-    thumbnails.prepare();
-    thumbnails.preload(matchIconKeys(menu));
-  }, [menu, matchOn]);
-
   useEffect(() => {
     // Not while (re)connecting: a reload mid-match with a slow connect is still loading.
     if (!waiting || !connected) return;

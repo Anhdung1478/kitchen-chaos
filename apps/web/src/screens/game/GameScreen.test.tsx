@@ -4,8 +4,6 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { useRuntimeHolder } from "../../game/matchController";
 import { useLanguage } from "../../i18n/language";
 import { TEST_MATCH_ID } from "../../game/testing/snapshots";
-import { thumbnails } from "../../scene/thumbnails";
-import { matchIconKeys } from "../../scene/thumbnailsPreload";
 import { makeTestRuntime, type TestRuntime } from "../../scene/testing/testRuntime";
 import type { RoomState } from "../../net/protocol";
 import { useMatchHud } from "../../state/matchHud";
@@ -62,70 +60,6 @@ describe("GameScreen", () => {
     useRoom.getState().setStatus("idle");
     rt?.dispose();
     rt = null;
-  });
-
-  it("tells the icon service while a match is on, and lets go when it ends or the screen leaves", () => {
-    const busy = vi.spyOn(thumbnails, "setBusy");
-    const { unmount } = render(<GameScreen />);
-    act(() => useMatchHud.getState().set({ phase: "playing" }));
-    expect(busy).toHaveBeenLastCalledWith(true);
-    act(() => useMatchHud.getState().set({ phase: "ended" }));
-    expect(busy).toHaveBeenLastCalledWith(false);
-    act(() => useMatchHud.getState().set({ phase: "countdown" }));
-    expect(busy).toHaveBeenLastCalledWith(true);
-    unmount();
-    expect(busy).toHaveBeenLastCalledWith(false);
-  });
-
-  it("tells the icon service while play is on (countdown and the end are not play)", () => {
-    const playing = vi.spyOn(thumbnails, "setPlaying");
-    const { unmount } = render(<GameScreen />);
-    act(() => useMatchHud.getState().set({ phase: "countdown" }));
-    expect(playing).toHaveBeenLastCalledWith(false);
-    act(() => useMatchHud.getState().set({ phase: "playing" }));
-    expect(playing).toHaveBeenLastCalledWith(true);
-    act(() => useMatchHud.getState().set({ phase: "ended" }));
-    expect(playing).toHaveBeenLastCalledWith(false);
-    act(() => useMatchHud.getState().set({ phase: "playing" }));
-    unmount();
-    expect(playing).toHaveBeenLastCalledWith(false);
-  });
-
-  it("preloads every icon the match's order cards can show once the match is on, not before", () => {
-    const preload = vi.spyOn(thumbnails, "preload").mockImplementation(() => undefined);
-    rt = makeTestRuntime();
-    bumpGeneration(rt.runtime);
-    act(() => useMatchHud.getState().set({ phase: "none" }));
-    render(<GameScreen />);
-    expect(preload).not.toHaveBeenCalled();
-    act(() => useMatchHud.getState().set({ phase: "countdown" }));
-    expect(preload).toHaveBeenCalledWith(matchIconKeys(rt.runtime.level.def.menu));
-    expect(preload.mock.calls[0]?.[0]).toContain(`dish:${rt.runtime.level.def.menu[0]}`);
-  });
-
-  it("makes the icon context at match entry, before the preload", () => {
-    const order: string[] = [];
-    vi.spyOn(thumbnails, "prepare").mockImplementation(() => order.push("prepare"));
-    vi.spyOn(thumbnails, "preload").mockImplementation(() => order.push("preload"));
-    rt = makeTestRuntime();
-    bumpGeneration(rt.runtime);
-    act(() => useMatchHud.getState().set({ phase: "none" }));
-    render(<GameScreen />);
-    expect(order).toEqual([]);
-    act(() => useMatchHud.getState().set({ phase: "countdown" }));
-    expect(order).toEqual(["prepare", "preload"]);
-  });
-
-  it("entering a match already in play (a reload), tells the service play is on before prepare", () => {
-    const order: string[] = [];
-    vi.spyOn(thumbnails, "setPlaying").mockImplementation((on) => order.push(`playing ${on}`));
-    vi.spyOn(thumbnails, "prepare").mockImplementation(() => order.push("prepare"));
-    vi.spyOn(thumbnails, "preload").mockImplementation(() => order.push("preload"));
-    rt = makeTestRuntime();
-    bumpGeneration(rt.runtime);
-    act(() => useMatchHud.getState().set({ phase: "playing" }));
-    render(<GameScreen />);
-    expect(order).toEqual(["playing true", "prepare", "preload"]);
   });
 
   it("shows the loader while there is no runtime", () => {

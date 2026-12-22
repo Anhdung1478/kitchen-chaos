@@ -10,7 +10,6 @@ import { useMatchHud } from "../state/matchHud";
 import { GameCanvas, sceneMayHold } from "./GameCanvas";
 import { KitContext, useRendererKit } from "./kit";
 import { RuntimeDriver } from "./RuntimeDriver";
-import { thumbnails } from "./thumbnails";
 import { makeTestRuntime, type TestRuntime } from "./testing/testRuntime";
 
 type FrameCallback = (state: { camera: OrthographicCamera }, dt: number) => void;
@@ -103,16 +102,6 @@ describe("GameCanvas", () => {
       }
     },
   );
-
-  it("holds the icon service until the shown scene has settled, and lets go on unmount", () => {
-    const held = vi.spyOn(thumbnails, "setHeld");
-    rt = makeTestRuntime();
-    const { unmount } = render(<GameCanvas runtime={rt.runtime} />);
-    expect(held).toHaveBeenLastCalledWith(true);
-    unmount();
-    expect(held).toHaveBeenLastCalledWith(false);
-    held.mockRestore();
-  });
 
   it("lets the warm-up hold the scene back before play only", () => {
     const phases = [

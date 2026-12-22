@@ -109,7 +109,7 @@
 }
 
 /* A dark edge round the picture: rice, rice paper and noodles are as pale as their tile. */
-.picture img {
+.picture [data-model] {
   filter: drop-shadow(0 0 1px var(--kc-ink-800)) drop-shadow(0 0 0.5px var(--kc-ink-800));
 }
 

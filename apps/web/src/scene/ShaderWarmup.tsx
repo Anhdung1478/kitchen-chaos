@@ -32,31 +32,6 @@ interface Owned {
   links: LinkCheck;
 }
 
-const SETTLED = "settled";
-const SYNC_GPU_COMMANDS_COMPLETE = 0x9117;
-const SYNC_STATUS = 0x9114;
-const SIGNALED = 0x9119;
-interface SettleFences {
-  fenceSync(condition: number, flags: number): unknown;
-  getSyncParameter(sync: never, pname: number): unknown;
-  deleteSync(sync: never): void;
-}
-/** One step of waiting for the frames drawn so far: place a fence, then look at it (never waits). */
-function settleStep(context: object, fence: unknown): unknown {
-  const c = context as Partial<SettleFences>;
-  if (
-    typeof c.fenceSync !== "function" ||
-    typeof c.getSyncParameter !== "function" ||
-    typeof c.deleteSync !== "function"
-  ) {
-    return SETTLED;
-  }
-  if (fence === null) return c.fenceSync(SYNC_GPU_COMMANDS_COMPLETE, 0) ?? SETTLED;
-  if (c.getSyncParameter(fence as never, SYNC_STATUS) !== SIGNALED) return fence;
-  c.deleteSync(fence as never);
-  return SETTLED;
-}
-
 /** Runs `fn` with the renderer's own tone mapping, which a mounted composer turns off. */
 function withToneMapping(gl: { toneMapping: number }, fn: () => void): void {
   const mounted = gl.toneMapping;
@@ -107,7 +82,6 @@ export function ShaderWarmup({
   composer = () => null,
   mayHold = () => false,
   onPresented,
-  onSettled,
   composerWaiting = false,
   onComposerWarm,
 }: {
@@ -120,12 +94,6 @@ export function ShaderWarmup({
   mayHold?: () => boolean;
   /** Told when the scene starts being shown (true) and when a new level hides it again (false). */
   onPresented?: (presented: boolean) => void;
-  /**
-   * Told once the GPU has finished the first frames drawn after the scene was shown (a fence placed
-   * after them has signalled; at once without fences). Until then the GPU process may still be busy
-   * with them, cold up to 0.75 s measured, and any call that reads from it waits that long.
-   */
-  onSettled?: () => void;
   /**
    * A composer switched on mid-match (Settings → High) that may not draw yet (GameCanvas keeps it
    * disabled): its first frame would wait for its programs. Meanwhile the warm-up draws the plain
@@ -155,8 +123,6 @@ export function ShaderWarmup({
     reported: false,
     /** When the current composer wait began (0: not waiting). */
     waitSince: 0,
-    /** The fence after the first shown frames: null before it is placed, then "settled". */
-    settle: null as unknown,
   });
   // Kept until the canvas goes: freeing a stand-in would release the programs three shares with it.
   const owned = useRef<Owned | null>(null);
@@ -203,7 +169,6 @@ export function ShaderWarmup({
         g.shown = false;
         onPresented?.(false);
       }
-      if (newLevel) g.settle = null;
       g.level = levelView;
       g.shadows = shadows;
       g.postprocessing = postprocessing;
@@ -255,10 +220,6 @@ export function ShaderWarmup({
     if (own.links.run(gl) > 0) reportFailedPrograms(own.links.failed);
     // A few frames in, the composer has drawn too and made whatever it still needed.
     g.shownFrames += 1;
-    if (g.settle !== SETTLED && g.shownFrames > SHOWN_FRAMES_BEFORE_WARM) {
-      g.settle = settleStep(gl.getContext(), g.settle);
-      if (g.settle === SETTLED) onSettled?.();
-    }
     if (
       !g.reported &&
       !g.composerDue &&

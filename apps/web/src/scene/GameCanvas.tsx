@@ -23,7 +23,6 @@ import { RuntimeDriver } from "./RuntimeDriver";
 import { ShaderWarmup } from "./ShaderWarmup";
 import { shaderLogsWanted } from "./ShaderWarmupPrograms";
 import { TargetLayer } from "./TargetLayer";
-import { thumbnails } from "./thumbnails";
 
 /**
  * Shader logs are read in every build but a production one (shaderLogsWanted): reading one waits for
@@ -59,13 +58,6 @@ export function GameCanvas({ runtime }: { runtime: MatchRuntime }) {
   const [levelView, setLevelView] = useState<LevelView | null>(null);
   // Whether ShaderWarmup shows the scene yet; the composer (High) starts drawing with it.
   const [presented, setPresented] = useState(false);
-  // Whether the GPU has finished the first frames of the shown scene (ShaderWarmup's onSettled).
-  const [settled, setSettled] = useState(false);
-  const onPresented = useCallback((on: boolean) => {
-    setPresented(on);
-    if (!on) setSettled(false);
-  }, []);
-  const onSettled = useCallback(() => setSettled(true), []);
   // A composer switched on while the scene is shown (Settings → High mid-match) draws only once the
   // warm-up has its programs ready: its first frame would otherwise wait for them (a 0.33 s task
   // measured). The warm-up draws the plain scene meanwhile, and tells every frame once it may draw
@@ -78,12 +70,6 @@ export function GameCanvas({ runtime }: { runtime: MatchRuntime }) {
     setComposerWaits(postOn && presented);
   }
   const onComposerWarm = useCallback(() => setComposerWaits(false), []);
-  // The icon service waits until then: its image reads wait for the GPU process, which is busy with
-  // the scene's compiles and first frames until then (161-739 ms reads measured).
-  useEffect(() => {
-    thumbnails.setHeld(!settled);
-    return () => thumbnails.setHeld(false);
-  }, [settled]);
   // The composer (High), for the warm-up to compile its passes before it first draws.
   const composerRef = useRef<EffectComposer | null>(null);
   // @react-three/postprocessing sets the ref to `undefined` (not null) until its composer exists:
@@ -147,8 +133,7 @@ export function GameCanvas({ runtime }: { runtime: MatchRuntime }) {
             postprocessing={postOn}
             composer={composer}
             mayHold={sceneMayHold}
-            onPresented={onPresented}
-            onSettled={onSettled}
+            onPresented={setPresented}
             composerWaiting={composerWaits}
             onComposerWarm={onComposerWarm}
           />

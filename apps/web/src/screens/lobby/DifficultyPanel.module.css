@@ -140,7 +140,7 @@
   border-radius: 6px;
 }
 
-.ingredient img {
+.ingredient [data-model] {
   filter: drop-shadow(0 0 1px var(--kc-ink-800)) drop-shadow(0 0 0.5px var(--kc-ink-800));
 }
 

@@ -41,11 +41,16 @@ After pulling new changes into an existing development database, run `pnpm insta
 | `pnpm test:integration`                      | Vitest tests against the `kitchen_chaos_test` database (applies the migrations first).                |
 | `pnpm check`                                 | `lint`, `typecheck`, `test`, `test:integration`. Needs `pnpm db:up`.                                  |
 | `pnpm format`                                | Rewrites all files with Prettier.                                                                     |
+| `pnpm pictures:build`                        | Draws the pictures of dishes, ingredients and chefs again from the 3D models (see below).             |
 | `pnpm build` / `pnpm start`                  | Builds the web app into `apps/web/dist` / runs the server.                                            |
 | `pnpm e2e`                                   | Playwright end-to-end tests (see below).                                                              |
 | `pnpm e2e:prod`                              | A short smoke suite against the built web app served by the real server.                              |
 
 On a machine with many CPU cores and 16 GB of RAM, `pnpm test` starts one worker per core and can run out of memory. `pnpm test --maxWorkers=6` runs the same tests with fewer processes. Do not build a Docker image while the test suites run on such a machine.
+
+### Pictures of dishes, ingredients and chefs
+
+The pictures in the lobby, on the order cards and in How to play are files in `apps/web/src/assets/pictures`, drawn beforehand from the game's own 3D models. After a change to a model, a colour or the light, `pnpm test` fails and names the command: run `pnpm pictures:build`, look at the new pictures and commit the files it wrote. It needs Playwright's Chromium (`pnpm exec playwright install chromium`), no database and no running game.
 
 ### End-to-end tests
 

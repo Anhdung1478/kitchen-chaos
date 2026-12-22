@@ -14,7 +14,7 @@ function hueOf(name: string): number {
   return INGREDIENT_HUES[h % INGREDIENT_HUES.length] ?? 0;
 }
 
-/** The icon's fallback while (or where) no rendered image exists: a coloured dot that carries the name. */
+/** The icon's fallback until the pictures have loaded: a coloured dot that carries the name. */
 function Dot({ label, hue, big = false }: { label: string; hue: number; big?: boolean }) {
   return (
     <span
@@ -117,9 +117,9 @@ export function dishLabel(title: string, contents: readonly DishIngredient[]): s
 
 /**
  * What an order card shows: the dish name (`recipe.<id>`; dish names stay Vietnamese in English,
- * as the catalogue has them) and one labelled icon per recipe component. Each icon is the model's
- * rendered thumbnail; the coloured dot shows until it is ready or where WebGL is unavailable. The
- * thumbnail swaps in inside the icon, so the card itself never re-renders for it.
+ * as the catalogue has them) and one labelled icon per recipe component. Each icon is the
+ * model's picture; the coloured dot shows until the pictures have loaded. The picture swaps in inside
+ * the icon, so the card itself never re-renders for it.
  */
 export function buildOrderCardData(t: T, order: OrderView): OrderCardData {
   const key = `recipe.${order.recipeId}`;

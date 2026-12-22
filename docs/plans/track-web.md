@@ -254,7 +254,7 @@ All live in `apps/web/src/ui/`, one `.tsx` plus one `.module.css` each. Every co
 | `ProgressRing` | `progress` (`--kc-basil-600` arc), `burn` (`--kc-chili-700` arc), `warning` (burn arc plus a "!" in the centre, flashing at 2 Hz), `done` (full ring with a check, fades after 0.6 s); sizes 32 and 44 px | SVG with a cream disc behind it; the fill is set through `setRingValue(el, 0..1)` (writes `stroke-dashoffset`), so per-frame updates do not re-render. |
 | `Badge` | `neutral`, `success`, `warning`, `danger`, `slot` (background = a slot colour), `personalBest` (`--kc-yolk-400` with a star and a shine sweep) | `--kc-text-micro`, pill, `--kc-radius-pill`. |
 
-Also in `ui/`: `icons.tsx` (inline SVG icons drawn for this project, 24×24 viewBox, `currentColor`: knife, flame, pot, pan, grill, steamer, plate, bowl, star, crown, copy, gear, check, cross, wifi, wifi-off, back, door (leave), trophy, clock, sound, image, keyboard, globe, fullscreen), `ChefPortrait` (rendered thumbnail when available, otherwise a circle in the chef's colour with a hat silhouette), `ScreenFrame` (screen layout: back button, title, content), `LanguageSwitch` (EN | VI pill).
+Also in `ui/`: `icons.tsx` (inline SVG icons drawn for this project, 24×24 viewBox, `currentColor`: knife, flame, pot, pan, grill, steamer, plate, bowl, star, crown, copy, gear, check, cross, wifi, wifi-off, back, door (leave), trophy, clock, sound, image, keyboard, globe, fullscreen), `ChefPortrait` (the picture of the chef's model once loaded, otherwise a circle in the chef's colour with a hat silhouette), `ScreenFrame` (screen layout: back button, title, content), `LanguageSwitch` (EN | VI pill).
 
 ### Screen layouts (game-design §13)
 
@@ -2106,6 +2106,8 @@ export const MISSED_AFTER_MS = 5000;   // results phase with no MatchResult for 
 **Done when:** `pnpm exec vitest run --project @kc/web apps/web/src/screens/results` passes, and in a real browser a finished match shows results on every client, the host's Play again starts a new match, and Back to lobby returns everyone to the lobby.
 
 ### Task 21: Rendered icons (recipes, ingredients, chefs) and the map difficulty panel
+
+**Changed in Milestone 11:** the pictures are no longer drawn in the player's browser. `pnpm pictures:build` (`apps/web/pictures`) draws them from the models into two sheets (`apps/web/src/assets/pictures`), `ui/pictures.ts` loads the sheets when the app starts, and `ModelIcon` and `ChefPortrait` show one place of a sheet. `scene/thumbnails.ts` and `useThumbnail.ts` are gone. `apps/web/pictures/pictures.test.ts` fails when a model changed and the pictures were not drawn again. The text below is the first design.
 
 **Difficulty:** medium — an offscreen thumbnail renderer with caching and fallbacks, plus a data panel built from existing components.
 **Milestone:** 5.9

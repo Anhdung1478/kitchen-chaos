@@ -1,12 +1,12 @@
 import { CHEF_COLORS } from "./theme";
 import { useT } from "../i18n/useT";
-import { renderSizeFor } from "../scene/thumbnails";
-import { useThumbnail } from "../scene/useThumbnail";
 import { cx } from "./cx";
 import styles from "./ChefPortrait.module.css";
+import { usePicture } from "./pictures";
+import { SheetImage } from "./SheetImage";
 
-/** A chef's portrait: a circle in the chef's colour with a hat. The rendered `chef:<id>` thumbnail replaces
- * the drawing once it is ready (never where WebGL is unavailable). */
+/** A chef's portrait: a circle in the chef's colour with a hat. The picture of the chef's model
+ * replaces the drawing once the pictures have loaded. */
 export function ChefPortrait({
   chefId,
   size = 64,
@@ -21,15 +21,15 @@ export function ChefPortrait({
   const name = t.has(key) ? t(key) : chefId;
   const colour = CHEF_COLORS[chefId] ?? "var(--kc-cream-300)";
   const label = t("common.a11y.chefPortrait", { chef: name });
-  const url = useThumbnail(`chef:${chefId}`, renderSizeFor(`chef:${chefId}`));
-  if (url !== null) {
+  const picture = usePicture(`chef:${chefId}`);
+  if (picture !== null) {
     return (
       <span
         className={cx(styles.photo, className)}
         style={{ width: size, height: size, background: colour }}
         data-chef={chefId}
       >
-        <img className={styles.photoImage} src={url} alt={label} draggable={false} />
+        <SheetImage picture={picture} alt={label} />
       </span>
     );
   }

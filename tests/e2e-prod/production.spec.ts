@@ -123,6 +123,16 @@ test("two players register, meet in a room and start a match on the production b
     await expect(player.page.getByTestId("hud-timer")).toBeVisible({ timeout: 20_000 });
     await expect(player.page.getByTestId("hud-score")).toHaveAttribute("data-score", "0");
 
+    // The first order card shows its pictures: files of the build, cached for good.
+    const pictures = player.page.getByTestId("hud-orders").locator("[data-model] img");
+    await expect(pictures.first()).toBeVisible({ timeout: 20_000 });
+    const src = await pictures.first().getAttribute("src");
+    expect(src).toMatch(/^\/assets\/food-[\w-]+\.webp$/);
+    const sheet = await player.context.request.get(src ?? "");
+    expect(sheet.status()).toBe(200);
+    expect(sheet.headers()["content-type"]).toBe("image/webp");
+    expect(sheet.headers()["cache-control"]).toBe("public, max-age=31536000, immutable");
+
     // The game socket: WebSocket, never long-polling.
     expect(player.webSockets.some((url) => new URL(url).pathname === "/socket.io/")).toBe(true);
     expect(player.pollingRequests).toEqual([]);

@@ -139,7 +139,7 @@
   }
 
   .chefs > * {
-    /* The portrait sets its size inline (rendered thumbnails), so only !important shrinks it. */
+    /* The portrait sets its size inline, so only !important shrinks it. */
     width: 20px !important;
     height: 20px !important;
   }

@@ -1,0 +1,15 @@
+.window {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.sheet {
+  position: absolute;
+  display: block;
+  max-width: none;
+  max-height: none;
+}

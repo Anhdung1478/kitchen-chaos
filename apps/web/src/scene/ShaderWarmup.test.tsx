@@ -513,56 +513,6 @@ describe("ShaderWarmup", () => {
     expect(warmupDone()).toBe(true);
   });
 
-  it("says the scene has settled once the GPU has finished its first shown frames, once per level", () => {
-    const fence = { signaled: false };
-    const base = gl.getContext();
-    gl.getContext = () => ({
-      ...base,
-      fenceSync: () => ({ fence: true }),
-      getSyncParameter: () => (fence.signaled ? 0x9119 : 0x9118),
-      deleteSync: () => undefined,
-    });
-    const onSettled = vi.fn();
-    ready = true;
-    fiber.frames = [];
-    const props = {
-      levelView: view,
-      shadows: false,
-      postprocessing: false,
-      onPresented,
-      onSettled,
-    };
-    const { rerender } = render(<ShaderWarmup {...props} />);
-    frame(5);
-    expect(onSettled).not.toHaveBeenCalled();
-    fence.signaled = true;
-    frame();
-    expect(onSettled).toHaveBeenCalledTimes(1);
-    frame(3);
-    expect(onSettled).toHaveBeenCalledTimes(1);
-    fiber.frames = [];
-    rerender(<ShaderWarmup {...props} levelView={view2} />);
-    frame(5);
-    expect(onSettled).toHaveBeenCalledTimes(2);
-  });
-
-  it("settles right after the first shown frames where there are no fences", () => {
-    const onSettled = vi.fn();
-    ready = true;
-    fiber.frames = [];
-    render(
-      <ShaderWarmup
-        levelView={view}
-        shadows={false}
-        postprocessing={false}
-        onPresented={onPresented}
-        onSettled={onSettled}
-      />,
-    );
-    frame(3);
-    expect(onSettled).toHaveBeenCalledTimes(1);
-  });
-
   it("lets the debug hook count the renderer's programs while mounted, and resets on unmount", () => {
     ready = true;
     const { unmount } = render(mount());

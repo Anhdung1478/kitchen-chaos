@@ -1,12 +1,11 @@
 import type { CSSProperties, ReactNode } from "react";
-import { renderSizeFor } from "../scene/thumbnails";
-import { useThumbnail } from "../scene/useThumbnail";
 import styles from "./ModelIcon.module.css";
+import { usePicture } from "./pictures";
+import { SheetImage } from "./SheetImage";
 
 /**
- * A small picture of a model (`dish:<id>`, `ingredient:<id>:<state>`, `chef:<id>`). `fallback` shows
- * until the image is ready, and for good where the browser cannot render it: it must carry its own
- * accessible label. The image's `alt` is `alt`.
+ * A small picture of a model (`dish:<id>`, `ingredient:<id>:<state>`). `fallback` shows
+ * until the pictures have loaded, and for good when they cannot: it must carry its own accessible label. The image's `alt` is `alt`.
  */
 export function ModelIcon({
   modelKey,
@@ -19,9 +18,9 @@ export function ModelIcon({
   fallback: ReactNode;
   alt: string;
 }) {
-  const url = useThumbnail(modelKey, renderSizeFor(modelKey));
+  const picture = usePicture(modelKey);
   const box: CSSProperties = { width: size, height: size };
-  if (url === null)
+  if (picture === null)
     return (
       <span className={styles.icon} style={box}>
         {fallback}
@@ -29,7 +28,7 @@ export function ModelIcon({
     );
   return (
     <span className={styles.icon} style={box} data-model={modelKey}>
-      <img className={styles.image} src={url} alt={alt} draggable={false} />
+      <SheetImage picture={picture} alt={alt} />
     </span>
   );
 }
