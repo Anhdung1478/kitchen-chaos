@@ -10,6 +10,16 @@
 - Three chapters in the themes of today, each with 3 to 10 stages; for now 3, 5 and 7.
 - Early stages use dishes of 2 or 3 ingredients; dishes of 4 come later.
 
+- Added on 2026-12-22: grilled bread can be filled without a plate, with at most 3 different, ready ingredients. Serving still needs a plate.
+- Added on 2026-12-22: one account can have all stages open, for testing.
+
+## Filling the bread
+
+- Grilled bread holds up to 3 different fillings in the hand, on a counter or on the floor. Only bread can do this, and not while it lies on a grill.
+- A filling must be ready (grilled pork, fried egg, chopped vegetables) and fit a bánh mì on the kitchen's menu: the same check as on a plate.
+- It works in both directions, also with the pan. Filled bread moves onto a plate as a whole, and only a plate can be served. Points and washing do not change.
+- Filled bread cannot be thrown, grilled or chopped. The trash destroys all of it.
+
 ## Winning and unlocking
 
 - **A stage is won with at least 1 star.** Two and three stars are for pride and for replaying.
@@ -21,7 +31,9 @@
 - **The server decides.** It refuses a locked stage, whatever the browser sends.
 - **For testing:** a server setting `UNLOCK_ALL_STAGES=true` opens everything. Off by default.
 
-The game already saves the best stars per account and stage, so no database change is expected. No account has a finished match yet, so there is no old progress to convert.
+- **All stages open for one account:** a flag in the database, set by a local command. That player's stars and history stay true to what they played, and everyone else unlocks normally.
+
+The game already saves the best stars per account and stage, so the flag is the only database change. No account has a finished match yet, so there is no old progress to convert.
 
 ## Stages
 
@@ -82,16 +94,17 @@ Every one of the 37 dishes appears in at least one stage; a check enforces this.
 
 ## Tasks
 
-- [ ] **11.1 Chapters and themes as data;** the renderer uses the theme instead of the kitchen's name.
-- [ ] **11.2 Chapter 1 layouts** (1-1, 1-2) and their numbers. **The owner tries Chapter 1 here,** before the other ten are built.
-- [ ] **11.3 Unlocking on the server,** with tests for host change, rematch and a locked stage.
-- [ ] **11.4 Screens:** picker, results, menu, profile, history.
-- [ ] **11.5 Chapter 2 layouts** (2-1 to 2-4).
-- [ ] **11.6 Chapter 3 layouts** (3-1 to 3-6).
-- [ ] **11.7 Balance** of all 15 stages for 1 to 4 players, with the solo check.
-- [ ] **11.8 Documents and gate:** full test run; in a real browser, Chapter 1 won in order from a new account, one stage of each other chapter, host change, 1, 2 and 4 players; push.
+- [ ] **11.1 Filling the bread** without a plate.
+- [ ] **11.2 Chapters and themes as data;** the renderer uses the theme instead of the kitchen's name.
+- [ ] **11.3 Chapter 1 layouts** (1-1, 1-2) and their numbers. **The owner tries Chapter 1 here,** before the other ten are built.
+- [ ] **11.4 Unlocking on the server,** with the flag for one account and tests for host change, rematch and a locked stage.
+- [ ] **11.5 Screens:** picker, results, menu, profile, history.
+- [ ] **11.6 Chapter 2 layouts** (2-1 to 2-4).
+- [ ] **11.7 Chapter 3 layouts** (3-1 to 3-6).
+- [ ] **11.8 Balance** of all 15 stages for 1 to 4 players, with the solo check.
+- [ ] **11.9 Documents and gate:** full test run; in a real browser, Chapter 1 won in order from a new account, one stage of each other chapter, host change, 1, 2 and 4 players; push.
 
-**Done when:** a new account starts with only 1-1 open and opens stages by winning them, all 15 stages can be won alone and in a group, a locked stage cannot be started by any means, and the full gate passes.
+**Done when:** bread can be filled without a plate, a new account starts with only 1-1 open and opens stages by winning them, all 15 stages can be won alone and in a group, a locked stage cannot be started by any means, and the full gate passes.
 
 ## Not included
 
