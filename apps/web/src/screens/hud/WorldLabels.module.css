@@ -85,12 +85,21 @@
   flex-shrink: 0;
 }
 
-/* The anchors are painted in document order and the name tags come first, so a stack count, a
-   bubble, a score pop or a done ring drawn later would cover the end of a tag: the "(you)" / "(bạn)"
-   marker. The anchor that holds a name tag goes above them (the prompt keeps clear of tags by its
-   own placement). */
-.anchor:has(> .nametag) {
+/* What is on top where labels meet; the rest are painted in document order underneath. The prompt
+   goes above stack counts and progress rings, which would hide its words. The short-lived bubble and
+   score pop go above the prompt. A name tag goes above everything, so nothing covers its end, the
+   "(you)" / "(bạn)" marker (the prompt also keeps clear of tags by its own placement). */
+.anchor:has(> .prompt) {
   z-index: 1;
+}
+
+.anchor:has(> .bubble),
+.anchor:has(> .pop) {
+  z-index: 2;
+}
+
+.anchor:has(> .nametag) {
+  z-index: 3;
 }
 
 .nametagSuffix {
