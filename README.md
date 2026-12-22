@@ -72,11 +72,11 @@ Workspace packages export their TypeScript source directly; there is no per-pack
 
 PostgreSQL, through Prisma (`prisma/schema.prisma`). Eight models: `User` (account), `PlayerProfile` (display name, chef, lifetime totals), `PlayerSettings` (audio, graphics, key bindings, language), `Session` (a hashed session token per sign-in), `PasswordReset` (a user's one open password reset: a hashed code with its tries, or, once the right code was typed, a hashed token; each with an expiry), `Match` (one finished match: level, score, stars, times), `MatchParticipant` (each player's slot, chef, stats and personal-best flag in a match) and `LevelProgress` (best score, best stars and matches played per player and level). Positions, items, orders in progress and rooms are never stored. The tables, constraints and write rules are in [docs/database-schema.md](docs/database-schema.md).
 
-## Test results (2026-12-22, at commit 03cd08f)
+## Test results (2026-12-22, at commit c052600)
 
 - `pnpm exec eslint .`, `pnpm typecheck` and `pnpm exec prettier --check .`: clean.
-- `pnpm test`: 370 files, 6785 tests pass.
-- `pnpm test:integration`: 15 files, 342 tests pass.
+- `pnpm test`: 370 files, 6812 tests pass.
+- `pnpm test:integration`: 15 files, 350 tests pass.
 - `pnpm e2e`: 28 of 28 tests pass (14 spec files).
 - `pnpm e2e:prod` (the built app served by the real server): 3 of 3 pass.
 - Coverage: every case in the required-coverage table of [docs/implementation-plan.md](docs/implementation-plan.md) was covered (46 of 46, counted on 2026-12-22 at commit f1b717b; not measured again since). Real levels are played end to end with two players; the 3- and 4-player end-to-end matches run on the test kitchen.
