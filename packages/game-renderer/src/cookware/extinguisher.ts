@@ -23,7 +23,10 @@ const HOSE_END: Vec3 = [
 
 export const EXTINGUISHER_ANCHORS = { fx: NOZZLE_TIP } as const;
 
-/** Red body on an ink foot, a white label, a steel valve with a lever, and a hose to a nozzle. */
+/**
+ * Red body on an ink foot, a white label, a gold collar, a steel valve with a lever, and a hose to a nozzle. The body
+ * ends at y 0.385, so the collar (0.363 to 0.413) rings its shoulder and the valve stands above it.
+ */
 export function extinguisherGeometry(kit: RendererKit): BufferGeometry {
   return kit.geometries.get("item:extinguisher", () => {
     const parts: PartSpec[] = [
@@ -39,9 +42,9 @@ export function extinguisherGeometry(kit: RendererKit): BufferGeometry {
         position: [0, 0.03, 0],
       },
       {
-        shape: { kind: "capsule", radius: 0.11, length: 0.22, radialSegments: 16 },
+        shape: { kind: "capsule", radius: 0.11, length: 0.16, radialSegments: 16 },
         color: PALETTE.red,
-        position: [0, 0.225, 0],
+        position: [0, 0.195, 0],
       },
       {
         shape: {
@@ -57,13 +60,13 @@ export function extinguisherGeometry(kit: RendererKit): BufferGeometry {
       {
         shape: {
           kind: "cylinder",
-          radiusTop: 0.05,
-          radiusBottom: 0.055,
-          height: 0.03,
+          radiusTop: 0.062,
+          radiusBottom: 0.066,
+          height: 0.05,
           radialSegments: 12,
         },
         color: PALETTE.gold,
-        position: [0, 0.4, 0],
+        position: [0, 0.388, 0],
       },
       {
         shape: {
