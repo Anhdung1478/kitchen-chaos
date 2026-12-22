@@ -83,6 +83,7 @@ export function LevelMiniMap({
   const fillOf = (kind: string) => palette?.[kind] ?? MAP_COLORS[kind] ?? MAP_COLORS.floor;
   const cells = [];
   const details = [];
+  let shade = `M${-width * cell} ${-height * cell}h${3 * width * cell}v${3 * height * cell}h${-3 * width * cell}zM0 0v${height * cell}h${width * cell}v${-height * cell}z`;
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
       const at = y * width + x;
@@ -110,6 +111,8 @@ export function LevelMiniMap({
             {food ? <CrateFood ingredient={food} /> : (DETAILS[kind] ?? null)}
           </g>,
         );
+      } else if (kind === "wall") {
+        shade += `M${x * cell} ${y * cell}h${cell}v${cell}h${-cell}z`;
       } else if (kind === "floor" && (x + y) % 2 === 0) {
         details.push(
           <rect
@@ -144,6 +147,8 @@ export function LevelMiniMap({
         fill={fillOf(tiles[0] ?? "wall")}
       />
       {cells}
+      {/* The walls and the ground round them stand back from the kitchen. */}
+      <path d={shade} fill="#120c0a" opacity="0.5" />
       <g shapeRendering="auto">{details}</g>
       {spawns.slice(0, playerCount).map((s, i) => (
         <circle
