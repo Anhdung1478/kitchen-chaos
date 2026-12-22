@@ -355,6 +355,7 @@
   color: var(--kc-gold-200);
 }
 
+.totals dd.zero,
 .players td.zero {
   color: var(--kc-egg-600);
 }

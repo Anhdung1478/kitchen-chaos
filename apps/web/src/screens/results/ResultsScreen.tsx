@@ -23,6 +23,11 @@ import styles from "./ResultsScreen.module.css";
 
 const FANFARE_DELAY_MS = 300;
 
+/** A number of the match's rows; a zero is faint. */
+function Figure({ value }: { value: number }) {
+  return <dd className={value === 0 ? styles.zero : undefined}>{value}</dd>;
+}
+
 /**
  * True while the result may come in beat by beat: until the first key or press, which ends it at
  * once and does its own work as well. Never under reduced motion.
@@ -340,18 +345,18 @@ export function ResultsScreen() {
                 <dl className={styles.totals}>
                   <div className={styles.beat} style={item(0)}>
                     <dt>{t("results.completed")}</dt>
-                    <dd>{result.ordersCompleted}</dd>
+                    <Figure value={result.ordersCompleted} />
                   </div>
                   <div
                     className={cx(styles.beat, result.ordersFailed > 0 && styles.bad)}
                     style={item(1)}
                   >
                     <dt>{t("results.failed")}</dt>
-                    <dd>{result.ordersFailed}</dd>
+                    <Figure value={result.ordersFailed} />
                   </div>
                   <div className={styles.beat} style={item(2)}>
                     <dt>{t("results.tips")}</dt>
-                    <dd>{result.tipsTotal}</dd>
+                    <Figure value={result.tipsTotal} />
                   </div>
                   <div className={cx(styles.beat, styles.gold)} style={item(3)}>
                     <dt
@@ -363,7 +368,10 @@ export function ResultsScreen() {
                         {t("results.bestComboHint")}
                       </span>
                     </dt>
-                    <dd>{`×${result.bestCombo}`}</dd>
+                    {/* One dish is no combo yet. */}
+                    <dd className={result.bestCombo <= 1 ? styles.zero : undefined}>
+                      {`×${result.bestCombo}`}
+                    </dd>
                   </div>
                 </dl>
               </div>
