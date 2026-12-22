@@ -382,6 +382,7 @@ describe("MatchRunner inputs", () => {
     advanceInWakes(s.clock, 16); // tick 182 applies seq 1
     s.runner.setConnected(1, false);
     s.runner.setConnected(1, true);
+    expect(s.runner.matchStartFor(1).keyframe.ack).toBe(1);
     expect(s.runner.submitInput(1, input(2, { mx: 1 }))).toBe("accepted");
     advanceInWakes(s.clock, 50);
     expect(s.runner.keyframeFor(1).ack).toBe(2);

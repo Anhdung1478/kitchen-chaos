@@ -89,12 +89,29 @@ describe("setPlayerConnected", () => {
     ]);
   });
 
-  it("connecting a connected player changes nothing", () => {
+  it("a connection that takes over a live one starts the input again at ack + 1, with no event", () => {
     const s = midMatch();
-    const before = clone(s.players);
+    const p = player(s, 1);
+    Object.assign(p.input, { lastMx: 1, lastMy: -0.5, lastPrep: true });
+    const before = clone(p);
+    const other = clone(player(s, 0));
     setPlayerConnected(s, 1, true);
-    expect(s.players).toEqual(before);
+    // The budget and the ack stay, so taking over again and again gains nothing.
+    expect(p).toEqual({
+      ...before,
+      input: {
+        ...before.input,
+        queue: [],
+        lastQueuedSeq: 2,
+        lastMx: 0,
+        lastMy: 0,
+        lastPrep: false,
+      },
+    });
+    expect(player(s, 0)).toEqual(other);
     expect(s.pendingEvents).toEqual([]);
+    queueInput(s, 1, input(3, { my: 1 }));
+    expect(p.input.queue.map((m) => [m.seq, m.my])).toEqual([[3, 1]]);
   });
 
   it("does nothing for a removed player or a slot not in the match", () => {

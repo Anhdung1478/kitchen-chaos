@@ -133,13 +133,13 @@ describe("onSocketConnected", () => {
     expect(MatchStartSchema.parse(toUser[0]?.payload).keyframe.tick).toBe(250);
   });
 
-  it("sends match:start after a takeover without marking the slot again", () => {
+  it("sends match:start after a takeover and starts the slot's input again, with no playerBack", () => {
     const { clock, engine, rooms, matches, saver, toUser, startRoom } = setup();
     startRoom();
     clock.advance(msToTick(250));
     toUser.length = 0;
     onSocketConnected(fakeSocket(B.userId).socket, { rooms, matches, saver, replaced: true });
-    expect(engine.created[0]?.calls.connected).toEqual([]);
+    expect(engine.created[0]?.calls.connected).toEqual([[1, true]]);
     expect(toUser.map((s) => [s.userId, s.event])).toEqual([[B.userId, "match:start"]]);
   });
 

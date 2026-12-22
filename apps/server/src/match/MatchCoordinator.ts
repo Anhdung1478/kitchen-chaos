@@ -169,28 +169,26 @@ export class MatchCoordinator implements MatchLauncher, RoomManagerListener {
 
   /**
    * A slot owner's socket connected during the countdown or play (a rejoin, a page reload or a
-   * quick transport reconnect). Unless they were still marked connected (`wasConnected`: this
-   * socket took over a live one), their slot is marked connected first, so core queues
-   * `playerBack` for the next tick and resets the input sequence to the keyframe's `ack`. Then,
-   * in the same synchronous block, they are ALWAYS sent `match:start` built from the current
-   * state: the client's match runtime sends no inputs after a disconnect until a new
-   * `match:start` arrives (ruling). The keyframe is off-rhythm, so the slot's next broadcast is
-   * full. Nothing happens outside the countdown and play.
+   * quick transport reconnect). Their slot is marked connected first: core starts the slot's input
+   * again at the keyframe's `ack + 1` and queues `playerBack` for the next tick, unless the player
+   * was still connected (this socket took over a live one). Then, in the same synchronous block,
+   * they are ALWAYS sent `match:start` built from the current state: the client's match runtime
+   * sends no inputs after a disconnect until a new `match:start` arrives (ruling). The keyframe is
+   * off-rhythm, so the slot's next broadcast is full. Nothing happens outside the countdown and
+   * play.
    */
-  playerConnected(userId: string, wasConnected: boolean): void {
+  playerConnected(userId: string): void {
     const found = this.#live(userId);
     if (!found) return;
     const { active, slot } = found;
-    if (!wasConnected) {
-      try {
-        active.runner.setConnected(slot, true);
-      } catch (error) {
-        // Still try to send the match state below: otherwise this client stays frozen.
-        this.#deps.logger.error("bringing a player back failed", {
-          room: active.code,
-          errorClass: errorClass(error),
-        });
-      }
+    try {
+      active.runner.setConnected(slot, true);
+    } catch (error) {
+      // Still try to send the match state below: otherwise this client stays frozen.
+      this.#deps.logger.error("bringing a player back failed", {
+        room: active.code,
+        errorClass: errorClass(error),
+      });
     }
     let start: MatchStart;
     try {

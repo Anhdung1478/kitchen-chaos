@@ -1,6 +1,6 @@
 // Players joining, losing and leaving a running match (contracts §3.12, §5.10).
 import { dropHeldNearChef } from "../items";
-import type { MatchState, PlayerState, Slot } from "./types";
+import type { InputQueueState, MatchState, PlayerState, Slot } from "./types";
 
 /** The player with that slot, present or not, or null. */
 export function getPlayer(state: MatchState, slot: Slot): PlayerState | null {
@@ -8,25 +8,37 @@ export function getPlayer(state: MatchState, slot: Slot): PlayerState | null {
 }
 
 /**
- * Socket attached or lost; effective only for a present player whose flag changes. On false: the
- * waiting inputs are dropped and lastQueuedSeq = ackSeq, so the rejoining client resumes at
- * ack + 1; the input becomes neutral (lastMx = lastMy = 0, lastPrep = false), so after a drop of
- * any length the chef never resumes the old move on its own; disconnectedAtTick = tick; playerLeft.
- * On true: playerBack, nothing else is reset. The chef stays in the world.
+ * The input starts again for the player's next connection: the waiting inputs are dropped and
+ * lastQueuedSeq = ackSeq, so the client resumes at ack + 1; the input becomes neutral (lastMx =
+ * lastMy = 0, lastPrep = false), so the chef never carries on with a move of the old connection.
+ * The budget (credits) and ackSeq stay, so connecting again gains nothing.
+ */
+function restartInput(q: InputQueueState): void {
+  q.queue = [];
+  q.lastQueuedSeq = q.ackSeq;
+  q.lastMx = 0;
+  q.lastMy = 0;
+  q.lastPrep = false;
+}
+
+/**
+ * Socket attached or lost, for a present player. On false: the input starts again (restartInput),
+ * disconnectedAtTick = tick, playerLeft; nothing if already disconnected. On true: playerBack. On
+ * true for a player who is still connected (a new socket took over a live one: a page reload, or a
+ * return before the server noticed the loss): the input starts again, no event. The chef stays in
+ * the world.
  */
 export function setPlayerConnected(state: MatchState, slot: Slot, connected: boolean): void {
   const p = getPlayer(state, slot);
-  if (p === null || !p.present || p.connected === connected) return;
-  if (connected) {
+  if (p === null || !p.present) return;
+  if (p.connected === connected) {
+    if (connected) restartInput(p.input);
+  } else if (connected) {
     p.connected = true;
     p.disconnectedAtTick = null;
     state.pendingEvents.push({ e: "playerBack", slot });
   } else {
-    p.input.queue = [];
-    p.input.lastQueuedSeq = p.input.ackSeq;
-    p.input.lastMx = 0;
-    p.input.lastMy = 0;
-    p.input.lastPrep = false;
+    restartInput(p.input);
     p.connected = false;
     p.disconnectedAtTick = state.tick;
     state.pendingEvents.push({ e: "playerLeft", slot });

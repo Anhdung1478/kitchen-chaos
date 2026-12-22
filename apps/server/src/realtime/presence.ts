@@ -14,15 +14,14 @@ import type { KcSocket } from "./types";
  * no slot is told `room:none {}` and nothing else. A slot owner's socket joins the room's channel
  * and the player is marked connected, which broadcasts `room:state` (this socket included); then,
  * by phase:
- * - countdown / playing: `matches.playerConnected`, which marks the slot connected again unless
- *   the player was still marked connected (this socket took over a live one, so the engine never
- *   saw a disconnect) and always sends this socket `match:start` with a keyframe for its slot;
+ * - countdown / playing: `matches.playerConnected`, which starts the slot's input again (also when
+ *   this socket took over a live one, so the engine never saw a disconnect) and always sends this
+ *   socket `match:start` with a keyframe for its slot;
  * - results: the match's result again (`match:end`, then `match:saved` if it is saved);
  * - lobby: nothing more.
  * Everything runs synchronously inside the connection handler, so these events reach the client
  * before the answer to any request it sends next. `replaced` says whether a live socket was taken
- * over; the decision uses the room's own connected flag, which the engine's slot mirrors (the
- * two agree: a user is marked away only when their current socket goes).
+ * over; nothing here depends on it.
  */
 export function onSocketConnected(
   socket: KcSocket,
@@ -40,11 +39,10 @@ export function onSocketConnected(
     socket.emit("room:none", {});
     return;
   }
-  const wasConnected = room.player(userId)?.connected === true;
   void socket.join(roomChannel(room.code));
   rooms.connect(userId);
   if (room.phase === "countdown" || room.phase === "playing") {
-    matches.playerConnected(userId, wasConnected);
+    matches.playerConnected(userId);
   } else if (room.phase === "results") {
     resendResult(socket, matches, saver, room.code);
   }

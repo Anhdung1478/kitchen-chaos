@@ -1262,7 +1262,7 @@ export function createMatch(opts: { matchId: string; level: LevelDef; players: M
 export function queueInput(state: MatchState, slot: number, input: InputMsg): void;
 /** Simulates exactly one tick (§3.15). dt must be TICK_DT. Returns the events of that tick. No-op returning [] once finished. */
 export function tickMatch(state: MatchState, dt: number): GameEvent[];
-/** Socket attached or lost. On false: queue cleared, lastQueuedSeq = ackSeq, lastMx = lastMy = 0, lastPrep = false (a disconnected chef stands still and a short drop never resumes the old move), playerLeft. On true: playerBack. */
+/** Socket attached or lost. On false: queue cleared, lastQueuedSeq = ackSeq, lastMx = lastMy = 0, lastPrep = false (a disconnected chef stands still and a short drop never resumes the old move), playerLeft. On true: playerBack; for a player still connected (a new socket took over a live one) the input is reset the same way, with no event. */
 export function setPlayerConnected(state: MatchState, slot: Slot, connected: boolean): void;
 /** room:leave mid-match: the held item is dropped now (dropHeldNearChef; its place event goes to pendingEvents), present = false, playerLeft if it was connected. */
 export function removePlayer(state: MatchState, slot: Slot): void;

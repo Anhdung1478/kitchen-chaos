@@ -327,7 +327,7 @@ describe("MatchCoordinator with one player", () => {
     expect(rooms.findByUser(A.userId)).toBe(room);
     sent.length = 0;
     rooms.connect(A.userId);
-    coordinator.playerConnected(A.userId, false);
+    coordinator.playerConnected(A.userId);
     const start = MatchStartSchema.parse(ofEvent("match:start")[0]?.payload);
     expect(start.matchId).toBe(room.matchId);
     expect(start.keyframe.tick).toBe(500);
@@ -578,7 +578,7 @@ describe("MatchCoordinator disconnect and rejoin", () => {
     clock.advance(msToTick(310) - msToTick(300)); // the last broadcast was tick 309
     rooms.connect(B.userId);
     sent.length = 0;
-    coordinator.playerConnected(B.userId, false);
+    coordinator.playerConnected(B.userId);
     const match = (engine as FakeEngine).created[0];
     expect(match?.calls.connected).toEqual([
       [1, false],
@@ -606,19 +606,54 @@ describe("MatchCoordinator disconnect and rejoin", () => {
     ]);
   });
 
-  it("sends match:start after a socket takeover without touching the engine's connection", () => {
-    const { clock, engine, sent, coordinator, ofEvent, startRoom } = setup();
+  it("sends match:start after a socket takeover, with no playerLeft or playerBack", () => {
+    const { clock, sent, coordinator, ofEvent, startRoom } = setup();
     startRoom();
     clock.advance(msToTick(250));
     sent.length = 0;
-    coordinator.playerConnected(B.userId, true);
+    coordinator.playerConnected(B.userId);
     expect(ofEvent("match:start")).toHaveLength(1);
     expect(ofEvent("match:start")[0]).toMatchObject({ to: "user", userId: B.userId });
-    expect((engine as FakeEngine).created[0]?.calls.connected).toEqual([]);
     clock.advance(msToTick(400) - msToTick(250));
     expect(roomEventsOf(sent).filter((e) => e.e === "playerBack" || e.e === "playerLeft")).toEqual(
       [],
     );
+  });
+
+  it("numbers the inputs from the new match:start again after a takeover", () => {
+    const { clock, engine, coordinator, ofEvent, startRoom } = setup();
+    startRoom();
+    clock.advance(msToTick(250));
+    const move = (seq: number, mx: number) =>
+      coordinator.submitInput(B.userId, { seq, mx, my: 0, prep: false });
+    // The old page's last inputs still wait when the new page's socket takes over.
+    for (let seq = 1; seq <= 8; seq += 1) expect(move(seq, 1)).toBe("accepted");
+    coordinator.playerConnected(B.userId);
+    const start = MatchStartSchema.parse(ofEvent("match:start").at(-1)?.payload);
+    expect(start.keyframe.ack).toBe(0);
+    const match = (engine as FakeEngine).created[0]!;
+    const { x } = match.positionOf(1);
+    expect(move(1, -1)).toBe("accepted");
+    clock.advance(msToTick(260) - msToTick(250));
+    expect(match.positionOf(1).x).toBe(x - 10); // only the new page's input was applied
+  });
+
+  it("refuses a number left over from the old connection, so it cannot block the new ones", () => {
+    const { clock, coordinator, ofEvent, startRoom } = setup();
+    startRoom();
+    clock.advance(msToTick(185));
+    const move = (seq: number) =>
+      coordinator.submitInput(B.userId, { seq, mx: 1, my: 0, prep: false });
+    expect(move(1)).toBe("accepted");
+    clock.advance(msToTick(400) - msToTick(185));
+    coordinator.playerDisconnected(B.userId);
+    clock.advance(msToTick(500) - msToTick(400));
+    coordinator.playerConnected(B.userId);
+    const { ack } = MatchStartSchema.parse(ofEvent("match:start").at(-1)?.payload).keyframe;
+    expect(ack).toBe(1);
+    expect(move(ack + 150)).toBe("invalid"); // possible by the match's age, not by the session's
+    expect(move(ack + 1)).toBe("accepted");
+    expect(move(ack + 2)).toBe("accepted");
   });
 
   it("sends match:start during the countdown too", () => {
@@ -626,7 +661,7 @@ describe("MatchCoordinator disconnect and rejoin", () => {
     startRoom();
     clock.advance(msToTick(60));
     const before = ofEvent("match:start").length;
-    coordinator.playerConnected(A.userId, true);
+    coordinator.playerConnected(A.userId);
     const starts = ofEvent("match:start");
     expect(starts).toHaveLength(before + 1);
     expect(MatchStartSchema.parse(starts.at(-1)?.payload).keyframe.tick).toBe(60);
@@ -635,15 +670,15 @@ describe("MatchCoordinator disconnect and rejoin", () => {
   it("does nothing outside the countdown and play", () => {
     const { clock, engine, rooms, sent, coordinator, startRoom } = setup();
     rooms.create(C);
-    coordinator.playerConnected(C.userId, false);
+    coordinator.playerConnected(C.userId);
     coordinator.playerDisconnected(C.userId);
-    coordinator.playerConnected(D.userId, false);
+    coordinator.playerConnected(D.userId);
     expect(sent).toEqual([]);
     startRoom();
     clock.advance(msToTick(781));
     sent.length = 0;
     coordinator.playerDisconnected(B.userId);
-    coordinator.playerConnected(B.userId, false);
+    coordinator.playerConnected(B.userId);
     expect(sent).toEqual([]);
     expect((engine as FakeEngine).created[0]?.calls.connected).toEqual([]);
   });
@@ -693,7 +728,7 @@ describe("MatchCoordinator leaving a match", () => {
     coordinator.playerLeft(B.userId, 1);
     rooms.leave(B.userId);
     const before = ofEvent("match:start").length;
-    coordinator.playerConnected(B.userId, false);
+    coordinator.playerConnected(B.userId);
     expect(ofEvent("match:start")).toHaveLength(before);
   });
 });
@@ -732,7 +767,7 @@ describe("MatchCoordinator a rejoin when the engine fails", () => {
       throw new RangeError("engine down");
     };
     const before = ofEvent("match:start").length;
-    coordinator.playerConnected(B.userId, false);
+    coordinator.playerConnected(B.userId);
     const starts = ofEvent("match:start");
     expect(starts).toHaveLength(before + 1);
     expect(starts.at(-1)).toMatchObject({ to: "user", userId: B.userId });

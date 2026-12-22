@@ -171,13 +171,15 @@ export class MatchRunner {
 
   /**
    * `match:start` for one player, also for a rejoin: the keyframe is built now and not committed,
-   * so the slot's next broadcast snapshot is full (see `SlotState.nextFull`). Works while running
-   * and after a normal end. Throws an Error after `stop()` or a failure.
+   * so the slot's next broadcast snapshot is full (see `SlotState.nextFull`). The client numbers its
+   * inputs from this keyframe's `ack + 1`, so the slot's input guard begins a new session. Works
+   * while running and after a normal end. Throws an Error after `stop()` or a failure.
    */
   matchStartFor(slot: number): MatchStart {
     const { init, match } = this.readable();
     const info = match.info();
     const keyframe = this.offRhythmKeyframe(match, slot);
+    this.slots.get(slot)?.guard.startSession(keyframe.ack, this.elapsedTicks());
     return {
       matchId: init.matchId,
       levelId: init.levelId,
@@ -210,16 +212,20 @@ export class MatchRunner {
     if (!this.running) return state.active ? "wrong_phase" : "not_in_match";
     const checked = checkInput(input, this.phase(), state.active);
     if (checked.verdict !== "accepted") return checked.verdict;
-    const admitted = state.guard.admit(checked.input.seq, this.seqCeiling());
+    const admitted = state.guard.admit(checked.input.seq, this.elapsedTicks());
     if (admitted !== "accepted") return admitted;
     this.started.match.queueInput(slot, checked.input);
     return "accepted";
   }
 
+  /**
+   * The slot's connection was lost or a new one is there; also `true` when the new one took over a
+   * live one. Either way the engine starts the slot's input again (`ack + 1`); the caller then
+   * sends `matchStartFor`.
+   */
   setConnected(slot: number, connected: boolean): void {
     const state = this.slots.get(slot);
     if (!this.started || !state) return;
-    if (state.connected !== connected) state.guard.reset();
     state.connected = connected;
     if (this.running) this.started.match.setPlayerConnected(slot, connected);
   }
@@ -228,7 +234,6 @@ export class MatchRunner {
     const state = this.slots.get(slot);
     if (!this.started || !state) return;
     state.active = false;
-    state.guard.reset();
     if (this.running) this.started.match.removePlayer(slot);
   }
 
@@ -279,18 +284,6 @@ export class MatchRunner {
   private elapsedTicks(): number {
     const elapsed = this.monotonicNow() - this.require().t0;
     return Math.floor((elapsed * TICK_RATE) / 1000);
-  }
-
-  /**
-   * The highest seq an honest client can have sent by now: it sends at most one input per 1/60 s
-   * from the start of play (tick 181), starting at the keyframe's ack + 1, so its seq stays at
-   * least ~3 s of ticks below the elapsed ticks since createMatch. One more second of slack covers
-   * a client clock that runs fast (0.1 % fast is 0.6 s over a 10-minute match). The elapsed time
-   * is the loop's monotonic one, so a backwards server clock step cannot pull the ceiling below an
-   * honest client.
-   */
-  private seqCeiling(): number {
-    return this.elapsedTicks() + TICK_RATE;
   }
 
   private wake(): void {

@@ -227,13 +227,14 @@ export class FakeMatch implements EngineMatch {
   setPlayerConnected(slot: number, connected: boolean): void {
     if (this.record) this.calls.connected.push([slot, connected]);
     const p = this.player(slot);
-    if (!p || !p.present || p.connected === connected) return;
+    if (!p || !p.present || (!connected && !p.connected)) return;
+    p.queue = [];
+    p.lastQueuedSeq = p.ack;
+    if (p.connected === connected) return;
     p.connected = connected;
     if (connected) {
       this.pendingEvents.push({ e: "playerBack", slot: p.init.slot });
     } else {
-      p.queue = [];
-      p.lastQueuedSeq = p.ack;
       this.pendingEvents.push({ e: "playerLeft", slot: p.init.slot });
     }
   }

@@ -1,4 +1,4 @@
-import { INPUT_CREDITS_MAX, type InputMsg } from "@kc/shared";
+import { INPUT_CREDITS_MAX, TICK_RATE, type InputMsg } from "@kc/shared";
 import type { EnginePhase } from "./engine";
 
 // Server-side input checks (network-protocol.md §4). Everything here comes from a client, so it is
@@ -61,21 +61,43 @@ function isOptionalPress(value: unknown): value is true | undefined {
 /**
  * The stateful checks for one slot: the sequence order and the per-tick rate. They are never
  * stricter than core's own rules (contracts.md §5.2), so an honest client is never refused here:
- * - `seq` must be higher than the last one accepted since the last `reset()` (core: `seq >
- *   lastQueuedSeq`). The runner resets the guard whenever the slot's connection changes, the
- *   moments core resets its own record, so a rejoining client can resume at `ack + 1`.
- * - `seq` must not be above `maxSeq`, a ceiling the caller derives from wall-clock time (a client
- *   sends at most one input per 1/60 s from the start of play).
+ * - `seq` must be higher than the last one accepted in this session (core: `seq >
+ *   lastQueuedSeq`). A session begins with each `match:start` the player is sent (`startSession`):
+ *   the client then numbers its inputs from that keyframe's `ack + 1`.
+ * - `seq` must not be further ahead than the time since the session began allows: a client sends
+ *   at most one input per tick. After the session's first input there is a second of slack, for a
+ *   client clock that runs fast (0.1 % fast is 0.6 s over a 10-minute match). The first one gets
+ *   none: a number left over from an older connection, which would block every number up to it, is
+ *   refused.
  * - At most INPUT_CREDITS_MAX inputs between two ticks: core's input budget never banks more.
  */
 export class SlotInputGuard {
+  /** The highest number used: the session's ack, then the last input accepted. */
   private lastSeq = 0;
   private acceptedThisTick = 0;
+  private sessionAck = 0;
+  private sessionTick = 0;
+  /** No input of this session has been accepted yet. */
+  private fresh = false;
 
-  /** Records `seq` when it returns `accepted`. */
-  admit(seq: number, maxSeq: number): "accepted" | "invalid" | "too_many" {
+  /**
+   * The player was sent a `match:start` whose keyframe has this `ack`, at `nowTicks` of elapsed
+   * match time. The count of this tick stays, so a new session gains no extra inputs.
+   */
+  startSession(ack: number, nowTicks: number): void {
+    this.lastSeq = ack;
+    this.sessionAck = ack;
+    this.sessionTick = nowTicks;
+    this.fresh = true;
+  }
+
+  /** Records `seq` when it returns `accepted`. `nowTicks`: the elapsed match time in ticks. */
+  admit(seq: number, nowTicks: number): "accepted" | "invalid" | "too_many" {
+    const slack = this.fresh ? 1 : TICK_RATE;
+    const maxSeq = this.sessionAck + (nowTicks - this.sessionTick) + slack;
     if (seq <= this.lastSeq || seq > maxSeq) return "invalid";
     if (this.acceptedThisTick >= INPUT_CREDITS_MAX) return "too_many";
+    this.fresh = false;
     this.lastSeq = seq;
     this.acceptedThisTick += 1;
     return "accepted";
@@ -83,12 +105,6 @@ export class SlotInputGuard {
 
   /** Call once per simulated tick. */
   nextTick(): void {
-    this.acceptedThisTick = 0;
-  }
-
-  /** Forgets the sequence and the count. */
-  reset(): void {
-    this.lastSeq = 0;
     this.acceptedThisTick = 0;
   }
 }

@@ -146,11 +146,11 @@ describe("SlotInputGuard", () => {
     expect(guard.admit(6, 100)).toBe("accepted");
   });
 
-  it("refuses a seq beyond the ceiling without recording it", () => {
+  it("refuses a seq more than a second ahead of the elapsed ticks, without recording it", () => {
     const guard = new SlotInputGuard();
-    expect(guard.admit(101, 100)).toBe("invalid");
+    expect(guard.admit(161, 100)).toBe("invalid");
     expect(guard.admit(1, 100)).toBe("accepted");
-    expect(guard.admit(100, 100)).toBe("accepted");
+    expect(guard.admit(160, 100)).toBe("accepted");
   });
 
   it("allows INPUT_CREDITS_MAX inputs between two ticks and refuses the rest", () => {
@@ -163,10 +163,43 @@ describe("SlotInputGuard", () => {
     expect(guard.admit(INPUT_CREDITS_MAX + 1, 1000)).toBe("accepted");
   });
 
-  it("forgets the sequence on reset, so a rejoining client can resume at ack + 1", () => {
+  it("starts the sequence again with a session, so a rejoining client can resume at ack + 1", () => {
     const guard = new SlotInputGuard();
     expect(guard.admit(50, 100)).toBe("accepted");
-    guard.reset();
+    guard.startSession(30, 100);
+    expect(guard.admit(30, 100)).toBe("invalid");
     expect(guard.admit(31, 100)).toBe("accepted");
+  });
+
+  it("refuses a first seq the session is too young for, and still accepts ack + 1", () => {
+    const guard = new SlotInputGuard();
+    guard.startSession(1323, 5000);
+    expect(guard.admit(1780, 5002)).toBe("invalid");
+    expect(guard.admit(1326, 5001)).toBe("invalid");
+    expect(guard.admit(1324, 5002)).toBe("accepted");
+  });
+
+  it("gives a second of slack after the session's first input, for a client clock that runs fast", () => {
+    const guard = new SlotInputGuard();
+    guard.startSession(10, 100);
+    expect(guard.admit(11, 100)).toBe("accepted");
+    expect(guard.admit(81, 110)).toBe("invalid");
+    expect(guard.admit(80, 110)).toBe("accepted");
+  });
+
+  it("never locks a slot whose first input was lost: the limit grows with time", () => {
+    const guard = new SlotInputGuard();
+    guard.startSession(10, 100);
+    expect(guard.admit(13, 101)).toBe("invalid");
+    expect(guard.admit(14, 103)).toBe("accepted");
+  });
+
+  it("a new session gains no extra inputs in the same tick", () => {
+    const guard = new SlotInputGuard();
+    for (let seq = 1; seq <= INPUT_CREDITS_MAX; seq += 1) guard.admit(seq, 1000);
+    guard.startSession(0, 1000);
+    expect(guard.admit(1, 1000)).toBe("too_many");
+    guard.nextTick();
+    expect(guard.admit(1, 1000)).toBe("accepted");
   });
 });
