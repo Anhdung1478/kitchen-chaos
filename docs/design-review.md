@@ -131,7 +131,7 @@ All three directions respect the game's original identity, WCAG AA contrast, zer
 ## 8. Phase 2 — Redesign Summary (Direction A: Warm Artisanal Street-Kitchen)
 
 **Owner choice:** Direction A — Warm Artisanal Street-Kitchen.  
-**Branch:** `design-refresh` (based on `f1b717b`; `main` untouched, nothing pushed).
+**Branch:** `design-refresh` (based on `f1b717b`), for review and merge into `main`.
 
 ### Commits on `design-refresh`
 
@@ -181,7 +181,7 @@ The commits after `1716fee` are the review's fix round (see "Fix round after rev
 
 **Fix round after review:**
 
-- The action prompt has no element opacity or blur any more: its face is 85% cream, so ink on it is 10.5:1 even over black.
+- The action prompt has no element opacity or blur any more: its face is 85% cream, so ink on it is 10.5:1 even over black. It is painted above stack counts and progress rings, which used to cover its words (the "×2" of the plates over "Throw away" at the Night Market trash bin); bubbles, score pops and name tags stay above it.
 - Order-card tooltips are as wide as their card and never cut by the edge of the queue; badges are no longer covered by the next cell. The preparation step is also in the icon's accessible name, and the tooltip is hidden from screen readers.
 - Rings off the heat show the burn timer a vessel keeps, and cooking progress is the mean of everything in the vessel, on and off the heat.
 - The trash lid is outlined with the rest of the bin (one more outline draw call while it is the target), the outline follows the open lid, and the lid stays shut under reduced motion.
@@ -194,7 +194,7 @@ The commits after `1716fee` are the review's fix round (see "Fix round after rev
 - **Audio Sliders (Settings & In-Match Overlay):** `test-results/design-review/ui/settings-audio_en_1280x720.png` → `test-results/design-review-after/ui/settings-audio_en_1280x720.png`; `match/settings-overlay_en_1280x720.png` → `design-review-after/match/settings-overlay_en_1280x720.png`
 - **Lobby (Front-3/4 Portraits, Themed Mini-Maps, Ready Polarity):** `test-results/design-review/ui/lobby_en_1280x720.png` → `test-results/design-review-after/ui/lobby_en_1280x720.png`
 - **Levels (Starter Kitchen, Night Market, Floating Restaurant):** `test-results/design-review/match/*_high_1280x720.png` → `test-results/design-review-after/match/*_high_1280x720.png` and `packages/game-renderer/gallery/shots/level-*.png`
-- **Ingredients & Extinguisher:** `packages/game-renderer/gallery/shots/ingredients-real-scale.png`, `cookware.png`
+- **Ingredients & Extinguisher:** `packages/game-renderer/gallery/shots/ingredients-real-scale.png`, `extinguisher.png`
 
 ### Verification Results
 
