@@ -4,7 +4,7 @@
   justify-content: space-between;
   gap: var(--kc-space-3);
   width: 100%;
-  max-width: var(--kc-w-narrow);
+  max-width: 27.5rem;
   padding: var(--kc-space-2) var(--kc-space-3) var(--kc-space-2) var(--kc-space-4);
   background: var(--kc-tag-face);
   color: var(--kc-egg-50);

@@ -11,7 +11,7 @@
 
 .title {
   margin: 0;
-  color: var(--kc-tomato-600);
+  color: var(--kc-son-500);
   font-family: var(--kc-font-display);
   font-size: var(--kc-text-display-size);
   line-height: var(--kc-text-display-line);
@@ -19,6 +19,6 @@
 }
 
 .body {
-  max-width: var(--kc-w-narrow);
+  max-width: 27.5rem;
   color: var(--kc-ink-600);
 }

@@ -15,7 +15,7 @@
 
 .logo {
   margin: auto 0 0;
-  color: var(--kc-tomato-600);
+  color: var(--kc-son-500);
   font-family: var(--kc-font-display);
   font-size: var(--kc-text-hero-size);
   line-height: var(--kc-text-hero-line);
@@ -26,7 +26,7 @@
 
 .panel {
   width: 100%;
-  max-width: var(--kc-w-narrow);
+  max-width: 27.5rem;
   margin-bottom: auto;
 }
 
@@ -80,9 +80,7 @@
 
 /* The height of a labelled field (label, gap, input). */
 .form .send {
-  min-height: calc(
-    var(--kc-text-small-size) * var(--kc-text-small-line) + var(--kc-space-1) + 48px
-  );
+  min-height: calc(var(--kc-fs-micro) * 1.45 + 3rem);
 }
 
 /* The password reset's box growing: what is new below the password field opens downward. The

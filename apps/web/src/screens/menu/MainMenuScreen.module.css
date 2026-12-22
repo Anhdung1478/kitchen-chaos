@@ -22,7 +22,7 @@
 
 .logo {
   margin: 0;
-  color: var(--kc-tomato-600);
+  color: var(--kc-son-500);
   font-family: var(--kc-font-display);
   font-size: var(--kc-text-h1-size);
   line-height: var(--kc-text-h1-line);
@@ -55,7 +55,7 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--kc-space-3);
   width: 100%;
-  max-width: var(--kc-w-narrow);
+  max-width: 27.5rem;
   margin-bottom: auto;
 }
 

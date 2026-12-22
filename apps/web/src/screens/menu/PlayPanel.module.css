@@ -1,6 +1,6 @@
 .panel {
   width: 100%;
-  max-width: var(--kc-w-narrow);
+  max-width: 27.5rem;
 }
 
 .create,
@@ -43,8 +43,7 @@
 
 .joinRow > button {
   flex: none;
-  min-height: 56px;
-  margin-top: 28px;
+  margin-top: calc(var(--kc-fs-micro) * 1.45 + 0.25rem);
 }
 
 .hint {
