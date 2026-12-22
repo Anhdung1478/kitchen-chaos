@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -226,6 +226,28 @@ describe("RegisterScreen server errors and editing", () => {
     ).toBeInTheDocument();
     expect(screen.getByTestId("register-submit")).toHaveAccessibleName(
       createT("vi")("auth.register.submit"),
+    );
+  });
+});
+
+describe("RegisterScreen errors after a language switch", () => {
+  const vn = createT("vi");
+
+  it("follows the language for a field error and one from the server", async () => {
+    fetchMock.mockResolvedValue(
+      Response.json({ error: { code: "username_taken", message: "x" } }, { status: 409 }),
+    );
+    renderRegister();
+    await userEvent.click(screen.getByTestId("register-submit"));
+    act(() => useLanguage.getState().setLang("vi"));
+    expect(screen.getByTestId("register-email-error")).toHaveTextContent(vn("fieldError.required"));
+    act(() => useLanguage.getState().setLang("en"));
+    await fillAll();
+    await userEvent.click(screen.getByTestId("register-submit"));
+    await screen.findByText(t("error.username_taken"));
+    act(() => useLanguage.getState().setLang("vi"));
+    expect(screen.getByTestId("register-username-error")).toHaveTextContent(
+      vn("error.username_taken"),
     );
   });
 });

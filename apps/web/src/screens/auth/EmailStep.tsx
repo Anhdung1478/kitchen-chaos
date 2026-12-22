@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { checkEmail, EMAIL_MAX_LENGTH } from "@kc/shared";
 import { fieldErrorMessage } from "../../i18n/labels";
+import type { T } from "../../i18n/types";
 import { useT } from "../../i18n/useT";
 import { api } from "../../net/api";
 import { Button, Icon, TextField } from "../../ui";
 import styles from "./AuthLayout.module.css";
-import { formErrorText, mapApiError, useFocusFirstInvalid } from "./formErrors";
+import { apiMessages, useFocusFirstInvalid, type Message } from "./formErrors";
 
 /** Step 1 of the password reset: the address to mail a code to. */
 export function EmailStep({
@@ -21,8 +22,8 @@ export function EmailStep({
   focusOnMount: boolean;
 }) {
   const t = useT();
-  const [error, setError] = useState<string | undefined>(undefined);
-  const [formError, setFormError] = useState<string | null>(null);
+  const [error, setError] = useState<Message | undefined>(undefined);
+  const [formError, setFormError] = useState<Message | null>(null);
   const [busy, setBusy] = useState(false);
   const inFlight = useRef(false);
   // An answer counts only while this number is the one its request was sent with.
@@ -54,7 +55,10 @@ export function EmailStep({
     if (inFlight.current) return;
     const invalid = checkEmail(email);
     setFormError(null);
-    setError(invalid === null ? undefined : fieldErrorMessage(t, invalid, "email"));
+    // A message is a function, which the setters would otherwise call as an updater.
+    setError(() =>
+      invalid === null ? undefined : (t: T) => fieldErrorMessage(t, invalid, "email"),
+    );
     if (invalid !== null) {
       focusFirstInvalid();
       return;
@@ -72,9 +76,9 @@ export function EmailStep({
       onSent(address);
       return;
     }
-    const mapped = mapApiError(t, result, ["email"]);
-    setError(mapped.fields.email);
-    setFormError(formErrorText(t, mapped.form, result.retryAfterSeconds));
+    const mapped = apiMessages(t, result, ["email"]);
+    setError(() => mapped.fields.email);
+    setFormError(() => mapped.form);
     focusFirstInvalid();
   };
 
@@ -84,7 +88,7 @@ export function EmailStep({
         label={t("auth.register.email")}
         value={email}
         onChange={change}
-        error={error}
+        error={error?.(t)}
         autoComplete="email"
         inputMode="email"
         spellCheck={false}
@@ -101,7 +105,7 @@ export function EmailStep({
           data-testid="forgot-error"
         >
           <Icon name="cross" size={16} />
-          <span>{formError}</span>
+          <span>{formError(t)}</span>
         </p>
       ) : null}
       <Button type="submit" size="lg" block loading={busy} data-testid="forgot-submit">

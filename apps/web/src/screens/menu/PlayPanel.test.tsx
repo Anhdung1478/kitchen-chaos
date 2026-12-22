@@ -185,3 +185,29 @@ describe("PlayPanel", () => {
     expect(await screen.findByTestId("menu-create-error")).toHaveTextContent(t("error.unknown"));
   });
 });
+
+describe("PlayPanel without a connection", () => {
+  it("takes the offline message away once the connection is back", async () => {
+    mocks.create.mockResolvedValue({ ok: false, code: "offline" });
+    mocks.join.mockResolvedValue({ ok: false, code: "offline" });
+    useRoom.setState({ status: "connecting" });
+    render(<PlayPanel />);
+    await userEvent.click(screen.getByTestId("menu-create-room"));
+    await userEvent.type(screen.getByTestId("menu-join-code"), "abc234");
+    await userEvent.click(screen.getByTestId("menu-join-submit"));
+    expect(screen.getByTestId("menu-create-error")).toHaveTextContent(t("error.offline"));
+    expect(screen.getByTestId("menu-join-error")).toHaveTextContent(t("error.offline"));
+    act(() => useRoom.setState({ status: "connected" }));
+    expect(screen.queryByText(t("error.offline"))).toBeNull();
+  });
+
+  it("keeps any other refusal when the connection changes", async () => {
+    mocks.join.mockResolvedValue({ ok: false, code: "room_full" });
+    useRoom.setState({ status: "connecting" });
+    render(<PlayPanel />);
+    await userEvent.type(screen.getByTestId("menu-join-code"), "abc234");
+    await userEvent.click(screen.getByTestId("menu-join-submit"));
+    act(() => useRoom.setState({ status: "connected" }));
+    expect(screen.getByTestId("menu-join-error")).toHaveTextContent(t("error.room_full"));
+  });
+});

@@ -3,12 +3,13 @@ import { useNavigate } from "react-router";
 import { checkPassword, checkResetCode, PASSWORD_MAX_LENGTH } from "@kc/shared";
 import { PATHS, withNext } from "../../app/paths";
 import { errorMessage, fieldErrorMessage } from "../../i18n/labels";
+import type { T } from "../../i18n/types";
 import { useT } from "../../i18n/useT";
 import { api, type ApiResult } from "../../net/api";
 import { useToasts } from "../../state/toasts";
 import { Button, Icon, TextField } from "../../ui";
 import styles from "./AuthLayout.module.css";
-import { formErrorText, mapApiError, useFocusFirstInvalid } from "./formErrors";
+import { apiMessages, useFocusFirstInvalid, type Message } from "./formErrors";
 import { useCountdown } from "./useCountdown";
 
 const RESEND_SECONDS = 60;
@@ -17,7 +18,7 @@ const DOUBLE_PRESS_MS = 600;
 /** Spaces and every kind of dash or minus: what a code copied from a mail may carry. */
 const SEPARATORS = /[\s\p{Dash}\u2212]/gu;
 
-type Errors = { code?: string; password?: string };
+type Errors = { code?: Message; password?: Message };
 type Failure = Extract<ApiResult<unknown>, { ok: false }>;
 
 /**
@@ -47,7 +48,7 @@ export function ResetStep({
   // What the right code was exchanged for; null while the code is being asked for.
   const [token, setToken] = useState<string | null>(null);
   const [errors, setErrors] = useState<Errors>({});
-  const [formError, setFormError] = useState<string | null>(null);
+  const [formError, setFormError] = useState<Message | null>(null);
   const [busy, setBusy] = useState<"verify" | "save" | "resend" | null>(null);
   const inFlight = useRef(false);
   // Grows when the step goes away, so a late answer is dropped.
@@ -75,18 +76,18 @@ export function ResetStep({
     };
   }, []);
 
-  const codeError = (value: string): string | undefined => {
+  const codeError = (value: string): Message | undefined => {
     const invalid = checkResetCode(value);
     if (invalid === null) return undefined;
     return invalid === "required"
-      ? fieldErrorMessage(t, invalid, "password")
-      : t("auth.reset.codeFormat");
+      ? (t) => fieldErrorMessage(t, invalid, "password")
+      : (t) => t("auth.reset.codeFormat");
   };
 
   // The username is unknown here: only the server can answer `same_as_username`.
-  const passwordError = (value: string): string | undefined => {
+  const passwordError = (value: string): Message | undefined => {
     const invalid = checkPassword(value, "");
-    return invalid === null ? undefined : fieldErrorMessage(t, invalid, "password");
+    return invalid === null ? undefined : (t) => fieldErrorMessage(t, invalid, "password");
   };
 
   const changeCode = (value: string) => {
@@ -102,24 +103,26 @@ export function ResetStep({
 
   const showFailure = (failure: Failure) => {
     const { code: codeField, newPassword, ...rest } = failure.fields;
-    const mapped = mapApiError(
+    const mapped = apiMessages(
       t,
       {
         code: failure.code,
         fields: newPassword === undefined ? rest : { ...rest, password: newPassword },
+        retryAfterSeconds: failure.retryAfterSeconds,
       },
       ["password"],
     );
     const wrongCode = failure.code === "invalid_reset_code";
     setErrors({
       code: wrongCode
-        ? errorMessage(t, failure.code)
+        ? (t) => errorMessage(t, failure.code)
         : codeField === undefined
           ? undefined
-          : t("auth.reset.codeFormat"),
+          : (t) => t("auth.reset.codeFormat"),
       password: mapped.fields.password,
     });
-    setFormError(wrongCode ? null : formErrorText(t, mapped.form, failure.retryAfterSeconds));
+    // A message is a function, which the setter would otherwise call as an updater.
+    setFormError(() => (wrongCode ? null : mapped.form));
     focusFirstInvalid();
   };
 
@@ -193,7 +196,7 @@ export function ResetStep({
     setCode("");
     setPassword("");
     setErrors({});
-    setFormError(t("auth.reset.expired"));
+    setFormError(() => (t: T) => t("auth.reset.expired"));
     finish();
   };
 
@@ -220,8 +223,9 @@ export function ResetStep({
     if (gone) return;
     if (!result.ok) {
       // The fields were not sent: their errors stay as they are.
-      const form = errorMessage(t, result.code);
-      setFormError(formErrorText(t, form, result.retryAfterSeconds));
+      const { code, retryAfterSeconds } = result;
+      const { form } = apiMessages(t, { code, fields: {}, retryAfterSeconds }, []);
+      setFormError(() => form);
       return;
     }
     // The new code replaces the old one.
@@ -241,7 +245,7 @@ export function ResetStep({
       data-testid="reset-error"
     >
       <Icon name="cross" size={16} />
-      <span>{formError}</span>
+      <span>{formError(t)}</span>
     </p>
   ) : null;
 
@@ -276,7 +280,7 @@ export function ResetStep({
         label={t("auth.reset.code")}
         value={code}
         onChange={changeCode}
-        error={errors.code}
+        error={errors.code?.(t)}
         accepted={token !== null}
         autoComplete="one-time-code"
         inputMode="numeric"
@@ -310,7 +314,7 @@ export function ResetStep({
             kind="password"
             value={password}
             onChange={changePassword}
-            error={errors.password}
+            error={errors.password?.(t)}
             autoComplete="new-password"
             maxLength={PASSWORD_MAX_LENGTH}
             revealLabels={{ show: t("auth.showPassword"), hide: t("auth.hidePassword") }}

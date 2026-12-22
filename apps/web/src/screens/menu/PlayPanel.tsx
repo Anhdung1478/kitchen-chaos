@@ -1,5 +1,6 @@
 import { ROOM_CODE_ALPHABET, ROOM_CODE_LENGTH } from "@kc/shared";
 import {
+  useEffect,
   useLayoutEffect,
   useRef,
   useState,
@@ -44,6 +45,14 @@ export function PlayPanel() {
   const input = useRef<HTMLInputElement | null>(null);
   const caret = useRef<number | null>(null);
   const busy = create.pending || join.pending;
+  const connected = useRoom((s) => s.status === "connected");
+
+  // "You're offline" stops being true when the connection is (back) up.
+  useEffect(() => {
+    if (!connected) return;
+    if (createCode === "offline") setCreateCode(null);
+    if (joinCode === "offline") setJoinCode(null);
+  }, [connected, createCode, joinCode]);
   const sendable = normaliseCode(code);
   const ready = code.length === ROOM_CODE_LENGTH && sendable === code;
 

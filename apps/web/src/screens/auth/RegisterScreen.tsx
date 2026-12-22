@@ -16,7 +16,7 @@ import { useSession } from "../../state/session";
 import { Button, Icon, TextField } from "../../ui";
 import { AuthLayout } from "./AuthLayout";
 import styles from "./AuthLayout.module.css";
-import { formErrorText, mapApiError, useFocusFirstInvalid } from "./formErrors";
+import { apiMessages, useFocusFirstInvalid, type Message } from "./formErrors";
 
 type Field = "username" | "email" | "password";
 const FIELDS: readonly Field[] = ["username", "email", "password"];
@@ -25,6 +25,10 @@ function check(field: Field, values: Record<Field, string>): FieldErrorCode | nu
   if (field === "username") return checkUsername(values.username);
   if (field === "email") return checkEmail(values.email);
   return checkPassword(values.password, values.username);
+}
+
+function messageFor(field: Field, code: FieldErrorCode): Message {
+  return (t) => fieldErrorMessage(t, code, field);
 }
 
 export function RegisterScreen() {
@@ -37,8 +41,8 @@ export function RegisterScreen() {
     email: "",
     password: "",
   });
-  const [errors, setErrors] = useState<Partial<Record<Field, string>>>({});
-  const [formError, setFormError] = useState<string | null>(null);
+  const [errors, setErrors] = useState<Partial<Record<Field, Message>>>({});
+  const [formError, setFormError] = useState<Message | null>(null);
   const [busy, setBusy] = useState(false);
   const inFlight = useRef(false);
   const { formRef, focusFirstInvalid } = useFocusFirstInvalid();
@@ -53,26 +57,24 @@ export function RegisterScreen() {
       for (const f of recheck) {
         if (e[f] === undefined) continue;
         const code = check(f, nextValues);
-        out[f] = code === null ? undefined : fieldErrorMessage(t, code, f);
+        out[f] = code === null ? undefined : messageFor(f, code);
       }
       return out;
     });
   };
 
-  const textFor = (field: Field, code: FieldErrorCode): string => fieldErrorMessage(t, code, field);
-
   const validateOnBlur = (field: Field) => () => {
     const code = check(field, values);
-    setErrors((e) => ({ ...e, [field]: code === null ? undefined : textFor(field, code) }));
+    setErrors((e) => ({ ...e, [field]: code === null ? undefined : messageFor(field, code) }));
   };
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (inFlight.current) return;
-    const found: Partial<Record<Field, string>> = {};
+    const found: Partial<Record<Field, Message>> = {};
     for (const field of FIELDS) {
       const code = check(field, values);
-      if (code !== null) found[field] = textFor(field, code);
+      if (code !== null) found[field] = messageFor(field, code);
     }
     setFormError(null);
     setErrors(found);
@@ -93,9 +95,10 @@ export function RegisterScreen() {
       void navigate(next, { replace: true });
       return;
     }
-    const mapped = mapApiError(t, result, FIELDS);
+    const mapped = apiMessages(t, result, FIELDS);
     setErrors(mapped.fields);
-    setFormError(formErrorText(t, mapped.form, result.retryAfterSeconds));
+    // A message is a function, which the setter would otherwise call as an updater.
+    setFormError(() => mapped.form);
     focusFirstInvalid();
   };
 
@@ -108,7 +111,7 @@ export function RegisterScreen() {
             hint={t("auth.register.usernameHint")}
             value={values.username}
             onChange={setValue("username")}
-            error={errors.username}
+            error={errors.username?.(t)}
             autoComplete="username"
             maxLength={USERNAME_MAX_LENGTH}
             inputTestId="register-username"
@@ -121,7 +124,7 @@ export function RegisterScreen() {
             hint={t("auth.register.emailHint")}
             value={values.email}
             onChange={setValue("email")}
-            error={errors.email}
+            error={errors.email?.(t)}
             autoComplete="email"
             maxLength={EMAIL_MAX_LENGTH}
             inputTestId="register-email"
@@ -135,7 +138,7 @@ export function RegisterScreen() {
             kind="password"
             value={values.password}
             onChange={setValue("password")}
-            error={errors.password}
+            error={errors.password?.(t)}
             autoComplete="new-password"
             maxLength={PASSWORD_MAX_LENGTH}
             revealLabels={{ show: t("auth.showPassword"), hide: t("auth.hidePassword") }}
@@ -153,7 +156,7 @@ export function RegisterScreen() {
             data-testid="register-error"
           >
             <Icon name="cross" size={16} />
-            <span>{formError}</span>
+            <span>{formError(t)}</span>
           </p>
         ) : null}
         <Button type="submit" size="lg" block loading={busy} data-testid="register-submit">

@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -167,5 +167,30 @@ describe("LoginScreen focus and language", () => {
     const vi = createT("vi");
     expect(screen.getByRole("heading", { name: vi("auth.login.title") })).toBeInTheDocument();
     expect(screen.getByTestId("login-submit")).toHaveAccessibleName(vi("auth.login.submit"));
+  });
+});
+
+describe("LoginScreen errors after a language switch", () => {
+  const vn = createT("vi");
+
+  it("follows the language for field errors", async () => {
+    renderLogin();
+    await userEvent.click(screen.getByTestId("login-submit"));
+    act(() => useLanguage.getState().setLang("vi"));
+    expect(screen.getByTestId("login-identifier-error")).toHaveTextContent(
+      vn("fieldError.required"),
+    );
+  });
+
+  it("follows the language for an error from the server, wait time included", async () => {
+    fetchMock.mockResolvedValue(apiError(429, "too_many_attempts", { "Retry-After": "30" }));
+    renderLogin();
+    await fill("chef_one", "wrong-password");
+    await userEvent.click(screen.getByTestId("login-submit"));
+    await screen.findByTestId("login-error");
+    act(() => useLanguage.getState().setLang("vi"));
+    expect(screen.getByTestId("login-error")).toHaveTextContent(
+      `${vn("error.too_many_attempts")} ${vn("error.retryAfter", { n: 30 })}`,
+    );
   });
 });

@@ -9,7 +9,7 @@ import { useToasts } from "../../state/toasts";
 import { Button, Icon, TextField } from "../../ui";
 import { AuthLayout } from "./AuthLayout";
 import styles from "./AuthLayout.module.css";
-import { formErrorText, mapApiError, useFocusFirstInvalid } from "./formErrors";
+import { apiMessages, useFocusFirstInvalid, type Message } from "./formErrors";
 
 type Field = "identifier" | "password";
 const FIELDS: readonly Field[] = ["identifier", "password"];
@@ -21,8 +21,8 @@ export function LoginScreen() {
   const next = safeNext(params.get("next"));
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
-  const [errors, setErrors] = useState<Partial<Record<Field, string>>>({});
-  const [formError, setFormError] = useState<string | null>(null);
+  const [errors, setErrors] = useState<Partial<Record<Field, Message>>>({});
+  const [formError, setFormError] = useState<Message | null>(null);
   const [busy, setBusy] = useState(false);
   const inFlight = useRef(false);
   const { formRef, focusFirstInvalid } = useFocusFirstInvalid();
@@ -45,9 +45,11 @@ export function LoginScreen() {
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (inFlight.current) return;
-    const found: Partial<Record<Field, string>> = {};
-    if (identifier.trim() === "") found.identifier = fieldErrorMessage(t, "required", "username");
-    if (password === "") found.password = fieldErrorMessage(t, "required", "password");
+    const found: Partial<Record<Field, Message>> = {};
+    if (identifier.trim() === "") {
+      found.identifier = (t) => fieldErrorMessage(t, "required", "username");
+    }
+    if (password === "") found.password = (t) => fieldErrorMessage(t, "required", "password");
     setFormError(null);
     setErrors(found);
     if (Object.keys(found).length > 0) {
@@ -65,9 +67,10 @@ export function LoginScreen() {
       void navigate(next, { replace: true });
       return;
     }
-    const mapped = mapApiError(t, result, FIELDS);
+    const mapped = apiMessages(t, result, FIELDS);
     setErrors(mapped.fields);
-    setFormError(formErrorText(t, mapped.form, result.retryAfterSeconds));
+    // A message is a function, which the setter would otherwise call as an updater.
+    setFormError(() => mapped.form);
     focusFirstInvalid();
   };
 
@@ -78,7 +81,7 @@ export function LoginScreen() {
           label={t("auth.login.identifier")}
           value={identifier}
           onChange={setIdentifier}
-          error={errors.identifier}
+          error={errors.identifier?.(t)}
           autoComplete="username"
           maxLength={LOGIN_FIELD_MAX}
           inputTestId="login-identifier"
@@ -89,7 +92,7 @@ export function LoginScreen() {
           kind="password"
           value={password}
           onChange={setPassword}
-          error={errors.password}
+          error={errors.password?.(t)}
           autoComplete="current-password"
           maxLength={LOGIN_FIELD_MAX}
           revealLabels={{ show: t("auth.showPassword"), hide: t("auth.hidePassword") }}
@@ -106,7 +109,7 @@ export function LoginScreen() {
             data-testid="login-error"
           >
             <Icon name="cross" size={16} />
-            <span>{formError}</span>
+            <span>{formError(t)}</span>
           </p>
         ) : null}
         <Button type="submit" size="lg" block loading={busy} data-testid="login-submit">

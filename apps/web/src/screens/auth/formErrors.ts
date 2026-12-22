@@ -51,6 +51,29 @@ export function formErrorText(
   return retryAfterSeconds === undefined ? form : `${form} ${waitText(t, retryAfterSeconds)}`;
 }
 
+/** An error as it is stored: translated when it is shown, so that it follows the language. */
+export type Message = (t: T) => string;
+
+/** `mapApiError` and `formErrorText` for a failed request, as messages. */
+export function apiMessages<F extends string>(
+  t: T,
+  r: { code: string; fields: Readonly<Record<string, string>>; retryAfterSeconds?: number },
+  fields: readonly F[],
+): { form: Message | null; fields: Partial<Record<F, Message>> } {
+  const now = mapApiError(t, r, fields);
+  const found: Partial<Record<F, Message>> = {};
+  for (const name of fields) {
+    if (now.fields[name] === undefined) continue;
+    found[name] = (later) => mapApiError(later, r, fields).fields[name] ?? "";
+  }
+  const form: Message | null =
+    now.form === null
+      ? null
+      : (later) =>
+          formErrorText(later, mapApiError(later, r, fields).form, r.retryAfterSeconds) ?? "";
+  return { form, fields: found };
+}
+
 /** "Try again in …": seconds, then minutes, then hours, rounded up so it is never too early. */
 function waitText(t: T, seconds: number): string {
   if (seconds < 60) return t("error.retryAfter", { n: seconds });

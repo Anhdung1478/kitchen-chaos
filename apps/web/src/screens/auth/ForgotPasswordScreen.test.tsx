@@ -761,3 +761,25 @@ describe("ForgotPasswordScreen, Send again", () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 });
+
+describe("forgot-password errors after a language switch", () => {
+  const vn = createT("vi");
+
+  it("follows the language on both steps", async () => {
+    fetchMock.mockResolvedValueOnce(accepted());
+    renderAt();
+    await userEvent.click(byId("forgot-submit"));
+    act(() => useLanguage.getState().setLang("vi"));
+    expect(byId("forgot-email-error")).toHaveTextContent(vn("fieldError.required"));
+    act(() => useLanguage.getState().setLang("en"));
+    await userEvent.type(byId("forgot-email"), EMAIL);
+    await userEvent.click(byId("forgot-submit"));
+    await screen.findByTestId("reset-code");
+    fetchMock.mockResolvedValueOnce(apiError(400, "invalid_reset_code"));
+    await userEvent.type(byId("reset-code"), "123456");
+    await userEvent.click(byId("reset-verify"));
+    await screen.findByText(t("error.invalid_reset_code"));
+    act(() => useLanguage.getState().setLang("vi"));
+    expect(byId("reset-code-error")).toHaveTextContent(vn("error.invalid_reset_code"));
+  });
+});
