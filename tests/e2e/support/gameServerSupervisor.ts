@@ -11,6 +11,11 @@
 //                     its port is free, and the new server answers GET /api/health;
 //                     500 { error } otherwise. A restart with no server running just starts one; a
 //                     request while a restart runs waits for that one and gets its answer.
+//   GET  /reset-mails?to=<address>
+//                  -> 200 { codes, noAccount }   the reset codes the server's development sender
+//                     printed for that address, oldest first, and how many reset requests (for any
+//                     address) ended without an account. Both are read from the server's output
+//                     (support/resetMail.ts) and kept in memory only.
 //   anything else  -> 404; a request with an Origin header or another Host -> 403, so a web page on
 //                     this machine cannot restart the server.
 //
@@ -28,6 +33,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import { createRequire } from "node:module";
 import { connect } from "node:net";
 import { dirname, join } from "node:path";
+import { createInterface } from "node:readline";
 
 const GAME_PORT = Number(process.env.PORT);
 const CONTROL_PORT = Number(process.env.KC_E2E_CONTROL_PORT);
@@ -78,6 +84,27 @@ function log(message: string): void {
   }
 }
 
+/** Reset codes by address, as the server's development sender printed them. */
+const resetCodes = new Map<string, string[]>();
+/** Reset requests that ended without an account. */
+let noAccount = 0;
+
+/** Picks the two password-reset lines out of the server's JSON log. */
+function noteResetMail(line: string): void {
+  if (!line.includes("password reset")) return;
+  let entry: { msg?: unknown; to?: unknown; code?: unknown; outcome?: unknown };
+  try {
+    entry = JSON.parse(line) as typeof entry;
+  } catch {
+    return;
+  }
+  if (typeof entry.to === "string" && typeof entry.code === "string") {
+    resetCodes.set(entry.to, [...(resetCodes.get(entry.to) ?? []), entry.code]);
+  } else if (entry.outcome === "no_account") {
+    noAccount += 1;
+  }
+}
+
 function startServer(): ChildProcess {
   const env = { ...process.env };
   delete env.KC_E2E_CONTROL_PORT;
@@ -85,11 +112,16 @@ function startServer(): ChildProcess {
   const started = spawn(process.execPath, [TSX_CLI, "src/server.ts"], {
     cwd: SERVER_DIR,
     env,
-    stdio: "inherit",
+    // stdout is read here (for the reset codes) and passed on.
+    stdio: ["inherit", "pipe", "inherit"],
     windowsHide: true,
     // Its own process group on POSIX, so the whole tree (tsx and the server) can be killed.
     detached: process.platform !== "win32",
   });
+  if (started.stdout !== null) {
+    started.stdout.pipe(process.stdout, { end: false });
+    createInterface({ input: started.stdout }).on("line", noteResetMail);
+  }
   started.on("exit", (code, signal) => {
     if (child === started) child = null;
     if (!stopping.has(started)) {
@@ -234,6 +266,12 @@ const control = createServer((req, res) => {
         healthy: child !== null && (await healthy()),
         restarting: running !== null,
       });
+      return;
+    }
+    const url = new URL(req.url ?? "/", "http://127.0.0.1");
+    if (req.method === "GET" && url.pathname === "/reset-mails") {
+      const to = url.searchParams.get("to") ?? "";
+      reply(res, 200, { codes: resetCodes.get(to) ?? [], noAccount });
       return;
     }
     if (req.method === "POST" && req.url === "/restart") {

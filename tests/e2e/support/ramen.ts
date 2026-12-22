@@ -47,18 +47,28 @@ const potReady = (m: DebugMatch): boolean => {
   return inside.length === 4 && inside.every((i) => i.state === "cooked");
 };
 
-async function bonesAndNoodles(c: Chef): Promise<void> {
+/** From (2,2): soup bones into the pot, ending on (3,2). */
+async function bones(c: Chef): Promise<void> {
   await c.face("up");
   await c.interact("takes soup bones", holds(c.slot, "soup-bones"));
   await c.walk([3, 2]);
   await c.face("up");
   await c.interact("bones into the pot", potHolds("soup-bones"));
+}
+
+/** From (3,2): noodles from (2,2), back to (3,2), into the pot. */
+async function noodles(c: Chef): Promise<void> {
   await c.walk([2, 2]);
   await c.face("left");
   await c.interact("takes wheat noodles", holds(c.slot, "wheat-noodles"));
   await c.walk([3, 2]);
   await c.face("up");
   await c.interact("noodles into the pot", potHolds("wheat-noodles"));
+}
+
+async function bonesAndNoodles(c: Chef): Promise<void> {
+  await bones(c);
+  await noodles(c);
 }
 
 /** From (3,2): fetch an egg at (5,2), back to (3,2), into the pot. */
@@ -172,4 +182,19 @@ export async function cookRamen(chefs: readonly Chef[]): Promise<void> {
     await pourAndServe(c3);
   };
   await Promise.all([chef1(), chef2(), chef3(), chef4()]);
+}
+
+/**
+ * One chef alone, from spawn 1. The bones boil longest and go in first; each later ingredient
+ * reaches the pot before the burn timer of the ones already cooked runs out, which adding it resets.
+ */
+export async function cookRamenSolo(chef: Chef): Promise<void> {
+  await bones(chef);
+  await chef.walk([3, 3], [4, 3]);
+  await chicken(chef, Promise.resolve());
+  await noodles(chef);
+  await fetchEgg(chef);
+  await chef.walk([3, 3], [2, 3]);
+  await takeBowl(chef);
+  await pourAndServe(chef);
 }
