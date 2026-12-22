@@ -3,10 +3,8 @@ import { bowlGeometry, plateGeometry } from "../cookware/containers";
 import { setModelMeta } from "../meta";
 import type { ModelContext, ModelRegistry } from "../registry";
 import { FAMILY_BUILDERS, hasOf } from "./build";
+import { DISH_FOOTPRINT } from "./shared";
 import { DISH_FAMILIES, DISH_TABLE, type DishId } from "./table";
-
-/** The footprint every dish promises (half-extents): the plate with a little air round it. */
-const DISH_FOOTPRINT = [0.36, 0.36] as const;
 
 function part(name: string, geometry: BufferGeometry, material: Material): Mesh {
   const mesh = new Mesh(geometry, material);

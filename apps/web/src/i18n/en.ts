@@ -526,6 +526,7 @@ export const en = {
   },
   item: {
     withState: "{state} {name}",
+    filledBread: "Filled Baguette",
   },
   state: {
     raw: "Raw",

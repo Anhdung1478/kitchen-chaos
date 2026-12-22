@@ -7,6 +7,7 @@ describe("BUDGETS", () => {
       [
         "ingredient",
         "filled-bread",
+        "plated-bread",
         "cookware",
         "container",
         "item",

@@ -99,6 +99,7 @@ function budgetTable<K extends string>(table: Record<K, Budget>): Readonly<Recor
 export const BUDGETS = budgetTable({
   ingredient: { triangles: 1500, drawCalls: 2 },
   "filled-bread": { triangles: 5000, drawCalls: 3 },
+  "plated-bread": { triangles: 5000, drawCalls: 3 },
   cookware: { triangles: 2500, drawCalls: 3 },
   container: { triangles: 2500, drawCalls: 3 },
   item: { triangles: 2500, drawCalls: 3 },
@@ -118,6 +119,7 @@ export const DEFAULT_ANCHORS: Record<ModelFamily, ModelAnchors> = {
   chef: {},
   ingredient: {},
   "filled-bread": {},
+  "plated-bread": {},
   cookware: { contents: [[0, 0.2, 0]], contentScale: 0.55 },
   container: { contents: [[0, 0.03, 0]], contentScale: 0.6 },
   item: {},

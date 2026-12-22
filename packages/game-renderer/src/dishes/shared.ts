@@ -6,3 +6,5 @@ export const PLATE_FLOOR = 0.022;
  */
 export const BROTH_Y = 0.105;
 export const BROTH_SCALE = 1.15;
+/** The footprint every dish promises (half-extents): the plate with a little air round it. */
+export const DISH_FOOTPRINT = [0.36, 0.36] as const;

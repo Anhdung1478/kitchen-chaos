@@ -13,12 +13,23 @@ import {
   itemKindOf,
 } from "@kc/game-content";
 import type { ContainerKind, CookwareId, IngredientId, RecipeDef } from "@kc/game-content";
-import { filledBreadKey } from "@kc/game-renderer";
+import { filledBreadKey, platedBreadKey } from "@kc/game-renderer";
 import type { EntityView, ItemView } from "../entityView";
 import { exactDish } from "./dishLookup";
 
 /** Task 17 shows a blockout box for this key. */
 export const UNKNOWN_ITEM_KEY = "item:unknown";
+
+const breadState = (bread: ItemView): "cooked" | "burnt" =>
+  bread.state === "burnt" ? "burnt" : "cooked";
+
+/** Bread and fillings on a plate that are no dish of this kitchen, unfinished or burnt: still a sandwich. */
+function platedSandwich(contents: readonly ItemView[]): string | null {
+  const bread = contents.find((i) => i.def === "bread");
+  if (bread === undefined) return null;
+  const fillings = contents.filter((i) => i !== bread).map((i) => i.def);
+  return platedBreadKey(breadState(bread), fillings);
+}
 
 export function modelKeyForItem(
   item: ItemView,
@@ -36,7 +47,7 @@ export function modelKeyForItem(
       const id: IngredientId = getIngredient(item.def).id;
       const fillings = view.contentsOf(item.id).map((i) => i.def);
       if (fillings.length > 0) {
-        const filled = filledBreadKey(item.state === "burnt" ? "burnt" : "cooked", fillings);
+        const filled = filledBreadKey(breadState(item), fillings);
         if (filled !== null) return filled;
       }
       return ingredientModelKeys(id, item.state ?? "raw", item.method)[0] ?? UNKNOWN_ITEM_KEY;
@@ -46,8 +57,11 @@ export function modelKeyForItem(
     case "container": {
       const id: ContainerKind = getContainer(item.def as ContainerKind).id;
       if (id === "plate" || id === "bowl") {
-        const dish = exactDish(id, view.contentsOf(item.id), menu);
+        const contents = view.contentsOf(item.id);
+        const dish = exactDish(id, contents, menu);
         if (dish !== null) return dishModelKey(dish);
+        const sandwich = id === "plate" ? platedSandwich(contents) : null;
+        if (sandwich !== null) return sandwich;
       }
       return containerModelKey(id, false);
     }

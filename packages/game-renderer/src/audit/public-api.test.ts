@@ -8,6 +8,7 @@ const FUNCTIONS = [
   "fallbackKeys",
   "modelKeyForItem",
   "filledBreadKey",
+  "platedBreadKey",
   "getModelMeta",
   "createRendererKit",
   "liquidFor",

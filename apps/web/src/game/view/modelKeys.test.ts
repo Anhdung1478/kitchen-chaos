@@ -77,6 +77,38 @@ describe("modelKeyForItem", () => {
       }
     }
   });
+  it("keeps bread and fillings on a plate a sandwich until they are a dish of this menu, and burnt", () => {
+    type Food = { def: string; state: ItemState; method?: "grill" | "fry" };
+    const bread: Food = { def: "bread", state: "cooked", method: "grill" };
+    const pork: Food = { def: "pork", state: "cooked", method: "grill" };
+    const cucumber: Food = { def: "cucumber", state: "chopped" };
+    const carrot: Food = { def: "carrot", state: "chopped" };
+    const plated = (foods: readonly Food[], on = menu): string => {
+      const view = viewWith(COUNTER, [
+        makeItemSnap(1, at, { def: "plate" }),
+        ...foods.map((food, index) => makeItemSnap(index + 2, { t: "in", item: 1, index }, food)),
+      ]);
+      return modelKeyForItem(view.items.get(1) as ItemView, view, on);
+    };
+    const only = (id: string) => menu.filter((r) => r.id === id);
+    // Part of a dish, whatever went onto the plate first.
+    expect(plated([cucumber, bread, carrot])).toBe("plated-bread:cooked:carrot+cucumber");
+    expect(plated([bread, pork], only("banh-mi"))).toBe("plated-bread:cooked:pork");
+    // All of a dish: the dish on its own menu, the sandwich in another kitchen.
+    expect(plated([pork, cucumber, bread], only("banh-mi-pork-cucumber"))).toBe(
+      "dish:banh-mi-pork-cucumber",
+    );
+    expect(plated([pork, cucumber, bread], only("banh-mi"))).toBe(
+      "plated-bread:cooked:cucumber+pork",
+    );
+    // Burnt together, a finished dish as well.
+    const burnt = [pork, cucumber, bread].map((food) => ({ ...food, state: "burnt" as const }));
+    expect(plated(burnt)).toBe("plated-bread:burnt:cucumber+pork");
+    // No sandwich: the plate with its things on it.
+    for (const foods of [[], [bread], [pork], [pork, cucumber]]) {
+      expect(plated(foods, only("banh-mi"))).toBe("container:plate");
+    }
+  });
   it("gives every ingredient state and method the content can produce a registered key", () => {
     const required = new Set(requiredModelKeys());
     for (const ing of listIngredients()) {

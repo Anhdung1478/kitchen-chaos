@@ -59,6 +59,7 @@ describe("GALLERY_VIEWS", () => {
       "dishes",
       "filled-bread",
       "filled-bread-real-scale",
+      "plated-bread",
       "dishes-real-scale",
       "stations-starter-kitchen",
       "stations-night-market",

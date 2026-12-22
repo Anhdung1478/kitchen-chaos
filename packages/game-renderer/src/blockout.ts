@@ -113,6 +113,7 @@ function shapeFor(ctx: ModelContext): Shape | null {
         ],
         footprint: [0.125, 0.125],
       };
+    case "plated-bread":
     case "dish": {
       const hue = DISH_HUES[hash(ctx.key) % DISH_HUES.length] ?? PALETTE.red;
       return {

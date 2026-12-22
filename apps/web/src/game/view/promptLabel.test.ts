@@ -103,6 +103,47 @@ describe("promptLabel", () => {
     }
   });
 
+  it("names bread with fillings as filled wherever it is the item: in the hand, on a station, on the floor", () => {
+    const cooked = { def: "bread", state: "cooked", method: "grill" } as const;
+    const pork = { def: "pork", state: "cooked", method: "grill" } as const;
+    const floor = { kind: "floorItem", itemId: 1 } as const;
+    const text = (
+      kind: "pickUp" | "scoopIngredient" | "addToContainer",
+      { state = "cooked", filled = true }: { state?: "cooked" | "burnt"; filled?: boolean } = {},
+    ): string[] => {
+      const p = prompt({
+        target: kind === "pickUp" ? floor : crate,
+        interact: { kind },
+        subject: "bread",
+      });
+      const loc =
+        kind === "addToContainer"
+          ? ({ t: "held", slot: 0 } as const)
+          : kind === "pickUp"
+            ? ({ t: "floor", x: 350, y: 450 } as const)
+            : ({ t: "station", id: 1 } as const);
+      const view = viewWith(
+        ["counter"],
+        [
+          makeItemSnap(1, loc, { ...cooked, state }),
+          ...(filled ? [makeItemSnap(2, { t: "in", item: 1, index: 0 }, { ...pork, state })] : []),
+        ],
+      );
+      return [eText("en", p, view) ?? "", eText("vi", p, view) ?? ""];
+    };
+    expect(text("pickUp")).toEqual(["Pick up Filled Baguette", "Cầm Bánh mì kẹp"]);
+    for (const kind of ["scoopIngredient", "addToContainer"] as const) {
+      const [enText, viText] = text(kind);
+      expect(enText, kind).toContain("Filled Baguette");
+      expect(viText, kind).toContain("Bánh mì kẹp");
+    }
+    expect(text("pickUp", { state: "burnt" })).toEqual([
+      "Pick up Burnt Filled Baguette",
+      "Cầm Bánh mì kẹp cháy",
+    ]);
+    expect(text("pickUp", { filled: false })[0]).toBe("Pick up Cooked Baguette");
+  });
+
   it("names equipment by its catalogue name (take a plate, scoop from the pan)", () => {
     const stack = prompt({ target: crate, interact: { kind: "takeClean" }, subject: "plate" });
     expect(eText("en", stack)).toBe("Take a Plate");

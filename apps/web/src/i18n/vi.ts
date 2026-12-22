@@ -528,6 +528,7 @@ export const vi: Messages = {
   },
   item: {
     withState: "{name} {state}",
+    filledBread: "Bánh mì kẹp",
   },
   state: {
     raw: "Sống",

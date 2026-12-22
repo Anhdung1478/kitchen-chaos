@@ -1,11 +1,14 @@
-import { Group, Mesh, type BufferGeometry, type Object3D } from "three";
+import { Group, Mesh, type BufferGeometry, type Material, type Object3D } from "three";
+import { plateGeometry } from "../cookware/containers";
 import { charredCopy } from "../geometry";
 import { formatModelKey, type FilledBreadState } from "../keys";
 import type { RendererKit } from "../kit";
 import { setModelMeta } from "../meta";
 import { createSmokeWisp } from "../props/smoke-wisp";
 import type { ModelContext, ModelRegistry } from "../registry";
-import { openBanhMi } from "./banh-mi";
+import { banhMiFood, openBanhMi } from "./banh-mi";
+import type { Has } from "./build";
+import { DISH_FOOTPRINT } from "./shared";
 import { BREAD_FILLINGS, DISH_COMPONENTS, type DishComponentName } from "./table";
 
 /** The loaf is as long as the bread it was; opened, it is deeper. */
@@ -22,58 +25,77 @@ function centred(geometry: BufferGeometry): BufferGeometry {
   return geometry;
 }
 
-function filledGeometry(kit: RendererKit, fillings: readonly DishComponentName[]): BufferGeometry {
-  return centred(
-    openBanhMi(kit, (component) => component === "bread" || fillings.includes(component)),
-  );
+type BreadFamily = "filled-bread" | "plated-bread";
+
+/** The sandwich on the ground, or where it lies on the plate of a finished banh mi. */
+function sandwich(
+  kit: RendererKit,
+  family: BreadFamily,
+  fillings: readonly DishComponentName[],
+): BufferGeometry {
+  const has: Has = (component) => component === "bread" || fillings.includes(component);
+  return family === "plated-bread" ? banhMiFood(kit, has) : centred(openBanhMi(kit, has));
 }
 
-/** The open banh mi of the dishes with exactly these fillings, without a plate; burnt, charred like any food. */
+function shaded(name: string, geometry: BufferGeometry, material: Material): Mesh {
+  const mesh = new Mesh(geometry, material);
+  mesh.name = name;
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  return mesh;
+}
+
+/**
+ * The open banh mi of the dishes with exactly these fillings, alone or on a plate; burnt, the food is charred like any
+ * food.
+ */
 function createFilledBread(
   ctx: ModelContext,
+  family: BreadFamily,
   state: FilledBreadState,
   fillings: readonly DishComponentName[],
   seed: number,
 ): Object3D {
   const { geometries, materials } = ctx.kit;
+  const plated = family === "plated-bread";
   const geometry = geometries.get(ctx.key, () => {
-    const fresh = filledGeometry(ctx.kit, fillings);
+    const fresh = sandwich(ctx.kit, family, fillings);
     if (state === "cooked") return fresh;
-    const burnt = centred(charredCopy(fresh, seed));
+    const burnt = charredCopy(fresh, seed);
     fresh.dispose();
-    return burnt;
+    return plated ? burnt : centred(burnt);
   });
-  const food = new Mesh(geometry, state === "cooked" ? materials.glossy : materials.matte);
-  food.name = "food";
-  food.castShadow = true;
-  food.receiveShadow = true;
   const group = new Group();
-  group.add(food);
+  if (plated) group.add(shaded("container", plateGeometry(ctx.kit, false), materials.glossy));
+  group.add(shaded("food", geometry, state === "cooked" ? materials.glossy : materials.matte));
   if (state === "burnt") {
     const wisp = createSmokeWisp(materials, geometries);
+    if (geometry.boundingBox === null) geometry.computeBoundingBox();
     wisp.position.y = geometry.boundingBox?.max.y ?? 0;
     group.add(wisp);
   }
   setModelMeta(group, {
     key: ctx.key,
-    family: "filled-bread",
+    family,
     blockout: false,
     anchors: {},
-    footprint: FOOTPRINT,
+    footprint: plated ? DISH_FOOTPRINT : FOOTPRINT,
   });
   return group;
 }
 
-/** Registers every filled bread (mode "template"). As with the dishes, nothing is built until it is asked for. */
+/** Registers every filled bread, without a plate and on one (mode "template"). As with the dishes, nothing is built until it is asked for. */
 export function registerFilledBread(registry: ModelRegistry): void {
   for (const [seed, names] of BREAD_FILLINGS.entries()) {
     const fillings = names.map((name) => DISH_COMPONENTS[name].ingredient);
-    for (const state of ["cooked", "burnt"] as const) {
-      registry.register(
-        formatModelKey({ family: "filled-bread", state, fillings }),
-        (ctx) => createFilledBread(ctx, state, names, seed),
-        { replace: true, mode: "template" },
-      );
+    for (const family of ["filled-bread", "plated-bread"] as const) {
+      for (const state of ["cooked", "burnt"] as const) {
+        registry.register(
+          formatModelKey({ family, state, fillings }),
+          (ctx) => createFilledBread(ctx, family, state, names, seed),
+          { replace: true, mode: "template" },
+        );
+      }
     }
   }
 }

@@ -45,6 +45,7 @@ export const GALLERY_FAMILIES: readonly ModelFamily[] = [
   "chef",
   "ingredient",
   "filled-bread",
+  "plated-bread",
   "cookware",
   "container",
   "item",

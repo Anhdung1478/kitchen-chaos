@@ -137,6 +137,7 @@ describe("budgets: a busy frame", () => {
       return (
         family === "ingredient" ||
         family === "filled-bread" ||
+        family === "plated-bread" ||
         family === "dish" ||
         family === "container" ||
         family === "cookware"

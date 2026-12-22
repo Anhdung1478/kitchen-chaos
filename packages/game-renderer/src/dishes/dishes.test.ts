@@ -396,6 +396,21 @@ describe.each(BREAD_FILLINGS.map((set) => [set.join(" + "), set] as const))(
       }
     });
 
+    it("lies on a plate as the finished banh mi does, burnt too, within a dish's budget", () => {
+      for (const state of ["cooked", "burnt"] as const) {
+        const k = kit();
+        const plated = breadKey(state, set).replace("filled-", "plated-");
+        const model = k.registry.createSync(plated);
+        expectModelMeta(model, { key: plated, family: "plated-bread", footprintSlack: 0.1 });
+        expectOnGround(model);
+        expectWithinBudget(model, "plated-bread");
+        expect(child(model, "container").geometry).toBe(plateGeometry(k, false));
+        expect(triangleCount(child(model, "food").geometry)).toBeLessThanOrEqual(BREAD_TRIANGLES);
+        expectNoNewResources(k, plated);
+        expectDeterministic(plated);
+      }
+    });
+
     it("is deterministic", () => {
       expectDeterministic(breadKey("cooked", set));
       expectDeterministic(breadKey("burnt", set));
@@ -416,6 +431,24 @@ describe.each(BREAD_FILLINGS.map((set) => [set.join(" + "), set] as const))(
     });
   },
 );
+
+describe("bread on a plate that has all the fillings of a dish", () => {
+  const complete = dishFamilies().find((f) => f.family === "banh-mi")?.dishes ?? [];
+
+  it.each(complete)("is the food of dish:%s", (id) => {
+    const k = kit();
+    const fillings = dishComponents(id)
+      .filter((c) => c !== "bread")
+      .map((c) => DISH_COMPONENTS[c].ingredient)
+      .sort();
+    const food = (modelKey: string): string =>
+      Array.from(
+        child(k.registry.createSync(modelKey), "food").geometry.getAttribute("position").array,
+        (v) => v.toFixed(4),
+      ).join(",");
+    expect(food(`plated-bread:cooked:${fillings.join("+")}`)).toBe(food(key(id)));
+  });
+});
 
 describe("all dishes together", () => {
   it("have no two foods of the same geometry", () => {

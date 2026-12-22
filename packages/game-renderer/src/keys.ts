@@ -104,6 +104,7 @@ export type ModelFamily =
   | "chef"
   | "ingredient"
   | "filled-bread"
+  | "plated-bread"
   | "cookware"
   | "container"
   | "item"
@@ -120,7 +121,7 @@ export type ParsedModelKey =
       readonly method: CookMethod | null;
     }
   | {
-      readonly family: "filled-bread";
+      readonly family: "filled-bread" | "plated-bread";
       readonly state: FilledBreadState;
       readonly fillings: readonly IngredientId[];
     }
@@ -152,7 +153,8 @@ export function parseModelKey(key: string): ParsedModelKey | null {
       }
       return null;
     }
-    case "filled-bread": {
+    case "filled-bread":
+    case "plated-bread": {
       if (parts.length !== 3 || !isOneOf(FILLED_BREAD_STATES, id)) return null;
       const fillings = FILLING_SETS.find((set) => set.join("+") === a);
       return fillings === undefined ? null : { family, state: id, fillings };
@@ -189,7 +191,8 @@ export function formatModelKey(parsed: ParsedModelKey): ModelKey {
         ? `ingredient:${parsed.ingredient}:${parsed.state}`
         : `ingredient:${parsed.ingredient}:${parsed.state}:${parsed.method}`;
     case "filled-bread":
-      return `filled-bread:${parsed.state}:${parsed.fillings.join("+")}`;
+    case "plated-bread":
+      return `${parsed.family}:${parsed.state}:${parsed.fillings.join("+")}`;
     case "cookware":
       return `cookware:${parsed.cookware}`;
     case "container":
@@ -222,8 +225,10 @@ function buildAllModelKeys(): readonly ModelKey[] {
   for (const id of INGREDIENT_IDS) {
     for (const look of INGREDIENT_LOOKS[id]) keys.push(`ingredient:${id}:${look}`);
   }
-  for (const state of FILLED_BREAD_STATES) {
-    for (const set of FILLING_SETS) keys.push(`filled-bread:${state}:${set.join("+")}`);
+  for (const family of ["filled-bread", "plated-bread"] as const) {
+    for (const state of FILLED_BREAD_STATES) {
+      for (const set of FILLING_SETS) keys.push(`${family}:${state}:${set.join("+")}`);
+    }
   }
   for (const id of COOKWARE_IDS) keys.push(`cookware:${id}`);
   for (const id of CONTAINER_IDS) keys.push(`container:${id}`);
@@ -237,8 +242,8 @@ function buildAllModelKeys(): readonly ModelKey[] {
 }
 
 /**
- * Every model key: the 93 of id-registry.md that are no dish, one per dish of DISH_TABLE (37), and two per set of
- * bread fillings (15), grilled and burnt.
+ * Every model key: the 93 of id-registry.md that are no dish, one per dish of DISH_TABLE (37), and four per set of
+ * bread fillings (15): grilled and burnt, without a plate and on one.
  */
 export const ALL_MODEL_KEYS: readonly ModelKey[] = buildAllModelKeys();
 
@@ -250,7 +255,23 @@ export function filledBreadKey(
   state: FilledBreadState,
   fillings: readonly string[],
 ): ModelKey | null {
-  const key = `filled-bread:${state}:${[...fillings].sort().join("+")}`;
+  return breadKey("filled-bread", state, fillings);
+}
+
+/** The same on a plate, for what is no finished dish of the kitchen: "plated-bread:<state>:<ids joined by +>". */
+export function platedBreadKey(
+  state: FilledBreadState,
+  fillings: readonly string[],
+): ModelKey | null {
+  return breadKey("plated-bread", state, fillings);
+}
+
+function breadKey(
+  family: "filled-bread" | "plated-bread",
+  state: FilledBreadState,
+  fillings: readonly string[],
+): ModelKey | null {
+  const key = `${family}:${state}:${[...fillings].sort().join("+")}`;
   return parseModelKey(key) === null ? null : key;
 }
 

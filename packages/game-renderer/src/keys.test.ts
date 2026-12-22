@@ -5,15 +5,16 @@ import {
   INGREDIENT_LOOKS,
   fallbackKeys,
   filledBreadKey,
+  platedBreadKey,
   formatModelKey,
   modelKeyForItem,
   parseModelKey,
 } from "./keys.js";
 
 describe("model keys", () => {
-  it("lists 160 unique keys that round-trip", () => {
-    expect(ALL_MODEL_KEYS).toHaveLength(160);
-    expect(new Set(ALL_MODEL_KEYS).size).toBe(160);
+  it("lists 190 unique keys that round-trip", () => {
+    expect(ALL_MODEL_KEYS).toHaveLength(190);
+    expect(new Set(ALL_MODEL_KEYS).size).toBe(190);
     for (const key of ALL_MODEL_KEYS) {
       const parsed = parseModelKey(key);
       expect(parsed, key).not.toBeNull();
@@ -40,6 +41,8 @@ describe("model keys", () => {
     "filled-bread:raw:pork",
     "filled-bread:cooked:pork+cucumber",
     "filled-bread:cooked:shrimp",
+    "plated-bread:raw:pork",
+    "plated-bread:cooked:carrot+egg",
   ])("rejects %s", (key) => {
     expect(parseModelKey(key)).toBeNull();
   });
@@ -95,6 +98,11 @@ describe("model keys", () => {
     expect(filledBreadKey("cooked", ["egg", "carrot"])).toBeNull();
     expect(filledBreadKey("cooked", [])).toBeNull();
     expect(ALL_MODEL_KEYS.filter((k) => k.startsWith("filled-bread:cooked:"))).toHaveLength(15);
+    expect(platedBreadKey("cooked", ["pork", "cucumber"])).toBe(
+      "plated-bread:cooked:cucumber+pork",
+    );
+    expect(platedBreadKey("burnt", ["egg", "carrot"])).toBeNull();
+    expect(ALL_MODEL_KEYS.filter((k) => k.startsWith("plated-bread:"))).toHaveLength(30);
   });
 
   it("has raw and burnt looks for all 18 ingredients", () => {

@@ -52,9 +52,9 @@ const UNKNOWN_BOX_SIZE = 0.24;
 const STANDALONE_INGREDIENT_SCALE = 1.35;
 const UNKNOWN_BOX_COLOUR = 0xb9b2a6;
 
-/** The model shows what is inside, so the contents themselves are hidden: a finished dish, bread with fillings. */
-const showsContents = (key: string): boolean =>
-  key.startsWith("dish:") || key.startsWith("filled-bread:");
+/** The model shows what is inside, so the contents themselves are hidden: a finished dish, bread with fillings (on a plate too). */
+const SHOWS_CONTENTS = ["dish:", "filled-bread:", "plated-bread:"];
+const showsContents = (key: string): boolean => SHOWS_CONTENTS.some((p) => key.startsWith(p));
 /** Small things that lie on their own are drawn larger than in a container: ingredients, bread with its fillings. */
 const isLoose = (key: string | null): boolean =>
   key !== null && (key.startsWith("ingredient:") || key.startsWith("filled-bread:"));

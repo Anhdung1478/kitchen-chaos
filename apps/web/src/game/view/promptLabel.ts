@@ -79,6 +79,15 @@ function itemOf(p: Prompt, view: EntityView, slot: number): ItemView | null {
   }
 }
 
+/** The item in its state; bread with fillings is one thing with a name of its own. */
+function nameOf(t: T, item: ItemView, view: EntityView): string {
+  if (holdsThings(item.def) || view.contentsOf(item.id).length === 0) {
+    return itemLabel(t, item.def, item.state, item.method);
+  }
+  const name = t("item.filledBread");
+  return item.state === "burnt" ? t("item.withState", { state: t("stateAdj.burnt"), name }) : name;
+}
+
 /** Keys and parameters of the prompt `p` for the chef in `slot`. Pure. */
 export function promptLabel(t: T, p: Prompt, view: EntityView, slot: number): PromptLabel {
   const spaceKey = p.prep === null ? null : PREP_KEYS[p.prep];
@@ -95,7 +104,7 @@ export function promptLabel(t: T, p: Prompt, view: EntityView, slot: number): Pr
   return {
     eKey,
     eParams: {
-      item: itemLabel(t, subject, same ? item.state : null, same ? item.method : null),
+      item: same ? nameOf(t, item, view) : itemLabel(t, subject),
     },
     spaceKey,
   };

@@ -90,7 +90,7 @@ describe("content consistency: model keys against content", () => {
 
   it("has no renderer key the content does not require, except the method looks of the egg and filled bread", () => {
     const extra = ALL_MODEL_KEYS.filter(
-      (k) => !required.includes(k) && parseModelKey(k)?.family !== "filled-bread",
+      (k) => !required.includes(k) && !/^(filled|plated)-bread:/.test(k),
     );
     expect(extra.sort()).toEqual(["ingredient:egg:cooked:boil", "ingredient:egg:cooked:fry"]);
     for (const key of extra) {
@@ -162,13 +162,15 @@ describe("content consistency: bread with fillings", () => {
     }
   }
 
-  it("has a model for every set the recipes reach, grilled and burnt, and no others", () => {
+  it("has a model for every set the recipes reach, grilled and burnt, alone and on a plate, and no others", () => {
     const keys = [...reachable].flatMap((set) => [
       `filled-bread:cooked:${set}`,
       `filled-bread:burnt:${set}`,
+      `plated-bread:cooked:${set}`,
+      `plated-bread:burnt:${set}`,
     ]);
     expect(sorted(keys)).toEqual(
-      sorted(ALL_MODEL_KEYS.filter((k) => parseModelKey(k)?.family === "filled-bread")),
+      sorted(ALL_MODEL_KEYS.filter((k) => /^(filled|plated)-bread:/.test(k))),
     );
     expect(keys.filter((k) => kit.registry.isBlockout(k))).toEqual([]);
   });
