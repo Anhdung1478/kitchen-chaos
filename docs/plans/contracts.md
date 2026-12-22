@@ -372,10 +372,23 @@ export interface GangplankDef {
 }
 export type EnvMechanicDef = GangplankDef;
 
+// ---- themes and chapters -------------------------------------------------
+/** A chapter's look. ThemeIdSchema. */
+export type ThemeId = "starter-kitchen" | "night-market" | "floating-restaurant";
+/** A level's look: a chapter theme, or the plain grey of the test-only kitchen. LevelThemeSchema. */
+export type LevelTheme = ThemeId | "test-kitchen";
+
+export interface ChapterDef {
+  id: ThemeId;                              // also the chapter's theme
+  nameKey: string;                          // "chapter.<id>"
+  stages: readonly LevelId[];               // in playing order
+}
+
 // ---- levels --------------------------------------------------------------
 export interface LevelDef {
   id: LevelId;
   nameKey: string;                          // "level.<id>"
+  theme: LevelTheme;                        // kitchen look, light, decoration, menu colours; never taken from the id
   /** ASCII rows, top to bottom. All rows have the same length. Symbols are listed in §2.2. */
   grid: string[];
   /** Crate legend: lowercase letter → ingredient. Every lowercase letter in grid or extraStations is a key here. */
@@ -488,12 +501,12 @@ export function equipmentModelKey(id: "extinguisher" | "dirty-stack"): string;  
 export function dishModelKey(id: RecipeId): string;                                 // "dish:banh-mi"
 export function stationModelKey(type: StationType): string;                         // "station:stove"
 export function tileModelKey(type: TileType): string;                               // "tile:water"
-export function envModelKey(id: LevelId): string;                                   // "env:night-market"
+export function envModelKey(theme: LevelTheme): string;                             // "env:night-market"
 /** Every key the content can ask for, without the optional method-specific keys. Used by the renderer's completeness test. */
 export function requiredModelKeys(): string[];
 ```
 
-`requiredModelKeys()` returns 128 keys as built: 6 chefs; for each of the 18 ingredients `raw`, `chopped` (if it has a chop transition), `cooked` (if it has a cook transition) and **`burnt` for every ingredient** (ruling: fire burns anything on a burning station, so every ingredient has a burnt look); 3 cookware; `container:<id>` and `container:<id>:dirty` for plate and bowl; `item:extinguisher`, `item:dirty-stack`; 37 dishes; 11 stations; 4 tiles; 4 envs including `env:test-kitchen`. The method-specific keys (`ingredient:<id>:cooked:<method>`, `ingredient:<id>:burnt:<method>`) are optional looks; a caller tries the keys in order and uses the first one the renderer registry has. The renderer's own key list (`ALL_MODEL_KEYS`, 130 keys, `track-renderer.md` Task 1) is these 128 plus the two optional looks it draws, `ingredient:egg:cooked:fry` and `ingredient:egg:cooked:boil`; its audit task (renderer Task 21) checks that it contains every `requiredModelKeys()` entry.
+`requiredModelKeys()` returns 128 keys as built: 6 chefs; for each of the 18 ingredients `raw`, `chopped` (if it has a chop transition), `cooked` (if it has a cook transition) and **`burnt` for every ingredient** (ruling: fire burns anything on a burning station, so every ingredient has a burnt look); 3 cookware; `container:<id>` and `container:<id>:dirty` for plate and bowl; `item:extinguisher`, `item:dirty-stack`; 37 dishes; 11 stations; 4 tiles; 4 envs (one per theme that a level uses, `env:test-kitchen` included). The method-specific keys (`ingredient:<id>:cooked:<method>`, `ingredient:<id>:burnt:<method>`) are optional looks; a caller tries the keys in order and uses the first one the renderer registry has. The renderer's own key list (`ALL_MODEL_KEYS`, 130 keys, `track-renderer.md` Task 1) is these 128 plus the two optional looks it draws, `ingredient:egg:cooked:fry` and `ingredient:egg:cooked:boil`; its audit task (renderer Task 21) checks that it contains every `requiredModelKeys()` entry.
 
 ### 2.5 Public API
 
@@ -503,6 +516,9 @@ export * from "./schema";
 export { MAP_SYMBOLS, STATION_TYPES } from "./stations";
 export { TUNING } from "./tuning";
 export { CHEFS, SLOT_COLORS } from "./chefs";
+export { CHAPTERS } from "./chapters";                     // readonly ChapterDef[], in playing order
+export { listStages, stageNumber, openStages, furthestOpenStage, isStageOpen, stageAfter,
+  type BestStars } from "./campaign";
 export { getLevel, hasLevel, listLevels, getRecipe, listRecipes, getIngredient, listIngredients,
   getCookware, getContainer, getChef, isChefId, itemKindOf, findTransition } from "./accessors";
 export * from "./modelKeys";
@@ -512,7 +528,7 @@ import type { LevelDef, RecipeDef, IngredientDef, CookwareDef, ContainerDef, Che
 // Signatures of the names re-exported above:
 export function getLevel(id: string): LevelDef;            // throws Error("unknown level: <id>"); also returns test-kitchen
 export function hasLevel(id: string): boolean;
-/** Levels for the map picker, in display order. test-kitchen only with { includeTest: true } (O-6). */
+/** Levels for the map picker, in campaign order, test levels last. test-kitchen only with { includeTest: true } (O-6). */
 export function listLevels(opts?: { includeTest?: boolean }): LevelDef[];
 export function getRecipe(id: string): RecipeDef;          // throws on an unknown id
 export function listRecipes(): RecipeDef[];
@@ -528,6 +544,21 @@ export const SLOT_COLORS: readonly SlotColorDef[];         // index = slot
 export function itemKindOf(def: string): ItemKind;
 /** The transition for (current state, via), if any. */
 export function findTransition(ing: IngredientDef, from: ItemState, via: ProcessVia): Transition | undefined;
+
+// The campaign (campaign.ts): pure functions, shared by server and web. A stage is won with 1 star.
+/** A player's best stars per level id. A level that is not in it has none; other ids are ignored. */
+export type BestStars = Readonly<Record<LevelId, number>>;
+export function listStages(chapters?: readonly ChapterDef[]): LevelId[];
+/** "2-3" (chapter, place; both from 1); null for a level outside the campaign. */
+export function stageNumber(levelId: LevelId, chapters?: readonly ChapterDef[]): string | null;
+/** From 1-1 up to and including the first stage not won; every stage with `allOpen`. */
+export function openStages(bestStars: BestStars, allOpen: boolean, chapters?: readonly ChapterDef[]): LevelId[];
+/** The last entry of openStages (with `allOpen`: the last stage of the campaign). */
+export function furthestOpenStage(bestStars: BestStars, allOpen: boolean, chapters?: readonly ChapterDef[]): LevelId;
+/** Open for this player. A test level is never locked; an unknown id is never open. */
+export function isStageOpen(levelId: LevelId, bestStars: BestStars, allOpen: boolean): boolean;
+/** Null after the last stage and for a level outside the campaign. */
+export function stageAfter(levelId: LevelId, chapters?: readonly ChapterDef[]): LevelId | null;
 ```
 
 Also exported through `export * from "./schema"` (as built): the zod schemas `ItemStateSchema`, `CookMethodSchema`, `ProcessViaSchema`, `CookwareIdSchema`, `ContainerKindSchema`, `StationTypeSchema`, `TileTypeSchema`, `TransitionSchema`, `IngredientDefSchema`, `CookwareDefSchema`, `ContainerDefSchema`, `StationTypeDefSchema`, `MapSymbolDefSchema`, `RecipeComponentSchema`, `RecipeFamilySchema`, `RecipeDefSchema`, `ChefDefSchema`, `SlotColorDefSchema`, `GangplankDefSchema`, `EnvMechanicDefSchema`, `TileOverrideSchema`, `DifficultyProfileSchema`, `LevelDefSchema`, `TuningSchema`; the helpers `parseEntry(schema, value, label)` and `parseList(schema, values, kind)`, which throw an `Error` naming the bad entry; and the compile-time check type `SchemaTypeChecks`. Content's `TileOverrideSchema` and `DifficultyProfileSchema` are stricter than the shared ones of the same name (strict objects, first star threshold > 0) and are for content data only; a module that needs both packages imports these names from one package explicitly, never `import *` from both. `selectProfile` lives in game-core (§3.5), not in content. Every accessor that "throws on an unknown id" throws `Error("unknown <what>: <id>")`.
@@ -543,6 +574,7 @@ Also exported through `export * from "./schema"` (as built): the zod schemas `It
 - Every level ships its final menu from the start (ruling): the menus of Milestone 10 are those of game-design §9. A milestone that needs fewer dishes restricts them in its own tests, not in content.
 - After overrides, at every player count, the level has: a `plate-stack` if any menu recipe uses a plate, and a `bowl-stack` if any uses a bowl; and at least one `sink`, `dirty-return`, `serving-window` and `trash`.
 - **Completability:** for each menu recipe and component, the level has a crate of that ingredient and a sequence of transitions from `raw` to the required state. Each step must have its station: a `board` for chop; for a cook method, a `grill` (grill) or a stove that starts with cookware of that method (`U`/`F`/`M`). Also, the set of `cooked` components that use the same cookware type fits that cookware's capacity × the number of such stoves.
+- **Chapters:** every level that is not `testOnly` is listed in exactly one chapter, once, and no test level is listed. A stage's `theme` is its chapter's id. Chapter ids are unique.
 - A recipe has 2 to 4 components. No two recipes have the same container and component multiset, and all recipes of a family share its container.
 - Every `RecipeComponent.ingredient` exists. Every cooked component has a `method` for which the ingredient has a transition.
 

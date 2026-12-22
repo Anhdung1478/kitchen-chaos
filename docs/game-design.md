@@ -256,7 +256,26 @@ A level is data: an ASCII grid (legend in §4, with crate letters mapped per lev
 
 **Spawns** follow player order, not room slot: the players, sorted by slot, take spawns `1`, `2`, `3`, `4` in that order. So with two players in slots 0 and 2 they still start on spawns 1 and 2.
 
-### Level 1 — The Starter Kitchen (14 × 10, 4 min)
+### Campaign: chapters and stages
+The game is played stage by stage ([Milestone 11](plans/milestone-11.md); no story). Three chapters, each with its own look, played in order:
+
+| Chapter | Theme | Stages (planned) | Dishes |
+|---|---|---|---|
+| 1. Starter Kitchen (Bếp Tập Sự) | starter kitchen | 3 | 2 to 3 ingredients |
+| 2. Night Market (Chợ Đêm) | night market | 5 | 4 ingredients from stage 2-4 |
+| 3. Floating Restaurant (Nhà Hàng Nổi) | floating restaurant | 7 | 2 to 3, up to 4 |
+
+A stage has a number, "2-3" being the third stage of chapter 2.
+
+- **A stage is won with at least 1 star.** Two and three stars are for pride and for replaying.
+- **Open stages run from 1-1 to the first stage the player has not won yet.** Stage 2-1 opens after 1-3. Won stages inside that range can be played again. Stars earned on a later stage (with a friend who had it open) are kept, and that stage counts as won once everything before it is.
+- **Stars:** the first star is low on purpose, so that every stage can be won alone. Two and three stars are the challenge for teams of 2 to 4; alone they are not promised in every stage.
+- **Progress belongs to the account** and is the same for solo and group play. In a room the host's progress decides which stages can be chosen; everyone who plays gets the match in their history and the stars in their progress.
+- The test kitchen belongs to no chapter and is never locked.
+
+As built so far: the chapters and the rules above exist as data and functions, and each chapter holds one stage, the three kitchens below. The server does not lock stages yet, and the other twelve stages are still to be made.
+
+### Chapter 1, last stage — Full Kitchen (14 × 10, 4 min)
 A roomy kitchen that teaches the basics. Menu (two or three ingredients): **Pork bánh mì**, **Egg bánh mì**, **Pork & cucumber bánh mì**, **Egg rice**, **Carrot fried rice**, **Pork & cucumber rice**.
 Crates: `b` bread, `k` pork, `u` cucumber, `c` carrot, `r` rice, `e` egg.
 ```
@@ -273,7 +292,7 @@ Crates: `b` bread, `k` pork, `u` cucumber, `c` carrot, `r` rice, `e` egg.
 ```
 A walking loop around a central counter island. Prep is on the left, cooking on the right, and the serving window is at the top. The level ships with all six dishes from the start.
 
-### Level 2 — Night Market (16 × 11, 4.5 min)
+### Chapter 2, last stage — Market Night (16 × 11, 4.5 min)
 Street-food stalls with one-tile aisles. Players get in each other's way, share stations and fight for counter space. Menu (three or four ingredients): **Beef phở**, **Special beef phở**, **Pork & lettuce bánh mì**, **Special bánh mì**, **Shrimp & lettuce rolls**, **Fresh spring rolls**.
 Crates: `b` bread, `k` pork, `u` cucumber, `c` carrot, `f` beef, `h` herbs, `n` soup bones, `v` rice noodles, `p` rice paper, `s` shrimp, `l` lettuce.
 ```
@@ -291,7 +310,7 @@ Crates: `b` bread, `k` pork, `u` cucumber, `c` carrot, `f` beef, `h` herbs, `n` 
 ```
 Three stall rows split by narrow aisles, with two crossing gaps in the middle. Stoves and grills sit on one shared stall row. Steam rises from the stall pot behind the back wall (not at Low quality).
 
-### Level 3 — Floating Restaurant (17 × 10, 5 min)
+### Chapter 3, last stage — Final Night (17 × 10, 5 min)
 Two decks on the water. The **left deck** has the crates and chopping boards. The **right deck** has the stoves, dishes and serving window. Food crosses by pass-through counters, by throwing across the water, or over the gangplank. Menu (three or four ingredients): **Chicken ramen**, **Special ramen**, **Chicken curry**, **Chicken & potato curry**, **Shrimp & lettuce rolls**, **Fresh spring rolls**.
 Crates: `n` soup bones, `g` wheat noodles, `e` egg, `h` chicken, `r` rice, `t` potato, `y` curry block, `p` rice paper, `s` shrimp, `l` lettuce, `v` rice noodles.
 ```
@@ -377,6 +396,6 @@ The visual style is game-like: chunky rounded panels, food colours, bouncy butto
 ## 14. Out of scope (this release)
 **Platform: PC (desktop and laptop) browsers only.** The owner decided (2026-12-17) that everyone will play on a PC, so no phone, tablet or touch support is planned or tested (no touch controls, no layouts for narrow portrait screens). Small desktop windows, down to 640×360, remain supported as a PC case. Macs and the Safari browser are not supported and not tested for now (nobody in the owner's group plays on a Mac); the game is built and tested in Chromium only (the real-browser passes and the end-to-end suite run in Chromium), and Firefox and Edge were not tested. Support is deferred: it is to be added later, if it is needed (when someone in the group plays on a Mac).
 
-Public matchmaking, voice chat, friends, global leaderboards, ranked play, monetisation, AI chefs, story campaign, map editor, inventories. Chapters with stages that open one after another are approved for [Milestone 11](plans/milestone-11.md) and not built yet.
+Public matchmaking, voice chat, friends, global leaderboards, ranked play, monetisation, AI chefs, a story (the chapters of §9 have none), map editor, inventories.
 
 Also not in this release: email verification. An account's email is stored and must be unique but is not checked; the only mail the game sends is the password-reset code, and only on a server with a mail account set up.

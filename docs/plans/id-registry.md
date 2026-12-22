@@ -71,6 +71,12 @@ Recipe ids and their display names (`recipe.<id>`), per language (ruling; no sub
 ## Levels
 `starter-kitchen`, `night-market`, `floating-restaurant`, and `test-kitchen` (test mode only)
 
+Stage ids of [Milestone 11](milestone-11.md) that are approved and have no level yet: `first-grill`, `frying-corner` (chapter 1); `pho-stall`, `steam-corner`, `narrow-alley`, `busy-stalls` (chapter 2); `twin-decks`, `moving-plank`, `boiling-deck`, `slow-simmer`, `wide-water`, `dinner-rush` (chapter 3).
+
+## Themes and chapters
+- Themes (a level's look): `starter-kitchen`, `night-market`, `floating-restaurant`, and `test-kitchen` (the test-only kitchen's).
+- Chapters, in order: `starter-kitchen`, `night-market`, `floating-restaurant`. A chapter's id is its theme. `test-kitchen` belongs to no chapter.
+
 ## Chefs and slots
 - Chef presets: `tomato`, `basil`, `blueberry`, `mango`, `taro`, `peach`
 - Slot colours, slot 0–3: `coral`, `sky`, `lime`, `sun`
@@ -90,10 +96,10 @@ Recipe ids and their display names (`recipe.<id>`), per language (ruling; no sub
 | `dish:<recipeId>` | The finished dish, shown when a container's contents exactly match a recipe. Otherwise the contents are shown as individual ingredient models arranged on the container. |
 | `station:<stationType>` | A station. |
 | `tile:<tileType>` | A floor, wall, water or gangplank tile. |
-| `env:<levelId>` | The decorative surroundings of a level. |
+| `env:<theme>` | The decorative surroundings of a kitchen with that theme. |
 
 ## i18n keys
-`ingredient.<id>`, `ingredient.<id>.cooked` (only `soup-bones` = Broth and `curry-block` = Curry sauce), `recipe.<id>`, `level.<id>`, `chef.<id>`, `station.<type>`, `cookware.<id>`, `container.<id>`, `item.extinguisher`, `item.dirty-stack`, `method.<method>`, `state.<state>`, `prompt.<InteractRule kind>` and `prompt.chop` / `prompt.wash` / `prompt.spray`, `reject.<RejectReason>`, `bindings.<KeyAction>`, `fieldError.<FieldErrorCode>` (plus `fieldError.username_taken`, `fieldError.email_taken`), `error.<code>` (every REST code in `API_ERROR_CODES` and socket code in `SOCKET_ERROR_CODES`, `contracts.md` §1.3–§1.4). The `nameKey` fields in content data use exactly these keys.
+`ingredient.<id>`, `ingredient.<id>.cooked` (only `soup-bones` = Broth and `curry-block` = Curry sauce), `recipe.<id>`, `level.<id>`, `chapter.<id>`, `chef.<id>`, `station.<type>`, `cookware.<id>`, `container.<id>`, `item.extinguisher`, `item.dirty-stack`, `method.<method>`, `state.<state>`, `prompt.<InteractRule kind>` and `prompt.chop` / `prompt.wash` / `prompt.spray`, `reject.<RejectReason>`, `bindings.<KeyAction>`, `fieldError.<FieldErrorCode>` (plus `fieldError.username_taken`, `fieldError.email_taken`), `error.<code>` (every REST code in `API_ERROR_CODES` and socket code in `SOCKET_ERROR_CODES`, `contracts.md` §1.3–§1.4). The `nameKey` fields in content data use exactly these keys.
 
 ## Protocol ids
 - Key actions (`KEY_ACTIONS` in `@kc/shared`): `moveUp`, `moveDown`, `moveLeft`, `moveRight`, `interact`, `prepare`, `dash`, `throw`, `settings`.
