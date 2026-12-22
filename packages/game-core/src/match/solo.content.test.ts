@@ -168,7 +168,7 @@ describe("one chef keeps up for a whole match, one dish at a time", () => {
   );
 
   it.each(MATCHES)(
-    "$id, seed $seed: no order expires and two stars are earned",
+    "$id, seed $seed: no order expires and the stage is won (1 star)",
     ({ level, seed }) => {
       const state = soloMatch(level, seed);
       const solo = drive(state, true);
@@ -179,8 +179,9 @@ describe("one chef keeps up for a whole match, one dish at a time", () => {
       expect(result.playerCount).toBe(1);
       expect(result.players).toHaveLength(1);
       expect(result.ordersFailed).toBe(0);
-      expect(result.score).toBeGreaterThanOrEqual(level.profiles["1"].starThresholds[1]);
-      expect(result.stars).toBeGreaterThanOrEqual(2);
+      // 2 and 3 stars are for teams and are not promised to one chef (milestone 11).
+      expect(result.score).toBeGreaterThanOrEqual(level.profiles["1"].starThresholds[0]);
+      expect(result.stars).toBeGreaterThanOrEqual(1);
     },
   );
 });

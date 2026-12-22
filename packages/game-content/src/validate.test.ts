@@ -101,7 +101,7 @@ describe("validateContent", () => {
     const first = ALL_LEVELS[0];
     if (!first) throw new Error("no levels");
     expect(() => validateContent({ ...real, levels: [...ALL_LEVELS, first] })).toThrow(
-      'duplicate level id "starter-kitchen"',
+      `duplicate level id "${first.id}"`,
     );
     const r = RECIPES[0] as RecipeDef;
     expect(() => validateContent({ ...real, recipes: [...RECIPES, r] })).toThrow(

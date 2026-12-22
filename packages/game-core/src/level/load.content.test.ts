@@ -14,8 +14,10 @@ function brief(stations: { id: number; x: number; y: number; type: string }[]): 
 }
 
 describe("loadLevel on the real levels", () => {
-  it("covers the four real levels", () => {
+  it("covers every level", () => {
     expect(levels.map((l) => l.id)).toEqual([
+      "first-grill",
+      "frying-corner",
       "starter-kitchen",
       "night-market",
       "floating-restaurant",

@@ -699,7 +699,7 @@ describe("completability", () => {
     expect(copy.grid[1]?.charAt(9)).toBe("r");
     setTile(copy, 9, 1, "C");
     const problems = checkCompletable(copy, 2);
-    const rice = ["rice-egg", "fried-rice-carrot", "rice-pork-cucumber"];
+    const rice = ["rice-egg", "rice-pork", "fried-rice-carrot"];
     expect(problems).toHaveLength(rice.length);
     rice.forEach((id, i) => {
       expect(problems[i]).toContain(id);

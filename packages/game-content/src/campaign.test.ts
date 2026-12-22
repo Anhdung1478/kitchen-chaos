@@ -20,9 +20,13 @@ const open = (stars: Record<string, number>, allOpen = false) =>
   openStages(stars, allOpen, chapters);
 
 describe("CHAPTERS", () => {
-  it("lists the three chapters in order, each with the kitchen that exists", () => {
+  it("lists the three chapters in order, each with the stages that exist", () => {
     expect(CHAPTERS.map((c) => [c.id, c.nameKey, c.stages])).toEqual([
-      ["starter-kitchen", "chapter.starter-kitchen", ["starter-kitchen"]],
+      [
+        "starter-kitchen",
+        "chapter.starter-kitchen",
+        ["first-grill", "frying-corner", "starter-kitchen"],
+      ],
       ["night-market", "chapter.night-market", ["night-market"]],
       ["floating-restaurant", "chapter.floating-restaurant", ["floating-restaurant"]],
     ]);
@@ -46,7 +50,13 @@ describe("CHAPTERS", () => {
 describe("listStages", () => {
   it("joins the chapters' stages in order", () => {
     expect(listStages(chapters)).toEqual(["a", "b", "c", "d", "e"]);
-    expect(listStages()).toEqual(["starter-kitchen", "night-market", "floating-restaurant"]);
+    expect(listStages()).toEqual([
+      "first-grill",
+      "frying-corner",
+      "starter-kitchen",
+      "night-market",
+      "floating-restaurant",
+    ]);
   });
 });
 
@@ -89,7 +99,11 @@ describe("openStages", () => {
 
   it("ignores unknown levels and the test kitchen in the stars", () => {
     expect(open({ "test-kitchen": 3, nowhere: 3 })).toEqual(["a"]);
-    expect(openStages({ "test-kitchen": 3 }, false)).toEqual(["starter-kitchen"]);
+    expect(openStages({ "test-kitchen": 3 }, false)).toEqual(["first-grill"]);
+  });
+
+  it.each([0.5, -1, NaN])("does not take %s stars for a win", (stars) => {
+    expect(open({ a: stars })).toEqual(["a"]);
   });
 
   it("opens everything with the all-open flag", () => {
@@ -103,15 +117,17 @@ describe("furthestOpenStage", () => {
     expect(furthestOpenStage({ a: 1, c: 1 }, false, chapters)).toBe("b");
     expect(furthestOpenStage({ a: 1, b: 1, c: 1, d: 1, e: 1 }, false, chapters)).toBe("e");
     expect(furthestOpenStage({}, true, chapters)).toBe("e");
-    expect(furthestOpenStage({}, false)).toBe("starter-kitchen");
+    expect(furthestOpenStage({}, false)).toBe("first-grill");
   });
 });
 
 describe("isStageOpen", () => {
   it("is true for the open stages and false for the closed ones", () => {
-    expect(isStageOpen("starter-kitchen", {}, false)).toBe(true);
-    expect(isStageOpen("night-market", {}, false)).toBe(false);
-    expect(isStageOpen("night-market", { "starter-kitchen": 1 }, false)).toBe(true);
+    const chapter1 = { "first-grill": 1, "frying-corner": 2, "starter-kitchen": 1 };
+    expect(isStageOpen("first-grill", {}, false)).toBe(true);
+    expect(isStageOpen("frying-corner", {}, false)).toBe(false);
+    expect(isStageOpen("night-market", { "starter-kitchen": 1 }, false)).toBe(false);
+    expect(isStageOpen("night-market", chapter1, false)).toBe(true);
     expect(isStageOpen("floating-restaurant", {}, true)).toBe(true);
   });
 

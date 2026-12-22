@@ -625,13 +625,17 @@ export const en = {
     "floating-restaurant": "Floating Restaurant",
   },
   level: {
+    "first-grill": "First Grill",
+    "frying-corner": "Frying Corner",
     "starter-kitchen": "Full Kitchen",
     "night-market": "Market Night",
     "floating-restaurant": "Final Night",
     "test-kitchen": "Test Kitchen",
   },
   levelBlurb: {
-    "starter-kitchen": "A roomy kitchen to learn the basics.",
+    "first-grill": "A small kitchen: chop, grill and serve.",
+    "frying-corner": "The frying pan joins the grill. Watch the eggs!",
+    "starter-kitchen": "Grill, pan and pot at once: bánh mì and rice.",
     "night-market": "Tight stalls, narrow aisles, lots of bumping.",
     "floating-restaurant": "Two decks on the water. Throw, pass or run the gangplank!",
     "test-kitchen": "A tiny kitchen for automated tests.",

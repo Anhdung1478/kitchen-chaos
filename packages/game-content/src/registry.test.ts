@@ -74,7 +74,14 @@ const RECIPE_IDS = [
   "curry-rice",
   "curry-veggie",
 ];
-const LEVEL_IDS = ["starter-kitchen", "night-market", "floating-restaurant", "test-kitchen"];
+const LEVEL_IDS = [
+  "first-grill",
+  "frying-corner",
+  "starter-kitchen",
+  "night-market",
+  "floating-restaurant",
+  "test-kitchen",
+];
 const CHEF_IDS = ["tomato", "basil", "blueberry", "mango", "taro", "peach"];
 const SLOT_COLOR_IDS = ["coral", "sky", "lime", "sun"];
 const COOKWARE_IDS: CookwareId[] = ["pot", "pan", "steamer"];

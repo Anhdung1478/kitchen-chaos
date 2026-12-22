@@ -214,7 +214,7 @@ function cookServeWash(run: Run, recipeId: string): void {
 describe("every dish on a menu, by inputs on the first real level whose menu has it (2 players, seed 1)", () => {
   it("the recipes' first levels cover every real level", () => {
     const levels = new Set(ON_MENU.map((id) => firstLevelWith(id).id));
-    expect([...levels]).toEqual(LEVELS.map((l) => l.id));
+    expect([...levels].sort()).toEqual(LEVELS.map((l) => l.id).sort());
   });
 
   it.each(ON_MENU)("%s", (recipeId) => {
@@ -371,10 +371,12 @@ describe("the real levels unchanged (real menu and weights), one cook, the other
 describe("the real levels unchanged, with 3 and 4 chefs present (the others idle and step aside)", () => {
   // Floating Restaurant: one idle chef stands on the west landing of the gangplank, the cook's only
   // way between the decks. No spawn tile is the only access of a station any more (spawnAccess.test.ts
-  // in game-content), so on the other two levels one idle chef walks to the one tile the plate stack
+  // in game-content), so on the other levels one idle chef walks to the one tile the plate stack
   // (and the trash or the dirty return) is used from: a pocket tile the cook has to wait for.
   const POSTS: Record<string, Partial<Record<Slot, TilePos>>> = {
     "floating-restaurant": { 2: { x: 7, y: 5 } },
+    "first-grill": { 2: { x: 9, y: 2 } },
+    "frying-corner": { 2: { x: 8, y: 2 } },
     "starter-kitchen": { 2: { x: 2, y: 7 } },
     // Slot 1, not 2: an idler of slot 2 on (2,8) waits on the cook in the one-tile column-2 corridor (the
     // helper steps aside to the nearest tile with floor on all four sides, which is far from here).

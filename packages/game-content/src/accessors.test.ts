@@ -16,15 +16,20 @@ import {
 } from "./accessors";
 
 describe("levels", () => {
-  const real = ["starter-kitchen", "night-market", "floating-restaurant"];
+  const real = [
+    "first-grill",
+    "frying-corner",
+    "starter-kitchen",
+    "night-market",
+    "floating-restaurant",
+  ];
   it("lists the real levels by default and with includeTest false", () => {
     expect(listLevels().map((l) => l.id)).toEqual(real);
     expect(listLevels({ includeTest: false }).map((l) => l.id)).toEqual(real);
   });
   it("appends test-kitchen with includeTest", () => {
     const ids = listLevels({ includeTest: true }).map((l) => l.id);
-    expect(ids).toHaveLength(4);
-    expect(ids[3]).toBe("test-kitchen");
+    expect(ids).toEqual([...real, "test-kitchen"]);
   });
   it("sees test-kitchen through getLevel/hasLevel; only it is testOnly", () => {
     expect(hasLevel("test-kitchen")).toBe(true);
@@ -35,7 +40,7 @@ describe("levels", () => {
     const a = listLevels();
     expect(listLevels()).not.toBe(a);
     a.push(getLevel("test-kitchen"));
-    expect(listLevels()).toHaveLength(3);
+    expect(listLevels()).toHaveLength(real.length);
   });
   it("throws on unknown ids, including prototype keys", () => {
     expect(() => getLevel("nope")).toThrow("unknown level: nope");

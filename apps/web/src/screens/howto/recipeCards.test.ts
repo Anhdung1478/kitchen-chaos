@@ -32,7 +32,7 @@ describe("recipeCards", () => {
   it("lists the kitchens whose menu has the dish, without the test kitchen", () => {
     const cards = recipeCards();
     expect(cards.find((c) => c.recipeId === "banh-mi")?.levels).toEqual(["night-market"]);
-    expect(cards.find((c) => c.recipeId === "banh-mi-pork")?.levels).toEqual(["starter-kitchen"]);
+    expect(cards.find((c) => c.recipeId === "rice-pork")?.levels).toEqual(["starter-kitchen"]);
     for (const card of cards) {
       expect(card.levels).not.toContain("test-kitchen");
       expect(card.levels).toEqual(

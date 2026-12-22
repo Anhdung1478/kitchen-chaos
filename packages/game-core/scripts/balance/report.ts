@@ -1,4 +1,4 @@
-import { MODEL } from "./model";
+import { MODEL, ONE_STAR_OF_AVERAGE } from "./model";
 import type { LevelEstimate } from "./model";
 
 const ASSUMPTIONS = [
@@ -11,8 +11,8 @@ const ASSUMPTIONS = [
   'Orders (contracts 5.6): one order spawns at the start and one every orderInterval, so ceil(duration / orderInterval) arrive whatever the team does. A team that serves all of them early finds the queue empty and an order spawns at once, but one at a time: each extra order then takes the single-order latency (cook wait + labour / (players x efficiency)). That is what the bottleneck "order supply" means.',
   "Orders still open when the match ends cost nothing. A scheduled order that is not served expires when its deadline (weighted deadlineSeconds x deadlineMultiplier) falls inside the match; only those are charged the expiry penalty.",
   "Score = orders × (expected base score + tip × combo) − expired × expiry penalty. Average teams earn the mid tip, near-perfect (fast) teams the high tip.",
-  "Suggested stars: 1 star = oneStarOfAverage × average score, 2 stars = average score, 3 stars = the average score plus threeStarShareOfGap of the way to the near-perfect score (the near-perfect score is the ceiling of perfect play, not a target), each rounded to a multiple of 5 and forced strictly ascending, the first at least 5.",
-  "The Starter Kitchen is eased: its 1 star is easedOneStarOfAverage of the average score, and its 2 and 3 stars are multiplied by the same factor, easedOneStarOfAverage / oneStarOfAverage.",
+  "Suggested stars: 1 star = the chapter's share of the average score (below), but at least oneStarMinDishes average dishes served late (base + low tip); 2 stars = the average score; 3 stars = the average score plus threeStarShareOfGap of the way to the near-perfect score (the near-perfect score is the ceiling of perfect play, not a target). Each is rounded to a multiple of 5 and they are forced strictly ascending.",
+  "Difficulty: work is the expected labour of one order; load is the share of the team's whole time that the scheduled orders ask for; the deadline is the mean of the menu's, times the multiplier. One chef's order time is (labour + cookShare × cook wait) / averageEfficiency. Own order is the share of the match with at least as many open orders as chefs, when every chef makes one order alone in that time, oldest first.",
   "A dish is priced from its work in the kitchen that has every crate and station: labour (chop, walk, every press) plus cookShare of the longest cook. Points go by the number of ingredients and then by the work, the deadline is deadlinePerWork seconds for each second of work, and difficulty is 1 below 32 s of work, 2 below 40 s, 3 above.",
   "Calibration: the scripted two-chef fried rice of the simulation tests takes 1,000 to 1,400 ticks, which at 60 ticks per second is 17 to 23 s of wall time or 33 to 47 chef-seconds; the model gives about 40 chef-seconds of labour for a fried rice, so the per-dish cost matches (the cook wait overlaps the other chef's work). A level that is not testOnly must be able to cook its whole menu, otherwise the script fails; for test levels the skipped recipes are listed. Per-order deadlines beyond the expiry estimate, fire, burning, dropped items, collisions between chefs and hand-offs are not modelled.",
 ];
@@ -54,6 +54,36 @@ function dishTable(dishes: readonly DishRow[]): string[] {
   ];
 }
 
+function difficultyTable(estimates: readonly LevelEstimate[]): string[] {
+  const header = [
+    "Level",
+    "Players",
+    "Work per order (s)",
+    "Load",
+    "Deadline",
+    "One chef's order time",
+    "Own order",
+  ];
+  return [
+    "",
+    "## Difficulty",
+    "",
+    row(header),
+    row(header.map(() => "---")),
+    ...estimates.map((e) =>
+      row([
+        e.levelId,
+        e.players,
+        e.labourSeconds.toFixed(1),
+        `${Math.round(100 * e.load)}%`,
+        `${Math.round(e.deadlineSeconds)} s`,
+        `${Math.round(e.soloOrderSeconds)} s`,
+        `${Math.round(100 * e.ownOrder)}%`,
+      ]),
+    ),
+  ];
+}
+
 export function renderReport(
   estimates: readonly LevelEstimate[],
   dishes: readonly DishRow[] = [],
@@ -62,6 +92,10 @@ export function renderReport(
   for (const a of ASSUMPTIONS) lines.push(`- ${a}`);
   lines.push("", "Model constants:", "");
   for (const [key, value] of Object.entries(MODEL)) lines.push(`- \`${key}\`: ${value}`);
+  lines.push("", "The first star as a share of the average score, per theme:", "");
+  for (const [theme, share] of Object.entries(ONE_STAR_OF_AVERAGE)) {
+    lines.push(`- \`${theme}\`: ${share}`);
+  }
   lines.push("", "## Estimates", "");
   lines.push(
     row([
@@ -97,6 +131,7 @@ export function renderReport(
     lines.push("", "Skipped recipes (no crate for an ingredient, test levels only):", "");
     for (const e of skipped) lines.push(`- ${e.levelId}: ${e.skippedRecipes.join(", ")}`);
   }
+  lines.push(...difficultyTable(estimates));
   if (dishes.length > 0) lines.push(...dishTable(dishes));
   lines.push("");
   return lines.join("\n");

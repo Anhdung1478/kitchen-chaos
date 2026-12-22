@@ -627,13 +627,17 @@ export const vi: Messages = {
     "floating-restaurant": "Nhà Hàng Nổi",
   },
   level: {
+    "first-grill": "Mẻ Nướng Đầu Tiên",
+    "frying-corner": "Góc Chiên",
     "starter-kitchen": "Bếp Đủ Món",
     "night-market": "Đêm Hội Chợ",
     "floating-restaurant": "Đêm Chung Kết",
     "test-kitchen": "Bếp Thử",
   },
   levelBlurb: {
-    "starter-kitchen": "Căn bếp rộng rãi để làm quen.",
+    "first-grill": "Căn bếp nhỏ: thái, nướng rồi phục vụ.",
+    "frying-corner": "Có thêm chảo chiên bên vỉ nướng. Canh trứng nhé!",
+    "starter-kitchen": "Vỉ nướng, chảo và nồi cùng lúc: bánh mì và cơm.",
     "night-market": "Sạp nhỏ, lối đi hẹp, va nhau liên tục.",
     "floating-restaurant": "Hai boong trên mặt nước. Ném, chuyền hay chạy qua cầu ván!",
     "test-kitchen": "Căn bếp tí hon để chạy thử tự động.",

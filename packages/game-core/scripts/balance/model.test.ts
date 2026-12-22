@@ -3,7 +3,15 @@ import { content } from "../../src/content";
 import { loadLevel } from "../../src/level";
 import { LEVEL_KITCHEN, LEVEL_WATER } from "../../src/testing/fixtures";
 import { useFixtureContent } from "../../src/testing/content";
-import { MODEL, estimateLevel, estimateRecipe, stationDistance, stationLeg } from "./model";
+import {
+  MODEL,
+  estimateLevel,
+  estimateRecipe,
+  ownOrderShare,
+  stationDistance,
+  stationLeg,
+  suggestStars,
+} from "./model";
 import type { LevelEstimate } from "./model";
 import { renderReport } from "./report";
 
@@ -52,6 +60,34 @@ describe("estimateRecipe", () => {
   });
 });
 
+describe("suggestStars", () => {
+  it("takes the first star from the chapter's share and leaves the others alone", () => {
+    expect(suggestStars("starter-kitchen", 400, 1000, 15)).toEqual([100, 400, 700]);
+    expect(suggestStars("night-market", 400, 1000, 15)).toEqual([130, 400, 700]);
+    expect(suggestStars("floating-restaurant", 400, 1000, 15)).toEqual([160, 400, 700]);
+  });
+  it("never asks for less than two dishes for the first star", () => {
+    // 2 x (15 + 4) = 38 -> 40, above 0.25 x 100.
+    expect(suggestStars("starter-kitchen", 100, 300, 15)).toEqual([40, 100, 200]);
+    expect(suggestStars("starter-kitchen", 0, 0, 15)).toEqual([40, 45, 50]);
+  });
+});
+
+describe("ownOrderShare", () => {
+  const profile = { orderInterval: 10, maxActiveOrders: 5 };
+  it("is 1 for one chef: an empty queue gets an order at once", () => {
+    expect(ownOrderShare(200, { orderInterval: 500, maxActiveOrders: 1 }, 1, 30)).toBe(1);
+  });
+  it("counts the time until every chef has an order, when orders come fast enough", () => {
+    // Orders at 0, 3, 13 and 23 s: all four chefs have one from 23 s on.
+    expect(ownOrderShare(230, profile, 4, 40)).toBeCloseTo(0.9, 2);
+  });
+  it("falls when orders come slowly, or too few may be open", () => {
+    expect(ownOrderShare(230, { ...profile, orderInterval: 30 }, 4, 40)).toBe(0);
+    expect(ownOrderShare(230, { ...profile, maxActiveOrders: 3 }, 4, 40)).toBe(0);
+  });
+});
+
 describe("estimateLevel", () => {
   it("more players serve at least as many orders; thresholds are ascending positive integers", () => {
     const one = estimateLevel(LEVEL_KITCHEN, 1);
@@ -79,18 +115,13 @@ describe("estimateLevel", () => {
     expect(e.scoreAverage).toBe(288);
     expect(e.scoreFast).toBe(672);
     expect(e.bottleneck).toBe("team");
-    // 0.6 x 288 = 172.8 -> 175; 288 -> 290; 288 + 0.5 x (672 - 288) = 480.
-    expect(e.suggested).toEqual([175, 290, 480]);
+    // 0.25 x 288 = 72 -> 70; 288 -> 290; 288 + 0.5 x (672 - 288) = 480.
+    expect(e.suggested).toEqual([70, 290, 480]);
     expect(e.skippedRecipes).toEqual(["ramen"]);
   });
   it("pins the walk of one fried rice", () => {
     const e = estimateRecipe(loadLevel(LEVEL_KITCHEN, 2), content().recipe("fried-rice"));
     expect(e.walkTiles).toBe(40);
-  });
-  it("asks 40% of the average score for one star of the eased kitchen, the others in proportion", () => {
-    // 0.4 x 288 = 115; the other two shrink by the same 0.4 / 0.6: 192 -> 190 and 480 -> 320.
-    const e = estimateLevel({ ...LEVEL_KITCHEN, id: "starter-kitchen", testOnly: true }, 2);
-    expect(e.suggested).toEqual([115, 190, 320]);
   });
   it("limits orders by supply when the team outruns the order spawns", () => {
     const slow = {
@@ -120,7 +151,7 @@ describe("renderReport", () => {
     expect(text).toContain("| ramen | ramen | 4 | 39.4 | 22 | 85 s | 2 |");
     expect(renderReport([])).not.toContain("## Dishes");
   });
-  it("has one table row per estimate and lists every MODEL constant", () => {
+  it("has one row per estimate in both level tables and lists every MODEL constant", () => {
     const base = estimateLevel(LEVEL_KITCHEN, 2);
     const list: LevelEstimate[] = [
       { ...base, players: 1 },
@@ -129,7 +160,7 @@ describe("renderReport", () => {
       { ...base, players: 4 },
     ];
     const text = renderReport(list);
-    expect(text.split("\n").filter((l) => l.startsWith(`| ${base.levelId} `))).toHaveLength(4);
+    expect(text.split("\n").filter((l) => l.startsWith(`| ${base.levelId} `))).toHaveLength(8);
     for (const key of Object.keys(MODEL)) expect(text).toContain(key);
     for (const value of Object.values(MODEL)) expect(text).toContain(String(value));
   });

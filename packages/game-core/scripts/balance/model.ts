@@ -1,5 +1,5 @@
-import type { CookMethod, CookwareId, LevelDef, RecipeDef } from "@kc/game-content";
-import type { PlayerCount } from "@kc/shared";
+import type { CookMethod, CookwareId, LevelDef, LevelTheme, RecipeDef } from "@kc/game-content";
+import type { DifficultyProfile, PlayerCount } from "@kc/shared";
 import { content, tuning } from "../../src/content";
 import { selectProfile } from "../../src/difficulty";
 import { isWalkableTile, loadLevel } from "../../src/level";
@@ -23,16 +23,22 @@ export const MODEL = {
   cookShare: 0.5,
   /** Seconds of deadline for each second of work a dish takes. */
   deadlinePerWork: 2.1,
-  /** The first star is this share of the average team's score. */
-  oneStarOfAverage: 0.6,
-  /** The same for an eased kitchen; its other stars shrink in proportion. */
-  easedOneStarOfAverage: 0.4,
+  /** The first star is never less than this many average dishes served late (the low tip). */
+  oneStarMinDishes: 2,
   /** The third star sits this share of the way from the average score to the near-perfect score. */
   threeStarShareOfGap: 0.5,
 } as const;
 
-/** Kitchens that must be easy to pass: the owner found the start of the game too hard. */
-const EASED_LEVELS: ReadonlySet<string> = new Set(["starter-kitchen"]);
+/**
+ * The first star as a share of the average team's score, per chapter (by its theme). It opens the
+ * next stage, so it is low and set on its own; 2 and 3 stars are the challenge for teams.
+ */
+export const ONE_STAR_OF_AVERAGE: Readonly<Record<LevelTheme, number>> = {
+  "starter-kitchen": 0.25,
+  "night-market": 0.33,
+  "floating-restaurant": 0.4,
+  "test-kitchen": 0.25,
+};
 
 export interface RecipeEstimate {
   recipeId: string;
@@ -52,6 +58,16 @@ export interface LevelEstimate {
   scoreAverage: number;
   scoreFast: number;
   bottleneck: string;
+  /** Expected chef-seconds of work in one order. */
+  labourSeconds: number;
+  /** Mean deadline of an order, with the profile's multiplier. */
+  deadlineSeconds: number;
+  /** Share of the team's whole time that the scheduled orders ask for. */
+  load: number;
+  /** Seconds an average chef takes to make one order alone, a share of the cook wait included. */
+  soloOrderSeconds: number;
+  /** Share of the match in which every chef of an average team has an order of their own. */
+  ownOrder: number;
   suggested: [number, number, number];
   current: [number, number, number];
   /** Menu recipes left out because an ingredient has no crate (test levels only). */
@@ -403,11 +419,62 @@ function round5(x: number): number {
   return Math.round(x / 5) * 5;
 }
 
-/** Strictly ascending multiples of 5, the first at least 5. */
-function ascending(a: number, b: number, c: number): [number, number, number] {
-  const first = Math.max(5, a);
-  const second = Math.max(b, first + 5);
-  return [first, second, Math.max(c, second + 5)];
+/**
+ * The three stars, rising multiples of 5. 1 star: the chapter's share of the average score, but at
+ * least two dishes. 2 stars: the average score. 3 stars: part of the way to the near-perfect score.
+ */
+export function suggestStars(
+  theme: LevelTheme,
+  average: number,
+  nearPerfect: number,
+  meanBase: number,
+): [number, number, number] {
+  const twoDishes = MODEL.oneStarMinDishes * (meanBase + tuning().tipLow);
+  const first = Math.max(
+    round5(ONE_STAR_OF_AVERAGE[theme] * average),
+    Math.ceil(twoDishes / 5) * 5,
+  );
+  const second = Math.max(round5(average), first + 5);
+  const third = round5(average + MODEL.threeStarShareOfGap * (nearPerfect - average));
+  return [first, second, Math.max(third, second + 5)];
+}
+
+/**
+ * Share of the match in which there are at least as many open orders as chefs, when every chef makes
+ * one order alone, oldest first, in `secondsPerOrder`. Spawning follows contracts 5.6: an order at
+ * the start, one 3 s later, then one every orderInterval unless maxActiveOrders are open; an empty
+ * queue gets one at once. Expiry is left out: the caller compares deadlines.
+ */
+export function ownOrderShare(
+  durationSeconds: number,
+  profile: Pick<DifficultyProfile, "orderInterval" | "maxActiveOrders">,
+  chefs: number,
+  secondsPerOrder: number,
+): number {
+  const step = 0.1;
+  const busyUntil: number[] = []; // orders being made: when each is served
+  let waiting = 0;
+  let next = tuning().secondOrderDelaySeconds;
+  let enough = 0;
+  const steps = Math.round(durationSeconds / step);
+  for (let i = 0; i < steps; i += 1) {
+    const now = i * step;
+    for (let k = busyUntil.length - 1; k >= 0; k -= 1) {
+      if ((busyUntil[k] ?? 0) <= now) busyUntil.splice(k, 1);
+    }
+    const open = busyUntil.length + waiting;
+    if (open === 0) waiting += 1;
+    else if (now >= next) {
+      if (open < profile.maxActiveOrders) waiting += 1;
+      next += profile.orderInterval;
+    }
+    if (busyUntil.length + waiting >= chefs) enough += 1;
+    while (waiting > 0 && busyUntil.length < chefs) {
+      waiting -= 1;
+      busyUntil.push(now + secondsPerOrder);
+    }
+  }
+  return enough / steps;
 }
 
 /** A recipe can be cooked on the level when every ingredient has a crate. */
@@ -494,9 +561,9 @@ export function estimateLevel(def: LevelDef, players: PlayerCount): LevelEstimat
     const bottleneck = orders < made ? "order supply" : teamRate <= stationRate ? "team" : limiter;
     return { orders, score, bottleneck };
   };
+  const soloOrderSeconds = (labour + MODEL.cookShare * cookWait) / MODEL.averageEfficiency;
   const avg = play(MODEL.averageEfficiency, MODEL.averageCombo, t.tipMid);
   const fast = play(MODEL.fastEfficiency, MODEL.fastCombo, t.tipHigh);
-  const ease = EASED_LEVELS.has(def.id) ? MODEL.easedOneStarOfAverage / MODEL.oneStarOfAverage : 1;
 
   return {
     levelId: def.id,
@@ -506,11 +573,12 @@ export function estimateLevel(def: LevelDef, players: PlayerCount): LevelEstimat
     scoreAverage: avg.score,
     scoreFast: fast.score,
     bottleneck: avg.bottleneck,
-    suggested: ascending(
-      round5(ease * MODEL.oneStarOfAverage * avg.score),
-      round5(ease * avg.score),
-      round5(ease * (avg.score + MODEL.threeStarShareOfGap * (fast.score - avg.score))),
-    ),
+    labourSeconds: labour,
+    deadlineSeconds: deadline,
+    load: (scheduled * labour) / (players * def.durationSeconds),
+    soloOrderSeconds,
+    ownOrder: ownOrderShare(def.durationSeconds, profile, players, soloOrderSeconds),
+    suggested: suggestStars(def.theme, avg.score, fast.score, base),
     current: [...profile.starThresholds],
     skippedRecipes,
   };
