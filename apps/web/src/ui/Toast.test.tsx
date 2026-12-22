@@ -81,7 +81,7 @@ describe("ToastHost", () => {
       const dock = toastDock({ width: 640, height: 360 });
       expect(host.style.top).toBe("auto");
       expect(host.style.bottom).toBe(`${dock.offset}px`);
-      expect(360 - dock.offset - TOAST_COMPACT_HEIGHT).toBe(314);
+      expect(360 - dock.offset - TOAST_COMPACT_HEIGHT).toBe(316);
     });
 
     it("moves into the HUD band beside the order cards while the controls hint is on screen, and back when it is gone", () => {

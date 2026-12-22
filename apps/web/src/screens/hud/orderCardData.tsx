@@ -115,9 +115,11 @@ export function buildOrderCardData(t: T, order: OrderView): OrderCardData {
       />
     ),
     components: (recipe?.components ?? []).map((c, i) => {
-      const label = itemLabel(t, c.ingredient, c.state, c.method);
       const modelKey = `ingredient:${c.ingredient}:${c.state}${c.method ? `:${c.method}` : ""}`;
       const method = c.method ?? null;
+      const steps = componentSteps(t, c.ingredient, c.state, method);
+      // The tooltip needs a pointer, so the icon's name says it too: what it is and how it is made.
+      const label = `${itemLabel(t, c.ingredient, c.state, c.method)}: ${steps}`;
       return {
         key: `${i}-${c.ingredient}`,
         icon: (
@@ -131,7 +133,7 @@ export function buildOrderCardData(t: T, order: OrderView): OrderCardData {
         state: c.state,
         method,
         name: componentName(t, c.ingredient, c.state, method),
-        steps: componentSteps(t, c.ingredient, c.state, method),
+        steps,
       };
     }),
   };

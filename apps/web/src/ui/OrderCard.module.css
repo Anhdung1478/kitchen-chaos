@@ -1,5 +1,7 @@
+/* Isolated: the badges and the tooltip are stacked inside the card, never against the rest of the HUD. */
 .card {
   position: relative;
+  isolation: isolate;
   display: flex;
   flex-direction: column;
   gap: var(--kc-space-1);
@@ -78,7 +80,6 @@
 }
 
 .component:hover {
-  z-index: 3;
   outline: 2px solid var(--kc-ink-800);
 }
 
@@ -91,16 +92,21 @@
   transform: scale(1.12);
 }
 
+/* As wide as the card inside its border, and level with it whichever cell it belongs to, so the edge
+   where the queue is clipped never cuts it. A cell starts `--cell-index` cells and gaps in from the
+   card's padding; ui/hudLayout.test.ts holds the width to the card's. */
 .tooltip {
   position: absolute;
   top: calc(100% + 8px);
-  left: 0;
-  z-index: 10;
+  left: calc(
+    var(--cell-index, 0) * -1 * (var(--cell, 28px) + var(--cell-gap, var(--kc-space-2))) -
+      var(--kc-space-2)
+  );
+  z-index: 2;
+  width: 162px;
   display: flex;
   flex-direction: column;
   gap: 2px;
-  min-width: max-content;
-  max-width: 210px;
   padding: var(--kc-space-1) var(--kc-space-2);
   background: var(--kc-ink-800);
   color: var(--kc-cream-50);
@@ -109,7 +115,6 @@
   box-shadow: var(--kc-shadow-float);
   font-size: var(--kc-text-micro-size);
   line-height: 1.25;
-  white-space: nowrap;
   pointer-events: none;
   opacity: 0;
   visibility: hidden;
@@ -131,9 +136,11 @@
   color: var(--kc-cream-200);
 }
 
+/* Above every cell: the next one would otherwise paint over a badge that sticks out. */
 .state,
 .method {
   position: absolute;
+  z-index: 1;
   display: grid;
   place-items: center;
   width: 14px;

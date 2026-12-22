@@ -33,7 +33,28 @@ describe("buildOrderCardData", () => {
       </ul>,
     );
     expect(screen.getAllByRole("img")).toHaveLength(4);
-    expect(screen.getByRole("img", { name: "Chopped Carrot" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("img", { name: "Chopped Carrot: Chop (Chopping Board)" }),
+    ).toBeInTheDocument();
+  });
+
+  it("says in the icon's name how to prepare it, the chop before the cooking included", () => {
+    const names = (lang: "en" | "vi") => {
+      const data = buildOrderCardData(createT(lang), { ...ORDER, recipeId: "banh-mi" });
+      const { unmount } = render(
+        <div>
+          {data.components.map((c) => (
+            <span key={c.key}>{c.icon}</span>
+          ))}
+        </div>,
+      );
+      const out = screen.getAllByRole("img").map((el) => el.getAttribute("aria-label"));
+      unmount();
+      for (const [i, c] of data.components.entries()) expect(out[i]).toContain(c.steps);
+      return out;
+    };
+    expect(names("en")[1]).toMatch(/Pork.*: Chop → Grill/);
+    expect(names("vi")[1]).toMatch(/: Thái → Nướng \(Vỉ nướng\)$/);
   });
 
   it("does not throw for an unknown recipe", () => {
@@ -58,7 +79,9 @@ describe("buildOrderCardData", () => {
     expect(asked).toContain("dish:fried-rice");
     expect(asked).toContain("ingredient:rice:cooked:boil");
     expect(screen.getByRole("img", { name: "Fried rice" }).tagName).toBe("IMG");
-    expect(screen.getByRole("img", { name: "Chopped Carrot" }).tagName).toBe("IMG");
+    expect(screen.getByRole("img", { name: "Chopped Carrot: Chop (Chopping Board)" }).tagName).toBe(
+      "IMG",
+    );
   });
 
   it("populates ingredient tooltip names and preparation steps in English and Vietnamese", () => {

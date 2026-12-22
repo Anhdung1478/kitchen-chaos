@@ -33,7 +33,7 @@
 }
 
 /* A short window (hudLayout: compact): one line, tighter, docked on the bottom edge. Its height is
-   hudLayout's TOAST_COMPACT_HEIGHT: the 28 px close button plus the outline. */
+   hudLayout's TOAST_COMPACT_HEIGHT: the 28 px close button plus the toast's own border. */
 .compact {
   padding: 0 var(--kc-space-1) 0 var(--kc-space-3);
   font-size: var(--kc-text-small-size);
