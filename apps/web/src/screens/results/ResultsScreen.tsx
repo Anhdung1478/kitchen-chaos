@@ -1,6 +1,6 @@
-import { stageAfter, stageNumber } from "@kc/game-content";
-import { useEffect, useRef, useState } from "react";
-import { stageLabel } from "../../campaign/stageLabel";
+import { CHAPTERS, stageAfter, stageNumber } from "@kc/game-content";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { stageLabel, stageName } from "../../campaign/stageLabel";
 import { playSound } from "../../game/audioBridge";
 import { errorMessage } from "../../i18n/labels";
 import { useT } from "../../i18n/useT";
@@ -11,7 +11,9 @@ import { useMatchHud } from "../../state/matchHud";
 import { useSession } from "../../state/session";
 import { prefersReducedMotion } from "../../scene/reducedMotion";
 import { useToasts } from "../../state/toasts";
-import { Badge, Button, ChefPortrait, Panel, ScreenFrame, StarRating } from "../../ui";
+import { Backdrop, Button, ChefPortrait, Heading, Icon, Panel, StarRating } from "../../ui";
+import { SLOT_COLOR_NAMES } from "../../ui/theme";
+import { PersonalBestBadge } from "../history/PersonalBestBadge";
 import { MISSED_AFTER_MS, SAVING_SLOW_AFTER_MS, countUpValue, savingStatus } from "./countUp";
 import { useMoreBelow } from "./scrollCue";
 import { useRequest } from "../lobby/useRequest";
@@ -70,6 +72,24 @@ function useFanfare(result: MatchResult | null): void {
     }, FANFARE_DELAY_MS);
     return () => clearTimeout(id);
   }, [matchId, stars]);
+}
+
+/** The medal over the card: a steaming bowl for a stage passed, an empty one otherwise. */
+function Medal({ won }: { won: boolean }) {
+  return (
+    <div className={styles.medal} aria-hidden="true">
+      <svg viewBox="0 0 40 40" focusable="false">
+        <path className={styles.bowl} d="M6 19h28a14 13 0 0 1-28 0z" />
+        <path className={styles.foot} d="M14 36h12" />
+        {won ? (
+          <path
+            className={styles.steam}
+            d="M14 13c-2-3 2-4.5 0-8M20 13c-2-3 2-4.5 0-8M26 13c-2-3 2-4.5 0-8"
+          />
+        ) : null}
+      </svg>
+    </div>
+  );
 }
 
 /** The results screen. The phase router decides when it shows; it never navigates by phase. */
@@ -139,11 +159,16 @@ export function ResultsScreen() {
   // The room says which stages its host may choose; a stage this match opened is there once saved.
   const nextIsOpen = next !== null && room !== null && room.openStages.includes(next);
   const opened = saved?.openedStages ?? [];
+  // Next stage is the way forward when there is one; otherwise playing again is.
+  const offersNext = next !== null && (nextIsOpen || status !== "saved");
+  // The kitchen behind the card: the chapter just played.
+  const shownStage = played ?? room?.levelId ?? "";
+  const chapter = CHAPTERS.find((c) => c.stages.includes(shownStage))?.id;
   // A new host may have moved the room to another stage: then "again" is not what Play does.
   const movedTo = room !== null && played !== null && room.levelId !== played ? room.levelId : null;
 
-  const footer = isHost ? (
-    <div className={styles.actions}>
+  const buttons = isHost ? (
+    <>
       <Button
         variant="ghost"
         loading={lobbyReq.pending}
@@ -153,8 +178,7 @@ export function ResultsScreen() {
         {t("results.backToLobby")}
       </Button>
       <Button
-        variant="primary"
-        size="lg"
+        variant={offersNext ? "secondary" : "primary"}
         loading={restartReq.pending}
         onClick={playAgain}
         data-testid="results-play-again"
@@ -163,21 +187,20 @@ export function ResultsScreen() {
           ? t("results.playAgain")
           : t("results.playStage", { stage: stageNumber(movedTo) ?? stageLabel(t, movedTo) })}
       </Button>
-      {next !== null && (nextIsOpen || status !== "saved") ? (
+      {offersNext ? (
         <Button
-          variant="secondary"
-          size="lg"
+          variant="primary"
           loading={nextReq.pending}
           disabled={!nextIsOpen}
-          onClick={() => toNextStage(next)}
+          onClick={() => toNextStage(next as string)}
           data-testid="results-next-stage"
         >
           {t("results.nextStage")}
         </Button>
       ) : null}
-    </div>
+    </>
   ) : (
-    <div className={styles.actions}>
+    <>
       <p className={styles.waiting} data-testid="results-waiting-host">
         {t("results.waitingForHost")}
       </p>
@@ -189,164 +212,243 @@ export function ResultsScreen() {
       >
         {t("results.leaveRoom")}
       </Button>
-    </div>
+    </>
   );
 
-  let body;
-  if (result === null) {
-    body = missed ? (
-      <p className={styles.note} role="status" data-testid="results-missed">
-        {t("results.missed")}
-      </p>
-    ) : (
-      <p className={styles.note} role="status" data-testid="results-loading">
-        {t("results.loading")}
-      </p>
-    );
-  } else {
-    const players = [...result.players].sort((a, b) => a.slot - b.slot);
-    body = (
-      <>
-        <Panel padding="md" className={styles.summary} data-testid="results-summary">
-          <p className={styles.stage} data-testid="results-stage">
-            {stageLabel(t, result.levelId)}
-          </p>
-          <h2 className={styles.headline} data-testid="results-headline" data-won={won}>
-            {won ? t("results.won") : t("results.notYet", { score: result.starThresholds[0] })}
-          </h2>
-          <p className={styles.cheer}>
-            {t(`results.${alone ? "alone" : "headline"}.${result.stars}`)}
-          </p>
-          <p className={styles.scoreLabel}>{t(alone ? "results.ownScore" : "results.teamScore")}</p>
-          <p className={styles.score}>
-            <span aria-hidden="true" data-testid="results-score-anim">
-              {animated}
-            </span>
-            <span className="kc-visually-hidden" data-testid="results-score">
-              {result.score}
-            </span>
-          </p>
-          <div data-testid="results-stars" data-stars={result.stars}>
-            <StarRating
-              stars={result.stars}
-              size="lg"
-              reveal={stars > 0}
-              captions={[
-                t("results.starThreshold", { score: result.starThresholds[0] }),
-                t("results.starThreshold", { score: result.starThresholds[1] }),
-                t("results.starThreshold", { score: result.starThresholds[2] }),
-              ]}
-            />
-          </div>
-          {personalBest ? (
-            <div data-testid="results-personal-best">
-              <Badge variant="personalBest">{t("results.personalBest")}</Badge>
-            </div>
-          ) : null}
-          <dl className={styles.totals}>
-            <div>
-              <dt>{t("results.completed")}</dt>
-              <dd>{result.ordersCompleted}</dd>
-            </div>
-            <div>
-              <dt>{t("results.failed")}</dt>
-              <dd>{result.ordersFailed}</dd>
-            </div>
-            <div>
-              <dt>{t("results.tips")}</dt>
-              <dd>{result.tipsTotal}</dd>
-            </div>
-            <div>
-              <dt title={t("results.bestComboHint")} aria-describedby="results-best-combo-hint">
-                {t("results.bestCombo")}
-                <span id="results-best-combo-hint" className="kc-visually-hidden">
-                  {t("results.bestComboHint")}
-                </span>
-              </dt>
-              <dd>{`x${result.bestCombo}`}</dd>
-            </div>
-          </dl>
-          <p
-            className={styles.saving}
-            role="status"
-            data-testid="results-saving"
-            data-status={status}
-          >
-            {status === "saved"
-              ? t("results.saved")
-              : status === "delayed"
-                ? t(next !== null && !nextIsOpen ? "results.savingSlowWon" : "results.savingSlow")
-                : t("results.saving")}
-          </p>
-          <p className={styles.opened} role="status" data-testid="results-opened">
-            {opened.length === 0
-              ? null
-              : t.plural("results.opened", opened.length, {
-                  stages: opened.map((id) => stageLabel(t, id)).join(", "),
-                })}
-          </p>
-          {won && inCampaign && next === null ? (
-            <p className={styles.opened} data-testid="results-last-stage">
-              {t("results.lastStage")}
-            </p>
-          ) : null}
-        </Panel>
-        <Panel padding="sm" data-testid="results-players">
-          <div className={styles.playersWrap} data-more={more ? "true" : "false"}>
-            <div
-              ref={scrollRef}
-              className={styles.playersScroll}
-              role="region"
-              tabIndex={0}
-              aria-label={t(alone ? "results.ownWork" : "results.team")}
-            >
-              <table className={styles.players}>
-                <thead>
-                  <tr>
-                    <th scope="col">{t(alone ? "results.ownWork" : "results.team")}</th>
-                    <th scope="col">{t("results.stat.delivered")}</th>
-                    <th scope="col">{t("results.stat.chopped")}</th>
-                    <th scope="col">{t("results.stat.cooked")}</th>
-                    <th scope="col">{t("results.stat.washed")}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {players.map((p) => {
-                    const rp = room?.players.find((x) => x.userId === p.userId);
-                    const chefKey = `chef.${p.chefId}`;
-                    const name = rp?.displayName ?? (t.has(chefKey) ? t(chefKey) : p.chefId);
-                    return (
-                      <tr key={p.userId} data-testid={`results-player-${p.slot}`}>
-                        <th scope="row">
-                          <span className={styles.who}>
-                            <ChefPortrait chefId={rp?.chefId ?? p.chefId} size={32} />
-                            <span className={styles.name} title={name}>
-                              {name}
-                            </span>
-                          </span>
-                        </th>
-                        <td>{p.stats.ordersDelivered}</td>
-                        <td>{p.stats.itemsChopped}</td>
-                        <td>{p.stats.itemsCooked}</td>
-                        <td>{p.stats.dishesWashed}</td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </Panel>
-      </>
-    );
-  }
+  const players = result === null ? [] : [...result.players].sort((a, b) => a.slot - b.slot);
+  const number = result === null ? null : stageNumber(result.levelId);
 
   return (
-    <ScreenFrame title={t("results.title")} width="wide">
-      <div className={styles.screen} data-testid="results">
-        {body}
-        {footer}
-      </div>
-    </ScreenFrame>
+    <main className={styles.screen}>
+      <Backdrop chapter={chapter} strong />
+      <Panel variant="ornate" className={styles.card} data-testid="results">
+        {result === null ? (
+          <>
+            <h1 className={styles.verdict} data-won="false">
+              {t("results.title")}
+            </h1>
+            {missed ? (
+              <p className={styles.note} role="status" data-testid="results-missed">
+                {t("results.missed")}
+              </p>
+            ) : (
+              <p className={styles.note} role="status" data-testid="results-loading">
+                {t("results.loading")}
+              </p>
+            )}
+          </>
+        ) : (
+          <>
+            <Medal won={won} />
+            {won ? <div className={styles.glow} aria-hidden="true" /> : null}
+            <div className={styles.summary} data-testid="results-summary">
+              <h1
+                className={styles.verdict}
+                data-testid={won ? "results-headline" : undefined}
+                data-won={won}
+              >
+                {won ? t("results.won") : t("results.title")}
+              </h1>
+              <Heading center className={styles.stage} data-testid="results-stage">
+                <span>
+                  {number === null ? null : <b>{number}</b>}
+                  {number === null ? null : " "}
+                  {stageName(t, result.levelId)}
+                </span>
+              </Heading>
+              {won ? (
+                <p className={styles.line}>
+                  {t(`results.${alone ? "alone" : "headline"}.${result.stars}`)}
+                </p>
+              ) : (
+                <p className={styles.line} data-testid="results-headline" data-won={won}>
+                  {t("results.notYet", { score: result.starThresholds[0] })}
+                </p>
+              )}
+
+              <div className={styles.hero}>
+                <div className={styles.scoreColumn}>
+                  <p className={styles.scoreLabel}>
+                    {t(alone ? "results.ownScore" : "results.teamScore")}
+                  </p>
+                  <p className={styles.score}>
+                    <span aria-hidden="true" data-testid="results-score-anim">
+                      {animated}
+                    </span>
+                    <span className="kc-visually-hidden" data-testid="results-score">
+                      {result.score}
+                    </span>
+                  </p>
+                </div>
+                <div className={styles.divider} aria-hidden="true" />
+                <div className={styles.starColumn}>
+                  <div
+                    className={styles.stars}
+                    data-testid="results-stars"
+                    data-stars={result.stars}
+                  >
+                    <StarRating
+                      stars={result.stars}
+                      size="lg"
+                      reveal={stars > 0}
+                      captions={[
+                        t("results.starThreshold", { score: result.starThresholds[0] }),
+                        t("results.starThreshold", { score: result.starThresholds[1] }),
+                        t("results.starThreshold", { score: result.starThresholds[2] }),
+                      ]}
+                    />
+                  </div>
+                  <div className={styles.best}>
+                    {personalBest ? (
+                      <div data-testid="results-personal-best">
+                        <PersonalBestBadge label={t("results.personalBest")} />
+                      </div>
+                    ) : null}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className={alone ? styles.colsAlone : styles.cols}>
+              <div>
+                <Heading>{t("lobby.map")}</Heading>
+                <dl className={styles.totals}>
+                  <div>
+                    <dt>{t("results.completed")}</dt>
+                    <dd>{result.ordersCompleted}</dd>
+                  </div>
+                  <div className={result.ordersFailed > 0 ? styles.bad : undefined}>
+                    <dt>{t("results.failed")}</dt>
+                    <dd>{result.ordersFailed}</dd>
+                  </div>
+                  <div>
+                    <dt>{t("results.tips")}</dt>
+                    <dd>{result.tipsTotal}</dd>
+                  </div>
+                  <div className={styles.gold}>
+                    <dt
+                      title={t("results.bestComboHint")}
+                      aria-describedby="results-best-combo-hint"
+                    >
+                      {t("results.bestCombo")}
+                      <span id="results-best-combo-hint" className="kc-visually-hidden">
+                        {t("results.bestComboHint")}
+                      </span>
+                    </dt>
+                    <dd>{`×${result.bestCombo}`}</dd>
+                  </div>
+                </dl>
+              </div>
+              {alone ? null : (
+                <div className={styles.team} data-testid="results-players">
+                  <Heading>{t("results.team")}</Heading>
+                  <div className={styles.playersWrap} data-more={more ? "true" : "false"}>
+                    <div
+                      ref={scrollRef}
+                      className={styles.playersScroll}
+                      role="region"
+                      tabIndex={0}
+                      aria-label={t("results.team")}
+                    >
+                      <table className={styles.players}>
+                        <thead>
+                          <tr>
+                            <th scope="col">
+                              <span className="kc-visually-hidden">{t("results.team")}</span>
+                            </th>
+                            <th scope="col">{t("results.stat.delivered")}</th>
+                            <th scope="col">{t("results.stat.chopped")}</th>
+                            <th scope="col">{t("results.stat.cooked")}</th>
+                            <th scope="col">{t("results.stat.washed")}</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {players.map((p) => {
+                            const rp = room?.players.find((x) => x.userId === p.userId);
+                            const chefKey = `chef.${p.chefId}`;
+                            const name =
+                              rp?.displayName ?? (t.has(chefKey) ? t(chefKey) : p.chefId);
+                            const colour = `var(--kc-slot-${SLOT_COLOR_NAMES[p.slot]})`;
+                            return (
+                              <tr
+                                key={p.userId}
+                                className={p.userId === userId ? styles.mine : undefined}
+                                style={
+                                  {
+                                    "--slot": colour,
+                                    "--kc-portrait-ring": colour,
+                                  } as CSSProperties
+                                }
+                                data-testid={`results-player-${p.slot}`}
+                              >
+                                <th scope="row">
+                                  <span className={styles.who}>
+                                    <ChefPortrait chefId={rp?.chefId ?? p.chefId} size={26} />
+                                    <span className={styles.name} title={name}>
+                                      {name}
+                                    </span>
+                                  </span>
+                                </th>
+                                {[
+                                  p.stats.ordersDelivered,
+                                  p.stats.itemsChopped,
+                                  p.stats.itemsCooked,
+                                  p.stats.dishesWashed,
+                                ].map((value, i) => (
+                                  <td key={i} className={value === 0 ? styles.zero : undefined}>
+                                    {value}
+                                  </td>
+                                ))}
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+          </>
+        )}
+
+        <div className={styles.actions}>
+          {result === null ? null : (
+            <div className={styles.notes}>
+              <p
+                className={styles.saving}
+                role="status"
+                data-testid="results-saving"
+                data-status={status}
+              >
+                {status === "saved" ? <Icon name="check" size={15} /> : null}
+                {status === "saved"
+                  ? t("results.saved")
+                  : status === "delayed"
+                    ? t(
+                        next !== null && !nextIsOpen
+                          ? "results.savingSlowWon"
+                          : "results.savingSlow",
+                      )
+                    : t("results.saving")}
+              </p>
+              <p className={styles.opened} role="status" data-testid="results-opened">
+                {opened.length === 0
+                  ? null
+                  : t.plural("results.opened", opened.length, {
+                      stages: opened.map((id) => stageLabel(t, id)).join(", "),
+                    })}
+              </p>
+              {won && inCampaign && next === null ? (
+                <p className={styles.opened} data-testid="results-last-stage">
+                  {t("results.lastStage")}
+                </p>
+              ) : null}
+            </div>
+          )}
+          <div className={styles.buttons}>{buttons}</div>
+        </div>
+      </Panel>
+    </main>
   );
 }

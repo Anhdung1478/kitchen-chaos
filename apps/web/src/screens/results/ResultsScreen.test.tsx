@@ -152,7 +152,7 @@ describe("ResultsScreen", () => {
     const header = screen.getByText("Best combo");
     expect(header).toHaveAttribute("title", "Highest multiplier a served dish earned");
     expect(header).toHaveAccessibleDescription("Highest multiplier a served dish earned");
-    expect(header.nextElementSibling).toHaveTextContent("x3");
+    expect(header.nextElementSibling).toHaveTextContent("×3");
     act(() => useLanguage.getState().setLang("vi"));
     const viHeader = screen.getByText("Combo cao nhất");
     expect(viHeader).toHaveAttribute("title", "Hệ số cao nhất mà một món đã phục vụ nhận được");
@@ -474,12 +474,13 @@ describe("ResultsScreen", () => {
     expect(css.slice(0, start)).toMatch(/\.actions\s*\{[^}]*position:\s*sticky/);
   });
 
-  it("keeps the stat columns whole and cuts a name only after two lines, with the full name in title", () => {
+  it("keeps the stat columns whole and cuts a name on one line, with the full name in title", () => {
     const css = readFileSync(join(import.meta.dirname, "ResultsScreen.module.css"), "utf8");
     expect(css).toMatch(
       /\.players th:not\(:first-child\),\s*\.players td\s*\{[^}]*white-space:\s*nowrap/,
     );
-    expect(css).toMatch(/\.name\s*\{[^}]*line-clamp:\s*2/);
+    expect(css).toMatch(/\.name\s*\{[^}]*text-overflow:\s*ellipsis/);
+    expect(css).toMatch(/\.name\s*\{[^}]*white-space:\s*nowrap/);
     setRoom(ME);
     useMatchHud.getState().set({ result: result(1) });
     render(<ResultsScreen />);
@@ -603,5 +604,7 @@ describe("stages on the results screen", () => {
     expect(screen.getByText("Great cooking!")).toBeInTheDocument();
     expect(screen.getByText("Your score")).toBeInTheDocument();
     expect(screen.queryByText(/team/i)).toBeNull();
+    // no team table for one chef
+    expect(screen.queryByTestId("results-players")).toBeNull();
   });
 });

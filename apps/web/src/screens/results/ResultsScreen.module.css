@@ -1,34 +1,270 @@
 /*
- * At 900 px and wider the summary and the team table sit side by side, so the whole screen fits a
- * 1280 x 720 window; narrower, they stack. The actions are a sticky bar either way, and the team
- * table scrolls inside its own card when there is not room for every row.
+ * One ornate card in the middle of the window, over the kitchen just played: verdict, score and
+ * stars, the match and the team side by side, then the saving notes and the buttons. It is drawn at
+ * 1280 x 720 and scales with the root size, so it fits every window from 1024 x 576. Under that the
+ * columns stack, the page scrolls and the foot of the card stays in reach.
  */
 .screen {
+  /* A stacking context of its own, so that the backdrop lies behind the card and nothing else. */
+  isolation: isolate;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--kc-space-4);
-  min-width: 0;
+  place-items: center;
+  min-height: 100%;
+  padding: 2.25rem 1.5rem 0.75rem;
   text-align: center;
 }
 
-@media (min-width: 900px) {
-  .screen {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    align-items: start;
-  }
+.screen .card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: min(58rem, 100%);
+  padding: 2.5rem 2rem 1.375rem;
+}
+
+/* Half over the top edge of the card. */
+.medal {
+  position: absolute;
+  top: -2.125rem;
+  left: 50%;
+  display: grid;
+  place-items: center;
+  width: 4.25rem;
+  height: 4.25rem;
+  margin-left: -2.125rem;
+  border: 0.125rem solid var(--kc-gold-500);
+  border-radius: 50%;
+  background: radial-gradient(circle at 50% 35%, var(--kc-jade-700), var(--kc-jade-950));
+  box-shadow:
+    0 0 0 0.25rem var(--kc-then-900),
+    0 0 0 0.3125rem var(--kc-trim-dim),
+    0 0.5rem 1.25rem var(--kc-shadow-ring);
+}
+
+.medal svg {
+  width: 2.5rem;
+  height: 2.5rem;
+  color: var(--kc-gold-200);
+}
+
+.bowl {
+  fill: currentcolor;
+}
+
+.foot,
+.steam {
+  fill: none;
+  stroke: currentcolor;
+  stroke-linecap: round;
+}
+
+.foot {
+  stroke-width: 3;
+}
+
+.steam {
+  stroke-width: 2.2;
+}
+
+/* The light behind the verdict of a stage passed: a lantern, not a blur. */
+.glow {
+  position: absolute;
+  top: 0.5rem;
+  left: 50%;
+  width: min(40rem, 100%);
+  height: 9rem;
+  transform: translateX(-50%);
+  background: radial-gradient(closest-side, var(--kc-lantern), transparent);
+  pointer-events: none;
 }
 
 .summary {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+}
+
+.verdict {
+  position: relative;
+  color: var(--kc-egg-50);
+  font-family: var(--kc-font-display);
+  font-size: 2.875rem;
+  line-height: 1.1;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  text-shadow: 0 0.125rem 0 var(--kc-shade);
+}
+
+.verdict[data-won="true"] {
+  color: var(--kc-gold-200);
+  text-shadow:
+    0 0.125rem 0 var(--kc-gold-edge),
+    0 0 1.75rem var(--kc-star-glow);
+}
+
+/* The stage, between two strings of lights. */
+.screen .stage {
+  width: min(30rem, 100%);
+  margin-top: 0.125rem;
+  color: var(--kc-egg-50);
+  font-size: 0.875rem;
+  letter-spacing: 0.06em;
+  text-transform: none;
+  white-space: nowrap;
+}
+
+.stage b {
+  margin-right: 0.25rem;
+  color: var(--kc-gold-200);
+  font-family: var(--kc-font-display);
+  font-size: 1rem;
+  font-weight: 800;
+}
+
+.line {
+  margin-top: 0.25rem;
+  color: var(--kc-egg-200);
+  font-size: 0.9375rem;
+  line-height: 1.3;
+  font-weight: 700;
+}
+
+.hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 2.5rem;
+  width: 100%;
+  margin-top: 0.875rem;
+}
+
+.scoreColumn {
+  text-align: right;
+}
+
+.scoreLabel {
+  color: var(--kc-egg-400);
+  font-size: var(--kc-fs-micro);
+  line-height: 1.45;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.score {
+  color: var(--kc-egg-50);
+  font-family: var(--kc-font-display);
+  font-size: 5.25rem;
+  line-height: 0.9;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+  font-variant-numeric: tabular-nums lining-nums;
+  text-shadow: 0 0.1875rem 0 var(--kc-shade);
+}
+
+.divider {
+  width: 1px;
+  height: 5.5rem;
+  background: linear-gradient(180deg, transparent, var(--kc-trim-dim), transparent);
+}
+
+.starColumn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.stars [role="img"] {
+  gap: 0.875rem;
+}
+
+.stars span {
+  font-size: var(--kc-fs-tiny);
+  line-height: 1;
+}
+
+/* Its room is kept, so that the stars do not move when the saved line says there is a new best. */
+.best {
+  min-height: 1.125rem;
+  margin-top: 0.5rem;
+  line-height: 1;
+}
+
+.cols,
+.colsAlone {
+  display: grid;
+  grid-template-columns: 20rem minmax(0, 1fr);
+  align-items: start;
+  gap: 1.75rem;
+  width: 100%;
+  margin-top: 0.625rem;
+  text-align: left;
+}
+
+/* Alone there is no team: the rows of the match take the whole width. */
+.colsAlone {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.totals {
+  display: grid;
+  gap: 0.25rem;
+  margin-top: 0.5rem;
+}
+
+.totals div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  min-height: 2.125rem;
+  padding: 0 0.75rem;
+  border-radius: var(--kc-radius-tag);
+  background: var(--kc-row-face);
+}
+
+.totals dt {
+  color: var(--kc-egg-200);
+  font-size: 0.9375rem;
+  line-height: 1.3;
+  font-weight: 700;
+}
+
+.totals dd {
+  margin: 0;
+  padding-top: 0.125rem;
+  color: var(--kc-egg-50);
+  font-family: var(--kc-font-display);
+  font-size: 1.1875rem;
+  line-height: 1;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+.totals .bad dd {
+  color: var(--kc-bad);
+}
+
+.totals .gold dd {
+  color: var(--kc-gold-400);
+}
+
+.team {
   min-width: 0;
 }
 
 /*
- * The team table scrolls inside its card. While rows are hidden below, a fade over the bottom edge
+ * The team table scrolls inside the card. While rows are hidden below, a fade over the bottom edge
  * says so (data-more, set from the real sizes by scrollCue.ts); it is gone when all rows show.
  */
 .playersWrap {
   position: relative;
   min-width: 0;
+  margin-top: 0.25rem;
 }
 
 .playersWrap::after {
@@ -36,8 +272,8 @@
   position: absolute;
   inset-inline: 0;
   bottom: 0;
-  height: 28px;
-  background: linear-gradient(transparent, var(--kc-cream-100));
+  height: 1.75rem;
+  background: linear-gradient(transparent, var(--kc-then-800));
   pointer-events: none;
   opacity: 0;
 }
@@ -48,111 +284,41 @@
 
 .playersScroll {
   min-width: 0;
-  max-height: max(160px, 38dvh);
+  max-height: max(10rem, calc(100dvh - 22rem));
   overflow-y: auto;
 }
 
 .playersScroll:focus-visible {
-  outline: var(--kc-outline);
-  outline-offset: 2px;
-}
-
-@media (min-width: 900px) {
-  .playersScroll {
-    max-height: max(12.5rem, calc(100dvh - 15rem));
-  }
-}
-
-.headline {
-  margin: 0;
-  font-family: var(--kc-font-display);
-  font-size: var(--kc-text-h1-size);
-  line-height: var(--kc-text-h1-line);
-  font-weight: var(--kc-text-h1-weight);
-}
-
-.stage,
-.cheer,
-.opened {
-  margin: 0;
-  font-weight: 700;
-}
-
-.stage,
-.cheer {
-  color: var(--kc-ink-600);
-}
-
-.opened {
-  color: var(--kc-jade-300);
-}
-
-.scoreLabel {
-  margin: var(--kc-space-2) 0 0;
-  color: var(--kc-ink-600);
-}
-
-.score {
-  margin: 0;
-  font-family: var(--kc-font-display);
-  font-size: var(--kc-text-hero-size);
-  line-height: var(--kc-text-hero-line);
-  font-weight: var(--kc-text-hero-weight);
-  font-variant-numeric: tabular-nums;
-}
-
-.note {
-  margin: var(--kc-space-3) 0;
-  color: var(--kc-ink-600);
-}
-
-.totals {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: var(--kc-space-3);
-  margin: var(--kc-space-3) 0 0;
-}
-
-.totals dt {
-  color: var(--kc-ink-600);
-  font-size: var(--kc-text-small-size);
-}
-
-.totals dd {
-  margin: 0;
-  font-family: var(--kc-font-display);
-  font-size: var(--kc-text-h2-size);
-  font-weight: var(--kc-text-h2-weight);
-}
-
-.saving {
-  margin: var(--kc-space-2) 0 0;
-  color: var(--kc-ink-600);
-  font-size: var(--kc-text-small-size);
+  outline-offset: 0;
 }
 
 .players {
   width: 100%;
-  border-collapse: collapse;
+  border-collapse: separate;
+  border-spacing: 0 0.25rem;
 }
 
-.players th,
+.players thead th {
+  height: 1rem;
+  padding: 0 0.75rem 0.125rem;
+  color: var(--kc-egg-400);
+  font-size: var(--kc-fs-tiny);
+  line-height: 1;
+  font-weight: 800;
+  text-align: right;
+}
+
+.players tbody th,
 .players td {
-  padding: var(--kc-space-2);
-  text-align: center;
-}
-
-.players th[scope="row"],
-.players th:first-child {
-  text-align: left;
+  height: 2.125rem;
+  background: var(--kc-row-face);
 }
 
 /* The four stat columns are as narrow as their headings; the name column takes what is left, and a
-   name too long for one line goes onto a second before it is cut. */
+   name too long for it is cut, with the whole of it in the title. */
 .players th:not(:first-child),
 .players td {
   width: 1%;
-  padding-inline: var(--kc-space-1);
   white-space: nowrap;
 }
 
@@ -161,48 +327,142 @@
   max-width: 0;
 }
 
+.players tbody th {
+  padding: 0 0.75rem 0 0.375rem;
+  border-left: 0.1875rem solid var(--slot);
+  border-radius: var(--kc-radius-tag) 0 0 var(--kc-radius-tag);
+  text-align: left;
+}
+
+.players td {
+  padding: 0 0.75rem;
+  color: var(--kc-egg-50);
+  font-family: var(--kc-font-display);
+  font-size: 1.0625rem;
+  line-height: 1;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums lining-nums;
+  text-align: right;
+}
+
+.players td:last-child {
+  border-radius: 0 var(--kc-radius-tag) var(--kc-radius-tag) 0;
+}
+
+.players .mine th,
+.players .mine td {
+  background: var(--kc-hair);
+  color: var(--kc-gold-200);
+}
+
+.players td.zero {
+  color: var(--kc-egg-600);
+}
+
 .who {
   display: flex;
   align-items: center;
-  gap: var(--kc-space-2);
+  gap: 0.5rem;
   min-width: 0;
-}
-
-.who > :first-child {
-  flex: none;
 }
 
 .name {
-  display: -webkit-box;
   min-width: 0;
   overflow: hidden;
-  overflow-wrap: anywhere;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
+  font-size: 0.9375rem;
+  line-height: 1.45;
+  font-weight: 800;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.note {
+  margin-block: 1.5rem 0.5rem;
+  color: var(--kc-egg-200);
 }
 
 .actions {
   position: sticky;
   bottom: 0;
   z-index: 1;
-  grid-column: 1 / -1;
-  padding: var(--kc-space-3) var(--kc-space-4);
-  background: var(--kc-cream-100);
-  border: var(--kc-panel-border);
-  border-radius: var(--kc-radius-lg);
-  box-shadow: var(--kc-shadow-panel);
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: center;
-  gap: var(--kc-space-4);
+  justify-content: flex-end;
+  gap: 0.75rem;
+  width: 100%;
+  margin-top: 1.125rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--kc-hair);
+  background: var(--kc-then-800);
+}
+
+.notes {
+  display: flex;
+  flex: 1 1 12rem;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 0.375rem;
+  min-width: 0;
+  color: var(--kc-egg-400);
+  font-size: var(--kc-fs-small);
+  line-height: 1.3;
+  font-weight: 700;
+  text-align: left;
+}
+
+.saving {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+.saving svg {
+  flex: none;
+  color: var(--kc-good);
+}
+
+.opened {
+  color: var(--kc-jade-300);
+}
+
+.opened:empty {
+  display: none;
+}
+
+.opened::before {
+  content: "· ";
+  color: var(--kc-egg-400);
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.75rem;
 }
 
 .waiting {
-  margin: 0;
-  color: var(--kc-ink-600);
+  color: var(--kc-egg-400);
   font-weight: 700;
+}
+
+/* Narrower than the smallest window the card is drawn for: the columns stack. */
+@media (max-width: 760px) {
+  .cols {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .hero {
+    gap: 1rem;
+  }
+
+  .players thead th,
+  .players tbody th,
+  .players td {
+    padding-inline: 0.25rem;
+  }
 }
 
 /* A very short window (640x360): the bar would cover the lower half of the stars on arrival, so it
@@ -210,22 +470,5 @@
 @media (max-height: 480px) {
   .actions {
     position: static;
-  }
-}
-
-/* Short windows: smaller headline and score so the summary and the bar fit. */
-@media (max-height: 560px) {
-  .headline {
-    font-size: var(--kc-text-h2-size);
-  }
-
-  .score {
-    font-size: var(--kc-text-h1-size);
-  }
-}
-
-@media (max-width: 480px) {
-  .totals {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
