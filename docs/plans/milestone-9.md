@@ -32,6 +32,7 @@ Design approved by the owner on 2026-12-22. Two independent features. The game r
 - Only an Argon2 hash of the code is stored (existing `PasswordHasher`): a plain digest of six digits could be reversed at once.
 - Five wrong tries end a code. The try is counted in the database, atomically, before the code is checked, so parallel guesses cannot pass the limit.
 - Limits: requests 3 per email in 15 minutes and 10 per email in 24 hours, 10 per address in an hour; confirmations 20 per address in 15 minutes. Limits are keyed by the typed email, so they say nothing about whether an account exists.
+- Server-wide bounds: at most 200 reset mails in 24 hours; at the limit no new code is stored, so an earlier code stays valid. The work behind a request runs at most 2 at a time, with at most 50 waiting; further requests are dropped. Both cases still answer `202`, and each is logged at most once a minute.
 - **No account disclosure:** the request answers before any look-up, hashing or sending finishes, and the confirmation of an unknown email costs one dummy verify.
 - **Success** is one transaction: new password hash, every session of the user deleted, the reset row deleted. Then every live socket of those sessions is disconnected and the account's login-failure limits are cleared. The user logs in again; the reset does not log them in.
 - Expired rows are deleted with the existing session purge.
@@ -53,7 +54,7 @@ Design approved by the owner on 2026-12-22. Two independent features. The game r
 
 ### Known limits
 
-Accounts registered with an invented address cannot be recovered. Anyone can use up an email's request limit for a day. Gmail limits how many mails an account sends per day.
+Accounts registered with an invented address cannot be recovered. Anyone can use up an email's request limit for a day. Gmail limits how many mails an account sends per day, so the server sends at most 200 reset mails in 24 hours. That limit is shared: someone who uses it up on purpose stops password resets for everyone until it clears or the server is restarted (logins are not affected). During a flood of requests extra ones are dropped without notice, and the player has to press "Send again".
 
 ## Tasks
 

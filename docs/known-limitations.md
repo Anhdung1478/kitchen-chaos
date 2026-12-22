@@ -21,6 +21,8 @@ This is a game for friends, and everything below is known and accepted for the f
 - Email addresses are not verified at registration. An account registered with an invented address cannot be recovered when its password is forgotten.
 - Password reset needs a mail account on the server (`docs/deployment.md`, "Mail"). Without one, a production server answers that mail is unavailable, although the register screen still says the email is used to reset the password.
 - Anyone who knows an account's address can use up its reset requests (3 in 15 minutes, 10 in 24 hours), or the five tries of its open code.
+- The whole server sends at most 200 reset mails in 24 hours, because Gmail limits sending. The limit is shared, so someone who uses it up on purpose stops password resets for everyone until it clears or the server is restarted. Logins are not affected. The page does not say that no mail was sent.
+- During a flood of reset requests the extra ones are dropped without notice, and the player has to press "Send again".
 - The reset and login limits are held in memory and start again when the server restarts.
 - Sending through a real Gmail account has not been tested yet.
 - Login failures are limited per account (5 in 15 minutes), so a person can use up another person's attempts for up to 15 minutes. A session lasts 14 days.
