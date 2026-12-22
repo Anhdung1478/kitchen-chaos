@@ -80,6 +80,8 @@ export const HELD_RING_PLACE: Placement = {
   size: { w: RING_SIZE, h: RING_SIZE },
   avoidGroups: [NAME_TAG_GROUP, HELD_RING_GROUP],
 };
+/** A bubble hangs over its chef's head, and moves clear of the name tags there. */
+export const BUBBLE_PLACE: Placement = { at: "around", avoidGroups: [NAME_TAG_GROUP] };
 
 type World = (out: Vector3) => boolean;
 
@@ -560,6 +562,7 @@ function Labels({ runtime }: { runtime: MatchRuntime }) {
               key={id}
               id={id}
               world={chefPoint(x.slot, OVER_CHEF_LIFT)}
+              place={BUBBLE_PLACE}
               data-testid={`bubble-${x.slot}`}
             >
               <span className={styles.bubble}>{t(x.text)}</span>

@@ -21,7 +21,7 @@ import {
 import { useMatchHud } from "../../state/matchHud";
 import { DEFAULT_SETTINGS, useSettings } from "../../state/settings";
 import { useTargetStore } from "../../state/target";
-import { BUBBLE_MS, DONE_RING_MS, WorldLabels } from "./WorldLabels";
+import { BUBBLE_MS, BUBBLE_PLACE, DONE_RING_MS, WorldLabels } from "./WorldLabels";
 
 const takePork: Prompt = {
   target: { kind: "station", stationId: 4 },
@@ -87,7 +87,7 @@ describe("WorldLabels", () => {
     expect(tag.querySelector("[class*=nametagText]")).toHaveAttribute("title", "Chef 1");
   });
 
-  it("paints the prompt above stack counts and rings, under bubbles and score pops, and name tags on top", () => {
+  it("paints the prompt above stack counts and rings, under score pops and name tags, and bubbles on top", () => {
     const css = readFileSync(join(import.meta.dirname, "WorldLabels.module.css"), "utf8");
     /** The layer of the anchor holding `name`; 0 (document order) when no rule lifts it. */
     const layer = (name: string) =>
@@ -99,9 +99,9 @@ describe("WorldLabels", () => {
     expect(layer("stack")).toBe(0);
     expect(/\.anchor\s*\{([^}]*)\}/.exec(css)?.[1]).not.toMatch(/z-index/); // rings included
     expect(layer("prompt")).toBeGreaterThan(0);
-    expect(layer("bubble")).toBeGreaterThan(layer("prompt"));
     expect(layer("pop")).toBeGreaterThan(layer("prompt"));
-    expect(layer("nametag")).toBeGreaterThan(layer("bubble"));
+    expect(layer("nametag")).toBeGreaterThan(layer("pop"));
+    expect(layer("bubble")).toBeGreaterThan(layer("nametag"));
   });
 
   it("keeps the prompt clear of every chef's name tag, and of its own chef only when it has a target", () => {
@@ -368,6 +368,7 @@ describe("WorldLabels", () => {
         }),
       ),
     );
+    const register = vi.spyOn(anchors, "register");
     render(<WorldLabels />);
     act(() =>
       runtime.onEvents([
@@ -377,6 +378,10 @@ describe("WorldLabels", () => {
       ]),
     );
     expect(screen.getByTestId("bubble-1")).toHaveTextContent("Nobody ordered that!");
+    // over the chef's head, clear of every name tag
+    const bubble = register.mock.calls.find((call) => call[1] === screen.getByTestId("bubble-1"));
+    expect(bubble?.[3]?.place).toEqual(BUBBLE_PLACE);
+    register.mockRestore();
     expect(screen.getByTestId(`done-${boardId}`)).toBeInTheDocument();
     expect(screen.getByTestId("score-pop")).toHaveTextContent("+50");
     act(() => vi.advanceTimersByTime(DONE_RING_MS));

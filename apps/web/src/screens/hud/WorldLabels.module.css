@@ -166,20 +166,24 @@
 }
 
 /* What is on top where labels meet; the rest are painted in document order underneath. The prompt
-   goes above stack counts and progress rings, which would hide its words. The short-lived bubble and
-   score pop go above the prompt. A name tag goes above everything, so nothing covers its end, the
-   "(you)" / "(bạn)" marker (the prompt also keeps clear of tags by its own placement). */
+   goes above stack counts and progress rings, which would hide its words, and the short-lived score
+   pop above the prompt. A name tag goes above those, so that they do not cover its end, the
+   "(you)" / "(bạn)" marker (the prompt also keeps clear of tags by its own placement). The bubble is
+   on top of all: it is gone in a moment and says why nothing happened. */
 .anchor:has(> .prompt) {
   z-index: 1;
 }
 
-.anchor:has(> .bubble),
 .anchor:has(> .pop) {
   z-index: 2;
 }
 
 .anchor:has(> .nametag) {
   z-index: 3;
+}
+
+.anchor:has(> .bubble) {
+  z-index: 4;
 }
 
 .nametagSuffix {
