@@ -212,13 +212,18 @@ function cookServeWash(run: Run, recipeId: string): void {
 }
 
 describe("every dish on a menu, by inputs on the first real level whose menu has it (2 players, seed 1)", () => {
-  it("the recipes' first levels cover every real level but the last, which only repeats dishes", () => {
-    const levels = new Set(ON_MENU.map((id) => firstLevelWith(id).id));
-    expect([...levels, "floating-restaurant"].sort()).toEqual(LEVELS.map((l) => l.id).sort());
+  // The last stage only repeats dishes, so its own menu is cooked there as well.
+  const last = levelById("floating-restaurant");
+  const cases = [
+    ...ON_MENU.map((recipeId) => ({ recipeId, level: firstLevelWith(recipeId) })),
+    ...last.menu.map((recipeId) => ({ recipeId, level: last })),
+  ].map((c) => ({ ...c, id: c.level.id }));
+
+  it("covers every real level", () => {
+    expect([...new Set(cases.map((c) => c.id))].sort()).toEqual(LEVELS.map((l) => l.id).sort());
   });
 
-  it.each(ON_MENU)("%s", (recipeId) => {
-    const level = firstLevelWith(recipeId);
+  it.each(cases)("$recipeId in $id", ({ recipeId, level }) => {
     const run = setup(withMenu(level, [recipeId]), 2, 1);
     cookServeWash(run, recipeId);
     if (level.environment.some((m) => m.id === "gangplank")) {

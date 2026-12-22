@@ -12,8 +12,14 @@ describe("wallBlocks", () => {
   });
 
   it("finds one block in each corner of a cross, the largest that fits", () => {
-    const found = blocks("########", "###..###", "###...##", "#......#", "########");
-    expect(found).toEqual([{ x: 1, y: 1, width: 2, height: 2 }]);
+    const arm = "####..###";
+    const found = blocks("#########", arm, arm, "#.......#", arm, arm, "#########");
+    expect(found).toEqual([
+      { x: 1, y: 1, width: 3, height: 2 },
+      { x: 1, y: 4, width: 3, height: 2 },
+      { x: 6, y: 1, width: 2, height: 2 },
+      { x: 6, y: 4, width: 2, height: 2 },
+    ]);
   });
 
   it("leaves out single posts and thin walls", () => {

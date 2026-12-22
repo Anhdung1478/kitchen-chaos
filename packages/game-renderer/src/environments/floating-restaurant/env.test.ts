@@ -1,3 +1,4 @@
+import { listLevels } from "@kc/game-content";
 import {
   Color,
   InstancedMesh,
@@ -12,6 +13,7 @@ import {
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { triangleCount } from "../../geometry";
 import { createRendererKit, type RendererKit } from "../../kit";
+import type { IngredientId } from "../../keys";
 import { getModelMeta } from "../../meta";
 import { PALETTE, THEMES } from "../../style/palette";
 import { BUDGETS } from "../../style/proportions";
@@ -265,6 +267,28 @@ describe.each(Object.entries(SHAPES))(
     });
   },
 );
+
+/** Every stage of the chapter: the scenery is drawn around kitchens of different sizes and outlines. */
+const STAGES = listLevels()
+  .filter((l) => l.theme === "floating-restaurant")
+  .map(
+    (l) =>
+      [l.id, layoutFromAscii(l.theme, l.grid, l.crates as Record<string, IngredientId>)] as const,
+  );
+
+describe.each(STAGES)("around %s", (_id, stage) => {
+  it("stays out of the play area and within the level's budget", () => {
+    const k = kit();
+    expectEnvRespectsGrid(
+      k.registry.createSync("env:floating-restaurant", { layout: stage }),
+      stage,
+    );
+    const level = buildLevel(k, stage);
+    expect(level.stats.drawCalls).toBeLessThanOrEqual(BUDGETS.levelStatic.drawCalls);
+    expect(level.stats.triangles).toBeLessThanOrEqual(BUDGETS.levelStatic.triangles ?? Infinity);
+    level.dispose();
+  });
+});
 
 describe("postSpots", () => {
   const spots = (rows: readonly string[]) =>
