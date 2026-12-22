@@ -7,6 +7,7 @@ import { MemoryMailer } from "../testing/memoryMailer";
 import { ManualClock } from "../time/manualClock";
 import type { Logger } from "../util/logger";
 import { systemRandom } from "../util/random";
+import { AuthStoreError } from "./authService";
 import { ALL_MAILS, PasswordResetService } from "./passwordResetService";
 
 // The limits and the background work, without a database. The code itself (expiry, tries, races) is
@@ -42,11 +43,11 @@ function setup(options: SetupOptions = {}) {
   const stored: string[] = [];
   const prisma = {
     user: {
-      findUnique: ({ where }: { where: { email: string } }) => {
+      findUnique: async ({ where }: { where: { email: string } }) => {
         calls.push("look-up");
-        if (options.lookUpFailure !== undefined) return Promise.reject(options.lookUpFailure);
+        if (options.lookUpFailure !== undefined) throw options.lookUpFailure;
         const known = options.accounts?.includes(where.email) ?? true;
-        return Promise.resolve(known ? { id: `id-of-${where.email}`, email: where.email } : null);
+        return known ? { id: `id-of-${where.email}`, email: where.email } : null;
       },
     },
     passwordReset: {
@@ -56,10 +57,15 @@ function setup(options: SetupOptions = {}) {
         stored.push(create.codeHash);
         return Promise.resolve({});
       },
+      findUnique: () => {
+        calls.push("token look-up");
+        return Promise.resolve(null);
+      },
     },
-    $executeRaw: () => Promise.resolve(0),
-    $queryRaw: () => Promise.resolve([]),
-    $transaction: () => Promise.resolve([0, []]),
+    $queryRaw: () => {
+      calls.push("counted try");
+      return Promise.resolve([]);
+    },
   } as unknown as PrismaClient;
   const memory = new MemoryMailer();
   const service = new PasswordResetService({
@@ -72,10 +78,6 @@ function setup(options: SetupOptions = {}) {
         return Promise.resolve(`hash:${plain}`);
       },
       verify: () => Promise.resolve(false),
-      dummyVerify: () => {
-        calls.push("dummy verify");
-        return Promise.resolve();
-      },
     },
     mailer: options.mailer === undefined ? memory : options.mailer,
     logger,
@@ -85,51 +87,52 @@ function setup(options: SetupOptions = {}) {
     const body: PasswordResetRequest = { email, language: "en" };
     return service.request(body, ip);
   };
-  const confirm = (email = EMAIL, ip = IP) =>
-    service.confirm({ email, code: "123456", newPassword: "correct horse battery" }, ip);
-  return { service, clock, calls, lines, stored, memory, request, confirm };
+  const verify = (email = EMAIL, ip = IP) => service.verify({ email, code: "123456" }, ip);
+  const confirm = (ip = IP) =>
+    service.confirm({ resetToken: "a token", newPassword: "correct horse battery" }, ip);
+  return { service, clock, calls, lines, stored, memory, request, verify, confirm };
 }
 
 const OK = { ok: true };
+const BUSY = { ok: false, code: "mail_busy" };
+const NOT_FOUND = { ok: false, code: "email_not_found" };
 const limited = (retryAfterMs: number) => ({ ok: false, code: "too_many_attempts", retryAfterMs });
 const turn = () => new Promise<void>((resolve) => setImmediate(resolve));
 
 describe("requesting a code", () => {
-  it("answers before any hash, look-up or mail, then stores and sends one code", async () => {
+  it("looks the account up, answers, then stores and sends one code", async () => {
     const { request, calls, memory, stored, service } = setup();
-    expect(request(" Anna@Example.com ")).toEqual(OK);
-    expect(calls).toEqual([]);
+    expect(await request(" Anna@Example.com ")).toEqual(OK);
+    expect(stored).toEqual([]);
+    expect(memory.sent).toEqual([]);
     await service.drain(1000);
-    expect(calls).toEqual(["hash", "look-up", "store"]);
+    expect(calls).toEqual(["look-up", "hash", "store"]);
     expect(memory.sent).toEqual([
       { to: EMAIL, code: expect.stringMatching(/^[0-9]{6}$/) as string, language: "en" },
     ]);
     expect(stored).toEqual([`hash:${memory.sent[0]?.code}`]);
   });
 
-  it("does the same hashing for an unknown address, and stores and sends nothing", async () => {
-    const { request, calls, memory, service, lines } = setup({ accounts: [] });
-    expect(request()).toEqual(OK);
-    await service.drain(1000);
-    expect(calls).toEqual(["hash", "look-up"]);
-    expect(memory.sent).toEqual([]);
-    expect(lines.join()).toContain("no_account");
-    expect(lines.join()).not.toContain("anna");
+  it("answers email_not_found for an unknown address, and starts no work", async () => {
+    const { request, calls, service } = setup({ accounts: [] });
+    expect(await request()).toEqual(NOT_FOUND);
+    expect(service.pendingMails()).toBe(0);
+    expect(calls).toEqual(["look-up"]);
   });
 
   it("keeps leading zeros", async () => {
     const { request, memory, service } = setup();
     vi.spyOn(systemRandom, "int").mockReturnValueOnce(42);
-    request();
+    await request();
     await service.drain(1000);
     expect(memory.sent[0]?.code).toBe("000042");
     vi.restoreAllMocks();
   });
 
-  it("is mail_unavailable without a sender, and spends no limit", () => {
+  it("is mail_unavailable without a sender, and spends no limit", async () => {
     const { request, service, calls } = setup({ mailer: null });
     for (let i = 0; i < 20; i++) {
-      expect(request()).toEqual({ ok: false, code: "mail_unavailable" });
+      expect(await request()).toEqual({ ok: false, code: "mail_unavailable" });
     }
     for (const limiter of service.limiters) expect(limiter.size()).toBe(0);
     expect(calls).toEqual([]);
@@ -138,14 +141,19 @@ describe("requesting a code", () => {
   it.each([[["anna@example.com"]], [[]]])(
     "allows 3 per address in 15 minutes, with or without an account (%j)",
     async (accounts) => {
-      const { request, clock, service } = setup({ accounts });
-      for (let i = 0; i < 3; i++) expect(request(EMAIL, `10.0.0.${i}`)).toEqual(OK);
-      expect(request("ANNA@example.com", "10.0.0.9")).toEqual(limited(15 * MINUTE));
-      expect(request("ben@example.com")).toEqual(OK);
+      const { request, clock, service, calls } = setup({ accounts });
+      const allowed = accounts.length > 0 ? OK : NOT_FOUND;
+      // At once: the slots are taken before the look-up.
+      const first = await Promise.all([0, 1, 2, 3].map((i) => request(EMAIL, `10.0.0.${i}`)));
+      expect(first).toEqual([allowed, allowed, allowed, limited(15 * MINUTE)]);
+      await service.drain(1000);
+      expect(calls.filter((call) => call === "look-up")).toHaveLength(3);
+      expect(await request("ANNA@example.com", "10.0.0.9")).toEqual(limited(15 * MINUTE));
+      expect(await request("ben@example.com")).toEqual(NOT_FOUND);
       clock.advance(15 * MINUTE - 1);
-      expect(request()).toEqual(limited(1));
+      expect(await request()).toEqual(limited(1));
       clock.advance(1);
-      expect(request()).toEqual(OK);
+      expect(await request()).toEqual(allowed);
       await service.drain(1000);
     },
   );
@@ -153,57 +161,61 @@ describe("requesting a code", () => {
   it("allows 10 per address in 24 hours", async () => {
     const { request, clock, service } = setup();
     for (let i = 0; i < 10; i++) {
-      expect(request(EMAIL, `10.0.0.${i}`)).toEqual(OK);
+      expect(await request(EMAIL, `10.0.0.${i}`)).toEqual(OK);
       clock.advance(HOUR);
     }
-    expect(request()).toEqual(limited(14 * HOUR));
+    expect(await request()).toEqual(limited(14 * HOUR));
     clock.advance(14 * HOUR);
-    expect(request()).toEqual(OK);
+    expect(await request()).toEqual(OK);
     await service.drain(1000);
   });
 
   it("allows 10 per client in an hour, and a refused request spends nothing", async () => {
     const { request, clock, service } = setup();
-    for (let i = 0; i < 10; i++) expect(request(`chef${i}@example.com`)).toEqual(OK);
-    for (let i = 0; i < 5; i++) expect(request()).toEqual(limited(HOUR));
+    for (let i = 0; i < 10; i++) expect(await request(`chef${i}@example.com`)).toEqual(OK);
+    for (let i = 0; i < 5; i++) expect(await request()).toEqual(limited(HOUR));
     // The five refusals did not count against the address.
-    for (let i = 0; i < 3; i++) expect(request(EMAIL, "10.0.0.1")).toEqual(OK);
+    for (let i = 0; i < 3; i++) expect(await request(EMAIL, "10.0.0.1")).toEqual(OK);
     clock.advance(HOUR);
-    expect(request()).toEqual(OK);
+    expect(await request()).toEqual(OK);
     await service.drain(1000);
   });
 });
 
 describe("bounds on the work after the answer", () => {
-  it.each([[undefined], [[]]])(
-    "drops requests beyond 2 running and 50 waiting with the same answer (accounts: %j)",
-    async (accounts) => {
-      const { request, service, calls, lines } = setup({ accounts });
-      const ask = (i: number) => request(`chef${i}@example.com`, `10.0.0.${i}`);
-      for (let i = 0; i < 60; i++) expect(ask(i)).toEqual(OK);
-      expect(service.pendingMails()).toBe(52);
-      expect(calls).toEqual([]); // dropped before any hash or look-up
-      const dropped = lines.filter((line) => line.includes("queue_full"));
-      expect(dropped).toHaveLength(1); // eight drops, one line
-      expect(dropped[0]).not.toContain("@");
-      await service.drain(1000);
-      expect(calls.filter((call) => call === "look-up")).toHaveLength(52);
-      // The queue has drained: the next request is served again.
-      expect(ask(60)).toEqual(OK);
-      await service.drain(1000);
-      expect(calls.filter((call) => call === "look-up")).toHaveLength(53);
-    },
-  );
+  it("is mail_busy beyond 2 running and 50 waiting, and recovers", async () => {
+    let send: () => void = () => undefined;
+    const sending = new Promise<void>((resolve) => (send = resolve));
+    const { request, service, lines, stored } = setup({
+      mailer: { sendResetCode: () => sending },
+    });
+    const ask = (i: number) => request(`chef${i}@example.com`, `10.0.0.${i}`);
+    for (let i = 0; i < 52; i++) expect(await ask(i)).toEqual(OK);
+    for (let i = 52; i < 60; i++) expect(await ask(i)).toEqual(BUSY);
+    expect(service.pendingMails()).toBe(52);
+    const refused = lines.filter((line) => line.includes("queue_full"));
+    expect(refused).toHaveLength(1); // eight refusals, one line
+    expect(refused[0]).not.toContain("@");
+    send();
+    await service.drain(1000);
+    expect(stored).toHaveLength(52);
+    // Only the accepted ones count for the day.
+    expect(service.limiters.map((limiter) => limiter.count(ALL_MAILS))).toContain(52);
+    // The queue has drained: the next request is served again.
+    expect(await ask(60)).toEqual(OK);
+    await service.drain(1000);
+    expect(stored).toHaveLength(53);
+  });
 
-  it("sends at most 200 mails in 24 hours, says so only in the log, and recovers", async () => {
+  it("sends at most 200 mails in 24 hours, then is mail_busy, and recovers", async () => {
     const { request, service, clock, memory, stored, lines } = setup();
-    const ask = async (i: number) => {
-      expect(request(`chef${i}@example.com`, `10.0.${i}.1`)).toEqual(OK);
+    const ask = async (i: number, answer: object = OK) => {
+      expect(await request(`chef${i}@example.com`, `10.0.${i}.1`)).toEqual(answer);
       await service.drain(1000);
     };
     for (let i = 0; i < 200; i++) await ask(i);
     expect(memory.sent).toHaveLength(200);
-    for (let i = 200; i < 205; i++) await ask(i);
+    for (let i = 200; i < 205; i++) await ask(i, BUSY);
     expect(memory.sent).toHaveLength(200);
     expect(stored).toHaveLength(200); // an earlier code is not replaced by one nobody gets
     const reached = lines.filter((line) => line.includes("daily_limit"));
@@ -217,20 +229,27 @@ describe("bounds on the work after the answer", () => {
   it("counts no mail for an unknown address or a failed store", async () => {
     for (const options of [{ accounts: [] }, { storeFailure: new Error("down") }]) {
       const { request, service } = setup(options);
-      request();
+      await request();
       await service.drain(1000);
-      expect(service.limiters.map((limiter) => limiter.count(ALL_MAILS))).toEqual([
-        0, 0, 0, 0, 0, 0,
-      ]);
+      for (const limiter of service.limiters) expect(limiter.count(ALL_MAILS)).toBe(0);
     }
   });
 });
 
 describe("the work after the answer", () => {
-  it("logs a failed look-up by class and does not reject", async () => {
-    const lookUpFailure = new RangeError("no row for anna@example.com");
-    const { request, service, lines, memory } = setup({ lookUpFailure });
-    request();
+  it("a failed look-up fails the request without its message", async () => {
+    const { request, service } = setup({ lookUpFailure: new RangeError(`no row for ${EMAIL}`) });
+    const error: unknown = await request().catch((thrown: unknown) => thrown);
+    expect(error).toBeInstanceOf(AuthStoreError);
+    expect(String(error)).toContain("RangeError");
+    expect(String(error)).not.toContain(EMAIL);
+    expect(service.pendingMails()).toBe(0);
+  });
+
+  it("logs a failed store by class and sends nothing", async () => {
+    const storeFailure = new RangeError("no row for anna@example.com");
+    const { request, service, lines, memory } = setup({ storeFailure });
+    await request();
     await service.drain(1000);
     expect(lines.join()).toContain("store_failed");
     expect(lines.join()).toContain("RangeError");
@@ -248,7 +267,7 @@ describe("the work after the answer", () => {
       },
     };
     const { request, service, lines } = setup({ mailer });
-    request();
+    await request();
     await service.drain(1000);
     expect(lines).toHaveLength(1);
     expect(lines[0]).toContain("send_failed");
@@ -256,7 +275,7 @@ describe("the work after the answer", () => {
     expect(lines[0]).toContain(`id-of-${EMAIL}`); // the user id of this fake database
     expect(lines[0]?.replaceAll(`id-of-${EMAIL}`, "")).not.toContain(EMAIL);
     expect(lines[0]).not.toContain(sent[0]?.code);
-    expect(request()).toEqual(OK);
+    expect(await request()).toEqual(OK);
     await service.drain(1000);
     expect(sent).toHaveLength(2);
   });
@@ -279,7 +298,7 @@ describe("the work after the answer", () => {
   it("gives up on a mail after 30 seconds and leaves no timer", async () => {
     const { mailer, state } = hangingMailer();
     const { request, clock, lines } = setup({ mailer });
-    request();
+    await request();
     await vi.waitFor(() => expect(state.started).toBe(1));
     await clock.advanceAsync(LIMITS.mailSendTimeoutMs - 1);
     await turn();
@@ -293,37 +312,55 @@ describe("the work after the answer", () => {
   it("stop aborts the mail on its way, and nothing starts afterwards", async () => {
     const { mailer, state } = hangingMailer();
     const { request, service, clock, calls } = setup({ mailer });
-    request();
+    await request();
     await vi.waitFor(() => expect(state.started).toBe(1));
     service.stop();
     await turn();
     expect(clock.pendingTimers()).toBe(0);
     calls.length = 0;
-    expect(request()).toEqual(OK);
+    expect(await request()).toEqual(BUSY);
     await turn();
-    expect(calls).toEqual([]);
+    expect(calls).toEqual(["look-up"]);
   });
 });
 
-describe("confirming", () => {
-  it("allows 20 per client in 15 minutes and does no work for the 21st", async () => {
-    const { confirm, clock, calls } = setup();
-    const invalid = { ok: false, code: "invalid_reset_code" };
-    for (let i = 0; i < 20; i++) expect(await confirm(`chef${i}@example.com`)).toEqual(invalid);
-    expect(calls).toEqual(Array(20).fill("dummy verify"));
+describe("verifying and confirming", () => {
+  const invalid = { ok: false, code: "invalid_reset_code" };
+
+  it("allows 20 codes per client in 15 minutes and does no work for the 21st", async () => {
+    const { verify, clock, calls } = setup();
+    for (let i = 0; i < 20; i++) expect(await verify(`chef${i}@example.com`)).toEqual(invalid);
+    expect(calls).toEqual(Array(20).fill("counted try"));
+    expect(await verify()).toEqual(limited(15 * MINUTE));
+    expect(calls).toHaveLength(20);
+    expect(await verify(EMAIL, "10.0.0.1")).toEqual(invalid);
+    clock.advance(15 * MINUTE);
+    expect(await verify()).toEqual(invalid);
+  });
+
+  it("allows 20 tokens per client in 15 minutes, counted apart from the codes", async () => {
+    const { verify, confirm, clock, calls } = setup();
+    for (let i = 0; i < 20; i++) await verify();
+    calls.length = 0;
+    for (let i = 0; i < 20; i++) expect(await confirm()).toEqual(invalid);
+    // An unknown token costs one look-up and no hash.
+    expect(calls).toEqual(Array(20).fill("token look-up"));
     expect(await confirm()).toEqual(limited(15 * MINUTE));
     expect(calls).toHaveLength(20);
-    expect(await confirm(EMAIL, "10.0.0.1")).toEqual(invalid);
+    expect(await confirm("10.0.0.1")).toEqual(invalid);
     clock.advance(15 * MINUTE);
     expect(await confirm()).toEqual(invalid);
   });
 
   it("rejects input that was not validated, before any limit or query", async () => {
     const { service, calls } = setup();
-    expect(() => service.request({ email: "nope", language: "en" }, IP)).toThrow(TypeError);
-    await expect(
-      service.confirm({ email: EMAIL, code: "1", newPassword: "x" }, IP),
-    ).rejects.toThrow(TypeError);
+    for (const call of [
+      () => service.request({ email: "nope", language: "en" }, IP),
+      () => service.verify({ email: EMAIL, code: "1" }, IP),
+      () => service.confirm({ resetToken: "a token", newPassword: "x" }, IP),
+    ]) {
+      await expect(call()).rejects.toThrow(TypeError);
+    }
     expect(calls).toEqual([]);
     for (const limiter of service.limiters) expect(limiter.size()).toBe(0);
   });

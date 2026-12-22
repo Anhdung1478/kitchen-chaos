@@ -1,12 +1,12 @@
 import request from "supertest";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ALL_MAILS } from "../../apps/server/src/auth/passwordResetService";
-import { PasswordChangedError } from "../../apps/server/src/auth/sessionService";
+import { hashToken, PasswordChangedError } from "../../apps/server/src/auth/sessionService";
 import { LIMITS } from "../../apps/server/src/config/limits";
 import type { Mailer } from "../../apps/server/src/mail/mailer";
 import { MemoryMailer } from "../../apps/server/src/testing/memoryMailer";
 import { createConsoleLogger, type Logger } from "../../apps/server/src/util/logger";
-import { ApiErrorSchema } from "../../packages/shared/src";
+import { ApiErrorSchema, PasswordResetVerifyResponseSchema } from "../../packages/shared/src";
 import { getTestPrisma, resetDatabase } from "./helpers/db";
 import {
   closeSockets,
@@ -24,6 +24,7 @@ import { seedUser } from "./helpers/users";
 const prisma = getTestPrisma();
 
 const REQUEST = "/api/auth/password-reset/request";
+const VERIFY = "/api/auth/password-reset/verify";
 const CONFIRM = "/api/auth/password-reset/confirm";
 const EMAIL = "anna@example.com";
 const OLD = "correct horse battery";
@@ -69,8 +70,9 @@ function post(path: string, body: object, cookie?: string, target = server) {
 }
 
 const ask = (email = EMAIL, language = "en") => post(REQUEST, { email, language });
-const confirm = (code: string, newPassword = NEW, email = EMAIL) =>
-  post(CONFIRM, { email, code, newPassword });
+const verify = (code: string, email = EMAIL) => post(VERIFY, { email, code });
+const confirm = (resetToken: string, newPassword = NEW) =>
+  post(CONFIRM, { resetToken, newPassword });
 const login = (password: string, identifier = EMAIL, cookie?: string) =>
   post("/api/auth/login", { identifier, password }, cookie);
 
@@ -84,6 +86,16 @@ async function newCode(email = EMAIL): Promise<string> {
   await mailsDone();
   expect(mailer.sent).toHaveLength(before + 1);
   return mailer.sent[before]?.code ?? "";
+}
+
+function tokenOf(res: request.Response): string {
+  expect(res.status).toBe(200);
+  return PasswordResetVerifyResponseSchema.parse(res.body).resetToken;
+}
+
+/** Asks for a code, types it in and returns the token. */
+async function newToken(email = EMAIL): Promise<string> {
+  return tokenOf(await verify(await newCode(email), email));
 }
 
 /** A well-formed code that is not `code`. */
@@ -128,9 +140,21 @@ describe("the whole flow", () => {
     const row = await prisma.passwordReset.findUniqueOrThrow({ where: { userId: anna.user.id } });
     expect(row.codeHash).toMatch(/^\$argon2id\$/);
     expect(row.codeHash).not.toContain(code);
+    expect(row.tokenHash).toBeNull();
     expect(row.expiresAt.getTime() - row.createdAt.getTime()).toBe(10 * 60_000);
 
-    const done = await confirm(code);
+    const verified = await verify(` ${code} `, " Anna@Example.com ");
+    expect(verified.headers["set-cookie"]).toBeUndefined();
+    expect(verified.headers["cache-control"]).toBe("no-store");
+    const token = tokenOf(verified);
+    expect(verified.body).toEqual({ resetToken: token });
+    expect(token).toMatch(/^[A-Za-z0-9_-]{43}$/); // 32 bytes
+    const spent = await prisma.passwordReset.findUniqueOrThrow({ where: { userId: anna.user.id } });
+    expect(spent).toMatchObject({ codeHash: null, tokenHash: hashToken(token) });
+    expect(await sessionsOfAnna()).toBe(2); // nothing has changed yet
+    expect((await login(OLD)).status).toBe(200);
+
+    const done = await confirm(token);
     expect(done.status).toBe(204);
     expect(done.headers["set-cookie"]).toBeUndefined();
     expect(done.headers["cache-control"]).toBe("no-store");
@@ -151,7 +175,9 @@ describe("the whole flow", () => {
     }
     expect((await login(OLD)).status).toBe(429);
     expect((await login(OLD, "ChefAnna")).status).toBe(429);
-    expect((await confirm(await newCode())).status).toBe(204);
+    const token = await newToken();
+    expect((await login(OLD)).status).toBe(429); // a code alone clears nothing
+    expect((await confirm(token)).status).toBe(204);
     expect((await login(NEW)).status).toBe(200);
     expect((await login(NEW, "ChefAnna")).status).toBe(200);
   });
@@ -159,23 +185,40 @@ describe("the whole flow", () => {
   it("leaves other accounts alone", async () => {
     const ben = await seedUser(server, { username: "ChefBen", email: "ben@example.com" });
     const bensCode = await newCode("ben@example.com");
-    expect((await confirm(await newCode())).status).toBe(204);
+    expect((await confirm(await newToken())).status).toBe(204);
     expect(await prisma.session.count({ where: { userId: ben.user.id } })).toBe(1);
-    expect((await confirm(bensCode)).status).toBe(400);
-    expect((await confirm(bensCode, NEW, "ben@example.com")).status).toBe(204);
+    expect((await login(OLD, "ben@example.com")).status).toBe(200);
+    await newCode();
+    expect((await verify(bensCode)).status).toBe(400);
+    expect((await confirm(tokenOf(await verify(bensCode, "ben@example.com")))).status).toBe(204);
   });
 });
 
 describe("answers", () => {
-  it("does not show whether an address has an account", async () => {
+  it("tells whether an address has an account, and counts both towards the limits", async () => {
     const known = await ask();
-    const unknown = await ask("nobody@example.com");
-    expect(answer(known)).toEqual(answer(unknown));
+    expect(known.status).toBe(202);
+    expect(known.body).toEqual({});
+    for (let i = 0; i < 3; i++) {
+      expect(errorOf(await ask("nobody@example.com"))).toEqual({
+        status: 404,
+        code: "email_not_found",
+        message: "No account uses this email.",
+      });
+    }
+    // The limit comes before the look-up: a fourth try learns nothing.
+    const lookUp = vi.spyOn(prisma.user, "findUnique");
+    expect(errorOf(await ask("nobody@example.com"))).toMatchObject({ status: 429 });
+    for (let i = 0; i < 6; i++) expect((await ask(`nobody${i}@example.com`)).status).toBe(404);
+    lookUp.mockClear();
+    expect(errorOf(await ask("nobody9@example.com"))).toMatchObject({ status: 429 }); // 10 an hour
+    expect(lookUp).not.toHaveBeenCalled();
     await mailsDone();
     expect(mailer.sent.map((mail) => mail.to)).toEqual([EMAIL]);
+    expect(await prisma.passwordReset.count()).toBe(1);
   });
 
-  it("answers the request while the look-up has not finished", async () => {
+  it("answers the request while the code is not even made", async () => {
     const hash = gate();
     const real = server.services.passwords.hash.bind(server.services.passwords);
     vi.spyOn(server.services.passwords, "hash").mockImplementationOnce(async (plain) => {
@@ -191,19 +234,19 @@ describe("answers", () => {
 
   it("gives one answer for a wrong, expired, used, replaced and never-issued code", async () => {
     const answers: unknown[] = [];
-    const neverIssued = await confirm("123456");
-    answers.push(answer(await confirm("123456", NEW, "nobody@example.com")));
+    const neverIssued = await verify("123456");
+    answers.push(answer(await verify("123456", "nobody@example.com")));
     const replaced = await newCode();
     let code = await newCode();
     while (code === replaced) code = await newCode();
-    answers.push(answer(await confirm(replaced)));
-    answers.push(answer(await confirm(wrong(code))));
-    expect((await confirm(code)).status).toBe(204);
-    answers.push(answer(await confirm(code)));
+    answers.push(answer(await verify(replaced)));
+    answers.push(answer(await verify(wrong(code))));
+    expect((await verify(code)).status).toBe(200);
+    answers.push(answer(await verify(code)));
     server.clock.advance(LIMITS.passwordResetRequestsPerEmail.windowMs);
     const expired = await newCode();
     server.clock.advance(LIMITS.passwordResetCodeTtlMs);
-    answers.push(answer(await confirm(expired)));
+    answers.push(answer(await verify(expired)));
 
     expect(errorOf(neverIssued)).toEqual({
       status: 400,
@@ -213,30 +256,28 @@ describe("answers", () => {
     for (const other of answers) expect(other).toEqual(answer(neverIssued));
   });
 
-  it("costs one Argon2 verify and one transaction, whatever is wrong", async () => {
-    const { passwords } = server.services;
+  it("gives the same answer for an unknown, expired, used and replaced token", async () => {
+    const unknown = await confirm("a".repeat(43));
+    expect(errorOf(unknown)).toMatchObject({ status: 400, code: "invalid_reset_code" });
+    const answers: unknown[] = [];
+    const replaced = await newToken();
+    const token = await newToken();
+    answers.push(answer(await confirm(replaced)));
+    // Neither the stored hash nor the code opens anything.
+    answers.push(answer(await confirm(hashToken(token))));
+    expect((await confirm(token)).status).toBe(204);
+    answers.push(answer(await confirm(token)));
+    server.clock.advance(LIMITS.passwordResetRequestsPerEmail.windowMs);
+    const expired = await newToken();
+    server.clock.advance(LIMITS.passwordResetTokenTtlMs);
+    answers.push(answer(await confirm(expired)));
     const code = await newCode();
-    const verify = vi.spyOn(passwords, "verify");
-    const dummy = vi.spyOn(passwords, "dummyVerify");
-    const hash = vi.spyOn(passwords, "hash");
-    const transaction = vi.spyOn(prisma, "$transaction");
-    const query = vi.spyOn(prisma.user, "findUnique");
-    const work = async (res: request.Test) => {
-      const before = [verify, dummy, hash, transaction, query].map((spy) => spy.mock.calls.length);
-      expect((await res).status).toBe(400);
-      const [v = 0, d = 0, h = 0, t = 0, q = 0] = [verify, dummy, hash, transaction, query].map(
-        (spy, i) => spy.mock.calls.length - (before[i] ?? 0),
-      );
-      return { argon2: v + d, hashes: h, transactions: t, lookUps: q };
-    };
-    const once = { argon2: 1, hashes: 0, transactions: 1, lookUps: 0 };
-    expect(await work(confirm(wrong(code)))).toEqual(once);
-    expect(await work(confirm("123456", NEW, "nobody@example.com"))).toEqual(once);
-    await prisma.passwordReset.deleteMany();
-    expect(await work(confirm("123456"))).toEqual(once);
+    answers.push(answer(await confirm(code)));
+    for (const other of answers) expect(other).toEqual(answer(unknown));
+    expect((await login(NEW)).status).toBe(200);
   });
 
-  it("validates both bodies with the registration's password rules", async () => {
+  it("validates the bodies, the password with the registration's rules", async () => {
     expect(errorOf(await ask("nope"))).toMatchObject({
       status: 400,
       code: "validation",
@@ -244,27 +285,33 @@ describe("answers", () => {
     });
     expect(errorOf(await ask(EMAIL, "fr"))).toMatchObject({ fields: { language: "invalid" } });
     expect(errorOf(await ask("a@example.com\r\nBcc: b@example.com")).status).toBe(400);
-    expect(errorOf(await confirm("12345"))).toMatchObject({ fields: { code: "invalid_format" } });
-    expect(errorOf(await confirm("123456", "short"))).toMatchObject({
+    expect(errorOf(await verify("12345"))).toMatchObject({ fields: { code: "invalid_format" } });
+    expect(errorOf(await confirm(""))).toMatchObject({ fields: { resetToken: "invalid" } });
+    const token = await newToken();
+    expect(errorOf(await confirm(token, "short"))).toMatchObject({
       status: 400,
       fields: { newPassword: "too_short" },
     });
-    expect(errorOf(await confirm("123456", "password123"))).toMatchObject({
+    expect(errorOf(await confirm(token, "password123"))).toMatchObject({
       fields: { newPassword: "too_common" },
     });
+    // The first version's body: a code changes no password.
+    const old = { email: EMAIL, code: await newCode(), newPassword: NEW };
+    expect(errorOf(await post(CONFIRM, old)).code).toBe("validation");
+    expect((await login(OLD)).status).toBe(200);
   });
 
-  it("tells only the holder of the right code that the password equals the username", async () => {
+  it("tells only the holder of a token that the password equals the username", async () => {
     // "ChefAnna" is long enough to be a password.
-    const code = await newCode();
-    expect(errorOf(await confirm(wrong(code), "chefanna")).code).toBe("invalid_reset_code");
-    expect(errorOf(await confirm(code, "chefanna"))).toMatchObject({
+    const token = await newToken();
+    expect(errorOf(await confirm("a".repeat(43), "chefanna")).code).toBe("invalid_reset_code");
+    expect(errorOf(await confirm(token, "chefanna"))).toMatchObject({
       status: 400,
       code: "validation",
       fields: { newPassword: "same_as_username" },
     });
     expect((await login(OLD)).status).toBe(200);
-    expect((await confirm(code)).status).toBe(204); // the code was not spent
+    expect((await confirm(token)).status).toBe(204); // the token was not spent
   });
 
   it("answers 503 without a mail sender, for any address", async () => {
@@ -276,22 +323,24 @@ describe("answers", () => {
     expect(await prisma.passwordReset.count()).toBe(0);
   });
 
-  it("answers 429 with Retry-After on both routes, and 403 to a foreign page", async () => {
+  it("answers 429 with Retry-After on every route, and 403 to a foreign page", async () => {
     for (let i = 0; i < 3; i++) await ask("nobody@example.com");
-    const requests = await ask("nobody@example.com");
-    expect(errorOf(requests)).toMatchObject({ status: 429, code: "too_many_attempts" });
-    expect(requests.headers["retry-after"]).toBe("900");
-    for (let i = 0; i < 20; i++) expect((await confirm("123456")).status).toBe(400);
-    const confirms = await confirm("123456");
-    expect(errorOf(confirms)).toMatchObject({ status: 429, code: "too_many_attempts" });
-    expect(confirms.headers["retry-after"]).toBe("900");
+    const refused = [await ask("nobody@example.com")];
+    for (let i = 0; i < 20; i++) expect((await verify("123456")).status).toBe(400);
+    refused.push(await verify("123456"));
+    // Used-up codes do not keep the holder of a token from saving the password.
+    for (let i = 0; i < 20; i++) expect((await confirm("a token")).status).toBe(400);
+    refused.push(await confirm("a token"));
+    for (const res of refused) {
+      expect(errorOf(res)).toMatchObject({ status: 429, code: "too_many_attempts" });
+      expect(res.headers["retry-after"]).toBe("900");
+    }
 
-    for (const path of [REQUEST, CONFIRM]) {
+    for (const path of [REQUEST, VERIFY, CONFIRM]) {
       const foreign = await request(server.url).post(path).set("Origin", "https://evil.example");
       expect(errorOf(foreign)).toMatchObject({ status: 403, code: "forbidden_origin" });
       expect(foreign.headers["cache-control"]).toBe("no-store");
     }
-    await mailsDone();
   });
 });
 
@@ -299,58 +348,130 @@ describe("the code", () => {
   it("is valid until one millisecond before ten minutes", async () => {
     const code = await newCode();
     server.clock.advance(LIMITS.passwordResetCodeTtlMs - 1);
-    expect((await confirm(code)).status).toBe(204);
+    expect((await verify(code)).status).toBe(200);
   });
 
   it("ends after five wrong tries, and a new request gives five more", async () => {
     const code = await newCode();
-    for (let i = 1; i <= 5; i++) expect((await confirm(wrong(code, i))).status).toBe(400);
-    expect(errorOf(await confirm(code)).code).toBe("invalid_reset_code");
-    expect((await login(OLD)).status).toBe(200);
+    for (let i = 1; i <= 5; i++) expect((await verify(wrong(code, i))).status).toBe(400);
+    expect(errorOf(await verify(code)).code).toBe("invalid_reset_code");
     const next = await newCode();
-    for (let i = 1; i <= 4; i++) expect((await confirm(wrong(next, i))).status).toBe(400);
-    expect((await confirm(next)).status).toBe(204);
+    for (let i = 1; i <= 4; i++) expect((await verify(wrong(next, i))).status).toBe(400);
+    expect((await verify(next)).status).toBe(200);
   });
 
   it("is checked at most five times, however many guesses arrive at once", async () => {
     const code = await newCode();
-    const verify = vi.spyOn(server.services.passwords, "verify");
+    const check = vi.spyOn(server.services.passwords, "verify");
     const results = await Promise.all(
-      Array.from({ length: 19 }, (_, i) => confirm(wrong(code, i + 1))),
+      Array.from({ length: 19 }, (_, i) => verify(wrong(code, i + 1))),
     );
     expect(results.map((res) => res.status)).toEqual(Array(19).fill(400));
-    expect(verify).toHaveBeenCalledTimes(5);
+    expect(check).toHaveBeenCalledTimes(5);
     const row = await prisma.passwordReset.findUniqueOrThrow({ where: { userId: anna.user.id } });
     expect(row.tries).toBe(5);
-    expect((await confirm(code)).status).toBe(400);
+    expect((await verify(code)).status).toBe(400);
+  });
+});
+
+describe("the token", () => {
+  it("is valid for ten minutes from the moment the code was typed", async () => {
+    const code = await newCode();
+    server.clock.advance(LIMITS.passwordResetCodeTtlMs - 1);
+    const token = tokenOf(await verify(code));
+    server.clock.advance(LIMITS.passwordResetTokenTtlMs - 1);
+    expect((await confirm(token)).status).toBe(204);
   });
 
-  it("is deleted by the purge job once it has expired", async () => {
+  it("survives codes typed after it, wrong ones and the spent one", async () => {
     const code = await newCode();
-    const ben = await seedUser(server, { username: "ChefBen", email: "ben@example.com" });
+    const token = tokenOf(await verify(code));
+    const check = vi.spyOn(server.services.passwords, "verify");
+    for (let i = 0; i <= 6; i++) expect((await verify(wrong(code, i))).status).toBe(400);
+    expect(check).not.toHaveBeenCalled();
+    expect((await confirm(token)).status).toBe(204);
+  });
+
+  it("ends when a new code is asked for", async () => {
+    const token = await newToken();
+    const code = await newCode();
+    expect((await confirm(token)).status).toBe(400);
+    expect((await login(OLD)).status).toBe(200);
+    expect((await confirm(tokenOf(await verify(code)))).status).toBe(204);
+  });
+
+  it("and the code are deleted by the purge job once they have expired", async () => {
+    const seed = async (name: string) =>
+      (await seedUser(server, { username: name, email: `${name}@example.com` })).user.id;
     const now = server.clock.now();
-    await prisma.passwordReset.create({
-      data: {
-        userId: ben.user.id,
-        codeHash: "x",
-        createdAt: new Date(now),
-        expiresAt: new Date(now + LIMITS.sessionPurgeIntervalMs + 1),
-      },
-    });
+    const soon = now + LIMITS.sessionPurgeIntervalMs;
+    const row = async (name: string, expiresAt: number, secret: object) =>
+      prisma.passwordReset.create({
+        data: {
+          userId: await seed(name),
+          createdAt: new Date(now),
+          expiresAt: new Date(expiresAt),
+          ...secret,
+        },
+      });
+    await row("old_code", soon, { codeHash: "x" });
+    await row("old_token", soon, { tokenHash: hashToken("old") });
+    const kept = [
+      await row("live_code", soon + 1, { codeHash: "x" }),
+      await row("live_token", soon + 1, { tokenHash: hashToken("live") }),
+    ].map(({ userId }) => userId);
     await server.clock.advanceAsync(LIMITS.sessionPurgeIntervalMs);
     await vi.waitFor(async () => {
       const left = await prisma.passwordReset.findMany();
-      expect(left.map((row) => row.userId)).toEqual([ben.user.id]);
+      expect(left.map(({ userId }) => userId).sort()).toEqual(kept.sort());
     });
-    expect((await confirm(code)).status).toBe(400);
   });
 });
 
 describe("races", () => {
-  it("two confirmations with the right code change the password once", async () => {
+  it("the right code sent several times at once gives one token", async () => {
     const code = await newCode();
+    // All four have checked the code before any of them spends it.
+    const all = gate();
+    let checked = 0;
+    const real = server.services.passwords.verify.bind(server.services.passwords);
+    vi.spyOn(server.services.passwords, "verify").mockImplementation(async (hash, plain) => {
+      const right = await real(hash, plain);
+      checked += 1;
+      if (checked === 4) all.open();
+      await all.opened;
+      return right;
+    });
+    const results = await Promise.all(Array.from({ length: 4 }, () => verify(code)));
+    expect(results.map((res) => res.status).sort()).toEqual([200, 400, 400, 400]);
+    const winner = results.find((res) => res.status === 200);
+    const { resetToken } = PasswordResetVerifyResponseSchema.parse(winner?.body);
+    expect((await confirm(resetToken)).status).toBe(204);
+  });
+
+  it("a new request that lands while the old code is checked cancels it", async () => {
+    const code = await newCode();
+    const checked = gate();
+    const goOn = gate();
+    const real = server.services.passwords.verify.bind(server.services.passwords);
+    vi.spyOn(server.services.passwords, "verify").mockImplementationOnce(async (hash, plain) => {
+      const right = await real(hash, plain);
+      checked.open();
+      await goOn.opened;
+      return right;
+    });
+    const verifying = verify(code).then((res) => res);
+    await checked.opened; // the code was right a moment ago
+    const next = await newCode();
+    goOn.open();
+    expect(errorOf(await verifying).code).toBe("invalid_reset_code");
+    expect((await confirm(tokenOf(await verify(next)))).status).toBe(204);
+  });
+
+  it("two confirmations with one token change the password once", async () => {
+    const token = await newToken();
     const passwords = ["first new password", "second new password"];
-    // Both have checked the code before either of them changes anything.
+    // Both have looked the token up before either of them changes anything.
     const both = gate();
     let hashing = 0;
     const real = server.services.passwords.hash.bind(server.services.passwords);
@@ -360,15 +481,15 @@ describe("races", () => {
       await both.opened;
       return real(plain);
     });
-    const results = await Promise.all(passwords.map((password) => confirm(code, password)));
+    const results = await Promise.all(passwords.map((password) => confirm(token, password)));
     expect(results.map((res) => res.status).sort()).toEqual([204, 400]);
     const winner = results.findIndex((res) => res.status === 204);
     expect((await login(passwords[winner] ?? "")).status).toBe(200);
     expect((await login(passwords[1 - winner] ?? "")).status).toBe(401);
   });
 
-  it("a new request that lands during a confirmation cancels the old code", async () => {
-    const code = await newCode();
+  it("a new request that lands during a confirmation cancels the token", async () => {
+    const token = await newToken();
     const checked = gate();
     const goOn = gate();
     const real = server.services.passwords.hash.bind(server.services.passwords);
@@ -377,13 +498,13 @@ describe("races", () => {
       await goOn.opened;
       return real(plain);
     });
-    const confirming = confirm(code).then((res) => res);
-    await checked.opened; // the code was right a moment ago
+    const confirming = confirm(token).then((res) => res);
+    await checked.opened; // the token was live a moment ago
     const next = await newCode();
     goOn.open();
     expect(errorOf(await confirming).code).toBe("invalid_reset_code");
     expect((await login(OLD)).status).toBe(200);
-    expect((await confirm(next)).status).toBe(204);
+    expect((await confirm(tokenOf(await verify(next)))).status).toBe(204);
   });
 
   it("two requests at once leave the code of the last mail valid", async () => {
@@ -396,11 +517,11 @@ describe("races", () => {
     await Promise.all([ask(), ask()]);
     await mailsDone();
     expect(mailer.sent).toHaveLength(2);
-    expect((await confirm(mailer.sent[1]?.code ?? "")).status).toBe(204);
+    expect((await verify(mailer.sent[1]?.code ?? "")).status).toBe(200);
   });
 
   it("a login that checked the old password before the reset gets no session after it", async () => {
-    const code = await newCode();
+    const token = await newToken();
     const { sessions } = server.services;
     const checked = gate();
     const goOn = gate();
@@ -412,7 +533,7 @@ describe("races", () => {
     });
     const loggingIn = login(OLD).then((res) => res);
     await checked.opened; // the old password was right a moment ago
-    expect((await confirm(code)).status).toBe(204);
+    expect((await confirm(token)).status).toBe(204);
     goOn.open();
     const res = await loggingIn;
     expect(errorOf(res)).toMatchObject({ status: 401, code: "invalid_credentials" });
@@ -441,10 +562,10 @@ describe("races", () => {
     for (let round = 0; round < 8; round++) {
       const password = round === 0 ? OLD : `password of round ${round - 1}`;
       server.clock.advance(LIMITS.passwordResetRequestsPerEmailDaily.windowMs / 4);
-      const code = await newCode();
+      const token = await newToken();
       const cookie = (await login(password)).headers["set-cookie"]?.[0]?.split(";")[0];
       const [reset] = await Promise.all([
-        confirm(code, `password of round ${round}`),
+        confirm(token, `password of round ${round}`),
         ...Array.from({ length: 4 }, () => login(password)),
         post("/api/auth/logout", {}, cookie),
       ]);
@@ -455,51 +576,68 @@ describe("races", () => {
 });
 
 describe("too many requests at once", () => {
-  /** Fills the background queue (2 running, 50 waiting) from many client addresses. */
-  function fillQueue(target = server): void {
-    for (let i = 0; i < 52; i++) {
-      const body = { email: `flood${i}@example.com`, language: "en" } as const;
-      expect(target.services.passwordReset.request(body, `10.0.0.${i}`)).toEqual({ ok: true });
-    }
-    expect(target.services.passwordReset.pendingMails()).toBe(52);
-  }
-
-  it("answers known and unknown addresses alike while the queue is full, then recovers", async () => {
-    const normal = await ask("ben@example.com");
-    await mailsDone();
+  /**
+   * Fills the background queue (2 running, 50 waiting) from many clients. No code is hashed before
+   * the returned function is called.
+   */
+  async function fillQueue(target = server): Promise<() => void> {
+    const users = Array.from({ length: 52 }, (_, i) => `flood${i}`);
+    await prisma.user.createMany({
+      data: users.map((name) => ({
+        username: name,
+        usernameLower: name,
+        email: `${name}@example.com`,
+        passwordHash: "x",
+      })),
+    });
     const hashing = gate();
-    const real = server.services.passwords.hash.bind(server.services.passwords);
-    const spy = vi.spyOn(server.services.passwords, "hash").mockImplementation(async (plain) => {
+    const real = target.services.passwords.hash.bind(target.services.passwords);
+    vi.spyOn(target.services.passwords, "hash").mockImplementation(async (plain) => {
       await hashing.opened;
       return real(plain);
     });
-    fillQueue();
-    const known = await ask();
-    const unknown = await ask("nobody@example.com");
-    expect(answer(known)).toEqual(answer(normal));
-    expect(answer(unknown)).toEqual(answer(normal));
+    const { passwordReset } = target.services;
+    const results = await Promise.all(
+      users.map((name, i) =>
+        passwordReset.request({ email: `${name}@example.com`, language: "en" }, `10.0.0.${i}`),
+      ),
+    );
+    expect(results).toEqual(Array(52).fill({ ok: true }));
+    expect(passwordReset.pendingMails()).toBe(52);
+    return hashing.open;
+  }
+
+  const BUSY = {
+    status: 503,
+    code: "mail_busy",
+    message: "Mail cannot be sent right now. Try again later.",
+  };
+
+  it("answers mail_busy while the queue is full, then recovers", async () => {
+    const open = await fillQueue();
+    expect(errorOf(await ask())).toEqual(BUSY);
+    expect(errorOf(await ask("nobody@example.com")).code).toBe("email_not_found");
     expect(server.services.passwordReset.pendingMails()).toBe(52);
-    hashing.open();
+    open();
     await mailsDone();
-    spy.mockRestore();
-    expect(mailer.sent).toEqual([]); // both were dropped
-    expect((await confirm(await newCode())).status).toBe(204);
+    expect(mailer.sent).toHaveLength(52);
+    expect(mailer.sent.map((mail) => mail.to)).not.toContain(EMAIL);
+    expect((await verify(await newCode())).status).toBe(200);
   });
 
-  it("answers alike at the daily mail limit, and an earlier code stays valid", async () => {
+  it("answers mail_busy at the daily mail limit, and an earlier code stays valid", async () => {
     const code = await newCode();
-    const normal = await ask("nobody@example.com");
     const daily = server.services.passwordReset.limiters.find((l) => l.count(ALL_MAILS) === 1);
     for (let i = 1; i < LIMITS.passwordResetMailsDaily.limit; i++) daily?.record(ALL_MAILS);
-    expect(answer(await ask())).toEqual(answer(normal));
-    expect(answer(await ask("nobody@example.com"))).toEqual(answer(normal));
+    expect(errorOf(await ask())).toEqual(BUSY);
     await mailsDone();
     expect(mailer.sent).toHaveLength(1);
-    expect((await confirm(code)).status).toBe(204);
+    expect((await verify(code)).status).toBe(200);
   });
 
   it("lets a login finish while the queue is still full of work", async () => {
-    fillQueue();
+    const open = await fillQueue();
+    open();
     expect((await login(OLD)).status).toBe(200);
     // Two of four hashing threads work on the queue: a login does not wait for its end.
     expect(server.services.passwordReset.pendingMails()).toBeGreaterThan(20);
@@ -508,15 +646,11 @@ describe("too many requests at once", () => {
 
   it("closes cleanly with a full queue and starts none of the waiting work", async () => {
     const other = await start({ mailer });
-    const hashing = gate();
-    const hash = vi.spyOn(other.services.passwords, "hash").mockImplementation(async () => {
-      await hashing.opened;
-      return "a hash";
-    });
-    fillQueue(other);
+    const open = await fillQueue(other);
+    const { hash } = other.services.passwords;
     await settle(0);
     await other.close();
-    hashing.open();
+    open();
     await other.services.passwordReset.drain(1000);
     await settle();
     expect(hash).toHaveBeenCalledTimes(2);
@@ -531,7 +665,7 @@ describe("live sockets", () => {
     const ben = await seedUser(server, { username: "ChefBen", email: "ben@example.com" });
     const annas = track(await connectSocket(server, { cookie: anna.cookie }));
     const bens = track(await connectSocket(server, { cookie: ben.cookie }));
-    expect((await confirm(await newCode())).status).toBe(204);
+    expect((await confirm(await newToken())).status).toBe(204);
     expect(await nextEvent(annas, "session:expired")).toEqual({});
     await waitForDisconnect(annas);
     await settle();
@@ -543,12 +677,12 @@ describe("live sockets", () => {
     const socket = track(await connectSocket(server, { cookie: anna.cookie }));
     expect((await login(OLD, EMAIL, anna.cookie)).status).toBe(200); // revokes the socket's session
     expect(socket.connected).toBe(true); // it would live until its next re-check
-    expect((await confirm(await newCode())).status).toBe(204);
+    expect((await confirm(await newToken())).status).toBe(204);
     await waitForDisconnect(socket);
   });
 
   it("refuses a handshake that read its session just before the reset", async () => {
-    const code = await newCode();
+    const token = await newToken();
     const { sessions } = server.services;
     const read = gate();
     const goOn = gate();
@@ -562,7 +696,7 @@ describe("live sockets", () => {
     const socket = track(openSocket(server, { cookie: anna.cookie }));
     socket.connect();
     await read.opened;
-    expect((await confirm(code)).status).toBe(204);
+    expect((await confirm(token)).status).toBe(204);
     goOn.open();
     expect(await nextEvent(socket, "session:expired")).toEqual({});
     await waitForDisconnect(socket);
@@ -572,7 +706,7 @@ describe("live sockets", () => {
 
 describe("handshakes around a reset", () => {
   it("refuses one whose session a login replaced before the reset; a new login connects", async () => {
-    const code = await newCode();
+    const token = await newToken();
     const { sessions } = server.services;
     const read = gate();
     const goOn = gate();
@@ -588,7 +722,7 @@ describe("handshakes around a reset", () => {
     await read.opened;
     // The login revokes the session the handshake has just read, so the reset does not find it.
     expect((await login(OLD, EMAIL, anna.cookie)).status).toBe(200);
-    expect((await confirm(code)).status).toBe(204);
+    expect((await confirm(token)).status).toBe(204);
     goOn.open();
     expect(await nextEvent(socket, "session:expired")).toEqual({});
     await waitForDisconnect(socket);
@@ -605,29 +739,43 @@ describe("logs and failures", () => {
     return createConsoleLogger({ includeStack: true, sink: (_level, line) => lines.push(line) });
   }
 
-  it("never logs an address, a code, a password or a hash", async () => {
+  it("never logs an address, a code, a token, a password or a hash", async () => {
     const lines: string[] = [];
     server = await start({ mailer, logger: capturing(lines) });
-    const first = await newCode();
+    const code = await newCode();
     await ask("nobody@example.com");
-    await confirm(wrong(first));
-    await confirm("123456", NEW, "nobody@example.com");
-    await confirm(first, "chefanna");
-    expect((await confirm(first)).status).toBe(204);
+    await verify(wrong(code));
+    await verify("123456", "nobody@example.com");
+    const token = tokenOf(await verify(code));
+    await confirm("a.wrong.token");
+    await confirm(token, "chefanna");
+    expect((await confirm(token)).status).toBe(204);
+    expect((await confirm(token)).status).toBe(400);
     for (let i = 0; i < 4; i++) await ask("nobody@example.com");
     await mailsDone();
 
     const log = lines.join("\n");
     expect(log).toContain(anna.user.id);
-    for (const outcome of ["accepted", "sent", "no_account", "invalid_reset_code", "ok"]) {
+    for (const outcome of [
+      "accepted",
+      "sent",
+      "email_not_found",
+      "too_many_attempts",
+      "invalid_reset_code",
+      "same_as_username",
+      "ok",
+    ]) {
       expect(log).toContain(`"outcome":"${outcome}"`);
     }
     for (const secret of [
       "example.com",
       "hefanna",
       "hefAnna",
-      first,
+      code,
       "123456",
+      token,
+      hashToken(token),
+      "a.wrong.token",
       OLD,
       NEW,
       "argon2",
@@ -636,39 +784,49 @@ describe("logs and failures", () => {
     }
   });
 
-  it("answers a database failure with a generic 500 and logs no address", async () => {
+  it("answers a database failure on any route with a generic 500 and logs nothing secret", async () => {
     const lines: string[] = [];
     server = await start({ mailer, logger: capturing(lines) });
     const code = await newCode();
-    vi.spyOn(prisma, "$transaction").mockRejectedValueOnce(
-      new Error(`failed for ${EMAIL} ${code}`),
-    );
-    const res = await confirm(code);
-    expect(errorOf(res)).toEqual({
-      status: 500,
-      code: "internal_error",
-      message: "Internal error",
-    });
-    expect(lines.join("\n")).not.toContain("example.com");
-    expect(lines.join("\n")).not.toContain(code);
-    expect((await confirm(code)).status).toBe(204);
+    const failure = (secret: string) => new Error(`failed for ${EMAIL} ${secret}`);
+    const expect500 = (res: request.Response) => {
+      expect(errorOf(res)).toEqual({
+        status: 500,
+        code: "internal_error",
+        message: "Internal error",
+      });
+    };
+    vi.spyOn(prisma.user, "findUnique").mockRejectedValueOnce(failure(code));
+    expect500(await ask());
+    vi.spyOn(prisma, "$queryRaw").mockRejectedValueOnce(failure(code));
+    expect500(await verify(code));
+    vi.spyOn(prisma.passwordReset, "updateMany").mockRejectedValueOnce(failure(code));
+    expect500(await verify(code));
+    const token = tokenOf(await verify(code)); // the failures did not spend it
+    vi.spyOn(prisma.passwordReset, "findUnique").mockRejectedValueOnce(failure(token));
+    expect500(await confirm(token));
+    vi.spyOn(prisma, "$transaction").mockRejectedValueOnce(failure(token));
+    expect500(await confirm(token));
+    for (const secret of ["example.com", code, token]) {
+      expect(lines.join("\n")).not.toContain(secret);
+    }
+    expect((await confirm(token)).status).toBe(204);
   });
 
   it("changes nothing when the transaction fails half-way", async () => {
-    const code = await newCode();
+    const token = await newToken();
     const real = prisma.$transaction.bind(prisma) as (work: unknown) => Promise<unknown>;
     const spy = vi.spyOn(prisma, "$transaction").mockImplementation(((work: unknown) => {
-      if (typeof work !== "function") return real(work); // the counted try
       return real(async (tx: unknown) => {
         await (work as (client: unknown) => Promise<unknown>)(tx);
         throw new Error("the connection was lost");
       });
     }) as never);
-    expect((await confirm(code)).status).toBe(500);
+    expect((await confirm(token)).status).toBe(500);
     spy.mockRestore();
     expect(await sessionsOfAnna()).toBe(1);
     expect((await login(OLD)).status).toBe(200);
-    expect((await confirm(code)).status).toBe(204);
+    expect((await confirm(token)).status).toBe(204);
   });
 
   it("closes cleanly while a mail is still on its way", async () => {

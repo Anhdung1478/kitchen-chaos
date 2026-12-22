@@ -202,6 +202,21 @@ describe("database", () => {
             },
           }),
       ]),
+      ...[{}, { codeHash: "x", tokenHash: "a".repeat(64) }].map(
+        (secrets): [string, string, () => Promise<unknown>] => [
+          "password_reset_secret_chk",
+          `a reset with ${Object.keys(secrets).length} secrets`,
+          async () =>
+            prisma.passwordReset.create({
+              data: {
+                userId: await aliceId(),
+                createdAt: new Date("2026-01-01T10:00:00Z"),
+                expiresAt: new Date("2026-01-01T10:10:00Z"),
+                ...secrets,
+              },
+            }),
+        ],
+      ),
     ];
 
     it.each(cases)("%s refuses %s", async (name, _what, insert) => {
@@ -212,12 +227,12 @@ describe("database", () => {
       expect(await prisma.match.count()).toBe(name.startsWith("participant") ? 1 : 0);
     });
 
-    it("the eleven constraints named in the migrations are exactly the eleven under test", async () => {
+    it("the twelve constraints named in the migrations are exactly the twelve under test", async () => {
       const rows = await prisma.$queryRawUnsafe<{ conname: string }[]>(
         "SELECT conname FROM pg_constraint WHERE contype = 'c' AND connamespace = 'public'::regnamespace ORDER BY conname",
       );
       const found = rows.map((r) => r.conname);
-      expect(found).toHaveLength(11);
+      expect(found).toHaveLength(12);
       expect([...new Set(cases.map(([name]) => name))].sort()).toEqual(found);
     });
 

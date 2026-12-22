@@ -86,9 +86,12 @@ model Session {
 /// The one password-reset code a user may have open; a new request replaces it.
 model PasswordReset {
   userId    String   @id @db.Uuid
-  /// Argon2id PHC string of the six-digit code. The code itself is never stored.
-  codeHash  String
-  /// Confirmations tried against this code, counted before the code is checked. At most 5.
+  /// Argon2id PHC string of the six-digit code. The code itself is never stored. Null once the
+  /// right code was typed: then `tokenHash` is set.
+  codeHash  String?
+  /// SHA-256 (hex) of the token the right code was exchanged for. The raw token is never stored.
+  tokenHash String?  @unique @db.Char(64)
+  /// Tries against this code, counted before the code is checked. At most 5.
   tries     Int      @default(0) @db.SmallInt
   createdAt DateTime @db.Timestamptz(3)
   expiresAt DateTime @db.Timestamptz(3)

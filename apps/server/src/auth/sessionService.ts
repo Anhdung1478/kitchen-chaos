@@ -31,6 +31,11 @@ export class PasswordChangedError extends Error {
 const TOKEN_BYTES = 32;
 const TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 
+/** A new secret token: 43 characters. */
+export function createToken(random: RandomSource): string {
+  return random.bytes(TOKEN_BYTES).toString("base64url");
+}
+
 /** SHA-256 of the token as 64 lowercase hex characters: the only form that is stored or compared. */
 export function hashToken(token: string): string {
   return createHash("sha256").update(token, "utf8").digest("hex");
@@ -64,7 +69,7 @@ export class SessionService {
    * and deletes it; or this statement waits for the reset and then finds the changed password.
    */
   async create(userId: string, passwordHash: string): Promise<{ token: string; expiresAt: Date }> {
-    const token = this.random.bytes(TOKEN_BYTES).toString("base64url");
+    const token = createToken(this.random);
     const now = this.clock.now();
     const expiresAt = new Date(now + LIMITS.sessionTtlMs);
     const tokenHash = hashToken(token);

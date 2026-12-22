@@ -2,7 +2,9 @@ import {
   LoginRequestSchema,
   PasswordResetConfirmRequestSchema,
   PasswordResetRequestSchema,
+  PasswordResetVerifyRequestSchema,
   RegisterRequestSchema,
+  type PasswordResetVerifyResponse,
   type UserDto,
   type UserResponse,
 } from "@kc/shared";
@@ -170,18 +172,29 @@ export function createAuthRouter(deps: AuthRouterDeps): Router {
     res.status(204).end();
   });
 
-  // The answer is ready before the service looks anything up: it is the same, and as fast, whether
-  // or not the address has an account.
-  router.post("/password-reset/request", (req, res) => {
+  router.post("/password-reset/request", async (req, res) => {
     const body = parseOrThrow(PasswordResetRequestSchema, req.body);
-    const result = passwordReset.request(body, clientKey(req));
+    const result = await passwordReset.request(body, clientKey(req));
     if (!result.ok) {
       logger.info("password reset request refused", { outcome: result.code });
       if (result.code === "too_many_attempts") throw tooManyAttempts(result.retryAfterMs);
-      throw new ApiError(503, "mail_unavailable");
+      throw new ApiError(result.code === "email_not_found" ? 404 : 503, result.code);
     }
     logger.info("password reset request", { outcome: "accepted" });
     res.status(202).json({});
+  });
+
+  router.post("/password-reset/verify", async (req, res) => {
+    const body = parseOrThrow(PasswordResetVerifyRequestSchema, req.body);
+    const result = await passwordReset.verify(body, clientKey(req));
+    if (!result.ok) {
+      logger.info("password reset code refused", { outcome: result.code });
+      if (result.code === "too_many_attempts") throw tooManyAttempts(result.retryAfterMs);
+      throw new ApiError(400, "invalid_reset_code");
+    }
+    logger.info("password reset code", { outcome: "ok", userId: result.userId });
+    const answer: PasswordResetVerifyResponse = { resetToken: result.resetToken };
+    res.status(200).json(answer);
   });
 
   // Neither sets nor clears a cookie: the player logs in again, and a cookie the browser presents
