@@ -99,6 +99,7 @@
   --kc-primary-line: #ff8e6e;
   /* Text on vermilion: 19 px at weight 800 or larger, never less. */
   --kc-on-son: #fff7ea;
+  --kc-ready-wash: linear-gradient(90deg, rgba(47, 154, 138, 0.36), rgba(47, 154, 138, 0.1));
   --kc-ready-face: linear-gradient(180deg, #217166, var(--kc-jade-700));
   --kc-on-ready: #eafff8;
   --kc-iconbtn-face: rgba(10, 34, 32, 0.6);
@@ -336,9 +337,4 @@
   --kc-shadow-prompt: var(--kc-shadow-btn);
   --kc-shadow-inset: var(--kc-shadow-well);
   --kc-ring-focus: 0 0 0 0.125rem var(--kc-gold-200);
-
-  --kc-dur-instant: 80ms;
-  --kc-dur-slow: var(--kc-dur-base);
-  --kc-dur-pop: var(--kc-dur-base);
-  --kc-ease-bounce: var(--kc-ease-out);
 }

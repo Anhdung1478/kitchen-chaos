@@ -30,7 +30,7 @@
   line-height: 1.3;
   font-weight: 700;
   pointer-events: auto;
-  animation: rise var(--kc-dur-base) var(--kc-ease-out) both;
+  animation: rise var(--kc-dur-base) var(--kc-ease-out) backwards;
 }
 
 /* The mark says the kind of news a second time, for those who cannot tell the colours apart. */

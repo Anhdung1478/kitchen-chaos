@@ -142,7 +142,9 @@ describe("OrderCard", () => {
 
   it("never moves the card of an urgent order: only the glow behind it pulses", () => {
     const css = readFileSync(join(import.meta.dirname, "OrderCard.module.css"), "utf8");
-    expect(css).toMatch(/\.card:has\(\.fill\[data-urgent\]\)::before\s*\{\s*animation: glow 800ms/);
+    expect(css).toMatch(
+      /\.card:has\(\.fill\[data-urgent\]\)::before\s*\{\s*animation:[^}]*glow 800ms/,
+    );
     expect(/@keyframes glow\s*\{[\s\S]*?\n\}/.exec(css)?.[0]).not.toMatch(/transform/);
     expect(css).not.toMatch(/vibrate/);
   });

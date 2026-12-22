@@ -42,6 +42,49 @@ describe("reduced motion in component styles", () => {
   });
 });
 
+/**
+ * The names a stylesheet's animations use that it does not define. CSS Modules gives the keyframes of
+ * each file, and the names in its `animation` lines, a name of their own: one from another file
+ * (global.css too) is never found, and the animation silently does not play.
+ */
+function missingKeyframes(source: string): string[] {
+  const text = source.replace(/\/\*[\s\S]*?\*\//g, "");
+  const defined = new Set([...text.matchAll(/@keyframes\s+([\w-]+)/g)].map((m) => m[1]));
+  const words =
+    /^(none|initial|inherit|unset|revert|infinite|normal|reverse|alternate|alternate-reverse|forwards|backwards|both|running|paused|linear|ease|ease-in|ease-out|ease-in-out|step-start|step-end|important)$/;
+  const missing: string[] = [];
+  for (const [, value] of text.matchAll(/(?<![\w-])animation(?:-name)?:\s*([^;}]+)/g)) {
+    // Inside out, so that calc(var(--a) * var(--b)) goes as a whole.
+    let left = value as string;
+    for (let before = ""; before !== left;) {
+      before = left;
+      left = left.replace(/[\w-]*\([^()]*\)/g, " ");
+    }
+    for (const word of left.split(/[\s,!]+/))
+      if (/^-?[a-z_]/i.test(word) && !words.test(word) && !defined.has(word)) missing.push(word);
+  }
+  return missing;
+}
+
+describe("keyframes", () => {
+  const src = resolve(import.meta.dirname, "..");
+  const sheets = readdirSync(src, { recursive: true, encoding: "utf8" }).filter((name) =>
+    name.endsWith(".css"),
+  );
+
+  it("sees a name from another file, and only that", () => {
+    const own = "@keyframes a { to { opacity: 0; } }";
+    expect(missingKeyframes(`${own} .x { animation: a 1s calc(var(--d) * 2) both; }`)).toEqual([]);
+    expect(missingKeyframes(`${own} .x { animation: a 1s, kc-b 2s ease-in infinite; }`)).toEqual([
+      "kc-b",
+    ]);
+  });
+
+  it.each(sheets)("%s defines every keyframe it plays", (name) => {
+    expect(missingKeyframes(readFileSync(join(src, name), "utf8"))).toEqual([]);
+  });
+});
+
 describe("the look of the shared components", () => {
   const sheets = readdirSync(import.meta.dirname).filter(
     // The order card has numbers of its own (hudLayout.ts).

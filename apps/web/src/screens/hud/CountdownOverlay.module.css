@@ -32,9 +32,16 @@
   text-shadow:
     0 0.04em 0.08em var(--kc-then-950),
     0 0 1.75rem var(--kc-star-glow);
-  animation: kc-pop var(--kc-dur-story) ease-out both;
+  animation: numeral var(--kc-dur-story) var(--kc-ease-out) backwards;
 }
 
 .go {
   color: var(--kc-gold-400);
+}
+
+@keyframes numeral {
+  from {
+    transform: scale(1.25);
+    opacity: 0;
+  }
 }

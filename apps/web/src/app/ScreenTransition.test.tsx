@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import { StrictMode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ScreenTransition } from "./ScreenTransition";
@@ -119,33 +119,28 @@ describe("ScreenTransition", () => {
   });
 });
 
-describe("ScreenTransition entry clip", () => {
-  it("clips overflow only until the entry animation ends", () => {
+describe("ScreenTransition plates", () => {
+  const css = readFileSync(join(import.meta.dirname, "ScreenTransition.module.css"), "utf8");
+
+  it("numbers the plates in reading order, four steps at most", () => {
     render(
       <ScreenTransition routeKey="a">
-        <h1>A</h1>
+        <main>
+          {[0, 1, 2, 3, 4].map((i) => (
+            <section key={i} data-plate="" data-testid="plate" />
+          ))}
+        </main>
       </ScreenTransition>,
     );
-    const root = screen.getByTestId("screen-transition");
-    const clip = root.parentElement as HTMLElement;
-    expect(clip.className).toContain("entering");
-    // jsdom has no CSS animations, so React listens for the prefixed event name
-    fireEvent.animationEnd(root);
-    fireEvent(root, new Event("webkitAnimationEnd", { bubbles: true }));
-    expect(clip.className).not.toContain("entering");
-    const css = readFileSync(join(import.meta.dirname, "ScreenTransition.module.css"), "utf8");
-    expect(css).toMatch(/\.entering\s*\{[^}]*overflow:\s*clip/);
-    expect(css).not.toMatch(/\.(root|clip)\s*\{[^}]*overflow/);
+    const steps = screen
+      .getAllByTestId("plate")
+      .map((el) => el.style.getPropertyValue("--enter-step"));
+    expect(steps).toEqual(["0", "1", "2", "3", "3"]);
   });
 
-  it("never clips a screen that does not animate", () => {
-    render(
-      <ScreenTransition routeKey="m" animate={false}>
-        <h1>M</h1>
-      </ScreenTransition>,
-    );
-    expect(screen.getByTestId("screen-transition").parentElement?.className).not.toContain(
-      "entering",
-    );
+  it("never moves or clips the root, which holds fixed layers", () => {
+    expect(css.match(/\.root\s*\{([^}]*)\}/)?.[1]?.trim()).toBe("height: 100%;");
+    expect(css).not.toMatch(/\.enter\s*\{/);
+    expect(css).not.toMatch(/overflow/);
   });
 });

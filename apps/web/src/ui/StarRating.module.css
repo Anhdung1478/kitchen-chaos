@@ -5,6 +5,7 @@
 }
 
 .item {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -30,9 +31,18 @@
   filter: drop-shadow(0 0 0.25rem var(--kc-star-glow));
 }
 
+.star.under {
+  position: absolute;
+  top: 0;
+}
+
 .reveal {
-  animation: pop 300ms var(--kc-ease-out) both;
-  animation-delay: calc(var(--star-index) * 300ms);
+  --at: calc(var(--reveal) + var(--star-index) * var(--kc-dur-story));
+}
+
+.reveal .star[data-filled] {
+  position: relative;
+  animation: pop 300ms var(--kc-ease-out) var(--at) backwards;
 }
 
 .caption {
@@ -45,6 +55,16 @@
 
 .item:has([data-filled="true"]) .caption {
   color: var(--kc-gold-400);
+}
+
+.reveal .caption {
+  animation: light var(--kc-dur-base) var(--kc-ease-out) var(--at) backwards;
+}
+
+@keyframes light {
+  from {
+    color: var(--kc-egg-400);
+  }
 }
 
 /* The only overshoot in the game: a star is won. */

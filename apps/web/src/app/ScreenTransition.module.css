@@ -1,27 +1,31 @@
-.clip,
 .root {
   height: 100%;
 }
 
-/* No fill-mode "forwards": a lingering transform would turn the root into the containing block of
-   the fixed HUD and overlays. */
-.enter {
-  animation: enter var(--kc-dur-base) var(--kc-ease-out) backwards;
+/*
+ * A screen comes in: what is on it fades, and its plates rise as well, one after the other in reading
+ * order (ScreenTransition numbers them). The kitchen behind it stays where it is, so that nothing
+ * goes dark between two screens. The parts move and never the root: a transform there would make it
+ * the containing block of the fixed layers.
+ */
+.enter > main > *:not([data-testid="backdrop"]) {
+  animation: appear var(--kc-dur-base) var(--kc-ease-out) backwards;
 }
 
-/* Only while the animation runs (ScreenTransition drops the class when it ends): the translated box
-   adds no scrollable overflow, so a screen that fits the window exactly gets no scrollbar flash. */
-.entering {
-  overflow: clip;
+.enter > main [data-plate] {
+  animation: rise var(--kc-dur-base) var(--kc-ease-out)
+    calc(var(--enter-step, 0) * var(--kc-stagger)) backwards;
 }
 
-@keyframes enter {
+@keyframes appear {
   from {
-    transform: translateY(12px);
     opacity: 0;
   }
-  to {
-    transform: translateY(0);
-    opacity: 1;
+}
+
+@keyframes rise {
+  from {
+    transform: translateY(var(--kc-rise));
+    opacity: 0;
   }
 }

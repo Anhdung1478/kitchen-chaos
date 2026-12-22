@@ -4,7 +4,11 @@
   gap: var(--kc-gap-group);
 }
 
+/* The tabs and the highlight share one stacking context: on its way the highlight passes under the
+   words of every tab. */
 .list {
+  position: relative;
+  isolation: isolate;
   display: flex;
   gap: 0.125rem;
   padding: 0.1875rem;
@@ -15,7 +19,6 @@
 
 .tab {
   position: relative;
-  z-index: 0;
   flex: 1;
   min-height: 2rem;
   padding: 0 0.75rem;

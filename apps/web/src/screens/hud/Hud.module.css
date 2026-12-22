@@ -186,14 +186,15 @@
 }
 
 .pop {
-  animation: combo var(--kc-dur-base) var(--kc-ease-out) both;
+  animation: combo var(--kc-dur-base) var(--kc-ease-out);
 }
 
 .flash {
   position: absolute;
   inset: 0;
-  opacity: 0.55;
-  animation: kc-flash-red 600ms ease-out both;
+  background: var(--kc-bad);
+  opacity: 0;
+  animation: flash 600ms ease-out;
 }
 
 /* Without animation the flash would be invisible: keep a static red frame instead. */
@@ -226,7 +227,7 @@
   line-height: 1.3;
   font-weight: 700;
   list-style: none;
-  transition: opacity 600ms ease-out;
+  transition: opacity var(--kc-dur-fast) var(--kc-ease-in);
   zoom: var(--strip);
 }
 
@@ -249,6 +250,12 @@
   min-width: 22px;
   height: 22px;
   font-size: 12px;
+}
+
+@keyframes flash {
+  50% {
+    opacity: 0.4;
+  }
 }
 
 @keyframes tick {

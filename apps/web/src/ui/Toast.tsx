@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type Ref } from "react";
 import { createPortal } from "react-dom";
 import { useT } from "../i18n/useT";
 import { useMatchHud } from "../state/matchHud";
@@ -6,6 +6,8 @@ import { useToasts, type ToastItem } from "../state/toasts";
 import { cx } from "./cx";
 import { hudLayoutFor, toastInBand, toastCapFor, toastDock } from "./hudLayout";
 import { Icon } from "./icons";
+import { fadeAway, Glide, motionOn } from "./motion";
+import { MOTION_MS } from "./theme";
 import styles from "./Toast.module.css";
 import { useViewport } from "./useViewport";
 
@@ -14,7 +16,17 @@ const DISMISS_ERROR_MS = 6000;
 
 const MARKS = { info: "info", success: "check", warning: "alert", error: "cross" } as const;
 
-function Toast({ item, compact, hidden }: { item: ToastItem; compact: boolean; hidden: boolean }) {
+function Toast({
+  item,
+  compact,
+  hidden,
+  ref,
+}: {
+  item: ToastItem;
+  compact: boolean;
+  hidden: boolean;
+  ref: Ref<HTMLDivElement>;
+}) {
   const t = useT();
   const dismiss = useToasts((s) => s.dismiss);
   const { id, variant } = item;
@@ -48,6 +60,7 @@ function Toast({ item, compact, hidden }: { item: ToastItem; compact: boolean; h
 
   return (
     <div
+      ref={ref}
       className={cx(styles.toast, styles[variant], compact && styles.compact)}
       data-testid="toast"
       data-variant={variant}
@@ -116,6 +129,66 @@ function Announcer({ items }: { items: readonly ToastItem[] }) {
   );
 }
 
+/** Where a toast stood in the window, and its slide. */
+interface Place {
+  el: HTMLDivElement;
+  glide: Glide;
+  top: number;
+  left: number;
+  width: number;
+}
+
+/**
+ * When a toast leaves, a picture of it fades out where it stood, and those that stay slide to their
+ * new places once it is nearly gone.
+ */
+function useToastMotion(items: readonly ToastItem[], into: HTMLElement | null) {
+  const elements = useRef(new Map<number, HTMLDivElement>());
+  const places = useRef(new Map<number, Place>());
+  useLayoutEffect(() => {
+    if (!into || !motionOn()) return;
+    const old = places.current;
+    const next = new Map<number, Place>();
+    for (const { id } of items) {
+      const el = elements.current.get(id);
+      const host = el?.offsetParent;
+      if (!el || !host) continue;
+      const box = host.getBoundingClientRect();
+      next.set(id, {
+        el,
+        glide: old.get(id)?.glide ?? new Glide("Y"),
+        top: box.top + el.offsetTop,
+        left: box.left + el.offsetLeft,
+        width: el.offsetWidth,
+      });
+    }
+    places.current = next;
+    const live = new Set(items.map((i) => i.id));
+    let left = false;
+    for (const [id, place] of old) {
+      if (live.has(id)) continue;
+      left = true;
+      fadeAway(place.el, into, {
+        style: {
+          position: "fixed",
+          top: `${place.top}px`,
+          left: `${place.left}px`,
+          width: `${place.width}px`,
+          zIndex: "var(--kc-z-toast)",
+        },
+      });
+    }
+    for (const [id, place] of next) {
+      const by = (old.get(id)?.top ?? place.top) - place.top;
+      if (by !== 0) place.glide.move(place.el, by, { delay: left ? MOTION_MS.fast - 40 : 0 });
+    }
+  }, [items, into]);
+  return (id: number) => (el: HTMLDivElement | null) => {
+    if (el) elements.current.set(id, el);
+    else elements.current.delete(id);
+  };
+}
+
 /** The toasts a window with room for `cap` of them shows: errors first, then the newest. */
 function visibleIds(items: readonly ToastItem[], cap: number): Set<number> | null {
   if (items.length <= cap) return null;
@@ -168,6 +241,7 @@ export function ToastHost() {
       setContainer(null);
     };
   }, []);
+  const refOf = useToastMotion(items, container);
   if (!container) return null;
   // A short window shows one toast (toastCapFor): the newest error while one is active, else the
   // newest toast. The others stay mounted but hidden, so each one's timer still runs from its push
@@ -199,6 +273,7 @@ export function ToastHost() {
       {items.map((item) => (
         <Toast
           key={item.id}
+          ref={refOf(item.id)}
           item={item}
           compact={compact}
           hidden={visible !== null && !visible.has(item.id)}

@@ -12,36 +12,41 @@ import { useSession } from "../../state/session";
 import { prefersReducedMotion } from "../../scene/reducedMotion";
 import { useToasts } from "../../state/toasts";
 import { Backdrop, Button, ChefPortrait, Heading, Icon, Panel, StarRating } from "../../ui";
-import { SLOT_COLOR_NAMES } from "../../ui/theme";
+import { CountNumber } from "../../ui/CountNumber";
+import { cx } from "../../ui/cx";
+import { MOTION_MS, SLOT_COLOR_NAMES } from "../../ui/theme";
 import { PersonalBestBadge } from "../history/PersonalBestBadge";
-import { MISSED_AFTER_MS, SAVING_SLOW_AFTER_MS, countUpValue, savingStatus } from "./countUp";
+import { MISSED_AFTER_MS, SAVING_SLOW_AFTER_MS, savingStatus } from "./countUp";
 import { useMoreBelow } from "./scrollCue";
 import { useRequest } from "../lobby/useRequest";
 import styles from "./ResultsScreen.module.css";
 
 const FANFARE_DELAY_MS = 300;
-const COUNT_UP_MS = 800;
-const TICK_MS = 33;
 
-/** The score counting up from 0, once per result. */
-function useCountUp(target: number, key: string): number {
-  const [value, setValue] = useState(0);
+/**
+ * True while the result may come in beat by beat: until the first key or press, which ends it at
+ * once and does its own work as well. Never under reduced motion.
+ */
+function useBeats(key: string | null): boolean {
+  const [ended, setEnded] = useState<string | null>(null);
+  const moving = key !== null && ended !== key && !prefersReducedMotion();
   useEffect(() => {
-    if (prefersReducedMotion()) {
-      setValue(target);
-      return undefined;
-    }
-    const start = Date.now();
-    setValue(0);
-    const id = setInterval(() => {
-      const elapsed = Date.now() - start;
-      setValue(countUpValue(target, elapsed, COUNT_UP_MS));
-      if (elapsed >= COUNT_UP_MS) clearInterval(id);
-    }, TICK_MS);
-    return () => clearInterval(id);
-  }, [target, key]);
-  return value;
+    if (!moving) return undefined;
+    const end = () => setEnded(key);
+    window.addEventListener("keydown", end, true);
+    window.addEventListener("pointerdown", end, true);
+    return () => {
+      window.removeEventListener("keydown", end, true);
+      window.removeEventListener("pointerdown", end, true);
+    };
+  }, [moving, key]);
+  return moving;
 }
+
+/** The beat of a part and of what is in it. */
+const beat = (n: number) => ({ "--beat": n }) as CSSProperties;
+/** The place in a list that comes in row by row. */
+const item = (n: number) => ({ "--item": n }) as CSSProperties;
 
 /** True once `ms` have passed since `active` last became true. */
 function useElapsed(active: boolean, ms: number): boolean {
@@ -116,7 +121,7 @@ export function ResultsScreen() {
 
   const missed = useElapsed(!hasResult, MISSED_AFTER_MS);
   const slow = useElapsed(hasResult, SAVING_SLOW_AFTER_MS);
-  const animated = useCountUp(result?.score ?? 0, result?.matchId ?? "");
+  const moving = useBeats(result?.matchId ?? null);
   useFanfare(result);
 
   /** Shows a refusal; a store that is behind the server gets one resync, as in the lobby. */
@@ -153,6 +158,13 @@ export function ResultsScreen() {
   const stars = result?.stars ?? 0;
   const won = stars >= 1;
   const alone = result?.playerCount === 1;
+  // The beats, 450 ms apart: the verdict, the score, each star won, the new best, the match, the
+  // team, the foot. The match waits only half a beat after the new best, which is often not there.
+  const starBeat = 2;
+  const bestBeat = starBeat + stars;
+  const matchBeat = bestBeat + (won ? 0.5 : 0);
+  const teamBeat = matchBeat + 1;
+  const footBeat = teamBeat + (alone ? 0 : 1);
   const played = result?.levelId ?? null;
   const inCampaign = played !== null && stageNumber(played) !== null;
   const next = won && played !== null ? stageAfter(played) : null;
@@ -221,7 +233,11 @@ export function ResultsScreen() {
   return (
     <main className={styles.screen}>
       <Backdrop chapter={chapter} strong />
-      <Panel variant="ornate" className={styles.card} data-testid="results">
+      <Panel
+        variant="ornate"
+        className={cx(styles.card, moving && styles.beats)}
+        data-testid="results"
+      >
         {result === null ? (
           <>
             <h1 className={styles.verdict} data-won="false">
@@ -240,16 +256,16 @@ export function ResultsScreen() {
         ) : (
           <>
             <Medal won={won} />
-            {won ? <div className={styles.glow} aria-hidden="true" /> : null}
+            {won ? <div className={cx(styles.glow, styles.fade)} aria-hidden="true" /> : null}
             <div className={styles.summary} data-testid="results-summary">
               <h1
-                className={styles.verdict}
+                className={cx(styles.verdict, styles.settle)}
                 data-testid={won ? "results-headline" : undefined}
                 data-won={won}
               >
                 {won ? t("results.won") : t("results.title")}
               </h1>
-              <Heading center className={styles.stage} data-testid="results-stage">
+              <Heading center className={cx(styles.stage, styles.fade)} data-testid="results-stage">
                 <span>
                   {number === null ? null : <b>{number}</b>}
                   {number === null ? null : " "}
@@ -257,24 +273,33 @@ export function ResultsScreen() {
                 </span>
               </Heading>
               {won ? (
-                <p className={styles.line}>
+                <p className={cx(styles.line, styles.fade)}>
                   {t(`results.${alone ? "alone" : "headline"}.${result.stars}`)}
                 </p>
               ) : (
-                <p className={styles.line} data-testid="results-headline" data-won={won}>
+                <p
+                  className={cx(styles.line, styles.fade)}
+                  data-testid="results-headline"
+                  data-won={won}
+                >
                   {t("results.notYet", { score: result.starThresholds[0] })}
                 </p>
               )}
 
-              <div className={styles.hero}>
+              <div className={cx(styles.hero, styles.beat)} style={beat(1)}>
                 <div className={styles.scoreColumn}>
                   <p className={styles.scoreLabel}>
                     {t(alone ? "results.ownScore" : "results.teamScore")}
                   </p>
                   <p className={styles.score}>
-                    <span aria-hidden="true" data-testid="results-score-anim">
-                      {animated}
-                    </span>
+                    <CountNumber
+                      key={result.matchId}
+                      value={result.score}
+                      from={0}
+                      delay={MOTION_MS.story}
+                      still={!moving}
+                      data-testid="results-score-anim"
+                    />
                     <span className="kc-visually-hidden" data-testid="results-score">
                       {result.score}
                     </span>
@@ -290,7 +315,7 @@ export function ResultsScreen() {
                     <StarRating
                       stars={result.stars}
                       size="lg"
-                      reveal={stars > 0}
+                      reveal={moving ? starBeat * MOTION_MS.story : undefined}
                       captions={[
                         t("results.starThreshold", { score: result.starThresholds[0] }),
                         t("results.starThreshold", { score: result.starThresholds[1] }),
@@ -298,7 +323,7 @@ export function ResultsScreen() {
                       ]}
                     />
                   </div>
-                  <div className={styles.best}>
+                  <div className={cx(styles.best, styles.beat)} style={beat(bestBeat)}>
                     {personalBest ? (
                       <div data-testid="results-personal-best">
                         <PersonalBestBadge label={t("results.personalBest")} />
@@ -310,22 +335,25 @@ export function ResultsScreen() {
             </div>
 
             <div className={alone ? styles.colsAlone : styles.cols}>
-              <div>
-                <Heading>{t("lobby.map")}</Heading>
+              <div style={beat(matchBeat)}>
+                <Heading className={styles.beat}>{t("lobby.map")}</Heading>
                 <dl className={styles.totals}>
-                  <div>
+                  <div className={styles.beat} style={item(0)}>
                     <dt>{t("results.completed")}</dt>
                     <dd>{result.ordersCompleted}</dd>
                   </div>
-                  <div className={result.ordersFailed > 0 ? styles.bad : undefined}>
+                  <div
+                    className={cx(styles.beat, result.ordersFailed > 0 && styles.bad)}
+                    style={item(1)}
+                  >
                     <dt>{t("results.failed")}</dt>
                     <dd>{result.ordersFailed}</dd>
                   </div>
-                  <div>
+                  <div className={styles.beat} style={item(2)}>
                     <dt>{t("results.tips")}</dt>
                     <dd>{result.tipsTotal}</dd>
                   </div>
-                  <div className={styles.gold}>
+                  <div className={cx(styles.beat, styles.gold)} style={item(3)}>
                     <dt
                       title={t("results.bestComboHint")}
                       aria-describedby="results-best-combo-hint"
@@ -340,8 +368,8 @@ export function ResultsScreen() {
                 </dl>
               </div>
               {alone ? null : (
-                <div className={styles.team} data-testid="results-players">
-                  <Heading>{t("results.team")}</Heading>
+                <div className={styles.team} style={beat(teamBeat)} data-testid="results-players">
+                  <Heading className={styles.beat}>{t("results.team")}</Heading>
                   <div className={styles.playersWrap} data-more={more ? "true" : "false"}>
                     <div
                       ref={scrollRef}
@@ -351,7 +379,7 @@ export function ResultsScreen() {
                       aria-label={t("results.team")}
                     >
                       <table className={styles.players}>
-                        <thead>
+                        <thead className={styles.fade}>
                           <tr>
                             <th scope="col">
                               <span className="kc-visually-hidden">{t("results.team")}</span>
@@ -363,7 +391,7 @@ export function ResultsScreen() {
                           </tr>
                         </thead>
                         <tbody>
-                          {players.map((p) => {
+                          {players.map((p, row) => {
                             const rp = room?.players.find((x) => x.userId === p.userId);
                             const chefKey = `chef.${p.chefId}`;
                             const name =
@@ -372,9 +400,10 @@ export function ResultsScreen() {
                             return (
                               <tr
                                 key={p.userId}
-                                className={p.userId === userId ? styles.mine : undefined}
+                                className={cx(styles.beat, p.userId === userId && styles.mine)}
                                 style={
                                   {
+                                    ...item(row),
                                     "--slot": colour,
                                     "--kc-portrait-ring": colour,
                                   } as CSSProperties
@@ -412,9 +441,9 @@ export function ResultsScreen() {
           </>
         )}
 
-        <div className={styles.actions}>
+        <div className={styles.actions} style={beat(footBeat)}>
           {result === null ? null : (
-            <div className={styles.notes}>
+            <div className={cx(styles.notes, styles.fade)}>
               <p
                 className={styles.saving}
                 role="status"
@@ -446,7 +475,7 @@ export function ResultsScreen() {
               ) : null}
             </div>
           )}
-          <div className={styles.buttons}>{buttons}</div>
+          <div className={cx(styles.buttons, styles.fade)}>{buttons}</div>
         </div>
       </Panel>
     </main>

@@ -448,6 +448,44 @@
   font-weight: 700;
 }
 
+/*
+ * The result comes in beat by beat (--beat, a story's length apart; --item for the rows of a list).
+ * Everything is in the page and can be pressed from the first frame; without .beats it is all there.
+ */
+.beats .settle,
+.beats .beat,
+.beats .fade {
+  --at: calc(var(--beat, 0) * var(--kc-dur-story) + var(--item, 0) * var(--kc-stagger));
+  animation: rise var(--kc-dur-base) var(--kc-ease-out) var(--at) backwards;
+}
+
+.beats .settle {
+  animation-duration: var(--kc-dur-story);
+}
+
+.beats .fade {
+  animation-name: appear;
+}
+
+/* Said when the server has saved the match, which may be after their beat. */
+.best > *,
+.opened {
+  animation: appear var(--kc-dur-base) var(--kc-ease-out);
+}
+
+@keyframes rise {
+  from {
+    transform: translateY(var(--kc-rise));
+    opacity: 0;
+  }
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+
 /* Narrower than the smallest window the card is drawn for: the columns stack. */
 @media (max-width: 760px) {
   .cols {

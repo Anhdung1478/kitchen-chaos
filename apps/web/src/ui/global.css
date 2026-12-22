@@ -112,65 +112,19 @@ h1[tabindex="-1"]:focus-visible,
   font-variant-numeric: tabular-nums lining-nums;
 }
 
-@keyframes kc-pop {
-  0% {
-    transform: scale(0.6);
-    opacity: 0;
-  }
-  60% {
-    transform: scale(1.08);
-    opacity: 1;
-  }
-  80% {
-    transform: scale(0.97);
-  }
-  100% {
-    transform: scale(1);
-    opacity: 1;
-  }
+/* A number that counts (CountNumber). */
+.kc-count {
+  display: inline-block;
 }
 
-@keyframes kc-wiggle {
-  0% {
-    transform: rotate(-3deg);
-  }
-  50% {
-    transform: rotate(3deg);
-  }
-  100% {
-    transform: rotate(0);
-  }
+/* The picture of something that has just left, on its way out (motion.ts). */
+.kc-leaving {
+  pointer-events: none;
 }
 
-@keyframes kc-flash-red {
-  0%,
-  100% {
-    background-color: transparent;
-  }
-  50% {
-    background-color: var(--kc-chili-200);
-  }
-}
-
-@keyframes kc-pulse {
-  0%,
-  100% {
-    transform: scale(1);
-  }
-  50% {
-    transform: scale(1.06);
-  }
-}
-
-@keyframes kc-rise-fade {
-  0% {
-    transform: translateY(0);
-    opacity: 1;
-  }
-  100% {
-    transform: translateY(-40px);
-    opacity: 0;
-  }
+.kc-leaving,
+.kc-leaving * {
+  animation: none !important;
 }
 
 /*

@@ -15,10 +15,11 @@
   box-shadow:
     0 6px 16px var(--kc-shade),
     inset 0 0 0 1px var(--kc-shade-line);
-  animation:
-    arrive var(--kc-dur-base) var(--kc-ease-out) both,
-    fresh 600ms linear;
+  /* The queue sets the delay while the cards before this one are still closing up. */
+  animation: arrive var(--kc-dur-base) var(--kc-ease-out) var(--arrive-delay, 0ms) backwards;
   --card-line: var(--kc-trim);
+  --halo-line: var(--kc-gold-200);
+  --halo: 0 0 0 1px var(--kc-glow-new);
   --nail: var(--kc-gold-500);
 }
 
@@ -39,23 +40,26 @@
   content: "";
 }
 
-/* The glow of a card that is running out of time: an element of its own, so that its pulse is
-   opacity alone and the words and pictures on the card stay still. */
+/* The light on the card's edge: bright for a moment when the card is new, and the glow of one that is
+   running out of time. An element of its own, so that it is opacity alone that changes and the words
+   and pictures on the card stay still. */
 .card::before {
   position: absolute;
   inset: -1.5px;
-  z-index: -1;
+  border: 1.5px solid var(--halo-line);
   border-radius: inherit;
-  box-shadow:
-    0 0 0 1px var(--kc-glow-son),
-    0 0 18px var(--kc-glow-son);
+  box-shadow: var(--halo);
   opacity: 0;
+  pointer-events: none;
+  animation: fresh 600ms linear var(--arrive-delay, 0ms) backwards;
   content: "";
 }
 
 .card:has(.fill[data-tier="danger"]) {
   --card-line: var(--kc-son-400);
   --nail: var(--kc-son-400);
+  --halo-line: var(--kc-son-400);
+  --halo: 0 0 0 1px var(--kc-glow-son), 0 0 18px var(--kc-glow-son);
 }
 
 .card:has(.fill[data-tier="danger"])::before {
@@ -63,7 +67,9 @@
 }
 
 .card:has(.fill[data-urgent])::before {
-  animation: glow 800ms ease-in-out infinite;
+  animation:
+    light var(--kc-dur-base) var(--kc-ease-out),
+    glow 800ms ease-in-out var(--kc-dur-base) infinite;
 }
 
 .head {
@@ -121,11 +127,12 @@
   background: var(--kc-bar-danger);
 }
 
-/* Leaving: what is left without animation is the colour, for the time the HUD keeps the card. */
+/* Leaving: what is left without animation is the colour, for the time the queue keeps the card
+   (ORDER_LEAVE_MS in OrderQueue.tsx, as long as these animations). */
 .served {
   --card-line: var(--kc-jade-300);
   --nail: var(--kc-jade-300);
-  animation: served 300ms var(--kc-ease-in) both;
+  animation: served 300ms var(--kc-ease-in) forwards;
 }
 
 .served .fill {
@@ -136,7 +143,7 @@
   --card-line: var(--kc-son-400);
   --nail: var(--kc-son-400);
   transform-origin: 50% -5px;
-  animation: expired 300ms var(--kc-ease-in) both;
+  animation: expired var(--kc-dur-base) var(--kc-ease-in) forwards;
 }
 
 .served::before,
@@ -150,19 +157,21 @@
     transform: translateX(24px);
     opacity: 0;
   }
-  to {
-    transform: translateX(0);
-    opacity: 1;
-  }
 }
 
 @keyframes fresh {
   0%,
   70% {
-    border-color: var(--kc-gold-200);
-    box-shadow:
-      0 0 0 1px var(--kc-glow-new),
-      0 6px 16px var(--kc-shade);
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes light {
+  from {
+    opacity: 0;
   }
 }
 

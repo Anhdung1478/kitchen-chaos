@@ -5,11 +5,12 @@ import { useT } from "../../i18n/useT";
 import { useMatchHud } from "../../state/matchHud";
 import { useSettings } from "../../state/settings";
 import { KeyCap } from "../../ui/KeyCap";
+import { MOTION_MS } from "../../ui/theme";
 import styles from "./Hud.module.css";
 
 /** How long the strip stays after play starts. */
 export const CONTROLS_HINT_MS = 20_000;
-const FADE_MS = 600;
+const FADE_MS = MOTION_MS.fast;
 
 const ROWS: readonly {
   id: "move" | "interact" | "prepare" | "dash" | "throw";

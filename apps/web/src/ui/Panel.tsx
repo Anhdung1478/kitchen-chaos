@@ -27,6 +27,7 @@ export function Panel({
   return (
     <section
       className={cx(styles.panel, styles[variant], styles[`pad-${padding}`], className)}
+      data-plate=""
       data-testid={testId}
     >
       {title ? <Heading className={styles.title}>{title}</Heading> : null}

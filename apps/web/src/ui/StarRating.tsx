@@ -10,12 +10,13 @@ const STAR_POINTS =
 export function StarRating({
   stars,
   size = "md",
-  reveal = false,
+  reveal,
   captions,
 }: {
   stars: 0 | 1 | 2 | 3;
   size?: "sm" | "md" | "lg";
-  reveal?: boolean;
+  /** The stars won come one by one, the first after so many milliseconds. Without it all are there. */
+  reveal?: number;
   captions?: readonly [string, string, string];
 }) {
   const t = useT();
@@ -24,11 +25,28 @@ export function StarRating({
     <div className={styles.root} role="img" aria-label={t("common.a11y.stars", { n: stars })}>
       {[0, 1, 2].map((i) => {
         const filled = i < stars;
+        const won = filled && reveal !== undefined;
         return (
-          <div key={i} className={styles.item}>
+          <div
+            key={i}
+            className={cx(styles.item, won && styles.reveal)}
+            style={{ "--star-index": i, "--reveal": `${reveal ?? 0}ms` } as CSSProperties}
+          >
+            {/* The empty star that the won one lands on. */}
+            {won ? (
+              <svg
+                className={cx(styles.star, styles.under)}
+                style={{ "--star-size": px } as CSSProperties}
+                viewBox="0 0 24 24"
+                aria-hidden="true"
+                focusable="false"
+              >
+                <polygon points={STAR_POINTS} />
+              </svg>
+            ) : null}
             <svg
-              className={cx(styles.star, reveal && styles.reveal)}
-              style={{ "--star-index": i, "--star-size": px } as CSSProperties}
+              className={styles.star}
+              style={{ "--star-size": px } as CSSProperties}
               width={px}
               height={px}
               viewBox="0 0 24 24"

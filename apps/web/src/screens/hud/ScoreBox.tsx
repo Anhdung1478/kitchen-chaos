@@ -1,10 +1,11 @@
 import { useT } from "../../i18n/useT";
 import { useMatchHud } from "../../state/matchHud";
+import { CountNumber } from "../../ui/CountNumber";
 import { cx } from "../../ui/cx";
 import styles from "./Hud.module.css";
 
 /**
- * The team score and, from ×2, the combo. `pop` is the combo just risen to; the number carries the
+ * The team score, counting to each new value, and, from ×2, the combo. `pop` is the combo just risen to; the number carries the
  * pop class while `pop` is set.
  */
 export function ScoreBox({ pop }: { pop: number | null }) {
@@ -16,7 +17,8 @@ export function ScoreBox({ pop }: { pop: number | null }) {
       <div className={styles.score} role="status" aria-live="polite" aria-atomic="true">
         <span className={cx("kc-label", styles.scoreLabel)}>{t("hud.score")}</span>{" "}
         <span className="kc-num" data-testid="hud-score" data-score={score}>
-          {score}
+          <CountNumber value={score} />
+          <span className="kc-visually-hidden">{score}</span>
         </span>
       </div>
       {combo >= 2 ? (

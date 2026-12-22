@@ -65,7 +65,7 @@ describe("OrderQueue", () => {
     expect(bar.style.width).toBe("50%");
   });
 
-  it("keeps a served card for 600 ms after it leaves the list, then removes it", () => {
+  it("keeps a served card in its place for 300 ms after it leaves the list, then removes it", () => {
     vi.useFakeTimers();
     useMatchHud.getState().set({ orders: [order(1), order(2), order(3)] });
     const { rerender } = render(<OrderQueue marks={NONE} />);
@@ -78,11 +78,11 @@ describe("OrderQueue", () => {
       "2",
       "3",
     ]);
-    act(() => vi.advanceTimersByTime(ORDER_LEAVE_MS - 1));
+    act(() => vi.advanceTimersByTime(ORDER_LEAVE_MS.served - 1));
     expect(screen.queryByTestId("hud-order-2")).not.toBeNull();
     act(() => vi.advanceTimersByTime(1));
     expect(screen.queryByTestId("hud-order-2")).toBeNull();
-    expect(ORDER_LEAVE_MS).toBe(600);
+    expect(ORDER_LEAVE_MS).toEqual({ served: 300, expired: 180 });
   });
 
   it("keeps the bar of a leaving card where it was: empty when the order ran out", () => {
@@ -112,8 +112,37 @@ describe("OrderQueue", () => {
     expect(screen.queryByTestId("hud-order-2")).toBeNull();
     rerender(<OrderQueue marks={new Map([[2, "expired"]])} />);
     expect(screen.getByTestId("hud-order-2")).toHaveAttribute("data-status", "expired");
-    act(() => vi.advanceTimersByTime(ORDER_LEAVE_MS));
+    act(() => vi.advanceTimersByTime(ORDER_LEAVE_MS.expired));
     expect(screen.queryByTestId("hud-order-2")).toBeNull();
+  });
+
+  it("keeps the element of a card that leaves, so that its exit starts once", () => {
+    vi.useFakeTimers();
+    useMatchHud.getState().set({ orders: [order(1), order(2)] });
+    const { rerender } = render(<OrderQueue marks={NONE} />);
+    const card = screen.getByTestId("hud-order-1");
+    rerender(<OrderQueue marks={new Map([[1, "served"]])} />);
+    act(() => useMatchHud.getState().set({ orders: [order(2)] }));
+    expect(screen.getByTestId("hud-order-1")).toBe(card);
+  });
+
+  it("keeps each leaving card between its neighbours when several leave one after the other", () => {
+    vi.useFakeTimers();
+    const ids = () => screen.getAllByTestId(/^hud-order-/).map((c) => c.dataset.orderId);
+    useMatchHud.getState().set({ orders: [1, 2, 3, 4].map((id) => order(id)) });
+    const first: OrderMarks = new Map([[1, "served"]]);
+    const both: OrderMarks = new Map([...first, [3, "served"]]);
+    const { rerender } = render(<OrderQueue marks={NONE} />);
+    rerender(<OrderQueue marks={first} />);
+    act(() => useMatchHud.getState().set({ orders: [2, 3, 4].map((id) => order(id)) }));
+    act(() => vi.advanceTimersByTime(200));
+    rerender(<OrderQueue marks={both} />);
+    act(() => useMatchHud.getState().set({ orders: [2, 4].map((id) => order(id)) }));
+    expect(ids()).toEqual(["1", "2", "3", "4"]);
+    act(() => vi.advanceTimersByTime(100));
+    expect(ids()).toEqual(["2", "3", "4"]);
+    act(() => vi.advanceTimersByTime(200));
+    expect(ids()).toEqual(["2", "4"]);
   });
 
   it("drops a card without an event at once", () => {

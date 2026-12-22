@@ -2,6 +2,8 @@
 .slot {
   --slot-colour: var(--kc-slot-coral);
   --kc-portrait-ring: var(--slot-colour);
+  position: relative;
+  isolation: isolate;
   display: flex;
   align-items: center;
   gap: 0.625rem;
@@ -14,6 +16,22 @@
   border: 1px solid var(--kc-row-line);
   border-left: 3px solid var(--slot-colour);
   border-radius: var(--kc-radius-cell);
+}
+
+/* Ready: a jade wash fills the row from the left, over its own face and under what is on it. */
+.slot::before {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--kc-ready-wash);
+  transform: scaleX(0);
+  transform-origin: 0 0;
+  transition: transform var(--kc-dur-base) var(--kc-ease-out);
+  content: "";
+}
+
+.slot[data-ready="true"]::before {
+  transform: scaleX(1);
 }
 
 .compact {
@@ -130,6 +148,13 @@
 .ready::before {
   background: currentcolor;
   box-shadow: 0 0 0.375rem currentcolor;
+  animation: light var(--kc-dur-base) var(--kc-ease-out);
+}
+
+@keyframes light {
+  from {
+    opacity: 0;
+  }
 }
 
 .notReady::before {

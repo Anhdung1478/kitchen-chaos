@@ -1,7 +1,13 @@
-import { useId, useRef, type KeyboardEvent, type ReactNode } from "react";
+import { useId, useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
 import { cx } from "./cx";
+import { playMotion, progressOf } from "./motion";
 import { uiClick } from "./uiSound";
 import styles from "./Tabs.module.css";
+
+interface Box {
+  x: number;
+  width: number;
+}
 
 export function Tabs<K extends string>({
   tabs,
@@ -26,6 +32,37 @@ export function Tabs<K extends string>({
   const refs = useRef(new Map<K, HTMLButtonElement>());
   const tabId = (k: K) => `${id}-tab-${k}`;
   const panelId = `${id}-panel`;
+  const highlight = useRef<HTMLSpanElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  const last = useRef<{ x: number; width: number; from: Box; slide: Animation | null } | null>(
+    null,
+  );
+
+  // The highlight slides from the tab it was on, or from where it is on its way there; the new
+  // content fades in. Both are only looks: the tab has changed already.
+  useLayoutEffect(() => {
+    const tab = refs.current.get(active);
+    if (!tab) return;
+    const to: Box = { x: tab.offsetLeft, width: tab.offsetWidth };
+    const old = last.current;
+    last.current = { ...to, from: to, slide: null };
+    if (!old || !highlight.current || !panel.current || to.width === 0) return;
+    if (old.x === to.x && old.width === to.width) return;
+    const p = progressOf(old.slide);
+    const from: Box = {
+      x: old.from.x + (old.x - old.from.x) * p,
+      width: old.from.width + (old.width - old.from.width) * p,
+    };
+    last.current.from = from;
+    last.current.slide = playMotion(highlight.current, [
+      {
+        transformOrigin: "0 0",
+        transform: `translateX(${from.x - to.x}px) scaleX(${from.width / to.width})`,
+      },
+      { transformOrigin: "0 0", transform: "none" },
+    ]);
+    playMotion(panel.current, [{ opacity: 0 }, { opacity: 1 }]);
+  }, [active]);
 
   const select = (index: number) => {
     const tab = tabs[(index + tabs.length) % tabs.length];
@@ -75,13 +112,16 @@ export function Tabs<K extends string>({
               }}
               data-testid={t.testId}
             >
-              {selected ? <span className={styles.highlight} aria-hidden="true" /> : null}
+              {selected ? (
+                <span ref={highlight} className={styles.highlight} aria-hidden="true" />
+              ) : null}
               {t.content ?? t.label}
             </button>
           );
         })}
       </div>
       <div
+        ref={panel}
         className={styles.panel}
         role="tabpanel"
         tabIndex={panelFocusable ? 0 : undefined}

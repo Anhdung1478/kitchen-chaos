@@ -1,5 +1,5 @@
 import type { ChapterDef } from "@kc/game-content";
-import { useState } from "react";
+import { useLayoutEffect, useState } from "react";
 import floatingUrl from "../assets/pictures/backdrop-floating-restaurant.webp";
 import marketUrl from "../assets/pictures/backdrop-night-market.webp";
 import starterUrl from "../assets/pictures/backdrop-starter-kitchen.webp";
@@ -20,9 +20,12 @@ export const BACKDROP_URLS: Readonly<Partial<Record<Chapter, string>>> = {
 /** The brand picture: every screen that belongs to no chapter. */
 const DEFAULT_CHAPTER: Chapter = "night-market";
 
+/** The picture on the page now; while the next screen first renders, the one of the last screen. */
+let standing: Chapter | null = null;
+
 /**
  * A kitchen behind the whole window, under two gradients that keep the plates on it readable. When
- * the chapter changes, the new picture fades in over the old one.
+ * the chapter changes, on the same screen or with the next one, the new picture fades in over the old one.
  */
 export function Backdrop({
   chapter = DEFAULT_CHAPTER,
@@ -32,11 +35,17 @@ export function Backdrop({
   /** The darker edge, for a screen that is one card in the middle (the results). */
   strong?: boolean;
 }) {
-  const [shown, setShown] = useState<{ now: Chapter; before: Chapter | null }>({
+  const [shown, setShown] = useState<{ now: Chapter; before: Chapter | null }>(() => ({
     now: chapter,
-    before: null,
-  });
+    before: standing === chapter ? null : standing,
+  }));
   if (shown.now !== chapter) setShown({ now: chapter, before: shown.now });
+  useLayoutEffect(() => {
+    standing = chapter;
+    return () => {
+      standing = null;
+    };
+  }, [chapter]);
   const layers = shown.before === null ? [shown.now] : [shown.before, shown.now];
   return (
     <div

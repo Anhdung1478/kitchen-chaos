@@ -249,7 +249,7 @@ export function LobbyScreen() {
           </Panel>
         </div>
 
-        <div className={styles.actions}>
+        <div className={styles.actions} data-plate="">
           <Button
             variant="ghost"
             loading={leaveReq.pending}

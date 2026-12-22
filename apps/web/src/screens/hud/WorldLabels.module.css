@@ -42,6 +42,14 @@
   font-size: max(12px, calc(0.875 * var(--kc-unit)));
   line-height: 1.3;
   font-weight: 700;
+  /* No movement of its own: its target moves. */
+  animation: appear var(--kc-dur-fast) var(--kc-ease-out) backwards;
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
 }
 
 /* The pointer towards the target; the scene says where that is (scene/anchors.ts). */
@@ -114,7 +122,14 @@
     0 0 calc(0.1875 * var(--kc-unit)) var(--kc-then-950),
     0 calc(0.125 * var(--kc-unit)) 0 var(--kc-gold-edge),
     0 0 calc(0.75 * var(--kc-unit)) var(--kc-star-glow);
-  animation: kc-rise-fade 1s var(--kc-ease-out) forwards;
+  animation: rise 1s var(--kc-ease-out) forwards;
+}
+
+@keyframes rise {
+  to {
+    transform: translateY(-40px);
+    opacity: 0;
+  }
 }
 
 /* A name tag sits in a zero-width flex anchor. The badge clips its own overflow, so without

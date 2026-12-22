@@ -1,9 +1,17 @@
-import { useEffect, useId, useRef, type KeyboardEvent, type ReactNode } from "react";
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  type KeyboardEvent,
+  type ReactNode,
+} from "react";
 import { createPortal } from "react-dom";
 import { useT } from "../i18n/useT";
 import { cx } from "./cx";
 import { IconButton } from "./IconButton";
 import styles from "./Modal.module.css";
+import { fadeAway } from "./motion";
 
 const FOCUSABLE =
   'a[href], button, input, select, textarea, [tabindex]:not([tabindex="-1"]), [contenteditable="true"]';
@@ -95,6 +103,7 @@ export function Modal({
   const dialogRef = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
   const escapeRef = useRef(closeOnEscape);
+  const scrolled = useRef(new Map<Element, number>());
   useEffect(() => {
     onCloseRef.current = onClose;
     escapeRef.current = closeOnEscape;
@@ -122,6 +131,19 @@ export function Modal({
       syncInert();
       if (wasTop) restoreFocus(opener);
     };
+  }, [open]);
+
+  // Closed is closed at once, for the keyboard, the pointer and screen readers; a picture of the
+  // dialog fades out. After the commit, because an unmounted dialog is still in the page here.
+  useLayoutEffect(() => {
+    const scrim = scrimRef.current;
+    if (!open || !scrim) return undefined;
+    const tops = scrolled.current;
+    tops.clear();
+    return () =>
+      queueMicrotask(() => {
+        if (!scrim.isConnected) fadeAway(scrim, document.body, { scrolled: tops });
+      });
   }, [open]);
 
   if (!open) return null;
@@ -152,7 +174,14 @@ export function Modal({
   };
 
   return createPortal(
-    <div ref={scrimRef} className={cx(styles.scrim, variant === "hudOverlay" && styles.hudOverlay)}>
+    <div
+      ref={scrimRef}
+      className={cx(styles.scrim, variant === "hudOverlay" && styles.hudOverlay)}
+      onScrollCapture={(e) => {
+        const el = e.target as Element;
+        scrolled.current.set(el, el.scrollTop);
+      }}
+    >
       <div
         ref={dialogRef}
         className={styles.dialog}

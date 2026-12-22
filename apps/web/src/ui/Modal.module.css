@@ -6,7 +6,7 @@
   place-items: center;
   padding: 1rem;
   background: var(--kc-scrim);
-  animation: fade 150ms var(--kc-ease-out) both;
+  animation: fade 150ms var(--kc-ease-out) backwards;
 }
 
 .hudOverlay {
@@ -23,7 +23,7 @@
   min-height: 0;
   padding: 1.125rem 1.25rem 1.25rem;
   overflow: hidden;
-  animation: enter var(--kc-dur-base) var(--kc-ease-out) both;
+  animation: enter var(--kc-dur-base) var(--kc-ease-out) backwards;
 }
 
 .dialog:focus {
