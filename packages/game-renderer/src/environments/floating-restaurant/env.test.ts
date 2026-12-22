@@ -151,9 +151,9 @@ describe("env:floating-restaurant", () => {
     }
   });
 
-  it("puts six lantern posts around the decks and one behind the serving window, each with a lantern", () => {
+  it("puts six lantern posts around the decks and one behind the serving window, each with a halo", () => {
     const env = create(kit());
-    for (const name of ["env-lantern-posts", "env-lanterns"]) {
+    for (const name of ["env-lantern-posts", "env-lanterns", "glow-sprites"]) {
       expect(named<InstancedMesh>(env, name).count, name).toBe(7);
     }
   });

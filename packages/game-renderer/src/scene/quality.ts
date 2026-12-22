@@ -14,6 +14,8 @@ export interface QualitySettings {
   readonly shadowMapSize: number;
   readonly shadowRadius: number;
   readonly ao: AoSettings | null;
+  /** Halos round the lamps (overlays/glow.ts). */
+  readonly glow: boolean;
   readonly particleScale: number;
   readonly maxPixelRatio: number;
   readonly waterWaves: boolean;
@@ -27,6 +29,7 @@ export const QUALITY_PRESETS: Readonly<Record<QualityLevel, QualitySettings>> = 
     shadowMapSize: 0,
     shadowRadius: 0,
     ao: null,
+    glow: false,
     particleScale: 0.4,
     maxPixelRatio: 1,
     waterWaves: false,
@@ -37,6 +40,7 @@ export const QUALITY_PRESETS: Readonly<Record<QualityLevel, QualitySettings>> = 
     shadowMapSize: 1024,
     shadowRadius: 3,
     ao: null,
+    glow: true,
     particleScale: 0.75,
     maxPixelRatio: 1.5,
     waterWaves: true,
@@ -53,6 +57,7 @@ export const QUALITY_PRESETS: Readonly<Record<QualityLevel, QualitySettings>> = 
       quality: "medium",
       halfRes: true,
     } as const),
+    glow: true,
     particleScale: 1,
     maxPixelRatio: 2,
     waterWaves: true,

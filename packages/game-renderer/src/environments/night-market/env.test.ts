@@ -92,7 +92,7 @@ describe("env:night-market", () => {
   it("stays within the environment budget", () => {
     const env = kit().registry.createSync("env:night-market", { layout });
     expect(triangleCount(env)).toBeLessThanOrEqual(60000);
-    expect(meshes(env)).toHaveLength(13);
+    expect(meshes(env)).toHaveLength(14);
     // The back poles share the backdrop's draw: no mesh of their own, and their geometry is in env-backdrop.
     expect(named(env, "env-back-poles")).toHaveLength(0);
     const backdrop = named(env, "env-backdrop");
@@ -216,6 +216,17 @@ describe("env:night-market", () => {
     }
   });
 
+  it("puts a halo round every lantern and one bulb in four, off at low quality", () => {
+    const k = kit({ quality: "low" });
+    const env = k.registry.createSync("env:night-market", { layout });
+    const halos = named(env, "glow-sprites")[0] as InstancedMesh;
+    const bulbs = named(env, "env-bulbs")[0] as InstancedMesh;
+    expect(halos.count).toBe(6 + 1 + Math.ceil(bulbs.count / 4));
+    expect(halos.visible).toBe(false);
+    k.setQuality("medium");
+    expect(halos.visible).toBe(true);
+  });
+
   it("places a moon at 80% of the width, y 9, z -14", () => {
     const env = kit().registry.createSync("env:night-market", { layout });
     const glow = named(env, "env-glow")[0] as Mesh;
@@ -291,7 +302,7 @@ describe("env:night-market", () => {
     const steam = named(env, "env-steam")[0] as InstancedMesh;
     expect(steam).toBeDefined();
     expect(isDynamic(steam)).toBe(true);
-    expect(meshes(env).filter((m) => m.visible)).toHaveLength(13);
+    expect(meshes(env).filter((m) => m.visible)).toHaveLength(14);
     const positions = (): string => Array.from(steam.instanceMatrix.array).join(",");
     const array = steam.instanceMatrix.array;
     k.update(0.2, null);

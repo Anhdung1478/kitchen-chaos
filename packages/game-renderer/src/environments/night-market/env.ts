@@ -13,7 +13,8 @@ import { instancedMaterial } from "../../materials.js";
 import { markDynamic, setModelMeta } from "../../meta.js";
 import type { ModelContext } from "../../registry.js";
 import { lighten, darken } from "../../stations/shared.js";
-import { PALETTE, THEMES } from "../../style/palette.js";
+import { createGlowSprites } from "../../overlays/glow.js";
+import { LAMPS, PALETTE, THEMES } from "../../style/palette.js";
 import type { LevelLayout, Vec3 } from "../../types.js";
 import { apronGround } from "../apron-ground.js";
 import { layoutFromAscii } from "../ascii-layout.js";
@@ -30,7 +31,9 @@ import {
   windowPlacements,
 } from "./scenery-parts.js";
 import {
+  LIGHTS,
   backPoleParts,
+  bulbPositions,
   cableParts,
   createBulbs,
   frontPoleParts,
@@ -152,6 +155,9 @@ function createLanterns(
   return { mesh, sway };
 }
 
+/** The middle of a lantern's paper that hangs from `y`. */
+const paperY = (y: number): number => y - LANTERN.string - LANTERN.height / 2;
+
 /** The lantern in front of the awning over a serving window in the back row: where it hangs from, and the bracket's foot. */
 const SERVING_LANTERN = { y: 2.35, z: 1.35, foot: [1.78, 0.92] } as const;
 
@@ -191,6 +197,22 @@ function servingLanterns(kit: RendererKit, layout: LevelLayout): Mesh[] {
   ];
 }
 
+/** The halos: round every lantern, and round one bulb in four. */
+function createHalos(kit: RendererKit, layout: LevelLayout): InstancedMesh {
+  const mesh = createGlowSprites(kit, [
+    ...[...lanternPositions(layout), ...servingLanternSpots(layout)].map(([x, y, z]) => ({
+      at: [x, paperY(y), z] as const,
+      radius: LANTERN.radius,
+      color: LAMPS["night-market"].lantern.color,
+    })),
+    ...bulbPositions(layout)
+      .filter((_, i) => i % 4 === 0)
+      .map((at) => ({ at, radius: LIGHTS.bulbRadius, color: PALETTE.glow })),
+  ]);
+  markDynamic(mesh);
+  return mesh;
+}
+
 function windows(kit: RendererKit, layout: LevelLayout): InstancedMesh {
   const [w, h] = BACKDROP.windowSize;
   const geometry = kit.geometries.get("env:night-market|pane", () =>
@@ -221,9 +243,9 @@ function windows(kit: RendererKit, layout: LevelLayout): InstancedMesh {
 /**
  * The Night Market around the play area: asphalt apron with five puddles and three manhole covers; striped awnings
  * over the back row and canopies on wall blocks inside the grid; poles, cables and twinkling bulbs of the string lights
- * with six swaying paper lanterns, one more over the serving window; three lit stalls and a
+ * with six swaying paper lanterns, one more over the serving window, halos round the lamps; three lit stalls and a
  * skyline of windowed buildings behind the back wall; a moon; stools, crates and a glowing stall pot outside the grid,
- * with a puff of steam over it. The bulbs, lanterns and steam are live (updated through the kit); everything
+ * with a puff of steam over it. The bulbs, lanterns, halos and steam are live (updated through the kit); everything
  * else is baked by material.
  */
 export function createNightMarketEnv(ctx: ModelContext): Object3D {
@@ -237,6 +259,7 @@ export function createNightMarketEnv(ctx: ModelContext): Object3D {
   const bulbs = createBulbs(kit, layout);
   markDynamic(bulbs.mesh);
   const lanterns = createLanterns(kit, layout);
+  const halos = createHalos(kit, layout);
   const steam = createSteam(kit, layout);
   root.add(
     apronGround(kit, layout),
@@ -267,6 +290,7 @@ export function createNightMarketEnv(ctx: ModelContext): Object3D {
     steam.mesh,
     lanterns.mesh,
     ...servingLanterns(kit, layout),
+    halos,
   );
   // The twinkle holds one steady pattern at low quality and under reduced motion; the lanterns stop at rest under
   // reduced motion only. Each is written once when it goes still, and again when it starts moving.

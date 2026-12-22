@@ -13,7 +13,8 @@ import { instancedMaterial } from "../../materials.js";
 import { markDynamic, setModelMeta } from "../../meta.js";
 import { createPrng } from "../../prng.js";
 import type { ModelContext } from "../../registry.js";
-import { PALETTE, THEMES } from "../../style/palette.js";
+import { createGlowSprites } from "../../overlays/glow.js";
+import { LAMPS, PALETTE, THEMES } from "../../style/palette.js";
 import type { LevelLayout } from "../../types.js";
 import { layoutFromAscii } from "../ascii-layout.js";
 import { ownWithObject } from "../env-lifecycle.js";
@@ -148,7 +149,7 @@ function pilings(kit: RendererKit, layout: LevelLayout): InstancedMesh {
   );
 }
 
-/** Lantern posts: a capsule post standing in the water with gold caps above and below the lantern; the lanterns. */
+/** Lantern posts: a capsule post standing in the water with gold caps above and below the lantern; the lanterns and their halos. */
 function lanternPosts(kit: RendererKit, layout: LevelLayout): InstancedMesh[] {
   const { post, lantern } = FLOATING;
   const base = WATER.y;
@@ -205,6 +206,15 @@ function lanternPosts(kit: RendererKit, layout: LevelLayout): InstancedMesh[] {
   const spots = [...postSpots(layout), ...servingPostSpots(layout)].map(
     ([x, z]) => [x, 0, z] as const,
   );
+  const halos = createGlowSprites(
+    kit,
+    spots.map(([x, , z]) => ({
+      at: [x, lanternY, z],
+      radius: lantern.radius,
+      color: LAMPS["floating-restaurant"].lantern.color,
+    })),
+  );
+  markDynamic(halos);
   return [
     instanced(
       posts,
@@ -220,6 +230,7 @@ function lanternPosts(kit: RendererKit, layout: LevelLayout): InstancedMesh[] {
       spots,
       true,
     ),
+    halos,
   ];
 }
 
@@ -311,7 +322,7 @@ function layer(
 
 /**
  * The Floating Restaurant around and under the decks: the shader water (live), pilings at the deck edges, lantern
- * posts at the corners and channel mouths with red lanterns, a post behind each serving window, ten floating lanterns drifting outside the grid, a moored boat, lily
+ * posts at the corners and channel mouths with red lanterns, halos and glows on the water, a post behind each serving window, ten floating lanterns drifting outside the grid, a moored boat, lily
  * pads, low hills on the far shore and the low sun. The water and the floating lanterns are tied to the kit (and to a
  * level view holding them): the lanterns move in the kit's update, the water's shore texture is released with them.
  */
