@@ -1589,7 +1589,7 @@ Readability rules:
 - Cached under `dish:<id>:food`, `dish:<family>:broth` and `dish-part:*`, all built on first use, so a match builds only its own menu.
 - Tests (`dishes.test.ts`, with the headless picture of `src/testing/picture.ts`): every component covers at least 24 pixels of a 56 px icon from the game camera; no colour of an absent component; every pair of a family differs in more than 1/16 of the plate; the yolk, grill marks and shrimp stripes stay visible; no dish grows by more than a tenth over its count in `TRIANGLES`, median at most 3,300.
 - Gallery: `dishes-<family>` (large), `dishes-all`, `dishes-game-scale`, `dishes-kitchen` and `dishes-kitchen-night` (all 37 on the counters of a level, framed at 1280x720), `dish-icons` (drawn like the game's icons, 56 px) and `dish-icons-large`.
-- Busy frame with the new mix of random items (calls / triangles, limits 140 / 300,000): starter-kitchen 117 / 150,260; night-market 129 / 186,001; floating-restaurant 127 / 264,135; test-kitchen 115 / 117,163.
+- Busy frame with the new mix of random items (calls / triangles, limits 140 / 300,000): starter-kitchen 117 / 153,230; night-market 129 / 190,021; floating-restaurant 127 / 268,155; test-kitchen 115 / 121,183.
 
 ### Task 14: Level builder
 **Difficulty:** hard. Static merging by material, instancing, station facing, dynamic handles, highlight proxies, anchors in world space, the gangplank and stats, all within the draw-call budget.
