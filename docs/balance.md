@@ -72,9 +72,44 @@ The same rules hold in Chapter 2, checked by the same test, with a slow team tha
 
 The model does not see chefs in each other's way. In the one-tile lanes of 2-3 and between the stall rows of 2-5 a team will need longer than the table says.
 
-## Chapter 3
+## Chapter 3: how the difficulty rises
 
-The Floating Restaurant is tuned with its own chapter; its numbers are in the tables below.
+The same rules hold in Chapter 3, checked by the same test, with a slow team that serves a dish every 30 s. After 2-5, stage 3-1 is a step back: its dishes have two or three ingredients again. It is still harder than 2-1: more work in an order, more load, and less time for each second of work (its deadlines are longer in seconds because the way over the bridge is part of the work). The largest step is from 3-3 to 3-4, where the dishes with four ingredients begin.
+
+| Stage | Players | Order every | Orders at once | Mean deadline | Work per order | Load | Slow team | Stars |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 3-1 | 1 | 45 s | 2 | 194 s | 23.6 s | 59% | 315 | 50 / 130 / 240 |
+| 3-1 | 2 | 23 s | 3 | 151 s | 24.0 s | 55% | 255 | 105 / 260 / 455 |
+| 3-1 | 3 | 17 s | 4 | 143 s | 24.5 s | 51% | 198 | 155 / 395 / 650 |
+| 3-1 | 4 | 13.5 s | 5 | 140 s | 24.8 s | 47% | 176 | 175 / 500 / 805 |
+| 3-2 | 1 | 45 s | 2 | 192 s | 27.3 s | 61% | 373 | 55 / 135 / 245 |
+| 3-2 | 2 | 23 s | 3 | 149 s | 27.8 s | 62% | 297 | 110 / 270 / 465 |
+| 3-2 | 3 | 16.5 s | 4 | 142 s | 28.4 s | 60% | 237 | 165 / 410 / 695 |
+| 3-2 | 4 | 13 s | 5 | 139 s | 28.1 s | 55% | 194 | 190 / 560 / 925 |
+| 3-3 | 1 | 45 s | 2 | 190 s | 30.3 s | 67% | 448 | 45 / 120 / 220 |
+| 3-3 | 2 | 23 s | 3 | 147 s | 30.3 s | 67% | 348 | 110 / 270 / 485 |
+| 3-3 | 3 | 16 s | 4 | 141 s | 30.4 s | 64% | 284 | 170 / 425 / 700 |
+| 3-3 | 4 | 12.5 s | 5 | 138 s | 30.5 s | 62% | 238 | 220 / 555 / 935 |
+| 3-4 | 1 | 45 s | 2 | 188 s | 36.2 s | 80% | 485 | 60 / 105 / 205 |
+| 3-4 | 2 | 23 s | 3 | 145 s | 37.0 s | 82% | 388 | 105 / 255 / 460 |
+| 3-4 | 3 | 15.5 s | 4 | 140 s | 35.9 s | 80% | 324 | 165 / 410 / 725 |
+| 3-4 | 4 | 12 s | 5 | 137 s | 36.2 s | 77% | 288 | 225 / 565 / 960 |
+| 3-5 | 1 | 45 s | 2 | 186 s | 37.2 s | 87% | 490 | 50 / 130 / 230 |
+| 3-5 | 2 | 23 s | 3 | 143 s | 38.2 s | 89% | 366 | 105 / 260 / 465 |
+| 3-5 | 3 | 15 s | 4 | 139 s | 39.7 s | 88% | 299 | 155 / 390 / 680 |
+| 3-5 | 4 | 11.5 s | 5 | 136 s | 40.2 s | 91% | 260 | 195 / 490 / 900 |
+| 3-6 | 1 | 45 s | 2 | 184 s | 38.5 s | 90% | 491 | 55 / 140 / 245 |
+| 3-6 | 2 | 22 s | 3 | 141 s | 39.4 s | 92% | 393 | 115 / 285 / 470 |
+| 3-6 | 3 | 14.5 s | 4 | 137 s | 40.4 s | 94% | 344 | 155 / 395 / 710 |
+| 3-6 | 4 | 11 s | 5 | 134 s | 41.3 s | 96% | 320 | 225 / 560 / 960 |
+| 3-7 | 1 | 45 s | 2 | 181 s | 42.1 s | 98% | 558 | 55 / 105 / 200 |
+| 3-7 | 2 | 22 s | 3 | 133 s | 42.3 s | 99% | 429 | 95 / 240 / 420 |
+| 3-7 | 3 | 14 s | 4 | 122 s | 42.2 s | 103% | 339 | 150 / 375 / 665 |
+| 3-7 | 4 | 10.5 s | 5 | 118 s | 42.3 s | 102% | 270 | 205 / 510 / 885 |
+
+A load above 100% in 3-7 means that the average team of 3 or 4 can't serve every order that is scheduled. In the model none of them expires at its pace before the match ends, but it has no slack.
+
+The model walks every load. It does not see throws and hand-offs, which is what the water of 3-2, 3-5 and 3-7 asks for, so a team that throws well is faster than the table says and a team that gets in its own way is slower. 2 and 3 stars there are the first numbers to look at after a playtest.
 
 ## Which numbers to trust
 
@@ -97,9 +132,15 @@ A scripted chef in the real simulation cooks one dish at a time, with walking an
 | narrow-alley | 333 | 426 | 505 | 45 / 145 / 255 | 0 | 20 |
 | busy-stalls | 281 | 338 | 370 | 55 / 160 / 275 | 0 | 20 |
 | night-market | 271 | 302 | 373 | 55 / 175 / 295 | 9 | 11 |
-| floating-restaurant | 166 | 249 | 315 | 75 / 120 / 225 | 5 | 15 |
+| twin-decks | 290 | 346 | 364 | 50 / 130 / 240 | 0 | 20 |
+| moving-plank | 201 | 260 | 323 | 55 / 135 / 245 | 2 | 18 |
+| boiling-deck | 201 | 211 | 271 | 45 / 120 / 220 | 12 | 8 |
+| slow-simmer | 221 | 246 | 320 | 60 / 105 / 205 | 0 | 20 |
+| wide-water | 226 | 301 | 388 | 50 / 130 / 230 | 1 | 19 |
+| dinner-rush | 180 | 224 | 237 | 55 / 140 / 245 | 20 | 0 |
+| floating-restaurant | 144 | 204 | 314 | 55 / 105 / 200 | 9 | 11 |
 
-The script makes no mistakes and never hesitates, so it beats the model's average player by a wide margin; a person needs practice for the same score. `solo.content.test.ts` also cooks every dish of every menu and requires each to be served within half its deadline.
+In 3-6 even this chef never reaches 3 stars. The script makes no mistakes and never hesitates, so it beats the model's average player by a wide margin; a person needs practice for the same score. `solo.content.test.ts` also cooks every dish of every menu and requires each to be served within half its deadline.
 
 ## Assumptions
 

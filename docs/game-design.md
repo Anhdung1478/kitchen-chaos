@@ -231,7 +231,7 @@ Adding a recipe later only needs new data and, for new ingredients, a model gene
   - **Tip** depends on how much time was left: more than ⅔ left gives 12, more than ⅓ gives 8, otherwise 4.
   - **Combo:** serving the **oldest** open order raises the combo by 1, to at most ×4. Serving out of order resets it to ×1. Any expired order also resets it to ×1.
 - **Expired order:** −10 points (the score never drops below 0), a red flash and a buzzer.
-- **Stars:** the final score is compared with the level's three thresholds for this player count. The thresholds come from the balance model (`docs/balance.md`): an estimate, to be retuned by playtest. 1 star is set low and on its own: 25% of an average team's score in Chapter 1, rising to 40% in Chapter 3, but no more than a slow team of any size scores (one dish every 40 s in Chapter 1, down to 30 s in Chapter 3), and never less than two served dishes. So it can be lower for a larger team. 2 stars is the average team's score and 3 stars is halfway from there to near-perfect play. The Night Market and the Floating Restaurant keep a higher first star (60%) until the rest of their chapters is built.
+- **Stars:** the final score is compared with the level's three thresholds for this player count. The thresholds come from the balance model (`docs/balance.md`): an estimate, to be retuned by playtest. 1 star is set low and on its own: 25% of an average team's score in Chapter 1, rising to 40% in Chapter 3, but no more than a slow team of any size scores (one dish every 40 s in Chapter 1, down to 30 s in Chapter 3), and never less than two served dishes. So it can be lower for a larger team. 2 stars is the average team's score and 3 stars is halfway from there to near-perfect play.
 
 ## 8. Difficulty by player count
 
@@ -269,11 +269,11 @@ A level is data: an ASCII grid (legend in §4, with crate letters mapped per lev
 ### Campaign: chapters and stages
 The game is played stage by stage ([Milestone 11](plans/milestone-11.md); no story). Three chapters, each with its own look, played in order:
 
-| Chapter | Theme | Stages (planned) | Dishes |
+| Chapter | Theme | Stages | Dishes |
 |---|---|---|---|
 | 1. Starter Kitchen (Bếp Tập Sự) | starter kitchen | 3 | 2 to 3 ingredients |
 | 2. Night Market (Chợ Đêm) | night market | 5 | 4 ingredients from stage 2-4 |
-| 3. Floating Restaurant (Nhà Hàng Nổi) | floating restaurant | 7 | 2 to 3, up to 4 |
+| 3. Floating Restaurant (Nhà Hàng Nổi) | floating restaurant | 7 | 2 to 3, up to 4; only 4 in stage 3-7 |
 
 A stage has a number, "2-3" being the third stage of chapter 2.
 
@@ -283,7 +283,7 @@ A stage has a number, "2-3" being the third stage of chapter 2.
 - **Progress belongs to the account** and is the same for solo and group play. In a room the host's progress decides which stages can be chosen; everyone who plays gets the match in their history and the stars in their progress.
 - The test kitchen belongs to no chapter and is never locked.
 
-Chapters 1 and 2 are described below stage by stage, then Chapter 3.
+The stages are described below in the order they are played.
 
 ### Stage 1-1 — First Grill (12 × 9, 3 min)
 A small kitchen that teaches chop, grill, serve. Menu (two or three ingredients): **Pork bánh mì**, **Pork & cucumber bánh mì**.
@@ -417,9 +417,115 @@ Crates: `b` bread, `k` pork, `u` cucumber, `c` carrot, `f` beef, `h` herbs, `n` 
 ```
 Three stall rows split by narrow aisles, with two crossing gaps in the middle. Stoves and grills sit on one shared stall row. Steam rises from the stall pot behind the back wall (not at Low quality).
 
-### Chapter 3, last stage — Final Night (17 × 10, 5 min)
-Two decks on the water. The **left deck** has the crates and chopping boards. The **right deck** has the stoves, dishes and serving window. Food crosses by pass-through counters, by throwing across the water, or over the gangplank. Menu (three or four ingredients): **Chicken ramen**, **Special ramen**, **Chicken curry**, **Chicken & potato curry**, **Shrimp & lettuce rolls**, **Fresh spring rolls**.
-Crates: `n` soup bones, `g` wheat noodles, `e` egg, `h` chicken, `r` rice, `t` potato, `y` curry block, `p` rice paper, `s` shrimp, `l` lettuce, `v` rice noodles.
+### Stage 3-1 — Twin Decks (17 × 11, 4 min)
+Two decks, one set back from the other, joined by a fixed bridge two tiles wide. The dishes are small again (two or three ingredients), but the raw food is on one deck and the pots are on the other. Menu: **Plain ramen**, **Egg ramen**, **Chicken ramen**, **Shrimp & lettuce rolls**.
+Crates: `n` soup bones, `g` wheat noodles, `e` egg, `h` chicken, `p` rice paper, `s` shrimp, `l` lettuce.
+```
+########~~~~~~~~~
+#CngehC#~~~~~~~~~
+#C.....#~########
+#p.1..C#~#UUMCOC#
+#s....C#~#......#
+#l...........2.D#
+#B..3..........K#
+#B.....#~#..4..W#
+#CCXCCC#~#C....P#
+########~#CCTCCC#
+~~~~~~~~~########
+```
+The **left deck** has the crates and boards, the **right deck** the stoves, the bowls and plates, washing and the serving window. Everything goes over the bridge, so a chef on each side who meets the other on it saves the walk. A third board joins on the left for 3 players, and a third pot at the front of the right deck for 4.
+
+### Stage 3-2 — Moving Gangplank (13 × 11, 4.5 min)
+The gangplank comes in, slowly: out for 16 s, in for 8 s. A pier in the shape of a C goes round a small kitchen boat. Menu: **Curry rice**, **Chicken curry**, **Potato curry**, **Grilled pork rolls**.
+Crates: `r` rice, `y` curry block, `t` potato, `h` chicken, `p` rice paper, `l` lettuce, `k` pork.
+```
+#############
+#CCBCCCrythC#
+#C.........C#
+#C..~~C~~C~~~
+#X.1~U....G~~
+#C..=..2..O~~
+#T.3~U.4..P~~
+#C..~~C~~C~~~
+#D.........C#
+#CCKCBCCplkC#
+#############
+```
+The **pier** has the crates (curry on the upper arm, rolls on the lower one), the boards, washing and the trash. The **boat** has two pots, a grill, the plates and the serving window. The crates are far out on the arms: a lone chef carries them back to the gangplank in the middle of the pier, while two chefs throw over the one-tile gaps or use the four counters between pier and boat. With the plank in, both decks can always work this way. A third board joins on the upper arm for 3 players; for 4, a counter on the lower side becomes a grill that both decks can use. Spawns 1 and 3 are on the pier, 2 and 4 on the boat.
+
+### Stage 3-3 — Boiling Deck (16 × 10, 4.5 min)
+One broad hull with cut corners, and more pots than before: four pots, a steamer and a pan, scattered over a block in the middle. Menu: **Shrimp ramen**, **Chicken ramen**, **Special ramen**, **Onion fried rice**.
+Crates: `n` soup bones, `g` wheat noodles, `e` egg, `h` chicken, `r` rice, `o` onion, `s` shrimp.
+```
+~~############~~
+~#CngeCBBCCCCC#~
+#C............C#
+#h.1........2.O#
+#r...UCUCUC...O#
+#s...CUCMCF...W#
+#o.3........4.P#
+#T............C#
+~#CCKDCCXCCCCC#~
+~~############~~
+```
+Half of the stoves are used from the upper aisle and half from the lower one, so no single chef sees to all of them: someone has to go round, or friends take a side each. Crates and boards are at the left end, bowls, plates and the serving window at the right end. A fifth pot joins for 3 players and a second steamer for 4.
+
+### Stage 3-4 — Slow Simmer (13 × 10, 4.5 min)
+The smallest boat of the chapter, with a pointed bow. Three of the four dishes have four ingredients, and there are only two pots, one pan and one grill, all side by side in the bow. Menu: **Chicken & potato curry**, **Veggie curry**, **Pork & cucumber rice**, **Special fried rice**.
+Crates: `r` rice, `y` curry block, `t` potato, `h` chicken, `k` pork, `u` cucumber, `e` egg, `c` carrot, `o` onion.
+```
+###########~~
+#CrythCOCC#~~
+#B.......CP##
+#B.1.....2.U#
+#k..CCCC...F#
+#u..CCCC...U#
+#e.3.....4.G#
+#c.......CK##
+#CoCXCDCTC#~~
+###########~~
+```
+The walks are short; the stoves are what the team waits for. One pot holds a whole curry with its rice, so what matters is what goes in together and when. The table in the middle holds prepared food until a stove is free. A third board joins on the table for 3 players and a fourth for 4; there is never another stove.
+
+### Stage 3-5 — Wide Water (14 × 11, 5 min)
+Two piers joined only at the top, with four tiles of open water between them: exactly as far as a throw carries. Menu: **Shrimp & egg ramen**, **Special ramen**, **Fresh spring rolls**, **Veggie rolls**.
+Crates: `n` soup bones, `g` wheat noodles, `e` egg, `h` chicken, `s` shrimp, `v` rice noodles, `u` cucumber, `p` rice paper, `l` lettuce.
+```
+##############
+#CCPWCOOCKCDC#
+#v..........X#
+#u..........T#
+#n..B~~~~C..U#
+#g.1.~~~~.2.U#
+#e...~~~~C..M#
+#h.3.~~~~.4.U#
+#s..B~~~~C..C#
+#Cpl#~~~~#CCC#
+#####~~~~#####
+```
+The crates and boards are on the left pier, the stoves on the right one, and dishes and serving on the walkway that joins them. A throw from the left edge lands on a counter of the right pier or in the hands of a chef between the counters; one that is not caught there is lost in the river or slides on. Alone it is a long walk round, over and over. Pots can't be thrown, so cooked food is carried up the right pier. A fourth pot joins for 3 players and a board on the right edge for 4.
+
+### Stage 3-6 — Dinner Rush (17 × 11, 5 min)
+Orders come faster than in the stages before it on the river, for five dishes from three families. The kitchen is a ring around a pool. Menu: **Pork & egg bánh mì**, **Pork & egg rice**, **Special fried rice**, **Pork & noodle rolls**, **Shrimp & lettuce rolls**.
+Crates: `b` bread, `k` pork, `e` egg, `r` rice, `u` cucumber, `c` carrot, `o` onion, `p` rice paper, `l` lettuce, `s` shrimp, `v` rice noodles.
+```
+#################
+#CbkeCCOOCPCrucC#
+#C.............C#
+#G.1.........2.U#
+#G..CB~~~~~BC..F#
+#C..C~~~~~~~C..M#
+#X..CB~~~~~BC..U#
+#K.3.........4.C#
+#D.............C#
+#CTCplsvCCCoCCCC#
+#################
+```
+Bread, pork and the grills are on the left, rice, vegetables and the stoves on the right, and boards on the four corners of the pool. The ring is two tiles wide, so a team can run round it one way and still pass. A second pan joins for 3 players and a third grill for 4.
+
+### Stage 3-7 — Final Night (17 × 10, 5 min)
+Two decks on the water. The **left deck** has the crates and chopping boards. The **right deck** has the stoves, a grill, dishes and serving window. Food crosses by pass-through counters, by throwing across the water, or over the gangplank. Menu (five dishes of four ingredients): **Special ramen**, **Shrimp & egg ramen**, **Chicken & potato curry**, **Fresh spring rolls**, **Pork & noodle rolls**.
+Crates: `n` soup bones, `g` wheat noodles, `e` egg, `h` chicken, `r` rice, `t` potato, `y` curry block, `p` rice paper, `s` shrimp, `l` lettuce, `v` rice noodles, `k` pork.
 ```
 #################
 #CngehrC~CUUUMOC#
@@ -429,10 +535,10 @@ Crates: `n` soup bones, `g` wheat noodles, `e` egg, `h` chicken, `r` rice, `t` p
 #p......=..CC..W#
 #s.BB.3.~.4....P#
 #l......C......T#
-#CvCCCCC~CUMCXCC#
+#CvkCCCC~CUMGXCC#
 #################
 ```
-**Mechanic — gangplank:** the `=` tile is walkable for 10 s, then retracts for 8 s, then repeats (and it starts extended). A chef standing on it when it retracts is pushed to the deck tile nearest to where they stand, so a chef nearly across lands on the deck they were heading for. Anything lying on it falls in the water: ingredients are lost, and equipment returns to its home station. Spawns put players on both decks: 1 and 3 on the left, 2 and 4 on the right, so with players assigned in player order (see above) both decks are manned with two or more players. A single player starts on the left deck and walks over the gangplank for everything on the right one.
+**Mechanic — gangplank:** the `=` tile is walkable for 10 s, then retracts for 8 s, then repeats (and it starts extended). In stage 3-2 it is slower: 16 s and 8 s. A chef standing on it when it retracts is pushed to the deck tile nearest to where they stand, so a chef nearly across lands on the deck they were heading for. Anything lying on it falls in the water: ingredients are lost, and equipment returns to its home station. Spawns put players on both decks: 1 and 3 on the left, 2 and 4 on the right, so with players assigned in player order (see above) both decks are manned with two or more players. A single player starts on the left deck and walks over the gangplank for everything on the right one. A board joins at the middle counters of the right deck for 3 players, and a stove with a pot beside it for 4.
 
 **Crossing between decks.** The decks are the walkable areas with the gangplank counted as water. A counter with floor of two manned decks on either side passes any item. A throw along a row or column, over at most 5 tiles (the throw range) of water or gangplank, passes ingredients only. Cookware and containers (plates, bowls, the dirty stack) cross only on counters. The dirty return and the sink are on the same deck, or linked by such a counter, so plates can always come back to be washed.
 
