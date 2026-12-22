@@ -175,6 +175,14 @@
   min-height: 2rem;
 }
 
+/* A short window: with nothing to say, the save status gives its room to the open tab. */
+@media (max-height: 480px) {
+  .status:empty {
+    min-height: 0;
+    margin-top: calc(-1 * var(--kc-space-4));
+  }
+}
+
 .note {
   margin: 0;
   font-weight: 700;

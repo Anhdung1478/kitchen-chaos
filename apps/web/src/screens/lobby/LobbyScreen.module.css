@@ -81,12 +81,26 @@
   text-align: right;
 }
 
+/* Leave, Ready and Start stay at the bottom of the window, whatever the screen's height. */
 .actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
   gap: var(--kc-space-4);
+  padding: var(--kc-space-2) var(--kc-space-4);
+  background: var(--kc-cream-100);
+  border: var(--kc-panel-border);
+  border-radius: var(--kc-radius-lg);
+  box-shadow: var(--kc-shadow-panel);
+}
+
+/* The keyboard's focus is never left under the row: the page scrolls a control clear of it. */
+:global(html):has(.actions) {
+  scroll-padding-bottom: 6rem;
 }
 
 .actions > :first-child {
@@ -137,7 +151,7 @@
 @media (max-height: 800px) and (min-width: 1101px) {
   main.frame {
     gap: var(--kc-space-2);
-    padding-block: var(--kc-space-1);
+    padding-block: var(--kc-space-1) 0;
   }
 
   .screen {
@@ -161,5 +175,21 @@
 
   section.codePanel {
     padding-block: var(--kc-space-1);
+  }
+
+  .actions {
+    padding: 2px var(--kc-space-3);
+  }
+}
+
+/* A very short window (640x360): the row would cover too much of the screen, so it sits after the
+   content, where scrolling reaches it. */
+@media (max-height: 480px) {
+  .actions {
+    position: static;
+  }
+
+  :global(html):has(.actions) {
+    scroll-padding-bottom: 0;
   }
 }

@@ -17,6 +17,24 @@ function media(source: string, query: string): string {
   return "";
 }
 
+describe("the lobby's buttons", () => {
+  it("stay at the bottom of the window, except in a very short one, and leave the focus clear", () => {
+    const sheet = css("lobby/LobbyScreen.module.css");
+    const first = /\.actions\s*\{([^}]*)\}/.exec(sheet)?.[1] ?? "";
+    expect(first).toMatch(/position:\s*sticky/);
+    expect(first).toMatch(/bottom:\s*0/);
+    expect(sheet).toMatch(/:global\(html\):has\(\.actions\)\s*\{[^}]*scroll-padding-bottom/);
+    expect(media(sheet, "(max-height: 480px)")).toMatch(/\.actions\s*\{[^}]*position:\s*static/);
+  });
+});
+
+describe("settings in a window 480 px tall or less", () => {
+  it("gives the empty save status's room to the open tab", () => {
+    const rules = media(css("settings/SettingsPanel.module.css"), "(max-height: 480px)");
+    expect(rules).toMatch(/\.status:empty\s*\{[^}]*min-height:\s*0/);
+  });
+});
+
 describe("menu-level screens in a window 800 px tall or less (1280x720: no page scrollbar)", () => {
   it("the main menu tightens the gap between its blocks", () => {
     const rules = media(css("menu/MainMenuScreen.module.css"), "(max-height: 800px)");

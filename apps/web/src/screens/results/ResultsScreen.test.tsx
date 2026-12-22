@@ -474,12 +474,12 @@ describe("ResultsScreen", () => {
     expect(css.slice(0, start)).toMatch(/\.actions\s*\{[^}]*position:\s*sticky/);
   });
 
-  it("keeps the stat columns whole and ellipsises the name, with the full name in title", () => {
+  it("keeps the stat columns whole and cuts a name only after two lines, with the full name in title", () => {
     const css = readFileSync(join(import.meta.dirname, "ResultsScreen.module.css"), "utf8");
     expect(css).toMatch(
       /\.players th:not\(:first-child\),\s*\.players td\s*\{[^}]*white-space:\s*nowrap/,
     );
-    expect(css).toMatch(/\.name\s*\{[^}]*text-overflow:\s*ellipsis/);
+    expect(css).toMatch(/\.name\s*\{[^}]*line-clamp:\s*2/);
     setRoom(ME);
     useMatchHud.getState().set({ result: result(1) });
     render(<ResultsScreen />);
