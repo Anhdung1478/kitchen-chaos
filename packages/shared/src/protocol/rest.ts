@@ -6,8 +6,8 @@ import {
   levelIdSchema,
   checkPassword,
   LOGIN_FIELD_MAX,
-  usernameSchema,
   resetCodeSchema,
+  usernameSchema,
   uuidSchema,
 } from "../validation";
 import { PlayerMatchStatsSchema, StarsSchema, type PlayerMatchStats, type Stars } from "./match";
@@ -23,9 +23,9 @@ export const API_ERROR_CODES = [
   "email_taken",
   "invalid_credentials",
   "too_many_attempts",
-  "unauthorized",
   "invalid_reset_code",
   "mail_unavailable",
+  "unauthorized",
   "forbidden_origin",
   "payload_too_large",
   "not_found",
@@ -49,12 +49,12 @@ export const ApiErrorSchema: z.ZodType<ApiError> = z.object({
   }),
 });
 
-// ---------------------------------------------------------------- user
 // ---------------------------------------------------------------- language
 
 export const LANGUAGES = ["en", "vi"] as const;
 export type Language = (typeof LANGUAGES)[number];
 
+// ---------------------------------------------------------------- user
 
 /** The public view of an account. Never contains another player's email or any hash. */
 export interface UserDto {
@@ -101,7 +101,6 @@ export const LoginRequestSchema: z.ZodType<LoginRequest> = z.strictObject({
   password: z.string().min(1).max(LOGIN_FIELD_MAX),
 });
 
-// ---------------------------------------------------------------- profile
 /**
  * POST /api/auth/password-reset/request. `language` is the page's language, used for the mail.
  * The answer is `202 {}` whether or not an account has the address.
@@ -136,6 +135,7 @@ export const PasswordResetConfirmRequestSchema: z.ZodType<PasswordResetConfirmRe
     if (code !== null) ctx.addIssue({ code: "custom", message: code, path: ["newPassword"] });
   });
 
+// ---------------------------------------------------------------- profile
 
 /** A player's profile and lifetime statistics. */
 export interface ProfileDto {

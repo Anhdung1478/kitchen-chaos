@@ -9,10 +9,10 @@ import {
   LoginRequestSchema,
   MatchHistoryQuerySchema,
   MatchHistoryResponseSchema,
-  ProfileResponseSchema,
   PasswordResetConfirmRequestSchema,
   PasswordResetRequestResponseSchema,
   PasswordResetRequestSchema,
+  ProfileResponseSchema,
   RegisterRequestSchema,
   SettingsResponseSchema,
   UpdateProfileRequestSchema,
@@ -106,7 +106,6 @@ describe("REST DTO round trips", () => {
         ],
       },
     ],
-    ["UpdateProfileRequest", UpdateProfileRequestSchema, { displayName: "Ali", chefId: "mango" }],
     ["PasswordResetRequest", PasswordResetRequestSchema, { email: "a@b.co", language: "vi" }],
     ["PasswordResetRequestResponse", PasswordResetRequestResponseSchema, {}],
     [
@@ -114,6 +113,7 @@ describe("REST DTO round trips", () => {
       PasswordResetConfirmRequestSchema,
       { email: "a@b.co", code: "012345", newPassword: "correct horse" },
     ],
+    ["UpdateProfileRequest", UpdateProfileRequestSchema, { displayName: "Ali", chefId: "mango" }],
     ["UpdateProfileResponse", UpdateProfileResponseSchema, { profile }],
     ["UpdateSettingsRequest", UpdateSettingsRequestSchema, settings],
     ["SettingsResponse", SettingsResponseSchema, { settings }],
@@ -275,17 +275,6 @@ describe("MatchHistoryQuerySchema", () => {
   );
 });
 
-describe("API_ERROR_CODES", () => {
-  it("lists every code the server can answer with", () => {
-    expect([...API_ERROR_CODES]).toEqual([
-      "validation",
-      "username_taken",
-      "email_taken",
-      "invalid_credentials",
-      "too_many_attempts",
-      "unauthorized",
-      "forbidden_origin",
-      "payload_too_large",
 describe("password reset bodies", () => {
   const confirm = { email: "alice@example.com", code: "012345", newPassword: "correct horse" };
 
@@ -330,10 +319,21 @@ describe("password reset bodies", () => {
   });
 });
 
+describe("API_ERROR_CODES", () => {
+  it("lists every code the server can answer with", () => {
+    expect([...API_ERROR_CODES]).toEqual([
+      "validation",
+      "username_taken",
+      "email_taken",
+      "invalid_credentials",
+      "too_many_attempts",
+      "invalid_reset_code",
+      "mail_unavailable",
+      "unauthorized",
+      "forbidden_origin",
+      "payload_too_large",
       "not_found",
       "internal_error",
     ]);
   });
 });
-      "invalid_reset_code",
-      "mail_unavailable",
