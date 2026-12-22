@@ -61,6 +61,8 @@ export default defineConfig({
         // (5 registrations an hour) apply per simulated player instead of to the whole run.
         TRUST_PROXY: "1",
         KC_TEST_MATCH_SECONDS: String(E2E_MATCH_SECONDS),
+        // The specs choose any kitchen directly; unlocking is covered by the integration tests.
+        UNLOCK_ALL_STAGES: "true",
         // Read by the supervisor only (it does not pass them on to the game server). Its events go
         // to a file in test-results/, the output folder's parent; the supervisor empties it on start.
         KC_E2E_CONTROL_PORT: String(E2E_CONTROL_PORT),

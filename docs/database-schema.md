@@ -42,6 +42,8 @@ model User {
   email         String   @unique @db.VarChar(254)
   /// Argon2id PHC string. Never a plaintext password.
   passwordHash  String
+  /// Every stage is open for this account, for testing. Set by `pnpm account:all-stages`.
+  allStagesOpen Boolean  @default(false)
   createdAt     DateTime @default(now()) @db.Timestamptz(3)
   updatedAt     DateTime @updatedAt @db.Timestamptz(3)
 
@@ -251,6 +253,9 @@ The code is six digits, so a plain digest of it could be reversed at once: only 
 - **The right code** is spent by one `UPDATE` by user id **and** the `codeHash` that was checked: `codeHash` null, `tokenHash` set, `expiresAt` 10 minutes ahead. Nothing updated means another request spent the code or a new one replaced it: no token.
 - **Changing the password** is one transaction: delete the row by user id **and** `tokenHash` (nothing deleted means another confirmation used the token or a new request replaced it: stop), update `User.passwordHash`, delete every `Session` of the user.
 - **A login at the same moment:** a login creates its session with `INSERT ... SELECT ... FROM "User" WHERE "id" = ... AND "passwordHash" = <the hash it verified> FOR SHARE`. The reset locks the same `User` row, so the login either finishes first and its session is deleted, or waits, finds another hash and fails.
+
+### Stage progress
+`LevelProgress.bestStars` is the progress: a stage is won at 1 star, and the open stages are computed from those rows when they are needed, never stored. `User.allStagesOpen` opens every stage for one account without changing them; `pnpm account:all-stages <e-mail> on|off` sets it for exactly that account and prints neither the address nor anything else about it.
 
 ### Saving a match result (one transaction, idempotent)
 The server creates the match id (`crypto.randomUUID()`) when the match starts. When the match ends, `MatchResultService.save(result, startedAt, endedAt)` runs **one** transaction at `Serializable` isolation:

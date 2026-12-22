@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { listStages } from "../../packages/game-content/src";
 import {
   OkAckSchema,
   RoomAckSchema,
@@ -35,7 +36,8 @@ interface Player {
 
 beforeEach(async () => {
   await resetDatabase(prisma);
-  server = await startTestServer();
+  // Every stage open: these tests choose kitchens directly (unlocking: stages.test.ts).
+  server = await startTestServer({ config: { unlockAllStages: true } });
 });
 
 afterEach(async () => {
@@ -119,7 +121,7 @@ describe("room events", () => {
     ] as [Player, Player, Player, Player, Player];
     const created = await createRoom(a);
     expect(created.phase).toBe("lobby");
-    expect(created.levelId).toBe("starter-kitchen");
+    expect(created.levelId).toBe(listStages()[0]);
     expect(created.hostUserId).toBe(a.userId);
     expect(created.players.map((p) => [p.userId, p.slot])).toEqual([[a.userId, 0]]);
 

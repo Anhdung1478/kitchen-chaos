@@ -229,6 +229,7 @@ describe("MatchResultService", () => {
     expect(outcome).toEqual({
       status: "saved",
       personalBests: { [a]: true, [b]: true, [c]: true },
+      openedStages: expect.any(Object),
     });
     const match = await prisma.match.findUniqueOrThrow({ where: { id: result.matchId } });
     expect(match).toEqual({
@@ -301,8 +302,10 @@ describe("MatchResultService", () => {
     const before = await snapshot();
     const second = await service.save(result, STARTED, ENDED);
 
-    expect(first).toEqual({ status: "saved", personalBests: { [a]: false, [b]: false } });
-    expect(second).toEqual({ status: "already_saved", personalBests: first.personalBests });
+    const personalBests = { [a]: false, [b]: false };
+    const openedStages = { [a]: [], [b]: [] };
+    expect(first).toEqual({ status: "saved", personalBests, openedStages: expect.any(Object) });
+    expect(second).toEqual({ status: "already_saved", personalBests, openedStages });
     expect(await snapshot()).toEqual(before);
   });
 
@@ -367,7 +370,11 @@ describe("MatchResultService", () => {
     const committed = await snapshot();
     const retried = await makeService().service.save(result, STARTED, ENDED);
 
-    expect(retried).toEqual({ status: "already_saved", personalBests: { [a]: true, [b]: true } });
+    expect(retried).toEqual({
+      status: "already_saved",
+      personalBests: { [a]: true, [b]: true },
+      openedStages: { [a]: [], [b]: [] },
+    });
     expect(await snapshot()).toEqual(committed);
     expect(await prisma.match.count()).toBe(1);
     expect((await profileOf(a)).matchesPlayed).toBe(1);

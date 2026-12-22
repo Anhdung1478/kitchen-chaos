@@ -72,6 +72,8 @@ export default defineConfig({
         WEB_DIST_DIR: webDist,
         // One address for every simulated player: the per-address limits apply to the whole run.
         TRUST_PROXY: "0",
+        // As in the main suite: no spec has to win its way to a kitchen.
+        UNLOCK_ALL_STAGES: "true",
       },
     },
   ],

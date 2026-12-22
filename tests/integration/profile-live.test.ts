@@ -141,7 +141,7 @@ describe("a profile edit reaches the next room without a reconnect", () => {
     const get = await request(server.url).get("/api/profile").set("Cookie", a.cookie);
     expect(get.status).toBe(200);
     const parsed = ProfileResponseSchema.parse(get.body);
-    expect(Object.keys(get.body).sort()).toEqual(["levelProgress", "profile"]);
+    expect(Object.keys(get.body).sort()).toEqual(["levelProgress", "openStages", "profile"]);
     expect(parsed.profile).toEqual(patch.body.profile);
     expect(parsed.profile).toMatchObject({ chefId: "mango", displayName: "Chef Mango" });
   });
