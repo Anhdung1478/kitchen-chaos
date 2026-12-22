@@ -54,7 +54,7 @@ function apply(items: ItemSnap[], full = false): void {
 describe("ChefsLayer", () => {
   beforeEach(() => {
     kit = createRendererKit();
-    levelView = buildLevel(kit, levelLayoutFrom(level, "starter-kitchen"));
+    levelView = buildLevel(kit, levelLayoutFrom(level));
     parent = new Group();
     view = new EntityView(level.stations.map((s) => ({ id: s.id, type: s.type, x: s.x, y: s.y })));
     apply([], true);

@@ -139,7 +139,7 @@ export function GameCanvas({ runtime }: { runtime: MatchRuntime }) {
         <KitContext.Provider value={kit}>
           <RuntimeDriver runtime={runtime} />
           <QualityApplier />
-          <Lighting levelId={runtime.start.levelId} bounds={levelView?.bounds ?? null} />
+          <Lighting theme={runtime.level.def.theme} bounds={levelView?.bounds ?? null} />
           <KitchenScene runtime={runtime} onLevelView={setLevelView} />
           <ShaderWarmup
             levelView={levelView}

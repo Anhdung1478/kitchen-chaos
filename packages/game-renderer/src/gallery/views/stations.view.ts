@@ -2,9 +2,9 @@ import { Box3, Group, Mesh, Vector3, type Object3D } from "three";
 import { setCookwareLiquid } from "../../cookware/liquid";
 import { setStackCounts } from "../../cookware/stacks";
 import {
-  LEVEL_IDS,
+  LEVEL_THEMES,
   STATION_TYPES,
-  type LevelId,
+  type LevelTheme,
   type ModelKey,
   type StationType,
 } from "../../keys";
@@ -412,7 +412,7 @@ async function build(ctx: GalleryContext): Promise<Box3> {
 const p = (name: string, params: Parameters<typeof preset>[2]): GalleryPreset =>
   preset(VIEW, name, params);
 const WIDE = { width: 2400, height: 900 } as const;
-const short: Record<LevelId, string> = {
+const short: Record<LevelTheme, string> = {
   "starter-kitchen": "starter",
   "night-market": "night",
   "floating-restaurant": "floating",
@@ -422,7 +422,7 @@ const short: Record<LevelId, string> = {
 export const view: GalleryView = {
   name: VIEW,
   presets: [
-    ...LEVEL_IDS.flatMap((theme) => [
+    ...LEVEL_THEMES.flatMap((theme) => [
       p(`station-row-${short[theme]}`, { family: "station", theme, px: 70 }),
       p(`station-silhouettes-${short[theme]}`, { family: "container", theme, px: 70 }),
       preset(VIEW, `station-close-${short[theme]}`, { family: "cookware", theme, px: 120 }, WIDE),

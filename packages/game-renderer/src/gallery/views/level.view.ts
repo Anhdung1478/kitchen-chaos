@@ -3,7 +3,7 @@ import { createChef } from "../../animation/chef-rig";
 import { layoutFromAscii } from "../../environments/ascii-layout";
 import { LEVEL_FIXTURES } from "../../environments/fixtures";
 import { buildLevel, tileToWorld } from "../../environments/level-builder";
-import { CHEF_IDS, type LevelId, type ModelKey, type SlotIndex } from "../../keys";
+import { CHEF_IDS, type LevelTheme, type ModelKey, type SlotIndex } from "../../keys";
 import { preset } from "./preset";
 import type { GalleryContext, GalleryPreset, GalleryView } from "./types";
 
@@ -20,7 +20,7 @@ const ON_STATION: Readonly<Record<string, ModelKey>> = {
 };
 
 async function build(ctx: GalleryContext): Promise<Box3> {
-  const id: LevelId = ctx.params.level ?? "starter-kitchen";
+  const id: LevelTheme = ctx.params.level ?? "starter-kitchen";
   const fixture = LEVEL_FIXTURES[id];
   const layout = layoutFromAscii(id, fixture.rows, fixture.crates);
   const level = buildLevel(ctx.kit, layout);
@@ -53,7 +53,7 @@ async function build(ctx: GalleryContext): Promise<Box3> {
   return level.bounds.clone();
 }
 
-const p = (name: string, level: LevelId, quality: "high" | "low" = "high"): GalleryPreset =>
+const p = (name: string, level: LevelTheme, quality: "high" | "low" = "high"): GalleryPreset =>
   preset(VIEW, name, { level, theme: level, quality, t: 1 });
 
 export const view: GalleryView = {

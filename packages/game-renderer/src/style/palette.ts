@@ -1,4 +1,10 @@
-import { CHEF_IDS, INGREDIENT_IDS, type ChefId, type IngredientId, type LevelId } from "../keys.js";
+import {
+  CHEF_IDS,
+  INGREDIENT_IDS,
+  type ChefId,
+  type IngredientId,
+  type LevelTheme,
+} from "../keys.js";
 
 export const PALETTE = {
   ink: 0x2b2230,
@@ -170,7 +176,7 @@ export interface ThemePalette {
   background: number;
 }
 
-export const THEMES: Record<LevelId, ThemePalette> = {
+export const THEMES: Record<LevelTheme, ThemePalette> = {
   "starter-kitchen": {
     floorA: 0xf5e7cb,
     floorB: 0xebd7b2,
@@ -238,9 +244,9 @@ export const THEMES: Record<LevelId, ThemePalette> = {
   },
 };
 
-/** Light and fog colours of each level's lighting rig (scene/lighting.ts). */
+/** Light and fog colours of each theme's lighting rig (scene/lighting.ts). */
 export const LIGHTING_COLORS: Record<
-  LevelId,
+  LevelTheme,
   { key: number; sky: number; ground: number; fog: number | null }
 > = {
   "starter-kitchen": { key: 0xfff1d6, sky: 0xfff7ea, ground: 0xc9a27a, fog: null },

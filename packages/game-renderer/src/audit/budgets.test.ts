@@ -9,7 +9,7 @@ import { createFxSystem } from "../fx/fx-system";
 import { FX_LOOP_KINDS } from "../fx/kinds";
 import { hostConsole } from "../host-console";
 import { createPrng } from "../prng";
-import { ALL_MODEL_KEYS, CHEF_IDS, LEVEL_IDS, parseModelKey, type ModelKey } from "../keys";
+import { ALL_MODEL_KEYS, CHEF_IDS, LEVEL_THEMES, parseModelKey, type ModelKey } from "../keys";
 import { createRendererKit, type RendererKit } from "../kit";
 import { createOverlayLayer } from "../overlays/overlay-layer";
 import { isDynamic } from "../meta";
@@ -48,7 +48,7 @@ function budgetOf(key: ModelKey): BudgetKey {
 function variantFor(key: ModelKey) {
   const parsed = parseModelKey(key);
   if (parsed?.family !== "env") return undefined;
-  return { theme: parsed.level, layout: fixtureLayout(parsed.level) };
+  return { theme: parsed.theme, layout: fixtureLayout(parsed.theme) };
 }
 
 /** Triangles and draw calls of each outermost dynamic subtree of `object` (water, a stack group), every part switched on. */
@@ -104,7 +104,7 @@ describe("budgets: every model is within its family", () => {
 });
 
 describe("budgets: levels", () => {
-  it.each(LEVEL_IDS)("%s meets the static limits", (id) => {
+  it.each(LEVEL_THEMES)("%s meets the static limits", (id) => {
     const level = buildLevel(kit, fixtureLayout(id));
     const budget = BUDGETS.levelStatic;
     note(
@@ -116,13 +116,13 @@ describe("budgets: levels", () => {
   });
 
   it("builds every level with its real environment, not a blockout", () => {
-    for (const id of LEVEL_IDS) expect(kit.registry.isBlockout(`env:${id}`), id).toBe(false);
+    for (const id of LEVEL_THEMES) expect(kit.registry.isBlockout(`env:${id}`), id).toBe(false);
   });
 });
 
 describe("budgets: a busy frame", () => {
   // Every level, the whole frame: the floating restaurant's water plane (left out of the static stats) counts here.
-  it.each(LEVEL_IDS)("%s stays within 140 draw calls and 300,000 triangles", (id) => {
+  it.each(LEVEL_THEMES)("%s stays within 140 draw calls and 300,000 triangles", (id) => {
     const scene = new Scene();
     const level = buildLevel(kit, fixtureLayout(id));
     scene.add(level.root);

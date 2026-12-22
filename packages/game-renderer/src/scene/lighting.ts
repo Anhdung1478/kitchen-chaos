@@ -1,5 +1,5 @@
 import { Box3, Color, DirectionalLight, Fog, Group, HemisphereLight, Vector3 } from "three";
-import type { LevelId } from "../keys";
+import type { LevelTheme } from "../keys";
 import type { RendererKit } from "../kit";
 import { LIGHTING_COLORS, THEMES } from "../style/palette";
 import type { Vec3 } from "../types";
@@ -15,7 +15,7 @@ export interface LightingPreset {
   readonly fog: { readonly color: number; readonly near: number; readonly far: number } | null;
 }
 
-export const LIGHTING_PRESETS: Readonly<Record<LevelId, LightingPreset>> = Object.freeze({
+export const LIGHTING_PRESETS: Readonly<Record<LevelTheme, LightingPreset>> = Object.freeze({
   "starter-kitchen": {
     keyColor: LIGHTING_COLORS["starter-kitchen"].key,
     keyIntensity: 2.6,
@@ -73,10 +73,10 @@ const SHADOW_GROW = 1.5;
  */
 export function createLightingRig(
   kit: RendererKit,
-  levelId: LevelId,
+  theme: LevelTheme,
   options?: { readonly shadows?: boolean },
 ): LightingRig {
-  const preset = LIGHTING_PRESETS[levelId];
+  const preset = LIGHTING_PRESETS[theme];
   const shadowsAllowed = options?.shadows ?? true;
   const direction = new Vector3(...preset.keyDirection).normalize();
 
@@ -172,7 +172,7 @@ export function createLightingRig(
     root,
     key,
     fill,
-    background: new Color(THEMES[levelId].background),
+    background: new Color(THEMES[theme].background),
     fog,
     fitShadow,
     dispose,

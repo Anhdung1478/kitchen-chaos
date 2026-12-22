@@ -9,11 +9,11 @@ import {
 } from "three";
 import { layoutFromAscii } from "../environments/ascii-layout";
 import { LEVEL_FIXTURES } from "../environments/fixtures";
-import type { LevelId } from "../keys";
+import type { LevelTheme } from "../keys";
 import type { LevelLayout } from "../types";
 
 /** The layout of a level fixture. */
-export function fixtureLayout(id: LevelId): LevelLayout {
+export function fixtureLayout(id: LevelTheme): LevelLayout {
   const fixture = LEVEL_FIXTURES[id];
   return layoutFromAscii(id, fixture.rows, fixture.crates);
 }

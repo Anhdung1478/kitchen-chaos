@@ -89,7 +89,7 @@ describe("mountKitchen wiring", () => {
   });
 
   function mountOn(rt: TestRuntime): Kitchen {
-    level = buildLevel(kit, levelLayoutFrom(rt.runtime.level, rt.runtime.start.levelId));
+    level = buildLevel(kit, levelLayoutFrom(rt.runtime.level));
     scene.add(level.root);
     kitchen = mountKitchen(kit, scene, rt.runtime, level);
     return kitchen;
@@ -125,7 +125,7 @@ describe("mountKitchen wiring", () => {
 
   it("calls setGangplank when a steady look changes, and on every update during the warning", () => {
     const rt = newRuntime("floating-restaurant");
-    level = buildLevel(kit, levelLayoutFrom(rt.runtime.level, "floating-restaurant"));
+    level = buildLevel(kit, levelLayoutFrom(rt.runtime.level));
     const setGangplank = vi.spyOn(level, "setGangplank");
     kitchen = mountKitchen(kit, scene, rt.runtime, level);
     const env = (phase: number, since: number) => [{ id: "gangplank", phase, since }];
@@ -148,7 +148,7 @@ describe("mountKitchen wiring", () => {
 
   it("drives the gangplank on every frame of the warning and not at all while it is steady", () => {
     const rt = newRuntime("floating-restaurant");
-    level = buildLevel(kit, levelLayoutFrom(rt.runtime.level, "floating-restaurant"));
+    level = buildLevel(kit, levelLayoutFrom(rt.runtime.level));
     const setGangplank = vi.spyOn(level, "setGangplank");
     const k = mountKitchen(kit, scene, rt.runtime, level);
     kitchen = k;
@@ -180,7 +180,7 @@ describe("mountKitchen wiring", () => {
 
   it("rocks the planks and blinks the lamps from frame to frame during the warning", () => {
     const rt = newRuntime("floating-restaurant");
-    level = buildLevel(kit, levelLayoutFrom(rt.runtime.level, "floating-restaurant"));
+    level = buildLevel(kit, levelLayoutFrom(rt.runtime.level));
     const k = mountKitchen(kit, scene, rt.runtime, level);
     kitchen = k;
     snapshot(rt.runtime, { env: [{ id: "gangplank", phase: 0, since: 2 }] });

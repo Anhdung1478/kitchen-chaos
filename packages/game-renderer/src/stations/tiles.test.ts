@@ -1,7 +1,7 @@
 import { Box3, Mesh, type Object3D } from "three";
 import { afterEach, describe, expect, it } from "vitest";
 import { triangleCount } from "../geometry";
-import { LEVEL_IDS, TILE_TYPES } from "../keys";
+import { LEVEL_THEMES, TILE_TYPES } from "../keys";
 import { createRendererKit, type RendererKit } from "../kit";
 import {
   expectDeterministic,
@@ -38,7 +38,7 @@ const isDynamic = (object: Object3D): boolean => {
   return typeof kc === "object" && kc !== null && "dynamic" in kc && kc.dynamic === true;
 };
 
-describe.each(LEVEL_IDS)("tiles, %s", (theme) => {
+describe.each(LEVEL_THEMES)("tiles, %s", (theme) => {
   describe.each(TILE_TYPES)("tile:%s", (type) => {
     it("is a real model in one tile, within its budget, with no new resources on repeat", () => {
       const k = kit();

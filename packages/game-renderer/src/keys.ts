@@ -50,13 +50,17 @@ export type TileType = (typeof TILE_TYPES)[number];
 /** Every dish of DISH_TABLE (dishes/table.ts), in its order: by family, small dishes first. */
 export type RecipeId = DishId;
 export const RECIPE_IDS = Object.keys(DISH_TABLE) as readonly RecipeId[];
-export const LEVEL_IDS = [
+/**
+ * The looks a level can have (game-content's LevelTheme): a kitchen, light and decoration each. A level
+ * names its look in its data; nothing here goes by level id.
+ */
+export const LEVEL_THEMES = [
   "starter-kitchen",
   "night-market",
   "floating-restaurant",
   "test-kitchen",
 ] as const;
-export type LevelId = (typeof LEVEL_IDS)[number];
+export type LevelTheme = (typeof LEVEL_THEMES)[number];
 export const CHEF_IDS = ["tomato", "basil", "blueberry", "mango", "taro", "peach"] as const;
 export type ChefId = (typeof CHEF_IDS)[number];
 export const SLOT_COLORS = ["coral", "sky", "lime", "sun"] as const;
@@ -104,7 +108,7 @@ export type ParsedModelKey =
   | { readonly family: "dish"; readonly recipe: RecipeId }
   | { readonly family: "station"; readonly station: StationType }
   | { readonly family: "tile"; readonly tile: TileType }
-  | { readonly family: "env"; readonly level: LevelId };
+  | { readonly family: "env"; readonly theme: LevelTheme };
 
 function isOneOf<T extends string>(list: readonly T[], value: string | undefined): value is T {
   return value !== undefined && (list as readonly string[]).includes(value);
@@ -143,7 +147,7 @@ export function parseModelKey(key: string): ParsedModelKey | null {
     case "tile":
       return parts.length === 2 && isOneOf(TILE_TYPES, id) ? { family, tile: id } : null;
     case "env":
-      return parts.length === 2 && isOneOf(LEVEL_IDS, id) ? { family, level: id } : null;
+      return parts.length === 2 && isOneOf(LEVEL_THEMES, id) ? { family, theme: id } : null;
     default:
       return null;
   }
@@ -170,7 +174,7 @@ export function formatModelKey(parsed: ParsedModelKey): ModelKey {
     case "tile":
       return `tile:${parsed.tile}`;
     case "env":
-      return `env:${parsed.level}`;
+      return `env:${parsed.theme}`;
   }
 }
 
@@ -196,7 +200,7 @@ function buildAllModelKeys(): readonly ModelKey[] {
   for (const id of RECIPE_IDS) keys.push(`dish:${id}`);
   for (const id of STATION_TYPES) keys.push(`station:${id}`);
   for (const id of TILE_TYPES) keys.push(`tile:${id}`);
-  for (const id of LEVEL_IDS) keys.push(`env:${id}`);
+  for (const id of LEVEL_THEMES) keys.push(`env:${id}`);
   return keys;
 }
 

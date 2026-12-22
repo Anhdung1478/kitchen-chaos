@@ -1,5 +1,5 @@
 import { Box3, OrthographicCamera, Scene, Vector3, type Object3D } from "three";
-import type { LevelId } from "../keys";
+import type { LevelTheme } from "../keys";
 import type { RendererKit } from "../kit";
 import { getModelMeta } from "../meta";
 import { fitGameCamera } from "./camera";
@@ -50,7 +50,10 @@ function fitPortraitCamera(camera: OrthographicCamera, box: Box3, padding: numbe
  * A square scene with the game's lighting, for rendering icons. Chefs are framed with a front-3/4 portrait camera;
  * every other model (dishes, ingredients) with the game camera's angle.
  */
-export function createIconStage(kit: RendererKit, theme: LevelId = "starter-kitchen"): IconStage {
+export function createIconStage(
+  kit: RendererKit,
+  theme: LevelTheme = "starter-kitchen",
+): IconStage {
   const scene = new Scene();
   const rig = createLightingRig(kit, theme, { shadows: false });
   scene.add(rig.root);

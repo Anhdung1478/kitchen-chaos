@@ -9,10 +9,7 @@ import { countLevelBlockouts, freezeStatic } from "./LevelStatic";
 describe("freezeStatic", () => {
   it("stops matrix updates on the level root, the floors and the merged statics only", () => {
     const kit = createRendererKit();
-    const view = buildLevel(
-      kit,
-      levelLayoutFrom(loadLevel(getLevel("starter-kitchen"), 2), "starter-kitchen"),
-    );
+    const view = buildLevel(kit, levelLayoutFrom(loadLevel(getLevel("starter-kitchen"), 2)));
     freezeStatic(view);
     const frozen = [
       view.root,
@@ -34,10 +31,7 @@ describe("freezeStatic", () => {
 describe("countLevelBlockouts", () => {
   it("counts the placeholder models in a built level (none for the starter kitchen)", () => {
     const kit = createRendererKit();
-    const view = buildLevel(
-      kit,
-      levelLayoutFrom(loadLevel(getLevel("starter-kitchen"), 2), "starter-kitchen"),
-    );
+    const view = buildLevel(kit, levelLayoutFrom(loadLevel(getLevel("starter-kitchen"), 2)));
     expect(countLevelBlockouts(view)).toBe(0);
     const stand = new Object3D();
     setModelMeta(stand, {

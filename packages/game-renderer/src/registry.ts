@@ -4,7 +4,7 @@ import {
   fallbackKeys,
   parseModelKey,
   type IngredientId,
-  type LevelId,
+  type LevelTheme,
   type ModelKey,
   type ParsedModelKey,
 } from "./keys";
@@ -15,7 +15,7 @@ import type { LevelLayout } from "./types";
 
 export interface ModelVariant {
   /** Default "starter-kitchen"; stations, tiles, env. */
-  readonly theme?: LevelId;
+  readonly theme?: LevelTheme;
   /** Crate contents. */
   readonly ingredient?: IngredientId;
   /** Env models. */
@@ -23,7 +23,7 @@ export interface ModelVariant {
 }
 
 export interface ResolvedVariant {
-  readonly theme: LevelId;
+  readonly theme: LevelTheme;
   readonly ingredient: IngredientId | null;
   readonly layout: LevelLayout | null;
 }

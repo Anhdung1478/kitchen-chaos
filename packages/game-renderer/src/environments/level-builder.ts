@@ -117,7 +117,7 @@ function floorInstances(
   cells: readonly (readonly [number, number])[],
   alternate: boolean,
 ): InstancedMesh {
-  const geometry = floorGeometry(kit, layout.levelId, alternate);
+  const geometry = floorGeometry(kit, layout.theme, alternate);
   const mesh = new InstancedMesh(
     geometry,
     instancedMaterial(kit.materials, kit.materials.matte),
@@ -137,7 +137,7 @@ function floorInstances(
 }
 
 function wallHeight(layout: LevelLayout, y: number): number {
-  const h = layout.levelId === "floating-restaurant" ? WALLS.floating : WALLS.standard;
+  const h = layout.theme === "floating-restaurant" ? WALLS.floating : WALLS.standard;
   if (y === 0) return h.back;
   if (y === layout.height - 1) return h.front;
   return h.side;
@@ -145,8 +145,8 @@ function wallHeight(layout: LevelLayout, y: number): number {
 
 function stationVariant(layout: LevelLayout, s: LevelStationLayout): ModelVariant {
   return s.ingredient !== undefined
-    ? { theme: layout.levelId, ingredient: s.ingredient }
-    : { theme: layout.levelId };
+    ? { theme: layout.theme, ingredient: s.ingredient }
+    : { theme: layout.theme };
 }
 
 /**
@@ -157,7 +157,7 @@ function stationVariant(layout: LevelLayout, s: LevelStationLayout): ModelVarian
  * disposes it if the caller has not.
  */
 export function buildLevel(kit: RendererKit, layout: LevelLayout): LevelView {
-  const { width, height, levelId: theme } = layout;
+  const { width, height, theme } = layout;
   if (layout.tiles.length !== width * height) {
     throw new Error(`buildLevel: ${layout.tiles.length} tiles for a ${width} x ${height} grid`);
   }

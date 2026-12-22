@@ -110,8 +110,8 @@ export type TileType = (typeof TILE_TYPES)[number];
 /** The 37 dishes of Milestone 10: the keys of DISH_TABLE in src/dishes/table.ts, by family. */
 export type RecipeId = "banh-mi-pork" | "banh-mi-egg" | "banh-mi" | /* ... */ "curry-veggie";
 export const RECIPE_IDS: readonly RecipeId[];
-export const LEVEL_IDS: readonly ["starter-kitchen", "night-market", "floating-restaurant", "test-kitchen"];
-export type LevelId = (typeof LEVEL_IDS)[number];
+export const LEVEL_THEMES: readonly ["starter-kitchen", "night-market", "floating-restaurant", "test-kitchen"];
+export type LevelTheme = (typeof LEVEL_THEMES)[number];
 export const CHEF_IDS: readonly ["tomato", "basil", "blueberry", "mango", "taro", "peach"];
 export type ChefId = (typeof CHEF_IDS)[number];
 export const SLOT_COLORS: readonly ["coral", "sky", "lime", "sun"];
@@ -134,7 +134,7 @@ export type ParsedModelKey =
   | { readonly family: "dish"; readonly recipe: RecipeId }
   | { readonly family: "station"; readonly station: StationType }
   | { readonly family: "tile"; readonly tile: TileType }
-  | { readonly family: "env"; readonly level: LevelId };
+  | { readonly family: "env"; readonly theme: LevelTheme };
 /** null for anything that is not a well-formed key with known ids. */
 export function parseModelKey(key: string): ParsedModelKey | null;
 export function formatModelKey(parsed: ParsedModelKey): ModelKey;
@@ -227,11 +227,11 @@ export interface ModelMeta {
 export function getModelMeta(object: Object3D): ModelMeta | null;
 
 export interface ModelVariant {
-  readonly theme?: LevelId;              // default "starter-kitchen"; stations, tiles, env
+  readonly theme?: LevelTheme;              // default "starter-kitchen"; stations, tiles, env
   readonly ingredient?: IngredientId;    // crate contents
   readonly layout?: LevelLayout;         // env models
 }
-export interface ResolvedVariant { readonly theme: LevelId; readonly ingredient: IngredientId | null; readonly layout: LevelLayout | null }
+export interface ResolvedVariant { readonly theme: LevelTheme; readonly ingredient: IngredientId | null; readonly layout: LevelLayout | null }
 export interface ModelContext {
   readonly key: ModelKey;               // the resolved key whose factory is running
   readonly parsed: ParsedModelKey;
@@ -348,7 +348,7 @@ export interface LevelStationLayout {
   readonly facing?: Facing;                 // default inferFacing(...)
 }
 export interface LevelLayout {
-  readonly levelId: LevelId;
+  readonly theme: LevelTheme;
   readonly width: number; readonly height: number;
   /** Row-major, index y * width + x. A cell holding a station is "floor". */
   readonly tiles: readonly TileType[];
@@ -441,7 +441,7 @@ export function fitGameCamera(camera: OrthographicCamera, bounds: Box3, viewport
 export function pixelsPerTile(camera: OrthographicCamera, viewportHeight: number): number;
 export interface IconStage { readonly scene: Scene; readonly camera: OrthographicCamera; frame(object: Object3D, padding?: number): void; dispose(): void }
 /** A square scene with the game's angle and lighting, for rendering recipe and ingredient icons. */
-export function createIconStage(kit: RendererKit, theme?: LevelId): IconStage;
+export function createIconStage(kit: RendererKit, theme?: LevelTheme): IconStage;
 
 export interface AoSettings { readonly aoRadius: number; readonly distanceFalloff: number; readonly intensity: number; readonly quality: "performance" | "low" | "medium" | "high" | "ultra"; readonly halfRes: boolean }
 export interface QualitySettings {
@@ -465,7 +465,7 @@ export interface LightingRig {
   dispose(): void;
 }
 /** Follows kit quality: shadows, map size and radius. `options.shadows: false` keeps shadows off whatever the quality (the icon stage uses it; its scene has no fog, so icons are colour-true). */
-export function createLightingRig(kit: RendererKit, levelId: LevelId, options?: { readonly shadows?: boolean }): LightingRig;
+export function createLightingRig(kit: RendererKit, theme: LevelTheme, options?: { readonly shadows?: boolean }): LightingRig;
 ```
 
 **As built (Milestone 4):** the index also exports 71 further runtime names (for example `BUDGETS`, `FOOD`, `CHEF_STYLES` and other tables and helpers) that the web track does not use; only the package's gallery, tests and internal modules do. They are not part of the contract above. `src/audit/public-api.test.ts` pins the exact list (this section's names plus `EXTRA_EXPORTS`), so an accidental export fails.
@@ -611,7 +611,7 @@ These limits are enforced by tests (Tasks 3, 14 and 21). Triangles are counted f
    export const CHEF_COLOR_HEX: Readonly<Record<ChefId, number>> = Object.fromEntries(CHEF_IDS.map((id) => [id, CHEF_STYLES[id].uniform])) as Record<ChefId, number>;
    export interface ThemePalette { floorA: number; floorB: number; floorSide: number; ground: number; wallBody: number; wallTrim: number;
      counterBody: number; counterTop: number; counterPanel: number; stoveBody: number; crateWood: number; accentA: number; accentB: number; background: number }
-   export const THEMES: Record<LevelId, ThemePalette> = {
+   export const THEMES: Record<LevelTheme, ThemePalette> = {
      "starter-kitchen":     { floorA: 0xf2dfba, floorB: 0xe9d1a6, floorSide: 0xcfae7c, ground: 0x9cb276, wallBody: 0xf2c9a0, wallTrim: 0x8a4c3a,
                               counterBody: 0xa0643a, counterTop: 0xb89c7e, counterPanel: 0x7f4b28, stoveBody: 0xd7dde4, crateWood: 0xb7773f, accentA: 0xe8423b, accentB: 0x3e6fd8, background: 0x8a9f68 },
      "night-market":        { floorA: 0x2c3350, floorB: 0x323a5a, floorSide: 0x1f2440, ground: 0x262b45, wallBody: 0x1f2440, wallTrim: 0xf5b041,
@@ -889,8 +889,8 @@ These limits are enforced by tests (Tasks 3, 14 and 21). Triangles are counted f
 - `packages/game-renderer/src/index.ts` (append: `export * from "./scene/index.js";`)
 
 **Interfaces:**
-- Consumes: `THEMES`, `QualityLevel` and `LevelId` from Task 1; `RendererKit` from Task 3.
-- Produces: everything in the Public API section "camera, lighting, quality", plus the internal export `LIGHTING_PRESETS: Readonly<Record<LevelId, LightingPreset>>`, where `LightingPreset = { keyColor: number; keyIntensity: number; keyDirection: Vec3; skyColor: number; groundColor: number; fillIntensity: number; fog: { color: number; near: number; far: number } | null }`.
+- Consumes: `THEMES`, `QualityLevel` and `LevelTheme` from Task 1; `RendererKit` from Task 3.
+- Produces: everything in the Public API section "camera, lighting, quality", plus the internal export `LIGHTING_PRESETS: Readonly<Record<LevelTheme, LightingPreset>>`, where `LightingPreset = { keyColor: number; keyIntensity: number; keyDirection: Vec3; skyColor: number; groundColor: number; fillIntensity: number; fog: { color: number; near: number; far: number } | null }`.
 
 **Behaviour:**
 1. `fitGameCamera`:
@@ -915,7 +915,7 @@ These limits are enforced by tests (Tasks 3, 14 and 21). Triangles are counted f
    | test-kitchen | `0xffffff` | 2.4 | (-0.3, 1, 0.5) | `0xffffff` | `0xbfbfbf` | 1.2 | null |
 
    `background = THEMES[level].background`. **(As built, Milestone 4:** the key, sky, ground and fog colours of this table live in `LIGHTING_COLORS` in `src/style/palette.ts` (so no colour literal remains in `scene/lighting.ts`), and the contact-shadow colour is `SHADOW_COLOR` there; the values are unchanged. The Starter Kitchen and test-kitchen theme rows above are the values after the readability pass of commit 04497ac: the wall cap (`wallTrim`), counter top, body and panel, floor and ground were changed so that a counter, the wall ring and the floor read apart from above.)
-6. `createLightingRig(kit, levelId, options?)` (`options.shadows: false` keeps `castShadow` off whatever the quality):
+6. `createLightingRig(kit, theme, options?)` (`options.shadows: false` keeps `castShadow` off whatever the quality):
    - a `DirectionalLight` whose position is `target + normalize(keyDirection) · 30`, with its target object added to `root`;
    - a `HemisphereLight`;
    - `castShadow = settings.shadows`, `shadow.mapSize = shadowMapSize`, `shadow.radius = shadowRadius`, `shadow.bias = -0.0005`, `shadow.normalBias = 0.02`;
@@ -964,7 +964,7 @@ These limits are enforced by tests (Tasks 3, 14 and 21). Triangles are counted f
   ```ts
   // src/gallery/params.ts
   export interface GalleryParams { view: string; family: ModelFamily | "all"; looks: readonly IngredientLook[] | "all"; keys: readonly ModelKey[] | null;
-    theme: LevelId; quality: QualityLevel; px: number | null; t: number; onCounter: boolean; level: LevelId | null }
+    theme: LevelTheme; quality: QualityLevel; px: number | null; t: number; onCounter: boolean; level: LevelTheme | null }
   export function parseGalleryParams(search: string): GalleryParams;   // defaults: view "grid", family "all", looks "all", theme "starter-kitchen", quality "high", px null (fit), t 0, onCounter false
   export function formatGalleryParams(p: Partial<GalleryParams>): string;
   // src/gallery/catalog.ts
@@ -1428,8 +1428,8 @@ Readability rules:
 - Produces: `setHeatActive` (Public API), plus:
   ```ts
   export function registerStations(registry: ModelRegistry): void;
-  export function wallGeometry(kit: RendererKit, theme: LevelId, height: number): BufferGeometry;   // used by the level builder
-  export function floorGeometry(kit: RendererKit, theme: LevelId, alternate: boolean): BufferGeometry;
+  export function wallGeometry(kit: RendererKit, theme: LevelTheme, height: number): BufferGeometry;   // used by the level builder
+  export function floorGeometry(kit: RendererKit, theme: LevelTheme, alternate: boolean): BufferGeometry;
   export function setGangplankState(gangplank: Object3D, extension: number, warning: boolean, time: number): void;
   export const STATION_ICON_OUTLINES: Readonly<Record<StationType, readonly (readonly [number, number])[] | null>>;
   ```
@@ -1611,8 +1611,8 @@ Readability rules:
 - Produces: `LevelStationLayout`, `LevelLayout`, `LevelView`, `buildLevel`, `inferFacing` and `tileToWorld` (Public API), plus:
   ```ts
   export function mergeStatic(root: Object3D): { group: Group; drawCalls: number; triangles: number };  // bakes world transforms, one Mesh per material
-  export function layoutFromAscii(levelId: LevelId, rows: readonly string[], crates: Readonly<Record<string, IngredientId>>): LevelLayout; // dev/test only
-  export const LEVEL_FIXTURES: Readonly<Record<LevelId, { rows: readonly string[]; crates: Readonly<Record<string, IngredientId>> }>>;
+  export function layoutFromAscii(theme: LevelTheme, rows: readonly string[], crates: Readonly<Record<string, IngredientId>>): LevelLayout; // dev/test only
+  export const LEVEL_FIXTURES: Readonly<Record<LevelTheme, { rows: readonly string[]; crates: Readonly<Record<string, IngredientId>> }>>;
   export function expectEnvRespectsGrid(env: Object3D, layout: LevelLayout): void;   // env-guard.ts, used by tests
   ```
 
@@ -1628,10 +1628,10 @@ Readability rules:
 3. `buildLevel(kit, layout)` builds these layers:
    - **(a) Floor:** two `InstancedMesh`es (`floorGeometry` A and B in a checker by `(x + y) % 2`) over every floor and station cell, with `receiveShadow` on. The floating theme also covers the cells under walls (decks under the railings).
    - **(b) Walls:** for each wall cell, `wallGeometry` with height `back` (1.3) if `y === 0`, `front` (0.28) if `y === height - 1`, else `side` (0.9). Floating uses 0.55 and 0.28.
-   - **(c) Stations:** `registry.createSync("station:<type>", { theme: levelId, ingredient })`, positioned at `tileToWorld(x, y)` and rotated by facing (yaw = `facing · π/2`, mapping 0 → 0, 1 → π/2, 2 → π, 3 → 3π/2). Its dynamic children are detached into a **handle** `Group` with the same transform (that handle is what `station(id)` returns, with the station's meta copied). The remaining static meshes go to the merge set.
+   - **(c) Stations:** `registry.createSync("station:<type>", { theme, ingredient })`, positioned at `tileToWorld(x, y)` and rotated by facing (yaw = `facing · π/2`, mapping 0 → 0, 1 → π/2, 2 → π, 3 → 3π/2). Its dynamic children are detached into a **handle** `Group` with the same transform (that handle is what `station(id)` returns, with the station's meta copied). The remaining static meshes go to the merge set.
    - **(d) Water:** for non-floating levels, `tile:water` quads in the merge set.
    - **(e) Gangplank:** each gangplank cell gets `tile:gangplank` as a live (non-merged) object.
-   - **(f) Environment:** `registry.createSync("env:<levelId>", { theme: levelId, layout })`; its static meshes join the merge set and its dynamic children stay live.
+   - **(f) Environment:** `registry.createSync("env:<theme>", { theme, layout })`; its static meshes join the merge set and its dynamic children stay live.
    - **(g)** `mergeStatic` on the merge set. Every merged mesh has `castShadow` and `receiveShadow` on.
 4. `mergeStatic`:
    - `updateMatrixWorld`, then group every visible `Mesh` (not `InstancedMesh`, and not marked dynamic) by material;
@@ -1773,8 +1773,8 @@ Readability rules:
    - each texel stores `min(1, distance in tiles from its centre to the nearest solid cell) · 255` (0 inside solid; **as built, Milestone 5:** a texel inside the gangplank cell measures its distance to the other solid cells only, so the plank cell reads as open water, a gap, when the plank is pulled in);
    - checks only the 5 × 5 neighbouring cells (the distance is clamped at 1 tile, so farther cells never matter).
    - The texture is a `DataTexture` (`RedFormat`, `UnsignedByteType`, linear filtering), owned by the water and disposed with it.
-2. `createWater` makes a `Mesh` with a `PlaneGeometry` of 80 × 80 rotated flat at y -0.25, centred on the grid: `QUALITY_PRESETS[q].waterSegments` × the same segments when `waterWaves` (as built, Milestone 6: 80 at medium, 160 at high), else 1 × 1 (low, and under reduced motion): a single quad with the cheap `water-flat:<levelId>` shader (the shore tint, a still foam line, the horizon fade; no waves, caustics or sines). It swaps the geometry on a quality change; both geometries live in the kit cache.
-   - The material is a `ShaderMaterial` made via `materials.custom("water:<levelId>")`. It does not receive shadows and has no lights. Uniforms:
+2. `createWater` makes a `Mesh` with a `PlaneGeometry` of 80 × 80 rotated flat at y -0.25, centred on the grid: `QUALITY_PRESETS[q].waterSegments` × the same segments when `waterWaves` (as built, Milestone 6: 80 at medium, 160 at high), else 1 × 1 (low, and under reduced motion): a single quad with the cheap `water-flat:<theme>` shader (the shore tint, a still foam line, the horizon fade; no waves, caustics or sines). It swaps the geometry on a quality change; both geometries live in the kit cache.
+   - The material is a `ShaderMaterial` made via `materials.custom("water:<theme>")`. It does not receive shadows and has no lights. Uniforms:
      - `uTime` (the kit time object);
      - `uDeep` = `THEMES[...].ground`, `uShallow` = `accentB`, `uFoam` = `PALETTE.white`, `uFogColor` = `background`, all as linear `Color`;
      - `uShore` (the texture);

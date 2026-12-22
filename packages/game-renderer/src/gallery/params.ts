@@ -1,9 +1,9 @@
 import {
   COOK_METHODS,
-  LEVEL_IDS,
+  LEVEL_THEMES,
   parseModelKey,
   type IngredientLook,
-  type LevelId,
+  type LevelTheme,
   type ModelFamily,
   type ModelKey,
 } from "../keys";
@@ -17,7 +17,7 @@ export interface GalleryParams {
   looks: readonly IngredientLook[] | "all";
   /** An explicit list of keys, in order. Overrides family and looks. */
   keys: readonly ModelKey[] | null;
-  theme: LevelId;
+  theme: LevelTheme;
   quality: QualityLevel;
   /** Pixels per tile; null fits the content to the canvas with the game's HUD margins. */
   px: number | null;
@@ -25,7 +25,7 @@ export interface GalleryParams {
   t: number;
   onCounter: boolean;
   /** For views that show a whole level. */
-  level: LevelId | null;
+  level: LevelTheme | null;
 }
 
 export const DEFAULT_GALLERY_PARAMS: GalleryParams = Object.freeze({
@@ -127,14 +127,14 @@ export function parseGalleryParams(search: string): GalleryParams {
     family: oneOf(GALLERY_FAMILIES, q.get("family"), "all" as ModelFamily | "all"),
     looks: looks.length > 0 ? looks : d.looks,
     keys: keys.length > 0 ? keys : d.keys,
-    theme: oneOf(LEVEL_IDS, q.get("theme"), d.theme),
+    theme: oneOf(LEVEL_THEMES, q.get("theme"), d.theme),
     quality: oneOf(GALLERY_QUALITIES, q.get("quality"), d.quality),
     px: px === null ? d.px : Math.min(Math.max(px, PX_MIN), PX_MAX),
     t: t === null ? d.t : Math.min(Math.max(t, 0), T_MAX),
     onCounter: q.get("onCounter") === "1" || q.get("onCounter") === "true",
     level:
-      level !== null && (LEVEL_IDS as readonly string[]).includes(level)
-        ? (level as LevelId)
+      level !== null && (LEVEL_THEMES as readonly string[]).includes(level)
+        ? (level as LevelTheme)
         : d.level,
   };
 }

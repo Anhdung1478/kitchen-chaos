@@ -23,7 +23,7 @@ const smoothstep = (lo: number, hi: number, v: number): number => {
 };
 
 function apronGeometry(layout: LevelLayout): BufferGeometry {
-  const { width, height, levelId } = layout;
+  const { width, height, theme } = layout;
   const spanX = width + 2 * APRON.margin;
   const spanZ = height + 2 * APRON.margin;
   const plane = new PlaneGeometry(spanX, spanZ, APRON.segments[0], APRON.segments[1]);
@@ -31,8 +31,8 @@ function apronGeometry(layout: LevelLayout): BufferGeometry {
   plane.translate(width / 2, APRON.y, height / 2);
   const g = normalizeGeometry(plane);
   plane.dispose();
-  const base = new Color(THEMES[levelId].ground);
-  const grout = new Color(THEMES[levelId].floorSide);
+  const base = new Color(THEMES[theme].ground);
+  const grout = new Color(THEMES[theme].floorSide);
   const pos = g.getAttribute("position");
   const colors = g.getAttribute("color");
   for (let i = 0; i < pos.count; i += 1) {
@@ -56,7 +56,7 @@ function apronGeometry(layout: LevelLayout): BufferGeometry {
 /** The ground plane around and under the grid (cached geometry, so the kit disposes it). */
 export function apronGround(kit: RendererKit, layout: LevelLayout): Mesh {
   const geometry = kit.geometries.get(
-    `env:apron|${layout.levelId}|${layout.width}x${layout.height}`,
+    `env:apron|${layout.theme}|${layout.width}x${layout.height}`,
     () => apronGeometry(layout),
   );
   const mesh = new Mesh(geometry, kit.materials.matte);

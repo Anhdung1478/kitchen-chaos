@@ -1,6 +1,12 @@
 import { Box3, InstancedMesh, Mesh, Raycaster, Vector3, type Object3D } from "three";
 import { afterEach, describe, expect, it } from "vitest";
-import { INGREDIENT_IDS, LEVEL_IDS, STATION_TYPES, type LevelId, type StationType } from "../keys";
+import {
+  INGREDIENT_IDS,
+  LEVEL_THEMES,
+  STATION_TYPES,
+  type LevelTheme,
+  type StationType,
+} from "../keys";
 import { createRendererKit, type RendererKit } from "../kit";
 import { getModelMeta, type ModelAnchors } from "../meta";
 import { DIMENSIONS } from "../style/proportions";
@@ -31,8 +37,11 @@ afterEach(() => {
   for (const k of kits.splice(0)) k.dispose();
 });
 
-const station = (k: RendererKit, type: StationType, theme: LevelId = "starter-kitchen"): Object3D =>
-  k.registry.createSync(`station:${type}`, { theme });
+const station = (
+  k: RendererKit,
+  type: StationType,
+  theme: LevelTheme = "starter-kitchen",
+): Object3D => k.registry.createSync(`station:${type}`, { theme });
 
 /** The anchors, as literals (the `fx` anchors are additions of this task, not in the brief). A station not listed here keeps the defaults: top [0, 0.62, 0], ring [0, 1.15, 0]. */
 const ANCHORS: Readonly<Record<StationType, ModelAnchors>> = {
@@ -98,7 +107,7 @@ const child = (root: Object3D, name: string): Object3D => {
   return found;
 };
 
-describe.each(LEVEL_IDS)("stations, %s", (theme) => {
+describe.each(LEVEL_THEMES)("stations, %s", (theme) => {
   describe.each(STATION_TYPES)("station:%s", (type) => {
     it("is a real model in one tile, on the ground, under 1.6 and within the station budget", () => {
       const k = kit();
@@ -199,7 +208,7 @@ describe.each(LEVEL_IDS)("stations, %s", (theme) => {
 
 describe("station silhouettes", () => {
   it("keep their height rules on every theme", () => {
-    for (const theme of LEVEL_IDS) {
+    for (const theme of LEVEL_THEMES) {
       const k = kit();
       const height = (type: StationType): number => measure(station(k, type, theme)).box.max.y;
       expect(height("crate"), "crate").toBeLessThanOrEqual(0.7);
@@ -223,7 +232,7 @@ describe("station silhouettes", () => {
   it("differ between themes for the counter", () => {
     const k = kit();
     expectDistinctLooks(
-      Object.fromEntries(LEVEL_IDS.map((theme) => [theme, station(k, "counter", theme)])),
+      Object.fromEntries(LEVEL_THEMES.map((theme) => [theme, station(k, "counter", theme)])),
     );
   });
 });
@@ -454,7 +463,7 @@ describe("icons", () => {
   });
 
   it("sit on one icon mesh per station that has an outline, on every theme", () => {
-    for (const theme of LEVEL_IDS) {
+    for (const theme of LEVEL_THEMES) {
       const k = kit();
       for (const type of STATION_TYPES) {
         const icons = meshes(station(k, type, theme)).filter((m) => m.name === "icon");

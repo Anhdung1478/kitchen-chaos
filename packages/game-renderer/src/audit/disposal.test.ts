@@ -4,7 +4,7 @@ import { createChef } from "../animation/chef-rig";
 import { buildLevel } from "../environments/level-builder";
 import { createFxSystem } from "../fx/fx-system";
 import { FX_BURST_KINDS, FX_LOOP_KINDS } from "../fx/kinds";
-import { ALL_MODEL_KEYS, CHEF_IDS, LEVEL_IDS, parseModelKey } from "../keys";
+import { ALL_MODEL_KEYS, CHEF_IDS, LEVEL_THEMES, parseModelKey } from "../keys";
 import { createRendererKit } from "../kit";
 import { createOverlayLayer } from "../overlays/overlay-layer";
 import { createTargetHighlight } from "../overlays/highlight";
@@ -35,12 +35,12 @@ describe("disposal: kit.dispose() releases everything exactly once", () => {
         const parsed = parseModelKey(key);
         const variant =
           parsed?.family === "env"
-            ? { theme: parsed.level, layout: fixtureLayout(parsed.level) }
+            ? { theme: parsed.theme, layout: fixtureLayout(parsed.theme) }
             : undefined;
         keep(kit.registry.createSync(key, variant));
         keep(kit.registry.createSync(key, variant));
       }
-      for (const id of LEVEL_IDS) keep(buildLevel(kit, fixtureLayout(id)).root);
+      for (const id of LEVEL_THEMES) keep(buildLevel(kit, fixtureLayout(id)).root);
       const fx = createFxSystem(kit);
       keep(fx.root);
       for (const kind of FX_LOOP_KINDS) fx.loop(kind, { x: 1, y: 0.7, z: 1 });

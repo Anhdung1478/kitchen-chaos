@@ -7,7 +7,7 @@ import {
   type Object3D,
 } from "three";
 import { bakeParts, createPrng, type PartSpec } from "../geometry.js";
-import type { LevelId } from "../keys.js";
+import type { LevelTheme } from "../keys.js";
 import type { RendererKit } from "../kit.js";
 import { markDynamic, setModelMeta } from "../meta.js";
 import type { ModelContext } from "../registry.js";
@@ -35,7 +35,7 @@ export const TILE = {
   },
 } as const;
 
-const isFloating = (theme: LevelId): boolean => theme === "floating-restaurant";
+const isFloating = (theme: LevelTheme): boolean => theme === "floating-restaurant";
 
 /**
  * The top of one paver: a flat square face with a 45° chamfer `bevel` wide all round (a four-sided frustum, flat
@@ -58,7 +58,7 @@ function paverTop(cell: number, bevel: number): BufferGeometry {
   return frustum;
 }
 
-function floorParts(theme: LevelId, alternate: boolean): PartSpec[] {
+function floorParts(theme: LevelTheme, alternate: boolean): PartSpec[] {
   const t = THEMES[theme];
   const main = alternate ? t.floorB : t.floorA;
   if (isFloating(theme)) {
@@ -133,7 +133,7 @@ function floorParts(theme: LevelId, alternate: boolean): PartSpec[] {
  */
 export function floorGeometry(
   kit: RendererKit,
-  theme: LevelId,
+  theme: LevelTheme,
   alternate: boolean,
 ): BufferGeometry {
   return kit.geometries.get(`tile:floor|${theme}|${alternate ? "B" : "A"}`, () =>
@@ -141,7 +141,7 @@ export function floorGeometry(
   );
 }
 
-function wallParts(theme: LevelId, height: number): PartSpec[] {
+function wallParts(theme: LevelTheme, height: number): PartSpec[] {
   const t = THEMES[theme];
   if (isFloating(theme)) {
     const { post, x, rail, middle } = TILE.railing;
@@ -194,7 +194,7 @@ function wallParts(theme: LevelId, height: number): PartSpec[] {
  * A wall block `height` tall (trim included): a rounded box in wallBody under a wallTrim cap that overhangs by 0.01.
  * The floating restaurant has a railing instead (two posts and two rails). Cached per theme and height.
  */
-export function wallGeometry(kit: RendererKit, theme: LevelId, height: number): BufferGeometry {
+export function wallGeometry(kit: RendererKit, theme: LevelTheme, height: number): BufferGeometry {
   return kit.geometries.get(`tile:wall|${theme}|${height}`, () =>
     bakeParts(wallParts(theme, height)),
   );

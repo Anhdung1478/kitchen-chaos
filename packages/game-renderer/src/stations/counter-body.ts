@@ -1,5 +1,5 @@
 import type { PartSpec } from "../geometry.js";
-import type { LevelId } from "../keys.js";
+import type { LevelTheme } from "../keys.js";
 import { PALETTE, THEMES } from "../style/palette.js";
 import { DIMENSIONS } from "../style/proportions.js";
 import type { ColorValue } from "../types.js";
@@ -123,7 +123,7 @@ export interface CounterFront {
  * The theme's counter front: a raised door panel (starter kitchen), a scalloped cloth skirt in accentA (night
  * market), three plank grooves (floating restaurant) or plain (test kitchen); a toe kick on every one.
  */
-export function counterFront(theme: LevelId): CounterFront {
+export function counterFront(theme: LevelTheme): CounterFront {
   const t = THEMES[theme];
   const toe = toeKickPart();
   switch (theme) {

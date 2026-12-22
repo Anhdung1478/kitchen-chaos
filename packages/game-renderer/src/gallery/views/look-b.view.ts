@@ -3,7 +3,7 @@ import { layoutFromAscii } from "../../environments/ascii-layout";
 import { LEVEL_FIXTURES } from "../../environments/fixtures";
 import { buildLevel } from "../../environments/level-builder";
 import { POT } from "../../environments/night-market/scenery-parts";
-import type { LevelId } from "../../keys";
+import type { LevelTheme } from "../../keys";
 import { preset } from "./preset";
 import type { GalleryContext, GalleryPreset, GalleryView } from "./types";
 
@@ -15,7 +15,7 @@ import type { GalleryContext, GalleryPreset, GalleryView } from "./types";
 const VIEW = "look-b";
 
 function build(ctx: GalleryContext): Promise<Box3> {
-  const id: LevelId = ctx.params.level ?? "floating-restaurant";
+  const id: LevelTheme = ctx.params.level ?? "floating-restaurant";
   const fixture = LEVEL_FIXTURES[id];
   const layout = layoutFromAscii(id, fixture.rows, fixture.crates);
   const level = buildLevel(ctx.kit, layout);
@@ -34,7 +34,7 @@ const HD = { width: 1280, height: 720 } as const;
 
 const level = (
   name: string,
-  id: LevelId,
+  id: LevelTheme,
   quality: "low" | "medium" | "high",
   extra: { extended?: boolean; still?: boolean; px?: number } = {},
 ): GalleryPreset =>

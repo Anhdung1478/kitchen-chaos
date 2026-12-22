@@ -38,11 +38,10 @@ export function useLevelStatic(
   kit: RendererKit,
   parent: Object3D,
   level: LevelRuntime,
-  levelId: string,
 ): LevelView | null {
   const [view, setView] = useState<LevelView | null>(null);
   useEffect(() => {
-    const built = buildLevel(kit, levelLayoutFrom(level, levelId));
+    const built = buildLevel(kit, levelLayoutFrom(level));
     freezeStatic(built);
     reportBlockouts("level", countLevelBlockouts(built));
     parent.add(built.root);
@@ -52,6 +51,6 @@ export function useLevelStatic(
       reportBlockouts("level", 0);
       setView((v) => (v === built ? null : v));
     };
-  }, [kit, parent, level, levelId]);
+  }, [kit, parent, level]);
   return view;
 }

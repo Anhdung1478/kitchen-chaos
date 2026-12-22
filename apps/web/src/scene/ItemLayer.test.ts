@@ -66,7 +66,7 @@ const keyOf = (o: Object3D | null): string | undefined =>
 describe("ItemLayer", () => {
   beforeEach(() => {
     kit = createRendererKit();
-    levelView = buildLevel(kit, levelLayoutFrom(level, "starter-kitchen"));
+    levelView = buildLevel(kit, levelLayoutFrom(level));
     root = new Group();
     rigs = [createChef(kit, "tomato", { slot: 0 }), createChef(kit, "basil", { slot: 1 })];
     for (const rig of rigs) root.add(rig.root);

@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   ALL_MODEL_KEYS,
-  LEVEL_IDS,
+  LEVEL_THEMES,
   STATION_TYPES,
   TILE_TYPES,
   parseModelKey,
@@ -27,7 +27,7 @@ afterAll(() => {
 function variantFor(key: ModelKey): ModelVariant | undefined {
   const parsed = parseModelKey(key);
   if (parsed?.family !== "env") return undefined;
-  return { theme: parsed.level, layout: fixtureLayout(parsed.level) };
+  return { theme: parsed.theme, layout: fixtureLayout(parsed.theme) };
 }
 
 describe("coverage: every model key has a real model", () => {
@@ -53,7 +53,7 @@ describe("coverage: every model key has a real model", () => {
       ...STATION_TYPES.map((s) => `station:${s}`),
       ...TILE_TYPES.map((t) => `tile:${t}`),
     ];
-    for (const theme of LEVEL_IDS) {
+    for (const theme of LEVEL_THEMES) {
       it.each(keys)(`%s in ${theme} has metadata of its family`, (key) => {
         const object = kit.registry.createSync(key, { theme });
         const meta = getModelMeta(object);

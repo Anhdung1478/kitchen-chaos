@@ -1,4 +1,4 @@
-import { createRendererKit, type RendererKit } from "@kc/game-renderer";
+import { createRendererKit, type LevelTheme, type RendererKit } from "@kc/game-renderer";
 import { render } from "@testing-library/react";
 import { Box3, Color, Fog, Scene, Vector3 } from "three";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -15,9 +15,9 @@ const boxB = new Box3(new Vector3(0, 0, 0), new Vector3(14, 3, 8));
 
 let kit: RendererKit;
 let scene: Scene;
-const tree = (levelId: string, bounds: Box3 | null) => (
+const tree = (theme: LevelTheme, bounds: Box3 | null) => (
   <KitContext.Provider value={kit}>
-    <Lighting levelId={levelId} bounds={bounds} />
+    <Lighting theme={theme} bounds={bounds} />
   </KitContext.Provider>
 );
 
@@ -60,7 +60,7 @@ describe("Lighting", () => {
     expect(scene.children).toEqual([root]);
   });
 
-  it("makes a new rig for a new level id and disposes the old one", () => {
+  it("makes a new rig for a new theme and disposes the old one", () => {
     const { rerender } = render(tree("starter-kitchen", boxA));
     const first = scene.children[0];
     rerender(tree("night-market", boxA));

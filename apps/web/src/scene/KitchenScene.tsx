@@ -173,7 +173,7 @@ export function KitchenScene({
 }): JSX.Element {
   const kit = useRendererKit();
   const scene = useThree((s) => s.scene);
-  const levelView = useLevelStatic(kit, scene, runtime.level, runtime.start.levelId);
+  const levelView = useLevelStatic(kit, scene, runtime.level);
   const kitchen = useRef<Kitchen | null>(null);
   useEffect(() => {
     onLevelView?.(levelView);

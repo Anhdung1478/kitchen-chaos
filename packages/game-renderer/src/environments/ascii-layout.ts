@@ -1,4 +1,4 @@
-import type { IngredientId, LevelId, StationType, TileType } from "../keys.js";
+import type { IngredientId, LevelTheme, StationType, TileType } from "../keys.js";
 import type { LevelLayout, LevelStationLayout } from "../types.js";
 
 const TILE_SYMBOLS: Readonly<Record<string, TileType>> = {
@@ -39,7 +39,7 @@ const isCrateLetter = (symbol: string): boolean => symbol >= "a" && symbol <= "z
  * For development, tests and the gallery only: the game builds its layout from game-core's level runtime.
  */
 export function layoutFromAscii(
-  levelId: LevelId,
+  theme: LevelTheme,
   rows: readonly string[],
   crates: Readonly<Record<string, IngredientId>>,
 ): LevelLayout {
@@ -74,5 +74,5 @@ export function layoutFromAscii(
       );
     }
   });
-  return { levelId, width, height: rows.length, tiles, stations };
+  return { theme, width, height: rows.length, tiles, stations };
 }

@@ -6,8 +6,8 @@ import { levelLayoutFrom } from "./levelLayout";
 describe("levelLayoutFrom", () => {
   it("copies the starter kitchen's grid and lists one station per instance, crates with their ingredient", () => {
     const level = loadLevel(getLevel("starter-kitchen"), 2);
-    const layout = levelLayoutFrom(level, "starter-kitchen");
-    expect(layout.levelId).toBe("starter-kitchen");
+    const layout = levelLayoutFrom(level);
+    expect(layout.theme).toBe("starter-kitchen");
     expect(layout.width).toBe(level.width);
     expect(layout.height).toBe(level.height);
     expect(layout.tiles).toEqual(level.tiles);
@@ -21,8 +21,12 @@ describe("levelLayoutFrom", () => {
     expect(layout.stations.some((s) => s.type === "crate")).toBe(true);
   });
 
-  it("builds a level for an id the renderer does not know with the starter kitchen's theme", () => {
-    const level = loadLevel(getLevel("starter-kitchen"), 2);
-    expect(levelLayoutFrom(level, "no-such-level").levelId).toBe("starter-kitchen");
+  it("takes the look from the level's theme, never from its id", () => {
+    const def = {
+      ...getLevel("starter-kitchen"),
+      id: "first-grill",
+      theme: "night-market" as const,
+    };
+    expect(levelLayoutFrom(loadLevel(def, 2)).theme).toBe("night-market");
   });
 });

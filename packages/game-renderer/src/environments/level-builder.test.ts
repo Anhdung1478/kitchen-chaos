@@ -12,7 +12,7 @@ import {
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { setStackCounts } from "../cookware/stacks";
 import { triangleCount } from "../geometry";
-import { LEVEL_IDS, type LevelId, type StationType } from "../keys";
+import { LEVEL_THEMES, type LevelTheme, type StationType } from "../keys";
 import { createRendererKit, type RendererKit } from "../kit";
 import { getModelMeta, isDynamic, markDynamic } from "../meta";
 import { setHeatActive } from "../stations/heat";
@@ -35,7 +35,7 @@ afterEach(() => {
   for (const k of kits.splice(0)) k.dispose();
 });
 
-const layoutOf = (id: LevelId): LevelLayout => {
+const layoutOf = (id: LevelTheme): LevelLayout => {
   const f = LEVEL_FIXTURES[id];
   return layoutFromAscii(id, f.rows, f.crates);
 };
@@ -73,7 +73,7 @@ describe("tileToWorld", () => {
   });
 });
 
-describe.each(LEVEL_IDS)("buildLevel %s", (id) => {
+describe.each(LEVEL_THEMES)("buildLevel %s", (id) => {
   it("stays within the static budget (24 draw calls, 180,000 triangles), silently", () => {
     const k = kit();
     const console = captureConsole();

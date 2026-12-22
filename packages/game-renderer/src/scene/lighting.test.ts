@@ -1,6 +1,6 @@
 import { Box3, Color, Fog, Vector3, WebGLRenderTarget, type DirectionalLight } from "three";
 import { describe, expect, it, vi } from "vitest";
-import { LEVEL_IDS, type LevelId } from "../keys";
+import { LEVEL_THEMES, type LevelTheme } from "../keys";
 import { createRendererKit, type RendererKit } from "../kit";
 import { THEMES } from "../style/palette";
 import { LIGHTING_PRESETS, createLightingRig } from "./lighting";
@@ -31,7 +31,7 @@ function lightBasis(direction: readonly [number, number, number]) {
   return { x, y: cross(z, x), z };
 }
 
-function keyOf(kit: RendererKit, id: LevelId = "starter-kitchen") {
+function keyOf(kit: RendererKit, id: LevelTheme = "starter-kitchen") {
   const rig = createLightingRig(kit, id);
   return { rig, key: rig.key };
 }
@@ -80,7 +80,7 @@ describe("LIGHTING_PRESETS", () => {
 describe("createLightingRig", () => {
   it("builds each level's lights, background and fog", () => {
     const kit = createRendererKit();
-    for (const id of LEVEL_IDS) {
+    for (const id of LEVEL_THEMES) {
       const preset = LIGHTING_PRESETS[id];
       const { rig, key } = keyOf(kit, id);
       expect(key.color.getHex()).toBe(preset.keyColor);
@@ -168,7 +168,7 @@ describe("createLightingRig", () => {
     kit.dispose();
   });
 
-  for (const id of LEVEL_IDS) {
+  for (const id of LEVEL_THEMES) {
     for (const [w, d] of SIZES) {
       it(`fits the shadow camera around every corner: ${id} ${w}x${d}`, () => {
         const kit = createRendererKit({ quality: "medium" });

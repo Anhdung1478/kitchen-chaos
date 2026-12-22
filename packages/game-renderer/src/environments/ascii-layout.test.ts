@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { LEVEL_IDS, type StationType } from "../keys";
+import { LEVEL_THEMES, type StationType } from "../keys";
 import { layoutFromAscii } from "./ascii-layout";
 import { LEVEL_FIXTURES } from "./fixtures";
 
@@ -17,7 +17,7 @@ function countByType(types: readonly StationType[]): Partial<Record<StationType,
 describe("layoutFromAscii", () => {
   it("reads the Starter Kitchen: 14 x 10, the station counts of the grid, a bread crate at (2,1)", () => {
     const layout = starter();
-    expect(layout.levelId).toBe("starter-kitchen");
+    expect(layout.theme).toBe("starter-kitchen");
     expect(layout.width).toBe(14);
     expect(layout.height).toBe(10);
     expect(layout.tiles).toHaveLength(140);
@@ -97,7 +97,7 @@ describe("layoutFromAscii", () => {
   });
 
   it("parses every fixture", () => {
-    for (const id of LEVEL_IDS) {
+    for (const id of LEVEL_THEMES) {
       const f = LEVEL_FIXTURES[id];
       const layout = layoutFromAscii(id, f.rows, f.crates);
       expect(layout.width * layout.height).toBe(layout.tiles.length);

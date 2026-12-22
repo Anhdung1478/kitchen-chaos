@@ -2,10 +2,10 @@ import { describe, expect, it } from "vitest";
 import {
   CHEF_IDS,
   INGREDIENT_IDS,
-  LEVEL_IDS,
+  LEVEL_THEMES,
   SLOT_COLORS,
   type IngredientId,
-  type LevelId,
+  type LevelTheme,
 } from "../keys.js";
 import {
   CHEF_COLOR_HEX,
@@ -26,7 +26,7 @@ function distance(a: number, b: number): number {
 }
 
 /** Crates per level, from game-design.md section 9. */
-const CRATES: Record<LevelId, readonly IngredientId[]> = {
+const CRATES: Record<LevelTheme, readonly IngredientId[]> = {
   "starter-kitchen": ["bread", "pork", "cucumber", "carrot", "rice", "egg", "onion"],
   "night-market": [
     "bread",
@@ -64,7 +64,7 @@ function dominantCooked(id: IngredientId): number | undefined {
 }
 
 describe("palette contrast", () => {
-  for (const level of LEVEL_IDS) {
+  for (const level of LEVEL_THEMES) {
     it(`${level}: crate ingredients stand out from the counter top`, () => {
       const top = THEMES[level].counterTop;
       for (const id of CRATES[level]) {

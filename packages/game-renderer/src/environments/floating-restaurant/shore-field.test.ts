@@ -18,7 +18,7 @@ function texelAt(field: ShoreField, x: number, z: number): number {
 
 describe("computeShoreField", () => {
   const strip: LevelLayout = {
-    levelId: "floating-restaurant",
+    theme: "floating-restaurant",
     width: 3,
     height: 1,
     tiles: ["floor", "water", "floor"],

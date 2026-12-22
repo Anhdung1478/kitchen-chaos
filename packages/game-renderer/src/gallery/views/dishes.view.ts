@@ -20,7 +20,7 @@ import {
   type CookwareId,
   type IngredientId,
   type IngredientState,
-  type LevelId,
+  type LevelTheme,
   type ModelKey,
   type SlotIndex,
   type StationType,
@@ -103,7 +103,7 @@ async function buildDishes(ctx: GalleryContext, content: Group): Promise<void> {
 const STATION_ORDER: readonly StationType[] = ["counter", "board", "serving-window", "crate"];
 
 /** A real kitchen with a finished dish on its counters, boards and crates, framed by the game camera, a chef on each spawn. */
-async function buildKitchen(ctx: GalleryContext, id: LevelId): Promise<Box3> {
+async function buildKitchen(ctx: GalleryContext, id: LevelTheme): Promise<Box3> {
   const fixture = LEVEL_FIXTURES[id];
   const layout = layoutFromAscii(id, fixture.rows, fixture.crates);
   const level = buildLevel(ctx.kit, layout);

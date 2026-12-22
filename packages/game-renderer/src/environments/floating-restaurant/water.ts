@@ -130,10 +130,10 @@ const waveAmpFor = (quality: QualityLevel, still: boolean): number =>
   QUALITY_PRESETS[quality].waterWaves && !still ? WATER.waveAmp : 0;
 
 /**
- * The level's water: an 80 × 80 plane at y -0.25 centred on the grid, drawn by the shared `water:<levelId>` shader
+ * The level's water: an 80 × 80 plane at y -0.25 centred on the grid, drawn by the shared `water:<theme>` shader
  * (waves in the vertex shader, shallow-to-deep colour, toon caustics and foam from the shore field, a fade into the sky
  * colour towards the horizon). Unlit and shadowless. High draws the 160 × 160 grid, medium an 80 × 80 one. Low (no
- * `waterWaves`) is one quad with the cheap `water-flat:<levelId>` shader: the shore tint, a still foam line and the
+ * `waterWaves`) is one quad with the cheap `water-flat:<theme>` shader: the shore tint, a still foam line and the
  * horizon fade, no caustics. Under the kit's reduced motion the waves stop (one quad) and the caustics and foam hold
  * the frame of `WATER.stillTime`. The materials are library singletons: the latest water of a level sets their shore
  * texture. The water owns that texture; `dispose` releases it (geometry and materials belong to the kit). `material`
@@ -147,7 +147,7 @@ export function createWater(
   kit: RendererKit,
   layout: LevelLayout,
 ): { mesh: Mesh; readonly material: ShaderMaterial; dispose(): void } {
-  const theme = THEMES[layout.levelId];
+  const theme = THEMES[layout.theme];
   const field = computeShoreField(layout);
   const texture: DataTexture = createShoreTexture(field);
   const colors = (): Record<string, { value: unknown }> => ({
@@ -162,7 +162,7 @@ export function createWater(
     uFadeFar: { value: WATER.fadeFar },
   });
   const full = kit.materials.custom(
-    `water:${layout.levelId}`,
+    `water:${layout.theme}`,
     () =>
       new ShaderMaterial({
         uniforms: {
@@ -180,7 +180,7 @@ export function createWater(
       }),
   );
   const flat = kit.materials.custom(
-    `water-flat:${layout.levelId}`,
+    `water-flat:${layout.theme}`,
     () =>
       new ShaderMaterial({
         uniforms: colors(),

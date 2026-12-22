@@ -1,4 +1,4 @@
-import type { IngredientId, LevelId } from "../keys.js";
+import type { IngredientId, LevelTheme } from "../keys.js";
 
 export interface LevelFixture {
   readonly rows: readonly string[];
@@ -9,7 +9,7 @@ export interface LevelFixture {
  * The levels as ASCII (legend in game-design.md §4), copied from the content package's level data, which the renderer
  * may not import: for tests and the gallery only. The game builds its layouts from game-core's level runtime.
  */
-export const LEVEL_FIXTURES: Readonly<Record<LevelId, LevelFixture>> = {
+export const LEVEL_FIXTURES: Readonly<Record<LevelTheme, LevelFixture>> = {
   "starter-kitchen": {
     rows: [
       "##############",

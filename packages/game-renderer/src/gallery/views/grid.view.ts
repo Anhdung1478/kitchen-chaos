@@ -11,7 +11,7 @@ import {
   COOKWARE_IDS,
   CONTAINER_IDS,
   EQUIPMENT_IDS,
-  LEVEL_IDS,
+  LEVEL_THEMES,
   STATION_TYPES,
   TILE_TYPES,
 } from "../../keys";
@@ -174,7 +174,7 @@ const GRID_PRESETS: readonly GalleryPreset[] = [
   }),
   p("dishes", { family: "dish", px: 90 }),
   p("dishes-real-scale", { family: "dish", onCounter: true, px: 50 }),
-  ...LEVEL_IDS.map((theme) =>
+  ...LEVEL_THEMES.map((theme) =>
     p(`stations-${theme}`, {
       keys: [
         ...STATION_TYPES.map((id) => `station:${id}`),

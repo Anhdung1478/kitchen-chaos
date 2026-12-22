@@ -1,4 +1,4 @@
-import type { IngredientId, LevelId, StationType, TileType } from "./keys";
+import type { IngredientId, LevelTheme, StationType, TileType } from "./keys";
 export type Vec3 = readonly [number, number, number];
 export interface Vec3Like {
   readonly x: number;
@@ -24,7 +24,7 @@ export interface LevelStationLayout {
 }
 
 export interface LevelLayout {
-  readonly levelId: LevelId;
+  readonly theme: LevelTheme;
   readonly width: number;
   readonly height: number;
   /** Row-major, index y * width + x. A cell holding a station is "floor". */

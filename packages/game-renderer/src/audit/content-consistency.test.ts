@@ -17,7 +17,7 @@ import {
   COOK_METHODS,
   INGREDIENT_IDS,
   INGREDIENT_LOOKS,
-  LEVEL_IDS,
+  LEVEL_THEMES,
   RECIPE_IDS,
   parseModelKey,
   type CookMethod,
@@ -148,21 +148,21 @@ describe("content consistency: dishes", () => {
 });
 
 describe("content consistency: level fixtures", () => {
-  const ids = listLevels({ includeTest: true }).map((l) => l.id);
+  const themes = listLevels({ includeTest: true }).map((l) => l.theme);
 
-  it("has a fixture for every content level and no others", () => {
-    expect(sorted(ids)).toEqual(sorted(LEVEL_IDS));
+  it("has a fixture for every content theme and no others", () => {
+    expect(sorted([...new Set(themes)])).toEqual(sorted(LEVEL_THEMES));
   });
 
-  it.each(ids)("%s: fixture rows and crate legend equal the content grid", (id) => {
-    const level = getLevel(id);
-    const fixture = LEVEL_FIXTURES[id as (typeof LEVEL_IDS)[number]];
+  // A theme's fixture is the kitchen that carries the theme's name: its chapter's last stage.
+  it.each(LEVEL_THEMES)("%s: fixture rows and crate legend equal the content grid", (theme) => {
+    const level = getLevel(theme);
+    const fixture = LEVEL_FIXTURES[theme];
+    expect(level.theme).toBe(theme);
     expect([...fixture.rows]).toEqual([...level.grid]);
     expect({ ...fixture.crates }).toEqual({ ...level.crates });
-    expect(() => fixtureLayout(id as (typeof LEVEL_IDS)[number])).not.toThrow();
-    expect(
-      layoutFromAscii(id as (typeof LEVEL_IDS)[number], level.grid, fixture.crates).stations.length,
-    ).toBeGreaterThan(0);
+    expect(() => fixtureLayout(theme)).not.toThrow();
+    expect(layoutFromAscii(theme, level.grid, fixture.crates).stations.length).toBeGreaterThan(0);
   });
 
   it("is silent", () => {

@@ -1,4 +1,4 @@
-import { LEVEL_IDS } from "../keys";
+import { LEVEL_THEMES } from "../keys";
 import {
   formatGalleryParams,
   GALLERY_FAMILIES,
@@ -41,7 +41,7 @@ export function buildPanel(
     params.view,
   );
   const family = select(["all", ...GALLERY_FAMILIES], params.family);
-  const theme = select(LEVEL_IDS, params.theme);
+  const theme = select(LEVEL_THEMES, params.theme);
   const quality = select(GALLERY_QUALITIES, params.quality);
   const fit = document.createElement("input");
   fit.type = "checkbox";
