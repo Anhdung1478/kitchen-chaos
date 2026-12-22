@@ -1059,6 +1059,68 @@ describe("auth routes", () => {
     });
   });
 
+  describe("control characters in a request", () => {
+    const EMAIL = "new@example.com";
+    const KEY = "a".repeat(43);
+
+    it.each(["\u0000", "\u0007", "\u007f", "\u0085"])(
+      "answers %j in any text field with 400",
+      async (c) => {
+        const lines: string[] = [];
+        const server = await start({ logger: capturingLogger(lines) });
+        const { cookie } = await seedUser(server, { username: "ChefAnna" });
+        const auth = "/api/auth";
+        const requests: [string, object][] = [
+          [`${auth}/register`, { username: `New${c}Chef`, email: EMAIL, password: PASSWORD }],
+          [
+            `${auth}/register`,
+            { username: "NewChef", email: `new${c}@example.com`, password: PASSWORD },
+          ],
+          [`${auth}/register`, { username: "NewChef", email: EMAIL, password: `${PASSWORD}${c}` }],
+          [`${auth}/login`, { identifier: `Chef${c}Anna`, password: PASSWORD }],
+          [`${auth}/login`, { identifier: `${c}@example.com`, password: PASSWORD }],
+          [`${auth}/password-reset/request`, { email: `new${c}@example.com`, language: "en" }],
+          [`${auth}/password-reset/request`, { email: EMAIL, language: `en${c}` }],
+          [`${auth}/password-reset/verify`, { email: `new${c}@example.com`, code: "123456" }],
+          [`${auth}/password-reset/verify`, { email: EMAIL, code: `12345${c}` }],
+          [`${auth}/password-reset/confirm`, { resetToken: `${KEY}${c}`, newPassword: PASSWORD }],
+          [`${auth}/password-reset/confirm`, { resetToken: KEY, newPassword: `${PASSWORD}${c}` }],
+        ];
+        for (const [path, body] of requests) {
+          expectError(await post(server, path, body), 400, "validation");
+        }
+        const signedIn = (req: request.Test) =>
+          req.set("Origin", server.origin).set("Cookie", cookie);
+        const patches = [{ displayName: `An${c}na` }, { chefId: `basil${c}` }];
+        for (const body of patches) {
+          const res = await signedIn(request(server.url).patch("/api/profile")).send(body);
+          expectError(res, 400, "validation");
+        }
+        for (const change of [
+          { keyBindings: { moveUp: [`KeyW${c}`] } },
+          { language: `en${c}` },
+          { graphics: { quality: `low${c}` } },
+        ]) {
+          const body = { ...DEFAULT_SETTINGS, ...change };
+          const res = await signedIn(request(server.url).put("/api/settings")).send(body);
+          expectError(res, 400, "validation");
+        }
+        const history = `/api/matches?cursor=abc${encodeURIComponent(c)}`;
+        expectError(await signedIn(request(server.url).get(history)), 400, "validation");
+        expect(await prisma.user.count()).toBe(1);
+        expect(lines.filter((line) => line.includes("unhandled"))).toEqual([]);
+      },
+    );
+
+    it("lets an account in whose password holds one, and answers 401 for a wrong one", async () => {
+      const server = await start();
+      const password = "correct\thorse\u0000battery";
+      await seedUser(server, { username: "ChefAnna", password });
+      expectUser(await login(server, " ChefAnna\n", password), 200);
+      expectError(await login(server, "ChefAnna", `${password}\u0000`), 401, "invalid_credentials");
+    });
+  });
+
   describe("registration limit and client addresses", () => {
     it("answers the 6th registration from one address within an hour with 429", async () => {
       const server = await start();

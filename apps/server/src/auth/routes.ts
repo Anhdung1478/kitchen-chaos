@@ -138,7 +138,8 @@ export function createAuthRouter(deps: AuthRouterDeps): Router {
   });
 
   router.post("/login", async (req, res) => {
-    const body = parseOrThrow(LoginRequestSchema, req.body);
+    // An account made earlier may have a control character in its password: it is only compared.
+    const body = parseOrThrow(LoginRequestSchema, req.body, { anyText: ["password"] });
     const result = await auth.login(body, clientKey(req));
     if (!result.ok) {
       logger.info("login refused", { outcome: result.code });

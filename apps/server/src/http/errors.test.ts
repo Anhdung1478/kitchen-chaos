@@ -196,4 +196,35 @@ describe("parseOrThrow", () => {
       expect(error).toMatchObject({ status: 400, code: "validation", fields: { name: "invalid" } });
     }
   });
+
+  it.each(["\u0000", "\u0007", "\t", "\u007f", "\u0085"])(
+    "refuses the control character %j in any text the schema lets through",
+    (character) => {
+      const nested = z.object({ name: z.string().trim(), more: z.object({ list: z.any() }) });
+      const fails = (value: unknown, fields: object) => {
+        expect(() => parseOrThrow(nested, value)).toThrow(
+          expect.objectContaining({ status: 400, code: "validation", fields }) as Error,
+        );
+      };
+      const text = `a${character}b`;
+      fails({ name: text, more: { list: [] } }, { name: "invalid_chars" });
+      fails({ name: "a", more: { list: ["x", { y: text }] } }, { more: "invalid_chars" });
+      fails({ name: text, more: { list: text } }, { name: "invalid_chars", more: "invalid_chars" });
+    },
+  );
+
+  it("checks the text as the schema leaves it, and not a field named in anyText", () => {
+    const trimmed = z.object({ name: z.string().trim(), secret: z.string() });
+    const value = { name: "\tx\n", secret: "a\tb" };
+    expect(parseOrThrow(trimmed, value, { anyText: ["secret"] })).toEqual({
+      name: "x",
+      secret: "a\tb",
+    });
+    expect(() => parseOrThrow(trimmed, value)).toThrow(ApiError);
+  });
+
+  it("leaves accents, emoji and invisible marks alone", () => {
+    const name = "Đầu bếp \u200d👨\u200d🍳";
+    expect(parseOrThrow(schema, { name })).toEqual({ name });
+  });
 });

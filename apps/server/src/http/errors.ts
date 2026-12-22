@@ -52,11 +52,35 @@ export class ApiError extends Error {
   }
 }
 
-/** Parses `value` with `schema`; a failure becomes a 400 `validation` ApiError with field codes. */
-export function parseOrThrow<T>(schema: z.ZodType<T>, value: unknown): T {
+/** Whether a text, or any text in a list or object, holds a control character (NUL, tab, ...). */
+function hasControlCharacter(value: unknown): boolean {
+  if (typeof value === "string") return /\p{Cc}/u.test(value);
+  if (typeof value !== "object" || value === null) return false;
+  return Object.values(value).some(hasControlCharacter);
+}
+
+/**
+ * Parses `value` with `schema`; a failure becomes a 400 `validation` ApiError with field codes. No
+ * text the schema returns may hold a control character: PostgreSQL cannot store NUL, and none
+ * belongs in a name or an address. The fields named in `anyText` are left to the caller.
+ */
+export function parseOrThrow<T extends object>(
+  schema: z.ZodType<T>,
+  value: unknown,
+  { anyText = [] }: { anyText?: readonly (keyof T & string)[] } = {},
+): T {
   const result = schema.safeParse(value);
-  if (result.success) return result.data;
-  throw new ApiError(400, "validation", undefined, issuesToFieldErrors(result.error.issues));
+  if (!result.success) {
+    throw new ApiError(400, "validation", undefined, issuesToFieldErrors(result.error.issues));
+  }
+  const allowed: ReadonlySet<string> = new Set(anyText);
+  const fields = Object.entries(result.data)
+    .filter(([name, field]) => !allowed.has(name) && hasControlCharacter(field))
+    .map(([name]): [string, ApiFieldCode] => [name, "invalid_chars"]);
+  if (fields.length > 0) {
+    throw new ApiError(400, "validation", undefined, Object.fromEntries(fields));
+  }
+  return result.data;
 }
 
 function body(error: ApiError): ApiErrorBody {

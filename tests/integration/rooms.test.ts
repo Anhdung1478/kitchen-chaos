@@ -206,6 +206,9 @@ describe("room events", () => {
   it("rejects bad payloads, and an emit without an ack leaves the socket usable", async () => {
     const a = await player();
     expect(await ack(a, "room:join", { code: 5 })).toEqual({ ok: false, code: "invalid_payload" });
+    for (const code of ["ABC\u000023", "\u0000ABC23", "ABC23\u0085x"]) {
+      expect(await ack(a, "room:join", { code })).toEqual({ ok: false, code: "invalid_payload" });
+    }
     expect(await ack(a, "room:setReady", undefined)).toEqual({
       ok: false,
       code: "invalid_payload",
