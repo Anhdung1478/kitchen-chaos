@@ -168,8 +168,8 @@
 
 .bindTable tbody th,
 .bindTable tbody td {
-  height: 2.5rem;
-  padding: 0.125rem var(--kc-space-3);
+  height: 2.25rem;
+  padding: 0 var(--kc-space-3);
   background: var(--kc-row-face);
   border: solid var(--kc-row-line);
   border-width: 1px 0;
@@ -193,6 +193,11 @@
   display: inline-flex;
   align-items: center;
   gap: var(--kc-space-2);
+}
+
+/* Lower than elsewhere, so that every action and the reset are in sight at once. */
+.slot button[data-testid^="settings-bind-clear"] {
+  min-height: 2rem;
 }
 
 .srOnly {

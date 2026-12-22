@@ -250,3 +250,8 @@
     position: static;
   }
 }
+
+/* Apart from the match's own stars, at the end of the row. */
+.recent > :nth-child(5) {
+  justify-self: end;
+}
