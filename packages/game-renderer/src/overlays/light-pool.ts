@@ -160,6 +160,7 @@ export function createLightPools(
   const always = lamps.filter((p) => !p.extra).length;
   const root = new Group();
   root.name = "light-pools";
+  root.matrixAutoUpdate = false;
   const geometry = kit.geometries.get(
     "overlay:light-pool",
     () => new CircleGeometry(1, LIGHT_POOL.segments),
@@ -198,7 +199,9 @@ export function createLightPools(
         .setPosition(x, y, z);
       mesh.setMatrixAt(i, matrix);
     });
-    mesh.computeBoundingSphere();
+    // It lies all over the kitchen and never moves: nothing to cull and no matrix to work out again.
+    mesh.frustumCulled = false;
+    mesh.matrixAutoUpdate = false;
     root.add(mesh);
     return mesh;
   });
