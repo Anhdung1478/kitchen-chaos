@@ -2,6 +2,8 @@ import { createRendererKit, type IconStage, type RendererKit } from "@kc/game-re
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   createWebGLBackend,
+  FrameWatch,
+  idleNeeded,
   MAX_ENCODE_POLLS,
   MAX_JOB_POLLS,
   MAX_LOSS_RETRIES,
@@ -289,6 +291,96 @@ describe("time budget", () => {
     svc.request("chef:tomato", 128);
     expect(sched.forced).toEqual([true, false, false]);
     svc.dispose();
+  });
+});
+
+describe("time budget and the frame rate", () => {
+  /** Runs the queue in play on idle callbacks of `idleMs` in frames of `frameMs`; the number used. */
+  function drain(idleMs: number, frameMs: number | undefined, limit = 200) {
+    const backend: ThumbnailBackend = {
+      render: () => "data:sync",
+      start: () => {
+        let left = 3;
+        return { poll: () => ((left -= 1) > 0 ? undefined : "data:x") };
+      },
+    };
+    const sched = manualScheduler();
+    const svc = new ThumbnailService(backend, kit(), sched.schedule);
+    svc.setBusy(true);
+    svc.setPlaying(true);
+    svc.preload(["dish:banh-mi", "dish:pho-bo", "ingredient:rice:raw"]);
+    let used = 0;
+    while (sched.pending > 0 && used < limit) {
+      sched.runOne({ timeRemaining: () => idleMs, didTimeout: false, frameMs });
+      used += 1;
+    }
+    const drawn = [
+      svc.get("dish:banh-mi", 128),
+      svc.get("dish:pho-bo", 128),
+      svc.get("ingredient:rice:raw", 64),
+    ].filter((url) => url !== null).length;
+    svc.dispose();
+    return { used, drawn };
+  }
+
+  it("draws every icon in play on a fast display, whose idle time never reaches 8 ms", () => {
+    expect(drain(5.1, 6.06).drawn).toBe(3); // 165 Hz, as measured
+    expect(drain(6, 8.33).drawn).toBe(3); // 120 Hz
+    expect(drain(2, 2.78).drawn).toBe(3); // 360 Hz
+    expect(drain(5.1, 6.06).used).toBe(12); // still one step per slice: a start and three polls each
+  });
+
+  it("keeps waiting on a machine that is slow for its display, and where the frame rate is unknown", () => {
+    expect(drain(5.1, 16.67).drawn).toBe(0); // 60 Hz with a third of the frame left
+    expect(drain(5.1, 25).drawn).toBe(0); // a fast display that only gets 40 frames a second
+    expect(drain(0.5, 6.06).drawn).toBe(0); // a fast display with nothing left of the frame
+    expect(drain(5.1, undefined).drawn).toBe(0);
+  });
+
+  it("asks for as much idle time as keeps the frame and the slice within a 60 Hz frame", () => {
+    expect(idleNeeded(undefined)).toBe(8);
+    expect(idleNeeded(33)).toBe(8);
+    expect(idleNeeded(1000 / 60)).toBe(8);
+    expect(idleNeeded(1000 / 75)).toBeCloseTo(4.67, 2);
+    expect(idleNeeded(1000 / 165)).toBe(1);
+  });
+
+  it("takes the frame time from the slowest of the last frames, and afresh after a gap", () => {
+    let frame: FrameRequestCallback = () => undefined;
+    vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => ((frame = cb), 1));
+    const watch = new FrameWatch();
+    let now = 1000;
+    const frames = (...gaps: number[]) => {
+      for (const gap of gaps) {
+        watch.watch();
+        frame((now += gap));
+      }
+    };
+    frames(6, 6, 6, 6);
+    expect(watch.frameMs).toBeUndefined(); // the first only starts the clock
+    frames(6);
+    expect(watch.frameMs).toBeCloseTo(6);
+    frames(20);
+    expect(watch.frameMs).toBeCloseTo(20);
+    frames(6, 6, 6, 6);
+    expect(watch.frameMs).toBeCloseTo(6);
+    frames(5000);
+    expect(watch.frameMs).toBeUndefined();
+  });
+
+  it("the real scheduler hands the frame time to the service with the idle time", () => {
+    let frame: FrameRequestCallback = () => undefined;
+    let idle: IdleRequestCallback = () => undefined;
+    vi.stubGlobal("requestAnimationFrame", (cb: FrameRequestCallback) => ((frame = cb), 1));
+    vi.stubGlobal("requestIdleCallback", (cb: IdleRequestCallback) => ((idle = cb), 1));
+    const seen: (IdleBudget | undefined)[] = [];
+    for (let i = 0; i < 6; i += 1) {
+      scheduleIdle((budget) => seen.push(budget), { force: false });
+      frame(50_000 + i * 6);
+      idle({ timeRemaining: () => 5, didTimeout: false });
+    }
+    expect(seen.at(-1)?.frameMs).toBeCloseTo(6);
+    expect(seen.at(-1)?.timeRemaining()).toBe(5);
   });
 });
 
