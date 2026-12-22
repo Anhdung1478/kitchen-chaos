@@ -33,6 +33,17 @@ describe("ScoreBox", () => {
     expect(screen.getByTestId("hud-combo")).toHaveAttribute("data-pop", "true");
   });
 
+  it("replays the pop when the combo rises again while still popping", () => {
+    useMatchHud.getState().set({ combo: 2 });
+    const { rerender } = render(<ScoreBox pop={2} />);
+    const first = screen.getByTestId("hud-combo");
+    act(() => useMatchHud.getState().set({ combo: 3 }));
+    rerender(<ScoreBox pop={3} />);
+    // A CSS animation starts again only on a new element.
+    expect(screen.getByTestId("hud-combo")).not.toBe(first);
+    expect(screen.getByTestId("hud-combo")).toHaveAttribute("data-pop", "true");
+  });
+
   it("announces the score politely and as one phrase", () => {
     useMatchHud.getState().set({ score: 55 });
     render(<ScoreBox pop={null} />);

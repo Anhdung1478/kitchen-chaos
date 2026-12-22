@@ -21,6 +21,8 @@ export function ScoreBox({ pop }: { pop: number | null }) {
       </div>
       {combo >= 2 ? (
         <span
+          // A new element per combo, so the pop animation runs again on a quick second rise.
+          key={combo}
           className={pop === combo ? styles.pop : undefined}
           data-testid="hud-combo"
           data-combo={combo}
