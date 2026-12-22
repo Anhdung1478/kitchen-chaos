@@ -76,7 +76,8 @@ apps/server/src/
   time/, util/   injected Clock, RandomSource and Logger
   http/          API errors and the error middleware
   content/       the level and chef catalog the server validates against
-  auth/          password hashing (Argon2id), session service, auth routes, rate limiter, middleware
+  auth/          password hashing (Argon2id), session service, password reset, auth routes, rate limiter, middleware
+  mail/          the Mailer interface, its SMTP and development senders, the text of the reset mail
   profile/       profile, settings and match history routes
   realtime/      Socket.IO setup, handshake auth, event routing, payload validation
   rooms/         RoomManager, Room (lobby state machine), codes, cleanup
@@ -87,10 +88,11 @@ apps/server/src/
 
 - **Sessions:** `crypto.randomBytes(32)` is sent to the client as a base64url cookie `kc_session` (`HttpOnly`, `SameSite=Lax`, `Path=/`, `Secure` in production). The database stores only `sha256(token)`. Sessions expire 14 days after last use, and the expiry is refreshed at most once per hour. Logout deletes the row. A periodic job deletes expired sessions.
 - **Passwords:** Argon2id via `@node-rs/argon2` (memory 19 MiB, 2 iterations, parallelism 1, the OWASP minimum). Rules: 8–128 characters, not equal to the username, and not on a small list of very common passwords. To avoid revealing whether an account exists through timing, a failed lookup still runs a dummy verify.
+- **Password reset:** a six-digit code by mail, stored as an Argon2id hash, valid for 10 minutes, five tries (`network-protocol.md` §1, `database-schema.md` §5). The request is answered before the account is looked up; the look-up and the mail run in the background, are logged on failure, and get up to 5 s at shutdown. A reset deletes every session and disconnects the account's live socket. Logs never contain an address or a code, except for the development sender, which prints both and refuses to run in production.
 - **Abuse protection:**
   - `helmet` sets security headers.
   - The JSON body limit is 16 kB.
-  - Login is limited to 5 failures per 15 min for each account and 20 per 15 min for each IP. Registration is limited to 5 per hour per IP.
+  - Login is limited to 5 failures per 15 min for each account and 20 per 15 min for each IP. Registration is limited to 5 per hour per IP. The password-reset limits are in `network-protocol.md` §1.
   - Same-origin check on state-changing HTTP requests and on the Socket.IO handshake: the `Origin` header must be present and match the host the request arrived on (taken from `X-Forwarded-Host` when `TRUST_PROXY` is set; `TRUST_PROXY` is a hop count, not a boolean, so a client can't choose its own IP), or be listed in the optional `EXTRA_ORIGINS`. A state-changing request or a handshake without `Origin` is refused with `forbidden_origin`. This needs no configuration when the public address changes, which matters for quick tunnels: their address is new every time.
   - Socket.IO allows 90 input events/s per socket (the normal rate is 60) and drops extras. Lobby actions are limited to 10/s.
   - An input budget in the simulation (one credit per tick) stops a modified client from moving faster than real time.
@@ -138,7 +140,8 @@ apps/web/src/
 | msgpack parser for Socket.IO | 30–50% smaller payloads than JSON, and the same API. |
 | Session cookie, not JWT | Easy to revoke (logout, expiry), HTTP-only, and works for the Socket.IO handshake automatically. |
 | `@node-rs/argon2` | Argon2id with prebuilt binaries for Windows and Linux, with no native build toolchain needed. |
-| No email sending | Email is stored and unique, but there is no verification or password reset in this release, because that needs a mail service. Listed as a known limitation. |
+| Mail through SMTP, only for password reset | `nodemailer` and any SMTP account (a free Gmail account is enough for a group of friends), so there is no mail service to subscribe to. Without an account the game runs and only "Forgot password?" is off. Addresses are not verified at registration: an account with an invented address cannot be recovered. |
+| A code instead of a link in the mail | The server needs no public address of its own, which a quick tunnel changes on every start, and the mail contains no link that a phishing mail could imitate. |
 | ASCII level grids | Easy to read and diff in code review, and quick to author and validate. |
 | Data-driven recipes with multiset matching | New dishes are data only. |
 | Procedural audio | No asset licensing, tiny download. |

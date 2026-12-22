@@ -130,6 +130,8 @@ Server-only numbers (rate-limit windows, body size, retry delays) live in `apps/
 | `POST /api/auth/register` | `RegisterRequest` `{ username, email, password }` / `RegisterRequestSchema` (runs `checkPassword` against the username; the issue path is `password`) | `201` `UserResponse` `{ user: UserDto }` |
 | `POST /api/auth/login` | `LoginRequest` `{ identifier, password }` / `LoginRequestSchema` (each 1–`LOGIN_FIELD_MAX` = 254 characters; no format rules, so a login never reveals them) | `200` `UserResponse` |
 | `POST /api/auth/logout` | — | `204` |
+| `POST /api/auth/password-reset/request` | `PasswordResetRequest` `{ email, language }` / `PasswordResetRequestSchema` | `202` `PasswordResetRequestResponse` `{}` / `PasswordResetRequestResponseSchema` |
+| `POST /api/auth/password-reset/confirm` | `PasswordResetConfirmRequest` `{ email, code, newPassword }` / `PasswordResetConfirmRequestSchema` (runs `checkPassword` with an empty username; the server adds `same_as_username` on `newPassword` once the code was right) | `204` |
 | `GET /api/auth/me` | — | `200` `UserResponse` |
 | `GET /api/profile` | — | `200` `ProfileResponse` `{ profile: ProfileDto, levelProgress: LevelProgressDto[] }` |
 | `PATCH /api/profile` | `UpdateProfileRequest` `{ displayName?, chefId? }` (at least one) / `UpdateProfileRequestSchema` | `200` `UpdateProfileResponse` `{ profile: ProfileDto }` |
@@ -174,7 +176,9 @@ export const DEFAULT_SETTINGS: SettingsDto;   // { audio: { master: 0.8, music: 
 | `validation` | 400 | A body or query fails its schema, or the JSON is malformed. `fields` maps each failing field to a field code. |
 | `username_taken`, `email_taken` | 409 | Registration collides (also put in `fields` under `username` / `email`). |
 | `invalid_credentials` | 401 | Login failed. One generic message. |
-| `too_many_attempts` | 429 | Login or registration rate limit. The response carries `Retry-After` in whole seconds. |
+| `too_many_attempts` | 429 | Login, registration or password-reset rate limit. The response carries `Retry-After` in whole seconds. |
+| `invalid_reset_code` | 400 | A password-reset code that is wrong, expired, used, replaced or was never issued: one answer for all. |
+| `mail_unavailable` | 503 | A password-reset request while no mail sender is configured. |
 | `unauthorized` | 401 | No valid session on a route that needs one. |
 | `forbidden_origin` | 403 | A state-changing request (`POST`, `PUT`, `PATCH`, `DELETE`) whose `Origin` is missing or not same-origin (ruling: a missing `Origin` is refused). |
 | `payload_too_large` | 413 | The JSON body is over 16 kB. |
@@ -182,7 +186,7 @@ export const DEFAULT_SETTINGS: SettingsDto;   // { audio: { master: 0.8, music: 
 | `internal_error` | 500 | Anything unexpected. Never carries details. |
 
 - **Field codes** (`fields` values): `FIELD_ERROR_CODES` = `required`, `invalid`, `too_short`, `too_long`, `invalid_chars`, `invalid_format`, `same_as_username`, `too_common`, plus `username_taken` and `email_taken` on registration. `issuesToFieldErrors(issues)` keys each issue by its first path segment, or `_form` for a whole-body issue (an empty `PATCH /api/profile` body), and maps any message that is not a field code to `invalid`. The i18n keys are `fieldError.<code>` for each of these codes, including `fieldError.invalid`; there is no other field code (no `control_chars`: a control character in a display name is `invalid_chars`). An error keyed `_form` is shown as a message for the whole form.
-- **Field rules** (`validation.ts`, as built): `checkUsername`, `checkEmail`, `checkPassword(password, username)`, `checkDisplayName` each return `FieldErrorCode | null`; `normalizeEmail` (trim + lowercase), `normalizeDisplayName` (trim); the field schemas `usernameSchema`, `emailSchema`, `displayNameSchema`, `chefIdSchema` (lowercase kebab id, ≤ `CHEF_ID_MAX_LENGTH` 32), `levelIdSchema` (≤ `LEVEL_ID_MAX_LENGTH` 48), `roomCodeSchema` (trims and uppercases, then 6 characters of `ROOM_CODE_ALPHABET`), `uuidSchema`; the limits `USERNAME_MIN_LENGTH` 3, `USERNAME_MAX_LENGTH` 20, `EMAIL_MAX_LENGTH` 254, `PASSWORD_MIN_LENGTH` 8, `PASSWORD_MAX_LENGTH` 128, `DISPLAY_NAME_MIN_LENGTH` 2, `DISPLAY_NAME_MAX_LENGTH` 24, `LOGIN_FIELD_MAX` 254; `COMMON_PASSWORDS`. Lengths count code points. Forms import these limits; they never restate the numbers.
+- **Field rules** (`validation.ts`, as built): `checkUsername`, `checkEmail`, `checkPassword(password, username)`, `checkDisplayName`, `checkResetCode` (exactly `RESET_CODE_LENGTH` 6 digits, trimmed: `required` or `invalid_format`) each return `FieldErrorCode | null`; `normalizeEmail` (trim + lowercase), `normalizeDisplayName` (trim); the field schemas `usernameSchema`, `emailSchema`, `displayNameSchema`, `resetCodeSchema`, `chefIdSchema` (lowercase kebab id, ≤ `CHEF_ID_MAX_LENGTH` 32), `levelIdSchema` (≤ `LEVEL_ID_MAX_LENGTH` 48), `roomCodeSchema` (trims and uppercases, then 6 characters of `ROOM_CODE_ALPHABET`), `uuidSchema`; the limits `USERNAME_MIN_LENGTH` 3, `USERNAME_MAX_LENGTH` 20, `EMAIL_MAX_LENGTH` 254, `PASSWORD_MIN_LENGTH` 8, `PASSWORD_MAX_LENGTH` 128, `DISPLAY_NAME_MIN_LENGTH` 2, `DISPLAY_NAME_MAX_LENGTH` 24, `LOGIN_FIELD_MAX` 254; `COMMON_PASSWORDS`. Lengths count code points. Forms import these limits; they never restate the numbers.
 - **Client handling** (web): a `401` on any call except login, register and me expires the session; a network failure or a `5xx` while checking the session puts the session store in the `unreachable` state (a "can't reach the server" screen with Retry), never the login form; the API client exposes `retryAfterSeconds` from `Retry-After`.
 
 ### 1.4 Rooms (`protocol/room.ts`)
@@ -1602,7 +1606,7 @@ The web picks a model key for each `ItemSnap` like this:
 - Reject reasons (`RejectReason`, §3.9) as `GameEvent interactRejected.reason` values; i18n `reject.<reason>` if the web shows them.
 - Hat and face styles (§2.1 `HatStyle`, `FaceStyle`).
 - FX kinds, chef activities and gestures: internal to the renderer (`track-renderer.md` "Public API").
-- API error codes (§1.3) as i18n `error.<code>`: `validation`, `username_taken`, `email_taken`, `invalid_credentials`, `too_many_attempts`, `unauthorized`, `forbidden_origin`, `payload_too_large`, `not_found`, `internal_error`; socket error codes (`SOCKET_ERROR_CODES`) likewise. Field codes (§1.3) as `fieldError.<code>`.
+- API error codes (§1.3) as i18n `error.<code>`: `validation`, `username_taken`, `email_taken`, `invalid_credentials`, `too_many_attempts`, `invalid_reset_code`, `mail_unavailable`, `unauthorized`, `forbidden_origin`, `payload_too_large`, `not_found`, `internal_error`; socket error codes (`SOCKET_ERROR_CODES`) likewise. Field codes (§1.3) as `fieldError.<code>`.
 - Socket event `room:none` (§1.4). `room:closed` reason `idle`.
 - Key action ids: `KEY_ACTIONS` (§1.3), i18n `bindings.<action>`.
 - Files: `packages/game-content/src/tuning.ts`, `packages/game-content/src/modelKeys.ts`, `packages/game-core/src/environment/gangplank.ts`.

@@ -5,7 +5,7 @@ This document covers running the game on your own machine, building and running 
 ## What runs where
 
 - The **game server** is one Node process: Express (the API, and in production the built web app), Socket.IO (WebSocket only) and the match loop. It listens on one port.
-- **PostgreSQL 17** stores accounts, sessions, settings, profiles and saved matches. Rooms and running matches live only in the server's memory.
+- **PostgreSQL 17** stores accounts, sessions, settings, profiles, open password-reset codes and saved matches. Rooms and running matches live only in the server's memory.
 - The browser talks to the server on its own origin: pages, `/api/*` and `/socket.io/*` all come from the same address.
 
 ## Local development
@@ -32,8 +32,54 @@ The server reads these through `apps/server/src/config/env.ts`. Real environment
 | `TRUST_PROXY`   | `0`           | Number of reverse proxies in front of the server (0-10; `false` is 0, `true` is 1). See "TRUST_PROXY".                                                        |
 | `EXTRA_ORIGINS` | empty         | Extra browser origins allowed besides the page's own, comma-separated, each `scheme://host[:port]` with no path.                                              |
 | `WEB_DIST_DIR`  | unset         | Production only: absolute path of the built web app (`apps/web/dist`). Ignored in other modes. If the folder has no `index.html`, the server refuses to start. |
+| `SMTP_USER`     | empty         | The mail account that sends password-reset codes. See "Mail". Goes with `SMTP_PASSWORD`: only one of the two stops the server at start.                       |
+| `SMTP_PASSWORD` | empty         | That account's password; for Gmail an app password.                                                                                                           |
+| `SMTP_HOST`     | `smtp.gmail.com` | The mail server.                                                                                                                                              |
+| `SMTP_PORT`     | `465`         | 465 uses TLS from the start; any other port must offer STARTTLS. The password is never sent unencrypted.                                                      |
+| `MAIL_FROM`     | `SMTP_USER`   | The sender's address, one plain address.                                                                                                                      |
 
-`KC_TEST_MATCH_SECONDS` exists for the test suites only and is refused outside `NODE_ENV=test`. The Compose file adds `POSTGRES_PASSWORD`, `KC_BIND_ADDRESS`, `KC_HOST_PORT`, `TRUST_PROXY` and `EXTRA_ORIGINS`; see below. There is no session secret: a session is a random token stored (hashed) in the database.
+`KC_TEST_MATCH_SECONDS` exists for the test suites only and is refused outside `NODE_ENV=test`. The Compose file adds `POSTGRES_PASSWORD`, `KC_BIND_ADDRESS`, `KC_HOST_PORT`, `TRUST_PROXY`, `EXTRA_ORIGINS` and the five mail settings; see below. There is no session secret: a session is a random token stored (hashed) in the database.
+
+## Mail
+
+The server sends one kind of mail: the six-digit code for "Forgot password?". It is optional.
+
+- **No mail account set, development:** no mail is sent. The code is printed in the window where `pnpm dev` runs, in a line that starts with `{"to":` and contains `"code":"123456"`.
+- **No mail account set, production:** the game works, and "Forgot password?" says that mail is unavailable.
+- **`NODE_ENV=test`:** never sends a mail, even if `.env` holds an account.
+
+The server says at start which one it uses: `"mail":"smtp"`, `"console"` or `"off"` in its "listening" line.
+
+### Setting up Gmail, step by step
+
+Use a **separate Google account** made for the game, not your own: its password sits in a file on the server, and its address is what players see as the sender. It is free.
+
+1. **Create the account.** Open https://accounts.google.com/signup in a private window, choose "For my personal use" and pick an address such as `kitchen.chaos.yourname@gmail.com`.
+2. **Turn on 2-Step Verification.** Signed in as the new account, open https://myaccount.google.com/security, choose "2-Step Verification" and follow the steps (a phone number or an authenticator app). Google offers app passwords only after this.
+3. **Create an app password.** Open https://myaccount.google.com/apppasswords, type a name such as `Kitchen Chaos` and press Create. Google shows 16 letters in four groups, once. Copy them. If the page says the setting is not available, step 2 is not finished.
+4. **Put two lines in the settings file**, with your address and the 16 letters **without the spaces**:
+
+   ```
+   SMTP_USER=kitchen.chaos.yourname@gmail.com
+   SMTP_PASSWORD=abcdefghijklmnop
+   ```
+
+   The file is `.env` for `pnpm dev`, and `.env.production` for the Compose stack. Both are git-ignored. Never commit them and never paste the password into a chat or an issue. Nothing else is needed: the host, the port and the sender have the right defaults for Gmail.
+5. **Restart the server** (`pnpm dev` again, or `docker compose -f docker-compose.prod.yml --env-file .env.production up -d`). The "listening" line now says `"mail":"smtp"`.
+6. **Try it** with an account of your own: Log in, "Forgot password?", your address. The mail comes within a minute; look in the spam folder too, and mark it as "Not spam" there.
+
+If the mail does not come, read the server's log and look for `"msg":"password reset mail"`:
+
+| Log line | Meaning |
+| --- | --- |
+| `"outcome":"sent"` | Gmail took the mail. Look in the spam folder and check the address. |
+| `"outcome":"no_account"` | No account has the address that was typed. The page does not say so on purpose. |
+| `"error":"EAUTH"` | Gmail refused the login: use the app password, not the account's password, without spaces, and check `SMTP_USER`. |
+| `"error":"ETIMEDOUT"`, `"ESOCKET"`, `"ECONNECTION"` or `"EDNS"` | The server cannot reach the mail server: check the internet connection and whether a firewall blocks outgoing port 465. |
+
+To stop using the account, delete the app password on the page of step 3 and remove the two lines. Changing the Google account's password also cancels its app passwords. Gmail limits how many mails an account may send in a day (about 500 for a free account), far more than a group of friends needs.
+
+Another mail service works too: set `SMTP_HOST`, `SMTP_PORT` and, when its user name is not a mail address, `MAIL_FROM`. In a Compose env file, put a password that contains `$`, `#` or spaces between single quotes.
 
 ## Migrations
 
@@ -82,7 +128,7 @@ $b = New-Object byte[] 24
 "POSTGRES_PASSWORD=" + (($b | ForEach-Object { $_.ToString('x2') }) -join '') | Set-Content -Encoding ascii .env.production
 ```
 
-Use URL-safe characters (hex is fine): the password is placed in the database URL. Optional lines in the same file: `TRUST_PROXY` (default `1`), `EXTRA_ORIGINS`, `KC_BIND_ADDRESS` (default `127.0.0.1`) and `KC_HOST_PORT` (default `8080`). Keep `KC_BIND_ADDRESS` at `127.0.0.1` when the proxy or tunnel runs on the same machine. Without `--env-file`, Compose reads `.env`, which in a development checkout is the development file, so pass `--env-file .env.production` on every command below.
+Use URL-safe characters (hex is fine): the password is placed in the database URL. Optional lines in the same file: `TRUST_PROXY` (default `1`), `EXTRA_ORIGINS`, `SMTP_USER` with `SMTP_PASSWORD` (password-reset mail, see "Mail"), `KC_BIND_ADDRESS` (default `127.0.0.1`) and `KC_HOST_PORT` (default `8080`). Keep `KC_BIND_ADDRESS` at `127.0.0.1` when the proxy or tunnel runs on the same machine. Without `--env-file`, Compose reads `.env`, which in a development checkout is the development file, so pass `--env-file .env.production` on every command below.
 
 **2. Build and start.** Build one image at a time; two large builds in parallel have crashed Docker Desktop's engine. Do not build an image while the test suites run on the same machine: with many CPU cores and 16 GB of RAM, `pnpm test` starts one worker per core and can exhaust memory (`pnpm test --maxWorkers=6` uses fewer processes), and a Docker Desktop engine failure during an image build happened in exactly that situation.
 
@@ -169,6 +215,8 @@ If the address changes (a new quick tunnel), send the new one; accounts and save
 - **The `app` container restarts or is unhealthy:** read `docker compose ... logs app`. A start error is one line; typical causes are a wrong `DATABASE_URL`, a bad `TRUST_PROXY` or `EXTRA_ORIGINS` value, or a failed migration (see the `migrate` logs).
 - **Compose says `Set POSTGRES_PASSWORD`:** the command was run without `--env-file .env.production`.
 
+- **"Forgot password?" says mail is unavailable, or the code never comes:** see "Mail".
+
 ## What was verified
 
 On 2026-12-22 the production stack was built and run from this repository with the commands in "Running with Compose" on one Windows 10 PC (Docker Desktop, engine 29.7.2, 16 GB of RAM), and then reached through a Cloudflare quick tunnel (`cloudflared tunnel --url http://localhost:8080`) from two separate Chromium browser contexts (software WebGL) on the same PC. The secrets file was kept outside the repository and passed with `--env-file`. Nothing was changed in the code or the Compose file for the run.
@@ -191,6 +239,7 @@ On 2026-12-22 the production stack was built and run from this repository with t
 
 Not verified:
 
+- Sending a password-reset mail through Gmail or any real mail service (the tests use a local SMTP server), and the production stack with the mail settings.
 - A Linux server, Caddy or nginx in front, a tunnel with a fixed name or your own domain.
 - Players on other computers, other networks or other countries; Firefox; a real GPU (the browsers used software WebGL). With every browser on one PC, it was not possible to show that two different visitors get two different addresses for the rate limits, only that the address is the one Cloudflare reports and not the tunnel's.
 - Whether movement looks smooth through the tunnel (no person judged it).

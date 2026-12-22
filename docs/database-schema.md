@@ -12,6 +12,7 @@ Only accounts and finished results are stored. Rooms and running matches live in
 User 1───1 PlayerProfile
 User 1───1 PlayerSettings
 User 1───* Session
+User 1───0..1 PasswordReset
 User 1───* MatchParticipant *───1 Match
 User 1───* LevelProgress
 ```
@@ -47,6 +48,7 @@ model User {
   profile       PlayerProfile?
   settings      PlayerSettings?
   sessions      Session[]
+  passwordReset PasswordReset?
   participations MatchParticipant[]
   levelProgress LevelProgress[]
 }
@@ -102,6 +104,21 @@ model Session {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
+  @@index([expiresAt])
+}
+
+/// The one password-reset code a user may have open; a new request replaces it.
+model PasswordReset {
+  userId    String   @id @db.Uuid
+  /// Argon2id PHC string of the six-digit code. The code itself is never stored.
+  codeHash  String
+  /// Confirmations tried against this code, counted before the code is checked. At most 5.
+  tries     Int      @default(0) @db.SmallInt
+  createdAt DateTime @db.Timestamptz(3)
+  expiresAt DateTime @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
   @@index([expiresAt])
 }
 
@@ -188,14 +205,21 @@ ALTER TABLE "User"
   ADD CONSTRAINT user_email_lower_chk    CHECK ("email" = lower("email"));
 ```
 
+The migration `password_reset` adds one more, on its own table:
+
+```sql
+ALTER TABLE "PasswordReset"
+  ADD CONSTRAINT password_reset_tries_chk CHECK ("tries" BETWEEN 0 AND 5);
+```
+
 ## 4. Indexes and what they serve
 
 | Index | Used by |
 |---|---|
 | `User.usernameLower` unique, `User.email` unique | Login lookup and duplicate checks. |
 | `Session.tokenHash` unique | Every authenticated request and socket handshake. |
-| `Session.userId` | "Log out everywhere", cascade deletes. |
-| `Session.expiresAt` | Hourly cleanup of expired sessions. |
+| `Session.userId` | Password reset ("log out everywhere"), cascade deletes. |
+| `Session.expiresAt`, `PasswordReset.expiresAt` | Hourly cleanup of expired sessions and reset codes. |
 | `MatchParticipant (userId, matchId)` | A player's match history: find the user's matches, then join `Match` and sort by `endedAt` (newest first). Paging uses the cursor `(endedAt, id)`. A player has at most a few thousand rows, so this stays fast. |
 | `Match (levelId, finalScore desc)` | Best scores per level (and future leaderboards). |
 | `Match (endedAt desc)` | Recent matches, housekeeping. |
@@ -207,6 +231,14 @@ Note: match-history paging is O(a user's matches) per page today (each page read
 
 ### Registration (one transaction)
 Create `User`, `PlayerProfile` (display name = username) and `PlayerSettings` together. A unique-constraint error on `usernameLower` or `email` is turned into a field error ("username taken" or "email already registered"). The database constraint is the real guard, so two simultaneous registrations can't both succeed.
+
+### Password reset
+The code is six digits, so a plain digest of it could be reversed at once: only an Argon2id hash is stored, one row per user.
+
+- **Asking** upserts the user's row: a new hash, `tries` 0, `expiresAt` 10 minutes ahead.
+- **Trying** is one `UPDATE ... SET "tries" = "tries" + 1 WHERE ... "expiresAt" > now AND "tries" < 5 RETURNING "codeHash"`, run before the code is checked. PostgreSQL checks the condition again on the locked row, so parallel guesses never pass five. This transaction alone runs with `synchronous_commit` off: otherwise the counted try of a real account would wait for the disk, an unknown address would not, and the time would tell them apart. A database crash can at worst forget the tries of its last moment.
+- **Changing the password** is one transaction: delete the row by user id **and** `codeHash` (nothing deleted means another confirmation used the code or a new request replaced it: stop), update `User.passwordHash`, delete every `Session` of the user.
+- **A login at the same moment:** a login creates its session with `INSERT ... SELECT ... FROM "User" WHERE "id" = ... AND "passwordHash" = <the hash it verified> FOR SHARE`. The reset locks the same `User` row, so the login either finishes first and its session is deleted, or waits, finds another hash and fails.
 
 ### Saving a match result (one transaction, idempotent)
 The server creates the match id (`crypto.randomUUID()`) when the match starts. When the match ends, `MatchResultService.save(result, startedAt, endedAt)` runs **one** transaction at `Serializable` isolation:
