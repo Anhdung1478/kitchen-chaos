@@ -10,6 +10,7 @@ import { layoutFromAscii } from "../ascii-layout";
 import { expectEnvRespectsGrid } from "../env-guard";
 import { LEVEL_FIXTURES } from "../fixtures";
 import { buildLevel } from "../level-builder";
+import { wallPlan } from "./wall-parts";
 
 const kits: RendererKit[] = [];
 const kit = (): RendererKit => {
@@ -67,6 +68,39 @@ describe("env:starter-kitchen", () => {
   it("stays out of the play area", () => {
     const env = kit().registry.createSync("env:starter-kitchen", { layout });
     expectEnvRespectsGrid(env, layout);
+  });
+
+  it.each([
+    [12, 9],
+    [11, 8],
+  ])("stays out of the play area of a smaller kitchen, %i x %i", (width, height) => {
+    const wall = "#".repeat(width);
+    const rows = [
+      wall,
+      ...Array.from({ length: height - 2 }, () => `#${".".repeat(width - 2)}#`),
+      wall,
+    ];
+    const small = layoutFromAscii("starter-kitchen", rows, {});
+    expectEnvRespectsGrid(
+      kit().registry.createSync("env:starter-kitchen", { layout: small }),
+      small,
+    );
+  });
+
+  it.each([11, 12, 13, 14, 17])("hangs nothing over anything else on a wall of %i", (width) => {
+    const plan = wallPlan(width);
+    const spans = [plan.shelf, plan.panes, plan.rail, plan.clock].map(([x, w]) => [
+      x - w / 2,
+      x + w / 2,
+    ]);
+    const edges = spans.flat();
+    expect(edges).toEqual([...edges].sort((a, b) => a - b));
+    expect(edges[0]).toBeGreaterThan(0.5);
+    expect(edges.at(-1)).toBeLessThan(width - 0.5);
+  });
+
+  it("keeps the wall of the 14-tile kitchen as it was", () => {
+    expect(wallPlan(14).shelf[0]).toBe(14 / 3);
   });
 
   it("stays within the environment budget", () => {

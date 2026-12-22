@@ -19,6 +19,26 @@ export const WALL = {
 /** Z of the utensil bar: where the handle of a hanging pan passes through it. */
 export const RAIL_Z = WALL.face + 0.065;
 
+/** Widths of what hangs on the wall. */
+const SPANS = { shelf: 3, panes: 1.4, rail: 1.8, clock: 0.36 } as const;
+/** The least space between two of them. */
+const WALL_GAP = 0.13;
+
+/**
+ * The centre of each thing on a wall of `width` tiles, left to right: shelf, window, rail, clock, as
+ * [centre, width]. On a wall under 14 tiles the shelf moves left so that it clears the window.
+ */
+export function wallPlan(width: number): Record<keyof typeof SPANS, readonly [number, number]> {
+  const mid = width / 2;
+  const shelfMax = mid - (SPANS.panes + SPANS.shelf) / 2 - WALL_GAP;
+  return {
+    shelf: [Math.min(width / 3, shelfMax), SPANS.shelf],
+    panes: [mid, SPANS.panes],
+    rail: [(2 * width) / 3, SPANS.rail],
+    clock: [width - 1.3, SPANS.clock],
+  };
+}
+
 const JAR_LIDS = [
   FOOD.carrot.raw,
   FOOD.herbs.raw,
@@ -42,10 +62,11 @@ const JAR_PROFILE: readonly (readonly [number, number])[] = [
 export function wallMatteParts(width: number): PartSpec[] {
   const theme = THEMES["starter-kitchen"];
   const mid = width / 2;
-  const shelfX = width / 3;
-  const railX = (2 * width) / 3;
-  const clockX = width - 1.3;
-  const frame = { w: 1.4, h: 0.9, border: 0.07, mullion: 0.05, depth: 0.06 };
+  const plan = wallPlan(width);
+  const [shelfX] = plan.shelf;
+  const [railX] = plan.rail;
+  const [clockX] = plan.clock;
+  const frame = { w: SPANS.panes, h: 0.9, border: 0.07, mullion: 0.05, depth: 0.06 };
   const paneW = (frame.w - 2 * frame.border - frame.mullion) / 2;
   const paneH = (frame.h - 2 * frame.border - frame.mullion) / 2;
   const holes = ([-1, 1] as const).flatMap((sx) =>
@@ -88,7 +109,7 @@ export function wallMatteParts(width: number): PartSpec[] {
       position: [mid, WALL.windowY, WALL.face],
     },
     {
-      shape: { kind: "roundedBox", size: [3.0, 0.05, 0.25], radius: 0.015, segments: 1 },
+      shape: { kind: "roundedBox", size: [SPANS.shelf, 0.05, 0.25], radius: 0.015, segments: 1 },
       color: theme.counterTop,
       position: [shelfX, WALL.shelfY, WALL.face + 0.125],
     },
@@ -131,7 +152,7 @@ export function wallMatteParts(width: number): PartSpec[] {
 
 /** The six jars on the shelf (glossy): a pale body and a lid in the ingredient's colour. */
 export function jarParts(width: number): PartSpec[] {
-  const shelfX = width / 3;
+  const [shelfX] = wallPlan(width).shelf;
   const top = WALL.shelfY + 0.025;
   return JAR_LIDS.flatMap((lid, i): PartSpec[] => {
     const x = shelfX + (i - 2.5) * 0.48;
@@ -159,7 +180,7 @@ export function jarParts(width: number): PartSpec[] {
 
 /** The utensil rail bar and the ladle (satin). */
 export function railParts(width: number): PartSpec[] {
-  const railX = (2 * width) / 3;
+  const [railX] = wallPlan(width).rail;
   const z = RAIL_Z;
   const ladleX = railX + 0.6;
   return [
