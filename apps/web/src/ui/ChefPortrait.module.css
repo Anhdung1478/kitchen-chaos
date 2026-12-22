@@ -16,6 +16,12 @@
   background: radial-gradient(circle at 50% 35%, var(--kc-jade-700), var(--kc-jade-950));
 }
 
+/* The picture shows the whole chef; a portrait is the head and shoulders. */
+.photo > * {
+  transform: scale(1.85);
+  transform-origin: 50% 8%;
+}
+
 .hat {
   fill: var(--kc-egg-50);
   stroke: var(--kc-then-900);

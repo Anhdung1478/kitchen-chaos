@@ -14,12 +14,13 @@ export function ModelIcon({
   alt,
 }: {
   modelKey: string;
-  size: number;
+  /** In CSS pixels. Without one the picture fills the box it is in. */
+  size?: number;
   fallback: ReactNode;
   alt: string;
 }) {
   const picture = usePicture(modelKey);
-  const box: CSSProperties = { width: size, height: size };
+  const box: CSSProperties = { width: size ?? "100%", height: size ?? "100%" };
   if (picture === null)
     return (
       <span className={styles.icon} style={box}>

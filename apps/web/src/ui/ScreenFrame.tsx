@@ -13,6 +13,7 @@ export function ScreenFrame({
   fill = false,
   className,
   chapter,
+  bar,
   children,
 }: {
   title: string;
@@ -24,6 +25,8 @@ export function ScreenFrame({
   className?: string;
   /** The kitchen behind the screen; without one, the brand picture. */
   chapter?: ComponentProps<typeof Backdrop>["chapter"];
+  /** What stands beside the title, in the same row. */
+  bar?: ReactNode;
   children: ReactNode;
 }) {
   const t = useT();
@@ -40,6 +43,7 @@ export function ScreenFrame({
           />
         ) : null}
         <h1 className={styles.title}>{title}</h1>
+        {bar}
       </header>
       <div className={styles.content}>{children}</div>
     </main>
