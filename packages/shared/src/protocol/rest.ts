@@ -9,6 +9,7 @@ import {
   LOGIN_FIELD_MAX,
   RESET_TOKEN_MAX,
   resetCodeSchema,
+  savedDisplayNameSchema,
   usernameSchema,
   uuidSchema,
 } from "../validation";
@@ -70,7 +71,7 @@ export interface UserDto {
 export const UserDtoSchema: z.ZodType<UserDto> = z.object({
   id: uuidSchema,
   username: usernameSchema,
-  displayName: displayNameSchema,
+  displayName: savedDisplayNameSchema,
   chefId: chefIdSchema,
 });
 
@@ -175,7 +176,7 @@ const count = z.number().int().min(0);
 export const ProfileDtoSchema: z.ZodType<ProfileDto> = z.object({
   userId: uuidSchema,
   username: usernameSchema,
-  displayName: displayNameSchema,
+  displayName: savedDisplayNameSchema,
   chefId: chefIdSchema,
   matchesPlayed: count,
   ordersCompleted: count,
@@ -354,7 +355,7 @@ export const MatchHistoryEntrySchema: z.ZodType<MatchHistoryEntry> = z.object({
   players: z.array(
     z.object({
       userId: uuidSchema,
-      displayName: displayNameSchema,
+      displayName: savedDisplayNameSchema,
       slot: slotNumber,
       chefId: chefIdSchema,
     }),

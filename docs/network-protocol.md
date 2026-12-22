@@ -65,7 +65,7 @@ Validation rules (shared with the forms):
 - **username:** 3–20 characters, `A–Z a–z 0–9 _`. Unique without regard to case.
 - **email:** valid format, at most 254 characters, stored lowercased.
 - **password:** 8–128 characters, must differ from the username, not on the common-password list.
-- **displayName:** 2–24 characters after trimming, no control characters.
+- **displayName:** 2–24 characters after trimming, no control characters, and at least one visible character (joiners inside a name are kept).
 - **code:** exactly six digits, spaces around them ignored.
 - **Control characters** (NUL and tab included) are refused in every text field, a new password included: `400 validation` with `invalid_chars`, or the field's own code. Spaces around a trimmed field are cut first. The one exception is the password at login, which is only compared (`401` when it is wrong), so an account made earlier with such a password still opens. The socket requests refuse them with `invalid_payload`.
 

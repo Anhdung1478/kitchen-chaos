@@ -1,9 +1,9 @@
 import { z } from "zod";
 import {
   chefIdSchema,
-  displayNameSchema,
   levelIdSchema,
   roomCodeSchema,
+  savedDisplayNameSchema,
   uuidSchema,
 } from "../validation";
 import { SnapshotSchema, type Snapshot } from "./match";
@@ -75,7 +75,7 @@ export interface RoomPlayer {
 export const RoomPlayerSchema: z.ZodType<RoomPlayer> = z.object({
   userId: uuidSchema,
   slot: z.literal([0, 1, 2, 3]),
-  displayName: displayNameSchema,
+  displayName: savedDisplayNameSchema,
   chefId: chefIdSchema,
   ready: z.boolean(),
   connected: z.boolean(),

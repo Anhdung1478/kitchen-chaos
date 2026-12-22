@@ -102,10 +102,20 @@ export function normalizeDisplayName(value: string): string {
   return value.trim();
 }
 
+/** What a reader cannot see: spaces, control and format characters, fillers and the Braille blank. */
+const UNSEEN = /[\p{Z}\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}\u2800]/gu;
+
+/** For a name being chosen. Joiners inside a name (emoji, some scripts) are part of it and stay. */
 export function checkDisplayName(value: string): FieldErrorCode | null {
   const name = normalizeDisplayName(value);
+  if (name === "") return "required";
+  if (name.replace(UNSEEN, "") === "") return "invalid_chars";
+  return checkSavedDisplayName(name);
+}
+
+/** The rule every saved name meets. Some were saved before invisible names were refused. */
+function checkSavedDisplayName(name: string): FieldErrorCode | null {
   const n = length(name);
-  if (n === 0) return "required";
   if (n < DISPLAY_NAME_MIN_LENGTH) return "too_short";
   if (n > DISPLAY_NAME_MAX_LENGTH) return "too_long";
   if (/\p{Cc}/u.test(name)) return "invalid_chars";
@@ -135,11 +145,19 @@ export const resetCodeSchema: z.ZodType<string> = z
   .superRefine(checked(checkResetCode))
   .transform((value) => value.trim());
 
-/** 2–24 characters after trimming, with no control characters; the output is trimmed. */
+/**
+ * A display name being chosen: 2–24 characters after trimming, no control characters and at least
+ * one visible one; the output is trimmed.
+ */
 export const displayNameSchema: z.ZodType<string> = z
   .string()
   .superRefine(checked(checkDisplayName))
   .transform(normalizeDisplayName);
+
+/** A display name sent by the server. */
+export const savedDisplayNameSchema: z.ZodType<string> = z
+  .string()
+  .superRefine(checked(checkSavedDisplayName));
 
 const FIELD_ERROR_CODE_SET: ReadonlySet<string> = new Set(FIELD_ERROR_CODES);
 

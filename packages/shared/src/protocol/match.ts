@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { MAX_PLAYERS, MIN_PLAYERS, PLAYER_COUNTS, type PlayerCount } from "../constants";
-import { chefIdSchema, displayNameSchema, levelIdSchema, uuidSchema } from "../validation";
+import { chefIdSchema, levelIdSchema, savedDisplayNameSchema, uuidSchema } from "../validation";
 
 // Live match protocol (network-protocol.md §4), with the additions and the changed washDone
 // event from contracts.md §1 (contracts.md wins where the two differ).
@@ -256,7 +256,7 @@ export const MatchStartPlayerSchema: z.ZodType<MatchStartPlayer> = z.object({
   userId: uuidSchema,
   slot: slotNumber,
   chefId: chefIdSchema,
-  displayName: displayNameSchema,
+  displayName: savedDisplayNameSchema,
 });
 
 export interface MatchStart {

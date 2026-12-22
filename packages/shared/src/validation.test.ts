@@ -13,6 +13,7 @@ import {
   emailSchema,
   levelIdSchema,
   roomCodeSchema,
+  savedDisplayNameSchema,
   usernameSchema,
   uuidSchema,
 } from "./validation";
@@ -48,6 +49,17 @@ describe("displayNameSchema", () => {
     expect(displayNameSchema.safeParse("a".repeat(25)).success).toBe(false);
     expect(displayNameSchema.safeParse("Al\u0007ice").success).toBe(false);
     expect(displayNameSchema.safeParse("Al\nice").success).toBe(false);
+  });
+});
+
+describe("savedDisplayNameSchema", () => {
+  it("still reads a name saved before invisible names were refused, so that its owner can log in", () => {
+    expect(displayNameSchema.safeParse("\u200b\u200b").success).toBe(false);
+    expect(savedDisplayNameSchema.safeParse("\u200b\u200b").success).toBe(true);
+    expect(savedDisplayNameSchema.safeParse("Bình").success).toBe(true);
+  });
+  it.each(["", "a", "a".repeat(25), "Al\u0007ice"])("rejects %j", (value) => {
+    expect(savedDisplayNameSchema.safeParse(value).success).toBe(false);
   });
 });
 
@@ -142,6 +154,18 @@ describe("checkDisplayName", () => {
     ["a".repeat(25), "too_long"],
     ["Bob", "invalid_chars"],
     ["Bếp Trưởng", null],
+    // Nothing to see: zero-width space and joiner, soft hyphen, word joiner, Hangul filler, Braille blank.
+    ["\u200b\u200b", "invalid_chars"],
+    ["\u200b", "invalid_chars"],
+    ["\u200d\u00ad\u2060", "invalid_chars"],
+    ["\u3164\ufe0f\u2800", "invalid_chars"],
+    ["\u200b \u200b", "invalid_chars"],
+    // Joiners and marks beside something visible stay allowed.
+    ["Ng\u200buyễn", null],
+    ["Nguye\u0302\u0303n Dũng", null],
+    ["\u{1f468}\u200d\u{1f373}", null], // man, joiner, cooking
+    ["\u2764\ufe0f\u{1f35c}", null], // red heart, bowl
+    ["\u0646\u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645", null], // Persian, with a non-joiner
   ])("%j -> %s", (value, expected) => {
     expect(checkDisplayName(value)).toBe(expected);
   });

@@ -140,6 +140,7 @@ describe("profile and settings", () => {
 
   it.each([
     [{ displayName: "A" }, { displayName: "too_short" }],
+    [{ displayName: "\u200b\u200b" }, { displayName: "invalid_chars" }],
     [{ displayName: "Bob\u0007" }, { displayName: "invalid_chars" }],
     [{ displayName: "x".repeat(25) }, { displayName: "too_long" }],
     [{}, { _form: "required" }],
