@@ -306,8 +306,14 @@ describe("WorldLabels", () => {
       runtime.onSnapshot(
         makeDelta(201, {
           items: [
-            { id: 40, def: "bread", state: "cooked", loc: held },
-            { id: 41, def: "pork", state: "cooked", loc: { t: "in", item: 40, index: 0 } },
+            { id: 40, def: "bread", state: "cooked", method: "grill", loc: held },
+            {
+              id: 41,
+              def: "egg",
+              state: "cooked",
+              method: "fry",
+              loc: { t: "in", item: 40, index: 0 },
+            },
           ],
         }),
       ),
@@ -324,6 +330,30 @@ describe("WorldLabels", () => {
     );
     act(() => useRuntimeHolder.setState({ generation: 2 }));
     refuse();
+    expect(screen.queryByTestId("bubble-0")).toBeNull();
+  });
+
+  it("does not ask for a plate when the filled bread is no dish of this menu", () => {
+    const runtime = mount();
+    // The starter kitchen sells banh mi with pork and cucumber, not with pork alone.
+    act(() =>
+      runtime.onSnapshot(
+        makeDelta(201, {
+          items: [
+            { id: 40, def: "bread", state: "cooked", method: "grill", loc: { t: "held", slot: 0 } },
+            {
+              id: 41,
+              def: "pork",
+              state: "cooked",
+              method: "grill",
+              loc: { t: "in", item: 40, index: 0 },
+            },
+          ],
+        }),
+      ),
+    );
+    render(<WorldLabels />);
+    act(() => runtime.onEvents([{ e: "interactRejected", slot: 0, reason: "nothing_to_serve" }]));
     expect(screen.queryByTestId("bubble-0")).toBeNull();
   });
 

@@ -103,6 +103,12 @@
   scroll-padding-bottom: 6rem;
 }
 
+/* The row's own buttons are always on screen: without this, focusing one scrolls the page to move it
+   out of the padding above. */
+.actions button {
+  scroll-margin-bottom: -6rem;
+}
+
 .actions > :first-child {
   margin-right: auto;
 }

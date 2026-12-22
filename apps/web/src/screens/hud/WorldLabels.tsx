@@ -1,3 +1,4 @@
+import { getRecipe, type RecipeDef } from "@kc/game-content";
 import {
   useCallback,
   useEffect,
@@ -13,6 +14,7 @@ import { resolveBindings } from "../../game/bindings";
 import { keyLabel } from "../../game/keyLabels";
 import { useRuntimeHolder } from "../../game/matchController";
 import type { MatchRuntime } from "../../game/runtime";
+import { exactDish } from "../../game/view/dishLookup";
 import { promptLabel } from "../../game/view/promptLabel";
 import type { T } from "../../i18n/types";
 import { useT } from "../../i18n/useT";
@@ -375,10 +377,19 @@ type Transient =
   | { key: number; kind: "score"; stationId: number; total: number }
   | { key: number; kind: "done"; stationId: number };
 
-/** Filled bread is the one dish a chef can carry to the window without a plate or a bowl. */
-function holdsFilledBread(view: MatchRuntime["view"], slot: number): boolean {
+/**
+ * Filled bread is the one dish a chef can carry to the window without a plate or a bowl: whether
+ * the held bread and its filling are a dish of this menu that only lacks the plate.
+ */
+function holdsDishWithoutPlate(
+  view: MatchRuntime["view"],
+  slot: number,
+  menu: readonly RecipeDef[],
+): boolean {
   const held = view.heldBy(slot);
-  return held?.def === "bread" && held.state === "cooked" && view.contentsOf(held.id).length > 0;
+  if (held?.def !== "bread") return false;
+  const filling = view.contentsOf(held.id);
+  return filling.length > 0 && exactDish("plate", [held, ...filling], menu) !== null;
 }
 
 function Labels({ runtime }: { runtime: MatchRuntime }) {
@@ -406,6 +417,7 @@ function Labels({ runtime }: { runtime: MatchRuntime }) {
       }, ms);
       timers.add(timer);
     };
+    const menu = runtime.level.def.menu.map((id) => getRecipe(id));
     const off = runtime.subscribe({
       onApplied: () => {
         const nextSlots = presentSlots(view);
@@ -437,7 +449,8 @@ function Labels({ runtime }: { runtime: MatchRuntime }) {
             const text = "hud.dishRejected";
             add({ key: nextKey++, kind: "bubble", slot: e.slot, text }, BUBBLE_MS);
           } else if (e.e === "interactRejected") {
-            if (e.reason !== "nothing_to_serve" || !holdsFilledBread(view, e.slot)) continue;
+            if (e.reason !== "nothing_to_serve" || !holdsDishWithoutPlate(view, e.slot, menu))
+              continue;
             add(
               { key: nextKey++, kind: "bubble", slot: e.slot, text: "hud.needsPlate" },
               BUBBLE_MS,

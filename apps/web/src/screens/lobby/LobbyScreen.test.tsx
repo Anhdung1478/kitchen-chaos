@@ -696,3 +696,15 @@ describe("the lobby in a window 800 px tall or less", () => {
       expect(screen.getByTestId(id)).toBeInTheDocument();
   });
 });
+
+describe("LobbyScreen.module.css", () => {
+  // Without the margin, focusing Leave, Ready or Start scrolls the page although they are on screen.
+  it("takes the sticky row's own buttons out of the page's scroll padding", () => {
+    const css = readFileSync(join(import.meta.dirname, "LobbyScreen.module.css"), "utf8");
+    const padding = /scroll-padding-bottom:\s*([\d.]+rem)/.exec(css)?.[1];
+    expect(padding).toBeDefined();
+    expect(css).toMatch(
+      new RegExp(`\\.actions button\\s*\\{\\s*scroll-margin-bottom:\\s*-${padding}`),
+    );
+  });
+});
