@@ -49,7 +49,7 @@ function crest(
 }
 
 const FRIED = { radius: 0.223, height: 0.15 } as const;
-const FRIED_EGG = { scale: 0.6, x: -0.08, z: -0.06 } as const;
+const FRIED_EGG = { scale: 0.74, x: -0.075, z: -0.055 } as const;
 
 interface Spot {
   readonly x: number;
@@ -88,7 +88,16 @@ const BITS = spots([
   [172, 0.155],
   [-18, 0.205],
   [186, 0.21],
+  [30, 0.1],
+  [76, 0.165],
+  [12, 0.115],
+  [106, 0.155],
+  [-48, 0.21],
+  [134, 0.115],
 ]);
+
+/** One kind of vegetable alone uses only this many of the spots. */
+const ALONE = 20;
 
 /** How a bit lies on the heap: its height, and the slope there. */
 function onHeap({ x, z }: Spot): { readonly y: number; readonly up: Vec3 } {
@@ -101,29 +110,43 @@ function onHeap({ x, z }: Spot): { readonly y: number; readonly up: Vec3 } {
 }
 
 /** A small die of carrot, half sunk in the rice. */
-function carrotDie(spot: Spot): PartSpec {
-  const size = 0.0435;
+function carrotDie(spot: Spot): PartSpec[] {
+  const size = 0.036;
   const { y, up } = onHeap(spot);
-  return {
-    shape: { kind: "roundedBox", size: [size, size, size], radius: 0.005 },
-    color: FOOD.carrot.raw,
-    position: [spot.x, y + 0.008, spot.z],
-    rotation: lyingOn(up, rad(spot.turn)),
-  };
+  return [
+    {
+      shape: { kind: "roundedBox", size: [size, size, size], radius: 0.005 },
+      color: FOOD.carrot.raw,
+      position: [spot.x, y + 0.006, spot.z],
+      rotation: lyingOn(up, rad(spot.turn)),
+    },
+  ];
 }
 
-/** A small crescent of red onion, purple outside and pale inside. */
-function onionBit(spot: Spot): PartSpec[] {
+/** A small die of onion, almost white, with a thin pale purple edge on one side. */
+function onionDie(spot: Spot): PartSpec[] {
+  const size = 0.039;
   const { y, up } = onHeap(spot);
-  const arc = (radius: number, tube: number, color: number): PartSpec => ({
-    shape: { kind: "torus", radius, tube, radialSegments: 4, tubularSegments: 6, arc: Math.PI },
+  const [half, tall] = [size / 2, size * 0.4];
+  /** A sharp block between two places along x: twelve triangles, a rounded one has a hundred. */
+  const block = (from: number, to: number, color: number): PartSpec => ({
+    shape: {
+      kind: "extrude",
+      outline: [
+        [from, -tall],
+        [to, -tall],
+        [to, tall],
+        [from, tall],
+      ],
+      depth: size,
+    },
     color,
-    rotation: [Math.PI / 2, 0, 0],
+    position: [0, 0, -half],
   });
   return placeGroup(
-    [arc(0.029, 0.015, FOOD.onion.raw), arc(0.01, 0.009, FOOD.onion.flesh)],
-    lyingOn(up, rad(spot.turn * 2)),
-    [spot.x, y + 0.007, spot.z],
+    [block(-half, half, FOOD.onion.served), block(half, half + 0.007, FOOD.onion.servedEdge)],
+    lyingOn(up, rad(spot.turn)),
+    [spot.x, y + 0.006, spot.z],
   );
 }
 
@@ -144,12 +167,12 @@ function friedRice(kit: RendererKit, has: Has): BufferGeometry {
   });
   const carrot = has("carrot");
   const onion = has("onion");
-  // Alone, one kind leaves every third place to the rice.
+  // Alone, one kind leaves half the places to the rice.
   const bits = (own: number): Spot[] =>
-    BITS.filter((_, i) => (carrot && onion ? i % 2 === own : i % 3 !== 2));
+    BITS.filter((_, i) => (carrot && onion ? i % 2 === own : i < ALONE && i % 3 !== 2));
   dish.bake([
-    ...(carrot ? bits(0) : []).map(carrotDie),
-    ...(onion ? bits(1) : []).flatMap(onionBit),
+    ...(carrot ? bits(0) : []).flatMap(carrotDie),
+    ...(onion ? bits(1) : []).flatMap(onionDie),
   ]);
   return dish.build();
 }

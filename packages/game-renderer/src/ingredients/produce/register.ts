@@ -6,7 +6,7 @@ import { cucumberRaw, cucumberSlices, stripeCucumber } from "./cucumber";
 import { herbsChopped, herbsRaw } from "./herbs";
 import { lettuceChopped, lettuceRaw } from "./lettuce";
 import { onionChopped, onionRaw, streakOnion } from "./onion";
-import { mottlePotato, potatoCubes, potatoRaw } from "./potato";
+import { mottlePotato, potatoChunks, potatoRaw } from "./potato";
 import { shadedModel } from "./shared";
 
 /** Registers every look of carrot, cucumber, onion, lettuce, herbs and potato (blockouts replaced). */
@@ -44,10 +44,10 @@ export function registerProduce(registry: ModelRegistry): void {
   });
   registerIngredient(registry, "potato", {
     raw: (ctx) => shadedModel(ctx, "potato", "raw", potatoRaw, mottlePotato),
-    chopped: (ctx) => ingredientModel(ctx, "potato", "chopped", () => potatoCubes(false)),
-    cooked: (ctx) => ingredientModel(ctx, "potato", "cooked", () => potatoCubes(true)),
+    chopped: (ctx) => ingredientModel(ctx, "potato", "chopped", () => potatoChunks(false)),
+    cooked: (ctx) => ingredientModel(ctx, "potato", "cooked", () => potatoChunks(true)),
     burnt: (ctx) =>
-      burntModel(ctx, "potato", () => potatoCubes(true), [
+      burntModel(ctx, "potato", () => potatoChunks(true), [
         [FOOD.potato.cooked, FOOD.potato.burntFlesh],
       ]),
   });

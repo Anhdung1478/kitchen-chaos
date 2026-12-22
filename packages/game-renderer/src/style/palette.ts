@@ -98,7 +98,16 @@ export const FOOD = {
     burntLeaf: 0x45561f,
     burntCore: 0x8a4512,
   },
-  onion: { raw: 0x8e3b6e, streak: 0xa8558a, flesh: 0xf1d7ea, tip: 0xc8a27a, root: 0xd8c0a0 },
+  onion: {
+    raw: 0x8e3b6e,
+    streak: 0xa8558a,
+    flesh: 0xf1d7ea,
+    tip: 0xc8a27a,
+    root: 0xd8c0a0,
+    /** Diced in fried rice: almost white, because pink or purple bits look like meat there. */
+    served: 0xfcf7fd,
+    servedEdge: 0xc79bc0,
+  },
   rice: {
     raw: 0xbf9f70,
     rim: 0xdcc79c,
@@ -185,9 +194,9 @@ export const FOOD = {
     raw: 0xb27b42,
     mottle: 0x946332,
     eye: 0x6b4626,
-    flesh: 0xfbe795,
-    cooked: 0xf5c02e,
-    cookedSkin: 0x8e5f2e,
+    flesh: 0xfff3cf,
+    cooked: 0xffe8a0,
+    cookedSkin: 0x94632f,
     burntFlesh: 0x59400f,
     /** Boiled potato in a finished curry: a clearer yellow than the sauce round it. */
     served: 0xffd65a,

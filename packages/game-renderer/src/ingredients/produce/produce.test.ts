@@ -110,7 +110,7 @@ describe("produce family", () => {
       ["onion", 10],
       ["lettuce", 7],
       ["herbs", 32],
-      ["potato", 5],
+      ["potato", 4],
     ];
     for (const [id, pieces] of counts) {
       expect(getModelMeta(kit.registry.createSync(key(id, "chopped")))?.pieces, id).toBe(pieces);

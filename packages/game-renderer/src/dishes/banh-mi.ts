@@ -23,13 +23,13 @@ const SHIFT_Z = 0.03;
 
 type Row = readonly (readonly [x: number, z: number])[];
 
-/** Slices of pork like shingles along the loaf, standing out of it towards the front. */
-function pork(places: readonly number[], z: number): PartSpec[] {
+/** Slices of pork like shingles along the loaf, standing out of it towards the front; `lift` puts them on top of lettuce. */
+function pork(places: readonly number[], z: number, lift = 0): PartSpec[] {
   return places.flatMap((x, i) =>
     porkSlice(
       { width: 0.118, depth: 0.13 },
       {
-        position: [x, CUT + 0.036 + (i % 2) * 0.007, z - Math.abs(x) * 0.12],
+        position: [x, CUT + 0.036 + lift + (i % 2) * 0.007, z - Math.abs(x) * 0.12],
         rotation: [rad(30), rad(i % 2 === 0 ? 6 : -8), rad(6)],
       },
     ),
@@ -100,7 +100,7 @@ export function openBanhMi(kit: RendererKit, has: Has): BufferGeometry {
     rotation: [-HINGE.tip, 0, 0],
   });
   if (has("lettuce")) {
-    dish.bake([lettuceFrill(0.455, 0.148, 7)], {
+    dish.bake([lettuceFrill(0.455, has("pork") && has("fried-egg") ? 0.162 : 0.148, 7)], {
       position: [0, CUT + 0.046, 0.06],
       rotation: [rad(12), 0, 0],
     });
@@ -112,7 +112,12 @@ export function openBanhMi(kit: RendererKit, has: Has): BufferGeometry {
   } else {
     if (has("pork")) {
       const front = has("cucumber") ? 0.05 : has("lettuce") ? 0.035 : 0.08;
-      dish.bake(pork([-0.15, -0.05, 0.05, 0.15], front));
+      // Beside an egg the pork has the left half of the loaf to itself, on top of any lettuce.
+      dish.bake(
+        has("fried-egg")
+          ? pork([-0.165, -0.077, 0.011], has("lettuce") ? 0.05 : 0.072, has("lettuce") ? 0.024 : 0)
+          : pork([-0.15, -0.05, 0.05, 0.15], front),
+      );
     }
     if (has("cucumber")) {
       // Lettuce lies under the slices and stays seen in front of them.
@@ -131,7 +136,11 @@ export function openBanhMi(kit: RendererKit, has: Has): BufferGeometry {
     const egg = ingredientGeometry(kit, "egg", "cooked:fry");
     if (has("pork") || has("cucumber")) {
       dish.use(egg, {
-        position: [0, CUT + (has("pork") ? 0.06 : 0.04), has("lettuce") ? 0.065 : 0.085],
+        position: [
+          has("pork") ? 0.122 : 0,
+          CUT + (has("pork") ? 0.06 : 0.04),
+          has("lettuce") ? 0.065 : 0.085,
+        ],
         rotation: [rad(30), rad(30), 0],
         scale: [0.56, 0.9, 0.5],
       });

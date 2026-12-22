@@ -116,7 +116,7 @@ const rad = (deg: number): number => (deg * Math.PI) / 180;
 function skinEnd(cooked: boolean): PartSpec[] {
   const [flesh, skin] = cooked ? [C.cooked, C.cookedSkin] : [C.flesh, C.raw];
   // Half its length, its radius, and where it is cut: 0 is the middle, 1 the far end.
-  const [half, radius, cut] = [0.149, 0.115, 0.35];
+  const [half, radius, cut] = [0.187, 0.118, 0.3];
   const shape = lobes();
   /** `t` runs from the round end (0) to the cut (1), `share` from the axis to the skin. */
   const at = (t: number, angle: number, share: number): Vec3 => {
@@ -155,12 +155,12 @@ function skinEnd(cooked: boolean): PartSpec[] {
     { shape: face(0.86, 0.004), color: flesh },
     ...(
       [
-        [0.35, 70],
-        [0.62, 105],
-        [0.68, 48],
+        [0.4, 75],
+        [0.72, 100],
+        [0.62, 140],
       ] as const
     ).map(([t, angle]): PartSpec => ({
-      shape: { kind: "icosahedron", radius: 0.017, detail: 0 },
+      shape: { kind: "icosahedron", radius: 0.021, detail: 0 },
       color: C.eye,
       position: at(t, angle, 0.98),
       scale: [1, 0.6, 1],
@@ -168,41 +168,45 @@ function skinEnd(cooked: boolean): PartSpec[] {
   ];
 }
 
-/** The cubes in front of the uncut end: x, z and turn in degrees. */
-const CUBES = [
-  [-0.165, 0.07, 24],
-  [-0.035, 0.15, -12],
-  [0.105, 0.115, 20],
-  [0.17, -0.02, 40],
+/** The chunks in front of the uncut half: x, z, turn in degrees and size. */
+const CHUNKS = [
+  [-0.1, 0.12, 28, 0.95],
+  [0.055, 0.155, -14, 1.05],
+  [0.19, 0.055, 22, 0.95],
 ] as const;
-const CUBE = 0.105;
+const CHUNK = 0.125;
+
+/** A chunk with cut faces above and in front, and a broad piece of brown skin on its right side. */
+function chunk(size: number, round: number, flesh: number, skin: number): PartSpec[] {
+  return [
+    {
+      shape: { kind: "roundedBox", size: [size, size * 0.8, size * 0.9], radius: size * round },
+      color: flesh,
+      position: [0, size * 0.4, 0],
+    },
+    {
+      shape: {
+        kind: "roundedBox",
+        size: [size * 0.2, size * 0.7, size * 0.8],
+        radius: size * 0.09,
+      },
+      color: skin,
+      position: [size * 0.43, size * 0.4, 0],
+    },
+  ];
+}
 
 /**
- * A potato cut up: its uncut end at the back, brown with dark eyes, and four pale cubes in front with a strip of skin.
- * Cooked the flesh is a deep yellow and glossy.
+ * A potato cut up: half of it at the back, its brown skin with dark eyes behind a wide pale cut face, and three chunks
+ * in front, each with a side of skin. Cooked they are softer, creamier and glossy, never as yellow as a block of curry.
  */
-export function potatoCubes(cooked: boolean): LookBuild {
+export function potatoChunks(cooked: boolean): LookBuild {
   const [flesh, skin] = cooked ? [C.cooked, C.cookedSkin] : [C.flesh, C.raw];
   const parts = [
-    ...placeGroup(skinEnd(cooked), [0, rad(-44), rad(20)], [-0.03, 0.115, -0.09]),
-    ...CUBES.flatMap(([x, z, turn]) =>
+    ...placeGroup(skinEnd(cooked), [0, rad(-158), rad(20)], [-0.04, 0.11, -0.065]),
+    ...CHUNKS.flatMap(([x, z, turn, size]) =>
       placeGroup(
-        [
-          {
-            shape: {
-              kind: "roundedBox",
-              size: [CUBE, CUBE * 0.9, CUBE],
-              radius: cooked ? 0.024 : 0.012,
-            },
-            color: flesh,
-            position: [0, CUBE * 0.45, 0],
-          },
-          {
-            shape: { kind: "roundedBox", size: [0.014, CUBE * 0.7, CUBE * 0.8], radius: 0.005 },
-            color: skin,
-            position: [CUBE / 2, CUBE * 0.45, 0],
-          },
-        ],
+        chunk(CHUNK * size, cooked ? 0.24 : 0.1, flesh, skin),
         [0, rad(turn), 0],
         [x, 0, z],
       ),
@@ -212,6 +216,6 @@ export function potatoCubes(cooked: boolean): LookBuild {
     parts: centred(parts),
     material: cooked ? "glossy" : "matte",
     layer: "topping",
-    pieces: 5,
+    pieces: 4,
   };
 }

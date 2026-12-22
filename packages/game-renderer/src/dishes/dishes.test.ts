@@ -54,13 +54,13 @@ const TRIANGLES: Readonly<Record<RecipeId, number>> = {
   "banh-mi-egg-cucumber": 2332,
   "banh-mi-veggie": 2236,
   "banh-mi": 3002,
-  "banh-mi-pork-egg": 3520,
+  "banh-mi-pork-egg": 3168,
   "rice-egg": 1322,
   "rice-pork": 2430,
   "fried-rice-carrot": 3090,
-  "fried-rice-onion": 2842,
+  "fried-rice-onion": 1914,
   "rice-pork-cucumber": 2726,
-  "fried-rice": 3618,
+  "fried-rice": 3294,
   "rice-pork-egg": 3018,
   "pho-plain": 2148,
   "pho-beef": 3348,
@@ -141,7 +141,7 @@ const MARKS: Readonly<Record<Exclude<DishComponentName, "broth">, readonly numbe
   lettuce: [FOOD.lettuce.raw, FOOD.lettuce.inner, FOOD.lettuce.outer],
   cucumber: [FOOD.cucumber.raw, FOOD.cucumber.flesh, FOOD.cucumber.seeds],
   carrot: [FOOD.carrot.raw],
-  onion: [FOOD.onion.raw, FOOD.onion.flesh],
+  onion: [FOOD.onion.raw, FOOD.onion.flesh, FOOD.onion.served, FOOD.onion.servedEdge],
 };
 type Marked = keyof typeof MARKS;
 const MARKED = Object.keys(MARKS) as Marked[];
@@ -201,6 +201,8 @@ const MIN_PIXELS = 24;
  */
 const MIN_PATCH = 100;
 const MIN_COLOR = 20;
+/** Less for the vegetables in fried rice: small dice all over it, because larger pieces look like meat. */
+const MIN_DICED = 60;
 
 /** The mean colour of a pixel in CIE L*a*b* (D65). */
 function lab(corners: readonly Vec3[]): Vec3 {
@@ -376,7 +378,9 @@ describe("a dish against the same dish without one component", () => {
         return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) >= MIN_COLOR;
       },
     ).length;
-    expect(patch, `${dish}: clear pixels of ${added}`).toBeGreaterThanOrEqual(MIN_PATCH);
+    expect(patch, `${dish}: clear pixels of ${added}`).toBeGreaterThanOrEqual(
+      isFried(dish) ? MIN_DICED : MIN_PATCH,
+    );
   });
 });
 
@@ -392,6 +396,10 @@ describe("what names a dish at a glance", () => {
       expect(seen(recipe, "lettuce")).toBeGreaterThan(150);
     },
   );
+
+  it("shows the pork of a banh mi beside its egg, not only what sticks out under it", () => {
+    expect(seen("banh-mi-pork-egg", "pork")).toBeGreaterThan(120);
+  });
 
   it.each(RECIPE_IDS.filter((id) => DISH_TABLE[id].family === "curry"))(
     "%s has more curry with what is in it than rice",
