@@ -20,6 +20,14 @@ export const CHAPTERS: readonly ChapterDef[] = deepFreeze([
   {
     id: "floating-restaurant",
     nameKey: "chapter.floating-restaurant",
-    stages: ["floating-restaurant"],
+    stages: [
+      "twin-decks",
+      "moving-plank",
+      "boiling-deck",
+      "slow-simmer",
+      "wide-water",
+      "dinner-rush",
+      "floating-restaurant",
+    ],
   },
 ]);

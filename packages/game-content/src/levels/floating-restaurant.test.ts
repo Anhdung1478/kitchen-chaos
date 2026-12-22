@@ -10,7 +10,7 @@ const GRID = [
   "#p......=..CC..W#",
   "#s.BB.3.~.4....P#",
   "#l......C......T#",
-  "#CvCCCCC~CUMCXCC#",
+  "#CvkCCCC~CUMGXCC#",
   "#################",
 ];
 
@@ -54,15 +54,15 @@ describe("FLOATING_RESTAURANT", () => {
       s: "shrimp",
       l: "lettuce",
       v: "rice-noodles",
+      k: "pork",
     });
-    expect(Object.keys(FLOATING_RESTAURANT.crates)).toHaveLength(11);
+    expect(Object.keys(FLOATING_RESTAURANT.crates)).toHaveLength(12);
     expect(FLOATING_RESTAURANT.menu).toEqual([
-      "ramen-chicken",
       "ramen",
-      "curry-chicken",
+      "ramen-shrimp-egg",
       "curry-rice",
-      "rolls-shrimp-lettuce",
       "spring-rolls",
+      "rolls-pork-noodles",
     ]);
     expect(FLOATING_RESTAURANT.durationSeconds).toBe(300);
     expect(FLOATING_RESTAURANT.environment).toEqual([
@@ -76,66 +76,62 @@ describe("FLOATING_RESTAURANT", () => {
       orderInterval: 45,
       maxActiveOrders: 2,
       recipeWeights: {
-        "ramen-chicken": 22,
-        ramen: 10,
-        "curry-chicken": 20,
-        "curry-rice": 10,
-        "rolls-shrimp-lettuce": 28,
-        "spring-rolls": 10,
+        ramen: 22,
+        "ramen-shrimp-egg": 23,
+        "curry-rice": 12,
+        "spring-rolls": 29,
+        "rolls-pork-noodles": 14,
       },
-      deadlineMultiplier: 2.0,
-      starThresholds: [75, 120, 225],
+      deadlineMultiplier: 2.17,
+      starThresholds: [55, 105, 200],
       plateCount: 3,
       bowlCount: 2,
       extraStations: [],
     });
     expect(FLOATING_RESTAURANT.profiles["2"]).toEqual({
-      orderInterval: 28,
+      orderInterval: 22,
       maxActiveOrders: 3,
       recipeWeights: {
-        "ramen-chicken": 18,
-        ramen: 15,
-        "curry-chicken": 17,
-        "curry-rice": 15,
-        "rolls-shrimp-lettuce": 20,
-        "spring-rolls": 15,
+        ramen: 21,
+        "ramen-shrimp-egg": 21,
+        "curry-rice": 18,
+        "spring-rolls": 22,
+        "rolls-pork-noodles": 18,
       },
-      deadlineMultiplier: 1.2,
-      starThresholds: [150, 255, 460],
+      deadlineMultiplier: 1.57,
+      starThresholds: [95, 240, 420],
       plateCount: 3,
       bowlCount: 2,
       extraStations: [],
     });
     expect(FLOATING_RESTAURANT.profiles["3"]).toEqual({
-      orderInterval: 23,
+      orderInterval: 14,
       maxActiveOrders: 4,
       recipeWeights: {
-        "ramen-chicken": 13,
-        ramen: 20,
-        "curry-chicken": 13,
-        "curry-rice": 20,
-        "rolls-shrimp-lettuce": 14,
+        ramen: 19,
+        "ramen-shrimp-egg": 20,
+        "curry-rice": 21,
         "spring-rolls": 20,
+        "rolls-pork-noodles": 20,
       },
-      deadlineMultiplier: 1.1,
-      starThresholds: [235, 395, 655],
+      deadlineMultiplier: 1.43,
+      starThresholds: [150, 375, 665],
       plateCount: 4,
       bowlCount: 3,
       extraStations: [{ x: 11, y: 4, symbol: "B" }],
     });
     expect(FLOATING_RESTAURANT.profiles["4"]).toEqual({
-      orderInterval: 19,
-      maxActiveOrders: 4,
+      orderInterval: 10.5,
+      maxActiveOrders: 5,
       recipeWeights: {
-        "ramen-chicken": 9,
-        ramen: 24,
-        "curry-chicken": 9,
-        "curry-rice": 25,
-        "rolls-shrimp-lettuce": 9,
-        "spring-rolls": 24,
+        ramen: 17,
+        "ramen-shrimp-egg": 18,
+        "curry-rice": 24,
+        "spring-rolls": 18,
+        "rolls-pork-noodles": 23,
       },
-      deadlineMultiplier: 1.0,
-      starThresholds: [325, 545, 850],
+      deadlineMultiplier: 1.38,
+      starThresholds: [205, 510, 885],
       plateCount: 5,
       bowlCount: 3,
       extraStations: [
@@ -179,7 +175,7 @@ describe("FLOATING_RESTAURANT", () => {
       W: 1,
       T: 1,
       X: 1,
-      G: 0,
+      G: 1,
       F: 0,
     };
     for (const [symbol, n] of Object.entries(expected)) {
@@ -214,7 +210,7 @@ describe("FLOATING_RESTAURANT", () => {
 
   it("keeps the boards on the left deck and the cooking and service stations on the right", () => {
     for (const p of positions("B")) expect(p.x).toBeLessThanOrEqual(7);
-    for (const s of ["O", "K", "D", "P", "W", "T"]) {
+    for (const s of ["O", "K", "D", "P", "W", "T", "G"]) {
       for (const p of positions(s)) expect(p.x, s).toBeGreaterThanOrEqual(9);
     }
   });

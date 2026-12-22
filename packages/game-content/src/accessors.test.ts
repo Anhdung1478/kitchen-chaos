@@ -25,6 +25,12 @@ describe("levels", () => {
     "narrow-alley",
     "busy-stalls",
     "night-market",
+    "twin-decks",
+    "moving-plank",
+    "boiling-deck",
+    "slow-simmer",
+    "wide-water",
+    "dinner-rush",
     "floating-restaurant",
   ];
   it("lists the real levels by default and with includeTest false", () => {

@@ -32,7 +32,19 @@ describe("CHAPTERS", () => {
         "chapter.night-market",
         ["pho-stall", "steam-corner", "narrow-alley", "busy-stalls", "night-market"],
       ],
-      ["floating-restaurant", "chapter.floating-restaurant", ["floating-restaurant"]],
+      [
+        "floating-restaurant",
+        "chapter.floating-restaurant",
+        [
+          "twin-decks",
+          "moving-plank",
+          "boiling-deck",
+          "slow-simmer",
+          "wide-water",
+          "dinner-rush",
+          "floating-restaurant",
+        ],
+      ],
     ]);
   });
 
@@ -63,6 +75,12 @@ describe("listStages", () => {
       "narrow-alley",
       "busy-stalls",
       "night-market",
+      "twin-decks",
+      "moving-plank",
+      "boiling-deck",
+      "slow-simmer",
+      "wide-water",
+      "dinner-rush",
       "floating-restaurant",
     ]);
   });

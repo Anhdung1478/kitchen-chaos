@@ -64,7 +64,7 @@ export const LEVEL_FIXTURES: Readonly<Record<LevelTheme, LevelFixture>> = {
       "#p......=..CC..W#",
       "#s.BB.3.~.4....P#",
       "#l......C......T#",
-      "#CvCCCCC~CUMCXCC#",
+      "#CvkCCCC~CUMGXCC#",
       "#################",
     ],
     crates: {
@@ -79,6 +79,7 @@ export const LEVEL_FIXTURES: Readonly<Record<LevelTheme, LevelFixture>> = {
       s: "shrimp",
       l: "lettuce",
       v: "rice-noodles",
+      k: "pork",
     },
   },
   /** The content package's 8 x 6 test kitchen. */

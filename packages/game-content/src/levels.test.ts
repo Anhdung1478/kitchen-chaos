@@ -649,8 +649,16 @@ describe("Floating Restaurant decks", () => {
       expect(p).toContain("cannot reach spawn 2 even with the gangplank extended");
   });
 
+  it("has a slower gangplank in the stage that introduces it", () => {
+    const first = getLevel("moving-plank");
+    expect(first.environment).toEqual([
+      { id: "gangplank", extendedSeconds: 16, retractedSeconds: 8, startsExtended: true },
+    ]);
+    expect(checkDecks(first)).toEqual([]);
+  });
+
   it("gives no other level an = tile or an environment mechanic", () => {
-    for (const other of ALL.filter((l) => l.id !== level.id)) {
+    for (const other of ALL.filter((l) => ![level.id, "moving-plank"].includes(l.id))) {
       expect(
         other.grid.some((row) => row.includes("=")),
         other.id,

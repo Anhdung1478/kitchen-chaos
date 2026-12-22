@@ -212,9 +212,9 @@ function cookServeWash(run: Run, recipeId: string): void {
 }
 
 describe("every dish on a menu, by inputs on the first real level whose menu has it (2 players, seed 1)", () => {
-  it("the recipes' first levels cover every real level", () => {
+  it("the recipes' first levels cover every real level but the last, which only repeats dishes", () => {
     const levels = new Set(ON_MENU.map((id) => firstLevelWith(id).id));
-    expect([...levels].sort()).toEqual(LEVELS.map((l) => l.id).sort());
+    expect([...levels, "floating-restaurant"].sort()).toEqual(LEVELS.map((l) => l.id).sort());
   });
 
   it.each(ON_MENU)("%s", (recipeId) => {
@@ -375,6 +375,13 @@ describe("the real levels unchanged, with 3 and 4 chefs present (the others idle
   // (and the trash or the dirty return) is used from: a pocket tile the cook has to wait for.
   const POSTS: Record<string, Partial<Record<Slot, TilePos>>> = {
     "floating-restaurant": { 2: { x: 7, y: 5 } },
+    // The tile of the bowls, plates or, at the moving gangplank, the sink.
+    "twin-decks": { 2: { x: 14, y: 7 } },
+    "moving-plank": { 2: { x: 3, y: 8 } },
+    "boiling-deck": { 1: { x: 13, y: 5 } },
+    "slow-simmer": { 1: { x: 10, y: 3 } },
+    "wide-water": { 2: { x: 3, y: 2 } },
+    "dinner-rush": { 2: { x: 9, y: 2 } },
     "first-grill": { 2: { x: 9, y: 2 } },
     "frying-corner": { 2: { x: 8, y: 2 } },
     "starter-kitchen": { 2: { x: 2, y: 7 } },
@@ -441,7 +448,7 @@ describe("two chefs working together on the Floating Restaurant (2 players, real
 
 describe("the gangplank", () => {
   it("ramen started while the plank is retracted: the chef waits for it to extend, then crosses", () => {
-    const level = withMenu(firstLevelWith("ramen"), ["ramen"]);
+    const level = withMenu(levelById("floating-restaurant"), ["ramen"]);
     const run = setup(level, 2, 1);
     const { d } = run;
     const plank = d.state.level.dynamicTiles[0]?.pos;

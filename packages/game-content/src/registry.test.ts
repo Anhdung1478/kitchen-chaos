@@ -83,6 +83,12 @@ const LEVEL_IDS = [
   "narrow-alley",
   "busy-stalls",
   "night-market",
+  "twin-decks",
+  "moving-plank",
+  "boiling-deck",
+  "slow-simmer",
+  "wide-water",
+  "dinner-rush",
   "floating-restaurant",
   "test-kitchen",
 ];
