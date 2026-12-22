@@ -8,6 +8,7 @@
 import { SNAPSHOT_EVERY_TICKS } from "@kc/shared";
 import type { GameEvent } from "../net/protocol";
 import { TICK_RATE } from "../net/protocol";
+import { INTERP_DELAY_TICKS } from "./clock";
 import type { EntityView, ItemView } from "./entityView";
 import { PoseBuffer, type Pose2D } from "./interpolation";
 
@@ -21,6 +22,11 @@ export interface FlyingPose extends Pose2D {
 const FALL_TICKS = 6;
 /** The way from the last known position to the landing place takes at most this long, in ticks. */
 const LANDING_MAX_TICKS = 12;
+/**
+ * An event held back longer than this, in ticks, is not worth a sound or an effect any more. Only a
+ * tab that draws no frames (a hidden one) holds them that long.
+ */
+const STALE_TICKS = TICK_RATE;
 /** How far in front of a chef's centre an item is held, in tiles. */
 const HAND_REACH = 0.5;
 
@@ -30,6 +36,12 @@ interface Landing {
   to: string;
   /** The render tick at which the item is there. */
   arrivesAt: number;
+}
+
+interface HeldEvent {
+  event: GameEvent;
+  /** The server tick at which it came. */
+  atTick: number;
 }
 
 interface Flight {
@@ -51,7 +63,7 @@ interface Flight {
   readonly pose: FlyingPose;
   /** The render tick `pose` belongs to. */
   drawnTick: number;
-  readonly held: { event: GameEvent; atTick: number }[];
+  readonly held: HeldEvent[];
 }
 
 type Chefs = readonly { slot: number; x: number; y: number; facing: number }[];
@@ -98,7 +110,7 @@ export class Flights {
 
   /**
    * The view after a snapshot. Returns the events that were held back for an item that is in the air
-   * again: they are over.
+   * again: they are over. Without the stale ones, as in draw.
    */
   onSnapshot(view: EntityView, tick: number, first: boolean): GameEvent[] {
     const over: GameEvent[] = [];
@@ -125,7 +137,7 @@ export class Flights {
         this.flights.set(item.id, f);
       } else if (!f.airborne) {
         // Thrown again before its landing was seen: from where it is drawn on to the new flight.
-        for (const h of f.held.splice(0)) over.push(h.event);
+        for (const h of f.held.splice(0)) if (tick - h.atTick <= STALE_TICKS) over.push(h.event);
         if (!f.waiting) {
           f.poses.clear();
           f.poses.push(Math.min(f.drawnTick, tick - 1), f.pose);
@@ -163,7 +175,7 @@ export class Flights {
 
   /**
    * Draws at `renderTick`: writes every item in flight into `out` (its poses are reused) and returns
-   * the events that are seen now. `chefs` are the chefs as drawn in this frame.
+   * the events that are seen now, without those that are long over. `chefs` are the chefs as drawn in this frame.
    */
   draw(
     renderTick: number,
@@ -173,6 +185,9 @@ export class Flights {
   ): GameEvent[] {
     out.clear();
     const seen: GameEvent[] = [];
+    const see = (h: HeldEvent): void => {
+      if (renderTick + INTERP_DELAY_TICKS - h.atTick <= STALE_TICKS) seen.push(h.event);
+    };
     for (const [id, f] of this.flights) {
       if (f.waiting && renderTick < f.firstTick) continue;
       f.waiting = false;
@@ -181,10 +196,10 @@ export class Flights {
         f.pose.fall = 0;
         // A catch that was thrown on at once: seen when the drawn time reaches it.
         while (f.airborne && f.held.length > 0 && f.held[0]!.atTick <= renderTick) {
-          seen.push(f.held.shift()!.event);
+          see(f.held.shift()!);
         }
       } else if (this.land(f, renderTick, view.items.get(id), view, chefs)) {
-        for (const h of f.held) seen.push(h.event);
+        f.held.forEach(see);
         this.flights.delete(id);
         continue;
       }

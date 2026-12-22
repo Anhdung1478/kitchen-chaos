@@ -1,4 +1,5 @@
 // Thrown items as they are drawn, on the real simulation (testing/throwScene.ts).
+import { getPlayer } from "@kc/game-core";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { GameEvent, InputMsg } from "../net/protocol";
 import { audioEngine } from "./audioBridge";
@@ -211,5 +212,58 @@ describe("a thrown item is drawn to the end of its flight", () => {
     expect(drawn.at(-1)!.at).toBeNull();
     const seen = drawn.flatMap((d) => d.seen).filter((e) => e !== "orderNew");
     expect(seen.slice(0, 3)).toEqual(["throw", "catch", "throw"]);
+  });
+});
+
+describe("a hidden tab, where no frame is drawn", () => {
+  /** Slot 0 takes a new item and throws it onto the counter; `ticks` ticks from the throw on. */
+  function throwHidden(s: ThrowScene, ticks: number): number {
+    const crate = s.state.level.stations.find((x) => x.type === "crate" && x.y === 1)!;
+    s.stand(0, { x: crate.x + 0.5, y: crate.y + 1.4, facing: 192 });
+    s.tickHidden({ 0: { interact: true } });
+    const held = getPlayer(s.state, 0)?.heldItemId ?? -1;
+    for (let i = 0; i < 5; i++) s.tickHidden();
+    s.stand(0, { x: 8.5, y: 2.5, facing: 0 });
+    s.tickHidden({ 0: { throw: true } });
+    for (let i = 1; i < ticks; i++) s.tickHidden();
+    return held;
+  }
+
+  it("on the return only the last second is heard and seen, and every item is where it belongs", () => {
+    const s = open();
+    s.tick();
+    const old = [throwHidden(s, 100), throwHidden(s, 100)];
+    const recent = throwHidden(s, 45);
+    const seen: GameEvent[] = [];
+    s.runtime.subscribe({ onEvents: (e) => seen.push(...e) });
+    vi.mocked(audioEngine.playEvent).mockClear();
+    const landed = s.events.filter(({ event: e }) => e.e === "place" && "itemId" in e);
+    expect(landed.length).toBeGreaterThanOrEqual(1);
+
+    for (let i = 0; i < 20; i++) s.tick();
+    const about = (id: number) => seen.filter((e) => "itemId" in e && e.itemId === id);
+    for (const id of old) expect(about(id)).toEqual([]);
+    const lastSecond = s.events.filter(
+      ({ event: e }) => (e.e === "place" || e.e === "catch") && e.itemId === recent,
+    );
+    expect(about(recent)).toEqual(lastSecond.map((x) => x.event));
+    expect(vi.mocked(audioEngine.playEvent)).toHaveBeenCalledTimes(seen.length);
+    for (const id of [...old, recent]) expect(s.runtime.inFlight(id)).toBe(false);
+  });
+
+  it("an old landing is not heard when the item is thrown again before the return", () => {
+    const s = open();
+    s.tick();
+    const id = throwHidden(s, 100);
+    expect(s.state.items.get(id)?.loc.kind).toBe("onStation");
+    const seen: GameEvent[] = [];
+    s.runtime.subscribe({ onEvents: (e) => seen.push(...e) });
+    s.stand(0, { x: 11.5, y: 2.5, facing: 0 });
+    s.tickHidden({ 0: { interact: true } });
+    expect(getPlayer(s.state, 0)?.heldItemId).toBe(id);
+    s.stand(0, { x: 8.5, y: 3.5, facing: 128 });
+    s.tickHidden({ 0: { throw: true } });
+    for (let i = 0; i < 6; i++) s.tickHidden();
+    expect(seen.map((e) => e.e)).toEqual(["pickup", "throw"]);
   });
 });

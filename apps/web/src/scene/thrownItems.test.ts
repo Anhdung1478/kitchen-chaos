@@ -1,7 +1,7 @@
 // A thrown item in the real kitchen scene, from one chef's hands to where it ends up, on the real
 // simulation: it is never in two places, never left behind and never out of sight.
 import { buildLevel, createRendererKit, type LevelView, type RendererKit } from "@kc/game-renderer";
-import { Scene, Vector3 } from "three";
+import { Scene, Vector3, type Object3D } from "three";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ThrowScene } from "../game/testing/throwScene";
 import { FLOOR_ITEM_Y } from "./coords";
@@ -109,5 +109,72 @@ describe("a thrown item in the scene", () => {
     for (let i = 0; i < 80; i++) frame = g.tick();
     k.frame(frame, 1 / 60);
     expect(k.items.objectFor(id)).toBeNull();
+  });
+
+  /** Every item of the view stands in the scene, visible (contents of a dish may be hidden). */
+  function expectAllDrawn(g: ThrowScene, k: Kitchen): void {
+    for (const item of g.runtime.view.items.values()) {
+      const holder = k.items.objectFor(item.id);
+      let top: Object3D | null = holder;
+      while (top !== null && top.parent !== null) top = top.parent;
+      const what = `tick ${g.state.tick}: item ${item.id} (${item.loc.t})`;
+      expect(top instanceof Scene, `${what} is in the scene`).toBe(true);
+      if (item.loc.t !== "in") expect(holder?.visible, `${what} is visible`).toBe(true);
+    }
+  }
+
+  it("is still drawn when the chef takes another item before it has left the hands", () => {
+    const { game: g, kitchen: k } = open();
+    const id = g.takeFromCrate(0);
+    k.frame(g.tick(), 1 / 60);
+    const before = k.items.objectFor(id)!.getWorldPosition(new Vector3());
+    // Throws along the crates, then takes a new item from one at once.
+    g.body(0).facing = 0;
+    let last = before;
+    let taken = -1;
+    for (let i = 0; i < 40; i++) {
+      if (i === 1) g.body(0).facing = 192;
+      k.frame(
+        g.tick(i === 0 ? { 0: { throw: true } } : i === 1 ? { 0: { interact: true } } : {}),
+        1 / 60,
+      );
+      expectAllDrawn(g, k);
+      const at = k.items.objectFor(id)!.getWorldPosition(new Vector3());
+      expect(flat(at, last), `frame ${i}`).toBeLessThan(0.75);
+      last = at;
+      const held = g.runtime.view.heldBy(0)?.id ?? -1;
+      if (taken < 0 && held !== id && held >= 0) {
+        taken = held;
+        expect(g.runtime.inFlight(id)).toBe(true); // the case this test is about
+      }
+    }
+    expect(taken).toBeGreaterThan(0);
+    // The new item is in the hands, and the thrown one is out of them.
+    const rig = k.chefs.rig(0);
+    let inHands = false;
+    k.items.objectFor(taken)!.traverseAncestors((o) => (inHands ||= o === rig?.root));
+    expect(inHands).toBe(true);
+  });
+
+  it("is drawn from the first snapshot on when it was taken and thrown between two", () => {
+    const { game: g, kitchen: k } = open();
+    const crate = g.state.level.stations.find((x) => x.type === "crate" && x.y === 1)!;
+    g.stand(0, { x: crate.x + 0.5, y: crate.y + 1.4, facing: 192 });
+    k.frame(g.tick(), 1 / 60);
+    while (g.state.tick % 3 !== 0) k.frame(g.tick(), 1 / 60);
+    const known = new Set(g.runtime.view.items.keys());
+    k.frame(g.tick({ 0: { interact: true } }), 1 / 60);
+    g.body(0).facing = 64;
+    k.frame(g.tick({ 0: { throw: true } }), 1 / 60);
+    let isNew = -1;
+    for (let i = 0; i < 40; i++) {
+      k.frame(g.tick(), 1 / 60);
+      if (isNew < 0) {
+        isNew = [...g.runtime.view.items.keys()].find((x) => !known.has(x)) ?? -1;
+        if (isNew >= 0) expect(g.runtime.view.items.get(isNew)?.loc.t).toBe("fly");
+      }
+      expectAllDrawn(g, k);
+    }
+    expect(isNew).toBeGreaterThan(0);
   });
 });

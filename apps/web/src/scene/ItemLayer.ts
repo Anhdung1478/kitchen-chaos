@@ -24,6 +24,7 @@ import {
   Mesh,
   MeshStandardMaterial,
   type Object3D,
+  Vector3,
 } from "three";
 import type { ApplyResult, EntityView, ItemView } from "../game/entityView";
 import type { FlyingPose } from "../game/flights";
@@ -94,6 +95,7 @@ export class ItemLayer {
   private readonly carried = new Map<number, number>();
   private view: EntityView | null = null;
   private rigOf: (slot: number) => ChefRig | null = () => null;
+  private readonly scratch = new Vector3();
   private nextToken = 0;
   private failureLogged = false;
   private unknownLogged = false;
@@ -219,6 +221,18 @@ export class ItemLayer {
     resetTransform(entry.holder);
     entry.holder.visible = true;
     if (isLoose(entry.key)) entry.holder.scale.setScalar(STANDALONE_INGREDIENT_SCALE);
+  }
+
+  /**
+   * The chef takes the item `id` while a thrown one still waits in the hands for its flight: that one
+   * stays in the world where it is until the flight moves it.
+   */
+  private makeRoom(slot: number, id: number): void {
+    const before = this.entries.get(this.carried.get(slot) ?? id);
+    if (before === undefined || before.id === id || !before.away) return;
+    const at = this.root.worldToLocal(before.holder.getWorldPosition(this.scratch));
+    this.setLoose(before);
+    before.holder.position.copy(at);
   }
 
   private create(id: number): Entry {
@@ -383,14 +397,23 @@ export class ItemLayer {
     this.applyState(entry, item);
     // Not thrown yet as far as the picture goes, or still on its way: the frames move it.
     if (this.inFlight(id)) entry.away = true;
-    if (entry.away) return;
     const holder = entry.holder;
+    if (entry.away) {
+      // Taken and thrown between two snapshots: it was never in the hands here, so it waits for its
+      // flight where the flight begins.
+      if (holder.parent === null && item.loc.t === "fly") {
+        this.setLoose(entry);
+        holder.position.set(item.loc.x, FLY_Y, item.loc.y);
+      }
+      return;
+    }
     const p = placeItem(item, this.view, this.dishIds);
     if (p.parent === "item" && this.entries.has(p.containerId)) return; // arranged with it
     if (p.parent === "chef") {
       const rig = this.rigOf(p.slot);
       if (rig !== null) {
         if (entry.slot !== p.slot) this.letGo(entry);
+        this.makeRoom(p.slot, id);
         rig.attach(holder);
         entry.slot = p.slot;
         this.carried.set(p.slot, id);

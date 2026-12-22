@@ -88,6 +88,12 @@ export class ThrowScene {
 
   /** One server tick, its messages, and one drawn frame. */
   tick(presses: { [slot: number]: Partial<InputMsg> } = {}): RenderFrame {
+    this.tickHidden(presses);
+    return this.runtime.frame(this.now);
+  }
+
+  /** One server tick and its messages in a hidden tab: nothing is drawn. */
+  tickHidden(presses: { [slot: number]: Partial<InputMsg> } = {}): void {
     for (const slot of [0, 1] as const) {
       const press = presses[slot];
       if (press === undefined) continue;
@@ -102,7 +108,6 @@ export class ThrowScene {
       this.runtime.onSnapshot(buildSnapshot(this.state, this.mine, false));
       commitSnapshot(this.state);
     }
-    return this.runtime.frame(this.now);
   }
 
   dispose(): void {
@@ -110,7 +115,8 @@ export class ThrowScene {
     this.sampler.detach();
   }
 
-  private body(slot: ChefSlot) {
+  /** The server's chef, to be put where a test wants it. */
+  body(slot: ChefSlot) {
     const p = getPlayer(this.state, slot);
     if (p === null) throw new Error(`no chef in slot ${slot}`);
     return p.body;
