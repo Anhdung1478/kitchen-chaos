@@ -288,7 +288,7 @@ export const vi: Messages = {
     takeDirty: "Ôm chồng chén bẩn",
     loadSink: "Bỏ vào bồn rửa",
     putDown: "Đặt xuống",
-    sendBack: "Trả về chỗ cũ",
+    sendBack: "Cất về chỗ cũ",
     addToCookware: "Cho {item} vào",
     addToContainer: "Cho {item} vào",
     scoopIngredient: "Xúc {item} lên",
