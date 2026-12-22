@@ -137,47 +137,52 @@ The site must feel like a game's menu, not a dashboard: warm cream "paper" panel
 
 ### Colour tokens
 
-Contrast ratios were computed with the WCAG formula. Body text needs at least 4.5:1, large text (≥ 24 px, or ≥ 18.66 px bold; every button label is) at least 3:1.
+The values are the design refresh's (Direction A, `docs/design-review.md` §8). Contrast ratios were computed with the WCAG formula. Body text needs at least 4.5:1, large text (≥ 24 px, or ≥ 18.66 px bold; every button label is) at least 3:1.
 
 | Token | Hex | Use | Contrast |
 |---|---|---|---|
-| `--kc-cream-50` | `#FFF8EC` | App background ("rice paper") | — |
-| `--kc-cream-100` | `#FDEFD6` | Panel face | — |
-| `--kc-cream-200` | `#F7E1BC` | Sunken wells, inactive tabs, input fill | — |
-| `--kc-cream-300` | `#EBCB98` | Panel borders, panel drop edge, dividers | — |
-| `--kc-ink-800` | `#3B2A1E` | Primary text, outlines of buttons, cards and key caps | 12.95 on cream-50, 12.04 on cream-100, 10.71 on cream-200 |
-| `--kc-ink-600` | `#6E5038` | Secondary text, hints, captions | 6.45 on cream-100, 5.74 on cream-200 |
+| `--kc-cream-50` | `#FFF6E5` | App background ("rice paper") | — |
+| `--kc-cream-100` | `#F7E8CE` | Panel face | — |
+| `--kc-cream-200` | `#EDD6B3` | Sunken wells, inactive tabs, input fill | — |
+| `--kc-cream-300` | `#D9BA8C` | Panel borders, panel drop edge, dividers | — |
+| `--kc-ink-800` | `#2E1F16` | Primary text, outlines of buttons, cards and key caps | 14.78 on cream-50, 13.14 on cream-100, 11.23 on cream-200 |
+| `--kc-ink-600` | `#664A37` | Secondary text, hints, captions | 6.69 on cream-100, 5.72 on cream-200 |
 | `--kc-white` | `#FFFFFF` | Text on dark buttons | — |
-| `--kc-tomato-400` | `#F0644F` | Decoration, logo, glows (never behind text) | — |
-| `--kc-tomato-500` | `#D64535` | Primary button hover face | white 4.41 (large text) |
-| `--kc-tomato-600` | `#C8392C` | Primary button face | white 5.15 |
-| `--kc-tomato-800` | `#8E2419` | Primary button drop edge | — |
-| `--kc-basil-600` | `#2E7D3E` | Secondary button face, success | white 5.10 |
-| `--kc-basil-500` | `#34894A` | Secondary hover face | white 4.35 (large text) |
-| `--kc-basil-800` | `#1D5429` | Secondary drop edge; success text on cream | — |
-| `--kc-basil-200` | `#CDE8B5` | Success tint behind ink text | ink 10.29 |
-| `--kc-yolk-400` | `#FFC933` | Accent button face, warning, personal-best badge | ink 8.89 |
-| `--kc-yolk-700` | `#C78F00` | Accent drop edge | — |
-| `--kc-yolk-200` | `#FFE7A3` | Warning tint behind ink text | ink 11.21 |
-| `--kc-blueberry-600` | `#2F64C9` | Focus ring, links, info | 5.25 on cream-50; white 5.55 |
-| `--kc-chili-700` | `#B3261E` | Error text, danger button face | 6.19 on cream-50; white 6.54 |
+| `--kc-tomato-400` | `#EC6450` | Decoration, logo, glows (never behind text) | — |
+| `--kc-tomato-500` | `#DC4B39` | Primary button hover face | white 4.11 (large text) |
+| `--kc-tomato-600` | `#C93B2B` | Primary button face | white 5.07 |
+| `--kc-tomato-800` | `#8A2318` | Primary button drop edge | — |
+| `--kc-basil-600` | `#2C7A42` | Secondary button face, success | white 5.29 |
+| `--kc-basil-500` | `#358C4E` | Secondary hover face | white 4.19 (large text) |
+| `--kc-basil-800` | `#1B522A` | Secondary drop edge; success text on cream | — |
+| `--kc-basil-200` | `#CDE6BE` | Success tint behind ink text | ink 11.83 |
+| `--kc-yolk-400` | `#F4B92A` | Accent button face, warning, personal-best badge | ink 8.93 |
+| `--kc-yolk-700` | `#BD8300` | Accent drop edge | — |
+| `--kc-yolk-200` | `#FCE6A8` | Warning tint behind ink text | ink 12.86 |
+| `--kc-blueberry-600` | `#2D5FC4` | Focus ring, links, info | 5.52 on cream-50; white 5.92 |
+| `--kc-chili-700` | `#B3261E` | Error text, danger button face | 6.09 on cream-50; white 6.54 |
 | `--kc-chili-900` | `#7A1812` | Danger drop edge | — |
-| `--kc-chili-200` | `#FBD3CC` | Error tint behind ink text | ink 9.96 |
-| `--kc-slot-coral` | `#FF7A66` | Slot 0 colour (ring, name tag, slot stripe) | ink 5.36 |
-| `--kc-slot-sky` | `#4DB2F0` | Slot 1 | ink 5.82 |
-| `--kc-slot-lime` | `#9ED24A` | Slot 2 | ink 7.66 |
-| `--kc-slot-sun` | `#FFC933` | Slot 3 | ink 8.89 |
+| `--kc-chili-200` | `#FBD3CC` | Error tint behind ink text | ink 11.55 |
+| `--kc-slot-coral` | `#FF7A66` | Slot 0 colour (ring, name tag, slot stripe) | ink 6.22 |
+| `--kc-slot-sky` | `#4DB2F0` | Slot 1 | ink 6.76 |
+| `--kc-slot-lime` | `#9ED24A` | Slot 2 | ink 8.89 |
+| `--kc-slot-sun` | `#FFC933` | Slot 3 | ink 10.31 |
 | `--kc-timer-ok` | `#5DB85C` | Order bar while more than ⅔ of the time is left (tip 12) | — |
-| `--kc-timer-warn` | `#FFC933` | Order bar between ⅔ and ⅓ (tip 8) | — |
+| `--kc-timer-warn` | `#F4B92A` | Order bar between ⅔ and ⅓ (tip 8) | — |
 | `--kc-timer-danger` | `#E0402F` | Order bar at ⅓ or less (tip 4) | — |
-| `--kc-scrim` | `rgba(59, 42, 30, 0.55)` | Behind modals | — |
-| `--kc-scrim-hud` | `rgba(59, 42, 30, 0.30)` | Behind the in-match overlay, so the game stays visible | — |
+| `--kc-disabled-bg` | `#D9CBB6` | Disabled button face | — |
+| `--kc-disabled-ink` | `#5C4838` | Disabled button text | 5.40 on disabled-bg |
+| `--kc-disabled-edge` | `#BBA88E` | Disabled button drop edge | — |
+| `--kc-scrim` | `rgba(46, 31, 22, 0.55)` | Behind modals | — |
+| `--kc-scrim-hud` | `rgba(46, 31, 22, 0.34)` | Behind the in-match overlay, so the game stays visible | — |
+| `--kc-backdrop-tile` | `rgba(247, 232, 206, 0.52)` | The page checker's darker tile (cream-100) | — |
+| `--kc-backdrop-edge` | `rgba(138, 92, 54, 0.14)` | The warm vignette at the page's edges | — |
 
 Chef colours (fallback portraits, chef picker swatches), in `theme.ts` as `CHEF_COLORS` and in CSS as `--kc-chef-<id>`: tomato `#E2483B`, basil `#4FA34A`, blueberry `#4C6FD8`, mango `#F4B728`, taro `#9A6BC9`, peach `#F59A62`.
 
-Map colours (blockout scene and the lobby mini-map), in `theme.ts` as `MAP_COLORS` and in CSS as `--kc-map-<type>`: floor `#F3E6CC`, wall `#8B5E3C`, water `#4FA9D6`, gangplank `#B07B48`, counter `#C99A63`, crate `#A8743F`, board `#E8C690`, stove `#5B5F66`, grill `#3D3A3A`, sink `#7FB8D8`, plate-stack `#F4F1EA`, bowl-stack `#EFE6D6`, dirty-return `#9C8E7A`, serving-window `#E2483B`, trash `#6B7A5A`.
+Map colours (blockout scene and the lobby mini-map), in `theme.ts` as `MAP_COLORS` and in CSS as `--kc-map-<type>`: floor `#F3E6CC`, wall `#8B5E3C`, water `#4FA9D6`, gangplank `#B07B48`, counter `#C99A63`, crate `#A8743F`, board `#E8C690`, stove `#5B5F66`, grill `#3D3A3A`, sink `#7FB8D8`, plate-stack `#F4F1EA`, bowl-stack `#EFE6D6`, dirty-return `#9C8E7A`, serving-window `#E2483B`, trash `#6B7A5A`. The lobby mini-map overrides some of them per level (`LEVEL_MAP_THEMES` in `theme.ts`).
 
-Page background: `--kc-cream-50` with a CSS-only kitchen-tile pattern: a 48 px checker of `--kc-cream-50` and `--kc-cream-100` at 60% opacity (two `linear-gradient`s), no image files.
+Page background: `--kc-cream-50` with a CSS-only kitchen-tile pattern: a 48 px checker of `--kc-cream-50` and `--kc-backdrop-tile` (two `linear-gradient`s) under a radial vignette in `--kc-backdrop-edge`, no image files.
 
 ### Type
 
@@ -205,7 +210,7 @@ Rules: no display text with line height below 1.05 except the countdown (Vietnam
 
 - Spacing: `--kc-space-1` 4 px, `--kc-space-2` 8, `--kc-space-3` 12, `--kc-space-4` 16, `--kc-space-5` 24, `--kc-space-6` 32, `--kc-space-7` 48, `--kc-space-8` 64.
 - Radius: `--kc-radius-sm` 10 px (badges, key caps), `--kc-radius-md` 16 (buttons, inputs, cards), `--kc-radius-lg` 24 (panels), `--kc-radius-xl` 32 (modals, hero panels), `--kc-radius-pill` 999 px.
-- Borders: `--kc-outline: 3px solid var(--kc-ink-800)` (buttons, key caps, order cards, player slots); `--kc-panel-border: 4px solid var(--kc-cream-300)` (panels).
+- Borders: `--kc-outline: 3px solid var(--kc-ink-800)` (buttons, key caps, order cards, player slots); `--kc-panel-border: 3px solid var(--kc-cream-300)` (panels); `--kc-card-border: 2px solid var(--kc-cream-300)` (quiet cards, the HUD panel).
 - Widths: `--kc-w-narrow` 440 px (auth), `--kc-w-medium` 760 px (settings, how-to), `--kc-w-wide` 1180 px (lobby, profile).
 - HUD safe area (used by the camera fit): `--kc-hud-top` 152 px, `--kc-hud-bottom` 24 px, `--kc-hud-side` 24 px (the normal layout; the match HUD takes its live numbers from `ui/hudLayout.ts`, see Task 19, and the small layout is 94 / 12 / 12). **(As built, Milestone 4:** the original fixed 148 px band was replaced by one layout module, `apps/web/src/ui/hudLayout.ts`.)
 - Layers: `--kc-z-scene` 0, `--kc-z-world-labels` 5, `--kc-z-hud` 10, `--kc-z-overlay` 50, `--kc-z-modal` 60, `--kc-z-toast` 70.
@@ -213,9 +218,9 @@ Rules: no display text with line height below 1.05 except the countdown (Vietnam
 ### Shadows
 
 - `--kc-shadow-edge-sm: 0 3px 0 var(--kc-cream-300)` and `--kc-shadow-edge-md: 0 6px 0 var(--kc-ink-800)` — the solid "3D" drop edge (**as built, Milestone 6:** the colours are fixed in the token, because a root token cannot see a `--kc-edge` that a component sets; Button and IconButton still set `--kc-edge` locally for their own shadows; `cssVars.test.ts` fails on a dangling custom property).
-- `--kc-shadow-panel: 0 8px 0 var(--kc-cream-300), 0 16px 32px rgba(59, 42, 30, 0.18)`.
-- `--kc-shadow-float: 0 10px 24px rgba(59, 42, 30, 0.22)` — toasts, HUD clusters over the scene.
-- `--kc-shadow-inset: inset 0 3px 0 rgba(59, 42, 30, 0.08)` — sunken wells, inputs, slider tracks.
+- `--kc-shadow-panel: 0 7px 0 var(--kc-cream-300), 0 18px 34px rgba(46, 31, 22, 0.16)`; `--kc-shadow-card: 0 3px 0 var(--kc-cream-300), 0 6px 14px rgba(46, 31, 22, 0.08)`; `--kc-shadow-sheen: inset 0 2px 0 rgba(255, 255, 255, 0.55)` — the light top edge of a cream panel.
+- `--kc-shadow-float: 0 10px 24px rgba(46, 31, 22, 0.24)` — toasts, HUD clusters over the scene; `--kc-shadow-prompt: 0 2px 8px rgba(46, 31, 22, 0.14)` — the action prompt.
+- `--kc-shadow-inset: inset 0 2px 4px rgba(46, 31, 22, 0.09)` — sunken wells, inputs, slider tracks.
 - `--kc-ring-focus: 0 0 0 3px var(--kc-cream-50), 0 0 0 6px var(--kc-blueberry-600)` — every `:focus-visible`.
 
 ### Motion
@@ -879,7 +884,7 @@ export function contrastRatio(a: string, b: string): number;
 - `vite.config.ts` test block: `environment: "jsdom"`, `setupFiles: ["./src/test/setup.ts"]`, `css: { modules: { classNameStrategy: "non-scoped" } }`, `restoreMocks: true`. `setup.ts` imports `@testing-library/jest-dom/vitest`, runs `cleanup()` after each test, and stubs `window.matchMedia` (jsdom lacks it) to return `matches: false`.
 
 **Tests:**
-- `contrastRatio("#3B2A1E", "#FFF8EC")` is 12.95 ± 0.01; `contrastRatio("#FFFFFF", "#C8392C")` is 5.15 ± 0.01.
+- `contrastRatio` of ink-800 on cream-50 is 14.78 and of white on tomato-600 is 5.07 (as built, design refresh: the test reads the tokens).
 - Every text pair claimed in the colour table (ink-800 on cream-50/100/200, ink-600 on cream-100/200, white on tomato-600/basil-600/blueberry-600/chili-700, ink on each slot colour and on yolk-400, chili-700 and blueberry-600 on cream-50) is ≥ 4.5; white on tomato-500 and basil-500 is ≥ 3.
 - `theme.test.ts` reads `tokens.css` with `import css from "./tokens.css?raw"` and checks each `SLOT_COLORS`, `CHEF_COLORS` and `MAP_COLORS` value equals the matching `--kc-*` value; `slotColor(2)` is `#9ED24A`; `slotColor(4)` throws.
 

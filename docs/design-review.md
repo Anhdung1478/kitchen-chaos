@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-20  
 **Branch:** `design-refresh` (branched from `f1b717b`)  
-**Environment:** Windows, Chromium headless with real GPU (`NVIDIA GeForce RTX 2060 SUPER`, D3D11 ANGLE)  
+**Environment:** Windows, Chromium headless on a dedicated desktop GPU  
 **Screenshots:** Stored in git-ignored folders `packages/game-renderer/gallery/shots/` (all gallery presets) and `test-results/design-review/` (`ui/` for all screens in EN & VI at `1280×720`, `1920×1080`, `640×360`; `match/` for all 3 real levels with 4 chefs at Low, Medium, and High quality).
 
 ---
@@ -139,6 +139,16 @@ All three directions respect the game's original identity, WCAG AA contrast, zer
 2. `41faffc` — `Refresh UI with Direction A palette, fix sliders, menu logo, and lobby polish`
 3. `ba28588` — `Upgrade 3D level palettes and add per-tile counter bevel seams`
 4. `461365d` — `Add front-3/4 chef portrait framing and boost extinguisher and ingredient readability`
+5. `41e3428` — `Document Phase 2 Direction A redesign, verification, and open items`
+6. `7f4c918` — `Make action prompt semi-transparent and enlarge 3D items and recipe icons`
+7. `11d8282` — `Fix null-safe key check in ItemLayer ingredient scaling`
+8. `c680e8b` — `Improve ingredient silhouettes and OrderCard icon contrast`
+9. `f0b12c8` — `Show held cookware progress ring and recipe ingredient hover tooltips`
+10. `7f351f2` — `Animate trash bin lid on discard and wire extinguisher spray FX`
+11. `a4249d9` — `Aim extinguisher spray along chef facing and show cookware progress on any cell`
+12. `1716fee` — `Add grumble sound on expired orders and vibrate urgent order cards`
+
+The commits after `1716fee` are the review's fix round (see "Fix round after review" below).
 
 ### What Changed
 
@@ -146,19 +156,37 @@ All three directions respect the game's original identity, WCAG AA contrast, zer
   - Fixed collapsed `0px`-wide volume slider tracks in `Slider.module.css` (both `/settings` and the in-match Settings overlay now show full red progress bars).
   - Fixed the detached double-vision drop shadow on the Main Menu `Kitchen Chaos` logo (`--kc-shadow-logo-sm: 0 3px 0`).
   - Added leading icons (`trophy`, `clock`, `knife`, `gear`) and balanced single-line sizing to the Main Menu 2×2 button grid so `Match history` no longer wraps awkwardly.
-  - Replaced the sun-like settings icon in `icons.tsx` with a classic toothed cogwheel.
+  - Replaced the sun-like settings icon in `icons.tsx` with a toothed cogwheel (redrawn in the fix round from computed geometry, so it is this project's own drawing).
   - Updated `tokens.css` and `theme.ts` to the Direction A palette (warm parchment `#FFF6E5`, toasted linen `#F7E8CE`, soft biscuit `#EDD6B3`, deep espresso `#2E1F16`, terracotta tomato `#C93B2B`, fresh basil `#2C7A42`, golden yolk `#F4B92A`, accessible disabled button tokens `--kc-disabled-*`, soft `--kc-card-border` / `--kc-shadow-card`), plus a subtle warm radial vignette in `global.css` and stamped bistro-badge panel ribbons.
   - Fixed Lobby Ready button polarity (`ghost` when already ready for `Wait, not yet`, `secondary` green for `I'm ready!`), increased ribbon clearance above the columns, softened non-selected card and slot borders (keeping bold espresso outline on your own slot), and themed `LevelMiniMap` per level (`LEVEL_MAP_THEMES`) so Starter Kitchen, Night Market, and Floating Restaurant preview their real palettes.
   - Made toasts slimmer (`340px` max width, tighter padding) so in-match warnings (`30 seconds left!`) sit above the serving window without obstructing it, and balanced the HUD score row.
 - **3D levels & per-tile counter craft (`packages/game-renderer/src/style/palette.ts`, `stations/counter-body.ts`, `stations/counter.ts`):**
-  - Added a subtle per-tile inset worktop pad (`topInsetPart`, 10 triangles per counter, 0 extra draw calls) so merged counter islands and runs show crisp artisanal tile seams on every level.
+  - Added a subtle per-tile inset worktop pad (`topInsetPart`, 10 triangles per counter, no extra draw calls: it is merged with the counter) so merged counter islands and runs show crisp artisanal tile seams on every level.
   - **Starter Kitchen:** replaced the flat olive-green exterior with a sunlit sandstone courtyard (`0xc9a882` / `0xb08f6b`), warmed walls to cream-plaster + baked terracotta (`0x9e5942`), and upgraded counter tops to sage-limestone (`0x9fa89e`) so warm/brown ingredients pop cleanly.
   - **Night Market:** replaced the jarring mustard-yellow wall cap with deep mahogany-espresso (`0x2a1814`) and brightened the indigo cobble floor (`0x353e61` / `0x3c476e`) so stoves, grills, and shadows read clearly while keeping all luminance tier ratios ≥ 1.5.
   - **Floating Restaurant:** warmed cabinet bodies (`0xd8cdb8` / `0xb5a68e`) to harmonize with the golden timber deck and sea-glass tops.
 - **3D readability & chef portraits (`packages/game-renderer/src/scene/icon-stage.ts`, `cookware/extinguisher.ts`, `style/palette.ts`):**
   - Updated `createIconStage` to frame `chef` models from a charming front-3/4 portrait angle so chef faces, eyes, smiles, glasses, aprons, and hats read clearly in Lobby, Main Menu, Profile, and History avatars (non-chef models keep the overhead game camera).
-  - Made `item:extinguisher` chunkier with a gold pressure-gauge collar and wider white band for instant top-down recognition.
+  - Made `item:extinguisher` chunkier with a gold collar and a wider white band for instant top-down recognition (the collar and the valve were hidden inside the body until the fix round).
   - Refined `pork:cooked`, `shrimp:raw/cooked`, and `potato:raw/cooked` colors for stronger counter contrast while passing all protein/palette contrast tests.
+
+**What the later seven commits changed (`7f4c918` to `1716fee`):**
+
+- **Items and ingredients:** ingredients lying on a station or on the floor are drawn at 1.35 times their size (`apps/web/src/scene/ItemLayer.ts`). Bread, rice noodles, wheat noodles, herbs, lettuce, beef and pork have bolder shapes.
+- **Order cards:** larger ingredient cells (32 px, 26 px with five components) on a tinted backing, a 60 px round dish backing, and a hover tooltip with the ingredient and its preparation step. An urgent card gets a red border and shakes (no shake under reduced motion).
+- **World labels:** the action prompt became smaller and translucent. Cookware that is held, on a counter or on the floor shows a progress ring for its contents.
+- **Trash bin:** the lid swings open and shut when something is thrown away, with a puff. It is a live node of its own (`lid`), so each trash station costs one draw call more than before.
+- **Extinguisher:** spraying shows the spray effect from the chef's hands along the direction it faces.
+- **Sound:** an expired order plays a customer's grumble instead of the two-pulse buzzer (`docs/plans/track-audio.md`, `expired`).
+
+**Fix round after review:**
+
+- The action prompt has no element opacity or blur any more: its face is 85% cream, so ink on it is 10.5:1 even over black.
+- Order-card tooltips are as wide as their card and never cut by the edge of the queue; badges are no longer covered by the next cell. The preparation step is also in the icon's accessible name, and the tooltip is hidden from screen readers.
+- Rings off the heat show the burn timer a vessel keeps, and cooking progress is the mean of everything in the vessel, on and off the heat.
+- The trash lid is outlined with the rest of the bin (one more outline draw call while it is the target), the outline follows the open lid, and the lid stays shut under reduced motion.
+- Chef portraits are centred and about 15% larger in their circles.
+- A compact toast is 32 px high in the layout numbers as in the CSS; translucent page, panel and prompt colours are tokens.
 
 ### Before / After Screenshot References
 
@@ -170,6 +198,10 @@ All three directions respect the game's original identity, WCAG AA contrast, zer
 
 ### Verification Results
 
+Final gate on the branch's last commit: **to be filled in by the orchestrator.**
+
+The numbers below are those of commit `41e3428`, before the later seven commits and the fix round:
+
 - `pnpm typecheck`: **PASS** (0 errors across all packages + gallery tsconfig)
 - `pnpm exec eslint .`: **PASS** (0 errors)
 - `pnpm exec prettier --check .`: **PASS**
@@ -178,10 +210,16 @@ All three directions respect the game's original identity, WCAG AA contrast, zer
 
 ### New or Changed Vietnamese Strings
 
-- **None.** No UI copy or i18n keys were added or modified.
+Three keys were added in both languages, for the preparation step of an ingredient on an order card. Nothing else in the UI copy changed.
+
+| Key | Vietnamese | English |
+|---|---|---|
+| `recipeStep.raw` | "Để nguyên" (the owner's wording; "Dùng sống" before the fix round) | "Use raw" |
+| `recipeStep.chop` | "Thái ({board})" | "Chop ({board})" |
+| `recipeStep.chopAndCook` | "Thái → {cook}" | "Chop → {cook}" |
 
 ### Open Items
 
-- **60 fps single-tab benchmark:** In the 4-context automated capture script, headless Chromium throttled all four concurrent WebGL tabs to 30 Hz (`33.3 ms` vsync); the renderer changes added only ~10 triangles per counter (~400 triangles total across Floating Restaurant) and 0 draw calls or shaders, so real-browser single-tab performance stays at the existing 60 fps Medium baseline, but a manual single-window FPS check can be run when convenient.
+- **60 fps single-tab benchmark:** In the 4-context automated capture script, headless Chromium throttled all four concurrent WebGL tabs to 30 Hz (`33.3 ms` vsync); so no single-tab figure was measured. The renderer changes add about 10 triangles per counter (~400 in total on the Floating Restaurant), slightly heavier ingredient models, one draw call per trash station (its live lid) and no new shaders, so no visible cost is expected; a manual single-window FPS check is still to be done.
 - **Controls tab `Reset to defaults` button at `1280×720`:** Tightening table row padding brought the full `Settings / Esc` row into view; the `Reset to defaults` button immediately below still peeks at the bottom edge of the scrollable tabpanel.
 - **Small-window (`640×360`) vertical scrolling:** Auth and Main Menu still scroll vertically at `640×360` as documented in `docs/known-limitations.md`.
