@@ -377,6 +377,6 @@ The visual style is game-like: chunky rounded panels, food colours, bouncy butto
 ## 14. Out of scope (this release)
 **Platform: PC (desktop and laptop) browsers only.** The owner decided (2026-12-17) that everyone will play on a PC, so no phone, tablet or touch support is planned or tested (no touch controls, no layouts for narrow portrait screens). Small desktop windows, down to 640×360, remain supported as a PC case. Macs and the Safari browser are not supported and not tested for now (nobody in the owner's group plays on a Mac); the game is built and tested in Chromium only (the real-browser passes and the end-to-end suite run in Chromium), and Firefox and Edge were not tested. Support is deferred: it is to be added later, if it is needed (when someone in the group plays on a Mac).
 
-Public matchmaking, voice chat, friends, global leaderboards, ranked play, monetisation, AI chefs, story campaign, map editor, inventories.
+Public matchmaking, voice chat, friends, global leaderboards, ranked play, monetisation, AI chefs, story campaign, map editor, inventories. Chapters with stages that open one after another are approved for [Milestone 11](plans/milestone-11.md) and not built yet.
 
 Also not in this release: email verification. An account's email is stored and must be unique but is not checked; the only mail the game sends is the password-reset code, and only on a server with a mail account set up.

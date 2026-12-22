@@ -1,6 +1,6 @@
 # Kitchen Chaos Implementation Plan
 
-**Goal:** Build a complete, playable, online 3D co-op cooking game for 1–4 authenticated players, with 6 recipes, 3 levels, persistent progress and a deployable server. **Platform:** PC (desktop and laptop) browsers only, by the owner's decision of 2026-12-17: no phone, tablet or touch support is planned or tested; small desktop windows, down to 640×360, remain supported as a PC case. Macs and the Safari browser are not supported and not tested for now (nobody in the owner's group plays on a Mac); the game is built and tested in Chromium only (the real-browser passes and the end-to-end suite run in Chromium), and Firefox and Edge were not tested. Support is deferred: it is to be added later, if it is needed (when someone in the group plays on a Mac).
+**Goal:** Build a complete, playable, online 3D co-op cooking game for 1–4 authenticated players, with 37 dishes, 3 levels, persistent progress and a deployable server. **Platform:** PC (desktop and laptop) browsers only, by the owner's decision of 2026-12-17: no phone, tablet or touch support is planned or tested; small desktop windows, down to 640×360, remain supported as a PC case. Macs and the Safari browser are not supported and not tested for now (nobody in the owner's group plays on a Mac); the game is built and tested in Chromium only (the real-browser passes and the end-to-end suite run in Chromium), and Firefox and Edge were not tested. Support is deferred: it is to be added later, if it is needed (when someone in the group plays on a Mac).
 
 **Architecture:** A pnpm monorepo. A pure, deterministic simulation (`game-core`) runs on an authoritative Node server at 60 Hz. Browsers send one input per tick and receive snapshots at 20 Hz over Socket.IO, predict their own movement with the same code at the same fixed step, and render with React Three Fiber using procedural Three.js models. Accounts and finished match results are stored in PostgreSQL through Prisma.
 
@@ -36,7 +36,7 @@ Each track task names the master-plan tasks below that it serves (its `**Milesto
 - All content is original. Recipes, levels and ingredients are data in `game-content`; adding one must not need engine changes.
 - All visible text goes through i18n (`en` default, `vi`). Dish names follow the language: each of the 37 dishes has an English and a Vietnamese name (game-design §6, `plans/id-registry.md`).
 - The 3D game is rendered with Three.js. No 2D canvas or CSS stand-in for gameplay.
-- Out of scope: public matchmaking, voice chat, friends, global leaderboards, ranked play, monetisation, AI chefs, story campaign, map editor, inventories.
+- Out of scope: public matchmaking, voice chat, friends, global leaderboards, ranked play, monetisation, AI chefs, story campaign, map editor, inventories. (Chapters and stages are approved for [Milestone 11](plans/milestone-11.md) and not started; until then there is no campaign.)
 - Every task is test-first where it has logic (write the failing test, see it fail, implement, see it pass, commit).
 - Each task commits only its own paths (`git commit … -- <paths>`). Tasks never push; the orchestrator pushes at milestone gates after `pnpm check` is green.
 
@@ -284,6 +284,22 @@ All tasks in this milestone are integration tasks *(gate)*.
 Design, rules and tasks: [plans/milestone-9.md](plans/milestone-9.md). Rooms of 1–4 players, where a host who is alone starts at once, and password reset with a code sent by email. All tasks 9.1 to 9.5 are done. (Result: gate on 2026-12-22 at 03cd08f: eslint, typecheck and prettier clean; `pnpm test` 370 files / 6785 tests; `pnpm test:integration` 15 files / 342 tests; `pnpm e2e` 28 of 28; `pnpm e2e:prod` 3/3; real-browser pass passed. Not verified: real Gmail delivery, and a finished solo match in the browser on Night Market and Floating Restaurant.)
 
 **Done when:** one logged-in player can play and save a match on all three levels, and a player with a real address can reset a forgotten password with an emailed code. (How far each is verified: [plans/milestone-9.md](plans/milestone-9.md).)
+
+## Milestone 10 — More dishes
+
+Design, rules and tasks: [plans/milestone-10.md](plans/milestone-10.md). Tasks 10.1 to 10.4 are done; the documents are updated; the gate (10.5: full test run, real-browser pass with 1, 2 and 4 players, push) is open.
+
+- [x] **10.1 Dishes as data:** 37 dishes of 2 to 4 ingredients in six families (bánh mì, rice, phở, rolls, ramen, curry), with English and Vietnamese names. The content check refuses two dishes with the same contents in the same container.
+- [x] **10.2 Dish models:** one builder per family that shows exactly what is in the dish.
+- [x] **10.3 Order cards and menus on screen:** the order card and the lobby menu show each dish's ingredients; How to play groups the dishes by family.
+- [x] **10.4 Balance:** six dishes per kitchen, points and deadlines from the work of each dish, an eased Starter Kitchen, star scores from the model. A scripted chef serves every dish of every menu in time. No human has played the new menus.
+- [ ] **10.5** *(gate)* Documents and gate.
+
+**Done when:** all 37 dishes can be cooked and told apart on the order card at 640×360 and larger, every kitchen offers at least 4 dishes, the Starter Kitchen has none with 4 ingredients, and the full gate passes.
+
+## Milestone 11 — Chapters and stages (approved, not started)
+
+Three chapters with 3, 5 and 7 stages that open one after another. Design, rules and tasks: [plans/milestone-11.md](plans/milestone-11.md).
 
 ## Risks
 

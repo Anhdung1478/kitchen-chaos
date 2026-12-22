@@ -52,7 +52,9 @@ This is a game for friends, and everything below is known and accepted for the f
 - Burn timing is the same on every level, so new players will burn food.
 
 - Solo play: the difficulty and star scores for one player are estimates that no person has tuned.
-- A scripted player working alone did not reach three stars on Starter Kitchen (two matches, both two stars; with the menu and stars before Milestone 10).
+- The new menus, points, deadlines and star scores were balanced with a model and scripts, not with long human play. The Starter Kitchen may be too generous: a scripted chef working alone got three stars there in every match.
+- At 4 players the model expects a fast team to wait for orders in the Starter Kitchen and the Night Market.
+- No kitchen offers 21 of the 37 dishes yet. How to play lists them without a place.
 - While a guest is reloading, the lobby shows the difficulty figures for one chef, although the host cannot start until the guest is back or the slot hold ends.
 - Some texts still speak of a team when you play alone (for example "Team score" and "Great teamwork!" on Results, and the How to play tips about teammates).
 
@@ -61,8 +63,8 @@ This is a game for friends, and everything below is known and accepted for the f
 - There are short stutters: the level build takes 230–530 ms at match entry, the first switch to High quality during a match leaves one frame gap of about 130–180 ms, and a switch to Medium costs one task of about 120–135 ms. In a cold browser at High the last countdown digit can appear up to about 170 ms late.
 - A page that reloads during a match shows the order-card icons 0.8–1.8 s late.
 - Edge smoothing changes only from the next match (Settings says so). Everything else applies at once.
-- The Floating Restaurant at High reaches 278,293 of the 300,000-triangle budget.
-- At the smallest supported window (640×360) the layout is cramped: the order-card icons are small, the "(you)" mark on the player's own name tag can be cut, Login, the Main menu and the lobby scroll as pages, and a toast can cover the controls hint or the Results title for a few seconds.
+- The Floating Restaurant at High reaches 268,155 of the 300,000-triangle budget.
+- At the smallest supported window (640×360) the layout is cramped: the dish names on the order cards are very small (the pictures carry the meaning), the ingredient pictures are small, the "(you)" mark on the player's own name tag can be cut, Login, the Main menu and the lobby scroll as pages, and a toast can cover the controls hint or the Results title for a few seconds.
 - The console shows a `THREE.Clock` deprecation warning on match pages. It comes from a library and is harmless.
 
 ## Controls and accessibility
@@ -86,7 +88,7 @@ These need a human to look, listen or play; the automated checks cannot decide t
 
 - Sound: the "done" sounds are about 2.3 dB quieter than the others by the loudness rule, and the fanfare balance, the volume sliders and the audibility of music were never judged by ear.
 - Star thresholds and difficulty: a human team should play each level with 2, 3 and 4 players and retune the numbers (they are data only). The same goes for the lone cook's burn pressure on the Floating Restaurant, the Night Market aisles and the burn timing.
-- The dishes of Milestone 10 have been cooked by the test bot only; no human has played the new menus.
+- The dishes of Milestone 10 have been cooked by test scripts only; no human has played the new menus.
 - Some looks await the owner's eye: carried items facing up, the burn-warning badge over burnt food, the fire's smoke over a stove, and cooked rice and noodles on pale dishes.
 - Play over a real network, and the Low quality preset on a weak PC, were not tried.
 - Vietnamese wording: the strings in `apps/web/src/i18n/vi.ts` still await the owner's confirmation (prompts, How to play tips, lobby announcements, Settings, Results and History labels, dish, level and chef names).

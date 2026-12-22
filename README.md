@@ -1,8 +1,8 @@
 # Kitchen Chaos
 
-An original online 3D co-op cooking game for 1–4 players, played in PC browsers (the interface is in English and Vietnamese). Alone or with friends in one shared kitchen, you chop, cook, plate and serve orders against the clock on three levels. A host who is alone in a room can start at once, without the ready flag. A forgotten password can be reset with a code sent by email.
+An original online 3D co-op cooking game for 1–4 players, played in PC browsers (the interface is in English and Vietnamese). Alone or with friends in one shared kitchen, you chop, cook, plate and serve orders against the clock on three levels. There are 37 dishes of 2 to 4 ingredients in six families (bánh mì, rice, phở, rolls, ramen, curry); each kitchen offers six of them, and the Starter Kitchen only those of 2 or 3. A host who is alone in a room can start at once, without the ready flag. A forgotten password can be reset with a code sent by email.
 
-**Status (2026-12-22):** Milestones 1–9 complete. The production stack has been built, run and played through a Cloudflare quick tunnel; there is no public deployment.
+**Status (2026-12-22):** Milestones 1–9 complete. Milestone 10 (more dishes) is built; its final test run is not done yet. Milestone 11 (chapters and stages) is approved and not started. The production stack has been built, run and played through a Cloudflare quick tunnel; there is no public deployment.
 
 ## Requirements
 
