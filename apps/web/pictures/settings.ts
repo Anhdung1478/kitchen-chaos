@@ -35,9 +35,9 @@ export const BACKDROP = {
     },
     "night-market": {
       fit: { margin: 0.4, hudTop: 0.16, hudBottom: 0.04 },
-      own: 0.4,
+      own: 0.32,
       air: "#8a86a8",
-      lamps: 1.1,
+      lamps: 0.55,
     },
     "floating-restaurant": {
       fit: { margin: 0.4, hudTop: 0.1, hudBottom: 0.04 },

@@ -3,10 +3,10 @@
     "food": "b9ad01a438e8536e",
     "chefs": "b269f6cdc4fd30b6",
     "backdrop-starter-kitchen": "613127c77b487140",
-    "backdrop-night-market": "6f3f7eea643b600b",
-    "backdrop-floating-restaurant": "0f81325559879cb0"
+    "backdrop-night-market": "8905dc4a52dc574b",
+    "backdrop-floating-restaurant": "c4c489a507391970"
   },
-  "drawing": "04e1ac7e01b1112d",
+  "drawing": "76e8d48c6967452f",
   "pictures": {
     "dish:banh-mi-pork": ["aaa2308e23842b15", 16155.650158, -2666.821992],
     "dish:banh-mi-egg": ["778f318495cc64f4", 34682.662743, -2923.985616],
@@ -91,7 +91,7 @@
   },
   "backdrops": {
     "starter-kitchen": ["66746d19e118b088", -11484.800572, 14922.793689],
-    "night-market": ["e200c9be8724f04c", 47835.194241, -41854.312189],
-    "floating-restaurant": ["7a4b171652efabe5", 77682.763184, 71797.788317]
+    "night-market": ["e200c9be8724f04c", 47863.206756, -41814.163166],
+    "floating-restaurant": ["7a4b171652efabe5", 77682.833164, 71797.892279]
   }
 }
