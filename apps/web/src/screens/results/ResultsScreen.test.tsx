@@ -229,6 +229,21 @@ describe("ResultsScreen", () => {
     expect(screen.getByTestId("results-score-anim").textContent).toBe("200");
   });
 
+  it("shows everything at once on the first key or press, which still does its own work", async () => {
+    setRoom(ME);
+    useMatchHud.getState().set({ result: result(2) });
+    render(<ResultsScreen />);
+    const card = screen.getByTestId("results");
+    expect(card.className).toMatch(/beats/);
+    expect(screen.getByTestId("results-score-anim").textContent).toBe("0");
+    await userEvent
+      .setup({ advanceTimers: vi.advanceTimersByTime })
+      .click(screen.getByTestId("results-play-again"));
+    expect(card.className).not.toMatch(/beats/);
+    expect(screen.getByTestId("results-score-anim").textContent).toBe("200");
+    expect(mocks.restart).toHaveBeenCalledTimes(1);
+  });
+
   it("shows loading, then the missed fallback after 5 s with the footer", () => {
     setRoom(ME);
     render(<ResultsScreen />);
