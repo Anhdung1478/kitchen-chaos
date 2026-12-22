@@ -261,15 +261,21 @@ export class Chef {
     const scratch = `__e2eMove_${this.slot}`;
     await this.holding(KEY[dir], () =>
       this.page.waitForFunction(
-        ({ axis, target, start, scratch, accel, lead }) => {
+        ({ axis, target, start, scratch, accel, lead, stepS }) => {
           const match = (globalThis as PageGlobals).__kcDebug?.match() ?? null;
           if (match === null || match.phase !== "playing") return true;
           const me = match.me;
-          const g = globalThis as unknown as Record<string, { p: number; t: number } | undefined>;
+          const g = globalThis as unknown as Record<
+            string,
+            { p: number; t: number; seq: number } | undefined
+          >;
           const now = performance.now();
           const pos = me[axis];
           const prev = g[scratch];
-          g[scratch] = { p: pos, t: now };
+          // On a screen faster than 60 Hz most frames run no input step: the chef stands still in
+          // them and moves a whole step in the next, so the speed is measured from step to step.
+          if (prev !== undefined && me.seq === prev.seq) return false;
+          g[scratch] = { p: pos, t: now, seq: me.seq };
           const sign = target > start ? 1 : -1;
           const remaining = (target - pos) * sign;
           if (remaining <= 0.05) return true;
@@ -278,11 +284,19 @@ export class Chef {
           // current speed (a frame runs every input step due since the last, all with the key
           // state of that moment) plus a little delivery delay, then the deceleration.
           const frameS = (now - prev.t) / 1000;
-          const speed = Math.max(0, ((pos - prev.p) * sign) / frameS);
+          const speed = Math.max(0, ((pos - prev.p) * sign) / ((me.seq - prev.seq) * stepS));
           const stopsAfter = speed * (1.5 * frameS + lead) + (speed * speed) / (2 * accel);
           return remaining - stopsAfter <= 0.1;
         },
-        { axis, target, start: pos, scratch, accel: ACCELERATION, lead: RELEASE_LEAD_S },
+        {
+          axis,
+          target,
+          start: pos,
+          scratch,
+          accel: ACCELERATION,
+          lead: RELEASE_LEAD_S,
+          stepS: STEP_S,
+        },
         { polling: "raf", timeout: 5_000 },
       ),
     );
