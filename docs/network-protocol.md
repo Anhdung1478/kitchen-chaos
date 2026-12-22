@@ -13,7 +13,7 @@ All types below live in `packages/shared` together with exactly one zod schema f
 
 Every route takes and returns JSON. The session travels in the `kc_session` cookie (`HttpOnly`, `SameSite=Lax`, `Secure` in production). State-changing requests (`POST`, `PUT`, `PATCH`, `DELETE`) must be same-origin: the `Origin` header must be present and match the request's own host (or an optional `EXTRA_ORIGINS` list); otherwise the answer is `403 forbidden_origin`. Because the check compares against the host the request arrived on, it needs no configuration behind a tunnel or reverse proxy.
 
-At most 16 requests of one connection may wait for their answers at once (`LIMITS.httpUnansweredRequests`; the web app's files count too). Beyond that the server closes the connection. Browsers and proxies send the next request on a connection after the answer to the one before; how many follow one another is not limited.
+At most 16 requests of one connection may wait for their answers at once (`LIMITS.httpUnansweredRequests`; the web app's files count too). A request that was just answered still counts for a moment. Beyond that the server closes the connection. Browsers and proxies send the next request on a connection after the answer to the one before; how many follow one another is not limited.
 
 Errors use one shape: `{ "error": { "code": string, "message": string, "fields"?: { [field]: code } } }`. The codes:
 
