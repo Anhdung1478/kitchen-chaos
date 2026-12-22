@@ -13,7 +13,7 @@ This is a game for friends, and everything below is known and accepted for the f
 - The production container (`docker-compose.prod.yml`) was run end to end on one Windows PC with Docker Desktop, and reached through a Cloudflare quick tunnel on 2026-12-22. It was not tested on a Linux server, behind Caddy or nginx, or with players on other machines and networks; `docs/deployment.md` ("What was verified") lists what was and was not checked.
 - The Docker base images are pinned by tag (`node:24-bookworm-slim`, `postgres:17-alpine`), not by digest, so a rebuild can pick up a newer image with the same tag.
 - The production runtime image also contains the repository's development tools (pnpm's filtered install still installs the workspace root's development dependencies), so it is about 1 GB, roughly 300 MB more than it needs to be. It works.
-- All measurements were made on one PC with the server on the same machine. Play over a slow or unstable network was not measured, and there is no input buffer: the client smooths small position corrections.
+- All measurements were made on one PC with the server on the same machine. Play over a slow or unstable network was not measured, and there is no input buffer: a chef whose input is late waits for it, so the others see it pause and catch up. After a gap of more than about 200 ms the inputs beyond that are lost with their key presses, and the own chef is moved to its place on the server.
 - If the server meets an internal error during a match, the match ends without a result and the room goes back to the lobby. If a room cannot be recovered, everyone returns to the menu without an explanation.
 
 ## Accounts and security
@@ -60,6 +60,7 @@ This is a game for friends, and everything below is known and accepted for the f
 - A match that could not be saved opens no stage.
 - While a guest is reloading, the lobby shows the difficulty figures for one chef, although the host cannot start until the guest is back or the slot hold ends.
 - Some texts still speak of a team when you play alone (for example "Team score" and "Great teamwork!" on Results, and the How to play tips about teammates).
+- When a player hides the tab right after a dash, or the connection stalls during one, the others see the chef stop in the middle of the dash and finish it about a quarter of a second later. A walking chef slides 0.13 tile after the same pause.
 
 ## Graphics and performance
 

@@ -367,7 +367,8 @@ describe("takeTickInputs", () => {
 
   it("catch-up count for every queue length from 0 to the capacity", () => {
     // The rule in words: an empty queue gives nothing; one or two waiting (fewer than the
-    // threshold of 3): take the oldest one; three or more: take the oldest two (up to INPUT_MAX_PER_TICK = 2). If either constant changes, this table must be re-read.
+    // threshold of 3): take the oldest one; three or more: take the oldest two (up to
+    // INPUT_MAX_PER_TICK = 2). If either constant changes, this table must be re-read.
     expect(INPUT_CATCHUP_THRESHOLD).toBe(3);
     expect(INPUT_MAX_PER_TICK).toBe(2);
     expect(INPUT_QUEUE_MAX).toBe(12);
