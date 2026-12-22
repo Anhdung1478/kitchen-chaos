@@ -1,0 +1,202 @@
+// Thrown items as they are drawn, on the real simulation (testing/throwScene.ts).
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { GameEvent, InputMsg } from "../net/protocol";
+import { audioEngine } from "./audioBridge";
+import type { ItemView } from "./entityView";
+import { ThrowScene } from "./testing/throwScene";
+
+type Presses = { [slot: number]: Partial<InputMsg> };
+
+/** Tiles per tick of a throw (8 tiles/s). */
+const STEP = 8 / 60;
+
+interface Drawn {
+  tick: number;
+  /** Where the item is drawn in flight; null when it is drawn at its place in the view. */
+  at: { x: number; y: number; fall: number } | null;
+  view: ItemView | undefined;
+  /** The events that reached the scene in this tick. */
+  seen: GameEvent["e"][];
+}
+
+let scene: ThrowScene | null = null;
+
+beforeEach(() => {
+  vi.spyOn(audioEngine, "playEvent").mockImplementation(() => undefined);
+  vi.spyOn(audioEngine, "startMusic").mockImplementation(() => undefined);
+});
+afterEach(() => {
+  scene?.dispose();
+  scene = null;
+});
+
+function open(opts?: ConstructorParameters<typeof ThrowScene>[0]): ThrowScene {
+  scene = new ThrowScene(opts);
+  return scene;
+}
+
+/** `ticks` ticks from the throw by slot 0 on; `then` may press keys at each. */
+function throwIt(
+  s: ThrowScene,
+  id: number,
+  ticks = 70,
+  then: (tick: number) => Presses = () => ({}),
+): Drawn[] {
+  let seen: GameEvent["e"][] = [];
+  const off = s.runtime.subscribe({ onEvents: (e) => seen.push(...e.map((x) => x.e)) });
+  const out: Drawn[] = [];
+  for (let i = 0; i < ticks; i++) {
+    seen = [];
+    const frame = s.tick(i === 0 ? { 0: { throw: true } } : then(i));
+    const p = frame.flying.get(id);
+    out.push({
+      tick: s.state.tick,
+      at: p === undefined ? null : { x: p.x, y: p.y, fall: p.fall },
+      view: s.runtime.view.items.get(id),
+      seen,
+    });
+  }
+  off();
+  return out;
+}
+
+function flight(drawn: Drawn[]): { first: number; last: number; path: { x: number; y: number }[] } {
+  const first = drawn.findIndex((d) => d.at !== null);
+  const last = drawn.findLastIndex((d) => d.at !== null);
+  const path = drawn.slice(first, last + 1).map((d) => {
+    if (d.at === null) throw new Error(`not drawn in flight in tick ${d.tick}`);
+    return d.at;
+  });
+  return { first, last, path };
+}
+
+/** The lengths of the drawn steps between two frames. */
+function steps(path: { x: number; y: number }[]): number[] {
+  return path.slice(1).map((p, i) => Math.hypot(p.x - path[i]!.x, p.y - path[i]!.y));
+}
+
+const tickOf = (drawn: Drawn[], e: GameEvent["e"]) => drawn.findIndex((d) => d.seen.includes(e));
+
+describe("a thrown item is drawn to the end of its flight", () => {
+  it("onto a counter: no hang at the start, no jump at the end, and the landing is heard when seen", () => {
+    const s = open();
+    const id = s.takeFromCrate(0);
+    s.stand(0, { x: 8.5, y: 2.5, facing: 0 });
+    const drawn = throwIt(s, id);
+    const { first, last, path } = flight(drawn);
+    expect(s.runtime.view.items.get(id)?.loc.t).toBe("station");
+
+    // It leaves the hands about 0.1 s after the throw, moving from its first frame on.
+    expect(first).toBeLessThanOrEqual(9);
+    const moved = steps(path);
+    expect(Math.min(...moved)).toBeGreaterThan(STEP * 0.8);
+    expect(Math.max(...moved)).toBeLessThan(STEP * 1.2);
+    // Its last frame in the air is at most a step from the middle of the counter tile.
+    expect(Math.hypot(path.at(-1)!.x - 12.5, path.at(-1)!.y - 2.5)).toBeLessThan(STEP * 1.2);
+
+    // The view knows of the landing earlier; the event comes in the frame that shows it.
+    expect(drawn.findIndex((d) => d.view?.loc.t === "station")).toBeLessThan(last);
+    expect(tickOf(drawn, "throw")).toBe(0);
+    expect(tickOf(drawn, "place")).toBe(last + 1);
+    expect(audioEngine.playEvent).toHaveBeenLastCalledWith(
+      { e: "place", slot: 0, itemId: id },
+      { localSlot: 0 },
+    );
+  });
+
+  it("into another chef's hands", () => {
+    const s = open();
+    const id = s.takeFromCrate(0);
+    s.stand(0, { x: 4.5, y: 2.5, facing: 0 });
+    s.stand(1, { x: 8.5, y: 2.5, facing: 128 });
+    const drawn: Drawn[] = [];
+    const carrying: string[] = [];
+    drawn.push(
+      ...throwIt(s, id, 70, () => {
+        carrying.push(`${s.runtime.carrying(0)}/${s.runtime.carrying(1)}`);
+        return {};
+      }),
+    );
+    const { first, last, path } = flight(drawn);
+    expect(s.runtime.view.heldBy(1)?.id).toBe(id);
+    expect(Math.max(...steps(path))).toBeLessThan(STEP * 1.2);
+    expect(Math.min(...steps(path))).toBeGreaterThan(STEP * 0.8);
+    expect(Math.hypot(path.at(-1)!.x - 8, path.at(-1)!.y - 2.5)).toBeLessThan(STEP * 1.2);
+    expect(tickOf(drawn, "catch")).toBe(last + 1);
+    // carrying[i] is read before tick i + 1: the thrower until it leaves, the catcher once it is there.
+    expect(new Set(carrying.slice(0, first))).toEqual(new Set(["true/false"]));
+    expect(new Set(carrying.slice(first, last + 1))).toEqual(new Set(["false/false"]));
+    expect(new Set(carrying.slice(last + 1))).toEqual(new Set(["false/true"]));
+  });
+
+  it("onto the floor: it falls over its last way", () => {
+    const s = open();
+    const id = s.takeFromCrate(0);
+    s.stand(0, { x: 3.7, y: 2.5, facing: 0 });
+    s.stand(1, { x: 10.5, y: 6.5, facing: 0 });
+    const drawn = throwIt(s, id);
+    const { path } = flight(drawn);
+    const loc = s.runtime.view.items.get(id)?.loc;
+    if (loc?.t !== "floor") throw new Error(`landed ${loc?.t}`);
+    expect(Math.max(...steps(path))).toBeLessThan(STEP * 1.2);
+    expect(Math.hypot(path.at(-1)!.x - loc.x, path.at(-1)!.y - loc.y)).toBeLessThan(STEP * 1.2);
+    const falls = drawn.flatMap((d) => (d.at === null ? [] : [d.at.fall]));
+    expect(falls.at(-1)).toBeGreaterThan(0.7);
+    expect(falls).toEqual([...falls].sort((a, b) => a - b));
+    expect(falls.filter((f) => f > 0).length).toBeGreaterThanOrEqual(5);
+  });
+
+  it("into the water: it is drawn falling after the view has forgotten it", () => {
+    const s = open({ levelId: "floating-restaurant" });
+    const id = s.takeFromCrate(0);
+    s.stand(0, { x: 6.4, y: 2.36, facing: 46 });
+    const drawn = throwIt(s, id);
+    const { last, path } = flight(drawn);
+    const gone = drawn.findIndex((d) => d.view === undefined);
+    expect(gone).toBeGreaterThan(0);
+    expect(last - gone).toBeGreaterThanOrEqual(5);
+    expect(Math.max(...steps(path))).toBeLessThan(STEP * 1.2);
+    expect(Math.hypot(path.at(-1)!.x - 8.54, path.at(-1)!.y - 6.88)).toBeLessThan(0.5);
+    expect(drawn[last]!.at!.fall).toBeGreaterThan(0.7);
+  });
+
+  it("picked up again at once: it goes on to the chef who took it, and the sounds keep their order", () => {
+    const s = open();
+    const id = s.takeFromCrate(0);
+    s.stand(0, { x: 8.5, y: 2.5, facing: 0 });
+    // At the counter with the back to the flight, so there is no catch.
+    s.stand(1, { x: 11.5, y: 2.5, facing: 0 });
+    let pressed = false;
+    const drawn = throwIt(s, id, 70, (): Presses => {
+      if (pressed || s.state.items.get(id)?.loc.kind !== "onStation") return {};
+      pressed = true;
+      return { 1: { interact: true } };
+    });
+    const { last, path } = flight(drawn);
+    expect(s.runtime.view.heldBy(1)?.id).toBe(id);
+    expect(Math.max(...steps(path))).toBeLessThan(0.3);
+    const place = tickOf(drawn, "place");
+    expect(place).toBe(last + 1);
+    expect(drawn[place]!.seen).toEqual(["place", "pickup"]);
+  });
+
+  it("caught and thrown on at once: one continuous way, and nothing waits for ever", () => {
+    const s = open();
+    const id = s.takeFromCrate(0);
+    s.stand(0, { x: 4.5, y: 2.5, facing: 0 });
+    s.stand(1, { x: 8.5, y: 2.5, facing: 128 });
+    let thrown = false;
+    const drawn = throwIt(s, id, 90, (): Presses => {
+      const loc = s.state.items.get(id)?.loc;
+      if (thrown || loc?.kind !== "held") return {};
+      thrown = true;
+      s.stand(1, { x: 8.5, y: 2.5, facing: 64 });
+      return { 1: { throw: true } };
+    });
+    const { path } = flight(drawn);
+    expect(Math.max(...steps(path))).toBeLessThan(0.45);
+    expect(drawn.at(-1)!.at).toBeNull();
+    const seen = drawn.flatMap((d) => d.seen).filter((e) => e !== "orderNew");
+    expect(seen.slice(0, 3)).toEqual(["throw", "catch", "throw"]);
+  });
+});

@@ -566,15 +566,25 @@ describe("MatchRuntime: render frame", () => {
   it("draws a flying item along its flight", () => {
     const s = setup();
     s.play();
+    s.now.t += 50;
     s.snap(
       makeDelta(STARTS_AT + 3, {
         players: players(),
         items: [makeItemSnap(5, { t: "fly", x: 300, y: 300, dx: 800, dy: 0 })],
       }),
     );
-    const f = s.rt.frame(s.now.t);
-    expect(f.flying.get(5)).toMatchObject({ x: 3, y: 3, facing: 0 });
-    s.snap(makeDelta(STARTS_AT + 6, { players: players(), removedItems: [5] }));
+    expect(s.rt.inFlight(5)).toBe(true);
+    s.frames(5); // still before the drawn time, 6 ticks in the past
     expect(s.rt.frame(s.now.t).flying.size).toBe(0);
+    s.frames(2);
+    expect(s.rt.frame(s.now.t).flying.get(5)).toMatchObject({ x: 3, y: 3, facing: 0 });
+    // A runtime that begins while it is in the air (a rejoin) draws it at once.
+    const rejoined = setup({
+      keyframe: makeKeyframe(STARTS_AT + 3, {
+        players: players(),
+        items: [makeItemSnap(5, { t: "fly", x: 300, y: 300, dx: 800, dy: 0 })],
+      }),
+    });
+    expect(rejoined.rt.frame(rejoined.now.t).flying.size).toBe(1);
   });
 });

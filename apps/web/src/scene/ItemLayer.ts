@@ -26,13 +26,13 @@ import {
   type Object3D,
 } from "three";
 import type { ApplyResult, EntityView, ItemView } from "../game/entityView";
-import type { Pose2D } from "../game/interpolation";
+import type { FlyingPose } from "../game/flights";
 import type { RenderFrame } from "../game/runtime";
 import { isCookwareDef } from "../game/view/cookware";
 import { placeItem } from "../game/view/itemPlacement";
 import { modelKeyForItem, UNKNOWN_ITEM_KEY } from "../game/view/modelKeys";
 import { reportBlockouts } from "../game/graphicsInfo";
-import { FLY_Y } from "./coords";
+import { FLOOR_ITEM_Y, FLY_Y } from "./coords";
 
 interface Entry {
   readonly id: number;
@@ -44,6 +44,10 @@ interface Entry {
   loading: number;
   /** The slot whose rig carries the holder, else −1. */
   slot: number;
+  /** Thrown: it is not at its place in the view until its flight has been drawn. */
+  away: boolean;
+  /** On its own in the world, moved by the frames. */
+  loose: boolean;
   removed: boolean;
 }
 
@@ -81,6 +85,8 @@ export class ItemLayer {
   private readonly levelView: LevelView;
   private readonly menu: readonly RecipeDef[];
   private readonly stationIds: ReadonlySet<number>;
+  /** Such an item is not at its place in the view yet: it stays where it is drawn. */
+  private readonly inFlight: (itemId: number) => boolean;
   private readonly entries = new Map<number, Entry>();
   /** Items whose model shows their contents (a dish, filled bread): the contents are hidden. */
   private readonly dishIds = new Set<number>();
@@ -94,7 +100,14 @@ export class ItemLayer {
   private disposed = false;
   private readonly reportKey = `items:${++layerCount}`;
 
-  constructor(root: Object3D, kit: RendererKit, levelView: LevelView, menu: readonly RecipeDef[]) {
+  constructor(
+    root: Object3D,
+    kit: RendererKit,
+    levelView: LevelView,
+    menu: readonly RecipeDef[],
+    inFlight: (itemId: number) => boolean = () => false,
+  ) {
+    this.inFlight = inFlight;
     this.root = root;
     this.kit = kit;
     this.levelView = levelView;
@@ -112,7 +125,12 @@ export class ItemLayer {
     const orphans: number[] = [];
     for (const id of changes.itemsRemoved) {
       const entry = this.entries.get(id);
+      // A thrown item that fell into the water goes once its fall has been drawn (update).
       if (entry === undefined) continue;
+      if (this.inFlight(id)) {
+        entry.away = true;
+        continue;
+      }
       const parentId = this.containerOf(entry);
       if (parentId !== null) containers.add(parentId);
       for (const child of entry.holder.children) {
@@ -141,10 +159,13 @@ export class ItemLayer {
     for (const id of containers) this.arrange(id);
   }
 
-  /** Per frame: flying items only. */
+  /** Per frame: flying items only. One whose flight has ended takes its place in the view. */
   update(frame: RenderFrame): void {
     if (this.disposed) return;
     frame.flying.forEach(this.moveFlying);
+    for (const entry of this.entries.values()) {
+      if (entry.away && !frame.flying.has(entry.id) && !this.inFlight(entry.id)) this.land(entry);
+    }
   }
 
   objectFor(itemId: number): Object3D | null {
@@ -167,10 +188,38 @@ export class ItemLayer {
     reportBlockouts(this.reportKey, n);
   }
 
-  private readonly moveFlying = (pose: Pose2D, id: number): void => {
+  private readonly moveFlying = (pose: FlyingPose, id: number): void => {
     const entry = this.entries.get(id);
-    if (entry !== undefined) entry.holder.position.set(pose.x, FLY_Y, pose.y);
+    if (entry === undefined) return;
+    entry.away = true;
+    if (!entry.loose) this.setLoose(entry);
+    const y = FLY_Y + (FLOOR_ITEM_Y - FLY_Y) * pose.fall * pose.fall;
+    entry.holder.position.set(pose.x, y, pose.y);
   };
+
+  private land(entry: Entry): void {
+    entry.away = false;
+    entry.loose = false;
+    const item = this.view?.items.get(entry.id);
+    if (item === undefined) {
+      this.remove(entry);
+      return;
+    }
+    this.place(entry.id);
+    if (item.loc.t !== "in") return;
+    this.chooseModel(item.loc.item);
+    this.arrange(item.loc.item);
+  }
+
+  /** Takes the holder out of any hands or container and shows it on its own in the world. */
+  private setLoose(entry: Entry): void {
+    entry.loose = true;
+    this.letGo(entry);
+    if (entry.holder.parent !== this.root) this.root.add(entry.holder);
+    resetTransform(entry.holder);
+    entry.holder.visible = true;
+    if (isLoose(entry.key)) entry.holder.scale.setScalar(STANDALONE_INGREDIENT_SCALE);
+  }
 
   private create(id: number): Entry {
     const holder = new Group();
@@ -183,6 +232,8 @@ export class ItemLayer {
       model: null,
       loading: 0,
       slot: -1,
+      away: false,
+      loose: false,
       removed: false,
     };
     this.entries.set(id, entry);
@@ -330,6 +381,9 @@ export class ItemLayer {
     const item = this.view?.items.get(id);
     if (entry === undefined || item === undefined || this.view === null) return;
     this.applyState(entry, item);
+    // Not thrown yet as far as the picture goes, or still on its way: the frames move it.
+    if (this.inFlight(id)) entry.away = true;
+    if (entry.away) return;
     const holder = entry.holder;
     const p = placeItem(item, this.view, this.dishIds);
     if (p.parent === "item" && this.entries.has(p.containerId)) return; // arranged with it
@@ -368,7 +422,9 @@ export class ItemLayer {
     const container = this.entries.get(containerId);
     const view = this.view;
     if (container === undefined || view === null) return;
-    const contents = view.contentsOf(containerId);
+    const contents = view
+      .contentsOf(containerId)
+      .filter((c) => !this.inFlight(c.id) && this.entries.get(c.id)?.away !== true);
     const hidden = this.dishIds.has(containerId);
     const shown: Object3D[] = [];
     for (const item of contents) {

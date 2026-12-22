@@ -38,8 +38,9 @@ import {
   type PredictionWorld,
 } from "./coreAdapter";
 import { EntityView, type ApplyResult } from "./entityView";
+import { Flights, type FlyingPose } from "./flights";
 import { ZERO_INPUT, type InputSampler } from "./inputSampler";
-import { facingFromWire, PoseBufferSet, type Pose2D } from "./interpolation";
+import { facingFromWire, PoseBufferSet } from "./interpolation";
 import { Predictor } from "./prediction";
 import { FINAL_TEMPO_AT_SECONDS, SoundDeriver } from "./soundDeriver";
 
@@ -77,14 +78,15 @@ export interface RenderFrame {
   renderTick: number;
   /** Present chefs, in slot order. */
   chefs: ChefFrame[];
-  /** Flying items by id, positions in tiles, facing = direction of flight in radians. */
-  flying: Map<number, Pose2D>;
+  /** Items drawn in flight, by id (see flights.ts). */
+  flying: Map<number, FlyingPose>;
 }
 
 export type RuntimePhase = "countdown" | "playing" | "ended";
 
 export interface RuntimeListener {
   onApplied?(r: ApplyResult): void;
+  /** Match events, when they are to be seen: those about an item in flight wait until it is there. */
   onEvents?(e: readonly GameEvent[]): void;
 }
 
@@ -127,8 +129,7 @@ export class MatchRuntime {
   private phaseValue: RuntimePhase;
   private readonly opts: MatchRuntimeOptions;
   private readonly remoteChefs = new PoseBufferSet<number>();
-  private readonly flyingItems = new PoseBufferSet<number>();
-  private readonly flyingKeys = new Set<number>();
+  private readonly flights = new Flights();
   private readonly deriver = new SoundDeriver();
   private readonly activeLoops = new Set<string>();
   private readonly listeners = new Set<RuntimeListener>();
@@ -154,7 +155,6 @@ export class MatchRuntime {
   private readonly frameOut: RenderFrame;
   private readonly chefFrames = new Map<number, ChefFrame>();
   private readonly speedTracks = new Map<number, SpeedTrack>();
-  private readonly flyingPoses = new Map<number, Pose2D>();
 
   constructor(opts: MatchRuntimeOptions) {
     this.opts = opts;
@@ -171,7 +171,7 @@ export class MatchRuntime {
     const keyframe = start.keyframe;
     this.view.apply(keyframe);
     this.clock.onSnapshot(keyframe.tick, now);
-    this.pushInterpolation(keyframe.tick);
+    this.pushInterpolation(keyframe.tick, true);
 
     const own = this.ownSnap();
     this.predictor =
@@ -272,7 +272,7 @@ export class MatchRuntime {
       return;
     }
 
-    this.pushInterpolation(s.tick);
+    const over = this.pushInterpolation(s.tick, false);
 
     if (this.phaseValue === "countdown" && s.tick >= this.start.startsAtTick) {
       this.phaseValue = "playing";
@@ -292,6 +292,7 @@ export class MatchRuntime {
     this.writeHud(r);
     this.updateConnection(now);
     for (const l of [...this.listeners]) l.onApplied?.(r);
+    this.deliver(over);
   }
 
   onEvents(events: readonly GameEvent[]): void {
@@ -307,12 +308,22 @@ export class MatchRuntime {
         }
       }
     }
-    playEvents(events, this.mySlot);
     for (const event of events) {
       this.log.push({ index: this.nextLogIndex++, event });
       if (this.log.length > EVENT_LOG_SIZE) this.log.shift();
     }
-    for (const l of [...this.listeners]) l.onEvents?.(events);
+    const tick = this.clock.serverTick(this.opts.nowMs());
+    this.deliver(events.filter((e) => !this.flights.hold(e, tick)));
+  }
+
+  /** The item is drawn by its flight, not yet at its place in the view. */
+  inFlight(itemId: number): boolean {
+    return this.flights.has(itemId);
+  }
+
+  /** The chef of `slot` is drawn with something in the hands. */
+  carrying(slot: number): boolean {
+    return this.flights.carrying(slot, this.view);
   }
 
   onEnd(r: MatchResult): void {
@@ -375,6 +386,13 @@ export class MatchRuntime {
 
   // ---------------------------------------------------------------- internals
 
+  /** Sounds and listeners for events that are seen now. */
+  private deliver(events: readonly GameEvent[]): void {
+    if (events.length === 0 || this.disposed) return;
+    playEvents(events, this.mySlot);
+    for (const l of [...this.listeners]) l.onEvents?.(events);
+  }
+
   private ownSnap(): PlayerSnap | null {
     return this.mySlot < 0 ? null : this.view.ownSnap(this.mySlot);
   }
@@ -411,8 +429,11 @@ export class MatchRuntime {
     // "none" changes nothing visible; "stale" and "waiting" are ignored (nothing changed).
   }
 
-  /** Remote chefs and flying items at `tick`, from the view just applied. */
-  private pushInterpolation(tick: number): void {
+  /**
+   * Remote chefs and flying items at `tick`, from the view just applied (`first`: the runtime's
+   * own keyframe). Returns the events whose waiting is over (Flights.onSnapshot).
+   */
+  private pushInterpolation(tick: number, first: boolean): GameEvent[] {
     const players = this.view.players;
     for (const p of players.values()) {
       if (p.slot === this.mySlot) continue;
@@ -422,19 +443,7 @@ export class MatchRuntime {
       if (!players.has(slot)) this.remoteChefs.delete(slot);
     }
 
-    const flying = this.view.flyingItems();
-    const now = new Set<number>();
-    for (const item of flying) {
-      if (item.loc.t !== "fly") continue;
-      now.add(item.id);
-      const { x, y, dx, dy } = item.loc;
-      this.flyingItems.push(item.id, tick, { x, y, facing: Math.atan2(dy, dx) });
-    }
-    for (const id of this.flyingKeys) {
-      if (!now.has(id)) this.flyingItems.delete(id);
-    }
-    this.flyingKeys.clear();
-    for (const id of now) this.flyingKeys.add(id);
+    return this.flights.onSnapshot(this.view, tick, first);
   }
 
   private fillFrame(nowMs: number): void {
@@ -481,18 +490,7 @@ export class MatchRuntime {
       }
     }
 
-    out.flying.clear();
-    for (const id of this.flyingKeys) {
-      let pose = this.flyingPoses.get(id);
-      if (pose === undefined) {
-        pose = { x: 0, y: 0, facing: 0 };
-        this.flyingPoses.set(id, pose);
-      }
-      if (this.flyingItems.sample(id, renderTick, pose)) out.flying.set(id, pose);
-    }
-    for (const id of [...this.flyingPoses.keys()]) {
-      if (!this.flyingKeys.has(id)) this.flyingPoses.delete(id);
-    }
+    this.deliver(this.flights.draw(renderTick, this.view, out.chefs, out.flying));
   }
 
   private measureSpeed(chef: ChefFrame, nowMs: number): void {

@@ -294,10 +294,12 @@ describe("ItemLayer", () => {
   it("moves a flying item from frame.flying across two updates", () => {
     keyframe([makeItemSnap(1, { t: "fly", x: 300, y: 400, dx: 100, dy: 0 }, { def: "onion" })]);
     const holder = layer.objectFor(1);
-    const frame = { flying: new Map([[1, { x: 3.2, y: 4, facing: 0 }]]) } as Partial<RenderFrame>;
+    const frame = {
+      flying: new Map([[1, { x: 3.2, y: 4, facing: 0, fall: 0 }]]),
+    } as Partial<RenderFrame>;
     layer.update(frame as RenderFrame);
     expect(holder?.position.toArray()).toEqual([3.2, 0.9, 4]);
-    frame.flying?.set(1, { x: 3.6, y: 4.1, facing: 0 });
+    frame.flying?.set(1, { x: 3.6, y: 4.1, facing: 0, fall: 0 });
     layer.update(frame as RenderFrame);
     expect(holder?.position.x).toBeCloseTo(3.6);
     expect(holder?.position.z).toBeCloseTo(4.1);

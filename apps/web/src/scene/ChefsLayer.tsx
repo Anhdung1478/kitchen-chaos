@@ -35,6 +35,8 @@ export interface ChefsLayerOptions {
   players: readonly MatchStartPlayer[];
   level: LevelRuntime;
   levelView: LevelView;
+  /** The chef is drawn with something in the hands; without it, the view's held item decides. */
+  carrying?: (slot: number) => boolean;
   burst: (kind: FxBurstKind, at: Vec3Like, options?: FxOptions) => void;
   loop?: (kind: FxLoopKind, at: Vec3Like | Object3D, options?: FxOptions) => FxLoopHandle;
 }
@@ -184,7 +186,8 @@ export class ChefsLayer {
     else if ((flags & PLAYER_FLAG.washing) !== 0) activity = "wash";
     else if ((flags & PLAYER_FLAG.spraying) !== 0) activity = "spray";
     else if (chef.cookLeft > 0) activity = "cook";
-    const events = chef.object.drive(c, dt, activity, view.heldBy(c.slot) !== null);
+    const carrying = this.options.carrying?.(c.slot) ?? view.heldBy(c.slot) !== null;
+    const events = chef.object.drive(c, dt, activity, carrying);
     const dashing = (flags & PLAYER_FLAG.dashing) !== 0;
     if (dashing && !chef.dashing) this.options.burst("dashPuff", root.position);
     chef.dashing = dashing;

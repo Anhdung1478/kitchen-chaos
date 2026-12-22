@@ -68,6 +68,7 @@ export function mountKitchen(
     players: runtime.start.players,
     level: runtime.level,
     levelView,
+    carrying: (slot) => runtime.carrying(slot),
     burst: (kind, at, options) => fx.burst(kind, at, options),
     loop: (kind, at, options) => fx.loop(kind, at, options),
   });
@@ -79,7 +80,7 @@ export function mountKitchen(
   itemsRoot.name = "items";
   root.add(itemsRoot);
   const menu = runtime.level.def.menu.map((id: RecipeId) => getRecipe(id));
-  const items = new ItemLayer(itemsRoot, kit, levelView, menu);
+  const items = new ItemLayer(itemsRoot, kit, levelView, menu, (id) => runtime.inFlight(id));
   const stations = new StationLayer(levelView, fx, setLoop, kit);
   const rigOf = (slot: number) => chefs.rig(slot);
 
