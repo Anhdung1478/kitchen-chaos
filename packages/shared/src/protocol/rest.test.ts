@@ -13,6 +13,8 @@ import {
   PasswordResetConfirmRequestSchema,
   PasswordResetRequestResponseSchema,
   PasswordResetRequestSchema,
+  PasswordResetVerifyRequestSchema,
+  PasswordResetVerifyResponseSchema,
   ProfileResponseSchema,
   RegisterRequestSchema,
   SettingsResponseSchema,
@@ -110,9 +112,15 @@ describe("REST DTO round trips", () => {
     ["PasswordResetRequest", PasswordResetRequestSchema, { email: "a@b.co", language: "vi" }],
     ["PasswordResetRequestResponse", PasswordResetRequestResponseSchema, {}],
     [
+      "PasswordResetVerifyRequest",
+      PasswordResetVerifyRequestSchema,
+      { email: "a@b.co", code: "012345" },
+    ],
+    ["PasswordResetVerifyResponse", PasswordResetVerifyResponseSchema, { resetToken: "a-Token_1" }],
+    [
       "PasswordResetConfirmRequest",
       PasswordResetConfirmRequestSchema,
-      { email: "a@b.co", code: "012345", newPassword: "correct horse" },
+      { resetToken: "a-Token_1", newPassword: "correct horse" },
     ],
     ["UpdateProfileRequest", UpdateProfileRequestSchema, { displayName: "Ali", chefId: "mango" }],
     ["UpdateProfileResponse", UpdateProfileResponseSchema, { profile }],
@@ -287,19 +295,17 @@ describe("MatchHistoryQuerySchema", () => {
 });
 
 describe("password reset bodies", () => {
-  const confirm = { email: "alice@example.com", code: "012345", newPassword: "correct horse" };
+  const verify = { email: "alice@example.com", code: "012345" };
+  const confirm = { resetToken: "a-Token_1", newPassword: "correct horse" };
 
   it("normalises the address and the code", () => {
     expect(
       PasswordResetRequestSchema.parse({ email: " Alice@Example.com ", language: "en" }),
     ).toEqual({ email: "alice@example.com", language: "en" });
     expect(
-      PasswordResetConfirmRequestSchema.parse({
-        ...confirm,
-        email: "ALICE@example.com",
-        code: " 012345 ",
-      }),
-    ).toEqual(confirm);
+      PasswordResetVerifyRequestSchema.parse({ email: "ALICE@example.com", code: " 012345 " }),
+    ).toEqual(verify);
+    expect(PasswordResetConfirmRequestSchema.parse(confirm)).toEqual(confirm);
   });
 
   it.each([
@@ -321,6 +327,17 @@ describe("password reset bodies", () => {
     [{ code: "12a456" }, { code: "invalid_format" }],
     [{ code: "١٢٣٤٥٦" }, { code: "invalid_format" }],
     [{ code: 123456 }, { code: "invalid" }],
+    [{ email: "nope" }, { email: "invalid_format" }],
+    [{ newPassword: "correct horse" }, { _form: "invalid" }],
+  ])("refuses the verification with %j", (change, errors) => {
+    expect(errorsOf(PasswordResetVerifyRequestSchema, { ...verify, ...change })).toEqual(errors);
+  });
+
+  it.each([
+    [{ resetToken: "" }, { resetToken: "invalid" }],
+    [{ resetToken: "t".repeat(129) }, { resetToken: "invalid" }],
+    [{ resetToken: undefined }, { resetToken: "invalid" }],
+    [{ email: "alice@example.com", code: "012345" }, { _form: "invalid" }],
     [{ newPassword: "" }, { newPassword: "required" }],
     [{ newPassword: "short" }, { newPassword: "too_short" }],
     [{ newPassword: "p".repeat(129) }, { newPassword: "too_long" }],
@@ -339,7 +356,9 @@ describe("API_ERROR_CODES", () => {
       "invalid_credentials",
       "too_many_attempts",
       "invalid_reset_code",
+      "email_not_found",
       "mail_unavailable",
+      "mail_busy",
       "unauthorized",
       "forbidden_origin",
       "payload_too_large",

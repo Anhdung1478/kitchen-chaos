@@ -7,6 +7,7 @@ import {
   levelIdSchema,
   checkPassword,
   LOGIN_FIELD_MAX,
+  RESET_TOKEN_MAX,
   resetCodeSchema,
   usernameSchema,
   uuidSchema,
@@ -25,7 +26,9 @@ export const API_ERROR_CODES = [
   "invalid_credentials",
   "too_many_attempts",
   "invalid_reset_code",
+  "email_not_found",
   "mail_unavailable",
+  "mail_busy",
   "unauthorized",
   "forbidden_origin",
   "payload_too_large",
@@ -104,7 +107,7 @@ export const LoginRequestSchema: z.ZodType<LoginRequest> = z.strictObject({
 
 /**
  * POST /api/auth/password-reset/request. `language` is the page's language, used for the mail.
- * The answer is `202 {}` whether or not an account has the address.
+ * 202 when the mail with the code is on its way; 404 `email_not_found` without an account.
  */
 export interface PasswordResetRequest {
   email: string;
@@ -120,17 +123,34 @@ export type PasswordResetRequestResponse = Record<string, never>;
 export const PasswordResetRequestResponseSchema: z.ZodType<PasswordResetRequestResponse> =
   z.strictObject({});
 
+/** POST /api/auth/password-reset/verify: exchanges the mailed code for a reset token, once. */
+export interface PasswordResetVerifyRequest {
+  email: string;
+  code: string;
+}
+export const PasswordResetVerifyRequestSchema: z.ZodType<PasswordResetVerifyRequest> =
+  z.strictObject({ email: emailSchema, code: resetCodeSchema });
+
+/** An opaque secret: keep it in memory only, never in a URL or a log. */
+const resetTokenSchema = z.string().min(1).max(RESET_TOKEN_MAX);
+
+export interface PasswordResetVerifyResponse {
+  resetToken: string;
+}
+export const PasswordResetVerifyResponseSchema: z.ZodType<PasswordResetVerifyResponse> = z.object({
+  resetToken: resetTokenSchema,
+});
+
 /**
  * POST /api/auth/password-reset/confirm (204 on success). The username is not known here, so only
  * the server can find `same_as_username`: it answers 400 `validation` with `fields.newPassword`.
  */
 export interface PasswordResetConfirmRequest {
-  email: string;
-  code: string;
+  resetToken: string;
   newPassword: string;
 }
 export const PasswordResetConfirmRequestSchema: z.ZodType<PasswordResetConfirmRequest> = z
-  .strictObject({ email: emailSchema, code: resetCodeSchema, newPassword: z.string() })
+  .strictObject({ resetToken: resetTokenSchema, newPassword: z.string() })
   .superRefine((body, ctx) => {
     const code = checkPassword(body.newPassword, "");
     if (code !== null) ctx.addIssue({ code: "custom", message: code, path: ["newPassword"] });

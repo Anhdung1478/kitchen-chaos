@@ -31,6 +31,9 @@ export const LOGIN_FIELD_MAX = 254;
 /** Digits in the code a password-reset mail carries. */
 export const RESET_CODE_LENGTH = 6;
 
+/** The longest password-reset token accepted; the server's own are 43 characters. */
+export const RESET_TOKEN_MAX = 128;
+
 /** Well-known weak passwords of 8+ characters, lowercase. */
 export const COMMON_PASSWORDS: ReadonlySet<string> = new Set(
   (

@@ -122,6 +122,8 @@ export const en = {
     invalid_credentials: "Wrong username, email or password.",
     too_many_attempts: "Too many tries. Wait a while and try again.",
     invalid_reset_code: "That code is wrong or no longer valid. Check it or ask for a new one.",
+    email_not_found: "No account uses this email.",
+    mail_busy: "We can't send mail right now. Try again later.",
     mail_unavailable: "Password reset by email is not set up on this server.",
     network: "Can't reach the kitchen. Check your connection.",
     timeout: "The kitchen didn't answer. Try again.",
