@@ -12,6 +12,7 @@ import { ResultSaver } from "../persistence/resultSaver";
 import type { Services } from "../services";
 import type { TimerHandle } from "../time/clock";
 import { ConnectionRegistry } from "./connections";
+import { guardAgainstFloods } from "./floodGuard";
 import { roomChannel } from "./handle";
 import { registerMatchHandlers } from "./matchHandlers";
 import { RevokedSessions } from "./revokedSessions";
@@ -81,7 +82,8 @@ function errorClass(error: unknown): string {
 
 /**
  * The Socket.IO layer (network-protocol.md §2): handshake authentication, one live socket per user,
- * a session re-check every `LIMITS.socketSessionRecheckMs`, and per-socket limits. It registers the
+ * a session re-check every `LIMITS.socketSessionRecheckMs`, per-socket limits, and the end of a
+ * connection that floods the server (`guardAgainstFloods`). It registers the
  * `room:*` requests (`registerRoomHandlers`) and `match:input` (`registerMatchHandlers`), and builds
  * the `MatchCoordinator` that starts the rooms' matches and sends their events. Every incoming
  * event first passes the per-socket middleware installed here, which drops any name that is not a
@@ -94,6 +96,7 @@ export function createRealtime(
   hooks?: ConnectionHooks,
 ): Realtime {
   const { clock, logger } = deps;
+  const stopFloodGuard = guardAgainstFloods(io, { clock, logger });
   const connections = new ConnectionRegistry();
   const guard = new SocketGuard(clock);
   const revoked = new RevokedSessions(
@@ -395,6 +398,7 @@ export function createRealtime(
           logger.error("closing a socket failed", { errorClass: errorClass(error) });
         }
       }
+      stopFloodGuard();
       // After the sockets are gone: stops every room timer and silences the room listeners.
       services.rooms.closeAll();
     },

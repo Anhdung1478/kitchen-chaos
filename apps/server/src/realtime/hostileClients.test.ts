@@ -5,8 +5,51 @@ import { startServer, type RunningServer } from "../bootstrap";
 import { LIMITS } from "../config/limits";
 import { createUnitTestDeps } from "../testing/deps";
 import { ManualClock } from "../time/manualClock";
+import { MessageBudget } from "./floodGuard";
 
 // What one connection sends must not reach the server's health or another player.
+
+const { burst, perSecond, extraCostBytes } = LIMITS.socketFlood;
+/** A connection silent for longer is given up (ping interval + timeout), so no more can pile up. */
+const LONGEST_LAG_S = 10;
+/** The most a game client sends: one input per tick, and the lobby requests that are let through. */
+const REAL_PER_SECOND = 60 + LIMITS.socketLobbyRequests.limit;
+
+describe("MessageBudget", () => {
+  it("lets a real client play for an hour", () => {
+    const clock = new ManualClock();
+    const budget = new MessageBudget(clock);
+    for (let second = 0; second < 3600; second++) {
+      for (let i = 0; i < REAL_PER_SECOND; i++) expect(budget.spend(100)).toBe(true);
+      clock.advance(1000);
+    }
+  });
+
+  it("has room for four times what a real client can send after the longest lag", () => {
+    const backlog = LONGEST_LAG_S * REAL_PER_SECOND;
+    expect(burst).toBeGreaterThanOrEqual(4 * backlog);
+    const budget = new MessageBudget(new ManualClock());
+    for (let i = 0; i < 4 * backlog; i++) expect(budget.spend(100)).toBe(true);
+  });
+
+  it("ends after the burst and refills with time, never above the burst", () => {
+    const clock = new ManualClock();
+    const budget = new MessageBudget(clock);
+    clock.advance(3_600_000);
+    for (let i = 0; i < burst; i++) expect(budget.spend(0)).toBe(true);
+    clock.advance(1000);
+    for (let i = 0; i < perSecond; i++) expect(budget.spend(0)).toBe(true);
+    expect(budget.spend(0)).toBe(false);
+  });
+
+  it("counts a large message as several", () => {
+    const budget = new MessageBudget(new ManualClock());
+    const cost = 1 + LIMITS.socketMaxPayloadBytes / extraCostBytes;
+    const fit = Math.floor(burst / cost);
+    for (let i = 0; i < fit; i++) expect(budget.spend(LIMITS.socketMaxPayloadBytes)).toBe(true);
+    expect(budget.spend(LIMITS.socketMaxPayloadBytes)).toBe(false);
+  });
+});
 
 let server: RunningServer;
 let clock: ManualClock;
@@ -73,16 +116,21 @@ function sendRaw(socket: Socket, message: Buffer): void {
 }
 
 /** A plain WebSocket that never logs in; `closed` resolves when the server has ended it. */
-async function stranger(): Promise<{ ws: WebSocket; closed: Promise<void> }> {
-  const url = `ws://127.0.0.1:${server.port}/socket.io/?EIO=4&transport=websocket`;
+async function stranger(
+  query = "",
+): Promise<{ ws: WebSocket; closed: Promise<void>; first: Promise<string> }> {
+  const url = `ws://127.0.0.1:${server.port}/socket.io/?EIO=4&transport=websocket${query}`;
   const ws = new WebSocket(url, { headers: { Origin: origin } } as unknown as string[]);
   clients.push(ws);
   const closed = new Promise<void>((resolve) => ws.addEventListener("close", () => resolve()));
+  const first = new Promise<string>((resolve) => {
+    ws.addEventListener("message", ({ data }) => resolve(String(data)));
+  });
   await new Promise((resolve) => {
     ws.addEventListener("open", resolve);
     ws.addEventListener("error", resolve);
   });
-  return { ws, closed };
+  return { ws, closed, first };
 }
 
 async function expectPlaying(socket: Socket): Promise<void> {
@@ -126,5 +174,58 @@ describe("a message that is no packet", () => {
     const { ws, closed } = await stranger();
     ws.send("4text");
     await closed;
+  });
+});
+
+describe("a connection that sends too much", () => {
+  it("is disconnected by the server, once, while another player goes on", async () => {
+    const [bad, other] = [await player("a"), await player("b")];
+    const ended = vi.spyOn(server.services.rooms, "disconnect");
+    const reason = disconnected(bad);
+    for (let seq = 0; seq <= burst + 500; seq++) {
+      bad.emit("match:input", { seq, mx: 1, my: 0, prep: false });
+    }
+    // The web client tries once more after this reason, then stops.
+    expect(await reason).toBe("io server disconnect");
+    expect(server.realtime.connections.size()).toBe(1);
+    await expectPlaying(other);
+    expect(ended.mock.calls.filter(([userId]) => userId === "u-a").length).toBeLessThanOrEqual(1);
+    clock.advance(LIMITS.socketFloodCloseMs);
+    await vi.waitFor(() => expect(server.io.engine.clientsCount).toBe(1));
+  });
+
+  it("is closed before a login too, also for frames that carry no packet", async () => {
+    const { ws, closed } = await stranger();
+    const before = clock.pendingTimers();
+    for (let i = 0; i <= burst; i++) ws.send("3");
+    await vi.waitFor(() => expect(clock.pendingTimers()).toBe(before + 1));
+    clock.advance(LIMITS.socketFloodCloseMs);
+    await closed;
+    expect(clock.pendingTimers()).toBe(before);
+  });
+
+  it("does not hit a player whose inputs of a whole lag arrive at once", async () => {
+    const socket = await player("a");
+    for (let seq = 0; seq < LONGEST_LAG_S * REAL_PER_SECOND; seq++) {
+      socket.emit("match:input", { seq, mx: 1, my: 0, prep: false });
+    }
+    await expectPlaying(socket);
+  });
+
+  it("leaves no timer behind when the server stops first", async () => {
+    const before = clock.pendingTimers();
+    const { ws } = await stranger();
+    for (let i = 0; i <= burst; i++) ws.send("3");
+    await vi.waitFor(() => expect(clock.pendingTimers()).toBe(before + 1));
+    await server.close();
+    expect(clock.pendingTimers()).toBe(0);
+  });
+
+  it("cannot move to a second WebSocket", async () => {
+    const { ws, first } = await stranger();
+    const { sid } = JSON.parse((await first).slice(1)) as { sid: string };
+    const second = await stranger(`&sid=${sid}`);
+    await second.closed;
+    expect(ws.readyState).toBe(WebSocket.OPEN);
   });
 });
