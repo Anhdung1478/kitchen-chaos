@@ -77,11 +77,11 @@ function cucumber(places: readonly (readonly [x: number, z: number])[]): PartSpe
   );
 }
 
-/** A bundle of orange carrot sticks at the right end of the loaf, on the pale crumb and out at the front. */
-function carrot(): PartSpec[] {
+/** A bundle of orange carrot sticks at the right end of the loaf (moved by `shift`), on the pale crumb and out at the front. */
+function carrot(shift = 0): PartSpec[] {
   return [0.082, 0.106, 0.13, 0.154, 0.178, 0.202, 0.094, 0.118, 0.142, 0.166, 0.19].map((x, i) =>
     carrotShred(
-      [x, CUT + 0.02 + (i > 5 ? 0.02 : 0), 0.052 + ((i * 2) % 3) * 0.008],
+      [x + shift, CUT + 0.02 + (i > 5 ? 0.02 : 0), 0.052 + ((i * 2) % 3) * 0.008],
       86 + ((i * 5) % 3) * 4,
       0.14,
     ),
@@ -99,11 +99,22 @@ const MIDDLE: Row = [
   [0.046, 0.084],
 ];
 
+/** What lies beside carrot, on the rest of the loaf; carrot alone fills all of it. */
+function withCarrot(has: Has): PartSpec[] {
+  if (has("pork") && has("cucumber")) {
+    return [...pork([-0.158, -0.084], 0.03), ...carrot(), ...cucumber(MIDDLE)];
+  }
+  if (has("pork")) return [...pork([-0.152, -0.074, 0.004], 0.03), ...carrot()];
+  if (has("cucumber")) return [...cucumber(FRONT_ROW.slice(0, 3)), ...carrot()];
+  return [-0.24, -0.12, 0].flatMap(carrot);
+}
+
 /**
- * Banh mi: a grilled baguette laid diagonally, split and opened towards the camera, the lid tipped back so that the
- * filling lies in the open: slabs of pork, fried eggs, a row of cucumber slices, a frill of lettuce, carrot shreds.
+ * The open sandwich along x, its bread at the origin: a grilled baguette, split and opened towards the camera, the lid
+ * tipped back so that the filling lies in the open: slabs of pork, fried eggs, a row of cucumber slices, a frill of
+ * lettuce, carrot shreds. Any part of a banh mi's fillings has a look, also those that are no dish yet.
  */
-export function banhMiFood(kit: RendererKit, has: Has): BufferGeometry {
+export function openBanhMi(kit: RendererKit, has: Has): BufferGeometry {
   const bottom = bottomOf();
   const lid = lidOf(ingredientGeometry(kit, "bread", "cooked"));
   const dish = composer();
@@ -116,7 +127,7 @@ export function banhMiFood(kit: RendererKit, has: Has): BufferGeometry {
   // With carrot and cucumber as well, each filling has its own third of the loaf, the cucumber
   // in the middle: orange is lost next to brown pork.
   if (has("carrot")) {
-    dish.bake([...pork([-0.158, -0.084], 0.03), ...carrot(), ...cucumber(MIDDLE)]);
+    dish.bake(withCarrot(has));
   } else {
     const front = has("cucumber") ? 0.004 : has("lettuce") ? 0.008 : 0.03;
     if (has("pork")) dish.bake(pork([-0.142, -0.048, 0.046, 0.14], front));
@@ -143,6 +154,12 @@ export function banhMiFood(kit: RendererKit, has: Has): BufferGeometry {
   const sandwich = dish.build();
   bottom.dispose();
   lid.dispose();
+  return sandwich;
+}
+
+/** Banh mi on its plate, laid diagonally. */
+export function banhMiFood(kit: RendererKit, has: Has): BufferGeometry {
+  const sandwich = openBanhMi(kit, has);
   return assemble(
     [
       {

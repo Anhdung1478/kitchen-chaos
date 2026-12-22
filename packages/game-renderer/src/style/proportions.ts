@@ -17,7 +17,7 @@ export const DIMENSIONS = {
   carryHeight: COUNTER_TOP + 0.02,
   /** Scale the chef rig applies to a carried item (not to the carry bone, so effects attached there keep their size). */
   carryScale: 0.85,
-  /** Scale of an ingredient in the hands, absolute (1 is its size on a counter): small things need more than a container. */
+  /** Scale of an ingredient (and of bread with fillings) in the hands, absolute (1 is its size on a counter): small things need more than a container. */
   carryScaleIngredient: 1.2,
   stationTop: 0.07,
   itemMaxHeight: 0.4,
@@ -98,6 +98,7 @@ function budgetTable<K extends string>(table: Record<K, Budget>): Readonly<Recor
 
 export const BUDGETS = budgetTable({
   ingredient: { triangles: 1500, drawCalls: 2 },
+  "filled-bread": { triangles: 5000, drawCalls: 3 },
   cookware: { triangles: 2500, drawCalls: 3 },
   container: { triangles: 2500, drawCalls: 3 },
   item: { triangles: 2500, drawCalls: 3 },
@@ -116,6 +117,7 @@ export const BUDGETS = budgetTable({
 export const DEFAULT_ANCHORS: Record<ModelFamily, ModelAnchors> = {
   chef: {},
   ingredient: {},
+  "filled-bread": {},
   cookware: { contents: [[0, 0.2, 0]], contentScale: 0.55 },
   container: { contents: [[0, 0.03, 0]], contentScale: 0.6 },
   item: {},

@@ -6,6 +6,7 @@ describe("BUDGETS", () => {
     expect(Object.keys(BUDGETS).sort()).toEqual(
       [
         "ingredient",
+        "filled-bread",
         "cookware",
         "container",
         "item",

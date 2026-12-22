@@ -119,3 +119,24 @@ export function dishFamilies(): readonly {
     dishes: ids.filter((id) => DISH_TABLE[id].family === family),
   }));
 }
+
+/**
+ * Every set of fillings that bread can hold in some kitchen: the parts of what a banh mi has besides its bread, one
+ * filling at least. Each set in the order of its ingredients' ids, the smallest sets first. They follow from the
+ * table: a new banh mi brings its own.
+ */
+export const BREAD_FILLINGS: readonly (readonly DishComponentName[])[] = breadFillings();
+
+function breadFillings(): DishComponentName[][] {
+  const sets = new Map<string, DishComponentName[]>();
+  for (const { family, with: fillings } of Object.values(DISH_TABLE) as DishEntry[]) {
+    if (family !== "banh-mi") continue;
+    for (let mask = 1; mask < 1 << fillings.length; mask += 1) {
+      const id = (name: DishComponentName): string => DISH_COMPONENTS[name].ingredient;
+      const set = fillings.filter((_, i) => (mask & (1 << i)) !== 0);
+      set.sort((a, b) => (id(a) < id(b) ? -1 : 1));
+      sets.set(set.join(), set);
+    }
+  }
+  return [...sets.values()].sort((a, b) => a.length - b.length);
+}

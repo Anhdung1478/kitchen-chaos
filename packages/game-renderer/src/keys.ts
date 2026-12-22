@@ -1,4 +1,4 @@
-import { DISH_TABLE, type DishId } from "./dishes/table";
+import { BREAD_FILLINGS, DISH_COMPONENTS, DISH_TABLE, type DishId } from "./dishes/table";
 
 export const INGREDIENT_IDS = [
   "bread",
@@ -91,9 +91,26 @@ export const INGREDIENT_LOOKS: Readonly<Record<IngredientId, readonly Ingredient
   "curry-block": ["raw", "cooked", "burnt"],
 };
 
+/** Bread that holds fillings is grilled, or burnt with them. */
+export type FilledBreadState = "cooked" | "burnt";
+const FILLED_BREAD_STATES = ["cooked", "burnt"] as const satisfies readonly FilledBreadState[];
+/** Every set of fillings that has a model, each in the order of the ids. */
+const FILLING_SETS: readonly (readonly IngredientId[])[] = BREAD_FILLINGS.map((set) =>
+  set.map((name) => DISH_COMPONENTS[name].ingredient),
+);
+
 export type ModelKey = string;
 export type ModelFamily =
-  "chef" | "ingredient" | "cookware" | "container" | "item" | "dish" | "station" | "tile" | "env";
+  | "chef"
+  | "ingredient"
+  | "filled-bread"
+  | "cookware"
+  | "container"
+  | "item"
+  | "dish"
+  | "station"
+  | "tile"
+  | "env";
 export type ParsedModelKey =
   | { readonly family: "chef"; readonly chef: ChefId }
   | {
@@ -101,6 +118,11 @@ export type ParsedModelKey =
       readonly ingredient: IngredientId;
       readonly state: IngredientState;
       readonly method: CookMethod | null;
+    }
+  | {
+      readonly family: "filled-bread";
+      readonly state: FilledBreadState;
+      readonly fillings: readonly IngredientId[];
     }
   | { readonly family: "cookware"; readonly cookware: CookwareId }
   | { readonly family: "container"; readonly container: ContainerId; readonly dirty: boolean }
@@ -129,6 +151,11 @@ export function parseModelKey(key: string): ParsedModelKey | null {
         return { family, ingredient: id, state: a, method: b };
       }
       return null;
+    }
+    case "filled-bread": {
+      if (parts.length !== 3 || !isOneOf(FILLED_BREAD_STATES, id)) return null;
+      const fillings = FILLING_SETS.find((set) => set.join("+") === a);
+      return fillings === undefined ? null : { family, state: id, fillings };
     }
     case "cookware":
       return parts.length === 2 && isOneOf(COOKWARE_IDS, id) ? { family, cookware: id } : null;
@@ -161,6 +188,8 @@ export function formatModelKey(parsed: ParsedModelKey): ModelKey {
       return parsed.method === null
         ? `ingredient:${parsed.ingredient}:${parsed.state}`
         : `ingredient:${parsed.ingredient}:${parsed.state}:${parsed.method}`;
+    case "filled-bread":
+      return `filled-bread:${parsed.state}:${parsed.fillings.join("+")}`;
     case "cookware":
       return `cookware:${parsed.cookware}`;
     case "container":
@@ -193,6 +222,9 @@ function buildAllModelKeys(): readonly ModelKey[] {
   for (const id of INGREDIENT_IDS) {
     for (const look of INGREDIENT_LOOKS[id]) keys.push(`ingredient:${id}:${look}`);
   }
+  for (const state of FILLED_BREAD_STATES) {
+    for (const set of FILLING_SETS) keys.push(`filled-bread:${state}:${set.join("+")}`);
+  }
   for (const id of COOKWARE_IDS) keys.push(`cookware:${id}`);
   for (const id of CONTAINER_IDS) keys.push(`container:${id}`);
   for (const id of CONTAINER_IDS) keys.push(`container:${id}:dirty`);
@@ -204,8 +236,23 @@ function buildAllModelKeys(): readonly ModelKey[] {
   return keys;
 }
 
-/** Every model key: the 93 of id-registry.md that are no dish, and one per dish of DISH_TABLE (37). */
+/**
+ * Every model key: the 93 of id-registry.md that are no dish, one per dish of DISH_TABLE (37), and two per set of
+ * bread fillings (15), grilled and burnt.
+ */
 export const ALL_MODEL_KEYS: readonly ModelKey[] = buildAllModelKeys();
+
+/**
+ * The key of bread holding these fillings, in any order: "filled-bread:<state>:<ids joined by +>". null when no dish
+ * has them together, so that there is no model.
+ */
+export function filledBreadKey(
+  state: FilledBreadState,
+  fillings: readonly string[],
+): ModelKey | null {
+  const key = `filled-bread:${state}:${[...fillings].sort().join("+")}`;
+  return parseModelKey(key) === null ? null : key;
+}
 
 export interface ItemDescriptor {
   readonly def: string;

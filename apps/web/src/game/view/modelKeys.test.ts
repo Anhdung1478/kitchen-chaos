@@ -51,6 +51,32 @@ describe("modelKeyForItem", () => {
     const two = viewWith(COUNTER, [makeItemSnap(1, at, { def: "plate" }), ...parts.slice(2)]);
     expect(modelKeyForItem(two.items.get(1) as ItemView, two, menu)).toBe("container:plate");
   });
+  it("shows bread by its fillings, whatever their order, on a real model for every part of a banh mi", () => {
+    const filled = (state: ItemState, fillings: readonly { ingredient: string }[]): string => {
+      const view = viewWith(COUNTER, [
+        makeItemSnap(1, at, { def: "bread", state, method: "grill" }),
+        ...fillings.map(({ ingredient }, index) =>
+          makeItemSnap(index + 2, { t: "in", item: 1, index }, { def: ingredient, state }),
+        ),
+      ]);
+      return modelKeyForItem(view.items.get(1) as ItemView, view, menu);
+    };
+    expect(filled("cooked", [{ ingredient: "pork" }, { ingredient: "carrot" }])).toBe(
+      "filled-bread:cooked:carrot+pork",
+    );
+    expect(filled("burnt", [{ ingredient: "egg" }])).toBe("filled-bread:burnt:egg");
+    expect(filled("cooked", [])).toBe("ingredient:bread:cooked:grill");
+    for (const recipe of menu) {
+      const fillings = recipe.components.filter((c) => c.ingredient !== "bread");
+      if (fillings.length === recipe.components.length) continue;
+      for (let n = 1; n <= fillings.length; n++) {
+        for (const state of ["cooked", "burnt"] as const) {
+          expect(ALL_MODEL_KEYS).toContain(filled(state, fillings.slice(0, n)));
+          expect(ALL_MODEL_KEYS).toContain(filled(state, fillings.slice(-n)));
+        }
+      }
+    }
+  });
   it("gives every ingredient state and method the content can produce a registered key", () => {
     const required = new Set(requiredModelKeys());
     for (const ing of listIngredients()) {

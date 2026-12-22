@@ -221,9 +221,10 @@ export function createChef(
   /** Parents a carried item at carry scale, its near side no further out than the hands. */
   const seat = (item: Object3D): void => {
     item.removeFromParent();
+    const family = getModelMeta(item)?.family;
     resetTransform(
       item,
-      getModelMeta(item)?.family === "ingredient"
+      family === "ingredient" || family === "filled-bread"
         ? DIMENSIONS.carryScaleIngredient
         : DIMENSIONS.carryScale,
     );

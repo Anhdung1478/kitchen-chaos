@@ -19,6 +19,7 @@ import { takePicture } from "../testing/picture";
 import type { Vec3 } from "../types";
 import { clipHalf, tint, withoutColor } from "./compose";
 import {
+  BREAD_FILLINGS,
   DISH_COMPONENTS,
   DISH_FAMILIES,
   DISH_TABLE,
@@ -363,6 +364,58 @@ describe("a dish against the same dish without one component", () => {
     expect(patch, `${dish}: clear pixels of ${added}`).toBeGreaterThanOrEqual(MIN_PATCH);
   });
 });
+
+const breadKey = (state: "cooked" | "burnt", set: readonly DishComponentName[]): string =>
+  `filled-bread:${state}:${set.map((name) => DISH_COMPONENTS[name].ingredient).join("+")}`;
+/** The largest filled bread measures 3216: a tenth more before this asks. */
+const BREAD_TRIANGLES = 3540;
+
+describe.each(BREAD_FILLINGS.map((set) => [set.join(" + "), set] as const))(
+  "bread with %s, without a plate",
+  (_name, set) => {
+    it("is a real model like an ingredient's: on the ground, in the middle, within budget", () => {
+      for (const state of ["cooked", "burnt"] as const) {
+        const k = kit();
+        const model = k.registry.createSync(breadKey(state, set));
+        expectModelMeta(model, {
+          key: breadKey(state, set),
+          family: "filled-bread",
+          footprintSlack: 0.1,
+        });
+        expectOnGround(model);
+        expectWithinBudget(model, "filled-bread");
+        const { box, triangles, drawCalls } = measure(child(model, "food"));
+        expect(drawCalls).toBe(1);
+        expect(triangles).toBeLessThanOrEqual(BREAD_TRIANGLES);
+        expect(Math.abs(box.min.x + box.max.x)).toBeLessThanOrEqual(0.01);
+        expect(Math.abs(box.min.z + box.max.z)).toBeLessThanOrEqual(0.01);
+        // At the size of a loose ingredient (1.35) it stays on its tile.
+        expect(box.max.x * 1.35).toBeLessThanOrEqual(0.36);
+        expect(model.getObjectByName("container")).toBeUndefined();
+        expectNoNewResources(k, breadKey(state, set));
+      }
+    });
+
+    it("is deterministic", () => {
+      expectDeterministic(breadKey("cooked", set));
+      expectDeterministic(breadKey("burnt", set));
+    });
+
+    it("shows its bread and every filling from the game camera, and nothing else", () => {
+      const model = kit().registry.createSync(breadKey("cooked", set));
+      const picture = takePicture(model, ICON_PX, ICON_SPAN);
+      const food = child(model, "food").geometry;
+      for (const component of MARKED) {
+        if (component === "bread" || set.includes(component)) {
+          const seen = picture.filter((pixel) => isOf(pixel, component)).length;
+          expect(seen, `visible pixels of ${component}`).toBeGreaterThanOrEqual(MIN_PIXELS);
+        } else {
+          for (const hex of MARKS[component]) expect(vertices(food, hex), component).toBe(0);
+        }
+      }
+    });
+  },
+);
 
 describe("all dishes together", () => {
   it("have no two foods of the same geometry", () => {

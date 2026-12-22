@@ -1,5 +1,6 @@
 // The most specific model key of an item. The renderer's registry.resolve() walks the fallbacks
-// (cooked:<method> → cooked); the keys themselves come from @kc/game-content, never built by hand.
+// (cooked:<method> → cooked); the keys themselves come from @kc/game-content, never built by hand,
+// but for bread with fillings: its looks are the renderer's own.
 import {
   containerModelKey,
   cookwareModelKey,
@@ -12,6 +13,7 @@ import {
   itemKindOf,
 } from "@kc/game-content";
 import type { ContainerKind, CookwareId, IngredientId, RecipeDef } from "@kc/game-content";
+import { filledBreadKey } from "@kc/game-renderer";
 import type { EntityView, ItemView } from "../entityView";
 import { exactDish } from "./dishLookup";
 
@@ -32,6 +34,11 @@ export function modelKeyForItem(
   switch (kind) {
     case "ingredient": {
       const id: IngredientId = getIngredient(item.def).id;
+      const fillings = view.contentsOf(item.id).map((i) => i.def);
+      if (fillings.length > 0) {
+        const filled = filledBreadKey(item.state === "burnt" ? "burnt" : "cooked", fillings);
+        if (filled !== null) return filled;
+      }
       return ingredientModelKeys(id, item.state ?? "raw", item.method)[0] ?? UNKNOWN_ITEM_KEY;
     }
     case "cookware":

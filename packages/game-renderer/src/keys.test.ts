@@ -4,15 +4,16 @@ import {
   INGREDIENT_IDS,
   INGREDIENT_LOOKS,
   fallbackKeys,
+  filledBreadKey,
   formatModelKey,
   modelKeyForItem,
   parseModelKey,
 } from "./keys.js";
 
 describe("model keys", () => {
-  it("lists 130 unique keys that round-trip", () => {
-    expect(ALL_MODEL_KEYS).toHaveLength(130);
-    expect(new Set(ALL_MODEL_KEYS).size).toBe(130);
+  it("lists 160 unique keys that round-trip", () => {
+    expect(ALL_MODEL_KEYS).toHaveLength(160);
+    expect(new Set(ALL_MODEL_KEYS).size).toBe(160);
     for (const key of ALL_MODEL_KEYS) {
       const parsed = parseModelKey(key);
       expect(parsed, key).not.toBeNull();
@@ -35,6 +36,10 @@ describe("model keys", () => {
     "station:oven",
     "chef:",
     "container:plate:clean",
+    "filled-bread:cooked",
+    "filled-bread:raw:pork",
+    "filled-bread:cooked:pork+cucumber",
+    "filled-bread:cooked:shrimp",
   ])("rejects %s", (key) => {
     expect(parseModelKey(key)).toBeNull();
   });
@@ -80,6 +85,16 @@ describe("model keys", () => {
     expect(modelKeyForItem({ def: "pot" })).toBe("cookware:pot");
     expect(modelKeyForItem({ def: "extinguisher" })).toBe("item:extinguisher");
     expect(modelKeyForItem({ def: "spoon" })).toBeNull();
+  });
+
+  it("names bread by its fillings in any order, and has no name for a set that is no part of a dish", () => {
+    expect(filledBreadKey("cooked", ["pork"])).toBe("filled-bread:cooked:pork");
+    expect(filledBreadKey("burnt", ["pork", "carrot", "cucumber"])).toBe(
+      "filled-bread:burnt:carrot+cucumber+pork",
+    );
+    expect(filledBreadKey("cooked", ["egg", "carrot"])).toBeNull();
+    expect(filledBreadKey("cooked", [])).toBeNull();
+    expect(ALL_MODEL_KEYS.filter((k) => k.startsWith("filled-bread:cooked:"))).toHaveLength(15);
   });
 
   it("has raw and burnt looks for all 18 ingredients", () => {

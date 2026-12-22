@@ -52,6 +52,13 @@ const UNKNOWN_BOX_SIZE = 0.24;
 const STANDALONE_INGREDIENT_SCALE = 1.35;
 const UNKNOWN_BOX_COLOUR = 0xb9b2a6;
 
+/** The model shows what is inside, so the contents themselves are hidden: a finished dish, bread with fillings. */
+const showsContents = (key: string): boolean =>
+  key.startsWith("dish:") || key.startsWith("filled-bread:");
+/** Small things that lie on their own are drawn larger than in a container: ingredients, bread with its fillings. */
+const isLoose = (key: string | null): boolean =>
+  key !== null && (key.startsWith("ingredient:") || key.startsWith("filled-bread:"));
+
 let layerCount = 0;
 
 /** Frees what a model clone owns itself (instance buffers); shared geometry and materials stay. */
@@ -75,7 +82,7 @@ export class ItemLayer {
   private readonly menu: readonly RecipeDef[];
   private readonly stationIds: ReadonlySet<number>;
   private readonly entries = new Map<number, Entry>();
-  /** Containers drawn as a dish model: their contents are hidden. */
+  /** Items whose model shows their contents (a dish, filled bread): the contents are hidden. */
   private readonly dishIds = new Set<number>();
   /** The item id each slot's rig carries. */
   private readonly carried = new Map<number, number>();
@@ -217,7 +224,7 @@ export class ItemLayer {
     const key = modelKeyForItem(item, this.view, this.menu);
     if (key === entry.key) return;
     entry.key = key;
-    if (key.startsWith("dish:")) this.dishIds.add(id);
+    if (showsContents(key)) this.dishIds.add(id);
     else this.dishIds.delete(id);
     this.load(entry, key);
   }
@@ -344,17 +351,13 @@ export class ItemLayer {
     if (p.parent === "station") {
       if (this.stationIds.has(p.stationId)) {
         this.levelView.itemAnchor(p.stationId, holder.position);
-        if (entry.key?.startsWith("ingredient:") === true) {
-          holder.scale.setScalar(STANDALONE_INGREDIENT_SCALE);
-        }
+        if (isLoose(entry.key)) holder.scale.setScalar(STANDALONE_INGREDIENT_SCALE);
       } else {
         holder.visible = false;
       }
     } else if (p.parent === "world") {
       holder.position.set(p.x, p.y, p.z);
-      if (entry.key?.startsWith("ingredient:") === true) {
-        holder.scale.setScalar(STANDALONE_INGREDIENT_SCALE);
-      }
+      if (isLoose(entry.key)) holder.scale.setScalar(STANDALONE_INGREDIENT_SCALE);
     } else {
       holder.visible = false; // held by a slot without a chef, or in a container that is gone
     }

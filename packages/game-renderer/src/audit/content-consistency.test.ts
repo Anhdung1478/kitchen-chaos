@@ -88,8 +88,10 @@ describe("content consistency: model keys against content", () => {
     expect(required.filter((k) => kit.registry.isBlockout(k))).toEqual([]);
   });
 
-  it("has no renderer key the content does not require, except the method looks of the egg", () => {
-    const extra = ALL_MODEL_KEYS.filter((k) => !required.includes(k));
+  it("has no renderer key the content does not require, except the method looks of the egg and filled bread", () => {
+    const extra = ALL_MODEL_KEYS.filter(
+      (k) => !required.includes(k) && parseModelKey(k)?.family !== "filled-bread",
+    );
     expect(extra.sort()).toEqual(["ingredient:egg:cooked:boil", "ingredient:egg:cooked:fry"]);
     for (const key of extra) {
       const parsed = parseModelKey(key);
@@ -144,6 +146,31 @@ describe("content consistency: dishes", () => {
     expect(contents(dishComponents(id).map((name) => DISH_COMPONENTS[name]))).toEqual(
       contents(recipe.components),
     );
+  });
+});
+
+describe("content consistency: bread with fillings", () => {
+  // What a player can put into bread: any part of what a banh mi has besides its bread (contracts §5.4, row 10).
+  const reachable = new Set<string>();
+  for (const recipe of listRecipes()) {
+    const ids = recipe.components.map((c) => c.ingredient);
+    if (!ids.includes("bread")) continue;
+    const fillings = ids.filter((id) => id !== "bread");
+    for (let mask = 1; mask < 1 << fillings.length; mask += 1) {
+      const set = fillings.filter((_, i) => (mask & (1 << i)) !== 0).sort();
+      reachable.add(set.join("+"));
+    }
+  }
+
+  it("has a model for every set the recipes reach, grilled and burnt, and no others", () => {
+    const keys = [...reachable].flatMap((set) => [
+      `filled-bread:cooked:${set}`,
+      `filled-bread:burnt:${set}`,
+    ]);
+    expect(sorted(keys)).toEqual(
+      sorted(ALL_MODEL_KEYS.filter((k) => parseModelKey(k)?.family === "filled-bread")),
+    );
+    expect(keys.filter((k) => kit.registry.isBlockout(k))).toEqual([]);
   });
 });
 

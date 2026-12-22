@@ -93,6 +93,8 @@ function shapeFor(ctx: ModelContext): Shape | null {
       };
     case "ingredient":
       return ingredientShape(parsed.ingredient, parsed.state);
+    case "filled-bread":
+      return ingredientShape("bread", parsed.state);
     case "cookware":
       return { parts: [disc(0.28, 0.25, PALETTE.steelDark, 0.125)], footprint: [0.28, 0.28] };
     case "container":

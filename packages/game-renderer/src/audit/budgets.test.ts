@@ -136,6 +136,7 @@ describe("budgets: a busy frame", () => {
       const family = parseModelKey(k)?.family;
       return (
         family === "ingredient" ||
+        family === "filled-bread" ||
         family === "dish" ||
         family === "container" ||
         family === "cookware"

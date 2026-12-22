@@ -175,6 +175,87 @@ describe("ItemLayer", () => {
     }
   });
 
+  it("fills bread in the hand, on a counter and on the floor, and takes it apart on a plate, with one model at a time", () => {
+    const grilled = { def: "bread", state: "cooked", method: "grill" } as const;
+    const pork = { def: "pork", state: "cooked", method: "grill" } as const;
+    const cucumber = { def: "cucumber", state: "chopped" } as const;
+    const carrot = { def: "carrot", state: "chopped" } as const;
+    keyframe([
+      makeItemSnap(1, held(0), grilled),
+      makeItemSnap(2, onStation(BOARD), pork),
+      makeItemSnap(3, held(1), cucumber),
+      makeItemSnap(4, onStation(COUNTER), { def: "plate" }),
+      makeItemSnap(5, { t: "floor", x: 350, y: 350 }, carrot),
+    ]);
+    const bread = layer.objectFor(1);
+    const models = (): (string | undefined)[] =>
+      (bread?.children ?? [])
+        .filter((c) => c.userData["itemId"] === undefined)
+        .map((c) => keyOf(c));
+    const carried = bread?.scale.x;
+    expect(models()).toEqual(["ingredient:bread:cooked:grill"]);
+
+    // In the hand: one model, the pork is part of it, at the size the bread had.
+    delta([makeItemSnap(2, inside(1, 0), pork)]);
+    expect(models()).toEqual(["filled-bread:cooked:pork"]);
+    expect(bread?.parent).toBe(rigs[0]?.carryAnchor);
+    expect(bread?.scale.x).toBe(carried);
+    expect(layer.objectFor(2)?.visible).toBe(false);
+    expect(visibleMeshes(bread as Object3D)).toBe(1);
+
+    // On a counter, at the size of a loose ingredient.
+    delta([makeItemSnap(1, onStation(STOVE), grilled), makeItemSnap(3, inside(1, 1), cucumber)]);
+    expect(models()).toEqual(["filled-bread:cooked:cucumber+pork"]);
+    expect(bread?.scale.x).toBe(1.35);
+    expect(visibleMeshes(bread as Object3D)).toBe(1);
+    expect(rigs[1]?.carryAnchor.children).toEqual([]);
+
+    // On the floor, with the third.
+    delta([
+      makeItemSnap(1, { t: "floor", x: 450, y: 350 }, grilled),
+      makeItemSnap(5, inside(1, 2), carrot),
+    ]);
+    expect(models()).toEqual(["filled-bread:cooked:carrot+cucumber+pork"]);
+    expect(bread?.scale.x).toBe(1.35);
+    expect(visibleMeshes(bread as Object3D)).toBe(1);
+
+    // Onto the plate, all in one snapshot: the finished dish, nothing of the bread or the fillings beside it.
+    delta([
+      makeItemSnap(1, inside(4, 3), grilled),
+      makeItemSnap(2, inside(4, 0), pork),
+      makeItemSnap(3, inside(4, 1), cucumber),
+      makeItemSnap(5, inside(4, 2), carrot),
+    ]);
+    const plate = layer.objectFor(4);
+    expect(keyOf(plate)).toBe("dish:banh-mi");
+    expect(models()).toEqual(["ingredient:bread:cooked:grill"]);
+    for (const id of [1, 2, 3, 5]) {
+      expect(layer.objectFor(id)?.parent).toBe(plate);
+      expect(layer.objectFor(id)?.visible).toBe(false);
+    }
+    expect(visibleMeshes(plate as Object3D)).toBe(2);
+    expect(blockoutCount()).toBe(0);
+  });
+
+  it("shows a half-filled plate's parts again after the bread is taken apart on it", () => {
+    const grilled = { def: "bread", state: "cooked", method: "grill" } as const;
+    const pork = { def: "pork", state: "cooked", method: "grill" } as const;
+    keyframe([
+      makeItemSnap(1, held(0), grilled),
+      makeItemSnap(2, inside(1, 0), pork),
+      makeItemSnap(4, onStation(COUNTER), { def: "plate" }),
+    ]);
+    expect(layer.objectFor(2)?.visible).toBe(false);
+    delta([makeItemSnap(1, inside(4, 1), grilled), makeItemSnap(2, inside(4, 0), pork)]);
+    expect(keyOf(layer.objectFor(4))).toBe("container:plate");
+    expect(keyOf(layer.objectFor(1))).toBe("ingredient:bread:cooked:grill");
+    for (const id of [1, 2]) {
+      expect(layer.objectFor(id)?.parent).toBe(layer.objectFor(4));
+      expect(layer.objectFor(id)?.visible).toBe(true);
+    }
+    expect(rigs[0]?.carryAnchor.children).toEqual([]);
+  });
+
   it("arranges contents in cookware and shows its liquid", () => {
     keyframe([
       makeItemSnap(1, onStation(STOVE), { def: "pot" }),

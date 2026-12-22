@@ -44,6 +44,7 @@ export const DEFAULT_GALLERY_PARAMS: GalleryParams = Object.freeze({
 export const GALLERY_FAMILIES: readonly ModelFamily[] = [
   "chef",
   "ingredient",
+  "filled-bread",
   "cookware",
   "container",
   "item",

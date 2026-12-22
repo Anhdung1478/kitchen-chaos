@@ -38,7 +38,7 @@ const COUNTER_KEY = "station:counter";
 const COUNTER_TOP_FALLBACK = 0.62;
 
 /** Families that make sense on a counter: things a chef carries. */
-const CARRIED = new Set(["ingredient", "cookware", "container", "item", "dish"]);
+const CARRIED = new Set(["ingredient", "filled-bread", "cookware", "container", "item", "dish"]);
 
 /** The number of side-by-side blocks that makes `rows` x `cols` cells closest to the canvas shape. */
 function blockCount(rows: number, cols: number, canvasAspect: number, rowSpacing: number): number {
@@ -173,6 +173,8 @@ const GRID_PRESETS: readonly GalleryPreset[] = [
     px: 90,
   }),
   p("dishes", { family: "dish", px: 90 }),
+  p("filled-bread", { family: "filled-bread", px: 110 }),
+  p("filled-bread-real-scale", { family: "filled-bread", onCounter: true, px: 50 }),
   p("dishes-real-scale", { family: "dish", onCounter: true, px: 50 }),
   ...LEVEL_THEMES.map((theme) =>
     p(`stations-${theme}`, {
