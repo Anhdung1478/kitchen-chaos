@@ -1,7 +1,7 @@
 import { useRef, useState, type UIEvent } from "react";
 import { useNavigate } from "react-router";
 import { PATHS } from "../../app/paths";
-import { BINDING_ACTIONS, resolveBindings } from "../../game/bindings";
+import { BINDING_ACTIONS, resolveBindings, type BindingAction } from "../../game/bindings";
 import { keyLabel } from "../../game/keyLabels";
 import type { MessageKey } from "../../i18n/types";
 import { useT } from "../../i18n/useT";
@@ -13,14 +13,16 @@ import { buildOrderCardData } from "../hud/orderCardData";
 import { recipeFamilies, type RecipeCardInfo } from "./recipeCards";
 import styles from "./HowToPlayScreen.module.css";
 
-const LOOP_STEPS: readonly { id: "prep" | "cook" | "plate" | "serve" | "wash"; icon: IconName }[] =
-  [
-    { id: "prep", icon: "knife" },
-    { id: "cook", icon: "pot" },
-    { id: "plate", icon: "plate" },
-    { id: "serve", icon: "check" },
-    { id: "wash", icon: "bowl" },
-  ];
+/** The round of a dish; what is done to an ingredient has the glyph of the legend. */
+const LOOP_STEPS: readonly (
+  { id: "prep" | "cook"; step: Step } | { id: "plate" | "serve" | "wash"; icon: IconName }
+)[] = [
+  { id: "prep", step: "chop" },
+  { id: "cook", step: "boil" },
+  { id: "plate", icon: "plate" },
+  { id: "serve", icon: "check" },
+  { id: "wash", icon: "bowl" },
+];
 
 /** The five glyphs of an order card, and the tool each is done with. */
 const GLYPHS: readonly { step: Step; tool: MessageKey }[] = [
@@ -88,6 +90,10 @@ export function HowToPlayScreen() {
   const bindings = resolveBindings(stored);
   const space = t("keys.space");
   const key = (action: "prepare" | "throw" | "dash") => keyLabel(bindings[action][0], space);
+  /** The keys of an action as printed: the left and the right Shift are one word. */
+  const keyLabels = (action: BindingAction) => [
+    ...new Set(bindings[action].flatMap((code) => (code === null ? [] : [keyLabel(code, space)]))),
+  ];
   const params = { prepare: key("prepare"), throw: key("throw"), dash: key("dash") };
 
   const families = recipeFamilies();
@@ -155,9 +161,9 @@ export function HowToPlayScreen() {
                 <li key={action} className={styles.control} data-action={action}>
                   <span>{t(`bindings.${action}`)}</span>
                   <span className={styles.keys}>
-                    {bindings[action].flatMap((code) =>
-                      code === null ? [] : [<KeyCap key={code} label={keyLabel(code, space)} />],
-                    )}
+                    {keyLabels(action).map((label) => (
+                      <KeyCap key={label} label={label} />
+                    ))}
                   </span>
                 </li>
               ))}
@@ -172,7 +178,11 @@ export function HowToPlayScreen() {
                 <li key={step.id} className={styles.step}>
                   <span className={styles.stepHead}>
                     <span className={styles.number}>{i + 1}</span>
-                    <Icon name={step.icon} size={20} />
+                    {"step" in step ? (
+                      <StepIcon step={step.step} />
+                    ) : (
+                      <Icon name={step.icon} size={20} />
+                    )}
                     <h3 className={styles.stepTitle}>{t(`howto.loop.${step.id}.title`)}</h3>
                   </span>
                   <p>{t(`howto.loop.${step.id}.body`, params)}</p>

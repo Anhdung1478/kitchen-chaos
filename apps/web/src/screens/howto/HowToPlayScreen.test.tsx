@@ -64,7 +64,17 @@ describe("HowToPlayScreen", () => {
     const controls = screen.getByTestId("howto-section-controls");
     expect(controls.querySelectorAll("li[data-action]")).toHaveLength(BINDING_ACTIONS.length);
     const dash = controls.querySelector('li[data-action="dash"]') as HTMLElement;
-    expect(within(dash).getAllByText("Shift")).toHaveLength(2);
+    // The left and the right Shift: one keycap for what is one word.
+    expect(within(dash).getAllByText("Shift")).toHaveLength(1);
+  });
+
+  it("shows preparing and cooking by the glyphs of the legend", () => {
+    renderScreen();
+    const loop = screen.getByTestId("howto-section-loop");
+    expect(
+      [...loop.querySelectorAll("[data-step]")].map((el) => el.getAttribute("data-step")),
+    ).toEqual(["chop", "boil"]);
+    expect(loop.querySelector('[data-icon="knife"], [data-icon="pot"]')).toBeNull();
   });
 
   it("badges a cooked component with its method and state, and names the kitchens", () => {

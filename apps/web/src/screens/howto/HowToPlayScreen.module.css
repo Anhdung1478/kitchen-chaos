@@ -125,6 +125,11 @@
   color: var(--kc-gold-500);
 }
 
+/* The filled glyphs, as large as the line icons of the other steps. */
+.stepHead > svg[data-step] {
+  font-size: 1.25rem;
+}
+
 .number {
   color: var(--kc-gold-200);
   font-family: var(--kc-font-display);
