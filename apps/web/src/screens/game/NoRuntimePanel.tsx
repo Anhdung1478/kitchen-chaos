@@ -32,7 +32,7 @@ export function NoRuntimePanel() {
       data-testid="game-no-runtime"
     >
       <Backdrop />
-      <Panel variant="ornate">
+      <Panel variant="ornate" padding="lg" className={styles.fallbackPlate}>
         <div className={styles.fallbackBody}>
           <p role="status">{t("error.unknown")}</p>
           {errorCode !== null ? (

@@ -18,20 +18,27 @@
   padding: var(--kc-space-5);
 }
 
+/* As large as the plate of the unreachable screen. */
+.fallbackPlate {
+  width: 100%;
+  max-width: 26rem;
+}
+
 .fallbackBody {
   display: flex;
   flex-direction: column;
-  align-items: center;
   gap: var(--kc-space-4);
-  max-width: 27.5rem;
-  text-align: center;
+  padding-top: var(--kc-space-1);
 }
 
+/* After a hair, at the right, as in a dialog. */
 .actions {
   display: flex;
   flex-wrap: wrap;
-  justify-content: center;
+  justify-content: flex-end;
   gap: var(--kc-space-3);
+  padding-top: var(--kc-space-3);
+  border-top: 1px solid var(--kc-hair);
 }
 
 .error {

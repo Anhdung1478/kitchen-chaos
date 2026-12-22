@@ -11,8 +11,12 @@ import { useMatchHud } from "../../state/matchHud";
 import { useRoom } from "../../state/room";
 import { GameScreen, NO_RUNTIME_GRACE_MS } from "./GameScreen";
 
+const scene = vi.hoisted(() => ({ fails: false }));
 vi.mock("@react-three/fiber", () => ({
-  Canvas: () => <div data-testid="r3f-canvas" />,
+  Canvas: () => {
+    if (scene.fails) throw new Error("Error creating WebGL context.");
+    return <div data-testid="r3f-canvas" />;
+  },
   useFrame: () => undefined,
   useThree: () => undefined,
 }));
@@ -55,6 +59,7 @@ describe("GameScreen", () => {
   });
   afterEach(() => {
     vi.useRealTimers();
+    scene.fails = false;
     useRuntimeHolder.setState({ runtime: null });
     useMatchHud.getState().reset();
     useRoom.getState().setRoom(null);
@@ -79,6 +84,24 @@ describe("GameScreen", () => {
     const canvas = screen.getByTestId("game-canvas");
     expect(canvas).toContainElement(await screen.findByTestId("r3f-canvas"));
     expect(screen.getByTestId("hud-countdown")).toHaveAttribute("data-n", "3");
+  });
+
+  it("shows only the message and its buttons when the browser cannot start the scene", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    scene.fails = true;
+    rt = makeTestRuntime();
+    bumpGeneration(rt.runtime);
+    act(() => useMatchHud.getState().set({ countdown: 0 }));
+    render(<GameScreen />);
+    const panel = await screen.findByTestId("game-no-runtime");
+    for (const id of ["hud", "hud-countdown", "hud-controls", "game-canvas"])
+      expect(screen.queryByTestId(id)).toBeNull();
+    // Nothing of the match comes back over it either.
+    act(() => useMatchHud.getState().set({ countdown: 3, overlayOpen: true }));
+    expect(screen.queryByTestId("hud-countdown")).toBeNull();
+    expect(screen.queryByTestId("settings-overlay")).toBeNull();
+    expect(panel).toContainElement(screen.getByRole("button", { name: "Reload" }));
+    expect(panel).toContainElement(screen.getByRole("button", { name: "Leave room" }));
   });
 
   it("gives a new runtime (restart, rejoin) a fresh canvas", async () => {

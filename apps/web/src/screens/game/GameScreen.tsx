@@ -59,18 +59,19 @@ export function GameScreen() {
 
   return (
     <div className={styles.screen}>
-      <div className={styles.canvas} data-testid="game-canvas">
-        <SceneErrorBoundary>
+      {/* The layers over the scene go with it: without a kitchen there is only the message. */}
+      <SceneErrorBoundary>
+        <div className={styles.canvas} data-testid="game-canvas">
           <Suspense fallback={null}>
             <GameCanvas key={generation} runtime={runtime} />
           </Suspense>
-        </SceneErrorBoundary>
-      </div>
-      <WorldLabels />
-      <Hud />
-      <CountdownOverlay />
+        </div>
+        <WorldLabels />
+        <Hud />
+        <CountdownOverlay />
+        <SettingsOverlay />
+      </SceneErrorBoundary>
       <ReconnectingOverlay />
-      <SettingsOverlay />
     </div>
   );
 }
