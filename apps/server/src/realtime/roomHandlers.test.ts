@@ -159,4 +159,89 @@ describe("registerRoomHandlers", () => {
     await clock.advanceAsync(LIMITS.progressRetryDelaysMs[0] ?? 0);
     await vi.waitFor(() => expect(rooms.findByUser("u1")?.toState().openStages).toHaveLength(2));
   });
+
+  it("reads nothing for a wrong code, a second room or a room that is not open", async () => {
+    const load = vi.fn(() => Promise.resolve({ bestStars: {}, allOpen: false }));
+    const { connect } = harness(nothing, load);
+    const host = connect("u1");
+    const created = (await host("room:create", {})) as { room: { code: string } };
+    load.mockClear();
+    const wrong = created.room.code === "AAAAAA" ? "BBBBBB" : "AAAAAA";
+    expect(await connect("u2")("room:join", { code: wrong })).toEqual({
+      ok: false,
+      code: "room_not_found",
+    });
+    const again = { ok: false, code: "already_in_room" };
+    expect(await host("room:create", {})).toEqual(again);
+    expect(await host("room:join", { code: created.room.code })).toEqual(again);
+    expect(load).not.toHaveBeenCalled();
+  });
+
+  it("reads once and takes one slot for two requests at once", async () => {
+    const load = vi.fn(() => Promise.resolve({ bestStars: {}, allOpen: false }));
+    const { rooms, connect } = harness(nothing, load);
+    const refused = { ok: false, code: "already_in_room" };
+
+    const host = connect("u1");
+    const [first, second] = await Promise.all([host("room:create", {}), host("room:create", {})]);
+    expect(first).toMatchObject({ ok: true });
+    expect(second).toEqual(refused);
+
+    const code = rooms.findByUser("u1")?.code ?? "";
+    // The same user on two connections.
+    const joins = await Promise.all([
+      connect("u2")("room:join", { code }),
+      connect("u2")("room:join", { code }),
+    ]);
+    expect(joins[1]).toEqual(refused);
+    expect(load).toHaveBeenCalledTimes(2);
+    expect(rooms.get(code)?.toState().players).toHaveLength(2);
+  });
+
+  it.each(["success", "error", "limit", "disconnect"] as const)(
+    "takes a new request after a pending one ended by %s",
+    async (end) => {
+      let settle: (fail: boolean) => void = () => undefined;
+      const load = vi.fn(
+        () =>
+          new Promise<StageProgress>((resolve, reject) => {
+            settle = (fail) =>
+              fail ? reject(new Error("down")) : resolve({ bestStars: {}, allOpen: false });
+          }),
+      );
+      const { rooms, connect, clock } = harness(nothing, load);
+      const host = connect("u1");
+      const pending = host("room:create", {});
+      if (end === "disconnect") (host.socket as { connected: boolean }).connected = false;
+      if (end === "limit") clock.advance(LIMITS.progressReadTimeoutMs);
+      else settle(end === "error");
+      await pending;
+      rooms.leave("u1");
+
+      load.mockImplementation(() => Promise.resolve({ bestStars: {}, allOpen: false }));
+      expect(await connect("u1")("room:create", {})).toMatchObject({ ok: true });
+    },
+  );
+
+  it("reads again for a host who leaves after the last retry and makes a new room", async () => {
+    let down = true;
+    const first = listStages()[0] ?? "";
+    const load = vi.fn(() =>
+      down
+        ? Promise.reject(new Error("down"))
+        : Promise.resolve({ bestStars: { [first]: 1 }, allOpen: false }),
+    );
+    const { connect, clock } = harness(nothing, load);
+    const host = connect("u1");
+    await host("room:create", {});
+    for (const delay of LIMITS.progressRetryDelaysMs) {
+      await clock.advanceAsync(delay);
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+    expect(load).toHaveBeenCalledTimes(1 + LIMITS.progressRetryDelaysMs.length);
+    down = false;
+    await host("room:leave", {});
+    const again = (await host("room:create", {})) as { room: { openStages: string[] } };
+    expect(again.room.openStages).toHaveLength(2);
+  });
 });

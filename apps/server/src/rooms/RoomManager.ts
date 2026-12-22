@@ -193,6 +193,20 @@ export class RoomManager {
     this.#listeners.push(listener);
   }
 
+  /** Why `create` would refuse this user now, for a caller with work to do before it. */
+  createRefusal(userId: string): RoomErrorCode | null {
+    if (this.#byUser.has(userId)) return "already_in_room";
+    return this.#rooms.size >= this.#maxRooms ? "too_many_rooms" : null;
+  }
+
+  /** Why `join` would refuse this user now, in the order `join` checks. */
+  joinRefusal(userId: string, code: string): RoomErrorCode | null {
+    const entry = this.#entryByCode(code);
+    if (!entry) return "room_not_found";
+    if (this.#byUser.has(userId)) return "already_in_room";
+    return entry.room.refusalFor(userId);
+  }
+
   /**
    * A new lobby with `user` as host, on their first stage not yet won (also when all stages are
    * open to them). `already_in_room` if the user is in a
@@ -200,9 +214,9 @@ export class RoomManager {
    * practically impossible case that no free code is found.
    */
   create(user: RoomMember): RoomOutcome<Room> {
-    if (this.#byUser.has(user.userId)) return fail("already_in_room");
     // Synchronous, so two creates cannot both pass this check; a closed room has left `#rooms`.
-    if (this.#rooms.size >= this.#maxRooms) return fail("too_many_rooms");
+    const refused = this.createRefusal(user.userId);
+    if (refused !== null) return fail(refused);
     let code: string;
     try {
       code = generateRoomCode(this.#random, (c) => this.#rooms.has(c));

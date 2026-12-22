@@ -38,6 +38,7 @@ This is a game for friends, and everything below is known and accepted for the f
 - A result is also lost if the server crashes or restarts between the match ending and the save completing. A normal shutdown waits at most 5 s for saves in flight.
 - A restart during a match loses the match, and nothing is written for it. Rooms and running matches live in memory by design; after a restart the old room code answers "no room with that code".
 - Everything that was saved (accounts, best scores, stars, history, settings) lives in PostgreSQL and survives a restart. Sessions survive too, so players stay signed in.
+- A room reads the host's progress when they create or join it. If the database does not answer then, only stage 1-1 is open; the server tries three more times within about half a minute and then stops, without a message. To read it again, leave the room and create a new one (reloading the page is not enough).
 - A personal-best flag follows the order in which results were saved, which differs from the order played only if an earlier match kept failing to save.
 
 ## Gameplay and balance

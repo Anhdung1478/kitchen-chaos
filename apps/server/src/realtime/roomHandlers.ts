@@ -1,7 +1,7 @@
 import type { RoomState, Snapshot } from "@kc/shared";
 import type { z } from "zod";
 import type { ProfileService } from "../profile/profileService";
-import type { Room, RoomMember, RoomOutcome } from "../rooms/Room";
+import type { Room, RoomErrorCode, RoomMember, RoomOutcome } from "../rooms/Room";
 import type { RoomManager, RoomManagerListener } from "../rooms/RoomManager";
 import type { Logger } from "../util/logger";
 import type { ConnectionRegistry } from "./connections";
@@ -72,23 +72,35 @@ export function registerRoomHandlers(socket: KcSocket, deps: RoomHandlerDeps): v
   }
 
   /**
-   * Creates or joins with the player's progress, read first. A socket that went away meanwhile
-   * takes no slot, which nobody would free. An unread progress locks the stages instead of keeping
-   * the player out, and is read again in the background.
+   * Creates or joins with the player's progress, read first and only for a request that could
+   * succeed. A socket that went away meanwhile takes no slot, which nobody would free. An unread
+   * progress locks the stages instead of keeping the player out, and is read again in the
+   * background. A second request while one is pending is answered `already_in_room`.
    */
-  async function enter(take: (member: RoomMember) => RoomOutcome<Room>): Promise<HandlerResult> {
-    const { progress: loaded, read } = await progress.read(userId);
-    if (!socket.connected) return { ok: false, code: "not_in_room" };
-    const taken = take({ ...memberOf(socket), progress: loaded });
-    if (!taken.ok) return { ok: false, code: taken.code };
-    void socket.join(roomChannel(taken.value.code));
-    if (!read) progress.retry(userId);
-    return { room: taken.value.toState() };
+  async function enter(
+    refused: RoomErrorCode | null,
+    take: (member: RoomMember) => RoomOutcome<Room>,
+  ): Promise<HandlerResult> {
+    if (refused !== null) return { ok: false, code: refused };
+    const result = await progress.whileEntering(
+      userId,
+      ({ progress: loaded, read }): HandlerResult => {
+        if (!socket.connected) return { ok: false, code: "not_in_room" };
+        const taken = take({ ...memberOf(socket), progress: loaded });
+        if (!taken.ok) return { ok: false, code: taken.code };
+        void socket.join(roomChannel(taken.value.code));
+        if (!read) progress.retry(userId);
+        return { room: taken.value.toState() };
+      },
+    );
+    return result ?? { ok: false, code: "already_in_room" };
   }
 
-  on("room:create", () => enter((member) => rooms.create(member)));
+  on("room:create", () => enter(rooms.createRefusal(userId), (member) => rooms.create(member)));
 
-  on("room:join", ({ code }) => enter((member) => rooms.join(member, code)));
+  on("room:join", ({ code }) =>
+    enter(rooms.joinRefusal(userId, code), (member) => rooms.join(member, code)),
+  );
 
   on("room:leave", () => {
     // In a match the chef is removed first, while the user still owns the slot; the player stays

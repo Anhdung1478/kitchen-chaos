@@ -122,6 +122,18 @@ export class Room {
     return this.#players.filter((p) => p.connected).map((p) => ({ ...p }));
   }
 
+  /** Why `addPlayer` would refuse this user now; null when it would take them. */
+  refusalFor(userId: string): RoomErrorCode | null {
+    if (this.#find(userId)) return "already_in_room";
+    if (this.#phase !== "lobby") return "match_in_progress";
+    return this.#freeSlot() === undefined ? "room_full" : null;
+  }
+
+  #freeSlot() {
+    const taken = new Set(this.#players.map((p) => p.slot));
+    return SLOTS.find((s) => !taken.has(s));
+  }
+
   /**
    * Precedence: already_in_room, match_in_progress, room_full. Takes the lowest free slot.
    * If another member already wears the joiner's chef look, the joiner gets the first look of
@@ -133,10 +145,9 @@ export class Room {
     now: number,
     chefOrder: readonly string[] = [],
   ): RoomOutcome<RoomPlayerState> {
-    if (this.#find(member.userId)) return fail("already_in_room");
-    if (this.#phase !== "lobby") return fail("match_in_progress");
-    const taken = new Set(this.#players.map((p) => p.slot));
-    const slot = SLOTS.find((s) => !taken.has(s));
+    const refused = this.refusalFor(member.userId);
+    if (refused !== null) return fail(refused);
+    const slot = this.#freeSlot();
     if (slot === undefined) return fail("room_full");
     const worn = new Set(this.#players.map((p) => p.chefId));
     const chefId = worn.has(member.chefId)

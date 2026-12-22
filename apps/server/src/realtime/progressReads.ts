@@ -33,6 +33,8 @@ export class ProgressReads implements RoomManagerListener {
   readonly #deps: ProgressReadsDeps;
   /** By user id: the one background read each player can have. */
   readonly #retries = new Map<string, Retry>();
+  /** By user id: who is entering a room, their read included. */
+  readonly #entering = new Set<string>();
   #stopped = false;
 
   constructor(deps: ProgressReadsDeps) {
@@ -49,6 +51,21 @@ export class ProgressReads implements RoomManagerListener {
         error: error instanceof Error ? error.message : typeof error,
       });
       return { progress: this.#deps.service.unknown, read: false };
+    }
+  }
+
+  /**
+   * Reads for a player who is entering a room and hands the result to `enter`. One per user at a
+   * time, so requests cannot pile up reads on a stalled database: null, with nothing read, while
+   * another is pending.
+   */
+  async whileEntering<T>(userId: string, enter: (read: ProgressRead) => T): Promise<T | null> {
+    if (this.#entering.has(userId)) return null;
+    this.#entering.add(userId);
+    try {
+      return enter(await this.read(userId));
+    } finally {
+      this.#entering.delete(userId);
     }
   }
 
