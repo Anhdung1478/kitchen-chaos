@@ -192,7 +192,8 @@
 .flash {
   position: absolute;
   inset: 0;
-  background: var(--kc-bad);
+  /* From the edges of the window: the middle of the kitchen stays clear. */
+  background: radial-gradient(farthest-corner, transparent 55%, var(--kc-bad));
   opacity: 0;
   animation: flash 600ms ease-out;
 }
@@ -254,7 +255,7 @@
 
 @keyframes flash {
   50% {
-    opacity: 0.4;
+    opacity: 0.6;
   }
 }
 

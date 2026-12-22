@@ -139,8 +139,8 @@ interface Place {
 }
 
 /**
- * When a toast leaves, a picture of it fades out where it stood, and those that stay slide to their
- * new places once it is nearly gone.
+ * When a toast leaves, a picture of it fades out where it stood; then those that stay slide to their
+ * new places, and a new one waits until its place is free.
  */
 function useToastMotion(items: readonly ToastItem[], into: HTMLElement | null) {
   const elements = useRef(new Map<number, HTMLDivElement>());
@@ -159,7 +159,8 @@ function useToastMotion(items: readonly ToastItem[], into: HTMLElement | null) {
         glide: old.get(id)?.glide ?? new Glide("Y"),
         top: box.top + el.offsetTop,
         left: box.left + el.offsetLeft,
-        width: el.offsetWidth,
+        // Not rounded, or the picture of it may break its line.
+        width: el.getBoundingClientRect().width,
       });
     }
     places.current = next;
@@ -178,9 +179,13 @@ function useToastMotion(items: readonly ToastItem[], into: HTMLElement | null) {
         },
       });
     }
+    let wait = 0;
     for (const [id, place] of next) {
-      const by = (old.get(id)?.top ?? place.top) - place.top;
-      if (by !== 0) place.glide.move(place.el, by, { delay: left ? MOTION_MS.fast - 40 : 0 });
+      const before = old.get(id);
+      if (before && before.top !== place.top)
+        place.glide.move(place.el, before.top - place.top, { delay: left ? MOTION_MS.fast : 0 });
+      if (!before && wait > 0) place.el.style.animationDelay = `${Math.round(wait)}ms`;
+      wait = Math.max(wait, place.glide.msLeft() - MOTION_MS.base / 3);
     }
   }, [items, into]);
   return (id: number) => (el: HTMLDivElement | null) => {
