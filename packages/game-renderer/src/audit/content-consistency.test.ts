@@ -4,9 +4,11 @@ import {
   ingredientModelKeys,
   listIngredients,
   listLevels,
+  listRecipes,
   requiredModelKeys,
 } from "@kc/game-content";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { DISH_COMPONENTS, DISH_FAMILIES, DISH_TABLE, dishComponents } from "../dishes/table";
 import { layoutFromAscii } from "../environments/ascii-layout";
 import { LEVEL_FIXTURES } from "../environments/fixtures";
 import {
@@ -16,6 +18,7 @@ import {
   INGREDIENT_IDS,
   INGREDIENT_LOOKS,
   LEVEL_IDS,
+  RECIPE_IDS,
   parseModelKey,
   type CookMethod,
   type IngredientId,
@@ -73,8 +76,8 @@ describe("content consistency: chefs and ingredients", () => {
 describe("content consistency: model keys against content", () => {
   const required = requiredModelKeys();
 
-  it("requires 97 keys, every one of them a renderer key", () => {
-    expect(required).toHaveLength(97);
+  it("requires 128 keys, every one of them a renderer key", () => {
+    expect(required).toHaveLength(128);
     expect(required.filter((k) => !ALL_MODEL_KEYS.includes(k))).toEqual([]);
   });
 
@@ -120,6 +123,27 @@ describe("content consistency: model keys against content", () => {
   it("never registers a method-specific burnt key (the second key, ingredient:<id>:burnt, resolves)", () => {
     expect(ALL_MODEL_KEYS.filter((k) => /^ingredient:[^:]+:burnt:/.test(k))).toEqual([]);
     expect(kit.registry.resolve("ingredient:egg:burnt")).toBe("ingredient:egg:burnt");
+  });
+});
+
+describe("content consistency: dishes", () => {
+  const recipes = listRecipes();
+  const contents = (parts: readonly { ingredient: string; state: string; method?: string }[]) =>
+    parts.map((p) => `${p.ingredient} ${p.state} ${p.method ?? "-"}`).sort();
+
+  it("has the content recipe ids and no others", () => {
+    expect(sorted(recipes.map((r) => r.id))).toEqual(sorted(RECIPE_IDS));
+  });
+
+  it.each(RECIPE_IDS)("%s has the family, container and components of its recipe", (id) => {
+    const recipe = recipes.find((r) => r.id === id);
+    if (recipe === undefined) throw new Error(`no recipe ${id}`);
+    const { family } = DISH_TABLE[id];
+    expect(recipe.family).toBe(family);
+    expect(recipe.container).toBe(DISH_FAMILIES[family].container);
+    expect(contents(dishComponents(id).map((name) => DISH_COMPONENTS[name]))).toEqual(
+      contents(recipe.components),
+    );
   });
 });
 

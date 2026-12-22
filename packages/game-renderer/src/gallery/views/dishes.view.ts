@@ -9,7 +9,22 @@ import {
 } from "three";
 import { arrangeContents } from "../../dishes/arrange";
 import { liquidFor, setCookwareLiquid } from "../../cookware/liquid";
-import { RECIPE_IDS, type CookwareId, type IngredientId, type IngredientState } from "../../keys";
+import { dishFamilies } from "../../dishes/table";
+import { createChef } from "../../animation/chef-rig";
+import { layoutFromAscii } from "../../environments/ascii-layout";
+import { LEVEL_FIXTURES } from "../../environments/fixtures";
+import { buildLevel, tileToWorld } from "../../environments/level-builder";
+import {
+  CHEF_IDS,
+  RECIPE_IDS,
+  type CookwareId,
+  type IngredientId,
+  type IngredientState,
+  type LevelId,
+  type ModelKey,
+  type SlotIndex,
+  type StationType,
+} from "../../keys";
 import { getModelMeta } from "../../meta";
 import { THEMES } from "../../style/palette";
 import { DIMENSIONS } from "../../style/proportions";
@@ -19,6 +34,7 @@ import type { GalleryContext, GalleryView } from "./types";
 const VIEW = "dish-sheets";
 /** At game scale a caption would cover the dish: captions only when the sheet is zoomed in. */
 const LABEL_MIN_PX = 100;
+const COLUMNS = 4;
 const SPACING = 1;
 const COUNTER_KEY = "station:counter";
 
@@ -42,36 +58,77 @@ function floorFor(ctx: GalleryContext, width: number, depth: number): Mesh {
   return floor;
 }
 
-/** The six finished dishes (or the listed keys), one row at game scale, three columns when zoomed in, on counters or the floor. */
+/** The cells of a sheet: the listed keys in rows of four, or every dish with one row per family. */
+function sheetRows(keys: readonly ModelKey[] | null): (readonly ModelKey[])[] {
+  if (keys === null) return dishFamilies().map(({ dishes }) => dishes.map((id) => `dish:${id}`));
+  const rows: (readonly ModelKey[])[] = [];
+  for (let i = 0; i < keys.length; i += COLUMNS) rows.push(keys.slice(i, i + COLUMNS));
+  return rows;
+}
+
+/** Finished dishes in rows, on counters or the floor. */
 async function buildDishes(ctx: GalleryContext, content: Group): Promise<void> {
-  const keys = ctx.params.keys ?? RECIPE_IDS.map((id) => `dish:${id}`);
-  const zoomed = ctx.params.px === null || ctx.params.px > LABEL_MIN_PX;
-  const columns = zoomed ? Math.min(3, keys.length) : keys.length;
-  const rows = Math.ceil(keys.length / columns);
+  const rows = sheetRows(ctx.params.keys);
+  const columns = Math.max(...rows.map((row) => row.length));
+  const zoomed = ctx.params.px === null || ctx.params.px >= LABEL_MIN_PX;
   let top = 0;
   if (ctx.params.onCounter) {
     const sample = await ctx.kit.registry.create(COUNTER_KEY, { theme: ctx.params.theme });
     top = getModelMeta(sample)?.anchors.top?.[1] ?? DIMENSIONS.counterTop;
   }
-  for (const [i, key] of keys.entries()) {
-    const x = ((i % columns) - (columns - 1) / 2) * SPACING;
-    const z = (Math.floor(i / columns) - (rows - 1) / 2) * SPACING * 1.1;
-    if (ctx.params.onCounter) {
-      const counter = await ctx.kit.registry.create(COUNTER_KEY, { theme: ctx.params.theme });
-      counter.position.set(x, 0, z);
-      shade(counter);
-      content.add(counter);
-    }
-    const dish = await ctx.kit.registry.create(key, { theme: ctx.params.theme });
-    dish.position.set(x, top, z);
-    shade(dish);
-    content.add(dish);
-    if (zoomed) {
-      ctx.addLabel(key, new Vector3(x, top, z + 0.5), {
-        blockout: getModelMeta(dish)?.blockout === true,
-      });
+  for (const [r, row] of rows.entries()) {
+    for (const [c, key] of row.entries()) {
+      const x = (c - (columns - 1) / 2) * (zoomed ? SPACING * 0.86 : SPACING);
+      const z = (r - (rows.length - 1) / 2) * SPACING * 1.1;
+      if (ctx.params.onCounter) {
+        const counter = await ctx.kit.registry.create(COUNTER_KEY, { theme: ctx.params.theme });
+        counter.position.set(x, 0, z);
+        shade(counter);
+        content.add(counter);
+      }
+      const dish = await ctx.kit.registry.create(key, { theme: ctx.params.theme });
+      dish.position.set(x, top, z);
+      shade(dish);
+      content.add(dish);
+      if (zoomed) {
+        ctx.addLabel(key.replace("dish:", ""), new Vector3(x, top, z + 0.4), {
+          blockout: getModelMeta(dish)?.blockout === true,
+        });
+      }
     }
   }
+}
+
+/** The stations in the order the dishes fill them: the free counters first, then whatever else has a top. */
+const STATION_ORDER: readonly StationType[] = ["counter", "board", "serving-window", "crate"];
+
+/** A real kitchen with a finished dish on its counters, boards and crates, framed by the game camera, a chef on each spawn. */
+async function buildKitchen(ctx: GalleryContext, id: LevelId): Promise<Box3> {
+  const fixture = LEVEL_FIXTURES[id];
+  const layout = layoutFromAscii(id, fixture.rows, fixture.crates);
+  const level = buildLevel(ctx.kit, layout);
+  ctx.scene.add(level.root);
+  const keys = ctx.params.keys ?? RECIPE_IDS.map((dish) => `dish:${dish}`);
+  const places = STATION_ORDER.flatMap((type) => layout.stations.filter((s) => s.type === type));
+  for (const [i, station] of places.entries()) {
+    const key = keys[i];
+    if (key === undefined) break;
+    const dish = await ctx.kit.registry.create(key, { theme: id });
+    level.itemAnchor(station.id, dish.position);
+    shade(dish);
+    level.root.add(dish);
+  }
+  for (const [y, row] of fixture.rows.entries()) {
+    for (let x = 0; x < row.length; x += 1) {
+      const slot = Number(row.charAt(x)) - 1;
+      if (!(slot >= 0 && slot <= 3)) continue;
+      const rig = createChef(ctx.kit, CHEF_IDS[slot] ?? "tomato", { slot: slot as SlotIndex });
+      tileToWorld(x, y, rig.root.position);
+      level.root.add(rig.root);
+    }
+  }
+  ctx.scene.updateMatrixWorld(true);
+  return level.bounds.clone();
 }
 
 interface Content {
@@ -166,6 +223,7 @@ async function buildArrangement(ctx: GalleryContext, content: Group): Promise<vo
 }
 
 async function build(ctx: GalleryContext): Promise<Box3> {
+  if (ctx.params.level !== null) return buildKitchen(ctx, ctx.params.level);
   const content = new Group();
   ctx.scene.add(content);
   if (ctx.params.family === "container") await buildArrangement(ctx, content);
@@ -179,13 +237,31 @@ async function build(ctx: GalleryContext): Promise<Box3> {
   return box.union(new Box3().setFromObject(floor));
 }
 
-const game = { width: 420, height: 200 } as const;
-const close = { width: 1000, height: 760 } as const;
+const all = { width: 860, height: 640 } as const;
+const game = { width: 460, height: 340 } as const;
+const window720 = { width: 1280, height: 720 } as const;
 
-/** `family: "container"` selects the arrangement sheet; px 50 with `onCounter` is the game scale. */
+/** One large sheet per family. */
+const FAMILY_PRESETS = dishFamilies().map(({ family, dishes }) =>
+  preset(
+    VIEW,
+    `dishes-${family}`,
+    { keys: dishes.map((id) => `dish:${id}`), px: 240 },
+    { width: 940, height: Math.ceil(dishes.length / COLUMNS) * 216 + 130 },
+  ),
+);
+
+/**
+ * `family: "container"` selects the arrangement sheet, `level` a kitchen full of dishes; px 50 with `onCounter` is the
+ * game scale. Without `keys` a sheet shows every dish, one row per family.
+ */
 export const view: GalleryView = {
   name: VIEW,
   presets: [
+    ...FAMILY_PRESETS,
+    preset(VIEW, "dishes-all", { px: 100 }, all),
+    preset(VIEW, "dishes-all-night", { px: 100, theme: "night-market" }, all),
+    preset(VIEW, "dishes-all-floating", { px: 100, theme: "floating-restaurant" }, all),
     preset(VIEW, "dishes-game-scale", { px: 50, onCounter: true }, game),
     preset(
       VIEW,
@@ -199,9 +275,13 @@ export const view: GalleryView = {
       { px: 50, onCounter: true, theme: "floating-restaurant" },
       game,
     ),
-    preset(VIEW, "dishes-close", { px: 230 }, close),
-    preset(VIEW, "dishes-close-night", { px: 230, theme: "night-market" }, close),
-    preset(VIEW, "dishes-close-floating", { px: 230, theme: "floating-restaurant" }, close),
+    preset(VIEW, "dishes-kitchen", { level: "starter-kitchen", t: 1 }, window720),
+    preset(
+      VIEW,
+      "dishes-kitchen-night",
+      { level: "night-market", theme: "night-market", t: 1 },
+      window720,
+    ),
     preset(VIEW, "dishes-arrange", { family: "container", px: 100 }, { width: 1150, height: 1450 }),
   ],
   build,

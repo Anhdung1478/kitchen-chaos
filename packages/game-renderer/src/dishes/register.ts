@@ -1,34 +1,12 @@
 import { Group, Mesh, type BufferGeometry, type Material, type Object3D } from "three";
 import { bowlGeometry, plateGeometry } from "../cookware/containers";
-import type { RecipeId } from "../keys";
-import type { RendererKit } from "../kit";
 import { setModelMeta } from "../meta";
 import type { ModelContext, ModelRegistry } from "../registry";
-import { banhMiFood } from "./banh-mi";
-import { curryRiceFood } from "./curry-rice";
-import { friedRiceFood } from "./fried-rice";
-import { phoBoFood, phoBroth } from "./pho-bo";
-import { ramenBroth, ramenFood } from "./ramen";
-import { springRollsFood } from "./spring-rolls";
+import { FAMILY_BUILDERS, hasOf } from "./build";
+import { DISH_FAMILIES, DISH_TABLE, type DishId } from "./table";
 
 /** The footprint every dish promises (half-extents): the plate with a little air round it. */
 const DISH_FOOTPRINT = [0.36, 0.36] as const;
-
-interface DishSpec {
-  readonly container: "plate" | "bowl";
-  readonly food: (kit: RendererKit) => BufferGeometry;
-  /** The broth of a soup, drawn with the liquid material as its own mesh. */
-  readonly liquid?: (kit: RendererKit) => BufferGeometry;
-}
-
-const DISHES: Readonly<Partial<Record<RecipeId, DishSpec>>> = {
-  "banh-mi": { container: "plate", food: banhMiFood },
-  "fried-rice": { container: "plate", food: friedRiceFood },
-  "pho-bo": { container: "bowl", food: phoBoFood, liquid: phoBroth },
-  "spring-rolls": { container: "plate", food: springRollsFood },
-  ramen: { container: "bowl", food: ramenFood, liquid: ramenBroth },
-  "curry-rice": { container: "plate", food: curryRiceFood },
-};
 
 function part(name: string, geometry: BufferGeometry, material: Material): Mesh {
   const mesh = new Mesh(geometry, material);
@@ -38,28 +16,26 @@ function part(name: string, geometry: BufferGeometry, material: Material): Mesh 
   return mesh;
 }
 
-/** The container mesh (the shared plate or bowl geometry), the food mesh and, for soups, the broth mesh. */
-function createDish(ctx: ModelContext, recipe: RecipeId, spec: DishSpec): Object3D {
+/** The container mesh (the shared plate or bowl geometry), the food mesh and, for soups, the family's broth mesh. */
+function createDish(ctx: ModelContext, id: DishId): Object3D {
   const { kit } = ctx;
   const { materials, geometries } = kit;
+  const { family } = DISH_TABLE[id];
+  const { food, broth } = FAMILY_BUILDERS[family];
   const dish = new Group();
   const container =
-    spec.container === "plate" ? plateGeometry(kit, false) : bowlGeometry(kit, false);
+    DISH_FAMILIES[family].container === "plate"
+      ? plateGeometry(kit, false)
+      : bowlGeometry(kit, false);
   dish.add(part("container", container, materials.glossy));
-  if (spec.liquid) {
-    const liquid = spec.liquid;
-    dish.add(
-      part(
-        "broth",
-        geometries.get(`dish:${recipe}:broth`, () => liquid(kit)),
-        materials.liquid,
-      ),
-    );
+  if (broth) {
+    const surface = geometries.get(`dish:${family}:broth`, () => broth(kit));
+    dish.add(part("broth", surface, materials.liquid));
   }
   dish.add(
     part(
       "food",
-      geometries.get(`dish:${recipe}:food`, () => spec.food(kit)),
+      geometries.get(`dish:${id}:food`, () => food(kit, hasOf(id))),
       materials.glossy,
     ),
   );
@@ -73,10 +49,13 @@ function createDish(ctx: ModelContext, recipe: RecipeId, spec: DishSpec): Object
   return dish;
 }
 
-/** Registers "dish:<recipe>" for the six recipes (mode "template", replace true). */
+/**
+ * Registers "dish:<id>" for every dish of the table (mode "template", replace true). Nothing is built here: a dish and
+ * the ingredient geometry it uses are made when its key is first asked for, so a match pays for its own menu only.
+ */
 export function registerDishes(registry: ModelRegistry): void {
-  for (const [recipe, spec] of Object.entries(DISHES) as [RecipeId, DishSpec][]) {
-    registry.register(`dish:${recipe}`, (ctx) => createDish(ctx, recipe, spec), {
+  for (const id of Object.keys(DISH_TABLE) as DishId[]) {
+    registry.register(`dish:${id}`, (ctx) => createDish(ctx, id), {
       replace: true,
       mode: "template",
     });

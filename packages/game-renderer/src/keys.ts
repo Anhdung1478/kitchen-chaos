@@ -1,3 +1,5 @@
+import { DISH_TABLE, type DishId } from "./dishes/table";
+
 export const INGREDIENT_IDS = [
   "bread",
   "pork",
@@ -45,15 +47,9 @@ export const STATION_TYPES = [
 export type StationType = (typeof STATION_TYPES)[number];
 export const TILE_TYPES = ["floor", "wall", "water", "gangplank"] as const;
 export type TileType = (typeof TILE_TYPES)[number];
-export const RECIPE_IDS = [
-  "banh-mi",
-  "fried-rice",
-  "pho-bo",
-  "spring-rolls",
-  "ramen",
-  "curry-rice",
-] as const;
-export type RecipeId = (typeof RECIPE_IDS)[number];
+/** Every dish of DISH_TABLE (dishes/table.ts), in its order: by family, small dishes first. */
+export type RecipeId = DishId;
+export const RECIPE_IDS = Object.keys(DISH_TABLE) as readonly RecipeId[];
 export const LEVEL_IDS = [
   "starter-kitchen",
   "night-market",
@@ -204,7 +200,7 @@ function buildAllModelKeys(): readonly ModelKey[] {
   return keys;
 }
 
-/** Every key in id-registry.md: 99 in total. */
+/** Every model key: the 93 of id-registry.md that are no dish, and one per dish of DISH_TABLE (37). */
 export const ALL_MODEL_KEYS: readonly ModelKey[] = buildAllModelKeys();
 
 export interface ItemDescriptor {

@@ -11,7 +11,15 @@ const START = 50;
 const ARC = 260;
 const BODY_R = 0.045;
 const TAIL_R = 0.015;
+/** Rings of the body tube: a multiple of six, for the six bands. */
 const RINGS = 48;
+
+export interface ShrimpOptions {
+  /** Fewer rings make a lighter model with wider bands, for a shrimp that is a small part of a dish. */
+  readonly rings?: number;
+  /** false leaves out the antennae and the eyes, which are scratches at the size of a topping. */
+  readonly face?: boolean;
+}
 const rad = (deg: number): number => (deg * Math.PI) / 180;
 
 /** Centre line point at fraction f (0 head, 1 tail): a 260 degree arc in xz that sinks as the body thins. */
@@ -29,7 +37,10 @@ function tangent(f: number): Vec3 {
 const add = (a: Vec3, b: Vec3, k = 1): Vec3 => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k];
 
 /** The shrimp laid out around the arc centre, then moved so its box is centred; `centre` is where the arc centre ended up. */
-function layout(cooked: boolean): { parts: PartSpec[]; centre: readonly [number, number] } {
+function layout(
+  cooked: boolean,
+  { rings = RINGS, face = true }: ShrimpOptions,
+): { parts: PartSpec[]; centre: readonly [number, number] } {
   const body = cooked ? C.cooked : C.raw;
   const tail = cooked ? C.cookedTail : C.band;
   const antenna = cooked ? C.cookedTail : C.antenna;
@@ -43,7 +54,7 @@ function layout(cooked: boolean): { parts: PartSpec[]; centre: readonly [number,
         points: Array.from({ length: 6 }, (_, i) => spine(i / 5)),
         radius: BODY_R,
         radiusEnd: TAIL_R,
-        tubularSegments: RINGS,
+        tubularSegments: rings,
         radialSegments: 6,
       },
       color: body,
@@ -55,7 +66,7 @@ function layout(cooked: boolean): { parts: PartSpec[]; centre: readonly [number,
       position: head,
     },
   ];
-  for (const sign of [-1, 1]) {
+  for (const sign of face ? [-1, 1] : []) {
     const tip = add(add(forward, side, sign * 0.45), [0, 0, 0]);
     const length = Math.hypot(tip[0], tip[2]);
     const direction: Vec3 = [tip[0] / length, 0, tip[2] / length];
@@ -105,11 +116,16 @@ function layout(cooked: boolean): { parts: PartSpec[]; centre: readonly [number,
 }
 
 /** One shrimp model: its parts and the vertex-colour step, from a single layout. */
-export function shrimpModel(cooked: boolean): {
+export function shrimpModel(
+  cooked: boolean,
+  options: ShrimpOptions = {},
+): {
   build: () => LookBuild;
   shade: (baked: BufferGeometry) => BufferGeometry;
 } {
-  const { parts, centre } = layout(cooked);
+  const { parts, centre } = layout(cooked, options);
+  const rings = options.rings ?? RINGS;
+  const band = rings / 6;
   const [br, bg, bb] = linearRgb(cooked ? C.cooked : C.raw);
   const body = linearRgb(cooked ? C.cooked : C.raw);
   const tailEnd = linearRgb(C.cookedTail);
@@ -126,7 +142,7 @@ export function shrimpModel(cooked: boolean): {
       layer: "topping",
       pieces: 1,
     }),
-    // Whole triangles get one colour, so the bands are crisp: one tube quad in eight (six bands, one per sixth).
+    // Whole triangles get one colour, so the bands are crisp: the last tube quad of every sixth (six bands).
     // The cooked body also shades from `cooked` at the head towards `cookedTail`.
     shade: (baked) => {
       const pos = baked.getAttribute("position");
@@ -137,7 +153,7 @@ export function shrimpModel(cooked: boolean): {
           x += pos.getX(triangle * 3 + k) / 3;
           z += pos.getZ(triangle * 3 + k) / 3;
         }
-        return Math.floor(fractionAt(x, z) * RINGS);
+        return Math.floor(fractionAt(x, z) * rings);
       };
       return recolor(baked, (rgb, [x, , z], i) => {
         const same =
@@ -146,7 +162,7 @@ export function shrimpModel(cooked: boolean): {
           Math.abs(rgb[2] - bb) < 1e-3;
         if (!same) return rgb;
         const quad = quadOf(Math.floor(i / 3));
-        if (quad < RINGS && quad % 8 === 7) return stripe;
+        if (quad < rings && quad % band === band - 1) return stripe;
         if (!cooked) return rgb;
         const t = Math.min(1, Math.max(0, fractionAt(x, z)));
         return [

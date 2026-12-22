@@ -1,29 +1,35 @@
 import type { BufferGeometry } from "three";
-import { bakeParts, createPrng, deform, recolor, linearRgb, type PartSpec } from "../geometry";
+import { bakeParts, deform, linearRgb, recolor, type PartSpec } from "../geometry";
 import type { RendererKit } from "../kit";
 import { FOOD } from "../style/palette";
-import { assemble, ingredientGeometry, rad } from "./compose";
+import type { Has } from "./build";
+import { assemble, composer, ingredientGeometry, rad } from "./compose";
+import { carrotShred, cucumberSlice, lettuceFrill, porkSlice } from "./parts";
 import { PLATE_FLOOR } from "./shared";
 
 const BREAD_HEIGHT = 0.118;
 /** The loaf is cut here: the bottom 60 % stays, the top 40 % becomes a lid. */
 const CUT = BREAD_HEIGHT * 0.6;
-const HALF_WIDTH = 0.071;
-/** How far the lid sits above the cut, and how far it is tipped open at the front. */
-const GAP = 0.04;
-const LID_TIP = 0.42;
-const LID_BACK = 0.0;
-const YAW = 22;
+/** The loaf is this much wider than the grilled baguette, so that the filling has a bed wide enough to be read. */
+const WIDEN = 1.35;
+const HALF_WIDTH = 0.0714 * WIDEN;
+/** The lid is hinged at the back edge: how far it is lifted there, and how far it is tipped open. */
+const HINGE = { lift: 0.014, back: 0.012, tip: 0.72 } as const;
+const YAW = 18;
+/** The whole sandwich is this much larger than the grilled baguette it is made from. */
+const SIZE = 1.12;
+/** Moves the open sandwich forward or back so that it sits in the middle of the plate. */
+const SHIFT_Z = 0.01;
 
 /** The lid: the cooked loaf with everything below the cut flattened onto it, its underside the colour of crumb. */
 function lidOf(bread: BufferGeometry): BufferGeometry {
-  const flat = deform(bread, ([x, y, z]) => [x, Math.max(y, CUT), z]);
+  const flat = deform(bread, ([x, y, z]) => [x, Math.max(y, CUT), z * WIDEN]);
   const crumb = linearRgb(FOOD.bread.slash);
   const out = recolor(flat, (rgb, [, y]) =>
     Math.abs(y - CUT) < 1e-4 ? [crumb[0], crumb[1], crumb[2]] : rgb,
   );
   flat.dispose();
-  return out;
+  return out.translate(0, -CUT, HALF_WIDTH);
 }
 
 /** The bottom 60 % of the loaf: a plain capsule loaf (no slashes or stripes, they are on the lid) cut flat, crumb on top. */
@@ -35,7 +41,7 @@ function bottomOf(): BufferGeometry {
       gradient: { axis: "x", from: FOOD.bread.cookedUnder, to: FOOD.bread.cooked },
       position: [0, BREAD_HEIGHT / 2, 0],
       rotation: [0, 0, Math.PI / 2],
-      scale: [0.8 * (BREAD_HEIGHT / 0.1142), 1, 1],
+      scale: [0.8 * (BREAD_HEIGHT / 0.1142), 1, WIDEN],
     },
   ]);
   const flat = deform(loaf, ([x, y, z]) => [x, Math.min(y, CUT), z]);
@@ -48,76 +54,91 @@ function bottomOf(): BufferGeometry {
   return out;
 }
 
-/** The filling's loose parts: cucumber sticks with pale cut ends and carrot shreds (the pork is the cooked pork model). */
-function filling(): PartSpec[] {
-  const next = createPrng(71);
-  const parts: PartSpec[] = [];
-  for (const [x, z] of [
-    [-0.14, 0.035],
-    [-0.01, 0.04],
-    [0.12, 0.035],
-    [-0.07, -0.03],
-    [0.07, -0.035],
-  ] as const) {
-    parts.push({
-      shape: {
-        kind: "cylinder",
-        radiusTop: 0.012,
-        radiusBottom: 0.012,
-        height: 0.12,
-        radialSegments: 6,
+/** Four slices of pork like shingles along the loaf, sticking out at the front unless something else lies there. */
+function pork(front: number): PartSpec[] {
+  return [-0.142, -0.048, 0.046, 0.14].flatMap((x, i) =>
+    porkSlice(
+      { width: 0.112, depth: 0.13 },
+      {
+        position: [x, CUT + 0.02 + (i % 2) * 0.006, front],
+        rotation: [rad(12), rad(i % 2 === 0 ? 6 : -8), rad(7)],
       },
-      color: FOOD.cucumber.raw,
-      capColor: FOOD.cucumber.flesh,
-      position: [x, CUT + 0.026, z],
-      rotation: [0, rad(next() * 16 - 8), Math.PI / 2],
-    });
-  }
-  for (let i = 0; i < 7; i += 1) {
-    parts.push({
-      shape: { kind: "capsule", radius: 0.008, length: 0.07, capSegments: 2, radialSegments: 4 },
-      color: FOOD.carrot.raw,
-      position: [-0.17 + i * 0.056 + next() * 0.01, CUT + 0.036, 0.055 - next() * 0.1],
-      rotation: [rad(90 + next() * 30 - 15), 0, rad(next() * 70 - 35)],
-    });
-  }
-  return parts;
+    ),
+  );
+}
+
+/** Slices of cucumber at the given places along the loaf, leaning against what is behind them. */
+function cucumber(places: readonly number[], z: number): PartSpec[] {
+  return places.flatMap((x, i) =>
+    cucumberSlice(0.05, {
+      position: [x, CUT + 0.034 + (i % 2) * 0.006, z],
+      rotation: [rad(38), 0, rad(i % 2 === 0 ? 8 : -6)],
+    }),
+  );
+}
+
+/** A bundle of orange carrot sticks over the right half of the filling, sticking out at the front like a fringe. */
+function carrot(): PartSpec[] {
+  return [0.025, 0.05, 0.075, 0.1, 0.125, 0.15, 0.175].map((x, i) =>
+    carrotShred(
+      [x, CUT + 0.05 + (i % 2) * 0.012, 0.078 + ((i * 2) % 3) * 0.008],
+      82 + ((i * 5) % 3) * 8,
+    ),
+  );
+}
+
+/** Where the cucumber goes: the whole front edge, or what the carrot or the egg leaves of it. */
+function cucumberPlaces(has: Has): readonly number[] {
+  if (has("carrot")) return [-0.17, -0.1, -0.03];
+  if (has("fried-egg")) return [-0.18, -0.115, 0.115, 0.18];
+  return [-0.16, -0.08, 0, 0.08, 0.16];
 }
 
 /**
- * Banh mi: the grilled baguette laid diagonally and split, its top 40 % a lid tipped open over a long strip of
- * grilled pork, cucumber sticks and carrot shreds, with herb leaves poking out of both ends.
+ * Banh mi: a grilled baguette laid diagonally, split and opened towards the camera, the lid tipped back so that the
+ * filling lies in the open: slabs of pork, fried eggs, a row of cucumber slices, a frill of lettuce, carrot shreds.
  */
-export function banhMiFood(kit: RendererKit): BufferGeometry {
-  const bread = ingredientGeometry(kit, "bread", "cooked");
+export function banhMiFood(kit: RendererKit, has: Has): BufferGeometry {
   const bottom = bottomOf();
-  const lid = lidOf(bread).translate(0, -CUT, HALF_WIDTH);
-  const loose = bakeParts(filling());
-  const sandwich = assemble(
+  const lid = lidOf(ingredientGeometry(kit, "bread", "cooked"));
+  const dish = composer();
+  dish.use(bottom);
+  dish.use(lid, {
+    position: [0, CUT + HINGE.lift, -HALF_WIDTH - HINGE.back],
+    rotation: [-HINGE.tip, 0, 0],
+  });
+  if (has("lettuce")) dish.bake([lettuceFrill(0.46, 0.165, 6)], { position: [0, CUT + 0.012, 0] });
+  if (has("pork")) dish.bake(pork(has("cucumber") ? 0.004 : has("lettuce") ? 0.008 : 0.03));
+  if (has("cucumber")) dish.bake(cucumber(cucumberPlaces(has), has("lettuce") ? 0.045 : 0.088));
+  if (has("carrot")) dish.bake(carrot());
+  if (has("fried-egg")) {
+    const egg = ingredientGeometry(kit, "egg", "cooked:fry");
+    if (has("pork") || has("cucumber")) {
+      dish.use(egg, {
+        position: [0, CUT + (has("pork") ? 0.045 : 0.03), has("pork") ? 0.03 : 0.045],
+        rotation: [rad(14), rad(30), 0],
+        scale: [0.58, 0.9, 0.52],
+      });
+    } else {
+      for (const side of [-1, 1]) {
+        dish.use(egg, {
+          position: [side * 0.105, CUT + 0.014, 0.03],
+          rotation: [rad(14), rad(side * 50), 0],
+          scale: [0.56, 0.9, 0.56],
+        });
+      }
+    }
+  }
+  const sandwich = dish.build();
+  bottom.dispose();
+  lid.dispose();
+  return assemble(
     [
-      { geometry: bottom },
       {
-        geometry: ingredientGeometry(kit, "pork", "cooked"),
-        place: { position: [0, CUT - 0.004, 0], scale: [1.08, 0.7, 0.62] },
-      },
-      { geometry: loose },
-      {
-        geometry: ingredientGeometry(kit, "herbs", "chopped"),
-        place: { position: [-0.165, CUT + 0.002, -0.005], rotation: [0, rad(80), 0], scale: 0.62 },
-      },
-      {
-        geometry: ingredientGeometry(kit, "herbs", "chopped"),
-        place: { position: [0.165, CUT + 0.002, -0.005], rotation: [0, rad(-100), 0], scale: 0.62 },
-      },
-      {
-        geometry: lid,
-        place: { position: [0, CUT + GAP, -HALF_WIDTH + LID_BACK], rotation: [-LID_TIP, 0, 0] },
+        geometry: sandwich,
+        place: { position: [0, PLATE_FLOOR, SHIFT_Z], rotation: [0, rad(YAW), 0], scale: SIZE },
       },
     ],
-    [bottom, lid, loose],
-  );
-  return assemble(
-    [{ geometry: sandwich, place: { position: [0, PLATE_FLOOR, 0], rotation: [0, rad(YAW), 0] } }],
     [sandwich],
   );
 }

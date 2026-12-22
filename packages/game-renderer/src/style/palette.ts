@@ -80,6 +80,8 @@ export const FOOD = {
     core: 0xffb766,
     cooked: 0xb8430f,
     cookedFlesh: 0xd9561a,
+    /** The cut faces of boiled carrot in a finished curry: brighter than the sauce round them. */
+    served: 0xff7a2a,
     leaf: 0x4fae3b,
   },
   onion: { raw: 0x8e3b6e, streak: 0xa8558a, flesh: 0xf1d7ea, tip: 0xc8a27a, root: 0xd8c0a0 },
@@ -108,7 +110,15 @@ export const FOOD = {
   },
   lettuce: { raw: 0x8fd14f, inner: 0xc9ef8a, rib: 0xe9f7c8 },
   "wheat-noodles": { raw: 0xf2c75c, wave: 0xe8b847, cooked: 0xffe48f },
-  chicken: { raw: 0xf7b7a6, streak: 0xfbe3dc, bone: 0xf4ead2, cooked: 0xd9a066 },
+  chicken: {
+    raw: 0xf7b7a6,
+    streak: 0xfbe3dc,
+    bone: 0xf4ead2,
+    cooked: 0xd9a066,
+    /** Boiled chicken in a finished dish: paler than on its own, so that it stands off broth and curry. */
+    served: 0xf3cfa0,
+    servedShade: 0xc98a4e,
+  },
   potato: {
     raw: 0xb27b42,
     mottle: 0x946332,
@@ -116,6 +126,8 @@ export const FOOD = {
     flesh: 0xf5dc8c,
     cooked: 0xe09c2b,
     cookedSkin: 0x8e5f2e,
+    /** Boiled potato in a finished curry: a clearer yellow than the sauce round it. */
+    served: 0xffd65a,
   },
   "curry-block": {
     raw: 0x7a4a22,

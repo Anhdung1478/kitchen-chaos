@@ -1,6 +1,13 @@
 import { Float32BufferAttribute, type BufferGeometry } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { linearRgb, recolor, transformed, type PartSpec } from "../geometry";
+import {
+  bakeParts,
+  linearRgb,
+  normalizeGeometry,
+  recolor,
+  transformed,
+  type PartSpec,
+} from "../geometry";
 import type { IngredientId, IngredientLook } from "../keys";
 import type { RendererKit } from "../kit";
 import type { Vec3 } from "../types";
@@ -42,6 +49,55 @@ export function assemble(
   for (const geometry of owned) geometry.dispose();
   if (!merged) throw new Error("dishes: the pieces cannot be merged");
   return merged;
+}
+
+/** Puts a dish together piece by piece; `build` merges the pieces and disposes what was made for this dish alone. */
+export interface Composer {
+  /** Places cached geometry, which stays as it is. */
+  use(geometry: BufferGeometry, place?: Placement): void;
+  /** Bakes parts for this dish and places them as one piece. */
+  bake(parts: readonly PartSpec[], place?: Placement): void;
+  build(): BufferGeometry;
+}
+
+export function composer(): Composer {
+  const pieces: Piece[] = [];
+  const owned: BufferGeometry[] = [];
+  return {
+    use: (geometry, place = {}) => {
+      pieces.push({ geometry, place });
+    },
+    bake: (parts, place = {}) => {
+      const geometry = bakeParts(parts);
+      owned.push(geometry);
+      pieces.push({ geometry, place });
+    },
+    build: () => assemble(pieces, owned),
+  };
+}
+
+/** A copy without the triangles that have the colour `hex` in all three corners: one part of a baked model taken out. */
+export function withoutColor(geometry: BufferGeometry, hex: number): BufferGeometry {
+  const source = normalizeGeometry(geometry);
+  const [r, g, b] = linearRgb(hex);
+  const color = source.getAttribute("color");
+  const same = (i: number): boolean =>
+    Math.abs(color.getX(i) - r) < 1e-3 &&
+    Math.abs(color.getY(i) - g) < 1e-3 &&
+    Math.abs(color.getZ(i) - b) < 1e-3;
+  const keep: number[] = [];
+  for (let i = 0; i + 2 < color.count; i += 3) {
+    if (!(same(i) && same(i + 1) && same(i + 2))) keep.push(i, i + 1, i + 2);
+  }
+  for (const name of ["position", "normal", "uv", "color"] as const) {
+    const attribute = source.getAttribute(name);
+    const data: number[] = [];
+    for (const i of keep) {
+      for (let k = 0; k < attribute.itemSize; k += 1) data.push(attribute.getComponent(i, k));
+    }
+    source.setAttribute(name, new Float32BufferAttribute(data, attribute.itemSize));
+  }
+  return source;
 }
 
 /** Mixes the colour `from` (vertices equal to it, within 1e-3 in linear rgb) `amount` of the way towards `to`. */

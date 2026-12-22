@@ -31,8 +31,8 @@ function variantFor(key: ModelKey): ModelVariant | undefined {
 }
 
 describe("coverage: every model key has a real model", () => {
-  it("knows the 99 keys", () => {
-    expect(ALL_MODEL_KEYS).toHaveLength(99);
+  it("knows the 130 keys", () => {
+    expect(ALL_MODEL_KEYS).toHaveLength(130);
   });
 
   it.each(ALL_MODEL_KEYS)("%s is not a blockout and builds", (key) => {
