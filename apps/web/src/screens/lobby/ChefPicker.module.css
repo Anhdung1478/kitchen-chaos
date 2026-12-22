@@ -19,7 +19,7 @@
 }
 
 .chefs > [role="option"][data-selected="true"] {
-  background: radial-gradient(120% 120% at 50% 20%, #1f6a60, var(--kc-jade-900));
+  background: radial-gradient(120% 120% at 50% 20%, var(--kc-jade-700), var(--kc-jade-900));
   border-color: var(--kc-gold-400);
   box-shadow: var(--kc-glow-selected), var(--kc-shadow-well);
 }

@@ -12,9 +12,19 @@ const CROP = 0.6;
 
 /** What stands on a crate or a station, in a cell one unit wide: enough to tell them apart. */
 const DETAILS: Readonly<Record<string, ReactNode>> = {
-  board: <rect x="0.16" y="0.16" width="0.68" height="0.42" rx="0.06" fill="#fff" opacity="0.45" />,
+  board: (
+    <rect
+      x="0.16"
+      y="0.16"
+      width="0.68"
+      height="0.42"
+      rx="0.06"
+      style={{ fill: "var(--kc-egg-50)" }}
+      opacity="0.45"
+    />
+  ),
   stove: (
-    <g fill="none" stroke="#120c0a" strokeWidth="0.09" opacity="0.75">
+    <g fill="none" style={{ stroke: "var(--kc-then-950)" }} strokeWidth="0.09" opacity="0.75">
       <circle cx="0.5" cy="0.38" r="0.25" />
       <circle cx="0.5" cy="0.38" r="0.08" />
     </g>
@@ -22,25 +32,39 @@ const DETAILS: Readonly<Record<string, ReactNode>> = {
   grill: (
     <path
       d="M0.14 0.18h0.72M0.14 0.32h0.72M0.14 0.46h0.72M0.14 0.6h0.72"
-      stroke="#f8674a"
+      style={{ stroke: "var(--kc-son-400)" }}
       strokeWidth="0.06"
       opacity="0.8"
     />
   ),
-  sink: <rect x="0.18" y="0.16" width="0.64" height="0.44" rx="0.1" fill="#120c0a" opacity="0.4" />,
-  trash: <circle cx="0.5" cy="0.4" r="0.26" fill="#120c0a" opacity="0.5" />,
-  "plate-stack": <Dishes fill="#fbf3e2" />,
-  "bowl-stack": <Dishes fill="#4db2f0" />,
-  "dirty-return": <Dishes fill="#6a4a3a" />,
+  sink: (
+    <rect
+      x="0.18"
+      y="0.16"
+      width="0.64"
+      height="0.44"
+      rx="0.1"
+      style={{ fill: "var(--kc-then-950)" }}
+      opacity="0.4"
+    />
+  ),
+  trash: <circle cx="0.5" cy="0.4" r="0.26" style={{ fill: "var(--kc-then-950)" }} opacity="0.5" />,
+  "plate-stack": <Dishes colour="var(--kc-egg-50)" />,
+  "bowl-stack": <Dishes colour="var(--kc-slot-sky)" />,
+  "dirty-return": <Dishes colour="var(--kc-then-500)" />,
   "serving-window": (
-    <path d="M0 0h0.25v0.5h-0.25zM0.5 0h0.25v0.5h-0.25z" fill="#fbf3e2" opacity="0.85" />
+    <path
+      d="M0 0h0.25v0.5h-0.25zM0.5 0h0.25v0.5h-0.25z"
+      style={{ fill: "var(--kc-egg-50)" }}
+      opacity="0.85"
+    />
   ),
 };
 
-function Dishes({ fill }: { fill: string }) {
+function Dishes({ colour }: { colour: string }) {
   return (
-    <g stroke="#120c0a" strokeOpacity="0.45" strokeWidth="0.04">
-      <circle cx="0.5" cy="0.4" r="0.3" fill={fill} />
+    <g style={{ stroke: "var(--kc-then-950)" }} strokeOpacity="0.45" strokeWidth="0.04">
+      <circle cx="0.5" cy="0.4" r="0.3" style={{ fill: colour }} />
       <circle cx="0.5" cy="0.4" r="0.17" fill="none" />
     </g>
   );
@@ -106,8 +130,19 @@ export function LevelMiniMap({
         details.push(
           <g key={at} transform={`translate(${x * cell} ${y * cell}) scale(${cell})`}>
             {/* The front of the block, seen from above and a little before it. */}
-            <rect y="0.74" width="1" height="0.26" fill="#120c0a" opacity="0.38" />
-            <path d="M0 0.02h1M0.01 0v1" stroke="#fff" strokeWidth="0.03" opacity="0.16" />
+            <rect
+              y="0.74"
+              width="1"
+              height="0.26"
+              style={{ fill: "var(--kc-then-950)" }}
+              opacity="0.38"
+            />
+            <path
+              d="M0 0.02h1M0.01 0v1"
+              style={{ stroke: "var(--kc-egg-50)" }}
+              strokeWidth="0.03"
+              opacity="0.16"
+            />
             {food ? <CrateFood ingredient={food} /> : (DETAILS[kind] ?? null)}
           </g>,
         );
@@ -121,7 +156,7 @@ export function LevelMiniMap({
             y={y * cell}
             width={cell}
             height={cell}
-            fill="#120c0a"
+            style={{ fill: "var(--kc-then-950)" }}
             opacity="0.1"
           />,
         );
@@ -148,7 +183,7 @@ export function LevelMiniMap({
       />
       {cells}
       {/* The walls and the ground round them stand back from the kitchen. */}
-      <path d={shade} fill="#120c0a" opacity="0.5" />
+      <path d={shade} style={{ fill: "var(--kc-then-950)" }} opacity="0.5" />
       <g shapeRendering="auto">{details}</g>
       {spawns.slice(0, playerCount).map((s, i) => (
         <circle
@@ -158,7 +193,7 @@ export function LevelMiniMap({
           cy={(s.y + 0.5) * cell}
           r={cell * 0.32}
           fill={SLOT_COLORS[SLOT_COLOR_NAMES[i] ?? "coral"]}
-          style={{ stroke: "var(--kc-ink-800)" }}
+          style={{ stroke: "var(--kc-egg-50)" }}
           strokeWidth={Math.max(1, cell / 8)}
           data-spawn={i}
         />

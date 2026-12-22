@@ -18,13 +18,14 @@ function media(source: string, query: string): string {
 }
 
 describe("the lobby's buttons", () => {
-  it("stay at the bottom of the window, except in a very short one, and leave the focus clear", () => {
+  it("stay at the bottom of every window: only the columns above them may scroll", () => {
+    const screen = readFileSync(join(import.meta.dirname, "lobby/LobbyScreen.tsx"), "utf8");
+    expect(screen).toMatch(/<ScreenFrame[\s\S]*?\bfill\b/);
     const sheet = css("lobby/LobbyScreen.module.css");
-    const first = /\.actions\s*\{([^}]*)\}/.exec(sheet)?.[1] ?? "";
-    expect(first).toMatch(/position:\s*sticky/);
-    expect(first).toMatch(/bottom:\s*0/);
-    expect(sheet).toMatch(/:global\(html\):has\(\.actions\)\s*\{[^}]*scroll-padding-bottom/);
-    expect(media(sheet, "(max-height: 480px)")).toMatch(/\.actions\s*\{[^}]*position:\s*static/);
+    expect(sheet).toMatch(/\.screen\s*\{[^}]*grid-template-rows:\s*minmax\(0, 1fr\) auto/);
+    expect(media(sheet, "(max-width: 1023px), (max-height: 575px)")).toMatch(
+      /\.columns\s*\{[^}]*overflow-y:\s*auto/,
+    );
   });
 });
 
