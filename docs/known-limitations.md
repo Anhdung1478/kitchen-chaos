@@ -12,6 +12,7 @@ This is a game for friends, and everything below is known and accepted for the f
 - The server listens on all network interfaces; there is no setting to bind one.
 - The production container (`docker-compose.prod.yml`) was run end to end on one Windows PC with Docker Desktop, and reached through a Cloudflare quick tunnel on 2026-12-22. It was not tested on a Linux server, behind Caddy or nginx, or with players on other machines and networks; `docs/deployment.md` ("What was verified") lists what was and was not checked.
 - The Docker base images are pinned by tag (`node:24-bookworm-slim`, `postgres:17-alpine`), not by digest, so a rebuild can pick up a newer image with the same tag.
+- The production runtime image also contains the repository's development tools (pnpm's filtered install still installs the workspace root's development dependencies), so it is about 1 GB, roughly 300 MB more than it needs to be. It works.
 - All measurements were made on one PC with the server on the same machine. Play over a slow or unstable network was not measured, and there is no input buffer: the client smooths small position corrections.
 - If the server meets an internal error during a match, the match ends without a result and the room goes back to the lobby. If a room cannot be recovered, everyone returns to the menu without an explanation.
 
