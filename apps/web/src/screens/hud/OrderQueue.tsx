@@ -21,6 +21,8 @@ export type OrderMarks = ReadonlyMap<number, OrderMark>;
 interface Leaving {
   order: OrderView;
   index: number;
+  /** The time that was left on the card's bar when it left (0..1). */
+  left: number;
 }
 
 /**
@@ -61,10 +63,12 @@ export function OrderQueue({ marks, viewport }: { marks: OrderMarks; viewport?: 
       if (now - r.at > REMEMBER_MS) removed.current.delete(id);
     }
     const ids = new Set(orders.map((o) => o.id));
+    const tick = latestFrame()?.serverTick;
     before.forEach((order, index) => {
       if (ids.has(order.id)) return;
-      if (marks.has(order.id)) keep(order.id, { order, index });
-      else removed.current.set(order.id, { order, index, at: now });
+      const left = tick === undefined ? 1 : orderFraction(order, tick);
+      if (marks.has(order.id)) keep(order.id, { order, index, left });
+      else removed.current.set(order.id, { order, index, left, at: now });
     });
     // Only the list matters here; a newer mark is handled by the next effect.
   }, [orders]);
@@ -103,13 +107,13 @@ export function OrderQueue({ marks, viewport }: { marks: OrderMarks; viewport?: 
 
   const shown = useMemo(() => {
     const live = new Set(orders.map((o) => o.id));
-    const list: { order: OrderView; ghost: boolean }[] = orders.map((order) => ({
+    const list: { order: OrderView; ghost: Leaving | null }[] = orders.map((order) => ({
       order,
-      ghost: false,
+      ghost: null,
     }));
     for (const l of [...leaving].sort((a, b) => a.index - b.index)) {
       if (live.has(l.order.id)) continue;
-      list.splice(Math.min(l.index, list.length), 0, { order: l.order, ghost: true });
+      list.splice(Math.min(l.index, list.length), 0, { order: l.order, ghost: l });
     }
     return list;
   }, [orders, leaving]);
@@ -132,8 +136,11 @@ export function OrderQueue({ marks, viewport }: { marks: OrderMarks; viewport?: 
             order={buildOrderCardData(t, order)}
             status={marks.get(order.id) ?? "active"}
             barRef={
-              ghost
-                ? undefined
+              ghost !== null
+                ? // A leaving card is a new element with a full bar, and no frame writes to it any more.
+                  (el) => {
+                    if (el) setOrderBar(el, marks.get(order.id) === "expired" ? 0 : ghost.left);
+                  }
                 : (el) => {
                     if (el) bars.current.set(order.id, el);
                     else bars.current.delete(order.id);
