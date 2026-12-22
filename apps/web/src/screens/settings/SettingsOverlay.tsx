@@ -81,13 +81,15 @@ export function SettingsOverlay() {
         />
         <p className={styles.note}>{t("settings.overlayNote")}</p>
         <SettingsPanel inMatch />
-        <Button
-          variant="danger"
-          onClick={() => setConfirm(true)}
-          data-testid="settings-leave-match"
-        >
-          {t("game.leaveMatch")}
-        </Button>
+        <div className={styles.footer}>
+          <Button
+            variant="danger"
+            onClick={() => setConfirm(true)}
+            data-testid="settings-leave-match"
+          >
+            {t("game.leaveMatch")}
+          </Button>
+        </div>
       </Modal>
       <Modal
         open={open && confirming}
@@ -102,7 +104,7 @@ export function SettingsOverlay() {
             {errorMessage(t, errorCode)}
           </p>
         ) : null}
-        <div className={styles.confirmActions}>
+        <div className={styles.footer}>
           <Button variant="secondary" onClick={() => setConfirm(false)}>
             {t("game.stay")}
           </Button>

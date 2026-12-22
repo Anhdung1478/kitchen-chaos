@@ -2,7 +2,7 @@ import { useState } from "react";
 import { errorMessage } from "../../i18n/labels";
 import { useT } from "../../i18n/useT";
 import { roomClient } from "../../net/roomClient";
-import { Button, Panel } from "../../ui";
+import { Backdrop, Button, Panel } from "../../ui";
 import styles from "./GameScreen.module.css";
 
 const reloadPage = (): void => window.location.reload();
@@ -25,8 +25,14 @@ export function NoRuntimePanel() {
     });
   };
   return (
-    <main className={styles.fallback} data-testid="game-no-runtime">
-      <Panel>
+    // A stacking context of its own, so that the kitchen lies behind the plate and nothing else.
+    <main
+      className={styles.fallback}
+      style={{ isolation: "isolate" }}
+      data-testid="game-no-runtime"
+    >
+      <Backdrop />
+      <Panel variant="ornate">
         <div className={styles.fallbackBody}>
           <p role="status">{t("error.unknown")}</p>
           {errorCode !== null ? (

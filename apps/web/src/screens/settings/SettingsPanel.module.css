@@ -43,58 +43,65 @@
 .rows {
   display: flex;
   flex-direction: column;
-  gap: var(--kc-space-4);
+  gap: var(--kc-gap-row);
 }
 
+/* One setting: its name, then its control. */
 .row {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--kc-space-4);
+  min-height: 3rem;
+  padding: var(--kc-space-1) var(--kc-space-4);
+  background: var(--kc-row-face);
+  border: 1px solid var(--kc-row-line);
+  border-radius: var(--kc-radius-cell);
 }
 
 .rowLabel {
   flex: 0 0 9rem;
-  font-weight: 700;
+  color: var(--kc-egg-50);
+  font-size: 0.9375rem;
+  font-weight: 800;
 }
 
 .sectionLabel {
-  margin: 0;
-  font-family: var(--kc-font-display);
-  font-size: var(--kc-text-h3-size);
-  line-height: var(--kc-text-h3-line);
+  composes: head from "../../ui/Heading.module.css";
 }
 
 .qualityNote {
-  margin: 0;
-  color: var(--kc-ink-600);
-  font-size: var(--kc-text-small-size);
-  line-height: var(--kc-text-small-line);
+  color: var(--kc-egg-400);
+  font-size: var(--kc-fs-small);
+  line-height: 1.3;
+  font-weight: 700;
 }
 
 .cards {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
   gap: var(--kc-space-3);
+  padding: var(--kc-space-1) 0;
 }
 
+/* A choice among a few: a row of the list, jade and gold when it is the one. */
 .card {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   gap: var(--kc-space-1);
-  padding: var(--kc-space-3);
-  background: var(--kc-cream-50);
-  color: var(--kc-ink-800);
-  border: var(--kc-card-border);
-  border-radius: var(--kc-radius-md);
-  box-shadow: var(--kc-shadow-card);
+  padding: var(--kc-space-3) var(--kc-space-4);
+  background: var(--kc-row-face);
+  color: var(--kc-egg-50);
+  border: 1px solid var(--kc-row-line);
+  border-radius: var(--kc-radius-cell);
   text-align: left;
   cursor: pointer;
+  transition: border-color var(--kc-dur-fast) var(--kc-ease-out);
 }
 
 .card:hover {
-  background: var(--kc-cream-100);
+  border-color: var(--kc-gold-400);
 }
 
 .cardOn {
@@ -104,14 +111,16 @@
 }
 
 .cardTitle {
-  font-family: var(--kc-font-display);
-  font-size: var(--kc-text-h3-size);
-  font-weight: 700;
+  font-size: 0.9375rem;
+  line-height: 1.3;
+  font-weight: 800;
 }
 
 .cardDesc {
-  font-size: var(--kc-text-small-size);
-  line-height: var(--kc-text-small-line);
+  color: var(--kc-egg-200);
+  font-size: var(--kc-fs-small);
+  line-height: 1.35;
+  font-weight: 700;
 }
 
 .controls {
@@ -122,7 +131,8 @@
 }
 
 .captureNote {
-  font-size: var(--kc-text-body-size);
+  color: var(--kc-egg-50);
+  font-size: 0.875rem;
 }
 
 /* The live region stays mounted but takes no room (and no flex gap) while it has nothing to say. */
@@ -131,25 +141,52 @@
 }
 
 .captureError {
-  color: var(--kc-chili-700);
+  color: var(--kc-bad);
   font-weight: 700;
 }
 
+/* Rows of their own, a gap between them and no grid lines. */
 .bindTable {
   width: 100%;
-  border-collapse: collapse;
+  border-collapse: separate;
+  border-spacing: 0 var(--kc-gap-row);
 }
 
 .bindTable th,
 .bindTable td {
-  padding: 2px var(--kc-space-2);
   text-align: left;
   vertical-align: middle;
 }
 
 .bindTable thead th {
-  font-size: var(--kc-text-small-size);
-  color: var(--kc-ink-600);
+  padding: 0 var(--kc-space-3);
+  color: var(--kc-egg-400);
+  font-size: var(--kc-fs-tiny);
+  line-height: 1.45;
+  font-weight: 800;
+}
+
+.bindTable tbody th,
+.bindTable tbody td {
+  height: 2.5rem;
+  padding: 0.125rem var(--kc-space-3);
+  background: var(--kc-row-face);
+  border: solid var(--kc-row-line);
+  border-width: 1px 0;
+}
+
+.bindTable tbody th {
+  width: 40%;
+  color: var(--kc-egg-50);
+  border-left-width: 1px;
+  border-radius: var(--kc-radius-cell) 0 0 var(--kc-radius-cell);
+  font-size: 0.875rem;
+  font-weight: 800;
+}
+
+.bindTable tbody td:last-child {
+  border-right-width: 1px;
+  border-radius: 0 var(--kc-radius-cell) var(--kc-radius-cell) 0;
 }
 
 .slot {
@@ -184,18 +221,29 @@
 }
 
 .note {
-  margin: 0;
+  color: var(--kc-egg-400);
+  font-size: var(--kc-fs-small);
   font-weight: 700;
 }
 
+/* Where a dialog's own close button stands. */
 .close {
   position: absolute;
-  top: var(--kc-space-3);
-  right: var(--kc-space-3);
+  top: 1rem;
+  right: 1rem;
 }
 
 .confirmActions {
   display: flex;
   justify-content: flex-end;
   gap: var(--kc-space-3);
+}
+
+/* A dialog's actions: after a hair, at the right. */
+.footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--kc-space-3);
+  padding-top: var(--kc-space-3);
+  border-top: 1px solid var(--kc-hair);
 }
