@@ -297,9 +297,9 @@ Design, rules and tasks: [plans/milestone-10.md](plans/milestone-10.md). All tas
 
 **Done when:** all 37 dishes can be cooked and told apart on the order card at 640×360 and larger, every kitchen offers at least 4 dishes, the Starter Kitchen has none with 4 ingredients, and the full gate passes.
 
-## Milestone 11 — Chapters and stages (built, gate open)
+## Milestone 11 — Chapters and stages (done)
 
-Three chapters with 3, 5 and 7 stages that open one after another, filling grilled bread without a plate, and a flag that opens all stages for one account. Design, rules and tasks: [plans/milestone-11.md](plans/milestone-11.md). Tasks 11.1 to 11.7 are done; 11.8 (balance) and 11.9 (documents and gate) are open.
+Three chapters with 3, 5 and 7 stages that open one after another, filling grilled bread without a plate, and a flag that opens all stages for one account. Design, rules and tasks: [plans/milestone-11.md](plans/milestone-11.md). All tasks 11.1 to 11.9 are done; the owner's own try of Chapter 1 is still open. (Result: gate on 2026-12-22 at 3bf85b2, one run without retries: eslint, typecheck and prettier clean; `pnpm test` 386 files / 9130 tests; `pnpm test:integration` 16 files / 363 tests; `pnpm e2e` 28 of 28; `pnpm e2e:prod` 3/3; real-browser pass, scripted key presses, no defects. Not verified: human play, sound, 3 players, a reconnect in the new stages, a throw over the water in 3-5, a team win in Chapter 3, and full matches of 2-4, 2-5, 3-1 and 3-3 to 3-6.)
 
 ## Risks
 

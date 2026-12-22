@@ -64,6 +64,7 @@ This is a game for friends, and everything below is known and accepted for the f
 
 - There are short stutters: the level build takes 230–530 ms at match entry, the first switch to High quality during a match leaves one frame gap of about 130–180 ms, and a switch to Medium costs one task of about 120–135 ms. In a cold browser at High the last countdown digit can appear up to about 170 ms late.
 - A page that reloads during a match shows the order-card icons 0.8–1.8 s late.
+- On a slow PC the food pictures are late: with the CPU slowed 4 to 6 times, the first order picture takes about 8 to 26 s, or does not appear in the first 21 s. Until then a coloured circle shows.
 - Edge smoothing changes only from the next match (Settings says so). Everything else applies at once.
 - The Floating Restaurant look at High is the closest to the 300,000-triangle budget (268,155, measured before Milestone 11).
 - At the smallest supported window (640×360) the layout is cramped: the dish names on the order cards are very small (the pictures carry the meaning), the ingredient pictures are small, the "(you)" mark on the player's own name tag can be cut, Login, the Main menu and the lobby scroll as pages, and a toast can cover the controls hint or the Results title for a few seconds.

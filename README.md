@@ -2,7 +2,7 @@
 
 An original online 3D co-op cooking game for 1–4 players, played in PC browsers (the interface is in English and Vietnamese). Alone or with friends in one shared kitchen, you chop, cook, plate and serve orders against the clock. There are three chapters with 3, 5 and 7 stages (15 kitchens). Winning a stage with 1 star opens the next one. In a room, the host's progress decides which stages can be played; everyone in the team keeps the stars in their own progress. Grilled bread can be filled without a plate, but serving needs a plate. There are 37 dishes of 2 to 4 ingredients in six families (bánh mì, rice, phở, rolls, ramen, curry); each stage offers two to six of them, and the first chapter only those of 2 or 3. A host who is alone in a room can start at once, without the ready flag. A forgotten password can be reset with a code sent by email.
 
-**Status (2026-12-22):** Milestones 1–10 complete. Milestone 11 (chapters and stages) is built; its balance pass and final test run are open. The production stack has been built, run and played through a Cloudflare quick tunnel; there is no public deployment.
+**Status (2026-12-22):** Milestones 1–11 complete. The production stack has been built, run and played through a Cloudflare quick tunnel; there is no public deployment.
 
 ## Requirements
 
@@ -82,17 +82,18 @@ Workspace packages export their TypeScript source directly; there is no per-pack
 
 PostgreSQL, through Prisma (`prisma/schema.prisma`). Eight models: `User` (account, with the all-stages flag), `PlayerProfile` (display name, chef, lifetime totals), `PlayerSettings` (audio, graphics, key bindings, language), `Session` (a hashed session token per sign-in), `PasswordReset` (a user's one open password reset: a hashed code with its tries, or, once the right code was typed, a hashed token; each with an expiry), `Match` (one finished match: level, score, stars, times), `MatchParticipant` (each player's slot, chef, stats and personal-best flag in a match) and `LevelProgress` (best score, best stars and matches played per player and level). Positions, items, orders in progress and rooms are never stored. The tables, constraints and write rules are in [docs/database-schema.md](docs/database-schema.md).
 
-## Test results (2026-12-22, at commit bd57a48)
+## Test results (2026-12-22, at commit 3bf85b2)
 
-These results are from before Milestone 11.
+One run without retries.
 
 - `pnpm exec eslint .`, `pnpm typecheck` and `pnpm exec prettier --check .`: clean.
-- `pnpm test`: 372 files, 7685 tests pass.
-- `pnpm test:integration`: 15 files, 350 tests pass.
-- `pnpm e2e`: 28 of 28 tests pass (14 spec files).
+- `pnpm test`: 386 files, 9130 tests pass.
+- `pnpm test:integration`: 16 files, 363 tests pass.
+- `pnpm e2e`: 28 of 28 tests pass (14 spec files, run as 18 and 10).
 - `pnpm e2e:prod` (the built app served by the real server): 3 of 3 pass.
-- Coverage: every case in the required-coverage table of [docs/implementation-plan.md](docs/implementation-plan.md) was covered (46 of 46, counted on 2026-12-22 at commit f1b717b; not measured again since). The three kitchens of that time were played end to end with two players; the 3- and 4-player end-to-end matches run on the test kitchen.
-- Real-browser pass (Chromium, played by a script with real key presses, not by people): 1, 2 and 4 players in full matches on the new menus passed; median frame time 6.1 ms with no console errors. Not checked in the browser: 3 players and reconnect (covered by the end-to-end tests only). Not checked at all: sound, other browsers and human play. Password reset was last tried in the browser at commit c052600; sending real mail was not tried.
+- Coverage: every case in the required-coverage table of [docs/implementation-plan.md](docs/implementation-plan.md) was covered (46 of 46, counted on 2026-12-22 at commit f1b717b; not measured again since).
+- Real-browser pass (headed Chromium on an RTX 2060 SUPER at 1280x720, scripted key presses, not human play): a new account won 1-1, 1-2 and 1-3 in order with the Next stage button; bread was filled without a plate, then plated and served; two players with a host change; the server refused a locked stage; four players in 2-1 (2 stars) and 3-2 (played to the end, 0 stars, not won); the all-stages flag; 3-7 won alone with 1 star. The first dish pictures appeared after 0 to 2 s. No defects. Median frame time 6.1 ms, 95th percentile at most 12.2 ms.
+- Not covered by that pass: 3 players, a reconnect in the new stages, a throw over the water in 3-5, a team win in Chapter 3, and full matches of 2-4, 2-5, 3-1 and 3-3 to 3-6. Sound, other browsers and human play were not checked. Password reset was last tried in the browser at commit c052600; sending real mail was not tried.
 
 ## Production and hosting
 
