@@ -168,6 +168,7 @@ export const vi: Messages = {
     logout: "Đăng xuất",
     roomClosed: "Phòng của bạn đã đóng rồi.",
     roomClosedIdle: "Phòng đã đóng vì nghỉ lâu quá.",
+    roomLost: "Bạn bị mất kết nối nên không còn ở trong phòng nữa.",
   },
   lobby: {
     title: "Phòng chờ",

@@ -7,12 +7,25 @@ import type { RoomPlayer, RoomState } from "../net/protocol";
  */
 export type ConnectionStatus = "idle" | "connecting" | "connected" | "reconnecting" | "offline";
 
+/**
+ * Why the player is no longer in their room: it closed, it closed for being idle, or their place in
+ * it was gone when they came back from a lost connection (the room itself may still be open).
+ */
+export type ClosedNotice = "closed" | "idle" | "lost";
+
+/** The catalogue key of what the player is told. */
+export const CLOSED_NOTICE_KEYS = {
+  closed: "menu.roomClosed",
+  idle: "menu.roomClosedIdle",
+  lost: "menu.roomLost",
+} as const satisfies Record<ClosedNotice, string>;
+
 export interface RoomStoreState {
   /** The room the server says we are in; null when we hold no slot. */
   room: RoomState | null;
   status: ConnectionStatus;
   /** Why the room went away, for the main menu; cleared by whoever shows it. */
-  closedNotice: "closed" | "idle" | null;
+  closedNotice: ClosedNotice | null;
   /**
    * False from the moment a connection opens (and on every reconnect) until that connection's
    * first `room:state` or `room:none`: until then `room` may be stale or not yet sent. True
@@ -21,7 +34,7 @@ export interface RoomStoreState {
   roomKnown: boolean;
   setRoom(r: RoomState | null): void;
   setStatus(s: ConnectionStatus): void;
-  setClosedNotice(n: "closed" | "idle" | null): void;
+  setClosedNotice(n: ClosedNotice | null): void;
   setRoomKnown(known: boolean): void;
 }
 

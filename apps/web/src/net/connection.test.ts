@@ -529,18 +529,27 @@ describe("connection manager: rooms", () => {
     ]);
   });
 
-  it("a reconnect while holding a room followed by room:none closes the room once", () => {
+  it("a reconnect while holding a room followed by room:none says once that our place is gone, not that the room closed", () => {
     const sink = fakeSink();
     manager.setMatchSink(sink);
     const socket = inRoom();
     socket.serverDisconnect();
     socket.serverConnect();
     socket.fire("room:none", {});
+    expect(useRoom.getState()).toMatchObject({ room: null, closedNotice: "lost" });
+    expect(useToasts.getState().items).toEqual([
+      expect.objectContaining({ variant: "warning", text: en("menu.roomLost") }),
+    ]);
+    expect(sink.onRoomLeft).toHaveBeenCalledTimes(1);
+  });
+
+  it("room:none on a connection that is already in the room means the room closed", () => {
+    const socket = inRoom();
+    socket.fire("room:none", {});
     expect(useRoom.getState()).toMatchObject({ room: null, closedNotice: "closed" });
     expect(useToasts.getState().items).toEqual([
       expect.objectContaining({ variant: "warning", text: en("menu.roomClosed") }),
     ]);
-    expect(sink.onRoomLeft).toHaveBeenCalledTimes(1);
   });
 
   it("a reconnect followed by room:state keeps the room with no notice", () => {

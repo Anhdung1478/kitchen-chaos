@@ -51,7 +51,7 @@ test("a player who reloads mid-match is back in the same slot with the match run
 const SOCKET_CONNECT_TIMEOUT_MS = 20_000;
 const MAX_RECONNECT_DELAY_MS = 5_000;
 
-test('a player whose room was cleaned up while away sees "Your room has closed"', async ({
+test("a player whose room was cleaned up while away is told that they are no longer in it", async ({
   openPlayer,
 }) => {
   // The lobby holds a disconnected player's slot for LIMITS.lobbySlotHoldMs (20 s); a room left
@@ -106,8 +106,8 @@ test('a player whose room was cleaned up while away sees "Your room has closed"'
       description: `${attempts.join("; ")}; notice at ${Date.now() - cutAt} ms`,
     });
   }
-  await expect(notice).toHaveText("Your room has closed.");
-  await expect(notice).toHaveAttribute("data-reason", "closed");
+  await expect(notice).toHaveText("You lost connection and are no longer in the room.");
+  await expect(notice).toHaveAttribute("data-reason", "lost");
   await expect(page.getByTestId("lobby")).toHaveCount(0);
   expect(await debugConnection(page)).toBe("connected");
 });

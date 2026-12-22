@@ -1,7 +1,7 @@
 import { stageLabel } from "../campaign/stageLabel";
 import { useLanguage } from "../i18n/language";
 import { createT } from "../i18n/translate";
-import { useRoom } from "../state/room";
+import { CLOSED_NOTICE_KEYS, useRoom, type ClosedNotice } from "../state/room";
 import { useSession, type SessionState } from "../state/session";
 import { useToasts } from "../state/toasts";
 import {
@@ -236,8 +236,9 @@ export class ConnectionManager {
     };
     const onRoomNone = (raw: unknown): void => {
       if (!live() || check("room:none", rooms["room:none"], raw) === null) return;
-      // Only news when we thought we had a room: a reconnect after it closed.
-      if (room().room !== null) this.roomGone("closed");
+      // Only news when we thought we had a room. As the first word of a new connection it says that
+      // our place is gone, not why: the hold ran out, or the room closed.
+      if (room().room !== null) this.roomGone(room().roomKnown ? "closed" : "lost");
       room().setRoomKnown(true);
     };
     const onReplaced = (raw: unknown): void => {
@@ -309,13 +310,11 @@ export class ConnectionManager {
     };
   }
 
-  /** The room closed (while we were here or away): clear it, note why, toast, tell the sink. */
-  private roomGone(notice: "closed" | "idle"): void {
+  /** We are no longer in the room: clear it, note why, toast, tell the sink. */
+  private roomGone(notice: ClosedNotice): void {
     const t = createT(useLanguage.getState().lang);
     useRoom.getState().setClosedNotice(notice);
-    useToasts
-      .getState()
-      .push("warning", t(notice === "idle" ? "menu.roomClosedIdle" : "menu.roomClosed"));
+    useToasts.getState().push("warning", t(CLOSED_NOTICE_KEYS[notice]));
     this.roomLeft();
   }
 }

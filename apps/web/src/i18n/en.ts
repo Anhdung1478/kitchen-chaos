@@ -166,6 +166,7 @@ export const en = {
     logout: "Log out",
     roomClosed: "Your room has closed.",
     roomClosedIdle: "Your room closed after a long break.",
+    roomLost: "You lost connection and are no longer in the room.",
   },
   lobby: {
     title: "Lobby",

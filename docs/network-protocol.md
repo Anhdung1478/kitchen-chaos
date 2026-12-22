@@ -409,7 +409,7 @@ The server decides where a returning player belongs. The client keeps no room co
 5. If the room is in the `results` phase, the server also resends `match:end` and, once the result is saved, `match:saved`.
 6. The client's screen follows the room phase it was sent: lobby, game or results.
 
-A user with no slot anywhere gets `room:none {}` on connection and stays on the main menu. A player whose room was cleaned up while they were away is in that situation, and the menu shows "Your room has closed".
+A user with no slot anywhere gets `room:none {}` on connection and stays on the main menu. A player whose slot was freed, or whose room was cleaned up, while they were away is in that situation. The message does not say which, so the menu tells them that they lost connection and are no longer in the room.
 
 To leave for good instead of rejoining, the client sends `room:leave`.
 

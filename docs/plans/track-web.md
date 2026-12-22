@@ -415,6 +415,7 @@ Both columns are binding. Keys are relative to the namespace in each heading.
 | `logout` | Log out | Đăng xuất |
 | `roomClosed` | Your room has closed. | Phòng của bạn đã đóng rồi. |
 | `roomClosedIdle` | Your room closed after a long break. | Phòng đã đóng vì nghỉ lâu quá. |
+| `roomLost` | You lost connection and are no longer in the room. | Bạn bị mất kết nối nên không còn ở trong phòng nữa. |
 
 #### `lobby`
 
@@ -1599,7 +1600,7 @@ export function routeForPhase(room: RoomState | null, currentPath: string): stri
 **Behaviour:** (`network-protocol.md` §2, §3, §6)
 - Connect when the session becomes `authenticated`; disconnect and clear the room when it becomes `anonymous` or `unreachable`. Status: `connecting` before the first connect, `connected` on `connect`, `reconnecting` on a `disconnect` that Socket.IO will retry, `offline` when the server disconnected us (`io server disconnect`) or the manager gave up.
 - `room:state` → `setRoom`. `room:closed { reason }` → room null, `closedNotice` `idle` when `reason === "idle"`, else `closed`, and a warning toast (`menu.roomClosedIdle` / `menu.roomClosed`); the sink's `onRoomLeft` is called.
-- **Room gone while away (ruling: `room:none` replaces the 3-second guess):** the server sends `room:none {}` on connect when the user holds no slot. If the store still has a room (a reconnect after the room closed), clear it, set `closedNotice: "closed"`, show the warning toast `menu.roomClosed` and call `onRoomLeft`. With no room in the store (the first connect after a page load) it changes nothing and shows nothing. There is no timer.
+- **Room gone while away (ruling: `room:none` replaces the 3-second guess):** the server sends `room:none {}` on connect when the user holds no slot. If the store still has a room (a reconnect after the slot was freed or the room closed), clear it, set `closedNotice: "lost"`, show the warning toast `menu.roomLost` and call `onRoomLeft`. With no room in the store (the first connect after a page load) it changes nothing and shows nothing. There is no timer.
 - `session:replaced` → `useSession.getState().expire("replaced")`; `session:expired` → `expire("expired")`; a `connect_error` whose message is `unauthorized` → `expire("expired")`.
 - `match:start`, `match:snap`, `match:events`, `match:end`, `match:saved` go to the `MatchSink`; connection changes call `onConnectionChange`. Without a sink they are dropped.
 - Room client: each call emits with an ack; requests without fields send `{}` (the shared `EmptyPayloadSchema` rejects `undefined`); it resolves `{ ok: false, code: "timeout" }` after 5 s, and `{ ok: false, code: "offline" }` at once when not connected (nothing emitted). `join` upper-cases the code. A successful `leave` calls `onLeft` (which clears the room and calls the sink's `onRoomLeft`).

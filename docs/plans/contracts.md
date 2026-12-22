@@ -198,7 +198,7 @@ As built, plus `room:none` (§1.7): `ROOM_PHASES` / `RoomPhase`, `RoomPlayer`, `
 
 - Requests with no data send `{}` (never `undefined`): `EmptyPayloadSchema` is `z.object({})`.
 - `room:closed` reasons: `idle` (the only one a connected client can receive).
-- **`room:none {}`** (server → client, ruling): sent once right after a socket connects when the user owns no slot in any room. A client that was in a room (or waiting for a rejoin) and gets `room:none` shows "Your room has closed" on the main menu; there is no timer-based guess.
+- **`room:none {}`** (server → client, ruling): sent once right after a socket connects when the user owns no slot in any room. A client that was in a room (or waiting for a rejoin) and gets `room:none` as the first word of a new connection shows "You lost connection and are no longer in the room." on the main menu (on a connection already in the room: "Your room has closed"); there is no timer-based guess.
 - **Results phase:** "Back to lobby" (`room:backToLobby`) and "Play again" (`room:restart`) are host-only. Non-hosts see "Waiting for host" and a "Leave room" button (`room:leave`).
 
 ### 1.5 Client timing rules (web and server agree on these)

@@ -37,6 +37,7 @@ describe("room-closed notice on the main menu", () => {
   it.each([
     ["closed", "menu.roomClosed"],
     ["idle", "menu.roomClosedIdle"],
+    ["lost", "menu.roomLost"],
   ] as const)("shows the %s message in a status region", (notice, key) => {
     useRoom.setState({ closedNotice: notice });
     renderMenu();
