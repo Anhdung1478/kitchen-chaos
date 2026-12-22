@@ -2,6 +2,7 @@ import { getLevel, getRecipe, type LevelDef, type RecipeDef } from "@kc/game-con
 import { selectProfile } from "@kc/game-core";
 import { formatDuration } from "../../i18n/translate";
 import { useT } from "../../i18n/useT";
+import type { PlayerCount } from "../../net/protocol";
 import { Badge, StarRating } from "../../ui";
 import { ModelIcon } from "../../ui/ModelIcon";
 import styles from "./DifficultyPanel.module.css";
@@ -27,7 +28,7 @@ export function DifficultyPanel({
   playerCount,
 }: {
   levelId: string;
-  playerCount: 2 | 3 | 4;
+  playerCount: PlayerCount;
 }) {
   const t = useT();
   const levelKey = `level.${levelId}`;
@@ -45,7 +46,7 @@ export function DifficultyPanel({
         <p className={styles.blurb}>{t.has(blurbKey) ? t(blurbKey) : ""}</p>
         {level && profile ? (
           <>
-            <h4 className={styles.sub}>{t("difficulty.forPlayers", { count: playerCount })}</h4>
+            <h4 className={styles.sub}>{t.plural("difficulty.forPlayers", playerCount)}</h4>
             <ul className={styles.facts}>
               <li>{t("difficulty.orderEvery", { s: profile.orderInterval })}</li>
               <li>{t("difficulty.maxOrders", { n: profile.maxActiveOrders })}</li>

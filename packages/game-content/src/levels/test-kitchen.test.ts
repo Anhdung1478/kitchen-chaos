@@ -43,7 +43,8 @@ describe("TEST_KITCHEN", () => {
     });
   });
 
-  it("has the same profile for 2, 3 and 4 players", () => {
+  it("has the same profile for 1, 2, 3 and 4 players", () => {
+    expect(TEST_KITCHEN.profiles["1"]).toEqual(PROFILE);
     expect(TEST_KITCHEN.profiles["2"]).toEqual(PROFILE);
     expect(TEST_KITCHEN.profiles["3"]).toEqual(PROFILE);
     expect(TEST_KITCHEN.profiles["4"]).toEqual(PROFILE);

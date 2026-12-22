@@ -675,6 +675,37 @@ describe("history and progress", () => {
     }
   });
 
+  it("saves a one-player match, lists it, and counts it in the player's progress", async () => {
+    const s = await start();
+    const a = await newUser(s);
+    const b = await newUser(s);
+    const solo = await saveMatch(s, [a.user.id], { score: 90, stars: 1 });
+    expect(solo.playerCount).toBe(1);
+    const [entry] = (await page(s, a.cookie)).matches;
+    expect(entry).toMatchObject({
+      matchId: solo.matchId,
+      playerCount: 1,
+      finalScore: 90,
+      stars: 1,
+      slot: 0,
+      personalBest: true,
+    });
+    expect(entry!.players.map((p) => p.userId)).toEqual([a.user.id]);
+
+    // Solo and team matches share one personal best per level.
+    const progress = () =>
+      prisma.levelProgress.findUniqueOrThrow({
+        where: { userId_levelId: { userId: a.user.id, levelId: LEVEL } },
+      });
+    expect(await progress()).toMatchObject({ bestScore: 90, bestStars: 1, matchesCompleted: 1 });
+    await saveMatch(s, [a.user.id, b.user.id], { score: 120, stars: 2 });
+    expect(await progress()).toMatchObject({ bestScore: 120, bestStars: 2, matchesCompleted: 2 });
+    const lower = await saveMatch(s, [a.user.id], { score: 100, stars: 2 });
+    expect(await progress()).toMatchObject({ bestScore: 120, bestStars: 2, matchesCompleted: 3 });
+    const newest = (await page(s, a.cookie, { limit: 1 })).matches[0];
+    expect(newest).toMatchObject({ matchId: lower.matchId, playerCount: 1, personalBest: false });
+  });
+
   it("pages five matches by two, newest first, with no repeats", async () => {
     const s = await start();
     const a = await newUser(s);

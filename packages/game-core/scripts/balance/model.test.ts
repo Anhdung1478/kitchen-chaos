@@ -54,10 +54,12 @@ describe("estimateRecipe", () => {
 
 describe("estimateLevel", () => {
   it("more players serve at least as many orders; thresholds are ascending positive integers", () => {
+    const one = estimateLevel(LEVEL_KITCHEN, 1);
     const two = estimateLevel(LEVEL_KITCHEN, 2);
     const three = estimateLevel(LEVEL_KITCHEN, 3);
+    expect(two.ordersAverage).toBeGreaterThanOrEqual(one.ordersAverage);
     expect(three.ordersAverage).toBeGreaterThanOrEqual(two.ordersAverage);
-    for (const e of [two, three]) {
+    for (const e of [one, two, three]) {
       const [a, b, c] = e.suggested;
       expect(Number.isInteger(a) && Number.isInteger(b) && Number.isInteger(c)).toBe(true);
       expect(a).toBeGreaterThanOrEqual(5);
@@ -110,12 +112,13 @@ describe("renderReport", () => {
   it("has one table row per estimate and lists every MODEL constant", () => {
     const base = estimateLevel(LEVEL_KITCHEN, 2);
     const list: LevelEstimate[] = [
+      { ...base, players: 1 },
       { ...base, players: 2 },
       { ...base, players: 3 },
       { ...base, players: 4 },
     ];
     const text = renderReport(list);
-    expect(text.split("\n").filter((l) => l.startsWith(`| ${base.levelId} `))).toHaveLength(3);
+    expect(text.split("\n").filter((l) => l.startsWith(`| ${base.levelId} `))).toHaveLength(4);
     for (const key of Object.keys(MODEL)) expect(text).toContain(key);
     for (const value of Object.values(MODEL)) expect(text).toContain(String(value));
   });

@@ -1,5 +1,6 @@
 import { render } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
+import type { PlayerCount } from "../../net/protocol";
 import { LevelMiniMap } from "./LevelMiniMap";
 
 describe("LevelMiniMap", () => {
@@ -23,6 +24,9 @@ describe("LevelMiniMap", () => {
   });
 
   it("marks one spawn per player", () => {
+    const one = render(<LevelMiniMap levelId="starter-kitchen" playerCount={1} />);
+    expect(one.container.querySelectorAll("[data-spawn]")).toHaveLength(1);
+    one.unmount();
     const two = render(<LevelMiniMap levelId="starter-kitchen" playerCount={2} />);
     expect(two.container.querySelectorAll("[data-spawn]")).toHaveLength(2);
     two.unmount();
@@ -31,7 +35,7 @@ describe("LevelMiniMap", () => {
   });
 
   it("shows the extra stations a bigger team gets", () => {
-    const stations = (n: 2 | 3 | 4) => {
+    const stations = (n: PlayerCount) => {
       const r = render(<LevelMiniMap levelId="night-market" playerCount={n} />);
       const counts: Record<string, number> = {};
       for (const c of r.container.querySelectorAll("[data-cell]")) {
@@ -47,5 +51,10 @@ describe("LevelMiniMap", () => {
   it("names the map for assistive technology", () => {
     const { getByRole } = render(<LevelMiniMap levelId="starter-kitchen" playerCount={3} />);
     expect(getByRole("img", { name: "Map of Starter Kitchen for 3 chefs" })).toBeInTheDocument();
+  });
+
+  it("names the map for one chef in the singular", () => {
+    const { getByRole } = render(<LevelMiniMap levelId="starter-kitchen" playerCount={1} />);
+    expect(getByRole("img", { name: "Map of Starter Kitchen for 1 chef" })).toBeInTheDocument();
   });
 });

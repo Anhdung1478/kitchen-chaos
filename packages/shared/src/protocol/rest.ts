@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { MAX_PLAYERS, MIN_PLAYERS } from "../constants";
 import {
   chefIdSchema,
   displayNameSchema,
@@ -314,7 +315,7 @@ const slotNumber = z.number().int().min(0).max(3);
 export const MatchHistoryEntrySchema: z.ZodType<MatchHistoryEntry> = z.object({
   matchId: uuidSchema,
   levelId: levelIdSchema,
-  playerCount: z.number().int().min(2).max(4),
+  playerCount: z.number().int().min(MIN_PLAYERS).max(MAX_PLAYERS),
   startedAt: z.iso.datetime(),
   endedAt: z.iso.datetime(),
   finalScore: count,

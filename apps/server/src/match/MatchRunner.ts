@@ -6,6 +6,7 @@ import {
   type InputMsg,
   type MatchResult,
   type MatchStart,
+  type PlayerCount,
   type Snapshot,
 } from "@kc/shared";
 import { LIMITS } from "../config/limits";
@@ -378,7 +379,7 @@ export class MatchRunner {
   }
 }
 
-function toPlayerCount(n: number): 2 | 3 | 4 {
-  if (n === 2 || n === 3 || n === 4) return n;
-  throw new Error(`MatchRunner: a match has 2 to 4 players, not ${n}.`);
+function toPlayerCount(n: number): PlayerCount {
+  if (n === 1 || n === 2 || n === 3 || n === 4) return n;
+  throw new Error(`MatchRunner: a match has 1 to 4 players, not ${n}.`);
 }

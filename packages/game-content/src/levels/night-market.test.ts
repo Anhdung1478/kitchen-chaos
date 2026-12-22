@@ -56,7 +56,17 @@ describe("NIGHT_MARKET", () => {
     expect(NIGHT_MARKET.testOnly).toBe(false);
   });
 
-  it("has the three difficulty profiles", () => {
+  it("has the four difficulty profiles", () => {
+    expect(NIGHT_MARKET.profiles["1"]).toEqual({
+      orderInterval: 40,
+      maxActiveOrders: 2,
+      recipeWeights: { "pho-bo": 20, "banh-mi": 55, "spring-rolls": 25 },
+      deadlineMultiplier: 1.6,
+      starThresholds: [105, 170, 290],
+      plateCount: 3,
+      bowlCount: 2,
+      extraStations: [],
+    });
     expect(NIGHT_MARKET.profiles["2"]).toEqual({
       orderInterval: 26,
       maxActiveOrders: 3,
@@ -93,8 +103,8 @@ describe("NIGHT_MARKET", () => {
   });
 
   it("has weights over exactly the menu summing to 100 and overrides on plain counters", () => {
-    const sizes = [0, 1, 2];
-    (["2", "3", "4"] as const).forEach((n, i) => {
+    const sizes = [0, 0, 1, 2];
+    (["1", "2", "3", "4"] as const).forEach((n, i) => {
       const p = NIGHT_MARKET.profiles[n];
       expect(Object.keys(p.recipeWeights).sort()).toEqual([...NIGHT_MARKET.menu].sort());
       expect(Object.values(p.recipeWeights).reduce((a, b) => a + b, 0)).toBe(100);

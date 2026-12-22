@@ -1,4 +1,5 @@
 import type { LevelDef, StationTypeDef } from "@kc/game-content";
+import type { PlayerCount } from "@kc/shared";
 import { describe, expect, it } from "vitest";
 import { setContentSource } from "../content";
 import { isSolid, setTileSolid } from "../physics";
@@ -19,7 +20,7 @@ function deepCopy(level: LevelDef): LevelDef {
 
 function withExtra(
   level: LevelDef,
-  count: "2" | "3" | "4",
+  count: `${PlayerCount}`,
   extraStations: { x: number; y: number; symbol: string }[],
 ): LevelDef {
   return withLevel(level, {
@@ -200,7 +201,7 @@ describe("loadLevel: LEVEL_OPEN and LEVEL_WATER", () => {
 });
 
 describe("loadLevel: validation", () => {
-  const cases: [string, () => LevelDef, 2 | 3 | 4, RegExp][] = [
+  const cases: [string, () => LevelDef, PlayerCount, RegExp][] = [
     [
       "ragged rows",
       () =>

@@ -7,6 +7,7 @@ import type {
   MatchStart,
   MatchStartPlayer,
   OrderSnap,
+  PlayerCount,
   PlayerSnap,
   Snapshot,
   StationSnap,
@@ -95,7 +96,7 @@ export function makeDelta(
 
 export interface MatchStartOptions {
   levelId?: string;
-  playerCount?: 2 | 3 | 4;
+  playerCount?: PlayerCount;
   seed?: number;
   serverTime?: number;
   startsAtTick?: number;

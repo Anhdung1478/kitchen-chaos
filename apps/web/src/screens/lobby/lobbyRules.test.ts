@@ -26,11 +26,26 @@ function room(players: RoomPlayer[]): RoomState {
 }
 
 describe("startState", () => {
-  it("needs players when the host is alone", () => {
-    expect(startState(room([player(0, { ready: true })]), "u0")).toEqual({
-      canStart: false,
-      hint: "needPlayers",
-    });
+  it("lets a host who is alone start, ready or not, with no hint", () => {
+    for (const ready of [false, true]) {
+      expect(startState(room([player(0, { ready })]), "u0")).toEqual({
+        canStart: true,
+        hint: null,
+      });
+    }
+  });
+  it("needs ready again as soon as a second player is connected", () => {
+    const r = room([player(0), player(1, { ready: true })]);
+    expect(startState(r, "u0")).toEqual({ canStart: false, hint: "needReady" });
+  });
+  it("needs players when nobody is connected", () => {
+    const r = room([player(0, { ready: true, connected: false })]);
+    expect(startState(r, "u0")).toEqual({ canStart: false, hint: "needPlayers" });
+  });
+  it("keeps the ready rule when the only connected player is not the host", () => {
+    const r = room([player(0, { connected: false }), player(1)]);
+    expect(startState(r, "u0").hint).toBe("needReady");
+    expect(startState(r, "u1").hint).toBe("notHost");
   });
   it("needs ready when a connected player is not ready", () => {
     expect(startState(room([player(0, { ready: true }), player(1)]), "u0")).toEqual({
@@ -54,9 +69,9 @@ describe("startState", () => {
     ]);
     expect(startState(r, "u0").canStart).toBe(true);
   });
-  it("does not count a disconnected player as a player", () => {
-    const r = room([player(0, { ready: true }), player(1, { ready: true, connected: false })]);
-    expect(startState(r, "u0").hint).toBe("needPlayers");
+  it("does not count a disconnected player: the host left with one is alone", () => {
+    const r = room([player(0), player(1, { connected: false })]);
+    expect(startState(r, "u0")).toEqual({ canStart: true, hint: null });
   });
   it("is notHost for everyone but the host, even when ready", () => {
     const r = room([player(0, { ready: true }), player(1, { ready: true })]);
@@ -66,8 +81,12 @@ describe("startState", () => {
 });
 
 describe("effectivePlayerCount", () => {
-  it("is 2 with one connected player", () => {
-    expect(effectivePlayerCount(room([player(0), player(1, { connected: false })]))).toBe(2);
+  it("is 1 with one connected player, and with none", () => {
+    expect(effectivePlayerCount(room([player(0), player(1, { connected: false })]))).toBe(1);
+    expect(effectivePlayerCount(room([player(0, { connected: false })]))).toBe(1);
+  });
+  it("is 2 with two connected players", () => {
+    expect(effectivePlayerCount(room([player(0), player(1)]))).toBe(2);
   });
   it("is 3 with three connected players", () => {
     expect(effectivePlayerCount(room([player(0), player(1), player(2)]))).toBe(3);

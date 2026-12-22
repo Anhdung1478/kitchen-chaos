@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { PLAYER_COUNTS } from "../constants";
 import { keyframe, MATCH_ID, matchResult, matchStart, USER_A, USER_B } from "./fixtures";
 import {
   DifficultyProfileSchema,
@@ -131,9 +132,20 @@ describe("match payload rules", () => {
     expect(SnapshotSchema.safeParse({ ...keyframe, combo: 5 }).success).toBe(false);
   });
 
-  it("rejects a match result with stars above 3 or a player count of 1", () => {
+  it("rejects a match result with stars above 3 or a player count outside 1–4", () => {
     expect(MatchResultSchema.safeParse({ ...matchResult, stars: 4 }).success).toBe(false);
-    expect(MatchResultSchema.safeParse({ ...matchResult, playerCount: 1 }).success).toBe(false);
+    expect(MatchResultSchema.safeParse({ ...matchResult, playerCount: 0 }).success).toBe(false);
+    expect(MatchResultSchema.safeParse({ ...matchResult, playerCount: 5 }).success).toBe(false);
+  });
+
+  it("accepts every player count from 1 to 4 in a match start and a result, and no other", () => {
+    for (const playerCount of PLAYER_COUNTS) {
+      expect(MatchResultSchema.safeParse({ ...matchResult, playerCount }).success).toBe(true);
+      expect(MatchStartSchema.safeParse({ ...matchStart, playerCount }).success).toBe(true);
+    }
+    for (const playerCount of [0, 5]) {
+      expect(MatchStartSchema.safeParse({ ...matchStart, playerCount }).success).toBe(false);
+    }
   });
 
   it("rejects a match result player without a chefId or with an invalid one", () => {

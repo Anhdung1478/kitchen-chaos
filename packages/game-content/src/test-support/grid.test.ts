@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
+import type { PlayerCount } from "@kc/shared";
 import type { DifficultyProfile, LevelDef, TileOverride } from "../schema";
 import { applyOverrides, flood, isWalkable, parseGrid, walkableTiles } from "./grid";
 
-type Extra = Partial<Record<"2" | "3" | "4", TileOverride[]>>;
+type Extra = Partial<Record<`${PlayerCount}`, TileOverride[]>>;
 
 function profile(extraStations: TileOverride[]): DifficultyProfile {
   return {
@@ -30,6 +31,7 @@ function makeLevel(
     menu: ["ramen"],
     durationSeconds: 240,
     profiles: {
+      "1": profile(extra["1"] ?? []),
       "2": profile(extra["2"] ?? []),
       "3": profile(extra["3"] ?? []),
       "4": profile(extra["4"] ?? []),

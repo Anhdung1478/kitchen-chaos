@@ -1,9 +1,8 @@
+import { PLAYER_COUNTS, type PlayerCount } from "@kc/shared";
 import { describe, expect, it } from "vitest";
 import { listLevels } from "../index";
 import { flood, parseGrid, type Pos, type StationInfo } from "../test-support/grid";
 
-type Count = 2 | 3 | 4;
-const COUNTS: readonly Count[] = [2, 3, 4];
 const key = (p: Pos): string => `${p.x},${p.y}`;
 const show = (p: Pos): string => `(${p.x},${p.y})`;
 const neighbours = (p: Pos): Pos[] => [
@@ -23,7 +22,7 @@ const accessTiles = (s: StationInfo, walk: Set<string>): Pos[] =>
   neighbours(s).filter((p) => walk.has(key(p)));
 
 /** Problems for one level at one player count. The gangplank counts as walkable. */
-function problems(level: (typeof LEVELS)[number], n: Count): string[] {
+function problems(level: (typeof LEVELS)[number], n: PlayerCount): string[] {
   const g = parseGrid(level, n);
   const spawns = g.spawns.slice(0, n).filter((s): s is Pos => s !== null);
   const walk = flood(g, spawns, true);
@@ -56,7 +55,7 @@ function problems(level: (typeof LEVELS)[number], n: Count): string[] {
 
 describe("spawn tiles do not seal stations", () => {
   for (const level of LEVELS) {
-    for (const n of COUNTS) {
+    for (const n of PLAYER_COUNTS) {
       it(`${level.id} with ${n} players: the test checks at least one essential station`, () => {
         expect(parseGrid(level, n).stations.filter(essential).length).toBeGreaterThan(0);
       });

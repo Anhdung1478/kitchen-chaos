@@ -90,7 +90,7 @@ export const vi: Messages = {
     already_in_room: "Bạn đang ở trong một phòng rồi.",
     not_in_room: "Bạn chưa vào phòng nào.",
     not_host: "Chỉ chủ phòng mới làm được việc này.",
-    not_enough_players: "Cần ít nhất 2 đầu bếp.",
+    not_enough_players: "Cần ít nhất 1 đầu bếp.",
     players_not_ready: "Vẫn còn người chưa sẵn sàng.",
     invalid_level: "Căn bếp này không có sẵn.",
     invalid_chef: "Đầu bếp này không có sẵn.",
@@ -150,12 +150,15 @@ export const vi: Messages = {
     map: "Căn bếp",
     hostPicksMap: "Chủ phòng sẽ chọn căn bếp.",
     start: "Bắt đầu nấu!",
-    startNeedPlayers: "Cần ít nhất 2 đầu bếp mới bắt đầu được.",
+    startNeedPlayers: "Cần ít nhất 1 đầu bếp mới bắt đầu được.",
     startNeedReady: "Đang chờ mọi người sẵn sàng.",
     waitingForHost: "Đang chờ chủ phòng bắt đầu…",
     leave: "Rời phòng",
     roomCodeSpoken: "Mã phòng {code}",
-    miniMapLabel: "Bản đồ {level} cho {count} đầu bếp",
+    miniMapLabel: {
+      one: "Bản đồ {level} cho {count} đầu bếp",
+      other: "Bản đồ {level} cho {count} đầu bếp",
+    },
     copyFailed: "Không chép được. Hãy bôi đen mã rồi chép tay nhé.",
     announce: {
       joined: "{name} đã vào phòng.",
@@ -170,7 +173,10 @@ export const vi: Messages = {
   },
   difficulty: {
     title: "Độ bận của bếp",
-    forPlayers: "Khi có {count} đầu bếp",
+    forPlayers: {
+      one: "Khi có {count} đầu bếp",
+      other: "Khi có {count} đầu bếp",
+    },
     orderEvery: "Cứ {s} giây có đơn mới",
     maxOrders: "Tối đa {n} đơn cùng lúc",
     orderTime: "Thời gian mỗi đơn ×{x}",

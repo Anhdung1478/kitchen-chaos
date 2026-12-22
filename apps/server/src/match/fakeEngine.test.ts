@@ -74,7 +74,7 @@ describe("FakeEngine", () => {
     });
     expect(engine.created).toEqual([match]);
     expect(() =>
-      engine.createMatch({ matchId: "m", levelId: "l", players: ROSTER.slice(0, 1), seed: 1 }),
+      engine.createMatch({ matchId: "m", levelId: "l", players: [], seed: 1 }),
     ).toThrow();
     expect(() =>
       engine.createMatch({

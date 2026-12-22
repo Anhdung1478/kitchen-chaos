@@ -1,10 +1,12 @@
 import { listLevels } from "@kc/game-content";
+import { PLAYER_COUNTS } from "@kc/shared";
 import { describe, expect, it } from "vitest";
 import { LEVEL_KITCHEN } from "../testing/fixtures";
 import { selectProfile } from "./select";
 
 describe("selectProfile", () => {
   it.each([
+    [1, 3],
     [2, 3],
     [3, 4],
     [4, 5],
@@ -13,6 +15,7 @@ describe("selectProfile", () => {
   });
 
   it("returns the very object stored in the level, not a copy", () => {
+    expect(selectProfile(LEVEL_KITCHEN, 1)).toBe(LEVEL_KITCHEN.profiles["1"]);
     expect(selectProfile(LEVEL_KITCHEN, 2)).toBe(LEVEL_KITCHEN.profiles["2"]);
     expect(selectProfile(LEVEL_KITCHEN, 3)).toBe(LEVEL_KITCHEN.profiles["3"]);
     expect(selectProfile(LEVEL_KITCHEN, 4)).toBe(LEVEL_KITCHEN.profiles["4"]);
@@ -21,20 +24,19 @@ describe("selectProfile", () => {
 
 describe("selectProfile on every real level", () => {
   const levels = listLevels().filter((level) => !level.testOnly);
-  const PLAYER_COUNTS = [2, 3, 4] as const;
 
   it("covers the three real levels", () => {
     expect(levels.length).toBeGreaterThanOrEqual(3);
   });
 
   describe.each(levels.map((level) => [level.id, level] as const))("%s", (_id, level) => {
-    it("defines exactly the profiles for 2, 3 and 4 players", () => {
-      expect(Object.keys(level.profiles).sort()).toEqual(["2", "3", "4"]);
+    it("defines exactly the profiles for 1, 2, 3 and 4 players", () => {
+      expect(Object.keys(level.profiles).sort()).toEqual(["1", "2", "3", "4"]);
     });
 
     it.each(PLAYER_COUNTS)("selects the level's own profile for %i players", (players) => {
       const profile = selectProfile(level, players);
-      expect(profile).toBe(level.profiles[String(players) as "2" | "3" | "4"]);
+      expect(profile).toBe(level.profiles[`${players}`]);
       expect(Object.values(level.profiles)).toContain(profile);
       expect(profile.maxActiveOrders).toBeGreaterThan(0);
     });

@@ -362,6 +362,7 @@ export const LEVEL_OPEN: LevelDef = deepFreeze({
   menu: ["fried-rice"],
   durationSeconds: 5,
   profiles: {
+    "1": profile({ recipeWeights: { "fried-rice": 1 } }),
     "2": profile({ recipeWeights: { "fried-rice": 1 } }),
     "3": profile({ recipeWeights: { "fried-rice": 1 } }),
     "4": profile({ recipeWeights: { "fried-rice": 1 } }),
@@ -407,6 +408,7 @@ export const LEVEL_KITCHEN: LevelDef = deepFreeze({
   menu: ["fried-rice", "banh-mi", "ramen"],
   durationSeconds: 240,
   profiles: {
+    "1": profile({ ...KITCHEN_BASE, recipeWeights: { ...KITCHEN_WEIGHTS } }),
     "2": profile({ ...KITCHEN_BASE, recipeWeights: { ...KITCHEN_WEIGHTS } }),
     "3": profile({
       ...KITCHEN_BASE,
@@ -452,6 +454,7 @@ export const LEVEL_WATER: LevelDef = deepFreeze({
   menu: ["banh-mi"],
   durationSeconds: 120,
   profiles: {
+    "1": profile({ maxActiveOrders: 2, recipeWeights: { "banh-mi": 1 }, plateCount: 2 }),
     "2": profile({ maxActiveOrders: 2, recipeWeights: { "banh-mi": 1 }, plateCount: 2 }),
     "3": profile({ maxActiveOrders: 2, recipeWeights: { "banh-mi": 1 }, plateCount: 2 }),
     "4": profile({ maxActiveOrders: 2, recipeWeights: { "banh-mi": 1 }, plateCount: 2 }),
@@ -474,6 +477,7 @@ export function withMenu(
     ...level,
     menu: [...recipeIds],
     profiles: {
+      "1": { ...p["1"], recipeWeights: { ...recipeWeights } },
       "2": { ...p["2"], recipeWeights: { ...recipeWeights } },
       "3": { ...p["3"], recipeWeights: { ...recipeWeights } },
       "4": { ...p["4"], recipeWeights: { ...recipeWeights } },

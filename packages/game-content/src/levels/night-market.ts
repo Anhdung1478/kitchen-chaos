@@ -33,6 +33,17 @@ const raw = {
   menu: ["pho-bo", "banh-mi", "spring-rolls"],
   durationSeconds: 270,
   profiles: {
+    "1": {
+      orderInterval: 40,
+      maxActiveOrders: 2,
+      recipeWeights: { "pho-bo": 20, "banh-mi": 55, "spring-rolls": 25 },
+      deadlineMultiplier: 1.6,
+      // From the balance model (docs/balance.md): an estimate, not a playtest. Easy to retune.
+      starThresholds: [105, 170, 290],
+      plateCount: 3,
+      bowlCount: 2,
+      extraStations: [],
+    },
     "2": {
       orderInterval: 26,
       maxActiveOrders: 3,

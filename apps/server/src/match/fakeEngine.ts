@@ -99,8 +99,8 @@ export class FakeMatch implements EngineMatch {
     private readonly playTicks: number,
     private readonly record = false,
   ) {
-    if (roster.length < 2 || roster.length > 4) {
-      throw new Error("FakeMatch: a match has 2 to 4 players.");
+    if (roster.length < 1 || roster.length > 4) {
+      throw new Error("FakeMatch: a match has 1 to 4 players.");
     }
     if (new Set(roster.map((p) => p.slot)).size !== roster.length) {
       throw new Error("FakeMatch: player slots repeat.");

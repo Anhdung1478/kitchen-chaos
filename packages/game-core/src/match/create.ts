@@ -1,6 +1,6 @@
 // The initial MatchState from a level and a roster (contracts §3.12, O-12, O-18).
 import type { LevelDef } from "@kc/game-content";
-import { INPUT_CREDITS_MAX, MAX_PLAYERS, MIN_PLAYERS } from "@kc/shared";
+import { INPUT_CREDITS_MAX, MAX_PLAYERS, MIN_PLAYERS, type PlayerCount } from "@kc/shared";
 import { content, ticks, tuning } from "../content";
 import { selectProfile } from "../difficulty";
 import { initEnvironment } from "../environment";
@@ -92,7 +92,7 @@ function newPlayer(init: MatchPlayerInit, spawnIndex: 0 | 1 | 2 | 3, spawn: Tile
  * bowls are spread round-robin over their stacks in id order. phase "countdown", tick 0.
  * Then one cookware or extinguisher item per level.initialEquipment entry, in station id order, on
  * its station with home = that station (ids 1, 2, …).
- * Throws if players.length is not 2–4, a slot is not an integer 0–3, or slots repeat.
+ * Throws if players.length is not 1–4, a slot is not an integer 0–3, or slots repeat.
  * The environment (initEnvironment, level.def.environment order) is built before the initial items;
  * its clock starts at startsAtTick, and loadLevel already put its tiles in their starting state.
  */
@@ -104,7 +104,7 @@ export function createMatch(opts: {
 }): MatchState {
   const def = opts.level;
   checkRoster(opts.players);
-  const playerCount = opts.players.length as 2 | 3 | 4;
+  const playerCount = opts.players.length as PlayerCount;
   const level = loadLevel(def, playerCount);
   const profile = selectProfile(def, playerCount);
   const t = tuning();

@@ -1,3 +1,5 @@
+import { MIN_PLAYERS } from "@kc/shared";
+
 export const LIMITS = {
   jsonBodyBytes: 16384,
   socketMaxPayloadBytes: 16384,
@@ -21,7 +23,7 @@ export const LIMITS = {
   // Rooms the server holds at once (a room is held from creation until it closes). No value is
   // planned in the docs; 200 is generous for a friends-sized game and bounds memory.
   maxRooms: 200,
-  minPlayersToStart: 2,
+  minPlayersToStart: MIN_PLAYERS,
   // Must equal hostMigrationMs: lobby host migration happens through the host's slot hold
   // (RoomManager checks this at load).
   lobbySlotHoldMs: 20000,

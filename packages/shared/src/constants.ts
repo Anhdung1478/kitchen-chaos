@@ -32,8 +32,11 @@ export const POSITION_SCALE = 100;
 export const FACING_STEPS = 256;
 
 /** Players in a room and in a match. */
-export const MIN_PLAYERS = 2;
+export const MIN_PLAYERS = 1;
 export const MAX_PLAYERS = 4;
+/** Every player count a match can have; each level defines one difficulty profile per count. */
+export const PLAYER_COUNTS = [1, 2, 3, 4] as const;
+export type PlayerCount = (typeof PLAYER_COUNTS)[number];
 
 /** Room codes: 6 characters, no look-alikes (no 0/O, 1/I). */
 export const ROOM_CODE_LENGTH = 6;

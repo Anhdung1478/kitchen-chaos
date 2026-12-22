@@ -8,6 +8,7 @@ import {
   HealthResponseSchema,
   LoginRequestSchema,
   MatchHistoryQuerySchema,
+  MatchHistoryEntrySchema,
   MatchHistoryResponseSchema,
   PasswordResetConfirmRequestSchema,
   PasswordResetRequestResponseSchema,
@@ -168,6 +169,16 @@ describe("REST DTO rules", () => {
       UpdateSettingsRequestSchema.safeParse({ ...settings, keyBindings: { fly: ["KeyF"] } })
         .success,
     ).toBe(false);
+  });
+
+  it("accepts a history entry of 1 to 4 players and no other count", () => {
+    const [entry] = history.matches;
+    for (const playerCount of [1, 2, 3, 4]) {
+      expect(MatchHistoryEntrySchema.safeParse({ ...entry, playerCount }).success).toBe(true);
+    }
+    for (const playerCount of [0, 5]) {
+      expect(MatchHistoryEntrySchema.safeParse({ ...entry, playerCount }).success).toBe(false);
+    }
   });
 
   it("reads the history query from strings, with a default limit of 20", () => {

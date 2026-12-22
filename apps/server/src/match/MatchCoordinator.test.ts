@@ -7,6 +7,7 @@ import {
   type MatchServerEvents,
   type MatchStart,
 } from "@kc/shared";
+import { LIMITS } from "../config/limits";
 import { createStaticCatalog } from "../content/catalog";
 import type { Room } from "../rooms/Room";
 import { RoomManager } from "../rooms/RoomManager";
@@ -107,6 +108,16 @@ function setup(opts: { engine?: MatchEngine; outboundThrows?: boolean } = {}) {
   const ended: MatchEndedInfo[] = [];
   coordinator.onMatchEnded((info) => ended.push(info));
 
+  /** A started room of one player, who was not ready, launched like `room:start` does. */
+  function startSolo(host = A): Room {
+    const created = rooms.create(host);
+    if (!created.ok) throw new Error(created.code);
+    const started = rooms.start(host.userId);
+    if (!started.ok) throw new Error(started.code);
+    coordinator.launch(started.value.room);
+    return started.value.room;
+  }
+
   /** A started two-player room (host first), launched like `room:start` does. */
   function startRoom(host = A, guest = B): Room {
     const created = rooms.create(host);
@@ -122,7 +133,7 @@ function setup(opts: { engine?: MatchEngine; outboundThrows?: boolean } = {}) {
   }
 
   const ofEvent = (event: keyof MatchServerEvents): Sent[] => sent.filter((s) => s.event === event);
-  return { clock, engine, rooms, sent, ofEvent, coordinator, ended, logger, startRoom };
+  return { clock, engine, rooms, sent, ofEvent, coordinator, ended, logger, startRoom, startSolo };
 }
 
 describe("MatchCoordinator.launch", () => {
@@ -278,6 +289,62 @@ describe("MatchCoordinator.launch", () => {
     expect(coordinator.runnerFor(room.code)).not.toBe(first);
     expect(coordinator.lastResult(room.code)).toBeUndefined();
     expect(rooms.get(room.code)?.phase).toBe("countdown");
+  });
+});
+
+describe("MatchCoordinator with one player", () => {
+  it("plays a match of one from start to result, then again", () => {
+    const { clock, rooms, coordinator, ended, ofEvent, startSolo } = setup();
+    const room = startSolo();
+    const start = MatchStartSchema.parse(ofEvent("match:start")[0]?.payload);
+    expect(start.playerCount).toBe(1);
+    expect(start.players.map((p) => p.userId)).toEqual([A.userId]);
+    clock.advance(msToTick(781));
+    expect(room.phase).toBe("results");
+    const result = MatchResultSchema.parse(ofEvent("match:end")[0]?.payload);
+    expect(result.playerCount).toBe(1);
+    expect(result.players).toHaveLength(1);
+    expect(ended).toHaveLength(1);
+
+    const again = rooms.restart(A.userId);
+    if (!again.ok) throw new Error(again.code);
+    coordinator.launch(again.value.room);
+    const second = MatchStartSchema.parse(ofEvent("match:start").at(-1)?.payload);
+    expect(second.matchId).not.toBe(start.matchId);
+    expect(second.playerCount).toBe(1);
+    coordinator.stopAll();
+  });
+
+  it("keeps the match running while its only player is away, and lets them back in", () => {
+    const { clock, rooms, coordinator, sent, ofEvent, startSolo } = setup();
+    const room = startSolo();
+    clock.advance(msToTick(300));
+    rooms.disconnect(A.userId);
+    coordinator.playerDisconnected(A.userId);
+    clock.advance(msToTick(500) - msToTick(300)); // 3.3 s, well inside emptyRoomMs
+    expect(room.phase).toBe("playing");
+    expect(rooms.findByUser(A.userId)).toBe(room);
+    sent.length = 0;
+    rooms.connect(A.userId);
+    coordinator.playerConnected(A.userId, false);
+    const start = MatchStartSchema.parse(ofEvent("match:start")[0]?.payload);
+    expect(start.matchId).toBe(room.matchId);
+    expect(start.keyframe.tick).toBe(500);
+    clock.advance(msToTick(781) - msToTick(500));
+    expect(room.phase).toBe("results");
+    expect(MatchResultSchema.parse(ofEvent("match:end")[0]?.payload).playerCount).toBe(1);
+  });
+
+  it("closes the room when its only player stays away", () => {
+    const { clock, rooms, coordinator, ended, startSolo } = setup();
+    startSolo();
+    clock.advance(msToTick(200));
+    rooms.disconnect(A.userId);
+    coordinator.playerDisconnected(A.userId);
+    clock.advance(LIMITS.emptyRoomMs);
+    expect(rooms.findByUser(A.userId)).toBeUndefined();
+    expect(clock.pendingTimers()).toBe(0);
+    expect(ended.length).toBeLessThanOrEqual(1);
   });
 });
 

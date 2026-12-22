@@ -231,7 +231,7 @@ const level = {
   crates: { a: "rice" },
   menu: ["a", "b"],
   durationSeconds: 240,
-  profiles: { "2": profile, "3": profile, "4": profile },
+  profiles: { "1": profile, "2": profile, "3": profile, "4": profile },
   environment: [],
   testOnly: true,
 };
@@ -259,6 +259,23 @@ describe("LevelDefSchema", () => {
       profiles: { ...level.profiles, "3": { ...profile, recipeWeights: { a: 1, c: 1 } } },
     };
     fails(LevelDefSchema, bad, "profile 3: recipeWeights keys must equal menu");
+  });
+  it("requires a profile for every player count, and no other", () => {
+    for (const n of ["1", "2", "3", "4"]) {
+      const profiles = Object.fromEntries(
+        Object.entries(level.profiles).filter(([key]) => key !== n),
+      );
+      expect(LevelDefSchema.safeParse({ ...level, profiles }).success, n).toBe(false);
+    }
+    const five = { ...level.profiles, "5": profile };
+    expect(LevelDefSchema.safeParse({ ...level, profiles: five }).success).toBe(false);
+  });
+  it("checks the weights of the one-player profile like the others", () => {
+    const bad = {
+      ...level,
+      profiles: { ...level.profiles, "1": { ...profile, recipeWeights: { a: 1 } } },
+    };
+    fails(LevelDefSchema, bad, "profile 1: recipeWeights keys must equal menu");
   });
   it("requires a positive weight", () => {
     const zero = { ...profile, recipeWeights: { a: 0, b: 0 } };

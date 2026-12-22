@@ -91,6 +91,7 @@ const POCKET = withLevel(LEVEL_OPEN, {
   id: "fx-pocket",
   grid: ["1#2", "#P#", "3#4"],
   profiles: {
+    "1": { ...LEVEL_OPEN.profiles["1"], plateCount: 1 },
     "2": { ...LEVEL_OPEN.profiles["2"], plateCount: 1 },
     "3": { ...LEVEL_OPEN.profiles["3"], plateCount: 1 },
     "4": { ...LEVEL_OPEN.profiles["4"], plateCount: 1 },

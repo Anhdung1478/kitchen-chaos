@@ -66,7 +66,8 @@ describe("from the menu to a started match", () => {
     );
     await userEvent.click(screen.getByTestId("menu-create-room"));
     expect(await screen.findByTestId("lobby")).toBeInTheDocument();
-    expect(screen.getByTestId("lobby-start-hint")).toHaveTextContent(t("lobby.startNeedPlayers"));
+    expect(screen.queryByTestId("lobby-start-hint")).toBeNull();
+    expect(screen.getByTestId("lobby-start")).not.toHaveAttribute("aria-disabled");
 
     act(() => useRoom.getState().setRoom(room([p(0, ME, false), p(1, OTHER, false)])));
     expect(screen.getByTestId("lobby-slot-1")).toHaveAttribute("data-state", "filled");

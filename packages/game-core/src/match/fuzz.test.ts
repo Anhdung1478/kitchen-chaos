@@ -5,6 +5,7 @@
 // Since Milestone 5 throwers and catchers play too, and a late firefighter (or none) lets fires
 // spread. A failure names the seed, the tick and the last inputs (FuzzResult.replay); runFuzz with
 // the same options replays it exactly. The gangplank level is fuzzed in fuzz-world.test.ts.
+import type { PlayerCount } from "@kc/shared";
 import { describe, expect, it } from "vitest";
 import { useFixtureContent } from "../testing/content";
 import { LEVEL_KITCHEN, withMenu } from "../testing/fixtures";
@@ -15,8 +16,8 @@ useFixtureContent();
 
 const TICKS = 4000;
 const SEEDS = [1, 2, 3, 4, 5, 6, 7, 8];
-/** The 2-player random runs use fewer seeds, to pay for the guided runs. */
-const SEEDS_2P = [1, 2, 3, 4];
+/** The 1- and 2-player random runs use fewer seeds, to pay for the guided runs. */
+const SEEDS_FEW = [1, 2, 3, 4];
 const ALL_SLOTS: readonly Slot[] = [0, 1, 2, 3];
 
 /**
@@ -36,7 +37,7 @@ function cached(key: string, make: () => FuzzResult): FuzzResult {
 }
 
 /** One run of `players` random chefs on LEVEL_KITCHEN, computed once per file. */
-function run(players: 2 | 3 | 4, seed: number): FuzzResult {
+function run(players: PlayerCount, seed: number): FuzzResult {
   return cached(`random/${players}/${seed}`, () =>
     runFuzz({ level: LEVEL_KITCHEN, slots: ALL_SLOTS.slice(0, players), seed, ticks: TICKS }),
   );
@@ -93,7 +94,8 @@ function sum(results: FuzzResult[]): Record<string, number> {
 
 describe("runFuzz with random chefs on LEVEL_KITCHEN", () => {
   describe.each([
-    [2, SEEDS_2P],
+    [1, SEEDS_FEW],
+    [2, SEEDS_FEW],
     [3, SEEDS],
     [4, SEEDS],
   ] as const)("%i players", (players, seeds) => {

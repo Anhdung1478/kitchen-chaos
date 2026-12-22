@@ -1,5 +1,6 @@
 import { hasLevel } from "@kc/game-content";
 import { useT } from "../../i18n/useT";
+import type { PlayerCount } from "../../net/protocol";
 import { LevelMiniMap } from "./LevelMiniMap";
 import { OptionList } from "./OptionList";
 import styles from "./LevelPicker.module.css";
@@ -16,7 +17,7 @@ export function LevelPicker({
   levels: readonly string[];
   value: string;
   onChange(id: string): void;
-  playerCount: 2 | 3 | 4;
+  playerCount: PlayerCount;
   disabled: boolean;
   describedBy?: string;
 }) {

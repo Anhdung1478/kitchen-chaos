@@ -6,7 +6,7 @@
 // removed, present and idle (testing/idlers.ts), or a second scripted role (testing/coop.ts). The
 // driver checks every invariant after every tick.
 import { listLevels, listRecipes, type LevelDef } from "@kc/game-content";
-import type { GameEvent } from "@kc/shared";
+import type { GameEvent, PlayerCount } from "@kc/shared";
 import { describe, expect, it } from "vitest";
 import { content, tuning } from "../content";
 import { heldItem, stationItem } from "../items";
@@ -72,7 +72,7 @@ interface SetupOptions {
  * default every slot but 0 is then removed; with `keep` they stay present. The level's profile for that
  * many players applies (createMatch selects it).
  */
-function setup(level: LevelDef, players: 2 | 3 | 4, seed: number, opts: SetupOptions = {}): Run {
+function setup(level: LevelDef, players: PlayerCount, seed: number, opts: SetupOptions = {}): Run {
   const state = newMatch({ level, slots: ALL_SLOTS.slice(0, players), seed });
   const opening = startPlaying(state);
   const others = ALL_SLOTS.slice(1, players);
@@ -223,7 +223,7 @@ describe("every recipe, by inputs on the first real level whose menu has it (2 p
 });
 
 describe("the real levels unchanged (real menu and weights), one cook, the other chefs removed", () => {
-  const CASES: readonly { levelId: string; players: 2 | 3 | 4; seed: number }[] = [
+  const CASES: readonly { levelId: string; players: PlayerCount; seed: number }[] = [
     { levelId: "starter-kitchen", players: 2, seed: 1 },
     { levelId: "starter-kitchen", players: 3, seed: 2 },
     { levelId: "starter-kitchen", players: 4, seed: 6 },
@@ -237,7 +237,7 @@ describe("the real levels unchanged (real menu and weights), one cook, the other
   it.each(CASES)("$levelId, $players players, seed $seed: cooks what order 1 asks for", (c) => {
     const level = levelById(c.levelId);
     const run = setup(level, c.players, c.seed);
-    expect(run.d.state.profile).toEqual(level.profiles[String(c.players) as "2" | "3" | "4"]);
+    expect(run.d.state.profile).toEqual(level.profiles[`${c.players}`]);
     expect(run.d.state.menu.map((r) => r.id)).toEqual(level.menu);
     const first = run.d.state.orders[0];
     if (first === undefined) throw new Error("no order at the start of play");

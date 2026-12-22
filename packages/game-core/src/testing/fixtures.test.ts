@@ -70,7 +70,7 @@ describe("fixture levels", () => {
 
   it("puts every profile override on a plain counter", () => {
     for (const level of LEVELS) {
-      for (const n of ["2", "3", "4"] as const) {
+      for (const n of ["1", "2", "3", "4"] as const) {
         for (const o of level.profiles[n].extraStations) {
           expect(level.grid[o.y]?.[o.x]).toBe("C");
         }
@@ -221,7 +221,7 @@ describe("withMenu and withLevel", () => {
     const before = JSON.stringify(LEVEL_KITCHEN);
     const level = withMenu(LEVEL_KITCHEN, ["fried-rice"]);
     expect(level.menu).toEqual(["fried-rice"]);
-    for (const n of ["2", "3", "4"] as const) {
+    for (const n of ["1", "2", "3", "4"] as const) {
       expect(level.profiles[n].recipeWeights).toEqual({ "fried-rice": 1 });
       expect(level.profiles[n].maxActiveOrders).toBe(LEVEL_KITCHEN.profiles[n].maxActiveOrders);
     }

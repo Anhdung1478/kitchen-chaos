@@ -1428,6 +1428,10 @@ function fuzz(seed: number, steps: number, seen: Set<string>): void {
     violations.push(`${ctx}: ${msg}`);
   };
   const live = (): Room[] => rooms.filter((r) => m.get(r.code) === r);
+  /** A return ends the time without a connected player, even if a listener ends it at once. */
+  const cameBack = (room: Room | undefined): void => {
+    if (room !== undefined) zeroSince.delete(room);
+  };
   /** A timer action happened `late` ms after its due time: allowed only within the jitter. */
   const onTime = (late: number, what: string): void => {
     if (late < 0 || late > JITTER) bad(`${what} ${late} ms after its due time`);
@@ -1463,7 +1467,7 @@ function fuzz(seed: number, steps: number, seen: Set<string>): void {
       if (!advancing && !closed && rand() < 0.05) {
         const p = pick(room.players());
         seen.add("reentrant");
-        if (rand() < 0.5) m.connect(p.userId);
+        if (rand() < 0.5) cameBack(m.connect(p.userId));
         else m.disconnect(p.userId);
       }
     },
@@ -1626,6 +1630,7 @@ function fuzz(seed: number, steps: number, seen: Set<string>): void {
       case "connect": {
         const wasConnected = m.findByUser(uid(user))?.player(uid(user))?.connected === true;
         const room = m.connect(uid(user));
+        cameBack(room);
         out = room === undefined ? "none" : wasConnected ? "again" : "room";
         if (room !== undefined && !closed && !changedRooms.includes(room)) {
           bad("connect of a member did not report roomChanged");

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { MAX_PLAYERS, MIN_PLAYERS, PLAYER_COUNTS, type PlayerCount } from "../constants";
 import { chefIdSchema, displayNameSchema, levelIdSchema, uuidSchema } from "../validation";
 
 // Live match protocol (network-protocol.md §4), with the additions and the changed washDone
@@ -262,7 +263,7 @@ export interface MatchStart {
   matchId: string;
   levelId: string;
   seed: number;
-  playerCount: 2 | 3 | 4;
+  playerCount: PlayerCount;
   /** The locked-in profile for this match. */
   profile: DifficultyProfile;
   players: MatchStartPlayer[];
@@ -277,7 +278,7 @@ export const MatchStartSchema: z.ZodType<MatchStart> = z.object({
   matchId: uuidSchema,
   levelId: levelIdSchema,
   seed: int.min(0).max(0xffffffff),
-  playerCount: z.literal([2, 3, 4]),
+  playerCount: z.literal(PLAYER_COUNTS),
   profile: DifficultyProfileSchema,
   players: z.array(MatchStartPlayerSchema).min(1).max(4),
   serverTime: z.number().min(0),
@@ -371,7 +372,7 @@ export interface MatchResult {
 export const MatchResultSchema: z.ZodType<MatchResult> = z.object({
   matchId: uuidSchema,
   levelId: levelIdSchema,
-  playerCount: int.min(2).max(4),
+  playerCount: int.min(MIN_PLAYERS).max(MAX_PLAYERS),
   score: nonNegativeInt,
   stars: StarsSchema,
   starThresholds: z.tuple([nonNegativeInt, nonNegativeInt, nonNegativeInt]),

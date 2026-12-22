@@ -1,4 +1,4 @@
-import type { GameEvent, InputMsg, PlayerMatchStats } from "@kc/shared";
+import type { GameEvent, InputMsg, PlayerCount, PlayerMatchStats } from "@kc/shared";
 import type { ContainerKind, DifficultyProfile, RecipeDef } from "@kc/game-content";
 import type { EnvRuntime } from "../environment";
 import type { DirtyCounts, Item } from "../items";
@@ -61,7 +61,7 @@ export interface MatchState {
   matchId: string;
   levelId: string;
   seed: number;
-  playerCount: 2 | 3 | 4;
+  playerCount: PlayerCount;
   level: LevelRuntime; // owns the stations and the server's CollisionWorld
   profile: DifficultyProfile;
   menu: RecipeDef[]; // level menu order

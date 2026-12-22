@@ -65,7 +65,17 @@ describe("FLOATING_RESTAURANT", () => {
     expect(FLOATING_RESTAURANT.testOnly).toBe(false);
   });
 
-  it("has the three difficulty profiles", () => {
+  it("has the four difficulty profiles", () => {
+    expect(FLOATING_RESTAURANT.profiles["1"]).toEqual({
+      orderInterval: 55,
+      maxActiveOrders: 2,
+      recipeWeights: { ramen: 30, "curry-rice": 15, "spring-rolls": 55 },
+      deadlineMultiplier: 2.0,
+      starThresholds: [70, 120, 220],
+      plateCount: 3,
+      bowlCount: 2,
+      extraStations: [],
+    });
     expect(FLOATING_RESTAURANT.profiles["2"]).toEqual({
       orderInterval: 34,
       maxActiveOrders: 3,
@@ -102,8 +112,8 @@ describe("FLOATING_RESTAURANT", () => {
   });
 
   it("has weights over exactly the menu summing to 100 and overrides on plain counters", () => {
-    const sizes = [0, 1, 2];
-    (["2", "3", "4"] as const).forEach((n, i) => {
+    const sizes = [0, 0, 1, 2];
+    (["1", "2", "3", "4"] as const).forEach((n, i) => {
       const p = FLOATING_RESTAURANT.profiles[n];
       expect(Object.keys(p.recipeWeights).sort()).toEqual([...FLOATING_RESTAURANT.menu].sort());
       expect(Object.values(p.recipeWeights).reduce((a, b) => a + b, 0)).toBe(100);

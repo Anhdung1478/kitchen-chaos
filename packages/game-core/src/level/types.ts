@@ -6,6 +6,7 @@ import type {
   StationType,
   TileType,
 } from "@kc/game-content";
+import type { PlayerCount } from "@kc/shared";
 import type { CollisionWorld } from "../physics";
 
 export interface TilePos {
@@ -40,7 +41,7 @@ export interface InitialEquipment {
 
 export interface LevelRuntime {
   def: LevelDef;
-  playerCount: 2 | 3 | 4;
+  playerCount: PlayerCount;
   width: number;
   height: number;
   tiles: TileType[]; // row-major y * width + x. Station and spawn tiles are "floor"

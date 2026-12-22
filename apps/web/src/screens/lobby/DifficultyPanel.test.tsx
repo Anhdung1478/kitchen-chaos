@@ -35,6 +35,16 @@ describe("DifficultyPanel", () => {
     expect(within(panel).getByText(/Match length: \d+:\d\d/)).toBeInTheDocument();
   });
 
+  it("shows one chef the one-player numbers, in the singular", () => {
+    render(<DifficultyPanel levelId="starter-kitchen" playerCount={1} />);
+    const profile = selectProfile(getLevel("starter-kitchen"), 1);
+    const panel = screen.getByTestId("lobby-difficulty");
+    expect(within(panel).getByText("With 1 chef")).toBeInTheDocument();
+    for (const score of profile.starThresholds) {
+      expect(within(panel).getByText(String(score))).toBeInTheDocument();
+    }
+  });
+
   it("is in Vietnamese with the Vietnamese dish names", () => {
     act(() => useLanguage.getState().setLang("vi"));
     render(<DifficultyPanel levelId="starter-kitchen" playerCount={3} />);

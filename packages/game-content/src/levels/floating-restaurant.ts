@@ -33,6 +33,17 @@ const raw = {
   menu: ["ramen", "curry-rice", "spring-rolls"],
   durationSeconds: 300,
   profiles: {
+    "1": {
+      orderInterval: 55,
+      maxActiveOrders: 2,
+      recipeWeights: { ramen: 30, "curry-rice": 15, "spring-rolls": 55 },
+      deadlineMultiplier: 2.0,
+      // From the balance model (docs/balance.md): an estimate, not a playtest. Easy to retune.
+      starThresholds: [70, 120, 220],
+      plateCount: 3,
+      bowlCount: 2,
+      extraStations: [],
+    },
     "2": {
       orderInterval: 34,
       maxActiveOrders: 3,

@@ -2,6 +2,7 @@ import { getLevel, hasLevel } from "@kc/game-content";
 import { loadLevel } from "@kc/game-core";
 import { useMemo } from "react";
 import { useT } from "../../i18n/useT";
+import type { PlayerCount } from "../../net/protocol";
 import { LEVEL_MAP_THEMES, MAP_COLORS, SLOT_COLORS, SLOT_COLOR_NAMES } from "../../ui/theme";
 
 const DEFAULT_CELL = 8;
@@ -13,7 +14,7 @@ export function LevelMiniMap({
   cell = DEFAULT_CELL,
 }: {
   levelId: string;
-  playerCount: 2 | 3 | 4;
+  playerCount: PlayerCount;
   cell?: number;
 }) {
   const t = useT();
@@ -54,7 +55,7 @@ export function LevelMiniMap({
       height={height * cell}
       viewBox={`0 0 ${width * cell} ${height * cell}`}
       role="img"
-      aria-label={t("lobby.miniMapLabel", { level: name, count: playerCount })}
+      aria-label={t.plural("lobby.miniMapLabel", playerCount, { level: name })}
       data-testid={`lobby-minimap-${levelId}`}
       shapeRendering="crispEdges"
       style={{ maxWidth: "100%", height: "auto" }}

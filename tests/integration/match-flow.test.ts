@@ -305,6 +305,79 @@ describe("match flow", () => {
   });
 });
 
+describe("a match of one player", () => {
+  it("starts from an empty lobby without a ready flag, is saved, and can be played again", async () => {
+    const a = await player();
+    const code = (await ack(a, "room:create")).room?.code;
+    expect(await ack(a, "room:start")).toEqual({ ok: true });
+    const start = MatchStartSchema.parse(await nextEvent(a.socket, "match:start"));
+    expect(start.playerCount).toBe(1);
+    expect(start.players.map((p) => [p.slot, p.userId])).toEqual([[0, a.userId]]);
+
+    await server.clock.advanceAsync(13_100);
+    const result = MatchResultSchema.parse(await nextEvent(a.socket, "match:end"));
+    expect(result.playerCount).toBe(1);
+    expect(result.players.map((p) => p.userId)).toEqual([a.userId]);
+    await statePhase(a, "results");
+    const saved = MatchSavedSchema.parse(await nextEvent(a.socket, "match:saved"));
+    expect(saved.matchId).toBe(start.matchId);
+    expect(Object.keys(saved.personalBests)).toEqual([a.userId]);
+    expect(await prisma.match.findUnique({ where: { id: start.matchId } })).toMatchObject({
+      playerCount: 1,
+      finalScore: result.score,
+    });
+
+    expect(await ack(a, "room:restart")).toEqual({ ok: true });
+    const again = MatchStartSchema.parse(await nextEvent(a.socket, "match:start"));
+    expect(again.matchId).not.toBe(start.matchId);
+    expect(again.playerCount).toBe(1);
+    expect(server.services.rooms.get(code ?? "")?.players()).toHaveLength(1);
+  });
+
+  it("asks for ready flags again once a second player has joined", async () => {
+    const a = await player();
+    const b = await player();
+    const code = (await ack(a, "room:create")).room?.code;
+    expect((await ack(b, "room:join", { code })).ok).toBe(true);
+    expect(await ack(a, "room:start")).toEqual({ ok: false, code: "players_not_ready" });
+  });
+
+  it("goes on while its only player is away, and gives them their match back", async () => {
+    const a = await player();
+    const code = (await ack(a, "room:create")).room?.code ?? "";
+    expect(await ack(a, "room:start")).toEqual({ ok: true });
+    const start = MatchStartSchema.parse(await nextEvent(a.socket, "match:start"));
+    await server.clock.advanceAsync(3100);
+    await statePhase(a, "playing");
+
+    a.socket.close();
+    await until(() => server.services.rooms.get(code)?.player(a.userId)?.connected === false);
+    await server.clock.advanceAsync(3000);
+    expect(server.services.rooms.get(code)?.phase).toBe("playing");
+
+    const socket = await connectSocket(server, { cookie: a.cookie });
+    sockets.push(socket);
+    const back = MatchStartSchema.parse(await nextEvent(socket, "match:start"));
+    expect(back.matchId).toBe(start.matchId);
+    expect(back.keyframe.full).toBe(true);
+    expect(back.keyframe.tick).toBeGreaterThan(start.keyframe.tick);
+
+    await server.clock.advanceAsync(10_000);
+    const result = MatchResultSchema.parse(await nextEvent(socket, "match:end"));
+    expect(result.players.map((p) => p.userId)).toEqual([a.userId]);
+  });
+
+  it("closes the room when its only player stays away for a minute", async () => {
+    const a = await player();
+    const code = (await ack(a, "room:create")).room?.code ?? "";
+    expect(await ack(a, "room:start")).toEqual({ ok: true });
+    a.socket.close();
+    await until(() => server.services.rooms.get(code)?.player(a.userId)?.connected === false);
+    await server.clock.advanceAsync(60_000);
+    expect(server.services.rooms.get(code)).toBeUndefined();
+  });
+});
+
 describe("disconnect and rejoin", () => {
   /** Ticks in ten minutes of play. */
   const TEN_MINUTES_TICKS = 10 * 60 * 60;
@@ -504,7 +577,6 @@ describe("disconnect and rejoin", () => {
     expect(result.players.map((p) => p.userId)).toEqual([a.userId, b.userId]);
     const results = await statePhase(a, "results");
     expect(results.players.map((p) => p.userId)).toEqual([a.userId, b.userId]);
-    expect(await ack(a, "room:restart")).toEqual({ ok: false, code: "not_enough_players" });
     expect(await ack(a, "room:backToLobby")).toEqual({ ok: true });
     const lobby = await statePhase(a, "lobby");
     expect(lobby.players.map((p) => p.userId)).toEqual([a.userId]);

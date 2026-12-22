@@ -1,5 +1,6 @@
 import { z } from "zod";
-import type { DifficultyProfile, TileOverride } from "@kc/shared";
+import { PLAYER_COUNTS } from "@kc/shared";
+import type { DifficultyProfile, PlayerCount, TileOverride } from "@kc/shared";
 export type { DifficultyProfile, TileOverride };
 
 // ---- ids -----------------------------------------------------------------
@@ -150,7 +151,7 @@ export interface LevelDef {
   crates: Record<string, IngredientId>;
   menu: RecipeId[];
   durationSeconds: number; // 240, 270, 300
-  profiles: { "2": DifficultyProfile; "3": DifficultyProfile; "4": DifficultyProfile };
+  profiles: Record<`${PlayerCount}`, DifficultyProfile>; // one per player count
   environment: EnvMechanicDef[]; // at most one entry per mechanic id
   testOnly: boolean; // true only for "test-kitchen"
 }
@@ -505,6 +506,7 @@ export const LevelDefSchema = z
     menu: z.array(kebab).min(1),
     durationSeconds: z.number().positive(),
     profiles: z.strictObject({
+      "1": DifficultyProfileSchema,
       "2": DifficultyProfileSchema,
       "3": DifficultyProfileSchema,
       "4": DifficultyProfileSchema,
@@ -532,20 +534,20 @@ export const LevelDefSchema = z
     });
     checkNoDuplicates(d.menu, "menu", ctx);
     const menu = new Set(d.menu);
-    for (const n of ["2", "3", "4"] as const) {
-      const weights = d.profiles[n].recipeWeights;
+    for (const n of PLAYER_COUNTS) {
+      const weights = d.profiles[`${n}`].recipeWeights;
       const keys = Object.keys(weights);
       if (keys.length !== menu.size || !keys.every((k) => menu.has(k))) {
         ctx.addIssue({
           code: "custom",
           message: `profile ${n}: recipeWeights keys must equal menu`,
-          path: ["profiles", n, "recipeWeights"],
+          path: ["profiles", `${n}`, "recipeWeights"],
         });
       } else if (!Object.values(weights).some((w) => w > 0)) {
         ctx.addIssue({
           code: "custom",
           message: `profile ${n}: at least one recipe weight must be greater than 0`,
-          path: ["profiles", n, "recipeWeights"],
+          path: ["profiles", `${n}`, "recipeWeights"],
         });
       }
     }

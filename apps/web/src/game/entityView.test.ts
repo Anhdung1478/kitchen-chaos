@@ -1,3 +1,4 @@
+import { PLAYER_COUNTS } from "@kc/shared";
 import { describe, expect, it } from "vitest";
 import type {
   CookingMethod,
@@ -933,7 +934,7 @@ describe("testing/snapshots builders", () => {
     expect(SnapshotSchema.safeParse(delta).error).toBeUndefined();
     expect(SnapshotSchema.safeParse(makeKeyframe(0)).error).toBeUndefined();
     expect(SnapshotSchema.safeParse(makeDelta(3)).error).toBeUndefined();
-    for (const playerCount of [2, 3, 4] as const) {
+    for (const playerCount of PLAYER_COUNTS) {
       const start = makeMatchStart({ playerCount, stations: makeStations() });
       expect(MatchStartSchema.safeParse(start).error).toBeUndefined();
     }

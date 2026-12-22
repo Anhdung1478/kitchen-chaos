@@ -1,3 +1,4 @@
+import { PLAYER_COUNTS, type PlayerCount } from "@kc/shared";
 import { describe, expect, it } from "vitest";
 import {
   MAP_SYMBOLS,
@@ -30,10 +31,9 @@ import {
   type StationInfo,
 } from "./test-support/grid";
 
-type Count = 2 | 3 | 4;
 type Step = "chop" | CookMethod;
 
-const COUNTS: readonly Count[] = [2, 3, 4];
+const COUNTS: readonly PlayerCount[] = PLAYER_COUNTS;
 const ALL = listLevels({ includeTest: true });
 const REAL = ALL.filter((l) => !l.testOnly);
 const COOKWARE_IDS: readonly CookwareId[] = ["pot", "pan", "steamer"];
@@ -48,7 +48,15 @@ const neighbours = (p: Pos): Pos[] => [
 ];
 const spawnsOf = (g: ParsedGrid, n: number = 4): Pos[] =>
   g.spawns.slice(0, n).filter((s): s is Pos => s !== null);
-const profileOf = (level: LevelDef, n: Count) => level.profiles[`${n}`];
+const profileOf = (level: LevelDef, n: PlayerCount) => level.profiles[`${n}`];
+/**
+ * How the gangplank counts at n players. Two or more chefs are judged with it retracted (the worst
+ * case): they hand food over between the decks. One chef has nobody to hand it to and has to cross,
+ * so for one chef it counts as extended; waiting for it is part of the level.
+ */
+const plankOpen = (n: PlayerCount): boolean => n === 1;
+const plankState = (n: PlayerCount): string =>
+  `gangplank ${plankOpen(n) ? "extended" : "retracted"}`;
 const usesContainer = (level: LevelDef, kind: "plate" | "bowl"): boolean =>
   level.menu.some((id) => getRecipe(id).container === kind);
 // The package compiles with lib ES2023 and no DOM or Node types, which leave out this global.
@@ -103,10 +111,10 @@ function stationsTouching(g: ParsedGrid, tiles: ReadonlySet<string>): StationInf
 
 /**
  * Stations not next to any walkable tile reachable from the spawns of the players present at
- * count n, with every "=" treated as water.
+ * count n, with every "=" treated as water (as floor for one chef, see plankOpen).
  */
-function unreachableStations(g: ParsedGrid, n: Count): StationInfo[] {
-  const ok = new Set(stationsTouching(g, flood(g, spawnsOf(g, n), false)).map((s) => s.id));
+function unreachableStations(g: ParsedGrid, n: PlayerCount): StationInfo[] {
+  const ok = new Set(stationsTouching(g, flood(g, spawnsOf(g, n), plankOpen(n))).map((s) => s.id));
   return g.stations.filter((s) => !ok.has(s.id));
 }
 
@@ -124,11 +132,11 @@ const isPlainCounter = (s: StationInfo): boolean =>
 
 /**
  * contracts.md §2.6 completability at one player count, with that count's overrides applied. Only
- * stations next to a tile reachable from a spawn (gangplank retracted) count. Returns problem strings.
+ * stations next to a tile reachable from a spawn (gangplank as in plankOpen) count. Returns problem strings.
  */
-function checkCompletable(level: LevelDef, n: Count): string[] {
+function checkCompletable(level: LevelDef, n: PlayerCount): string[] {
   const g = parseGrid(level, n);
-  const usable = stationsTouching(g, flood(g, spawnsOf(g, n), false));
+  const usable = stationsTouching(g, flood(g, spawnsOf(g, n), plankOpen(n)));
   const where = `${level.id} with ${n} players`;
   const problems: string[] = [];
   for (const id of level.menu) {
@@ -213,7 +221,8 @@ function checkDecks(level: LevelDef): string[] {
 
 /*
  * Deck model for checkDeckCompletable. The exact rule, with the gangplank RETRACTED (the worst case):
- * - A deck is a connected component of walkable tiles with every "=" treated as water.
+ * - A deck is a connected component of walkable tiles with every "=" treated as water. (For one
+ *   chef the gangplank is floor, see plankOpen: both sides are then one deck, manned by that chef.)
  * - The chefs present at player count n stand on spawns 1..n (player order). A deck is manned when a
  *   present chef stands on it; chefs never change deck. A station is usable from a manned deck when
  *   one of its four neighbours is a tile of that deck (targetRange 1.1 reaches those, not diagonals).
@@ -273,12 +282,12 @@ function groups(nodes: Iterable<number>, links: readonly [number, number][]): Ma
   return group;
 }
 
-function deckModel(g: ParsedGrid, n: Count): DeckModel {
+function deckModel(g: ParsedGrid, n: PlayerCount): DeckModel {
   const deckOf = new Map<string, number>();
   let next = 0;
-  for (const tile of walkableTiles(g, false)) {
+  for (const tile of walkableTiles(g, plankOpen(n))) {
     if (deckOf.has(key(tile))) continue;
-    for (const t of flood(g, [tile], false)) deckOf.set(t, next);
+    for (const t of flood(g, [tile], plankOpen(n))) deckOf.set(t, next);
     next += 1;
   }
   const manned = new Set(spawnsOf(g, n).map((s) => deckOf.get(key(s)) ?? -1));
@@ -326,10 +335,10 @@ function deckModel(g: ParsedGrid, n: Count): DeckModel {
   };
 }
 
-function checkDeckCompletable(level: LevelDef, n: Count): string[] {
+function checkDeckCompletable(level: LevelDef, n: PlayerCount): string[] {
   const g = parseGrid(level, n);
   const m = deckModel(g, n);
-  const where = `${level.id} with ${n} players (gangplank retracted)`;
+  const where = `${level.id} with ${n} players (${plankState(n)})`;
   const decksFor = (pred: (s: StationInfo) => boolean): Set<number> =>
     new Set(g.stations.filter(pred).flatMap((s) => m.usableFrom(s)));
   const carryGroupsOf = (decks: Set<number>): Set<number> =>
@@ -513,7 +522,7 @@ describe("reachability", () => {
 
     /*
      * Station reachability (orchestrator ruling, Task 10). At every player count, with overrides
-     * applied and the gangplank retracted, reachable means next to a walkable tile reachable from a
+     * applied and the gangplank as in plankOpen, reachable means next to a walkable tile reachable from a
      * spawn of a present player:
      * - every station that is not a plain counter (crates, boards, stoves, grills, sinks, serving
      *   windows, dirty returns, trash, plate and bowl stacks, extinguisher holders) is reachable;
@@ -630,7 +639,7 @@ describe("Floating Restaurant decks", () => {
     const copy = editable(level);
     setTile(copy, 8, 5, "~");
     const problems = checkDecks(copy);
-    expect(problems).toHaveLength(3);
+    expect(problems).toHaveLength(COUNTS.length);
     for (const p of problems)
       expect(p).toContain("cannot reach spawn 2 even with the gangplank extended");
   });
@@ -674,7 +683,7 @@ describe("completability", () => {
         expect(checkCompletable(level, n)).toEqual([]);
       });
 
-      it(`${level.id} with ${n} players: the chefs present can make every menu recipe with the gangplank retracted`, () => {
+      it(`${level.id} with ${n} players: the chefs present can make every menu recipe with the ${plankState(n)}`, () => {
         expect(checkDeckCompletable(level, n)).toEqual([]);
       });
     }
@@ -756,6 +765,15 @@ describe("completability", () => {
       for (let y = 1; y <= 8; y++) setTile(copy, 8, y, "#");
       for (const n of COUNTS) {
         const problems = checkDeckCompletable(copy, n).join("\n");
+        if (n === 1) {
+          // One chef is then shut in on the left deck, without a stack or a serving window.
+          for (const id of level.menu) {
+            expect(problems, id).toContain(
+              `floating-restaurant with 1 players (gangplank extended): ${id} has no manned decks that can take a ${getRecipe(id).container}`,
+            );
+          }
+          continue;
+        }
         expect(problems, `${n}`).toContain(
           `floating-restaurant with ${n} players (gangplank retracted): ramen component 1 (soup-bones cooked by boil): no chef who can hand it on to the bowl can reach a station for crate of soup-bones`,
         );
@@ -811,7 +829,7 @@ describe("completability", () => {
 describe("profiles", () => {
   for (const level of ALL) {
     it(`${level.id}: has sound weights and star thresholds`, () => {
-      expect(Object.keys(level.profiles).sort()).toEqual(["2", "3", "4"]);
+      expect(Object.keys(level.profiles).sort()).toEqual(["1", "2", "3", "4"]);
       for (const n of COUNTS) {
         const p = profileOf(level, n);
         expect(Object.keys(p.recipeWeights).sort(), `${n}`).toEqual([...level.menu].sort());
@@ -834,10 +852,11 @@ describe("profiles", () => {
   }
 
   for (const level of REAL) {
-    it(`${level.id}: gets harder from 2 to 3 to 4 players`, () => {
-      const [p2, p3, p4] = COUNTS.map((n) => profileOf(level, n));
-      if (!p2 || !p3 || !p4) throw new Error("missing profile");
+    it(`${level.id}: gets harder from 1 to 2 to 3 to 4 players`, () => {
+      const [p1, p2, p3, p4] = COUNTS.map((n) => profileOf(level, n));
+      if (!p1 || !p2 || !p3 || !p4) throw new Error("missing profile");
       const pairs = [
+        [p1, p2],
         [p2, p3],
         [p3, p4],
       ] as const;
@@ -851,12 +870,13 @@ describe("profiles", () => {
           expect(s).toBeGreaterThan(lo.starThresholds[i] ?? Infinity),
         );
       }
-      expect([p2, p3, p4].map((p) => p.extraStations.length)).toEqual([0, 1, 2]);
+      expect([p1, p2, p3, p4].map((p) => p.extraStations.length)).toEqual([0, 0, 1, 2]);
     });
   }
 
   it("gives test-only levels one profile for every count, with one order at a time", () => {
     for (const level of ALL.filter((l) => l.testOnly)) {
+      expect(level.profiles["1"]).toEqual(level.profiles["2"]);
       expect(level.profiles["3"]).toEqual(level.profiles["2"]);
       expect(level.profiles["4"]).toEqual(level.profiles["2"]);
       expect(level.profiles["2"].maxActiveOrders).toBe(1);
@@ -871,7 +891,8 @@ describe("profiles", () => {
         const total = entries.reduce((sum, [, w]) => sum + w, 0);
         return entries.reduce((sum, [r, w]) => sum + w * getRecipe(r).difficulty, 0) / total;
       });
-      const [m2, m3, m4] = means;
+      const [m1, m2, m3, m4] = means;
+      expect(m2, `${id} ${means.join(" ")}`).toBeGreaterThan(m1 ?? Infinity);
       expect(m3, `${id} ${means.join(" ")}`).toBeGreaterThan(m2 ?? Infinity);
       expect(m4, `${id} ${means.join(" ")}`).toBeGreaterThan(m3 ?? Infinity);
     }
@@ -892,7 +913,7 @@ describe("overrides", () => {
       }
       const three = profileOf(level, 3).extraStations;
       expect(profileOf(level, 4).extraStations.slice(0, three.length)).toEqual(three);
-      const layout = (n: Count) => parseGrid(level, n).stations.map((s) => [s.id, s.x, s.y]);
+      const layout = (n: PlayerCount) => parseGrid(level, n).stations.map((s) => [s.id, s.x, s.y]);
       expect(layout(3)).toEqual(layout(2));
       expect(layout(4)).toEqual(layout(2));
     });

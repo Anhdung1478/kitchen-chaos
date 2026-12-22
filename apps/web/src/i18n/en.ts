@@ -88,7 +88,7 @@ export const en = {
     already_in_room: "You're already in a room.",
     not_in_room: "You're not in a room.",
     not_host: "Only the host can do that.",
-    not_enough_players: "You need at least 2 chefs.",
+    not_enough_players: "You need at least 1 chef.",
     players_not_ready: "Not everyone is ready yet.",
     invalid_level: "That kitchen isn't available.",
     invalid_chef: "That chef isn't available.",
@@ -148,12 +148,15 @@ export const en = {
     map: "Kitchen",
     hostPicksMap: "The host picks the kitchen.",
     start: "Start cooking!",
-    startNeedPlayers: "You need at least 2 chefs to start.",
+    startNeedPlayers: "You need at least 1 chef to start.",
     startNeedReady: "Waiting for everyone to be ready.",
     waitingForHost: "Waiting for the host to start…",
     leave: "Leave room",
     roomCodeSpoken: "Room code {code}",
-    miniMapLabel: "Map of {level} for {count} chefs",
+    miniMapLabel: {
+      one: "Map of {level} for {count} chef",
+      other: "Map of {level} for {count} chefs",
+    },
     copyFailed: "Couldn't copy. Select the code and copy it by hand.",
     announce: {
       joined: "{name} joined the room.",
@@ -168,7 +171,10 @@ export const en = {
   },
   difficulty: {
     title: "Kitchen rush",
-    forPlayers: "With {count} chefs",
+    forPlayers: {
+      one: "With {count} chef",
+      other: "With {count} chefs",
+    },
     orderEvery: "New order every {s} s",
     maxOrders: "Up to {n} orders at once",
     orderTime: "Order time ×{x}",

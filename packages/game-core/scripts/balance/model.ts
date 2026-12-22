@@ -1,4 +1,5 @@
 import type { CookMethod, CookwareId, LevelDef, RecipeDef } from "@kc/game-content";
+import type { PlayerCount } from "@kc/shared";
 import { content, tuning } from "../../src/content";
 import { selectProfile } from "../../src/difficulty";
 import { isWalkableTile, loadLevel } from "../../src/level";
@@ -36,7 +37,7 @@ export interface RecipeEstimate {
 
 export interface LevelEstimate {
   levelId: string;
-  players: 2 | 3 | 4;
+  players: PlayerCount;
   ordersAverage: number;
   ordersFast: number;
   scoreAverage: number;
@@ -413,7 +414,7 @@ function groupCount(level: LevelRuntime, group: string): number {
   return stovesWith(level, group.slice("stove:".length) as CookMethod).length;
 }
 
-export function estimateLevel(def: LevelDef, players: 2 | 3 | 4): LevelEstimate {
+export function estimateLevel(def: LevelDef, players: PlayerCount): LevelEstimate {
   const level = loadLevel(def, players);
   const profile = selectProfile(def, players);
   const t = tuning();

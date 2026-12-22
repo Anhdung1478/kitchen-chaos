@@ -60,7 +60,7 @@ interface Rule {
  * - A `check*` call and the transition it guards (`checkStart`/`checkRestart` → `beginMatch`,
  *   `checkBackToLobby` → `backToLobby`) must run in the same synchronous block, so nothing can
  *   change the room in between. `beginMatch` re-checks its precondition and throws if a caller
- *   broke that rule: a server bug must not start a one-player or not-ready match.
+ *   broke that rule: a server bug must not start an empty or not-ready match.
  */
 export class Room {
   readonly code: string;
@@ -198,7 +198,8 @@ export class Room {
   }
 
   /**
-   * Whether the host may start: enough connected players, every connected player ready.
+   * Whether the host may start: enough connected players, every connected player ready. A host
+   * who is the only connected player needs no ready flag: there is nobody to wait for.
    * Disconnected players are ignored (`beginMatch` removes them). On success, call `beginMatch`
    * in the same synchronous block.
    */
@@ -357,12 +358,15 @@ export class Room {
 
   /**
    * Why a match cannot start now, or null: too few connected players, or (in the lobby only)
-   * a connected player who is not ready.
+   * a connected player who is not ready, unless the host is the only connected player.
    */
   #matchStartProblem(): "not_enough_players" | "players_not_ready" | null {
     const connected = this.#players.filter((p) => p.connected);
     if (connected.length < LIMITS.minPlayersToStart) return "not_enough_players";
-    if (this.#phase === "lobby" && connected.some((p) => !p.ready)) return "players_not_ready";
+    const hostAlone = connected.length === 1 && connected[0]?.userId === this.#hostUserId;
+    if (this.#phase === "lobby" && !hostAlone && connected.some((p) => !p.ready)) {
+      return "players_not_ready";
+    }
     return null;
   }
 

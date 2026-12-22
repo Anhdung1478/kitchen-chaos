@@ -53,6 +53,7 @@ function levelWithStacks(plateCount: number, bowlCount: number): LevelDef {
       "#######", // y 6
     ],
     profiles: {
+      "1": { ...p["1"], plateCount, bowlCount },
       "2": { ...p["2"], plateCount, bowlCount },
       "3": { ...p["3"], plateCount, bowlCount },
       "4": { ...p["4"], plateCount, bowlCount },
@@ -284,10 +285,10 @@ describe("createMatch: clean plates and bowls", () => {
   it("a non-zero count with no stack of that kind throws", () => {
     const p = LEVEL_OPEN.profiles;
     const plates = withLevel(LEVEL_OPEN, {
-      profiles: { "2": { ...p["2"], plateCount: 1 }, "3": p["3"], "4": p["4"] },
+      profiles: { ...p, "2": { ...p["2"], plateCount: 1 } },
     });
     const bowls = withLevel(LEVEL_OPEN, {
-      profiles: { "2": { ...p["2"], bowlCount: 1 }, "3": p["3"], "4": p["4"] },
+      profiles: { ...p, "2": { ...p["2"], bowlCount: 1 } },
     });
     expect(() => make(plates, [0, 1])).toThrow(/^createMatch: /);
     expect(() => make(bowls, [0, 1])).toThrow(/^createMatch: /);
@@ -296,7 +297,6 @@ describe("createMatch: clean plates and bowls", () => {
 
 describe("createMatch: roster validation", () => {
   it.each([
-    ["1 player", [0]],
     ["0 players", []],
     ["5 players", [0, 1, 2, 3, 0]],
     ["duplicate slots", [1, 1]],
@@ -308,7 +308,9 @@ describe("createMatch: roster validation", () => {
     expect(() => make(LEVEL_KITCHEN, slots)).toThrow(/^createMatch: /);
   });
 
-  it("accepts 2, 3 and 4 players with any distinct slots", () => {
+  it("accepts 1, 2, 3 and 4 players with any distinct slots", () => {
+    expect(make(LEVEL_KITCHEN, [0]).playerCount).toBe(1);
+    expect(make(LEVEL_KITCHEN, [3]).playerCount).toBe(1);
     expect(make(LEVEL_KITCHEN, [3, 1]).playerCount).toBe(2);
     expect(make(LEVEL_KITCHEN, [0, 2, 3]).playerCount).toBe(3);
     expect(make(LEVEL_KITCHEN, [0, 1, 2, 3]).playerCount).toBe(4);

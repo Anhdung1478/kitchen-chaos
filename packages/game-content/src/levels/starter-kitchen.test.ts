@@ -51,7 +51,17 @@ describe("STARTER_KITCHEN", () => {
     expect(STARTER_KITCHEN.testOnly).toBe(false);
   });
 
-  it("has the three difficulty profiles", () => {
+  it("has the four difficulty profiles", () => {
+    expect(STARTER_KITCHEN.profiles["1"]).toEqual({
+      orderInterval: 50,
+      maxActiveOrders: 2,
+      recipeWeights: { "banh-mi": 50, "fried-rice": 50 },
+      deadlineMultiplier: 2.0,
+      starThresholds: [60, 95, 160],
+      plateCount: 3,
+      bowlCount: 0,
+      extraStations: [],
+    });
     expect(STARTER_KITCHEN.profiles["2"]).toEqual({
       orderInterval: 22,
       maxActiveOrders: 3,
@@ -88,8 +98,8 @@ describe("STARTER_KITCHEN", () => {
   });
 
   it("has weights summing to 100 and overrides that replace plain counters", () => {
-    const sizes = [0, 1, 2];
-    (["2", "3", "4"] as const).forEach((n, i) => {
+    const sizes = [0, 0, 1, 2];
+    (["1", "2", "3", "4"] as const).forEach((n, i) => {
       const p = STARTER_KITCHEN.profiles[n];
       expect(Object.values(p.recipeWeights).reduce((a, b) => a + b, 0)).toBe(100);
       expect(p.extraStations).toHaveLength(sizes[i] ?? -1);

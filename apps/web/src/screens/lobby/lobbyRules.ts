@@ -1,6 +1,6 @@
 import { listLevels } from "@kc/game-content";
 import { MAX_PLAYERS, MIN_PLAYERS } from "@kc/shared";
-import type { RoomState } from "../../net/protocol";
+import type { PlayerCount, RoomState } from "../../net/protocol";
 
 export type StartHint = "notHost" | "needPlayers" | "needReady";
 
@@ -12,15 +12,17 @@ export function startState(
   if (room.hostUserId !== myUserId) return { canStart: false, hint: "notHost" };
   const connected = room.players.filter((p) => p.connected);
   if (connected.length < MIN_PLAYERS) return { canStart: false, hint: "needPlayers" };
-  if (connected.some((p) => !p.ready)) return { canStart: false, hint: "needReady" };
+  // A host who is the only connected player has nobody to wait for, so needs no ready flag.
+  const hostAlone = connected.length === 1 && connected[0]?.userId === room.hostUserId;
+  if (!hostAlone && connected.some((p) => !p.ready)) return { canStart: false, hint: "needReady" };
   return { canStart: true, hint: null };
 }
 
-/** The player count a map is shown for: connected players, clamped to 2..4. */
-export function effectivePlayerCount(room: RoomState): 2 | 3 | 4 {
+/** The player count a map is shown for: connected players, clamped to 1..4. */
+export function effectivePlayerCount(room: RoomState): PlayerCount {
   const n = room.players.filter((p) => p.connected).length;
   const clamped = Math.min(MAX_PLAYERS, Math.max(MIN_PLAYERS, n));
-  return clamped as 2 | 3 | 4;
+  return clamped as PlayerCount;
 }
 
 /** Level ids for the map picker; the test kitchen only in test mode. */

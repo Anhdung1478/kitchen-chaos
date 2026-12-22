@@ -1,3 +1,4 @@
+import type { PlayerCount } from "@kc/shared";
 import type { CookwareId, IngredientId, LevelDef, StationType } from "../schema";
 import { MAP_SYMBOLS } from "../stations";
 
@@ -36,12 +37,11 @@ function isStationSymbol(def: LevelDef, ch: string): boolean {
 }
 
 /** Applies profiles[String(playerCount)].extraStations (null = apply none). Throws on an invalid override. */
-export function applyOverrides(def: LevelDef, playerCount: 2 | 3 | 4 | null): string[] {
+export function applyOverrides(def: LevelDef, playerCount: PlayerCount | null): string[] {
   const rows = [...def.grid];
   if (playerCount === null) return rows;
   const seen = new Set<string>();
-  for (const { x, y, symbol } of def.profiles[String(playerCount) as "2" | "3" | "4"]
-    .extraStations) {
+  for (const { x, y, symbol } of def.profiles[`${playerCount}`].extraStations) {
     const where = `level "${def.id}" players ${playerCount}: override (${x},${y})`;
     const row = rows[y];
     if (row === undefined || x < 0 || x >= row.length) {
@@ -63,7 +63,7 @@ export function applyOverrides(def: LevelDef, playerCount: 2 | 3 | 4 | null): st
 }
 
 /** applyOverrides, then the parse of contracts.md §2.2 step 2. Throws on an unknown character. */
-export function parseGrid(def: LevelDef, playerCount: 2 | 3 | 4 | null): ParsedGrid {
+export function parseGrid(def: LevelDef, playerCount: PlayerCount | null): ParsedGrid {
   const rows = applyOverrides(def, playerCount);
   const width = rows[0]?.length ?? 0;
   const height = rows.length;

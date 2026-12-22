@@ -72,6 +72,13 @@ describe("database", () => {
       ordersFailed: 0,
     };
 
+    it.each([1, 2, 3, 4])("accepts a match of %i players", async (playerCount) => {
+      await prisma.match.create({ data: { ...validMatch, playerCount } });
+      expect(await prisma.match.findUnique({ where: { id: MATCH_ID } })).toMatchObject({
+        playerCount,
+      });
+    });
+
     async function aliceId(): Promise<string> {
       return (await prisma.user.create({ data: alice })).id;
     }
@@ -84,8 +91,8 @@ describe("database", () => {
       ],
       [
         "match_player_count_chk",
-        "two is the fewest players",
-        () => prisma.match.create({ data: { ...validMatch, playerCount: 1 } }),
+        "one is the fewest players",
+        () => prisma.match.create({ data: { ...validMatch, playerCount: 0 } }),
       ],
       [
         "match_stars_chk",

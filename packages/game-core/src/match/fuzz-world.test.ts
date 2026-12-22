@@ -1,6 +1,7 @@
 // The fuzz guard for Milestone 5: random chefs on the gangplank level and the fixture kitchen, with
 // throwing, fire spread and the environment wired into the tick. Every invariant is checked after
 // every tick (runFuzz), and runs replay exactly from their options.
+import { PLAYER_COUNTS } from "@kc/shared";
 import { describe, expect, it } from "vitest";
 import { useFixtureContent } from "../testing/content";
 import { LEVEL_KITCHEN, LEVEL_WATER } from "../testing/fixtures";
@@ -11,7 +12,7 @@ useFixtureContent();
 
 const TICKS = 5000;
 const SEEDS = [1, 2, 3, 4, 5, 6];
-const PLAYERS = [2, 3, 4] as const;
+const PLAYERS = PLAYER_COUNTS;
 const ALL_SLOTS: readonly Slot[] = [0, 1, 2, 3];
 const LEVELS = [
   ["LEVEL_WATER", LEVEL_WATER],
@@ -103,7 +104,7 @@ describe("what the random runs reach", () => {
     expect(water.crossings, JSON.stringify(water)).toBeGreaterThan(0);
     expect(kitchen.throws, JSON.stringify(kitchen)).toBeGreaterThan(0);
     expect(kitchen.crossings).toBe(0); // no dynamic tile
-  }, 60_000); // run alone it computes all 36 runs (~8 s)
+  }, 60_000); // run alone it computes all 48 runs (~10 s)
 });
 
 describe("throwers and catchers on LEVEL_WATER", () => {

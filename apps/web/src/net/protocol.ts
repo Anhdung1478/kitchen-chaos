@@ -51,6 +51,7 @@ export type {
   MatchStart,
   MatchStartPlayer,
   OrderSnap,
+  PlayerCount,
   PlayerMatchStats,
   PlayerSnap,
   ProfileDto,

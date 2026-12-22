@@ -1,3 +1,4 @@
+import type { PlayerCount } from "../../../packages/shared/src/index";
 import { registerNewAccount, setGraphicsQuality } from "./accounts";
 import { unexpectedConsoleProblems } from "./console";
 import { debugMatch, debugResult } from "./debug";
@@ -17,7 +18,7 @@ export const FIRST_RAMEN_SCORE = 42;
  */
 export async function playRamenMatch(
   openPlayer: () => Promise<Player>,
-  count: 2 | 3 | 4,
+  count: PlayerCount,
   opts: { quality?: "low" | "medium" } = {},
 ): Promise<void> {
   const players: Player[] = [];

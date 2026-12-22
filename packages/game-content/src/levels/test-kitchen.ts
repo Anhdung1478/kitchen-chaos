@@ -19,7 +19,7 @@ const raw = {
   crates: { n: "soup-bones", g: "wheat-noodles", e: "egg", h: "chicken" },
   menu: ["ramen"],
   durationSeconds: 60,
-  profiles: { "2": profile, "3": profile, "4": profile },
+  profiles: { "1": profile, "2": profile, "3": profile, "4": profile },
   environment: [],
   testOnly: true,
 };

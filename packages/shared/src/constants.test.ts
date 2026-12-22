@@ -8,6 +8,7 @@ import {
   KEYFRAME_EVERY_TICKS,
   MAX_PLAYERS,
   MIN_PLAYERS,
+  PLAYER_COUNTS,
   ROOM_CODE_ALPHABET,
   ROOM_CODE_LENGTH,
   SNAPSHOT_RATE,
@@ -34,8 +35,9 @@ describe("protocol constants", () => {
     expect((INPUT_STALE_TICKS / TICK_RATE) * 1000).toBe(250);
   });
 
-  it("allows 2–4 players", () => {
-    expect([MIN_PLAYERS, MAX_PLAYERS]).toEqual([2, 4]);
+  it("allows 1–4 players", () => {
+    expect([MIN_PLAYERS, MAX_PLAYERS]).toEqual([1, 4]);
+    expect(PLAYER_COUNTS).toEqual([1, 2, 3, 4]);
   });
 
   it("uses 6-character room codes without look-alike characters", () => {

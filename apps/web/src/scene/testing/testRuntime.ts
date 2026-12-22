@@ -3,6 +3,7 @@ import { DEFAULT_BINDINGS } from "../../game/bindings";
 import { InputSampler } from "../../game/inputSampler";
 import { MatchRuntime } from "../../game/runtime";
 import { makeMatchStart, TEST_USER_IDS } from "../../game/testing/snapshots";
+import type { PlayerCount } from "../../net/protocol";
 
 export interface TestRuntime {
   runtime: MatchRuntime;
@@ -12,7 +13,7 @@ export interface TestRuntime {
 }
 
 export function makeTestRuntime(
-  opts: { playerCount?: 2 | 3 | 4; matchId?: string; levelId?: string } = {},
+  opts: { playerCount?: PlayerCount; matchId?: string; levelId?: string } = {},
 ): TestRuntime {
   const now = { t: 1000 };
   const start = makeMatchStart({

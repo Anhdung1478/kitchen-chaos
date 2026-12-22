@@ -1,4 +1,5 @@
 import type { IngredientId, LevelDef, MapSymbolDef, StationType, TileType } from "@kc/game-content";
+import type { PlayerCount } from "@kc/shared";
 import { content } from "../content";
 import { createCollisionWorld } from "../physics";
 import type { InitialEquipment, LevelRuntime, StationInstance, TilePos } from "./types";
@@ -30,10 +31,10 @@ function isStationSymbol(def: LevelDef, ch: string): boolean {
 type Fail = (reason: string) => never;
 
 /** Step 1 of contracts §2.2: copy the grid and apply the profile's overrides in list order. */
-function applyOverrides(def: LevelDef, playerCount: 2 | 3 | 4, fail: Fail): string[] {
+function applyOverrides(def: LevelDef, playerCount: PlayerCount, fail: Fail): string[] {
   const rows = [...def.grid];
   const seen = new Set<string>();
-  const profile = def.profiles[String(playerCount) as "2" | "3" | "4"];
+  const profile = def.profiles[`${playerCount}`];
   profile.extraStations.forEach(({ x, y, symbol }, i) => {
     const where = `override ${i} at (${x},${y}) with players ${playerCount}`;
     const row = rows[y];
@@ -76,7 +77,7 @@ function stationTypeOf(r: Resolved): StationType | null {
 }
 
 /** Pure. Applies the profile's extraStations for playerCount, then parses as in contracts §2.2. */
-export function loadLevel(def: LevelDef, playerCount: 2 | 3 | 4): LevelRuntime {
+export function loadLevel(def: LevelDef, playerCount: PlayerCount): LevelRuntime {
   const fail: Fail = (reason) => {
     throw new Error(`loadLevel(${def.id}): ${reason}`);
   };

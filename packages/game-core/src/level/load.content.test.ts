@@ -1,11 +1,12 @@
 import { listLevels } from "@kc/game-content";
+import { PLAYER_COUNTS } from "@kc/shared";
 import { describe, expect, it } from "vitest";
 import { parseGrid } from "../../../game-content/src/test-support/grid";
 import { isSolid } from "../physics";
 import { loadLevel } from "./load";
 
 // Real content, no fixtures: the station ids must match the content package's own parser.
-const COUNTS = [2, 3, 4] as const;
+const COUNTS = PLAYER_COUNTS;
 const levels = listLevels({ includeTest: true });
 
 function brief(stations: { id: number; x: number; y: number; type: string }[]): unknown[] {
@@ -74,12 +75,13 @@ describe("loadLevel on the real levels", () => {
       expect(level.initialEquipment.length).toBeGreaterThan(0);
     });
 
-    it("has the same station ids and positions at 2, 3 and 4 players", () => {
-      const [a, b, c] = COUNTS.map((n) =>
+    it("has the same station ids and positions at 1, 2, 3 and 4 players", () => {
+      const [a, b, c, d] = COUNTS.map((n) =>
         brief(loadLevel(def, n).stations.map((s) => ({ ...s, type: "" }))),
       );
       expect(b).toEqual(a);
       expect(c).toEqual(a);
+      expect(d).toEqual(a);
     });
   });
 });
@@ -159,8 +161,8 @@ describe("starter-kitchen ids pinned by hand", () => {
     [44, "C", 12, 8],
   ];
 
-  it("2 players: 44 stations, no overrides", () => {
-    const level = loadLevel(def, 2);
+  it.each([1, 2] as const)("%i players: 44 stations, no overrides", (n) => {
+    const level = loadLevel(def, n);
     expect(level.stations.map((s) => [s.id, s.symbol, s.x, s.y])).toEqual(expected);
     expect(level.initialEquipment).toEqual([
       { stationId: 16, def: "pot" },

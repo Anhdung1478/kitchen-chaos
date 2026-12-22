@@ -164,9 +164,24 @@ describe("host-only rules", () => {
     expect(screen.getByTestId("lobby-level-night-market")).toBe(level);
     expect(level).not.toHaveAttribute("aria-disabled");
     expect(screen.getByTestId("lobby-slot-1")).toHaveAttribute("data-host", "true");
-    expect(screen.getByTestId("lobby-start-hint")).toHaveTextContent(t("lobby.startNeedPlayers"));
+    expect(screen.queryByTestId("lobby-start-hint")).toBeNull();
+    expect(screen.getByTestId("lobby-start")).not.toHaveAttribute("aria-disabled");
     setRoom(room([player(0, OTHER), player(1, ME)], { hostUserId: OTHER }));
     expect(level).toHaveAttribute("aria-disabled", "true");
+  });
+
+  it("lets a host who is alone start at once, and asks for ready when somebody joins", async () => {
+    renderLobby(room([player(0, ME)]));
+    const start = screen.getByTestId("lobby-start");
+    expect(start).not.toHaveAttribute("aria-disabled");
+    expect(screen.queryByTestId("lobby-start-hint")).toBeNull();
+    expect(screen.getByTestId("lobby-difficulty")).toHaveAttribute("data-player-count", "1");
+    await userEvent.click(start);
+    expect(mocks.start).toHaveBeenCalledTimes(1);
+    expect(mocks.setReady).not.toHaveBeenCalled();
+    setRoom(room(twoPlayers()));
+    expect(start).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByTestId("lobby-start-hint")).toHaveTextContent(t("lobby.startNeedReady"));
   });
 
   it("enables Start only when two connected players are ready, and shows a refused start", async () => {
