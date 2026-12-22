@@ -12,9 +12,8 @@
 //                     500 { error } otherwise. A restart with no server running just starts one; a
 //                     request while a restart runs waits for that one and gets its answer.
 //   GET  /reset-mails?to=<address>
-//                  -> 200 { codes, noAccount }   the reset codes the server's development sender
-//                     printed for that address, oldest first, and how many reset requests (for any
-//                     address) ended without an account. Both are read from the server's output
+//                  -> 200 { codes }   the reset codes the server's development sender printed for
+//                     that address, oldest first. They are read from the server's output
 //                     (support/resetMail.ts) and kept in memory only.
 //   anything else  -> 404; a request with an Origin header or another Host -> 403, so a web page on
 //                     this machine cannot restart the server.
@@ -86,13 +85,10 @@ function log(message: string): void {
 
 /** Reset codes by address, as the server's development sender printed them. */
 const resetCodes = new Map<string, string[]>();
-/** Reset requests that ended without an account. */
-let noAccount = 0;
-
-/** Picks the two password-reset lines out of the server's JSON log. */
+/** Picks the reset-code lines out of the server's JSON log. */
 function noteResetMail(line: string): void {
-  if (!line.includes("password reset")) return;
-  let entry: { msg?: unknown; to?: unknown; code?: unknown; outcome?: unknown };
+  if (!line.includes("password reset code")) return;
+  let entry: { to?: unknown; code?: unknown };
   try {
     entry = JSON.parse(line) as typeof entry;
   } catch {
@@ -100,8 +96,6 @@ function noteResetMail(line: string): void {
   }
   if (typeof entry.to === "string" && typeof entry.code === "string") {
     resetCodes.set(entry.to, [...(resetCodes.get(entry.to) ?? []), entry.code]);
-  } else if (entry.outcome === "no_account") {
-    noAccount += 1;
   }
 }
 
@@ -274,7 +268,7 @@ const control = createServer((req, res) => {
     const url = URL.canParse(target, base) ? new URL(target, base) : null;
     if (req.method === "GET" && url?.pathname === "/reset-mails") {
       const to = url.searchParams.get("to") ?? "";
-      reply(res, 200, { codes: resetCodes.get(to) ?? [], noAccount });
+      reply(res, 200, { codes: resetCodes.get(to) ?? [] });
       return;
     }
     if (req.method === "POST" && req.url === "/restart") {
