@@ -288,7 +288,7 @@ describe.each(REAL.map((l) => [l.id, l] as const))("real level %s", (_id, def) =
         }
       }
     }
-  });
+  }, 30_000); // ~3 s alone, more on a busy machine
 
   it("drops only on free, in-bounds floor tiles", () => {
     const level = loadLevel(def, 2);

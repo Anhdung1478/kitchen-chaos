@@ -196,7 +196,7 @@ describe("runFuzz itself", () => {
       expect(b.digest).toBe(a.digest);
       expect(b.eventLog).toBe(a.eventLog);
     }
-  });
+  }, 30_000); // a hash after each of 9000 ticks: ~5 s alone
 
   it("is deterministic over whole guided runs: equal final digests and event logs", () => {
     for (const g of [GUIDED[0], GUIDED[3]]) {
