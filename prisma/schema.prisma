@@ -20,6 +20,8 @@ model User {
   email         String   @unique @db.VarChar(254)
   /// Argon2id PHC string. Never a plaintext password.
   passwordHash  String
+  /// Every stage is open for this account, for testing. Set by `pnpm account:all-stages`.
+  allStagesOpen Boolean  @default(false)
   createdAt     DateTime @default(now()) @db.Timestamptz(3)
   updatedAt     DateTime @updatedAt @db.Timestamptz(3)
 
