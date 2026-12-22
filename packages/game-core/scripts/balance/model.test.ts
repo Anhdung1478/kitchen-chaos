@@ -87,6 +87,11 @@ describe("estimateLevel", () => {
     const e = estimateRecipe(loadLevel(LEVEL_KITCHEN, 2), content().recipe("fried-rice"));
     expect(e.walkTiles).toBe(40);
   });
+  it("asks 40% of the average score for one star of the eased kitchen, the others in proportion", () => {
+    // 0.4 x 288 = 115; the other two shrink by the same 0.4 / 0.6: 192 -> 190 and 480 -> 320.
+    const e = estimateLevel({ ...LEVEL_KITCHEN, id: "starter-kitchen", testOnly: true }, 2);
+    expect(e.suggested).toEqual([115, 190, 320]);
+  });
   it("limits orders by supply when the team outruns the order spawns", () => {
     const slow = {
       ...LEVEL_KITCHEN,
@@ -109,6 +114,12 @@ describe("estimateLevel", () => {
 });
 
 describe("renderReport", () => {
+  it("adds a table of the dishes with their work and values when given them", () => {
+    const dish = { id: "ramen", family: "ramen", ingredients: 4, work: 39.44, baseScore: 22 };
+    const text = renderReport([], [{ ...dish, deadlineSeconds: 85, difficulty: 2 }]);
+    expect(text).toContain("| ramen | ramen | 4 | 39.4 | 22 | 85 s | 2 |");
+    expect(renderReport([])).not.toContain("## Dishes");
+  });
   it("has one table row per estimate and lists every MODEL constant", () => {
     const base = estimateLevel(LEVEL_KITCHEN, 2);
     const list: LevelEstimate[] = [

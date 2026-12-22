@@ -52,7 +52,7 @@ This is a game for friends, and everything below is known and accepted for the f
 - Burn timing is the same on every level, so new players will burn food.
 
 - Solo play: the difficulty and star scores for one player are estimates that no person has tuned.
-- A scripted player working alone did not reach three stars on Starter Kitchen (two matches, both two stars).
+- A scripted player working alone did not reach three stars on Starter Kitchen (two matches, both two stars; with the menu and stars before Milestone 10).
 - While a guest is reloading, the lobby shows the difficulty figures for one chef, although the host cannot start until the guest is back or the slot hold ends.
 - Some texts still speak of a team when you play alone (for example "Team score" and "Great teamwork!" on Results, and the How to play tips about teammates).
 
@@ -86,7 +86,7 @@ These need a human to look, listen or play; the automated checks cannot decide t
 
 - Sound: the "done" sounds are about 2.3 dB quieter than the others by the loudness rule, and the fanfare balance, the volume sliders and the audibility of music were never judged by ear.
 - Star thresholds and difficulty: a human team should play each level with 2, 3 and 4 players and retune the numbers (they are data only). The same goes for the lone cook's burn pressure on the Floating Restaurant, the Night Market aisles and the burn timing.
-- Curry rice needs five boiled parts with a pot that holds four; only the test bot has cooked it.
+- The dishes of Milestone 10 have been cooked by the test bot only; no human has played the new menus.
 - Some looks await the owner's eye: carried items facing up, the burn-warning badge over burnt food, the fire's smoke over a stove, and cooked rice and noodles on pale dishes.
 - Play over a real network, and the Low quality preset on a weak PC, were not tried.
 - Vietnamese wording: the strings in `apps/web/src/i18n/vi.ts` still await the owner's confirmation (prompts, How to play tips, lobby announcements, Settings, Results and History labels, dish, level and chef names).

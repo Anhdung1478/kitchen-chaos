@@ -15,6 +15,7 @@ import { cookAndServe, useStation, washReturned } from "../testing/bot";
 import { cook, passCounters, runRoles, supplier } from "../testing/coop";
 import { stateDigest } from "../testing/digest";
 import { createDriver, type Driver } from "../testing/driver";
+import { ALL_KITCHEN } from "../testing/allKitchen";
 import { withMenu } from "../testing/fixtures";
 import { idlers } from "../testing/idlers";
 import { newMatch } from "../testing/match";
@@ -226,6 +227,121 @@ describe("every dish on a menu, by inputs on the first real level whose menu has
   });
 });
 
+describe("every dish of the game, by inputs in the kitchen that has everything (1 player, seed 1)", () => {
+  it.each(listRecipes().map((r) => r.id))("%s", (recipeId) => {
+    cookServeWash(setup(withMenu(ALL_KITCHEN, [recipeId]), 1, 1), recipeId);
+  });
+});
+
+describe("a finished smaller dish can grow into a larger one of the menu", () => {
+  const SMALL = "banh-mi-pork";
+  const LARGE = "banh-mi-pork-cucumber";
+
+  /** One chef with one order open at a time, which the test chooses. */
+  function kitchen() {
+    const level = withMenu(ALL_KITCHEN, [SMALL, LARGE]);
+    const one = { ...level.profiles["1"], maxActiveOrders: 1, deadlineMultiplier: 10 };
+    const state = newMatch({
+      level: { ...level, profiles: { ...level.profiles, "1": one } },
+      slots: [0],
+      seed: 1,
+    });
+    startPlaying(state);
+    const d = createDriver(state);
+    const at = (x: number, y: number): number => {
+      const found = state.level.stations.find((s) => s.x === x && s.y === y);
+      if (found === undefined) throw new Error(`no station at (${x},${y})`);
+      return found.id;
+    };
+    const ofType = (type: string): number => {
+      const found = state.level.stations.find((s) => s.type === type);
+      if (found === undefined) throw new Error(`no ${type}`);
+      return found.id;
+    };
+    const crate = (ingredient: string): number => {
+      const found = state.level.stations.find((s) => s.crateIngredient === ingredient);
+      if (found === undefined) throw new Error(`no crate of ${ingredient}`);
+      return found.id;
+    };
+    const press = (station: number): void => useStation(d, 0, station, `station ${station}`);
+    const counter = at(7, 4);
+    const board = ofType("board");
+    const grill = ofType("grill");
+    const chop = (ingredient: string): void => {
+      press(crate(ingredient));
+      press(board);
+      while (stationItem(state, board)?.state !== "chopped") d.holdPrep(0, 1);
+      press(board);
+    };
+    const grillOn = (): void => {
+      press(grill);
+      d.until(() => stationItem(state, grill)?.state === "cooked", 1200);
+      press(grill);
+    };
+    /** Puts a plate with grilled bread and grilled pork on the counter. */
+    const porkBanhMi = (): void => {
+      press(ofType("plate-stack"));
+      press(counter);
+      press(crate("bread"));
+      grillOn();
+      press(counter);
+      chop("pork");
+      grillOn();
+      press(counter);
+    };
+    const order = (recipeId: string): void => {
+      const [open] = state.orders;
+      if (open === undefined) throw new Error("no open order");
+      open.recipeId = recipeId;
+    };
+    /** Takes the plate from the counter to the hatch; returns what the window said. */
+    const serve = (): GameEvent["e"][] => {
+      const from = d.events.length;
+      press(ofType("serving-window"));
+      return d.events.slice(from).map((e) => e.e);
+    };
+    return { state, d, press, counter, chop, porkBanhMi, order, serve };
+  }
+
+  /** The window turned the plate down: the chef still holds it and nothing was lost. */
+  function expectRefused(k: ReturnType<typeof kitchen>): void {
+    const plate = heldItem(k.state, 0);
+    const score = k.state.scoring.score;
+    const events = k.serve();
+    expect(events).toContain("dishRejected");
+    expect(events).not.toContain("orderServed");
+    expect(heldItem(k.state, 0)).toBe(plate);
+    expect(plate).not.toBeNull();
+    expect(k.state.scoring.score).toBe(score);
+  }
+
+  it("serves the small dish to its own order and not to the larger one", () => {
+    const k = kitchen();
+    k.porkBanhMi();
+    k.press(k.counter);
+    k.order(LARGE);
+    expectRefused(k);
+    k.order(SMALL);
+    expect(k.serve()).toContain("orderServed");
+    expect(heldItem(k.state, 0)).toBeNull();
+    expect(ofKind(k.d, "orderExpired")).toEqual([]);
+  });
+
+  it("takes the cucumber onto the finished small dish, which then fills only the larger order", () => {
+    const k = kitchen();
+    k.porkBanhMi();
+    k.chop("cucumber");
+    k.press(k.counter);
+    k.press(k.counter);
+    k.order(SMALL);
+    expectRefused(k);
+    k.order(LARGE);
+    expect(k.serve()).toContain("orderServed");
+    expect(ofKind(k.d, "interactRejected")).toEqual([]);
+    expect(ofKind(k.d, "orderExpired")).toEqual([]);
+  });
+});
+
 describe("the real levels unchanged (real menu and weights), one cook, the other chefs removed", () => {
   const CASES: readonly { levelId: string; players: PlayerCount; seed: number }[] = [
     { levelId: "starter-kitchen", players: 2, seed: 1 },
@@ -363,7 +479,7 @@ function expectRejected(d: Driver, stationId: number, reason: string): void {
   expect(d.events.slice(before)).toEqual([{ e: "interactRejected", slot: 0, reason }]);
 }
 
-describe("wrong dishes are refused with the contract's reason (starter-kitchen, fried rice)", () => {
+describe("wrong dishes are refused with the contract's reason (starter-kitchen, carrot fried rice)", () => {
   // Stations by their tile on the starter-kitchen grid (2 players).
   const PLATES: [number, number] = [2, 8];
   const COUNTER: [number, number] = [6, 4];
@@ -374,7 +490,7 @@ describe("wrong dishes are refused with the contract's reason (starter-kitchen, 
   const POT: [number, number] = [12, 3];
   const WINDOW: [number, number] = [6, 1];
   const TRASH: [number, number] = [1, 7];
-  const LEVEL = withMenu(firstLevelWith("fried-rice"), ["fried-rice"]);
+  const LEVEL = withMenu(firstLevelWith("fried-rice-carrot"), ["fried-rice-carrot"]);
 
   it("raw, incomplete and uncooked are refused; then the right dish is accepted for the same order", () => {
     const { d } = setup(LEVEL, 2, 1);
@@ -409,7 +525,7 @@ describe("wrong dishes are refused with the contract's reason (starter-kitchen, 
     useStation(d, 0, S(TRASH), "trash the raw rice");
     useStation(d, 0, S(POT), "put the empty pot back");
     // The right dish, cooked from scratch, is accepted for order 1, the order that refused the wrong one.
-    cookAndServe(d, 0, "fried-rice");
+    cookAndServe(d, 0, "fried-rice-carrot");
     expect(ofKind(d, "orderServed")).toEqual([expect.objectContaining({ id: 1, slot: 0 })]);
     expect(d.state.scoring.score).toBeGreaterThan(0);
   });

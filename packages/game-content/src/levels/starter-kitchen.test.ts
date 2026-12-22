@@ -3,7 +3,7 @@ import { STARTER_KITCHEN } from "./starter-kitchen";
 
 const GRID = [
   "##############",
-  "#CbkuCOOCreoC#",
+  "#CbkuCOOCreCC#",
   "#C..........C#",
   "#c.1......2.U#",
   "#B...CCCC...F#",
@@ -43,9 +43,15 @@ describe("STARTER_KITCHEN", () => {
       c: "carrot",
       r: "rice",
       e: "egg",
-      o: "onion",
     });
-    expect(STARTER_KITCHEN.menu).toEqual(["banh-mi", "fried-rice"]);
+    expect(STARTER_KITCHEN.menu).toEqual([
+      "banh-mi-pork",
+      "banh-mi-egg",
+      "banh-mi-pork-cucumber",
+      "rice-egg",
+      "fried-rice-carrot",
+      "rice-pork-cucumber",
+    ]);
     expect(STARTER_KITCHEN.durationSeconds).toBe(240);
     expect(STARTER_KITCHEN.environment).toEqual([]);
     expect(STARTER_KITCHEN.testOnly).toBe(false);
@@ -53,41 +59,69 @@ describe("STARTER_KITCHEN", () => {
 
   it("has the four difficulty profiles", () => {
     expect(STARTER_KITCHEN.profiles["1"]).toEqual({
-      orderInterval: 50,
+      orderInterval: 55,
       maxActiveOrders: 2,
-      recipeWeights: { "banh-mi": 50, "fried-rice": 50 },
-      deadlineMultiplier: 2.0,
-      starThresholds: [60, 95, 160],
+      recipeWeights: {
+        "banh-mi-pork": 22,
+        "banh-mi-egg": 23,
+        "banh-mi-pork-cucumber": 10,
+        "rice-egg": 23,
+        "fried-rice-carrot": 12,
+        "rice-pork-cucumber": 10,
+      },
+      deadlineMultiplier: 2.8,
+      starThresholds: [40, 65, 130],
       plateCount: 3,
       bowlCount: 0,
       extraStations: [],
     });
     expect(STARTER_KITCHEN.profiles["2"]).toEqual({
-      orderInterval: 22,
+      orderInterval: 30,
       maxActiveOrders: 3,
-      recipeWeights: { "banh-mi": 40, "fried-rice": 60 },
-      deadlineMultiplier: 1.0,
-      starThresholds: [105, 170, 340],
+      recipeWeights: {
+        "banh-mi-pork": 20,
+        "banh-mi-egg": 20,
+        "banh-mi-pork-cucumber": 13,
+        "rice-egg": 20,
+        "fried-rice-carrot": 14,
+        "rice-pork-cucumber": 13,
+      },
+      deadlineMultiplier: 1.6,
+      starThresholds: [85, 140, 255],
       plateCount: 4,
       bowlCount: 0,
       extraStations: [],
     });
     expect(STARTER_KITCHEN.profiles["3"]).toEqual({
-      orderInterval: 18,
-      maxActiveOrders: 4,
-      recipeWeights: { "banh-mi": 50, "fried-rice": 50 },
-      deadlineMultiplier: 0.95,
-      starThresholds: [190, 320, 550],
+      orderInterval: 24,
+      maxActiveOrders: 3,
+      recipeWeights: {
+        "banh-mi-pork": 17,
+        "banh-mi-egg": 17,
+        "banh-mi-pork-cucumber": 16,
+        "rice-egg": 18,
+        "fried-rice-carrot": 16,
+        "rice-pork-cucumber": 16,
+      },
+      deadlineMultiplier: 1.5,
+      starThresholds: [130, 215, 360],
       plateCount: 5,
       bowlCount: 0,
       extraStations: [{ x: 5, y: 4, symbol: "B" }],
     });
     expect(STARTER_KITCHEN.profiles["4"]).toEqual({
-      orderInterval: 15,
-      maxActiveOrders: 5,
-      recipeWeights: { "banh-mi": 60, "fried-rice": 40 },
-      deadlineMultiplier: 0.9,
-      starThresholds: [270, 450, 755],
+      orderInterval: 20,
+      maxActiveOrders: 4,
+      recipeWeights: {
+        "banh-mi-pork": 14,
+        "banh-mi-egg": 14,
+        "banh-mi-pork-cucumber": 19,
+        "rice-egg": 15,
+        "fried-rice-carrot": 19,
+        "rice-pork-cucumber": 19,
+      },
+      deadlineMultiplier: 1.4,
+      starThresholds: [165, 275, 465],
       plateCount: 6,
       bowlCount: 0,
       extraStations: [

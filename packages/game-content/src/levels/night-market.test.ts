@@ -50,7 +50,14 @@ describe("NIGHT_MARKET", () => {
       s: "shrimp",
       l: "lettuce",
     });
-    expect(NIGHT_MARKET.menu).toEqual(["pho-bo", "banh-mi", "spring-rolls"]);
+    expect(NIGHT_MARKET.menu).toEqual([
+      "pho-beef",
+      "pho-bo",
+      "banh-mi-pork-lettuce",
+      "banh-mi",
+      "rolls-shrimp-lettuce",
+      "spring-rolls",
+    ]);
     expect(NIGHT_MARKET.durationSeconds).toBe(270);
     expect(NIGHT_MARKET.environment).toEqual([]);
     expect(NIGHT_MARKET.testOnly).toBe(false);
@@ -58,41 +65,69 @@ describe("NIGHT_MARKET", () => {
 
   it("has the four difficulty profiles", () => {
     expect(NIGHT_MARKET.profiles["1"]).toEqual({
-      orderInterval: 40,
+      orderInterval: 38,
       maxActiveOrders: 2,
-      recipeWeights: { "pho-bo": 20, "banh-mi": 55, "spring-rolls": 25 },
+      recipeWeights: {
+        "pho-beef": 22,
+        "pho-bo": 10,
+        "banh-mi-pork-lettuce": 23,
+        "banh-mi": 10,
+        "rolls-shrimp-lettuce": 25,
+        "spring-rolls": 10,
+      },
       deadlineMultiplier: 1.6,
-      starThresholds: [105, 170, 290],
+      starThresholds: [95, 160, 305],
       plateCount: 3,
       bowlCount: 2,
       extraStations: [],
     });
     expect(NIGHT_MARKET.profiles["2"]).toEqual({
-      orderInterval: 26,
+      orderInterval: 24,
       maxActiveOrders: 3,
-      recipeWeights: { "pho-bo": 30, "banh-mi": 40, "spring-rolls": 30 },
+      recipeWeights: {
+        "pho-beef": 18,
+        "pho-bo": 15,
+        "banh-mi-pork-lettuce": 18,
+        "banh-mi": 15,
+        "rolls-shrimp-lettuce": 19,
+        "spring-rolls": 15,
+      },
       deadlineMultiplier: 1.1,
-      starThresholds: [210, 350, 560],
+      starThresholds: [200, 330, 565],
       plateCount: 3,
       bowlCount: 2,
       extraStations: [],
     });
     expect(NIGHT_MARKET.profiles["3"]).toEqual({
-      orderInterval: 21,
+      orderInterval: 20,
       maxActiveOrders: 4,
-      recipeWeights: { "pho-bo": 35, "banh-mi": 30, "spring-rolls": 35 },
+      recipeWeights: {
+        "pho-beef": 14,
+        "pho-bo": 20,
+        "banh-mi-pork-lettuce": 13,
+        "banh-mi": 20,
+        "rolls-shrimp-lettuce": 13,
+        "spring-rolls": 20,
+      },
       deadlineMultiplier: 1.0,
-      starThresholds: [300, 495, 755],
+      starThresholds: [310, 520, 815],
       plateCount: 4,
       bowlCount: 3,
       extraStations: [{ x: 10, y: 5, symbol: "B" }],
     });
     expect(NIGHT_MARKET.profiles["4"]).toEqual({
-      orderInterval: 17,
+      orderInterval: 16,
       maxActiveOrders: 5,
-      recipeWeights: { "pho-bo": 40, "banh-mi": 20, "spring-rolls": 40 },
+      recipeWeights: {
+        "pho-beef": 9,
+        "pho-bo": 24,
+        "banh-mi-pork-lettuce": 9,
+        "banh-mi": 24,
+        "rolls-shrimp-lettuce": 10,
+        "spring-rolls": 24,
+      },
       deadlineMultiplier: 0.95,
-      starThresholds: [365, 610, 935],
+      starThresholds: [405, 675, 1025],
       plateCount: 5,
       bowlCount: 3,
       extraStations: [

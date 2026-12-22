@@ -19,11 +19,20 @@ export const MODEL = {
   averageCombo: 1.5,
   /** Average combo multiplier of a fast team. */
   fastCombo: 3,
+  /** Share of the longest cook that counts as work when a dish is priced. */
+  cookShare: 0.5,
+  /** Seconds of deadline for each second of work a dish takes. */
+  deadlinePerWork: 2.1,
   /** The first star is this share of the average team's score. */
   oneStarOfAverage: 0.6,
+  /** The same for an eased kitchen; its other stars shrink in proportion. */
+  easedOneStarOfAverage: 0.4,
   /** The third star sits this share of the way from the average score to the near-perfect score. */
   threeStarShareOfGap: 0.5,
 } as const;
+
+/** Kitchens that must be easy to pass: the owner found the start of the game too hard. */
+const EASED_LEVELS: ReadonlySet<string> = new Set(["starter-kitchen"]);
 
 export interface RecipeEstimate {
   recipeId: string;
@@ -487,6 +496,7 @@ export function estimateLevel(def: LevelDef, players: PlayerCount): LevelEstimat
   };
   const avg = play(MODEL.averageEfficiency, MODEL.averageCombo, t.tipMid);
   const fast = play(MODEL.fastEfficiency, MODEL.fastCombo, t.tipHigh);
+  const ease = EASED_LEVELS.has(def.id) ? MODEL.easedOneStarOfAverage / MODEL.oneStarOfAverage : 1;
 
   return {
     levelId: def.id,
@@ -497,9 +507,9 @@ export function estimateLevel(def: LevelDef, players: PlayerCount): LevelEstimat
     scoreFast: fast.score,
     bottleneck: avg.bottleneck,
     suggested: ascending(
-      round5(MODEL.oneStarOfAverage * avg.score),
-      round5(avg.score),
-      round5(avg.score + MODEL.threeStarShareOfGap * (fast.score - avg.score)),
+      round5(ease * MODEL.oneStarOfAverage * avg.score),
+      round5(ease * avg.score),
+      round5(ease * (avg.score + MODEL.threeStarShareOfGap * (fast.score - avg.score))),
     ),
     current: [...profile.starThresholds],
     skippedRecipes,

@@ -12,6 +12,8 @@ const ASSUMPTIONS = [
   "Orders still open when the match ends cost nothing. A scheduled order that is not served expires when its deadline (weighted deadlineSeconds x deadlineMultiplier) falls inside the match; only those are charged the expiry penalty.",
   "Score = orders × (expected base score + tip × combo) − expired × expiry penalty. Average teams earn the mid tip, near-perfect (fast) teams the high tip.",
   "Suggested stars: 1 star = oneStarOfAverage × average score, 2 stars = average score, 3 stars = the average score plus threeStarShareOfGap of the way to the near-perfect score (the near-perfect score is the ceiling of perfect play, not a target), each rounded to a multiple of 5 and forced strictly ascending, the first at least 5.",
+  "The Starter Kitchen is eased: its 1 star is easedOneStarOfAverage of the average score, and its 2 and 3 stars are multiplied by the same factor, easedOneStarOfAverage / oneStarOfAverage.",
+  "A dish is priced from its work in the kitchen that has every crate and station: labour (chop, walk, every press) plus cookShare of the longest cook. Points go by the number of ingredients and then by the work, the deadline is deadlinePerWork seconds for each second of work, and difficulty is 1 below 32 s of work, 2 below 40 s, 3 above.",
   "Calibration: the scripted two-chef fried rice of the simulation tests takes 1,000 to 1,400 ticks, which at 60 ticks per second is 17 to 23 s of wall time or 33 to 47 chef-seconds; the model gives about 40 chef-seconds of labour for a fried rice, so the per-dish cost matches (the cook wait overlaps the other chef's work). A level that is not testOnly must be able to cook its whole menu, otherwise the script fails; for test levels the skipped recipes are listed. Per-order deadlines beyond the expiry estimate, fire, burning, dropped items, collisions between chefs and hand-offs are not modelled.",
 ];
 
@@ -19,7 +21,43 @@ function row(cells: readonly (string | number)[]): string {
   return `| ${cells.join(" | ")} |`;
 }
 
-export function renderReport(estimates: readonly LevelEstimate[]): string {
+/** One dish as the report shows it: its work and the values the content gives it. */
+export interface DishRow {
+  id: string;
+  family: string;
+  ingredients: number;
+  work: number;
+  baseScore: number;
+  deadlineSeconds: number;
+  difficulty: number;
+}
+
+function dishTable(dishes: readonly DishRow[]): string[] {
+  const header = ["Dish", "Family", "Ingredients", "Work (s)", "Points", "Deadline", "Difficulty"];
+  return [
+    "",
+    "## Dishes",
+    "",
+    row(header),
+    row(header.map(() => "---")),
+    ...dishes.map((d) =>
+      row([
+        d.id,
+        d.family,
+        d.ingredients,
+        d.work.toFixed(1),
+        d.baseScore,
+        `${d.deadlineSeconds} s`,
+        d.difficulty,
+      ]),
+    ),
+  ];
+}
+
+export function renderReport(
+  estimates: readonly LevelEstimate[],
+  dishes: readonly DishRow[] = [],
+): string {
   const lines: string[] = ["# Balance estimate", "", "## Assumptions", ""];
   for (const a of ASSUMPTIONS) lines.push(`- ${a}`);
   lines.push("", "Model constants:", "");
@@ -59,6 +97,7 @@ export function renderReport(estimates: readonly LevelEstimate[]): string {
     lines.push("", "Skipped recipes (no crate for an ingredient, test levels only):", "");
     for (const e of skipped) lines.push(`- ${e.levelId}: ${e.skippedRecipes.join(", ")}`);
   }
+  if (dishes.length > 0) lines.push(...dishTable(dishes));
   lines.push("");
   return lines.join("\n");
 }

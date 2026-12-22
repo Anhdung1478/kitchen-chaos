@@ -56,7 +56,14 @@ describe("FLOATING_RESTAURANT", () => {
       v: "rice-noodles",
     });
     expect(Object.keys(FLOATING_RESTAURANT.crates)).toHaveLength(11);
-    expect(FLOATING_RESTAURANT.menu).toEqual(["ramen", "curry-rice", "spring-rolls"]);
+    expect(FLOATING_RESTAURANT.menu).toEqual([
+      "ramen-chicken",
+      "ramen",
+      "curry-chicken",
+      "curry-rice",
+      "rolls-shrimp-lettuce",
+      "spring-rolls",
+    ]);
     expect(FLOATING_RESTAURANT.durationSeconds).toBe(300);
     expect(FLOATING_RESTAURANT.environment).toEqual([
       { id: "gangplank", extendedSeconds: 10, retractedSeconds: 8, startsExtended: true },
@@ -66,41 +73,69 @@ describe("FLOATING_RESTAURANT", () => {
 
   it("has the four difficulty profiles", () => {
     expect(FLOATING_RESTAURANT.profiles["1"]).toEqual({
-      orderInterval: 55,
+      orderInterval: 45,
       maxActiveOrders: 2,
-      recipeWeights: { ramen: 30, "curry-rice": 15, "spring-rolls": 55 },
+      recipeWeights: {
+        "ramen-chicken": 22,
+        ramen: 10,
+        "curry-chicken": 20,
+        "curry-rice": 10,
+        "rolls-shrimp-lettuce": 28,
+        "spring-rolls": 10,
+      },
       deadlineMultiplier: 2.0,
-      starThresholds: [70, 120, 220],
+      starThresholds: [75, 120, 225],
       plateCount: 3,
       bowlCount: 2,
       extraStations: [],
     });
     expect(FLOATING_RESTAURANT.profiles["2"]).toEqual({
-      orderInterval: 34,
+      orderInterval: 28,
       maxActiveOrders: 3,
-      recipeWeights: { ramen: 30, "curry-rice": 25, "spring-rolls": 45 },
+      recipeWeights: {
+        "ramen-chicken": 18,
+        ramen: 15,
+        "curry-chicken": 17,
+        "curry-rice": 15,
+        "rolls-shrimp-lettuce": 20,
+        "spring-rolls": 15,
+      },
       deadlineMultiplier: 1.2,
-      starThresholds: [170, 285, 470],
+      starThresholds: [150, 255, 460],
       plateCount: 3,
       bowlCount: 2,
       extraStations: [],
     });
     expect(FLOATING_RESTAURANT.profiles["3"]).toEqual({
-      orderInterval: 27,
+      orderInterval: 23,
       maxActiveOrders: 4,
-      recipeWeights: { ramen: 35, "curry-rice": 30, "spring-rolls": 35 },
+      recipeWeights: {
+        "ramen-chicken": 13,
+        ramen: 20,
+        "curry-chicken": 13,
+        "curry-rice": 20,
+        "rolls-shrimp-lettuce": 14,
+        "spring-rolls": 20,
+      },
       deadlineMultiplier: 1.1,
-      starThresholds: [250, 420, 670],
+      starThresholds: [235, 395, 655],
       plateCount: 4,
       bowlCount: 3,
       extraStations: [{ x: 11, y: 4, symbol: "B" }],
     });
     expect(FLOATING_RESTAURANT.profiles["4"]).toEqual({
-      orderInterval: 22,
+      orderInterval: 19,
       maxActiveOrders: 4,
-      recipeWeights: { ramen: 40, "curry-rice": 40, "spring-rolls": 20 },
+      recipeWeights: {
+        "ramen-chicken": 9,
+        ramen: 24,
+        "curry-chicken": 9,
+        "curry-rice": 25,
+        "rolls-shrimp-lettuce": 9,
+        "spring-rolls": 24,
+      },
       deadlineMultiplier: 1.0,
-      starThresholds: [335, 560, 850],
+      starThresholds: [325, 545, 850],
       plateCount: 5,
       bowlCount: 3,
       extraStations: [

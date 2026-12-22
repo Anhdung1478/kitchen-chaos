@@ -699,10 +699,12 @@ describe("completability", () => {
     expect(copy.grid[1]?.charAt(9)).toBe("r");
     setTile(copy, 9, 1, "C");
     const problems = checkCompletable(copy, 2);
-    expect(problems).toHaveLength(1);
-    expect(problems[0]).toContain("fried-rice");
-    expect(problems[0]).toContain("rice");
-    expect(problems[0]).toContain("crate");
+    const rice = ["rice-egg", "fried-rice-carrot", "rice-pork-cucumber"];
+    expect(problems).toHaveLength(rice.length);
+    rice.forEach((id, i) => {
+      expect(problems[i]).toContain(id);
+      expect(problems[i]).toContain("crate of rice");
+    });
   });
 
   it("fails capacity when the Starter Kitchen loses its pan", () => {

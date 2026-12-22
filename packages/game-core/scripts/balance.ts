@@ -1,5 +1,6 @@
-import { listLevels } from "@kc/game-content";
+import { listLevels, listRecipes } from "@kc/game-content";
 import { PLAYER_COUNTS } from "@kc/shared";
+import { workSeconds } from "./balance/dishes";
 import { estimateLevel } from "./balance/model";
 import type { LevelEstimate } from "./balance/model";
 import { renderReport } from "./balance/report";
@@ -10,4 +11,13 @@ const estimates: LevelEstimate[] = [];
 for (const def of listLevels()) {
   for (const players of PLAYER_COUNTS) estimates.push(estimateLevel(def, players));
 }
-console.log(renderReport(estimates));
+const dishes = listRecipes().map((r) => ({
+  id: r.id,
+  family: r.family,
+  ingredients: r.components.length,
+  work: workSeconds(r),
+  baseScore: r.baseScore,
+  deadlineSeconds: r.deadlineSeconds,
+  difficulty: r.difficulty,
+}));
+console.log(renderReport(estimates, dishes));
