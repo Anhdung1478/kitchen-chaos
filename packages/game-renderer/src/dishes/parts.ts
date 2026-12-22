@@ -28,7 +28,7 @@ export function servedChicken(kit: RendererKit): BufferGeometry {
 /** A steamed shrimp as a topping: a lighter model with wider bands, without antennae and eyes. */
 export function servedShrimp(kit: RendererKit): BufferGeometry {
   return kit.geometries.get("dish-part:shrimp", () => {
-    const { build, shade } = shrimpModel({ rings: 24, face: false });
+    const { build, shade } = shrimpModel(true, { rings: 24, face: false });
     const baked = bakeParts(build().parts);
     const shaded = shade(baked);
     baked.dispose();

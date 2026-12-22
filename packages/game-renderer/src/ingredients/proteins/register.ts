@@ -7,7 +7,7 @@ import { beefRaw, beefSlices } from "./beef";
 import { chickenPieces, chickenRaw } from "./chicken";
 import { crispEgg, eggBoiled, eggFried, eggRaw } from "./egg";
 import { porkRaw, porkSlices } from "./pork";
-import { shrimpModel, shrimpRaw } from "./shrimp";
+import { shrimpModel } from "./shrimp";
 import { bonesRaw, broth, sunkBone } from "./soup-bones";
 
 /** Registers every look of pork, beef, chicken, shrimp, egg and soup-bones (blockouts replaced). */
@@ -35,13 +35,14 @@ export function registerProteins(registry: ModelRegistry): void {
   });
   registerIngredient(registry, "shrimp", {
     raw: (ctx) => {
-      return ingredientModel(ctx, "shrimp", "raw", shrimpRaw);
+      const model = shrimpModel(false);
+      return shadedModel(ctx, "shrimp", "raw", model.build, model.shade);
     },
     cooked: (ctx) => {
-      const model = shrimpModel();
+      const model = shrimpModel(true);
       return shadedModel(ctx, "shrimp", "cooked", model.build, model.shade);
     },
-    burnt: (ctx) => burntModel(ctx, "shrimp", shrimpModel().build),
+    burnt: (ctx) => burntModel(ctx, "shrimp", shrimpModel(true).build),
   });
   // "cooked" is the fallback look for a method without its own model: it is the boiled egg, sharing its geometry.
   const boiled = (ctx: Parameters<typeof ingredientModel>[0]): ReturnType<typeof ingredientModel> =>

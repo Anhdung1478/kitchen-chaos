@@ -161,10 +161,9 @@ export const FOOD = {
   },
   "rice-paper": { raw: 0xe6ece4, ridge: 0x9db0a9, rim: 0xfafcf6 },
   shrimp: {
-    raw: 0xb5bccb,
-    band: 0x74869c,
-    /** Tail fan, legs and whiskers of a raw one: the pink that tells what it will be. */
-    rawTail: 0xe58f86,
+    raw: 0xc4d3ea,
+    band: 0x5d7fb0,
+    rawTail: 0x86a2c8,
     cooked: 0xff6e48,
     cookedStripe: 0xffd1c1,
     cookedTail: 0xff5230,

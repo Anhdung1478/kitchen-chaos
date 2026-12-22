@@ -183,7 +183,7 @@ describe("protein family", () => {
       ["beef", "raw", 0.12],
       ["beef", "chopped", 0.07],
       ["chicken", "raw", 0.26],
-      ["shrimp", "raw", 0.16],
+      ["shrimp", "raw", 0.12],
       ["shrimp", "cooked", 0.12],
       ["egg", "cooked:fry", 0.1],
       ["egg", "cooked:boil", 0.12],
@@ -313,15 +313,19 @@ describe("protein family", () => {
     kit.dispose();
   });
 
-  it("gives the raw shrimp a body in two greys, black eyes and a pink tail, and none of the cooked reds", () => {
+  it("draws the raw shrimp as the cooked one in blue-grey: the same outline, no eyes, none of the reds", () => {
     const kit = proteinKit();
-    const { raw, band, rawTail, cooked, cookedTail } = FOOD.shrimp;
-    for (const hex of [raw, band, rawTail, PALETTE.ink]) {
-      expect(trianglesOfColor(kit, "shrimp", "raw", hex)).toBeGreaterThan(50);
+    const { band, rawTail, cooked, cookedStripe, cookedTail } = FOOD.shrimp;
+    for (const hex of [band, rawTail]) {
+      expect(trianglesOfColor(kit, "shrimp", "raw", hex)).toBeGreaterThan(20);
     }
-    for (const hex of [cooked, cookedTail]) {
+    for (const hex of [cooked, cookedStripe, cookedTail, PALETTE.ink]) {
       expect(trianglesOfColor(kit, "shrimp", "raw", hex)).toBe(0);
     }
+    const [a, b] = ["raw", "cooked"].map(
+      (look) => measure(kit.registry.createSync(key("shrimp", look))).size,
+    );
+    expect(a && b && a.distanceTo(b)).toBeLessThan(0.002);
     kit.dispose();
   });
 
@@ -357,7 +361,7 @@ describe("protein family", () => {
     kit.dispose();
   });
 
-  it("turns the shrimp at least 15% brighter when cooked", () => {
+  it("tells the raw shrimp from the cooked one by brightness too, by 15% or more", () => {
     const kit = proteinKit();
     const raw = measure(kit.registry.createSync(key("shrimp", "raw"))).meanLuminance;
     const cooked = measure(kit.registry.createSync(key("shrimp", "cooked"))).meanLuminance;
