@@ -40,6 +40,8 @@ export interface InteractView {
   target: { kind: "station"; station: StationView } | { kind: "floorItem"; item: ItemView } | null;
   dropTile: TilePos | null; // only looked at when target is null
   menu: RecipeDef[];
+  /** The chef took the held item less than SECOND_PRESS_TICKS ago: it does not go back on a stack or a burning stove yet. */
+  justTook: boolean;
 }
 
 export type RejectReason =
@@ -63,9 +65,10 @@ export type InteractRule =
   | { kind: "takeClean" } // one clean container from a stack
   | { kind: "takeDirty" } // the whole dirty stack from the dirty return (merged into a held dirty stack)
   | { kind: "loadSink" } // held dirty stack into the sink
-  // held item onto the empty target station (counter, crate top, board, grill, stove); an empty plate or bowl back on
-  // its stack; the extinguisher into the trash, from where it goes back to its home
+  // held item onto the empty target station (counter, crate top, board, grill, stove), or an empty plate or bowl back
+  // on its stack
   | { kind: "putDown" }
+  | { kind: "sendBack" } // the extinguisher into the trash, from where it goes back to its home
   | { kind: "addToCookware" } // held ingredient into the target cookware
   | { kind: "addToContainer" } // held ingredient (bread with its fillings) onto the target plate/bowl
   | { kind: "scoopIngredient" } // target ingredient (bread with its fillings) onto the held plate/bowl (O-11)
@@ -87,6 +90,8 @@ export interface SnapViewInput {
   items: ReadonlyMap<number, ItemSnap>; // the client's current item table
   stations: ReadonlyMap<number, StationSnap>;
   menu: RecipeDef[];
+  /** As InteractView.justTook. The snapshot does not carry it: the client notes when the held item changed. */
+  justTook: boolean;
 }
 export interface Prompt {
   target: Target | null; // for the highlight outline

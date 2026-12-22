@@ -87,18 +87,21 @@ const at = (held: ItemView | null, station: StationView): InteractView => ({
   target: { kind: "station", station },
   dropTile: null,
   menu: MENU,
+  justTook: false,
 });
 const onFloor = (held: ItemView | null, item: ItemView): InteractView => ({
   held,
   target: { kind: "floorItem", item },
   dropTile: null,
   menu: MENU,
+  justTook: false,
 });
 const nowhere = (held: ItemView | null, dropTile: TilePos | null = null) => ({
   held,
   target: null,
   dropTile,
   menu: MENU,
+  justTook: false,
 });
 
 const rule = (view: InteractView) => selectInteractRule(view);
@@ -361,13 +364,24 @@ describe("selectInteractRule, holding something", () => {
     expect(rule(at(dirty(), trash()))).toEqual(rej("nothing_to_trash"));
   });
 
-  it("row 12: the extinguisher at the trash → putDown (it goes back to its home)", () => {
-    expect(rule(at(ext(), st("trash")))).toEqual(ok("putDown"));
+  it("row 12: the extinguisher at the trash → sendBack (it goes back to its home)", () => {
+    expect(rule(at(ext(), st("trash")))).toEqual(ok("sendBack"));
   });
 
   it("row 13: no target: drop tile → drop; none → no_target", () => {
     expect(rule(nowhere(ing("carrot", "raw"), { x: 2, y: 2 }))).toEqual(ok("drop"));
     expect(rule(nowhere(ing("carrot", "raw")))).toEqual(rej("no_target"));
+  });
+
+  it("just after taking something: nothing goes back on a stack or a burning stove, all else is as before", () => {
+    const just = (held: ItemView, station: StationView) =>
+      rule({ ...at(held, station), justTook: true });
+    expect(just(ct("plate"), st("plate-stack", { count: 2 }))).toEqual(rej("not_accepted"));
+    expect(just(ct("bowl"), st("bowl-stack"))).toEqual(rej("not_accepted"));
+    expect(just(cw("pot"), st("stove", { onFire: true }))).toEqual(rej("on_fire"));
+    expect(just(cw("pot"), st("stove"))).toEqual(ok("putDown"));
+    expect(just(ct("plate"), st("counter"))).toEqual(ok("putDown"));
+    expect(just(ext(), st("trash"))).toEqual(ok("sendBack"));
   });
 
   it("row 14: plate at the sink, pot at a plate stack → not_accepted", () => {
@@ -676,16 +690,23 @@ function feasibleRules(view: InteractView): InteractRule["kind"][] {
   }
   if (!calm) {
     when(
-      S.type === "stove" && I === null && H.kind === "cookware" && H.contents.length === 0,
+      S.type === "stove" &&
+        I === null &&
+        H.kind === "cookware" &&
+        H.contents.length === 0 &&
+        !view.justTook,
       "putDown",
     );
     return out;
   }
   when(
-    H.kind === "container" && H.contents.length === 0 && S?.type === `${H.def}-stack`,
+    H.kind === "container" &&
+      H.contents.length === 0 &&
+      S?.type === `${H.def}-stack` &&
+      !view.justTook,
     "putDown",
   );
-  when(H.kind === "extinguisher" && S?.type === "trash", "putDown");
+  when(H.kind === "extinguisher" && S?.type === "trash", "sendBack");
   when(H.kind === "dirty-stack" && S?.type === "dirty-return" && S.count > 0, "takeDirty");
   when(H.kind === "dirty-stack" && S?.type === "sink", "loadSink");
   if (S !== null && FIXTURE_STATION_TYPES[S.type].holdsItem && I === null) {
@@ -761,6 +782,7 @@ const RULE_KINDS: Record<InteractRule["kind"], true> = {
   takeDirty: true,
   loadSink: true,
   putDown: true,
+  sendBack: true,
   addToCookware: true,
   addToContainer: true,
   scoopIngredient: true,
@@ -822,7 +844,10 @@ describe("selectInteractRule, exhaustive over held × target", () => {
     const counts = new Map<string, number>();
     const prepCounts = new Map<string, number>();
     const problems: string[] = [];
-    const targets = allTargets();
+    const targets = allTargets().flatMap((t) => [
+      { ...t, justTook: false },
+      { ...t, justTook: true },
+    ]);
     let total = 0;
     for (const held of HELD) {
       for (const t of targets) {
@@ -848,6 +873,7 @@ describe("selectInteractRule, exhaustive over held × target", () => {
             "crateIngredient",
             "held",
             "dropTile",
+            "justTook",
           ]);
         if (!(r.kind in RULE_KINDS)) problems.push(`invalid kind ${key}`);
         if (r.kind === "reject") {

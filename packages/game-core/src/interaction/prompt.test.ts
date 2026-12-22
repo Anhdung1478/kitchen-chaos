@@ -12,6 +12,7 @@ import { useFixtureContent } from "../testing/content";
 import { FIXTURE_COOKWARE, FIXTURE_INGREDIENTS, FIXTURE_RECIPES } from "../testing/fixtures";
 import { give, ingredientInit, putIn, putOn, putOnFloor } from "../testing/items";
 import { newMatch, placeChef } from "../testing/match";
+import { resolveInteract } from "./apply";
 import { selectInteractRule, selectPrepKind } from "./rules";
 import { findFireTarget, findTarget } from "./targeting";
 import { buildInteractView } from "./view";
@@ -33,15 +34,17 @@ const AT = {
 
 function inputFor(state: MatchState, slot: Slot): SnapViewInput {
   const snap = buildSnapshot(state, slot, true);
-  const body = getPlayer(state, slot)?.body;
-  if (body === undefined) throw new Error("no chef");
+  const player = getPlayer(state, slot);
+  if (player === null) throw new Error("no chef");
+  const took = player.tookAtTick;
   return {
     slot,
-    body,
+    body: player.body,
     level: state.level,
     items: new Map((snap.items ?? []).map((i: ItemSnap) => [i.id, i])),
     stations: new Map((snap.stations ?? []).map((s: StationSnap) => [s.id, s])),
     menu: state.menu,
+    justTook: took !== null && state.tick - took < 30,
   };
 }
 
@@ -291,6 +294,8 @@ describe("promptFor agrees with the server's rule selection", () => {
     for (let n = 0; n < 300; n++) {
       const state = randomState(rng);
       for (const slot of [0, 1] as const) {
+        const player = getPlayer(state, slot);
+        if (player !== null && n % 2 === 1) player.tookAtTick = state.tick;
         kinds.add(expectAgreement(state, slot));
         const view = buildInteractView(state, slot);
         const body = getPlayer(state, slot)?.body;
@@ -363,7 +368,33 @@ describe("promptFor agrees with the server's rule selection", () => {
       },
     ],
     [
+      "reject:not_accepted",
+      (st) => {
+        placeChef(st, 0, 7.5, 2.5, 192);
+        resolveInteract(st, 0, []); // a plate off the stack
+        st.tick += 29;
+      },
+    ],
+    [
       "putDown",
+      (st) => {
+        placeChef(st, 0, 7.5, 2.5, 192);
+        resolveInteract(st, 0, []);
+        st.tick += 30;
+      },
+    ],
+    [
+      "reject:on_fire",
+      (st) => {
+        const stove = st.level.stations[12 - 1];
+        if (stove === undefined) throw new Error("no stove");
+        stove.fire = { spreadTicks: 0, sprayTicks: 0 };
+        placeChef(st, 0, 7.5, 3.5, 0);
+        resolveInteract(st, 0, []); // the pot off the burning stove
+      },
+    ],
+    [
+      "sendBack",
       (st) => {
         give(st, 0, { kind: "extinguisher", def: "extinguisher" });
         placeChef(st, 0, 4.5, 6.5, 64);

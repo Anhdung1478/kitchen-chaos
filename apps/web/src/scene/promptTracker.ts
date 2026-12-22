@@ -2,7 +2,13 @@
 // table) on the runtime's snapshot tables and the predicted body. promptFor allocates a little, so
 // it runs only when the snapshot or the chef's position or facing changed; the input is reused.
 import { getRecipe, type RecipeDef } from "@kc/game-content";
-import { promptFor, type ChefBody, type Prompt, type SnapViewInput } from "@kc/game-core";
+import {
+  promptFor,
+  SECOND_PRESS_TICKS,
+  type ChefBody,
+  type Prompt,
+  type SnapViewInput,
+} from "@kc/game-core";
 import type { MatchRuntime } from "../game/runtime";
 
 export type PromptSource = Pick<MatchRuntime, "level" | "view" | "mySlot" | "predictor" | "phase">;
@@ -12,6 +18,10 @@ export class PromptTracker {
   private readonly input: SnapViewInput | null;
   private last: Prompt | null = null;
   private stale = true;
+  /** The item my chef held at the last update; undefined before the first one. */
+  private heldId: number | null | undefined = undefined;
+  /** Tick of the snapshot that brought it: never before the server's own time of the take. */
+  private heldSince = Number.NEGATIVE_INFINITY;
   private tick = -1;
   private x = Number.NaN;
   private y = Number.NaN;
@@ -32,6 +42,7 @@ export class PromptTracker {
             items: src.view.itemSnaps,
             stations: src.view.stationSnaps,
             menu,
+            justTook: false,
           };
   }
 
@@ -73,6 +84,13 @@ export class PromptTracker {
     this.x = body.x;
     this.y = body.y;
     this.facing = body.facing;
+    const heldId = src.view.heldBy(src.mySlot)?.id ?? null;
+    if (heldId !== this.heldId) {
+      // Held from the start (the match was joined again): taken long ago.
+      if (this.heldId !== undefined) this.heldSince = tick;
+      this.heldId = heldId;
+    }
+    input.justTook = tick - this.heldSince < SECOND_PRESS_TICKS;
     input.body = body as ChefBody;
     input.items = src.view.itemSnaps;
     input.stations = src.view.stationSnaps;

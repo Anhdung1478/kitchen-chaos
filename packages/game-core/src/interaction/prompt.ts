@@ -1,6 +1,7 @@
 // Client prompts (contracts §3.9, O-22): the E / Space labels built from snapshot data with the same
 // rules table the server's executor uses. The view built here must equal buildInteractView's (view.ts)
 // field for field, so the client label never disagrees with what pressing the key does.
+// Only justTook is not in the snapshot: the caller times it, and may be late with it but never early.
 import type { ItemSnap, StationSnap } from "@kc/shared";
 import type { ItemKind, RecipeDef } from "@kc/game-content";
 import { isWalkableTile, stationAt, type StationInstance } from "../level";
@@ -109,6 +110,7 @@ function subjectOf(rule: InteractRule, view: InteractView): string | null {
     case "loadSink":
       return "dirty-stack";
     case "putDown":
+    case "sendBack":
     case "drop":
     case "addToCookware":
     case "addToContainer":
@@ -125,7 +127,7 @@ function subjectOf(rule: InteractRule, view: InteractView): string | null {
 // On an exact tie the client's prompt may name a different station than the server acts on for a frame or two; latency is the larger source of disagreement.
 /** What E and Space would do for the local chef, from the client's snapshot tables. */
 export function promptFor(input: SnapViewInput): Prompt {
-  const { slot, body, level, items, stations, menu } = input;
+  const { slot, body, level, items, stations, menu, justTook } = input;
 
   let heldSnap: ItemSnap | null = null;
   const floorItems: { id: number; tx: number; ty: number }[] = [];
@@ -163,6 +165,7 @@ export function promptFor(input: SnapViewInput): Prompt {
         !floorItems.some((f) => f.tx === x && f.ty === y),
     ),
     menu,
+    justTook,
   };
 
   const interact = selectInteractRule(view);

@@ -41,6 +41,7 @@ export {
   findFireTarget,
   findDropTile,
   selectInteractRule,
+  SECOND_PRESS_TICKS,
   selectPrepKind,
   promptFor,
   finishedDishOf,

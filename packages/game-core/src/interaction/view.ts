@@ -3,6 +3,7 @@
 import type { StationInstance } from "../level";
 import type { MatchState, Slot } from "../match";
 import { contentsOf, getItem, isFreeFloorTile, playerOf, stationOf, type Item } from "../items";
+import { SECOND_PRESS_TICKS } from "./rules";
 import { findDropTile, findTarget } from "./targeting";
 import type { InteractView, ItemView, StationView } from "./types";
 
@@ -67,5 +68,6 @@ export function buildInteractView(state: MatchState, slot: Slot): InteractView {
     target: targetView,
     dropTile: findDropTile(body, (tx, ty) => isFreeFloorTile(state, tx, ty)),
     menu: state.menu,
+    justTook: player.tookAtTick !== null && state.tick - player.tookAtTick < SECOND_PRESS_TICKS,
   };
 }

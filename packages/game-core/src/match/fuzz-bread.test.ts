@@ -93,6 +93,7 @@ function promptProblems(s: MatchState): string[] {
       items: new Map((snap.items ?? []).map((i) => [i.id, i])),
       stations: new Map((snap.stations ?? []).map((st) => [st.id, st])),
       menu: s.menu,
+      justTook: buildInteractView(s, p.slot).justTook,
     });
     const client = JSON.stringify(prompt.interact);
     const server = JSON.stringify(selectInteractRule(buildInteractView(s, p.slot)));

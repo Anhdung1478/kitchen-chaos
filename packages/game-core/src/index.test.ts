@@ -68,6 +68,7 @@ const ALL = [
   "findFireTarget",
   "findDropTile",
   "selectInteractRule",
+  "SECOND_PRESS_TICKS",
   "selectPrepKind",
   "promptFor",
   "finishedDishOf",
@@ -97,10 +98,11 @@ describe("@kc/game-core public index", () => {
   });
 
   it("exports exactly the run-time names of contracts §3.14", () => {
-    expect(ALL).toHaveLength(43);
+    expect(ALL).toHaveLength(44);
     expect(Object.keys(api).sort()).toEqual([...ALL].sort());
     for (const value of Object.values(api)) expect(value).toBeDefined();
     expect(api.TICK_DT).toBe(1 / 60);
+    expect(api.SECOND_PRESS_TICKS).toBe(30);
   });
 
   it("exports what the web client needs as functions", () => {

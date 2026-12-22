@@ -286,6 +286,7 @@ export const en = {
     takeDirty: "Grab the dirty dishes",
     loadSink: "Put in the sink",
     putDown: "Put down",
+    sendBack: "Send back",
     addToCookware: "Add {item}",
     addToContainer: "Add {item}",
     scoopIngredient: "Scoop up {item}",

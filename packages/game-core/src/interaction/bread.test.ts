@@ -97,6 +97,7 @@ function clientRule(state: MatchState, slot: Slot): InteractRule {
     items: new Map((snap.items ?? []).map((i: ItemSnap) => [i.id, i])),
     stations: new Map((snap.stations ?? []).map((s: StationSnap) => [s.id, s])),
     menu: state.menu,
+    justTook: false,
   }).interact;
 }
 
@@ -285,6 +286,7 @@ const onFloor = (held: ItemView, item: ItemView): InteractView => ({
   target: { kind: "floorItem", item },
   dropTile: null,
   menu: BREADS,
+  justTook: false,
 });
 const at = (held: ItemView, type: "counter" | "grill" | "board", item: ItemView | null) => ({
   held,
@@ -294,6 +296,7 @@ const at = (held: ItemView, type: "counter" | "grill" | "board", item: ItemView 
   },
   dropTile: null,
   menu: BREADS,
+  justTook: false,
 });
 const rej = (reason: RejectReason): InteractRule => ({ kind: "reject", reason });
 

@@ -2,6 +2,7 @@
 // Each table row is one entry below, in the table's order, labelled with its row number. A row returns
 // null when its condition does not hold, so the next row is tried; the first row that returns wins.
 import type { ContainerKind } from "@kc/game-content";
+import { TICK_RATE } from "@kc/shared";
 import { content } from "../content";
 import { canChop, canGrill, cookwareRejects } from "../processing";
 import {
@@ -20,6 +21,12 @@ import type {
   RejectReason,
   StationView,
 } from "./types";
+
+/**
+ * For this long after a chef took an item, it does not go back on a stack or a burning stove: two quick presses on a
+ * stack still leave the chef with a plate.
+ */
+export const SECOND_PRESS_TICKS = TICK_RATE / 2;
 
 /** The table's terms: H held item, S target station (null for a floor item or no target), I item on S or the floor item. */
 interface Terms {
@@ -178,11 +185,11 @@ const EMPTY_HANDS_OTHERWISE = ({ view }: Terms): InteractRule =>
 // ---- H held ----------------------------------------------------------------------------------
 
 const HELD: readonly Row<ItemView>[] = [
-  // 7. S burning: an empty stove still takes empty cookware → putDown; else reject on_fire. There is a stove for
+  // 7. S burning: an empty stove takes empty cookware, not just taken → putDown; else reject on_fire. There is a stove for
   //    each piece of cookware, so a chef in a full kitchen can always free the hands for the extinguisher.
-  ({ S, I }, H) => {
+  ({ view, S, I }, H) => {
     if (S?.onFire !== true) return null;
-    const emptyCookware = H.kind === "cookware" && H.contents.length === 0;
+    const emptyCookware = H.kind === "cookware" && H.contents.length === 0 && !view.justTook;
     return S.type === "stove" && I === null && emptyCookware ? rule("putDown") : reject("on_fire");
   },
   // 8. H is a dirty stack: S sink → loadSink; S dirty-return with count > 0 → takeDirty (merge, O-9).
@@ -192,9 +199,9 @@ const HELD: readonly Row<ItemView>[] = [
     if (S?.type === "dirty-return" && S.count > 0) return rule("takeDirty");
     return null;
   },
-  // 9. S is the stack of H, an empty plate or bowl → putDown (back on the stack).
-  ({ S }, H) => {
-    if (H.kind !== "container" || H.contents.length > 0) return null;
+  // 9. S is the stack of H, an empty plate or bowl, not just taken → putDown (back on the stack).
+  ({ view, S }, H) => {
+    if (H.kind !== "container" || H.contents.length > 0 || view.justTook) return null;
     return S?.type === (H.def === "bowl" ? "bowl-stack" : "plate-stack") ? rule("putDown") : null;
   },
   //    S holds items and is empty.
@@ -264,11 +271,11 @@ const HELD: readonly Row<ItemView>[] = [
         : reject("nothing_to_serve")
       : null,
   // 12. S trash: H ingredient → trash; H container or cookware with contents → trash; H the
-  //     extinguisher → putDown (it goes back to its home); else nothing_to_trash.
+  //     extinguisher → sendBack (it goes back to its home); else nothing_to_trash.
   ({ S }, H) => {
     if (S?.type !== "trash") return null;
     if (H.kind === "ingredient") return rule("trash");
-    if (H.kind === "extinguisher") return rule("putDown");
+    if (H.kind === "extinguisher") return rule("sendBack");
     if ((H.kind === "container" || H.kind === "cookware") && H.contents.length > 0) {
       return rule("trash");
     }

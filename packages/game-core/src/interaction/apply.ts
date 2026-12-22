@@ -4,9 +4,8 @@
 // The rule is selected on the state as it is now, so a player later in slot order sees what earlier
 // players did in the same tick (§5.4).
 import type { GameEvent } from "@kc/shared";
-import { TICK_RATE } from "@kc/shared";
 import type { StationInstance } from "../level";
-import type { MatchState, PlayerState, Slot } from "../match";
+import type { MatchState, Slot } from "../match";
 import {
   createItem,
   destroyItem,
@@ -24,12 +23,6 @@ import { tryServe } from "../orders";
 import { selectInteractRule } from "./rules";
 import { buildInteractView } from "./view";
 import type { InteractRule, InteractView } from "./types";
-
-/**
- * For this long after an item was taken, E does not put it back on a stack or a burning stove: two quick presses on
- * a stack still leave the chef with a plate.
- */
-const SECOND_PRESS_TICKS = TICK_RATE / 2;
 
 /** Moves an ingredient into cookware, sets lastHandler = slot, and sets the cookware's burnTicks = 0 if the ingredient is not cooked (§5.5). Caller has checked cookwareRejects. */
 export function addIngredientToCookware(
@@ -95,30 +88,13 @@ function required<T>(value: T | null, what: string, rule: InteractRule["kind"]):
   return value;
 }
 
-/** The rule, or a reject when it would undo what the same chef took less than SECOND_PRESS_TICKS ago (see there). */
-function refuseSecondPress(
-  state: MatchState,
-  player: PlayerState,
-  view: InteractView,
-  rule: InteractRule,
-): InteractRule {
-  const took = player.tookAtTick;
-  if (rule.kind !== "putDown" || view.target?.kind !== "station") return rule;
-  if (took === null || state.tick - took >= SECOND_PRESS_TICKS) return rule;
-  const { type, onFire } = view.target.station;
-  if (type === "plate-stack" || type === "bowl-stack") {
-    return { kind: "reject", reason: "not_accepted" };
-  }
-  return onFire ? { kind: "reject", reason: "on_fire" } : rule;
-}
-
 /** E for one input: builds the view, selects the rule, applies it atomically, emits events (or interactRejected). */
 export function resolveInteract(state: MatchState, slot: Slot, events: GameEvent[]): void {
   const player = playerOf(state, slot);
   if (player === null || !player.present) return;
 
   const view = buildInteractView(state, slot);
-  const rule = refuseSecondPress(state, player, view, selectInteractRule(view));
+  const rule = selectInteractRule(view);
   const { S, I } = targetOf(state, view);
   const H = heldItem(state, slot);
   const kind = rule.kind;
@@ -203,11 +179,15 @@ export function resolveInteract(state: MatchState, slot: Slot, events: GameEvent
       if (to.type === "plate-stack" || to.type === "bowl-stack") {
         destroyItem(state, item.id);
         to.clean += 1;
-      } else if (to.type === "trash") {
-        loseToWater(state, item.id); // the extinguisher: back at its home as if it had fallen into water
       } else {
         handTo(state, item.id, slot, { kind: "onStation", stationId: to.id });
       }
+      place(item.id);
+      return;
+    }
+    case "sendBack": {
+      const item = held();
+      loseToWater(state, item.id); // back at its home as if it had fallen into water
       place(item.id);
       return;
     }

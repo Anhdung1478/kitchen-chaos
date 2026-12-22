@@ -2,7 +2,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { getLevel } from "@kc/game-content";
 import * as core from "@kc/game-core";
 import type { MatchRuntime } from "../game/runtime";
-import { makeDelta, makePlayerSnap } from "../game/testing/snapshots";
+import type { ItemSnap } from "../net/protocol";
+import { makeDelta, makeItemSnap, makePlayerSnap } from "../game/testing/snapshots";
 import { PromptTracker } from "./promptTracker";
 import {
   FACING_UP as UP,
@@ -27,6 +28,14 @@ function runtimeWith(opts: RuntimeAtOptions): MatchRuntime {
   const made = runtimeAt(opts);
   disposers.push(made.dispose);
   return made.runtime;
+}
+
+/** The starter kitchen's plate stack and the side (above or below) a chef can stand on. */
+function getStack(): { x: number; y: number; dy: number } {
+  const level = core.loadLevel(getLevel("starter-kitchen"), 2);
+  const s = level.stations.find((st) => st.type === "plate-stack");
+  if (s === undefined) throw new Error("no plate stack");
+  return { x: s.x, y: s.y, dy: core.isWalkableTile(level, s.x, s.y + 1) ? 1 : -1 };
 }
 
 describe("PromptTracker (real core, real content)", () => {
@@ -79,6 +88,42 @@ describe("PromptTracker (real core, real content)", () => {
     tracker.invalidate();
     tracker.update();
     expect(core.promptFor).toHaveBeenCalledTimes(4);
+  });
+
+  describe("with a plate at its stack", () => {
+    const PLATE = makeItemSnap(50, { t: "held", slot: 0 }, { def: "plate" });
+    const stack = getStack();
+    const at = { x: stack.x + 0.5, y: stack.y + stack.dy + 0.5, facing: stack.dy > 0 ? UP : 64 };
+    const me = makePlayerSnap(0, { x: at.x * 100, y: at.y * 100, facing: at.facing });
+    const step = (
+      runtime: MatchRuntime,
+      tick: number,
+      items: ItemSnap[] = [],
+      removedItems: number[] = [],
+    ): void => {
+      const players = [me, makePlayerSnap(1)];
+      runtime.onSnapshot(makeDelta(tick, { players, items, removedItems }));
+    };
+
+    it("offers to put it back only 30 ticks after the snapshot that brought it", () => {
+      const runtime = runtimeWith(at);
+      const tracker = new PromptTracker(runtime);
+      tracker.update();
+      step(runtime, 203, [PLATE]);
+      expect(tracker.update()?.interact).toEqual({ kind: "reject", reason: "not_accepted" });
+      step(runtime, 232);
+      expect(tracker.update()?.interact).toEqual({ kind: "reject", reason: "not_accepted" });
+      step(runtime, 233);
+      expect(tracker.update()?.interact).toEqual({ kind: "putDown" });
+      // Another plate starts the time again.
+      step(runtime, 236, [makeItemSnap(51, { t: "held", slot: 0 }, { def: "plate" })], [PLATE.id]);
+      expect(tracker.update()?.interact.kind).toBe("reject");
+    });
+
+    it("takes a plate that was held from the start (a rejoin) as taken long ago", () => {
+      const runtime = runtimeWith({ ...at, items: [PLATE] });
+      expect(new PromptTracker(runtime).update()?.interact).toEqual({ kind: "putDown" });
+    });
   });
 
   it("gives null during the countdown", () => {

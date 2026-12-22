@@ -980,6 +980,7 @@ export interface InteractView {
   target: { kind: "station"; station: StationView } | { kind: "floorItem"; item: ItemView } | null;
   dropTile: TilePos | null;          // only looked at when target is null
   menu: RecipeDef[];
+  justTook: boolean;                 // the held item was taken less than SECOND_PRESS_TICKS ago (§5.4)
 }
 
 export type RejectReason =
@@ -994,7 +995,7 @@ export type RejectReason =
   | "not_cooked"         // cookware contents are not all cooked
   | "not_in_recipe"      // the result would not be a valid partial
   | "nothing_to_serve"   // nothing, or an empty container, at the serving window
-  | "nothing_to_trash"   // empty container or cookware, the extinguisher, or a dirty stack at the trash
+  | "nothing_to_trash"   // empty container or cookware, or a dirty stack at the trash
   | "not_throwable";     // Q without a single uncontained ingredient (bread with fillings is not single)
 
 export type InteractRule =
@@ -1003,7 +1004,10 @@ export type InteractRule =
   | { kind: "takeClean" }            // one clean container from a stack
   | { kind: "takeDirty" }            // the whole dirty stack from the dirty return (merged into a held dirty stack)
   | { kind: "loadSink" }             // held dirty stack into the sink
-  | { kind: "putDown" }              // held item onto the empty target station (counter, crate top, board, grill, stove)
+  // held item onto the empty target station (counter, crate top, board, grill, stove), or an empty plate or bowl back
+  // on its stack
+  | { kind: "putDown" }
+  | { kind: "sendBack" }             // the extinguisher into the trash, from where it goes back to its home
   | { kind: "addToCookware" }        // held ingredient into the target cookware
   | { kind: "addToContainer" }       // held ingredient (bread with its fillings) onto the target plate/bowl
   | { kind: "scoopIngredient" }      // target ingredient (bread with its fillings) onto the held plate/bowl (O-11)
@@ -1018,6 +1022,7 @@ export type InteractRule =
 
 export type PrepKind = "chop" | "wash" | "spray";
 
+export const SECOND_PRESS_TICKS = TICK_RATE / 2;
 /** The precedence table of §5.4. Pure: reads only the view and content. */
 export function selectInteractRule(view: InteractView): InteractRule;
 /**
@@ -1048,6 +1053,7 @@ export interface SnapViewInput {
   items: ReadonlyMap<number, ItemSnap>;      // the client's current item table
   stations: ReadonlyMap<number, StationSnap>;
   menu: RecipeDef[];
+  justTook: boolean;                         // as InteractView.justTook; not in the snapshot, the client notes when the held item changed
 }
 export interface Prompt {
   target: Target | null;                     // for the highlight outline
@@ -1312,7 +1318,7 @@ export { TICK_DT, toMoveInput, stepMovement, resolveTileCollision, resolveChefPu
 export { selectProfile } from "./difficulty";
 export { type Item, type ItemLocation, type DirtyCounts, checkInvariants } from "./items";
 export { componentOf, componentMatches, isValidPartial, isExactDish, matchOrder, type Component, type Dish } from "./recipes";
-export { findTarget, findFireTarget, findDropTile, selectInteractRule, selectPrepKind, promptFor, finishedDishOf,
+export { findTarget, findFireTarget, findDropTile, selectInteractRule, SECOND_PRESS_TICKS, selectPrepKind, promptFor, finishedDishOf,
   type Target, type TargetCandidates, type ItemView, type StationView, type InteractView, type InteractRule,
   type RejectReason, type PrepKind, type SnapViewInput, type Prompt } from "./interaction";
 export { type Order } from "./orders";
@@ -1443,11 +1449,11 @@ Let H = held item, T = target (`findTarget`), S = T's station, I = the item on S
     - H container, I ingredient → `scoopIngredient`, same checks as `addToContainer` (O-11);
     - otherwise → `reject occupied` (two breads, raw or burnt bread and an ingredient, bread lying on a grill and an ingredient).
 11. S serving-window: H is a container with contents → `serve`; else `reject nothing_to_serve`.
-12. S trash: H ingredient → `trash` (destroyed, bread with its fillings); H container or cookware with contents → `trash` (contents destroyed, H kept, cookware `burnTicks = 0`); H the extinguisher → `putDown` (as if it fell into water: it respawns at its home, §5.8); else `reject nothing_to_trash`.
+12. S trash: H ingredient → `trash` (destroyed, bread with its fillings); H container or cookware with contents → `trash` (contents destroyed, H kept, cookware `burnTicks = 0`); H the extinguisher → `sendBack` (as if it fell into water: it respawns at its home, §5.8); else `reject nothing_to_trash`.
 13. T null: `dropTile` → `drop`; else `reject no_target`.
 14. Otherwise → `reject not_accepted`.
 
-**A second press:** within 0.5 s (30 ticks) after a chef's `pickUp` or `takeClean` (`tookAtTick`), `resolveInteract` refuses that chef's `putDown` on a stack (`not_accepted`) or on a burning stove (`on_fire`), so an accidental double press keeps the item. The client's prompt does not know this and shows "Put down" during that time.
+**A second press:** within 0.5 s (30 ticks) after a chef's `pickUp` or `takeClean` (`tookAtTick`), `justTook` holds and that chef's `putDown` on a stack (`not_accepted`) or on a burning stove (`on_fire`) is refused, so an accidental double press keeps the item. The snapshot does not carry `tookAtTick`: the client counts from the first snapshot in which its chef holds another item, so its prompt offers the key a few ticks after the server allows it, not before. An item held when the client joins counts as taken long ago.
 
 Applying a rule is one atomic step (`moveItem`, `createItem`, `destroyItem`). Bread that goes onto a plate is emptied onto it first: its fillings and then the bread itself become direct contents of the plate. Rows 9 and 11 need nothing for filled bread: it has no transition on a board, in cookware or on a grill (`cannot_process`), and the serving window wants a container (`nothing_to_serve`). A `serve` whose dish matches no order produces `dishRejected`, not `interactRejected`. Two players in one tick: each player's rule is selected from the state **after** the earlier slots' actions. So the second player trying to take the same item sees an empty target and gets `interactRejected` (`nothing_to_take`).
 
@@ -1460,7 +1466,7 @@ Each station gets work from at most one player per tick: the first in slot order
 
 **Events per rule.**
 - `pickup {slot, itemId}`: pickUp, takeFromCrate, takeClean, takeDirty. The item is the one now held.
-- `place {slot, itemId}`: putDown and drop (the moved item); addToCookware, addToContainer, scoopIngredient (the moved ingredient); addToBread, fillBread (the moved ingredient, or the bread when cookware was emptied into it); both pours (the receiving item); loadSink (the dirty stack).
+- `place {slot, itemId}`: putDown, sendBack and drop (the moved item); addToCookware, addToContainer, scoopIngredient (the moved ingredient); addToBread, fillBread (the moved ingredient, or the bread when cookware was emptied into it); both pours (the receiving item); loadSink (the dirty stack).
 - `trash {slot, itemId}`: the destroyed ingredient, or the item that was emptied.
 - `throw {slot, itemId}`.
 - `lastHandler = slot` for every item a rule moves.

@@ -23,6 +23,7 @@ export const PROMPT_KEYS: Readonly<Record<ActionKind, MessageKey>> = {
   takeDirty: "prompt.takeDirty",
   loadSink: "prompt.loadSink",
   putDown: "prompt.putDown",
+  sendBack: "prompt.sendBack",
   addToCookware: "prompt.addToCookware",
   addToContainer: "prompt.addToContainer",
   scoopIngredient: "prompt.scoopIngredient",
@@ -66,6 +67,7 @@ function itemOf(p: Prompt, view: EntityView, slot: number): ItemView | null {
         : (view.items.get(t.itemId) ?? null);
     }
     case "putDown":
+    case "sendBack":
     case "drop":
     case "addToCookware":
     case "addToContainer":

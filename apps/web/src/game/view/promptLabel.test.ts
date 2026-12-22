@@ -47,6 +47,12 @@ describe("promptLabel", () => {
     expect(promptLabel(tEn, p, viewWith(["trash"], []), 0).eKey).toBe("prompt.trash");
   });
 
+  it("says that the extinguisher at the trash is sent back, not put down", () => {
+    const p = prompt({ target: crate, interact: { kind: "sendBack" }, subject: "extinguisher" });
+    expect(eText("en", p)).toBe("Send back");
+    expect(eText("vi", p)).toBe("Trả về chỗ cũ");
+  });
+
   it("gives the Space key for a prep kind", () => {
     const p = prompt({ target: crate, interact: { kind: "putDown" }, prep: "chop" });
     expect(promptLabel(tEn, p, viewWith(["board"], []), 0).spaceKey).toBe("prompt.chop");
@@ -166,6 +172,7 @@ describe("promptLabel", () => {
         "takeDirty",
         "loadSink",
         "putDown",
+        "sendBack",
         "addToCookware",
         "addToContainer",
         "scoopIngredient",
