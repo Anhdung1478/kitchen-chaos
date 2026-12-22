@@ -357,10 +357,10 @@ Crates: `b` bread, `k` pork, `u` cucumber, `p` rice paper, `s` shrimp, `l` lettu
 ##############
 #CMMCOOCCbkGC#
 #C..........G#
-#p.1......2.B#
+#p.1...4..2.B#
 #s....CCCCCXC#
-#l.3..C#######
-#u..4.K#######
+#l....C#######
+#u.3..K#######
 #B....C#######
 #CBTDP########
 ##############
