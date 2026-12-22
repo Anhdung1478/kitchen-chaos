@@ -20,7 +20,7 @@ import type { InputMsg, PlayerSnap } from "../../net/protocol";
 import { bodyFromOwnSnap, createPredictionWorld, type ChefBody } from "../coreAdapter";
 import type { InputFrame } from "../inputSampler";
 import { Predictor, type Reconciliation } from "../prediction";
-import { quantiseOwnSnap } from "./fakeServer";
+import { ownSnapOf } from "./fakeServer";
 
 /** When messages arrive. Each returns the ticks at which a copy is delivered: [] = lost. */
 export interface LinkPlan {
@@ -237,7 +237,7 @@ export function runScenario(opts: ScenarioOptions): ScenarioResult {
   const world = createPredictionWorld(loadLevel(level, 2));
   const predictor = new Predictor({
     world,
-    initial: bodyFromOwnSnap(quantiseOwnSnap(0, local.body)),
+    initial: bodyFromOwnSnap(ownSnapOf(0, local.body)),
     firstSeq: local.input.ackSeq + 1,
     snapshotTick: state.tick,
   });
@@ -301,7 +301,7 @@ export function runScenario(opts: ScenarioOptions): ScenarioResult {
         const snap: WireSnap = {
           tick: state.tick,
           ack,
-          own: quantiseOwnSnap(0, local.body),
+          own: ownSnapOf(0, local.body),
           env: envSnaps(),
           finished,
         };

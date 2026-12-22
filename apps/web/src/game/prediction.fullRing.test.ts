@@ -8,7 +8,7 @@ import type { EnvSnap } from "../net/protocol";
 import { createPredictionWorld, type ChefBody } from "./coreAdapter";
 import type { InputFrame } from "./inputSampler";
 import { Predictor, RECONCILE_EPS } from "./prediction";
-import { quantiseOwnSnap } from "./testing/fakeServer";
+import { ownSnapOf } from "./testing/fakeServer";
 
 // floating-restaurant: the plank (tile 8,5) is extended for ticks 181-780, retracted 781-1260.
 const PLANK: EnvSnap = { id: "gangplank", phase: 0, since: 181 };
@@ -71,9 +71,9 @@ describe("Predictor with a full input ring", () => {
     }
     expect(onPlank(p)).toBe(false);
     // An ack at 110: inside the kept ring (seq 117-120 are kept; 110 is below), so it waits.
-    const early = p.reconcile(quantiseOwnSnap(0, bodies[109]!), 110, 0, START_TICK + 110);
+    const early = p.reconcile(ownSnapOf(0, bodies[109]!), 110, 0, START_TICK + 110);
     expect(early.kind).toBe("waiting");
-    const r = p.reconcile(quantiseOwnSnap(0, bodies[117]!), 118, 0, START_TICK + 118);
+    const r = p.reconcile(ownSnapOf(0, bodies[117]!), 118, 0, START_TICK + 118);
     expect(r.replayed).toBe(2);
     expect(r.kind).toBe("none");
     expect(r.error).toBeLessThanOrEqual(RECONCILE_EPS);

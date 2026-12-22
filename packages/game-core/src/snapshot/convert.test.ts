@@ -81,25 +81,25 @@ describe("playerToSnap", () => {
     expect(flags()).toBe(0b111111);
   });
 
-  it("the own entry adds vx, vy, dashT and dashCd; another player's does not", () => {
+  it("the own entry adds vx, vy, dashT and dashCd and rounds nothing; another player's does not", () => {
     const s = newMatch();
     const p = player(s, 0);
-    p.body.x = 1.5;
+    p.body.x = 1.50390625;
     p.body.y = 2.5;
-    p.body.vx = 2.346;
-    p.body.vy = -1.004;
+    p.body.vx = 2.34375;
+    p.body.vy = -1.00390625;
     p.body.facing = 64;
     p.body.dashTicks = 7;
     p.body.dashCooldownTicks = 30;
     const own = playerToSnap(s, p, true);
     expect(own).toEqual({
       slot: 0,
-      x: 150,
+      x: 150.390625,
       y: 250,
       facing: 64,
       flags: PLAYER_FLAG.moving | PLAYER_FLAG.dashing | PLAYER_FLAG.connected,
-      vx: 235,
-      vy: -100,
+      vx: 234.375,
+      vy: -100.390625,
       dashT: 7,
       dashCd: 30,
     });
@@ -116,13 +116,14 @@ describe("playerToSnap", () => {
     ]);
     const other = playerToSnap(s, p, false);
     expect(Object.keys(other)).toEqual(["slot", "x", "y", "facing", "flags"]);
+    expect(other).toMatchObject({ x: 150, y: 250 });
   });
 
   it("omits own fields that are 0, and never yields -0", () => {
     const s = newMatch();
     const p = player(s, 0);
-    p.body.vx = -0.001; // rounds to -0
-    p.body.vy = 0.3;
+    p.body.vx = -0;
+    p.body.vy = 0.5;
     const own = playerToSnap(s, p, true);
     expect(own).toEqual({
       slot: 0,
@@ -130,10 +131,10 @@ describe("playerToSnap", () => {
       y: 250,
       facing: 64,
       flags: PLAYER_FLAG.moving | PLAYER_FLAG.connected,
-      vy: 30,
+      vy: 50,
     });
     expect("vx" in own).toBe(false);
-    p.body.x = -0.001;
+    p.body.x = -0.001; // rounds to -0
     expect(Object.is(playerToSnap(s, p, false).x, 0)).toBe(true);
   });
 });

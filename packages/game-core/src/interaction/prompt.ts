@@ -122,7 +122,7 @@ function subjectOf(rule: InteractRule, view: InteractView): string | null {
   }
 }
 
-// On an exact tie (within the 0.005-tile quantisation step) the client's prompt may name a different station than the server acts on for a frame or two; latency is the larger source of disagreement.
+// On an exact tie the client's prompt may name a different station than the server acts on for a frame or two; latency is the larger source of disagreement.
 /** What E and Space would do for the local chef, from the client's snapshot tables. */
 export function promptFor(input: SnapViewInput): Prompt {
   const { slot, body, level, items, stations, menu } = input;

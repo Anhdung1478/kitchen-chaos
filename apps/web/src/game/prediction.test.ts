@@ -300,8 +300,7 @@ describe("Predictor.reconcile", () => {
     }
     expect(compared).toBe(true);
     expect([...kinds]).toEqual(["none"]);
-    // Only the snapshot's rounding separates the replay from the prediction: 0.005 per axis.
-    expect(maxError).toBeLessThanOrEqual(0.005 * Math.SQRT2 + 1e-9);
+    expect(maxError).toBeLessThan(1e-9);
   });
 
   it("forced correction: teleport 0.3 → smoothed, current = the independent replay, offset decays over SMOOTH_MS", () => {
@@ -522,7 +521,7 @@ describe("Predictor.reconcile", () => {
     expect(p.reconcile(own, 54, rig.now(), 0).kind).toBe("stale");
   });
 
-  it("none adopts the server's facing and dash timers, but not its rounded position", () => {
+  it("none adopts the server's facing and dash timers, and keeps its own position", () => {
     const rig = new Rig(0);
     for (let t = 0; t < 30; t++) {
       rig.step(frame(0, -1)); // pinned against the top wall
@@ -630,20 +629,8 @@ describe("Predictor state is never shared", () => {
 // links (testing/matchHarness). Latencies are one-way, in ticks (6 = 100 ms, 15 = 250 ms).
 // ---------------------------------------------------------------------------------------------
 
-/** One snapshot's rounding: 0.005 tile per axis. */
-const ROUNDING = 0.005 * Math.SQRT2;
-/**
- * A replay from a rounded snapshot can move a discrete contact (a wall reached during a dash, a
- * slide's first contact, a convex corner) by one tick: the bound is one tick of movement plus the
- * rounding, up to a tick of dashing (11 / 60 ≈ 0.18 tile) against a convex corner during a dash.
- */
-const CONTACT_FLIP = 11 / 60 + ROUNDING;
-/**
- * What the seeded runs below actually produce (walking, or dashing along a wall): about 0.05–0.07
- * tile, measured worst 0.0700 over 8 seeds × 4500 ticks at 250 ms. A regression guard for these
- * seeds, tighter than the general CONTACT_FLIP.
- */
-const MEASURED_FLIP = 4.2 / 60 + ROUNDING;
+/** The own entry of a snapshot is unrounded: all that is left is the floating-point noise of ×100, ÷100. */
+const EXACT = 1e-6;
 
 type Run = ReturnType<typeof runScenario>;
 
@@ -706,7 +693,7 @@ describe("prediction against the real simulation", () => {
     const r = runScenario({ link: fixedLink(1, 0), script: wanderScript(1), durationSeconds: 75 });
     expect(r.sent).toBeGreaterThan(4400);
     expect(kindsOf(inMatch(r))).toEqual({ none: inMatch(r).length });
-    expect(maxOf(inMatch(r).map((x) => x.result.error))).toBeLessThanOrEqual(ROUNDING + 1e-12);
+    expect(maxOf(inMatch(r).map((x) => x.result.error))).toBeLessThan(EXACT);
     expect(r.seqErrors.length).toBeGreaterThan(4400);
     expect(maxOf(r.seqErrors.map((e) => e.error))).toBe(0);
     expectPhasesRespected(r);
@@ -727,26 +714,37 @@ describe("prediction against the real simulation", () => {
   it.each([
     ["100 ms", 6, [2, 3, 5, 8]],
     ["250 ms", 15, [1, 3, 7, 8]],
-  ] as const)(
-    "%s, seeded wandering: corrections are rare and within one contact flip",
-    (_, delay, seeds) => {
-      for (const seed of seeds) {
-        const r = runScenario({
-          link: fixedLink(delay, delay),
-          script: wanderScript(seed),
-          durationSeconds: 75,
-        });
-        const records = inMatch(r);
-        const kinds = kindsOf(records);
-        expect(kinds["snapped"] ?? 0).toBe(0);
-        expect(kinds["stale"] ?? 0).toBe(0);
-        expect(kinds["smoothed"] ?? 0).toBeLessThanOrEqual(5);
-        expect(maxOf(records.map((x) => x.result.error))).toBeLessThanOrEqual(MEASURED_FLIP);
-        expect(maxOf(r.seqErrors.map((e) => e.error))).toBeLessThanOrEqual(MEASURED_FLIP);
-        expectPhasesRespected(r);
-      }
-    },
-  );
+  ] as const)("%s, seeded wandering: no corrections, exact", (_, delay, seeds) => {
+    for (const seed of seeds) {
+      const r = runScenario({
+        link: fixedLink(delay, delay),
+        script: wanderScript(seed),
+        durationSeconds: 75,
+      });
+      const records = inMatch(r);
+      expect(kindsOf(records)).toEqual({ none: records.length });
+      expect(maxOf(records.map((x) => x.result.error))).toBeLessThan(EXACT);
+      expect(maxOf(r.seqErrors.map((e) => e.error))).toBe(0);
+      expectPhasesRespected(r);
+    }
+  });
+
+  // Minutes with a dash almost head-on into a station's corner, where a hundredth of a tile decides
+  // which way round it goes: a replay from a rounded position threw the chef back by 1 to 3 tiles.
+  it.each([
+    ["slow-simmer", 11],
+    ["night-market", 17],
+    ["night-market", 21],
+  ])("100 ms, dashes that clip a corner on %s (seed %i): never thrown back", (levelId, seed) => {
+    const r = runScenario({
+      levelId,
+      link: fixedLink(6, 6),
+      script: wanderScript(seed),
+      durationSeconds: 60,
+    });
+    expect(maxOf(inMatch(r).map((x) => x.result.error))).toBeLessThan(EXACT);
+    expectPhasesRespected(r);
+  });
 
   it.each([
     ["wall slides", wallSlideScript],
@@ -773,9 +771,9 @@ describe("prediction against the real simulation", () => {
     expect(inMatch(r).every((x) => x.result.kind !== "snapped")).toBe(true);
     const after = inMatch(r).filter((x) => x.at >= stallFrom + 60);
     expect(after.length).toBeGreaterThan(200);
-    expect(maxOf(after.map((x) => x.result.error))).toBeLessThanOrEqual(CONTACT_FLIP);
+    expect(maxOf(after.map((x) => x.result.error))).toBeLessThan(EXACT);
     const seqAfter = r.seqErrors.filter((e) => e.tick >= stallFrom + 60);
-    expect(maxOf(seqAfter.map((e) => e.error))).toBeLessThanOrEqual(CONTACT_FLIP);
+    expect(maxOf(seqAfter.map((e) => e.error))).toBeLessThan(EXACT);
     // A blended correction never moves the drawn chef faster than a dash plus its blend.
     expect(r.maxRenderStep).toBeLessThan(0.25);
     expectPhasesRespected(r);

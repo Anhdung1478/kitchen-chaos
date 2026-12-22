@@ -230,14 +230,15 @@ interface Snapshot {
   env?: EnvSnap[];                // dynamic level mechanics, when changed
 }
 
-// Positions are sent as integers in 1/100 tile to keep payloads small.
+// Positions are sent in 1/100 tile: as integers to keep payloads small, but unrounded for the receiving
+// player's own chef.
 interface PlayerSnap {
   slot: number;
-  x: number; y: number;           // centi-tiles
+  x: number; y: number;           // centi-tiles (own entry: unrounded)
   facing: number;                 // 0–255 = 0–360°
   flags: number;                  // bit field, see PLAYER_FLAG
   // Only present in the receiving player's own entry (needed to replay prediction, see §5):
-  vx?: number; vy?: number;       // velocity, centi-tiles/s
+  vx?: number; vy?: number;       // velocity, centi-tiles/s, unrounded
   dashT?: number; dashCd?: number; // dash time left and cooldown left, in ticks
 }                                 // what a chef carries is the item whose loc is { t: "held", slot }
 
@@ -389,7 +390,7 @@ The client never sends positions, item ids or targets. The server works out the 
 4. **Everything else** (items, stations, orders, score) is applied when it arrives. `match:events` trigger the sounds and effects (at once, except those about a thrown item, see 3).
 5. **Clock.** The client estimates the server-tick clock from snapshot arrival times (each snapshot's `tick` against when it arrived), not from a server timestamp (`MatchStart.serverTime` exists but is not used for the clock), and uses it for the timer and interpolation. There is no ping message.
 
-For reconciliation to work, a snapshot's `PlayerSnap` for the receiving player's **own** slot also carries the movement state that doesn't show in a position: `vx`, `vy` (velocity, centi-tiles/s), `dashT` (dash time left, ticks) and `dashCd` (dash cooldown left, ticks). Other players' entries leave these out.
+For reconciliation to work, a snapshot's `PlayerSnap` for the receiving player's **own** slot also carries the movement state that doesn't show in a position: `vx`, `vy` (velocity, centi-tiles/s), `dashT` (dash time left, ticks) and `dashCd` (dash cooldown left, ticks). Other players' entries leave these out. The position and the velocity of the own entry are not rounded: at a tile corner a hundredth of a tile decides which way round a dash goes, and a replay from a rounded place could end up to 3 tiles away.
 
 Chef-to-chef pushing is not predicted. The server resolves it, and reconciliation absorbs the small difference. Dynamic tiles (the gangplank) are predicted from the snapshot's `env` state.
 

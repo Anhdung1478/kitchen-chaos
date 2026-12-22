@@ -136,7 +136,7 @@ apps/web/src/
 |---|---|
 | Authoritative server and an input-only protocol | Required by the spec. Cheating and desyncs are impossible by construction. |
 | Shared deterministic `game-core` | One implementation of the rules, testable headless in milliseconds. Prediction uses the same movement code. |
-| 60 Hz simulation on server and client, 20 Hz snapshots | The client predicts with the same fixed step as the server, so prediction matches the server up to the wire's 1/100-tile rounding (absorbed by the 0.05-tile reconciliation threshold) and movement feels immediate. Snapshots every 3rd tick keep bandwidth low. The simulation is tiny, so 60 Hz costs almost nothing. |
+| 60 Hz simulation on server and client, 20 Hz snapshots | The client predicts with the same fixed step as the server, and a snapshot carries the player's own chef unrounded, so prediction matches the server and movement feels immediate. Snapshots every 3rd tick keep bandwidth low. The simulation is tiny, so 60 Hz costs almost nothing. |
 | Reliable, ordered snapshots | Snapshots carry deltas, so none may be skipped. A keyframe every 5 s self-heals anything unexpected. |
 | Server-driven rejoin | The server knows which room a user belongs to, so reload, network drop and device switch all recover the same way, with no client-side room memory. |
 | Same-origin check, not a fixed origin list | Works unchanged behind a quick tunnel or any reverse proxy. |

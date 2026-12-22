@@ -38,8 +38,12 @@ export function playerToSnap(state: MatchState, p: PlayerState, own: boolean): P
   if (p.connected) flags |= PLAYER_FLAG.connected;
   const snap: PlayerSnap = { slot: p.slot, x: centi(b.x), y: centi(b.y), facing: b.facing, flags };
   if (own) {
-    const vx = centi(b.vx);
-    const vy = centi(b.vy);
+    // Unrounded: the client replays its inputs from here, and at a tile corner a hundredth of a
+    // tile decides which way a dash goes. `+ 0` as in centi.
+    snap.x = b.x * POSITION_SCALE + 0;
+    snap.y = b.y * POSITION_SCALE + 0;
+    const vx = b.vx * POSITION_SCALE;
+    const vy = b.vy * POSITION_SCALE;
     if (vx !== 0) snap.vx = vx;
     if (vy !== 0) snap.vy = vy;
     if (b.dashTicks !== 0) snap.dashT = b.dashTicks;

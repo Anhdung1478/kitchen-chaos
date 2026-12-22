@@ -205,7 +205,7 @@ export class Predictor {
     const error = Math.sqrt(dx * dx + dy * dy);
     const replayed = this.count;
     if (error <= RECONCILE_EPS) {
-      // Positions and velocity stay (the unrounded prediction); the exact integer fields follow
+      // Positions and velocity stay (nothing visible for so little); the facing and the timers follow
       // the server, so a dash press it never applied leaves no cooldown behind.
       this.cur.facing = replay.facing;
       this.cur.dashTicks = replay.dashTicks;

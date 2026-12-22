@@ -146,7 +146,7 @@ export function stepMovement(
   }
 }
 
-/** Client reconciliation: the own PlayerSnap → ChefBody (centi-tiles → tiles; missing fields → 0). */
+/** Client reconciliation: the own PlayerSnap → ChefBody (centi-tiles, unrounded → tiles; missing fields → 0). */
 export function bodyFromSnap(snap: PlayerSnap): ChefBody {
   return {
     x: snap.x / 100,

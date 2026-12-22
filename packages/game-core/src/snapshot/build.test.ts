@@ -303,7 +303,14 @@ describe("deltas", () => {
     const strip = (snap: Snapshot): Snapshot => ({
       ...snap,
       ack: 0,
-      players: snap.players.map(({ slot, x, y, facing, flags }) => ({ slot, x, y, facing, flags })),
+      // A chef's own entry has its place unrounded.
+      players: snap.players.map(({ slot, x, y, facing, flags }) => ({
+        slot,
+        x: Math.round(x),
+        y: Math.round(y),
+        facing,
+        flags,
+      })),
     });
     expect(strip(a)).toEqual(strip(b));
     expect(a.players[0]).toHaveProperty("vx");

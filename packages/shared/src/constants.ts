@@ -26,7 +26,7 @@ export const INPUT_CATCHUP_THRESHOLD = 3;
 /** 250 ms without any input: move and prep become zero. */
 export const INPUT_STALE_TICKS = 15;
 
-/** Positions travel as integers in 1/100 tile ("centi-tiles"). */
+/** Positions travel in 1/100 tile ("centi-tiles"): integers, except the receiver's own chef. */
 export const POSITION_SCALE = 100;
 /** Facing travels as an integer 0–255 for 0–360°. */
 export const FACING_STEPS = 256;

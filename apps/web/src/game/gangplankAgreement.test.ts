@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 import { bodyFromOwnSnap } from "./coreAdapter";
 import type { InputFrame } from "./inputSampler";
 import { RECONCILE_EPS } from "./prediction";
-import { quantiseOwnSnap } from "./testing/fakeServer";
+import { ownSnapOf } from "./testing/fakeServer";
 import { fixedLink, runScenario } from "./testing/matchHarness";
 
 const RETRACT = 781;
@@ -68,7 +68,7 @@ describe("prediction agrees with the real server across the gangplank toggles", 
         const before = r.serverBodies.get(c.toggle - 1)!;
         expect(c.precondition(before)).toBe(true);
         expect(r.reconciles.map((x) => x.result.kind).filter((k) => k !== "none")).toEqual([]);
-        const settled = bodyFromOwnSnap(quantiseOwnSnap(0, r.serverBody));
+        const settled = bodyFromOwnSnap(ownSnapOf(0, r.serverBody));
         const cur = r.predictor.current;
         expect(Math.hypot(cur.x - settled.x, cur.y - settled.y)).toBeLessThanOrEqual(RECONCILE_EPS);
       });

@@ -648,12 +648,11 @@ describe("the snapshot view classifies every known def like game-content", () =>
 
 // ---- predicted bodies --------------------------------------------------------------------
 // promptFor reads only the LOCAL body (other chefs never enter a prompt), so the realistic error is the
-// local prediction: positions on the wire are 0.01-tile steps, so the client body differs from the server's
-// by at most 0.005 per axis. Agreement is required except when the chef stands within that step of a
-// tie, range or cone boundary. The random poses are deliberately aimed at station centres (exact ties
+// local prediction, taken here as 0.005 tile per axis. Agreement is required except when the chef stands
+// within that step of a tie, range or cone boundary. The random poses are deliberately aimed at station centres (exact ties
 // between neighbours), so the bound is generous: measured 21 of 600 (3.5%), limit 30 (5%).
 
-describe("promptFor with a predicted body offset by the quantisation step", () => {
+describe("promptFor with a predicted body offset by a small step", () => {
   const STEP = 0.005;
   function offsetInput(state: MatchState, slot: Slot, rng: ReturnType<typeof createRng>) {
     const input = inputFor(state, slot);

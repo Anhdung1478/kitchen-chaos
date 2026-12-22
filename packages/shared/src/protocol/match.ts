@@ -4,7 +4,7 @@ import { chefIdSchema, displayNameSchema, levelIdSchema, uuidSchema } from "../v
 
 // Live match protocol (network-protocol.md §4), with the additions and the changed washDone
 // event from contracts.md §1 (contracts.md wins where the two differ).
-// Positions are integers in 1/100 tile.
+// Positions are in 1/100 tile: integers, except the receiving player's own chef.
 
 const int = z.number().int();
 const nonNegativeInt = int.min(0);
@@ -91,14 +91,14 @@ export const DifficultyProfileSchema: z.ZodType<DifficultyProfile> = z.object({
 
 export interface PlayerSnap {
   slot: number;
-  /** Centi-tiles. */
+  /** Centi-tiles: whole ones, but unrounded in the receiving player's own entry. */
   x: number;
   y: number;
   /** 0–255 = 0–360°. */
   facing: number;
   /** Bit field, see PLAYER_FLAG. */
   flags: number;
-  /** Only in the receiving player's own entry: velocity in centi-tiles/s. */
+  /** Only in the receiving player's own entry: velocity in centi-tiles/s, unrounded. */
   vx?: number;
   vy?: number;
   /** Only in the receiving player's own entry: dash time left and cooldown left, in ticks. */
@@ -107,12 +107,12 @@ export interface PlayerSnap {
 }
 export const PlayerSnapSchema: z.ZodType<PlayerSnap> = z.object({
   slot: slotNumber,
-  x: int,
-  y: int,
+  x: z.number(),
+  y: z.number(),
   facing: int.min(0).max(255),
   flags: nonNegativeInt,
-  vx: int.optional(),
-  vy: int.optional(),
+  vx: z.number().optional(),
+  vy: z.number().optional(),
   dashT: nonNegativeInt.optional(),
   dashCd: nonNegativeInt.optional(),
 });

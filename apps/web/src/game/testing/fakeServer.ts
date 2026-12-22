@@ -12,24 +12,20 @@ import { PLAYER_FLAG } from "../../net/protocol";
 import type { InputMsg, PlayerSnap } from "../../net/protocol";
 import { applyEnvToWorld, stepBody, type ChefBody, type PredictionWorld } from "../coreAdapter";
 
-/** The receiving player's own PlayerSnap, quantised as contracts §4.1 (zero optionals omitted). */
-export function quantiseOwnSnap(
-  slot: number,
-  body: Readonly<ChefBody>,
-  connected = true,
-): PlayerSnap {
+/** The receiving player's own PlayerSnap as contracts §4.1: unrounded, zero optionals omitted. */
+export function ownSnapOf(slot: number, body: Readonly<ChefBody>, connected = true): PlayerSnap {
   let flags = connected ? PLAYER_FLAG.connected : 0;
   if (Math.hypot(body.vx, body.vy) >= 0.1) flags |= PLAYER_FLAG.moving;
   if (body.dashTicks > 0) flags |= PLAYER_FLAG.dashing;
   const snap: PlayerSnap = {
     slot,
-    x: Math.round(body.x * 100),
-    y: Math.round(body.y * 100),
+    x: body.x * 100,
+    y: body.y * 100,
     facing: body.facing,
     flags,
   };
-  const vx = Math.round(body.vx * 100);
-  const vy = Math.round(body.vy * 100);
+  const vx = body.vx * 100;
+  const vy = body.vy * 100;
   if (vx !== 0) snap.vx = vx;
   if (vy !== 0) snap.vy = vy;
   if (body.dashTicks !== 0) snap.dashT = body.dashTicks;
@@ -113,7 +109,7 @@ export class FakeServer {
   }
 
   ownSnap(): PlayerSnap {
-    return quantiseOwnSnap(0, this.b);
+    return ownSnapOf(0, this.b);
   }
 
   /** Moves the chef as something outside its inputs would (a push, a test correction). */

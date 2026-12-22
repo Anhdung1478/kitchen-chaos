@@ -536,7 +536,7 @@ describe("bodyFromSnap", () => {
     });
   });
 
-  it("restores a quantised body to within 0.005 tiles", () => {
+  it("restores another chef's rounded entry to within 0.005 tiles", () => {
     const b = body(2.5, 2.5);
     for (const input of script(240)) {
       stepMovement(b, input, OPEN, TICK_DT);
