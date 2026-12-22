@@ -507,7 +507,7 @@ describe("pantry features that must not vanish", () => {
     }
   });
 
-  it("fans out three sheets of rice paper with bright rims, a lattice on the top one", () => {
+  it("piles up three sheets of rice paper with bright rims, a lattice on the top one", () => {
     const parts = riceSheets().parts;
     const { raw, rim, ridge } = FOOD["rice-paper"];
     for (const color of [raw, rim]) {
@@ -515,7 +515,7 @@ describe("pantry features that must not vanish", () => {
       expect(sheets).toHaveLength(3);
       expect(new Set(sheets.map((s) => `${s.position?.[0]},${s.position?.[2]}`)).size).toBe(3);
     }
-    expect(withColor(parts, ridge)).toHaveLength(8);
+    expect(withColor(parts, ridge)).toHaveLength(10);
   });
 
   it("keeps the curry block's base, 2 x 3 squares and its foil with a folded corner", () => {

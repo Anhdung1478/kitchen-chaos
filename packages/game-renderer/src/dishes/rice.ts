@@ -5,22 +5,38 @@ import type { RendererKit } from "../kit";
 import { FOOD } from "../style/palette";
 import type { Has } from "./build";
 import { composer, ingredientGeometry, rad } from "./compose";
+import { placeGroup, lyingOn } from "../ingredients/helpers";
+import type { Vec3 } from "../types";
 import { cucumberSlice, porkSlice, type SlicePlace } from "./parts";
 import { PLATE_FLOOR } from "./shared";
 
-/** A dome of rice on a plate, white grains on a shade darker, or golden ones when it is fried. */
+/**
+ * A dome of rice on a plate, white grains on a shade darker, or golden ones when it is fried. Its foot is dark and it
+ * throws a shadow to the front right: from above, that is what makes it a heap and not a white soup.
+ */
 export function riceDome(
   kit: RendererKit,
   size: { readonly radius: number; readonly height: number },
   { fried = false, count = 90 } = {},
 ): PartSpec[] {
   const heap: Heap = { ...size, y: 0 };
-  const [color, shade] = fried
-    ? [FOOD.rice.fried, FOOD.rice.friedShade]
-    : [FOOD.rice.cooked, FOOD.rice.cookedShade];
+  const [color, shade, foot] = fried
+    ? [FOOD.rice.fried, FOOD.rice.friedShade, FOOD.rice.friedFoot]
+    : [FOOD.rice.cooked, FOOD.rice.cookedShade, FOOD.rice.cookedFoot];
   return [
-    heapPart(heap, shade),
-    ...riceGrains(kit.geometries, heap, { count, seed: 61, size: 0.046, color }),
+    {
+      shape: {
+        kind: "cylinder",
+        radiusTop: size.radius,
+        radiusBottom: size.radius,
+        height: 0.006,
+        radialSegments: 24,
+      },
+      color: FOOD.rice.shadow,
+      position: [0.026, 0.003, 0.026],
+    },
+    heapPart(heap, shade, foot),
+    ...riceGrains(kit.geometries, heap, { count, seed: 61, size: 0.06, color }),
   ];
 }
 
@@ -32,8 +48,8 @@ function crest(
   return height * Math.sqrt(Math.max(0, 1 - (r / radius) ** 2));
 }
 
-const FRIED = { radius: 0.245, height: 0.105 } as const;
-const FRIED_EGG = { scale: 0.72, x: -0.075, z: -0.055 } as const;
+const FRIED = { radius: 0.223, height: 0.15 } as const;
+const FRIED_EGG = { scale: 0.6, x: -0.08, z: -0.06 } as const;
 
 interface Spot {
   readonly x: number;
@@ -50,78 +66,90 @@ const spots = (places: readonly (readonly [number, number])[]): Spot[] =>
     turn: (i * 47) % 90,
   }));
 
-/** Where the chopped vegetables lie: a wedge on the right and one at the front, the rest of the rice left bare. */
-const RIGHT = spots([
-  [-48, 0.17],
-  [-22, 0.19],
-  [6, 0.2],
-  [-30, 0.105],
-  [8, 0.12],
-]);
-const FRONT = spots([
-  [36, 0.2],
-  [62, 0.195],
-  [88, 0.2],
-  [114, 0.195],
-  [55, 0.115],
-  [95, 0.12],
+/** Where the small bits of vegetable lie, all over the side of the heap one sees; every other one is of the second kind. */
+const BITS = spots([
+  [-58, 0.17],
+  [-40, 0.125],
+  [-30, 0.2],
+  [-12, 0.155],
+  [-4, 0.085],
+  [6, 0.21],
+  [22, 0.15],
+  [36, 0.205],
+  [48, 0.09],
+  [56, 0.165],
+  [70, 0.2],
+  [84, 0.13],
+  [98, 0.195],
+  [116, 0.115],
+  [122, 0.205],
+  [142, 0.16],
+  [156, 0.2],
+  [172, 0.155],
+  [-18, 0.205],
+  [186, 0.21],
 ]);
 
-function carrotCube({ x, z, turn }: Spot): PartSpec {
-  const size = 0.062;
+/** How a bit lies on the heap: its height, and the slope there. */
+function onHeap({ x, z }: Spot): { readonly y: number; readonly up: Vec3 } {
+  const { radius, height } = FRIED;
+  const y = crest(Math.hypot(x, z), FRIED);
   return {
-    shape: { kind: "roundedBox", size: [size, size, size], radius: 0.006 },
-    color: FOOD.carrot.raw,
-    position: [x, PLATE_FLOOR + crest(Math.hypot(x, z), FRIED) + 0.014, z],
-    rotation: [rad(10), rad(turn), rad(8)],
+    y: PLATE_FLOOR + y,
+    up: [x / radius ** 2, Math.max(0.02, y) / height ** 2, z / radius ** 2],
   };
 }
 
-/** Half rings of red onion one inside the other: purple outside, pale inside, open towards the egg. */
-function onionRing({ x, z, turn }: Spot): PartSpec[] {
-  const y = PLATE_FLOOR + crest(Math.hypot(x, z), FRIED) + 0.014;
-  return (
-    [
-      [0.046, 0.014, FOOD.onion.raw],
-      [0.024, 0.0115, FOOD.onion.flesh],
-    ] as const
-  ).map(([radius, tube, color]) => ({
-    shape: {
-      kind: "torus",
-      radius,
-      tube,
-      radialSegments: 5,
-      tubularSegments: 9,
-      arc: Math.PI * 1.1,
-    },
+/** A small die of carrot, half sunk in the rice. */
+function carrotDie(spot: Spot): PartSpec {
+  const size = 0.0435;
+  const { y, up } = onHeap(spot);
+  return {
+    shape: { kind: "roundedBox", size: [size, size, size], radius: 0.005 },
+    color: FOOD.carrot.raw,
+    position: [spot.x, y + 0.008, spot.z],
+    rotation: lyingOn(up, rad(spot.turn)),
+  };
+}
+
+/** A small crescent of red onion, purple outside and pale inside. */
+function onionBit(spot: Spot): PartSpec[] {
+  const { y, up } = onHeap(spot);
+  const arc = (radius: number, tube: number, color: number): PartSpec => ({
+    shape: { kind: "torus", radius, tube, radialSegments: 4, tubularSegments: 6, arc: Math.PI },
     color,
-    position: [x, y, z],
-    rotation: [Math.PI / 2 - 0.25, 0, rad(turn - 30)],
-  }));
+    rotation: [Math.PI / 2, 0, 0],
+  });
+  return placeGroup(
+    [arc(0.029, 0.015, FOOD.onion.raw), arc(0.01, 0.009, FOOD.onion.flesh)],
+    lyingOn(up, rad(spot.turn * 2)),
+    [spot.x, y + 0.007, spot.z],
+  );
 }
 
 /**
- * Fried rice: a wide golden dome with a fried egg at its back left and chopped vegetables on the right and at the front.
- * With two kinds the carrot keeps the right and the onion the front, so a glance tells which.
+ * Fried rice: a high golden heap with pale grains, the plate free round it, a small fried egg on its back and small bits
+ * of vegetable all over. With two kinds they take turns.
  */
 function friedRice(kit: RendererKit, has: Has): BufferGeometry {
   const dish = composer();
-  dish.bake(riceDome(kit, FRIED, { fried: true, count: 110 }), {
+  dish.bake(riceDome(kit, FRIED, { fried: true, count: 130 }), {
     position: [0, PLATE_FLOOR - 0.002, 0],
   });
   const { x, z, scale } = FRIED_EGG;
   dish.use(ingredientGeometry(kit, "egg", "cooked:fry"), {
     position: [x, PLATE_FLOOR + crest(Math.hypot(x, z), FRIED) - 0.002, z],
-    rotation: [rad(-12), rad(25), rad(10)],
+    rotation: [rad(-14), rad(25), rad(18)],
     scale,
   });
   const carrot = has("carrot");
   const onion = has("onion");
+  // Alone, one kind leaves every third place to the rice.
+  const bits = (own: number): Spot[] =>
+    BITS.filter((_, i) => (carrot && onion ? i % 2 === own : i % 3 !== 2));
   dish.bake([
-    ...(carrot ? RIGHT.concat(onion ? [] : FRONT.filter((_, i) => i % 2 === 0)) : []).map(
-      carrotCube,
-    ),
-    ...(onion ? FRONT.concat(carrot ? [] : RIGHT.slice(1, 3)) : []).flatMap(onionRing),
+    ...(carrot ? bits(0) : []).map(carrotDie),
+    ...(onion ? bits(1) : []).flatMap(onionBit),
   ]);
   return dish.build();
 }
@@ -140,7 +168,7 @@ function steamedRice(kit: RendererKit, has: Has): BufferGeometry {
   const pork = has("pork");
   const egg = has("fried-egg");
   const cucumber = has("cucumber");
-  const dome = { radius: 0.17, height: 0.13 } as const;
+  const dome = { radius: 0.165, height: 0.17 } as const;
   const [ax, az] = pork && egg ? [-0.05, -0.07] : [-0.08, pork ? -0.045 : -0.02];
   const at = (degrees: number, r: number, y: number): SlicePlace["position"] => [
     ax + r * Math.cos(rad(degrees)),

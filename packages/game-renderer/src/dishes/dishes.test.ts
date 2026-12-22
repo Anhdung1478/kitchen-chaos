@@ -57,10 +57,10 @@ const TRIANGLES: Readonly<Record<RecipeId, number>> = {
   "banh-mi-pork-egg": 3520,
   "rice-egg": 1322,
   "rice-pork": 2430,
-  "fried-rice-carrot": 2266,
+  "fried-rice-carrot": 3090,
   "fried-rice-onion": 2842,
   "rice-pork-cucumber": 2726,
-  "fried-rice": 3022,
+  "fried-rice": 3618,
   "rice-pork-egg": 3018,
   "pho-plain": 2148,
   "pho-beef": 3348,
@@ -131,8 +131,14 @@ const MARKS: Readonly<Record<Exclude<DishComponentName, "broth">, readonly numbe
   shrimp: [FOOD.shrimp.cookedStripe, FOOD.shrimp.cookedTail, FOOD.shrimp.cooked],
   paper: [FOOD["rice-paper"].raw],
   beef: [FOOD.beef.slice, FOOD.beef.sliceEdge],
-  herbs: [FOOD.herbs.mound, FOOD.herbs.raw, FOOD.herbs.fleck, FOOD.herbs.stem],
-  lettuce: [FOOD.lettuce.raw, FOOD.lettuce.inner],
+  herbs: [
+    FOOD.herbs.choppedMound,
+    FOOD.herbs.chopped,
+    FOOD.herbs.choppedLight,
+    FOOD.herbs.raw,
+    FOOD.herbs.stem,
+  ],
+  lettuce: [FOOD.lettuce.raw, FOOD.lettuce.inner, FOOD.lettuce.outer],
   cucumber: [FOOD.cucumber.raw, FOOD.cucumber.flesh, FOOD.cucumber.seeds],
   carrot: [FOOD.carrot.raw],
   onion: [FOOD.onion.raw, FOOD.onion.flesh],
@@ -142,7 +148,7 @@ const MARKED = Object.keys(MARKS) as Marked[];
 
 /** Components painted with a gradient: every colour between these two is theirs too. */
 const BLENDS: Partial<Record<Marked, readonly [number, number]>> = {
-  lettuce: [FOOD.lettuce.inner, FOOD.lettuce.raw],
+  lettuce: [FOOD.lettuce.raw, FOOD.lettuce.outer],
   shrimp: [FOOD.shrimp.cooked, FOOD.shrimp.cookedTail],
   chicken: [FOOD.chicken.servedShade, FOOD.chicken.served],
 };
@@ -374,6 +380,30 @@ describe("a dish against the same dish without one component", () => {
   });
 });
 
+describe("what names a dish at a glance", () => {
+  const seen = (recipe: RecipeId, component: Marked): number =>
+    takePicture(kit().registry.createSync(key(recipe)), ICON_PX, ICON_SPAN).filter((pixel) =>
+      isOf(pixel, component),
+    ).length;
+
+  it.each(["banh-mi-pork-lettuce", "banh-mi-pork-egg", "banh-mi-veggie"] as const)(
+    "%s shows a broad band of its lettuce, not only an edge",
+    (recipe) => {
+      expect(seen(recipe, "lettuce")).toBeGreaterThan(150);
+    },
+  );
+
+  it.each(RECIPE_IDS.filter((id) => DISH_TABLE[id].family === "curry"))(
+    "%s has more curry with what is in it than rice",
+    (recipe) => {
+      const curry = dishComponents(recipe)
+        .filter((c): c is Marked => c !== "rice" && c !== "broth")
+        .reduce((sum, c) => sum + seen(recipe, c), 0);
+      expect(curry).toBeGreaterThan(seen(recipe, "rice") * 1.5);
+    },
+  );
+});
+
 const breadKey = (state: "cooked" | "burnt", set: readonly DishComponentName[]): string =>
   `filled-bread:${state}:${set.map((name) => DISH_COMPONENTS[name].ingredient).join("+")}`;
 /** The largest filled bread measures 3216: a tenth more before this asks. */
@@ -526,8 +556,8 @@ describe("all dishes together", () => {
       child(k.registry.createSync(key(id)), "broth").geometry;
     expect(broth("pho-plain")).toBe(broth("pho-bo"));
     expect(broth("ramen-plain")).toBe(broth("ramen"));
-    expect(vertices(broth("pho-bo"), FOOD["soup-bones"].broth)).toBeGreaterThan(100);
-    expect(vertices(broth("ramen"), FOOD["soup-bones"].broth)).toBe(0);
+    expect(vertices(broth("pho-bo"), FOOD["soup-bones"].amber)).toBeGreaterThan(100);
+    expect(vertices(broth("ramen"), FOOD["soup-bones"].amber)).toBe(0);
   });
 
   it("are released with the kit", () => {

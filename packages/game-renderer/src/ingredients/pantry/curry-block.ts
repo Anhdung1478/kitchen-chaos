@@ -149,22 +149,23 @@ export function creamSwirl(radius: number, y: number, turns = 1.6): PartSpec {
   };
 }
 
-/** Cooked curry: a pool of orange sauce with a swirl of cream, on the liquid layer. */
+/** Cooked curry: a pool of brown-orange sauce with a swirl of cream, on the liquid layer. */
 export function currySauce(): LookBuild {
   return {
-    parts: [curryPool(), creamSwirl(0.12, 0.05)],
+    parts: [curryPool(), creamSwirl(0.09, 0.05, 1.3)],
     material: "liquid",
     layer: "liquid",
     pieces: 1,
   };
 }
 
-/** Two squares of the block, half melted, that stand out of the sauce at `y`. */
+/** Three squares of the block, half melted, that stand out of the sauce at `y`. */
 export function meltingSquares(y: number, scale = 1): PartSpec[] {
   return (
     [
-      [-0.115, 0.05, 0.4],
-      [0.1, -0.085, -0.35],
+      [-0.12, 0.04, 0.4],
+      [0.085, -0.1, -0.35],
+      [0.085, 0.105, 0.9],
     ] as const
   ).flatMap(([x, z, turn]) =>
     placeGroup(

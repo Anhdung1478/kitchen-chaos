@@ -5,20 +5,20 @@ import { centred } from "../helpers";
 
 const C = FOOD["rice-paper"];
 
-const RADIUS = 0.172;
+const RADIUS = 0.215;
 const THICKNESS = 0.01;
 /** From one sheet to the next. */
 const STEP = 0.013;
-/** Offset (x, z) of the three sheets, bottom to top: fanned out like cards. */
+/** Offset (x, z) of the three sheets, bottom to top: a little out of line, so that the pile stays a disc. */
 const SHEETS = [
-  { x: 0.06, z: -0.052 },
+  { x: 0.017, z: -0.015 },
   { x: 0, z: 0 },
-  { x: -0.06, z: 0.052 },
+  { x: -0.017, z: 0.015 },
 ] as const;
-const RIDGE_OFFSETS = [-0.09, -0.03, 0.03, 0.09] as const;
+const RIDGE_OFFSETS = [-0.14, -0.07, 0, 0.07, 0.14] as const;
 
 /**
- * Three round sheets fanned out, each pale and cool like frosted glass with a bright thin rim, and the lattice of the
+ * Three round sheets in a pile, each pale and cool like frosted glass with a bright thin rim, and the lattice of the
  * bamboo they dried on across the top one. The widest, flattest item.
  */
 export function riceSheets(): LookBuild {
@@ -48,10 +48,10 @@ export function riceSheets(): LookBuild {
         shape: {
           kind: "extrude",
           outline: [
-            [-half, -0.0045],
-            [half, -0.0045],
-            [half, 0.0045],
-            [-half, 0.0045],
+            [-half, -0.006],
+            [half, -0.006],
+            [half, 0.006],
+            [-half, 0.006],
           ],
           depth: 0.002,
         },

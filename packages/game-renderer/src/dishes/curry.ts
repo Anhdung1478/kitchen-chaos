@@ -8,11 +8,11 @@ import { riceDome } from "./rice";
 import { PLATE_FLOOR } from "./shared";
 
 /** The middle of the sauce and of the rice, left and right of the plate's middle. */
-const SAUCE_X = 0.057;
-const RICE_X = -0.113;
+const SAUCE_X = 0.034;
+const RICE = { x: -0.135, z: -0.045, radius: 0.12, height: 0.14 } as const;
 
 /**
- * Curry: a white rice dome on the left, a wide curry puddle on the right with the pieces sunk in it. One kind of piece
+ * Curry: a dark pool of sauce over most of the plate with the pieces sunk in it, a small white rice dome at its back left. One kind of piece
  * takes the whole puddle; with two, the potato keeps the back and the other lies in front, each a patch of its own.
  */
 export function curryFood(kit: RendererKit, has: Has): BufferGeometry {
@@ -23,11 +23,10 @@ export function curryFood(kit: RendererKit, has: Has): BufferGeometry {
   dish.bake(plain ? [curryPool(), creamSwirl(0.1, 0.05, 1.4)] : [curryPool()], {
     position: [SAUCE_X, PLATE_FLOOR - 0.002, 0],
     rotation: [0, rad(100), 0],
-    scale: [1.15, 1, 1.05],
+    scale: [1.17, 1, 1.13],
   });
-  dish.bake(riceDome(kit, { radius: 0.155, height: 0.125 }), {
-    position: [RICE_X, PLATE_FLOOR - 0.002, 0],
-    scale: [0.94, 1, 1.12],
+  dish.bake(riceDome(kit, RICE, { count: 70 }), {
+    position: [RICE.x, PLATE_FLOOR - 0.002, RICE.z],
   });
   if (chicken) {
     dish.use(servedChicken(kit), {

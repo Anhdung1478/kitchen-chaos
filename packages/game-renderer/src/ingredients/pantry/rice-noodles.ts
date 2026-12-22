@@ -41,7 +41,7 @@ function skeinTurn(long: number, wide: number, y: number): Vec3[] {
   });
 }
 
-/** Dry rice noodles: flat ribbons folded into a skein, a loop at either end, tied in the middle with a red band. */
+/** Dry rice noodles: flat ribbons folded into a skein, a loop at either end, held in the middle by a blue paper band. */
 export function noodleSkein(): LookBuild {
   const parts = (
     [

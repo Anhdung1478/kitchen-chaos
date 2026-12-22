@@ -28,7 +28,7 @@ export function servedChicken(kit: RendererKit): BufferGeometry {
 /** A steamed shrimp as a topping: a lighter model with wider bands, without antennae and eyes. */
 export function servedShrimp(kit: RendererKit): BufferGeometry {
   return kit.geometries.get("dish-part:shrimp", () => {
-    const { build, shade } = shrimpModel(true, { rings: 24, face: false });
+    const { build, shade } = shrimpModel({ rings: 24, face: false });
     const baked = bakeParts(build().parts);
     const shaded = shade(baked);
     baked.dispose();
@@ -176,7 +176,7 @@ export function lettuceFrill(length: number, width: number, waves: number): Part
     const x = (t - 0.5) * length;
     // Rounded at both ends, wavy between them.
     const end = Math.sqrt(Math.max(0.12, Math.sin(Math.PI * Math.min(1, Math.max(0, t)))));
-    outer.push([x, width * end * (0.88 + 0.12 * Math.sin(t * waves * Math.PI * 2))]);
+    outer.push([x, width * end * (0.86 + 0.14 * Math.sin(t * waves * Math.PI * 2))]);
     inner.push([x, 0]);
   }
   const strip = buildShape({
@@ -187,12 +187,12 @@ export function lettuceFrill(length: number, width: number, waves: number): Part
   const ruffled = deform(strip, ([x, y, z]): Vec3 => {
     const t = x / length + 0.5;
     const reach = Math.max(0, y / width);
-    return [x, y, z + 0.17 * width * reach * Math.sin(t * waves * Math.PI * 2 + 1.4)];
+    return [x, y, z + 0.2 * width * reach * Math.sin(t * waves * Math.PI * 2 + 1.4)];
   });
   return {
     shape: { kind: "geometry", geometry: ruffled },
     color: FOOD.lettuce.raw,
-    gradient: { axis: "y", from: FOOD.lettuce.inner, to: FOOD.lettuce.raw },
+    gradient: { axis: "y", from: FOOD.lettuce.raw, to: FOOD.lettuce.outer },
     rotation: [Math.PI / 2, 0, 0],
   };
 }

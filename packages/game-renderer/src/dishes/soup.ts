@@ -12,18 +12,13 @@ export interface BrothPaint {
 
 /**
  * The broth surface of a bowl: the cached broth (the geometry of the cooked soup-bones look) at the soup height with its
- * eyes of fat, in the amber of the broth or in `paint`. One geometry per family, built once.
+ * eyes of fat, in `paint`. One geometry per family, built once.
  */
-export function brothSurface(kit: RendererKit, paint?: BrothPaint): BufferGeometry {
+export function brothSurface(kit: RendererKit, paint: BrothPaint): BufferGeometry {
   const { broth, eye } = FOOD["soup-bones"];
   const source = ingredientGeometry(kit, "soup-bones", "cooked");
-  const owned: BufferGeometry[] = [];
-  let surface = source;
-  if (paint) {
-    const painted = tint(source, broth, paint.surface, 1);
-    surface = tint(painted, eye, paint.eye, 1);
-    owned.push(painted, surface);
-  }
+  const painted = tint(source, broth, paint.surface, 1);
+  const surface = tint(painted, eye, paint.eye, 1);
   return assemble(
     [
       {
@@ -31,6 +26,6 @@ export function brothSurface(kit: RendererKit, paint?: BrothPaint): BufferGeomet
         place: { position: [0, BROTH_Y, 0], scale: [BROTH_SCALE, 1, BROTH_SCALE] },
       },
     ],
-    owned,
+    [painted, surface],
   );
 }

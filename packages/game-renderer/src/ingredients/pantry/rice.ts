@@ -3,7 +3,7 @@ import { buildShape, createPrng, deform, type GeometryCache, type PartSpec } fro
 import { FOOD, PALETTE } from "../../style/palette";
 import type { Vec3 } from "../../types";
 import type { LookBuild } from "../common";
-import { centred, placeGroup, rotationFromAxes } from "../helpers";
+import { centred, lyingOn, placeGroup } from "../helpers";
 
 const C = FOOD.rice;
 
@@ -43,7 +43,7 @@ export function riceGrains(
   heap: Heap,
   { count, seed, size, color }: { count: number; seed: number; size: number; color: number },
 ): PartSpec[] {
-  const shape = geometries.get(`pantry:grain:${size}`, () => grain(size, size * 0.46, size * 0.17));
+  const shape = geometries.get(`pantry:grain:${size}`, () => grain(size, size * 0.5, size * 0.17));
   const next = createPrng(seed);
   return Array.from({ length: count }, (_, i) => {
     // Golden-angle steps spread the grains evenly without a pattern.
@@ -65,7 +65,7 @@ export function riceGrains(
       shape: { kind: "geometry", geometry: shape },
       color,
       position,
-      rotation: rotationFromAxes([Math.cos(turn), 0.001, Math.sin(turn)], normal),
+      rotation: lyingOn(normal, turn),
     };
   });
 }
@@ -132,7 +132,7 @@ const SCOOP: readonly PartSpec[] = placeGroup(
 );
 
 /** The heap itself, without its grains. */
-export const heapPart = (heap: Heap, color: number): PartSpec => ({
+export const heapPart = (heap: Heap, color: number, foot = color): PartSpec => ({
   shape: {
     kind: "sphere",
     radius: heap.radius,
@@ -141,6 +141,7 @@ export const heapPart = (heap: Heap, color: number): PartSpec => ({
     thetaLength: Math.PI / 2,
   },
   color,
+  ...(foot === color ? {} : { gradient: { axis: "y", from: foot, to: color } as const }),
   position: [0, heap.y, 0],
   scale: [1, heap.height / heap.radius, 1],
 });

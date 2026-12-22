@@ -2,7 +2,7 @@ import { Mesh, type BufferGeometry, type Object3D } from "three";
 import { bakeParts, type PartSpec } from "../geometry.js";
 import { meltingSquares } from "../ingredients/pantry/curry-block.js";
 import { heapPart, riceGrains } from "../ingredients/pantry/rice.js";
-import { boneEnd } from "../ingredients/proteins/soup-bones.js";
+import { sunkBone } from "../ingredients/proteins/soup-bones.js";
 import type { IngredientId, IngredientState, CookwareId } from "../keys.js";
 import type { RendererKit } from "../kit.js";
 import { markDynamic } from "../meta.js";
@@ -31,7 +31,7 @@ function surfacePieces(
 ): PartSpec[] {
   if (radius < PIECES_RADIUS) return [];
   const top = height / 2;
-  if (kind === "broth") return boneEnd(1.15, [-0.02, top - 0.02, -0.05]);
+  if (kind === "broth") return sunkBone(1, [0.01, top + 0.06, -0.02], 0.5);
   if (kind === "curry") return meltingSquares(top + 0.045, 1.25);
   if (kind === "rice") {
     const heap = { radius: radius * 0.92, height: 0.075, y: top };

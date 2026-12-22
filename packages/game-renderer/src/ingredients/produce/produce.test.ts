@@ -109,7 +109,7 @@ describe("produce family", () => {
       ["cucumber", 6],
       ["onion", 10],
       ["lettuce", 7],
-      ["herbs", 15],
+      ["herbs", 32],
       ["potato", 5],
     ];
     for (const [id, pieces] of counts) {
@@ -216,7 +216,7 @@ describe("produce family", () => {
       ["potato", "cooked", [potato.eye, potato.cookedSkin, potato.cooked]],
       ["potato", "burnt", [potato.burntFlesh]],
       ["lettuce", "raw", [lettuce.rib, lettuce.outer]],
-      ["lettuce", "chopped", [lettuce.rib, lettuce.outer]],
+      ["lettuce", "chopped", [lettuce.rib, lettuce.raw]],
       ["lettuce", "burnt", [lettuce.burntRib]],
     ] as const) {
       const colors: Set<string> = new Set();

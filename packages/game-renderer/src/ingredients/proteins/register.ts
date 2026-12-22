@@ -2,13 +2,13 @@ import { burntModel, ingredientModel, inVessel, registerIngredient } from "../co
 import type { ModelRegistry } from "../../registry";
 import { FOOD } from "../../style/palette";
 import { shadedModel } from "../helpers";
-import { smallPot } from "../vessels";
+import { ENAMEL, smallPot } from "../vessels";
 import { beefRaw, beefSlices } from "./beef";
 import { chickenPieces, chickenRaw } from "./chicken";
 import { crispEgg, eggBoiled, eggFried, eggRaw } from "./egg";
 import { porkRaw, porkSlices } from "./pork";
-import { shrimpModel } from "./shrimp";
-import { bonesRaw, boneEnd, broth } from "./soup-bones";
+import { shrimpModel, shrimpRaw } from "./shrimp";
+import { bonesRaw, broth, sunkBone } from "./soup-bones";
 
 /** Registers every look of pork, beef, chicken, shrimp, egg and soup-bones (blockouts replaced). */
 export function registerProteins(registry: ModelRegistry): void {
@@ -35,14 +35,13 @@ export function registerProteins(registry: ModelRegistry): void {
   });
   registerIngredient(registry, "shrimp", {
     raw: (ctx) => {
-      const model = shrimpModel(false);
-      return shadedModel(ctx, "shrimp", "raw", model.build, model.shade);
+      return ingredientModel(ctx, "shrimp", "raw", shrimpRaw);
     },
     cooked: (ctx) => {
-      const model = shrimpModel(true);
+      const model = shrimpModel();
       return shadedModel(ctx, "shrimp", "cooked", model.build, model.shade);
     },
-    burnt: (ctx) => burntModel(ctx, "shrimp", shrimpModel(true).build),
+    burnt: (ctx) => burntModel(ctx, "shrimp", shrimpModel().build),
   });
   // "cooked" is the fallback look for a method without its own model: it is the boiled egg, sharing its geometry.
   const boiled = (ctx: Parameters<typeof ingredientModel>[0]): ReturnType<typeof ingredientModel> =>
@@ -60,7 +59,13 @@ export function registerProteins(registry: ModelRegistry): void {
       inVessel(
         ingredientModel(ctx, "soup-bones", "cooked", broth),
         ctx,
-        smallPot(ctx.kit, "broth", FOOD["soup-bones"].broth, boneEnd(0.9, [-0.02, 0.03, -0.04])),
+        smallPot(
+          ctx.kit,
+          "broth",
+          ENAMEL,
+          FOOD["soup-bones"].broth,
+          sunkBone(0.82, [0, 0.055, 0], 0.5),
+        ),
       ),
     burnt: (ctx) => burntModel(ctx, "soup-bones", bonesRaw),
   });

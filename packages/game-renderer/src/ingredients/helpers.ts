@@ -38,6 +38,14 @@ export function rotationFromAxes(x: Vec3, y: Vec3): Vec3 {
   return [e.x, e.y, e.z];
 }
 
+/** XYZ Euler angles for a part lying on a slope with this normal, its own +y away from the slope, turned about it (radians). */
+export function lyingOn(normal: Vec3, turn: number): Vec3 {
+  const up = new Vector3(...normal).normalize();
+  const along = new Vector3(Math.cos(turn), 0, Math.sin(turn));
+  along.sub(up.clone().multiplyScalar(along.dot(up)));
+  return rotationFromAxes([along.x, along.y, along.z], [up.x, up.y, up.z]);
+}
+
 /** Moves a group of parts as one rigid body: rotates it about the origin, then shifts it. */
 export function placeGroup(
   parts: readonly PartSpec[],

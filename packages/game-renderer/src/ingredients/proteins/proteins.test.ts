@@ -4,7 +4,7 @@ import { linearRgb } from "../../geometry";
 import { createRendererKit, type RendererKit } from "../../kit";
 import { INGREDIENT_LOOKS, type IngredientId } from "../../keys";
 import { getModelMeta } from "../../meta";
-import { FOOD } from "../../style/palette";
+import { FOOD, PALETTE } from "../../style/palette";
 import { expectIngredientFamily, measure } from "../../testing/model-assertions";
 import { registerProduce } from "../produce/register";
 import { registerProteins } from "./register";
@@ -183,7 +183,7 @@ describe("protein family", () => {
       ["beef", "raw", 0.12],
       ["beef", "chopped", 0.07],
       ["chicken", "raw", 0.26],
-      ["shrimp", "raw", 0.12],
+      ["shrimp", "raw", 0.16],
       ["shrimp", "cooked", 0.12],
       ["egg", "cooked:fry", 0.1],
       ["egg", "cooked:boil", 0.12],
@@ -254,10 +254,10 @@ describe("protein family", () => {
       mean("egg", "cooked:fry").lum * 0.8,
     );
     expect(mean("egg", "cooked:boil").lum, "boiled egg is pale").toBeGreaterThan(0.7);
-    // soup-bones: bone-white raw, amber broth
+    // soup-bones: bone-white raw, pale amber broth (with a bone in it and a cream rim round it)
     const bones = mean("soup-bones", "raw");
     const broth = mean("soup-bones", "cooked");
-    expect(broth.lum, "broth darker than bone").toBeLessThan(bones.lum * 0.7);
+    expect(broth.lum, "broth darker than bone").toBeLessThan(bones.lum * 0.75);
     expect(broth.r > broth.g && broth.g > broth.b && broth.b / broth.r < 0.5, "broth amber").toBe(
       true,
     );
@@ -306,11 +306,22 @@ describe("protein family", () => {
     kit.dispose();
   });
 
-  it("paints six body bands on the shrimp and none on the head", () => {
+  it("paints six body bands on the cooked shrimp and none on its head", () => {
     const kit = proteinKit();
-    // 6 bands x 6 sides x 2 triangles; the raw tail fins are also `band` (2 prisms x 8 triangles).
+    // 6 bands x 6 sides x 2 triangles.
     expect(trianglesOfColor(kit, "shrimp", "cooked", FOOD.shrimp.cookedStripe)).toBe(72);
-    expect(trianglesOfColor(kit, "shrimp", "raw", FOOD.shrimp.band)).toBe(72 + 16);
+    kit.dispose();
+  });
+
+  it("gives the raw shrimp a body in two greys, black eyes and a pink tail, and none of the cooked reds", () => {
+    const kit = proteinKit();
+    const { raw, band, rawTail, cooked, cookedTail } = FOOD.shrimp;
+    for (const hex of [raw, band, rawTail, PALETTE.ink]) {
+      expect(trianglesOfColor(kit, "shrimp", "raw", hex)).toBeGreaterThan(50);
+    }
+    for (const hex of [cooked, cookedTail]) {
+      expect(trianglesOfColor(kit, "shrimp", "raw", hex)).toBe(0);
+    }
     kit.dispose();
   });
 

@@ -1,5 +1,6 @@
 import type { BufferGeometry } from "three";
 import type { RendererKit } from "../kit";
+import { FOOD } from "../style/palette";
 import type { Has } from "./build";
 import { composer, ingredientGeometry, rad } from "./compose";
 import { servedChicken } from "./parts";
@@ -8,7 +9,8 @@ import { brothSurface } from "./soup";
 
 /** The clear amber broth. */
 export function phoBroth(kit: RendererKit): BufferGeometry {
-  return brothSurface(kit);
+  const { amber: surface, amberEye: eye } = FOOD["soup-bones"];
+  return brothSurface(kit, { surface, eye });
 }
 
 /**
@@ -30,15 +32,15 @@ export function phoFood(kit: RendererKit, has: Has): BufferGeometry {
   if (has("beef")) {
     const beef = ingredientGeometry(kit, "beef", "chopped");
     dish.use(beef, {
-      position: herbs ? [0.076, BROTH_Y + 0.095, 0.08] : [0.057, BROTH_Y + 0.075, 0.1],
+      position: herbs ? [0.076, BROTH_Y + 0.095, 0.08] : [0.055, BROTH_Y + 0.08, 0.088],
       rotation: [0.15, rad(herbs ? 35 : -25), 0],
-      scale: herbs ? [0.86, 0.86, 1.1] : 0.78,
+      scale: herbs ? [0.82, 0.86, 0.84] : [0.76, 0.78, 0.64],
     });
     if (!herbs) {
       dish.use(beef, {
-        position: [-0.066, BROTH_Y + 0.07, 0.092],
+        position: [-0.06, BROTH_Y + 0.074, 0.082],
         rotation: [0.15, rad(30), 0],
-        scale: 0.72,
+        scale: [0.7, 0.72, 0.6],
       });
     }
   }

@@ -72,27 +72,42 @@ export function beefRaw(): LookBuild {
   return { parts: centred(parts), material: "matte", layer: "topping", pieces: 1 };
 }
 
-/** Five pho-thin slices fanned like shingles (+0.05 in x, +0.01 in y each), each with a pale rim ring. */
+/** Five thin slices fanned like shingles, deep red with a thin rim of fat, white veins on the top one: darker than any pork. */
 export function beefSlices(): LookBuild {
   const parts: PartSpec[] = [];
   for (let i = 0; i < 5; i += 1) {
-    const x = (i - 2) * 0.05;
+    const x = (i - 2) * 0.056;
     const y = i * 0.01;
     const z = i % 2 === 0 ? -0.012 : 0.012;
     const yaw = (i % 2 === 0 ? 1 : -1) * 0.12;
     const tilt = 0.06;
     const own: PartSpec[] = [
       {
-        shape: { kind: "extrude", outline: ellipse(0.1, 0.062), depth: 0.013 },
+        shape: { kind: "extrude", outline: ellipse(0.105, 0.084), depth: 0.013 },
         color: C.sliceEdge,
         rotation: FLAT,
       },
       {
-        shape: { kind: "extrude", outline: ellipse(0.086, 0.049), depth: 0.004 },
+        shape: { kind: "extrude", outline: ellipse(0.094, 0.073), depth: 0.004 },
         color: C.slice,
         position: [0, 0.0125, 0],
         rotation: FLAT,
       },
+      ...(i === 4 ? [-0.03, 0.025] : []).map((vein, k): PartSpec => ({
+        shape: {
+          kind: "tube",
+          points: [
+            [vein, 0.0165, -0.042],
+            [vein + 0.014, 0.0165, -0.012],
+            [vein - 0.004, 0.0165, 0.016],
+            [vein + 0.01, 0.0165, 0.042 - k * 0.02],
+          ],
+          radius: 0.0048,
+          tubularSegments: 5,
+          radialSegments: 4,
+        },
+        color: C.marbling,
+      })),
     ];
     parts.push(...placeGroup(own, [0, yaw, tilt], [x, y + 0.004, z]));
   }

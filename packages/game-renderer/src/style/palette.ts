@@ -107,9 +107,13 @@ export const FOOD = {
     /** Between the grains, in the sack and in the bowl. */
     grainShade: 0xded4bd,
     cooked: 0xfffdf6,
-    cookedShade: 0xe6dfcf,
-    fried: 0xffdf85,
-    friedShade: 0xe3ab45,
+    cookedShade: 0xe8e0d0,
+    /** The foot of a dome on a plate, and the shadow it throws there: they make it stand up seen from above. */
+    cookedFoot: 0x9f9680,
+    shadow: 0x7f8590,
+    fried: 0xfff2bd,
+    friedShade: 0xf2c65a,
+    friedFoot: 0xb98a35,
   },
   egg: {
     raw: 0xf5d5b0,
@@ -124,10 +128,13 @@ export const FOOD = {
   "soup-bones": {
     raw: 0xefe3c6,
     marrow: 0xd8a483,
-    broth: 0xe0a83e,
-    fat: 0xffe08a,
+    broth: 0xe9c160,
+    fat: 0xfff0b4,
     /** Inside a drop of fat: between the broth and its pale ring. */
-    eye: 0xe9b04c,
+    eye: 0xf1d07c,
+    /** The soup of pho, a stronger amber, so that pale noodles stand off it. */
+    amber: 0xe0a83e,
+    amberEye: 0xe9b04c,
     /** The cloudy soup of ramen, tan where pho is clear amber. */
     rich: 0xbd7f45,
     richEye: 0xcd965c,
@@ -135,25 +142,29 @@ export const FOOD = {
   "rice-noodles": {
     raw: 0xf6f1e2,
     /** The sides of a ribbon, here and below: they draw a line between one noodle and the next. */
-    rawEdge: 0xb9ad92,
-    band: 0xe74c3c,
+    rawEdge: 0xa9aca8,
+    band: 0x3e6fd8,
     cooked: 0xfbf8ef,
     cookedEdge: 0xb8b3a4,
   },
-  beef: { raw: 0xc8323c, marbling: 0xffd9d9, rim: 0xf2c2b0, slice: 0xd4505a, sliceEdge: 0xf0b0b0 },
+  beef: { raw: 0xc8323c, marbling: 0xffd9d9, rim: 0xf2c2b0, slice: 0xc02833, sliceEdge: 0xf3cdbd },
   herbs: {
     raw: 0x2fa84f,
     stem: 0x5fbf4a,
-    fleck: 0x3cbf5a,
     mound: 0x2a9a48,
+    /** Chopped: deep greens, so that they are not lettuce. */
+    choppedMound: 0x1b713a,
+    chopped: 0x2a974b,
+    choppedLight: 0x4dbb66,
     twine: 0xe74c3c,
     burntLeaf: 0x38441b,
   },
-  "rice-paper": { raw: 0xe6ece4, ridge: 0xc3cfc8, rim: 0xfafcf6 },
+  "rice-paper": { raw: 0xe6ece4, ridge: 0x9db0a9, rim: 0xfafcf6 },
   shrimp: {
-    raw: 0xd4b6be,
-    band: 0xbf9fa8,
-    antenna: 0x8f7a80,
+    raw: 0xb5bccb,
+    band: 0x74869c,
+    /** Tail fan, legs and whiskers of a raw one: the pink that tells what it will be. */
+    rawTail: 0xe58f86,
     cooked: 0xff6e48,
     cookedStripe: 0xffd1c1,
     cookedTail: 0xff5230,
@@ -187,7 +198,7 @@ export const FOOD = {
     base: 0xa66a10,
     foil: 0xdfe4ea,
     foilShade: 0xaab2bd,
-    sauce: 0xdb7f1c,
+    sauce: 0xb95f16,
     /** Coconut cream stirred into the sauce. */
     swirl: 0xffe2a8,
   },

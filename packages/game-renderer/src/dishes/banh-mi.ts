@@ -37,10 +37,10 @@ function pork(places: readonly number[], z: number): PartSpec[] {
 }
 
 /** Slices of cucumber leaning against what is behind them. */
-function cucumber(places: Row): PartSpec[] {
+function cucumber(places: Row, lift = 0): PartSpec[] {
   return places.flatMap(([x, z], i) =>
     cucumberSlice(0.052, {
-      position: [x, CUT + 0.034 + (i % 2) * 0.006, z],
+      position: [x, CUT + 0.034 + lift + (i % 2) * 0.006, z],
       rotation: [rad(42), 0, rad(i % 2 === 0 ? 8 : -6)],
     }),
   );
@@ -100,8 +100,9 @@ export function openBanhMi(kit: RendererKit, has: Has): BufferGeometry {
     rotation: [-HINGE.tip, 0, 0],
   });
   if (has("lettuce")) {
-    dish.bake([lettuceFrill(0.47, 0.174, 6)], {
-      position: [0, CUT + 0.012, 0.035],
+    dish.bake([lettuceFrill(0.455, 0.148, 7)], {
+      position: [0, CUT + 0.046, 0.06],
+      rotation: [rad(12), 0, 0],
     });
   }
   // With carrot and cucumber as well, each filling has its own third of the loaf, the cucumber
@@ -110,16 +111,27 @@ export function openBanhMi(kit: RendererKit, has: Has): BufferGeometry {
     dish.bake(withCarrot(has));
   } else {
     if (has("pork")) {
-      const front = has("cucumber") ? 0.05 : has("lettuce") ? 0.06 : 0.08;
+      const front = has("cucumber") ? 0.05 : has("lettuce") ? 0.035 : 0.08;
       dish.bake(pork([-0.15, -0.05, 0.05, 0.15], front));
     }
-    if (has("cucumber")) dish.bake(cucumber(has("fried-egg") ? BESIDE_EGG : FRONT_ROW));
+    if (has("cucumber")) {
+      // Lettuce lies under the slices and stays seen in front of them.
+      const places = has("fried-egg") ? BESIDE_EGG : FRONT_ROW;
+      dish.bake(
+        has("lettuce")
+          ? cucumber(
+              places.map(([x, z]) => [x, z - 0.03]),
+              0.032,
+            )
+          : cucumber(places),
+      );
+    }
   }
   if (has("fried-egg")) {
     const egg = ingredientGeometry(kit, "egg", "cooked:fry");
     if (has("pork") || has("cucumber")) {
       dish.use(egg, {
-        position: [0, CUT + (has("pork") ? 0.06 : 0.04), 0.085],
+        position: [0, CUT + (has("pork") ? 0.06 : 0.04), has("lettuce") ? 0.065 : 0.085],
         rotation: [rad(30), rad(30), 0],
         scale: [0.56, 0.9, 0.5],
       });

@@ -29,25 +29,35 @@ export function riceBowl(kit: RendererKit): BufferGeometry {
   );
 }
 
+/** What a small pot is painted with: its wall and its rim. */
+export interface PotPaint {
+  readonly wall: ColorValue;
+  readonly rim: ColorValue;
+}
+/** The kitchen's red enamel, for clear soup, and a dark iron pot for what is thick. */
+export const ENAMEL: PotPaint = { wall: PALETTE.red, rim: PALETTE.cream };
+export const IRON: PotPaint = { wall: PALETTE.ink, rim: PALETTE.panSteel };
+
 /**
- * A low red enamel pot with a cream rim and two handles, the kitchen's pot at the size of what it holds: a surface 0.2
- * wide at a height of 0.05. `floor` is the colour seen round the edge of what is in it.
+ * A low pot with two handles at the size of what it holds: a surface 0.2 wide at a height of 0.05. `floor` is the colour
+ * seen round the edge of what is in it.
  */
 export function smallPot(
   kit: RendererKit,
   name: string,
+  paint: PotPaint,
   floor: ColorValue,
   more: readonly PartSpec[] = [],
 ): BufferGeometry {
   return kit.geometries.get(`ingredient:vessel:pot:${name}`, () => {
     const wall = paintedLathe(
       [
-        { r: 0.17, y: 0, color: PALETTE.red },
-        { r: 0.205, y: 0.012, color: PALETTE.red },
-        { r: 0.212, y: 0.085, color: PALETTE.red },
-        { r: 0.224, y: 0.095, color: PALETTE.cream },
-        { r: 0.2, y: 0.095, color: PALETTE.cream },
-        { r: 0.198, y: 0.04, color: PALETTE.cream },
+        { r: 0.17, y: 0, color: paint.wall },
+        { r: 0.205, y: 0.012, color: paint.wall },
+        { r: 0.212, y: 0.085, color: paint.wall },
+        { r: 0.224, y: 0.095, color: paint.rim },
+        { r: 0.2, y: 0.095, color: paint.rim },
+        { r: 0.198, y: 0.04, color: paint.rim },
       ],
       24,
     );

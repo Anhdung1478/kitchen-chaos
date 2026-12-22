@@ -1,7 +1,7 @@
 import type { ModelRegistry } from "../../registry";
 import { FOOD } from "../../style/palette";
 import { burntModel, ingredientModel, inVessel, registerIngredient } from "../common";
-import { riceBowl, smallPot } from "../vessels";
+import { IRON, riceBowl, smallPot } from "../vessels";
 import { baguette } from "./bread";
 import { curryBlock, currySauce, meltingSquares } from "./curry-block";
 import { riceMound, riceSack } from "./rice";
@@ -46,7 +46,7 @@ export function registerPantry(registry: ModelRegistry): void {
       inVessel(
         ingredientModel(ctx, "curry-block", "cooked", currySauce),
         ctx,
-        smallPot(ctx.kit, "curry", FOOD["curry-block"].sauce, meltingSquares(0.05)),
+        smallPot(ctx.kit, "curry", IRON, FOOD["curry-block"].sauce, meltingSquares(0.05)),
       ),
     burnt: (ctx) => burntModel(ctx, "curry-block", curryBlock),
   });

@@ -81,7 +81,7 @@ export function lettuceChopped(): LookBuild {
       half: 0.07,
       rise: 0.02,
       frill: 0.022,
-      color: light ? C.raw : C.outer,
+      color: light ? C.inner : C.raw,
     });
     const middle = placeGroup(torn, [0, 0, 0], [-0.08, 0, 0]);
     return placeGroup(middle, [rad(12), rad(turn), 0], [x, 0.02 + y, z]);
