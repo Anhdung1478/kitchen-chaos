@@ -100,7 +100,6 @@ export function createTrash(ctx: ModelContext): Object3D {
     layerMesh(ctx.kit, id, {
       name: "lid-mesh",
       material: "matte",
-      outline: false,
       parts: () => [
         {
           shape: {
