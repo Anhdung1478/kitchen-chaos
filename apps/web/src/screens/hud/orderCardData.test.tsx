@@ -81,5 +81,7 @@ describe("buildOrderCardData", () => {
     const rolls = buildOrderCardData(createT("en"), { ...ORDER, recipeId: "spring-rolls" });
     expect(rolls.components[0]?.steps).toBe("Use raw");
     expect(rolls.components[1]?.steps).toBe("Steam (Steamer)");
+    const cuon = buildOrderCardData(createT("vi"), { ...ORDER, recipeId: "spring-rolls" });
+    expect(cuon.components[0]?.steps).toBe("Để nguyên");
   });
 });

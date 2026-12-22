@@ -497,7 +497,7 @@ export const vi: Messages = {
     steam: "Hấp",
   },
   recipeStep: {
-    raw: "Dùng sống",
+    raw: "Để nguyên",
     chop: "Thái ({board})",
     chopAndCook: "Thái → {cook}",
   },
