@@ -126,6 +126,10 @@
   font-variant-numeric: tabular-nums lining-nums;
 }
 
+.zero {
+  color: var(--kc-egg-600);
+}
+
 .tileTotal {
   color: var(--kc-egg-400);
   font-size: 1.125rem;

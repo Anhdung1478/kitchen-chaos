@@ -126,8 +126,11 @@
   display: flex;
   flex-direction: column;
   align-items: center;
+  justify-content: center;
   gap: var(--kc-space-4);
-  padding: var(--kc-space-7) var(--kc-space-6);
+  /* With the plate's own padding, a plate of 12rem at least. */
+  min-height: 12rem;
+  padding: var(--kc-space-5) var(--kc-space-6);
   color: var(--kc-egg-200);
   text-align: center;
 }

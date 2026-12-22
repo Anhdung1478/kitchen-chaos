@@ -13,7 +13,8 @@ import styles from "./HistoryScreen.module.css";
 
 /** A number of a column; a zero is faint. */
 function Count({ value }: { value: number }) {
-  return <span className={value === 0 ? styles.zero : undefined}>{value}</span>;
+  const lang = useLanguage((s) => s.lang);
+  return <span className={value === 0 ? styles.zero : undefined}>{formatNumber(value, lang)}</span>;
 }
 
 /** The Match history screen: every finished match, newest first, paged. */
@@ -118,7 +119,9 @@ export function HistoryScreen() {
                           ))}
                       </span>
                     </td>
-                    <td className={styles.num}>{formatNumber(m.finalScore, lang)}</td>
+                    <td className={styles.num}>
+                      <Count value={m.finalScore} />
+                    </td>
                     <td>
                       <StarRating stars={m.stars} size="sm" />
                     </td>

@@ -81,7 +81,7 @@ function Tile({
     <div className={styles.tile} data-testid={statId} data-value={value}>
       <dt className={styles.tileLabel}>{label}</dt>
       <dd className={styles.tileValue} data-testid={id}>
-        {formatNumber(value, lang)}
+        <span className={value === 0 ? styles.zero : undefined}>{formatNumber(value, lang)}</span>
         {total === undefined ? null : (
           <span className={styles.tileTotal}> / {formatNumber(total, lang)}</span>
         )}
