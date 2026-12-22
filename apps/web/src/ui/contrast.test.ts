@@ -40,12 +40,13 @@ describe("the ground of text that stands on no plate", () => {
     expect(relativeLuminance(over(token("then-950"), Number(wash), "#ffffff"))).toBeLessThan(
       relativeLuminance(token("then-600")),
     );
-    const menu = read("../screens/menu/MainMenuScreen.module.css");
-    const auth = read("../screens/auth/AuthLayout.module.css");
+    const grounds = read("./Backdrop.module.css");
     // As far as the middle of the menu, and past the top of the plate of the sign-in screens.
-    expect(menu).toMatch(/linear-gradient\(90deg, var\(--kc-wash\) calc\(50% - 1rem\)/);
-    expect(auth).toMatch(/var\(--kc-wash\) max\(12rem, calc\(18vh \+ 7rem\)\)/);
-    expect(read("../app/UnreachableScreen.module.css")).toMatch(/composes: grounded from/);
+    expect(grounds).toMatch(/linear-gradient\(90deg, var\(--kc-wash\) calc\(50% - 1rem\)/);
+    expect(grounds).toMatch(/var\(--kc-wash\) max\(12rem, calc\(18vh \+ 7rem\)\)/);
+    expect(read("../screens/menu/MainMenuScreen.tsx")).toContain('<Backdrop ground="left" />');
+    expect(read("../screens/auth/AuthLayout.tsx")).toContain('<Backdrop ground="top" />');
+    expect(read("../app/UnreachableScreen.tsx")).toContain('<Backdrop ground="top" />');
   });
 });
 

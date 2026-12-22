@@ -18,20 +18,6 @@
   padding: 0.875rem 1.5rem 1rem;
 }
 
-/* The ground of the left column, which stands on no plate: it ends in the gap beside the play plate
-   (the columns meet 2rem left of the middle). The band across the top
-   is for what would seem to run on from the logo. Over the backdrop, whatever it shows. */
-.page::after {
-  position: fixed;
-  inset: 0;
-  z-index: -1;
-  background:
-    linear-gradient(90deg, var(--kc-wash) calc(50% - 1rem), var(--kc-wash-side)),
-    linear-gradient(180deg, var(--kc-wash) 30%, transparent 60%);
-  pointer-events: none;
-  content: "";
-}
-
 .language {
   grid-area: language;
   justify-self: end;

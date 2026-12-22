@@ -16,7 +16,7 @@ export function UnreachableScreen() {
 
   return (
     <main className={styles.center} data-testid="app-unreachable" data-reason={reason}>
-      <Backdrop />
+      <Backdrop ground="top" />
       <div className={styles.language}>
         <LanguageSwitch />
       </div>
@@ -41,7 +41,7 @@ export function LoadingScreen() {
   const t = useT();
   return (
     <div className={styles.center} role="status" data-testid="app-loading">
-      <Backdrop />
+      <Backdrop ground="top" />
       <div className={styles.language}>
         <LanguageSwitch />
       </div>

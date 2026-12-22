@@ -27,7 +27,7 @@ export function MainMenuScreen() {
 
   return (
     <main className={styles.page}>
-      <Backdrop />
+      <Backdrop ground="left" />
       <div className={styles.language}>
         <LanguageSwitch />
       </div>

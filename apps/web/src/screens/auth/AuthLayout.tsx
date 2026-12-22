@@ -20,7 +20,7 @@ export function AuthLayout({
   const t = useT();
   return (
     <main className={styles.page}>
-      <Backdrop />
+      <Backdrop ground="top" />
       <div className={styles.language}>
         <LanguageSwitch />
       </div>
