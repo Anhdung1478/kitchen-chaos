@@ -71,7 +71,7 @@ export function pointsAlong(line: readonly Vec3[], spacing: number): Vec3[] {
   return out;
 }
 
-/** Pole feet (x, z): the four corners and the middles of the two long sides. */
+/** Pole feet (x, z): the four corners and the middle of the back, each where a strand ends. */
 export function polePositions(layout: LevelLayout): readonly (readonly [number, number])[] {
   const { width, height } = layout;
   const o = LIGHTS.outset;
@@ -81,7 +81,6 @@ export function polePositions(layout: LevelLayout): readonly (readonly [number, 
     [-o, height + o],
     [width + o, height + o],
     [width / 2, -o],
-    [width / 2, height + o],
   ];
 }
 

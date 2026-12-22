@@ -13,7 +13,7 @@ import { expectEnvRespectsGrid } from "../env-guard";
 import { LEVEL_FIXTURES } from "../fixtures";
 import { buildLevel } from "../level-builder";
 import { BACKDROP, POT, awningBoardParts, backdropParts, potX } from "./scenery-parts";
-import { LIGHTS, backPoleParts, strandLines } from "./string-lights";
+import { LIGHTS, backPoleParts, polePositions, strandLines } from "./string-lights";
 
 const kits: RendererKit[] = [];
 const kit = (options?: Parameters<typeof createRendererKit>[0]): RendererKit => {
@@ -137,6 +137,14 @@ describe("env:night-market", () => {
         }
       }
     });
+  });
+
+  it("has a pole only where a strand of lights ends", () => {
+    const ends = strandLines(layout).flatMap((line) => [line[0], line[line.length - 1]]);
+    for (const [x, z] of polePositions(layout)) {
+      const held = ends.some((p) => p?.[0] === x && Math.abs(p[2] - z) <= 0.1 + 1e-9);
+      expect(held, `pole at ${x}, ${z}`).toBe(true);
+    }
   });
 
   it("hangs striped awnings over the back row, never lower than 1.4 and 0.45 into row 1", () => {
