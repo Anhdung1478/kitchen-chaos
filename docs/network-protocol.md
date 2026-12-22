@@ -59,7 +59,6 @@ Validation rules (shared with the forms):
 - **email:** valid format, at most 254 characters, stored lowercased.
 - **password:** 8–128 characters, must differ from the username, not on the common-password list.
 - **displayName:** 2–24 characters after trimming, no control characters.
-
 - **code:** exactly six digits, spaces around them ignored.
 
 A login failure never says whether the username exists.
@@ -71,7 +70,8 @@ A login failure never says whether the username exists.
 
 - **Tries:** five wrong codes end a code; the sixth try fails even with the right one.
 - **Limits:** requests 3 per email in 15 minutes and 10 per email in 24 hours, and 10 per client address in an hour; confirmations 20 per client address in 15 minutes. The email limits count the address as typed (trimmed and lowercased), with or without an account.
-- **Nothing shows whether an account exists:** the answers are the same, and an unknown address costs the same work as a wrong code. The one exception needs the right code: a new password equal to the username is `400 validation` with `fields.newPassword` = `same_as_username`, and the code stays usable (the try still counts). The client cannot check that rule because it does not know the username.
+- **Under load:** at most 2 requests are worked on at once and 50 wait, and the server sends at most 200 reset mails in 24 hours. Beyond that a request is dropped with the same `202 {}`, and only the log says so.
+- **These two routes never show whether an account exists** (registration does: it answers `409 email_taken`): the answers are the same, and an unknown address costs the same work as a wrong code. The one exception needs the right code: a new password equal to the username is `400 validation` with `fields.newPassword` = `same_as_username`, and the code stays usable (the try still counts). The client cannot check that rule because it does not know the username.
 
 Levels, recipes and chefs are not served by the API. Both sides import the same `game-content` package, so the client already has them.
 

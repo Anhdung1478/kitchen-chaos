@@ -44,7 +44,7 @@ The server reads these through `apps/server/src/config/env.ts`. Real environment
 
 The server sends one kind of mail: the six-digit code for "Forgot password?". It is optional.
 
-- **No mail account set, development:** no mail is sent. The code is printed in the window where `pnpm dev` runs, in a line that starts with `{"to":` and contains `"code":"123456"`.
+- **No mail account set, development:** no mail is sent. The server warns about it at start, and the code is printed in the window where `pnpm dev` runs, in a line that starts with `{"to":` and contains `"code":"123456"`.
 - **No mail account set, production:** the game works, and "Forgot password?" says that mail is unavailable.
 - **`NODE_ENV=test`:** never sends a mail, even if `.env` holds an account.
 
@@ -75,9 +75,14 @@ If the mail does not come, read the server's log and look for `"msg":"password r
 | `"outcome":"sent"` | Gmail took the mail. Look in the spam folder and check the address. |
 | `"outcome":"no_account"` | No account has the address that was typed. The page does not say so on purpose. |
 | `"error":"EAUTH"` | Gmail refused the login: use the app password, not the account's password, without spaces, and check `SMTP_USER`. |
+| `"error":"ETLS"` | The encrypted connection failed: with another mail service, use port 465 or a port that offers STARTTLS. The server never sends the password unencrypted. |
+| `"error":"EENVELOPE"` or `"EMESSAGE"` | The mail server refused this mail: the address does not exist, `MAIL_FROM` is not allowed for this account, or Gmail's daily quota is used up (try again the next day). |
+| `"outcome":"store_failed"` | The database refused the code, so no mail was sent: check that PostgreSQL runs and that the migrations are applied. |
 | `"error":"ETIMEDOUT"`, `"ESOCKET"`, `"ECONNECTION"` or `"EDNS"` | The server cannot reach the mail server: check the internet connection and whether a firewall blocks outgoing port 465. |
 
 To stop using the account, delete the app password on the page of step 3 and remove the two lines. Changing the Google account's password also cancels its app passwords. Gmail limits how many mails an account may send in a day (about 500 for a free account), far more than a group of friends needs.
+
+The server itself sends at most 200 reset mails in 24 hours, so that nobody can use up the Gmail quota. It also drops requests while more than 50 are waiting. The page looks the same in both cases; the log says `password reset mails are being dropped` with `"outcome":"daily_limit"` or `"queue_full"`, at most once a minute. A restart sets the count back to zero.
 
 Another mail service works too: set `SMTP_HOST`, `SMTP_PORT` and, when its user name is not a mail address, `MAIL_FROM`. In a Compose env file, put a password that contains `$`, `#` or spaces between single quotes.
 
