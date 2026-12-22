@@ -196,6 +196,10 @@ describe("ChefsLayer", () => {
     expect(loop).toHaveBeenCalledTimes(1);
     expect(setDirection).toHaveBeenCalledWith(expect.objectContaining({ z: 1 }));
     expect(setPosition).toHaveBeenCalledTimes(1);
+    // The same scratch objects every frame: nothing is allocated while spraying.
+    sprayLayer.update(frameOf([east]), 0.016, view);
+    expect(setPosition.mock.calls[1]?.[0]).toBe(setPosition.mock.calls[0]?.[0]);
+    expect(setDirection.mock.calls[1]?.[0]).toBe(setDirection.mock.calls[0]?.[0]);
     sprayLayer.update(frameOf([chefFrame(0)]), 0.016, view);
     expect(stop).toHaveBeenCalledTimes(1);
     sprayLayer.dispose();

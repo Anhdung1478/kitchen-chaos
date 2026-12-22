@@ -80,7 +80,7 @@ export function mountKitchen(
   root.add(itemsRoot);
   const menu = runtime.level.def.menu.map((id: RecipeId) => getRecipe(id));
   const items = new ItemLayer(itemsRoot, kit, levelView, menu);
-  const stations = new StationLayer(levelView, fx, setLoop);
+  const stations = new StationLayer(levelView, fx, setLoop, kit);
   const rigOf = (slot: number) => chefs.rig(slot);
 
   const stationIds = new Set(levelView.layout.stations.map((s) => s.id));

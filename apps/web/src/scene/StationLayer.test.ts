@@ -35,17 +35,22 @@ const TYPES = [
   "board",
 ];
 
-function fakeLevel(): { level: LevelView; handles: Map<number, Group> } {
+function fakeLevel() {
   const handles = new Map<number, Group>();
-  for (let id = 1; id <= TYPES.length; id++) handles.set(id, new Group());
+  const proxies = new Map<number, Group>();
+  for (let id = 1; id <= TYPES.length; id++) {
+    handles.set(id, new Group());
+    proxies.set(id, new Group());
+  }
   const level = {
     station: (id: number) => {
       const h = handles.get(id);
       if (h === undefined) throw new Error(`no station ${id}`);
       return h;
     },
+    stationProxy: (id: number) => proxies.get(id) ?? new Group(),
   } as Partial<LevelView> as LevelView;
-  return { level, handles };
+  return { level, handles, proxies };
 }
 
 function fakeFx() {
@@ -168,16 +173,53 @@ describe("StationLayer", () => {
     expect(sound.mock.calls.some(([key]) => key === "smoke:3")).toBe(false);
   });
 
-  it("animates the trash lid open on triggerTrash and closes it after 0.45 s", () => {
-    const { level, handles } = fakeLevel();
+  function lidOn(parent: Object3D | undefined): Group {
     const lid = new Group();
     lid.name = "lid";
-    handles.get(5)?.add(lid);
+    parent?.add(lid);
+    return lid;
+  }
+
+  it("animates the trash lid open on triggerTrash and closes it after 0.45 s", () => {
+    const { level, handles } = fakeLevel();
+    const lid = lidOn(handles.get(5));
     const layer = new StationLayer(level, fakeFx().fx, vi.fn());
     layer.triggerTrash(5);
     layer.update(0.1);
     expect(lid.rotation.x).toBeLessThan(-0.5);
     for (let i = 0; i < 6; i++) layer.update(0.08);
+    expect(lid.rotation.x).toBe(0);
+  });
+
+  it("turns the lid of the outline proxy with the lid in the scene", () => {
+    const { level, handles, proxies } = fakeLevel();
+    const lid = lidOn(handles.get(5));
+    const outlined = lidOn(proxies.get(5));
+    const layer = new StationLayer(level, fakeFx().fx, vi.fn());
+    layer.triggerTrash(5);
+    layer.update(0.1);
+    expect(outlined.rotation.x).toBeLessThan(-0.5);
+    expect(outlined.rotation.x).toBe(lid.rotation.x);
+    for (let i = 0; i < 6; i++) layer.update(0.08);
+    expect(outlined.rotation.x).toBe(0);
+  });
+
+  it("keeps the lid still under reduced motion, and shuts it at once when that is turned on", () => {
+    const { level, handles } = fakeLevel();
+    const lid = lidOn(handles.get(5));
+    const kit = { reducedMotion: true };
+    const layer = new StationLayer(level, fakeFx().fx, vi.fn(), kit);
+    layer.triggerTrash(5);
+    layer.update(0.1);
+    expect(lid.rotation.x).toBe(0);
+    kit.reducedMotion = false;
+    layer.update(0.1);
+    expect(lid.rotation.x).toBe(0);
+    layer.triggerTrash(5);
+    layer.update(0.1);
+    expect(lid.rotation.x).toBeLessThan(-0.5);
+    kit.reducedMotion = true;
+    layer.update(0.016);
     expect(lid.rotation.x).toBe(0);
   });
 });

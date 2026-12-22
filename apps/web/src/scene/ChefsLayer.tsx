@@ -69,6 +69,9 @@ export class ChefsLayer {
   private pending: { slot: number; itemId: number }[] = [];
   private readonly anchor = new Vector3();
   private readonly fleckOptions = { color: 0 };
+  /** Scratch for the extinguisher's spray (the effects copy what they are given). */
+  private readonly sprayAt = { x: 0, y: SPRAY_HEIGHT, z: 0 };
+  private readonly sprayOptions = { direction: { x: 0, y: SPRAY_PITCH, z: 0 } };
   private disposed = false;
 
   constructor(options: ChefsLayerOptions) {
@@ -187,15 +190,17 @@ export class ChefsLayer {
     chef.dashing = dashing;
     const spraying = (flags & PLAYER_FLAG.spraying) !== 0;
     if (spraying && this.options.loop !== undefined) {
-      const fx = Math.cos(c.facing);
-      const fz = Math.sin(c.facing);
-      const pos = { x: c.x + fx * SPRAY_FORWARD, y: SPRAY_HEIGHT, z: c.y + fz * SPRAY_FORWARD };
-      const dir = { x: fx, y: SPRAY_PITCH, z: fz };
+      const at = this.sprayAt;
+      const { direction } = this.sprayOptions;
+      direction.x = Math.cos(c.facing);
+      direction.z = Math.sin(c.facing);
+      at.x = c.x + direction.x * SPRAY_FORWARD;
+      at.z = c.y + direction.z * SPRAY_FORWARD;
       if (chef.sprayLoop === null) {
-        chef.sprayLoop = this.options.loop("extinguisherSpray", pos, { direction: dir });
+        chef.sprayLoop = this.options.loop("extinguisherSpray", at, this.sprayOptions);
       } else {
-        chef.sprayLoop.setPosition(pos);
-        chef.sprayLoop.setDirection(dir);
+        chef.sprayLoop.setPosition(at);
+        chef.sprayLoop.setDirection(direction);
       }
     } else if (!spraying) {
       this.stopSpray(chef);
