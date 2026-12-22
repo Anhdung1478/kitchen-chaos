@@ -2,7 +2,7 @@ import type { BufferGeometry } from "three";
 import { buildShape, createPrng, deform, type GeometryCache, type PartSpec } from "../../geometry";
 import { FOOD } from "../../style/palette";
 import type { LookBuild } from "../common";
-import { centred, placeGroup } from "../helpers";
+import { centred, placeGroup, rotationTo } from "../helpers";
 
 const C = FOOD.rice;
 const rad = (deg: number): number => (deg * Math.PI) / 180;
@@ -143,15 +143,13 @@ const CLUMPS = [
   [-0.025, 0.04, 0.03],
   [-0.03, -0.04, 0.028],
 ] as const;
-/** Two herb flecks on the shoulder: [x, z]. */
-const FLECKS = [
-  [0.085, 0.05],
-  [-0.09, -0.02],
-] as const;
+/** Loose grains lying on the mound: how many, and the size of one. */
+const GRAINS = { count: 18, radius: 0.0062, length: 0.017 } as const;
 
 /**
- * Cooked rice: a flat glossy mound (upper half of a 0.145 sphere squashed to 0.5) with three clumps of grain on the
- * crest and two green herb flecks, so that it is not just a white dome like the boiled egg.
+ * Cooked rice: a flat glossy mound (upper half of a 0.145 sphere squashed to 0.5) with three clumps on the crest and
+ * loose grains, a shade darker, all over it, so that it is not just a white dome like the boiled egg. Nothing green:
+ * green means herbs or vegetables.
  */
 export function riceMound(geometries: GeometryCache): LookBuild {
   const dome = geometries.get("pantry:rice-mound", () =>
@@ -179,12 +177,24 @@ export function riceMound(geometries: GeometryCache): LookBuild {
       scale: [1, 0.75, 1],
     });
   }
-  for (const [x, z] of FLECKS) {
+  const next = createPrng(33);
+  for (let i = 0; i < GRAINS.count; i += 1) {
+    // Golden-angle steps spread the grains evenly without a pattern.
+    const angle = i * 2.4 + next() * 0.4;
+    const r = MOUND_RADIUS * (0.38 + 0.52 * Math.sqrt(i / GRAINS.count));
+    const [x, z] = [r * Math.cos(angle), r * Math.sin(angle)];
     parts.push({
-      shape: { kind: "icosahedron", radius: 0.014, detail: 0 },
-      color: FOOD.herbs.fleck,
+      shape: {
+        kind: "capsule",
+        radius: GRAINS.radius,
+        length: GRAINS.length,
+        capSegments: 1,
+        radialSegments: 5,
+      },
+      color: C.cookedGrain,
       position: [x, surface(x, z) + 0.002, z],
-      scale: [1, 0.6, 1],
+      // Lying along the slope: across it, turned a little.
+      rotation: rotationTo([-z + (next() - 0.5) * r, 0, x + (next() - 0.5) * r]),
     });
   }
   return { parts: centred(parts), material: "glossy", layer: "base", pieces: 1 };

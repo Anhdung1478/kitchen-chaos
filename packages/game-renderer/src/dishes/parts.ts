@@ -5,26 +5,11 @@ import { shrimpModel } from "../ingredients/proteins/shrimp";
 import type { RendererKit } from "../kit";
 import { FOOD } from "../style/palette";
 import type { Vec3 } from "../types";
-import { ingredientGeometry, rad, tint, tintWhere, withoutColor } from "./compose";
+import { ingredientGeometry, rad, tint, tintWhere } from "./compose";
 
 /**
- * Pieces of food the dishes share. Bold and few: a dish is told from its neighbours at 50 pixels. The rice and rice
- * noodle ingredients carry two green herb flecks, which a dish must not show (only the ones with herbs have green).
+ * Pieces of food the dishes share. Bold and few: a dish is told from its neighbours at 50 pixels.
  */
-
-/** Cooked rice without its herb flecks. */
-export function plainRice(kit: RendererKit): BufferGeometry {
-  return kit.geometries.get("dish-part:rice", () =>
-    withoutColor(ingredientGeometry(kit, "rice", "cooked"), FOOD.herbs.fleck),
-  );
-}
-
-/** Cooked rice noodles without their herb flecks. */
-export function plainRiceNoodles(kit: RendererKit): BufferGeometry {
-  return kit.geometries.get("dish-part:rice-noodles", () =>
-    withoutColor(ingredientGeometry(kit, "rice-noodles", "cooked"), FOOD.herbs.fleck),
-  );
-}
 
 /** Boiled chicken for a bowl or a curry: pale on top, browner towards the bottom of each chunk. */
 export function servedChicken(kit: RendererKit): BufferGeometry {
@@ -52,10 +37,24 @@ export function servedShrimp(kit: RendererKit): BufferGeometry {
   });
 }
 
-/** Boiled potato for a curry, a clear yellow. */
-export function servedPotato(kit: RendererKit): BufferGeometry {
-  return kit.geometries.get("dish-part:potato", () =>
-    tint(ingredientGeometry(kit, "potato", "cooked"), FOOD.potato.cooked, FOOD.potato.served, 1),
+/** Cubes of boiled potato for a curry, a clear yellow with a strip of brown skin: larger and fewer than the ingredient's. */
+export function potatoCubes(size: number, places: readonly SlicePlace[]): PartSpec[] {
+  return places.flatMap(({ position, rotation }) =>
+    placeGroup(
+      [
+        {
+          shape: { kind: "roundedBox", size: [size, size, size], radius: size * 0.2 },
+          color: FOOD.potato.served,
+        },
+        {
+          shape: { kind: "roundedBox", size: [0.012, size * 0.62, size * 0.62], radius: 0.004 },
+          color: FOOD.potato.cookedSkin,
+          position: [size / 2, 0, 0],
+        },
+      ],
+      [...(rotation ?? [0, 0, 0])],
+      position,
+    ),
   );
 }
 

@@ -117,9 +117,7 @@ function wholeRoll(dish: Composer, kit: RendererKit, has: Has, row: number): voi
       ? FOOD.shrimp.cooked
       : FOOD["rice-paper"].raw;
   dish.use(
-    kit.geometries.get(`dish-part:roll-${has("lettuce") ? "green" : "pink"}`, () =>
-      wrapper(inside),
-    ),
+    kit.geometries.get(`dish-part:roll-${inside}`, () => wrapper(inside)),
     whole,
   );
   if (has("lettuce")) dish.bake(leaves(81 + row), whole);
@@ -151,7 +149,7 @@ function wholeRoll(dish: Composer, kit: RendererKit, has: Has, row: number): voi
   }
 }
 
-const CUT = { radius: 0.066, height: 0.105 } as const;
+const CUT = { radius: 0.084, height: 0.1 } as const;
 
 /** Half a roll standing on its end, the cut face up: paper round lettuce round white noodles, the shrimp or pork inside. */
 function cutHalf(has: Has): PartSpec[] {
@@ -169,7 +167,7 @@ function cutHalf(has: Has): PartSpec[] {
   const parts = [
     disc(CUT.radius, FOOD["rice-paper"].raw, 0),
     disc(CUT.radius * 0.88, FOOD.lettuce.raw, 0.004),
-    disc(CUT.radius * 0.66, FOOD["rice-noodles"].cooked, 0.008),
+    disc(CUT.radius * 0.72, FOOD["rice-noodles"].cooked, 0.008),
   ];
   // The ends of the noodle strands, standing up a little.
   for (let i = 0; i < 7; i += 1) {
@@ -177,7 +175,7 @@ function cutHalf(has: Has): PartSpec[] {
     parts.push({
       shape: { kind: "sphere", radius: 0.0135, widthSegments: 6, heightSegments: 4 },
       color: FOOD["rice-noodles"].cooked,
-      position: [0.032 * Math.cos(angle), CUT.height + 0.009, 0.032 * Math.sin(angle)],
+      position: [0.045 * Math.cos(angle), CUT.height + 0.009, 0.045 * Math.sin(angle)],
     });
   }
   if (has("shrimp")) {
@@ -216,7 +214,7 @@ export function rollsFood(kit: RendererKit, has: Has): BufferGeometry {
   if (cut) {
     for (const side of [-1, 1]) {
       dish.bake(cutHalf(has), {
-        position: [side * 0.085, PLATE_FLOOR + 0.016, 0.125],
+        position: [side * 0.09, PLATE_FLOOR + 0.018, 0.122],
         rotation: [rad(16), rad(side * 25), 0],
       });
     }

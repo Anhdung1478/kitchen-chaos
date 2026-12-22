@@ -2,42 +2,67 @@ import type { BufferGeometry } from "three";
 import type { RendererKit } from "../kit";
 import type { Has } from "./build";
 import { composer, ingredientGeometry, rad } from "./compose";
-import { plainRice, servedCarrot, servedChicken, servedPotato } from "./parts";
+import { servedCarrot, servedChicken, potatoCubes } from "./parts";
 import { PLATE_FLOOR } from "./shared";
 
-/** Curry: a white rice dome on the left half, a curry puddle on the right with the pieces sunk in it. */
+/** The middle of the sauce and of the rice, left and right of the plate's middle. */
+const SAUCE_X = 0.051;
+const RICE_X = -0.112;
+
+/**
+ * Curry: a white rice dome on the left, a wide curry puddle on the right with the pieces sunk in it. One kind of piece
+ * takes the whole puddle; with two, the potato keeps the back and the other lies in front, each a patch of its own.
+ */
 export function curryFood(kit: RendererKit, has: Has): BufferGeometry {
   const dish = composer();
-  const sunk = PLATE_FLOOR + 0.025;
   dish.use(ingredientGeometry(kit, "curry-block", "cooked"), {
-    position: [0.07, PLATE_FLOOR - 0.002, 0],
-    scale: [0.92, 1, 0.88],
+    position: [SAUCE_X, PLATE_FLOOR - 0.002, 0],
+    scale: [1.04, 1, 1.08],
   });
-  dish.use(plainRice(kit), {
-    position: [-0.1, PLATE_FLOOR - 0.002, 0.01],
-    scale: [1.1, 1.3, 1.1],
+  dish.use(ingredientGeometry(kit, "rice", "cooked"), {
+    position: [RICE_X, PLATE_FLOOR - 0.002, 0.01],
+    scale: [1.02, 1.3, 1.1],
   });
   const chicken = has("chicken");
-  const potato = has("potato");
+  const carrot = has("boiled-carrot");
   if (chicken) {
     dish.use(servedChicken(kit), {
-      position: potato ? [0.085, sunk, 0.085] : [0.08, sunk, 0.02],
-      rotation: [0, rad(40), 0],
-      scale: potato ? 0.68 : 0.95,
+      position: has("potato")
+        ? [SAUCE_X + 0.02, PLATE_FLOOR + 0.03, 0.09]
+        : [SAUCE_X + 0.04, PLATE_FLOOR + 0.025, 0.01],
+      rotation: [0, rad(has("potato") ? 12 : 40), 0],
+      scale: has("potato") ? [1, 0.95, 0.62] : 1,
     });
   }
-  if (potato) {
-    dish.use(servedPotato(kit), {
-      position: chicken || has("boiled-carrot") ? [0.12, sunk, -0.055] : [0.1, sunk, 0],
-      rotation: [0, rad(10), 0],
-      scale: chicken || has("boiled-carrot") ? 0.6 : 0.85,
-    });
+  if (has("potato")) {
+    const y = PLATE_FLOOR + 0.06;
+    const back = [
+      [-0.02, -0.12, 10],
+      [0.065, -0.1, 50],
+      [0.14, -0.05, 25],
+    ] as const;
+    const all = [
+      [0, -0.1, 10],
+      [0.095, -0.075, 50],
+      [0.04, 0.01, 30],
+      [0.135, 0.035, 15],
+      [0.05, 0.115, 55],
+    ] as const;
+    dish.bake(
+      potatoCubes(
+        0.078,
+        (chicken || carrot ? back : all).map(([x, z, turn]) => ({
+          position: [SAUCE_X + x, y, z],
+          rotation: [rad(6), rad(turn), rad(-5)],
+        })),
+      ),
+    );
   }
-  if (has("boiled-carrot")) {
+  if (carrot) {
     dish.use(servedCarrot(kit), {
-      position: [0.03, PLATE_FLOOR + 0.046, 0.1],
-      rotation: [0, rad(-6), 0],
-      scale: 0.78,
+      position: [SAUCE_X, PLATE_FLOOR + 0.048, 0.1],
+      rotation: [0, rad(4), 0],
+      scale: [0.92, 0.85, 0.92],
     });
   }
   return dish.build();

@@ -252,7 +252,7 @@ describe("pantry family", () => {
     ];
     for (const [id, hex] of exact) {
       expect(
-        distance(meanRgb(kit, id, "cooked", FOOD.herbs.fleck), linearRgb(hex)),
+        distance(meanRgb(kit, id, "cooked", FOOD.rice.cookedGrain), linearRgb(hex)),
         `${id} cooked`,
       ).toBeLessThan(0.03);
     }
@@ -428,12 +428,14 @@ describe("pantry features that must not vanish", () => {
     geometries.dispose();
   });
 
-  it("keeps the cooked rice's three grain clumps and herb flecks, and the nest's flecks", () => {
+  it("keeps the cooked rice's three clumps and loose grains, and shows no green on it or on the noodles", () => {
     const geometries = createGeometryCache();
     const mound = riceMound(geometries).parts;
     expect(mound.filter((part) => part.shape.kind === "sphere")).toHaveLength(3);
-    expect(withColor(mound, FOOD.herbs.fleck)).toHaveLength(2);
-    expect(withColor(riceNoodleNest().parts, FOOD.herbs.fleck)).toHaveLength(2);
+    expect(withColor(mound, FOOD.rice.cookedGrain)).toHaveLength(18);
+    for (const hex of Object.values(FOOD.herbs)) {
+      expect(withColor([...mound, ...riceNoodleNest().parts], hex)).toHaveLength(0);
+    }
     expect(withColor(riceNoodleNest().parts, FOOD["rice-noodles"].cooked)).toHaveLength(4);
     geometries.dispose();
   });

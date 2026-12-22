@@ -54,9 +54,9 @@ function bottomOf(): BufferGeometry {
   return out;
 }
 
-/** Four slices of pork like shingles along the loaf, sticking out at the front unless something else lies there. */
-function pork(front: number): PartSpec[] {
-  return [-0.142, -0.048, 0.046, 0.14].flatMap((x, i) =>
+/** Slices of pork like shingles along the loaf, sticking out at the front unless something else lies there. */
+function pork(places: readonly number[], front: number): PartSpec[] {
+  return places.flatMap((x, i) =>
     porkSlice(
       { width: 0.112, depth: 0.13 },
       {
@@ -67,9 +67,9 @@ function pork(front: number): PartSpec[] {
   );
 }
 
-/** Slices of cucumber at the given places along the loaf, leaning against what is behind them. */
-function cucumber(places: readonly number[], z: number): PartSpec[] {
-  return places.flatMap((x, i) =>
+/** Slices of cucumber leaning against what is behind them. */
+function cucumber(places: readonly (readonly [x: number, z: number])[]): PartSpec[] {
+  return places.flatMap(([x, z], i) =>
     cucumberSlice(0.05, {
       position: [x, CUT + 0.034 + (i % 2) * 0.006, z],
       rotation: [rad(38), 0, rad(i % 2 === 0 ? 8 : -6)],
@@ -77,22 +77,27 @@ function cucumber(places: readonly number[], z: number): PartSpec[] {
   );
 }
 
-/** A bundle of orange carrot sticks over the right half of the filling, sticking out at the front like a fringe. */
+/** A bundle of orange carrot sticks at the right end of the loaf, on the pale crumb and out at the front. */
 function carrot(): PartSpec[] {
-  return [0.025, 0.05, 0.075, 0.1, 0.125, 0.15, 0.175].map((x, i) =>
+  return [0.082, 0.106, 0.13, 0.154, 0.178, 0.202, 0.094, 0.118, 0.142, 0.166, 0.19].map((x, i) =>
     carrotShred(
-      [x, CUT + 0.05 + (i % 2) * 0.012, 0.078 + ((i * 2) % 3) * 0.008],
-      82 + ((i * 5) % 3) * 8,
+      [x, CUT + 0.02 + (i > 5 ? 0.02 : 0), 0.052 + ((i * 2) % 3) * 0.008],
+      86 + ((i * 5) % 3) * 4,
+      0.14,
     ),
   );
 }
 
-/** Where the cucumber goes: the whole front edge, or what the carrot or the egg leaves of it. */
-function cucumberPlaces(has: Has): readonly number[] {
-  if (has("carrot")) return [-0.17, -0.1, -0.03];
-  if (has("fried-egg")) return [-0.18, -0.115, 0.115, 0.18];
-  return [-0.16, -0.08, 0, 0.08, 0.16];
-}
+type Row = readonly (readonly [x: number, z: number])[];
+const FRONT_ROW: Row = [-0.16, -0.08, 0, 0.08, 0.16].map((x) => [x, 0.088]);
+const BESIDE_EGG: Row = [-0.18, -0.115, 0.115, 0.18].map((x) => [x, 0.088]);
+/** Between the pork and the carrot: two overlapping rows. */
+const MIDDLE: Row = [
+  [-0.002, 0.012],
+  [0.044, 0.02],
+  [-0.01, 0.088],
+  [0.046, 0.084],
+];
 
 /**
  * Banh mi: a grilled baguette laid diagonally, split and opened towards the camera, the lid tipped back so that the
@@ -108,16 +113,22 @@ export function banhMiFood(kit: RendererKit, has: Has): BufferGeometry {
     rotation: [-HINGE.tip, 0, 0],
   });
   if (has("lettuce")) dish.bake([lettuceFrill(0.46, 0.165, 6)], { position: [0, CUT + 0.012, 0] });
-  if (has("pork")) dish.bake(pork(has("cucumber") ? 0.004 : has("lettuce") ? 0.008 : 0.03));
-  if (has("cucumber")) dish.bake(cucumber(cucumberPlaces(has), has("lettuce") ? 0.045 : 0.088));
-  if (has("carrot")) dish.bake(carrot());
+  // With carrot and cucumber as well, each filling has its own third of the loaf, the cucumber
+  // in the middle: orange is lost next to brown pork.
+  if (has("carrot")) {
+    dish.bake([...pork([-0.158, -0.084], 0.03), ...carrot(), ...cucumber(MIDDLE)]);
+  } else {
+    const front = has("cucumber") ? 0.004 : has("lettuce") ? 0.008 : 0.03;
+    if (has("pork")) dish.bake(pork([-0.142, -0.048, 0.046, 0.14], front));
+    if (has("cucumber")) dish.bake(cucumber(has("fried-egg") ? BESIDE_EGG : FRONT_ROW));
+  }
   if (has("fried-egg")) {
     const egg = ingredientGeometry(kit, "egg", "cooked:fry");
     if (has("pork") || has("cucumber")) {
       dish.use(egg, {
-        position: [0, CUT + (has("pork") ? 0.045 : 0.03), has("pork") ? 0.03 : 0.045],
+        position: [0, CUT + (has("pork") ? 0.045 : 0.03), has("pork") ? 0.04 : 0.045],
         rotation: [rad(14), rad(30), 0],
-        scale: [0.58, 0.9, 0.52],
+        scale: has("pork") ? [0.72, 0.9, 0.58] : [0.58, 0.9, 0.52],
       });
     } else {
       for (const side of [-1, 1]) {

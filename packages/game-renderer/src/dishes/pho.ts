@@ -4,7 +4,7 @@ import type { RendererKit } from "../kit";
 import { FOOD } from "../style/palette";
 import type { Has } from "./build";
 import { composer, ingredientGeometry, rad } from "./compose";
-import { plainRiceNoodles, servedChicken } from "./parts";
+import { servedChicken } from "./parts";
 import { BROTH_Y } from "./shared";
 import { brothSurface } from "./soup";
 
@@ -42,10 +42,11 @@ export function phoFood(kit: RendererKit, has: Has): BufferGeometry {
       scale: [0.56, 0.8, 0.56],
     });
   } else {
-    const noodles = plainRiceNoodles(kit);
-    // Chicken is nearly as pale as the noodles, so it needs open broth between the two.
-    const z = chicken ? -0.065 : -0.03;
-    const size = chicken ? 0.86 : 1;
+    const noodles = ingredientGeometry(kit, "rice-noodles", "cooked");
+    // Chicken is nearly as pale as the noodles, so it needs open broth between the two; two toppings need the room.
+    const back = chicken || herbs;
+    const z = back ? -0.07 : -0.03;
+    const size = back ? 0.86 : 1;
     dish.use(noodles, { position: [0, BROTH_Y - 0.015, z], scale: 1.26 * size });
     dish.use(noodles, {
       position: [0, BROTH_Y + 0.045 * size, z],
@@ -56,9 +57,9 @@ export function phoFood(kit: RendererKit, has: Has): BufferGeometry {
   if (has("beef")) {
     const beef = ingredientGeometry(kit, "beef", "chopped");
     dish.use(beef, {
-      position: [herbs ? 0.055 : 0.057, BROTH_Y + 0.075, 0.1],
-      rotation: [0.15, rad(-25), 0],
-      scale: 0.78,
+      position: herbs ? [0.08, BROTH_Y + 0.055, 0.075] : [0.057, BROTH_Y + 0.075, 0.1],
+      rotation: [0.15, rad(herbs ? 35 : -25), 0],
+      scale: herbs ? [0.86, 0.86, 1.1] : 0.78,
     });
     if (!herbs) {
       dish.use(beef, {
@@ -77,9 +78,9 @@ export function phoFood(kit: RendererKit, has: Has): BufferGeometry {
   }
   if (herbs) {
     dish.use(ingredientGeometry(kit, "herbs", "chopped"), {
-      position: [-0.085, BROTH_Y + 0.045, 0.075],
+      position: [-0.08, BROTH_Y + 0.05, 0.08],
       rotation: [0, rad(20), 0],
-      scale: 0.8,
+      scale: 0.92,
     });
   }
   return dish.build();

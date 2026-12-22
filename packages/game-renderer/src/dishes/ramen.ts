@@ -16,51 +16,41 @@ export function ramenBroth(kit: RendererKit): BufferGeometry {
 }
 
 /**
- * Ramen: a tall yellow wavy nest at the back, in front of it a boiled egg pair, and chicken or shrimp on each side of
- * the egg, or across the front when there is no egg. Without a topping the nest fills the bowl.
+ * Ramen: a tall yellow wavy nest at the back and the toppings in front of it, over the dark broth, because chicken and
+ * egg white are lost on the pale noodles. One topping takes the whole front; with two, the egg lies on the left and the
+ * chicken or shrimp on the right. Without a topping the nest fills the bowl.
  */
 export function ramenFood(kit: RendererKit, has: Has): BufferGeometry {
   const dish = composer();
   const egg = has("boiled-egg");
-  const topped = egg || has("chicken") || has("shrimp");
+  const chicken = has("chicken");
+  const shrimp = has("shrimp");
+  const two = egg && (chicken || shrimp);
   const nest = ingredientGeometry(kit, "wheat-noodles", "cooked");
-  dish.use(
-    nest,
-    topped
-      ? { position: [0, BROTH_Y, -0.04], scale: [0.85, 1.3, 0.85] }
-      : { position: [0, BROTH_Y, 0], scale: [1.02, 1.5, 1.02] },
-  );
+  if (!egg && !chicken && !shrimp) {
+    dish.use(nest, { position: [0, BROTH_Y, 0], scale: [1.02, 1.5, 1.02] });
+    return dish.build();
+  }
+  dish.use(nest, { position: [0, BROTH_Y, -0.08], scale: [0.78, 1.35, 0.66] });
   if (egg) {
     dish.use(ingredientGeometry(kit, "egg", "cooked:boil"), {
-      position: [0, BROTH_Y + 0.04, has("chicken") || has("shrimp") ? 0.125 : 0.108],
-      rotation: [0, rad(8), 0],
-      scale: has("chicken") || has("shrimp") ? 0.66 : 0.76,
+      position: two ? [-0.085, BROTH_Y + 0.04, 0.085] : [0, BROTH_Y + 0.04, 0.1],
+      rotation: [0, rad(two ? -60 : 8), 0],
+      scale: two ? 0.62 : 0.76,
     });
   }
-  if (has("chicken")) {
-    const chicken = servedChicken(kit);
-    if (egg) {
-      for (const side of [-1, 1]) {
-        dish.use(chicken, {
-          position: [side * 0.15, BROTH_Y + 0.045, 0],
-          rotation: [0, rad(side * 40), 0],
-          scale: 0.5,
-        });
-      }
-    } else {
-      dish.use(chicken, {
-        position: [0, BROTH_Y + 0.05, 0.1],
-        rotation: [0, rad(20), 0],
-        scale: [1, 0.9, 0.8],
-      });
-    }
+  if (chicken) {
+    dish.use(servedChicken(kit), {
+      position: two ? [0.105, BROTH_Y + 0.03, 0.06] : [0, BROTH_Y + 0.03, 0.088],
+      rotation: [0, rad(20), 0],
+      scale: two ? [0.72, 0.9, 0.86] : [1.12, 1, 0.84],
+    });
   }
-  if (has("shrimp")) {
-    const shrimp = servedShrimp(kit);
-    const places = egg
+  if (shrimp) {
+    const places = two
       ? ([
-          [-0.14, -0.01, 60],
-          [0.14, -0.01, -60],
+          [0.075, 0.12, -20],
+          [0.14, 0.015, -70],
         ] as const)
       : ([
           [-0.11, 0.075, 50],
@@ -68,7 +58,7 @@ export function ramenFood(kit: RendererKit, has: Has): BufferGeometry {
           [0.11, 0.075, -50],
         ] as const);
     for (const [x, z, turn] of places) {
-      dish.use(shrimp, {
+      dish.use(servedShrimp(kit), {
         position: [x, BROTH_Y + 0.055, z],
         rotation: [0.2, rad(turn), 0],
         scale: 0.68,

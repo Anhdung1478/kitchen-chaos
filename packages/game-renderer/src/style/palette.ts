@@ -81,11 +81,18 @@ export const FOOD = {
     cooked: 0xb8430f,
     cookedFlesh: 0xd9561a,
     /** The cut faces of boiled carrot in a finished curry: brighter than the sauce round them. */
-    served: 0xff7a2a,
+    served: 0xff6420,
     leaf: 0x4fae3b,
   },
   onion: { raw: 0x8e3b6e, streak: 0xa8558a, flesh: 0xf1d7ea, tip: 0xc8a27a, root: 0xd8c0a0 },
-  rice: { raw: 0xd9c39a, rim: 0xcfb88c, band: 0xc0392b, grain: 0xfbfaf4, cooked: 0xfffdf6 },
+  rice: {
+    raw: 0xd9c39a,
+    rim: 0xcfb88c,
+    band: 0xc0392b,
+    grain: 0xfbfaf4,
+    cooked: 0xfffdf6,
+    cookedGrain: 0xe3d6b8,
+  },
   egg: {
     raw: 0xf6ead7,
     speckle: 0xe2cfb2,
@@ -115,9 +122,9 @@ export const FOOD = {
     streak: 0xfbe3dc,
     bone: 0xf4ead2,
     cooked: 0xd9a066,
-    /** Boiled chicken in a finished dish: paler than on its own, so that it stands off broth and curry. */
-    served: 0xf3cfa0,
-    servedShade: 0xc98a4e,
+    /** Boiled chicken in a finished dish: paler and pinker than on its own, so that it stands off broth, curry and both kinds of noodles. */
+    served: 0xedba94,
+    servedShade: 0xb87a50,
   },
   potato: {
     raw: 0xb27b42,

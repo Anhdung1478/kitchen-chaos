@@ -3,7 +3,7 @@ import type { PartSpec } from "../../geometry";
 import { FOOD } from "../../style/palette";
 import type { LookBuild } from "../common";
 import { centred } from "../helpers";
-import { noodleNest, noodleNestPoints, type NoodleNestOptions } from "./noodle-nest";
+import { noodleNest, type NoodleNestOptions } from "./noodle-nest";
 
 const C = FOOD["rice-noodles"];
 
@@ -62,24 +62,7 @@ export const RICE_NEST: NoodleNestOptions = {
   rise: 2,
 };
 
-/** Cooked rice noodles: a pale ring nest with two green herb flecks on the top strand. */
+/** Cooked rice noodles: a pale ring nest. Nothing green on it: green means herbs. */
 export function riceNoodleNest(): LookBuild {
-  const parts: PartSpec[] = noodleNest(RICE_NEST);
-  const top = noodleNestPoints(RICE_NEST).at(-1) ?? [];
-  // The flecks sit on the highest points of the top strand.
-  const highest = [...top].sort((a, b) => b[1] - a[1]);
-  const first = highest[0];
-  const second = highest.find(
-    (p) => first !== undefined && Math.hypot(p[0] - first[0], p[2] - first[2]) > 0.1,
-  );
-  for (const point of [first, second]) {
-    if (point === undefined) continue;
-    parts.push({
-      shape: { kind: "icosahedron", radius: 0.013, detail: 0 },
-      color: FOOD.herbs.fleck,
-      position: [point[0], point[1] + 0.012, point[2]],
-      scale: [1, 0.6, 1],
-    });
-  }
-  return { parts: centred(parts), material: "glossy", layer: "base", pieces: 1 };
+  return { parts: centred(noodleNest(RICE_NEST)), material: "glossy", layer: "base", pieces: 1 };
 }
