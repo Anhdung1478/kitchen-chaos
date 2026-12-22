@@ -42,3 +42,11 @@ export const systemClock: Clock = {
   setInterval: (fn, ms) => track(setInterval(fn, ms)),
   clearInterval: untrack,
 };
+
+/**
+ * Runs `fn` when the event loop has gone round once: after the input that has already arrived. This
+ * is an order, not a time, so it is no part of `Clock` and runs for real under a `ManualClock` too.
+ */
+export function onNextTurn(fn: () => void): void {
+  setImmediate(fn);
+}

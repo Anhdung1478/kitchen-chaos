@@ -7,6 +7,7 @@ import { startLimiterPruning } from "./auth/rateLimiter";
 import { startSessionPurge } from "./auth/sessionService";
 import { LIMITS } from "./config/limits";
 import type { ServerDeps } from "./deps";
+import { limitUnansweredRequests } from "./http/unansweredRequests";
 import { packetParser } from "./realtime/packetParser";
 import { isAllowedHandshakeOrigin } from "./realtime/socketAuth";
 import { createRealtime, type Realtime } from "./realtime/socketServer";
@@ -69,6 +70,7 @@ export async function startServer(
       callback(null, isAllowedHandshakeOrigin(req.headers, deps.config));
     },
   });
+  limitUnansweredRequests(httpServer);
   const realtime = createRealtime(io, deps, services);
   holder.realtime = realtime;
   services.disposers.push(() => realtime.close());

@@ -2,6 +2,9 @@ import { MIN_PLAYERS } from "@kc/shared";
 
 export const LIMITS = {
   jsonBodyBytes: 16384,
+  // Requests of one connection that wait for their answer at once. Browsers and proxies send the
+  // next one after the answer; they open more connections instead.
+  httpUnansweredRequests: 16,
   socketMaxPayloadBytes: 16384,
   // WebSocket frames one message may be split into. A browser sends a game message in one.
   socketMaxFragments: 16,

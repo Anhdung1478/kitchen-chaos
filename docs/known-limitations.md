@@ -29,6 +29,7 @@ This is a game for friends, and everything below is known and accepted for the f
 - Sending through a real Gmail account has not been tested yet.
 - Login failures are limited per account (5 in 15 minutes), so a person can use up another person's attempts for up to 15 minutes. A session lasts 14 days.
 - Some limits are per address: 20 failed logins in 15 minutes, 5 new accounts an hour, 30 registration attempts an hour and 60 socket connections a minute. Friends behind one shared address share them: for example the sixth friend to register within an hour from the same house or LAN party is refused (`registrationsPerIp`). A refused registration (a taken name, say) does not count as one of the 5, only as an attempt (`registrationAttemptsPerIp`); a form with mistakes counts as neither. Workaround: register earlier, or from another connection. Everyone shares them when `TRUST_PROXY` is set too low (see `docs/deployment.md`).
+- The limits on messages and waiting requests are per connection. Many connections at once, from many addresses, can still slow the server and every match on it.
 - Logging in on a second device ends the first device's game connection within about a minute (the server re-checks sessions every 60 s; no end-to-end test covers this periodic re-check).
 - Display names may contain invisible or look-alike characters, and two players may have the same name. Only control characters are refused.
 
