@@ -1,4 +1,4 @@
-// Every recipe of the game, cooked and served end to end by inputs only on the real levels, with the
+// Every dish a real kitchen offers, cooked and served end to end by inputs only on the real levels, with the
 // real @kc/game-content data (no fixture content is installed in this file): Milestone 5 items 5.1 and
 // 5.2. A scripted chef (testing/bot.ts) fetches from crates, chops on boards, grills, boils, fries and
 // steams in the right cookware, assembles on the right container and serves at the window while the
@@ -23,6 +23,10 @@ import { removePlayer } from "./players";
 import type { MatchState, Slot } from "./types";
 
 const LEVELS = listLevels();
+/** The dishes some real kitchen has on its menu: the only ones a real kitchen is stocked for. */
+const ON_MENU = listRecipes()
+  .map((r) => r.id)
+  .filter((id) => LEVELS.some((l) => l.menu.includes(id)));
 const ALL_SLOTS: readonly Slot[] = [0, 1, 2, 3];
 
 /** What the score rules need from the end of a tick. */
@@ -206,13 +210,13 @@ function cookServeWash(run: Run, recipeId: string): void {
   expect(ofKind(d, "interactRejected").filter((e) => e.slot === 0)).toEqual([]);
 }
 
-describe("every recipe, by inputs on the first real level whose menu has it (2 players, seed 1)", () => {
+describe("every dish on a menu, by inputs on the first real level whose menu has it (2 players, seed 1)", () => {
   it("the recipes' first levels cover every real level", () => {
-    const levels = new Set(listRecipes().map((r) => firstLevelWith(r.id).id));
+    const levels = new Set(ON_MENU.map((id) => firstLevelWith(id).id));
     expect([...levels]).toEqual(LEVELS.map((l) => l.id));
   });
 
-  it.each(listRecipes().map((r) => r.id))("%s", (recipeId) => {
+  it.each(ON_MENU)("%s", (recipeId) => {
     const level = firstLevelWith(recipeId);
     const run = setup(withMenu(level, [recipeId]), 2, 1);
     cookServeWash(run, recipeId);

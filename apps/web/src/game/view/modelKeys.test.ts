@@ -48,7 +48,7 @@ describe("modelKeyForItem", () => {
     const view = viewWith(COUNTER, [makeItemSnap(1, at, { def: "plate" }), ...parts]);
     const plate = view.items.get(1) as ItemView;
     expect(modelKeyForItem(plate, view, menu)).toBe("dish:fried-rice");
-    const two = viewWith(COUNTER, [makeItemSnap(1, at, { def: "plate" }), ...parts.slice(0, 2)]);
+    const two = viewWith(COUNTER, [makeItemSnap(1, at, { def: "plate" }), ...parts.slice(2)]);
     expect(modelKeyForItem(two.items.get(1) as ItemView, two, menu)).toBe("container:plate");
   });
   it("gives every ingredient state and method the content can produce a registered key", () => {

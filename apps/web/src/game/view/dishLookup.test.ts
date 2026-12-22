@@ -32,7 +32,7 @@ describe("exactDish", () => {
     expect(exactDish("plate", [onion, carrot, egg, rice], menu)).toBe("fried-rice");
   });
   it("is null with a component missing", () => {
-    expect(exactDish("plate", [rice, egg, carrot], menu)).toBeNull();
+    expect(exactDish("plate", [egg, carrot, onion], menu)).toBeNull();
   });
   it("is null for the right items on a bowl", () => {
     expect(exactDish("bowl", [rice, egg, carrot, onion], menu)).toBeNull();

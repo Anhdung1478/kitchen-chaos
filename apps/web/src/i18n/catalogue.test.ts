@@ -59,7 +59,7 @@ describe("game data coverage", () => {
 
   it("names every recipe", () => {
     const ids = listRecipes().map((r) => r.id);
-    expect(ids).toHaveLength(6);
+    expect(ids).toHaveLength(37);
     ids.forEach((id) => has(`recipe.${id}`));
   });
 
@@ -209,8 +209,6 @@ describe("Vietnamese is translated", () => {
     "hud.penalty",
     "hud.points",
     "hud.stackCount",
-    "recipe.pho-bo",
-    "recipe.banh-mi",
   ]);
 
   it("leaves no string identical to English outside the allow-list", () => {

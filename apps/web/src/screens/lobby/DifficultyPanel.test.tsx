@@ -29,8 +29,8 @@ describe("DifficultyPanel", () => {
       "listitem",
     );
     expect(rows).toHaveLength(2);
-    expect(within(rows[0] as HTMLElement).getByText("Bánh mì")).toBeInTheDocument();
-    expect(within(rows[1] as HTMLElement).getByText("Fried rice")).toBeInTheDocument();
+    expect(within(rows[0] as HTMLElement).getByText("Special bánh mì")).toBeInTheDocument();
+    expect(within(rows[1] as HTMLElement).getByText("Special fried rice")).toBeInTheDocument();
     expect(within(rows[0] as HTMLElement).getByText(/Easy|Medium|Hard/)).toBeInTheDocument();
     expect(within(panel).getByText(/Match length: \d+:\d\d/)).toBeInTheDocument();
   });
@@ -50,8 +50,8 @@ describe("DifficultyPanel", () => {
     render(<DifficultyPanel levelId="starter-kitchen" playerCount={3} />);
     const panel = screen.getByTestId("lobby-difficulty");
     expect(within(panel).getByText(/^Cứ \d+ giây có đơn mới$/)).toBeInTheDocument();
-    expect(within(panel).getByText("Bánh mì")).toBeInTheDocument();
-    expect(within(panel).getByText("Cơm chiên")).toBeInTheDocument();
+    expect(within(panel).getByText("Bánh mì đặc biệt")).toBeInTheDocument();
+    expect(within(panel).getByText("Cơm chiên thập cẩm")).toBeInTheDocument();
   });
 
   it("follows the player count and lists extra stations only for teams that get them", () => {

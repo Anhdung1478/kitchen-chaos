@@ -239,8 +239,8 @@ describe("visibleOrderCount", () => {
 describe("componentRow", () => {
   const MOST = Math.max(...listRecipes().map((r) => r.components.length));
 
-  it("covers the largest recipe in the content (5 today)", () => {
-    expect(MOST).toBeGreaterThanOrEqual(5);
+  it("covers the largest recipe in the content (4 today)", () => {
+    expect(MOST).toBe(4);
   });
 
   it("keeps the row, with the last cell's badges, inside the card for 1 to the most components", () => {

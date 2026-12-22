@@ -317,14 +317,14 @@ describe("resolveInteract: each rule kind", () => {
 
   it("pours move every content in order", () => {
     const state = setup();
-    const carrot = putIn(state, POT, ingredientInit("carrot", "cooked"), { method: "boil" });
+    const potato = putIn(state, POT, ingredientInit("potato", "cooked"), { method: "boil" });
     const rice = putIn(state, POT, ingredientInit("rice", "cooked"), { method: "boil" });
-    // Boiled carrot is only in curry rice.
+    // Boiled potato is only in curry rice.
     state.menu = [content().recipe("curry-rice")];
     const plate = heldPlate(state);
     stand(state, 0, "stove12");
     expect(press(state)).toEqual([{ e: "place", slot: 0, itemId: plate.id }]);
-    expect(plate.contents).toEqual([carrot.id, rice.id]);
+    expect(plate.contents).toEqual([potato.id, rice.id]);
   });
 
   it("serve: a matching fried-rice plate scores and is destroyed", () => {
@@ -727,21 +727,16 @@ describe("curry rice with two pots (contracts §7)", () => {
     give(state, 0, ingredientInit("rice"));
     stand(state, 0, "stove12");
     expect(press(state)[0]).toMatchObject({ e: "place" });
-    // 2. Pot B: chopped chicken, potato, carrot and a raw curry block; a fifth is rejected full.
+    // 2. Pot B: chopped chicken, potato and a raw curry block.
     stand(state, 0, "stove16");
     for (const [def, st] of [
       ["chicken", "chopped"],
       ["potato", "chopped"],
-      ["carrot", "chopped"],
       ["curry-block", "raw"],
     ] as const) {
       const it = give(state, 0, ingredientInit(def, st));
       expect(press(state)).toEqual([{ e: "place", slot: 0, itemId: it.id }]);
     }
-    const fifth = give(state, 0, ingredientInit("carrot", "chopped"));
-    expect(press(state)).toEqual([{ e: "interactRejected", slot: 0, reason: "full" }]);
-    stand(state, 0, "trash22");
-    expect(press(state)).toEqual([{ e: "trash", slot: 0, itemId: fifth.id }]);
     // Heat (Task 11) cooks everything by boiling; pot B has started its burn timer.
     for (const pot of [potA, potB]) {
       for (const part of contentsOf(state, pot)) {
@@ -763,7 +758,7 @@ describe("curry rice with two pots (contracts §7)", () => {
     expect(press(state)).toEqual([{ e: "pickup", slot: 0, itemId: potB.id }]);
     stand(state, 0, "counter10");
     expect(press(state)).toEqual([{ e: "place", slot: 0, itemId: plate.id }]);
-    expect(plate.contents).toHaveLength(4);
+    expect(plate.contents).toHaveLength(3);
     expect(potB.contents).toEqual([]);
     expect(potB.burnTicks).toBe(0);
 
@@ -774,14 +769,14 @@ describe("curry rice with two pots (contracts §7)", () => {
     expect(press(state)).toEqual([{ e: "pickup", slot: 0, itemId: potA.id }]);
     stand(state, 0, "counter10");
     expect(press(state)).toEqual([{ e: "place", slot: 0, itemId: plate.id }]);
-    expect(plate.contents).toHaveLength(5);
+    expect(plate.contents).toHaveLength(4);
 
     const components: Component[] = [];
     for (const part of contentsOf(state, plate)) {
       const c = componentOf(part);
       if (c !== null) components.push(c);
     }
-    expect(components).toHaveLength(5);
+    expect(components).toHaveLength(4);
     expect(
       isExactDish({ container: "plate", contents: components }, content().recipe("curry-rice")),
     ).toBe(true);

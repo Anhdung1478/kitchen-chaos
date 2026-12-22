@@ -31,12 +31,12 @@ beforeEach(() => {
 });
 
 describe("HowToPlayScreen", () => {
-  it("has the five sections and one card per recipe (6 today)", () => {
+  it("has the five sections and one card per recipe (37 today)", () => {
     renderScreen();
     for (const id of ["goal", "controls", "loop", "tips", "recipes"]) {
       expect(screen.getByTestId(`howto-section-${id}`)).toBeInTheDocument();
     }
-    expect(listRecipes()).toHaveLength(6);
+    expect(listRecipes()).toHaveLength(37);
     for (const r of listRecipes()) {
       expect(screen.getByTestId(`howto-recipe-${r.id}`)).toBeInTheDocument();
     }

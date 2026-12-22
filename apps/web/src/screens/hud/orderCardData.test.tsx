@@ -10,8 +10,8 @@ const ORDER = { id: 5, recipeId: "fried-rice", duration: 80, expiresAtTick: 1000
 
 describe("buildOrderCardData", () => {
   it("names the dish in both languages", () => {
-    expect(buildOrderCardData(createT("en"), ORDER).title).toBe("Fried rice");
-    expect(buildOrderCardData(createT("vi"), ORDER).title).toBe("Cơm chiên");
+    expect(buildOrderCardData(createT("en"), ORDER).title).toBe("Special fried rice");
+    expect(buildOrderCardData(createT("vi"), ORDER).title).toBe("Cơm chiên thập cẩm");
   });
 
   it("lists the recipe's four components with their states", () => {
@@ -78,7 +78,7 @@ describe("buildOrderCardData", () => {
     );
     expect(asked).toContain("dish:fried-rice");
     expect(asked).toContain("ingredient:rice:cooked:boil");
-    expect(screen.getByRole("img", { name: "Fried rice" }).tagName).toBe("IMG");
+    expect(screen.getByRole("img", { name: "Special fried rice" }).tagName).toBe("IMG");
     expect(screen.getByRole("img", { name: "Chopped Carrot: Chop (Chopping Board)" }).tagName).toBe(
       "IMG",
     );

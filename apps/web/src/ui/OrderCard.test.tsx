@@ -124,8 +124,8 @@ describe("OrderCard dish names", () => {
       return listRecipes().map((r) => t(`recipe.${r.id}` as MessageKey));
     };
     const longest = (list: string[]) => list.reduce((a, b) => (b.length > a.length ? b : a));
-    expect(longest(names("en"))).toBe("Fresh spring rolls"); // 18 characters
-    expect(longest(names("vi")).length).toBe(9); // Cơm chiên and Cơm cà ri
+    expect(longest(names("en"))).toBe("Pork & cucumber bánh mì"); // 23 characters
+    expect(longest(names("vi"))).toBe("Cơm thịt nướng dưa chuột"); // 24 characters
     const css = readFileSync(join(import.meta.dirname, "OrderCard.module.css"), "utf8");
     expect(css).toMatch(/-webkit-line-clamp:\s*2/);
     expect(css).toMatch(/text-wrap:\s*balance/);

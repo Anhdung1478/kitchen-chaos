@@ -218,6 +218,7 @@ export const FIXTURE_COOKWARE: readonly CookwareDef[] = deepFreeze([
 export const FIXTURE_RECIPES: readonly RecipeDef[] = deepFreeze([
   {
     id: "banh-mi",
+    family: "banh-mi",
     nameKey: "recipe.banh-mi",
     icon: "dish:banh-mi",
     container: "plate",
@@ -235,6 +236,7 @@ export const FIXTURE_RECIPES: readonly RecipeDef[] = deepFreeze([
   },
   {
     id: "fried-rice",
+    family: "rice",
     nameKey: "recipe.fried-rice",
     icon: "dish:fried-rice",
     container: "plate",
@@ -252,6 +254,7 @@ export const FIXTURE_RECIPES: readonly RecipeDef[] = deepFreeze([
   },
   {
     id: "pho-bo",
+    family: "pho",
     nameKey: "recipe.pho-bo",
     icon: "dish:pho-bo",
     container: "bowl",
@@ -269,6 +272,7 @@ export const FIXTURE_RECIPES: readonly RecipeDef[] = deepFreeze([
   },
   {
     id: "spring-rolls",
+    family: "rolls",
     nameKey: "recipe.spring-rolls",
     icon: "dish:spring-rolls",
     container: "plate",
@@ -286,6 +290,7 @@ export const FIXTURE_RECIPES: readonly RecipeDef[] = deepFreeze([
   },
   {
     id: "ramen",
+    family: "ramen",
     nameKey: "recipe.ramen",
     icon: "dish:ramen",
     container: "bowl",
@@ -303,6 +308,7 @@ export const FIXTURE_RECIPES: readonly RecipeDef[] = deepFreeze([
   },
   {
     id: "curry-rice",
+    family: "curry",
     nameKey: "recipe.curry-rice",
     icon: "dish:curry-rice",
     container: "plate",
@@ -310,11 +316,10 @@ export const FIXTURE_RECIPES: readonly RecipeDef[] = deepFreeze([
       { ingredient: "rice", state: "cooked", method: "boil" },
       { ingredient: "chicken", state: "cooked", method: "boil" },
       { ingredient: "potato", state: "cooked", method: "boil" },
-      { ingredient: "carrot", state: "cooked", method: "boil" },
       { ingredient: "curry-block", state: "cooked", method: "boil" },
     ],
-    baseScore: 35,
-    deadlineSeconds: 110,
+    baseScore: 25,
+    deadlineSeconds: 100,
     difficulty: 3,
     stations: ["crate", "board", "stove", "plate-stack", "serving-window"],
     cookware: ["pot"],
