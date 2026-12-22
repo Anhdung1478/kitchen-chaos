@@ -78,6 +78,12 @@ describe("MainMenuScreen", () => {
     const progress = await screen.findByTestId("menu-progress");
     const total = listStages().length * 3;
     expect(progress).toHaveTextContent(`Stage 1-2·2 of ${total} stars`);
+    // The figures stand apart from the words, to be set larger.
+    expect([...progress.querySelectorAll(".figure")].map((el) => el.textContent)).toEqual([
+      "1-2",
+      "2",
+      String(total),
+    ]);
   });
 
   it("leaves the progress out when it cannot be read", async () => {

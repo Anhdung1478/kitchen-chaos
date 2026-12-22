@@ -1,6 +1,7 @@
 .progress {
   display: flex;
   flex-wrap: wrap;
+  align-items: baseline;
   gap: 0 var(--kc-space-2);
   margin: 0;
   color: var(--kc-egg-400);
@@ -9,8 +10,30 @@
   font-weight: 700;
 }
 
+.stage,
 .stars {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--kc-space-1);
+  white-space: nowrap;
+}
+
+.figure {
+  color: var(--kc-gold-200);
+  font-family: var(--kc-font-display);
+  font-size: 1.25rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+.stars .figure {
+  color: var(--kc-gold-400);
+}
+
+/* A lit star, like every star that counts. */
+.stars svg {
+  margin-right: var(--kc-space-1);
+  color: var(--kc-gold-400);
+  vertical-align: -0.125rem;
+}
+
+.stars svg path {
+  fill: currentcolor;
 }

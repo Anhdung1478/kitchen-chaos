@@ -1,5 +1,6 @@
 /* A stacking context of its own, so that the backdrop lies behind the content and nothing else. */
 .center {
+  composes: grounded from "../screens/auth/AuthLayout.module.css";
   isolation: isolate;
   display: flex;
   flex-direction: column;

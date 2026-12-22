@@ -34,21 +34,23 @@ export function MainMenuScreen() {
       <div className={styles.head}>
         <h1 className={styles.logo}>{t("common.appName")}</h1>
         <p className={styles.tagline}>{t("menu.tagline")}</p>
-        <div className={styles.user}>
-          {user ? <ChefPortrait chefId={user.chefId} size={52} /> : null}
-          <div className={styles.who}>
-            <p className={styles.greeting} data-testid="menu-greeting">
-              {t("menu.greeting", { name: user?.displayName ?? "" })}
-            </p>
-            {stars === null ? null : (
-              <StageProgress summary={campaignSummary(stars)} data-testid="menu-progress" />
-            )}
-          </div>
+      </div>
+      <div className={styles.user}>
+        {user ? <ChefPortrait chefId={user.chefId} size={52} /> : null}
+        <div className={styles.who}>
+          <p className={styles.greeting} data-testid="menu-greeting">
+            {t("menu.greeting", { name: user?.displayName ?? "" })}
+          </p>
+          {stars === null ? null : (
+            <StageProgress summary={campaignSummary(stars)} data-testid="menu-progress" />
+          )}
         </div>
       </div>
       {/* Before the links in the document: playing is the first thing the keyboard reaches. */}
-      <div className={styles.play}>
+      <div className={styles.notice}>
         <RoomClosedNotice />
+      </div>
+      <div className={styles.play}>
         <PlayPanel />
       </div>
       <div className={styles.links}>
@@ -73,7 +75,7 @@ export function MainMenuScreen() {
         <Button
           className={styles.link}
           variant="ghost"
-          icon="knife"
+          icon="info"
           onClick={go(PATHS.howToPlay)}
           data-testid="menu-how-to-play"
         >

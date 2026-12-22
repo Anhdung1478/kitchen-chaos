@@ -1,5 +1,22 @@
+/* The ground of the logo and the greeting, which stand on no plate: from the top of the window to a
+   little under the top of the plate (18vh + 5rem), then lighter. Over the backdrop, whatever it
+   shows, and under the content. */
+.grounded::after {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(
+    180deg,
+    var(--kc-wash) max(12rem, calc(18vh + 7rem)),
+    var(--kc-wash-side) max(24rem, calc(18vh + 19rem))
+  );
+  pointer-events: none;
+  content: "";
+}
+
 /* A stacking context of its own, so that the backdrop lies behind the content and nothing else. */
 .page {
+  composes: grounded;
   isolation: isolate;
   display: flex;
   flex-direction: column;

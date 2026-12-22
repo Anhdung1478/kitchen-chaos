@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { contrastRatio } from "./contrast";
+import { contrastRatio, relativeLuminance } from "./contrast";
 
 const read = (rel: string) => readFileSync(new URL(rel, import.meta.url), "utf8");
 /** The value of a colour token, so the pairs below are the ones the UI shows. */
@@ -30,6 +30,22 @@ describe("contrastRatio", () => {
   it("is symmetric", () => {
     const [text, plate] = [token("egg-50"), token("then-900")];
     expect(contrastRatio(text, plate)).toBe(contrastRatio(plate, text));
+  });
+});
+
+describe("the ground of text that stands on no plate", () => {
+  it("is no lighter than then-600 over any picture, a white one too", () => {
+    const wash = /--kc-wash:\s*rgba\(18, 12, 10, ([\d.]+)\)/.exec(read("./tokens.css"))?.[1];
+    // The vignette under it is left out: it only makes the ground darker.
+    expect(relativeLuminance(over(token("then-950"), Number(wash), "#ffffff"))).toBeLessThan(
+      relativeLuminance(token("then-600")),
+    );
+    const menu = read("../screens/menu/MainMenuScreen.module.css");
+    const auth = read("../screens/auth/AuthLayout.module.css");
+    // As far as the middle of the menu, and past the top of the plate of the sign-in screens.
+    expect(menu).toMatch(/linear-gradient\(90deg, var\(--kc-wash\) calc\(50% - 1rem\)/);
+    expect(auth).toMatch(/var\(--kc-wash\) max\(12rem, calc\(18vh \+ 7rem\)\)/);
+    expect(read("../app/UnreachableScreen.module.css")).toMatch(/composes: grounded from/);
   });
 });
 

@@ -1,19 +1,35 @@
-/* Who you are and where you can go on the left, the one plate for playing on the right. The language
-   switch has a row of its own, in the flow: nothing floats over the content. */
+/* Who you are and where you can go on the left, the one plate for playing on the right, as tall as
+   what is beside it: from the portrait to the last link. The language switch has a row of its own, in
+   the flow: nothing floats over the content. */
 .page {
   isolation: isolate;
   display: grid;
   grid-template-columns: 1fr minmax(0, 24rem) minmax(0, 28rem) 1fr;
-  grid-template-rows: auto 1fr auto auto auto 1fr;
+  grid-template-rows: auto 1fr auto auto auto auto 1fr;
   grid-template-areas:
     "language language language language"
     ". . . ."
-    ". head play ."
+    ". head notice ."
+    ". user play ."
     ". links play ."
-    ". logout play ."
+    ". logout . ."
     ". . . .";
   min-height: 100%;
   padding: 0.875rem 1.5rem 1rem;
+}
+
+/* The ground of the left column, which stands on no plate: it ends in the gap beside the play plate
+   (the columns meet 2rem left of the middle). The band across the top
+   is for what would seem to run on from the logo. Over the backdrop, whatever it shows. */
+.page::after {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background:
+    linear-gradient(90deg, var(--kc-wash) calc(50% - 1rem), var(--kc-wash-side)),
+    linear-gradient(180deg, var(--kc-wash) 30%, transparent 60%);
+  pointer-events: none;
+  content: "";
 }
 
 .language {
@@ -49,14 +65,18 @@
 }
 
 .user {
+  grid-area: user;
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 0.875rem;
-  margin-top: var(--kc-space-4);
-  padding-left: 0.25rem;
+  min-width: 0;
+  margin-top: var(--kc-space-5);
+  /* Room for the portrait's ring: its edge is level with the plate's. */
+  padding: 0.125rem 0 0 0.125rem;
 }
 
 .who {
+  align-self: center;
   min-width: 0;
 }
 
@@ -69,18 +89,6 @@
   overflow-wrap: anywhere;
 }
 
-/* The campaign line: the stage reached and the stars, as figures to read at a glance. */
-.who [data-testid="menu-progress"] {
-  color: var(--kc-egg-200);
-  font-size: 0.9375rem;
-  font-weight: 800;
-  font-variant-numeric: tabular-nums lining-nums;
-}
-
-.who [data-testid="menu-progress"] svg {
-  color: var(--kc-gold-400);
-}
-
 .links {
   grid-area: links;
   display: flex;
@@ -91,14 +99,10 @@
   margin-top: var(--kc-space-5);
 }
 
-/* A list: the icon and the words start at the left. Quiet buttons on a picture need a ground. */
+/* A list: the icon and the words start at the left. */
 .links .link,
 .logout {
   justify-content: flex-start;
-}
-
-.links .link:not(:hover) {
-  background: var(--kc-plate-quiet-face);
 }
 
 .links .link svg {
@@ -111,15 +115,16 @@
   margin-top: var(--kc-space-5);
 }
 
-.logout:not(:hover) {
-  background: var(--kc-plate-quiet-face);
+/* In the row above the plate, so that the plate stays level with the column beside it. */
+.notice {
+  grid-area: notice;
+  align-self: end;
+  min-width: 0;
 }
 
 .play {
   grid-area: play;
-  align-self: center;
   display: flex;
-  flex-direction: column;
-  gap: var(--kc-gap-plate);
   min-width: 0;
+  margin-top: var(--kc-space-5);
 }

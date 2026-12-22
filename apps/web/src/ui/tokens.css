@@ -130,6 +130,11 @@
     rgba(18, 12, 10, 0.66)
   );
 
+  /* Over the vignette, behind text that stands on no plate: dark enough for any picture, a white one
+     too (contrast.test.ts). The side is for the rest of that page. */
+  --kc-wash: rgba(18, 12, 10, 0.9);
+  --kc-wash-side: rgba(18, 12, 10, 0.5);
+
   /* Shadows and the four glows (the primary button, what is selected, a lit star, a danger card) */
   --kc-shadow-plate: 0 1rem 2.25rem rgba(0, 0, 0, 0.55), inset 0 0 0 1px rgba(0, 0, 0, 0.55);
   --kc-shadow-hud: 0 0.375rem 1rem rgba(0, 0, 0, 0.5), inset 0 0 0 1px rgba(0, 0, 0, 0.55);

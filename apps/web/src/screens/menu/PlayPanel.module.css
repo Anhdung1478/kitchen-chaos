@@ -2,6 +2,11 @@
   width: 100%;
 }
 
+/* The heading stands off the large button under it. */
+.panel > h2 {
+  margin-bottom: 0.75rem;
+}
+
 .create,
 .join {
   display: flex;
@@ -11,7 +16,7 @@
 
 .join {
   gap: var(--kc-gap-group);
-  margin-top: var(--kc-space-5);
+  margin-top: 2.25rem;
 }
 
 .joinRow {
