@@ -203,10 +203,13 @@ export const LevelProgressDtoSchema: z.ZodType<LevelProgressDto> = z.object({
 export interface ProfileResponse {
   profile: ProfileDto;
   levelProgress: LevelProgressDto[];
+  /** The campaign stages this player may host, in campaign order. */
+  openStages: string[];
 }
 export const ProfileResponseSchema: z.ZodType<ProfileResponse> = z.object({
   profile: ProfileDtoSchema,
   levelProgress: z.array(LevelProgressDtoSchema),
+  openStages: z.array(levelIdSchema),
 });
 
 /** PATCH /api/profile. At least one field must be present. */

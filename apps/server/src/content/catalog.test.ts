@@ -1,14 +1,15 @@
+import { listStages } from "@kc/game-content";
 import { describe, expect, it } from "vitest";
 import { createContentCatalog, createStaticCatalog } from "./catalog";
 
 describe("createStaticCatalog", () => {
-  it("knows the six chefs and the default level", () => {
+  it("knows the six chefs and the stages", () => {
     const catalog = createStaticCatalog("production");
     for (const id of ["tomato", "basil", "blueberry", "mango", "taro", "peach"]) {
       expect(catalog.isChef(id)).toBe(true);
     }
     expect(catalog.isChef("nobody")).toBe(false);
-    expect(catalog.defaultLevelId).toBe("starter-kitchen");
+    for (const id of listStages()) expect(catalog.isLevel(id)).toBe(true);
     expect(catalog.isLevel("starter-kitchen")).toBe(true);
     expect(catalog.isLevel("night-market")).toBe(true);
     expect(catalog.isLevel("floating-restaurant")).toBe(true);
@@ -39,8 +40,7 @@ describe("createContentCatalog", () => {
       const fixed = createStaticCatalog(nodeEnv);
       for (const id of chefs) expect(real.isChef(id)).toBe(fixed.isChef(id));
       for (const id of levels) expect(real.isLevel(id)).toBe(fixed.isLevel(id));
-      expect(real.defaultLevelId).toBe("starter-kitchen");
-      expect(fixed.defaultLevelId).toBe("starter-kitchen");
+      for (const id of listStages()) expect(fixed.isLevel(id)).toBe(real.isLevel(id));
     },
   );
 

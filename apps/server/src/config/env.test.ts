@@ -53,6 +53,7 @@ describe("loadConfig", () => {
       cookieSecure: false,
       testMatchSeconds: null,
       webDistDir: null,
+      unlockAllStages: false,
       mail: { kind: "console" },
     });
   });
@@ -225,5 +226,24 @@ describe("loadConfig", () => {
         /MAIL_FROM/,
       );
     });
+  });
+});
+
+describe("UNLOCK_ALL_STAGES", () => {
+  const source = { DATABASE_URL: "postgresql://u:p@localhost:5432/db" };
+
+  it("is off unless it is true", () => {
+    for (const value of [undefined, "", "false"]) {
+      expect(loadConfig({ ...source, UNLOCK_ALL_STAGES: value }).unlockAllStages).toBe(false);
+    }
+    expect(loadConfig({ ...source, UNLOCK_ALL_STAGES: "true" }).unlockAllStages).toBe(true);
+  });
+
+  it("refuses any other value", () => {
+    for (const value of ["1", "yes", "TRUE"]) {
+      expect(() => loadConfig({ ...source, UNLOCK_ALL_STAGES: value })).toThrow(
+        /UNLOCK_ALL_STAGES/,
+      );
+    }
   });
 });

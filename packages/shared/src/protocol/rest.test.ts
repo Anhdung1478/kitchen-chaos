@@ -107,6 +107,7 @@ describe("REST DTO round trips", () => {
         levelProgress: [
           { levelId: "starter-kitchen", bestScore: 212, bestStars: 3, matchesCompleted: 8 },
         ],
+        openStages: ["starter-kitchen", "night-market"],
       },
     ],
     ["PasswordResetRequest", PasswordResetRequestSchema, { email: "a@b.co", language: "vi" }],

@@ -13,7 +13,7 @@ import { ResultSaver } from "./resultSaver";
 /** Lets the promise chains of the saver run (the manual clock flushes only after a timer). */
 const flush = () => new Promise<void>((resolve) => setImmediate(resolve));
 
-const OUTCOME: SaveOutcome = { status: "saved", personalBests: {} };
+const OUTCOME: SaveOutcome = { status: "saved", personalBests: {}, openedStages: {} };
 
 function info(matchId: string, roomCode = "ABCD"): MatchEndedInfo {
   const result = { matchId, players: [] } as unknown as MatchResult;

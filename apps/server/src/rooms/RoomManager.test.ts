@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { listStages } from "@kc/game-content";
 import { ROOM_CODE_ALPHABET } from "@kc/shared";
 import { LIMITS } from "../config/limits";
 import { createStaticCatalog } from "../content/catalog";
@@ -25,7 +26,10 @@ function uid(i: number): string {
 }
 
 function member(i: number): RoomMember {
-  return { userId: uid(i), displayName: `Chef ${i}`, chefId: CHEFS[i % CHEFS.length] ?? "tomato" };
+  const chefId = CHEFS[i % CHEFS.length] ?? "tomato";
+  // Every stage open: these tests are about rooms and timers (the stage rules: stages.test.ts).
+  const progress = { bestStars: {}, allOpen: true };
+  return { userId: uid(i), displayName: `Chef ${i}`, chefId, progress };
 }
 
 /** The `random.int` draws that make `generateRoomCode` produce `code`. */
@@ -144,12 +148,12 @@ function results(f: Driver, n: number): Room {
 // ---------------------------------------------------------------- create and join
 
 describe("create", () => {
-  it("makes the caller host of a new lobby on the default level, and refuses a second room", () => {
+  it("makes the caller host of a new lobby on their first stage not won, and refuses a second room", () => {
     const f = setup();
     const room = expectOk(f.m.create(member(0)));
     expect(room.code).toBe("ABC234");
     expect(room.phase).toBe("lobby");
-    expect(room.levelId).toBe(catalog.defaultLevelId);
+    expect(room.levelId).toBe(listStages()[0]);
     expect(room.hostUserId).toBe(uid(0));
     expect(room.player(uid(0))?.slot).toBe(0);
     expect(f.m.get("ABC234")).toBe(room);

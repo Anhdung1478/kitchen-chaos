@@ -1,3 +1,4 @@
+import { openStages } from "@kc/game-content";
 import {
   DEFAULT_SETTINGS,
   SettingsDtoSchema,
@@ -94,17 +95,20 @@ async function guarded<T>(operation: string, run: () => Promise<T>): Promise<T> 
 export class ProfileService {
   private readonly prisma: PrismaClient;
   private readonly catalog: ContentCatalog;
+  private readonly unlockAll: boolean;
 
-  constructor(deps: { prisma: PrismaClient; catalog: ContentCatalog }) {
+  constructor(deps: { prisma: PrismaClient; catalog: ContentCatalog; unlockAll?: boolean }) {
+    this.unlockAll = deps.unlockAll ?? false;
     this.prisma = deps.prisma;
     this.catalog = deps.catalog;
   }
 
   async getProfile(userId: string): Promise<ProfileResponse> {
-    const [row, progress] = await guarded("profile read", () =>
+    const [row, progress, account] = await guarded("profile read", () =>
       this.prisma.$transaction([
         this.prisma.playerProfile.findUnique({ where: { userId }, select: PROFILE_SELECT }),
         this.prisma.levelProgress.findMany({ where: { userId }, orderBy: { levelId: "asc" } }),
+        this.prisma.user.findUnique({ where: { id: userId }, select: { allStagesOpen: true } }),
       ]),
     );
     if (row === null) throw new ApiError(404, "not_found");
@@ -114,7 +118,13 @@ export class ProfileService {
       bestStars: StarsSchema.parse(p.bestStars),
       matchesCompleted: p.matchesCompleted,
     }));
-    return { profile: toProfileDto(row), levelProgress };
+    const bestStars = Object.fromEntries(progress.map((p) => [p.levelId, p.bestStars]));
+    const allOpen = this.unlockAll || account?.allStagesOpen === true;
+    return {
+      profile: toProfileDto(row),
+      levelProgress,
+      openStages: openStages(bestStars, allOpen),
+    };
   }
 
   async updateProfile(userId: string, patch: UpdateProfileRequest): Promise<ProfileDto> {

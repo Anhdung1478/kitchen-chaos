@@ -161,13 +161,15 @@ describe("onSocketConnected", () => {
     const code = startRoom();
     clock.advance(msToTick(781));
     const matchId = matches.lastResult(code)?.matchId ?? "";
-    outcomes.set(matchId, { status: "already_saved", personalBests: { [B.userId]: true } });
+    const openedStages = { [B.userId]: ["night-market"] };
+    const personalBests = { [B.userId]: true };
+    outcomes.set(matchId, { status: "already_saved", personalBests, openedStages });
     rooms.disconnect(B.userId);
     const b = fakeSocket(B.userId);
     onSocketConnected(b.socket, { rooms, matches, saver, replaced: false });
     expect(b.emitted).toEqual([
       ["match:end", matches.lastResult(code)],
-      ["match:saved", { matchId, personalBests: { [B.userId]: true } }],
+      ["match:saved", { matchId, personalBests, openedStages }],
     ]);
   });
 });

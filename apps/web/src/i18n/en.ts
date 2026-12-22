@@ -116,6 +116,7 @@ export const en = {
     not_enough_players: "Your teammate is reconnecting. Wait a moment.",
     players_not_ready: "Not everyone is ready yet.",
     invalid_level: "That kitchen isn't available.",
+    level_locked: "Win the stages before this one first.",
     invalid_chef: "That chef isn't available.",
     wrong_phase: "You can't do that right now.",
     too_many_rooms: "The server has too many rooms right now. Try again in a bit.",

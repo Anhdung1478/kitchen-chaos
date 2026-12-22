@@ -31,6 +31,7 @@ function room(players: RoomPlayer[]): RoomState {
     phase: "lobby",
     hostUserId: ME,
     levelId: "starter-kitchen",
+    openStages: [],
     players,
     matchId: null,
   };

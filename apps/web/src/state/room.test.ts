@@ -10,6 +10,7 @@ const ROOM: RoomState = {
   phase: "lobby",
   hostUserId: HOST,
   levelId: "starter-kitchen",
+  openStages: [],
   players: [
     { userId: HOST, slot: 0, displayName: "Host", chefId: "tomato", ready: false, connected: true },
     { userId: GUEST, slot: 1, displayName: "Guest", chefId: "onion", ready: true, connected: true },

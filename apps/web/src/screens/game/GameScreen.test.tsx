@@ -31,6 +31,7 @@ function roomIn(phase: RoomState["phase"], matchId: string | null = TEST_MATCH_I
     phase,
     hostUserId: "11111111-1111-4111-8111-111111111111",
     levelId: "starter-kitchen",
+    openStages: [],
     players: [],
     matchId,
   };

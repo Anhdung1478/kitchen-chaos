@@ -195,6 +195,7 @@ const CONFIG: AppConfig = {
   cookieSecure: false,
   testMatchSeconds: null,
   webDistDir: null,
+  unlockAllStages: false,
   mail: null,
 };
 

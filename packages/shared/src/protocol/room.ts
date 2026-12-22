@@ -26,6 +26,7 @@ export const SOCKET_ERROR_CODES = [
   "not_enough_players",
   "players_not_ready",
   "invalid_level",
+  "level_locked",
   "invalid_chef",
   "wrong_phase",
   "too_many_rooms",
@@ -86,6 +87,11 @@ export interface RoomState {
   phase: RoomPhase;
   hostUserId: string;
   levelId: string;
+  /**
+   * The campaign stages the host may choose, in campaign order. A level outside the campaign (the
+   * test kitchen) is never listed and never locked.
+   */
+  openStages: string[];
   /** 1–4, ordered by slot. */
   players: RoomPlayer[];
   matchId: string | null;
@@ -95,6 +101,7 @@ export const RoomStateSchema: z.ZodType<RoomState> = z.object({
   phase: z.enum(ROOM_PHASES),
   hostUserId: uuidSchema,
   levelId: levelIdSchema,
+  openStages: z.array(levelIdSchema),
   players: z.array(RoomPlayerSchema).min(1).max(4),
   matchId: uuidSchema.nullable(),
 });
@@ -164,6 +171,17 @@ export interface RoomClosed {
 }
 export const RoomClosedSchema: z.ZodType<RoomClosed> = z.object({ reason: z.string().min(1) });
 
+/**
+ * room:levelChanged: the host changed and had not opened the chosen stage, so the room now has
+ * their furthest open one. Follows the `room:state` with the change.
+ */
+export interface RoomLevelChanged {
+  levelId: string;
+}
+export const RoomLevelChangedSchema: z.ZodType<RoomLevelChanged> = z.object({
+  levelId: levelIdSchema,
+});
+
 // ---------------------------------------------------------------- event maps
 
 /** Lobby requests the client sends. Each ends with an ack callback. */
@@ -183,6 +201,7 @@ export interface RoomClientEvents {
 /** Room and session events the server sends. */
 export interface RoomServerEvents {
   "room:state": (payload: RoomState) => void;
+  "room:levelChanged": (payload: RoomLevelChanged) => void;
   "room:closed": (payload: RoomClosed) => void;
   "room:none": (payload: EmptyPayload) => void;
   "session:replaced": (payload: EmptyPayload) => void;
@@ -206,6 +225,7 @@ export const roomClientPayloadSchemas = {
 /** The zod schema for each server room event payload, by event name. */
 export const roomServerPayloadSchemas = {
   "room:state": RoomStateSchema,
+  "room:levelChanged": RoomLevelChangedSchema,
   "room:closed": RoomClosedSchema,
   "room:none": EmptyPayloadSchema,
   "session:replaced": EmptyPayloadSchema,

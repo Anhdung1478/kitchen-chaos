@@ -1,5 +1,6 @@
 import type { RoomState, Snapshot } from "@kc/shared";
 import type { z } from "zod";
+import type { ProgressService } from "../persistence/progressService";
 import type { ProfileService } from "../profile/profileService";
 import type { Room, RoomMember } from "../rooms/Room";
 import type { RoomManager, RoomManagerListener } from "../rooms/RoomManager";
@@ -34,6 +35,7 @@ export const noMatchLauncher: MatchLauncher = {
 export interface RoomHandlerDeps {
   rooms: RoomManager;
   profiles: ProfileService;
+  progress: Pick<ProgressService, "load" | "unknown">;
   guard: SocketGuard;
   logger: Logger;
   launcher: MatchLauncher;
@@ -46,7 +48,7 @@ function memberOf(socket: KcSocket): RoomMember {
 
 /** Wires the ten `room:*` requests of one authenticated socket to the room manager. */
 export function registerRoomHandlers(socket: KcSocket, deps: RoomHandlerDeps): void {
-  const { rooms, profiles, guard, logger, launcher } = deps;
+  const { rooms, profiles, progress, guard, logger, launcher } = deps;
   const { userId } = socket.data.user;
   function on<K extends LobbyEvent>(
     event: K,
@@ -57,6 +59,24 @@ export function registerRoomHandlers(socket: KcSocket, deps: RoomHandlerDeps): v
     onLobbyRequest(socket, guard, logger, event, handler);
   }
   const OK: HandlerResult = {};
+  /**
+   * The player with their progress, read as they enter a room. Null when the socket went away
+   * meanwhile: it must not take a slot nobody would free. A read that fails locks the stages
+   * instead of keeping the player out.
+   */
+  async function enteringMember(): Promise<RoomMember | null> {
+    let loaded = progress.unknown;
+    try {
+      loaded = await progress.load(userId);
+    } catch (error) {
+      logger.error("reading a player's progress failed", {
+        userId,
+        error: error instanceof Error ? error.message : typeof error,
+      });
+    }
+    return socket.connected ? { ...memberOf(socket), progress: loaded } : null;
+  }
+  const GONE: HandlerResult = { ok: false, code: "not_in_room" };
   /** The room is in countdown and everyone has the state: a failing launcher is logged, not fatal. */
   function launchMatch(room: Room): void {
     try {
@@ -69,15 +89,19 @@ export function registerRoomHandlers(socket: KcSocket, deps: RoomHandlerDeps): v
     }
   }
 
-  on("room:create", () => {
-    const created = rooms.create(memberOf(socket));
+  on("room:create", async () => {
+    const member = await enteringMember();
+    if (member === null) return GONE;
+    const created = rooms.create(member);
     if (!created.ok) return { ok: false, code: created.code };
     void socket.join(roomChannel(created.value.code));
     return { room: created.value.toState() };
   });
 
-  on("room:join", ({ code }) => {
-    const joined = rooms.join(memberOf(socket), code);
+  on("room:join", async ({ code }) => {
+    const member = await enteringMember();
+    if (member === null) return GONE;
+    const joined = rooms.join(member, code);
     if (!joined.ok) return { ok: false, code: joined.code };
     void socket.join(roomChannel(joined.value.code));
     return { room: joined.value.toState() };
@@ -164,6 +188,9 @@ export function createRoomBroadcaster(
   return {
     roomChanged(room) {
       io.to(roomChannel(room.code)).emit("room:state", room.toState());
+    },
+    levelChanged(room) {
+      io.to(roomChannel(room.code)).emit("room:levelChanged", { levelId: room.levelId });
     },
     roomClosed(room, reason) {
       const channel = roomChannel(room.code);

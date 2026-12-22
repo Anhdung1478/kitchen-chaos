@@ -1,5 +1,7 @@
+import { furthestOpenStage, isStageOpen, openStages } from "@kc/game-content";
 import type { RoomPhase, RoomState, SocketErrorCode } from "@kc/shared";
 import { LIMITS } from "../config/limits";
+import { NO_PROGRESS, type StageProgress } from "./stages";
 
 // The in-memory lobby of one room (network-protocol.md §3): phases, slots, readiness and host
 // rules. Pure logic: no sockets, timers or database. Timers live in RoomManager.
@@ -18,9 +20,12 @@ export interface RoomMember {
   userId: string;
   displayName: string;
   chefId: string;
+  /** What the player has won; nothing when left out. Counts while they are the host. */
+  progress?: StageProgress;
 }
 
 export interface RoomPlayerState extends RoomMember {
+  progress: StageProgress;
   slot: 0 | 1 | 2 | 3;
   ready: boolean;
   connected: boolean;
@@ -57,6 +62,9 @@ interface Rule {
  * - Host succession, wherever the host passes: the connected player with the LOWEST SLOT, or
  *   the lowest slot if nobody is connected (network-protocol.md §3). Slots are reused, so this
  *   is not "who joined first".
+ * - The host's progress decides the stages (milestone-11.md). In the lobby and on the results
+ *   screen the owner of the room calls `fitLevelToHost` after every change, so the chosen kitchen
+ *   is one the host may play; during a match it stays the match's.
  * - A `check*` call and the transition it guards (`checkStart`/`checkRestart` → `beginMatch`,
  *   `checkBackToLobby` → `backToLobby`) must run in the same synchronous block, so nothing can
  *   change the room in between. `beginMatch` re-checks its precondition and throws if a caller
@@ -181,7 +189,10 @@ export class Room {
     return ok(undefined);
   }
 
-  /** Clears every player's ready flag. */
+  /**
+   * Clears every player's ready flag. `invalid_level` for a level the server does not offer, then
+   * `level_locked` for a stage the host has not opened.
+   */
   setLevel(
     userId: string,
     levelId: string,
@@ -191,10 +202,40 @@ export class Room {
     const player = this.#guard(userId, { hostOnly: true, phase: "lobby" });
     if (typeof player === "string") return fail(player);
     if (!isLevel(levelId)) return fail("invalid_level");
+    if (!isOpenFor(player, levelId)) return fail("level_locked");
     this.#levelId = levelId;
     for (const p of this.#players) p.ready = false;
     this.#lastActivityAt = now;
     return ok(undefined);
+  }
+
+  /**
+   * In the lobby and on the results screen: a chosen stage that the host has not opened (the host
+   * changed) becomes their furthest open one, and everyone's ready flag is cleared, as for a
+   * chosen one. Returns whether it changed. Nothing in other phases or for an empty room.
+   */
+  fitLevelToHost(): boolean {
+    if (this.#phase !== "lobby" && this.#phase !== "results") return false;
+    const host = this.#find(this.#hostUserId);
+    if (!host || isOpenFor(host, this.#levelId)) return false;
+    this.#levelId = furthestOpenStage(host.progress.bestStars, host.progress.allOpen);
+    for (const p of this.#players) p.ready = false;
+    return true;
+  }
+
+  /**
+   * A saved match: the player's best stars on the level, never lowered. Returns whether the room's
+   * state changed, which is when the player is the host and a stage opened for them.
+   */
+  recordStars(userId: string, levelId: string, stars: number): boolean {
+    const player = this.#find(userId);
+    if (!player || stars <= (player.progress.bestStars[levelId] ?? 0)) return false;
+    const before = openCount(player);
+    player.progress = {
+      ...player.progress,
+      bestStars: { ...player.progress.bestStars, [levelId]: stars },
+    };
+    return userId === this.#hostUserId && openCount(player) !== before;
   }
 
   /**
@@ -326,12 +367,14 @@ export class Room {
 
   /** The room as the clients see it. Throws on an empty (dead) room. */
   toState(): RoomState {
-    if (this.#players.length === 0) throw new Error(`Room ${this.code}: room is empty.`);
+    const host = this.#find(this.#hostUserId);
+    if (!host) throw new Error(`Room ${this.code}: room is empty.`);
     return {
       code: this.code,
       phase: this.#phase,
       hostUserId: this.#hostUserId,
       levelId: this.#levelId,
+      openStages: openStages(host.progress.bestStars, host.progress.allOpen),
       players: this.#players.map((p) => ({
         userId: p.userId,
         slot: p.slot,
@@ -361,8 +404,9 @@ export class Room {
    * Why a match cannot start now, or null. `not_enough_players`: nobody is connected, or one
    * player is while others still hold their slots. `players_not_ready` (in the lobby only): a
    * connected player is not ready, unless that player is the only one in the room.
+   * `level_locked`: the host has not opened the chosen stage.
    */
-  #matchStartProblem(): "not_enough_players" | "players_not_ready" | null {
+  #matchStartProblem(): "not_enough_players" | "players_not_ready" | "level_locked" | null {
     const connected = this.#players.filter((p) => p.connected);
     if (connected.length < LIMITS.minPlayersToStart) return "not_enough_players";
     const alone = this.#players.length === 1;
@@ -370,6 +414,8 @@ export class Room {
     if (this.#phase === "lobby" && !alone && connected.some((p) => !p.ready)) {
       return "players_not_ready";
     }
+    const host = this.#find(this.#hostUserId);
+    if (host && !isOpenFor(host, this.#levelId)) return "level_locked";
     return null;
   }
 
@@ -403,11 +449,21 @@ export class Room {
   }
 }
 
+/** A level outside the campaign (the test kitchen) is never locked. */
+function isOpenFor(player: RoomPlayerState, levelId: string): boolean {
+  return isStageOpen(levelId, player.progress.bestStars, player.progress.allOpen);
+}
+
+function openCount(player: RoomPlayerState): number {
+  return openStages(player.progress.bestStars, player.progress.allOpen).length;
+}
+
 function newPlayer(member: RoomMember, slot: Slot): RoomPlayerState {
   return {
     userId: member.userId,
     displayName: member.displayName,
     chefId: member.chefId,
+    progress: member.progress ?? NO_PROGRESS,
     slot,
     ready: false,
     connected: true,

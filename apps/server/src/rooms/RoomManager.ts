@@ -1,3 +1,4 @@
+import { furthestOpenStage } from "@kc/game-content";
 import type { RoomPhase } from "@kc/shared";
 import { LIMITS } from "../config/limits";
 import type { ContentCatalog } from "../content/catalog";
@@ -12,6 +13,7 @@ import {
   type RoomOutcome,
   type RoomPlayerState,
 } from "./Room";
+import { NO_PROGRESS } from "./stages";
 
 // The registry of live rooms, the one-room-per-user index and every room timer
 // (network-protocol.md §3 "Lifecycle rules"). Pure: no sockets or database.
@@ -38,6 +40,11 @@ export type RoomRemovalReason = "left" | "slot_expired" | "dropped_after_match";
 export interface RoomManagerListener {
   /** The room changed; it is live (never called for a deleted room). */
   roomChanged(room: Room): void;
+  /**
+   * The chosen stage is not open for the new host, so it changed. Comes after that change's
+   * `roomChanged`.
+   */
+  levelChanged?(room: Room): void;
   /**
    * The room was deleted: it is dead, use only `room.code`. `formerUserIds` are the players it
    * still had (already unindexed).
@@ -80,6 +87,7 @@ interface Entry {
 
 type Notice =
   | { kind: "changed"; entry: Entry }
+  | { kind: "level"; entry: Entry }
   | { kind: "closed"; entry: Entry; reason: "idle" | "empty"; formerUserIds: readonly string[] }
   | { kind: "removed"; entry: Entry; userId: string; reason: RoomRemovalReason };
 
@@ -186,7 +194,8 @@ export class RoomManager {
   }
 
   /**
-   * A new lobby on the default level with `user` as host. `already_in_room` if the user is in a
+   * A new lobby with `user` as host, on their first stage not yet won (also when all stages are
+   * open to them). `already_in_room` if the user is in a
    * room; `too_many_rooms` when the server holds `maxRooms` rooms; `room_full` (logged) in the
    * practically impossible case that no free code is found.
    */
@@ -207,7 +216,7 @@ export class RoomManager {
     const room = new Room({
       code,
       host: user,
-      levelId: this.#catalog.defaultLevelId,
+      levelId: furthestOpenStage((user.progress ?? NO_PROGRESS).bestStars, false),
       now: this.#clock.now(),
     });
     const entry: Entry = {
@@ -273,6 +282,17 @@ export class RoomManager {
     return this.#act(userId, (room, now) =>
       room.setLevel(userId, levelId, (id) => this.#catalog.isLevel(id), now),
     );
+  }
+
+  /**
+   * A saved match, for a player who is still in a room (this one or another): their progress there
+   * takes the stars. A safe no-op without a room.
+   */
+  recordStars(userId: string, levelId: string, stars: number): void {
+    const entry = this.#byUser.get(userId);
+    if (!entry || !entry.room.recordStars(userId, levelId, stars)) return;
+    this.#changed(entry);
+    this.#flush();
   }
 
   /** lobby → countdown. Disconnected players are removed as `slot_expired`. */
@@ -435,11 +455,16 @@ export class RoomManager {
     this.#queue.push({ kind: "closed", entry, reason, formerUserIds: [...formerUserIds] });
   }
 
-  /** After a change to the room: forget timer failures, sync, queue `roomChanged`. */
+  /**
+   * After a change to the room: keep the stage one the host may play, forget timer failures, sync,
+   * queue `roomChanged` (and `levelChanged`).
+   */
   #changed(entry: Entry): void {
+    const refitted = entry.room.fitLevelToHost();
     entry.failed.clear();
     this.#sync(entry);
     this.#queue.push({ kind: "changed", entry });
+    if (refitted) this.#queue.push({ kind: "level", entry });
   }
 
   #done<T>(value: T): T {
@@ -577,9 +602,11 @@ export class RoomManager {
   #deliver(notice: Notice): void {
     for (const listener of [...this.#listeners]) {
       // An earlier listener may have deleted the room or shut the manager down.
-      if (this.#closed || (notice.kind === "changed" && !notice.entry.live)) return;
+      const stale = (notice.kind === "changed" || notice.kind === "level") && !notice.entry.live;
+      if (this.#closed || stale) return;
       try {
         if (notice.kind === "changed") listener.roomChanged(notice.entry.room);
+        else if (notice.kind === "level") listener.levelChanged?.(notice.entry.room);
         else if (notice.kind === "closed") {
           listener.roomClosed(notice.entry.room, notice.reason, notice.formerUserIds);
         } else listener.playerRemoved(notice.entry.room, notice.userId, notice.reason);

@@ -105,6 +105,7 @@ describe("focus order follows the visual order", () => {
           totalStars: 1,
         },
         levelProgress: [],
+        openStages: [],
       },
     });
     vi.spyOn(api, "listMatches").mockResolvedValue({

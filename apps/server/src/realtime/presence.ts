@@ -85,6 +85,7 @@ function resendResult(
   socket.emit("match:end", result);
   const outcome = saver.outcomeFor(result.matchId);
   if (outcome !== undefined) {
-    socket.emit("match:saved", { matchId: result.matchId, personalBests: outcome.personalBests });
+    const { personalBests, openedStages } = outcome;
+    socket.emit("match:saved", { matchId: result.matchId, personalBests, openedStages });
   }
 }

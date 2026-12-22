@@ -1,3 +1,4 @@
+import { listStages } from "@kc/game-content";
 import { describe, expect, it, vi } from "vitest";
 import {
   MatchResultSchema,
@@ -145,7 +146,7 @@ describe("MatchCoordinator.launch", () => {
     for (const [slot, sentStart] of starts.entries()) {
       const start = MatchStartSchema.parse(sentStart.payload);
       expect(start.matchId).toBe(room.matchId);
-      expect(start.levelId).toBe("starter-kitchen");
+      expect(start.levelId).toBe(listStages()[0]);
       expect(start.playerCount).toBe(2);
       expect(start.players.map((p) => [p.slot, p.userId, p.chefId])).toEqual([
         [0, A.userId, "tomato"],

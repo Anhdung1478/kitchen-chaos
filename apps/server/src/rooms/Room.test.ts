@@ -1,3 +1,4 @@
+import { listStages } from "@kc/game-content";
 import { describe, expect, it } from "vitest";
 import { RoomStateSchema, SOCKET_ERROR_CODES, type RoomPhase, type RoomState } from "@kc/shared";
 import { LIMITS } from "../config/limits";
@@ -31,7 +32,10 @@ function uid(i: number): string {
 }
 
 function member(i: number): RoomMember {
-  return { userId: uid(i), displayName: `Chef ${i}`, chefId: CHEFS[i % CHEFS.length] ?? "tomato" };
+  const chefId = CHEFS[i % CHEFS.length] ?? "tomato";
+  // Every stage open: the stage rules are tested in stages.test.ts.
+  const progress = { bestStars: {}, allOpen: true };
+  return { userId: uid(i), displayName: `Chef ${i}`, chefId, progress };
 }
 
 const STRANGER = uid(7);
@@ -727,6 +731,7 @@ describe("toState", () => {
       phase: "lobby",
       hostUserId: uid(0),
       levelId: "starter-kitchen",
+      openStages: listStages(),
       players: [
         {
           userId: uid(0),
@@ -1273,7 +1278,12 @@ describe("randomised operations", () => {
     for (let i = 0; i < 30; i++) fuzz(0x5eed + i * 7919, 400, seen);
 
     const roomLevel = SOCKET_ERROR_CODES.filter(
-      (c) => !NOT_ROOM_CODES.includes(c) && c !== "room_not_found" && c !== "too_many_rooms",
+      // Every member here has every stage open; level_locked is tested in stages.test.ts.
+      (c) =>
+        !NOT_ROOM_CODES.includes(c) &&
+        c !== "room_not_found" &&
+        c !== "too_many_rooms" &&
+        c !== "level_locked",
     );
     const expected = [
       "ok",

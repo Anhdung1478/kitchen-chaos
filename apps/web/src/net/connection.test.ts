@@ -39,6 +39,7 @@ const ROOM: RoomState = {
   phase: "lobby",
   hostUserId: USER_A.id,
   levelId: "starter-kitchen",
+  openStages: [],
   players: [
     {
       userId: USER_A.id,
@@ -108,7 +109,11 @@ const RESULT: MatchResult = {
     },
   ],
 };
-const SAVED: MatchSaved = { matchId: MATCH_ID, personalBests: { [USER_A.id]: true } };
+const SAVED: MatchSaved = {
+  matchId: MATCH_ID,
+  personalBests: { [USER_A.id]: true },
+  openedStages: {},
+};
 const en = createT("en");
 const ORIGINAL_EXPIRE = useSession.getState().expire;
 

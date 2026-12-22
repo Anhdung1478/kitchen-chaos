@@ -118,6 +118,7 @@ export const vi: Messages = {
     not_enough_players: "Đồng đội đang kết nối lại. Chờ một chút nhé!",
     players_not_ready: "Vẫn còn người chưa sẵn sàng.",
     invalid_level: "Căn bếp này không có sẵn.",
+    level_locked: "Hãy thắng các màn trước đã nhé.",
     invalid_chef: "Đầu bếp này không có sẵn.",
     wrong_phase: "Giờ chưa làm vậy được đâu.",
     too_many_rooms: "Máy chủ đang có quá nhiều phòng. Thử lại sau nhé!",

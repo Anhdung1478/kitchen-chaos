@@ -63,6 +63,7 @@ function fakePrisma(profile: Record<string, number>) {
   const tx = {
     match: { create: vi.fn().mockResolvedValue({}) },
     matchParticipant: { create: vi.fn().mockResolvedValue({}) },
+    user: { findUnique: vi.fn().mockResolvedValue(null) },
     levelProgress: {
       findUnique: vi.fn().mockResolvedValue(null),
       upsert: vi.fn().mockResolvedValue({}),

@@ -28,6 +28,7 @@ function config(overrides: Partial<AppConfig> = {}): AppConfig {
     cookieSecure: false,
     testMatchSeconds: null,
     webDistDir: null,
+    unlockAllStages: false,
     mail: null,
     ...overrides,
   };

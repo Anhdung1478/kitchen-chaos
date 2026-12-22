@@ -23,6 +23,7 @@ describe("@kc/shared", () => {
     ];
     const serverEvents: (keyof ServerToClientEvents)[] = [
       "room:state",
+      "room:levelChanged",
       "room:closed",
       "room:none",
       "session:replaced",

@@ -42,12 +42,14 @@ Field codes in `fields`: `required`, `invalid`, `too_short`, `too_long`, `invali
 | `POST /api/auth/password-reset/verify` | no | `{ email, code }` | `200 { resetToken }`, no cookie | `400 invalid_reset_code`, `400 validation`, `429 too_many_attempts` |
 | `POST /api/auth/password-reset/confirm` | no | `{ resetToken, newPassword }` | `204`, no cookie | `400 invalid_reset_code`, `400 validation`, `429 too_many_attempts` |
 | `GET /api/auth/me` | yes | — | `200 { user }` | `401` |
-| `GET /api/profile` | yes | — | `200 { profile, levelProgress[] }` | `401` |
+| `GET /api/profile` | yes | — | `200 { profile, levelProgress[], openStages[] }` | `401` |
 | `PATCH /api/profile` | yes | `{ displayName?, chefId? }` | `200 { profile }` | `400`, `401` |
 | `GET /api/settings` | yes | — | `200 { settings }` | `401` |
 | `PUT /api/settings` | yes | `{ audio, graphics, keyBindings, language }` (replaces all) | `200 { settings }` | `400`, `401` |
 | `GET /api/matches?cursor=&limit=` | yes | — | `200 { matches[], nextCursor }` | `401` |
 | `GET /api/health` | no | — | `200 { ok: true }` | — |
+
+`levelProgress` holds the player's best stars per level (`{ levelId, bestScore, bestStars, matchesCompleted }`); a level without an entry has not been played. `openStages` lists the campaign stages the player may host, as level ids in campaign order (see "Stages" in §3).
 
 `user` is `{ id, username, displayName, chefId }`. It never contains the email of another player or any hash.
 
@@ -97,7 +99,7 @@ Levels, recipes and chefs are not served by the API. Both sides import the same 
 - **Rejoining is automatic:** when a socket connects and its user already owns a slot in a room, the server attaches the socket to that slot and sends the current state without being asked (see §6). When the user owns no slot, the server sends `room:none {}` instead.
 
 ### Error codes
-`unauthorized`, `invalid_payload`, `rate_limited`, `room_not_found`, `room_full`, `match_in_progress`, `already_in_room`, `not_in_room`, `not_host`, `not_enough_players`, `players_not_ready`, `invalid_level`, `invalid_chef`, `wrong_phase`, `too_many_rooms` (`room:create` while the server already holds `LIMITS.maxRooms` rooms).
+`unauthorized`, `invalid_payload`, `rate_limited`, `room_not_found`, `room_full`, `match_in_progress`, `already_in_room`, `not_in_room`, `not_host`, `not_enough_players`, `players_not_ready`, `invalid_level`, `level_locked`, `invalid_chef`, `wrong_phase`, `too_many_rooms` (`room:create` while the server already holds `LIMITS.maxRooms` rooms).
 
 ---
 
@@ -107,14 +109,14 @@ Levels, recipes and chefs are not served by the API. Both sides import the same 
 
 | Event | Payload | Ack | Rules |
 |---|---|---|---|
-| `room:create` | `{}` | `{ ok, room: RoomState }` | Caller becomes host in slot 0. Must not be in a room already. |
+| `room:create` | `{}` | `{ ok, room: RoomState }` | Caller becomes host in slot 0. Must not be in a room already. The room starts on the caller's first stage not yet won, also when every stage is open to them. |
 | `room:join` | `{ code }` | `{ ok, room }` | Room exists, is in `lobby` phase, and has fewer than 4 players. The caller must not be in a room already. If another member already wears the joiner's saved chef, the joiner gets the first chef in content order (`CHEFS`) that no member wears, for that room only: the saved profile is unchanged, and when every chef is taken the joiner keeps their own. The rule runs only on join, so members who leave do not change the others' looks. |
 | `room:leave` | `{}` | `{ ok }` | Frees the slot. In a match, the chef is removed and anything it held drops to the floor. |
 | `room:setReady` | `{ ready }` | `{ ok }` | Lobby only. |
 | `room:setChef` | `{ chefId }` | `{ ok }` | Lobby only. Also saved to the profile. An explicit pick is always honoured, duplicates included. |
-| `room:setLevel` | `{ levelId }` | `{ ok }` | Host only, lobby only. The level must be in `listLevels({ includeTest })`, where `includeTest` is true only when the server runs in test mode (`test-kitchen`); otherwise `invalid_level`. Clears everyone's ready flag. |
-| `room:start` | `{}` | `{ ok }` | Host only. When 2 or more players are connected, every one of them must be ready, else `players_not_ready`. A host who is the only player holding a slot can start at once and needs no ready flag. While other players are disconnected but still hold their slots, a host who is the only one connected gets `not_enough_players`: a guest who is reloading is not thrown out. Otherwise players who are disconnected at that moment are removed from the room and are not in the match. |
-| `room:restart` | `{}` | `{ ok }` | Host only ("Play again"), results phase. The same player rule as `room:start`, without the ready flags: at least 2 connected players, or a host who is the only player holding a slot, else `not_enough_players`. In this phase a held slot becomes free only through `room:backToLobby` (or when its player leaves). Starts a new match on the same level with the connected players. |
+| `room:setLevel` | `{ levelId }` | `{ ok }` | Host only, lobby only. The level must be in `listLevels({ includeTest })`, where `includeTest` is true only when the server runs in test mode (`test-kitchen`); otherwise `invalid_level`. A campaign stage the host has not opened gets `level_locked`. Clears everyone's ready flag. |
+| `room:start` | `{}` | `{ ok }` | Host only. When 2 or more players are connected, every one of them must be ready, else `players_not_ready`. A host who is the only player holding a slot can start at once and needs no ready flag. While other players are disconnected but still hold their slots, a host who is the only one connected gets `not_enough_players`: a guest who is reloading is not thrown out. Otherwise players who are disconnected at that moment are removed from the room and are not in the match. The stage is checked again (`level_locked`). |
+| `room:restart` | `{}` | `{ ok }` | Host only ("Play again"), results phase. The same player rule as `room:start`, without the ready flags: at least 2 connected players, or a host who is the only player holding a slot, else `not_enough_players`. In this phase a held slot becomes free only through `room:backToLobby` (or when its player leaves). Starts a new match on the room's level with the connected players; `level_locked` as for `room:start`. |
 | `room:backToLobby` | `{}` | `{ ok }` | Host only ("Back to lobby"), results phase. Everyone's ready flag is cleared. Non-hosts on the results screen see "Waiting for host" and can leave with `room:leave`. |
 | `room:resync` | `{}` | `{ ok, room, keyframe? }` | Asks for the full state again (after a gap or a tab wake-up). |
 
@@ -123,6 +125,7 @@ Levels, recipes and chefs are not served by the API. Both sides import the same 
 | Event | Payload | When |
 |---|---|---|
 | `room:state` | `RoomState` | After every lobby change. Always the full room state, since it is tiny. |
+| `room:levelChanged` | `{ levelId }` | The host changed and had not opened the chosen stage: the room now has the new host's furthest open one. Sent to everybody, after the `room:state` with the change. |
 | `room:closed` | `{ reason }` | The room was cleaned up. The only reason a connected client can receive is `idle`. |
 | `room:none` | `{}` | Right after a socket connects, when its user owns no slot in any room (§6). It may also be sent to a connected player when the server closes a room it could not recover after a failed match. |
 | `session:replaced` / `session:expired` | `{}` | See §2. |
@@ -135,6 +138,7 @@ interface RoomState {
   phase: RoomPhase;
   hostUserId: string;
   levelId: string;
+  openStages: string[];    // the stages the host may choose, in campaign order
   players: RoomPlayer[];   // 1–4, ordered by slot
   matchId: string | null;
 }
@@ -148,6 +152,13 @@ interface RoomPlayer {
   connected: boolean;
 }
 ```
+
+### Stages
+- **A stage is won with at least 1 star.** Open stages run from the first stage up to the first one the player has not won (`openStages` in `@kc/game-content`). The test kitchen belongs to no chapter: it is never listed and never locked.
+- **The host's progress counts.** It is read when a player enters a room and takes each saved match. The server refuses a locked stage with `level_locked` when it is chosen and again at `room:start` and `room:restart`.
+- **Everybody gets history and stars,** also on a stage that is not open to them. A match that could not be saved opens nothing.
+- **A new host** who has not opened the chosen stage gets their furthest open one: at once in the lobby and on the results screen, and at the end of the match when the host left during it. Ready flags are cleared and everybody gets `room:levelChanged`.
+- **All stages open:** the server setting `UNLOCK_ALL_STAGES=true` for everybody, or an account's flag set with `pnpm account:all-stages <e-mail> on|off`. Stars and history stay as played. The flag takes effect when the player next enters a room or loads the profile.
 
 ### Lifecycle rules
 - **Codes:** 6 random characters from an alphabet with no look-alikes (no `0/O`, `1/I`). Generated with `crypto.randomInt`, and retried on collision. Codes aren't case-sensitive when typed.
@@ -182,7 +193,7 @@ interface RoomPlayer {
 | `match:snap` | `Snapshot` | 20 Hz, reliable and in order, one per player (the `ack` differs per player). Snapshots are **never** sent as volatile: they carry deltas, and a dropped delta would leave items stale. After a network stall the client receives the backlog at once, applies every one, and interpolates from the newest. |
 | `match:events` | `GameEvent[]` | Reliable, in order. One-off happenings for sound, effects and UI. `interactRejected` goes only to the player who tried. |
 | `match:end` | `MatchResult` | The match is over. The room moves to `results`. Resent to a player who rejoins during the results phase. A match that fails on the server sends no `match:end`: the room goes through `results` back to the lobby and nothing is saved, so a client must cope with a results phase that has no result. A player who left the match receives nothing more from it. |
-| `match:saved` | `{ matchId, personalBests: { [userId]: boolean } }` | The result has been written to the database. Sent to every player in the result, whether or not they are still in the room; clients match it to their result by `matchId`. Resent (after `match:end`) to a player who rejoins during the results phase, once the result is saved. |
+| `match:saved` | `{ matchId, personalBests: { [userId]: boolean }, openedStages: { [userId]: string[] } }` | The result has been written to the database. `openedStages` lists what this match opened for each player, often nothing (also empty when a retry finds the match already saved). A change of the host's open stages arrives before it as `room:state`. Sent to every player in the result, whether or not they are still in the room; clients match it to their result by `matchId`. Resent (after `match:end`) to a player who rejoins during the results phase, once the result is saved. |
 
 ```ts
 interface MatchStart {

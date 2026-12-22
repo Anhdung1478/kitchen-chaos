@@ -32,6 +32,7 @@ function room(phase: RoomPhase): RoomState {
     phase,
     hostUserId: USER.id,
     levelId: "starter-kitchen",
+    openStages: [],
     players: [
       {
         userId: USER.id,

@@ -76,6 +76,7 @@ beforeEach(() => {
     phase: "playing",
     hostUserId: TEST_USER_IDS[0],
     levelId: "starter-kitchen",
+    openStages: [],
     players: [],
     matchId: null,
   });

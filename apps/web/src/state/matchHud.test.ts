@@ -37,7 +37,7 @@ describe("useMatchHud", () => {
       score: 300,
       overlayOpen: true,
       captureActive: true,
-      saved: { matchId: start.matchId, personalBests: {} },
+      saved: { matchId: start.matchId, personalBests: {}, openedStages: {} },
     });
     useMatchHud.getState().reset();
     const s = useMatchHud.getState();

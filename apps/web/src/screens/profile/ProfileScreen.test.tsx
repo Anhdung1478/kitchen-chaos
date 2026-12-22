@@ -68,7 +68,7 @@ function match(n: number, over: Partial<MatchHistoryEntry> = {}): MatchHistoryEn
 const okProfile = (
   profile: ProfileDto = PROFILE,
   levelProgress: LevelProgressDto[] = [PROGRESS],
-): ApiResult<ProfileResponse> => ({ ok: true, data: { profile, levelProgress } });
+): ApiResult<ProfileResponse> => ({ ok: true, data: { profile, levelProgress, openStages: [] } });
 const fail = (status: number, code: string, fields: Record<string, string> = {}) =>
   ({ ok: false, status, code, fields }) as const;
 

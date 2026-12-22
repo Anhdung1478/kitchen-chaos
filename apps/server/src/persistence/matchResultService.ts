@@ -1,3 +1,4 @@
+import { openStages } from "@kc/game-content";
 import { MatchResultSchema, type MatchResult } from "@kc/shared";
 import { LIMITS } from "../config/limits";
 import type { PrismaClient } from "../db/prisma";
@@ -9,6 +10,11 @@ import { isSerializationFailure, isUniqueViolation } from "./prismaErrors";
 export interface SaveOutcome {
   status: "saved" | "already_saved";
   personalBests: Record<string, boolean>;
+  /**
+   * The stages this match opened, per player. Empty lists for `already_saved`: what was open before
+   * the first save is no longer known.
+   */
+  openedStages: Record<string, string[]>;
 }
 
 /** A result (or its start and end times) that must not be written. Nothing was written. */
@@ -50,8 +56,10 @@ export class MatchResultService {
   private readonly prisma: PrismaClient;
   private readonly logger: Logger;
   private readonly clock: Clock;
+  private readonly unlockAll: boolean;
 
-  constructor(deps: { prisma: PrismaClient; logger: Logger; clock: Clock }) {
+  constructor(deps: { prisma: PrismaClient; logger: Logger; clock: Clock; unlockAll?: boolean }) {
+    this.unlockAll = deps.unlockAll ?? false;
     this.prisma = deps.prisma;
     this.logger = deps.logger;
     this.clock = deps.clock;
@@ -69,17 +77,18 @@ export class MatchResultService {
 
     for (let attempt = 1; ; attempt++) {
       try {
-        const personalBests = await this.prisma.$transaction(
-          (tx) => writeResult(tx, valid, startedAt, endedAt),
+        const written = await this.prisma.$transaction(
+          (tx) => writeResult(tx, valid, startedAt, endedAt, this.unlockAll),
           TRANSACTION_OPTIONS,
         );
         this.logger.info("match result saved", log(attempt, "saved"));
-        return { status: "saved", personalBests };
+        return { status: "saved", ...written };
       } catch (error) {
         if (error instanceof MatchAlreadySaved) {
           const personalBests = await this.readPersonalBests(valid.matchId);
           this.logger.info("match result already saved", log(attempt, "already_saved"));
-          return { status: "already_saved", personalBests };
+          const openedStages = Object.fromEntries(valid.players.map((p) => [p.userId, []]));
+          return { status: "already_saved", personalBests, openedStages };
         }
         if (isSerializationFailure(error) && attempt < LIMITS.serializableAttempts) {
           this.logger.warn("match result save conflicted; retrying", {
@@ -144,13 +153,14 @@ function validate(result: MatchResult, startedAt: Date, endedAt: Date): MatchRes
   return valid;
 }
 
-/** The transaction body. Returns each player's personal-best flag, keyed by user id. */
+/** The transaction body. Returns each player's personal-best flag and newly opened stages. */
 async function writeResult(
   tx: Prisma.TransactionClient,
   result: MatchResult,
   startedAt: Date,
   endedAt: Date,
-): Promise<Record<string, boolean>> {
+  unlockAll: boolean,
+): Promise<Pick<SaveOutcome, "personalBests" | "openedStages">> {
   try {
     await tx.match.create({
       data: {
@@ -175,6 +185,7 @@ async function writeResult(
 
   const { score, stars, levelId } = result;
   const personalBests: Record<string, boolean> = {};
+  const openedStages: Record<string, string[]> = {};
   // Rows are locked in user-id order, so two saves sharing players queue behind each other instead
   // of deadlocking; the loser then fails once, after the winner has committed, and its retry succeeds.
   const players = [...result.players].sort((p, q) => (p.userId < q.userId ? -1 : 1));
@@ -189,6 +200,20 @@ async function writeResult(
     const personalBest = score > 0 && score > oldBestScore;
     const starDiff = Math.max(0, stars - oldBestStars);
     personalBests[userId] = personalBest;
+    // Read before this match's progress row is written.
+    const account = await tx.user.findUnique({
+      where: { id: userId },
+      select: {
+        allStagesOpen: true,
+        levelProgress: { select: { levelId: true, bestStars: true } },
+      },
+    });
+    openedStages[userId] = newlyOpened(
+      Object.fromEntries((account?.levelProgress ?? []).map((p) => [p.levelId, p.bestStars])),
+      levelId,
+      stars,
+      unlockAll || account?.allStagesOpen === true,
+    );
 
     await tx.matchParticipant.create({
       data: {
@@ -234,7 +259,19 @@ async function writeResult(
       },
     });
   }
-  return personalBests;
+  return { personalBests, openedStages };
+}
+
+/** The stages open after `stars` on the level that were not open before. */
+function newlyOpened(
+  before: Record<string, number>,
+  levelId: string,
+  stars: number,
+  allOpen: boolean,
+): string[] {
+  const after = { ...before, [levelId]: Math.max(before[levelId] ?? 0, stars) };
+  const open = new Set(openStages(before, allOpen));
+  return openStages(after, allOpen).filter((id) => !open.has(id));
 }
 
 /** A Prisma code or SQLSTATE, else the error's class: never the message, which can hold arguments. */

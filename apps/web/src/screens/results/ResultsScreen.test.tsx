@@ -49,6 +49,7 @@ function setRoom(hostUserId: string, matchId: string | null = MATCH) {
     phase: "results",
     hostUserId,
     levelId: "starter-kitchen",
+    openStages: [],
     players: [player(0, ME), player(1, OTHER)],
     matchId,
   };
@@ -192,7 +193,7 @@ describe("ResultsScreen", () => {
     setRoom(ME);
     useMatchHud.getState().set({
       result: result(3),
-      saved: { matchId: MATCH, personalBests: { [ME]: true } },
+      saved: { matchId: MATCH, personalBests: { [ME]: true }, openedStages: {} },
     });
     render(<ResultsScreen />);
     expect(screen.getByTestId("results-personal-best")).toBeTruthy();
@@ -207,7 +208,11 @@ describe("ResultsScreen", () => {
     expect(screen.getByTestId("results-saving").dataset.status).toBe("saving");
     act(() => void vi.advanceTimersByTime(10_500));
     expect(screen.getByTestId("results-saving").dataset.status).toBe("delayed");
-    act(() => useMatchHud.getState().set({ saved: { matchId: MATCH, personalBests: {} } }));
+    act(() =>
+      useMatchHud
+        .getState()
+        .set({ saved: { matchId: MATCH, personalBests: {}, openedStages: {} } }),
+    );
     expect(screen.getByTestId("results-saving").dataset.status).toBe("saved");
   });
 
@@ -250,7 +255,11 @@ describe("ResultsScreen", () => {
     expect(mocks.playSound).toHaveBeenCalledTimes(1);
     expect(mocks.playSound).toHaveBeenCalledWith("fanfare3");
     rerender(<ResultsScreen />);
-    act(() => useMatchHud.getState().set({ saved: { matchId: MATCH, personalBests: {} } }));
+    act(() =>
+      useMatchHud
+        .getState()
+        .set({ saved: { matchId: MATCH, personalBests: {}, openedStages: {} } }),
+    );
     act(() => void vi.advanceTimersByTime(2000));
     expect(mocks.playSound).toHaveBeenCalledTimes(1);
   });
@@ -305,7 +314,7 @@ describe("ResultsScreen", () => {
     setRoom(ME);
     useMatchHud.getState().set({
       result: result(2),
-      saved: { matchId: OTHER_MATCH, personalBests: { [ME]: true } },
+      saved: { matchId: OTHER_MATCH, personalBests: { [ME]: true }, openedStages: {} },
     });
     render(<ResultsScreen />);
     expect(screen.queryByTestId("results-personal-best")).toBeNull();
@@ -316,7 +325,7 @@ describe("ResultsScreen", () => {
     setRoom(ME, OTHER_MATCH);
     useMatchHud.getState().set({
       result: result(3),
-      saved: { matchId: MATCH, personalBests: { [ME]: true } },
+      saved: { matchId: MATCH, personalBests: { [ME]: true }, openedStages: {} },
     });
     render(<ResultsScreen />);
     expect(screen.queryByTestId("results-stars")).toBeNull();

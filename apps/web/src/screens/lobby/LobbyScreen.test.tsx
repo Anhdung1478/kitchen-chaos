@@ -46,6 +46,7 @@ function room(players: RoomPlayer[], over: Partial<RoomState> = {}): RoomState {
     phase: "lobby",
     hostUserId: ME,
     levelId: "starter-kitchen",
+    openStages: [],
     players,
     matchId: null,
     ...over,

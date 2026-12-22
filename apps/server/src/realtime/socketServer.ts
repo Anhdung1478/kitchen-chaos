@@ -141,7 +141,13 @@ export function createRealtime(
     clock,
     logger,
     notify(info, outcome) {
-      const payload = { matchId: info.result.matchId, personalBests: outcome.personalBests };
+      const { matchId, levelId, stars } = info.result;
+      // Saved, so the rooms' players have won it: the host's stages open before the announcement.
+      for (const player of info.result.players) {
+        services.rooms.recordStars(player.userId, levelId, stars);
+      }
+      const { personalBests, openedStages } = outcome;
+      const payload = { matchId, personalBests, openedStages };
       for (const player of info.result.players) out.toUser(player.userId, "match:saved", payload);
     },
   });
@@ -304,6 +310,7 @@ export function createRealtime(
     registerRoomHandlers(socket, {
       rooms: services.rooms,
       profiles: services.profiles,
+      progress: services.progress,
       guard,
       logger,
       launcher: matches,

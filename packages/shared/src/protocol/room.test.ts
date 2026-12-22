@@ -24,6 +24,7 @@ const roomState: RoomState = {
   phase: "lobby",
   hostUserId: USER_A,
   levelId: "starter-kitchen",
+  openStages: ["starter-kitchen"],
   players: [
     {
       userId: USER_A,
@@ -59,6 +60,7 @@ describe("room payload round trips", () => {
     ["room:setChef", RoomSetChefPayloadSchema, { chefId: "peach" }],
     ["room:setLevel", RoomSetLevelPayloadSchema, { levelId: "night-market" }],
     ["room:closed", RoomClosedSchema, { reason: "idle" }],
+    ["room:levelChanged", roomServerPayloadSchemas["room:levelChanged"], { levelId: "a-stage" }],
     ["room:none", roomServerPayloadSchemas["room:none"], {}],
     ["Err", ErrSchema, { ok: false, code: "room_full" }],
     ["room ack", RoomAckSchema, { ok: true, room: roomState }],
@@ -93,7 +95,7 @@ describe("room payload rules", () => {
   });
 
   it("knows all 15 socket error codes", () => {
-    expect(SOCKET_ERROR_CODES).toHaveLength(15);
+    expect(SOCKET_ERROR_CODES).toHaveLength(16);
   });
 
   it("has a payload schema for every room event", () => {
@@ -112,7 +114,14 @@ describe("room payload rules", () => {
       ].sort(),
     );
     expect(Object.keys(roomServerPayloadSchemas).sort()).toEqual(
-      ["room:closed", "room:none", "room:state", "session:expired", "session:replaced"].sort(),
+      [
+        "room:closed",
+        "room:levelChanged",
+        "room:none",
+        "room:state",
+        "session:expired",
+        "session:replaced",
+      ].sort(),
     );
   });
 });

@@ -69,7 +69,11 @@ describe("match payload round trips", () => {
   });
 
   it("match:saved survives JSON unchanged", () => {
-    const saved = { matchId: MATCH_ID, personalBests: { [USER_A]: true, [USER_B]: false } };
+    const saved = {
+      matchId: MATCH_ID,
+      personalBests: { [USER_A]: true, [USER_B]: false },
+      openedStages: { [USER_A]: ["night-market"], [USER_B]: [] },
+    };
     expect(roundTrip(MatchSavedSchema, saved)).toEqual(saved);
   });
 

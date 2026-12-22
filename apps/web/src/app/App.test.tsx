@@ -34,6 +34,7 @@ const LOBBY: RoomState = {
   phase: "lobby",
   hostUserId: USER.id,
   levelId: "starter-kitchen",
+  openStages: [],
   players: [
     {
       userId: USER.id,

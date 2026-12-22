@@ -63,8 +63,16 @@ export interface AppConfig {
    * NODE_ENV=production, where Vite serves the web app.
    */
   webDistDir: string | null;
+  /** UNLOCK_ALL_STAGES: every stage is open to everyone, for testing. Off unless it is "true". */
+  unlockAllStages: boolean;
   /** How mails are sent; null when no sender is configured (production without SMTP settings). */
   mail: MailConfig | null;
+}
+
+function parseSwitch(name: string, value: string | undefined): boolean {
+  if (value === undefined || value === "" || value === "false") return false;
+  if (value === "true") return true;
+  throw new Error(`Invalid environment: ${name}: expected "true" or "false", got "${value}"`);
 }
 
 const TEST_MATCH_SECONDS_MIN = 5;
@@ -191,6 +199,7 @@ export function loadConfig(source: Record<string, string | undefined>): AppConfi
     cookieSecure: env.NODE_ENV === "production",
     testMatchSeconds: parseTestMatchSeconds(source.KC_TEST_MATCH_SECONDS, env.NODE_ENV),
     webDistDir: parseWebDistDir(source.WEB_DIST_DIR, env.NODE_ENV),
+    unlockAllStages: parseSwitch("UNLOCK_ALL_STAGES", source.UNLOCK_ALL_STAGES),
     mail: parseMail(source, env.NODE_ENV),
   };
 }

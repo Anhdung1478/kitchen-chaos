@@ -5,6 +5,7 @@ import type { SlidingWindowLimiter } from "./auth/rateLimiter";
 import { SessionService } from "./auth/sessionService";
 import type { ServerDeps } from "./deps";
 import { MatchResultService } from "./persistence/matchResultService";
+import { ProgressService } from "./persistence/progressService";
 import { HistoryService } from "./profile/historyService";
 import { ProfileService } from "./profile/profileService";
 import { RoomManager } from "./rooms/RoomManager";
@@ -28,6 +29,8 @@ export interface Services {
   passwords: PasswordHasher;
   /** Saves finished matches (one serializable, idempotent transaction each). */
   results: MatchResultService;
+  /** What a player has won, read as they enter a room. */
+  progress: ProgressService;
   /** Profile and settings reads and updates. */
   profiles: ProfileService;
   /** The signed-in user's own finished matches, cursor-paged. */
@@ -64,8 +67,17 @@ export function createServices(deps: ServerDeps): Services {
       prisma: deps.prisma,
       logger: deps.logger,
       clock: deps.clock,
+      unlockAll: deps.config.unlockAllStages,
     }),
-    profiles: new ProfileService({ prisma: deps.prisma, catalog: deps.catalog }),
+    progress: new ProgressService({
+      prisma: deps.prisma,
+      unlockAll: deps.config.unlockAllStages,
+    }),
+    profiles: new ProfileService({
+      prisma: deps.prisma,
+      catalog: deps.catalog,
+      unlockAll: deps.config.unlockAllStages,
+    }),
     history: new HistoryService({ prisma: deps.prisma }),
     rooms: new RoomManager({
       clock: deps.clock,

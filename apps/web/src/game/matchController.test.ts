@@ -131,7 +131,11 @@ describe("createMatchController", () => {
   it("stores the result even without a runtime (a reload during results)", () => {
     sink.onMatchEnd(RESULT);
     expect(useMatchHud.getState().result).toEqual(RESULT);
-    sink.onMatchSaved({ matchId: TEST_MATCH_ID, personalBests: { [TEST_USER_IDS[0]]: true } });
+    sink.onMatchSaved({
+      matchId: TEST_MATCH_ID,
+      personalBests: { [TEST_USER_IDS[0]]: true },
+      openedStages: {},
+    });
     expect(useMatchHud.getState().saved?.personalBests[TEST_USER_IDS[0]]).toBe(true);
   });
 

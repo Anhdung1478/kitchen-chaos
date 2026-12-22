@@ -20,6 +20,7 @@ export function createUnitTestDeps(): ServerDeps {
       cookieSecure: false,
       testMatchSeconds: null,
       webDistDir: null,
+      unlockAllStages: false,
       mail: null,
     },
     prisma: createPrismaClient(databaseUrl),
