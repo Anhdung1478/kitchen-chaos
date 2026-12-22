@@ -9,6 +9,8 @@ export interface OrderCardData {
   id: number;
   recipeId: string;
   title: string;
+  /** The card's accessible name: the dish and its ingredients. The title alone without it. */
+  label?: string;
   icon: ReactNode;
   components: readonly {
     key: string;
@@ -78,7 +80,7 @@ export function OrderCard({
         status === "served" && styles.served,
         status === "expired" && styles.expired,
       )}
-      aria-label={order.title}
+      aria-label={order.label ?? order.title}
       data-status={status}
       data-order-id={order.id}
       data-recipe={order.recipeId}
@@ -107,20 +109,22 @@ export function OrderCard({
             data-state={c.state}
           >
             {c.icon}
-            {c.state !== "raw" ? (
-              <span className={styles.state}>
-                <Icon
-                  name={c.state === "chopped" ? "knife" : "flame"}
-                  size={10}
-                  title={t(`stateAdj.${c.state}`)}
-                />
-              </span>
-            ) : null}
-            {c.method ? (
-              <span className={styles.method}>
-                <Icon name={METHOD_ICON[c.method]} size={10} title={t(`method.${c.method}`)} />
-              </span>
-            ) : null}
+            <span className={styles.badges}>
+              {c.state !== "raw" ? (
+                <span className={styles.state}>
+                  <Icon
+                    name={c.state === "chopped" ? "knife" : "flame"}
+                    size={11}
+                    title={t(`stateAdj.${c.state}`)}
+                  />
+                </span>
+              ) : null}
+              {c.method ? (
+                <span className={styles.method}>
+                  <Icon name={METHOD_ICON[c.method]} size={11} title={t(`method.${c.method}`)} />
+                </span>
+              ) : null}
+            </span>
             {c.name || c.steps ? (
               // For the pointer only: the icon's own name already says all of this.
               <span className={styles.tooltip} aria-hidden="true">

@@ -88,9 +88,32 @@ function componentSteps(
   return tr?.from === "chopped" ? t("recipeStep.chopAndCook", { cook: cookText }) : cookText;
 }
 
-/** Icon sizes in CSS pixels: they fit the card's 56 px dish slot and its ingredient cells (24-28 px, ui/hudLayout.ts). */
-const DISH_ICON = 56;
-const COMPONENT_ICON = 26;
+/** Icon sizes in CSS pixels: they fit the card's 34 px dish slot and its 32 px ingredient cells (ui/hudLayout.ts). */
+const DISH_ICON = 34;
+const COMPONENT_ICON = 32;
+
+export interface DishIngredient {
+  key: string;
+  modelKey: string;
+  /** What is in the dish: "Grilled pork", "Lettuce". */
+  name: string;
+  hue: number;
+}
+
+/** The ingredients of a dish as the lists show them; none for an unknown recipe. */
+export function dishContents(t: T, recipeId: string): DishIngredient[] {
+  return (findRecipe(recipeId)?.components ?? []).map((c, i) => ({
+    key: `${i}-${c.ingredient}`,
+    modelKey: `ingredient:${c.ingredient}:${c.state}${c.method ? `:${c.method}` : ""}`,
+    name: itemLabel(t, c.ingredient, c.state, c.method),
+    hue: hueOf(c.ingredient),
+  }));
+}
+
+/** The accessible name of a card or a list row: the dish and its ingredients, each once. */
+export function dishLabel(title: string, contents: readonly DishIngredient[]): string {
+  return contents.length === 0 ? title : `${title}: ${contents.map((c) => c.name).join(", ")}`;
+}
 
 /**
  * What an order card shows: the dish name (`recipe.<id>`; dish names stay Vietnamese in English,
@@ -102,10 +125,12 @@ export function buildOrderCardData(t: T, order: OrderView): OrderCardData {
   const key = `recipe.${order.recipeId}`;
   const title = t.has(key) ? t(key) : order.recipeId;
   const recipe = findRecipe(order.recipeId);
+  const contents = dishContents(t, order.recipeId);
   return {
     id: order.id,
     recipeId: order.recipeId,
     title,
+    label: dishLabel(title, contents),
     icon: (
       <ModelIcon
         modelKey={`dish:${order.recipeId}`}

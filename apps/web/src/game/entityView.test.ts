@@ -1,3 +1,4 @@
+import { getLevel } from "@kc/game-content";
 import { PLAYER_COUNTS } from "@kc/shared";
 import { describe, expect, it } from "vitest";
 import type {
@@ -901,7 +902,7 @@ describe("makeMatchStart", () => {
       [1, TEST_USER_IDS[1]],
       [2, TEST_USER_IDS[2]],
     ]);
-    expect(start.profile.recipeWeights).toHaveProperty("banh-mi");
+    expect(Object.keys(start.profile.recipeWeights)).toEqual([...getLevel("starter-kitchen").menu]);
     const view = new EntityView(makeStations(4));
     const r = view.apply(start.keyframe);
     expect(r.inconsistent).toBeNull();

@@ -1,7 +1,8 @@
-import { listLevels, listRecipes, type CookMethod } from "@kc/game-content";
+import { listLevels, listRecipes, type CookMethod, type RecipeFamily } from "@kc/game-content";
 
 export interface RecipeCardInfo {
   recipeId: string;
+  family: RecipeFamily;
   container: "plate" | "bowl";
   components: readonly {
     def: string;
@@ -16,6 +17,7 @@ export function recipeCards(): RecipeCardInfo[] {
   const levels = listLevels();
   return listRecipes().map((r) => ({
     recipeId: r.id,
+    family: r.family,
     container: r.container,
     components: r.components.map((c) => ({
       def: c.ingredient,
@@ -24,4 +26,22 @@ export function recipeCards(): RecipeCardInfo[] {
     })),
     levels: levels.filter((l) => l.menu.includes(r.id)).map((l) => l.id),
   }));
+}
+
+export interface RecipeFamilyGroup {
+  family: RecipeFamily;
+  /** A family is served in one container (a content check). */
+  container: "plate" | "bowl";
+  cards: RecipeCardInfo[];
+}
+
+/** The cards by family, in the order the families first appear in the registry. */
+export function recipeFamilies(): RecipeFamilyGroup[] {
+  const groups = new Map<RecipeFamily, RecipeFamilyGroup>();
+  for (const card of recipeCards()) {
+    const group = groups.get(card.family);
+    if (group) group.cards.push(card);
+    else groups.set(card.family, { family: card.family, container: card.container, cards: [card] });
+  }
+  return [...groups.values()];
 }

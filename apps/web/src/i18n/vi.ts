@@ -481,6 +481,7 @@ export const vi: Messages = {
       stars: "Ghi đủ điểm để nhận 1, 2 hoặc 3 sao.",
     },
     recipes: {
+      jump: "Đi tới nhóm món",
       title: "Công thức",
       plate: "Bày trên đĩa",
       bowl: "Bày trong tô",
@@ -569,6 +570,14 @@ export const vi: Messages = {
     "dirty-return": "Chỗ trả chén bẩn",
     "serving-window": "Ô trả món",
     trash: "Thùng rác",
+  },
+  family: {
+    "banh-mi": "Bánh mì",
+    rice: "Cơm",
+    pho: "Phở",
+    rolls: "Cuốn",
+    ramen: "Mì",
+    curry: "Cà ri",
   },
   recipe: {
     "banh-mi-pork": "Bánh mì thịt",

@@ -14,6 +14,16 @@ describe("buildOrderCardData", () => {
     expect(buildOrderCardData(createT("vi"), ORDER).title).toBe("Cơm chiên thập cẩm");
   });
 
+  it("names the card with the dish and each ingredient, once", () => {
+    expect(buildOrderCardData(createT("en"), ORDER).label).toBe(
+      "Special fried rice: Cooked Rice, Fried Egg, Chopped Carrot, Chopped Onion",
+    );
+    expect(buildOrderCardData(createT("vi"), ORDER).label).toBe(
+      "Cơm chiên thập cẩm: Cơm, Trứng chiên, Cà rốt thái, Hành tây thái",
+    );
+    expect(buildOrderCardData(createT("en"), { ...ORDER, recipeId: "nope" }).label).toBe("nope");
+  });
+
   it("lists the recipe's four components with their states", () => {
     const data = buildOrderCardData(createT("en"), ORDER);
     expect(data.id).toBe(5);

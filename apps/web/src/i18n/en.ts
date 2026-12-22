@@ -478,6 +478,7 @@ export const en = {
       stars: "Score enough points for 1, 2 or 3 stars.",
     },
     recipes: {
+      jump: "Jump to a family",
       title: "Recipes",
       plate: "Served on a plate",
       bowl: "Served in a bowl",
@@ -566,6 +567,14 @@ export const en = {
     "dirty-return": "Dirty Dish Return",
     "serving-window": "Serving Window",
     trash: "Trash",
+  },
+  family: {
+    "banh-mi": "Bánh mì",
+    rice: "Rice",
+    pho: "Phở",
+    rolls: "Rolls",
+    ramen: "Ramen",
+    curry: "Curry",
   },
   recipe: {
     "banh-mi-pork": "Pork bánh mì",

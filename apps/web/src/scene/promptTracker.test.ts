@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { getLevel } from "@kc/game-content";
 import * as core from "@kc/game-core";
 import type { MatchRuntime } from "../game/runtime";
 import { makeDelta, makePlayerSnap } from "../game/testing/snapshots";
@@ -48,7 +49,7 @@ describe("PromptTracker (real core, real content)", () => {
     expect(input?.level).toBe(runtime.level);
     expect(input?.items).toBe(runtime.view.itemSnaps);
     expect(input?.stations).toBe(runtime.view.stationSnaps);
-    expect(input?.menu.map((r) => r.id)).toEqual(["banh-mi", "fried-rice"]);
+    expect(input?.menu.map((r) => r.id)).toEqual(getLevel("starter-kitchen").menu);
   });
 
   it("recomputes only when the snapshot tick or my position or facing changed, reusing its input", () => {

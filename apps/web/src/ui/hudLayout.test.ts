@@ -2,7 +2,8 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { listRecipes } from "@kc/game-content";
 import {
-  BADGE_OVERHANG,
+  BADGE_GAP,
+  BADGE_SIZE,
   CARD_BORDER,
   CARD_PADDING,
   componentRow,
@@ -177,7 +178,7 @@ describe("the CSS and the layout agree", () => {
     const tooltip = /\.tooltip\s*\{[^}]*\}/.exec(css)?.[0] ?? "";
     expect(tooltip).toContain(`width: ${HUD_CARD.width - 2 * CARD_BORDER}px;`);
     expect(tooltip.replace(/\s+/g, " ")).toContain(
-      "left: calc( var(--cell-index, 0) * -1 * (var(--cell, 28px) + var(--cell-gap, var(--kc-space-2))) - var(--kc-space-2) );",
+      "left: calc( var(--cell-index, 0) * -1 * (var(--cell, 32px) + var(--cell-gap, var(--kc-space-2))) - var(--kc-space-1) );",
     );
     expect(tooltip).not.toMatch(/nowrap|max-content/);
   });
@@ -203,17 +204,19 @@ describe("the CSS and the layout agree", () => {
 });
 
 describe("visibleOrderCount", () => {
-  it("shows five cards at 1280; a sixth cuts to four and leaves room for +N", () => {
+  it("shows five cards at 1280; a sixth and seventh cut to five with room for +N", () => {
     const vp = { width: 1280, height: 720 };
     expect(visibleOrderCount(5, vp)).toBe(5);
-    expect(visibleOrderCount(6, vp)).toBe(4);
+    expect(visibleOrderCount(6, vp)).toBe(6 - 1);
+    expect(visibleOrderCount(8, vp)).toBe(5);
   });
 
-  it("keeps the oldest cards and clips the newest at 640 px", () => {
+  it("shows five cards at 640x360 and clips the newest of more", () => {
     const vp = { width: 640, height: 360 };
     expect(visibleOrderCount(3, vp)).toBe(3);
-    expect(visibleOrderCount(5, vp)).toBeLessThan(5);
-    expect(visibleOrderCount(5, vp)).toBeGreaterThanOrEqual(3);
+    expect(visibleOrderCount(5, vp)).toBe(5);
+    expect(visibleOrderCount(6, vp)).toBeLessThan(5);
+    expect(visibleOrderCount(6, vp)).toBeGreaterThanOrEqual(3);
     expect(visibleOrderCount(0, vp)).toBe(0);
   });
 
@@ -243,12 +246,14 @@ describe("componentRow", () => {
     expect(MOST).toBe(4);
   });
 
-  it("keeps the row, with the last cell's badges, inside the card for 1 to the most components", () => {
+  it("keeps the row, with the badge row under each cell, inside the card for 1 to the most components", () => {
     const inner = HUD_CARD.width - 2 * (CARD_PADDING + CARD_BORDER);
     for (let n = 1; n <= MOST; n++) {
       const { cell, gap } = componentRow(n);
       expect(cell).toBeGreaterThanOrEqual(20);
-      expect(n * cell + (n - 1) * gap + BADGE_OVERHANG).toBeLessThanOrEqual(inner);
+      expect(n * cell + (n - 1) * gap).toBeLessThanOrEqual(inner);
+      // Two badges and the space between them are no wider than the cell they sit under.
+      expect(2 * BADGE_SIZE + BADGE_GAP).toBeLessThanOrEqual(cell);
     }
   });
 
@@ -257,19 +262,19 @@ describe("componentRow", () => {
     const px = (name: string) => Number(new RegExp(`${name}:\\s*(\\d+)px`).exec(tokens)?.[1]);
     const outline = Number(/--kc-outline:\s*(\d+)px/.exec(tokens)?.[1]);
     const css = read("./OrderCard.module.css");
-    expect(CARD_PADDING).toBe(px("--kc-space-2"));
-    expect(css).toMatch(/\.card\s*\{[^}]*padding:\s*var\(--kc-space-2\)/);
+    expect(CARD_PADDING).toBe(px("--kc-space-1"));
+    expect(css).toMatch(/\.card\s*\{[^}]*padding:\s*var\(--kc-space-2\) var\(--kc-space-1\)/);
     expect(CARD_BORDER).toBe(outline);
     expect(css).toMatch(/\.card\s*\{[^}]*border:\s*var\(--kc-outline\)/);
-    const badges = /\.state,\s*\.method\s*\{[^}]*\}[\s\S]*?\.state\s*\{[^}]*right:\s*-(\d+)px/.exec(
-      css,
-    );
-    expect(BADGE_OVERHANG).toBe(Number(badges?.[1]));
-    expect(css).toMatch(/\.method\s*\{[^}]*right:\s*-6px/);
+    expect(css).toMatch(new RegExp(`\\.card\\s*\\{[^}]*width:\\s*${HUD_CARD.width}px`));
+    const badge = /\.state,\s*\.method\s*\{[^}]*width:\s*(\d+)px/.exec(css);
+    expect(BADGE_SIZE).toBe(Number(badge?.[1]));
+    const row = /\.badges\s*\{[^}]*gap:\s*(\d+)px/.exec(css);
+    expect(BADGE_GAP).toBe(Number(row?.[1]));
   });
 
   it("uses the roomy size while it fits and the card's CSS takes the sizes from the row", () => {
-    expect(componentRow(4)).toEqual({ cell: 32, gap: 4 });
+    expect(componentRow(4)).toEqual({ cell: 32, gap: 3 });
     expect(componentRow(5)).toEqual({ cell: 26, gap: 2 });
     const css = read("./OrderCard.module.css");
     expect(css).toContain("var(--cell");

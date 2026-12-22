@@ -5,9 +5,9 @@
   display: flex;
   flex-direction: column;
   gap: var(--kc-space-1);
-  width: 168px;
+  width: 152px;
   height: 136px;
-  padding: var(--kc-space-2);
+  padding: var(--kc-space-2) var(--kc-space-1);
   background: var(--kc-cream-50);
   color: var(--kc-ink-800);
   border: var(--kc-outline);
@@ -23,7 +23,7 @@
 .head {
   display: flex;
   align-items: center;
-  gap: var(--kc-space-2);
+  gap: var(--kc-space-1);
   min-width: 0;
 }
 
@@ -31,8 +31,8 @@
   display: grid;
   flex: none;
   place-items: center;
-  width: 60px;
-  height: 60px;
+  width: 34px;
+  height: 34px;
   background: color-mix(in srgb, var(--kc-ink-800) 9%, var(--kc-cream-200));
   border-radius: 50%;
 }
@@ -67,27 +67,36 @@
   list-style: none;
 }
 
+/* A column: the ingredient's picture on its own tile, the badges under it, never over it. */
 .component {
   position: relative;
-  display: grid;
-  place-items: center;
-  width: var(--cell, 28px);
-  height: var(--cell, 28px);
-  background: color-mix(in srgb, var(--kc-ink-800) 15%, var(--kc-cream-200));
-  border-radius: 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  width: var(--cell, 32px);
   pointer-events: auto;
   cursor: help;
 }
 
-.component:hover {
+.component::before {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: -1;
+  height: var(--cell, 32px);
+  background: color-mix(in srgb, var(--kc-ink-800) 15%, var(--kc-cream-200));
+  border-radius: 8px;
+  content: "";
+}
+
+.component:hover::before {
   outline: 2px solid var(--kc-ink-800);
 }
 
 .component > :first-child {
-  width: 100%;
-  height: 100%;
+  width: var(--cell, 32px);
+  height: var(--cell, 32px);
   max-width: 100%;
-  max-height: 100%;
   object-fit: contain;
   transform: scale(1.12);
 }
@@ -99,11 +108,11 @@
   position: absolute;
   top: calc(100% + 8px);
   left: calc(
-    var(--cell-index, 0) * -1 * (var(--cell, 28px) + var(--cell-gap, var(--kc-space-2))) -
-      var(--kc-space-2)
+    var(--cell-index, 0) * -1 * (var(--cell, 32px) + var(--cell-gap, var(--kc-space-2))) -
+      var(--kc-space-1)
   );
   z-index: 2;
-  width: 162px;
+  width: 146px;
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -136,28 +145,26 @@
   color: var(--kc-cream-200);
 }
 
-/* Above every cell: the next one would otherwise paint over a badge that sticks out. */
+.badges {
+  display: flex;
+  justify-content: center;
+  gap: 1px;
+  height: 15px;
+}
+
 .state,
 .method {
-  position: absolute;
+  position: relative;
   z-index: 1;
   display: grid;
+  flex: none;
   place-items: center;
-  width: 14px;
-  height: 14px;
+  width: 15px;
+  height: 15px;
+  box-sizing: border-box;
   border-radius: 50%;
   background: var(--kc-cream-100);
   border: 1px solid var(--kc-ink-800);
-}
-
-.state {
-  top: -4px;
-  right: -6px;
-}
-
-.method {
-  bottom: -4px;
-  right: -6px;
 }
 
 .track {

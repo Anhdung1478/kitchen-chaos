@@ -89,6 +89,24 @@ describe("OrderCard", () => {
     expect(screen.queryByRole("img", { name: "Raw" })).not.toBeInTheDocument();
   });
 
+  it("is named by its label (dish and ingredients) when it has one", () => {
+    render(<OrderCard order={{ ...ORDER, label: "Fried rice: Egg, Onion, Rice" }} />);
+    expect(
+      screen.getByRole("article", { name: "Fried rice: Egg, Onion, Rice" }),
+    ).toBeInTheDocument();
+  });
+
+  it("keeps the badges in a row under each icon, never over it", () => {
+    const { container } = render(<OrderCard order={ORDER} />);
+    const badges = [...container.querySelectorAll("li > span:nth-child(2)")];
+    expect(badges).toHaveLength(3);
+    expect(badges[0]?.childElementCount).toBe(2);
+    expect(badges[1]?.childElementCount).toBe(1);
+    expect(badges[2]?.childElementCount).toBe(0);
+    const css = readFileSync(join(import.meta.dirname, "OrderCard.module.css"), "utf8");
+    expect(css).not.toMatch(/\.(state|method)\s*\{[^}]*position:\s*absolute/);
+  });
+
   it("shows the tooltip to the pointer only: not focusable, not read twice", () => {
     const components = ORDER.components.map((c) => ({ ...c, name: "Egg", steps: "Fry (Pan)" }));
     const { container } = render(<OrderCard order={{ ...ORDER, components }} />);

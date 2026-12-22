@@ -1,5 +1,5 @@
 import { listLevels, listRecipes } from "@kc/game-content";
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it } from "vitest";
 import { AppRoutes } from "../../app/routes";
@@ -72,8 +72,50 @@ describe("HowToPlayScreen", () => {
     const ramen = screen.getByTestId("howto-recipe-ramen");
     expect(within(ramen).getAllByTitle("Boil")[0]).toBeInTheDocument();
     expect(within(ramen).getAllByTitle("Cooked")[0]).toBeInTheDocument();
-    expect(within(ramen).getByText("Served in a bowl")).toBeInTheDocument();
+    expect(
+      within(screen.getByTestId("howto-family-ramen")).getByText("Served in a bowl"),
+    ).toBeInTheDocument();
     expect(within(ramen).getByText(/Found in: .*Floating Restaurant/)).toBeInTheDocument();
+  });
+
+  it("groups the dishes under six family headings", () => {
+    renderScreen();
+    const names = ["Bánh mì", "Rice", "Phở", "Rolls", "Ramen", "Curry"];
+    const section = screen.getByTestId("howto-section-recipes");
+    expect(
+      within(section)
+        .getAllByRole("heading", { level: 3 })
+        .map((h) => h.textContent),
+    ).toEqual(names);
+    const rolls = screen.getByTestId("howto-family-rolls");
+    expect(within(rolls).getByTestId("howto-recipe-spring-rolls")).toBeInTheDocument();
+    expect(within(rolls).queryByTestId("howto-recipe-ramen")).toBeNull();
+  });
+
+  it("jumps to a family with a button, moving the focus to its heading", () => {
+    renderScreen();
+    const nav = screen.getByRole("navigation", { name: "Jump to a family" });
+    fireEvent.click(within(nav).getByRole("button", { name: "Curry" }));
+    expect(screen.getByRole("heading", { name: "Curry" })).toHaveFocus();
+  });
+
+  it("says where a dish is found only when a kitchen has it", () => {
+    renderScreen();
+    for (const r of listRecipes()) {
+      const found = listLevels().some((l) => l.menu.includes(r.id));
+      const card = screen.getByTestId(`howto-recipe-${r.id}`);
+      expect(within(card).queryByText(/Found in/) !== null).toBe(found);
+    }
+  });
+
+  it("names each dish with its ingredients, once", () => {
+    useLanguage.getState().setLang("vi");
+    renderScreen();
+    const card = screen.getByTestId("howto-recipe-fried-rice");
+    expect(card).toHaveAccessibleName(
+      "Cơm chiên thập cẩm: Cơm, Trứng chiên, Cà rốt thái, Hành tây thái",
+    );
+    expect(card.querySelector("ul")).not.toHaveAttribute("aria-label");
   });
 
   it("is a scroll region reachable by keyboard", () => {
@@ -98,7 +140,7 @@ describe("HowToPlayScreen", () => {
     useLanguage.getState().setLang("vi");
     renderScreen();
     const card = screen.getByTestId("howto-recipe-banh-mi");
-    expect(card).toHaveTextContent("Có ở: Bếp Tập Sự, Chợ Đêm");
+    expect(card).toHaveTextContent("Có ở: Chợ Đêm");
   });
 
   it.each(["en", "vi"] as const)("renders every text in %s without a raw key or id", (lang) => {

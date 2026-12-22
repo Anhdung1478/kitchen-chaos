@@ -1,4 +1,4 @@
-import type { CSSProperties } from "react";
+import { useRef, type CSSProperties } from "react";
 import { useNavigate } from "react-router";
 import { PATHS } from "../../app/paths";
 import { BINDING_ACTIONS, resolveBindings } from "../../game/bindings";
@@ -7,9 +7,9 @@ import { useT } from "../../i18n/useT";
 import { useSettings } from "../../state/settings";
 import { componentRow } from "../../ui/hudLayout";
 import { METHOD_ICON } from "../../ui/OrderCard";
-import { Icon, KeyCap, Panel, ScreenFrame, type IconName } from "../../ui";
+import { Button, Icon, KeyCap, Panel, ScreenFrame, type IconName } from "../../ui";
 import { buildOrderCardData } from "../hud/orderCardData";
-import { recipeCards, type RecipeCardInfo } from "./recipeCards";
+import { recipeFamilies, type RecipeCardInfo } from "./recipeCards";
 import styles from "./HowToPlayScreen.module.css";
 
 const LOOP_STEPS: readonly { id: "prep" | "cook" | "plate" | "serve" | "wash"; icon: IconName }[] =
@@ -39,43 +39,44 @@ function RecipeCard({ card }: { card: RecipeCardInfo }) {
     })
     .join(", ");
   return (
-    <li className={styles.recipe} data-testid={`howto-recipe-${card.recipeId}`}>
+    <li
+      className={styles.recipe}
+      data-testid={`howto-recipe-${card.recipeId}`}
+      aria-label={data.label}
+    >
       <div className={styles.recipeHead}>
         <span className={styles.dish} aria-hidden="true">
           {data.icon}
         </span>
-        <h3 className={styles.recipeName}>{data.title}</h3>
+        <h4 className={styles.recipeName}>{data.title}</h4>
       </div>
       <ul
         className={styles.components}
-        aria-label={data.title}
         style={{ "--cell": `${row.cell}px`, "--cell-gap": `${row.gap}px` } as CSSProperties}
       >
         {data.components.map((c) => (
           <li key={c.key} className={styles.component} data-state={c.state}>
             {c.icon}
-            {c.state !== "raw" ? (
-              <span className={styles.state}>
-                <Icon
-                  name={c.state === "chopped" ? "knife" : "flame"}
-                  size={10}
-                  title={t(`stateAdj.${c.state}`)}
-                />
-              </span>
-            ) : null}
-            {c.method ? (
-              <span className={styles.method}>
-                <Icon name={METHOD_ICON[c.method]} size={10} title={t(`method.${c.method}`)} />
-              </span>
-            ) : null}
+            <span className={styles.badges}>
+              {c.state !== "raw" ? (
+                <span className={styles.state}>
+                  <Icon
+                    name={c.state === "chopped" ? "knife" : "flame"}
+                    size={11}
+                    title={t(`stateAdj.${c.state}`)}
+                  />
+                </span>
+              ) : null}
+              {c.method ? (
+                <span className={styles.method}>
+                  <Icon name={METHOD_ICON[c.method]} size={11} title={t(`method.${c.method}`)} />
+                </span>
+              ) : null}
+            </span>
           </li>
         ))}
       </ul>
-      <p className={styles.meta}>
-        <Icon name={card.container} size={16} />
-        {t(`howto.recipes.${card.container}`)}
-      </p>
-      <p className={styles.meta}>{t("howto.recipes.levels", { levels })}</p>
+      {levels ? <p className={styles.meta}>{t("howto.recipes.levels", { levels })}</p> : null}
     </li>
   );
 }
@@ -89,6 +90,14 @@ export function HowToPlayScreen() {
   const space = t("keys.space");
   const key = (action: "prepare" | "throw" | "dash") => keyLabel(bindings[action][0], space);
   const params = { prepare: key("prepare"), throw: key("throw"), dash: key("dash") };
+
+  const families = recipeFamilies();
+  const headings = useRef(new Map<string, HTMLHeadingElement>());
+  const jumpTo = (family: string) => {
+    const heading = headings.current.get(family);
+    heading?.scrollIntoView?.({ block: "start" });
+    heading?.focus({ preventScroll: true });
+  };
 
   return (
     <ScreenFrame title={t("howto.title")} onBack={() => navigate(PATHS.menu)} fill>
@@ -149,11 +158,38 @@ export function HowToPlayScreen() {
 
           <section className={styles.section} data-testid="howto-section-recipes">
             <h2 className={styles.heading}>{t("howto.recipes.title")}</h2>
-            <ul className={styles.recipes}>
-              {recipeCards().map((card) => (
-                <RecipeCard key={card.recipeId} card={card} />
+            <nav className={styles.jump} aria-label={t("howto.recipes.jump")}>
+              {families.map(({ family }) => (
+                <Button key={family} size="sm" variant="secondary" onClick={() => jumpTo(family)}>
+                  {t(`family.${family}`)}
+                </Button>
               ))}
-            </ul>
+            </nav>
+            {families.map(({ family, container, cards }) => (
+              <div key={family} className={styles.family} data-testid={`howto-family-${family}`}>
+                <div className={styles.familyHead}>
+                  <h3
+                    className={styles.familyName}
+                    tabIndex={-1}
+                    ref={(el) => {
+                      if (el) headings.current.set(family, el);
+                      else headings.current.delete(family);
+                    }}
+                  >
+                    {t(`family.${family}`)}
+                  </h3>
+                  <p className={styles.meta}>
+                    <Icon name={container} size={16} />
+                    {t(`howto.recipes.${container}`)}
+                  </p>
+                </div>
+                <ul className={styles.recipes}>
+                  {cards.map((card) => (
+                    <RecipeCard key={card.recipeId} card={card} />
+                  ))}
+                </ul>
+              </div>
+            ))}
           </section>
         </div>
       </Panel>

@@ -8,8 +8,9 @@
 
 .dish {
   display: inline-block;
-  width: 48px;
-  height: 48px;
+  box-sizing: border-box;
+  width: 32px;
+  height: 32px;
   border: var(--kc-outline);
   border-radius: 50%;
 }

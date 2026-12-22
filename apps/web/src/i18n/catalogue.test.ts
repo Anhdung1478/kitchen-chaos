@@ -209,6 +209,8 @@ describe("Vietnamese is translated", () => {
     "hud.penalty",
     "hud.points",
     "hud.stackCount",
+    "family.banh-mi",
+    "family.pho",
   ]);
 
   it("leaves no string identical to English outside the allow-list", () => {

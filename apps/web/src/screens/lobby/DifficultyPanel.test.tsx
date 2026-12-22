@@ -1,10 +1,15 @@
 import { render, screen, within } from "@testing-library/react";
-import { getLevel } from "@kc/game-content";
+import { getLevel, getRecipe } from "@kc/game-content";
 import { selectProfile } from "@kc/game-core";
 import { act } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { useLanguage } from "../../i18n/language";
+import { createT } from "../../i18n/translate";
+import type { MessageKey } from "../../i18n/types";
+import { buildOrderCardData } from "../hud/orderCardData";
 import { DifficultyPanel } from "./DifficultyPanel";
+
+const ORDER = { id: 0, recipeId: "", duration: 0, expiresAtTick: 0 };
 
 afterEach(() => act(() => useLanguage.getState().setLang("en")));
 
@@ -28,10 +33,15 @@ describe("DifficultyPanel", () => {
     const rows = within(within(panel).getByTestId("lobby-difficulty-menu")).getAllByRole(
       "listitem",
     );
-    expect(rows).toHaveLength(2);
-    expect(within(rows[0] as HTMLElement).getByText("Special bánh mì")).toBeInTheDocument();
-    expect(within(rows[1] as HTMLElement).getByText("Special fried rice")).toBeInTheDocument();
-    expect(within(rows[0] as HTMLElement).getByText(/Easy|Medium|Hard/)).toBeInTheDocument();
+    const menu = getLevel("starter-kitchen").menu;
+    expect(rows).toHaveLength(menu.length);
+    for (const [i, id] of menu.entries()) {
+      const row = rows[i] as HTMLElement;
+      expect(
+        within(row).getByText(createT("en")(`recipe.${id}` as MessageKey)),
+      ).toBeInTheDocument();
+      expect(within(row).getByText(/Easy|Medium|Hard/)).toBeInTheDocument();
+    }
     expect(within(panel).getByText(/Match length: \d+:\d\d/)).toBeInTheDocument();
   });
 
@@ -50,8 +60,25 @@ describe("DifficultyPanel", () => {
     render(<DifficultyPanel levelId="starter-kitchen" playerCount={3} />);
     const panel = screen.getByTestId("lobby-difficulty");
     expect(within(panel).getByText(/^Cứ \d+ giây có đơn mới$/)).toBeInTheDocument();
-    expect(within(panel).getByText("Bánh mì đặc biệt")).toBeInTheDocument();
-    expect(within(panel).getByText("Cơm chiên thập cẩm")).toBeInTheDocument();
+    for (const id of getLevel("starter-kitchen").menu) {
+      expect(
+        within(panel).getByText(createT("vi")(`recipe.${id}` as MessageKey)),
+      ).toBeInTheDocument();
+    }
+  });
+
+  it.each(["en", "vi"] as const)("shows each dish's ingredients and names the row (%s)", (lang) => {
+    act(() => useLanguage.getState().setLang(lang));
+    render(<DifficultyPanel levelId="night-market" playerCount={2} />);
+    const t = createT(lang);
+    const rows = within(screen.getByTestId("lobby-difficulty-menu")).getAllByRole("listitem");
+    for (const [i, id] of getLevel("night-market").menu.entries()) {
+      const row = rows[i] as HTMLElement;
+      expect(row).toHaveAccessibleName(buildOrderCardData(t, { ...ORDER, recipeId: id }).label);
+      expect(row.querySelectorAll("[data-ingredient]")).toHaveLength(
+        getRecipe(id).components.length,
+      );
+    }
   });
 
   it("follows the player count and lists extra stations only for teams that get them", () => {

@@ -122,14 +122,49 @@
   list-style: disc;
 }
 
+.jump {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--kc-space-2);
+  margin-bottom: var(--kc-space-4);
+}
+
+.family + .family {
+  margin-top: var(--kc-space-4);
+}
+
+.familyHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--kc-space-1) var(--kc-space-3);
+  margin-bottom: var(--kc-space-2);
+}
+
+.familyName {
+  scroll-margin-top: var(--kc-space-2);
+  margin: 0;
+  font-family: var(--kc-font-display);
+  font-size: var(--kc-text-h3-size);
+  line-height: var(--kc-text-h3-line);
+  font-weight: var(--kc-text-h3-weight);
+  border-radius: var(--kc-radius-sm);
+}
+
+.familyName:focus-visible {
+  outline: var(--kc-outline);
+  outline-offset: 2px;
+}
+
 .recipes {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
   gap: var(--kc-space-3);
 }
 
 .recipe {
   display: grid;
+  align-content: start;
   gap: var(--kc-space-2);
   padding: var(--kc-space-3);
   background: var(--kc-cream-50);
@@ -150,47 +185,42 @@
 
 .recipeName {
   margin: 0;
-  font-family: var(--kc-font-display);
-  font-size: var(--kc-text-h3-size);
-  line-height: var(--kc-text-h3-line);
-  font-weight: var(--kc-text-h3-weight);
+  font-size: var(--kc-text-small-size);
+  line-height: var(--kc-text-small-line);
+  font-weight: 800;
 }
 
 .components {
   display: flex;
   flex-wrap: wrap;
   gap: var(--kc-space-2) var(--cell-gap);
-  padding-right: 6px;
 }
 
 .component {
-  position: relative;
-  display: grid;
-  place-items: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
   width: var(--cell);
-  height: var(--cell);
+}
+
+.badges {
+  display: flex;
+  justify-content: center;
+  gap: 1px;
+  height: 15px;
 }
 
 .state,
 .method {
-  position: absolute;
   display: grid;
   place-items: center;
-  width: 14px;
-  height: 14px;
+  box-sizing: border-box;
+  width: 15px;
+  height: 15px;
   border-radius: 50%;
   background: var(--kc-cream-100);
   border: 1px solid var(--kc-ink-800);
-}
-
-.state {
-  top: -4px;
-  right: -6px;
-}
-
-.method {
-  right: -6px;
-  bottom: -4px;
 }
 
 .meta {
