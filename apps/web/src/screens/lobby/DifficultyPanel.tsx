@@ -1,7 +1,7 @@
 import { getLevel, getRecipe, stageNumber, type LevelDef, type RecipeDef } from "@kc/game-content";
 import { selectProfile } from "@kc/game-core";
 import { stageName } from "../../campaign/stageLabel";
-import { formatDuration } from "../../i18n/translate";
+import { formatDuration, formatNumber } from "../../i18n/translate";
 import { useT } from "../../i18n/useT";
 import type { PlayerCount } from "../../net/protocol";
 import { Heading, StarRating } from "../../ui";
@@ -105,7 +105,7 @@ export function DifficultyPanel({
                 {profile.starThresholds.map((score, i) => (
                   <li key={score}>
                     <StarRating stars={(i + 1) as 1 | 2 | 3} size="sm" />
-                    <span className="kc-num">{score}</span>
+                    <span className="kc-num">{formatNumber(score, t.lang)}</span>
                   </li>
                 ))}
               </ul>
