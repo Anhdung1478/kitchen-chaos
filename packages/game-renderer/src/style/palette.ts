@@ -227,13 +227,13 @@ export const THEMES: Record<LevelTheme, ThemePalette> = {
     wallBody: 0xf4d8b8,
     wallTrim: 0x9e5942,
     counterBody: 0x9c623a,
-    counterTop: 0x9fa89e,
+    counterTop: 0x8f9b92,
     counterPanel: 0x7a4827,
     stoveBody: 0xd7dde4,
     crateWood: 0xb7773f,
     accentA: 0xe8423b,
     accentB: 0x3e6fd8,
-    background: 0xb08f6b,
+    background: 0xa88762,
   },
   "night-market": {
     floorA: 0x3b3956,
@@ -291,7 +291,7 @@ export const LIGHTING_COLORS: Record<
   LevelTheme,
   { key: number; sky: number; ground: number; fog: number | null }
 > = {
-  "starter-kitchen": { key: 0xfff1d6, sky: 0xfff7ea, ground: 0xc9a27a, fog: null },
+  "starter-kitchen": { key: 0xffe6bf, sky: 0xfff3df, ground: 0xc9a27a, fog: null },
   "night-market": { key: 0xffeed8, sky: 0xa098b8, ground: 0x3a2c34, fog: 0x0d1126 },
   "floating-restaurant": { key: 0xffd3a1, sky: 0xffe3c4, ground: 0x3f8fa3, fog: 0xf6c597 },
   "test-kitchen": { key: 0xffffff, sky: 0xffffff, ground: 0xbfbfbf, fog: null },

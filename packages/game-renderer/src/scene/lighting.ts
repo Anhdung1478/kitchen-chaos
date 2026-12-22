@@ -18,11 +18,11 @@ export interface LightingPreset {
 export const LIGHTING_PRESETS: Readonly<Record<LevelTheme, LightingPreset>> = Object.freeze({
   "starter-kitchen": {
     keyColor: LIGHTING_COLORS["starter-kitchen"].key,
-    keyIntensity: 2.6,
-    keyDirection: [-0.45, 1, 0.6],
+    keyIntensity: 2.4,
+    keyDirection: [-0.6, 1, 0.5],
     skyColor: LIGHTING_COLORS["starter-kitchen"].sky,
     groundColor: LIGHTING_COLORS["starter-kitchen"].ground,
-    fillIntensity: 1.1,
+    fillIntensity: 1.0,
     fog: null,
   },
   "night-market": {

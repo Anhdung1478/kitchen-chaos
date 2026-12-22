@@ -39,12 +39,12 @@ function keyOf(kit: RendererKit, id: LevelTheme = "starter-kitchen") {
 describe("LIGHTING_PRESETS", () => {
   it("has the brief's numbers", () => {
     expect(LIGHTING_PRESETS["starter-kitchen"]).toEqual({
-      keyColor: 0xfff1d6,
-      keyIntensity: 2.6,
-      keyDirection: [-0.45, 1, 0.6],
-      skyColor: 0xfff7ea,
+      keyColor: 0xffe6bf,
+      keyIntensity: 2.4,
+      keyDirection: [-0.6, 1, 0.5],
+      skyColor: 0xfff3df,
       groundColor: 0xc9a27a,
-      fillIntensity: 1.1,
+      fillIntensity: 1.0,
       fog: null,
     });
     expect(LIGHTING_PRESETS["night-market"]).toEqual({
