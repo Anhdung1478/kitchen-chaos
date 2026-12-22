@@ -160,6 +160,19 @@ docker compose -f docker-compose.prod.yml --env-file .env.production cp postgres
 
 - Restore a backup into an empty or existing database: copy it back with `cp ./kc.dump postgres:/tmp/kc.dump`, then `exec postgres pg_restore -U kitchen -d kitchen_chaos --clean --if-exists /tmp/kc.dump`.
 
+## Opening all stages for one account
+
+For testing. The command takes the account's e-mail and `on` or `off`; it prints whether the database is local or remote and the outcome, never the address.
+
+- Development, or any checkout with `DATABASE_URL` set: `pnpm -s account:all-stages <e-mail> on`
+- Production stack (the image has no pnpm script for this, so call the file; this form was not tried):
+
+```sh
+docker compose -f docker-compose.prod.yml --env-file .env.production exec app node --import tsx src/cli/accountAllStages.ts <e-mail> on
+```
+
+The player sees the change when they next enter a room or load the profile. The typed address may stay in your shell history.
+
 ## HTTPS and WebSocket behind a reverse proxy
 
 Browsers keep the session cookie only over HTTPS (the cookie is `Secure` in production), so a public address needs HTTPS. The proxy must pass WebSocket upgrades (Socket.IO uses WebSocket only), keep the `Host` header, and add `X-Forwarded-For`. A Caddy example on the same host, with `game.example.com` pointing at it and ports 80 and 443 open:

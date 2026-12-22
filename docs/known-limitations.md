@@ -47,15 +47,16 @@ This is a game for friends, and everything below is known and accepted for the f
 - Results has no Thrown column; thrown items are saved but not shown.
 - On Results a guest who has left is listed by chef name (for example "Chef Basil") instead of their own name.
 - Chefs push each other, and the server alone decides the pushes, so a chef can look overlapped with another for a moment.
-- A thrown item can slip between two diagonally touching walls. Ten plain corner counters on the real levels have no walkable side, so an item that lands there is wasted.
-- On the Floating Restaurant the retracting plank moves a chef standing on it to the nearer deck, and food left on it falls into the water (the How to play screen says so). A chef standing on the plank's landing tile blocks the cook on the other side.
-- The Night Market's one-tile aisles let two chefs block each other.
+- A thrown item can slip between two diagonally touching walls. Some plain corner counters have no walkable side, so an item that lands there is wasted.
+- On stages 3-2 and 3-7 the retracting plank moves a chef standing on it to the nearer deck, and food left on it falls into the water (the How to play screen says so). A chef standing on the plank's landing tile blocks the cook on the other side.
+- One-tile aisles, as in the Night Market stages, let two chefs block each other.
 - Burn timing is the same on every level, so new players will burn food.
 
 - Solo play: the difficulty and star scores for one player are estimates that no person has tuned.
-- The new menus, points, deadlines and star scores were balanced with a model and scripts, not with long human play. The Starter Kitchen may be too generous: a scripted chef working alone got three stars there in every match.
-- At 4 players the model expects a fast team to wait for orders in the Starter Kitchen and the Night Market; with four chefs in the Starter Kitchen, someone often has no order of their own.
-- No kitchen offers 21 of the 37 dishes yet. How to play lists them without a place.
+- The 15 stages were balanced by calculation and scripted players, not by people. The model does not count throws, hand-offs or chefs in each other's way.
+- One star is low on purpose. 3 stars alone may be out of reach in some stages, also on purpose: split decks, gangplanks and long walks suit a team.
+- A guest does not see the host's stars: locks follow the host, the stars on the stage cards are the guest's own. So "Win 1-2 first" can name a stage the host has already won.
+- A match that could not be saved opens no stage.
 - While a guest is reloading, the lobby shows the difficulty figures for one chef, although the host cannot start until the guest is back or the slot hold ends.
 - Some texts still speak of a team when you play alone (for example "Team score" and "Great teamwork!" on Results, and the How to play tips about teammates).
 
@@ -64,7 +65,7 @@ This is a game for friends, and everything below is known and accepted for the f
 - There are short stutters: the level build takes 230–530 ms at match entry, the first switch to High quality during a match leaves one frame gap of about 130–180 ms, and a switch to Medium costs one task of about 120–135 ms. In a cold browser at High the last countdown digit can appear up to about 170 ms late.
 - A page that reloads during a match shows the order-card icons 0.8–1.8 s late.
 - Edge smoothing changes only from the next match (Settings says so). Everything else applies at once.
-- The Floating Restaurant at High reaches 268,155 of the 300,000-triangle budget.
+- The Floating Restaurant look at High is the closest to the 300,000-triangle budget (268,155, measured before Milestone 11).
 - At the smallest supported window (640×360) the layout is cramped: the dish names on the order cards are very small (the pictures carry the meaning), the ingredient pictures are small, the "(you)" mark on the player's own name tag can be cut, Login, the Main menu and the lobby scroll as pages, and a toast can cover the controls hint or the Results title for a few seconds.
 - The console shows a `THREE.Clock` deprecation warning on match pages. It comes from a library and is harmless.
 
@@ -88,8 +89,8 @@ This is a game for friends, and everything below is known and accepted for the f
 These need a human to look, listen or play; the automated checks cannot decide them.
 
 - Sound: the "done" sounds are about 2.3 dB quieter than the others by the loudness rule, and the fanfare balance, the volume sliders and the audibility of music were never judged by ear.
-- Star thresholds and difficulty: a human team should play each level with 2, 3 and 4 players and retune the numbers (they are data only). The same goes for the lone cook's burn pressure on the Floating Restaurant, the Night Market aisles and the burn timing.
-- The dishes of Milestone 10 have been cooked by test scripts only; no human has played the new menus.
+- Star thresholds and difficulty: a human team should play each stage with 2, 3 and 4 players and retune the numbers (they are data only). The same goes for the lone cook's burn pressure on the Floating Restaurant, the Night Market aisles and the burn timing.
+- The dishes of Milestone 10 and the stages of Milestone 11 have been played by test scripts only.
 - Some looks await the owner's eye: carried items facing up, the burn-warning badge over burnt food, the fire's smoke over a stove, and cooked rice and noodles on pale dishes.
 - Play over a real network, and the Low quality preset on a weak PC, were not tried.
 - Vietnamese wording: the strings in `apps/web/src/i18n/vi.ts` still await the owner's confirmation (prompts, How to play tips, lobby announcements, Settings, Results and History labels, dish, level and chef names).

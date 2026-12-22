@@ -1,6 +1,6 @@
 # Kitchen Chaos Implementation Plan
 
-**Goal:** Build a complete, playable, online 3D co-op cooking game for 1–4 authenticated players, with 37 dishes, 3 levels, persistent progress and a deployable server. **Platform:** PC (desktop and laptop) browsers only, by the owner's decision of 2026-12-17: no phone, tablet or touch support is planned or tested; small desktop windows, down to 640×360, remain supported as a PC case. Macs and the Safari browser are not supported and not tested for now (nobody in the owner's group plays on a Mac); the game is built and tested in Chromium only (the real-browser passes and the end-to-end suite run in Chromium), and Firefox and Edge were not tested. Support is deferred: it is to be added later, if it is needed (when someone in the group plays on a Mac).
+**Goal:** Build a complete, playable, online 3D co-op cooking game for 1–4 authenticated players, with 37 dishes, 15 stages in three chapters, persistent progress and a deployable server. **Platform:** PC (desktop and laptop) browsers only, by the owner's decision of 2026-12-17: no phone, tablet or touch support is planned or tested; small desktop windows, down to 640×360, remain supported as a PC case. Macs and the Safari browser are not supported and not tested for now (nobody in the owner's group plays on a Mac); the game is built and tested in Chromium only (the real-browser passes and the end-to-end suite run in Chromium), and Firefox and Edge were not tested. Support is deferred: it is to be added later, if it is needed (when someone in the group plays on a Mac).
 
 **Architecture:** A pnpm monorepo. A pure, deterministic simulation (`game-core`) runs on an authoritative Node server at 60 Hz. Browsers send one input per tick and receive snapshots at 20 Hz over Socket.IO, predict their own movement with the same code at the same fixed step, and render with React Three Fiber using procedural Three.js models. Accounts and finished match results are stored in PostgreSQL through Prisma.
 
@@ -36,7 +36,7 @@ Each track task names the master-plan tasks below that it serves (its `**Milesto
 - All content is original. Recipes, levels and ingredients are data in `game-content`; adding one must not need engine changes.
 - All visible text goes through i18n (`en` default, `vi`). Dish names follow the language: each of the 37 dishes has an English and a Vietnamese name (game-design §6, `plans/id-registry.md`).
 - The 3D game is rendered with Three.js. No 2D canvas or CSS stand-in for gameplay.
-- Out of scope: public matchmaking, voice chat, friends, global leaderboards, ranked play, monetisation, AI chefs, story campaign, map editor, inventories. (Chapters and stages are approved for [Milestone 11](plans/milestone-11.md) and not started; until then there is no campaign.)
+- Out of scope: public matchmaking, voice chat, friends, global leaderboards, ranked play, monetisation, AI chefs, story campaign, map editor, inventories. (The chapters and stages of [Milestone 11](plans/milestone-11.md) are not a story campaign: they have no story and no map.)
 - Every task is test-first where it has logic (write the failing test, see it fail, implement, see it pass, commit).
 - Each task commits only its own paths (`git commit … -- <paths>`). Tasks never push; the orchestrator pushes at milestone gates after `pnpm check` is green.
 
@@ -297,9 +297,9 @@ Design, rules and tasks: [plans/milestone-10.md](plans/milestone-10.md). All tas
 
 **Done when:** all 37 dishes can be cooked and told apart on the order card at 640×360 and larger, every kitchen offers at least 4 dishes, the Starter Kitchen has none with 4 ingredients, and the full gate passes.
 
-## Milestone 11 — Chapters and stages (approved, not started)
+## Milestone 11 — Chapters and stages (built, gate open)
 
-Three chapters with 3, 5 and 7 stages that open one after another, filling grilled bread without a plate, and a flag that opens all stages for one account. Design, rules and tasks: [plans/milestone-11.md](plans/milestone-11.md).
+Three chapters with 3, 5 and 7 stages that open one after another, filling grilled bread without a plate, and a flag that opens all stages for one account. Design, rules and tasks: [plans/milestone-11.md](plans/milestone-11.md). Tasks 11.1 to 11.7 are done; 11.8 (balance) and 11.9 (documents and gate) are open.
 
 ## Risks
 

@@ -96,13 +96,13 @@ Every one of the 37 dishes appears in at least one stage; a check enforces this.
 
 ## Tasks
 
-- [ ] **11.1 Filling the bread** without a plate.
-- [ ] **11.2 Chapters and themes as data;** the renderer uses the theme instead of the kitchen's name.
-- [ ] **11.3 Chapter 1 layouts** (1-1, 1-2) and their numbers. **The owner tries Chapter 1 here,** before the other ten are built.
-- [ ] **11.4 Unlocking on the server,** with the flag for one account and tests for host change, rematch and a locked stage.
-- [ ] **11.5 Screens:** picker, results, menu, profile, history.
-- [ ] **11.6 Chapter 2 layouts** (2-1 to 2-4).
-- [ ] **11.7 Chapter 3 layouts** (3-1 to 3-6).
+- [x] **11.1 Filling the bread** without a plate.
+- [x] **11.2 Chapters and themes as data;** the renderer uses the theme instead of the kitchen's name.
+- [x] **11.3 Chapter 1 layouts** (1-1, 1-2) and their numbers. **The owner tries Chapter 1 here,** before the other ten are built.
+- [x] **11.4 Unlocking on the server,** with the flag for one account and tests for host change, rematch and a locked stage.
+- [x] **11.5 Screens:** picker, results, menu, profile, history.
+- [x] **11.6 Chapter 2 layouts** (2-1 to 2-4).
+- [x] **11.7 Chapter 3 layouts** (3-1 to 3-6).
 - [ ] **11.8 Balance** of all 15 stages for 1 to 4 players, with the solo check.
 - [ ] **11.9 Documents and gate:** full test run; in a real browser, Chapter 1 won in order from a new account, one stage of each other chapter, host change, 1, 2 and 4 players; push.
 

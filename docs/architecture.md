@@ -32,7 +32,7 @@
 | Package | Depends on | Responsibility |
 |---|---|---|
 | `packages/shared` | zod | Network protocol: event names, payload types and zod schemas. API DTOs, validation rules (username, password, display name), constants (tick rates, room limits). |
-| `packages/game-content` | shared | Typed **data only**: ingredients, transitions, cookware, stations, recipes, levels (ASCII + legend), difficulty profiles, chef presets. Validated by zod schemas at load. |
+| `packages/game-content` | shared | Typed **data only**: ingredients, transitions, cookware, stations, recipes, levels (ASCII + legend), chapters (the campaign order) and the rule for which stages are open, difficulty profiles, chef presets. Validated by zod schemas at load. |
 | `packages/game-core` | shared, game-content | Pure TypeScript, deterministic simulation with no DOM, three, React or Node APIs. Modules listed in §3. |
 | `packages/game-renderer` | three, game-content | `ModelRegistry` plus procedural model generators, shared materials and geometry cache, particle FX, animation rigs. No gameplay rules. |
 | `apps/server` | shared, game-core, game-content, Prisma | HTTP API, auth, sessions, Socket.IO, rooms, match runner, persistence. |
@@ -43,7 +43,7 @@ Import rules (ESLint `no-restricted-imports`):
 - `game-renderer` must not import `game-core`. It renders a view model, not the simulation.
 - `apps/web` must not import server code, and the reverse.
 
-Workspace packages export TypeScript source (`"exports": { ".": "./src/index.ts" }`). Vite (web), `tsx` (server in development), Vitest and `tsup` (production server bundle) all compile it directly, so there is no per-package build step. The production bundle keeps the Prisma client and `@node-rs/argon2` external, since both ship native or generated files.
+Workspace packages export TypeScript source (`"exports": { ".": "./src/index.ts" }`). Vite (web), `tsx` (server, in development and in the production image) and Vitest all compile it directly, so there is no per-package build step.
 
 ## 3. game-core modules
 
@@ -80,9 +80,10 @@ apps/server/src/
   mail/          the Mailer interface, its SMTP and development senders, the text of the reset mail
   profile/       profile, settings and match history routes
   realtime/      Socket.IO setup, handshake auth, event routing, payload validation
-  rooms/         RoomManager, Room (lobby state machine), codes, cleanup
+  rooms/         RoomManager, Room (lobby state machine), stage locking, codes, cleanup
   match/         MatchRunner (fixed-timestep loop around game-core), snapshot broadcaster
-  persistence/   MatchResultService (transactional, idempotent)
+  persistence/   MatchResultService (transactional, idempotent), ProgressService (a player's stars and all-stages flag)
+  cli/           local commands: all stages open for one account
   app.ts (createApp(deps, services)), bootstrap.ts, deps.ts, services.ts, server.ts (entry)
 ```
 

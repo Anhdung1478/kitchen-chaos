@@ -248,7 +248,7 @@ interface ItemSnap {
 type ItemLoc =
   | { t: "held"; slot: number }
   | { t: "station"; id: number }
-  | { t: "in"; item: number; index: number }      // inside a container or cookware
+  | { t: "in"; item: number; index: number }      // inside a container, cookware or filled bread
   | { t: "floor"; x: number; y: number }
   | { t: "fly"; x: number; y: number; dx: number; dy: number };
 

@@ -1,8 +1,8 @@
 # Kitchen Chaos
 
-An original online 3D co-op cooking game for 1–4 players, played in PC browsers (the interface is in English and Vietnamese). Alone or with friends in one shared kitchen, you chop, cook, plate and serve orders against the clock on three levels. There are 37 dishes of 2 to 4 ingredients in six families (bánh mì, rice, phở, rolls, ramen, curry); each stage offers two to six of them, and the first chapter only those of 2 or 3. A host who is alone in a room can start at once, without the ready flag. A forgotten password can be reset with a code sent by email.
+An original online 3D co-op cooking game for 1–4 players, played in PC browsers (the interface is in English and Vietnamese). Alone or with friends in one shared kitchen, you chop, cook, plate and serve orders against the clock. There are three chapters with 3, 5 and 7 stages (15 kitchens). Winning a stage with 1 star opens the next one. In a room, the host's progress decides which stages can be played; everyone in the team keeps the stars in their own progress. Grilled bread can be filled without a plate, but serving needs a plate. There are 37 dishes of 2 to 4 ingredients in six families (bánh mì, rice, phở, rolls, ramen, curry); each stage offers two to six of them, and the first chapter only those of 2 or 3. A host who is alone in a room can start at once, without the ready flag. A forgotten password can be reset with a code sent by email.
 
-**Status (2026-12-22):** Milestones 1–10 complete. Milestone 11 (chapters and stages) is approved and not started. The production stack has been built, run and played through a Cloudflare quick tunnel; there is no public deployment.
+**Status (2026-12-22):** Milestones 1–10 complete. Milestone 11 (chapters and stages) is built; its balance pass and final test run are open. The production stack has been built, run and played through a Cloudflare quick tunnel; there is no public deployment.
 
 ## Requirements
 
@@ -51,13 +51,23 @@ On a machine with many CPU cores and 16 GB of RAM, `pnpm test` starts one worker
 
 `pnpm e2e` runs the Playwright specs in `tests/e2e` in Chromium. It needs `pnpm db:up`. It starts its own game server on port 4122 and `vite --mode test` on port 4173, and refuses to start if either port is taken. The game server runs under a small supervisor whose control API listens on 127.0.0.1:4124 (the persistence spec uses it to restart the server), so keep port 4124 free too. It uses only the `kitchen_chaos_test` database, on localhost. It is not part of `pnpm check`. Never run it at the same time as `pnpm test:integration`: that suite empties every table, including the accounts the end-to-end tests are using.
 
+## Opening all stages for one account
+
+For testing, one account can have every stage open. With the database running and migrated:
+
+```sh
+pnpm -s account:all-stages <e-mail> on    # "off" takes it back
+```
+
+It uses `DATABASE_URL` from the environment or `.env`, and prints whether that database is local or remote and whether it worked. `-s` keeps pnpm from echoing the address. The player sees the change when they next enter a room or load the profile. Stars and history stay as played. For the production stack see [the deployment guide](docs/deployment.md#opening-all-stages-for-one-account). To open everything for every player, set `UNLOCK_ALL_STAGES=true`.
+
 ## Project structure
 
 ```
 apps/server/            Express + Socket.IO server (authoritative game server)
 apps/web/               React + Vite + React Three Fiber client
 packages/shared/        Network protocol types and zod schemas, validation rules, constants
-packages/game-content/  Recipes, ingredients, levels and chefs as data
+packages/game-content/  Recipes, ingredients, chapters, levels and chefs as data
 packages/game-core/     Deterministic game simulation
 packages/game-renderer/ Procedural Three.js models
 prisma/                 Database schema and migrations
@@ -70,16 +80,18 @@ Workspace packages export their TypeScript source directly; there is no per-pack
 
 ## Database in brief
 
-PostgreSQL, through Prisma (`prisma/schema.prisma`). Eight models: `User` (account), `PlayerProfile` (display name, chef, lifetime totals), `PlayerSettings` (audio, graphics, key bindings, language), `Session` (a hashed session token per sign-in), `PasswordReset` (a user's one open password reset: a hashed code with its tries, or, once the right code was typed, a hashed token; each with an expiry), `Match` (one finished match: level, score, stars, times), `MatchParticipant` (each player's slot, chef, stats and personal-best flag in a match) and `LevelProgress` (best score, best stars and matches played per player and level). Positions, items, orders in progress and rooms are never stored. The tables, constraints and write rules are in [docs/database-schema.md](docs/database-schema.md).
+PostgreSQL, through Prisma (`prisma/schema.prisma`). Eight models: `User` (account, with the all-stages flag), `PlayerProfile` (display name, chef, lifetime totals), `PlayerSettings` (audio, graphics, key bindings, language), `Session` (a hashed session token per sign-in), `PasswordReset` (a user's one open password reset: a hashed code with its tries, or, once the right code was typed, a hashed token; each with an expiry), `Match` (one finished match: level, score, stars, times), `MatchParticipant` (each player's slot, chef, stats and personal-best flag in a match) and `LevelProgress` (best score, best stars and matches played per player and level). Positions, items, orders in progress and rooms are never stored. The tables, constraints and write rules are in [docs/database-schema.md](docs/database-schema.md).
 
 ## Test results (2026-12-22, at commit bd57a48)
+
+These results are from before Milestone 11.
 
 - `pnpm exec eslint .`, `pnpm typecheck` and `pnpm exec prettier --check .`: clean.
 - `pnpm test`: 372 files, 7685 tests pass.
 - `pnpm test:integration`: 15 files, 350 tests pass.
 - `pnpm e2e`: 28 of 28 tests pass (14 spec files).
 - `pnpm e2e:prod` (the built app served by the real server): 3 of 3 pass.
-- Coverage: every case in the required-coverage table of [docs/implementation-plan.md](docs/implementation-plan.md) was covered (46 of 46, counted on 2026-12-22 at commit f1b717b; not measured again since). Real levels are played end to end with two players; the 3- and 4-player end-to-end matches run on the test kitchen.
+- Coverage: every case in the required-coverage table of [docs/implementation-plan.md](docs/implementation-plan.md) was covered (46 of 46, counted on 2026-12-22 at commit f1b717b; not measured again since). The three kitchens of that time were played end to end with two players; the 3- and 4-player end-to-end matches run on the test kitchen.
 - Real-browser pass (Chromium, played by a script with real key presses, not by people): 1, 2 and 4 players in full matches on the new menus passed; median frame time 6.1 ms with no console errors. Not checked in the browser: 3 players and reconnect (covered by the end-to-end tests only). Not checked at all: sound, other browsers and human play. Password reset was last tried in the browser at commit c052600; sending real mail was not tried.
 
 ## Production and hosting
@@ -99,7 +111,7 @@ The full list is in [docs/known-limitations.md](docs/known-limitations.md). The 
 
 ## Next steps
 
-- A human playtest on each level to tune star thresholds, difficulty and burn timing.
+- A human playtest of the stages to tune star thresholds, difficulty and burn timing.
 - Judge the sound by ear, and have the owner confirm the Vietnamese wording.
 - Try Firefox, and Macs and Safari if anyone needs them.
 - Check what the production run did not cover: a Linux host, Caddy or nginx, players on other networks, backup and restore, and an update by `git pull`.
@@ -108,7 +120,7 @@ The full list is in [docs/known-limitations.md](docs/known-limitations.md). The 
 
 ## Documents
 
-- [Game design](docs/game-design.md): controls, ingredients, stations, the 37 dishes, scoring, difficulty and the three levels.
+- [Game design](docs/game-design.md): controls, ingredients, stations, the 37 dishes, scoring, difficulty, the chapters and the stages.
 - [Architecture](docs/architecture.md): packages, data flow and key technical decisions.
 - [Database schema](docs/database-schema.md): PostgreSQL tables, constraints and write rules.
 - [Network protocol](docs/network-protocol.md): REST API and Socket.IO events.
