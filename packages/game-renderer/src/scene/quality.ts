@@ -9,6 +9,12 @@ export interface AoSettings {
   readonly halfRes: boolean;
 }
 
+export interface BloomSettings {
+  readonly threshold: number;
+  readonly intensity: number;
+  readonly radius: number;
+}
+
 export interface QualitySettings {
   readonly shadows: boolean;
   readonly shadowMapSize: number;
@@ -16,6 +22,7 @@ export interface QualitySettings {
   readonly ao: AoSettings | null;
   /** Halos round the lamps (overlays/glow.ts). */
   readonly glow: boolean;
+  readonly bloom: BloomSettings | null;
   readonly particleScale: number;
   readonly maxPixelRatio: number;
   readonly waterWaves: boolean;
@@ -30,6 +37,7 @@ export const QUALITY_PRESETS: Readonly<Record<QualityLevel, QualitySettings>> = 
     shadowRadius: 0,
     ao: null,
     glow: false,
+    bloom: null,
     particleScale: 0.4,
     maxPixelRatio: 1,
     waterWaves: false,
@@ -41,6 +49,7 @@ export const QUALITY_PRESETS: Readonly<Record<QualityLevel, QualitySettings>> = 
     shadowRadius: 3,
     ao: null,
     glow: true,
+    bloom: null,
     particleScale: 0.75,
     maxPixelRatio: 1.5,
     waterWaves: true,
@@ -58,6 +67,7 @@ export const QUALITY_PRESETS: Readonly<Record<QualityLevel, QualitySettings>> = 
       halfRes: true,
     } as const),
     glow: true,
+    bloom: Object.freeze({ threshold: 0.85, intensity: 0.5, radius: 0.6 }),
     particleScale: 1,
     maxPixelRatio: 2,
     waterWaves: true,

@@ -10,6 +10,7 @@ describe("QUALITY_PRESETS", () => {
       shadowRadius: 0,
       ao: null,
       glow: false,
+      bloom: null,
       particleScale: 0.4,
       maxPixelRatio: 1,
       waterWaves: false,
@@ -24,6 +25,7 @@ describe("QUALITY_PRESETS", () => {
       shadowRadius: 3,
       ao: null,
       glow: true,
+      bloom: null,
       particleScale: 0.75,
       maxPixelRatio: 1.5,
       waterWaves: true,
@@ -38,6 +40,7 @@ describe("QUALITY_PRESETS", () => {
       shadowRadius: 4,
       ao: { aoRadius: 0.8, distanceFalloff: 0.3, intensity: 2.5, quality: "medium", halfRes: true },
       glow: true,
+      bloom: { threshold: 0.85, intensity: 0.5, radius: 0.6 },
       particleScale: 1,
       maxPixelRatio: 2,
       waterWaves: true,
@@ -53,6 +56,7 @@ describe("QUALITY_PRESETS", () => {
       expect(Object.isFrozen(QUALITY_PRESETS[level])).toBe(true);
     }
     expect(Object.isFrozen(QUALITY_PRESETS.high.ao)).toBe(true);
+    expect(Object.isFrozen(QUALITY_PRESETS.high.bloom)).toBe(true);
     expect(() => {
       (QUALITY_PRESETS.low as { shadows: boolean }).shadows = true;
     }).toThrow(TypeError);

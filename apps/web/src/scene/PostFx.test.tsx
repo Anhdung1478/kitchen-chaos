@@ -10,6 +10,7 @@ import { PostFx } from "./PostFx";
 const spies = vi.hoisted(() => ({
   tone: vi.fn<(p: Record<string, unknown>) => null>(() => null),
   n8ao: vi.fn<(p: Record<string, unknown>) => null>(() => null),
+  bloom: vi.fn<(p: Record<string, unknown>) => null>(() => null),
 }));
 vi.mock("@react-three/postprocessing", () => ({
   EffectComposer: ({
@@ -34,6 +35,7 @@ vi.mock("@react-three/postprocessing", () => ({
   ),
   ToneMapping: (p: Record<string, unknown>) => spies.tone(p),
   N8AO: (p: Record<string, unknown>) => spies.n8ao(p),
+  Bloom: (p: Record<string, unknown>) => spies.bloom(p),
 }));
 
 const original = useSettings.getState().value;
@@ -45,6 +47,7 @@ describe("PostFx", () => {
     useSettings.setState({ value: original });
     spies.n8ao.mockClear();
     spies.tone.mockClear();
+    spies.bloom.mockClear();
   });
 
   it("applies the renderer's neutral tone mapping after N8AO at high, since the composer disables it", () => {
@@ -60,6 +63,7 @@ describe("PostFx", () => {
     const { container } = render(<PostFx />);
     expect(container).toBeEmptyDOMElement();
     expect(spies.n8ao).not.toHaveBeenCalled();
+    expect(spies.bloom).not.toHaveBeenCalled();
   });
 
   it("draws only while enabled (ShaderWarmup holds it back until the scene is ready), and hands out the composer", () => {
@@ -87,5 +91,22 @@ describe("PostFx", () => {
       quality: ao?.quality,
       halfRes: ao?.halfRes,
     });
+  });
+
+  it("blooms with the preset's values between N8AO and the tone mapping at high", () => {
+    setQuality("high");
+    render(<PostFx />);
+    const bloom = QUALITY_PRESETS.high.bloom;
+    expect(spies.bloom).toHaveBeenCalledTimes(1);
+    expect(spies.bloom.mock.calls[0]?.[0]).toEqual({
+      mipmapBlur: true,
+      luminanceThreshold: bloom?.threshold,
+      intensity: bloom?.intensity,
+      radius: bloom?.radius,
+    });
+    const at = (spy: { mock: { invocationCallOrder: number[] } }) =>
+      spy.mock.invocationCallOrder[0] ?? NaN;
+    expect(at(spies.n8ao)).toBeLessThan(at(spies.bloom));
+    expect(at(spies.bloom)).toBeLessThan(at(spies.tone));
   });
 });
