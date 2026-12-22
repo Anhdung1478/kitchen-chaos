@@ -94,6 +94,7 @@ Stage ids of [Milestone 11](milestone-11.md) that are approved and have no level
 | `container:<id>` and `container:<id>:dirty` | `plate`, `bowl`. |
 | `item:extinguisher`, `item:dirty-stack` | Equipment. |
 | `filled-bread:<cooked\|burnt>:<ids>` | Grilled (or burnt) bread with fillings and no plate: the ids of its fillings in alphabetical order, joined by `+` (`filled-bread:cooked:cucumber+pork`). 15 sets, every part of the fillings of a bánh mì. The renderer lists them itself; content does not ask for them. |
+| `plated-bread:<cooked\|burnt>:<ids>` | The same 15 sets on a plate, for bread with fillings that is no dish of the menu: unfinished, or burnt. |
 | `dish:<recipeId>` | The finished dish, shown when a container's contents exactly match a recipe. Otherwise the contents are shown as individual ingredient models arranged on the container. |
 | `station:<stationType>` | A station. |
 | `tile:<tileType>` | A floor, wall, water or gangplank tile. |

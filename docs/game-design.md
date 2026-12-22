@@ -146,7 +146,7 @@ The server resolves every interaction. The rules, in order of precedence (the ex
 - Bread with fillings is one thing: it is picked up, put down and dropped as a whole. It can't go on a board, a grill or into cookware, and it can't be thrown. Bread takes no filling while it lies on a grill, and two breads never combine. The trash and a fire take the bread and everything in it.
 - It goes onto a plate, or a plate scoops it up, with all its fillings at once if they fit with what is on the plate; if not, nothing moves. From then on it is an ordinary plate of food.
 - **Serving still needs a plate.** Bread without one is refused at the serving window, and it earns nothing extra.
-- It looks like the open bánh mì of the finished dish with exactly its fillings.
+- It looks like the open bánh mì of the finished dish with exactly its fillings, on a plate too, finished or not.
 
 ### Throwing (Q)
 - Only a single uncontained ingredient can be thrown, not bread with fillings, containers, cookware or the extinguisher.

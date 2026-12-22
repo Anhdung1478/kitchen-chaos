@@ -882,6 +882,8 @@ export const MAX_FILLINGS: number;
 export function isBread(item: { kind: string; def: string }): boolean;
 /** Grilled bread: takes fillings (§5.4 row 10). Burnt bread keeps those it has. */
 export function takesFillings(item: { kind: string; def: string; state: ItemState | null }): boolean;
+/** Chopped or cooked: the store puts nothing else into bread. */
+export function isReadyFilling(item: { state?: ItemState | null | undefined }): boolean;
 ```
 
 ### 3.8 `processing/`
@@ -1399,7 +1401,7 @@ Items: a table keyed by id, upserted from `items` and deleted by `removedItems`,
 - **Orders:** `nextOrderId` starts at 1, +1 per spawned order.
 - **Players** are identified by `slot` (0–3) everywhere: in `held`, events and snapshots. `userId` appears only in `MatchPlayerInit`, `PlayerState` and `MatchResult`.
 - Single-location invariant: every live item is in exactly one of `held` (its slot's `heldItemId` points to it), `onStation` (that station's `itemId` points to it), `inContainer` (its id appears exactly once in the parent's `contents`), `onFloor`, or `flying`. No two `onFloor` items share a tile. A station holds at most one item. A chef holds at most one.
-- **Bread with fillings:** the only ingredient that can be a parent. A bread's `contents` are at most 3 ingredients, which have no contents themselves; it is `cooked`, or `burnt` with every filling burnt; and while it has any, it is held, on a station or on the floor, never `inContainer` or `flying`. So contents never nest: a plate, bowl or cookware holds ingredients without contents. On the wire the fillings are `{t:"in", item: breadId, index}`, as in any container.
+- **Bread with fillings:** the only ingredient that can be a parent. A bread's `contents` are at most 3 ingredients, each once, which have no contents themselves; it is `cooked` and its fillings `chopped` or `cooked`, or it is `burnt` with every filling burnt; and while it has any, it is held, on a station or on the floor, never `inContainer` or `flying`. So contents never nest: a plate, bowl or cookware holds ingredients without contents. On the wire the fillings are `{t:"in", item: breadId, index}`, as in any container.
 
 ### 5.2 Inputs (consumed by `queueInput` and step 5)
 - `queueInput` ignores the input unless: `phase === "playing"`, which is true only once tick `startsAtTick` (181) has run, so the first input any player gets applied is applied in tick 182; the slot is present and connected; `seq` is a non-negative safe integer and `seq > lastQueuedSeq` (otherwise the message is ignored with no state change); `seq`, `mx` and `my` are finite. If `credits < 1`, the input is dropped. Otherwise `credits −= 1`, `lastQueuedSeq = seq`, `ticksSinceReceived = 0`, and the input is appended. If the queue then holds more than `INPUT_QUEUE_MAX`, the oldest are dropped.
@@ -1555,7 +1557,7 @@ Two renderer exports share a name with content exports but differ in type: the r
 Model conventions (shared with game-core's coordinates, §5.3): 1 unit = 1 tile; grid `(x, y)` → world `(x, 0, y)`, so a tile centre is `(x + 0.5, 0, y + 0.5)`; models face `+z` at rotation 0 and sit on `y = 0`. The web converts a facing byte to a yaw with `yawFromGridDirection(facingVector(f).x, facingVector(f).y)`.
 
 The web picks a model key for each `ItemSnap` like this:
-- Bread with fillings → the renderer's `filledBreadKey(state, fillings)`, one model with exactly these fillings; the fillings themselves are hidden, as the contents of a dish are.
+- Bread with fillings → the renderer's `filledBreadKey(state, fillings)`, one model with exactly these fillings; the fillings themselves are hidden, as the contents of a dish are. A plate with bread and fillings that are no dish of the menu (unfinished, another kitchen's dish, burnt) → `platedBreadKey(state, fillings)`, the same sandwich on a plate; bread alone on a plate, or fillings without bread, stay loose. The prompt names bread with fillings "Filled Baguette" / "Bánh mì kẹp" (`item.filledBread`).
 - Any other ingredient → the first key of `ingredientModelKeys(def, state, method)` that the registry has (the renderer's `modelKeyForItem` gives the same answer).
 - Cookware → `cookwareModelKey`.
 - A container → `containerModelKey(def, false)`. If its contents form an exact dish of some menu recipe (game-core `finishedDishOf(container, items, menu)` returns that recipe), `dishModelKey(recipeId)` is drawn on it instead of the individual ingredients. The renderer holds no recipe rules.
