@@ -10,7 +10,7 @@ and paste the printed part below the "What this is" section (the script prints o
 
 ## What this is, and is not
 
-It is a deterministic **estimate**, not a playtest. It walks the real level grids (with the extra stations of each player count), takes the timings from the content data, and works out how many orders a team of 1, 2, 3 or 4 could serve and what that scores. The numbers are a starting point for star thresholds; real tuning needs real players and is a data-only change (`starThresholds` in each level's profiles). The thresholds of Chapter 1 are the suggested ones below. The Night Market and the Floating Restaurant still have a first star from the older rule (60% of the average score) until their chapters are built; their 2 and 3 stars are the suggested ones. The test kitchen is not in the tables: its numbers are set by hand (1 star is 30, so that the one early ramen of the end-to-end tests, 34 points, earns it).
+It is a deterministic **estimate**, not a playtest. It walks the real level grids (with the extra stations of each player count), takes the timings from the content data, and works out how many orders a team of 1, 2, 3 or 4 could serve and what that scores. The numbers are a starting point for star thresholds; real tuning needs real players and is a data-only change (`starThresholds` in each level's profiles). The thresholds of every stage are the suggested ones below. The test kitchen is not in the tables: its numbers are set by hand (1 star is 30, so that the one early ramen of the end-to-end tests, 34 points, earns it).
 
 ## The star rule
 
@@ -43,9 +43,38 @@ Stars are not a measure of difficulty between stages: 1-3 has lower scores than 
 
 **Four chefs in the Full Kitchen** often had no order of their own: only 4 could be open and one came every 16 s. Now 5 can be open and one comes every 10 s, so in the model, with the same dishes, every chef has an order for 86% of the match instead of 47%. Deadlines are longer than before (×1.7 instead of ×1.4), and no order expires for the model's average team.
 
-## The other two kitchens
+## Chapter 2: how the difficulty rises
 
-The Night Market and the Floating Restaurant are unchanged since Milestone 10 and are tuned with their chapters. Where the order supply is the limit (bottleneck "order supply" below), a team that has served the scheduled orders works on one new order at a time, and chefs stand around.
+The same rules hold in Chapter 2, checked by the same test, with a slow team that serves a dish every 35 s. 2-1 starts calmer than 1-3: its phở needs one pot and no pan or grill. The dishes with four ingredients from 2-4 on are the largest step.
+
+| Stage | Players | Order every | Orders at once | Mean deadline | Work per order | Load | Slow team | Stars |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 2-1 | 1 | 40 s | 2 | 177 s | 18.2 s | 46% | 231 | 50 / 155 / 280 |
+| 2-1 | 2 | 21 s | 3 | 123 s | 18.7 s | 47% | 129 | 105 / 320 / 540 |
+| 2-1 | 3 | 15 s | 4 | 122 s | 19.0 s | 42% | 110 | 110 / 460 / 765 |
+| 2-1 | 4 | 12 s | 5 | 118 s | 19.5 s | 41% | 96 | 95 / 605 / 945 |
+| 2-2 | 1 | 40 s | 2 | 168 s | 19.2 s | 48% | 218 | 55 / 160 / 285 |
+| 2-2 | 2 | 20 s | 3 | 121 s | 20.0 s | 50% | 143 | 110 / 330 / 580 |
+| 2-2 | 3 | 14 s | 4 | 119 s | 20.4 s | 51% | 117 | 115 / 505 / 850 |
+| 2-2 | 4 | 11 s | 5 | 115 s | 20.4 s | 47% | 94 | 90 / 650 / 1085 |
+| 2-3 | 1 | 40 s | 2 | 162 s | 22.0 s | 55% | 258 | 45 / 145 / 255 |
+| 2-3 | 2 | 19 s | 3 | 116 s | 22.5 s | 61% | 178 | 105 / 315 / 550 |
+| 2-3 | 3 | 13 s | 4 | 113 s | 21.6 s | 57% | 136 | 135 / 490 / 825 |
+| 2-3 | 4 | 10 s | 5 | 106 s | 21.7 s | 54% | 104 | 100 / 660 / 1070 |
+| 2-4 | 1 | 40 s | 2 | 156 s | 25.8 s | 67% | 307 | 55 / 160 / 275 |
+| 2-4 | 2 | 19 s | 3 | 115 s | 26.6 s | 74% | 204 | 110 / 335 / 595 |
+| 2-4 | 3 | 12 s | 4 | 110 s | 27.0 s | 77% | 138 | 135 / 515 / 925 |
+| 2-4 | 4 | 9 s | 5 | 103 s | 27.3 s | 76% | 119 | 115 / 695 / 1230 |
+| 2-5 | 1 | 38 s | 2 | 151 s | 27.7 s | 82% | 321 | 55 / 175 / 295 |
+| 2-5 | 2 | 18 s | 3 | 111 s | 27.8 s | 77% | 197 | 115 / 355 / 625 |
+| 2-5 | 3 | 11 s | 4 | 109 s | 27.5 s | 85% | 181 | 180 / 545 / 935 |
+| 2-5 | 4 | 8 s | 5 | 98 s | 27.6 s | 87% | 146 | 145 / 715 / 1270 |
+
+The model does not see chefs in each other's way. In the one-tile lanes of 2-3 and between the stall rows of 2-5 a team will need longer than the table says.
+
+## Chapter 3
+
+The Floating Restaurant is tuned with its own chapter; its numbers are in the tables below.
 
 ## Which numbers to trust
 
@@ -56,14 +85,18 @@ The Night Market and the Floating Restaurant are unchanged since Milestone 10 an
 
 ## One scripted chef, whole matches
 
-A scripted chef in the real simulation cooks one dish at a time, with walking and the two action keys only, over 20 seeds per kitchen (one player, real profiles). No order expired in any of the 100 matches. The table comes from a one-off script that is not in the repository; the committed check, `solo.content.test.ts`, covers seeds 1 to 3 and asks for 1 star.
+A scripted chef in the real simulation cooks one dish at a time, with walking and the two action keys only, over 20 seeds per kitchen (one player, real profiles). No order expired in any of these matches. The table comes from a one-off script that is not in the repository; the committed check, `solo.content.test.ts`, covers seeds 1 to 3 and asks for 2 stars in Chapter 1 and 1 star later.
 
 | Kitchen | Score: lowest | median | highest | 1 / 2 / 3 stars at | Matches with 2 stars | with 3 stars |
 | --- | --- | --- | --- | --- | --- | --- |
 | first-grill | 288 | 304 | 312 | 40 / 130 / 215 | 0 | 20 |
 | frying-corner | 282 | 355 | 383 | 40 / 130 / 240 | 0 | 20 |
 | starter-kitchen | 170 | 247 | 280 | 35 / 100 / 195 | 1 | 19 |
-| night-market | 227 | 273 | 336 | 95 / 160 / 305 | 16 | 4 |
+| pho-stall | 282 | 347 | 369 | 50 / 155 / 280 | 0 | 20 |
+| steam-corner | 400 | 437 | 495 | 55 / 160 / 285 | 0 | 20 |
+| narrow-alley | 333 | 426 | 505 | 45 / 145 / 255 | 0 | 20 |
+| busy-stalls | 281 | 338 | 370 | 55 / 160 / 275 | 0 | 20 |
+| night-market | 271 | 302 | 373 | 55 / 175 / 295 | 9 | 11 |
 | floating-restaurant | 166 | 249 | 315 | 75 / 120 / 225 | 5 | 15 |
 
 The script makes no mistakes and never hesitates, so it beats the model's average player by a wide margin; a person needs practice for the same score. `solo.content.test.ts` also cooks every dish of every menu and requires each to be served within half its deadline.
@@ -121,14 +154,54 @@ The first star, per theme:
 | starter-kitchen | 2 | 8 | 12 | 202 | 591 | 70 | team | 50 / 200 / 395 | 50 / 200 / 395 |
 | starter-kitchen | 3 | 13 | 19 | 334 | 944 | 63 | team | 60 / 335 / 640 | 60 / 335 / 640 |
 | starter-kitchen | 4 | 18 | 25 | 471 | 1254 | 41 | team | 40 / 470 / 860 | 40 / 470 / 860 |
-| night-market | 1 | 5 | 8 | 159 | 447 | 296 | team | 55 / 160 / 305 | 95 / 160 / 305 |
-| night-market | 2 | 10 | 14 | 332 | 801 | 188 | team | 110 / 330 / 565 | 200 / 330 / 565 |
-| night-market | 3 | 15 | 19 | 518 | 1112 | 146 | team | 145 / 520 / 815 | 310 / 520 / 815 |
-| night-market | 4 | 19 | 23 | 675 | 1370 | 127 | order supply | 125 / 675 / 1025 | 405 / 675 / 1025 |
-| floating-restaurant | 1 | 4 | 6 | 122 | 327 | 463 | team | 50 / 120 / 225 | 75 / 120 / 225 |
-| floating-restaurant | 2 | 8 | 12 | 254 | 669 | 284 | team | 100 / 255 / 460 | 150 / 255 / 460 |
-| floating-restaurant | 3 | 12 | 16 | 395 | 911 | 234 | team | 160 / 395 / 655 | 235 / 395 / 655 |
-| floating-restaurant | 4 | 16 | 20 | 544 | 1159 | 213 | team | 210 / 545 / 850 | 325 / 545 / 850 |
+| pho-stall | 1 | 6 | 8 | 157 | 402 | 231 | team | 50 / 155 / 280 | 50 / 155 / 280 |
+| pho-stall | 2 | 12 | 15 | 319 | 759 | 129 | order supply | 105 / 320 / 540 | 105 / 320 / 540 |
+| pho-stall | 3 | 17 | 21 | 460 | 1072 | 110 | order supply | 110 / 460 / 765 | 110 / 460 / 765 |
+| pho-stall | 4 | 22 | 25 | 604 | 1287 | 96 | order supply | 95 / 605 / 945 | 95 / 605 / 945 |
+| steam-corner | 1 | 6 | 8 | 161 | 407 | 218 | team | 55 / 160 / 285 | 55 / 160 / 285 |
+| steam-corner | 2 | 12 | 16 | 331 | 826 | 143 | team | 110 / 330 / 580 | 110 / 330 / 580 |
+| steam-corner | 3 | 18 | 23 | 503 | 1195 | 117 | team | 115 / 505 / 850 | 115 / 505 / 850 |
+| steam-corner | 4 | 23 | 29 | 651 | 1517 | 94 | order supply | 90 / 650 / 1085 | 90 / 650 / 1085 |
+| narrow-alley | 1 | 5 | 7 | 143 | 368 | 258 | team | 45 / 145 / 255 | 45 / 145 / 255 |
+| narrow-alley | 2 | 11 | 15 | 315 | 789 | 178 | team | 105 / 315 / 550 | 105 / 315 / 550 |
+| narrow-alley | 3 | 17 | 22 | 488 | 1159 | 136 | team | 135 / 490 / 825 | 135 / 490 / 825 |
+| narrow-alley | 4 | 23 | 28 | 661 | 1477 | 104 | team | 100 / 660 / 1070 | 100 / 660 / 1070 |
+| busy-stalls | 1 | 5 | 7 | 161 | 393 | 307 | team | 55 / 160 / 275 | 55 / 160 / 275 |
+| busy-stalls | 2 | 10 | 15 | 334 | 861 | 204 | team | 110 / 335 / 595 | 110 / 335 / 595 |
+| busy-stalls | 3 | 15 | 23 | 514 | 1340 | 138 | team | 135 / 515 / 925 | 135 / 515 / 925 |
+| busy-stalls | 4 | 20 | 30 | 697 | 1766 | 119 | team | 115 / 695 / 1230 | 115 / 695 / 1230 |
+| night-market | 1 | 5 | 7 | 174 | 411 | 321 | team | 55 / 175 / 295 | 55 / 175 / 295 |
+| night-market | 2 | 10 | 15 | 355 | 892 | 197 | team | 115 / 355 / 625 | 115 / 355 / 625 |
+| night-market | 3 | 15 | 22 | 543 | 1324 | 181 | team | 180 / 545 / 935 | 180 / 545 / 935 |
+| night-market | 4 | 20 | 30 | 717 | 1825 | 146 | team | 145 / 715 / 1270 | 145 / 715 / 1270 |
+| twin-decks | 1 | 5 | 7 | 128 | 347 | 315 | team | 50 / 130 / 240 | 50 / 130 / 240 |
+| twin-decks | 2 | 10 | 13 | 259 | 649 | 255 | team | 105 / 260 / 455 | 105 / 260 / 455 |
+| twin-decks | 3 | 15 | 18 | 393 | 904 | 198 | team | 155 / 395 / 650 | 155 / 395 / 650 |
+| twin-decks | 4 | 19 | 22 | 502 | 1110 | 176 | order supply | 175 / 500 / 805 | 175 / 500 / 805 |
+| moving-plank | 1 | 5 | 7 | 133 | 354 | 373 | team | 55 / 135 / 245 | 55 / 135 / 245 |
+| moving-plank | 2 | 10 | 13 | 270 | 664 | 297 | team | 110 / 270 / 465 | 110 / 270 / 465 |
+| moving-plank | 3 | 15 | 19 | 412 | 978 | 237 | team | 165 / 410 / 695 | 165 / 410 / 695 |
+| moving-plank | 4 | 20 | 25 | 558 | 1297 | 194 | team | 190 / 560 / 925 | 190 / 560 / 925 |
+| boiling-deck | 1 | 4 | 6 | 118 | 322 | 448 | team | 45 / 120 / 220 | 45 / 120 / 220 |
+| boiling-deck | 2 | 9 | 13 | 270 | 701 | 348 | team | 110 / 270 / 485 | 110 / 270 / 485 |
+| boiling-deck | 3 | 14 | 18 | 425 | 978 | 284 | team | 170 / 425 / 700 | 170 / 425 / 700 |
+| boiling-deck | 4 | 18 | 24 | 554 | 1314 | 238 | team | 220 / 555 / 935 | 220 / 555 / 935 |
+| slow-simmer | 1 | 3 | 5 | 107 | 299 | 485 | team | 60 / 105 / 205 | 60 / 105 / 205 |
+| slow-simmer | 2 | 7 | 11 | 256 | 667 | 388 | team | 105 / 255 / 460 | 105 / 255 / 460 |
+| slow-simmer | 3 | 11 | 17 | 410 | 1041 | 324 | team | 165 / 410 / 725 | 165 / 410 / 725 |
+| slow-simmer | 4 | 15 | 22 | 565 | 1357 | 288 | team | 225 / 565 / 960 | 225 / 565 / 960 |
+| wide-water | 1 | 4 | 6 | 128 | 336 | 490 | team | 50 / 130 / 230 | 50 / 130 / 230 |
+| wide-water | 2 | 8 | 12 | 258 | 675 | 366 | team | 105 / 260 / 465 | 105 / 260 / 465 |
+| wide-water | 3 | 12 | 17 | 392 | 963 | 299 | team | 155 / 390 / 680 | 155 / 390 / 680 |
+| wide-water | 4 | 15 | 23 | 492 | 1307 | 260 | team | 195 / 490 / 900 | 195 / 490 / 900 |
+| dinner-rush | 1 | 4 | 6 | 138 | 350 | 491 | team | 55 / 140 / 245 | 55 / 140 / 245 |
+| dinner-rush | 2 | 8 | 11 | 284 | 654 | 393 | team | 115 / 285 / 470 | 115 / 285 / 470 |
+| dinner-rush | 3 | 11 | 17 | 393 | 1031 | 344 | team | 155 / 395 / 710 | 155 / 395 / 710 |
+| dinner-rush | 4 | 15 | 22 | 558 | 1360 | 320 | team | 225 / 560 / 960 | 225 / 560 / 960 |
+| floating-restaurant | 1 | 3 | 5 | 105 | 296 | 558 | team | 55 / 105 / 200 | 55 / 105 / 200 |
+| floating-restaurant | 2 | 7 | 10 | 239 | 596 | 429 | team | 95 / 240 / 420 | 95 / 240 / 420 |
+| floating-restaurant | 3 | 11 | 16 | 374 | 958 | 339 | team | 150 / 375 / 665 | 150 / 375 / 665 |
+| floating-restaurant | 4 | 15 | 21 | 512 | 1263 | 270 | team | 205 / 510 / 885 | 205 / 510 / 885 |
 
 ## Difficulty
 
@@ -146,14 +219,54 @@ The first star, per theme:
 | starter-kitchen | 2 | 29.2 | 73% | 121 s | 61 s | 92% |
 | starter-kitchen | 3 | 28.6 | 75% | 117 s | 60 s | 89% |
 | starter-kitchen | 4 | 27.8 | 70% | 112 s | 59 s | 86% |
-| night-market | 1 | 26.0 | 77% | 126 s | 56 s | 100% |
-| night-market | 2 | 26.6 | 59% | 90 s | 57 s | 93% |
-| night-market | 3 | 26.9 | 47% | 84 s | 57 s | 84% |
-| night-market | 4 | 27.5 | 43% | 82 s | 58 s | 63% |
-| floating-restaurant | 1 | 35.8 | 84% | 154 s | 74 s | 100% |
-| floating-restaurant | 2 | 37.3 | 68% | 95 s | 77 s | 92% |
-| floating-restaurant | 3 | 38.3 | 60% | 89 s | 79 s | 80% |
-| floating-restaurant | 4 | 39.5 | 53% | 83 s | 81 s | 36% |
+| pho-stall | 1 | 18.2 | 46% | 177 s | 44 s | 100% |
+| pho-stall | 2 | 18.7 | 47% | 123 s | 45 s | 93% |
+| pho-stall | 3 | 19.0 | 42% | 122 s | 45 s | 93% |
+| pho-stall | 4 | 19.5 | 41% | 118 s | 46 s | 80% |
+| steam-corner | 1 | 19.2 | 48% | 168 s | 41 s | 100% |
+| steam-corner | 2 | 20.0 | 50% | 121 s | 42 s | 92% |
+| steam-corner | 3 | 20.4 | 51% | 119 s | 43 s | 84% |
+| steam-corner | 4 | 20.4 | 47% | 115 s | 43 s | 83% |
+| narrow-alley | 1 | 22.0 | 55% | 162 s | 47 s | 100% |
+| narrow-alley | 2 | 22.5 | 61% | 116 s | 49 s | 93% |
+| narrow-alley | 3 | 21.6 | 57% | 113 s | 47 s | 86% |
+| narrow-alley | 4 | 21.7 | 54% | 106 s | 48 s | 83% |
+| busy-stalls | 1 | 25.8 | 67% | 156 s | 56 s | 100% |
+| busy-stalls | 2 | 26.6 | 74% | 115 s | 57 s | 99% |
+| busy-stalls | 3 | 27.0 | 77% | 110 s | 58 s | 89% |
+| busy-stalls | 4 | 27.3 | 76% | 103 s | 59 s | 88% |
+| night-market | 1 | 27.7 | 82% | 151 s | 59 s | 100% |
+| night-market | 2 | 27.8 | 77% | 111 s | 59 s | 94% |
+| night-market | 3 | 27.5 | 85% | 109 s | 59 s | 89% |
+| night-market | 4 | 27.6 | 87% | 98 s | 59 s | 89% |
+| twin-decks | 1 | 23.6 | 59% | 194 s | 53 s | 100% |
+| twin-decks | 2 | 24.0 | 55% | 151 s | 54 s | 92% |
+| twin-decks | 3 | 24.5 | 51% | 143 s | 55 s | 81% |
+| twin-decks | 4 | 24.8 | 47% | 140 s | 55 s | 75% |
+| moving-plank | 1 | 27.3 | 61% | 192 s | 58 s | 100% |
+| moving-plank | 2 | 27.8 | 62% | 149 s | 59 s | 92% |
+| moving-plank | 3 | 28.4 | 60% | 142 s | 60 s | 84% |
+| moving-plank | 4 | 28.1 | 55% | 139 s | 60 s | 82% |
+| boiling-deck | 1 | 30.3 | 67% | 190 s | 65 s | 100% |
+| boiling-deck | 2 | 30.3 | 67% | 147 s | 66 s | 95% |
+| boiling-deck | 3 | 30.4 | 64% | 141 s | 66 s | 84% |
+| boiling-deck | 4 | 30.5 | 62% | 138 s | 66 s | 80% |
+| slow-simmer | 1 | 36.2 | 80% | 188 s | 75 s | 100% |
+| slow-simmer | 2 | 37.0 | 82% | 145 s | 76 s | 93% |
+| slow-simmer | 3 | 35.9 | 80% | 140 s | 74 s | 86% |
+| slow-simmer | 4 | 36.2 | 77% | 137 s | 75 s | 83% |
+| wide-water | 1 | 37.2 | 87% | 186 s | 75 s | 100% |
+| wide-water | 2 | 38.2 | 89% | 143 s | 77 s | 94% |
+| wide-water | 3 | 39.7 | 88% | 139 s | 80 s | 87% |
+| wide-water | 4 | 40.2 | 91% | 136 s | 81 s | 91% |
+| dinner-rush | 1 | 38.5 | 90% | 184 s | 78 s | 100% |
+| dinner-rush | 2 | 39.4 | 92% | 141 s | 80 s | 93% |
+| dinner-rush | 3 | 40.4 | 94% | 137 s | 81 s | 87% |
+| dinner-rush | 4 | 41.3 | 96% | 134 s | 83 s | 87% |
+| floating-restaurant | 1 | 42.1 | 98% | 181 s | 86 s | 100% |
+| floating-restaurant | 2 | 42.3 | 99% | 133 s | 86 s | 97% |
+| floating-restaurant | 3 | 42.2 | 103% | 122 s | 86 s | 87% |
+| floating-restaurant | 4 | 42.3 | 102% | 118 s | 86 s | 85% |
 
 ## Dishes
 

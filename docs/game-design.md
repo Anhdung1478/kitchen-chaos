@@ -283,7 +283,7 @@ A stage has a number, "2-3" being the third stage of chapter 2.
 - **Progress belongs to the account** and is the same for solo and group play. In a room the host's progress decides which stages can be chosen; everyone who plays gets the match in their history and the stars in their progress.
 - The test kitchen belongs to no chapter and is never locked.
 
-As built so far: Chapter 1 is complete with its three stages. Chapters 2 and 3 hold one stage each, their last; the other ten stages are still to be made.
+Chapters 1 and 2 are described below stage by stage, then Chapter 3.
 
 ### Stage 1-1 — First Grill (12 × 9, 3 min)
 A small kitchen that teaches chop, grill, serve. Menu (two or three ingredients): **Pork bánh mì**, **Pork & cucumber bánh mì**.
@@ -334,16 +334,81 @@ Crates: `b` bread, `k` pork, `u` cucumber, `c` carrot, `r` rice, `e` egg.
 ```
 A walking loop around a central counter island. Prep is on the left, cooking on the right, and the serving window is at the top.
 
-### Chapter 2, last stage — Market Night (16 × 11, 4.5 min)
-Street-food stalls with one-tile aisles. Players get in each other's way, share stations and fight for counter space. Menu (three or four ingredients): **Beef phở**, **Special beef phở**, **Pork & lettuce bánh mì**, **Special bánh mì**, **Shrimp & lettuce rolls**, **Fresh spring rolls**.
+### Stage 2-1 — Phở Stall (13 × 9, 4 min)
+Bowls and broth. A counter of pots juts into the room and splits it into two bays. Menu (two or three ingredients): **Plain phở**, **Beef phở**, **Chicken phở**.
+Crates: `f` beef, `n` soup bones, `v` rice noodles, `g` chicken.
+```
+#############
+#Cnvgf#CCOOC#
+#C....U....C#
+#B.1..U..2.W#
+#B....C....C#
+#C.3.....4.K#
+#C.........D#
+#CCTCCXCCCCC#
+#############
+```
+The pots can be used from both sides: crates and boards are in the left bay, bowls, washing and the serving window in the right one. A team fills on the left and ladles on the right; one chef walks round the tip of the counter. A third board joins for 3 players, and a third pot at the tip for 4.
+
+### Stage 2-2 — Steam Corner (14 × 10, 4 min)
+The steamer joins in an L-shaped kitchen. Menu (two or three ingredients): **Shrimp rolls**, **Shrimp & lettuce rolls**, **Veggie rolls**, **Pork & lettuce bánh mì**.
+Crates: `b` bread, `k` pork, `u` cucumber, `p` rice paper, `s` shrimp, `l` lettuce.
+```
+##############
+#CMMCOOCCbkGC#
+#C..........G#
+#p.1......2.B#
+#s....CCCCCXC#
+#l.3..C#######
+#u..4.K#######
+#B....C#######
+#CBTDP########
+##############
+```
+Rolls are made in the wing going down, bánh mì in the wing going right, and the steamers and the serving window are where the wings meet. Lettuce, plates and washing are in the lower wing, so bánh mì is a long walk for one chef and a hand-over for two. A third steamer joins for 3 players, and a grill nearer the corner for 4.
+
+### Stage 2-3 — Narrow Alley (17 × 7, 4 min)
+Two long lanes, one tile wide, with stalls between them. Menu (three ingredients): **Beef phở**, **Chicken phở**, **Veggie rolls**, **Grilled pork rolls**.
+Crates: `k` pork, `u` cucumber, `f` beef, `n` soup bones, `v` rice noodles, `p` rice paper, `l` lettuce, `g` chicken.
+```
+#################
+#CnvfgCCOOCplkuC#
+#1.............2#
+#.GGCCBC.CBCCUU.#
+#3.............4#
+#CTCKDCWPCCXCCCC#
+#################
+```
+The phở crates are on the left and the pots on the right; the pork is on the right and the grills on the left. Every station between the lanes can be used from both, so food is handed across instead of carried round. The lanes meet at both ends and in the middle: two chefs face to face always have another way. A third pot joins for 3 players, and a third grill for 4.
+
+### Stage 2-4 — Busy Stalls (17 × 11, 4.5 min)
+The first dishes with four ingredients. The kitchen is a crossing with a stall in each arm. Menu (three or four ingredients): **Beef phở**, **Special beef phở**, **Shrimp & lettuce rolls**, **Special bánh mì**.
 Crates: `b` bread, `k` pork, `u` cucumber, `c` carrot, `f` beef, `h` herbs, `n` soup bones, `v` rice noodles, `p` rice paper, `s` shrimp, `l` lettuce.
+```
+#################
+######PWOOC######
+#####D.....T#####
+#CbkCK.1.2.XpsCC#
+#G.............M#
+#G.....CCC.....M#
+#u.............l#
+#CcBCU.3.4.UCBBC#
+#####C.....B#####
+######nvCfh######
+#################
+```
+Bánh mì is made on the left, rolls on the right, phở at the bottom; dishes, washing and the serving window are at the top. The table in the middle is where the parts come together. One chef crosses the square again and again; a team gives each arm a cook. A board on the left joins for 3 players, and a third pot for 4.
+
+### Stage 2-5 — Market Night (16 × 11, 4.5 min)
+Street-food stalls with one-tile aisles. Players get in each other's way, share stations and fight for counter space. Menu (three or four ingredients): **Special beef phở**, **Special chicken phở**, **Special bánh mì**, **Grilled pork rolls**, **Fresh spring rolls**.
+Crates: `b` bread, `k` pork, `u` cucumber, `c` carrot, `f` beef, `h` herbs, `n` soup bones, `v` rice noodles, `p` rice paper, `s` shrimp, `l` lettuce, `g` chicken.
 ```
 ################
 #CbkucCOOCfhnvC#
 #1............2#
-#C.BBGG..UUMM.C#
+#..BBGG..UUMM..#
 #p............l#
-#s.CCCC..CCCC.C#
+#s.CCCC..CCCC.g#
 #C.3........4.C#
 #K.CC..CC..BB.T#
 #D............W#
