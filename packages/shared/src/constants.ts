@@ -17,13 +17,16 @@ export const COUNTDOWN_SECONDS = 3;
 // Server input queue (network-protocol.md §4, "How the server consumes inputs").
 /** Inputs waiting per player; the oldest are dropped beyond this. */
 export const INPUT_QUEUE_MAX = 12;
-/** Input budget bank: one credit per tick, at most this many banked. */
+/**
+ * Input budget bank: one credit per tick, at most this many banked. A movement step costs one, so
+ * this is also how many steps a chef can be ahead of the ticks (200 ms, for inputs that come late).
+ */
 export const INPUT_CREDITS_MAX = 12;
 /** At most this many inputs are applied in one tick. */
 export const INPUT_MAX_PER_TICK = 2;
 /** A 2nd input is taken in a tick when at least this many were waiting. */
 export const INPUT_CATCHUP_THRESHOLD = 3;
-/** 250 ms without any input: move and prep become zero. */
+/** 250 ms without any input: the chef comes to rest and stops working. */
 export const INPUT_STALE_TICKS = 15;
 
 /** Positions travel in 1/100 tile ("centi-tiles"): integers, except the receiver's own chef. */

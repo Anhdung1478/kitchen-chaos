@@ -47,25 +47,16 @@ describe("setPlayerConnected", () => {
     expect(s.pendingEvents).toEqual([{ e: "playerLeft", slot: 1 }]);
   });
 
-  it("disconnect makes the input neutral (ruling): lastMx, lastMy 0 and lastPrep false; reconnect resets nothing more", () => {
+  it("disconnect stops the work (lastPrep false); reconnect resets nothing more", () => {
     const s = midMatch();
     const q = player(s, 1).input;
-    Object.assign(q, {
-      lastMx: 1,
-      lastMy: -0.5,
-      lastPrep: true,
-      ticksSinceReceived: 3,
-      credits: 7,
-    });
+    Object.assign(q, { lastPrep: true, ticksSinceReceived: 3, credits: 7 });
     setPlayerConnected(s, 1, false);
-    expect(q).toMatchObject({ lastMx: 0, lastMy: 0, lastPrep: false });
-    expect(q).toMatchObject({ ticksSinceReceived: 3, credits: 7, ackSeq: 2 });
+    expect(q).toMatchObject({ lastPrep: false, ticksSinceReceived: 3, credits: 7, ackSeq: 2 });
     const before = clone(q);
     setPlayerConnected(s, 1, true);
     expect(q).toEqual(before);
-    expect(takeTickInputs(q)).toStrictEqual([
-      { input: { seq: 2, mx: 0, my: 0, prep: false }, real: false },
-    ]);
+    expect(takeTickInputs(q)).toEqual([]);
   });
 
   it("a second disconnect adds nothing and keeps the first tick", () => {
@@ -92,7 +83,7 @@ describe("setPlayerConnected", () => {
   it("a connection that takes over a live one starts the input again at ack + 1, with no event", () => {
     const s = midMatch();
     const p = player(s, 1);
-    Object.assign(p.input, { lastMx: 1, lastMy: -0.5, lastPrep: true });
+    p.input.lastPrep = true;
     const before = clone(p);
     const other = clone(player(s, 0));
     setPlayerConnected(s, 1, true);
@@ -103,8 +94,6 @@ describe("setPlayerConnected", () => {
         ...before.input,
         queue: [],
         lastQueuedSeq: 2,
-        lastMx: 0,
-        lastMy: 0,
         lastPrep: false,
       },
     });

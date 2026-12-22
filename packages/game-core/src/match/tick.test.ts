@@ -1,8 +1,10 @@
 import type { InputMsg } from "@kc/shared";
+import { INPUT_CREDITS_MAX } from "@kc/shared";
 import { describe, expect, it } from "vitest";
 import { resolveChefPushes, stepMovement, TICK_DT, toMoveInput, type ChefBody } from "../physics";
 import { useFixtureContent } from "../testing/content";
 import { LEVEL_OPEN, withLevel } from "../testing/fixtures";
+import { ingredientInit, putOn } from "../testing/items";
 import { input, newMatch, placeChef } from "../testing/match";
 import { feed, runTicks, startPlaying } from "../testing/run";
 import { queueInput } from "./inputQueue";
@@ -34,6 +36,14 @@ function stepped(
 }
 
 const AT_REST = { vx: 0, vy: 0 };
+
+/** Walks the chef for n ticks, one input each. */
+function walk(state: MatchState, slot: Slot, n: number, mx: number): void {
+  for (let i = 0; i < n; i++) {
+    feed(state, slot, { mx });
+    tickMatch(state, TICK_DT);
+  }
+}
 
 describe("phases", () => {
   it("counts down 3, 2, 1 at ticks 1, 61 and 121 and starts play at tick 181", () => {
@@ -142,38 +152,44 @@ describe("input consumption and acknowledgement", () => {
     expect(player(s, 0).input.ackSeq).toBe(1);
   });
 
-  it("repeats the last real move while the queue is empty, without acknowledging anything", () => {
-    const s = newMatch();
-    startPlaying(s);
-    feed(s, 0, { mx: 1 });
-    tickMatch(s, TICK_DT);
-    for (let i = 0; i < 5; i++) {
-      const expected = stepped(s, body(s, 0), { mx: 1, my: 0 });
-      tickMatch(s, TICK_DT);
-      expect(body(s, 0)).toEqual(expected);
-      expect(player(s, 0).input.ackSeq).toBe(1);
-    }
-  });
-
-  it("goes neutral from the tick ticksSinceReceived reaches 15 and is at rest within 7 more", () => {
+  it("a chef whose next input is late waits, speed and dash included, and goes on with that input", () => {
     const s = newMatch();
     startPlaying(s);
     const p = player(s, 0);
+    feed(s, 0, { mx: 1, dash: true });
+    tickMatch(s, TICK_DT);
+    const waiting = { ...p.body };
+    runTicks(s, 5);
+    expect(p.body).toEqual(waiting);
+    expect(p.input.ackSeq).toBe(1);
+    const expected = stepped(s, waiting, { mx: 1, my: 0 });
     feed(s, 0, { mx: 1 });
     tickMatch(s, TICK_DT);
-    while (p.input.ticksSinceReceived < 15) {
-      const after = p.input.ticksSinceReceived + 1; // step 3 counts before step 5 reads it
-      const mx = after >= 15 ? 0 : 1;
-      const expected = stepped(s, p.body, { mx, my: 0 });
-      tickMatch(s, TICK_DT);
-      expect(p.body, `ticksSinceReceived ${after}`).toEqual(expected);
-    }
-    expect(p.body.vx).toBeGreaterThan(0); // the first neutral tick only slows it
+    expect(p.body).toEqual(expected);
+    expect(p.input.ackSeq).toBe(2);
+  });
+
+  it("brakes from the tick ticksSinceReceived reaches 15 and is at rest within 7 more, for a credit a step", () => {
+    const s = newMatch();
+    startPlaying(s);
+    const p = player(s, 0);
+    walk(s, 0, 10, 1);
+    const waiting = { ...p.body };
+    runTicks(s, 13);
+    expect(p.input.ticksSinceReceived).toBe(14);
+    expect(p.body).toEqual(waiting);
+    p.input.credits = 5;
+    const expected = stepped(s, waiting, { mx: 0, my: 0 });
+    tickMatch(s, TICK_DT);
+    expect(p.body).toEqual(expected);
+    expect(p.input.credits).toBe(5); // the tick's credit paid for the step
     runTicks(s, 6);
     expect(p.body).toMatchObject(AT_REST);
+    expect(p.input.credits).toBe(5);
     const x = p.body.x;
     runTicks(s, 30);
     expect(p.body.x).toBe(x);
+    expect(p.input.credits).toBe(INPUT_CREDITS_MAX); // at rest it saves again
   });
 
   it("acknowledges a burst of 6 as 2, 4, 5, 6 and applies each input in order", () => {
@@ -185,15 +201,15 @@ describe("input consumption and acknowledgement", () => {
     const expected = stepped(s, p.body, { mx: 1, my: 0 }, { mx: 0.5, my: 0 });
     tickMatch(s, TICK_DT);
     expect(p.body).toEqual(expected);
-    expect([p.input.ackSeq, p.input.lastMx]).toEqual([2, 0.5]);
+    expect(p.input.ackSeq).toBe(2);
     tickMatch(s, TICK_DT);
-    expect([p.input.ackSeq, p.input.lastMx]).toEqual([4, 0.25]);
+    expect(p.input.ackSeq).toBe(4);
     tickMatch(s, TICK_DT);
-    expect([p.input.ackSeq, p.input.lastMx]).toEqual([5, 1]);
+    expect(p.input.ackSeq).toBe(5);
     tickMatch(s, TICK_DT);
-    expect([p.input.ackSeq, p.input.lastMx]).toEqual([6, -0.5]);
+    expect(p.input.ackSeq).toBe(6);
     tickMatch(s, TICK_DT);
-    expect([p.input.ackSeq, p.input.lastMx]).toEqual([6, -0.5]);
+    expect(p.input.ackSeq).toBe(6);
   });
 
   it("keeps the acknowledgement through a gap and resumes with the next input", () => {
@@ -207,21 +223,34 @@ describe("input consumption and acknowledgement", () => {
     feed(s, 0, { my: 1 });
     tickMatch(s, TICK_DT);
     expect(p.input.ackSeq).toBe(2);
-    expect([p.input.lastMx, p.input.lastMy]).toEqual([0, 1]);
+    expect(p.body.vy).toBeGreaterThan(0);
   });
 
-  it("keeps move and prep of real inputs only", () => {
+  it("goes on chopping while the next input is late, and stops once nothing came for 15 ticks", () => {
+    const s = newMatch();
+    startPlaying(s);
+    placeChef(s, 0, 1.5, 2.5, 64); // facing board 9
+    const carrot = putOn(s, 9, ingredientInit("carrot"));
+    feed(s, 0, { prep: true });
+    tickMatch(s, TICK_DT);
+    expect(carrot.progressTicks).toBe(1);
+    runTicks(s, 30);
+    expect(carrot.progressTicks).toBe(14); // one per tick, up to the 14th since the input
+    expect(player(s, 0).activity.chopping).toBe(false);
+  });
+
+  it("remembers the prep of the last applied input", () => {
     const s = newMatch();
     startPlaying(s);
     const p = player(s, 0);
     feed(s, 0, { mx: -1, my: 0.5, prep: true, interact: true });
     tickMatch(s, TICK_DT);
-    expect(p.input).toMatchObject({ ackSeq: 1, lastMx: -1, lastMy: 0.5, lastPrep: true });
-    runTicks(s, 20); // stale synthesized inputs are zero; they leave the last* fields alone
-    expect(p.input).toMatchObject({ ackSeq: 1, lastMx: -1, lastMy: 0.5, lastPrep: true });
+    expect(p.input).toMatchObject({ ackSeq: 1, lastPrep: true });
+    runTicks(s, 20); // stale: it stops working, but the field stays
+    expect(p.input).toMatchObject({ ackSeq: 1, lastPrep: true });
     feed(s, 0, { prep: false });
     tickMatch(s, TICK_DT);
-    expect(p.input).toMatchObject({ ackSeq: 2, lastMx: 0, lastMy: 0, lastPrep: false });
+    expect(p.input).toMatchObject({ ackSeq: 2, lastPrep: false });
   });
 
   it("ignores an input fed later with seq ≤ ackSeq", () => {
@@ -233,9 +262,9 @@ describe("input consumption and acknowledgement", () => {
     queueInput(s, 0, input(1, { mx: -1 }));
     queueInput(s, 0, input(0, { mx: -1 }));
     expect(p.input.queue).toEqual([]);
-    const expected = stepped(s, p.body, { mx: 1, my: 0 });
+    const before = { ...p.body };
     tickMatch(s, TICK_DT);
-    expect(p.body).toEqual(expected);
+    expect(p.body).toEqual(before);
     expect(p.input.ackSeq).toBe(1);
   });
 });
@@ -293,8 +322,7 @@ describe("connection", () => {
     const s = newMatch();
     startPlaying(s);
     const p = player(s, 0);
-    feed(s, 0, { mx: 1 });
-    runTicks(s, 10);
+    walk(s, 0, 10, 1);
     expect(p.body.vx).toBeCloseTo(4.2, 12);
     setPlayerConnected(s, 0, false);
     const expected = stepped(s, p.body, { mx: 0, my: 0 });
@@ -308,17 +336,16 @@ describe("connection", () => {
     setPlayerConnected(s, 0, true);
     runTicks(s, 60);
     expect(p.body).toEqual(still);
-    expect(p.input.ackSeq).toBe(1);
+    expect(p.input.ackSeq).toBe(10);
   });
 
-  it("gives a disconnected chef the zero input whatever its queue holds", () => {
+  it("gives a disconnected chef no input whatever its queue holds", () => {
     const s = newMatch();
     startPlaying(s);
     const p = player(s, 0);
     setPlayerConnected(s, 0, false);
     // Not reachable through queueInput; proves the queue is not consulted while disconnected.
     p.input.queue.push(input(1, { mx: 1 }));
-    p.input.lastMx = 1;
     p.input.ticksSinceReceived = 0;
     const before = { ...p.body };
     runTicks(s, 10);
@@ -358,8 +385,7 @@ describe("connection", () => {
   it("does not step a chef removed while moving, not even on the next tick", () => {
     const s = newMatch();
     startPlaying(s);
-    feed(s, 1, { mx: -1 });
-    runTicks(s, 10);
+    walk(s, 1, 10, -1);
     expect(body(s, 1).vx).toBeCloseTo(-4.2, 12);
     removePlayer(s, 1);
     const removed = { ...body(s, 1) };

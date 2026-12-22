@@ -214,8 +214,6 @@ describe("createMatch: players", () => {
         lastQueuedSeq: 0,
         ackSeq: 0,
         credits: INPUT_CREDITS_MAX,
-        lastMx: 0,
-        lastMy: 0,
         lastPrep: false,
         ticksSinceReceived: 0,
       },

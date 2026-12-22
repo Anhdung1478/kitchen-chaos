@@ -3,18 +3,8 @@
 // trusts nothing: hostile values are ignored, never thrown on; each slot's queue and budget are its
 // own; the queue never holds more than INPUT_QUEUE_MAX inputs; a dropped input allocates nothing.
 import type { InputMsg } from "@kc/shared";
-import {
-  INPUT_CATCHUP_THRESHOLD,
-  INPUT_MAX_PER_TICK,
-  INPUT_QUEUE_MAX,
-  INPUT_STALE_TICKS,
-} from "@kc/shared";
+import { INPUT_CATCHUP_THRESHOLD, INPUT_MAX_PER_TICK, INPUT_QUEUE_MAX } from "@kc/shared";
 import type { InputQueueState, MatchState } from "./types";
-
-export interface TickInput {
-  input: InputMsg;
-  real: boolean;
-}
 
 /** The stored copy: the known fields only, each press present only when it is exactly true. */
 function copyOf(r: Record<string, unknown>, seq: number, mx: number, my: number): InputMsg {
@@ -55,24 +45,12 @@ export function queueInput(state: MatchState, slot: number, input: InputMsg): vo
 }
 
 /**
- * Takes this tick's inputs from the queue (§5.2). With an empty queue, one synthesized input
- * (real: false): seq = ackSeq, the last applied move and prep, or zeros once ticksSinceReceived ≥
- * INPUT_STALE_TICKS, and no presses. Otherwise the oldest one when fewer than
- * INPUT_CATCHUP_THRESHOLD are waiting, else the oldest min(INPUT_MAX_PER_TICK, waiting) ("up to
- * INPUT_MAX_PER_TICK"). ackSeq and the last* fields are tickMatch's.
+ * Takes this tick's inputs from the queue (§5.2): none when it is empty, the oldest one when fewer
+ * than INPUT_CATCHUP_THRESHOLD are waiting, else the oldest min(INPUT_MAX_PER_TICK, waiting) ("up
+ * to INPUT_MAX_PER_TICK"). ackSeq and lastPrep are tickMatch's.
  */
-export function takeTickInputs(q: InputQueueState): TickInput[] {
+export function takeTickInputs(q: InputQueueState): InputMsg[] {
   const waiting = q.queue.length;
-  if (waiting === 0) {
-    const stale = q.ticksSinceReceived >= INPUT_STALE_TICKS;
-    const input: InputMsg = {
-      seq: q.ackSeq,
-      mx: stale ? 0 : q.lastMx,
-      my: stale ? 0 : q.lastMy,
-      prep: stale ? false : q.lastPrep,
-    };
-    return [{ input, real: false }];
-  }
   const n = waiting >= INPUT_CATCHUP_THRESHOLD ? Math.min(INPUT_MAX_PER_TICK, waiting) : 1;
-  return q.queue.splice(0, n).map((input) => ({ input, real: true }));
+  return q.queue.splice(0, n);
 }

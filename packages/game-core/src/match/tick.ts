@@ -1,7 +1,7 @@
 // One simulation tick (contracts §3.15). The order of the steps is the contract's; every system is
 // called at its numbered step, and nothing may be reordered.
 import type { GameEvent } from "@kc/shared";
-import { INPUT_CREDITS_MAX } from "@kc/shared";
+import { INPUT_CREDITS_MAX, INPUT_STALE_TICKS } from "@kc/shared";
 import { ticks, tuning } from "../content";
 import { tickEnvironment } from "../environment";
 import { resolveInteract, resolvePrep, resolveThrow, stepFlights } from "../interaction";
@@ -9,38 +9,49 @@ import { dropHeldNearChef } from "../items";
 import { spawnOrder, tickOrders } from "../orders";
 import { resolveChefPushes, stepMovement, TICK_DT, toMoveInput, type ChefBody } from "../physics";
 import { tickFire, tickHeat, tickReturnsAndRespawns } from "../processing";
-import { takeTickInputs, type TickInput } from "./inputQueue";
+import { takeTickInputs } from "./inputQueue";
 import type { MatchState, PlayerState } from "./types";
 
 /** The countdown numbers announced before play, n seconds before startsAtTick (contracts §3.15 step 2). */
 const COUNTDOWN_NUMBERS = [3, 2, 1] as const;
 
-/** A disconnected player's input for one tick: no move, no prep, no presses; never acknowledged. */
-function neutralInput(p: PlayerState): TickInput {
-  return { input: { seq: p.input.ackSeq, mx: 0, my: 0, prep: false }, real: false };
+/** The move of a chef nobody steers. */
+const NO_MOVE = Object.freeze({ mx: 0, my: 0, dash: false });
+
+/**
+ * One step towards rest for a chef nobody steers; it costs a credit, like the step of an input, so
+ * the steps never outnumber the ticks by more than the bank. A chef at rest takes no step.
+ */
+function brake(state: MatchState, p: PlayerState, dt: number): void {
+  const b = p.body;
+  if (b.vx === 0 && b.vy === 0 && b.dashTicks === 0 && b.dashCooldownTicks === 0) return;
+  p.input.credits -= 1; // step 3 has just added one
+  stepMovement(b, NO_MOVE, state.level.world, dt);
 }
 
-/** Step 5 for one present player: its inputs in seq order, then prep once with the last input's prep. */
+/**
+ * Step 5 for one present player: its inputs in seq order, then prep once with the last input's prep.
+ * When none is there yet, the chef waits where it is and its work goes on: the late input still
+ * moves it, so a step in its place would be one too many. Disconnected, or with nothing received
+ * for INPUT_STALE_TICKS, it comes to rest and stops working.
+ */
 function stepPlayer(state: MatchState, p: PlayerState, dt: number, events: GameEvent[]): void {
   p.activity.chopping = false;
   p.activity.washing = false;
   p.activity.spraying = false;
-  const inputs = p.connected ? takeTickInputs(p.input) : [neutralInput(p)];
-  let prep = false;
-  for (const { input, real } of inputs) {
+  const q = p.input;
+  const inputs = p.connected ? takeTickInputs(q) : [];
+  for (const input of inputs) {
     stepMovement(p.body, toMoveInput(input), state.level.world, dt);
-    // A synthesized input never carries presses; checking `real` keeps that true whatever it holds.
-    if (real && input.interact === true) resolveInteract(state, p.slot, events);
-    if (real && input.throw === true) resolveThrow(state, p.slot, events);
-    if (real) {
-      p.input.ackSeq = input.seq;
-      p.input.lastMx = input.mx;
-      p.input.lastMy = input.my;
-      p.input.lastPrep = input.prep === true;
-    }
-    prep = input.prep === true;
+    if (input.interact === true) resolveInteract(state, p.slot, events);
+    if (input.throw === true) resolveThrow(state, p.slot, events);
+    q.ackSeq = input.seq;
+    q.lastPrep = input.prep === true;
   }
-  resolvePrep(state, p.slot, prep, events);
+  const unsteered =
+    inputs.length === 0 && (!p.connected || q.ticksSinceReceived >= INPUT_STALE_TICKS);
+  if (unsteered) brake(state, p, dt);
+  resolvePrep(state, p.slot, !unsteered && q.lastPrep, events);
 }
 
 /**

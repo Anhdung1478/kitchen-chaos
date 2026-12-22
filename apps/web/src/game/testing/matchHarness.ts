@@ -44,7 +44,7 @@ export function stalledLink(base: LinkPlan, from: number, ticks: number): LinkPl
 
 /**
  * `base` delays plus a seeded jitter of 0…`maxJitter` ticks each way, kept in order (a stream
- * never overtakes itself): bunched arrivals give the server both empty-queue repeat ticks and
+ * never overtakes itself): bunched arrivals give the server both ticks with an empty queue and
  * catch-up ticks.
  */
 export function jitteredLink(base: number, maxJitter: number, seed: number): LinkPlan {
@@ -159,8 +159,8 @@ export interface ScenarioResult {
   seqErrors: { seq: number; tick: number; error: number }[];
   /** The most inputs of slot 0 the server applied in one tick (2 = a catch-up tick). */
   maxAppliedPerTick: number;
-  /** Playing ticks, after the first applied input, on which slot 0's queue was empty (a repeat). */
-  repeatTicks: number;
+  /** Playing ticks, after the first applied input, on which slot 0's queue was empty (the chef waits). */
+  waitTicks: number;
   /** Server tick at which the first input of slot 0 was applied. */
   firstAppliedTick: number | null;
   /** Client tick of the first step. */
@@ -265,7 +265,7 @@ export function runScenario(opts: ScenarioOptions): ScenarioResult {
   let movedBeforeStart = false;
   let maxRenderStep = 0;
   let maxAppliedPerTick = 0;
-  let repeatTicks = 0;
+  let waitTicks = 0;
   const limit = state.endsAtTick + 600;
 
   for (let t = 1; !ended || t <= endAt + AFTER_END_TICKS; t++) {
@@ -282,7 +282,7 @@ export function runScenario(opts: ScenarioOptions): ScenarioResult {
       const ackBefore = local.input.ackSeq;
       const waitingBefore = local.input.queue.length;
       if (waitingBefore === 0 && firstAppliedTick !== null && state.phase === "playing") {
-        repeatTicks += 1;
+        waitTicks += 1;
       }
       tickMatch(state, TICK_DT);
       maxAppliedPerTick = Math.max(maxAppliedPerTick, waitingBefore - local.input.queue.length);
@@ -349,7 +349,7 @@ export function runScenario(opts: ScenarioOptions): ScenarioResult {
     reconciles,
     seqErrors,
     maxAppliedPerTick,
-    repeatTicks,
+    waitTicks,
     firstAppliedTick,
     firstStepAt,
     movedBeforeStart,

@@ -9,15 +9,13 @@ export function getPlayer(state: MatchState, slot: Slot): PlayerState | null {
 
 /**
  * The input starts again for the player's next connection: the waiting inputs are dropped and
- * lastQueuedSeq = ackSeq, so the client resumes at ack + 1; the input becomes neutral (lastMx =
- * lastMy = 0, lastPrep = false), so the chef never carries on with a move of the old connection.
+ * lastQueuedSeq = ackSeq, so the client resumes at ack + 1; lastPrep = false, so the chef never
+ * carries on with the work of the old connection.
  * The budget (credits) and ackSeq stay, so connecting again gains nothing.
  */
 function restartInput(q: InputQueueState): void {
   q.queue = [];
   q.lastQueuedSeq = q.ackSeq;
-  q.lastMx = 0;
-  q.lastMy = 0;
   q.lastPrep = false;
 }
 

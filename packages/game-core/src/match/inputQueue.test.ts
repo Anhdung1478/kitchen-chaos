@@ -12,7 +12,7 @@ import { createRng } from "../rng";
 import { useFixtureContent } from "../testing/content";
 import { input, newMatch } from "../testing/match";
 import { startPlaying } from "../testing/run";
-import { queueInput, takeTickInputs, type TickInput } from "./inputQueue";
+import { queueInput, takeTickInputs } from "./inputQueue";
 import { getPlayer, removePlayer, setPlayerConnected } from "./players";
 import { tickMatch } from "./tick";
 import type { InputQueueState, MatchState, PlayerState, Slot } from "./types";
@@ -41,32 +41,32 @@ function playing(slots: Slot[] = [0, 1]): MatchState {
   return s;
 }
 
-/** What the loop hands one player in one tick, with the staleness counter it was taken at. */
-interface Fed {
-  slot: Slot;
-  tick: TickInput;
-  connected: boolean;
-  ticksSinceReceived: number;
-}
+/**
+ * What one present player does in one tick: it moves by its inputs; it waits for a late one; or
+ * nobody steers it and it comes to rest, because nothing was received for a while (stale) or it is
+ * disconnected (away).
+ */
+type Did = "moves" | "waits" | "stale" | "away";
 
-/** The input state and body one present player must have after this tick, and what it is fed. */
+/** The input state and body one present player must have after this tick, and what it does. */
 interface Expected {
   p: PlayerState;
   input: InputQueueState;
   body: ChefBody;
-  fed: Fed[];
+  did: Did;
 }
 
 /**
  * Runs one tick of the real tickMatch and checks it against the queue rules (contracts §3.15
  * steps 3, 5 and 6, §5.2): the expected outcome is worked out first on copies, from
  * takeTickInputs, stepMovement and resolveChefPushes. A connected player takes its inputs with
- * takeTickInputs; a disconnected one gets one explicit zero input (real: false). Real inputs set
- * ackSeq and the last* fields. After the tick every player's input state and body must equal the
- * copies; a removed player's must be unchanged. `observe` sees every input the loop handed out
- * (verified through those equalities). Returns the real inputs applied, as [slot, seq].
+ * takeTickInputs; each sets ackSeq and lastPrep. A chef without one stays where it is, or, when
+ * nobody steers it and it is not at rest, takes one step without a move for one credit. After the
+ * tick every player's input state and body must equal the copies; a removed player's must be
+ * unchanged. `observe` sees what each player did (verified through those equalities). Returns the
+ * inputs applied, as [slot, seq].
  */
-function tick(state: MatchState, observe?: (fed: Fed) => void): [Slot, number][] {
+function tick(state: MatchState, observe?: (slot: Slot, did: Did) => void): [Slot, number][] {
   const t = state.tick + 1;
   const plays =
     state.phase !== "finished" &&
@@ -88,26 +88,24 @@ function tick(state: MatchState, observe?: (fed: Fed) => void): [Slot, number][]
     const q = clone(p.input);
     q.credits = Math.min(INPUT_CREDITS_MAX, q.credits + 1);
     q.ticksSinceReceived += 1;
-    const zero: TickInput = { input: { seq: q.ackSeq, mx: 0, my: 0, prep: false }, real: false };
-    const taken = p.connected ? takeTickInputs(q) : [zero];
+    const taken = p.connected ? takeTickInputs(q) : [];
     const body = { ...p.body };
-    const fed: Fed[] = [];
-    for (const tk of taken) {
-      fed.push({
-        slot: p.slot,
-        tick: clone(tk),
-        connected: p.connected,
-        ticksSinceReceived: q.ticksSinceReceived,
-      });
-      stepMovement(body, toMoveInput(tk.input), state.level.world, TICK_DT);
-      if (!tk.real) continue;
-      q.ackSeq = tk.input.seq;
-      q.lastMx = tk.input.mx;
-      q.lastMy = tk.input.my;
-      q.lastPrep = tk.input.prep === true;
-      applied.push([p.slot, tk.input.seq]);
+    for (const msg of taken) {
+      stepMovement(body, toMoveInput(msg), state.level.world, TICK_DT);
+      q.ackSeq = msg.seq;
+      q.lastPrep = msg.prep;
+      applied.push([p.slot, msg.seq]);
     }
-    expected.push({ p, input: q, body, fed });
+    let did: Did = "moves";
+    if (!p.connected) did = "away";
+    else if (taken.length === 0)
+      did = q.ticksSinceReceived >= INPUT_STALE_TICKS ? "stale" : "waits";
+    const still = !(body.vx || body.vy || body.dashTicks || body.dashCooldownTicks);
+    if ((did === "stale" || did === "away") && !still) {
+      q.credits -= 1;
+      stepMovement(body, { mx: 0, my: 0, dash: false }, state.level.world, TICK_DT);
+    }
+    expected.push({ p, input: q, body, did });
   }
   resolveChefPushes(
     expected.map((e) => e.body),
@@ -117,7 +115,7 @@ function tick(state: MatchState, observe?: (fed: Fed) => void): [Slot, number][]
   for (const e of expected) {
     expect(e.p.input, `slot ${e.p.slot} input`).toEqual(e.input);
     expect(e.p.body, `slot ${e.p.slot} body`).toEqual(e.body);
-    for (const f of e.fed) observe?.(f);
+    observe?.(e.p.slot, e.did);
   }
   for (const u of unchanged) {
     if (u.p.present) continue;
@@ -343,29 +341,8 @@ describe("queueInput: acceptance", () => {
 });
 
 describe("takeTickInputs", () => {
-  it("an empty fresh queue gives one zero input, real: false, with no presses", () => {
-    const s = playing();
-    expect(takeTickInputs(q(s, 0))).toStrictEqual([
-      { input: { seq: 0, mx: 0, my: 0, prep: false }, real: false },
-    ]);
-  });
-
-  it("an empty queue repeats the last applied move and prep, with seq = ackSeq", () => {
-    const s = playing();
-    Object.assign(q(s, 0), { ackSeq: 7, lastMx: 1, lastMy: -0.5, lastPrep: true });
-    q(s, 0).ticksSinceReceived = INPUT_STALE_TICKS - 1; // 14
-    expect(takeTickInputs(q(s, 0))).toStrictEqual([
-      { input: { seq: 7, mx: 1, my: -0.5, prep: true }, real: false },
-    ]);
-  });
-
-  it.each([15, 16, 1000])("once ticksSinceReceived is %i, the synthesized input is zero", (t) => {
-    const s = playing();
-    Object.assign(q(s, 0), { ackSeq: 7, lastMx: 1, lastMy: -0.5, lastPrep: true });
-    q(s, 0).ticksSinceReceived = t;
-    expect(takeTickInputs(q(s, 0))).toStrictEqual([
-      { input: { seq: 7, mx: 0, my: 0, prep: false }, real: false },
-    ]);
+  it("an empty queue gives nothing", () => {
+    expect(takeTickInputs(q(playing(), 0))).toEqual([]);
   });
 
   it.each([
@@ -381,10 +358,7 @@ describe("takeTickInputs", () => {
     for (let seq = 1; seq <= waiting; seq++) queueInput(s, 0, input(seq, { mx: seq / 100 }));
     const out = takeTickInputs(q(s, 0));
     expect(out).toEqual(
-      Array.from({ length: taken }, (_, i) => ({
-        input: input(i + 1, { mx: (i + 1) / 100 }),
-        real: true,
-      })),
+      Array.from({ length: taken }, (_, i) => input(i + 1, { mx: (i + 1) / 100 })),
     );
     expect(q(s, 0).queue.map((m) => m.seq)).toEqual(
       Array.from({ length: waiting - taken }, (_, i) => taken + i + 1),
@@ -392,9 +366,8 @@ describe("takeTickInputs", () => {
   });
 
   it("catch-up count for every queue length from 0 to the capacity", () => {
-    // The rule in words: an empty queue gives one synthesized input and takes nothing; one or two
-    // waiting (fewer than the threshold of 3): take the oldest one; three or more: take the oldest
-    // two (up to INPUT_MAX_PER_TICK = 2). If either constant changes, this table must be re-read.
+    // The rule in words: an empty queue gives nothing; one or two waiting (fewer than the
+    // threshold of 3): take the oldest one; three or more: take the oldest two (up to INPUT_MAX_PER_TICK = 2). If either constant changes, this table must be re-read.
     expect(INPUT_CATCHUP_THRESHOLD).toBe(3);
     expect(INPUT_MAX_PER_TICK).toBe(2);
     expect(INPUT_QUEUE_MAX).toBe(12);
@@ -403,17 +376,15 @@ describe("takeTickInputs", () => {
       const s = playing();
       q(s, 0).credits = 100;
       for (let seq = 1; seq <= waiting; seq++) queueInput(s, 0, input(seq));
-      const out = takeTickInputs(q(s, 0));
-      const real = out.filter((t) => t.real).map((t) => t.input.seq);
-      expect(real, `waiting ${waiting}`).toEqual(
+      const taken = takeTickInputs(q(s, 0)).map((m) => m.seq);
+      expect(taken, `waiting ${waiting}`).toEqual(
         Array.from({ length: takenAt[waiting] ?? -1 }, (_, i) => i + 1),
       );
-      expect(out.length, `waiting ${waiting}`).toBe(waiting === 0 ? 1 : real.length);
-      expect(q(s, 0).queue.length, `waiting ${waiting}`).toBe(waiting - real.length);
+      expect(q(s, 0).queue.length, `waiting ${waiting}`).toBe(waiting - taken.length);
     }
   });
 
-  it("touches nothing but the queue (tickMatch owns ackSeq and the last* fields)", () => {
+  it("touches nothing but the queue (tickMatch owns ackSeq and lastPrep)", () => {
     const s = playing();
     for (let seq = 1; seq <= 4; seq++) queueInput(s, 0, input(seq, { mx: 1, prep: true }));
     const allButQueue = (st: InputQueueState): Omit<InputQueueState, "queue"> => {
@@ -425,17 +396,9 @@ describe("takeTickInputs", () => {
     takeTickInputs(q(s, 0));
     expect(allButQueue(q(s, 0))).toEqual(before);
     takeTickInputs(q(s, 0));
-    takeTickInputs(q(s, 0)); // empty now: synthesized
+    takeTickInputs(q(s, 0)); // empty now
     expect(allButQueue(q(s, 0))).toEqual(before);
     expect(q(s, 0).queue).toEqual([]);
-  });
-
-  it("the synthesized input is a fresh object", () => {
-    const s = playing();
-    const [first] = takeTickInputs(q(s, 0));
-    if (first === undefined) throw new Error("expected one input");
-    first.input.mx = 5;
-    expect(takeTickInputs(q(s, 0))[0]?.input.mx).toBe(0);
   });
 });
 
@@ -449,7 +412,6 @@ describe("the acknowledged seq over time (through the real tickMatch)", () => {
       acks.push(q(s, 0).ackSeq);
     }
     expect(acks).toEqual([2, 4, 5, 6, 6, 6]);
-    expect(takeTickInputs(q(s, 0))[0]?.input).toEqual({ seq: 6, mx: 1, my: 0, prep: false });
   });
 
   it("overflow: dropped inputs are never acknowledged; ack is always the last one applied", () => {
@@ -494,27 +456,19 @@ describe("the acknowledged seq over time (through the real tickMatch)", () => {
     expect(q(s, 0).ackSeq).toBe(6);
   });
 
-  it("disconnect while moving: zero inputs while away; back after 5 ticks, the synthesized input is neutral", () => {
+  it("disconnect while moving and working: the chef comes to rest and stops; back, it resumes with the next input", () => {
     const s = playing();
     queueInput(s, 0, input(1, { mx: 1, my: -1, prep: true }));
     expect(tick(s)).toEqual([[0, 1]]);
     setPlayerConnected(s, 0, false);
-    const fed: Fed[] = [];
-    for (let i = 0; i < 5; i++) tick(s, (f) => (f.slot === 0 ? fed.push(f) : undefined));
-    expect(fed.map((f) => [f.connected, f.tick])).toEqual(
-      Array.from({ length: 5 }, () => [
-        false,
-        { input: { seq: 1, mx: 0, my: 0, prep: false }, real: false },
-      ]),
-    );
+    expect(q(s, 0).lastPrep).toBe(false);
+    const did: Did[] = [];
+    const observe = (slot: Slot, d: Did): void => void (slot === 0 && did.push(d));
+    for (let i = 0; i < 5; i++) tick(s, observe);
     setPlayerConnected(s, 0, true);
-    fed.length = 0;
-    tick(s, (f) => (f.slot === 0 ? fed.push(f) : undefined));
-    // Not stale yet (6 ticks since the last input), yet neutral: the disconnect cleared the move.
-    expect(fed[0]?.ticksSinceReceived).toBeLessThan(INPUT_STALE_TICKS);
-    expect(fed.map((f) => f.tick)).toEqual([
-      { input: { seq: 1, mx: 0, my: 0, prep: false }, real: false },
-    ]);
+    tick(s, observe);
+    expect(did).toEqual(["away", "away", "away", "away", "away", "waits"]);
+    expect(player(s, 0).body).toMatchObject({ vx: 0, vy: 0 });
     queueInput(s, 0, input(q(s, 0).ackSeq + 1, { my: 1 }));
     expect(tick(s)).toEqual([[0, 2]]);
   });
@@ -544,29 +498,7 @@ function runScript(seed: number, steps: number): { players: PlayerState[]; appli
   const accepted = new Map<Slot, Set<number>>(slots.map((slot) => [slot, new Set<number>()]));
   const applied = new Map<Slot, number[]>(slots.map((slot) => [slot, []]));
   const garbage = [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY];
-  // The move and prep of the last real input applied per slot; neutral again after a disconnect.
-  const neutral = { mx: 0, my: 0, prep: false };
-  const lastReal = new Map<Slot, { mx: number; my: number; prep: boolean }>(
-    slots.map((slot) => [slot, neutral]),
-  );
-  const seen = { repeat: 0, stale: 0, away: 0 };
-  const checkFed = (f: Fed): void => {
-    const st = player(s, f.slot).input;
-    if (f.tick.real) {
-      lastReal.set(f.slot, { mx: f.tick.input.mx, my: f.tick.input.my, prep: f.tick.input.prep });
-      return;
-    }
-    const expected =
-      f.connected && f.ticksSinceReceived < INPUT_STALE_TICKS
-        ? (lastReal.get(f.slot) ?? neutral)
-        : neutral;
-    if (!f.connected) seen.away += 1;
-    else if (f.ticksSinceReceived >= INPUT_STALE_TICKS) seen.stale += 1;
-    else if (expected !== neutral) seen.repeat += 1;
-    // Exactly { seq, mx, my, prep }: no presses. seq is the ack (nothing new was applied).
-    expect(f.tick.input).toStrictEqual({ seq: st.ackSeq, ...expected });
-  };
-
+  const seen: Record<Did, number> = { moves: 0, waits: 0, stale: 0, away: 0 };
   const check = (): void => {
     for (const p of s.players) {
       const st = p.input;
@@ -612,7 +544,6 @@ function runScript(seed: number, steps: number): { players: PlayerState[]; appli
     } else if (op < 65) {
       if (p.connected) {
         setPlayerConnected(s, slot, false);
-        lastReal.set(slot, neutral);
       } else {
         setPlayerConnected(s, slot, true);
         nextSeq.set(slot, p.input.ackSeq + 1); // the rejoin rule (§5.10)
@@ -622,7 +553,7 @@ function runScript(seed: number, steps: number): { players: PlayerState[]; appli
     } else {
       const ackBefore = new Map(s.players.map((pl) => [pl.slot, pl.input.ackSeq]));
       const lastThisTick = new Map<Slot, number>();
-      for (const [sl, sq] of tick(s, checkFed)) {
+      for (const [sl, sq] of tick(s, (_, did) => (seen[did] += 1))) {
         expect(accepted.get(sl)?.has(sq)).toBe(true);
         const list = applied.get(sl) ?? [];
         expect(sq).toBeGreaterThan(list[list.length - 1] ?? 0);
@@ -630,16 +561,14 @@ function runScript(seed: number, steps: number): { players: PlayerState[]; appli
         applied.set(sl, list);
         lastThisTick.set(sl, sq);
       }
-      // ack is exactly the last input applied: unchanged when none was (repeat or zero input).
+      // ack is exactly the last input applied: unchanged when none was.
       for (const pl of s.players) {
         expect(pl.input.ackSeq).toBe(lastThisTick.get(pl.slot) ?? ackBefore.get(pl.slot));
       }
     }
     check();
   }
-  // Every kind of non-real input was exercised: repeats, stale zeros, and zeros while away.
-  expect(seen.repeat).toBeGreaterThan(50);
-  expect(seen.stale).toBeGreaterThan(50);
-  expect(seen.away).toBeGreaterThan(50);
+  // Everything a player can do in a tick was exercised.
+  for (const n of Object.values(seen)) expect(n).toBeGreaterThan(50);
   return { players: s.players, applied: slots.map((slot) => applied.get(slot) ?? []) };
 }

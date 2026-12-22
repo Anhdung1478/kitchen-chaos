@@ -77,8 +77,6 @@ function newPlayer(init: MatchPlayerInit, spawnIndex: 0 | 1 | 2 | 3, spawn: Tile
       lastQueuedSeq: 0,
       ackSeq: 0,
       credits: INPUT_CREDITS_MAX,
-      lastMx: 0,
-      lastMy: 0,
       lastPrep: false,
       ticksSinceReceived: 0,
     },

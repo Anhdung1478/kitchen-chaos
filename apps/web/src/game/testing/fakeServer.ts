@@ -44,9 +44,6 @@ export class FakeServer {
   private lastQueuedSeq = 0;
   private ackSeq = 0;
   private credits = INPUT_CREDITS_MAX;
-  private lastMx = 0;
-  private lastMy = 0;
-  private lastPrep = false;
   private ticksSinceReceived = 0;
   private tickNo = 0;
   private env: readonly EnvSnap[] = [];
@@ -80,23 +77,18 @@ export class FakeServer {
     this.ticksSinceReceived += 1;
     const waiting = this.queue.length;
     if (waiting === 0) {
-      const stale = this.ticksSinceReceived >= INPUT_STALE_TICKS;
-      const repeat: InputMsg = {
-        seq: this.ackSeq,
-        mx: stale ? 0 : this.lastMx,
-        my: stale ? 0 : this.lastMy,
-        prep: stale ? false : this.lastPrep,
-      };
-      stepBody(this.b, repeat, this.world);
+      // The chef waits for the late input; after a while without any it comes to rest.
+      const { vx, vy, dashTicks, dashCooldownTicks } = this.b;
+      const still = vx === 0 && vy === 0 && dashTicks === 0 && dashCooldownTicks === 0;
+      if (this.ticksSinceReceived < INPUT_STALE_TICKS || still) return;
+      this.credits -= 1;
+      stepBody(this.b, { seq: this.ackSeq, mx: 0, my: 0, prep: false }, this.world);
       return;
     }
     const n = waiting >= INPUT_CATCHUP_THRESHOLD ? Math.min(INPUT_MAX_PER_TICK, waiting) : 1;
     for (const msg of this.queue.splice(0, n)) {
       stepBody(this.b, msg, this.world);
       this.ackSeq = msg.seq;
-      this.lastMx = msg.mx;
-      this.lastMy = msg.my;
-      this.lastPrep = msg.prep;
     }
   }
 

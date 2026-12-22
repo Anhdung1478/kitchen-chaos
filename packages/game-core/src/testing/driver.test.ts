@@ -83,7 +83,7 @@ describe("driver", () => {
     const p = getPlayer(s, 0);
     expect(p?.input.ackSeq).toBe(4);
     expect(p?.input.lastPrep).toBe(true);
-    expect(p?.input.lastMx).toBe(0);
+    expect(p?.body).toMatchObject({ vx: 0, vy: 0 });
   });
 
   it("records every input queueInput refused, with its tick and slot; accepted inputs are not listed", () => {

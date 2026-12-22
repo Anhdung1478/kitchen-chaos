@@ -456,19 +456,17 @@ describe("Predictor.reconcile", () => {
     expect(rig.predictor.reconcile(byAck.get(50)!, 50, rig.now(), 0).kind).toBe("none");
   });
 
-  it("late input on the server: the repeat costs one correction, then none again", () => {
+  it("late input on the server: the chef waits for it, every reconciliation none", () => {
     const rig = new Rig(6);
-    const kinds: string[] = [];
     for (let t = 0; t < 150; t++) {
       // Input 60 reaches the server one tick late: for one tick its queue is empty.
       rig.step(frame(t < 100 ? 1 : 0, 0), t === 59 ? 1 : 0);
       const snap = rig.tick();
-      if (snap !== null) kinds.push(rig.predictor.reconcile(snap.own, snap.ack, rig.now(), 0).kind);
+      if (snap === null) continue;
+      const r = rig.predictor.reconcile(snap.own, snap.ack, rig.now(), 0);
+      expect(r.kind).toBe("none");
+      expect(r.error).toBeLessThan(EXACT);
     }
-    const firstOther = kinds.findIndex((k) => k !== "none");
-    expect(firstOther).toBeGreaterThan(0);
-    expect(["none", "smoothed"]).toContain(kinds[firstOther]);
-    expect(kinds.slice(firstOther + 1).every((k) => k === "none")).toBe(true);
   });
 
   it("an ack beyond every sent input is read as the last seq sent, so later real acks still count", () => {
@@ -830,28 +828,31 @@ describe("prediction against the real simulation", () => {
     expectPhasesRespected(r);
   });
 
-  it("seeded arrival jitter (0–4 ticks each way) over a whole match: repeats and catch-ups, no drift", () => {
+  it("seeded arrival jitter (0–4 ticks each way) over a whole match: waits and catch-ups, all none, exact", () => {
     const r = runScenario({
       link: jitteredLink(6, 4, 1),
       script: wanderScript(21),
       durationSeconds: 240,
     });
     expect(r.maxAppliedPerTick).toBe(2); // catch-up ticks
-    expect(r.repeatTicks).toBeGreaterThan(1000); // empty-queue repeat ticks
-    const records = inMatch(r);
-    expect(records.every((x) => x.result.kind !== "snapped")).toBe(true);
-    // No drift: the mean prediction error is the same at the end of the match as at its start.
-    const windowMeans: number[] = [];
-    for (let lo = r.startsAtTick; lo + 3000 <= r.endsAtTick; lo += 3000) {
-      const es = r.seqErrors.filter((e) => e.tick >= lo && e.tick < lo + 3000).map((e) => e.error);
-      windowMeans.push(es.reduce((a, b) => a + b, 0) / es.length);
-    }
-    expect(windowMeans).toHaveLength(4);
-    for (const m of windowMeans) expect(m).toBeLessThan(0.25);
-    expect(windowMeans[3]!).toBeLessThan(1.5 * windowMeans[0]! + 0.05);
-    expect(maxOf(r.seqErrors.map((e) => e.error))).toBeLessThan(SNAP_DIST + 0.2);
-    // The blends keep the drawn chef below 2 dash ticks per tick.
-    expect(r.maxRenderStep).toBeLessThan(0.35);
+    expect(r.waitTicks).toBeGreaterThan(1000); // ticks with an empty queue
+    expect(kindsOf(inMatch(r))).toEqual({ none: inMatch(r).length });
+    expect(maxOf(inMatch(r).map((x) => x.result.error))).toBeLessThan(EXACT);
+    expect(maxOf(r.seqErrors.map((e) => e.error))).toBe(0);
+    expect(r.maxRenderStep).toBeLessThanOrEqual(11 / 60 + 1e-9); // never faster than a dash
+    expectPhasesRespected(r);
+  });
+
+  it("six inputs in one bunch after a gap, once a second at 100 ms: all none, exact", () => {
+    const late = (t: number): number => (t % 60 < 6 ? 6 - (t % 60) : 0);
+    const r = runScenario({
+      link: { up: (t) => [t + 6 + late(t)], down: (t) => [t + 6] },
+      script: wanderScript(5),
+      durationSeconds: 60,
+    });
+    expect(r.waitTicks).toBeGreaterThan(200);
+    expect(kindsOf(inMatch(r))).toEqual({ none: inMatch(r).length });
+    expect(maxOf(r.seqErrors.map((e) => e.error))).toBe(0);
     expectPhasesRespected(r);
   });
 

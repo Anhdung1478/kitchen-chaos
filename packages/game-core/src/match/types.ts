@@ -24,9 +24,7 @@ export interface InputQueueState {
   lastQueuedSeq: number; // highest seq accepted (0 at start)
   ackSeq: number; // highest seq applied = Snapshot.ack (0 at start)
   credits: number; // 0..INPUT_CREDITS_MAX; starts at INPUT_CREDITS_MAX
-  lastMx: number; // move and prep of the last applied real input, repeated when the queue is empty
-  lastMy: number;
-  lastPrep: boolean;
+  lastPrep: boolean; // prep of the last applied input; it goes on while the queue is empty
   ticksSinceReceived: number; // +1 every playing tick, 0 when queueInput accepts an input
 }
 

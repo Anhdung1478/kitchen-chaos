@@ -1198,9 +1198,7 @@ export interface InputQueueState {
   lastQueuedSeq: number;        // highest seq accepted (0 at start)
   ackSeq: number;               // highest seq applied = Snapshot.ack (0 at start)
   credits: number;              // 0..INPUT_CREDITS_MAX; starts at INPUT_CREDITS_MAX
-  lastMx: number;               // move and prep of the last applied real input, repeated when the queue is empty
-  lastMy: number;
-  lastPrep: boolean;
+  lastPrep: boolean;            // prep of the last applied input; it goes on while the queue is empty
   ticksSinceReceived: number;   // +1 every playing tick, 0 when queueInput accepts an input
 }
 
@@ -1269,7 +1267,7 @@ export function createMatch(opts: { matchId: string; level: LevelDef; players: M
 export function queueInput(state: MatchState, slot: number, input: InputMsg): void;
 /** Simulates exactly one tick (§3.15). dt must be TICK_DT. Returns the events of that tick. No-op returning [] once finished. */
 export function tickMatch(state: MatchState, dt: number): GameEvent[];
-/** Socket attached or lost. On false: queue cleared, lastQueuedSeq = ackSeq, lastMx = lastMy = 0, lastPrep = false (a disconnected chef stands still and a short drop never resumes the old move), playerLeft. On true: playerBack; for a player still connected (a new socket took over a live one) the input is reset the same way, with no event. */
+/** Socket attached or lost. On false: queue cleared, lastQueuedSeq = ackSeq, lastPrep = false (a disconnected chef comes to rest and stops working), playerLeft. On true: playerBack; for a player still connected (a new socket took over a live one) the input is reset the same way, with no event. */
 export function setPlayerConnected(state: MatchState, slot: Slot, connected: boolean): void;
 /** room:leave mid-match: the held item is dropped now (dropHeldNearChef; its place event goes to pendingEvents), present = false, playerLeft if it was connected. */
 export function removePlayer(state: MatchState, slot: Slot): void;
@@ -1341,9 +1339,9 @@ Who uses what from outside the package:
 2. **Phase:** if `t === startsAtTick − 60·n` for n = 3, 2, 1, emit `countdown n`. If `t === startsAtTick`: phase becomes `playing`, emit `countdown 0`, `spawnOrder`, and `nextOrderTick = t + ticks(secondOrderDelaySeconds)`. If `t === endsAtTick`: phase becomes `finished`, return the events. Nothing else runs. If still in `countdown`, return the events.
 3. **Budget:** for each present player, `credits = min(INPUT_CREDITS_MAX, credits + 1)` and `ticksSinceReceived += 1`.
 4. **Environment:** `tickEnvironment` (mechanics in level order).
-5. **Players**, in slot order, present players only. Reset `activity`. A connected player takes 0, 1 or 2 inputs (§5.2). A disconnected one gets a zero input. For each input in seq order:
+5. **Players**, in slot order, present players only. Reset `activity`. A connected player takes 0, 1 or 2 inputs (§5.2), a disconnected one none. For each input in seq order:
    `stepMovement(body, toMoveInput(input), level.world, dt)`. Then, if `interact`, `resolveInteract`. Then, if `throw`, `resolveThrow`. Then `ackSeq = input.seq`.
-   A synthesized input (empty queue) moves but has no presses and does not change `ackSeq`. After that player's inputs: `resolvePrep(state, slot, prep of the last input)`, exactly once, before the next player's inputs run.
+   Without an input there is no step, except the braking of a chef nobody steers (§5.2), and `ackSeq` stays. After that player's inputs: `resolvePrep(state, slot, lastPrep)` (`false` for a chef nobody steers), exactly once, before the next player's inputs run.
 6. **Chef push:** `resolveChefPushes` over present players' bodies in slot order.
 7. **Flights:** `stepFlights` (item id order).
 8. **Heat:** `tickHeat`.
@@ -1412,7 +1410,8 @@ Items: a table keyed by id, upserted from `items` and deleted by `removedItems`,
 
 ### 5.2 Inputs (consumed by `queueInput` and step 5)
 - `queueInput` ignores the input unless: `phase === "playing"`, which is true only once tick `startsAtTick` (181) has run, so the first input any player gets applied is applied in tick 182; the slot is present and connected; `seq` is a non-negative safe integer and `seq > lastQueuedSeq` (otherwise the message is ignored with no state change); `seq`, `mx` and `my` are finite. If `credits < 1`, the input is dropped. Otherwise `credits −= 1`, `lastQueuedSeq = seq`, `ticksSinceReceived = 0`, and the input is appended. If the queue then holds more than `INPUT_QUEUE_MAX`, the oldest are dropped.
-- Per tick: with an empty queue, a synthesized input is used. It is `{ lastMx, lastMy, lastPrep }`, or all zero once `ticksSinceReceived ≥ INPUT_STALE_TICKS`, with no presses. Otherwise one input is taken. When at least `INPUT_CATCHUP_THRESHOLD` inputs wait at the start of the tick, up to `INPUT_MAX_PER_TICK` are taken; otherwise one. Real inputs update `lastMx/lastMy/lastPrep`.
+- Per tick: with an empty queue, the chef waits: no step, its body stays as it is, and only its work (`lastPrep`) goes on. The late input is applied when it arrives, so a step in its place would be one too many. Once `ticksSinceReceived ≥ INPUT_STALE_TICKS`, and while disconnected, nobody steers the chef: the work stops, and every tick until it is at rest (`v = 0`, no dash or cooldown ticks left) it takes one step without a move, which costs one credit. Otherwise one input is taken. When at least `INPUT_CATCHUP_THRESHOLD` inputs wait at the start of the tick, up to `INPUT_MAX_PER_TICK` are taken; otherwise one. Each input updates `lastPrep`.
+- **Pace:** every step costs a credit, and credits plus waiting inputs never exceed `INPUT_CREDITS_MAX`, so over any stretch of N ticks a chef takes at most N + `INPUT_CREDITS_MAX` steps.
 - The client's first `seq` after `match:start` is `keyframe.ack + 1`. The client starts sending on the first snapshot whose `tick ≥ startsAtTick` (§1.5), not by a clock estimate.
 
 ### 5.3 Coordinates, facing, rounding
