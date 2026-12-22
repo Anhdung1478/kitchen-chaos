@@ -506,7 +506,7 @@ export function envModelKey(theme: LevelTheme): string;                         
 export function requiredModelKeys(): string[];
 ```
 
-`requiredModelKeys()` returns 128 keys as built: 6 chefs; for each of the 18 ingredients `raw`, `chopped` (if it has a chop transition), `cooked` (if it has a cook transition) and **`burnt` for every ingredient** (ruling: fire burns anything on a burning station, so every ingredient has a burnt look); 3 cookware; `container:<id>` and `container:<id>:dirty` for plate and bowl; `item:extinguisher`, `item:dirty-stack`; 37 dishes; 11 stations; 4 tiles; 4 envs (one per theme that a level uses, `env:test-kitchen` included). The method-specific keys (`ingredient:<id>:cooked:<method>`, `ingredient:<id>:burnt:<method>`) are optional looks; a caller tries the keys in order and uses the first one the renderer registry has. The renderer's own key list (`ALL_MODEL_KEYS`, 130 keys, `track-renderer.md` Task 1) is these 128 plus the two optional looks it draws, `ingredient:egg:cooked:fry` and `ingredient:egg:cooked:boil`; its audit task (renderer Task 21) checks that it contains every `requiredModelKeys()` entry.
+`requiredModelKeys()` returns 128 keys as built: 6 chefs; for each of the 18 ingredients `raw`, `chopped` (if it has a chop transition), `cooked` (if it has a cook transition) and **`burnt` for every ingredient** (ruling: fire burns anything on a burning station, so every ingredient has a burnt look); 3 cookware; `container:<id>` and `container:<id>:dirty` for plate and bowl; `item:extinguisher`, `item:dirty-stack`; 37 dishes; 11 stations; 4 tiles; 4 envs (one per theme that a level uses, `env:test-kitchen` included). The method-specific keys (`ingredient:<id>:cooked:<method>`, `ingredient:<id>:burnt:<method>`) are optional looks; a caller tries the keys in order and uses the first one the renderer registry has. The renderer's own key list (`ALL_MODEL_KEYS`, 160 keys, `track-renderer.md` Task 1) is these 128 plus the two optional looks it draws, `ingredient:egg:cooked:fry` and `ingredient:egg:cooked:boil`, plus 30 of its own for bread with fillings, `filled-bread:<cooked|burnt>:<ingredient ids in alphabetical order, joined by +>`: every part of the fillings of a bánh mì (15 sets), grilled and burnt; its audit task (renderer Task 21) checks that it contains every `requiredModelKeys()` entry.
 
 ### 2.5 Public API
 
@@ -592,7 +592,7 @@ level/        ← physics (CollisionWorld type and builders), game-content
 physics/      ← game-content (TUNING)
 difficulty/   ← game-content
 recipes/      ← game-content
-items/        ← level
+items/        ← level, recipes
 processing/   ← items, level, recipes
 scoring/      ← nothing
 orders/       ← recipes, scoring, items, processing (scheduleDirtyReturn), rng
@@ -803,7 +803,7 @@ export interface Item {
   progressVia: ProcessVia | null;    // which transition progressTicks belongs to
   progressTicks: number;             // work done on that transition. Reset to 0 when state changes or via changes
   burnTicks: number;                 // vessels only (cookware, or an ingredient lying directly on a grill), §5.5
-  contents: number[];                // cookware and containers: child item ids in insertion order
+  contents: number[];                // cookware, containers and grilled bread (its fillings, §5.1): child item ids in insertion order
   dirty: DirtyCounts | null;         // dirty-stack only
   home: number | null;               // station id where equipment respawns. null for ingredients
   loc: ItemLocation;
@@ -875,6 +875,13 @@ export function isValidPartial(contents: Component[], container: ContainerKind, 
 export function isExactDish(dish: Dish, recipe: RecipeDef): boolean;
 /** The first (= oldest) order in openOrders whose recipe (getRecipe(order.recipeId)) is matched exactly. */
 export function matchOrder(dish: Dish, openOrders: Order[]): Order | null;
+
+/** The most fillings one bread takes: 3. */
+export const MAX_FILLINGS: number;
+/** The one ingredient that can hold others. */
+export function isBread(item: { kind: string; def: string }): boolean;
+/** Grilled bread: takes fillings (§5.4 row 10). Burnt bread keeps those it has. */
+export function takesFillings(item: { kind: string; def: string; state: ItemState | null }): boolean;
 ```
 
 ### 3.8 `processing/`
@@ -980,13 +987,13 @@ export type RejectReason =
   | "not_accepted"       // this station never takes this item (a plate on a stove, a pot in the sink, ...)
   | "on_fire"
   | "cannot_process"     // no transition for this ingredient in its state here
-  | "full"               // cookware at capacity
+  | "full"               // cookware at capacity, or bread with 3 fillings
   | "burnt"              // burnt food can't be added or poured
   | "not_cooked"         // cookware contents are not all cooked
   | "not_in_recipe"      // the result would not be a valid partial
   | "nothing_to_serve"   // nothing, or an empty container, at the serving window
   | "nothing_to_trash"   // empty container or cookware, the extinguisher, or a dirty stack at the trash
-  | "not_throwable";     // Q without a single uncontained ingredient
+  | "not_throwable";     // Q without a single uncontained ingredient (bread with fillings is not single)
 
 export type InteractRule =
   | { kind: "takeFromCrate" }        // new raw ingredient into hands
@@ -996,8 +1003,10 @@ export type InteractRule =
   | { kind: "loadSink" }             // held dirty stack into the sink
   | { kind: "putDown" }              // held item onto the empty target station (counter, crate top, board, grill, stove)
   | { kind: "addToCookware" }        // held ingredient into the target cookware
-  | { kind: "addToContainer" }       // held ingredient onto the target plate/bowl
-  | { kind: "scoopIngredient" }      // target ingredient onto the held plate/bowl (O-11)
+  | { kind: "addToContainer" }       // held ingredient (bread with its fillings) onto the target plate/bowl
+  | { kind: "scoopIngredient" }      // target ingredient (bread with its fillings) onto the held plate/bowl (O-11)
+  | { kind: "addToBread" }           // held ingredient, or held cookware's contents, into the target bread
+  | { kind: "fillBread" }            // target ingredient, or target cookware's contents, into the held bread
   | { kind: "pourIntoContainer" }    // held cookware's contents onto the target plate/bowl
   | { kind: "pourFromCookware" }     // target cookware's contents onto the held plate/bowl
   | { kind: "serve" }
@@ -1390,6 +1399,7 @@ Items: a table keyed by id, upserted from `items` and deleted by `removedItems`,
 - **Orders:** `nextOrderId` starts at 1, +1 per spawned order.
 - **Players** are identified by `slot` (0–3) everywhere: in `held`, events and snapshots. `userId` appears only in `MatchPlayerInit`, `PlayerState` and `MatchResult`.
 - Single-location invariant: every live item is in exactly one of `held` (its slot's `heldItemId` points to it), `onStation` (that station's `itemId` points to it), `inContainer` (its id appears exactly once in the parent's `contents`), `onFloor`, or `flying`. No two `onFloor` items share a tile. A station holds at most one item. A chef holds at most one.
+- **Bread with fillings:** the only ingredient that can be a parent. A bread's `contents` are at most 3 ingredients, which have no contents themselves; it is `cooked`, or `burnt` with every filling burnt; and while it has any, it is held, on a station or on the floor, never `inContainer` or `flying`. So contents never nest: a plate, bowl or cookware holds ingredients without contents. On the wire the fillings are `{t:"in", item: breadId, index}`, as in any container.
 
 ### 5.2 Inputs (consumed by `queueInput` and step 5)
 - `queueInput` ignores the input unless: `phase === "playing"`, which is true only once tick `startsAtTick` (181) has run, so the first input any player gets applied is applied in tick 182; the slot is present and connected; `seq` is a non-negative safe integer and `seq > lastQueuedSeq` (otherwise the message is ignored with no state change); `seq`, `mx` and `my` are finite. If `credits < 1`, the input is dropped. Otherwise `credits −= 1`, `lastQueuedSeq = seq`, `ticksSinceReceived = 0`, and the input is appended. If the queue then holds more than `INPUT_QUEUE_MAX`, the oldest are dropped.
@@ -1420,30 +1430,32 @@ Let H = held item, T = target (`findTarget`), S = T's station, I = the item on S
    - board → `putDown` if H is an ingredient and `canChop`, else `cannot_process` (non-ingredient: `not_accepted`);
    - grill → `putDown` if H is an ingredient and `canGrill`, else as above;
    - stove → `putDown` if H is cookware, else `not_accepted`.
-10. I exists:
+10. I exists (the first line that fits; "grilled bread" is an ingredient `bread` that is `cooked`, with or without fillings):
+    - I grilled bread and S no grill, H an ingredient that is not bread, or cookware with contents → `addToBread`, if H is not burnt, or for cookware every content is `cooked` (`burnt`, `not_cooked`: as for a plate below); then at most 3 fillings with what is added (`full`); then each filling once and `isValidPartial(bread + its fillings + added)` on a plate (`not_in_recipe`);
+    - H grilled bread, I an ingredient that is not bread, or cookware with contents → `fillBread`, same checks (I may lie on any station that holds items, a grill included, or on the floor);
     - H ingredient, I cookware → `addToCookware` unless `cookwareRejects`;
-    - H ingredient, I container → `addToContainer` if H is not burnt (`burnt`) and `isValidPartial(I.contents + H)` (`not_in_recipe`);
+    - H ingredient, I container → `addToContainer` if H is not burnt (`burnt`) and `isValidPartial(I.contents + H)` (`not_in_recipe`); bread counts with its fillings, `I.contents + H + H.contents`, and moves with them, all or nothing;
     - H cookware with contents, I container → `pourIntoContainer` if every content is `cooked` (`burnt` if any is burnt, else `not_cooked`) and `isValidPartial(I.contents + H.contents)`;
     - H container, I cookware with contents → `pourFromCookware`, same checks with `H.contents + I.contents`;
     - H container, I ingredient → `scoopIngredient`, same checks as `addToContainer` (O-11);
-    - otherwise → `reject occupied`.
+    - otherwise → `reject occupied` (two breads, raw or burnt bread and an ingredient, bread lying on a grill and an ingredient).
 11. S serving-window: H is a container with contents → `serve`; else `reject nothing_to_serve`.
-12. S trash: H ingredient → `trash` (destroyed); H container or cookware with contents → `trash` (contents destroyed, H kept, cookware `burnTicks = 0`); else `reject nothing_to_trash`.
+12. S trash: H ingredient → `trash` (destroyed, bread with its fillings); H container or cookware with contents → `trash` (contents destroyed, H kept, cookware `burnTicks = 0`); else `reject nothing_to_trash`.
 13. T null: `dropTile` → `drop`; else `reject no_target`.
 14. Otherwise → `reject not_accepted`.
 
-Applying a rule is one atomic step (`moveItem`, `createItem`, `destroyItem`). A `serve` whose dish matches no order produces `dishRejected`, not `interactRejected`. Two players in one tick: each player's rule is selected from the state **after** the earlier slots' actions. So the second player trying to take the same item sees an empty target and gets `interactRejected` (`nothing_to_take`).
+Applying a rule is one atomic step (`moveItem`, `createItem`, `destroyItem`). Bread that goes onto a plate is emptied onto it first: its fillings and then the bread itself become direct contents of the plate. Rows 9 and 11 need nothing for filled bread: it has no transition on a board, in cookware or on a grill (`cannot_process`), and the serving window wants a container (`nothing_to_serve`). A `serve` whose dish matches no order produces `dishRejected`, not `interactRejected`. Two players in one tick: each player's rule is selected from the state **after** the earlier slots' actions. So the second player trying to take the same item sees an empty target and gets `interactRejected` (`nothing_to_take`).
 
 **Space (`resolvePrep`)**, at most once per player per tick:
 - Holding the extinguisher → `spraying` is set while prep is held, and `workSpray` runs on `findFireTarget`, if there is one.
 - Empty hands and T a non-burning board whose ingredient `canChop` → `workChop`.
 - Empty hands and T a sink with dirty dishes → `workWash`.
 
-Each station gets work from at most one player per tick: the first in slot order. Later players don't get the activity flag. No extra state field records this: `resolvePrep` recomputes the prep station of each earlier slot whose matching activity flag is set this tick (G4). Progress stays when work stops: on the item for chopping, on the station for washing and spraying. Space never produces `interactRejected`. **Q:** only a held ingredient (not in a container) can be thrown. Anything else → `interactRejected not_throwable`.
+Each station gets work from at most one player per tick: the first in slot order. Later players don't get the activity flag. No extra state field records this: `resolvePrep` recomputes the prep station of each earlier slot whose matching activity flag is set this tick (G4). Progress stays when work stops: on the item for chopping, on the station for washing and spraying. Space never produces `interactRejected`. **Q:** only a held ingredient (not in a container) without contents can be thrown. Anything else → `interactRejected not_throwable`.
 
 **Events per rule.**
 - `pickup {slot, itemId}`: pickUp, takeFromCrate, takeClean, takeDirty. The item is the one now held.
-- `place {slot, itemId}`: putDown and drop (the moved item); addToCookware, addToContainer, scoopIngredient (the moved ingredient); both pours (the receiving item); loadSink (the dirty stack).
+- `place {slot, itemId}`: putDown and drop (the moved item); addToCookware, addToContainer, scoopIngredient (the moved ingredient); addToBread, fillBread (the moved ingredient, or the bread when cookware was emptied into it); both pours (the receiving item); loadSink (the dirty stack).
 - `trash {slot, itemId}`: the destroyed ingredient, or the item that was emptied.
 - `throw {slot, itemId}`.
 - `lastHandler = slot` for every item a rule moves.
@@ -1459,7 +1471,7 @@ Each station gets work from at most one player per tick: the first in slot order
   - Off heat, `burnTicks` is kept but doesn't advance (O-13).
   - Extinguishing a station sets the `burnTicks` of the vessel on it to 480 if it was higher, so it re-ignites 6 s later if it is still there.
 - **Pouring** needs every ingredient in the cookware to be `cooked`. Burnt contents can only be trashed.
-- **Ignition:** `fire = { spreadTicks: 0, sprayTicks: 0 }`, emit `fireStart`, then `burnEverythingOn`. While a station is burning, `tickFire` calls `burnEverythingOn` every tick. A burning station heats nothing.
+- **Ignition:** `fire = { spreadTicks: 0, sprayTicks: 0 }`, emit `fireStart`, then `burnEverythingOn` (every ingredient on the station, also inside cookware, a container or bread). While a station is burning, `tickFire` calls `burnEverythingOn` every tick. A burning station heats nothing.
 - **Spread:** each burning station, in id order, does `spreadTicks += 1`. At `ticks(fireSpreadSeconds)` (600) it resets to 0. The candidates are its 4 orthogonal neighbours, in id order, that are `flammable` (counter, board, stove, grill) and not burning. With n ≥ 1 candidates, it ignites `candidates[rng.int(n)]`. A station ignited by a spread this tick doesn't spread this tick, so it spreads 600 ticks after it was lit; a station lit by heat (`tickHeat`, earlier in the same tick) is counted in the tick it was lit, so it spreads 599 ticks after its ignition tick. The sink is not `flammable` and never burns.
 - **Extinguish:** `workSpray` adds `sprayTicks += 1` on the target. At `ticks(extinguishSeconds)` (90): `fire = null`, emit `fireOut`.
 - **Wash:** sink `workTicks += 1`. At 150: one plate is washed if `dirtyPlates > 0`, otherwise one bowl. `workTicks = 0`. The clean count goes up at the lowest-id stack of that kind. Emit `washDone {stationId}` and `stats[slot].dishesWashed += 1`.
@@ -1543,7 +1555,8 @@ Two renderer exports share a name with content exports but differ in type: the r
 Model conventions (shared with game-core's coordinates, §5.3): 1 unit = 1 tile; grid `(x, y)` → world `(x, 0, y)`, so a tile centre is `(x + 0.5, 0, y + 0.5)`; models face `+z` at rotation 0 and sit on `y = 0`. The web converts a facing byte to a yaw with `yawFromGridDirection(facingVector(f).x, facingVector(f).y)`.
 
 The web picks a model key for each `ItemSnap` like this:
-- An ingredient → the first key of `ingredientModelKeys(def, state, method)` that the registry has (the renderer's `modelKeyForItem` gives the same answer).
+- Bread with fillings → the renderer's `filledBreadKey(state, fillings)`, one model with exactly these fillings; the fillings themselves are hidden, as the contents of a dish are.
+- Any other ingredient → the first key of `ingredientModelKeys(def, state, method)` that the registry has (the renderer's `modelKeyForItem` gives the same answer).
 - Cookware → `cookwareModelKey`.
 - A container → `containerModelKey(def, false)`. If its contents form an exact dish of some menu recipe (game-core `finishedDishOf(container, items, menu)` returns that recipe), `dishModelKey(recipeId)` is drawn on it instead of the individual ingredients. The renderer holds no recipe rules.
 - The extinguisher or a dirty stack → `equipmentModelKey`.
@@ -1641,7 +1654,7 @@ The web picks a model key for each `ItemSnap` like this:
 ## 9. New ids (for the registry)
 
 - i18n: `ingredient.soup-bones.cooked` (Broth), `ingredient.curry-block.cooked` (Curry sauce); `cookware.<id>`, `container.<id>`, `item.extinguisher`, `item.dirty-stack`.
-- i18n prompts: `prompt.<InteractRule kind>` (`prompt.takeFromCrate`, `prompt.pickUp`, …, `prompt.drop`) and `prompt.chop`, `prompt.wash`, `prompt.spray`.
+- i18n prompts: `prompt.<InteractRule kind>` (`prompt.takeFromCrate`, `prompt.pickUp`, …, `prompt.drop`; `fillBread` uses `prompt.addToBread`) and `prompt.chop`, `prompt.wash`, `prompt.spray`.
 - Reject reasons (`RejectReason`, §3.9) as `GameEvent interactRejected.reason` values; i18n `reject.<reason>` if the web shows them.
 - Hat and face styles (§2.1 `HatStyle`, `FaceStyle`).
 - FX kinds, chef activities and gestures: internal to the renderer (`track-renderer.md` "Public API").

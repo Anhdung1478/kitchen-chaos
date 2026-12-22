@@ -126,20 +126,30 @@ The server resolves every interaction. The rules, in order of precedence (the ex
 | ingredient | empty board or grill | Put it down, if that station can process it. |
 | cookware | empty stove | Put it on the heat. |
 | ingredient | cookware that accepts it | Add it, if the method has a transition and there is room. |
+| ingredient that is ready for a bánh mì, or a pan with one | grilled bread (not on a grill) | Put it into the bread (see "Filling bread"). The pan stays in the hands, empty. |
+| grilled bread | ingredient that is ready for a bánh mì, or a pan with one | Same, in the other direction. |
 | ingredient | plate or bowl | Add it, if the result is still part of a recipe this level can serve. |
 | cookware with cooked food | plate or bowl | Move all the contents in, if the result is still a valid partial recipe. |
 | plate or bowl | cookware with cooked food | Same, in the other direction. |
 | plate or bowl | ingredient on any station that holds items (counter, board, grill, crate top; a stove top holds cookware, so it does not apply) or on the floor | Scoop the ingredient onto it, with the same check as adding it. |
 | plate or bowl with a dish | serving window | Serve (see §7). |
-| anything | trash | Ingredient is destroyed; containers and cookware are emptied. |
+| anything | trash | Ingredient is destroyed, bread with what is in it; containers and cookware are emptied. |
 | anything | empty floor in front | Dropped on the floor. |
 
 **Space** (hold) chops at a board and washes at the sink only with **empty hands**, and only one chef works a station in a given tick. Holding the extinguisher, Space sprays.
 
 "Still part of a recipe" means the plate's contents, as a multiset of (ingredient, state, method), fit inside some recipe that is on this level's menu and uses that container. This stops pointless combinations and tells players what fits.
 
+### Filling bread
+- **Grilled bread holds fillings without a plate**, in the hands, on a counter, on a crate or on the floor. No other ingredient does, and neither does raw or burnt bread.
+- What fits is what would fit on a plate: the bread with everything in it must be part of a dish on this kitchen's menu. So only grilled, fried or chopped food that a bánh mì there needs, never raw or burnt food, each filling once and at most **3**.
+- Bread with fillings is one thing: it is picked up, put down and dropped as a whole. It can't go on a board, a grill or into cookware, and it can't be thrown. Bread takes no filling while it lies on a grill, and two breads never combine. The trash and a fire take the bread and everything in it.
+- It goes onto a plate, or a plate scoops it up, with all its fillings at once if they fit with what is on the plate; if not, nothing moves. From then on it is an ordinary plate of food.
+- **Serving still needs a plate.** Bread without one is refused at the serving window, and it earns nothing extra.
+- It looks like the open bánh mì of the finished dish with exactly its fillings.
+
 ### Throwing (Q)
-- Only a single uncontained ingredient can be thrown, not containers, cookware or the extinguisher.
+- Only a single uncontained ingredient can be thrown, not bread with fillings, containers, cookware or the extinguisher.
 - It flies straight ahead at 8 tiles/s for up to 5 tiles.
 - It lands at the first thing in its path:
   - A chef with empty hands, facing it, **catches** it, as long as it is still flying towards them (an item that has already passed a chef is not caught by that chef).
