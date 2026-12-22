@@ -235,6 +235,27 @@ describe("buildLevel layers", () => {
     expect(front).toBeCloseTo(0.28, 3);
   });
 
+  it("keeps the front railing low where a deck of the floating restaurant ends before the last row", () => {
+    // The left deck ends at row 3; its side columns keep their height.
+    const rows = ["####~~~", "#..#~~~", "#..#~~~", "####~##", "~~~~#.#", "~~~~###"];
+    const level = buildLevel(kit(), layoutFromAscii("floating-restaurant", rows, {}));
+    const highest = (x: number, y: number): number => {
+      let top = 0;
+      const v = new Vector3();
+      for (const child of staticGroup(level).children) {
+        const pos = (child as Mesh).geometry.getAttribute("position");
+        for (let i = 0; i < pos.count; i += 1) {
+          v.fromBufferAttribute(pos, i);
+          if (Math.floor(v.x) === x && Math.floor(v.z) === y) top = Math.max(top, v.y);
+        }
+      }
+      return top;
+    };
+    for (const x of [0, 1, 2, 3]) expect(highest(x, 3), `front ${x}`).toBeCloseTo(0.28, 3);
+    for (const y of [1, 2]) expect(highest(3, y), `side ${y}`).toBeCloseTo(0.55, 3);
+    expect(highest(1, 0)).toBeCloseTo(0.55, 3);
+  });
+
   it("bounds the grid: 1.3 high, 0.55 on the floating restaurant", () => {
     const k = kit();
     const starter = buildLevel(k, layoutOf("starter-kitchen"));

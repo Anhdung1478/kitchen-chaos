@@ -22,6 +22,7 @@ import { expectEnvRespectsGrid } from "../env-guard";
 import { LEVEL_FIXTURES } from "../fixtures";
 import { buildLevel } from "../level-builder";
 import { findWaterPlanes } from "../water-plane";
+import { postSpots } from "./env";
 
 const kits: RendererKit[] = [];
 const kit = (): RendererKit => {
@@ -208,6 +209,80 @@ describe("env:floating-restaurant", () => {
     const a = drawables(create(k)).map((m) => `${m.name}:${triangleCount(m)}`);
     const b = drawables(create(k)).map((m) => `${m.name}:${triangleCount(m)}`);
     expect(a).toEqual(b);
+  });
+});
+
+/** Kitchens of other sizes and outlines, as the stages of the chapter have them: the walls and the water only. */
+const SHAPES: Readonly<Record<string, readonly string[]>> = {
+  staggered: [
+    "########~~~~~~~~~",
+    "#......#~~~~~~~~~",
+    "#......#~########",
+    "#......#~#......#",
+    "#...............#",
+    "#......#~#......#",
+    "########~#......#",
+    "~~~~~~~~~########",
+  ],
+  pier: [
+    "#############",
+    "#...........#",
+    "#...~~~~~~~~~",
+    "#..~......~~~",
+    "#...~~~~~~~~~",
+    "#...........#",
+    "#############",
+  ],
+  hull: ["~~#######~~", "~#.......#~", "#.........#", "~#.......#~", "~~#######~~"],
+  lagoon: ["##########", "#........#", "#..~~~~..#", "#..~~~~..#", "####~~####"],
+  pool: ["#########", "#.......#", "#..~~~..#", "#.......#", "#########"],
+};
+
+describe.each(Object.entries(SHAPES))(
+  "env:floating-restaurant around a kitchen: %s",
+  (_n, rows) => {
+    const shape = layoutFromAscii("floating-restaurant", rows, {});
+    const make = (k: RendererKit): Object3D =>
+      k.registry.createSync("env:floating-restaurant", {
+        theme: "floating-restaurant",
+        layout: shape,
+      });
+
+    it("stays out of the play area, the boat and the lily pads on open water", () => {
+      const k = kit();
+      const env = make(k);
+      expectEnvRespectsGrid(env, shape);
+      for (let i = 0; i < 12; i += 1) {
+        k.update(5, null);
+        expectEnvRespectsGrid(named(env, "env-floating-lanterns"), shape);
+      }
+    });
+
+    it("stands every lantern post in open water, never on a deck", () => {
+      const posts = instancePositions(named<InstancedMesh>(make(kit()), "env-lantern-posts"));
+      expect(posts.length).toBeGreaterThanOrEqual(4);
+      for (const p of posts) expect(open(shape, Math.floor(p.x), Math.floor(p.z))).toBe(true);
+    });
+  },
+);
+
+describe("postSpots", () => {
+  const spots = (rows: readonly string[]) =>
+    postSpots(layoutFromAscii("floating-restaurant", rows, {})).slice(4);
+
+  it("adds a post at each mouth of a channel, in its middle", () => {
+    expect(spots(["#######", "#..~..#", "#..~..#", "#######"])).toEqual([
+      [3.5, -0.3],
+      [3.5, 4.3],
+    ]);
+    expect(spots(SHAPES["lagoon"] ?? [])).toEqual([[5, 5.3]]);
+    expect(spots(SHAPES["staggered"] ?? [])).toEqual([[8.5, 8.3]]);
+  });
+
+  it("adds none for water around or inside the decks", () => {
+    for (const name of ["pier", "hull", "pool"]) {
+      expect(spots(SHAPES[name] ?? []), name).toEqual([]);
+    }
   });
 });
 

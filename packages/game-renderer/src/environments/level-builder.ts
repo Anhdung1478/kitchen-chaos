@@ -136,11 +136,24 @@ function floorInstances(
   return mesh;
 }
 
-function wallHeight(layout: LevelLayout, y: number): number {
-  const h = layout.theme === "floating-restaurant" ? WALLS.floating : WALLS.standard;
+/**
+ * A front railing hides the station behind it unless it is low. On the water a deck may end before the last row: its
+ * last row of railing has water below, and a deck or more railing beside or above it (a side column that ends there
+ * keeps its height).
+ */
+function isFrontRailing(layout: LevelLayout, x: number, y: number): boolean {
+  const at = (cx: number, cy: number) =>
+    cx < 0 || cx >= layout.width ? "water" : layout.tiles[cy * layout.width + cx];
+  if (at(x, y + 1) !== "water") return false;
+  return at(x, y - 1) !== "wall" || at(x - 1, y) === "wall" || at(x + 1, y) === "wall";
+}
+
+function wallHeight(layout: LevelLayout, x: number, y: number): number {
+  const floating = layout.theme === "floating-restaurant";
+  const h = floating ? WALLS.floating : WALLS.standard;
   if (y === 0) return h.back;
   if (y === layout.height - 1) return h.front;
-  return h.side;
+  return floating && isFrontRailing(layout, x, y) ? h.front : h.side;
 }
 
 function stationVariant(layout: LevelLayout, s: LevelStationLayout): ModelVariant {
@@ -189,7 +202,10 @@ export function buildLevel(kit: RendererKit, layout: LevelLayout): LevelView {
     for (let x = 0; x < width; x += 1) {
       const tile = tileAt(x, y);
       if (tile === "wall") {
-        const wall = new Mesh(wallGeometry(kit, theme, wallHeight(layout, y)), kit.materials.matte);
+        const wall = new Mesh(
+          wallGeometry(kit, theme, wallHeight(layout, x, y)),
+          kit.materials.matte,
+        );
         tileToWorld(x, y, wall.position);
         staging.add(wall);
       } else if (tile === "water" && !floating) {

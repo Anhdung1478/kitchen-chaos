@@ -61,8 +61,11 @@ export function pilingCorners(layout: LevelLayout): [number, number][] {
   return out;
 }
 
-/** The 4 outer deck corners just outside the grid, and the two ends of the water channel (the column with the most water). */
-function postSpots(layout: LevelLayout): [number, number][] {
+/**
+ * The 4 corners just outside the grid, and every mouth of a water channel: a run of water in the first or last row
+ * inside the walls with a deck on both sides of it.
+ */
+export function postSpots(layout: LevelLayout): [number, number][] {
   const { width, height } = layout;
   const o = FLOATING.post.out;
   const spots: [number, number][] = [
@@ -71,19 +74,17 @@ function postSpots(layout: LevelLayout): [number, number][] {
     [-o, height + o],
     [width + o, height + o],
   ];
-  let channel = -1;
-  let most = 0;
-  for (let x = 0; x < width; x += 1) {
-    let water = 0;
-    for (let y = 0; y < height; y += 1) if (layout.tiles[y * width + x] === "water") water += 1;
-    if (water > most) {
-      most = water;
-      channel = x;
+  const c = FLOATING.post.channelOut;
+  for (const [y, z] of [
+    [1, -c],
+    [height - 2, height + c],
+  ] as const) {
+    for (let from = 1; from < width - 1; from += 1) {
+      if (solidAt(layout, from, y) || !solidAt(layout, from - 1, y)) continue;
+      let to = from;
+      while (to < width && !solidAt(layout, to, y)) to += 1;
+      if (to < width) spots.push([(from + to) / 2, z]);
     }
-  }
-  if (channel >= 0) {
-    const c = FLOATING.post.channelOut;
-    spots.push([channel + 0.5, -c], [channel + 0.5, height + c]);
   }
   return spots;
 }
@@ -329,8 +330,8 @@ function layer(
 }
 
 /**
- * The Floating Restaurant around and under the decks: the shader water (live), pilings at the deck edges, six lantern
- * posts with red lanterns and glows on the water, ten floating lanterns drifting outside the grid, a moored boat, lily
+ * The Floating Restaurant around and under the decks: the shader water (live), pilings at the deck edges, lantern
+ * posts at the corners and channel mouths with red lanterns and glows on the water, ten floating lanterns drifting outside the grid, a moored boat, lily
  * pads, low hills on the far shore and the low sun. The water and the floating lanterns are tied to the kit (and to a
  * level view holding them): the lanterns move in the kit's update, the water's shore texture is released with them.
  */
