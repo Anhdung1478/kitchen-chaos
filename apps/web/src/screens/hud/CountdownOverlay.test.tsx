@@ -1,4 +1,6 @@
 import { act, render, screen } from "@testing-library/react";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { useLanguage } from "../../i18n/language";
 import { useMatchHud } from "../../state/matchHud";
@@ -36,6 +38,13 @@ describe("CountdownOverlay", () => {
     expect(el).toHaveTextContent("COOK!");
     act(() => useLanguage.getState().setLang("vi"));
     expect(screen.getByTestId("hud-countdown")).toHaveTextContent("NẤU!");
+  });
+
+  it("is painted over the labels of the kitchen", () => {
+    const css = readFileSync(join(import.meta.dirname, "CountdownOverlay.module.css"), "utf8");
+    expect(/\.root\s*\{([^}]*)\}/.exec(css)?.[1]).toMatch(
+      /z-index:\s*calc\(var\(--kc-z-world-labels\) \+ 1\)/,
+    );
   });
 
   it("goes away when the countdown is cleared", () => {

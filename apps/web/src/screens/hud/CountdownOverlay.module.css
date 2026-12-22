@@ -1,6 +1,8 @@
 .root {
   position: fixed;
   inset: 0;
+  /* Over the world's labels: the name tags are there again from the last step on. */
+  z-index: calc(var(--kc-z-world-labels) + 1);
   display: grid;
   place-items: center;
   pointer-events: none;
