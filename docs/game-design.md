@@ -241,11 +241,11 @@ Starter Kitchen example:
 
 | | 1 player | 2 players | 3 players | 4 players |
 |---|---|---|---|---|
-| orderInterval | 55 s | 30 s | 24 s | 20 s |
+| orderInterval | 55 s | 30 s | 19 s | 16 s |
 | maxActiveOrders | 2 | 3 | 3 | 4 |
 | deadlineMultiplier | 2.8 | 1.6 | 1.5 | 1.4 |
 | plates | 3 | 4 | 5 | 6 |
-| stars (from the balance model, `docs/balance.md`; an estimate, to be retuned by playtest) | 40 / 65 / 130 | 85 / 140 / 255 | 130 / 215 / 360 | 165 / 275 / 465 |
+| stars (from the balance model, `docs/balance.md`; an estimate, to be retuned by playtest) | 40 / 65 / 130 | 85 / 140 / 255 | 140 / 230 / 385 | 175 / 290 / 490 |
 | extra stations | — | — | board at island | board + grill at island |
 
 **One player.** A lone chef does every step of a dish, so the profiles for one player send about one order per dish of work, never more than two at once, with long deadlines (×1.6 to ×2.8). A test plays every dish of every level with one scripted chef, using only walking and the two action keys, and requires each to be served well inside its deadline (`packages/game-core/src/match/solo.content.test.ts`).

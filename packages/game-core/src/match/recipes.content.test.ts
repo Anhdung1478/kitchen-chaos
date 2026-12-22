@@ -227,6 +227,8 @@ describe("every dish on a menu, by inputs on the first real level whose menu has
   });
 });
 
+// The bot reads the same recipe data it cooks from, so this shows that every dish can be made, not
+// that it is made of the right things: the table in game-content's recipes.test.ts pins that.
 describe("every dish of the game, by inputs in the kitchen that has everything (1 player, seed 1)", () => {
   it.each(listRecipes().map((r) => r.id))("%s", (recipeId) => {
     cookServeWash(setup(withMenu(ALL_KITCHEN, [recipeId]), 1, 1), recipeId);

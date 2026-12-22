@@ -93,7 +93,7 @@ describe("STARTER_KITCHEN", () => {
       extraStations: [],
     });
     expect(STARTER_KITCHEN.profiles["3"]).toEqual({
-      orderInterval: 24,
+      orderInterval: 19,
       maxActiveOrders: 3,
       recipeWeights: {
         "banh-mi-pork": 17,
@@ -104,13 +104,13 @@ describe("STARTER_KITCHEN", () => {
         "rice-pork-cucumber": 16,
       },
       deadlineMultiplier: 1.5,
-      starThresholds: [130, 215, 360],
+      starThresholds: [140, 230, 385],
       plateCount: 5,
       bowlCount: 0,
       extraStations: [{ x: 5, y: 4, symbol: "B" }],
     });
     expect(STARTER_KITCHEN.profiles["4"]).toEqual({
-      orderInterval: 20,
+      orderInterval: 16,
       maxActiveOrders: 4,
       recipeWeights: {
         "banh-mi-pork": 14,
@@ -121,7 +121,7 @@ describe("STARTER_KITCHEN", () => {
         "rice-pork-cucumber": 19,
       },
       deadlineMultiplier: 1.4,
-      starThresholds: [165, 275, 465],
+      starThresholds: [175, 290, 490],
       plateCount: 6,
       bowlCount: 0,
       extraStations: [

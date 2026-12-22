@@ -10,7 +10,7 @@ and paste the printed part below the "What this is" section (the script prints o
 
 ## What this is, and is not
 
-It is a deterministic **estimate**, not a playtest. It walks the real level grids (with the extra stations of each player count), takes the timings from the content data, and works out how many orders a team of 1, 2, 3 or 4 could serve and what that scores. The numbers are a starting point for star thresholds; real tuning needs real players and is a data-only change (`starThresholds` in each level's profiles). The thresholds in the level data are the suggested ones below (test-kitchen is unchanged).
+It is a deterministic **estimate**, not a playtest. It walks the real level grids (with the extra stations of each player count), takes the timings from the content data, and works out how many orders a team of 1, 2, 3 or 4 could serve and what that scores. The numbers are a starting point for star thresholds; real tuning needs real players and is a data-only change (`starThresholds` in each level's profiles). The thresholds in the level data are the suggested ones below (except test-kitchen, the tests' level, whose numbers are set by hand: 1 star is 30, so that the one early ramen of the end-to-end tests, 34 points, earns it).
 
 ## The Starter Kitchen is eased
 
@@ -20,14 +20,16 @@ The owner found the start of the game too hard (Milestone 10). For every player 
 | --- | --- | --- | --- | --- | --- |
 | 1 | 50 to 55 | 2 | 2.0 to 2.8 | 155 s to 191 s | 60 / 95 / 160 to 40 / 65 / 130 |
 | 2 | 22 to 30 | 3 | 1.0 to 1.6 | 78 s to 109 s | 105 / 170 / 340 to 85 / 140 / 255 |
-| 3 | 18 to 24 | 4 to 3 | 0.95 to 1.5 | 74 s to 103 s | 190 / 320 / 550 to 130 / 215 / 360 |
-| 4 | 15 to 20 | 5 to 4 | 0.9 to 1.4 | 70 s to 96 s | 270 / 450 / 755 to 165 / 275 / 465 |
+| 3 | 18 to 19 | 4 to 3 | 0.95 to 1.5 | 74 s to 103 s | 190 / 320 / 550 to 140 / 230 / 385 |
+| 4 | 15 to 16 | 5 to 4 | 0.9 to 1.4 | 70 s to 96 s | 270 / 450 / 755 to 175 / 290 / 490 |
 
 Each cell reads "before Milestone 10 to now". The average deadline is the mean of the menu's deadlines times the multiplier.
 
+The seconds between orders are as long as they can be without leaving the average team short of orders (1 to 3 players). At 4 players that is not possible: the model's average team of 4 can make 18 dishes, which needs an order every 14 s or less, faster than before Milestone 10. 16 s keeps the start slower than it was and leaves that team short: 15 orders are scheduled.
+
 ## The other two kitchens
 
-The Night Market and the Floating Restaurant keep the demand they had: the seconds between orders shrank by as much as the model's labour per order did (about 6% and 15 to 18%), so that the same share of a team's time is asked for with smaller dishes. Deadline multipliers and orders at once are unchanged. Fewer players get more of the easier dishes. A team never waits for orders: when none is open, a new one appears at once.
+The Night Market and the Floating Restaurant keep the demand they had: the seconds between orders shrank by as much as the model's labour per order did (about 6% and 15 to 18%), so that the same share of a team's time is asked for with smaller dishes. Deadline multipliers and orders at once are unchanged. Fewer players get more of the easier dishes. When no order is open, a new one appears at once, but only one. Where the order supply is the limit (bottleneck "order supply" below: the Night Market and the Starter Kitchen at 4 players), a team that has served the scheduled orders therefore works on that single order, each one taking the cook wait plus the dish's work shared by the team, and chefs stand around.
 
 ## Which numbers to trust
 
@@ -38,7 +40,7 @@ The Night Market and the Floating Restaurant keep the demand they had: the secon
 
 ## One scripted chef, whole matches
 
-A scripted chef in the real simulation cooks one dish at a time, with walking and the two action keys only, over 20 seeds per kitchen (one player, real profiles). No order expired in any of the 60 matches.
+A scripted chef in the real simulation cooks one dish at a time, with walking and the two action keys only, over 20 seeds per kitchen (one player, real profiles). No order expired in any of the 60 matches. The table comes from a one-off script that is not in the repository; the committed check, `solo.content.test.ts`, covers seeds 1 to 3.
 
 | Kitchen | Score: lowest | median | highest | 1 / 2 / 3 stars at | Matches with 2 stars | with 3 stars |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -84,8 +86,8 @@ Model constants:
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | starter-kitchen | 1 | 4 | 6 | 101 | 296 | team | 40 / 65 / 130 | 40 / 65 / 130 |
 | starter-kitchen | 2 | 8 | 11 | 208 | 550 | team | 85 / 140 / 255 | 85 / 140 / 255 |
-| starter-kitchen | 3 | 12 | 15 | 320 | 760 | order supply | 130 / 215 / 360 | 130 / 215 / 360 |
-| starter-kitchen | 4 | 15 | 19 | 411 | 977 | order supply | 165 / 275 / 465 | 165 / 275 / 465 |
+| starter-kitchen | 3 | 13 | 16 | 347 | 811 | team | 140 / 230 / 385 | 140 / 230 / 385 |
+| starter-kitchen | 4 | 16 | 20 | 439 | 1028 | order supply | 175 / 290 / 490 | 175 / 290 / 490 |
 | night-market | 1 | 5 | 8 | 159 | 447 | team | 95 / 160 / 305 | 95 / 160 / 305 |
 | night-market | 2 | 10 | 14 | 332 | 801 | team | 200 / 330 / 565 | 200 / 330 / 565 |
 | night-market | 3 | 15 | 19 | 518 | 1112 | team | 310 / 520 / 815 | 310 / 520 / 815 |
