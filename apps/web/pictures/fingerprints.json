@@ -1,10 +1,10 @@
 {
   "files": {
-    "food": "d6c5e30bcce91e00",
+    "food": "d17959ca0392a581",
     "chefs": "b269f6cdc4fd30b6",
     "backdrop-starter-kitchen": "613127c77b487140",
-    "backdrop-night-market": "32d9d10cec1ce09d",
-    "backdrop-floating-restaurant": "1922c227881c6aa8"
+    "backdrop-night-market": "10d57c14c05ffcd1",
+    "backdrop-floating-restaurant": "0f81325559879cb0"
   },
   "drawing": "04e1ac7e01b1112d",
   "pictures": {
@@ -76,7 +76,7 @@
     "ingredient:rice-noodles:raw": ["33fed96cff97df6e", 7222.869806, 20092.19681],
     "ingredient:beef:raw": ["7f1336561bf56feb", 8483.864894, 6509.688543],
     "ingredient:herbs:raw": ["e9bae5315d1be6e7", -17259.825435, 7112.84932],
-    "ingredient:shrimp:raw": ["058224b271564159", -8855.709518, 8164.384968],
+    "ingredient:shrimp:raw": ["1b6ed65f078d4c9b", 7594.142014, 15339.045109],
     "ingredient:lettuce:raw": ["7dc68824a8ea8269", 10971.838053, 27348.857831],
     "ingredient:wheat-noodles:raw": ["0e0b2f534383248b", 12185.932967, -9634.774556],
     "ingredient:chicken:raw": ["e75722421b4bd26e", 12277.575465, 5830.973016],
@@ -91,7 +91,7 @@
   },
   "backdrops": {
     "starter-kitchen": ["66746d19e118b088", -11484.800572, 14922.793689],
-    "night-market": ["b28c29b16d723825", 38860.180132, -71767.995672],
-    "floating-restaurant": ["d63c2e1efd474f22", -2838.314081, -45092.018358]
+    "night-market": ["370e49904fb3fddd", -109866.065175, 40236.401104],
+    "floating-restaurant": ["7a4b171652efabe5", 77682.763184, 71797.788317]
   }
 }
