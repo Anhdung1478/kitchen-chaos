@@ -34,9 +34,9 @@
 }
 
 .option[data-selected="true"] {
-  background: var(--kc-yolk-200);
-  border-color: var(--kc-ink-800);
-  box-shadow: 0 0 0 3px var(--kc-yolk-400);
+  background: var(--kc-selected-face);
+  border-color: var(--kc-gold-400);
+  box-shadow: var(--kc-glow-selected);
 }
 
 .option[aria-disabled="true"] {
@@ -48,7 +48,7 @@
 }
 
 .option[aria-disabled="true"][data-selected="true"]:hover {
-  background: var(--kc-yolk-200);
+  background: var(--kc-selected-face);
 }
 
 /* Keyboard focus is a blue ring outside the card (outline, so nothing shifts), told apart from the

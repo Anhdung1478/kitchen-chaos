@@ -69,12 +69,14 @@
 }
 
 .pop {
-  color: var(--kc-basil-600);
+  color: var(--kc-gold-200);
   font-family: var(--kc-font-display);
   font-size: var(--kc-text-h2-size);
   line-height: var(--kc-text-h2-line);
   font-weight: 800;
-  text-shadow: 0 2px 0 var(--kc-white);
+  text-shadow:
+    0 0 12px var(--kc-star-glow),
+    0 1px 3px var(--kc-then-950);
   animation: kc-rise-fade 1s var(--kc-ease-out) forwards;
 }
 
@@ -83,6 +85,16 @@
    keep their whole width; only a long name is cut, with an ellipsis, at a fixed maximum. */
 .nametag {
   flex-shrink: 0;
+  padding: 2px var(--kc-space-2);
+  background: var(--kc-tag-face);
+  color: var(--kc-egg-50);
+  border-left: 4px solid var(--kc-badge-mark);
+  border-radius: var(--kc-radius-tag);
+}
+
+/* The bar says whose it is; no dot beside it. */
+.nametag::before {
+  display: none;
 }
 
 /* What is on top where labels meet; the rest are painted in document order underneath. The prompt

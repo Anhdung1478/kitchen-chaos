@@ -6,8 +6,9 @@
   width: 100%;
   max-width: var(--kc-w-narrow);
   padding: var(--kc-space-2) var(--kc-space-3) var(--kc-space-2) var(--kc-space-4);
-  background: var(--kc-yolk-200);
-  color: var(--kc-ink-800);
-  border: var(--kc-outline);
+  background: var(--kc-tag-face);
+  color: var(--kc-egg-50);
+  border: 1px solid var(--kc-trim-dim);
+  border-left: 4px solid var(--kc-warn);
   border-radius: var(--kc-radius-md);
 }

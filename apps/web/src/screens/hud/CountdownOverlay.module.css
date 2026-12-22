@@ -9,15 +9,15 @@
 
 .word {
   display: inline-block;
-  color: var(--kc-white);
+  color: var(--kc-gold-200);
   font-family: var(--kc-font-display);
   font-size: var(--kc-text-countdown-size);
   line-height: var(--kc-text-countdown-line);
   font-weight: var(--kc-text-countdown-weight);
   font-variant-numeric: tabular-nums;
-  -webkit-text-stroke: 6px var(--kc-ink-800);
-  paint-order: stroke fill;
-  text-shadow: 0 8px 0 var(--kc-ink-800);
+  text-shadow:
+    0 0.125rem 0.5rem var(--kc-then-950),
+    0 0 1.75rem var(--kc-star-glow);
   animation: kc-pop 480ms ease-out both;
 }
 
