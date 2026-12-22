@@ -4,31 +4,31 @@
 }
 
 .disc {
-  fill: var(--kc-cream-100);
-  stroke: var(--kc-cream-300);
-  stroke-width: 2;
+  fill: var(--kc-then-950);
+  stroke: var(--kc-trim-dim);
+  stroke-width: 1.5;
 }
 
 .track {
   fill: none;
-  stroke: var(--kc-cream-300);
+  stroke: var(--kc-then-600);
   stroke-width: 5;
 }
 
 .fill {
   fill: none;
-  stroke: var(--kc-basil-600);
+  stroke: var(--kc-good);
   stroke-width: 5;
   stroke-linecap: round;
 }
 
 .burn .fill,
 .warning .fill {
-  stroke: var(--kc-chili-700);
+  stroke: var(--kc-bad);
 }
 
 .mark {
-  fill: var(--kc-chili-700);
+  fill: var(--kc-bad);
   font-family: var(--kc-font-display);
   font-size: 22px;
   font-weight: 800;
@@ -38,7 +38,7 @@
 }
 
 .check {
-  color: var(--kc-basil-800);
+  color: var(--kc-good);
 }
 
 .done {

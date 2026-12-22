@@ -1,3 +1,4 @@
+import type { CSSProperties } from "react";
 import { CHEF_COLORS } from "./theme";
 import { useT } from "../i18n/useT";
 import { cx } from "./cx";
@@ -5,8 +6,8 @@ import styles from "./ChefPortrait.module.css";
 import { usePicture } from "./pictures";
 import { SheetImage } from "./SheetImage";
 
-/** A chef's portrait: a circle in the chef's colour with a hat. The picture of the chef's model
- * replaces the drawing once the pictures have loaded. */
+/** A chef's portrait: a circle in the chef's colour with a hat. The picture of the chef's model, on
+ * jade, replaces the drawing once the pictures have loaded. */
 export function ChefPortrait({
   chefId,
   size = 64,
@@ -19,14 +20,15 @@ export function ChefPortrait({
   const t = useT();
   const key = `chef.${chefId}`;
   const name = t.has(key) ? t(key) : chefId;
-  const colour = CHEF_COLORS[chefId] ?? "var(--kc-cream-300)";
+  const colour = CHEF_COLORS[chefId] ?? "var(--kc-chef-fallback)";
+  const style = { "--kc-portrait-size": size } as CSSProperties;
   const label = t("common.a11y.chefPortrait", { chef: name });
   const picture = usePicture(`chef:${chefId}`);
   if (picture !== null) {
     return (
       <span
-        className={cx(styles.photo, className)}
-        style={{ width: size, height: size, background: colour }}
+        className={cx(styles.portrait, styles.photo, className)}
+        style={style}
         data-chef={chefId}
       >
         <SheetImage picture={picture} alt={label} />
@@ -36,6 +38,7 @@ export function ChefPortrait({
   return (
     <svg
       className={cx(styles.portrait, className)}
+      style={style}
       width={size}
       height={size}
       viewBox="0 0 64 64"
@@ -43,7 +46,7 @@ export function ChefPortrait({
       aria-label={label}
       data-chef={chefId}
     >
-      <circle className={styles.bg} cx="32" cy="32" r="30" fill={colour} />
+      <circle cx="32" cy="32" r="32" fill={colour} />
       <circle className={styles.face} cx="32" cy="38" r="14" />
       <circle className={styles.eye} cx="27" cy="38" r="2" />
       <circle className={styles.eye} cx="37" cy="38" r="2" />

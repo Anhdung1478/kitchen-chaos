@@ -9,7 +9,7 @@ const OPTIONS: readonly { lang: Lang; label: string }[] = [
   { lang: "vi", label: "VI" },
 ];
 
-/** EN | VI pill. */
+/** EN | VI, in the look of the tabs. */
 export function LanguageSwitch() {
   const t = useT();
   const lang = useLanguage((s) => s.lang);

@@ -1,55 +1,54 @@
+/* A word in the colour of its state, with a dot before it. No box, no fill. */
 .badge {
-  position: relative;
+  --kc-badge-ink: var(--kc-egg-400);
   display: inline-flex;
   align-items: center;
-  gap: var(--kc-space-1);
-  padding: 2px var(--kc-space-3);
-  overflow: hidden;
-  background: var(--kc-badge-bg, var(--kc-cream-300));
-  color: var(--kc-ink-800);
-  border-radius: var(--kc-radius-pill);
-  font-size: var(--kc-text-micro-size);
-  line-height: var(--kc-text-micro-line);
-  font-weight: var(--kc-text-micro-weight);
-  letter-spacing: 0.06em;
+  gap: calc(0.375 * var(--kc-unit));
+  color: var(--kc-badge-ink);
+  font-size: var(--kc-fs-small);
+  line-height: 1.3;
+  font-weight: 800;
   white-space: nowrap;
 }
 
-.neutral {
-  --kc-badge-bg: var(--kc-cream-300);
-}
-
 .success {
-  --kc-badge-bg: var(--kc-basil-200);
+  --kc-badge-ink: var(--kc-good);
 }
 
 .warning {
-  --kc-badge-bg: var(--kc-yolk-200);
+  --kc-badge-ink: var(--kc-warn);
 }
 
 .danger {
-  --kc-badge-bg: var(--kc-chili-200);
+  --kc-badge-ink: var(--kc-bad);
+}
+
+.slot {
+  --kc-badge-ink: var(--kc-egg-200);
 }
 
 .personalBest {
-  --kc-badge-bg: var(--kc-yolk-400);
+  --kc-badge-ink: var(--kc-gold-400);
 }
 
-.personalBest::after {
+.success::before,
+.warning::before,
+.danger::before,
+.slot::before {
   content: "";
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(100deg, transparent 30%, rgb(255 255 255 / 60%) 50%, transparent 70%);
-  transform: translateX(-100%);
-  animation: shine 2.4s var(--kc-ease-out) infinite;
+  flex: none;
+  width: calc(0.5 * var(--kc-unit));
+  height: calc(0.5 * var(--kc-unit));
+  background: var(--kc-badge-mark, currentcolor);
+  border-radius: 50%;
 }
 
-@keyframes shine {
-  0%,
-  60% {
-    transform: translateX(-100%);
-  }
-  100% {
-    transform: translateX(100%);
-  }
+/* An icon says it already. */
+.badge:has(> svg)::before {
+  display: none;
+}
+
+.personalBest svg {
+  fill: currentcolor;
+  filter: drop-shadow(0 0 0.25em var(--kc-star-glow));
 }

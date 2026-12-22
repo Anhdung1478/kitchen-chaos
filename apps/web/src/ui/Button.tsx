@@ -4,7 +4,12 @@ import { Icon, type IconName } from "./icons";
 import { uiClick } from "./uiSound";
 import styles from "./Button.module.css";
 
-export type ButtonVariant = "primary" | "secondary" | "accent" | "ghost" | "danger";
+/**
+ * `primary` is the vermilion action that moves the game forward: one per screen. `ready` is its
+ * pressed state. `secondary` and `accent` are the default lacquer button, `ghost` the quiet one
+ * (leave, back, cancel) and `danger` the quiet one for what cannot be undone.
+ */
+export type ButtonVariant = "primary" | "ready" | "secondary" | "accent" | "ghost" | "danger";
 
 export function Button({
   variant = "primary",
@@ -51,7 +56,7 @@ export function Button({
       data-testid={testId}
     >
       <span className={styles.label}>
-        {icon ? <Icon name={icon} size={size === "sm" ? 18 : 24} /> : null}
+        {icon ? <Icon name={icon} size={size === "sm" ? 16 : 20} /> : null}
         {children}
       </span>
       {loading ? (

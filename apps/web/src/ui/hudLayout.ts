@@ -91,8 +91,8 @@ export function hudLayoutFor(v: Viewport): HudLayout {
 /** Space between the HUD band and the first toast shown during a match. */
 export const TOAST_GAP = 8;
 /**
- * A one-line toast in the compact layout (Toast.module.css `.compact`): the 28 px close button plus
- * its 2 px border above and below.
+ * A one-line toast in the compact layout (Toast.module.css `.compact`): the 30 px close button plus
+ * its 1 px border above and below.
  */
 export const TOAST_COMPACT_HEIGHT = 32;
 /** Space between two toasts (Toast.module.css `.host` gap, `--kc-space-2`). */

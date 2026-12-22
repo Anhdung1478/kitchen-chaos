@@ -1,0 +1,6 @@
+/* As large as its `size` at the scale the menus are drawn for; a component's own rule may say another. */
+.icon {
+  flex: none;
+  width: calc(var(--kc-icon-size, 24) / 16 * var(--kc-unit));
+  height: calc(var(--kc-icon-size, 24) / 16 * var(--kc-unit));
+}

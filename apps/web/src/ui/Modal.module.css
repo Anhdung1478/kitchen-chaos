@@ -4,31 +4,26 @@
   z-index: var(--kc-z-modal);
   display: grid;
   place-items: center;
-  padding: var(--kc-space-4);
+  padding: 1rem;
   background: var(--kc-scrim);
-  animation: fade var(--kc-dur-base) var(--kc-ease-out) both;
+  animation: fade 150ms var(--kc-ease-out) both;
 }
 
 .hudOverlay {
   z-index: var(--kc-z-overlay);
-  background: var(--kc-scrim-hud);
 }
 
+/* The ornate plate. Its frame stands still: what is long scrolls inside .body. */
 .dialog {
-  position: relative;
+  composes: panel ornate from "./Panel.module.css";
   display: flex;
   flex-direction: column;
-  gap: var(--kc-space-4);
-  width: min(100%, var(--kc-w-medium));
+  width: min(100%, 40rem);
   max-height: 100%;
-  padding: var(--kc-space-6);
-  overflow: auto;
-  background: var(--kc-cream-100);
-  color: var(--kc-ink-800);
-  border: var(--kc-panel-border);
-  border-radius: var(--kc-radius-xl);
-  box-shadow: var(--kc-shadow-panel);
-  animation: bounce-in var(--kc-dur-slow) var(--kc-ease-bounce) both;
+  min-height: 0;
+  padding: 1.125rem 1.25rem 1.25rem;
+  overflow: hidden;
+  animation: enter var(--kc-dur-base) var(--kc-ease-out) both;
 }
 
 .dialog:focus {
@@ -36,18 +31,36 @@
 }
 
 .title {
-  margin: 0;
-  padding-right: var(--kc-space-7);
+  flex: none;
+  margin: 0 0 0.875rem;
+  padding-right: 3rem;
+  color: var(--kc-gold-200);
   font-family: var(--kc-font-display);
-  font-size: var(--kc-text-h1-size);
-  line-height: var(--kc-text-h1-line);
-  font-weight: var(--kc-text-h1-weight);
+  font-size: 1.5rem;
+  line-height: 1.2;
+  font-weight: 800;
 }
 
 .close {
   position: absolute;
-  top: var(--kc-space-3);
-  right: var(--kc-space-3);
+  top: 1rem;
+  right: 1rem;
+}
+
+/* The negative margin and the padding leave room for the focus rings at the edge of the scroller. */
+.body {
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  gap: 1rem;
+  min-height: 0;
+  margin: -0.375rem;
+  padding: 0.375rem;
+  overflow: auto;
+}
+
+.body > * {
+  flex: none;
 }
 
 @keyframes fade {
@@ -59,9 +72,9 @@
   }
 }
 
-@keyframes bounce-in {
+@keyframes enter {
   from {
-    transform: scale(0.9);
+    transform: scale(0.97);
     opacity: 0;
   }
   to {

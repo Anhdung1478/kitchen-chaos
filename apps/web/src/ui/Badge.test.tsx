@@ -9,25 +9,25 @@ describe("Badge", () => {
         P2
       </Badge>,
     );
-    expect(screen.getByText("P2").style.getPropertyValue("--kc-badge-bg")).toBe(
+    expect(screen.getByText("P2").style.getPropertyValue("--kc-badge-mark")).toBe(
       "var(--kc-slot-sky)",
     );
   });
 
   it("has no inline colour for other variants", () => {
     render(<Badge variant="success">ok</Badge>);
-    expect(screen.getByText("ok").style.getPropertyValue("--kc-badge-bg")).toBe("");
+    expect(screen.getByText("ok").style.getPropertyValue("--kc-badge-mark")).toBe("");
   });
 });
 
 describe("Badge case", () => {
-  it("upper-cases English text unless the badge shows a player's own text", () => {
+  it("shows its text as written unless it is asked for capitals", () => {
     render(
       <>
-        <Badge data-testid="a">x</Badge>
-        <Badge upper={false} data-testid="b">
+        <Badge upper data-testid="a">
           x
         </Badge>
+        <Badge data-testid="b">x</Badge>
       </>,
     );
     expect(screen.getByTestId("a").className).toContain("kc-upper");

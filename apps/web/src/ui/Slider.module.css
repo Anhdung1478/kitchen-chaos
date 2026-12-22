@@ -1,39 +1,45 @@
 .slider {
   display: flex;
   flex: 1 1 auto;
-  min-width: 140px;
+  min-width: 8.75rem;
   align-items: center;
-  gap: var(--kc-space-3);
+  gap: 0.75rem;
 }
 
 .track {
   position: relative;
   flex: 1;
-  height: 12px;
-  margin: 0 14px;
-  background: var(--kc-cream-300);
-  border-radius: var(--kc-radius-pill);
-  box-shadow: var(--kc-shadow-inset);
+  height: 0.375rem;
+  margin: 0 0.5625rem;
+  background: var(--kc-then-950);
+  border-radius: 0.1875rem;
+  box-shadow: 0 0 0 1px var(--kc-hair);
   cursor: pointer;
   touch-action: none;
 }
 
+/* The track is thin; the pointer may miss it by the height of the thumb. */
+.track::before {
+  content: "";
+  position: absolute;
+  inset: -0.5rem 0;
+}
+
 .fill {
   height: 100%;
-  background: var(--kc-tomato-600);
-  border-radius: var(--kc-radius-pill);
+  background: var(--kc-jade-500);
+  border-radius: 0.1875rem;
 }
 
 .knob {
-  --kc-edge: var(--kc-cream-300);
   position: absolute;
   top: 50%;
-  width: 28px;
-  height: 28px;
-  background: var(--kc-cream-50);
-  border: var(--kc-outline);
+  width: 1.125rem;
+  height: 1.125rem;
+  background: var(--kc-egg-50);
+  border: 1px solid var(--kc-gold-500);
   border-radius: 50%;
-  box-shadow: var(--kc-shadow-edge-sm);
+  box-shadow: 0 0.125rem 0.375rem var(--kc-shadow-ring);
   transform: translate(-50%, -50%);
 }
 
@@ -41,10 +47,10 @@
   min-width: 4ch;
   text-align: right;
   font-family: var(--kc-font-display);
-  font-size: var(--kc-text-h3-size);
-  line-height: var(--kc-text-h3-line);
-  font-weight: var(--kc-text-h3-weight);
-  font-variant-numeric: tabular-nums;
+  font-size: 1.0625rem;
+  line-height: 1;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums lining-nums;
 }
 
 .track[aria-disabled="true"] {
@@ -52,6 +58,7 @@
   cursor: not-allowed;
 }
 
+/* Clear of the thumb, which is taller than the track. */
 .track:focus-visible {
-  box-shadow: var(--kc-ring-focus), var(--kc-shadow-inset);
+  outline-offset: 0.5625rem;
 }

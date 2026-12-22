@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
@@ -29,16 +29,35 @@ describe("reduced motion in component styles", () => {
       }
     }
     // The toggle thumb's position is a transform; only its transition may go (the global rule).
-    expect(css("Toggle.module.css")).toMatch(/\.on \.knob\s*\{\s*transform: translateX\(24px\)/);
+    expect(css("Toggle.module.css")).toMatch(
+      /\.on \.knob\s*\{\s*transform: translateX\(calc\(1\.25rem - 2px\)\)/,
+    );
   });
 
-  it("removes the Tabs active-tab lift under reduced motion but keeps the state visible", () => {
+  it("tells the selected tab by its own highlight, which is no motion and stays", () => {
     const source = css("Tabs.module.css");
-    const blocks = reducedMotionBlocks(source).join("\n");
-    expect(blocks).toMatch(/\.active\s*\{[^}]*transform:\s*none/);
-    // The active tab is still told apart by its fill, colour and edge.
-    expect(source).toMatch(/\.active\s*\{[^}]*background:[^}]*box-shadow:/);
-    expect(blocks).not.toMatch(/background|box-shadow/);
+    expect(source).toMatch(/\.highlight\s*\{[^}]*background:[^}]*border:/);
+    expect(source).not.toMatch(/transform/);
+    expect(reducedMotionBlocks(source)).toEqual([]);
+  });
+});
+
+describe("the look of the shared components", () => {
+  const sheets = readdirSync(import.meta.dirname).filter(
+    // The order card has numbers of its own (hudLayout.ts).
+    (name) => name.endsWith(".css") && name !== "OrderCard.module.css",
+  );
+
+  it.each(sheets)("%s has no blur, no pill and no hard drop edge", (name) => {
+    const source = css(name).replace(/\/\*[\s\S]*?\*\//g, "");
+    expect(source).not.toMatch(/backdrop-filter|blur\(/);
+    for (const [, value] of source.matchAll(/border-radius:\s*([^;]+);/g)) {
+      expect(value).not.toMatch(/\b(9{3}|[1-9]\d)px/);
+      for (const [, rem] of (value as string).matchAll(/([\d.]+)rem/g))
+        expect(Number(rem)).toBeLessThanOrEqual(0.5);
+    }
+    // A keycap is a key: the one small hard edge that stays.
+    if (name !== "KeyCap.module.css") expect(source).not.toMatch(/\b0 [\d.]+(px|rem) 0 var/);
   });
 });
 

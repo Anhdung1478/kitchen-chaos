@@ -1,48 +1,56 @@
 .host {
   position: fixed;
-  top: var(--kc-space-4);
+  top: 1rem;
   inset-inline: 0;
   z-index: var(--kc-z-toast);
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: var(--kc-space-2);
-  width: min(92vw, 340px);
+  width: min(92vw, 30rem);
   margin-inline: auto;
   pointer-events: none;
 }
 
 .toast {
-  --toast-stripe: var(--kc-blueberry-600);
+  --toast-mark: var(--kc-gold-500);
   display: flex;
   align-items: center;
-  gap: var(--kc-space-2);
-  width: 100%;
-  padding: var(--kc-space-1) var(--kc-space-2) var(--kc-space-1) var(--kc-space-3);
-  background: var(--kc-cream-50);
-  color: var(--kc-ink-800);
-  border: 2px solid var(--kc-ink-800);
-  border-left: 8px solid var(--toast-stripe);
-  border-radius: var(--kc-radius-md);
-  box-shadow: var(--kc-shadow-float);
-  font-size: var(--kc-text-small-size);
-  line-height: var(--kc-text-small-line);
-  font-weight: var(--kc-text-small-weight);
+  gap: 0.5rem;
+  max-width: 100%;
+  min-height: 2.25rem;
+  padding: 0.25rem 0.375rem 0.25rem 0.75rem;
+  background: var(--kc-tag-face);
+  color: var(--kc-egg-50);
+  border: 1px solid var(--kc-trim-dim);
+  border-left: 4px solid var(--toast-mark);
+  border-radius: var(--kc-radius-cell);
+  box-shadow: var(--kc-shadow-hud);
+  font-size: max(12px, 0.9375rem);
+  line-height: 1.3;
+  font-weight: 700;
   pointer-events: auto;
-  animation: pop var(--kc-dur-pop) var(--kc-ease-out) both;
+  animation: rise var(--kc-dur-base) var(--kc-ease-out) both;
+}
+
+/* The mark says the kind of news a second time, for those who cannot tell the colours apart. */
+.mark {
+  display: flex;
+  flex: none;
+  color: var(--toast-mark);
 }
 
 /* A short window (hudLayout: compact): one line, tighter, docked on the bottom edge. Its height is
-   hudLayout's TOAST_COMPACT_HEIGHT: the 28 px close button plus the toast's own border. */
+   hudLayout's TOAST_COMPACT_HEIGHT: the 30 px close button plus the toast's own border. */
 .compact {
+  width: 100%;
+  min-height: 0;
   padding: 0 var(--kc-space-1) 0 var(--kc-space-3);
-  font-size: var(--kc-text-small-size);
-  line-height: var(--kc-text-small-line);
 }
 
 .compact .close {
-  width: 28px;
-  height: 28px;
+  width: 30px;
+  height: 30px;
 }
 
 .compact .text {
@@ -57,20 +65,16 @@
   display: none;
 }
 
-.info {
-  --toast-stripe: var(--kc-blueberry-600);
-}
-
 .success {
-  --toast-stripe: var(--kc-basil-600);
+  --toast-mark: var(--kc-good);
 }
 
 .warning {
-  --toast-stripe: var(--kc-yolk-400);
+  --toast-mark: var(--kc-warn);
 }
 
 .error {
-  --toast-stripe: var(--kc-chili-700);
+  --toast-mark: var(--kc-bad);
 }
 
 .text {
@@ -83,34 +87,28 @@
   display: grid;
   flex: none;
   place-items: center;
-  width: 32px;
-  height: 32px;
+  width: 1.75rem;
+  height: 1.75rem;
   padding: 0;
   background: transparent;
-  color: var(--kc-ink-800);
+  color: var(--kc-egg-400);
   border: 0;
-  border-radius: 50%;
+  border-radius: var(--kc-radius-tag);
   cursor: pointer;
 }
 
 .close:hover {
-  background: var(--kc-cream-200);
+  background: var(--kc-then-700);
+  color: var(--kc-egg-50);
 }
 
-@keyframes pop {
-  0% {
-    transform: scale(0.6);
+@keyframes rise {
+  from {
+    transform: translateY(var(--kc-rise));
     opacity: 0;
   }
-  60% {
-    transform: scale(1.08);
-    opacity: 1;
-  }
-  80% {
-    transform: scale(0.97);
-  }
-  100% {
-    transform: scale(1);
+  to {
+    transform: translateY(0);
     opacity: 1;
   }
 }

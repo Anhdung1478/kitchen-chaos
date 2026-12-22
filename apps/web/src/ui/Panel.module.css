@@ -1,55 +1,71 @@
 .panel {
   position: relative;
-  color: var(--kc-ink-800);
+  color: var(--kc-egg-50);
 }
 
-.cream {
-  background: var(--kc-cream-100);
-  border: var(--kc-panel-border);
-  border-radius: var(--kc-radius-lg);
-  box-shadow: var(--kc-shadow-sheen), var(--kc-shadow-panel);
+.cream,
+.ornate {
+  background: var(--kc-plate-face);
+  border: 0.09375rem solid var(--kc-trim);
+  border-radius: var(--kc-radius-plate);
+  box-shadow: var(--kc-shadow-plate);
+}
+
+/* An inner line, and a brass guard at each corner. */
+.ornate::before {
+  --guard: linear-gradient(var(--kc-gold-500), var(--kc-gold-500));
+  --long: 0.875rem;
+  --thick: 0.125rem;
+  content: "";
+  position: absolute;
+  inset: calc(0.3125rem - 1px);
+  background:
+    var(--guard) left top / var(--long) var(--thick),
+    var(--guard) left top / var(--thick) var(--long),
+    var(--guard) right top / var(--long) var(--thick),
+    var(--guard) right top / var(--thick) var(--long),
+    var(--guard) left bottom / var(--long) var(--thick),
+    var(--guard) left bottom / var(--thick) var(--long),
+    var(--guard) right bottom / var(--long) var(--thick),
+    var(--guard) right bottom / var(--thick) var(--long);
+  background-repeat: no-repeat;
+  border: 1px solid var(--kc-hair);
+  border-radius: var(--kc-radius-tag);
+  pointer-events: none;
+}
+
+.quiet {
+  background: var(--kc-plate-quiet-face);
+  border: 1px solid var(--kc-trim-dim);
+  border-radius: var(--kc-radius-plate);
 }
 
 .well {
-  background: var(--kc-cream-200);
-  border-radius: var(--kc-radius-lg);
-  box-shadow: var(--kc-shadow-inset);
+  background: var(--kc-well-face);
+  border: 1px solid var(--kc-well-line);
+  border-radius: var(--kc-radius-cell);
+  box-shadow: var(--kc-shadow-well);
 }
 
 .hud {
-  background: color-mix(in srgb, var(--kc-cream-50) 94%, transparent);
-  border: var(--kc-card-border);
-  border-radius: var(--kc-radius-md);
-  box-shadow: var(--kc-shadow-float);
+  background: var(--kc-plate-hud-face);
+  border: 1.5px solid var(--kc-trim);
+  border-radius: 6px;
+  box-shadow: var(--kc-shadow-hud);
 }
 
 .pad-sm {
-  padding: var(--kc-space-3);
+  padding: calc(0.75 * var(--kc-unit));
 }
 
 .pad-md {
-  padding: var(--kc-space-5);
+  padding: 0.875rem 1rem 1rem;
 }
 
 .pad-lg {
-  padding: var(--kc-space-6);
+  padding: 1rem 1.25rem 1.125rem;
 }
 
-.ribbon {
-  position: absolute;
-  top: 0;
-  left: 50%;
-  transform: translate(-50%, -60%);
-  margin: 0;
-  padding: var(--kc-space-1) var(--kc-space-5);
-  background: var(--kc-tomato-600);
-  color: var(--kc-white);
-  border: 2px solid var(--kc-ink-800);
-  border-radius: var(--kc-radius-pill);
-  box-shadow: 0 3px 0 var(--kc-tomato-800);
-  font-family: var(--kc-font-display);
-  font-size: var(--kc-text-h3-size);
-  line-height: var(--kc-text-h3-line);
-  font-weight: var(--kc-text-h3-weight);
-  white-space: nowrap;
+.title {
+  margin-bottom: var(--kc-gap-group);
 }

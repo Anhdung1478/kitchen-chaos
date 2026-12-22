@@ -1,26 +1,33 @@
 .root {
   display: inline-flex;
   align-items: flex-start;
-  gap: var(--kc-space-2);
+  gap: 0.5rem;
 }
 
 .item {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: var(--kc-space-1);
+  gap: 0.25rem;
 }
 
+/* `--star-size` is the size at the scale the menus are drawn for. */
 .star {
   display: block;
-  fill: var(--kc-cream-300);
-  stroke: var(--kc-ink-800);
-  stroke-width: 2;
+  width: calc(var(--star-size) / 16 * var(--kc-unit));
+  height: calc(var(--star-size) / 16 * var(--kc-unit));
+  overflow: visible;
+  fill: none;
+  stroke: var(--kc-gold-700);
+  stroke-width: 1.6;
   stroke-linejoin: round;
 }
 
 .star[data-filled="true"] {
-  fill: var(--kc-yolk-400);
+  fill: var(--kc-gold-400);
+  stroke: var(--kc-star-edge);
+  stroke-width: 1;
+  filter: drop-shadow(0 0 0.25rem var(--kc-star-glow));
 }
 
 .reveal {
@@ -29,24 +36,26 @@
 }
 
 .caption {
-  color: var(--kc-ink-600);
-  font-size: var(--kc-text-small-size);
-  line-height: var(--kc-text-small-line);
-  font-weight: var(--kc-text-small-weight);
-  font-variant-numeric: tabular-nums;
+  color: var(--kc-egg-400);
+  font-size: var(--kc-fs-small);
+  line-height: 1.3;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums lining-nums;
 }
 
+.item:has([data-filled="true"]) .caption {
+  color: var(--kc-gold-400);
+}
+
+/* The only overshoot in the game: a star is won. */
 @keyframes pop {
   0% {
     transform: scale(0.6);
     opacity: 0;
   }
   60% {
-    transform: scale(1.08);
+    transform: scale(1.15);
     opacity: 1;
-  }
-  80% {
-    transform: scale(0.97);
   }
   100% {
     transform: scale(1);

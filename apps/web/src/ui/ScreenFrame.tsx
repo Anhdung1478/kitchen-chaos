@@ -1,16 +1,18 @@
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { useT } from "../i18n/useT";
+import { Backdrop } from "./Backdrop";
 import { cx } from "./cx";
 import { IconButton } from "./IconButton";
 import styles from "./ScreenFrame.module.css";
 
-/** Screen layout: an optional back button, the title, then the content at a fixed width. */
+/** Screen layout: a kitchen behind it, an optional back button, the title, then the content at a fixed width. */
 export function ScreenFrame({
   title,
   onBack,
   width = "medium",
   fill = false,
   className,
+  chapter,
   children,
 }: {
   title: string;
@@ -20,11 +22,14 @@ export function ScreenFrame({
   fill?: boolean;
   /** For a screen that tightens its own frame (padding, gap) in a short window. */
   className?: string;
+  /** The kitchen behind the screen; without one, the brand picture. */
+  chapter?: ComponentProps<typeof Backdrop>["chapter"];
   children: ReactNode;
 }) {
   const t = useT();
   return (
     <main className={cx(styles.frame, styles[width], fill && styles.fill, className)}>
+      <Backdrop chapter={chapter} />
       <header className={styles.header}>
         {onBack ? (
           <IconButton

@@ -1,6 +1,5 @@
 import type { CSSProperties, ReactNode } from "react";
 import { useT } from "../i18n/useT";
-import { Badge } from "./Badge";
 import { ChefPortrait } from "./ChefPortrait";
 import { cx } from "./cx";
 import { Icon } from "./icons";
@@ -33,8 +32,11 @@ export function PlayerSlot({
   testId?: string;
 }) {
   const t = useT();
-  const style = { "--slot-colour": `var(--kc-slot-${SLOT_COLOR_NAMES[slot]})` } as CSSProperties;
-  const portraitSize = variant === "compact" ? 48 : 88;
+  const portraitSize = variant === "compact" ? 32 : 38;
+  const style = {
+    "--slot-colour": `var(--kc-slot-${SLOT_COLOR_NAMES[slot]})`,
+    "--kc-portrait-size": portraitSize,
+  } as CSSProperties;
 
   if (!player) {
     return (
@@ -74,35 +76,33 @@ export function PlayerSlot({
       data-you={isYou}
       data-testid={testId}
     >
-      <span className={styles.stripe} aria-hidden="true" />
       <ChefPortrait chefId={player.chefId} size={portraitSize} />
       <div className={styles.body}>
-        <span className={styles.name}>{player.displayName}</span>
-        <span className={styles.tags}>
-          {isYou ? (
-            <Badge variant="slot" slot={slot}>
-              {t("common.you")}
-            </Badge>
-          ) : null}
+        <span className={styles.head}>
+          <span className={styles.name}>{player.displayName}</span>
           {isHost ? (
             <span className={styles.crown}>
-              <Icon name="crown" size={22} title={t("lobby.host")} />
+              <Icon name="crown" size={15} title={t("lobby.host")} />
             </span>
           ) : null}
           {!player.connected ? (
             <span className={styles.status}>
-              <Icon name="wifiOff" size={22} title={t("lobby.disconnected")} />
+              <Icon name="wifiOff" size={16} title={t("lobby.disconnected")} />
             </span>
           ) : null}
         </span>
-        {player.ready ? (
-          <span className={styles.stamp}>
-            <Icon name="check" size={16} />
-            {t("lobby.ready")}
+        <span className={styles.sub}>
+          {isYou ? <span className={styles.role}>{t("common.you")}</span> : null}
+          {/* The crown says it to a screen reader. */}
+          {isHost ? (
+            <span className={styles.role} aria-hidden="true">
+              {t("lobby.host")}
+            </span>
+          ) : null}
+          <span className={player.ready ? styles.ready : styles.notReady}>
+            {t(player.ready ? "lobby.ready" : "lobby.notReady")}
           </span>
-        ) : (
-          <span className={styles.notReady}>{t("lobby.notReady")}</span>
-        )}
+        </span>
         {extra}
       </div>
     </div>

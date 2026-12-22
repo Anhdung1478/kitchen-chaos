@@ -12,6 +12,8 @@ import { useViewport } from "./useViewport";
 const DISMISS_MS = 4000;
 const DISMISS_ERROR_MS = 6000;
 
+const MARKS = { info: "info", success: "check", warning: "alert", error: "cross" } as const;
+
 function Toast({ item, compact, hidden }: { item: ToastItem; compact: boolean; hidden: boolean }) {
   const t = useT();
   const dismiss = useToasts((s) => s.dismiss);
@@ -68,6 +70,9 @@ function Toast({ item, compact, hidden }: { item: ToastItem; compact: boolean; h
         update();
       }}
     >
+      <span className={styles.mark}>
+        <Icon name={MARKS[variant]} size={18} />
+      </span>
       <span className={styles.text} title={compact ? item.text : undefined}>
         {item.text}
       </span>
@@ -78,7 +83,7 @@ function Toast({ item, compact, hidden }: { item: ToastItem; compact: boolean; h
         title={t("common.close")}
         onClick={() => dismiss(id)}
       >
-        <Icon name="cross" size={18} />
+        <Icon name="cross" size={14} />
       </button>
     </div>
   );

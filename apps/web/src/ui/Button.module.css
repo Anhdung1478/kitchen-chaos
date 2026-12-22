@@ -1,109 +1,107 @@
 .button {
-  --kc-edge: var(--kc-ink-800);
-  --btn-face: var(--kc-white);
-  --btn-hover: var(--kc-white);
-  --btn-ink: var(--kc-ink-800);
+  --btn-face: var(--kc-btn-face);
+  --btn-hover: var(--kc-btn-face-hover);
+  --btn-line: var(--kc-btn-line);
+  --btn-line-hover: var(--kc-gold-400);
+  --btn-ink: var(--kc-gold-200);
+  --btn-shadow: var(--kc-shadow-btn);
   position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 0 var(--kc-space-5);
+  padding: 0 1.25rem;
   background: var(--btn-face);
   color: var(--btn-ink);
-  border: var(--kc-outline);
-  border-radius: var(--kc-radius-md);
-  box-shadow: 0 6px 0 var(--kc-edge);
-  font-family: var(--kc-font-display);
+  border: 1px solid var(--btn-line);
+  border-radius: var(--kc-radius-control);
+  box-shadow: var(--btn-shadow);
+  font-family: var(--kc-font-body);
+  font-size: 1rem;
+  line-height: 1.2;
+  font-weight: 800;
+  letter-spacing: 0.01em;
   cursor: pointer;
-  transform: translateY(0);
   transition:
-    transform var(--kc-dur-slow) var(--kc-ease-bounce),
-    box-shadow var(--kc-dur-slow) var(--kc-ease-bounce),
+    transform 80ms var(--kc-ease-out),
+    border-color var(--kc-dur-fast) var(--kc-ease-out),
     background-color var(--kc-dur-fast) var(--kc-ease-out);
 }
 
 .button:hover {
   background: var(--btn-hover);
-  transform: translateY(-2px);
-  box-shadow: 0 8px 0 var(--kc-edge);
-  transition-duration: var(--kc-dur-fast);
-  transition-timing-function: var(--kc-ease-out);
+  border-color: var(--btn-line-hover);
 }
 
-.button:active,
-.button[data-pressed] {
-  transform: translateY(4px) scale(0.98);
-  box-shadow: 0 2px 0 var(--kc-edge);
-  transition-duration: var(--kc-dur-instant);
-  transition-timing-function: var(--kc-ease-in);
+.button:active {
+  transform: translateY(1px);
 }
 
-.button[aria-disabled="true"] {
-  background: var(--kc-disabled-bg);
-  color: var(--kc-disabled-ink);
-  border-color: var(--kc-disabled-edge);
-  opacity: 0.92;
-  cursor: not-allowed;
-  transform: none;
-  box-shadow: 0 5px 0 var(--kc-disabled-edge);
+/* The one action that moves the game forward; "ready" is its pressed state. */
+.primary,
+.ready {
+  font-family: var(--kc-font-display);
+  font-size: 1.1875rem;
 }
 
 .primary {
-  --btn-face: var(--kc-tomato-600);
-  --btn-hover: var(--kc-tomato-500);
-  --btn-ink: var(--kc-white);
-  --kc-edge: var(--kc-tomato-800);
+  --btn-face: var(--kc-primary-face);
+  --btn-hover: var(--kc-primary-face-hover);
+  --btn-line: var(--kc-primary-line);
+  --btn-line-hover: var(--kc-primary-line);
+  --btn-ink: var(--kc-on-son);
+  --btn-shadow: var(--kc-shadow-primary);
+  text-shadow: var(--kc-shadow-primary-text);
 }
 
-.secondary {
-  --btn-face: var(--kc-basil-600);
-  --btn-hover: var(--kc-basil-500);
-  --btn-ink: var(--kc-white);
-  --kc-edge: var(--kc-basil-800);
+.ready {
+  --btn-face: var(--kc-ready-face);
+  --btn-hover: var(--kc-ready-face);
+  --btn-line: var(--kc-jade-300);
+  --btn-line-hover: var(--kc-on-ready);
+  --btn-ink: var(--kc-on-ready);
+  --btn-shadow: var(--kc-shadow-ready);
 }
 
-.accent {
-  --btn-face: var(--kc-yolk-400);
-  --btn-hover: var(--kc-yolk-400);
-  --btn-ink: var(--kc-ink-800);
-  --kc-edge: var(--kc-yolk-700);
-}
-
-.ghost {
-  --btn-face: var(--kc-cream-100);
-  --btn-hover: var(--kc-cream-50);
-  --btn-ink: var(--kc-ink-800);
-  --kc-edge: var(--kc-cream-300);
+/* Leave, back, cancel; and, in the colour of bad news, what cannot be undone. */
+.ghost,
+.danger {
+  --btn-face: transparent;
+  --btn-hover: var(--kc-then-700);
+  --btn-line: var(--kc-then-500);
+  --btn-ink: var(--kc-egg-200);
+  --btn-shadow: none;
 }
 
 .danger {
-  --btn-face: var(--kc-chili-700);
-  --btn-hover: var(--kc-chili-700);
-  --btn-ink: var(--kc-white);
-  --kc-edge: var(--kc-chili-900);
+  --btn-ink: var(--kc-bad);
+}
+
+.button[aria-disabled="true"] {
+  background: var(--kc-then-800);
+  color: var(--kc-egg-600);
+  border-color: var(--kc-then-600);
+  box-shadow: none;
+  text-shadow: none;
+  cursor: not-allowed;
+  transform: none;
 }
 
 .sm {
-  min-height: 36px;
-  padding: 0 var(--kc-space-4);
-  font-size: var(--kc-text-small-size);
-  line-height: var(--kc-text-small-line);
-  font-weight: var(--kc-text-small-weight);
+  min-height: 2.25rem;
+  padding: 0 1rem;
+}
+
+.sm:not(.primary, .ready) {
+  font-size: max(14px, 0.875rem);
 }
 
 .md {
-  min-height: 48px;
-  font-size: var(--kc-text-h3-size);
-  line-height: var(--kc-text-h3-line);
-  font-weight: var(--kc-text-h3-weight);
+  min-height: 2.75rem;
 }
 
 .lg {
-  min-height: 64px;
-  padding: 0 var(--kc-space-6);
-  font-size: var(--kc-text-h2-size);
-  line-height: var(--kc-text-h2-line);
-  font-weight: var(--kc-text-h2-weight);
+  min-height: 3.25rem;
+  padding: 0 1.75rem;
 }
 
 .block {
@@ -114,7 +112,7 @@
 .label {
   display: inline-flex;
   align-items: center;
-  gap: var(--kc-space-2);
+  gap: 0.5rem;
 }
 
 .button[data-loading] .label {
@@ -127,15 +125,15 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: var(--kc-space-1);
+  gap: 0.25rem;
 }
 
 .loader i {
-  width: 8px;
-  height: 8px;
+  width: 0.4375rem;
+  height: 0.4375rem;
   border-radius: 50%;
   background: currentcolor;
-  animation: dot-bounce 0.9s var(--kc-ease-out) infinite;
+  animation: wait 0.9s ease-in-out infinite;
 }
 
 .loader i:nth-child(2) {
@@ -146,48 +144,20 @@
   animation-delay: 0.3s;
 }
 
-@keyframes dot-bounce {
+@keyframes wait {
   0%,
   60%,
   100% {
-    transform: translateY(0);
+    opacity: 0.35;
   }
   30% {
-    transform: translateY(-6px);
+    opacity: 1;
   }
 }
 
-/* Focus ring: beats global.css and the hover, active and disabled rules above (later, same or higher specificity). */
-.button:focus-visible {
-  box-shadow:
-    var(--kc-ring-focus),
-    0 6px 0 var(--kc-edge);
-}
-
-.button:hover:focus-visible {
-  box-shadow:
-    var(--kc-ring-focus),
-    0 8px 0 var(--kc-edge);
-}
-
-.button:active:focus-visible,
-.button[data-pressed]:focus-visible {
-  box-shadow:
-    var(--kc-ring-focus),
-    0 2px 0 var(--kc-edge);
-}
-
-.button[aria-disabled="true"]:focus-visible {
-  box-shadow:
-    var(--kc-ring-focus),
-    0 6px 0 var(--kc-edge);
-}
-
-/* No hover lift or press dip under reduced motion. */
+/* No press dip under reduced motion. */
 @media (prefers-reduced-motion: reduce) {
-  .button:hover,
-  .button:active,
-  .button[data-pressed] {
+  .button:active {
     transform: none;
   }
 }

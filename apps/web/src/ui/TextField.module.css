@@ -1,47 +1,55 @@
 .field {
   display: flex;
   flex-direction: column;
-  gap: var(--kc-space-1);
+  gap: 0.25rem;
 }
 
 /* Empty, the always-mounted region must not add a flex gap. */
 .errorRegion:empty {
-  margin-top: calc(-1 * var(--kc-space-1));
+  margin-top: -0.25rem;
 }
 
 .label {
-  font-size: var(--kc-text-small-size);
-  line-height: var(--kc-text-small-line);
-  font-weight: var(--kc-text-small-weight);
-  color: var(--kc-ink-800);
+  color: var(--kc-egg-400);
+  font-size: var(--kc-fs-micro);
+  line-height: 1.45;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
 }
 
 .row {
   position: relative;
   display: flex;
   align-items: center;
-  gap: var(--kc-space-2);
 }
 
+/* A well. */
 .input {
   flex: 1;
   min-width: 0;
-  height: 48px;
-  padding: 0 var(--kc-space-4);
-  background: var(--kc-cream-200);
-  color: var(--kc-ink-800);
-  border: 3px solid var(--kc-cream-300);
-  border-radius: var(--kc-radius-md);
-  box-shadow: var(--kc-shadow-inset);
+  height: 2.75rem;
+  padding: 0 0.875rem;
+  background: var(--kc-well-face);
+  color: var(--kc-egg-50);
+  border: 1px solid var(--kc-well-line);
+  border-radius: var(--kc-radius-cell);
+  box-shadow: var(--kc-shadow-well);
   font: inherit;
+  font-size: 1rem;
+  font-weight: 700;
 }
 
-.input:focus {
-  border-color: var(--kc-blueberry-600);
+.input::placeholder {
+  color: var(--kc-egg-600);
+  opacity: 1;
 }
 
-.input:focus-visible {
-  box-shadow: var(--kc-ring-focus);
+/* The browser paints a remembered value on a pale ground of its own; only a shadow covers it. */
+.input:-webkit-autofill {
+  -webkit-text-fill-color: var(--kc-egg-50);
+  caret-color: var(--kc-egg-50);
+  box-shadow: inset 0 0 0 4rem var(--kc-jade-900);
 }
 
 .input:disabled {
@@ -49,46 +57,64 @@
   cursor: not-allowed;
 }
 
-.accepted,
-.accepted:focus {
-  border-color: var(--kc-basil-600);
-  padding-right: var(--kc-space-7);
+/* Room for the button or the tick at the right end. */
+.withEnd {
+  padding-right: 2.875rem;
 }
 
-/* Over the input's right end, so it takes no room. */
-.tick {
+.accepted {
+  border-color: var(--kc-jade-300);
+}
+
+.tick,
+.reveal {
   position: absolute;
-  right: var(--kc-space-4);
+  right: 0.4375rem;
+}
+
+.tick {
+  right: 0.875rem;
   display: flex;
-  color: var(--kc-basil-600);
+  color: var(--kc-good);
   pointer-events: none;
 }
 
+.reveal {
+  width: 1.875rem;
+  height: 1.875rem;
+}
+
 .invalid {
-  border-color: var(--kc-chili-700);
+  border-color: var(--kc-bad);
 }
 
 .code {
   font-family: var(--kc-font-display);
-  font-size: var(--kc-text-h2-size);
-  line-height: var(--kc-text-h2-line);
-  font-weight: var(--kc-text-h2-weight);
-  letter-spacing: 0.3em;
+  font-size: 1.5rem;
+  font-weight: 800;
+  letter-spacing: 0.16em;
   text-align: center;
+}
+
+.error,
+.hint {
+  margin: 0;
+  font-size: var(--kc-fs-small);
+  line-height: 1.3;
+  font-weight: 700;
 }
 
 .error {
   display: flex;
-  align-items: center;
-  gap: var(--kc-space-1);
-  color: var(--kc-chili-700);
-  font-size: var(--kc-text-small-size);
-  line-height: var(--kc-text-small-line);
-  font-weight: var(--kc-text-small-weight);
+  align-items: flex-start;
+  gap: 0.3125rem;
+  color: var(--kc-bad);
+}
+
+.error svg {
+  margin-top: 0.0625rem;
 }
 
 .hint {
-  color: var(--kc-ink-600);
-  font-size: var(--kc-text-small-size);
-  line-height: var(--kc-text-small-line);
+  color: var(--kc-egg-400);
 }

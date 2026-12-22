@@ -2,6 +2,7 @@ export { Backdrop } from "./Backdrop";
 export { Badge } from "./Badge";
 export { ChefPortrait } from "./ChefPortrait";
 export { Button, type ButtonVariant } from "./Button";
+export { Heading } from "./Heading";
 export { Icon, type IconName } from "./icons";
 export { IconButton } from "./IconButton";
 export { KeyCap } from "./KeyCap";

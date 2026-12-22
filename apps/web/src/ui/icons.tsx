@@ -1,4 +1,5 @@
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
+import styles from "./icons.module.css";
 
 export type IconName =
   | "knife"
@@ -28,7 +29,9 @@ export type IconName =
   | "fullscreen"
   | "eye"
   | "eyeOff"
-  | "lock";
+  | "lock"
+  | "info"
+  | "alert";
 
 /**
  * A cog's outline about the centre of the 24x24 box, computed for this project: `teeth` trapezoids on
@@ -162,6 +165,18 @@ const SHAPES: Record<IconName, ReactNode> = {
       <path d="M8 11V7a4 4 0 0 1 8 0v4M12 15v2" />
     </>
   ),
+  info: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 11v5.5M12 7.5v.1" />
+    </>
+  ),
+  alert: (
+    <>
+      <path d="M12 3.5 2.5 20h19z" />
+      <path d="M12 10v4.5M12 17.2v.1" />
+    </>
+  ),
   eyeOff: (
     <>
       <path d="M9.5 5.4A9.5 9.5 0 0 1 12 5c6 0 10 7 10 7a17 17 0 0 1-3 3.8M6 7.2C3.5 9 2 12 2 12s4 7 10 7c1.6 0 3-.4 4.2-1M10 10a3 3 0 0 0 4 4" />
@@ -182,6 +197,8 @@ export function Icon({
 }) {
   return (
     <svg
+      className={styles.icon}
+      style={{ "--kc-icon-size": size } as CSSProperties}
       width={size}
       height={size}
       viewBox="0 0 24 24"

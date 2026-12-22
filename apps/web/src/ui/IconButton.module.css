@@ -1,7 +1,7 @@
 .button {
-  --kc-edge: var(--kc-cream-300);
-  --btn-face: var(--kc-cream-100);
-  --btn-ink: var(--kc-ink-800);
+  --btn-face: var(--kc-iconbtn-face);
+  --btn-line: var(--kc-trim-dim);
+  --btn-ink: var(--kc-gold-200);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -9,81 +9,48 @@
   padding: 0;
   background: var(--btn-face);
   color: var(--btn-ink);
-  border: var(--kc-outline);
-  border-radius: 50%;
-  box-shadow: 0 4px 0 var(--kc-edge);
+  border: 1px solid var(--btn-line);
+  border-radius: var(--kc-radius-control);
   cursor: pointer;
   transition:
-    transform var(--kc-dur-slow) var(--kc-ease-bounce),
-    box-shadow var(--kc-dur-slow) var(--kc-ease-bounce);
+    transform 80ms var(--kc-ease-out),
+    border-color var(--kc-dur-fast) var(--kc-ease-out);
 }
 
 .button:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 6px 0 var(--kc-edge);
-  transition-duration: var(--kc-dur-fast);
-  transition-timing-function: var(--kc-ease-out);
+  border-color: var(--kc-gold-400);
 }
 
 .button:active {
-  transform: translateY(3px) scale(0.98);
-  box-shadow: 0 1px 0 var(--kc-edge);
-  transition-duration: var(--kc-dur-instant);
-  transition-timing-function: var(--kc-ease-in);
+  transform: translateY(1px);
 }
 
 .button[aria-disabled="true"] {
-  opacity: 0.5;
-  filter: saturate(0.4);
+  background: var(--kc-then-800);
+  color: var(--kc-egg-600);
+  border-color: var(--kc-then-600);
   cursor: not-allowed;
   transform: none;
-  box-shadow: 0 4px 0 var(--kc-edge);
 }
 
 .primary {
-  --btn-face: var(--kc-tomato-600);
-  --btn-ink: var(--kc-white);
-  --kc-edge: var(--kc-tomato-800);
+  --btn-face: var(--kc-primary-face);
+  --btn-line: var(--kc-primary-line);
+  --btn-ink: var(--kc-on-son);
 }
 
 .md {
-  width: 44px;
-  height: 44px;
+  width: calc(2.25 * var(--kc-unit));
+  height: calc(2.25 * var(--kc-unit));
 }
 
 .lg {
-  width: 56px;
-  height: 56px;
+  width: calc(2.75 * var(--kc-unit));
+  height: calc(2.75 * var(--kc-unit));
 }
 
-/* Focus ring: beats global.css and the hover, active and disabled rules above. */
-.button:focus-visible {
-  box-shadow:
-    var(--kc-ring-focus),
-    0 4px 0 var(--kc-edge);
-}
-
-.button:hover:focus-visible {
-  box-shadow:
-    var(--kc-ring-focus),
-    0 6px 0 var(--kc-edge);
-}
-
-.button:active:focus-visible {
-  box-shadow:
-    var(--kc-ring-focus),
-    0 1px 0 var(--kc-edge);
-}
-
-.button[aria-disabled="true"]:focus-visible {
-  box-shadow:
-    var(--kc-ring-focus),
-    0 4px 0 var(--kc-edge);
-}
-
-/* No hover lift or press dip under reduced motion. */
+/* No press dip under reduced motion. */
 @media (prefers-reduced-motion: reduce) {
-  .button:hover,
   .button:active {
     transform: none;
   }

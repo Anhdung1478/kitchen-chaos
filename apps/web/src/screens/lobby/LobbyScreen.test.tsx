@@ -618,14 +618,12 @@ describe("the lobby in a window 800 px tall or less", () => {
     expect(css).toMatch(/\.code\s*\{[^}]*font-size:\s*var\(--kc-text-h1-size\)/);
   });
 
-  it("lays the four chef slots out as rows of portrait and text instead of 220 px tall cards", () => {
-    const css = shortWindow(read("../../ui/PlayerSlot.module.css"));
-    const lobby = /\.lobby\s*\{([^}]*)\}/.exec(css)?.[1] ?? "";
-    expect(lobby).toMatch(/flex-direction:\s*row/);
-    expect(lobby).toMatch(/min-height:\s*0/);
-    // the name keeps its ellipsis in the narrower row (the base rule's three lines still apply)
-    const base = read("../../ui/PlayerSlot.module.css").replace(css, "");
-    const name = /\.name\s*\{([^}]*)\}/.exec(base)?.[1] ?? "";
+  it("lays a chef slot out as a row of portrait and text in every window, a long name cut", () => {
+    const css = read("../../ui/PlayerSlot.module.css");
+    const slot = /\.slot\s*\{([^}]*)\}/.exec(css)?.[1] ?? "";
+    expect(slot).toMatch(/display:\s*flex/);
+    expect(slot).not.toMatch(/flex-direction/);
+    const name = /\.name\s*\{([^}]*)\}/.exec(css)?.[1] ?? "";
     expect(name).toMatch(/text-overflow:\s*ellipsis/);
     expect(name).toMatch(/overflow:\s*hidden/);
     expect(name).toMatch(/white-space:\s*nowrap/);

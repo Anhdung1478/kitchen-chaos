@@ -75,6 +75,7 @@ export function Tabs<K extends string>({
               }}
               data-testid={t.testId}
             >
+              {selected ? <span className={styles.highlight} aria-hidden="true" /> : null}
               {t.content ?? t.label}
             </button>
           );

@@ -67,7 +67,10 @@ export function TextField({
   const hintId = `${id}-hint`;
   const errorId = `${id}-error`;
   const [revealed, setRevealed] = useState(false);
-  const describedBy = [error ? errorId : null, hint ? hintId : null].filter(Boolean).join(" ");
+  // One line under the field, never two: an error takes the hint's place.
+  const shownHint = error ? undefined : hint;
+  const describedBy = error ? errorId : shownHint ? hintId : undefined;
+  const reveal = kind === "password" && revealLabels !== undefined;
   const type = kind === "password" && !revealed ? "password" : "text";
 
   const handleKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
@@ -87,6 +90,7 @@ export function TextField({
             kind === "code" && styles.code,
             error && styles.invalid,
             accepted && styles.accepted,
+            (accepted || reveal) && styles.withEnd,
           )}
           type={type}
           value={value}
@@ -102,7 +106,7 @@ export function TextField({
           readOnly={accepted}
           maxLength={kind === "code" ? CODE_LENGTH : maxLength}
           aria-invalid={error ? "true" : undefined}
-          aria-describedby={describedBy || undefined}
+          aria-describedby={describedBy}
           data-testid={inputTestId}
         />
         {accepted ? (
@@ -110,11 +114,12 @@ export function TextField({
             <Icon name="check" size={20} />
           </span>
         ) : null}
-        {kind === "password" && revealLabels ? (
+        {reveal ? (
           <IconButton
             icon={revealed ? "eyeOff" : "eye"}
             label={revealed ? revealLabels.hide : revealLabels.show}
             disabled={disabled}
+            className={styles.reveal}
             onClick={() => setRevealed((r) => !r)}
             data-testid={revealTestId}
           />
@@ -124,14 +129,14 @@ export function TextField({
       <div id={errorId} className={styles.errorRegion} role="status" aria-live="polite">
         {error ? (
           <p className={styles.error} data-testid={errorTestId}>
-            <Icon name="cross" size={16} />
+            <Icon name="cross" size={14} />
             <span>{error}</span>
           </p>
         ) : null}
       </div>
-      {hint ? (
+      {shownHint ? (
         <p id={hintId} className={styles.hint}>
-          {hint}
+          {shownHint}
         </p>
       ) : null}
     </div>

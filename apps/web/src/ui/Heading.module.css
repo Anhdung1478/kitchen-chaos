@@ -1,0 +1,45 @@
+.head {
+  display: flex;
+  align-items: center;
+  gap: calc(0.625 * var(--kc-unit));
+  min-width: 0;
+  margin: 0;
+  color: var(--kc-gold-200);
+  font-family: var(--kc-font-body);
+  font-size: var(--kc-fs-tiny);
+  line-height: 1.5;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+/* The bead, then the line. */
+.head::after,
+.center::before {
+  content: "";
+  flex: 1;
+  min-width: 1.5rem;
+  height: 0.4375rem;
+}
+
+.head::after {
+  background:
+    radial-gradient(
+      circle at 0.21875rem 50%,
+      var(--kc-gold-500) 0 0.15625rem,
+      transparent 0.1875rem
+    ),
+    linear-gradient(90deg, var(--kc-lights), var(--kc-lights-end)) 0.625rem 50% /
+      calc(100% - 0.625rem) 1px no-repeat;
+}
+
+.center::before {
+  background:
+    radial-gradient(
+      circle at calc(100% - 0.21875rem) 50%,
+      var(--kc-gold-500) 0 0.15625rem,
+      transparent 0.1875rem
+    ),
+    linear-gradient(270deg, var(--kc-lights), var(--kc-lights-end)) 0 50% / calc(100% - 0.625rem)
+      1px no-repeat;
+}

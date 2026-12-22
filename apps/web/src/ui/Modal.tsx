@@ -174,7 +174,7 @@ export function Modal({
             onClick={onClose}
           />
         ) : null}
-        {children}
+        <div className={styles.body}>{children}</div>
       </div>
     </div>,
     document.body,

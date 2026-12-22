@@ -43,7 +43,7 @@ export function IconButton({
       }}
       data-testid={testId}
     >
-      <Icon name={icon} size={size === "lg" ? 28 : 24} />
+      <Icon name={icon} size={size === "lg" ? 22 : 18} />
     </button>
   );
 }

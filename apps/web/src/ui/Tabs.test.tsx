@@ -2,6 +2,7 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { Tabs } from "./Tabs";
+import styles from "./Tabs.module.css";
 
 const TABS = [
   { key: "a", label: "Alpha" },
@@ -21,6 +22,18 @@ describe("Tabs", () => {
     expect(screen.getByRole("tab", { name: "Beta" })).toHaveAttribute("tabindex", "0");
     expect(screen.getByRole("tab", { name: "Alpha" })).toHaveAttribute("tabindex", "-1");
     expect(screen.getByRole("tabpanel", { name: "Beta" })).toHaveTextContent("content");
+  });
+
+  it("marks the selected tab with the one highlight, which adds nothing to its name", () => {
+    const { container } = render(
+      <Tabs tabs={TABS} active="b" onChange={() => undefined}>
+        x
+      </Tabs>,
+    );
+    const marks = container.querySelectorAll(`.${styles.highlight}`);
+    expect(marks).toHaveLength(1);
+    expect(screen.getByRole("tab", { name: "Beta" })).toContainElement(marks[0] as HTMLElement);
+    expect(marks[0]).toHaveAttribute("aria-hidden", "true");
   });
 
   it("ArrowRight on the last tab wraps to the first", async () => {

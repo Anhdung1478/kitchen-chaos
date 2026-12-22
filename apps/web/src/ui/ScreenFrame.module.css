@@ -1,27 +1,33 @@
+/* A stacking context of its own, so that the backdrop lies behind the content and nothing else. */
 .frame {
+  isolation: isolate;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: var(--kc-space-5);
+  gap: var(--kc-gap-plate);
   min-height: 100%;
-  padding: var(--kc-space-5);
+  padding: 0.875rem 1.5rem 1rem;
 }
 
 .header {
   display: flex;
   align-items: center;
-  gap: var(--kc-space-4);
+  gap: 0.75rem;
   width: 100%;
   max-width: var(--frame-width);
+  min-height: 2.75rem;
 }
 
+/* Capitals with room for the accents that stand on top of one another. */
 .title {
   margin: 0;
-  color: var(--kc-ink-800);
+  color: var(--kc-gold-200);
   font-family: var(--kc-font-display);
-  font-size: var(--kc-text-display-size);
-  line-height: var(--kc-text-display-line);
-  font-weight: var(--kc-text-display-weight);
+  font-size: 1.75rem;
+  line-height: 1.2;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
 }
 
 .content {
@@ -45,13 +51,14 @@
 }
 
 .narrow {
-  --frame-width: var(--kc-w-narrow);
+  --frame-width: 26rem;
 }
 
 .medium {
-  --frame-width: var(--kc-w-medium);
+  --frame-width: 60rem;
 }
 
+/* 80rem with the frame's own padding. */
 .wide {
-  --frame-width: var(--kc-w-wide);
+  --frame-width: 77rem;
 }
