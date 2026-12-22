@@ -68,5 +68,5 @@ Accounts registered with an invented address cannot be recovered. Anyone can use
 
 Where this stands (2026-12-22):
 
-- Solo on all three levels: partly verified. In the browser, full solo matches were played and saved on Starter Kitchen; Night Market and Floating Restaurant were loaded and an order begun, but no match was finished there. A headless test cooks and serves every dish of every level alone. The end-to-end solo match runs on the test kitchen.
+- Solo on all three levels: verified. Full solo matches were played and saved in the browser on Starter Kitchen, Night Market and Floating Restaurant, the last one with a reload in the middle. A headless test cooks and serves every dish of every level alone. The end-to-end solo match runs on the test kitchen.
 - Password reset: verified with the development and test senders. Delivery to a real address through Gmail has not been tested.
