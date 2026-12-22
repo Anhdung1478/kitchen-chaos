@@ -45,8 +45,7 @@
 .controls,
 .tips,
 .steps,
-.recipes,
-.components {
+.recipes {
   margin: 0;
   padding: 0;
   list-style: none;
@@ -158,7 +157,7 @@
 
 .recipes {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(11.25rem, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(13.25rem, 1fr));
   gap: var(--kc-space-3);
 }
 
@@ -188,43 +187,6 @@
   font-size: var(--kc-text-small-size);
   line-height: var(--kc-text-small-line);
   font-weight: 800;
-}
-
-.components {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--kc-space-2) var(--cell-gap);
-}
-
-.component {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 2px;
-  width: var(--cell);
-}
-
-.component [data-model] {
-  filter: drop-shadow(0 0 1px var(--kc-ink-800)) drop-shadow(0 0 0.5px var(--kc-ink-800));
-}
-
-.badges {
-  display: flex;
-  justify-content: center;
-  gap: 1px;
-  height: 15px;
-}
-
-.state,
-.method {
-  display: grid;
-  place-items: center;
-  box-sizing: border-box;
-  width: 15px;
-  height: 15px;
-  border-radius: 50%;
-  background: var(--kc-cream-100);
-  border: 1px solid var(--kc-ink-800);
 }
 
 .meta {

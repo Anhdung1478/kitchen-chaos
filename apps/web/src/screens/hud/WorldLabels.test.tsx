@@ -72,7 +72,7 @@ describe("WorldLabels", () => {
     // The anchor is a zero-width flex box: without flex-shrink: 0 an overflow-hidden tag shrinks
     // to its padding and shows half a letter.
     expect(rule("nametag")).toMatch(/flex-shrink:\s*0/);
-    expect(rule("nametagText")).toMatch(/max-width:\s*\d+px/);
+    expect(rule("nametagText")).toMatch(/max-width:\s*calc\(8\.75 \* var\(--kc-unit\)\)/);
     expect(rule("nametagText")).toMatch(/overflow:\s*hidden/);
     expect(rule("nametagText")).toMatch(/text-overflow:\s*ellipsis/);
     mount();

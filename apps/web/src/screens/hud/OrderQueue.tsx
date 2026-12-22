@@ -119,8 +119,12 @@ export function OrderQueue({ marks, viewport }: { marks: OrderMarks; viewport?: 
   }, [orders, leaving]);
 
   // Cards that would run under the cluster are cut, newest first: the oldest order is the most urgent.
-  const count = viewport ? visibleOrderCount(shown.length, viewport) : shown.length;
-  const cut = shown.length - count;
+  // A card on its way out never costs a live one its place: it goes at once where there is no room.
+  const fits = (list: readonly unknown[]) =>
+    !viewport || visibleOrderCount(list.length, viewport) === list.length;
+  const cards = fits(shown) ? shown : shown.filter((c) => c.ghost === null);
+  const count = viewport ? visibleOrderCount(cards.length, viewport) : cards.length;
+  const cut = cards.length - count;
 
   return (
     <div
@@ -129,8 +133,8 @@ export function OrderQueue({ marks, viewport }: { marks: OrderMarks; viewport?: 
       role="list"
       aria-label={t("hud.orders")}
     >
-      {shown.length === 0 ? <p className={styles.noOrders}>{t("hud.noOrders")}</p> : null}
-      {shown.slice(0, count).map(({ order, ghost }) => (
+      {cards.length === 0 ? <p className={styles.noOrders}>{t("hud.noOrders")}</p> : null}
+      {cards.slice(0, count).map(({ order, ghost }) => (
         <div key={order.id} role="listitem" className={styles.orderSlot}>
           <OrderCard
             order={buildOrderCardData(t, order)}

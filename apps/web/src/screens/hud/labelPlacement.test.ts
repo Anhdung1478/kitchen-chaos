@@ -62,9 +62,10 @@ describe.each(["starter-kitchen", "night-market", "floating-restaurant"])("label
   const open = (x: number, y: number) => onGrid(x, y) && !wall(x, y) && !stations.has(`${x},${y}`);
 
   it.each([
-    [1280, 720, 180, 20],
-    [1920, 1080, 180, 20],
-    [640, 360, 130, 16],
+    [1024, 576, 172, 18],
+    [1280, 720, 214, 22],
+    [1920, 1080, 321, 33],
+    [640, 360, 146, 17],
   ])(
     "%ix%i: the prompt and the carried ring are clear of every name tag",
     (width, height, tagW, tagH) => {
@@ -100,8 +101,9 @@ describe.each(["starter-kitchen", "night-market", "floating-restaurant"])("label
             tagOptions(1),
           );
         }
-        const promptW = 170;
-        const prompt = label(promptW, 28);
+        const promptW = Math.round(170 * Math.max(layout.scale, 0.8));
+        const promptH = Math.round(30 * layout.scale);
+        const prompt = label(promptW, promptH);
         if (target !== undefined) {
           reg.register("prompt", prompt, (out) => lookup.ringAnchor(target, out), {
             place: {
@@ -123,7 +125,7 @@ describe.each(["starter-kitchen", "night-market", "floating-restaurant"])("label
         reg.project(camera, size);
         const where = `chef ${cx},${cy} facing ${dir.join()} mate ${mate?.join() ?? "none"}`;
         const ringBox = boxOf(ring, 32, 32, true);
-        const promptBox = boxOf(prompt, promptW, 28);
+        const promptBox = boxOf(prompt, promptW, promptH);
         checked += 1;
         for (const tag of tags) {
           const tagBox = boxOf(tag, tagW, tagH);

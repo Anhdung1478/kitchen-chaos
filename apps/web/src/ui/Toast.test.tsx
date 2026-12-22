@@ -81,7 +81,7 @@ describe("ToastHost", () => {
       const dock = toastDock({ width: 640, height: 360 });
       expect(host.style.top).toBe("auto");
       expect(host.style.bottom).toBe(`${dock.offset}px`);
-      expect(360 - dock.offset - TOAST_COMPACT_HEIGHT).toBe(316);
+      expect(360 - dock.offset - TOAST_COMPACT_HEIGHT).toBeCloseTo(314.8);
     });
 
     it("moves into the HUD band beside the order cards while the controls hint is on screen, and back when it is gone", () => {
@@ -98,9 +98,9 @@ describe("ToastHost", () => {
       act(() => void useToasts.getState().push("info", "Hello"));
       const host = screen.getByTestId("toast-host").firstElementChild as HTMLElement;
       act(() => void vi.advanceTimersByTime(250));
-      expect(host.style.top).toBe("6px");
+      expect(host.style.top).toBe(`${hudLayoutFor({ width: 640, height: 360 }).top}px`);
       expect(host.style.left).toBe("112px");
-      expect(host.style.right).toBe("188px");
+      expect(host.style.right).toBe("118px");
       hint.remove();
       act(() => void vi.advanceTimersByTime(250));
       expect(host.style.top).toBe("auto");

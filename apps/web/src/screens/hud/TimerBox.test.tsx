@@ -39,6 +39,22 @@ describe("TimerBox", () => {
     expect(useToasts.getState().items).toHaveLength(1);
   });
 
+  it("beats once for each of the last seconds, and not before", () => {
+    useMatchHud.getState().set({ timerSeconds: 32, phase: "playing" });
+    render(<TimerBox />);
+    const digits = () => screen.getByTestId("hud-timer").firstElementChild as HTMLElement;
+    const calm = digits();
+    setHud({ timerSeconds: 31 });
+    expect(digits()).toBe(calm);
+    expect(calm.className).toBe("");
+    setHud({ timerSeconds: 30 });
+    const first = digits();
+    expect(first.className).toMatch(/tick/);
+    setHud({ timerSeconds: 29 });
+    // A CSS animation starts again only on a new element.
+    expect(digits()).not.toBe(first);
+  });
+
   it("does not shout before play starts", () => {
     useMatchHud.getState().set({ timerSeconds: 0, phase: "countdown" });
     render(<TimerBox />);

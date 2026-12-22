@@ -68,7 +68,19 @@
   --kc-mine-face: linear-gradient(90deg, rgba(216, 165, 69, 0.16), rgba(216, 165, 69, 0.03));
   --kc-mine-line: rgba(216, 165, 69, 0.45);
   --kc-selected-face: linear-gradient(180deg, #1c5b53, var(--kc-jade-800));
-  /* Over the scene: a toast. */
+  /* A cell of the order card: the well under the picture, its frame, the line over the steps. */
+  --kc-cell-face: radial-gradient(120% 120% at 50% 15%, #175049, var(--kc-jade-950));
+  --kc-cell-line: rgba(127, 220, 196, 0.34);
+  --kc-cell-rule: rgba(127, 220, 196, 0.2);
+  /* The time left on an order. */
+  --kc-bar-track: #0a0706;
+  --kc-bar-ok: linear-gradient(180deg, #8fe6b0, #4fbf7f);
+  --kc-bar-warn: linear-gradient(180deg, #ffe08a, #f0b53a);
+  --kc-bar-danger: linear-gradient(180deg, #ff8f73, #e2452c);
+  /* Over the scene: a name tag or a count, the prompt, the strip of keys, a toast. */
+  --kc-label-face: rgba(18, 12, 10, 0.92);
+  --kc-prompt-face: rgba(18, 12, 10, 0.94);
+  --kc-strip-face: rgba(18, 12, 10, 0.88);
   --kc-tag-face: rgba(18, 12, 10, 0.95);
   --kc-scrim: rgba(18, 12, 10, 0.72);
   --kc-scrim-hud: rgba(18, 12, 10, 0.55);
@@ -128,6 +140,14 @@
     inset 0 1px 0 rgba(200, 255, 240, 0.35), 0 0.125rem 0.375rem rgba(0, 0, 0, 0.45);
   --kc-shadow-well: inset 0 0.125rem 0.375rem rgba(0, 0, 0, 0.45);
   --kc-shadow-ring: rgba(0, 0, 0, 0.6);
+  /* The colour of the shadow under a small thing over the scene, whose size its own sheet gives. */
+  --kc-shade: rgba(0, 0, 0, 0.5);
+  --kc-shade-line: rgba(0, 0, 0, 0.55);
+  /* The light round a lantern, a number in gold leaf or an order that is running out. */
+  --kc-lantern: rgba(248, 150, 74, 0.26);
+  --kc-glow-son: rgba(248, 103, 74, 0.5);
+  --kc-glow-new: rgba(255, 233, 176, 0.5);
+  --kc-gold-edge: #3a2508;
   --kc-shadow-primary-text: 0 1px 0 rgba(111, 29, 18, 0.7);
   --kc-glow-selected: 0 0 0 1px var(--kc-gold-400), 0 0 1.125rem rgba(246, 200, 92, 0.35);
 
@@ -178,7 +198,7 @@
   --kc-w-wide: 1180px;
 
   /* HUD safe area */
-  --kc-hud-top: 152px;
+  --kc-hud-top: 140px;
   --kc-hud-bottom: 24px;
   --kc-hud-side: 24px;
 

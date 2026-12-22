@@ -1,8 +1,30 @@
 .root {
+  /* Nothing in the HUD is under 11 px of the screen, however small the window. */
+  --hud-floor: calc(11px / var(--hud-scale));
   position: fixed;
   inset: 0;
   z-index: var(--kc-z-hud);
   overflow: hidden;
+}
+
+/* A shade behind the rail, so that it has a ground to hang on over a bright kitchen. */
+.root::before {
+  position: absolute;
+  inset: 0 0 auto;
+  height: calc(152px * var(--hud-scale));
+  background: linear-gradient(180deg, var(--kc-scrim-hud), transparent);
+  content: "";
+}
+
+/* The rail the orders hang from: a line across the whole window, 5 px above the cards. Each card
+   brings its own nail (OrderCard.module.css). */
+.root::after {
+  position: absolute;
+  top: calc(var(--hud-top) - 5px * var(--hud-scale));
+  inset-inline: 0;
+  height: 1px;
+  background: linear-gradient(90deg, var(--kc-lights), var(--kc-hair));
+  content: "";
 }
 
 /*
@@ -13,35 +35,35 @@
   position: absolute;
   top: var(--hud-top);
   inset-inline: var(--hud-side);
+  z-index: 1;
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: var(--kc-space-3);
 }
 
-/* Hard right boundary: the queue never runs under the cluster; the Hud also cuts the cards it cannot fit. */
+/* Never as far as the cluster: the Hud cuts the cards it has no room for. Not clipped, or the glow of
+   a card at the end would be. */
 .orders {
   display: flex;
   flex: 1;
+  gap: 6px;
   min-width: 0;
-  gap: var(--kc-space-2);
-  overflow-x: clip;
   zoom: var(--hud-scale);
 }
 
 .more {
-  display: inline-flex;
+  display: grid;
   flex: none;
-  align-items: center;
-  align-self: flex-start;
-  height: 28px;
-  padding: 0 var(--kc-space-3);
-  background: var(--kc-cream-50);
-  color: var(--kc-ink-800);
-  border: var(--kc-outline);
-  border-radius: var(--kc-radius-pill);
-  box-shadow: var(--kc-shadow-float);
-  font-weight: 700;
+  place-items: center;
+  width: 46px;
+  height: 124px;
+  background: var(--kc-plate-hud-face);
+  color: var(--kc-gold-200);
+  border: 1px solid var(--kc-trim-dim);
+  border-radius: 6px;
+  font-family: var(--kc-font-display);
+  font-size: 20px;
+  font-weight: 800;
 }
 
 .orderSlot {
@@ -49,70 +71,122 @@
 }
 
 .noOrders {
-  margin: 0;
-  padding: var(--kc-space-1) var(--kc-space-3);
-  background: color-mix(in srgb, var(--kc-cream-100) 85%, transparent);
-  color: var(--kc-ink-800);
-  border-radius: var(--kc-radius-pill);
-  font-size: var(--kc-text-small-size);
+  padding: 6px 12px;
+  background: var(--kc-plate-hud-face);
+  color: var(--kc-egg-200);
+  border: 1px solid var(--kc-trim-dim);
+  border-radius: 5px;
+  font-size: max(14px, var(--hud-floor));
+  line-height: 1.4;
+  font-weight: 700;
 }
 
-.cluster {
-  display: flex;
+.top .cluster {
+  position: relative;
   flex: none;
-  flex-direction: column;
-  justify-content: space-between;
-  box-sizing: border-box;
   width: var(--hud-cluster-w);
   height: var(--hud-cluster-h);
+  padding: 8px 12px;
+  /* The plate's shadow in the HUD's own pixels: its token follows the window, as the zoom does. */
+  box-shadow:
+    0 6px 16px var(--kc-shade),
+    inset 0 0 0 1px var(--kc-shade-line);
   zoom: var(--hud-scale);
 }
 
-.rowTop {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--kc-space-2);
-}
-
 .timer {
-  flex: none;
-  color: var(--kc-ink-800);
+  color: var(--kc-gold-200);
   font-family: var(--kc-font-display);
-  font-size: var(--kc-text-h1-size);
-  line-height: var(--kc-text-h1-line);
-  font-weight: var(--kc-text-h1-weight);
-  font-variant-numeric: tabular-nums;
+  font-size: 46px;
+  line-height: 0.95;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums lining-nums;
+  letter-spacing: 0.01em;
+  text-shadow: 0 0 16px var(--kc-trim-dim);
 }
 
 .timer.danger {
-  color: var(--kc-chili-700);
-  animation: kc-pulse 1s ease-in-out infinite;
+  color: var(--kc-son-300);
+  text-shadow: 0 0 16px var(--kc-glow-son);
+}
+
+.tick {
+  display: inline-block;
+  transform-origin: 0 60%;
+  animation: tick var(--kc-dur-base) var(--kc-ease-out);
+}
+
+.settings {
+  position: absolute;
+  top: 8px;
+  right: 12px;
+}
+
+.settings button {
+  width: 30px;
+  height: 30px;
+  border-radius: 6px;
+}
+
+/* Under the gear and clear of the clock, which a word would run into. */
+.connection {
+  position: absolute;
+  top: 47px;
+  right: 12px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--kc-good);
+  font-size: max(12px, var(--hud-floor));
+  line-height: 18px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.connection[data-status="lagging"] {
+  color: var(--kc-warn);
+}
+
+.connection[data-status="lost"] {
+  color: var(--kc-bad);
 }
 
 .scoreBox {
+  position: absolute;
+  inset: auto 12px 7px;
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  width: 100%;
-  gap: var(--kc-space-2);
+  gap: 6px;
+  padding-top: 5px;
+  border-top: 1px solid var(--kc-hair);
 }
 
 .score {
-  font-size: var(--kc-text-h2-size);
-  line-height: var(--kc-text-h2-line);
-  font-weight: var(--kc-text-h2-weight);
-  font-variant-numeric: tabular-nums;
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  color: var(--kc-egg-50);
+  font-size: 26px;
+  line-height: 1.1;
 }
 
 .scoreLabel {
-  font-size: var(--kc-text-small-size);
-  font-weight: 600;
+  font-size: max(11px, var(--hud-floor));
+}
+
+.combo {
+  display: inline-block;
+  color: var(--kc-son-300);
+  font-family: var(--kc-font-display);
+  font-size: 22px;
+  line-height: 1;
+  font-weight: 800;
+  text-shadow: 0 0 12px var(--kc-glow-son);
 }
 
 .pop {
-  display: inline-block;
-  animation: kc-pop 480ms ease-out both;
+  animation: combo var(--kc-dur-base) var(--kc-ease-out) both;
 }
 
 .flash {
@@ -126,27 +200,34 @@
 @media (prefers-reduced-motion: reduce) {
   .flash {
     background: transparent;
-    box-shadow: inset 0 0 0 8px var(--kc-chili-700);
+    box-shadow: inset 0 0 0 8px var(--kc-bad);
     opacity: 1;
   }
 }
 
+/* It shrinks less than the rest: at 0.85 its words are 11 px. */
 .controls {
+  --strip: max(var(--hud-scale), 0.85);
   position: absolute;
-  bottom: var(--hud-bottom);
-  left: var(--hud-side);
+  bottom: calc(var(--hud-bottom) / var(--strip));
+  left: calc(var(--hud-side) / var(--strip));
   display: flex;
   flex-wrap: wrap;
-  gap: var(--kc-space-2) var(--kc-space-4);
+  align-items: center;
+  gap: 4px 16px;
+  min-height: 36px;
   margin: 0;
-  padding: var(--kc-space-2) var(--kc-space-3);
-  background: color-mix(in srgb, var(--kc-cream-100) 88%, transparent);
-  border-radius: var(--kc-radius-md);
-  color: var(--kc-ink-800);
-  font-size: var(--kc-text-small-size);
+  padding: 4px 14px;
+  background: var(--kc-strip-face);
+  color: var(--kc-egg-200);
+  border: 1px solid var(--kc-hair);
+  border-radius: 6px;
+  font-size: 13px;
+  line-height: 1.3;
+  font-weight: 700;
   list-style: none;
   transition: opacity 600ms ease-out;
-  zoom: calc(0.4 + 0.6 * var(--hud-scale));
+  zoom: var(--strip);
 }
 
 .controls[data-fading="true"] {
@@ -156,10 +237,28 @@
 .control {
   display: flex;
   align-items: center;
-  gap: var(--kc-space-2);
+  gap: 6px;
 }
 
 .keys {
   display: inline-flex;
-  gap: 2px;
+  gap: 4px;
+}
+
+.control .keys > * {
+  min-width: 22px;
+  height: 22px;
+  font-size: 12px;
+}
+
+@keyframes tick {
+  50% {
+    transform: scale(1.06);
+  }
+}
+
+@keyframes combo {
+  from {
+    transform: scale(1.25);
+  }
 }

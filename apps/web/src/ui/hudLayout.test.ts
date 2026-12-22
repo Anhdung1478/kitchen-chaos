@@ -2,9 +2,8 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { listRecipes } from "@kc/game-content";
 import {
-  BADGE_GAP,
-  BADGE_SIZE,
   CARD_BORDER,
+  CARD_GAP,
   CARD_PADDING,
   componentRow,
   HUD_CARD,
@@ -12,6 +11,8 @@ import {
   hudLayoutFor,
   COMPACT_MAX_HEIGHT,
   isSmallViewport,
+  MORE_CHIP,
+  QUEUE_GAP,
   toastCapFor,
   toastInBand,
   TOAST_BAND_MIN_WIDTH,
@@ -35,6 +36,18 @@ describe("hudLayoutFor", () => {
     expect(hudLayoutFor({ width: 1280, height: 720 }).size).toBe("normal");
   });
 
+  it("follows the window without steps, from 0.55 to 1.5 times the size at 1280x720", () => {
+    const scale = (width: number, height: number) => hudLayoutFor({ width, height }).scale;
+    expect(scale(1280, 720)).toBe(1);
+    expect(scale(1024, 576)).toBeCloseTo(0.8, 6);
+    expect(scale(1366, 768)).toBeCloseTo(1.067, 3);
+    expect(scale(1920, 1080)).toBe(1.5);
+    expect(scale(2560, 1080)).toBe(1.5);
+    expect(scale(3840, 2160)).toBe(1.5);
+    expect(scale(1600, 720)).toBe(1); // the tighter side decides
+    expect(scale(640, 360)).toBe(0.55);
+  });
+
   it("makes the band the top margin plus the tallest piece, scaled, plus a gap", () => {
     for (const vp of [
       { width: 640, height: 360 },
@@ -44,7 +57,7 @@ describe("hudLayoutFor", () => {
       const l = hudLayoutFor(vp);
       const tallest = Math.max(HUD_CARD.height, HUD_CLUSTER.height) * l.scale;
       expect(l.band).toBeGreaterThanOrEqual(l.top + tallest);
-      expect(l.band).toBeLessThan(l.top + tallest + 6);
+      expect(l.band).toBeLessThan(l.top + tallest + 6 * Math.max(1, l.scale));
     }
   });
 
@@ -52,15 +65,16 @@ describe("hudLayoutFor", () => {
     expect(HUD_CLUSTER.height).toBeLessThanOrEqual(HUD_CARD.height);
   });
 
-  it("the normal band is the theme's safe area", () => {
+  it("the band at 1280x720 is the theme's safe area", () => {
     const l = hudLayoutFor({ width: 1280, height: 720 });
     expect({ top: l.band, bottom: l.bottom, side: l.side }).toEqual(HUD_SAFE_AREA);
   });
 
   it.each([
-    [640, 360, 0.62],
-    [1280, 720, 0.75],
-    [1920, 1080, 0.82],
+    [640, 360, 0.74],
+    [1024, 576, 0.77],
+    [1280, 720, 0.77],
+    [1920, 1080, 0.77],
   ])("leaves %i×%i at least %d of the height for the kitchen", (width, height, min) => {
     expect(usableShare({ width, height })).toBeGreaterThanOrEqual(min);
   });
@@ -75,21 +89,20 @@ describe("the compact layout (windows up to 400 px tall)", () => {
     expect(hudLayoutFor({ width: 900, height: 401 }).compact).toBe(false);
   });
 
-  it("takes the HUD band at 640×360 from 94 px (26.1 %) to 85 px (23.6 %), and leaves 1280×720 as it was", () => {
+  it("keeps the HUD band under a quarter of the height in every window from 640×360", () => {
     const small = hudLayoutFor({ width: 640, height: 360 });
-    expect({ scale: small.scale, top: small.top, band: small.band }).toEqual({
-      scale: 0.55,
-      top: 6,
-      band: 85,
-    });
+    expect(small.top).toBe(6.6);
+    expect(small.band).toBe(77);
     expect(small.size).toBe("small");
     expect(small.band / 360).toBeLessThan(0.24);
-    expect(hudLayoutFor({ width: 800, height: 450 }).band).toBe(94); // the 0.6 small layout, as before
+    expect(hudLayoutFor({ width: 800, height: 450 }).band).toBe(88);
+    expect(hudLayoutFor({ width: 1024, height: 576 }).band).toBe(112);
+    expect(hudLayoutFor({ width: 1920, height: 1080 }).band).toBe(210);
     const normal = hudLayoutFor({ width: 1280, height: 720 });
     expect({ scale: normal.scale, top: normal.top, band: normal.band }).toEqual({
       scale: 1,
       top: 12,
-      band: 152,
+      band: 140,
     });
   });
 });
@@ -111,7 +124,7 @@ describe("toastCapFor and toastDock", () => {
     }
   });
 
-  it("docks on the bottom edge, in the controls hint strip, in every compact window (640×360: y 316–348)", () => {
+  it("docks on the bottom edge, in the controls hint strip, in every compact window (640×360: y 315–347)", () => {
     for (const vp of [
       { width: 640, height: 360 },
       { width: 640, height: 300 },
@@ -122,24 +135,25 @@ describe("toastCapFor and toastDock", () => {
     const vp = { width: 640, height: 360 };
     const top = vp.height - toastDock(vp).offset - TOAST_COMPACT_HEIGHT;
     // below the cards and the timer (the band) and below the kitchen's back and middle rows
-    expect(top).toBe(316);
+    expect(top).toBeCloseTo(314.8);
     expect(top).toBeGreaterThan(hudLayoutFor(vp).band + 200);
     expect(top + TOAST_COMPACT_HEIGHT + toastDock(vp).offset).toBe(vp.height);
   });
 
   it("goes into the HUD band beside the cards while the controls hint shows (640×360)", () => {
     const vp = { width: 640, height: 360 };
-    // no card: from the side margin up to 8 px short of the cluster (x 461 at this size)
-    expect(toastInBand(vp, 0)).toEqual({ top: 6, left: 12, right: 188 });
-    // one card (ends at 104): left of it is the card, right of it the toast
-    expect(toastInBand(vp, 104)).toEqual({ top: 6, left: 112, right: 188 });
-    // the toast ends at x 452 (cluster at 461 less 8): 452 - 112 >= 200
-    // three cards end near 298: not enough room, the toast keeps the bottom strip
-    expect(toastInBand(vp, 298)).toBeNull();
+    const { top, side } = hudLayoutFor(vp);
+    // no card: from the side margin up to 8 px short of the cluster (x 530 at this size)
+    expect(toastInBand(vp, 0)).toEqual({ top, left: side, right: 118 });
+    // one card (ends at 126): left of it is the card, right of it the toast
+    expect(toastInBand(vp, 126)).toEqual({ top, left: 134, right: 118 });
+    // the toast ends at x 522 (cluster at 530 less 8): 522 - 134 >= 200
+    // three cards end near 357: not enough room, the toast keeps the bottom strip
+    expect(toastInBand(vp, 357)).toBeNull();
     expect(TOAST_BAND_MIN_WIDTH).toBe(200);
     // the stretch is always clear of the cluster
-    const band = toastInBand(vp, 104)!;
-    expect(vp.width - band.right).toBeLessThan(vp.width - 12 - 0.55 * 304);
+    const band = toastInBand(vp, 126)!;
+    expect(vp.width - band.right).toBeLessThan(vp.width - side - 0.55 * HUD_CLUSTER.width);
   });
 
   it("the compact toast height is what the stylesheet adds up to (padding, border, close button)", () => {
@@ -176,24 +190,21 @@ describe("the CSS and the layout agree", () => {
   });
 
   it("an ingredient tooltip spans the card inside its border, from its own cell's place in the row", () => {
-    const css = read("./OrderCard.module.css");
+    const css = read("./ComponentCells.module.css");
     const tooltip = /\.tooltip\s*\{[^}]*\}/.exec(css)?.[0] ?? "";
     expect(tooltip).toContain(`width: ${HUD_CARD.width - 2 * CARD_BORDER}px;`);
     expect(tooltip.replace(/\s+/g, " ")).toContain(
-      "left: calc( var(--cell-index, 0) * -1 * (var(--cell, 32px) + var(--cell-gap, var(--kc-space-2))) - var(--kc-space-1) );",
+      `left: calc(var(--cell-index, 0) * -1 * (var(--cell) + var(--cell-gap)) - ${CARD_PADDING}px - 1px);`,
     );
     expect(tooltip).not.toMatch(/nowrap|max-content/);
   });
 
-  it("badges are stacked above the next cell and under the tooltip", () => {
-    const css = read("./OrderCard.module.css");
-    const layer = (rule: RegExp) => Number(/z-index:\s*(\d+)/.exec(rule.exec(css)?.[0] ?? "")?.[1]);
-    expect(layer(/\.state,\s*\.method\s*\{[^}]*\}/)).toBeGreaterThan(0);
-    expect(layer(/\.tooltip\s*\{[^}]*\}/)).toBeGreaterThan(
-      layer(/\.state,\s*\.method\s*\{[^}]*\}/),
-    );
-    // A stacking context on the cell would trap its badges and tooltip under the next cell.
-    expect(/\.component(:hover)?\s*\{[^}]*z-index/.test(css)).toBe(false);
+  it("the tooltip lies over the next cells: no cell is a stacking context", () => {
+    const css = read("./ComponentCells.module.css");
+    const tooltip = /\.tooltip\s*\{[^}]*\}/.exec(css)?.[0] ?? "";
+    expect(Number(/z-index:\s*(\d+)/.exec(tooltip)?.[1])).toBeGreaterThan(0);
+    expect(css).toMatch(/\.cell\s*\{/);
+    expect(/\.cell(:hover)?\s*\{[^}]*z-index/.test(css)).toBe(false);
   });
 
   it("the HUD takes its sizes from the layout variables, not from a media query", () => {
@@ -206,18 +217,29 @@ describe("the CSS and the layout agree", () => {
 });
 
 describe("visibleOrderCount", () => {
-  it("shows five cards at 1280; a sixth and seventh cut to five with room for +N", () => {
-    const vp = { width: 1280, height: 720 };
-    expect(visibleOrderCount(5, vp)).toBe(5);
-    expect(visibleOrderCount(6, vp)).toBe(5);
-    expect(visibleOrderCount(8, vp)).toBe(5);
+  it.each([
+    [1024, 576],
+    [1093, 614],
+    [1280, 720],
+    [1366, 768],
+    [1536, 864],
+    [1920, 1080],
+    [2560, 1080],
+  ])("shows five cards, the most a stage has at once, at %ix%i", (width, height) => {
+    expect(visibleOrderCount(5, { width, height })).toBe(5);
   });
 
-  it("shows five cards at 640x360 and clips the newest of more", () => {
+  it("fills 1280 px to the pixel with five cards and the cluster", () => {
+    const { side } = hudLayoutFor({ width: 1280, height: 720 });
+    const cards = 5 * HUD_CARD.width + 4 * CARD_GAP;
+    expect(2 * side + cards + QUEUE_GAP + HUD_CLUSTER.width).toBe(1280);
+  });
+
+  it("cuts the newest where they do not fit, with room for +N", () => {
+    expect(visibleOrderCount(6, { width: 1280, height: 720 })).toBe(4);
     const vp = { width: 640, height: 360 };
     expect(visibleOrderCount(3, vp)).toBe(3);
-    expect(visibleOrderCount(5, vp)).toBe(5);
-    expect(visibleOrderCount(6, vp)).toBe(4);
+    expect(visibleOrderCount(5, vp)).toBe(4);
     expect(visibleOrderCount(0, vp)).toBe(0);
   });
 
@@ -231,14 +253,18 @@ describe("visibleOrderCount", () => {
       const l = hudLayoutFor(vp);
       for (const total of [1, 3, 5, 8]) {
         const n = visibleOrderCount(total, vp);
-        const chip = n < total ? 52 : 0;
-        const used = l.scale * (n * HUD_CARD.width + (n - 1) * 8 + chip);
-        const free = width - 2 * l.side - l.scale * HUD_CLUSTER.width - 12;
-        if (n > 1) expect(used).toBeLessThanOrEqual(free);
+        const chip = n < total ? MORE_CHIP : 0;
+        const used = l.scale * (n * HUD_CARD.width + (n - 1) * CARD_GAP + chip);
+        const free = width - 2 * l.side - l.scale * (HUD_CLUSTER.width + QUEUE_GAP);
+        if (n > 1) expect(used).toBeLessThanOrEqual(free + 0.01);
       }
     }
   });
 });
+
+/** The arrow between two step glyphs and the space on each side of it (OrderCard.module.css). */
+const STEP_ARROW = 5;
+const STEP_GAP = 2;
 
 describe("componentRow", () => {
   const MOST = Math.max(...listRecipes().map((r) => r.components.length));
@@ -247,42 +273,31 @@ describe("componentRow", () => {
     expect(MOST).toBe(4);
   });
 
-  it("keeps the row, with the badge row under each cell, inside the card for 1 to the most components", () => {
+  it("keeps the row inside the card, and two step glyphs inside a cell", () => {
     const inner = HUD_CARD.width - 2 * (CARD_PADDING + CARD_BORDER);
     for (let n = 1; n <= MOST; n++) {
-      const { cell, gap } = componentRow(n);
-      expect(cell).toBeGreaterThanOrEqual(20);
+      const { cell, gap, glyph } = componentRow(n);
       expect(n * cell + (n - 1) * gap).toBeLessThanOrEqual(inner);
-      // Two badges and the space between them are no wider than the cell they sit under.
-      expect(2 * BADGE_SIZE + BADGE_GAP).toBeLessThanOrEqual(cell);
+      // chop, arrow, cook, inside the cell's 1 px border: the longest way to prepare anything
+      expect(2 * glyph + STEP_ARROW + 2 * STEP_GAP).toBeLessThanOrEqual(cell - 2);
     }
   });
 
-  it("uses the same numbers as the stylesheet and the tokens, so drift fails here", () => {
-    const tokens = read("./tokens.css");
-    // A spacing token counts in --kc-unit, which is 16 px inside the HUD (`.kc-px`).
-    const px = (name: string) =>
-      16 * Number(new RegExp(`${name}:\\s*calc\\(([\\d.]+) \\* var`).exec(tokens)?.[1]);
-    const outline = Number(/--kc-outline:\s*(\d+)px/.exec(tokens)?.[1]);
-    const css = read("./OrderCard.module.css");
-    expect(CARD_PADDING).toBe(px("--kc-space-1"));
-    expect(css).toMatch(/\.card\s*\{[^}]*padding:\s*var\(--kc-space-2\) var\(--kc-space-1\)/);
-    // The row is computed for a border at least as wide as the one drawn.
-    expect(outline).toBeGreaterThan(0);
-    expect(CARD_BORDER).toBeGreaterThanOrEqual(outline);
-    expect(css).toMatch(/\.card\s*\{[^}]*border:\s*var\(--kc-outline\)/);
-    expect(css).toMatch(new RegExp(`\\.card\\s*\\{[^}]*width:\\s*${HUD_CARD.width}px`));
-    const badge = /\.state,\s*\.method\s*\{[^}]*width:\s*(\d+)px/.exec(css);
-    expect(BADGE_SIZE).toBe(Number(badge?.[1]));
-    const row = /\.badges\s*\{[^}]*gap:\s*(\d+)px/.exec(css);
-    expect(BADGE_GAP).toBe(Number(row?.[1]));
+  it("uses the same numbers as the stylesheet, so drift fails here", () => {
+    const card = /\.card\s*\{[^}]*\}/.exec(read("./OrderCard.module.css"))?.[0] ?? "";
+    const css = read("./ComponentCells.module.css");
+    expect(card).toContain(`padding: ${CARD_PADDING}px ${CARD_PADDING}px 0;`);
+    expect(card).toContain(`border: ${CARD_BORDER}px solid`);
+    expect(css).toMatch(new RegExp(`\\.steps\\s*\\{[^}]*gap: calc\\(${STEP_GAP} / 16`));
+    expect(css).toMatch(new RegExp(`\\.arrow\\s*\\{[^}]*width: calc\\(${STEP_ARROW} / 16`));
   });
 
-  it("uses the roomy size while it fits and the card's CSS takes the sizes from the row", () => {
-    expect(componentRow(4)).toEqual({ cell: 32, gap: 3 });
-    expect(componentRow(5)).toEqual({ cell: 26, gap: 2 });
-    const css = read("./OrderCard.module.css");
-    expect(css).toContain("var(--cell");
-    expect(css).toContain("var(--cell-gap");
+  it("draws the raw thing at 54 px for two or three components and at 42 px for four", () => {
+    expect(componentRow(2)).toEqual({ cell: 56, gap: 8, glyph: 18 });
+    expect(componentRow(3)).toEqual({ cell: 56, gap: 8, glyph: 18 });
+    expect(componentRow(4)).toEqual({ cell: 44, gap: 3, glyph: 16 });
+    expect(componentRow(5)).toEqual({ cell: 35, gap: 3, glyph: 16 });
+    const css = read("./ComponentCells.module.css");
+    for (const v of ["--cell", "--cell-gap", "--glyph"]) expect(css).toContain(`var(${v})`);
   });
 });

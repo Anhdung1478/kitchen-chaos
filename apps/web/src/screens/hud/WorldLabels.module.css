@@ -27,74 +27,123 @@
 }
 
 .prompt {
+  position: relative;
   display: inline-flex;
   align-items: center;
-  gap: var(--kc-space-2);
-  padding: 2px var(--kc-space-2);
-  /* The text on this face is 10.7:1 even over a white plate: the scenery barely shows through. */
-  background: color-mix(in srgb, var(--kc-cream-50) 85%, transparent);
-  color: var(--kc-ink-800);
-  border-radius: var(--kc-radius-pill);
-  box-shadow: var(--kc-shadow-prompt);
-  font-size: var(--kc-text-micro-size);
-  line-height: var(--kc-text-micro-line);
+  gap: calc(0.625 * var(--kc-unit));
+  min-height: calc(1.875 * var(--kc-unit));
+  padding: 0 calc(0.625 * var(--kc-unit)) 0 calc(0.3125 * var(--kc-unit));
+  /* The text on this face is 15.4:1 even over a white plate. */
+  background: var(--kc-prompt-face);
+  color: var(--kc-egg-50);
+  border: 1px solid var(--kc-trim);
+  border-radius: calc(0.3125 * var(--kc-unit));
+  box-shadow: 0 calc(0.25 * var(--kc-unit)) calc(0.75 * var(--kc-unit)) var(--kc-shade-line);
+  font-size: max(12px, calc(0.875 * var(--kc-unit)));
+  line-height: 1.3;
   font-weight: 700;
+}
+
+/* The pointer towards the target; the scene says where that is (scene/anchors.ts). */
+.prompt::after {
+  position: absolute;
+  bottom: calc(-0.25 * var(--kc-unit) - 1px);
+  left: clamp(0.75 * var(--kc-unit), 50% + var(--point, 0px), 100% - 0.75 * var(--kc-unit));
+  width: calc(0.5 * var(--kc-unit));
+  height: calc(0.5 * var(--kc-unit));
+  margin-left: calc(-0.25 * var(--kc-unit));
+  background: var(--kc-then-950);
+  border: solid var(--kc-trim);
+  border-width: 0 1px 1px 0;
+  transform: rotate(45deg);
+  content: "";
+}
+
+.prompt[data-point="above"]::after {
+  top: calc(-0.25 * var(--kc-unit) - 1px);
+  bottom: auto;
+  border-width: 1px 0 0 1px;
+}
+
+.prompt[data-point="none"]::after {
+  display: none;
 }
 
 .action {
   display: inline-flex;
   align-items: center;
-  gap: var(--kc-space-1);
+  gap: calc(0.4375 * var(--kc-unit));
 }
 
 .bubble {
-  padding: var(--kc-space-1) var(--kc-space-3);
-  background: var(--kc-white);
-  color: var(--kc-chili-700);
-  border-radius: var(--kc-radius-md);
-  box-shadow: var(--kc-shadow-float);
-  font-size: var(--kc-text-small-size);
-  line-height: var(--kc-text-small-line);
-  font-weight: 700;
+  padding: calc(0.25 * var(--kc-unit)) calc(0.625 * var(--kc-unit));
+  background: var(--kc-tag-face);
+  color: var(--kc-egg-50);
+  border: 1px solid var(--kc-trim-dim);
+  border-left: calc(0.25 * var(--kc-unit)) solid var(--kc-bad);
+  border-radius: calc(0.3125 * var(--kc-unit));
+  box-shadow: 0 calc(0.25 * var(--kc-unit)) calc(0.75 * var(--kc-unit)) var(--kc-shade-line);
+  font-size: max(12px, calc(0.875 * var(--kc-unit)));
+  line-height: 1.4;
+  font-weight: 800;
 }
 
 .stack {
-  padding: 0 var(--kc-space-2);
-  background: var(--kc-cream-50);
-  color: var(--kc-ink-800);
-  border-radius: var(--kc-radius-pill);
-  font-size: var(--kc-text-micro-size);
-  line-height: var(--kc-text-micro-line);
-  font-weight: 700;
+  display: grid;
+  place-items: center;
+  min-width: calc(1.75 * var(--kc-unit));
+  height: max(16px, calc(1.125 * var(--kc-unit)));
+  padding: 0 calc(0.3125 * var(--kc-unit));
+  background: var(--kc-label-face);
+  color: var(--kc-egg-50);
+  border: 1px solid var(--kc-trim-dim);
+  border-radius: calc(0.1875 * var(--kc-unit));
+  font-size: var(--kc-fs-tiny);
+  line-height: 1;
+  font-weight: 800;
 }
 
 .pop {
   color: var(--kc-gold-200);
   font-family: var(--kc-font-display);
-  font-size: var(--kc-text-h2-size);
-  line-height: var(--kc-text-h2-line);
+  font-size: calc(1.5 * var(--kc-unit));
+  line-height: 1.2;
   font-weight: 800;
+  font-variant-numeric: tabular-nums lining-nums;
   text-shadow:
-    0 0 12px var(--kc-star-glow),
-    0 1px 3px var(--kc-then-950);
+    0 0 calc(0.1875 * var(--kc-unit)) var(--kc-then-950),
+    0 calc(0.125 * var(--kc-unit)) 0 var(--kc-gold-edge),
+    0 0 calc(0.75 * var(--kc-unit)) var(--kc-star-glow);
   animation: kc-rise-fade 1s var(--kc-ease-out) forwards;
 }
 
 /* A name tag sits in a zero-width flex anchor. The badge clips its own overflow, so without
    flex-shrink: 0 it would shrink to its padding and show half a letter. Short names and slot labels
-   keep their whole width; only a long name is cut, with an ellipsis, at a fixed maximum. */
+   keep their whole width; only a long name is cut, with an ellipsis, at a fixed maximum. The bar in
+   the chef's colour says whose it is; the rest of the tag is quiet. */
 .nametag {
   flex-shrink: 0;
-  padding: 2px var(--kc-space-2);
-  background: var(--kc-tag-face);
+  height: max(17px, calc(1.375 * var(--kc-unit)));
+  padding: 0 calc(0.5 * var(--kc-unit)) 0 calc(0.4375 * var(--kc-unit));
+  background: var(--kc-label-face);
   color: var(--kc-egg-50);
-  border-left: 4px solid var(--kc-badge-mark);
-  border-radius: var(--kc-radius-tag);
+  border: 1px solid var(--kc-shade-line);
+  border-left: calc(0.25 * var(--kc-unit)) solid var(--kc-badge-mark);
+  border-radius: calc(0.25 * var(--kc-unit));
+  box-shadow: 0 calc(0.125 * var(--kc-unit)) calc(0.375 * var(--kc-unit)) var(--kc-shade);
+  font-size: var(--kc-fs-tiny);
+  line-height: 1.3;
 }
 
-/* The bar says whose it is; no dot beside it. */
+/* No dot beside the bar. */
 .nametag::before {
   display: none;
+}
+
+.nametagOwn {
+  color: var(--kc-gold-200);
+  border-color: var(--kc-gold-500);
+  border-left-color: var(--kc-badge-mark);
 }
 
 /* What is on top where labels meet; the rest are painted in document order underneath. The prompt
@@ -121,14 +170,14 @@
 .nametagText {
   display: block;
   min-width: 0;
-  max-width: 140px;
+  max-width: calc(8.75 * var(--kc-unit));
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 /* A short window (640x360): the type is already the smallest token (micro), so the tag shrinks by
-   dropping its vertical padding and letter-spacing and cutting a long name sooner. */
+   cutting a long name sooner. */
 .nametagCompact {
   padding: 0 var(--kc-space-2);
   letter-spacing: 0;

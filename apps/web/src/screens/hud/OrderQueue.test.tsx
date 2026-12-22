@@ -144,6 +144,21 @@ describe("OrderQueue", () => {
     expect(screen.getByLabelText("2 more orders")).toBeInTheDocument();
   });
 
+  it("lets a card on its way out go at once rather than cut a live one", () => {
+    vi.useFakeTimers();
+    const vp = { width: 1280, height: 720 };
+    const ids = () => screen.getAllByTestId(/^hud-order-/).map((c) => c.dataset.orderId);
+    useMatchHud.getState().set({ orders: [1, 2, 3, 4, 5].map((id) => order(id)) });
+    const { rerender } = render(<OrderQueue marks={NONE} viewport={vp} />);
+    rerender(<OrderQueue marks={new Map([[2, "served"]])} viewport={vp} />);
+    act(() => useMatchHud.getState().set({ orders: [1, 3, 4, 5].map((id) => order(id)) }));
+    expect(ids()).toEqual(["1", "2", "3", "4", "5"]);
+    // The next order comes before the served card has gone: six cards do not fit, five orders do.
+    act(() => useMatchHud.getState().set({ orders: [1, 3, 4, 5, 6].map((id) => order(id)) }));
+    expect(ids()).toEqual(["1", "3", "4", "5", "6"]);
+    expect(screen.queryByTestId("hud-orders-more")).toBeNull();
+  });
+
   it("shows no chip when every card fits", () => {
     useMatchHud.getState().set({ orders: [1, 2, 3].map((id) => order(id)) });
     render(<OrderQueue marks={NONE} viewport={{ width: 1280, height: 720 }} />);

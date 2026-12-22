@@ -74,10 +74,10 @@ export const LEVEL_MAP_THEMES: Readonly<Record<string, Readonly<Record<string, s
 export const MOTION_MS = { fast: 120, base: 180, story: 450 } as const;
 
 /**
- * The normal-size HUD's margins (the band at the top is the order cards' bottom edge; see
- * hudLayout.ts, which also has the small-window values). tokens.css mirrors these.
+ * The HUD's margins at 1280x720 (the band at the top is the order cards' bottom edge; hudLayout.ts
+ * scales them with the window). tokens.css mirrors these.
  */
-export const HUD_SAFE_AREA = { top: 152, bottom: 24, side: 24 } as const;
+export const HUD_SAFE_AREA = { top: 140, bottom: 24, side: 24 } as const;
 
 /** The colour of a player slot (0..3). */
 export function slotColor(slot: number): string {

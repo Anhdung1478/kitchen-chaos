@@ -32,19 +32,21 @@ describe("levelBox", () => {
 describe("hudFitOptions", () => {
   it("turns the HUD layout for the window size into viewport fractions", () => {
     expect(hudFitOptions({ width: 1280, height: 720 })).toEqual({
-      hudTop: 152 / 720,
+      hudTop: 140 / 720,
       hudBottom: 24 / 720,
     });
     expect(hudFitOptions({ width: 640, height: 360 })).toEqual({
-      hudTop: 85 / 360,
-      hudBottom: 12 / 360,
+      hudTop: 77 / 360,
+      hudBottom: (24 * 0.55) / 360,
     });
   });
 
   it.each([
     [640, 360],
+    [1024, 576],
     [1280, 720],
     [1920, 1080],
+    [2560, 1080],
   ])("frames the whole kitchen inside the HUD bands at %i×%i", (width, height) => {
     const viewport = { width, height };
     const layout = hudLayoutFor(viewport);

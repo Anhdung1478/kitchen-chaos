@@ -34,6 +34,13 @@ describe("ConnectionBadge", () => {
     expect(badge).toHaveTextContent("Mất kết nối");
   });
 
+  it("shows the word only while the link is not stable, and always says it", () => {
+    render(<ConnectionBadge />);
+    expect(screen.getByText("Online")).toHaveClass("kc-visually-hidden");
+    act(() => useMatchHud.getState().set({ connection: "lagging" }));
+    expect(screen.getByText("Laggy")).not.toHaveClass("kc-visually-hidden");
+  });
+
   it("announces a change politely", () => {
     render(<ConnectionBadge />);
     expect(screen.getByTestId("hud-connection")).toHaveAttribute("aria-live", "polite");

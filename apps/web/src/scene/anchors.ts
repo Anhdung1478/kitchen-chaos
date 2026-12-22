@@ -74,6 +74,12 @@ export interface Placement {
   avoidGroups?: readonly string[];
   /** The label's size where it is fixed (an SVG ring has no layout size to read); measured if not. */
   size?: { w: number; h: number };
+  /**
+   * Called when the label is placed, every frame, with where its point is from the label's middle:
+   * `dx` pixels to the right, and on which side, or null when the point is beside the label. For a
+   * pointer; it must not read the layout.
+   */
+  onPlaced?: (dx: number, side: "below" | "above" | null) => void;
 }
 
 export interface AnchorOptions {
@@ -316,6 +322,10 @@ export class AnchorRegistry {
     placeInput.clearance = place.clearance ?? 0;
     if (place.at === "centred") placeCentred(placeInput, spot);
     else placePrompt(placeInput, spot);
+    if (place.onPlaced !== undefined) {
+      const dx = e.x - spot.x;
+      place.onPlaced(dx, Math.abs(dx) > e.w / 2 ? null : spot.y <= e.y ? "below" : "above");
+    }
     e.x = spot.x;
     e.y = spot.y;
   }

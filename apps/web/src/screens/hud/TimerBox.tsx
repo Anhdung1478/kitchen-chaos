@@ -43,7 +43,10 @@ export function TimerBox() {
       data-testid="hud-timer"
       data-seconds={seconds}
     >
-      {text}
+      {/* In the last seconds each one is a new element, so that the beat plays again. */}
+      <span key={danger ? seconds : undefined} className={cx(danger && styles.tick)}>
+        {text}
+      </span>
     </div>
   );
 }

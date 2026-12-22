@@ -1,26 +1,40 @@
 .root {
   position: fixed;
   inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  display: grid;
+  place-items: center;
   pointer-events: none;
 }
 
+/* A lantern behind the number, in a pool of shade: the kitchens go from night blue to pale sand. */
+.root::before {
+  grid-area: 1 / 1;
+  width: 40rem;
+  height: 40rem;
+  background:
+    radial-gradient(closest-side, var(--kc-lantern), transparent),
+    radial-gradient(closest-side, var(--kc-scrim), var(--kc-scrim-hud) 35%, transparent);
+  content: "";
+}
+
+/* The dark edge is a stroke under the fill, so that it does not eat into the letters. */
 .word {
   display: inline-block;
+  grid-area: 1 / 1;
   color: var(--kc-gold-200);
   font-family: var(--kc-font-display);
   font-size: var(--kc-text-countdown-size);
   line-height: var(--kc-text-countdown-line);
   font-weight: var(--kc-text-countdown-weight);
   font-variant-numeric: tabular-nums;
+  -webkit-text-stroke: 0.075em var(--kc-then-950);
+  paint-order: stroke fill;
   text-shadow:
-    0 0.125rem 0.5rem var(--kc-then-950),
+    0 0.04em 0.08em var(--kc-then-950),
     0 0 1.75rem var(--kc-star-glow);
-  animation: kc-pop 480ms ease-out both;
+  animation: kc-pop var(--kc-dur-story) ease-out both;
 }
 
 .go {
-  color: var(--kc-yolk-400);
+  color: var(--kc-gold-400);
 }

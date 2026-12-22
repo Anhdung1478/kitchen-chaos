@@ -1,7 +1,7 @@
 .dot {
   display: inline-block;
-  width: 24px;
-  height: 24px;
+  width: 60%;
+  aspect-ratio: 1;
   border: var(--kc-outline);
   border-radius: 50%;
 }

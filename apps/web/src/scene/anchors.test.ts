@@ -81,7 +81,7 @@ describe("AnchorRegistry", () => {
     expect(off.style.visibility).toBe("hidden");
   });
 
-  it("hides anchors behind the HUD bands of the normal layout (1280 × 720: top 152, bottom 24)", () => {
+  it("hides anchors behind the HUD bands of the normal layout (1280 × 720: top 140, bottom 24)", () => {
     const reg = new AnchorRegistry();
     const cases = [
       ["top", -5, "hidden"], // y = 120 px
@@ -98,13 +98,13 @@ describe("AnchorRegistry", () => {
     cases.forEach(([id, , want], i) => expect(made[i]?.style.visibility, id).toBe(want));
   });
 
-  it("uses the small layout's bands in a small window (640 × 360: top 85, bottom 12)", () => {
+  it("uses the small layout's bands in a small window (640 × 360: top 77, bottom 13)", () => {
     const reg = new AnchorRegistry();
     const cases = [
-      ["top", -4, "hidden"], // y = 84 px
-      ["inSmallBand", -3.5, "visible"], // y = 96 px: hidden under the normal 152 px band
-      ["bottom", 7.4, "hidden"], // y = 358 px > 348
-      ["aboveBottom", 7, "visible"], // y = 348 px
+      ["top", -4.5, "hidden"], // y = 72 px
+      ["inSmallBand", -4, "visible"], // y = 84 px: hidden under the 140 px band of 1280 × 720
+      ["bottom", 7.4, "hidden"], // y = 358 px > 346.8
+      ["aboveBottom", 6.9, "visible"], // y = 346 px
     ] as const;
     const made = cases.map(([id, z]) => {
       const label = el();
@@ -224,6 +224,24 @@ describe("AnchorRegistry placement", () => {
     });
     reg.project(topDown(), SIZE);
     expect(label.style.transform).toBe("translate3d(400px, 352px, 0px)");
+  });
+
+  it("says on which side of a placed label its point is, for the label's pointer", () => {
+    const placed = (x: number, chefZ: number) => {
+      const reg = new AnchorRegistry();
+      const onPlaced = vi.fn();
+      const avoidSize = { w: 40, h: 80 };
+      reg.register("prompt", sized(), at(x, 0, 0), {
+        place: { at: "around", clearance: 28, avoid: at(x, 0, chefZ), avoidSize, onPlaced },
+      });
+      reg.project(topDown(), SIZE);
+      return onPlaced.mock.calls;
+    };
+    expect(placed(0, 5)).toEqual([[0, "below"]]); // the prompt hangs over its target
+    expect(placed(0, -0.5)).toEqual([[0, "above"]]); // the chef is there: the prompt goes under it
+    // At the window's edge the label is pushed in and its point is left of its middle.
+    const [dx] = placed(-9.9, 5)[0] as [number];
+    expect(dx).toBeLessThan(0);
   });
 });
 

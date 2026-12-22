@@ -94,10 +94,12 @@ describe("the action prompt", () => {
     const rule =
       /\.prompt\s*\{([^}]*)\}/.exec(read("../screens/hud/WorldLabels.module.css"))?.[1] ?? "";
     expect(rule).not.toMatch(/opacity|backdrop-filter/);
+    expect(rule).toMatch(/background: var\(--kc-prompt-face\)/);
+    // rgba(18, 12, 10, …) is then-950
     const share = Number(
-      /background: color-mix\(in srgb, var\(--kc-cream-50\) (\d+)%, transparent\)/.exec(rule)?.[1],
+      /--kc-prompt-face: rgba\(18, 12, 10, ([\d.]+)\)/.exec(read("./tokens.css"))?.[1],
     );
-    const face = over(token("then-900"), share / 100, "#ffffff");
-    expect(contrastRatio(token("egg-50"), face)).toBeCloseTo(10.7, 1); // the figure in the stylesheet's comment
+    const face = over(token("then-950"), share, "#ffffff");
+    expect(contrastRatio(token("egg-50"), face)).toBeCloseTo(15.4, 1); // the figure in the stylesheet's comment
   });
 });

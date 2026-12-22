@@ -1,334 +1,206 @@
-/* Isolated: the badges and the tooltip are stacked inside the card, never against the rest of the HUD. */
+/* A ticket on its rail. Isolated: the glow, the nail and the tooltip are stacked inside the card,
+   never against the rest of the HUD. */
 .card {
   position: relative;
   isolation: isolate;
   display: flex;
   flex-direction: column;
-  gap: var(--kc-space-1);
-  width: 152px;
-  height: 136px;
-  padding: var(--kc-space-2) var(--kc-space-1);
-  background: var(--kc-cream-50);
-  color: var(--kc-ink-800);
-  border: var(--kc-outline);
-  border-radius: var(--kc-radius-md);
-  box-shadow: var(--kc-shadow-float);
-  animation: pop var(--kc-dur-pop) var(--kc-ease-out) both;
+  width: 204px;
+  height: 124px;
+  padding: 7px 7px 0;
+  background: var(--kc-plate-hud-face);
+  color: var(--kc-egg-50);
+  border: 1.5px solid var(--card-line);
+  border-radius: 6px;
+  box-shadow:
+    0 6px 16px var(--kc-shade),
+    inset 0 0 0 1px var(--kc-shade-line);
+  animation:
+    arrive var(--kc-dur-base) var(--kc-ease-out) both,
+    fresh 600ms linear;
+  --card-line: var(--kc-trim);
+  --nail: var(--kc-gold-500);
 }
 
 .card:hover {
   z-index: 2;
 }
 
-.head {
-  display: flex;
-  align-items: center;
-  gap: var(--kc-space-1);
-  min-width: 0;
-}
-
-.icon {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 34px;
-  height: 34px;
-  background: color-mix(in srgb, var(--kc-ink-800) 9%, var(--kc-cream-200));
-  border-radius: 50%;
-}
-
-.icon > * {
-  max-width: 100%;
-  max-height: 100%;
-}
-
-/* Two balanced lines before any ellipsis: "Fresh spring rolls" must stay readable. */
-.title {
-  display: -webkit-box;
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  font-size: var(--kc-text-micro-size);
-  line-height: var(--kc-text-micro-line);
-  font-weight: var(--kc-text-small-weight);
-  text-wrap: balance;
-  overflow-wrap: anywhere;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-}
-
-.components {
-  display: flex;
-  flex: 1;
-  align-items: center;
-  gap: var(--cell-gap, var(--kc-space-2));
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-/* A column: the ingredient's picture on its own tile, the badges under it, never over it. */
-.component {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 2px;
-  width: var(--cell, 32px);
-  pointer-events: auto;
-  cursor: help;
-}
-
-.component::before {
+/* The nail: it covers the rail's line, 5 px up, and touches the card. */
+.card::after {
   position: absolute;
-  inset: 0 0 auto;
-  z-index: -1;
-  height: var(--cell, 32px);
-  background: color-mix(in srgb, var(--kc-ink-800) 15%, var(--kc-cream-200));
-  border-radius: 8px;
+  top: -8.5px;
+  left: calc(50% - 3.5px);
+  width: 7px;
+  height: 7px;
+  background: var(--nail);
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px var(--kc-shadow-ring);
   content: "";
 }
 
-.component:hover::before {
-  outline: 2px solid var(--kc-ink-800);
-}
-
-.picture {
-  display: flex;
-  justify-content: center;
-  width: var(--cell, 32px);
-  height: var(--cell, 32px);
-  max-width: 100%;
-  object-fit: contain;
-  transform: scale(1.12);
-}
-
-.picture > * {
-  max-width: 100%;
-  max-height: 100%;
-}
-
-/* A dark edge round the picture: rice, rice paper and noodles are as pale as their tile. */
-.picture [data-model] {
-  filter: drop-shadow(0 0 1px var(--kc-ink-800)) drop-shadow(0 0 0.5px var(--kc-ink-800));
-}
-
-/* As wide as the card inside its border, and level with it whichever cell it belongs to, so the edge
-   where the queue is clipped never cuts it. A cell starts `--cell-index` cells and gaps in from the
-   card's padding; ui/hudLayout.test.ts holds the width to the card's. */
-.tooltip {
+/* The glow of a card that is running out of time: an element of its own, so that its pulse is
+   opacity alone and the words and pictures on the card stay still. */
+.card::before {
   position: absolute;
-  top: calc(100% + 8px);
-  left: calc(
-    var(--cell-index, 0) * -1 * (var(--cell, 32px) + var(--cell-gap, var(--kc-space-2))) -
-      var(--kc-space-1)
-  );
-  z-index: 2;
-  width: 146px;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: var(--kc-space-1) var(--kc-space-2);
-  background: var(--kc-ink-800);
-  color: var(--kc-cream-50);
-  border: 2px solid var(--kc-cream-300);
-  border-radius: var(--kc-radius-sm);
-  box-shadow: var(--kc-shadow-float);
-  font-size: var(--kc-text-micro-size);
-  line-height: 1.25;
-  pointer-events: none;
+  inset: -1.5px;
+  z-index: -1;
+  border-radius: inherit;
+  box-shadow:
+    0 0 0 1px var(--kc-glow-son),
+    0 0 18px var(--kc-glow-son);
   opacity: 0;
-  visibility: hidden;
-  transition: opacity 100ms ease-out;
+  content: "";
 }
 
-.component:hover .tooltip {
+.card:has(.fill[data-tier="danger"]) {
+  --card-line: var(--kc-son-400);
+  --nail: var(--kc-son-400);
+}
+
+.card:has(.fill[data-tier="danger"])::before {
   opacity: 1;
-  visibility: visible;
 }
 
-.tooltipName {
-  font-weight: 700;
-  color: var(--kc-cream-50);
+.card:has(.fill[data-urgent])::before {
+  animation: glow 800ms ease-in-out infinite;
 }
 
-.tooltipStep {
-  font-weight: 500;
-  color: var(--kc-cream-200);
-}
-
-.badges {
+.head {
   display: flex;
-  justify-content: center;
-  gap: 1px;
-  height: 15px;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  min-height: 18px;
 }
 
-.state,
-.method {
-  position: relative;
-  z-index: 1;
-  display: grid;
+.container {
+  display: flex;
   flex: none;
-  place-items: center;
-  width: 15px;
-  height: 15px;
-  box-sizing: border-box;
-  border-radius: 50%;
-  background: var(--kc-cream-100);
-  border: 1px solid var(--kc-ink-800);
+  color: var(--kc-gold-500);
+  font-size: 15px;
 }
 
-/* The small HUD is zoomed down to about half: one badge per ingredient, much bigger. Where there is
-   a method it says "cooked" by itself, so the flame beside it goes. */
-:global([data-size="small"]) .badges {
-  height: 24px;
-}
-
-:global([data-size="small"]) .state:has(+ .method) {
-  display: none;
-}
-
-:global([data-size="small"]) .state,
-:global([data-size="small"]) .method {
-  width: 24px;
-  height: 24px;
-}
-
-:global([data-size="small"]) .state svg,
-:global([data-size="small"]) .method svg {
-  width: 18px;
-  height: 18px;
-}
-
-.track {
-  height: 10px;
+/* One line. In a small window the card shrinks but its name stays at 11 px of the screen. */
+.title {
+  flex: 1;
+  min-width: 0;
   overflow: hidden;
-  background: var(--kc-cream-200);
-  border-radius: var(--kc-radius-pill);
-  box-shadow: var(--kc-shadow-inset);
+  font-size: max(13px, calc(11px / var(--hud-scale, 1)));
+  line-height: 1.385;
+  font-weight: 800;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.components {
+  margin-top: auto;
+}
+
+/* Flush with the card's bottom edge, over its whole width. */
+.track {
+  flex: none;
+  height: 5px;
+  margin: 5px -7px 0;
+  overflow: hidden;
+  background: var(--kc-bar-track);
+  border-radius: 0 0 4.5px 4.5px;
 }
 
 .fill {
   width: 100%;
   height: 100%;
-  background: var(--kc-timer-ok);
-  border-radius: var(--kc-radius-pill);
-}
-
-.fill[data-tier="ok"] {
-  background: var(--kc-timer-ok);
+  background: var(--kc-bar-ok);
 }
 
 .fill[data-tier="warn"] {
-  background: var(--kc-timer-warn);
+  background: var(--kc-bar-warn);
 }
 
 .fill[data-tier="danger"] {
-  background: var(--kc-timer-danger);
+  background: var(--kc-bar-danger);
 }
 
-/* Urgent without motion: an outline round the track. The pulse is an opacity animation for users who allow motion. */
-.track:has(.fill[data-urgent]) {
-  outline: 2px solid var(--kc-chili-700);
-  animation: pulse 900ms ease-in-out infinite;
-}
-
-.card:not(.served):not(.expired):has(.fill[data-urgent]) {
-  border-color: var(--kc-chili-700);
-  animation: vibrate 320ms linear infinite;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .card:not(.served):not(.expired):has(.fill[data-urgent]) {
-    animation: none;
-  }
-}
-
+/* Leaving: what is left without animation is the colour, for the time the HUD keeps the card. */
 .served {
-  animation: served 800ms var(--kc-ease-out) both;
+  --card-line: var(--kc-jade-300);
+  --nail: var(--kc-jade-300);
+  animation: served 300ms var(--kc-ease-in) both;
+}
+
+.served .fill {
+  background: var(--kc-jade-300);
 }
 
 .expired {
-  animation: expired 900ms var(--kc-ease-in) both;
+  --card-line: var(--kc-son-400);
+  --nail: var(--kc-son-400);
+  transform-origin: 50% -5px;
+  animation: expired 300ms var(--kc-ease-in) both;
 }
 
-@keyframes pop {
-  0% {
-    transform: scale(0.6);
+.served::before,
+.expired::before {
+  display: none;
+}
+
+/* It comes along the rail from the right. */
+@keyframes arrive {
+  from {
+    transform: translateX(24px);
     opacity: 0;
   }
-  60% {
-    transform: scale(1.08);
-    opacity: 1;
-  }
-  80% {
-    transform: scale(0.97);
-  }
-  100% {
-    transform: scale(1);
+  to {
+    transform: translateX(0);
     opacity: 1;
   }
 }
 
-@keyframes pulse {
+@keyframes fresh {
+  0%,
+  70% {
+    border-color: var(--kc-gold-200);
+    box-shadow:
+      0 0 0 1px var(--kc-glow-new),
+      0 6px 16px var(--kc-shade);
+  }
+}
+
+@keyframes glow {
   0%,
   100% {
     opacity: 1;
   }
   50% {
-    opacity: 0.6;
+    opacity: 0.5;
   }
 }
 
-@keyframes vibrate {
-  0%,
-  100% {
-    transform: translate(0, 0) rotate(0deg);
-  }
-  20% {
-    transform: translate(-2px, 1px) rotate(-0.8deg);
-  }
-  40% {
-    transform: translate(2px, -1px) rotate(0.8deg);
-  }
-  60% {
-    transform: translate(-2px, -1px) rotate(-0.6deg);
-  }
-  80% {
-    transform: translate(2px, 1px) rotate(0.6deg);
-  }
-}
-
+/* The flash is the jade line; then the ticket drops off the rail. */
 @keyframes served {
   0%,
-  35% {
-    background-color: var(--kc-basil-200);
+  60% {
     transform: translateY(0);
     opacity: 1;
   }
   100% {
-    background-color: var(--kc-basil-200);
-    transform: translateY(-40px);
+    transform: translateY(7px);
     opacity: 0;
   }
 }
 
+/* It tilts on its nail and falls. */
 @keyframes expired {
   0% {
-    background-color: var(--kc-chili-200);
-    transform: rotate(-3deg);
-  }
-  20% {
-    transform: rotate(3deg);
+    transform: rotate(0);
+    opacity: 1;
   }
   40% {
-    background-color: var(--kc-cream-50);
-    transform: rotate(0) scale(1);
+    transform: rotate(3deg);
     opacity: 1;
   }
   100% {
-    transform: scale(0);
+    transform: translateY(12px) rotate(3deg);
     opacity: 0;
   }
 }

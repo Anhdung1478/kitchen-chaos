@@ -2,7 +2,7 @@
   position: fixed;
   inset: 0;
   overflow: hidden;
-  background: var(--kc-cream-100);
+  background: var(--kc-then-950);
 }
 
 .canvas {
@@ -23,7 +23,7 @@
   flex-direction: column;
   align-items: center;
   gap: var(--kc-space-4);
-  max-width: var(--kc-w-narrow);
+  max-width: 27.5rem;
   text-align: center;
 }
 
@@ -36,5 +36,5 @@
 
 .error {
   margin: 0;
-  color: var(--kc-chili-700);
+  color: var(--kc-bad);
 }

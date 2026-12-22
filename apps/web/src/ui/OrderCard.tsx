@@ -1,9 +1,8 @@
-import type { CSSProperties, ReactNode, Ref } from "react";
-import { useT } from "../i18n/useT";
+import type { Ref } from "react";
+import { ComponentCells, type ComponentCell } from "./ComponentCells";
 import { cx } from "./cx";
-import { componentRow } from "./hudLayout";
-import { Icon, type IconName } from "./icons";
 import styles from "./OrderCard.module.css";
+import { ContainerIcon } from "./stepIcons";
 
 export interface OrderCardData {
   id: number;
@@ -11,25 +10,9 @@ export interface OrderCardData {
   title: string;
   /** The card's accessible name: the dish and its ingredients. The title alone without it. */
   label?: string;
-  icon: ReactNode;
-  components: readonly {
-    key: string;
-    /** Carries the accessible name, which must include what `name` and `steps` say. */
-    icon: ReactNode;
-    state: "raw" | "chopped" | "cooked";
-    method: "boil" | "fry" | "grill" | "steam" | null;
-    /** The hover tooltip: the ingredient (and what it becomes) and how to prepare it. */
-    name?: string;
-    steps?: string;
-  }[];
+  container: "bowl" | "plate";
+  components: readonly ComponentCell[];
 }
-
-export const METHOD_ICON: Record<"boil" | "fry" | "grill" | "steam", IconName> = {
-  boil: "pot",
-  fry: "pan",
-  grill: "grill",
-  steam: "steamer",
-};
 
 const BAR_CLASSES = ["ok", "warn", "danger", "urgent"] as const;
 
@@ -57,7 +40,8 @@ export function setOrderBar(el: HTMLDivElement, fractionLeft: number): void {
 }
 
 /**
- * A HUD order card. The `served` and `expired` states animate out by CSS, but the HUD must remove
+ * A HUD order card: a ticket on the rail. It says what the dish is served in and is called, what to
+ * fetch for it and what to do with that, and how much time is left. The `served` and `expired` states animate out by CSS, but the HUD must remove
  * the card with its own timer: do not rely on `animationend` (it never fires under reduced motion).
  */
 export function OrderCard({
@@ -71,8 +55,6 @@ export function OrderCard({
   barRef?: Ref<HTMLDivElement>;
   testId?: string;
 }) {
-  const t = useT();
-  const row = componentRow(order.components.length);
   return (
     <div
       className={cx(
@@ -88,59 +70,20 @@ export function OrderCard({
       data-testid={testId}
     >
       <div className={styles.head}>
-        <span className={styles.icon} aria-hidden="true">
-          {order.icon}
+        <span className={styles.container}>
+          <ContainerIcon kind={order.container} />
         </span>
         {/* The card's label already says the dish and the ingredients: hidden here, read once. */}
         <span className={styles.title} aria-hidden={order.label ? true : undefined}>
           {order.title}
         </span>
       </div>
-      <ul
+      <ComponentCells
         className={styles.components}
-        style={
-          {
-            "--cell": `${row.cell}px`,
-            "--cell-gap": `${row.gap}px`,
-          } as CSSProperties
-        }
-      >
-        {order.components.map((c, i) => (
-          <li
-            key={c.key}
-            className={styles.component}
-            style={{ "--cell-index": i } as CSSProperties}
-            data-state={c.state}
-          >
-            <span className={styles.picture} aria-hidden={order.label ? true : undefined}>
-              {c.icon}
-            </span>
-            <span className={styles.badges}>
-              {c.state !== "raw" ? (
-                <span className={styles.state}>
-                  <Icon
-                    name={c.state === "chopped" ? "knife" : "flame"}
-                    size={11}
-                    title={t(`stateAdj.${c.state}`)}
-                  />
-                </span>
-              ) : null}
-              {c.method ? (
-                <span className={styles.method}>
-                  <Icon name={METHOD_ICON[c.method]} size={11} title={t(`method.${c.method}`)} />
-                </span>
-              ) : null}
-            </span>
-            {c.name || c.steps ? (
-              // For the pointer only: the icon's own name already says all of this.
-              <span className={styles.tooltip} aria-hidden="true">
-                {c.name ? <span className={styles.tooltipName}>{c.name}</span> : null}
-                {c.steps ? <span className={styles.tooltipStep}>{c.steps}</span> : null}
-              </span>
-            ) : null}
-          </li>
-        ))}
-      </ul>
+        components={order.components}
+        picturesHidden={order.label !== undefined}
+        tooltip
+      />
       <div className={styles.track}>
         <div
           ref={barRef}

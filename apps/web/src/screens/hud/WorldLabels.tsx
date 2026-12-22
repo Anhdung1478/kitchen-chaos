@@ -6,6 +6,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type CSSProperties,
   type JSX,
   type ReactNode,
 } from "react";
@@ -201,6 +202,7 @@ function PromptTag({ runtime, t }: { runtime: MatchRuntime; t: T }) {
   const stored = useSettings((s) => s.value.keyBindings);
   const [text, setText] = useState(() => promptTextOf(t, runtime));
   const shown = useRef(false);
+  const tag = useRef<HTMLSpanElement>(null);
   useEffect(() => {
     const update = () => {
       const next = promptTextOf(t, runtime);
@@ -246,6 +248,15 @@ function PromptTag({ runtime, t }: { runtime: MatchRuntime; t: T }) {
       avoid: (out) => useTargetStore.getState().prompt?.target != null && chef(out),
       avoidSize: CHEF_SIZE,
       avoidGroups: [NAME_TAG_GROUP, HELD_RING_GROUP],
+      // The pointer on the prompt's edge: towards the target, wherever the prompt had to go.
+      onPlaced: (dx, side) => {
+        const el = tag.current;
+        if (el === null) return;
+        const at = `${Math.round(dx)}px`;
+        if (el.style.getPropertyValue("--point") !== at) el.style.setProperty("--point", at);
+        const to = side ?? "none";
+        if (el.dataset.point !== to) el.dataset.point = to;
+      },
     };
   }, [runtime]);
   const bindings = resolveBindings(stored);
@@ -260,7 +271,7 @@ function PromptTag({ runtime, t }: { runtime: MatchRuntime; t: T }) {
       data-space={text.space}
     >
       {visible ? (
-        <span className={styles.prompt}>
+        <span ref={tag} className={styles.prompt}>
           {text.eText !== "" ? (
             <span className={styles.action}>
               <KeyCap size="small" label={keyLabel(bindings.interact[0], spaceWord)} />
@@ -394,7 +405,7 @@ function holdsDishWithoutPlate(
 
 function Labels({ runtime }: { runtime: MatchRuntime }) {
   const t = useT();
-  const compact = hudLayoutFor(useViewport()).compact;
+  const { compact } = hudLayoutFor(useViewport());
   const view = runtime.view;
   const [slots, setSlots] = useState(() => presentSlots(view));
   const [rings, setRings] = useState<RingMark[]>(() => ringsOf(view));
@@ -495,7 +506,11 @@ function Labels({ runtime }: { runtime: MatchRuntime }) {
             <Badge
               variant="slot"
               slot={slot}
-              className={cx(styles.nametag, compact && styles.nametagCompact)}
+              className={cx(
+                styles.nametag,
+                compact && styles.nametagCompact,
+                slot === runtime.mySlot && styles.nametagOwn,
+              )}
               upper={false}
               data-testid={`nametag-${slot}`}
             >
@@ -591,12 +606,14 @@ export function WorldLabels(): JSX.Element {
   const generation = useRuntimeHolder((s) => s.generation);
   const playing = useMatchHud((s) => s.phase === "playing");
   const show = runtime !== null && playing && runtime.mySlot >= 0;
+  // The labels grow with the HUD. They are sized, not zoomed: the scene measures them.
+  const { scale } = hudLayoutFor(useViewport());
   return (
     <div
       className={cx("kc-px", styles.root)}
       data-testid="world-labels"
       aria-hidden="true"
-      style={{ pointerEvents: "none" }}
+      style={{ pointerEvents: "none", "--kc-unit": `${16 * scale}px` } as CSSProperties}
     >
       {show ? <Labels key={generation} runtime={runtime} /> : null}
     </div>

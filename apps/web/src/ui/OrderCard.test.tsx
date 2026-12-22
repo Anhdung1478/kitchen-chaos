@@ -5,18 +5,38 @@ import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import type { MessageKey } from "../i18n/types";
 import { createT } from "../i18n/translate";
-import { componentRow } from "./hudLayout";
 import { OrderCard, setOrderBar, type OrderCardData } from "./OrderCard";
 
 const ORDER: OrderCardData = {
   id: 7,
   recipeId: "fried-rice",
   title: "Fried rice",
-  icon: <span>R</span>,
+  container: "plate",
   components: [
-    { key: "a", icon: <span>egg</span>, state: "cooked", method: "fry" },
-    { key: "b", icon: <span>onion</span>, state: "chopped", method: null },
-    { key: "c", icon: <span>rice</span>, state: "raw", method: null },
+    {
+      key: "a",
+      ingredientId: "egg",
+      icon: <span>egg</span>,
+      state: "cooked",
+      method: "fry",
+      todo: ["fry"],
+    },
+    {
+      key: "b",
+      ingredientId: "onion",
+      icon: <span>onion</span>,
+      state: "chopped",
+      method: null,
+      todo: ["chop"],
+    },
+    {
+      key: "c",
+      ingredientId: "rice",
+      icon: <span>rice</span>,
+      state: "raw",
+      method: null,
+      todo: [],
+    },
   ],
 };
 
@@ -78,7 +98,7 @@ describe("setOrderBar", () => {
 });
 
 describe("OrderCard", () => {
-  it("shows the dish, state badges and method icons", () => {
+  it("shows the dish, its container and the steps of each ingredient", () => {
     render(<OrderCard order={ORDER} testId="o" />);
     expect(screen.getByRole("group", { name: "Fried rice" })).toHaveAttribute(
       "data-status",
@@ -88,6 +108,7 @@ describe("OrderCard", () => {
     expect(screen.getByRole("img", { name: "Chopped" })).toBeInTheDocument();
     expect(screen.getByRole("img", { name: "Fry" })).toBeInTheDocument();
     expect(screen.queryByRole("img", { name: "Raw" })).not.toBeInTheDocument();
+    expect(screen.getByTestId("o").querySelector('[data-container="plate"]')).not.toBeNull();
   });
 
   it("is named by its label (dish and ingredients) when it has one", () => {
@@ -100,33 +121,30 @@ describe("OrderCard", () => {
     for (const name of ["Fried rice", "egg", "onion", "rice"]) {
       expect(screen.getByText(name).closest("[aria-hidden='true']")).not.toBeNull();
     }
-    // The method badges are still read, in the order of the ingredients.
+    // The methods are still read, in the order of the ingredients.
     expect(screen.getByRole("img", { name: "Fry" })).toBeInTheDocument();
   });
 
-  it("shows one bigger badge per ingredient in the small HUD: the method stands for cooked", () => {
-    const css = readFileSync(join(import.meta.dirname, "OrderCard.module.css"), "utf8");
-    const small = ':global\\(\\[data-size="small"\\]\\)';
-    expect(css).toMatch(
-      new RegExp(`${small} \\.state:has\\(\\+ \\.method\\)\\s*\\{[^}]*display:\\s*none`),
-    );
-    const size = new RegExp(
-      `${small} \\.state,\\s*${small} \\.method\\s*\\{[^}]*height:\\s*(\\d+)px`,
-    ).exec(css);
-    expect(Number(size?.[1])).toBeGreaterThan(20);
-    // It still fits under the narrowest cell of a four-ingredient card.
-    expect(Number(size?.[1])).toBeLessThanOrEqual(componentRow(4).cell);
+  it("draws the steps in their order under each picture, and none for what is used raw", () => {
+    const pork = { ...ORDER.components[0]!, key: "d", method: "grill" as const };
+    const components = [...ORDER.components, { ...pork, todo: ["chop", "grill"] as const }];
+    const { container } = render(<OrderCard order={{ ...ORDER, components }} />);
+    const strips = [...container.querySelectorAll("li > span:nth-child(2)")];
+    expect(
+      strips.map((s) =>
+        [...s.querySelectorAll("[data-step]")].map((g) => g.getAttribute("data-step")),
+      ),
+    ).toEqual([["fry"], ["chop"], [], ["chop", "grill"]]);
+    // A strip with nothing in it shows a dash, drawn by the stylesheet.
+    expect(strips[2]?.childElementCount).toBe(0);
+    expect(strips[2]?.textContent).toBe("");
   });
 
-  it("keeps the badges in a row under each icon, never over it", () => {
-    const { container } = render(<OrderCard order={ORDER} />);
-    const badges = [...container.querySelectorAll("li > span:nth-child(2)")];
-    expect(badges).toHaveLength(3);
-    expect(badges[0]?.childElementCount).toBe(2);
-    expect(badges[1]?.childElementCount).toBe(1);
-    expect(badges[2]?.childElementCount).toBe(0);
+  it("never moves the card of an urgent order: only the glow behind it pulses", () => {
     const css = readFileSync(join(import.meta.dirname, "OrderCard.module.css"), "utf8");
-    expect(css).not.toMatch(/\.(state|method)\s*\{[^}]*position:\s*absolute/);
+    expect(css).toMatch(/\.card:has\(\.fill\[data-urgent\]\)::before\s*\{\s*animation: glow 800ms/);
+    expect(/@keyframes glow\s*\{[\s\S]*?\n\}/.exec(css)?.[0]).not.toMatch(/transform/);
+    expect(css).not.toMatch(/vibrate/);
   });
 
   it("shows the tooltip to the pointer only: not focusable, not read twice", () => {
@@ -158,16 +176,18 @@ describe("OrderCard", () => {
 });
 
 describe("OrderCard dish names", () => {
-  it("lists the longest dish names in English and Vietnamese and gives them two lines", () => {
+  it("lists the longest dish names in English and Vietnamese and keeps them to one line", () => {
     const names = (lang: "en" | "vi") => {
       const t = createT(lang);
       return listRecipes().map((r) => t(`recipe.${r.id}` as MessageKey));
     };
     const longest = (list: string[]) => list.reduce((a, b) => (b.length > a.length ? b : a));
+    // Both fit the 167 px beside the container's mark at 13 px (measured: 158 and 161 px).
     expect(longest(names("en"))).toBe("Pork & cucumber bánh mì"); // 23 characters
     expect(longest(names("vi"))).toBe("Cơm thịt nướng dưa chuột"); // 24 characters
     const css = readFileSync(join(import.meta.dirname, "OrderCard.module.css"), "utf8");
-    expect(css).toMatch(/-webkit-line-clamp:\s*2/);
-    expect(css).toMatch(/text-wrap:\s*balance/);
+    const title = /\.title\s*\{[^}]*\}/.exec(css)?.[0] ?? "";
+    expect(title).toMatch(/font-size: max\(13px, calc\(11px \/ var\(--hud-scale, 1\)\)\)/);
+    expect(title).toMatch(/text-overflow: ellipsis/);
   });
 });

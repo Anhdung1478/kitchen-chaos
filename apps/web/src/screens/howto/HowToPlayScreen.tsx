@@ -1,12 +1,11 @@
-import { useRef, type CSSProperties } from "react";
+import { useRef } from "react";
 import { useNavigate } from "react-router";
 import { PATHS } from "../../app/paths";
 import { BINDING_ACTIONS, resolveBindings } from "../../game/bindings";
 import { keyLabel } from "../../game/keyLabels";
 import { useT } from "../../i18n/useT";
 import { useSettings } from "../../state/settings";
-import { componentRow } from "../../ui/hudLayout";
-import { METHOD_ICON } from "../../ui/OrderCard";
+import { ComponentCells } from "../../ui/ComponentCells";
 import { Button, Icon, KeyCap, Panel, ScreenFrame, type IconName } from "../../ui";
 import { buildOrderCardData } from "../hud/orderCardData";
 import { recipeFamilies, type RecipeCardInfo } from "./recipeCards";
@@ -31,7 +30,6 @@ function RecipeCard({ card }: { card: RecipeCardInfo }) {
     duration: 0,
     expiresAtTick: 0,
   });
-  const row = componentRow(card.components.length);
   const levels = card.levels
     .map((id) => {
       const key = `level.${id}`;
@@ -46,33 +44,8 @@ function RecipeCard({ card }: { card: RecipeCardInfo }) {
         </span>
         <h4 className={styles.recipeName}>{data.title}</h4>
       </div>
-      <ul
-        className={styles.components}
-        style={{ "--cell": `${row.cell}px`, "--cell-gap": `${row.gap}px` } as CSSProperties}
-      >
-        {data.components.map((c) => (
-          <li key={c.key} className={styles.component} data-state={c.state}>
-            {c.icon}
-            {/* The picture's name says the method already. */}
-            <span className={styles.badges} aria-hidden="true">
-              {c.state !== "raw" ? (
-                <span className={styles.state}>
-                  <Icon
-                    name={c.state === "chopped" ? "knife" : "flame"}
-                    size={11}
-                    title={t(`stateAdj.${c.state}`)}
-                  />
-                </span>
-              ) : null}
-              {c.method ? (
-                <span className={styles.method}>
-                  <Icon name={METHOD_ICON[c.method]} size={11} title={t(`method.${c.method}`)} />
-                </span>
-              ) : null}
-            </span>
-          </li>
-        ))}
-      </ul>
+      {/* A picture's name says the steps already. */}
+      <ComponentCells components={data.components} stepsHidden />
       {levels ? <p className={styles.meta}>{t("howto.recipes.levels", { levels })}</p> : null}
     </li>
   );

@@ -17,8 +17,8 @@ import { useHudFeed } from "./useHudFeed";
 import { useViewport } from "../../ui/useViewport";
 
 /**
- * The in-match HUD, drawn as DOM over the canvas: order queue top-left, the timer / score /
- * connection / settings cluster top-right, the controls strip bottom-left. It never takes the
+ * The in-match HUD, drawn as DOM over the canvas: the orders hanging from a rail across the top, the
+ * timer / score / connection / settings cluster top-right, the controls strip bottom-left. It never takes the
  * pointer or the keyboard from the game: the layer ignores the pointer and only the gear button
  * (which gives the focus back after a click) takes it. Navigation is not its business.
  */
@@ -49,22 +49,20 @@ export function Hud() {
       <div className={styles.top}>
         <OrderQueue marks={marks} viewport={viewport} />
         <Panel variant="hud" padding="sm" className={styles.cluster}>
-          <div className={styles.rowTop}>
-            <TimerBox />
-            <ConnectionBadge />
-            <span style={{ pointerEvents: "auto" }}>
-              <IconButton
-                icon="gear"
-                label={t("hud.openSettings")}
-                data-testid="hud-settings"
-                onClick={() => {
-                  // A button that keeps the focus would turn the game's Space into a click.
-                  if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
-                  useMatchHud.getState().set({ overlayOpen: true });
-                }}
-              />
-            </span>
-          </div>
+          <TimerBox />
+          <ConnectionBadge />
+          <span className={styles.settings} style={{ pointerEvents: "auto" }}>
+            <IconButton
+              icon="gear"
+              label={t("hud.openSettings")}
+              data-testid="hud-settings"
+              onClick={() => {
+                // A button that keeps the focus would turn the game's Space into a click.
+                if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+                useMatchHud.getState().set({ overlayOpen: true });
+              }}
+            />
+          </span>
           <ScoreBox pop={pop} />
         </Panel>
       </div>

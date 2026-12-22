@@ -1,0 +1,11 @@
+.icon {
+  flex: none;
+  width: 1em;
+  height: 1em;
+}
+
+/* A line cut into a silhouette. */
+.cut {
+  stroke: var(--kc-then-950);
+  stroke-opacity: 0.5;
+}

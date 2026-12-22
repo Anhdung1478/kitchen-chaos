@@ -1,3 +1,4 @@
+import { listRecipes } from "@kc/game-content";
 import { render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { showPictures } from "../../test/pictures";
@@ -31,6 +32,33 @@ describe("buildOrderCardData", () => {
     expect(data.components.map((c) => c.state)).toEqual(["cooked", "cooked", "chopped", "chopped"]);
     expect(data.components.map((c) => c.method)).toEqual(["boil", "fry", null, null]);
     expect(new Set(data.components.map((c) => c.key)).size).toBe(4);
+  });
+
+  it("says what to fetch and what to do with it, in order, for every recipe", () => {
+    const t = createT("en");
+    const todo = (recipeId: string) =>
+      buildOrderCardData(t, { ...ORDER, recipeId }).components.map((c) => [
+        c.ingredientId,
+        ...c.todo,
+      ]);
+    expect(todo("fried-rice")).toEqual([
+      ["rice", "boil"],
+      ["egg", "fry"],
+      ["carrot", "chop"],
+      ["onion", "chop"],
+    ]);
+    expect(todo("banh-mi")[1]).toEqual(["pork", "chop", "grill"]);
+    expect(todo("spring-rolls")[0]).toEqual(["rice-paper"]);
+    for (const r of listRecipes()) {
+      const data = buildOrderCardData(t, { ...ORDER, recipeId: r.id });
+      expect(data.container).toBe(r.container);
+      // The glyphs say no more and no less than the sentence does.
+      for (const c of data.components) {
+        expect(c.todo.length === 0).toBe(c.state === "raw");
+        expect(c.todo.includes("chop")).toBe(/^Chop/.test(c.steps ?? ""));
+        if (c.method) expect(c.todo.at(-1)).toBe(c.method);
+      }
+    }
   });
 
   it("labels every icon for a screen reader", () => {
@@ -73,7 +101,7 @@ describe("buildOrderCardData", () => {
     expect(data.components).toEqual([]);
   });
 
-  it("shows the pictures of the dish and its ingredients once they have loaded", () => {
+  it("shows the dish and each ingredient raw, as it is fetched, once the pictures have loaded", () => {
     showPictures();
     const data = buildOrderCardData(createT("en"), ORDER);
     const { container } = render(
@@ -89,10 +117,10 @@ describe("buildOrderCardData", () => {
     );
     expect(shown).toEqual([
       "dish:fried-rice",
-      "ingredient:rice:cooked:boil",
-      "ingredient:egg:cooked:fry",
-      "ingredient:carrot:chopped",
-      "ingredient:onion:chopped",
+      "ingredient:rice:raw",
+      "ingredient:egg:raw",
+      "ingredient:carrot:raw",
+      "ingredient:onion:raw",
     ]);
     expect(screen.getByRole("img", { name: "Special fried rice" }).tagName).toBe("IMG");
     expect(screen.getByRole("img", { name: "Chopped Carrot: Chop (Chopping Board)" }).tagName).toBe(

@@ -2,45 +2,57 @@
 // as CSS variables on its root and the camera fit keeps the same band clear, so the two cannot
 // drift apart. The sizes of the pieces (card, cluster) are checked against the CSS by a test.
 
-/** The order card's own size (OrderCard.module.css `.card`). */
-export const HUD_CARD = { width: 152, height: 136 } as const;
+/** The order card's own size (OrderCard.module.css `.card`), like every size here at scale 1. */
+export const HUD_CARD = { width: 204, height: 124 } as const;
 /** Inside the card: its side padding and border (OrderCard.module.css), in the card's own pixels. */
-export const CARD_PADDING = 4;
-export const CARD_BORDER = 3;
-/** The badges in a row under each ingredient cell: their size and the space between them. */
-export const BADGE_SIZE = 15;
-export const BADGE_GAP = 1;
-/** Ingredient cell size and gap on the order card; five components need the tighter pair. */
-const CELL = 32;
-const CELL_GAP = 3;
-const TIGHT_GAP = 2;
+export const CARD_PADDING = 7;
+export const CARD_BORDER = 1.5;
+/** Ingredient cell and gap on the order card: large for up to three components, tighter for more. */
+const CELL = 56;
+const CELL_GAP = 8;
+const TIGHT_CELL = 44;
+const TIGHT_GAP = 3;
+/** The step glyphs under a picture: their size in a large cell and in a tight one. */
+export const STEP_GLYPH = { roomy: 18, tight: 16 } as const;
 
 /**
  * The size of the ingredient cells and the gap between them for a card with `count` components,
- * so that the whole row stays inside the card. The card is zoomed as a whole in the small layout,
- * so the numbers are the same at every HUD size.
+ * so that the whole row stays inside the card. The card is zoomed as a whole, so the numbers are
+ * the same at every HUD size.
  */
-export function componentRow(count: number): { cell: number; gap: number } {
+export function componentRow(count: number): { cell: number; gap: number; glyph: number } {
   const room = HUD_CARD.width - 2 * (CARD_PADDING + CARD_BORDER);
   const n = Math.max(1, count);
-  if (n * CELL + (n - 1) * CELL_GAP <= room) return { cell: CELL, gap: CELL_GAP };
-  return { cell: Math.min(CELL, Math.floor((room - (n - 1) * TIGHT_GAP) / n)), gap: TIGHT_GAP };
+  if (n * CELL + (n - 1) * CELL_GAP <= room)
+    return { cell: CELL, gap: CELL_GAP, glyph: STEP_GLYPH.roomy };
+  return {
+    cell: Math.min(TIGHT_CELL, Math.floor((room - (n - 1) * TIGHT_GAP) / n)),
+    gap: TIGHT_GAP,
+    glyph: STEP_GLYPH.tight,
+  };
 }
 
-/** The top-right cluster (timer, connection, gear, score, combo). */
-export const HUD_CLUSTER = { width: 304, height: 104 } as const;
-/** Space between order cards (before scaling), and the room a "+N" chip takes. */
-const CARD_GAP = 8;
-const MORE_CHIP = 52;
+/** The top-right cluster (clock, settings, connection, score, combo). */
+export const HUD_CLUSTER = { width: 176, height: 124 } as const;
+/** Space between order cards, and the room a "+N" chip takes. */
+export const CARD_GAP = 6;
+export const MORE_CHIP = 52;
 /** Space between the queue and the cluster. */
-const QUEUE_GAP = 12;
+export const QUEUE_GAP = 12;
 /** Space kept between the HUD's lowest edge and the camera's frame. */
 const BAND_GAP = 4;
+/** The HUD's distance from the window's edges. */
+const INSET = { top: 12, side: 24, bottom: 24 } as const;
 
-/** Windows this narrow or this short get the small layout (the same test for the CSS and the fit). */
+/** The window the sizes are drawn for, and how far the HUD shrinks and grows with it. */
+const REFERENCE = { width: 1280, height: 720 } as const;
+const MIN_SCALE = 0.55;
+const MAX_SCALE = 1.5;
+
+/** Windows this narrow or this short count as small (`data-size` on the HUD's root). */
 export const SMALL_MAX_WIDTH = 900;
 export const SMALL_MAX_HEIGHT = 480;
-/** Windows this short (640×360 and below) get the compact variant of the small layout. */
+/** Windows this short (640×360 and below) have tighter name tags and one toast at a time. */
 export const COMPACT_MAX_HEIGHT = 400;
 
 export interface Viewport {
@@ -50,7 +62,7 @@ export interface Viewport {
 
 export interface HudLayout {
   size: "normal" | "small";
-  /** Zoom of the cards and the cluster. */
+  /** Zoom of everything in the HUD, and of the labels in the world. */
   scale: number;
   /** Distance from the window's top edge to the cards and the cluster. */
   top: number;
@@ -58,34 +70,29 @@ export interface HudLayout {
   bottom: number;
   /** The height at the top the camera keeps clear: it reaches just below the lowest HUD piece. */
   band: number;
-  /** A short window: the HUD takes less of the height, name tags and toasts are tighter. */
+  /** A short window: name tags and toasts are tighter. */
   compact: boolean;
 }
-
-function layout(
-  size: HudLayout["size"],
-  scale: number,
-  top: number,
-  side: number,
-  bottom: number,
-  compact = false,
-): HudLayout {
-  const tallest = Math.max(HUD_CARD.height, HUD_CLUSTER.height) * scale;
-  return { size, scale, top, side, bottom, band: Math.ceil(top + tallest + BAND_GAP), compact };
-}
-
-const NORMAL: HudLayout = layout("normal", 1, 12, 24, 24);
-const SMALL: HudLayout = layout("small", 0.6, 8, 12, 12);
-// 640×360: the band is 85 px (23.6 % of the height) where SMALL's is 94 px (26.1 %).
-const COMPACT: HudLayout = layout("small", 0.55, 6, 12, 12, true);
 
 export function isSmallViewport(v: Viewport): boolean {
   return v.width <= SMALL_MAX_WIDTH || v.height <= SMALL_MAX_HEIGHT;
 }
 
+/** The HUD grows and shrinks with the window as one piece: five cards and the cluster fill 16:9. */
 export function hudLayoutFor(v: Viewport): HudLayout {
-  if (!isSmallViewport(v)) return NORMAL;
-  return v.height <= COMPACT_MAX_HEIGHT ? COMPACT : SMALL;
+  const fit = Math.min(v.width / REFERENCE.width, v.height / REFERENCE.height);
+  const scale = Math.min(MAX_SCALE, Math.max(MIN_SCALE, fit));
+  const tallest = Math.max(HUD_CARD.height, HUD_CLUSTER.height);
+  const px = (length: number) => Math.round(length * scale * 100) / 100;
+  return {
+    size: isSmallViewport(v) ? "small" : "normal",
+    scale,
+    top: px(INSET.top),
+    side: px(INSET.side),
+    bottom: px(INSET.bottom),
+    band: Math.ceil(px(INSET.top + tallest + BAND_GAP)),
+    compact: v.height <= COMPACT_MAX_HEIGHT,
+  };
 }
 
 /** Space between the HUD band and the first toast shown during a match. */
@@ -116,7 +123,7 @@ export function toastDock(v: Viewport): { edge: "top" | "bottom"; offset: number
 export const TOAST_BAND_MIN_WIDTH = 200;
 
 /**
- * While the controls hint is on screen (the first 20 s of a match, about 530 px wide at 640×360,
+ * While the controls hint is on screen (the first 20 s of a match, about 550 px wide at 640×360,
  * where the bottom strip is theirs) the compact toast must not cover it. It goes to the top, into
  * the HUD band's free stretch between the last order card (`cardsRight`, 0 with no card) and the
  * score cluster, level with the cards' top edge: clear of the cards, the timer and the kitchen.
@@ -155,7 +162,8 @@ export function usableShare(v: Viewport): number {
 export function visibleOrderCount(total: number, v: Viewport): number {
   if (total <= 0) return 0;
   const l = hudLayoutFor(v);
-  const free = (v.width - 2 * l.side - l.scale * HUD_CLUSTER.width - QUEUE_GAP) / l.scale;
+  // The hundredth is for the division: at 16:9 five cards fit to the pixel.
+  const free = v.width / l.scale - 2 * INSET.side - HUD_CLUSTER.width - QUEUE_GAP + 0.01;
   const width = (n: number, chip: number) => n * HUD_CARD.width + (n - 1) * CARD_GAP + chip;
   if (width(total, 0) <= free) return total;
   let n = total - 1;
