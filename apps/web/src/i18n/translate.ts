@@ -17,22 +17,23 @@ export function formatNumber(n: number, lang: Lang): string {
   return new Intl.NumberFormat(lang).format(n);
 }
 
-/** "10 Dec 2026, 21:30" in English, "10 thg 12, 2026 21:30" in Vietnamese (local time). */
+/** "10 Dec 2026, 21:30" in English, "10/12/2026 21:30" in Vietnamese (local time). */
 export function formatDate(iso: string, lang: Lang): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;
   const parts = new Intl.DateTimeFormat(lang, {
-    day: "numeric",
-    month: "short",
+    day: lang === "en" ? "numeric" : "2-digit",
+    month: lang === "en" ? "short" : "2-digit",
     year: "numeric",
     hour: "2-digit",
     minute: "2-digit",
     hourCycle: "h23",
   }).formatToParts(date);
   const part = (type: string): string => parts.find((p) => p.type === type)?.value ?? "";
-  const day = `${part("day")} ${part("month")}`;
   const time = `${part("hour")}:${part("minute")}`;
-  return lang === "en" ? `${day} ${part("year")}, ${time}` : `${day}, ${part("year")} ${time}`;
+  return lang === "en"
+    ? `${part("day")} ${part("month")} ${part("year")}, ${time}`
+    : `${part("day")}/${part("month")}/${part("year")} ${time}`;
 }
 
 /** Seconds as "m:ss". */

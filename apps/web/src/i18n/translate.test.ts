@@ -73,7 +73,8 @@ describe("formatters", () => {
   it("formats dates in local time", () => {
     const iso = new Date(2026, 11, 10, 21, 30).toISOString();
     expect(formatDate(iso, "en")).toBe("10 Dec 2026, 21:30");
-    expect(formatDate(iso, "vi")).toBe("10 thg 12, 2026 21:30");
+    expect(formatDate(iso, "vi")).toBe("10/12/2026 21:30");
+    expect(formatDate(new Date(2027, 0, 5, 3, 0).toISOString(), "vi")).toBe("05/01/2027 03:00");
   });
 
   it("returns an unparseable date as it came", () => {
