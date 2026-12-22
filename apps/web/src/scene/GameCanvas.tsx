@@ -13,6 +13,7 @@ import { reportReducedMotion, setActiveGraphics } from "../game/graphicsInfo";
 import type { MatchRuntime } from "../game/runtime";
 import { useMatchHud } from "../state/matchHud";
 import { useSettings } from "../state/settings";
+import styles from "./GameCanvas.module.css";
 import { KitContext } from "./kit";
 import { KitchenScene } from "./KitchenScene";
 import { Lighting } from "./Lighting";
@@ -113,34 +114,37 @@ export function GameCanvas({ runtime }: { runtime: MatchRuntime }) {
   }, [quality, antialias, preset]);
 
   return (
-    <Canvas
-      orthographic
-      shadows="percentage"
-      dpr={[1, preset.maxPixelRatio]}
-      gl={gl}
-      frameloop="always"
-      onCreated={onCreated}
-    >
-      {kit !== null && !kit.disposed ? (
-        <KitContext.Provider value={kit}>
-          <RuntimeDriver runtime={runtime} />
-          <QualityApplier />
-          <Lighting theme={runtime.level.def.theme} bounds={levelView?.bounds ?? null} />
-          <KitchenScene runtime={runtime} onLevelView={setLevelView} />
-          <ShaderWarmup
-            levelView={levelView}
-            shadows={preset.shadows}
-            postprocessing={postOn}
-            composer={composer}
-            mayHold={sceneMayHold}
-            onPresented={setPresented}
-            composerWaiting={composerWaits}
-            onComposerWarm={onComposerWarm}
-          />
-          <TargetLayer runtime={runtime} />
-          <PostFx enabled={presented && !composerWaits} composerRef={composerRef} />
-        </KitContext.Provider>
-      ) : null}
-    </Canvas>
+    <>
+      <Canvas
+        orthographic
+        shadows="percentage"
+        dpr={[1, preset.maxPixelRatio]}
+        gl={gl}
+        frameloop="always"
+        onCreated={onCreated}
+      >
+        {kit !== null && !kit.disposed ? (
+          <KitContext.Provider value={kit}>
+            <RuntimeDriver runtime={runtime} />
+            <QualityApplier />
+            <Lighting theme={runtime.level.def.theme} bounds={levelView?.bounds ?? null} />
+            <KitchenScene runtime={runtime} onLevelView={setLevelView} />
+            <ShaderWarmup
+              levelView={levelView}
+              shadows={preset.shadows}
+              postprocessing={postOn}
+              composer={composer}
+              mayHold={sceneMayHold}
+              onPresented={setPresented}
+              composerWaiting={composerWaits}
+              onComposerWarm={onComposerWarm}
+            />
+            <TargetLayer runtime={runtime} />
+            <PostFx enabled={presented && !composerWaits} composerRef={composerRef} />
+          </KitContext.Provider>
+        ) : null}
+      </Canvas>
+      <div aria-hidden className={styles.vignette} data-theme={runtime.level.def.theme} />
+    </>
   );
 }

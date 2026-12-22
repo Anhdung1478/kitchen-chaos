@@ -83,6 +83,14 @@ describe("GameCanvas", () => {
     expect(kits.made[0]?.disposed).toBe(true);
   });
 
+  it("darkens the edges in the colour of the kitchen's chapter, over the canvas", () => {
+    rt = makeTestRuntime();
+    const { getByTestId } = render(<GameCanvas runtime={rt.runtime} />);
+    const vignette = getByTestId("r3f-canvas").nextElementSibling;
+    expect(vignette).toHaveClass("vignette");
+    expect(vignette).toHaveAttribute("data-theme", rt.runtime.level.def.theme);
+  });
+
   it.each([
     ["production", false],
     ["development", true],

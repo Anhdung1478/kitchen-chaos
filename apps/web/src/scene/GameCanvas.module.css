@@ -1,0 +1,21 @@
+/* The kitchen's edges fall into the dark of its chapter: over the canvas, under the HUD. */
+.vignette {
+  --edge: transparent;
+
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse 75% 70% at 50% 52%, transparent 60%, var(--edge) 100%);
+}
+
+.vignette[data-theme="starter-kitchen"] {
+  --edge: rgba(60, 36, 20, 0.35);
+}
+
+.vignette[data-theme="night-market"] {
+  --edge: rgba(6, 7, 20, 0.6);
+}
+
+.vignette[data-theme="floating-restaurant"] {
+  --edge: rgba(70, 30, 20, 0.38);
+}
