@@ -17,8 +17,9 @@ const CONTENT_SECURITY_POLICY = {
   "font-src": ["'self'", "data:"],
   "form-action": ["'self'"],
   "frame-ancestors": ["'none'"],
-  // Model icons and chef portraits are rendered to PNG data: URLs.
-  "img-src": ["'self'", "data:"],
+  // The pictures are bundled WebP files and the favicon is a file. An image small enough for Vite to
+  // inline it as a data: URL (assetsInlineLimit, 4 KB) would be refused.
+  "img-src": ["'self'"],
   "object-src": ["'none'"],
   "script-src": ["'self'"],
   "script-src-attr": ["'none'"],

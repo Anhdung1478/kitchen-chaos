@@ -88,8 +88,19 @@ function printScene(print: Fingerprinter, root: Object3D): void {
       print.numbers(name, attribute.array);
     }
     if (geometry.index !== null) print.text(`index ${geometry.index.array.join()}`);
+    // Which part of the shape is drawn, and with which material.
+    const { drawRange, groups } = geometry;
+    print.text(`range ${drawRange.start} ${drawRange.count}`);
+    print.text(`groups ${JSON.stringify(groups)}`);
     for (const material of [(o as Mesh).material].flat()) printSettings(print, material);
   });
+}
+
+/** The fingerprint of one thing as the camera would see it. */
+export function sceneFingerprint(root: Object3D): Fingerprint {
+  const print = new Fingerprinter();
+  printScene(print, root);
+  return print.result();
 }
 
 /**
@@ -119,4 +130,9 @@ export function fingerprints(plans: readonly SheetPlan[]): Record<string, Finger
 /** The fingerprint of a finished file: a sheet that was not made together with the list is noticed. */
 export function fileFingerprint(bytes: Uint8Array): string {
   return createHash("sha256").update(bytes).digest("hex").slice(0, 16);
+}
+
+/** The fingerprint of source code, the same whatever line endings it was checked out with. */
+export function codeFingerprint(text: string): string {
+  return fileFingerprint(Buffer.from(text.replaceAll("\r\n", "\n")));
 }

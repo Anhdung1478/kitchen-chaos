@@ -1,9 +1,10 @@
 // Draws every picture the app shows (dishes, ingredients, chefs) from the game's own models:
 //   pnpm pictures:build
 // Writes the sheets and their list to src/assets/pictures and the fingerprints pictures.test.ts
-// compares the models with. Run it after any change to a model, a material or the light.
+// compares the models and draw.ts with. Run it after a change to a model, a material, the light or
+// draw.ts.
 /* global window -- in the functions run inside the page */
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -34,7 +35,9 @@ let browser;
 try {
   await server.listen();
   const { sheetPlans } = await server.ssrLoadModule("/pictures/keys.ts");
-  const { fingerprints, fileFingerprint } = await server.ssrLoadModule("/pictures/fingerprint.ts");
+  const { fingerprints, fileFingerprint, codeFingerprint } = await server.ssrLoadModule(
+    "/pictures/fingerprint.ts",
+  );
   const plans = sheetPlans();
 
   browser = await chromium.launch();
@@ -62,6 +65,7 @@ try {
   await writeJson(join(assets, "sheets.json"), plans);
   await writeJson(join(root, "pictures/fingerprints.json"), {
     files,
+    drawing: codeFingerprint(readFileSync(join(root, "pictures/draw.ts"), "utf8")),
     pictures: fingerprints(plans),
   });
 } finally {

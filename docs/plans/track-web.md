@@ -1064,7 +1064,7 @@ export function PlayerSlot(p: { slot: 0 | 1 | 2 | 3; player: { displayName: stri
 export interface OrderCardData { id: number; recipeId: string; title: string; icon: ReactNode; components: readonly { key: string; icon: ReactNode; state: "raw" | "chopped" | "cooked"; method: "boil" | "fry" | "grill" | "steam" | null }[] }
 export function OrderCard(p: { order: OrderCardData; status?: "active" | "served" | "expired"; barRef?: Ref<HTMLDivElement>; testId?: string }): JSX.Element;
 export function setOrderBar(el: HTMLDivElement, fractionLeft: number): void; // width + colour class (> 2/3 ok, > 1/3 warn, else danger + urgent)
-export function ChefPortrait(p: { chefId: string; size?: number }): JSX.Element; // fallback drawing; Task 21 adds the rendered thumbnail
+export function ChefPortrait(p: { chefId: string; size?: number }): JSX.Element; // the chef's picture from the shipped sheet, a drawn head for an unknown id
 export function ScreenFrame(p: { title: string; onBack?: () => void; width?: "narrow" | "medium" | "wide"; children: ReactNode }): JSX.Element;
 export function LanguageSwitch(): JSX.Element;
 ```

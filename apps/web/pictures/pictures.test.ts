@@ -3,10 +3,18 @@ import { existsSync, readFileSync } from "node:fs";
 import { CHEFS, listRecipes } from "@kc/game-content";
 import { createRendererKit } from "@kc/game-renderer";
 import { isValidElement, type ReactNode } from "react";
+import { BoxGeometry, Mesh, MeshBasicMaterial, type BufferGeometry } from "three";
 import { describe, expect, it } from "vitest";
 import { createT } from "../src/i18n/translate";
 import { buildOrderCardData, dishContents } from "../src/screens/hud/orderCardData";
-import { fileFingerprint, fingerprints, sameFingerprint, type Fingerprint } from "./fingerprint";
+import {
+  codeFingerprint,
+  fileFingerprint,
+  fingerprints,
+  sameFingerprint,
+  sceneFingerprint,
+  type Fingerprint,
+} from "./fingerprint";
 import { sheetPlans } from "./keys";
 
 const REBUILD = "run `pnpm pictures:build`, look at the pictures and commit the files it writes";
@@ -18,6 +26,7 @@ const plans = sheetPlans();
 const shipped = json("../src/assets/pictures/sheets.json");
 const saved = json("./fingerprints.json") as {
   files: Record<string, string>;
+  drawing: string;
   pictures: Record<string, Fingerprint>;
 } | null;
 
@@ -57,11 +66,33 @@ describe("the shipped pictures", () => {
     expect(changed, `these models look different now: ${REBUILD}`).toEqual([]);
   });
 
+  it("were drawn by the drawing code as it is now", () => {
+    const now = codeFingerprint(readFileSync(at("./draw.ts"), "utf8"));
+    expect(now, `draw.ts changed: ${REBUILD}`).toBe(saved?.drawing);
+  });
+
   it("are the files their list was written with", () => {
     for (const { name } of plans) {
       const file = at(`../src/assets/pictures/${name}.webp`);
       const mark = existsSync(file) ? fileFingerprint(readFileSync(file)) : "missing";
       expect(mark, `${name}.webp does not belong to the list: ${REBUILD}`).toBe(saved?.files[name]);
     }
+  });
+});
+
+describe("a fingerprint", () => {
+  it.each<[string, (geometry: BufferGeometry) => void]>([
+    ["draw range", (geometry) => geometry.setDrawRange(0, 3)],
+    ["groups", (geometry) => geometry.clearGroups()],
+  ])("notices a change of the %s", (_, change) => {
+    const mesh = new Mesh(new BoxGeometry(), new MeshBasicMaterial());
+    const before = sceneFingerprint(mesh);
+    change(mesh.geometry);
+    expect(sameFingerprint(before, sceneFingerprint(mesh))).toBe(false);
+  });
+
+  it("of code does not depend on the line endings", () => {
+    expect(codeFingerprint("a;\r\nb;\r\n")).toBe(codeFingerprint("a;\nb;\n"));
+    expect(codeFingerprint("a;\nb;\n")).not.toBe(codeFingerprint("a;\nc;\n"));
   });
 });
