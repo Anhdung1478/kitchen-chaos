@@ -58,10 +58,15 @@ Accounts registered with an invented address cannot be recovered. Anyone can use
 
 ## Tasks
 
-- [ ] **9.1 Single player**: shared rule, server, content profiles, balance model, engine test, lobby, texts, tests.
-- [ ] **9.2 Password reset, server**: shared schemas, migration, service, routes, mailer, settings, Compose and `.env.example`, unit and integration tests.
-- [ ] **9.3 Password reset, web**: screen, API client, texts, tests.
-- [ ] **9.4 End-to-end**: a solo match from an empty lobby to "Result saved"; a full reset with the code read from a test-only sender; the old password and old sessions refused.
-- [ ] **9.5 Documents and gate**: game design, protocol, database schema, deployment (Gmail set-up), known limitations, README; full gate and a real-browser pass; push.
+- [x] **9.1 Single player**: shared rule, server, content profiles, balance model, engine test, lobby, texts, tests.
+- [x] **9.2 Password reset, server**: shared schemas, migration, service, routes, mailer, settings, Compose and `.env.example`, unit and integration tests.
+- [x] **9.3 Password reset, web**: screen, API client, texts, tests.
+- [x] **9.4 End-to-end**: a solo match from an empty lobby to "Result saved"; a full reset with the code read from a test-only sender; the old password and old sessions refused.
+- [x] **9.5 Documents and gate**: game design, protocol, database schema, deployment (Gmail set-up), known limitations, README; full gate and a real-browser pass; push. (Result, 2026-12-22 at 03cd08f: eslint, typecheck and prettier clean; `pnpm test` 370 files / 6785 tests; `pnpm test:integration` 15 files / 342 tests; `pnpm e2e` 28 of 28; `pnpm e2e:prod` 3 of 3; the real-browser pass passed. The push was still to be done when this was written.)
 
 **Done when:** one logged-in player can play and save a match on all three levels, and a player with a real address can reset a forgotten password with an emailed code.
+
+Where this stands (2026-12-22):
+
+- Solo on all three levels: partly verified. In the browser, full solo matches were played and saved on Starter Kitchen; Night Market and Floating Restaurant were loaded and an order begun, but no match was finished there. A headless test cooks and serves every dish of every level alone. The end-to-end solo match runs on the test kitchen.
+- Password reset: verified with the development and test senders. Delivery to a real address through Gmail has not been tested.

@@ -279,9 +279,11 @@ All tasks in this milestone are integration tasks *(gate)*.
 | Gameplay | pickup, placement, chopping, cooking, burning, assembly, deliveries, expiry, scoring, difficulty, timer, level loading | `packages/game-core/src/**/*.test.ts` (difficulty profile per level: `difficulty/select.test.ts`), `packages/game-content/src/**/*.test.ts` |
 | Persistence | accounts, profile, history, best scores, stars, duplicate result prevention, saving through database failures, a profile edit reaching the live socket, every check constraint | `tests/integration/persistence.test.ts`, `match-results.test.ts`, `saving-failures.test.ts`, `profile-live.test.ts`, `database.test.ts`, `tests/e2e/persistence.spec.ts` |
 
-## Milestone 9 — Single player and password reset
+## Milestone 9 — Single player and password reset (done)
 
-Design, rules and tasks: [plans/milestone-9.md](plans/milestone-9.md). Rooms of 1–4 players, where a host who is alone starts at once, and password reset with a code sent by email.
+Design, rules and tasks: [plans/milestone-9.md](plans/milestone-9.md). Rooms of 1–4 players, where a host who is alone starts at once, and password reset with a code sent by email. All tasks 9.1 to 9.5 are done. (Result: gate on 2026-12-22 at 03cd08f: eslint, typecheck and prettier clean; `pnpm test` 370 files / 6785 tests; `pnpm test:integration` 15 files / 342 tests; `pnpm e2e` 28 of 28; `pnpm e2e:prod` 3/3; real-browser pass passed. Not verified: real Gmail delivery, and a finished solo match in the browser on Night Market and Floating Restaurant.)
+
+**Done when:** one logged-in player can play and save a match on all three levels, and a player with a real address can reset a forgotten password with an emailed code. (How far each is verified: [plans/milestone-9.md](plans/milestone-9.md).)
 
 ## Risks
 

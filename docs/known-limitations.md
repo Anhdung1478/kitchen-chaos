@@ -1,6 +1,6 @@
 # Known limitations of Kitchen Chaos
 
-This is a game for friends, and everything below is known and accepted for the first release. It was last checked against the code on 2026-12-18; the fixed bugs are not listed.
+This is a game for friends, and everything below is known and accepted for the first release. It was last checked against the code on 2026-12-22; the fixed bugs are not listed.
 
 ## Hosting and scale
 
@@ -23,6 +23,7 @@ This is a game for friends, and everything below is known and accepted for the f
 - Anyone who knows an account's address can use up its reset requests (3 in 15 minutes, 10 in 24 hours), or the five tries of its open code.
 - The whole server sends at most 200 reset mails in 24 hours, because Gmail limits sending. The limit is shared, so someone who uses it up on purpose stops password resets for everyone until it clears or the server is restarted. Logins are not affected. The page does not say that no mail was sent.
 - During a flood of reset requests the extra ones are dropped without notice, and the player has to press "Send again".
+- Reloading the page on the code step goes back to the email step, and a new code is needed (this counts towards the 3 requests in 15 minutes).
 - The reset and login limits are held in memory and start again when the server restarts.
 - Sending through a real Gmail account has not been tested yet.
 - Login failures are limited per account (5 in 15 minutes), so a person can use up another person's attempts for up to 15 minutes. A session lasts 14 days.
@@ -50,6 +51,8 @@ This is a game for friends, and everything below is known and accepted for the f
 - Burn timing is the same on every level, so new players will burn food.
 
 - Solo play: the difficulty and star scores for one player are estimates that no person has tuned.
+- A scripted player working alone did not reach three stars on Starter Kitchen (two matches, both two stars).
+- While a guest is reloading, the lobby shows the difficulty figures for one chef, although the host cannot start until the guest is back or the slot hold ends.
 - Some texts still speak of a team when you play alone (for example "Team score" and "Great teamwork!" on Results, and the How to play tips about teammates).
 
 ## Graphics and performance

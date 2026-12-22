@@ -2,7 +2,7 @@
 
 An original online 3D co-op cooking game for 1–4 players, played in PC browsers (the interface is in English and Vietnamese). Alone or with friends in one shared kitchen, you chop, cook, plate and serve orders against the clock on three levels. A host who is alone in a room can start at once, without the ready flag. A forgotten password can be reset with a code sent by email.
 
-**Status (2026-12-22):** Milestones 1–8 complete. The production stack has been built, run and played through a Cloudflare quick tunnel; there is no public deployment.
+**Status (2026-12-22):** Milestones 1–9 complete. The production stack has been built, run and played through a Cloudflare quick tunnel; there is no public deployment.
 
 ## Requirements
 
@@ -24,7 +24,7 @@ pnpm dev                # server on http://localhost:122, web app on http://loca
 
 Open http://localhost:5173. You see the login screen; register an account and create a room. You can start it alone at once; to play together, open a second browser profile and join with the room code.
 
-After pulling new changes into an existing development database, run `pnpm exec prisma migrate deploy` to apply the new migrations.
+After pulling new changes into an existing development database, run `pnpm install`, then `pnpm exec prisma migrate deploy` to apply the new migrations, then restart the server.
 
 "Forgot password?" works without any mail set-up in development: the code is printed in the `pnpm dev` window. To send real mail, set the optional `SMTP_USER` and `SMTP_PASSWORD` in `.env`; the steps for a Gmail account are in [Mail in the deployment guide](docs/deployment.md#mail).
 
@@ -72,15 +72,15 @@ Workspace packages export their TypeScript source directly; there is no per-pack
 
 PostgreSQL, through Prisma (`prisma/schema.prisma`). Eight models: `User` (account), `PlayerProfile` (display name, chef, lifetime totals), `PlayerSettings` (audio, graphics, key bindings, language), `Session` (a hashed session token per sign-in), `PasswordReset` (the one open reset code of a user, stored as a hash, with its tries and expiry), `Match` (one finished match: level, score, stars, times), `MatchParticipant` (each player's slot, chef, stats and personal-best flag in a match) and `LevelProgress` (best score, best stars and matches played per player and level). Positions, items, orders in progress and rooms are never stored. The tables, constraints and write rules are in [docs/database-schema.md](docs/database-schema.md).
 
-## Test results (2026-12-22, at commit f1b717b)
+## Test results (2026-12-22, at commit 03cd08f)
 
 - `pnpm exec eslint .`, `pnpm typecheck` and `pnpm exec prettier --check .`: clean.
-- `pnpm test`: 362 files, 6504 tests pass.
-- `pnpm test:integration`: 14 files, 297 tests pass.
-- `pnpm e2e`: 24 tests in 12 spec files, all pass on a quiet machine (run as two invocations of 16 and 8 tests).
+- `pnpm test`: 370 files, 6785 tests pass.
+- `pnpm test:integration`: 15 files, 342 tests pass.
+- `pnpm e2e`: 28 of 28 tests pass (14 spec files).
 - `pnpm e2e:prod` (the built app served by the real server): 3 of 3 pass.
-- Coverage: every case in the required-coverage table of [docs/implementation-plan.md](docs/implementation-plan.md) is covered (46 of 46). Real levels are played end to end with two players; the 3- and 4-player end-to-end matches run on the test kitchen.
-- Real-browser passes (Chromium, 4 logged-in players on one PC): all three levels hold 60 fps at Low, Medium and High.
+- Coverage: every case in the required-coverage table of [docs/implementation-plan.md](docs/implementation-plan.md) was covered (46 of 46, counted on 2026-12-22 at commit f1b717b; not measured again since). Real levels are played end to end with two players; the 3- and 4-player end-to-end matches run on the test kitchen.
+- Real-browser passes (Chromium, 4 logged-in players on one PC): at commit f1b717b all three levels held 60 fps at Low, Medium and High. At commit 03cd08f a 4-player match on the Floating Restaurant at Medium had a median of 6.1 ms per frame; solo play on Starter Kitchen (two full matches, driven by a script with pauses) and password reset in English and Vietnamese passed. Sending real mail was not tried.
 
 ## Production and hosting
 
