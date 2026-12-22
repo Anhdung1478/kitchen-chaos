@@ -12,7 +12,8 @@ import {
 // suite, which runs on Vite in test mode, never sees: the security headers and content security
 // policy, the Secure session cookie, the static web handler and the real Rollup bundle. The
 // database is kitchen_chaos_test only. Playwright refuses to start if the port is taken, and stops
-// the server when the run ends. Do not run it at the same time as `pnpm test:integration`.
+// the server when the run ends. Do not run it at the same time as `pnpm test:integration` or
+// `pnpm e2e`: they use the same test database.
 
 const databaseUrl = resolveTestDatabaseUrl();
 /** The bundle goes here, never to apps/web/dist; test-results/ is git-ignored. */
