@@ -19,7 +19,8 @@ type Errors = { code?: string; password?: string };
 type Failure = Extract<ApiResult<unknown>, { ok: false }>;
 
 /**
- * Step 2 of the password reset: the mailed code and the new password. Both live only in this
+ * Step 2 of the password reset, in one growing form: first the mailed code alone, then, once the
+ * server has accepted it, the new password below. Code, token and password live only in this
  * component's state: never in a store, the URL or storage.
  */
 export function ResetStep({
@@ -38,25 +39,34 @@ export function ResetStep({
   const navigate = useNavigate();
   const [code, setCode] = useState("");
   const [password, setPassword] = useState("");
+  // What the right code was exchanged for; null while the code is being asked for.
+  const [token, setToken] = useState<string | null>(null);
   const [errors, setErrors] = useState<Errors>({});
   const [formError, setFormError] = useState<string | null>(null);
-  const [busy, setBusy] = useState<"save" | "resend" | null>(null);
+  const [busy, setBusy] = useState<"verify" | "save" | "resend" | null>(null);
   const inFlight = useRef(false);
   // Grows when the step goes away, so a late answer is dropped.
   const run = useRef(0);
-  const { left, restart } = useCountdown(RESEND_SECONDS);
+  const { left, restart, finish } = useCountdown(RESEND_SECONDS);
   const { formRef, focusFirstInvalid } = useFocusFirstInvalid();
 
-  const focusCode = () =>
-    formRef.current?.querySelector<HTMLElement>('[data-testid="reset-code"]')?.focus();
+  /** Focuses a field; the page scrolls only if the field is out of view. */
+  const focusField = (testId: "reset-code" | "reset-password") => {
+    const field = formRef.current?.querySelector<HTMLElement>(`[data-testid="${testId}"]`);
+    field?.focus({ preventScroll: true });
+    field?.scrollIntoView?.({ block: "nearest" });
+  };
+
+  // On mount, when the code is accepted and when the token turns out to be spent.
+  useEffect(() => {
+    focusField(token === null ? "reset-code" : "reset-password");
+  }, [token]);
 
   useEffect(() => {
     const current = run;
-    focusCode();
     return () => {
       current.current += 1;
     };
-    // Once, on mount.
   }, []);
 
   const codeError = (value: string): string | undefined => {
@@ -109,7 +119,7 @@ export function ResetStep({
 
   /** One request at a time. `gone`: the step went away before the answer. */
   async function send<R>(
-    kind: "save" | "resend",
+    kind: "verify" | "save" | "resend",
     request: () => Promise<R>,
   ): Promise<{ result: R; gone: boolean }> {
     inFlight.current = true;
@@ -125,27 +135,64 @@ export function ResetStep({
     return { result, gone };
   }
 
-  const submit = async (event: FormEvent) => {
-    event.preventDefault();
-    if (inFlight.current) return;
-    const found: Errors = { code: codeError(code), password: passwordError(password) };
+  const verify = async () => {
+    const found: Errors = { code: codeError(code) };
     setFormError(null);
     setErrors(found);
-    if (found.code !== undefined || found.password !== undefined) {
+    if (found.code !== undefined) {
+      focusFirstInvalid();
+      return;
+    }
+    const sentCode = code;
+    const { result, gone } = await send("verify", () =>
+      api.verifyPasswordReset({ email, code: sentCode }),
+    );
+    if (gone) return;
+    if (!result.ok) {
+      showFailure(result);
+      return;
+    }
+    // The field locks on the code that was accepted, whatever was typed while it was checked.
+    setCode(sentCode);
+    setErrors({});
+    setToken(result.data.resetToken);
+  };
+
+  const save = async (resetToken: string) => {
+    const found: Errors = { password: passwordError(password) };
+    setFormError(null);
+    setErrors(found);
+    if (found.password !== undefined) {
       focusFirstInvalid();
       return;
     }
     const { result, gone } = await send("save", () =>
-      api.confirmPasswordReset({ email, code, newPassword: password }),
+      api.confirmPasswordReset({ resetToken, newPassword: password }),
     );
-    if (!result.ok) {
-      if (!gone) showFailure(result);
+    if (result.ok) {
+      // The password did change: say so even to a player who has moved on, but leave them there.
+      useToasts.getState().push("success", t("auth.reset.done"));
+      if (!gone) void navigate(withNext(PATHS.login, next), { replace: true });
       return;
     }
-    // The password did change: say so even to a player who has moved on, but leave them there.
-    useToasts.getState().push("success", t("auth.reset.done"));
     if (gone) return;
-    void navigate(withNext(PATHS.login, next), { replace: true });
+    if (result.code !== "invalid_reset_code") {
+      showFailure(result);
+      return;
+    }
+    // The token is spent: back to the code, with a new one to be had at once.
+    setToken(null);
+    setCode("");
+    setPassword("");
+    setErrors({});
+    setFormError(t("auth.reset.expired"));
+    finish();
+  };
+
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    if (inFlight.current) return;
+    void (token === null ? verify() : save(token));
   };
 
   const resend = async () => {
@@ -165,11 +212,24 @@ export function ResetStep({
     setErrors((e) => ({ password: e.password }));
     restart();
     onResent();
-    focusCode();
+    focusField("reset-code");
   };
 
+  const formAlert = formError ? (
+    <p
+      className={styles.formError}
+      role="alert"
+      tabIndex={-1}
+      data-form-error=""
+      data-testid="reset-error"
+    >
+      <Icon name="cross" size={16} />
+      <span>{formError}</span>
+    </p>
+  ) : null;
+
   return (
-    <form ref={formRef} className={styles.form} onSubmit={(e) => void submit(e)} noValidate>
+    <form ref={formRef} className={styles.form} onSubmit={submit} noValidate>
       <p className={styles.address} data-testid="reset-email">
         {t("auth.reset.email", { email })}
       </p>
@@ -185,64 +245,86 @@ export function ResetStep({
         aria-hidden="true"
         data-testid="reset-username"
       />
+      {/* Always mounted, so the change of the form is announced. */}
+      <p className="kc-visually-hidden" role="status" data-testid="reset-announce">
+        {token !== null ? t("auth.reset.codeAccepted") : ""}
+      </p>
       <TextField
         label={t("auth.reset.code")}
         value={code}
         onChange={changeCode}
         error={errors.code}
+        accepted={token !== null}
         autoComplete="one-time-code"
         inputMode="numeric"
         spellCheck={false}
         inputTestId="reset-code"
         errorTestId="reset-code-error"
       />
-      <TextField
-        label={t("auth.reset.password")}
-        hint={t("auth.register.passwordHint")}
-        kind="password"
-        value={password}
-        onChange={changePassword}
-        error={errors.password}
-        autoComplete="new-password"
-        maxLength={PASSWORD_MAX_LENGTH}
-        revealLabels={{ show: t("auth.showPassword"), hide: t("auth.hidePassword") }}
-        inputTestId="reset-password"
-        errorTestId="reset-password-error"
-        revealTestId="reset-password-reveal"
-      />
-      {formError ? (
-        <p
-          className={styles.formError}
-          role="alert"
-          tabIndex={-1}
-          data-form-error=""
-          data-testid="reset-error"
-        >
-          <Icon name="cross" size={16} />
-          <span>{formError}</span>
-        </p>
-      ) : null}
-      <Button
-        type="submit"
-        size="lg"
-        block
-        loading={busy === "save"}
-        disabled={busy === "resend"}
-        data-testid="reset-submit"
-      >
-        {t("auth.reset.submit")}
-      </Button>
+      {token === null ? (
+        <>
+          {formAlert}
+          {/* As tall as a labelled field: the new password takes exactly this place. */}
+          <Button
+            key="verify"
+            type="submit"
+            size="lg"
+            block
+            className={styles.send}
+            loading={busy === "verify"}
+            disabled={busy === "resend"}
+            data-testid="reset-verify"
+          >
+            {t("auth.reset.verify")}
+          </Button>
+        </>
+      ) : (
+        <>
+          <TextField
+            className={styles.added}
+            label={t("auth.reset.password")}
+            hint={t("auth.register.passwordHint")}
+            kind="password"
+            value={password}
+            onChange={changePassword}
+            error={errors.password}
+            autoComplete="new-password"
+            maxLength={PASSWORD_MAX_LENGTH}
+            revealLabels={{ show: t("auth.showPassword"), hide: t("auth.hidePassword") }}
+            inputTestId="reset-password"
+            errorTestId="reset-password-error"
+            revealTestId="reset-password-reveal"
+          />
+          <div className={styles.grow}>
+            <div>
+              {formAlert}
+              <Button
+                key="save"
+                type="submit"
+                size="lg"
+                block
+                loading={busy === "save"}
+                data-testid="reset-submit"
+              >
+                {t("auth.reset.submit")}
+              </Button>
+            </div>
+          </div>
+        </>
+      )}
       <div className={styles.actions}>
-        <Button
-          variant="ghost"
-          size="sm"
-          loading={busy === "resend"}
-          disabled={left > 0 || busy === "save"}
-          onClick={() => void resend()}
-          data-testid="reset-resend"
-        >
-          {left > 0 ? t("auth.reset.resendIn", { n: left }) : t("auth.reset.resend")}
-        </Button>
+        {token === null ? (
+          <Button
+            variant="ghost"
+            size="sm"
+            loading={busy === "resend"}
+            disabled={left > 0 || busy === "verify"}
+            onClick={() => void resend()}
+            data-testid="reset-resend"
+          >
+            {left > 0 ? t("auth.reset.resendIn", { n: left }) : t("auth.reset.resend")}
+          </Button>
+        ) : null}
         <Button variant="ghost" size="sm" onClick={onChangeEmail} data-testid="reset-change-email">
           {t("auth.reset.changeEmail")}
         </Button>

@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
 
 /**
- * Whole seconds left of a countdown of `seconds`, started on mount and again by `restart()`.
+ * Whole seconds left of a countdown of `seconds`, started on mount and again by `restart()`;
+ * `finish()` ends it at once.
  * Measured against the clock, so a throttled background tab does not stretch it.
  */
-export function useCountdown(seconds: number): { left: number; restart(): void } {
+export function useCountdown(seconds: number): { left: number; restart(): void; finish(): void } {
   const [deadline, setDeadline] = useState(() => Date.now() + seconds * 1000);
   const [left, setLeft] = useState(seconds);
 
@@ -19,6 +20,10 @@ export function useCountdown(seconds: number): { left: number; restart(): void }
 
   return {
     left,
+    finish: () => {
+      setDeadline(Date.now());
+      setLeft(0);
+    },
     restart: () => {
       setDeadline(Date.now() + seconds * 1000);
       setLeft(seconds);

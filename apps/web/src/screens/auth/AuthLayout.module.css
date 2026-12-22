@@ -69,6 +69,66 @@
   gap: var(--kc-space-3);
 }
 
+/* Stays on the right when it is the only one. */
+.actions > :last-child {
+  margin-left: auto;
+}
+
+/* The height of a labelled field (label, gap, input). */
+.form .send {
+  min-height: calc(
+    var(--kc-text-small-size) * var(--kc-text-small-line) + var(--kc-space-1) + 48px
+  );
+}
+
+/* The password reset's box growing: what is new below the password field opens downward. The
+   global reduced-motion rule switches these animations off. */
+.added > p:last-child {
+  animation: open-hint var(--kc-dur-slow) var(--kc-ease-out);
+}
+
+.grow {
+  display: grid;
+  grid-template-rows: 1fr;
+  animation: open-row var(--kc-dur-slow) var(--kc-ease-out);
+}
+
+.grow > div {
+  display: flex;
+  flex-direction: column;
+  gap: var(--kc-space-3);
+  min-height: 0;
+  animation: clip var(--kc-dur-slow);
+}
+
+@keyframes open-hint {
+  from {
+    max-height: 0;
+    overflow: hidden;
+    opacity: 0;
+  }
+
+  to {
+    max-height: 3em;
+    overflow: hidden;
+  }
+}
+
+@keyframes open-row {
+  from {
+    grid-template-rows: 0fr;
+    opacity: 0;
+  }
+}
+
+/* Clipped only while it opens, so the button's edge and focus ring are whole afterwards. */
+@keyframes clip {
+  from,
+  to {
+    overflow: hidden;
+  }
+}
+
 .switch {
   margin-top: var(--kc-space-4);
   text-align: center;
@@ -134,5 +194,28 @@
   .page {
     gap: var(--kc-space-3);
     padding-block: var(--kc-space-2);
+  }
+}
+
+/* A panel that grows while it is shown (password reset). The page is placed from the top, about
+   where its tallest form would be centred (760 px), so growth only ever goes downward. */
+.page.anchored {
+  justify-content: flex-start;
+  align-content: start;
+}
+
+.anchored .logo {
+  margin-top: max(0px, calc((100vh - 760px) / 2));
+}
+
+.anchored .panel {
+  margin-bottom: 0;
+}
+
+/* Where the grown panel no longer fits, the scrollbar that appears must not push the page sideways.
+   Taller windows never get one, so they keep their full width. */
+@media (max-height: 719px) {
+  :root:has(.anchored) {
+    scrollbar-gutter: stable;
   }
 }

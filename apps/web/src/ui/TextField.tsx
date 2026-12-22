@@ -27,6 +27,7 @@ export function TextField({
   inputMode,
   spellCheck,
   disabled = false,
+  accepted = false,
   maxLength,
   inputTestId,
   errorTestId,
@@ -50,6 +51,8 @@ export function TextField({
   /** Overrides the kind's default (off for a code and a password). */
   spellCheck?: boolean;
   disabled?: boolean;
+  /** A value the server has accepted: read-only, marked with a tick; the field keeps its size. */
+  accepted?: boolean;
   maxLength?: number;
   inputTestId?: string;
   errorTestId?: string;
@@ -79,7 +82,12 @@ export function TextField({
       <div className={styles.row}>
         <input
           id={id}
-          className={cx(styles.input, kind === "code" && styles.code, error && styles.invalid)}
+          className={cx(
+            styles.input,
+            kind === "code" && styles.code,
+            error && styles.invalid,
+            accepted && styles.accepted,
+          )}
           type={type}
           value={value}
           onChange={(e) =>
@@ -91,11 +99,17 @@ export function TextField({
           inputMode={inputMode}
           spellCheck={spellCheck ?? (kind === "text" ? undefined : false)}
           disabled={disabled}
+          readOnly={accepted}
           maxLength={kind === "code" ? CODE_LENGTH : maxLength}
           aria-invalid={error ? "true" : undefined}
           aria-describedby={describedBy || undefined}
           data-testid={inputTestId}
         />
+        {accepted ? (
+          <span className={styles.tick}>
+            <Icon name="check" size={20} />
+          </span>
+        ) : null}
         {kind === "password" && revealLabels ? (
           <IconButton
             icon={revealed ? "eyeOff" : "eye"}

@@ -35,6 +35,7 @@ export function ForgotPasswordScreen() {
 
   return (
     <AuthLayout
+      anchored
       title={t(code ? "auth.reset.title" : "auth.forgot.title")}
       subtitle={t(code ? "auth.reset.subtitle" : "auth.forgot.subtitle")}
     >

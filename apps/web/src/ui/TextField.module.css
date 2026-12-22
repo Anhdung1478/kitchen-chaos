@@ -17,6 +17,7 @@
 }
 
 .row {
+  position: relative;
   display: flex;
   align-items: center;
   gap: var(--kc-space-2);
@@ -46,6 +47,21 @@
 .input:disabled {
   opacity: 0.5;
   cursor: not-allowed;
+}
+
+.accepted,
+.accepted:focus {
+  border-color: var(--kc-basil-600);
+  padding-right: var(--kc-space-7);
+}
+
+/* Over the input's right end, so it takes no room. */
+.tick {
+  position: absolute;
+  right: var(--kc-space-4);
+  display: flex;
+  color: var(--kc-basil-600);
+  pointer-events: none;
 }
 
 .invalid {

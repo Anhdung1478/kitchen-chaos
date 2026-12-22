@@ -2,6 +2,7 @@ import {
   ApiErrorSchema,
   MatchHistoryResponseSchema,
   PasswordResetRequestResponseSchema,
+  PasswordResetVerifyResponseSchema,
   ProfileResponseSchema,
   SettingsResponseSchema,
   UpdateProfileResponseSchema,
@@ -12,6 +13,8 @@ import {
   type PasswordResetConfirmRequest,
   type PasswordResetRequest,
   type PasswordResetRequestResponse,
+  type PasswordResetVerifyRequest,
+  type PasswordResetVerifyResponse,
   type ProfileResponse,
   type RegisterRequest,
   type SettingsDto,
@@ -41,6 +44,9 @@ export interface ApiClient {
   requestPasswordReset(
     body: PasswordResetRequest,
   ): Promise<ApiResult<PasswordResetRequestResponse>>;
+  verifyPasswordReset(
+    body: PasswordResetVerifyRequest,
+  ): Promise<ApiResult<PasswordResetVerifyResponse>>;
   confirmPasswordReset(body: PasswordResetConfirmRequest): Promise<ApiResult<null>>;
   getProfile(): Promise<ApiResult<ProfileResponse>>;
   patchProfile(body: UpdateProfileRequest): Promise<ApiResult<UpdateProfileResponse>>;
@@ -135,6 +141,14 @@ export function createApiClient(fetchImpl?: typeof fetch, base = ""): ApiClient 
         "POST",
         "/api/auth/password-reset/request",
         PasswordResetRequestResponseSchema,
+        b,
+        false,
+      ),
+    verifyPasswordReset: (b) =>
+      request(
+        "POST",
+        "/api/auth/password-reset/verify",
+        PasswordResetVerifyResponseSchema,
         b,
         false,
       ),

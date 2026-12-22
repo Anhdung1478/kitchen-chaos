@@ -11,7 +11,7 @@ type LabelledField = Parameters<typeof fieldErrorMessage>[2];
 const LABELLED_FIELDS: readonly string[] = ["username", "email", "password", "displayName"];
 
 /**
- * Turns a failed request into texts: `username_taken` and `email_taken` belong to their field,
+ * Turns a failed request into texts: `username_taken`, `email_taken` and `email_not_found` belong to their field,
  * `validation` puts each server code on its field, everything else is a form-level error.
  */
 export function mapApiError<F extends string>(
@@ -25,7 +25,7 @@ export function mapApiError<F extends string>(
 
   if (r.code === "username_taken" && has("username")) {
     found.username = errorMessage(t, r.code);
-  } else if (r.code === "email_taken" && has("email")) {
+  } else if ((r.code === "email_taken" || r.code === "email_not_found") && has("email")) {
     found.email = errorMessage(t, r.code);
   } else if (r.code === "validation") {
     form = errorMessage(t, r.code);
