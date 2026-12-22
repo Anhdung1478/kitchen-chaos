@@ -1,15 +1,24 @@
 import type { ChapterDef } from "@kc/game-content";
 import { useState } from "react";
+import floatingUrl from "../assets/pictures/backdrop-floating-restaurant.webp";
+import marketUrl from "../assets/pictures/backdrop-night-market.webp";
+import starterUrl from "../assets/pictures/backdrop-starter-kitchen.webp";
 import styles from "./Backdrop.module.css";
+
+type Chapter = ChapterDef["id"];
 
 /**
  * The picture behind the menus, by chapter: one of the game's own kitchens, already out of focus and
  * darkened when it was drawn. A chapter without a picture shows the lit lacquer ground.
  */
-export const BACKDROP_URLS: Readonly<Partial<Record<ChapterDef["id"], string>>> = {};
+export const BACKDROP_URLS: Readonly<Partial<Record<Chapter, string>>> = {
+  "starter-kitchen": starterUrl,
+  "night-market": marketUrl,
+  "floating-restaurant": floatingUrl,
+};
 
 /** The brand picture: every screen that belongs to no chapter. */
-const DEFAULT_CHAPTER = "night-market";
+const DEFAULT_CHAPTER: Chapter = "night-market";
 
 /**
  * A kitchen behind the whole window, under two gradients that keep the plates on it readable. When
@@ -19,11 +28,11 @@ export function Backdrop({
   chapter = DEFAULT_CHAPTER,
   strong = false,
 }: {
-  chapter?: ChapterDef["id"];
+  chapter?: Chapter;
   /** The darker edge, for a screen that is one card in the middle (the results). */
   strong?: boolean;
 }) {
-  const [shown, setShown] = useState<{ now: string; before: string | null }>({
+  const [shown, setShown] = useState<{ now: Chapter; before: Chapter | null }>({
     now: chapter,
     before: null,
   });

@@ -1,8 +1,8 @@
 [
   {
     "name": "food",
-    "cell": 128,
-    "columns": 8,
+    "cell": 160,
+    "columns": 9,
     "keys": [
       "dish:banh-mi-pork",
       "dish:banh-mi-egg",
@@ -60,7 +60,24 @@
       "ingredient:egg:cooked:boil",
       "ingredient:curry-block:cooked:boil",
       "ingredient:potato:cooked:boil",
-      "ingredient:carrot:cooked:boil"
+      "ingredient:carrot:cooked:boil",
+      "ingredient:bread:raw",
+      "ingredient:pork:raw",
+      "ingredient:cucumber:raw",
+      "ingredient:carrot:raw",
+      "ingredient:onion:raw",
+      "ingredient:rice:raw",
+      "ingredient:egg:raw",
+      "ingredient:soup-bones:raw",
+      "ingredient:rice-noodles:raw",
+      "ingredient:beef:raw",
+      "ingredient:herbs:raw",
+      "ingredient:shrimp:raw",
+      "ingredient:lettuce:raw",
+      "ingredient:wheat-noodles:raw",
+      "ingredient:chicken:raw",
+      "ingredient:potato:raw",
+      "ingredient:curry-block:raw"
     ]
   },
   {

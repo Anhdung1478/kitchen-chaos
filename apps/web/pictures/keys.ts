@@ -1,15 +1,18 @@
-import { CHEFS, listRecipes } from "@kc/game-content";
+import { CHEFS, listIngredients, listRecipes } from "@kc/game-content";
 
 /** One sheet: square cells of `cell` pixels, filled row by row in the order of `keys` (model keys). */
 export interface SheetPlan {
   readonly name: "food" | "chefs";
-  /** Twice the largest size the UI shows its pictures at, for dense screens. */
+  /** About twice the largest size the UI shows its pictures at, for dense screens. */
   readonly cell: number;
   readonly columns: number;
   readonly keys: readonly string[];
 }
 
-/** Every dish, then every ingredient in each state a recipe asks for (raw, chopped, cooked and how). */
+/**
+ * Every dish, then every ingredient in each state a recipe asks for (raw, chopped, cooked and how),
+ * then every ingredient raw, as it lies in its crate.
+ */
 function foodKeys(): string[] {
   const recipes = listRecipes();
   const ingredients = recipes.flatMap((r) =>
@@ -17,7 +20,8 @@ function foodKeys(): string[] {
       (c) => `ingredient:${c.ingredient}:${c.state}${c.method ? `:${c.method}` : ""}`,
     ),
   );
-  return [...recipes.map((r) => `dish:${r.id}`), ...new Set(ingredients)];
+  const raw = listIngredients().map((i) => `ingredient:${i.id}:raw`);
+  return [...recipes.map((r) => `dish:${r.id}`), ...new Set([...ingredients, ...raw])];
 }
 
 const plan = (name: SheetPlan["name"], cell: number, keys: string[]): SheetPlan => ({
@@ -27,10 +31,10 @@ const plan = (name: SheetPlan["name"], cell: number, keys: string[]): SheetPlan 
   keys,
 });
 
-/** Everything the app shows a picture of. Dishes show at up to 38 CSS pixels, chefs at up to 88. */
+/** Everything the app shows a picture of. Food shows at up to 75 CSS pixels, chefs at up to 88. */
 export function sheetPlans(): SheetPlan[] {
   return [
-    plan("food", 128, foodKeys()),
+    plan("food", 160, foodKeys()),
     plan(
       "chefs",
       176,

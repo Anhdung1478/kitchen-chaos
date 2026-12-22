@@ -1,7 +1,25 @@
 import { createHash } from "node:crypto";
 import { createIconStage, createRendererKit, RENDER_SETTINGS } from "@kc/game-renderer";
-import { Color, InstancedMesh, Light, Mesh, REVISION, Texture, type Object3D } from "three";
-import { PICTURE_KIT, SUPERSAMPLE, WEBP_QUALITY } from "./settings";
+import {
+  Color,
+  DataTexture,
+  DirectionalLight,
+  InstancedMesh,
+  Light,
+  Mesh,
+  Points,
+  REVISION,
+  ShaderMaterial,
+  Texture,
+  Vector2,
+  Vector3,
+  Vector4,
+  type Camera,
+  type Object3D,
+  type Scene,
+} from "three";
+import { BACKDROP_CHAPTERS, createBackdropStage } from "./backdrop";
+import { PICTURE_KIT } from "./settings";
 import type { SheetPlan } from "./keys";
 
 /**
@@ -54,6 +72,28 @@ class Fingerprinter {
 /** Bookkeeping of three.js that never changes how a material looks, and ids that differ every run. */
 const NOT_LOOK = new Set(["uuid", "id", "version", "needsUpdate", "name"]);
 
+/** What a shader is given besides its code: numbers, vectors, colours and textures made of data. */
+function printUniforms(print: Fingerprinter, material: ShaderMaterial): void {
+  for (const name of Object.keys(material.uniforms).sort()) {
+    const value: unknown = material.uniforms[name]?.value;
+    if (typeof value === "number") print.numbers(name, [value]);
+    else if (value === null || typeof value === "boolean") print.text(`${name}=${value}`);
+    else if (value instanceof DataTexture) {
+      const { data, width, height } = value.image;
+      print.text(`${name} ${width}x${height}`);
+      print.numbers(name, data ?? []);
+    } else if (
+      value instanceof Color ||
+      value instanceof Vector2 ||
+      value instanceof Vector3 ||
+      value instanceof Vector4
+    ) {
+      print.numbers(name, value.toArray());
+    } else
+      throw new Error(`a fingerprint cannot see into uniform ${name}: teach fingerprint.ts first`);
+  }
+}
+
 /** Every plain setting of a material or light: numbers, switches, texts and colours. */
 function printSettings(print: Fingerprinter, object: object): void {
   for (const [name, value] of Object.entries(object).sort(([a], [b]) => (a < b ? -1 : 1))) {
@@ -77,7 +117,11 @@ function printScene(print: Fingerprinter, root: Object3D): void {
     print.text(o.type);
     print.numbers("place", o.matrixWorld.elements);
     if (o instanceof Light) printSettings(print, o);
-    if (!(o instanceof Mesh)) return;
+    if (o instanceof DirectionalLight) {
+      print.numbers("target", o.target.matrixWorld.elements);
+      if (o.castShadow) throw new Error("the pictures are drawn without shadows");
+    }
+    if (!(o instanceof Mesh || o instanceof Points)) return;
     if (o instanceof InstancedMesh) {
       print.numbers("instances", o.instanceMatrix.array.slice(0, o.count * 16));
       if (o.instanceColor !== null) print.numbers("tints", o.instanceColor.array);
@@ -92,7 +136,10 @@ function printScene(print: Fingerprinter, root: Object3D): void {
     const { drawRange, groups } = geometry;
     print.text(`range ${drawRange.start} ${drawRange.count}`);
     print.text(`groups ${JSON.stringify(groups)}`);
-    for (const material of [(o as Mesh).material].flat()) printSettings(print, material);
+    for (const material of [(o as Mesh).material].flat()) {
+      printSettings(print, material);
+      if (material instanceof ShaderMaterial) printUniforms(print, material);
+    }
   });
 }
 
@@ -102,6 +149,22 @@ export function sceneFingerprint(root: Object3D): Fingerprint {
   printScene(print, root);
   return print.result();
 }
+
+function printCamera(print: Fingerprinter, camera: Camera): void {
+  camera.updateMatrixWorld(true);
+  print.numbers("camera", camera.matrixWorld.elements);
+  print.numbers("lens", camera.projectionMatrix.elements);
+}
+
+/** What lies behind everything in the scene, and the haze over it. */
+function printAir(print: Fingerprinter, { background, fog }: Scene): void {
+  if (background instanceof Color) print.numbers("background", background.toArray());
+  else if (background !== null) throw new Error("a fingerprint knows plain backgrounds only");
+  if (fog !== null) printSettings(print, fog);
+}
+
+/** The files in this folder that decide how a picture is drawn from its scene. */
+export const DRAWING_CODE = ["draw.ts", "settings.ts"];
 
 /**
  * One fingerprint per picture, from what is drawn (the built model, the picture camera and lights,
@@ -114,16 +177,30 @@ export function fingerprints(plans: readonly SheetPlan[]): Record<string, Finger
   for (const { cell, keys } of plans) {
     for (const key of keys) {
       const print = new Fingerprinter();
-      print.text(JSON.stringify([REVISION, cell, SUPERSAMPLE, WEBP_QUALITY, RENDER_SETTINGS]));
+      print.text(JSON.stringify([REVISION, cell, RENDER_SETTINGS]));
       stage.frame(kit.registry.createSync(key));
       printScene(print, stage.scene);
-      stage.camera.updateMatrixWorld(true);
-      print.numbers("camera", stage.camera.matrixWorld.elements);
-      print.numbers("lens", stage.camera.projectionMatrix.elements);
+      printCamera(print, stage.camera);
       out[key] = print.result();
     }
   }
   kit.dispose();
+  return out;
+}
+
+/** One fingerprint per chapter: its kitchen as the backdrop shows it. */
+export function backdropFingerprints(): Record<string, Fingerprint> {
+  const out: Record<string, Fingerprint> = {};
+  for (const chapter of BACKDROP_CHAPTERS) {
+    const print = new Fingerprinter();
+    print.text(JSON.stringify([REVISION, RENDER_SETTINGS]));
+    const { kit, scene, camera } = createBackdropStage(chapter);
+    printScene(print, scene);
+    printAir(print, scene);
+    printCamera(print, camera);
+    out[chapter] = print.result();
+    kit.dispose();
+  }
   return out;
 }
 

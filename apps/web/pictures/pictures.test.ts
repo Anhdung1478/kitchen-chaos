@@ -1,14 +1,25 @@
 // @vitest-environment node
 import { existsSync, readFileSync } from "node:fs";
-import { CHEFS, listRecipes } from "@kc/game-content";
+import { CHAPTERS, CHEFS, listIngredients, listRecipes } from "@kc/game-content";
 import { createRendererKit } from "@kc/game-renderer";
 import { isValidElement, type ReactNode } from "react";
-import { BoxGeometry, Mesh, MeshBasicMaterial, type BufferGeometry } from "three";
+import {
+  BoxGeometry,
+  Color,
+  DataTexture,
+  Mesh,
+  MeshBasicMaterial,
+  ShaderMaterial,
+  type BufferGeometry,
+} from "three";
 import { describe, expect, it } from "vitest";
 import { createT } from "../src/i18n/translate";
 import { buildOrderCardData, dishContents } from "../src/screens/hud/orderCardData";
+import { BACKDROP_URLS } from "../src/ui/Backdrop";
 import {
+  backdropFingerprints,
   codeFingerprint,
+  DRAWING_CODE,
   fileFingerprint,
   fingerprints,
   sameFingerprint,
@@ -28,6 +39,7 @@ const saved = json("./fingerprints.json") as {
   files: Record<string, string>;
   drawing: string;
   pictures: Record<string, Fingerprint>;
+  backdrops: Record<string, Fingerprint>;
 } | null;
 
 /** The model key of an icon element (a ModelIcon). */
@@ -39,7 +51,7 @@ function keyOf(icon: ReactNode): string {
 }
 
 describe("the shipped pictures", () => {
-  it("have one for every dish, every ingredient on a card or list, and every chef", () => {
+  it("have one for every dish, every ingredient on a card or list and raw, and every chef", () => {
     const t = createT("en");
     const asked = new Set(CHEFS.map((c) => `chef:${c.id}`));
     for (const { id } of listRecipes()) {
@@ -47,6 +59,7 @@ describe("the shipped pictures", () => {
       for (const icon of [card.icon, ...card.components.map((c) => c.icon)]) asked.add(keyOf(icon));
       for (const c of dishContents(t, id)) asked.add(c.modelKey);
     }
+    for (const { id } of listIngredients()) asked.add(`ingredient:${id}:raw`);
     expect([...asked].sort()).toEqual(plans.flatMap((p) => p.keys).sort());
     expect(shipped, `the list of pictures changed: ${REBUILD}`).toEqual(plans);
   });
@@ -66,13 +79,26 @@ describe("the shipped pictures", () => {
     expect(changed, `these models look different now: ${REBUILD}`).toEqual([]);
   });
 
+  it("have a backdrop for every chapter, of its kitchen as it is now", () => {
+    const now = backdropFingerprints();
+    expect(Object.keys(now)).toEqual(CHAPTERS.map((c) => c.id));
+    expect(Object.keys(BACKDROP_URLS).sort()).toEqual(Object.keys(now).sort());
+    const changed = Object.keys(now).filter(
+      (chapter) => !sameFingerprint(now[chapter], saved?.backdrops[chapter]),
+    );
+    expect(changed, `these kitchens look different now: ${REBUILD}`).toEqual([]);
+  });
+
   it("were drawn by the drawing code as it is now", () => {
-    const now = codeFingerprint(readFileSync(at("./draw.ts"), "utf8"));
-    expect(now, `draw.ts changed: ${REBUILD}`).toBe(saved?.drawing);
+    const code = DRAWING_CODE.map((name) => readFileSync(at(`./${name}`), "utf8")).join("\n");
+    const now = codeFingerprint(code);
+    expect(now, `the drawing code changed: ${REBUILD}`).toBe(saved?.drawing);
   });
 
   it("are the files their list was written with", () => {
-    for (const { name } of plans) {
+    const names = [...plans.map((p) => p.name), ...CHAPTERS.map((c) => `backdrop-${c.id}`)];
+    expect(Object.keys(saved?.files ?? {}).sort()).toEqual([...names].sort());
+    for (const name of names) {
       const file = at(`../src/assets/pictures/${name}.webp`);
       const mark = existsSync(file) ? fileFingerprint(readFileSync(file)) : "missing";
       expect(mark, `${name}.webp does not belong to the list: ${REBUILD}`).toBe(saved?.files[name]);
@@ -88,6 +114,25 @@ describe("a fingerprint", () => {
     const mesh = new Mesh(new BoxGeometry(), new MeshBasicMaterial());
     const before = sceneFingerprint(mesh);
     change(mesh.geometry);
+    expect(sameFingerprint(before, sceneFingerprint(mesh))).toBe(false);
+  });
+
+  it.each<[string, (material: ShaderMaterial) => void]>([
+    ["colour", ({ uniforms }) => (uniforms["tint"]!.value as Color).set("#123457")],
+    [
+      "texture",
+      ({ uniforms }) => ((uniforms["map"]!.value as DataTexture).image.data as Uint8Array).fill(9),
+    ],
+  ])("notices a change of a shader's %s", (_, change) => {
+    const material = new ShaderMaterial({
+      uniforms: {
+        tint: { value: new Color("#123456") },
+        map: { value: new DataTexture(new Uint8Array(4), 1, 1) },
+      },
+    });
+    const mesh = new Mesh(new BoxGeometry(), material);
+    const before = sceneFingerprint(mesh);
+    change(material);
     expect(sameFingerprint(before, sceneFingerprint(mesh))).toBe(false);
   });
 
