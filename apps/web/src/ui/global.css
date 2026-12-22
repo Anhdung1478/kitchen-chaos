@@ -14,48 +14,63 @@ body,
   height: 100%;
 }
 
+/*
+ * The menus are drawn once, for a 1280x720 window, in rem; the root size follows the window, so that
+ * one layout serves every size (0.8 at 1024x576, 1.5 at 1920x1080 and above).
+ */
+html {
+  font-size: clamp(12.8px, min(1.25vw, 2.2222vh), 24px);
+  color-scheme: dark;
+}
+
 body {
-  background:
-    radial-gradient(ellipse at 50% 30%, transparent 45%, var(--kc-backdrop-edge) 100%),
-    linear-gradient(
-      45deg,
-      var(--kc-backdrop-tile) 25%,
-      transparent 25%,
-      transparent 75%,
-      var(--kc-backdrop-tile) 75%
-    ),
-    linear-gradient(
-      45deg,
-      var(--kc-backdrop-tile) 25%,
-      transparent 25%,
-      transparent 75%,
-      var(--kc-backdrop-tile) 75%
-    ),
-    var(--kc-cream-50);
-  background-size:
-    100% 100%,
-    96px 96px,
-    96px 96px;
-  background-position:
-    0 0,
-    0 0,
-    48px 48px;
-  background-attachment: fixed;
-  color: var(--kc-ink-800);
+  background: var(--kc-ground) fixed var(--kc-then-950);
+  color: var(--kc-egg-50);
   font-family: var(--kc-font-body);
   font-size: var(--kc-text-body-size);
   line-height: var(--kc-text-body-line);
   font-weight: var(--kc-text-body-weight);
+  -webkit-font-smoothing: antialiased;
 }
 
+/*
+ * The one focus ring, on everything that can take the keyboard's focus. It wins over a component's
+ * own outline, so that no screen loses it or draws another; a component may only move it
+ * (`outline-offset`, where its edge would be cut).
+ */
 :focus-visible {
-  box-shadow: var(--kc-ring-focus);
-  outline: none;
+  outline: 0.125rem solid var(--kc-gold-200) !important;
+  outline-offset: 0.1875rem;
 }
 
-/* A screen's h1 takes focus by script after navigation (ScreenTransition): it is not a control, so no ring. */
-h1[tabindex="-1"]:focus-visible {
-  box-shadow: none;
+/* Focused by script only, never by Tab: a screen's h1 after navigation (ScreenTransition), and a
+   dialog with nothing in it to focus. They are not controls, so no ring. */
+h1[tabindex="-1"]:focus-visible,
+[role="dialog"]:focus-visible {
+  outline: none !important;
+}
+
+/* Thin gold scroll bars. The standard properties are for browsers without the first set: where both
+   work, setting them would switch the first set off. */
+::-webkit-scrollbar {
+  width: 0.375rem;
+  height: 0.375rem;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--kc-scrollbar);
+  border-radius: 0.1875rem;
+}
+
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--kc-scrollbar) transparent;
+  }
 }
 
 .kc-visually-hidden {
@@ -70,8 +85,25 @@ h1[tabindex="-1"]:focus-visible {
   border: 0;
 }
 
-html[lang="en"] .kc-upper {
+.kc-upper {
   text-transform: uppercase;
+}
+
+/* The small caption over a field or beside a value. */
+.kc-label {
+  color: var(--kc-egg-400);
+  font-size: var(--kc-fs-micro);
+  line-height: 1.45;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+/* A number that changes, or that stands in a column of numbers. */
+.kc-num {
+  font-family: var(--kc-font-display);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums lining-nums;
 }
 
 @keyframes kc-pop {

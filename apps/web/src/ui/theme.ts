@@ -22,7 +22,7 @@ export const CHEF_COLORS: Readonly<Record<string, string>> = {
 /** The colour of a map piece whose key has no entry in MAP_COLORS. */
 export const MAP_FALLBACK_COLOR = "#C99A63";
 
-/** `--kc-ink-800`. */
+/** The dark brown of the chefs' noses. A colour of the scene only: no stylesheet uses it. */
 export const INK_800 = "#2E1F16";
 
 /** `--kc-chef-fallback`: a chef whose id has no colour. */
@@ -71,7 +71,7 @@ export const LEVEL_MAP_THEMES: Readonly<Record<string, Readonly<Record<string, s
   },
 };
 
-export const MOTION_MS = { instant: 80, fast: 140, base: 220, slow: 360, pop: 480 } as const;
+export const MOTION_MS = { fast: 120, base: 180, story: 450 } as const;
 
 /**
  * The normal-size HUD's margins (the band at the top is the order cards' bottom edge; see

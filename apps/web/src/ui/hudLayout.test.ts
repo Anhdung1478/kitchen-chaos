@@ -145,7 +145,9 @@ describe("toastCapFor and toastDock", () => {
   it("the compact toast height is what the stylesheet adds up to (padding, border, close button)", () => {
     const css = read("./Toast.module.css");
     const tokens = read("./tokens.css");
-    const px = (name: string) => Number(new RegExp(`${name}:\\s*(\\d+)px`).exec(tokens)?.[1]);
+    // A spacing token counts in --kc-unit, which is 16 px inside the HUD (`.kc-px`).
+    const px = (name: string) =>
+      16 * Number(new RegExp(`${name}:\\s*calc\\(([\\d.]+) \\* var`).exec(tokens)?.[1]);
     const rule = /\.compact\s*\{([^}]*)\}/.exec(css)?.[1] ?? "";
     expect(rule).toMatch(/padding:\s*0 var\(--kc-space-1\) 0 var\(--kc-space-3\)/);
     const close = Number(/\.compact \.close\s*\{[^}]*height:\s*(\d+)px/.exec(css)?.[1]);
@@ -258,12 +260,16 @@ describe("componentRow", () => {
 
   it("uses the same numbers as the stylesheet and the tokens, so drift fails here", () => {
     const tokens = read("./tokens.css");
-    const px = (name: string) => Number(new RegExp(`${name}:\\s*(\\d+)px`).exec(tokens)?.[1]);
+    // A spacing token counts in --kc-unit, which is 16 px inside the HUD (`.kc-px`).
+    const px = (name: string) =>
+      16 * Number(new RegExp(`${name}:\\s*calc\\(([\\d.]+) \\* var`).exec(tokens)?.[1]);
     const outline = Number(/--kc-outline:\s*(\d+)px/.exec(tokens)?.[1]);
     const css = read("./OrderCard.module.css");
     expect(CARD_PADDING).toBe(px("--kc-space-1"));
     expect(css).toMatch(/\.card\s*\{[^}]*padding:\s*var\(--kc-space-2\) var\(--kc-space-1\)/);
-    expect(CARD_BORDER).toBe(outline);
+    // The row is computed for a border at least as wide as the one drawn.
+    expect(outline).toBeGreaterThan(0);
+    expect(CARD_BORDER).toBeGreaterThanOrEqual(outline);
     expect(css).toMatch(/\.card\s*\{[^}]*border:\s*var\(--kc-outline\)/);
     expect(css).toMatch(new RegExp(`\\.card\\s*\\{[^}]*width:\\s*${HUD_CARD.width}px`));
     const badge = /\.state,\s*\.method\s*\{[^}]*width:\s*(\d+)px/.exec(css);

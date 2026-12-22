@@ -3,7 +3,6 @@ import css from "./tokens.css?raw";
 import {
   CHEF_COLORS,
   CHEF_FALLBACK_COLOR,
-  INK_800,
   MAP_FALLBACK_COLOR,
   HUD_SAFE_AREA,
   MAP_COLORS,
@@ -19,7 +18,6 @@ function cssValue(name: string): string | undefined {
 
 describe("theme mirrors tokens.css", () => {
   it("named constants", () => {
-    expect(cssValue("--kc-ink-800")?.toLowerCase()).toBe(INK_800.toLowerCase());
     expect(cssValue("--kc-chef-fallback")?.toLowerCase()).toBe(CHEF_FALLBACK_COLOR.toLowerCase());
     expect(cssValue("--kc-map-counter")?.toLowerCase()).toBe(MAP_FALLBACK_COLOR.toLowerCase());
   });

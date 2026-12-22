@@ -593,7 +593,7 @@ export function WorldLabels(): JSX.Element {
   const show = runtime !== null && playing && runtime.mySlot >= 0;
   return (
     <div
-      className={styles.root}
+      className={cx("kc-px", styles.root)}
       data-testid="world-labels"
       aria-hidden="true"
       style={{ pointerEvents: "none" }}

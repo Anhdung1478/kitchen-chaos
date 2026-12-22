@@ -49,10 +49,20 @@ describe("global.css", () => {
     expect(source).not.toMatch(/^\.status[\s{-]/m);
   });
 
+  it("draws one focus outline on everything, over any outline of a component's own", () => {
+    expect(css("global.css")).toMatch(
+      /\n:focus-visible\s*\{\s*outline: 0\.125rem solid var\(--kc-gold-200\) !important;\s*outline-offset: 0\.1875rem;\s*\}/,
+    );
+  });
+
   it("gives no focus ring to a heading that is only focused by script", () => {
     expect(css("global.css")).toMatch(
-      /h1\[tabindex="-1"\]:focus-visible\s*\{[^}]*box-shadow:\s*none/,
+      /h1\[tabindex="-1"\]:focus-visible,\s*\[role="dialog"\]:focus-visible\s*\{\s*outline:\s*none !important/,
     );
+  });
+
+  it("capitals do not depend on the language", () => {
+    expect(css("global.css")).toMatch(/\n\.kc-upper\s*\{\s*text-transform:\s*uppercase/);
   });
 });
 

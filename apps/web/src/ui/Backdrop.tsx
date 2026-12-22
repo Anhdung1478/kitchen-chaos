@@ -1,0 +1,52 @@
+import type { ChapterDef } from "@kc/game-content";
+import { useState } from "react";
+import styles from "./Backdrop.module.css";
+
+/**
+ * The picture behind the menus, by chapter: one of the game's own kitchens, already out of focus and
+ * darkened when it was drawn. A chapter without a picture shows the lit lacquer ground.
+ */
+export const BACKDROP_URLS: Readonly<Partial<Record<ChapterDef["id"], string>>> = {};
+
+/** The brand picture: every screen that belongs to no chapter. */
+const DEFAULT_CHAPTER = "night-market";
+
+/**
+ * A kitchen behind the whole window, under two gradients that keep the plates on it readable. When
+ * the chapter changes, the new picture fades in over the old one.
+ */
+export function Backdrop({
+  chapter = DEFAULT_CHAPTER,
+  strong = false,
+}: {
+  chapter?: ChapterDef["id"];
+  /** The darker edge, for a screen that is one card in the middle (the results). */
+  strong?: boolean;
+}) {
+  const [shown, setShown] = useState<{ now: string; before: string | null }>({
+    now: chapter,
+    before: null,
+  });
+  if (shown.now !== chapter) setShown({ now: chapter, before: shown.now });
+  const layers = shown.before === null ? [shown.now] : [shown.before, shown.now];
+  return (
+    <div
+      className={styles.backdrop}
+      aria-hidden="true"
+      data-testid="backdrop"
+      data-chapter={chapter}
+    >
+      {layers.map((id) => {
+        const url = BACKDROP_URLS[id];
+        return (
+          <div
+            key={id}
+            className={styles.picture}
+            style={url === undefined ? undefined : { backgroundImage: `url("${url}")` }}
+          />
+        );
+      })}
+      <div className={strong ? styles.vignetteStrong : styles.vignette} />
+    </div>
+  );
+}

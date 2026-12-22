@@ -53,9 +53,12 @@ describe("custom properties", () => {
     expect(dangling).toEqual([]);
   });
 
-  it("gives the drop-edge tokens a colour", () => {
+  it("has no hard offset shadow (0 Npx 0 colour) in the tokens", () => {
     const tokens = readFileSync(join(import.meta.dirname, "tokens.css"), "utf8");
-    expect(tokens).toMatch(/--kc-shadow-edge-sm:\s*0 3px 0 var\(--kc-cream-300\)/);
-    expect(tokens).toMatch(/--kc-shadow-edge-md:\s*0 6px 0 var\(--kc-ink-800\)/);
+    // An inset light edge and a one-pixel text shadow are not a drop edge.
+    const shadows = [...tokens.matchAll(/--kc-shadow-(?!primary-text)[a-z-]+:\s*([^;]+);/g)];
+    expect(shadows.length).toBeGreaterThan(0);
+    for (const [, value] of shadows)
+      expect(value).not.toMatch(/(?<!inset )\b0 [\d.]*[1-9]\d*(px|rem) 0 /);
   });
 });

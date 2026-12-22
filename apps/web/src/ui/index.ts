@@ -1,3 +1,4 @@
+export { Backdrop } from "./Backdrop";
 export { Badge } from "./Badge";
 export { ChefPortrait } from "./ChefPortrait";
 export { Button, type ButtonVariant } from "./Button";

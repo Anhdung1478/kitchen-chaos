@@ -1,0 +1,40 @@
+/* Behind the content of the screen that holds it: that screen isolates its own stacking. */
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.picture,
+.vignette,
+.vignetteStrong {
+  position: absolute;
+  inset: 0;
+}
+
+.picture {
+  background-image: var(--kc-ground);
+  background-position: center;
+  background-size: cover;
+}
+
+/* The second picture is the one just chosen: it comes in over the one before. */
+.picture + .picture {
+  animation: appear var(--kc-dur-base) var(--kc-ease-out) backwards;
+}
+
+.vignette {
+  background: var(--kc-vignette);
+}
+
+.vignetteStrong {
+  background: var(--kc-vignette-strong);
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}

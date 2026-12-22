@@ -1,42 +1,135 @@
+/*
+ * Lacquer and lantern: five materials, each with one job. Lacquer (then) is the panel, jade the well
+ * a thing sits in and what is selected or ready, gold leaf the trim, the headings and the numbers
+ * that matter, vermilion (son) the one action of a screen and urgency, eggshell the text.
+ */
 :root {
-  /* Colour — Direction A: Warm Artisanal Street-Kitchen */
-  --kc-cream-50: #fff6e5;
-  --kc-cream-100: #f7e8ce;
-  --kc-cream-200: #edd6b3;
-  --kc-cream-300: #d9ba8c;
-  --kc-ink-800: #2e1f16;
-  --kc-ink-600: #664a37;
-  --kc-white: #ffffff;
-  --kc-tomato-400: #ec6450;
-  --kc-tomato-500: #dc4b39;
-  --kc-tomato-600: #c93b2b;
-  --kc-tomato-800: #8a2318;
-  --kc-basil-600: #2c7a42;
-  --kc-basil-500: #358c4e;
-  --kc-basil-800: #1b522a;
-  --kc-basil-200: #cde6be;
-  --kc-yolk-400: #f4b92a;
-  --kc-yolk-700: #bd8300;
-  --kc-yolk-200: #fce6a8;
-  --kc-blueberry-600: #2d5fc4;
-  --kc-chili-700: #b3261e;
-  --kc-chili-900: #7a1812;
-  --kc-chili-200: #fbd3cc;
-  --kc-disabled-bg: #d9cbb6;
-  --kc-disabled-ink: #5c4838;
-  --kc-disabled-edge: #bba88e;
+  --kc-then-950: #120c0a;
+  --kc-then-900: #1a1210;
+  --kc-then-800: #251813;
+  --kc-then-700: #33221b;
+  --kc-then-600: #4a3328;
+  --kc-then-500: #6a4a3a;
+  --kc-jade-950: #0a2220;
+  --kc-jade-900: #0e2f2c;
+  --kc-jade-800: #13413c;
+  --kc-jade-700: #1a5a53;
+  --kc-jade-500: #2f9a8a;
+  --kc-jade-300: #7fdcc4;
+  --kc-gold-200: #ffe9b0;
+  --kc-gold-400: #f6c85c;
+  --kc-gold-500: #d8a545;
+  --kc-gold-700: #8f6c2c;
+  --kc-son-300: #ff9a78;
+  --kc-son-400: #f8674a;
+  --kc-son-500: #e2452c;
+  --kc-son-600: #bf3520;
+  --kc-son-800: #6f1d12;
+  --kc-egg-50: #fbf3e2;
+  --kc-egg-200: #e4d5b8;
+  --kc-egg-400: #b9a688;
+  /* Only for a disabled or zero value, 14 px bold or more, and never on jade. */
+  --kc-egg-600: #8a7862;
+
+  /* State */
+  --kc-good: #6fd49a;
+  --kc-warn: #f6c85c;
+  --kc-bad: #ff6f58;
+
+  /* Player slots: a bar, a ring or a dot, never a fill behind text. */
   --kc-slot-coral: #ff7a66;
   --kc-slot-sky: #4db2f0;
   --kc-slot-lime: #9ed24a;
   --kc-slot-sun: #ffc933;
-  --kc-timer-ok: #5db85c;
-  --kc-timer-warn: #f4b92a;
-  --kc-timer-danger: #e0402f;
-  --kc-scrim: rgba(46, 31, 22, 0.55);
-  --kc-scrim-hud: rgba(46, 31, 22, 0.34);
-  /* The page backdrop: the checker's darker tile (cream-100) and the warm edge around it. */
-  --kc-backdrop-tile: rgba(247, 232, 206, 0.52);
-  --kc-backdrop-edge: rgba(138, 92, 54, 0.14);
+
+  /* The five ways to prepare: the step glyphs and nowhere else. */
+  --kc-step-chop: #b9e37a;
+  --kc-step-boil: #7cc4f2;
+  --kc-step-fry: #f6c85c;
+  --kc-step-grill: #ff9a5c;
+  --kc-step-steam: #e9f3ee;
+
+  /* Lines */
+  --kc-trim: rgba(216, 165, 69, 0.8);
+  --kc-trim-dim: rgba(216, 165, 69, 0.3);
+  --kc-hair: rgba(216, 165, 69, 0.16);
+  --kc-locked-line: rgba(216, 165, 69, 0.2);
+
+  /* Surfaces: the plate and its variants, the well, a row in a list, what is mine, what is selected. */
+  --kc-plate-face:
+    linear-gradient(180deg, rgba(255, 233, 176, 0.055), rgba(255, 233, 176, 0) 3.5rem),
+    linear-gradient(180deg, var(--kc-then-900), var(--kc-then-800));
+  --kc-plate-hud-face: linear-gradient(180deg, rgba(26, 18, 16, 0.95), rgba(37, 24, 19, 0.93));
+  --kc-plate-quiet-face: rgba(18, 12, 10, 0.42);
+  --kc-well-face: radial-gradient(120% 120% at 50% 20%, var(--kc-jade-800), var(--kc-jade-950));
+  --kc-well-line: rgba(127, 220, 196, 0.28);
+  --kc-row-face: rgba(10, 8, 7, 0.45);
+  --kc-row-line: rgba(255, 233, 176, 0.07);
+  --kc-mine-face: linear-gradient(90deg, rgba(216, 165, 69, 0.16), rgba(216, 165, 69, 0.03));
+  --kc-mine-line: rgba(216, 165, 69, 0.45);
+  --kc-selected-face: linear-gradient(180deg, #1c5b53, var(--kc-jade-800));
+  /* Over the scene: a toast. */
+  --kc-tag-face: rgba(18, 12, 10, 0.95);
+  --kc-scrim: rgba(18, 12, 10, 0.72);
+  --kc-scrim-hud: rgba(18, 12, 10, 0.55);
+
+  /* Buttons, icon buttons and tabs */
+  --kc-btn-face: linear-gradient(180deg, var(--kc-then-700), var(--kc-then-800));
+  --kc-btn-face-hover: linear-gradient(180deg, #41291f, #2c1c16);
+  --kc-btn-line: rgba(216, 165, 69, 0.5);
+  --kc-primary-face: linear-gradient(
+    180deg,
+    var(--kc-son-400),
+    var(--kc-son-500) 55%,
+    var(--kc-son-600)
+  );
+  --kc-primary-face-hover: linear-gradient(180deg, #f87055, #e45039 55%, #c3412d);
+  --kc-primary-line: #ff8e6e;
+  /* Text on vermilion: 19 px at weight 800 or larger, never less. */
+  --kc-on-son: #fff7ea;
+  --kc-ready-face: linear-gradient(180deg, #217166, var(--kc-jade-700));
+  --kc-on-ready: #eafff8;
+  --kc-iconbtn-face: rgba(10, 34, 32, 0.6);
+  --kc-tab-track: rgba(10, 8, 7, 0.55);
+  --kc-tab-face: linear-gradient(180deg, rgba(216, 165, 69, 0.26), rgba(216, 165, 69, 0.12));
+  --kc-tab-line: rgba(216, 165, 69, 0.55);
+
+  /* The string of lights after a heading: a bead of gold-500, then this line, fading. */
+  --kc-lights: rgba(216, 165, 69, 0.55);
+  --kc-lights-end: rgba(216, 165, 69, 0);
+  --kc-star-edge: #fff0c0;
+  --kc-star-glow: rgba(246, 200, 92, 0.55);
+  --kc-scrollbar: rgba(216, 165, 69, 0.4);
+
+  /* The page: what shows where there is no kitchen picture, and the gradients over one. */
+  --kc-ground: radial-gradient(120% 90% at 50% 30%, #3a2416, var(--kc-then-950));
+  --kc-vignette:
+    radial-gradient(120% 90% at 50% 40%, rgba(18, 12, 10, 0) 30%, rgba(18, 12, 10, 0.7) 100%),
+    linear-gradient(
+      180deg,
+      rgba(18, 12, 10, 0.5),
+      rgba(18, 12, 10, 0.18) 30%,
+      rgba(18, 12, 10, 0.55)
+    );
+  --kc-vignette-strong: radial-gradient(
+    90% 80% at 50% 45%,
+    rgba(18, 12, 10, 0.15),
+    rgba(18, 12, 10, 0.66)
+  );
+
+  /* Shadows and the four glows (the primary button, what is selected, a lit star, a danger card) */
+  --kc-shadow-plate: 0 1rem 2.25rem rgba(0, 0, 0, 0.55), inset 0 0 0 1px rgba(0, 0, 0, 0.55);
+  --kc-shadow-hud: 0 0.375rem 1rem rgba(0, 0, 0, 0.5), inset 0 0 0 1px rgba(0, 0, 0, 0.55);
+  --kc-shadow-btn: inset 0 1px 0 rgba(255, 233, 176, 0.12), 0 0.125rem 0.375rem rgba(0, 0, 0, 0.4);
+  --kc-shadow-primary:
+    inset 0 1px 0 rgba(255, 220, 200, 0.5), 0 0 1.25rem rgba(248, 103, 74, 0.32),
+    0 0.125rem 0.375rem rgba(0, 0, 0, 0.45);
+  --kc-shadow-ready:
+    inset 0 1px 0 rgba(200, 255, 240, 0.35), 0 0.125rem 0.375rem rgba(0, 0, 0, 0.45);
+  --kc-shadow-well: inset 0 0.125rem 0.375rem rgba(0, 0, 0, 0.45);
+  --kc-shadow-ring: rgba(0, 0, 0, 0.6);
+  --kc-shadow-primary-text: 0 1px 0 rgba(111, 29, 18, 0.7);
+  --kc-glow-selected: 0 0 0 1px var(--kc-gold-400), 0 0 1.125rem rgba(246, 200, 92, 0.35);
 
   /* Chef colours */
   --kc-chef-fallback: #c9ced6;
@@ -68,59 +161,16 @@
   --kc-font-display: "Baloo 2 Variable", "Nunito Variable", system-ui, "Segoe UI", sans-serif;
   --kc-font-body: "Nunito Variable", system-ui, "Segoe UI", Roboto, sans-serif;
 
-  /* Type scale */
-  --kc-text-countdown-size: 160px;
-  --kc-text-countdown-line: 1;
-  --kc-text-countdown-weight: 800;
-  --kc-text-hero-size: 72px;
-  --kc-text-hero-line: 1.05;
-  --kc-text-hero-weight: 800;
-  --kc-text-display-size: 48px;
-  --kc-text-display-line: 1.1;
-  --kc-text-display-weight: 800;
-  --kc-text-h1-size: 34px;
-  --kc-text-h1-line: 1.15;
-  --kc-text-h1-weight: 800;
-  --kc-text-h2-size: 26px;
-  --kc-text-h2-line: 1.2;
-  --kc-text-h2-weight: 700;
-  --kc-text-h3-size: 20px;
-  --kc-text-h3-line: 1.25;
-  --kc-text-h3-weight: 700;
-  --kc-text-body-lg-size: 18px;
-  --kc-text-body-lg-line: 1.45;
-  --kc-text-body-lg-weight: 600;
-  --kc-text-body-size: 16px;
-  --kc-text-body-line: 1.5;
-  --kc-text-body-weight: 600;
-  --kc-text-small-size: 14px;
-  --kc-text-small-line: 1.4;
-  --kc-text-small-weight: 700;
-  --kc-text-micro-size: 12px;
-  --kc-text-micro-line: 1.3;
-  --kc-text-micro-weight: 800;
+  /* Radii: nothing above 0.5rem. */
+  --kc-radius-plate: 0.5rem;
+  --kc-radius-control: 0.375rem;
+  --kc-radius-cell: 0.3125rem;
+  --kc-radius-tag: 0.25rem;
 
-  /* Spacing */
-  --kc-space-1: 4px;
-  --kc-space-2: 8px;
-  --kc-space-3: 12px;
-  --kc-space-4: 16px;
-  --kc-space-5: 24px;
-  --kc-space-6: 32px;
-  --kc-space-7: 48px;
-  --kc-space-8: 64px;
-
-  /* Radius */
-  --kc-radius-sm: 10px;
-  --kc-radius-md: 16px;
-  --kc-radius-lg: 24px;
-  --kc-radius-xl: 32px;
-  --kc-radius-pill: 999px;
-
-  /* Borders */
-  --kc-outline: 3px solid var(--kc-ink-800);
-  --kc-card-border: 2px solid var(--kc-cream-300);
-  --kc-panel-border: 3px solid var(--kc-cream-300);
+  /* Gaps between the rows of a list, between a heading and its content, and between plates */
+  --kc-gap-row: 0.3125rem;
+  --kc-gap-group: 0.625rem;
+  --kc-gap-plate: 0.875rem;
 
   /* Widths */
   --kc-w-narrow: 440px;
@@ -140,34 +190,135 @@
   --kc-z-modal: 60;
   --kc-z-toast: 70;
 
-  /* Shadows. A root token is computed on :root, so a colour a component sets later (--kc-edge)
-     cannot reach it: the drop edge colours are fixed here (sm: cream edge of keycaps, tabs,
-     slider knob; md: ink edge of the hero logo text). Buttons use their own --kc-edge locally. */
-  --kc-shadow-edge-sm: 0 3px 0 var(--kc-cream-300);
-  --kc-shadow-edge-md: 0 6px 0 var(--kc-ink-800);
-  --kc-shadow-logo-sm: 0 3px 0 var(--kc-ink-800);
-  --kc-shadow-card: 0 3px 0 var(--kc-cream-300), 0 6px 14px rgba(46, 31, 22, 0.08);
-  --kc-shadow-panel: 0 7px 0 var(--kc-cream-300), 0 18px 34px rgba(46, 31, 22, 0.16);
-  --kc-shadow-float: 0 10px 24px rgba(46, 31, 22, 0.24);
-  --kc-shadow-prompt: 0 2px 8px rgba(46, 31, 22, 0.14);
-  --kc-shadow-sheen: inset 0 2px 0 rgba(255, 255, 255, 0.55);
-  --kc-shadow-inset: inset 0 2px 4px rgba(46, 31, 22, 0.09);
-  --kc-ring-focus: 0 0 0 3px var(--kc-cream-50), 0 0 0 6px var(--kc-blueberry-600);
-
   /* Motion */
-  --kc-dur-instant: 80ms;
-  --kc-dur-fast: 140ms;
-  --kc-dur-base: 220ms;
-  --kc-dur-slow: 360ms;
-  --kc-dur-pop: 480ms;
+  --kc-dur-fast: 120ms;
+  --kc-dur-base: 180ms;
+  --kc-dur-story: 450ms;
+  --kc-stagger: 50ms;
+  --kc-rise: 0.625rem;
   --kc-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --kc-ease-in: cubic-bezier(0.5, 0, 0.75, 0);
-  --kc-ease-bounce: cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
-@media (max-height: 800px) {
-  :root {
-    --kc-text-display-size: 40px;
-    --kc-text-hero-size: 60px;
-  }
+/*
+ * The unit of every size below and of the shared components: 1rem on the menus, which follows the
+ * window (global.css), and 16 px inside the match HUD (`kc-px`), which has a scale of its own
+ * (hudLayout.ts) and must not be scaled twice.
+ */
+:root {
+  --kc-unit: 1rem;
+}
+
+.kc-px {
+  --kc-unit: 16px;
+}
+
+:root,
+.kc-px {
+  --kc-space-1: calc(0.25 * var(--kc-unit));
+  --kc-space-2: calc(0.5 * var(--kc-unit));
+  --kc-space-3: calc(0.75 * var(--kc-unit));
+  --kc-space-4: calc(1 * var(--kc-unit));
+  --kc-space-5: calc(1.5 * var(--kc-unit));
+  --kc-space-6: calc(2 * var(--kc-unit));
+  --kc-space-7: calc(3 * var(--kc-unit));
+  --kc-space-8: calc(4 * var(--kc-unit));
+
+  /* The three smallest sizes never go under 11 px, however small the window. */
+  --kc-fs-micro: max(11px, calc(0.6875 * var(--kc-unit)));
+  --kc-fs-tiny: max(11.5px, calc(0.75 * var(--kc-unit)));
+  --kc-fs-small: max(12px, calc(0.8125 * var(--kc-unit)));
+
+  /* Type scale */
+  --kc-text-countdown-size: calc(10 * var(--kc-unit));
+  --kc-text-countdown-line: 1;
+  --kc-text-countdown-weight: 800;
+  --kc-text-hero-size: calc(3.75 * var(--kc-unit));
+  --kc-text-hero-line: 1.05;
+  --kc-text-hero-weight: 800;
+  --kc-text-display-size: calc(2.5 * var(--kc-unit));
+  --kc-text-display-line: 1.1;
+  --kc-text-display-weight: 800;
+  --kc-text-h1-size: calc(2.125 * var(--kc-unit));
+  --kc-text-h1-line: 1.15;
+  --kc-text-h1-weight: 800;
+  --kc-text-h2-size: calc(1.625 * var(--kc-unit));
+  --kc-text-h2-line: 1.2;
+  --kc-text-h2-weight: 700;
+  --kc-text-h3-size: calc(1.25 * var(--kc-unit));
+  --kc-text-h3-line: 1.25;
+  --kc-text-h3-weight: 700;
+  --kc-text-body-lg-size: calc(1.125 * var(--kc-unit));
+  --kc-text-body-lg-line: 1.45;
+  --kc-text-body-lg-weight: 600;
+  --kc-text-body-size: calc(1 * var(--kc-unit));
+  --kc-text-body-line: 1.45;
+  --kc-text-body-weight: 600;
+  --kc-text-small-size: max(12px, calc(0.875 * var(--kc-unit)));
+  --kc-text-small-line: 1.4;
+  --kc-text-small-weight: 700;
+  --kc-text-micro-size: max(11px, calc(0.75 * var(--kc-unit)));
+  --kc-text-micro-line: 1.3;
+  --kc-text-micro-weight: 800;
+}
+
+/*
+ * The names of the older, light theme. New styles do not use them: each screen's stylesheet moves to
+ * the tokens above, and a name goes when nothing reads it. Until then they mean dark things here.
+ * Note that --kc-ink-* is text (light now) and --kc-white a well (dark now).
+ */
+:root {
+  --kc-ink-800: var(--kc-egg-50);
+  --kc-ink-600: var(--kc-egg-400);
+  --kc-cream-50: var(--kc-then-900);
+  --kc-cream-100: var(--kc-then-800);
+  --kc-cream-200: var(--kc-then-700);
+  --kc-cream-300: var(--kc-trim-dim);
+  --kc-white: var(--kc-then-950);
+  --kc-tomato-400: var(--kc-son-400);
+  --kc-tomato-500: var(--kc-son-500);
+  --kc-tomato-600: var(--kc-son-600);
+  --kc-tomato-800: var(--kc-son-800);
+  --kc-chili-700: var(--kc-bad);
+  --kc-chili-900: var(--kc-son-800);
+  --kc-chili-200: rgba(255, 111, 88, 0.16);
+  --kc-basil-600: var(--kc-jade-700);
+  --kc-basil-500: var(--kc-jade-500);
+  --kc-basil-800: var(--kc-jade-900);
+  --kc-basil-200: var(--kc-jade-300);
+  --kc-yolk-400: var(--kc-gold-400);
+  --kc-yolk-700: var(--kc-gold-700);
+  --kc-yolk-200: var(--kc-gold-200);
+  --kc-blueberry-600: var(--kc-gold-200);
+  --kc-disabled-bg: var(--kc-then-800);
+  --kc-disabled-ink: var(--kc-egg-600);
+  --kc-disabled-edge: var(--kc-then-600);
+  --kc-timer-ok: #4fbf7f;
+  --kc-timer-warn: #f0b53a;
+  --kc-timer-danger: #e2452c;
+
+  --kc-outline: 1px solid var(--kc-trim-dim);
+  --kc-card-border: 1px solid var(--kc-trim-dim);
+  --kc-panel-border: 0.09375rem solid var(--kc-trim);
+  --kc-radius-sm: var(--kc-radius-cell);
+  --kc-radius-md: var(--kc-radius-control);
+  --kc-radius-lg: var(--kc-radius-plate);
+  --kc-radius-xl: var(--kc-radius-plate);
+  --kc-radius-pill: var(--kc-radius-cell);
+
+  --kc-shadow-edge-sm: none;
+  --kc-shadow-edge-md: none;
+  --kc-shadow-logo-sm: none;
+  --kc-shadow-sheen: none;
+  --kc-shadow-card: var(--kc-shadow-btn);
+  --kc-shadow-panel: var(--kc-shadow-plate);
+  --kc-shadow-float: var(--kc-shadow-hud);
+  --kc-shadow-prompt: var(--kc-shadow-btn);
+  --kc-shadow-inset: var(--kc-shadow-well);
+  --kc-ring-focus: 0 0 0 0.125rem var(--kc-gold-200);
+
+  --kc-dur-instant: 80ms;
+  --kc-dur-slow: var(--kc-dur-base);
+  --kc-dur-pop: var(--kc-dur-base);
+  --kc-ease-bounce: var(--kc-ease-out);
 }

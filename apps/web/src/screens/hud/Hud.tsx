@@ -2,6 +2,7 @@ import type { CSSProperties } from "react";
 import { useRuntimeHolder } from "../../game/matchController";
 import { useT } from "../../i18n/useT";
 import { useMatchHud } from "../../state/matchHud";
+import { cx } from "../../ui/cx";
 import { IconButton } from "../../ui/IconButton";
 import { hudLayoutFor, HUD_CLUSTER } from "../../ui/hudLayout";
 import { Panel } from "../../ui/Panel";
@@ -38,7 +39,12 @@ export function Hud() {
     "--hud-cluster-h": `${HUD_CLUSTER.height}px`,
   } as CSSProperties;
   return (
-    <div className={styles.root} data-testid="hud" data-size={layout.size} style={vars}>
+    <div
+      className={cx("kc-px", styles.root)}
+      data-testid="hud"
+      data-size={layout.size}
+      style={vars}
+    >
       <HudFlash trigger={flash} />
       <div className={styles.top}>
         <OrderQueue marks={marks} viewport={viewport} />

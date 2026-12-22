@@ -31,7 +31,7 @@
   align-items: center;
   gap: var(--kc-space-2);
   padding: 2px var(--kc-space-2);
-  /* Ink on this face is 10.5:1 even over a black pan: the scenery barely shows through. */
+  /* The text on this face is 10.7:1 even over a white plate: the scenery barely shows through. */
   background: color-mix(in srgb, var(--kc-cream-50) 85%, transparent);
   color: var(--kc-ink-800);
   border-radius: var(--kc-radius-pill);
