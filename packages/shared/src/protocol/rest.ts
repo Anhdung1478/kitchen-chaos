@@ -7,6 +7,7 @@ import {
   checkPassword,
   LOGIN_FIELD_MAX,
   usernameSchema,
+  resetCodeSchema,
   uuidSchema,
 } from "../validation";
 import { PlayerMatchStatsSchema, StarsSchema, type PlayerMatchStats, type Stars } from "./match";
@@ -23,6 +24,8 @@ export const API_ERROR_CODES = [
   "invalid_credentials",
   "too_many_attempts",
   "unauthorized",
+  "invalid_reset_code",
+  "mail_unavailable",
   "forbidden_origin",
   "payload_too_large",
   "not_found",
@@ -47,6 +50,11 @@ export const ApiErrorSchema: z.ZodType<ApiError> = z.object({
 });
 
 // ---------------------------------------------------------------- user
+// ---------------------------------------------------------------- language
+
+export const LANGUAGES = ["en", "vi"] as const;
+export type Language = (typeof LANGUAGES)[number];
+
 
 /** The public view of an account. Never contains another player's email or any hash. */
 export interface UserDto {
@@ -94,6 +102,40 @@ export const LoginRequestSchema: z.ZodType<LoginRequest> = z.strictObject({
 });
 
 // ---------------------------------------------------------------- profile
+/**
+ * POST /api/auth/password-reset/request. `language` is the page's language, used for the mail.
+ * The answer is `202 {}` whether or not an account has the address.
+ */
+export interface PasswordResetRequest {
+  email: string;
+  language: Language;
+}
+export const PasswordResetRequestSchema: z.ZodType<PasswordResetRequest> = z.strictObject({
+  email: emailSchema,
+  language: z.enum(LANGUAGES),
+});
+
+/** The empty body of the 202 answer. */
+export type PasswordResetRequestResponse = Record<string, never>;
+export const PasswordResetRequestResponseSchema: z.ZodType<PasswordResetRequestResponse> =
+  z.strictObject({});
+
+/**
+ * POST /api/auth/password-reset/confirm (204 on success). The username is not known here, so only
+ * the server can find `same_as_username`: it answers 400 `validation` with `fields.newPassword`.
+ */
+export interface PasswordResetConfirmRequest {
+  email: string;
+  code: string;
+  newPassword: string;
+}
+export const PasswordResetConfirmRequestSchema: z.ZodType<PasswordResetConfirmRequest> = z
+  .strictObject({ email: emailSchema, code: resetCodeSchema, newPassword: z.string() })
+  .superRefine((body, ctx) => {
+    const code = checkPassword(body.newPassword, "");
+    if (code !== null) ctx.addIssue({ code: "custom", message: code, path: ["newPassword"] });
+  });
+
 
 /** A player's profile and lifetime statistics. */
 export interface ProfileDto {
@@ -185,9 +227,6 @@ export const KEY_ACTIONS = [
   "settings",
 ] as const;
 export type KeyAction = (typeof KEY_ACTIONS)[number];
-
-export const LANGUAGES = ["en", "vi"] as const;
-export type Language = (typeof LANGUAGES)[number];
 
 export const GRAPHICS_QUALITIES = ["low", "medium", "high"] as const;
 export type GraphicsQuality = (typeof GRAPHICS_QUALITIES)[number];

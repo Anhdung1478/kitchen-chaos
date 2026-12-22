@@ -101,6 +101,8 @@ export const vi: Messages = {
     email_taken: "Email này đã được đăng ký rồi.",
     invalid_credentials: "Sai tên đăng nhập, email hoặc mật khẩu.",
     too_many_attempts: "Thử sai nhiều quá rồi. Đợi vài phút rồi thử lại nhé.",
+    invalid_reset_code: "Mã sai hoặc đã hết hiệu lực. Kiểm tra lại hoặc xin mã mới nhé.",
+    mail_unavailable: "Bếp chưa gửi được email lúc này.",
     network: "Không kết nối được tới bếp. Kiểm tra mạng nhé.",
     timeout: "Bếp không phản hồi, thử lại nhé.",
     offline: "Bạn đang mất kết nối, đang kết nối lại…",

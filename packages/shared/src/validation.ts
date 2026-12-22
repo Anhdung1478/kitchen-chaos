@@ -28,6 +28,9 @@ export type FieldErrorCode = (typeof FIELD_ERROR_CODES)[number];
 
 export const LOGIN_FIELD_MAX = 254;
 
+/** Digits in the code a password-reset mail carries. */
+export const RESET_CODE_LENGTH = 6;
+
 /** Well-known weak passwords of 8+ characters, lowercase. */
 export const COMMON_PASSWORDS: ReadonlySet<string> = new Set(
   (
@@ -83,6 +86,15 @@ export function checkPassword(password: string, username: string): FieldErrorCod
   return null;
 }
 
+const RESET_CODE_PATTERN = new RegExp(`^[0-9]{${RESET_CODE_LENGTH}}$`);
+
+/** The mailed password-reset code: exactly six digits 0-9, spaces around them ignored. */
+export function checkResetCode(value: string): FieldErrorCode | null {
+  const code = value.trim();
+  if (code === "") return "required";
+  return RESET_CODE_PATTERN.test(code) ? null : "invalid_format";
+}
+
 export function normalizeDisplayName(value: string): string {
   return value.trim();
 }
@@ -113,6 +125,12 @@ export const emailSchema: z.ZodType<string> = z
   .string()
   .superRefine(checked(checkEmail))
   .transform(normalizeEmail);
+
+/** The six digits of a password-reset code; the output is trimmed. */
+export const resetCodeSchema: z.ZodType<string> = z
+  .string()
+  .superRefine(checked(checkResetCode))
+  .transform((value) => value.trim());
 
 /** 2–24 characters after trimming, with no control characters; the output is trimmed. */
 export const displayNameSchema: z.ZodType<string> = z

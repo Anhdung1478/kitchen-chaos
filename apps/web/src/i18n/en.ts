@@ -99,6 +99,8 @@ export const en = {
     email_taken: "That email is already registered.",
     invalid_credentials: "Wrong username, email or password.",
     too_many_attempts: "Too many tries. Wait a few minutes and try again.",
+    invalid_reset_code: "That code is wrong or no longer valid. Check it or ask for a new one.",
+    mail_unavailable: "The kitchen can't send emails right now.",
     network: "Can't reach the kitchen. Check your connection.",
     timeout: "The kitchen didn't answer. Try again.",
     offline: "You're offline. Reconnecting…",

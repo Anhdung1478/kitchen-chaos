@@ -10,6 +10,9 @@ import {
   MatchHistoryQuerySchema,
   MatchHistoryResponseSchema,
   ProfileResponseSchema,
+  PasswordResetConfirmRequestSchema,
+  PasswordResetRequestResponseSchema,
+  PasswordResetRequestSchema,
   RegisterRequestSchema,
   SettingsResponseSchema,
   UpdateProfileRequestSchema,
@@ -104,6 +107,13 @@ describe("REST DTO round trips", () => {
       },
     ],
     ["UpdateProfileRequest", UpdateProfileRequestSchema, { displayName: "Ali", chefId: "mango" }],
+    ["PasswordResetRequest", PasswordResetRequestSchema, { email: "a@b.co", language: "vi" }],
+    ["PasswordResetRequestResponse", PasswordResetRequestResponseSchema, {}],
+    [
+      "PasswordResetConfirmRequest",
+      PasswordResetConfirmRequestSchema,
+      { email: "a@b.co", code: "012345", newPassword: "correct horse" },
+    ],
     ["UpdateProfileResponse", UpdateProfileResponseSchema, { profile }],
     ["UpdateSettingsRequest", UpdateSettingsRequestSchema, settings],
     ["SettingsResponse", SettingsResponseSchema, { settings }],
@@ -276,8 +286,54 @@ describe("API_ERROR_CODES", () => {
       "unauthorized",
       "forbidden_origin",
       "payload_too_large",
+describe("password reset bodies", () => {
+  const confirm = { email: "alice@example.com", code: "012345", newPassword: "correct horse" };
+
+  it("normalises the address and the code", () => {
+    expect(
+      PasswordResetRequestSchema.parse({ email: " Alice@Example.com ", language: "en" }),
+    ).toEqual({ email: "alice@example.com", language: "en" });
+    expect(
+      PasswordResetConfirmRequestSchema.parse({
+        ...confirm,
+        email: "ALICE@example.com",
+        code: " 012345 ",
+      }),
+    ).toEqual(confirm);
+  });
+
+  it.each([
+    [{ email: "nope", language: "en" }, { email: "invalid_format" }],
+    [{ email: "", language: "en" }, { email: "required" }],
+    [{ email: "a@b.co\r\nBcc: c@d.co", language: "en" }, { email: "invalid_format" }],
+    [{ email: "a@b.co,c@d.co", language: "en" }, { email: "invalid_format" }],
+    [{ email: "a@b.co", language: "fr" }, { language: "invalid" }],
+    [{ email: "a@b.co" }, { language: "invalid" }],
+    [{ email: "a@b.co", language: "en", extra: 1 }, { _form: "invalid" }],
+  ])("refuses the request %j", (body, errors) => {
+    expect(errorsOf(PasswordResetRequestSchema, body)).toEqual(errors);
+  });
+
+  it.each([
+    [{ code: "" }, { code: "required" }],
+    [{ code: "12345" }, { code: "invalid_format" }],
+    [{ code: "1234567" }, { code: "invalid_format" }],
+    [{ code: "12a456" }, { code: "invalid_format" }],
+    [{ code: "١٢٣٤٥٦" }, { code: "invalid_format" }],
+    [{ code: 123456 }, { code: "invalid" }],
+    [{ newPassword: "" }, { newPassword: "required" }],
+    [{ newPassword: "short" }, { newPassword: "too_short" }],
+    [{ newPassword: "p".repeat(129) }, { newPassword: "too_long" }],
+    [{ newPassword: "password123" }, { newPassword: "too_common" }],
+  ])("refuses the confirmation with %j", (change, errors) => {
+    expect(errorsOf(PasswordResetConfirmRequestSchema, { ...confirm, ...change })).toEqual(errors);
+  });
+});
+
       "not_found",
       "internal_error",
     ]);
   });
 });
+      "invalid_reset_code",
+      "mail_unavailable",
