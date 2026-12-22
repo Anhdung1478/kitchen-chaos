@@ -1,4 +1,4 @@
-import { useEffect, useRef, type CSSProperties } from "react";
+import { useLayoutEffect, useRef, type CSSProperties } from "react";
 import { useNavigate } from "react-router";
 import { PATHS } from "../../app/paths";
 import { useLanguage } from "../../i18n/language";
@@ -24,18 +24,35 @@ export function HistoryScreen() {
   const navigate = useNavigate();
   const { items, status, loadMore, retry } = useMatchHistory();
   const scroll = useRef<HTMLDivElement>(null);
-  /** Set when the player pressed Load more, so focus is only moved for them. */
-  const askedForMore = useRef(false);
-  useEffect(() => {
-    if (!askedForMore.current || status === "loading") return;
-    askedForMore.current = false;
-    const region = scroll.current;
-    // The button is gone after the last page (or replaced by Retry): focus would fall to the body.
-    if (region !== null && !region.contains(document.activeElement)) {
-      region.focus({ preventScroll: true });
+  const more = useRef<HTMLDivElement>(null);
+  const message = useRef<HTMLDivElement>(null);
+  /** How many matches were listed when the player asked for more or tried again; null when neither. */
+  const askedAt = useRef<number | null>(null);
+  const count = items.length;
+  // The answer to the player's own press takes the focus with it: to the first new match, else to
+  // the button that is there now. The focus never falls to the body, and is left alone when the
+  // player has moved it on meanwhile.
+  useLayoutEffect(() => {
+    if (askedAt.current === null) return;
+    // Shorter than before: the list starts again from the newest match.
+    const from = Math.min(askedAt.current, count);
+    askedAt.current = status === "loading" ? from : null;
+    const active = document.activeElement;
+    const lost = active === null || active === document.body || active === message.current;
+    if (!lost && more.current?.contains(active) !== true) return;
+    const row = scroll.current?.querySelectorAll<HTMLElement>("tbody > tr")[from];
+    if (row !== undefined) row.focus();
+    else if (lost) {
+      const place = scroll.current ?? message.current;
+      (place?.querySelector("button") ?? place)?.focus();
     }
-  }, [status]);
-  const empty = items.length === 0 && status === "done";
+  }, [status, count]);
+  const ask = (request: () => void) => () => {
+    askedAt.current = count;
+    request();
+  };
+  // Without a match there is one line: loading, none yet, or what went wrong.
+  const none = count === 0 && status !== "idle" ? status : null;
 
   return (
     <ScreenFrame
@@ -46,23 +63,33 @@ export function HistoryScreen() {
       className={styles.page}
     >
       <Panel padding="sm" className={styles.panel}>
-        {empty ? (
-          <p className={styles.empty} data-testid="history-empty">
-            {t("history.empty")}
-          </p>
-        ) : items.length === 0 && status === "error" ? (
-          <div className={styles.empty} data-testid="history-error">
-            <p>{t("history.loadFailed")}</p>
-            <Button variant="secondary" onClick={retry} data-testid="history-retry">
-              {t("common.retry")}
-            </Button>
+        {none !== null ? (
+          <div
+            key="message"
+            ref={message}
+            className={styles.empty}
+            tabIndex={-1}
+            role={none === "loading" ? "status" : undefined}
+            data-testid={`history-${none === "done" ? "empty" : none}`}
+          >
+            <p>
+              {t(
+                none === "loading"
+                  ? "common.loading"
+                  : none === "error"
+                    ? "history.loadFailed"
+                    : "history.empty",
+              )}
+            </p>
+            {none === "error" ? (
+              <Button variant="secondary" onClick={ask(retry)} data-testid="history-retry">
+                {t("common.retry")}
+              </Button>
+            ) : null}
           </div>
-        ) : items.length === 0 && status === "loading" ? (
-          <p className={styles.empty} role="status" data-testid="history-loading">
-            {t("common.loading")}
-          </p>
         ) : (
           <div
+            key="list"
             ref={scroll}
             className={styles.scroll}
             tabIndex={0}
@@ -92,6 +119,7 @@ export function HistoryScreen() {
                 {items.map((m) => (
                   <tr
                     key={m.matchId}
+                    tabIndex={-1}
                     data-testid={`history-row-${m.matchId}`}
                     data-score={m.finalScore}
                     data-stars={m.stars}
@@ -133,27 +161,21 @@ export function HistoryScreen() {
                 ))}
               </tbody>
             </table>
-            <div className={styles.more}>
+            <div ref={more} className={styles.more}>
               {status === "error" ? (
-                <>
-                  <p className={styles.failed} data-testid="history-error">
-                    {t("history.loadFailed")}
-                  </p>
-                  <Button variant="secondary" onClick={retry} data-testid="history-retry">
-                    {t("common.retry")}
-                  </Button>
-                </>
-              ) : status === "done" ? null : (
+                <p className={styles.failed} data-testid="history-error">
+                  {t("history.loadFailed")}
+                </p>
+              ) : null}
+              {/* One button for both, so that it keeps the focus while it changes. */}
+              {status === "done" ? null : (
                 <Button
                   variant="secondary"
                   loading={status === "loading"}
-                  onClick={() => {
-                    askedForMore.current = true;
-                    loadMore();
-                  }}
-                  data-testid="history-load-more"
+                  onClick={ask(status === "error" ? retry : loadMore)}
+                  data-testid={status === "error" ? "history-retry" : "history-load-more"}
                 >
-                  {t("history.loadMore")}
+                  {t(status === "error" ? "common.retry" : "history.loadMore")}
                 </Button>
               )}
             </div>

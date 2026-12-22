@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -157,14 +157,77 @@ describe("HistoryScreen", () => {
     expect(screen.queryByTestId("history-load-more")).toBeNull();
   });
 
-  it("after the last page the button is gone and focus moves to the scroll region", async () => {
+  it("after Load more the focus is on the first new match, with or without a further page", async () => {
     vi.spyOn(api, "listMatches")
       .mockResolvedValueOnce(ok([entry(1)], "c1"))
-      .mockResolvedValueOnce(ok([entry(2)], null));
+      .mockResolvedValueOnce(ok([entry(2), entry(3)], "c2"))
+      .mockResolvedValueOnce(ok([entry(4), entry(5)], null));
     renderScreen();
     await userEvent.click(await screen.findByTestId("history-load-more"));
-    await screen.findByTestId("history-row-m-2");
-    await waitFor(() => expect(screen.getByTestId("history-scroll")).toHaveFocus());
+    expect(await screen.findByTestId("history-row-m-2")).toHaveFocus();
+    await userEvent.click(screen.getByTestId("history-load-more"));
+    expect(await screen.findByTestId("history-row-m-4")).toHaveFocus();
+    expect(screen.queryByTestId("history-load-more")).toBeNull();
+  });
+
+  it("keeps the focus on the button when a page brings nothing new", async () => {
+    vi.spyOn(api, "listMatches")
+      .mockResolvedValueOnce(ok([entry(1)], "c1"))
+      .mockResolvedValueOnce(ok([entry(1)], "c2"));
+    renderScreen();
+    await userEvent.click(await screen.findByTestId("history-load-more"));
+    await waitFor(() =>
+      expect(screen.getByTestId("history-load-more")).not.toHaveAttribute("aria-busy"),
+    );
+    expect(screen.getByTestId("history-load-more")).toHaveFocus();
+  });
+
+  it("a page that fails keeps the focus on Try again, and its retry never drops it", async () => {
+    let answer: (r: ApiResult<MatchHistoryResponse>) => void = () => undefined;
+    const failed = { ok: false, status: 500, code: "internal", fields: {} } as const;
+    vi.spyOn(api, "listMatches")
+      .mockResolvedValueOnce(ok([entry(1)], "c1"))
+      .mockResolvedValueOnce(failed)
+      .mockResolvedValueOnce(failed)
+      .mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+    renderScreen();
+    await userEvent.click(await screen.findByTestId("history-load-more"));
+    expect(await screen.findByTestId("history-retry")).toHaveFocus();
+    await userEvent.keyboard("{Enter}");
+    expect(await screen.findByTestId("history-retry")).toHaveFocus();
+    await userEvent.keyboard("{Enter}");
+    expect(await screen.findByTestId("history-load-more")).toHaveFocus();
+    await act(async () => answer(ok([entry(2)], null)));
+    expect(screen.getByTestId("history-row-m-2")).toHaveFocus();
+  });
+
+  it("a retry of the first page keeps the focus on the message and takes it to the list", async () => {
+    let answer: (r: ApiResult<MatchHistoryResponse>) => void = () => undefined;
+    const failed = { ok: false, status: 500, code: "internal", fields: {} } as const;
+    vi.spyOn(api, "listMatches")
+      .mockResolvedValueOnce(failed)
+      .mockResolvedValueOnce(failed)
+      .mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+    renderScreen();
+    await userEvent.click(await screen.findByTestId("history-retry"));
+    expect(await screen.findByTestId("history-retry")).toHaveFocus();
+    await userEvent.keyboard("{Enter}");
+    expect(screen.getByTestId("history-loading")).toHaveFocus();
+    await act(async () => answer(ok([entry(1)])));
+    expect(screen.getByTestId("history-row-m-1")).toHaveFocus();
+  });
+
+  it("does not take the focus back when the player has moved on", async () => {
+    let answer: (r: ApiResult<MatchHistoryResponse>) => void = () => undefined;
+    vi.spyOn(api, "listMatches")
+      .mockResolvedValueOnce(ok([entry(1)], "c1"))
+      .mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+    renderScreen();
+    await userEvent.click(await screen.findByTestId("history-load-more"));
+    act(() => screen.getByTestId("history-scroll").focus());
+    await act(async () => answer(ok([entry(2)], null)));
+    expect(screen.getByTestId("history-row-m-2")).toBeInTheDocument();
+    expect(screen.getByTestId("history-scroll")).toHaveFocus();
   });
 
   it("does not take focus when the player did not press Load more", async () => {
