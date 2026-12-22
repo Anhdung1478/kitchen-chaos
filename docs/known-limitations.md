@@ -18,7 +18,11 @@ This is a game for friends, and everything below is known and accepted for the f
 
 ## Accounts and security
 
-- There is no email verification and no password reset. An email is stored but no mail is sent, so a forgotten password cannot be recovered.
+- Email addresses are not verified at registration. An account registered with an invented address cannot be recovered when its password is forgotten.
+- Password reset needs a mail account on the server (`docs/deployment.md`, "Mail"). Without one, a production server answers that mail is unavailable, although the register screen still says the email is used to reset the password.
+- Anyone who knows an account's address can use up its reset requests (3 in 15 minutes, 10 in 24 hours), or the five tries of its open code.
+- The reset and login limits are held in memory and start again when the server restarts.
+- Sending through a real Gmail account has not been tested yet.
 - Login failures are limited per account (5 in 15 minutes), so a person can use up another person's attempts for up to 15 minutes. A session lasts 14 days.
 - Some limits are per address: 20 failed logins in 15 minutes, 5 registrations an hour and 60 socket connections a minute. Friends behind one shared address share them: for example the sixth friend to register within an hour from the same house or LAN party is refused (`registrationsPerIp`: 5 per hour per address). Workaround: register earlier, or from another connection. Everyone shares them when `TRUST_PROXY` is set too low (see `docs/deployment.md`).
 - Logging in on a second device ends the first device's game connection within about a minute (the server re-checks sessions every 60 s; no end-to-end test covers this periodic re-check).
@@ -42,6 +46,9 @@ This is a game for friends, and everything below is known and accepted for the f
 - On the Floating Restaurant the retracting plank moves a chef standing on it to the nearer deck, and food left on it falls into the water (the How to play screen says so). A chef standing on the plank's landing tile blocks the cook on the other side.
 - The Night Market's one-tile aisles let two chefs block each other.
 - Burn timing is the same on every level, so new players will burn food.
+
+- Solo play: the difficulty and star scores for one player are estimates that no person has tuned.
+- Some texts still speak of a team when you play alone (for example "Team score" and "Great teamwork!" on Results, and the How to play tips about teammates).
 
 ## Graphics and performance
 

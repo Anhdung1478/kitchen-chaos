@@ -1,6 +1,6 @@
 # Kitchen Chaos
 
-An original online 3D co-op cooking game for 1–4 players, played in PC browsers (the interface is in English and Vietnamese). Alone or with friends in one shared kitchen, you chop, cook, plate and serve orders against the clock on three levels.
+An original online 3D co-op cooking game for 1–4 players, played in PC browsers (the interface is in English and Vietnamese). Alone or with friends in one shared kitchen, you chop, cook, plate and serve orders against the clock on three levels. A host who is alone in a room can start at once, without the ready flag. A forgotten password can be reset with a code sent by email.
 
 **Status (2026-12-22):** Milestones 1–8 complete. The production stack has been built, run and played through a Cloudflare quick tunnel; there is no public deployment.
 
@@ -22,7 +22,11 @@ pnpm db:migrate         # applies the migrations to the development database
 pnpm dev                # server on http://localhost:122, web app on http://localhost:5173
 ```
 
-Open http://localhost:5173. You see the login screen; register an account, create a room, and open a second browser profile to join it with the room code.
+Open http://localhost:5173. You see the login screen; register an account and create a room. You can start it alone at once; to play together, open a second browser profile and join with the room code.
+
+After pulling new changes into an existing development database, run `pnpm exec prisma migrate deploy` to apply the new migrations.
+
+"Forgot password?" works without any mail set-up in development: the code is printed in the `pnpm dev` window. To send real mail, set the optional `SMTP_USER` and `SMTP_PASSWORD` in `.env`; the steps for a Gmail account are in [Mail in the deployment guide](docs/deployment.md#mail).
 
 `pnpm db:up` creates two databases in one container: `kitchen_chaos` for development and `kitchen_chaos_test` for the integration and end-to-end tests. PostgreSQL listens on `127.0.0.1:5432` with user and password `kitchen` (local development only). `pnpm db:down` stops the container and keeps the data. To start from an empty database, run `docker compose down -v` (this deletes all local data).
 
@@ -66,7 +70,7 @@ Workspace packages export their TypeScript source directly; there is no per-pack
 
 ## Database in brief
 
-PostgreSQL, through Prisma (`prisma/schema.prisma`). Seven models: `User` (account), `PlayerProfile` (display name, chef, lifetime totals), `PlayerSettings` (audio, graphics, key bindings, language), `Session` (a hashed session token per sign-in), `Match` (one finished match: level, score, stars, times), `MatchParticipant` (each player's slot, chef, stats and personal-best flag in a match) and `LevelProgress` (best score, best stars and matches played per player and level). Positions, items, orders in progress and rooms are never stored. The tables, constraints and write rules are in [docs/database-schema.md](docs/database-schema.md).
+PostgreSQL, through Prisma (`prisma/schema.prisma`). Eight models: `User` (account), `PlayerProfile` (display name, chef, lifetime totals), `PlayerSettings` (audio, graphics, key bindings, language), `Session` (a hashed session token per sign-in), `PasswordReset` (the one open reset code of a user, stored as a hash, with its tries and expiry), `Match` (one finished match: level, score, stars, times), `MatchParticipant` (each player's slot, chef, stats and personal-best flag in a match) and `LevelProgress` (best score, best stars and matches played per player and level). Positions, items, orders in progress and rooms are never stored. The tables, constraints and write rules are in [docs/database-schema.md](docs/database-schema.md).
 
 ## Test results (2026-12-22, at commit f1b717b)
 
@@ -88,7 +92,7 @@ The full list is in [docs/known-limitations.md](docs/known-limitations.md). The 
 
 - One server process holds every room and match in memory, so a server restart loses rooms and running matches. Saved accounts, scores and history survive.
 - A result whose save fails six times in a row, or a server stop between the match ending and its save, loses that result.
-- No email verification and no password reset.
+- No email verification, so an account registered with an invented address cannot be recovered.
 - PC browsers only: no phone, tablet or touch support. Tested in Chromium only; Firefox was not tested, and Macs and Safari are not supported for now.
 - Star thresholds and difficulty are model estimates that no human team has tuned yet.
 - Small stutters at match start and at the first quality switch during a match.
@@ -108,5 +112,5 @@ The full list is in [docs/known-limitations.md](docs/known-limitations.md). The 
 - [Architecture](docs/architecture.md): packages, data flow and key technical decisions.
 - [Database schema](docs/database-schema.md): PostgreSQL tables, constraints and write rules.
 - [Network protocol](docs/network-protocol.md): REST API and Socket.IO events.
-- [Implementation plan](docs/implementation-plan.md): the eight milestones and their tasks.
+- [Implementation plan](docs/implementation-plan.md): the milestones and their tasks.
 - [Deployment](docs/deployment.md) and [known limitations](docs/known-limitations.md).

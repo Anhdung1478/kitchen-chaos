@@ -322,7 +322,7 @@ Background music is a light, generated loop that speeds up in the last 30 s. Vol
 
 ## 13. Screens
 
-- **Authentication:** Login and Register with errors shown inline. If the server can't be reached, a "can't reach the server" screen with Retry is shown instead of the login form.
+- **Authentication:** Login, Register and "Forgot password?" with errors shown inline. A forgotten password is reset in two steps: enter the account's email, then the 6-digit code from the mail and a new password. The player then logs in with the new password. If the server can't be reached, a "can't reach the server" screen with Retry is shown instead of the login form.
 - **Main menu:** Play (create or join a room), Profile, Match history, How to play, Settings, Logout.
 - **Lobby:** room code with a copy button, 4 slots (name, chef preview, ready, host crown), the map picker (host only) with that map's difficulty for the current player count, and the Start button (host; enabled when everyone who is in is ready; a host who is alone in the room can start at once, without the ready flag, but waits while a disconnected teammate still holds a slot).
 - **HUD:** orders across the top, then score with combo, the timer, a connection badge, name tags over chefs and progress rings over stations.
@@ -337,4 +337,4 @@ The visual style is game-like: chunky rounded panels, food colours, bouncy butto
 
 Public matchmaking, voice chat, friends, global leaderboards, ranked play, monetisation, AI chefs, story campaign, map editor, inventories.
 
-Also not in this release, because they need a mail service: email verification and password reset. An account's email is stored and must be unique, but no mail is sent.
+Also not in this release: email verification. An account's email is stored and must be unique but is not checked; the only mail the game sends is the password-reset code, and only on a server with a mail account set up.

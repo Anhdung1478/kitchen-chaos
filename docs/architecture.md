@@ -98,14 +98,14 @@ apps/server/src/
   - An input budget in the simulation (one credit per tick) stops a modified client from moving faster than real time.
 - **Validation:** every HTTP body and every socket payload goes through its zod schema from `shared`. Bad payloads are dropped (socket requests ack `invalid_payload`), and a socket that sends 20 invalid payloads within 10 s is disconnected.
 - **MatchRunner:** a fixed-timestep loop. A `setInterval` of about 4 ms drives an accumulator that runs `tickMatch(state, 1/60)` as many times as real time requires, with at most 5 catch-up ticks per wake-up so a stall can't cause a spiral. A snapshot goes out every 3rd tick (20 Hz). A match never blocks other rooms, because each tick is microseconds of CPU.
-- **Room lifecycle:** `lobby → countdown → playing → results → (restart → countdown | back to lobby)`. Details are in `network-protocol.md`.
+- **Room lifecycle:** `lobby → countdown → playing → results → (restart → countdown | back to lobby)`. A room holds 1 to 4 players. A host who is the only player holding a slot can start, or play again, without the ready flag; while a disconnected player still holds a slot, a lone host has to wait. Details are in `network-protocol.md`.
 
 ## 5. Web client
 
 ```
 apps/web/src/
   app/           router, layout, providers
-  screens/       Login, Register, MainMenu, Lobby, Game, Results, Profile, History, HowToPlay, Settings
+  screens/       Login, Register, ForgotPassword, MainMenu, Lobby, Game, Results, Profile, History, HowToPlay, Settings
   ui/            game-style components (Panel, Button, Slot, OrderCard, ...), theme
   state/         Zustand stores: session, room, match view, settings
   net/           api client (fetch with credentials), socket client, protocol handlers
