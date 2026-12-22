@@ -24,6 +24,21 @@ const announced = () => (id: "status" | "alert") =>
   within(screen.getByTestId("toast-announcer")).getByRole(id);
 
 describe("ToastHost", () => {
+  it("starts beside the lobby's copy button, and in the middle on other screens", () => {
+    const copy = document.createElement("button");
+    copy.setAttribute("data-testid", "lobby-copy");
+    copy.getBoundingClientRect = () => ({ right: 498.4 }) as DOMRect;
+    document.body.append(copy);
+    render(<ToastHost />);
+    act(() => useToasts.getState().push("success", "Copied"));
+    const host = screen.getByTestId("toast").parentElement as HTMLElement;
+    expect(host).toHaveClass("beside");
+    expect(host.style.getPropertyValue("--toast-clear-of")).toBe("499px");
+    copy.remove();
+    act(() => useToasts.getState().push("info", "Elsewhere"));
+    expect(host).not.toHaveClass("beside");
+  });
+
   it("shows at most 3 toasts, dropping the oldest", () => {
     render(<ToastHost />);
     act(() => {

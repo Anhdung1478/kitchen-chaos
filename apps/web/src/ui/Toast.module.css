@@ -12,6 +12,18 @@
   pointer-events: none;
 }
 
+/* From half a rem right of what must stay in sight, and short of the button at the end of that bar. */
+.beside {
+  align-items: flex-start;
+  width: min(30rem, calc(100vw - var(--toast-clear-of) - 5rem));
+  margin-inline: calc(var(--toast-clear-of) + 0.5rem) 0;
+}
+
+/* The match has stopped for the connection: its news waits under the same shade as the HUD. */
+:root:has([data-testid="reconnecting-overlay"]) .host {
+  z-index: calc(var(--kc-z-modal) - 1);
+}
+
 .toast {
   --toast-mark: var(--kc-gold-500);
   display: flex;

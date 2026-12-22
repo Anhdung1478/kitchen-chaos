@@ -142,7 +142,11 @@ interface Place {
  * When a toast leaves, a picture of it fades out where it stood; then those that stay slide to their
  * new places, and a new one waits until its place is free.
  */
-function useToastMotion(items: readonly ToastItem[], into: HTMLElement | null) {
+function useToastMotion(
+  items: readonly ToastItem[],
+  into: HTMLElement | null,
+  left: number | null,
+) {
   const elements = useRef(new Map<number, HTMLDivElement>());
   const places = useRef(new Map<number, Place>());
   useLayoutEffect(() => {
@@ -187,7 +191,7 @@ function useToastMotion(items: readonly ToastItem[], into: HTMLElement | null) {
       if (!before && wait > 0) place.el.style.animationDelay = `${Math.round(wait)}ms`;
       wait = Math.max(wait, place.glide.msLeft() - MOTION_MS.base / 3);
     }
-  }, [items, into]);
+  }, [items, into, left]);
   return (id: number) => (el: HTMLDivElement | null) => {
     if (el) elements.current.set(id, el);
     else elements.current.delete(id);
@@ -246,7 +250,14 @@ export function ToastHost() {
       setContainer(null);
     };
   }, []);
-  const refOf = useToastMotion(items, container);
+  // The lobby's top bar has its copy button where a toast would start: the toasts begin beside it.
+  const [clearOf, setClearOf] = useState<number | null>(null);
+  useLayoutEffect(() => {
+    if (items.length === 0) return;
+    const copy = inMatch ? null : document.querySelector('[data-testid="lobby-copy"]');
+    setClearOf(copy ? Math.ceil(copy.getBoundingClientRect().right) : null);
+  }, [items, inMatch, viewport]);
+  const refOf = useToastMotion(items, container, clearOf);
   if (!container) return null;
   // A short window shows one toast (toastCapFor): the newest error while one is active, else the
   // newest toast. The others stay mounted but hidden, so each one's timer still runs from its push
@@ -269,10 +280,16 @@ export function ToastHost() {
   }
   return createPortal(
     <div
-      className={styles.host}
+      className={cx(styles.host, !inMatch && clearOf !== null && styles.beside)}
       // In a match the toasts sit below the HUD band (order cards and the score cluster), or on
       // the bottom edge in a compact window: hudLayout says where.
-      style={inMatch ? dockStyle : undefined}
+      style={
+        inMatch
+          ? dockStyle
+          : clearOf !== null
+            ? ({ "--toast-clear-of": `${clearOf}px` } as CSSProperties)
+            : undefined
+      }
     >
       <Announcer items={items} />
       {items.map((item) => (
