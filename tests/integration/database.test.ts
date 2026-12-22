@@ -188,6 +188,20 @@ describe("database", () => {
         "an e-mail with capitals",
         () => prisma.user.create({ data: { ...alice, email: "Alice@Example.com" } }),
       ],
+      ...[-1, 6].map((tries): [string, string, () => Promise<unknown>] => [
+        "password_reset_tries_chk",
+        `${tries} tries`,
+        async () =>
+          prisma.passwordReset.create({
+            data: {
+              userId: await aliceId(),
+              codeHash: "x",
+              tries,
+              createdAt: new Date("2026-01-01T10:00:00Z"),
+              expiresAt: new Date("2026-01-01T10:10:00Z"),
+            },
+          }),
+      ]),
     ];
 
     it.each(cases)("%s refuses %s", async (name, _what, insert) => {
@@ -198,12 +212,12 @@ describe("database", () => {
       expect(await prisma.match.count()).toBe(name.startsWith("participant") ? 1 : 0);
     });
 
-    it("the ten constraints named in the migration are exactly the ten under test", async () => {
+    it("the eleven constraints named in the migrations are exactly the eleven under test", async () => {
       const rows = await prisma.$queryRawUnsafe<{ conname: string }[]>(
         "SELECT conname FROM pg_constraint WHERE contype = 'c' AND connamespace = 'public'::regnamespace ORDER BY conname",
       );
       const found = rows.map((r) => r.conname);
-      expect(found).toHaveLength(10);
+      expect(found).toHaveLength(11);
       expect([...new Set(cases.map(([name]) => name))].sort()).toEqual(found);
     });
 

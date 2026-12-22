@@ -44,6 +44,6 @@ export async function resetDatabase(prisma: PrismaClient): Promise<void> {
   );
   assertTestDatabaseName(rows[0]?.current_database ?? "", "resetDatabase");
   await prisma.$executeRawUnsafe(
-    'TRUNCATE "MatchParticipant", "Match", "LevelProgress", "Session", "PlayerSettings", "PlayerProfile", "User" CASCADE',
+    'TRUNCATE "MatchParticipant", "Match", "LevelProgress", "Session", "PasswordReset", "PlayerSettings", "PlayerProfile", "User" CASCADE',
   );
 }

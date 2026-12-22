@@ -26,6 +26,7 @@ model User {
   profile       PlayerProfile?
   settings      PlayerSettings?
   sessions      Session[]
+  passwordReset PasswordReset?
   participations MatchParticipant[]
   levelProgress LevelProgress[]
 }
@@ -79,6 +80,21 @@ model Session {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
+  @@index([expiresAt])
+}
+
+/// The one password-reset code a user may have open; a new request replaces it.
+model PasswordReset {
+  userId    String   @id @db.Uuid
+  /// Argon2id PHC string of the six-digit code. The code itself is never stored.
+  codeHash  String
+  /// Confirmations tried against this code, counted before the code is checked. At most 5.
+  tries     Int      @default(0) @db.SmallInt
+  createdAt DateTime @db.Timestamptz(3)
+  expiresAt DateTime @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
   @@index([expiresAt])
 }
 
