@@ -2,13 +2,13 @@ import { LIMITS } from "../config/limits";
 import type { ProgressService } from "../persistence/progressService";
 import type { Room } from "../rooms/Room";
 import type { RoomManager, RoomManagerListener } from "../rooms/RoomManager";
-import type { StageProgress } from "../rooms/stages";
+import { mergedProgress, NO_PROGRESS, type StageProgress } from "../rooms/stages";
 import type { Clock, TimerHandle } from "../time/clock";
 import type { Logger } from "../util/logger";
 
 export interface ProgressReadsDeps {
   service: Pick<ProgressService, "load" | "unknown">;
-  rooms: Pick<RoomManager, "mergeProgress">;
+  rooms: Pick<RoomManager, "mergeProgress" | "recordStars">;
   clock: Clock;
   logger: Logger;
 }
@@ -33,8 +33,8 @@ export class ProgressReads implements RoomManagerListener {
   readonly #deps: ProgressReadsDeps;
   /** By user id: the one background read each player can have. */
   readonly #retries = new Map<string, Retry>();
-  /** By user id: who is entering a room, their read included. */
-  readonly #entering = new Set<string>();
+  /** By user id: who is entering a room, their read included, with what was saved meanwhile. */
+  readonly #entering = new Map<string, StageProgress>();
   #stopped = false;
 
   constructor(deps: ProgressReadsDeps) {
@@ -61,12 +61,25 @@ export class ProgressReads implements RoomManagerListener {
    */
   async whileEntering<T>(userId: string, enter: (read: ProgressRead) => T): Promise<T | null> {
     if (this.#entering.has(userId)) return null;
-    this.#entering.add(userId);
+    this.#entering.set(userId, NO_PROGRESS);
     try {
-      return enter(await this.read(userId));
+      const { progress, read } = await this.read(userId);
+      // The read may have begun before a match was saved, and that match found no room to tell.
+      const saved = this.#entering.get(userId) ?? NO_PROGRESS;
+      return enter({ progress: mergedProgress(progress, saved), read });
     } finally {
       this.#entering.delete(userId);
     }
+  }
+
+  /** A saved match: the player's stars on its level, for the room they are in or are entering. */
+  recordStars(userId: string, levelId: string, stars: number): void {
+    const saved = this.#entering.get(userId);
+    if (saved !== undefined) {
+      const won: StageProgress = { bestStars: { [levelId]: stars }, allOpen: false };
+      this.#entering.set(userId, mergedProgress(saved, won));
+    }
+    this.#deps.rooms.recordStars(userId, levelId, stars);
   }
 
   /** For a player who is now in a room with unread progress. */

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { listStages } from "../../packages/game-content/src";
 import {
   MatchSavedSchema,
@@ -266,6 +266,33 @@ describe("a match won by two players", () => {
     const state = await stateWhere(b, (s) => s.code === code && s.openStages.length === 2);
     expect(state.openStages).toEqual([FIRST, SECOND]);
     expect(await request(b, "room:setLevel", { levelId: SECOND })).toEqual({ ok: true });
+  });
+
+  it("gives a player the win that is saved while they are entering a new room", async () => {
+    const { engine, a, b } = await startTwo();
+    const { progress } = server.services;
+    const load = progress.load.bind(progress);
+    let answer = (): void => undefined;
+    const answered = new Promise<void>((resolve) => (answer = resolve));
+    let hasRead = false;
+    await win(engine, a, async () => {
+      await server.clock.advanceAsync(9_000);
+      expect(await request(b, "room:leave")).toEqual({ ok: true });
+      // The progress is read before the match is saved, and the answer arrives after it.
+      vi.spyOn(progress, "load").mockImplementationOnce(async (userId) => {
+        const before = await load(userId);
+        hasRead = true;
+        await answered;
+        return before;
+      });
+      const entering = enter(b, "room:create");
+      await until(() => hasRead);
+      await server.clock.advanceAsync(1_000);
+      expect((await savedFor(b)).openedStages).toEqual([SECOND]);
+      answer();
+      // The new room starts on the stage the win opened.
+      expect(await entering).toMatchObject({ levelId: SECOND, openStages: [FIRST, SECOND] });
+    });
   });
 });
 

@@ -1,7 +1,7 @@
 import { furthestOpenStage, isStageOpen, openStages } from "@kc/game-content";
 import type { RoomPhase, RoomState, SocketErrorCode } from "@kc/shared";
 import { LIMITS } from "../config/limits";
-import { NO_PROGRESS, type StageProgress } from "./stages";
+import { mergedProgress, NO_PROGRESS, type StageProgress } from "./stages";
 
 // The in-memory lobby of one room (network-protocol.md §3): phases, slots, readiness and host
 // rules. Pure logic: no sockets, timers or database. Timers live in RoomManager.
@@ -243,11 +243,7 @@ export class Room {
     const player = this.#find(userId);
     if (!player) return false;
     const before = openCount(player);
-    const bestStars = { ...player.progress.bestStars };
-    for (const [levelId, stars] of Object.entries(known.bestStars)) {
-      bestStars[levelId] = Math.max(bestStars[levelId] ?? 0, stars);
-    }
-    player.progress = { bestStars, allOpen: player.progress.allOpen || known.allOpen };
+    player.progress = mergedProgress(player.progress, known);
     return userId === this.#hostUserId && openCount(player) !== before;
   }
 

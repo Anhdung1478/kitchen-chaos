@@ -15,7 +15,7 @@ const ROOM = {} as Room;
 function setup(load: () => Promise<StageProgress>) {
   const clock = new ManualClock();
   const service = { load: vi.fn(load), unknown: UNKNOWN };
-  const rooms = { mergeProgress: vi.fn() };
+  const rooms = { mergeProgress: vi.fn(), recordStars: vi.fn() };
   const reads = new ProgressReads({ service, rooms, clock, logger: silentLogger });
   /** Moves the clock and lets the reads' promises settle. */
   const pass = async (ms: number) => {
@@ -53,6 +53,47 @@ describe("ProgressReads.read", () => {
     const { reads, clock } = setup(() => Promise.resolve(KNOWN));
     expect(await reads.read("u")).toEqual({ progress: KNOWN, read: true });
     expect(clock.pendingTimers()).toBe(0);
+  });
+});
+
+describe("ProgressReads.recordStars", () => {
+  it("tells the room the player is in", () => {
+    const { reads, rooms } = setup(never);
+    reads.recordStars("u", "a-stage", 3);
+    expect(rooms.recordStars.mock.calls).toEqual([["u", "a-stage", 3]]);
+  });
+
+  it("adds what is saved while the player enters a room to what was read, never lowering it", async () => {
+    let finish: (progress: StageProgress) => void = () => undefined;
+    const { reads } = setup(() => new Promise((resolve) => (finish = resolve)));
+    const entered = reads.whileEntering("u", (read) => read);
+    reads.recordStars("u", "a-stage", 1);
+    reads.recordStars("u", "b-stage", 1);
+    reads.recordStars("u", "b-stage", 3);
+    reads.recordStars("somebody-else", "c-stage", 3);
+    finish({ bestStars: { "a-stage": 2 }, allOpen: true });
+    expect(await entered).toEqual({
+      progress: { bestStars: { "a-stage": 2, "b-stage": 3 }, allOpen: true },
+      read: true,
+    });
+  });
+
+  it("adds it to the progress of a player whose read failed too", async () => {
+    const { reads } = setup(failing);
+    const entered = reads.whileEntering("u", (read) => read);
+    reads.recordStars("u", "a-stage", 1);
+    expect(await entered).toEqual({
+      progress: { bestStars: { "a-stage": 1 }, allOpen: false },
+      read: false,
+    });
+  });
+
+  it("keeps nothing for the next room, whose read finds what was saved", async () => {
+    const { reads } = setup(() => Promise.resolve(UNKNOWN));
+    const first = reads.whileEntering("u", (read) => read);
+    reads.recordStars("u", "a-stage", 1);
+    await first;
+    expect((await reads.whileEntering("u", (read) => read))?.progress).toEqual(UNKNOWN);
   });
 });
 

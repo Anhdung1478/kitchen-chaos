@@ -148,7 +148,7 @@ export function createRealtime(
       const { matchId, levelId, stars } = info.result;
       // Saved, so the rooms' players have won it: the host's stages open before the announcement.
       for (const player of info.result.players) {
-        services.rooms.recordStars(player.userId, levelId, stars);
+        progressReads.recordStars(player.userId, levelId, stars);
       }
       const { personalBests, openedStages } = outcome;
       // Each player is told only what opened for them.
