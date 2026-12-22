@@ -207,6 +207,12 @@ describe("filling grilled bread", () => {
     }
   });
 
+  it("no dish asks for a raw filling (the store takes chopped and cooked ones only)", () => {
+    const fillings = BREADS.flatMap((r) => r.components).filter((c) => c.ingredient !== "bread");
+    expect(fillings.length).toBeGreaterThan(0);
+    expect(fillings.filter((c) => c.state !== "chopped" && c.state !== "cooked")).toEqual([]);
+  });
+
   it("a pan with a fried egg and bread, both ways: the egg moves, the pan stays and is empty", () => {
     const state = kitchen();
     const pan = [...state.items.values()].find((i) => i.def === "pan");

@@ -405,3 +405,67 @@ describe("one player, one tick: inputs in seq order, then prep once", () => {
     expect(checkInvariants(d.state)).toEqual([]);
   });
 });
+
+describe("two players, one tick, one bread on counter 10", () => {
+  /** Grilled bread with these fillings (ready food) on counter 10, both chefs in front of it. */
+  function breadOnCounter(fillings: readonly string[]): { d: Driver; bread: Item } {
+    const d = setup([0, 1], ["banh-mi"]);
+    const bread = putOn(d.state, COUNTER, ingredientInit("bread", "cooked"), { method: "grill" });
+    for (const def of fillings) filling(d.state, def, (init) => putIn(d.state, bread.id, init));
+    stand(d.state, 0, "counter10");
+    stand(d.state, 1, "counter10");
+    return { d, bread };
+  }
+  function filling(
+    state: MatchState,
+    def: string,
+    make: (init: ReturnType<typeof ingredientInit>) => Item,
+  ): Item {
+    const item = make(ingredientInit(def, def === "pork" ? "cooked" : "chopped"));
+    if (def === "pork") item.method = "grill";
+    return item;
+  }
+  const hold = (state: MatchState, slot: Slot, def: string): Item =>
+    filling(state, def, (init) => give(state, slot, init));
+  const inside = (state: MatchState, bread: Item) => contentsOf(state, bread).map((i) => i.def);
+
+  it("both bring the third filling: slot 0 adds it, for slot 1 the bread is full", () => {
+    const { d, bread } = breadOnCounter(["pork", "cucumber"]);
+    const third = hold(d.state, 0, "carrot");
+    const late = hold(d.state, 1, "carrot");
+    expect(actions(tick(d, bothPress))).toEqual([
+      { e: "place", slot: 0, itemId: third.id },
+      { e: "interactRejected", slot: 1, reason: "full" },
+    ]);
+    expect(inside(d.state, bread)).toEqual(["pork", "cucumber", "carrot"]);
+    expect(heldItem(d.state, 0)).toBeNull();
+    expect(heldItem(d.state, 1)?.id).toBe(late.id);
+    expect(checkInvariants(d.state)).toEqual([]);
+  });
+
+  it("slot 0 picks it up, slot 1 fills it: the bread is gone, so the cucumber goes onto the counter", () => {
+    const { d, bread } = breadOnCounter(["pork"]);
+    const cucumber = hold(d.state, 1, "cucumber");
+    expect(actions(tick(d, bothPress))).toEqual([
+      { e: "pickup", slot: 0, itemId: bread.id },
+      { e: "place", slot: 1, itemId: cucumber.id },
+    ]);
+    expect(heldItem(d.state, 0)?.id).toBe(bread.id);
+    expect(inside(d.state, bread)).toEqual(["pork"]);
+    expect(stationItem(d.state, COUNTER)?.id).toBe(cucumber.id);
+    expect(checkInvariants(d.state)).toEqual([]);
+  });
+
+  it("slot 0 fills it, slot 1 picks it up: with the new filling in it", () => {
+    const { d, bread } = breadOnCounter(["pork"]);
+    const cucumber = hold(d.state, 0, "cucumber");
+    expect(actions(tick(d, bothPress))).toEqual([
+      { e: "place", slot: 0, itemId: cucumber.id },
+      { e: "pickup", slot: 1, itemId: bread.id },
+    ]);
+    expect(heldItem(d.state, 1)?.id).toBe(bread.id);
+    expect(inside(d.state, bread)).toEqual(["pork", "cucumber"]);
+    expect(stationItem(d.state, COUNTER)).toBeNull();
+    expect(checkInvariants(d.state)).toEqual([]);
+  });
+});

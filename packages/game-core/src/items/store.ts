@@ -6,7 +6,7 @@ import type { CookwareId } from "@kc/game-content";
 import { content } from "../content";
 import { isWalkableTile, stationAt, type StationInstance } from "../level";
 import type { MatchState, PlayerState, Slot } from "../match";
-import { MAX_FILLINGS, takesFillings } from "../recipes";
+import { isReadyFilling, MAX_FILLINGS, takesFillings } from "../recipes";
 import type { Item, ItemLocation, NewItem } from "./types";
 
 /** The player in a slot, present or not; null if the slot never was in the match (G11). */
@@ -114,13 +114,13 @@ function finite(...values: number[]): boolean {
 type IndexWrite = () => void;
 
 /**
- * Checks that `item` (kind `kind`; null while it is being created) may go to `to`. Returns the
+ * Checks that `item` (null while it is being created from `what`) may go to `to`. Returns the
  * index write that puts it there, or the reason it may not.
  */
 function destinationWrite(
   state: MatchState,
   item: Item | null,
-  kind: Item["kind"],
+  what: Pick<NewItem, "kind" | "def"> & { state?: Item["state"] | undefined },
   id: number,
   to: ItemLocation,
 ): IndexWrite | string {
@@ -156,7 +156,9 @@ function destinationWrite(
       if (parent.kind !== "cookware" && parent.kind !== "container" && !bread) {
         return `item ${parent.id} (${parent.kind}) is not cookware or a container, nor grilled bread`;
       }
-      if (kind !== "ingredient") return `only ingredients go into containers, not ${kind}`;
+      if (what.kind !== "ingredient") {
+        return `only ingredients go into containers, not ${what.kind}`;
+      }
       // Contents never nest: bread is emptied onto the plate it goes on, and takes no filling inside anything.
       if (item !== null && item.contents.length > 0) return `item ${id} has contents of its own`;
       if (bread && (parent.loc.kind === "inContainer" || parent.loc.kind === "flying")) {
@@ -164,6 +166,10 @@ function destinationWrite(
       }
       if (bread && parent.contents.length >= MAX_FILLINGS) {
         return `item ${parent.id} is full (${MAX_FILLINGS} fillings)`;
+      }
+      if (bread && !isReadyFilling(what)) return `${what.def} is no filling, it is ${what.state}`;
+      if (bread && parent.contents.some((c) => state.items.get(c)?.def === what.def)) {
+        return `item ${parent.id} has ${what.def} already`;
       }
       if (parent.kind === "cookware") {
         const capacity = cookwareCapacity(parent.def);
@@ -294,7 +300,7 @@ export function createItem(state: MatchState, init: NewItem): Item {
       dirty = { plates: d.plates, bowls: d.bowls };
     }
   }
-  const write = destinationWrite(state, null, init.kind, id, init.loc);
+  const write = destinationWrite(state, null, init, id, init.loc);
   if (typeof write === "string") return fail(write);
 
   const item: Item = {
@@ -332,7 +338,7 @@ export function moveItem(state: MatchState, itemId: number, to: ItemLocation): v
   if (sameLocation(item.loc, to)) fail(`it is already there`);
   const leave = departureWrite(state, item);
   if (typeof leave === "string") return fail(`its index is broken (${leave})`);
-  const arrive = destinationWrite(state, item, item.kind, item.id, to);
+  const arrive = destinationWrite(state, item, item, item.id, to);
   if (typeof arrive === "string") return fail(arrive);
 
   const from = item.loc;

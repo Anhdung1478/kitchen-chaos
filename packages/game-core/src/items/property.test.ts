@@ -20,8 +20,8 @@ const SEEDS = Array.from({ length: 20 }, (_, i) => i + 1);
 const STEPS = 1500;
 const SLOTS: Slot[] = [0, 1, 2, 3];
 const INGREDIENTS = ["rice", "egg", "carrot", "onion", "pork", "bread", "cucumber"];
-/** This often new bread is grilled, so that it can hold fillings. */
-const GRILLED_BREAD = 0.75;
+/** This often new food is ready: grilled bread, which can hold fillings, and chopped fillings. */
+const READY = 0.75;
 const PLATE_STACK = 7;
 const RESPAWN_TICKS = 180; // FIXTURE_TUNING.equipmentRespawnSeconds 3 × 60
 
@@ -46,9 +46,11 @@ function freeFloor(s: MatchState, tx: number, ty: number): boolean {
   return true;
 }
 
-/** Grilled bread that lies somewhere or is held, with room for a filling (at most 3). */
-function breadWithRoom(item: Item): boolean {
+/** Grilled bread that lies somewhere or is held, with room (at most 3) for `filling`, ready and not in it yet. */
+function breadWithRoom(s: MatchState, item: Item, filling: Food): boolean {
   return (
+    (filling.state === "chopped" || filling.state === "cooked") &&
+    item.contents.every((c) => s.items.get(c)?.def !== filling.def) &&
     item.def === "bread" &&
     item.state === "cooked" &&
     item.contents.length < 3 &&
@@ -57,14 +59,12 @@ function breadWithRoom(item: Item): boolean {
   );
 }
 
-/** May an item of `kind` (id `selfId`, null when new) be put at `to`? */
-function legalPlace(
-  s: MatchState,
-  kind: Item["kind"],
-  selfId: number | null,
-  to: ItemLocation,
-): boolean {
+type Food = Pick<Item, "kind" | "def" | "state">;
+
+/** May `item` (id `selfId`, null when new) be put at `to`? */
+function legalPlace(s: MatchState, item: Food, selfId: number | null, to: ItemLocation): boolean {
   // Bread with fillings goes neither into anything nor through the air.
+  const { kind } = item;
   const inside =
     kind === "ingredient" && selfId !== null ? s.items.get(selfId)?.contents.length : 0;
   if ((inside ?? 0) > 0 && (to.kind === "inContainer" || to.kind === "flying")) return false;
@@ -78,7 +78,7 @@ function legalPlace(
     case "inContainer": {
       const parent = s.items.get(to.containerId);
       if (parent === undefined || parent.id === selfId || kind !== "ingredient") return false;
-      if (parent.kind === "container" || breadWithRoom(parent)) return true;
+      if (parent.kind === "container" || breadWithRoom(s, parent, item)) return true;
       return parent.kind === "cookware" && parent.contents.length < (CAPACITY.get(parent.def) ?? 0);
     }
     case "onFloor":
@@ -197,7 +197,7 @@ function nextOp(s: MatchState, rng: Rng, model: Model): Op | null {
     const item = pick(rng, items);
     const to = randomLoc(s, rng);
     if (item === undefined) return null;
-    const legal = !sameLoc(item.loc, to) && legalPlace(s, item.kind, item.id, to);
+    const legal = !sameLoc(item.loc, to) && legalPlace(s, item, item.id, to);
     return {
       desc: `move ${item.id} ${JSON.stringify(to)}`,
       legal,
@@ -207,12 +207,12 @@ function nextOp(s: MatchState, rng: Rng, model: Model): Op | null {
   }
   if (r < 600) {
     const def = pick(rng, INGREDIENTS) ?? "rice";
-    const state = def === "bread" && rng.next() < GRILLED_BREAD ? "cooked" : "raw";
+    const state = rng.next() >= READY ? "raw" : def === "bread" ? "cooked" : "chopped";
     const loc = randomLoc(s, rng);
     const id = s.nextItemId;
     return {
       desc: `create ${def} ${JSON.stringify(loc)}`,
-      legal: legalPlace(s, "ingredient", null, loc),
+      legal: legalPlace(s, { kind: "ingredient", def, state }, null, loc),
       run: () => createItem(s, { kind: "ingredient", def, state, loc }),
       after: () => model.live.push(id),
     };

@@ -295,12 +295,41 @@ describe("checkInvariants names each corruption", () => {
       "bread with four fillings",
       (s) => {
         const bread = putOnFloor(s, 5, 2, ingredientInit("bread", "cooked"));
-        for (const def of ["pork", "egg", "carrot"]) putIn(s, bread.id, ingredientInit(def));
-        const fourth = putOnFloor(s, 6, 2, ingredientInit("cucumber"));
+        for (const def of ["pork", "egg", "carrot"]) {
+          putIn(s, bread.id, ingredientInit(def, "cooked"));
+        }
+        const fourth = putOnFloor(s, 6, 2, ingredientInit("cucumber", "chopped"));
         fourth.loc = { kind: "inContainer", containerId: bread.id };
         bread.contents.push(fourth.id);
       },
       ["over capacity"],
+    ],
+    [
+      "bread with the same filling twice",
+      (s) => {
+        const bread = putOnFloor(s, 5, 2, ingredientInit("bread", "cooked"));
+        putIn(s, bread.id, ingredientInit("pork", "cooked"));
+        const second = putOnFloor(s, 6, 2, ingredientInit("pork", "cooked"));
+        second.loc = { kind: "inContainer", containerId: bread.id };
+        bread.contents.push(second.id);
+      },
+      ["filled bread"],
+    ],
+    [
+      "grilled bread with a burnt filling",
+      (s) => {
+        const bread = putOnFloor(s, 5, 2, ingredientInit("bread", "cooked"));
+        putIn(s, bread.id, ingredientInit("pork", "cooked")).state = "burnt";
+      },
+      ["filled bread"],
+    ],
+    [
+      "grilled bread with a raw filling",
+      (s) => {
+        const bread = putOnFloor(s, 5, 2, ingredientInit("bread", "cooked"));
+        putIn(s, bread.id, ingredientInit("cucumber", "chopped")).state = "raw";
+      },
+      ["filled bread"],
     ],
     [
       "bread with a filling inside a plate",

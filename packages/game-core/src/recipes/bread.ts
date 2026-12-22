@@ -17,3 +17,8 @@ export function takesFillings(item: {
 }): boolean {
   return isBread(item) && item.state === "cooked";
 }
+
+/** Ready food, as every filling of a dish with bread is: neither raw nor burnt. */
+export function isReadyFilling(item: { state?: ItemState | null | undefined }): boolean {
+  return item.state === "chopped" || item.state === "cooked";
+}

@@ -1,7 +1,7 @@
 // The fuzz of filled bread (contracts §5.4, row 10): bakers fill grilled bread on counters, crates, the floor and in
 // their hands, bring it onto plates and serve it, among random chefs, throwers and fires, with the real content and a
-// menu of every banh mi. Every invariant is checked after every tick, and that filled bread is only where it may be;
-// the client's prompt is compared with the server's rule on the way.
+// menu of every banh mi; in two runs a fire comes to it. Every invariant is checked after every tick, and that filled
+// bread is only where it may be; the client's prompt is compared with the server's rule on the way.
 import { listRecipes } from "@kc/game-content";
 import { describe, expect, it } from "vitest";
 import { promptFor, selectInteractRule } from "../interaction";
@@ -9,6 +9,7 @@ import { buildInteractView } from "../interaction/view";
 import { buildSnapshot } from "../snapshot";
 import { ALL_KITCHEN } from "../testing/allKitchen";
 import { withMenu } from "../testing/fixtures";
+import { igniteStation } from "../processing";
 import { runFuzz, type FuzzResult, type Role } from "../testing/fuzz";
 import type { MatchState, Slot } from "./types";
 
@@ -23,14 +24,24 @@ const PROMPT_EVERY = 7;
 /** Where bread with fillings may be. */
 const PLACES = ["held", "counter", "crate", "onFloor"];
 const ALL_SLOTS: readonly Slot[] = [0, 1, 2, 3];
-const RUNS: readonly { seed: number; roles: Role[] }[] = [
+interface Run {
+  seed: number;
+  roles: Role[];
+  /** Counters with filled bread catch fire: bakers leave it there too seldom for a fire that spreads to find it. */
+  fires?: boolean;
+}
+const RUNS: readonly Run[] = [
   { seed: 1, roles: ["baker"] },
   { seed: 2, roles: ["baker", "baker"] },
   { seed: 3, roles: ["baker", "baker", "washer", "firefighter"] },
   { seed: 4, roles: ["baker", "baker", "washer", "random"] },
   { seed: 5, roles: ["baker", "baker", "thrower", "lateFirefighter"] },
   { seed: 6, roles: ["baker", "baker", "thrower", "catcher"] },
+  { seed: 7, roles: ["baker", "baker", "washer", "firefighter"], fires: true },
+  { seed: 10, roles: ["baker", "baker", "washer", "firefighter"], fires: true },
 ];
+/** At least this many ticks between two of these fires. */
+const FIRE_EVERY = 1200;
 
 interface Seen {
   /** Times a bread got a filling, by the place of the bread. */
@@ -90,7 +101,25 @@ function promptProblems(s: MatchState): string[] {
   return problems;
 }
 
-function play(g: { seed: number; roles: Role[] }): { result: FuzzResult; seen: Seen } {
+/** Sets a counter alight that has bread with fillings on it, at most every FIRE_EVERY ticks. */
+function fireStarter(): (s: MatchState) => void {
+  let next = 0;
+  return (s) => {
+    if (s.tick < next) return;
+    const at = s.level.stations.find(
+      (st) =>
+        st.type === "counter" &&
+        st.fire === null &&
+        st.itemId !== null &&
+        [s.items.get(st.itemId)].some((i) => i?.def === "bread" && i.contents.length > 0),
+    );
+    if (at === undefined) return;
+    igniteStation(s, at.id, s.pendingEvents);
+    next = s.tick + FIRE_EVERY;
+  };
+}
+
+function play(g: Run): { result: FuzzResult; seen: Seen } {
   const seen: Seen = { fills: {}, plated: 0, burnt: 0, most: 0, served: 0 };
   const watch = watchBread(seen);
   const result = runFuzz({
@@ -99,6 +128,7 @@ function play(g: { seed: number; roles: Role[] }): { result: FuzzResult; seen: S
     seed: g.seed,
     ticks: TICKS,
     roles: g.roles,
+    ...(g.fires === true ? { before: fireStarter() } : {}),
     check: (s) => [...watch(s), ...(s.tick % PROMPT_EVERY === 0 ? promptProblems(s) : [])],
   });
   seen.served = result.eventCounts["orderServed"] ?? 0;
@@ -106,20 +136,24 @@ function play(g: { seed: number; roles: Role[] }): { result: FuzzResult; seen: S
 }
 
 const cache = new Map<number, ReturnType<typeof play>>();
-function run(g: { seed: number; roles: Role[] }): ReturnType<typeof play> {
+function run(g: Run): ReturnType<typeof play> {
   const hit = cache.get(g.seed) ?? play(g);
   cache.set(g.seed, hit);
   return hit;
 }
 
 describe("runFuzz with bakers who fill bread (real content)", () => {
-  it.each(RUNS)(`seed $seed, $roles, ${TICKS} ticks: no violation`, (g) => {
-    const { result } = run(g);
-    expect(result.violations, result.replay ?? "").toEqual([]);
-    expect(result.refusedInputs).toBe(0);
-  });
+  it.each(RUNS)(
+    `seed $seed, $roles, ${TICKS} ticks: no violation`,
+    (g) => {
+      const { result } = run(g);
+      expect(result.violations, result.replay ?? "").toEqual([]);
+      expect(result.refusedInputs).toBe(0);
+    },
+    30_000,
+  ); // about 1 s each
 
-  it("fills bread everywhere it may be, up to 3, plates it and serves it: summed over the runs", () => {
+  it("fills bread everywhere it may be, up to 3, burns it, plates it and serves it: summed over the runs", () => {
     const all = RUNS.map((g) => run(g).seen);
     const why = JSON.stringify(all);
     for (const place of PLACES) {
@@ -128,6 +162,10 @@ describe("runFuzz with bakers who fill bread (real content)", () => {
     }
     expect(Math.max(...all.map((x) => x.most)), why).toBe(3);
     expect(
+      all.reduce((n, x) => n + x.burnt, 0),
+      why,
+    ).toBeGreaterThan(0);
+    expect(
       all.reduce((n, x) => n + x.plated, 0),
       why,
     ).toBeGreaterThan(0);
@@ -135,13 +173,13 @@ describe("runFuzz with bakers who fill bread (real content)", () => {
       all.reduce((n, x) => n + x.served, 0),
       why,
     ).toBeGreaterThan(0);
-  });
+  }, 60_000); // alone it plays every run
 
   it("is deterministic: a run twice gives equal digests and event logs", () => {
-    const g = RUNS[4];
+    const g = RUNS.at(-1);
     if (g === undefined) throw new Error("no run");
     const again = play(g).result;
     expect(again.digest).toBe(run(g).result.digest);
     expect(again.eventLog).toBe(run(g).result.eventLog);
-  });
+  }, 30_000);
 });

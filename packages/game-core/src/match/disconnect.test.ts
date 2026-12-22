@@ -1,11 +1,11 @@
 // Contracts §3.15 step 11 and §5.10: a disconnected chef lets go of its item after
 // disconnectDropSeconds (3 s = 180 ticks); a leaving chef lets go at once.
 import { describe, expect, it } from "vitest";
-import { checkInvariants, getItem, heldItem, stationOf } from "../items";
+import { checkInvariants, contentsOf, getItem, heldItem, stationOf, type Item } from "../items";
 import { useFixtureContent } from "../testing/content";
-import { give } from "../testing/items";
-import { newMatch } from "../testing/match";
-import { runTicks, startPlaying } from "../testing/run";
+import { give, ingredientInit, putIn } from "../testing/items";
+import { newMatch, placeChef } from "../testing/match";
+import { feed, runTicks, startPlaying } from "../testing/run";
 import { removePlayer, setPlayerConnected } from "./players";
 import { tickMatch } from "./tick";
 import type { MatchState, Slot } from "./types";
@@ -65,6 +65,50 @@ describe("disconnect drops", () => {
       { e: "place", slot: 1, itemId: plate },
       { e: "playerLeft", slot: 1 },
     ]);
+  });
+
+  /** Grilled bread with pork and cucumber, held by `slot`. */
+  function giveFilledBread(s: MatchState, slot: Slot): { bread: Item; fillings: Item[] } {
+    const bread = give(s, slot, ingredientInit("bread", "cooked"));
+    const fillings = [
+      putIn(s, bread.id, ingredientInit("pork", "cooked")),
+      putIn(s, bread.id, ingredientInit("cucumber", "chopped")),
+    ];
+    return { bread, fillings };
+  }
+
+  it("bread with fillings is dropped as one thing by a leaving chef, and can be picked up again", () => {
+    const s = newMatch();
+    startPlaying(s);
+    const { bread, fillings } = giveFilledBread(s, 1);
+    removePlayer(s, 1);
+    expect(bread.loc).toEqual({ kind: "onFloor", tx: 8, ty: 2 });
+    expect(contentsOf(s, bread)).toEqual(fillings);
+    expect(tickMatch(s, TICK_DT).slice(0, 2)).toEqual([
+      { e: "place", slot: 1, itemId: bread.id }, // one event, for the bread
+      { e: "playerLeft", slot: 1 },
+    ]);
+    expect(checkInvariants(s)).toEqual([]);
+    placeChef(s, 0, 7.5, 2.5, 0); // beside it, facing it
+    feed(s, 0, { interact: true });
+    expect(tickMatch(s, TICK_DT)).toContainEqual({ e: "pickup", slot: 0, itemId: bread.id });
+    expect(contentsOf(s, bread)).toEqual(fillings);
+    expect(checkInvariants(s)).toEqual([]);
+  });
+
+  it("bread with fillings stays in the hands of a disconnected chef for 180 ticks, then lies on the floor whole", () => {
+    const s = newMatch();
+    startPlaying(s);
+    const { bread, fillings } = giveFilledBread(s, 0);
+    setPlayerConnected(s, 0, false);
+    runTicks(s, 179);
+    expect(heldItem(s, 0)?.id).toBe(bread.id);
+    const places = tickMatch(s, TICK_DT).filter((e) => e.e === "place");
+    expect(places).toEqual([{ e: "place", slot: 0, itemId: bread.id }]);
+    expect(bread.loc).toEqual({ kind: "onFloor", tx: 1, ty: 2 });
+    expect(contentsOf(s, bread)).toEqual(fillings);
+    expect(fillings.map((f) => f.state)).toEqual(["cooked", "chopped"]);
+    expect(checkInvariants(s)).toEqual([]);
   });
 
   it("removePlayer with empty hands queues only playerLeft", () => {

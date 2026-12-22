@@ -31,6 +31,8 @@ export interface FuzzOptions {
   roles?: Role[];
   /** Also record stateHash after every tick in FuzzResult.hashes (for the determinism guard). */
   traceHashes?: boolean;
+  /** Something that happens to the match before a tick besides the inputs, such as a fire; it must be deterministic. */
+  before?: (state: MatchState) => void;
   /** Extra checks after every tick, reported like invariant violations (tests of the harness). */
   check?: (state: MatchState) => string[];
 }
@@ -212,6 +214,7 @@ export function runFuzz(o: FuzzOptions): FuzzResult {
       inputs[p.slot] = input ?? {};
     }
 
+    o.before?.(state);
     const next = state.tick + 1;
     for (const r of state.pendingReturns) if (r.atTick === next) dirtyReturns += 1;
     const atRisk = itemsAtRisk(state);

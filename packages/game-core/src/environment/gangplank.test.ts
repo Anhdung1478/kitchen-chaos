@@ -6,7 +6,7 @@ import { isSolid } from "../physics";
 import { tickReturnsAndRespawns } from "../processing";
 import { useFixtureContent } from "../testing/content";
 import { LEVEL_WATER } from "../testing/fixtures";
-import { ingredientInit, putOnFloor } from "../testing/items";
+import { ingredientInit, putIn, putOnFloor } from "../testing/items";
 import { newMatch, placeChef } from "../testing/match";
 import { gangplank } from "./gangplank";
 import type { EnvRuntime } from "./types";
@@ -140,6 +140,23 @@ describe("gangplank.tick: items on a retracting plank", () => {
     runTo(s, env, 781);
     expect(s.items.has(pork.id)).toBe(false);
     expect(floorItemAt(s, 4, 2)).toBeNull();
+    expect(checkInvariants(s)).toEqual([]);
+  });
+
+  it("destroys bread and its fillings, lying on the plank, and nothing comes back", () => {
+    const { s, env } = setup();
+    runTo(s, env, 780);
+    const bread = putOnFloor(s, 4, 2, ingredientInit("bread", "cooked"));
+    const fillings = [
+      putIn(s, bread.id, ingredientInit("pork", "cooked")),
+      putIn(s, bread.id, ingredientInit("cucumber", "chopped")),
+    ];
+    runTo(s, env, 781);
+    for (const { id } of [bread, ...fillings]) {
+      expect(s.items.has(id)).toBe(false);
+      expect(s.snapshot.removedItems).toContain(id);
+    }
+    expect(s.pendingRespawns).toEqual([]);
     expect(checkInvariants(s)).toEqual([]);
   });
 

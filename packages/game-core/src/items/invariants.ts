@@ -5,7 +5,7 @@ import type { ContainerKind, CookwareId } from "@kc/game-content";
 import { content } from "../content";
 import { isWalkableTile, stationAt, type StationInstance } from "../level";
 import type { MatchState } from "../match";
-import { isBread, MAX_FILLINGS } from "../recipes";
+import { isBread, isReadyFilling, MAX_FILLINGS } from "../recipes";
 import { playerOf } from "./store";
 import type { Item, ItemLocation } from "./types";
 
@@ -135,8 +135,8 @@ function checkItems(state: MatchState, v: (rule: string, detail: string) => void
 }
 
 /**
- * Bread with fillings: at most 3 and each once, grilled (or burnt, and then so is every filling), and never itself
- * inside something or flying.
+ * Bread with fillings: at most 3 and each once, grilled with ready fillings (or burnt, and then so is every filling),
+ * and never itself inside something or flying.
  */
 function checkFilledBread(
   state: MatchState,
@@ -157,6 +157,16 @@ function checkFilledBread(
   const fillings = contents.flatMap((c) => state.items.get(c) ?? []);
   if (bread.state === "burnt" && fillings.some((f) => f.state !== "burnt")) {
     v("filled bread", `bread ${id} is burnt, but not all of its fillings are`);
+  }
+  const unready = fillings.filter((f) => !isReadyFilling(f));
+  if (bread.state === "cooked" && unready.length > 0) {
+    const what = unready.map((f) => `${String(f.state)} ${f.def}`).join(" and ");
+    v("filled bread", `bread ${id} is grilled and holds ${what}`);
+  }
+  const defs = fillings.map((f) => f.def);
+  const twice = defs.filter((def, i) => defs.indexOf(def) !== i);
+  if (twice.length > 0) {
+    v("filled bread", `bread ${id} holds ${twice.join(" and ")} more than once`);
   }
 }
 

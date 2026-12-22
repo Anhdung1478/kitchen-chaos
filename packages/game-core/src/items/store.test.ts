@@ -374,7 +374,7 @@ describe("moveItem: rejected moves throw by name and change nothing", () => {
     );
   });
 
-  it("into bread: raw or full bread, bread inside something, and anything that has contents itself", () => {
+  it("into bread: raw or full bread, bread inside something, food that is not ready or there already, and anything that has contents itself", () => {
     const s = newMatch();
     const pork = give(s, 0, ingredientInit("pork", "cooked"));
     const into = (id: number) => () =>
@@ -385,6 +385,14 @@ describe("moveItem: rejected moves throw by name and change nothing", () => {
     expectRejected(s, into(raw.id), /nor grilled bread/);
 
     const bread = putOnFloor(s, 3, 2, ingredientInit("bread", "cooked"));
+    for (const state of ["raw", "burnt"] as const) {
+      pork.state = state;
+      expectRejected(s, into(bread.id), new RegExp(`pork is no filling, it is ${state}`));
+    }
+    pork.state = "cooked";
+    const other = putIn(s, bread.id, ingredientInit("pork", "cooked"));
+    expectRejected(s, into(bread.id), /has pork already/);
+    destroyItem(s, other.id);
     for (const def of ["egg", "carrot", "cucumber"])
       putIn(s, bread.id, ingredientInit(def, "chopped"));
     expectRejected(s, into(bread.id), /full \(3 fillings\)/);
