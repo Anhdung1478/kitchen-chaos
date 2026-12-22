@@ -91,6 +91,19 @@ describe("createLightPools", () => {
     expect(redOf(mesh, 0)).toBe(steady);
   });
 
+  it("leaves the extra pools out at low quality, whatever their order", () => {
+    const k = kit();
+    k.setQuality("low");
+    const { root } = createLightPools(k, [{ ...LAMP, extra: true, x: 9 }, LAMP], FLOOR);
+    const [mesh] = meshesOf(root);
+    const m = new Matrix4();
+    mesh?.getMatrixAt(0, m);
+    expect(m.elements[12]).toBe(LAMP.x);
+    expect(meshesOf(root).map((d) => d.count)).toEqual([1, 1]);
+    k.setQuality("medium");
+    expect(meshesOf(root).map((d) => d.count)).toEqual([2, 2]);
+  });
+
   it("stops with dispose, which the kit does too", () => {
     const k = kit();
     let asked = 0;

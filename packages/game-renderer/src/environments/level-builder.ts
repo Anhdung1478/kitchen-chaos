@@ -279,7 +279,8 @@ export function buildLevel(kit: RendererKit, layout: LevelLayout): LevelView {
     if (heat !== undefined) heats.set(id, heat);
   }
   const poolList = LIGHT_POOLS[theme]?.(layout, (id) => heats.get(id)?.visible === true) ?? [];
-  const pools = poolList.length > 0 ? createLightPools(kit, poolList, THEMES[theme].background) : null;
+  const pools =
+    poolList.length > 0 ? createLightPools(kit, poolList, THEMES[theme].background) : null;
   if (pools !== null) root.add(pools.root);
 
   let floorCalls = 0;

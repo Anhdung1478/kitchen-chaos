@@ -171,6 +171,7 @@ function servingLanternSpots(layout: LevelLayout): Vec3[] {
 function servingLanterns(kit: RendererKit, layout: LevelLayout): Mesh[] {
   const [footY, footZ] = SERVING_LANTERN.foot;
   const spots = servingLanternSpots(layout);
+  if (spots.length === 0) return [];
   return [
     ...spots.map(([x, y, z]) => {
       const lantern = new Mesh(lanternGeometry(kit), kit.materials.unlit);

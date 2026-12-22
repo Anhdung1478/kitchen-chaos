@@ -27,6 +27,8 @@ export interface LightPool {
   readonly strength: number;
   /** A fire's light: it flickers while this is true. */
   readonly burning?: () => boolean;
+  /** Left out at low quality: each pool is paid for by the pixel. */
+  readonly extra?: boolean;
 }
 
 export interface LightPools {
@@ -150,9 +152,12 @@ function washMaterial(kit: RendererKit, floor: Color): ShaderMaterial {
  */
 export function createLightPools(
   kit: RendererKit,
-  pools: readonly LightPool[],
+  lamps: readonly LightPool[],
   floor: ColorValue,
 ): LightPools {
+  // The extra ones last, so that low quality draws the first `always` only.
+  const pools = [...lamps.filter((p) => !p.extra), ...lamps.filter((p) => p.extra)];
+  const always = lamps.filter((p) => !p.extra).length;
   const root = new Group();
   root.name = "light-pools";
   const geometry = kit.geometries.get(
@@ -198,12 +203,20 @@ export function createLightPools(
     return mesh;
   });
 
+  const show = (): void => {
+    const count = kit.quality === "low" ? always : pools.length;
+    for (const mesh of meshes) mesh.count = count;
+  };
+  show();
+  const stopFollowing = kit.onQualityChange(show);
+
   const fires = pools.flatMap(({ burning }, i) => (burning ? [{ i, burning, moved: false }] : []));
   let disposed = false;
   const dispose = (): void => {
     if (disposed) return;
     disposed = true;
     untrack();
+    stopFollowing();
     root.removeFromParent();
     for (const mesh of meshes) mesh.dispose();
   };

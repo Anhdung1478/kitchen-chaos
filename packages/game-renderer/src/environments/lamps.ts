@@ -54,11 +54,15 @@ export function poolOf(lamp: LampLight, x: number, z: number): LightPool {
 /** Whether a station's fire is lit now (a stove's burner, a grill's coals). */
 export type IsBurning = (stationId: number) => boolean;
 
-/** A fire's light over every stove and grill. */
+/** A fire's light over every stove and grill, from medium quality up. */
 export function firePools(layout: LevelLayout, lamp: LampLight, isBurning: IsBurning): LightPool[] {
   return layout.stations
     .filter((s) => s.type === "stove" || s.type === "grill")
-    .map((s) => ({ ...poolOf(lamp, s.x + 0.5, s.y + 0.5), burning: () => isBurning(s.id) }));
+    .map((s) => ({
+      ...poolOf(lamp, s.x + 0.5, s.y + 0.5),
+      burning: () => isBurning(s.id),
+      extra: true,
+    }));
 }
 
 /** The light over every serving window, a little towards the kitchen. */

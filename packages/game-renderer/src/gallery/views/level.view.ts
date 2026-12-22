@@ -63,6 +63,7 @@ export const view: GalleryView = {
     p("level-night-market", "night-market"),
     p("level-floating-restaurant", "floating-restaurant"),
     p("level-test-kitchen", "test-kitchen"),
+    p("level-night-market-low", "night-market", "low"),
     p("level-floating-restaurant-low", "floating-restaurant", "low"),
   ],
   build,
