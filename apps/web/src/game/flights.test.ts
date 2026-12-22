@@ -129,6 +129,19 @@ describe("a thrown item is drawn to the end of its flight", () => {
     expect(new Set(carrying.slice(last + 1))).toEqual(new Set(["false/true"]));
   });
 
+  it("into my own hands", () => {
+    const s = open({ mine: 1 });
+    const id = s.takeFromCrate(0);
+    s.stand(0, { x: 4.5, y: 2.5, facing: 0 });
+    s.stand(1, { x: 9.5, y: 2.5, facing: 128 });
+    const drawn = throwIt(s, id);
+    const { last, path } = flight(drawn);
+    expect(s.runtime.view.heldBy(1)?.id).toBe(id);
+    expect(Math.max(...steps(path))).toBeLessThan(0.3);
+    expect(tickOf(drawn, "catch")).toBe(last + 1);
+    expect(s.runtime.carrying(1)).toBe(true);
+  });
+
   it("onto the floor: it falls over its last way", () => {
     const s = open();
     const id = s.takeFromCrate(0);
