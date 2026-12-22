@@ -122,6 +122,14 @@ describe("DifficultyPanel", () => {
     }
   });
 
+  it("groups the thousands of a star threshold as the language does", () => {
+    const { container } = render(<DifficultyPanel levelId="night-market" playerCount={4} />);
+    const last = () => container.querySelector(".targets li:last-child .kc-num");
+    expect(last()?.textContent).toMatch(/^\d,\d{3}$/);
+    act(() => useLanguage.getState().setLang("vi"));
+    expect(last()?.textContent).toMatch(/^\d\.\d{3}$/);
+  });
+
   it("does not throw for a level the content does not know", () => {
     render(<DifficultyPanel levelId="nowhere" playerCount={2} />);
     expect(screen.getByTestId("lobby-difficulty")).toHaveTextContent("nowhere");
