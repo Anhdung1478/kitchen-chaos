@@ -12,7 +12,7 @@ import { api, type ApiResult } from "../../net/api";
 import type { LevelProgressDto, MatchHistoryEntry, ProfileDto } from "../../net/protocol";
 import { useSession } from "../../state/session";
 import { useToasts } from "../../state/toasts";
-import { Button, ChefPortrait, Panel, ScreenFrame, StarRating, TextField } from "../../ui";
+import { Button, ChefPortrait, Heading, Panel, ScreenFrame, StarRating, TextField } from "../../ui";
 import { useLanguage } from "../../i18n/language";
 import { PersonalBestBadge } from "../history/PersonalBestBadge";
 import { stageLabel } from "../../campaign/stageLabel";
@@ -196,7 +196,7 @@ function IdentityCard({ initial }: { initial: ProfileDto }) {
   };
 
   return (
-    <Panel padding="md" className={styles.identity}>
+    <div className={styles.identity}>
       <div className={styles.who}>
         <ChefPortrait chefId={chef} size={64} />
         <div className={styles.names}>
@@ -239,10 +239,10 @@ function IdentityCard({ initial }: { initial: ProfileDto }) {
         </Button>
       </form>
       <section className={styles.chefs} aria-label={t("profile.chef")}>
-        <h2 className={styles.heading}>{t("profile.chef")}</h2>
+        <Heading>{t("profile.chef")}</Heading>
         <ChefPicker value={chef} onChange={(id) => void pickChef(id)} testIdPrefix="profile-chef" />
       </section>
-    </Panel>
+    </div>
   );
 }
 
@@ -259,14 +259,17 @@ function LevelRow({ levelId, progress }: { levelId: string; progress: LevelProgr
     >
       <span className={styles.levelName}>{stageLabel(t, levelId)}</span>
       {progress === null ? (
-        <span className={styles.muted}>{t("profile.notPlayed")}</span>
+        <span className={styles.none}>
+          <span aria-hidden="true">—</span>
+          <span className="kc-visually-hidden">{t("profile.notPlayed")}</span>
+        </span>
       ) : (
         <>
           <span className={styles.levelBest}>
             {t("profile.levelBest", { score: formatNumber(progress.bestScore, lang) })}
           </span>
           <StarRating stars={progress.bestStars} size="sm" />
-          <span className={styles.muted}>
+          <span className={styles.levelMatches}>
             {t.plural("profile.levelMatches", progress.matchesCompleted, {
               count: progress.matchesCompleted,
             })}
@@ -307,91 +310,98 @@ function ProfileBody({ data }: { data: Loaded }) {
     </ul>
   );
   return (
-    <div
-      className={styles.scroll}
-      tabIndex={0}
-      role="region"
-      aria-label={t("profile.details")}
-      data-testid="profile-scroll"
-    >
-      <div className={styles.grid}>
-        <IdentityCard initial={profile} />
-        <div className={styles.stats}>
-          <dl className={styles.tiles}>
-            <Tile
-              id="profile-total-matches"
-              statId="profile-stat-matches"
-              label={t("profile.totalMatches")}
-              value={profile.matchesPlayed}
-            />
-            <Tile
-              id="profile-best-score"
-              statId="profile-stat-best-score"
-              label={t("profile.bestScore")}
-              value={profile.bestScore}
-            />
-            <Tile
-              id="profile-total-stars"
-              statId="profile-stat-stars"
-              label={t("profile.totalStars")}
-              value={profile.totalStars}
-              total={summary.total}
-            />
-          </dl>
-          <Panel padding="sm" className={styles.section}>
-            <div className={styles.sectionHead}>
-              <h2 className={styles.heading}>{t("profile.levels")}</h2>
-              <StageProgress summary={summary} data-testid="profile-progress" />
-            </div>
-            {CHAPTERS.map((c, i) => (
-              <section key={c.id} data-testid={`profile-chapter-${c.id}`}>
-                <h3 className={styles.chapter}>
-                  <span>
-                    {t("stage.chapter", { n: i + 1, name: t.has(c.nameKey) ? t(c.nameKey) : c.id })}
-                  </span>
-                  <span className={styles.muted}>
-                    {t("stage.starsOf", { ...starCount(stars, c.stages) })}
-                  </span>
-                </h3>
-                {rows(c.stages)}
-              </section>
-            ))}
-            {others.length === 0 ? null : (
-              <section>
-                <h3 className={styles.chapter}>{t("stage.others")}</h3>
-                {rows(others)}
-              </section>
-            )}
-          </Panel>
-          <Panel padding="sm" className={styles.section}>
-            <div className={styles.sectionHead}>
-              <h2 className={styles.heading}>{t("profile.recent")}</h2>
-              {recent.length > 0 ? (
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => void navigate(PATHS.history)}
-                  data-testid="profile-see-all"
-                >
-                  {t("profile.seeAll")}
-                </Button>
-              ) : null}
-            </div>
-            {recent.length === 0 ? (
-              <p className={styles.muted} data-testid="profile-no-matches">
-                {t("profile.noMatches")}
-              </p>
-            ) : (
-              <ul className={styles.list}>
-                {recent.map((m) => (
-                  <RecentRow key={m.matchId} match={m} />
-                ))}
-              </ul>
-            )}
-          </Panel>
+    <Panel padding="sm" className={styles.plate}>
+      <div
+        className={styles.scroll}
+        tabIndex={0}
+        role="region"
+        aria-label={t("profile.details")}
+        data-testid="profile-scroll"
+      >
+        <div className={styles.grid}>
+          <IdentityCard initial={profile} />
+          <div className={styles.stats}>
+            <dl className={styles.tiles}>
+              <Tile
+                id="profile-total-matches"
+                statId="profile-stat-matches"
+                label={t("profile.totalMatches")}
+                value={profile.matchesPlayed}
+              />
+              <Tile
+                id="profile-best-score"
+                statId="profile-stat-best-score"
+                label={t("profile.bestScore")}
+                value={profile.bestScore}
+              />
+              <Tile
+                id="profile-total-stars"
+                statId="profile-stat-stars"
+                label={t("profile.totalStars")}
+                value={profile.totalStars}
+                total={summary.total}
+              />
+            </dl>
+            <section className={styles.section}>
+              <div className={styles.sectionHead}>
+                <Heading className={styles.sectionTitle}>{t("profile.levels")}</Heading>
+                <StageProgress summary={summary} data-testid="profile-progress" />
+              </div>
+              {CHAPTERS.map((c, i) => (
+                <section key={c.id} data-testid={`profile-chapter-${c.id}`}>
+                  <Heading level={3} className={styles.chapter}>
+                    <span>
+                      {t("stage.chapter", {
+                        n: i + 1,
+                        name: t.has(c.nameKey) ? t(c.nameKey) : c.id,
+                      })}
+                    </span>
+                    <span className={styles.chapterStars}>
+                      {t("stage.starsOf", { ...starCount(stars, c.stages) })}
+                    </span>
+                  </Heading>
+                  {rows(c.stages)}
+                </section>
+              ))}
+              {others.length === 0 ? null : (
+                <section>
+                  <Heading level={3} className={styles.chapter}>
+                    {t("stage.others")}
+                  </Heading>
+                  {rows(others)}
+                </section>
+              )}
+            </section>
+            <section className={styles.section}>
+              <div className={styles.sectionHead}>
+                <Heading className={styles.sectionTitle}>{t("profile.recent")}</Heading>
+                {recent.length > 0 ? (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => void navigate(PATHS.history)}
+                    data-testid="profile-see-all"
+                  >
+                    {t("profile.seeAll")}
+                  </Button>
+                ) : null}
+              </div>
+              {recent.length === 0 ? (
+                <p className={styles.muted} data-testid="profile-no-matches">
+                  {t("profile.noMatches")}
+                </p>
+              ) : (
+                <ul className={styles.list}>
+                  {recent.map((m) => (
+                    <RecentRow key={m.matchId} match={m} />
+                  ))}
+                </ul>
+              )}
+            </section>
+          </div>
         </div>
       </div>
-    </div>
+    </Panel>
   );
 }
 
@@ -401,12 +411,7 @@ export function ProfileScreen() {
   const navigate = useNavigate();
   const { load, reload } = useProfileData();
   return (
-    <ScreenFrame
-      title={t("profile.title")}
-      onBack={() => void navigate(PATHS.menu)}
-      width="wide"
-      fill
-    >
+    <ScreenFrame title={t("profile.title")} onBack={() => void navigate(PATHS.menu)} fill>
       {load.status === "loading" ? (
         <p className={styles.state} role="status" data-testid="profile-loading">
           {t("common.loading")}

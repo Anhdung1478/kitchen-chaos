@@ -1,37 +1,48 @@
 /*
- * The page never gets a scrollbar at 1280x720: ScreenFrame's fill mode pins the frame to the page's
- * height and everything below the title scrolls inside .scroll (kept keyboard-reachable, with room
- * around it for the focus rings and the panels' edge shadows).
+ * One plate under the title. The page never gets a scrollbar: ScreenFrame's fill mode pins the frame
+ * to the page's height, the plate takes what is left and its content scrolls inside .scroll (kept
+ * keyboard-reachable, with room around it for the focus rings).
  */
+.plate {
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+
 .scroll {
   flex: 1;
   min-height: 0;
-  padding: var(--kc-space-2) var(--kc-space-3) var(--kc-space-4);
+  padding: var(--kc-space-2);
   overflow-y: auto;
 }
 
+/* Inside the plate's edge, where it is not cut. */
 .scroll:focus-visible {
-  outline: var(--kc-outline);
-  outline-offset: -2px;
+  outline-offset: -0.125rem;
 }
 
 .grid {
   display: grid;
-  grid-template-columns: minmax(18.75rem, 23.75rem) minmax(0, 1fr);
+  grid-template-columns: 16rem minmax(0, 1fr);
   gap: var(--kc-space-5);
   align-items: start;
 }
 
+/* Who you are stays in sight while the numbers scroll. */
 .identity {
+  position: sticky;
+  top: 0;
   display: flex;
   flex-direction: column;
-  gap: var(--kc-space-3);
+  gap: var(--kc-space-4);
 }
 
 .who {
   display: flex;
   align-items: center;
   gap: var(--kc-space-4);
+  padding: 0.125rem 0 0 0.25rem;
 }
 
 .names {
@@ -39,17 +50,18 @@
 }
 
 .shown {
-  margin: 0;
   overflow-wrap: anywhere;
-  font-family: var(--kc-font-display);
-  font-size: var(--kc-text-h2-size);
-  line-height: var(--kc-text-h2-line);
-  font-weight: var(--kc-text-h2-weight);
+  color: var(--kc-egg-50);
+  font-size: 1.0625rem;
+  line-height: 1.25;
+  font-weight: 800;
 }
 
 .username {
-  margin: 0;
-  color: var(--kc-ink-600);
+  overflow-wrap: anywhere;
+  color: var(--kc-egg-400);
+  font-size: var(--kc-fs-small);
+  font-weight: 700;
 }
 
 .nameForm {
@@ -66,130 +78,159 @@
 .chefs {
   display: flex;
   flex-direction: column;
-  gap: var(--kc-space-2);
+  gap: var(--kc-gap-group);
 }
 
-.heading {
-  margin: 0;
-  color: var(--kc-gold-200);
-  font-family: var(--kc-font-display);
-  font-size: var(--kc-text-h3-size);
-  line-height: var(--kc-text-h3-line);
-  font-weight: var(--kc-text-h3-weight);
+/* The picker takes a set height here: nothing above it gives it one. */
+.chefs [role="listbox"] {
+  flex: 0 0 11.5rem;
 }
 
 .stats {
   display: flex;
   flex-direction: column;
-  gap: var(--kc-space-4);
+  gap: var(--kc-space-5);
   min-width: 0;
 }
 
+/* Three numbers in one row, a hair between them. */
 .tiles {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--kc-space-3);
-  margin: 0;
 }
 
 .tile {
-  padding: var(--kc-space-3) var(--kc-space-4);
-  background: var(--kc-cream-100);
-  border: var(--kc-panel-border);
-  border-radius: var(--kc-radius-md);
+  padding: 0 var(--kc-space-3);
   text-align: center;
 }
 
+.tile + .tile {
+  border-left: 1px solid var(--kc-hair);
+}
+
 .tileLabel {
-  color: var(--kc-ink-600);
-  font-size: var(--kc-text-small-size);
-  line-height: var(--kc-text-small-line);
-  font-weight: var(--kc-text-small-weight);
+  color: var(--kc-egg-400);
+  font-size: var(--kc-fs-micro);
+  line-height: 1.45;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
 }
 
 .tileValue {
-  margin: 0;
+  color: var(--kc-egg-50);
   font-family: var(--kc-font-display);
-  font-size: var(--kc-text-h1-size);
-  line-height: var(--kc-text-h1-line);
-  font-weight: var(--kc-text-h1-weight);
+  font-size: 2rem;
+  line-height: 1.2;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums lining-nums;
 }
 
 .tileTotal {
-  color: var(--kc-ink-600);
-  font-size: var(--kc-text-h3-size);
-}
-
-.chapter {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 0 var(--kc-space-3);
-  margin: var(--kc-space-1) 0;
-  font-size: var(--kc-text-body-size);
+  color: var(--kc-egg-400);
+  font-size: 1.125rem;
 }
 
 .section {
   display: flex;
   flex-direction: column;
-  gap: var(--kc-space-2);
+  gap: var(--kc-gap-group);
 }
 
 .sectionHead {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: var(--kc-space-3);
+}
+
+.sectionTitle {
+  flex: 1;
+}
+
+/* A chapter is a group inside the stages: its heading is quieter, and its stars end the line. */
+.chapter {
+  margin: var(--kc-space-2) 0 var(--kc-gap-row);
+  color: var(--kc-egg-200);
+}
+
+.chapterStars {
+  order: 1;
+  color: var(--kc-egg-400);
+  letter-spacing: 0.02em;
+  text-transform: none;
 }
 
 .list {
   display: flex;
   flex-direction: column;
-  gap: var(--kc-space-1);
-  margin: 0;
+  gap: var(--kc-gap-row);
   padding: 0;
   list-style: none;
 }
 
 .level,
 .recent {
-  display: flex;
+  display: grid;
   align-items: center;
-  flex-wrap: wrap;
-  gap: var(--kc-space-1) var(--kc-space-4);
-  min-height: 2.25rem;
-  padding: var(--kc-space-1) var(--kc-space-3);
-  background: var(--kc-cream-50);
-  border-radius: var(--kc-radius-sm);
+  column-gap: var(--kc-space-3);
+  min-height: 2.125rem;
+  padding: 0.1875rem var(--kc-space-3);
+  background: var(--kc-row-face);
+  border: 1px solid var(--kc-row-line);
+  border-radius: var(--kc-radius-cell);
+  font-size: var(--kc-fs-small);
+}
+
+.level {
+  grid-template-columns: minmax(0, 1fr) 7.5rem 4rem 5rem;
+}
+
+.recent {
+  grid-template-columns: 9.5rem minmax(0, 1fr) 3.5rem 4rem 7rem;
 }
 
 .levelName {
-  flex: 1 1 9rem;
   min-width: 0;
+  color: var(--kc-egg-50);
+  font-size: 0.875rem;
   font-weight: 800;
 }
 
 .levelBest,
 .recentScore {
+  text-align: right;
   font-family: var(--kc-font-display);
+  font-size: 1.0625rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+.levelMatches,
+.recentDate {
+  color: var(--kc-egg-400);
+  font-weight: 700;
+}
+
+.levelMatches {
+  text-align: right;
+}
+
+/* Never played: a dash where the best score would stand. */
+.none {
+  text-align: right;
+  color: var(--kc-egg-600);
+  font-size: 0.875rem;
   font-weight: 800;
 }
 
-.recentDate {
-  flex: 0 0 10.5rem;
-  color: var(--kc-ink-600);
-  font-size: var(--kc-text-small-size);
-}
-
 .muted {
-  margin: 0;
-  color: var(--kc-ink-600);
+  color: var(--kc-egg-400);
 }
 
 .state {
-  margin: 0;
   padding: var(--kc-space-6);
   text-align: center;
+  text-shadow: 0 0.0625rem 0.375rem var(--kc-then-950);
 }
 
 .error {
@@ -200,12 +241,12 @@
   text-align: center;
 }
 
-.error p {
-  margin: 0;
-}
-
 @media (max-width: 900px) {
   .grid {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .identity {
+    position: static;
   }
 }

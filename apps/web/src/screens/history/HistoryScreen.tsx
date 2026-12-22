@@ -1,14 +1,20 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type CSSProperties } from "react";
 import { useNavigate } from "react-router";
 import { PATHS } from "../../app/paths";
 import { useLanguage } from "../../i18n/language";
 import { formatDate, formatNumber } from "../../i18n/translate";
 import { useT } from "../../i18n/useT";
 import { Button, ChefPortrait, Panel, ScreenFrame, StarRating } from "../../ui";
+import { SLOT_COLOR_NAMES } from "../../ui/theme";
 import { PersonalBestBadge } from "./PersonalBestBadge";
 import { stageLabel } from "../../campaign/stageLabel";
 import { useMatchHistory } from "./useMatchHistory";
 import styles from "./HistoryScreen.module.css";
+
+/** A number of a column; a zero is faint. */
+function Count({ value }: { value: number }) {
+  return <span className={value === 0 ? styles.zero : undefined}>{value}</span>;
+}
 
 /** The Match history screen: every finished match, newest first, paged. */
 export function HistoryScreen() {
@@ -36,6 +42,7 @@ export function HistoryScreen() {
       onBack={() => void navigate(PATHS.menu)}
       width="wide"
       fill
+      className={styles.page}
     >
       <Panel padding="sm" className={styles.panel}>
         {empty ? (
@@ -97,7 +104,17 @@ export function HistoryScreen() {
                         {[...m.players]
                           .sort((a, b) => a.slot - b.slot)
                           .map((p) => (
-                            <ChefPortrait key={p.userId} chefId={p.chefId} size={32} />
+                            // The ring says which slot the chef played in.
+                            <span
+                              key={p.userId}
+                              style={
+                                {
+                                  "--kc-portrait-ring": `var(--kc-slot-${SLOT_COLOR_NAMES[p.slot]})`,
+                                } as CSSProperties
+                              }
+                            >
+                              <ChefPortrait chefId={p.chefId} size={32} />
+                            </span>
                           ))}
                       </span>
                     </td>
@@ -106,7 +123,7 @@ export function HistoryScreen() {
                       <StarRating stars={m.stars} size="sm" />
                     </td>
                     <td className={styles.num}>
-                      {m.ordersCompleted} / {m.ordersFailed}
+                      <Count value={m.ordersCompleted} /> / <Count value={m.ordersFailed} />
                     </td>
                     <td>{m.personalBest ? <PersonalBestBadge /> : null}</td>
                   </tr>

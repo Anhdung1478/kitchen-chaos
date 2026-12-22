@@ -1,7 +1,11 @@
 /*
  * The page never gets a scrollbar: ScreenFrame's fill mode pins the frame to the page's height, the
- * panel shrinks into what is left under the title and the table scrolls inside it.
+ * plate shrinks into what is left under the title and the table scrolls inside it.
  */
+.page.page {
+  --frame-width: 72rem;
+}
+
 .panel {
   display: flex;
   flex: 0 1 auto;
@@ -12,59 +16,78 @@
 .scroll {
   flex: 1;
   min-height: 0;
-  /* Room for the focus ring at the scroller's edge. */
-  margin: calc(-1 * var(--kc-space-2));
-  padding: var(--kc-space-2);
+  padding: 0 var(--kc-space-2) var(--kc-space-1);
   overflow-y: auto;
 }
 
 .scroll:focus-visible {
-  outline: var(--kc-outline);
-  outline-offset: -2px;
+  outline-offset: -0.125rem;
 }
 
+/* Rows of their own, a gap between them and no grid lines. */
 .table {
   width: 100%;
   border-collapse: separate;
-  border-spacing: 0 var(--kc-space-1);
+  border-spacing: 0 var(--kc-gap-row);
 }
 
+/* Over the rows that pass under it: the plate's own lacquer. */
 .table th {
   position: sticky;
-  top: calc(-1 * var(--kc-space-2));
+  top: 0;
   z-index: 1;
   padding: var(--kc-space-1) var(--kc-space-3);
-  background: var(--kc-cream-100);
-  color: var(--kc-ink-600);
-  font-size: var(--kc-text-small-size);
-  line-height: var(--kc-text-small-line);
-  font-weight: var(--kc-text-small-weight);
+  background: var(--kc-then-900);
+  color: var(--kc-egg-400);
+  font-size: var(--kc-fs-tiny);
+  line-height: 1.45;
+  font-weight: 800;
   text-align: left;
   white-space: nowrap;
 }
 
 .table td {
+  height: 3rem;
   padding: var(--kc-space-1) var(--kc-space-3);
-  background: var(--kc-cream-50);
+  background: var(--kc-row-face);
+  border: solid var(--kc-row-line);
+  border-width: 1px 0;
+  font-size: 0.875rem;
   vertical-align: middle;
 }
 
 .table td:first-child {
-  border-radius: var(--kc-radius-sm) 0 0 var(--kc-radius-sm);
+  border-left-width: 1px;
+  border-radius: var(--kc-radius-cell) 0 0 var(--kc-radius-cell);
 }
 
 .table td:last-child {
-  border-radius: 0 var(--kc-radius-sm) var(--kc-radius-sm) 0;
+  border-right-width: 1px;
+  border-radius: 0 var(--kc-radius-cell) var(--kc-radius-cell) 0;
 }
 
 .table .num {
   text-align: right;
-  font-variant-numeric: tabular-nums;
+  font-family: var(--kc-font-display);
+  font-size: 1.0625rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums lining-nums;
+  white-space: nowrap;
 }
 
-.date {
-  color: var(--kc-ink-600);
-  font-size: var(--kc-text-small-size);
+.table th.num {
+  font-family: var(--kc-font-body);
+  font-size: var(--kc-fs-tiny);
+  font-weight: 800;
+}
+
+.zero {
+  color: var(--kc-egg-600);
+}
+
+.table .date {
+  color: var(--kc-egg-400);
+  font-size: var(--kc-fs-small);
   white-space: nowrap;
 }
 
@@ -74,7 +97,8 @@
 
 .chefs {
   display: flex;
-  gap: var(--kc-space-1);
+  gap: var(--kc-space-2);
+  padding-left: 0.125rem;
 }
 
 .hidden {
@@ -95,7 +119,7 @@
 }
 
 .failed {
-  margin: 0;
+  color: var(--kc-bad);
 }
 
 .empty {
@@ -103,13 +127,9 @@
   flex-direction: column;
   align-items: center;
   gap: var(--kc-space-4);
-  margin: 0;
-  padding: var(--kc-space-6);
+  padding: var(--kc-space-7) var(--kc-space-6);
+  color: var(--kc-egg-200);
   text-align: center;
-}
-
-.empty p {
-  margin: 0;
 }
 
 /* A narrow window (640 px): the table must fit its panel, so the cells get tighter, the date and the
@@ -124,21 +144,17 @@
     white-space: normal;
   }
 
-  .date {
+  .table .date {
     white-space: normal;
-  }
-
-  .table td.num {
-    white-space: nowrap;
   }
 
   .chefs {
     flex-wrap: wrap;
     max-width: 90px;
-    gap: 2px;
+    gap: 0.25rem;
   }
 
-  .chefs > * {
+  .chefs > * > * {
     /* The portrait sets its size inline, so only !important shrinks it. */
     width: 20px !important;
     height: 20px !important;
