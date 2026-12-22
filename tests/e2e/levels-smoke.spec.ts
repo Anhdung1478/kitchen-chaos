@@ -6,7 +6,13 @@ import { debugGraphics, debugMatch, debugRoom, waitForWarmScene } from "./suppor
 import { expect, test, type Player } from "./support/fixtures";
 import { assertFrameRate, meanFrameMs } from "./support/frames";
 import { Chef } from "./support/kitchen";
-import { gangplankCycle, getLevel, stageNumber, standableTile } from "./support/levels";
+import {
+  gangplankCycle,
+  getLevel,
+  listRecipes,
+  stageNumber,
+  standableTile,
+} from "./support/levels";
 import {
   createRoom,
   joinRoom,
@@ -141,7 +147,8 @@ for (const levelId of LEVELS) {
       }
     }
 
-    // Once, on the first level: an order card shows its dish's rendered image, not the fallback dot.
+    // Once, on the first level: an order card shows the rendered image of every raw ingredient of its
+    // dish, not the fallback dots.
     if (levelId === "starter-kitchen") {
       await expect
         .poll(async () => (await debugMatch(host))?.orders.length ?? 0, { timeout: 20_000 })
@@ -151,13 +158,19 @@ for (const levelId of LEVELS) {
       const card = host.getByTestId(`hud-order-${order.id}`);
       await expect(card).toBeVisible({ timeout: 15_000 });
       // The dish's name, from the catalogue the client shows it from. The card's accessible name
-      // is that name and then the ingredients; the dish image's alt is the name alone.
+      // is that name and then the ingredients.
       const recipeId = await card.getAttribute("data-recipe");
       const dish = (en.recipe as Readonly<Record<string, string>>)[recipeId ?? ""];
       if (dish === undefined) throw new Error(`no English name for the dish "${recipeId}"`);
       const label = await card.getAttribute("aria-label");
       expect(label?.startsWith(`${dish}: `), `the order card's name "${label}"`).toBe(true);
-      await expect(card.locator(`img[alt="${dish}"]`)).toBeVisible({ timeout: 15_000 });
+      const recipe = listRecipes().find((r) => r.id === recipeId);
+      if (recipe === undefined) throw new Error(`no recipe "${recipeId}"`);
+      await expect(card.locator("[data-ingredient]")).toHaveCount(recipe.components.length);
+      for (const { ingredient } of recipe.components)
+        await expect(card.locator(`[data-model="ingredient:${ingredient}:raw"] img`)).toBeVisible({
+          timeout: 15_000,
+        });
     }
 
     // The test match runs out; both reach the Results screen with the result saved.
