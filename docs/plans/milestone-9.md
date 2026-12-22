@@ -87,7 +87,7 @@ Saving leads to Login with the success message. If the token has expired, the sc
 
 "If this email has an account" is replaced by "We sent a code to your email."
 
-**Result (2026-12-22, at c052600):** eslint, typecheck and prettier clean; `pnpm test` 370 files / 6812 tests; `pnpm test:integration` 15 files / 350 tests; `pnpm e2e` 28 of 28 in 14 spec files; `pnpm e2e:prod` 3 of 3. `verify` also runs a dummy check when no code is open, and a `mail_busy` answer gives the per-email requests back (c052600). The browser pass of this version is still running.
+**Result (2026-12-22, at c052600):** eslint, typecheck and prettier clean; `pnpm test` 370 files / 6812 tests; `pnpm test:integration` 15 files / 350 tests; `pnpm e2e` 28 of 28 in 14 spec files; `pnpm e2e:prod` 3 of 3. `verify` also runs a dummy check when no code is open, and a `mail_busy` answer gives the per-email requests back (c052600). The browser pass of this version passed (English and Vietnamese, 640x360 to 1920x1080, keyboard only and mouse only, and a 2-player match). Real mail, the 10-minute expiry and `mail_busy` were not tried in the browser.
 
 ## Tasks
 

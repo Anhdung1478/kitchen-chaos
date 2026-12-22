@@ -80,7 +80,7 @@ PostgreSQL, through Prisma (`prisma/schema.prisma`). Eight models: `User` (accou
 - `pnpm e2e`: 28 of 28 tests pass (14 spec files).
 - `pnpm e2e:prod` (the built app served by the real server): 3 of 3 pass.
 - Coverage: every case in the required-coverage table of [docs/implementation-plan.md](docs/implementation-plan.md) was covered (46 of 46, counted on 2026-12-22 at commit f1b717b; not measured again since). Real levels are played end to end with two players; the 3- and 4-player end-to-end matches run on the test kitchen.
-- Real-browser passes (Chromium, 4 logged-in players on one PC): at commit f1b717b all three levels held 60 fps at Low, Medium and High. At commit 03cd08f a 4-player match on the Floating Restaurant at Medium had a median of 6.1 ms per frame; solo play on Starter Kitchen (two full matches, driven by a script with pauses) and password reset in English and Vietnamese passed. Sending real mail was not tried.
+- Real-browser passes (Chromium, 4 logged-in players on one PC): at commit f1b717b all three levels held 60 fps at Low, Medium and High. At commit 03cd08f a 4-player match on the Floating Restaurant at Medium had a median of 6.1 ms per frame; solo play on Starter Kitchen (two full matches, driven by a script with pauses) passed. At commit c052600 the password reset in English and Vietnamese and a 2-player match passed. Sending real mail was not tried.
 
 ## Production and hosting
 
