@@ -1,19 +1,9 @@
 import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { useRuntimeHolder } from "../../game/matchController";
 import { useLanguage } from "../../i18n/language";
-import { makeTestRuntime, type TestRuntime } from "../../scene/testing/testRuntime";
 import { useRoom } from "../../state/room";
 import { RECONNECT_SLOW_MS, ReconnectingOverlay } from "./ReconnectingOverlay";
-
-let rt: TestRuntime | null = null;
-
-function withRuntime(): void {
-  rt = makeTestRuntime();
-  const runtime = rt.runtime;
-  act(() => useRuntimeHolder.setState({ runtime }));
-}
 
 describe("ReconnectingOverlay", () => {
   beforeEach(() => {
@@ -22,10 +12,7 @@ describe("ReconnectingOverlay", () => {
   });
   afterEach(() => {
     vi.useRealTimers();
-    useRuntimeHolder.setState({ runtime: null });
     useRoom.getState().setStatus("idle");
-    rt?.dispose();
-    rt = null;
   });
 
   it("waits 15 s before the slow hint", () => {
@@ -34,7 +21,6 @@ describe("ReconnectingOverlay", () => {
 
   it("shows Reconnecting… while reconnecting, adds the slow hint after 15 s, closes when connected", () => {
     vi.useFakeTimers();
-    withRuntime();
     render(<ReconnectingOverlay />);
     expect(screen.queryByTestId("reconnecting-overlay")).toBeNull();
 
@@ -59,7 +45,6 @@ describe("ReconnectingOverlay", () => {
 
   it("starts the 15 s over after a new drop", () => {
     vi.useFakeTimers();
-    withRuntime();
     render(<ReconnectingOverlay />);
     act(() => useRoom.getState().setStatus("reconnecting"));
     act(() => vi.advanceTimersByTime(15_000));
@@ -68,14 +53,7 @@ describe("ReconnectingOverlay", () => {
     expect(screen.getByTestId("reconnecting-overlay")).not.toHaveTextContent("Still trying");
   });
 
-  it("stays hidden without a runtime", () => {
-    render(<ReconnectingOverlay />);
-    act(() => useRoom.getState().setStatus("reconnecting"));
-    expect(screen.queryByTestId("reconnecting-overlay")).toBeNull();
-  });
-
   it("shows the connection-lost message with a Reload action when offline", async () => {
-    withRuntime();
     const reload = vi.fn();
     render(<ReconnectingOverlay reload={reload} />);
     act(() => useRoom.getState().setStatus("offline"));
@@ -89,7 +67,6 @@ describe("ReconnectingOverlay", () => {
   it.each(["{Enter}", " "])(
     "lets %s press Reload once, even when the game blocks that key's default",
     async (key) => {
-      withRuntime();
       const reload = vi.fn();
       // The input sampler prevents the default of bound game keys on window (Space, Enter…).
       const block = (e: KeyboardEvent) => e.preventDefault();
@@ -109,7 +86,6 @@ describe("ReconnectingOverlay", () => {
   );
 
   it.each(["{Enter}", " "])("presses Reload once with %s when nothing blocks it", async (key) => {
-    withRuntime();
     const reload = vi.fn();
     render(<ReconnectingOverlay reload={reload} />);
     act(() => useRoom.getState().setStatus("offline"));
@@ -119,7 +95,6 @@ describe("ReconnectingOverlay", () => {
   });
 
   it("speaks Vietnamese", () => {
-    withRuntime();
     useLanguage.getState().setLang("vi");
     render(<ReconnectingOverlay />);
     act(() => useRoom.getState().setStatus("reconnecting"));

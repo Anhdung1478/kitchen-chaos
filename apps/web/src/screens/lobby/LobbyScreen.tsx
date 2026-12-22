@@ -11,6 +11,7 @@ import { selectIsHost, selectMyPlayer, useRoom } from "../../state/room";
 import { useSession } from "../../state/session";
 import { useToasts } from "../../state/toasts";
 import { Button, Heading, Icon, IconButton, Panel, PlayerSlot, ScreenFrame } from "../../ui";
+import { ReconnectingOverlay } from "../game/ReconnectingOverlay";
 import { ChefPicker } from "./ChefPicker";
 import { DifficultyPanel } from "./DifficultyPanel";
 import { LevelPicker } from "./LevelPicker";
@@ -42,6 +43,7 @@ export function LobbyScreen() {
   const t = useT();
   const navigate = useNavigate();
   const room = useRoom((s) => s.room);
+  const connected = useRoom((s) => s.status === "connected");
   const user = useSession((s) => s.user);
   const userId = user?.id;
   const isHost = useRoom((s) => selectIsHost(s, userId));
@@ -269,7 +271,7 @@ export function LobbyScreen() {
             variant={ready ? "ready" : canStart ? "secondary" : "primary"}
             size="lg"
             loading={readyReq.pending}
-            disabled={me === null}
+            disabled={me === null || !connected}
             onClick={toggleReady}
             data-testid="lobby-ready"
           >
@@ -285,7 +287,7 @@ export function LobbyScreen() {
             variant="primary"
             size="lg"
             loading={startReq.pending}
-            disabled={!canStart}
+            disabled={!canStart || !connected}
             onClick={start}
             data-testid="lobby-start"
           >
@@ -301,6 +303,7 @@ export function LobbyScreen() {
           {announcement}
         </div>
       </div>
+      <ReconnectingOverlay />
     </ScreenFrame>
   );
 }
