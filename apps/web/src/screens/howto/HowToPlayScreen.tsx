@@ -1,12 +1,14 @@
-import { useRef } from "react";
+import { useRef, useState, type UIEvent } from "react";
 import { useNavigate } from "react-router";
 import { PATHS } from "../../app/paths";
 import { BINDING_ACTIONS, resolveBindings } from "../../game/bindings";
 import { keyLabel } from "../../game/keyLabels";
+import type { MessageKey } from "../../i18n/types";
 import { useT } from "../../i18n/useT";
 import { useSettings } from "../../state/settings";
 import { ComponentCells } from "../../ui/ComponentCells";
-import { Button, Icon, KeyCap, Panel, ScreenFrame, type IconName } from "../../ui";
+import { Heading, Icon, KeyCap, Panel, ScreenFrame, uiClick, type IconName } from "../../ui";
+import { StepIcon, type Step } from "../../ui/stepIcons";
 import { buildOrderCardData } from "../hud/orderCardData";
 import { recipeFamilies, type RecipeCardInfo } from "./recipeCards";
 import styles from "./HowToPlayScreen.module.css";
@@ -19,6 +21,35 @@ const LOOP_STEPS: readonly { id: "prep" | "cook" | "plate" | "serve" | "wash"; i
     { id: "serve", icon: "check" },
     { id: "wash", icon: "bowl" },
   ];
+
+/** The five glyphs of an order card, and the tool each is done with. */
+const GLYPHS: readonly { step: Step; tool: MessageKey }[] = [
+  { step: "chop", tool: "station.board" },
+  { step: "boil", tool: "equipment.pot" },
+  { step: "fry", tool: "equipment.pan" },
+  { step: "grill", tool: "station.grill" },
+  { step: "steam", tool: "equipment.steamer" },
+];
+
+/** What each glyph means, in the words an ingredient's name uses on the cards. */
+function Legend() {
+  const t = useT();
+  return (
+    <ul className={styles.legend}>
+      {GLYPHS.map(({ step, tool }) => (
+        <li key={step}>
+          <StepIcon step={step} />
+          {step === "chop"
+            ? t("recipeStep.chop", { board: t(tool) })
+            : // A grate is called what is done on it.
+              t(`method.${step}`) === t(tool)
+              ? t(tool)
+              : `${t(`method.${step}`)} (${t(tool)})`}
+        </li>
+      ))}
+    </ul>
+  );
+}
 
 const TIPS = ["burn", "fire", "combo", "bread", "throw", "dash", "plank", "stars"] as const;
 
@@ -38,15 +69,13 @@ function RecipeCard({ card }: { card: RecipeCardInfo }) {
     .join(", ");
   return (
     <li className={styles.recipe} data-testid={`howto-recipe-${card.recipeId}`}>
-      <div className={styles.recipeHead}>
-        <span className={styles.dish} aria-hidden="true">
-          {data.icon}
-        </span>
-        <h4 className={styles.recipeName}>{data.title}</h4>
-      </div>
+      <span className={styles.dish} aria-hidden="true">
+        {data.icon}
+      </span>
+      <h4 className={styles.recipeName}>{data.title}</h4>
       {/* A picture's name says the steps already. */}
-      <ComponentCells components={data.components} stepsHidden />
-      {levels ? <p className={styles.meta}>{t("howto.recipes.levels", { levels })}</p> : null}
+      <ComponentCells components={data.components} stepsHidden className={styles.cells} />
+      {levels ? <p className={styles.levels}>{t("howto.recipes.levels", { levels })}</p> : null}
     </li>
   );
 }
@@ -63,16 +92,51 @@ export function HowToPlayScreen() {
 
   const families = recipeFamilies();
   const headings = useRef(new Map<string, HTMLHeadingElement>());
-  const jumpTo = (family: string) => {
+  /** The family the strip marks: the one jumped to, or the one being read. */
+  const [current, setCurrent] = useState(families[0]?.family);
+  const strip = useRef<HTMLElement>(null);
+  /** Set by a jump, whose family may be too low to reach the top: the player's own scrolling ends it. */
+  const jumped = useRef(false);
+  const released = () => {
+    jumped.current = false;
+  };
+  const follow = (e: UIEvent<HTMLDivElement>) => {
+    if (jumped.current || !strip.current) return;
+    const region = e.currentTarget;
+    const line = strip.current.getBoundingClientRect().bottom + 24;
+    const read = families.filter(
+      ({ family }) => (headings.current.get(family)?.getBoundingClientRect().top ?? line) < line,
+    );
+    const atEnd = region.scrollTop + region.clientHeight >= region.scrollHeight - 2;
+    setCurrent((atEnd ? families.at(-1) : (read.at(-1) ?? families[0]))?.family);
+  };
+  const jumpTo = (family: (typeof families)[number]["family"]) => {
+    uiClick();
+    jumped.current = true;
+    setCurrent(family);
     const heading = headings.current.get(family);
     heading?.scrollIntoView?.({ block: "start" });
     heading?.focus({ preventScroll: true });
   };
 
   return (
-    <ScreenFrame title={t("howto.title")} onBack={() => navigate(PATHS.menu)} fill>
+    <ScreenFrame
+      title={t("howto.title")}
+      onBack={() => navigate(PATHS.menu)}
+      width="wide"
+      fill
+      className={styles.page}
+    >
       <Panel padding="sm" className={styles.panel}>
+        <Legend />
         <div
+          onScroll={follow}
+          onWheel={released}
+          onPointerDown={released}
+          onKeyDown={(e) => {
+            // Keys that press a button of the strip are no scrolling.
+            if (!(e.target instanceof HTMLButtonElement)) released();
+          }}
           className={styles.scroll}
           tabIndex={0}
           role="region"
@@ -80,12 +144,12 @@ export function HowToPlayScreen() {
           data-testid="howto-scroll"
         >
           <section className={styles.section} data-testid="howto-section-goal">
-            <h2 className={styles.heading}>{t("howto.goal.title")}</h2>
+            <Heading>{t("howto.goal.title")}</Heading>
             <p>{t("howto.goal.body")}</p>
           </section>
 
           <section className={styles.section} data-testid="howto-section-controls">
-            <h2 className={styles.heading}>{t("howto.controls.title")}</h2>
+            <Heading>{t("howto.controls.title")}</Heading>
             <ul className={styles.controls}>
               {BINDING_ACTIONS.map((action) => (
                 <li key={action} className={styles.control} data-action={action}>
@@ -102,7 +166,7 @@ export function HowToPlayScreen() {
           </section>
 
           <section className={styles.section} data-testid="howto-section-loop">
-            <h2 className={styles.heading}>{t("howto.loop.title")}</h2>
+            <Heading>{t("howto.loop.title")}</Heading>
             <ol className={styles.steps}>
               {LOOP_STEPS.map((step, i) => (
                 <li key={step.id} className={styles.step}>
@@ -118,7 +182,7 @@ export function HowToPlayScreen() {
           </section>
 
           <section className={styles.section} data-testid="howto-section-tips">
-            <h2 className={styles.heading}>{t("howto.tips.title")}</h2>
+            <Heading>{t("howto.tips.title")}</Heading>
             <ul className={styles.tips}>
               {TIPS.map((tip) => (
                 <li key={tip}>{t(`howto.tips.${tip}`, params)}</li>
@@ -127,12 +191,18 @@ export function HowToPlayScreen() {
           </section>
 
           <section className={styles.section} data-testid="howto-section-recipes">
-            <h2 className={styles.heading}>{t("howto.recipes.title")}</h2>
-            <nav className={styles.jump} aria-label={t("howto.recipes.jump")}>
+            <Heading>{t("howto.recipes.title")}</Heading>
+            <nav ref={strip} className={styles.jump} aria-label={t("howto.recipes.jump")}>
               {families.map(({ family }) => (
-                <Button key={family} size="sm" variant="secondary" onClick={() => jumpTo(family)}>
+                <button
+                  key={family}
+                  type="button"
+                  className={styles.jumpTab}
+                  aria-current={family === current ? "true" : undefined}
+                  onClick={() => jumpTo(family)}
+                >
                   {t(`family.${family}`)}
-                </Button>
+                </button>
               ))}
             </nav>
             {families.map(({ family, container, cards }) => (
@@ -148,7 +218,7 @@ export function HowToPlayScreen() {
                   >
                     {t(`family.${family}`)}
                   </h3>
-                  <p className={styles.meta}>
+                  <p className={styles.served}>
                     <Icon name={container} size={16} />
                     {t(`howto.recipes.${container}`)}
                   </p>
