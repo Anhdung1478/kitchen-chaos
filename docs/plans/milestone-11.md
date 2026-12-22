@@ -74,7 +74,7 @@ Every one of the 37 dishes appears in at least one stage; a check enforces this.
 ## Difficulty
 
 - Every stage has its own numbers for 1, 2, 3 and 4 players: time between orders, orders at once, deadlines, plates and star scores.
-- **One star is easy on purpose,** because it opens the next stage. It is set on its own, not as a share of the 2 and 3 star scores: about 25% of what an average team of that size scores in Chapter 1, rising to about 40% in Chapter 3, and never less than two served dishes.
+- **One star is easy on purpose,** because it opens the next stage. It is set on its own, not as a share of the 2 and 3 star scores. It is the smaller of two scores: a share of what an average team of that size scores (25% in Chapter 1, 33% in Chapter 2, 40% in Chapter 3), and what a slow team scores that serves one dish every 40 s in Chapters 1 and 2 and every 35 s in Chapter 3. It is never less than two served dishes.
 - **Two and three stars are the challenge for teams.** They are tuned for 2 to 4 players and may be far above the first star.
 - **Three stars alone are not promised.** Some stages have obstacles (split decks, a moving gangplank, long walks) that suit a team. There, even an expert may reach only 1 star alone and 3 stars with friends. Every stage can still be won alone with 1 star, so nobody gets stuck.
 - The balance model estimates every number and must show the stages of a chapter getting harder. A scripted solo chef must win each stage with at least 1 star. Real tuning comes from the owner's play.
@@ -98,12 +98,12 @@ Every one of the 37 dishes appears in at least one stage; a check enforces this.
 
 - [x] **11.1 Filling the bread** without a plate.
 - [x] **11.2 Chapters and themes as data;** the renderer uses the theme instead of the kitchen's name.
-- [x] **11.3 Chapter 1 layouts** (1-1, 1-2) and their numbers. **The owner tries Chapter 1 here,** before the other ten are built.
+- [x] **11.3 Chapter 1 layouts** (1-1, 1-2) and their numbers. **The owner tries Chapter 1 here,** before the other ten are built. (The owner's own try of Chapter 1 is still open.)
 - [x] **11.4 Unlocking on the server,** with the flag for one account and tests for host change, rematch and a locked stage.
 - [x] **11.5 Screens:** picker, results, menu, profile, history.
 - [x] **11.6 Chapter 2 layouts** (2-1 to 2-4).
 - [x] **11.7 Chapter 3 layouts** (3-1 to 3-6).
-- [ ] **11.8 Balance** of all 15 stages for 1 to 4 players, with the solo check.
+- [x] **11.8 Balance** of all 15 stages for 1 to 4 players, with the solo check.
 - [ ] **11.9 Documents and gate:** full test run; in a real browser, Chapter 1 won in order from a new account, one stage of each other chapter, host change, 1, 2 and 4 players; push.
 
 **Done when:** bread can be filled without a plate, a new account starts with only 1-1 open and opens stages by winning them, all 15 stages can be won alone and in a group, a locked stage cannot be started by any means, and the full gate passes.

@@ -231,7 +231,7 @@ Adding a recipe later only needs new data and, for new ingredients, a model gene
   - **Tip** depends on how much time was left: more than ⅔ left gives 12, more than ⅓ gives 8, otherwise 4.
   - **Combo:** serving the **oldest** open order raises the combo by 1, to at most ×4. Serving out of order resets it to ×1. Any expired order also resets it to ×1.
 - **Expired order:** −10 points (the score never drops below 0), a red flash and a buzzer.
-- **Stars:** the final score is compared with the level's three thresholds for this player count. The thresholds come from the balance model (`docs/balance.md`): an estimate, to be retuned by playtest. 1 star is set low and on its own: 25% of an average team's score in Chapter 1, rising to 40% in Chapter 3, but no more than a slow team of any size scores (one dish every 40 s in Chapter 1, down to 30 s in Chapter 3), and never less than two served dishes. So it can be lower for a larger team. 2 stars is the average team's score and 3 stars is halfway from there to near-perfect play.
+- **Stars:** the final score is compared with the level's three thresholds for this player count. The thresholds come from the balance model (`docs/balance.md`): an estimate, to be retuned by playtest. 1 star is set low and on its own: 25% of an average team's score in Chapter 1, rising to 40% in Chapter 3, but no more than a slow team of any size scores (its first dish by 40 s and then one every 40 s in Chapters 1 and 2, 35 s in Chapter 3, oldest order first), and never less than two served dishes. So it can be lower for a larger team. 2 stars is the average team's score and 3 stars is halfway from there to near-perfect play.
 
 ## 8. Difficulty by player count
 
@@ -451,7 +451,7 @@ Crates: `r` rice, `y` curry block, `t` potato, `h` chicken, `p` rice paper, `l` 
 #CCKCBCCplkC#
 #############
 ```
-The **pier** has the crates (curry on the upper arm, rolls on the lower one), the boards, washing and the trash. The **boat** has two pots, a grill, the plates and the serving window. The crates are far out on the arms: a lone chef carries them back to the gangplank in the middle of the pier, while two chefs throw over the one-tile gaps or use the four counters between pier and boat. With the plank in, both decks can always work this way. A third board joins on the upper arm for 3 players; for 4, a counter on the lower side becomes a grill that both decks can use. Spawns 1 and 3 are on the pier, 2 and 4 on the boat.
+The **pier** has the crates (curry on the upper arm, rolls on the lower one), the boards, washing and the trash. The **boat** has two pots, a grill, the plates and the serving window. The crates are far out on the arms: a lone chef carries them back to the gangplank in the middle of the pier, while two chefs throw over the one-tile gaps or use the four counters between pier and boat. A throw from an arm of the pier that nobody on the boat catches flies over the boat and is lost in the water. With the plank in, both decks can always work this way. A third board joins on the upper arm for 3 players; for 4, a counter on the lower side becomes a grill that both decks can use. Spawns 1 and 3 are on the pier, 2 and 4 on the boat.
 
 ### Stage 3-3 — Boiling Deck (16 × 10, 4.5 min)
 One broad hull with cut corners, and more pots than before: four pots, a steamer and a pan, scattered over a block in the middle. Menu: **Shrimp ramen**, **Chicken ramen**, **Special ramen**, **Onion fried rice**.
@@ -503,7 +503,7 @@ Crates: `n` soup bones, `g` wheat noodles, `e` egg, `h` chicken, `s` shrimp, `v`
 #Cpl#~~~~#CCC#
 #####~~~~#####
 ```
-The crates and boards are on the left pier, the stoves on the right one, and dishes and serving on the walkway that joins them. A throw from the left edge lands on a counter of the right pier or in the hands of a chef between the counters; one that is not caught there is lost in the river or slides on. Alone it is a long walk round, over and over. Pots can't be thrown, so cooked food is carried up the right pier. A fourth pot joins for 3 players and a board on the right edge for 4.
+The crates and boards are on the left pier, the stoves on the right one, and dishes and serving on the walkway that joins them. Only a throw from the last tile before the water gets across: in the middle row it lands on a counter of the right pier, in the rows above and below it in the hands of a chef or on the floor there. From one step further back it is lost in the river. Alone it is a long walk round, over and over. Pots can't be thrown, so cooked food is carried up the right pier. A fourth pot joins for 3 players and a board at the water's edge of the right pier for 4.
 
 ### Stage 3-6 — Dinner Rush (17 × 11, 5 min)
 Orders come faster than in the stages before it on the river, for five dishes from three families. The kitchen is a ring around a pool. Menu: **Pork & egg bánh mì**, **Pork & egg rice**, **Special fried rice**, **Pork & noodle rolls**, **Shrimp & lettuce rolls**.

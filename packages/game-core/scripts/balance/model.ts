@@ -32,15 +32,16 @@ export const MODEL = {
 
 /**
  * The first star, per chapter (by its theme). It opens the next stage, so it is low and set on its
- * own: a share of the average team's score, but no more than a slow team, whatever its size, scores
- * by serving one dish every `slowSecondsPerDish`. 2 and 3 stars are the challenge for teams.
+ * own: a share of the average team's score, but no more than a slow team scores at worst. The slow
+ * team, whatever its size, serves its first dish after `slowSecondsPerDish` and then one every
+ * `slowSecondsPerDish`, oldest order first. 2 and 3 stars are the challenge for teams.
  */
 export const FIRST_STAR: Readonly<
   Record<LevelTheme, { shareOfAverage: number; slowSecondsPerDish: number }>
 > = {
   "starter-kitchen": { shareOfAverage: 0.25, slowSecondsPerDish: 40 },
-  "night-market": { shareOfAverage: 0.33, slowSecondsPerDish: 35 },
-  "floating-restaurant": { shareOfAverage: 0.4, slowSecondsPerDish: 30 },
+  "night-market": { shareOfAverage: 0.33, slowSecondsPerDish: 40 },
+  "floating-restaurant": { shareOfAverage: 0.4, slowSecondsPerDish: 35 },
   "test-kitchen": { shareOfAverage: 0.25, slowSecondsPerDish: 40 },
 };
 

@@ -60,6 +60,35 @@ describe.each(CHAPTERS.map((c) => [c.id, c] as const))("chapter %s", (_id, chapt
   });
 });
 
+describe.each(PLAYER_COUNTS)("the whole campaign, %i players", (players) => {
+  type Estimate = ReturnType<typeof estimateLevel>;
+  const chapters = CHAPTERS.map((c) => {
+    const stages = c.stages.map((id) => estimateLevel(getLevel(id), players));
+    const start = stages[0];
+    const end = stages[stages.length - 1];
+    if (start === undefined || end === undefined) throw new Error("an empty chapter");
+    return { start, end };
+  });
+  /** Seconds of deadline for each second of work: comparable between kitchens of different sizes. */
+  const slack = (e: Estimate): number => e.deadlineSeconds / e.labourSeconds;
+
+  it("starts and ends each chapter harder than the chapter before, with a step back between", () => {
+    for (const [i, { start, end }] of chapters.entries()) {
+      const before = chapters[i - 1];
+      if (before === undefined) continue;
+      expect(start.labourSeconds, start.levelId).toBeGreaterThan(before.start.labourSeconds);
+      expect(start.load, start.levelId).toBeGreaterThan(before.start.load);
+      expect(slack(start), start.levelId).toBeLessThan(slack(before.start));
+
+      expect(end.load, end.levelId).toBeGreaterThan(before.end.load);
+      expect(slack(end), end.levelId).toBeLessThan(slack(before.end));
+
+      expect(start.load, start.levelId).toBeLessThan(before.end.load);
+      expect(slack(start), start.levelId).toBeGreaterThan(slack(before.end));
+    }
+  });
+});
+
 describe("playSteadyTeam", () => {
   const level = getLevel("first-grill");
 

@@ -12,7 +12,7 @@ const ASSUMPTIONS = [
   "Orders still open when the match ends cost nothing. A scheduled order that is not served expires when its deadline (weighted deadlineSeconds x deadlineMultiplier) falls inside the match; only those are charged the expiry penalty.",
   "Score = orders × (expected base score + tip × combo) − expired × expiry penalty. Average teams earn the mid tip, near-perfect (fast) teams the high tip.",
   "Suggested stars: 1 star = the smaller of the chapter's share of the average score and the slow team's score, but at least oneStarMinDishes average dishes served late (base + low tip); 2 stars = the average score; 3 stars = the average score plus threeStarShareOfGap of the way to the near-perfect score (the near-perfect score is the ceiling of perfect play, not a target). Each is rounded to a multiple of 5 and they are forced strictly ascending.",
-  "Slow team: a team of any size that serves the oldest open order every so many seconds (per theme, below), played with the engine's own orders, tips, combo and expiry; its score is the lowest over 200 draws of orders.",
+  "Slow team: a team of any size that has its first dish out after so many seconds (per theme, below) and then serves one every so many seconds, always the oldest open order; it never burns or loses anything, so it is a slow but steady team, not any beginner. Played with the engine's own orders, tips, combo and expiry; its score is the lowest over 200 draws of orders.",
   "Difficulty: work is the expected labour of one order; load is the share of the team's whole time that the scheduled orders ask for; the deadline is the mean of the menu's, times the multiplier. One chef's order time is (labour + cookShare × cook wait) / averageEfficiency. Own order is the share of the match with at least as many open orders as chefs, when every chef makes one order alone in that time, oldest first.",
   "A dish is priced from its work in the kitchen that has every crate and station: labour (chop, walk, every press) plus cookShare of the longest cook. Points go by the number of ingredients and then by the work, the deadline is deadlinePerWork seconds for each second of work, and difficulty is 1 below 32 s of work, 2 below 40 s, 3 above.",
   "Calibration: the scripted two-chef fried rice of the simulation tests takes 1,000 to 1,400 ticks, which at 60 ticks per second is 17 to 23 s of wall time or 33 to 47 chef-seconds; the model gives about 40 chef-seconds of labour for a fried rice, so the per-dish cost matches (the cook wait overlaps the other chef's work). A level that is not testOnly must be able to cook its whole menu, otherwise the script fails; for test levels the skipped recipes are listed. Per-order deadlines beyond the expiry estimate, fire, burning, dropped items, collisions between chefs and hand-offs are not modelled.",
@@ -96,7 +96,7 @@ export function renderReport(
   lines.push("", "The first star, per theme:", "");
   for (const [theme, rule] of Object.entries(FIRST_STAR)) {
     lines.push(
-      `- \`${theme}\`: ${rule.shareOfAverage} of the average score; the slow team serves a dish every ${rule.slowSecondsPerDish} s`,
+      `- \`${theme}\`: ${rule.shareOfAverage} of the average score; the slow team serves its first dish after ${rule.slowSecondsPerDish} s, then one every ${rule.slowSecondsPerDish} s`,
     );
   }
   lines.push("", "## Estimates", "");

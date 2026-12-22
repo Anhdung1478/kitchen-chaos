@@ -1,5 +1,6 @@
-// A team, whatever its size, that serves one dish every so many seconds: always the oldest open
-// order. The draw of the orders, their spawning and expiry, tips, combo and penalties are the engine's.
+// A team, whatever its size, that serves its first dish after so many seconds and then one every so
+// many seconds: always the oldest open order. The draw of the orders, their spawning and expiry, tips,
+// combo and penalties are the engine's.
 import type { LevelDef } from "@kc/game-content";
 import type { PlayerCount } from "@kc/shared";
 import { content, ticks } from "../../src/content";

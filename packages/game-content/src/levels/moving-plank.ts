@@ -89,7 +89,7 @@ const raw = {
       },
       deadlineMultiplier: 1.97,
       // From the balance model (docs/balance.md): an estimate, not a playtest. Easy to retune.
-      starThresholds: [190, 560, 925],
+      starThresholds: [150, 560, 925],
       plateCount: 6,
       bowlCount: 0,
       extraStations: [

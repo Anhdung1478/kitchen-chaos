@@ -107,7 +107,7 @@ describe("NIGHT_MARKET", () => {
         "spring-rolls": 19,
       },
       deadlineMultiplier: 1.25,
-      starThresholds: [180, 545, 935],
+      starThresholds: [140, 545, 935],
       plateCount: 4,
       bowlCount: 4,
       extraStations: [{ x: 10, y: 5, symbol: "B" }],
@@ -123,7 +123,7 @@ describe("NIGHT_MARKET", () => {
         "spring-rolls": 16,
       },
       deadlineMultiplier: 1.1,
-      starThresholds: [145, 715, 1270],
+      starThresholds: [110, 715, 1270],
       plateCount: 5,
       bowlCount: 4,
       extraStations: [

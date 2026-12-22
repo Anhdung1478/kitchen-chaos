@@ -16,13 +16,13 @@ It is a deterministic **estimate**, not a playtest. It walks the real level grid
 
 - **1 star opens the next stage,** so it is low and set on its own (`FIRST_STAR` in `scripts/balance/model.ts`). It is the smaller of two scores, but never less than two served dishes:
   - a share of the average team's score: 25% in Chapter 1, 33% in Chapter 2, 40% in Chapter 3;
-  - what a **slow team** scores, whatever its size: one dish every 40 s in Chapter 1, 35 s in Chapter 2, 30 s in Chapter 3. Its matches are played with the engine's own orders, tips, combo and expired orders (`scripts/balance/steadyTeam.ts`), and the worst of 200 draws of orders counts.
+  - what a **slow team** scores, whatever its size: the first dish by 40 s and then one every 40 s in Chapters 1 and 2; the first by 35 s and then one every 35 s in Chapter 3. It always serves the oldest order. It is slow but steady: it burns and loses nothing, so it does not stand for every beginner. Its matches are played with the engine's own orders, tips, combo and expired orders (`scripts/balance/steadyTeam.ts`), and the worst of 200 draws of orders counts.
 - The slow team serves no more dishes when it is larger, but more of its orders expire. So the first star can be lower for 4 players than for 2.
 - **2 and 3 stars are the challenge for teams** of 2 to 4: the average team's score, and halfway from there to the near-perfect score. They are not lowered so that one player can reach them.
 
 ## Chapter 1: how the difficulty rises
 
-For every player count each stage has more work in an order, asks for more of the team's time (load) and gives less time for each order than the stage before. For 3 and 4 players the orders also come faster from stage to stage, so 1-1 is calm: there a chef is sometimes without an order. `scripts/balance/chapter.test.ts` checks all this, and that the slow team wins every stage.
+For every player count each stage has more work in an order, asks for more of the team's time (load) and gives less time for each order than the stage before. For 3 and 4 players the orders also come faster from stage to stage, so 1-1 is calm: in the model all four chefs have an order of their own for only 20% of the match, and all three for 41%. `scripts/balance/chapter.test.ts` checks all this, and that the slow team wins every stage.
 
 | Stage | Players | Order every | Orders at once | Mean deadline | Work per order | Load | Slow team | Stars |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -45,71 +45,77 @@ Stars are not a measure of difficulty between stages: 1-3 has lower scores than 
 
 ## Chapter 2: how the difficulty rises
 
-The same rules hold in Chapter 2, checked by the same test, with a slow team that serves a dish every 35 s. 2-1 starts calmer than 1-3: its phở needs one pot and no pan or grill. The dishes with four ingredients from 2-4 on are the largest step.
+The same rules hold in Chapter 2, checked by the same test, with a slow team that serves a dish every 40 s. 2-1 starts calmer than 1-3: its phở needs one pot and no pan or grill. The dishes with four ingredients from 2-4 on are the largest step.
 
 | Stage | Players | Order every | Orders at once | Mean deadline | Work per order | Load | Slow team | Stars |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 2-1 | 1 | 40 s | 2 | 177 s | 18.2 s | 46% | 231 | 50 / 155 / 280 |
-| 2-1 | 2 | 21 s | 3 | 123 s | 18.7 s | 47% | 129 | 105 / 320 / 540 |
-| 2-1 | 3 | 15 s | 4 | 122 s | 19.0 s | 42% | 110 | 110 / 460 / 765 |
-| 2-1 | 4 | 12 s | 5 | 118 s | 19.5 s | 41% | 96 | 95 / 605 / 945 |
-| 2-2 | 1 | 40 s | 2 | 168 s | 19.2 s | 48% | 218 | 55 / 160 / 285 |
-| 2-2 | 2 | 20 s | 3 | 121 s | 20.0 s | 50% | 143 | 110 / 330 / 580 |
-| 2-2 | 3 | 14 s | 4 | 119 s | 20.4 s | 51% | 117 | 115 / 505 / 850 |
-| 2-2 | 4 | 11 s | 5 | 115 s | 20.4 s | 47% | 94 | 90 / 650 / 1085 |
-| 2-3 | 1 | 40 s | 2 | 162 s | 22.0 s | 55% | 258 | 45 / 145 / 255 |
-| 2-3 | 2 | 19 s | 3 | 116 s | 22.5 s | 61% | 178 | 105 / 315 / 550 |
-| 2-3 | 3 | 13 s | 4 | 113 s | 21.6 s | 57% | 136 | 135 / 490 / 825 |
-| 2-3 | 4 | 10 s | 5 | 106 s | 21.7 s | 54% | 104 | 100 / 660 / 1070 |
-| 2-4 | 1 | 40 s | 2 | 156 s | 25.8 s | 67% | 307 | 55 / 160 / 275 |
-| 2-4 | 2 | 19 s | 3 | 115 s | 26.6 s | 74% | 204 | 110 / 335 / 595 |
-| 2-4 | 3 | 12 s | 4 | 110 s | 27.0 s | 77% | 138 | 135 / 515 / 925 |
-| 2-4 | 4 | 9 s | 5 | 103 s | 27.3 s | 76% | 119 | 115 / 695 / 1230 |
-| 2-5 | 1 | 38 s | 2 | 151 s | 27.7 s | 82% | 321 | 55 / 175 / 295 |
-| 2-5 | 2 | 18 s | 3 | 111 s | 27.8 s | 77% | 197 | 115 / 355 / 625 |
-| 2-5 | 3 | 11 s | 4 | 109 s | 27.5 s | 85% | 181 | 180 / 545 / 935 |
-| 2-5 | 4 | 8 s | 5 | 98 s | 27.6 s | 87% | 146 | 145 / 715 / 1270 |
+| 2-1 | 1 | 40 s | 2 | 177 s | 18.2 s | 46% | 173 | 50 / 155 / 280 |
+| 2-1 | 2 | 21 s | 3 | 123 s | 18.7 s | 47% | 91 | 90 / 320 / 540 |
+| 2-1 | 3 | 15 s | 4 | 122 s | 19.0 s | 42% | 73 | 70 / 460 / 765 |
+| 2-1 | 4 | 12 s | 5 | 118 s | 19.5 s | 41% | 63 | 60 / 605 / 945 |
+| 2-2 | 1 | 40 s | 2 | 168 s | 19.2 s | 48% | 176 | 55 / 160 / 285 |
+| 2-2 | 2 | 20 s | 3 | 121 s | 20.0 s | 50% | 90 | 90 / 330 / 580 |
+| 2-2 | 3 | 14 s | 4 | 119 s | 20.4 s | 51% | 77 | 75 / 505 / 850 |
+| 2-2 | 4 | 11 s | 5 | 115 s | 20.4 s | 47% | 53 | 50 / 650 / 1085 |
+| 2-3 | 1 | 40 s | 2 | 162 s | 22.0 s | 55% | 195 | 45 / 145 / 255 |
+| 2-3 | 2 | 19 s | 3 | 116 s | 22.5 s | 61% | 123 | 105 / 315 / 550 |
+| 2-3 | 3 | 13 s | 4 | 113 s | 21.6 s | 57% | 85 | 85 / 490 / 825 |
+| 2-3 | 4 | 10 s | 5 | 106 s | 21.7 s | 54% | 65 | 65 / 660 / 1070 |
+| 2-4 | 1 | 40 s | 2 | 156 s | 25.8 s | 67% | 242 | 55 / 160 / 275 |
+| 2-4 | 2 | 19 s | 3 | 115 s | 26.6 s | 74% | 150 | 110 / 335 / 595 |
+| 2-4 | 3 | 12 s | 4 | 110 s | 27.0 s | 77% | 101 | 100 / 515 / 925 |
+| 2-4 | 4 | 9 s | 5 | 103 s | 27.3 s | 76% | 81 | 80 / 695 / 1230 |
+| 2-5 | 1 | 38 s | 2 | 151 s | 27.7 s | 82% | 282 | 55 / 175 / 295 |
+| 2-5 | 2 | 18 s | 3 | 111 s | 27.8 s | 77% | 146 | 115 / 355 / 625 |
+| 2-5 | 3 | 11 s | 4 | 109 s | 27.5 s | 85% | 143 | 140 / 545 / 935 |
+| 2-5 | 4 | 8 s | 5 | 98 s | 27.6 s | 87% | 110 | 110 / 715 / 1270 |
 
 The model does not see chefs in each other's way. In the one-tile lanes of 2-3 and between the stall rows of 2-5 a team will need longer than the table says.
 
 ## Chapter 3: how the difficulty rises
 
-The same rules hold in Chapter 3, checked by the same test, with a slow team that serves a dish every 30 s. After 2-5, stage 3-1 is a step back: its dishes have two or three ingredients again. It is still harder than 2-1: more work in an order, more load, and less time for each second of work (its deadlines are longer in seconds because the way over the bridge is part of the work). The largest step is from 3-3 to 3-4, where the dishes with four ingredients begin.
+The same rules hold in Chapter 3, checked by the same test, with a slow team that serves a dish every 35 s. After 2-5, stage 3-1 is a step back: its dishes have two or three ingredients again. It is still harder than 2-1: more work in an order, more load, and less time for each second of work (its deadlines are longer in seconds because the way over the bridge is part of the work). The largest step is from 3-3 to 3-4, where the dishes with four ingredients begin.
 
 | Stage | Players | Order every | Orders at once | Mean deadline | Work per order | Load | Slow team | Stars |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 3-1 | 1 | 45 s | 2 | 194 s | 23.6 s | 59% | 315 | 50 / 130 / 240 |
-| 3-1 | 2 | 23 s | 3 | 151 s | 24.0 s | 55% | 255 | 105 / 260 / 455 |
-| 3-1 | 3 | 17 s | 4 | 143 s | 24.5 s | 51% | 198 | 155 / 395 / 650 |
-| 3-1 | 4 | 13.5 s | 5 | 140 s | 24.8 s | 47% | 176 | 175 / 500 / 805 |
-| 3-2 | 1 | 45 s | 2 | 192 s | 27.3 s | 61% | 373 | 55 / 135 / 245 |
-| 3-2 | 2 | 23 s | 3 | 149 s | 27.8 s | 62% | 297 | 110 / 270 / 465 |
-| 3-2 | 3 | 16.5 s | 4 | 142 s | 28.4 s | 60% | 237 | 165 / 410 / 695 |
-| 3-2 | 4 | 13 s | 5 | 139 s | 28.1 s | 55% | 194 | 190 / 560 / 925 |
-| 3-3 | 1 | 45 s | 2 | 190 s | 30.3 s | 67% | 448 | 45 / 120 / 220 |
-| 3-3 | 2 | 23 s | 3 | 147 s | 30.3 s | 67% | 348 | 110 / 270 / 485 |
-| 3-3 | 3 | 16 s | 4 | 141 s | 30.4 s | 64% | 284 | 170 / 425 / 700 |
-| 3-3 | 4 | 12.5 s | 5 | 138 s | 30.5 s | 62% | 238 | 220 / 555 / 935 |
-| 3-4 | 1 | 45 s | 2 | 188 s | 36.2 s | 80% | 485 | 60 / 105 / 205 |
-| 3-4 | 2 | 23 s | 3 | 145 s | 37.0 s | 82% | 388 | 105 / 255 / 460 |
-| 3-4 | 3 | 15.5 s | 4 | 140 s | 35.9 s | 80% | 324 | 165 / 410 / 725 |
-| 3-4 | 4 | 12 s | 5 | 137 s | 36.2 s | 77% | 288 | 225 / 565 / 960 |
-| 3-5 | 1 | 45 s | 2 | 186 s | 37.2 s | 87% | 490 | 50 / 130 / 230 |
-| 3-5 | 2 | 23 s | 3 | 143 s | 38.2 s | 89% | 366 | 105 / 260 / 465 |
-| 3-5 | 3 | 15 s | 4 | 139 s | 39.7 s | 88% | 299 | 155 / 390 / 680 |
-| 3-5 | 4 | 11.5 s | 5 | 136 s | 40.2 s | 91% | 260 | 195 / 490 / 900 |
-| 3-6 | 1 | 45 s | 2 | 184 s | 38.5 s | 90% | 491 | 55 / 140 / 245 |
-| 3-6 | 2 | 22 s | 3 | 141 s | 39.4 s | 92% | 393 | 115 / 285 / 470 |
-| 3-6 | 3 | 14.5 s | 4 | 137 s | 40.4 s | 94% | 344 | 155 / 395 / 710 |
-| 3-6 | 4 | 11 s | 5 | 134 s | 41.3 s | 96% | 320 | 225 / 560 / 960 |
-| 3-7 | 1 | 45 s | 2 | 181 s | 42.1 s | 98% | 558 | 55 / 105 / 200 |
-| 3-7 | 2 | 22 s | 3 | 133 s | 42.3 s | 99% | 429 | 95 / 240 / 420 |
-| 3-7 | 3 | 14 s | 4 | 122 s | 42.2 s | 103% | 339 | 150 / 375 / 665 |
-| 3-7 | 4 | 10.5 s | 5 | 118 s | 42.3 s | 102% | 270 | 205 / 510 / 885 |
+| 3-1 | 1 | 45 s | 2 | 194 s | 23.6 s | 59% | 261 | 50 / 130 / 240 |
+| 3-1 | 2 | 23 s | 3 | 151 s | 24.0 s | 55% | 165 | 105 / 260 / 455 |
+| 3-1 | 3 | 17 s | 4 | 143 s | 24.5 s | 51% | 138 | 135 / 395 / 650 |
+| 3-1 | 4 | 13.5 s | 5 | 140 s | 24.8 s | 47% | 119 | 115 / 500 / 805 |
+| 3-2 | 1 | 45 s | 2 | 192 s | 27.3 s | 61% | 305 | 55 / 135 / 245 |
+| 3-2 | 2 | 23 s | 3 | 149 s | 27.8 s | 62% | 200 | 110 / 270 / 465 |
+| 3-2 | 3 | 16.5 s | 4 | 142 s | 28.4 s | 60% | 176 | 165 / 410 / 695 |
+| 3-2 | 4 | 13 s | 5 | 139 s | 28.1 s | 55% | 153 | 150 / 560 / 925 |
+| 3-3 | 1 | 45 s | 2 | 190 s | 30.3 s | 67% | 375 | 45 / 120 / 220 |
+| 3-3 | 2 | 23 s | 3 | 147 s | 30.3 s | 67% | 267 | 110 / 270 / 485 |
+| 3-3 | 3 | 16 s | 4 | 141 s | 30.4 s | 64% | 235 | 170 / 425 / 700 |
+| 3-3 | 4 | 12.5 s | 5 | 138 s | 30.5 s | 62% | 189 | 185 / 555 / 935 |
+| 3-4 | 1 | 45 s | 2 | 188 s | 36.2 s | 80% | 390 | 60 / 105 / 205 |
+| 3-4 | 2 | 23 s | 3 | 145 s | 37.0 s | 82% | 274 | 105 / 255 / 460 |
+| 3-4 | 3 | 15.5 s | 4 | 140 s | 35.9 s | 80% | 250 | 165 / 410 / 725 |
+| 3-4 | 4 | 12 s | 5 | 137 s | 36.2 s | 77% | 218 | 215 / 565 / 960 |
+| 3-5 | 1 | 45 s | 2 | 186 s | 37.2 s | 87% | 401 | 50 / 130 / 230 |
+| 3-5 | 2 | 23 s | 3 | 143 s | 38.2 s | 89% | 277 | 105 / 260 / 465 |
+| 3-5 | 3 | 15 s | 4 | 139 s | 39.7 s | 88% | 241 | 155 / 390 / 680 |
+| 3-5 | 4 | 11.5 s | 5 | 136 s | 40.2 s | 91% | 211 | 195 / 490 / 900 |
+| 3-6 | 1 | 45 s | 2 | 184 s | 38.5 s | 90% | 406 | 55 / 140 / 245 |
+| 3-6 | 2 | 22 s | 3 | 141 s | 39.4 s | 92% | 296 | 115 / 285 / 470 |
+| 3-6 | 3 | 14.5 s | 4 | 137 s | 40.4 s | 94% | 262 | 155 / 395 / 710 |
+| 3-6 | 4 | 11 s | 5 | 134 s | 41.3 s | 96% | 245 | 225 / 560 / 960 |
+| 3-7 | 1 | 45 s | 2 | 181 s | 42.1 s | 98% | 464 | 55 / 105 / 200 |
+| 3-7 | 2 | 22 s | 3 | 133 s | 42.3 s | 99% | 308 | 95 / 240 / 420 |
+| 3-7 | 3 | 14 s | 4 | 122 s | 42.2 s | 103% | 252 | 150 / 375 / 665 |
+| 3-7 | 4 | 10.5 s | 5 | 118 s | 42.3 s | 102% | 211 | 205 / 510 / 885 |
 
 A load above 100% in 3-7 means that the average team of 3 or 4 can't serve every order that is scheduled. In the model none of them expires at its pace before the match ends, but it has no slack.
 
 The model walks every load. It does not see throws and hand-offs, which is what the water of 3-2, 3-5 and 3-7 asks for, so a team that throws well is faster than the table says and a team that gets in its own way is slower. 2 and 3 stars there are the first numbers to look at after a playtest.
+
+## The campaign as a whole
+
+Each chapter starts with a step back, but harder than the chapter before it started, and it ends harder than the chapter before it ended. `scripts/balance/chapter.test.ts` checks this at every player count, by load and by the deadline for each second of work (seconds alone do not compare kitchens of different sizes).
+
+The seconds per dish that 2 and 3 stars ask for follow the work of the dishes at every player count. The one uneven place is 2 stars alone: 3-4 and 3-7 ask for about one dish every 92 and 100 s, 3-5 and 3-6 for one every 74 s. The average chef finishes 3 dishes in the first two and 4 in the others, and nothing lies between. It is left as it is.
 
 ## Which numbers to trust
 
@@ -154,7 +160,7 @@ In 3-6 even this chef never reaches 3 stars. The script makes no mistakes and ne
 - Orders still open when the match ends cost nothing. A scheduled order that is not served expires when its deadline (weighted deadlineSeconds x deadlineMultiplier) falls inside the match; only those are charged the expiry penalty.
 - Score = orders × (expected base score + tip × combo) − expired × expiry penalty. Average teams earn the mid tip, near-perfect (fast) teams the high tip.
 - Suggested stars: 1 star = the smaller of the chapter's share of the average score and the slow team's score, but at least oneStarMinDishes average dishes served late (base + low tip); 2 stars = the average score; 3 stars = the average score plus threeStarShareOfGap of the way to the near-perfect score (the near-perfect score is the ceiling of perfect play, not a target). Each is rounded to a multiple of 5 and they are forced strictly ascending.
-- Slow team: a team of any size that serves the oldest open order every so many seconds (per theme, below), played with the engine's own orders, tips, combo and expiry; its score is the lowest over 200 draws of orders.
+- Slow team: a team of any size that has its first dish out after so many seconds (per theme, below) and then serves one every so many seconds, always the oldest open order; it never burns or loses anything, so it is a slow but steady team, not any beginner. Played with the engine's own orders, tips, combo and expiry; its score is the lowest over 200 draws of orders.
 - Difficulty: work is the expected labour of one order; load is the share of the team's whole time that the scheduled orders ask for; the deadline is the mean of the menu's, times the multiplier. One chef's order time is (labour + cookShare × cook wait) / averageEfficiency. Own order is the share of the match with at least as many open orders as chefs, when every chef makes one order alone in that time, oldest first.
 - A dish is priced from its work in the kitchen that has every crate and station: labour (chop, walk, every press) plus cookShare of the longest cook. Points go by the number of ingredients and then by the work, the deadline is deadlinePerWork seconds for each second of work, and difficulty is 1 below 32 s of work, 2 below 40 s, 3 above.
 - Calibration: the scripted two-chef fried rice of the simulation tests takes 1,000 to 1,400 ticks, which at 60 ticks per second is 17 to 23 s of wall time or 33 to 47 chef-seconds; the model gives about 40 chef-seconds of labour for a fried rice, so the per-dish cost matches (the cook wait overlaps the other chef's work). A level that is not testOnly must be able to cook its whole menu, otherwise the script fails; for test levels the skipped recipes are listed. Per-order deadlines beyond the expiry estimate, fire, burning, dropped items, collisions between chefs and hand-offs are not modelled.
@@ -174,10 +180,10 @@ Model constants:
 
 The first star, per theme:
 
-- `starter-kitchen`: 0.25 of the average score; the slow team serves a dish every 40 s
-- `night-market`: 0.33 of the average score; the slow team serves a dish every 35 s
-- `floating-restaurant`: 0.4 of the average score; the slow team serves a dish every 30 s
-- `test-kitchen`: 0.25 of the average score; the slow team serves a dish every 40 s
+- `starter-kitchen`: 0.25 of the average score; the slow team serves its first dish after 40 s, then one every 40 s
+- `night-market`: 0.33 of the average score; the slow team serves its first dish after 40 s, then one every 40 s
+- `floating-restaurant`: 0.4 of the average score; the slow team serves its first dish after 35 s, then one every 35 s
+- `test-kitchen`: 0.25 of the average score; the slow team serves its first dish after 40 s, then one every 40 s
 
 ## Estimates
 
@@ -195,54 +201,54 @@ The first star, per theme:
 | starter-kitchen | 2 | 8 | 12 | 202 | 591 | 70 | team | 50 / 200 / 395 | 50 / 200 / 395 |
 | starter-kitchen | 3 | 13 | 19 | 334 | 944 | 63 | team | 60 / 335 / 640 | 60 / 335 / 640 |
 | starter-kitchen | 4 | 18 | 25 | 471 | 1254 | 41 | team | 40 / 470 / 860 | 40 / 470 / 860 |
-| pho-stall | 1 | 6 | 8 | 157 | 402 | 231 | team | 50 / 155 / 280 | 50 / 155 / 280 |
-| pho-stall | 2 | 12 | 15 | 319 | 759 | 129 | order supply | 105 / 320 / 540 | 105 / 320 / 540 |
-| pho-stall | 3 | 17 | 21 | 460 | 1072 | 110 | order supply | 110 / 460 / 765 | 110 / 460 / 765 |
-| pho-stall | 4 | 22 | 25 | 604 | 1287 | 96 | order supply | 95 / 605 / 945 | 95 / 605 / 945 |
-| steam-corner | 1 | 6 | 8 | 161 | 407 | 218 | team | 55 / 160 / 285 | 55 / 160 / 285 |
-| steam-corner | 2 | 12 | 16 | 331 | 826 | 143 | team | 110 / 330 / 580 | 110 / 330 / 580 |
-| steam-corner | 3 | 18 | 23 | 503 | 1195 | 117 | team | 115 / 505 / 850 | 115 / 505 / 850 |
-| steam-corner | 4 | 23 | 29 | 651 | 1517 | 94 | order supply | 90 / 650 / 1085 | 90 / 650 / 1085 |
-| narrow-alley | 1 | 5 | 7 | 143 | 368 | 258 | team | 45 / 145 / 255 | 45 / 145 / 255 |
-| narrow-alley | 2 | 11 | 15 | 315 | 789 | 178 | team | 105 / 315 / 550 | 105 / 315 / 550 |
-| narrow-alley | 3 | 17 | 22 | 488 | 1159 | 136 | team | 135 / 490 / 825 | 135 / 490 / 825 |
-| narrow-alley | 4 | 23 | 28 | 661 | 1477 | 104 | team | 100 / 660 / 1070 | 100 / 660 / 1070 |
-| busy-stalls | 1 | 5 | 7 | 161 | 393 | 307 | team | 55 / 160 / 275 | 55 / 160 / 275 |
-| busy-stalls | 2 | 10 | 15 | 334 | 861 | 204 | team | 110 / 335 / 595 | 110 / 335 / 595 |
-| busy-stalls | 3 | 15 | 23 | 514 | 1340 | 138 | team | 135 / 515 / 925 | 135 / 515 / 925 |
-| busy-stalls | 4 | 20 | 30 | 697 | 1766 | 119 | team | 115 / 695 / 1230 | 115 / 695 / 1230 |
-| night-market | 1 | 5 | 7 | 174 | 411 | 321 | team | 55 / 175 / 295 | 55 / 175 / 295 |
-| night-market | 2 | 10 | 15 | 355 | 892 | 197 | team | 115 / 355 / 625 | 115 / 355 / 625 |
-| night-market | 3 | 15 | 22 | 543 | 1324 | 181 | team | 180 / 545 / 935 | 180 / 545 / 935 |
-| night-market | 4 | 20 | 30 | 717 | 1825 | 146 | team | 145 / 715 / 1270 | 145 / 715 / 1270 |
-| twin-decks | 1 | 5 | 7 | 128 | 347 | 315 | team | 50 / 130 / 240 | 50 / 130 / 240 |
-| twin-decks | 2 | 10 | 13 | 259 | 649 | 255 | team | 105 / 260 / 455 | 105 / 260 / 455 |
-| twin-decks | 3 | 15 | 18 | 393 | 904 | 198 | team | 155 / 395 / 650 | 155 / 395 / 650 |
-| twin-decks | 4 | 19 | 22 | 502 | 1110 | 176 | order supply | 175 / 500 / 805 | 175 / 500 / 805 |
-| moving-plank | 1 | 5 | 7 | 133 | 354 | 373 | team | 55 / 135 / 245 | 55 / 135 / 245 |
-| moving-plank | 2 | 10 | 13 | 270 | 664 | 297 | team | 110 / 270 / 465 | 110 / 270 / 465 |
-| moving-plank | 3 | 15 | 19 | 412 | 978 | 237 | team | 165 / 410 / 695 | 165 / 410 / 695 |
-| moving-plank | 4 | 20 | 25 | 558 | 1297 | 194 | team | 190 / 560 / 925 | 190 / 560 / 925 |
-| boiling-deck | 1 | 4 | 6 | 118 | 322 | 448 | team | 45 / 120 / 220 | 45 / 120 / 220 |
-| boiling-deck | 2 | 9 | 13 | 270 | 701 | 348 | team | 110 / 270 / 485 | 110 / 270 / 485 |
-| boiling-deck | 3 | 14 | 18 | 425 | 978 | 284 | team | 170 / 425 / 700 | 170 / 425 / 700 |
-| boiling-deck | 4 | 18 | 24 | 554 | 1314 | 238 | team | 220 / 555 / 935 | 220 / 555 / 935 |
-| slow-simmer | 1 | 3 | 5 | 107 | 299 | 485 | team | 60 / 105 / 205 | 60 / 105 / 205 |
-| slow-simmer | 2 | 7 | 11 | 256 | 667 | 388 | team | 105 / 255 / 460 | 105 / 255 / 460 |
-| slow-simmer | 3 | 11 | 17 | 410 | 1041 | 324 | team | 165 / 410 / 725 | 165 / 410 / 725 |
-| slow-simmer | 4 | 15 | 22 | 565 | 1357 | 288 | team | 225 / 565 / 960 | 225 / 565 / 960 |
-| wide-water | 1 | 4 | 6 | 128 | 336 | 490 | team | 50 / 130 / 230 | 50 / 130 / 230 |
-| wide-water | 2 | 8 | 12 | 258 | 675 | 366 | team | 105 / 260 / 465 | 105 / 260 / 465 |
-| wide-water | 3 | 12 | 17 | 392 | 963 | 299 | team | 155 / 390 / 680 | 155 / 390 / 680 |
-| wide-water | 4 | 15 | 23 | 492 | 1307 | 260 | team | 195 / 490 / 900 | 195 / 490 / 900 |
-| dinner-rush | 1 | 4 | 6 | 138 | 350 | 491 | team | 55 / 140 / 245 | 55 / 140 / 245 |
-| dinner-rush | 2 | 8 | 11 | 284 | 654 | 393 | team | 115 / 285 / 470 | 115 / 285 / 470 |
-| dinner-rush | 3 | 11 | 17 | 393 | 1031 | 344 | team | 155 / 395 / 710 | 155 / 395 / 710 |
-| dinner-rush | 4 | 15 | 22 | 558 | 1360 | 320 | team | 225 / 560 / 960 | 225 / 560 / 960 |
-| floating-restaurant | 1 | 3 | 5 | 105 | 296 | 558 | team | 55 / 105 / 200 | 55 / 105 / 200 |
-| floating-restaurant | 2 | 7 | 10 | 239 | 596 | 429 | team | 95 / 240 / 420 | 95 / 240 / 420 |
-| floating-restaurant | 3 | 11 | 16 | 374 | 958 | 339 | team | 150 / 375 / 665 | 150 / 375 / 665 |
-| floating-restaurant | 4 | 15 | 21 | 512 | 1263 | 270 | team | 205 / 510 / 885 | 205 / 510 / 885 |
+| pho-stall | 1 | 6 | 8 | 157 | 402 | 173 | team | 50 / 155 / 280 | 50 / 155 / 280 |
+| pho-stall | 2 | 12 | 15 | 319 | 759 | 91 | order supply | 90 / 320 / 540 | 90 / 320 / 540 |
+| pho-stall | 3 | 17 | 21 | 460 | 1072 | 73 | order supply | 70 / 460 / 765 | 70 / 460 / 765 |
+| pho-stall | 4 | 22 | 25 | 604 | 1287 | 63 | order supply | 60 / 605 / 945 | 60 / 605 / 945 |
+| steam-corner | 1 | 6 | 8 | 161 | 407 | 176 | team | 55 / 160 / 285 | 55 / 160 / 285 |
+| steam-corner | 2 | 12 | 16 | 331 | 826 | 90 | team | 90 / 330 / 580 | 90 / 330 / 580 |
+| steam-corner | 3 | 18 | 23 | 503 | 1195 | 77 | team | 75 / 505 / 850 | 75 / 505 / 850 |
+| steam-corner | 4 | 23 | 29 | 651 | 1517 | 53 | order supply | 50 / 650 / 1085 | 50 / 650 / 1085 |
+| narrow-alley | 1 | 5 | 7 | 143 | 368 | 195 | team | 45 / 145 / 255 | 45 / 145 / 255 |
+| narrow-alley | 2 | 11 | 15 | 315 | 789 | 123 | team | 105 / 315 / 550 | 105 / 315 / 550 |
+| narrow-alley | 3 | 17 | 22 | 488 | 1159 | 85 | team | 85 / 490 / 825 | 85 / 490 / 825 |
+| narrow-alley | 4 | 23 | 28 | 661 | 1477 | 65 | team | 65 / 660 / 1070 | 65 / 660 / 1070 |
+| busy-stalls | 1 | 5 | 7 | 161 | 393 | 242 | team | 55 / 160 / 275 | 55 / 160 / 275 |
+| busy-stalls | 2 | 10 | 15 | 334 | 861 | 150 | team | 110 / 335 / 595 | 110 / 335 / 595 |
+| busy-stalls | 3 | 15 | 23 | 514 | 1340 | 101 | team | 100 / 515 / 925 | 100 / 515 / 925 |
+| busy-stalls | 4 | 20 | 30 | 697 | 1766 | 81 | team | 80 / 695 / 1230 | 80 / 695 / 1230 |
+| night-market | 1 | 5 | 7 | 174 | 411 | 282 | team | 55 / 175 / 295 | 55 / 175 / 295 |
+| night-market | 2 | 10 | 15 | 355 | 892 | 146 | team | 115 / 355 / 625 | 115 / 355 / 625 |
+| night-market | 3 | 15 | 22 | 543 | 1324 | 143 | team | 140 / 545 / 935 | 140 / 545 / 935 |
+| night-market | 4 | 20 | 30 | 717 | 1825 | 110 | team | 110 / 715 / 1270 | 110 / 715 / 1270 |
+| twin-decks | 1 | 5 | 7 | 128 | 347 | 261 | team | 50 / 130 / 240 | 50 / 130 / 240 |
+| twin-decks | 2 | 10 | 13 | 259 | 649 | 165 | team | 105 / 260 / 455 | 105 / 260 / 455 |
+| twin-decks | 3 | 15 | 18 | 393 | 904 | 138 | team | 135 / 395 / 650 | 135 / 395 / 650 |
+| twin-decks | 4 | 19 | 22 | 502 | 1110 | 119 | order supply | 115 / 500 / 805 | 115 / 500 / 805 |
+| moving-plank | 1 | 5 | 7 | 133 | 354 | 305 | team | 55 / 135 / 245 | 55 / 135 / 245 |
+| moving-plank | 2 | 10 | 13 | 270 | 664 | 200 | team | 110 / 270 / 465 | 110 / 270 / 465 |
+| moving-plank | 3 | 15 | 19 | 412 | 978 | 176 | team | 165 / 410 / 695 | 165 / 410 / 695 |
+| moving-plank | 4 | 20 | 25 | 558 | 1297 | 153 | team | 150 / 560 / 925 | 150 / 560 / 925 |
+| boiling-deck | 1 | 4 | 6 | 118 | 322 | 375 | team | 45 / 120 / 220 | 45 / 120 / 220 |
+| boiling-deck | 2 | 9 | 13 | 270 | 701 | 267 | team | 110 / 270 / 485 | 110 / 270 / 485 |
+| boiling-deck | 3 | 14 | 18 | 425 | 978 | 235 | team | 170 / 425 / 700 | 170 / 425 / 700 |
+| boiling-deck | 4 | 18 | 24 | 554 | 1314 | 189 | team | 185 / 555 / 935 | 185 / 555 / 935 |
+| slow-simmer | 1 | 3 | 5 | 107 | 299 | 390 | team | 60 / 105 / 205 | 60 / 105 / 205 |
+| slow-simmer | 2 | 7 | 11 | 256 | 667 | 274 | team | 105 / 255 / 460 | 105 / 255 / 460 |
+| slow-simmer | 3 | 11 | 17 | 410 | 1041 | 250 | team | 165 / 410 / 725 | 165 / 410 / 725 |
+| slow-simmer | 4 | 15 | 22 | 565 | 1357 | 218 | team | 215 / 565 / 960 | 215 / 565 / 960 |
+| wide-water | 1 | 4 | 6 | 128 | 336 | 401 | team | 50 / 130 / 230 | 50 / 130 / 230 |
+| wide-water | 2 | 8 | 12 | 258 | 675 | 277 | team | 105 / 260 / 465 | 105 / 260 / 465 |
+| wide-water | 3 | 12 | 17 | 392 | 963 | 241 | team | 155 / 390 / 680 | 155 / 390 / 680 |
+| wide-water | 4 | 15 | 23 | 492 | 1307 | 211 | team | 195 / 490 / 900 | 195 / 490 / 900 |
+| dinner-rush | 1 | 4 | 6 | 138 | 350 | 406 | team | 55 / 140 / 245 | 55 / 140 / 245 |
+| dinner-rush | 2 | 8 | 11 | 284 | 654 | 296 | team | 115 / 285 / 470 | 115 / 285 / 470 |
+| dinner-rush | 3 | 11 | 17 | 393 | 1031 | 262 | team | 155 / 395 / 710 | 155 / 395 / 710 |
+| dinner-rush | 4 | 15 | 22 | 558 | 1360 | 245 | team | 225 / 560 / 960 | 225 / 560 / 960 |
+| floating-restaurant | 1 | 3 | 5 | 105 | 296 | 464 | team | 55 / 105 / 200 | 55 / 105 / 200 |
+| floating-restaurant | 2 | 7 | 10 | 239 | 596 | 308 | team | 95 / 240 / 420 | 95 / 240 / 420 |
+| floating-restaurant | 3 | 11 | 16 | 374 | 958 | 252 | team | 150 / 375 / 665 | 150 / 375 / 665 |
+| floating-restaurant | 4 | 15 | 21 | 512 | 1263 | 211 | team | 205 / 510 / 885 | 205 / 510 / 885 |
 
 ## Difficulty
 
