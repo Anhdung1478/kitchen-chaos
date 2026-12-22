@@ -74,7 +74,13 @@ describe("DifficultyPanel", () => {
     const rows = within(screen.getByTestId("lobby-difficulty-menu")).getAllByRole("listitem");
     for (const [i, id] of getLevel("night-market").menu.entries()) {
       const row = rows[i] as HTMLElement;
-      expect(row).toHaveAccessibleName(buildOrderCardData(t, { ...ORDER, recipeId: id }).label);
+      // Read as content, not as a label: name, ingredients and difficulty, each once.
+      expect(row).not.toHaveAttribute("aria-label");
+      const data = buildOrderCardData(t, { ...ORDER, recipeId: id });
+      const difficulty = t(`difficulty.recipeDifficulty.${getRecipe(id).difficulty}`);
+      const contents = data.label?.slice(`${data.title}: `.length) ?? "";
+      expect(row.textContent).toBe(`${data.title}${contents}${difficulty}`);
+      expect(within(row).getByText(contents)).toHaveClass("kc-visually-hidden");
       expect(row.querySelectorAll("[data-ingredient]")).toHaveLength(
         getRecipe(id).components.length,
       );

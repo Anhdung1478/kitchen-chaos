@@ -5,7 +5,7 @@ import { useT } from "../../i18n/useT";
 import type { PlayerCount } from "../../net/protocol";
 import { Badge, StarRating } from "../../ui";
 import { ModelIcon } from "../../ui/ModelIcon";
-import { dishContents, dishLabel } from "../hud/orderCardData";
+import { dishContents } from "../hud/orderCardData";
 import styles from "./DifficultyPanel.module.css";
 
 const DISH_ICON = 32;
@@ -84,7 +84,7 @@ export function DifficultyPanel({
               const name = t.has(key) ? t(key) : id;
               const contents = dishContents(t, id);
               return (
-                <li key={id} className={styles.dish} aria-label={dishLabel(name, contents)}>
+                <li key={id} className={styles.dish}>
                   <ModelIcon
                     modelKey={`dish:${id}`}
                     size={DISH_ICON}
@@ -92,6 +92,9 @@ export function DifficultyPanel({
                     fallback={<span className={styles.dot} aria-hidden="true" />}
                   />
                   <span className={styles.dishName}>{name}</span>
+                  <span className="kc-visually-hidden">
+                    {contents.map((c) => c.name).join(", ")}
+                  </span>
                   <span className={styles.contents} aria-hidden="true">
                     {contents.map((c) => (
                       <span
@@ -115,7 +118,7 @@ export function DifficultyPanel({
                     ))}
                   </span>
                   {recipe ? (
-                    <Badge variant={BADGE_VARIANT[recipe.difficulty]}>
+                    <Badge variant={BADGE_VARIANT[recipe.difficulty]} className={styles.difficulty}>
                       {t(`difficulty.recipeDifficulty.${recipe.difficulty}`)}
                     </Badge>
                   ) : null}

@@ -93,12 +93,24 @@
   outline: 2px solid var(--kc-ink-800);
 }
 
-.component > :first-child {
+.picture {
+  display: flex;
+  justify-content: center;
   width: var(--cell, 32px);
   height: var(--cell, 32px);
   max-width: 100%;
   object-fit: contain;
   transform: scale(1.12);
+}
+
+.picture > * {
+  max-width: 100%;
+  max-height: 100%;
+}
+
+/* A dark edge round the picture: rice, rice paper and noodles are as pale as their tile. */
+.picture img {
+  filter: drop-shadow(0 0 1px var(--kc-ink-800)) drop-shadow(0 0 0.5px var(--kc-ink-800));
 }
 
 /* As wide as the card inside its border, and level with it whichever cell it belongs to, so the edge
@@ -165,6 +177,28 @@
   border-radius: 50%;
   background: var(--kc-cream-100);
   border: 1px solid var(--kc-ink-800);
+}
+
+/* The small HUD is zoomed down to about half: one badge per ingredient, much bigger. Where there is
+   a method it says "cooked" by itself, so the flame beside it goes. */
+:global([data-size="small"]) .badges {
+  height: 24px;
+}
+
+:global([data-size="small"]) .state:has(+ .method) {
+  display: none;
+}
+
+:global([data-size="small"]) .state,
+:global([data-size="small"]) .method {
+  width: 24px;
+  height: 24px;
+}
+
+:global([data-size="small"]) .state svg,
+:global([data-size="small"]) .method svg {
+  width: 18px;
+  height: 18px;
 }
 
 .track {

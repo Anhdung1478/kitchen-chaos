@@ -110,16 +110,29 @@
   font-weight: 700;
 }
 
+/* Fixed columns, so that similar dishes compare down the list: room for four tiles (22 px, 2 px
+   apart), then the difficulty. */
 .contents {
   display: inline-flex;
   flex: none;
   gap: 2px;
+  width: 94px;
+}
+
+.difficulty {
+  flex: none;
+  justify-content: center;
+  width: 84px;
 }
 
 .ingredient {
   display: inline-flex;
   background: color-mix(in srgb, var(--kc-ink-800) 9%, var(--kc-cream-200));
   border-radius: 6px;
+}
+
+.ingredient img {
+  filter: drop-shadow(0 0 1px var(--kc-ink-800)) drop-shadow(0 0 0.5px var(--kc-ink-800));
 }
 
 .ingredientDot {

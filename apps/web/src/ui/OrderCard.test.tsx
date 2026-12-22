@@ -5,6 +5,7 @@ import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import type { MessageKey } from "../i18n/types";
 import { createT } from "../i18n/translate";
+import { componentRow } from "./hudLayout";
 import { OrderCard, setOrderBar, type OrderCardData } from "./OrderCard";
 
 const ORDER: OrderCardData = {
@@ -94,6 +95,29 @@ describe("OrderCard", () => {
     expect(
       screen.getByRole("article", { name: "Fried rice: Egg, Onion, Rice" }),
     ).toBeInTheDocument();
+  });
+
+  it("leaves the dish and ingredient names to its label: the content does not repeat them", () => {
+    render(<OrderCard order={{ ...ORDER, label: "Fried rice: Egg, Onion, Rice" }} />);
+    for (const name of ["Fried rice", "egg", "onion", "rice"]) {
+      expect(screen.getByText(name).closest("[aria-hidden='true']")).not.toBeNull();
+    }
+    // The method badges are still read, in the order of the ingredients.
+    expect(screen.getByRole("img", { name: "Fry" })).toBeInTheDocument();
+  });
+
+  it("shows one bigger badge per ingredient in the small HUD: the method stands for cooked", () => {
+    const css = readFileSync(join(import.meta.dirname, "OrderCard.module.css"), "utf8");
+    const small = ':global\\(\\[data-size="small"\\]\\)';
+    expect(css).toMatch(
+      new RegExp(`${small} \\.state:has\\(\\+ \\.method\\)\\s*\\{[^}]*display:\\s*none`),
+    );
+    const size = new RegExp(
+      `${small} \\.state,\\s*${small} \\.method\\s*\\{[^}]*height:\\s*(\\d+)px`,
+    ).exec(css);
+    expect(Number(size?.[1])).toBeGreaterThan(20);
+    // It still fits under the narrowest cell of a four-ingredient card.
+    expect(Number(size?.[1])).toBeLessThanOrEqual(componentRow(4).cell);
   });
 
   it("keeps the badges in a row under each icon, never over it", () => {

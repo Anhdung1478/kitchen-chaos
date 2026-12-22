@@ -108,14 +108,23 @@ describe("HowToPlayScreen", () => {
     }
   });
 
-  it("names each dish with its ingredients, once", () => {
+  it("reads each dish and each ingredient, with its method, once", () => {
     useLanguage.getState().setLang("vi");
     renderScreen();
     const card = screen.getByTestId("howto-recipe-fried-rice");
-    expect(card).toHaveAccessibleName(
-      "Cơm chiên thập cẩm: Cơm, Trứng chiên, Cà rốt thái, Hành tây thái",
-    );
-    expect(card.querySelector("ul")).not.toHaveAttribute("aria-label");
+    expect(card).not.toHaveAttribute("aria-label");
+    expect(within(card).getAllByRole("heading")).toHaveLength(1);
+    const names = within(card)
+      .getAllByRole("img")
+      .map((img) => img.getAttribute("aria-label") ?? img.getAttribute("alt"));
+    // One picture per ingredient; the dish picture and the badges repeat nothing.
+    expect(names.map((n) => n?.split(":")[0])).toEqual([
+      "Cơm",
+      "Trứng chiên",
+      "Cà rốt thái",
+      "Hành tây thái",
+    ]);
+    expect(names[1]).toContain("Chiên");
   });
 
   it("is a scroll region reachable by keyboard", () => {

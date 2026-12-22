@@ -207,7 +207,7 @@ describe("visibleOrderCount", () => {
   it("shows five cards at 1280; a sixth and seventh cut to five with room for +N", () => {
     const vp = { width: 1280, height: 720 };
     expect(visibleOrderCount(5, vp)).toBe(5);
-    expect(visibleOrderCount(6, vp)).toBe(6 - 1);
+    expect(visibleOrderCount(6, vp)).toBe(5);
     expect(visibleOrderCount(8, vp)).toBe(5);
   });
 
@@ -215,8 +215,7 @@ describe("visibleOrderCount", () => {
     const vp = { width: 640, height: 360 };
     expect(visibleOrderCount(3, vp)).toBe(3);
     expect(visibleOrderCount(5, vp)).toBe(5);
-    expect(visibleOrderCount(6, vp)).toBeLessThan(5);
-    expect(visibleOrderCount(6, vp)).toBeGreaterThanOrEqual(3);
+    expect(visibleOrderCount(6, vp)).toBe(4);
     expect(visibleOrderCount(0, vp)).toBe(0);
   });
 

@@ -39,11 +39,7 @@ function RecipeCard({ card }: { card: RecipeCardInfo }) {
     })
     .join(", ");
   return (
-    <li
-      className={styles.recipe}
-      data-testid={`howto-recipe-${card.recipeId}`}
-      aria-label={data.label}
-    >
+    <li className={styles.recipe} data-testid={`howto-recipe-${card.recipeId}`}>
       <div className={styles.recipeHead}>
         <span className={styles.dish} aria-hidden="true">
           {data.icon}
@@ -57,7 +53,8 @@ function RecipeCard({ card }: { card: RecipeCardInfo }) {
         {data.components.map((c) => (
           <li key={c.key} className={styles.component} data-state={c.state}>
             {c.icon}
-            <span className={styles.badges}>
+            {/* The picture's name says the method already. */}
+            <span className={styles.badges} aria-hidden="true">
               {c.state !== "raw" ? (
                 <span className={styles.state}>
                   <Icon

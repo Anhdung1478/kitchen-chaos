@@ -90,7 +90,10 @@ export function OrderCard({
         <span className={styles.icon} aria-hidden="true">
           {order.icon}
         </span>
-        <span className={styles.title}>{order.title}</span>
+        {/* The card's label already says the dish and the ingredients: hidden here, read once. */}
+        <span className={styles.title} aria-hidden={order.label ? true : undefined}>
+          {order.title}
+        </span>
       </div>
       <ul
         className={styles.components}
@@ -108,7 +111,9 @@ export function OrderCard({
             style={{ "--cell-index": i } as CSSProperties}
             data-state={c.state}
           >
-            {c.icon}
+            <span className={styles.picture} aria-hidden={order.label ? true : undefined}>
+              {c.icon}
+            </span>
             <span className={styles.badges}>
               {c.state !== "raw" ? (
                 <span className={styles.state}>
