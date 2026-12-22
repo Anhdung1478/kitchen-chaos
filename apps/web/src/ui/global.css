@@ -33,6 +33,12 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+/* A browser gives its controls a font of their own. */
+button,
+input {
+  font-family: inherit;
+}
+
 /*
  * The one focus ring, on everything that can take the keyboard's focus. It wins over a component's
  * own outline, so that no screen loses it or draws another; a component may only move it

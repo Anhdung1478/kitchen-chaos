@@ -59,7 +59,7 @@
 
 @media (min-width: 900px) {
   .playersScroll {
-    max-height: max(200px, calc(100dvh - 240px));
+    max-height: max(12.5rem, calc(100dvh - 15rem));
   }
 }
 

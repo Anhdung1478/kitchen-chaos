@@ -54,7 +54,7 @@
 
 .controls {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(13.75rem, 1fr));
   gap: var(--kc-space-2) var(--kc-space-4);
 }
 
@@ -78,7 +78,7 @@
 
 .steps {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(12.5rem, 1fr));
   gap: var(--kc-space-3);
 }
 
@@ -99,8 +99,8 @@
 .number {
   display: grid;
   place-items: center;
-  width: 24px;
-  height: 24px;
+  width: 1.5rem;
+  height: 1.5rem;
   color: var(--kc-gold-200);
   background: var(--kc-jade-800);
   border-radius: 50%;
@@ -158,7 +158,7 @@
 
 .recipes {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(11.25rem, 1fr));
   gap: var(--kc-space-3);
 }
 
