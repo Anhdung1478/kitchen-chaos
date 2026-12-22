@@ -99,6 +99,7 @@ const RESULT: MatchResult = {
       userId: USER_A.id,
       slot: 0,
       chefId: "tomato",
+      displayName: "Chef One",
       stats: {
         ordersDelivered: 4,
         itemsChopped: 9,

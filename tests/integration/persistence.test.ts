@@ -580,6 +580,7 @@ describe("history and progress", () => {
         userId,
         slot,
         chefId: CHEFS[slot] ?? "tomato",
+        displayName: `Chef ${slot}`,
         stats: {
           ordersDelivered: slot + 1,
           itemsChopped: slot + 11,

@@ -300,7 +300,7 @@ interface MatchResult {
   ordersFailed: number;
   tipsTotal: number;
   bestCombo: number;
-  players: { userId: string; slot: number; chefId: string; stats: PlayerMatchStats }[];   // everyone who started
+  players: { userId: string; slot: number; chefId: string; displayName: string; stats: PlayerMatchStats }[];   // everyone who started, also those who left
 }
 
 /** Locked-in difficulty for one player count (game-design.md §8). */

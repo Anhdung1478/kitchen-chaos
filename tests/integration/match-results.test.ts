@@ -110,6 +110,7 @@ function makeResult(
       userId,
       slot,
       chefId: CHEFS[slot] ?? "tomato",
+      displayName: `Chef ${slot}`,
       stats: stats(slot * 10),
     })),
     ...overrides,
@@ -606,7 +607,13 @@ describe("MatchResultService", () => {
       await createUser("Leaver"),
     ];
     const result = makeResult([a, b, left]);
-    result.players[2] = { userId: left, slot: 2, chefId: "mushroom", stats: stats(0) };
+    result.players[2] = {
+      userId: left,
+      slot: 2,
+      chefId: "mushroom",
+      displayName: "Chef 2",
+      stats: stats(0),
+    };
 
     await makeService().service.save(result, STARTED, ENDED);
 

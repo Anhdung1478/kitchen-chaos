@@ -32,6 +32,7 @@ function result(over: Partial<MatchResult> = {}, stat = 5): MatchResult {
         userId: USER,
         slot: 0,
         chefId: "tomato",
+        displayName: "Alice",
         stats: {
           ordersDelivered: stat,
           itemsChopped: stat,
@@ -44,6 +45,7 @@ function result(over: Partial<MatchResult> = {}, stat = 5): MatchResult {
         userId: "33333333-3333-4333-8333-333333333333",
         slot: 1,
         chefId: "mango",
+        displayName: "Bình",
         stats: {
           ordersDelivered: 1,
           itemsChopped: 1,

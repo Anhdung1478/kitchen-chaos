@@ -203,6 +203,7 @@ export class FakeMatch implements EngineMatch {
         userId: p.init.userId,
         slot: p.init.slot,
         chefId: p.init.chefId,
+        displayName: p.init.displayName,
         stats: {
           ordersDelivered: p.pickups,
           itemsChopped: 0,

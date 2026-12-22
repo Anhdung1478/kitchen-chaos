@@ -123,7 +123,13 @@ function result(players: Player[], levelId: string, stars: MatchResult["stars"])
     ordersFailed: 0,
     tipsTotal: 0,
     bestCombo: 1,
-    players: players.map((p, slot) => ({ userId: p.userId, slot, chefId: "tomato", stats })),
+    players: players.map((p, slot) => ({
+      userId: p.userId,
+      slot,
+      chefId: "tomato",
+      displayName: "Chef",
+      stats,
+    })),
   };
 }
 

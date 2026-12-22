@@ -78,8 +78,8 @@ function result(stars: 0 | 1 | 2 | 3, matchId = MATCH): MatchResult {
     tipsTotal: 20,
     bestCombo: 3,
     players: [
-      { userId: ME, slot: 0, chefId: "tomato", stats },
-      { userId: GONE, slot: 2, chefId: "basil", stats },
+      { userId: ME, slot: 0, chefId: "tomato", displayName: "Chef0", stats },
+      { userId: GONE, slot: 2, chefId: "basil", displayName: "Gỗ Mun", stats },
     ],
   };
 }
@@ -190,7 +190,11 @@ describe("ResultsScreen", () => {
     useMatchHud.getState().set({ result: result(1) });
     render(<ResultsScreen />);
     expect(screen.getByTestId("results-player-0").textContent).toContain("Chef0");
-    expect(screen.getByTestId("results-player-2").textContent).toContain(t("chef.basil"));
+    // Left during the match: no longer in the room, still under their own name and chef.
+    const gone = screen.getByTestId("results-player-2");
+    expect(gone).toHaveTextContent("Gỗ Mun");
+    expect(gone).not.toHaveTextContent(t("chef.basil"));
+    expect(gone.querySelector("[data-chef]")).toHaveAttribute("data-chef", "basil");
   });
 
   it("shows the personal-best badge and the saved line", () => {

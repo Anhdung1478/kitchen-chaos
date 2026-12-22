@@ -79,7 +79,7 @@ export const PLAYER_FLAG = {
 //        | { e: "washDone"; stationId: number }      // the sink
 
 // CHANGED: MatchResult.players[] carries the chef each player used (§1.7, decision D-1):
-//   players: { userId: string; slot: number; chefId: string; stats: PlayerMatchStats }[];
+//   players: { userId: string; slot: number; chefId: string; displayName: string; stats: PlayerMatchStats }[];
 ```
 
 Other names in `protocol/match.ts` (as built): the value types `IngredientState` and `INGREDIENT_STATES` (the same strings as content's `ItemState`), `CookingMethod` and `COOKING_METHODS` (= content's `CookMethod`), `Stars` (`0 | 1 | 2 | 3`) with `StarsSchema`; `MatchStartPlayer` (`{ userId, slot, chefId, displayName }`); `MatchSaved` (`{ matchId, personalBests: Record<userId, boolean>, openedStages: string[] }` (`openedStages` is the receiver's own), the `match:saved` payload); `GameEventListSchema` (the `match:events` payload); the event maps `MatchServerEvents` (`match:start`, `match:snap`, `match:events`, `match:end`, `match:saved`) and `MatchClientEvents` (`match:input`, no ack). Schemas: `TileOverrideSchema`, `DifficultyProfileSchema`, `PlayerSnapSchema`, `ItemLocSchema`, `ItemSnapSchema`, `StationSnapSchema`, `OrderSnapSchema`, `EnvSnapSchema`, `SnapshotSchema`, `MatchStartPlayerSchema`, `MatchStartSchema`, `GameEventSchema`, `PlayerMatchStatsSchema`, `MatchResultSchema`, `MatchSavedSchema`, `InputMsgSchema`.
@@ -1552,7 +1552,7 @@ Each station gets work from at most one player per tick: the first in slot order
 - **Spawns:** players sorted by slot get `spawnIndex` 0, 1, 2, 3 in that order (O-12).
 - **Disconnect:** the chef gets zero inputs and its held item drops after 3 s (§3.15 step 11; the drop emits `place`). On reconnect, the client resumes with `seq = ack + 1`. A player who is disconnected when a match is created (`room:start` or `room:restart`) is not in that match: the server removes them from the room at the start (ruling).
 - **Leave:** the item is dropped immediately. The chef disappears from snapshots, collisions and targeting.
-- **Result:** `MatchResult` is `{ matchId, levelId, playerCount, score, stars, starThresholds: profile.starThresholds, ordersCompleted, ordersFailed, tipsTotal, bestCombo, players: every PlayerState (also removed) as { userId, slot, chefId, stats } }` (`chefId`: decision D-1, §1.7).
+- **Result:** `MatchResult` is `{ matchId, levelId, playerCount, score, stars, starThresholds: profile.starThresholds, ordersCompleted, ordersFailed, tipsTotal, bestCombo, players: every PlayerState (also removed) as { userId, slot, chefId, displayName, stats } }` (`chefId`: decision D-1, §1.7).
 
 ---
 

@@ -23,6 +23,7 @@ export function buildResult(state: MatchState): MatchResult {
       userId: p.userId,
       slot: p.slot,
       chefId: p.chefId,
+      displayName: p.displayName,
       stats: { ...p.stats },
     })),
   };

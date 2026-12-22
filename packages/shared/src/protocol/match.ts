@@ -367,7 +367,14 @@ export interface MatchResult {
   ordersFailed: number;
   tipsTotal: number;
   bestCombo: number;
-  players: { userId: string; slot: number; chefId: string; stats: PlayerMatchStats }[];
+  /** Everyone who started, also those who left: their names are only here once they are gone. */
+  players: {
+    userId: string;
+    slot: number;
+    chefId: string;
+    displayName: string;
+    stats: PlayerMatchStats;
+  }[];
 }
 export const MatchResultSchema: z.ZodType<MatchResult> = z.object({
   matchId: uuidSchema,
@@ -386,6 +393,7 @@ export const MatchResultSchema: z.ZodType<MatchResult> = z.object({
         userId: uuidSchema,
         slot: slotNumber,
         chefId: chefIdSchema,
+        displayName: savedDisplayNameSchema,
         stats: PlayerMatchStatsSchema,
       }),
     )

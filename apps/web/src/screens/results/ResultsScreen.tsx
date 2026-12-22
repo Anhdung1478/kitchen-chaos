@@ -400,10 +400,6 @@ export function ResultsScreen() {
                         </thead>
                         <tbody>
                           {players.map((p, row) => {
-                            const rp = room?.players.find((x) => x.userId === p.userId);
-                            const chefKey = `chef.${p.chefId}`;
-                            const name =
-                              rp?.displayName ?? (t.has(chefKey) ? t(chefKey) : p.chefId);
                             const colour = `var(--kc-slot-${SLOT_COLOR_NAMES[p.slot]})`;
                             return (
                               <tr
@@ -420,9 +416,9 @@ export function ResultsScreen() {
                               >
                                 <th scope="row">
                                   <span className={styles.who}>
-                                    <ChefPortrait chefId={rp?.chefId ?? p.chefId} size={26} />
-                                    <span className={styles.name} title={name}>
-                                      {name}
+                                    <ChefPortrait chefId={p.chefId} size={26} />
+                                    <span className={styles.name} title={p.displayName}>
+                                      {p.displayName}
                                     </span>
                                   </span>
                                 </th>

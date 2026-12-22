@@ -65,6 +65,7 @@ describe("buildResult", () => {
     });
     expect(r.players.map((p) => p.slot)).toEqual([0, 1, 2]);
     expect(r.players.map((p) => p.userId)).toEqual([uid(0), uid(1), uid(2)]);
+    expect(r.players.map((p) => p.displayName)).toEqual(["P0", "P1", "P2"]);
     expect(r.players.every((p) => p.chefId === "tomato")).toBe(true);
   });
 
