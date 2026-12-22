@@ -1,5 +1,6 @@
 import { AuthService } from "./auth/authService";
 import { createPasswordHasher, type PasswordHasher } from "./auth/password";
+import { PasswordResetService } from "./auth/passwordResetService";
 import type { SlidingWindowLimiter } from "./auth/rateLimiter";
 import { SessionService } from "./auth/sessionService";
 import type { ServerDeps } from "./deps";
@@ -21,6 +22,8 @@ export interface Services {
   sessions: SessionService;
   /** Registration and login; its limiters are in `limiters`. */
   auth: AuthService;
+  /** Password reset by a mailed code; its limiters are in `limiters`, its stop in `disposers`. */
+  passwordReset: PasswordResetService;
   /** Argon2id password hashing. */
   passwords: PasswordHasher;
   /** Saves finished matches (one serializable, idempotent transaction each). */
@@ -41,11 +44,21 @@ export function createServices(deps: ServerDeps): Services {
     passwords,
     logger: deps.logger,
   });
+  const passwordReset = new PasswordResetService({
+    prisma: deps.prisma,
+    clock: deps.clock,
+    random: deps.random,
+    passwords,
+    mailer: deps.mailer,
+    logger: deps.logger,
+    auth,
+  });
   return {
-    limiters: [...auth.limiters],
-    disposers: [],
+    limiters: [...auth.limiters, ...passwordReset.limiters],
+    disposers: [() => passwordReset.stop()],
     sessions: new SessionService({ prisma: deps.prisma, clock: deps.clock, random: deps.random }),
     auth,
+    passwordReset,
     passwords,
     results: new MatchResultService({
       prisma: deps.prisma,

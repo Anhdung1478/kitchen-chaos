@@ -43,6 +43,12 @@ export interface Realtime {
    */
   disconnectSession(sessionId: string): void;
   /**
+   * After a password reset deleted every session of the user: ends the user's live socket whatever
+   * its session, and refuses a handshake in progress with one of `sessionIds`. Synchronous; never
+   * throws.
+   */
+  disconnectUser(userId: string, sessionIds: readonly string[]): void;
+  /**
    * After `PATCH /api/profile`: the user's live socket takes the new chef and display name, which
    * the next room it creates or joins uses. A room the user is already in is not changed. Accepted limit: a socket whose handshake
    * resolved the session before the PATCH committed, but which registered after this ran, keeps the
@@ -324,6 +330,19 @@ export function createRealtime(
         endSocket(socket, "session:expired");
       } catch (error) {
         logger.error("disconnecting a session failed", { errorClass: errorClass(error) });
+      }
+    },
+    disconnectUser(userId, sessionIds) {
+      try {
+        for (const sessionId of sessionIds) revoked.add(sessionId);
+        // By user, not by session: a login may have replaced the socket's session a moment ago, and
+        // such a socket otherwise lives until its next re-check.
+        const socket = connections.current(userId);
+        if (socket === undefined) return;
+        logger.info("socket session ended", { userId, outcome: "password_reset" });
+        endSocket(socket, "session:expired");
+      } catch (error) {
+        logger.error("disconnecting a user failed", { errorClass: errorClass(error) });
       }
     },
     close() {

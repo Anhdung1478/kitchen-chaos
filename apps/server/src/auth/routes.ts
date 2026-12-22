@@ -1,5 +1,7 @@
 import {
   LoginRequestSchema,
+  PasswordResetConfirmRequestSchema,
+  PasswordResetRequestSchema,
   RegisterRequestSchema,
   type UserDto,
   type UserResponse,
@@ -12,10 +14,12 @@ import { addressKey } from "./addressKey";
 import { AuthStoreError, type AuthService, type RegisterResult } from "./authService";
 import { clearSessionCookie, noStore, readSessionToken, setSessionCookie } from "./cookies";
 import { createRequireAuth, getSessionUser } from "./middleware";
-import { isWellFormedToken, type SessionService } from "./sessionService";
+import type { PasswordResetService } from "./passwordResetService";
+import { isWellFormedToken, PasswordChangedError, type SessionService } from "./sessionService";
 
 export interface AuthRouterDeps {
   auth: AuthService;
+  passwordReset: PasswordResetService;
   sessions: SessionService;
   config: AppConfig;
   logger: Logger;
@@ -25,6 +29,11 @@ export interface AuthRouterDeps {
    * only) and the logout still succeeds.
    */
   disconnectSession: (sessionId: string) => void;
+  /**
+   * Disconnects the user's live socket after a password reset deleted all of the user's sessions.
+   * A throw or a rejected promise is handled as for `disconnectSession`.
+   */
+  disconnectUser: (userId: string, sessionIds: readonly string[]) => void;
 }
 
 /** Exactly the four `UserDto` keys, whatever else the source object carries. */
@@ -70,33 +79,44 @@ function takenFields(
  * never a body, cookie, token, identifier or e-mail address.
  */
 export function createAuthRouter(deps: AuthRouterDeps): Router {
-  const { auth, sessions, config, logger } = deps;
+  const { auth, passwordReset, sessions, config, logger } = deps;
   const requireAuth = createRequireAuth({ sessions, config });
   const router = Router();
   // Every answer of these routes, errors included, carries user data or a session cookie.
   router.use(noStore);
 
-  /** Runs `disconnectSession`; a failure, synchronous or a rejected promise, is only logged. */
-  function disconnectSessionSafely(sessionId: string): void {
+  /** Runs `disconnect`; a failure, synchronous or a rejected promise, is only logged. */
+  function disconnectSafely(disconnect: () => unknown): void {
     const logFailure = (error: unknown) => {
       logger.error("disconnecting a logged-out session failed", { errorClass: errorClass(error) });
     };
     try {
-      const result: unknown = (deps.disconnectSession as (id: string) => unknown)(sessionId);
+      const result = disconnect();
       if (result instanceof Promise) result.catch(logFailure);
     } catch (error) {
       logFailure(error);
     }
   }
 
-  /** Revokes the session cookie the client presented, if any, then starts a new session. */
-  async function startSession(req: Request, res: Response, userId: string): Promise<void> {
+  /**
+   * Revokes the session cookie the client presented, if any, then starts a new session. A password
+   * reset that finished since the password was checked makes it a failed login.
+   */
+  async function startSession(
+    req: Request,
+    res: Response,
+    { user, passwordHash }: { user: UserDto; passwordHash: string },
+  ): Promise<void> {
     const presented = readSessionToken(req.headers.cookie);
     let token: string;
     try {
       if (presented !== undefined) await sessions.revoke(presented);
-      ({ token } = await sessions.create(userId));
+      ({ token } = await sessions.create(user.id, passwordHash));
     } catch (error) {
+      if (error instanceof PasswordChangedError) {
+        logger.info("login refused", { outcome: "password_changed", userId: user.id });
+        throw new ApiError(401, "invalid_credentials");
+      }
       throw new AuthStoreError("session start", error);
     }
     setSessionCookie(res, token, config);
@@ -110,7 +130,7 @@ export function createAuthRouter(deps: AuthRouterDeps): Router {
       if (result.code === "too_many_attempts") throw tooManyAttempts(result.retryAfterMs);
       throw new ApiError(409, result.code, undefined, takenFields(result.fields));
     }
-    await startSession(req, res, result.user.id);
+    await startSession(req, res, result);
     logger.info("registration", { outcome: "ok", userId: result.user.id });
     res.status(201).json(userResponse(result.user));
   });
@@ -123,7 +143,7 @@ export function createAuthRouter(deps: AuthRouterDeps): Router {
       if (result.code === "too_many_attempts") throw tooManyAttempts(result.retryAfterMs);
       throw new ApiError(401, "invalid_credentials");
     }
-    await startSession(req, res, result.user.id);
+    await startSession(req, res, result);
     logger.info("login", { outcome: "ok", userId: result.user.id });
     res.status(200).json(userResponse(result.user));
   });
@@ -142,8 +162,44 @@ export function createAuthRouter(deps: AuthRouterDeps): Router {
       }
     }
     clearSessionCookie(res, config);
-    if (session !== undefined) disconnectSessionSafely(session.sessionId);
+    if (session !== undefined) {
+      const { sessionId } = session;
+      disconnectSafely(() => deps.disconnectSession(sessionId));
+    }
     logger.info("logout", { outcome: "ok", userId: session?.userId });
+    res.status(204).end();
+  });
+
+  // The answer is ready before the service looks anything up: it is the same, and as fast, whether
+  // or not the address has an account.
+  router.post("/password-reset/request", (req, res) => {
+    const body = parseOrThrow(PasswordResetRequestSchema, req.body);
+    const result = passwordReset.request(body, clientKey(req));
+    if (!result.ok) {
+      logger.info("password reset request refused", { outcome: result.code });
+      if (result.code === "too_many_attempts") throw tooManyAttempts(result.retryAfterMs);
+      throw new ApiError(503, "mail_unavailable");
+    }
+    logger.info("password reset request", { outcome: "accepted" });
+    res.status(202).json({});
+  });
+
+  // Neither sets nor clears a cookie: the player logs in again, and a cookie the browser presents
+  // may belong to another account.
+  router.post("/password-reset/confirm", async (req, res) => {
+    const body = parseOrThrow(PasswordResetConfirmRequestSchema, req.body);
+    const result = await passwordReset.confirm(body, clientKey(req));
+    if (!result.ok) {
+      logger.info("password reset refused", { outcome: result.code });
+      if (result.code === "too_many_attempts") throw tooManyAttempts(result.retryAfterMs);
+      if (result.code === "same_as_username") {
+        throw new ApiError(400, "validation", undefined, { newPassword: "same_as_username" });
+      }
+      throw new ApiError(400, "invalid_reset_code");
+    }
+    const { userId, sessionIds } = result;
+    disconnectSafely(() => deps.disconnectUser(userId, sessionIds));
+    logger.info("password reset", { outcome: "ok", userId });
     res.status(204).end();
   });
 

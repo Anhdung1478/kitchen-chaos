@@ -19,6 +19,12 @@ export interface AppOptions {
    */
   disconnectSession?: (sessionId: string) => void;
   /**
+   * Disconnects a user's live socket after a password reset deleted all of the user's sessions,
+   * given here so that a handshake in progress with one of them is refused too. Same rules as
+   * `disconnectSession`.
+   */
+  disconnectUser?: (userId: string, sessionIds: readonly string[]) => void;
+  /**
    * Tells the user's live socket (if any) the profile a PATCH just stored, so the next room it
    * creates or joins uses the new chef and display name. MUST be synchronous: a returned promise is
    * not awaited. A throw is ignored.
@@ -51,11 +57,13 @@ export function createApp(deps: ServerDeps, services: Services, options: AppOpti
     "/api/auth",
     createAuthRouter({
       auth: services.auth,
+      passwordReset: services.passwordReset,
       sessions: services.sessions,
       config: deps.config,
       logger: deps.logger,
       // No sockets yet: Task 12 (socket authentication) supplies the real one.
       disconnectSession: options.disconnectSession ?? (() => undefined),
+      disconnectUser: options.disconnectUser ?? (() => undefined),
     }),
   );
 

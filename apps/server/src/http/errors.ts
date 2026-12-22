@@ -18,6 +18,8 @@ const MESSAGES: Record<ApiErrorCode, string> = {
   email_taken: "That email is already registered.",
   invalid_credentials: "Wrong username, email or password.",
   too_many_attempts: "Too many attempts. Try again later.",
+  invalid_reset_code: "That code is wrong or no longer valid.",
+  mail_unavailable: "This server cannot send mail.",
   unauthorized: "Sign in to continue.",
   forbidden_origin: "Request origin is not allowed.",
   payload_too_large: "Request body is too large.",

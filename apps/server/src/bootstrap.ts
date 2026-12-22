@@ -46,6 +46,7 @@ export async function startServer(
   const holder: { realtime?: Realtime } = {};
   const app = createApp(deps, services, {
     disconnectSession: (sessionId) => holder.realtime?.disconnectSession(sessionId),
+    disconnectUser: (userId, sessionIds) => holder.realtime?.disconnectUser(userId, sessionIds),
     profileUpdated: (userId, profile) => holder.realtime?.profileUpdated(userId, profile),
   });
   const httpServer = createServer(app);
@@ -89,8 +90,13 @@ export async function startServer(
   services.disposers.push(
     startLimiterPruning(deps.clock, services.limiters, LIMITS.limiterPruneIntervalMs),
   );
+  // The same job deletes the expired sessions and the expired password-reset codes.
+  const expiredRows = {
+    purgeExpired: () =>
+      Promise.all([services.sessions.purgeExpired(), services.passwordReset.purgeExpired()]),
+  };
   services.disposers.push(
-    startSessionPurge(deps.clock, services.sessions, deps.logger, LIMITS.sessionPurgeIntervalMs),
+    startSessionPurge(deps.clock, expiredRows, deps.logger, LIMITS.sessionPurgeIntervalMs),
   );
 
   return {

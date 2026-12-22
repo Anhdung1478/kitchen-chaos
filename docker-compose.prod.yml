@@ -60,7 +60,7 @@ services:
     restart: unless-stopped
     # tini as PID 1 forwards SIGTERM to Node and reaps zombies; Node then saves, closes and exits 0.
     init: true
-    # The server waits up to 5 s for result saves in flight before it closes.
+    # The server waits up to 5 s for result saves and mails in flight before it closes.
     stop_grace_period: 20s
     environment:
       NODE_ENV: production
@@ -70,6 +70,14 @@ services:
       # X-Forwarded-For entry it adds. 0 when browsers reach this port directly (no proxy).
       TRUST_PROXY: ${TRUST_PROXY:-1}
       EXTRA_ORIGINS: ${EXTRA_ORIGINS:-}
+      # The mail account for password-reset codes (docs/deployment.md, "Mail"). Empty means off: the
+      # game runs, and "Forgot password?" answers that mail is unavailable. SMTP_USER and
+      # SMTP_PASSWORD go together; the others default to Gmail over TLS (port 465).
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-}
+      MAIL_FROM: ${MAIL_FROM:-}
     ports:
       - "${KC_BIND_ADDRESS:-127.0.0.1}:${KC_HOST_PORT:-8080}:8080"
     depends_on:

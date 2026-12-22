@@ -53,6 +53,7 @@ describe("loadConfig", () => {
       cookieSecure: false,
       testMatchSeconds: null,
       webDistDir: null,
+      mail: { kind: "console" },
     });
   });
 
@@ -151,5 +152,78 @@ describe("loadConfig", () => {
     expect(() =>
       loadConfig({ ...base, NODE_ENV: "production", WEB_DIST_DIR: "apps/web/dist" }),
     ).toThrow(/WEB_DIST_DIR/);
+  });
+
+  describe("mail", () => {
+    const smtp = { SMTP_USER: "game@gmail.com", SMTP_PASSWORD: "abcdefghijklmnop" };
+    const production = { ...base, NODE_ENV: "production" };
+
+    it("prints codes to the console in development and test when no account is set", () => {
+      expect(loadConfig(base).mail).toEqual({ kind: "console" });
+      expect(loadConfig({ ...base, NODE_ENV: "test" }).mail).toEqual({ kind: "console" });
+    });
+
+    it("is off in production when no account is set, and never the console sender", () => {
+      expect(loadConfig(production).mail).toBeNull();
+      // What docker-compose.prod.yml passes when none of the lines is in the env file.
+      const empty = { SMTP_HOST: "", SMTP_PORT: "", SMTP_USER: "", SMTP_PASSWORD: "" };
+      expect(loadConfig({ ...production, ...empty, MAIL_FROM: "" }).mail).toBeNull();
+    });
+
+    it.each(["development", "production"])("uses Gmail over TLS by default in %s", (nodeEnv) => {
+      expect(loadConfig({ ...base, ...smtp, NODE_ENV: nodeEnv }).mail).toEqual({
+        kind: "smtp",
+        host: "smtp.gmail.com",
+        port: 465,
+        user: "game@gmail.com",
+        password: "abcdefghijklmnop",
+        from: "game@gmail.com",
+      });
+    });
+
+    it("reads another host, port and sender", () => {
+      const other = {
+        SMTP_HOST: "mail.example.com",
+        SMTP_PORT: "587",
+        MAIL_FROM: "kc@example.com",
+      };
+      expect(loadConfig({ ...production, ...smtp, ...other }).mail).toMatchObject({
+        host: "mail.example.com",
+        port: 587,
+        from: "kc@example.com",
+      });
+    });
+
+    it("never sends real mail under NODE_ENV=test, whatever the developer's .env holds", () => {
+      expect(loadConfig({ ...base, ...smtp, NODE_ENV: "test" }).mail).toEqual({ kind: "console" });
+    });
+
+    it.each([{ SMTP_USER: smtp.SMTP_USER }, { SMTP_PASSWORD: smtp.SMTP_PASSWORD }])(
+      "refuses to start with only one of the two account settings, without printing it",
+      (half) => {
+        const load = () => loadConfig({ ...production, ...half });
+        expect(load).toThrow(/SMTP_USER and SMTP_PASSWORD go together/);
+        expect(load).not.toThrow(smtp.SMTP_PASSWORD);
+      },
+    );
+
+    it.each([
+      ["SMTP_HOST", "https://smtp.gmail.com"],
+      ["SMTP_HOST", "smtp.gmail.com\r\nX"],
+      ["SMTP_PORT", "0"],
+      ["SMTP_PORT", "65536"],
+      ["SMTP_PORT", "ssl"],
+      ["MAIL_FROM", "not an address"],
+      ["MAIL_FROM", "a@example.com, b@example.com"],
+      ["MAIL_FROM", "a@example.com\r\nBcc: b@example.com"],
+    ])("rejects %s %j", (name, value) => {
+      expect(() => loadConfig({ ...production, ...smtp, [name]: value })).toThrow(name);
+    });
+
+    it("needs MAIL_FROM when the user name is not an address", () => {
+      expect(() => loadConfig({ ...production, ...smtp, SMTP_USER: "apikey" })).toThrow(
+        /MAIL_FROM/,
+      );
+    });
   });
 });

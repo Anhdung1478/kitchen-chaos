@@ -11,6 +11,20 @@ export const LIMITS = {
   loginFailuresPerAccount: { limit: 5, windowMs: 900000 },
   loginFailuresPerIp: { limit: 20, windowMs: 900000 },
   registrationsPerIp: { limit: 5, windowMs: 3600000 },
+  // Password reset by a mailed code. The per-email limits are keyed by the typed address, so they
+  // say nothing about whether it has an account.
+  passwordResetRequestsPerEmail: { limit: 3, windowMs: 900000 },
+  passwordResetRequestsPerEmailDaily: { limit: 10, windowMs: 86400000 },
+  passwordResetRequestsPerIp: { limit: 10, windowMs: 3600000 },
+  passwordResetConfirmsPerIp: { limit: 20, windowMs: 900000 },
+  passwordResetCodeTtlMs: 600000,
+  // Must equal the upper bound of the database's password_reset_tries_chk.
+  passwordResetMaxTries: 5,
+  // The SMTP phases, and one mail as a whole.
+  smtpConnectionTimeoutMs: 10000,
+  smtpGreetingTimeoutMs: 10000,
+  smtpSocketTimeoutMs: 15000,
+  mailSendTimeoutMs: 30000,
   socketInputs: { limit: 90, windowMs: 1000 },
   socketLobbyRequests: { limit: 10, windowMs: 1000 },
   socketInvalidPayloads: { limit: 20, windowMs: 10000 },

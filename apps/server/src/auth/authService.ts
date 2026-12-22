@@ -14,7 +14,8 @@ import type { PasswordHasher } from "./password";
 import { SlidingWindowLimiter } from "./rateLimiter";
 
 export type RegisterResult =
-  | { ok: true; user: UserDto }
+  /** `passwordHash` is for `SessionService.create` only; it never leaves the server. */
+  | { ok: true; user: UserDto; passwordHash: string }
   | {
       ok: false;
       code: "username_taken" | "email_taken";
@@ -23,7 +24,8 @@ export type RegisterResult =
   | { ok: false; code: "too_many_attempts"; retryAfterMs: number };
 
 export type LoginResult =
-  | { ok: true; user: UserDto }
+  /** `passwordHash` is the hash that was verified, for `SessionService.create` only. */
+  | { ok: true; user: UserDto; passwordHash: string }
   | { ok: false; code: "invalid_credentials" }
   | { ok: false; code: "too_many_attempts"; retryAfterMs: number };
 
@@ -134,7 +136,7 @@ export class AuthService {
         await tx.playerSettings.create({ data: { userId: created.id }, select: { userId: true } });
         return { id: created.id, username: created.username, ...profile };
       });
-      return { ok: true, user };
+      return { ok: true, user, passwordHash };
     } catch (error) {
       if (errorCode(error) !== "P2002") throw new AuthStoreError("registration", error);
       // A concurrent registration won the race: the unique constraint is the real guard.
@@ -187,7 +189,15 @@ export class AuthService {
         displayName: user.profile.displayName,
         chefId: user.profile.chefId,
       },
+      passwordHash: user.passwordHash,
     };
+  }
+
+  /** After a password reset: unlocks the account's login identifiers (username and address). */
+  clearLoginFailures(identifiers: readonly string[]): void {
+    for (const identifier of identifiers) {
+      this.loginsPerAccount.reset(normalizeIdentifier(identifier));
+    }
   }
 
   private async findForLogin(identifier: string) {

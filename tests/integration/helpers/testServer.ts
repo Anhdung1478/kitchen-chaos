@@ -4,6 +4,7 @@ import { createStaticCatalog } from "../../../apps/server/src/content/catalog";
 import type { ServerDeps } from "../../../apps/server/src/deps";
 import type { PrismaClient } from "../../../apps/server/src/db/prisma";
 import { FakeEngine } from "../../../apps/server/src/match/fakeEngine";
+import { MemoryMailer } from "../../../apps/server/src/testing/memoryMailer";
 import { ManualClock } from "../../../apps/server/src/time/manualClock";
 import { silentLogger } from "../../../apps/server/src/util/logger";
 import { systemRandom } from "../../../apps/server/src/util/random";
@@ -32,6 +33,7 @@ export async function startTestServer(overrides: Overrides = {}): Promise<TestSe
     cookieSecure: false,
     testMatchSeconds: null,
     webDistDir: null,
+    mail: null,
     databaseUrl,
     ...overrides.config,
   };
@@ -48,6 +50,8 @@ export async function startTestServer(overrides: Overrides = {}): Promise<TestSe
     logger: overrides.logger ?? silentLogger,
     catalog: overrides.catalog ?? createStaticCatalog(config.nodeEnv),
     engine: overrides.engine ?? new FakeEngine(),
+    // Never real mail. Null (no sender configured) must stay null.
+    mailer: overrides.mailer === undefined ? new MemoryMailer() : overrides.mailer,
   };
   const running = await startServer(deps, { port: config.port });
   const url = `http://127.0.0.1:${running.port}`;

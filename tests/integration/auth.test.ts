@@ -78,6 +78,11 @@ function spyArgon2(counts: Counts, control: { verifyFailure?: Error } = {}): Arg
   };
 }
 
+/** What a successful login returns: the user, and the hash it verified for the session service. */
+function loggedIn(user: UserDto) {
+  return { ok: true, user, passwordHash: expect.stringMatching(/^\$argon2id\$/) as string };
+}
+
 function codeOf(result: LoginResult): string {
   return result.ok ? "ok" : result.code;
 }
@@ -183,6 +188,7 @@ describe("AuthService", () => {
           displayName: "ChefBob",
           chefId: "tomato",
         },
+        passwordHash: expect.stringMatching(/^\$argon2id\$/) as string,
       });
       expect(counts.hash).toBe(1);
       const user = await prisma.user.findUniqueOrThrow({
@@ -347,8 +353,8 @@ describe("AuthService", () => {
 
     it("accepts the username in another case and the email in another case", async () => {
       const { auth, user } = await withAlice();
-      expect(await login(auth, "ALICE_01", PASSWORD)).toEqual({ ok: true, user });
-      expect(await login(auth, "  Alice@EXAMPLE.com ", PASSWORD)).toEqual({ ok: true, user });
+      expect(await login(auth, "ALICE_01", PASSWORD)).toEqual(loggedIn(user));
+      expect(await login(auth, "  Alice@EXAMPLE.com ", PASSWORD)).toEqual(loggedIn(user));
     });
 
     it("answers an unknown name and a wrong password the same, with one Argon2 verify each", async () => {
@@ -381,13 +387,13 @@ describe("AuthService", () => {
         retryAfterMs: 1,
       });
       clock.advance(1);
-      expect(await login(auth, "Alice_01", PASSWORD)).toEqual({ ok: true, user });
+      expect(await login(auth, "Alice_01", PASSWORD)).toEqual(loggedIn(user));
     });
 
     it("resets the account count on a success", async () => {
       const { auth, user } = await withAlice();
       for (let i = 0; i < 4; i++) expect(await login(auth, "Alice_01", WRONG)).toEqual(INVALID);
-      expect(await login(auth, "Alice_01", PASSWORD)).toEqual({ ok: true, user });
+      expect(await login(auth, "Alice_01", PASSWORD)).toEqual(loggedIn(user));
       for (let i = 0; i < 5; i++) expect(await login(auth, "Alice_01", WRONG)).toEqual(INVALID);
       expect(codeOf(await login(auth, "Alice_01", WRONG))).toBe("too_many_attempts");
     });
@@ -488,12 +494,8 @@ describe("AuthService", () => {
     it("lets 25 successful logins in a row from one IP through", async () => {
       const { auth, user } = await withAlice();
       for (let i = 0; i < 25; i++) {
-        expect(await login(auth, i % 2 === 0 ? "Alice_01" : "alice@example.com", PASSWORD)).toEqual(
-          {
-            ok: true,
-            user,
-          },
-        );
+        const identifier = i % 2 === 0 ? "Alice_01" : "alice@example.com";
+        expect(await login(auth, identifier, PASSWORD)).toEqual(loggedIn(user));
       }
       expect(auth.limiters[2]?.count(IP)).toBe(0);
     });
@@ -502,7 +504,7 @@ describe("AuthService", () => {
       const { auth, user } = await withAlice();
       for (let i = 0; i < 10; i++)
         expect(await login(auth, `ghost${i % 3}`, WRONG)).toEqual(INVALID);
-      expect(await login(auth, "Alice_01", PASSWORD)).toEqual({ ok: true, user });
+      expect(await login(auth, "Alice_01", PASSWORD)).toEqual(loggedIn(user));
       for (let i = 0; i < 10; i++)
         expect(await login(auth, `spook${i % 3}`, WRONG)).toEqual(INVALID);
       expect(await login(auth, "Alice_01", PASSWORD)).toEqual({
@@ -590,7 +592,7 @@ describe("AuthService", () => {
       results.push(await login(auth, "ghost", PASSWORD));
       // The username is locked; the email is its own identifier with its own counter.
       results.push(await login(auth, "alice@example.com", PASSWORD, OTHER_IP));
-      expect(results.at(-1)).toEqual({ ok: true, user });
+      expect(results.at(-1)).toEqual(loggedIn(user));
       expect(JSON.stringify(results)).not.toContain(PASSWORD);
       expect(JSON.stringify(results)).not.toContain(WRONG);
       expect(logs.join("\n")).not.toContain(PASSWORD);

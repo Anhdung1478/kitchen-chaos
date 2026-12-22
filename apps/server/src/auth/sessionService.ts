@@ -19,6 +19,14 @@ export interface ResolvedSession {
   refreshed: boolean;
 }
 
+/** The password changed between its check and the creation of the session: nobody is logged in. */
+export class PasswordChangedError extends Error {
+  constructor() {
+    super("The password changed during the login");
+    this.name = "PasswordChangedError";
+  }
+}
+
 /** 32 random bytes as base64url without padding. */
 const TOKEN_BYTES = 32;
 const TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/;
@@ -49,19 +57,33 @@ export class SessionService {
     this.random = deps.random;
   }
 
-  async create(userId: string): Promise<{ token: string; expiresAt: Date }> {
+  /**
+   * With `passwordHash` (every login passes the hash it verified) the session is created only while
+   * that is still the account's password, else `PasswordChangedError`. The share lock makes a
+   * password reset that runs at the same time wait for this statement, so it finds the new session
+   * and deletes it; or this statement waits for the reset and then finds the changed password.
+   */
+  async create(userId: string, passwordHash?: string): Promise<{ token: string; expiresAt: Date }> {
     const token = this.random.bytes(TOKEN_BYTES).toString("base64url");
     const now = this.clock.now();
     const expiresAt = new Date(now + LIMITS.sessionTtlMs);
-    await this.prisma.session.create({
-      data: {
-        tokenHash: hashToken(token),
-        userId,
-        createdAt: new Date(now),
-        lastUsedAt: new Date(now),
-        expiresAt,
-      },
-    });
+    const tokenHash = hashToken(token);
+    if (passwordHash === undefined) {
+      const usedAt = new Date(now);
+      await this.prisma.session.create({
+        data: { tokenHash, userId, createdAt: usedAt, lastUsedAt: usedAt, expiresAt },
+      });
+      return { token, expiresAt };
+    }
+    const at = new Date(now).toISOString();
+    const created = await this.prisma.$executeRaw`
+      INSERT INTO "Session" ("id", "tokenHash", "userId", "createdAt", "lastUsedAt", "expiresAt")
+      SELECT ${this.random.uuid()}::uuid, ${tokenHash}, u."id", ${at}::timestamptz,
+             ${at}::timestamptz, ${expiresAt.toISOString()}::timestamptz
+      FROM "User" AS u
+      WHERE u."id" = ${userId}::uuid AND u."passwordHash" = ${passwordHash}
+      FOR SHARE`;
+    if (created === 0) throw new PasswordChangedError();
     return { token, expiresAt };
   }
 
@@ -131,13 +153,13 @@ export class SessionService {
 }
 
 /**
- * Runs `sessions.purgeExpired()` every `intervalMs` on the injected clock, skipping a run while the
+ * Runs `expired.purgeExpired()` every `intervalMs` on the injected clock, skipping a run while the
  * previous one is still in flight. A failed purge is logged, never thrown, and later runs go on.
  * Returns the stop function (safe to call twice).
  */
 export function startSessionPurge(
   clock: Clock,
-  sessions: SessionService,
+  expired: { purgeExpired(): Promise<unknown> },
   logger: Logger,
   intervalMs: number,
 ): () => void {
@@ -146,7 +168,7 @@ export function startSessionPurge(
     if (running) return;
     running = true;
     void Promise.resolve()
-      .then(() => sessions.purgeExpired())
+      .then(() => expired.purgeExpired())
       .catch((error: unknown) => {
         logger.error("session purge failed", { err: error });
       })

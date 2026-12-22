@@ -4,6 +4,7 @@ import { startServer, type RunningServer } from "./bootstrap";
 import { loadConfig } from "./config/env";
 import { createContentCatalog } from "./content/catalog";
 import { createPrismaClient, type PrismaClient } from "./db/prisma";
+import { createMailer } from "./mail/mailer";
 import { GameCoreEngine } from "./match/gameCoreEngine";
 import { systemClock } from "./time/clock";
 import { createConsoleLogger } from "./util/logger";
@@ -17,8 +18,8 @@ function loadDotEnv(): void {
   }
 }
 
-/** How long a shutdown waits for result saves that are still in flight. */
-const SHUTDOWN_SAVE_WAIT_MS = 5000;
+/** How long a shutdown waits for result saves and reset mails that are still in flight. */
+const SHUTDOWN_WAIT_MS = 5000;
 
 // The entry point, and the only file that reads process.env.
 if (import.meta.main) {
@@ -39,10 +40,12 @@ if (import.meta.main) {
       logger,
       catalog: createContentCatalog(config.nodeEnv),
       engine: new GameCoreEngine({ matchSecondsOverride: config.testMatchSeconds }),
+      mailer: createMailer(config, logger),
     });
     logger.info("Kitchen Chaos server listening", {
       url: `http://localhost:${server.port}`,
       nodeEnv: config.nodeEnv,
+      mail: config.mail?.kind ?? "off",
     });
   } catch (error) {
     // Only the message: it never holds the DATABASE_URL value or another secret.
@@ -59,8 +62,11 @@ if (import.meta.main) {
     stopping = true;
     logger.info("Kitchen Chaos server stopping", { signal });
     void (async () => {
-      // Saves in flight finish first: the database must not close under them.
-      await server.realtime.drainSaves(SHUTDOWN_SAVE_WAIT_MS);
+      // Saves and mails in flight finish first: the database must not close under them.
+      await Promise.all([
+        server.realtime.drainSaves(SHUTDOWN_WAIT_MS),
+        server.services.passwordReset.drain(SHUTDOWN_WAIT_MS),
+      ]);
       await server.close();
       await prisma?.$disconnect();
     })().then(

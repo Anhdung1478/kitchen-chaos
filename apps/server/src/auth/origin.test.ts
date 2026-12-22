@@ -195,6 +195,7 @@ const CONFIG: AppConfig = {
   cookieSecure: false,
   testMatchSeconds: null,
   webDistDir: null,
+  mail: null,
 };
 
 function appWith(config: AppConfig): express.Express {

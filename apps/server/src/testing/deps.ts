@@ -5,6 +5,7 @@ import { FakeEngine } from "../match/fakeEngine";
 import { ManualClock } from "../time/manualClock";
 import { silentLogger } from "../util/logger";
 import { systemRandom } from "../util/random";
+import { MemoryMailer } from "./memoryMailer";
 
 /** Dependencies for unit tests that never touch the database (the Prisma client connects lazily). */
 export function createUnitTestDeps(): ServerDeps {
@@ -19,6 +20,7 @@ export function createUnitTestDeps(): ServerDeps {
       cookieSecure: false,
       testMatchSeconds: null,
       webDistDir: null,
+      mail: null,
     },
     prisma: createPrismaClient(databaseUrl),
     clock: new ManualClock(),
@@ -26,5 +28,6 @@ export function createUnitTestDeps(): ServerDeps {
     logger: silentLogger,
     catalog: createStaticCatalog("test"),
     engine: new FakeEngine(),
+    mailer: new MemoryMailer(),
   };
 }
