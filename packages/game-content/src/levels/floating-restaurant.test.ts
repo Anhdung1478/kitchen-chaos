@@ -5,7 +5,7 @@ const GRID = [
   "#################",
   "#CngehrC~CUUUMOC#",
   "#t......C......C#",
-  "#c.BB.1.~.2....K#",
+  "#C.BB.1.~.2....K#",
   "#y......C..CC..D#",
   "#p......=..CC..W#",
   "#s.BB.3.~.4....P#",
@@ -49,14 +49,13 @@ describe("FLOATING_RESTAURANT", () => {
       h: "chicken",
       r: "rice",
       t: "potato",
-      c: "carrot",
       y: "curry-block",
       p: "rice-paper",
       s: "shrimp",
       l: "lettuce",
       v: "rice-noodles",
     });
-    expect(Object.keys(FLOATING_RESTAURANT.crates)).toHaveLength(12);
+    expect(Object.keys(FLOATING_RESTAURANT.crates)).toHaveLength(11);
     expect(FLOATING_RESTAURANT.menu).toEqual(["ramen", "curry-rice", "spring-rolls"]);
     expect(FLOATING_RESTAURANT.durationSeconds).toBe(300);
     expect(FLOATING_RESTAURANT.environment).toEqual([

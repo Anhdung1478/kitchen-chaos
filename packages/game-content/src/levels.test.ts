@@ -335,7 +335,12 @@ function deckModel(g: ParsedGrid, n: PlayerCount): DeckModel {
   };
 }
 
-function checkDeckCompletable(level: LevelDef, n: PlayerCount): string[] {
+/** `recipeOf` lets a test judge a menu dish as something bigger than the content has. */
+function checkDeckCompletable(
+  level: LevelDef,
+  n: PlayerCount,
+  recipeOf: (id: string) => RecipeDef = getRecipe,
+): string[] {
   const g = parseGrid(level, n);
   const m = deckModel(g, n);
   const where = `${level.id} with ${n} players (${plankState(n)})`;
@@ -369,7 +374,7 @@ function checkDeckCompletable(level: LevelDef, n: PlayerCount): string[] {
   }
 
   for (const id of level.menu) {
-    const r = getRecipe(id);
+    const r = recipeOf(id);
     const stack = getContainer(r.container).stack;
     const stacks = carryGroupsOf(decksFor((s) => s.type === stack));
     const windows = carryGroupsOf(decksFor((s) => s.type === "serving-window"));
@@ -710,6 +715,13 @@ describe("completability", () => {
 
   describe("deck model on the Floating Restaurant", () => {
     const level = getLevel("floating-restaurant");
+    // No dish has more than 4 ingredients, so nothing overfills a pot; this one does, for the count.
+    const fiveInCurry = (id: string): RecipeDef => {
+      const r = getRecipe(id);
+      if (id !== "curry-rice") return r;
+      const extra: RecipeComponent = { ingredient: "potato", state: "cooked", method: "boil" };
+      return { ...r, components: [...r.components, extra] };
+    };
 
     it("links the two decks by the pass-through counters and by throws over the water", () => {
       const m = deckModel(parseGrid(level, 2), 2);
@@ -724,17 +736,19 @@ describe("completability", () => {
       for (const n of COUNTS) expect(checkDeckCompletable(copy, n), `${n}`).toEqual([]);
     });
 
-    it("fails curry rice on capacity when only one pot is left", () => {
+    it("fails five boiled things on capacity when only one pot is left", () => {
       const copy = editable(level);
       for (const y of [2, 4, 7]) setTile(copy, 8, y, "#");
       for (const x of [10, 11, 12]) setTile(copy, x, 1, "C"); // 3 of the 4 pots; (10,8) stays
       for (const n of [2, 3] as const) {
-        expect(checkDeckCompletable(copy, n), `${n}`).toEqual([
+        expect(checkDeckCompletable(copy, n, fiveInCurry), `${n}`).toEqual([
           `floating-restaurant with ${n} players (gangplank retracted): curry-rice cooks 5 by boil but the 1 pot(s) that can reach its plate hold 4`,
         ]);
       }
       // At 4 players the override pot at (12,4) makes two.
-      expect(checkDeckCompletable(copy, 4)).toEqual([]);
+      expect(checkDeckCompletable(copy, 4, fiveInCurry)).toEqual([]);
+      // The real curry rice has four, and one pot holds them.
+      expect(checkDeckCompletable(copy, 2)).toEqual([]);
     });
 
     it("counts only the pots the plate's chefs can reach, not every pot on the map", () => {
@@ -743,7 +757,7 @@ describe("completability", () => {
       for (const x of [10, 11, 12]) setTile(copy, x, 1, "C");
       setTile(copy, 7, 1, "U"); // a second pot, but on the left deck
       expect(checkCompletable(copy, 2)).toEqual([]);
-      expect(checkDeckCompletable(copy, 2)).toEqual([
+      expect(checkDeckCompletable(copy, 2, fiveInCurry)).toEqual([
         "floating-restaurant with 2 players (gangplank retracted): curry-rice cooks 5 by boil but the 1 pot(s) that can reach its plate hold 4",
       ]);
     });

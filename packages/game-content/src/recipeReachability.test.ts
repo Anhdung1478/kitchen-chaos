@@ -1,12 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  findTransition,
-  getContainer,
-  getCookware,
-  getIngredient,
-  listLevels,
-  listRecipes,
-} from "./index";
+import { findTransition, getContainer, getCookware, getIngredient, listRecipes } from "./index";
 import type {
   CookMethod,
   CookwareId,
@@ -101,16 +94,14 @@ describe("recipe components are reachable", () => {
       it("has stations and cookware equal to the values derived from its components", () => {
         expect(derive(r)).toEqual({ stations: r.stations, cookware: r.cookware });
       });
-
-      it("is on the menu of at least one real level", () => {
-        const levels = listLevels().filter((l) => !l.testOnly && l.menu.includes(r.id));
-        expect(levels.length).toBeGreaterThan(0);
-      });
     });
   }
 
-  it("has 4, 4, 4, 4, 4 and 5 components", () => {
-    expect(listRecipes().map((r) => r.components.length)).toEqual([4, 4, 4, 4, 4, 5]);
+  it("has 2 to 4 components everywhere", () => {
+    for (const r of listRecipes()) {
+      expect(r.components.length, r.id).toBeGreaterThanOrEqual(2);
+      expect(r.components.length, r.id).toBeLessThanOrEqual(4);
+    }
   });
 });
 

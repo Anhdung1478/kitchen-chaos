@@ -1,121 +1,123 @@
 import { describe, expect, it } from "vitest";
 import { INGREDIENTS } from "./ingredients";
 import { RECIPES } from "./recipes";
-import type { CookMethod, CookwareId, RecipeDef, StationType } from "./schema";
+import type {
+  ContainerKind,
+  CookMethod,
+  CookwareId,
+  RecipeDef,
+  RecipeFamily,
+  StationType,
+} from "./schema";
 
-type Comp = [string, string, CookMethod | undefined];
-interface Row {
-  id: string;
-  container: string;
-  components: Comp[];
-  baseScore: number;
-  deadlineSeconds: number;
-  difficulty: number;
-  stations: StationType[];
-  cookware: CookwareId[];
-}
+/** The fixed component shorthand of the Milestone 10 table. */
+const PART = {
+  bread: ["bread", "cooked", "grill"],
+  pork: ["pork", "cooked", "grill"],
+  eggF: ["egg", "cooked", "fry"],
+  eggB: ["egg", "cooked", "boil"],
+  rice: ["rice", "cooked", "boil"],
+  broth: ["soup-bones", "cooked", "boil"],
+  rn: ["rice-noodles", "cooked", "boil"],
+  wn: ["wheat-noodles", "cooked", "boil"],
+  chickenB: ["chicken", "cooked", "boil"],
+  potatoB: ["potato", "cooked", "boil"],
+  carrotB: ["carrot", "cooked", "boil"],
+  curry: ["curry-block", "cooked", "boil"],
+  shrimp: ["shrimp", "cooked", "steam"],
+  paper: ["rice-paper", "raw", undefined],
+  beef: ["beef", "chopped", undefined],
+  herbs: ["herbs", "chopped", undefined],
+  lettuce: ["lettuce", "chopped", undefined],
+  cucumber: ["cucumber", "chopped", undefined],
+  carrot: ["carrot", "chopped", undefined],
+  onion: ["onion", "chopped", undefined],
+} as const satisfies Record<string, readonly [string, string, CookMethod | undefined]>;
 
-const std = (stack: StationType, heat: StationType): StationType[] => [
-  "crate",
-  "board",
-  heat,
-  stack,
-  "serving-window",
-];
+/** id, components, base score, deadline (s), difficulty. */
+type Row = [string, string, number, number, number];
 
-const TABLE: Row[] = [
-  {
-    id: "banh-mi",
+const FAMILIES: Record<RecipeFamily, { container: ContainerKind; rows: Row[] }> = {
+  "banh-mi": {
     container: "plate",
-    components: [
-      ["bread", "cooked", "grill"],
-      ["pork", "cooked", "grill"],
-      ["cucumber", "chopped", undefined],
-      ["carrot", "chopped", undefined],
+    rows: [
+      ["banh-mi-pork", "bread pork", 10, 65, 1],
+      ["banh-mi-egg", "bread eggF", 10, 60, 1],
+      ["banh-mi-pork-lettuce", "bread pork lettuce", 16, 70, 1],
+      ["banh-mi-pork-cucumber", "bread pork cucumber", 16, 70, 1],
+      ["banh-mi-egg-cucumber", "bread eggF cucumber", 16, 65, 1],
+      ["banh-mi-veggie", "bread cucumber lettuce", 16, 60, 1],
+      ["banh-mi", "bread pork cucumber carrot", 20, 75, 1],
+      ["banh-mi-pork-egg", "bread pork eggF lettuce", 25, 85, 2],
     ],
-    baseScore: 20,
-    deadlineSeconds: 75,
-    difficulty: 1,
-    stations: std("plate-stack", "grill"),
-    cookware: [],
   },
-  {
-    id: "fried-rice",
+  rice: {
     container: "plate",
-    components: [
-      ["rice", "cooked", "boil"],
-      ["egg", "cooked", "fry"],
-      ["carrot", "chopped", undefined],
-      ["onion", "chopped", undefined],
+    rows: [
+      ["rice-egg", "rice eggF", 10, 65, 1],
+      ["rice-pork", "rice pork", 10, 70, 1],
+      ["fried-rice-carrot", "rice eggF carrot", 16, 70, 1],
+      ["fried-rice-onion", "rice eggF onion", 16, 70, 1],
+      ["rice-pork-cucumber", "rice pork cucumber", 16, 75, 2],
+      ["fried-rice", "rice eggF carrot onion", 20, 80, 1],
+      ["rice-pork-egg", "rice pork eggF cucumber", 25, 90, 2],
     ],
-    baseScore: 20,
-    deadlineSeconds: 80,
-    difficulty: 1,
-    stations: std("plate-stack", "stove"),
-    cookware: ["pot", "pan"],
   },
-  {
-    id: "pho-bo",
+  pho: {
     container: "bowl",
-    components: [
-      ["soup-bones", "cooked", "boil"],
-      ["rice-noodles", "cooked", "boil"],
-      ["beef", "chopped", undefined],
-      ["herbs", "chopped", undefined],
+    rows: [
+      ["pho-plain", "broth rn", 10, 65, 1],
+      ["pho-beef", "broth rn beef", 16, 75, 2],
+      ["pho-chicken", "broth rn chickenB", 16, 85, 2],
+      ["pho-bo", "broth rn beef herbs", 25, 90, 2],
+      ["pho-chicken-herbs", "broth rn chickenB herbs", 25, 90, 3],
     ],
-    baseScore: 25,
-    deadlineSeconds: 90,
-    difficulty: 2,
-    stations: std("bowl-stack", "stove"),
-    cookware: ["pot"],
   },
-  {
-    id: "spring-rolls",
+  rolls: {
     container: "plate",
-    components: [
-      ["rice-paper", "raw", undefined],
-      ["shrimp", "cooked", "steam"],
-      ["lettuce", "chopped", undefined],
-      ["rice-noodles", "cooked", "boil"],
+    rows: [
+      ["rolls-shrimp", "paper shrimp", 10, 55, 1],
+      ["rolls-shrimp-lettuce", "paper shrimp lettuce", 16, 65, 1],
+      ["rolls-veggie", "paper lettuce cucumber", 16, 55, 1],
+      ["rolls-pork", "paper pork lettuce", 16, 65, 1],
+      ["spring-rolls", "paper shrimp lettuce rn", 25, 90, 2],
+      ["rolls-pork-noodles", "paper pork lettuce rn", 25, 80, 2],
     ],
-    baseScore: 25,
-    deadlineSeconds: 90,
-    difficulty: 2,
-    stations: std("plate-stack", "stove"),
-    cookware: ["pot", "steamer"],
   },
-  {
-    id: "ramen",
+  ramen: {
     container: "bowl",
-    components: [
-      ["soup-bones", "cooked", "boil"],
-      ["wheat-noodles", "cooked", "boil"],
-      ["egg", "cooked", "boil"],
-      ["chicken", "cooked", "boil"],
+    rows: [
+      ["ramen-plain", "broth wn", 10, 70, 1],
+      ["ramen-egg", "broth wn eggB", 16, 80, 2],
+      ["ramen-chicken", "broth wn chickenB", 16, 85, 3],
+      ["ramen-shrimp", "broth wn shrimp", 16, 80, 2],
+      ["ramen", "broth wn eggB chickenB", 30, 100, 3],
+      ["ramen-shrimp-egg", "broth wn shrimp eggB", 25, 95, 3],
     ],
-    baseScore: 30,
-    deadlineSeconds: 100,
-    difficulty: 3,
-    stations: std("bowl-stack", "stove"),
-    cookware: ["pot"],
   },
-  {
-    id: "curry-rice",
+  curry: {
     container: "plate",
-    components: [
-      ["rice", "cooked", "boil"],
-      ["chicken", "cooked", "boil"],
-      ["potato", "cooked", "boil"],
-      ["carrot", "cooked", "boil"],
-      ["curry-block", "cooked", "boil"],
+    rows: [
+      ["curry-plain", "rice curry", 10, 65, 1],
+      ["curry-chicken", "rice curry chickenB", 16, 80, 2],
+      ["curry-potato", "rice curry potatoB", 16, 80, 2],
+      ["curry-rice", "rice curry chickenB potatoB", 25, 100, 3],
+      ["curry-veggie", "rice curry potatoB carrotB", 25, 95, 3],
     ],
-    baseScore: 35,
-    deadlineSeconds: 110,
-    difficulty: 3,
-    stations: std("plate-stack", "stove"),
-    cookware: ["pot"],
   },
-];
+};
+
+const TABLE = Object.entries(FAMILIES).flatMap(([family, { container, rows }]) =>
+  rows.map(([id, parts, baseScore, deadlineSeconds, difficulty]) => ({
+    id,
+    family,
+    container,
+    components: parts.split(" ").map((p) => PART[p as keyof typeof PART]),
+    baseScore,
+    deadlineSeconds,
+    difficulty,
+  })),
+);
 
 const METHOD_COOKWARE: Record<CookMethod, CookwareId | undefined> = {
   boil: "pot",
@@ -152,29 +154,22 @@ const byIngredient = (a: { ingredient: string }, b: { ingredient: string }): num
 const sortedSet = (xs: readonly string[]): string[] => [...xs].sort();
 
 describe("RECIPES", () => {
-  it("lists the 6 ids in registry order", () => {
-    expect(RECIPES.map((r) => r.id)).toEqual([
-      "banh-mi",
-      "fried-rice",
-      "pho-bo",
-      "spring-rolls",
-      "ramen",
-      "curry-rice",
-    ]);
+  it("lists the 37 ids, family by family", () => {
+    expect(RECIPES.map((r) => r.id)).toEqual(TABLE.map((r) => r.id));
+    expect(RECIPES).toHaveLength(37);
   });
 
   it.each(TABLE.map((row) => [row.id, row] as const))("%s matches the table", (id, row) => {
     const r = RECIPES.find((x) => x.id === id);
     expect(r).toBeDefined();
     if (!r) return;
+    expect(r.family).toBe(row.family);
     expect(r.nameKey).toBe(`recipe.${id}`);
     expect(r.icon).toBe(`dish:${id}`);
     expect(r.container).toBe(row.container);
     expect(r.baseScore).toBe(row.baseScore);
     expect(r.deadlineSeconds).toBe(row.deadlineSeconds);
     expect(r.difficulty).toBe(row.difficulty);
-    expect(r.stations).toEqual(row.stations);
-    expect(r.cookware).toEqual(row.cookware);
     const expected = row.components
       .map(([ingredient, state, method]) => ({
         ingredient,
@@ -185,8 +180,9 @@ describe("RECIPES", () => {
     expect([...r.components].sort(byIngredient)).toEqual(expected);
   });
 
-  it("has 4, 4, 4, 4, 4, 5 components", () => {
-    expect(RECIPES.map((r) => r.components.length)).toEqual([4, 4, 4, 4, 4, 5]);
+  it("has 8 dishes of two ingredients, 17 of three and 12 of four", () => {
+    const count = (n: number): number => RECIPES.filter((r) => r.components.length === n).length;
+    expect([count(2), count(3), count(4)]).toEqual([8, 17, 12]);
   });
 
   it("gives a method to exactly the cooked components", () => {

@@ -100,12 +100,16 @@ export interface RecipeComponent {
   method?: CookMethod;
 }
 
+/** The kind of dish a recipe is a variant of. All recipes of a family share its container. */
+export type RecipeFamily = "banh-mi" | "rice" | "pho" | "rolls" | "ramen" | "curry";
+
 export interface RecipeDef {
   id: RecipeId;
+  family: RecipeFamily;
   nameKey: string; // "recipe.<id>"
   icon: string; // model key of the finished dish: "dish:<id>"
   container: ContainerKind;
-  components: RecipeComponent[]; // a multiset: the order carries no meaning
+  components: RecipeComponent[]; // 2 to 4; a multiset: the order carries no meaning
   baseScore: number;
   deadlineSeconds: number; // before deadlineMultiplier
   difficulty: 1 | 2 | 3;
@@ -411,13 +415,16 @@ function checkNoDuplicates(
   });
 }
 
+export const RecipeFamilySchema = z.enum(["banh-mi", "rice", "pho", "rolls", "ramen", "curry"]);
+
 export const RecipeDefSchema = z
   .strictObject({
     id: kebab,
+    family: RecipeFamilySchema,
     nameKey: z.string(),
     icon: z.string(),
     container: ContainerKindSchema,
-    components: z.array(RecipeComponentSchema).min(1),
+    components: z.array(RecipeComponentSchema).min(2).max(4),
     baseScore: z.number().int().positive(),
     deadlineSeconds: z.number().positive(),
     difficulty: z.union([z.literal(1), z.literal(2), z.literal(3)]),
@@ -674,6 +681,7 @@ export type SchemaTypeChecks = [
   Check<Mutual<z.infer<typeof MapSymbolDefSchema>, MapSymbolDef>>,
   Check<Mutual<z.infer<typeof RecipeComponentSchema>, RecipeComponent>>,
   Check<Mutual<z.infer<typeof RecipeDefSchema>, RecipeDef>>,
+  Check<Mutual<z.infer<typeof RecipeFamilySchema>, RecipeFamily>>,
   Check<Mutual<z.infer<typeof ChefDefSchema>, ChefDef>>,
   Check<Mutual<z.infer<typeof SlotColorDefSchema>, SlotColorDef>>,
   Check<Mutual<z.infer<typeof GangplankDefSchema>, GangplankDef>>,

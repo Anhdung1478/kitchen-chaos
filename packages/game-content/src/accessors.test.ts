@@ -46,14 +46,9 @@ describe("levels", () => {
 
 describe("recipes, ingredients, equipment, chefs", () => {
   it("lists in registry order", () => {
-    expect(listRecipes().map((r) => r.id)).toEqual([
-      "banh-mi",
-      "fried-rice",
-      "pho-bo",
-      "spring-rolls",
-      "ramen",
-      "curry-rice",
-    ]);
+    const ids = listRecipes().map((r) => r.id);
+    expect(ids).toHaveLength(37);
+    expect([ids[0], ids.at(-1)]).toEqual(["banh-mi-pork", "curry-veggie"]);
     expect(listIngredients()).toHaveLength(18);
     expect(listRecipes()).not.toBe(listRecipes());
   });

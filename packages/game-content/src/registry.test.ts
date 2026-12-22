@@ -35,7 +35,45 @@ const INGREDIENT_IDS = [
   "potato",
   "curry-block",
 ];
-const RECIPE_IDS = ["banh-mi", "fried-rice", "pho-bo", "spring-rolls", "ramen", "curry-rice"];
+const RECIPE_IDS = [
+  "banh-mi-pork",
+  "banh-mi-egg",
+  "banh-mi-pork-lettuce",
+  "banh-mi-pork-cucumber",
+  "banh-mi-egg-cucumber",
+  "banh-mi-veggie",
+  "banh-mi",
+  "banh-mi-pork-egg",
+  "rice-egg",
+  "rice-pork",
+  "fried-rice-carrot",
+  "fried-rice-onion",
+  "rice-pork-cucumber",
+  "fried-rice",
+  "rice-pork-egg",
+  "pho-plain",
+  "pho-beef",
+  "pho-chicken",
+  "pho-bo",
+  "pho-chicken-herbs",
+  "rolls-shrimp",
+  "rolls-shrimp-lettuce",
+  "rolls-veggie",
+  "rolls-pork",
+  "spring-rolls",
+  "rolls-pork-noodles",
+  "ramen-plain",
+  "ramen-egg",
+  "ramen-chicken",
+  "ramen-shrimp",
+  "ramen",
+  "ramen-shrimp-egg",
+  "curry-plain",
+  "curry-chicken",
+  "curry-potato",
+  "curry-rice",
+  "curry-veggie",
+];
 const LEVEL_IDS = ["starter-kitchen", "night-market", "floating-restaurant", "test-kitchen"];
 const CHEF_IDS = ["tomato", "basil", "blueberry", "mango", "taro", "peach"];
 const SLOT_COLOR_IDS = ["coral", "sky", "lime", "sun"];
@@ -121,7 +159,7 @@ describe("registry: ids", () => {
     expect(listIngredients().map((i) => i.id)).toEqual(INGREDIENT_IDS);
   });
 
-  it("has exactly the 6 recipes, in registry order", () => {
+  it("has exactly the 37 recipes, in registry order", () => {
     expect(listRecipes().map((r) => r.id)).toEqual(RECIPE_IDS);
   });
 

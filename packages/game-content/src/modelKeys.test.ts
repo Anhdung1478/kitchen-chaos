@@ -56,9 +56,9 @@ describe("ingredientModelKeys", () => {
 
 describe("requiredModelKeys", () => {
   const keys = requiredModelKeys();
-  it("has 97 unique keys, first and last as specified", () => {
-    expect(keys).toHaveLength(97);
-    expect(new Set(keys).size).toBe(97);
+  it("has 128 unique keys, first and last as specified", () => {
+    expect(keys).toHaveLength(128);
+    expect(new Set(keys).size).toBe(128);
     expect(keys[0]).toBe("chef:tomato");
     expect(keys[keys.length - 1]).toBe("env:test-kitchen");
   });
@@ -74,13 +74,44 @@ describe("requiredModelKeys", () => {
     expect(keys.filter((k) => k.startsWith("ingredient:"))).toHaveLength(57);
   });
   it("covers every family exactly", () => {
-    expect(ids("dish:").sort()).toEqual([
+    expect(ids("dish:")).toEqual([
+      "banh-mi-pork",
+      "banh-mi-egg",
+      "banh-mi-pork-lettuce",
+      "banh-mi-pork-cucumber",
+      "banh-mi-egg-cucumber",
+      "banh-mi-veggie",
       "banh-mi",
-      "curry-rice",
+      "banh-mi-pork-egg",
+      "rice-egg",
+      "rice-pork",
+      "fried-rice-carrot",
+      "fried-rice-onion",
+      "rice-pork-cucumber",
       "fried-rice",
+      "rice-pork-egg",
+      "pho-plain",
+      "pho-beef",
+      "pho-chicken",
       "pho-bo",
-      "ramen",
+      "pho-chicken-herbs",
+      "rolls-shrimp",
+      "rolls-shrimp-lettuce",
+      "rolls-veggie",
+      "rolls-pork",
       "spring-rolls",
+      "rolls-pork-noodles",
+      "ramen-plain",
+      "ramen-egg",
+      "ramen-chicken",
+      "ramen-shrimp",
+      "ramen",
+      "ramen-shrimp-egg",
+      "curry-plain",
+      "curry-chicken",
+      "curry-potato",
+      "curry-rice",
+      "curry-veggie",
     ]);
     expect(ids("env:")).toEqual([
       "starter-kitchen",

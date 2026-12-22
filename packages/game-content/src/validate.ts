@@ -31,6 +31,26 @@ function checkRecipe(recipe: RecipeDef, ingredients: ReadonlyMap<string, Ingredi
   });
 }
 
+/** A plate of the same things must name one dish, and a family is served one way. */
+function checkRecipeSet(recipes: readonly RecipeDef[]): void {
+  const byContents = new Map<string, string>();
+  const containers = new Map<string, string>();
+  for (const { id, family, container, components } of recipes) {
+    const parts = components.map((c) => `${c.ingredient}:${c.state}:${c.method ?? ""}`).sort();
+    const key = `${container}|${parts.join("|")}`;
+    const twin = byContents.get(key);
+    if (twin !== undefined) {
+      throw new Error(`recipe "${id}": same container and contents as recipe "${twin}"`);
+    }
+    byContents.set(key, id);
+    const shared = containers.get(family) ?? container;
+    if (shared !== container) {
+      throw new Error(`recipe "${id}": family "${family}" uses a ${shared}, not a ${container}`);
+    }
+    containers.set(family, container);
+  }
+}
+
 function checkLevel(
   level: LevelDef,
   recipeIds: ReadonlySet<string>,
@@ -61,5 +81,6 @@ export function validateContent(content: ContentSet): void {
   const ingredients = new Map(content.ingredients.map((i) => [i.id, i]));
   const recipeIds = new Set(content.recipes.map((r) => r.id));
   for (const recipe of content.recipes) checkRecipe(recipe, ingredients);
+  checkRecipeSet(content.recipes);
   for (const level of content.levels) checkLevel(level, recipeIds, ingredients);
 }

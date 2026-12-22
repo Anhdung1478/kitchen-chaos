@@ -146,8 +146,12 @@ describe("RecipeComponentSchema and RecipeDefSchema", () => {
     id: "pork-rice",
     nameKey: "recipe.pork-rice",
     icon: "dish:pork-rice",
+    family: "rice",
     container: "plate",
-    components: [{ ingredient: "rice", state: "cooked", method: "boil" }],
+    components: [
+      { ingredient: "rice", state: "cooked", method: "boil" },
+      { ingredient: "pork", state: "cooked", method: "grill" },
+    ],
     baseScore: 20,
     deadlineSeconds: 90,
     difficulty: 2,
@@ -159,7 +163,14 @@ describe("RecipeComponentSchema and RecipeDefSchema", () => {
     fails(RecipeDefSchema, { ...recipe, icon: "dish:other" });
     fails(RecipeDefSchema, { ...recipe, stations: ["crate", "crate"] }, "duplicate entry crate");
     fails(RecipeDefSchema, { ...recipe, difficulty: 4 });
-    fails(RecipeDefSchema, { ...recipe, components: [] });
+    fails(RecipeDefSchema, { ...recipe, family: "soup" });
+  });
+
+  it("wants 2 to 4 components", () => {
+    const part = { ingredient: "rice", state: "cooked", method: "boil" };
+    const withCount = (n: number) => ({ ...recipe, components: Array<typeof part>(n).fill(part) });
+    for (const n of [2, 3, 4]) expect(RecipeDefSchema.safeParse(withCount(n)).success).toBe(true);
+    for (const n of [0, 1, 5]) fails(RecipeDefSchema, withCount(n));
   });
 });
 
