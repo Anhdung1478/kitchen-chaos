@@ -15,17 +15,27 @@ describe("stationIndicator", () => {
       fire: false,
     });
   });
-  it("shows the lowest cook progress in a pot", () => {
+  it("shows the mean cook progress of everything in a pot, unstarted items as 0 and cooked ones as 1", () => {
     const v = viewWith(
       ["stove"],
       [
         makeItemSnap(1, onS1, { def: "pot" }),
         makeItemSnap(2, inS1(0), { def: "rice", progress: 70 }),
         makeItemSnap(3, inS1(1), { def: "carrot", progress: 30 }),
-        makeItemSnap(4, inS1(2), { def: "onion", progress: 100 }),
+        makeItemSnap(4, inS1(2), { def: "onion", state: "cooked" }),
+        makeItemSnap(5, inS1(3), { def: "onion" }),
       ],
     );
-    expect(stationIndicator(1, v)?.ring).toEqual({ kind: "cook", progress: 0.3 });
+    expect(stationIndicator(1, v)?.ring).toEqual({ kind: "cook", progress: 0.5 });
+  });
+  it("shows no cook ring in a pot with nothing started, or with everything cooked", () => {
+    for (const state of ["raw", "cooked"] as const) {
+      const v = viewWith(
+        ["stove"],
+        [makeItemSnap(1, onS1, { def: "pot" }), makeItemSnap(2, inS1(0), { def: "rice", state })],
+      );
+      expect(stationIndicator(1, v), state).toBeNull();
+    }
   });
   it("shows the burn of the vessel, warning from 50 (boundary 49 / 50)", () => {
     const mk = (burn: number) =>

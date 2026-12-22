@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
+import type { ItemLoc } from "../../net/protocol";
 import { makeItemSnap, makeStationSnap } from "../../game/testing/snapshots";
 import { viewWith } from "../../game/view/testing";
 import {
+  burnWarningActive,
   floorRingsOf,
   heldRingsOf,
   presentSlots,
@@ -148,5 +150,49 @@ describe("worldLabelFeed", () => {
         [{ itemId: 3, variant: "progress", progress: 0.8 }],
       ),
     ).toBe(true);
+  });
+
+  it("shows the burn of a vessel taken off the heat: held, on a counter and on the floor", () => {
+    const vessel = (id: number, loc: ItemLoc, burn: number) => [
+      makeItemSnap(id, loc, { def: "pot", burn }),
+      makeItemSnap(id + 1, { t: "in", item: id, index: 0 }, { def: "rice", state: "cooked" }),
+    ];
+    const view = viewWith(
+      ["counter"],
+      [
+        ...vessel(1, on(1), 20),
+        ...vessel(3, { t: "held", slot: 0 }, 60),
+        ...vessel(5, { t: "floor", x: 2.5, y: 2.5 }, 49),
+      ],
+    );
+    expect(ringsOf(view)).toEqual([{ stationId: 1, variant: "burn", progress: 0.2 }]);
+    expect(heldRingsOf(view)).toEqual([{ slot: 0, variant: "warning", progress: 0.6 }]);
+    expect(floorRingsOf(view)).toEqual([{ itemId: 5, variant: "burn", progress: 0.49 }]);
+  });
+
+  it("counts as an active burn warning only a vessel still on the heat", () => {
+    const at = (type: string) =>
+      viewWith([type], [makeItemSnap(1, on(1), { def: "pot", burn: 80 })]);
+    expect(burnWarningActive(at("stove"))).toBe(true);
+    expect(burnWarningActive(at("counter"))).toBe(false);
+  });
+
+  it("never runs backwards when a second item starts, and reads the same on and off the heat", () => {
+    const pot = (type: string, second: Parameters<typeof makeItemSnap>[2]) =>
+      ringsOf(
+        viewWith(
+          [type],
+          [
+            makeItemSnap(1, on(1), { def: "pot" }),
+            makeItemSnap(2, { t: "in", item: 1, index: 0 }, { def: "rice", progress: 60 }),
+            makeItemSnap(3, { t: "in", item: 1, index: 1 }, { def: "carrot", ...second }),
+          ],
+        ),
+      )[0]?.progress;
+    for (const type of ["stove", "counter"]) {
+      expect(pot(type, {}), type).toBeCloseTo(0.3, 9);
+      expect(pot(type, { progress: 2 }), type).toBeCloseTo(0.31, 9);
+      expect(pot(type, { state: "cooked" }), type).toBeCloseTo(0.8, 9);
+    }
   });
 });

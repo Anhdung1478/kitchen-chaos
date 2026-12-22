@@ -3,7 +3,7 @@
 // chefs are present, and where an event's short-lived label belongs.
 import type { EntityView, ItemView } from "../../game/entityView";
 import { isCookwareDef } from "../../game/view/cookware";
-import { stationIndicator } from "../../game/view/stationIndicators";
+import { burnOf, cookingProgress, stationIndicator } from "../../game/view/stationIndicators";
 
 export type RingVariant = "progress" | "burn" | "warning";
 
@@ -34,25 +34,21 @@ export interface StackMark {
 }
 
 /**
- * Progress (0..1) of a cookware vessel (pot/pan/steamer) with partially cooked or cooked contents;
- * null when empty, unstarted raw, or containing burnt food.
+ * The ring of a cookware vessel (pot/pan/steamer) off the heat: its burn timer, which it keeps, once
+ * that runs, else how far its contents are cooked (full when they are done). Null when it is empty,
+ * nothing in it has started, or its food is burnt.
  */
-function cookwareProgress(vessel: ItemView, view: EntityView): number | null {
+function vesselRing(
+  vessel: ItemView,
+  view: EntityView,
+): { variant: RingVariant; progress: number } | null {
   if (!isCookwareDef(vessel.def)) return null;
-  const contents = view.contentsOf(vessel.id);
-  if (contents.length === 0) return null;
-  if (contents.some((c) => c.state === "burnt")) return null;
-  let minInFlight = 101;
-  let cookedCount = 0;
-  for (const c of contents) {
-    if (c.progress > 0 && c.progress < 100 && c.progress < minInFlight) {
-      minInFlight = c.progress;
-    }
-    if (c.state === "cooked") cookedCount += 1;
-  }
-  if (minInFlight <= 100) return minInFlight / 100;
-  if (cookedCount > 0) return cookedCount / contents.length;
-  return null;
+  const progress = cookingProgress(view.contentsOf(vessel.id));
+  if (progress === null) return null;
+  const burn = burnOf(vessel);
+  return burn === null
+    ? { variant: "progress", progress }
+    : { variant: burn.warning ? "warning" : "burn", progress: burn.progress };
 }
 
 /** Every station with a ring now, in station order. */
@@ -67,19 +63,20 @@ export function ringsOf(view: EntityView): RingMark[] {
       out.push({ stationId: id, variant, progress: ring.progress });
       continue;
     }
-    // Cookware sitting on any non-cooking station (e.g. counter) still shows its cooking progress.
+    // Cookware sitting on any non-cooking station (e.g. counter) still shows its cooking progress or burn.
     if (indicator?.fire) continue;
     const item = view.onStation(id);
     if (item === null) continue;
-    const progress = cookwareProgress(item, view);
-    if (progress !== null) out.push({ stationId: id, variant: "progress", progress });
+    const off = vesselRing(item, view);
+    if (off !== null) out.push({ stationId: id, ...off });
   }
   return out;
 }
 
 /** True while any vessel on the heat is in the burn-warning state (the ring's warning variant). */
 export function burnWarningActive(view: EntityView): boolean {
-  return ringsOf(view).some((r) => r.variant === "warning");
+  for (const id of view.stations.keys()) if (stationIndicator(id, view)?.warning) return true;
+  return false;
 }
 
 /** True when both lists ring the same stations with the same variants (progress is ignored). */
@@ -96,8 +93,8 @@ export function heldRingsOf(view: EntityView): HeldRingMark[] {
   for (const slot of view.players.keys()) {
     const held = view.heldBy(slot);
     if (held === null) continue;
-    const progress = cookwareProgress(held, view);
-    if (progress !== null) out.push({ slot, variant: "progress", progress });
+    const ring = vesselRing(held, view);
+    if (ring !== null) out.push({ slot, ...ring });
   }
   return out;
 }
@@ -114,8 +111,8 @@ export function floorRingsOf(view: EntityView): FloorRingMark[] {
   const out: FloorRingMark[] = [];
   for (const item of view.items.values()) {
     if (item.loc.t !== "floor") continue;
-    const progress = cookwareProgress(item, view);
-    if (progress !== null) out.push({ itemId: item.id, variant: "progress", progress });
+    const ring = vesselRing(item, view);
+    if (ring !== null) out.push({ itemId: item.id, ...ring });
   }
   return out;
 }
