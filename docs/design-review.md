@@ -205,7 +205,7 @@ The commits after `1716fee` are the review's fix round (see "Fix round after rev
 
 ### Verification Results
 
-Final gate on the branch's last commit: **to be filled in by the orchestrator.**
+Final gate on commit `67589ad` (2026-12-22; only this paragraph was added after it): ESLint, typecheck and Prettier clean; unit 363 files / 6,551 tests, integration 297, end-to-end 24 and `pnpm e2e:prod` 3 all pass. A real-browser pass with four players at `a825b04` led to the second fix round; its fixes were checked again in a browser.
 
 The numbers below are those of commit `41e3428`, before the later seven commits and the fix round:
 
