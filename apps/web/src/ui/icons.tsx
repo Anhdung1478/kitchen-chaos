@@ -29,6 +29,26 @@ export type IconName =
   | "eye"
   | "eyeOff";
 
+/**
+ * A cog's outline about the centre of the 24x24 box, computed for this project: `teeth` trapezoids on
+ * a ring of radius `root`, each reaching `tip`, joined by arcs of the ring. The first tooth points up.
+ */
+function cogOutline(teeth: number, root: number, tip: number): string {
+  const pitch = (2 * Math.PI) / teeth;
+  /** Half the angle of a tooth at its foot and at its top, as shares of the pitch. */
+  const foot = pitch * 0.3;
+  const top = pitch * 0.17;
+  const at = (radius: number, angle: number) =>
+    `${(12 + radius * Math.sin(angle)).toFixed(2)} ${(12 - radius * Math.cos(angle)).toFixed(2)}`;
+  let d = "";
+  for (let i = 0; i < teeth; i += 1) {
+    const a = i * pitch;
+    d += i === 0 ? `M${at(root, a - foot)}` : `A${root} ${root} 0 0 1 ${at(root, a - foot)}`;
+    d += `L${at(tip, a - top)}L${at(tip, a + top)}L${at(root, a + foot)}`;
+  }
+  return `${d}A${root} ${root} 0 0 1 ${at(root, -foot)}z`;
+}
+
 const SHAPES: Record<IconName, ReactNode> = {
   knife: <path d="M4 20 15 9c2-2 4-5 5-6-1 5-3 8-5 10l-2 2-3-3M7 17l-3 3" />,
   flame: <path d="M12 2c1 4 6 6 6 12a6 6 0 0 1-12 0c0-3 2-4 3-6 1 1 1 2 2 2 1-2 1-5 1-8z" />,
@@ -73,8 +93,8 @@ const SHAPES: Record<IconName, ReactNode> = {
   ),
   gear: (
     <>
-      <circle cx="12" cy="12" r="3" />
-      <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+      <path d={cogOutline(7, 6.3, 9.7)} />
+      <circle cx="12" cy="12" r="2.4" />
     </>
   ),
   check: <path d="m4 12.5 5 5L20 6.5" />,
