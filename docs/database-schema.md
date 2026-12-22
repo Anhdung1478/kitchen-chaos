@@ -170,7 +170,7 @@ Prisma can't express check constraints, so the migration adds them by hand:
 
 ```sql
 ALTER TABLE "Match"
-  ADD CONSTRAINT match_player_count_chk CHECK ("playerCount" BETWEEN 2 AND 4),
+  ADD CONSTRAINT match_player_count_chk CHECK ("playerCount" BETWEEN 1 AND 4), -- 2 AND 4 until the migration *_allow_solo_matches
   ADD CONSTRAINT match_stars_chk        CHECK ("stars" BETWEEN 0 AND 3),
   ADD CONSTRAINT match_score_chk        CHECK ("finalScore" >= 0),
   ADD CONSTRAINT match_orders_chk       CHECK ("ordersCompleted" >= 0 AND "ordersFailed" >= 0),

@@ -32,7 +32,7 @@ Each track task names the master-plan tasks below that it serves (its `**Milesto
 - The server is authoritative. Clients send inputs only: never positions, item ids, scores or results.
 - Never store or log plaintext passwords or session tokens. Never commit secrets: `.env` is git-ignored and `.env.example` holds placeholders.
 - No database writes per tick, movement or animation. The only match write is the result transaction at match end.
-- Rooms hold 2–4 players. A match needs at least 2 connected players, all ready.
+- Rooms hold 1–4 players (2–4 until Milestone 9). With 2 or more connected, all must be ready; a host who is alone can start at once.
 - All content is original. Recipes, levels and ingredients are data in `game-content`; adding one must not need engine changes.
 - All visible text goes through i18n (`en` default, `vi`). Dish names follow the language: the English UI uses Phở bò, Bánh mì, Fried rice, Ramen, Fresh spring rolls, Curry rice; the Vietnamese UI uses Phở bò, Bánh mì, Cơm chiên, Mì ramen, Gỏi cuốn, Cơm cà ri.
 - The 3D game is rendered with Three.js. No 2D canvas or CSS stand-in for gameplay.
@@ -90,8 +90,8 @@ CHEFS: readonly ChefDef[]
 
 // packages/game-core
 createRng(seed: number): Rng
-loadLevel(def: LevelDef, playerCount: 2 | 3 | 4): LevelRuntime
-selectProfile(def: LevelDef, playerCount: 2 | 3 | 4): DifficultyProfile
+loadLevel(def: LevelDef, playerCount: PlayerCount): LevelRuntime
+selectProfile(def: LevelDef, playerCount: PlayerCount): DifficultyProfile
 stepMovement(body: ChefBody, input: MoveInput, world: CollisionWorld, dt: number): void
 createMatch(opts: { matchId: string; level: LevelDef; players: MatchPlayerInit[]; seed: number }): MatchState
 queueInput(state: MatchState, slot: number, input: InputMsg): void

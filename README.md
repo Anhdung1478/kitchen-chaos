@@ -1,6 +1,6 @@
 # Kitchen Chaos
 
-An original online 3D co-op cooking game for 2–4 players, played in PC browsers (the interface is in English and Vietnamese). You and your friends share a kitchen, chop, cook, plate and serve orders against the clock on three levels.
+An original online 3D co-op cooking game for 1–4 players, played in PC browsers (the interface is in English and Vietnamese). Alone or with friends in one shared kitchen, you chop, cook, plate and serve orders against the clock on three levels.
 
 **Status (2026-12-22):** Milestones 1–8 complete. The production stack has been built, run and played through a Cloudflare quick tunnel; there is no public deployment.
 

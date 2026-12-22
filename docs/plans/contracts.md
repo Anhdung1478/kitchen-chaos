@@ -101,8 +101,10 @@ export const INPUT_CATCHUP_THRESHOLD = 3;    // a 2nd input is taken in a tick w
 export const INPUT_STALE_TICKS = 15;         // 250 ms without any input → move and prep become zero
 export const POSITION_SCALE = 100;           // positions travel in centi-tiles
 export const FACING_STEPS = 256;             // facing travels as 0–255
-export const MIN_PLAYERS = 2;
+export const MIN_PLAYERS = 1;
 export const MAX_PLAYERS = 4;
+export const PLAYER_COUNTS = [1, 2, 3, 4] as const;   // the one list and type of player counts
+export type PlayerCount = (typeof PLAYER_COUNTS)[number];
 export const ROOM_CODE_LENGTH = 6;
 export const ROOM_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 export const MAX_INPUTS_PER_SECOND = 90;     // per socket; extras are dropped
@@ -370,7 +372,7 @@ export interface LevelDef {
   crates: Record<string, IngredientId>;
   menu: RecipeId[];
   durationSeconds: number;                  // 240, 270, 300
-  profiles: { "2": DifficultyProfile; "3": DifficultyProfile; "4": DifficultyProfile };
+  profiles: Record<`${PlayerCount}`, DifficultyProfile>;   // "1" to "4", all required
   environment: EnvMechanicDef[];            // at most one entry per mechanic id
   testOnly: boolean;                        // true only for "test-kitchen"
 }
@@ -523,11 +525,11 @@ Also exported through `export * from "./schema"` (as built): the zod schemas `It
 ### 2.6 Data invariants (content tests must check them)
 - Each grid is rectangular and its border is `#` or `~`. Every character is in `MAP_SYMBOLS` or is a lowercase letter defined in `crates`.
 - Spawns `1`–`4` each appear exactly once, on tiles that end up as floor. Every walkable tile can be reached from some spawn, also when every `=` is treated as water.
-- **Station reachability** (ruling): at every player count, with that count's overrides applied, every station that is not a plain counter (symbol `C`) is orthogonally adjacent to a walkable tile reachable from the spawn of a present player (spawns `1`…`n` for `n` players, gangplank treated as water). A plain counter `C` may be unreachable (the decorative corner counters of the real grids, kept as drawn in `game-design.md` §9) only if it holds nothing at match start and is not the target of a tile override.
+- **Station reachability** (ruling): at every player count, with that count's overrides applied, every station that is not a plain counter (symbol `C`) is orthogonally adjacent to a walkable tile reachable from the spawn of a present player (spawns `1`…`n` for `n` players, gangplank treated as water; for one player, who has nobody to pass to, it is treated as floor). A plain counter `C` may be unreachable (the decorative corner counters of the real grids, kept as drawn in `game-design.md` §9) only if it holds nothing at match start and is not the target of a tile override.
 - A level with an `=` has the `gangplank` mechanic, and a level with the mechanic has at least one `=`.
-- **Decks** (a level with a gangplank, ruling): the decks are the connected walkable areas with every `=` treated as water; a deck is manned at `n` players when a present player's spawn is on it. Items move between manned decks only in these ways: a counter-type station with walkable tiles of two manned decks on either side passes any item; a throw along one row or column, over at most `TUNING.throwRange` tiles that are all water or gangplank, passes ingredients only; cookware and containers (plates, bowls, dirty stacks) cross only on such counters. The dirty return and a sink must be reachable by the chefs of one deck, or the deck that has the dirty return must be linked to a deck with a sink by such a counter, so dirty plates can come back to be washed.
+- **Decks** (a level with a gangplank, ruling): the decks are the connected walkable areas with every `=` treated as water; a deck is manned at `n` players when a present player's spawn is on it. Items move between manned decks only in these ways: a counter-type station with walkable tiles of two manned decks on either side passes any item; a throw along one row or column, over at most `TUNING.throwRange` tiles that are all water or gangplank, passes ingredients only; cookware and containers (plates, bowls, dirty stacks) cross only on such counters. The dirty return and a sink must be reachable by the chefs of one deck, or the deck that has the dirty return must be linked to a deck with a sink by such a counter, so dirty plates can come back to be washed. A single player walks over the gangplank, so for one player it counts as floor and both sides are one deck.
 - `recipeWeights` keys are exactly `menu`. `starThresholds` are integers, the first > 0, strictly ascending (the wire schema accepts only integers, and content must never pass what the wire rejects). `plateCount > 0` if a menu recipe uses a plate, and `bowlCount > 0` if one uses a bowl; each is 0 otherwise.
-- `extraStations` follow §2.2 step 1: every override target is a plain counter `C` (ruling) and no tile is overridden twice for one player count, so the number of stations, and therefore every station id, is the same at 2, 3 and 4 players. The 3-player list is a prefix of the 4-player list.
+- `extraStations` follow §2.2 step 1: every override target is a plain counter `C` (ruling) and no tile is overridden twice for one player count, so the number of stations, and therefore every station id, is the same at every player count. The lists of 1 and 2 players are empty in the real levels, and the 3-player list is a prefix of the 4-player list.
 - Every level ships its final menu from the start (ruling): the Starter Kitchen menu is `banh-mi`, `fried-rice` in every milestone. A milestone that needs fewer dishes restricts them in its own tests, not in content.
 - After overrides, at every player count, the level has: a `plate-stack` if any menu recipe uses a plate, and a `bowl-stack` if any uses a bowl; and at least one `sink`, `dirty-return`, `serving-window` and `trash`.
 - **Completability:** for each menu recipe and component, the level has a crate of that ingredient and a sequence of transitions from `raw` to the required state. Each step must have its station: a `board` for chop; for a cook method, a `grill` (grill) or a stove that starts with cookware of that method (`U`/`F`/`M`). Also, the set of `cooked` components that use the same cookware type fits that cookware's capacity × the number of such stoves.
@@ -606,7 +608,7 @@ export interface InitialEquipment { stationId: number; def: CookwareId | "exting
 
 export interface LevelRuntime {
   def: LevelDef;
-  playerCount: 2 | 3 | 4;
+  playerCount: PlayerCount;
   width: number;
   height: number;
   tiles: TileType[];                   // row-major y * width + x. Station and spawn tiles are "floor"
@@ -619,7 +621,7 @@ export interface LevelRuntime {
 }
 
 /** Pure. Applies the profile's extraStations for playerCount, then parses as in §2.2. Throws on an invalid grid. */
-export function loadLevel(def: LevelDef, playerCount: 2 | 3 | 4): LevelRuntime;
+export function loadLevel(def: LevelDef, playerCount: PlayerCount): LevelRuntime;
 export function stationAt(level: LevelRuntime, x: number, y: number): StationInstance | null;
 /** Walkable now: floor/spawn, or a dynamic tile that is currently walkable. Reads level.world. Out of bounds is false. */
 export function isWalkableTile(level: LevelRuntime, x: number, y: number): boolean;
@@ -720,7 +722,7 @@ export function bodyFromSnap(snap: PlayerSnap): ChefBody;
 // packages/game-core/src/difficulty/index.ts
 import type { LevelDef, DifficultyProfile } from "@kc/game-content";
 /** def.profiles[String(playerCount)]. */
-export function selectProfile(def: LevelDef, playerCount: 2 | 3 | 4): DifficultyProfile;
+export function selectProfile(def: LevelDef, playerCount: PlayerCount): DifficultyProfile;
 ```
 
 ### 3.6 `items/`
@@ -1170,7 +1172,7 @@ export interface MatchState {
   matchId: string;
   levelId: string;
   seed: number;
-  playerCount: 2 | 3 | 4;
+  playerCount: PlayerCount;
   level: LevelRuntime;          // owns the stations and the server's CollisionWorld
   profile: DifficultyProfile;
   menu: RecipeDef[];            // level menu order
@@ -1199,7 +1201,7 @@ export interface MatchState {
  * items in this order: for each InitialEquipment in station id order, one cookware or extinguisher.
  * Clean counts: plateCount spread round-robin over the plate stacks in id order (bowls likewise).
  * Chefs at spawns[spawnIndex] tile centre, facing 64, v = 0. phase "countdown", tick 0.
- * Throws if players.length is not 2–4 or slots repeat.
+ * Throws if players.length is not 1–4 or slots repeat.
  */
 export function createMatch(opts: { matchId: string; level: LevelDef; players: MatchPlayerInit[]; seed: number }): MatchState;
 /** Accepts or drops one input (§5.2). Never throws on bad input; ignores it. */

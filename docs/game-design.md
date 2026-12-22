@@ -1,6 +1,6 @@
 # Kitchen Chaos — Game Design
 
-An online 3D co-op cooking game for 2–4 friends. Everyone shares one kitchen, one order queue and one score. Orders keep arriving, food keeps cooking while you're away, and burnt pans catch fire. Teamwork and talking are the whole game.
+An online 3D co-op cooking game for 1–4 players: made for friends, and playable alone. Everyone shares one kitchen, one order queue and one score. Orders keep arriving, food keeps cooking while you're away, and burnt pans catch fire. Teamwork and talking are the whole game.
 
 Everything here is original: recipes, ingredients, chefs, kitchens, models, sounds and names. The genre's core loop (prep → cook → plate → serve → wash) is shared with games like Overcooked 2, but no code, assets or level layouts are taken from them.
 
@@ -183,7 +183,7 @@ Adding a recipe later only needs new data and, for new ingredients, a model gene
 
 ## 8. Difficulty by player count
 
-The **level** defines one profile per player count (2, 3 and 4), and the match locks it in when it starts. Values are tuned individually per count, not multiplied:
+The **level** defines one profile per player count (1, 2, 3 and 4), and the match locks it in when it starts. Values are tuned individually per count, not multiplied:
 
 | Field | Meaning |
 |---|---|
@@ -197,14 +197,16 @@ The **level** defines one profile per player count (2, 3 and 4), and the match l
 
 Starter Kitchen example:
 
-| | 2 players | 3 players | 4 players |
-|---|---|---|---|
-| orderInterval | 22 s | 18 s | 15 s |
-| maxActiveOrders | 3 | 4 | 5 |
-| deadlineMultiplier | 1.0 | 0.95 | 0.9 |
-| plates | 4 | 5 | 6 |
-| stars (from the balance model, `docs/balance.md`; an estimate, to be retuned by playtest) | 105 / 170 / 340 | 190 / 320 / 550 | 270 / 450 / 755 |
-| extra stations | — | board at island | board + grill at island |
+| | 1 player | 2 players | 3 players | 4 players |
+|---|---|---|---|---|
+| orderInterval | 50 s | 22 s | 18 s | 15 s |
+| maxActiveOrders | 2 | 3 | 4 | 5 |
+| deadlineMultiplier | 2.0 | 1.0 | 0.95 | 0.9 |
+| plates | 3 | 4 | 5 | 6 |
+| stars (from the balance model, `docs/balance.md`; an estimate, to be retuned by playtest) | 60 / 95 / 160 | 105 / 170 / 340 | 190 / 320 / 550 | 270 / 450 / 755 |
+| extra stations | — | — | board at island | board + grill at island |
+
+**One player.** A lone chef does every step of a dish, so the profiles for one player send about one order per dish of work, never more than two at once, with long deadlines (×1.6 to ×2.0). A test plays every dish of every level with one scripted chef, using only walking and the two action keys, and requires each to be served well inside its deadline (`packages/game-core/src/match/solo.content.test.ts`).
 
 ## 9. Levels
 
@@ -262,9 +264,11 @@ Crates: `n` soup bones, `g` wheat noodles, `e` egg, `h` chicken, `r` rice, `t` p
 #CvCCCCC~CUMCXCC#
 #################
 ```
-**Mechanic — gangplank:** the `=` tile is walkable for 10 s, then retracts for 8 s, then repeats (and it starts extended). A chef standing on it when it retracts is pushed to the deck tile nearest to where they stand, so a chef nearly across lands on the deck they were heading for. Anything lying on it falls in the water: ingredients are lost, and equipment returns to its home station. Spawns put players on both decks: 1 and 3 on the left, 2 and 4 on the right, so with players assigned in player order (see above) both decks are manned at every player count.
+**Mechanic — gangplank:** the `=` tile is walkable for 10 s, then retracts for 8 s, then repeats (and it starts extended). A chef standing on it when it retracts is pushed to the deck tile nearest to where they stand, so a chef nearly across lands on the deck they were heading for. Anything lying on it falls in the water: ingredients are lost, and equipment returns to its home station. Spawns put players on both decks: 1 and 3 on the left, 2 and 4 on the right, so with players assigned in player order (see above) both decks are manned with two or more players. A single player starts on the left deck and walks over the gangplank for everything on the right one.
 
 **Crossing between decks.** The decks are the walkable areas with the gangplank counted as water. A counter with floor of two manned decks on either side passes any item. A throw along a row or column, over at most 5 tiles (the throw range) of water or gangplank, passes ingredients only. Cookware and containers (plates, bowls, the dirty stack) cross only on counters. The dirty return and the sink are on the same deck, or linked by such a counter, so plates can always come back to be washed.
+
+With one player nothing has to be handed over: the chef carries everything, containers included, across the gangplank while it is out.
 
 The level is designed for passing ingredients across the middle counters: one cook who tops up a hot pot one trip at a time across the plank waits lets the dish burn, while two chefs, or filling the pot off the heat, manage comfortably.
 
@@ -320,7 +324,7 @@ Background music is a light, generated loop that speeds up in the last 30 s. Vol
 
 - **Authentication:** Login and Register with errors shown inline. If the server can't be reached, a "can't reach the server" screen with Retry is shown instead of the login form.
 - **Main menu:** Play (create or join a room), Profile, Match history, How to play, Settings, Logout.
-- **Lobby:** room code with a copy button, 4 slots (name, chef preview, ready, host crown), the map picker (host only) with that map's difficulty for the current player count, and the Start button (host; enabled when at least 2 players are in and all are ready).
+- **Lobby:** room code with a copy button, 4 slots (name, chef preview, ready, host crown), the map picker (host only) with that map's difficulty for the current player count, and the Start button (host; enabled when everyone who is in is ready; a host who is alone in the room can start at once, without the ready flag).
 - **HUD:** orders across the top, then score with combo, the timer, a connection badge, name tags over chefs and progress rings over stations.
 - **Results:** team score, stars, completed and failed orders, tips, a per-player table (Served, Chopped, Cooked, Washed), a personal-best badge, and for the host Play again and Back to lobby. Other players see "Waiting for host" and a Leave room button.
 - **Profile:** username, display name, chef, total matches, best score and stars per level, recent matches.

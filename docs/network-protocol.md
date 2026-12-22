@@ -91,8 +91,8 @@ Levels, recipes and chefs are not served by the API. Both sides import the same 
 | `room:setReady` | `{ ready }` | `{ ok }` | Lobby only. |
 | `room:setChef` | `{ chefId }` | `{ ok }` | Lobby only. Also saved to the profile. An explicit pick is always honoured, duplicates included. |
 | `room:setLevel` | `{ levelId }` | `{ ok }` | Host only, lobby only. The level must be in `listLevels({ includeTest })`, where `includeTest` is true only when the server runs in test mode (`test-kitchen`); otherwise `invalid_level`. Clears everyone's ready flag. |
-| `room:start` | `{}` | `{ ok }` | Host only. Needs at least 2 connected players, and every connected player ready. Players who are disconnected at that moment are removed from the room and are not in the match. |
-| `room:restart` | `{}` | `{ ok }` | Host only ("Play again"), results phase. Needs at least 2 connected players. Starts a new match on the same level with the connected players. |
+| `room:start` | `{}` | `{ ok }` | Host only. Needs at least 1 connected player (`MIN_PLAYERS`), else `not_enough_players`. When 2 or more are connected, every one of them must be ready, else `players_not_ready`; a host who is the only connected player needs no ready flag. Players who are disconnected at that moment are removed from the room and are not in the match. |
+| `room:restart` | `{}` | `{ ok }` | Host only ("Play again"), results phase. Needs at least 1 connected player. Starts a new match on the same level with the connected players. |
 | `room:backToLobby` | `{}` | `{ ok }` | Host only ("Back to lobby"), results phase. Everyone's ready flag is cleared. Non-hosts on the results screen see "Waiting for host" and can leave with `room:leave`. |
 | `room:resync` | `{}` | `{ ok, room, keyframe? }` | Asks for the full state again (after a gap or a tab wake-up). |
 
@@ -167,7 +167,7 @@ interface MatchStart {
   matchId: string;
   levelId: string;
   seed: number;
-  playerCount: 2 | 3 | 4;
+  playerCount: 1 | 2 | 3 | 4;
   profile: DifficultyProfile;     // the locked-in profile for this match
   players: { userId: string; slot: number; chefId: string; displayName: string }[];
   serverTime: number;             // ms; sent, but the client ignores it

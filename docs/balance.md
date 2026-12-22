@@ -10,15 +10,15 @@ and paste the printed part below the "What this is" section (the script prints o
 
 ## What this is, and is not
 
-It is a deterministic **estimate**, not a playtest. It walks the real level grids (with the extra stations of each player count), takes the timings from the content data, and works out how many orders a team of 2, 3 or 4 could serve and what that scores. The numbers are a starting point for star thresholds; real tuning needs real players and is a data-only change (`starThresholds` in each level's profiles). The suggested thresholds were copied into the level data in Milestone 5 (test-kitchen is unchanged).
+It is a deterministic **estimate**, not a playtest. It walks the real level grids (with the extra stations of each player count), takes the timings from the content data, and works out how many orders a team of 1, 2, 3 or 4 could serve and what that scores. The numbers are a starting point for star thresholds; real tuning needs real players and is a data-only change (`starThresholds` in each level's profiles). The suggested thresholds were copied into the level data in Milestone 5 (test-kitchen is unchanged); those for one player were added in Milestone 9.
 
 ## Which numbers to trust
 
 - **1 and 2 stars** (60% of the average-team score, and the average-team score): the most reliable. They rest on the per-dish labour (a single-recipe calibration against the simulation's own scripted two-chef fried rice: 33 to 47 chef-seconds measured, about 40 modelled) and on an efficiency of 0.55 that is an assumption.
 - **3 stars** is less reliable. The model's near-perfect score (efficiency 0.8, combo 3, high tip on every order) is the ceiling of near-perfect play, not a target. The suggested 3 stars is therefore halfway between the average and the near-perfect score.
 - **Night-market with 4 players** is bounded by order supply in the model: the team can cook faster than orders spawn, so the estimate stops growing with skill there.
+- **One player:** the same model with one chef and the same efficiencies. As a check, a scripted chef in the real simulation that cooks one dish at a time, with walking and the two action keys only, scored 164 to 216 on starter-kitchen, 236 to 330 on night-market and 166 to 347 on floating-restaurant over 20 seeds each, with no expired order: 2 or 3 stars everywhere. The match test (`solo.content.test.ts`) keeps this true for 3 seeds per level.
 - Not modelled: per-order deadlines beyond the expiry estimate, fire and burning, dropped items, chefs blocking each other, hand-offs, learning.
-
 
 ## Assumptions
 
@@ -47,15 +47,17 @@ Model constants:
 
 ## Estimates
 
-| Level | Players | Orders (average) | Orders (fast) | Score (average) | Score (near-perfect) | Bottleneck | Suggested thresholds (1 / 2 / 3 stars) | Current thresholds |
+| Level | Players | Orders (average) | Orders (fast) | Score (average) | Score (near-perfect) | Bottleneck | Suggested stars | Current stars |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| starter-kitchen | 1 | 3 | 4 | 96 | 224 | team | 60 / 95 / 160 | 60 / 95 / 160 |
 | starter-kitchen | 2 | 6 | 9 | 172 | 504 | team | 105 / 170 / 340 | 105 / 170 / 340 |
 | starter-kitchen | 3 | 10 | 14 | 320 | 784 | team | 190 / 320 / 550 | 190 / 320 / 550 |
 | starter-kitchen | 4 | 14 | 19 | 448 | 1064 | team | 270 / 450 / 755 | 270 / 450 / 755 |
+| night-market | 1 | 5 | 7 | 171 | 408 | team | 105 / 170 / 290 | 105 / 170 / 290 |
 | night-market | 2 | 10 | 13 | 350 | 767 | team | 210 / 350 / 560 | 210 / 350 / 560 |
 | night-market | 3 | 14 | 17 | 497 | 1012 | team | 300 / 495 / 755 | 300 / 495 / 755 |
 | night-market | 4 | 17 | 21 | 612 | 1260 | order supply | 365 / 610 / 935 | 365 / 610 / 935 |
+| floating-restaurant | 1 | 3 | 5 | 120 | 320 | team | 70 / 120 / 220 | 70 / 120 / 220 |
 | floating-restaurant | 2 | 7 | 10 | 287 | 650 | team | 170 / 285 / 470 | 170 / 285 / 470 |
 | floating-restaurant | 3 | 10 | 14 | 418 | 921 | team | 250 / 420 / 670 | 250 / 420 / 670 |
 | floating-restaurant | 4 | 13 | 17 | 559 | 1139 | team | 335 / 560 / 850 | 335 / 560 / 850 |
-
