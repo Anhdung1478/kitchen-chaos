@@ -70,7 +70,7 @@ Workspace packages export their TypeScript source directly; there is no per-pack
 
 ## Database in brief
 
-PostgreSQL, through Prisma (`prisma/schema.prisma`). Eight models: `User` (account), `PlayerProfile` (display name, chef, lifetime totals), `PlayerSettings` (audio, graphics, key bindings, language), `Session` (a hashed session token per sign-in), `PasswordReset` (the one open reset code of a user, stored as a hash, with its tries and expiry), `Match` (one finished match: level, score, stars, times), `MatchParticipant` (each player's slot, chef, stats and personal-best flag in a match) and `LevelProgress` (best score, best stars and matches played per player and level). Positions, items, orders in progress and rooms are never stored. The tables, constraints and write rules are in [docs/database-schema.md](docs/database-schema.md).
+PostgreSQL, through Prisma (`prisma/schema.prisma`). Eight models: `User` (account), `PlayerProfile` (display name, chef, lifetime totals), `PlayerSettings` (audio, graphics, key bindings, language), `Session` (a hashed session token per sign-in), `PasswordReset` (a user's one open password reset: a hashed code with its tries, or, once the right code was typed, a hashed token; each with an expiry), `Match` (one finished match: level, score, stars, times), `MatchParticipant` (each player's slot, chef, stats and personal-best flag in a match) and `LevelProgress` (best score, best stars and matches played per player and level). Positions, items, orders in progress and rooms are never stored. The tables, constraints and write rules are in [docs/database-schema.md](docs/database-schema.md).
 
 ## Test results (2026-12-22, at commit 03cd08f)
 

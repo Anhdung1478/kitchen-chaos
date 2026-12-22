@@ -322,7 +322,7 @@ Background music is a light, generated loop that speeds up in the last 30 s. Vol
 
 ## 13. Screens
 
-- **Authentication:** Login, Register and "Forgot password?" with errors shown inline. A forgotten password is reset in two steps: enter the account's email, then the 6-digit code from the mail and a new password. The player then logs in with the new password. If the server can't be reached, a "can't reach the server" screen with Retry is shown instead of the login form.
+- **Authentication:** Login, Register and "Forgot password?" with errors shown inline. A forgotten password is reset on one screen: the player enters the account's email, and the page moves on only when an account uses it. Next it asks for the 6-digit code from the mail, and nothing else. After the right code the same box grows to take the new password. The player then logs in with it. If the server can't be reached, a "can't reach the server" screen with Retry is shown instead of the login form.
 - **Main menu:** Play (create or join a room), Profile, Match history, How to play, Settings, Logout.
 - **Lobby:** room code with a copy button, 4 slots (name, chef preview, ready, host crown), the map picker (host only) with that map's difficulty for the current player count, and the Start button (host; enabled when everyone who is in is ready; a host who is alone in the room can start at once, without the ready flag, but waits while a disconnected teammate still holds a slot).
 - **HUD:** orders across the top, then score with combo, the timer, a connection badge, name tags over chefs and progress rings over stations.

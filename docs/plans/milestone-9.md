@@ -17,9 +17,11 @@ Design approved by the owner on 2026-12-22. Two independent features. The game r
 
 ## B. Password reset by emailed code
 
-**Flow:** Login → "Forgot password?" → enter the email → a 6-digit code arrives → enter the code and a new password → back to Login with a success message. The code is typed on the site; the mail contains no link.
+**Flow:** Login → "Forgot password?" → enter the email → a 6-digit code arrives → enter the code and a new password → back to Login with a success message. The code is typed on the site; the mail contains no link. **(Replaced: see "Second version of the reset".)**
 
 ### API (`/api/auth`, same origin check, body limits and `noStore` as the other auth routes)
+
+**This table is replaced: see "Second version of the reset".**
 
 | Route | Body | Answers |
 |---|---|---|
@@ -31,9 +33,9 @@ Design approved by the owner on 2026-12-22. Two independent features. The game r
 - The code is 6 random digits from `node:crypto`, valid for 10 minutes, usable once. A new request replaces the old code. There is one row per user.
 - Only an Argon2 hash of the code is stored (existing `PasswordHasher`): a plain digest of six digits could be reversed at once.
 - Five wrong tries end a code. The try is counted in the database, atomically, before the code is checked, so parallel guesses cannot pass the limit.
-- Limits: requests 3 per email in 15 minutes and 10 per email in 24 hours, 10 per address in an hour; confirmations 20 per address in 15 minutes. Limits are keyed by the typed email, so they say nothing about whether an account exists.
-- Server-wide bounds: at most 200 reset mails in 24 hours; at the limit no new code is stored, so an earlier code stays valid. The work behind a request runs at most 2 at a time, with at most 50 waiting; further requests are dropped. Both cases still answer `202`, and each is logged at most once a minute.
-- **No account disclosure:** the request answers before any look-up, hashing or sending finishes, and the confirmation of an unknown email costs one dummy verify.
+- Limits: requests 3 per email in 15 minutes and 10 per email in 24 hours, 10 per address in an hour; confirmations 20 per address in 15 minutes. Limits are keyed by the typed email, so they say nothing about whether an account exists. **(The last sentence and the confirmation limit are replaced: see "Second version of the reset".)**
+- Server-wide bounds: at most 200 reset mails in 24 hours; at the limit no new code is stored, so an earlier code stays valid. The work behind a request runs at most 2 at a time, with at most 50 waiting; further requests are dropped. Both cases still answer `202`, and each is logged at most once a minute. **(What the request answers in these two cases is replaced: see "Second version of the reset".)**
+- **No account disclosure:** the request answers before any look-up, hashing or sending finishes, and the confirmation of an unknown email costs one dummy verify. **(Replaced: see "Second version of the reset".)**
 - **Success** is one transaction: new password hash, every session of the user deleted, the reset row deleted. Then every live socket of those sessions is disconnected and the account's login-failure limits are cleared. The user logs in again; the reset does not log them in.
 - Expired rows are deleted with the existing session purge.
 - Logs carry outcomes, a user id and error classes only: never an email address, a code or a mail body. The one exception is the development sender below.
@@ -48,13 +50,42 @@ Design approved by the owner on 2026-12-22. Two independent features. The game r
 
 ### Web
 
-- `/forgot-password`, two steps on one screen, linked from Login. Step two shows the email, a code field (numeric, one-time-code autofill), the new password with the registration rules, "Send again" with a 60-second countdown, and "Use another email".
-- Step one always says "If this email has an account, we sent a code."
+- `/forgot-password`, two steps on one screen, linked from Login. Step two shows the email, a code field (numeric, one-time-code autofill), the new password with the registration rules, "Send again" with a 60-second countdown, and "Use another email". **(Replaced: see "Second version of the reset".)**
+- Step one always says "If this email has an account, we sent a code." **(Replaced: see "Second version of the reset".)**
 - English and Vietnamese, keyboard and focus rules, and the existing form components.
 
 ### Known limits
 
-Accounts registered with an invented address cannot be recovered. Anyone can use up an email's request limit for a day. Gmail limits how many mails an account sends per day, so the server sends at most 200 reset mails in 24 hours. That limit is shared: someone who uses it up on purpose stops password resets for everyone until it clears or the server is restarted (logins are not affected). During a flood of requests extra ones are dropped without notice, and the player has to press "Send again".
+Accounts registered with an invented address cannot be recovered. Anyone can use up an email's request limit for a day. Gmail limits how many mails an account sends per day, so the server sends at most 200 reset mails in 24 hours. That limit is shared: someone who uses it up on purpose stops password resets for everyone until it clears or the server is restarted (logins are not affected). During a flood of requests extra ones are dropped without notice, and the player has to press "Send again". **(The last sentence, about dropped requests, is replaced: see "Second version of the reset".)**
+
+## Second version of the reset (2026-12-22)
+
+**Owner's decision:** the page moves on only when the email belongs to an account, the next step asks for the code alone, and after the right code the same box grows for the new password. So the page now tells whether an email has an account. This replaces the matching parts of section B; the rest of section B still holds.
+
+### Contract (`/api/auth/password-reset`)
+
+| Route | Body | Answers |
+|---|---|---|
+| `POST /request` | `{ email, language }` | `202 {}` when the account exists and the mail is queued; `404 email_not_found`; `400` validation; `429 too_many_attempts`; `503 mail_unavailable` (no sender); `503 mail_busy` (the queue is full or the day's mails are used up) |
+| `POST /verify` (new) | `{ email, code }` | `200 { resetToken }`; `400 invalid_reset_code` (wrong, expired, used, replaced or never issued); `400` validation; `429` |
+| `POST /confirm` | `{ resetToken, newPassword }` | `204`; `400 invalid_reset_code` (token unknown, used, replaced or expired); `400` validation (with `same_as_username` the token stays usable); `429` |
+
+- The request limits still apply before the look-up and count unknown addresses too, so addresses cannot be probed in bulk. The account is looked up before the answer; the mail is still sent after it.
+- Verify and confirm each allow 20 tries per address in 15 minutes.
+
+### Token
+
+The right code is spent at once, also under parallel requests, and is exchanged for a random 256-bit token, valid for 10 minutes and stored only as a hash. Only the token changes the password. Wrong codes typed afterwards do not destroy it. A new request replaces both the code and the token. The token is never logged or put in a URL.
+
+### Screen states (`/forgot-password`, one box)
+
+1. **Email.** The player moves on only after `202`. `email_not_found` is an error on the email field; `mail_busy` is a form error.
+2. **Code.** The email line, the code field, "Send", "Send again" with its countdown, and "Use another email". No password field.
+3. **Same box, extended,** after the right code. The code field stays, locked and shown as accepted; the new password field takes the place of "Send"; the box grows downward for "Save new password"; "Send again" is gone. Focus moves to the password field and the change is announced; no animation with reduced motion.
+
+Saving leads to Login with the success message. If the token has expired, the screen returns to state 2 with an empty code field, says that a new code is needed and offers "Send again" at once.
+
+"If this email has an account" is replaced by "We sent a code to your email."
 
 ## Tasks
 
