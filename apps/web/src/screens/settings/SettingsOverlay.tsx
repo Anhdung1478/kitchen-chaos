@@ -4,6 +4,7 @@ import { useT } from "../../i18n/useT";
 import { inputSampler } from "../../game/matchController";
 import { roomClient } from "../../net/roomClient";
 import { useMatchHud } from "../../state/matchHud";
+import { useRoom } from "../../state/room";
 import { Button } from "../../ui/Button";
 import { IconButton } from "../../ui/IconButton";
 import { Modal } from "../../ui/Modal";
@@ -21,6 +22,8 @@ const setOverlay = (overlayOpen: boolean) => useMatchHud.getState().set({ overla
 export function SettingsOverlay() {
   const t = useT();
   const open = useMatchHud((s) => s.overlayOpen);
+  // Nobody else holds a slot in the room: leaving ends the match.
+  const alone = useRoom((s) => s.room?.players.length === 1);
   const [confirming, setConfirming] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -93,7 +96,7 @@ export function SettingsOverlay() {
         closeOnEscape={false}
         showClose={false}
       >
-        <p>{t("game.leaveConfirmBody")}</p>
+        <p>{t(alone ? "game.leaveConfirmBodySolo" : "game.leaveConfirmBody")}</p>
         {error !== null ? (
           <p className={styles.captureError} role="alert">
             {error}

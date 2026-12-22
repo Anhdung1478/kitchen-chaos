@@ -184,6 +184,18 @@ describe("host-only rules", () => {
     expect(screen.getByTestId("lobby-start-hint")).toHaveTextContent(t("lobby.startNeedReady"));
   });
 
+  it("makes a lone host wait for a guest who is reconnecting, until their slot is free", () => {
+    renderLobby(room([player(0, ME), player(1, OTHER, { connected: false })]));
+    const start = screen.getByTestId("lobby-start");
+    expect(start).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByTestId("lobby-start-hint")).toHaveTextContent(
+      "Your teammate is reconnecting. Wait a moment.",
+    );
+    setRoom(room([player(0, ME)]));
+    expect(start).not.toHaveAttribute("aria-disabled");
+    expect(screen.queryByTestId("lobby-start-hint")).toBeNull();
+  });
+
   it("enables Start only when two connected players are ready, and shows a refused start", async () => {
     const d = deferred<AckResult<null>>();
     mocks.start.mockReturnValue(d.promise);

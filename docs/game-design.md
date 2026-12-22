@@ -324,7 +324,7 @@ Background music is a light, generated loop that speeds up in the last 30 s. Vol
 
 - **Authentication:** Login and Register with errors shown inline. If the server can't be reached, a "can't reach the server" screen with Retry is shown instead of the login form.
 - **Main menu:** Play (create or join a room), Profile, Match history, How to play, Settings, Logout.
-- **Lobby:** room code with a copy button, 4 slots (name, chef preview, ready, host crown), the map picker (host only) with that map's difficulty for the current player count, and the Start button (host; enabled when everyone who is in is ready; a host who is alone in the room can start at once, without the ready flag).
+- **Lobby:** room code with a copy button, 4 slots (name, chef preview, ready, host crown), the map picker (host only) with that map's difficulty for the current player count, and the Start button (host; enabled when everyone who is in is ready; a host who is alone in the room can start at once, without the ready flag, but waits while a disconnected teammate still holds a slot).
 - **HUD:** orders across the top, then score with combo, the timer, a connection badge, name tags over chefs and progress rings over stations.
 - **Results:** team score, stars, completed and failed orders, tips, a per-player table (Served, Chopped, Cooked, Washed), a personal-best badge, and for the host Play again and Back to lobby. Other players see "Waiting for host" and a Leave room button.
 - **Profile:** username, display name, chef, total matches, best score and stars per level, recent matches.

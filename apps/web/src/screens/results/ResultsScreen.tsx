@@ -105,7 +105,16 @@ export function ResultsScreen() {
     if (again.ok) return;
     if (r.code === "not_in_room" || again.code === "not_in_room") useRoom.getState().setRoom(null);
   };
-  const playAgain = () => void restartReq.run(async () => fail(await roomClient.restart()));
+  const playAgain = () =>
+    void restartReq.run(async () => {
+      const r = await roomClient.restart();
+      // The slot of a teammate who is away is held until the lobby, so say how to go on without them.
+      if (!r.ok && r.code === "not_enough_players") {
+        useToasts.getState().push("error", t("results.teammateAway"));
+        return;
+      }
+      await fail(r);
+    });
   const toLobby = () => void lobbyReq.run(async () => fail(await roomClient.backToLobby()));
   const leave = () => void leaveReq.run(async () => fail(await roomClient.leave()));
 

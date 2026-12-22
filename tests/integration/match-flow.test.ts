@@ -577,10 +577,47 @@ describe("disconnect and rejoin", () => {
     expect(result.players.map((p) => p.userId)).toEqual([a.userId, b.userId]);
     const results = await statePhase(a, "results");
     expect(results.players.map((p) => p.userId)).toEqual([a.userId, b.userId]);
+    expect(await ack(a, "room:restart")).toEqual({ ok: false, code: "not_enough_players" });
     expect(await ack(a, "room:backToLobby")).toEqual({ ok: true });
     const lobby = await statePhase(a, "lobby");
     expect(lobby.players.map((p) => p.userId)).toEqual([a.userId]);
   }, 60_000);
+
+  it("does not start without a guest who is reloading; once their slot is free the host starts alone", async () => {
+    const { a, b } = await readyLobby();
+    b.socket.close();
+    await stateWhere(a, (s) => connectedIn(s, b.userId) === false);
+    expect(await ack(a, "room:start")).toEqual({ ok: false, code: "not_enough_players" });
+
+    // Back in time: the guest is still in the room and plays the match.
+    const back = await reconnect(b);
+    await stateWhere(a, (s) => connectedIn(s, b.userId) === true);
+    expect(await ack(back, "room:setReady", { ready: true })).toEqual({ ok: true });
+    expect(await ack(a, "room:start")).toEqual({ ok: true });
+    for (const p of [a, back]) {
+      expect(MatchStartSchema.parse(await nextEvent(p.socket, "match:start")).playerCount).toBe(2);
+    }
+    await server.clock.advanceAsync(13_100);
+    await statePhase(a, "results");
+
+    // The same reload on the results screen: Play again waits for the guest too.
+    back.socket.close();
+    await stateWhere(a, (s) => connectedIn(s, b.userId) === false);
+    expect(await ack(a, "room:restart")).toEqual({ ok: false, code: "not_enough_players" });
+    const again = await reconnect(b);
+    await stateWhere(a, (s) => connectedIn(s, b.userId) === true);
+    expect(await ack(a, "room:backToLobby")).toEqual({ ok: true });
+    await statePhase(a, "lobby");
+
+    // Away for longer than the hold: the slot is free, and the host starts at once, not ready.
+    again.socket.close();
+    await stateWhere(a, (s) => connectedIn(s, b.userId) === false);
+    await server.clock.advanceAsync(20_000);
+    await stateWhere(a, (s) => !s.players.some((p) => p.userId === b.userId));
+    expect(await ack(a, "room:start")).toEqual({ ok: true });
+    const solo = MatchStartSchema.parse(await nextEvent(a.socket, "match:start"));
+    expect(solo.players.map((p) => p.userId)).toEqual([a.userId]);
+  });
 
   it("drops a player still disconnected when the host plays again", async () => {
     const a = await player();

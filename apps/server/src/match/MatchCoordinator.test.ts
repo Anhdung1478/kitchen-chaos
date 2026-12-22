@@ -344,7 +344,8 @@ describe("MatchCoordinator with one player", () => {
     clock.advance(LIMITS.emptyRoomMs);
     expect(rooms.findByUser(A.userId)).toBeUndefined();
     expect(clock.pendingTimers()).toBe(0);
-    expect(ended.length).toBeLessThanOrEqual(1);
+    // The match (13 s) was over before the minute was: its result went out once.
+    expect(ended).toHaveLength(1);
   });
 });
 

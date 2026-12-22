@@ -399,12 +399,12 @@ describe("checkStart and beginMatch", () => {
     expectOk(room.checkStart(uid(0)));
   });
 
-  it("keeps the ready rule when the only connected player is not the host", () => {
+  it("makes a guest who took over the host role wait for the old host's slot too", () => {
     const room = makeRoom(2);
     room.setConnected(uid(0), false, T);
-    expect(room.checkStart(uid(0))).toEqual({ ok: false, code: "players_not_ready" });
-    expect(() => room.beginMatch(MATCH_ID, T)).toThrow(/players_not_ready/);
     expect(room.migrateHost()).toBe(uid(1));
+    expect(room.checkStart(uid(1))).toEqual({ ok: false, code: "not_enough_players" });
+    expectOk(room.removePlayer(uid(0), T));
     expectOk(room.checkStart(uid(1)));
   });
 
@@ -438,11 +438,29 @@ describe("checkStart and beginMatch", () => {
     expect(room.checkStart(uid(0))).toEqual({ ok: false, code: "not_enough_players" });
   });
 
-  it("lets the host start alone when the other player is disconnected, and removes that player", () => {
+  it("makes a lone host wait while others hold their slots, ready or not, and frees them after", () => {
+    for (const ready of [false, true]) {
+      const room = makeRoom(3);
+      if (ready) readyAll(room);
+      room.setConnected(uid(1), false, T);
+      room.setConnected(uid(2), false, T);
+      expect(room.checkStart(uid(0))).toEqual({ ok: false, code: "not_enough_players" });
+      expectOk(room.removePlayer(uid(1), T));
+      expect(room.checkStart(uid(0))).toEqual({ ok: false, code: "not_enough_players" });
+      expectOk(room.removePlayer(uid(2), T));
+      expectOk(room.checkStart(uid(0)));
+    }
+  });
+
+  it("goes back to the ready rule when the guest is back", () => {
     const room = makeRoom(2);
+    expectOk(room.setReady(uid(0), true, T));
     room.setConnected(uid(1), false, T);
+    expect(room.checkStart(uid(0))).toEqual({ ok: false, code: "not_enough_players" });
+    room.setConnected(uid(1), true, T);
+    expect(room.checkStart(uid(0))).toEqual({ ok: false, code: "players_not_ready" });
+    expectOk(room.setReady(uid(1), true, T));
     expectOk(room.checkStart(uid(0)));
-    expect(room.beginMatch(MATCH_ID, T).removedUserIds).toEqual([uid(1)]);
   });
 
   it("is not blocked by a disconnected unready player, whom beginMatch removes", () => {
@@ -488,8 +506,7 @@ describe("checkStart and beginMatch", () => {
     const pair = makeRoom(2);
     readyAll(pair);
     pair.setConnected(uid(1), false, T);
-    expectOk(pair.checkStart(uid(0)));
-    expect(pair.beginMatch(MATCH_ID, T).removedUserIds).toEqual([uid(1)]);
+    expect(codeOf(pair.checkStart(uid(0)))).toBe("not_enough_players");
   });
 
   describe("beginMatch defends itself against a caller that skipped the check", () => {
@@ -506,6 +523,13 @@ describe("checkStart and beginMatch", () => {
       expectRefused(room, /not_enough_players/);
     });
 
+    it("throws in the lobby with one connected player (the other disconnected)", () => {
+      const room = makeRoom(2);
+      readyAll(room);
+      room.setConnected(uid(1), false, T);
+      expectRefused(room, /not_enough_players/);
+    });
+
     it("throws in the lobby with no connected player", () => {
       const room = makeRoom(2);
       readyAll(room);
@@ -518,6 +542,12 @@ describe("checkStart and beginMatch", () => {
       const room = makeRoom(2);
       expectOk(room.setReady(uid(0), true, T));
       expectRefused(room, /players_not_ready/);
+    });
+
+    it("throws in results with one connected player (the other disconnected)", () => {
+      const room = roomIn("results", 2);
+      room.setConnected(uid(1), false, T);
+      expectRefused(room, /not_enough_players/);
     });
 
     it("throws in results with no connected player", () => {
@@ -550,16 +580,29 @@ describe("results phase", () => {
     expect(roomIn("results").checkRestart(uid(1))).toEqual({ ok: false, code: "not_host" });
   });
 
-  it("checkRestart with one connected player starts a match for that player alone", () => {
+  it("checkRestart lets the only player in the room play again", () => {
     const solo = roomIn("results", 1);
     expectOk(solo.checkRestart(uid(0)));
     expect(solo.beginMatch(MATCH_ID_2, T).removedUserIds).toEqual([]);
     expect(solo.phase).toBe("countdown");
+  });
 
+  it("checkRestart with one connected player and a held slot → not_enough_players, until it is back", () => {
     const room = roomIn("results", 2);
     room.setConnected(uid(1), false, T);
+    expect(room.checkRestart(uid(0))).toEqual({ ok: false, code: "not_enough_players" });
+    room.setConnected(uid(1), true, T);
     expectOk(room.checkRestart(uid(0)));
-    expect(room.beginMatch(MATCH_ID_2, T).removedUserIds).toEqual([uid(1)]);
+    expect(room.beginMatch(MATCH_ID_2, T).removedUserIds).toEqual([]);
+  });
+
+  it("a host whose guest is gone goes back to the lobby and can start alone there", () => {
+    const room = roomIn("results", 2);
+    room.setConnected(uid(1), false, T);
+    expectOk(room.checkBackToLobby(uid(0)));
+    room.backToLobby(T);
+    expect(room.players().map((p) => p.userId)).toEqual([uid(0)]);
+    expectOk(room.checkStart(uid(0)));
   });
 
   it("checkRestart with no connected player → not_enough_players", () => {
@@ -789,9 +832,8 @@ describe("error precedence: not_in_room, not_host, wrong_phase, then the action'
     expect(codeOf(countdown.checkStart(uid(0)))).toBe("wrong_phase");
   });
 
-  it("not_enough_players before players_not_ready (no connected player, nobody ready)", () => {
+  it("not_enough_players before players_not_ready (one connected, unready player)", () => {
     const room = makeRoom(2);
-    room.setConnected(uid(0), false, T);
     room.setConnected(uid(1), false, T);
     expect(codeOf(room.checkStart(uid(0)))).toBe("not_enough_players");
   });
@@ -988,8 +1030,9 @@ function expectedMatchCheck(room: Room, userId: string, op: "start" | "restart")
   if (room.hostUserId !== userId) return "not_host";
   if (room.phase !== (op === "start" ? "lobby" : "results")) return "wrong_phase";
   if (connected.length < LIMITS.minPlayersToStart) return "not_enough_players";
-  const hostAlone = connected.length === 1 && connected[0]?.userId === room.hostUserId;
-  if (op === "start" && !hostAlone && connected.some((p) => !p.ready)) return "players_not_ready";
+  const alone = room.players().length === 1;
+  if (connected.length === 1 && !alone) return "not_enough_players";
+  if (op === "start" && !alone && connected.some((p) => !p.ready)) return "players_not_ready";
   return "ok";
 }
 
@@ -998,8 +1041,9 @@ function beginMatchAllowed(room: Room): boolean {
   const connected = room.connectedPlayers();
   if (room.phase !== "lobby" && room.phase !== "results") return false;
   if (connected.length < LIMITS.minPlayersToStart) return false;
-  if (room.phase === "results" || connected.every((p) => p.ready)) return true;
-  return connected.length === 1 && connected[0]?.userId === room.hostUserId;
+  if (room.players().length === 1) return true;
+  if (connected.length === 1) return false;
+  return room.phase === "results" || connected.every((p) => p.ready);
 }
 
 /** The id `migrateHost` should report, or null for "unchanged". */

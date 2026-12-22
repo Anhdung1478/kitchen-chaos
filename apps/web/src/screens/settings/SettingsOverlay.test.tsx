@@ -12,7 +12,7 @@ import {
   TEST_USER_IDS,
 } from "../../game/testing/snapshots";
 import { useLanguage } from "../../i18n/language";
-import type { InputMsg } from "../../net/protocol";
+import type { InputMsg, RoomPlayer } from "../../net/protocol";
 import { useMatchHud } from "../../state/matchHud";
 import { useRoom } from "../../state/room";
 import { useSettings } from "../../state/settings";
@@ -196,6 +196,29 @@ describe("SettingsOverlay", () => {
     await userEvent.click(screen.getByTestId("settings-leave-match"));
     await userEvent.click(screen.getByTestId("settings-leave-confirm"));
     expect(mocks.leave).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    { others: 0, en: "leaving ends the match", vi: "trận đấu kết thúc" },
+    { others: 1, en: "Your team keeps cooking without you", vi: "Cả đội sẽ nấu tiếp" },
+  ])("says what leaving does with $others other players", async ({ others, en, vi: inVi }) => {
+    const member = (slot: 0 | 1): RoomPlayer => ({
+      userId: TEST_USER_IDS[slot]!,
+      slot,
+      displayName: `Chef${slot}`,
+      chefId: "tomato",
+      ready: false,
+      connected: slot === 0, // an away player still holds a slot, so the match goes on
+    });
+    const current = useRoom.getState().room!;
+    const players = others === 0 ? [member(0)] : [member(0), member(1)];
+    useRoom.getState().setRoom({ ...current, players });
+    render(<SettingsOverlay />);
+    act(() => useMatchHud.getState().set({ overlayOpen: true }));
+    await userEvent.click(screen.getByTestId("settings-leave-match"));
+    expect(screen.getByText(en, { exact: false })).toBeInTheDocument();
+    act(() => useLanguage.getState().setLang("vi"));
+    expect(screen.getByText(inVi, { exact: false })).toBeInTheDocument();
   });
 
   it("shows the error when leaving fails", async () => {

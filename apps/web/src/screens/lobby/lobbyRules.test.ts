@@ -42,11 +42,6 @@ describe("startState", () => {
     const r = room([player(0, { ready: true, connected: false })]);
     expect(startState(r, "u0")).toEqual({ canStart: false, hint: "needPlayers" });
   });
-  it("keeps the ready rule when the only connected player is not the host", () => {
-    const r = room([player(0, { connected: false }), player(1)]);
-    expect(startState(r, "u0").hint).toBe("needReady");
-    expect(startState(r, "u1").hint).toBe("notHost");
-  });
   it("needs ready when a connected player is not ready", () => {
     expect(startState(room([player(0, { ready: true }), player(1)]), "u0")).toEqual({
       canStart: false,
@@ -69,9 +64,11 @@ describe("startState", () => {
     ]);
     expect(startState(r, "u0").canStart).toBe(true);
   });
-  it("does not count a disconnected player: the host left with one is alone", () => {
-    const r = room([player(0), player(1, { connected: false })]);
-    expect(startState(r, "u0")).toEqual({ canStart: true, hint: null });
+  it("makes a lone host wait while a disconnected player holds a slot, ready or not", () => {
+    for (const ready of [false, true]) {
+      const r = room([player(0, { ready }), player(1, { ready, connected: false })]);
+      expect(startState(r, "u0")).toEqual({ canStart: false, hint: "needPlayers" });
+    }
   });
   it("is notHost for everyone but the host, even when ready", () => {
     const r = room([player(0, { ready: true }), player(1, { ready: true })]);

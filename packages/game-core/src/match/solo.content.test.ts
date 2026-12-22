@@ -48,7 +48,17 @@ interface Solo {
   crossings: () => number;
 }
 
-/** Drives the chef; with stopAtEnd a tick that finishes the match throws, which ends the script. */
+/** Ends the script of a whole match; any other error is a failure of the test. */
+class MatchOver extends Error {}
+
+/** Whether the script ended with MatchOver: the bot wraps errors to name its step, keeping the cause. */
+function endedByMatch(e: unknown): boolean {
+  let error = e;
+  while (error instanceof Error && !(error instanceof MatchOver)) error = error.cause;
+  return error instanceof MatchOver;
+}
+
+/** Drives the chef; with stopAtEnd the tick that finishes the match throws MatchOver. */
 function drive(state: MatchState, stopAtEnd = false): Solo {
   const chef = state.players[0];
   if (chef === undefined) throw new Error("no chef");
@@ -74,7 +84,7 @@ function drive(state: MatchState, stopAtEnd = false): Solo {
         crossings += 1;
         side = now;
       }
-      if (stopAtEnd && s.phase === "finished") throw new Error("the match is over");
+      if (stopAtEnd && s.phase === "finished") throw new MatchOver();
     },
   });
   return { d, longestStep: () => longest, longestPush: () => push, crossings: () => crossings };
@@ -148,7 +158,7 @@ function playToTheEnd(solo: Solo): void {
       cookAndServe(solo.d, 0, recipeId);
     }
   } catch (e) {
-    if (state.phase !== "finished") throw e;
+    if (!endedByMatch(e)) throw e;
   }
 }
 

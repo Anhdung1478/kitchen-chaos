@@ -90,7 +90,7 @@ export const vi: Messages = {
     already_in_room: "Bạn đang ở trong một phòng rồi.",
     not_in_room: "Bạn chưa vào phòng nào.",
     not_host: "Chỉ chủ phòng mới làm được việc này.",
-    not_enough_players: "Cần ít nhất 1 đầu bếp.",
+    not_enough_players: "Đồng đội đang kết nối lại. Chờ một chút nhé!",
     players_not_ready: "Vẫn còn người chưa sẵn sàng.",
     invalid_level: "Căn bếp này không có sẵn.",
     invalid_chef: "Đầu bếp này không có sẵn.",
@@ -150,7 +150,7 @@ export const vi: Messages = {
     map: "Căn bếp",
     hostPicksMap: "Chủ phòng sẽ chọn căn bếp.",
     start: "Bắt đầu nấu!",
-    startNeedPlayers: "Cần ít nhất 1 đầu bếp mới bắt đầu được.",
+    startNeedPlayers: "Đồng đội đang kết nối lại. Chờ một chút nhé!",
     startNeedReady: "Đang chờ mọi người sẵn sàng.",
     waitingForHost: "Đang chờ chủ phòng bắt đầu…",
     leave: "Rời phòng",
@@ -260,6 +260,8 @@ export const vi: Messages = {
     leaveConfirmTitle: "Rời trận đấu?",
     leaveConfirmBody:
       "Cả đội sẽ nấu tiếp mà không có bạn, và bạn không quay lại trận này được nữa.",
+    leaveConfirmBodySolo:
+      "Trong bếp chỉ có mình bạn, nên rời đi là trận đấu kết thúc và điểm không được lưu.",
     stay: "Ở lại",
     reload: "Tải lại trang",
   },
@@ -293,6 +295,8 @@ export const vi: Messages = {
       washed: "Đã rửa",
     },
     playAgain: "Chơi lại",
+    teammateAway:
+      "Đồng đội đang kết nối lại. Chờ một chút, hoặc về phòng chờ rồi bắt đầu một mình nhé!",
     backToLobby: "Về phòng chờ",
     waitingForHost: "Đang chờ chủ phòng…",
     leaveRoom: "Rời phòng",

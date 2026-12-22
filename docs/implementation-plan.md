@@ -1,6 +1,6 @@
 # Kitchen Chaos Implementation Plan
 
-**Goal:** Build a complete, playable, online 3D co-op cooking game for 2–4 authenticated players, with 6 recipes, 3 levels, persistent progress and a deployable server. **Platform:** PC (desktop and laptop) browsers only, by the owner's decision of 2026-12-17: no phone, tablet or touch support is planned or tested; small desktop windows, down to 640×360, remain supported as a PC case. Macs and the Safari browser are not supported and not tested for now (nobody in the owner's group plays on a Mac); the game is built and tested in Chromium only (the real-browser passes and the end-to-end suite run in Chromium), and Firefox and Edge were not tested. Support is deferred: it is to be added later, if it is needed (when someone in the group plays on a Mac).
+**Goal:** Build a complete, playable, online 3D co-op cooking game for 1–4 authenticated players, with 6 recipes, 3 levels, persistent progress and a deployable server. **Platform:** PC (desktop and laptop) browsers only, by the owner's decision of 2026-12-17: no phone, tablet or touch support is planned or tested; small desktop windows, down to 640×360, remain supported as a PC case. Macs and the Safari browser are not supported and not tested for now (nobody in the owner's group plays on a Mac); the game is built and tested in Chromium only (the real-browser passes and the end-to-end suite run in Chromium), and Firefox and Edge were not tested. Support is deferred: it is to be added later, if it is needed (when someone in the group plays on a Mac).
 
 **Architecture:** A pnpm monorepo. A pure, deterministic simulation (`game-core`) runs on an authoritative Node server at 60 Hz. Browsers send one input per tick and receive snapshots at 20 Hz over Socket.IO, predict their own movement with the same code at the same fixed step, and render with React Three Fiber using procedural Three.js models. Accounts and finished match results are stored in PostgreSQL through Prisma.
 
@@ -32,7 +32,7 @@ Each track task names the master-plan tasks below that it serves (its `**Milesto
 - The server is authoritative. Clients send inputs only: never positions, item ids, scores or results.
 - Never store or log plaintext passwords or session tokens. Never commit secrets: `.env` is git-ignored and `.env.example` holds placeholders.
 - No database writes per tick, movement or animation. The only match write is the result transaction at match end.
-- Rooms hold 1–4 players (2–4 until Milestone 9). With 2 or more connected, all must be ready; a host who is alone can start at once.
+- Rooms hold 1–4 players (2–4 until Milestone 9). With 2 or more connected, all must be ready; a host who is the only player holding a slot can start at once.
 - All content is original. Recipes, levels and ingredients are data in `game-content`; adding one must not need engine changes.
 - All visible text goes through i18n (`en` default, `vi`). Dish names follow the language: the English UI uses Phở bò, Bánh mì, Fried rice, Ramen, Fresh spring rolls, Curry rice; the Vietnamese UI uses Phở bò, Bánh mì, Cơm chiên, Mì ramen, Gỏi cuốn, Cơm cà ri.
 - The 3D game is rendered with Three.js. No 2D canvas or CSS stand-in for gameplay.

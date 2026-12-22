@@ -198,10 +198,11 @@ export class Room {
   }
 
   /**
-   * Whether the host may start: enough connected players, every connected player ready. A host
-   * who is the only connected player needs no ready flag: there is nobody to wait for.
-   * Disconnected players are ignored (`beginMatch` removes them). On success, call `beginMatch`
-   * in the same synchronous block.
+   * Whether the host may start: every connected player is ready, or the host is the only player
+   * holding a slot and so has nobody to wait for. With two or more connected, disconnected
+   * players are ignored (`beginMatch` removes them); a host left alone by them must wait until
+   * they are back or their slots are free, so that a guest who is reloading is not thrown out.
+   * On success, call `beginMatch` in the same synchronous block.
    */
   checkStart(userId: string): RoomOutcome<void> {
     const player = this.#guard(userId, { hostOnly: true, phase: "lobby" });
@@ -249,8 +250,8 @@ export class Room {
   }
 
   /**
-   * "Play again": host only, results only, enough connected players. On success, call
-   * `beginMatch` in the same synchronous block.
+   * "Play again": host only, results only, with the player rules of `checkStart` but the ready
+   * flags. On success, call `beginMatch` in the same synchronous block.
    */
   checkRestart(userId: string): RoomOutcome<void> {
     const player = this.#guard(userId, { hostOnly: true, phase: "results" });
@@ -357,14 +358,16 @@ export class Room {
   }
 
   /**
-   * Why a match cannot start now, or null: too few connected players, or (in the lobby only)
-   * a connected player who is not ready, unless the host is the only connected player.
+   * Why a match cannot start now, or null. `not_enough_players`: nobody is connected, or one
+   * player is while others still hold their slots. `players_not_ready` (in the lobby only): a
+   * connected player is not ready, unless that player is the only one in the room.
    */
   #matchStartProblem(): "not_enough_players" | "players_not_ready" | null {
     const connected = this.#players.filter((p) => p.connected);
     if (connected.length < LIMITS.minPlayersToStart) return "not_enough_players";
-    const hostAlone = connected.length === 1 && connected[0]?.userId === this.#hostUserId;
-    if (this.#phase === "lobby" && !hostAlone && connected.some((p) => !p.ready)) {
+    const alone = this.#players.length === 1;
+    if (connected.length === 1 && !alone) return "not_enough_players";
+    if (this.#phase === "lobby" && !alone && connected.some((p) => !p.ready)) {
       return "players_not_ready";
     }
     return null;

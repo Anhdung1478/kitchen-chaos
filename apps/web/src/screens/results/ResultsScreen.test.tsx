@@ -119,6 +119,27 @@ describe("ResultsScreen", () => {
     expect(mocks.backToLobby).toHaveBeenCalledTimes(1);
   });
 
+  it("lets a player who is alone play again, and says why when a teammate is away", async () => {
+    setRoom(ME);
+    useMatchHud.getState().set({ result: { ...result(2), playerCount: 1 } });
+    render(
+      <>
+        <ResultsScreen />
+        <ToastHost />
+      </>,
+    );
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    await user.click(screen.getByTestId("results-play-again"));
+    expect(mocks.restart).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId("toast")).toBeNull();
+
+    mocks.restart.mockResolvedValue({ ok: false, code: "not_enough_players" });
+    await user.click(screen.getByTestId("results-play-again"));
+    expect(await screen.findByTestId("toast")).toHaveTextContent(t("results.teammateAway"));
+    expect(mocks.resync).not.toHaveBeenCalled();
+    expect(screen.getByTestId("results-back-to-lobby")).toBeEnabled();
+  });
+
   it("keeps the 'Best combo' header and says what it is in a title, in both languages", () => {
     setRoom(ME);
     useMatchHud.getState().set({ result: result(2) });

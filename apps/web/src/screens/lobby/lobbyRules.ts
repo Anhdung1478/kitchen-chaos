@@ -12,9 +12,11 @@ export function startState(
   if (room.hostUserId !== myUserId) return { canStart: false, hint: "notHost" };
   const connected = room.players.filter((p) => p.connected);
   if (connected.length < MIN_PLAYERS) return { canStart: false, hint: "needPlayers" };
-  // A host who is the only connected player has nobody to wait for, so needs no ready flag.
-  const hostAlone = connected.length === 1 && connected[0]?.userId === room.hostUserId;
-  if (!hostAlone && connected.some((p) => !p.ready)) return { canStart: false, hint: "needReady" };
+  // The only player holding a slot has nobody to wait for, so needs no ready flag. A host whose
+  // teammates are away but still hold their slots waits for them.
+  const alone = room.players.length === 1;
+  if (connected.length === 1 && !alone) return { canStart: false, hint: "needPlayers" };
+  if (!alone && connected.some((p) => !p.ready)) return { canStart: false, hint: "needReady" };
   return { canStart: true, hint: null };
 }
 
