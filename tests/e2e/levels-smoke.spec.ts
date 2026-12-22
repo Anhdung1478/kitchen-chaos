@@ -1,4 +1,5 @@
 import type { Page } from "@playwright/test";
+import { en } from "../../apps/web/src/i18n/en";
 import { registerNewAccount, setGraphicsQuality } from "./support/accounts";
 import { unexpectedConsoleProblems } from "./support/console";
 import { debugGraphics, debugMatch, debugRoom, waitForWarmScene } from "./support/debug";
@@ -135,8 +136,7 @@ for (const levelId of LEVELS) {
       }
     }
 
-    // Once, on the first level: an order card shows its dish as a rendered image or as the
-    // labelled fallback dot (software GL may not have rendered the image yet).
+    // Once, on the first level: an order card shows its dish's rendered image, not the fallback dot.
     if (levelId === "starter-kitchen") {
       await expect
         .poll(async () => (await debugMatch(host))?.orders.length ?? 0, { timeout: 20_000 })
@@ -145,13 +145,14 @@ for (const levelId of LEVELS) {
       if (order === undefined) throw new Error("no order");
       const card = host.getByTestId(`hud-order-${order.id}`);
       await expect(card).toBeVisible({ timeout: 15_000 });
-      // The dish icon carries the dish name: as the image's alt, or as the fallback dot's label
-      // (the ingredient icons carry their own names).
-      const dish = await card.getAttribute("aria-label");
-      expect(dish, "the order card's dish name").toBeTruthy();
-      await expect(
-        card.locator(`img[alt="${dish}"], [role="img"][aria-label="${dish}"]`).first(),
-      ).toBeVisible({ timeout: 15_000 });
+      // The dish's name, from the catalogue the client shows it from. The card's accessible name
+      // is that name and then the ingredients; the dish image's alt is the name alone.
+      const recipeId = await card.getAttribute("data-recipe");
+      const dish = (en.recipe as Readonly<Record<string, string>>)[recipeId ?? ""];
+      if (dish === undefined) throw new Error(`no English name for the dish "${recipeId}"`);
+      const label = await card.getAttribute("aria-label");
+      expect(label?.startsWith(`${dish}: `), `the order card's name "${label}"`).toBe(true);
+      await expect(card.locator(`img[alt="${dish}"]`)).toBeVisible({ timeout: 15_000 });
     }
 
     // The test match runs out; both reach the Results screen with the result saved.

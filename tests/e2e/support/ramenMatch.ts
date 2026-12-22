@@ -1,3 +1,4 @@
+import { getRecipe, TUNING } from "../../../packages/game-content/src/index";
 import type { PlayerCount } from "../../../packages/shared/src/index";
 import { registerNewAccount, setGraphicsQuality } from "./accounts";
 import { unexpectedConsoleProblems } from "./console";
@@ -8,8 +9,12 @@ import type { Chef } from "./kitchen";
 import { chefsBySpawn, cookRamen } from "./ramen";
 import { startMatch, waitForPhase } from "./rooms";
 
-/** First ramen served early in test-kitchen: 30 base + 12 tip at combo 1 (track-content Task 4). */
-export const FIRST_RAMEN_SCORE = 42;
+/**
+ * First ramen served early in test-kitchen: its base score plus the highest tip at combo 1 (the
+ * tip is not multiplied yet). Both numbers come from the content package, so a price change
+ * cannot leave this behind.
+ */
+export const FIRST_RAMEN_SCORE = getRecipe("ramen").baseScore + TUNING.tipHigh;
 
 /**
  * The milestone 4 match flow for `count` players (plan item 4.11): real accounts in their own
