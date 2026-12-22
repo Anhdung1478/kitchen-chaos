@@ -16,28 +16,43 @@ describe("moreBelow", () => {
 function Probe({ rows }: { rows: number }) {
   const ref = useRef<HTMLDivElement>(null);
   const more = useMoreBelow(ref, rows);
-  return <div ref={ref} data-testid="area" data-more={String(more)} />;
+  return (
+    <div ref={ref} data-testid="area" data-more={String(more)}>
+      <div data-testid="content" />
+    </div>
+  );
 }
 
-function size(
-  el: HTMLElement,
-  v: { scrollHeight: number; clientHeight: number; scrollTop: number },
-) {
-  for (const [k, value] of Object.entries(v)) {
-    Object.defineProperty(el, k, { value, configurable: true, writable: true });
+function size(testId: string, values: Partial<Record<keyof HTMLElement, number>>) {
+  for (const [k, value] of Object.entries(values)) {
+    Object.defineProperty(screen.getByTestId(testId), k, {
+      value,
+      configurable: true,
+      writable: true,
+    });
   }
 }
 
 describe("useMoreBelow", () => {
   it("follows scrolling and the rows changing", () => {
     const { rerender } = render(<Probe rows={4} />);
-    const el = screen.getByTestId("area");
-    expect(el.dataset.more).toBe("false");
-    size(el, { scrollHeight: 400, clientHeight: 200, scrollTop: 0 });
+    const area = screen.getByTestId("area");
+    expect(area).toHaveAttribute("data-more", "false");
+    size("area", { scrollHeight: 400, clientHeight: 200, scrollTop: 0 });
+    size("content", { offsetHeight: 400 });
     rerender(<Probe rows={5} />);
-    expect(el.dataset.more).toBe("true");
-    size(el, { scrollHeight: 400, clientHeight: 200, scrollTop: 200 });
-    fireEvent.scroll(el);
-    expect(el.dataset.more).toBe("false");
+    expect(area).toHaveAttribute("data-more", "true");
+    size("area", { scrollTop: 200 });
+    fireEvent.scroll(area);
+    expect(area).toHaveAttribute("data-more", "false");
+  });
+
+  it("does not count where a row is drawn while it moves in", () => {
+    const { rerender } = render(<Probe rows={1} />);
+    // Every row fits; the last one is still on its way up, which adds to the scrollable height.
+    size("area", { scrollHeight: 92, clientHeight: 80, scrollTop: 0 });
+    size("content", { offsetHeight: 80 });
+    rerender(<Probe rows={2} />);
+    expect(screen.getByTestId("area")).toHaveAttribute("data-more", "false");
   });
 });
