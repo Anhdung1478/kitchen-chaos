@@ -1,7 +1,5 @@
 import { type PartSpec } from "../../geometry";
 import { FOOD } from "../../style/palette";
-import { PIECE_LAYOUTS } from "../../style/proportions";
-import { pieces } from "../common";
 import type { LookBuild } from "../common";
 import { centred, leafOutline, rotationFromAxes } from "./shared";
 
@@ -9,7 +7,7 @@ const C = FOOD.herbs;
 const rad = (deg: number): number => (deg * Math.PI) / 180;
 
 const STEM_LENGTH = 0.3;
-const YAWS = [-30, -15, 0, 15, 30] as const;
+const YAWS = [-38, -19, 0, 19, 38] as const;
 
 /** Height of a stem above the table at fraction t of its length: a gentle arch. */
 const archAt = (t: number): number => 0.02 + 0.1 * t * (1 - 0.5 * t);
@@ -58,12 +56,12 @@ export function herbsRaw(): LookBuild {
       const along = tangent.map((v) => v / norm) as [number, number, number];
       const [px, py, pz] = at(t);
       parts.push({
-        shape: { kind: "extrude", outline: leafOutline(0.08, 0.045), depth: 0.008 },
+        shape: { kind: "extrude", outline: leafOutline(0.105, 0.064), depth: 0.008 },
         color: C.raw,
         position: [
-          px + along[0] * 0.04 + width[0] * 0.02,
-          py + along[1] * 0.04 + width[1] * 0.02,
-          pz + along[2] * 0.04 + width[2] * 0.02,
+          px + along[0] * 0.045 + width[0] * 0.03,
+          py + along[1] * 0.045 + width[1] * 0.03,
+          pz + along[2] * 0.045 + width[2] * 0.03,
         ],
         rotation: rotationFromAxes(along, width),
       });
@@ -72,33 +70,35 @@ export function herbsRaw(): LookBuild {
   return { parts: centred(parts), material: "matte", layer: "topping", pieces: 1 };
 }
 
-const MOUND_RADIUS = 0.075;
-const MOUND_SQUASH = 0.28;
+/** Radius of the round heap of chopped herbs and how flat it is. */
+const HEAP = { radius: 0.12, squash: 0.24 } as const;
+const FLECKS = 14;
 
-/** A low mound of chopped herbs with fourteen bold leaf flecks scattered over and around it. */
+/** A low heap of chopped herbs, covered with fourteen bold leaves in three greens that reach over its edge. */
 export function herbsChopped(): LookBuild {
+  const { radius, squash } = HEAP;
   const parts: PartSpec[] = [
     {
-      shape: { kind: "sphere", radius: MOUND_RADIUS, widthSegments: 12, heightSegments: 8 },
+      shape: { kind: "sphere", radius, widthSegments: 12, heightSegments: 8 },
       color: C.mound,
-      scale: [1, MOUND_SQUASH, 1],
-      position: [0, MOUND_RADIUS * MOUND_SQUASH, 0],
+      scale: [1, squash, 1],
+      position: [0, radius * squash, 0],
     },
   ];
-  const flecks = pieces("scatter14", (i) => {
-    const [x = 0, z = 0] = PIECE_LAYOUTS.scatter14[i] ?? [0, 0];
-    const r = Math.hypot(x, z);
-    const surface =
-      r < MOUND_RADIUS
-        ? MOUND_RADIUS * MOUND_SQUASH + MOUND_SQUASH * Math.sqrt(MOUND_RADIUS ** 2 - r ** 2)
-        : 0.008;
-    const tilt = rad(i % 2 === 0 ? 22 : -26);
-    const fleck: PartSpec = {
-      shape: { kind: "extrude", outline: leafOutline(0.075, 0.042, 4), depth: 0.007 },
-      color: i % 3 === 0 ? C.stem : i % 2 === 0 ? C.raw : C.fleck,
-      rotation: [-Math.PI / 2 + tilt, 0, 0],
-    };
-    return [{ ...fleck, position: [0, surface, 0] as const }];
-  });
-  return { parts: centred([...parts, ...flecks]), material: "matte", layer: "topping", pieces: 15 };
+  for (let i = 0; i < FLECKS; i += 1) {
+    // Golden-angle steps outwards: evenly spread without a pattern.
+    const r = 0.155 * Math.sqrt((i + 0.4) / FLECKS);
+    const angle = i * 2.4;
+    const top = radius * squash + squash * Math.sqrt(Math.max(0, radius ** 2 - r ** 2));
+    parts.push({
+      shape: { kind: "extrude", outline: leafOutline(0.095, 0.054, 4), depth: 0.007 },
+      color: [C.fleck, C.stem, C.raw][i % 3] ?? C.raw,
+      position: [r * Math.cos(angle), top + 0.004, r * Math.sin(angle)],
+      rotation: rotationFromAxes(
+        [Math.cos(angle * 1.7), i % 2 === 0 ? 0.24 : -0.22, Math.sin(angle * 1.7)],
+        [Math.sin(angle * 1.7), 0.2, -Math.cos(angle * 1.7)],
+      ),
+    });
+  }
+  return { parts: centred(parts), material: "matte", layer: "topping", pieces: FLECKS + 1 };
 }

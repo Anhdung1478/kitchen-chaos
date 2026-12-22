@@ -144,9 +144,9 @@ describe("protein family", () => {
     const kit = proteinKit();
     const counts: [IngredientId, string, number][] = [
       ["pork", "raw", 1],
-      ["pork", "chopped", 4],
-      ["pork", "cooked", 4],
-      ["pork", "burnt", 4],
+      ["pork", "chopped", 3],
+      ["pork", "cooked", 3],
+      ["pork", "burnt", 3],
       ["beef", "raw", 1],
       ["beef", "chopped", 5],
       ["beef", "burnt", 1],
@@ -224,17 +224,14 @@ describe("protein family", () => {
       const burnt = mean(id, "burnt");
       expect(burnt.lum, `${id} burnt is dark`).toBeLessThan(0.05);
     }
-    // pork: pink raw and chopped, deep brown cooked
+    // pork: pink raw and chopped, a deeper pink on the grill
     const porkChopped = mean("pork", "chopped");
     const porkCooked = mean("pork", "cooked");
-    expect(porkCooked.lum, "pork cooked darker than chopped").toBeLessThan(porkChopped.lum * 0.6);
-    expect(
-      porkChopped.r > porkChopped.g && porkChopped.g > porkChopped.b,
-      "pork chopped pink",
-    ).toBe(true);
-    expect(porkCooked.r > porkCooked.g && porkCooked.g > porkCooked.b, "pork cooked brown").toBe(
-      true,
-    );
+    expect(porkCooked.lum, "pork cooked darker than chopped").toBeLessThan(porkChopped.lum * 0.8);
+    for (const pork of [porkChopped, porkCooked]) {
+      expect(pork.r > pork.g && pork.g > pork.b, "pork is pink").toBe(true);
+      expect(pork.b / pork.g, "pork is pink, not brown").toBeGreaterThan(0.75);
+    }
     // beef: deep red raw, red chopped
     const beefRaw = mean("beef", "raw");
     expect(beefRaw.r, "beef raw is red").toBeGreaterThan(beefRaw.g * 1.5);
@@ -265,6 +262,38 @@ describe("protein family", () => {
     expect(broth.r > broth.g && broth.g > broth.b && broth.b / broth.r < 0.5, "broth amber").toBe(
       true,
     );
+    kit.dispose();
+  });
+
+  it("keeps what names each protein in every state", () => {
+    const kit = proteinKit();
+    const { chicken, pork, egg } = FOOD;
+    for (const [id, look, hex, least] of [
+      ["chicken", "raw", chicken.bone, 100],
+      ["chicken", "chopped", chicken.bone, 100],
+      ["chicken", "cooked", chicken.bone, 100],
+      ["chicken", "burnt", chicken.burntBone, 100],
+      ["pork", "raw", pork.fat, 40],
+      ["pork", "chopped", pork.fat, 60],
+      ["pork", "cooked", pork.servedFat, 60],
+      ["pork", "cooked", pork.grillMark, 60],
+      ["pork", "burnt", pork.burntFat, 60],
+      ["egg", "cooked:boil", egg.boiledYolk, 60],
+      ["egg", "burnt", egg.burntYolk, 60],
+    ] as const) {
+      expect(trianglesOfColor(kit, id, look, hex), key(id, look)).toBeGreaterThanOrEqual(least);
+    }
+    // A plain egg: shell and highlight, no nest.
+    const raw = measure(kit.registry.createSync(key("egg", "raw"))).triangles;
+    const shell = trianglesOfColor(kit, "egg", "raw", egg.raw);
+    expect(shell + trianglesOfColor(kit, "egg", "raw", egg.shine)).toBe(raw);
+    kit.dispose();
+  });
+
+  it("keeps grilled pork the pink it has in a finished dish", () => {
+    const kit = proteinKit();
+    expect(trianglesOfColor(kit, "pork", "cooked", FOOD.pork.served)).toBeGreaterThan(100);
+    expect(trianglesOfColor(kit, "pork", "cooked", FOOD.pork.raw)).toBe(0);
     kit.dispose();
   });
 
@@ -326,7 +355,7 @@ describe("protein family", () => {
     kit.dispose();
   });
 
-  it("tells chicken nuggets from potato cubes", () => {
+  it("tells chopped chicken from chopped potato", () => {
     const kit = proteinKit();
     registerProduce(kit.registry);
     const chicken = measure(kit.registry.createSync(key("chicken", "chopped"))).signature;

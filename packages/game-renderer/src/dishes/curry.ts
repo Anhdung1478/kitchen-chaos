@@ -28,10 +28,10 @@ export function curryFood(kit: RendererKit, has: Has): BufferGeometry {
   if (chicken) {
     dish.use(servedChicken(kit), {
       position: has("potato")
-        ? [SAUCE_X + 0.02, PLATE_FLOOR + 0.03, 0.09]
+        ? [SAUCE_X + 0.02, PLATE_FLOOR + 0.03, 0.1]
         : [SAUCE_X + 0.04, PLATE_FLOOR + 0.025, 0.01],
       rotation: [0, rad(has("potato") ? 12 : 40), 0],
-      scale: has("potato") ? [1, 0.95, 0.62] : 1,
+      scale: has("potato") ? [0.9, 0.95, 0.6] : 0.95,
     });
   }
   if (has("potato")) {
@@ -50,7 +50,7 @@ export function curryFood(kit: RendererKit, has: Has): BufferGeometry {
     ] as const;
     dish.bake(
       potatoCubes(
-        0.078,
+        chicken || carrot ? 0.084 : 0.078,
         (chicken || carrot ? back : all).map(([x, z, turn]) => ({
           position: [SAUCE_X + x, y, z],
           rotation: [rad(6), rad(turn), rad(-5)],

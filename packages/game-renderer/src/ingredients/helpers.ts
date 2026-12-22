@@ -1,13 +1,14 @@
 import {
+  BufferGeometry,
   Euler,
+  Float32BufferAttribute,
   Matrix4,
   Mesh,
   Quaternion,
   Vector3,
-  type BufferGeometry,
   type Object3D,
 } from "three";
-import { bakeParts, linearRgb, recolor, type PartSpec } from "../geometry";
+import { bakeParts, deform, linearRgb, recolor, type PartSpec } from "../geometry";
 import type { IngredientId, IngredientLook } from "../keys";
 import { setModelMeta } from "../meta";
 import type { ModelContext } from "../registry";
@@ -125,6 +126,33 @@ export function shadedModel(
   });
   return mesh;
 }
+
+/**
+ * A smooth sheet through a grid of points. Its outside is the side from which the rows follow each other to the right
+ * and each row runs upwards.
+ */
+export function sheet(rows: readonly (readonly Vec3[])[]): BufferGeometry {
+  const points: number[] = [];
+  const add = (...corners: readonly (Vec3 | undefined)[]): void => {
+    for (const corner of corners) if (corner !== undefined) points.push(...corner);
+  };
+  for (const [i, row] of rows.slice(1).entries()) {
+    const before = rows[i] ?? [];
+    for (let k = 1; k < row.length; k += 1) {
+      add(before[k - 1], row[k - 1], row[k]);
+      add(before[k - 1], row[k], before[k]);
+    }
+  }
+  const flat = new BufferGeometry();
+  flat.setAttribute("position", new Float32BufferAttribute(points, 3));
+  const smooth = deform(flat, (p) => p);
+  flat.dispose();
+  return smooth;
+}
+
+/** `count` + 1 evenly spaced numbers from one value to another. */
+export const spread = (count: number, from: number, to: number): number[] =>
+  Array.from({ length: count + 1 }, (_, i) => from + ((to - from) * i) / count);
 
 /** A flat pointed-ellipse outline (a leaf), long axis along x, `half` points per side. */
 export function leafOutline(length: number, width: number, half = 6): [number, number][] {

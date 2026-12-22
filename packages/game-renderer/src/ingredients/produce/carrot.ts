@@ -1,7 +1,6 @@
 import { type PartSpec } from "../../geometry";
 import { FOOD } from "../../style/palette";
 import type { LookBuild } from "../common";
-import { pieces, softCoin } from "../common";
 import { centred, placeGroup, rotationTo } from "./shared";
 
 const C = FOOD.carrot;
@@ -81,50 +80,121 @@ export function carrotRaw(): LookBuild {
   return { parts: centred(parts), material: "matte", layer: "topping", pieces: 1 };
 }
 
-/** Raw coins lean 10-16 deg: the height cap 0.08 allows 2*r*sin(theta) + h*cos(theta), which is 0.078 at 16 deg. */
-const TILTS = [10, 16, 12, 15, 11] as const;
-/** Cooked coins lie almost flat. */
-const COOKED_TILTS = [0, 3, 1, 4, 2] as const;
-const RADIUS = 0.07;
-const HEIGHT = 0.04;
+/** The colours of a carrot that is cut up. */
+export interface CarrotFinish {
+  readonly side: number;
+  readonly flesh: number;
+  readonly core: number;
+}
 
-/** Five leaning carrot coins on fan5. `cooked` makes them darker, flatter (y 0.7), wider and almost flat and glossy. */
+/** A cut face on the plane y 0, bright flesh round a pale core, that looks up or down. */
+function cutFace(radius: number, { flesh, core }: CarrotFinish, up: boolean): PartSpec[] {
+  const face = (share: number, lift: number): PartSpec["shape"] => {
+    const [rim, middle] = [
+      [radius * share, up ? lift : -lift],
+      [0, up ? lift : -lift],
+    ] as const;
+    return { kind: "lathe", points: up ? [rim, middle] : [middle, rim], segments: 14 };
+  };
+  return [
+    { shape: face(0.86, 0.002), color: flesh },
+    { shape: face(0.46, 0.005), color: core },
+  ];
+}
+
+/** A thick round of carrot standing on y 0. */
+export function carrotCoin(radius: number, finish: CarrotFinish): PartSpec[] {
+  const [height, soft] = [0.045, 0.01];
+  return [
+    {
+      shape: {
+        kind: "lathe",
+        points: [
+          [radius - soft, 0],
+          [radius, soft],
+          [radius, height - soft],
+          [radius - soft, height],
+          [0, height],
+        ],
+        segments: 16,
+      },
+      color: finish.side,
+    },
+    ...placeGroup(cutFace(radius, finish, true), [0, 0, 0], [0, height, 0]),
+  ];
+}
+
+/** Lean, turn and length of the leaves of the tuft: lean and turn in degrees. */
+const LEAVES = [
+  [0, 0, 0.12],
+  [-34, 60, 0.1],
+  [34, 60, 0.1],
+  [30, -30, 0.09],
+] as const;
+
+/** The leafy end of the carrot standing on its cut face at y 0: a stub and a green tuft. */
+function leafyEnd(finish: CarrotFinish): PartSpec[] {
+  const [r, h] = [0.085, 0.13];
+  return [
+    {
+      shape: {
+        kind: "lathe",
+        points: [
+          [0, 0],
+          [r, 0],
+          [r * 1.06, h * 0.55],
+          [r * 0.92, h * 0.86],
+          [r * 0.5, h],
+          [0, h],
+        ],
+        segments: 14,
+      },
+      color: finish.side,
+    },
+    ...cutFace(r, finish, false),
+    ...LEAVES.flatMap(([lean, turn, length]) =>
+      placeGroup(
+        [
+          {
+            shape: { kind: "capsule", radius: 0.024, length, capSegments: 2, radialSegments: 6 },
+            color: C.leaf,
+            position: [0, length / 2, 0],
+          },
+        ],
+        [0, rad(turn), rad(lean)],
+        [0, h - 0.01, 0],
+      ),
+    ),
+  ];
+}
+
+/** The coins in front of the leafy end: x, z and radius of each, and how far it leans back in degrees. */
+const COINS = [
+  [-0.145, 0.075, 0.088, 16],
+  [0.015, 0.125, 0.092, 12],
+  [0.155, 0.045, 0.084, 20],
+  [0.075, -0.055, 0.076, 26],
+] as const;
+
+/**
+ * A carrot cut up: its leafy end at the back and four thick coins in front, each with a pale core. Cooked it is the
+ * same carrot, deeper in colour and glossy.
+ */
 export function carrotCoins(cooked: boolean): LookBuild {
-  const side = cooked ? C.cooked : C.raw;
-  const cap = cooked ? C.cookedFlesh : C.flesh;
-  const core = cooked ? C.cooked : C.core;
-  const squash = cooked ? 0.7 : 1;
-  const k = cooked ? 1.06 : 1;
-  const top = HEIGHT * squash;
-  const parts = pieces("fan5", (i) => {
-    const tilt = rad((cooked ? COOKED_TILTS : TILTS)[i % 5] ?? 0);
-    const coin: PartSpec[] = [
-      { shape: softCoin(RADIUS * k, HEIGHT), color: side, scale: [1, squash, 1] },
-      {
-        shape: {
-          kind: "cylinder",
-          radiusTop: 0.061,
-          radiusBottom: 0.061,
-          height: 0.004,
-          radialSegments: 12,
-        },
-        color: cap,
-        position: [0, top, 0],
-      },
-      {
-        shape: {
-          kind: "cylinder",
-          radiusTop: 0.03,
-          radiusBottom: 0.03,
-          height: 0.004,
-          radialSegments: 12,
-        },
-        color: core,
-        position: [0, top + 0.003, 0],
-      },
-    ];
-    return placeGroup(coin, [tilt, 0, 0], [0, 0.6 * RADIUS * Math.sin(tilt) + i * 0.002, 0]);
-  });
+  const finish = cooked
+    ? { side: C.cooked, flesh: C.cookedFlesh, core: C.cookedCore }
+    : { side: C.raw, flesh: C.flesh, core: C.core };
+  const parts = [
+    // The cut face looks to the right and a little towards the camera, the tuft to the back left.
+    ...placeGroup(leafyEnd(finish), [0, rad(-20), rad(74)], [-0.01, 0.09, -0.08]),
+    ...COINS.flatMap(([x, z, radius, lean]) =>
+      placeGroup(
+        carrotCoin(radius, finish),
+        [rad(lean), 0, 0],
+        [x, radius * Math.sin(rad(lean)), z],
+      ),
+    ),
+  ];
   return {
     parts: centred(parts),
     material: cooked ? "glossy" : "matte",

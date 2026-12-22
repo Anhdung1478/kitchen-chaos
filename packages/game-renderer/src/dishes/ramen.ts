@@ -41,9 +41,9 @@ export function ramenFood(kit: RendererKit, has: Has): BufferGeometry {
   }
   if (chicken) {
     dish.use(servedChicken(kit), {
-      position: two ? [0.105, BROTH_Y + 0.03, 0.06] : [0, BROTH_Y + 0.03, 0.088],
+      position: two ? [0.098, BROTH_Y + 0.03, 0.06] : [0, BROTH_Y + 0.03, 0.088],
       rotation: [0, rad(20), 0],
-      scale: two ? [0.72, 0.9, 0.86] : [1.12, 1, 0.84],
+      scale: two ? [0.66, 0.9, 0.78] : [1.02, 1, 0.84],
     });
   }
   if (shrimp) {

@@ -73,14 +73,14 @@ export function phoFood(kit: RendererKit, has: Has): BufferGeometry {
     dish.use(servedChicken(kit), {
       position: [herbs ? 0.075 : 0, BROTH_Y + 0.03, herbs ? 0.085 : 0.105],
       rotation: [0, rad(20), 0],
-      scale: herbs ? 0.76 : [1.06, 1, 0.76],
+      scale: herbs ? 0.76 : [0.98, 1, 0.76],
     });
   }
   if (herbs) {
     dish.use(ingredientGeometry(kit, "herbs", "chopped"), {
       position: [-0.08, BROTH_Y + 0.05, 0.08],
       rotation: [0, rad(20), 0],
-      scale: 0.92,
+      scale: 0.8,
     });
   }
   return dish.build();

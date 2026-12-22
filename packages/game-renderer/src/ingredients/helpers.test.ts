@@ -5,6 +5,7 @@ import { createRendererKit } from "../kit";
 import { parseModelKey } from "../keys";
 import { getModelMeta } from "../meta";
 import type { ModelContext } from "../registry";
+import type { Vec3 } from "../types";
 import { ingredientModel, type LookBuild } from "./common";
 import { Euler, Vector3 } from "three";
 import {
@@ -15,6 +16,8 @@ import {
   rotationFromAxes,
   rotationTo,
   shadedModel,
+  sheet,
+  spread,
 } from "./helpers";
 
 const RED = 0xff0000;
@@ -41,6 +44,15 @@ describe("centred", () => {
     expect((after.min.z + after.max.z) / 2).toBeCloseTo(0, 5);
     expect(after.min.y).toBeCloseTo(before.min.y, 5);
     expect(after.max.y).toBeCloseTo(before.max.y, 5);
+  });
+});
+
+describe("sheet", () => {
+  it("faces the side from which its rows run to the right and each row upwards", () => {
+    const flat = sheet(spread(2, -1, 1).map((x) => spread(3, 0, 1).map((y): Vec3 => [x, y, 0])));
+    const normals = flat.getAttribute("normal");
+    expect(normals.count).toBe(2 * 3 * 2 * 3);
+    for (let i = 0; i < normals.count; i += 1) expect(normals.getZ(i)).toBeCloseTo(1, 5);
   });
 });
 

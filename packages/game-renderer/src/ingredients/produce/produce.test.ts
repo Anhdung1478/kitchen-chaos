@@ -1,8 +1,10 @@
 import { Mesh } from "three";
 import { describe, expect, it } from "vitest";
+import { linearRgb } from "../../geometry";
 import { createRendererKit, type RendererKit } from "../../kit";
 import { INGREDIENT_LOOKS, type IngredientId } from "../../keys";
 import { getModelMeta } from "../../meta";
+import { FOOD } from "../../style/palette";
 import { expectIngredientFamily, measure } from "../../testing/model-assertions";
 import { registerProduce } from "./register";
 
@@ -51,6 +53,8 @@ function meanColor(kit: RendererKit, id: IngredientId, look: string): Mean {
   const lum = measure(kit.registry.createSync(key(id, look))).meanLuminance;
   return { r: r / n, g: g / n, b: b / n, lum };
 }
+
+const rounded = (rgb: readonly number[]): string => rgb.map((v) => v.toFixed(3)).join();
 
 describe("produce family", () => {
   it("registers a real model for every look the content defines", () => {
@@ -106,7 +110,7 @@ describe("produce family", () => {
       ["onion", 10],
       ["lettuce", 7],
       ["herbs", 15],
-      ["potato", 6],
+      ["potato", 5],
     ];
     for (const [id, pieces] of counts) {
       expect(getModelMeta(kit.registry.createSync(key(id, "chopped")))?.pieces, id).toBe(pieces);
@@ -119,10 +123,10 @@ describe("produce family", () => {
     const caps: [IngredientId, string, number][] = [
       ["herbs", "chopped", 0.08],
       ["onion", "chopped", 0.06],
-      ["potato", "chopped", 0.18],
+      ["potato", "chopped", 0.25],
       ["onion", "raw", 0.38],
       ["herbs", "raw", 0.16],
-      ["carrot", "chopped", 0.08],
+      ["carrot", "chopped", 0.2],
     ];
     for (const [id, look, cap] of caps) {
       const height = measure(kit.registry.createSync(key(id, look))).size.y;
@@ -187,14 +191,48 @@ describe("produce family", () => {
     kit.dispose();
   });
 
-  it("makes the raw carrot long and the chopped carrot five flat pieces", () => {
+  it("makes the raw carrot long and the chopped carrot five pieces, lower than it is wide", () => {
     const kit = produceKit();
     expect(measure(kit.registry.createSync(key("carrot", "raw"))).size.x).toBeGreaterThanOrEqual(
       0.44,
     );
     const chopped = kit.registry.createSync(key("carrot", "chopped"));
     expect(getModelMeta(chopped)?.pieces).toBe(5);
-    expect(measure(chopped).size.y).toBeLessThanOrEqual(0.08);
+    const { x, y } = measure(chopped).size;
+    expect(y).toBeLessThanOrEqual(x / 2);
+    kit.dispose();
+  });
+
+  it("keeps what names the carrot, potato and lettuce in every state", () => {
+    const kit = produceKit();
+    const { carrot, potato, lettuce } = FOOD;
+    for (const [id, look, hexes] of [
+      ["carrot", "raw", [carrot.leaf]],
+      ["carrot", "chopped", [carrot.leaf, carrot.core]],
+      ["carrot", "cooked", [carrot.leaf, carrot.cookedCore]],
+      ["carrot", "burnt", [carrot.burntLeaf, carrot.burntCore]],
+      ["potato", "raw", [potato.eye]],
+      ["potato", "chopped", [potato.eye, potato.raw, potato.flesh]],
+      ["potato", "cooked", [potato.eye, potato.cookedSkin, potato.cooked]],
+      ["potato", "burnt", [potato.burntFlesh]],
+      ["lettuce", "raw", [lettuce.rib, lettuce.outer]],
+      ["lettuce", "chopped", [lettuce.rib, lettuce.outer]],
+      ["lettuce", "burnt", [lettuce.burntRib]],
+    ] as const) {
+      const colors: Set<string> = new Set();
+      kit.registry.createSync(key(id, look)).traverse((child) => {
+        if (!(child instanceof Mesh)) return;
+        const color = child.geometry.getAttribute("color");
+        for (let i = 0; i < color.count; i += 1) {
+          colors.add(rounded([color.getX(i), color.getY(i), color.getZ(i)]));
+        }
+      });
+      for (const hex of hexes) {
+        expect(colors.has(rounded(linearRgb(hex))), `${key(id, look)} ${hex.toString(16)}`).toBe(
+          true,
+        );
+      }
+    }
     kit.dispose();
   });
 

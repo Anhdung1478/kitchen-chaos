@@ -2,63 +2,83 @@ import type { BufferGeometry } from "three";
 import { buildShape, createPrng, deform, type PartSpec } from "../../geometry";
 import type { Vec3 } from "../../types";
 import { FOOD } from "../../style/palette";
-import { pieces, type LookBuild } from "../common";
-import { centred } from "../helpers";
+import type { LookBuild } from "../common";
+import { centred, placeGroup } from "../helpers";
 
 const C = FOOD.chicken;
+const rad = (deg: number): number => (deg * Math.PI) / 180;
+
+/** The meat of a drumstick: distance from the axis and along it, the fat end at 0. */
 const PROFILE = [
   [0, 0],
-  [0.11, 0.04],
-  [0.12, 0.12],
-  [0.07, 0.22],
-  [0.035, 0.26],
+  [0.075, 0.012],
+  [0.12, 0.06],
+  [0.125, 0.12],
+  [0.085, 0.215],
+  [0.045, 0.275],
+  [0.03, 0.29],
 ] as const;
-const AXIS_Y = 0.12;
 
-/** Raw drumstick laid along x: a fat meat bulb tapering to a pale bone with two knobs. */
-export function chickenRaw(): LookBuild {
-  const turn = -Math.PI / 2;
+/**
+ * A drumstick standing on its fat end on the y axis: skin paler towards the thin end, and a thick white bone with two
+ * knobs. `scale` is its size, `bone` how far the bone reaches out of the meat.
+ */
+export function drumstick(scale: number, bone: number, skin: number, pale: number): PartSpec[] {
+  const end = 0.28 + bone;
   const parts: PartSpec[] = [
     {
       shape: { kind: "lathe", points: PROFILE, segments: 16 },
-      color: C.raw,
-      gradient: { axis: "y", from: C.raw, to: C.streak },
-      position: [0, AXIS_Y, 0],
-      rotation: [0, 0, turn],
+      color: skin,
+      gradient: { axis: "y", from: skin, to: pale },
     },
     {
       shape: {
         kind: "cylinder",
-        radiusTop: 0.036,
-        radiusBottom: 0.036,
-        height: 0.004,
-        radialSegments: 12,
-      },
-      color: C.streak,
-      position: [0.26, AXIS_Y, 0],
-      rotation: [0, 0, turn],
-    },
-    {
-      shape: {
-        kind: "cylinder",
-        radiusTop: 0.022,
-        radiusBottom: 0.022,
-        height: 0.2,
+        radiusTop: 0.026,
+        radiusBottom: 0.026,
+        height: bone + 0.04,
         radialSegments: 8,
       },
       color: C.bone,
-      position: [0.3, AXIS_Y, 0],
-      rotation: [0, 0, turn],
+      position: [0, end - (bone + 0.04) / 2, 0],
     },
-  ];
-  for (const z of [-0.02, 0.02]) {
-    parts.push({
-      shape: { kind: "sphere", radius: 0.035, widthSegments: 10, heightSegments: 8 },
+    ...[-0.034, 0.034].map((x): PartSpec => ({
+      shape: { kind: "sphere", radius: 0.045, widthSegments: 10, heightSegments: 8 },
       color: C.bone,
-      position: [0.4, AXIS_Y, z],
-    });
-  }
+      position: [x, end + 0.01, 0],
+    })),
+  ];
+  return parts.map((part) => {
+    const [x, y, z] = part.position ?? [0, 0, 0];
+    return { ...part, position: [x * scale, y * scale, z * scale], scale };
+  });
+}
+
+/** Raw drumstick lying askew: a fat bulb of creamy yellow skin tapering to a white bone with two knobs. */
+export function chickenRaw(): LookBuild {
+  const parts = placeGroup(
+    drumstick(1, 0.11, C.raw, C.streak),
+    [0, rad(20), rad(-84)],
+    [0, 0.125, 0],
+  );
   return { parts: centred(parts), material: "matte", layer: "topping", pieces: 1 };
+}
+
+/** A lump of meat lying at a place, turned by `turn` degrees: skin on its far lower side, `pale` meat above. */
+export function meatLump(
+  seed: number,
+  [x, y, z]: Vec3,
+  turn: number,
+  skin: number,
+  pale: number,
+): PartSpec {
+  return {
+    shape: { kind: "geometry", geometry: chunk(seed) },
+    color: pale,
+    gradient: { axis: "y", from: skin, to: pale },
+    position: [x, y, z],
+    rotation: [rad(24), rad(turn), 0],
+  };
 }
 
 /** One lumpy chunk: an icosahedron pushed in and out by three seeded sine lobes, then scaled. */
@@ -70,13 +90,13 @@ function chunk(seed: number): BufferGeometry {
   }));
   const squash: Vec3 = [1.2 * (0.9 + next() * 0.2), 0.8 * (0.9 + next() * 0.2), 0.9 + next() * 0.2];
   return deform(
-    buildShape({ kind: "icosahedron", radius: 0.055, detail: 1 }),
+    buildShape({ kind: "icosahedron", radius: 0.065, detail: 1 }),
     ([x, y, z]): Vec3 => {
       const length = Math.hypot(x, y, z) || 1;
       let bump = 1;
       for (const lobe of lobes) {
         bump +=
-          0.16 *
+          0.1 *
           Math.sin(
             (14 * (x * lobe.axis[0] + y * lobe.axis[1] + z * lobe.axis[2])) / length + lobe.phase,
           );
@@ -86,18 +106,29 @@ function chunk(seed: number): BufferGeometry {
   );
 }
 
-/** Six irregular chunks on pile6, paler on one side. `cooked` makes them 0.92 smaller, golden, glossy. */
-export function chickenNuggets(cooked: boolean): LookBuild {
-  const scale = cooked ? 0.92 : 1;
-  const parts = pieces("pile6", (i) => [
-    {
-      shape: { kind: "geometry", geometry: chunk(40 + i) },
-      color: cooked ? C.cooked : C.raw,
-      gradient: cooked ? undefined : ({ axis: "x", from: C.raw, to: C.streak } as const),
-      position: [0, 0.044 * scale, 0],
-      scale,
-    } satisfies PartSpec,
-  ]);
+/** The chunks under the drumstick: x, z and turn in degrees. */
+const CHUNKS = [
+  [-0.15, 0.03, 0],
+  [-0.075, 0.13, 70],
+  [0.06, 0.135, 150],
+  [0.16, 0.05, 220],
+  [0.02, 0.03, 40],
+] as const;
+
+/**
+ * Chicken cut up: five lumps of pale meat, skin on the far side of each, and on top of them the end of the drumstick
+ * with its white bone. Cooked the skin is golden and glossy.
+ */
+export function chickenPieces(cooked: boolean): LookBuild {
+  const [skin, pale] = cooked ? [C.cookedSkin, C.cooked] : [C.raw, C.streak];
+  const parts = [
+    ...CHUNKS.map(([x, z, turn], i) => meatLump(40 + i, [x, 0.055, z], turn, skin, pale)),
+    ...placeGroup(
+      drumstick(0.82, 0.09, skin, cooked ? C.cooked : C.streak),
+      [0, rad(28), rad(-68)],
+      [-0.13, 0.1, -0.03],
+    ),
+  ];
   return {
     parts: centred(parts),
     material: cooked ? "glossy" : "matte",

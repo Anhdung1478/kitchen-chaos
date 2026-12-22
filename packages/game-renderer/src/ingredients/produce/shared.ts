@@ -7,4 +7,6 @@ export {
   rotationFromAxes,
   rotationTo,
   shadedModel,
+  sheet,
+  spread,
 } from "../helpers";

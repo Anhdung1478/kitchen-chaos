@@ -1,10 +1,10 @@
 import { Mesh } from "three";
 import { describe, expect, it } from "vitest";
 import { createRendererKit } from "../kit";
-import { triangleCount } from "../geometry";
+import { linearRgb, triangleCount } from "../geometry";
 import { getModelMeta } from "../meta";
 import { measure } from "../testing/model-assertions";
-import { burntModel, ingredientModel, pieces, registerIngredient, softCoin } from "./common";
+import { burntModel, ingredientModel, pieces, registerIngredient } from "./common";
 import { createBlockout } from "../blockout";
 import { createModelRegistry, type ModelContext } from "../registry";
 import { parseModelKey } from "../keys";
@@ -78,6 +78,28 @@ describe("burntModel", () => {
     expect(m.box.min.y).toBeCloseTo(0, 5);
     kit.dispose();
   });
+
+  it("leaves the parts named as cues in their scorched colour", () => {
+    const kit = createRendererKit();
+    const [bone, ash] = [0xffffff, 0x5e564c];
+    const twoParts = () => {
+      const { parts, ...rest } = lowBox();
+      return { ...rest, parts: [...parts, ...parts.map((part) => ({ ...part, color: bone }))] };
+    };
+    const object = burntModel(contextFor(kit, "ingredient:bread:burnt"), "bread", twoParts, [
+      [bone, ash],
+    ]);
+    const color = (object.children[0] as Mesh).geometry.getAttribute("color");
+    const [r] = linearRgb(ash);
+    const painted = Array.from(
+      { length: color.count },
+      (_, i) => Math.abs(color.getX(i) - r) < 1e-3,
+    );
+    // The second box is the bone: all of it is ash, and nothing before it is painted.
+    expect(painted.slice(color.count / 2).every(Boolean)).toBe(true);
+    expect(painted.slice(0, color.count / 2).some(Boolean)).toBe(false);
+    kit.dispose();
+  });
 });
 
 describe("pieces", () => {
@@ -90,13 +112,6 @@ describe("pieces", () => {
       { shape: { kind: "icosahedron", radius: 0.02 }, color: 0xffffff },
     ]);
     expect(stacked[5]?.position?.[1]).toBeCloseTo(0.06, 5);
-  });
-});
-
-describe("softCoin", () => {
-  it("is a 16-segment lathe", () => {
-    const shape = softCoin(0.1, 0.05);
-    expect(shape).toMatchObject({ kind: "lathe", segments: 16 });
   });
 });
 

@@ -1,9 +1,9 @@
-import { BufferGeometry, Float32BufferAttribute } from "three";
-import { deform, type PartSpec } from "../../geometry";
+import type { BufferGeometry } from "three";
+import type { PartSpec } from "../../geometry";
 import { FOOD } from "../../style/palette";
 import type { ColorValue, Vec3 } from "../../types";
 import type { LookBuild } from "../common";
-import { placeGroup } from "../helpers";
+import { placeGroup, sheet, spread } from "../helpers";
 
 const C = FOOD.bread;
 
@@ -32,32 +32,6 @@ function onCrust(x: number, angle: number, lift = 0): Vec3 {
   const steep = Math.sign(out) * Math.sqrt(Math.abs(out));
   return [x, LOAF_CUT - LOAF_CUT * full * Math.sqrt(-up), LOAF.depth * full * steep];
 }
-
-/**
- * A smooth sheet through a grid of points. Its outside is the side from which the rows follow each other to the right
- * and each row runs upwards.
- */
-function sheet(rows: readonly (readonly Vec3[])[]): BufferGeometry {
-  const points: number[] = [];
-  const add = (...corners: readonly (Vec3 | undefined)[]): void => {
-    for (const corner of corners) if (corner !== undefined) points.push(...corner);
-  };
-  for (const [i, row] of rows.slice(1).entries()) {
-    const before = rows[i] ?? [];
-    for (let k = 1; k < row.length; k += 1) {
-      add(before[k - 1], row[k - 1], row[k]);
-      add(before[k - 1], row[k], before[k]);
-    }
-  }
-  const flat = new BufferGeometry();
-  flat.setAttribute("position", new Float32BufferAttribute(points, 3));
-  const smooth = deform(flat, (p) => p);
-  flat.dispose();
-  return smooth;
-}
-
-const spread = (count: number, from: number, to: number): number[] =>
-  Array.from({ length: count + 1 }, (_, i) => from + ((to - from) * i) / count);
 
 /** Where the crust has a row of points along x: closer together towards the pointed ends. */
 const ROWS = spread(14, -90, 90).map((d) => LOAF.half * Math.sin((d * Math.PI) / 180));

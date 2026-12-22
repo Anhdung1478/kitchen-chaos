@@ -1,28 +1,32 @@
 import type { BufferGeometry } from "three";
 import { bakeParts, buildShape, deform, type PartSpec } from "../geometry";
 import { leafOutline, placeGroup } from "../ingredients/helpers";
+import { carrotCoin } from "../ingredients/produce/carrot";
+import { drumstick, meatLump } from "../ingredients/proteins/chicken";
 import { shrimpModel } from "../ingredients/proteins/shrimp";
 import type { RendererKit } from "../kit";
 import { FOOD } from "../style/palette";
 import type { Vec3 } from "../types";
-import { ingredientGeometry, rad, tint, tintWhere } from "./compose";
+import { rad } from "./compose";
 
 /**
  * Pieces of food the dishes share. Bold and few: a dish is told from its neighbours at 50 pixels.
  */
 
-/** Boiled chicken for a bowl or a curry: pale on top, browner towards the bottom of each chunk. */
+/** Boiled chicken for a bowl or a curry: a small drumstick, its white bone up, over three lumps of meat. */
 export function servedChicken(kit: RendererKit): BufferGeometry {
   return kit.geometries.get("dish-part:chicken", () => {
-    const pale = tint(
-      ingredientGeometry(kit, "chicken", "cooked"),
-      FOOD.chicken.cooked,
-      FOOD.chicken.served,
-      1,
-    );
-    const shaded = tintWhere(pale, ([, y]) => y < 0.032, FOOD.chicken.servedShade, 1);
-    pale.dispose();
-    return shaded;
+    const [skin, pale] = [FOOD.chicken.servedShade, FOOD.chicken.served];
+    return bakeParts([
+      meatLump(41, [-0.095, 0.045, 0.045], 0, skin, pale),
+      meatLump(42, [0.005, 0.045, 0.1], 70, skin, pale),
+      meatLump(43, [0.1, 0.045, 0.045], 150, skin, pale),
+      ...placeGroup(
+        drumstick(0.6, 0.07, skin, pale),
+        [0, rad(24), rad(-66)],
+        [-0.08, 0.085, -0.01],
+      ),
+    ]);
   });
 }
 
@@ -58,16 +62,26 @@ export function potatoCubes(size: number, places: readonly SlicePlace[]): PartSp
   );
 }
 
-/** Boiled carrot coins for a curry, their cut faces a bright orange. */
+/** Boiled carrot coins for a curry in a shallow arc, their cut faces a bright orange. */
 export function servedCarrot(kit: RendererKit): BufferGeometry {
-  return kit.geometries.get("dish-part:carrot", () =>
-    tint(
-      ingredientGeometry(kit, "carrot", "cooked"),
-      FOOD.carrot.cookedFlesh,
-      FOOD.carrot.served,
-      1,
-    ),
-  );
+  return kit.geometries.get("dish-part:carrot", () => {
+    const { cooked: side, served: flesh, cookedCore: core } = FOOD.carrot;
+    const coins = [
+      [-0.135, -0.01, 14],
+      [-0.05, 0.05, 10],
+      [0.055, 0.05, 16],
+      [0.135, -0.015, 12],
+    ] as const;
+    return bakeParts(
+      coins.flatMap(([x, z, lean]) =>
+        placeGroup(
+          carrotCoin(0.062, { side, flesh, core }),
+          [rad(lean), 0, 0],
+          [x, 0.062 * Math.sin(rad(lean)), z],
+        ),
+      ),
+    );
+  });
 }
 
 export interface SlicePlace {

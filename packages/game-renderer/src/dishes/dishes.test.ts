@@ -64,9 +64,9 @@ const TRIANGLES: Readonly<Record<RecipeId, number>> = {
   "rice-pork-egg": 3540,
   "pho-plain": 3360,
   "pho-beef": 4176,
-  "pho-chicken": 3456,
+  "pho-chicken": 3720,
   "pho-bo": 4136,
-  "pho-chicken-herbs": 4016,
+  "pho-chicken-herbs": 4280,
   "rolls-shrimp": 2304,
   "rolls-shrimp-lettuce": 2808,
   "rolls-veggie": 3012,
@@ -74,16 +74,16 @@ const TRIANGLES: Readonly<Record<RecipeId, number>> = {
   "spring-rolls": 3016,
   "rolls-pork-noodles": 3768,
   "ramen-plain": 2736,
-  "ramen-egg": 3580,
-  "ramen-chicken": 3216,
+  "ramen-egg": 3324,
+  "ramen-chicken": 3480,
   "ramen-shrimp": 3948,
-  ramen: 4060,
-  "ramen-shrimp-egg": 4388,
+  ramen: 4068,
+  "ramen-shrimp-egg": 4132,
   "curry-plain": 2136,
-  "curry-chicken": 2616,
+  "curry-chicken": 2880,
   "curry-potato": 3216,
-  "curry-rice": 3264,
-  "curry-veggie": 4064,
+  "curry-rice": 3528,
+  "curry-veggie": 3520,
 };
 const GROWTH = 1.1;
 const MEDIAN_CEILING = 3300;
@@ -144,6 +144,7 @@ const MARKED = Object.keys(MARKS) as Marked[];
 const BLENDS: Partial<Record<Marked, readonly [number, number]>> = {
   lettuce: [FOOD.lettuce.inner, FOOD.lettuce.raw],
   shrimp: [FOOD.shrimp.cooked, FOOD.shrimp.cookedTail],
+  chicken: [FOOD.chicken.servedShade, FOOD.chicken.served],
 };
 
 const isBetween = (rgb: Vec3, [a, b]: readonly [number, number]): boolean => {

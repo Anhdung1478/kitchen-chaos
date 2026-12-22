@@ -1,8 +1,9 @@
 import { burntModel, ingredientModel, registerIngredient } from "../common";
 import type { ModelRegistry } from "../../registry";
+import { FOOD } from "../../style/palette";
 import { shadedModel } from "../helpers";
 import { beefRaw, beefSlices } from "./beef";
-import { chickenNuggets, chickenRaw } from "./chicken";
+import { chickenPieces, chickenRaw } from "./chicken";
 import { crispEgg, eggBoiled, eggFried, eggRaw } from "./egg";
 import { porkRaw, porkSlices } from "./pork";
 import { shrimpModel } from "./shrimp";
@@ -14,7 +15,8 @@ export function registerProteins(registry: ModelRegistry): void {
     raw: (ctx) => ingredientModel(ctx, "pork", "raw", porkRaw),
     chopped: (ctx) => ingredientModel(ctx, "pork", "chopped", () => porkSlices(false)),
     cooked: (ctx) => ingredientModel(ctx, "pork", "cooked", () => porkSlices(true)),
-    burnt: (ctx) => burntModel(ctx, "pork", () => porkSlices(true)),
+    burnt: (ctx) =>
+      burntModel(ctx, "pork", () => porkSlices(true), [[FOOD.pork.servedFat, FOOD.pork.burntFat]]),
   });
   registerIngredient(registry, "beef", {
     raw: (ctx) => ingredientModel(ctx, "beef", "raw", beefRaw),
@@ -23,9 +25,12 @@ export function registerProteins(registry: ModelRegistry): void {
   });
   registerIngredient(registry, "chicken", {
     raw: (ctx) => ingredientModel(ctx, "chicken", "raw", chickenRaw),
-    chopped: (ctx) => ingredientModel(ctx, "chicken", "chopped", () => chickenNuggets(false)),
-    cooked: (ctx) => ingredientModel(ctx, "chicken", "cooked", () => chickenNuggets(true)),
-    burnt: (ctx) => burntModel(ctx, "chicken", () => chickenNuggets(true)),
+    chopped: (ctx) => ingredientModel(ctx, "chicken", "chopped", () => chickenPieces(false)),
+    cooked: (ctx) => ingredientModel(ctx, "chicken", "cooked", () => chickenPieces(true)),
+    burnt: (ctx) =>
+      burntModel(ctx, "chicken", () => chickenPieces(true), [
+        [FOOD.chicken.bone, FOOD.chicken.burntBone],
+      ]),
   });
   registerIngredient(registry, "shrimp", {
     raw: (ctx) => {
@@ -46,7 +51,7 @@ export function registerProteins(registry: ModelRegistry): void {
     cooked: boiled,
     "cooked:boil": boiled,
     "cooked:fry": (ctx) => shadedModel(ctx, "egg", "cooked:fry", eggFried, crispEgg),
-    burnt: (ctx) => burntModel(ctx, "egg", eggFried),
+    burnt: (ctx) => burntModel(ctx, "egg", eggFried, [[FOOD.egg.yolk, FOOD.egg.burntYolk]]),
   });
   registerIngredient(registry, "soup-bones", {
     raw: (ctx) => ingredientModel(ctx, "soup-bones", "raw", bonesRaw),
