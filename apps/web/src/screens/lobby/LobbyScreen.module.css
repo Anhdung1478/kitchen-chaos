@@ -76,7 +76,7 @@
 /* Beside the buttons, not under them: it takes the room between Leave and Ready and wraps onto
    its own line only when the row is too narrow. */
 .hint {
-  flex: 1 1 14rem;
+  flex: 1 1 8rem;
   margin: 0;
   text-align: right;
 }
@@ -114,7 +114,7 @@
 /* A start or ready error takes the hint's place in the button row (the hint is hidden meanwhile),
    so it is on screen without scrolling. */
 .actions .error {
-  flex: 1 1 14rem;
+  flex: 1 1 8rem;
   justify-content: flex-end;
   margin: 0;
 }

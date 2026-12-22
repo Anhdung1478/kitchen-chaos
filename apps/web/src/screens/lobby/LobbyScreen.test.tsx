@@ -667,7 +667,7 @@ describe("the lobby in a window 800 px tall or less", () => {
 
   it("shows a start or ready error in the button row, in the hint's place, so it is on screen", () => {
     const css = read("./LobbyScreen.module.css");
-    expect(css).toMatch(/\.actions \.error\s*\{[^}]*flex:\s*1 1 14rem/);
+    expect(css).toMatch(/\.actions \.error\s*\{[^}]*flex:\s*1 1 8rem/);
     expect(css).toMatch(/\.hint\[hidden\]\s*\{[^}]*display:\s*none/);
   });
 

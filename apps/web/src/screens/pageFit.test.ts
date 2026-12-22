@@ -28,6 +28,15 @@ describe("the lobby's buttons", () => {
   });
 });
 
+describe("the lobby's button row at 1024 px wide", () => {
+  it("lets the line beside the buttons give way, so the long Vietnamese labels stay on one row", () => {
+    // At 1024 px the three buttons leave about 200 px; a wider basis wraps Start to a second row.
+    const sheet = css("lobby/LobbyScreen.module.css");
+    expect(sheet).toMatch(/\.hint\s*\{[^}]*flex:\s*1 1 8rem/);
+    expect(sheet).toMatch(/\.actions \.error\s*\{[^}]*flex:\s*1 1 8rem/);
+  });
+});
+
 describe("settings in a window 480 px tall or less", () => {
   it("gives the empty save status's room to the open tab", () => {
     const rules = media(css("settings/SettingsPanel.module.css"), "(max-height: 480px)");
