@@ -39,9 +39,9 @@ describe("the lobby's button row at 1024 px wide", () => {
 });
 
 describe("settings in a window 480 px tall or less", () => {
-  it("gives the empty save status's room to the open tab", () => {
+  it("gives the empty foot's room to the open tab", () => {
     const rules = media(css("settings/SettingsPanel.module.css"), "(max-height: 480px)");
-    expect(rules).toMatch(/\.status:empty\s*\{[^}]*min-height:\s*0/);
+    expect(rules).toMatch(/\.foot\s*\{[^}]*min-height:\s*0/);
   });
 });
 
@@ -62,21 +62,26 @@ describe("menu-level screens in a window 800 px tall or less (1280x720: no page 
     expect(screen).toMatch(/<ScreenFrame[\s\S]*?\bfill\b[\s\S]*?<Panel/);
     const sheet = css("settings/SettingsPanel.module.css");
     expect(sheet).toMatch(/\.tabs \[role="tabpanel"\]\s*\{[^}]*overflow-y:\s*auto/);
-    // the panel shrinks into the page, it never grows to fill it (the short tabs keep their look)
-    expect(sheet).toMatch(/\.screenPanel\s*\{[^}]*flex:\s*0 1 auto/);
+    // The panel takes all of the page under the title, so it is as high on every tab.
+    expect(sheet).toMatch(/\.screenPanel\s*\{[^}]*flex:\s*1 1 auto/);
   });
 
   it("the Controls tab's message slot takes no room while it is empty (the live region stays mounted)", () => {
     const sheet = css("settings/SettingsPanel.module.css");
-    expect(/\.captureNote\s*\{([^}]*)\}/.exec(sheet)?.[1]).not.toMatch(/min-height/);
-    expect(sheet).toMatch(
-      /\.captureNote:empty\s*\{[^}]*margin-bottom:\s*calc\(-1 \* var\(--kc-space-3\)\)/,
-    );
+    expect(/\.captureNote\s*\{([^}]*)\}/.exec(sheet)?.[1]).not.toMatch(/min-height|margin|padding/);
+    // Only a capture makes it a strip, and no gap stands where there is none.
+    const tab = readFileSync(join(import.meta.dirname, "settings/ControlsTab.tsx"), "utf8");
+    expect(tab).toMatch(/capturing && styles\.ask/);
+    expect(/\.controls\s*\{([^}]*)\}/.exec(sheet)?.[1]).not.toMatch(/gap/);
   });
 
-  it("the in-match overlay does not get the screen's scroll area", () => {
-    const panel = readFileSync(join(import.meta.dirname, "settings/SettingsPanel.tsx"), "utf8");
-    expect(panel).toMatch(/cx\(!inMatch && styles\.tabs\)/);
+  it("the dialog of a match has one height, and its foot stands outside what scrolls", () => {
+    const overlay = readFileSync(join(import.meta.dirname, "settings/SettingsOverlay.tsx"), "utf8");
+    expect(overlay).toMatch(/\bfill\s+testId="settings-overlay"/);
+    const modal = css("../ui/Modal.module.css");
+    expect(modal).toMatch(/\.fill\s*\{[^}]*height:\s*min\(100%, 36rem\)/);
+    expect(modal).toMatch(/\.fill \.body > :last-child\s*\{[^}]*flex:\s*1/);
+    expect(css("settings/SettingsPanel.module.css")).toMatch(/\.foot\s*\{[^}]*flex:\s*none/);
   });
 
   it("Profile and Match history pin the frame to the page and scroll their content inside it", () => {

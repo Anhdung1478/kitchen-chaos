@@ -70,6 +70,7 @@ export function SettingsOverlay() {
         variant="hudOverlay"
         closeOnEscape={false}
         showClose={false}
+        fill
         testId="settings-overlay"
       >
         <IconButton
@@ -80,16 +81,17 @@ export function SettingsOverlay() {
           data-testid="settings-close"
         />
         <p className={styles.note}>{t("settings.overlayNote")}</p>
-        <SettingsPanel inMatch />
-        <div className={styles.footer}>
-          <Button
-            variant="danger"
-            onClick={() => setConfirm(true)}
-            data-testid="settings-leave-match"
-          >
-            {t("game.leaveMatch")}
-          </Button>
-        </div>
+        <SettingsPanel
+          action={
+            <Button
+              variant="danger"
+              onClick={() => setConfirm(true)}
+              data-testid="settings-leave-match"
+            >
+              {t("game.leaveMatch")}
+            </Button>
+          }
+        />
       </Modal>
       <Modal
         open={open && confirming}
@@ -97,6 +99,7 @@ export function SettingsOverlay() {
         title={t("game.leaveConfirmTitle")}
         closeOnEscape={false}
         showClose={false}
+        narrow
       >
         <p>{t(alone ? "game.leaveConfirmBodySolo" : "game.leaveConfirmBody")}</p>
         {errorCode !== null ? (

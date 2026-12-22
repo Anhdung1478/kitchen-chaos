@@ -26,6 +26,14 @@
   animation: enter var(--kc-dur-base) var(--kc-ease-out) backwards;
 }
 
+.narrow {
+  width: min(100%, 30rem);
+}
+
+.fill {
+  height: min(100%, 36rem);
+}
+
 .dialog:focus {
   outline: none;
 }
@@ -39,6 +47,8 @@
   font-size: 1.5rem;
   line-height: 1.2;
   font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
 }
 
 .close {
@@ -61,6 +71,16 @@
 
 .body > * {
   flex: none;
+}
+
+.fill .body {
+  flex: 1;
+}
+
+/* In a very low window it keeps a height to be used at, and the body scrolls after all. */
+.fill .body > :last-child {
+  flex: 1;
+  min-height: 14rem;
 }
 
 @keyframes fade {

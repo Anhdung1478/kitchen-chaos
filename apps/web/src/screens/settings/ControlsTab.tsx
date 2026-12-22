@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   BINDING_ACTIONS,
   clearSecondary,
@@ -13,6 +14,7 @@ import { useT } from "../../i18n/useT";
 import { useMatchHud } from "../../state/matchHud";
 import { useSettings } from "../../state/settings";
 import { Button } from "../../ui/Button";
+import { cx } from "../../ui/cx";
 import { KeyCap } from "../../ui/KeyCap";
 import { captureReducer, type CaptureEvent, type CaptureState } from "./bindingCapture";
 import styles from "./SettingsPanel.module.css";
@@ -20,7 +22,8 @@ import styles from "./SettingsPanel.module.css";
 const IDLE: CaptureState = { t: "idle" };
 const testId = (action: BindingAction, index: 0 | 1) => `settings-bind-${action}-${index}`;
 
-export function ControlsTab() {
+/** The keys of every action. The button for the default keys goes into `foot`, where it never scrolls. */
+export function ControlsTab({ foot = null }: { foot?: HTMLElement | null }) {
   const t = useT();
   const stored = useSettings((s) => s.value.keyBindings);
   const bindings = useMemo(() => resolveBindings(stored), [stored]);
@@ -113,52 +116,68 @@ export function ControlsTab() {
     return bindings[action][index] === null ? ("empty" as const) : ("normal" as const);
   };
 
+  const reset = (
+    <Button
+      variant="secondary"
+      onClick={() => {
+        slotRef.current = null;
+        dispatch({ t: "cancel" });
+        save(DEFAULT_BINDINGS);
+      }}
+      data-testid="settings-bind-reset"
+    >
+      {t("settings.bindings.reset")}
+    </Button>
+  );
+
   return (
     <div ref={rootRef} className={styles.controls}>
-      <div className={styles.captureNote} role="status" aria-live="polite">
-        {capture.t === "capturing" ? (
-          <>
-            <strong>{t("settings.bindings.press")}</strong> {t("settings.bindings.pressHint")}
-            {capture.error === "reserved" ? (
-              <span className={styles.captureError}>
-                {" "}
-                {t("settings.bindings.reserved", { key: label(lastKey) })}
-              </span>
-            ) : null}
-            {capture.error === "refused" ? (
-              <span className={styles.captureError}> {t("settings.bindings.refused")}</span>
-            ) : null}
-          </>
-        ) : null}
+      <div className={cx(capturing && styles.ask, capture.t === "conflict" && styles.conflict)}>
+        <div className={styles.captureNote} role="status" aria-live="polite">
+          {capture.t === "capturing" ? (
+            <>
+              <strong>{t("settings.bindings.press")}</strong> {t("settings.bindings.pressHint")}
+              {capture.error === "reserved" ? (
+                <span className={styles.captureError}>
+                  {" "}
+                  {t("settings.bindings.reserved", { key: label(lastKey) })}
+                </span>
+              ) : null}
+              {capture.error === "refused" ? (
+                <span className={styles.captureError}> {t("settings.bindings.refused")}</span>
+              ) : null}
+            </>
+          ) : null}
+          {capture.t === "conflict" ? (
+            <span data-testid="settings-bind-conflict">
+              {t("settings.bindings.conflict", {
+                key: label(capture.code),
+                action: t(`bindings.${capture.with.action}`),
+              })}
+            </span>
+          ) : null}
+        </div>
         {capture.t === "conflict" ? (
-          <span data-testid="settings-bind-conflict">
-            {t("settings.bindings.conflict", {
-              key: label(capture.code),
-              action: t(`bindings.${capture.with.action}`),
-            })}
-          </span>
+          <div className={styles.askActions}>
+            <Button
+              size="sm"
+              variant="accent"
+              onClick={() => dispatch({ t: "swap" })}
+              data-testid="settings-bind-swap"
+            >
+              {t("settings.bindings.swap")}
+            </Button>
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() => dispatch({ t: "cancel" })}
+              data-testid="settings-bind-cancel"
+            >
+              {t("common.cancel")}
+            </Button>
+          </div>
         ) : null}
       </div>
-      {capture.t === "conflict" ? (
-        <div className={styles.confirmActions}>
-          <Button
-            size="sm"
-            variant="accent"
-            onClick={() => dispatch({ t: "swap" })}
-            data-testid="settings-bind-swap"
-          >
-            {t("settings.bindings.swap")}
-          </Button>
-          <Button
-            size="sm"
-            variant="secondary"
-            onClick={() => dispatch({ t: "cancel" })}
-            data-testid="settings-bind-cancel"
-          >
-            {t("common.cancel")}
-          </Button>
-        </div>
-      ) : null}
       <table className={styles.bindTable}>
         <caption className={styles.srOnly}>{t("settings.bindings.title")}</caption>
         <thead>
@@ -216,17 +235,7 @@ export function ControlsTab() {
           ))}
         </tbody>
       </table>
-      <Button
-        variant="secondary"
-        onClick={() => {
-          slotRef.current = null;
-          dispatch({ t: "cancel" });
-          save(DEFAULT_BINDINGS);
-        }}
-        data-testid="settings-bind-reset"
-      >
-        {t("settings.bindings.reset")}
-      </Button>
+      {foot === null ? reset : createPortal(reset, foot)}
     </div>
   );
 }

@@ -185,6 +185,23 @@ describe("SettingsOverlay", () => {
     expect(useMatchHud.getState().overlayOpen).toBe(false);
   });
 
+  it("keeps Leave match out of the part that scrolls, on every tab", async () => {
+    render(<SettingsOverlay />);
+    act(() => useMatchHud.getState().set({ overlayOpen: true }));
+    for (const tab of ["audio", "graphics", "controls", "language"]) {
+      await userEvent.click(screen.getByTestId(`settings-tab-${tab}`));
+      const panel = screen.getByRole("tabpanel");
+      expect(panel).not.toContainElement(screen.getByTestId("settings-leave-match"));
+      expect(screen.queryAllByTestId("settings-bind-reset")).toHaveLength(
+        tab === "controls" ? 1 : 0,
+      );
+    }
+    await userEvent.click(screen.getByTestId("settings-tab-controls"));
+    expect(screen.getByRole("tabpanel")).not.toContainElement(
+      screen.getByTestId("settings-bind-reset"),
+    );
+  });
+
   it("Leave match asks first, Escape or Stay backs out, and Leave calls roomClient.leave", async () => {
     render(<SettingsOverlay />);
     act(() => useMatchHud.getState().set({ overlayOpen: true }));

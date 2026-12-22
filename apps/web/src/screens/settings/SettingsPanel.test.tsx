@@ -13,7 +13,7 @@ afterEach(() => vi.restoreAllMocks());
 
 describe("SettingsPanel", () => {
   it("a volume slider writes the setting as 0 to 1", async () => {
-    render(<SettingsPanel inMatch={false} />);
+    render(<SettingsPanel />);
     const slider = screen.getByRole("slider", { name: "Master volume" });
     expect(slider).toHaveAttribute("aria-valuetext", "80%");
     slider.focus();
@@ -22,7 +22,7 @@ describe("SettingsPanel", () => {
   });
 
   it("quality cards set the quality and show it with aria-pressed", async () => {
-    render(<SettingsPanel inMatch={false} />);
+    render(<SettingsPanel />);
     await userEvent.click(screen.getByTestId("settings-tab-graphics"));
     expect(screen.getByTestId("settings-quality-medium")).toHaveAttribute("aria-pressed", "true");
     await userEvent.click(screen.getByTestId("settings-quality-high"));
@@ -32,7 +32,7 @@ describe("SettingsPanel", () => {
   });
 
   it("says that edge smoothing changes from the next match, in both languages", async () => {
-    render(<SettingsPanel inMatch={false} />);
+    render(<SettingsPanel />);
     await userEvent.click(screen.getByTestId("settings-tab-graphics"));
     expect(screen.getByTestId("settings-quality-note")).toHaveTextContent(
       "Edge smoothing changes from the next match",
@@ -44,7 +44,7 @@ describe("SettingsPanel", () => {
   });
 
   it("language cards switch the language store", async () => {
-    render(<SettingsPanel inMatch={false} />);
+    render(<SettingsPanel />);
     await userEvent.click(screen.getByTestId("settings-tab-language"));
     await userEvent.click(screen.getByTestId("settings-language-vi"));
     expect(useLanguage.getState().lang).toBe("vi");
@@ -54,7 +54,7 @@ describe("SettingsPanel", () => {
 
   it("shows the save status and Retry on error", async () => {
     const retry = vi.spyOn(useSettings.getState(), "retry").mockResolvedValue();
-    render(<SettingsPanel inMatch={false} />);
+    render(<SettingsPanel />);
     expect(screen.getByTestId("settings-save-status")).toHaveAttribute("data-status", "idle");
     useSettings.setState({ saveStatus: "saved" });
     expect(await screen.findByText("All changes saved")).toBeInTheDocument();
@@ -66,7 +66,7 @@ describe("SettingsPanel", () => {
 
   it("a failed load shows the error and Retry too", async () => {
     useSettings.setState({ loadStatus: "error" });
-    render(<SettingsPanel inMatch />);
+    render(<SettingsPanel />);
     expect(screen.getByText("Couldn't save your settings.")).toBeInTheDocument();
     expect(screen.getByTestId("settings-retry")).toBeInTheDocument();
   });

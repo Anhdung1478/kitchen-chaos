@@ -1,38 +1,31 @@
+/*
+ * The panel has one height on every tab, on the settings screen (ScreenFrame's fill mode: what is
+ * left under the title) and in the dialog of a match (Modal's fill). The tabs and the foot stand
+ * still; the open tab scrolls between them (the key table of Controls is the long one).
+ */
 .panel {
   display: flex;
+  flex: 1 1 auto;
   flex-direction: column;
-  gap: var(--kc-space-4);
-}
-
-.inMatch {
+  gap: var(--kc-space-3);
   min-width: 0;
+  min-height: 0;
 }
 
-/*
- * On the settings screen the page never gets a scrollbar: ScreenFrame's fill mode pins the frame to
- * the page's height, the panel shrinks into what is left under the title (it does not grow), and
- * the open tab scrolls inside it (the key table of Controls is the long one). The in-match overlay
- * is its own scrolling dialog and does not use any of this.
- */
 .screenPanel {
   display: flex;
-  flex: 0 1 auto;
+  flex: 1 1 auto;
   flex-direction: column;
   min-height: 0;
 }
 
-.screenPanel > .panel {
-  flex: 0 1 auto;
-  min-height: 0;
-}
-
-.screenPanel > .panel > .tabs {
-  flex: 0 1 auto;
+.panel > .tabs {
+  flex: 1 1 auto;
   min-height: 0;
 }
 
 .tabs [role="tabpanel"] {
-  flex: 0 1 auto;
+  flex: 1 1 auto;
   min-height: 0;
   /* Room for the focus rings (6 px) of the controls at the edge of the scrolling area. */
   margin: calc(-1 * var(--kc-space-2));
@@ -126,18 +119,45 @@
 .controls {
   display: flex;
   flex-direction: column;
-  gap: var(--kc-space-3);
   align-items: flex-start;
 }
 
-.captureNote {
-  color: var(--kc-egg-50);
-  font-size: 0.875rem;
+/* What the capture of a key says or asks: a strip like the menu's notice, its colour the bar at the
+   left. It stays in sight over the rows that scroll. */
+.ask {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--kc-space-3);
+  width: 100%;
+  min-height: 3rem;
+  margin-bottom: var(--kc-space-2);
+  padding: 0.3125rem 0.375rem 0.3125rem 0.875rem;
+  background: var(--kc-tag-face);
+  border: 1px solid var(--kc-trim-dim);
+  border-left: 0.25rem solid var(--kc-gold-500);
+  border-radius: var(--kc-radius-cell);
 }
 
-/* The live region stays mounted but takes no room (and no flex gap) while it has nothing to say. */
-.captureNote:empty {
-  margin-bottom: calc(-1 * var(--kc-space-3));
+.conflict {
+  border-left-color: var(--kc-warn);
+}
+
+/* The live region stays mounted; it has a size only while it has something to say. */
+.captureNote {
+  color: var(--kc-egg-50);
+  font-size: 0.9375rem;
+  line-height: 1.35;
+  font-weight: 700;
+}
+
+.askActions {
+  display: flex;
+  flex: none;
+  gap: var(--kc-space-2);
 }
 
 .captureError {
@@ -195,9 +215,10 @@
   gap: var(--kc-space-2);
 }
 
-/* Lower than elsewhere, so that every action and the reset are in sight at once. */
+/* The least of the words in its row. */
 .slot button[data-testid^="settings-bind-clear"] {
-  min-height: 2rem;
+  color: var(--kc-egg-400);
+  font-size: var(--kc-fs-small);
 }
 
 .srOnly {
@@ -214,14 +235,45 @@
   align-items: center;
   justify-content: flex-end;
   gap: var(--kc-space-2);
-  min-height: 2rem;
 }
 
-/* A short window: with nothing to say, the save status gives its room to the open tab. */
+/* Under the open tab, after a hair where there is something in it: the tab's own button, then how
+   the saving goes. */
+.foot {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--kc-space-2) var(--kc-space-3);
+  min-height: calc(2.75rem + var(--kc-space-3) + 1px);
+  padding-top: var(--kc-space-3);
+  border-top: 1px solid transparent;
+}
+
+.foot:has(button) {
+  border-top-color: var(--kc-hair);
+}
+
+/* In a match: leaving at the left, away from where its question has its buttons; the tab's button
+   at the right end, where the save status does not push it about. */
+.withAction .action {
+  order: -1;
+  margin-right: auto;
+}
+
+.withAction .footSlot {
+  order: 1;
+}
+
+.withAction .footSlot:empty {
+  display: none;
+}
+
+/* A short window: with nothing in it, the foot gives its room to the open tab. */
 @media (max-height: 480px) {
-  .status:empty {
+  .foot {
     min-height: 0;
-    margin-top: calc(-1 * var(--kc-space-4));
   }
 }
 
@@ -236,12 +288,6 @@
   position: absolute;
   top: 1rem;
   right: 1rem;
-}
-
-.confirmActions {
-  display: flex;
-  justify-content: flex-end;
-  gap: var(--kc-space-3);
 }
 
 /* A dialog's actions: after a hair, at the right. */

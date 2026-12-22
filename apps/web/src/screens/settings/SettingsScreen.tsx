@@ -12,7 +12,7 @@ export function SettingsScreen() {
   return (
     <ScreenFrame title={t("settings.title")} onBack={() => void navigate(PATHS.menu)} fill>
       <Panel className={styles.screenPanel}>
-        <SettingsPanel inMatch={false} />
+        <SettingsPanel />
       </Panel>
     </ScreenFrame>
   );

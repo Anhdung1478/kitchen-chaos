@@ -85,6 +85,8 @@ export function Modal({
   variant = "dialog",
   closeOnEscape = true,
   showClose = true,
+  narrow = false,
+  fill = false,
   testId,
   children,
 }: {
@@ -94,6 +96,10 @@ export function Modal({
   variant?: "dialog" | "hudOverlay";
   closeOnEscape?: boolean;
   showClose?: boolean;
+  /** For a question asked over another dialog: narrow enough that the two frames never touch. */
+  narrow?: boolean;
+  /** One height whatever it shows: the last child takes the room that is left and scrolls inside itself. */
+  fill?: boolean;
   testId?: string;
   children: ReactNode;
 }) {
@@ -184,7 +190,7 @@ export function Modal({
     >
       <div
         ref={dialogRef}
-        className={styles.dialog}
+        className={cx(styles.dialog, narrow && styles.narrow, fill && styles.fill)}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
