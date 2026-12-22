@@ -30,14 +30,14 @@ test("settings: a language and a rebound key kept over a reload, then English ag
   await expect(page).toHaveURL(/\/settings$/);
   const heading = page.locator("h1");
   await expect(heading).toBeVisible();
-  const english = (await heading.innerText()).trim();
+  const english = ((await heading.textContent()) ?? "").trim();
 
   // Vietnamese: the heading follows.
   await page.getByTestId("settings-tab-language").click();
   await page.getByTestId("settings-language-vi").click();
   await expect(page.getByTestId("settings-language-vi")).toHaveAttribute("aria-pressed", "true");
   await expect(heading).not.toHaveText(english);
-  const vietnamese = (await heading.innerText()).trim();
+  const vietnamese = ((await heading.textContent()) ?? "").trim();
 
   // Rebind Interact's empty second slot to J: the key cap shows it, and it is saved.
   await page.getByTestId("settings-tab-controls").click();
