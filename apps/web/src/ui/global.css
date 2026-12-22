@@ -19,7 +19,7 @@ body,
  * one layout serves every size (0.8 at 1024x576, 1.5 at 1920x1080 and above).
  */
 html {
-  font-size: clamp(12.8px, min(1.25vw, 2.2222vh), 24px);
+  font-size: clamp(12.8px, min(1.25vw, 100vh / 45), 24px);
   color-scheme: dark;
 }
 
@@ -45,7 +45,7 @@ input {
  * (`outline-offset`, where its edge would be cut).
  */
 :focus-visible {
-  outline: 0.125rem solid var(--kc-gold-200) !important;
+  outline: max(2px, 0.125rem) solid var(--kc-gold-200) !important;
   outline-offset: 0.1875rem;
 }
 

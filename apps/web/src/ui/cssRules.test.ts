@@ -70,7 +70,7 @@ describe("global.css", () => {
 
   it("draws one focus outline on everything, over any outline of a component's own", () => {
     expect(css("global.css")).toMatch(
-      /\n:focus-visible\s*\{\s*outline: 0\.125rem solid var\(--kc-gold-200\) !important;\s*outline-offset: 0\.1875rem;\s*\}/,
+      /\n:focus-visible\s*\{\s*outline: max\(2px, 0\.125rem\) solid var\(--kc-gold-200\) !important;\s*outline-offset: 0\.1875rem;\s*\}/,
     );
   });
 
