@@ -20,6 +20,8 @@ const SEEDS = Array.from({ length: 20 }, (_, i) => i + 1);
 const STEPS = 1500;
 const SLOTS: Slot[] = [0, 1, 2, 3];
 const INGREDIENTS = ["rice", "egg", "carrot", "onion", "pork", "bread", "cucumber"];
+/** This often new bread is grilled, so that it can hold fillings. */
+const GRILLED_BREAD = 0.75;
 const PLATE_STACK = 7;
 const RESPAWN_TICKS = 180; // FIXTURE_TUNING.equipmentRespawnSeconds 3 × 60
 
@@ -44,6 +46,17 @@ function freeFloor(s: MatchState, tx: number, ty: number): boolean {
   return true;
 }
 
+/** Grilled bread that lies somewhere or is held, with room for a filling (at most 3). */
+function breadWithRoom(item: Item): boolean {
+  return (
+    item.def === "bread" &&
+    item.state === "cooked" &&
+    item.contents.length < 3 &&
+    item.loc.kind !== "inContainer" &&
+    item.loc.kind !== "flying"
+  );
+}
+
 /** May an item of `kind` (id `selfId`, null when new) be put at `to`? */
 function legalPlace(
   s: MatchState,
@@ -51,6 +64,10 @@ function legalPlace(
   selfId: number | null,
   to: ItemLocation,
 ): boolean {
+  // Bread with fillings goes neither into anything nor through the air.
+  const inside =
+    kind === "ingredient" && selfId !== null ? s.items.get(selfId)?.contents.length : 0;
+  if ((inside ?? 0) > 0 && (to.kind === "inContainer" || to.kind === "flying")) return false;
   switch (to.kind) {
     case "held": {
       const p = s.players.find((q) => q.slot === to.slot);
@@ -61,7 +78,7 @@ function legalPlace(
     case "inContainer": {
       const parent = s.items.get(to.containerId);
       if (parent === undefined || parent.id === selfId || kind !== "ingredient") return false;
-      if (parent.kind === "container") return true;
+      if (parent.kind === "container" || breadWithRoom(parent)) return true;
       return parent.kind === "cookware" && parent.contents.length < (CAPACITY.get(parent.def) ?? 0);
     }
     case "onFloor":
@@ -94,6 +111,10 @@ function randomLoc(s: MatchState, rng: Rng): ItemLocation {
     case 1:
       return { kind: "onStation", stationId: rng.int(s.level.stations.length + 2) };
     case 2: {
+      const breads = [...s.items.values()].filter((i) => i.def === "bread").map((i) => i.id);
+      if (breads.length > 0 && rng.int(3) === 0) {
+        return { kind: "inContainer", containerId: pick(rng, breads) ?? 0 };
+      }
       const ids = [...s.items.keys(), s.nextItemId + 3];
       return { kind: "inContainer", containerId: pick(rng, ids) ?? 0 };
     }
@@ -146,6 +167,9 @@ function fingerprint(s: MatchState): string {
   });
 }
 
+/** Bread that has held fillings at the end of a step, over all sequences. */
+let filledSteps = 0;
+
 interface Model {
   live: number[]; // ascending
   removed: number[];
@@ -183,12 +207,13 @@ function nextOp(s: MatchState, rng: Rng, model: Model): Op | null {
   }
   if (r < 600) {
     const def = pick(rng, INGREDIENTS) ?? "rice";
+    const state = def === "bread" && rng.next() < GRILLED_BREAD ? "cooked" : "raw";
     const loc = randomLoc(s, rng);
     const id = s.nextItemId;
     return {
       desc: `create ${def} ${JSON.stringify(loc)}`,
       legal: legalPlace(s, "ingredient", null, loc),
-      run: () => createItem(s, { kind: "ingredient", def, loc }),
+      run: () => createItem(s, { kind: "ingredient", def, state, loc }),
       after: () => model.live.push(id),
     };
   }
@@ -336,6 +361,9 @@ function runSequence(seed: number): { legal: number; illegal: number } {
     }
     const problems = checkInvariants(s);
     if (problems.length > 0) expect(problems, `${at}: invariants`).toEqual([]);
+    if ([...s.items.values()].some((i) => i.def === "bread" && i.contents.length > 0)) {
+      filledSteps += 1;
+    }
     const ids = [...s.items.keys()];
     if (ids.join() !== model.live.join()) {
       expect(ids, `${at}: live ids (an item was duplicated or lost)`).toEqual(model.live);
@@ -388,5 +416,9 @@ describe("item store property test", () => {
     // Both outcomes are exercised in every sequence.
     expect(legal).toBeGreaterThan(200);
     expect(illegal).toBeGreaterThan(200);
+  });
+
+  it("had bread with fillings in these sequences", () => {
+    expect(filledSteps).toBeGreaterThan(300);
   });
 });

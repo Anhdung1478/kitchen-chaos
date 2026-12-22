@@ -49,13 +49,13 @@ export type RejectReason =
   | "not_accepted" // this station never takes this item (a plate on a stove, a pot in the sink, ...)
   | "on_fire"
   | "cannot_process" // no transition for this ingredient in its state here
-  | "full" // cookware at capacity
+  | "full" // cookware at capacity, or bread with 3 fillings
   | "burnt" // burnt food can't be added or poured
   | "not_cooked" // cookware contents are not all cooked
   | "not_in_recipe" // the result would not be a valid partial
   | "nothing_to_serve" // nothing, or an empty container, at the serving window
   | "nothing_to_trash" // empty container or cookware, the extinguisher, or a dirty stack at the trash
-  | "not_throwable"; // Q without a single uncontained ingredient
+  | "not_throwable"; // Q without a single uncontained ingredient (bread with fillings is not single)
 
 export type InteractRule =
   | { kind: "takeFromCrate" } // new raw ingredient into hands
@@ -65,8 +65,10 @@ export type InteractRule =
   | { kind: "loadSink" } // held dirty stack into the sink
   | { kind: "putDown" } // held item onto the empty target station (counter, crate top, board, grill, stove)
   | { kind: "addToCookware" } // held ingredient into the target cookware
-  | { kind: "addToContainer" } // held ingredient onto the target plate/bowl
-  | { kind: "scoopIngredient" } // target ingredient onto the held plate/bowl (O-11)
+  | { kind: "addToContainer" } // held ingredient (bread with its fillings) onto the target plate/bowl
+  | { kind: "scoopIngredient" } // target ingredient (bread with its fillings) onto the held plate/bowl (O-11)
+  | { kind: "addToBread" } // held ingredient, or held cookware's contents, into the target bread
+  | { kind: "fillBread" } // target ingredient, or target cookware's contents, into the held bread
   | { kind: "pourIntoContainer" } // held cookware's contents onto the target plate/bowl
   | { kind: "pourFromCookware" } // target cookware's contents onto the held plate/bowl
   | { kind: "serve" }

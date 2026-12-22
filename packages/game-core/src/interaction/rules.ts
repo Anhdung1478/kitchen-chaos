@@ -4,7 +4,14 @@
 import type { ContainerKind } from "@kc/game-content";
 import { content } from "../content";
 import { canChop, canGrill, cookwareRejects } from "../processing";
-import { componentOf, isValidPartial, type Component } from "../recipes";
+import {
+  componentOf,
+  isBread,
+  isValidPartial,
+  MAX_FILLINGS,
+  takesFillings,
+  type Component,
+} from "../recipes";
 import type {
   InteractRule,
   InteractView,
@@ -35,23 +42,41 @@ function termsOf(view: InteractView): Terms {
   return { view, S, I: S !== null ? S.item : floorItem };
 }
 
-/** isValidPartial over the container's contents plus `added`; any non-ingredient makes it invalid. */
-function isPartialWith(
-  container: ItemView,
-  added: readonly ItemView[],
+/** isValidPartial over `items` in a container of that kind; any non-ingredient makes it invalid. */
+function isPartial(
+  kind: ContainerKind,
+  items: readonly ItemView[],
   menu: InteractView["menu"],
-) {
+): boolean {
   const components: Component[] = [];
-  for (const item of [...container.contents, ...added]) {
+  for (const item of items) {
     const c = componentOf(item);
     if (c === null) return false;
     components.push(c);
   }
-  // A container item's def is a ContainerKind (§3.6).
-  return isValidPartial(components, container.def as ContainerKind, menu);
+  return isValidPartial(components, kind, menu);
 }
 
-/** addToContainer and scoopIngredient: the moving ingredient is not burnt, then the partial check. */
+/** isPartial over the container's contents plus `added`. */
+function isPartialWith(
+  container: ItemView,
+  added: readonly ItemView[],
+  menu: InteractView["menu"],
+): boolean {
+  // A container item's def is a ContainerKind (§3.6).
+  return isPartial(container.def as ContainerKind, [...container.contents, ...added], menu);
+}
+
+/** The contents of cookware can be poured: all cooked; else burnt if any is burnt, else not_cooked. */
+function pourProblem(cookware: ItemView): RejectReason | null {
+  if (cookware.contents.every((c) => c.state === "cooked")) return null;
+  return cookware.contents.some((c) => c.state === "burnt") ? "burnt" : "not_cooked";
+}
+
+/**
+ * addToContainer and scoopIngredient: the moving ingredient is not burnt, then the partial check. Bread moves with
+ * its fillings, all of them or nothing (the fillings of burnt bread are burnt too).
+ */
 function placeIngredient(
   container: ItemView,
   ingredient: ItemView,
@@ -59,22 +84,53 @@ function placeIngredient(
   ok: InteractRule,
 ): InteractRule {
   if (ingredient.state === "burnt") return reject("burnt");
-  if (!isPartialWith(container, [ingredient], menu)) return reject("not_in_recipe");
+  if (!isPartialWith(container, [ingredient, ...ingredient.contents], menu)) {
+    return reject("not_in_recipe");
+  }
   return ok;
 }
 
-/** Both pours: every poured content is cooked (burnt if any is burnt, else not_cooked), then the partial check. */
+/** Both pours: every poured content is cooked, then the partial check. */
 function pour(
   container: ItemView,
   cookware: ItemView,
   menu: InteractView["menu"],
   ok: InteractRule,
 ): InteractRule {
-  if (!cookware.contents.every((c) => c.state === "cooked")) {
-    return reject(cookware.contents.some((c) => c.state === "burnt") ? "burnt" : "not_cooked");
-  }
+  const problem = pourProblem(cookware);
+  if (problem !== null) return reject(problem);
   if (!isPartialWith(container, cookware.contents, menu)) return reject("not_in_recipe");
   return ok;
+}
+
+/**
+ * addToBread and fillBread: what `from` gives (itself, or everything in it when it is cookware) goes between the
+ * halves of `bread`. The checks of a plate, on a plate: the bread with everything in it is part of a dish of the
+ * menu. Also at most MAX_FILLINGS, each once, whatever the menu says.
+ */
+function intoBread(
+  bread: ItemView,
+  from: ItemView,
+  menu: InteractView["menu"],
+  ok: InteractRule,
+): InteractRule {
+  const poured = from.kind === "cookware";
+  const problem = poured ? pourProblem(from) : from.state === "burnt" ? "burnt" : null;
+  if (problem !== null) return reject(problem);
+  const fillings = [...bread.contents, ...(poured ? from.contents : [from])];
+  if (fillings.length > MAX_FILLINGS) return reject("full");
+  const each = new Set(fillings.map((f) => f.def));
+  if (each.size < fillings.length || !isPartial("plate", [bread, ...fillings], menu)) {
+    return reject("not_in_recipe");
+  }
+  return ok;
+}
+
+/** What can go into bread: an ingredient that is no bread itself, or cookware with contents. */
+function givesFilling(item: ItemView): boolean {
+  return item.kind === "ingredient"
+    ? !isBread(item)
+    : item.kind === "cookware" && item.contents.length > 0;
 }
 
 /** Row 9's board and grill: putDown if H is an ingredient the station can process. */
@@ -153,14 +209,25 @@ const HELD: readonly Row<ItemView>[] = [
     }
   },
   // 10. I exists.
-  ({ view, I }, H) => {
+  ({ view, S, I }, H) => {
     if (I === null) return null;
+    // I grilled bread, not on a grill, H an ingredient (no bread) or cookware with contents → addToBread:
+    // H not burnt, its contents cooked; at most 3 fillings (full); the bread with all of them is a valid
+    // partial on a plate (not_in_recipe)
+    if (takesFillings(I) && S?.type !== "grill" && givesFilling(H)) {
+      return intoBread(I, H, view.menu, rule("addToBread"));
+    }
+    // H grilled bread, I an ingredient (no bread) or cookware with contents → fillBread, same checks
+    if (takesFillings(H) && givesFilling(I)) {
+      return intoBread(H, I, view.menu, rule("fillBread"));
+    }
     // H ingredient, I cookware → addToCookware unless cookwareRejects
     if (H.kind === "ingredient" && I.kind === "cookware") {
       const reason = cookwareRejects(I, I.contents, H);
       return reason === null ? rule("addToCookware") : reject(reason);
     }
-    // H ingredient, I container → addToContainer if H not burnt (burnt) and valid partial (not_in_recipe)
+    // H ingredient, I container → addToContainer if H not burnt (burnt) and valid partial (not_in_recipe);
+    // bread counts and moves with its fillings, all or nothing
     if (H.kind === "ingredient" && I.kind === "container") {
       return placeIngredient(I, H, view.menu, rule("addToContainer"));
     }

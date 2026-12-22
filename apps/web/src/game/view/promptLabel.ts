@@ -26,6 +26,8 @@ export const PROMPT_KEYS: Readonly<Record<ActionKind, MessageKey>> = {
   addToCookware: "prompt.addToCookware",
   addToContainer: "prompt.addToContainer",
   scoopIngredient: "prompt.scoopIngredient",
+  addToBread: "prompt.addToBread",
+  fillBread: "prompt.addToBread",
   pourIntoContainer: "prompt.pourIntoContainer",
   pourFromCookware: "prompt.pourFromCookware",
   serve: "prompt.serve",
@@ -55,6 +57,7 @@ function itemOf(p: Prompt, view: EntityView, slot: number): ItemView | null {
   switch (p.interact.kind) {
     case "pickUp":
     case "scoopIngredient":
+    case "fillBread":
     case "pourFromCookware": {
       const t = p.target;
       if (t === null) return null;
@@ -66,6 +69,7 @@ function itemOf(p: Prompt, view: EntityView, slot: number): ItemView | null {
     case "drop":
     case "addToCookware":
     case "addToContainer":
+    case "addToBread":
     case "pourIntoContainer":
     case "trash":
     case "serve":

@@ -98,6 +98,7 @@ function subjectOf(rule: InteractRule, view: InteractView): string | null {
       return t !== null && t.kind === "station" ? t.station.crateIngredient : null;
     case "pickUp":
     case "scoopIngredient":
+    case "fillBread":
     case "pourFromCookware":
       return targetItem?.def ?? null;
     case "takeClean":
@@ -111,6 +112,7 @@ function subjectOf(rule: InteractRule, view: InteractView): string | null {
     case "drop":
     case "addToCookware":
     case "addToContainer":
+    case "addToBread":
     case "pourIntoContainer":
     case "trash":
     case "serve":

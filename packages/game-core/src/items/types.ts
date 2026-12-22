@@ -33,7 +33,7 @@ export interface Item {
   progressVia: ProcessVia | null; // which transition progressTicks belongs to
   progressTicks: number; // work done on that transition. Reset to 0 when state changes or via changes
   burnTicks: number; // vessels only (cookware, or an ingredient lying directly on a grill), §5.5
-  contents: number[]; // cookware and containers: child item ids in insertion order
+  contents: number[]; // cookware, containers and grilled bread (its fillings): child item ids in insertion order
   dirty: DirtyCounts | null; // dirty-stack only
   home: number | null; // station id where equipment respawns. null for ingredients
   loc: ItemLocation;

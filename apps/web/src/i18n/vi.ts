@@ -275,6 +275,7 @@ export const vi: Messages = {
     addToCookware: "Cho {item} vào",
     addToContainer: "Cho {item} vào",
     scoopIngredient: "Xúc {item} lên",
+    addToBread: "Kẹp vào bánh mì",
     pourIntoContainer: "Đổ ra",
     pourFromCookware: "Múc từ {item}",
     serve: "Trả món!",
@@ -473,6 +474,7 @@ export const vi: Messages = {
       burn: 'Đồ chín rồi mà để trên lửa sẽ bị cháy. Để ý vòng đỏ và dấu "!" nhé.',
       fire: "Chảo cháy khét có thể bén lửa. Cầm bình chữa cháy, quay về phía lửa rồi giữ {prepare}.",
       combo: "Trả đơn cũ nhất trước để tăng combo và nhận thêm tiền boa.",
+      bread: "Bánh mì nướng kẹp được tối đa 3 món mà chưa cần đĩa. Lúc trả món vẫn phải có đĩa.",
       throw:
         "Bấm {throw} để ném một nguyên liệu thẳng về phía trước. Đồng đội quay mặt về phía đó và đang tay không sẽ bắt được; nếu không, nó rơi lên quầy, thớt, vỉ nướng, vào nồi, chảo hoặc xuống sàn.",
       dash: "Bấm {dash} để lướt qua chỗ đông người.",

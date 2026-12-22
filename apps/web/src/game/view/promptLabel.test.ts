@@ -95,6 +95,14 @@ describe("promptLabel", () => {
     );
   });
 
+  it("says the same for bread and filling, whichever is in the hand", () => {
+    for (const kind of ["addToBread", "fillBread"] as const) {
+      const p = prompt({ target: crate, interact: { kind }, subject: "pork" });
+      expect(eText("en", p)).toBe("Add to the bread");
+      expect(eText("vi", p)).toBe("Kẹp vào bánh mì");
+    }
+  });
+
   it("names equipment by its catalogue name (take a plate, scoop from the pan)", () => {
     const stack = prompt({ target: crate, interact: { kind: "takeClean" }, subject: "plate" });
     expect(eText("en", stack)).toBe("Take a Plate");
@@ -120,6 +128,8 @@ describe("promptLabel", () => {
         "addToCookware",
         "addToContainer",
         "scoopIngredient",
+        "addToBread",
+        "fillBread",
         "pourIntoContainer",
         "pourFromCookware",
         "serve",

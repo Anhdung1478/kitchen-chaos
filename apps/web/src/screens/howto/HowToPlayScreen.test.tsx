@@ -132,6 +132,17 @@ describe("HowToPlayScreen", () => {
     expect(screen.getByTestId("howto-scroll")).toHaveAttribute("tabindex", "0");
   });
 
+  it("says in both languages that bread holds fillings and that serving needs a plate", () => {
+    const { unmount } = renderScreen();
+    expect(screen.getByTestId("howto-section-tips")).toHaveTextContent(
+      "Grilled bread holds up to 3 fillings without a plate. You still need a plate to serve it.",
+    );
+    unmount();
+    useLanguage.getState().setLang("vi");
+    renderScreen();
+    expect(screen.getByTestId("howto-section-tips")).toHaveTextContent("tối đa 3 món");
+  });
+
   it("shows the throw and gangplank tips in both languages", () => {
     const { unmount } = renderScreen();
     const tips = screen.getByTestId("howto-section-tips");

@@ -274,6 +274,45 @@ describe("checkInvariants names each corruption", () => {
       ["not a container", "contents"],
     ],
     [
+      "raw bread with a filling",
+      (s) => {
+        const bread = putOnFloor(s, 5, 2, ingredientInit("bread", "cooked"));
+        putIn(s, bread.id, ingredientInit("pork", "cooked"));
+        bread.state = "raw";
+      },
+      ["filled bread"],
+    ],
+    [
+      "burnt bread with a filling that is not burnt",
+      (s) => {
+        const bread = putOnFloor(s, 5, 2, ingredientInit("bread", "cooked"));
+        putIn(s, bread.id, ingredientInit("pork", "cooked"));
+        bread.state = "burnt";
+      },
+      ["filled bread"],
+    ],
+    [
+      "bread with four fillings",
+      (s) => {
+        const bread = putOnFloor(s, 5, 2, ingredientInit("bread", "cooked"));
+        for (const def of ["pork", "egg", "carrot"]) putIn(s, bread.id, ingredientInit(def));
+        const fourth = putOnFloor(s, 6, 2, ingredientInit("cucumber"));
+        fourth.loc = { kind: "inContainer", containerId: bread.id };
+        bread.contents.push(fourth.id);
+      },
+      ["over capacity"],
+    ],
+    [
+      "bread with a filling inside a plate",
+      (s, ids) => {
+        const bread = putOnFloor(s, 5, 2, ingredientInit("bread", "cooked"));
+        putIn(s, bread.id, ingredientInit("pork", "cooked"));
+        bread.loc = { kind: "inContainer", containerId: ids.plate ?? 0 };
+        item(s, ids.plate).contents.push(bread.id);
+      },
+      ["filled bread"],
+    ],
+    [
       "a non-ingredient in a container",
       (s, ids) => {
         player(s, 1).heldItemId = null;

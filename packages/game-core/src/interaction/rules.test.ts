@@ -31,8 +31,13 @@ useFixtureContent();
 let nextId = 1;
 const id = () => nextId++;
 
-function ing(def: string, state: ItemState, method: CookMethod | null = null): ItemView {
-  return { id: id(), kind: "ingredient", def, state, method, contents: [] };
+function ing(
+  def: string,
+  state: ItemState,
+  method: CookMethod | null = null,
+  contents: ItemView[] = [],
+): ItemView {
+  return { id: id(), kind: "ingredient", def, state, method, contents };
 }
 function cw(def: string, contents: ItemView[] = []): ItemView {
   return { id: id(), kind: "cookware", def, state: null, method: null, contents };
@@ -512,8 +517,24 @@ function containerStates(): ItemView[] {
   return out;
 }
 
+/** Bread with every number of fillings the fixture menu allows, and burnt with a filling. */
+function filledBreadStates(): ItemView[] {
+  const pork = () => ing("pork", "cooked", "grill");
+  const cucumber = () => ing("cucumber", "chopped");
+  const carrot = () => ing("carrot", "chopped");
+  const grilled = (...fillings: ItemView[]) => ing("bread", "cooked", "grill", fillings);
+  return [
+    grilled(pork()),
+    grilled(carrot()),
+    grilled(cucumber(), carrot()),
+    grilled(pork(), cucumber(), carrot()),
+    ing("bread", "burnt", "grill", [ing("pork", "burnt", "grill")]),
+  ];
+}
+
 const ALL_ITEMS: ItemView[] = [
   ...ingredientStates(),
+  ...filledBreadStates(),
   ...cookwareStates(),
   ...containerStates(),
   ext(),
@@ -593,6 +614,22 @@ function fitsMenu(container: string, items: ItemView[]): boolean {
   return MENU.some((r) => r.container === container && fits(r.components, 0, []));
 }
 
+const isBread = (v: ItemView): boolean => isIng(v) && v.def === "bread";
+
+/** `from` (an ingredient or cookware with contents) can go into `bread`, which lies on or is held at `S`. */
+function canFill(bread: ItemView, from: ItemView, onGrill: boolean): boolean {
+  if (!isBread(bread) || bread.state !== "cooked" || isBread(from) || onGrill) return false;
+  const added = isIng(from) ? [from] : from.kind === "cookware" ? from.contents : [];
+  const after = [...bread.contents, ...added];
+  return (
+    added.length > 0 &&
+    (isIng(from) || allCooked(added)) &&
+    added.every((a) => a.state !== "burnt") &&
+    after.length <= 3 &&
+    fitsMenu("plate", [bread, ...after])
+  );
+}
+
 const allCooked = (items: ItemView[]) => items.every((c) => c.state === "cooked");
 
 /** Every positive rule whose preconditions hold for this view. */
@@ -644,14 +681,16 @@ function feasibleRules(view: InteractView): InteractRule["kind"][] {
       isIng(H) &&
         H.state !== "burnt" &&
         I.kind === "container" &&
-        fitsMenu(I.def, [...I.contents, H]),
+        fitsMenu(I.def, [...I.contents, H, ...H.contents]),
       "addToContainer",
     );
+    when(canFill(I, H, S?.type === "grill"), "addToBread");
+    when(canFill(H, I, false), "fillBread");
     when(
       H.kind === "container" &&
         isIng(I) &&
         I.state !== "burnt" &&
-        fitsMenu(H.def, [...H.contents, I]),
+        fitsMenu(H.def, [...H.contents, I, ...I.contents]),
       "scoopIngredient",
     );
     when(
@@ -693,6 +732,8 @@ const RULE_KINDS: Record<InteractRule["kind"], true> = {
   addToCookware: true,
   addToContainer: true,
   scoopIngredient: true,
+  addToBread: true,
+  fillBread: true,
   pourIntoContainer: true,
   pourFromCookware: true,
   serve: true,

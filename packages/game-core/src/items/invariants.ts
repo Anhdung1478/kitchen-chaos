@@ -5,6 +5,7 @@ import type { ContainerKind, CookwareId } from "@kc/game-content";
 import { content } from "../content";
 import { isWalkableTile, stationAt, type StationInstance } from "../level";
 import type { MatchState } from "../match";
+import { isBread, MAX_FILLINGS } from "../recipes";
 import { playerOf } from "./store";
 import type { Item, ItemLocation } from "./types";
 
@@ -78,9 +79,15 @@ function checkItems(state: MatchState, v: (rule: string, detail: string) => void
     }
 
     // Contents, capacity and dirty counts (rule 4).
-    if (item.contents.length > 0 && item.kind !== "cookware" && item.kind !== "container") {
+    if (
+      item.contents.length > 0 &&
+      item.kind !== "cookware" &&
+      item.kind !== "container" &&
+      !isBread(item)
+    ) {
       v("contents", `item ${id} (${item.kind}) has contents ${item.contents.join(", ")}`);
     }
+    if (isBread(item) && item.contents.length > 0) checkFilledBread(state, item, loc, v);
     if (item.kind === "cookware") {
       const capacity = capacityOf(item.def);
       if (capacity === null) v("unknown cookware", `item ${id} has def "${item.def}"`);
@@ -124,6 +131,32 @@ function checkItems(state: MatchState, v: (rule: string, detail: string) => void
   for (const [place, ids] of slots) {
     if (ids.length > 1)
       v("two items in one slot", `${place} is the location of items ${ids.join(" and ")}`);
+  }
+}
+
+/**
+ * Bread with fillings: at most 3 and each once, grilled (or burnt, and then so is every filling), and never itself
+ * inside something or flying.
+ */
+function checkFilledBread(
+  state: MatchState,
+  bread: Item,
+  loc: ItemLocation | null,
+  v: (rule: string, detail: string) => void,
+): void {
+  const { id, contents } = bread;
+  if (contents.length > MAX_FILLINGS) {
+    v("over capacity", `bread ${id} has ${contents.length} fillings > ${MAX_FILLINGS}`);
+  }
+  if (bread.state !== "cooked" && bread.state !== "burnt") {
+    v("filled bread", `bread ${id} is ${String(bread.state)} and has fillings`);
+  }
+  if (loc?.kind === "inContainer" || loc?.kind === "flying") {
+    v("filled bread", `bread ${id} is ${where(loc)} with its fillings`);
+  }
+  const fillings = contents.flatMap((c) => state.items.get(c) ?? []);
+  if (bread.state === "burnt" && fillings.some((f) => f.state !== "burnt")) {
+    v("filled bread", `bread ${id} is burnt, but not all of its fillings are`);
   }
 }
 
@@ -177,7 +210,7 @@ function checkLocation(
         v("missing container", `item ${id} is in item ${loc.containerId}, which does not exist`);
         return;
       }
-      if (parent.kind !== "cookware" && parent.kind !== "container") {
+      if (parent.kind !== "cookware" && parent.kind !== "container" && !isBread(parent)) {
         v("not a container", `item ${id} is in item ${parent.id} (${parent.kind})`);
       }
       const times = parent.contents.filter((c) => c === id).length;

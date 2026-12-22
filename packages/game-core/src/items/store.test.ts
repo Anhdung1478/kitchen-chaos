@@ -263,6 +263,17 @@ describe("moveItem: each pair of location kinds updates both indexes", () => {
     expect(heldItem(s, 0)).toBe(b);
   });
 
+  it("puts ingredients into grilled bread, which then moves with them", () => {
+    const s = newMatch();
+    const bread = putOn(s, 10, ingredientInit("bread", "cooked"));
+    const pork = give(s, 0, ingredientInit("pork", "cooked"));
+    moveItem(s, pork.id, { kind: "inContainer", containerId: bread.id });
+    moveItem(s, bread.id, { kind: "held", slot: 0 });
+    expect(contentsOf(s, bread)).toEqual([pork]);
+    expect(pork.loc).toEqual({ kind: "inContainer", containerId: bread.id });
+    expect(checkInvariants(s)).toEqual([]);
+  });
+
   it("moves equipment between stations and a hand", () => {
     const s = newMatch();
     moveItem(s, 1, { kind: "held", slot: 0 });
@@ -361,6 +372,31 @@ describe("moveItem: rejected moves throw by name and change nothing", () => {
       () => moveItem(s, 4, { kind: "inContainer", containerId: 1 }),
       /only ingredients/,
     );
+  });
+
+  it("into bread: raw or full bread, bread inside something, and anything that has contents itself", () => {
+    const s = newMatch();
+    const pork = give(s, 0, ingredientInit("pork", "cooked"));
+    const into = (id: number) => () =>
+      moveItem(s, pork.id, { kind: "inContainer", containerId: id });
+    const raw = putOn(s, 10, ingredientInit("bread"));
+    expectRejected(s, into(raw.id), /nor grilled bread/);
+    raw.state = "burnt";
+    expectRejected(s, into(raw.id), /nor grilled bread/);
+
+    const bread = putOnFloor(s, 3, 2, ingredientInit("bread", "cooked"));
+    for (const def of ["egg", "carrot", "cucumber"])
+      putIn(s, bread.id, ingredientInit(def, "chopped"));
+    expectRejected(s, into(bread.id), /full \(3 fillings\)/);
+    expectRejected(
+      s,
+      () => moveItem(s, bread.id, { kind: "inContainer", containerId: 1 }),
+      /contents of its own/,
+    );
+    expectRejected(s, () => moveItem(s, bread.id, FLYING), /with fillings is not thrown/);
+
+    const inPot = putIn(s, 1, ingredientInit("bread", "cooked"));
+    expectRejected(s, into(inPot.id), /is bread/);
   });
 
   it("with a NaN in a flight, onto a wall, or for an unknown item", () => {

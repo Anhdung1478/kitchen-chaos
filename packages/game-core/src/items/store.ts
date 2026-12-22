@@ -6,6 +6,7 @@ import type { CookwareId } from "@kc/game-content";
 import { content } from "../content";
 import { isWalkableTile, stationAt, type StationInstance } from "../level";
 import type { MatchState, PlayerState, Slot } from "../match";
+import { MAX_FILLINGS, takesFillings } from "../recipes";
 import type { Item, ItemLocation, NewItem } from "./types";
 
 /** The player in a slot, present or not; null if the slot never was in the match (G11). */
@@ -54,7 +55,7 @@ export function floorItemAt(state: MatchState, tx: number, ty: number): Item | n
   return null;
 }
 
-/** The items inside a cookware or container, in insertion order. */
+/** The items inside cookware, a container or bread, in insertion order. */
 export function contentsOf(state: MatchState, item: Item): Item[] {
   return item.contents.map((id) => getItem(state, id));
 }
@@ -151,10 +152,19 @@ function destinationWrite(
       if (item !== null && isWithin(state, parent.id, item)) {
         return `item ${parent.id} is inside item ${id} (no item goes into its own contents)`;
       }
-      if (parent.kind !== "cookware" && parent.kind !== "container") {
-        return `item ${parent.id} (${parent.kind}) is not cookware or a container`;
+      const bread = takesFillings(parent);
+      if (parent.kind !== "cookware" && parent.kind !== "container" && !bread) {
+        return `item ${parent.id} (${parent.kind}) is not cookware or a container, nor grilled bread`;
       }
       if (kind !== "ingredient") return `only ingredients go into containers, not ${kind}`;
+      // Contents never nest: bread is emptied onto the plate it goes on, and takes no filling inside anything.
+      if (item !== null && item.contents.length > 0) return `item ${id} has contents of its own`;
+      if (bread && (parent.loc.kind === "inContainer" || parent.loc.kind === "flying")) {
+        return `item ${parent.id} is bread ${describeLocation(parent.loc)}`;
+      }
+      if (bread && parent.contents.length >= MAX_FILLINGS) {
+        return `item ${parent.id} is full (${MAX_FILLINGS} fillings)`;
+      }
       if (parent.kind === "cookware") {
         const capacity = cookwareCapacity(parent.def);
         if (capacity === null) return `item ${parent.id} is unknown cookware "${parent.def}"`;
@@ -172,6 +182,9 @@ function destinationWrite(
       }
       return () => undefined;
     case "flying": {
+      if (item !== null && item.kind === "ingredient" && item.contents.length > 0) {
+        return `bread with fillings is not thrown`;
+      }
       const free = to.lastFreeTile;
       const ok =
         finite(to.x, to.y, to.dirX, to.dirY, to.travelled, to.thrower) &&

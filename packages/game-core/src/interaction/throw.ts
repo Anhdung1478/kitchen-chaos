@@ -41,7 +41,7 @@ const SLOTS: readonly Slot[] = [0, 1, 2, 3];
 export function resolveThrow(state: MatchState, slot: Slot, events: GameEvent[]): void {
   const p = playerOf(state, slot);
   const item = heldItem(state, slot);
-  if (p === null || item === null || item.kind !== "ingredient") {
+  if (p === null || item === null || item.kind !== "ingredient" || item.contents.length > 0) {
     events.push({ e: "interactRejected", slot, reason: "not_throwable" });
     return;
   }

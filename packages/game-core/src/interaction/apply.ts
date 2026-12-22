@@ -51,6 +51,26 @@ function pourAll(state: MatchState, from: Item, into: Item, slot: Slot): void {
   from.burnTicks = 0;
 }
 
+/**
+ * An ingredient onto a plate or bowl. Bread brings its fillings: they become direct contents of the container, before
+ * the bread, so that no moment has an item with contents inside another. The rule has checked that all of them fit.
+ */
+function plateIngredient(state: MatchState, item: Item, into: Item, slot: Slot): void {
+  for (const id of [...item.contents, item.id]) {
+    handTo(state, id, slot, { kind: "inContainer", containerId: into.id });
+  }
+}
+
+/** An ingredient, or everything in cookware, into bread. Returns the item of the place event. */
+function putIntoBread(state: MatchState, from: Item, bread: Item, slot: Slot): number {
+  if (from.kind === "cookware") {
+    pourAll(state, from, bread, slot);
+    return bread.id;
+  }
+  handTo(state, from.id, slot, { kind: "inContainer", containerId: bread.id });
+  return from.id;
+}
+
 /** What the view's target refers to in the state: the station S (or null) and the item I (or null). */
 function targetOf(
   state: MatchState,
@@ -171,13 +191,19 @@ export function resolveInteract(state: MatchState, slot: Slot, events: GameEvent
     }
     case "addToContainer": {
       const item = held();
-      handTo(state, item.id, slot, { kind: "inContainer", containerId: target().id });
+      plateIngredient(state, item, target(), slot);
       place(item.id);
       return;
     }
+    case "addToBread":
+      place(putIntoBread(state, held(), target(), slot));
+      return;
+    case "fillBread":
+      place(putIntoBread(state, target(), held(), slot));
+      return;
     case "scoopIngredient": {
       const item = target();
-      handTo(state, item.id, slot, { kind: "inContainer", containerId: held().id });
+      plateIngredient(state, item, held(), slot);
       place(item.id);
       return;
     }

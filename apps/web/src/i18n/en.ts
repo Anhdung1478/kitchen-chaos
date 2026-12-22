@@ -273,6 +273,7 @@ export const en = {
     addToCookware: "Add {item}",
     addToContainer: "Add {item}",
     scoopIngredient: "Scoop up {item}",
+    addToBread: "Add to the bread",
     pourIntoContainer: "Pour it out",
     pourFromCookware: "Scoop from {item}",
     serve: "Serve!",
@@ -470,6 +471,8 @@ export const en = {
       burn: 'Cooked food starts to burn if you leave it on the heat. Watch for the red ring and the "!" sign.',
       fire: "Burnt pans can catch fire. Grab the extinguisher and hold {prepare} while facing the flames.",
       combo: "Serve the oldest order first to grow your combo and earn bigger tips.",
+      bread:
+        "Grilled bread holds up to 3 fillings without a plate. You still need a plate to serve it.",
       throw:
         "Press {throw} to toss a single ingredient straight ahead. A teammate who is facing it with empty hands catches it; otherwise it lands on a counter, board, grill or in cookware, or drops to the floor.",
       dash: "Press {dash} to dash past traffic.",

@@ -398,6 +398,19 @@ describe("burnEverythingOn", () => {
     expect(checkInvariants(state)).toEqual([]);
   });
 
+  it("a counter with filled bread: the bread and every filling are burnt, still together", () => {
+    const state = fresh();
+    const bread = putOn(state, COUNTER, ingredientInit("bread", "cooked"), { method: "grill" });
+    const pork = putIn(state, bread.id, ingredientInit("pork", "cooked"), { method: "grill" });
+    const carrot = putIn(state, bread.id, ingredientInit("carrot", "chopped"));
+    burnEverythingOn(state, COUNTER);
+    expectBurnt(bread, "grill");
+    expectBurnt(pork, "grill");
+    expectBurnt(carrot, null);
+    expect(bread.contents).toEqual([pork.id, carrot.id]);
+    expect(checkInvariants(state)).toEqual([]);
+  });
+
   it("a stove with a pot: its contents are burnt, the pot's burn timer untouched", () => {
     const state = fresh();
     const rice = putIn(state, POT, ingredientInit("rice"), {

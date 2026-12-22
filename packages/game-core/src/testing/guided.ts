@@ -2,15 +2,23 @@
 // plan starts, run through the same walk/wait/face/act machinery as random play (plans.ts), with
 // seeded perturbations. A cook makes fried rice, a washer brings dirty plates through the sink, a
 // firefighter puts fires out (a late one only once a fire has spread), a thrower throws ingredients
-// at its teammates and at stations, and a catcher faces whoever holds an ingredient. They only read
-// the state; every effect goes through their inputs.
+// at its teammates and at stations, a catcher faces whoever holds an ingredient, and a baker fills
+// bread. They only read the state; every effect goes through their inputs.
 // Test support for fuzz.ts. Never imported by non-test source.
 import type { CookMethod, CookwareId, RecipeComponent, StationType } from "@kc/game-content";
 import { content } from "../content";
 import { contentsOf, heldItem, stationItem, type Item } from "../items";
 import type { StationInstance } from "../level";
 import type { MatchState, Slot } from "../match";
-import { componentMatches, componentOf } from "../recipes";
+import { canChop, canGrill, cookwareRejects } from "../processing";
+import {
+  componentMatches,
+  componentOf,
+  isBread,
+  isExactDish,
+  isValidPartial,
+  takesFillings,
+} from "../recipes";
 import {
   between,
   busyRandomPlan,
@@ -27,11 +35,19 @@ import {
   type Plan,
   type PlanCtx,
   type Pred,
+  type Target,
   type Task,
 } from "./plans";
 
 export type Role =
-  "random" | "cook" | "washer" | "firefighter" | "lateFirefighter" | "thrower" | "catcher";
+  | "random"
+  | "cook"
+  | "baker"
+  | "washer"
+  | "firefighter"
+  | "lateFirefighter"
+  | "thrower"
+  | "catcher";
 
 /** The dish the cook makes (LEVEL_KITCHEN can cook it). */
 const RECIPE = "fried-rice";
@@ -54,6 +70,15 @@ const WASH_MAX_TICKS = 1500;
 const SPRAY_MAX_TICKS = 400;
 const SERVE_WAIT_MAX = 1500;
 const PLATE_WAIT_MAX = 900;
+/** A baker this often plays at random for a while, and this often does a wrong thing with what it holds. */
+const BAKER_RANDOM = 0.01;
+const BAKER_RANDOM_TICKS = 120;
+const BAKER_WRONG = 0.06;
+/** A baker starts nothing new while this many ingredients lie about: it throws one away. */
+const BAKER_CLUTTER = 9;
+/** Where a baker puts its bread: cumulative chances of the floor and a crate, else a counter. */
+const BREAD_ON_FLOOR = 0.2;
+const BREAD_ON_CRATE = 0.45;
 /** A thrower aims at a teammate this often, else at a random station. */
 const AIM_AT_CHEF = 0.6;
 const CATCH_MIN_TICKS = 60;
@@ -413,6 +438,145 @@ function cookPlan(ctx: PlanCtx): Plan {
   return idlePlan(ctx, IDLE_TICKS); // waiting for the vessels
 }
 
+/** Where an item lies, on a station or on the floor; null when it is held, flying or inside something. */
+const placeOf =
+  (id: number) =>
+  (s: MatchState): Target | null => {
+    const loc = s.items.get(id)?.loc;
+    if (loc?.kind === "onStation") return byId(loc.stationId)(s);
+    return loc?.kind === "onFloor" ? { kind: "floor", x: loc.tx, y: loc.ty } : null;
+  };
+
+/** The bread takes `from` (an ingredient, or cookware with cooked contents) by the menu. */
+function fillsBread(s: MatchState, bread: Item, from: Item): boolean {
+  if (!takesFillings(bread) || isBread(from)) return false;
+  const added = from.kind === "cookware" ? contentsOf(s, from) : [from];
+  const all = [bread, ...contentsOf(s, bread), ...added].map(componentOf);
+  return (
+    added.length > 0 &&
+    isValidPartial(
+      all.flatMap((c) => c ?? []),
+      "plate",
+      s.menu,
+    )
+  );
+}
+
+/** The menu's dish on this plate, or null. */
+function dishOn(s: MatchState, plate: Item): string | null {
+  const all = contentsOf(s, plate).flatMap((i) => componentOf(i) ?? []);
+  if (plate.def !== "plate") return null;
+  return s.menu.find((r) => isExactDish({ container: "plate", contents: all }, r))?.id ?? null;
+}
+
+/** What a baker does with what it holds: on with the work, or once in a while something wrong. */
+function bakerHeldSteps(ctx: PlanCtx, held: Item, lying: Item[]): Step[] {
+  const { state: s, slot, rng } = ctx;
+  const pick = <T>(list: readonly T[]): T | undefined => list[rng.int(Math.max(1, list.length))];
+  const onto = (item: Item | undefined): Step[] =>
+    item === undefined ? [] : [put(slot, placeOf(item.id))];
+  if (rng.next() < BAKER_WRONG) {
+    const any = pick(s.level.stations);
+    return any === undefined ? [] : [put(slot, byId(any.id))];
+  }
+  if (held.kind === "container") {
+    const dish = dishOn(s, held);
+    if (dish !== null) {
+      const waitUntil: Pred = (st) => st.orders.some((o) => o.recipeId === dish);
+      return [put(slot, ofType("serving-window"), { waitUntil, waitMax: SERVE_WAIT_MAX })];
+    }
+    const breads = lying.filter((i) => takesFillings(i) && i.contents.length > 0);
+    return breads.length > 0 ? onto(pick(breads)) : [put(slot, emptyOf("counter"))];
+  }
+  if (held.kind === "cookware") {
+    const bread = pick(lying.filter((i) => fillsBread(s, i, held)));
+    return bread === undefined
+      ? clearHands(s, slot, held)
+      : [...onto(bread), put(slot, emptyOf("stove", held.home))];
+  }
+  if (held.kind !== "ingredient") return clearHands(s, slot, held);
+  if (held.state === "burnt") return [put(slot, ofType("trash"))];
+  if (takesFillings(held)) {
+    const fillings = lying.filter((i) => fillsBread(s, held, i));
+    if (fillings.length > 0) return onto(pick(fillings));
+    const plate = pick(lying.filter((i) => i.def === "plate"));
+    if (held.contents.length > 0 && plate !== undefined) return onto(plate);
+    const r = rng.next();
+    if (r < BREAD_ON_FLOOR) {
+      const body = s.players.find((p) => p.slot === slot)?.body;
+      const x = Math.floor(body?.x ?? 0);
+      const y = Math.floor(body?.y ?? 0);
+      return [put(slot, () => ({ kind: "floor", x: x + 1, y }))];
+    }
+    return [put(slot, emptyOf(r < BREAD_ON_CRATE ? "crate" : "counter"))];
+  }
+  const breads = lying.filter((i) => fillsBread(s, i, held));
+  if (breads.length > 0) return onto(pick(breads));
+  if (canGrill(held)) return [put(slot, emptyOf("grill"))];
+  if (canChop(held)) return [put(slot, emptyOf("board"))];
+  const vessel = lying.find(
+    (i) => i.def === "pan" && cookwareRejects(i, contentsOf(s, i), held) === null,
+  );
+  return vessel === undefined ? [put(slot, emptyOf("counter"))] : onto(vessel);
+}
+
+/**
+ * Banh mi without a plate until the end: grills bread, prepares fillings, puts them into bread that lies on a counter,
+ * a crate or the floor or that it holds, then brings bread and plate together and serves. Each plan is one errand,
+ * chosen at random among those that make sense now (food in work first), so bakers share the work without claims.
+ */
+function bakerPlan(ctx: PlanCtx): Plan {
+  const { state: s, slot, rng } = ctx;
+  if (rng.next() < BAKER_RANDOM) return busyRandomPlan(ctx, BAKER_RANDOM_TICKS);
+  const lying = [...s.items.values()].filter((i) => placeOf(i.id)(s) !== null);
+  const held = heldItem(s, slot);
+  if (held !== null) return run(ctx, bakerHeldSteps(ctx, held, lying));
+
+  const food = lying.filter((i) => i.kind === "ingredient");
+  const breads = food.filter(takesFillings);
+  const filled = breads.some((i) => i.contents.length > 0);
+  const get = (item: Item): Step[] => [take(slot, placeOf(item.id))];
+  const first: Step[][] = []; // would burn, or is half done
+  const then: Step[][] = [];
+  for (const item of lying) {
+    const at = placeOf(item.id)(s);
+    const on = at !== null && "type" in at ? at.type : "floor";
+    const inside = contentsOf(s, item);
+    if (item.kind === "container") {
+      if (dishOn(s, item) !== null) first.push(get(item));
+      else if (filled) then.push(get(item));
+    } else if (item.kind === "cookware") {
+      if (inside.length > 0 && inside.every((i) => i.state === "cooked")) first.push(get(item));
+    } else if (item.kind === "ingredient") {
+      if (item.state === "burnt") first.push([...get(item), put(slot, ofType("trash"))]);
+      else if (on === "board" && canChop(item)) {
+        const until: Pred = (st) => st.items.get(item.id)?.state !== "raw";
+        const act = { kind: "space", ticks: CHOP_MAX_TICKS, until } as const;
+        first.push([task({ station: placeOf(item.id), act }), ...get(item)]);
+      } else if (on === "grill") {
+        if (item.state === "cooked") first.push(get(item));
+      } else if (canChop(item) || canGrill(item)) first.push(get(item));
+      else if (breads.some((b) => fillsBread(s, b, item) || fillsBread(s, item, b))) {
+        then.push(get(item));
+      } else if (food.length >= BAKER_CLUTTER)
+        then.push([...get(item), put(slot, ofType("trash"))]);
+      if (takesFillings(item) && item.contents.length > 0) then.push(get(item));
+    }
+  }
+  if (food.length < BAKER_CLUTTER) {
+    const wanted = new Set(s.menu.flatMap((r) => r.components.map((c) => c.ingredient)));
+    for (const item of food) if (!isBread(item) || breads.length === 0) wanted.delete(item.def);
+    const next = [...wanted][rng.int(Math.max(1, wanted.size))];
+    if (next !== undefined) then.push([take(slot, crateFor(next))]);
+  }
+  if (!lying.some((i) => i.def === "plate")) {
+    then.push([take(slot, ofType("plate-stack")), put(slot, emptyOf("counter"))]);
+  }
+  const errands = first.length > 0 ? first : then;
+  const errand = errands[rng.int(Math.max(1, errands.length))];
+  return errand === undefined ? idlePlan(ctx, IDLE_TICKS) : run(ctx, errand);
+}
+
 /** Dirty return → sink → Space until the sink is empty (washed plates go back to their stack). */
 function washerPlan(ctx: PlanCtx): Plan {
   const { state: s, slot } = ctx;
@@ -560,6 +724,8 @@ export function rolePlan(role: Role, ctx: PlanCtx): Plan {
       return randomPlan(ctx);
     case "cook":
       return cookPlan(ctx);
+    case "baker":
+      return bakerPlan(ctx);
     case "washer":
       return washerPlan(ctx);
     case "firefighter":

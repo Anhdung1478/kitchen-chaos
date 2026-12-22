@@ -14,11 +14,12 @@ function station(state: MatchState, stationId: number): StationInstance {
   return s;
 }
 
-/** The ingredient becomes burnt: method kept, progress reset. */
-function burn(item: Item): void {
+/** The ingredient becomes burnt: method kept, progress reset. Bread burns with its fillings. */
+function burn(state: MatchState, item: Item): void {
   item.state = "burnt";
   item.progressTicks = 0;
   item.progressVia = null;
+  for (const filling of contentsOf(state, item)) burn(state, filling);
 }
 
 /** What a station heats: the vessel carrying the burn timer, its method and its ingredients. */
@@ -52,7 +53,7 @@ function burnStep(state: MatchState, s: StationInstance, h: Heated, events: Game
     events.push({ e: "burnWarning", itemId: vessel.id });
   }
   if (vessel.burnTicks === ticks(t.burnSeconds)) {
-    for (const i of ingredients) burn(i);
+    for (const i of ingredients) burn(state, i);
     events.push({ e: "burnt", itemId: vessel.id });
   }
   // >=, not ===: a burnt vessel carried off its fire (past 840) ignites the next station that heats it.
@@ -105,14 +106,14 @@ export function igniteStation(state: MatchState, stationId: number, events: Game
   burnEverythingOn(state, stationId);
 }
 
-/** Every ingredient on the station, including inside cookware or a container on it, becomes "burnt". */
+/** Every ingredient on the station, including inside cookware, a container or bread on it, becomes "burnt". */
 export function burnEverythingOn(state: MatchState, stationId: number): void {
   const item = stationItem(state, stationId); // throws on an unknown station
   if (item === null) return;
-  if (item.kind === "ingredient") burn(item);
+  if (item.kind === "ingredient") burn(state, item);
   else if (item.kind === "cookware" || item.kind === "container") {
     for (const child of contentsOf(state, item)) {
-      if (child.kind === "ingredient") burn(child);
+      if (child.kind === "ingredient") burn(state, child);
     }
   }
 }

@@ -21,7 +21,7 @@ const LOOP_STEPS: readonly { id: "prep" | "cook" | "plate" | "serve" | "wash"; i
     { id: "wash", icon: "bowl" },
   ];
 
-const TIPS = ["burn", "fire", "combo", "throw", "dash", "plank", "stars"] as const;
+const TIPS = ["burn", "fire", "combo", "bread", "throw", "dash", "plank", "stars"] as const;
 
 function RecipeCard({ card }: { card: RecipeCardInfo }) {
   const t = useT();
