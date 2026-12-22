@@ -74,12 +74,13 @@ export function OrderCard({
   const t = useT();
   const row = componentRow(order.components.length);
   return (
-    <article
+    <div
       className={cx(
         styles.card,
         status === "served" && styles.served,
         status === "expired" && styles.expired,
       )}
+      role="group"
       aria-label={order.label ?? order.title}
       data-status={status}
       data-order-id={order.id}
@@ -148,6 +149,6 @@ export function OrderCard({
           data-tier="ok"
         />
       </div>
-    </article>
+    </div>
   );
 }

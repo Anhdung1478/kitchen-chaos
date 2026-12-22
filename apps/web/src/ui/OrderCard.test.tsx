@@ -80,7 +80,7 @@ describe("setOrderBar", () => {
 describe("OrderCard", () => {
   it("shows the dish, state badges and method icons", () => {
     render(<OrderCard order={ORDER} testId="o" />);
-    expect(screen.getByRole("article", { name: "Fried rice" })).toHaveAttribute(
+    expect(screen.getByRole("group", { name: "Fried rice" })).toHaveAttribute(
       "data-status",
       "active",
     );
@@ -92,9 +92,7 @@ describe("OrderCard", () => {
 
   it("is named by its label (dish and ingredients) when it has one", () => {
     render(<OrderCard order={{ ...ORDER, label: "Fried rice: Egg, Onion, Rice" }} />);
-    expect(
-      screen.getByRole("article", { name: "Fried rice: Egg, Onion, Rice" }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "Fried rice: Egg, Onion, Rice" })).toBeInTheDocument();
   });
 
   it("leaves the dish and ingredient names to its label: the content does not repeat them", () => {
