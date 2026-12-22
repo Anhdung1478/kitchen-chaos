@@ -7,6 +7,7 @@ import { makeDelta } from "../../game/testing/snapshots";
 import { useLanguage } from "../../i18n/language";
 import { makeTestRuntime, type TestRuntime } from "../../scene/testing/testRuntime";
 import { useMatchHud } from "../../state/matchHud";
+import { useRoom } from "../../state/room";
 import { HUD_CLUSTER, hudLayoutFor } from "../../ui/hudLayout";
 import { useToasts } from "../../state/toasts";
 import { Hud } from "./Hud";
@@ -133,13 +134,40 @@ describe("Hud", () => {
       orders: [{ id: 2, recipeId: "fried-rice", duration: 80, expiresAtTick: 9000 }],
     });
     render(<Hud />);
-    emit({ e: "orderServed", id: 2, slot: 0, base: 20, tip: 0, combo: 2, total: 20 });
+    // The event carries the multiplier that paid this order; the snapshot then has the next one.
+    emit({ e: "orderServed", id: 2, slot: 0, base: 20, tip: 0, combo: 1, total: 20 });
     act(() => useMatchHud.getState().set({ combo: 2, score: 20, orders: [] }));
     expect(screen.getByTestId("hud-order-2")).toHaveAttribute("data-status", "served");
     expect(screen.getByTestId("hud-combo")).toHaveAttribute("data-pop", "true");
     act(() => vi.advanceTimersByTime(700));
     expect(screen.queryByTestId("hud-order-2")).toBeNull();
     expect(screen.getByTestId("hud-combo")).not.toHaveAttribute("data-pop");
+  });
+
+  it("pops the combo on every rise and not on a serve that leaves it at the top", () => {
+    vi.useFakeTimers();
+    useMatchHud.getState().set({ phase: "playing", combo: 3 });
+    render(<Hud />);
+    act(() => useMatchHud.getState().set({ combo: 4 }));
+    expect(screen.getByTestId("hud-combo")).toHaveAttribute("data-pop", "true");
+    act(() => vi.advanceTimersByTime(700));
+    emit({ e: "orderServed", id: 2, slot: 0, base: 20, tip: 0, combo: 4, total: 80 });
+    act(() => useMatchHud.getState().set({ score: 80 }));
+    expect(screen.getByTestId("hud-combo")).not.toHaveAttribute("data-pop");
+  });
+
+  it("says a player left the match when the room no longer has them", () => {
+    render(<Hud />);
+    const [me, other] = rt.runtime.start.players;
+    const name = other?.displayName ?? "";
+    useRoom.setState({ room: { players: [me] } as never });
+    emit({ e: "playerLeft", slot: other?.slot ?? 1 });
+    expect(useToasts.getState().items.map((i) => i.text)).toContain(`${name} left the match`);
+    useToasts.setState({ items: [] });
+    useRoom.setState({ room: { players: rt.runtime.start.players } as never });
+    emit({ e: "playerLeft", slot: other?.slot ?? 1 });
+    expect(useToasts.getState().items.map((i) => i.text)).toContain(`${name} disconnected`);
+    useRoom.setState({ room: null });
   });
 
   it("loses the combo even when the snapshot raised it without an event", () => {

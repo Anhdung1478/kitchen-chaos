@@ -256,6 +256,7 @@ export const vi: Messages = {
     getReady: "Chuẩn bị!",
     go: "NẤU!",
     dishRejected: "Có ai gọi món này đâu!",
+    needsPlate: "Cần có đĩa!",
     orderMissed: "Lỡ mất đơn rồi!",
     penalty: "−{n}",
     points: "+{n}",
@@ -267,6 +268,7 @@ export const vi: Messages = {
     lastSeconds: "Còn 30 giây!",
     timeUp: "Hết giờ!",
     playerLeft: "{name} bị mất kết nối",
+    playerQuit: "{name} đã rời trận",
     playerBack: "{name} đã quay lại!",
     openSettings: "Cài đặt",
     controls: {

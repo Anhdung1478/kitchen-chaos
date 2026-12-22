@@ -3,6 +3,7 @@ import type { MatchRuntime } from "../../game/runtime";
 import type { MessageKey } from "../../i18n/types";
 import { useT } from "../../i18n/useT";
 import { useMatchHud } from "../../state/matchHud";
+import { useRoom } from "../../state/room";
 import { useToasts } from "../../state/toasts";
 import { burnWarningActive } from "./worldLabelFeed";
 import { comboAfter, hudEffectsForEvents } from "./hudEvents";
@@ -19,7 +20,7 @@ export interface HudFeed {
   marks: OrderMarks;
   /** Counts up on every order that ran out (0 = none yet). */
   flash: number;
-  /** The combo an order just raised to, for a moment. */
+  /** The combo just risen to, for a moment. */
   pop: number | null;
 }
 
@@ -55,10 +56,21 @@ export function useHudFeed(runtime: MatchRuntime | null): HudFeed {
     // The combo before each batch comes from the events themselves, not the store: the snapshot that
     // carries the new combo may already have been applied when the events arrive.
     let combo = useMatchHud.getState().combo;
+    let popTimer: ReturnType<typeof setTimeout> | null = null;
     // A snapshot can show a combo no event told us about (a missed message): follow a rise at once,
-    // and a drop when no event explained it within a moment.
+    // and a drop when no event explained it within a moment. The chip pops on the store's rise: a
+    // served order's event carries the multiplier that paid it, not the one the chip shows next.
     const offStore = useMatchHud.subscribe((state, prev) => {
       if (state.combo === prev.combo) return;
+      if (state.combo > prev.combo) {
+        setPop(state.combo);
+        if (popTimer) {
+          clearTimeout(popTimer);
+          timers.delete(popTimer);
+        }
+        popTimer = setTimeout(() => setPop(null), POP_MS);
+        timers.add(popTimer);
+      }
       if (state.combo > combo) combo = state.combo;
       else if (state.combo < combo) {
         later(DROP_SYNC_MS, () => {
@@ -66,7 +78,6 @@ export function useHudFeed(runtime: MatchRuntime | null): HudFeed {
         });
       }
     });
-    let popTimer: ReturnType<typeof setTimeout> | null = null;
 
     // The burn warning goes away with the danger: once a vessel was seen in the warning state
     // and none is any more, its toast is dismissed (the timer and the close button still work).
@@ -82,7 +93,14 @@ export function useHudFeed(runtime: MatchRuntime | null): HudFeed {
         }
       },
       onEvents(events) {
-        const fx = hudEffectsForEvents(events, names, combo);
+        // The room is told of a leave before the match is; a lost connection stays in the room.
+        const members = useRoom.getState().room?.players;
+        const gone = new Set(
+          runtime.start.players
+            .filter((p) => members && !members.some((m) => m.userId === p.userId))
+            .map((p) => p.slot),
+        );
+        const fx = hudEffectsForEvents(events, names, combo, gone);
         combo = comboAfter(events, combo);
         const toasts = useToasts.getState();
         const now = Date.now();
@@ -110,12 +128,6 @@ export function useHudFeed(runtime: MatchRuntime | null): HudFeed {
               return next;
             }),
           );
-        }
-        if (fx.comboPop !== null) {
-          setPop(fx.comboPop);
-          if (popTimer) clearTimeout(popTimer);
-          popTimer = setTimeout(() => setPop(null), POP_MS);
-          timers.add(popTimer);
         }
       },
     });

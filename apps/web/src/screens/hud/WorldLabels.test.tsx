@@ -299,6 +299,34 @@ describe("WorldLabels", () => {
     expect(label.style.visibility).toBe("hidden");
   });
 
+  it("says that filled bread needs a plate when the window refuses it, and nothing for an empty plate", () => {
+    const runtime = mount();
+    const held = { t: "held", slot: 0 } as const;
+    act(() =>
+      runtime.onSnapshot(
+        makeDelta(201, {
+          items: [
+            { id: 40, def: "bread", state: "cooked", loc: held },
+            { id: 41, def: "pork", state: "cooked", loc: { t: "in", item: 40, index: 0 } },
+          ],
+        }),
+      ),
+    );
+    render(<WorldLabels />);
+    const refuse = () =>
+      act(() => runtime.onEvents([{ e: "interactRejected", slot: 0, reason: "nothing_to_serve" }]));
+    refuse();
+    expect(screen.getByTestId("bubble-0")).toHaveTextContent("Needs a plate!");
+    act(() =>
+      runtime.onSnapshot(
+        makeDelta(202, { items: [{ id: 42, def: "plate", loc: held }], removedItems: [40, 41] }),
+      ),
+    );
+    act(() => useRuntimeHolder.setState({ generation: 2 }));
+    refuse();
+    expect(screen.queryByTestId("bubble-0")).toBeNull();
+  });
+
   it("shows a rejected-dish bubble for 1.5 s, a done ring for 0.6 s and a score pop", () => {
     vi.useFakeTimers();
     const runtime = mount();

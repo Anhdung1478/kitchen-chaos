@@ -10,8 +10,6 @@ export interface HudEffects {
   flash: boolean;
   /** Orders that were served or ran out, to animate their cards out. */
   cardStatus: { id: number; status: "served" | "expired" }[];
-  /** The new combo when an order was served and the combo rose. */
-  comboPop: number | null;
   comboLost: boolean;
 }
 
@@ -24,20 +22,21 @@ export function orderFraction(order: OrderView, serverTick: number): number {
 }
 
 /**
- * The HUD's reaction to match events. `names` maps a slot to the player's display name and
- * `prevCombo` is the combo before the batch. Fire and burn warnings appear at most once per batch;
- * the HUD limits them further over time.
+ * The HUD's reaction to match events. `names` maps a slot to the player's display name,
+ * `prevCombo` is the combo before the batch and `gone` holds the slots the room no longer has:
+ * their players left for good, the others only lost the connection. Fire and burn warnings appear
+ * at most once per batch; the HUD limits them further over time.
  */
 export function hudEffectsForEvents(
   events: readonly GameEvent[],
   names: ReadonlyMap<number, string>,
   prevCombo: number,
+  gone: ReadonlySet<number> = new Set(),
 ): HudEffects {
   const out: HudEffects = {
     toasts: [],
     flash: false,
     cardStatus: [],
-    comboPop: null,
     comboLost: false,
   };
   let combo = prevCombo;
@@ -53,14 +52,18 @@ export function hudEffectsForEvents(
         break;
       case "orderServed":
         out.cardStatus.push({ id: ev.id, status: "served" });
-        if (ev.combo > combo) out.comboPop = ev.combo;
         combo = ev.combo;
         break;
       case "playerLeft":
       case "playerBack":
         out.toasts.push({
           variant: "info",
-          key: ev.e === "playerLeft" ? "hud.playerLeft" : "hud.playerBack",
+          key:
+            ev.e === "playerBack"
+              ? "hud.playerBack"
+              : gone.has(ev.slot)
+                ? "hud.playerQuit"
+                : "hud.playerLeft",
           params: { name: names.get(ev.slot) ?? `#${ev.slot + 1}` },
         });
         break;

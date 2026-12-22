@@ -254,6 +254,7 @@ export const en = {
     getReady: "Get ready!",
     go: "COOK!",
     dishRejected: "Nobody ordered that!",
+    needsPlate: "Needs a plate!",
     orderMissed: "Order missed!",
     penalty: "−{n}",
     points: "+{n}",
@@ -265,6 +266,7 @@ export const en = {
     lastSeconds: "30 seconds left!",
     timeUp: "Time's up!",
     playerLeft: "{name} disconnected",
+    playerQuit: "{name} left the match",
     playerBack: "{name} is back!",
     openSettings: "Settings",
     controls: {

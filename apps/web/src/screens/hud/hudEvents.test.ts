@@ -40,13 +40,17 @@ describe("hudEffectsForEvents", () => {
     expect(hudEffectsForEvents(ev, NAMES, 1).comboLost).toBe(false);
   });
 
-  it("marks a served order and pops the combo only when it rose", () => {
-    const up = hudEffectsForEvents([served(2, 3)], NAMES, 2);
-    expect(up.cardStatus).toEqual([{ id: 2, status: "served" }]);
-    expect(up.comboPop).toBe(3);
-    expect(up.flash).toBe(false);
-    expect(hudEffectsForEvents([served(2, 1)], NAMES, 1).comboPop).toBeNull();
-    expect(hudEffectsForEvents([served(2, 2)], NAMES, 3).comboPop).toBeNull();
+  it("marks a served order", () => {
+    const r = hudEffectsForEvents([served(2, 3)], NAMES, 2);
+    expect(r.cardStatus).toEqual([{ id: 2, status: "served" }]);
+    expect(r.flash).toBe(false);
+  });
+
+  it("says who left the match for good", () => {
+    const r = hudEffectsForEvents([{ e: "playerLeft", slot: 1 }], NAMES, 1, new Set([1]));
+    expect(r.toasts).toEqual([
+      { variant: "info", key: "hud.playerQuit", params: { name: "Minh" } },
+    ]);
   });
 
   it("follows the combo through a batch", () => {
@@ -55,7 +59,6 @@ describe("hudEffectsForEvents", () => {
       NAMES,
       2,
     );
-    expect(r.comboPop).toBe(3);
     expect(r.comboLost).toBe(true);
   });
 
@@ -101,7 +104,6 @@ describe("hudEffectsForEvents", () => {
       toasts: [],
       flash: false,
       cardStatus: [],
-      comboPop: null,
       comboLost: false,
     });
   });

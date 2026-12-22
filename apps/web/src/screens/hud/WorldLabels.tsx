@@ -371,9 +371,15 @@ function FloorRing({
 }
 
 type Transient =
-  | { key: number; kind: "bubble"; slot: number }
+  | { key: number; kind: "bubble"; slot: number; text: "hud.dishRejected" | "hud.needsPlate" }
   | { key: number; kind: "score"; stationId: number; total: number }
   | { key: number; kind: "done"; stationId: number };
+
+/** Filled bread is the one dish a chef can carry to the window without a plate or a bowl. */
+function holdsFilledBread(view: MatchRuntime["view"], slot: number): boolean {
+  const held = view.heldBy(slot);
+  return held?.def === "bread" && held.state === "cooked" && view.contentsOf(held.id).length > 0;
+}
 
 function Labels({ runtime }: { runtime: MatchRuntime }) {
   const t = useT();
@@ -428,7 +434,14 @@ function Labels({ runtime }: { runtime: MatchRuntime }) {
       onEvents: (events) => {
         for (const e of events) {
           if (e.e === "dishRejected") {
-            add({ key: nextKey++, kind: "bubble", slot: e.slot }, BUBBLE_MS);
+            const text = "hud.dishRejected";
+            add({ key: nextKey++, kind: "bubble", slot: e.slot, text }, BUBBLE_MS);
+          } else if (e.e === "interactRejected") {
+            if (e.reason !== "nothing_to_serve" || !holdsFilledBread(view, e.slot)) continue;
+            add(
+              { key: nextKey++, kind: "bubble", slot: e.slot, text: "hud.needsPlate" },
+              BUBBLE_MS,
+            );
           } else if (e.e === "orderServed") {
             const stationId = servingWindowNear(view, e.slot);
             if (stationId !== null) {
@@ -521,7 +534,7 @@ function Labels({ runtime }: { runtime: MatchRuntime }) {
               world={chefPoint(x.slot, OVER_CHEF_LIFT)}
               data-testid={`bubble-${x.slot}`}
             >
-              <span className={styles.bubble}>{t("hud.dishRejected")}</span>
+              <span className={styles.bubble}>{t(x.text)}</span>
             </Anchored>
           );
         }
