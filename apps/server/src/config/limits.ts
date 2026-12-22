@@ -3,6 +3,8 @@ import { MIN_PLAYERS } from "@kc/shared";
 export const LIMITS = {
   jsonBodyBytes: 16384,
   socketMaxPayloadBytes: 16384,
+  // WebSocket frames one message may be split into. A browser sends a game message in one.
+  socketMaxFragments: 16,
   sessionTtlMs: 1209600000,
   sessionRefreshAfterMs: 3600000,
   sessionPurgeIntervalMs: 3600000,

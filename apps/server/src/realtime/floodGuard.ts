@@ -14,6 +14,11 @@ interface WebSocket {
   terminate(): void;
 }
 
+/** The `ws` server Engine.IO keeps for its upgrades; its types declare neither. */
+interface UpgradeServer {
+  ws: { options: { maxFragments: number } };
+}
+
 /**
  * How many messages one connection may send: `LIMITS.socketFlood.burst` at once, refilled at
  * `perSecond`. A message costs one, and one more for every full `extraCostBytes` of its size.
@@ -45,6 +50,9 @@ export class MessageBudget {
  * tries once more and then stops (`ConnectionManager` in the web app) instead of reconnecting for
  * ever; meanwhile nothing more is read, and `LIMITS.socketFloodCloseMs` later the connection is cut.
  *
+ * It counts whole messages, so `ws` itself closes a connection whose message comes in more than
+ * `LIMITS.socketMaxFragments` frames.
+ *
  * Returns the function that ends the waits at shutdown.
  */
 export function guardAgainstFloods(
@@ -70,6 +78,9 @@ export function guardAgainstFloods(
   // connection would move it to a second one, past the count kept for the first.
   io.engine.use(
     (req: { _query: Record<string, string> }, _res: unknown, next: (error?: Error) => void) => {
+      // `ws` reads this option at each upgrade, which follows this. Not set once: Engine.IO makes a
+      // new `ws` server when the HTTP server starts to listen, and passes no such option on.
+      (io.engine as unknown as UpgradeServer).ws.options.maxFragments = LIMITS.socketMaxFragments;
       next(req._query.sid === undefined ? undefined : new Error("one transport per connection"));
     },
   );

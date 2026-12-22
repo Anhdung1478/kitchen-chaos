@@ -1,3 +1,4 @@
+import { connect as connectTcp, type Socket as NetSocket } from "node:net";
 import { io as connectClient, type Socket } from "socket.io-client";
 import * as msgpackParser from "socket.io-msgpack-parser";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -227,5 +228,68 @@ describe("a connection that sends too much", () => {
     const second = await stranger(`&sid=${sid}`);
     await second.closed;
     expect(ws.readyState).toBe(WebSocket.OPEN);
+  });
+});
+
+/** One masked WebSocket frame (all-zero mask) of fewer than 126 bytes. */
+function frame(opcode: number, fin: boolean, data: Buffer): Buffer {
+  const head = Buffer.from([(fin ? 0x80 : 0) | opcode, 0x80 | data.length, 0, 0, 0, 0]);
+  return Buffer.concat([head, data]);
+}
+
+/** A message in `count` fragments: all its bytes in the first, the others empty. */
+function inFragments(message: Buffer, count: number): Buffer {
+  const rest = Array.from({ length: count - 1 }, (_, i) =>
+    frame(0, i === count - 2, Buffer.alloc(0)),
+  );
+  return Buffer.concat([frame(2, count === 1, message), ...rest]);
+}
+
+/** A WebSocket written by hand with a session cookie; `received` is all the server has sent. */
+async function handmade(): Promise<{
+  tcp: NetSocket;
+  received: () => string;
+  closed: Promise<void>;
+}> {
+  const tcp = connectTcp(server.port, "127.0.0.1");
+  clients.push({ close: () => tcp.destroy() });
+  let received = "";
+  tcp.on("data", (data) => (received += data.toString("latin1")));
+  tcp.on("error", () => undefined);
+  const closed = new Promise<void>((resolve) => tcp.once("close", () => resolve()));
+  tcp.write(
+    [
+      "GET /socket.io/?EIO=4&transport=websocket HTTP/1.1",
+      `Host: 127.0.0.1:${server.port}`,
+      `Origin: ${origin}`,
+      `Cookie: kc_session=${"a".repeat(43)}`,
+      "Upgrade: websocket",
+      "Connection: Upgrade",
+      "Sec-WebSocket-Version: 13",
+      `Sec-WebSocket-Key: ${Buffer.alloc(16).toString("base64")}`,
+      "\r\n",
+    ].join("\r\n"),
+  );
+  await vi.waitFor(() => expect(received).toContain('"pingInterval"'));
+  return { tcp, received: () => received, closed };
+}
+
+describe("a message in fragments", () => {
+  const encoded = new msgpackParser.Encoder().encode({ type: 0, nsp: "/", data: undefined });
+  const login = Buffer.from((encoded as unknown as Uint8Array[])[0]!);
+
+  it("is read when it has as many as are allowed", async () => {
+    const { tcp } = await handmade();
+    tcp.write(inFragments(login, LIMITS.socketMaxFragments));
+    await vi.waitFor(() => expect(server.realtime.connections.size()).toBe(1));
+  });
+
+  it("closes its connection when it has more, while another player goes on", async () => {
+    const other = await player("b");
+    const { tcp, closed } = await handmade();
+    tcp.write(inFragments(login, LIMITS.socketMaxFragments + 1));
+    await closed;
+    expect(server.realtime.connections.size()).toBe(1);
+    await expectPlaying(other);
   });
 });
