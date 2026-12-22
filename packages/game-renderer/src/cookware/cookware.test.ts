@@ -26,7 +26,7 @@ import { triangleCount } from "../geometry";
 import { PALETTE } from "../style/palette";
 import { setSteamerLid } from "./steamer";
 import { createStackMesh, plateGeometry, bowlGeometry, setStackCounts } from "./stacks";
-import { bowlRimGeometry, plateRimGeometry } from "./containers";
+import { bowlRimGeometry, lacquerBowlGeometry, plateRimGeometry } from "./containers";
 
 const kits: RendererKit[] = [];
 function kit(): RendererKit {
@@ -157,6 +157,7 @@ describe("container normals", () => {
     ["plate rim", plateRimGeometry],
     ["bowl", bowlGeometry],
     ["bowl rim", bowlRimGeometry],
+    ["lacquer bowl", lacquerBowlGeometry],
   ] as const)("every triangle of a %s faces the same way as its vertex normals", (_name, build) => {
     const k = kit();
     for (const dirty of [false, true]) {

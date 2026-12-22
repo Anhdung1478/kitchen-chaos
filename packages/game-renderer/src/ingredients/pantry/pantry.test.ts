@@ -1,4 +1,4 @@
-import { Mesh } from "three";
+import { Mesh, Vector3 } from "three";
 import { describe, expect, it } from "vitest";
 import { bakeParts, createGeometryCache, linearRgb, type PartSpec } from "../../geometry";
 import { INGREDIENT_LOOKS, type IngredientId } from "../../keys";
@@ -156,8 +156,8 @@ describe("pantry family", () => {
     const kit = pantryKit();
     // [id, look, max x, max y, max z]: each about 8% above the size the models have.
     const caps: [IngredientId, string, number, number, number][] = [
-      ["bread", "raw", 0.52, 0.122, 0.152],
-      ["bread", "cooked", 0.53, 0.128, 0.155],
+      ["bread", "raw", 0.49, 0.147, 0.325],
+      ["bread", "cooked", 0.49, 0.147, 0.325],
       ["rice", "raw", 0.37, 0.4, 0.37],
       ["rice", "cooked", 0.32, 0.108, 0.32],
       ["rice-noodles", "raw", 0.43, 0.093, 0.103],
@@ -177,7 +177,7 @@ describe("pantry family", () => {
     // And the shapes the brief calls tall, long or flat really are.
     expect(sizeOf(kit, "rice", "raw")[1]).toBeGreaterThanOrEqual(0.37);
     expect(sizeOf(kit, "rice-paper", "raw")[1]).toBeGreaterThanOrEqual(0.04);
-    expect(sizeOf(kit, "bread", "raw")[0]).toBeGreaterThanOrEqual(0.45);
+    expect(sizeOf(kit, "bread", "raw")[0]).toBeGreaterThanOrEqual(0.43);
     expect(sizeOf(kit, "rice-paper", "raw")[0]).toBeGreaterThanOrEqual(0.4);
     kit.dispose();
   });
@@ -366,27 +366,47 @@ function hasColor(kit: RendererKit, id: IngredientId, look: string, hex: number)
 }
 
 describe("pantry features that must not vanish", () => {
-  it("keeps the baguette's three slashes and, cooked, four grill stripes of three segments", () => {
-    const geometries = createGeometryCache();
-    const raw = baguette(false, geometries).parts;
+  it("keeps the loaf's three pale slashes in every state and, cooked, two grill bars", () => {
+    const raw = baguette(false).parts;
     expect(withColor(raw, FOOD.bread.slash)).toHaveLength(3);
     expect(withColor(raw, FOOD.bread.grillMark)).toHaveLength(0);
-    const cooked = baguette(true, geometries).parts;
-    // Cooked slashes are drawn in the raw colour.
-    expect(withColor(cooked, FOOD.bread.raw)).toHaveLength(3);
-    expect(withColor(cooked, FOOD.bread.slash)).toHaveLength(0);
-    const stripes = withColor(cooked, FOOD.bread.grillMark);
-    expect(stripes).toHaveLength(12);
-    // Four stripes, 0.1 apart along the loaf: the middle segment of each is at its own x.
-    const xs = stripes
-      .map((part) => part.position?.[0] ?? 0)
-      .sort((a, b) => a - b)
-      .filter((_, i) => i % 3 === 1);
-    expect(xs.map((x, i) => (i === 0 ? 0 : x - (xs[i - 1] ?? 0)))).toEqual([
-      0,
-      ...[1, 2, 3].map(() => expect.closeTo(0.1, 2)),
-    ]);
-    geometries.dispose();
+    const cooked = baguette(true).parts;
+    expect(withColor(cooked, FOOD.bread.slash)).toHaveLength(3);
+    expect(withColor(cooked, FOOD.bread.grillMark)).toHaveLength(2);
+  });
+
+  it("makes the loaf short and fat, 2.2 to 1, with pointed ends", () => {
+    const { shape } = baguette(false).parts[0] ?? {};
+    if (shape?.kind !== "geometry") throw new Error("the crust must be a geometry");
+    const position = shape.geometry.getAttribute("position");
+    const widest = (from: number, to: number): number => {
+      let most = 0;
+      for (let i = 0; i < position.count; i += 1) {
+        const x = Math.abs(position.getX(i));
+        if (x >= from && x <= to) most = Math.max(most, Math.abs(position.getZ(i)));
+      }
+      return most;
+    };
+    shape.geometry.computeBoundingBox();
+    const half = shape.geometry.boundingBox?.max.x ?? 0;
+    expect(half / widest(0, half)).toBeCloseTo(2.2, 1);
+    expect(widest(half * 0.97, half)).toBeLessThan(widest(0, half) * 0.4);
+  });
+
+  it("shows the outside of the crust: every face looks away from the middle of the loaf", () => {
+    const { shape } = baguette(false).parts[0] ?? {};
+    if (shape?.kind !== "geometry") throw new Error("the crust must be a geometry");
+    const position = shape.geometry.getAttribute("position");
+    const [a, b, c] = [new Vector3(), new Vector3(), new Vector3()];
+    const middle = new Vector3(0, 0.055, 0);
+    let inward = 0;
+    for (let i = 0; i < position.count; i += 3) {
+      a.fromBufferAttribute(position, i);
+      b.fromBufferAttribute(position, i + 1).sub(a);
+      c.fromBufferAttribute(position, i + 2).sub(a);
+      if (b.cross(c).dot(a.sub(middle)) < -1e-9) inward += 1;
+    }
+    expect(inward).toBe(0);
   });
 
   it("paints bread with its palette: crust gradient, slashes and grill marks", () => {
@@ -398,7 +418,7 @@ describe("pantry features that must not vanish", () => {
     expect(hasColor(kit, "bread", "cooked", FOOD.bread.cookedUnder)).toBe(true);
     expect(hasColor(kit, "bread", "cooked", FOOD.bread.cooked)).toBe(true);
     expect(hasColor(kit, "bread", "cooked", FOOD.bread.grillMark)).toBe(true);
-    expect(hasColor(kit, "bread", "cooked", FOOD.bread.raw)).toBe(true);
+    expect(hasColor(kit, "bread", "cooked", FOOD.bread.slash)).toBe(true);
     kit.dispose();
   });
 

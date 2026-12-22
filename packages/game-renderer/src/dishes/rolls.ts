@@ -196,7 +196,7 @@ function cutHalf(has: Has): PartSpec[] {
   if (has("pork")) {
     parts.push({
       shape: { kind: "roundedBox", size: [0.05, 0.02, 0.026], radius: 0.006 },
-      color: FOOD.pork.cooked,
+      color: FOOD.pork.served,
       position: [0, CUT.height + 0.012, 0],
     });
   }

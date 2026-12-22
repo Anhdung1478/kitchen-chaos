@@ -1,5 +1,5 @@
 import { Group, Mesh, type BufferGeometry, type Material, type Object3D } from "three";
-import { bowlGeometry, plateGeometry } from "../cookware/containers";
+import { bowlGeometry, lacquerBowlGeometry, plateGeometry } from "../cookware/containers";
 import { setModelMeta } from "../meta";
 import type { ModelContext, ModelRegistry } from "../registry";
 import { FAMILY_BUILDERS, hasOf } from "./build";
@@ -14,17 +14,16 @@ function part(name: string, geometry: BufferGeometry, material: Material): Mesh 
   return mesh;
 }
 
-/** The container mesh (the shared plate or bowl geometry), the food mesh and, for soups, the family's broth mesh. */
+/** The container mesh (the shared geometry of the plate or bowl), the food mesh and, for soups, the family's broth mesh. */
 function createDish(ctx: ModelContext, id: DishId): Object3D {
   const { kit } = ctx;
   const { materials, geometries } = kit;
   const { family } = DISH_TABLE[id];
   const { food, broth } = FAMILY_BUILDERS[family];
   const dish = new Group();
-  const container =
-    DISH_FAMILIES[family].container === "plate"
-      ? plateGeometry(kit, false)
-      : bowlGeometry(kit, false);
+  // Pho in blue and white, ramen in dark lacquer: the bowl says which soup it is before the noodles do.
+  const bowl = family === "ramen" ? lacquerBowlGeometry(kit) : bowlGeometry(kit, false);
+  const container = DISH_FAMILIES[family].container === "plate" ? plateGeometry(kit, false) : bowl;
   dish.add(part("container", container, materials.glossy));
   if (broth) {
     const surface = geometries.get(`dish:${family}:broth`, () => broth(kit));

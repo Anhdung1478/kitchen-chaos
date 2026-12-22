@@ -118,7 +118,7 @@ export function cucumberSlice(radius: number, { position, rotation }: SlicePlace
   );
 }
 
-/** A slice of grilled pork: a brown slab, its pale fat along the front edge (+z), two grill marks across the top. */
+/** A slice of grilled pork: a pink slab, its white fat along the front edge (+z), two grill marks across the top. */
 export function porkSlice(
   size: { readonly width: number; readonly depth: number },
   { position, rotation }: SlicePlace,
@@ -128,7 +128,7 @@ export function porkSlice(
   const parts: PartSpec[] = [
     {
       shape: { kind: "roundedBox", size: [width, height, depth], radius: 0.011 },
-      color: FOOD.pork.cooked,
+      color: FOOD.pork.served,
     },
     {
       shape: {
@@ -138,14 +138,14 @@ export function porkSlice(
         capSegments: 2,
         radialSegments: 6,
       },
-      color: FOOD.pork.cookedFat,
+      color: FOOD.pork.servedFat,
       position: [0, 0, depth / 2 - 0.004],
       rotation: [0, 0, Math.PI / 2],
     },
   ];
   for (const x of [-0.24, 0.2]) {
     parts.push({
-      shape: { kind: "roundedBox", size: [0.014, 0.004, depth * 0.72], radius: 0.001 },
+      shape: { kind: "roundedBox", size: [0.015, 0.004, depth * 0.6], radius: 0.001 },
       color: FOOD.pork.grillMark,
       position: [x * width, height / 2 + 0.001, -depth * 0.04],
       rotation: [0, 0.35, 0],

@@ -4,7 +4,7 @@ import type { ContainerId } from "../keys.js";
 import type { RendererKit } from "../kit.js";
 import type { ModelContext } from "../registry.js";
 import { CHEF_STYLES, PALETTE, THEMES } from "../style/palette.js";
-import type { Vec3 } from "../types.js";
+import type { ColorValue, Vec3 } from "../types.js";
 import { combine, lighten, modelMesh, paintedLathe } from "./common.js";
 
 export const PLATE_ANCHORS = {
@@ -44,7 +44,10 @@ const FLOOR = {
  */
 const PLATE_SEGMENTS = 24;
 const BOWL_SEGMENTS = 24;
-const PLATE_BAND_EDGE = 0.2998;
+/** Plates and bowls are one set of white enamel with a fine line of this blue near the lip. */
+const LINE = CHEF_STYLES.blueberry.hat;
+/** The inside of a plate is a cooler white than its rim, so that rice, egg and bread stand off it. */
+const FLOOR_WHITE = lighten(PALETTE.steel, 0.45);
 
 /**
  * A painted lathe whose profile may repeat a point (a sharp tip): the repeated point gives each side of the tip its own
@@ -83,49 +86,61 @@ function sharpLathe(points: Parameters<typeof paintedLathe>[0], segments: number
 }
 
 function plateClean(): BufferGeometry {
-  const rim = lighten(THEMES["starter-kitchen"].accentA, 0.25);
   const w = PALETTE.white;
-  // The rim band is a ring of vertices at radius >= 0.30; the pair 0.2995 / 0.30 makes its inner edge hard.
-  const point = (r: number, y: number): { r: number; y: number; color: number } => ({
-    r,
-    y,
-    color: r >= PLATE_BAND_EDGE ? rim : w,
-  });
   return sharpLathe(
     [
-      point(0, 0),
-      point(0.26, 0.012),
-      point(0.335, 0.05),
-      point(0.335, 0.05),
-      point(0.32, 0.055),
-      point(0.3, 0.045),
-      point(0.2995, 0.04475),
-      point(0.26, 0.025),
-      point(0, 0.022),
+      { r: 0, y: 0, color: w },
+      { r: 0.26, y: 0.012, color: w },
+      { r: 0.335, y: 0.05, color: w },
+      { r: 0.335, y: 0.05, color: w },
+      { r: 0.324, y: 0.055, color: w },
+      // Two points a hair apart on each side of the line keep its edges hard.
+      { r: 0.3235, y: 0.05476, color: LINE },
+      { r: 0.306, y: 0.04645, color: LINE },
+      { r: 0.3055, y: 0.04621, color: w },
+      { r: 0.26, y: 0.025, color: FLOOR_WHITE },
+      { r: 0, y: 0.022, color: FLOOR_WHITE },
     ],
     PLATE_SEGMENTS,
   );
 }
 
-function bowlClean(): BufferGeometry {
-  const blue = CHEF_STYLES.blueberry.uniform;
-  // The lip is the plate's rim colour, so bowls and plates read as one set.
-  const rim = lighten(THEMES["starter-kitchen"].accentA, 0.25);
-  const inside = lighten(PALETTE.cream, 0.5);
-  const w = PALETTE.white;
+/** The two kinds of bowl: what the outside, the band round it, the lip and the inside are painted with. */
+interface BowlPaint {
+  readonly outside: ColorValue;
+  readonly band: ColorValue;
+  readonly lip: ColorValue;
+  readonly inside: ColorValue;
+}
+
+const BLUE_AND_WHITE: BowlPaint = {
+  outside: PALETTE.white,
+  band: CHEF_STYLES.blueberry.uniform,
+  lip: LINE,
+  inside: PALETTE.white,
+};
+/** Dark outside, red inside. */
+const LACQUER: BowlPaint = {
+  outside: PALETTE.ink,
+  band: PALETTE.ink,
+  lip: PALETTE.ink,
+  inside: THEMES["starter-kitchen"].accentA,
+};
+
+function bowlOf({ outside, band, lip, inside }: BowlPaint): BufferGeometry {
   // The outside wall climbs from (0.25, 0.12) to (0.27, 0.18); the band is y 0.13 to 0.16 on it.
   const wall = (y: number): number => 0.25 + (0.02 * (y - 0.12)) / 0.06;
   return paintedLathe(
     [
-      { r: 0, y: 0, color: w },
-      { r: 0.12, y: 0, color: w },
-      { r: 0.14, y: 0.015, color: w },
-      { r: 0.25, y: 0.12, color: w },
-      { r: wall(0.13), y: 0.13, color: blue },
-      { r: wall(0.16), y: 0.16, color: blue },
-      { r: wall(0.168), y: 0.168, color: w },
-      { r: 0.27, y: 0.18, color: rim },
-      { r: 0.255, y: 0.18, color: rim },
+      { r: 0, y: 0, color: outside },
+      { r: 0.12, y: 0, color: outside },
+      { r: 0.14, y: 0.015, color: outside },
+      { r: 0.25, y: 0.12, color: outside },
+      { r: wall(0.13), y: 0.13, color: band },
+      { r: wall(0.16), y: 0.16, color: band },
+      { r: wall(0.168), y: 0.168, color: outside },
+      { r: 0.27, y: 0.18, color: lip },
+      { r: 0.255, y: 0.18, color: lip },
       { r: 0.2535, y: 0.175, color: inside },
       { r: 0.235, y: 0.12, color: inside },
       { r: 0.13, y: 0.035, color: inside },
@@ -135,6 +150,8 @@ function bowlClean(): BufferGeometry {
   );
 }
 
+const bowlClean = (): BufferGeometry => bowlOf(BLUE_AND_WHITE);
+
 const RIM_SEGMENTS = 24;
 
 /**
@@ -142,28 +159,26 @@ const RIM_SEGMENTS = 24;
  * the top of a stack use this; its colours match plateClean so the top piece blends in.
  */
 function plateRim(): BufferGeometry {
-  const rim = lighten(THEMES["starter-kitchen"].accentA, 0.25);
+  const w = PALETTE.white;
   return sharpLathe(
     [
-      { r: 0.24, y: 0, color: PALETTE.white },
-      { r: 0.3, y: 0.034, color: rim },
-      { r: 0.335, y: 0.05, color: rim },
-      { r: 0.335, y: 0.05, color: rim },
-      { r: 0.28, y: 0.035, color: PALETTE.white },
+      { r: 0.24, y: 0, color: w },
+      { r: 0.3, y: 0.034, color: w },
+      { r: 0.335, y: 0.05, color: w },
+      { r: 0.335, y: 0.05, color: w },
+      { r: 0.28, y: 0.035, color: w },
     ],
     RIM_SEGMENTS,
   );
 }
 
-/** The top 0.06 of a bowl wall, the only part of a nested bowl that shows: the blue band and the rim-coloured lip. */
+/** The top 0.06 of a bowl wall, the only part of a nested bowl that shows: the blue band and the lip. */
 function bowlRim(): BufferGeometry {
-  const blue = CHEF_STYLES.blueberry.uniform;
-  const rim = lighten(THEMES["starter-kitchen"].accentA, 0.25);
   return paintedLathe(
     [
-      { r: 0.2533, y: 0.13, color: blue },
-      { r: 0.2633, y: 0.16, color: blue },
-      { r: 0.27, y: 0.18, color: rim },
+      { r: 0.2533, y: 0.13, color: BLUE_AND_WHITE.band },
+      { r: 0.2633, y: 0.16, color: BLUE_AND_WHITE.band },
+      { r: 0.27, y: 0.18, color: BLUE_AND_WHITE.lip },
     ],
     RIM_SEGMENTS,
   );
@@ -234,6 +249,11 @@ export function bowlGeometry(kit: RendererKit, dirty: boolean): BufferGeometry {
   return kit.geometries.get(dirty ? "container:bowl:dirty" : "container:bowl", () =>
     dirty ? dirtyOf(bowlClean(), "bowl") : bowlClean(),
   );
+}
+
+/** The cached dark bowl that ramen is served in, "container:bowl:lacquer": the shape of the other one, clean only. */
+export function lacquerBowlGeometry(kit: RendererKit): BufferGeometry {
+  return kit.geometries.get("container:bowl:lacquer", () => bowlOf(LACQUER));
 }
 
 export function createPlate(ctx: ModelContext, dirty: boolean): Object3D {

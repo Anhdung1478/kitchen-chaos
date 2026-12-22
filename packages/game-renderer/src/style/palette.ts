@@ -55,12 +55,14 @@ export type ChefStyle = (typeof CHEF_STYLES)[ChefId];
 
 export const FOOD = {
   bread: {
-    raw: 0xe9b872,
-    rawUnder: 0xd9a058,
-    slash: 0xf6dcaa,
-    cooked: 0xc7782f,
-    cookedUnder: 0xa8622a,
-    grillMark: 0x4a2a14,
+    raw: 0xf0bb68,
+    rawUnder: 0xcf8f42,
+    slash: 0xffefcf,
+    /** The cut face of bread that is open: warmer than the slashes, so that egg white stands off it. */
+    crumb: 0xf7d695,
+    cooked: 0xd08a34,
+    cookedUnder: 0x9c5a22,
+    grillMark: 0x5a3114,
   },
   pork: {
     raw: 0xf4a3a0,
@@ -68,6 +70,9 @@ export const FOOD = {
     marbling: 0xffd6d0,
     cooked: 0xc46b2c,
     cookedFat: 0xe8ba82,
+    /** Slices of grilled pork in a finished dish: pink with white fat, so that they stand off brown bread. */
+    served: 0xea7f78,
+    servedFat: 0xffeee0,
     grillMark: 0x4a2a1a,
   },
   cucumber: {

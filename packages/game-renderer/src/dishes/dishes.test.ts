@@ -1,6 +1,6 @@
 import { Mesh, type BufferGeometry, type Object3D } from "three";
 import { afterEach, describe, expect, it } from "vitest";
-import { bowlGeometry, plateGeometry } from "../cookware/containers";
+import { bowlGeometry, lacquerBowlGeometry, plateGeometry } from "../cookware/containers";
 import { linearRgb, triangleCount } from "../geometry";
 import { RECIPE_IDS, type RecipeId } from "../keys";
 import { createRendererKit, type RendererKit } from "../kit";
@@ -47,43 +47,43 @@ const inBowl = (recipe: RecipeId): boolean =>
  * BUDGETS.dish (5000).
  */
 const TRIANGLES: Readonly<Record<RecipeId, number>> = {
-  "banh-mi-pork": 2824,
-  "banh-mi-egg": 2144,
-  "banh-mi-pork-lettuce": 3020,
-  "banh-mi-pork-cucumber": 3504,
-  "banh-mi-egg-cucumber": 2260,
-  "banh-mi-veggie": 2164,
-  "banh-mi": 2930,
-  "banh-mi-pork-egg": 3448,
-  "rice-egg": 1796,
-  "rice-pork": 2520,
-  "fried-rice-carrot": 2552,
-  "fried-rice-onion": 3416,
-  "rice-pork-cucumber": 3064,
-  "fried-rice": 2984,
-  "rice-pork-egg": 3492,
+  "banh-mi-pork": 2896,
+  "banh-mi-egg": 2216,
+  "banh-mi-pork-lettuce": 3092,
+  "banh-mi-pork-cucumber": 3576,
+  "banh-mi-egg-cucumber": 2332,
+  "banh-mi-veggie": 2236,
+  "banh-mi": 3002,
+  "banh-mi-pork-egg": 3520,
+  "rice-egg": 1844,
+  "rice-pork": 2568,
+  "fried-rice-carrot": 2600,
+  "fried-rice-onion": 3464,
+  "rice-pork-cucumber": 3112,
+  "fried-rice": 3032,
+  "rice-pork-egg": 3540,
   "pho-plain": 3360,
   "pho-beef": 4176,
   "pho-chicken": 3456,
   "pho-bo": 4136,
   "pho-chicken-herbs": 4016,
-  "rolls-shrimp": 2256,
-  "rolls-shrimp-lettuce": 2760,
-  "rolls-veggie": 2964,
-  "rolls-pork": 3852,
-  "spring-rolls": 2968,
-  "rolls-pork-noodles": 3720,
+  "rolls-shrimp": 2304,
+  "rolls-shrimp-lettuce": 2808,
+  "rolls-veggie": 3012,
+  "rolls-pork": 3900,
+  "spring-rolls": 3016,
+  "rolls-pork-noodles": 3768,
   "ramen-plain": 2736,
   "ramen-egg": 3580,
   "ramen-chicken": 3216,
   "ramen-shrimp": 3948,
   ramen: 4060,
   "ramen-shrimp-egg": 4388,
-  "curry-plain": 2088,
-  "curry-chicken": 2568,
-  "curry-potato": 3168,
-  "curry-rice": 3216,
-  "curry-veggie": 4016,
+  "curry-plain": 2136,
+  "curry-chicken": 2616,
+  "curry-potato": 3216,
+  "curry-rice": 3264,
+  "curry-veggie": 4064,
 };
 const GROWTH = 1.1;
 const MEDIAN_CEILING = 3300;
@@ -111,8 +111,14 @@ function vertices(geometry: BufferGeometry, hex: number): number {
 
 /** The colours only this component has, whatever the dish: a dish shows a component exactly when it shows these. */
 const MARKS: Readonly<Record<Exclude<DishComponentName, "broth">, readonly number[]>> = {
-  bread: [FOOD.bread.slash, FOOD.bread.raw, FOOD.bread.grillMark, FOOD.bread.cooked],
-  pork: [FOOD.pork.cooked, FOOD.pork.cookedFat, FOOD.pork.grillMark],
+  bread: [
+    FOOD.bread.slash,
+    FOOD.bread.crumb,
+    FOOD.bread.raw,
+    FOOD.bread.grillMark,
+    FOOD.bread.cooked,
+  ],
+  pork: [FOOD.pork.served, FOOD.pork.servedFat, FOOD.pork.grillMark],
   "fried-egg": [FOOD.egg.yolk, FOOD.egg.white, FOOD.egg.crisp],
   "boiled-egg": [FOOD.egg.boiledYolk, FOOD.egg.boiledWhite],
   rice: [FOOD.rice.cooked],
@@ -264,10 +270,12 @@ describe.each(RECIPE_IDS)("dish:%s", (recipe) => {
     expectDeterministic(key(recipe));
   });
 
-  it("uses the shared plate or bowl geometry, and a broth mesh only in a bowl", () => {
+  it("uses the shared geometry of a plate or of its soup's bowl, and a broth mesh only in a bowl", () => {
     const k = kit();
     const model = k.registry.createSync(key(recipe));
-    const expected = inBowl(recipe) ? bowlGeometry(k, false) : plateGeometry(k, false);
+    const bowl =
+      DISH_TABLE[recipe].family === "ramen" ? lacquerBowlGeometry(k) : bowlGeometry(k, false);
+    const expected = inBowl(recipe) ? bowl : plateGeometry(k, false);
     expect(child(model, "container").geometry).toBe(expected);
     expect(child(model, "container").material).toBe(k.materials.glossy);
     const broth = model.getObjectByName("broth");
