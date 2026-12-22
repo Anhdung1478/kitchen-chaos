@@ -57,13 +57,13 @@ describe("LIGHTING_PRESETS", () => {
       fog: { color: 0x0d1126, near: 46, far: 90 },
     });
     expect(LIGHTING_PRESETS["floating-restaurant"]).toEqual({
-      keyColor: 0xffd3a1,
-      keyIntensity: 2.4,
-      keyDirection: [0.6, 0.8, 0.4],
-      skyColor: 0xffe3c4,
+      keyColor: 0xffc27a,
+      keyIntensity: 2.2,
+      keyDirection: [0.8, 0.55, 0.35],
+      skyColor: 0xffd9b0,
       groundColor: 0x3f8fa3,
-      fillIntensity: 1.0,
-      fog: { color: 0xf6c597, near: 45, far: 110 },
+      fillIntensity: 0.85,
+      fog: { color: 0xf0b48a, near: 45, far: 110 },
     });
     expect(LIGHTING_PRESETS["test-kitchen"]).toEqual({
       keyColor: 0xffffff,

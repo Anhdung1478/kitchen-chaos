@@ -260,13 +260,13 @@ export const THEMES: Record<LevelTheme, ThemePalette> = {
     wallTrim: 0xd8a83e,
     counterBody: 0xd8cdb8,
     // A light sea-glass top with warm teak cabinet framing.
-    counterTop: 0x8cc4cc,
+    counterTop: 0x84becc,
     counterPanel: 0xb5a68e,
     stoveBody: 0xeae2d0,
     crateWood: 0xa8743f,
     accentA: 0xe74c3c,
     accentB: 0x3fb5c4,
-    background: 0xf4b183,
+    background: 0xf1a877,
   },
   "test-kitchen": {
     floorA: 0xd9dde3,
@@ -293,7 +293,7 @@ export const LIGHTING_COLORS: Record<
 > = {
   "starter-kitchen": { key: 0xffe6bf, sky: 0xfff3df, ground: 0xc9a27a, fog: null },
   "night-market": { key: 0xffeed8, sky: 0xa098b8, ground: 0x3a2c34, fog: 0x0d1126 },
-  "floating-restaurant": { key: 0xffd3a1, sky: 0xffe3c4, ground: 0x3f8fa3, fog: 0xf6c597 },
+  "floating-restaurant": { key: 0xffc27a, sky: 0xffd9b0, ground: 0x3f8fa3, fog: 0xf0b48a },
   "test-kitchen": { key: 0xffffff, sky: 0xffffff, ground: 0xbfbfbf, fog: null },
 };
 

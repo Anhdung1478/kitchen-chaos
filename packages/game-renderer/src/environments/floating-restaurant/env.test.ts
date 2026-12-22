@@ -194,7 +194,7 @@ describe("env:floating-restaurant", () => {
   it("keeps the play area readable: deck, counter top and railing are separate value groups", () => {
     const t = THEMES["floating-restaurant"];
     // The railing is posts and rails in wallBody (the floating theme draws no wallTrim cap).
-    // Floating-specific floor of 1.5 (the project's working target is 2): measured 1.66 against deck A and 2.08
+    // Floating-specific floor of 1.5 (the project's working target is 2): measured 1.54 against deck A and 1.94
     // against deck B. Acceptable here because the sea-glass top is opposite in hue to the orange-brown deck, stands
     // 0.62 above it, and its front edge and light counter body outline every counter from the game camera.
     const FLOATING_TOP_FLOOR = 1.5;

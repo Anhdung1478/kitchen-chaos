@@ -36,11 +36,11 @@ export const LIGHTING_PRESETS: Readonly<Record<LevelTheme, LightingPreset>> = Ob
   },
   "floating-restaurant": {
     keyColor: LIGHTING_COLORS["floating-restaurant"].key,
-    keyIntensity: 2.4,
-    keyDirection: [0.6, 0.8, 0.4],
+    keyIntensity: 2.2,
+    keyDirection: [0.8, 0.55, 0.35],
     skyColor: LIGHTING_COLORS["floating-restaurant"].sky,
     groundColor: LIGHTING_COLORS["floating-restaurant"].ground,
-    fillIntensity: 1.0,
+    fillIntensity: 0.85,
     fog: { color: LIGHTING_COLORS["floating-restaurant"].fog ?? 0, near: 45, far: 110 },
   },
   "test-kitchen": {
