@@ -207,7 +207,7 @@ export function ResultsScreen() {
     const players = [...result.players].sort((a, b) => a.slot - b.slot);
     body = (
       <>
-        <Panel padding="lg" className={styles.summary} data-testid="results-summary">
+        <Panel padding="md" className={styles.summary} data-testid="results-summary">
           <p className={styles.stage} data-testid="results-stage">
             {stageLabel(t, result.levelId)}
           </p>

@@ -110,7 +110,7 @@
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: var(--kc-space-3);
-  margin: var(--kc-space-4) 0 0;
+  margin: var(--kc-space-3) 0 0;
 }
 
 .totals dt {
@@ -126,7 +126,7 @@
 }
 
 .saving {
-  margin: var(--kc-space-3) 0 0;
+  margin: var(--kc-space-2) 0 0;
   color: var(--kc-ink-600);
   font-size: var(--kc-text-small-size);
 }
