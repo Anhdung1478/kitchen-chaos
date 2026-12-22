@@ -203,9 +203,10 @@ export function createLightPools(
     return mesh;
   });
 
+  let drawn = pools.length;
   const show = (): void => {
-    const count = kit.quality === "low" ? always : pools.length;
-    for (const mesh of meshes) mesh.count = count;
+    drawn = kit.quality === "low" ? always : pools.length;
+    for (const mesh of meshes) mesh.count = drawn;
   };
   show();
   const stopFollowing = kit.onQualityChange(show);
@@ -224,7 +225,7 @@ export function createLightPools(
     update() {
       let changed = false;
       for (const fire of fires) {
-        const moves = fire.burning() && !kit.reducedMotion;
+        const moves = fire.i < drawn && !kit.reducedMotion && fire.burning();
         if (moves) write(fire.i, firelight(kit.time.value, fire.i * 2.4));
         else if (fire.moved) write(fire.i, 1);
         changed ||= moves || fire.moved;

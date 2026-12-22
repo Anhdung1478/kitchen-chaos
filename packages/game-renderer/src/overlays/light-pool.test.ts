@@ -104,6 +104,19 @@ describe("createLightPools", () => {
     expect(meshesOf(root).map((d) => d.count)).toEqual([2, 2]);
   });
 
+  it("does nothing a frame for a fire it does not draw", () => {
+    const k = kit();
+    k.setQuality("low");
+    const { root } = createLightPools(k, [{ ...LAMP, extra: true, burning: () => true }], FLOOR);
+    const light = meshesOf(root)[0]?.instanceColor;
+    const version = light?.version;
+    k.update(0.03, null);
+    expect(light?.version).toBe(version);
+    k.setQuality("high");
+    k.update(0.03, null);
+    expect(light?.version).not.toBe(version);
+  });
+
   it("stops with dispose, which the kit does too", () => {
     const k = kit();
     let asked = 0;
