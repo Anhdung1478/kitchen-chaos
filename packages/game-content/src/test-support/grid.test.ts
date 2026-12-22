@@ -37,6 +37,7 @@ function makeLevel(
       "4": profile(extra["4"] ?? []),
     },
     environment: [],
+    theme: "test-kitchen",
     testOnly: false,
   };
 }

@@ -373,6 +373,7 @@ export const LEVEL_OPEN: LevelDef = deepFreeze({
     "4": profile({ recipeWeights: { "fried-rice": 1 } }),
   },
   environment: [],
+  theme: "test-kitchen",
   testOnly: true,
 });
 
@@ -432,6 +433,7 @@ export const LEVEL_KITCHEN: LevelDef = deepFreeze({
     }),
   },
   environment: [],
+  theme: "test-kitchen",
   testOnly: true,
 });
 
@@ -467,6 +469,7 @@ export const LEVEL_WATER: LevelDef = deepFreeze({
   environment: [
     { id: "gangplank", extendedSeconds: 10, retractedSeconds: 8, startsExtended: true },
   ],
+  theme: "test-kitchen",
   testOnly: true,
 });
 

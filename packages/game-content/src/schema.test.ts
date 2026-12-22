@@ -238,6 +238,7 @@ describe("content profiles against the wire schema", () => {
 const level = {
   id: "test-kitchen",
   nameKey: "level.test-kitchen",
+  theme: "test-kitchen",
   grid: ["#####", "#1.a#", "#####"],
   crates: { a: "rice" },
   menu: ["a", "b"],
@@ -256,6 +257,10 @@ const gangplank = {
 describe("LevelDefSchema", () => {
   it("accepts a valid level", () => {
     expect(LevelDefSchema.safeParse(level).success).toBe(true);
+  });
+  it("takes only a known theme", () => {
+    expect(LevelDefSchema.safeParse({ ...level, theme: "night-market" }).success).toBe(true);
+    expect(LevelDefSchema.safeParse({ ...level, theme: "attic" }).success).toBe(false);
   });
   it("rejects ragged grids", () => {
     fails(

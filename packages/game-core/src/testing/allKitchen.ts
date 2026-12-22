@@ -55,5 +55,6 @@ export const ALL_KITCHEN: LevelDef = {
   durationSeconds: 300,
   profiles: { "1": profile, "2": profile, "3": profile, "4": profile },
   environment: [],
+  theme: "test-kitchen",
   testOnly: true,
 };

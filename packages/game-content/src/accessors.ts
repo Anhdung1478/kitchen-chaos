@@ -1,3 +1,4 @@
+import { CHAPTERS } from "./chapters";
 import { CHEFS } from "./chefs";
 import { CONTAINERS, COOKWARE } from "./cookware";
 import { INGREDIENTS } from "./ingredients";
@@ -19,7 +20,12 @@ import type {
 } from "./schema";
 import { validateContent } from "./validate";
 
-validateContent({ ingredients: INGREDIENTS, recipes: RECIPES, levels: ALL_LEVELS });
+validateContent({
+  ingredients: INGREDIENTS,
+  recipes: RECIPES,
+  levels: ALL_LEVELS,
+  chapters: CHAPTERS,
+});
 
 function indexBy<T>(items: readonly T[], key: (item: T) => string): ReadonlyMap<string, T> {
   return new Map(items.map((item) => [key(item), item]));
@@ -32,6 +38,11 @@ function need<T>(map: ReadonlyMap<string, T>, id: string, what: string): T {
 }
 
 const LEVELS = indexBy(ALL_LEVELS, (l) => l.id);
+/** The stages in campaign order, then the test levels. */
+const ORDERED_LEVELS: readonly LevelDef[] = [
+  ...CHAPTERS.flatMap((c) => c.stages.map((id) => need(LEVELS, id, "level"))),
+  ...ALL_LEVELS.filter((l) => l.testOnly),
+];
 const RECIPE_MAP = indexBy(RECIPES, (r) => r.id);
 const INGREDIENT_MAP = indexBy(INGREDIENTS, (i) => i.id);
 const COOKWARE_MAP = indexBy(COOKWARE, (c) => c.id);
@@ -44,9 +55,9 @@ export function getLevel(id: string): LevelDef {
 export function hasLevel(id: string): boolean {
   return LEVELS.has(id);
 }
-/** Levels for the map picker, in display order. test-kitchen only with { includeTest: true }. */
+/** Levels for the map picker, in campaign order. test-kitchen only with { includeTest: true }. */
 export function listLevels(opts?: { includeTest?: boolean }): LevelDef[] {
-  return ALL_LEVELS.filter((l) => opts?.includeTest === true || !l.testOnly);
+  return ORDERED_LEVELS.filter((l) => opts?.includeTest === true || !l.testOnly);
 }
 export function getRecipe(id: string): RecipeDef {
   return need(RECIPE_MAP, id, "recipe");

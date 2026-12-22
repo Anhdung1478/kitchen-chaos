@@ -4,6 +4,7 @@ import { LevelDefSchema, parseEntry, type LevelDef } from "../schema";
 const raw = {
   id: "starter-kitchen",
   nameKey: "level.starter-kitchen",
+  theme: "starter-kitchen",
   grid: [
     "##############",
     "#CbkuCOOCreCC#",

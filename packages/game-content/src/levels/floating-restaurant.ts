@@ -4,6 +4,7 @@ import { LevelDefSchema, parseEntry, type LevelDef } from "../schema";
 const raw = {
   id: "floating-restaurant",
   nameKey: "level.floating-restaurant",
+  theme: "floating-restaurant",
   grid: [
     "#################",
     "#CngehrC~CUUUMOC#",

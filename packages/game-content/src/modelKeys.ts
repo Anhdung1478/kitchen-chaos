@@ -11,7 +11,7 @@ import type {
   CookwareId,
   IngredientId,
   ItemState,
-  LevelId,
+  LevelTheme,
   RecipeId,
   StationType,
   TileType,
@@ -59,8 +59,8 @@ export function tileModelKey(type: TileType): string {
   return `tile:${type}`;
 }
 
-export function envModelKey(id: LevelId): string {
-  return `env:${id}`;
+export function envModelKey(theme: LevelTheme): string {
+  return `env:${theme}`;
 }
 
 /** Every key the content can ask for, without the optional method-specific keys. */
@@ -82,6 +82,6 @@ export function requiredModelKeys(): string[] {
   keys.push(...RECIPES.map((r) => dishModelKey(r.id)));
   keys.push(...(Object.keys(STATION_TYPES) as StationType[]).map(stationModelKey));
   keys.push(...TileTypeSchema.options.map(tileModelKey));
-  keys.push(...ALL_LEVELS.map((l) => envModelKey(l.id)));
+  keys.push(...new Set(ALL_LEVELS.map((l) => envModelKey(l.theme))));
   return keys;
 }

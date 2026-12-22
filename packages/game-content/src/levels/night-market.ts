@@ -4,6 +4,7 @@ import { LevelDefSchema, parseEntry, type LevelDef } from "../schema";
 const raw = {
   id: "night-market",
   nameKey: "level.night-market",
+  theme: "night-market",
   grid: [
     "################",
     "#CbkucCOOCfhnvC#",

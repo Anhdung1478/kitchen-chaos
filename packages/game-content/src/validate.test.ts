@@ -1,11 +1,17 @@
 import { describe, expect, it } from "vitest";
+import { CHAPTERS } from "./chapters";
 import { INGREDIENTS } from "./ingredients";
 import { RECIPES } from "./recipes";
 import { ALL_LEVELS } from "./levels";
 import { validateContent, type ContentSet } from "./validate";
-import type { RecipeDef } from "./schema";
+import type { ChapterDef, LevelDef, RecipeDef } from "./schema";
 
-const real: ContentSet = { ingredients: INGREDIENTS, recipes: RECIPES, levels: ALL_LEVELS };
+const real: ContentSet = {
+  ingredients: INGREDIENTS,
+  recipes: RECIPES,
+  levels: ALL_LEVELS,
+  chapters: CHAPTERS,
+};
 
 function ramenWith(component: RecipeDef["components"][number]): RecipeDef {
   const ramen = RECIPES.find((r) => r.id === "ramen") as RecipeDef;
@@ -100,6 +106,57 @@ describe("validateContent", () => {
     const r = RECIPES[0] as RecipeDef;
     expect(() => validateContent({ ...real, recipes: [...RECIPES, r] })).toThrow(
       `duplicate recipe id "${r.id}"`,
+    );
+  });
+});
+
+function withStages(chapter: number, stages: readonly string[]): ContentSet {
+  const chapters: ChapterDef[] = CHAPTERS.map((c, i) => (i === chapter ? { ...c, stages } : c));
+  return { ...real, chapters };
+}
+function withLevel(id: string, change: Partial<LevelDef>): ContentSet {
+  return { ...real, levels: ALL_LEVELS.map((l) => (l.id === id ? { ...l, ...change } : l)) };
+}
+
+describe("validateContent: chapters", () => {
+  it("names a stage that is no level", () => {
+    expect(() => validateContent(withStages(0, ["starter-kitchen", "attic"]))).toThrow(
+      'chapter "starter-kitchen": unknown level "attic"',
+    );
+  });
+
+  it("names a level that no chapter lists", () => {
+    expect(() => validateContent(withStages(1, []))).toThrow('level "night-market": in no chapter');
+  });
+
+  it("names a level that is listed twice", () => {
+    expect(() => validateContent(withStages(0, ["starter-kitchen", "starter-kitchen"]))).toThrow(
+      'level "starter-kitchen": listed twice in the chapters',
+    );
+  });
+
+  it("names a chapter id used twice", () => {
+    const first = CHAPTERS[0] as ChapterDef;
+    expect(() =>
+      validateContent({ ...real, chapters: [...CHAPTERS, { ...first, stages: [] }] }),
+    ).toThrow('duplicate chapter id "starter-kitchen"');
+  });
+
+  it("names a test level inside a chapter", () => {
+    expect(() => validateContent(withStages(0, ["starter-kitchen", "test-kitchen"]))).toThrow(
+      'chapter "starter-kitchen": test level "test-kitchen" cannot be a stage',
+    );
+  });
+
+  it("names a stage whose theme is not its chapter's", () => {
+    expect(() => validateContent(withLevel("night-market", { theme: "starter-kitchen" }))).toThrow(
+      'level "night-market": theme "starter-kitchen" is not its chapter\'s "night-market"',
+    );
+  });
+
+  it("keeps the test kitchen's theme to test levels", () => {
+    expect(() => validateContent(withLevel("night-market", { theme: "test-kitchen" }))).toThrow(
+      'level "night-market": theme "test-kitchen" is not its chapter\'s "night-market"',
     );
   });
 });

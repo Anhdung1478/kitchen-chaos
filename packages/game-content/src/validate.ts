@@ -1,9 +1,10 @@
-import type { IngredientDef, LevelDef, RecipeDef } from "./schema";
+import type { ChapterDef, IngredientDef, LevelDef, RecipeDef } from "./schema";
 
 export interface ContentSet {
   ingredients: readonly IngredientDef[];
   recipes: readonly RecipeDef[];
   levels: readonly LevelDef[];
+  chapters: readonly ChapterDef[];
 }
 
 function checkUnique(kind: string, ids: readonly string[]): void {
@@ -68,6 +69,37 @@ function checkLevel(
   }
 }
 
+/** Every level that is not test-only is one stage of one chapter, and looks like that chapter. */
+function checkChapters(chapters: readonly ChapterDef[], levels: readonly LevelDef[]): void {
+  checkUnique(
+    "chapter",
+    chapters.map((c) => c.id),
+  );
+  const byId = new Map(levels.map((l) => [l.id, l]));
+  const listed = new Set<string>();
+  for (const chapter of chapters) {
+    for (const id of chapter.stages) {
+      const level = byId.get(id);
+      if (!level) throw new Error(`chapter "${chapter.id}": unknown level "${id}"`);
+      if (level.testOnly) {
+        throw new Error(`chapter "${chapter.id}": test level "${id}" cannot be a stage`);
+      }
+      if (listed.has(id)) throw new Error(`level "${id}": listed twice in the chapters`);
+      listed.add(id);
+      if (level.theme !== chapter.id) {
+        throw new Error(
+          `level "${id}": theme "${level.theme}" is not its chapter's "${chapter.id}"`,
+        );
+      }
+    }
+  }
+  for (const level of levels) {
+    if (!level.testOnly && !listed.has(level.id)) {
+      throw new Error(`level "${level.id}": in no chapter`);
+    }
+  }
+}
+
 /** Cross-reference check of the content registries. Throws an Error naming the bad entry. */
 export function validateContent(content: ContentSet): void {
   checkUnique(
@@ -83,4 +115,5 @@ export function validateContent(content: ContentSet): void {
   for (const recipe of content.recipes) checkRecipe(recipe, ingredients);
   checkRecipeSet(content.recipes);
   for (const level of content.levels) checkLevel(level, recipeIds, ingredients);
+  checkChapters(content.chapters, content.levels);
 }

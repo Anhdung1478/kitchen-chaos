@@ -145,10 +145,25 @@ export interface GangplankDef {
 }
 export type EnvMechanicDef = GangplankDef;
 
+// ---- themes and chapters -------------------------------------------------
+/** A chapter's look: kitchen, light, decoration and menu colours. Adding one is a renderer change. */
+export const ThemeIdSchema = z.enum(["starter-kitchen", "night-market", "floating-restaurant"]);
+export type ThemeId = z.infer<typeof ThemeIdSchema>;
+/** What a level may look like: a chapter theme, or the plain grey of the test-only kitchen. */
+export const LevelThemeSchema = z.enum([...ThemeIdSchema.options, "test-kitchen"]);
+export type LevelTheme = z.infer<typeof LevelThemeSchema>;
+
+export interface ChapterDef {
+  id: ThemeId; // also the chapter's theme
+  nameKey: string; // "chapter.<id>"
+  stages: readonly LevelId[]; // in playing order
+}
+
 // ---- levels --------------------------------------------------------------
 export interface LevelDef {
   id: LevelId;
   nameKey: string; // "level.<id>"
+  theme: LevelTheme; // the look; never taken from the id
   /** ASCII rows, top to bottom. All rows have the same length. Symbols are listed in §2.2. */
   grid: string[];
   /** Crate legend: lowercase letter → ingredient. Every lowercase letter in grid or extraStations is a key here. */
@@ -508,6 +523,7 @@ export const LevelDefSchema = z
   .strictObject({
     id: kebab,
     nameKey: z.string(),
+    theme: LevelThemeSchema,
     grid: z.array(z.string().min(1)).min(3),
     crates: z.record(z.string().regex(/^[a-z]$/, "must be a single lowercase letter"), kebab),
     menu: z.array(kebab).min(1),
