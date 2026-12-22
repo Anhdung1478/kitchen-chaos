@@ -53,7 +53,7 @@ This is a game for friends, and everything below is known and accepted for the f
 
 - Solo play: the difficulty and star scores for one player are estimates that no person has tuned.
 - The new menus, points, deadlines and star scores were balanced with a model and scripts, not with long human play. The Starter Kitchen may be too generous: a scripted chef working alone got three stars there in every match.
-- At 4 players the model expects a fast team to wait for orders in the Starter Kitchen and the Night Market.
+- At 4 players the model expects a fast team to wait for orders in the Starter Kitchen and the Night Market; with four chefs in the Starter Kitchen, someone often has no order of their own.
 - No kitchen offers 21 of the 37 dishes yet. How to play lists them without a place.
 - While a guest is reloading, the lobby shows the difficulty figures for one chef, although the host cannot start until the guest is back or the slot hold ends.
 - Some texts still speak of a team when you play alone (for example "Team score" and "Great teamwork!" on Results, and the How to play tips about teammates).

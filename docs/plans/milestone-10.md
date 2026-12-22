@@ -1,6 +1,6 @@
 # Milestone 10: more dishes
 
-**Status:** approved by the owner on 2026-12-22.
+**Status:** approved by the owner on 2026-12-22; done. The gate passed on 2026-12-22 at bd57a48 (results in [implementation-plan.md](../implementation-plan.md)).
 
 **Goal:** every kind of dish gets variants of 2 to 4 ingredients, so that orders differ from each other and an easy kitchen can really be easy. The three kitchens of today stay and get new menus. Stages and chapters follow in [Milestone 11](milestone-11.md).
 
@@ -113,7 +113,7 @@ The Starter Kitchen also becomes easier for every player count: slower orders, l
 - [x] **10.2 Dish models:** six family builders, icons, size limits per model; a sheet with pictures of all 37 for the owner.
 - [x] **10.3 Order cards and menus on screen:** card, lobby menu list, How to play.
 - [x] **10.4 Balance:** menus, points, deadlines and star scores for 1 to 4 players; the scripted solo chef serves every dish of every kitchen in time.
-- [ ] **10.5 Documents and gate:** full test run, real-browser pass with 1, 2 and 4 players, push.
+- [x] **10.5 Documents and gate:** full test run, real-browser pass with 1, 2 and 4 players, push.
 
 **Done when:** all 37 dishes can be cooked and told apart on the order card at 640x360 and larger, every kitchen offers at least 4 dishes, the Starter Kitchen has none with 4 ingredients, and the full gate passes.
 

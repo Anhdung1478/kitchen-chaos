@@ -2,7 +2,7 @@
 
 An original online 3D co-op cooking game for 1–4 players, played in PC browsers (the interface is in English and Vietnamese). Alone or with friends in one shared kitchen, you chop, cook, plate and serve orders against the clock on three levels. There are 37 dishes of 2 to 4 ingredients in six families (bánh mì, rice, phở, rolls, ramen, curry); each kitchen offers six of them, and the Starter Kitchen only those of 2 or 3. A host who is alone in a room can start at once, without the ready flag. A forgotten password can be reset with a code sent by email.
 
-**Status (2026-12-22):** Milestones 1–9 complete. Milestone 10 (more dishes) is built; its final test run is not done yet. Milestone 11 (chapters and stages) is approved and not started. The production stack has been built, run and played through a Cloudflare quick tunnel; there is no public deployment.
+**Status (2026-12-22):** Milestones 1–10 complete. Milestone 11 (chapters and stages) is approved and not started. The production stack has been built, run and played through a Cloudflare quick tunnel; there is no public deployment.
 
 ## Requirements
 
@@ -72,15 +72,15 @@ Workspace packages export their TypeScript source directly; there is no per-pack
 
 PostgreSQL, through Prisma (`prisma/schema.prisma`). Eight models: `User` (account), `PlayerProfile` (display name, chef, lifetime totals), `PlayerSettings` (audio, graphics, key bindings, language), `Session` (a hashed session token per sign-in), `PasswordReset` (a user's one open password reset: a hashed code with its tries, or, once the right code was typed, a hashed token; each with an expiry), `Match` (one finished match: level, score, stars, times), `MatchParticipant` (each player's slot, chef, stats and personal-best flag in a match) and `LevelProgress` (best score, best stars and matches played per player and level). Positions, items, orders in progress and rooms are never stored. The tables, constraints and write rules are in [docs/database-schema.md](docs/database-schema.md).
 
-## Test results (2026-12-22, at commit c052600)
+## Test results (2026-12-22, at commit bd57a48)
 
 - `pnpm exec eslint .`, `pnpm typecheck` and `pnpm exec prettier --check .`: clean.
-- `pnpm test`: 370 files, 6812 tests pass.
+- `pnpm test`: 372 files, 7685 tests pass.
 - `pnpm test:integration`: 15 files, 350 tests pass.
 - `pnpm e2e`: 28 of 28 tests pass (14 spec files).
 - `pnpm e2e:prod` (the built app served by the real server): 3 of 3 pass.
 - Coverage: every case in the required-coverage table of [docs/implementation-plan.md](docs/implementation-plan.md) was covered (46 of 46, counted on 2026-12-22 at commit f1b717b; not measured again since). Real levels are played end to end with two players; the 3- and 4-player end-to-end matches run on the test kitchen.
-- Real-browser passes (Chromium, 4 logged-in players on one PC): at commit f1b717b all three levels held 60 fps at Low, Medium and High. At commit 03cd08f a 4-player match on the Floating Restaurant at Medium had a median of 6.1 ms per frame; solo play on Starter Kitchen (two full matches, driven by a script with pauses) passed. At commit c052600 the password reset in English and Vietnamese and a 2-player match passed. Sending real mail was not tried.
+- Real-browser pass (Chromium, played by a script with real key presses, not by people): 1, 2 and 4 players in full matches on the new menus passed; median frame time 6.1 ms with no console errors. Not checked in the browser: 3 players and reconnect (covered by the end-to-end tests only). Not checked at all: sound, other browsers and human play. Password reset was last tried in the browser at commit c052600; sending real mail was not tried.
 
 ## Production and hosting
 

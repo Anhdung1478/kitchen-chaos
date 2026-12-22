@@ -284,7 +284,7 @@ All screens are centred on the tiled background and work at 1280×720 without sc
 - Parameters use `{name}` and are replaced literally; numbers are formatted with `Intl.NumberFormat(lang)` before replacing.
 - Plurals: a key with children `one` and `other` is a plural group, used through `t.plural(base, count, params)`. Vietnamese has no plural forms, so both its leaves hold the same text.
 - Item labels: raw ingredients use `ingredient.<id>`; other states first try `ingredientAs.<id>.<state>-<method>`, then `ingredientAs.<id>.<state>`, then the template `item.withState` with `{state}` = `stateAdj.<state>` and `{name}` = `ingredient.<id>`. Equipment uses `equipment.<id>`.
-- Dish names are `recipe.<id>` per the owner's ruling: English UI "Phở bò, Bánh mì, Fried rice, Ramen, Fresh spring rolls, Curry rice"; Vietnamese UI "Phở bò, Bánh mì, Cơm chiên, Mì ramen, Gỏi cuốn, Cơm cà ri". No subtitle is shown anywhere; Task 21 deletes the unused `recipeSubtitle.*` keys.
+- Dish names are `recipe.<id>` per the owner's ruling: the English and Vietnamese names of the 37 dishes are listed in [id-registry.md](id-registry.md). No subtitle is shown anywhere; Task 21 deletes the unused `recipeSubtitle.*` keys.
 - Tone: friendly party game. Vietnamese uses "bạn" for the player, full diacritics, short sentences, and casual particles ("nhé", "nha", "thôi", "rồi") where an English line is playful. Use the modern accent placement ("hủy", "họa").
 
 ### Text
@@ -756,18 +756,12 @@ Both columns are binding. Keys are relative to the namespace in each heading.
 | `family.rolls` | Rolls | Cuốn |
 | `family.ramen` | Ramen | Mì |
 | `family.curry` | Curry | Cà ri |
-| `recipe.banh-mi` | Bánh mì | Bánh mì |
-| `recipe.fried-rice` | Cơm chiên | Cơm chiên |
-| `recipe.pho-bo` | Phở bò | Phở bò |
-| `recipe.spring-rolls` | Gỏi cuốn | Gỏi cuốn |
-| `recipe.ramen` | Mì ramen | Mì ramen |
-| `recipe.curry-rice` | Cơm cà ri | Cơm cà ri |
-| `recipeSubtitle.banh-mi` | Grilled pork baguette | Bánh mì thịt nướng |
-| `recipeSubtitle.fried-rice` | Egg fried rice | Cơm chiên trứng |
-| `recipeSubtitle.pho-bo` | Beef noodle soup | Phở bò tái |
-| `recipeSubtitle.spring-rolls` | Fresh shrimp spring rolls | Gỏi cuốn tôm |
-| `recipeSubtitle.ramen` | Chicken ramen | Mì ramen gà |
-| `recipeSubtitle.curry-rice` | Chicken curry with rice | Cà ri gà ăn với cơm |
+| `recipe.banh-mi` | Special bánh mì | Bánh mì đặc biệt |
+| `recipe.fried-rice` | Special fried rice | Cơm chiên thập cẩm |
+| `recipe.pho-bo` | Special beef phở | Phở bò đặc biệt |
+| `recipe.spring-rolls` | Fresh spring rolls | Gỏi cuốn |
+| `recipe.ramen` | Special ramen | Mì ramen đặc biệt |
+| `recipe.curry-rice` | Chicken & potato curry | Cà ri gà khoai tây |
 | `level.starter-kitchen` | Starter Kitchen | Bếp Tập Sự |
 | `level.night-market` | Night Market | Chợ Đêm |
 | `level.floating-restaurant` | Floating Restaurant | Nhà Hàng Nổi |

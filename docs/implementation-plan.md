@@ -285,21 +285,21 @@ Design, rules and tasks: [plans/milestone-9.md](plans/milestone-9.md). Rooms of 
 
 **Done when:** one logged-in player can play and save a match on all three levels, and a player with a real address can reset a forgotten password with an emailed code. (How far each is verified: [plans/milestone-9.md](plans/milestone-9.md).)
 
-## Milestone 10 — More dishes
+## Milestone 10 — More dishes (done)
 
-Design, rules and tasks: [plans/milestone-10.md](plans/milestone-10.md). Tasks 10.1 to 10.4 are done; the documents are updated; the gate (10.5: full test run, real-browser pass with 1, 2 and 4 players, push) is open.
+Design, rules and tasks: [plans/milestone-10.md](plans/milestone-10.md). All tasks 10.1 to 10.5 are done. (Result: gate on 2026-12-22 at bd57a48, one run without retries: eslint, typecheck and prettier clean; `pnpm test` 372 files / 7685 tests; `pnpm test:integration` 15 files / 350 tests; `pnpm e2e` 28 of 28; `pnpm e2e:prod` 3/3; real-browser pass, played by a script, passed. Not verified: human play and sound.)
 
 - [x] **10.1 Dishes as data:** 37 dishes of 2 to 4 ingredients in six families (bánh mì, rice, phở, rolls, ramen, curry), with English and Vietnamese names. The content check refuses two dishes with the same contents in the same container.
 - [x] **10.2 Dish models:** one builder per family that shows exactly what is in the dish.
 - [x] **10.3 Order cards and menus on screen:** the order card and the lobby menu show each dish's ingredients; How to play groups the dishes by family.
 - [x] **10.4 Balance:** six dishes per kitchen, points and deadlines from the work of each dish, an eased Starter Kitchen, star scores from the model. A scripted chef serves every dish of every menu in time. No human has played the new menus.
-- [ ] **10.5** *(gate)* Documents and gate.
+- [x] **10.5** *(gate)* Documents and gate.
 
 **Done when:** all 37 dishes can be cooked and told apart on the order card at 640×360 and larger, every kitchen offers at least 4 dishes, the Starter Kitchen has none with 4 ingredients, and the full gate passes.
 
 ## Milestone 11 — Chapters and stages (approved, not started)
 
-Three chapters with 3, 5 and 7 stages that open one after another. Design, rules and tasks: [plans/milestone-11.md](plans/milestone-11.md).
+Three chapters with 3, 5 and 7 stages that open one after another, filling grilled bread without a plate, and a flag that opens all stages for one account. Design, rules and tasks: [plans/milestone-11.md](plans/milestone-11.md).
 
 ## Risks
 
