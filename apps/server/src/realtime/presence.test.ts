@@ -169,7 +169,7 @@ describe("onSocketConnected", () => {
     onSocketConnected(b.socket, { rooms, matches, saver, replaced: false });
     expect(b.emitted).toEqual([
       ["match:end", matches.lastResult(code)],
-      ["match:saved", { matchId, personalBests, openedStages }],
+      ["match:saved", { matchId, personalBests, openedStages: ["night-market"] }],
     ]);
   });
 });

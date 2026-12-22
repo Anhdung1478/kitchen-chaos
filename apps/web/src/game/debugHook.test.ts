@@ -235,7 +235,7 @@ describe("KcDebug getters", () => {
     expect(d.events(1)).toEqual([]);
     expect(d.saved()).toBeNull();
     useMatchHud.getState().set({
-      saved: { matchId: TEST_MATCH_ID, personalBests: { [USER.id]: true }, openedStages: {} },
+      saved: { matchId: TEST_MATCH_ID, personalBests: { [USER.id]: true }, openedStages: [] },
     });
     expect(d.saved()).toEqual({ matchId: TEST_MATCH_ID, personalBest: true });
     expect(d.result()).toBeNull();

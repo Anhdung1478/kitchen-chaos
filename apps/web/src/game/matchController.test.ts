@@ -134,7 +134,7 @@ describe("createMatchController", () => {
     sink.onMatchSaved({
       matchId: TEST_MATCH_ID,
       personalBests: { [TEST_USER_IDS[0]]: true },
-      openedStages: {},
+      openedStages: [],
     });
     expect(useMatchHud.getState().saved?.personalBests[TEST_USER_IDS[0]]).toBe(true);
   });

@@ -13,7 +13,7 @@ import {
   type RoomOutcome,
   type RoomPlayerState,
 } from "./Room";
-import { NO_PROGRESS } from "./stages";
+import { NO_PROGRESS, type StageProgress } from "./stages";
 
 // The registry of live rooms, the one-room-per-user index and every room timer
 // (network-protocol.md §3 "Lifecycle rules"). Pure: no sockets or database.
@@ -285,14 +285,19 @@ export class RoomManager {
   }
 
   /**
-   * A saved match, for a player who is still in a room (this one or another): their progress there
-   * takes the stars. A safe no-op without a room.
+   * For a player who is still in a room (this one or another): their progress there takes what
+   * became known. A safe no-op without a room.
    */
-  recordStars(userId: string, levelId: string, stars: number): void {
+  mergeProgress(userId: string, known: StageProgress): void {
     const entry = this.#byUser.get(userId);
-    if (!entry || !entry.room.recordStars(userId, levelId, stars)) return;
+    if (!entry || !entry.room.mergeProgress(userId, known)) return;
     this.#changed(entry);
     this.#flush();
+  }
+
+  /** A saved match: the player's stars on its level. */
+  recordStars(userId: string, levelId: string, stars: number): void {
+    this.mergeProgress(userId, { bestStars: { [levelId]: stars }, allOpen: false });
   }
 
   /** lobby → countdown. Disconnected players are removed as `slot_expired`. */

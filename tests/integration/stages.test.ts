@@ -201,12 +201,71 @@ describe("the host's progress", () => {
     await server.clock.advanceAsync(10_000);
 
     const saved: MatchSaved = MatchSavedSchema.parse(await nextEvent(a.socket, "match:saved"));
-    expect(saved.openedStages).toEqual({ [a.userId]: [SECOND] });
+    expect(saved.openedStages).toEqual([SECOND]);
     const state = await stateWhere(a, (s) => s.openStages.length === 2);
     expect(state).toMatchObject({ phase: "results", levelId: FIRST });
     expect((await profile(a)).openStages).toEqual([FIRST, SECOND]);
     expect(await request(a, "room:backToLobby")).toEqual({ ok: true });
     expect(await request(a, "room:setLevel", { levelId: SECOND })).toEqual({ ok: true });
+  });
+});
+
+describe("a match won by two players", () => {
+  /** Plays the running match: the player picks up once, which wins the fake engine's one star. */
+  async function win(engine: FakeEngine, p: Player, beforeEnd?: () => Promise<void>) {
+    await server.clock.advanceAsync(3_500);
+    p.socket.emit("match:input", { seq: 1, mx: 0, my: 0, prep: false, interact: true });
+    await until(() => engine.created[0]?.calls.queued.length === 1);
+    await server.clock.advanceAsync(50);
+    await beforeEnd?.();
+    await server.clock.advanceAsync(10_000);
+  }
+
+  async function startTwo() {
+    closeSockets(sockets.splice(0));
+    await server.close();
+    const engine = new FakeEngine({ playTicks: 600, record: true });
+    server = await startTestServer({ engine });
+    const [a, b] = [await player(), await player()];
+    const room = await enter(a, "room:create");
+    await enter(b, "room:join", { code: room.code });
+    await request(a, "room:setReady", { ready: true });
+    await request(b, "room:setReady", { ready: true });
+    expect(await request(a, "room:start")).toEqual({ ok: true });
+    return { engine, a, b };
+  }
+
+  const savedFor = async (p: Player) =>
+    MatchSavedSchema.parse(await nextEvent(p.socket, "match:saved"));
+
+  it("tells each only their own, and the guest who then hosts has the next stage", async () => {
+    const { engine, a, b } = await startTwo();
+    await hasWon(a, 1, FIRST);
+    await win(engine, a);
+    // `a` had already won this stage, so nothing is new for them.
+    expect((await savedFor(b)).openedStages).toEqual([SECOND]);
+    expect((await savedFor(a)).openedStages).toEqual([]);
+
+    expect(await request(a, "room:leave")).toEqual({ ok: true });
+    const state = await stateWhere(b, (s) => s.hostUserId === b.userId);
+    expect(state.openStages).toEqual([FIRST, SECOND]);
+    expect(await request(b, "room:backToLobby")).toEqual({ ok: true });
+    expect(await request(b, "room:setLevel", { levelId: SECOND })).toEqual({ ok: true });
+  });
+
+  it("gives a player who left early the win in the room they opened meanwhile", async () => {
+    const { engine, a, b } = await startTwo();
+    let code = "";
+    await win(engine, a, async () => {
+      expect(await request(b, "room:leave")).toEqual({ ok: true });
+      const own = await enter(b, "room:create");
+      expect(own.openStages).toEqual([FIRST]);
+      code = own.code;
+    });
+    expect((await savedFor(b)).openedStages).toEqual([SECOND]);
+    const state = await stateWhere(b, (s) => s.code === code && s.openStages.length === 2);
+    expect(state.openStages).toEqual([FIRST, SECOND]);
+    expect(await request(b, "room:setLevel", { levelId: SECOND })).toEqual({ ok: true });
   });
 });
 
@@ -293,9 +352,10 @@ describe("all stages open for one account", () => {
       },
     );
     expect(run.status).toBe(1);
-    expect(run.stdout.trim()).toBe("no such account");
+    expect(run.stdout.trim().split(/\r?\n/)).toEqual(["database: local", "no such account"]);
     expect(run.stderr).toBe("");
-  });
+    // Starting a process takes far longer than a query, more on a busy machine.
+  }, 40_000);
 });
 
 describe("with UNLOCK_ALL_STAGES", () => {

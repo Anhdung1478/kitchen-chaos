@@ -100,3 +100,26 @@ describe("startServer", () => {
     expect(await tryConnect(socket)).toMatch(/^error:/);
   });
 });
+
+describe("UNLOCK_ALL_STAGES", () => {
+  it.each([
+    ["production", true, 1],
+    ["production", false, 0],
+    ["development", true, 0],
+  ] as const)("in %s with the setting %s warns %i time(s)", async (nodeEnv, on, times) => {
+    const warn = vi.fn();
+    const deps = createUnitTestDeps();
+    const running = await startServer(
+      {
+        ...deps,
+        config: { ...deps.config, nodeEnv, unlockAllStages: on },
+        logger: { ...deps.logger, warn },
+      },
+      { port: 0 },
+    );
+    await running.close();
+    expect(warn.mock.calls.filter(([m]) => String(m).includes("UNLOCK_ALL_STAGES"))).toHaveLength(
+      times,
+    );
+  });
+});

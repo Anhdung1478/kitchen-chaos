@@ -70,6 +70,8 @@ services:
       # X-Forwarded-For entry it adds. 0 when browsers reach this port directly (no proxy).
       TRUST_PROXY: ${TRUST_PROXY:-1}
       EXTRA_ORIGINS: ${EXTRA_ORIGINS:-}
+      # For testing only: "true" opens every stage to everybody.
+      UNLOCK_ALL_STAGES: ${UNLOCK_ALL_STAGES:-false}
       # The mail account for password-reset codes (docs/deployment.md, "Mail"). Empty means off: the
       # game runs, and "Forgot password?" answers that mail is unavailable. SMTP_USER and
       # SMTP_PASSWORD go together; the others default to Gmail over TLS (port 465).

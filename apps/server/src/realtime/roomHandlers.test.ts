@@ -3,6 +3,8 @@ import { describe, expect, it, vi } from "vitest";
 import { createUnitTestDeps } from "../testing/deps";
 import { RoomManager } from "../rooms/RoomManager";
 import { ManualClock } from "../time/manualClock";
+import { LIMITS } from "../config/limits";
+import { ProgressReads } from "./progressReads";
 import type { StageProgress } from "../rooms/stages";
 import { silentLogger } from "../util/logger";
 import { registerRoomHandlers, type MatchLauncher } from "./roomHandlers";
@@ -24,6 +26,14 @@ function harness(
     catalog: deps.catalog,
     logger: silentLogger,
   });
+  const clock = new ManualClock();
+  const progress = new ProgressReads({
+    service: { load, unknown: { bestStars: {}, allOpen: false } },
+    rooms,
+    clock,
+    logger: silentLogger,
+  });
+  rooms.addListener(progress);
   const connect = (userId: string) => {
     const listeners = new Map<string, Listener>();
     const socket = {
@@ -37,7 +47,7 @@ function harness(
     registerRoomHandlers(socket, {
       rooms,
       profiles: { setChef: vi.fn() } as never,
-      progress: { load, unknown: { bestStars: {}, allOpen: false } },
+      progress,
       guard: new SocketGuard(new ManualClock()),
       logger: silentLogger,
       launcher,
@@ -51,7 +61,7 @@ function harness(
     };
     return Object.assign(send, { socket });
   };
-  return { rooms, connect };
+  return { rooms, connect, clock };
 }
 
 describe("registerRoomHandlers", () => {
@@ -132,5 +142,21 @@ describe("registerRoomHandlers", () => {
     expect(await created).toEqual({ ok: false, code: "not_in_room" });
     expect(rooms.findByUser("u1")).toBeUndefined();
     expect(rooms.roomCount()).toBe(0);
+  });
+
+  it("answers within the browser's patience when the read hangs, and reads again", async () => {
+    let slow = true;
+    const { rooms, connect, clock } = harness(nothing, () =>
+      slow
+        ? new Promise<StageProgress>(() => undefined)
+        : Promise.resolve({ bestStars: { [listStages()[0] ?? ""]: 1 }, allOpen: false }),
+    );
+    const host = connect("u1");
+    const created = host("room:create", {});
+    clock.advance(LIMITS.progressReadTimeoutMs);
+    expect(await created).toMatchObject({ ok: true, room: { openStages: [listStages()[0]] } });
+    slow = false;
+    await clock.advanceAsync(LIMITS.progressRetryDelaysMs[0] ?? 0);
+    await vi.waitFor(() => expect(rooms.findByUser("u1")?.toState().openStages).toHaveLength(2));
   });
 });

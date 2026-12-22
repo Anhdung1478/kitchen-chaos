@@ -155,10 +155,10 @@ interface RoomPlayer {
 
 ### Stages
 - **A stage is won with at least 1 star.** Open stages run from the first stage up to the first one the player has not won (`openStages` in `@kc/game-content`). The test kitchen belongs to no chapter: it is never listed and never locked.
-- **The host's progress counts.** It is read when a player enters a room and takes each saved match. The server refuses a locked stage with `level_locked` when it is chosen and again at `room:start` and `room:restart`.
+- **The host's progress counts.** It is read when a player enters a room and takes each saved match. A read that fails, or takes over 2 s, lets the player in with only the first stage open and is tried again 2, 5 and 15 s apart; a success sends `room:state`. The server refuses a locked stage with `level_locked` when it is chosen and again at `room:start` and `room:restart`.
 - **Everybody gets history and stars,** also on a stage that is not open to them. A match that could not be saved opens nothing.
 - **A new host** who has not opened the chosen stage gets their furthest open one: at once in the lobby and on the results screen, and at the end of the match when the host left during it. Ready flags are cleared and everybody gets `room:levelChanged`.
-- **All stages open:** the server setting `UNLOCK_ALL_STAGES=true` for everybody, or an account's flag set with `pnpm account:all-stages <e-mail> on|off`. Stars and history stay as played. The flag takes effect when the player next enters a room or loads the profile.
+- **All stages open:** the server setting `UNLOCK_ALL_STAGES=true` for everybody, or an account's flag set with `pnpm -s account:all-stages <e-mail> on|off` (`-s` keeps pnpm from echoing the address). Stars and history stay as played. The flag takes effect when the player next enters a room or loads the profile.
 
 ### Lifecycle rules
 - **Codes:** 6 random characters from an alphabet with no look-alikes (no `0/O`, `1/I`). Generated with `crypto.randomInt`, and retried on collision. Codes aren't case-sensitive when typed.
@@ -193,7 +193,7 @@ interface RoomPlayer {
 | `match:snap` | `Snapshot` | 20 Hz, reliable and in order, one per player (the `ack` differs per player). Snapshots are **never** sent as volatile: they carry deltas, and a dropped delta would leave items stale. After a network stall the client receives the backlog at once, applies every one, and interpolates from the newest. |
 | `match:events` | `GameEvent[]` | Reliable, in order. One-off happenings for sound, effects and UI. `interactRejected` goes only to the player who tried. |
 | `match:end` | `MatchResult` | The match is over. The room moves to `results`. Resent to a player who rejoins during the results phase. A match that fails on the server sends no `match:end`: the room goes through `results` back to the lobby and nothing is saved, so a client must cope with a results phase that has no result. A player who left the match receives nothing more from it. |
-| `match:saved` | `{ matchId, personalBests: { [userId]: boolean }, openedStages: { [userId]: string[] } }` | The result has been written to the database. `openedStages` lists what this match opened for each player, often nothing (also empty when a retry finds the match already saved). A change of the host's open stages arrives before it as `room:state`. Sent to every player in the result, whether or not they are still in the room; clients match it to their result by `matchId`. Resent (after `match:end`) to a player who rejoins during the results phase, once the result is saved. |
+| `match:saved` | `{ matchId, personalBests: { [userId]: boolean }, openedStages: string[] }` | The result has been written to the database. `openedStages` lists what this match opened for the player who receives it (nobody is told what opened for the others), often nothing (also empty when a retry finds the match already saved). A change of the host's open stages arrives before it as `room:state`. Sent to every player in the result, whether or not they are still in the room; clients match it to their result by `matchId`. Resent (after `match:end`) to a player who rejoins during the results phase, once the result is saved. |
 
 ```ts
 interface MatchStart {

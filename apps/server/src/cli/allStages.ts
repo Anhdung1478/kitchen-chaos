@@ -10,8 +10,23 @@ export interface CommandResult {
 
 const USAGE: CommandResult = {
   exitCode: 2,
-  message: "Usage: pnpm account:all-stages <e-mail> on|off",
+  message:
+    "Usage: pnpm -s account:all-stages <e-mail> on|off   (-s: pnpm does not echo the address)",
 };
+
+const LOCAL_HOSTS: ReadonlySet<string> = new Set(["", "localhost", "127.0.0.1", "[::1]", "::1"]);
+
+/** Whether the connection URL points at this machine, to be printed instead of any part of it. */
+export function databaseKind(databaseUrl: string): "local" | "remote" {
+  try {
+    const url = new URL(databaseUrl);
+    // pg lets `?host=` override the URL's host; a path is a Unix socket.
+    const host = url.searchParams.get("host") ?? url.hostname;
+    return LOCAL_HOSTS.has(host) || host.startsWith("/") ? "local" : "remote";
+  } catch {
+    return "remote";
+  }
+}
 
 /** Opens every stage for one account, or takes that back. Stars and history are not touched. */
 export async function setAllStages(

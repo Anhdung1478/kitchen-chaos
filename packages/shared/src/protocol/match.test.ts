@@ -72,7 +72,7 @@ describe("match payload round trips", () => {
     const saved = {
       matchId: MATCH_ID,
       personalBests: { [USER_A]: true, [USER_B]: false },
-      openedStages: { [USER_A]: ["night-market"], [USER_B]: [] },
+      openedStages: ["night-market"],
     };
     expect(roundTrip(MatchSavedSchema, saved)).toEqual(saved);
   });

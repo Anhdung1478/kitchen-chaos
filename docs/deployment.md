@@ -32,13 +32,14 @@ The server reads these through `apps/server/src/config/env.ts`. Real environment
 | `TRUST_PROXY`   | `0`           | Number of reverse proxies in front of the server (0-10; `false` is 0, `true` is 1). See "TRUST_PROXY".                                                        |
 | `EXTRA_ORIGINS` | empty         | Extra browser origins allowed besides the page's own, comma-separated, each `scheme://host[:port]` with no path.                                              |
 | `WEB_DIST_DIR`  | unset         | Production only: absolute path of the built web app (`apps/web/dist`). Ignored in other modes. If the folder has no `index.html`, the server refuses to start. |
+| `UNLOCK_ALL_STAGES` | `false` | For testing: `true` opens every stage to every player. The server warns at start when it is on in production. |
 | `SMTP_USER`     | empty         | The mail account that sends password-reset codes. See "Mail". Goes with `SMTP_PASSWORD`: only one of the two stops the server at start.                       |
 | `SMTP_PASSWORD` | empty         | That account's password; for Gmail an app password.                                                                                                           |
 | `SMTP_HOST`     | `smtp.gmail.com` | The mail server.                                                                                                                                              |
 | `SMTP_PORT`     | `465`         | 465 uses TLS from the start; any other port must offer STARTTLS. The password is never sent unencrypted.                                                      |
 | `MAIL_FROM`     | `SMTP_USER`   | The sender's address, one plain address.                                                                                                                      |
 
-`KC_TEST_MATCH_SECONDS` exists for the test suites only and is refused outside `NODE_ENV=test`. The Compose file adds `POSTGRES_PASSWORD`, `KC_BIND_ADDRESS`, `KC_HOST_PORT`, `TRUST_PROXY`, `EXTRA_ORIGINS` and the five mail settings; see below. There is no session secret: a session is a random token stored (hashed) in the database.
+`KC_TEST_MATCH_SECONDS` exists for the test suites only and is refused outside `NODE_ENV=test`. The Compose file adds `POSTGRES_PASSWORD`, `KC_BIND_ADDRESS`, `KC_HOST_PORT`, `TRUST_PROXY`, `EXTRA_ORIGINS`, `UNLOCK_ALL_STAGES` (default `false`) and the five mail settings; see below. There is no session secret: a session is a random token stored (hashed) in the database.
 
 ## Mail
 

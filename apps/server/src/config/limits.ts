@@ -8,6 +8,10 @@ export const LIMITS = {
   sessionPurgeIntervalMs: 3600000,
   limiterPruneIntervalMs: 600000,
   socketSessionRecheckMs: 60000,
+  // Reading a player's progress as they enter a room. The browser gives up on the answer after 5 s.
+  progressReadTimeoutMs: 2000,
+  // The background reads after one that failed, each this long after the one before; then none.
+  progressRetryDelaysMs: [2000, 5000, 15000],
   loginFailuresPerAccount: { limit: 5, windowMs: 900000 },
   loginFailuresPerIp: { limit: 20, windowMs: 900000 },
   registrationsPerIp: { limit: 5, windowMs: 3600000 },

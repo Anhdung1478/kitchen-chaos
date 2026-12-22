@@ -40,6 +40,9 @@ export async function startServer(
   deps: ServerDeps,
   opts: { port?: number } = {},
 ): Promise<RunningServer> {
+  if (deps.config.nodeEnv === "production" && deps.config.unlockAllStages) {
+    deps.logger.warn("UNLOCK_ALL_STAGES is on: every stage is open to every player");
+  }
   const services = createServices(deps);
   // The app is built before the realtime layer: logout reaches the sockets through this holder,
   // and a call made before it is filled does nothing.

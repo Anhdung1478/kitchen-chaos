@@ -16,6 +16,7 @@ import { roomChannel } from "./handle";
 import { registerMatchHandlers } from "./matchHandlers";
 import { RevokedSessions } from "./revokedSessions";
 import { onSocketConnected, onSocketDisconnected } from "./presence";
+import { ProgressReads } from "./progressReads";
 import { createRoomBroadcaster, registerRoomHandlers } from "./roomHandlers";
 import { createHandshakeMiddleware, HANDSHAKE_ERRORS } from "./socketAuth";
 import { SocketGuard } from "./socketGuard";
@@ -147,12 +148,22 @@ export function createRealtime(
         services.rooms.recordStars(player.userId, levelId, stars);
       }
       const { personalBests, openedStages } = outcome;
-      const payload = { matchId, personalBests, openedStages };
-      for (const player of info.result.players) out.toUser(player.userId, "match:saved", payload);
+      // Each player is told only what opened for them.
+      for (const { userId } of info.result.players) {
+        const opened = openedStages[userId] ?? [];
+        out.toUser(userId, "match:saved", { matchId, personalBests, openedStages: opened });
+      }
     },
   });
   matches.onMatchEnded((info) => saver.enqueue(info));
+  const progressReads = new ProgressReads({
+    service: services.progress,
+    rooms: services.rooms,
+    clock,
+    logger,
+  });
   services.rooms.addListener(createRoomBroadcaster(io, connections));
+  services.rooms.addListener(progressReads);
   services.rooms.addListener(matches);
   /** By default the presence rules: the server-driven rejoin and the slot hold (presence.ts). */
   const connectionHooks: ConnectionHooks = hooks ?? {
@@ -310,7 +321,7 @@ export function createRealtime(
     registerRoomHandlers(socket, {
       rooms: services.rooms,
       profiles: services.profiles,
-      progress: services.progress,
+      progress: progressReads,
       guard,
       logger,
       launcher: matches,
@@ -375,6 +386,7 @@ export function createRealtime(
         logger.error("stopping the matches failed", { errorClass: errorClass(error) });
       }
       saver.stop();
+      progressReads.stop();
       for (const socket of [...rechecks.keys()]) stopRecheck(socket);
       for (const socket of connections.all()) {
         try {

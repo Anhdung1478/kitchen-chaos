@@ -22,7 +22,7 @@ describe("countUpValue", () => {
 });
 
 describe("savingStatus", () => {
-  const saved = (matchId: string): MatchSaved => ({ matchId, personalBests: {}, openedStages: {} });
+  const saved = (matchId: string): MatchSaved => ({ matchId, personalBests: {}, openedStages: [] });
   it("is saving until a matching saved arrives", () => {
     expect(savingStatus(result, null, 2000)).toBe("saving");
     expect(savingStatus(result, saved(OTHER), 2000)).toBe("saving");

@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { parseEnv } from "../config/env";
 import { createPrismaClient } from "../db/prisma";
-import { setAllStages } from "./allStages";
+import { databaseKind, setAllStages } from "./allStages";
 
 // `pnpm account:all-stages <e-mail> on|off`: the local command for one account's flag.
 
@@ -15,7 +15,9 @@ function loadDotEnv(): void {
 }
 
 loadDotEnv();
-const prisma = createPrismaClient(parseEnv(process.env).DATABASE_URL);
+const databaseUrl = parseEnv(process.env).DATABASE_URL;
+process.stdout.write(`database: ${databaseKind(databaseUrl)}\n`);
+const prisma = createPrismaClient(databaseUrl);
 try {
   const { exitCode, message } = await setAllStages(prisma, process.argv.slice(2));
   process.stdout.write(`${message}\n`);

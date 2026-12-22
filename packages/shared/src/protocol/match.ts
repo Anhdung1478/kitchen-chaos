@@ -394,18 +394,18 @@ export const MatchResultSchema: z.ZodType<MatchResult> = z.object({
 });
 
 /**
- * `match:saved`: the result is in the database. `personalBests` and `openedStages` are keyed by user
- * id; `openedStages` holds the stages this match opened for each player, often none.
+ * `match:saved`: the result is in the database. `personalBests` is keyed by user id. `openedStages`
+ * holds the stages this match opened for the player it is sent to, often none.
  */
 export interface MatchSaved {
   matchId: string;
   personalBests: Record<string, boolean>;
-  openedStages: Record<string, string[]>;
+  openedStages: string[];
 }
 export const MatchSavedSchema: z.ZodType<MatchSaved> = z.object({
   matchId: uuidSchema,
   personalBests: z.record(uuidSchema, z.boolean()),
-  openedStages: z.record(uuidSchema, z.array(levelIdSchema)),
+  openedStages: z.array(levelIdSchema),
 });
 
 // ---------------------------------------------------------------- input

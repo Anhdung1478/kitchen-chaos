@@ -1,13 +1,13 @@
 import type { RoomState, Snapshot } from "@kc/shared";
 import type { z } from "zod";
-import type { ProgressService } from "../persistence/progressService";
 import type { ProfileService } from "../profile/profileService";
-import type { Room, RoomMember } from "../rooms/Room";
+import type { Room, RoomMember, RoomOutcome } from "../rooms/Room";
 import type { RoomManager, RoomManagerListener } from "../rooms/RoomManager";
 import type { Logger } from "../util/logger";
 import type { ConnectionRegistry } from "./connections";
 import { onLobbyRequest, roomChannel, type HandlerResult } from "./handle";
 import { clientPayloadSchemas, type LobbyEvent } from "./schemas";
+import type { ProgressReads } from "./progressReads";
 import type { SocketGuard } from "./socketGuard";
 import type { KcServer, KcSocket } from "./types";
 
@@ -35,7 +35,7 @@ export const noMatchLauncher: MatchLauncher = {
 export interface RoomHandlerDeps {
   rooms: RoomManager;
   profiles: ProfileService;
-  progress: Pick<ProgressService, "load" | "unknown">;
+  progress: ProgressReads;
   guard: SocketGuard;
   logger: Logger;
   launcher: MatchLauncher;
@@ -59,24 +59,6 @@ export function registerRoomHandlers(socket: KcSocket, deps: RoomHandlerDeps): v
     onLobbyRequest(socket, guard, logger, event, handler);
   }
   const OK: HandlerResult = {};
-  /**
-   * The player with their progress, read as they enter a room. Null when the socket went away
-   * meanwhile: it must not take a slot nobody would free. A read that fails locks the stages
-   * instead of keeping the player out.
-   */
-  async function enteringMember(): Promise<RoomMember | null> {
-    let loaded = progress.unknown;
-    try {
-      loaded = await progress.load(userId);
-    } catch (error) {
-      logger.error("reading a player's progress failed", {
-        userId,
-        error: error instanceof Error ? error.message : typeof error,
-      });
-    }
-    return socket.connected ? { ...memberOf(socket), progress: loaded } : null;
-  }
-  const GONE: HandlerResult = { ok: false, code: "not_in_room" };
   /** The room is in countdown and everyone has the state: a failing launcher is logged, not fatal. */
   function launchMatch(room: Room): void {
     try {
@@ -89,23 +71,24 @@ export function registerRoomHandlers(socket: KcSocket, deps: RoomHandlerDeps): v
     }
   }
 
-  on("room:create", async () => {
-    const member = await enteringMember();
-    if (member === null) return GONE;
-    const created = rooms.create(member);
-    if (!created.ok) return { ok: false, code: created.code };
-    void socket.join(roomChannel(created.value.code));
-    return { room: created.value.toState() };
-  });
+  /**
+   * Creates or joins with the player's progress, read first. A socket that went away meanwhile
+   * takes no slot, which nobody would free. An unread progress locks the stages instead of keeping
+   * the player out, and is read again in the background.
+   */
+  async function enter(take: (member: RoomMember) => RoomOutcome<Room>): Promise<HandlerResult> {
+    const { progress: loaded, read } = await progress.read(userId);
+    if (!socket.connected) return { ok: false, code: "not_in_room" };
+    const taken = take({ ...memberOf(socket), progress: loaded });
+    if (!taken.ok) return { ok: false, code: taken.code };
+    void socket.join(roomChannel(taken.value.code));
+    if (!read) progress.retry(userId);
+    return { room: taken.value.toState() };
+  }
 
-  on("room:join", async ({ code }) => {
-    const member = await enteringMember();
-    if (member === null) return GONE;
-    const joined = rooms.join(member, code);
-    if (!joined.ok) return { ok: false, code: joined.code };
-    void socket.join(roomChannel(joined.value.code));
-    return { room: joined.value.toState() };
-  });
+  on("room:create", () => enter((member) => rooms.create(member)));
+
+  on("room:join", ({ code }) => enter((member) => rooms.join(member, code)));
 
   on("room:leave", () => {
     // In a match the chef is removed first, while the user still owns the slot; the player stays

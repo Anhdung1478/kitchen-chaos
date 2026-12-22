@@ -255,7 +255,7 @@ The code is six digits, so a plain digest of it could be reversed at once: only 
 - **A login at the same moment:** a login creates its session with `INSERT ... SELECT ... FROM "User" WHERE "id" = ... AND "passwordHash" = <the hash it verified> FOR SHARE`. The reset locks the same `User` row, so the login either finishes first and its session is deleted, or waits, finds another hash and fails.
 
 ### Stage progress
-`LevelProgress.bestStars` is the progress: a stage is won at 1 star, and the open stages are computed from those rows when they are needed, never stored. `User.allStagesOpen` opens every stage for one account without changing them; `pnpm account:all-stages <e-mail> on|off` sets it for exactly that account and prints neither the address nor anything else about it.
+`LevelProgress.bestStars` is the progress: a stage is won at 1 star, and the open stages are computed from those rows when they are needed, never stored. `User.allStagesOpen` opens every stage for one account without changing them; `pnpm -s account:all-stages <e-mail> on|off` sets it for exactly that account (`-s` keeps pnpm from echoing the typed address). It prints whether the database is local or remote and the outcome, never the address or the connection URL.
 
 ### Saving a match result (one transaction, idempotent)
 The server creates the match id (`crypto.randomUUID()`) when the match starts. When the match ends, `MatchResultService.save(result, startedAt, endedAt)` runs **one** transaction at `Serializable` isolation:

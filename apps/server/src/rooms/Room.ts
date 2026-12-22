@@ -224,17 +224,19 @@ export class Room {
   }
 
   /**
-   * A saved match: the player's best stars on the level, never lowered. Returns whether the room's
-   * state changed, which is when the player is the host and a stage opened for them.
+   * What became known about a player's progress (a saved match, a later read): the best stars per
+   * level by maximum, never lowered, and all stages open if either says so. Returns whether the
+   * room's state changed, which is when the player is the host and a stage opened for them.
    */
-  recordStars(userId: string, levelId: string, stars: number): boolean {
+  mergeProgress(userId: string, known: StageProgress): boolean {
     const player = this.#find(userId);
-    if (!player || stars <= (player.progress.bestStars[levelId] ?? 0)) return false;
+    if (!player) return false;
     const before = openCount(player);
-    player.progress = {
-      ...player.progress,
-      bestStars: { ...player.progress.bestStars, [levelId]: stars },
-    };
+    const bestStars = { ...player.progress.bestStars };
+    for (const [levelId, stars] of Object.entries(known.bestStars)) {
+      bestStars[levelId] = Math.max(bestStars[levelId] ?? 0, stars);
+    }
+    player.progress = { bestStars, allOpen: player.progress.allOpen || known.allOpen };
     return userId === this.#hostUserId && openCount(player) !== before;
   }
 
