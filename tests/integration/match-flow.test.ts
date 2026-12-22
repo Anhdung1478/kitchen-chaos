@@ -512,7 +512,8 @@ describe("disconnect and rejoin", () => {
     expect(start.keyframe.players.filter((p) => p.vx !== undefined).map((p) => p.slot)).toEqual([
       1,
     ]);
-    expect(currentMatch().calls.connected).toEqual([]);
+    // The new page starts its input numbers again; the others see no leave and no return.
+    expect(currentMatch().calls.connected).toEqual([[1, true]]);
 
     await walk(reloaded, 1, start.keyframe.ack + 1, start.keyframe.ack + 10);
     await server.clock.advanceAsync(300);
