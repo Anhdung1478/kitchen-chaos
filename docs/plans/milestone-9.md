@@ -1,0 +1,66 @@
+# Milestone 9: single player and password reset
+
+Design approved by the owner on 2026-12-22. Two independent features. The game rules, the look and the production set-up otherwise stay as they are.
+
+## A. Single player (rooms of 1–4)
+
+**Goal:** one player creates a room and starts at once, without a second account.
+
+- `MIN_PLAYERS` becomes 1. The server's `LIMITS.minPlayersToStart` is taken from it, so the rule exists once.
+- **Ready:** when the host is the only connected player in the lobby, `room:start` needs no ready flag, and the lobby shows no "ready first" hint. With two or more connected players everyone must be ready, as before. The server is the judge; `lobbyRules.ts` mirrors it.
+- **Results:** Play again works for one player.
+- **Difficulty:** every level gets a profile `"1"`; the schema requires it. Player-count types become `1 | 2 | 3 | 4` through one shared type instead of repeated unions. `orderInterval`, `maxActiveOrders`, `recipeWeights`, `deadlineMultiplier` and the plate and bowl counts are chosen so one chef can keep up: slower orders, easier dishes, longer deadlines. `starThresholds` come from the balance model (`packages/game-core/scripts/balance.ts`), extended to one player. The 2, 3 and 4 player profiles do not change.
+- **Solvable alone:** a headless test on the real engine lets one scripted chef cook and serve every dish of every level's menu, at that level's 1-player profile, inside the order's deadline and without teleporting. This includes crossing the Floating Restaurant gangplank and washing a dirty plate or bowl. If a dish cannot be done, the profile changes, not the rules.
+- **Saving:** solo matches are saved like any other and count towards the same personal best per level.
+- **Leaving:** if the only player disconnects, the existing slot-hold and empty-room rules apply; a test covers reconnecting to a solo match.
+- Texts that say "2–4 players" or "at least 2 chefs" change in English and Vietnamese.
+
+## B. Password reset by emailed code
+
+**Flow:** Login → "Forgot password?" → enter the email → a 6-digit code arrives → enter the code and a new password → back to Login with a success message. The code is typed on the site; the mail contains no link.
+
+### API (`/api/auth`, same origin check, body limits and `noStore` as the other auth routes)
+
+| Route | Body | Answers |
+|---|---|---|
+| `POST /password-reset/request` | `{ email, language: "en" \| "vi" }` | `202 {}` whether or not the account exists; `400` validation; `429 too_many_attempts`; `503 mail_unavailable` when no mail sender is configured |
+| `POST /password-reset/confirm` | `{ email, code, newPassword }` | `204`; `400 invalid_reset_code` for a wrong, expired, used, replaced or never-issued code alike; `400` validation (same password rules as registration); `429 too_many_attempts` |
+
+### Rules
+
+- The code is 6 random digits from `node:crypto`, valid for 10 minutes, usable once. A new request replaces the old code. There is one row per user.
+- Only an Argon2 hash of the code is stored (existing `PasswordHasher`): a plain digest of six digits could be reversed at once.
+- Five wrong tries end a code. The try is counted in the database, atomically, before the code is checked, so parallel guesses cannot pass the limit.
+- Limits: requests 3 per email in 15 minutes and 10 per email in 24 hours, 10 per address in an hour; confirmations 20 per address in 15 minutes. Limits are keyed by the typed email, so they say nothing about whether an account exists.
+- **No account disclosure:** the request answers before any look-up, hashing or sending finishes, and the confirmation of an unknown email costs one dummy verify.
+- **Success** is one transaction: new password hash, every session of the user deleted, the reset row deleted. Then every live socket of those sessions is disconnected and the account's login-failure limits are cleared. The user logs in again; the reset does not log them in.
+- Expired rows are deleted with the existing session purge.
+- Logs carry outcomes, a user id and error classes only: never an email address, a code or a mail body. The one exception is the development sender below.
+
+### Sending mail
+
+- A small `Mailer` interface with three senders: SMTP (`nodemailer`, free and MIT-licensed), a development sender that prints the code to the server console, and an in-memory one for tests.
+- Settings: `SMTP_HOST` (default `smtp.gmail.com`), `SMTP_PORT` (default `465`, TLS), `SMTP_USER`, `SMTP_PASSWORD`, `MAIL_FROM` (default `SMTP_USER`). User and password go together: only one of them set is a start-up error.
+- Without them, development uses the console sender and production answers `503 mail_unavailable`. The console sender can never run with `NODE_ENV=production`; tests never send real mail.
+- Subject and text are in the language of the page, plain text plus simple HTML, no images, no link.
+- Sending has a timeout and runs after the answer; a failure is logged by class and the player can ask again.
+
+### Web
+
+- `/forgot-password`, two steps on one screen, linked from Login. Step two shows the email, a code field (numeric, one-time-code autofill), the new password with the registration rules, "Send again" with a 60-second countdown, and "Use another email".
+- Step one always says "If this email has an account, we sent a code."
+- English and Vietnamese, keyboard and focus rules, and the existing form components.
+
+### Known limits
+
+Accounts registered with an invented address cannot be recovered. Anyone can use up an email's request limit for a day. Gmail limits how many mails an account sends per day.
+
+## Tasks
+
+- [ ] **9.1 Single player**: shared rule, server, content profiles, balance model, engine test, lobby, texts, tests.
+- [ ] **9.2 Password reset, server**: shared schemas, migration, service, routes, mailer, settings, Compose and `.env.example`, unit and integration tests.
+- [ ] **9.3 Password reset, web**: screen, API client, texts, tests.
+- [ ] **9.4 End-to-end**: a solo match from an empty lobby to "Result saved"; a full reset with the code read from a test-only sender; the old password and old sessions refused.
+- [ ] **9.5 Documents and gate**: game design, protocol, database schema, deployment (Gmail set-up), known limitations, README; full gate and a real-browser pass; push.
+
+**Done when:** one logged-in player can play and save a match on all three levels, and a player with a real address can reset a forgotten password with an emailed code.

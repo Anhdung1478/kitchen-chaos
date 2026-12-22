@@ -279,6 +279,10 @@ All tasks in this milestone are integration tasks *(gate)*.
 | Gameplay | pickup, placement, chopping, cooking, burning, assembly, deliveries, expiry, scoring, difficulty, timer, level loading | `packages/game-core/src/**/*.test.ts` (difficulty profile per level: `difficulty/select.test.ts`), `packages/game-content/src/**/*.test.ts` |
 | Persistence | accounts, profile, history, best scores, stars, duplicate result prevention, saving through database failures, a profile edit reaching the live socket, every check constraint | `tests/integration/persistence.test.ts`, `match-results.test.ts`, `saving-failures.test.ts`, `profile-live.test.ts`, `database.test.ts`, `tests/e2e/persistence.spec.ts` |
 
+## Milestone 9 — Single player and password reset
+
+Design, rules and tasks: [plans/milestone-9.md](plans/milestone-9.md). Rooms of 1–4 players, where a host who is alone starts at once, and password reset with a code sent by email.
+
 ## Risks
 
 | Risk | Handling |
