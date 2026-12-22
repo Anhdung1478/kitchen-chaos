@@ -188,6 +188,13 @@ The commits after `1716fee` are the review's fix round (see "Fix round after rev
 - Chef portraits are centred and about 15% larger in their circles.
 - A compact toast is 32 px high in the layout numbers as in the CSS; translucent page, panel and prompt colours are tokens.
 
+**Second fix round, from a pass in a real browser at `a825b04`:**
+
+- Order-card icons are drawn on fast displays too. The icon service waited for 8 ms of idle time, which a 165 Hz frame (6 ms) never has, so the cards stayed plain circles for the whole match. The idle time it asks for now follows how often frames really come; at 60 Hz and on slow machines nothing changes.
+- The ring of a carried vessel moves out from behind a name tag, so it shows in all four directions, burn warning included.
+- The action prompt is never placed under a name tag: where a tag is in the way above the target and the chef below it, the prompt goes just over the tag (or beside it) instead.
+- An expired order's card leaves with an empty timer bar, a served one with the time it had left; both used to show a full bar.
+
 ### Before / After Screenshot References
 
 - **Main Menu:** `test-results/design-review/ui/menu_en_1280x720.png` → `test-results/design-review-after/ui/menu_en_1280x720.png`
