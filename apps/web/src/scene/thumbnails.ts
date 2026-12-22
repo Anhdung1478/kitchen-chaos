@@ -30,6 +30,8 @@ export interface ThumbnailBackend {
   start?(model: Object3D, size: number): RenderJob;
   /** True once the GL context is gone: a render then gives a blank image, which must not be kept. */
   contextLost?(): boolean;
+  /** True once a program failed to link: it stays failed, so a retry needs a new context. */
+  broken?(): boolean;
   dispose?(): void;
 }
 
@@ -233,6 +235,7 @@ export function createWebGLBackend(
     },
     start,
     contextLost: isLost,
+    broken: () => links.failed > 0,
     dispose() {
       canvas.removeEventListener("webglcontextlost", onLost);
       stage.dispose();
@@ -255,8 +258,12 @@ export function renderSizeFor(key: string): number {
 const ICON_QUALITY = "low";
 /** Most images kept (finite today: about 50 models). At 128 px a PNG data URL is about 20 to 40 KB: at most about 5 MB. */
 export const MAX_THUMBNAILS = 128;
-/** A context loss re-queues the icon this many times, then its fallback stays. */
+/** A context loss re-queues the icon at once this many times, then it counts as a failed drawing. */
 export const MAX_LOSS_RETRIES = 2;
+/** A failed drawing, and a context that could not be made, are tried again this many times. */
+export const MAX_RETRIES = 3;
+/** The wait before each of those tries. */
+export const RETRY_AFTER_MS = 10_000;
 /** Idle time one render needs before it is started, where frames come 60 times a second or fewer. */
 const MIN_BUDGET_MS = 8;
 /** The longest frame a slice may cause on a faster display: that of a 60 Hz one. */
@@ -310,6 +317,7 @@ interface Task {
   key: string;
   size: number;
   losses: number;
+  failures: number;
 }
 
 /**
@@ -318,7 +326,8 @@ interface Task {
  * `key@size@quality` for the session and bounded by MAX_THUMBNAILS. `backend` and `kit` may be
  * factories: they run at the first render and are released (the WebGL context freed) after
  * `releaseAfterMs` with nothing queued, or at once when the context is lost. A key that fails to
- * render, or whose model is only a blockout, keeps its fallback and is not retried.
+ * render keeps its fallback and is tried again MAX_RETRIES times, RETRY_AFTER_MS apart; one whose
+ * model is only a blockout keeps it for good.
  */
 export class ThumbnailService {
   private readonly cache = new Map<string, string>();
@@ -338,6 +347,12 @@ export class ThumbnailService {
   private backendInstance: ThumbnailBackend | null = null;
   private idleTimer: ReturnType<typeof setTimeout> | null = null;
   private disposed = false;
+  /** Icons whose drawing failed, waiting for their next try. */
+  private readonly failed: Task[] = [];
+  private retryTimer: ReturnType<typeof setTimeout> | null = null;
+  /** How often no context could be made; while `resting` the queue waits for the next try. */
+  private refusals = 0;
+  private resting = false;
   /** A staged render the GPU is still working on (one at a time). */
   private job: { task: Task; job: RenderJob } | null = null;
 
@@ -364,7 +379,7 @@ export class ThumbnailService {
     const id = this.idOf(key, size);
     if (this.unavailable || this.disposed || this.known.has(id)) return;
     this.known.add(id);
-    this.queue.push({ id, key, size, losses: 0 });
+    this.queue.push({ id, key, size, losses: 0, failures: 0 });
     this.clearIdle();
     this.arm();
   }
@@ -397,6 +412,7 @@ export class ThumbnailService {
    */
   setBusy(busy: boolean): void {
     this.busy = busy;
+    if (!busy && this.retryTimer === null) this.retry();
     if (busy) this.clearIdle();
     else if (this.queue.length > 0 || this.job !== null) this.arm();
     else this.armIdle();
@@ -444,20 +460,26 @@ export class ThumbnailService {
     }
     this.clearIdle();
     if (this.ensureBackend() === null) this.giveUp();
-    else if (!this.busy) this.armIdle();
+    else {
+      this.resting = false;
+      if (!this.busy) this.armIdle();
+    }
   }
 
   /** Frees the context and stops the timers. The cache stays readable. */
   dispose(): void {
     this.disposed = true;
     this.queue.length = 0;
+    this.failed.length = 0;
+    if (this.retryTimer !== null) clearTimeout(this.retryTimer);
+    this.retryTimer = null;
     this.job = null;
     this.clearIdle();
     this.release();
   }
 
   private arm(): void {
-    if (this.scheduled || this.disposed || this.held) return;
+    if (this.scheduled || this.disposed || this.held || this.resting) return;
     this.scheduled = true;
     const staged = this.backendInstance === null || this.backendInstance.start !== undefined;
     // In play only for staged work already under way on the existing backend (never a new context).
@@ -469,7 +491,7 @@ export class ThumbnailService {
 
   private step(budget?: IdleBudget): void {
     this.scheduled = false;
-    if (this.disposed || this.held) return;
+    if (this.disposed || this.held || this.resting) return;
     if (
       budget !== undefined &&
       !budget.didTimeout &&
@@ -499,6 +521,7 @@ export class ThumbnailService {
     }
     const backend = this.ensureBackend();
     if (backend === null) {
+      this.queue.unshift(task);
       this.giveUp();
       return;
     }
@@ -506,6 +529,7 @@ export class ThumbnailService {
       try {
         this.job = { task, job: backend.start(model, task.size) };
       } catch {
+        this.retryLater(task);
         this.finish();
         return;
       }
@@ -520,8 +544,10 @@ export class ThumbnailService {
         return;
       }
       if (url !== null) this.store(task.id, url);
+      else this.retryLater(task);
     } catch {
-      // The fallback stays: a failed render or a bad model never reaches the UI.
+      // The fallback stays meanwhile: a failed render or a bad model never reaches the UI.
+      this.retryLater(task);
     }
     this.finish();
   }
@@ -544,6 +570,7 @@ export class ThumbnailService {
       return;
     }
     if (url !== null) this.store(task.id, url);
+    else this.retryLater(task);
     this.finish();
   }
 
@@ -551,9 +578,48 @@ export class ThumbnailService {
     return this.backendInstance === null && typeof this.backend === "function";
   }
 
+  /** No context could be made: the queue waits for the next try, or is dropped after the last one. */
   private giveUp(): void {
-    this.unavailable = true;
-    this.queue.length = 0;
+    this.refusals += 1;
+    if (this.refusals > MAX_RETRIES || typeof this.backend !== "function") {
+      this.unavailable = true;
+      this.queue.length = 0;
+      return;
+    }
+    this.resting = true;
+    this.armRetry();
+  }
+
+  private retryLater(task: Task): void {
+    task.failures += 1;
+    if (task.failures > MAX_RETRIES) return;
+    this.failed.push(task);
+    this.armRetry();
+  }
+
+  private armRetry(): void {
+    this.retryTimer ??= setTimeout(() => {
+      this.retryTimer = null;
+      this.resting = false;
+      this.retry();
+      if (this.queue.length > 0) this.arm();
+    }, RETRY_AFTER_MS);
+  }
+
+  /**
+   * Queues the failed icons again. A context with a program that failed to link would draw them
+   * blank: they get a new one, which is never made during a match, so they wait for its end.
+   */
+  private retry(): void {
+    if (this.failed.length === 0) return;
+    if (this.backendInstance?.broken?.() === true && typeof this.backend === "function") {
+      if (this.busy) return;
+      if (this.job !== null) this.queue.unshift(this.job.task);
+      this.release();
+    }
+    this.queue.push(...this.failed.splice(0));
+    this.clearIdle();
+    this.arm();
   }
 
   private finish(): void {
@@ -567,6 +633,9 @@ export class ThumbnailService {
     task.losses += 1;
     if (task.losses <= MAX_LOSS_RETRIES && typeof this.backend === "function") {
       this.queue.unshift(task);
+    } else {
+      task.losses = 0;
+      this.retryLater(task);
     }
     this.finish();
   }

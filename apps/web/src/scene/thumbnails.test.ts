@@ -7,8 +7,10 @@ import {
   MAX_ENCODE_POLLS,
   MAX_JOB_POLLS,
   MAX_LOSS_RETRIES,
+  MAX_RETRIES,
   MAX_THUMBNAILS,
   renderSizeFor,
+  RETRY_AFTER_MS,
   scheduleIdle,
   ThumbnailService,
   type IconRenderer,
@@ -115,7 +117,7 @@ describe("ThumbnailService basics", () => {
     expect(svc.get("dish:banh-mi", 64)).toBeNull();
   });
 
-  it("keeps the fallback when a render fails or throws, and does not retry", () => {
+  it("keeps the fallback when a render fails or throws, and does not retry at once", () => {
     const render = vi.fn<ThumbnailBackend["render"]>().mockReturnValueOnce(null);
     render.mockImplementationOnce(() => {
       throw new Error("bad model");
@@ -249,6 +251,120 @@ describe("context loss", () => {
     expect(made).toBe(MAX_LOSS_RETRIES + 1);
     expect(svc.get("dish:banh-mi", 128)).toBeNull();
     svc.dispose();
+  });
+});
+
+describe("a failed drawing", () => {
+  /** Drawings answer `outcomes` in turn, then an image. */
+  function failing(outcomes: (string | null | "throw")[], extra: Partial<ThumbnailBackend> = {}) {
+    vi.useFakeTimers();
+    const render = vi.fn(() => {
+      const next = outcomes.length === 0 ? "data:x" : outcomes.shift();
+      if (next === "throw") throw new Error("bad draw");
+      return next ?? null;
+    });
+    const make = vi.fn((): ThumbnailBackend | null => ({ render, ...extra }));
+    const sched = manualScheduler();
+    const svc = new ThumbnailService(make, () => kit(), sched.schedule);
+    const drain = () => {
+      while (sched.pending > 0) sched.runOne();
+    };
+    return { render, make, svc, sched, drain };
+  }
+
+  it.each([[null], ["throw" as const]])("is tried again later (%s)", (outcome) => {
+    const { svc, sched, drain } = failing([outcome]);
+    svc.request("dish:banh-mi", 128);
+    svc.request("dish:pho-bo", 128);
+    drain();
+    expect(svc.get("dish:banh-mi", 128)).toBeNull();
+    expect(svc.get("dish:pho-bo", 128)).toBe("data:x");
+    vi.advanceTimersByTime(RETRY_AFTER_MS - 1);
+    expect(sched.pending).toBe(0);
+    vi.advanceTimersByTime(1);
+    drain();
+    expect(svc.get("dish:banh-mi", 128)).toBe("data:x");
+    svc.dispose();
+  });
+
+  it("is given up after MAX_RETRIES", () => {
+    const { svc, render, drain } = failing(Array.from({ length: 20 }, () => null));
+    svc.request("dish:banh-mi", 128);
+    for (let i = 0; i < 10; i += 1) {
+      drain();
+      vi.advanceTimersByTime(RETRY_AFTER_MS);
+    }
+    expect(render).toHaveBeenCalledTimes(1 + MAX_RETRIES);
+    expect(svc.get("dish:banh-mi", 128)).toBeNull();
+    svc.dispose();
+  });
+
+  it("is tried again within a match, on the same context", () => {
+    const outcomes: (string | null)[] = [null, "data:x"];
+    const { svc, make, drain } = failing([], {
+      start: () => ({ poll: () => outcomes.shift() ?? null }),
+    });
+    svc.setBusy(true);
+    svc.request("dish:banh-mi", 128);
+    drain();
+    svc.setPlaying(true);
+    vi.advanceTimersByTime(RETRY_AFTER_MS);
+    drain();
+    expect(svc.get("dish:banh-mi", 128)).toBe("data:x");
+    expect(make).toHaveBeenCalledTimes(1);
+    svc.dispose();
+  });
+
+  it("gets a new context when a program failed to link, and in a match waits for its end", () => {
+    const { svc, make, render, drain } = failing([null], { broken: () => true });
+    svc.setBusy(true);
+    svc.request("dish:banh-mi", 128);
+    drain();
+    vi.advanceTimersByTime(RETRY_AFTER_MS * 2);
+    drain();
+    expect(render).toHaveBeenCalledTimes(1);
+    svc.setBusy(false);
+    drain();
+    expect(make).toHaveBeenCalledTimes(2);
+    expect(svc.get("dish:banh-mi", 128)).toBe("data:x");
+    svc.dispose();
+  });
+
+  it("waits, with every icon asked for meanwhile, when the context could not be made", () => {
+    const { svc, make, drain } = failing([]);
+    make.mockReturnValueOnce(null);
+    svc.request("dish:banh-mi", 128);
+    drain();
+    svc.request("dish:pho-bo", 128);
+    drain();
+    expect(make).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(RETRY_AFTER_MS);
+    drain();
+    expect(svc.get("dish:banh-mi", 128)).toBe("data:x");
+    expect(svc.get("dish:pho-bo", 128)).toBe("data:x");
+    svc.dispose();
+  });
+
+  it("stops asking for a context after MAX_RETRIES", () => {
+    const { svc, make, drain } = failing([]);
+    make.mockReturnValue(null);
+    svc.request("dish:banh-mi", 128);
+    for (let i = 0; i < 10; i += 1) {
+      drain();
+      vi.advanceTimersByTime(RETRY_AFTER_MS);
+    }
+    expect(make).toHaveBeenCalledTimes(1 + MAX_RETRIES);
+    svc.dispose();
+  });
+
+  it("is not tried again after dispose", () => {
+    const { svc, render, sched, drain } = failing([null]);
+    svc.request("dish:banh-mi", 128);
+    drain();
+    svc.dispose();
+    vi.advanceTimersByTime(RETRY_AFTER_MS);
+    expect(sched.pending).toBe(0);
+    expect(render).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -477,7 +593,7 @@ describe("lifecycle", () => {
     expect(created[1]?.disposed).toBe(true);
   });
 
-  it("gives up for good, and frees the kit, when a lazy backend is unavailable", () => {
+  it("frees the kit, and makes no context for the next icon, when a lazy backend is unavailable", () => {
     const sched = manualScheduler();
     const created: RendererKit[] = [];
     const svc = new ThumbnailService(
@@ -891,6 +1007,7 @@ describe("createWebGLBackend staged renders", () => {
       expect(s.log).not.toContain("render");
       expect(error).toHaveBeenCalledTimes(1);
       expect(String(error.mock.calls[0]?.[0])).toContain("MeshStandardMaterial");
+      expect(s.backend?.broken?.()).toBe(true);
       // Reported once: a later icon, with programs of its own that linked, is drawn.
       s.program.linked = true;
       (s.renderer.info?.programs as unknown as object[]).push({
