@@ -443,8 +443,8 @@ Crates: `r` rice, `y` curry block, `t` potato, `h` chicken, `p` rice paper, `l` 
 #CCBCCCrythC#
 #C.........C#
 #C..~~C~~C~~~
-#X.1~U....G~~
-#C..=..2..O~~
+#X.1~U..2.G~~
+#C..=.....O~~
 #T.3~U.4..P~~
 #C..~~C~~C~~~
 #D.........C#
