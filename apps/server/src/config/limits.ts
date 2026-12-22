@@ -17,6 +17,14 @@ export const LIMITS = {
   passwordResetRequestsPerEmailDaily: { limit: 10, windowMs: 86400000 },
   passwordResetRequestsPerIp: { limit: 10, windowMs: 3600000 },
   passwordResetConfirmsPerIp: { limit: 20, windowMs: 900000 },
+  // The work after a reset request was answered. Two at a time leave half of Node's four hashing
+  // threads to logins; when this many wait, further requests are answered as usual and dropped.
+  passwordResetConcurrency: 2,
+  passwordResetMaxWaiting: 50,
+  // Reset mails of the whole server. A free Gmail account may send about 500 a day.
+  passwordResetMailsDaily: { limit: 200, windowMs: 86400000 },
+  // How often each of the two situations above is logged.
+  passwordResetWarnings: { limit: 1, windowMs: 60000 },
   passwordResetCodeTtlMs: 600000,
   // Must equal the upper bound of the database's password_reset_tries_chk.
   passwordResetMaxTries: 5,

@@ -29,7 +29,7 @@ import {
   type ClientSocket,
 } from "./helpers/sockets";
 import { startTestServer, type TestServer } from "./helpers/testServer";
-import { seedUser } from "./helpers/users";
+import { createSession, seedUser } from "./helpers/users";
 
 const prisma = getTestPrisma();
 const RECHECK = LIMITS.socketSessionRecheckMs;
@@ -384,7 +384,7 @@ describe("session end", () => {
 
   it("logging out one session of a user does not expire the socket of another session", async () => {
     const first = await connectUser();
-    const other = await server.services.sessions.create(first.user.id);
+    const other = await createSession(server.services.sessions, first.user.id);
     const otherCookie = `${SESSION_COOKIE_NAME}=${other.token}`;
     // The second session's socket replaces the first (one socket per user).
     const second = track(await connectSocket(server, { cookie: otherCookie }));

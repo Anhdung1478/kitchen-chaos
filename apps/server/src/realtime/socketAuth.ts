@@ -8,6 +8,7 @@ import { isWellFormedToken, type SessionService } from "../auth/sessionService";
 import type { AppConfig } from "../config/env";
 import type { Logger } from "../util/logger";
 import type { KcSocket } from "./types";
+import type { UserResets } from "./userResets";
 
 /** `connect_error` messages. The web client keys on `unauthorized` to show the login form. */
 export const HANDSHAKE_ERRORS = {
@@ -73,8 +74,9 @@ export function createHandshakeMiddleware(deps: {
   sessions: SessionService;
   logger: Logger;
   handshakes: SlidingWindowLimiter;
+  resets: Pick<UserResets, "mark">;
 }): (socket: KcSocket, next: (err?: Error) => void) => void {
-  const { config, sessions, logger, handshakes } = deps;
+  const { config, sessions, logger, handshakes, resets } = deps;
   /** The Engine.IO connections with a handshake waiting for the database. */
   const pending = new WeakSet<object>();
 
@@ -99,6 +101,7 @@ export function createHandshakeMiddleware(deps: {
     );
     if (!handshakes.tryConsume(key)) return refuse(HANDSHAKE_ERRORS.rateLimited);
     pending.add(connection);
+    const resetMark = resets.mark();
     let resolved;
     try {
       resolved = await sessions.resolve(token);
@@ -109,6 +112,7 @@ export function createHandshakeMiddleware(deps: {
     socket.data.user = resolved.user;
     socket.data.sessionId = resolved.user.sessionId;
     socket.data.token = token;
+    socket.data.resetMark = resetMark;
     return undefined;
   }
 

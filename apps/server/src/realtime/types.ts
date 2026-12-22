@@ -16,6 +16,8 @@ export interface SocketData {
   /** The session the socket was authenticated with (equal to `user.sessionId`). */
   sessionId: string;
   token: string;
+  /** `UserResets.mark()` from just before the session was read. */
+  resetMark: number;
 }
 
 export type KcServer = Server<

@@ -1,5 +1,6 @@
 import request from "supertest";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ALL_MAILS } from "../../apps/server/src/auth/passwordResetService";
 import { PasswordChangedError } from "../../apps/server/src/auth/sessionService";
 import { LIMITS } from "../../apps/server/src/config/limits";
 import type { Mailer } from "../../apps/server/src/mail/mailer";
@@ -453,6 +454,78 @@ describe("races", () => {
   });
 });
 
+describe("too many requests at once", () => {
+  /** Fills the background queue (2 running, 50 waiting) from many client addresses. */
+  function fillQueue(target = server): void {
+    for (let i = 0; i < 52; i++) {
+      const body = { email: `flood${i}@example.com`, language: "en" } as const;
+      expect(target.services.passwordReset.request(body, `10.0.0.${i}`)).toEqual({ ok: true });
+    }
+    expect(target.services.passwordReset.pendingMails()).toBe(52);
+  }
+
+  it("answers known and unknown addresses alike while the queue is full, then recovers", async () => {
+    const normal = await ask("ben@example.com");
+    await mailsDone();
+    const hashing = gate();
+    const real = server.services.passwords.hash.bind(server.services.passwords);
+    const spy = vi.spyOn(server.services.passwords, "hash").mockImplementation(async (plain) => {
+      await hashing.opened;
+      return real(plain);
+    });
+    fillQueue();
+    const known = await ask();
+    const unknown = await ask("nobody@example.com");
+    expect(answer(known)).toEqual(answer(normal));
+    expect(answer(unknown)).toEqual(answer(normal));
+    expect(server.services.passwordReset.pendingMails()).toBe(52);
+    hashing.open();
+    await mailsDone();
+    spy.mockRestore();
+    expect(mailer.sent).toEqual([]); // both were dropped
+    expect((await confirm(await newCode())).status).toBe(204);
+  });
+
+  it("answers alike at the daily mail limit, and an earlier code stays valid", async () => {
+    const code = await newCode();
+    const normal = await ask("nobody@example.com");
+    const daily = server.services.passwordReset.limiters.find((l) => l.count(ALL_MAILS) === 1);
+    for (let i = 1; i < LIMITS.passwordResetMailsDaily.limit; i++) daily?.record(ALL_MAILS);
+    expect(answer(await ask())).toEqual(answer(normal));
+    expect(answer(await ask("nobody@example.com"))).toEqual(answer(normal));
+    await mailsDone();
+    expect(mailer.sent).toHaveLength(1);
+    expect((await confirm(code)).status).toBe(204);
+  });
+
+  it("lets a login finish while the queue is still full of work", async () => {
+    fillQueue();
+    expect((await login(OLD)).status).toBe(200);
+    // Two of four hashing threads work on the queue: a login does not wait for its end.
+    expect(server.services.passwordReset.pendingMails()).toBeGreaterThan(20);
+    await mailsDone();
+  });
+
+  it("closes cleanly with a full queue and starts none of the waiting work", async () => {
+    const other = await start({ mailer });
+    const hashing = gate();
+    const hash = vi.spyOn(other.services.passwords, "hash").mockImplementation(async () => {
+      await hashing.opened;
+      return "a hash";
+    });
+    fillQueue(other);
+    await settle(0);
+    await other.close();
+    hashing.open();
+    await other.services.passwordReset.drain(1000);
+    await settle();
+    expect(hash).toHaveBeenCalledTimes(2);
+    expect(other.services.passwordReset.pendingMails()).toBe(0);
+    expect(other.clock.pendingTimers()).toBe(0);
+    expect(mailer.sent).toEqual([]);
+  });
+});
+
 describe("live sockets", () => {
   it("disconnects the account's socket at once and nobody else's", async () => {
     const ben = await seedUser(server, { username: "ChefBen", email: "ben@example.com" });
@@ -494,6 +567,36 @@ describe("live sockets", () => {
     expect(await nextEvent(socket, "session:expired")).toEqual({});
     await waitForDisconnect(socket);
     expect(server.realtime.connections.size()).toBe(0);
+  });
+});
+
+describe("handshakes around a reset", () => {
+  it("refuses one whose session a login replaced before the reset; a new login connects", async () => {
+    const code = await newCode();
+    const { sessions } = server.services;
+    const read = gate();
+    const goOn = gate();
+    const real = sessions.resolve.bind(sessions);
+    vi.spyOn(sessions, "resolve").mockImplementationOnce(async (token) => {
+      const resolved = await real(token);
+      read.open();
+      await goOn.opened;
+      return resolved;
+    });
+    const socket = track(openSocket(server, { cookie: anna.cookie }));
+    socket.connect();
+    await read.opened;
+    // The login revokes the session the handshake has just read, so the reset does not find it.
+    expect((await login(OLD, EMAIL, anna.cookie)).status).toBe(200);
+    expect((await confirm(code)).status).toBe(204);
+    goOn.open();
+    expect(await nextEvent(socket, "session:expired")).toEqual({});
+    await waitForDisconnect(socket);
+
+    const cookie = (await login(NEW)).headers["set-cookie"]?.[0]?.split(";")[0];
+    const fresh = track(await connectSocket(server, { cookie }));
+    await settle();
+    expect(fresh.connected).toBe(true);
   });
 });
 

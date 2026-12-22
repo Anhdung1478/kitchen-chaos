@@ -24,7 +24,15 @@ export function createMailer(
   logger: Logger,
 ): Mailer | null {
   if (config.mail === null) return null;
-  if (config.mail.kind === "console") return new ConsoleMailer(config.nodeEnv, logger);
+  if (config.mail.kind === "console") {
+    const mailer = new ConsoleMailer(config.nodeEnv, logger);
+    if (config.nodeEnv === "development") {
+      logger.warn(
+        "No mail account is set: password reset codes are printed in this console (development only)",
+      );
+    }
+    return mailer;
+  }
   return createSmtpMailer(config.mail);
 }
 

@@ -20,6 +20,7 @@ import { createRoomBroadcaster, registerRoomHandlers } from "./roomHandlers";
 import { createHandshakeMiddleware, HANDSHAKE_ERRORS } from "./socketAuth";
 import { SocketGuard } from "./socketGuard";
 import type { KcServer, KcSocket } from "./types";
+import { UserResets } from "./userResets";
 
 /** What happens around a connection beyond authentication and the one-socket rule. */
 export interface ConnectionHooks {
@@ -44,10 +45,10 @@ export interface Realtime {
   disconnectSession(sessionId: string): void;
   /**
    * After a password reset deleted every session of the user: ends the user's live socket whatever
-   * its session, and refuses a handshake in progress with one of `sessionIds`. Synchronous; never
-   * throws.
+   * its session, and refuses a handshake in progress that read any session of the user before.
+   * Synchronous; never throws.
    */
-  disconnectUser(userId: string, sessionIds: readonly string[]): void;
+  disconnectUser(userId: string): void;
   /**
    * After `PATCH /api/profile`: the user's live socket takes the new chef and display name, which
    * the next room it creates or joins uses. A room the user is already in is not changed. Accepted limit: a socket whose handshake
@@ -95,6 +96,11 @@ export function createRealtime(
   const connections = new ConnectionRegistry();
   const guard = new SocketGuard(clock);
   const revoked = new RevokedSessions(
+    clock,
+    LIMITS.socketRevokedSessionMemoryMs,
+    LIMITS.socketRevokedSessionMemoryMax,
+  );
+  const resets = new UserResets(
     clock,
     LIMITS.socketRevokedSessionMemoryMs,
     LIMITS.socketRevokedSessionMemoryMax,
@@ -265,6 +271,7 @@ export function createRealtime(
       sessions: services.sessions,
       logger,
       handshakes,
+      resets,
     }),
   );
 
@@ -277,6 +284,12 @@ export function createRealtime(
     if (revoked.has(sessionId)) {
       // Its look-up finished just before a logout of this session: it must not live on.
       logger.info("socket session ended", { userId, outcome: "logout" });
+      endSocket(socket, "session:expired");
+      return;
+    }
+    if (resets.hasSince(userId, socket.data.resetMark)) {
+      // It read a session before the password reset, perhaps one a login had replaced meanwhile.
+      logger.info("socket session ended", { userId, outcome: "password_reset" });
       endSocket(socket, "session:expired");
       return;
     }
@@ -332,9 +345,9 @@ export function createRealtime(
         logger.error("disconnecting a session failed", { errorClass: errorClass(error) });
       }
     },
-    disconnectUser(userId, sessionIds) {
+    disconnectUser(userId) {
       try {
-        for (const sessionId of sessionIds) revoked.add(sessionId);
+        resets.add(userId);
         // By user, not by session: a login may have replaced the socket's session a moment ago, and
         // such a socket otherwise lives until its next re-check.
         const socket = connections.current(userId);

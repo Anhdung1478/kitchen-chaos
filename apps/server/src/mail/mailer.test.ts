@@ -20,6 +20,20 @@ describe("createMailer", () => {
   });
 });
 
+describe("the warning at start", () => {
+  it.each([
+    ["development", { kind: "console" }, 1],
+    ["test", { kind: "console" }, 0],
+    ["production", null, 0],
+  ] as const)("in %s with %j is logged %i times", (nodeEnv, mail, times) => {
+    const warnings: string[] = [];
+    const logger = { ...silentLogger, warn: (msg: string) => warnings.push(msg) };
+    createMailer({ nodeEnv, mail }, logger);
+    expect(warnings).toHaveLength(times);
+    if (times > 0) expect(warnings[0]).toContain("codes are printed in this console");
+  });
+});
+
 describe("ConsoleMailer", () => {
   it("prints the address and the code on one line", async () => {
     const lines: string[] = [];

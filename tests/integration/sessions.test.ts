@@ -11,6 +11,7 @@ import { silentLogger, type Logger } from "../../apps/server/src/util/logger";
 import { systemRandom, type RandomSource } from "../../apps/server/src/util/random";
 import { getTestPrisma, resetDatabase } from "./helpers/db";
 import { startTestServer } from "./helpers/testServer";
+import { createSession } from "./helpers/users";
 
 const prisma = getTestPrisma();
 
@@ -50,8 +51,8 @@ async function rowOf(token: string) {
 }
 
 /**
- * A Prisma client whose `session` delegate records every argument it receives and can run a hook
- * after `findUnique` has read its row but before the caller sees it.
+ * A Prisma client that records every argument its `session` delegate and `$executeRaw` (which
+ * creates the sessions) receive, and can run a hook after `findUnique` has read its row but before the caller sees it.
  */
 function wrapSessionDelegate(
   real: PrismaClient,
@@ -75,6 +76,12 @@ function wrapSessionDelegate(
   });
   const client = new Proxy(real, {
     get(target, prop, receiver) {
+      if (prop === "$executeRaw") {
+        return (...args: Parameters<PrismaClient["$executeRaw"]>) => {
+          calls.push({ method: prop, args });
+          return real.$executeRaw(...args);
+        };
+      }
       return prop === "session" ? delegate : Reflect.get(target, prop, receiver);
     },
   });
@@ -100,7 +107,7 @@ describe("SessionService.create", () => {
   it("returns a 43-character token and stores only its hash", async () => {
     const userId = await createUser();
     const { sessions, t0 } = setup();
-    const { token, expiresAt } = await sessions.create(userId);
+    const { token, expiresAt } = await createSession(sessions, userId);
 
     expect(token).toMatch(/^[A-Za-z0-9_-]{43}$/);
     expect(expiresAt.getTime()).toBe(t0 + TTL);
@@ -120,7 +127,7 @@ describe("SessionService.create", () => {
     const bytes = vi.fn((n: number) => Buffer.alloc(n, 0xab));
     const random: RandomSource = { ...systemRandom, bytes };
     const { sessions } = setup(prisma, random);
-    const { token } = await sessions.create(userId);
+    const { token } = await createSession(sessions, userId);
     expect(bytes).toHaveBeenCalledWith(32);
     expect(token).toBe(Buffer.alloc(32, 0xab).toString("base64url"));
   });
@@ -129,7 +136,7 @@ describe("SessionService.create", () => {
     const userId = await createUser();
     const { client, calls } = wrapSessionDelegate(prisma);
     const { sessions, clock } = setup(client);
-    const { token } = await sessions.create(userId);
+    const { token } = await createSession(sessions, userId);
     clock.advance(2 * 60 * MINUTE);
     await sessions.resolve(token); // reads and refreshes
     clock.advance(TTL);
@@ -145,7 +152,7 @@ describe("SessionService.resolve", () => {
   it("returns the user with username, display name and chef", async () => {
     const userId = await createUser();
     const { sessions, t0 } = setup();
-    const { token } = await sessions.create(userId);
+    const { token } = await createSession(sessions, userId);
     const row = await rowOf(token);
 
     expect(await sessions.resolve(token)).toEqual({
@@ -174,7 +181,7 @@ describe("SessionService.resolve", () => {
     const userId = await createUser();
     const { client, calls } = wrapSessionDelegate(prisma);
     const { sessions } = setup(client);
-    const { token } = await sessions.create(userId);
+    const { token } = await createSession(sessions, userId);
     calls.length = 0;
     for (const bad of [[token], [token, token], 42, null, { token }, true, Symbol("t")]) {
       expect(await sessions.resolve(bad)).toBeNull();
@@ -196,8 +203,8 @@ describe("SessionService.resolve", () => {
   it("is valid 1 ms before expiry and null at expiry, deleting the expired row", async () => {
     const userId = await createUser();
     const { sessions, clock, t0 } = setup();
-    const first = await sessions.create(userId);
-    const second = await sessions.create(userId);
+    const first = await createSession(sessions, userId);
+    const second = await createSession(sessions, userId);
 
     clock.advance(TTL - 1);
     const early = await sessions.resolve(first.token);
@@ -214,8 +221,8 @@ describe("SessionService.resolve", () => {
   it("slides the expiry at most once per hour", async () => {
     const userId = await createUser();
     const { sessions, clock, t0 } = setup();
-    const a = await sessions.create(userId);
-    const b = await sessions.create(userId);
+    const a = await createSession(sessions, userId);
+    const b = await createSession(sessions, userId);
 
     clock.advance(30 * MINUTE);
     for (const { token } of [a, b]) {
@@ -246,7 +253,7 @@ describe("SessionService.resolve", () => {
   it("refreshes exactly at one hour since last use, not before", async () => {
     const userId = await createUser();
     const { sessions, clock } = setup();
-    const { token } = await sessions.create(userId);
+    const { token } = await createSession(sessions, userId);
     clock.advance(LIMITS.sessionRefreshAfterMs - 1);
     expect((await sessions.resolve(token))?.refreshed).toBe(false);
     clock.advance(1);
@@ -256,7 +263,7 @@ describe("SessionService.resolve", () => {
   it("returns null once the user is deleted (cascade)", async () => {
     const userId = await createUser();
     const { sessions } = setup();
-    const { token } = await sessions.create(userId);
+    const { token } = await createSession(sessions, userId);
     await prisma.user.delete({ where: { id: userId } });
     expect(await sessions.resolve(token)).toBeNull();
   });
@@ -266,7 +273,7 @@ describe("SessionService.revoke", () => {
   it("makes a later resolve return null", async () => {
     const userId = await createUser();
     const { sessions } = setup();
-    const { token } = await sessions.create(userId);
+    const { token } = await createSession(sessions, userId);
     await sessions.revoke(token);
     expect(await sessions.resolve(token)).toBeNull();
     expect(await rowOf(token)).toBeNull();
@@ -287,8 +294,8 @@ describe("SessionService.revoke", () => {
   it("leaves the user's other sessions valid", async () => {
     const userId = await createUser();
     const { sessions } = setup();
-    const one = await sessions.create(userId);
-    const two = await sessions.create(userId);
+    const one = await createSession(sessions, userId);
+    const two = await createSession(sessions, userId);
     await sessions.revoke(one.token);
     expect(await sessions.resolve(one.token)).toBeNull();
     expect((await sessions.resolve(two.token))?.user.userId).toBe(userId);
@@ -299,11 +306,11 @@ describe("SessionService.purgeExpired", () => {
   it("deletes only expired rows (expiresAt <= now) and returns their count", async () => {
     const userId = await createUser();
     const { sessions, clock } = setup();
-    const s1 = await sessions.create(userId);
+    const s1 = await createSession(sessions, userId);
     clock.advance(DAY);
-    const s2 = await sessions.create(userId);
+    const s2 = await createSession(sessions, userId);
     clock.advance(DAY);
-    const s3 = await sessions.create(userId);
+    const s3 = await createSession(sessions, userId);
 
     clock.advance(TTL - DAY); // s1 expired 1 day ago, s2 expires exactly now, s3 in 1 day
     expect(await sessions.purgeExpired()).toBe(2);
@@ -318,7 +325,7 @@ describe("concurrency", () => {
   it("two simultaneous refreshes of one session both succeed and leave one row", async () => {
     const userId = await createUser();
     const { sessions, clock } = setup();
-    const { token } = await sessions.create(userId);
+    const { token } = await createSession(sessions, userId);
     clock.advance(2 * 60 * MINUTE);
     const now = clock.now();
 
@@ -336,7 +343,7 @@ describe("concurrency", () => {
     const userId = await createUser();
     const { sessions, clock } = setup();
     for (let round = 0; round < 20; round++) {
-      const { token } = await sessions.create(userId);
+      const { token } = await createSession(sessions, userId);
       clock.advance(2 * 60 * MINUTE);
       const [resolved, revoked] = await Promise.allSettled([
         sessions.resolve(token),
@@ -354,7 +361,7 @@ describe("concurrency", () => {
     let revoke: () => Promise<void> = () => Promise.resolve();
     const { client } = wrapSessionDelegate(prisma, () => revoke());
     const { sessions, clock } = setup(client);
-    const { token } = await sessions.create(userId);
+    const { token } = await createSession(sessions, userId);
     const other = new SessionService({ prisma, clock, random: systemRandom });
     revoke = () => other.revoke(token);
     clock.advance(2 * 60 * MINUTE);
@@ -368,7 +375,7 @@ describe("concurrency", () => {
     let revoke: () => Promise<void> = () => Promise.resolve();
     const { client } = wrapSessionDelegate(prisma, () => revoke());
     const { sessions, clock } = setup(client);
-    const { token } = await sessions.create(userId);
+    const { token } = await createSession(sessions, userId);
     const other = new SessionService({ prisma, clock, random: systemRandom });
     revoke = () => other.revoke(token);
     clock.advance(TTL);

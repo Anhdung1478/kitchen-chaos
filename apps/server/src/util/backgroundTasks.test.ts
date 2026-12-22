@@ -10,14 +10,18 @@ afterEach(() => {
   expect(unhandled).toEqual([]);
 });
 
-function setup() {
+function setup({ concurrency = 2, maxWaiting = 50 } = {}) {
   const clock = new ManualClock();
   const lines: string[] = [];
   const keep = (msg: string, fields?: Record<string, unknown>) => {
     lines.push(JSON.stringify({ msg, ...fields }));
   };
   const logger: Logger = { info: keep, warn: keep, error: keep };
-  return { clock, lines, tasks: new BackgroundTasks("test", clock, logger) };
+  return {
+    clock,
+    lines,
+    tasks: new BackgroundTasks({ name: "test", clock, logger, concurrency, maxWaiting }),
+  };
 }
 
 const turn = () => new Promise<void>((resolve) => setImmediate(resolve));
@@ -52,6 +56,48 @@ describe("BackgroundTasks", () => {
     release();
     await tasks.drain(1000);
     expect(order).toEqual(["b", "a1", "a2"]);
+  });
+
+  it("runs at most `concurrency` tasks, refuses more than `maxWaiting`, and recovers", async () => {
+    const { tasks } = setup({ concurrency: 2, maxWaiting: 3 });
+    let running = 0;
+    let most = 0;
+    let finished = 0;
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const task = async () => {
+      running += 1;
+      most = Math.max(most, running);
+      await gate;
+      running -= 1;
+      finished += 1;
+    };
+    const results = Array.from({ length: 7 }, (_, i) => tasks.run(`key${i}`, task));
+    expect(results).toEqual([...Array<string>(5).fill("accepted"), "full", "full"]);
+    expect(tasks.pendingCount()).toBe(5);
+    await turn();
+    release();
+    await tasks.drain(1000);
+    expect({ most, finished }).toEqual({ most: 2, finished: 5 });
+    expect(tasks.run("late", task)).toBe("accepted");
+    await tasks.drain(1000);
+    expect(finished).toBe(6);
+  });
+
+  it("does not let the waiting tasks of one key hold up another key", async () => {
+    const { tasks } = setup();
+    const order: string[] = [];
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    tasks.run("a", () => gate);
+    tasks.run("a", async () => void order.push("a2"));
+    tasks.run("b", async () => void order.push("b1"));
+    tasks.run("c", async () => void order.push("c1"));
+    await turn();
+    expect(order).toEqual(["b1", "c1"]);
+    release();
+    await tasks.drain(1000);
+    expect(order).toEqual(["b1", "c1", "a2"]);
   });
 
   it("logs a failure by class only, and later tasks of the key still run", async () => {
@@ -105,7 +151,7 @@ describe("BackgroundTasks", () => {
     tasks.stop();
     tasks.stop();
     await draining;
-    tasks.run("b", async () => void events.push("late task ran"));
+    expect(tasks.run("b", async () => void events.push("late task ran"))).toBe("stopped");
     await turn();
     expect(events).toEqual(["aborted"]);
     expect(clock.pendingTimers()).toBe(0);

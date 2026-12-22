@@ -46,7 +46,7 @@ export async function startServer(
   const holder: { realtime?: Realtime } = {};
   const app = createApp(deps, services, {
     disconnectSession: (sessionId) => holder.realtime?.disconnectSession(sessionId),
-    disconnectUser: (userId, sessionIds) => holder.realtime?.disconnectUser(userId, sessionIds),
+    disconnectUser: (userId) => holder.realtime?.disconnectUser(userId),
     profileUpdated: (userId, profile) => holder.realtime?.profileUpdated(userId, profile),
   });
   const httpServer = createServer(app);

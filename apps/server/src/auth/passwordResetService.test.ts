@@ -7,7 +7,7 @@ import { MemoryMailer } from "../testing/memoryMailer";
 import { ManualClock } from "../time/manualClock";
 import type { Logger } from "../util/logger";
 import { systemRandom } from "../util/random";
-import { PasswordResetService } from "./passwordResetService";
+import { ALL_MAILS, PasswordResetService } from "./passwordResetService";
 
 // The limits and the background work, without a database. The code itself (expiry, tries, races) is
 // tested on PostgreSQL in tests/integration/password-reset.test.ts.
@@ -28,6 +28,7 @@ interface SetupOptions {
   /** Addresses with an account; default all. */
   accounts?: readonly string[];
   lookUpFailure?: Error;
+  storeFailure?: Error;
 }
 
 function setup(options: SetupOptions = {}) {
@@ -51,6 +52,7 @@ function setup(options: SetupOptions = {}) {
     passwordReset: {
       upsert: ({ create }: { create: { codeHash: string } }) => {
         calls.push("store");
+        if (options.storeFailure !== undefined) return Promise.reject(options.storeFailure);
         stored.push(create.codeHash);
         return Promise.resolve({});
       },
@@ -169,6 +171,58 @@ describe("requesting a code", () => {
     clock.advance(HOUR);
     expect(request()).toEqual(OK);
     await service.drain(1000);
+  });
+});
+
+describe("bounds on the work after the answer", () => {
+  it.each([[undefined], [[]]])(
+    "drops requests beyond 2 running and 50 waiting with the same answer (accounts: %j)",
+    async (accounts) => {
+      const { request, service, calls, lines } = setup({ accounts });
+      const ask = (i: number) => request(`chef${i}@example.com`, `10.0.0.${i}`);
+      for (let i = 0; i < 60; i++) expect(ask(i)).toEqual(OK);
+      expect(service.pendingMails()).toBe(52);
+      expect(calls).toEqual([]); // dropped before any hash or look-up
+      const dropped = lines.filter((line) => line.includes("queue_full"));
+      expect(dropped).toHaveLength(1); // eight drops, one line
+      expect(dropped[0]).not.toContain("@");
+      await service.drain(1000);
+      expect(calls.filter((call) => call === "look-up")).toHaveLength(52);
+      // The queue has drained: the next request is served again.
+      expect(ask(60)).toEqual(OK);
+      await service.drain(1000);
+      expect(calls.filter((call) => call === "look-up")).toHaveLength(53);
+    },
+  );
+
+  it("sends at most 200 mails in 24 hours, says so only in the log, and recovers", async () => {
+    const { request, service, clock, memory, stored, lines } = setup();
+    const ask = async (i: number) => {
+      expect(request(`chef${i}@example.com`, `10.0.${i}.1`)).toEqual(OK);
+      await service.drain(1000);
+    };
+    for (let i = 0; i < 200; i++) await ask(i);
+    expect(memory.sent).toHaveLength(200);
+    for (let i = 200; i < 205; i++) await ask(i);
+    expect(memory.sent).toHaveLength(200);
+    expect(stored).toHaveLength(200); // an earlier code is not replaced by one nobody gets
+    const reached = lines.filter((line) => line.includes("daily_limit"));
+    expect(reached).toHaveLength(1);
+    expect(reached[0]).not.toContain("@");
+    clock.advance(24 * HOUR);
+    await ask(205);
+    expect(memory.sent).toHaveLength(201);
+  });
+
+  it("counts no mail for an unknown address or a failed store", async () => {
+    for (const options of [{ accounts: [] }, { storeFailure: new Error("down") }]) {
+      const { request, service } = setup(options);
+      request();
+      await service.drain(1000);
+      expect(service.limiters.map((limiter) => limiter.count(ALL_MAILS))).toEqual([
+        0, 0, 0, 0, 0, 0,
+      ]);
+    }
   });
 });
 

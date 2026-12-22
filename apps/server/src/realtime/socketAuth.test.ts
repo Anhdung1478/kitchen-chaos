@@ -68,6 +68,7 @@ function setup(
     sessions,
     logger: silentLogger,
     handshakes,
+    resets: { mark: () => 7 },
   });
   /** Runs the middleware; resolves to the refusal message, or "ok". */
   const run = (socket: KcSocket): Promise<string> =>
@@ -80,11 +81,16 @@ function setup(
 }
 
 describe("createHandshakeMiddleware", () => {
-  it("accepts a valid session and leaves user, session id and token on socket.data", async () => {
+  it("accepts a valid session and leaves user, session id, token and reset mark on socket.data", async () => {
     const { run } = setup();
     const socket = fakeSocket();
     expect(await run(socket)).toBe("ok");
-    expect(socket.data).toEqual({ user: SESSION.user, sessionId: "s1", token: TOKEN });
+    expect(socket.data).toEqual({
+      user: SESSION.user,
+      sessionId: "s1",
+      token: TOKEN,
+      resetMark: 7,
+    });
   });
 
   it("refuses a foreign or missing Origin before any database query", async () => {

@@ -33,7 +33,7 @@ export interface AuthRouterDeps {
    * Disconnects the user's live socket after a password reset deleted all of the user's sessions.
    * A throw or a rejected promise is handled as for `disconnectSession`.
    */
-  disconnectUser: (userId: string, sessionIds: readonly string[]) => void;
+  disconnectUser: (userId: string) => void;
 }
 
 /** Exactly the four `UserDto` keys, whatever else the source object carries. */
@@ -197,8 +197,8 @@ export function createAuthRouter(deps: AuthRouterDeps): Router {
       }
       throw new ApiError(400, "invalid_reset_code");
     }
-    const { userId, sessionIds } = result;
-    disconnectSafely(() => deps.disconnectUser(userId, sessionIds));
+    const { userId } = result;
+    disconnectSafely(() => deps.disconnectUser(userId));
     logger.info("password reset", { outcome: "ok", userId });
     res.status(204).end();
   });

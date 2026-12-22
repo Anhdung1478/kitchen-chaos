@@ -19,11 +19,10 @@ export interface AppOptions {
    */
   disconnectSession?: (sessionId: string) => void;
   /**
-   * Disconnects a user's live socket after a password reset deleted all of the user's sessions,
-   * given here so that a handshake in progress with one of them is refused too. Same rules as
-   * `disconnectSession`.
+   * Disconnects a user's live socket after a password reset deleted all of the user's sessions, and
+   * refuses the user's handshakes in progress. Same rules as `disconnectSession`.
    */
-  disconnectUser?: (userId: string, sessionIds: readonly string[]) => void;
+  disconnectUser?: (userId: string) => void;
   /**
    * Tells the user's live socket (if any) the profile a PATCH just stored, so the next room it
    * creates or joins uses the new chef and display name. MUST be synchronous: a returned promise is

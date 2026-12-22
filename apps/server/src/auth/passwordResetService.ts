@@ -24,8 +24,8 @@ export type ResetRequestResult =
   | { ok: false; code: "too_many_attempts"; retryAfterMs: number };
 
 export type ResetConfirmResult =
-  /** `sessionIds`: the sessions that were deleted; their sockets must be disconnected now. */
-  | { ok: true; userId: string; sessionIds: string[] }
+  /** Every session of the user was deleted: the user's sockets must be disconnected now. */
+  | { ok: true; userId: string }
   | { ok: false; code: "invalid_reset_code" }
   /** Only ever answered to someone who typed the right code. */
   | { ok: false; code: "same_as_username" }
@@ -42,6 +42,9 @@ export interface PasswordResetDeps {
   logger: Logger;
   auth: Pick<AuthService, "clearLoginFailures">;
 }
+
+/** The one key of the server-wide mail limit. */
+export const ALL_MAILS = "all";
 
 interface CountedTry {
   userId: string;
@@ -63,6 +66,9 @@ export class PasswordResetService {
   private readonly requestsPerEmailDaily: SlidingWindowLimiter;
   private readonly requestsPerIp: SlidingWindowLimiter;
   private readonly confirmsPerIp: SlidingWindowLimiter;
+  /** One key, `ALL_MAILS`: the reset mails of the whole server. */
+  private readonly mailsDaily: SlidingWindowLimiter;
+  private readonly warnings: SlidingWindowLimiter;
   /** Keyed by address: two mails to one player leave in the order their codes were stored. */
   private readonly mails: BackgroundTasks;
 
@@ -78,18 +84,30 @@ export class PasswordResetService {
     this.requestsPerEmailDaily = limiter(LIMITS.passwordResetRequestsPerEmailDaily);
     this.requestsPerIp = limiter(LIMITS.passwordResetRequestsPerIp);
     this.confirmsPerIp = limiter(LIMITS.passwordResetConfirmsPerIp);
+    this.mailsDaily = limiter(LIMITS.passwordResetMailsDaily);
+    this.warnings = limiter(LIMITS.passwordResetWarnings);
     this.limiters = [
       this.requestsPerEmail,
       this.requestsPerEmailDaily,
       this.requestsPerIp,
       this.confirmsPerIp,
+      this.mailsDaily,
+      this.warnings,
     ];
-    this.mails = new BackgroundTasks("password reset mail", deps.clock, deps.logger);
+    this.mails = new BackgroundTasks({
+      name: "password reset mail",
+      clock: deps.clock,
+      logger: deps.logger,
+      concurrency: LIMITS.passwordResetConcurrency,
+      maxWaiting: LIMITS.passwordResetMaxWaiting,
+    });
   }
 
   /**
    * Checks the limits and starts the rest in the background. Synchronous on purpose: the answer
-   * cannot depend on the look-up. `input` must come from `PasswordResetRequestSchema`.
+   * cannot depend on the look-up. When too much work is waiting already the request is dropped
+   * with the same answer, whatever the address: nothing has been looked up yet. `input` must come
+   * from `PasswordResetRequestSchema`.
    */
   request(input: PasswordResetRequest, ip: string): ResetRequestResult {
     const parsed = PasswordResetRequestSchema.safeParse(input);
@@ -110,13 +128,16 @@ export class PasswordResetService {
       return { ok: false, code: "too_many_attempts", retryAfterMs };
     }
     for (const [limiter, key] of limits) limiter.tryConsume(key);
-    this.mails.run(email, (signal) => this.issueCode(mailer, email, language, signal));
+    const queued = this.mails.run(email, (signal) =>
+      this.issueCode(mailer, email, language, signal),
+    );
+    if (queued === "full") this.warn("queue_full");
     return { ok: true };
   }
 
   /**
-   * Changes the password if the code is right. On success the caller must disconnect the sockets of
-   * the deleted sessions. `input` must come from `PasswordResetConfirmRequestSchema`.
+   * Changes the password if the code is right. On success the caller must disconnect the user's
+   * sockets. `input` must come from `PasswordResetConfirmRequestSchema`.
    */
   async confirm(input: PasswordResetConfirmRequest, ip: string): Promise<ResetConfirmResult> {
     const parsed = PasswordResetConfirmRequestSchema.safeParse(input);
@@ -142,10 +163,16 @@ export class PasswordResetService {
       return { ok: false, code: "same_as_username" };
     }
     const passwordHash = await passwords.hash(newPassword);
-    const sessionIds = await this.changePassword(counted, passwordHash);
-    if (sessionIds === null) return { ok: false, code: "invalid_reset_code" };
+    if (!(await this.changePassword(counted, passwordHash))) {
+      return { ok: false, code: "invalid_reset_code" };
+    }
     this.deps.auth.clearLoginFailures([counted.usernameLower, email]);
-    return { ok: true, userId: counted.userId, sessionIds };
+    return { ok: true, userId: counted.userId };
+  }
+
+  /** The mails accepted and not finished yet. */
+  pendingMails(): number {
+    return this.mails.pendingCount();
   }
 
   async purgeExpired(): Promise<number> {
@@ -165,6 +192,13 @@ export class PasswordResetService {
     this.mails.stop();
   }
 
+  /** Logs that requests are being dropped, at most once a minute per reason. */
+  private warn(outcome: "queue_full" | "daily_limit"): void {
+    if (this.warnings.tryConsume(outcome)) {
+      this.deps.logger.warn("password reset mails are being dropped", { outcome });
+    }
+  }
+
   /**
    * Stores a new code for the account and mails it. The code is made and hashed before the look-up,
    * so an unknown address costs the server the same processor time.
@@ -180,10 +214,17 @@ export class PasswordResetService {
     const codeHash = await passwords.hash(code);
     if (signal.aborted) return;
     let user: { id: string; email: string } | null;
+    let mailCounted = false;
     try {
       user = await prisma.user.findUnique({ where: { email }, select: { id: true, email: true } });
       if (signal.aborted) return;
       if (user !== null) {
+        // Taken before the code is stored: at the limit the code of an earlier mail stays valid.
+        if (!this.mailsDaily.tryConsume(ALL_MAILS)) {
+          this.warn("daily_limit");
+          return;
+        }
+        mailCounted = true;
         const now = clock.now();
         const row = {
           codeHash,
@@ -198,6 +239,7 @@ export class PasswordResetService {
         });
       }
     } catch (error) {
+      if (mailCounted) this.mailsDaily.release(ALL_MAILS); // no mail will be sent
       logger.error("password reset mail", {
         outcome: "store_failed",
         error: new AuthStoreError("storing a reset code", error).message,
@@ -256,30 +298,29 @@ export class PasswordResetService {
   }
 
   /**
-   * One transaction: spends the code, stores the password and deletes every session. Returns the
-   * deleted session ids, or null when the code is gone (another confirmation used it, or a new
-   * request replaced it: the hash is salted, so it names exactly one issued code).
+   * One transaction: spends the code, stores the password and deletes every session. False when
+   * the code is gone (another confirmation used it, or a new request replaced it: the hash is
+   * salted, so it names exactly one issued code).
    *
-   * The update locks the `User` row before the sessions are read, and a login takes a share lock on
-   * that row while it creates its session (`SessionService.create`). So a login with the old
+   * The update locks the `User` row before the sessions are deleted, and a login takes a share lock
+   * on that row while it creates its session (`SessionService.create`). So a login with the old
    * password either finished first, and its session is deleted here, or waits and then fails.
    */
   private async changePassword(
     { userId, codeHash }: CountedTry,
     passwordHash: string,
-  ): Promise<string[] | null> {
+  ): Promise<boolean> {
     try {
       return await this.deps.prisma.$transaction(async (tx) => {
         const spent = await tx.passwordReset.deleteMany({ where: { userId, codeHash } });
-        if (spent.count === 0) return null;
+        if (spent.count === 0) return false;
         await tx.user.update({
           where: { id: userId },
           data: { passwordHash },
           select: { id: true },
         });
-        const sessions = await tx.session.findMany({ where: { userId }, select: { id: true } });
         await tx.session.deleteMany({ where: { userId } });
-        return sessions.map((session) => session.id);
+        return true;
       });
     } catch (error) {
       throw new AuthStoreError("password reset", error);

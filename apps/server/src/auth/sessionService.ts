@@ -58,23 +58,16 @@ export class SessionService {
   }
 
   /**
-   * With `passwordHash` (every login passes the hash it verified) the session is created only while
-   * that is still the account's password, else `PasswordChangedError`. The share lock makes a
+   * `passwordHash` is the hash the login verified. The session is created only while that is still
+   * the account's password, else `PasswordChangedError`. The share lock makes a
    * password reset that runs at the same time wait for this statement, so it finds the new session
    * and deletes it; or this statement waits for the reset and then finds the changed password.
    */
-  async create(userId: string, passwordHash?: string): Promise<{ token: string; expiresAt: Date }> {
+  async create(userId: string, passwordHash: string): Promise<{ token: string; expiresAt: Date }> {
     const token = this.random.bytes(TOKEN_BYTES).toString("base64url");
     const now = this.clock.now();
     const expiresAt = new Date(now + LIMITS.sessionTtlMs);
     const tokenHash = hashToken(token);
-    if (passwordHash === undefined) {
-      const usedAt = new Date(now);
-      await this.prisma.session.create({
-        data: { tokenHash, userId, createdAt: usedAt, lastUsedAt: usedAt, expiresAt },
-      });
-      return { token, expiresAt };
-    }
     const at = new Date(now).toISOString();
     const created = await this.prisma.$executeRaw`
       INSERT INTO "Session" ("id", "tokenHash", "userId", "createdAt", "lastUsedAt", "expiresAt")

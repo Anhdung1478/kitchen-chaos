@@ -1,9 +1,23 @@
+import type { SessionService } from "../../../apps/server/src/auth/sessionService";
 import { normalizeEmail, SESSION_COOKIE_NAME, type UserDto } from "../../../packages/shared/src";
+import { getTestPrisma } from "./db";
 import type { TestServer } from "./testServer";
 
 const DEFAULT_PASSWORD = "correct horse battery";
 
 let seeded = 0;
+
+/** A new session of an existing user without a login: it passes the user's current password hash. */
+export async function createSession(
+  sessions: SessionService,
+  userId: string,
+): Promise<{ token: string; expiresAt: Date }> {
+  const { passwordHash } = await getTestPrisma().user.findUniqueOrThrow({
+    where: { id: userId },
+    select: { passwordHash: true },
+  });
+  return sessions.create(userId, passwordHash);
+}
 
 /**
  * Creates a user with its profile and settings, and a session, through the server's services and
@@ -30,6 +44,6 @@ export async function seedUser(
     await tx.playerSettings.create({ data: { userId: created.id }, select: { userId: true } });
     return { id: created.id, username: created.username, ...profile };
   });
-  const { token } = await server.services.sessions.create(user.id);
+  const { token } = await server.services.sessions.create(user.id, passwordHash);
   return { user, token, cookie: `${SESSION_COOKIE_NAME}=${token}`, password };
 }
