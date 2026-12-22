@@ -69,9 +69,9 @@ Recipe ids and their display names (`recipe.<id>`), per language (ruling; no sub
 | `curry-veggie` | `curry` | Veggie curry | Cà ri chay |
 
 ## Levels
-`starter-kitchen`, `night-market`, `floating-restaurant`, and `test-kitchen` (test mode only)
+`first-grill`, `frying-corner`, `starter-kitchen`, `night-market`, `floating-restaurant`, and `test-kitchen` (test mode only)
 
-Stage ids of [Milestone 11](milestone-11.md) that are approved and have no level yet: `first-grill`, `frying-corner` (chapter 1); `pho-stall`, `steam-corner`, `narrow-alley`, `busy-stalls` (chapter 2); `twin-decks`, `moving-plank`, `boiling-deck`, `slow-simmer`, `wide-water`, `dinner-rush` (chapter 3).
+Stage ids of [Milestone 11](milestone-11.md) that are approved and have no level yet: `pho-stall`, `steam-corner`, `narrow-alley`, `busy-stalls` (chapter 2); `twin-decks`, `moving-plank`, `boiling-deck`, `slow-simmer`, `wide-water`, `dinner-rush` (chapter 3).
 
 ## Themes and chapters
 - Themes (a level's look): `starter-kitchen`, `night-market`, `floating-restaurant`, and `test-kitchen` (the test-only kitchen's).

@@ -10,45 +10,52 @@ and paste the printed part below the "What this is" section (the script prints o
 
 ## What this is, and is not
 
-It is a deterministic **estimate**, not a playtest. It walks the real level grids (with the extra stations of each player count), takes the timings from the content data, and works out how many orders a team of 1, 2, 3 or 4 could serve and what that scores. The numbers are a starting point for star thresholds; real tuning needs real players and is a data-only change (`starThresholds` in each level's profiles). The thresholds in the level data are the suggested ones below (except test-kitchen, the tests' level, whose numbers are set by hand: 1 star is 30, so that the one early ramen of the end-to-end tests, 34 points, earns it).
+It is a deterministic **estimate**, not a playtest. It walks the real level grids (with the extra stations of each player count), takes the timings from the content data, and works out how many orders a team of 1, 2, 3 or 4 could serve and what that scores. The numbers are a starting point for star thresholds; real tuning needs real players and is a data-only change (`starThresholds` in each level's profiles). The thresholds of Chapter 1 are the suggested ones below. The Night Market and the Floating Restaurant still have a first star from the older rule (60% of the average score) until their chapters are built; their 2 and 3 stars are the suggested ones. The test kitchen is not in the tables: its numbers are set by hand (1 star is 30, so that the one early ramen of the end-to-end tests, 34 points, earns it).
 
-## The Starter Kitchen is eased
+## The star rule
 
-The owner found the start of the game too hard (Milestone 10). For every player count the Starter Kitchen therefore has dishes of two and three ingredients only, slower orders, longer deadlines and lower stars: **1 star is 40% of the average team's score** (60% elsewhere), and 2 and 3 stars are multiplied by the same factor, 40/60. It serves as the first stop, not as a challenge.
+- **1 star opens the next stage,** so it is low and set on its own: 25% of the average team's score in Chapter 1, 33% in Chapter 2 and 40% in Chapter 3 (`ONE_STAR_OF_AVERAGE` in `scripts/balance/model.ts`), and never less than two served dishes. For one player in Chapter 1 the two dishes are what counts.
+- **2 and 3 stars are the challenge for teams** of 2 to 4: the average team's score, and halfway from there to the near-perfect score. They are not lowered so that one player can reach them.
 
-| Players | Seconds between orders | Orders at once | Deadline multiplier | Average deadline | Stars |
+## Chapter 1: how the difficulty rises
+
+For every player count each stage has more work in an order, asks for more of the team's time (load) and gives less time for each order than the stage before; `scripts/balance/chapter.test.ts` checks it. The pace of the orders is the same in all three stages: what grows is the dishes, from chop and grill (1-1) over the pan (1-2) to the pot and two families (1-3).
+
+| Players | Seconds between orders | Orders at once | Work per order, 1-1 / 1-2 / 1-3 | Load | Mean deadline |
 | --- | --- | --- | --- | --- | --- |
-| 1 | 50 to 55 | 2 | 2.0 to 2.8 | 155 s to 191 s | 60 / 95 / 160 to 40 / 65 / 130 |
-| 2 | 22 to 30 | 3 | 1.0 to 1.6 | 78 s to 109 s | 105 / 170 / 340 to 85 / 140 / 255 |
-| 3 | 18 to 19 | 4 to 3 | 0.95 to 1.5 | 74 s to 103 s | 190 / 320 / 550 to 140 / 230 / 385 |
-| 4 | 15 to 16 | 5 to 4 | 0.9 to 1.4 | 70 s to 96 s | 270 / 450 / 755 to 175 / 290 / 490 |
+| 1 | 50 | 2 | 17.5 / 19.8 / 28.7 s | 39% / 47% / 60% | 202 s / 184 s / 172 s |
+| 2 | 20 | 3 | 18.0 / 20.1 / 29.2 s | 45% / 53% / 73% | 156 s / 139 s / 121 s |
+| 3 | 13 | 4 | 18.3 / 20.3 / 28.6 s | 47% / 55% / 75% | 144 s / 128 s / 117 s |
+| 4 | 10 | 5 | 18.6 / 20.4 / 27.8 s | 46% / 51% / 70% | 131 s / 124 s / 112 s |
 
-Each cell reads "before Milestone 10 to now". The average deadline is the mean of the menu's deadlines times the multiplier.
+Stars are not a measure of difficulty between stages: 1-3 has lower scores than 1-1 because its dishes take longer, so fewer are served.
 
-For 3 players the seconds between orders are as long as they can be without leaving the average team short of orders; 1 and 2 players are not short either, though their orders could come further apart. At 4 players that is not possible: the model's average team of 4 can make 18 dishes, which needs an order every 14 s or less, faster than before Milestone 10. 16 s keeps the start slower than it was and leaves that team short: 15 orders are scheduled and it serves 16, two fewer than it can make.
+**Four chefs in the Full Kitchen** often had no order of their own: only 4 could be open and one came every 16 s. Now 5 can be open and one comes every 10 s, so in the model, with the same dishes, every chef has an order for 86% of the match instead of 47%. That adds no pressure: deadlines are longer than before (×1.7 instead of ×1.4), and with 5 orders open the last one waits about 74 s of the 112 s it has.
 
 ## The other two kitchens
 
-The Night Market and the Floating Restaurant keep the demand they had: the seconds between orders shrank by as much as the model's labour per order did (about 6% and 15 to 18%), so that the same share of a team's time is asked for with smaller dishes. Deadline multipliers and orders at once are unchanged. Fewer players get more of the easier dishes. When no order is open, a new one appears at once, but only one. Where the order supply is the limit (bottleneck "order supply" below: the Night Market and the Starter Kitchen at 4 players), a team that has served the scheduled orders therefore works on that single order, each one taking the cook wait plus the dish's work shared by the team, and chefs stand around.
+The Night Market and the Floating Restaurant are unchanged since Milestone 10 and are tuned with their chapters. Where the order supply is the limit (bottleneck "order supply" below), a team that has served the scheduled orders works on one new order at a time, and chefs stand around.
 
 ## Which numbers to trust
 
-- **1 and 2 stars** are the most reliable. They rest on the per-dish labour (calibrated against the simulation's scripted two-chef fried rice: 33 to 47 chef-seconds measured, about 40 modelled) and on an efficiency of 0.55 that is an assumption.
+- **2 stars**, the average score, is the most reliable, and 1 star is a share of it. They rest on the per-dish labour (calibrated against the simulation's scripted two-chef fried rice: 33 to 47 chef-seconds measured, about 40 modelled) and on an efficiency of 0.55 that is an assumption.
 - **3 stars** is less reliable. The model's near-perfect score (efficiency 0.8, combo 3, high tip on every order) is the ceiling of near-perfect play, not a target. The suggested 3 stars is therefore halfway between the average and the near-perfect score.
 - Where the bottleneck is **order supply**, the team can cook faster than orders arrive, so the estimate stops growing with skill there.
 - Not modelled: per-order deadlines beyond the expiry estimate, fire and burning, dropped items, chefs blocking each other, hand-offs, learning. A longer menu also costs a human time to read, which the model does not count.
 
 ## One scripted chef, whole matches
 
-A scripted chef in the real simulation cooks one dish at a time, with walking and the two action keys only, over 20 seeds per kitchen (one player, real profiles). No order expired in any of the 60 matches. The table comes from a one-off script that is not in the repository; the committed check, `solo.content.test.ts`, covers seeds 1 to 3.
+A scripted chef in the real simulation cooks one dish at a time, with walking and the two action keys only, over 20 seeds per kitchen (one player, real profiles). No order expired in any of the 100 matches. The table comes from a one-off script that is not in the repository; the committed check, `solo.content.test.ts`, covers seeds 1 to 3 and asks for 1 star.
 
 | Kitchen | Score: lowest | median | highest | 1 / 2 / 3 stars at | Matches with 2 stars | with 3 stars |
 | --- | --- | --- | --- | --- | --- | --- |
-| starter-kitchen | 216 | 258 | 305 | 40 / 65 / 130 | 0 | 20 |
+| first-grill | 288 | 304 | 312 | 40 / 130 / 215 | 0 | 20 |
+| frying-corner | 282 | 355 | 383 | 40 / 130 / 240 | 0 | 20 |
+| starter-kitchen | 170 | 247 | 280 | 35 / 100 / 195 | 1 | 19 |
 | night-market | 227 | 273 | 336 | 95 / 160 / 305 | 16 | 4 |
-| floating-restaurant | 166 | 248 | 315 | 75 / 120 / 225 | 5 | 15 |
+| floating-restaurant | 166 | 249 | 315 | 75 / 120 / 225 | 5 | 15 |
 
-The script makes no mistakes and never hesitates, so it beats the model's average team by a wide margin. In the Starter Kitchen it always earns 3 stars: that is the price of the eased rule. `solo.content.test.ts` also cooks every dish of every menu and requires each to be served within half its deadline; the closest was the spring rolls of the Floating Restaurant at 47%.
+The script makes no mistakes and never hesitates, so it beats the model's average player by a wide margin; a person needs practice for the same score. `solo.content.test.ts` also cooks every dish of every menu and requires each to be served within half its deadline.
 
 ## Assumptions
 
@@ -61,8 +68,8 @@ The script makes no mistakes and never hesitates, so it beats the model's averag
 - Orders (contracts 5.6): one order spawns at the start and one every orderInterval, so ceil(duration / orderInterval) arrive whatever the team does. A team that serves all of them early finds the queue empty and an order spawns at once, but one at a time: each extra order then takes the single-order latency (cook wait + labour / (players x efficiency)). That is what the bottleneck "order supply" means.
 - Orders still open when the match ends cost nothing. A scheduled order that is not served expires when its deadline (weighted deadlineSeconds x deadlineMultiplier) falls inside the match; only those are charged the expiry penalty.
 - Score = orders × (expected base score + tip × combo) − expired × expiry penalty. Average teams earn the mid tip, near-perfect (fast) teams the high tip.
-- Suggested stars: 1 star = oneStarOfAverage × average score, 2 stars = average score, 3 stars = the average score plus threeStarShareOfGap of the way to the near-perfect score (the near-perfect score is the ceiling of perfect play, not a target), each rounded to a multiple of 5 and forced strictly ascending, the first at least 5.
-- The Starter Kitchen is eased: its 1 star is easedOneStarOfAverage of the average score, and its 2 and 3 stars are multiplied by the same factor, easedOneStarOfAverage / oneStarOfAverage.
+- Suggested stars: 1 star = the chapter's share of the average score (below), but at least oneStarMinDishes average dishes served late (base + low tip); 2 stars = the average score; 3 stars = the average score plus threeStarShareOfGap of the way to the near-perfect score (the near-perfect score is the ceiling of perfect play, not a target). Each is rounded to a multiple of 5 and they are forced strictly ascending.
+- Difficulty: work is the expected labour of one order; load is the share of the team's whole time that the scheduled orders ask for; the deadline is the mean of the menu's, times the multiplier. One chef's order time is (labour + cookShare × cook wait) / averageEfficiency. Own order is the share of the match with at least as many open orders as chefs, when every chef makes one order alone in that time, oldest first.
 - A dish is priced from its work in the kitchen that has every crate and station: labour (chop, walk, every press) plus cookShare of the longest cook. Points go by the number of ingredients and then by the work, the deadline is deadlinePerWork seconds for each second of work, and difficulty is 1 below 32 s of work, 2 below 40 s, 3 above.
 - Calibration: the scripted two-chef fried rice of the simulation tests takes 1,000 to 1,400 ticks, which at 60 ticks per second is 17 to 23 s of wall time or 33 to 47 chef-seconds; the model gives about 40 chef-seconds of labour for a fried rice, so the per-dish cost matches (the cook wait overlaps the other chef's work). A level that is not testOnly must be able to cook its whole menu, otherwise the script fails; for test levels the skipped recipes are listed. Per-order deadlines beyond the expiry estimate, fire, burning, dropped items, collisions between chefs and hand-offs are not modelled.
 
@@ -76,26 +83,65 @@ Model constants:
 - `fastCombo`: 3
 - `cookShare`: 0.5
 - `deadlinePerWork`: 2.1
-- `oneStarOfAverage`: 0.6
-- `easedOneStarOfAverage`: 0.4
+- `oneStarMinDishes`: 2
 - `threeStarShareOfGap`: 0.5
+
+The first star as a share of the average score, per theme:
+
+- `starter-kitchen`: 0.25
+- `night-market`: 0.33
+- `floating-restaurant`: 0.4
+- `test-kitchen`: 0.25
 
 ## Estimates
 
 | Level | Players | Orders (average) | Orders (fast) | Score (average) | Score (near-perfect) | Bottleneck | Suggested stars | Current stars |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| starter-kitchen | 1 | 4 | 6 | 101 | 296 | team | 40 / 65 / 130 | 40 / 65 / 130 |
-| starter-kitchen | 2 | 8 | 11 | 208 | 550 | team | 85 / 140 / 255 | 85 / 140 / 255 |
-| starter-kitchen | 3 | 13 | 16 | 347 | 811 | team | 140 / 230 / 385 | 140 / 230 / 385 |
-| starter-kitchen | 4 | 16 | 20 | 439 | 1028 | order supply | 175 / 290 / 490 | 175 / 290 / 490 |
-| night-market | 1 | 5 | 8 | 159 | 447 | team | 95 / 160 / 305 | 95 / 160 / 305 |
-| night-market | 2 | 10 | 14 | 332 | 801 | team | 200 / 330 / 565 | 200 / 330 / 565 |
-| night-market | 3 | 15 | 19 | 518 | 1112 | team | 310 / 520 / 815 | 310 / 520 / 815 |
-| night-market | 4 | 19 | 23 | 675 | 1370 | order supply | 405 / 675 / 1025 | 405 / 675 / 1025 |
-| floating-restaurant | 1 | 4 | 6 | 122 | 327 | team | 75 / 120 / 225 | 75 / 120 / 225 |
-| floating-restaurant | 2 | 8 | 12 | 254 | 669 | team | 150 / 255 / 460 | 150 / 255 / 460 |
-| floating-restaurant | 3 | 12 | 16 | 395 | 911 | team | 235 / 395 / 655 | 235 / 395 / 655 |
-| floating-restaurant | 4 | 16 | 20 | 544 | 1159 | team | 325 / 545 / 850 | 325 / 545 / 850 |
+| first-grill | 1 | 5 | 6 | 132 | 302 | team | 40 / 130 / 215 | 40 / 130 / 215 |
+| first-grill | 2 | 10 | 12 | 272 | 614 | team | 70 / 270 / 445 | 70 / 270 / 445 |
+| first-grill | 3 | 14 | 18 | 386 | 929 | order supply | 95 / 385 / 660 | 95 / 385 / 660 |
+| first-grill | 4 | 19 | 22 | 532 | 1144 | order supply | 135 / 530 / 840 | 135 / 530 / 840 |
+| frying-corner | 1 | 5 | 7 | 131 | 351 | team | 40 / 130 / 240 | 40 / 130 / 240 |
+| frying-corner | 2 | 11 | 14 | 297 | 714 | team | 75 / 295 / 505 | 75 / 295 / 505 |
+| frying-corner | 3 | 16 | 21 | 440 | 1082 | team | 110 / 440 / 760 | 110 / 440 / 760 |
+| frying-corner | 4 | 21 | 26 | 588 | 1352 | team | 145 / 590 / 970 | 145 / 590 / 970 |
+| starter-kitchen | 1 | 4 | 6 | 99 | 292 | team | 35 / 100 / 195 | 35 / 100 / 195 |
+| starter-kitchen | 2 | 8 | 12 | 202 | 591 | team | 50 / 200 / 395 | 50 / 200 / 395 |
+| starter-kitchen | 3 | 13 | 19 | 334 | 944 | team | 85 / 335 / 640 | 85 / 335 / 640 |
+| starter-kitchen | 4 | 18 | 25 | 471 | 1254 | team | 120 / 470 / 860 | 120 / 470 / 860 |
+| night-market | 1 | 5 | 8 | 159 | 447 | team | 55 / 160 / 305 | 95 / 160 / 305 |
+| night-market | 2 | 10 | 14 | 332 | 801 | team | 110 / 330 / 565 | 200 / 330 / 565 |
+| night-market | 3 | 15 | 19 | 518 | 1112 | team | 170 / 520 / 815 | 310 / 520 / 815 |
+| night-market | 4 | 19 | 23 | 675 | 1370 | order supply | 225 / 675 / 1025 | 405 / 675 / 1025 |
+| floating-restaurant | 1 | 4 | 6 | 122 | 327 | team | 50 / 120 / 225 | 75 / 120 / 225 |
+| floating-restaurant | 2 | 8 | 12 | 254 | 669 | team | 100 / 255 / 460 | 150 / 255 / 460 |
+| floating-restaurant | 3 | 12 | 16 | 395 | 911 | team | 160 / 395 / 655 | 235 / 395 / 655 |
+| floating-restaurant | 4 | 16 | 20 | 544 | 1159 | team | 215 / 545 / 850 | 325 / 545 / 850 |
+
+## Difficulty
+
+| Level | Players | Work per order (s) | Load | Deadline | One chef's order time | Own order |
+| --- | --- | --- | --- | --- | --- | --- |
+| first-grill | 1 | 17.5 | 39% | 202 s | 39 s | 100% |
+| first-grill | 2 | 18.0 | 45% | 156 s | 40 s | 98% |
+| first-grill | 3 | 18.3 | 47% | 144 s | 41 s | 80% |
+| first-grill | 4 | 18.6 | 46% | 131 s | 41 s | 76% |
+| frying-corner | 1 | 19.8 | 47% | 184 s | 42 s | 100% |
+| frying-corner | 2 | 20.1 | 53% | 139 s | 42 s | 91% |
+| frying-corner | 3 | 20.3 | 55% | 128 s | 43 s | 83% |
+| frying-corner | 4 | 20.4 | 51% | 124 s | 43 s | 83% |
+| starter-kitchen | 1 | 28.7 | 60% | 172 s | 60 s | 100% |
+| starter-kitchen | 2 | 29.2 | 73% | 121 s | 61 s | 92% |
+| starter-kitchen | 3 | 28.6 | 75% | 117 s | 60 s | 89% |
+| starter-kitchen | 4 | 27.8 | 70% | 112 s | 59 s | 86% |
+| night-market | 1 | 26.0 | 77% | 126 s | 56 s | 100% |
+| night-market | 2 | 26.6 | 59% | 90 s | 57 s | 93% |
+| night-market | 3 | 26.9 | 47% | 84 s | 57 s | 84% |
+| night-market | 4 | 27.5 | 43% | 82 s | 58 s | 63% |
+| floating-restaurant | 1 | 35.8 | 84% | 154 s | 74 s | 100% |
+| floating-restaurant | 2 | 37.3 | 68% | 95 s | 77 s | 92% |
+| floating-restaurant | 3 | 38.3 | 60% | 89 s | 79 s | 80% |
+| floating-restaurant | 4 | 39.5 | 53% | 83 s | 81 s | 36% |
 
 ## Dishes
 

@@ -231,7 +231,7 @@ Adding a recipe later only needs new data and, for new ingredients, a model gene
   - **Tip** depends on how much time was left: more than ⅔ left gives 12, more than ⅓ gives 8, otherwise 4.
   - **Combo:** serving the **oldest** open order raises the combo by 1, to at most ×4. Serving out of order resets it to ×1. Any expired order also resets it to ×1.
 - **Expired order:** −10 points (the score never drops below 0), a red flash and a buzzer.
-- **Stars:** the final score is compared with the level's three thresholds for this player count. The thresholds of the three levels come from the balance model (`docs/balance.md`): an estimate, to be retuned by playtest. The Starter Kitchen is eased: 1 star is 40% of an average team's score there (60% elsewhere), and 2 and 3 stars are lower in proportion.
+- **Stars:** the final score is compared with the level's three thresholds for this player count. The thresholds come from the balance model (`docs/balance.md`): an estimate, to be retuned by playtest. 1 star is set low and on its own: 25% of an average team's score in Chapter 1, rising to 40% in Chapter 3, and never less than two served dishes. 2 stars is the average team's score and 3 stars is halfway from there to near-perfect play. The Night Market and the Floating Restaurant keep a higher first star (60%) until the rest of their chapters is built.
 
 ## 8. Difficulty by player count
 
@@ -247,18 +247,18 @@ The **level** defines one profile per player count (1, 2, 3 and 4), and the matc
 | `plateCount` / `bowlCount` | Clean containers at the start. |
 | `extraStations` | Tile overrides for this player count: a listed tile becomes a different station (for example an island counter becomes a third chopping board at 3+ players). Overrides only ever replace a plain counter, so every other station keeps its place and id at every player count. |
 
-Starter Kitchen example:
+Full Kitchen (`starter-kitchen`) example:
 
 | | 1 player | 2 players | 3 players | 4 players |
 |---|---|---|---|---|
-| orderInterval | 55 s | 30 s | 19 s | 16 s |
-| maxActiveOrders | 2 | 3 | 3 | 4 |
-| deadlineMultiplier | 2.8 | 1.6 | 1.5 | 1.4 |
+| orderInterval | 50 s | 20 s | 13 s | 10 s |
+| maxActiveOrders | 2 | 3 | 4 | 5 |
+| deadlineMultiplier | 2.8 | 1.9 | 1.8 | 1.7 |
 | plates | 3 | 4 | 5 | 6 |
-| stars (from the balance model, `docs/balance.md`; an estimate, to be retuned by playtest) | 40 / 65 / 130 | 85 / 140 / 255 | 140 / 230 / 385 | 175 / 290 / 490 |
+| stars (from the balance model, `docs/balance.md`; an estimate, to be retuned by playtest) | 35 / 100 / 195 | 50 / 200 / 395 | 85 / 335 / 640 | 120 / 470 / 860 |
 | extra stations | — | — | board at island | board + grill at island |
 
-**One player.** A lone chef does every step of a dish, so the profiles for one player send about one order per dish of work, never more than two at once, with long deadlines (×1.6 to ×2.8). A test plays every dish of every level with one scripted chef, using only walking and the two action keys, and requires each to be served well inside its deadline (`packages/game-core/src/match/solo.content.test.ts`).
+**One player.** A lone chef does every step of a dish, so the profiles for one player send about one order per dish of work, never more than two at once, with long deadlines (×1.6 to ×2.9). A test plays every dish of every level with one scripted chef, using only walking and the two action keys, and requires each to be served well inside its deadline (`packages/game-core/src/match/solo.content.test.ts`).
 
 ## 9. Levels
 
@@ -283,10 +283,42 @@ A stage has a number, "2-3" being the third stage of chapter 2.
 - **Progress belongs to the account** and is the same for solo and group play. In a room the host's progress decides which stages can be chosen; everyone who plays gets the match in their history and the stars in their progress.
 - The test kitchen belongs to no chapter and is never locked.
 
-As built so far: the chapters and the rules above exist as data and functions, and each chapter holds one stage, the three kitchens below. The server does not lock stages yet, and the other twelve stages are still to be made.
+As built so far: Chapter 1 is complete with its three stages. Chapters 2 and 3 hold one stage each, their last; the other ten stages are still to be made.
 
-### Chapter 1, last stage — Full Kitchen (14 × 10, 4 min)
-A roomy kitchen that teaches the basics. Menu (two or three ingredients): **Pork bánh mì**, **Egg bánh mì**, **Pork & cucumber bánh mì**, **Egg rice**, **Carrot fried rice**, **Pork & cucumber rice**.
+### Stage 1-1 — First Grill (12 × 9, 3 min)
+A small kitchen that teaches chop, grill, serve. Menu (two or three ingredients): **Pork bánh mì**, **Pork & cucumber bánh mì**.
+Crates: `b` bread, `k` pork, `u` cucumber.
+```
+############
+#CbkuCOOCPC#
+#C........D#
+#B.1....2.K#
+#B..GCCG..C#
+#C.3....4.C#
+#C........T#
+#CCCCXCCCCC#
+############
+```
+Everything is a few steps apart: crates and boards on the left, two grills on the island below the serving window, plates and washing on the right. Every way is two tiles wide, so nobody blocks anybody. A third grill joins below the boards for 3 players, and a fourth at the front for 4.
+
+### Stage 1-2 — Frying Corner (12 × 9, 3.5 min)
+The frying pan joins the grill. Menu (two or three ingredients): **Egg bánh mì**, **Pork & lettuce bánh mì**, **Veggie bánh mì**, **Egg & cucumber bánh mì**.
+Crates: `b` bread, `k` pork, `l` lettuce, `u` cucumber, `e` egg.
+```
+############
+#CbkCOOCPCC#
+#l........e#
+#u.1....2.F#
+#B...GC...C#
+#B.3.CG.4.C#
+#C........T#
+#CCXCCCDKCC#
+############
+```
+Vegetables and boards on the left, eggs and the pan in the right corner, and between them an island with two grills and two counters where both sides put their part on the plate. There is always a second way round the island. A second pan joins for 3 players, and a third grill below the boards for 4.
+
+### Stage 1-3 — Full Kitchen (14 × 10, 4 min)
+The pot joins, and two families of dishes are cooked at once. Menu (two or three ingredients): **Egg rice**, **Grilled pork rice**, **Carrot fried rice**, **Egg bánh mì**, **Pork & cucumber bánh mì**.
 Crates: `b` bread, `k` pork, `u` cucumber, `c` carrot, `r` rice, `e` egg.
 ```
 ##############
@@ -300,7 +332,7 @@ Crates: `b` bread, `k` pork, `u` cucumber, `c` carrot, `r` rice, `e` egg.
 #CPCKCDCXCCCC#
 ##############
 ```
-A walking loop around a central counter island. Prep is on the left, cooking on the right, and the serving window is at the top. The level ships with all six dishes from the start.
+A walking loop around a central counter island. Prep is on the left, cooking on the right, and the serving window is at the top.
 
 ### Chapter 2, last stage — Market Night (16 × 11, 4.5 min)
 Street-food stalls with one-tile aisles. Players get in each other's way, share stations and fight for counter space. Menu (three or four ingredients): **Beef phở**, **Special beef phở**, **Pork & lettuce bánh mì**, **Special bánh mì**, **Shrimp & lettuce rolls**, **Fresh spring rolls**.
