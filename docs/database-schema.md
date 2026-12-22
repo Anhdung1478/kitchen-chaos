@@ -107,12 +107,15 @@ model Session {
   @@index([expiresAt])
 }
 
-/// The one password-reset code a user may have open; a new request replaces it.
+/// The one password reset a user may have open: a code, then a token. A new request replaces it.
 model PasswordReset {
   userId    String   @id @db.Uuid
-  /// Argon2id PHC string of the six-digit code. The code itself is never stored.
-  codeHash  String
-  /// Confirmations tried against this code, counted before the code is checked. At most 5.
+  /// Argon2id PHC string of the six-digit code. The code itself is never stored. Null once the
+  /// right code was typed: then `tokenHash` is set.
+  codeHash  String?
+  /// SHA-256 (hex) of the token the right code was exchanged for. The raw token is never stored.
+  tokenHash String?  @unique @db.Char(64)
+  /// Tries against this code, counted before the code is checked. At most 5.
   tries     Int      @default(0) @db.SmallInt
   createdAt DateTime @db.Timestamptz(3)
   expiresAt DateTime @db.Timestamptz(3)
@@ -212,14 +215,22 @@ ALTER TABLE "PasswordReset"
   ADD CONSTRAINT password_reset_tries_chk CHECK ("tries" BETWEEN 0 AND 5);
 ```
 
+The migration `password_reset_token` makes `codeHash` optional, adds `tokenHash`, and allows exactly one of the two. Rows from before hold a code and stay valid:
+
+```sql
+ALTER TABLE "PasswordReset"
+  ADD CONSTRAINT password_reset_secret_chk CHECK (num_nonnulls("codeHash", "tokenHash") = 1);
+```
+
 ## 4. Indexes and what they serve
 
 | Index | Used by |
 |---|---|
 | `User.usernameLower` unique, `User.email` unique | Login lookup and duplicate checks. |
 | `Session.tokenHash` unique | Every authenticated request and socket handshake. |
+| `PasswordReset.tokenHash` unique | Saving the new password. |
 | `Session.userId` | Password reset ("log out everywhere"), cascade deletes. |
-| `Session.expiresAt`, `PasswordReset.expiresAt` | Hourly cleanup of expired sessions and reset codes. |
+| `Session.expiresAt`, `PasswordReset.expiresAt` | Hourly cleanup of expired sessions, reset codes and reset tokens. |
 | `MatchParticipant (userId, matchId)` | A player's match history: find the user's matches, then join `Match` and sort by `endedAt` (newest first). Paging uses the cursor `(endedAt, id)`. A player has at most a few thousand rows, so this stays fast. |
 | `Match (levelId, finalScore desc)` | Best scores per level (and future leaderboards). |
 | `Match (endedAt desc)` | Recent matches, housekeeping. |
@@ -233,11 +244,12 @@ Note: match-history paging is O(a user's matches) per page today (each page read
 Create `User`, `PlayerProfile` (display name = username) and `PlayerSettings` together. A unique-constraint error on `usernameLower` or `email` is turned into a field error ("username taken" or "email already registered"). The database constraint is the real guard, so two simultaneous registrations can't both succeed.
 
 ### Password reset
-The code is six digits, so a plain digest of it could be reversed at once: only an Argon2id hash is stored, one row per user.
+The code is six digits, so a plain digest of it could be reversed at once: only an Argon2id hash is stored, one row per user. The right code is exchanged for a token of 256 random bits, for which SHA-256 is enough, as for sessions.
 
-- **Asking** upserts the user's row: a new hash, `tries` 0, `expiresAt` 10 minutes ahead.
-- **Trying** is one `UPDATE ... SET "tries" = "tries" + 1 WHERE ... "expiresAt" > now AND "tries" < 5 RETURNING "codeHash"`, run before the code is checked. PostgreSQL checks the condition again on the locked row, so parallel guesses never pass five. This transaction alone runs with `synchronous_commit` off: otherwise the counted try of a real account would wait for the disk, an unknown address would not, and the time would tell them apart. A database crash can at worst forget the tries of its last moment.
-- **Changing the password** is one transaction: delete the row by user id **and** `codeHash` (nothing deleted means another confirmation used the code or a new request replaced it: stop), update `User.passwordHash`, delete every `Session` of the user.
+- **Asking** upserts the user's row: a new `codeHash`, `tokenHash` null, `tries` 0, `expiresAt` 10 minutes ahead.
+- **Trying** is one `UPDATE ... SET "tries" = "tries" + 1 WHERE ... "codeHash" IS NOT NULL AND "expiresAt" > now AND "tries" < 5 RETURNING "codeHash"`, run before the code is checked. PostgreSQL checks the condition again on the locked row, so parallel guesses never pass five. A row that holds a token is not touched.
+- **The right code** is spent by one `UPDATE` by user id **and** the `codeHash` that was checked: `codeHash` null, `tokenHash` set, `expiresAt` 10 minutes ahead. Nothing updated means another request spent the code or a new one replaced it: no token.
+- **Changing the password** is one transaction: delete the row by user id **and** `tokenHash` (nothing deleted means another confirmation used the token or a new request replaced it: stop), update `User.passwordHash`, delete every `Session` of the user.
 - **A login at the same moment:** a login creates its session with `INSERT ... SELECT ... FROM "User" WHERE "id" = ... AND "passwordHash" = <the hash it verified> FOR SHARE`. The reset locks the same `User` row, so the login either finishes first and its session is deleted, or waits, finds another hash and fails.
 
 ### Saving a match result (one transaction, idempotent)

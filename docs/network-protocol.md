@@ -21,8 +21,10 @@ Errors use one shape: `{ "error": { "code": string, "message": string, "fields"?
 | `username_taken`, `email_taken` | 409 | Registration collides. |
 | `invalid_credentials` | 401 | Login failed (one generic message). |
 | `too_many_attempts` | 429 | A login, registration or password-reset limit is reached. The response has a `Retry-After` header in seconds. |
-| `invalid_reset_code` | 400 | The password-reset code is wrong, expired, used, replaced or was never issued (one answer for all). |
+| `invalid_reset_code` | 400 | The password-reset code or token is wrong, expired, used, replaced or was never issued (one answer for all). |
+| `email_not_found` | 404 | A reset code was asked for and no account has the address. |
 | `mail_unavailable` | 503 | A reset code was asked for and the server has no mail sender configured. |
+| `mail_busy` | 503 | A reset code was asked for and too many mails are waiting, or the server has reached its mails for the day. |
 | `unauthorized` | 401 | The route needs a session and there is no valid one. |
 | `forbidden_origin` | 403 | A state-changing request with a missing or foreign `Origin`. |
 | `payload_too_large` | 413 | The JSON body is over 16 kB. |
@@ -36,8 +38,9 @@ Field codes in `fields`: `required`, `invalid`, `too_short`, `too_long`, `invali
 | `POST /api/auth/register` | no | `{ username, email, password }` | `201 { user }` + cookie | `400 validation`, `409 username_taken` / `email_taken`, `429 too_many_attempts` |
 | `POST /api/auth/login` | no | `{ identifier, password }` (username or email) | `200 { user }` + cookie | `401 invalid_credentials`, `429 too_many_attempts` |
 | `POST /api/auth/logout` | no (answers 204 with or without a session) | — | `204`, cookie cleared | — |
-| `POST /api/auth/password-reset/request` | no | `{ email, language: "en" \| "vi" }` | `202 {}`, whether or not the account exists | `400 validation`, `429 too_many_attempts`, `503 mail_unavailable` |
-| `POST /api/auth/password-reset/confirm` | no | `{ email, code, newPassword }` | `204`, no cookie | `400 invalid_reset_code`, `400 validation`, `429 too_many_attempts` |
+| `POST /api/auth/password-reset/request` | no | `{ email, language: "en" \| "vi" }` | `202 {}`: the mail is queued | `400 validation`, `404 email_not_found`, `429 too_many_attempts`, `503 mail_unavailable` / `mail_busy` |
+| `POST /api/auth/password-reset/verify` | no | `{ email, code }` | `200 { resetToken }`, no cookie | `400 invalid_reset_code`, `400 validation`, `429 too_many_attempts` |
+| `POST /api/auth/password-reset/confirm` | no | `{ resetToken, newPassword }` | `204`, no cookie | `400 invalid_reset_code`, `400 validation`, `429 too_many_attempts` |
 | `GET /api/auth/me` | yes | — | `200 { user }` | `401` |
 | `GET /api/profile` | yes | — | `200 { profile, levelProgress[] }` | `401` |
 | `PATCH /api/profile` | yes | `{ displayName?, chefId? }` | `200 { profile }` | `400`, `401` |
@@ -65,13 +68,16 @@ A login failure never says whether the username exists.
 
 ### Password reset
 
-1. `request` checks the limits and answers. Only then does the server look the address up, store a new code and mail it in `language`. A mail that fails is only logged; the player asks again. The code is valid for 10 minutes and works once, and a new request replaces it.
-2. `confirm` changes the password. It ends every session of the account: the old cookies get `401`, and the account's live socket gets `session:expired` and is disconnected. It also clears the account's login lock. It does not log the player in.
+1. `request` checks the limits, looks the address up and answers. After the answer the server stores a new code and mails it in `language`. A mail that fails then is only logged; the player asks again. The code is valid for 10 minutes. A new request replaces the code, and also a token from an earlier one.
+2. `verify` exchanges the right code for a `resetToken`: 256 random bits, valid for 10 minutes from then. The code is spent at once; of several requests with it, one gets a token. Codes typed afterwards do not harm the token.
+3. `confirm` changes the password. It accepts only the token, which works once. It ends every session of the account: the old cookies get `401`, and the account's live socket gets `session:expired` and is disconnected. It also clears the account's login lock. It does not log the player in.
 
 - **Tries:** five wrong codes end a code; the sixth try fails even with the right one.
-- **Limits:** requests 3 per email in 15 minutes and 10 per email in 24 hours, and 10 per client address in an hour; confirmations 20 per client address in 15 minutes. The email limits count the address as typed (trimmed and lowercased), with or without an account.
-- **Under load:** at most 2 requests are worked on at once and 50 wait, and the server sends at most 200 reset mails in 24 hours. Beyond that a request is dropped with the same `202 {}`, and only the log says so.
-- **These two routes never show whether an account exists** (registration does: it answers `409 email_taken`): the answers are the same, and an unknown address costs the same work as a wrong code. The one exception needs the right code: a new password equal to the username is `400 validation` with `fields.newPassword` = `same_as_username`, and the code stays usable (the try still counts). The client cannot check that rule because it does not know the username.
+- **Limits:** requests 3 per email in 15 minutes and 10 per email in 24 hours, and 10 per client address in an hour; `verify` and `confirm` each 20 per client address in 15 minutes, counted apart. The email limits count the address as typed (trimmed and lowercased), with or without an account.
+- **Under load:** at most 2 requests are worked on at once and 50 wait, and the server sends at most 200 reset mails in 24 hours. Beyond that the answer is `503 mail_busy` and nothing is stored, so an earlier code stays valid. Such a request still counts towards the limits above.
+- **`request` tells whether an address has an account,** by the owner's decision, as registration does with `409 email_taken`. Its limits come before the look-up and count unknown addresses too, so that addresses cannot be probed in bulk.
+- **The token is a secret:** keep it in memory only, never in a URL, in storage or in a log. The server stores its SHA-256.
+- **Password equal to the username:** `400 validation` with `fields.newPassword` = `same_as_username`, and the token stays usable. The client cannot check that rule because it does not know the username.
 
 Levels, recipes and chefs are not served by the API. Both sides import the same `game-content` package, so the client already has them.
 

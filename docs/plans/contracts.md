@@ -131,7 +131,8 @@ Server-only numbers (rate-limit windows, body size, retry delays) live in `apps/
 | `POST /api/auth/login` | `LoginRequest` `{ identifier, password }` / `LoginRequestSchema` (each 1–`LOGIN_FIELD_MAX` = 254 characters; no format rules, so a login never reveals them) | `200` `UserResponse` |
 | `POST /api/auth/logout` | — | `204` |
 | `POST /api/auth/password-reset/request` | `PasswordResetRequest` `{ email, language }` / `PasswordResetRequestSchema` | `202` `PasswordResetRequestResponse` `{}` / `PasswordResetRequestResponseSchema` |
-| `POST /api/auth/password-reset/confirm` | `PasswordResetConfirmRequest` `{ email, code, newPassword }` / `PasswordResetConfirmRequestSchema` (runs `checkPassword` with an empty username; the server adds `same_as_username` on `newPassword` once the code was right) | `204` |
+| `POST /api/auth/password-reset/verify` | `PasswordResetVerifyRequest` `{ email, code }` / `PasswordResetVerifyRequestSchema` | `200` `PasswordResetVerifyResponse` `{ resetToken }` / `PasswordResetVerifyResponseSchema` |
+| `POST /api/auth/password-reset/confirm` | `PasswordResetConfirmRequest` `{ resetToken, newPassword }` / `PasswordResetConfirmRequestSchema` (runs `checkPassword` with an empty username; the server adds `same_as_username` on `newPassword` for a live token) | `204` |
 | `GET /api/auth/me` | — | `200` `UserResponse` |
 | `GET /api/profile` | — | `200` `ProfileResponse` `{ profile: ProfileDto, levelProgress: LevelProgressDto[] }` |
 | `PATCH /api/profile` | `UpdateProfileRequest` `{ displayName?, chefId? }` (at least one) / `UpdateProfileRequestSchema` | `200` `UpdateProfileResponse` `{ profile: ProfileDto }` |
@@ -177,8 +178,10 @@ export const DEFAULT_SETTINGS: SettingsDto;   // { audio: { master: 0.8, music: 
 | `username_taken`, `email_taken` | 409 | Registration collides (also put in `fields` under `username` / `email`). |
 | `invalid_credentials` | 401 | Login failed. One generic message. |
 | `too_many_attempts` | 429 | Login, registration or password-reset rate limit. The response carries `Retry-After` in whole seconds. |
-| `invalid_reset_code` | 400 | A password-reset code that is wrong, expired, used, replaced or was never issued: one answer for all. |
+| `invalid_reset_code` | 400 | A password-reset code or token that is wrong, expired, used, replaced or was never issued: one answer for all. |
+| `email_not_found` | 404 | A password-reset request for an address without an account. |
 | `mail_unavailable` | 503 | A password-reset request while no mail sender is configured. |
+| `mail_busy` | 503 | A password-reset request while the mail queue is full or the daily mail limit is reached. |
 | `unauthorized` | 401 | No valid session on a route that needs one. |
 | `forbidden_origin` | 403 | A state-changing request (`POST`, `PUT`, `PATCH`, `DELETE`) whose `Origin` is missing or not same-origin (ruling: a missing `Origin` is refused). |
 | `payload_too_large` | 413 | The JSON body is over 16 kB. |
@@ -1606,7 +1609,7 @@ The web picks a model key for each `ItemSnap` like this:
 - Reject reasons (`RejectReason`, §3.9) as `GameEvent interactRejected.reason` values; i18n `reject.<reason>` if the web shows them.
 - Hat and face styles (§2.1 `HatStyle`, `FaceStyle`).
 - FX kinds, chef activities and gestures: internal to the renderer (`track-renderer.md` "Public API").
-- API error codes (§1.3) as i18n `error.<code>`: `validation`, `username_taken`, `email_taken`, `invalid_credentials`, `too_many_attempts`, `invalid_reset_code`, `mail_unavailable`, `unauthorized`, `forbidden_origin`, `payload_too_large`, `not_found`, `internal_error`; socket error codes (`SOCKET_ERROR_CODES`) likewise. Field codes (§1.3) as `fieldError.<code>`.
+- API error codes (§1.3) as i18n `error.<code>`: `validation`, `username_taken`, `email_taken`, `invalid_credentials`, `too_many_attempts`, `invalid_reset_code`, `email_not_found`, `mail_unavailable`, `mail_busy`, `unauthorized`, `forbidden_origin`, `payload_too_large`, `not_found`, `internal_error`; socket error codes (`SOCKET_ERROR_CODES`) likewise. Field codes (§1.3) as `fieldError.<code>`.
 - Socket event `room:none` (§1.4). `room:closed` reason `idle`.
 - Key action ids: `KEY_ACTIONS` (§1.3), i18n `bindings.<action>`.
 - Files: `packages/game-content/src/tuning.ts`, `packages/game-content/src/modelKeys.ts`, `packages/game-core/src/environment/gangplank.ts`.
