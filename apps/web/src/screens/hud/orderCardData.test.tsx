@@ -33,7 +33,28 @@ describe("buildOrderCardData", () => {
       </ul>,
     );
     expect(screen.getAllByRole("img")).toHaveLength(4);
-    expect(screen.getByRole("img", { name: "Chopped Carrot" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("img", { name: "Chopped Carrot: Chop (Chopping Board)" }),
+    ).toBeInTheDocument();
+  });
+
+  it("says in the icon's name how to prepare it, the chop before the cooking included", () => {
+    const names = (lang: "en" | "vi") => {
+      const data = buildOrderCardData(createT(lang), { ...ORDER, recipeId: "banh-mi" });
+      const { unmount } = render(
+        <div>
+          {data.components.map((c) => (
+            <span key={c.key}>{c.icon}</span>
+          ))}
+        </div>,
+      );
+      const out = screen.getAllByRole("img").map((el) => el.getAttribute("aria-label"));
+      unmount();
+      for (const [i, c] of data.components.entries()) expect(out[i]).toContain(c.steps);
+      return out;
+    };
+    expect(names("en")[1]).toMatch(/Pork.*: Chop → Grill/);
+    expect(names("vi")[1]).toMatch(/: Thái → Nướng \(Vỉ nướng\)$/);
   });
 
   it("does not throw for an unknown recipe", () => {
@@ -58,6 +79,32 @@ describe("buildOrderCardData", () => {
     expect(asked).toContain("dish:fried-rice");
     expect(asked).toContain("ingredient:rice:cooked:boil");
     expect(screen.getByRole("img", { name: "Fried rice" }).tagName).toBe("IMG");
-    expect(screen.getByRole("img", { name: "Chopped Carrot" }).tagName).toBe("IMG");
+    expect(screen.getByRole("img", { name: "Chopped Carrot: Chop (Chopping Board)" }).tagName).toBe(
+      "IMG",
+    );
+  });
+
+  it("populates ingredient tooltip names and preparation steps in English and Vietnamese", () => {
+    const en = buildOrderCardData(createT("en"), ORDER);
+    expect(en.components.map((c) => [c.name, c.steps])).toEqual([
+      ["Rice → Cooked Rice", "Boil (Pot)"],
+      ["Egg → Fried Egg", "Fry (Pan)"],
+      ["Carrot", "Chop (Chopping Board)"],
+      ["Onion", "Chop (Chopping Board)"],
+    ]);
+
+    const vi = buildOrderCardData(createT("vi"), { ...ORDER, recipeId: "banh-mi" });
+    expect(vi.components.map((c) => [c.name, c.steps])).toEqual([
+      ["Ổ bánh mì", "Nướng (Vỉ nướng)"],
+      ["Thịt heo", "Thái → Nướng (Vỉ nướng)"],
+      ["Dưa leo", "Thái (Thớt)"],
+      ["Cà rốt", "Thái (Thớt)"],
+    ]);
+
+    const rolls = buildOrderCardData(createT("en"), { ...ORDER, recipeId: "spring-rolls" });
+    expect(rolls.components[0]?.steps).toBe("Use raw");
+    expect(rolls.components[1]?.steps).toBe("Steam (Steamer)");
+    const cuon = buildOrderCardData(createT("vi"), { ...ORDER, recipeId: "spring-rolls" });
+    expect(cuon.components[0]?.steps).toBe("Để nguyên");
   });
 });

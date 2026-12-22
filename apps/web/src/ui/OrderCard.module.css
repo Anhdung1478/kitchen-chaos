@@ -1,4 +1,7 @@
+/* Isolated: the badges and the tooltip are stacked inside the card, never against the rest of the HUD. */
 .card {
+  position: relative;
+  isolation: isolate;
   display: flex;
   flex-direction: column;
   gap: var(--kc-space-1);
@@ -13,6 +16,10 @@
   animation: pop var(--kc-dur-pop) var(--kc-ease-out) both;
 }
 
+.card:hover {
+  z-index: 2;
+}
+
 .head {
   display: flex;
   align-items: center;
@@ -24,8 +31,10 @@
   display: grid;
   flex: none;
   place-items: center;
-  width: 56px;
-  height: 56px;
+  width: 60px;
+  height: 60px;
+  background: color-mix(in srgb, var(--kc-ink-800) 9%, var(--kc-cream-200));
+  border-radius: 50%;
 }
 
 .icon > * {
@@ -64,16 +73,74 @@
   place-items: center;
   width: var(--cell, 28px);
   height: var(--cell, 28px);
+  background: color-mix(in srgb, var(--kc-ink-800) 15%, var(--kc-cream-200));
+  border-radius: 8px;
+  pointer-events: auto;
+  cursor: help;
+}
+
+.component:hover {
+  outline: 2px solid var(--kc-ink-800);
 }
 
 .component > :first-child {
+  width: 100%;
+  height: 100%;
   max-width: 100%;
   max-height: 100%;
+  object-fit: contain;
+  transform: scale(1.12);
 }
 
+/* As wide as the card inside its border, and level with it whichever cell it belongs to, so the edge
+   where the queue is clipped never cuts it. A cell starts `--cell-index` cells and gaps in from the
+   card's padding; ui/hudLayout.test.ts holds the width to the card's. */
+.tooltip {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: calc(
+    var(--cell-index, 0) * -1 * (var(--cell, 28px) + var(--cell-gap, var(--kc-space-2))) -
+      var(--kc-space-2)
+  );
+  z-index: 2;
+  width: 162px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--kc-space-1) var(--kc-space-2);
+  background: var(--kc-ink-800);
+  color: var(--kc-cream-50);
+  border: 2px solid var(--kc-cream-300);
+  border-radius: var(--kc-radius-sm);
+  box-shadow: var(--kc-shadow-float);
+  font-size: var(--kc-text-micro-size);
+  line-height: 1.25;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 100ms ease-out;
+}
+
+.component:hover .tooltip {
+  opacity: 1;
+  visibility: visible;
+}
+
+.tooltipName {
+  font-weight: 700;
+  color: var(--kc-cream-50);
+}
+
+.tooltipStep {
+  font-weight: 500;
+  color: var(--kc-cream-200);
+}
+
+/* Above every cell: the next one would otherwise paint over a badge that sticks out. */
 .state,
 .method {
   position: absolute;
+  z-index: 1;
   display: grid;
   place-items: center;
   width: 14px;
@@ -126,6 +193,17 @@
   animation: pulse 900ms ease-in-out infinite;
 }
 
+.card:not(.served):not(.expired):has(.fill[data-urgent]) {
+  border-color: var(--kc-chili-700);
+  animation: vibrate 320ms linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card:not(.served):not(.expired):has(.fill[data-urgent]) {
+    animation: none;
+  }
+}
+
 .served {
   animation: served 800ms var(--kc-ease-out) both;
 }
@@ -159,6 +237,25 @@
   }
   50% {
     opacity: 0.6;
+  }
+}
+
+@keyframes vibrate {
+  0%,
+  100% {
+    transform: translate(0, 0) rotate(0deg);
+  }
+  20% {
+    transform: translate(-2px, 1px) rotate(-0.8deg);
+  }
+  40% {
+    transform: translate(2px, -1px) rotate(0.8deg);
+  }
+  60% {
+    transform: translate(-2px, -1px) rotate(-0.6deg);
+  }
+  80% {
+    transform: translate(2px, 1px) rotate(0.6deg);
   }
 }
 

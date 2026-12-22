@@ -85,6 +85,25 @@ describe("OrderQueue", () => {
     expect(ORDER_LEAVE_MS).toBe(600);
   });
 
+  it("keeps the bar of a leaving card where it was: empty when the order ran out", () => {
+    vi.useFakeTimers();
+    const bar = (id: number) =>
+      screen.getByTestId(`hud-order-${id}`).querySelector("[data-tier]") as HTMLElement;
+    useMatchHud.getState().set({ orders: [order(1, 3010), order(2, 6000)] });
+    const { rerender } = render(<OrderQueue marks={NONE} />);
+    act(() => publishFrame(frame(3000)));
+    // the event first, then the list
+    rerender(<OrderQueue marks={new Map([[1, "expired"]])} />);
+    act(() => useMatchHud.getState().set({ orders: [order(2, 6000)] }));
+    expect(screen.getByTestId("hud-order-1")).toHaveAttribute("data-status", "expired");
+    expect(bar(1).style.width).toBe("0%");
+    expect(bar(1).dataset.tier).toBe("danger");
+    // the list first, then the event
+    act(() => useMatchHud.getState().set({ orders: [] }));
+    rerender(<OrderQueue marks={new Map([[2, "served"]])} />);
+    expect(bar(2).style.width).toBe("50%");
+  });
+
   it("also keeps a card whose event arrives after the list changed", () => {
     vi.useFakeTimers();
     useMatchHud.getState().set({ orders: [order(1), order(2)] });

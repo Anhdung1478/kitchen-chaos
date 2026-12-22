@@ -1,4 +1,5 @@
 import {
+  Box3,
   BoxGeometry,
   BufferGeometry,
   Float32BufferAttribute,
@@ -6,9 +7,12 @@ import {
   MeshBasicMaterial,
   Points,
   Vector3,
+  type OrthographicCamera,
 } from "three";
 import { describe, expect, it } from "vitest";
+import { CHEF_IDS } from "../keys";
 import { createRendererKit } from "../kit";
+import { CAMERA_ELEVATION_DEG } from "./camera";
 import { createIconStage } from "./icon-stage";
 
 function boxMesh(size: number, x = 0, y = 0, z = 0): Mesh {
@@ -40,6 +44,47 @@ describe("createIconStage", () => {
       stage.camera.top - stage.camera.bottom,
       9,
     );
+    kit.dispose();
+  });
+
+  /** Elevation of the camera above the horizon, in degrees. */
+  const elevation = (camera: OrthographicCamera): number =>
+    (Math.asin(-camera.getWorldDirection(new Vector3()).y) * 180) / Math.PI;
+
+  it("frames chefs with the portrait camera and everything else with the game camera, also alternating", () => {
+    const kit = createRendererKit();
+    const stage = createIconStage(kit);
+    const chef = kit.registry.createSync("chef:tomato");
+    const dish = kit.registry.createSync("dish:ramen");
+    const seen: { angle: number; extent: number }[] = [];
+    for (const object of [chef, dish, chef, dish]) {
+      stage.frame(object);
+      seen.push({ angle: elevation(stage.camera), extent: stage.camera.top });
+    }
+    expect(seen[0]?.angle).toBeGreaterThan(10);
+    expect(seen[0]?.angle).toBeLessThan(30);
+    expect(seen[1]?.angle).toBeCloseTo(CAMERA_ELEVATION_DEG, 6);
+    expect(seen[2]).toEqual(seen[0]);
+    expect(seen[3]).toEqual(seen[1]);
+    kit.dispose();
+  });
+
+  it("fills a chef's portrait: centred on the picture, the whole chef inside, only the padding spare", () => {
+    const kit = createRendererKit();
+    const stage = createIconStage(kit);
+    for (const id of CHEF_IDS) {
+      const chef = kit.registry.createSync(`chef:${id}`);
+      stage.frame(chef);
+      const box = new Box3().setFromObject(chef);
+      const seen = new Box3();
+      for (const x of [box.min.x, box.max.x])
+        for (const y of [box.min.y, box.max.y])
+          for (const z of [box.min.z, box.max.z])
+            seen.expandByPoint(new Vector3(x, y, z).project(stage.camera));
+      expect(seen.min.y + seen.max.y, id).toBeCloseTo(0, 6);
+      expect(seen.min.x + seen.max.x, id).toBeCloseTo(0, 6);
+      expect(Math.max(seen.max.x, seen.max.y), id).toBeCloseTo(1 / 1.08, 6);
+    }
     kit.dispose();
   });
 

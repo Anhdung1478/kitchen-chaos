@@ -13,7 +13,7 @@ import type { ApplyResult, EntityView } from "../game/entityView";
 import type { MatchRuntime, RenderFrame } from "../game/runtime";
 import { CameraRig } from "./CameraRig";
 import { ChefsLayer } from "./ChefsLayer";
-import { effectsForEvents } from "./effectsForEvents";
+import { effectsForEvents, nearestStationOfType } from "./effectsForEvents";
 import { latestFrame } from "./frameBus";
 import { gangplankLook } from "./gangplank";
 import { ItemLayer } from "./ItemLayer";
@@ -69,6 +69,7 @@ export function mountKitchen(
     level: runtime.level,
     levelView,
     burst: (kind, at, options) => fx.burst(kind, at, options),
+    loop: (kind, at, options) => fx.loop(kind, at, options),
   });
   // Once per level, after the rigs.
   const fx = createFxSystem(kit, { seed: runtime.start.seed });
@@ -79,7 +80,7 @@ export function mountKitchen(
   root.add(itemsRoot);
   const menu = runtime.level.def.menu.map((id: RecipeId) => getRecipe(id));
   const items = new ItemLayer(itemsRoot, kit, levelView, menu);
-  const stations = new StationLayer(levelView, fx, setLoop);
+  const stations = new StationLayer(levelView, fx, setLoop, kit);
   const rigOf = (slot: number) => chefs.rig(slot);
 
   const stationIds = new Set(levelView.layout.stations.map((s) => s.id));
@@ -122,6 +123,12 @@ export function mountKitchen(
       for (const call of effectsForEvents(events, view, anchor)) {
         fx.burst(call.burst, call.at, call.color === undefined ? undefined : { color: call.color });
       }
+      for (const e of events) {
+        if (e.e === "trash") {
+          const trashId = nearestStationOfType(view, e.slot, "trash");
+          if (trashId !== null) stations.triggerTrash(trashId);
+        }
+      }
       chefs.onEvents(events, view);
     },
   });
@@ -134,6 +141,7 @@ export function mountKitchen(
     frame(frame, dt) {
       if (disposed) return;
       chefs.update(frame, dt, view);
+      stations.update(dt);
       showGangplank();
       if (frame !== null) items.update(frame);
     },

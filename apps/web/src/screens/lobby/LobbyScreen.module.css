@@ -147,9 +147,9 @@
     margin: 0;
   }
 
-  /* The ribbons of the two panels hang about 20 px above them: keep that clear of the slots. */
+  /* The ribbons of the two panels hang about 20 px above them: keep clear breathing room below the slots. */
   .columns {
-    margin-top: var(--kc-space-3);
+    margin-top: var(--kc-space-4);
   }
 
   section.codePanel {

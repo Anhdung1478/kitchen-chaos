@@ -496,6 +496,11 @@ export const vi: Messages = {
     grill: "Nướng",
     steam: "Hấp",
   },
+  recipeStep: {
+    raw: "Để nguyên",
+    chop: "Thái ({board})",
+    chopAndCook: "Thái → {cook}",
+  },
   equipment: {
     pot: "Nồi",
     pan: "Chảo",

@@ -110,7 +110,7 @@ describe("toastCapFor and toastDock", () => {
     }
   });
 
-  it("docks on the bottom edge, in the controls hint strip, in every compact window (640×360: y 314–348)", () => {
+  it("docks on the bottom edge, in the controls hint strip, in every compact window (640×360: y 316–348)", () => {
     for (const vp of [
       { width: 640, height: 360 },
       { width: 640, height: 300 },
@@ -121,7 +121,7 @@ describe("toastCapFor and toastDock", () => {
     const vp = { width: 640, height: 360 };
     const top = vp.height - toastDock(vp).offset - TOAST_COMPACT_HEIGHT;
     // below the cards and the timer (the band) and below the kitchen's back and middle rows
-    expect(top).toBe(314);
+    expect(top).toBe(316);
     expect(top).toBeGreaterThan(hudLayoutFor(vp).band + 200);
     expect(top + TOAST_COMPACT_HEIGHT + toastDock(vp).offset).toBe(vp.height);
   });
@@ -148,9 +148,11 @@ describe("toastCapFor and toastDock", () => {
     const rule = /\.compact\s*\{([^}]*)\}/.exec(css)?.[1] ?? "";
     expect(rule).toMatch(/padding:\s*0 var\(--kc-space-1\) 0 var\(--kc-space-3\)/);
     const close = Number(/\.compact \.close\s*\{[^}]*height:\s*(\d+)px/.exec(css)?.[1]);
-    const outline = Number(/--kc-outline:\s*(\d+)px/.exec(tokens)?.[1]);
-    // no vertical padding: the 28 px close button and the outline make the height
-    expect(TOAST_COMPACT_HEIGHT).toBe(close + 2 * outline);
+    // The toast's own border, all round (the stripe widens the left side only); .compact keeps it.
+    const border = Number(/\.toast\s*\{[^}]*?[^-]border:\s*(\d+)px/.exec(css)?.[1]);
+    expect(rule).not.toMatch(/border/);
+    // no vertical padding: the 28 px close button and the border make the height
+    expect(TOAST_COMPACT_HEIGHT).toBe(close + 2 * border);
     // the gap between two toasts, and the one-line clamp that makes the height above true
     expect(css).toMatch(/\.host\s*\{[^}]*gap:\s*var\(--kc-space-2\)/);
     expect(TOAST_STACK_GAP).toBe(px("--kc-space-2"));
@@ -168,6 +170,27 @@ describe("the CSS and the layout agree", () => {
     const card = /\.card\s*\{[^}]*\}/.exec(css)?.[0] ?? "";
     expect(card).toContain(`width: ${HUD_CARD.width}px;`);
     expect(card).toContain(`height: ${HUD_CARD.height}px;`);
+  });
+
+  it("an ingredient tooltip spans the card inside its border, from its own cell's place in the row", () => {
+    const css = read("./OrderCard.module.css");
+    const tooltip = /\.tooltip\s*\{[^}]*\}/.exec(css)?.[0] ?? "";
+    expect(tooltip).toContain(`width: ${HUD_CARD.width - 2 * CARD_BORDER}px;`);
+    expect(tooltip.replace(/\s+/g, " ")).toContain(
+      "left: calc( var(--cell-index, 0) * -1 * (var(--cell, 28px) + var(--cell-gap, var(--kc-space-2))) - var(--kc-space-2) );",
+    );
+    expect(tooltip).not.toMatch(/nowrap|max-content/);
+  });
+
+  it("badges are stacked above the next cell and under the tooltip", () => {
+    const css = read("./OrderCard.module.css");
+    const layer = (rule: RegExp) => Number(/z-index:\s*(\d+)/.exec(rule.exec(css)?.[0] ?? "")?.[1]);
+    expect(layer(/\.state,\s*\.method\s*\{[^}]*\}/)).toBeGreaterThan(0);
+    expect(layer(/\.tooltip\s*\{[^}]*\}/)).toBeGreaterThan(
+      layer(/\.state,\s*\.method\s*\{[^}]*\}/),
+    );
+    // A stacking context on the cell would trap its badges and tooltip under the next cell.
+    expect(/\.component(:hover)?\s*\{[^}]*z-index/.test(css)).toBe(false);
   });
 
   it("the HUD takes its sizes from the layout variables, not from a media query", () => {
@@ -246,8 +269,8 @@ describe("componentRow", () => {
   });
 
   it("uses the roomy size while it fits and the card's CSS takes the sizes from the row", () => {
-    expect(componentRow(4)).toEqual({ cell: 28, gap: 8 });
-    expect(componentRow(5)).toEqual({ cell: 24, gap: 4 });
+    expect(componentRow(4)).toEqual({ cell: 32, gap: 4 });
+    expect(componentRow(5)).toEqual({ cell: 26, gap: 2 });
     const css = read("./OrderCard.module.css");
     expect(css).toContain("var(--cell");
     expect(css).toContain("var(--cell-gap");

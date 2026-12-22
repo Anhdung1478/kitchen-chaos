@@ -83,10 +83,25 @@ describe("WorldLabels", () => {
     expect(tag.querySelector("[class*=nametagText]")).toHaveTextContent(/^Chef 1$/);
     expect(tag.querySelector("[class*=nametagSuffix]")).toHaveTextContent("(you)");
     expect(rule("nametagSuffix")).toMatch(/flex-shrink:\s*0/);
-    // painted above the stack counts, bubbles and pops that come after it in the document
-    expect(css).toMatch(/\.anchor:has\(>\s*\.nametag\)\s*\{[^}]*z-index:\s*1/);
     expect(tag.className).not.toContain("kc-upper");
     expect(tag.querySelector("[class*=nametagText]")).toHaveAttribute("title", "Chef 1");
+  });
+
+  it("paints the prompt above stack counts and rings, under bubbles and score pops, and name tags on top", () => {
+    const css = readFileSync(join(import.meta.dirname, "WorldLabels.module.css"), "utf8");
+    /** The layer of the anchor holding `name`; 0 (document order) when no rule lifts it. */
+    const layer = (name: string) =>
+      Number(
+        new RegExp(`\\.anchor:has\\(> \\.${name}\\)[^{]*\\{[^}]*z-index:\\s*(\\d+)`).exec(
+          css,
+        )?.[1] ?? 0,
+      );
+    expect(layer("stack")).toBe(0);
+    expect(/\.anchor\s*\{([^}]*)\}/.exec(css)?.[1]).not.toMatch(/z-index/); // rings included
+    expect(layer("prompt")).toBeGreaterThan(0);
+    expect(layer("bubble")).toBeGreaterThan(layer("prompt"));
+    expect(layer("pop")).toBeGreaterThan(layer("prompt"));
+    expect(layer("nametag")).toBeGreaterThan(layer("bubble"));
   });
 
   it("keeps the prompt clear of every chef's name tag, and of its own chef only when it has a target", () => {
@@ -96,16 +111,16 @@ describe("WorldLabels", () => {
     act(() => useTargetStore.getState().set(takePork));
     publishFrame(runtime.frame(1000));
     const place = register.mock.calls.find(([id]) => id === "prompt")?.[3]?.place;
-    expect(place?.avoidGroup).toBe("nametag");
+    expect(place?.avoidGroups).toEqual(["nametag", "held-ring"]);
     expect(register.mock.calls.find(([id]) => id === "name-0")?.[3]?.group).toBe("nametag");
     const out = new Vector3();
     // a target at a station: the acting chef is drawn near it, so the prompt keeps clear of the chef
-    expect(place?.avoid(out)).toBe(true);
+    expect(place?.avoid?.(out)).toBe(true);
     // no target: the prompt already sits over the chef's head, so there is no chef to avoid
     act(() =>
       useTargetStore.getState().set({ ...takePork, target: null, interact: { kind: "drop" } }),
     );
-    expect(place?.avoid(out)).toBe(false);
+    expect(place?.avoid?.(out)).toBe(false);
     register.mockRestore();
   });
 

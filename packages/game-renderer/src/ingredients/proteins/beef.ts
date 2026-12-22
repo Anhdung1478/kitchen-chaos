@@ -83,14 +83,14 @@ export function beefSlices(): LookBuild {
     const tilt = 0.06;
     const own: PartSpec[] = [
       {
-        shape: { kind: "extrude", outline: ellipse(0.09, 0.05), depth: 0.015 },
+        shape: { kind: "extrude", outline: ellipse(0.1, 0.062), depth: 0.013 },
         color: C.sliceEdge,
         rotation: FLAT,
       },
       {
-        shape: { kind: "extrude", outline: ellipse(0.078, 0.038), depth: 0.004 },
+        shape: { kind: "extrude", outline: ellipse(0.086, 0.049), depth: 0.004 },
         color: C.slice,
-        position: [0, 0.0145, 0],
+        position: [0, 0.0125, 0],
         rotation: FLAT,
       },
     ];

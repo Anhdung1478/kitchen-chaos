@@ -4,7 +4,7 @@
 import type { Camera } from "three";
 import { Vector3 } from "three";
 import { hudLayoutFor } from "../ui/hudLayout";
-import { placePrompt, type PlaceInput, type ScreenRect } from "./promptPlacement";
+import { placeCentred, placePrompt, type PlaceInput, type ScreenRect } from "./promptPlacement";
 
 /** A label box on screen, anchored at its bottom centre (x, y), in CSS pixels. */
 export interface TagBox {
@@ -57,33 +57,44 @@ interface Entry extends TagBox {
   shown: boolean | null;
 }
 
-/** Keeps a label clear of its point and of one thing that must stay visible (promptPlacement.ts). */
+/** Keeps a label where nothing painted over it hides it (promptPlacement.ts). */
 export interface Placement {
-  /** Screen space kept between the label's point and the label (a ring's radius and a gap). */
-  clearance: number;
+  /**
+   * `around`: above or below its point, the prompt. `centred`: right on its point, moved only when a
+   * label of `avoidGroups` is in the way.
+   */
+  at: "around" | "centred";
+  /** For `around`: space kept between the label's point and the label (a ring's radius and a gap). */
+  clearance?: number;
   /** The world point of the thing to keep clear (the acting chef), false to keep nothing clear. */
-  avoid: (out: Vector3) => boolean;
+  avoid?: (out: Vector3) => boolean;
   /** How big that thing is drawn around its point, in CSS pixels. */
-  avoidSize: { w: number; h: number };
-  /** A group of labels (every chef's name tag) the label must not cover; none when omitted. */
-  avoidGroup?: string;
+  avoidSize?: { w: number; h: number };
+  /** Groups of labels (every chef's name tag) the label must not touch; none when omitted. */
+  avoidGroups?: readonly string[];
+  /** The label's size where it is fixed (an SVG ring has no layout size to read); measured if not. */
+  size?: { w: number; h: number };
 }
 
 export interface AnchorOptions {
-  /** Labels sharing a group are moved apart when they would overlap (name tags). */
+  /**
+   * Labels sharing a group are moved apart when they would overlap (name tags). A label with a
+   * `place` is placed by that alone, and before the labels of no group, which can avoid its group.
+   */
   group?: string;
   /** Within a group, the lower order is the one lifted. */
   order?: number;
-  /** The label is moved above or below its point, clear of the acting chef. */
+  /** The label is moved to where nothing hides it. */
   place?: Placement;
 }
 
 const point = new Vector3();
 const avoidPoint = new Vector3();
-/** Reused every frame: the rectangles a prompt keeps clear, and where it ends up. */
+/** Reused every frame: the rectangles a label keeps clear, and where it ends up. */
 const rectPool: ScreenRect[] = [];
 const rects: ScreenRect[] = [];
 const spot = { x: 0, y: 0 };
+const NO_GROUPS: readonly string[] = [];
 const placeInput: PlaceInput = {
   x: 0,
   y: 0,
@@ -96,10 +107,21 @@ const placeInput: PlaceInput = {
   width: 0,
 };
 
+/** Sets the rectangle `i` to a box of `w` by `h` with its centre at (x, y), and lists it. */
+function avoidBox(i: number, x: number, y: number, w: number, h: number, soft: boolean): void {
+  const r = rectAt(i);
+  r.left = x - w / 2;
+  r.right = x + w / 2;
+  r.top = y - h / 2;
+  r.bottom = y + h / 2;
+  r.soft = soft;
+  rects[i] = r;
+}
+
 function rectAt(i: number): ScreenRect {
   let r = rectPool[i];
   if (r === undefined) {
-    r = { left: 0, right: 0, top: 0, bottom: 0 };
+    r = { left: 0, right: 0, top: 0, bottom: 0, soft: false };
     rectPool[i] = r;
   }
   return r;
@@ -180,6 +202,12 @@ export class AnchorRegistry {
    * (a test environment) the first reading stays.
    */
   private measure(e: Entry): void {
+    const fixed = e.place?.size;
+    if (fixed !== undefined) {
+      e.w = fixed.w;
+      e.h = fixed.h;
+      return;
+    }
     const box = e.el.firstElementChild instanceof HTMLElement ? e.el.firstElementChild : e.el;
     if (box === e.box) return;
     this.release(e);
@@ -216,57 +244,22 @@ export class AnchorRegistry {
       e.y = Math.round(((1 - point.y) / 2) * height);
       e.onScreen = point.z >= -1 && point.z <= 1 && e.x >= 0 && e.x <= width;
       if (e.onScreen && (e.group !== null || e.place !== null)) this.measure(e);
-      if (e.onScreen && e.group !== null) {
-        let list = this.grouped.get(e.group);
-        if (list === undefined) {
-          list = [];
-          this.grouped.set(e.group, list);
-        }
-        list.push(e);
-      }
+      if (e.onScreen && e.place === null) this.enlist(e);
     }
     for (const list of this.grouped.values()) if (list.length > 1) separateTags(list);
 
+    placeInput.top = top;
+    placeInput.bottom = bottom;
+    placeInput.width = width;
+    // The labels of a group first (the carried vessels' rings): the prompt keeps clear of them.
     for (const e of this.entries.values()) {
-      if (e.place === null || !e.onScreen) continue;
-      const { avoidSize } = e.place;
-      let n = 0;
-      if (e.place.avoid(avoidPoint)) {
-        avoidPoint.project(camera);
-        const cx = ((avoidPoint.x + 1) / 2) * width;
-        const cy = ((1 - avoidPoint.y) / 2) * height;
-        const r = rectAt(n);
-        r.left = cx - avoidSize.w / 2;
-        r.right = cx + avoidSize.w / 2;
-        r.top = cy - avoidSize.h / 2;
-        r.bottom = cy + avoidSize.h / 2;
-        rects[n++] = r;
-      }
-      // Every name tag (already separated) is kept clear too, the label's own chef's included.
-      const tags =
-        e.place.avoidGroup === undefined ? undefined : this.grouped.get(e.place.avoidGroup);
-      if (tags !== undefined) {
-        for (const tag of tags) {
-          const r = rectAt(n);
-          r.left = tag.x - tag.w / 2;
-          r.right = tag.x + tag.w / 2;
-          r.top = tag.y - tag.h;
-          r.bottom = tag.y;
-          rects[n++] = r;
-        }
-      }
-      rects.length = n;
-      placeInput.x = e.x;
-      placeInput.y = e.y;
-      placeInput.w = e.w;
-      placeInput.h = e.h;
-      placeInput.clearance = e.place.clearance;
-      placeInput.top = top;
-      placeInput.bottom = bottom;
-      placeInput.width = width;
-      placePrompt(placeInput, spot);
-      e.x = spot.x;
-      e.y = spot.y;
+      if (e.place === null || !e.onScreen || e.group === null) continue;
+      this.placeLabel(e, e.place, camera, width, height);
+      this.enlist(e);
+    }
+    for (const e of this.entries.values()) {
+      if (e.place === null || !e.onScreen || e.group !== null) continue;
+      this.placeLabel(e, e.place, camera, width, height);
     }
 
     for (const e of this.entries.values()) {
@@ -278,6 +271,53 @@ export class AnchorRegistry {
       }
       show(e, visible);
     }
+  }
+
+  /** Adds a label to its group's list for this frame. */
+  private enlist(e: Entry): void {
+    if (e.group === null) return;
+    let list = this.grouped.get(e.group);
+    if (list === undefined) {
+      list = [];
+      this.grouped.set(e.group, list);
+    }
+    list.push(e);
+  }
+
+  /** Moves a label to where nothing hides it: clear of its thing and of the groups it avoids. */
+  private placeLabel(
+    e: Entry,
+    place: Placement,
+    camera: Camera,
+    width: number,
+    height: number,
+  ): void {
+    let n = 0;
+    if (place.avoidSize !== undefined && place.avoid?.(avoidPoint) === true) {
+      avoidPoint.project(camera);
+      const cx = ((avoidPoint.x + 1) / 2) * width;
+      const cy = ((1 - avoidPoint.y) / 2) * height;
+      avoidBox(n++, cx, cy, place.avoidSize.w, place.avoidSize.h, true);
+    }
+    // Every name tag (already separated) is kept clear too, the label's own chef's included.
+    for (const group of place.avoidGroups ?? NO_GROUPS) {
+      const others = this.grouped.get(group);
+      if (others === undefined) continue;
+      for (const o of others) {
+        const centre = o.place?.at === "centred" ? o.y : o.y - o.h / 2;
+        avoidBox(n++, o.x, centre, o.w, o.h, false);
+      }
+    }
+    rects.length = n;
+    placeInput.x = e.x;
+    placeInput.y = e.y;
+    placeInput.w = e.w;
+    placeInput.h = e.h;
+    placeInput.clearance = place.clearance ?? 0;
+    if (place.at === "centred") placeCentred(placeInput, spot);
+    else placePrompt(placeInput, spot);
+    e.x = spot.x;
+    e.y = spot.y;
   }
 
   /** Forgets every label (a new match generation). */

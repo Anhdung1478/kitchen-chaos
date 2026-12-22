@@ -28,4 +28,10 @@ describe("colours", () => {
       );
     expect(offenders).toEqual([]);
   });
+
+  it("are tokens too where a stylesheet needs a translucent one", () => {
+    const files = ["ui/global.css", "ui/Panel.module.css", "screens/hud/WorldLabels.module.css"];
+    for (const rel of files)
+      expect(readFileSync(join(ROOT, rel), "utf8"), rel).not.toMatch(/rgba?\(/);
+  });
 });

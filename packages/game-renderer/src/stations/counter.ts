@@ -5,7 +5,7 @@ import type { ModelAnchors } from "../meta.js";
 import type { ModelContext } from "../registry.js";
 import { THEMES } from "../style/palette.js";
 import type { ColorValue } from "../types.js";
-import { bodyPart, counterFront, slabPart } from "./counter-body.js";
+import { bodyPart, counterFront, slabPart, topInsetPart } from "./counter-body.js";
 import { ICON, iconLayer, STATION_ICON_OUTLINES } from "./icons.js";
 import { modelRoot, type Layer } from "./shared.js";
 
@@ -61,7 +61,9 @@ export function counterStation(ctx: ModelContext, spec: CounterStationSpec): Obj
       material: bodyMaterial,
       parts: () => [
         bodyPart(spec.body ?? t.counterBody),
-        ...(topColor !== null && !slabOwnMesh ? [slabPart(topColor)] : []),
+        ...(topColor !== null && !slabOwnMesh
+          ? [slabPart(t.counterPanel, 0.615), topInsetPart(topColor)]
+          : []),
         ...(spec.bodyExtras?.() ?? []),
       ],
     },

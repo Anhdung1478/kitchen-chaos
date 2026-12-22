@@ -1,9 +1,15 @@
 import { describe, expect, it } from "vitest";
+import type { ItemLoc } from "../../net/protocol";
 import { makeItemSnap, makeStationSnap } from "../../game/testing/snapshots";
 import { viewWith } from "../../game/view/testing";
 import {
+  burnWarningActive,
+  floorRingsOf,
+  heldRingsOf,
   presentSlots,
   ringsOf,
+  sameFloorRingSet,
+  sameHeldRingSet,
   sameRingSet,
   sameStacks,
   servingWindowNear,
@@ -91,5 +97,102 @@ describe("worldLabelFeed", () => {
     expect(servingWindowNear(view, 0)).toBe(1);
     expect(servingWindowNear(view, 1)).toBe(4);
     expect(presentSlots(view)).toEqual([0, 1]);
+  });
+
+  it("rings held cookware when contents have cooking progress or are cooked, skipping empty, raw and burnt", () => {
+    const view = viewWith(
+      ["counter"],
+      [
+        makeItemSnap(1, { t: "held", slot: 0 }, { def: "pan" }),
+        makeItemSnap(2, { t: "in", item: 1, index: 0 }, { def: "egg", progress: 65 }),
+        makeItemSnap(3, { t: "held", slot: 1 }, { def: "pot" }),
+        makeItemSnap(4, { t: "in", item: 3, index: 0 }, { def: "rice", state: "cooked" }),
+      ],
+    );
+    expect(heldRingsOf(view)).toEqual([
+      { slot: 0, variant: "progress", progress: 0.65 },
+      { slot: 1, variant: "progress", progress: 1 },
+    ]);
+    expect(
+      sameHeldRingSet(
+        [{ slot: 0, variant: "progress", progress: 0.2 }],
+        [{ slot: 0, variant: "progress", progress: 0.9 }],
+      ),
+    ).toBe(true);
+
+    const idle = viewWith(
+      ["counter"],
+      [
+        makeItemSnap(1, { t: "held", slot: 0 }, { def: "pan" }),
+        makeItemSnap(2, { t: "in", item: 1, index: 0 }, { def: "egg", state: "raw", progress: 0 }),
+        makeItemSnap(3, { t: "held", slot: 1 }, { def: "pot" }),
+        makeItemSnap(4, { t: "in", item: 3, index: 0 }, { def: "rice", state: "burnt" }),
+      ],
+    );
+    expect(heldRingsOf(idle)).toEqual([]);
+  });
+
+  it("rings cookware on a counter or on the floor when partially cooked or cooked", () => {
+    const view = viewWith(
+      ["counter"],
+      [
+        makeItemSnap(1, on(1), { def: "pan" }),
+        makeItemSnap(2, { t: "in", item: 1, index: 0 }, { def: "egg", progress: 45 }),
+        makeItemSnap(3, { t: "floor", x: 2.5, y: 2.5 }, { def: "pot" }),
+        makeItemSnap(4, { t: "in", item: 3, index: 0 }, { def: "rice", state: "cooked" }),
+      ],
+    );
+    expect(ringsOf(view)).toEqual([{ stationId: 1, variant: "progress", progress: 0.45 }]);
+    expect(floorRingsOf(view)).toEqual([{ itemId: 3, variant: "progress", progress: 1 }]);
+    expect(
+      sameFloorRingSet(
+        [{ itemId: 3, variant: "progress", progress: 0.2 }],
+        [{ itemId: 3, variant: "progress", progress: 0.8 }],
+      ),
+    ).toBe(true);
+  });
+
+  it("shows the burn of a vessel taken off the heat: held, on a counter and on the floor", () => {
+    const vessel = (id: number, loc: ItemLoc, burn: number) => [
+      makeItemSnap(id, loc, { def: "pot", burn }),
+      makeItemSnap(id + 1, { t: "in", item: id, index: 0 }, { def: "rice", state: "cooked" }),
+    ];
+    const view = viewWith(
+      ["counter"],
+      [
+        ...vessel(1, on(1), 20),
+        ...vessel(3, { t: "held", slot: 0 }, 60),
+        ...vessel(5, { t: "floor", x: 2.5, y: 2.5 }, 49),
+      ],
+    );
+    expect(ringsOf(view)).toEqual([{ stationId: 1, variant: "burn", progress: 0.2 }]);
+    expect(heldRingsOf(view)).toEqual([{ slot: 0, variant: "warning", progress: 0.6 }]);
+    expect(floorRingsOf(view)).toEqual([{ itemId: 5, variant: "burn", progress: 0.49 }]);
+  });
+
+  it("counts as an active burn warning only a vessel still on the heat", () => {
+    const at = (type: string) =>
+      viewWith([type], [makeItemSnap(1, on(1), { def: "pot", burn: 80 })]);
+    expect(burnWarningActive(at("stove"))).toBe(true);
+    expect(burnWarningActive(at("counter"))).toBe(false);
+  });
+
+  it("never runs backwards when a second item starts, and reads the same on and off the heat", () => {
+    const pot = (type: string, second: Parameters<typeof makeItemSnap>[2]) =>
+      ringsOf(
+        viewWith(
+          [type],
+          [
+            makeItemSnap(1, on(1), { def: "pot" }),
+            makeItemSnap(2, { t: "in", item: 1, index: 0 }, { def: "rice", progress: 60 }),
+            makeItemSnap(3, { t: "in", item: 1, index: 1 }, { def: "carrot", ...second }),
+          ],
+        ),
+      )[0]?.progress;
+    for (const type of ["stove", "counter"]) {
+      expect(pot(type, {}), type).toBeCloseTo(0.3, 9);
+      expect(pot(type, { progress: 2 }), type).toBeCloseTo(0.31, 9);
+      expect(pot(type, { state: "cooked" }), type).toBeCloseTo(0.8, 9);
+    }
   });
 });

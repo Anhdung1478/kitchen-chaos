@@ -581,7 +581,7 @@ describe("the lobby in a window 800 px tall or less", () => {
 
   it("keeps clear of the panel ribbons that hang over the slots", () => {
     const css = shortWindow(read("./LobbyScreen.module.css"));
-    expect(css).toMatch(/\.columns\s*\{[^}]*margin-top:\s*var\(--kc-space-3\)/);
+    expect(css).toMatch(/\.columns\s*\{[^}]*margin-top:\s*var\(--kc-space-4\)/);
   });
 
   it("puts the start hint in the button row, so it takes no row of its own", () => {

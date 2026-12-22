@@ -10,9 +10,9 @@ export const CARD_BORDER = 3;
 /** How far a state badge sticks out past the right edge of an ingredient cell. */
 export const BADGE_OVERHANG = 6;
 /** Ingredient cell size and gap on the order card; five components need the tighter pair. */
-const CELL = 28;
-const CELL_GAP = 8;
-const TIGHT_GAP = 4;
+const CELL = 32;
+const CELL_GAP = 4;
+const TIGHT_GAP = 2;
 
 /**
  * The size of the ingredient cells and the gap between them for a card with `count` components,
@@ -91,9 +91,9 @@ export function hudLayoutFor(v: Viewport): HudLayout {
 export const TOAST_GAP = 8;
 /**
  * A one-line toast in the compact layout (Toast.module.css `.compact`): the 28 px close button plus
- * the outline above and below. 34 px is what the controls hint strip takes at the bottom edge.
+ * its 2 px border above and below.
  */
-export const TOAST_COMPACT_HEIGHT = 34;
+export const TOAST_COMPACT_HEIGHT = 32;
 /** Space between two toasts (Toast.module.css `.host` gap, `--kc-space-2`). */
 export const TOAST_STACK_GAP = 8;
 

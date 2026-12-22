@@ -257,8 +257,25 @@ const ICON_QUALITY = "low";
 export const MAX_THUMBNAILS = 128;
 /** A context loss re-queues the icon this many times, then its fallback stays. */
 export const MAX_LOSS_RETRIES = 2;
-/** Idle time one render needs before it is started (a first render compiles shaders). */
+/** Idle time one render needs before it is started, where frames come 60 times a second or fewer. */
 const MIN_BUDGET_MS = 8;
+/** The longest frame a slice may cause on a faster display: that of a 60 Hz one. */
+const SMOOTH_FRAME_MS = 1000 / 60;
+/** On any display a frame with less time left than this is a busy one: no slice in it. */
+const MIN_IDLE_MS = 1;
+
+/**
+ * The idle time a slice needs when frames come every `frameMs`. A 165 Hz frame lasts 6 ms and never
+ * has MIN_BUDGET_MS left, however fast the machine: asked for in full, no icon would ever be drawn
+ * there. A slice may run on into the next frame as long as the two together take no longer than one
+ * 60 Hz frame, so what a faster display has to spare below that counts as idle time. `frameMs` is
+ * how often frames really come: a slow machine gets no such credit, whatever its display.
+ */
+export function idleNeeded(frameMs: number | undefined): number {
+  if (frameMs === undefined) return MIN_BUDGET_MS;
+  const spare = Math.max(0, SMOOTH_FRAME_MS - frameMs);
+  return Math.max(MIN_IDLE_MS, MIN_BUDGET_MS - spare);
+}
 
 type KitSource = RendererKit | (() => RendererKit);
 type BackendSource = ThumbnailBackend | null | ((kit: RendererKit) => ThumbnailBackend | null);
@@ -267,6 +284,8 @@ type BackendSource = ThumbnailBackend | null | ((kit: RendererKit) => ThumbnailB
 export interface IdleBudget {
   timeRemaining(): number;
   didTimeout?: boolean;
+  /** How often frames come at the moment (the slowest of the last few); undefined when unknown. */
+  frameMs?: number;
 }
 /**
  * `force`: the work may run even with no idle time left (never while a match is on). `timer`: where
@@ -370,8 +389,9 @@ export class ThumbnailService {
 
   /**
    * While busy (a match is on) the service waits for idle time and never forces its work; without an
-   * idle API it renders nothing and holds its queue. When the match ends it resumes at once. On a
-   * slow machine an icon first requested mid-match may not arrive until the match ends: the
+   * idle API it renders nothing and holds its queue. When the match ends it resumes at once. How much
+   * idle time it waits for follows the frame rate (idleNeeded), so a fast display is not starved. On
+   * a slow machine an icon first requested mid-match may not arrive until the match ends: the
    * labelled fallback shows meanwhile. The backend is kept while busy (the match's icons are drawn
    * with it); its idle release starts when the match ends.
    */
@@ -450,7 +470,11 @@ export class ThumbnailService {
   private step(budget?: IdleBudget): void {
     this.scheduled = false;
     if (this.disposed || this.held) return;
-    if (budget !== undefined && !budget.didTimeout && budget.timeRemaining() < MIN_BUDGET_MS) {
+    if (
+      budget !== undefined &&
+      !budget.didTimeout &&
+      budget.timeRemaining() < idleNeeded(budget.frameMs)
+    ) {
       this.arm();
       return;
     }
@@ -634,6 +658,40 @@ const FALLBACK_GAP_MS = 50;
 /** The gap between two staged slices in a match without an idle API: about a frame (none waits). */
 const STAGED_GAP_MS = 16;
 
+/** Frames the current frame time is taken from: the slowest of them counts. */
+const FRAME_SAMPLES = 4;
+/** A longer gap is not a frame time: nothing was scheduled (so nothing measured) meanwhile. */
+const FRAME_GAP_MS = 250;
+
+/**
+ * Measures how often frames come, only while there is work to schedule: `watch()` asks for one
+ * animation frame. After a gap it starts afresh, so a menu's frame rate never speaks for a match's.
+ */
+export class FrameWatch {
+  private readonly gaps: number[] = [];
+  private last: number | null = null;
+  private pending = false;
+
+  watch(): void {
+    if (this.pending || typeof requestAnimationFrame !== "function") return;
+    this.pending = true;
+    requestAnimationFrame((now) => {
+      this.pending = false;
+      const gap = this.last === null ? Infinity : now - this.last;
+      this.last = now;
+      if (gap > FRAME_GAP_MS) this.gaps.length = 0;
+      else if (gap > 0) this.gaps.push(gap);
+      if (this.gaps.length > FRAME_SAMPLES) this.gaps.shift();
+    });
+  }
+
+  /** The slowest of the last FRAME_SAMPLES frames; undefined until that many were seen. */
+  get frameMs(): number | undefined {
+    return this.gaps.length < FRAME_SAMPLES ? undefined : Math.max(...this.gaps);
+  }
+}
+const frameWatch = new FrameWatch();
+
 /**
  * Idle time when the browser offers it (forced after a second only when `force`, i.e. outside a
  * match). Without `requestIdleCallback` (desktop Safari) there is no way to know the main thread is
@@ -643,7 +701,16 @@ const STAGED_GAP_MS = 16;
  */
 export const scheduleIdle: Scheduler = (cb, { force, timer = false }) => {
   if (typeof requestIdleCallback === "function") {
-    requestIdleCallback((deadline) => cb(deadline), force ? { timeout: 1000 } : undefined);
+    frameWatch.watch();
+    requestIdleCallback(
+      (deadline) =>
+        cb({
+          timeRemaining: () => deadline.timeRemaining(),
+          didTimeout: deadline.didTimeout,
+          frameMs: frameWatch.frameMs,
+        }),
+      force ? { timeout: 1000 } : undefined,
+    );
     return true;
   }
   if (!force && !timer) return false;

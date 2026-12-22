@@ -72,10 +72,10 @@ export function herbsRaw(): LookBuild {
   return { parts: centred(parts), material: "matte", layer: "topping", pieces: 1 };
 }
 
-const MOUND_RADIUS = 0.12;
-const MOUND_SQUASH = 0.25;
+const MOUND_RADIUS = 0.075;
+const MOUND_SQUASH = 0.28;
 
-/** A low mound of chopped herbs with fourteen leaf flecks scattered over and around it. */
+/** A low mound of chopped herbs with fourteen bold leaf flecks scattered over and around it. */
 export function herbsChopped(): LookBuild {
   const parts: PartSpec[] = [
     {
@@ -91,11 +91,11 @@ export function herbsChopped(): LookBuild {
     const surface =
       r < MOUND_RADIUS
         ? MOUND_RADIUS * MOUND_SQUASH + MOUND_SQUASH * Math.sqrt(MOUND_RADIUS ** 2 - r ** 2)
-        : 0.006;
-    const tilt = rad(i % 2 === 0 ? 20 : -25);
+        : 0.008;
+    const tilt = rad(i % 2 === 0 ? 22 : -26);
     const fleck: PartSpec = {
-      shape: { kind: "extrude", outline: leafOutline(0.04, 0.022, 4), depth: 0.004 },
-      color: i % 2 === 0 ? C.raw : C.fleck,
+      shape: { kind: "extrude", outline: leafOutline(0.075, 0.042, 4), depth: 0.007 },
+      color: i % 3 === 0 ? C.stem : i % 2 === 0 ? C.raw : C.fleck,
       rotation: [-Math.PI / 2 + tilt, 0, 0],
     };
     return [{ ...fleck, position: [0, surface, 0] as const }];

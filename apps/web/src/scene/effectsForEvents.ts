@@ -20,14 +20,14 @@ function copy(p: { x: number; y: number; z: number }): { x: number; y: number; z
   return { x: p.x, y: p.y, z: p.z };
 }
 
-/** The serving window whose tile centre is nearest the chef of `slot`; null without either. */
-function nearestWindow(view: EntityView, slot: number): number | null {
+/** The station of `type` whose tile centre is nearest the chef of `slot`; null without either. */
+export function nearestStationOfType(view: EntityView, slot: number, type: string): number | null {
   const chef = view.players.get(slot);
   if (chef === undefined) return null;
   let best: number | null = null;
   let bestDistance = Infinity;
   for (const s of view.stations.values()) {
-    if (s.type !== "serving-window") continue;
+    if (s.type !== type) continue;
     const d = Math.hypot(s.x + 0.5 - chef.x, s.y + 0.5 - chef.y);
     if (d < bestDistance) {
       bestDistance = d;
@@ -54,10 +54,16 @@ export function effectsForEvents(
         break;
       }
       case "orderServed": {
-        const window = nearestWindow(view, e.slot);
+        const window = nearestStationOfType(view, e.slot, "serving-window");
         if (window === null) break;
         out.push({ burst: "confetti", at: copy(anchor(window)) });
         out.push({ burst: "sparkle", at: copy(anchor(window)) });
+        break;
+      }
+      case "trash": {
+        const trash = nearestStationOfType(view, e.slot, "trash");
+        if (trash === null) break;
+        out.push({ burst: "dashPuff", at: copy(anchor(trash)) });
         break;
       }
       case "fireOut":

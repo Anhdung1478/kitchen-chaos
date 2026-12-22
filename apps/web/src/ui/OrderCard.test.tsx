@@ -89,6 +89,17 @@ describe("OrderCard", () => {
     expect(screen.queryByRole("img", { name: "Raw" })).not.toBeInTheDocument();
   });
 
+  it("shows the tooltip to the pointer only: not focusable, not read twice", () => {
+    const components = ORDER.components.map((c) => ({ ...c, name: "Egg", steps: "Fry (Pan)" }));
+    const { container } = render(<OrderCard order={{ ...ORDER, components }} />);
+    expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
+    for (const el of screen.getAllByText("Fry (Pan)"))
+      expect(el.parentElement).toHaveAttribute("aria-hidden", "true");
+    expect(container.querySelector("[tabindex], button")).toBeNull();
+    const cells = [...container.querySelectorAll("li")];
+    expect(cells.map((li) => li.style.getPropertyValue("--cell-index"))).toEqual(["0", "1", "2"]);
+  });
+
   it("hands the bar element to barRef and reflects the status", () => {
     let bar: HTMLDivElement | null = null;
     render(

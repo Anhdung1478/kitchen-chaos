@@ -7,11 +7,11 @@ import { centred, placeGroup, rotationTo } from "../helpers";
 const C = FOOD.bread;
 const rad = (deg: number): number => (deg * Math.PI) / 180;
 
-const RADIUS = 0.07;
-const STRAIGHT = 0.34;
-/** The loaf is the capsule squashed to 0.8 of its height. */
-const SQUASH = 0.8;
-const SLASH_X = [-0.1, 0, 0.1] as const;
+const RADIUS = 0.075;
+const STRAIGHT = 0.31;
+/** The loaf is the capsule squashed to 0.78 of its height. */
+const SQUASH = 0.78;
+const SLASH_X = [-0.09, 0, 0.09] as const;
 const GRILL_X = [-0.15, -0.05, 0.05, 0.15] as const;
 
 /**
@@ -45,19 +45,18 @@ export function baguette(cooked: boolean, geometries: GeometryCache): LookBuild 
   const direction = [Math.cos(rad(35)), 0, Math.sin(rad(35))] as const;
   for (const x of SLASH_X) {
     parts.push({
-      shape: { kind: "capsule", radius: 0.012, length: 0.09, capSegments: 3, radialSegments: 6 },
+      shape: { kind: "capsule", radius: 0.015, length: 0.12, capSegments: 3, radialSegments: 6 },
       color: cooked ? C.raw : C.slash,
-      position: [x * k, halfHeight * 2 - 0.01, 0],
+      position: [x * k, halfHeight * 2 - 0.012, 0],
       rotation: rotationTo(direction),
     });
   }
   if (cooked) {
     const stripeBox = geometries.get(
       "pantry:grill-stripe",
-      () => new BoxGeometry(0.012, 0.004, 0.05),
+      () => new BoxGeometry(0.018, 0.005, 0.05),
     );
-    // Grill stripes: three short segments per stripe that follow the round of the crust (a flat 0.16 plate would
-    // overhang the 0.14 wide loaf), turned 15 degrees about the vertical.
+    // Grill stripes: three short segments per stripe that follow the round of the crust, turned 15 degrees about the vertical.
     const halfWidth = RADIUS * k;
     const surface = (z: number): number =>
       halfHeight * Math.sqrt(Math.max(0, 1 - (z / halfWidth) ** 2));

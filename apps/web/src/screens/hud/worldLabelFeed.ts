@@ -1,8 +1,9 @@
 // What the world labels show, derived from the entity view after each applied snapshot (never per
 // frame): which stations carry a ring and of which kind, the counts on plate and bowl stacks, which
 // chefs are present, and where an event's short-lived label belongs.
-import type { EntityView } from "../../game/entityView";
-import { stationIndicator } from "../../game/view/stationIndicators";
+import type { EntityView, ItemView } from "../../game/entityView";
+import { isCookwareDef } from "../../game/view/cookware";
+import { burnOf, cookingProgress, stationIndicator } from "../../game/view/stationIndicators";
 
 export type RingVariant = "progress" | "burn" | "warning";
 
@@ -13,9 +14,41 @@ export interface RingMark {
   progress: number;
 }
 
+export interface HeldRingMark {
+  slot: number;
+  variant: RingVariant;
+  /** 0..1 */
+  progress: number;
+}
+
+export interface FloorRingMark {
+  itemId: number;
+  variant: RingVariant;
+  /** 0..1 */
+  progress: number;
+}
+
 export interface StackMark {
   stationId: number;
   count: number;
+}
+
+/**
+ * The ring of a cookware vessel (pot/pan/steamer) off the heat: its burn timer, which it keeps, once
+ * that runs, else how far its contents are cooked (full when they are done). Null when it is empty,
+ * nothing in it has started, or its food is burnt.
+ */
+function vesselRing(
+  vessel: ItemView,
+  view: EntityView,
+): { variant: RingVariant; progress: number } | null {
+  if (!isCookwareDef(vessel.def)) return null;
+  const progress = cookingProgress(view.contentsOf(vessel.id));
+  if (progress === null) return null;
+  const burn = burnOf(vessel);
+  return burn === null
+    ? { variant: "progress", progress }
+    : { variant: burn.warning ? "warning" : "burn", progress: burn.progress };
 }
 
 /** Every station with a ring now, in station order. */
@@ -24,17 +57,26 @@ export function ringsOf(view: EntityView): RingMark[] {
   for (const id of view.stations.keys()) {
     const indicator = stationIndicator(id, view);
     const ring = indicator?.ring ?? null;
-    if (indicator === null || ring === null) continue;
-    const variant: RingVariant =
-      ring.kind === "burn" ? (indicator.warning ? "warning" : "burn") : "progress";
-    out.push({ stationId: id, variant, progress: ring.progress });
+    if (indicator !== null && ring !== null) {
+      const variant: RingVariant =
+        ring.kind === "burn" ? (indicator.warning ? "warning" : "burn") : "progress";
+      out.push({ stationId: id, variant, progress: ring.progress });
+      continue;
+    }
+    // Cookware sitting on any non-cooking station (e.g. counter) still shows its cooking progress or burn.
+    if (indicator?.fire) continue;
+    const item = view.onStation(id);
+    if (item === null) continue;
+    const off = vesselRing(item, view);
+    if (off !== null) out.push({ stationId: id, ...off });
   }
   return out;
 }
 
 /** True while any vessel on the heat is in the burn-warning state (the ring's warning variant). */
 export function burnWarningActive(view: EntityView): boolean {
-  return ringsOf(view).some((r) => r.variant === "warning");
+  for (const id of view.stations.keys()) if (stationIndicator(id, view)?.warning) return true;
+  return false;
 }
 
 /** True when both lists ring the same stations with the same variants (progress is ignored). */
@@ -42,6 +84,47 @@ export function sameRingSet(a: readonly RingMark[], b: readonly RingMark[]): boo
   return (
     a.length === b.length &&
     a.every((r, i) => r.stationId === b[i]?.stationId && r.variant === b[i]?.variant)
+  );
+}
+
+/** Every chef currently holding cookware with partially or fully cooked contents, in slot order. */
+export function heldRingsOf(view: EntityView): HeldRingMark[] {
+  const out: HeldRingMark[] = [];
+  for (const slot of view.players.keys()) {
+    const held = view.heldBy(slot);
+    if (held === null) continue;
+    const ring = vesselRing(held, view);
+    if (ring !== null) out.push({ slot, ...ring });
+  }
+  return out;
+}
+
+/** True when both lists ring the same held cookware slots with the same variants (progress is ignored). */
+export function sameHeldRingSet(a: readonly HeldRingMark[], b: readonly HeldRingMark[]): boolean {
+  return (
+    a.length === b.length && a.every((r, i) => r.slot === b[i]?.slot && r.variant === b[i]?.variant)
+  );
+}
+
+/** Every cookware vessel on the floor with partially or fully cooked contents, in item id order. */
+export function floorRingsOf(view: EntityView): FloorRingMark[] {
+  const out: FloorRingMark[] = [];
+  for (const item of view.items.values()) {
+    if (item.loc.t !== "floor") continue;
+    const ring = vesselRing(item, view);
+    if (ring !== null) out.push({ itemId: item.id, ...ring });
+  }
+  return out;
+}
+
+/** True when both lists ring the same floor cookware items with the same variants (progress is ignored). */
+export function sameFloorRingSet(
+  a: readonly FloorRingMark[],
+  b: readonly FloorRingMark[],
+): boolean {
+  return (
+    a.length === b.length &&
+    a.every((r, i) => r.itemId === b[i]?.itemId && r.variant === b[i]?.variant)
   );
 }
 

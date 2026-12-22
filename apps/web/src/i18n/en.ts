@@ -493,6 +493,11 @@ export const en = {
     grill: "Grill",
     steam: "Steam",
   },
+  recipeStep: {
+    raw: "Use raw",
+    chop: "Chop ({board})",
+    chopAndCook: "Chop → {cook}",
+  },
   equipment: {
     pot: "Pot",
     pan: "Pan",

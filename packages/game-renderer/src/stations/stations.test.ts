@@ -14,7 +14,10 @@ import {
   expectWithinBudget,
   measure,
 } from "../testing/model-assertions";
+import { fixtureLayout } from "../audit/helpers";
 import { setStackCounts } from "../cookware/stacks";
+import { buildLevel } from "../environments/level-builder";
+import { createTargetHighlight } from "../overlays/highlight";
 import { setHeatActive } from "./heat";
 import { STATION_ICON_OUTLINES } from "./icons";
 
@@ -63,6 +66,7 @@ const OUTLINED = new Set([
   "body",
   "top",
   "steel",
+  "lid-mesh",
   "stack-plate",
   "stack-plate-top",
   "stack-bowl",
@@ -221,6 +225,65 @@ describe("station silhouettes", () => {
     expectDistinctLooks(
       Object.fromEntries(LEVEL_IDS.map((theme) => [theme, station(k, "counter", theme)])),
     );
+  });
+});
+
+describe("trash lid", () => {
+  /** World point of the lid's front lip, on the side opposite the hinge. */
+  const lip = (model: Object3D): Vector3 => {
+    model.updateMatrixWorld(true);
+    return child(model, "lid").localToWorld(new Vector3(0, 0, 0.68));
+  };
+
+  it("is a dynamic node named lid, hinged at the back of the rim, on the model and on a clone", () => {
+    const k = kit();
+    const original = station(k, "trash");
+    for (const model of [original, original.clone(true)]) {
+      const lid = child(model, "lid");
+      expect(isDynamic(lid)).toBe(true);
+      expect(lid.position.toArray()).toEqual([0, 0.585, -0.34]);
+      expect(lid.rotation.x).toBeCloseTo(0, 9);
+      const shut = lip(model);
+      expect(shut.z).toBeCloseTo(0.34, 6);
+      lid.rotation.x = -1;
+      const open = lip(model);
+      expect(open.y).toBeGreaterThan(shut.y + 0.5);
+      expect(open.z).toBeLessThan(shut.z - 0.25);
+      lid.rotation.x = 0;
+    }
+  });
+
+  it("stays live in a built level: in the station's handle and in its outline proxy", () => {
+    const k = kit();
+    const layout = fixtureLayout("starter-kitchen");
+    const level = buildLevel(k, layout);
+    const id = layout.stations.find((s) => s.type === "trash")?.id ?? 0;
+    const lid = child(level.station(id), "lid");
+    expect(isDynamic(lid)).toBe(true);
+    expect(lid.position.toArray()).toEqual([0, 0.585, -0.34]);
+    const outlined = child(level.stationProxy(id), "lid");
+    expect(outlined).not.toBe(lid);
+    expect(outlined.position.toArray()).toEqual([0, 0.585, -0.34]);
+  });
+
+  it("is outlined, and the outline follows it when it opens", () => {
+    const k = kit();
+    const model = station(k, "trash");
+    const highlight = createTargetHighlight(k);
+    highlight.setTarget(model);
+    const lid = child(model, "lid");
+    const source = child(model, "lid-mesh") as Mesh;
+    const hullOfLid = (): Mesh | undefined =>
+      highlight.root.children
+        .filter((c): c is Mesh => c instanceof Mesh && c.visible)
+        .find(
+          (c) => c.geometry.getAttribute("position") === source.geometry.getAttribute("position"),
+        );
+    expect(hullOfLid()).toBeDefined();
+    lid.rotation.x = -1;
+    k.update(1 / 60, null);
+    expect(hullOfLid()?.matrixWorld.elements).toEqual(source.matrixWorld.elements);
+    expect(hullOfLid()?.matrixWorld.elements[5]).toBeCloseTo(Math.cos(1), 6);
   });
 });
 

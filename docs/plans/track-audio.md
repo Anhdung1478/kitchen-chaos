@@ -210,7 +210,7 @@ None. The engine uses only the browser's Web Audio API. Tests use a small hand-w
 | **orderNew** | Quiet "paper ticket" notification: two sines 988 Hz (B5) at 0 ms and 1319 Hz (E6) at 90 ms, each env 3/—/0 decaying exp over 130 ms. | 0.30 |
 | **serve** | The reference "ding": sine 1047 Hz (C6) with an exp decay over 700 ms (attack 3 ms) plus partials at 2093 Hz (0.3, decay 400 ms) and 3136 Hz (0.12, decay 250 ms); a faint 60 ms pink noise click at the start at 0.1. | 1.00 |
 | **success** | Short jingle, 4 notes of a C major arpeggio, triangle plus sine at the octave (0.3), each note 3/—/0 with exp decay: C5 523 Hz @0 ms (120 ms), E5 659 Hz @90 ms (120 ms), G5 784 Hz @180 ms (120 ms), C6 1047 Hz @270 ms (420 ms). Total 700 ms. Starts at the same moment as `serve`'s ding, so it is mixed at 0.7 of its own level. Played with `gain` 1 for combo 1 and the same notes pitched ×1.122 (D major) for combo ≥ 3 so a combo feels bigger. | 0.70 |
-| **expired** | Cartoon "bwomp" buzzer, deliberately soft: triangle 196 Hz (G3) and a second triangle at 185 Hz (detuned) through lowpass 900 Hz; pitch glides down 196 → 130 Hz over 380 ms; env 8/—/0 hold 250 ms then exp release over 200 ms; two pulses 0–250 ms and 300–550 ms. Total 560 ms. | 0.55 |
+| **expired** | Grumpy customer grumble, "hrm-grr-mph" (**as built, design refresh:** it replaces the "bwomp" buzzer first planned here): sawtooth 138 Hz and a second sawtooth at 129 Hz (detuned), each at half level, through lowpass 520 Hz, Q 3.2; both glide down by the same ratio (138 → 82 Hz) over 520 ms; three pulses of 170 ms at 0, 190 and 370 ms, each env 10/—/0 hold to 60 ms then exp release over 110 ms. Total 540 ms. | 0.55 |
 | **reject** | "Uh-uh": two short sine blips, 330 Hz then 262 Hz, each 70 ms with env 4/70/0/15, 90 ms apart, through lowpass 1500 Hz. | 0.40 |
 | **burnWarning** | Three alert beeps: sine 880 Hz (A5), each 70 ms (env 4/—/0/20), at 0, 140 and 280 ms, with an overtone sine at 1760 Hz at 0.2. Slightly increase each beep by 4% in pitch (880, 915, 951 Hz) so they feel urgent but not harsh. | 0.55 |
 | **burnt** | "Fsss-poof": pink noise lowpass sweeping 3500 → 500 Hz over 320 ms, env 5/300/0/20, plus a triangle 170 → 80 Hz over 200 ms at 0.5. | 0.45 |
@@ -485,7 +485,7 @@ Second time through the loop (every odd pass, counted from 0) the melody is tran
 - Every sound here starts and stops all its sources within its stated duration plus 30 ms, never exceeds peak gain 1, and uses no exponential ramp to 0.
 - `serve` has three oscillators at 1047, 2093 and 3136 Hz with relative peaks about 1, 0.3, 0.12; it is the highest level in `SOUND_LEVELS`; `SOUND_LEVELS` has an entry for every member of `OneShotName` (compile-time exhaustive via `satisfies Record<OneShotName, number>`).
 - `success` has four notes at 523, 659, 784 and 1047 Hz at start offsets 0, 90, 180, 270 ms; with `pitch: 1.122` they are all 12% higher.
-- `expired` has two pulses (0–250 ms and 300–550 ms) and its oscillator frequency ends below it began.
+- `expired` has three pulses (0–170, 190–360 and 370–540 ms) and its oscillator frequency ends below where it began (**as built, design refresh**; two pulses before).
 - `countdownTick` and `countdownGo` both exist; `countdownGo` lasts at least 400 ms and `countdownTick` at most 140 ms.
 - `uiHover` is the quietest entry in `SOUND_LEVELS`.
 

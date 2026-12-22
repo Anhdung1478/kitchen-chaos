@@ -22,6 +22,25 @@ function holdsContents(def: string): boolean {
   }
 }
 
+/** How far an item burns (its own timer), and whether it is in the warning state; null while it does not. */
+export function burnOf(item: ItemView): { progress: number; warning: boolean } | null {
+  return item.burn > 0 ? { progress: item.burn / 100, warning: item.burn >= WARN_BURN } : null;
+}
+
+/**
+ * The mean cooking progress (0..1) of a vessel's contents: a cooked item counts as 1, one not started
+ * as 0, so a second item starting never moves the ring back. Null when nothing is in it, nothing has
+ * started, or something is burnt.
+ */
+export function cookingProgress(contents: readonly ItemView[]): number | null {
+  let sum = 0;
+  for (const c of contents) {
+    if (c.state === "burnt") return null;
+    sum += c.state === "cooked" ? 1 : c.progress / 100;
+  }
+  return sum > 0 ? sum / contents.length : null;
+}
+
 /**
  * The ring for a station. Allocates a fresh object: callers compare by value and call this only
  * when the station or its items changed, not every frame. The burn timer lives on the vessel (the
@@ -43,23 +62,17 @@ export function stationIndicator(stationId: number, view: EntityView): Indicator
   if (item === null) return null;
 
   const heat = station.type === "stove" || station.type === "grill";
-  if (heat && item.burn > 0) {
-    return {
-      ring: { kind: "burn", progress: item.burn / 100 },
-      warning: item.burn >= WARN_BURN,
-      fire: false,
-    };
+  const burn = heat ? burnOf(item) : null;
+  if (burn !== null) {
+    return { ring: { kind: "burn", progress: burn.progress }, warning: burn.warning, fire: false };
   }
   const kind = station.type === "board" ? "chop" : heat ? "cook" : null;
   if (kind === null) return null;
 
-  let minProgress = 101;
-  const scan = (it: ItemView): void => {
-    if (it.progress > 0 && it.progress < 100 && it.progress < minProgress)
-      minProgress = it.progress;
-  };
-  scan(item);
-  if (holdsContents(item.def)) for (const c of view.contentsOf(item.id)) scan(c);
-  if (minProgress > 100) return null;
-  return { ring: { kind, progress: minProgress / 100 }, warning: false, fire: false };
+  const progress = holdsContents(item.def)
+    ? cookingProgress(view.contentsOf(item.id))
+    : item.progress / 100;
+  // Finished: the burn ring follows on the heat, and a chopped item needs none.
+  if (progress === null || progress <= 0 || progress >= 1) return null;
+  return { ring: { kind, progress }, warning: false, fire: false };
 }

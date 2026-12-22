@@ -9,8 +9,8 @@ const C = FOOD["rice-noodles"];
 
 /** Sticks per row of the oval cross-section (14 in all). */
 const ROWS = [3, 4, 4, 3] as const;
-const PITCH = 0.0165;
-const ROW_PITCH = 0.018;
+const PITCH = 0.021;
+const ROW_PITCH = 0.02;
 
 /** `hex` mixed 4% of the way towards white. */
 function lighter(hex: number): number {
@@ -26,9 +26,9 @@ export function noodleBundle(): LookBuild {
       parts.push({
         shape: {
           kind: "cylinder",
-          radiusTop: 0.008,
-          radiusBottom: 0.008,
-          height: 0.4,
+          radiusTop: 0.01,
+          radiusBottom: 0.01,
+          height: 0.41,
           radialSegments: 4,
         },
         color: n % 2 === 0 ? C.raw : lighter(C.raw),
@@ -39,10 +39,10 @@ export function noodleBundle(): LookBuild {
     }
   });
   parts.push({
-    shape: { kind: "torus", radius: 0.036, tube: 0.007, radialSegments: 5, tubularSegments: 16 },
+    shape: { kind: "torus", radius: 0.036, tube: 0.01, radialSegments: 5, tubularSegments: 16 },
     color: C.band,
     rotation: [0, Math.PI / 2, 0],
-    scale: [1.1, 1, 0.8],
+    scale: [1.1, 0.98, 2.2],
   });
   return { parts: centred(parts), material: "matte", layer: "topping", pieces: 1 };
 }

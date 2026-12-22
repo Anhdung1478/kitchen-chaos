@@ -12,9 +12,13 @@ export interface OrderCardData {
   icon: ReactNode;
   components: readonly {
     key: string;
+    /** Carries the accessible name, which must include what `name` and `steps` say. */
     icon: ReactNode;
     state: "raw" | "chopped" | "cooked";
     method: "boil" | "fry" | "grill" | "steam" | null;
+    /** The hover tooltip: the ingredient (and what it becomes) and how to prepare it. */
+    name?: string;
+    steps?: string;
   }[];
 }
 
@@ -95,8 +99,13 @@ export function OrderCard({
           } as CSSProperties
         }
       >
-        {order.components.map((c) => (
-          <li key={c.key} className={styles.component} data-state={c.state}>
+        {order.components.map((c, i) => (
+          <li
+            key={c.key}
+            className={styles.component}
+            style={{ "--cell-index": i } as CSSProperties}
+            data-state={c.state}
+          >
             {c.icon}
             {c.state !== "raw" ? (
               <span className={styles.state}>
@@ -110,6 +119,13 @@ export function OrderCard({
             {c.method ? (
               <span className={styles.method}>
                 <Icon name={METHOD_ICON[c.method]} size={10} title={t(`method.${c.method}`)} />
+              </span>
+            ) : null}
+            {c.name || c.steps ? (
+              // For the pointer only: the icon's own name already says all of this.
+              <span className={styles.tooltip} aria-hidden="true">
+                {c.name ? <span className={styles.tooltipName}>{c.name}</span> : null}
+                {c.steps ? <span className={styles.tooltipStep}>{c.steps}</span> : null}
               </span>
             ) : null}
           </li>

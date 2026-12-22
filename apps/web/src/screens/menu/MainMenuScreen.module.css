@@ -27,7 +27,7 @@
   font-size: var(--kc-text-h1-size);
   line-height: var(--kc-text-h1-line);
   font-weight: var(--kc-text-h1-weight);
-  text-shadow: var(--kc-shadow-edge-md);
+  text-shadow: var(--kc-shadow-logo-sm);
 }
 
 .user {
@@ -53,7 +53,7 @@
 .grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--kc-space-4);
+  gap: var(--kc-space-3);
   width: 100%;
   max-width: var(--kc-w-narrow);
   margin-bottom: auto;

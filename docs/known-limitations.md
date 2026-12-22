@@ -49,7 +49,7 @@ This is a game for friends, and everything below is known and accepted for the f
 - A page that reloads during a match shows the order-card icons 0.8–1.8 s late.
 - Edge smoothing changes only from the next match (Settings says so). Everything else applies at once.
 - The Floating Restaurant at High reaches 278,293 of the 300,000-triangle budget.
-- At the smallest supported window (640×360) the layout is cramped: the order-card icons are small, the "(you)" mark on the player's own name tag can be cut, Login and the Main menu scroll as pages, and a toast can cover the controls hint or the Results title for a few seconds.
+- At the smallest supported window (640×360) the layout is cramped: the order-card icons are small, the "(you)" mark on the player's own name tag can be cut, Login, the Main menu and the lobby scroll as pages, and a toast can cover the controls hint or the Results title for a few seconds.
 - The console shows a `THREE.Clock` deprecation warning on match pages. It comes from a library and is harmless.
 
 ## Controls and accessibility

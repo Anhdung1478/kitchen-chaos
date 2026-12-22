@@ -1,10 +1,10 @@
-import type { Object3D } from "three";
+import { Group, type Object3D } from "three";
 import type { PartSpec } from "../geometry.js";
-import type { ModelAnchors } from "../meta.js";
+import { markDynamic, type ModelAnchors } from "../meta.js";
 import type { ModelContext } from "../registry.js";
 import { CHEF_STYLES, PALETTE } from "../style/palette.js";
 import { ICON, iconLayer } from "./icons.js";
-import { lighten, modelRoot } from "./shared.js";
+import { layerMesh, lighten, modelRoot } from "./shared.js";
 
 export const TRASH_ANCHORS = {
   top: [0, 0.74, 0],
@@ -47,14 +47,17 @@ function iconEmbed(): number {
   return binRadius(TRASH.icon.y) - Math.sqrt(low * low - half * half);
 }
 
+/** Back-hinge pivot for the dynamic lid (matches the back edge of the rim at y = 0.585, z = -0.34). */
+const LID_HINGE = [0, 0.585, -0.34] as const;
+
 /** A round pedal bin with a domed lid and a lighter band: the only round station. */
 export function createTrash(ctx: ModelContext): Object3D {
   const theme = ctx.variant.theme;
   // The same green everywhere; a brighter shade at night so the bin stands off the dark paving.
   const color = theme === "night-market" ? CHEF_STYLES.basil.uniform : CHEF_STYLES.basil.accent;
+  const id = `station:trash|${theme === "night-market" ? "night" : "day"}`;
   const body = (): PartSpec[] => [
     { shape: { kind: "lathe", points: TRASH.bin, segments: 24 }, color },
-    { shape: { kind: "lathe", points: TRASH.lid, segments: 24 }, color },
   ];
   const { band, icon } = TRASH;
   const details = (): PartSpec[] => {
@@ -72,9 +75,15 @@ export function createTrash(ctx: ModelContext): Object3D {
         position: [0, band.y, 0],
       },
       {
-        shape: { kind: "roundedBox", size: [0.2, 0.02, 0.06], radius: 0.008, segments: 1 },
+        shape: {
+          kind: "cylinder",
+          radiusTop: 0.3,
+          radiusBottom: 0.3,
+          height: 0.004,
+          radialSegments: 24,
+        },
         color: PALETTE.ink,
-        position: [0, 0.734, 0],
+        position: [0, 0.58, 0],
       },
       {
         shape: { kind: "roundedBox", size: [0.14, 0.03, 0.06], radius: 0.01, segments: 1 },
@@ -83,15 +92,41 @@ export function createTrash(ctx: ModelContext): Object3D {
       },
     ];
   };
+  const lid = new Group();
+  lid.name = "lid";
+  lid.position.set(LID_HINGE[0], LID_HINGE[1], LID_HINGE[2]);
+  markDynamic(lid);
+  lid.add(
+    layerMesh(ctx.kit, id, {
+      name: "lid-mesh",
+      material: "matte",
+      parts: () => [
+        {
+          shape: {
+            kind: "lathe",
+            points: TRASH.lid.map(([r, y]) => [r, y - LID_HINGE[1]] as const),
+            segments: 24,
+          },
+          color,
+          position: [0, 0, -LID_HINGE[2]],
+        },
+        {
+          shape: { kind: "roundedBox", size: [0.2, 0.02, 0.06], radius: 0.008, segments: 1 },
+          color: PALETTE.ink,
+          position: [0, 0.734 - LID_HINGE[1], -LID_HINGE[2]],
+        },
+      ],
+    }),
+  );
   return modelRoot(
     ctx,
-    `station:trash|${theme === "night-market" ? "night" : "day"}`,
+    id,
     [
       { name: "body", material: "matte", parts: body },
       { name: "details", material: "matte", outline: false, parts: details },
       iconLayer("trash", { y: icon.y, surfaceZ: binRadius(icon.y) }, icon.scale, iconEmbed()),
     ],
-    [],
+    [lid],
     { anchors: TRASH_ANCHORS, footprint: TRASH_FOOTPRINT },
   );
 }

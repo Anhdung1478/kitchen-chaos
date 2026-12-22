@@ -114,19 +114,23 @@ describe("recipes", () => {
     );
   });
 
-  it("expired: two pulses (0-250 and 300-550 ms) and the glide ends below where it began", async () => {
+  it("expired: three grumble pulses and the glide ends below where it began", async () => {
     const s = await playSound("expired");
     const layer = layersOf(s).find((l) => l.gain.events.length > 0) ?? never();
     const events = layer.gain.events.map((e) => [e.type, e.time - s.t0]);
     expect(events).toEqual([
       ["setValueAtTime", expect.closeTo(0, 9)],
-      ["linearRampToValueAtTime", expect.closeTo(0.008, 9)],
-      ["setValueAtTime", expect.closeTo(0.05, 9)],
-      ["exponentialRampToValueAtTime", expect.closeTo(0.25, 9)],
-      ["setValueAtTime", expect.closeTo(0.3, 9)],
-      ["linearRampToValueAtTime", expect.closeTo(0.308, 9)],
-      ["setValueAtTime", expect.closeTo(0.35, 9)],
-      ["exponentialRampToValueAtTime", expect.closeTo(0.55, 9)],
+      ["linearRampToValueAtTime", expect.closeTo(0.01, 9)],
+      ["setValueAtTime", expect.closeTo(0.06, 9)],
+      ["exponentialRampToValueAtTime", expect.closeTo(0.17, 9)],
+      ["setValueAtTime", expect.closeTo(0.19, 9)],
+      ["linearRampToValueAtTime", expect.closeTo(0.2, 9)],
+      ["setValueAtTime", expect.closeTo(0.25, 9)],
+      ["exponentialRampToValueAtTime", expect.closeTo(0.36, 9)],
+      ["setValueAtTime", expect.closeTo(0.37, 9)],
+      ["linearRampToValueAtTime", expect.closeTo(0.38, 9)],
+      ["setValueAtTime", expect.closeTo(0.43, 9)],
+      ["exponentialRampToValueAtTime", expect.closeTo(0.54, 9)],
     ]);
     for (const o of oscillatorsOf(s)) {
       const end = o.frequency.events.at(-1);
@@ -201,21 +205,21 @@ const successNote = (f: number, at: number, ms: number): PathRow[] => [
   }),
 ];
 
-const EXPIRED_GAIN = [0, 0.3].flatMap((at) => [
+const EXPIRED_GAIN = [0, 0.19, 0.37].flatMap((at) => [
   ["set", 0, at] as const,
-  ["lin", 0.55, at + 0.008] as const,
-  ["set", 0.55, at + 0.05] as const,
-  ["exp", 0.0001, at + 0.25] as const,
+  ["lin", 0.55, at + 0.01] as const,
+  ["set", 0.55, at + 0.06] as const,
+  ["exp", 0.0001, at + 0.17] as const,
 ]);
 
 const expiredRow = (from: number, to: number): PathRow => ({
-  source: "triangle",
-  freq: glide(0, from, to, 0.38),
+  source: "sawtooth",
+  freq: glide(0, from, to, 0.52),
   start: 0,
-  stop: 0.55 + 0.015,
+  stop: 0.54 + 0.015,
   nodes: [
     { node: "gain", value: 0.5 },
-    filterRow("lowpass", 900),
+    filterRow("lowpass", 520, 3.2),
     { node: "gain", value: EXPIRED_GAIN },
   ],
 });
@@ -282,7 +286,7 @@ const RECIPES: Array<[OneShotName, PathRow[]]> = [
       ...successNote(1047, 0.27, 420),
     ],
   ],
-  ["expired", [expiredRow(196, 130), expiredRow(185, 185 * (130 / 196))]],
+  ["expired", [expiredRow(138, 82), expiredRow(129, 129 * (82 / 138))]],
   ["reject", pairRows([330, 262], 0.09, 0.004, 0.07, 0.4, [filterRow("lowpass", 1500)])],
   [
     "countdownTick",

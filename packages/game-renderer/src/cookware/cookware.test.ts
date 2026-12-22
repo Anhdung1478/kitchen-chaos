@@ -1,4 +1,14 @@
-import { Box3, Color, InstancedMesh, Mesh, Triangle, Vector3, type Object3D } from "three";
+import {
+  Box3,
+  Color,
+  InstancedMesh,
+  Mesh,
+  Raycaster,
+  Triangle,
+  Vector3,
+  type BufferAttribute,
+  type Object3D,
+} from "three";
 import { afterEach, describe, expect, it } from "vitest";
 import { ALL_MODEL_KEYS, type ModelKey } from "../keys";
 import { createRendererKit, type RendererKit } from "../kit";
@@ -13,6 +23,7 @@ import {
   measure,
 } from "../testing/model-assertions";
 import { triangleCount } from "../geometry";
+import { PALETTE } from "../style/palette";
 import { setSteamerLid } from "./steamer";
 import { createStackMesh, plateGeometry, bowlGeometry, setStackCounts } from "./stacks";
 import { bowlRimGeometry, plateRimGeometry } from "./containers";
@@ -338,6 +349,22 @@ describe("anchor values", () => {
     const fx = getModelMeta(k.registry.createSync("item:extinguisher"))?.anchors.fx;
     expect(fx?.[2]).toBeGreaterThan(0.12);
     expect(fx?.[1]).toBeLessThan(0.3);
+  });
+});
+
+describe("extinguisher silhouette", () => {
+  it.each([
+    ["gold collar", PALETTE.gold, 0.39],
+    ["steel valve", PALETTE.steel, 0.435],
+  ] as const)("the %s stands clear of the red body", (_name, color, y) => {
+    const mesh = kit().registry.createSync("item:extinguisher") as Mesh;
+    mesh.updateMatrixWorld(true);
+    // From the back left, clear of the hose and the nozzle.
+    const from = new Vector3(-1, y, -1);
+    const hit = new Raycaster(from, new Vector3(1, 0, 1).normalize()).intersectObject(mesh)[0];
+    const colors = mesh.geometry.getAttribute("color");
+    const seen = new Color().fromBufferAttribute(colors as BufferAttribute, hit?.face?.a ?? 0);
+    expect(seen.getHex()).toBe(new Color(color).getHex());
   });
 });
 

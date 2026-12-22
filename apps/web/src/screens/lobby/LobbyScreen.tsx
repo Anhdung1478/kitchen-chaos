@@ -231,7 +231,7 @@ export function LobbyScreen() {
             </p>
           ) : null}
           <Button
-            variant="secondary"
+            variant={me?.ready ? "ghost" : "secondary"}
             size="lg"
             loading={readyReq.pending}
             disabled={me === null}
