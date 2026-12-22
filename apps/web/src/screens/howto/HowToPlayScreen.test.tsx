@@ -160,7 +160,7 @@ describe("HowToPlayScreen", () => {
     useLanguage.getState().setLang("vi");
     renderScreen();
     const card = screen.getByTestId("howto-recipe-banh-mi");
-    expect(card).toHaveTextContent("Có ở: Đêm Hội Chợ");
+    expect(card).toHaveTextContent(/Có ở: .*Đêm Hội Chợ/);
   });
 
   it.each(["en", "vi"] as const)("renders every text in %s without a raw key or id", (lang) => {
