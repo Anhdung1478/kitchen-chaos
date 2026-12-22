@@ -35,10 +35,6 @@
   animation: numeral var(--kc-dur-story) var(--kc-ease-out) backwards;
 }
 
-.go {
-  color: var(--kc-gold-400);
-}
-
 @keyframes numeral {
   from {
     transform: scale(1.25);

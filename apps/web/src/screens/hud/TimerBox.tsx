@@ -36,7 +36,7 @@ export function TimerBox() {
   const text = formatClock(seconds);
   return (
     <div
-      className={cx(styles.timer, danger && styles.danger)}
+      className={cx(styles.timer, text.length > 4 && styles.long, danger && styles.danger)}
       role="timer"
       aria-live="off"
       aria-label={`${t("hud.time")} ${text}`}

@@ -105,6 +105,12 @@
   text-shadow: 0 0 16px var(--kc-trim-dim);
 }
 
+/* Ten minutes and more: five characters that end before the settings button, on the same line. */
+.timer.long {
+  font-size: 38px;
+  line-height: calc(46 * 0.95 / 38);
+}
+
 .timer.danger {
   color: var(--kc-son-300);
   text-shadow: 0 0 16px var(--kc-glow-son);

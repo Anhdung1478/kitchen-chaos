@@ -11,7 +11,7 @@ export function CountdownOverlay() {
   return (
     <div className={styles.root} data-testid="hud-countdown" data-n={n} role="status">
       {/* The key remounts the word so that its entrance plays again for every step. */}
-      <span key={n} className={cx(styles.word, n === 0 && "kc-upper", n === 0 && styles.go)}>
+      <span key={n} className={cx(styles.word, n === 0 && "kc-upper")}>
         {n === 0 ? t("hud.go") : n}
       </span>
     </div>
