@@ -25,7 +25,7 @@ The owner found the start of the game too hard (Milestone 10). For every player 
 
 Each cell reads "before Milestone 10 to now". The average deadline is the mean of the menu's deadlines times the multiplier.
 
-The seconds between orders are as long as they can be without leaving the average team short of orders (1 to 3 players). At 4 players that is not possible: the model's average team of 4 can make 18 dishes, which needs an order every 14 s or less, faster than before Milestone 10. 16 s keeps the start slower than it was and leaves that team short: 15 orders are scheduled.
+For 3 players the seconds between orders are as long as they can be without leaving the average team short of orders; 1 and 2 players are not short either, though their orders could come further apart. At 4 players that is not possible: the model's average team of 4 can make 18 dishes, which needs an order every 14 s or less, faster than before Milestone 10. 16 s keeps the start slower than it was and leaves that team short: 15 orders are scheduled and it serves 16, two fewer than it can make.
 
 ## The other two kitchens
 

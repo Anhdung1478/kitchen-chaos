@@ -19,9 +19,9 @@ describe("Starter Kitchen order supply", () => {
   });
 
   // The model's average team of 4 can make 18 dishes, which needs an interval of 14 s or less:
-  // faster than the 15 s before Milestone 10. The interval stays slower than that, so the team is
-  // still short (docs/balance.md).
-  it("4 players: the supply still limits the average team, by one order", () => {
+  // faster than the 15 s before Milestone 10. The interval stays slower than that, so the supply
+  // costs the team two dishes: 15 orders are scheduled and it serves 16 (docs/balance.md).
+  it("4 players: the supply still limits the average team, which serves one order more than scheduled", () => {
     const estimate = estimateLevel(STARTER_KITCHEN, 4);
     expect(estimate.bottleneck).toBe("order supply");
     expect(estimate.ordersAverage - scheduled(4)).toBe(1);
