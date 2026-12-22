@@ -89,11 +89,11 @@ Each ingredient has a **state** — `raw`, `chopped`, `cooked` or `burnt` — an
 | Empty stove | `S` | Heat source. Any cookware placed on it starts cooking. |
 | Grill | `G` | Cooks 1 ingredient placed directly on it. Only takes ingredients that can be grilled in their current state. |
 | Sink | `K` | Put a dirty stack in. Hold Space to wash one dish every 2.5 s. Each washed dish goes straight back to its plate or bowl stack, so nobody has to carry clean dishes. |
-| Plate stack | `P` | Clean plates. E takes one. Shows how many are left. Washed plates return here on their own. |
+| Plate stack | `P` | Clean plates. E takes one, and puts a clean, empty one back. Shows how many are left. Washed plates return here on their own. |
 | Bowl stack | `W` | Clean bowls. Same as the plate stack. |
 | Dirty return | `D` | Each served plate or bowl appears here dirty 7 s later. They pile into one **dirty stack** (plates and bowls together). |
 | Serving window | `O` | Put a finished dish here to serve it. |
-| Trash | `T` | Destroys an ingredient, or empties a plate, bowl or pot (you keep the container). |
+| Trash | `T` | Destroys an ingredient, or empties a plate, bowl or pot (you keep the container). The extinguisher put in it is back at its counter after 3 s, or as soon as that is free. |
 | Extinguisher | `X` | A counter that starts with the extinguisher on it. |
 | Water | `~` | Not walkable. Ingredients that land in it are lost. |
 | Gangplank | `=` | Walkable only while extended (see Floating Restaurant). |
@@ -101,13 +101,13 @@ Each ingredient has a **state** — `raw`, `chopped`, `cooked` or `burnt` — an
 
 Cookware (pot, pan, steamer) is an item. It can be picked up, carried to a plate, and put on any stove. It keeps cooking only while it is on a stove. Food on a heat source keeps cooking when nobody is nearby, and can burn.
 
-**Equipment is never lost.** The number of plates, bowls, pots, pans and steamers in a match never changes, so a kitchen can't become unwinnable. Plates and bowls only cycle: clean stack → dish → dirty return → sink → clean stack. If a plate, bowl, piece of cookware or the extinguisher would fall into water, it reappears at its home station 3 s later (and any food in it is lost). Only ingredients can be destroyed, and crates never run out.
+**Equipment is never lost.** The number of plates, bowls, pots, pans and steamers in a match never changes, so a kitchen can't become unwinnable. Even when every counter and floor tile is full, a chef can always free their hands: an ingredient goes in the trash, a clean plate or bowl back on its stack, a dirty stack in the sink, empty cookware on a stove (there is a stove for each piece, and it may be burning), and the extinguisher in the trash, from where it goes back to its own counter. Plates and bowls only cycle: clean stack → dish → dirty return → sink → clean stack. If a plate, bowl, piece of cookware or the extinguisher would fall into water, it reappears at its home station 3 s later (and any food in it is lost). Only ingredients can be destroyed, and crates never run out.
 
 ### Fire
 - Burnt cookware left on a stove for another 6 s, or a burnt item left on a grill for 6 s, sets the station on **fire**. The test is "at or past" that time: a burnt pot carried off a burning stove sets the next stove it is put on alight on its first heated tick.
 - Fire spreads to one random neighbouring counter-type station every 10 s (counted from the moment the station caught fire).
 - Fire spreads only to counters, chopping boards, stoves and grills. Crates, stacks, the sink, the dirty return, the trash and the serving window never burn.
-- A burning station can't be used and nothing can be put on it, and any ingredient on it is burnt. **Items can still be taken off it**, so the extinguisher, a pot or a plate is never trapped by a fire. If the extinguisher falls in the water while its home counter is burning, it still reappears there when the counter is empty, so the extinguisher is never lost for good; other equipment waits for the fire to go out, and any occupied home waits.
+- A burning station can't be used and nothing can be put on it, except empty cookware on an empty stove. Any ingredient on it is burnt, and once the fire is out that food gives no burn warning again: left on the heat, it catches fire after another 6 s. **Items can still be taken off it**, so the extinguisher, a pot or a plate is never trapped by a fire. If the extinguisher falls in the water while its home counter is burning, it still reappears there when the counter is empty, so the extinguisher is never lost for good; other equipment waits for the fire to go out, and any occupied home waits.
 - The **extinguisher** is an item. Hold Space while facing a fire within 2 tiles: 1.5 s of spraying puts out one tile.
 
 ## 5. Interactions (E)
@@ -119,12 +119,13 @@ The server resolves every interaction. The rules, in order of precedence (the ex
 | nothing | station or floor with an item (including an item lying on top of a crate) | Pick the item up. An item on a crate is picked up before the crate gives anything. |
 | nothing | empty crate | Get a raw ingredient. |
 | nothing | plate or bowl stack | Take one clean container. |
+| clean, empty plate or bowl | its own stack | Put it back. Refused in the first 0.5 s after taking something, so that a double press keeps the plate. |
 | nothing | dirty return | Pick up the whole dirty stack. |
 | dirty stack | sink | Put all of it in the sink. |
 | dirty stack | dirty return with dishes | Add those dishes to the held stack. |
 | any item | empty counter | Put it down. |
 | ingredient | empty board or grill | Put it down, if that station can process it. |
-| cookware | empty stove | Put it on the heat. |
+| cookware | empty stove | Put it on the heat. Empty cookware also goes on a burning stove (not in the first 0.5 s after taking something). |
 | ingredient | cookware that accepts it | Add it, if the method has a transition and there is room. |
 | ingredient that is ready for a bánh mì, or a pan with one | grilled bread (not on a grill) | Put it into the bread (see "Filling bread"). The pan stays in the hands, empty. |
 | grilled bread | ingredient that is ready for a bánh mì, or a pan with one | Same, in the other direction. |
@@ -133,7 +134,7 @@ The server resolves every interaction. The rules, in order of precedence (the ex
 | plate or bowl | cookware with cooked food | Same, in the other direction. |
 | plate or bowl | ingredient on any station that holds items (counter, board, grill, crate top; a stove top holds cookware, so it does not apply) or on the floor | Scoop the ingredient onto it, with the same check as adding it. |
 | plate or bowl with a dish | serving window | Serve (see §7). |
-| anything | trash | Ingredient is destroyed, bread with what is in it; containers and cookware are emptied. |
+| anything | trash | Ingredient is destroyed, bread with what is in it; containers and cookware are emptied; the extinguisher goes back to its counter. |
 | anything | empty floor in front | Dropped on the floor. |
 
 **Space** (hold) chops at a board and washes at the sink only with **empty hands**, and only one chef works a station in a given tick. Holding the extinguisher, Space sprays.

@@ -68,6 +68,7 @@ function newPlayer(init: MatchPlayerInit, spawnIndex: 0 | 1 | 2 | 3, spawn: Tile
     spawnIndex,
     body,
     heldItemId: null,
+    tookAtTick: null,
     connected: true,
     present: true,
     disconnectedAtTick: null,

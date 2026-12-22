@@ -6,6 +6,7 @@ import {
   checkInvariants,
   contentsOf,
   createItem,
+  destroyItem,
   getItem,
   heldItem,
   moveItem,
@@ -15,6 +16,7 @@ import {
 } from "../items";
 import type { StationInstance } from "../level";
 import { removePlayer, type MatchState, type Slot } from "../match";
+import { tickReturnsAndRespawns } from "../processing";
 import { componentOf, isExactDish, type Component } from "../recipes";
 import { useFixtureContent } from "../testing/content";
 import { stateDigest } from "../testing/digest";
@@ -626,9 +628,9 @@ const REJECTS: RejectCase[] = [
     reason: "nothing_to_trash",
   },
   {
-    name: "row 12: the extinguisher at the trash",
+    name: "row 12: an empty pot at the trash",
     arrange: (s) => {
-      moveItem(s, EXTINGUISHER, { kind: "held", slot: 0 });
+      moveItem(s, POT, { kind: "held", slot: 0 });
       stand(s, 0, "trash22");
     },
     reason: "nothing_to_trash",
@@ -660,7 +662,74 @@ const REJECTS: RejectCase[] = [
     },
     reason: "not_accepted",
   },
+  {
+    name: "row 14: an empty plate at a bowl stack",
+    arrange: (s) => {
+      heldPlate(s);
+      stand(s, 0, "bowls8");
+    },
+    reason: "not_accepted",
+  },
 ];
+
+// ---- a kitchen with no free place: every item can still leave the hands -------------------------
+
+describe("resolveInteract: hands can always be emptied", () => {
+  it.each([
+    ["plate", "plates7", 7, 3],
+    ["bowl", "bowls8", 8, 2],
+  ] as const)("a clean, empty %s goes back on its stack", (def, at, stackId, full) => {
+    const state = setup();
+    const item = container(state, def, { kind: "held", slot: 0 });
+    stand(state, 0, at);
+    expect(station(state, stackId).clean).toBe(full - 1);
+    expect(press(state)).toEqual([{ e: "place", slot: 0, itemId: item.id }]);
+    expect(station(state, stackId).clean).toBe(full);
+    expect(state.items.has(item.id)).toBe(false);
+    expect(heldItem(state, 0)).toBeNull();
+  });
+
+  it("a second press within half a second of taking a plate is refused; a later one puts it back", () => {
+    const state = setup();
+    stand(state, 0, "plates7");
+    press(state);
+    const plate = heldItem(state, 0)?.id;
+    state.tick += 29;
+    expect(press(state)).toEqual([{ e: "interactRejected", slot: 0, reason: "not_accepted" }]);
+    expect(heldItem(state, 0)?.id).toBe(plate);
+    state.tick += 1;
+    expect(press(state)).toEqual([{ e: "place", slot: 0, itemId: plate }]);
+    expect(station(state, 7).clean).toBe(3);
+  });
+
+  it("an empty pot goes back on a burning stove, but not within half a second of taking it", () => {
+    const state = setup();
+    lit(state, 12);
+    stand(state, 0, "stove12");
+    press(state);
+    expect(press(state)).toEqual([{ e: "interactRejected", slot: 0, reason: "on_fire" }]);
+    state.tick += 30;
+    expect(press(state)).toEqual([{ e: "place", slot: 0, itemId: POT }]);
+    expect(stationItem(state, 12)?.id).toBe(POT);
+    expect(station(state, 12).fire).not.toBeNull();
+  });
+
+  it("the extinguisher given to the trash comes back to its counter, once that is free", () => {
+    const state = setup();
+    moveItem(state, EXTINGUISHER, { kind: "held", slot: 0 });
+    const onion = putOn(state, 23, ingredientInit("onion"));
+    stand(state, 0, "trash22");
+    expect(press(state)).toEqual([{ e: "place", slot: 0, itemId: EXTINGUISHER }]);
+    expect(heldItem(state, 0)).toBeNull();
+    state.tick += 180;
+    tickReturnsAndRespawns(state, []);
+    expect(stationItem(state, 23)?.id).toBe(onion.id);
+    destroyItem(state, onion.id);
+    tickReturnsAndRespawns(state, []);
+    expect(stationItem(state, 23)?.def).toBe("extinguisher");
+    expect(checkInvariants(state)).toEqual([]);
+  });
+});
 
 describe("resolveInteract: rejections change nothing", () => {
   it.each(REJECTS)("$name → $reason", ({ arrange, reason }) => {

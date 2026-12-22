@@ -54,7 +54,7 @@ export type RejectReason =
   | "not_cooked" // cookware contents are not all cooked
   | "not_in_recipe" // the result would not be a valid partial
   | "nothing_to_serve" // nothing, or an empty container, at the serving window
-  | "nothing_to_trash" // empty container or cookware, the extinguisher, or a dirty stack at the trash
+  | "nothing_to_trash" // empty container or cookware, or a dirty stack at the trash
   | "not_throwable"; // Q without a single uncontained ingredient (bread with fillings is not single)
 
 export type InteractRule =
@@ -63,7 +63,9 @@ export type InteractRule =
   | { kind: "takeClean" } // one clean container from a stack
   | { kind: "takeDirty" } // the whole dirty stack from the dirty return (merged into a held dirty stack)
   | { kind: "loadSink" } // held dirty stack into the sink
-  | { kind: "putDown" } // held item onto the empty target station (counter, crate top, board, grill, stove)
+  // held item onto the empty target station (counter, crate top, board, grill, stove); an empty plate or bowl back on
+  // its stack; the extinguisher into the trash, from where it goes back to its home
+  | { kind: "putDown" }
   | { kind: "addToCookware" } // held ingredient into the target cookware
   | { kind: "addToContainer" } // held ingredient (bread with its fillings) onto the target plate/bowl
   | { kind: "scoopIngredient" } // target ingredient (bread with its fillings) onto the held plate/bowl (O-11)

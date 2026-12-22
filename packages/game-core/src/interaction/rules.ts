@@ -178,8 +178,13 @@ const EMPTY_HANDS_OTHERWISE = ({ view }: Terms): InteractRule =>
 // ---- H held ----------------------------------------------------------------------------------
 
 const HELD: readonly Row<ItemView>[] = [
-  // 7. S burning → reject on_fire.
-  ({ S }) => (S?.onFire === true ? reject("on_fire") : null),
+  // 7. S burning: an empty stove still takes empty cookware → putDown; else reject on_fire. There is a stove for
+  //    each piece of cookware, so a chef in a full kitchen can always free the hands for the extinguisher.
+  ({ S, I }, H) => {
+    if (S?.onFire !== true) return null;
+    const emptyCookware = H.kind === "cookware" && H.contents.length === 0;
+    return S.type === "stove" && I === null && emptyCookware ? rule("putDown") : reject("on_fire");
+  },
   // 8. H is a dirty stack: S sink → loadSink; S dirty-return with count > 0 → takeDirty (merge, O-9).
   ({ S }, H) => {
     if (H.kind !== "dirty-stack") return null;
@@ -187,7 +192,12 @@ const HELD: readonly Row<ItemView>[] = [
     if (S?.type === "dirty-return" && S.count > 0) return rule("takeDirty");
     return null;
   },
-  // 9. S holds items and is empty.
+  // 9. S is the stack of H, an empty plate or bowl → putDown (back on the stack).
+  ({ S }, H) => {
+    if (H.kind !== "container" || H.contents.length > 0) return null;
+    return S?.type === (H.def === "bowl" ? "bowl-stack" : "plate-stack") ? rule("putDown") : null;
+  },
+  //    S holds items and is empty.
   ({ S, I }, H) => {
     if (S === null || I !== null || !content().stationTypes[S.type].holdsItem) return null;
     switch (S.type) {
@@ -253,10 +263,12 @@ const HELD: readonly Row<ItemView>[] = [
         ? rule("serve")
         : reject("nothing_to_serve")
       : null,
-  // 12. S trash: H ingredient → trash; H container or cookware with contents → trash; else nothing_to_trash.
+  // 12. S trash: H ingredient → trash; H container or cookware with contents → trash; H the
+  //     extinguisher → putDown (it goes back to its home); else nothing_to_trash.
   ({ S }, H) => {
     if (S?.type !== "trash") return null;
     if (H.kind === "ingredient") return rule("trash");
+    if (H.kind === "extinguisher") return rule("putDown");
     if ((H.kind === "container" || H.kind === "cookware") && H.contents.length > 0) {
       return rule("trash");
     }

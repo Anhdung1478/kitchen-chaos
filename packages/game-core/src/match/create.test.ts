@@ -205,6 +205,7 @@ describe("createMatch: players", () => {
       spawnIndex: 1,
       body: { x: 8.5, y: 2.5, vx: 0, vy: 0, facing: 64, dashTicks: 0, dashCooldownTicks: 0 },
       heldItemId: null,
+      tookAtTick: null,
       connected: true,
       present: true,
       disconnectedAtTick: null,

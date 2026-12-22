@@ -1206,6 +1206,7 @@ export interface PlayerState {
   spawnIndex: 0 | 1 | 2 | 3;    // index among players sorted by slot (O-12)
   body: ChefBody;
   heldItemId: number | null;    // index kept by items/; the truth is Item.loc
+  tookAtTick: number | null;    // tick of the last E that picked up an item or took a clean container
   connected: boolean;
   present: boolean;             // false after removePlayer: no body, no collision, not in snapshots
   disconnectedAtTick: number | null;
@@ -1425,9 +1426,9 @@ Let H = held item, T = target (`findTarget`), S = T's station, I = the item on S
 6. T null → `reject no_target`. Otherwise → `reject nothing_to_take`.
 
 **H held**
-7. S burning → `reject on_fire`.
+7. S burning: S an empty stove and H cookware without contents → `putDown`; else `reject on_fire`.
 8. H is a dirty stack: S sink → `loadSink`; S dirty-return with count > 0 → `takeDirty` (merge, O-9); otherwise continue with the following rows.
-9. S holds items and is empty:
+9. S is a plate stack and H a plate without contents, or S a bowl stack and H a bowl without contents → `putDown` (H is destroyed, the clean count of S goes up by 1). S holds items and is empty:
    - counter or crate → `putDown`;
    - board → `putDown` if H is an ingredient and `canChop`, else `cannot_process` (non-ingredient: `not_accepted`);
    - grill → `putDown` if H is an ingredient and `canGrill`, else as above;
@@ -1442,9 +1443,11 @@ Let H = held item, T = target (`findTarget`), S = T's station, I = the item on S
     - H container, I ingredient → `scoopIngredient`, same checks as `addToContainer` (O-11);
     - otherwise → `reject occupied` (two breads, raw or burnt bread and an ingredient, bread lying on a grill and an ingredient).
 11. S serving-window: H is a container with contents → `serve`; else `reject nothing_to_serve`.
-12. S trash: H ingredient → `trash` (destroyed, bread with its fillings); H container or cookware with contents → `trash` (contents destroyed, H kept, cookware `burnTicks = 0`); else `reject nothing_to_trash`.
+12. S trash: H ingredient → `trash` (destroyed, bread with its fillings); H container or cookware with contents → `trash` (contents destroyed, H kept, cookware `burnTicks = 0`); H the extinguisher → `putDown` (as if it fell into water: it respawns at its home, §5.8); else `reject nothing_to_trash`.
 13. T null: `dropTile` → `drop`; else `reject no_target`.
 14. Otherwise → `reject not_accepted`.
+
+**A second press:** within 0.5 s (30 ticks) after a chef's `pickUp` or `takeClean` (`tookAtTick`), `resolveInteract` refuses that chef's `putDown` on a stack (`not_accepted`) or on a burning stove (`on_fire`), so an accidental double press keeps the item. The client's prompt does not know this and shows "Put down" during that time.
 
 Applying a rule is one atomic step (`moveItem`, `createItem`, `destroyItem`). Bread that goes onto a plate is emptied onto it first: its fillings and then the bread itself become direct contents of the plate. Rows 9 and 11 need nothing for filled bread: it has no transition on a board, in cookware or on a grill (`cannot_process`), and the serving window wants a container (`nothing_to_serve`). A `serve` whose dish matches no order produces `dishRejected`, not `interactRejected`. Two players in one tick: each player's rule is selected from the state **after** the earlier slots' actions. So the second player trying to take the same item sees an empty target and gets `interactRejected` (`nothing_to_take`).
 
@@ -1473,7 +1476,7 @@ Each station gets work from at most one player per tick: the first in slot order
   - Off heat, `burnTicks` is kept but doesn't advance (O-13).
   - Extinguishing a station sets the `burnTicks` of the vessel on it to 480 if it was higher, so it re-ignites 6 s later if it is still there.
 - **Pouring** needs every ingredient in the cookware to be `cooked`. Burnt contents can only be trashed.
-- **Ignition:** `fire = { spreadTicks: 0, sprayTicks: 0 }`, emit `fireStart`, then `burnEverythingOn` (every ingredient on the station, also inside cookware, a container or bread). While a station is burning, `tickFire` calls `burnEverythingOn` every tick. A burning station heats nothing.
+- **Ignition:** `fire = { spreadTicks: 0, sprayTicks: 0 }`, emit `fireStart`, then `burnEverythingOn` (every ingredient on the station, also inside cookware, a container or bread; the `burnTicks` of cookware with contents, or of the ingredient on a grill, goes up to 480 if it was lower, so burnt food neither warns nor emits `burnt` later). While a station is burning, `tickFire` calls `burnEverythingOn` every tick. A burning station heats nothing.
 - **Spread:** each burning station, in id order, does `spreadTicks += 1`. At `ticks(fireSpreadSeconds)` (600) it resets to 0. The candidates are its 4 orthogonal neighbours, in id order, that are `flammable` (counter, board, stove, grill) and not burning. With n ≥ 1 candidates, it ignites `candidates[rng.int(n)]`. A station ignited by a spread this tick doesn't spread this tick, so it spreads 600 ticks after it was lit; a station lit by heat (`tickHeat`, earlier in the same tick) is counted in the tick it was lit, so it spreads 599 ticks after its ignition tick. The sink is not `flammable` and never burns.
 - **Extinguish:** `workSpray` adds `sprayTicks += 1` on the target. At `ticks(extinguishSeconds)` (90): `fire = null`, emit `fireOut`.
 - **Wash:** sink `workTicks += 1`. At 150: one plate is washed if `dirtyPlates > 0`, otherwise one bowl. `workTicks = 0`. The clean count goes up at the lowest-id stack of that kind. Emit `washDone {stationId}` and `stats[slot].dishesWashed += 1`.

@@ -346,6 +346,30 @@ describe("promptFor agrees with the server's rule selection", () => {
       },
     ],
     [
+      "putDown",
+      (st) => {
+        give(st, 0, { kind: "container", def: "plate" });
+        placeChef(st, 0, 7.5, 2.5, 192);
+      },
+    ],
+    [
+      "putDown",
+      (st) => {
+        const stove = st.level.stations[26 - 1];
+        if (stove === undefined) throw new Error("no stove");
+        stove.fire = { spreadTicks: 0, sprayTicks: 0 };
+        give(st, 0, { kind: "cookware", def: "pot" });
+        placeChef(st, 0, 8.5, 6.5, 64);
+      },
+    ],
+    [
+      "putDown",
+      (st) => {
+        give(st, 0, { kind: "extinguisher", def: "extinguisher" });
+        placeChef(st, 0, 4.5, 6.5, 64);
+      },
+    ],
+    [
       "addToCookware",
       (st) => {
         give(st, 0, ingredientInit("rice"));

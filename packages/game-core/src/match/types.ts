@@ -38,6 +38,7 @@ export interface PlayerState {
   spawnIndex: 0 | 1 | 2 | 3; // index among players sorted by slot (O-12)
   body: ChefBody;
   heldItemId: number | null; // index kept by items/; the truth is Item.loc
+  tookAtTick: number | null; // tick of the last E that picked up an item or took a clean container
   connected: boolean;
   present: boolean; // false after removePlayer: no body, no collision, not in snapshots
   disconnectedAtTick: number | null;

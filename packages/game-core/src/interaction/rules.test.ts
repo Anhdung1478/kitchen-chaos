@@ -156,6 +156,24 @@ describe("selectInteractRule, holding something", () => {
   it("row 7: carrot at a burning board → on_fire", () => {
     expect(rule(at(ing("carrot", "raw"), st("board", { onFire: true })))).toEqual(rej("on_fire"));
   });
+  it("row 7: only empty cookware goes on a burning stove, and only on an empty one", () => {
+    const burning = (item: ItemView | null = null) => st("stove", { onFire: true, item });
+    expect(rule(at(cw("pot"), burning()))).toEqual(ok("putDown"));
+    expect(rule(at(cw("pot"), burning(cw("pan"))))).toEqual(rej("on_fire"));
+    expect(rule(at(cw("pot", [ing("rice", "raw")]), burning()))).toEqual(rej("on_fire"));
+    expect(rule(at(ct("plate"), burning()))).toEqual(rej("on_fire"));
+    expect(rule(at(cw("pot"), st("counter", { onFire: true })))).toEqual(rej("on_fire"));
+  });
+  it("row 9: an empty plate or bowl goes back on a stack of its own kind, also on an empty stack", () => {
+    for (const count of [0, 2]) {
+      expect(rule(at(ct("plate"), st("plate-stack", { count })))).toEqual(ok("putDown"));
+      expect(rule(at(ct("bowl"), st("bowl-stack", { count })))).toEqual(ok("putDown"));
+    }
+    expect(rule(at(ct("plate"), st("bowl-stack", { count: 2 })))).toEqual(rej("not_accepted"));
+    expect(rule(at(ct("bowl"), st("plate-stack", { count: 2 })))).toEqual(rej("not_accepted"));
+    const used = ct("plate", [ing("carrot", "chopped")]);
+    expect(rule(at(used, st("plate-stack", { count: 2 })))).toEqual(rej("not_accepted"));
+  });
 
   describe("row 8: holding a dirty stack", () => {
     it("at the sink → loadSink", () => {
@@ -333,14 +351,18 @@ describe("selectInteractRule, holding something", () => {
     expect(rule(at(ing("carrot", "chopped"), window()))).toEqual(rej("nothing_to_serve"));
   });
 
-  it("row 12: trash: ingredient, plate or pot with contents → trash; empty plate, extinguisher → nothing_to_trash", () => {
+  it("row 12: trash: ingredient, plate or pot with contents → trash; empty plate or pot, dirty stack → nothing_to_trash", () => {
     const trash = () => st("trash");
     expect(rule(at(ing("carrot", "raw"), trash()))).toEqual(ok("trash"));
     expect(rule(at(ct("plate", [ing("carrot", "chopped")]), trash()))).toEqual(ok("trash"));
     expect(rule(at(cw("pot", [ing("rice", "burnt", "boil")]), trash()))).toEqual(ok("trash"));
     expect(rule(at(ct("plate"), trash()))).toEqual(rej("nothing_to_trash"));
     expect(rule(at(cw("pot"), trash()))).toEqual(rej("nothing_to_trash"));
-    expect(rule(at(ext(), trash()))).toEqual(rej("nothing_to_trash"));
+    expect(rule(at(dirty(), trash()))).toEqual(rej("nothing_to_trash"));
+  });
+
+  it("row 12: the extinguisher at the trash → putDown (it goes back to its home)", () => {
+    expect(rule(at(ext(), st("trash")))).toEqual(ok("putDown"));
   });
 
   it("row 13: no target: drop tile → drop; none → no_target", () => {
@@ -376,7 +398,6 @@ describe("selectInteractRule, the earlier row wins", () => {
   it("row 7 over row 9: a plate at a burning empty counter is on_fire, not putDown", () => {
     expect(rule(at(ct("plate"), st("counter", { onFire: true })))).toEqual(rej("on_fire"));
     expect(rule(at(dirty(), st("counter", { onFire: true })))).toEqual(rej("on_fire"));
-    expect(rule(at(cw("pot"), st("stove", { onFire: true })))).toEqual(rej("on_fire"));
   });
   it("row 7 over row 10: chopped carrot at a burning counter with a plate is on_fire", () => {
     expect(
@@ -394,8 +415,8 @@ describe("selectInteractRule, the earlier row wins", () => {
   it("row 11 over row 14: a carrot at the serving window is nothing_to_serve", () => {
     expect(rule(at(ing("carrot", "raw"), st("serving-window")))).toEqual(rej("nothing_to_serve"));
   });
-  it("row 12 over row 14: the extinguisher at the trash is nothing_to_trash", () => {
-    expect(rule(at(ext(), st("trash")))).toEqual(rej("nothing_to_trash"));
+  it("row 12 over row 14: an empty pot at the trash is nothing_to_trash", () => {
+    expect(rule(at(cw("pot"), st("trash")))).toEqual(rej("nothing_to_trash"));
   });
   it("row 10 over row 13: a floor item in front is combined with, never dropped onto", () => {
     expect(
@@ -653,7 +674,18 @@ function feasibleRules(view: InteractView): InteractRule["kind"][] {
     when(S?.type === "dirty-return" && calm && S.count > 0, "takeDirty");
     return out;
   }
-  if (!calm) return out;
+  if (!calm) {
+    when(
+      S.type === "stove" && I === null && H.kind === "cookware" && H.contents.length === 0,
+      "putDown",
+    );
+    return out;
+  }
+  when(
+    H.kind === "container" && H.contents.length === 0 && S?.type === `${H.def}-stack`,
+    "putDown",
+  );
+  when(H.kind === "extinguisher" && S?.type === "trash", "putDown");
   when(H.kind === "dirty-stack" && S?.type === "dirty-return" && S.count > 0, "takeDirty");
   when(H.kind === "dirty-stack" && S?.type === "sink", "loadSink");
   if (S !== null && FIXTURE_STATION_TYPES[S.type].holdsItem && I === null) {
