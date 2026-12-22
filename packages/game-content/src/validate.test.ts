@@ -126,7 +126,7 @@ describe("validateContent: chapters", () => {
   });
 
   it("names a level that no chapter lists", () => {
-    expect(() => validateContent(withStages(1, []))).toThrow('level "night-market": in no chapter');
+    expect(() => validateContent(withStages(1, []))).toThrow('level "pho-stall": in no chapter');
   });
 
   it("names a level that is listed twice", () => {

@@ -27,7 +27,11 @@ describe("CHAPTERS", () => {
         "chapter.starter-kitchen",
         ["first-grill", "frying-corner", "starter-kitchen"],
       ],
-      ["night-market", "chapter.night-market", ["night-market"]],
+      [
+        "night-market",
+        "chapter.night-market",
+        ["pho-stall", "steam-corner", "narrow-alley", "busy-stalls", "night-market"],
+      ],
       ["floating-restaurant", "chapter.floating-restaurant", ["floating-restaurant"]],
     ]);
   });
@@ -54,6 +58,10 @@ describe("listStages", () => {
       "first-grill",
       "frying-corner",
       "starter-kitchen",
+      "pho-stall",
+      "steam-corner",
+      "narrow-alley",
+      "busy-stalls",
       "night-market",
       "floating-restaurant",
     ]);
@@ -65,7 +73,7 @@ describe("stageNumber", () => {
     expect(stageNumber("a", chapters)).toBe("1-1");
     expect(stageNumber("c", chapters)).toBe("1-3");
     expect(stageNumber("e", chapters)).toBe("2-2");
-    expect(stageNumber("night-market")).toBe("2-1");
+    expect(stageNumber("night-market")).toBe("2-5");
   });
 
   it("is null for a level outside the campaign", () => {
@@ -126,8 +134,8 @@ describe("isStageOpen", () => {
     const chapter1 = { "first-grill": 1, "frying-corner": 2, "starter-kitchen": 1 };
     expect(isStageOpen("first-grill", {}, false)).toBe(true);
     expect(isStageOpen("frying-corner", {}, false)).toBe(false);
-    expect(isStageOpen("night-market", { "starter-kitchen": 1 }, false)).toBe(false);
-    expect(isStageOpen("night-market", chapter1, false)).toBe(true);
+    expect(isStageOpen("pho-stall", { "starter-kitchen": 1 }, false)).toBe(false);
+    expect(isStageOpen("pho-stall", chapter1, false)).toBe(true);
     expect(isStageOpen("floating-restaurant", {}, true)).toBe(true);
   });
 
@@ -142,7 +150,7 @@ describe("stageAfter", () => {
   it("is the next stage, also across chapters", () => {
     expect(stageAfter("a", chapters)).toBe("b");
     expect(stageAfter("c", chapters)).toBe("d");
-    expect(stageAfter("starter-kitchen")).toBe("night-market");
+    expect(stageAfter("starter-kitchen")).toBe("pho-stall");
   });
 
   it("is null after the last stage and outside the campaign", () => {

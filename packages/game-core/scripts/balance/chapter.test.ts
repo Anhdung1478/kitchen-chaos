@@ -6,7 +6,7 @@ import { FIRST_STAR, estimateLevel } from "./model";
 import { playSteadyTeam, worstSteadyMatch } from "./steadyTeam";
 
 /** The chapters whose stages are built and tuned; add a chapter here when its stages are done. */
-const TUNED = CHAPTERS.filter((c) => c.id === "starter-kitchen");
+const TUNED = CHAPTERS.filter((c) => c.id !== "floating-restaurant");
 
 describe.each(TUNED.map((c) => [c.id, c] as const))("chapter %s", (_id, chapter) => {
   const stages = chapter.stages.map(getLevel);

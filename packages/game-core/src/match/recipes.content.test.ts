@@ -378,6 +378,12 @@ describe("the real levels unchanged, with 3 and 4 chefs present (the others idle
     "first-grill": { 2: { x: 9, y: 2 } },
     "frying-corner": { 2: { x: 8, y: 2 } },
     "starter-kitchen": { 2: { x: 2, y: 7 } },
+    // The only tile the bowls are used from.
+    "pho-stall": { 2: { x: 10, y: 3 } },
+    "steam-corner": { 2: { x: 5, y: 7 } },
+    // The middle gap between the lanes. Nobody can step aside here, so the cook goes round by an end.
+    "narrow-alley": { 2: { x: 8, y: 3 } },
+    "busy-stalls": { 2: { x: 6, y: 2 } },
     // Slot 1, not 2: an idler of slot 2 on (2,8) waits on the cook in the one-tile column-2 corridor (the
     // helper steps aside to the nearest tile with floor on all four sides, which is far from here).
     "night-market": { 1: { x: 2, y: 8 } },
@@ -612,8 +618,9 @@ describe("the wrong vessel is refused (night-market, spring rolls)", () => {
 
 describe("a washed container is used again (night-market, pho bo, 2 bowls)", () => {
   it("serves two pho bo, the second in the bowl washed after the first", () => {
-    const level = withMenu(firstLevelWith("pho-bo"), ["pho-bo"]);
-    const run = setup(level, 2, 1);
+    const level = withMenu(levelById("night-market"), ["pho-bo"]);
+    const two = { ...level.profiles["2"], bowlCount: 2 };
+    const run = setup({ ...level, profiles: { ...level.profiles, "2": two } }, 2, 1);
     const { d } = run;
     const bowls = at(d, 14, 8);
     expect(d.state.level.stations[bowls - 1]?.clean).toBe(2);

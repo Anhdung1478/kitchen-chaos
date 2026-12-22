@@ -20,6 +20,10 @@ describe("levels", () => {
     "first-grill",
     "frying-corner",
     "starter-kitchen",
+    "pho-stall",
+    "steam-corner",
+    "narrow-alley",
+    "busy-stalls",
     "night-market",
     "floating-restaurant",
   ];
