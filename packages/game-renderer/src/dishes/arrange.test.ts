@@ -354,7 +354,7 @@ describe("arrangeContents lifts a base clear of a liquid", () => {
     ["container:bowl", "soup-bones"],
   ] as const;
   for (const [key, liquidId] of cases) {
-    it(`${key}: a flat base's top is 0.02 above the liquid top, idempotent`, () => {
+    it(`${key}: a flat base's top is 0.05 above the liquid top, idempotent`, () => {
       const k = kit();
       const holderObj = holder(k, key);
       const paper = ingredient(k, "rice-paper", "raw");
@@ -363,8 +363,8 @@ describe("arrangeContents lifts a base clear of a liquid", () => {
       const first = transforms([liquid, paper]);
       const liquidTop = top(liquid, liquid.position.y, liquid.scale.y);
       const paperTop = top(paper, paper.position.y, paper.scale.y);
-      expect(paperTop - liquidTop).toBeGreaterThanOrEqual(0.02 - 1e-9);
-      expect(paperTop - liquidTop).toBeLessThan(0.021);
+      expect(paperTop - liquidTop).toBeGreaterThanOrEqual(0.05 - 1e-9);
+      expect(paperTop - liquidTop).toBeLessThan(0.051);
       arrangeContents(holderObj, [liquid, paper]);
       expect(transforms([liquid, paper])).toBe(first);
     });

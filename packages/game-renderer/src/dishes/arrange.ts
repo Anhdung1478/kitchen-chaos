@@ -14,7 +14,7 @@ const LIQUID_SEPARATION = 0.004;
 /** The radius at which a liquid look exactly fills a holder with scale 1: the puddle models are 0.2 wide. */
 const LIQUID_REFERENCE_RADIUS = 0.2;
 /** The base layer's top is lifted to clear the liquid surface by this much, so rice shows through a curry or broth. */
-const LIQUID_CLEARANCE = 0.02;
+const LIQUID_CLEARANCE = 0.05;
 const SLOT_TURN = (72 * Math.PI) / 180;
 
 const FALLBACK = DEFAULT_ANCHORS.container;
@@ -52,7 +52,7 @@ function layerOf(item: Object3D): ContentLayer {
  *   lap, so no two items share a position (a holder with one slot stacks them on it). A second base counts as a topping.
  *
  * When the contents include a liquid, the base (and the toppings on it) are lifted just enough for the base's top to
- * clear the liquid surface by 0.02. It never removes items that left the contents: the caller detaches stale items.
+ * clear the liquid surface by 0.05. It never removes items that left the contents: the caller detaches stale items.
  *
  * The holder takes the place of the bowl or pot an item stands in on its own, so that one is hidden.
  *
