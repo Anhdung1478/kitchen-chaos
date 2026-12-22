@@ -34,6 +34,9 @@
   --kc-timer-danger: #e0402f;
   --kc-scrim: rgba(46, 31, 22, 0.55);
   --kc-scrim-hud: rgba(46, 31, 22, 0.34);
+  /* The page backdrop: the checker's darker tile (cream-100) and the warm edge around it. */
+  --kc-backdrop-tile: rgba(247, 232, 206, 0.52);
+  --kc-backdrop-edge: rgba(138, 92, 54, 0.14);
 
   /* Chef colours */
   --kc-chef-fallback: #c9ced6;
@@ -146,6 +149,8 @@
   --kc-shadow-card: 0 3px 0 var(--kc-cream-300), 0 6px 14px rgba(46, 31, 22, 0.08);
   --kc-shadow-panel: 0 7px 0 var(--kc-cream-300), 0 18px 34px rgba(46, 31, 22, 0.16);
   --kc-shadow-float: 0 10px 24px rgba(46, 31, 22, 0.24);
+  --kc-shadow-prompt: 0 2px 8px rgba(46, 31, 22, 0.14);
+  --kc-shadow-sheen: inset 0 2px 0 rgba(255, 255, 255, 0.55);
   --kc-shadow-inset: inset 0 2px 4px rgba(46, 31, 22, 0.09);
   --kc-ring-focus: 0 0 0 3px var(--kc-cream-50), 0 0 0 6px var(--kc-blueberry-600);
 

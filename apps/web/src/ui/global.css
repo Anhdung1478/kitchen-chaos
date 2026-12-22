@@ -16,20 +16,20 @@ body,
 
 body {
   background:
-    radial-gradient(ellipse at 50% 30%, transparent 45%, rgba(138, 92, 54, 0.14) 100%),
+    radial-gradient(ellipse at 50% 30%, transparent 45%, var(--kc-backdrop-edge) 100%),
     linear-gradient(
       45deg,
-      rgb(247 232 206 / 52%) 25%,
+      var(--kc-backdrop-tile) 25%,
       transparent 25%,
       transparent 75%,
-      rgb(247 232 206 / 52%) 75%
+      var(--kc-backdrop-tile) 75%
     ),
     linear-gradient(
       45deg,
-      rgb(247 232 206 / 52%) 25%,
+      var(--kc-backdrop-tile) 25%,
       transparent 25%,
       transparent 75%,
-      rgb(247 232 206 / 52%) 75%
+      var(--kc-backdrop-tile) 75%
     ),
     var(--kc-cream-50);
   background-size:
