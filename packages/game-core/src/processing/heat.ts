@@ -106,10 +106,19 @@ export function igniteStation(state: MatchState, stationId: number, events: Game
   burnEverythingOn(state, stationId);
 }
 
-/** Every ingredient on the station, including inside cookware, a container or bread on it, becomes "burnt". */
+/**
+ * Every ingredient on the station, including inside cookware, a container or bread on it, becomes "burnt". The burn
+ * timer of a vessel with food (cookware, or the ingredient on a grill) moves to the burnt mark with it: burnt food
+ * gives no more warning, and it ignites igniteSeconds later if it is still heated after the fire.
+ */
 export function burnEverythingOn(state: MatchState, stationId: number): void {
   const item = stationItem(state, stationId); // throws on an unknown station
   if (item === null) return;
+  const hasTimer =
+    item.kind === "cookware"
+      ? item.contents.length > 0
+      : item.kind === "ingredient" && station(state, stationId).type === "grill";
+  if (hasTimer) item.burnTicks = Math.max(item.burnTicks, ticks(tuning().burnSeconds));
   if (item.kind === "ingredient") burn(state, item);
   else if (item.kind === "cookware" || item.kind === "container") {
     for (const child of contentsOf(state, item)) {

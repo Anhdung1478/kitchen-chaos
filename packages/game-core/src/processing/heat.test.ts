@@ -411,7 +411,7 @@ describe("burnEverythingOn", () => {
     expect(checkInvariants(state)).toEqual([]);
   });
 
-  it("a stove with a pot: its contents are burnt, the pot's burn timer untouched", () => {
+  it("a stove with a pot: its contents are burnt, the pot's burn timer moves to the burnt mark", () => {
     const state = fresh();
     const rice = putIn(state, POT, ingredientInit("rice"), {
       progressVia: "boil",
@@ -422,7 +422,7 @@ describe("burnEverythingOn", () => {
     burnEverythingOn(state, POT_STOVE);
     expectBurnt(rice, null);
     expectBurnt(egg, "boil");
-    expect(getItem(state, POT).burnTicks).toBe(30);
+    expect(getItem(state, POT).burnTicks).toBe(480);
     expect(checkInvariants(state)).toEqual([]);
   });
 

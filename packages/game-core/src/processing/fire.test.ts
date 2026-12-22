@@ -15,7 +15,7 @@ import {
   resolvePrep,
   selectInteractRule,
 } from "../interaction";
-import { checkInvariants, getItem, heldItem, stationItem } from "../items";
+import { checkInvariants, getItem, heldItem, moveItem, stationItem } from "../items";
 import { isWalkableTile } from "../level";
 import type { MatchState } from "../match";
 import { createRng } from "../rng";
@@ -335,6 +335,48 @@ describe("tickFire: safety", () => {
       expect(out).toEqual([{ e: "fireOut", stationId: id }]);
     }
     expect(burningIds(state)).toEqual([]);
+  });
+});
+
+describe("food a fire has burnt, once the fire is out", () => {
+  it.each([
+    ["in the pot on its stove", POT_STOVE, 200],
+    ["on the grill", 17, 0],
+  ])(
+    "%s gives no burn warning and no second burnt event, and ignites after 6 s",
+    (_, id, before) => {
+      const state = fresh();
+      const food =
+        id === POT_STOVE
+          ? putIn(state, POT, ingredientInit("rice", "cooked"), { method: "boil" })
+          : putOn(state, id, ingredientInit("bread", "raw"));
+      const vessel = id === POT_STOVE ? getItem(state, POT) : food;
+      vessel.burnTicks = before;
+      ignite(state, id);
+      expect(food.state).toBe("burnt");
+      expect(vessel.burnTicks).toBe(480);
+      run(state, 100, { heat: true });
+      const station = state.level.stations[id - 1];
+      if (station === undefined) throw new Error("no station");
+      station.fire = null; // put out
+      expect(run(state, 360, { heat: true })).toEqual([
+        { call: 360, event: { e: "fireStart", stationId: id } },
+      ]);
+    },
+  );
+
+  it("a pot of food that burnt on a counter is not about to burn on a stove; an empty pot stays at 0", () => {
+    const state = fresh();
+    const pot = getItem(state, POT);
+    putIn(state, POT, ingredientInit("rice"));
+    moveItem(state, POT, { kind: "onStation", stationId: COUNTER });
+    ignite(state, COUNTER, PAN_STOVE);
+    expect(pot.burnTicks).toBe(480);
+    expect(getItem(state, PAN).burnTicks).toBe(0);
+    moveItem(state, POT, { kind: "onStation", stationId: POT_STOVE });
+    expect(run(state, 360, { heat: true })).toEqual([
+      { call: 360, event: { e: "fireStart", stationId: POT_STOVE } },
+    ]);
   });
 });
 
