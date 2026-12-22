@@ -1,6 +1,6 @@
 import { OrthographicCamera, Vector3 } from "three";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { AnchorRegistry, separateTags, type TagBox } from "./anchors";
+import { AnchorRegistry, separateTags, type Placement, type TagBox } from "./anchors";
 
 const SIZE = { width: 800, height: 600 };
 
@@ -209,7 +209,7 @@ describe("AnchorRegistry placement", () => {
     const reg = new AnchorRegistry();
     const label = sized();
     reg.register("prompt", label, at(0, 0, 0), {
-      place: { clearance: 28, avoid: at(5, 0, 5), avoidSize: { w: 40, h: 80 } },
+      place: { at: "around", clearance: 28, avoid: at(5, 0, 5), avoidSize: { w: 40, h: 80 } },
     });
     reg.project(topDown(), SIZE);
     expect(label.style.transform).toBe("translate3d(400px, 272px, 0px)");
@@ -220,7 +220,7 @@ describe("AnchorRegistry placement", () => {
     const label = sized();
     // the chef is drawn 10 px above the target on screen (0.25 units), so the prompt above hits it
     reg.register("prompt", label, at(0, 0, 0), {
-      place: { clearance: 28, avoid: at(0, 0, -0.5), avoidSize: { w: 40, h: 80 } },
+      place: { at: "around", clearance: 28, avoid: at(0, 0, -0.5), avoidSize: { w: 40, h: 80 } },
     });
     reg.project(topDown(), SIZE);
     expect(label.style.transform).toBe("translate3d(400px, 352px, 0px)");
@@ -257,7 +257,7 @@ describe("AnchorRegistry measuring", () => {
     const prompt = counted(120, 28);
     reg.register("name-0", tag.el, at(0, 0, 0), { group: "nametag", order: 0 });
     reg.register("prompt", prompt.el, at(0, 0, 0), {
-      place: { clearance: 28, avoid: () => false, avoidSize: { w: 40, h: 80 } },
+      place: { at: "around", clearance: 28, avoid: () => false, avoidSize: { w: 40, h: 80 } },
     });
     const camera = topDown();
     reg.project(camera, SIZE);
@@ -293,7 +293,12 @@ describe("AnchorRegistry measuring", () => {
       callback([{ target, borderBoxSize: [{ inlineSize, blockSize }] }] as never, {} as never);
     return { log, resize };
   }
-  const placed = { clearance: 28, avoid: () => false, avoidSize: { w: 40, h: 80 } };
+  const placed: Placement = {
+    at: "around",
+    clearance: 28,
+    avoid: () => false,
+    avoidSize: { w: 40, h: 80 },
+  };
 
   it("follows a size change reported by the ResizeObserver, without reading the layout", () => {
     const { log, resize } = stubObserver();
@@ -344,7 +349,12 @@ describe("AnchorRegistry measuring", () => {
 
 describe("AnchorRegistry prompt and name tags", () => {
   const sizedAt = (w: number, h: number): HTMLElement => counted(w, h).el;
-  const clearOfTags = { clearance: 28, avoid: () => false, avoidSize: { w: 40, h: 80 } };
+  const clearOfTags: Placement = {
+    at: "around",
+    clearance: 28,
+    avoid: () => false,
+    avoidSize: { w: 40, h: 80 },
+  };
 
   it("drops the prompt below its point when a name tag (any chef's) sits where it would be", () => {
     const reg = new AnchorRegistry();
@@ -353,7 +363,7 @@ describe("AnchorRegistry prompt and name tags", () => {
     // the tag's bottom is at y 272 (0.7 units above the centre), where the prompt would go
     reg.register("name-1", tag, at(0, 0, -0.7), { group: "nametag", order: 1 });
     reg.register("prompt", prompt, at(0, 0, 0), {
-      place: { ...clearOfTags, avoidGroup: "nametag" },
+      place: { ...clearOfTags, avoidGroups: ["nametag"] },
     });
     reg.project(topDown(), SIZE);
     expect(tag.style.transform).toBe("translate3d(400px, 272px, 0px)");
@@ -368,7 +378,7 @@ describe("AnchorRegistry prompt and name tags", () => {
     reg.register("name-0", mine, at(-1.5, 0, -0.7), { group: "nametag", order: 0 });
     reg.register("name-1", theirs, at(1.5, 0, -0.7), { group: "nametag", order: 1 });
     reg.register("prompt", prompt, at(0, 0, 0), {
-      place: { ...clearOfTags, avoidGroup: "nametag" },
+      place: { ...clearOfTags, avoidGroups: ["nametag"] },
     });
     reg.project(topDown(), SIZE);
     // tags 100 wide at x 340 and 460 (120 apart, so not lifted): the prompt (x 350-450) overlaps both
@@ -377,7 +387,7 @@ describe("AnchorRegistry prompt and name tags", () => {
     expect(prompt.style.transform).toBe("translate3d(400px, 352px, 0px)");
   });
 
-  it("stays above when above and below are equally blocked (the tie goes to above)", () => {
+  it("goes over the upper tag when tags block both above and below", () => {
     const reg = new AnchorRegistry();
     const above = sizedAt(100, 24);
     const below = sizedAt(100, 24);
@@ -385,10 +395,30 @@ describe("AnchorRegistry prompt and name tags", () => {
     reg.register("name-0", above, at(0, 0, -0.7), { group: "nametag", order: 0 });
     reg.register("name-1", below, at(0, 0, 1.6), { group: "nametag", order: 1 }); // bottom y 364
     reg.register("prompt", prompt, at(0, 0, 0), {
-      place: { ...clearOfTags, avoidGroup: "nametag" },
+      place: { ...clearOfTags, avoidGroups: ["nametag"] },
     });
     reg.project(topDown(), SIZE);
-    expect(prompt.style.transform).toBe("translate3d(400px, 272px, 0px)");
+    expect(prompt.style.transform).toBe("translate3d(400px, 244px, 0px)");
+  });
+
+  it("moves a centred label of a group clear of a tag, and the prompt clear of both", () => {
+    const reg = new AnchorRegistry();
+    const tag = sizedAt(100, 24);
+    const prompt = sizedAt(100, 24);
+    const ring = document.createElement("div");
+    // registered before the ring, as in the HUD: the ring is still placed first
+    reg.register("prompt", prompt, at(0, 0, 0), {
+      place: { ...clearOfTags, avoidGroups: ["nametag", "held-ring"] },
+    });
+    reg.register("name-0", tag, at(0, 0, -0.7), { group: "nametag", order: 0 }); // y 248-272
+    reg.register("held-ring-0", ring, at(0, 0, -1), {
+      group: "held-ring",
+      place: { at: "centred", size: { w: 32, h: 32 }, avoidGroups: ["nametag", "held-ring"] },
+    });
+    reg.project(topDown(), SIZE);
+    // centred on y 260, inside the tag: the way up is as short as the way down
+    expect(ring.style.transform).toBe("translate3d(400px, 228px, 0px)");
+    expect(prompt.style.transform).toBe("translate3d(400px, 352px, 0px)");
   });
 
   it("ignores the tags when the placement names no group", () => {

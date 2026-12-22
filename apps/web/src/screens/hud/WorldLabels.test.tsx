@@ -111,16 +111,16 @@ describe("WorldLabels", () => {
     act(() => useTargetStore.getState().set(takePork));
     publishFrame(runtime.frame(1000));
     const place = register.mock.calls.find(([id]) => id === "prompt")?.[3]?.place;
-    expect(place?.avoidGroup).toBe("nametag");
+    expect(place?.avoidGroups).toEqual(["nametag", "held-ring"]);
     expect(register.mock.calls.find(([id]) => id === "name-0")?.[3]?.group).toBe("nametag");
     const out = new Vector3();
     // a target at a station: the acting chef is drawn near it, so the prompt keeps clear of the chef
-    expect(place?.avoid(out)).toBe(true);
+    expect(place?.avoid?.(out)).toBe(true);
     // no target: the prompt already sits over the chef's head, so there is no chef to avoid
     act(() =>
       useTargetStore.getState().set({ ...takePork, target: null, interact: { kind: "drop" } }),
     );
-    expect(place?.avoid(out)).toBe(false);
+    expect(place?.avoid?.(out)).toBe(false);
     register.mockRestore();
   });
 
