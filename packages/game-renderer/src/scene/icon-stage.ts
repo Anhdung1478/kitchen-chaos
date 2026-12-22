@@ -15,12 +15,11 @@ export interface IconStage {
 const PORTRAIT_DIR = new Vector3(0.28, 0.34, 0.9).normalize();
 const PORTRAIT_DISTANCE = 20;
 
+/** Frames a chef from the front, a little above and to the side, so its face shows and not only its hat. */
 function fitPortraitCamera(camera: OrthographicCamera, box: Box3, padding: number): void {
   if (box.isEmpty()) return;
+  // Aimed at the middle: any bias in the square frame would only add empty space on the other side.
   const centre = box.getCenter(new Vector3());
-  // Bias slightly upward so the chef's face and hat sit prominently in circular avatars.
-  const size = box.getSize(new Vector3());
-  centre.y += size.y * 0.08;
   camera.position.copy(centre).addScaledVector(PORTRAIT_DIR, PORTRAIT_DISTANCE);
   camera.up.set(0, 1, 0);
   camera.lookAt(centre);
@@ -47,7 +46,10 @@ function fitPortraitCamera(camera: OrthographicCamera, box: Box3, padding: numbe
   camera.updateProjectionMatrix();
 }
 
-/** A square scene with the game's angle and lighting, for rendering recipe and ingredient icons. */
+/**
+ * A square scene with the game's lighting, for rendering icons. Chefs are framed with a front-3/4 portrait camera;
+ * every other model (dishes, ingredients) with the game camera's angle.
+ */
 export function createIconStage(kit: RendererKit, theme: LevelId = "starter-kitchen"): IconStage {
   const scene = new Scene();
   const rig = createLightingRig(kit, theme, { shadows: false });
