@@ -268,8 +268,11 @@ const control = createServer((req, res) => {
       });
       return;
     }
-    const url = new URL(req.url ?? "/", "http://127.0.0.1");
-    if (req.method === "GET" && url.pathname === "/reset-mails") {
+    // A target such as "//" is no URL at all; it falls through to the 404.
+    const target = req.url ?? "/";
+    const base = "http://127.0.0.1";
+    const url = URL.canParse(target, base) ? new URL(target, base) : null;
+    if (req.method === "GET" && url?.pathname === "/reset-mails") {
       const to = url.searchParams.get("to") ?? "";
       reply(res, 200, { codes: resetCodes.get(to) ?? [], noAccount });
       return;

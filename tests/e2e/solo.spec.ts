@@ -81,10 +81,13 @@ test("with a second player both must be ready, and the start waits while one rel
   await joinRoom(guest.page, code);
   await expect(start).toBeDisabled();
   await expect(hint).toHaveText("Waiting for everyone to be ready.");
+  // The host's own ready flag is not enough: the guest's is needed too.
+  await setReady(host.page);
+  await expect(host.page.getByTestId("lobby-slot-0")).toHaveAttribute("data-ready", "true");
+  await expect(start).toBeDisabled();
+  await expect(hint).toHaveText("Waiting for everyone to be ready.");
   await setReady(guest.page);
   await expect(host.page.getByTestId("lobby-slot-1")).toHaveAttribute("data-ready", "true");
-  await expect(start).toBeDisabled();
-  await setReady(host.page);
   await expect(start).toBeEnabled();
 
   // A reload, held open halfway: the guest's page is gone until it comes back.
