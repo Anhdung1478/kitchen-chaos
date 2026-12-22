@@ -1,14 +1,17 @@
+/* A strip like a toast: the state's colour is the bar at its left, not a card. */
 .notice {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--kc-space-3);
   width: 100%;
-  max-width: 27.5rem;
-  padding: var(--kc-space-2) var(--kc-space-3) var(--kc-space-2) var(--kc-space-4);
+  padding: 0.375rem 0.375rem 0.375rem 0.875rem;
   background: var(--kc-tag-face);
   color: var(--kc-egg-50);
   border: 1px solid var(--kc-trim-dim);
-  border-left: 4px solid var(--kc-warn);
-  border-radius: var(--kc-radius-md);
+  border-left: 0.25rem solid var(--kc-warn);
+  border-radius: var(--kc-radius-cell);
+  font-size: 0.9375rem;
+  line-height: 1.35;
+  font-weight: 700;
 }

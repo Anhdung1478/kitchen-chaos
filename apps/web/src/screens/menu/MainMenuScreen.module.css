@@ -1,79 +1,125 @@
+/* Who you are and where you can go on the left, the one plate for playing on the right. The language
+   switch has a row of its own, in the flow: nothing floats over the content. */
 .page {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: var(--kc-space-6);
+  isolation: isolate;
+  display: grid;
+  grid-template-columns: 1fr minmax(0, 24rem) minmax(0, 28rem) 1fr;
+  grid-template-rows: auto 1fr auto auto auto 1fr;
+  grid-template-areas:
+    "language language language language"
+    ". . . ."
+    ". head play ."
+    ". links play ."
+    ". logout play ."
+    ". . . .";
   min-height: 100%;
-  padding: var(--kc-space-5);
+  padding: 0.875rem 1.5rem 1rem;
 }
 
-/* In the flow, not pinned over the content: when the window is short or narrow the bar wraps and
-   pushes the content down instead of covering it. The auto margins on the tagline and the grid
-   keep the middle block centred and the bar and Log out at the page's edges when there is room. */
-.top {
+.language {
+  grid-area: language;
+  justify-self: end;
+}
+
+/* The left column is as wide as the logo needs; what is under it keeps a gap to the plate. */
+.head {
+  grid-area: head;
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--kc-space-3) var(--kc-space-4);
-  width: 100%;
+  flex-direction: column;
+  gap: var(--kc-space-2);
+  min-width: 0;
+  text-shadow: 0 0.0625rem 0.375rem var(--kc-then-950);
 }
 
 .logo {
+  composes: logo from "../auth/AuthLayout.module.css";
+}
+
+.head .logo {
   margin: 0;
-  color: var(--kc-son-500);
-  font-family: var(--kc-font-display);
-  font-size: var(--kc-text-h1-size);
-  line-height: var(--kc-text-h1-line);
-  font-weight: var(--kc-text-h1-weight);
-  text-shadow: var(--kc-shadow-logo-sm);
+  text-align: left;
+}
+
+.tagline {
+  max-width: 19rem;
+  margin: 0;
+  color: var(--kc-egg-200);
+  font-size: 0.9375rem;
+  line-height: 1.4;
 }
 
 .user {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: var(--kc-space-3);
+  gap: 0.875rem;
+  margin-top: var(--kc-space-4);
+  padding-left: 0.25rem;
+}
+
+.who {
+  min-width: 0;
 }
 
 .greeting {
   margin: 0;
-  font-family: var(--kc-font-display);
-  font-size: var(--kc-text-h2-size);
-  font-weight: var(--kc-text-h2-weight);
+  color: var(--kc-egg-50);
+  font-size: 1.25rem;
+  line-height: 1.3;
+  font-weight: 800;
+  overflow-wrap: anywhere;
 }
 
-.tagline {
-  margin-top: auto;
-  color: var(--kc-ink-600);
-  text-align: center;
+/* The campaign line: the stage reached and the stars, as figures to read at a glance. */
+.who [data-testid="menu-progress"] {
+  color: var(--kc-egg-200);
+  font-size: 0.9375rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums lining-nums;
 }
 
-.grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--kc-space-3);
+.who [data-testid="menu-progress"] svg {
+  color: var(--kc-gold-400);
+}
+
+.links {
+  grid-area: links;
+  display: flex;
+  flex-direction: column;
+  gap: var(--kc-space-2);
   width: 100%;
-  max-width: 27.5rem;
-  margin-bottom: auto;
+  max-width: 18rem;
+  margin-top: var(--kc-space-5);
+}
+
+/* A list: the icon and the words start at the left. Quiet buttons on a picture need a ground. */
+.links .link,
+.logout {
+  justify-content: flex-start;
+}
+
+.links .link:not(:hover) {
+  background: var(--kc-plate-quiet-face);
+}
+
+.links .link svg {
+  color: var(--kc-gold-500);
 }
 
 .logout {
-  align-self: flex-end;
+  grid-area: logout;
+  justify-self: start;
+  margin-top: var(--kc-space-5);
 }
 
-/* Not tall (1280x720): the Play panel, the four buttons and Log out fit under the top bar without
-   a page scrollbar. A short window (640x360) tightens further; it still scrolls as a page. */
-@media (max-height: 800px) {
-  .page {
-    gap: var(--kc-space-4);
-  }
+.logout:not(:hover) {
+  background: var(--kc-plate-quiet-face);
 }
 
-@media (max-height: 480px) {
-  .page {
-    gap: var(--kc-space-3);
-    padding: var(--kc-space-3) var(--kc-space-5);
-  }
+.play {
+  grid-area: play;
+  align-self: center;
+  display: flex;
+  flex-direction: column;
+  gap: var(--kc-gap-plate);
+  min-width: 0;
 }

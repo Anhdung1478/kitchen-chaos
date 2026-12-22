@@ -179,13 +179,6 @@ describe("ForgotPasswordScreen, step 1", () => {
     expect(byId("forgot-email")).not.toHaveAttribute("aria-invalid");
   });
 
-  it("is placed from the top, unlike login, so that its box can grow downward", async () => {
-    renderAt();
-    expect(screen.getByRole("main")).toHaveClass("anchored");
-    await userEvent.click(byId("forgot-to-login"));
-    expect(screen.getByRole("main")).not.toHaveClass("anchored");
-  });
-
   it("puts a server validation error on the email field", async () => {
     fetchMock.mockResolvedValue(
       apiError(400, "validation", undefined, { email: "invalid_format" }),

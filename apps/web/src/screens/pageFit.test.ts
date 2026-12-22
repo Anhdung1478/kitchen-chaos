@@ -46,26 +46,15 @@ describe("settings in a window 480 px tall or less", () => {
 });
 
 describe("menu-level screens in a window 800 px tall or less (1280x720: no page scrollbar)", () => {
-  it("the main menu tightens the gap between its blocks", () => {
-    const rules = media(css("menu/MainMenuScreen.module.css"), "(max-height: 800px)");
-    expect(rules).toMatch(/\.page\s*\{[^}]*gap:\s*var\(--kc-space-4\)/);
-  });
-
-  it("login and register tighten the page, the form and the switch line", () => {
-    const rules = media(css("auth/AuthLayout.module.css"), "(max-height: 800px)");
-    expect(rules).toMatch(/\.page\s*\{[^}]*padding-block:\s*var\(--kc-space-3\)/);
-    expect(rules).toMatch(/\.form\s*\{[^}]*gap:\s*var\(--kc-space-3\)/);
-  });
-
-  it("the language switch shares the logo's row only when the window is wide enough, and stays in the flow", () => {
-    const rules = media(
-      css("auth/AuthLayout.module.css"),
-      "(max-height: 800px) and (min-width: 801px)",
-    );
-    expect(rules).toMatch(/\.page\s*\{[^}]*display:\s*grid/);
-    expect(rules).toMatch(/\.language\s*\{[^}]*grid-row:\s*1/);
-    expect(rules).toMatch(/\.logo\s*\{[^}]*grid-row:\s*1/);
-    expect(css("auth/AuthLayout.module.css")).not.toMatch(/position:\s*absolute/);
+  it("the menu and the sign-in screens are drawn once, in rem, so that no rule reflows them", () => {
+    for (const rel of ["menu/MainMenuScreen.module.css", "auth/AuthLayout.module.css"]) {
+      expect(css(rel)).not.toMatch(/position:\s*absolute/);
+      expect(css(rel)).not.toMatch(/@media \(max-height: 800px\)/);
+    }
+    // The root size follows the window (global.css), and the logo stands at 18 % of its height.
+    expect(css("auth/AuthLayout.module.css")).toMatch(/\.logo\s*\{[^}]*18vh/);
+    // Placed from the top: a plate that grows (password reset) moves nothing above it.
+    expect(css("auth/AuthLayout.module.css")).not.toMatch(/\.page\s*\{[^}]*justify-content/);
   });
 
   it("the settings screen pins the frame to the page and scrolls the open tab inside the panel", async () => {

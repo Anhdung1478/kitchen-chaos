@@ -12,7 +12,7 @@ import { errorMessage } from "../../i18n/labels";
 import { useT } from "../../i18n/useT";
 import { roomClient } from "../../net/roomClient";
 import { useRoom } from "../../state/room";
-import { Button, Icon, Panel, TextField } from "../../ui";
+import { Button, Heading, Icon, Panel, TextField } from "../../ui";
 import { useFocusFirstInvalid } from "../auth/formErrors";
 import { useRequest } from "../lobby/useRequest";
 import styles from "./PlayPanel.module.css";
@@ -129,7 +129,13 @@ export function PlayPanel() {
   };
 
   return (
-    <Panel title={t("menu.play")} className={styles.panel} data-testid="menu-play">
+    <Panel
+      variant="ornate"
+      padding="lg"
+      title={t("menu.play")}
+      className={styles.panel}
+      data-testid="menu-play"
+    >
       <div className={styles.create}>
         <Button
           size="lg"
@@ -141,13 +147,15 @@ export function PlayPanel() {
         >
           {t("menu.createRoom")}
         </Button>
-        <p className={styles.hint}>{t("menu.createRoomHint")}</p>
+        {/* One line under the button: what went wrong takes the hint's place. */}
         {createCode ? (
           <p className={styles.error} role="alert" data-testid="menu-create-error">
             <Icon name="cross" size={16} />
             <span>{errorMessage(t, createCode)}</span>
           </p>
-        ) : null}
+        ) : (
+          <p className={styles.hint}>{t("menu.createRoomHint")}</p>
+        )}
       </div>
       <form
         ref={formRef}
@@ -160,7 +168,9 @@ export function PlayPanel() {
         onCompositionEnd={endComposition}
         noValidate
       >
-        <h3 className={styles.joinTitle}>{t("menu.joinRoom")}</h3>
+        <Heading level={3} center>
+          {t("menu.joinRoom")}
+        </Heading>
         <div className={styles.joinRow}>
           <TextField
             className={styles.codeField}

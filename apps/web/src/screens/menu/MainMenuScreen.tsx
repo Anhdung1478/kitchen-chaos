@@ -6,7 +6,7 @@ import { StageProgress } from "../../campaign/StageProgress";
 import { useOwnStars } from "../../campaign/useOwnStars";
 import { useT } from "../../i18n/useT";
 import { useSession } from "../../state/session";
-import { Button, ChefPortrait, LanguageSwitch } from "../../ui";
+import { Backdrop, Button, ChefPortrait, LanguageSwitch } from "../../ui";
 import { PlayPanel } from "./PlayPanel";
 import { RoomClosedNotice } from "./RoomClosedNotice";
 import styles from "./MainMenuScreen.module.css";
@@ -27,11 +27,16 @@ export function MainMenuScreen() {
 
   return (
     <main className={styles.page}>
-      <div className={styles.top}>
+      <Backdrop />
+      <div className={styles.language}>
+        <LanguageSwitch />
+      </div>
+      <div className={styles.head}>
         <h1 className={styles.logo}>{t("common.appName")}</h1>
+        <p className={styles.tagline}>{t("menu.tagline")}</p>
         <div className={styles.user}>
-          {user ? <ChefPortrait chefId={user.chefId} size={48} /> : null}
-          <div>
+          {user ? <ChefPortrait chefId={user.chefId} size={52} /> : null}
+          <div className={styles.who}>
             <p className={styles.greeting} data-testid="menu-greeting">
               {t("menu.greeting", { name: user?.displayName ?? "" })}
             </p>
@@ -39,16 +44,17 @@ export function MainMenuScreen() {
               <StageProgress summary={campaignSummary(stars)} data-testid="menu-progress" />
             )}
           </div>
-          <LanguageSwitch />
         </div>
       </div>
-      <p className={styles.tagline}>{t("menu.tagline")}</p>
-      <RoomClosedNotice />
-      <PlayPanel />
-      <div className={styles.grid}>
+      {/* Before the links in the document: playing is the first thing the keyboard reaches. */}
+      <div className={styles.play}>
+        <RoomClosedNotice />
+        <PlayPanel />
+      </div>
+      <div className={styles.links}>
         <Button
+          className={styles.link}
           variant="ghost"
-          size="md"
           icon="trophy"
           onClick={go(PATHS.profile)}
           data-testid="menu-profile"
@@ -56,8 +62,8 @@ export function MainMenuScreen() {
           {t("menu.profile")}
         </Button>
         <Button
+          className={styles.link}
           variant="ghost"
-          size="md"
           icon="clock"
           onClick={go(PATHS.history)}
           data-testid="menu-history"
@@ -65,8 +71,8 @@ export function MainMenuScreen() {
           {t("menu.history")}
         </Button>
         <Button
+          className={styles.link}
           variant="ghost"
-          size="md"
           icon="knife"
           onClick={go(PATHS.howToPlay)}
           data-testid="menu-how-to-play"
@@ -74,8 +80,8 @@ export function MainMenuScreen() {
           {t("menu.howToPlay")}
         </Button>
         <Button
+          className={styles.link}
           variant="ghost"
-          size="md"
           icon="gear"
           onClick={go(PATHS.settings)}
           data-testid="menu-settings"
@@ -85,8 +91,7 @@ export function MainMenuScreen() {
       </div>
       <Button
         className={styles.logout}
-        variant="ghost"
-        size="sm"
+        variant="danger"
         loading={loggingOut}
         onClick={logout}
         data-testid="menu-logout"
