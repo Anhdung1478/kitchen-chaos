@@ -171,7 +171,7 @@ If the address changes (a new quick tunnel), send the new one; accounts and save
 
 ## What was verified
 
-On 2026-12-22 the production stack was built and run from this repository with the commands in "Running with Compose" on one Windows 10 PC (Docker Desktop, engine 29.7.2, 16 GB of RAM), and then reached through a Cloudflare quick tunnel (`cloudflared tunnel --url http://localhost:8080`) from two separate headless Chromium browser profiles on the same PC. The secrets file was kept outside the repository and passed with `--env-file`. Nothing was changed in the code or the Compose file for the run.
+On 2026-12-22 the production stack was built and run from this repository with the commands in "Running with Compose" on one Windows 10 PC (Docker Desktop, engine 29.7.2, 16 GB of RAM), and then reached through a Cloudflare quick tunnel (`cloudflared tunnel --url http://localhost:8080`) from two separate Chromium browser contexts (software WebGL) on the same PC. The secrets file was kept outside the repository and passed with `--env-file`. Nothing was changed in the code or the Compose file for the run.
 
 | Checked | Result |
 | --- | --- |
@@ -181,17 +181,18 @@ On 2026-12-22 the production stack was built and run from this repository with t
 | On `http://localhost:8080` | `/api/health` answers `{"ok":true}`; `/` and `/profile` serve the app; a missing file and `/.env` are 404; `/api/profile` without a cookie is 401; the Content-Security-Policy, `Strict-Transport-Security: max-age=31536000` and `X-Content-Type-Options: nosniff` headers are sent; the session cookie is `HttpOnly; Secure; SameSite=Lax`; a Socket.IO connection without the cookie, or from another origin, is refused. |
 | `docker compose ... stop app` | Exit code 0 in under a second, with the "stopping" and "stopped" log lines. |
 | `down` (without `-v`) and `up -d` | An account created before still logs in; the second `migrate` reports "No pending migrations to apply". |
-| Through the quick tunnel, without `EXTRA_ORIGINS` | Register, log out and log in work in both browser profiles; the cookie is `HttpOnly; Secure; SameSite=Lax` and is sent back. No `forbidden_origin`. |
+| Through the quick tunnel, without `EXTRA_ORIGINS` | Register, log out and log in work in both browser contexts; the cookie is `HttpOnly; Secure; SameSite=Lax` and is sent back. No `forbidden_origin`. |
 | Headers and the browser console through the tunnel | The game's own Content-Security-Policy and HSTS arrive unchanged; Cloudflare adds no script to the page; no Content-Security-Policy violation and no page error from login to the end of the match. |
 | Game connection through the tunnel | WebSocket (`wss://`) only, no long-polling requests. |
 | A full match on Starter Kitchen | Two players, about four minutes: countdown, each player sees the other move, Results with "Result saved", then Profile and Match history show the match, and the database holds it with both players. No order was served (the players were scripted to walk about). |
 | Deep link and reload | `/profile` opened directly and reloaded through the tunnel shows the profile. While a player is still in a room's results screen the game takes them back to it; leaving the room first works. |
 | `TRUST_PROXY=1` through the tunnel | The rate limits use the visitor's real address: a forged `X-Forwarded-For` header was ignored, and tunnel visitors did not share a limit with browsers on `http://localhost`. 1 is the right value for a quick tunnel straight to the container. |
-| Latency | About 130 ms round trip from the browser through the tunnel and back (median of ten API requests; the tunnel went through a Cloudflare data centre in Singapore). No rubber-banding was seen in the screenshots. |
+| Latency | About 130 ms round trip from the browser through the tunnel and back (median of ten API requests; the tunnel went through a Cloudflare data centre in Singapore). |
 
 Not verified:
 
 - A Linux server, Caddy or nginx in front, a tunnel with a fixed name or your own domain.
 - Players on other computers, other networks or other countries; Firefox; a real GPU (the browsers used software WebGL). With every browser on one PC, it was not possible to show that two different visitors get two different addresses for the rate limits, only that the address is the one Cloudflare reports and not the tunnel's.
+- Whether movement looks smooth through the tunnel (no person judged it).
 - Serving an order and earning stars through the tunnel (shown by the automated tests on the development set-up).
 - Backup and restore with `pg_dump` and `pg_restore`, a container restart by `restart: unless-stopped` after a crash, and an update with `git pull`.
