@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
 import { PATHS, safeNext, withNext } from "../../app/paths";
 import { useT } from "../../i18n/useT";
+import { cx } from "../../ui/cx";
 import { AuthLayout } from "./AuthLayout";
 import styles from "./AuthLayout.module.css";
 import { EmailStep } from "./EmailStep";
@@ -24,6 +25,8 @@ export function ForgotPasswordScreen() {
   const [returned, setReturned] = useState(false);
   // Counts the codes sent for this address: 0 before the first one.
   const [sent, setSent] = useState(0);
+  // The last code sent has run out, so the line that announced it is hidden.
+  const [expired, setExpired] = useState(false);
   const code = step === "code";
   const navigate = useNavigate();
 
@@ -42,16 +45,24 @@ export function ForgotPasswordScreen() {
       {/* Always mounted, so its text is announced; a new `span` announces a repeated text again. */}
       <p className={styles.notice} role="status" data-testid="forgot-status">
         {sent > 0 ? (
-          <span key={sent}>{t(sent === 1 ? "auth.forgot.sent" : "auth.reset.resent")}</span>
+          // Hidden, not removed, so the line keeps its height and nothing below it moves.
+          <span key={sent} className={cx(expired && styles.hidden)}>
+            {t(sent === 1 ? "auth.forgot.sent" : "auth.reset.resent")}
+          </span>
         ) : null}
       </p>
       {code ? (
         <ResetStep
           email={email}
           next={next}
-          onResent={() => setSent((n) => n + 1)}
+          onResent={() => {
+            setExpired(false);
+            setSent((n) => n + 1);
+          }}
+          onExpired={() => setExpired(true)}
           onChangeEmail={() => {
             setSent(0);
+            setExpired(false);
             setReturned(true);
             setStep("email");
           }}

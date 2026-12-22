@@ -501,6 +501,29 @@ describe("ForgotPasswordScreen, the new password", () => {
     expect(await screen.findByTestId("login-submit")).toBeInTheDocument();
   });
 
+  it("ignores the second press of a double Enter, but not a later one", async () => {
+    let now = Date.now();
+    vi.spyOn(Date, "now").mockImplementation(() => now);
+    renderAt();
+    await toStepThree();
+    await userEvent.keyboard("{Enter}");
+    gone("reset-password-error");
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    now += 1000;
+    await userEvent.keyboard("{Enter}");
+    expect(byId("reset-password-error")).toHaveTextContent(t("fieldError.required"));
+  });
+
+  it("ignores a repeating Enter key", async () => {
+    renderAt();
+    await toStepThree();
+    expect(fireEvent.keyDown(byId("reset-password"), { key: "Enter", repeat: true })).toBe(false);
+    await userEvent.type(byId("reset-password"), "correct horse");
+    expect(fireEvent.keyDown(byId("reset-password"), { key: "Enter", repeat: true })).toBe(false);
+    expect(fireEvent.keyDown(byId("reset-password"), { key: "Enter" })).toBe(true);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
   it("checks the password before sending, focuses it and clears the error once fine", async () => {
     renderAt();
     await toStepThree();
@@ -559,8 +582,16 @@ describe("ForgotPasswordScreen, the new password", () => {
     gone("reset-password");
     gone("reset-code-error");
     expect(byId("reset-announce")).toHaveTextContent("");
+    // "We sent a code" no longer holds: hidden, but still holding its line.
+    const sentLine = within(byId("forgot-status")).getByText(t("auth.forgot.sent"));
+    expect(sentLine).toHaveClass("hidden");
     expect(byId("reset-verify")).toBeInTheDocument();
     expect(byId("reset-resend")).not.toHaveAttribute("aria-disabled");
+    fetchMock.mockResolvedValueOnce(accepted());
+    await userEvent.click(byId("reset-resend"));
+    expect(await within(byId("forgot-status")).findByText(t("auth.reset.resent"))).not.toHaveClass(
+      "hidden",
+    );
     fetchMock.mockResolvedValueOnce(verified());
     await userEvent.type(byId("reset-code"), "654321{Enter}");
     expect(await screen.findByTestId("reset-password")).toHaveValue("");

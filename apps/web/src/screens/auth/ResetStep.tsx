@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { useNavigate } from "react-router";
 import { checkPassword, checkResetCode, PASSWORD_MAX_LENGTH } from "@kc/shared";
 import { PATHS, withNext } from "../../app/paths";
@@ -12,6 +12,8 @@ import { formErrorText, mapApiError, useFocusFirstInvalid } from "./formErrors";
 import { useCountdown } from "./useCountdown";
 
 const RESEND_SECONDS = 60;
+/** How long after the code is accepted an Enter still counts as part of the press that sent it. */
+const DOUBLE_PRESS_MS = 600;
 /** Spaces and every kind of dash or minus: what a code copied from a mail may carry. */
 const SEPARATORS = /[\s\p{Dash}\u2212]/gu;
 
@@ -27,12 +29,15 @@ export function ResetStep({
   email,
   next,
   onResent,
+  onExpired,
   onChangeEmail,
 }: {
   email: string;
   /** Where the player wanted to go before logging in. */
   next: string;
   onResent(): void;
+  /** The accepted code has run out: a new one is needed. */
+  onExpired(): void;
   onChangeEmail(): void;
 }) {
   const t = useT();
@@ -47,6 +52,7 @@ export function ResetStep({
   const inFlight = useRef(false);
   // Grows when the step goes away, so a late answer is dropped.
   const run = useRef(0);
+  const acceptedAt = useRef(0);
   const { left, restart, finish } = useCountdown(RESEND_SECONDS);
   const { formRef, focusFirstInvalid } = useFocusFirstInvalid();
 
@@ -155,6 +161,7 @@ export function ResetStep({
     // The field locks on the code that was accepted, whatever was typed while it was checked.
     setCode(sentCode);
     setErrors({});
+    acceptedAt.current = Date.now();
     setToken(result.data.resetToken);
   };
 
@@ -181,6 +188,7 @@ export function ResetStep({
       return;
     }
     // The token is spent: back to the code, with a new one to be had at once.
+    onExpired();
     setToken(null);
     setCode("");
     setPassword("");
@@ -193,6 +201,15 @@ export function ResetStep({
     event.preventDefault();
     if (inFlight.current) return;
     void (token === null ? verify() : save(token));
+  };
+
+  // A held key or a double press of the Enter that sent the code must not also submit the empty
+  // password field that has just taken the focus. With a password typed, Enter always saves.
+  const ignoreStrayEnter = (event: KeyboardEvent<HTMLFormElement>) => {
+    if (event.key !== "Enter") return;
+    const second =
+      token !== null && password === "" && Date.now() - acceptedAt.current < DOUBLE_PRESS_MS;
+    if (event.repeat || second) event.preventDefault();
   };
 
   const resend = async () => {
@@ -229,7 +246,13 @@ export function ResetStep({
   ) : null;
 
   return (
-    <form ref={formRef} className={styles.form} onSubmit={submit} noValidate>
+    <form
+      ref={formRef}
+      className={styles.form}
+      onSubmit={submit}
+      onKeyDown={ignoreStrayEnter}
+      noValidate
+    >
       <p className={styles.address} data-testid="reset-email">
         {t("auth.reset.email", { email })}
       </p>

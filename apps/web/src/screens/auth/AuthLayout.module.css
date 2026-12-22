@@ -57,6 +57,10 @@
   font-weight: 700;
 }
 
+.hidden {
+  visibility: hidden;
+}
+
 .address {
   margin: 0;
   overflow-wrap: anywhere;
