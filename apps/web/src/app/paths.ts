@@ -1,6 +1,7 @@
 export const PATHS = {
   login: "/login",
   register: "/register",
+  forgotPassword: "/forgot-password",
   menu: "/",
   lobby: "/lobby",
   game: "/game",
@@ -22,15 +23,21 @@ export function devRoutesEnabled(): boolean {
   return import.meta.env.DEV && import.meta.env.MODE === "development";
 }
 
+const GUEST_PATHS: ReadonlySet<string> = new Set([
+  PATHS.login,
+  PATHS.register,
+  PATHS.forgotPassword,
+]);
+
 /** Where a player may be sent after logging in: the guest screens are not (a pointless hop). */
 const KNOWN_PATHS: ReadonlySet<string> = new Set(
-  Object.values(PATHS).filter((p) => p !== PATHS.login && p !== PATHS.register),
+  Object.values(PATHS).filter((p) => !GUEST_PATHS.has(p)),
 );
 
 /**
  * The `next` parameter of `/login?next=...` is attacker-controlled. It is accepted only when it is
- * exactly one of the app's own paths (other than login and register), which also rules out `//host`, `/\host`, absolute URLs and
- * anything with a scheme. Anything else becomes the main menu.
+ * exactly one of the app's own paths (other than the guest screens), which also rules out `//host`,
+ * `/\host`, absolute URLs and anything with a scheme. Anything else becomes the main menu.
  */
 export function safeNext(raw: string | null | undefined): string {
   return raw !== null && raw !== undefined && KNOWN_PATHS.has(raw) ? raw : PATHS.menu;

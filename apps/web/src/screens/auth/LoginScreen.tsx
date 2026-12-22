@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
-import { LOGIN_FIELD_MAX } from "@kc/shared";
+import { checkEmail, LOGIN_FIELD_MAX } from "@kc/shared";
 import { PATHS, safeNext, withNext } from "../../app/paths";
 import { fieldErrorMessage } from "../../i18n/labels";
 import { useT } from "../../i18n/useT";
@@ -113,6 +113,16 @@ export function LoginScreen() {
           {t("auth.login.submit")}
         </Button>
       </form>
+      <p className={styles.switch}>
+        <Link
+          className={styles.link}
+          to={withNext(PATHS.forgotPassword, next)}
+          state={checkEmail(identifier) === null ? { email: identifier.trim() } : null}
+          data-testid="login-to-forgot"
+        >
+          {t("auth.login.forgot")}
+        </Link>
+      </p>
       <p className={styles.switch}>
         {t("auth.login.noAccount")}{" "}
         <Link

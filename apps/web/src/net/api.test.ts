@@ -80,6 +80,34 @@ describe("api client", () => {
     expect(await api.logout()).toEqual({ ok: true, data: null });
   });
 
+  it("asks for a reset code and confirms it, without reporting a 401", async () => {
+    const unauthorized = vi.fn();
+    setUnauthorizedHandler(unauthorized);
+    const { api, fetchFn } = client((url) =>
+      url.endsWith("/request")
+        ? Response.json({}, { status: 202 })
+        : new Response(null, { status: 204 }),
+    );
+    expect(await api.requestPasswordReset({ email: "a@b.co", language: "vi" })).toEqual({
+      ok: true,
+      data: {},
+    });
+    expect(
+      await api.confirmPasswordReset({ email: "a@b.co", code: "012345", newPassword: "pw" }),
+    ).toEqual({ ok: true, data: null });
+    expect(fetchFn.mock.calls.map(([url, init]) => [url, init?.method])).toEqual([
+      ["/api/auth/password-reset/request", "POST"],
+      ["/api/auth/password-reset/confirm", "POST"],
+    ]);
+    const failing = client(() =>
+      Response.json({ error: { code: "unauthorized", message: "x" } }, { status: 401 }),
+    );
+    await failing.api.requestPasswordReset({ email: "a@b.co", language: "en" });
+    await failing.api.confirmPasswordReset({ email: "a@b.co", code: "1", newPassword: "pw" });
+    expect(unauthorized).not.toHaveBeenCalled();
+    setUnauthorizedHandler(null);
+  });
+
   it("builds the match history query string", async () => {
     const { api, fetchFn } = client(() => Response.json({ matches: [], nextCursor: null }));
     const result = await api.listMatches({ cursor: "abc", limit: 5 });

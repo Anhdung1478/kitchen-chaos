@@ -51,6 +51,24 @@
   font-weight: 700;
 }
 
+/* Empty until a code is sent: no height, no margin. */
+.notice:not(:empty) {
+  margin-bottom: var(--kc-space-3);
+  font-weight: 700;
+}
+
+.address {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--kc-space-3);
+}
+
 .switch {
   margin-top: var(--kc-space-4);
   text-align: center;

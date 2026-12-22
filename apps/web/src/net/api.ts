@@ -1,6 +1,7 @@
 import {
   ApiErrorSchema,
   MatchHistoryResponseSchema,
+  PasswordResetRequestResponseSchema,
   ProfileResponseSchema,
   SettingsResponseSchema,
   UpdateProfileResponseSchema,
@@ -8,6 +9,9 @@ import {
   type LoginRequest,
   type MatchHistoryQuery,
   type MatchHistoryResponse,
+  type PasswordResetConfirmRequest,
+  type PasswordResetRequest,
+  type PasswordResetRequestResponse,
   type ProfileResponse,
   type RegisterRequest,
   type SettingsDto,
@@ -34,6 +38,10 @@ export interface ApiClient {
   login(body: LoginRequest): Promise<ApiResult<UserResponse>>;
   logout(): Promise<ApiResult<null>>;
   me(): Promise<ApiResult<UserResponse>>;
+  requestPasswordReset(
+    body: PasswordResetRequest,
+  ): Promise<ApiResult<PasswordResetRequestResponse>>;
+  confirmPasswordReset(body: PasswordResetConfirmRequest): Promise<ApiResult<null>>;
   getProfile(): Promise<ApiResult<ProfileResponse>>;
   patchProfile(body: UpdateProfileRequest): Promise<ApiResult<UpdateProfileResponse>>;
   getSettings(): Promise<ApiResult<SettingsResponse>>;
@@ -48,7 +56,7 @@ interface Schema<T> {
 
 let unauthorizedHandler: (() => void) | null = null;
 
-/** Called on a 401 from any route except login, register and the "me" check. */
+/** Called on a 401 from any route except login, register, password reset and the "me" check. */
 export function setUnauthorizedHandler(fn: (() => void) | null): void {
   unauthorizedHandler = fn;
 }
@@ -122,6 +130,16 @@ export function createApiClient(fetchImpl?: typeof fetch, base = ""): ApiClient 
     login: (b) => request("POST", "/api/auth/login", UserResponseSchema, b, false),
     logout: () => request<null>("POST", "/api/auth/logout", null),
     me: () => request("GET", "/api/auth/me", UserResponseSchema, undefined, false),
+    requestPasswordReset: (b) =>
+      request(
+        "POST",
+        "/api/auth/password-reset/request",
+        PasswordResetRequestResponseSchema,
+        b,
+        false,
+      ),
+    confirmPasswordReset: (b) =>
+      request<null>("POST", "/api/auth/password-reset/confirm", null, b, false),
     getProfile: () => request("GET", "/api/profile", ProfileResponseSchema),
     patchProfile: (b) => request("PATCH", "/api/profile", UpdateProfileResponseSchema, b),
     getSettings: () => request("GET", "/api/settings", SettingsResponseSchema),

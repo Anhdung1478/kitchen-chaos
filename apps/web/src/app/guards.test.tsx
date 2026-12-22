@@ -134,6 +134,7 @@ describe("safeNext", () => {
     "evil.example",
     "profile",
     "/unknown",
+    "/forgot-password",
     "/profile/../x",
     "/profile?x=1",
     "/profile#x",

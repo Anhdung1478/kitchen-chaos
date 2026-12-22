@@ -15,7 +15,7 @@ export function RequireAuth() {
   return <Outlet />;
 }
 
-/** Login and register: a player who is already logged in goes on to `next` or the main menu. */
+/** Login, register and password reset: a player who is already logged in goes on to `next` or the main menu. */
 export function RequireGuest() {
   const status = useSession((s) => s.status);
   const [params] = useSearchParams();

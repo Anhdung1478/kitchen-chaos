@@ -1,5 +1,6 @@
 import { lazy, Suspense } from "react";
 import { Navigate, Outlet, Route, Routes, useLocation } from "react-router";
+import { ForgotPasswordScreen } from "../screens/auth/ForgotPasswordScreen";
 import { LoginScreen } from "../screens/auth/LoginScreen";
 import { RegisterScreen } from "../screens/auth/RegisterScreen";
 import { GameScreen } from "../screens/game/GameScreen";
@@ -44,6 +45,7 @@ export function AppRoutes() {
         <Route element={<RequireGuest />}>
           <Route path={PATHS.login} element={<LoginScreen />} />
           <Route path={PATHS.register} element={<RegisterScreen />} />
+          <Route path={PATHS.forgotPassword} element={<ForgotPasswordScreen />} />
         </Route>
         <Route element={<RequireAuth />}>
           <Route path={PATHS.menu} element={<MainMenuScreen />} />

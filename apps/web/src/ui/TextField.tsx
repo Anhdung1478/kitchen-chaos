@@ -24,6 +24,7 @@ export function TextField({
   error,
   autoComplete,
   autoCapitalize,
+  inputMode,
   spellCheck,
   disabled = false,
   maxLength,
@@ -44,6 +45,8 @@ export function TextField({
   autoComplete?: string;
   /** Overrides the kind's default (`characters` for a code). */
   autoCapitalize?: string;
+  /** The on-screen keyboard to ask for. */
+  inputMode?: "email" | "numeric";
   /** Overrides the kind's default (off for a code and a password). */
   spellCheck?: boolean;
   disabled?: boolean;
@@ -85,6 +88,7 @@ export function TextField({
           onKeyDown={handleKeyDown}
           autoComplete={autoComplete}
           autoCapitalize={autoCapitalize ?? (kind === "code" ? "characters" : undefined)}
+          inputMode={inputMode}
           spellCheck={spellCheck ?? (kind === "text" ? undefined : false)}
           disabled={disabled}
           maxLength={kind === "code" ? CODE_LENGTH : maxLength}

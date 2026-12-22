@@ -58,7 +58,7 @@ afterEach(() => {
 });
 
 describe("focus order follows the visual order", () => {
-  it("Login: identifier, password, reveal, submit, register link", async () => {
+  it("Login: identifier, password, reveal, submit, forgot and register links", async () => {
     useSession.setState({ status: "anonymous", user: null, notice: null });
     renderAt("/login");
     const order = await tabThrough(12);
@@ -71,6 +71,7 @@ describe("focus order follows the visual order", () => {
       "login-password",
       "login-password-reveal",
       "login-submit",
+      "login-to-forgot",
       "login-to-register",
     ]);
   });
