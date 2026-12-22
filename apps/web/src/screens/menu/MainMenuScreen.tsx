@@ -1,6 +1,9 @@
 import { useState } from "react";
 import { useNavigate } from "react-router";
 import { PATHS } from "../../app/paths";
+import { campaignSummary } from "../../campaign/progress";
+import { StageProgress } from "../../campaign/StageProgress";
+import { useOwnStars } from "../../campaign/useOwnStars";
 import { useT } from "../../i18n/useT";
 import { useSession } from "../../state/session";
 import { Button, ChefPortrait, LanguageSwitch } from "../../ui";
@@ -13,6 +16,7 @@ export function MainMenuScreen() {
   const t = useT();
   const navigate = useNavigate();
   const user = useSession((s) => s.user);
+  const stars = useOwnStars();
   const [loggingOut, setLoggingOut] = useState(false);
 
   const go = (path: string) => () => void navigate(path);
@@ -27,9 +31,14 @@ export function MainMenuScreen() {
         <h1 className={styles.logo}>{t("common.appName")}</h1>
         <div className={styles.user}>
           {user ? <ChefPortrait chefId={user.chefId} size={48} /> : null}
-          <p className={styles.greeting} data-testid="menu-greeting">
-            {t("menu.greeting", { name: user?.displayName ?? "" })}
-          </p>
+          <div>
+            <p className={styles.greeting} data-testid="menu-greeting">
+              {t("menu.greeting", { name: user?.displayName ?? "" })}
+            </p>
+            {stars === null ? null : (
+              <StageProgress summary={campaignSummary(stars)} data-testid="menu-progress" />
+            )}
+          </div>
           <LanguageSwitch />
         </div>
       </div>

@@ -1,4 +1,6 @@
+import { stageAfter, stageNumber } from "@kc/game-content";
 import { useEffect, useRef, useState } from "react";
+import { stageLabel } from "../../campaign/stageLabel";
 import { playSound } from "../../game/audioBridge";
 import { errorMessage } from "../../i18n/labels";
 import { useT } from "../../i18n/useT";
@@ -85,6 +87,7 @@ export function ResultsScreen() {
   const userId = useSession((s) => s.user?.id);
   const isHost = useRoom((s) => selectIsHost(s, userId));
   const restartReq = useRequest();
+  const nextReq = useRequest();
   const lobbyReq = useRequest();
   const leaveReq = useRequest();
   const hasResult = result !== null;
@@ -115,6 +118,12 @@ export function ResultsScreen() {
       }
       await fail(r);
     });
+  /** To the lobby with the next stage chosen: everybody sees its menu and gets ready. */
+  const toNextStage = (levelId: string) =>
+    void nextReq.run(async () => {
+      const back = await roomClient.backToLobby();
+      await fail(back.ok ? await roomClient.setLevel(levelId) : back);
+    });
   const toLobby = () => void lobbyReq.run(async () => fail(await roomClient.backToLobby()));
   const leave = () => void leaveReq.run(async () => fail(await roomClient.leave()));
 
@@ -122,6 +131,16 @@ export function ResultsScreen() {
   const personalBest =
     userId !== undefined && saved !== null && saved.personalBests[userId] === true;
   const stars = result?.stars ?? 0;
+  const won = stars >= 1;
+  const alone = result?.playerCount === 1;
+  const played = result?.levelId ?? null;
+  const inCampaign = played !== null && stageNumber(played) !== null;
+  const next = won && played !== null ? stageAfter(played) : null;
+  // The room says which stages its host may choose; a stage this match opened is there once saved.
+  const nextIsOpen = next !== null && room !== null && room.openStages.includes(next);
+  const opened = saved?.openedStages ?? [];
+  // A new host may have moved the room to another stage: then "again" is not what Play does.
+  const movedTo = room !== null && played !== null && room.levelId !== played ? room.levelId : null;
 
   const footer = isHost ? (
     <div className={styles.actions}>
@@ -140,8 +159,22 @@ export function ResultsScreen() {
         onClick={playAgain}
         data-testid="results-play-again"
       >
-        {t("results.playAgain")}
+        {movedTo === null
+          ? t("results.playAgain")
+          : t("results.playStage", { stage: stageNumber(movedTo) ?? stageLabel(t, movedTo) })}
       </Button>
+      {next !== null && (nextIsOpen || status !== "saved") ? (
+        <Button
+          variant="secondary"
+          size="lg"
+          loading={nextReq.pending}
+          disabled={!nextIsOpen}
+          onClick={() => toNextStage(next)}
+          data-testid="results-next-stage"
+        >
+          {t("results.nextStage")}
+        </Button>
+      ) : null}
     </div>
   ) : (
     <div className={styles.actions}>
@@ -175,8 +208,16 @@ export function ResultsScreen() {
     body = (
       <>
         <Panel padding="lg" className={styles.summary} data-testid="results-summary">
-          <h2 className={styles.headline}>{t(`results.headline.${result.stars}`)}</h2>
-          <p className={styles.scoreLabel}>{t("results.teamScore")}</p>
+          <p className={styles.stage} data-testid="results-stage">
+            {stageLabel(t, result.levelId)}
+          </p>
+          <h2 className={styles.headline} data-testid="results-headline" data-won={won}>
+            {won ? t("results.won") : t("results.notYet", { score: result.starThresholds[0] })}
+          </h2>
+          <p className={styles.cheer}>
+            {t(`results.${alone ? "alone" : "headline"}.${result.stars}`)}
+          </p>
+          <p className={styles.scoreLabel}>{t(alone ? "results.ownScore" : "results.teamScore")}</p>
           <p className={styles.score}>
             <span aria-hidden="true" data-testid="results-score-anim">
               {animated}
@@ -197,7 +238,6 @@ export function ResultsScreen() {
               ]}
             />
           </div>
-          {stars === 0 ? <p className={styles.note}>{t("results.noStars")}</p> : null}
           {personalBest ? (
             <div data-testid="results-personal-best">
               <Badge variant="personalBest">{t("results.personalBest")}</Badge>
@@ -235,9 +275,21 @@ export function ResultsScreen() {
             {status === "saved"
               ? t("results.saved")
               : status === "delayed"
-                ? t("results.savingSlow")
+                ? t(next !== null && !nextIsOpen ? "results.savingSlowWon" : "results.savingSlow")
                 : t("results.saving")}
           </p>
+          <p className={styles.opened} role="status" data-testid="results-opened">
+            {opened.length === 0
+              ? null
+              : t.plural("results.opened", opened.length, {
+                  stages: opened.map((id) => stageLabel(t, id)).join(", "),
+                })}
+          </p>
+          {won && inCampaign && next === null ? (
+            <p className={styles.opened} data-testid="results-last-stage">
+              {t("results.lastStage")}
+            </p>
+          ) : null}
         </Panel>
         <Panel padding="sm" data-testid="results-players">
           <div className={styles.playersWrap} data-more={more ? "true" : "false"}>
@@ -246,12 +298,12 @@ export function ResultsScreen() {
               className={styles.playersScroll}
               role="region"
               tabIndex={0}
-              aria-label={t("results.team")}
+              aria-label={t(alone ? "results.ownWork" : "results.team")}
             >
               <table className={styles.players}>
                 <thead>
                   <tr>
-                    <th scope="col">{t("results.team")}</th>
+                    <th scope="col">{t(alone ? "results.ownWork" : "results.team")}</th>
                     <th scope="col">{t("results.stat.delivered")}</th>
                     <th scope="col">{t("results.stat.chopped")}</th>
                     <th scope="col">{t("results.stat.cooked")}</th>

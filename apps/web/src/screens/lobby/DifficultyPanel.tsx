@@ -1,11 +1,13 @@
 import { getLevel, getRecipe, type LevelDef, type RecipeDef } from "@kc/game-content";
 import { selectProfile } from "@kc/game-core";
+import { stageLabel } from "../../campaign/stageLabel";
 import { formatDuration } from "../../i18n/translate";
 import { useT } from "../../i18n/useT";
 import type { PlayerCount } from "../../net/protocol";
 import { Badge, StarRating } from "../../ui";
 import { ModelIcon } from "../../ui/ModelIcon";
 import { dishContents } from "../hud/orderCardData";
+import { cx } from "../../ui/cx";
 import styles from "./DifficultyPanel.module.css";
 
 const DISH_ICON = 32;
@@ -33,7 +35,6 @@ export function DifficultyPanel({
   playerCount: PlayerCount;
 }) {
   const t = useT();
-  const levelKey = `level.${levelId}`;
   const blurbKey = `levelBlurb.${levelId}`;
   const level: LevelDef | null = find(() => getLevel(levelId));
   const profile = level ? selectProfile(level, playerCount) : null;
@@ -44,11 +45,13 @@ export function DifficultyPanel({
       data-player-count={playerCount}
     >
       <div className={styles.about}>
-        <h3 className={styles.levelName}>{t.has(levelKey) ? t(levelKey) : levelId}</h3>
+        <h3 className={styles.levelName}>{stageLabel(t, levelId)}</h3>
         <p className={styles.blurb}>{t.has(blurbKey) ? t(blurbKey) : ""}</p>
         {level && profile ? (
           <>
-            <h4 className={styles.sub}>{t.plural("difficulty.forPlayers", playerCount)}</h4>
+            <h4 className={cx(styles.sub, styles.forPlayers)}>
+              {t.plural("difficulty.forPlayers", playerCount)}
+            </h4>
             <ul className={styles.facts}>
               <li>{t("difficulty.orderEvery", { s: profile.orderInterval })}</li>
               <li>{t("difficulty.maxOrders", { n: profile.maxActiveOrders })}</li>

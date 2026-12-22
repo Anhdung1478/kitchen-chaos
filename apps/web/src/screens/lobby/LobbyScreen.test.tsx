@@ -1,10 +1,12 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { listStages } from "@kc/game-content";
 import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useLanguage } from "../../i18n/language";
 import { createT } from "../../i18n/translate";
+import { api } from "../../net/api";
 import type { RoomPlayer, RoomState } from "../../net/protocol";
 import type { AckResult } from "../../net/roomClient";
 import { useRoom } from "../../state/room";
@@ -46,7 +48,7 @@ function room(players: RoomPlayer[], over: Partial<RoomState> = {}): RoomState {
     phase: "lobby",
     hostUserId: ME,
     levelId: "starter-kitchen",
-    openStages: [],
+    openStages: listStages(),
     players,
     matchId: null,
     ...over,
@@ -77,6 +79,12 @@ beforeEach(() => {
     notice: null,
   });
   useRoom.setState({ room: null, status: "connected", closedNotice: null });
+  vi.spyOn(api, "getProfile").mockResolvedValue({
+    ok: false,
+    status: 0,
+    code: "network",
+    fields: {},
+  });
   mocks.setChef.mockResolvedValue(ok);
   mocks.setLevel.mockResolvedValue(ok);
   mocks.setReady.mockResolvedValue(ok);
@@ -135,7 +143,7 @@ describe("LobbyScreen layout", () => {
 describe("host-only rules", () => {
   it("lets a non-host look at the maps but not change them", async () => {
     renderLobby(room(twoPlayers(), { hostUserId: OTHER }));
-    const level = screen.getByTestId("lobby-level-night-market");
+    const level = screen.getByTestId("lobby-level-frying-corner");
     expect(level).toHaveAttribute("aria-disabled", "true");
     await userEvent.click(level);
     expect(mocks.setLevel).not.toHaveBeenCalled();
@@ -148,10 +156,10 @@ describe("host-only rules", () => {
     const d = deferred<AckResult<null>>();
     mocks.setLevel.mockReturnValue(d.promise);
     renderLobby(room(twoPlayers()));
-    const level = screen.getByTestId("lobby-level-night-market");
+    const level = screen.getByTestId("lobby-level-frying-corner");
     expect(level).not.toHaveAttribute("aria-disabled");
     await userEvent.dblClick(level);
-    expect(mocks.setLevel).toHaveBeenCalledExactlyOnceWith("night-market");
+    expect(mocks.setLevel).toHaveBeenCalledExactlyOnceWith("frying-corner");
     expect(level).toHaveAttribute("aria-disabled", "true");
     await act(async () => d.resolve(ok));
     expect(level).not.toHaveAttribute("aria-disabled");
@@ -159,10 +167,10 @@ describe("host-only rules", () => {
 
   it("hands the controls to the next player when the host leaves, without a remount", async () => {
     renderLobby(room([player(0, ME), player(1, OTHER)], { hostUserId: OTHER }));
-    const level = screen.getByTestId("lobby-level-night-market");
+    const level = screen.getByTestId("lobby-level-frying-corner");
     expect(level).toHaveAttribute("aria-disabled", "true");
     setRoom(room([player(1, ME, { slot: 1 })], { hostUserId: ME }));
-    expect(screen.getByTestId("lobby-level-night-market")).toBe(level);
+    expect(screen.getByTestId("lobby-level-frying-corner")).toBe(level);
     expect(level).not.toHaveAttribute("aria-disabled");
     expect(screen.getByTestId("lobby-slot-1")).toHaveAttribute("data-host", "true");
     expect(screen.queryByTestId("lobby-start-hint")).toBeNull();
@@ -393,7 +401,7 @@ describe("picker activation", () => {
     const d = deferred<AckResult<null>>();
     mocks.setLevel.mockReturnValue(d.promise);
     renderLobby(room(twoPlayers()));
-    const level = screen.getByTestId("lobby-level-night-market");
+    const level = screen.getByTestId("lobby-level-frying-corner");
     level.focus();
     await userEvent.keyboard("{Enter}");
     expect(mocks.setLevel).toHaveBeenCalledTimes(1);
@@ -403,7 +411,7 @@ describe("picker activation", () => {
     await act(async () => d.resolve(ok));
     await userEvent.keyboard(" ");
     expect(mocks.setLevel).toHaveBeenCalledTimes(2);
-    expect(mocks.setLevel).toHaveBeenLastCalledWith("night-market");
+    expect(mocks.setLevel).toHaveBeenLastCalledWith("frying-corner");
   });
 });
 
@@ -412,11 +420,14 @@ describe("a host change while a request is in flight", () => {
     const d = deferred<AckResult<null>>();
     mocks.setLevel.mockReturnValue(d.promise);
     renderLobby(room(twoPlayers()));
-    await userEvent.click(screen.getByTestId("lobby-level-night-market"));
+    await userEvent.click(screen.getByTestId("lobby-level-frying-corner"));
     setRoom(room(twoPlayers(), { hostUserId: OTHER }));
     await act(async () => d.resolve({ ok: false, code: "not_host" }));
     expect(screen.getByTestId("lobby-level-error")).toHaveTextContent(t("error.not_host"));
-    expect(screen.getByTestId("lobby-level-night-market")).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByTestId("lobby-level-frying-corner")).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
   });
 });
 
@@ -505,12 +516,12 @@ describe("stale errors", () => {
     mocks.setLevel.mockResolvedValue({ ok: false, code: "invalid_level" });
     mocks.setChef.mockResolvedValue({ ok: false, code: "invalid_chef" });
     renderLobby(room(twoPlayers()));
-    await userEvent.click(screen.getByTestId("lobby-level-night-market"));
+    await userEvent.click(screen.getByTestId("lobby-level-frying-corner"));
     await userEvent.click(screen.getByTestId("lobby-chef-basil"));
     expect(await screen.findByTestId("lobby-level-error")).toBeInTheDocument();
     expect(await screen.findByTestId("lobby-chef-error")).toBeInTheDocument();
     setRoom(
-      room([player(0, ME, { chefId: "mango" }), player(1, OTHER)], { levelId: "night-market" }),
+      room([player(0, ME, { chefId: "mango" }), player(1, OTHER)], { levelId: "frying-corner" }),
     );
     expect(screen.queryByTestId("lobby-level-error")).toBeNull();
     expect(screen.queryByTestId("lobby-chef-error")).toBeNull();
@@ -523,26 +534,43 @@ describe("level handling", () => {
     expect(screen.getByTestId("lobby-difficulty")).toHaveTextContent("from-the-future");
     expect(screen.getByTestId("lobby-level-from-the-future")).toBeInTheDocument();
     expect(screen.queryByTestId("lobby-minimap-from-the-future")).toBeNull();
-    expect(screen.getByTestId("lobby-minimap-starter-kitchen")).toBeInTheDocument();
   });
 
   it("links the host-picks hint to the disabled list", () => {
     renderLobby(room(twoPlayers(), { hostUserId: OTHER }));
     const list = screen.getByTestId("lobby-level-list");
-    expect(list).toHaveAccessibleDescription(t("lobby.hostPicksMap"));
+    expect(list).toHaveAccessibleDescription(
+      `${t("lobby.hostPicksMap")} ${t("lobby.starsOwnLocksHost")}`,
+    );
   });
 
   it("announces a level change to a player who is not the host, but not to the host", () => {
     renderLobby(room(twoPlayers(), { hostUserId: OTHER }));
-    setRoom(room(twoPlayers(), { hostUserId: OTHER, levelId: "night-market" }));
+    setRoom(room(twoPlayers(), { hostUserId: OTHER, levelId: "frying-corner" }));
     expect(screen.getByTestId("lobby-announcer")).toHaveTextContent(
-      t("lobby.announce.levelChanged", { level: t("level.night-market") }),
+      t("lobby.announce.levelChanged", { level: "1-2 Frying Corner" }),
     );
+  });
+
+  it("leaves the announcement to the toast when the stage changed because the host did", () => {
+    renderLobby(room(twoPlayers(), { hostUserId: OTHER }));
+    setRoom(room([player(0, ME), player(2, THIRD)], { hostUserId: THIRD, levelId: "first-grill" }));
+    expect(screen.getByTestId("lobby-announcer")).toHaveTextContent("Chef2 is now the host.");
+    expect(screen.getByTestId("lobby-announcer")).not.toHaveTextContent("First Grill");
+  });
+
+  it("says whose stars and locks these are in a group, and nothing to a player who is alone", () => {
+    renderLobby(room(twoPlayers(), { hostUserId: OTHER }));
+    expect(screen.getByText(t("lobby.starsOwnLocksHost"))).toBeInTheDocument();
+    setRoom(room(twoPlayers()));
+    expect(screen.getByText(t("lobby.starsOwn"))).toBeInTheDocument();
+    setRoom(room([player(0, ME)]));
+    expect(screen.queryByText(t("lobby.starsOwn"))).toBeNull();
   });
 
   it("does not announce a level change to the host", () => {
     renderLobby(room(twoPlayers()));
-    setRoom(room(twoPlayers(), { levelId: "night-market" }));
+    setRoom(room(twoPlayers(), { levelId: "frying-corner" }));
     expect(screen.getByTestId("lobby-announcer")).toHaveTextContent("");
   });
 });
@@ -626,7 +654,7 @@ describe("the lobby in a window 800 px tall or less", () => {
 
   it("costs a guest no extra height: the host-picks line sits in the gap above the kitchen panel", () => {
     const css = shortWindow(read("./LobbyScreen.module.css"));
-    const note = /\.mapNote\s*\{([^}]*)\}/.exec(css)?.[1] ?? "";
+    const note = /\.mapNote,\s*\.legend\s*\{([^}]*)\}/.exec(css)?.[1] ?? "";
     expect(note).toMatch(/position:\s*absolute/);
     expect(note).toMatch(/top:\s*calc\(-1 \* var\(--kc-space-5\)\)/);
     renderLobby(room(twoPlayers(), { hostUserId: OTHER }));

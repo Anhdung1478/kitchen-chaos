@@ -6,7 +6,7 @@ import { debugGraphics, debugMatch, debugRoom, waitForWarmScene } from "./suppor
 import { expect, test, type Player } from "./support/fixtures";
 import { assertFrameRate, meanFrameMs } from "./support/frames";
 import { Chef } from "./support/kitchen";
-import { gangplankCycle, getLevel, standableTile } from "./support/levels";
+import { gangplankCycle, getLevel, stageNumber, standableTile } from "./support/levels";
 import {
   createRoom,
   joinRoom,
@@ -68,10 +68,15 @@ for (const levelId of LEVELS) {
     await expect(host.getByTestId("lobby-slot-1")).toHaveAttribute("data-state", "filled");
     for (const page of [host, guest]) {
       await expect.poll(async () => (await debugRoom(page))?.levelId).toBe(levelId);
-      const name = (await host.getByTestId(`lobby-level-${levelId}`).innerText()).trim();
+      await expect(page.getByTestId(`lobby-level-${levelId}`)).toHaveAttribute(
+        "aria-selected",
+        "true",
+      );
       const panel = page.getByTestId("lobby-difficulty");
       await expect(panel).toBeVisible();
-      await expect(panel.getByRole("heading", { level: 3 })).toHaveText(name);
+      await expect(panel.getByRole("heading", { level: 3 })).toHaveText(
+        `${stageNumber(levelId)} ${en.level[levelId]}`,
+      );
       await expect(panel.getByTestId("lobby-difficulty-menu")).toBeVisible();
     }
 

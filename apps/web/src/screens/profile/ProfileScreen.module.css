@@ -115,13 +115,27 @@
   font-weight: var(--kc-text-h1-weight);
 }
 
+.tileTotal {
+  color: var(--kc-ink-600);
+  font-size: var(--kc-text-h3-size);
+}
+
+.chapter {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 var(--kc-space-3);
+  margin: var(--kc-space-1) 0;
+  font-size: var(--kc-text-body-size);
+}
+
 .section {
   display: flex;
   flex-direction: column;
   gap: var(--kc-space-2);
 }
 
-.recentHead {
+.sectionHead {
   display: flex;
   align-items: center;
   justify-content: space-between;

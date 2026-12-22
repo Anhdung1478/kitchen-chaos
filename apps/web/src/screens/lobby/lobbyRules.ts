@@ -1,4 +1,3 @@
-import { listLevels } from "@kc/game-content";
 import { MAX_PLAYERS, MIN_PLAYERS } from "@kc/shared";
 import type { PlayerCount, RoomState } from "../../net/protocol";
 
@@ -25,9 +24,4 @@ export function effectivePlayerCount(room: RoomState): PlayerCount {
   const n = room.players.filter((p) => p.connected).length;
   const clamped = Math.min(MAX_PLAYERS, Math.max(MIN_PLAYERS, n));
   return clamped as PlayerCount;
-}
-
-/** Level ids for the map picker; the test kitchen only in test mode. */
-export function pickableLevels(mode: string): readonly string[] {
-  return listLevels({ includeTest: mode === "test" }).map((l) => l.id);
 }

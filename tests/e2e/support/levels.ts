@@ -2,13 +2,20 @@
 // and the client build their levels from), so a content change cannot leave a spec behind.
 // Content data is imported for layout and timing only, never to derive expected game rules.
 import {
+  CHAPTERS,
   getLevel,
   listRecipes,
   MAP_SYMBOLS,
+  stageNumber,
   type LevelDef,
 } from "../../../packages/game-content/src/index";
 
-export { getLevel, listRecipes, type LevelDef };
+export { getLevel, listRecipes, stageNumber, type LevelDef };
+
+/** The tab of the stage picker that holds the level: its chapter, or "others" for the test kitchen. */
+export function chapterOf(levelId: string): string {
+  return CHAPTERS.find((c) => c.stages.includes(levelId))?.id ?? "others";
+}
 
 /**
  * Whether a chef can stand on tile (x, y) of the level: floor or a spawn. Walls, water, the

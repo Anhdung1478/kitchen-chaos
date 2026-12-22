@@ -138,13 +138,20 @@
     font-size: var(--kc-text-h1-size);
   }
 
-  /* The guests' "The host picks the kitchen." line costs no height here: it sits in the gap above
-     the panel, at its right end (the ribbon is centred), instead of in a row of its own. */
-  .mapNote {
+  /* The guests' "The host picks the stage." line and the note on whose stars and locks these are
+     cost no height here: they sit in the gap above the panel, at its two ends (the ribbon is
+     centred), instead of in rows of their own. */
+  .mapNote,
+  .legend {
     position: absolute;
     top: calc(-1 * var(--kc-space-5));
     right: var(--kc-space-3);
     margin: 0;
+  }
+
+  .legend {
+    right: auto;
+    left: var(--kc-space-3);
   }
 
   /* The ribbons of the two panels hang about 20 px above them: keep clear breathing room below the slots. */

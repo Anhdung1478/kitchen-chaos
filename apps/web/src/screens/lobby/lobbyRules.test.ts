@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { RoomPlayer, RoomState } from "../../net/protocol";
-import { effectivePlayerCount, pickableLevels, startState } from "./lobbyRules";
+import { effectivePlayerCount, startState } from "./lobbyRules";
 
 function player(slot: 0 | 1 | 2 | 3, over: Partial<RoomPlayer> = {}): RoomPlayer {
   return {
@@ -91,16 +91,5 @@ describe("effectivePlayerCount", () => {
   });
   it("is 4 with four", () => {
     expect(effectivePlayerCount(room([player(0), player(1), player(2), player(3)]))).toBe(4);
-  });
-});
-
-describe("pickableLevels", () => {
-  it("leaves out the test kitchen in production", () => {
-    const ids = pickableLevels("production");
-    expect(ids).not.toContain("test-kitchen");
-    expect(ids).toContain("starter-kitchen");
-  });
-  it("ends with the test kitchen in test mode", () => {
-    expect(pickableLevels("test").at(-1)).toBe("test-kitchen");
   });
 });

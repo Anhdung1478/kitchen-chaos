@@ -6,7 +6,7 @@ import { formatDate, formatNumber } from "../../i18n/translate";
 import { useT } from "../../i18n/useT";
 import { Button, ChefPortrait, Panel, ScreenFrame, StarRating } from "../../ui";
 import { PersonalBestBadge } from "./PersonalBestBadge";
-import { levelLabel } from "./levelLabel";
+import { stageLabel } from "../../campaign/stageLabel";
 import { useMatchHistory } from "./useMatchHistory";
 import styles from "./HistoryScreen.module.css";
 
@@ -91,7 +91,7 @@ export function HistoryScreen() {
                     data-personal-best={m.personalBest}
                   >
                     <td className={styles.date}>{formatDate(m.endedAt, lang)}</td>
-                    <td className={styles.level}>{levelLabel(t, m.levelId)}</td>
+                    <td className={styles.level}>{stageLabel(t, m.levelId)}</td>
                     <td>
                       <span className={styles.chefs}>
                         {[...m.players]

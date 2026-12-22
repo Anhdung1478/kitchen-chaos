@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { otherLevels } from "../../campaign/progress";
+import { useOwnStars } from "../../campaign/useOwnStars";
 import { errorMessage } from "../../i18n/labels";
 import { useT } from "../../i18n/useT";
 import { roomClient, type AckResult } from "../../net/roomClient";
@@ -10,7 +12,7 @@ import { cx } from "../../ui/cx";
 import { ChefPicker } from "./ChefPicker";
 import { DifficultyPanel } from "./DifficultyPanel";
 import { LevelPicker } from "./LevelPicker";
-import { effectivePlayerCount, pickableLevels, startState } from "./lobbyRules";
+import { effectivePlayerCount, startState } from "./lobbyRules";
 import { useRequest } from "./useRequest";
 import { useRoomAnnouncements } from "./useRoomAnnouncements";
 import styles from "./LobbyScreen.module.css";
@@ -19,13 +21,8 @@ type Area = "chef" | "level" | "main";
 type Errors = Record<Area, string | null>;
 const NO_ERRORS: Errors = { chef: null, level: null, main: null };
 const MAP_HINT_ID = "lobby-map-hint";
+const LEGEND_ID = "lobby-stage-legend";
 const SLOTS = [0, 1, 2, 3] as const;
-
-/** The level ids the picker offers; the room's own level is always among them. */
-function levelChoices(current: string): readonly string[] {
-  const ids = pickableLevels(import.meta.env.MODE);
-  return ids.includes(current) ? ids : [...ids, current];
-}
 
 function ErrorText({ code, testId }: { code: string | null; testId: string }) {
   const t = useT();
@@ -53,6 +50,7 @@ export function LobbyScreen() {
   const readyReq = useRequest();
   const startReq = useRequest();
   const leaveReq = useRequest();
+  const ownStars = useOwnStars();
   const announcement = useRoomAnnouncements(room, userId, isHost);
   const myChef = me?.chefId;
 
@@ -134,6 +132,11 @@ export function LobbyScreen() {
       await fail("main", await roomClient.leave());
     });
 
+  // Alone there is nobody else's progress to confuse the stars and locks with.
+  const legend =
+    room.players.length < 2 ? null : t(isHost ? "lobby.starsOwn" : "lobby.starsOwnLocksHost");
+  const described = [...(isHost ? [] : [MAP_HINT_ID]), ...(legend === null ? [] : [LEGEND_ID])];
+
   const { canStart, hint } = startState(room, userId ?? "");
   const hintKey =
     hint === "notHost"
@@ -198,13 +201,21 @@ export function LobbyScreen() {
           </Panel>
           <Panel title={t("lobby.map")} padding="sm">
             <LevelPicker
-              levels={levelChoices(room.levelId)}
+              others={otherLevels(import.meta.env.MODE, room.levelId)}
+              openStages={room.openStages}
+              ownStars={ownStars}
+              isHost={isHost}
               value={room.levelId}
               onChange={pickLevel}
               playerCount={effectivePlayerCount(room)}
               disabled={!isHost || levelReq.pending}
-              describedBy={isHost ? undefined : MAP_HINT_ID}
+              describedBy={described.length > 0 ? described.join(" ") : undefined}
             />
+            {legend === null ? null : (
+              <p className={cx(styles.note, styles.legend)} id={LEGEND_ID}>
+                {legend}
+              </p>
+            )}
             {isHost ? null : (
               <p className={cx(styles.note, styles.mapNote)} id={MAP_HINT_ID}>
                 {t("lobby.hostPicksMap")}

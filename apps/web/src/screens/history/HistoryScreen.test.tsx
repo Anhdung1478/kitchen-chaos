@@ -100,6 +100,16 @@ describe("HistoryScreen", () => {
     expect(screen.getByTestId("history-row-m-2")).toHaveTextContent("Market Night");
   });
 
+  it("shows the stage's number, and copes with the test kitchen and a level that is gone", async () => {
+    vi.spyOn(api, "listMatches").mockResolvedValue(
+      ok([entry(1), entry(2, { levelId: "test-kitchen" }), entry(3, { levelId: "gone-kitchen" })]),
+    );
+    renderScreen();
+    expect(await screen.findByTestId("history-row-m-1")).toHaveTextContent("1-3 Full Kitchen");
+    expect(screen.getByTestId("history-row-m-2")).toHaveTextContent("Test Kitchen");
+    expect(screen.getByTestId("history-row-m-3")).toHaveTextContent("gone-kitchen");
+  });
+
   it("marks the personal best", async () => {
     vi.spyOn(api, "listMatches").mockResolvedValue(
       ok([entry(1), entry(2, { personalBest: true })]),

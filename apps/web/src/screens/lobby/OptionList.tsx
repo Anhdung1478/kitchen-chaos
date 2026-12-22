@@ -8,11 +8,13 @@ export interface OptionItem {
   /** The accessible name of the option. */
   label: string;
   content: ReactNode;
+  /** Cannot be picked; still focusable, so that its name can say why. */
+  locked?: boolean;
 }
 
 /**
  * A listbox of buttons: one tab stop, arrow keys, Home and End move focus, Enter or Space picks.
- * A disabled list stays focusable and readable (`aria-disabled`) but picks nothing.
+ * A locked option can be reached but not picked. A disabled list stays focusable and readable (`aria-disabled`) but picks nothing.
  */
 export function OptionList({
   label,
@@ -88,12 +90,13 @@ export function OptionList({
           role="option"
           aria-selected={item.id === value}
           aria-label={item.label}
-          aria-disabled={disabled || undefined}
+          aria-disabled={disabled || item.locked || undefined}
+          data-locked={item.locked || undefined}
           tabIndex={i === tabStop ? 0 : -1}
           className={styles.option}
           data-selected={item.id === value}
           onClick={() => {
-            if (!disabled && item.id !== value) onPick(item.id);
+            if (!disabled && !item.locked && item.id !== value) onPick(item.id);
           }}
           data-testid={item.testId}
         >

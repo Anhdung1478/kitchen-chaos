@@ -1,3 +1,4 @@
+import { stageLabel } from "../campaign/stageLabel";
 import { useLanguage } from "../i18n/language";
 import { createT } from "../i18n/translate";
 import { useRoom } from "../state/room";
@@ -220,6 +221,14 @@ export class ConnectionManager {
       room().setRoom(r);
       room().setRoomKnown(true);
     };
+    const onLevelChanged = (raw: unknown): void => {
+      if (!live()) return;
+      const changed = check("room:levelChanged", rooms["room:levelChanged"], raw);
+      if (changed === null) return;
+      const t = createT(useLanguage.getState().lang);
+      const text = t("lobby.levelMoved", { stage: stageLabel(t, changed.levelId) });
+      useToasts.getState().push("info", text);
+    };
     const onRoomClosed = (raw: unknown): void => {
       if (!live()) return;
       const closed = check("room:closed", rooms["room:closed"], raw);
@@ -270,6 +279,7 @@ export class ConnectionManager {
     s.on("connect_error", onConnectError);
     s.io.on("reconnect_failed", onGaveUp);
     s.on("room:state", onRoomState);
+    s.on("room:levelChanged", onLevelChanged);
     s.on("room:closed", onRoomClosed);
     s.on("room:none", onRoomNone);
     s.on("session:replaced", onReplaced);
@@ -286,6 +296,7 @@ export class ConnectionManager {
       s.off("connect_error", onConnectError);
       s.io.off("reconnect_failed", onGaveUp);
       s.off("room:state", onRoomState);
+      s.off("room:levelChanged", onLevelChanged);
       s.off("room:closed", onRoomClosed);
       s.off("room:none", onRoomNone);
       s.off("session:replaced", onReplaced);

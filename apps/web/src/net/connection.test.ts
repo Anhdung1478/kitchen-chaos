@@ -112,7 +112,7 @@ const RESULT: MatchResult = {
 const SAVED: MatchSaved = {
   matchId: MATCH_ID,
   personalBests: { [USER_A.id]: true },
-  openedStages: {},
+  openedStages: [],
 };
 const en = createT("en");
 const ORIGINAL_EXPIRE = useSession.getState().expire;
@@ -493,6 +493,18 @@ describe("connection manager: status", () => {
 describe("connection manager: rooms", () => {
   it("room:state updates the store", () => {
     inRoom();
+    expect(useRoom.getState().room).toEqual(ROOM);
+  });
+
+  it("room:levelChanged tells everybody which stage the room is on now", () => {
+    const socket = inRoom();
+    socket.fire("room:levelChanged", { levelId: "first-grill" });
+    expect(useToasts.getState().items).toEqual([
+      expect.objectContaining({
+        variant: "info",
+        text: en("lobby.levelMoved", { stage: "1-1 First Grill" }),
+      }),
+    ]);
     expect(useRoom.getState().room).toEqual(ROOM);
   });
 

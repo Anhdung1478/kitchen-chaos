@@ -1,3 +1,4 @@
+import { listStages } from "@kc/game-content";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router";
@@ -160,6 +161,34 @@ describe("ProfileScreen", () => {
     renderScreen();
     await screen.findByTestId("profile-level-starter-kitchen");
     expect(screen.queryByTestId("profile-level-test-kitchen")).toBeNull();
+  });
+
+  it("groups the best results by chapter, with the stage reached and the stars out of the total", async () => {
+    mockApi({
+      profile: okProfile(PROFILE, [
+        { ...PROGRESS, levelId: "first-grill", bestStars: 2 },
+        PROGRESS,
+        { ...PROGRESS, levelId: "test-kitchen", bestStars: 1 },
+      ]),
+    });
+    renderScreen();
+    const total = String(listStages().length * 3);
+    const progress = await screen.findByTestId("profile-progress");
+    expect(progress).toHaveTextContent("Stage 1-2");
+    expect(progress).toHaveAttribute("data-stars", "5");
+    expect(progress).toHaveAttribute("data-total", total);
+    expect(screen.getByTestId("profile-total-stars")).toHaveTextContent(`7 / ${total}`);
+    const chapter = screen.getByTestId("profile-chapter-starter-kitchen");
+    expect(within(chapter).getByRole("heading", { level: 3 })).toHaveTextContent(
+      "Chapter 1: Starter Kitchen5 of 9 stars",
+    );
+    expect(within(chapter).getByTestId("profile-level-first-grill")).toHaveTextContent(
+      "1-1 First Grill",
+    );
+    expect(within(chapter).getByTestId("profile-level-frying-corner")).toHaveTextContent(
+      "Not played yet",
+    );
+    expect(within(chapter).queryByTestId("profile-level-test-kitchen")).toBeNull();
   });
 
   it("ignores stored progress for a level the game no longer has", async () => {

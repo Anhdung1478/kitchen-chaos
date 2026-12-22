@@ -71,6 +71,22 @@
   font-weight: var(--kc-text-h1-weight);
 }
 
+.stage,
+.cheer,
+.opened {
+  margin: 0;
+  font-weight: 700;
+}
+
+.stage,
+.cheer {
+  color: var(--kc-ink-600);
+}
+
+.opened {
+  color: var(--kc-basil-800);
+}
+
 .scoreLabel {
   margin: var(--kc-space-2) 0 0;
   color: var(--kc-ink-600);

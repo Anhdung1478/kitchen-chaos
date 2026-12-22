@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { listStages } from "@kc/game-content";
 import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -17,6 +18,7 @@ const mocks = vi.hoisted(() => ({
   restart: vi.fn(),
   backToLobby: vi.fn(),
   leave: vi.fn(),
+  setLevel: vi.fn(),
   resync: vi.fn(),
   playSound: vi.fn(),
 }));
@@ -94,6 +96,7 @@ beforeEach(() => {
   mocks.restart.mockResolvedValue({ ok: true, data: null });
   mocks.backToLobby.mockResolvedValue({ ok: true, data: null });
   mocks.leave.mockResolvedValue({ ok: true, data: null });
+  mocks.setLevel.mockResolvedValue({ ok: true, value: null });
   useMatchHud.getState().reset();
   useToasts.setState({ items: [] });
   setUser();
@@ -109,7 +112,8 @@ describe("ResultsScreen", () => {
     render(<ResultsScreen />);
     expect(screen.getByTestId("results-stars").dataset.stars).toBe("2");
     expect(screen.getByTestId("results-score").textContent).toBe("200");
-    expect(screen.getByRole("heading", { name: t("results.headline.2") })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: t("results.won") })).toBeTruthy();
+    expect(screen.getByText(t("results.headline.2"))).toBeTruthy();
     const again = screen.getByTestId("results-play-again");
     expect((again as HTMLButtonElement).disabled).toBe(false);
     await userEvent.setup({ advanceTimers: vi.advanceTimersByTime }).click(again);
@@ -193,7 +197,7 @@ describe("ResultsScreen", () => {
     setRoom(ME);
     useMatchHud.getState().set({
       result: result(3),
-      saved: { matchId: MATCH, personalBests: { [ME]: true }, openedStages: {} },
+      saved: { matchId: MATCH, personalBests: { [ME]: true }, openedStages: [] },
     });
     render(<ResultsScreen />);
     expect(screen.getByTestId("results-personal-best")).toBeTruthy();
@@ -211,7 +215,7 @@ describe("ResultsScreen", () => {
     act(() =>
       useMatchHud
         .getState()
-        .set({ saved: { matchId: MATCH, personalBests: {}, openedStages: {} } }),
+        .set({ saved: { matchId: MATCH, personalBests: {}, openedStages: [] } }),
     );
     expect(screen.getByTestId("results-saving").dataset.status).toBe("saved");
   });
@@ -258,7 +262,7 @@ describe("ResultsScreen", () => {
     act(() =>
       useMatchHud
         .getState()
-        .set({ saved: { matchId: MATCH, personalBests: {}, openedStages: {} } }),
+        .set({ saved: { matchId: MATCH, personalBests: {}, openedStages: [] } }),
     );
     act(() => void vi.advanceTimersByTime(2000));
     expect(mocks.playSound).toHaveBeenCalledTimes(1);
@@ -289,7 +293,7 @@ describe("ResultsScreen", () => {
     render(<ResultsScreen />);
     act(() => void vi.advanceTimersByTime(1000));
     expect(mocks.playSound).not.toHaveBeenCalled();
-    expect(screen.getByText(t("results.noStars"))).toBeTruthy();
+    expect(screen.getByText(t("results.notYet", { score: 100 }))).toBeTruthy();
   });
 
   it("toasts an ack error from Play again", async () => {
@@ -314,7 +318,7 @@ describe("ResultsScreen", () => {
     setRoom(ME);
     useMatchHud.getState().set({
       result: result(2),
-      saved: { matchId: OTHER_MATCH, personalBests: { [ME]: true }, openedStages: {} },
+      saved: { matchId: OTHER_MATCH, personalBests: { [ME]: true }, openedStages: [] },
     });
     render(<ResultsScreen />);
     expect(screen.queryByTestId("results-personal-best")).toBeNull();
@@ -325,7 +329,7 @@ describe("ResultsScreen", () => {
     setRoom(ME, OTHER_MATCH);
     useMatchHud.getState().set({
       result: result(3),
-      saved: { matchId: MATCH, personalBests: { [ME]: true }, openedStages: {} },
+      saved: { matchId: MATCH, personalBests: { [ME]: true }, openedStages: [] },
     });
     render(<ResultsScreen />);
     expect(screen.queryByTestId("results-stars")).toBeNull();
@@ -480,5 +484,124 @@ describe("ResultsScreen", () => {
     useMatchHud.getState().set({ result: result(1) });
     render(<ResultsScreen />);
     expect(screen.getByText("Chef0")).toHaveAttribute("title", "Chef0");
+  });
+});
+
+describe("stages on the results screen", () => {
+  const FIRST = "first-grill";
+  const SECOND = "frying-corner";
+  const click = (id: string) =>
+    userEvent.setup({ advanceTimers: vi.advanceTimersByTime }).click(screen.getByTestId(id));
+  const room = (over: Partial<RoomState> = {}) =>
+    act(() => {
+      setRoom(ME);
+      const r = useRoom.getState().room as RoomState;
+      useRoom.getState().setRoom({ ...r, levelId: FIRST, openStages: [FIRST], ...over });
+    });
+  const finish = (stars: 0 | 1 | 2 | 3, over: Partial<MatchResult> = {}) =>
+    act(() =>
+      useMatchHud.getState().set({ result: { ...result(stars), levelId: FIRST, ...over } }),
+    );
+  const save = (openedStages: string[] = []) =>
+    act(() =>
+      useMatchHud.getState().set({ saved: { matchId: MATCH, personalBests: {}, openedStages } }),
+    );
+
+  it("a loss says what 1 star needs, and offers no next stage", () => {
+    room();
+    finish(0);
+    render(<ResultsScreen />);
+    expect(screen.getByTestId("results-stage")).toHaveTextContent("1-1 First Grill");
+    expect(screen.getByTestId("results-headline")).toHaveTextContent(
+      "Not yet: 1 star needs 100 points",
+    );
+    save();
+    expect(screen.queryByTestId("results-next-stage")).toBeNull();
+    expect(screen.getByTestId("results-opened")).toBeEmptyDOMElement();
+  });
+
+  it("Next stage waits for the save, then goes to the lobby with that stage chosen", async () => {
+    room();
+    finish(1);
+    render(<ResultsScreen />);
+    expect(screen.getByTestId("results-next-stage")).toHaveAttribute("aria-disabled", "true");
+    await click("results-next-stage");
+    expect(mocks.backToLobby).not.toHaveBeenCalled();
+
+    room({ openStages: [FIRST, SECOND] });
+    save([SECOND]);
+    expect(screen.getByTestId("results-opened")).toHaveTextContent(
+      "New stage open: 1-2 Frying Corner",
+    );
+    await click("results-next-stage");
+    expect(mocks.backToLobby).toHaveBeenCalledTimes(1);
+    expect(mocks.setLevel).toHaveBeenCalledExactlyOnceWith(SECOND);
+  });
+
+  it("does not choose a stage when the room could not go back to the lobby", async () => {
+    mocks.backToLobby.mockResolvedValue({ ok: false, code: "not_host" });
+    room({ openStages: [FIRST, SECOND] });
+    finish(1);
+    render(<ResultsScreen />);
+    await click("results-next-stage");
+    expect(mocks.setLevel).not.toHaveBeenCalled();
+    expect(useToasts.getState().items).toHaveLength(1);
+  });
+
+  it("an unsaved win says that nothing opens, and Next stage stays off", () => {
+    room();
+    finish(2);
+    render(<ResultsScreen />);
+    act(() => void vi.advanceTimersByTime(10_500));
+    expect(screen.getByTestId("results-saving")).toHaveTextContent(t("results.savingSlowWon"));
+    expect(screen.getByTestId("results-next-stage")).toHaveAttribute("aria-disabled", "true");
+  });
+
+  it("offers no next stage that the server would refuse this host", () => {
+    room({ levelId: FIRST, openStages: [FIRST] });
+    finish(1, { levelId: SECOND });
+    save();
+    render(<ResultsScreen />);
+    expect(screen.queryByTestId("results-next-stage")).toBeNull();
+    expect(screen.getByTestId("results-play-again")).toHaveTextContent("Play stage 1-1");
+  });
+
+  it("a guest sees what opened for them and that the host decides", () => {
+    room({ hostUserId: OTHER, openStages: [FIRST, SECOND, "starter-kitchen"] });
+    finish(1);
+    save([SECOND, "starter-kitchen"]);
+    render(<ResultsScreen />);
+    expect(screen.getByTestId("results-opened")).toHaveTextContent(
+      "New stages open: 1-2 Frying Corner, 1-3 Full Kitchen",
+    );
+    expect(screen.queryByTestId("results-next-stage")).toBeNull();
+    expect(screen.getByTestId("results-waiting-host")).toHaveTextContent(
+      t("results.waitingForHost"),
+    );
+  });
+
+  it("closes the campaign after its last stage, and only there", () => {
+    const last = listStages().at(-1) as string;
+    room({ levelId: last, openStages: listStages() });
+    finish(1, { levelId: last });
+    save();
+    const { unmount } = render(<ResultsScreen />);
+    expect(screen.getByTestId("results-last-stage")).toBeInTheDocument();
+    expect(screen.queryByTestId("results-next-stage")).toBeNull();
+    unmount();
+    room({ levelId: "test-kitchen" });
+    finish(1, { levelId: "test-kitchen" });
+    render(<ResultsScreen />);
+    expect(screen.queryByTestId("results-last-stage")).toBeNull();
+    expect(screen.queryByTestId("results-next-stage")).toBeNull();
+  });
+
+  it("speaks to one chef, not to a team, when the match was played alone", () => {
+    room();
+    finish(2, { playerCount: 1 });
+    render(<ResultsScreen />);
+    expect(screen.getByText("Great cooking!")).toBeInTheDocument();
+    expect(screen.getByText("Your score")).toBeInTheDocument();
+    expect(screen.queryByText(/team/i)).toBeNull();
   });
 });

@@ -9,13 +9,17 @@ export function Tabs<K extends string>({
   onChange,
   children,
   className,
+  panelFocusable = true,
   "data-testid": testId,
 }: {
-  tabs: readonly { key: K; label: string; testId?: string }[];
+  /** `content` is what the tab shows instead of its label, which then is its accessible name. */
+  tabs: readonly { key: K; label: string; content?: ReactNode; testId?: string }[];
   active: K;
   onChange(k: K): void;
   children: ReactNode;
   className?: string;
+  /** False when the panel starts with a control, which then is the next tab stop. */
+  panelFocusable?: boolean;
   "data-testid"?: string;
 }) {
   const id = useId();
@@ -60,6 +64,7 @@ export function Tabs<K extends string>({
               id={tabId(t.key)}
               aria-selected={selected}
               aria-controls={panelId}
+              aria-label={t.content === undefined ? undefined : t.label}
               tabIndex={selected ? 0 : -1}
               className={cx(styles.tab, selected && styles.active)}
               onClick={() => {
@@ -70,7 +75,7 @@ export function Tabs<K extends string>({
               }}
               data-testid={t.testId}
             >
-              {t.label}
+              {t.content ?? t.label}
             </button>
           );
         })}
@@ -78,7 +83,7 @@ export function Tabs<K extends string>({
       <div
         className={styles.panel}
         role="tabpanel"
-        tabIndex={0}
+        tabIndex={panelFocusable ? 0 : undefined}
         id={panelId}
         aria-labelledby={tabId(active)}
       >

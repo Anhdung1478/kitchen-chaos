@@ -34,6 +34,15 @@
   .targets .menu {
     gap: 0;
   }
+
+  /* The dish pictures reach into the row's edges, so six dishes stand beside the numbers. */
+  .dish {
+    height: 28px;
+  }
+
+  .dishName {
+    line-height: 1;
+  }
 }
 
 .levelName,
@@ -160,6 +169,17 @@
 
   .about .sub {
     margin: var(--kc-space-1) 0 0;
+  }
+
+  /* "With 4 chefs" shares the line of the stage's name. */
+  .about {
+    position: relative;
+  }
+
+  .about .forPlayers {
+    position: absolute;
+    top: 0;
+    right: 0;
   }
 
   .facts {

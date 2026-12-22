@@ -1,5 +1,6 @@
 import { expect, type Page } from "@playwright/test";
 import { debugMatch, debugRoom, type DebugMatch } from "./debug";
+import { chapterOf } from "./levels";
 
 /** Host: creates a room from the main menu and returns its code. */
 export async function createRoom(page: Page): Promise<string> {
@@ -10,8 +11,12 @@ export async function createRoom(page: Page): Promise<string> {
   return code;
 }
 
-/** Host, in the lobby: picks the level in the map picker and waits until the room has it. */
+/**
+ * Host, in the lobby: opens the level's chapter in the stage picker, picks the level and waits until
+ * the room has it. The e2e server opens every stage (UNLOCK_ALL_STAGES in playwright.config.ts).
+ */
 export async function pickLevel(host: Page, levelId: string): Promise<void> {
+  await host.getByTestId(`lobby-chapter-${chapterOf(levelId)}`).click();
   await host.getByTestId(`lobby-level-${levelId}`).click();
   await expect.poll(async () => (await debugRoom(host))?.levelId).toBe(levelId);
 }

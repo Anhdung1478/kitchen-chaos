@@ -1,7 +1,10 @@
+import { CHAPTERS } from "@kc/game-content";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { checkDisplayName, normalizeDisplayName } from "@kc/shared";
 import { PATHS } from "../../app/paths";
+import { bestStarsOf, campaignSummary, otherLevels, starCount } from "../../campaign/progress";
+import { StageProgress } from "../../campaign/StageProgress";
 import { errorMessage, fieldErrorMessage } from "../../i18n/labels";
 import { formatDate, formatNumber } from "../../i18n/translate";
 import { useT } from "../../i18n/useT";
@@ -12,9 +15,8 @@ import { useToasts } from "../../state/toasts";
 import { Button, ChefPortrait, Panel, ScreenFrame, StarRating, TextField } from "../../ui";
 import { useLanguage } from "../../i18n/language";
 import { PersonalBestBadge } from "../history/PersonalBestBadge";
-import { levelLabel } from "../history/levelLabel";
+import { stageLabel } from "../../campaign/stageLabel";
 import { ChefPicker } from "../lobby/ChefPicker";
-import { pickableLevels } from "../lobby/lobbyRules";
 import { mapApiError } from "../auth/formErrors";
 import styles from "./ProfileScreen.module.css";
 
@@ -65,11 +67,14 @@ function Tile({
   statId,
   label,
   value,
+  total,
 }: {
   id: string;
   statId: string;
   label: string;
   value: number;
+  /** Shown behind the number: "7 / 45". */
+  total?: number;
 }) {
   const lang = useLanguage((s) => s.lang);
   return (
@@ -77,6 +82,9 @@ function Tile({
       <dt className={styles.tileLabel}>{label}</dt>
       <dd className={styles.tileValue} data-testid={id}>
         {formatNumber(value, lang)}
+        {total === undefined ? null : (
+          <span className={styles.tileTotal}> / {formatNumber(total, lang)}</span>
+        )}
       </dd>
     </div>
   );
@@ -247,7 +255,7 @@ function LevelRow({ levelId, progress }: { levelId: string; progress: LevelProgr
       data-stars={progress?.bestStars ?? 0}
       data-matches={progress?.matchesCompleted ?? 0}
     >
-      <span className={styles.levelName}>{levelLabel(t, levelId)}</span>
+      <span className={styles.levelName}>{stageLabel(t, levelId)}</span>
       {progress === null ? (
         <span className={styles.muted}>{t("profile.notPlayed")}</span>
       ) : (
@@ -273,7 +281,7 @@ function RecentRow({ match }: { match: MatchHistoryEntry }) {
   return (
     <li className={styles.recent} data-testid={`profile-recent-${match.matchId}`}>
       <span className={styles.recentDate}>{formatDate(match.endedAt, lang)}</span>
-      <span className={styles.levelName}>{levelLabel(t, match.levelId)}</span>
+      <span className={styles.levelName}>{stageLabel(t, match.levelId)}</span>
       <span className={styles.recentScore}>{formatNumber(match.finalScore, lang)}</span>
       <StarRating stars={match.stars} size="sm" />
       {match.personalBest ? <PersonalBestBadge /> : null}
@@ -286,6 +294,16 @@ function ProfileBody({ data }: { data: Loaded }) {
   const navigate = useNavigate();
   const { profile, levelProgress, recent } = data;
   const byLevel = new Map(levelProgress.map((p) => [p.levelId, p]));
+  const stars = bestStarsOf(levelProgress);
+  const summary = campaignSummary(stars);
+  const others = otherLevels(import.meta.env.MODE, null);
+  const rows = (ids: readonly string[]) => (
+    <ul className={styles.list}>
+      {ids.map((id) => (
+        <LevelRow key={id} levelId={id} progress={byLevel.get(id) ?? null} />
+      ))}
+    </ul>
+  );
   return (
     <div
       className={styles.scroll}
@@ -315,18 +333,36 @@ function ProfileBody({ data }: { data: Loaded }) {
               statId="profile-stat-stars"
               label={t("profile.totalStars")}
               value={profile.totalStars}
+              total={summary.total}
             />
           </dl>
           <Panel padding="sm" className={styles.section}>
-            <h2 className={styles.heading}>{t("profile.levels")}</h2>
-            <ul className={styles.list}>
-              {pickableLevels(import.meta.env.MODE).map((id) => (
-                <LevelRow key={id} levelId={id} progress={byLevel.get(id) ?? null} />
-              ))}
-            </ul>
+            <div className={styles.sectionHead}>
+              <h2 className={styles.heading}>{t("profile.levels")}</h2>
+              <StageProgress summary={summary} data-testid="profile-progress" />
+            </div>
+            {CHAPTERS.map((c, i) => (
+              <section key={c.id} data-testid={`profile-chapter-${c.id}`}>
+                <h3 className={styles.chapter}>
+                  <span>
+                    {t("stage.chapter", { n: i + 1, name: t.has(c.nameKey) ? t(c.nameKey) : c.id })}
+                  </span>
+                  <span className={styles.muted}>
+                    {t("stage.starsOf", { ...starCount(stars, c.stages) })}
+                  </span>
+                </h3>
+                {rows(c.stages)}
+              </section>
+            ))}
+            {others.length === 0 ? null : (
+              <section>
+                <h3 className={styles.chapter}>{t("stage.others")}</h3>
+                {rows(others)}
+              </section>
+            )}
           </Panel>
           <Panel padding="sm" className={styles.section}>
-            <div className={styles.recentHead}>
+            <div className={styles.sectionHead}>
               <h2 className={styles.heading}>{t("profile.recent")}</h2>
               {recent.length > 0 ? (
                 <Button
@@ -357,7 +393,7 @@ function ProfileBody({ data }: { data: Loaded }) {
   );
 }
 
-/** The Profile screen: who you are, your lifetime numbers, your best per kitchen and your latest matches. */
+/** The Profile screen: who you are, your lifetime numbers, your best per stage and your latest matches. */
 export function ProfileScreen() {
   const t = useT();
   const navigate = useNavigate();

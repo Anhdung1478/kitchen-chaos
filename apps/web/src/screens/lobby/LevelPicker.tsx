@@ -1,57 +1,162 @@
-import { hasLevel } from "@kc/game-content";
+import { CHAPTERS, hasLevel, stageNumber, type BestStars, type ChapterDef } from "@kc/game-content";
+import { useState } from "react";
+import { stageThatOpens, starCount } from "../../campaign/progress";
+import { stageLabel, stageName } from "../../campaign/stageLabel";
 import { useT } from "../../i18n/useT";
 import type { PlayerCount } from "../../net/protocol";
+import { Icon, StarRating, Tabs } from "../../ui";
 import { LevelMiniMap } from "./LevelMiniMap";
-import { OptionList } from "./OptionList";
+import { OptionList, type OptionItem } from "./OptionList";
 import styles from "./LevelPicker.module.css";
 
-/** The kitchens as a listbox with a mini map each. Interactive only when `disabled` is false (the host). */
+const OTHERS = "others";
+
+/**
+ * The campaign: a tab per chapter and its stages as a listbox. Everybody may look through the
+ * chapters; a stage is picked only when `disabled` is false (the host) and it is open.
+ */
 export function LevelPicker({
-  levels,
   value,
   onChange,
   playerCount,
+  openStages,
+  ownStars,
+  isHost,
   disabled,
+  others = [],
+  chapters = CHAPTERS,
   describedBy,
 }: {
-  levels: readonly string[];
   value: string;
   onChange(id: string): void;
   playerCount: PlayerCount;
+  /** The stages the host may choose. */
+  openStages: readonly string[];
+  /** This player's best stars; null while they are not known. */
+  ownStars: BestStars | null;
+  isHost: boolean;
   disabled: boolean;
+  /** Levels outside the chapters, in a tab of their own when there are any. */
+  others?: readonly string[];
+  chapters?: readonly ChapterDef[];
   describedBy?: string;
 }) {
   const t = useT();
-  const items = levels.map((id) => {
-    const key = `level.${id}`;
-    const name = t.has(key) ? t(key) : id;
+  const home = chapters.find((c) => c.stages.includes(value))?.id ?? OTHERS;
+  // The chapter looked at belongs to the chosen stage: a new choice brings its own chapter up.
+  const [looking, setLooking] = useState({ at: home, from: value });
+  const wanted = looking.from === value ? looking.at : home;
+  const chapter = chapters.find((c) => c.id === wanted);
+  const stages = chapter?.stages ?? others;
+
+  const tabs = chapters.map((c, i) => {
+    const name = t.has(c.nameKey) ? t(c.nameKey) : c.id;
+    const count = ownStars === null ? null : starCount(ownStars, c.stages);
+    const locked = !c.stages.some((id) => openStages.includes(id));
     return {
-      id,
-      testId: `lobby-level-${id}`,
-      label: name,
+      key: c.id as string,
+      testId: `lobby-chapter-${c.id}`,
+      label: [
+        t("stage.chapter", { n: i + 1, name }),
+        ...(locked ? [t("stage.locked")] : []),
+        ...(count === null ? [] : [t("stage.starsOf", { ...count })]),
+      ].join(", "),
       content: (
-        <>
-          <span className={styles.name} aria-hidden="true">
-            {name}
+        <span className={styles.tab}>
+          <span className={styles.tabName}>
+            {i + 1}. {name}
           </span>
-          {hasLevel(id) ? (
-            <span className={styles.map} aria-hidden="true">
-              <LevelMiniMap levelId={id} playerCount={playerCount} cell={5} />
+          {locked ? (
+            <Icon name="lock" size={14} />
+          ) : count === null ? null : (
+            <span className={styles.count}>
+              <Icon name="star" size={14} />
+              {count.stars}/{count.total}
             </span>
-          ) : null}
-        </>
+          )}
+        </span>
       ),
     };
   });
+  if (others.length > 0) {
+    const label = t("stage.others");
+    tabs.push({
+      key: OTHERS,
+      testId: "lobby-chapter-others",
+      label,
+      content: <span className={styles.tabName}>{label}</span>,
+    });
+  }
+
+  const items = stages.map((id): OptionItem => {
+    const number = stageNumber(id, chapters);
+    const name = stageName(t, id);
+    const locked = number !== null && !openStages.includes(id);
+    const opener = locked
+      ? stageThatOpens(id, openStages, isHost ? ownStars : null, chapters)
+      : null;
+    const reason = opener === null ? null : t("stage.winFirst", { stage: opener });
+    const stars = number === null || ownStars === null ? null : toStars(ownStars[id]);
+    return {
+      id,
+      testId: `lobby-level-${id}`,
+      locked,
+      label: [
+        stageLabel(t, id, chapters),
+        ...(locked ? [t("stage.locked")] : []),
+        ...(reason === null ? [] : [reason]),
+        ...(stars === null || (locked && stars === 0) ? [] : [t("stage.ownBest", { n: stars })]),
+      ].join(", "),
+      content: (
+        <span className={styles.card} aria-hidden="true">
+          <span className={styles.head}>
+            {number === null ? null : <span className={styles.number}>{number}</span>}
+            {locked ? <Icon name="lock" size={14} /> : null}
+            {stars === null || (locked && stars === 0) ? null : (
+              <span className={styles.stars} data-testid={`lobby-stars-${id}`} data-stars={stars}>
+                <StarRating stars={stars} size="sm" />
+              </span>
+            )}
+          </span>
+          <span className={styles.name}>{name}</span>
+          {locked ? (
+            <span className={styles.lock} data-testid={`lobby-lock-${id}`}>
+              {reason}
+            </span>
+          ) : hasLevel(id) ? (
+            <span className={styles.map}>
+              <LevelMiniMap levelId={id} playerCount={playerCount} cell={5} />
+            </span>
+          ) : null}
+        </span>
+      ),
+    };
+  });
+
   return (
-    <OptionList
-      label={t("lobby.map")}
-      items={items}
-      value={value}
-      onPick={onChange}
-      disabled={disabled}
-      describedBy={describedBy}
-      data-testid="lobby-level-list"
-    />
+    <Tabs
+      tabs={tabs}
+      active={chapter?.id ?? OTHERS}
+      onChange={(at) => setLooking({ at, from: value })}
+      className={styles.picker}
+      panelFocusable={false}
+      data-testid="lobby-chapters"
+    >
+      <OptionList
+        key={chapter?.id ?? OTHERS}
+        label={t("lobby.map")}
+        items={items}
+        value={value}
+        onPick={onChange}
+        disabled={disabled}
+        describedBy={describedBy}
+        className={styles.stages}
+        data-testid="lobby-level-list"
+      />
+    </Tabs>
   );
+}
+
+function toStars(n: number | undefined): 0 | 1 | 2 | 3 {
+  return n === 1 || n === 2 || n === 3 ? n : 0;
 }

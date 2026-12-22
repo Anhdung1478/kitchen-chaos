@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { stageLabel } from "../../campaign/stageLabel";
 import { useT } from "../../i18n/useT";
 import type { RoomState } from "../../net/protocol";
 
@@ -64,9 +65,9 @@ export function useRoomAnnouncements(
       const host = now.players.get(now.host);
       if (host) lines.push(t("lobby.announce.newHost", { name: host.name }));
     }
-    if (now.levelId !== before.levelId && !isHost) {
-      const key = `level.${now.levelId}`;
-      lines.push(t("lobby.announce.levelChanged", { level: t.has(key) ? t(key) : now.levelId }));
+    // With a new host the server may have moved the stage: the room:levelChanged toast says that.
+    if (now.levelId !== before.levelId && now.host === before.host && !isHost) {
+      lines.push(t("lobby.announce.levelChanged", { level: stageLabel(t, now.levelId) }));
     }
     if (lines.length > 0) setText(lines.join(" "));
   }, [room, myUserId, isHost, t]);

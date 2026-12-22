@@ -1,9 +1,122 @@
-.name {
-  font-size: var(--kc-text-body-size);
+/* The chapters are tabs and one chapter's stages show at a time, so that seven stage cards with
+   their maps fit one row and the lobby stays as tall as with three kitchens. */
+.picker {
+  gap: var(--kc-space-1);
 }
 
-.map {
+.picker [role="tablist"] {
+  flex-wrap: wrap;
+  padding: 2px;
+  border-radius: var(--kc-radius-md);
+}
+
+.picker [role="tab"] {
+  flex: 1 1 auto;
+  min-height: 28px;
+  padding: 0 var(--kc-space-2);
+}
+
+.tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--kc-space-2);
+  max-width: 100%;
+}
+
+.tabName {
+  white-space: nowrap;
+}
+
+.count {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-variant-numeric: tabular-nums;
+}
+
+.stages {
+  grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+  gap: var(--kc-space-1);
+}
+
+.stages > [role="option"] {
+  max-width: 250px;
+  padding: var(--kc-space-1);
+}
+
+.stages > [data-locked] {
+  background: var(--kc-cream-200);
+  color: var(--kc-ink-600);
+  box-shadow: none;
+}
+
+.stages > [data-locked]:hover {
+  background: var(--kc-cream-200);
+}
+
+.card {
   display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  width: 100%;
+  min-width: 0;
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--kc-space-1);
+  min-height: 18px;
+}
+
+.number {
+  font-size: var(--kc-text-body-size);
+  line-height: 18px;
+  font-weight: 800;
+}
+
+.stars {
+  display: inline-flex;
+}
+
+.stars > div {
+  gap: 1px;
+}
+
+.stars svg {
+  width: 14px;
+  height: 14px;
+}
+
+/* Room for two lines, so that every card of a row, and every chapter, is as tall. */
+.name {
+  display: flex;
+  align-items: center;
+  height: 30px;
+  overflow-wrap: anywhere;
+  font-size: var(--kc-text-micro-size);
+  line-height: 15px;
+}
+
+.map,
+.lock {
+  display: flex;
+  align-items: center;
   justify-content: center;
   width: 100%;
+  height: 32px;
+}
+
+.map svg {
+  width: auto;
+  max-height: 100%;
+}
+
+.lock {
+  text-align: center;
+  font-size: var(--kc-text-micro-size);
+  line-height: 13px;
 }

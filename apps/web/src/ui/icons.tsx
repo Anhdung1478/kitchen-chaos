@@ -27,7 +27,8 @@ export type IconName =
   | "globe"
   | "fullscreen"
   | "eye"
-  | "eyeOff";
+  | "eyeOff"
+  | "lock";
 
 /**
  * A cog's outline about the centre of the 24x24 box, computed for this project: `teeth` trapezoids on
@@ -153,6 +154,12 @@ const SHAPES: Record<IconName, ReactNode> = {
     <>
       <path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z" />
       <circle cx="12" cy="12" r="3" />
+    </>
+  ),
+  lock: (
+    <>
+      <rect x="5" y="11" width="14" height="10" rx="2" />
+      <path d="M8 11V7a4 4 0 0 1 8 0v4M12 15v2" />
     </>
   ),
   eyeOff: (
