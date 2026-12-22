@@ -8,7 +8,6 @@ import { selectIsHost, selectMyPlayer, useRoom } from "../../state/room";
 import { useSession } from "../../state/session";
 import { useToasts } from "../../state/toasts";
 import { Button, Icon, Panel, PlayerSlot, ScreenFrame } from "../../ui";
-import { cx } from "../../ui/cx";
 import { ChefPicker } from "./ChefPicker";
 import { DifficultyPanel } from "./DifficultyPanel";
 import { LevelPicker } from "./LevelPicker";
@@ -211,15 +210,11 @@ export function LobbyScreen() {
               disabled={!isHost || levelReq.pending}
               describedBy={described.length > 0 ? described.join(" ") : undefined}
             />
-            {legend === null ? null : (
-              <p className={cx(styles.note, styles.legend)} id={LEGEND_ID}>
-                {legend}
-              </p>
-            )}
-            {isHost ? null : (
-              <p className={cx(styles.note, styles.mapNote)} id={MAP_HINT_ID}>
-                {t("lobby.hostPicksMap")}
-              </p>
+            {described.length === 0 ? null : (
+              <div className={styles.notes}>
+                {legend === null ? null : <p id={LEGEND_ID}>{legend}</p>}
+                {isHost ? null : <p id={MAP_HINT_ID}>{t("lobby.hostPicksMap")}</p>}
+              </div>
             )}
             <ErrorText code={errors.level} testId="lobby-level-error" />
             <DifficultyPanel levelId={room.levelId} playerCount={effectivePlayerCount(room)} />

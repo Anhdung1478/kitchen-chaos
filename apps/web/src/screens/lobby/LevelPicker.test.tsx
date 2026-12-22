@@ -35,9 +35,9 @@ describe("LevelPicker with 3, 5 and 7 stages", () => {
   it("opens on the chosen stage's chapter and lists its stages in order", () => {
     render(picker());
     expect(screen.getAllByRole("tab").map((x) => x.getAttribute("aria-label"))).toEqual([
-      "Chapter 1: Starter Kitchen, 6 of 9 stars",
-      "Chapter 2: Night Market, 1 of 15 stars",
-      "Chapter 3: Floating Restaurant, Locked, 0 of 21 stars",
+      "1. Starter Kitchen, 6 of 9 stars",
+      "2. Night Market, 1 of 15 stars",
+      "3. Floating Restaurant, Locked, 0 of 21 stars",
     ]);
     expect(options()).toEqual([
       "2-1 s2-1, Your best: 1 of 3 stars",
@@ -85,6 +85,41 @@ describe("LevelPicker with 3, 5 and 7 stages", () => {
     expect(screen.getByRole("option", { selected: true })).toHaveAccessibleName(/^1-1 /);
   });
 
+  it("shows the chosen stage again when the choice goes away and comes back", async () => {
+    const { rerender } = render(picker({ value: "s1-1" }));
+    await userEvent.click(screen.getByTestId("lobby-chapter-night-market"));
+    expect(screen.queryByRole("option", { selected: true })).toBeNull();
+    rerender(picker({ value: "s1-2" }));
+    rerender(picker({ value: "s1-1" }));
+    expect(screen.getByRole("option", { selected: true })).toHaveAccessibleName(/^1-1 /);
+  });
+
+  it("moves the focus of a card that goes away to the chosen one", async () => {
+    const { rerender } = render(picker({ isHost: false, disabled: true }));
+    screen.getByTestId("lobby-level-s2-2").focus();
+    await userEvent.keyboard("{ArrowRight}");
+    rerender(picker({ isHost: false, disabled: true, value: "s1-2" }));
+    expect(screen.getByTestId("lobby-level-s1-2")).toHaveFocus();
+  });
+
+  it("leaves the focus where it is when it was not on a card, or the card stays", async () => {
+    const { rerender } = render(picker());
+    rerender(picker({ value: "s1-1" }));
+    expect(document.body).toHaveFocus();
+    const tab = screen.getByTestId("lobby-chapter-starter-kitchen");
+    tab.focus();
+    rerender(picker({ value: "s2-2" }));
+    expect(tab).toHaveFocus();
+    // Focus that was on a card and went elsewhere is not taken back.
+    screen.getByTestId("lobby-level-s2-1").focus();
+    tab.focus();
+    rerender(picker({ value: "s1-1" }));
+    expect(tab).toHaveFocus();
+    screen.getByTestId("lobby-level-s1-3").focus();
+    rerender(picker({ value: "s1-2" }));
+    expect(screen.getByTestId("lobby-level-s1-3")).toHaveFocus();
+  });
+
   it("lets a guest look through the chapters but pick nothing", async () => {
     render(picker({ isHost: false, disabled: true }));
     await userEvent.click(screen.getByTestId("lobby-chapter-starter-kitchen"));
@@ -98,7 +133,7 @@ describe("LevelPicker with 3, 5 and 7 stages", () => {
     expect(options()[0]).toBe("2-1 s2-1");
     expect(screen.queryByTestId("lobby-stars-s2-1")).toBeNull();
     expect(screen.getByTestId("lobby-chapter-night-market")).toHaveAccessibleName(
-      "Chapter 2: Night Market",
+      "2. Night Market",
     );
   });
 

@@ -27,7 +27,7 @@
 /* Not tall (1280x720): the divider sits closer to the picker above it. */
 @media (max-height: 800px) and (min-width: 1101px) {
   .panel {
-    margin-top: var(--kc-space-2);
+    margin-top: var(--kc-space-1);
     padding-top: var(--kc-space-1);
   }
 
@@ -184,5 +184,10 @@
 
   .facts {
     row-gap: 0;
+    line-height: 17px;
+  }
+
+  .sub {
+    line-height: 17px;
   }
 }

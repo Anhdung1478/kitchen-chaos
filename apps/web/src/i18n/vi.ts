@@ -185,8 +185,8 @@ export const vi: Messages = {
     chooseChef: "Chọn đầu bếp",
     map: "Màn chơi",
     hostPicksMap: "Chủ phòng sẽ chọn màn.",
-    starsOwn: "Sao: của bạn",
-    starsOwnLocksHost: "Sao: của bạn · Khóa: theo chủ phòng",
+    starsOwn: "Sao là của bạn",
+    starsOwnLocksHost: "Sao là của bạn · Màn mở theo chủ phòng",
     levelMoved: "Chủ phòng mới chưa mở màn đó. Giờ cả phòng chơi màn {stage} nhé.",
     start: "Bắt đầu nấu!",
     startNeedPlayers: "Đồng đội đang kết nối lại. Chờ một chút nhé!",
@@ -318,7 +318,7 @@ export const vi: Messages = {
   results: {
     title: "Hết giờ!",
     won: "Thắng màn rồi!",
-    notYet: "Chưa được: cần {score} điểm để có 1 sao",
+    notYet: "Chưa qua màn: cần {score} điểm để được 1 sao",
     missed: "Bạn lỡ mất đoạn kết trận này rồi.",
     loading: "Đang tính điểm…",
     headline: {

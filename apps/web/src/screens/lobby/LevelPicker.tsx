@@ -43,9 +43,15 @@ export function LevelPicker({
 }) {
   const t = useT();
   const home = chapters.find((c) => c.stages.includes(value))?.id ?? OTHERS;
-  // The chapter looked at belongs to the chosen stage: a new choice brings its own chapter up.
-  const [looking, setLooking] = useState({ at: home, from: value });
-  const wanted = looking.from === value ? looking.at : home;
+  // The chapter looked at instead of the chosen stage's. Every new choice brings its own chapter
+  // up and forgets it, so that a choice that comes back does not bring it back too.
+  const [looking, setLooking] = useState<string | null>(null);
+  const [chosen, setChosen] = useState(value);
+  if (chosen !== value) {
+    setChosen(value);
+    setLooking(null);
+  }
+  const wanted = looking ?? home;
   const chapter = chapters.find((c) => c.id === wanted);
   const stages = chapter?.stages ?? others;
 
@@ -57,7 +63,7 @@ export function LevelPicker({
       key: c.id as string,
       testId: `lobby-chapter-${c.id}`,
       label: [
-        t("stage.chapter", { n: i + 1, name }),
+        `${i + 1}. ${name}`,
         ...(locked ? [t("stage.locked")] : []),
         ...(count === null ? [] : [t("stage.starsOf", { ...count })]),
       ].join(", "),
@@ -137,13 +143,12 @@ export function LevelPicker({
     <Tabs
       tabs={tabs}
       active={chapter?.id ?? OTHERS}
-      onChange={(at) => setLooking({ at, from: value })}
+      onChange={setLooking}
       className={styles.picker}
       panelFocusable={false}
       data-testid="lobby-chapters"
     >
       <OptionList
-        key={chapter?.id ?? OTHERS}
         label={t("lobby.map")}
         items={items}
         value={value}

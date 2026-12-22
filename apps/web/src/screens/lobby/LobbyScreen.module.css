@@ -50,7 +50,23 @@
   align-items: start;
 }
 
-.note,
+/* Under the stage cards, on one row where it fits: whose stars and locks these are, and to the
+   guests that the host picks. */
+.notes {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 var(--kc-space-4);
+  margin-top: var(--kc-space-1);
+  color: var(--kc-ink-600);
+  font-size: var(--kc-text-small-size);
+  line-height: 16px;
+}
+
+.notes p {
+  margin: 0;
+}
+
 .hint {
   margin: var(--kc-space-2) 0 0;
   color: var(--kc-ink-600);
@@ -136,22 +152,6 @@
   .code {
     padding-block: 0;
     font-size: var(--kc-text-h1-size);
-  }
-
-  /* The guests' "The host picks the stage." line and the note on whose stars and locks these are
-     cost no height here: they sit in the gap above the panel, at its two ends (the ribbon is
-     centred), instead of in rows of their own. */
-  .mapNote,
-  .legend {
-    position: absolute;
-    top: calc(-1 * var(--kc-space-5));
-    right: var(--kc-space-3);
-    margin: 0;
-  }
-
-  .legend {
-    right: auto;
-    left: var(--kc-space-3);
   }
 
   /* The ribbons of the two panels hang about 20 px above them: keep clear breathing room below the slots. */

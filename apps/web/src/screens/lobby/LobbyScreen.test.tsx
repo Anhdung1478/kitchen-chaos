@@ -7,7 +7,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useLanguage } from "../../i18n/language";
 import { createT } from "../../i18n/translate";
 import { api } from "../../net/api";
-import type { RoomPlayer, RoomState } from "../../net/protocol";
+import type { ProfileResponse, RoomPlayer, RoomState } from "../../net/protocol";
 import type { AckResult } from "../../net/roomClient";
 import { useRoom } from "../../state/room";
 import { useSession } from "../../state/session";
@@ -568,6 +568,25 @@ describe("level handling", () => {
     expect(screen.queryByText(t("lobby.starsOwn"))).toBeNull();
   });
 
+  it("puts the player's own stars from the profile on the stage cards", async () => {
+    vi.spyOn(api, "getProfile").mockResolvedValue({
+      ok: true,
+      data: {
+        profile: {} as ProfileResponse["profile"],
+        levelProgress: [
+          { levelId: "first-grill", bestScore: 90, bestStars: 2, matchesCompleted: 1 },
+        ],
+        openStages: [],
+      },
+    });
+    renderLobby(room(twoPlayers()));
+    expect(await screen.findByTestId("lobby-stars-first-grill")).toHaveAttribute("data-stars", "2");
+    expect(screen.getByTestId("lobby-stars-frying-corner")).toHaveAttribute("data-stars", "0");
+    expect(screen.getByTestId("lobby-chapter-starter-kitchen")).toHaveAccessibleName(
+      /2 of 9 stars/,
+    );
+  });
+
   it("does not announce a level change to the host", () => {
     renderLobby(room(twoPlayers()));
     setRoom(room(twoPlayers(), { levelId: "frying-corner" }));
@@ -652,13 +671,12 @@ describe("the lobby in a window 800 px tall or less", () => {
     expect(css).toMatch(/\.hint\[hidden\]\s*\{[^}]*display:\s*none/);
   });
 
-  it("costs a guest no extra height: the host-picks line sits in the gap above the kitchen panel", () => {
-    const css = shortWindow(read("./LobbyScreen.module.css"));
-    const note = /\.mapNote,\s*\.legend\s*\{([^}]*)\}/.exec(css)?.[1] ?? "";
-    expect(note).toMatch(/position:\s*absolute/);
-    expect(note).toMatch(/top:\s*calc\(-1 \* var\(--kc-space-5\)\)/);
+  it("puts the stars-and-locks line and the host-picks line on one row inside the stage panel", () => {
     renderLobby(room(twoPlayers(), { hostUserId: OTHER }));
-    expect(screen.getByText(t("lobby.hostPicksMap")).className).toContain("mapNote");
+    const row = screen.getByText(t("lobby.hostPicksMap")).parentElement;
+    expect(row).toBe(screen.getByText(t("lobby.starsOwnLocksHost")).parentElement);
+    expect(row?.className).toContain("notes");
+    expect(read("./LobbyScreen.module.css")).not.toMatch(/position:\s*absolute/);
     // the panel and the menu keep the tighter rows that leave room under the buttons
     expect(shortWindow(read("./LobbyScreen.module.css"))).toMatch(
       /main\.frame\s*\{[^}]*padding-block:\s*var\(--kc-space-1\)/,

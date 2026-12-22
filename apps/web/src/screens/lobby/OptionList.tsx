@@ -1,4 +1,4 @@
-import { useRef, type KeyboardEvent, type ReactNode } from "react";
+import { useLayoutEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
 import { cx } from "../../ui/cx";
 import styles from "./OptionList.module.css";
 
@@ -14,7 +14,9 @@ export interface OptionItem {
 
 /**
  * A listbox of buttons: one tab stop, arrow keys, Home and End move focus, Enter or Space picks.
- * A locked option can be reached but not picked. A disabled list stays focusable and readable (`aria-disabled`) but picks nothing.
+ * A locked option can be reached but not picked. A disabled list stays focusable and readable
+ * (`aria-disabled`) but picks nothing. When the focused option goes away, the chosen one gets the
+ * focus; focus outside the list is never taken.
  */
 export function OptionList({
   label,
@@ -41,6 +43,15 @@ export function OptionList({
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
   const selected = items.findIndex((i) => i.id === value);
   const tabStop = selected >= 0 ? selected : 0;
+
+  const list = useRef<HTMLDivElement>(null);
+  // Whether the focus is on an option. Removing the focused option sends the page no blur event, so
+  // this still says yes right after the options changed.
+  const focused = useRef(false);
+  useLayoutEffect(() => {
+    if (!focused.current || list.current?.contains(document.activeElement)) return;
+    refs.current[tabStop]?.focus();
+  }, [items, tabStop]);
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     const from = refs.current.findIndex((b) => b === document.activeElement);
@@ -71,6 +82,7 @@ export function OptionList({
 
   return (
     <div
+      ref={list}
       role="listbox"
       aria-label={label}
       aria-orientation={orientation}
@@ -78,6 +90,13 @@ export function OptionList({
       aria-describedby={describedBy}
       className={cx(styles.list, styles[orientation], className)}
       onKeyDown={onKeyDown}
+      onFocus={() => {
+        focused.current = true;
+      }}
+      onBlur={(e) => {
+        // Leaving the window blurs the option too, but it stays the page's active element.
+        focused.current = e.currentTarget.contains(document.activeElement);
+      }}
       data-testid={testId}
     >
       {items.map((item, i) => (
