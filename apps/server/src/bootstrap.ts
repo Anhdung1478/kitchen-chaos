@@ -2,12 +2,12 @@ import { createServer, type Server as HttpServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import type { Express } from "express";
 import { Server as SocketIOServer } from "socket.io";
-import * as msgpackParser from "socket.io-msgpack-parser";
 import { createApp } from "./app";
 import { startLimiterPruning } from "./auth/rateLimiter";
 import { startSessionPurge } from "./auth/sessionService";
 import { LIMITS } from "./config/limits";
 import type { ServerDeps } from "./deps";
+import { packetParser } from "./realtime/packetParser";
 import { isAllowedHandshakeOrigin } from "./realtime/socketAuth";
 import { createRealtime, type Realtime } from "./realtime/socketServer";
 import type { KcServer } from "./realtime/types";
@@ -55,10 +55,10 @@ export async function startServer(
   const httpServer = createServer(app);
   // No `cors` option: no cross-origin allowance; the handshake applies the same-origin rule.
   const io: KcServer = new SocketIOServer(httpServer, {
-    // The msgpack parser does not refuse reserved event names (`disconnect`, `error`, ...) as the
-    // default parser does: the per-socket middleware in `createRealtime` (`dropUnknownEvents`) is
-    // the defence, dropping every event that is not a client event before any listener runs.
-    parser: msgpackParser,
+    // It does not refuse reserved event names (`disconnect`, `error`, ...) as Socket.IO's default
+    // parser does: the per-socket middleware in `createRealtime` (`dropUnknownEvents`) is the
+    // defence, dropping every event that is not a client event before any listener runs.
+    parser: packetParser,
     transports: ["websocket"],
     maxHttpBufferSize: LIMITS.socketMaxPayloadBytes,
     serveClient: false,

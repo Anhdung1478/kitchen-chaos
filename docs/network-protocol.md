@@ -89,6 +89,7 @@ Levels, recipes and chefs are not served by the API. Both sides import the same 
 ## 2. Socket.IO connection
 
 - **Transport:** WebSocket only (`transports: ["websocket"]`), with the msgpack parser.
+- **Messages from a client** are read by the server's own strict msgpack reader (`apps/server/src/realtime/packetParser.ts`), because they are read before the login is checked. It takes only what the client's packets are made of: nil, booleans, numbers, text, lists, maps with text keys and the encoder's `undefined`, nested at most 8 deep. Every length is checked against the bytes that are there, and nothing may follow the packet. A message that fails, a packet sent as text, or a message over 16 kB closes its connection. A new payload that needs another type (binary data, dates) must be added to that reader first.
 - **Handshake:** the browser sends the session cookie automatically. The server middleware applies the same-origin check (a missing or foreign `Origin` is refused with `forbidden_origin`), reads `kc_session`, and looks up the session. With no valid session the connection is refused with error `unauthorized`.
 - **One live socket per user:** when the same account connects again, the older socket gets `session:replaced` and is disconnected.
 - **Session checks:** each socket's session is re-checked every 60 s. If it has expired or been logged out, the socket gets `session:expired` and is disconnected.
