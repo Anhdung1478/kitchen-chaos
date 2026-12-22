@@ -22,22 +22,35 @@ export const BACKDROP = {
   moon: { radius: 1.2, fractionX: 0.8, y: 9, z: -14 },
 } as const;
 
-/** Where the stall pot and the crates stand outside the grid; and the puddles and manholes on the ground. */
+/**
+ * The puddles and manholes on the ground outside the grid, whatever its size: `u` and `v` are shares of
+ * the grid's width and height, and `dx` and `dz` tiles from there.
+ */
 export const GROUND_PROPS = {
   puddles: [
-    { x: -2.4, z: 3.2, r: 0.7 },
-    { x: -1.9, z: 8.1, r: 0.5 },
-    { x: 5.5, z: 13.2, r: 0.8 },
-    { x: 12.6, z: 12.6, r: 0.6 },
-    { x: 17.8, z: 6.0, r: 0.7 },
+    { u: 0, dx: -2.4, v: 0.3, dz: 0, r: 0.7 },
+    { u: 0, dx: -1.9, v: 0.75, dz: 0, r: 0.5 },
+    { u: 0.35, dx: 0, v: 1, dz: 2.2, r: 0.8 },
+    { u: 0.8, dx: 0, v: 1, dz: 1.6, r: 0.6 },
+    { u: 1, dx: 1.8, v: 0.55, dz: 0, r: 0.7 },
   ],
   /** Behind the back wall (z < 0) or beside the right wall (x > width). */
   manholes: [
-    { x: -3.4, z: -1.2 },
-    { x: 19.0, z: -1.6 },
-    { x: 18.4, z: 10.4 },
+    { u: 0, dx: -3.4, v: 0, dz: -1.2 },
+    { u: 1, dx: 3, v: 0, dz: -1.6 },
+    { u: 1, dx: 2.4, v: 1, dz: -0.6 },
   ],
 } as const;
+
+interface Spot {
+  readonly u: number;
+  readonly dx: number;
+  readonly v: number;
+  readonly dz: number;
+}
+
+const spotX = (layout: LevelLayout, s: Spot): number => layout.width * s.u + s.dx;
+const spotZ = (layout: LevelLayout, s: Spot): number => layout.height * s.v + s.dz;
 
 /** Where an awning run's stripes start: cells of row 1 that are not walls, in runs. */
 function backRuns(layout: LevelLayout): { x: number; tiles: number }[] {
@@ -104,7 +117,7 @@ export function backdropParts(layout: LevelLayout): PartSpec[] {
       position: [b.x, b.size[1] / 2 - 0.5, b.z],
     });
   }
-  return [...parts, ...stallAwningParts(layout), ...backPropParts()];
+  return [...parts, ...stallAwningParts(layout), ...backPropParts(layout)];
 }
 
 /** Stall awnings: the same striped canopy, over each opening. */
@@ -190,15 +203,21 @@ export function glowParts(layout: LevelLayout): PartSpec[] {
       radialSegments: 16,
     },
     color: PALETTE.glow,
-    position: [POT.x, POT.stand + 0.25 * POT.scale + 0.005, POT.z],
+    position: [potX(layout), POT.stand + 0.25 * POT.scale + 0.005, POT.z],
   });
   return parts;
 }
 
-/** The steaming stall pot beside the grid: a stand, the pot lathe and a glowing broth. */
-export const POT = { x: 5.6, z: -1.3, scale: 1.8, stand: 0.4 } as const;
+/** The steaming stall pot behind the back wall: a stand, the pot lathe and a glowing broth. */
+export const POT = { z: -1.3, scale: 1.8, stand: 0.4 } as const;
 
-export function puddleParts(): PartSpec[] {
+/** The pot stands in the gap between the first two stalls, so it hides neither. */
+export function potX(layout: LevelLayout): number {
+  const [first, second] = BACKDROP.stallFractions;
+  return (layout.width * (first + second)) / 2;
+}
+
+export function puddleParts(layout: LevelLayout): PartSpec[] {
   return GROUND_PROPS.puddles.map((p, i) => ({
     shape: {
       kind: "cylinder",
@@ -208,13 +227,15 @@ export function puddleParts(): PartSpec[] {
       radialSegments: 14,
     },
     color: darken(theme.accentB, 0.6),
-    position: [p.x, -0.04, p.z],
+    position: [spotX(layout, p), -0.04, spotZ(layout, p)],
     scale: [1, 1, 0.65 + 0.1 * (i % 3)],
     rotation: [0, i * 0.7, 0],
   }));
 }
 
-function manholeParts(m: { readonly x: number; readonly z: number }): PartSpec[] {
+function manholeParts(layout: LevelLayout, m: Spot): PartSpec[] {
+  const x = spotX(layout, m);
+  const z = spotZ(layout, m);
   return [
     {
       shape: {
@@ -225,23 +246,23 @@ function manholeParts(m: { readonly x: number; readonly z: number }): PartSpec[]
         radialSegments: 16,
       },
       color: PALETTE.steelDark,
-      position: [m.x, -0.04, m.z],
+      position: [x, -0.04, z],
     },
     {
       shape: { kind: "torus", radius: 0.3, tube: 0.015, radialSegments: 4, tubularSegments: 16 },
       color: PALETTE.ink,
-      position: [m.x, -0.025, m.z],
+      position: [x, -0.025, z],
       rotation: [Math.PI / 2, 0, 0],
     },
   ];
 }
 
 /** Everything behind the back wall that is not a building or a stall: two manhole covers, the stall pot and its stand. */
-export function backPropParts(): PartSpec[] {
+export function backPropParts(layout: LevelLayout): PartSpec[] {
   const [first, second] = GROUND_PROPS.manholes;
   return [
-    ...(first === undefined ? [] : manholeParts(first)),
-    ...(second === undefined ? [] : manholeParts(second)),
+    ...(first === undefined ? [] : manholeParts(layout, first)),
+    ...(second === undefined ? [] : manholeParts(layout, second)),
     {
       shape: {
         kind: "cylinder",
@@ -251,9 +272,9 @@ export function backPropParts(): PartSpec[] {
         radialSegments: 12,
       },
       color: PALETTE.ink,
-      position: [POT.x, POT.stand / 2, POT.z],
+      position: [potX(layout), POT.stand / 2, POT.z],
     },
-    ...stallPotParts(),
+    ...stallPotParts(layout),
   ];
 }
 
@@ -261,12 +282,13 @@ export function backPropParts(): PartSpec[] {
 export function sideProps(layout: LevelLayout): PartSpec[] {
   const parts: PartSpec[] = [];
   const last = GROUND_PROPS.manholes[2];
-  if (last !== undefined) parts.push(...manholeParts(last));
+  if (last !== undefined) parts.push(...manholeParts(layout, last));
   const sx = layout.width + 1.6;
+  const sz = layout.height * 0.4;
   for (const [x, z] of [
-    [sx, 4.4],
-    [sx + 0.3, 5.3],
-    [sx - 0.3, 5.0],
+    [sx, sz],
+    [sx + 0.3, sz + 0.9],
+    [sx - 0.3, sz + 0.6],
   ] as const) {
     parts.push({
       shape: {
@@ -301,16 +323,17 @@ export function sideProps(layout: LevelLayout): PartSpec[] {
     rotation: [0, yaw, 0],
   });
   const cx = layout.width + 1.7;
+  const cz = layout.height * 0.7;
   parts.push(
-    crate(cx, 0.2, 7.6, 0.1),
-    crate(cx + 0.05, 0.2, 8.2, -0.05),
-    crate(cx + 0.02, 0.6, 7.9, 0.25),
+    crate(cx, 0.2, cz, 0.1),
+    crate(cx + 0.05, 0.2, cz + 0.6, -0.05),
+    crate(cx + 0.02, 0.6, cz + 0.3, 0.25),
   );
   return parts;
 }
 
 /** The stall pot: the pot's red enamel lathe and cream rim, sized up and standing on its stand. */
-export function stallPotParts(): PartSpec[] {
+export function stallPotParts(layout: LevelLayout): PartSpec[] {
   const k = POT.scale;
   const profile = [
     [0.2, 0],
@@ -329,7 +352,7 @@ export function stallPotParts(): PartSpec[] {
         segments: 20,
       },
       color: PALETTE.red,
-      position: [POT.x, POT.stand, POT.z],
+      position: [potX(layout), POT.stand, POT.z],
     },
     {
       shape: {
@@ -340,7 +363,7 @@ export function stallPotParts(): PartSpec[] {
         tubularSegments: 20,
       },
       color: PALETTE.cream,
-      position: [POT.x, POT.stand + 0.27 * k, POT.z],
+      position: [potX(layout), POT.stand + 0.27 * k, POT.z],
       rotation: [Math.PI / 2, 0, 0],
     },
   ];

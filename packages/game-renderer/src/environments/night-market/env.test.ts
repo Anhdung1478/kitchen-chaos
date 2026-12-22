@@ -1,7 +1,9 @@
+import { listLevels } from "@kc/game-content";
 import { Box3, InstancedMesh, Matrix4, Mesh, Vector3, type Object3D } from "three";
 import { afterEach, describe, expect, it } from "vitest";
 import { bakeParts, triangleCount, type PartSpec } from "../../geometry";
 import { createRendererKit, type RendererKit } from "../../kit";
+import type { IngredientId } from "../../keys";
 import { getModelMeta, isDynamic } from "../../meta";
 import { PALETTE, THEMES } from "../../style/palette";
 import { BUDGETS } from "../../style/proportions";
@@ -10,7 +12,7 @@ import { layoutFromAscii } from "../ascii-layout";
 import { expectEnvRespectsGrid } from "../env-guard";
 import { LEVEL_FIXTURES } from "../fixtures";
 import { buildLevel } from "../level-builder";
-import { POT, awningBoardParts, backdropParts } from "./scenery-parts";
+import { BACKDROP, POT, awningBoardParts, backdropParts, potX } from "./scenery-parts";
 import { LIGHTS, backPoleParts, strandLines } from "./string-lights";
 
 const kits: RendererKit[] = [];
@@ -25,6 +27,14 @@ afterEach(() => {
 
 const fixture = LEVEL_FIXTURES["night-market"];
 const layout = layoutFromAscii("night-market", fixture.rows, fixture.crates);
+
+/** Every stage of the chapter: the scenery is drawn around kitchens of different sizes. */
+const STAGES = listLevels()
+  .filter((l) => l.theme === "night-market")
+  .map(
+    (l) =>
+      [l.id, layoutFromAscii(l.theme, l.grid, l.crates as Record<string, IngredientId>)] as const,
+  );
 
 function meshes(root: Object3D): Mesh[] {
   const found: Mesh[] = [];
@@ -93,6 +103,40 @@ describe("env:night-market", () => {
     );
     expect(BUDGETS.env.triangles).toBe(60000);
     expect(BUDGETS.env.drawCalls).toBe(16);
+  });
+
+  describe.each(STAGES)("around %s", (_id, stage) => {
+    it("stays out of the play area and within the level's budget", () => {
+      const k = kit();
+      expectEnvRespectsGrid(k.registry.createSync("env:night-market", { layout: stage }), stage);
+      const level = buildLevel(k, stage);
+      expect(level.stats.drawCalls).toBeLessThanOrEqual(BUDGETS.levelStatic.drawCalls);
+      expect(level.stats.triangles).toBeLessThanOrEqual(BUDGETS.levelStatic.triangles ?? Infinity);
+      level.dispose();
+    });
+
+    it("puts the pot in a gap between two stalls", () => {
+      const radius = 0.55;
+      const half = BACKDROP.stallSize[0] / 2;
+      for (const f of BACKDROP.stallFractions) {
+        expect(Math.abs(potX(stage) - stage.width * f)).toBeGreaterThan(half + radius);
+      }
+    });
+
+    it("lays the puddles and stands the stools and crates clear of the walls", () => {
+      const env = kit().registry.createSync("env:night-market", { layout: stage });
+      for (const name of ["env-puddles", "env-props"]) {
+        const position = named(env, name)[0]?.geometry.getAttribute("position");
+        if (position === undefined) throw new Error(`no ${name}`);
+        for (let i = 0; i < position.count; i += 1) {
+          const [x, z] = [position.getX(i), position.getZ(i)];
+          const inside = x > 0 && x < stage.width && z > 0 && z < stage.height;
+          expect(inside, `${name} at ${x}, ${z}`).toBe(false);
+          // Beside the kitchen, not off on its own in front of a small one.
+          if (name === "env-props") expect(z).toBeLessThan(stage.height);
+        }
+      }
+    });
   });
 
   it("hangs striped awnings over the back row, never lower than 1.4 and 0.45 into row 1", () => {
@@ -233,7 +277,7 @@ describe("env:night-market", () => {
     for (let i = 0; i < steam.count; i += 1) {
       steam.getMatrixAt(i, m);
       at.setFromMatrixPosition(m);
-      expect(Math.hypot(at.x - POT.x, at.z - POT.z)).toBeLessThan(0.6);
+      expect(Math.hypot(at.x - potX(layout), at.z - POT.z)).toBeLessThan(0.6);
       expect(at.y).toBeGreaterThan(POT.stand + 0.27 * POT.scale - 0.01);
     }
     k.setReducedMotion(true);

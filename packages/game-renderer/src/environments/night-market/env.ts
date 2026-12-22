@@ -35,6 +35,7 @@ import {
   frontPoleParts,
   strandLines,
 } from "./string-lights.js";
+import { roofParts, wallBlocks } from "./stall-roofs.js";
 import { createSteam } from "./steam.js";
 
 const theme = THEMES["night-market"];
@@ -170,7 +171,7 @@ function windows(kit: RendererKit, layout: LevelLayout): InstancedMesh {
 
 /**
  * The Night Market around the play area: asphalt apron with five puddles and three manhole covers; striped awnings
- * over the back row; poles, cables and twinkling bulbs of the string lights with six swaying paper lanterns; three
+ * over the back row and canopies on wall blocks inside the grid; poles, cables and twinkling bulbs of the string lights with six swaying paper lanterns; three
  * lit stalls and a skyline of windowed buildings behind the back wall; a moon; stools, crates and a glowing stall pot
  * outside the grid, with a puff of steam over it. The bulbs, lanterns and steam are live (updated through the kit); everything else is baked by material.
  */
@@ -185,10 +186,10 @@ export function createNightMarketEnv(ctx: ModelContext): Object3D {
   const bulbs = createBulbs(kit, layout);
   markDynamic(bulbs.mesh);
   const lanterns = createLanterns(kit, layout);
-  const steam = createSteam(kit);
+  const steam = createSteam(kit, layout);
   root.add(
     apronGround(kit, layout),
-    layer(kit, layout, "env-puddles", kit.materials.liquid, puddleParts),
+    layer(kit, layout, "env-puddles", kit.materials.liquid, () => puddleParts(layout)),
     // Awnings and cables hang at y >= 1.4; the back poles and the backing board lie in the wall row or behind it;
     // the front poles stand in front of it; so no mesh box reaches into the play area.
     layer(kit, layout, "env-awnings", matte, () => [
@@ -202,6 +203,12 @@ export function createNightMarketEnv(ctx: ModelContext): Object3D {
       ...backdropParts(layout),
     ]),
     layer(kit, layout, "env-front-poles", matte, () => frontPoleParts(layout)),
+    // One mesh a canopy, so that each lies over its own wall block only; the level builder merges them.
+    ...wallBlocks(layout).map((b, i) =>
+      layer(kit, layout, `env-roof-${b.x}-${b.y}-${b.width}x${b.height}`, matte, () =>
+        roofParts(b, i),
+      ),
+    ),
     layer(kit, layout, "env-props", matte, () => sideProps(layout)),
     layer(kit, layout, "env-glow", kit.materials.unlit, () => glowParts(layout)),
     windows(kit, layout),

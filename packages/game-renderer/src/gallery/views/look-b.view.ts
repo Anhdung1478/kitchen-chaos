@@ -2,7 +2,7 @@ import { Box3, Vector3 } from "three";
 import { layoutFromAscii } from "../../environments/ascii-layout";
 import { LEVEL_FIXTURES } from "../../environments/fixtures";
 import { buildLevel } from "../../environments/level-builder";
-import { POT } from "../../environments/night-market/scenery-parts";
+import { POT, potX } from "../../environments/night-market/scenery-parts";
 import type { LevelTheme } from "../../keys";
 import { preset } from "./preset";
 import type { GalleryContext, GalleryPreset, GalleryView } from "./types";
@@ -24,7 +24,7 @@ function build(ctx: GalleryContext): Promise<Box3> {
   level.setGangplank(ctx.params.onCounter ? 1 : 0, false);
   ctx.scene.updateMatrixWorld(true);
   if (ctx.params.px !== null && id === "night-market") {
-    const at = new Vector3(POT.x, POT.stand + 0.9, POT.z);
+    const at = new Vector3(potX(layout), POT.stand + 0.9, POT.z);
     return Promise.resolve(new Box3(at.clone().addScalar(-0.5), at.clone().addScalar(0.5)));
   }
   return Promise.resolve(level.bounds.clone());

@@ -4,7 +4,8 @@ import type { RendererKit } from "../../kit.js";
 import { markDynamic } from "../../meta.js";
 import { QUALITY_PRESETS } from "../../scene/quality.js";
 import { PALETTE } from "../../style/palette.js";
-import { POT } from "./scenery-parts.js";
+import type { LevelLayout } from "../../types.js";
+import { POT, potX } from "./scenery-parts.js";
 
 /** The stall pot's steam: soft puffs rising from the broth, growing, then shrinking away. */
 export const STEAM = {
@@ -37,7 +38,7 @@ function puffGeometry(kit: RendererKit): BufferGeometry {
 }
 
 /** One InstancedMesh of puffs over the pot, on the translucent material, marked dynamic. */
-export function createSteam(kit: RendererKit): SteamRig {
+export function createSteam(kit: RendererKit, layout: LevelLayout): SteamRig {
   const mesh = new InstancedMesh(
     puffGeometry(kit),
     // Unlit: steam is pale in the dark market too (a lit puff would go grey-brown). Its own material, instanced only.
@@ -61,6 +62,7 @@ export function createSteam(kit: RendererKit): SteamRig {
   mesh.frustumCulled = false;
   markDynamic(mesh);
   const matrix = new Matrix4();
+  const x = potX(layout);
   const top = POT.stand + 0.27 * POT.scale;
   const pose = (time: number): void => {
     for (let i = 0; i < STEAM.count; i += 1) {
@@ -70,7 +72,7 @@ export function createSteam(kit: RendererKit): SteamRig {
       const drift = 0.08 * Math.sin(i * 2.4 + f * 5);
       matrix.makeScale(size, size, size);
       matrix.setPosition(
-        POT.x + drift,
+        x + drift,
         top + 0.12 + STEAM.rise * f,
         POT.z + 0.06 * Math.cos(i * 1.7 + f * 4),
       );
