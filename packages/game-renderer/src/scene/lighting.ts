@@ -27,12 +27,12 @@ export const LIGHTING_PRESETS: Readonly<Record<LevelTheme, LightingPreset>> = Ob
   },
   "night-market": {
     keyColor: LIGHTING_COLORS["night-market"].key,
-    keyIntensity: 2.0,
+    keyIntensity: 2.3,
     keyDirection: [0.2, 1, 0.35],
     skyColor: LIGHTING_COLORS["night-market"].sky,
     groundColor: LIGHTING_COLORS["night-market"].ground,
-    fillIntensity: 0.9,
-    fog: { color: LIGHTING_COLORS["night-market"].fog ?? 0, near: 40, far: 90 },
+    fillIntensity: 1.2,
+    fog: { color: LIGHTING_COLORS["night-market"].fog ?? 0, near: 46, far: 90 },
   },
   "floating-restaurant": {
     keyColor: LIGHTING_COLORS["floating-restaurant"].key,

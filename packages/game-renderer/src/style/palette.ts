@@ -236,20 +236,20 @@ export const THEMES: Record<LevelTheme, ThemePalette> = {
     background: 0xb08f6b,
   },
   "night-market": {
-    floorA: 0x353e61,
-    floorB: 0x3c476e,
+    floorA: 0x3b3956,
+    floorB: 0x434160,
     floorSide: 0x242a44,
     ground: 0x242a44,
     wallBody: 0x241d2e,
     wallTrim: 0x2a1814,
     counterBody: 0x623f31,
-    counterTop: 0x3f968e,
+    counterTop: 0x216c60,
     counterPanel: 0x4c2f23,
     stoveBody: 0xb84335,
     crateWood: 0x7a5238,
-    accentA: 0xe94e4e,
+    accentA: 0xb83a2c,
     accentB: 0x3fa7d6,
-    background: 0x141a33,
+    background: 0x0d1126,
   },
   "floating-restaurant": {
     floorA: 0xbc8650,
@@ -292,7 +292,7 @@ export const LIGHTING_COLORS: Record<
   { key: number; sky: number; ground: number; fog: number | null }
 > = {
   "starter-kitchen": { key: 0xfff1d6, sky: 0xfff7ea, ground: 0xc9a27a, fog: null },
-  "night-market": { key: 0xffd9a0, sky: 0x5b6aa8, ground: 0x2a2238, fog: 0x141a33 },
+  "night-market": { key: 0xffeed8, sky: 0xa098b8, ground: 0x3a2c34, fog: 0x0d1126 },
   "floating-restaurant": { key: 0xffd3a1, sky: 0xffe3c4, ground: 0x3f8fa3, fog: 0xf6c597 },
   "test-kitchen": { key: 0xffffff, sky: 0xffffff, ground: 0xbfbfbf, fog: null },
 };

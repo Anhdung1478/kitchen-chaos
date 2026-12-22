@@ -48,13 +48,13 @@ describe("LIGHTING_PRESETS", () => {
       fog: null,
     });
     expect(LIGHTING_PRESETS["night-market"]).toEqual({
-      keyColor: 0xffd9a0,
-      keyIntensity: 2.0,
+      keyColor: 0xffeed8,
+      keyIntensity: 2.3,
       keyDirection: [0.2, 1, 0.35],
-      skyColor: 0x5b6aa8,
-      groundColor: 0x2a2238,
-      fillIntensity: 0.9,
-      fog: { color: 0x141a33, near: 40, far: 90 },
+      skyColor: 0xa098b8,
+      groundColor: 0x3a2c34,
+      fillIntensity: 1.2,
+      fog: { color: 0x0d1126, near: 46, far: 90 },
     });
     expect(LIGHTING_PRESETS["floating-restaurant"]).toEqual({
       keyColor: 0xffd3a1,
