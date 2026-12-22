@@ -322,6 +322,28 @@ describe("ItemLayer", () => {
     expect((stack as InstancedMesh).count).toBe(2);
   });
 
+  it("shows an empty bowl dark in a kitchen of ramen, and blue and white in any other", () => {
+    const bowlOf = (recipes: readonly RecipeId[]): unknown => {
+      const own = new ItemLayer(
+        root,
+        kit,
+        levelView,
+        recipes.map((id) => getRecipe(id)),
+      );
+      const seen = new EntityView([]);
+      const items = [makeItemSnap(1, onStation(COUNTER), { def: "bowl" })];
+      own.sync(seen, seen.apply(makeKeyframe(1, { items })), rigOf);
+      const model = own.objectFor(1)?.children[0];
+      const geometry = model instanceof Mesh ? (model.geometry as unknown) : null;
+      own.dispose();
+      return geometry;
+    };
+    const plain = bowlOf(["pho-bo"]);
+    expect(plain).not.toBeNull();
+    expect(bowlOf(["ramen", "banh-mi"])).not.toBe(plain);
+    expect(bowlOf(["banh-mi"])).toBe(plain);
+  });
+
   it("shows a well-formed key with no model as the renderer's visible blockout, warning once", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     keyframe([

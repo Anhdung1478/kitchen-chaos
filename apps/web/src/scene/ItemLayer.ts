@@ -6,6 +6,7 @@
 import type { RecipeDef } from "@kc/game-content";
 import {
   arrangeContents,
+  dressBowls,
   getModelMeta,
   liquidFor,
   setCookwareLiquid,
@@ -373,6 +374,11 @@ export class ItemLayer {
     entry.holder.add(model);
     // The holder stands for its model: anchors and content layer for arrangeContents.
     entry.holder.userData["kc"] = model.userData["kc"];
+    dressBowls(
+      model,
+      this.kit,
+      this.menu.map((recipe) => recipe.id),
+    );
     this.reportBlockouts();
     const item = this.view?.items.get(entry.id);
     if (item !== undefined) this.applyState(entry, item);

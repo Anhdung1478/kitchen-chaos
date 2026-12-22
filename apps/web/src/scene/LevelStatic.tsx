@@ -2,7 +2,13 @@
 // built from the runtime's level, added to the scene in place (its station proxies freeze their
 // transforms, so it is never moved) and disposed on unmount or when the kit or level changes.
 import type { LevelRuntime } from "@kc/game-core";
-import { buildLevel, getModelMeta, type LevelView, type RendererKit } from "@kc/game-renderer";
+import {
+  buildLevel,
+  dressBowls,
+  getModelMeta,
+  type LevelView,
+  type RendererKit,
+} from "@kc/game-renderer";
 import { useEffect, useState } from "react";
 import type { Object3D } from "three";
 import { reportBlockouts } from "../game/graphicsInfo";
@@ -42,6 +48,7 @@ export function useLevelStatic(
   const [view, setView] = useState<LevelView | null>(null);
   useEffect(() => {
     const built = buildLevel(kit, levelLayoutFrom(level));
+    for (const s of level.stations) dressBowls(built.station(s.id), kit, level.def.menu);
     freezeStatic(built);
     reportBlockouts("level", countLevelBlockouts(built));
     parent.add(built.root);
