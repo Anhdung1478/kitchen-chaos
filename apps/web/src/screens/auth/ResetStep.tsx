@@ -47,15 +47,17 @@ export function ResetStep({
   const { left, restart } = useCountdown(RESEND_SECONDS);
   const { formRef, focusFirstInvalid } = useFocusFirstInvalid();
 
-  const focusCode = () => formRef.current?.querySelector("input")?.focus();
+  const focusCode = () =>
+    formRef.current?.querySelector<HTMLElement>('[data-testid="reset-code"]')?.focus();
 
   useEffect(() => {
     const current = run;
-    formRef.current?.querySelector("input")?.focus();
+    focusCode();
     return () => {
       current.current += 1;
     };
-  }, [formRef]);
+    // Once, on mount.
+  }, []);
 
   const codeError = (value: string): string | undefined => {
     const invalid = checkResetCode(value);
@@ -105,17 +107,22 @@ export function ResetStep({
     focusFirstInvalid();
   };
 
-  /** One request at a time; null when the step went away before the answer. */
-  async function send<R>(kind: "save" | "resend", request: () => Promise<R>): Promise<R | null> {
+  /** One request at a time. `gone`: the step went away before the answer. */
+  async function send<R>(
+    kind: "save" | "resend",
+    request: () => Promise<R>,
+  ): Promise<{ result: R; gone: boolean }> {
     inFlight.current = true;
     setBusy(kind);
     setFormError(null);
     const sentAt = run.current;
     const result = await request();
-    if (run.current !== sentAt) return null;
-    inFlight.current = false;
-    setBusy(null);
-    return result;
+    const gone = run.current !== sentAt;
+    if (!gone) {
+      inFlight.current = false;
+      setBusy(null);
+    }
+    return { result, gone };
   }
 
   const submit = async (event: FormEvent) => {
@@ -128,26 +135,29 @@ export function ResetStep({
       focusFirstInvalid();
       return;
     }
-    const result = await send("save", () =>
+    const { result, gone } = await send("save", () =>
       api.confirmPasswordReset({ email, code, newPassword: password }),
     );
-    if (result === null) return;
     if (!result.ok) {
-      showFailure(result);
+      if (!gone) showFailure(result);
       return;
     }
+    // The password did change: say so even to a player who has moved on, but leave them there.
     useToasts.getState().push("success", t("auth.reset.done"));
+    if (gone) return;
     void navigate(withNext(PATHS.login, next), { replace: true });
   };
 
   const resend = async () => {
     if (inFlight.current || left > 0) return;
-    const result = await send("resend", () =>
+    const { result, gone } = await send("resend", () =>
       api.requestPasswordReset({ email, language: t.lang }),
     );
-    if (result === null) return;
+    if (gone) return;
     if (!result.ok) {
-      showFailure(result);
+      // The fields were not sent: their errors stay as they are.
+      const form = errorMessage(t, result.code);
+      setFormError(formErrorText(t, form, result.retryAfterSeconds));
       return;
     }
     // The new code replaces the old one.
@@ -163,6 +173,18 @@ export function ResetStep({
       <p className={styles.address} data-testid="reset-email">
         {t("auth.reset.email", { email })}
       </p>
+      {/* For password managers, which save the new password under it. */}
+      <input
+        className="kc-visually-hidden"
+        type="text"
+        name="username"
+        autoComplete="username"
+        value={email}
+        readOnly
+        tabIndex={-1}
+        aria-hidden="true"
+        data-testid="reset-username"
+      />
       <TextField
         label={t("auth.reset.code")}
         value={code}
@@ -200,7 +222,14 @@ export function ResetStep({
           <span>{formError}</span>
         </p>
       ) : null}
-      <Button type="submit" size="lg" block loading={busy === "save"} data-testid="reset-submit">
+      <Button
+        type="submit"
+        size="lg"
+        block
+        loading={busy === "save"}
+        disabled={busy === "resend"}
+        data-testid="reset-submit"
+      >
         {t("auth.reset.submit")}
       </Button>
       <div className={styles.actions}>
@@ -208,7 +237,7 @@ export function ResetStep({
           variant="ghost"
           size="sm"
           loading={busy === "resend"}
-          disabled={left > 0}
+          disabled={left > 0 || busy === "save"}
           onClick={() => void resend()}
           data-testid="reset-resend"
         >

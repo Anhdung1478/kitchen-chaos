@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { Link, useLocation, useSearchParams } from "react-router";
+import { useEffect, useState } from "react";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
 import { PATHS, safeNext, withNext } from "../../app/paths";
 import { useT } from "../../i18n/useT";
 import { AuthLayout } from "./AuthLayout";
@@ -25,6 +25,13 @@ export function ForgotPasswordScreen() {
   // Counts the codes sent for this address: 0 before the first one.
   const [sent, setSent] = useState(0);
   const code = step === "code";
+  const navigate = useNavigate();
+
+  // Read once: left in the history entry, a reload or back/forward would bring an old address back.
+  useEffect(() => {
+    if (location.state === null) return;
+    void navigate({ search: location.search }, { replace: true, state: null });
+  }, [location.state, location.search, navigate]);
 
   return (
     <AuthLayout

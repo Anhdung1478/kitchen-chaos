@@ -48,9 +48,16 @@ export function formErrorText(
   retryAfterSeconds: number | undefined,
 ): string | null {
   if (form === null) return null;
-  return retryAfterSeconds === undefined
-    ? form
-    : `${form} ${t("error.retryAfter", { n: retryAfterSeconds })}`;
+  return retryAfterSeconds === undefined ? form : `${form} ${waitText(t, retryAfterSeconds)}`;
+}
+
+/** "Try again in …": seconds, then minutes, then hours, rounded up so it is never too early. */
+function waitText(t: T, seconds: number): string {
+  if (seconds < 60) return t("error.retryAfter", { n: seconds });
+  const minutes = Math.ceil(seconds / 60);
+  return minutes < 60
+    ? t.plural("error.retryAfterMinutes", minutes)
+    : t.plural("error.retryAfterHours", Math.ceil(seconds / 3600));
 }
 
 /** `focusFirstInvalid()` moves focus to the first invalid field (else the form error) once errors are rendered. */

@@ -34,7 +34,9 @@ function Where() {
   return null;
 }
 
-function renderAt(at: string | { pathname: string; state?: unknown } = "/forgot-password") {
+function renderAt(
+  at: string | { pathname: string; search?: string; state?: unknown } = "/forgot-password",
+) {
   return render(
     <MemoryRouter initialEntries={[at]}>
       <AppRoutes />
@@ -134,7 +136,7 @@ describe("ForgotPasswordScreen, step 1", () => {
     [() => apiError(503, "mail_unavailable"), t("error.mail_unavailable")],
     [
       () => apiError(429, "too_many_attempts", { "retry-after": "90" }),
-      `${t("error.too_many_attempts")} ${t("error.retryAfter", { n: 90 })}`,
+      `${t("error.too_many_attempts")} ${t.plural("error.retryAfterMinutes", 2)}`,
     ],
     [() => Promise.reject(new TypeError("down")), t("error.network")],
   ])("shows a failure as a form error and stays", async (answer, text) => {
@@ -203,6 +205,33 @@ describe("ForgotPasswordScreen, step 1", () => {
     expect(where.url).toBe("/");
   });
 
+  it("sends a logged-in player on to next", () => {
+    useSession.setState({
+      status: "authenticated",
+      user: {
+        id: "11111111-1111-4111-8111-111111111111",
+        username: "chef_one",
+        displayName: "Lan",
+        chefId: "tomato",
+      },
+    });
+    fetchMock.mockResolvedValue(Response.json({ matches: [], nextCursor: null }));
+    renderAt("/forgot-password?next=%2Fhistory");
+    expect(screen.queryByTestId("forgot-email")).not.toBeInTheDocument();
+    expect(where.url).toBe("/history");
+  });
+
+  it("drops the handed-over address from the history entry, keeping next", async () => {
+    renderAt({
+      pathname: "/forgot-password",
+      search: "?next=%2Fhistory",
+      state: { email: EMAIL },
+    });
+    await waitFor(() => expect(where.state).toBeNull());
+    expect(where.url).toBe("/forgot-password?next=%2Fhistory");
+    expect(byId("forgot-email")).toHaveValue(EMAIL);
+  });
+
   it("links back to the login screen, keeping next", async () => {
     renderAt("/forgot-password?next=%2Fhistory");
     await userEvent.click(byId("forgot-to-login"));
@@ -239,6 +268,28 @@ describe("ForgotPasswordScreen, step 2", () => {
     expect(byId("reset-password")).toHaveAttribute("type", "password");
     await userEvent.click(byId("reset-password-reveal"));
     expect(byId("reset-password")).toHaveAttribute("type", "text");
+  });
+
+  it("gives password managers the address in a hidden username field", async () => {
+    renderAt();
+    await toStepTwo();
+    const username = byId("reset-username");
+    expect(username).toHaveValue(EMAIL);
+    expect(username).toHaveAttribute("autocomplete", "username");
+    expect(username).toHaveAttribute("readonly");
+    expect(username).toHaveAttribute("tabindex", "-1");
+    expect(username).toHaveAttribute("aria-hidden", "true");
+    expect(username).toHaveClass("kc-visually-hidden");
+    expect(byId("reset-code")).toHaveFocus();
+  });
+
+  it.each(["1234567", "１２３４５６"])("refuses the code %j without a request", async (code) => {
+    renderAt();
+    await toStepTwo();
+    await fillReset(code, "correct horse{Enter}");
+    expect(byId("reset-code-error")).toHaveTextContent(t("auth.reset.codeFormat"));
+    expect(byId("reset-code")).toHaveValue(code);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it("removes spaces and dashes from a pasted code and keeps leading zeros", async () => {
@@ -349,7 +400,27 @@ describe("ForgotPasswordScreen, step 2", () => {
     await answer(apiError(400, "invalid_reset_code"));
   });
 
-  it("ignores a late answer after 'Use another email', and focuses the address", async () => {
+  it.each([
+    ["reset-change-email", "forgot-email", "/forgot-password"],
+    ["forgot-to-login", "login-submit", "/login"],
+  ])(
+    "still says the password changed when the answer comes after %s, without navigating",
+    async (leave, there, url) => {
+      renderAt("/forgot-password?next=%2Fhistory");
+      await toStepTwo();
+      const answer = deferred();
+      await fillReset("123456", "correct horse{Enter}");
+      await userEvent.click(byId(leave));
+      await answer(done());
+      expect(where.url).toBe(`${url}?next=%2Fhistory`);
+      expect(byId(there)).toBeInTheDocument();
+      expect(useToasts.getState().items.map((i) => [i.variant, i.text])).toEqual([
+        ["success", t("auth.reset.done")],
+      ]);
+    },
+  );
+
+  it("says nothing about a late failure, and focuses the address after 'Use another email'", async () => {
     renderAt();
     await toStepTwo();
     const answer = deferred();
@@ -358,18 +429,8 @@ describe("ForgotPasswordScreen, step 2", () => {
     expect(byId("forgot-email")).toHaveValue(EMAIL);
     expect(byId("forgot-status")).toHaveTextContent("");
     await waitFor(() => expect(byId("forgot-email")).toHaveFocus());
-    await answer(done());
-    expect(where.url).toBe("/forgot-password");
-    expect(useToasts.getState().items).toEqual([]);
-  });
-
-  it("ignores a late answer after leaving the screen", async () => {
-    renderAt();
-    await toStepTwo();
-    const answer = deferred();
-    await fillReset("123456", "correct horse{Enter}");
-    await userEvent.click(byId("forgot-to-login"));
-    await answer(done());
+    await answer(apiError(400, "invalid_reset_code"));
+    expect(screen.queryByTestId("forgot-error")).not.toBeInTheDocument();
     expect(useToasts.getState().items).toEqual([]);
   });
 });
@@ -431,7 +492,50 @@ describe("ForgotPasswordScreen, Send again", () => {
     fetchMock.mockResolvedValueOnce(apiError(429, "too_many_attempts", { "retry-after": "600" }));
     fireEvent.click(byId("reset-resend"));
     await tick(0);
-    expect(byId("reset-error")).toHaveTextContent(t("error.retryAfter", { n: 600 }));
+    expect(byId("reset-error")).toHaveTextContent(t.plural("error.retryAfterMinutes", 10));
+    expect(byId("reset-resend")).not.toHaveAttribute("aria-disabled");
+  });
+
+  it("keeps the field errors when sending again fails", async () => {
+    await stepTwoWithFakeTimers();
+    await tick(60);
+    fireEvent.click(byId("reset-submit"));
+    fetchMock.mockRejectedValueOnce(new TypeError("down"));
+    fireEvent.click(byId("reset-resend"));
+    await tick(0);
+    expect(byId("reset-error")).toHaveTextContent(t("error.network"));
+    expect(byId("reset-code-error")).toHaveTextContent(t("fieldError.required"));
+    expect(byId("reset-password-error")).toHaveTextContent(t("fieldError.required"));
+  });
+
+  it("shows Save as inactive while sending again", async () => {
+    await stepTwoWithFakeTimers();
+    await tick(60);
+    fireEvent.change(byId("reset-code"), { target: { value: "123456" } });
+    fireEvent.change(byId("reset-password"), { target: { value: "correct horse" } });
+    const answer = deferred();
+    fireEvent.click(byId("reset-resend"));
+    expect(byId("reset-submit")).toHaveAttribute("aria-disabled", "true");
+    fireEvent.click(byId("reset-submit"));
+    fireEvent.submit(byId("reset-code"));
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    vi.useRealTimers();
+    await answer(accepted());
+    expect(byId("reset-submit")).not.toHaveAttribute("aria-disabled");
+  });
+
+  it("shows Send again as inactive while saving", async () => {
+    await stepTwoWithFakeTimers();
+    await tick(60);
+    fireEvent.change(byId("reset-code"), { target: { value: "123456" } });
+    fireEvent.change(byId("reset-password"), { target: { value: "correct horse" } });
+    const answer = deferred();
+    fireEvent.click(byId("reset-submit"));
+    expect(byId("reset-resend")).toHaveAttribute("aria-disabled", "true");
+    fireEvent.click(byId("reset-resend"));
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    vi.useRealTimers();
+    await answer(apiError(400, "invalid_reset_code"));
     expect(byId("reset-resend")).not.toHaveAttribute("aria-disabled");
   });
 

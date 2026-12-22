@@ -66,7 +66,7 @@ export const vi: Messages = {
     },
     forgot: {
       title: "Quên mật khẩu à?",
-      subtitle: "Nhập email của bạn, tụi mình gửi cho mã 6 chữ số.",
+      subtitle: "Nhập email của bạn, tụi mình sẽ gửi cho bạn mã 6 chữ số.",
       submit: "Gửi mã",
       sent: "Nếu email này có tài khoản thì tụi mình đã gửi mã rồi nhé.",
       backToLogin: "Quay lại đăng nhập",
@@ -122,7 +122,7 @@ export const vi: Messages = {
     username_taken: "Tên đăng nhập này có người dùng rồi.",
     email_taken: "Email này đã được đăng ký rồi.",
     invalid_credentials: "Sai tên đăng nhập, email hoặc mật khẩu.",
-    too_many_attempts: "Thử sai nhiều quá rồi. Đợi vài phút rồi thử lại nhé.",
+    too_many_attempts: "Bạn thử nhiều lần quá rồi. Đợi một lúc rồi thử lại nhé.",
     invalid_reset_code: "Mã sai hoặc đã hết hiệu lực. Kiểm tra lại hoặc xin mã mới nhé.",
     mail_unavailable: "Máy chủ này chưa bật đặt lại mật khẩu qua email.",
     network: "Không kết nối được tới bếp. Kiểm tra mạng nhé.",
@@ -135,6 +135,14 @@ export const vi: Messages = {
     internal_error: "Bếp gặp trục trặc rồi, thử lại nhé.",
     unknown: "Ối, có lỗi rồi. Thử lại nhé.",
     retryAfter: "Thử lại sau {n} giây nhé.",
+    retryAfterMinutes: {
+      one: "Thử lại sau {count} phút nhé.",
+      other: "Thử lại sau {count} phút nhé.",
+    },
+    retryAfterHours: {
+      one: "Thử lại sau {count} giờ nữa nhé.",
+      other: "Thử lại sau {count} giờ nữa nhé.",
+    },
   },
   menu: {
     greeting: "Chào {name}!",

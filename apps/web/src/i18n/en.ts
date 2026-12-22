@@ -120,7 +120,7 @@ export const en = {
     username_taken: "That username is taken.",
     email_taken: "That email is already registered.",
     invalid_credentials: "Wrong username, email or password.",
-    too_many_attempts: "Too many tries. Wait a few minutes and try again.",
+    too_many_attempts: "Too many tries. Wait a while and try again.",
     invalid_reset_code: "That code is wrong or no longer valid. Check it or ask for a new one.",
     mail_unavailable: "Password reset by email is not set up on this server.",
     network: "Can't reach the kitchen. Check your connection.",
@@ -133,6 +133,14 @@ export const en = {
     internal_error: "The kitchen had a hiccup. Try again.",
     unknown: "Oops, something went wrong. Try again.",
     retryAfter: "Try again in {n} s.",
+    retryAfterMinutes: {
+      one: "Try again in {count} minute.",
+      other: "Try again in {count} minutes.",
+    },
+    retryAfterHours: {
+      one: "Try again in {count} hour.",
+      other: "Try again in {count} hours.",
+    },
   },
   menu: {
     greeting: "Hi, {name}!",

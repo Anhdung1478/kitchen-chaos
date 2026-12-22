@@ -51,3 +51,24 @@ describe("formErrorText", () => {
     expect(formErrorText(t, null, 30)).toBeNull();
   });
 });
+
+describe("formErrorText, long waits", () => {
+  it.each([
+    [59, "Try again in 59 s."],
+    [60, "Try again in 1 minute."],
+    [61, "Try again in 2 minutes."],
+    [900, "Try again in 15 minutes."],
+    [3540, "Try again in 59 minutes."],
+    [3541, "Try again in 1 hour."],
+    [3601, "Try again in 2 hours."],
+    [86400, "Try again in 24 hours."],
+  ])("says %d seconds as %j, never too early", (seconds, text) => {
+    expect(formErrorText(createT("en"), "Too many", seconds)).toBe(`Too many ${text}`);
+  });
+
+  it("says it in Vietnamese", () => {
+    const vi = createT("vi");
+    expect(formErrorText(vi, "x", 120)).toBe("x Thử lại sau 2 phút nhé.");
+    expect(formErrorText(vi, "x", 7200)).toBe("x Thử lại sau 2 giờ nữa nhé.");
+  });
+});
