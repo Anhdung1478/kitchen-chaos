@@ -29,7 +29,7 @@
 
 .mark {
   fill: var(--kc-bad);
-  font-family: var(--kc-font-display);
+  font-family: var(--kc-font-body);
   font-size: 22px;
   font-weight: 800;
   text-anchor: middle;
