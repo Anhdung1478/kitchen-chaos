@@ -1,4 +1,11 @@
-import { CHEFS, listIngredients, listLevels, listRecipes, STATION_TYPES } from "@kc/game-content";
+import {
+  CHAPTERS,
+  CHEFS,
+  listIngredients,
+  listLevels,
+  listRecipes,
+  STATION_TYPES,
+} from "@kc/game-content";
 import { API_ERROR_CODES, FIELD_ERROR_CODES, SOCKET_ERROR_CODES } from "@kc/shared";
 import { describe, expect, it } from "vitest";
 import { en } from "./en";
@@ -70,6 +77,11 @@ describe("game data coverage", () => {
       has(`level.${id}`);
       has(`levelBlurb.${id}`);
     });
+  });
+
+  it("names every chapter", () => {
+    expect(CHAPTERS).toHaveLength(3);
+    CHAPTERS.forEach((c) => has(c.nameKey));
   });
 
   it("names every chef", () => {

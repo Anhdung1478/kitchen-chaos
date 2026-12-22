@@ -1,9 +1,28 @@
+import type * as Content from "@kc/game-content";
 import { render } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { PlayerCount } from "../../net/protocol";
 import { LevelMiniMap } from "./LevelMiniMap";
 
+// A stage whose id is not its theme's name: the starter kitchen's grid with the night market's look.
+vi.mock("@kc/game-content", async (importOriginal) => {
+  const real = await importOriginal<typeof Content>();
+  return {
+    ...real,
+    hasLevel: (id: string) => id === "first-grill" || real.hasLevel(id),
+    getLevel: (id: string) =>
+      id === "first-grill"
+        ? { ...real.getLevel("starter-kitchen"), id, theme: "night-market" as const }
+        : real.getLevel(id),
+  };
+});
+
 describe("LevelMiniMap", () => {
+  it("takes its colours from the level's theme, not from its id", () => {
+    const { container } = render(<LevelMiniMap levelId="first-grill" playerCount={1} />);
+    expect(container.querySelector('[data-cell="floor"]')).toHaveAttribute("fill", "#364066");
+  });
+
   it("draws starter-kitchen as 14 x 10 cells with a size from the cell prop", () => {
     const { container } = render(
       <LevelMiniMap levelId="starter-kitchen" playerCount={2} cell={6} />,
@@ -50,11 +69,11 @@ describe("LevelMiniMap", () => {
 
   it("names the map for assistive technology", () => {
     const { getByRole } = render(<LevelMiniMap levelId="starter-kitchen" playerCount={3} />);
-    expect(getByRole("img", { name: "Map of Starter Kitchen for 3 chefs" })).toBeInTheDocument();
+    expect(getByRole("img", { name: "Map of Full Kitchen for 3 chefs" })).toBeInTheDocument();
   });
 
   it("names the map for one chef in the singular", () => {
     const { getByRole } = render(<LevelMiniMap levelId="starter-kitchen" playerCount={1} />);
-    expect(getByRole("img", { name: "Map of Starter Kitchen for 1 chef" })).toBeInTheDocument();
+    expect(getByRole("img", { name: "Map of Full Kitchen for 1 chef" })).toBeInTheDocument();
   });
 });

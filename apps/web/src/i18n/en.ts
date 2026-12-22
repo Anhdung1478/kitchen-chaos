@@ -615,10 +615,15 @@ export const en = {
     "curry-rice": "Chicken & potato curry",
     "curry-veggie": "Veggie curry",
   },
-  level: {
+  chapter: {
     "starter-kitchen": "Starter Kitchen",
     "night-market": "Night Market",
     "floating-restaurant": "Floating Restaurant",
+  },
+  level: {
+    "starter-kitchen": "Full Kitchen",
+    "night-market": "Market Night",
+    "floating-restaurant": "Final Night",
     "test-kitchen": "Test Kitchen",
   },
   levelBlurb: {

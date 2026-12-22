@@ -93,11 +93,11 @@ describe("HistoryScreen", () => {
     expect(row).toHaveAttribute("data-score", "101");
     expect(row).toHaveAttribute("data-stars", "2");
     expect(row).toHaveAttribute("data-level", "starter-kitchen");
-    expect(row).toHaveTextContent("Starter Kitchen");
+    expect(row).toHaveTextContent("Full Kitchen");
     expect(row).toHaveTextContent("3 / 1");
     expect(row).toHaveTextContent("1 Dec 2026");
     expect(within(row).getAllByRole("img", { name: /portrait/ }).length).toBeGreaterThanOrEqual(2);
-    expect(screen.getByTestId("history-row-m-2")).toHaveTextContent("Night Market");
+    expect(screen.getByTestId("history-row-m-2")).toHaveTextContent("Market Night");
   });
 
   it("marks the personal best", async () => {

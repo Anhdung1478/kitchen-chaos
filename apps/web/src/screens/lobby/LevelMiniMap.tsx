@@ -23,11 +23,11 @@ export function LevelMiniMap({
     [levelId, playerCount],
   );
   if (runtime === null) return null;
-  const { width, height, tiles, stationIdAt, stations, spawns } = runtime;
+  const { def, width, height, tiles, stationIdAt, stations, spawns } = runtime;
   const nameKey = `level.${levelId}`;
   const name = t.has(nameKey) ? t(nameKey) : levelId;
 
-  const levelPalette = LEVEL_MAP_THEMES[levelId];
+  const levelPalette = LEVEL_MAP_THEMES[def.theme];
   const cells = [];
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {

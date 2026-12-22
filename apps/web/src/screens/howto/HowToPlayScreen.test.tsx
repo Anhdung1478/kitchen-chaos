@@ -75,7 +75,7 @@ describe("HowToPlayScreen", () => {
     expect(
       within(screen.getByTestId("howto-family-ramen")).getByText("Served in a bowl"),
     ).toBeInTheDocument();
-    expect(within(ramen).getByText(/Found in: .*Floating Restaurant/)).toBeInTheDocument();
+    expect(within(ramen).getByText(/Found in: .*Final Night/)).toBeInTheDocument();
   });
 
   it("groups the dishes under six family headings", () => {
@@ -149,7 +149,7 @@ describe("HowToPlayScreen", () => {
     useLanguage.getState().setLang("vi");
     renderScreen();
     const card = screen.getByTestId("howto-recipe-banh-mi");
-    expect(card).toHaveTextContent("Có ở: Chợ Đêm");
+    expect(card).toHaveTextContent("Có ở: Đêm Hội Chợ");
   });
 
   it.each(["en", "vi"] as const)("renders every text in %s without a raw key or id", (lang) => {

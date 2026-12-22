@@ -618,10 +618,15 @@ export const vi: Messages = {
     "curry-rice": "Cà ri gà khoai tây",
     "curry-veggie": "Cà ri chay",
   },
-  level: {
+  chapter: {
     "starter-kitchen": "Bếp Tập Sự",
     "night-market": "Chợ Đêm",
     "floating-restaurant": "Nhà Hàng Nổi",
+  },
+  level: {
+    "starter-kitchen": "Bếp Đủ Món",
+    "night-market": "Đêm Hội Chợ",
+    "floating-restaurant": "Đêm Chung Kết",
     "test-kitchen": "Bếp Thử",
   },
   levelBlurb: {

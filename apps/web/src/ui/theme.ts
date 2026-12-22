@@ -46,7 +46,7 @@ export const MAP_COLORS: Readonly<Record<string, string>> = {
   trash: "#6B7A5A",
 };
 
-/** Per-level mini-map palette overrides so Lobby cards preview each kitchen's real atmosphere. */
+/** Mini-map palette overrides by level theme, so Lobby cards preview each kitchen's real atmosphere. */
 export const LEVEL_MAP_THEMES: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   "starter-kitchen": {
     floor: "#F5E7CB",
