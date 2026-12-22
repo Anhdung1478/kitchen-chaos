@@ -53,6 +53,21 @@ export function ingredientModel(
   return mesh;
 }
 
+/** The name of the bowl or pot that food of a pot stands in as long as nothing else holds it. */
+export const OWN_VESSEL = "own-vessel";
+
+/**
+ * Rice, broth and sauce are never on their own in a kitchen: they go from the pot to a plate or bowl, and bare they are
+ * three discs. So their models come in a small vessel of their own, which `arrangeContents` takes away.
+ */
+export function inVessel(food: Object3D, ctx: ModelContext, vessel: BufferGeometry): Object3D {
+  const mesh = new Mesh(vessel, ctx.kit.materials.glossy);
+  mesh.name = OWN_VESSEL;
+  mesh.castShadow = true;
+  food.add(mesh);
+  return food;
+}
+
 /** The charred copy with each part of a colour in `cues` painted in its scorched colour instead of black. */
 function charred(
   source: BufferGeometry,

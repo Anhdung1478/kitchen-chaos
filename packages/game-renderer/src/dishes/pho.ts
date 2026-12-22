@@ -1,7 +1,5 @@
 import type { BufferGeometry } from "three";
-import { noodleNest } from "../ingredients/pantry/noodle-nest";
 import type { RendererKit } from "../kit";
-import { FOOD } from "../style/palette";
 import type { Has } from "./build";
 import { composer, ingredientGeometry, rad } from "./compose";
 import { servedChicken } from "./parts";
@@ -13,51 +11,26 @@ export function phoBroth(kit: RendererKit): BufferGeometry {
   return brothSurface(kit);
 }
 
-/** The noodles of a plain bowl, where nothing hides them: a large swirl with a smaller one in its middle. */
-const SWIRL = {
-  color: FOOD["rice-noodles"].cooked,
-  radius: 0.19,
-  tube: 0.019,
-  waves: 3,
-  seed: 45,
-  strands: 5,
-  inner: 0.72,
-  rise: 1.1,
-} as const;
-
 /**
- * Pho: two pale rice-noodle nests stacked in the bowl (the hole of the big one is filled by the small one), partly
- * under the broth; the meat over the front right, a heap of chopped herbs on the front left. A bowl with noodles only
- * gets a tidy swirl instead.
+ * Pho: loops of wide pale rice noodles in the clear broth. With something on top they lie at the back, the meat over the
+ * front right and a heap of chopped herbs on the front left, with open broth round them; without, they fill the bowl.
  */
 export function phoFood(kit: RendererKit, has: Has): BufferGeometry {
   const dish = composer();
   const chicken = has("chicken");
   const herbs = has("herbs");
-  if (!chicken && !has("beef")) {
-    dish.bake(noodleNest(SWIRL), { position: [0, BROTH_Y, 0] });
-    dish.bake(noodleNest(SWIRL), {
-      position: [0, BROTH_Y + 0.03, 0],
-      rotation: [0, rad(130), 0],
-      scale: [0.56, 0.8, 0.56],
-    });
-  } else {
-    const noodles = ingredientGeometry(kit, "rice-noodles", "cooked");
-    // Chicken is nearly as pale as the noodles, so it needs open broth between the two; two toppings need the room.
-    const back = chicken || herbs;
-    const z = back ? -0.07 : -0.03;
-    const size = back ? 0.86 : 1;
-    dish.use(noodles, { position: [0, BROTH_Y - 0.015, z], scale: 1.26 * size });
-    dish.use(noodles, {
-      position: [0, BROTH_Y + 0.045 * size, z],
-      rotation: [0, rad(40), 0],
-      scale: 0.91 * size,
-    });
-  }
+  const plain = !chicken && !has("beef");
+  const noodles = ingredientGeometry(kit, "rice-noodles", "cooked");
+  dish.use(
+    noodles,
+    plain
+      ? { position: [0, BROTH_Y + 0.02, 0], scale: [1.02, 0.9, 0.96] }
+      : { position: [0, BROTH_Y + 0.015, -0.055], scale: [0.98, 0.95, 0.82] },
+  );
   if (has("beef")) {
     const beef = ingredientGeometry(kit, "beef", "chopped");
     dish.use(beef, {
-      position: herbs ? [0.08, BROTH_Y + 0.055, 0.075] : [0.057, BROTH_Y + 0.075, 0.1],
+      position: herbs ? [0.076, BROTH_Y + 0.095, 0.08] : [0.057, BROTH_Y + 0.075, 0.1],
       rotation: [0.15, rad(herbs ? 35 : -25), 0],
       scale: herbs ? [0.86, 0.86, 1.1] : 0.78,
     });
@@ -71,7 +44,7 @@ export function phoFood(kit: RendererKit, has: Has): BufferGeometry {
   }
   if (chicken) {
     dish.use(servedChicken(kit), {
-      position: [herbs ? 0.075 : 0, BROTH_Y + 0.03, herbs ? 0.085 : 0.105],
+      position: [herbs ? 0.062 : 0, BROTH_Y + 0.03, herbs ? 0.085 : 0.105],
       rotation: [0, rad(20), 0],
       scale: herbs ? 0.76 : [0.98, 1, 0.76],
     });

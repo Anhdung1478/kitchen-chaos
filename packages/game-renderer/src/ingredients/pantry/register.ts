@@ -1,10 +1,11 @@
 import type { ModelRegistry } from "../../registry";
-import { burntModel, ingredientModel, registerIngredient } from "../common";
-import { shadedModel } from "../helpers";
+import { FOOD } from "../../style/palette";
+import { burntModel, ingredientModel, inVessel, registerIngredient } from "../common";
+import { riceBowl, smallPot } from "../vessels";
 import { baguette } from "./bread";
-import { curryBlock, currySauce, swirlSauce } from "./curry-block";
+import { curryBlock, currySauce, meltingSquares } from "./curry-block";
 import { riceMound, riceSack } from "./rice";
-import { noodleBundle, riceNoodleNest } from "./rice-noodles";
+import { noodleSkein, riceNoodleNest } from "./rice-noodles";
 import { riceSheets } from "./rice-paper";
 import { noodleBrick, wheatNoodleNest } from "./wheat-noodles";
 
@@ -17,11 +18,16 @@ export function registerPantry(registry: ModelRegistry): void {
   });
   registerIngredient(registry, "rice", {
     raw: (ctx) => ingredientModel(ctx, "rice", "raw", () => riceSack(ctx.kit.geometries)),
-    cooked: (ctx) => ingredientModel(ctx, "rice", "cooked", () => riceMound(ctx.kit.geometries)),
+    cooked: (ctx) =>
+      inVessel(
+        ingredientModel(ctx, "rice", "cooked", () => riceMound(ctx.kit.geometries)),
+        ctx,
+        riceBowl(ctx.kit),
+      ),
     burnt: (ctx) => burntModel(ctx, "rice", () => riceMound(ctx.kit.geometries)),
   });
   registerIngredient(registry, "rice-noodles", {
-    raw: (ctx) => ingredientModel(ctx, "rice-noodles", "raw", noodleBundle),
+    raw: (ctx) => ingredientModel(ctx, "rice-noodles", "raw", noodleSkein),
     cooked: (ctx) => ingredientModel(ctx, "rice-noodles", "cooked", riceNoodleNest),
     burnt: (ctx) => burntModel(ctx, "rice-noodles", riceNoodleNest),
   });
@@ -36,7 +42,12 @@ export function registerPantry(registry: ModelRegistry): void {
   });
   registerIngredient(registry, "curry-block", {
     raw: (ctx) => ingredientModel(ctx, "curry-block", "raw", curryBlock),
-    cooked: (ctx) => shadedModel(ctx, "curry-block", "cooked", currySauce, swirlSauce),
+    cooked: (ctx) =>
+      inVessel(
+        ingredientModel(ctx, "curry-block", "cooked", currySauce),
+        ctx,
+        smallPot(ctx.kit, "curry", FOOD["curry-block"].sauce, meltingSquares(0.05)),
+      ),
     burnt: (ctx) => burntModel(ctx, "curry-block", curryBlock),
   });
 }

@@ -1,20 +1,52 @@
 import { Mesh, type BufferGeometry, type Object3D } from "three";
-import { bakeParts } from "../geometry.js";
+import { bakeParts, type PartSpec } from "../geometry.js";
+import { meltingSquares } from "../ingredients/pantry/curry-block.js";
+import { heapPart, riceGrains } from "../ingredients/pantry/rice.js";
+import { boneEnd } from "../ingredients/proteins/soup-bones.js";
 import type { IngredientId, IngredientState, CookwareId } from "../keys.js";
 import type { RendererKit } from "../kit.js";
 import { markDynamic } from "../meta.js";
 import { FOOD, PALETTE } from "../style/palette.js";
 
-export type LiquidKind = "none" | "water" | "broth" | "curry" | "oil";
+/** What a vessel is filled with up to its anchor. `rice` is cooked rice, which has taken up its water. */
+export type LiquidKind = "none" | "water" | "broth" | "curry" | "rice" | "oil";
 type Visible = Exclude<LiquidKind, "none">;
 
-const LIQUID_KINDS: readonly Visible[] = ["water", "broth", "curry", "oil"];
+const LIQUID_KINDS: readonly Visible[] = ["water", "broth", "curry", "rice", "oil"];
 const LIQUID_COLORS: Readonly<Record<Visible, number>> = {
   water: PALETTE.water,
   broth: FOOD["soup-bones"].broth,
   curry: FOOD["curry-block"].sauce,
+  rice: FOOD.rice.cookedShade,
   oil: FOOD.egg.crisp,
 };
+/** The radius of a pot's soup that the pieces below were measured for. */
+const PIECES_RADIUS = 0.25;
+
+/** What stands out of the surface and tells one full pot from another: the bone of the broth, melting squares of curry, grains. */
+function surfacePieces(
+  kit: RendererKit,
+  kind: Visible,
+  { radius, height }: LiquidShape,
+): PartSpec[] {
+  if (radius < PIECES_RADIUS) return [];
+  const top = height / 2;
+  if (kind === "broth") return boneEnd(1.15, [-0.02, top - 0.02, -0.05]);
+  if (kind === "curry") return meltingSquares(top + 0.045, 1.25);
+  if (kind === "rice") {
+    const heap = { radius: radius * 0.92, height: 0.075, y: top };
+    return [
+      heapPart(heap, FOOD.rice.cookedShade),
+      ...riceGrains(kit.geometries, heap, {
+        count: 80,
+        seed: 35,
+        size: 0.055,
+        color: FOOD.rice.cooked,
+      }),
+    ];
+  }
+  return [];
+}
 
 type LiquidSet = Readonly<Record<Visible, BufferGeometry>>;
 
@@ -51,13 +83,20 @@ export function createLiquidMesh(kit: RendererKit, vessel: string, shape: Liquid
           },
           color: LIQUID_COLORS[kind],
         },
+        ...surfacePieces(kit, kind, shape),
       ]),
     );
   const water = build("water");
   const set: LiquidSet =
     shape.waterOnly === true
-      ? { water, broth: water, curry: water, oil: water }
-      : { water, broth: build("broth"), curry: build("curry"), oil: build("oil") };
+      ? { water, broth: water, curry: water, rice: water, oil: water }
+      : {
+          water,
+          broth: build("broth"),
+          curry: build("curry"),
+          rice: build("rice"),
+          oil: build("oil"),
+        };
   for (const kind of LIQUID_KINDS) LIQUID_SETS.set(set[kind], set);
   const mesh = new Mesh(water, kit.materials.liquid);
   mesh.name = "liquid";
@@ -84,7 +123,8 @@ export function setCookwareLiquid(cookware: Object3D, liquid: LiquidKind): void 
 
 /**
  * Presentation only: burnt contents show no liquid; a pan with contents shows oil; cooked soup-bones broth; cooked
- * curry-block curry; any other contents in a pot or steamer water (a steamer only ever shows water); nothing, none.
+ * curry-block curry; cooked rice alone rice; any other contents in a pot or steamer water (a steamer only ever shows
+ * water); nothing, none.
  */
 export function liquidFor(
   holder: CookwareId,
@@ -98,5 +138,7 @@ export function liquidFor(
     contents.some((item) => item.ingredient === id && item.state === "cooked");
   if (cooked("soup-bones")) return "broth";
   if (cooked("curry-block")) return "curry";
+  if (contents.every((item) => item.ingredient === "rice" && item.state === "cooked"))
+    return "rice";
   return "water";
 }

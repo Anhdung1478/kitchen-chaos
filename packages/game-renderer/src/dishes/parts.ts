@@ -13,19 +13,14 @@ import { rad } from "./compose";
  * Pieces of food the dishes share. Bold and few: a dish is told from its neighbours at 50 pixels.
  */
 
-/** Boiled chicken for a bowl or a curry: a small drumstick, its white bone up, over three lumps of meat. */
+/** Boiled chicken for a bowl or a curry: a small drumstick, its white bone up, beside two lumps of meat. */
 export function servedChicken(kit: RendererKit): BufferGeometry {
   return kit.geometries.get("dish-part:chicken", () => {
     const [skin, pale] = [FOOD.chicken.servedShade, FOOD.chicken.served];
     return bakeParts([
-      meatLump(41, [-0.095, 0.045, 0.045], 0, skin, pale),
-      meatLump(42, [0.005, 0.045, 0.1], 70, skin, pale),
-      meatLump(43, [0.1, 0.045, 0.045], 150, skin, pale),
-      ...placeGroup(
-        drumstick(0.6, 0.07, skin, pale),
-        [0, rad(24), rad(-66)],
-        [-0.08, 0.085, -0.01],
-      ),
+      meatLump(42, [0.03, 0.045, 0.1], 70, skin, pale),
+      meatLump(43, [0.115, 0.045, 0.045], 150, skin, pale),
+      ...placeGroup(drumstick(0.74, 0.1, skin, pale), [0, rad(24), rad(-70)], [-0.12, 0.085, 0.04]),
     ]);
   });
 }

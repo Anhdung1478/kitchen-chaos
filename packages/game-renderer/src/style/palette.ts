@@ -100,12 +100,16 @@ export const FOOD = {
   },
   onion: { raw: 0x8e3b6e, streak: 0xa8558a, flesh: 0xf1d7ea, tip: 0xc8a27a, root: 0xd8c0a0 },
   rice: {
-    raw: 0xd9c39a,
-    rim: 0xcfb88c,
+    raw: 0xbf9f70,
+    rim: 0xdcc79c,
     band: 0xc0392b,
     grain: 0xfbfaf4,
+    /** Between the grains, in the sack and in the bowl. */
+    grainShade: 0xded4bd,
     cooked: 0xfffdf6,
-    cookedGrain: 0xe3d6b8,
+    cookedShade: 0xe6dfcf,
+    fried: 0xffdf85,
+    friedShade: 0xe3ab45,
   },
   egg: {
     raw: 0xf5d5b0,
@@ -117,8 +121,25 @@ export const FOOD = {
     boiledYolk: 0xf7c548,
     burntYolk: 0x82490c,
   },
-  "soup-bones": { raw: 0xefe3c6, marrow: 0xd8a483, broth: 0xd9a441, fat: 0xf3cf73 },
-  "rice-noodles": { raw: 0xf3f0e6, band: 0xe74c3c, cooked: 0xfbf8ef },
+  "soup-bones": {
+    raw: 0xefe3c6,
+    marrow: 0xd8a483,
+    broth: 0xe0a83e,
+    fat: 0xffe08a,
+    /** Inside a drop of fat: between the broth and its pale ring. */
+    eye: 0xe9b04c,
+    /** The cloudy soup of ramen, tan where pho is clear amber. */
+    rich: 0xbd7f45,
+    richEye: 0xcd965c,
+  },
+  "rice-noodles": {
+    raw: 0xf6f1e2,
+    /** The sides of a ribbon, here and below: they draw a line between one noodle and the next. */
+    rawEdge: 0xb9ad92,
+    band: 0xe74c3c,
+    cooked: 0xfbf8ef,
+    cookedEdge: 0xb8b3a4,
+  },
   beef: { raw: 0xc8323c, marbling: 0xffd9d9, rim: 0xf2c2b0, slice: 0xd4505a, sliceEdge: 0xf0b0b0 },
   herbs: {
     raw: 0x2fa84f,
@@ -128,7 +149,7 @@ export const FOOD = {
     twine: 0xe74c3c,
     burntLeaf: 0x38441b,
   },
-  "rice-paper": { raw: 0xede0c4, ridge: 0xdccca8 },
+  "rice-paper": { raw: 0xe6ece4, ridge: 0xc3cfc8, rim: 0xfafcf6 },
   shrimp: {
     raw: 0xd4b6be,
     band: 0xbf9fa8,
@@ -148,7 +169,7 @@ export const FOOD = {
     burntBone: 0x5e564c,
     /** Boiled chicken in a finished dish: paler than on its own, so that it stands off broth, curry and both kinds of noodles. */
     served: 0xf4cf9a,
-    servedShade: 0xbd8246,
+    servedShade: 0xd09a58,
   },
   potato: {
     raw: 0xb27b42,
@@ -162,11 +183,13 @@ export const FOOD = {
     served: 0xffd65a,
   },
   "curry-block": {
-    raw: 0x7a4a22,
-    base: 0x6a3e1c,
-    foil: 0xe0b43a,
-    sauce: 0xc8741d,
-    swirl: 0xa85a14,
+    raw: 0xdd9f1f,
+    base: 0xa66a10,
+    foil: 0xdfe4ea,
+    foilShade: 0xaab2bd,
+    sauce: 0xdb7f1c,
+    /** Coconut cream stirred into the sauce. */
+    swirl: 0xffe2a8,
   },
 } as const;
 

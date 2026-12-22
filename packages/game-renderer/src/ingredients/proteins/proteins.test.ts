@@ -188,7 +188,6 @@ describe("protein family", () => {
       ["egg", "cooked:fry", 0.1],
       ["egg", "cooked:boil", 0.12],
       ["soup-bones", "raw", 0.18],
-      ["soup-bones", "cooked", 0.06],
     ];
     for (const [id, look, cap] of caps) {
       const height = measure(kit.registry.createSync(key(id, look))).size.y;
@@ -200,18 +199,18 @@ describe("protein family", () => {
     kit.dispose();
   });
 
-  it("uses matte for raw and chopped, glossy for cooked, liquid for the broth", () => {
+  it("uses matte for raw and chopped, glossy for cooked, liquid for the broth in its glossy pot", () => {
     const kit = proteinKit();
     for (const id of PROTEINS) {
       for (const look of INGREDIENT_LOOKS[id].filter((l) => l !== "burnt")) {
         const wanted =
           id === "soup-bones" && look === "cooked"
-            ? kit.materials.liquid
+            ? [kit.materials.liquid, kit.materials.glossy]
             : look.startsWith("cooked")
-              ? kit.materials.glossy
-              : kit.materials.matte;
+              ? [kit.materials.glossy]
+              : [kit.materials.matte];
         const materials = [...measure(kit.registry.createSync(key(id, look))).materials];
-        expect(materials, key(id, look)).toEqual([wanted]);
+        expect(materials, key(id, look)).toEqual(wanted);
       }
     }
     kit.dispose();

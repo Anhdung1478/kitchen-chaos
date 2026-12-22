@@ -11,7 +11,14 @@ import { createPrng } from "../geometry.js";
 import type { RendererKit } from "../kit.js";
 import { instancedMaterial } from "../materials.js";
 import { markDynamic } from "../meta.js";
-import { bowlGeometry, bowlRimGeometry, plateGeometry, plateRimGeometry } from "./containers.js";
+import {
+  bowlGeometry,
+  bowlRimGeometry,
+  lacquerBowlGeometry,
+  lacquerRimGeometry,
+  plateGeometry,
+  plateRimGeometry,
+} from "./containers.js";
 
 export { bowlGeometry, plateGeometry } from "./containers.js";
 
@@ -146,6 +153,19 @@ export function createStackMesh(
   mesh.userData["stack"] = { step, dirty };
   showCount(mesh, capacity, true);
   return mesh;
+}
+
+/** Turns the bowls of a stack, clean or dirty, into the dark bowls of ramen. A no-op on models without such a stack. */
+export function darkenStackedBowls(object: Object3D, kit: RendererKit): void {
+  const bowls = object.getObjectByName("stack-bowl");
+  if (!(bowls instanceof InstancedMesh)) return;
+  const top = topOf(bowls);
+  const info = stackInfo(bowls);
+  if (top === null || info === null) return;
+  const full = lacquerBowlGeometry(kit, info.dirty);
+  RIM_OF.set(full, lacquerRimGeometry(kit, info.dirty));
+  top.geometry = full;
+  showCount(bowls, bowls.count, true);
 }
 
 /**

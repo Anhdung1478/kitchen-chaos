@@ -1,18 +1,15 @@
 import type { BufferGeometry } from "three";
 import type { RendererKit } from "../kit";
-import { PALETTE } from "../style/palette";
+import { FOOD } from "../style/palette";
 import type { Has } from "./build";
 import { composer, ingredientGeometry, rad } from "./compose";
 import { servedChicken, servedShrimp } from "./parts";
 import { BROTH_Y } from "./shared";
 import { brothSurface } from "./soup";
 
-/** How far the broth is mixed towards soy brown, so ramen's soup is darker than the clear pho broth. */
-const SOY = 0.42;
-
-/** The soy-brown broth. */
+/** The cloudy tan broth. */
 export function ramenBroth(kit: RendererKit): BufferGeometry {
-  return brothSurface(kit, { deepen: { color: PALETTE.charred, amount: SOY } });
+  return brothSurface(kit, { surface: FOOD["soup-bones"].rich, eye: FOOD["soup-bones"].richEye });
 }
 
 /**
@@ -41,7 +38,7 @@ export function ramenFood(kit: RendererKit, has: Has): BufferGeometry {
   }
   if (chicken) {
     dish.use(servedChicken(kit), {
-      position: two ? [0.098, BROTH_Y + 0.03, 0.06] : [0, BROTH_Y + 0.03, 0.088],
+      position: two ? [0.088, BROTH_Y + 0.03, 0.06] : [0, BROTH_Y + 0.03, 0.088],
       rotation: [0, rad(20), 0],
       scale: two ? [0.66, 0.9, 0.78] : [1.02, 1, 0.84],
     });

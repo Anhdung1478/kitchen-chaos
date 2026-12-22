@@ -1,13 +1,14 @@
-import { burntModel, ingredientModel, registerIngredient } from "../common";
+import { burntModel, ingredientModel, inVessel, registerIngredient } from "../common";
 import type { ModelRegistry } from "../../registry";
 import { FOOD } from "../../style/palette";
 import { shadedModel } from "../helpers";
+import { smallPot } from "../vessels";
 import { beefRaw, beefSlices } from "./beef";
 import { chickenPieces, chickenRaw } from "./chicken";
 import { crispEgg, eggBoiled, eggFried, eggRaw } from "./egg";
 import { porkRaw, porkSlices } from "./pork";
 import { shrimpModel } from "./shrimp";
-import { bonesRaw, broth } from "./soup-bones";
+import { bonesRaw, boneEnd, broth } from "./soup-bones";
 
 /** Registers every look of pork, beef, chicken, shrimp, egg and soup-bones (blockouts replaced). */
 export function registerProteins(registry: ModelRegistry): void {
@@ -55,7 +56,12 @@ export function registerProteins(registry: ModelRegistry): void {
   });
   registerIngredient(registry, "soup-bones", {
     raw: (ctx) => ingredientModel(ctx, "soup-bones", "raw", bonesRaw),
-    cooked: (ctx) => ingredientModel(ctx, "soup-bones", "cooked", broth),
+    cooked: (ctx) =>
+      inVessel(
+        ingredientModel(ctx, "soup-bones", "cooked", broth),
+        ctx,
+        smallPot(ctx.kit, "broth", FOOD["soup-bones"].broth, boneEnd(0.9, [-0.02, 0.03, -0.04])),
+      ),
     burnt: (ctx) => burntModel(ctx, "soup-bones", bonesRaw),
   });
 }

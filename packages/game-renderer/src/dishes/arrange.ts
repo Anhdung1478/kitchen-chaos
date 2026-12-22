@@ -1,4 +1,5 @@
 import { Mesh, type Object3D } from "three";
+import { OWN_VESSEL } from "../ingredients/common";
 import { getModelMeta, type ContentLayer } from "../meta";
 import { DEFAULT_ANCHORS } from "../style/proportions";
 
@@ -20,7 +21,7 @@ const FALLBACK = DEFAULT_ANCHORS.container;
 const FALLBACK_SLOTS = FALLBACK.contents ?? [[0, 0.03, 0]];
 const FALLBACK_SCALE = FALLBACK.contentScale ?? 0.6;
 
-/** The highest y of an item's meshes in the item's own space, at scale 1 (geometry bounds; no allocation, no matrix update). */
+/** The highest y of the food in the item's own space, at scale 1 (geometry bounds; no allocation, no matrix update). */
 function localTop(node: Object3D, scaleY = 1, offset = 0): number {
   let top = Number.NEGATIVE_INFINITY;
   if (node instanceof Mesh) {
@@ -30,7 +31,7 @@ function localTop(node: Object3D, scaleY = 1, offset = 0): number {
   }
   for (let i = 0; i < node.children.length; i += 1) {
     const child = node.children[i];
-    if (child === undefined) continue;
+    if (child === undefined || child.name === OWN_VESSEL) continue;
     const t = localTop(child, scaleY * child.scale.y, offset + child.position.y * scaleY);
     if (t > top) top = t;
   }
@@ -52,6 +53,8 @@ function layerOf(item: Object3D): ContentLayer {
  *
  * When the contents include a liquid, the base (and the toppings on it) are lifted just enough for the base's top to
  * clear the liquid surface by 0.02. It never removes items that left the contents: the caller detaches stale items.
+ *
+ * The holder takes the place of the bowl or pot an item stands in on its own, so that one is hidden.
  *
  * A holder without anchors, and an item without a layer, use the container defaults and the topping layer: nothing throws.
  * Every transform is written absolutely, so calling it again with the same items changes nothing (it does not allocate,
@@ -100,6 +103,8 @@ export function arrangeContents(holder: Object3D, items: readonly Object3D[]): v
     const item = items[i];
     if (item === undefined) continue;
     if (item.parent !== holder) holder.add(item);
+    const vessel = item.getObjectByName(OWN_VESSEL);
+    if (vessel !== undefined) vessel.visible = false;
     if (layerOf(item) === "liquid") {
       item.position.set(0, liquidY + liquid * LIQUID_SEPARATION, 0);
       item.rotation.set(0, 0, 0);

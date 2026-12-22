@@ -17,7 +17,7 @@ import {
 } from "../testing/model-assertions";
 import { takePicture } from "../testing/picture";
 import type { Vec3 } from "../types";
-import { clipHalf, tint, withoutColor } from "./compose";
+import { tint } from "./compose";
 import {
   BREAD_FILLINGS,
   DISH_COMPONENTS,
@@ -55,35 +55,35 @@ const TRIANGLES: Readonly<Record<RecipeId, number>> = {
   "banh-mi-veggie": 2236,
   "banh-mi": 3002,
   "banh-mi-pork-egg": 3520,
-  "rice-egg": 1844,
-  "rice-pork": 2568,
-  "fried-rice-carrot": 2600,
-  "fried-rice-onion": 3464,
-  "rice-pork-cucumber": 3112,
-  "fried-rice": 3032,
-  "rice-pork-egg": 3540,
-  "pho-plain": 3360,
-  "pho-beef": 4176,
-  "pho-chicken": 3720,
-  "pho-bo": 4136,
-  "pho-chicken-herbs": 4280,
-  "rolls-shrimp": 2304,
-  "rolls-shrimp-lettuce": 2808,
-  "rolls-veggie": 3012,
-  "rolls-pork": 3900,
-  "spring-rolls": 3016,
-  "rolls-pork-noodles": 3768,
-  "ramen-plain": 2736,
-  "ramen-egg": 3324,
-  "ramen-chicken": 3480,
-  "ramen-shrimp": 3948,
-  ramen: 4068,
-  "ramen-shrimp-egg": 4132,
-  "curry-plain": 2136,
-  "curry-chicken": 2880,
-  "curry-potato": 3216,
-  "curry-rice": 3528,
-  "curry-veggie": 3520,
+  "rice-egg": 1322,
+  "rice-pork": 2430,
+  "fried-rice-carrot": 2266,
+  "fried-rice-onion": 2842,
+  "rice-pork-cucumber": 2726,
+  "fried-rice": 3022,
+  "rice-pork-egg": 3018,
+  "pho-plain": 2148,
+  "pho-beef": 3348,
+  "pho-chicken": 2812,
+  "pho-bo": 3308,
+  "pho-chicken-herbs": 3372,
+  "rolls-shrimp": 3432,
+  "rolls-shrimp-lettuce": 3960,
+  "rolls-veggie": 2976,
+  "rolls-pork": 3840,
+  "spring-rolls": 4542,
+  "rolls-pork-noodles": 4422,
+  "ramen-plain": 2352,
+  "ramen-egg": 2940,
+  "ramen-chicken": 3016,
+  "ramen-shrimp": 3564,
+  ramen: 3604,
+  "ramen-shrimp-egg": 3748,
+  "curry-plain": 1474,
+  "curry-chicken": 1878,
+  "curry-potato": 2294,
+  "curry-rice": 2526,
+  "curry-veggie": 2598,
 };
 const GROWTH = 1.1;
 const MEDIAN_CEILING = 3300;
@@ -563,18 +563,6 @@ describe("all dishes together", () => {
 });
 
 describe("compose helpers", () => {
-  it("clipHalf keeps part of the triangles on one side and the halves together hold them all", () => {
-    const k = kit();
-    k.registry.createSync("ingredient:shrimp:cooked");
-    const shrimp = k.geometries.peek("ingredient:shrimp:cooked");
-    if (shrimp === undefined) throw new Error("no shrimp");
-    const low = clipHalf(shrimp, "x", "low");
-    const high = clipHalf(shrimp, "x", "high");
-    expect(triangleCount(low)).toBeGreaterThan(100);
-    expect(triangleCount(high)).toBeGreaterThan(100);
-    expect(triangleCount(low) + triangleCount(high)).toBe(triangleCount(shrimp));
-  });
-
   it("tint moves only the colour it is given", () => {
     const k = kit();
     k.registry.createSync("ingredient:rice:cooked");
@@ -582,18 +570,6 @@ describe("compose helpers", () => {
     if (rice === undefined) throw new Error("no rice");
     const gold = tint(rice, FOOD.rice.cooked, PALETTE.gold, 0.5);
     expect(vertices(gold, FOOD.rice.cooked)).toBe(0);
-    expect(vertices(gold, FOOD.rice.cookedGrain)).toBe(vertices(rice, FOOD.rice.cookedGrain));
-  });
-
-  it("withoutColor takes out one part of a baked model", () => {
-    const k = kit();
-    k.registry.createSync("ingredient:rice:cooked");
-    const rice = k.geometries.peek("ingredient:rice:cooked");
-    if (rice === undefined) throw new Error("no rice");
-    const grains = vertices(rice, FOOD.rice.cookedGrain);
-    expect(grains).toBeGreaterThan(0);
-    const plain = withoutColor(rice, FOOD.rice.cookedGrain);
-    expect(vertices(plain, FOOD.rice.cookedGrain)).toBe(0);
-    expect(triangleCount(plain)).toBe(triangleCount(rice) - grains / 3);
+    expect(vertices(gold, FOOD.rice.cookedShade)).toBe(vertices(rice, FOOD.rice.cookedShade));
   });
 });

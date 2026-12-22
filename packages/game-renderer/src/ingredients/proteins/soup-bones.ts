@@ -1,4 +1,4 @@
-import { createPrng, type PartSpec } from "../../geometry";
+import type { PartSpec } from "../../geometry";
 import { FOOD } from "../../style/palette";
 import type { Vec3 } from "../../types";
 import type { LookBuild } from "../common";
@@ -58,9 +58,78 @@ export function bonesRaw(): LookBuild {
   return { parts: centred([...lower, ...upper]), material: "matte", layer: "topping", pieces: 1 };
 }
 
-/** Cooked bones: an amber broth puddle with a pale fat rim and six flat fat dots, drawn with the liquid material. */
+/** The marrow end of a bone standing out of the soup, leaning to the back: its knobs, its marrow and a piece of the shaft. */
+export function boneEnd(scale: number, position: Vec3): PartSpec[] {
+  const parts: PartSpec[] = [
+    {
+      shape: {
+        kind: "cylinder",
+        radiusTop: 0.034,
+        radiusBottom: 0.04,
+        height: 0.2,
+        radialSegments: 10,
+      },
+      color: C.raw,
+      position: [0, 0.09, 0],
+    },
+    ...[-0.044, 0.044].map((x): PartSpec => ({
+      shape: { kind: "sphere", radius: 0.056, widthSegments: 8, heightSegments: 6 },
+      color: C.raw,
+      position: [x, 0.2, 0],
+    })),
+    {
+      shape: {
+        kind: "cylinder",
+        radiusTop: 0.026,
+        radiusBottom: 0.026,
+        height: 0.012,
+        radialSegments: 10,
+      },
+      color: C.marrow,
+      position: [0, 0.235, 0],
+    },
+  ];
+  return placeGroup(
+    parts.map((part) => {
+      const [x, y, z] = part.position ?? [0, 0, 0];
+      return { ...part, position: [x * scale, y * scale, z * scale], scale };
+    }),
+    [rad(-12), 0, rad(-52)],
+    position,
+  );
+}
+
+/** Drops of fat on the soup: [x, z, radius]. Two large ones, the eyes, and a few small. */
+const FAT_EYES = [
+  [-0.075, 0.045, 0.042],
+  [0.03, 0.105, 0.03],
+  [-0.03, 0.13, 0.013],
+  [-0.13, -0.03, 0.015],
+  [0.115, 0.05, 0.014],
+  [-0.04, -0.1, 0.018],
+] as const;
+
+/** Drops of fat on a soup of radius 0.2 whose surface is at `y`: flat, the two eyes with a pale ring round each. */
+function fatEyes(y: number): PartSpec[] {
+  const drop = (x: number, z: number, radius: number, top: number, color: number): PartSpec => ({
+    shape: {
+      kind: "cylinder",
+      radiusTop: radius,
+      radiusBottom: radius,
+      height: 0.004,
+      radialSegments: radius < 0.02 ? 6 : 12,
+    },
+    color,
+    position: [x, top, z],
+  });
+  return FAT_EYES.flatMap(([x, z, radius]) => [
+    drop(x, z, radius, y, C.fat),
+    ...(radius < 0.02 ? [] : [drop(x, z, radius * 0.72, y + 0.0012, C.eye)]),
+  ]);
+}
+
+/** Cooked bones: the clear amber surface of a soup with its eyes of fat, drawn with the liquid material. */
 export function broth(): LookBuild {
-  const next = createPrng(31);
   const parts: PartSpec[] = [
     {
       shape: {
@@ -76,23 +145,7 @@ export function broth(): LookBuild {
       },
       color: C.broth,
     },
-    {
-      shape: { kind: "torus", radius: 0.185, tube: 0.008, radialSegments: 4, tubularSegments: 24 },
-      color: C.fat,
-      position: [0, 0.04, 0],
-      rotation: [Math.PI / 2, 0, 0],
-    },
+    ...fatEyes(0.05),
   ];
-  for (let i = 0; i < 6; i += 1) {
-    const angle = ((i + next() * 0.5) / 6) * Math.PI * 2;
-    const r = 0.04 + next() * 0.09;
-    const position: Vec3 = [r * Math.cos(angle), 0.052, r * Math.sin(angle)];
-    parts.push({
-      shape: { kind: "sphere", radius: 0.02, widthSegments: 8, heightSegments: 6 },
-      color: C.fat,
-      position,
-      scale: [1, 0.3, 1],
-    });
-  }
-  return { parts: centred(parts), material: "liquid", layer: "liquid", pieces: 1 };
+  return { parts, material: "liquid", layer: "liquid", pieces: 1 };
 }

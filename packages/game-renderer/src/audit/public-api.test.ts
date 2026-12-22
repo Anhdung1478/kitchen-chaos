@@ -16,6 +16,7 @@ const FUNCTIONS = [
   "setStackCounts",
   "setHeatActive",
   "arrangeContents",
+  "dressBowls",
   "createChef",
   "getChefRig",
   "yawFromGridDirection",

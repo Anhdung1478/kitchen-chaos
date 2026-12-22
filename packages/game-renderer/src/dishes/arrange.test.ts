@@ -1,6 +1,7 @@
 import { Group, Mesh, Object3D } from "three";
 import { afterEach, describe, expect, it } from "vitest";
 import { createRendererKit, type RendererKit } from "../kit";
+import { OWN_VESSEL } from "../ingredients/common";
 import { getModelMeta, setModelMeta } from "../meta";
 import { arrangeContents } from "./arrange";
 
@@ -341,7 +342,7 @@ describe("arrangeContents lifts a base clear of a liquid", () => {
   const top = (o: Object3D, y: number, scaleY: number): number => {
     let max = Number.NEGATIVE_INFINITY;
     o.traverse((n) => {
-      if (n instanceof Mesh) {
+      if (n instanceof Mesh && n.name !== OWN_VESSEL) {
         n.geometry.computeBoundingBox();
         max = Math.max(max, (n.geometry.boundingBox?.max.y ?? 0) * scaleY);
       }
@@ -353,21 +354,47 @@ describe("arrangeContents lifts a base clear of a liquid", () => {
     ["container:bowl", "soup-bones"],
   ] as const;
   for (const [key, liquidId] of cases) {
-    it(`${key}: the rice top is 0.02 above the liquid top, idempotent`, () => {
+    it(`${key}: a flat base's top is 0.02 above the liquid top, idempotent`, () => {
       const k = kit();
       const holderObj = holder(k, key);
-      const rice = ingredient(k, "rice", "cooked");
+      const paper = ingredient(k, "rice-paper", "raw");
       const liquid = ingredient(k, liquidId, "cooked");
-      arrangeContents(holderObj, [liquid, rice]);
-      const first = transforms([liquid, rice]);
+      arrangeContents(holderObj, [liquid, paper]);
+      const first = transforms([liquid, paper]);
       const liquidTop = top(liquid, liquid.position.y, liquid.scale.y);
-      const riceTop = top(rice, rice.position.y, rice.scale.y);
-      expect(riceTop - liquidTop).toBeGreaterThanOrEqual(0.02 - 1e-9);
-      expect(riceTop - liquidTop).toBeLessThan(0.021);
-      arrangeContents(holderObj, [liquid, rice]);
-      expect(transforms([liquid, rice])).toBe(first);
+      const paperTop = top(paper, paper.position.y, paper.scale.y);
+      expect(paperTop - liquidTop).toBeGreaterThanOrEqual(0.02 - 1e-9);
+      expect(paperTop - liquidTop).toBeLessThan(0.021);
+      arrangeContents(holderObj, [liquid, paper]);
+      expect(transforms([liquid, paper])).toBe(first);
     });
   }
+
+  it("leaves a heap of rice where it is, because it stands out of the liquid anyway", () => {
+    const k = kit();
+    const plate = holder(k, "container:plate");
+    const rice = ingredient(k, "rice", "cooked");
+    const curry = ingredient(k, "curry-block", "cooked");
+    arrangeContents(plate, [curry, rice]);
+    expect(rice.position.y).toBe(0.025);
+    expect(top(rice, rice.position.y, rice.scale.y)).toBeGreaterThan(
+      top(curry, curry.position.y, curry.scale.y) + 0.02,
+    );
+  });
+
+  it("takes food out of the bowl or pot of its own, late models too, and leaves other instances in theirs", () => {
+    const k = kit();
+    for (const id of ["rice", "curry-block", "soup-bones"]) {
+      const [placed, other] = [ingredient(k, id, "cooked"), ingredient(k, id, "cooked")];
+      // The game puts the model into a holder of its own, sometimes after it was arranged.
+      const wrapped = new Group();
+      wrapped.add(placed);
+      wrapped.userData["kc"] = placed.userData["kc"];
+      arrangeContents(holder(k, "container:plate"), [wrapped]);
+      expect(placed.getObjectByName(OWN_VESSEL)?.visible, id).toBe(false);
+      expect(other.getObjectByName(OWN_VESSEL)?.visible, id).toBe(true);
+    }
+  });
 
   it("keeps the base at today's height without a liquid, and toppings keep their offset above it", () => {
     const k = kit();

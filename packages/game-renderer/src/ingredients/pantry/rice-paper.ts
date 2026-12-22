@@ -4,51 +4,60 @@ import type { LookBuild } from "../common";
 import { centred } from "../helpers";
 
 const C = FOOD["rice-paper"];
-const rad = (deg: number): number => (deg * Math.PI) / 180;
 
-const RADIUS = 0.2;
+const RADIUS = 0.172;
 const THICKNESS = 0.01;
-const SPACING = 0.011;
-/** Offset (x, z) and yaw (degrees) of the four sheets, bottom to top: they step out at the edge like a pile of paper. */
+/** From one sheet to the next. */
+const STEP = 0.013;
+/** Offset (x, z) of the three sheets, bottom to top: fanned out like cards. */
 const SHEETS = [
-  { x: -0.022, z: 0.012, yaw: 0 },
-  { x: 0.02, z: -0.014, yaw: 8 },
-  { x: -0.012, z: -0.018, yaw: 16 },
-  { x: 0.004, z: 0.006, yaw: 24 },
+  { x: 0.06, z: -0.052 },
+  { x: 0, z: 0 },
+  { x: -0.06, z: 0.052 },
 ] as const;
-const RIDGE_LENGTH = 0.4;
-const RIDGE_OFFSETS = [-0.075, 0, 0.075] as const;
+const RIDGE_OFFSETS = [-0.09, -0.03, 0.03, 0.09] as const;
 
 /**
- * Four round sheets stacked and shifted, so the edge steps; they alternate between the sheet colour and the ridge
- * colour. The top sheet carries a diamond cross-hatch of six raised ridges (three each way, at plus and minus 45 degrees)
- * in the ridge colour, each running out to the rim. The widest, flattest item.
+ * Three round sheets fanned out, each pale and cool like frosted glass with a bright thin rim, and the lattice of the
+ * bamboo they dried on across the top one. The widest, flattest item.
  */
 export function riceSheets(): LookBuild {
-  const parts: PartSpec[] = SHEETS.map((sheet, i) => ({
+  const disc = (radius: number, height: number, color: number): PartSpec => ({
     shape: {
       kind: "cylinder",
-      radiusTop: RADIUS,
-      radiusBottom: RADIUS,
-      height: THICKNESS,
-      radialSegments: 24,
+      radiusTop: radius,
+      radiusBottom: radius,
+      height,
+      radialSegments: 26,
     },
-    color: i % 2 === 0 ? C.ridge : C.raw,
-    position: [sheet.x, THICKNESS / 2 + i * SPACING, sheet.z],
-    rotation: [0, rad(sheet.yaw), 0],
-  }));
+    color,
+  });
+  const parts: PartSpec[] = SHEETS.flatMap(({ x, z }, i) => [
+    { ...disc(RADIUS, THICKNESS, C.rim), position: [x, i * STEP + THICKNESS / 2, z] },
+    {
+      ...disc(RADIUS - 0.011, THICKNESS, C.raw),
+      position: [x, i * STEP + THICKNESS / 2 + 0.002, z],
+    },
+  ]);
   const top = SHEETS[SHEETS.length - 1] ?? SHEETS[0];
-  const topY = THICKNESS + (SHEETS.length - 1) * SPACING;
-  for (const angle of [45, -45]) {
-    const a = rad(angle);
+  const topY = (SHEETS.length - 1) * STEP + THICKNESS + 0.002;
+  for (const a of [Math.PI / 4, -Math.PI / 4]) {
     for (const offset of RIDGE_OFFSETS) {
-      const chord = 2 * Math.sqrt(RADIUS ** 2 - offset ** 2) - 0.006;
+      const half = Math.sqrt((RADIUS - 0.012) ** 2 - offset ** 2);
       parts.push({
-        shape: { kind: "roundedBox", size: [RIDGE_LENGTH, 0.003, 0.007], radius: 0.0012 },
+        shape: {
+          kind: "extrude",
+          outline: [
+            [-half, -0.0045],
+            [half, -0.0045],
+            [half, 0.0045],
+            [-half, 0.0045],
+          ],
+          depth: 0.002,
+        },
         color: C.ridge,
-        position: [top.x - offset * Math.sin(a), topY + 0.0013, top.z + offset * Math.cos(a)],
-        rotation: [0, -a, 0],
-        scale: [chord / RIDGE_LENGTH, 1, 1],
+        position: [top.x - offset * Math.sin(a), topY, top.z + offset * Math.cos(a)],
+        rotation: [-Math.PI / 2, 0, -a],
       });
     }
   }

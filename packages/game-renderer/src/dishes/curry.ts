@@ -1,13 +1,15 @@
 import type { BufferGeometry } from "three";
+import { creamSwirl, curryPool } from "../ingredients/pantry/curry-block";
 import type { RendererKit } from "../kit";
 import type { Has } from "./build";
-import { composer, ingredientGeometry, rad } from "./compose";
+import { composer, rad } from "./compose";
 import { servedCarrot, servedChicken, potatoCubes } from "./parts";
+import { riceDome } from "./rice";
 import { PLATE_FLOOR } from "./shared";
 
 /** The middle of the sauce and of the rice, left and right of the plate's middle. */
-const SAUCE_X = 0.051;
-const RICE_X = -0.112;
+const SAUCE_X = 0.057;
+const RICE_X = -0.113;
 
 /**
  * Curry: a white rice dome on the left, a wide curry puddle on the right with the pieces sunk in it. One kind of piece
@@ -15,16 +17,18 @@ const RICE_X = -0.112;
  */
 export function curryFood(kit: RendererKit, has: Has): BufferGeometry {
   const dish = composer();
-  dish.use(ingredientGeometry(kit, "curry-block", "cooked"), {
-    position: [SAUCE_X, PLATE_FLOOR - 0.002, 0],
-    scale: [1.04, 1, 1.08],
-  });
-  dish.use(ingredientGeometry(kit, "rice", "cooked"), {
-    position: [RICE_X, PLATE_FLOOR - 0.002, 0.01],
-    scale: [1.02, 1.3, 1.1],
-  });
   const chicken = has("chicken");
   const carrot = has("boiled-carrot");
+  const plain = !chicken && !carrot && !has("potato");
+  dish.bake(plain ? [curryPool(), creamSwirl(0.1, 0.05, 1.4)] : [curryPool()], {
+    position: [SAUCE_X, PLATE_FLOOR - 0.002, 0],
+    rotation: [0, rad(100), 0],
+    scale: [1.15, 1, 1.05],
+  });
+  dish.bake(riceDome(kit, { radius: 0.155, height: 0.125 }), {
+    position: [RICE_X, PLATE_FLOOR - 0.002, 0],
+    scale: [0.94, 1, 1.12],
+  });
   if (chicken) {
     dish.use(servedChicken(kit), {
       position: has("potato")
@@ -50,7 +54,7 @@ export function curryFood(kit: RendererKit, has: Has): BufferGeometry {
     ] as const;
     dish.bake(
       potatoCubes(
-        chicken || carrot ? 0.084 : 0.078,
+        chicken || carrot ? 0.088 : 0.078,
         (chicken || carrot ? back : all).map(([x, z, turn]) => ({
           position: [SAUCE_X + x, y, z],
           rotation: [rad(6), rad(turn), rad(-5)],

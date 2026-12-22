@@ -30,6 +30,13 @@ describe("liquidFor", () => {
       ]),
     ).toBe("broth");
     expect(liquidFor("pot", [{ ingredient: "curry-block", state: "cooked" }])).toBe("curry");
+    expect(liquidFor("pot", [{ ingredient: "rice", state: "cooked" }])).toBe("rice");
+    expect(
+      liquidFor("pot", [
+        { ingredient: "rice", state: "cooked" },
+        { ingredient: "carrot", state: "cooked" },
+      ]),
+    ).toBe("water");
     expect(liquidFor("pan", [{ ingredient: "egg", state: "raw" }])).toBe("oil");
     expect(liquidFor("pot", [{ ingredient: "rice", state: "burnt" }])).toBe("none");
     expect(liquidFor("pan", [{ ingredient: "egg", state: "burnt" }])).toBe("none");
@@ -54,12 +61,27 @@ describe("setCookwareLiquid", () => {
     const k = kit();
     const pot = k.registry.createSync("cookware:pot");
     const seen = new Set<unknown>();
-    for (const kind of ["water", "broth", "curry", "oil"] as const) {
+    for (const kind of ["water", "broth", "curry", "rice", "oil"] as const) {
       setCookwareLiquid(pot, kind);
       seen.add(liquidOf(pot).geometry);
       expect(liquidOf(pot).material).toBe(k.materials.liquid);
     }
-    expect(seen.size).toBe(4);
+    expect(seen.size).toBe(5);
+  });
+
+  it("puts something to know it by on the broth, the curry and the rice of a pot, and nothing on water or oil", () => {
+    const k = kit();
+    k.registry.createSync("cookware:pot");
+    const heightOf = (kind: string): number => {
+      const geometry = k.geometries.peek(`liquid:pot:${kind}`);
+      geometry?.computeBoundingBox();
+      return geometry?.boundingBox?.max.y ?? 0;
+    };
+    const flat = heightOf("water");
+    expect(heightOf("oil")).toBeCloseTo(flat);
+    for (const kind of ["broth", "curry", "rice"]) {
+      expect(heightOf(kind), kind).toBeGreaterThan(flat + 0.01);
+    }
   });
 
   it("leaves other instances alone and is idempotent", () => {

@@ -173,12 +173,12 @@ function plateRim(): BufferGeometry {
 }
 
 /** The top 0.06 of a bowl wall, the only part of a nested bowl that shows: the blue band and the lip. */
-function bowlRim(): BufferGeometry {
+function bowlRim({ band, lip }: BowlPaint): BufferGeometry {
   return paintedLathe(
     [
-      { r: 0.2533, y: 0.13, color: BLUE_AND_WHITE.band },
-      { r: 0.2633, y: 0.16, color: BLUE_AND_WHITE.band },
-      { r: 0.27, y: 0.18, color: BLUE_AND_WHITE.lip },
+      { r: 0.2533, y: 0.13, color: band },
+      { r: 0.2633, y: 0.16, color: band },
+      { r: 0.27, y: 0.18, color: lip },
     ],
     RIM_SEGMENTS,
   );
@@ -251,9 +251,11 @@ export function bowlGeometry(kit: RendererKit, dirty: boolean): BufferGeometry {
   );
 }
 
-/** The cached dark bowl that ramen is served in, "container:bowl:lacquer": the shape of the other one, clean only. */
-export function lacquerBowlGeometry(kit: RendererKit): BufferGeometry {
-  return kit.geometries.get("container:bowl:lacquer", () => bowlOf(LACQUER));
+/** The cached dark bowl that ramen is served in, "container:bowl:lacquer" (and ":dirty"): the shape of the other one. */
+export function lacquerBowlGeometry(kit: RendererKit, dirty = false): BufferGeometry {
+  return kit.geometries.get(`container:bowl:lacquer${dirty ? ":dirty" : ""}`, () =>
+    dirty ? dirtyOf(bowlOf(LACQUER), "bowl") : bowlOf(LACQUER),
+  );
 }
 
 export function createPlate(ctx: ModelContext, dirty: boolean): Object3D {
@@ -285,6 +287,13 @@ export function plateRimGeometry(kit: RendererKit, dirty: boolean): BufferGeomet
 
 export function bowlRimGeometry(kit: RendererKit, dirty: boolean): BufferGeometry {
   return kit.geometries.get(dirty ? "container:bowl:dirty:rim" : "container:bowl:rim", () =>
-    dirty ? dirtyOf(bowlRim(), "bowl", false) : bowlRim(),
+    dirty ? dirtyOf(bowlRim(BLUE_AND_WHITE), "bowl", false) : bowlRim(BLUE_AND_WHITE),
+  );
+}
+
+/** The rim of a ramen bowl in a stack, "container:bowl:lacquer:rim" (and ":dirty:rim"). */
+export function lacquerRimGeometry(kit: RendererKit, dirty = false): BufferGeometry {
+  return kit.geometries.get(`container:bowl:lacquer${dirty ? ":dirty" : ""}:rim`, () =>
+    dirty ? dirtyOf(bowlRim(LACQUER), "bowl", false) : bowlRim(LACQUER),
   );
 }

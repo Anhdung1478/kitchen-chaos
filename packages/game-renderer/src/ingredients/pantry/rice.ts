@@ -1,201 +1,195 @@
-import type { BufferGeometry } from "three";
+import { BufferGeometry, Float32BufferAttribute } from "three";
 import { buildShape, createPrng, deform, type GeometryCache, type PartSpec } from "../../geometry";
-import { FOOD } from "../../style/palette";
+import { FOOD, PALETTE } from "../../style/palette";
+import type { Vec3 } from "../../types";
 import type { LookBuild } from "../common";
-import { centred, placeGroup, rotationTo } from "../helpers";
+import { centred, placeGroup, rotationFromAxes } from "../helpers";
 
 const C = FOOD.rice;
-const rad = (deg: number): number => (deg * Math.PI) / 180;
+
+/** One grain, seen from above: a ridge along x with two slopes. Its underside lies in the heap and is left out. */
+function grain(length: number, width: number, height: number): BufferGeometry {
+  const [l, w] = [length / 2, width / 2];
+  const geometry = new BufferGeometry();
+  geometry.setAttribute(
+    "position",
+    new Float32BufferAttribute(
+      // prettier-ignore
+      [
+        -l, 0, 0, 0, 0, w, 0, height, 0,
+        0, 0, w, l, 0, 0, 0, height, 0,
+        l, 0, 0, 0, 0, -w, 0, height, 0,
+        0, 0, -w, -l, 0, 0, 0, height, 0,
+      ],
+      3,
+    ),
+  );
+  return geometry;
+}
+
+/** Half of an ellipsoid `radius` wide and `height` tall that stands on `y`. */
+export interface Heap {
+  readonly radius: number;
+  readonly height: number;
+  readonly y: number;
+}
 
 /**
- * The sack's body (radius, height): a plump belly, a pinched neck at 0.3 to 0.32 and a flared, folded-back top. The
- * brief's plain jar profile read as a clay jar, so the neck and the flare are new.
+ * Grains all over a heap, each lying on the slope in a direction of its own. They are the white of the rice; the heap
+ * under them is a shade darker, so that every grain is seen.
  */
-const SACK_PROFILE = [
-  [0, 0],
-  [0.12, 0.004],
-  [0.155, 0.04],
-  [0.17, 0.12],
-  [0.16, 0.2],
-  [0.125, 0.26],
-  [0.07, 0.292],
-  [0.045, 0.312],
-  [0.045, 0.328],
-  [0.075, 0.35],
-  [0.115, 0.372],
-] as const;
-/** The profile is squeezed to 0.96 of its height so that, leaning, the sack stays under the 0.4 ingredient height cap. */
-const SQUEEZE = 0.96;
-const SACK = SACK_PROFILE.map(([r, y]) => [r, y * SQUEEZE] as const);
-const NECK_Y = 0.31 * SQUEEZE;
-const RIM_Y = 0.372 * SQUEEZE;
-
-/**
- * Moves every vertex of a sphere piece along its radius by a random amount in [-amount, amount] and squashes it in y.
- * Vertices at the same place (the seam of the sphere) get the same push, so the surface stays closed.
- */
-function lumpy(
-  geometry: BufferGeometry,
-  seed: number,
-  amount: number,
-  squash: number,
-): BufferGeometry {
+export function riceGrains(
+  geometries: GeometryCache,
+  heap: Heap,
+  { count, seed, size, color }: { count: number; seed: number; size: number; color: number },
+): PartSpec[] {
+  const shape = geometries.get(`pantry:grain:${size}`, () => grain(size, size * 0.46, size * 0.17));
   const next = createPrng(seed);
-  const pushes = new Map<string, number>();
-  return deform(geometry, ([x, y, z]) => {
-    const id = `${x.toFixed(4)},${y.toFixed(4)},${z.toFixed(4)}`;
-    let push = pushes.get(id);
-    if (push === undefined) {
-      push = (next() * 2 - 1) * amount;
-      pushes.set(id, push);
-    }
-    const length = Math.hypot(x, y, z) || 1;
-    const k = 1 + push / length;
-    return [x * k, y * k * squash, z * k];
+  return Array.from({ length: count }, (_, i) => {
+    // Golden-angle steps spread the grains evenly without a pattern.
+    const angle = i * 2.39996 + next() * 0.3;
+    const up = 1 - (0.8 * (i + 0.5)) / count;
+    const out = Math.sqrt(1 - up * up);
+    const position: Vec3 = [
+      heap.radius * out * Math.cos(angle),
+      heap.y + heap.height * up - 0.001,
+      heap.radius * out * Math.sin(angle),
+    ];
+    const normal: Vec3 = [
+      (out * Math.cos(angle)) / heap.radius,
+      up / heap.height,
+      (out * Math.sin(angle)) / heap.radius,
+    ];
+    const turn = next() * Math.PI;
+    return {
+      shape: { kind: "geometry", geometry: shape },
+      color,
+      position,
+      rotation: rotationFromAxes([Math.cos(turn), 0.001, Math.sin(turn)], normal),
+    };
   });
 }
 
-/** The sack's body, soft and lumpy: the belly (below the neck) swells and sags in three slow waves. */
+/** The body of the sack: plump at the foot, soft folds up to an open mouth. */
+const SACK = [
+  [0, 0],
+  [0.13, 0.004],
+  [0.165, 0.04],
+  [0.172, 0.1],
+  [0.15, 0.17],
+  [0.138, 0.215],
+  [0.15, 0.255],
+] as const;
+const MOUTH = { radius: 0.155, y: 0.26 } as const;
+const SACK_HEAP: Heap = { radius: 0.142, height: 0.05, y: 0.247 };
+
+/** The sack's body, soft and lumpy: seven folds run up the cloth. */
 function sackBody(): BufferGeometry {
   return deform(
-    buildShape({ kind: "lathe", points: SACK, segments: 20 }),
+    buildShape({ kind: "lathe", points: SACK, segments: 21 }),
     ([x, y, z]): [number, number, number] => {
-      const belly = Math.max(0, 1 - y / 0.26);
-      const k = 1 + 0.05 * belly * Math.sin(3 * Math.atan2(z, x) + 14 * y);
+      const k = 1 + 0.05 * Math.min(1, y / 0.05) * Math.sin(7 * Math.atan2(z, x) + 5 * y);
       return [x * k, y, z * k];
     },
   );
 }
 
-/** The rolled rim of the mouth, a torus whose height and radius ripple six times round, like gathered cloth. */
-function ruffledRim(): BufferGeometry {
+/** The mouth, its cloth turned over in waves: a torus whose height and radius ripple seven times round. */
+function rolledRim(): BufferGeometry {
   return deform(
     buildShape({
       kind: "torus",
-      radius: 0.115,
+      radius: MOUTH.radius,
       tube: 0.02,
-      radialSegments: 6,
-      tubularSegments: 36,
+      radialSegments: 5,
+      tubularSegments: 28,
     }),
     ([x, y, z]): [number, number, number] => {
       // The torus lies in the xy plane; the ripple depends on the angle round its axis (z).
       const angle = Math.atan2(y, x);
-      const k = 1 + 0.1 * Math.sin(6 * angle);
-      return [x * k, y * k, z + 0.012 * Math.sin(6 * angle + 1)];
+      const k = 1 + 0.06 * Math.sin(7 * angle);
+      return [x * k, y * k, z + 0.012 * Math.sin(7 * angle + 1)];
     },
   );
 }
 
-/**
- * A sack: a lumpy body with a pinched neck tied with a red band, a flared folded top with a rolled rim, grain showing
- * in the mouth, leaning 4 degrees. Height about 0.395, which is what sets it apart from the egg.
- */
+/** A wooden scoop stuck into the rice, its handle leaning out over the rim. */
+const SCOOP: readonly PartSpec[] = placeGroup(
+  [
+    {
+      shape: { kind: "capsule", radius: 0.017, length: 0.13, capSegments: 1, radialSegments: 6 },
+      color: PALETTE.woodDark,
+      position: [0, 0.08, 0],
+    },
+    {
+      shape: { kind: "sphere", radius: 0.045, widthSegments: 8, heightSegments: 5 },
+      color: PALETTE.woodDark,
+      scale: [1, 1, 0.5],
+    },
+  ],
+  [-0.3, 0, -0.85],
+  [0.045, 0.288, -0.02],
+);
+
+/** The heap itself, without its grains. */
+export const heapPart = (heap: Heap, color: number): PartSpec => ({
+  shape: {
+    kind: "sphere",
+    radius: heap.radius,
+    widthSegments: 18,
+    heightSegments: 6,
+    thetaLength: Math.PI / 2,
+  },
+  color,
+  position: [0, heap.y, 0],
+  scale: [1, heap.height / heap.radius, 1],
+});
+
+/** Raw rice: an open sack of rough cloth tied with a red band, white grains in its mouth and a wooden scoop in them. */
 export function riceSack(geometries: GeometryCache): LookBuild {
   const body = geometries.get("pantry:rice-sack-body", sackBody);
-  const grain = geometries.get("pantry:rice-sack-grain", () =>
-    lumpy(
-      buildShape({
-        kind: "sphere",
-        radius: 0.1,
-        widthSegments: 14,
-        heightSegments: 5,
-        thetaLength: Math.PI / 2,
-      }),
-      31,
-      0.005,
-      0.25,
-    ),
-  );
-  const rim = geometries.get("pantry:rice-sack-rim", ruffledRim);
+  const rim = geometries.get("pantry:rice-sack-rim", rolledRim);
   const parts: PartSpec[] = [
     { shape: { kind: "geometry", geometry: body }, color: C.raw },
     {
       shape: { kind: "geometry", geometry: rim },
       color: C.rim,
-      position: [0, RIM_Y, 0],
+      position: [0, MOUTH.y, 0],
       rotation: [Math.PI / 2, 0, 0],
     },
     {
-      shape: { kind: "torus", radius: 0.075, tube: 0.014, radialSegments: 5, tubularSegments: 16 },
+      shape: { kind: "torus", radius: 0.143, tube: 0.014, radialSegments: 4, tubularSegments: 16 },
       color: C.band,
-      position: [0, NECK_Y, 0],
+      position: [0, 0.203, 0],
       rotation: [Math.PI / 2, 0, 0],
     },
-    {
-      shape: { kind: "geometry", geometry: grain },
-      color: C.grain,
-      position: [0, 0.368 * SQUEEZE, 0],
-    },
+    heapPart(SACK_HEAP, C.grainShade),
+    ...riceGrains(geometries, SACK_HEAP, { count: 48, seed: 31, size: 0.052, color: C.grain }),
+    ...SCOOP,
   ];
-  return {
-    parts: centred(placeGroup(parts, [0, 0, rad(4)])),
-    material: "matte",
-    layer: "topping",
-    pieces: 1,
-  };
+  return { parts: centred(parts), material: "matte", layer: "topping", pieces: 1 };
 }
 
-const MOUND_RADIUS = 0.145;
-const MOUND_SQUASH = 0.5;
-/** Three grain clumps on the crest: [x, z, radius]. */
-const CLUMPS = [
-  [0.035, 0.0, 0.034],
-  [-0.025, 0.04, 0.03],
-  [-0.03, -0.04, 0.028],
-] as const;
-/** Loose grains lying on the mound: how many, and the size of one. */
-const GRAINS = { count: 18, radius: 0.0062, length: 0.017 } as const;
+/** The cooked rice, without what is under it: the part that shows in a bowl, on a plate and in a pot. */
+export const RICE_HEAP: Heap = { radius: 0.143, height: 0.115, y: 0.1 };
 
-/**
- * Cooked rice: a flat glossy mound (upper half of a 0.145 sphere squashed to 0.5) with three clumps on the crest and
- * loose grains, a shade darker, all over it, so that it is not just a white dome like the boiled egg. Nothing green:
- * green means herbs or vegetables.
- */
+/** Cooked rice: a heap of white grains, narrower at the foot, as it comes out of a bowl. */
 export function riceMound(geometries: GeometryCache): LookBuild {
-  const dome = geometries.get("pantry:rice-mound", () =>
-    lumpy(
-      buildShape({
-        kind: "sphere",
-        radius: MOUND_RADIUS,
-        widthSegments: 20,
-        heightSegments: 8,
-        thetaLength: Math.PI / 2,
-      }),
-      32,
-      0.006,
-      MOUND_SQUASH,
-    ),
-  );
-  const surface = (x: number, z: number): number =>
-    MOUND_RADIUS * MOUND_SQUASH * Math.sqrt(Math.max(0, 1 - (x * x + z * z) / MOUND_RADIUS ** 2));
-  const parts: PartSpec[] = [{ shape: { kind: "geometry", geometry: dome }, color: C.cooked }];
-  for (const [x, z, radius] of CLUMPS) {
-    parts.push({
-      shape: { kind: "sphere", radius, widthSegments: 8, heightSegments: 6 },
-      color: C.cooked,
-      position: [x, surface(x, z) + 0.004, z],
-      scale: [1, 0.75, 1],
-    });
-  }
-  const next = createPrng(33);
-  for (let i = 0; i < GRAINS.count; i += 1) {
-    // Golden-angle steps spread the grains evenly without a pattern.
-    const angle = i * 2.4 + next() * 0.4;
-    const r = MOUND_RADIUS * (0.38 + 0.52 * Math.sqrt(i / GRAINS.count));
-    const [x, z] = [r * Math.cos(angle), r * Math.sin(angle)];
-    parts.push({
+  const parts: PartSpec[] = [
+    {
       shape: {
-        kind: "capsule",
-        radius: GRAINS.radius,
-        length: GRAINS.length,
-        capSegments: 1,
-        radialSegments: 5,
+        kind: "lathe",
+        points: [
+          [0.075, 0],
+          [0.12, 0.055],
+          [RICE_HEAP.radius, RICE_HEAP.y],
+        ],
+        segments: 18,
       },
-      color: C.cookedGrain,
-      position: [x, surface(x, z) + 0.002, z],
-      // Lying along the slope: across it, turned a little.
-      rotation: rotationTo([-z + (next() - 0.5) * r, 0, x + (next() - 0.5) * r]),
-    });
-  }
+      color: C.cookedShade,
+    },
+    heapPart(RICE_HEAP, C.cookedShade),
+    ...riceGrains(geometries, RICE_HEAP, { count: 100, seed: 33, size: 0.046, color: C.cooked }),
+  ];
   return { parts: centred(parts), material: "glossy", layer: "base", pieces: 1 };
 }
