@@ -14,7 +14,10 @@ export const LIMITS = {
   progressRetryDelaysMs: [2000, 5000, 15000],
   loginFailuresPerAccount: { limit: 5, windowMs: 900000 },
   loginFailuresPerIp: { limit: 20, windowMs: 900000 },
+  // Accounts made. Every valid registration request counts for the second one: it bounds the
+  // password hashing, and the names and addresses one can ask about.
   registrationsPerIp: { limit: 5, windowMs: 3600000 },
+  registrationAttemptsPerIp: { limit: 30, windowMs: 3600000 },
   // Password reset by a mailed code. The per-email limits count the typed address before it is
   // looked up, so addresses without an account are limited too.
   passwordResetRequestsPerEmail: { limit: 3, windowMs: 900000 },

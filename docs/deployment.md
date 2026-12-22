@@ -187,14 +187,14 @@ Caddy gets its certificate by itself, upgrades WebSocket connections without ext
 
 ## TRUST_PROXY
 
-`TRUST_PROXY` is the number of proxies between the browser and the server, not a yes-or-no switch. Each proxy adds the address it received the request from to the end of `X-Forwarded-For`. The server treats the connection's own peer as the first trusted hop and one more per extra count, and takes the address just beyond the trusted ones as the visitor: with 1 that is the last `X-Forwarded-For` entry, the one the single proxy added; with 2 it is the second from the end. That address is what the rate limits (5 registrations an hour, login attempts) are keyed on. The server also reads `X-Forwarded-Host` only when the value is above 0.
+`TRUST_PROXY` is the number of proxies between the browser and the server, not a yes-or-no switch. Each proxy adds the address it received the request from to the end of `X-Forwarded-For`. The server treats the connection's own peer as the first trusted hop and one more per extra count, and takes the address just beyond the trusted ones as the visitor: with 1 that is the last `X-Forwarded-For` entry, the one the single proxy added; with 2 it is the second from the end. That address is what the rate limits (5 new accounts and 30 registration attempts an hour, login attempts) are keyed on. The server also reads `X-Forwarded-Host` only when the value is above 0.
 
 - **Caddy or nginx on the same host:** 1 (the Compose default).
 - **Cloudflare tunnel (`cloudflared`) straight to the app:** 1. Cloudflare's edge adds the visitor's address and `cloudflared` is the server's only direct peer.
 - **Browsers connecting straight to the port, with no proxy:** 0. This is for local use only (`http://localhost`): a public address with no HTTPS in front is not supported, because the login cookie is `Secure` and the Content-Security-Policy upgrades requests to https. If you try the Compose stack at `http://localhost:8080` with its default of 1, every local browser appears with the address of Docker's network gateway (for example `172.21.0.1`), and an `X-Forwarded-For` header sent by the browser itself is believed. That is harmless while the port is bound to `127.0.0.1`.
 - **Caddy and a tunnel both:** 2 only if each of them really appends to `X-Forwarded-For`. Caddy by default does not trust a forwarded address it receives and replaces it with the one it sees, so the simplest set-up is to point the tunnel straight at the app and not use Caddy as well.
 - **Too high:** the server reads an entry the visitor wrote, so anyone can pick their own address with a forged `X-Forwarded-For` header and get past the rate limits.
-- **Too low:** every visitor appears with the proxy's address and they all share one limit, so five registrations an hour in total and a shared login limit.
+- **Too low:** every visitor appears with the proxy's address and they all share one limit, so five new accounts an hour in total and a shared login limit.
 
 ## Public origin and `EXTRA_ORIGINS`
 

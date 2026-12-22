@@ -316,14 +316,67 @@ describe("AuthService", () => {
       expect((await register(auth, "Chef5", "chef5@example.com")).ok).toBe(true);
     });
 
-    it("counts a refused (taken) registration against the IP", async () => {
+    it("does not count a refused (taken) registration as one of the 5", async () => {
       const { auth } = await setup();
       expect((await register(auth, "Chef0", "chef0@example.com")).ok).toBe(true);
-      for (let i = 0; i < 4; i++) {
-        expect((await register(auth, "Chef0", `x${i}@example.com`)).ok).toBe(false);
+      for (let i = 0; i < 10; i++) {
+        const taken = await register(auth, "Chef0", `x${i}@example.com`);
+        expect(taken.ok === false && taken.code).toBe("username_taken");
       }
-      const refused = await register(auth, "Chef9", "chef9@example.com");
-      expect(refused.ok === false && refused.code).toBe("too_many_attempts");
+      for (let i = 1; i < 5; i++) {
+        expect((await register(auth, `Chef${i}`, `chef${i}@example.com`)).ok).toBe(true);
+      }
+      const sixth = await register(auth, "Chef5", "chef5@example.com");
+      expect(sixth.ok === false && sixth.code).toBe("too_many_attempts");
+    });
+
+    it("allows 30 attempts per IP per hour, a refused one included", async () => {
+      expect(LIMITS.registrationAttemptsPerIp).toEqual({ limit: 30, windowMs: HOUR });
+      const { auth, clock, counts } = await setup();
+      expect((await register(auth, "Chef0", "chef0@example.com", OTHER_IP)).ok).toBe(true);
+      for (let i = 0; i < 30; i++) {
+        const taken = await register(auth, "Chef0", `x${i}@example.com`);
+        expect(taken.ok === false && taken.code).toBe("username_taken");
+      }
+      counts.hash = 0;
+      expect(await register(auth, "Chef1", "chef1@example.com")).toEqual({
+        ok: false,
+        code: "too_many_attempts",
+        retryAfterMs: HOUR,
+      });
+      expect(counts.hash).toBe(0);
+      clock.advance(HOUR);
+      expect((await register(auth, "Chef1", "chef1@example.com")).ok).toBe(true);
+    });
+
+    it("keeps both limits for registrations sent at the same moment", async () => {
+      const { auth, counts } = await setup();
+      const results = await Promise.all(
+        Array.from({ length: 40 }, (_, i) => register(auth, `Chef${i}`, `chef${i}@example.com`)),
+      );
+      expect(results.filter((r) => r.ok)).toHaveLength(5);
+      expect(results.filter((r) => !r.ok && r.code === "too_many_attempts")).toHaveLength(35);
+      expect(counts.hash).toBe(5);
+      expect(await rowCounts()).toEqual({ users: 5, profiles: 5, settings: 5 });
+      expect(auth.limiters[3]?.count(IP)).toBe(30);
+    });
+
+    it("gives the place back when a registration loses the race for a name or the database fails", async () => {
+      const { auth } = await setup();
+      const raced = await Promise.all([
+        register(auth, "Racer", "a@example.com"),
+        register(auth, "RACER", "b@example.com"),
+        register(auth, "racer", "c@example.com"),
+      ]);
+      expect(raced.filter((r) => r.ok)).toHaveLength(1);
+      expect(auth.limiters[0]?.count(IP)).toBe(1);
+
+      const client = overrideClient(prisma, {
+        $transaction: () => Promise.reject(new Error("down")),
+      });
+      const { auth: failing } = await setup({ client });
+      await expect(register(failing, "Chef1", "chef1@example.com")).rejects.toThrow(AuthStoreError);
+      expect(failing.limiters[0]?.count(IP)).toBe(0);
     });
 
     it("rejects a database failure without the query's arguments or the password", async () => {
@@ -634,9 +687,9 @@ describe("AuthService", () => {
     for (const limiter of auth.limiters) expect(limiter.size()).toBe(0);
   });
 
-  it("exposes its three limiters", async () => {
+  it("exposes its four limiters", async () => {
     const { auth } = await setup();
-    expect(auth.limiters).toHaveLength(3);
+    expect(auth.limiters).toHaveLength(4);
   });
 });
 

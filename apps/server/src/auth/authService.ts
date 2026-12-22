@@ -68,7 +68,8 @@ type TakenFields = Extract<RegisterResult, { fields: unknown }>["fields"];
  * account exists: an unknown identifier runs one dummy Argon2 verify like a wrong password does, and
  * both consume the same limits. Login limits are keyed by the normalised identifier (not the account),
  * so a lock-out reached through one identifier cannot show which other identifier is the same account.
- * The per-IP login limit counts failures only: a success gives its reserved IP slot back.
+ * The per-IP login limit counts failures only: a success gives its reserved IP slot back. The
+ * per-IP registration limit is the reverse: a failure gives the slot back.
  *
  * Accepted limitation: anyone can keep a known identifier locked by spending its attempts. Keys per
  * identifier limit the damage: locking the username leaves the e-mail path open, and the reverse.
@@ -78,6 +79,7 @@ export class AuthService {
   private readonly prisma: PrismaClient;
   private readonly passwords: PasswordHasher;
   private readonly registrationsPerIp: SlidingWindowLimiter;
+  private readonly registrationAttemptsPerIp: SlidingWindowLimiter;
   private readonly loginsPerAccount: SlidingWindowLimiter;
   private readonly loginsPerIp: SlidingWindowLimiter;
 
@@ -97,23 +99,36 @@ export class AuthService {
         logger: deps.logger,
       });
     this.registrationsPerIp = limiter(LIMITS.registrationsPerIp);
+    this.registrationAttemptsPerIp = limiter(LIMITS.registrationAttemptsPerIp);
     this.loginsPerAccount = limiter(LIMITS.loginFailuresPerAccount);
     this.loginsPerIp = limiter(LIMITS.loginFailuresPerIp);
-    this.limiters = [this.registrationsPerIp, this.loginsPerAccount, this.loginsPerIp];
+    this.limiters = [
+      this.registrationsPerIp,
+      this.loginsPerAccount,
+      this.loginsPerIp,
+      this.registrationAttemptsPerIp,
+    ];
     // Compute the dummy hash now, so the first unknown login costs one verify like any other.
     void deps.passwords.dummyVerify("");
   }
 
-  /** `input` must come from `RegisterRequestSchema`; it is checked again before anything else. */
+  /**
+   * `input` must come from `RegisterRequestSchema`; it is checked again before anything else. Every
+   * call counts as an attempt of the address; only an account made counts as a registration.
+   */
   async register(input: RegisterRequest, ip: string): Promise<RegisterResult> {
     const parsed = RegisterRequestSchema.safeParse(input);
     if (!parsed.success) throw new TypeError("AuthService.register: the input was not validated");
-    if (!this.registrationsPerIp.tryConsume(ip)) {
-      return {
-        ok: false,
-        code: "too_many_attempts",
-        retryAfterMs: this.registrationsPerIp.retryAfterMs(ip),
-      };
+    const tooMany = (): RegisterResult => ({
+      ok: false,
+      code: "too_many_attempts",
+      retryAfterMs: Math.max(
+        this.registrationsPerIp.retryAfterMs(ip),
+        this.registrationAttemptsPerIp.retryAfterMs(ip),
+      ),
+    });
+    if (this.registrationsPerIp.isLimited(ip) || !this.registrationAttemptsPerIp.tryConsume(ip)) {
+      return tooMany();
     }
     const username = parsed.data.username;
     const usernameLower = username.toLowerCase();
@@ -122,8 +137,12 @@ export class AuthService {
     const taken = await this.findTaken(usernameLower, email);
     if (taken !== null) return taken;
 
-    const passwordHash = await this.passwords.hash(parsed.data.password);
+    // Taken before the account is made, so that parallel requests cannot pass the limit together,
+    // and given back below when none was made.
+    if (!this.registrationsPerIp.tryConsume(ip)) return tooMany();
+    let made = false;
     try {
+      const passwordHash = await this.passwords.hash(parsed.data.password);
       const user = await this.prisma.$transaction(async (tx) => {
         const created = await tx.user.create({
           data: { username, usernameLower, email, passwordHash },
@@ -136,6 +155,7 @@ export class AuthService {
         await tx.playerSettings.create({ data: { userId: created.id }, select: { userId: true } });
         return { id: created.id, username: created.username, ...profile };
       });
+      made = true;
       return { ok: true, user, passwordHash };
     } catch (error) {
       if (errorCode(error) !== "P2002") throw new AuthStoreError("registration", error);
@@ -143,6 +163,8 @@ export class AuthService {
       const raced = await this.findTaken(usernameLower, email);
       if (raced === null) throw new AuthStoreError("registration", error);
       return raced;
+    } finally {
+      if (!made) this.registrationsPerIp.release(ip);
     }
   }
 

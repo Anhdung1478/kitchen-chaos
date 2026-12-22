@@ -93,7 +93,7 @@ apps/server/src/
 - **Abuse protection:**
   - `helmet` sets security headers.
   - The JSON body limit is 16 kB.
-  - Login is limited to 5 failures per 15 min for each account and 20 per 15 min for each IP. Registration is limited to 5 per hour per IP. The password-reset limits are in `network-protocol.md` §1.
+  - Login is limited to 5 failures per 15 min for each account and 20 per 15 min for each IP. Registration is limited to 5 new accounts and 30 attempts per hour per IP; only an account that was made counts as one of the 5. The password-reset limits are in `network-protocol.md` §1.
   - Same-origin check on state-changing HTTP requests and on the Socket.IO handshake: the `Origin` header must be present and match the host the request arrived on (taken from `X-Forwarded-Host` when `TRUST_PROXY` is set; `TRUST_PROXY` is a hop count, not a boolean, so a client can't choose its own IP), or be listed in the optional `EXTRA_ORIGINS`. A state-changing request or a handshake without `Origin` is refused with `forbidden_origin`. This needs no configuration when the public address changes, which matters for quick tunnels: their address is new every time.
   - Socket.IO allows 90 input events/s per socket (the normal rate is 60) and drops extras. Lobby actions are limited to 10/s.
   - An input budget in the simulation (one credit per tick) stops a modified client from moving faster than real time.

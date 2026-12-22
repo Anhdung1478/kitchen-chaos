@@ -68,6 +68,8 @@ Validation rules (shared with the forms):
 
 A login failure never says whether the username exists.
 
+**Registration limits** per client address: 5 new accounts an hour, and 30 attempts an hour. An attempt is any request that passes the validation, a refused one (`409`) included. The answer beyond either limit is `429 too_many_attempts`.
+
 ### Password reset
 
 1. `request` checks the limits, looks the address up and answers. After the answer the server stores a new code and mails it in `language`. A mail that fails then is only logged; the player asks again. The code is valid for 10 minutes. A new request replaces the code, and also a token from an earlier one.
