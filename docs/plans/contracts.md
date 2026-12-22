@@ -329,12 +329,15 @@ export interface RecipeComponent {
   method?: CookMethod;
 }
 
+export type RecipeFamily = "banh-mi" | "rice" | "pho" | "rolls" | "ramen" | "curry";
+
 export interface RecipeDef {
   id: RecipeId;
+  family: RecipeFamily;         // all recipes of a family share its container
   nameKey: string;              // "recipe.<id>"
   icon: string;                 // model key of the finished dish: "dish:<id>"
   container: ContainerKind;
-  components: RecipeComponent[];  // a multiset: the order carries no meaning
+  components: RecipeComponent[];  // 2 to 4; a multiset: the order carries no meaning
   baseScore: number;
   deadlineSeconds: number;      // before deadlineMultiplier
   difficulty: 1 | 2 | 3;
@@ -490,7 +493,7 @@ export function envModelKey(id: LevelId): string;                               
 export function requiredModelKeys(): string[];
 ```
 
-`requiredModelKeys()` returns 97 keys as built: 6 chefs; for each of the 18 ingredients `raw`, `chopped` (if it has a chop transition), `cooked` (if it has a cook transition) and **`burnt` for every ingredient** (ruling: fire burns anything on a burning station, so every ingredient has a burnt look); 3 cookware; `container:<id>` and `container:<id>:dirty` for plate and bowl; `item:extinguisher`, `item:dirty-stack`; 6 dishes; 11 stations; 4 tiles; 4 envs including `env:test-kitchen`. The method-specific keys (`ingredient:<id>:cooked:<method>`, `ingredient:<id>:burnt:<method>`) are optional looks; a caller tries the keys in order and uses the first one the renderer registry has. The renderer's own key list (`ALL_MODEL_KEYS`, 99 keys, `track-renderer.md` Task 1) is these 97 plus the two optional looks it draws, `ingredient:egg:cooked:fry` and `ingredient:egg:cooked:boil`; its audit task (renderer Task 21) checks that it contains every `requiredModelKeys()` entry.
+`requiredModelKeys()` returns 128 keys as built: 6 chefs; for each of the 18 ingredients `raw`, `chopped` (if it has a chop transition), `cooked` (if it has a cook transition) and **`burnt` for every ingredient** (ruling: fire burns anything on a burning station, so every ingredient has a burnt look); 3 cookware; `container:<id>` and `container:<id>:dirty` for plate and bowl; `item:extinguisher`, `item:dirty-stack`; 37 dishes; 11 stations; 4 tiles; 4 envs including `env:test-kitchen`. The method-specific keys (`ingredient:<id>:cooked:<method>`, `ingredient:<id>:burnt:<method>`) are optional looks; a caller tries the keys in order and uses the first one the renderer registry has. The renderer's own key list (`ALL_MODEL_KEYS`, 130 keys, `track-renderer.md` Task 1) is these 128 plus the two optional looks it draws, `ingredient:egg:cooked:fry` and `ingredient:egg:cooked:boil`; its audit task (renderer Task 21) checks that it contains every `requiredModelKeys()` entry.
 
 ### 2.5 Public API
 
@@ -527,7 +530,7 @@ export function itemKindOf(def: string): ItemKind;
 export function findTransition(ing: IngredientDef, from: ItemState, via: ProcessVia): Transition | undefined;
 ```
 
-Also exported through `export * from "./schema"` (as built): the zod schemas `ItemStateSchema`, `CookMethodSchema`, `ProcessViaSchema`, `CookwareIdSchema`, `ContainerKindSchema`, `StationTypeSchema`, `TileTypeSchema`, `TransitionSchema`, `IngredientDefSchema`, `CookwareDefSchema`, `ContainerDefSchema`, `StationTypeDefSchema`, `MapSymbolDefSchema`, `RecipeComponentSchema`, `RecipeDefSchema`, `ChefDefSchema`, `SlotColorDefSchema`, `GangplankDefSchema`, `EnvMechanicDefSchema`, `TileOverrideSchema`, `DifficultyProfileSchema`, `LevelDefSchema`, `TuningSchema`; the helpers `parseEntry(schema, value, label)` and `parseList(schema, values, kind)`, which throw an `Error` naming the bad entry; and the compile-time check type `SchemaTypeChecks`. Content's `TileOverrideSchema` and `DifficultyProfileSchema` are stricter than the shared ones of the same name (strict objects, first star threshold > 0) and are for content data only; a module that needs both packages imports these names from one package explicitly, never `import *` from both. `selectProfile` lives in game-core (§3.5), not in content. Every accessor that "throws on an unknown id" throws `Error("unknown <what>: <id>")`.
+Also exported through `export * from "./schema"` (as built): the zod schemas `ItemStateSchema`, `CookMethodSchema`, `ProcessViaSchema`, `CookwareIdSchema`, `ContainerKindSchema`, `StationTypeSchema`, `TileTypeSchema`, `TransitionSchema`, `IngredientDefSchema`, `CookwareDefSchema`, `ContainerDefSchema`, `StationTypeDefSchema`, `MapSymbolDefSchema`, `RecipeComponentSchema`, `RecipeFamilySchema`, `RecipeDefSchema`, `ChefDefSchema`, `SlotColorDefSchema`, `GangplankDefSchema`, `EnvMechanicDefSchema`, `TileOverrideSchema`, `DifficultyProfileSchema`, `LevelDefSchema`, `TuningSchema`; the helpers `parseEntry(schema, value, label)` and `parseList(schema, values, kind)`, which throw an `Error` naming the bad entry; and the compile-time check type `SchemaTypeChecks`. Content's `TileOverrideSchema` and `DifficultyProfileSchema` are stricter than the shared ones of the same name (strict objects, first star threshold > 0) and are for content data only; a module that needs both packages imports these names from one package explicitly, never `import *` from both. `selectProfile` lives in game-core (§3.5), not in content. Every accessor that "throws on an unknown id" throws `Error("unknown <what>: <id>")`.
 
 ### 2.6 Data invariants (content tests must check them)
 - Each grid is rectangular and its border is `#` or `~`. Every character is in `MAP_SYMBOLS` or is a lowercase letter defined in `crates`.
@@ -540,6 +543,7 @@ Also exported through `export * from "./schema"` (as built): the zod schemas `It
 - Every level ships its final menu from the start (ruling): the Starter Kitchen menu is `banh-mi`, `fried-rice` in every milestone. A milestone that needs fewer dishes restricts them in its own tests, not in content.
 - After overrides, at every player count, the level has: a `plate-stack` if any menu recipe uses a plate, and a `bowl-stack` if any uses a bowl; and at least one `sink`, `dirty-return`, `serving-window` and `trash`.
 - **Completability:** for each menu recipe and component, the level has a crate of that ingredient and a sequence of transitions from `raw` to the required state. Each step must have its station: a `board` for chop; for a cook method, a `grill` (grill) or a stove that starts with cookware of that method (`U`/`F`/`M`). Also, the set of `cooked` components that use the same cookware type fits that cookware's capacity × the number of such stoves.
+- A recipe has 2 to 4 components. No two recipes have the same container and component multiset, and all recipes of a family share its container.
 - Every `RecipeComponent.ingredient` exists. Every cooked component has a `method` for which the ingredient has a transition.
 
 ---
@@ -1521,9 +1525,9 @@ The web picks a model key for each `ItemSnap` like this:
 
 - **Curry rice, two pots** (Floating Restaurant).
   1. Pot A on stove 1: `addToCookware` raw rice (boil transition from raw exists, contents 0 < 4).
-  2. Chop chicken, potato and carrot on boards (`workChop` → `chopped`), and add them with a raw curry block to pot B (4/4; a fifth is rejected `full`). Each ingredient keeps its own `progressTicks`. Carrot and curry block finish at 360 ticks, chicken and potato at 540. Pot B's `burnTicks` only starts after the last `cookDone`, and adding anything uncooked would reset it.
-  3. A plate taken with `takeClean` goes on a counter. The player picks up pot B (`pickUp` from the stove) and uses E on the plate: `pourIntoContainer`. All contents are cooked, and the plate holds a valid partial of `curry-rice`. The plate's `contents` gets 4 ids, and pot B's `burnTicks` = 0.
-  4. Pot A is poured in the same way: the plate's 5 components now form an exact dish → renderer `dish:curry-rice`.
+  2. Chop chicken and potato on boards (`workChop` → `chopped`), and add them with a raw curry block to pot B (3/4). Each ingredient keeps its own `progressTicks`. The curry block finishes at 360 ticks, chicken and potato at 540. Pot B's `burnTicks` only starts after the last `cookDone`, and adding anything uncooked would reset it.
+  3. A plate taken with `takeClean` goes on a counter. The player picks up pot B (`pickUp` from the stove) and uses E on the plate: `pourIntoContainer`. All contents are cooked, and the plate holds a valid partial of `curry-rice`. The plate's `contents` gets 3 ids, and pot B's `burnTicks` = 0.
+  4. Pot A is poured in the same way: the plate's 4 components now form an exact dish → renderer `dish:curry-rice`.
 - **Serve → dirty → wash.**
   1. `serve`: `tryServe` → `matchOrder` → the oldest match. Score is added, the plate and its contents are destroyed (`removedItems`), and a `PendingReturn{plate, t+420}` is created.
   2. At t+420 the dirty-return gets `dirtyPlates += 1` (StationSnap `plates`).

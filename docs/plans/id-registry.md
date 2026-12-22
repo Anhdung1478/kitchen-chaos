@@ -24,18 +24,49 @@ The one list of identifiers every package and plan uses. Use these exact strings
 - Station ids start at 1: copy the grid, apply the player-count profile's extra-station overrides (each replaces exactly a plain counter `C`), then scan row by row, then column by column; every station character (plain counters `C` and `X`, lettered stations and lowercase crate letters) gets the next id, the first being 1. Walls, floor, water, the gangplank and spawn digits are not stations. See `contracts.md` §2.2.
 
 ## Recipes
-`banh-mi`, `fried-rice`, `pho-bo`, `spring-rolls`, `ramen`, `curry-rice`
+Families (`RecipeDef.family`): `banh-mi`, `rice`, `pho`, `rolls`, `ramen`, `curry`
 
-Display names (`recipe.<id>`), per language (ruling; no subtitles):
+Recipe ids and their display names (`recipe.<id>`), per language (ruling; no subtitles), in content order:
 
-| Id | English UI | Vietnamese UI |
-|---|---|---|
-| `pho-bo` | Phở bò | Phở bò |
-| `banh-mi` | Bánh mì | Bánh mì |
-| `fried-rice` | Fried rice | Cơm chiên |
-| `ramen` | Ramen | Mì ramen |
-| `spring-rolls` | Fresh spring rolls | Gỏi cuốn |
-| `curry-rice` | Curry rice | Cơm cà ri |
+| Id | Family | English UI | Vietnamese UI |
+|---|---|---|---|
+| `banh-mi-pork` | `banh-mi` | Pork bánh mì | Bánh mì thịt |
+| `banh-mi-egg` | `banh-mi` | Egg bánh mì | Bánh mì trứng |
+| `banh-mi-pork-lettuce` | `banh-mi` | Pork & lettuce bánh mì | Bánh mì thịt xà lách |
+| `banh-mi-pork-cucumber` | `banh-mi` | Pork & cucumber bánh mì | Bánh mì thịt dưa chuột |
+| `banh-mi-egg-cucumber` | `banh-mi` | Egg & cucumber bánh mì | Bánh mì trứng dưa chuột |
+| `banh-mi-veggie` | `banh-mi` | Veggie bánh mì | Bánh mì rau |
+| `banh-mi` | `banh-mi` | Special bánh mì | Bánh mì đặc biệt |
+| `banh-mi-pork-egg` | `banh-mi` | Pork & egg bánh mì | Bánh mì thịt trứng |
+| `rice-egg` | `rice` | Egg rice | Cơm trứng |
+| `rice-pork` | `rice` | Grilled pork rice | Cơm thịt nướng |
+| `fried-rice-carrot` | `rice` | Carrot fried rice | Cơm chiên cà rốt |
+| `fried-rice-onion` | `rice` | Onion fried rice | Cơm chiên hành |
+| `rice-pork-cucumber` | `rice` | Pork & cucumber rice | Cơm thịt nướng dưa chuột |
+| `fried-rice` | `rice` | Special fried rice | Cơm chiên thập cẩm |
+| `rice-pork-egg` | `rice` | Pork & egg rice | Cơm thịt nướng trứng |
+| `pho-plain` | `pho` | Plain phở | Phở không người lái |
+| `pho-beef` | `pho` | Beef phở | Phở bò |
+| `pho-chicken` | `pho` | Chicken phở | Phở gà |
+| `pho-bo` | `pho` | Special beef phở | Phở bò đặc biệt |
+| `pho-chicken-herbs` | `pho` | Special chicken phở | Phở gà đặc biệt |
+| `rolls-shrimp` | `rolls` | Shrimp rolls | Cuốn tôm |
+| `rolls-shrimp-lettuce` | `rolls` | Shrimp & lettuce rolls | Cuốn tôm xà lách |
+| `rolls-veggie` | `rolls` | Veggie rolls | Cuốn chay |
+| `rolls-pork` | `rolls` | Grilled pork rolls | Cuốn thịt nướng |
+| `spring-rolls` | `rolls` | Fresh spring rolls | Gỏi cuốn |
+| `rolls-pork-noodles` | `rolls` | Pork & noodle rolls | Cuốn thịt nướng bún |
+| `ramen-plain` | `ramen` | Plain ramen | Mì nước |
+| `ramen-egg` | `ramen` | Egg ramen | Mì trứng |
+| `ramen-chicken` | `ramen` | Chicken ramen | Mì gà |
+| `ramen-shrimp` | `ramen` | Shrimp ramen | Mì tôm tươi |
+| `ramen` | `ramen` | Special ramen | Mì ramen đặc biệt |
+| `ramen-shrimp-egg` | `ramen` | Shrimp & egg ramen | Mì tôm trứng |
+| `curry-plain` | `curry` | Curry rice | Cơm cà ri |
+| `curry-chicken` | `curry` | Chicken curry | Cà ri gà |
+| `curry-potato` | `curry` | Potato curry | Cà ri khoai tây |
+| `curry-rice` | `curry` | Chicken & potato curry | Cà ri gà khoai tây |
+| `curry-veggie` | `curry` | Veggie curry | Cà ri chay |
 
 ## Levels
 `starter-kitchen`, `night-market`, `floating-restaurant`, and `test-kitchen` (test mode only)

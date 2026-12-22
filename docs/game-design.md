@@ -148,22 +148,62 @@ The server resolves every interaction. The rules, in order of precedence (the ex
 
 ## 6. Recipes
 
-Each recipe lives in data: id, display name (i18n key), icon, container, components (ingredient + state + optional method), base score, order deadline, difficulty 1–3, and the stations it needs. The recipe steps below are simplified for fun and clarity rather than accuracy.
+Each recipe lives in data: id, family, display name (i18n key), icon, container, components (ingredient + state + optional method), base score, order deadline, difficulty 1–3, and the stations it needs. The recipe steps below are simplified for fun and clarity rather than accuracy.
 
-| Dish | Container | Components | Base | Deadline | Difficulty |
-|---|---|---|---|---|---|
-| **Bánh mì** | plate | bread cooked (grill), pork cooked (grill), cucumber chopped, carrot chopped | 20 | 75 s | 1 |
-| **Fried rice** | plate | rice cooked (boil), egg cooked (fry), carrot chopped, onion chopped | 20 | 80 s | 1 |
-| **Phở bò** | bowl | broth (soup bones cooked, boil), rice noodles cooked (boil), beef chopped, herbs chopped | 25 | 90 s | 2 |
-| **Fresh spring rolls** | plate | rice paper raw, shrimp cooked (steam), lettuce chopped, rice noodles cooked (boil) | 25 | 90 s | 2 |
-| **Ramen** | bowl | broth (soup bones cooked, boil), wheat noodles cooked (boil), egg cooked (boil), chicken cooked (boil) | 30 | 100 s | 3 |
-| **Curry rice** | plate | rice cooked (boil), chicken cooked (boil), potato cooked (boil), carrot cooked (boil), curry sauce (curry block cooked, boil) | 35 | 110 s | 3 |
+There are 37 dishes in six families (bánh mì, rice, phở, rolls, ramen, curry). Rules:
+
+- A dish has 2 to 4 ingredients: 8 dishes have two, 17 have three, 12 have four.
+- All dishes of a family are served in the same container.
+- No two dishes have the same contents in the same container.
+- Serving stays exact: the contents must match an open order. A finished smaller dish may still grow into a larger one that is on the kitchen's menu.
+
+A kitchen's menu holds a few of them (§9). Points and deadlines are provisional until the balance pass of Milestone 10.
+
+| Family | Dish | Vietnamese | Container | Components | Base | Deadline | Difficulty |
+|---|---|---|---|---|---|---|---|
+| Bánh mì | **Pork bánh mì** | Bánh mì thịt | plate | bread cooked (grill), pork cooked (grill) | 10 | 65 s | 1 |
+| Bánh mì | **Egg bánh mì** | Bánh mì trứng | plate | bread cooked (grill), egg cooked (fry) | 10 | 60 s | 1 |
+| Bánh mì | **Pork & lettuce bánh mì** | Bánh mì thịt xà lách | plate | bread cooked (grill), pork cooked (grill), lettuce chopped | 16 | 70 s | 1 |
+| Bánh mì | **Pork & cucumber bánh mì** | Bánh mì thịt dưa chuột | plate | bread cooked (grill), pork cooked (grill), cucumber chopped | 16 | 70 s | 1 |
+| Bánh mì | **Egg & cucumber bánh mì** | Bánh mì trứng dưa chuột | plate | bread cooked (grill), egg cooked (fry), cucumber chopped | 16 | 65 s | 1 |
+| Bánh mì | **Veggie bánh mì** | Bánh mì rau | plate | bread cooked (grill), cucumber chopped, lettuce chopped | 16 | 60 s | 1 |
+| Bánh mì | **Special bánh mì** | Bánh mì đặc biệt | plate | bread cooked (grill), pork cooked (grill), cucumber chopped, carrot chopped | 20 | 75 s | 1 |
+| Bánh mì | **Pork & egg bánh mì** | Bánh mì thịt trứng | plate | bread cooked (grill), pork cooked (grill), egg cooked (fry), lettuce chopped | 25 | 85 s | 2 |
+| Rice | **Egg rice** | Cơm trứng | plate | rice cooked (boil), egg cooked (fry) | 10 | 65 s | 1 |
+| Rice | **Grilled pork rice** | Cơm thịt nướng | plate | rice cooked (boil), pork cooked (grill) | 10 | 70 s | 1 |
+| Rice | **Carrot fried rice** | Cơm chiên cà rốt | plate | rice cooked (boil), egg cooked (fry), carrot chopped | 16 | 70 s | 1 |
+| Rice | **Onion fried rice** | Cơm chiên hành | plate | rice cooked (boil), egg cooked (fry), onion chopped | 16 | 70 s | 1 |
+| Rice | **Pork & cucumber rice** | Cơm thịt nướng dưa chuột | plate | rice cooked (boil), pork cooked (grill), cucumber chopped | 16 | 75 s | 2 |
+| Rice | **Special fried rice** | Cơm chiên thập cẩm | plate | rice cooked (boil), egg cooked (fry), carrot chopped, onion chopped | 20 | 80 s | 1 |
+| Rice | **Pork & egg rice** | Cơm thịt nướng trứng | plate | rice cooked (boil), pork cooked (grill), egg cooked (fry), cucumber chopped | 25 | 90 s | 2 |
+| Phở | **Plain phở** | Phở không người lái | bowl | broth (soup bones cooked, boil), rice noodles cooked (boil) | 10 | 65 s | 1 |
+| Phở | **Beef phở** | Phở bò | bowl | broth (soup bones cooked, boil), rice noodles cooked (boil), beef chopped | 16 | 75 s | 2 |
+| Phở | **Chicken phở** | Phở gà | bowl | broth (soup bones cooked, boil), rice noodles cooked (boil), chicken cooked (boil) | 16 | 85 s | 2 |
+| Phở | **Special beef phở** | Phở bò đặc biệt | bowl | broth (soup bones cooked, boil), rice noodles cooked (boil), beef chopped, herbs chopped | 25 | 90 s | 2 |
+| Phở | **Special chicken phở** | Phở gà đặc biệt | bowl | broth (soup bones cooked, boil), rice noodles cooked (boil), chicken cooked (boil), herbs chopped | 25 | 90 s | 3 |
+| Rolls | **Shrimp rolls** | Cuốn tôm | plate | rice paper raw, shrimp cooked (steam) | 10 | 55 s | 1 |
+| Rolls | **Shrimp & lettuce rolls** | Cuốn tôm xà lách | plate | rice paper raw, shrimp cooked (steam), lettuce chopped | 16 | 65 s | 1 |
+| Rolls | **Veggie rolls** | Cuốn chay | plate | rice paper raw, lettuce chopped, cucumber chopped | 16 | 55 s | 1 |
+| Rolls | **Grilled pork rolls** | Cuốn thịt nướng | plate | rice paper raw, pork cooked (grill), lettuce chopped | 16 | 65 s | 1 |
+| Rolls | **Fresh spring rolls** | Gỏi cuốn | plate | rice paper raw, shrimp cooked (steam), lettuce chopped, rice noodles cooked (boil) | 25 | 90 s | 2 |
+| Rolls | **Pork & noodle rolls** | Cuốn thịt nướng bún | plate | rice paper raw, pork cooked (grill), lettuce chopped, rice noodles cooked (boil) | 25 | 80 s | 2 |
+| Ramen | **Plain ramen** | Mì nước | bowl | broth (soup bones cooked, boil), wheat noodles cooked (boil) | 10 | 70 s | 1 |
+| Ramen | **Egg ramen** | Mì trứng | bowl | broth (soup bones cooked, boil), wheat noodles cooked (boil), egg cooked (boil) | 16 | 80 s | 2 |
+| Ramen | **Chicken ramen** | Mì gà | bowl | broth (soup bones cooked, boil), wheat noodles cooked (boil), chicken cooked (boil) | 16 | 85 s | 3 |
+| Ramen | **Shrimp ramen** | Mì tôm tươi | bowl | broth (soup bones cooked, boil), wheat noodles cooked (boil), shrimp cooked (steam) | 16 | 80 s | 2 |
+| Ramen | **Special ramen** | Mì ramen đặc biệt | bowl | broth (soup bones cooked, boil), wheat noodles cooked (boil), egg cooked (boil), chicken cooked (boil) | 30 | 100 s | 3 |
+| Ramen | **Shrimp & egg ramen** | Mì tôm trứng | bowl | broth (soup bones cooked, boil), wheat noodles cooked (boil), shrimp cooked (steam), egg cooked (boil) | 25 | 95 s | 3 |
+| Curry | **Curry rice** | Cơm cà ri | plate | rice cooked (boil), curry sauce (curry block cooked, boil) | 10 | 65 s | 1 |
+| Curry | **Chicken curry** | Cà ri gà | plate | rice cooked (boil), curry sauce (curry block cooked, boil), chicken cooked (boil) | 16 | 80 s | 2 |
+| Curry | **Potato curry** | Cà ri khoai tây | plate | rice cooked (boil), curry sauce (curry block cooked, boil), potato cooked (boil) | 16 | 80 s | 2 |
+| Curry | **Chicken & potato curry** | Cà ri gà khoai tây | plate | rice cooked (boil), curry sauce (curry block cooked, boil), chicken cooked (boil), potato cooked (boil) | 25 | 100 s | 3 |
+| Curry | **Veggie curry** | Cà ri chay | plate | rice cooked (boil), curry sauce (curry block cooked, boil), potato cooked (boil), carrot cooked (boil) | 25 | 95 s | 3 |
 
 Example sequences:
-- **Bánh mì:** grill the bread · chop the pork, then grill it · chop the cucumber · chop the carrot · put all four on a plate · serve.
-- **Curry rice:** boil rice in one pot · chop the chicken, potato and carrot, then boil them with a curry block in a second pot (4 items fill it) · empty both pots onto a plate · serve.
+- **Special bánh mì:** grill the bread · chop the pork, then grill it · chop the cucumber · chop the carrot · put all four on a plate · serve.
+- **Chicken & potato curry:** boil rice in one pot · chop the chicken and potato, then boil them with a curry block in a second pot · empty both pots onto a plate · serve.
 
-Dish names on screen: the English UI uses the names in the table above (Phở bò and Bánh mì keep their Vietnamese names); the Vietnamese UI uses Phở bò, Bánh mì, Cơm chiên, Mì ramen, Gỏi cuốn and Cơm cà ri. There are no subtitles.
+Dish names on screen are the English and Vietnamese names of the table, per UI language. There are no subtitles.
 
 A dish's icon is its finished 3D model rendered to a small image, plus 2D ingredient icons in the order card.
 
@@ -251,7 +291,7 @@ Three stall rows split by narrow aisles, with two crossing gaps in the middle. S
 
 ### Level 3 — Floating Restaurant (17 × 10, 5 min)
 Two decks on the water. The **left deck** has the crates and chopping boards. The **right deck** has the stoves, dishes and serving window. Food crosses by pass-through counters, by throwing across the water, or over the gangplank. Menu: **Ramen**, **Curry rice**, **Fresh spring rolls**.
-Crates: `n` soup bones, `g` wheat noodles, `e` egg, `h` chicken, `r` rice, `t` potato, `c` carrot, `y` curry block, `p` rice paper, `s` shrimp, `l` lettuce, `v` rice noodles.
+Crates: `n` soup bones, `g` wheat noodles, `e` egg, `h` chicken, `r` rice, `t` potato, `y` curry block, `p` rice paper, `s` shrimp, `l` lettuce, `v` rice noodles.
 ```
 #################
 #CngehrC~CUUUMOC#

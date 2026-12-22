@@ -108,7 +108,7 @@ The full list is in [docs/known-limitations.md](docs/known-limitations.md). The 
 
 ## Documents
 
-- [Game design](docs/game-design.md): controls, ingredients, stations, the six recipes, scoring, difficulty and the three levels.
+- [Game design](docs/game-design.md): controls, ingredients, stations, the 37 dishes, scoring, difficulty and the three levels.
 - [Architecture](docs/architecture.md): packages, data flow and key technical decisions.
 - [Database schema](docs/database-schema.md): PostgreSQL tables, constraints and write rules.
 - [Network protocol](docs/network-protocol.md): REST API and Socket.IO events.
