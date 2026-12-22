@@ -13,7 +13,7 @@ export const LEVEL_FIXTURES: Readonly<Record<LevelId, LevelFixture>> = {
   "starter-kitchen": {
     rows: [
       "##############",
-      "#CbkuCOOCreoC#",
+      "#CbkuCOOCreCC#",
       "#C..........C#",
       "#c.1......2.U#",
       "#B...CCCC...F#",
@@ -23,7 +23,7 @@ export const LEVEL_FIXTURES: Readonly<Record<LevelId, LevelFixture>> = {
       "#CPCKCDCXCCCC#",
       "##############",
     ],
-    crates: { b: "bread", k: "pork", u: "cucumber", c: "carrot", r: "rice", e: "egg", o: "onion" },
+    crates: { b: "bread", k: "pork", u: "cucumber", c: "carrot", r: "rice", e: "egg" },
   },
   "night-market": {
     rows: [

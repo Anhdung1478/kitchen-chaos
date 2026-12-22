@@ -23,8 +23,8 @@ describe("layoutFromAscii", () => {
     expect(layout.tiles).toHaveLength(140);
     expect(layout.tiles[0]).toBe("wall");
     expect(countByType(layout.stations.map((s) => s.type))).toEqual({
-      counter: 25,
-      crate: 7,
+      counter: 26,
+      crate: 6,
       "serving-window": 2,
       stove: 2,
       board: 2,
