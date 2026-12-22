@@ -18,8 +18,8 @@
 
 /* The picture shows the whole chef; a portrait is the head and shoulders. */
 .photo > * {
-  transform: scale(1.85);
-  transform-origin: 50% 8%;
+  transform: scale(2.1);
+  transform-origin: 50% 14%;
 }
 
 .hat {

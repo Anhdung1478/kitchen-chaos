@@ -1,81 +1,93 @@
-/* The chapters are tabs and one chapter's stages show at a time, so that seven stage cards with
-   their maps fit one row and the lobby stays as tall as with three kitchens. */
 .picker {
-  gap: var(--kc-space-1);
-}
-
-.picker [role="tablist"] {
-  flex-wrap: wrap;
-  padding: 2px;
-  border-radius: var(--kc-radius-md);
+  flex: none;
 }
 
 .picker [role="tab"] {
   flex: 1 1 auto;
-  min-height: 28px;
-  padding: 0 var(--kc-space-2);
+  padding: 0 0.5rem;
+  white-space: nowrap;
 }
 
 .tab {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: var(--kc-space-2);
-  max-width: 100%;
-}
-
-.tabName {
-  white-space: nowrap;
+  gap: 0.5rem;
 }
 
 .count {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  font-variant-numeric: tabular-nums;
+  color: var(--kc-egg-400);
+  font-size: var(--kc-fs-tiny);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums lining-nums;
 }
 
+[aria-selected="true"] .count {
+  color: var(--kc-gold-500);
+}
+
+/* A road of stages: the dots of light run on behind the nodes and show between them. */
 .stages {
-  grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
-  gap: var(--kc-space-1);
+  position: relative;
+  grid-template-columns: none;
+  grid-auto-columns: minmax(0, 18rem);
+  grid-auto-flow: column;
+}
+
+.stages::before {
+  content: "";
+  position: absolute;
+  inset: calc(50% - 1px) 2rem auto;
+  height: 2px;
+  background: radial-gradient(circle, var(--kc-star-glow) 0 1px, transparent 1.5px) 0 0 / 0.5rem 2px
+    repeat-x;
 }
 
 .stages > [role="option"] {
-  max-width: 250px;
-  padding: var(--kc-space-1);
+  height: 3rem;
 }
 
 .stages > [data-locked] {
-  background: var(--kc-cream-200);
-  color: var(--kc-ink-600);
-  box-shadow: none;
+  border-color: var(--kc-locked-line);
+  border-style: dashed;
+  color: var(--kc-egg-600);
 }
 
-.stages > [data-locked]:hover {
-  background: var(--kc-cream-200);
-}
-
-.card {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 2px;
-  width: 100%;
-  min-width: 0;
-}
-
-.head {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--kc-space-1);
-  min-height: 18px;
+.node {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-content: center;
+  column-gap: 0.5rem;
+  height: 100%;
+  padding: 0 0.625rem;
 }
 
 .number {
-  font-size: var(--kc-text-body-size);
-  line-height: 18px;
+  grid-row: 1 / 3;
+  align-self: center;
+  padding-top: 0.125rem;
+  font-family: var(--kc-font-display);
+  font-size: 1.25rem;
+  line-height: 1;
   font-weight: 800;
+}
+
+.name {
+  grid-column: -2 / -1;
+  overflow: hidden;
+  font-size: var(--kc-fs-tiny);
+  line-height: 1.3;
+  font-weight: 800;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.marks {
+  display: flex;
+  grid-column: -2 / -1;
+  align-items: center;
+  gap: 0.25rem;
+  height: 0.875rem;
 }
 
 .stars {
@@ -87,36 +99,47 @@
 }
 
 .stars svg {
-  width: 14px;
-  height: 14px;
+  width: 0.75rem;
+  height: 0.75rem;
 }
 
-/* Room for two lines, so that every card of a row, and every chapter, is as tall. */
-.name {
-  display: flex;
-  align-items: center;
-  height: 30px;
-  overflow-wrap: anywhere;
-  font-size: var(--kc-text-micro-size);
-  line-height: 15px;
+/* A chapter of more than five stages: narrow nodes, where a name takes two lines rather than lose its
+   second word. */
+.stages:has(> :nth-child(6)) .node {
+  column-gap: 0.3125rem;
+  padding: 0 0.1875rem 0 0.3125rem;
 }
 
-.map,
-.lock {
+.stages:has(> :nth-child(6)) .name {
+  font-size: var(--kc-fs-micro);
+  line-height: 1.15;
+  white-space: normal;
+}
+
+.stages:has(> :nth-child(6)) .marks {
+  height: 0.75rem;
+}
+
+/* Why a stage is locked takes the node's place while the pointer or the focus is on it. */
+.reason {
+  position: absolute;
+  inset: 0;
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 100%;
-  height: 32px;
-}
-
-.map svg {
-  width: auto;
-  max-height: 100%;
-}
-
-.lock {
+  padding: 0 0.25rem;
+  background: var(--kc-then-700);
+  color: var(--kc-egg-200);
+  border-radius: inherit;
+  font-size: var(--kc-fs-micro);
+  line-height: 1.2;
+  font-weight: 800;
   text-align: center;
-  font-size: var(--kc-text-micro-size);
-  line-height: 13px;
+  opacity: 0;
+  transition: opacity var(--kc-dur-fast) var(--kc-ease-out);
+}
+
+:hover > .node > .reason,
+:focus-visible > .node > .reason {
+  opacity: 1;
 }

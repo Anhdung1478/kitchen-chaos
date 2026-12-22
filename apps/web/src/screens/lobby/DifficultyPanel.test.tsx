@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { useLanguage } from "../../i18n/language";
 import { createT } from "../../i18n/translate";
 import type { MessageKey } from "../../i18n/types";
+import { showPictures } from "../../test/pictures";
 import { buildOrderCardData } from "../hud/orderCardData";
 import { DifficultyPanel } from "./DifficultyPanel";
 
@@ -95,6 +96,30 @@ describe("DifficultyPanel", () => {
     expect(panel()).toHaveAttribute("data-player-count", "4");
     expect(within(panel()).getByText("With 4 chefs")).toBeInTheDocument();
     expect(within(panel()).getByText(/Extra stations/)).toBeInTheDocument();
+  });
+
+  it("shows the map of the chosen kitchen for as many chefs, beside its number and name", () => {
+    render(<DifficultyPanel levelId="first-grill" playerCount={2} />);
+    const map = screen.getByRole("img", { name: "Map of First Grill for 2 chefs" });
+    expect(map).toBe(screen.getByTestId("lobby-minimap-first-grill"));
+    expect(screen.getByRole("heading", { level: 3 })).toHaveAccessibleName("1-1 First Grill");
+  });
+
+  it("lights as many chilies as the dish is hard, and shows its ingredients raw", () => {
+    showPictures();
+    render(<DifficultyPanel levelId="starter-kitchen" playerCount={1} />);
+    const rows = within(screen.getByTestId("lobby-difficulty-menu")).getAllByRole("listitem");
+    for (const [i, id] of getLevel("starter-kitchen").menu.entries()) {
+      const row = rows[i] as HTMLElement;
+      const recipe = getRecipe(id);
+      expect(row.querySelectorAll('[data-lit="true"]')).toHaveLength(recipe.difficulty);
+      expect(row.querySelectorAll('[data-lit="false"]')).toHaveLength(3 - recipe.difficulty);
+      expect(
+        [...row.querySelectorAll("[data-ingredient] [data-model]")].map((e) =>
+          e.getAttribute("data-model"),
+        ),
+      ).toEqual(recipe.components.map((c) => `ingredient:${c.ingredient}:raw`));
+    }
   });
 
   it("does not throw for a level the content does not know", () => {

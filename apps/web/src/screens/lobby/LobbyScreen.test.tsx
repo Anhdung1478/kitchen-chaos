@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { listStages } from "@kc/game-content";
 import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { MemoryRouter, useLocation } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useLanguage } from "../../i18n/language";
 import { createT } from "../../i18n/translate";
@@ -96,11 +97,16 @@ beforeEach(() => {
 function renderLobby(r: RoomState) {
   setRoom(r);
   return render(
-    <>
+    <MemoryRouter initialEntries={["/lobby"]}>
       <LobbyScreen />
       <ToastHost />
-    </>,
+      <Where />
+    </MemoryRouter>,
   );
+}
+
+function Where() {
+  return <output data-testid="where">{useLocation().pathname}</output>;
 }
 
 const twoPlayers = () => [player(0, ME), player(1, OTHER)];
@@ -135,8 +141,58 @@ describe("LobbyScreen layout", () => {
   });
 
   it("renders nothing without a room", () => {
-    render(<LobbyScreen />);
+    render(<LobbyScreen />, { wrapper: MemoryRouter });
     expect(screen.queryByTestId("lobby")).toBeNull();
+  });
+});
+
+describe("the look that follows the room", () => {
+  it("counts the team, and names the chosen chef once under the portraits", () => {
+    renderLobby(room(twoPlayers()));
+    expect(screen.getByRole("heading", { name: `${t("results.team")} · 2/4` })).toBeInTheDocument();
+    expect(screen.getAllByText("Chef Tomato")).toHaveLength(1);
+  });
+
+  it("greys a chef another player wears, which can still be picked, but never one's own", async () => {
+    renderLobby(room([player(0, ME), player(1, OTHER, { chefId: "basil" }), player(2, THIRD)]));
+    const worn = (id: string) =>
+      screen.getByTestId(`lobby-chef-${id}`).querySelector("[data-worn]");
+    expect(worn("basil")).not.toBeNull();
+    expect(worn("tomato")).toBeNull();
+    expect(worn("mango")).toBeNull();
+    await userEvent.click(screen.getByTestId("lobby-chef-basil"));
+    expect(mocks.setChef).toHaveBeenCalledExactlyOnceWith("basil");
+  });
+
+  it("has one vermilion button at a time", () => {
+    const looks = () =>
+      ["lobby-ready", "lobby-start"].map((id) => {
+        const button = screen.getByTestId(id);
+        const name = ["primary", "ready", "secondary"].find((v) => button.classList.contains(v));
+        return button.hasAttribute("aria-disabled") ? "off" : name;
+      });
+    renderLobby(room([player(0, ME)]));
+    expect(looks()).toEqual(["secondary", "primary"]);
+    setRoom(room(twoPlayers()));
+    expect(looks()).toEqual(["primary", "off"]);
+    setRoom(room([player(0, ME, { ready: true }), player(1, OTHER)]));
+    expect(looks()).toEqual(["ready", "off"]);
+    setRoom(room([player(0, ME, { ready: true }), player(1, OTHER, { ready: true })]));
+    expect(looks()).toEqual(["ready", "primary"]);
+  });
+
+  it("stands before the kitchen of the chosen stage's chapter", () => {
+    renderLobby(room(twoPlayers()));
+    expect(screen.getByTestId("backdrop")).toHaveAttribute("data-chapter", "starter-kitchen");
+    setRoom(room(twoPlayers(), { levelId: "wide-water" }));
+    expect(screen.getByTestId("backdrop")).toHaveAttribute("data-chapter", "floating-restaurant");
+  });
+
+  it("opens the settings without leaving the room", async () => {
+    renderLobby(room(twoPlayers()));
+    await userEvent.click(screen.getByTestId("lobby-settings"));
+    expect(screen.getByTestId("where")).toHaveTextContent("/settings");
+    expect(mocks.leave).not.toHaveBeenCalled();
   });
 });
 
@@ -594,67 +650,45 @@ describe("level handling", () => {
   });
 });
 
-describe("the lobby in a window 800 px tall or less", () => {
+describe("the lobby's frame", () => {
   const read = (rel: string) => readFileSync(join(import.meta.dirname, rel), "utf8");
-  /** The body of the short-window media block, wherever it sits in the file. */
-  const shortWindow = (css: string) => {
-    const start = css.search(
-      /@media\s*\(max-height:\s*800px\)\s*and\s*\(min-width:\s*1101px\)\s*\{/,
-    );
-    if (start < 0) return "";
-    const open = css.indexOf("{", start);
-    let depth = 0;
-    for (let i = open; i < css.length; i++) {
-      if (css[i] === "{") depth += 1;
-      if (css[i] === "}" && --depth === 0) return css.slice(open + 1, i);
-    }
-    return "";
-  };
+  const rule = (css: string, selector: string) =>
+    new RegExp(`(?:^|\\n)${selector}\\s*\\{([^}]*)\\}`).exec(css)?.[1] ?? "";
 
-  it("tightens the gaps and the code, so the level's 'On the menu' list is not pushed below the fold", () => {
-    const css = shortWindow(read("./LobbyScreen.module.css"));
-    expect(css).toMatch(/\.screen\s*\{[^}]*gap:\s*var\(--kc-space-2\)/);
-    expect(css).toMatch(/\.slots,\s*\.columns\s*\{[^}]*gap:\s*var\(--kc-space-2\)/);
-    expect(css).toMatch(/\.code\s*\{[^}]*font-size:\s*var\(--kc-text-h1-size\)/);
+  it("fills the window without a page scrollbar: the columns shrink, the row of buttons does not", () => {
+    renderLobby(room(twoPlayers()));
+    expect(screen.getByRole("main").className).toContain("fill");
+    const css = read("./LobbyScreen.module.css");
+    expect(rule(css, "\\.screen")).toMatch(/grid-template-rows:\s*minmax\(0, 1fr\) auto/);
+    for (const box of ["\\.screen", "\\.columns", "\\.side", "\\.chefs", "\\.stage"])
+      expect(rule(css, box), box).toMatch(/min-height:\s*0/);
+    expect(rule(css, "\\.actions")).toMatch(/height:\s*4\.25rem/);
+  });
+
+  it("scrolls the columns, never the page, in a window smaller than 1024x576", () => {
+    expect(read("./LobbyScreen.module.css")).toMatch(
+      /@media \(max-width: 1023px\), \(max-height: 575px\)\s*\{\s*\.columns\s*\{[^}]*overflow-y:\s*auto/,
+    );
   });
 
   it("lays a chef slot out as a row of portrait and text in every window, a long name cut", () => {
     const css = read("../../ui/PlayerSlot.module.css");
-    const slot = /\.slot\s*\{([^}]*)\}/.exec(css)?.[1] ?? "";
+    const slot = rule(css, "\\.slot");
     expect(slot).toMatch(/display:\s*flex/);
     expect(slot).not.toMatch(/flex-direction/);
-    const name = /\.name\s*\{([^}]*)\}/.exec(css)?.[1] ?? "";
+    const name = rule(css, "\\.name");
     expect(name).toMatch(/text-overflow:\s*ellipsis/);
     expect(name).toMatch(/overflow:\s*hidden/);
     expect(name).toMatch(/white-space:\s*nowrap/);
     expect(css).not.toMatch(/text-overflow:\s*(clip|unset|initial)/);
+    expect(rule(css, "\\.body")).toMatch(/max-width:\s*100%/);
   });
 
-  it("never lets the difficulty panel scroll inside itself, so no dish is hidden (any window)", () => {
+  it("never lets the difficulty panel scroll inside itself, so no dish is hidden", () => {
     const css = read("./DifficultyPanel.module.css");
-    const panel = /\.panel\s*\{([^}]*)\}/.exec(css)?.[1] ?? "";
-    expect(panel).not.toMatch(/max-height|overflow/);
-    // wide window: two columns, what the kitchen asks | the targets and the menu
-    expect(css).toMatch(
-      /@media\s*\(min-width:\s*1101px\)\s*\{\s*\.panel\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)\s*minmax\(0,\s*1fr\)/,
-    );
-  });
-
-  it("gives the kitchen column the wider share in a wide window", () => {
-    const css = read("./LobbyScreen.module.css");
-    expect(css).toMatch(
-      /@media\s*\(min-width:\s*1101px\)\s*\{\s*\.columns\s*\{[^}]*minmax\(0,\s*4fr\)\s*minmax\(0,\s*8fr\)/,
-    );
-  });
-
-  it("keeps a long chef name inside its slot, where it gets its ellipsis", () => {
-    const body = /\.body\s*\{([^}]*)\}/.exec(read("../../ui/PlayerSlot.module.css"))?.[1] ?? "";
-    expect(body).toMatch(/max-width:\s*100%/);
-  });
-
-  it("keeps clear of the panel ribbons that hang over the slots", () => {
-    const css = shortWindow(read("./LobbyScreen.module.css"));
-    expect(css).toMatch(/\.columns\s*\{[^}]*margin-top:\s*var\(--kc-space-4\)/);
+    for (const box of ["\\.panel", "\\.offer", "\\.menu"])
+      expect(rule(css, box), box).not.toMatch(/max-height|overflow/);
+    expect(rule(css, "\\.panel")).toMatch(/grid-template-columns:\s*minmax\(0, 1\.02fr\) minmax/);
   });
 
   it("puts the start hint in the button row, so it takes no row of its own", () => {
@@ -669,17 +703,13 @@ describe("the lobby in a window 800 px tall or less", () => {
     expect(css).toMatch(/\.hint\[hidden\]\s*\{[^}]*display:\s*none/);
   });
 
-  it("puts the stars-and-locks line and the host-picks line on one row inside the stage panel", () => {
+  it("puts the stars-and-locks line and the host-picks line in one row beside the stage heading", () => {
     renderLobby(room(twoPlayers(), { hostUserId: OTHER }));
     const row = screen.getByText(t("lobby.hostPicksMap")).parentElement;
     expect(row).toBe(screen.getByText(t("lobby.starsOwnLocksHost")).parentElement);
-    expect(row?.className).toContain("notes");
-    expect(read("./LobbyScreen.module.css")).not.toMatch(/position:\s*absolute/);
-    // the panel and the menu keep the tighter rows that leave room under the buttons
-    expect(shortWindow(read("./LobbyScreen.module.css"))).toMatch(
-      /main\.frame\s*\{[^}]*padding-block:\s*var\(--kc-space-1\)/,
+    expect(row?.parentElement).toContainElement(
+      screen.getByRole("heading", { name: t("lobby.map") }),
     );
-    expect(read("./DifficultyPanel.module.css")).toMatch(/\.targets \.menu\s*\{[^}]*gap:\s*0/);
   });
 
   it("still has every part of the lobby the tests and the end-to-end suite rely on", () => {
@@ -693,16 +723,14 @@ describe("the lobby in a window 800 px tall or less", () => {
     ])
       expect(screen.getByTestId(id)).toBeInTheDocument();
   });
-});
 
-describe("LobbyScreen.module.css", () => {
-  // Without the margin, focusing Leave, Ready or Start scrolls the page although they are on screen.
-  it("takes the sticky row's own buttons out of the page's scroll padding", () => {
-    const css = readFileSync(join(import.meta.dirname, "LobbyScreen.module.css"), "utf8");
-    const padding = /scroll-padding-bottom:\s*([\d.]+rem)/.exec(css)?.[1];
-    expect(padding).toBeDefined();
-    expect(css).toMatch(
-      new RegExp(`\\.actions button\\s*\\{\\s*scroll-margin-bottom:\\s*-${padding}`),
-    );
-  });
+  it.each(["ChefPicker", "DifficultyPanel", "LevelPicker", "LobbyScreen", "OptionList"])(
+    "%s has no blur, no pill and no hard drop edge",
+    (name) => {
+      const css = read(`./${name}.module.css`);
+      expect(css).not.toMatch(/backdrop-filter|blur\(/);
+      expect(css).not.toMatch(/border-radius:\s*(9{3}|[1-9]\d)px/);
+      expect(css).not.toMatch(/\b0 [\d.]+(px|rem) 0 (var|rgb|#)/);
+    },
+  );
 });

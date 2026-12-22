@@ -1,5 +1,5 @@
 import { listStages, type BestStars } from "@kc/game-content";
-import { render, screen, within } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { FULL_CAMPAIGN } from "../../campaign/testing/fullCampaign";
@@ -16,7 +16,6 @@ const picker = (over: Props = {}) => (
     chapters={FULL_CAMPAIGN}
     value="s2-2"
     onChange={onChange}
-    playerCount={1}
     openStages={OPEN}
     ownStars={STARS}
     isHost
@@ -154,7 +153,7 @@ describe("LevelPicker with 3, 5 and 7 stages", () => {
   });
 });
 
-it("draws the maps of the open stages of the real campaign", () => {
+it("shows a stage's number, name and stars, and a lock in the stars' place", () => {
   render(
     picker({
       chapters: undefined,
@@ -163,10 +162,11 @@ it("draws the maps of the open stages of the real campaign", () => {
       ownStars: {},
     }),
   );
-  expect(
-    within(screen.getByTestId("lobby-level-first-grill")).getByTestId("lobby-minimap-first-grill"),
-  ).toBeInTheDocument();
-  expect(screen.queryByTestId("lobby-minimap-frying-corner")).toBeNull();
+  expect(screen.getByTestId("lobby-level-first-grill")).toHaveTextContent("1-1First Grill");
+  expect(screen.getByTestId("lobby-stars-first-grill")).toHaveAttribute("data-stars", "0");
+  const locked = screen.getByTestId("lobby-level-frying-corner");
+  expect(locked.querySelector('[data-icon="lock"]')).not.toBeNull();
+  expect(screen.queryByTestId("lobby-stars-frying-corner")).toBeNull();
 });
 
 it("keeps the test kitchen in a tab of its own, never locked and without a number", async () => {

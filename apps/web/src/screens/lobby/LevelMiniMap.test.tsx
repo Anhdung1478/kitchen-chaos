@@ -2,6 +2,7 @@ import type * as Content from "@kc/game-content";
 import { render } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { PlayerCount } from "../../net/protocol";
+import { showPictures } from "../../test/pictures";
 import { LevelMiniMap } from "./LevelMiniMap";
 
 // A stage whose id is not its theme's name: the starter kitchen's grid with the night market's look.
@@ -40,6 +41,15 @@ describe("LevelMiniMap", () => {
     );
     expect([...kinds]).toEqual(expect.arrayContaining(["wall", "floor", "counter", "stove"]));
     expect(container.querySelector('[data-cell="wall"]')).toHaveAttribute("fill", "#8B5E3C");
+  });
+
+  it("puts the food of each crate on it, once the pictures have loaded", () => {
+    const { container } = render(<LevelMiniMap levelId="starter-kitchen" playerCount={2} />);
+    expect(container.querySelectorAll("image")).toHaveLength(0);
+    showPictures();
+    expect(container.querySelectorAll("image")).toHaveLength(
+      container.querySelectorAll('[data-cell="crate"]').length,
+    );
   });
 
   it("marks one spawn per player", () => {

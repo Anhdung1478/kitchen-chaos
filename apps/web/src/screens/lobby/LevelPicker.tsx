@@ -1,11 +1,9 @@
-import { CHAPTERS, hasLevel, stageNumber, type BestStars, type ChapterDef } from "@kc/game-content";
+import { CHAPTERS, stageNumber, type BestStars, type ChapterDef } from "@kc/game-content";
 import { useState } from "react";
 import { stageThatOpens, starCount } from "../../campaign/progress";
 import { stageLabel, stageName } from "../../campaign/stageLabel";
 import { useT } from "../../i18n/useT";
-import type { PlayerCount } from "../../net/protocol";
 import { Icon, StarRating, Tabs } from "../../ui";
-import { LevelMiniMap } from "./LevelMiniMap";
 import { OptionList, type OptionItem } from "./OptionList";
 import styles from "./LevelPicker.module.css";
 
@@ -18,7 +16,6 @@ const OTHERS = "others";
 export function LevelPicker({
   value,
   onChange,
-  playerCount,
   openStages,
   ownStars,
   isHost,
@@ -29,7 +26,6 @@ export function LevelPicker({
 }: {
   value: string;
   onChange(id: string): void;
-  playerCount: PlayerCount;
   /** The stages the host may choose. */
   openStages: readonly string[];
   /** This player's best stars; null while they are not known. */
@@ -70,13 +66,12 @@ export function LevelPicker({
       content: (
         <span className={styles.tab}>
           <span className={styles.tabName}>
-            {i + 1}. {name}
+            {i + 1} · {name}
           </span>
           {locked ? (
             <Icon name="lock" size={14} />
           ) : count === null ? null : (
             <span className={styles.count}>
-              <Icon name="star" size={14} />
               {count.stars}/{count.total}
             </span>
           )}
@@ -114,24 +109,20 @@ export function LevelPicker({
         ...(stars === null || (locked && stars === 0) ? [] : [t("stage.ownBest", { n: stars })]),
       ].join(", "),
       content: (
-        <span className={styles.card} aria-hidden="true">
-          <span className={styles.head}>
-            {number === null ? null : <span className={styles.number}>{number}</span>}
-            {locked ? <Icon name="lock" size={14} /> : null}
+        <span className={styles.node} aria-hidden="true">
+          {number === null ? null : <span className={styles.number}>{number}</span>}
+          <span className={styles.name}>{name}</span>
+          <span className={styles.marks}>
+            {locked ? <Icon name="lock" size={13} /> : null}
             {stars === null || (locked && stars === 0) ? null : (
               <span className={styles.stars} data-testid={`lobby-stars-${id}`} data-stars={stars}>
                 <StarRating stars={stars} size="sm" />
               </span>
             )}
           </span>
-          <span className={styles.name}>{name}</span>
           {locked ? (
-            <span className={styles.lock} data-testid={`lobby-lock-${id}`}>
+            <span className={styles.reason} data-testid={`lobby-lock-${id}`}>
               {reason}
-            </span>
-          ) : hasLevel(id) ? (
-            <span className={styles.map}>
-              <LevelMiniMap levelId={id} playerCount={playerCount} cell={5} />
             </span>
           ) : null}
         </span>

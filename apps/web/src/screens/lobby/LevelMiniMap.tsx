@@ -1,13 +1,65 @@
 import { getLevel, hasLevel } from "@kc/game-content";
 import { loadLevel } from "@kc/game-core";
-import { useMemo } from "react";
+import { useMemo, type ReactNode } from "react";
 import { useT } from "../../i18n/useT";
 import type { PlayerCount } from "../../net/protocol";
+import { usePicture } from "../../ui/pictures";
 import { LEVEL_MAP_THEMES, MAP_COLORS, SLOT_COLORS, SLOT_COLOR_NAMES } from "../../ui/theme";
 
-const DEFAULT_CELL = 8;
+const DEFAULT_CELL = 16;
+/** Of the walls round every kitchen, this much of a cell is left out of the picture. */
+const CROP = 0.6;
 
-/** The level's grid as coloured cells (extra stations for `playerCount` included), spawns as dots. */
+/** What stands on a crate or a station, in a cell one unit wide: enough to tell them apart. */
+const DETAILS: Readonly<Record<string, ReactNode>> = {
+  board: <rect x="0.16" y="0.16" width="0.68" height="0.42" rx="0.06" fill="#fff" opacity="0.45" />,
+  stove: (
+    <g fill="none" stroke="#120c0a" strokeWidth="0.09" opacity="0.75">
+      <circle cx="0.5" cy="0.38" r="0.25" />
+      <circle cx="0.5" cy="0.38" r="0.08" />
+    </g>
+  ),
+  grill: (
+    <path
+      d="M0.14 0.18h0.72M0.14 0.32h0.72M0.14 0.46h0.72M0.14 0.6h0.72"
+      stroke="#f8674a"
+      strokeWidth="0.06"
+      opacity="0.8"
+    />
+  ),
+  sink: <rect x="0.18" y="0.16" width="0.64" height="0.44" rx="0.1" fill="#120c0a" opacity="0.4" />,
+  trash: <circle cx="0.5" cy="0.4" r="0.26" fill="#120c0a" opacity="0.5" />,
+  "plate-stack": <Dishes fill="#fbf3e2" />,
+  "bowl-stack": <Dishes fill="#4db2f0" />,
+  "dirty-return": <Dishes fill="#6a4a3a" />,
+  "serving-window": (
+    <path d="M0 0h0.25v0.5h-0.25zM0.5 0h0.25v0.5h-0.25z" fill="#fbf3e2" opacity="0.85" />
+  ),
+};
+
+function Dishes({ fill }: { fill: string }) {
+  return (
+    <g stroke="#120c0a" strokeOpacity="0.45" strokeWidth="0.04">
+      <circle cx="0.5" cy="0.4" r="0.3" fill={fill} />
+      <circle cx="0.5" cy="0.4" r="0.17" fill="none" />
+    </g>
+  );
+}
+
+/** The food in a crate: its own part of the sheet, cut out by a nested view. */
+function CrateFood({ ingredient }: { ingredient: string }) {
+  const picture = usePicture(`ingredient:${ingredient}:raw`);
+  if (picture === null) return null;
+  const { url, column, row, columns, rows } = picture;
+  return (
+    <svg x="0.03" y="-0.07" width="0.94" height="0.94" viewBox={`${column} ${row} 1 1`}>
+      <image href={url} width={columns} height={rows} />
+    </svg>
+  );
+}
+
+/** The level's grid as coloured cells (extra stations for `playerCount` included) with the food of
+ * each crate, spawns as dots. It fills the box it is in, and its ground runs on to the edges. */
 export function LevelMiniMap({
   levelId,
   playerCount,
@@ -27,8 +79,10 @@ export function LevelMiniMap({
   const nameKey = `level.${levelId}`;
   const name = t.has(nameKey) ? t(nameKey) : levelId;
 
-  const levelPalette = LEVEL_MAP_THEMES[def.theme];
+  const palette = LEVEL_MAP_THEMES[def.theme];
+  const fillOf = (kind: string) => palette?.[kind] ?? MAP_COLORS[kind] ?? MAP_COLORS.floor;
   const cells = [];
+  const details = [];
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
       const at = y * width + x;
@@ -42,10 +96,33 @@ export function LevelMiniMap({
           y={y * cell}
           width={cell}
           height={cell}
-          fill={levelPalette?.[kind] ?? MAP_COLORS[kind] ?? MAP_COLORS.floor}
+          fill={fillOf(kind)}
           data-cell={kind}
         />,
       );
+      if (station) {
+        const food = station.crateIngredient;
+        details.push(
+          <g key={at} transform={`translate(${x * cell} ${y * cell}) scale(${cell})`}>
+            {/* The front of the block, seen from above and a little before it. */}
+            <rect y="0.74" width="1" height="0.26" fill="#120c0a" opacity="0.38" />
+            <path d="M0 0.02h1M0.01 0v1" stroke="#fff" strokeWidth="0.03" opacity="0.16" />
+            {food ? <CrateFood ingredient={food} /> : (DETAILS[kind] ?? null)}
+          </g>,
+        );
+      } else if (kind === "floor" && (x + y) % 2 === 0) {
+        details.push(
+          <rect
+            key={at}
+            x={x * cell}
+            y={y * cell}
+            width={cell}
+            height={cell}
+            fill="#120c0a"
+            opacity="0.1"
+          />,
+        );
+      }
     }
   }
 
@@ -53,17 +130,25 @@ export function LevelMiniMap({
     <svg
       width={width * cell}
       height={height * cell}
-      viewBox={`0 0 ${width * cell} ${height * cell}`}
+      viewBox={`${CROP * cell} ${CROP * cell} ${(width - 2 * CROP) * cell} ${(height - 2 * CROP) * cell}`}
       role="img"
       aria-label={t.plural("lobby.miniMapLabel", playerCount, { level: name })}
       data-testid={`lobby-minimap-${levelId}`}
       shapeRendering="crispEdges"
-      style={{ maxWidth: "100%", height: "auto" }}
     >
+      <rect
+        x={-width * cell}
+        y={-height * cell}
+        width={3 * width * cell}
+        height={3 * height * cell}
+        fill={fillOf(tiles[0] ?? "wall")}
+      />
       {cells}
+      <g shapeRendering="auto">{details}</g>
       {spawns.slice(0, playerCount).map((s, i) => (
         <circle
           key={i}
+          shapeRendering="auto"
           cx={(s.x + 0.5) * cell}
           cy={(s.y + 0.5) * cell}
           r={cell * 0.32}

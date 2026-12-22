@@ -1,201 +1,208 @@
-.screen {
-  display: flex;
-  flex-direction: column;
-  gap: var(--kc-space-4);
-  min-width: 0;
+main.frame {
+  gap: 0.75rem;
 }
 
 .codeRow {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: var(--kc-space-4);
+  gap: 0.625rem;
+  min-width: 0;
+  margin-left: 1.5rem;
 }
 
-.codeLabel {
-  font-family: var(--kc-font-display);
-  font-weight: 700;
+.codeRow > :global(.kc-label) {
+  white-space: nowrap;
 }
 
 .code {
   display: inline-flex;
-  gap: var(--kc-space-3);
-  padding: var(--kc-space-1) var(--kc-space-4);
-  background: var(--kc-white);
-  border: var(--kc-outline);
-  border-radius: var(--kc-radius-md);
+  align-items: center;
+  gap: 0.5rem;
+  height: 2.5rem;
+  padding: 0.25rem 0.75rem 0 0.875rem;
+  background: var(--kc-well-face);
+  border: 1px solid var(--kc-well-line);
+  border-radius: var(--kc-radius-cell);
+  box-shadow: var(--kc-shadow-well);
   font-family: var(--kc-font-display);
-  font-size: var(--kc-text-display-size);
-  line-height: 1.1;
+  font-size: 1.5rem;
+  line-height: 1;
   font-weight: 800;
-  letter-spacing: 0.12em;
+  letter-spacing: 0.16em;
   user-select: all;
 }
 
 .share {
-  color: var(--kc-ink-600);
-  font-size: var(--kc-text-small-size);
+  color: var(--kc-egg-400);
+  font-size: var(--kc-fs-small);
+  line-height: 1.3;
 }
 
-.slots {
+.settings {
+  margin-left: auto;
+}
+
+/* The columns take what the row of buttons leaves, and nothing in them is taller than that. */
+.screen {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: var(--kc-space-3);
+  flex: 1;
+  grid-template-rows: minmax(0, 1fr) auto;
+  gap: 0.75rem;
+  min-height: 0;
 }
 
 .columns {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: var(--kc-space-4);
-  align-items: start;
+  grid-template-columns: 19.5rem minmax(0, 1fr);
+  gap: var(--kc-gap-plate);
+  min-height: 0;
 }
 
-/* Under the stage cards, on one row where it fits: whose stars and locks these are, and to the
-   guests that the host picks. */
+.side {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: var(--kc-gap-plate);
+  min-width: 0;
+  min-height: 0;
+}
+
+.slots {
+  display: grid;
+  gap: var(--kc-gap-row);
+}
+
+.chefs {
+  display: flex;
+  flex-direction: column;
+  gap: var(--kc-gap-group);
+  min-height: 0;
+}
+
+.chefs > h2 {
+  margin: 0;
+}
+
+.stage {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6875rem;
+  min-width: 0;
+  min-height: 0;
+}
+
+.stageHead {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+.stageTitle {
+  flex: 1;
+}
+
+/* Whose stars and locks these are, and to the guests that the host picks. */
 .notes {
   display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 0 var(--kc-space-4);
-  margin-top: var(--kc-space-1);
-  color: var(--kc-ink-600);
-  font-size: var(--kc-text-small-size);
-  line-height: 1rem;
+  gap: 1rem;
+  color: var(--kc-egg-400);
+  font-size: var(--kc-fs-small);
+  line-height: 1.3;
 }
 
-.notes p {
-  margin: 0;
-}
-
-.hint {
-  margin: var(--kc-space-2) 0 0;
-  color: var(--kc-ink-600);
-  font-size: var(--kc-text-small-size);
-}
-
-/* Beside the buttons, not under them: it takes the room between Leave and Ready and wraps onto
-   its own line only when the row is too narrow. */
-.hint {
-  flex: 1 1 8rem;
-  margin: 0;
-  text-align: right;
-}
-
-/* Leave, Ready and Start stay at the bottom of the window, whatever the screen's height. */
+/* Leave, Ready and Start are always on screen. */
 .actions {
-  position: sticky;
-  bottom: 0;
-  z-index: 1;
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  justify-content: flex-end;
-  gap: var(--kc-space-4);
-  padding: var(--kc-space-2) var(--kc-space-4);
-  background: var(--kc-cream-100);
-  border: var(--kc-panel-border);
-  border-radius: var(--kc-radius-lg);
-  box-shadow: var(--kc-shadow-panel);
-}
-
-/* The keyboard's focus is never left under the row: the page scrolls a control clear of it. */
-:global(html):has(.actions) {
-  scroll-padding-bottom: 6rem;
-}
-
-/* The row's own buttons are always on screen: without this, focusing one scrolls the page to move it
-   out of the padding above. */
-.actions button {
-  scroll-margin-bottom: -6rem;
+  gap: 0.875rem;
+  min-width: 0;
+  height: 4.25rem;
+  padding: 0 0.875rem;
+  background: var(--kc-plate-face);
+  border: 0.09375rem solid var(--kc-trim);
+  border-radius: var(--kc-radius-plate);
+  box-shadow: var(--kc-shadow-plate);
 }
 
 .actions > :first-child {
   margin-right: auto;
 }
 
+.actions > button {
+  flex: none;
+  white-space: nowrap;
+}
+
+/* Beside the buttons: between Leave and Ready. */
+.hint {
+  flex: 1 1 8rem;
+  color: var(--kc-egg-400);
+  font-size: 0.875rem;
+  line-height: 1.3;
+  text-align: right;
+}
+
 .hint[hidden] {
   display: none;
 }
 
-/* A start or ready error takes the hint's place in the button row (the hint is hidden meanwhile),
-   so it is on screen without scrolling. */
-.actions .error {
-  flex: 1 1 8rem;
-  justify-content: flex-end;
-  margin: 0;
+.steady {
+  display: inline-grid;
+  justify-items: center;
+}
+
+.steady::after {
+  content: attr(data-other) / "";
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
 }
 
 .error {
   display: flex;
   align-items: center;
-  gap: var(--kc-space-2);
-  margin: var(--kc-space-2) 0 0;
-  color: var(--kc-chili-700);
-  font-size: var(--kc-text-small-size);
+  gap: 0.5rem;
+  color: var(--kc-bad);
+  font-size: var(--kc-fs-small);
+  line-height: 1.3;
 }
 
-@media (max-width: 1100px) {
+/* A start or ready error takes the hint's place (the hint is hidden meanwhile). */
+.actions .error {
+  flex: 1 1 8rem;
+  justify-content: flex-end;
+}
+
+/* A window smaller than the layout is drawn for: the columns scroll between the title and the
+   buttons, which stay. */
+@media (max-width: 1023px), (max-height: 575px) {
+  .columns {
+    /* Room for a focus ring at the edges. */
+    margin: -0.375rem;
+    padding: 0.375rem;
+    overflow-y: auto;
+  }
+
+  .columns > * {
+    min-height: 35rem;
+  }
+}
+
+@media (max-width: 1023px) {
+  .share {
+    display: none;
+  }
+
+  .codeRow {
+    margin-left: 0.5rem;
+  }
+
   .columns {
     grid-template-columns: minmax(0, 1fr);
+    grid-auto-rows: max-content;
   }
 
-  .code {
-    font-size: var(--kc-text-h1-size);
-  }
-}
-
-/* A wide window: the chef picker is the narrower column, the kitchen (picker plus the two-column
-   difficulty panel) the wider one. */
-@media (min-width: 1101px) {
-  .columns {
-    grid-template-columns: minmax(0, 4fr) minmax(0, 8fr);
-  }
-}
-
-/* A wide window that is not tall (1280x720): tighter, so the whole screen, with the level's whole
-   "On the menu" list and the buttons, fits without a page scrollbar. */
-@media (max-height: 800px) and (min-width: 1101px) {
-  main.frame {
-    gap: var(--kc-space-2);
-    padding-block: var(--kc-space-1) 0;
-  }
-
-  .screen {
-    gap: var(--kc-space-2);
-  }
-
-  .slots,
-  .columns {
-    gap: var(--kc-space-2);
-  }
-
-  .code {
-    padding-block: 0;
-    font-size: var(--kc-text-h1-size);
-  }
-
-  /* The ribbons of the two panels hang about 20 px above them: keep clear breathing room below the slots. */
-  .columns {
-    margin-top: var(--kc-space-4);
-  }
-
-  section.codePanel {
-    padding-block: var(--kc-space-1);
-  }
-
-  .actions {
-    padding: 2px var(--kc-space-3);
-  }
-}
-
-/* A very short window (640x360): the row would cover too much of the screen, so it sits after the
-   content, where scrolling reaches it. */
-@media (max-height: 480px) {
-  .actions {
-    position: static;
-  }
-
-  :global(html):has(.actions) {
-    scroll-padding-bottom: 0;
+  .columns > .side {
+    grid-template-rows: auto auto;
+    min-height: 0;
   }
 }

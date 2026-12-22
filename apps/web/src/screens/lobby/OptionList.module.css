@@ -1,6 +1,7 @@
 .list {
   display: grid;
-  gap: var(--kc-space-2);
+  gap: 0.5rem;
+  min-width: 0;
 }
 
 .horizontal {
@@ -12,31 +13,22 @@
 }
 
 .option {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--kc-space-1);
+  position: relative;
   min-width: 0;
-  padding: var(--kc-space-2);
-  background: var(--kc-cream-50);
-  color: var(--kc-ink-800);
-  border: var(--kc-card-border);
-  border-radius: var(--kc-radius-md);
-  box-shadow: var(--kc-shadow-card);
-  font-family: var(--kc-font-display);
-  font-size: var(--kc-text-small-size);
-  font-weight: 700;
+  padding: 0;
+  background: var(--kc-then-900);
+  color: var(--kc-egg-200);
+  border: 1px solid var(--kc-trim-dim);
+  border-radius: var(--kc-radius-control);
+  text-align: left;
   cursor: pointer;
+  transition:
+    background-color var(--kc-dur-fast) var(--kc-ease-out),
+    border-color var(--kc-dur-fast) var(--kc-ease-out);
 }
 
 .option:hover {
-  background: var(--kc-cream-100);
-}
-
-.option[data-selected="true"] {
-  background: var(--kc-selected-face);
-  border-color: var(--kc-gold-400);
-  box-shadow: var(--kc-glow-selected);
+  background: var(--kc-then-700);
 }
 
 .option[aria-disabled="true"] {
@@ -44,21 +36,25 @@
 }
 
 .option[aria-disabled="true"]:hover {
-  background: var(--kc-cream-50);
+  background: var(--kc-then-900);
 }
 
-.option[aria-disabled="true"][data-selected="true"]:hover {
+/* Selected is always jade and gold together. */
+.option[data-selected="true"],
+.option[data-selected="true"]:hover {
   background: var(--kc-selected-face);
+  color: var(--kc-egg-50);
+  border-color: var(--kc-gold-400);
+  box-shadow: var(--kc-glow-selected);
 }
 
-/* Keyboard focus is a blue ring outside the card (outline, so nothing shifts), told apart from the
-   yellow selection ring; the mouse never shows it (:focus-visible). */
+/* The keyboard's ring stands clear of the option (an outline, so nothing shifts), and the selected
+   one keeps its own glow inside it, so that the two are told apart. */
 .option:focus-visible {
-  outline: 3px solid var(--kc-blueberry-600);
-  outline-offset: 4px;
-  box-shadow: none;
+  outline: max(2px, 0.125rem) solid var(--kc-gold-200);
+  outline-offset: 0.1875rem;
 }
 
 .option[data-selected="true"]:focus-visible {
-  box-shadow: 0 0 0 4px var(--kc-yolk-400);
+  box-shadow: var(--kc-glow-selected);
 }

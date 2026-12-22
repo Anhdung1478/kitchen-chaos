@@ -1,0 +1,64 @@
+/* Takes the height the plate has, up to portraits a little taller than wide. */
+.chefs {
+  flex: 0 1 14.5rem;
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  min-height: 0;
+}
+
+.chefs > [role="option"] {
+  min-height: 0;
+  overflow: hidden;
+  background: var(--kc-well-face);
+  border-color: var(--kc-well-line);
+  box-shadow: var(--kc-shadow-well);
+}
+
+.chefs > [role="option"]:not([aria-disabled="true"]):hover {
+  border-color: var(--kc-gold-400);
+}
+
+.chefs > [role="option"][data-selected="true"] {
+  background: radial-gradient(120% 120% at 50% 20%, #1f6a60, var(--kc-jade-900));
+  border-color: var(--kc-gold-400);
+  box-shadow: var(--kc-glow-selected), var(--kc-shadow-well);
+}
+
+.chef {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  justify-content: center;
+}
+
+/* Square, as tall as the well, which cuts it: no ring and no ground of its own here. */
+.chef .portrait {
+  width: auto;
+  height: 100%;
+  aspect-ratio: 1;
+  overflow: visible;
+  background: none;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.chef[data-worn] .portrait {
+  filter: grayscale(0.85) brightness(0.55);
+}
+
+.dot {
+  position: absolute;
+  top: 0.3125rem;
+  right: 0.3125rem;
+  width: 0.625rem;
+  height: 0.625rem;
+  border-radius: 50%;
+  box-shadow: 0 0 0 0.125rem var(--kc-shadow-ring);
+}
+
+.name {
+  min-height: 1.2em;
+  font-size: 0.9375rem;
+  line-height: 1.2;
+  font-weight: 800;
+}

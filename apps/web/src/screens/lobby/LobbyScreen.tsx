@@ -1,4 +1,7 @@
+import { CHAPTERS } from "@kc/game-content";
 import { useEffect, useState } from "react";
+import { useNavigate } from "react-router";
+import { PATHS } from "../../app/paths";
 import { otherLevels } from "../../campaign/progress";
 import { useOwnStars } from "../../campaign/useOwnStars";
 import { errorMessage } from "../../i18n/labels";
@@ -7,7 +10,7 @@ import { roomClient, type AckResult } from "../../net/roomClient";
 import { selectIsHost, selectMyPlayer, useRoom } from "../../state/room";
 import { useSession } from "../../state/session";
 import { useToasts } from "../../state/toasts";
-import { Button, Icon, Panel, PlayerSlot, ScreenFrame } from "../../ui";
+import { Button, Heading, Icon, IconButton, Panel, PlayerSlot, ScreenFrame } from "../../ui";
 import { ChefPicker } from "./ChefPicker";
 import { DifficultyPanel } from "./DifficultyPanel";
 import { LevelPicker } from "./LevelPicker";
@@ -37,6 +40,7 @@ function ErrorText({ code, testId }: { code: string | null; testId: string }) {
 /** The lobby. The phase router decides when this screen is shown; it never navigates by phase. */
 export function LobbyScreen() {
   const t = useT();
+  const navigate = useNavigate();
   const room = useRoom((s) => s.room);
   const user = useSession((s) => s.user);
   const userId = user?.id;
@@ -146,59 +150,90 @@ export function LobbyScreen() {
           ? "lobby.startNeedReady"
           : null;
 
+  const wornByOthers = new Map(
+    room.players.filter((p) => p.userId !== userId).map((p) => [p.chefId, p.slot]),
+  );
+  const ready = me?.ready === true;
+
+  const bar = (
+    <>
+      <div className={styles.codeRow}>
+        <span className="kc-label">{t("lobby.roomCode")}</span>
+        <span className={styles.code} aria-hidden="true" data-testid="lobby-code">
+          <span>{room.code.slice(0, 3)}</span>
+          <span>{room.code.slice(3)}</span>
+        </span>
+        <span className="kc-visually-hidden">
+          {t("lobby.roomCodeSpoken", { code: room.code.split("").join(" ") })}
+        </span>
+        <IconButton
+          icon="copy"
+          label={t("lobby.copyCode")}
+          onClick={() => void copyCode()}
+          data-testid="lobby-copy"
+        />
+        <span className={styles.share}>{t("lobby.shareHint")}</span>
+      </div>
+      <IconButton
+        icon="gear"
+        label={t("settings.title")}
+        onClick={() => void navigate(PATHS.settings)}
+        className={styles.settings}
+        data-testid="lobby-settings"
+      />
+    </>
+  );
+
   return (
-    <ScreenFrame title={t("lobby.title")} width="wide" className={styles.frame}>
+    <ScreenFrame
+      title={t("lobby.title")}
+      width="wide"
+      fill
+      chapter={CHAPTERS.find((c) => c.stages.includes(room.levelId))?.id}
+      bar={bar}
+      className={styles.frame}
+    >
       <div className={styles.screen} data-testid="lobby">
-        <Panel padding="sm" className={styles.codePanel}>
-          <div className={styles.codeRow}>
-            <span className={styles.codeLabel}>{t("lobby.roomCode")}</span>
-            <span className={styles.code} aria-hidden="true" data-testid="lobby-code">
-              <span>{room.code.slice(0, 3)}</span>
-              <span>{room.code.slice(3)}</span>
-            </span>
-            <span className="kc-visually-hidden">
-              {t("lobby.roomCodeSpoken", { code: room.code.split("").join(" ") })}
-            </span>
-            <Button
-              variant="secondary"
-              size="sm"
-              icon="copy"
-              onClick={() => void copyCode()}
-              data-testid="lobby-copy"
-            >
-              {t("lobby.copyCode")}
-            </Button>
-            <span className={styles.share}>{t("lobby.shareHint")}</span>
-          </div>
-        </Panel>
-
-        <div className={styles.slots}>
-          {SLOTS.map((slot) => {
-            const p = room.players.find((x) => x.slot === slot) ?? null;
-            return (
-              <PlayerSlot
-                key={slot}
-                slot={slot}
-                player={p}
-                isHost={p !== null && p.userId === room.hostUserId}
-                isYou={p !== null && p.userId === userId}
-                testId={`lobby-slot-${slot}`}
-              />
-            );
-          })}
-        </div>
-
         <div className={styles.columns}>
-          <Panel title={t("lobby.chooseChef")} padding="sm">
-            <ChefPicker
-              value={chefChoice ?? myChef ?? ""}
-              onChange={pickChef}
-              testIdPrefix="lobby-chef"
-              disabled={me === null || chefReq.pending}
-            />
-            <ErrorText code={errors.chef} testId="lobby-chef-error" />
-          </Panel>
-          <Panel title={t("lobby.map")} padding="sm">
+          <div className={styles.side}>
+            <Panel title={`${t("results.team")} · ${room.players.length}/${SLOTS.length}`}>
+              <div className={styles.slots}>
+                {SLOTS.map((slot) => {
+                  const p = room.players.find((x) => x.slot === slot) ?? null;
+                  return (
+                    <PlayerSlot
+                      key={slot}
+                      slot={slot}
+                      player={p}
+                      isHost={p !== null && p.userId === room.hostUserId}
+                      isYou={p !== null && p.userId === userId}
+                      testId={`lobby-slot-${slot}`}
+                    />
+                  );
+                })}
+              </div>
+            </Panel>
+            <Panel title={t("lobby.chooseChef")} className={styles.chefs}>
+              <ChefPicker
+                value={chefChoice ?? myChef ?? ""}
+                onChange={pickChef}
+                testIdPrefix="lobby-chef"
+                disabled={me === null || chefReq.pending}
+                wornBy={wornByOthers}
+              />
+              <ErrorText code={errors.chef} testId="lobby-chef-error" />
+            </Panel>
+          </div>
+          <Panel variant="ornate" padding="lg" className={styles.stage}>
+            <div className={styles.stageHead}>
+              <Heading className={styles.stageTitle}>{t("lobby.map")}</Heading>
+              {described.length === 0 ? null : (
+                <div className={styles.notes}>
+                  {legend === null ? null : <p id={LEGEND_ID}>{legend}</p>}
+                  {isHost ? null : <p id={MAP_HINT_ID}>{t("lobby.hostPicksMap")}</p>}
+                </div>
+              )}
+            </div>
             <LevelPicker
               others={otherLevels(import.meta.env.MODE, room.levelId)}
               openStages={room.openStages}
@@ -206,16 +241,9 @@ export function LobbyScreen() {
               isHost={isHost}
               value={room.levelId}
               onChange={pickLevel}
-              playerCount={effectivePlayerCount(room)}
               disabled={!isHost || levelReq.pending}
               describedBy={described.length > 0 ? described.join(" ") : undefined}
             />
-            {described.length === 0 ? null : (
-              <div className={styles.notes}>
-                {legend === null ? null : <p id={LEGEND_ID}>{legend}</p>}
-                {isHost ? null : <p id={MAP_HINT_ID}>{t("lobby.hostPicksMap")}</p>}
-              </div>
-            )}
             <ErrorText code={errors.level} testId="lobby-level-error" />
             <DifficultyPanel levelId={room.levelId} playerCount={effectivePlayerCount(room)} />
           </Panel>
@@ -236,15 +264,22 @@ export function LobbyScreen() {
               {t(hintKey)}
             </p>
           ) : null}
+          {/* One vermilion button at a time: a host who can start needs no other. */}
           <Button
-            variant={me?.ready ? "ghost" : "secondary"}
+            variant={ready ? "ready" : canStart ? "secondary" : "primary"}
             size="lg"
             loading={readyReq.pending}
             disabled={me === null}
             onClick={toggleReady}
             data-testid="lobby-ready"
           >
-            {me?.ready ? t("lobby.setNotReady") : t("lobby.setReady")}
+            {/* As wide as the longer of the two texts, so that the row stays still when it changes. */}
+            <span
+              className={styles.steady}
+              data-other={t(ready ? "lobby.setReady" : "lobby.setNotReady")}
+            >
+              {t(ready ? "lobby.setNotReady" : "lobby.setReady")}
+            </span>
           </Button>
           <Button
             variant="primary"
