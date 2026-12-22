@@ -14,14 +14,14 @@ const reloadPage = (): void => window.location.reload();
 export function NoRuntimePanel() {
   const t = useT();
   const [leaving, setLeaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [errorCode, setErrorCode] = useState<string | null>(null);
   const leave = () => {
     setLeaving(true);
-    setError(null);
+    setErrorCode(null);
     void roomClient.leave().then((r) => {
       setLeaving(false);
       // On success the room is cleared and RoomPhaseRouter takes the player to the menu.
-      if (!r.ok) setError(errorMessage(t, r.code));
+      if (!r.ok) setErrorCode(r.code);
     });
   };
   return (
@@ -29,9 +29,9 @@ export function NoRuntimePanel() {
       <Panel>
         <div className={styles.fallbackBody}>
           <p role="status">{t("error.unknown")}</p>
-          {error !== null ? (
+          {errorCode !== null ? (
             <p className={styles.error} role="alert">
-              {error}
+              {errorMessage(t, errorCode)}
             </p>
           ) : null}
           <div className={styles.actions}>

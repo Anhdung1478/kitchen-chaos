@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useLanguage } from "../../i18n/language";
+import { createT } from "../../i18n/translate";
 import { api, type ApiResult } from "../../net/api";
 import type {
   LevelProgressDto,
@@ -496,6 +497,18 @@ describe("ProfileScreen", () => {
     );
     expect(useSession.getState().user?.displayName).toBe("Lan");
     expect(useToasts.getState().items).toEqual([]);
+  });
+
+  it("the server's error on the name follows the language", async () => {
+    mockApi({ patch: fail(400, "validation", { displayName: "invalid_chars" }) });
+    renderScreen();
+    await userEvent.type(await screen.findByTestId("profile-display-name"), "x");
+    await userEvent.click(screen.getByTestId("profile-display-name-save"));
+    await screen.findByTestId("profile-display-name-error");
+    act(() => useLanguage.getState().setLang("vi"));
+    expect(screen.getByTestId("profile-display-name-error")).toHaveTextContent(
+      createT("vi")("fieldError.invalid_chars_other"),
+    );
   });
 
   it("another failure of the name save shows an error toast", async () => {

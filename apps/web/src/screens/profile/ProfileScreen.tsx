@@ -17,7 +17,7 @@ import { useLanguage } from "../../i18n/language";
 import { PersonalBestBadge } from "../history/PersonalBestBadge";
 import { stageLabel } from "../../campaign/stageLabel";
 import { ChefPicker } from "../lobby/ChefPicker";
-import { mapApiError } from "../auth/formErrors";
+import { apiMessages, type Message } from "../auth/formErrors";
 import styles from "./ProfileScreen.module.css";
 
 const RECENT_COUNT = 5;
@@ -103,7 +103,7 @@ function IdentityCard({ initial }: { initial: ProfileDto }) {
   const t = useT();
   const [name, setName] = useState(initial.displayName);
   const [savedName, setSavedName] = useState(initial.displayName);
-  const [serverError, setServerError] = useState<string | null>(null);
+  const [serverError, setServerError] = useState<Message | null>(null);
   const [saving, setSaving] = useState(false);
   const [chef, setChef] = useState(initial.chefId);
   /** The chef the server last confirmed, the one the latest click wants, and whether a save is running. */
@@ -123,7 +123,7 @@ function IdentityCard({ initial }: { initial: ProfileDto }) {
 
   const code = checkDisplayName(name);
   const typedError = code === null ? null : fieldErrorMessage(t, code, "displayName");
-  const error = typedError ?? serverError;
+  const error = typedError ?? serverError?.(t) ?? null;
   const unchanged = normalizeDisplayName(name) === savedName;
 
   const saveName = async () => {
@@ -144,9 +144,11 @@ function IdentityCard({ initial }: { initial: ProfileDto }) {
       useToasts.getState().push("success", t("profile.updated"));
       return;
     }
-    const mapped = mapApiError(t, result, ["displayName"]);
+    const mapped = apiMessages(t, result, ["displayName"]);
     if (result.code === "validation" && mapped.fields.displayName !== undefined) {
-      setServerError(mapped.fields.displayName);
+      // A message is a function, which the setter would otherwise call as an updater.
+      const message = mapped.fields.displayName;
+      setServerError(() => message);
     } else {
       useToasts.getState().push("error", errorMessage(t, result.code));
     }

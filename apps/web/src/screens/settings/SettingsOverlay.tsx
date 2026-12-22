@@ -26,12 +26,12 @@ export function SettingsOverlay() {
   const alone = useRoom((s) => s.room?.players.length === 1);
   const [confirming, setConfirming] = useState(false);
   const [leaving, setLeaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [errorCode, setErrorCode] = useState<string | null>(null);
   const confirmingRef = useRef(false);
   const setConfirm = (on: boolean) => {
     confirmingRef.current = on;
     setConfirming(on);
-    if (!on) setError(null);
+    if (!on) setErrorCode(null);
   };
 
   useEffect(() => {
@@ -53,11 +53,11 @@ export function SettingsOverlay() {
 
   const leave = () => {
     setLeaving(true);
-    setError(null);
+    setErrorCode(null);
     void roomClient.leave().then((r) => {
       setLeaving(false);
       // On success the room is cleared and the room router leaves this screen.
-      if (!r.ok) setError(errorMessage(t, r.code));
+      if (!r.ok) setErrorCode(r.code);
     });
   };
 
@@ -97,9 +97,9 @@ export function SettingsOverlay() {
         showClose={false}
       >
         <p>{t(alone ? "game.leaveConfirmBodySolo" : "game.leaveConfirmBody")}</p>
-        {error !== null ? (
+        {errorCode !== null ? (
           <p className={styles.captureError} role="alert">
-            {error}
+            {errorMessage(t, errorCode)}
           </p>
         ) : null}
         <div className={styles.confirmActions}>

@@ -12,6 +12,7 @@ import {
   TEST_USER_IDS,
 } from "../../game/testing/snapshots";
 import { useLanguage } from "../../i18n/language";
+import { createT } from "../../i18n/translate";
 import type { InputMsg, RoomPlayer } from "../../net/protocol";
 import { useMatchHud } from "../../state/matchHud";
 import { useRoom } from "../../state/room";
@@ -228,7 +229,10 @@ describe("SettingsOverlay", () => {
     act(() => useMatchHud.getState().set({ overlayOpen: true }));
     await userEvent.click(screen.getByTestId("settings-leave-match"));
     await userEvent.click(screen.getByTestId("settings-leave-confirm"));
-    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    await screen.findByRole("alert");
+    act(() => useLanguage.getState().setLang("vi"));
+    expect(screen.getByRole("alert")).toHaveTextContent(createT("vi")("error.network"));
+    act(() => useLanguage.getState().setLang("en"));
   });
 
   it("Escape during a conflict cancels the conflict and keeps the overlay open", async () => {

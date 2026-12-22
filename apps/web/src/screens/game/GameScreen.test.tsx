@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { useRuntimeHolder } from "../../game/matchController";
 import { useLanguage } from "../../i18n/language";
+import { createT } from "../../i18n/translate";
 import { TEST_MATCH_ID } from "../../game/testing/snapshots";
 import { makeTestRuntime, type TestRuntime } from "../../scene/testing/testRuntime";
 import type { RoomState } from "../../net/protocol";
@@ -116,6 +117,16 @@ describe("GameScreen", () => {
     bumpGeneration(null);
     await userEvent.click(screen.getByRole("button", { name: "Leave room" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("The kitchen didn't answer.");
+  });
+
+  it("shows the leave error in the language chosen later", async () => {
+    mocks.leave.mockResolvedValue({ ok: false, code: "timeout" });
+    render(<GameScreen />);
+    bumpGeneration(null);
+    await userEvent.click(screen.getByRole("button", { name: "Leave room" }));
+    await screen.findByRole("alert");
+    act(() => useLanguage.getState().setLang("vi"));
+    expect(screen.getByRole("alert")).toHaveTextContent(createT("vi")("error.timeout"));
   });
 
   it("keeps loading when the room is not in a match", () => {
