@@ -24,7 +24,7 @@ import { expectEnvRespectsGrid } from "../env-guard";
 import { LEVEL_FIXTURES } from "../fixtures";
 import { buildLevel } from "../level-builder";
 import { findWaterPlanes } from "../water-plane";
-import { postSpots } from "./env";
+import { postSpots, servingPostSpots } from "./env";
 
 const kits: RendererKit[] = [];
 const kit = (): RendererKit => {
@@ -151,10 +151,10 @@ describe("env:floating-restaurant", () => {
     }
   });
 
-  it("puts six lantern posts around the decks, each with a lantern and a glow on the water", () => {
+  it("puts six lantern posts around the decks and one behind the serving window, each with a lantern", () => {
     const env = create(kit());
-    for (const name of ["env-lantern-posts", "env-lanterns", "env-lantern-glow"]) {
-      expect(named<InstancedMesh>(env, name).count, name).toBe(6);
+    for (const name of ["env-lantern-posts", "env-lanterns"]) {
+      expect(named<InstancedMesh>(env, name).count, name).toBe(7);
     }
   });
 
@@ -260,10 +260,16 @@ describe.each(Object.entries(SHAPES))(
       }
     });
 
-    it("stands every lantern post in open water, never on a deck", () => {
+    it("stands every lantern post in open water or on a railing, never on a deck", () => {
       const posts = instancePositions(named<InstancedMesh>(make(kit()), "env-lantern-posts"));
-      expect(posts.length).toBeGreaterThanOrEqual(4);
-      for (const p of posts) expect(open(shape, Math.floor(p.x), Math.floor(p.z))).toBe(true);
+      const onRailing = servingPostSpots(shape);
+      expect(posts.length).toBeGreaterThanOrEqual(4 + onRailing.length);
+      for (const p of posts.slice(0, posts.length - onRailing.length)) {
+        expect(open(shape, Math.floor(p.x), Math.floor(p.z))).toBe(true);
+      }
+      for (const [x, z] of onRailing) {
+        expect(shape.tiles[Math.floor(z) * shape.width + Math.floor(x)]).toBe("wall");
+      }
     });
   },
 );

@@ -60,6 +60,13 @@ const ratio = (a: number, b: number): number => {
   return (hi + 0.05) / (lo + 0.05);
 };
 
+/** How far the first lantern leans, in radians. */
+const tilt = (lanterns: InstancedMesh): number => {
+  const m = new Matrix4();
+  lanterns.getMatrixAt(0, m);
+  return Math.asin(m.elements[1]);
+};
+
 describe("env:night-market", () => {
   it("is registered, fresh, not a blockout, and tagged as an env", () => {
     const k = kit();
@@ -85,7 +92,7 @@ describe("env:night-market", () => {
   it("stays within the environment budget", () => {
     const env = kit().registry.createSync("env:night-market", { layout });
     expect(triangleCount(env)).toBeLessThanOrEqual(60000);
-    expect(meshes(env)).toHaveLength(16);
+    expect(meshes(env)).toHaveLength(13);
     // The back poles share the backdrop's draw: no mesh of their own, and their geometry is in env-backdrop.
     expect(named(env, "env-back-poles")).toHaveLength(0);
     const backdrop = named(env, "env-backdrop");
@@ -189,12 +196,24 @@ describe("env:night-market", () => {
 
   it("has six dynamic lanterns, twelve lit windows and three manhole covers outside the grid", () => {
     const env = kit().registry.createSync("env:night-market", { layout });
-    const lanterns = named(env, "env-lantern");
-    expect(lanterns).toHaveLength(6);
-    expect(lanterns.every((l) => isDynamic(l))).toBe(true);
+    const lanterns = named(env, "env-lanterns")[0] as InstancedMesh;
+    expect(lanterns.count).toBe(6);
+    expect(isDynamic(lanterns)).toBe(true);
     expect((named(env, "env-windows")[0] as InstancedMesh).count).toBe(12);
     expect(named(env, "env-puddles")).toHaveLength(1);
     expect(named(env, "env-puddles")[0]?.material).toBe(env && kits[0]?.materials.liquid);
+  });
+
+  it("hangs a lantern over the serving window, clear of the row in front of it", () => {
+    for (const [, stage] of STAGES) {
+      const env = kit().registry.createSync("env:night-market", { layout: stage });
+      const [lantern, ...more] = named(env, "env-serving-lantern");
+      expect(more).toHaveLength(0);
+      const pass = stage.stations.filter((s) => s.type === "serving-window");
+      expect(lantern?.position.x).toBe(pass.reduce((sum, s) => sum + s.x + 0.5, 0) / pass.length);
+      const box = new Box3().setFromObject(lantern as Mesh);
+      expect(box.min.y).toBeGreaterThanOrEqual(1.4);
+    }
   });
 
   it("places a moon at 80% of the width, y 9, z -14", () => {
@@ -226,41 +245,41 @@ describe("env:night-market", () => {
     expect(Array.from(array ?? [])).not.toEqual(before);
     for (let i = 0; i < 100; i += 1) k.update(0.016, null);
     expect(bulbs.instanceColor?.array).toBe(array);
-    const lantern = named(env, "env-lantern")[0] as Mesh;
-    expect(Math.abs(lantern.rotation.z)).toBeLessThanOrEqual(0.05 + 1e-9);
-    expect(lantern.rotation.z).not.toBe(0);
+    const lanterns = named(env, "env-lanterns")[0] as InstancedMesh;
+    expect(Math.abs(tilt(lanterns))).toBeLessThanOrEqual(0.05 + 1e-9);
+    expect(tilt(lanterns)).not.toBe(0);
   });
 
   it("holds the twinkle at a steady pattern and the lanterns at rest under reduced motion", () => {
     const k = kit();
     const env = k.registry.createSync("env:night-market", { layout });
     const bulbs = named(env, "env-bulbs")[0] as InstancedMesh;
-    const lantern = named(env, "env-lantern")[0] as Mesh;
+    const lanterns = named(env, "env-lanterns")[0] as InstancedMesh;
     k.update(0.5, null);
-    expect(lantern.rotation.z).not.toBe(0);
+    expect(tilt(lanterns)).not.toBe(0);
     k.setReducedMotion(true);
     k.update(0.1, null);
     const steady = Array.from(bulbs.instanceColor?.array ?? []);
-    expect(lantern.rotation.z).toBe(0);
+    expect(tilt(lanterns)).toBe(0);
     for (let i = 0; i < 50; i += 1) k.update(0.1, null);
     expect(Array.from(bulbs.instanceColor?.array ?? [])).toEqual(steady);
-    expect(lantern.rotation.z).toBe(0);
+    expect(tilt(lanterns)).toBe(0);
     k.setReducedMotion(false);
     k.update(0.3, null);
     expect(Array.from(bulbs.instanceColor?.array ?? [])).not.toEqual(steady);
-    expect(lantern.rotation.z).not.toBe(0);
+    expect(tilt(lanterns)).not.toBe(0);
   });
 
   it("holds the twinkle at low quality but keeps the lanterns swaying", () => {
     const k = kit({ quality: "low" });
     const env = k.registry.createSync("env:night-market", { layout });
     const bulbs = named(env, "env-bulbs")[0] as InstancedMesh;
-    const lantern = named(env, "env-lantern")[0] as Mesh;
+    const lanterns = named(env, "env-lanterns")[0] as InstancedMesh;
     k.update(0.1, null);
     const steady = Array.from(bulbs.instanceColor?.array ?? []);
     k.update(2, null);
     expect(Array.from(bulbs.instanceColor?.array ?? [])).toEqual(steady);
-    expect(lantern.rotation.z).not.toBe(0);
+    expect(tilt(lanterns)).not.toBe(0);
     k.setQuality("high");
     k.update(0.5, null);
     expect(Array.from(bulbs.instanceColor?.array ?? [])).not.toEqual(steady);
@@ -272,7 +291,7 @@ describe("env:night-market", () => {
     const steam = named(env, "env-steam")[0] as InstancedMesh;
     expect(steam).toBeDefined();
     expect(isDynamic(steam)).toBe(true);
-    expect(meshes(env).filter((m) => m.visible)).toHaveLength(BUDGETS.env.drawCalls);
+    expect(meshes(env).filter((m) => m.visible)).toHaveLength(13);
     const positions = (): string => Array.from(steam.instanceMatrix.array).join(",");
     const array = steam.instanceMatrix.array;
     k.update(0.2, null);

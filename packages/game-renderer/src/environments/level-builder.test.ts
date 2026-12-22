@@ -97,8 +97,11 @@ describe.each(LEVEL_THEMES)("buildLevel %s", (id) => {
     if (water !== undefined) expect(water.parent).toBe(envLive);
     const waterCalls = water === undefined ? 0 : 1;
     const waterTriangles = water === undefined ? 0 : triangleCount(water.geometry);
+    // Every kitchen but the test kitchen has lamps: two calls for all their light.
+    const pools = level.root.getObjectByName("light-pools")?.children.length ?? 0;
+    expect(pools).toBe(id === "test-kitchen" ? 0 : 2);
     expect(level.stats.drawCalls).toBe(
-      drawCalls(staticGroup(level)) + 2 + drawCalls(envLive) - waterCalls,
+      drawCalls(staticGroup(level)) + 2 + drawCalls(envLive) - waterCalls + pools,
     );
     expect(level.stats.triangles).toBe(
       triangleCount(staticGroup(level)) +
@@ -476,8 +479,9 @@ describe("LevelView.dispose", () => {
       g.addEventListener("dispose", () => disposed.set(g, (disposed.get(g) ?? 0) + 1));
     level.dispose();
     expect(level.root.parent).toBeNull();
-    expect(untracks).toHaveLength(1);
-    expect(untracks[0]).toHaveBeenCalledTimes(1);
+    // The level itself and the light of its lamps.
+    expect(untracks).toHaveLength(2);
+    for (const untrack of untracks) expect(untrack).toHaveBeenCalledTimes(1);
     for (const g of merged) expect(disposed.get(g)).toBe(1);
     level.dispose();
     k.dispose();

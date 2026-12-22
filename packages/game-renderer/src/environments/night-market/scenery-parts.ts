@@ -53,7 +53,7 @@ const spotX = (layout: LevelLayout, s: Spot): number => layout.width * s.u + s.d
 const spotZ = (layout: LevelLayout, s: Spot): number => layout.height * s.v + s.dz;
 
 /** Where an awning run's stripes start: cells of row 1 that are not walls, in runs. */
-function backRuns(layout: LevelLayout): { x: number; tiles: number }[] {
+export function backRuns(layout: LevelLayout): { x: number; tiles: number }[] {
   const runs: { x: number; tiles: number }[] = [];
   let open: { x: number; tiles: number } | null = null;
   for (let x = 0; x < layout.width; x += 1) {

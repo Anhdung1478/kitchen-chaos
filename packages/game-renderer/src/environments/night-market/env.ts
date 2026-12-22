@@ -14,10 +14,11 @@ import { markDynamic, setModelMeta } from "../../meta.js";
 import type { ModelContext } from "../../registry.js";
 import { lighten, darken } from "../../stations/shared.js";
 import { PALETTE, THEMES } from "../../style/palette.js";
-import type { LevelLayout } from "../../types.js";
+import type { LevelLayout, Vec3 } from "../../types.js";
 import { apronGround } from "../apron-ground.js";
 import { layoutFromAscii } from "../ascii-layout.js";
 import { LEVEL_FIXTURES } from "../fixtures.js";
+import { servingPasses } from "../lamps.js";
 import {
   BACKDROP,
   awningBoardParts,
@@ -33,7 +34,7 @@ import {
   cableParts,
   createBulbs,
   frontPoleParts,
-  strandLines,
+  lanternPositions,
 } from "./string-lights.js";
 import { roofParts, wallBlocks } from "./stall-roofs.js";
 import { createSteam } from "./steam.js";
@@ -45,7 +46,6 @@ const TWINKLE_STILL_TIME = 1.7;
 
 /** The paper lanterns: hanging string length, sway amplitude and speed. */
 export const LANTERN = {
-  count: 6,
   string: 0.3,
   radius: 0.16,
   height: 0.3,
@@ -121,25 +121,74 @@ function lanternGeometry(kit: RendererKit): BufferGeometry {
   });
 }
 
-/** Six lanterns on the side strands, three each: marked dynamic, swaying in `sway`. */
-function createLanterns(kit: RendererKit, layout: LevelLayout): Mesh[] {
-  const geometry = lanternGeometry(kit);
-  const lines = strandLines(layout);
-  const sides = [lines[2], lines[3]];
-  const lanterns: Mesh[] = [];
-  for (const line of sides) {
-    for (const index of [4, 8, 12]) {
-      const point = line?.[index];
-      if (point === undefined) continue;
-      const lantern = new Mesh(geometry, kit.materials.unlit);
-      lantern.name = "env-lantern";
-      lantern.position.set(point[0], point[1], point[2]);
-      lantern.castShadow = false;
-      markDynamic(lantern);
-      lanterns.push(lantern);
+/** Six lanterns on the side strands, three each: one instanced mesh, marked dynamic, swaying in `sway`. */
+function createLanterns(
+  kit: RendererKit,
+  layout: LevelLayout,
+): { mesh: InstancedMesh; sway(time: number, amplitude: number): void } {
+  const spots = lanternPositions(layout);
+  const mesh = new InstancedMesh(
+    lanternGeometry(kit),
+    instancedMaterial(kit.materials, kit.materials.unlit),
+    spots.length,
+  );
+  mesh.name = "env-lanterns";
+  mesh.castShadow = false;
+  mesh.receiveShadow = false;
+  markDynamic(mesh);
+  const matrix = new Matrix4();
+  const sway = (time: number, amplitude: number): void => {
+    for (let i = 0; i < spots.length; i += 1) {
+      const at = spots[i];
+      if (at === undefined) continue;
+      matrix.makeRotationZ(amplitude * Math.sin(time * LANTERN.swaySpeed + i));
+      mesh.setMatrixAt(i, matrix.setPosition(at[0], at[1], at[2]));
     }
-  }
-  return lanterns;
+    mesh.instanceMatrix.needsUpdate = true;
+  };
+  sway(0, 0);
+  mesh.computeBoundingBox();
+  mesh.computeBoundingSphere();
+  return { mesh, sway };
+}
+
+/** The lantern in front of the awning over a serving window in the back row: where it hangs from, and the bracket's foot. */
+const SERVING_LANTERN = { y: 2.35, z: 1.35, foot: [1.78, 0.92] } as const;
+
+function servingLanternSpots(layout: LevelLayout): Vec3[] {
+  return servingPasses(layout)
+    .filter(({ z }) => z === 1.5)
+    .map(({ x }) => [x, SERVING_LANTERN.y, SERVING_LANTERN.z]);
+}
+
+/** Lanterns that hang still, so that they are merged with the other glowing scenery. */
+function servingLanterns(kit: RendererKit, layout: LevelLayout): Mesh[] {
+  const [footY, footZ] = SERVING_LANTERN.foot;
+  const spots = servingLanternSpots(layout);
+  return [
+    ...spots.map(([x, y, z]) => {
+      const lantern = new Mesh(lanternGeometry(kit), kit.materials.unlit);
+      lantern.name = "env-serving-lantern";
+      lantern.position.set(x, y, z);
+      return lantern;
+    }),
+    layer(kit, layout, "env-lantern-brackets", kit.materials.matte, () =>
+      spots.map(([x, y, z]) => ({
+        shape: {
+          kind: "tube",
+          points: [
+            [x, footY, footZ],
+            [x, y, footZ + 0.1],
+            [x, y, z],
+          ],
+          radius: 0.02,
+          tubularSegments: 8,
+          radialSegments: 5,
+        },
+        color: PALETTE.steelDark,
+      })),
+    ),
+  ];
 }
 
 function windows(kit: RendererKit, layout: LevelLayout): InstancedMesh {
@@ -171,9 +220,11 @@ function windows(kit: RendererKit, layout: LevelLayout): InstancedMesh {
 
 /**
  * The Night Market around the play area: asphalt apron with five puddles and three manhole covers; striped awnings
- * over the back row and canopies on wall blocks inside the grid; poles, cables and twinkling bulbs of the string lights with six swaying paper lanterns; three
- * lit stalls and a skyline of windowed buildings behind the back wall; a moon; stools, crates and a glowing stall pot
- * outside the grid, with a puff of steam over it. The bulbs, lanterns and steam are live (updated through the kit); everything else is baked by material.
+ * over the back row and canopies on wall blocks inside the grid; poles, cables and twinkling bulbs of the string lights
+ * with six swaying paper lanterns, one more over the serving window; three lit stalls and a
+ * skyline of windowed buildings behind the back wall; a moon; stools, crates and a glowing stall pot outside the grid,
+ * with a puff of steam over it. The bulbs, lanterns and steam are live (updated through the kit); everything
+ * else is baked by material.
  */
 export function createNightMarketEnv(ctx: ModelContext): Object3D {
   const { kit } = ctx;
@@ -214,7 +265,8 @@ export function createNightMarketEnv(ctx: ModelContext): Object3D {
     windows(kit, layout),
     bulbs.mesh,
     steam.mesh,
-    ...lanterns,
+    lanterns.mesh,
+    ...servingLanterns(kit, layout),
   );
   // The twinkle holds one steady pattern at low quality and under reduced motion; the lanterns stop at rest under
   // reduced motion only. Each is written once when it goes still, and again when it starts moving.
@@ -232,16 +284,11 @@ export function createNightMarketEnv(ctx: ModelContext): Object3D {
         bulbs.twinkle(time);
       }
       if (reduced) {
-        if (!swayStill) for (const lantern of lanterns) lantern.rotation.z = 0;
+        if (!swayStill) lanterns.sway(0, 0);
         swayStill = true;
       } else {
         swayStill = false;
-        for (let i = 0; i < lanterns.length; i += 1) {
-          const lantern = lanterns[i];
-          if (lantern !== undefined) {
-            lantern.rotation.z = LANTERN.swayAmplitude * Math.sin(time * LANTERN.swaySpeed + i);
-          }
-        }
+        lanterns.sway(time, LANTERN.swayAmplitude);
       }
       steam.update(time);
     },

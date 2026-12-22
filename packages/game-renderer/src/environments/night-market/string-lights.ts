@@ -98,6 +98,17 @@ export function strandLines(layout: LevelLayout): Vec3[][] {
   ];
 }
 
+/** Where the paper lanterns hang: three on each side strand. */
+export function lanternPositions(layout: LevelLayout): Vec3[] {
+  const lines = strandLines(layout);
+  return [lines[2], lines[3]].flatMap((line) =>
+    [4, 8, 12].flatMap((i) => {
+      const at = line?.[i];
+      return at === undefined ? [] : [at];
+    }),
+  );
+}
+
 /** The poles (capsules) whose feet are on the back row (z < 0) or on the front row (z > height). */
 function poleParts(layout: LevelLayout, front: boolean): PartSpec[] {
   const { poleHeight, poleRadius } = LIGHTS;

@@ -7,7 +7,7 @@ import {
   type Material,
   type Object3D,
 } from "three";
-import { bakeParts, linearRgb, recolor, type PartSpec } from "../../geometry.js";
+import { bakeParts, type PartSpec } from "../../geometry.js";
 import type { RendererKit } from "../../kit.js";
 import { instancedMaterial } from "../../materials.js";
 import { markDynamic, setModelMeta } from "../../meta.js";
@@ -18,6 +18,7 @@ import type { LevelLayout } from "../../types.js";
 import { layoutFromAscii } from "../ascii-layout.js";
 import { ownWithObject } from "../env-lifecycle.js";
 import { LEVEL_FIXTURES } from "../fixtures.js";
+import { servingPasses } from "../lamps.js";
 import { boatParts, hillParts, lilyPadParts, sunParts } from "./props.js";
 import { createWater, WATER } from "./water.js";
 
@@ -28,7 +29,6 @@ export const FLOATING = {
   piling: { radius: 0.07, bottom: -1.2, top: -0.05 },
   post: { radius: 0.045, height: 1.6, out: 0.2, channelOut: 0.3 },
   lantern: { radius: 0.12, height: 0.26 },
-  glow: { radius: 0.5 },
   drifter: { count: 10, radius: 0.08, y: -0.22, bob: 0.02, seed: 71 },
 } as const;
 
@@ -89,6 +89,18 @@ export function postSpots(layout: LevelLayout): [number, number][] {
   return spots;
 }
 
+/**
+ * On the railing behind each serving window: a lantern post there lights the pass. None where that cell is no railing
+ * (open water, a deck).
+ */
+export function servingPostSpots(layout: LevelLayout): [number, number][] {
+  return servingPasses(layout).flatMap(({ x, z, front }): [number, number][] => {
+    const at: [number, number] = [x - front[0], z - front[1]];
+    const [cx, cy] = [Math.floor(at[0]), Math.floor(at[1])];
+    return layout.tiles[cy * layout.width + cx] === "wall" ? [at] : [];
+  });
+}
+
 function instanced(
   geometry: BufferGeometry,
   material: Material,
@@ -136,9 +148,9 @@ function pilings(kit: RendererKit, layout: LevelLayout): InstancedMesh {
   );
 }
 
-/** Lantern posts: a capsule post standing in the water with gold caps above and below the lantern; the lanterns and their glow. */
+/** Lantern posts: a capsule post standing in the water with gold caps above and below the lantern; the lanterns. */
 function lanternPosts(kit: RendererKit, layout: LevelLayout): InstancedMesh[] {
-  const { post, lantern, glow } = FLOATING;
+  const { post, lantern } = FLOATING;
   const base = WATER.y;
   const lanternY = base + post.height + lantern.height / 2;
   const posts = kit.geometries.get("env:floating-restaurant|lantern-post", () =>
@@ -190,40 +202,9 @@ function lanternPosts(kit: RendererKit, layout: LevelLayout): InstancedMesh[] {
       },
     ]),
   );
-  // The glow fades from the lantern colour in the middle to the shallow water it lies on (near the deck edge) at its
-  // rim, so it reads as light on the water rather than as a disc.
-  const [gr, gg, gb] = linearRgb(PALETTE.glow);
-  const [wr, wg, wb] = linearRgb(THEME.accentB);
-  const disc = kit.geometries.get("env:floating-restaurant|lantern-glow", () => {
-    const flat = bakeParts([
-      {
-        shape: {
-          kind: "cylinder",
-          radiusTop: glow.radius,
-          radiusBottom: glow.radius,
-          height: 0.004,
-          radialSegments: 20,
-        },
-        color: PALETTE.glow,
-        position: [0, WATER.y + 0.015, 0],
-      },
-    ]);
-    const faded = recolor(flat, (_rgb, [x, , z]) => {
-      const t = Math.min(Math.hypot(x, z) / glow.radius, 1);
-      return [gr + (wr - gr) * t, gg + (wg - gg) * t, gb + (wb - gb) * t];
-    });
-    flat.dispose();
-    return faded;
-  });
-  const spots = postSpots(layout).map(([x, z]) => [x, 0, z] as const);
-  const glowMesh = instanced(
-    disc,
-    instancedMaterial(kit.materials, kit.materials.translucent),
-    "env-lantern-glow",
-    spots,
-    false,
+  const spots = [...postSpots(layout), ...servingPostSpots(layout)].map(
+    ([x, z]) => [x, 0, z] as const,
   );
-  glowMesh.receiveShadow = false;
   return [
     instanced(
       posts,
@@ -239,7 +220,6 @@ function lanternPosts(kit: RendererKit, layout: LevelLayout): InstancedMesh[] {
       spots,
       true,
     ),
-    glowMesh,
   ];
 }
 
@@ -331,7 +311,7 @@ function layer(
 
 /**
  * The Floating Restaurant around and under the decks: the shader water (live), pilings at the deck edges, lantern
- * posts at the corners and channel mouths with red lanterns and glows on the water, ten floating lanterns drifting outside the grid, a moored boat, lily
+ * posts at the corners and channel mouths with red lanterns, a post behind each serving window, ten floating lanterns drifting outside the grid, a moored boat, lily
  * pads, low hills on the far shore and the low sun. The water and the floating lanterns are tied to the kit (and to a
  * level view holding them): the lanterns move in the kit's update, the water's shore texture is released with them.
  */

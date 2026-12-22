@@ -10,16 +10,23 @@ import {
   type Object3D,
 } from "three";
 import { triangleCount } from "../geometry.js";
+import type { LevelTheme } from "../keys.js";
 import type { RendererKit } from "../kit.js";
 import { instancedMaterial } from "../materials.js";
 import { getModelMeta, isDynamic, setModelMeta } from "../meta.js";
 import type { ModelVariant } from "../registry.js";
+import { createLightPools, type LightPool } from "../overlays/light-pool.js";
 import { floorGeometry, setGangplankState, wallGeometry } from "../stations/tiles.js";
+import { THEMES } from "../style/palette.js";
 import { DEFAULT_ANCHORS, DIMENSIONS } from "../style/proportions.js";
 import type { LevelLayout, LevelStationLayout, Vec3 } from "../types.js";
 import { releaseAttached } from "./env-lifecycle.js";
 import { facingYaw, inferFacing } from "./facing.js";
+import { floatingPools } from "./floating-restaurant/light-pools.js";
+import type { IsBurning } from "./lamps.js";
 import { mergeStatic } from "./merge-static.js";
+import { nightMarketPools } from "./night-market/light-pools.js";
+import { starterPools } from "./starter-kitchen/light-pools.js";
 import { isWaterPlane } from "./water-plane.js";
 
 export interface LevelView {
@@ -59,6 +66,15 @@ const WALLS = {
   standard: DIMENSIONS.wallHeight,
   floating: { back: 0.55, side: 0.55, front: 0.28 },
 } as const;
+
+/** The light of each kitchen's lamps; none in the test kitchen. */
+const LIGHT_POOLS: Partial<
+  Record<LevelTheme, (layout: LevelLayout, isBurning: IsBurning) => LightPool[]>
+> = {
+  "starter-kitchen": starterPools,
+  "night-market": nightMarketPools,
+  "floating-restaurant": floatingPools,
+};
 
 /** Centre of grid cell (x, y) at floor height. */
 export function tileToWorld(x: number, y: number, out: Vector3 = new Vector3()): Vector3 {
@@ -256,6 +272,16 @@ export function buildLevel(kit: RendererKit, layout: LevelLayout): LevelView {
   root.add(merged.group, stations, live, envLive);
   const mergedGeometries: BufferGeometry[] = merged.group.children.map((c) => (c as Mesh).geometry);
 
+  // (h) Lamp light, over everything built above.
+  const heats = new Map<number, Object3D>();
+  for (const [id, handle] of handles) {
+    const heat = handle.getObjectByName("heat");
+    if (heat !== undefined) heats.set(id, heat);
+  }
+  const poolList = LIGHT_POOLS[theme]?.(layout, (id) => heats.get(id)?.visible === true) ?? [];
+  const pools = poolList.length > 0 ? createLightPools(kit, poolList, THEMES[theme].background) : null;
+  if (pools !== null) root.add(pools.root);
+
   let floorCalls = 0;
   let floorTriangles = 0;
   for (const floor of floors) {
@@ -266,7 +292,8 @@ export function buildLevel(kit: RendererKit, layout: LevelLayout): LevelView {
   // The environment's live parts (instanced scenery, lamps) are scenery too: they count towards the static budget.
   const envStats = liveSceneryStats(envLive);
   const stats = {
-    drawCalls: merged.drawCalls + floorCalls + envStats.drawCalls,
+    drawCalls:
+      merged.drawCalls + floorCalls + envStats.drawCalls + (pools?.root.children.length ?? 0),
     triangles: merged.triangles + floorTriangles + envStats.triangles,
   };
 
@@ -317,6 +344,7 @@ export function buildLevel(kit: RendererKit, layout: LevelLayout): LevelView {
       if (disposed) return;
       disposed = true;
       untrack();
+      pools?.dispose();
       // The environment's own resources (its animation, the water's shore texture) go with the level.
       releaseAttached(root);
       for (const g of mergedGeometries) g.dispose();

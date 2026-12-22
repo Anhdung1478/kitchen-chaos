@@ -297,5 +297,28 @@ export const LIGHTING_COLORS: Record<
   "test-kitchen": { key: 0xffffff, sky: 0xffffff, ground: 0xbfbfbf, fog: null },
 };
 
+/** The light of one kind of lamp on the kitchen (overlays/light-pool.ts): radius in tiles, strength 0 to 1. */
+export interface LampLight {
+  readonly color: number;
+  readonly radius: number;
+  readonly strength: number;
+}
+
+const SERVING_LAMP: LampLight = { color: 0xffd27a, radius: 2.6, strength: 0.6 };
+
+export const LAMPS = {
+  "starter-kitchen": { sun: { color: 0xffd9a0, radius: 3.5, strength: 0.25 } },
+  "night-market": {
+    lantern: { color: 0xffb068, radius: 3.2, strength: 0.55 },
+    awning: { color: 0xffc27a, radius: 2.2, strength: 0.35 },
+    fire: { color: 0xff8a3c, radius: 1.4, strength: 0.4 },
+    serving: SERVING_LAMP,
+  },
+  "floating-restaurant": {
+    lantern: { color: 0xffbe7a, radius: 3.6, strength: 0.4 },
+    serving: SERVING_LAMP,
+  },
+} as const satisfies Partial<Record<LevelTheme, Record<string, LampLight>>>;
+
 /** The contact-shadow discs. */
 export const SHADOW_COLOR = 0x000000;
