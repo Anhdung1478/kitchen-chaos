@@ -8,7 +8,7 @@ const PROFILE = {
   maxActiveOrders: 1,
   recipeWeights: { ramen: 1 },
   deadlineMultiplier: 3,
-  starThresholds: [40, 90, 150],
+  starThresholds: [30, 90, 150],
   plateCount: 0,
   bowlCount: 2,
   extraStations: [],
