@@ -14,23 +14,34 @@ It is a deterministic **estimate**, not a playtest. It walks the real level grid
 
 ## The star rule
 
-- **1 star opens the next stage,** so it is low and set on its own: 25% of the average team's score in Chapter 1, 33% in Chapter 2 and 40% in Chapter 3 (`ONE_STAR_OF_AVERAGE` in `scripts/balance/model.ts`), and never less than two served dishes. For one player in Chapter 1 the two dishes are what counts.
+- **1 star opens the next stage,** so it is low and set on its own (`FIRST_STAR` in `scripts/balance/model.ts`). It is the smaller of two scores, but never less than two served dishes:
+  - a share of the average team's score: 25% in Chapter 1, 33% in Chapter 2, 40% in Chapter 3;
+  - what a **slow team** scores, whatever its size: one dish every 40 s in Chapter 1, 35 s in Chapter 2, 30 s in Chapter 3. Its matches are played with the engine's own orders, tips, combo and expired orders (`scripts/balance/steadyTeam.ts`), and the worst of 200 draws of orders counts.
+- The slow team serves no more dishes when it is larger, but more of its orders expire. So the first star can be lower for 4 players than for 2.
 - **2 and 3 stars are the challenge for teams** of 2 to 4: the average team's score, and halfway from there to the near-perfect score. They are not lowered so that one player can reach them.
 
 ## Chapter 1: how the difficulty rises
 
-For every player count each stage has more work in an order, asks for more of the team's time (load) and gives less time for each order than the stage before; `scripts/balance/chapter.test.ts` checks it. The pace of the orders is the same in all three stages: what grows is the dishes, from chop and grill (1-1) over the pan (1-2) to the pot and two families (1-3).
+For every player count each stage has more work in an order, asks for more of the team's time (load) and gives less time for each order than the stage before. For 3 and 4 players the orders also come faster from stage to stage, so 1-1 is calm: there a chef is sometimes without an order. `scripts/balance/chapter.test.ts` checks all this, and that the slow team wins every stage.
 
-| Players | Seconds between orders | Orders at once | Work per order, 1-1 / 1-2 / 1-3 | Load | Mean deadline |
-| --- | --- | --- | --- | --- | --- |
-| 1 | 50 | 2 | 17.5 / 19.8 / 28.7 s | 39% / 47% / 60% | 202 s / 184 s / 172 s |
-| 2 | 20 | 3 | 18.0 / 20.1 / 29.2 s | 45% / 53% / 73% | 156 s / 139 s / 121 s |
-| 3 | 13 | 4 | 18.3 / 20.3 / 28.6 s | 47% / 55% / 75% | 144 s / 128 s / 117 s |
-| 4 | 10 | 5 | 18.6 / 20.4 / 27.8 s | 46% / 51% / 70% | 131 s / 124 s / 112 s |
+| Stage | Players | Order every | Orders at once | Mean deadline | Work per order | Load | Slow team | Stars |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1-1 | 1 | 50 s | 2 | 202 s | 17.5 s | 39% | 148 | 40 / 130 / 215 |
+| 1-1 | 2 | 20 s | 3 | 156 s | 18.0 s | 45% | 104 | 70 / 270 / 445 |
+| 1-1 | 3 | 16 s | 3 | 144 s | 18.3 s | 41% | 104 | 95 / 385 / 630 |
+| 1-1 | 4 | 13 s | 4 | 145 s | 18.6 s | 36% | 90 | 90 / 475 / 760 |
+| 1-2 | 1 | 50 s | 2 | 184 s | 19.8 s | 47% | 189 | 40 / 130 / 240 |
+| 1-2 | 2 | 20 s | 3 | 139 s | 20.1 s | 53% | 109 | 75 / 295 / 505 |
+| 1-2 | 3 | 14 s | 4 | 128 s | 20.3 s | 48% | 88 | 85 / 440 / 735 |
+| 1-2 | 4 | 11 s | 4 | 124 s | 20.4 s | 49% | 87 | 85 / 590 / 945 |
+| 1-3 | 1 | 50 s | 2 | 172 s | 28.7 s | 60% | 166 | 35 / 100 / 195 |
+| 1-3 | 2 | 20 s | 3 | 121 s | 29.2 s | 73% | 70 | 50 / 200 / 395 |
+| 1-3 | 3 | 13 s | 4 | 117 s | 28.6 s | 75% | 63 | 60 / 335 / 640 |
+| 1-3 | 4 | 10 s | 5 | 112 s | 27.8 s | 70% | 41 | 40 / 470 / 860 |
 
 Stars are not a measure of difficulty between stages: 1-3 has lower scores than 1-1 because its dishes take longer, so fewer are served.
 
-**Four chefs in the Full Kitchen** often had no order of their own: only 4 could be open and one came every 16 s. Now 5 can be open and one comes every 10 s, so in the model, with the same dishes, every chef has an order for 86% of the match instead of 47%. That adds no pressure: deadlines are longer than before (×1.7 instead of ×1.4), and with 5 orders open the last one waits about 74 s of the 112 s it has.
+**Four chefs in the Full Kitchen** often had no order of their own: only 4 could be open and one came every 16 s. Now 5 can be open and one comes every 10 s, so in the model, with the same dishes, every chef has an order for 86% of the match instead of 47%. Deadlines are longer than before (×1.7 instead of ×1.4), and no order expires for the model's average team.
 
 ## The other two kitchens
 
@@ -68,7 +79,8 @@ The script makes no mistakes and never hesitates, so it beats the model's averag
 - Orders (contracts 5.6): one order spawns at the start and one every orderInterval, so ceil(duration / orderInterval) arrive whatever the team does. A team that serves all of them early finds the queue empty and an order spawns at once, but one at a time: each extra order then takes the single-order latency (cook wait + labour / (players x efficiency)). That is what the bottleneck "order supply" means.
 - Orders still open when the match ends cost nothing. A scheduled order that is not served expires when its deadline (weighted deadlineSeconds x deadlineMultiplier) falls inside the match; only those are charged the expiry penalty.
 - Score = orders × (expected base score + tip × combo) − expired × expiry penalty. Average teams earn the mid tip, near-perfect (fast) teams the high tip.
-- Suggested stars: 1 star = the chapter's share of the average score (below), but at least oneStarMinDishes average dishes served late (base + low tip); 2 stars = the average score; 3 stars = the average score plus threeStarShareOfGap of the way to the near-perfect score (the near-perfect score is the ceiling of perfect play, not a target). Each is rounded to a multiple of 5 and they are forced strictly ascending.
+- Suggested stars: 1 star = the smaller of the chapter's share of the average score and the slow team's score, but at least oneStarMinDishes average dishes served late (base + low tip); 2 stars = the average score; 3 stars = the average score plus threeStarShareOfGap of the way to the near-perfect score (the near-perfect score is the ceiling of perfect play, not a target). Each is rounded to a multiple of 5 and they are forced strictly ascending.
+- Slow team: a team of any size that serves the oldest open order every so many seconds (per theme, below), played with the engine's own orders, tips, combo and expiry; its score is the lowest over 200 draws of orders.
 - Difficulty: work is the expected labour of one order; load is the share of the team's whole time that the scheduled orders ask for; the deadline is the mean of the menu's, times the multiplier. One chef's order time is (labour + cookShare × cook wait) / averageEfficiency. Own order is the share of the match with at least as many open orders as chefs, when every chef makes one order alone in that time, oldest first.
 - A dish is priced from its work in the kitchen that has every crate and station: labour (chop, walk, every press) plus cookShare of the longest cook. Points go by the number of ingredients and then by the work, the deadline is deadlinePerWork seconds for each second of work, and difficulty is 1 below 32 s of work, 2 below 40 s, 3 above.
 - Calibration: the scripted two-chef fried rice of the simulation tests takes 1,000 to 1,400 ticks, which at 60 ticks per second is 17 to 23 s of wall time or 33 to 47 chef-seconds; the model gives about 40 chef-seconds of labour for a fried rice, so the per-dish cost matches (the cook wait overlaps the other chef's work). A level that is not testOnly must be able to cook its whole menu, otherwise the script fails; for test levels the skipped recipes are listed. Per-order deadlines beyond the expiry estimate, fire, burning, dropped items, collisions between chefs and hand-offs are not modelled.
@@ -86,37 +98,37 @@ Model constants:
 - `oneStarMinDishes`: 2
 - `threeStarShareOfGap`: 0.5
 
-The first star as a share of the average score, per theme:
+The first star, per theme:
 
-- `starter-kitchen`: 0.25
-- `night-market`: 0.33
-- `floating-restaurant`: 0.4
-- `test-kitchen`: 0.25
+- `starter-kitchen`: 0.25 of the average score; the slow team serves a dish every 40 s
+- `night-market`: 0.33 of the average score; the slow team serves a dish every 35 s
+- `floating-restaurant`: 0.4 of the average score; the slow team serves a dish every 30 s
+- `test-kitchen`: 0.25 of the average score; the slow team serves a dish every 40 s
 
 ## Estimates
 
-| Level | Players | Orders (average) | Orders (fast) | Score (average) | Score (near-perfect) | Bottleneck | Suggested stars | Current stars |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| first-grill | 1 | 5 | 6 | 132 | 302 | team | 40 / 130 / 215 | 40 / 130 / 215 |
-| first-grill | 2 | 10 | 12 | 272 | 614 | team | 70 / 270 / 445 | 70 / 270 / 445 |
-| first-grill | 3 | 14 | 18 | 386 | 929 | order supply | 95 / 385 / 660 | 95 / 385 / 660 |
-| first-grill | 4 | 19 | 22 | 532 | 1144 | order supply | 135 / 530 / 840 | 135 / 530 / 840 |
-| frying-corner | 1 | 5 | 7 | 131 | 351 | team | 40 / 130 / 240 | 40 / 130 / 240 |
-| frying-corner | 2 | 11 | 14 | 297 | 714 | team | 75 / 295 / 505 | 75 / 295 / 505 |
-| frying-corner | 3 | 16 | 21 | 440 | 1082 | team | 110 / 440 / 760 | 110 / 440 / 760 |
-| frying-corner | 4 | 21 | 26 | 588 | 1352 | team | 145 / 590 / 970 | 145 / 590 / 970 |
-| starter-kitchen | 1 | 4 | 6 | 99 | 292 | team | 35 / 100 / 195 | 35 / 100 / 195 |
-| starter-kitchen | 2 | 8 | 12 | 202 | 591 | team | 50 / 200 / 395 | 50 / 200 / 395 |
-| starter-kitchen | 3 | 13 | 19 | 334 | 944 | team | 85 / 335 / 640 | 85 / 335 / 640 |
-| starter-kitchen | 4 | 18 | 25 | 471 | 1254 | team | 120 / 470 / 860 | 120 / 470 / 860 |
-| night-market | 1 | 5 | 8 | 159 | 447 | team | 55 / 160 / 305 | 95 / 160 / 305 |
-| night-market | 2 | 10 | 14 | 332 | 801 | team | 110 / 330 / 565 | 200 / 330 / 565 |
-| night-market | 3 | 15 | 19 | 518 | 1112 | team | 170 / 520 / 815 | 310 / 520 / 815 |
-| night-market | 4 | 19 | 23 | 675 | 1370 | order supply | 225 / 675 / 1025 | 405 / 675 / 1025 |
-| floating-restaurant | 1 | 4 | 6 | 122 | 327 | team | 50 / 120 / 225 | 75 / 120 / 225 |
-| floating-restaurant | 2 | 8 | 12 | 254 | 669 | team | 100 / 255 / 460 | 150 / 255 / 460 |
-| floating-restaurant | 3 | 12 | 16 | 395 | 911 | team | 160 / 395 / 655 | 235 / 395 / 655 |
-| floating-restaurant | 4 | 16 | 20 | 544 | 1159 | team | 215 / 545 / 850 | 325 / 545 / 850 |
+| Level | Players | Orders (average) | Orders (fast) | Score (average) | Score (near-perfect) | Slow team | Bottleneck | Suggested stars | Current stars |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| first-grill | 1 | 5 | 6 | 132 | 302 | 148 | team | 40 / 130 / 215 | 40 / 130 / 215 |
+| first-grill | 2 | 10 | 12 | 272 | 614 | 104 | team | 70 / 270 / 445 | 70 / 270 / 445 |
+| first-grill | 3 | 14 | 17 | 386 | 877 | 104 | order supply | 95 / 385 / 630 | 95 / 385 / 630 |
+| first-grill | 4 | 17 | 20 | 476 | 1040 | 90 | order supply | 90 / 475 / 760 | 90 / 475 / 760 |
+| frying-corner | 1 | 5 | 7 | 131 | 351 | 189 | team | 40 / 130 / 240 | 40 / 130 / 240 |
+| frying-corner | 2 | 11 | 14 | 297 | 714 | 109 | team | 75 / 295 / 505 | 75 / 295 / 505 |
+| frying-corner | 3 | 16 | 20 | 440 | 1030 | 88 | team | 85 / 440 / 735 | 85 / 440 / 735 |
+| frying-corner | 4 | 21 | 25 | 588 | 1300 | 87 | team | 85 / 590 / 945 | 85 / 590 / 945 |
+| starter-kitchen | 1 | 4 | 6 | 99 | 292 | 166 | team | 35 / 100 / 195 | 35 / 100 / 195 |
+| starter-kitchen | 2 | 8 | 12 | 202 | 591 | 70 | team | 50 / 200 / 395 | 50 / 200 / 395 |
+| starter-kitchen | 3 | 13 | 19 | 334 | 944 | 63 | team | 60 / 335 / 640 | 60 / 335 / 640 |
+| starter-kitchen | 4 | 18 | 25 | 471 | 1254 | 41 | team | 40 / 470 / 860 | 40 / 470 / 860 |
+| night-market | 1 | 5 | 8 | 159 | 447 | 296 | team | 55 / 160 / 305 | 95 / 160 / 305 |
+| night-market | 2 | 10 | 14 | 332 | 801 | 188 | team | 110 / 330 / 565 | 200 / 330 / 565 |
+| night-market | 3 | 15 | 19 | 518 | 1112 | 146 | team | 145 / 520 / 815 | 310 / 520 / 815 |
+| night-market | 4 | 19 | 23 | 675 | 1370 | 127 | order supply | 125 / 675 / 1025 | 405 / 675 / 1025 |
+| floating-restaurant | 1 | 4 | 6 | 122 | 327 | 463 | team | 50 / 120 / 225 | 75 / 120 / 225 |
+| floating-restaurant | 2 | 8 | 12 | 254 | 669 | 284 | team | 100 / 255 / 460 | 150 / 255 / 460 |
+| floating-restaurant | 3 | 12 | 16 | 395 | 911 | 234 | team | 160 / 395 / 655 | 235 / 395 / 655 |
+| floating-restaurant | 4 | 16 | 20 | 544 | 1159 | 213 | team | 210 / 545 / 850 | 325 / 545 / 850 |
 
 ## Difficulty
 
@@ -124,12 +136,12 @@ The first star as a share of the average score, per theme:
 | --- | --- | --- | --- | --- | --- | --- |
 | first-grill | 1 | 17.5 | 39% | 202 s | 39 s | 100% |
 | first-grill | 2 | 18.0 | 45% | 156 s | 40 s | 98% |
-| first-grill | 3 | 18.3 | 47% | 144 s | 41 s | 80% |
-| first-grill | 4 | 18.6 | 46% | 131 s | 41 s | 76% |
+| first-grill | 3 | 18.3 | 41% | 144 s | 41 s | 41% |
+| first-grill | 4 | 18.6 | 36% | 145 s | 41 s | 20% |
 | frying-corner | 1 | 19.8 | 47% | 184 s | 42 s | 100% |
 | frying-corner | 2 | 20.1 | 53% | 139 s | 42 s | 91% |
-| frying-corner | 3 | 20.3 | 55% | 128 s | 43 s | 83% |
-| frying-corner | 4 | 20.4 | 51% | 124 s | 43 s | 83% |
+| frying-corner | 3 | 20.3 | 48% | 128 s | 43 s | 92% |
+| frying-corner | 4 | 20.4 | 49% | 124 s | 43 s | 65% |
 | starter-kitchen | 1 | 28.7 | 60% | 172 s | 60 s | 100% |
 | starter-kitchen | 2 | 29.2 | 73% | 121 s | 61 s | 92% |
 | starter-kitchen | 3 | 28.6 | 75% | 117 s | 60 s | 89% |

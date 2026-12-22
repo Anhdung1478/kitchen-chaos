@@ -61,15 +61,22 @@ describe("estimateRecipe", () => {
 });
 
 describe("suggestStars", () => {
+  const scores = { average: 400, nearPerfect: 1000, slow: 300 };
   it("takes the first star from the chapter's share and leaves the others alone", () => {
-    expect(suggestStars("starter-kitchen", 400, 1000, 15)).toEqual([100, 400, 700]);
-    expect(suggestStars("night-market", 400, 1000, 15)).toEqual([130, 400, 700]);
-    expect(suggestStars("floating-restaurant", 400, 1000, 15)).toEqual([160, 400, 700]);
+    expect(suggestStars("starter-kitchen", scores, 15)).toEqual([100, 400, 700]);
+    expect(suggestStars("night-market", scores, 15)).toEqual([130, 400, 700]);
+    expect(suggestStars("floating-restaurant", scores, 15)).toEqual([160, 400, 700]);
+  });
+  it("asks no more for the first star than a slow team scores, rounded down", () => {
+    expect(suggestStars("starter-kitchen", { ...scores, slow: 79 }, 15)).toEqual([75, 400, 700]);
   });
   it("never asks for less than two dishes for the first star", () => {
     // 2 x (15 + 4) = 38 -> 40, above 0.25 x 100.
-    expect(suggestStars("starter-kitchen", 100, 300, 15)).toEqual([40, 100, 200]);
-    expect(suggestStars("starter-kitchen", 0, 0, 15)).toEqual([40, 45, 50]);
+    const low = { average: 100, nearPerfect: 300, slow: 90 };
+    expect(suggestStars("starter-kitchen", low, 15)).toEqual([40, 100, 200]);
+    expect(suggestStars("starter-kitchen", { ...low, slow: 10 }, 15)).toEqual([40, 100, 200]);
+    const none = { average: 0, nearPerfect: 0, slow: 0 };
+    expect(suggestStars("starter-kitchen", none, 15)).toEqual([40, 45, 50]);
   });
 });
 

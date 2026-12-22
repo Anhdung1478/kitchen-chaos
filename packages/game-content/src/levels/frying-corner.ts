@@ -59,7 +59,7 @@ const raw = {
       extraStations: [],
     },
     "3": {
-      orderInterval: 13,
+      orderInterval: 14,
       maxActiveOrders: 4,
       recipeWeights: {
         "banh-mi-egg": 25,
@@ -69,14 +69,14 @@ const raw = {
       },
       deadlineMultiplier: 1.9,
       // From the balance model (docs/balance.md): an estimate, not a playtest. Easy to retune.
-      starThresholds: [110, 440, 760],
+      starThresholds: [85, 440, 735],
       plateCount: 5,
       bowlCount: 0,
       extraStations: [{ x: 10, y: 4, symbol: "F" }],
     },
     "4": {
-      orderInterval: 10,
-      maxActiveOrders: 5,
+      orderInterval: 11,
+      maxActiveOrders: 4,
       recipeWeights: {
         "banh-mi-egg": 20,
         "banh-mi-pork-lettuce": 30,
@@ -85,7 +85,7 @@ const raw = {
       },
       deadlineMultiplier: 1.8,
       // From the balance model (docs/balance.md): an estimate, not a playtest. Easy to retune.
-      starThresholds: [145, 590, 970],
+      starThresholds: [85, 590, 945],
       plateCount: 6,
       bowlCount: 0,
       extraStations: [

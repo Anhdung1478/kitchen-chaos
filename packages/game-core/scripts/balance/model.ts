@@ -4,6 +4,7 @@ import { content, tuning } from "../../src/content";
 import { selectProfile } from "../../src/difficulty";
 import { isWalkableTile, loadLevel } from "../../src/level";
 import type { LevelRuntime, StationInstance } from "../../src/level";
+import { worstSteadyMatch } from "./steadyTeam";
 
 /** Every assumption constant of the model. They are written out in the report. */
 export const MODEL = {
@@ -30,14 +31,17 @@ export const MODEL = {
 } as const;
 
 /**
- * The first star as a share of the average team's score, per chapter (by its theme). It opens the
- * next stage, so it is low and set on its own; 2 and 3 stars are the challenge for teams.
+ * The first star, per chapter (by its theme). It opens the next stage, so it is low and set on its
+ * own: a share of the average team's score, but no more than a slow team, whatever its size, scores
+ * by serving one dish every `slowSecondsPerDish`. 2 and 3 stars are the challenge for teams.
  */
-export const ONE_STAR_OF_AVERAGE: Readonly<Record<LevelTheme, number>> = {
-  "starter-kitchen": 0.25,
-  "night-market": 0.33,
-  "floating-restaurant": 0.4,
-  "test-kitchen": 0.25,
+export const FIRST_STAR: Readonly<
+  Record<LevelTheme, { shareOfAverage: number; slowSecondsPerDish: number }>
+> = {
+  "starter-kitchen": { shareOfAverage: 0.25, slowSecondsPerDish: 40 },
+  "night-market": { shareOfAverage: 0.33, slowSecondsPerDish: 35 },
+  "floating-restaurant": { shareOfAverage: 0.4, slowSecondsPerDish: 30 },
+  "test-kitchen": { shareOfAverage: 0.25, slowSecondsPerDish: 40 },
 };
 
 export interface RecipeEstimate {
@@ -68,6 +72,8 @@ export interface LevelEstimate {
   soloOrderSeconds: number;
   /** Share of the match in which every chef of an average team has an order of their own. */
   ownOrder: number;
+  /** The lowest score of the chapter's slow team (FIRST_STAR) over many draws of orders. */
+  slowScore: number;
   suggested: [number, number, number];
   current: [number, number, number];
   /** Menu recipes left out because an ingredient has no crate (test levels only). */
@@ -420,18 +426,19 @@ function round5(x: number): number {
 }
 
 /**
- * The three stars, rising multiples of 5. 1 star: the chapter's share of the average score, but at
- * least two dishes. 2 stars: the average score. 3 stars: part of the way to the near-perfect score.
+ * The three stars, rising multiples of 5. 1 star: the smaller of the chapter's share of the average
+ * score and the slow team's score, but at least two dishes. 2 stars: the average score. 3 stars:
+ * part of the way to the near-perfect score.
  */
 export function suggestStars(
   theme: LevelTheme,
-  average: number,
-  nearPerfect: number,
+  scores: { average: number; nearPerfect: number; slow: number },
   meanBase: number,
 ): [number, number, number] {
+  const { average, nearPerfect, slow } = scores;
   const twoDishes = MODEL.oneStarMinDishes * (meanBase + tuning().tipLow);
   const first = Math.max(
-    round5(ONE_STAR_OF_AVERAGE[theme] * average),
+    Math.min(round5(FIRST_STAR[theme].shareOfAverage * average), Math.floor(slow / 5) * 5),
     Math.ceil(twoDishes / 5) * 5,
   );
   const second = Math.max(round5(average), first + 5);
@@ -561,6 +568,7 @@ export function estimateLevel(def: LevelDef, players: PlayerCount): LevelEstimat
     const bottleneck = orders < made ? "order supply" : teamRate <= stationRate ? "team" : limiter;
     return { orders, score, bottleneck };
   };
+  const slowScore = worstSteadyMatch(def, players, FIRST_STAR[def.theme].slowSecondsPerDish).score;
   const soloOrderSeconds = (labour + MODEL.cookShare * cookWait) / MODEL.averageEfficiency;
   const avg = play(MODEL.averageEfficiency, MODEL.averageCombo, t.tipMid);
   const fast = play(MODEL.fastEfficiency, MODEL.fastCombo, t.tipHigh);
@@ -578,7 +586,12 @@ export function estimateLevel(def: LevelDef, players: PlayerCount): LevelEstimat
     load: (scheduled * labour) / (players * def.durationSeconds),
     soloOrderSeconds,
     ownOrder: ownOrderShare(def.durationSeconds, profile, players, soloOrderSeconds),
-    suggested: suggestStars(def.theme, avg.score, fast.score, base),
+    slowScore,
+    suggested: suggestStars(
+      def.theme,
+      { average: avg.score, nearPerfect: fast.score, slow: slowScore },
+      base,
+    ),
     current: [...profile.starThresholds],
     skippedRecipes,
   };

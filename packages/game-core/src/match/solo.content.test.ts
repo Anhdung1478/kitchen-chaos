@@ -3,7 +3,7 @@
 // The profile, the menu, the weights and the deadlines are those of one player; the driver checks
 // every invariant after every tick, and this file checks that the chef never moves faster than it
 // can walk (but for the push off the gangplank in the tick it retracts, a rule of the game).
-import { listLevels, type ContainerKind, type LevelDef } from "@kc/game-content";
+import { CHAPTERS, listLevels, type ContainerKind, type LevelDef } from "@kc/game-content";
 import type { GameEvent } from "@kc/shared";
 import { describe, expect, it } from "vitest";
 import { content, tuning } from "../content";
@@ -167,21 +167,22 @@ describe("one chef keeps up for a whole match, one dish at a time", () => {
     [1, 2, 3].map((seed) => ({ id: level.id, seed, level })),
   );
 
-  it.each(MATCHES)(
-    "$id, seed $seed: no order expires and the stage is won (1 star)",
-    ({ level, seed }) => {
-      const state = soloMatch(level, seed);
-      const solo = drive(state, true);
-      playToTheEnd(solo);
-      expect(state.phase).toBe("finished");
-      expectCleanPlay(solo);
-      const result = buildResult(state);
-      expect(result.playerCount).toBe(1);
-      expect(result.players).toHaveLength(1);
-      expect(result.ordersFailed).toBe(0);
-      // 2 and 3 stars are for teams and are not promised to one chef (milestone 11).
-      expect(result.score).toBeGreaterThanOrEqual(level.profiles["1"].starThresholds[0]);
-      expect(result.stars).toBeGreaterThanOrEqual(1);
-    },
-  );
+  /**
+   * 1 star wins a stage. 2 and 3 stars are for teams and are not promised to one chef, but the first
+   * chapter has no obstacles, so there the chef earns 2: far less would be a regression.
+   */
+  const starsAsked = (level: LevelDef) => (level.theme === CHAPTERS[0]?.id ? 2 : 1);
+
+  it.each(MATCHES)("$id, seed $seed: no order expires and the stage is won", ({ level, seed }) => {
+    const state = soloMatch(level, seed);
+    const solo = drive(state, true);
+    playToTheEnd(solo);
+    expect(state.phase).toBe("finished");
+    expectCleanPlay(solo);
+    const result = buildResult(state);
+    expect(result.playerCount).toBe(1);
+    expect(result.players).toHaveLength(1);
+    expect(result.ordersFailed).toBe(0);
+    expect(result.stars).toBeGreaterThanOrEqual(starsAsked(level));
+  });
 });

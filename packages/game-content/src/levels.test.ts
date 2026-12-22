@@ -882,9 +882,10 @@ describe("profiles", () => {
         expect(hi.deadlineMultiplier).toBeLessThanOrEqual(lo.deadlineMultiplier);
         expect(hi.plateCount).toBeGreaterThanOrEqual(lo.plateCount);
         expect(hi.bowlCount).toBeGreaterThanOrEqual(lo.bowlCount);
-        hi.starThresholds.forEach((s, i) =>
-          expect(s).toBeGreaterThan(lo.starThresholds[i] ?? Infinity),
-        );
+        // The first star may fall: it stays within reach of a slow team of any size.
+        for (const i of [1, 2] as const) {
+          expect(hi.starThresholds[i]).toBeGreaterThan(lo.starThresholds[i]);
+        }
       }
       expect([p1, p2, p3, p4].map((p) => p.extraStations.length)).toEqual([0, 0, 1, 2]);
     });

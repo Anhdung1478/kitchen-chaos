@@ -8,9 +8,9 @@ const raw = {
   grid: [
     "############",
     "#CbkuCOOCPC#",
-    "#C........D#",
+    "#C........C#",
     "#B.1....2.K#",
-    "#B..GCCG..C#",
+    "#B..GCCG..D#",
     "#C.3....4.C#",
     "#C........T#",
     "#CCCCXCCCCC#",
@@ -53,29 +53,29 @@ const raw = {
       extraStations: [],
     },
     "3": {
-      orderInterval: 13,
-      maxActiveOrders: 4,
+      orderInterval: 16,
+      maxActiveOrders: 3,
       recipeWeights: {
         "banh-mi-pork": 55,
         "banh-mi-pork-cucumber": 45,
       },
       deadlineMultiplier: 2.0,
       // From the balance model (docs/balance.md): an estimate, not a playtest. Easy to retune.
-      starThresholds: [95, 385, 660],
+      starThresholds: [95, 385, 630],
       plateCount: 5,
       bowlCount: 0,
       extraStations: [{ x: 1, y: 5, symbol: "G" }],
     },
     "4": {
-      orderInterval: 10,
-      maxActiveOrders: 5,
+      orderInterval: 13,
+      maxActiveOrders: 4,
       recipeWeights: {
         "banh-mi-pork": 50,
         "banh-mi-pork-cucumber": 50,
       },
-      deadlineMultiplier: 1.8,
+      deadlineMultiplier: 2.0,
       // From the balance model (docs/balance.md): an estimate, not a playtest. Easy to retune.
-      starThresholds: [135, 530, 840],
+      starThresholds: [90, 475, 760],
       plateCount: 6,
       bowlCount: 0,
       extraStations: [

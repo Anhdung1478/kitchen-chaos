@@ -231,7 +231,7 @@ Adding a recipe later only needs new data and, for new ingredients, a model gene
   - **Tip** depends on how much time was left: more than ⅔ left gives 12, more than ⅓ gives 8, otherwise 4.
   - **Combo:** serving the **oldest** open order raises the combo by 1, to at most ×4. Serving out of order resets it to ×1. Any expired order also resets it to ×1.
 - **Expired order:** −10 points (the score never drops below 0), a red flash and a buzzer.
-- **Stars:** the final score is compared with the level's three thresholds for this player count. The thresholds come from the balance model (`docs/balance.md`): an estimate, to be retuned by playtest. 1 star is set low and on its own: 25% of an average team's score in Chapter 1, rising to 40% in Chapter 3, and never less than two served dishes. 2 stars is the average team's score and 3 stars is halfway from there to near-perfect play. The Night Market and the Floating Restaurant keep a higher first star (60%) until the rest of their chapters is built.
+- **Stars:** the final score is compared with the level's three thresholds for this player count. The thresholds come from the balance model (`docs/balance.md`): an estimate, to be retuned by playtest. 1 star is set low and on its own: 25% of an average team's score in Chapter 1, rising to 40% in Chapter 3, but no more than a slow team of any size scores (one dish every 40 s in Chapter 1, down to 30 s in Chapter 3), and never less than two served dishes. So it can be lower for a larger team. 2 stars is the average team's score and 3 stars is halfway from there to near-perfect play. The Night Market and the Floating Restaurant keep a higher first star (60%) until the rest of their chapters is built.
 
 ## 8. Difficulty by player count
 
@@ -255,7 +255,7 @@ Full Kitchen (`starter-kitchen`) example:
 | maxActiveOrders | 2 | 3 | 4 | 5 |
 | deadlineMultiplier | 2.8 | 1.9 | 1.8 | 1.7 |
 | plates | 3 | 4 | 5 | 6 |
-| stars (from the balance model, `docs/balance.md`; an estimate, to be retuned by playtest) | 35 / 100 / 195 | 50 / 200 / 395 | 85 / 335 / 640 | 120 / 470 / 860 |
+| stars (from the balance model, `docs/balance.md`; an estimate, to be retuned by playtest) | 35 / 100 / 195 | 50 / 200 / 395 | 60 / 335 / 640 | 40 / 470 / 860 |
 | extra stations | — | — | board at island | board + grill at island |
 
 **One player.** A lone chef does every step of a dish, so the profiles for one player send about one order per dish of work, never more than two at once, with long deadlines (×1.6 to ×2.9). A test plays every dish of every level with one scripted chef, using only walking and the two action keys, and requires each to be served well inside its deadline (`packages/game-core/src/match/solo.content.test.ts`).
@@ -291,9 +291,9 @@ Crates: `b` bread, `k` pork, `u` cucumber.
 ```
 ############
 #CbkuCOOCPC#
-#C........D#
+#C........C#
 #B.1....2.K#
-#B..GCCG..C#
+#B..GCCG..D#
 #C.3....4.C#
 #C........T#
 #CCCCXCCCCC#
