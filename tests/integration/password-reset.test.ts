@@ -256,6 +256,22 @@ describe("answers", () => {
     for (const other of answers) expect(other).toEqual(answer(neverIssued));
   });
 
+  it("costs one Argon2 check whether or not a code is open", async () => {
+    const real = vi.spyOn(server.services.passwords, "verify");
+    const dummy = vi.spyOn(server.services.passwords, "dummyVerify");
+    const checks = async (sent: request.Test) => {
+      const before = [real.mock.calls.length, dummy.mock.calls.length];
+      expect((await sent).status).toBe(400);
+      return [real.mock.calls.length, dummy.mock.calls.length].map((n, i) => n - (before[i] ?? 0));
+    };
+    expect(await checks(verify("123456"))).toEqual([0, 1]);
+    expect(await checks(verify("123456", "nobody@example.com"))).toEqual([0, 1]);
+    const code = await newCode();
+    expect(await checks(verify(wrong(code)))).toEqual([1, 0]);
+    expect((await verify(code)).status).toBe(200);
+    expect(await checks(verify(code))).toEqual([0, 1]);
+  });
+
   it("gives the same answer for an unknown, expired, used and replaced token", async () => {
     const unknown = await confirm("a".repeat(43));
     expect(errorOf(unknown)).toMatchObject({ status: 400, code: "invalid_reset_code" });

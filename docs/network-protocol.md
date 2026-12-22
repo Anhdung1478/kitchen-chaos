@@ -74,8 +74,9 @@ A login failure never says whether the username exists.
 
 - **Tries:** five wrong codes end a code; the sixth try fails even with the right one.
 - **Limits:** requests 3 per email in 15 minutes and 10 per email in 24 hours, and 10 per client address in an hour; `verify` and `confirm` each 20 per client address in 15 minutes, counted apart. The email limits count the address as typed (trimmed and lowercased), with or without an account.
-- **Under load:** at most 2 requests are worked on at once and 50 wait, and the server sends at most 200 reset mails in 24 hours. Beyond that the answer is `503 mail_busy` and nothing is stored, so an earlier code stays valid. Such a request still counts towards the limits above.
+- **Under load:** at most 2 requests are worked on at once and 50 wait, and the server sends at most 200 reset mails in 24 hours. Beyond that the answer is `503 mail_busy` and nothing is stored, so an earlier code stays valid. Such a request counts for the client address, but not for the email.
 - **`request` tells whether an address has an account,** by the owner's decision, as registration does with `409 email_taken`. Its limits come before the look-up and count unknown addresses too, so that addresses cannot be probed in bulk.
+- **`verify` gives one answer** whether or not a code is open, and without one it does the same password check as for a wrong code.
 - **The token is a secret:** keep it in memory only, never in a URL, in storage or in a log. The server stores its SHA-256.
 - **Password equal to the username:** `400 validation` with `fields.newPassword` = `same_as_username`, and the token stays usable. The client cannot check that rule because it does not know the username.
 

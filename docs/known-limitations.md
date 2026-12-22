@@ -20,9 +20,10 @@ This is a game for friends, and everything below is known and accepted for the f
 
 - Email addresses are not verified at registration. An account registered with an invented address cannot be recovered when its password is forgotten.
 - Password reset needs a mail account on the server (`docs/deployment.md`, "Mail"). Without one, a production server answers that mail is unavailable, although the register screen still says the email is used to reset the password.
-- Anyone who knows an account's address can use up its reset requests (3 in 15 minutes, 10 in 24 hours), or the five tries of its open code.
-- The whole server sends at most 200 reset mails in 24 hours, because Gmail limits sending. The limit is shared, so someone who uses it up on purpose stops password resets for everyone until it clears or the server is restarted. Logins are not affected. The page does not say that no mail was sent.
-- During a flood of reset requests the extra ones are dropped without notice, and the player has to press "Send again".
+- Anyone who knows an account's address can use up its reset requests (3 in 15 minutes, 10 in 24 hours), or the five tries of its open code. They can also cancel an open reset by asking for a new code, even after the code was accepted: saving then fails and the player needs the newest code.
+- The "Forgot password?" page tells whether an email has an account (the owner's decision). The request limits slow down trying many addresses.
+- The whole server sends at most 200 reset mails in 24 hours, because Gmail limits sending. The limit is shared, so someone who uses it up on purpose stops password resets for everyone until it clears or the server is restarted. Logins are not affected. The page then says that mail cannot be sent right now (`mail_busy`).
+- During a flood of reset requests the extra ones get the same answer, and the player has to try again later.
 - Reloading the page on the code step goes back to the email step, and a new code is needed (this counts towards the 3 requests in 15 minutes).
 - The reset and login limits are held in memory and start again when the server restarts.
 - Sending through a real Gmail account has not been tested yet.

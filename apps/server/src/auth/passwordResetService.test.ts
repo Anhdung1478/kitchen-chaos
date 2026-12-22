@@ -78,6 +78,10 @@ function setup(options: SetupOptions = {}) {
         return Promise.resolve(`hash:${plain}`);
       },
       verify: () => Promise.resolve(false),
+      dummyVerify: () => {
+        calls.push("dummy verify");
+        return Promise.resolve();
+      },
     },
     mailer: options.mailer === undefined ? memory : options.mailer,
     logger,
@@ -226,6 +230,33 @@ describe("bounds on the work after the answer", () => {
     expect(memory.sent).toHaveLength(201);
   });
 
+  it.each(["queue", "daily limit"])(
+    "mail_busy (%s) costs the client a request, but not the address",
+    async (reason) => {
+      let send: () => void = () => undefined;
+      const sending = new Promise<void>((resolve) => (send = resolve));
+      const { request, service, clock } = setup({ mailer: { sendResetCode: () => sending } });
+      const fill = reason === "queue" ? 52 : 200;
+      for (let i = 0; i < fill; i++) {
+        expect(await request(`chef${i}@example.com`, `10.0.${i}.1`)).toEqual(OK);
+        if (reason !== "queue") {
+          send();
+          await service.drain(1000);
+        }
+      }
+      // Far more than the 3 and the 10 requests an address has.
+      for (let i = 0; i < 10; i++) expect(await request()).toEqual(BUSY);
+      expect(await request()).toEqual(limited(HOUR)); // this client has used its 10
+      expect(await request(EMAIL, "10.1.0.1")).toEqual(BUSY);
+      send();
+      await service.drain(1000);
+      clock.advance(24 * HOUR);
+      for (let i = 0; i < 3; i++) expect(await request()).toEqual(OK);
+      expect(await request()).toEqual(limited(15 * MINUTE));
+      await service.drain(1000);
+    },
+  );
+
   it("counts no mail for an unknown address or a failed store", async () => {
     for (const options of [{ accounts: [] }, { storeFailure: new Error("down") }]) {
       const { request, service } = setup(options);
@@ -330,9 +361,9 @@ describe("verifying and confirming", () => {
   it("allows 20 codes per client in 15 minutes and does no work for the 21st", async () => {
     const { verify, clock, calls } = setup();
     for (let i = 0; i < 20; i++) expect(await verify(`chef${i}@example.com`)).toEqual(invalid);
-    expect(calls).toEqual(Array(20).fill("counted try"));
+    expect(calls).toEqual(Array(20).fill(["counted try", "dummy verify"]).flat());
     expect(await verify()).toEqual(limited(15 * MINUTE));
-    expect(calls).toHaveLength(20);
+    expect(calls).toHaveLength(40);
     expect(await verify(EMAIL, "10.0.0.1")).toEqual(invalid);
     clock.advance(15 * MINUTE);
     expect(await verify()).toEqual(invalid);

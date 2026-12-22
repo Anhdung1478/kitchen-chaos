@@ -44,7 +44,8 @@ export interface PasswordResetDeps {
   prisma: PrismaClient;
   clock: Clock;
   random: RandomSource;
-  passwords: Pick<PasswordHasher, "hash" | "verify">;
+  /** The hasher `AuthService` uses, so its dummy hash is ready before the first request. */
+  passwords: PasswordHasher;
   /** Null when no sender is configured: every request is then `mail_unavailable`. */
   mailer: Mailer | null;
   logger: Logger;
@@ -144,9 +145,16 @@ export class PasswordResetService {
     for (const [limiter, key] of limits) limiter.tryConsume(key);
     const user = await this.findUser(email);
     if (user === null) return { ok: false, code: "email_not_found" };
+    const busy = (): ResetRequestResult => {
+      // The player got no mail and may ask again. The client's slot stays used: this answer tells
+      // that the account exists, so it must not be free.
+      this.requestsPerEmail.release(email);
+      this.requestsPerEmailDaily.release(email);
+      return { ok: false, code: "mail_busy" };
+    };
     if (!this.mailsDaily.tryConsume(ALL_MAILS)) {
       this.warn("daily_limit");
-      return { ok: false, code: "mail_busy" };
+      return busy();
     }
     const queued = this.mails.run(email, (signal) =>
       this.issueCode(mailer, user, language, signal),
@@ -154,7 +162,7 @@ export class PasswordResetService {
     if (queued !== "accepted") {
       this.mailsDaily.release(ALL_MAILS); // no mail will be sent
       if (queued === "full") this.warn("queue_full");
-      return { ok: false, code: "mail_busy" };
+      return busy();
     }
     return { ok: true };
   }
@@ -174,7 +182,12 @@ export class PasswordResetService {
       return { ok: false, code: "too_many_attempts", retryAfterMs };
     }
     const counted = await this.countTry(email);
-    if (counted === undefined || !(await this.deps.passwords.verify(counted.codeHash, code))) {
+    if (counted === undefined) {
+      // The same work as for a wrong code: a fast answer would show that no code is open.
+      await this.deps.passwords.dummyVerify(code);
+      return { ok: false, code: "invalid_reset_code" };
+    }
+    if (!(await this.deps.passwords.verify(counted.codeHash, code))) {
       return { ok: false, code: "invalid_reset_code" };
     }
     const resetToken = createToken(this.deps.random);

@@ -11,8 +11,8 @@ export const LIMITS = {
   loginFailuresPerAccount: { limit: 5, windowMs: 900000 },
   loginFailuresPerIp: { limit: 20, windowMs: 900000 },
   registrationsPerIp: { limit: 5, windowMs: 3600000 },
-  // Password reset by a mailed code. The per-email limits are keyed by the typed address, so they
-  // say nothing about whether it has an account.
+  // Password reset by a mailed code. The per-email limits count the typed address before it is
+  // looked up, so addresses without an account are limited too.
   passwordResetRequestsPerEmail: { limit: 3, windowMs: 900000 },
   passwordResetRequestsPerEmailDaily: { limit: 10, windowMs: 86400000 },
   passwordResetRequestsPerIp: { limit: 10, windowMs: 3600000 },
