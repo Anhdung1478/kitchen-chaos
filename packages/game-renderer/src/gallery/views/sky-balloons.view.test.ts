@@ -1,7 +1,12 @@
 import { listLevels, UPCOMING_LEVELS } from "@kc/game-content";
 import { OrthographicCamera, Scene } from "three";
 import { describe, expect, it } from "vitest";
+import { layoutFromAscii } from "../../environments/ascii-layout";
+import { BALLOON, balloonSpots } from "../../environments/sky-balloons/balloon";
+import { findBaskets } from "../../environments/sky-balloons/baskets";
 import { createRendererKit } from "../../kit";
+import { getModelMeta } from "../../meta";
+import { CAMERA_ELEVATION_DEG } from "../../scene/camera";
 import { captureConsole } from "../../testing/model-assertions";
 import { DEFAULT_GALLERY_PARAMS, type GalleryParams } from "../params";
 import { STAGE_SECONDS, STAGES, view } from "./sky-balloons.view";
@@ -53,8 +58,13 @@ describe("the sky-balloons view", () => {
       expect(stage.crates).toEqual(level.crates);
       const planks = level.environment.find((e) => e.id === "turning-planks");
       expect(planks).toMatchObject({ restSeconds: stage.rest, planks: stage.planks });
-      const { kit, bounds } = await show({ t: i * STAGE_SECONDS + 1 });
+      const { kit, scene, bounds } = await show({ t: i * STAGE_SECONDS + 1 });
       expect([bounds.max.x, bounds.max.z]).toEqual([stage.rows[0]?.length, stage.rows.length]);
+      // No two stages have their planks at the same places.
+      const pivots = (scene.getObjectByName("movers")?.children ?? [])
+        .filter((o) => getModelMeta(o)?.key === "prop:turning-plank")
+        .map((o) => ({ x: o.position.x - 0.5, y: o.position.z - 0.5 }));
+      expect(pivots).toEqual(stage.planks.map((p) => p.pivot));
       kit.dispose();
     },
   );
@@ -64,12 +74,28 @@ describe("the sky-balloons view", () => {
     expect(STAGES.map((s) => s.id).sort()).toEqual(chapter.map((l) => l.id).sort());
   });
 
-  it("shows the plank by itself, and the first balloon close", async () => {
-    for (const key of ["prop:turning-plank", "env:sky-balloons"]) {
-      const { kit, scene, bounds } = await show({ keys: [key] });
-      expect(bounds.isEmpty()).toBe(false);
-      expect(scene.children.length).toBeGreaterThan(0);
-      kit.dispose();
-    }
+  it("shows the plank by itself: both lengths in three states", async () => {
+    const { kit, scene, bounds } = await show({ keys: ["prop:turning-plank"] });
+    const shown = scene.children.filter((o) => getModelMeta(o)?.key === "prop:turning-plank");
+    expect(shown).toHaveLength(6);
+    for (const plank of shown) expect(bounds.containsPoint(plank.position)).toBe(true);
+    kit.dispose();
+  });
+
+  it("frames the left balloon of the first stage, whole", async () => {
+    const { kit, bounds } = await show({ keys: ["env:sky-balloons"] });
+    const [stage] = STAGES;
+    if (stage === undefined) throw new Error("no stage");
+    const layout = layoutFromAscii("sky-balloons", stage.rows, stage.crates);
+    const spot = balloonSpots(layout, findBaskets(layout)).find((s) => s.side === "left");
+    if (spot === undefined) throw new Error("no balloon on the left");
+    const [x, y, z] = spot.ring;
+    // The floor row that shows where its load ring does.
+    const row = z - y / Math.tan((CAMERA_ELEVATION_DEG * Math.PI) / 180);
+    expect(bounds.min.x).toBeLessThan(x - BALLOON.width / 2);
+    expect(bounds.max.x).toBeGreaterThan(x + BALLOON.width / 2);
+    expect(bounds.min.z).toBeLessThan(row - BALLOON.rows);
+    expect(bounds.max.z).toBeGreaterThan(row);
+    kit.dispose();
   });
 });

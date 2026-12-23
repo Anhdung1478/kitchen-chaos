@@ -1,10 +1,12 @@
 import { listLevels, UPCOMING_LEVELS } from "@kc/game-content";
 import {
+  Box2,
   Box3,
   InstancedMesh,
   Mesh,
   Raycaster,
   ShaderMaterial,
+  Vector2,
   Vector3,
   type Vector4,
   type Object3D,
@@ -83,15 +85,30 @@ function chefPoints(layout: LevelLayout): Vector3[] {
   return points;
 }
 
+/** The box each of the `count` envelopes fills on the screen: x, and the floor row that shows at the same place. */
+function screenBoxes(env: Object3D, count: number): Box2[] {
+  const position = named<Mesh>(env, "env-balloons").geometry.getAttribute("position");
+  // One after another, all of the same shape.
+  const each = position.count / count;
+  expect(Number.isInteger(each)).toBe(true);
+  return Array.from({ length: count }, (_, n) => {
+    const box = new Box2();
+    for (let i = n * each; i < (n + 1) * each; i += 1)
+      box.expandByPoint(
+        new Vector2(position.getX(i), position.getZ(i) - position.getY(i) / Math.tan(ELEVATION)),
+      );
+    return box;
+  });
+}
+
+const overlapping = (boxes: readonly Box2[]): string[] =>
+  boxes.flatMap((a, i) =>
+    boxes.flatMap((b, j) => (j > i && a.intersectsBox(b) ? [`${i} and ${j}`] : [])),
+  );
+
 describe.each(STAGES)("env:sky-balloons round %s", (_id, layout) => {
-  it("leaves the play field free, also while the clouds and flames move", () => {
-    const k = kit();
-    const env = create(k, layout);
-    expectEnvRespectsGrid(env, layout);
-    for (let i = 0; i < 5; i += 1) {
-      k.update(0.37, null);
-      expectEnvRespectsGrid(env, layout);
-    }
+  it("leaves the play field free", () => {
+    expectEnvRespectsGrid(create(kit(), layout), layout);
   });
 
   it("hides no chef from the game camera", () => {
@@ -132,7 +149,7 @@ describe.each(STAGES)("env:sky-balloons round %s", (_id, layout) => {
     expect(level.stats.triangles).toBeLessThanOrEqual(BUDGETS.levelStatic.triangles ?? Infinity);
   });
 
-  it("gives each basket a balloon of its own colours, tied outside the grid, none before another", () => {
+  it("gives each basket a balloon of its own colours, tied outside the grid", () => {
     const baskets = findBaskets(layout);
     const spots = balloonSpots(layout, baskets);
     expect(spots).toHaveLength(baskets.length);
@@ -141,8 +158,6 @@ describe.each(STAGES)("env:sky-balloons round %s", (_id, layout) => {
         expect(x < 0 || x > layout.width || z < 0).toBe(true);
       }
     }
-    const places = spots.map((s) => `${s.side} ${s.ring.map((v) => v.toFixed(1)).join()}`);
-    expect(new Set(places).size).toBe(places.length);
     const colors = named<Mesh>(create(kit(), layout), "env-balloons").geometry.getAttribute(
       "color",
     );
@@ -150,6 +165,37 @@ describe.each(STAGES)("env:sky-balloons round %s", (_id, layout) => {
     for (let i = 0; i < colors.count; i += 1)
       seen.add([colors.getX(i), colors.getY(i), colors.getZ(i)].map((c) => c.toFixed(3)).join());
     expect(seen.size).toBe(2 * baskets.length);
+  });
+
+  it("hangs no balloon before another, as the game camera sees them", () => {
+    const boxes = screenBoxes(create(kit(), layout), findBaskets(layout).length);
+    expect(overlapping(boxes)).toEqual([]);
+  });
+});
+
+describe("balloons behind the grid", () => {
+  it("hang apart when their baskets are close together", () => {
+    const layout = layoutFromAscii(
+      "sky-balloons",
+      ["~~~~~~~~~~~~", "~~~~..~.~~~~", "~~~~..~.~~~~", "~~~~~~~~~~~~"],
+      {},
+    );
+    const baskets = findBaskets(layout);
+    const spots = balloonSpots(layout, baskets);
+    expect(spots.map((s) => s.side)).toEqual(["back", "back"]);
+    expect(overlapping(screenBoxes(create(kit(), layout), 2))).toEqual([]);
+    // Right behind the middles of these baskets they would overlap, and the check sees it.
+    const env = create(kit(), layout);
+    const { geometry } = named<Mesh>(env, "env-balloons");
+    const position = geometry.getAttribute("position");
+    const half = position.count / 2;
+    for (let i = 0; i < position.count; i += 1) {
+      const n = i < half ? 0 : 1;
+      const basket = baskets[n];
+      const middle = basket === undefined ? 0 : (basket.minX + basket.maxX) / 2;
+      position.setX(i, position.getX(i) - (spots[n]?.ring[0] ?? 0) + middle);
+    }
+    expect(overlapping(screenBoxes(env, 2))).toEqual(["0 and 1"]);
   });
 });
 

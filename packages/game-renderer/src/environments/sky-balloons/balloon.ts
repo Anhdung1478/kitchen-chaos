@@ -21,6 +21,9 @@ export const BALLOON = {
   /** How far the envelope reaches over the grid's empty border, and how far a spar's end lies outside the grid. */
   over: 0.45,
   spar: 0.18,
+  /** The room one takes on the screen: tiles across, and floor rows from the back of its crown to its load ring. */
+  width: 2.8,
+  rows: 4.4,
 } as const;
 
 /** What a thing's height adds to its place on the screen, in tiles of floor towards the back. */
@@ -36,23 +39,25 @@ export interface BalloonSpot {
   readonly roots: readonly [Vec3, Vec3];
 }
 
-/** The floor rows a balloon covers on the screen: from the back of its crown to its load ring. */
-const reach = (spot: BalloonSpot): readonly [number, number] => {
-  const front = spot.ring[2] - spot.ring[1] * COT;
-  return [front - 4.4, front];
-};
+/** Whether two balloons cover no common place on the screen: apart in x, or in the floor rows from crown to load ring. */
+function apart(a: BalloonSpot, b: BalloonSpot): boolean {
+  if (Math.abs(a.ring[0] - b.ring[0]) >= BALLOON.width) return true;
+  const front = (spot: BalloonSpot): number => spot.ring[2] - spot.ring[1] * COT;
+  return Math.abs(front(a) - front(b)) >= BALLOON.rows;
+}
 
 const SPAR_Y = -0.17;
 
 /**
  * The spot of a basket's balloon on one side, its load ring `up` rows above the middle of the spars on the screen. The
- * balloon and its ropes stay beside or behind the grid.
+ * balloon and its ropes stay beside or behind the grid. One at the back hangs `aside` tiles from the basket's middle.
  */
 function spotAt(
   layout: LevelLayout,
   basket: Basket,
   side: BalloonSpot["side"],
   up = 1.5,
+  aside = 0,
 ): BalloonSpot {
   const { radius, over, spar, ring } = BALLOON;
   if (side === "back") {
@@ -61,7 +66,7 @@ function spotAt(
     const root = (dx: number): Vec3 => [x + dx, SPAR_Y, basket.minZ + 0.3];
     return {
       side,
-      ring: [x, 1.02, -0.45],
+      ring: [x + aside, 1.02, -0.45],
       ties: [tie(-0.9), tie(0.9)],
       roots: [root(-0.9), root(0.9)],
     };
@@ -87,7 +92,7 @@ function spotAt(
 
 /**
  * Where each basket's balloon hangs: on the side of the grid the basket is next to, on the other side if another
- * balloon is there, and behind the grid for a basket in the middle.
+ * balloon is there, and behind the grid for a basket in the middle, moved aside there if another balloon is in its way.
  */
 export function balloonSpots(layout: LevelLayout, baskets: readonly Basket[]): BalloonSpot[] {
   const spots: BalloonSpot[] = [];
@@ -99,14 +104,18 @@ export function balloonSpots(layout: LevelLayout, baskets: readonly Basket[]): B
     const free = sides
       // Lower where a balloon already hangs above, to leave its ropes free.
       .map((side) => spotAt(layout, basket, side, spots.some((s) => s.side === side) ? 0.9 : 1.5))
-      .find((spot) => {
-        const [from, to] = reach(spot);
-        return spots.every((other) => {
-          const [otherFrom, otherTo] = reach(other);
-          return other.side !== spot.side || to <= otherFrom || from >= otherTo;
-        });
-      });
-    spots.push(free ?? spotAt(layout, basket, "back"));
+      .find((spot) => spots.every((other) => apart(spot, other)));
+    if (free !== undefined) {
+      spots.push(free);
+      continue;
+    }
+    // Half a tile further to one side or the other each time. There is always room at last: the balloons are few.
+    let back = spotAt(layout, basket, "back");
+    for (let step = 1; !spots.every((other) => apart(back, other)); step += 1) {
+      const aside = Math.ceil(step / 2) * (step % 2 === 0 ? -0.5 : 0.5);
+      back = spotAt(layout, basket, "back", 0, aside);
+    }
+    spots.push(back);
   }
   return spots;
 }
