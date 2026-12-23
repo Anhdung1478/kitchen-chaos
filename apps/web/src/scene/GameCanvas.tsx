@@ -5,14 +5,15 @@ import {
   type LevelView,
   type RendererKit,
 } from "@kc/game-renderer";
-import { Canvas } from "@react-three/fiber";
+import { Canvas, type RootState } from "@react-three/fiber";
 import type { EffectComposer } from "postprocessing";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { WebGLRenderer } from "three";
 import { reportReducedMotion, setActiveGraphics } from "../game/graphicsInfo";
 import type { MatchRuntime } from "../game/runtime";
 import { useMatchHud } from "../state/matchHud";
 import { useSettings } from "../state/settings";
+import { motionOn } from "../ui/motion";
 import styles from "./GameCanvas.module.css";
 import { KitContext } from "./kit";
 import { KitchenScene } from "./KitchenScene";
@@ -30,8 +31,30 @@ import { TargetLayer } from "./TargetLayer";
  * the GPU, a stall behind every compile in flight at match start. ShaderWarmup's LinkCheck still
  * reports a failed link in production.
  */
-function onCreated({ gl }: { gl: WebGLRenderer }): void {
+function readShaderLogs(gl: WebGLRenderer): void {
   gl.debug.checkShaderErrors = shaderLogsWanted();
+}
+
+/**
+ * Puts a still picture in the place of the canvas, which loses its own when it leaves the page: the
+ * match then fades into the next screen (app/handover.ts). `draw` draws the last frame once more, as a
+ * canvas can be copied only in the turn it was drawn in.
+ */
+export function leaveStill(canvas: HTMLCanvasElement, draw: () => void): void {
+  if (!motionOn()) return;
+  try {
+    draw();
+    const still = document.createElement("canvas");
+    still.width = canvas.width;
+    still.height = canvas.height;
+    still.style.cssText = canvas.style.cssText;
+    const paper = still.getContext("2d");
+    if (paper === null) return;
+    paper.drawImage(canvas, 0, 0);
+    canvas.replaceWith(still);
+  } catch {
+    // Without a picture the dark ground of the scene fades.
+  }
 }
 
 /** The scene may be held back (ShaderWarmup) only until play starts: before and during the countdown. */
@@ -76,6 +99,28 @@ export function GameCanvas({ runtime }: { runtime: MatchRuntime }) {
   // @react-three/postprocessing sets the ref to `undefined` (not null) until its composer exists:
   // the getter returns null until then, and the warm-up compiles the passes once it has them.
   const composer = useCallback(() => composerRef.current ?? null, []);
+  const root = useRef<RootState | null>(null);
+  const onCreated = useCallback((state: RootState) => {
+    readShaderLogs(state.gl);
+    root.current = state;
+  }, []);
+  const composed = presented && postOn && !composerWaits;
+  const drawn = useRef({ presented, composed });
+  useLayoutEffect(() => {
+    drawn.current = { presented, composed };
+  });
+  useLayoutEffect(
+    () => () => {
+      const state = root.current;
+      if (state === null || !drawn.current.presented) return;
+      const passes = drawn.current.composed ? composerRef.current : null;
+      leaveStill(state.gl.domElement, () => {
+        if (passes) passes.render();
+        else state.gl.render(state.scene, state.camera);
+      });
+    },
+    [],
+  );
   // A context attribute: fixed when the canvas is made (off at low quality), so a quality change
   // reaches it on the next match's canvas.
   const [antialias] = useState(() => useSettings.getState().value.graphics.quality !== "low");
@@ -114,7 +159,7 @@ export function GameCanvas({ runtime }: { runtime: MatchRuntime }) {
   }, [quality, antialias, preset]);
 
   return (
-    <>
+    <div className={styles.scene} data-shown={presented || undefined}>
       <Canvas
         orthographic
         shadows="percentage"
@@ -145,6 +190,6 @@ export function GameCanvas({ runtime }: { runtime: MatchRuntime }) {
         ) : null}
       </Canvas>
       <div aria-hidden className={styles.vignette} data-theme={runtime.level.def.theme} />
-    </>
+    </div>
   );
 }

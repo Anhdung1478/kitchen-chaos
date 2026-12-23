@@ -1,7 +1,9 @@
+import { CHAPTERS } from "@kc/game-content";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { LoadingScreen } from "../../app/UnreachableScreen";
 import { useRuntimeHolder } from "../../game/matchController";
 import { useRoom } from "../../state/room";
+import { Backdrop } from "../../ui";
 import { Hud } from "../hud/Hud";
 import { SettingsOverlay } from "../settings/SettingsOverlay";
 import { CountdownOverlay } from "../hud/CountdownOverlay";
@@ -59,6 +61,8 @@ export function GameScreen() {
 
   return (
     <div className={styles.screen}>
+      {/* The lobby's picture stays until the kitchen has been drawn. */}
+      <Backdrop chapter={CHAPTERS.find((c) => c.id === runtime.level.def.theme)?.id} />
       {/* The layers over the scene go with it: without a kitchen there is only the message. */}
       <SceneErrorBoundary>
         <div className={styles.canvas} data-testid="game-canvas">

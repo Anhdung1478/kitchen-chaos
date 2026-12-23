@@ -1,3 +1,16 @@
+/* The kitchen comes in under the countdown when it has been drawn, over the picture that stands there. */
+.scene {
+  position: absolute;
+  inset: 0;
+  background: var(--kc-then-950);
+  opacity: 0;
+}
+
+.scene[data-shown] {
+  opacity: 1;
+  transition: opacity var(--kc-dur-base) var(--kc-ease-out);
+}
+
 /* The kitchen's edges fall into the dark of its chapter: over the canvas, under the HUD. */
 .vignette {
   --edge: transparent;

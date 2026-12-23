@@ -8,7 +8,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { OrthographicCamera, Scene } from "three";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ItemLayer } from "./ItemLayer";
-import { GameCanvas } from "./GameCanvas";
+import { GameCanvas, leaveStill } from "./GameCanvas";
 import { makeTestRuntime, type TestRuntime } from "./testing/testRuntime";
 
 const fiber = vi.hoisted(() => ({
@@ -141,5 +141,39 @@ describe("GameCanvas teardown", () => {
     expect((rt.runtime as unknown as { listeners: Set<unknown> }).listeners.size).toBe(0);
     expect(error).not.toHaveBeenCalled();
     expect(warn).not.toHaveBeenCalled();
+  });
+});
+
+describe("leaveStill", () => {
+  const paper = { drawImage: vi.fn() };
+  const mount = () => {
+    const host = document.createElement("div");
+    const canvas = document.createElement("canvas");
+    host.append(canvas);
+    return { host, canvas };
+  };
+  beforeEach(() => {
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(paper as never);
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("draws the last frame again and puts a copy of it in the canvas's place", () => {
+    const { host, canvas } = mount();
+    const draw = vi.fn();
+    leaveStill(canvas, draw);
+    expect(draw).toHaveBeenCalledTimes(1);
+    expect(paper.drawImage).toHaveBeenCalledWith(canvas, 0, 0);
+    expect(host.children).toHaveLength(1);
+    expect(host.firstChild).not.toBe(canvas);
+  });
+
+  it("leaves the canvas alone when the last frame cannot be drawn", () => {
+    const { host, canvas } = mount();
+    leaveStill(canvas, () => {
+      throw new Error("context lost");
+    });
+    expect(host.firstChild).toBe(canvas);
   });
 });
