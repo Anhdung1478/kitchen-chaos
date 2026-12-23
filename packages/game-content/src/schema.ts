@@ -224,7 +224,7 @@ export interface LevelDef {
   /** Crate legend: lowercase letter → ingredient. Every lowercase letter in grid or extraStations is a key here. */
   crates: Record<string, IngredientId>;
   menu: RecipeId[];
-  durationSeconds: number; // 240, 270, 300
+  durationSeconds: number; // of play: 180 to 330 in the campaign
   profiles: Record<`${PlayerCount}`, DifficultyProfile>; // one per player count
   environment: EnvMechanicDef[]; // at most one entry per mechanic id
   testOnly: boolean; // true only for "test-kitchen"

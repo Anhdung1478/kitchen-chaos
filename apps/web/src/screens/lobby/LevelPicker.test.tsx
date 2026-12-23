@@ -5,6 +5,8 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useLanguage } from "../../i18n/language";
+import { createT } from "../../i18n/translate";
+import type { MessageKey } from "../../i18n/types";
 import { LevelPicker } from "./LevelPicker";
 
 const STARS: BestStars = {
@@ -15,6 +17,8 @@ const STARS: BestStars = {
 };
 const OPEN = ["first-grill", "frying-corner", "starter-kitchen", "pho-stall", "steam-corner"];
 const onChange = vi.fn();
+/** A stage's English name, from the catalogue: renaming a stage breaks no test of the layout. */
+const stageName = (id: string) => createT("en")(`level.${id}` as MessageKey);
 
 type Props = Partial<Parameters<typeof LevelPicker>[0]>;
 const picker = (over: Props = {}) => (
@@ -48,11 +52,11 @@ describe("LevelPicker with six chapters of 3, 5, 7, 5, 5 and 5 stages", () => {
       "6. Volcano Rim, Locked, 0 of 15 stars",
     ]);
     expect(options()).toEqual([
-      "2-1 Phở Stall, Your best: 1 of 3 stars",
-      "2-2 Steam Corner, Your best: 0 of 3 stars",
-      "2-3 Narrow Alley, Locked, Win 2-2 first",
-      "2-4 Busy Stalls, Locked, Win 2-3 first",
-      "2-5 Market Night, Locked, Win 2-4 first",
+      `2-1 ${stageName("pho-stall")}, Your best: 1 of 3 stars`,
+      `2-2 ${stageName("steam-corner")}, Your best: 0 of 3 stars`,
+      `2-3 ${stageName("narrow-alley")}, Locked, Win 2-2 first`,
+      `2-4 ${stageName("busy-stalls")}, Locked, Win 2-3 first`,
+      `2-5 ${stageName("night-market")}, Locked, Win 2-4 first`,
     ]);
     expect(screen.getByRole("option", { selected: true })).toHaveAttribute(
       "data-testid",
@@ -133,12 +137,12 @@ describe("LevelPicker with six chapters of 3, 5, 7, 5, 5 and 5 stages", () => {
     await userEvent.click(screen.getByTestId("lobby-chapter-starter-kitchen"));
     await userEvent.click(screen.getByTestId("lobby-level-first-grill"));
     expect(onChange).not.toHaveBeenCalled();
-    expect(options()[0]).toBe("1-1 First Grill, Your best: 3 of 3 stars");
+    expect(options()[0]).toBe(`1-1 ${stageName("first-grill")}, Your best: 3 of 3 stars`);
   });
 
   it("shows no stars while the player's own are not known", () => {
     render(picker({ ownStars: null }));
-    expect(options()[0]).toBe("2-1 Phở Stall");
+    expect(options()[0]).toBe(`2-1 ${stageName("pho-stall")}`);
     expect(screen.queryByTestId("lobby-stars-pho-stall")).toBeNull();
     expect(screen.getByTestId("lobby-chapter-night-market")).toHaveAccessibleName(
       "2. Night Market",
@@ -171,7 +175,9 @@ it("shows a stage's number, name and stars, and a lock in the stars' place", () 
       ownStars: {},
     }),
   );
-  expect(screen.getByTestId("lobby-level-first-grill")).toHaveTextContent("1-1First Grill");
+  expect(screen.getByTestId("lobby-level-first-grill")).toHaveTextContent(
+    `1-1${stageName("first-grill")}`,
+  );
   expect(screen.getByTestId("lobby-stars-first-grill")).toHaveAttribute("data-stars", "0");
   const locked = screen.getByTestId("lobby-level-frying-corner");
   expect(locked.querySelector('[data-icon="lock"]')).not.toBeNull();

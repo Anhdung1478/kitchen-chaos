@@ -43,7 +43,7 @@ import type {
   WalkerAt,
 } from "./index";
 
-// The full §3.14 run-time list: 43 names, all exported since the environment line (Milestone 5);
+// The full §3.14 run-time list: 49 names. Most are exported since the environment line (Milestone 5);
 // predictEnvStep and settleChefsOffTiles were added for the client's gangplank prediction,
 // predictAfterMove, walkersAt, carsAt, carWarnings and planksAt for Milestone 12.
 const ALL = [
