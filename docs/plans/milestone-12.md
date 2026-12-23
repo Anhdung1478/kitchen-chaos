@@ -1,6 +1,6 @@
 # Milestone 12: chapters 4, 5 and 6
 
-**Status:** planned on 2026-12-23; tasks 12.1 to 12.16 are built and reviewed; the server and end-to-end tests of 12.17 are being written; the gate has not run. Where the build differs from this plan, the sentence says "(changed in the build: …)". Needs [Milestone 11](milestone-11.md).
+**Status:** planned on 2026-12-23; tasks 12.1 to 12.16 are built and reviewed; the server and end-to-end tests of 12.17 are written; the full gate has not run. Where the build differs from this plan, the sentence says "(changed in the build: …)". Needs [Milestone 11](milestone-11.md).
 
 **Goal:** three new chapters with five stages each: a busy street, hot-air balloons and the rim of a volcano. The game then has six chapters, 30 stages and 90 stars. The food stays the same; the kitchens themselves are the new challenge.
 
@@ -380,7 +380,7 @@ Coordinates are (column, row) from 0. New symbols: `:` road, `H` gate, `+` plank
 
 A builder may change a layout when a check fails. Keep the idea, the size limits (17 × 11) and the jobs of the balloons.
 
-(changed in the build: task 12.14 retuned many of the numbers in the tables below. The level files in `packages/game-content/src/levels/` hold the final ones, and `docs/balance.md` lists the order interval, the orders at once, the mean deadline and the stars. The one change of rule is on 6-5, see there.)
+(changed in the build: task 12.14 retuned many of the numbers in the tables below. The level files in `packages/game-content/src/levels/` hold the final ones, and `docs/balance.md` lists the order interval, the orders at once, the mean deadline and the stars. The one change of rule is the deadline of a lone chef on 6-5, which is allowed to break two balance rules, see there and B8.)
 
 ### Checks for the new levels
 
@@ -964,7 +964,7 @@ environment: [{ id: "eruption", firstSeconds: 20, everySeconds: 38, embers: [4, 
 | 3 | 14.25 s | 4 | 1.4 | 20 / 20 / 20 / 20 / 20 | 160 / 405 / 710 | 5 | 0 |
 | 4 | 10.75 s | 5 | 1.33 | 20 / 20 / 20 / 20 / 20 | 220 / 550 / 975 | 6 | 0 |
 
-(changed in the build: a lone chef is never ordered `rice-pork-egg`. Profile "1" has the weights 25 / 0 / 25 / 25 / 25, deadline × 2.71 and the stars 65 / 120 / 215.)
+(changed in the build: profile "1" keeps the five weights of 20, but has deadline × 3.4 and the stars 65 / 120 / 220. The multiplier is the named exception of B8.)
 
 ## B8. Balance
 

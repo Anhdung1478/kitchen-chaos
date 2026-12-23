@@ -8,7 +8,7 @@ The last three chapters make the kitchen itself the challenge:
 - **Sky Balloons:** the kitchen is split between baskets over open sky, joined by planks that keep turning.
 - **Volcano Rim:** eruptions drop embers that set the floor on fire, to be put out with the extinguisher.
 
-**Status (2026-12-23):** Milestones 1–11 complete. Milestone 12 (chapters 4 to 6) is built apart from its last server and end-to-end tests, which are being written; its full gate and real-browser pass have not run yet. The production stack has been built, run and played through a Cloudflare quick tunnel; there is no public deployment.
+**Status (2026-12-23):** Milestones 1–11 complete. Milestone 12 (chapters 4 to 6) is built and its server and end-to-end tests are written; its full gate and real-browser pass have not run yet. The production stack has been built, run and played through a Cloudflare quick tunnel; there is no public deployment.
 
 ## Requirements
 

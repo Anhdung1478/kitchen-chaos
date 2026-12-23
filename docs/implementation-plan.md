@@ -301,9 +301,9 @@ Design, rules and tasks: [plans/milestone-10.md](plans/milestone-10.md). All tas
 
 Three chapters with 3, 5 and 7 stages that open one after another, filling grilled bread without a plate, and a flag that opens all stages for one account. Design, rules and tasks: [plans/milestone-11.md](plans/milestone-11.md). All tasks 11.1 to 11.9 are done; the owner's own try of Chapter 1 is still open. (Result: gate on 2026-12-22 at 3bf85b2, one run without retries: eslint, typecheck and prettier clean; `pnpm test` 386 files / 9130 tests; `pnpm test:integration` 16 files / 363 tests; `pnpm e2e` 28 of 28; `pnpm e2e:prod` 3/3; real-browser pass, scripted key presses, no defects. Not verified: human play, sound, 3 players, a reconnect in the new stages, a throw over the water in 3-5, a team win in Chapter 3, and full matches of 2-4, 2-5, 3-1 and 3-3 to 3-6.)
 
-## Milestone 12 — Chapters 4 to 6 (built; gate open)
+## Milestone 12 — Chapters 4 to 6 (written; gate open)
 
-Three more chapters of five stages each: Busy Street (people walk through the kitchen and push; cars knock a chef out for 2 s), Sky Balloons (planks turn between baskets over open sky) and Volcano Rim (eruptions set floor tiles on fire). The game has six chapters, 30 stages and 90 stars; the dishes, ingredients and stations are unchanged. Design, rules and tasks: [plans/milestone-12.md](plans/milestone-12.md). Tasks 12.1 to 12.16 are built and reviewed; the server and end-to-end tests of 12.17 are being written; the gate has not run.
+Three more chapters of five stages each: Busy Street (people walk through the kitchen and push; cars knock a chef out for 2 s), Sky Balloons (planks turn between baskets over open sky) and Volcano Rim (eruptions set floor tiles on fire). The game has six chapters, 30 stages and 90 stars; the dishes, ingredients and stations are unchanged. Design, rules and tasks: [plans/milestone-12.md](plans/milestone-12.md). Tasks 12.1 to 12.16 are built and reviewed; the server and end-to-end tests of 12.17 are written; the full gate has not run.
 
 - [x] **12.1 to 12.4 Simulation:** the shared shapes and seams; walkers, cars and the knock-out; turning planks; eruptions and floor fire.
 - [x] **12.5 Layouts:** the 15 stages.
@@ -311,7 +311,7 @@ Three more chapters of five stages each: Busy Street (people walk through the ki
 - [x] **12.12 and 12.15 In the client:** prediction beside walkers and on moving or burning tiles; the match on screen.
 - [x] **12.13 and 12.14 Proof and balance:** a scripted chef plays every stage alone; star scores and order numbers from the balance model.
 - [x] **12.16** The chapters opened in the campaign.
-- [ ] **12.17** Server and end-to-end tests (being written).
+- [ ] **12.17** Server and end-to-end tests (written).
 - [ ] **12.18** *(gate)* Documents (written) and gate.
 
 Open:

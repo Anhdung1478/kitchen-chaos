@@ -837,7 +837,7 @@ Crates: `r` rice, `k` pork, `e` egg, `u` cucumber, `p` rice paper, `l` lettuce, 
 A pan joins for 3 players and a pot for 4.
 
 ### Stage 6-5 — Crater Kitchen (17 × 11, 5.5 min)
-A ring round the crater, with narrow ways in. Menu: **Pork & egg bánh mì**, **Pork & egg rice**, **Special fried rice**, **Chicken & potato curry**, **Special bánh mì**. A lone player is never ordered the pork & egg rice.
+A ring round the crater, with narrow ways in. Menu: **Pork & egg bánh mì**, **Pork & egg rice**, **Special fried rice**, **Chicken & potato curry**, **Special bánh mì**. A lone player is ordered all five dishes too, with much longer deadlines (× 3.4, more than the balance rules otherwise allow), because fires keep a single chef away from the stations.
 Crates: `b` bread, `k` pork, `e` egg, `l` lettuce, `r` rice, `u` cucumber, `c` carrot, `o` onion, `y` curry block, `h` chicken, `t` potato.
 ```
 #################
