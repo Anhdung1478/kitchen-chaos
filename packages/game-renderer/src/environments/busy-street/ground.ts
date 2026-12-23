@@ -98,13 +98,15 @@ const BARS = { perLane: 3, share: 0.52, overhang: 0.12 } as const;
 
 /**
  * The paint on the road: a pale line along both edges, dashes between two lanes, an arrow the way the cars drive, and
- * white bars where walkers cross.
+ * white bars where walkers cross, or halfway through a kitchen whose road no walker crosses.
  */
 export function roadPaintParts(layout: LevelLayout): PartSpec[] {
   const crossings = crossingsOf(layout);
   return lanesOf(layout).flatMap((lane) => {
     const length = lengthOf(layout, lane);
-    const crossed = crossings.filter((c) => c.lane === lane).map((c) => c.along);
+    const own = crossings.filter((c) => c.lane === lane).map((c) => c.along);
+    // Every road shows a crossing: where no walker crosses one, it lies in the middle of the kitchen.
+    const crossed = crossings.length > 0 ? own : [Math.floor((length - 1) / 2)];
     const isCrossed = (from: number, to: number): boolean =>
       crossed.some((c) => to > c - BARS.overhang - 0.1 && from < c + 1 + BARS.overhang + 0.1);
     const parts: PartSpec[] = [];
