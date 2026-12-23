@@ -210,19 +210,20 @@ Each eruption takes 4 s and 1.2 s for each ember from one chef. For 4 players th
 | 6-4 | 2 | 27 s | 3 | 177 s | 46.9 s | 94% | 370 | 85 / 215 / 375 |
 | 6-4 | 3 | 14.75 s | 4 | 156 s | 44.7 s | 104% | 284 | 140 / 355 / 625 |
 | 6-4 | 4 | 11.25 s | 5 | 136 s | 40.2 s | 90% | 239 | 220 / 550 / 970 |
-| 6-5 | 1 | 47 s | 2 | 228 s | 51.2 s | 124% | 597 | 65 / 120 / 220 |
+| 6-5 | 1 | 47 s | 2 | 258 s | 51.2 s | 124% | 597 | 65 / 120 / 220 |
 | 6-5 | 2 | 25 s | 3 | 160 s | 48.8 s | 103% | 465 | 110 / 275 / 455 |
 | 6-5 | 3 | 14.25 s | 4 | 133 s | 45.4 s | 110% | 323 | 160 / 405 / 710 |
 | 6-5 | 4 | 10.5 s | 5 | 128 s | 44.7 s | 108% | 298 | 215 / 540 / 970 |
 
 - 6-1 starts with long deadlines again: the first eruptions should be met without hurry.
+- Alone in 6-5 the deadline is longer than the model asks for, because fires hold a lone chef off the stations: with the first multiplier of 2.4 the scripted chef lost an order in 6 of 20 seeds. 2.72 is about the most that the rules of the chapter allow, and it still loses one in 5 of 20; only 3.4, which breaks two of the rules, gave 20 of 20.
 - The model does not know where the embers fall. An eruption in the narrow ways of 6-4 or 6-5 costs more than one in the open kitchen of 6-1.
 
 ## The campaign as a whole
 
 Each chapter starts with a step back, but harder than the chapter before it started, and it ends harder than the chapter before it ended. `scripts/balance/chapter.test.ts` checks this at every player count, by load and by the deadline for each second of work (seconds alone do not compare kitchens of different sizes).
 
-For Chapters 4 to 6 one of these rules is looser: the last stage may give up to 1.2 times the deadline for each second of work that 3-7 gives. An average team loses its first order when the deadlines of these stages get 6% to 10% shorter, so they can't fall much further. Their load still rises from end to end: 3-7, 4-5, 5-5, 6-5.
+For Chapters 4 to 6 one of these rules is looser: the last stage may give up to 1.2 times the deadline for each second of work that 3-7 gives. An average team loses its first order when the deadlines of these stages get 6% to 10% shorter (18% alone in 6-5), so they can't fall much further. Their load still rises from end to end: 3-7, 4-5, 5-5, 6-5.
 
 In Chapters 1 to 3 the seconds per dish that 2 and 3 stars ask for follow the work of the dishes at every player count. The one uneven place is 2 stars alone: 3-4 and 3-7 ask for about one dish every 92 and 100 s, 3-5 and 3-6 for one every 74 s. The average chef finishes 3 dishes in the first two and 4 in the others, and nothing lies between. It is left as it is.
 
@@ -556,7 +557,7 @@ The first star, per theme:
 | lava-river | 2 | 46.9 | 94% | 177 s | 94 s | 94% |
 | lava-river | 3 | 44.7 | 104% | 156 s | 90 s | 87% |
 | lava-river | 4 | 40.2 | 90% | 136 s | 82 s | 86% |
-| crater-kitchen | 1 | 51.2 | 124% | 228 s | 101 s | 100% |
+| crater-kitchen | 1 | 51.2 | 124% | 258 s | 101 s | 100% |
 | crater-kitchen | 2 | 48.8 | 103% | 160 s | 97 s | 96% |
 | crater-kitchen | 3 | 45.4 | 110% | 133 s | 91 s | 89% |
 | crater-kitchen | 4 | 44.7 | 108% | 128 s | 90 s | 88% |

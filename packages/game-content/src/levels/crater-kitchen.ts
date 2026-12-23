@@ -44,7 +44,7 @@ const raw = {
         "curry-rice": 20,
         "banh-mi": 20,
       },
-      deadlineMultiplier: 2.4,
+      deadlineMultiplier: 2.72,
       // From the balance model (docs/balance.md): an estimate, not a playtest. Easy to retune.
       starThresholds: [65, 120, 220],
       plateCount: 3,
