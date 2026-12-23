@@ -455,6 +455,16 @@ describe("play()", () => {
     expect(engine.play("chop")).toBe(true);
   });
 
+  it("makes one horn of two warnings within 200 ms", async () => {
+    oneShotRegistry.carHorn = toneSound(0.05);
+    const { fake, engine } = await running();
+    expect(engine.play("carHorn")).toBe(true);
+    fake.advance(0.19);
+    expect(engine.play("carHorn")).toBe(false);
+    fake.advance(0.02);
+    expect(engine.play("carHorn")).toBe(true);
+  });
+
   it("allows at most 30 one-shot starts in any rolling second", async () => {
     oneShotRegistry.orderNew = toneSound(0.01);
     const { fake, engine } = await running();
@@ -1040,6 +1050,21 @@ describe("max at once per sound", () => {
       expect(hovers.filter((g) => !isStolen(g) && !g.disconnected)).toHaveLength(1);
       fake.advance(0.05);
     }
+  });
+
+  it.each([
+    ["walkerStep", 2],
+    ["emberLand", 3],
+  ] as const)("%s sounds at most %i times at once", async (name, limit) => {
+    oneShotRegistry[name] = toneSound(1);
+    const { fake, engine } = await running();
+    const played: FakeGainNode[] = [];
+    for (let i = 0; i <= limit; i++) {
+      fake.advance(0.1);
+      expect(engine.play(name)).toBe(true);
+      played.push(lastGate(fake));
+    }
+    expect(played.map(isStolen)).toEqual(played.map((_, i) => i === 0));
   });
 
   it("lists a limit for every one-shot", () => {

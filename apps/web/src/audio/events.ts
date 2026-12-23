@@ -16,9 +16,9 @@ function validId(id: number): boolean {
   return Number.isInteger(id) && id >= 0;
 }
 
-/** A handling sound: full for the local player, half gain for anybody else. */
+/** A chef's own sound: full for the local player, half gain for anybody else. */
 function handling(
-  name: "pickup" | "place" | "throw" | "catch" | "trash",
+  name: "pickup" | "place" | "throw" | "catch" | "trash" | "chefBack",
   slot: number,
   context: EventContext,
 ): SoundCue[] {
@@ -80,10 +80,11 @@ export function mapEvent(event: GameEvent, context: EventContext): SoundCue[] {
     case "knockedOut":
       return validSlot(event.slot) ? [{ name: "knockout" }] : [];
     case "chefBack":
-      return validSlot(event.slot) ? [{ name: "chefBack" }] : [];
+      return handling(event.e, event.slot, context);
     case "rumble":
       return [{ name: "rumble" }];
     case "emberLanded":
+      // The tile the ember hit: only checked to be a real one, the sound has no position.
       return one("emberLand", event.x, event.y);
     case "floorFireOut":
       return one("fireOut", event.x, event.y);
