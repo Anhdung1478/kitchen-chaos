@@ -83,6 +83,18 @@ describe("the scripted chef and fires", () => {
     expect(eventsOf(d, "fireStart")).toEqual([]);
   });
 
+  it("works at a station again when an ember is on its way to the tile it stands on", () => {
+    const { s, d } = kitchen();
+    useStation(d, 0, CARROTS, "take a carrot");
+    d.walkTo(0, 4, 6);
+    throwEmbers(s, 60, [4, 6]);
+    useStation(d, 0, 16, "bin it");
+    expect(eventsOf(d, "trash")).toHaveLength(1);
+    expect(eventsOf(d, "floorFireOut")).toEqual([
+      expect.objectContaining({ x: 4, y: 6, sprayed: true }),
+    ]);
+  });
+
   it("steps off a tile on which an ember is about to land, and only then", () => {
     const { s, d } = kitchen();
     const [x, y] = tileOf(s);

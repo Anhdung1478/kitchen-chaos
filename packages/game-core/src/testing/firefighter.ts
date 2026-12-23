@@ -144,10 +144,12 @@ const isIn = (tiles: readonly TilePos[]) => (x: number, y: number) =>
 /** The first thing that burns on the way to one of the goals, or null when a way is free. */
 function blazeOnTheWay(state: MatchState, slot: Slot, goals: readonly TilePos[]): Blaze | null {
   const from = tileOf(state, slot);
-  if (wayTo(state, from, isIn(goals)) !== null) return null;
   const f = forecastOf(state);
+  const safe = goals.filter((t) => f.burnsFrom(t.x, t.y) === Infinity);
+  if (wayTo(state, from, isIn(safe)) !== null) return null;
+  // The chef's own tile counts as well: an ember may be on its way to where the chef has to stand.
   const through = wayTo(state, from, isIn(goals), true) ?? [];
-  const at = through.slice(1).find((t) => f.burnsFrom(t.x, t.y) !== Infinity);
+  const at = through.find((t) => f.burnsFrom(t.x, t.y) !== Infinity);
   return at === undefined ? null : { kind: "tile", ...at };
 }
 
