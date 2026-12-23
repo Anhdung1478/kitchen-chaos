@@ -76,8 +76,11 @@ describe.each(STAGES.map((l) => [l.id, l] as const))("env:busy-street round %s",
     view.root.updateMatrixWorld(true);
     const solid: Object3D[] = [];
     view.root.traverseVisible((o) => {
-      if (o instanceof Mesh && !(o instanceof InstancedMesh)) solid.push(o);
+      // Of the instanced meshes the floor lies under everything; the signs' posts stand.
+      if (o instanceof InstancedMesh ? o.name === "prop:car-sign|post" : o instanceof Mesh)
+        solid.push(o);
     });
+    expect(solid).toHaveLength(layout.lanes === undefined ? 1 : 2);
     const elevation = (CAMERA_ELEVATION_DEG * Math.PI) / 180;
     const toCamera = new Vector3(0, Math.sin(elevation), Math.cos(elevation));
     const ray = new Raycaster();
