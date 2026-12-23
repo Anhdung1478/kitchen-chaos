@@ -1,22 +1,26 @@
-import { CHAPTERS, listStages, UPCOMING_CHAPTERS, type BestStars } from "@kc/game-content";
+import { CHAPTERS, listStages, type BestStars } from "@kc/game-content";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { FULL_CAMPAIGN } from "../../campaign/testing/fullCampaign";
 import { useLanguage } from "../../i18n/language";
 import { LevelPicker } from "./LevelPicker";
 
-const STARS: BestStars = { "s1-1": 3, "s1-2": 1, "s1-3": 2, "s2-1": 1 };
-const OPEN = ["s1-1", "s1-2", "s1-3", "s2-1", "s2-2"];
+const STARS: BestStars = {
+  "first-grill": 3,
+  "frying-corner": 1,
+  "starter-kitchen": 2,
+  "pho-stall": 1,
+};
+const OPEN = ["first-grill", "frying-corner", "starter-kitchen", "pho-stall", "steam-corner"];
 const onChange = vi.fn();
 
 type Props = Partial<Parameters<typeof LevelPicker>[0]>;
 const picker = (over: Props = {}) => (
   <LevelPicker
-    chapters={FULL_CAMPAIGN}
-    value="s2-2"
+    chapters={CHAPTERS}
+    value="steam-corner"
     onChange={onChange}
     openStages={OPEN}
     ownStars={STARS}
@@ -44,31 +48,31 @@ describe("LevelPicker with six chapters of 3, 5, 7, 5, 5 and 5 stages", () => {
       "6. Volcano Rim, Locked, 0 of 15 stars",
     ]);
     expect(options()).toEqual([
-      "2-1 s2-1, Your best: 1 of 3 stars",
-      "2-2 s2-2, Your best: 0 of 3 stars",
-      "2-3 s2-3, Locked, Win 2-2 first",
-      "2-4 s2-4, Locked, Win 2-3 first",
-      "2-5 s2-5, Locked, Win 2-4 first",
+      "2-1 Phở Stall, Your best: 1 of 3 stars",
+      "2-2 Steam Corner, Your best: 0 of 3 stars",
+      "2-3 Narrow Alley, Locked, Win 2-2 first",
+      "2-4 Busy Stalls, Locked, Win 2-3 first",
+      "2-5 Market Night, Locked, Win 2-4 first",
     ]);
     expect(screen.getByRole("option", { selected: true })).toHaveAttribute(
       "data-testid",
-      "lobby-level-s2-2",
+      "lobby-level-steam-corner",
     );
   });
 
   it("reaches a locked stage with the arrow keys, but does not pick it by key or mouse", async () => {
     render(picker());
-    screen.getByTestId("lobby-level-s2-2").focus();
+    screen.getByTestId("lobby-level-steam-corner").focus();
     await userEvent.keyboard("{ArrowRight}");
-    const locked = screen.getByTestId("lobby-level-s2-3");
+    const locked = screen.getByTestId("lobby-level-narrow-alley");
     expect(locked).toHaveFocus();
     expect(locked).toHaveAttribute("aria-disabled", "true");
     expect(locked).toHaveTextContent("Win 2-2 first");
     await userEvent.keyboard("{Enter} ");
     await userEvent.click(locked);
     expect(onChange).not.toHaveBeenCalled();
-    await userEvent.click(screen.getByTestId("lobby-level-s2-1"));
-    expect(onChange).toHaveBeenCalledExactlyOnceWith("s2-1");
+    await userEvent.click(screen.getByTestId("lobby-level-pho-stall"));
+    expect(onChange).toHaveBeenCalledExactlyOnceWith("pho-stall");
   });
 
   it("turns to another chapter by keyboard, with the stages as the next tab stop", async () => {
@@ -76,66 +80,66 @@ describe("LevelPicker with six chapters of 3, 5, 7, 5, 5 and 5 stages", () => {
     screen.getByTestId("lobby-chapter-night-market").focus();
     await userEvent.keyboard("{ArrowRight}");
     expect(screen.getAllByRole("option")).toHaveLength(7);
-    expect(screen.getByTestId("lobby-level-s3-1")).toHaveTextContent("Win 2-5 first");
+    expect(screen.getByTestId("lobby-level-twin-decks")).toHaveTextContent("Win 2-5 first");
     await userEvent.tab();
-    expect(screen.getByTestId("lobby-level-s3-1")).toHaveFocus();
+    expect(screen.getByTestId("lobby-level-twin-decks")).toHaveFocus();
   });
 
   it("follows a newly chosen stage to its chapter, whatever was looked at", async () => {
     const { rerender } = render(picker());
     await userEvent.click(screen.getByTestId("lobby-chapter-floating-restaurant"));
-    rerender(picker({ value: "s1-1" }));
+    rerender(picker({ value: "first-grill" }));
     expect(screen.getAllByRole("option")).toHaveLength(3);
     expect(screen.getByRole("option", { selected: true })).toHaveAccessibleName(/^1-1 /);
   });
 
   it("shows the chosen stage again when the choice goes away and comes back", async () => {
-    const { rerender } = render(picker({ value: "s1-1" }));
+    const { rerender } = render(picker({ value: "first-grill" }));
     await userEvent.click(screen.getByTestId("lobby-chapter-night-market"));
     expect(screen.queryByRole("option", { selected: true })).toBeNull();
-    rerender(picker({ value: "s1-2" }));
-    rerender(picker({ value: "s1-1" }));
+    rerender(picker({ value: "frying-corner" }));
+    rerender(picker({ value: "first-grill" }));
     expect(screen.getByRole("option", { selected: true })).toHaveAccessibleName(/^1-1 /);
   });
 
   it("moves the focus of a card that goes away to the chosen one", async () => {
     const { rerender } = render(picker({ isHost: false, disabled: true }));
-    screen.getByTestId("lobby-level-s2-2").focus();
+    screen.getByTestId("lobby-level-steam-corner").focus();
     await userEvent.keyboard("{ArrowRight}");
-    rerender(picker({ isHost: false, disabled: true, value: "s1-2" }));
-    expect(screen.getByTestId("lobby-level-s1-2")).toHaveFocus();
+    rerender(picker({ isHost: false, disabled: true, value: "frying-corner" }));
+    expect(screen.getByTestId("lobby-level-frying-corner")).toHaveFocus();
   });
 
   it("leaves the focus where it is when it was not on a card, or the card stays", async () => {
     const { rerender } = render(picker());
-    rerender(picker({ value: "s1-1" }));
+    rerender(picker({ value: "first-grill" }));
     expect(document.body).toHaveFocus();
     const tab = screen.getByTestId("lobby-chapter-starter-kitchen");
     tab.focus();
-    rerender(picker({ value: "s2-2" }));
+    rerender(picker({ value: "steam-corner" }));
     expect(tab).toHaveFocus();
     // Focus that was on a card and went elsewhere is not taken back.
-    screen.getByTestId("lobby-level-s2-1").focus();
+    screen.getByTestId("lobby-level-pho-stall").focus();
     tab.focus();
-    rerender(picker({ value: "s1-1" }));
+    rerender(picker({ value: "first-grill" }));
     expect(tab).toHaveFocus();
-    screen.getByTestId("lobby-level-s1-3").focus();
-    rerender(picker({ value: "s1-2" }));
-    expect(screen.getByTestId("lobby-level-s1-3")).toHaveFocus();
+    screen.getByTestId("lobby-level-starter-kitchen").focus();
+    rerender(picker({ value: "frying-corner" }));
+    expect(screen.getByTestId("lobby-level-starter-kitchen")).toHaveFocus();
   });
 
   it("lets a guest look through the chapters but pick nothing", async () => {
     render(picker({ isHost: false, disabled: true }));
     await userEvent.click(screen.getByTestId("lobby-chapter-starter-kitchen"));
-    await userEvent.click(screen.getByTestId("lobby-level-s1-1"));
+    await userEvent.click(screen.getByTestId("lobby-level-first-grill"));
     expect(onChange).not.toHaveBeenCalled();
-    expect(options()[0]).toBe("1-1 s1-1, Your best: 3 of 3 stars");
+    expect(options()[0]).toBe("1-1 First Grill, Your best: 3 of 3 stars");
   });
 
   it("shows no stars while the player's own are not known", () => {
     render(picker({ ownStars: null }));
-    expect(options()[0]).toBe("2-1 s2-1");
-    expect(screen.queryByTestId("lobby-stars-s2-1")).toBeNull();
+    expect(options()[0]).toBe("2-1 Phở Stall");
+    expect(screen.queryByTestId("lobby-stars-pho-stall")).toBeNull();
     expect(screen.getByTestId("lobby-chapter-night-market")).toHaveAccessibleName(
       "2. Night Market",
     );
@@ -143,15 +147,15 @@ describe("LevelPicker with six chapters of 3, 5, 7, 5, 5 and 5 stages", () => {
 
   it("follows the room when more stages open without a new choice", () => {
     const { rerender } = render(picker());
-    expect(screen.getByTestId("lobby-level-s2-3")).toHaveAttribute("data-locked", "true");
-    rerender(picker({ openStages: [...OPEN, "s2-3"] }));
-    expect(screen.getByTestId("lobby-level-s2-3")).not.toHaveAttribute("aria-disabled");
-    expect(screen.getByTestId("lobby-level-s2-4")).toHaveTextContent("Win 2-3 first");
+    expect(screen.getByTestId("lobby-level-narrow-alley")).toHaveAttribute("data-locked", "true");
+    rerender(picker({ openStages: [...OPEN, "narrow-alley"] }));
+    expect(screen.getByTestId("lobby-level-narrow-alley")).not.toHaveAttribute("aria-disabled");
+    expect(screen.getByTestId("lobby-level-busy-stalls")).toHaveTextContent("Win 2-3 first");
   });
 
   it("locks nothing when every stage is open", async () => {
-    render(picker({ openStages: listStages(FULL_CAMPAIGN), ownStars: {} }));
-    for (const c of FULL_CAMPAIGN) {
+    render(picker({ openStages: listStages(), ownStars: {} }));
+    for (const c of CHAPTERS) {
       await userEvent.click(screen.getByTestId(`lobby-chapter-${c.id}`));
       for (const o of screen.getAllByRole("option")) expect(o).not.toHaveAttribute("aria-disabled");
     }
@@ -184,25 +188,22 @@ it("keeps the test kitchen in a tab of its own, never locked and without a numbe
 });
 
 it("keeps 4-1 locked until 3-7 is won", async () => {
-  const open = listStages(FULL_CAMPAIGN).slice(0, 15);
-  render(picker({ value: "s3-7", openStages: open, ownStars: {}, isHost: false }));
+  // Every stage of chapters 1 to 3 is open: all but 3-7 are won.
+  const open = listStages(CHAPTERS.slice(0, 3));
+  render(picker({ value: "floating-restaurant", openStages: open, ownStars: {}, isHost: false }));
   await userEvent.click(screen.getByTestId("lobby-chapter-busy-street"));
-  const first = screen.getByTestId("lobby-level-s4-1");
+  const first = screen.getByTestId("lobby-level-street-corner");
   expect(first).toHaveAttribute("aria-disabled", "true");
   expect(first).toHaveTextContent("Win 3-7 first");
 });
-
-const SIX = [...CHAPTERS, ...UPCOMING_CHAPTERS];
 
 it.each(["en", "vi"] as const)(
   "names all six chapters and their new stages in %s",
   async (lang) => {
     useLanguage.getState().setLang(lang);
-    render(
-      picker({ chapters: SIX, value: "first-grill", openStages: listStages(SIX), ownStars: {} }),
-    );
+    render(picker({ value: "first-grill", openStages: listStages(), ownStars: {} }));
     expect(screen.getAllByRole("tab")).toHaveLength(6);
-    for (const chapter of UPCOMING_CHAPTERS) {
+    for (const chapter of CHAPTERS.slice(3)) {
       const tab = screen.getByTestId(`lobby-chapter-${chapter.id}`);
       expect(tab.textContent).not.toContain(chapter.id);
       await userEvent.click(tab);
@@ -217,7 +218,9 @@ it("sets the tabs in two rows of three only when there are more than three chapt
   const { unmount } = render(picker());
   expect(screen.getByTestId("lobby-chapters").className).toMatch(/rows/);
   unmount();
-  render(picker({ chapters: CHAPTERS, value: "first-grill", others: ["test-kitchen"] }));
+  render(
+    picker({ chapters: CHAPTERS.slice(0, 3), value: "first-grill", others: ["test-kitchen"] }),
+  );
   expect(screen.getByTestId("lobby-chapters").className).not.toMatch(/rows/);
 });
 

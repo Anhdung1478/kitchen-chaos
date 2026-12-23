@@ -1,4 +1,4 @@
-import { listLevels, UPCOMING_LEVELS } from "@kc/game-content";
+import { listLevels } from "@kc/game-content";
 import { OrthographicCamera, Scene } from "three";
 import { describe, expect, it } from "vitest";
 import { createRendererKit } from "../../kit";
@@ -19,7 +19,7 @@ function state(scene: Scene): string {
 
 describe("the busy-street view", () => {
   it("shows the stages as the game has them", () => {
-    const levels = [...listLevels(), ...UPCOMING_LEVELS].filter((l) => l.theme === "busy-street");
+    const levels = listLevels().filter((l) => l.theme === "busy-street");
     expect(levels.map((l) => l.id)).toEqual(Object.keys(STAGES));
     for (const level of levels) {
       const stage = STAGES[level.id as keyof typeof STAGES];

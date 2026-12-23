@@ -90,6 +90,21 @@ const LEVEL_IDS = [
   "wide-water",
   "dinner-rush",
   "floating-restaurant",
+  "street-corner",
+  "crowded-pavement",
+  "zebra-crossing",
+  "two-way-street",
+  "rush-hour",
+  "first-flight",
+  "two-planks",
+  "three-baskets",
+  "paper-windmill",
+  "above-the-clouds",
+  "warm-ground",
+  "ash-rain",
+  "hot-stones",
+  "lava-river",
+  "crater-kitchen",
   "test-kitchen",
 ];
 const CHEF_IDS = ["tomato", "basil", "blueberry", "mango", "taro", "peach"];
@@ -194,7 +209,7 @@ describe("registry: ids", () => {
     expect(listRecipes().map((r) => r.id)).toEqual(RECIPE_IDS);
   });
 
-  it("has exactly the 4 levels, test-kitchen last", () => {
+  it("has exactly the 30 stages, test-kitchen last", () => {
     expect(listLevels({ includeTest: true }).map((l) => l.id)).toEqual(LEVEL_IDS);
   });
 
@@ -238,11 +253,17 @@ describe("registry: ids", () => {
     }
   });
 
-  it("uses exactly the gangplank as an environment mechanic", () => {
+  it("uses exactly the five environment mechanics", () => {
     const ids = new Set(
       listLevels({ includeTest: true }).flatMap((l) => l.environment.map((e) => e.id)),
     );
-    expect([...ids]).toEqual(["gangplank"]);
+    expect(sorted([...ids])).toEqual([
+      "cars",
+      "eruption",
+      "gangplank",
+      "turning-planks",
+      "walkers",
+    ]);
   });
 });
 

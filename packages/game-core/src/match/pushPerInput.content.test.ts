@@ -1,7 +1,7 @@
 // Walkers push a chef after each input (milestone-12.md §B1, §B2), as the client's prediction does, so
 // an uneven link changes nothing: ticks with two inputs and with none. Through queueInput and the
 // real tick, on small layouts with the fixture content and on Rush Hour with the real content.
-import { UPCOMING_LEVELS, type CarsDef, type LevelDef } from "@kc/game-content";
+import { getLevel, type CarsDef, type LevelDef } from "@kc/game-content";
 import { INPUT_MAX_PER_TICK, INPUT_QUEUE_MAX } from "@kc/shared";
 import { describe, expect, it } from "vitest";
 import { envSnaps, predictAfterMove, walkersAt, type WalkerAt } from "../environment";
@@ -216,9 +216,7 @@ describe("on Rush Hour, with the real content", () => {
   it.each([1, 2, 3, 4])(
     "seed %i: never onto the road, into a wall or in front of a car",
     (seed) => {
-      const level = UPCOMING_LEVELS.find((l) => l.id === "rush-hour");
-      if (level === undefined) throw new Error("no rush-hour");
-      expectSafe(level, seed);
+      expectSafe(getLevel("rush-hour"), seed);
     },
   );
 });

@@ -2,7 +2,7 @@
 // (no fixtures are installed in this file), its gangplank at 10 s extended / 8 s retracted, random
 // chefs, throwers, catchers and a late firefighter; and the last stages of chapters 4 to 6
 // (milestone-12.md, 12.13) with four random chefs. Every invariant is checked after every tick.
-import { getLevel, UPCOMING_LEVELS, type LevelDef } from "@kc/game-content";
+import { getLevel } from "@kc/game-content";
 import { describe, expect, it } from "vitest";
 import { ticks, tuning } from "../content";
 import { isWalkableTile } from "../level";
@@ -110,19 +110,13 @@ describe("runFuzz on the last stages of chapters 4 to 6 (real content), four che
 
   function fuzzStage({ id, seed, roles }: (typeof STAGE_RUNS)[number]): FuzzResult {
     return runFuzz({
-      level: levelById(id),
+      level: getLevel(id),
       slots: [...ALL_SLOTS],
       seed,
       ticks: TICKS,
       roles,
       check: strandedChefs,
     });
-  }
-
-  function levelById(id: string): LevelDef {
-    const level = UPCOMING_LEVELS.find((l) => l.id === id);
-    if (level === undefined) throw new Error(`no level ${id}`);
-    return level;
   }
 
   function runStage(g: (typeof STAGE_RUNS)[number]): FuzzResult {

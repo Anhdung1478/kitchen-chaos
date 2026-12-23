@@ -1,8 +1,8 @@
 import { PLAYER_COUNTS } from "@kc/shared";
 import { describe, expect, it } from "vitest";
-import { getRecipe } from "../accessors";
+import { getLevel, getRecipe } from "../accessors";
+import { CHAPTERS } from "../chapters";
 import type { CarsDef, LevelDef, WalkersDef } from "../schema";
-import { UPCOMING_CHAPTERS, UPCOMING_LEVELS } from "./upcoming";
 
 /** The plan's table (docs/plans/milestone-12.md, Chapter 4): menu and time of each stage. */
 const PLAN = {
@@ -28,18 +28,14 @@ const PLAN = {
   },
 };
 
-const stage = (id: string): LevelDef => {
-  const level = UPCOMING_LEVELS.find((l) => l.id === id);
-  if (!level) throw new Error(`no level ${id}`);
-  return level;
-};
+const stage = (id: string): LevelDef => getLevel(id);
 const routes = (id: string) =>
   stage(id).environment.find((e): e is WalkersDef => e.id === "walkers")?.routes ?? [];
 const lanes = (id: string) =>
   stage(id).environment.find((e): e is CarsDef => e.id === "cars")?.lanes ?? [];
 
 it("lists the five stages of Busy Street in order", () => {
-  const chapter = UPCOMING_CHAPTERS.find((c) => c.id === "busy-street");
+  const chapter = CHAPTERS.find((c) => c.id === "busy-street");
   expect(chapter?.nameKey).toBe("chapter.busy-street");
   expect(chapter?.stages).toEqual(Object.keys(PLAN));
 });

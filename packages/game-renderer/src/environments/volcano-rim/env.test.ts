@@ -1,4 +1,4 @@
-import { listLevels, UPCOMING_LEVELS } from "@kc/game-content";
+import { listLevels } from "@kc/game-content";
 import {
   InstancedMesh,
   Mesh,
@@ -48,8 +48,8 @@ function drawables(root: Object3D): Mesh[] {
   return found;
 }
 
-/** Every stage of the chapter, whether it is open yet or not. */
-const STAGES = [...listLevels(), ...UPCOMING_LEVELS]
+/** Every stage of the chapter. */
+const STAGES = listLevels()
   .filter((l) => l.theme === "volcano-rim")
   .map(
     (l) =>

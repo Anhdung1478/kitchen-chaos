@@ -56,9 +56,9 @@ describe("ingredientModelKeys", () => {
 
 describe("requiredModelKeys", () => {
   const keys = requiredModelKeys();
-  it("has 131 unique keys, first and last as specified", () => {
-    expect(keys).toHaveLength(131);
-    expect(new Set(keys).size).toBe(131);
+  it("has 134 unique keys, first and last as specified", () => {
+    expect(keys).toHaveLength(134);
+    expect(new Set(keys).size).toBe(134);
     expect(keys[0]).toBe("chef:tomato");
     expect(keys[keys.length - 1]).toBe("env:test-kitchen");
   });
@@ -117,6 +117,9 @@ describe("requiredModelKeys", () => {
       "starter-kitchen",
       "night-market",
       "floating-restaurant",
+      "busy-street",
+      "sky-balloons",
+      "volcano-rim",
       "test-kitchen",
     ]);
     expect(ids("station:")).toEqual([

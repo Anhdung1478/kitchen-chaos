@@ -1,7 +1,7 @@
 // Walkers and cars of the real stages, tick by tick for a whole match, with the code the game runs. The
 // level check checkTraffic of game-content applies the same two limits to its own copy of the formulas
 // (content cannot import the core); this test keeps the two from drifting apart (milestone-12.md §B7, 4).
-import { listLevels, UPCOMING_LEVELS, VEHICLES } from "@kc/game-content";
+import { listLevels, VEHICLES } from "@kc/game-content";
 import { describe, expect, it } from "vitest";
 import { ticks } from "../content";
 import { loadLevel } from "../level";
@@ -14,9 +14,7 @@ const WALKER_SPACING = 0.7;
 const WALKER_CAR_GAP = 0.5;
 const EPS = 1e-9;
 
-const STAGES = [...listLevels(), ...UPCOMING_LEVELS].filter((l) =>
-  l.environment.some((m) => m.id === "walkers"),
-);
+const STAGES = listLevels().filter((l) => l.environment.some((m) => m.id === "walkers"));
 
 describe("walkers and cars keep apart, all match long", () => {
   it("covers the three stages with walkers", () => {

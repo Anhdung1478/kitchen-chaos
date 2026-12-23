@@ -1,4 +1,5 @@
 import {
+  CHAPTERS,
   CHEFS,
   getLevel,
   ingredientModelKeys,
@@ -73,14 +74,11 @@ describe("content consistency: chefs and ingredients", () => {
   );
 });
 
-/** The themes of the chapters that are not open yet: no level of the content has them. */
-const UPCOMING: readonly string[] = ["busy-street", "sky-balloons", "volcano-rim"];
-
 describe("content consistency: model keys against content", () => {
   const required = requiredModelKeys();
 
-  it("requires 131 keys, every one of them a renderer key", () => {
-    expect(required).toHaveLength(131);
+  it("requires 134 keys, every one of them a renderer key", () => {
+    expect(required).toHaveLength(134);
     expect(required.filter((k) => !ALL_MODEL_KEYS.includes(k))).toEqual([]);
   });
 
@@ -94,13 +92,8 @@ describe("content consistency: model keys against content", () => {
   it("has no renderer key the content does not require, except the method looks of the egg and filled bread", () => {
     // What moves in a level is not in the content's list of keys: a mechanic has no model key of its own.
     const moving = /^(walker|vehicle|hazard|prop):/;
-    const upcoming = UPCOMING.map((theme) => `env:${theme}`);
     const extra = ALL_MODEL_KEYS.filter(
-      (k) =>
-        !required.includes(k) &&
-        !upcoming.includes(k) &&
-        !moving.test(k) &&
-        !/^(filled|plated)-bread:/.test(k),
+      (k) => !required.includes(k) && !moving.test(k) && !/^(filled|plated)-bread:/.test(k),
     );
     expect(extra.sort()).toEqual(["ingredient:egg:cooked:boil", "ingredient:egg:cooked:fry"]);
     for (const key of extra) {
@@ -189,23 +182,23 @@ describe("content consistency: bread with fillings", () => {
 describe("content consistency: level fixtures", () => {
   const themes = listLevels({ includeTest: true }).map((l) => l.theme);
 
-  it("has a fixture for every content theme and no others, but for the upcoming chapters", () => {
-    expect(sorted([...new Set(themes), ...UPCOMING])).toEqual(sorted(LEVEL_THEMES));
+  it("has a fixture for every content theme and no others", () => {
+    expect(sorted([...new Set(themes)])).toEqual(sorted(LEVEL_THEMES));
   });
 
-  // A theme's fixture is the kitchen that carries the theme's name: its chapter's last stage.
-  it.each(LEVEL_THEMES.filter((t) => !UPCOMING.includes(t)))(
-    "%s: fixture rows and crate legend equal the content grid",
-    (theme) => {
-      const level = getLevel(theme);
-      const fixture = LEVEL_FIXTURES[theme];
-      expect(level.theme).toBe(theme);
-      expect([...fixture.rows]).toEqual([...level.grid]);
-      expect({ ...fixture.crates }).toEqual({ ...level.crates });
-      expect(() => fixtureLayout(theme)).not.toThrow();
-      expect(layoutFromAscii(theme, level.grid, fixture.crates).stations.length).toBeGreaterThan(0);
-    },
-  );
+  // A theme's fixture is its chapter's last stage; the test kitchen is in no chapter.
+  const fixtureLevel = (theme: string): string =>
+    CHAPTERS.find((c) => c.id === theme)?.stages.at(-1) ?? theme;
+
+  it.each(LEVEL_THEMES)("%s: fixture rows and crate legend equal the content grid", (theme) => {
+    const level = getLevel(fixtureLevel(theme));
+    const fixture = LEVEL_FIXTURES[theme];
+    expect(level.theme).toBe(theme);
+    expect([...fixture.rows]).toEqual([...level.grid]);
+    expect({ ...fixture.crates }).toEqual({ ...level.crates });
+    expect(() => fixtureLayout(theme)).not.toThrow();
+    expect(layoutFromAscii(theme, level.grid, fixture.crates).stations.length).toBeGreaterThan(0);
+  });
 
   it("is silent", () => {
     expect(console_.warnings).toEqual([]);

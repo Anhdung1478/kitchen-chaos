@@ -1,6 +1,6 @@
 // The cars of Rush Hour, with the real content: whoever keeps off the road is never knocked out,
 // whatever the walkers do (milestone-12.md §B3 and §B9, 2).
-import { UPCOMING_LEVELS } from "@kc/game-content";
+import { getLevel } from "@kc/game-content";
 import { describe, expect, it } from "vitest";
 import { isWalkableTile, type TilePos } from "../level";
 import { getPlayer, tickMatch, type MatchState } from "../match";
@@ -10,7 +10,7 @@ import { newMatch, placeChef } from "../testing/match";
 import { feed, startPlaying } from "../testing/run";
 import { carsAt } from "./cars";
 
-const LEVEL = UPCOMING_LEVELS.find((l) => l.id === "rush-hour");
+const LEVEL = getLevel("rush-hour");
 /** A chef starts anew, at another place beside the road, this often. */
 const ROUND_TICKS = 300;
 
@@ -36,7 +36,6 @@ describe("Rush Hour", () => {
   it.each([1, 2, 3, 4, 5, 6])(
     "seed %i: a chef who stands or walks beside the road is never knocked out, all match long",
     (seed) => {
-      if (LEVEL === undefined) throw new Error("no rush-hour");
       const s = newMatch({ level: LEVEL, slots: [0], seed });
       const p = getPlayer(s, 0);
       const env = s.env.find((e) => e.id === "cars");

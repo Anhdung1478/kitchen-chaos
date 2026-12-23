@@ -1,4 +1,4 @@
-import { listLevels, UPCOMING_LEVELS, type LevelDef } from "@kc/game-content";
+import { listLevels, type LevelDef } from "@kc/game-content";
 import { Color, InstancedMesh, Mesh, Raycaster, Vector3, type Object3D } from "three";
 import { afterEach, describe, expect, it } from "vitest";
 import { createRendererKit, type RendererKit } from "../../kit";
@@ -68,7 +68,7 @@ function painter(layout: LevelLayout): (at: Vector3) => Paint | null {
   };
 }
 
-const STAGES = [...listLevels(), ...UPCOMING_LEVELS].filter((l) => l.theme === "busy-street");
+const STAGES = listLevels().filter((l) => l.theme === "busy-street");
 
 function layoutOf(level: LevelDef): LevelLayout {
   const cars = level.environment.find((e) => e.id === "cars");

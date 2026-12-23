@@ -4,14 +4,16 @@
 // weights and the deadlines are those of one player; the driver checks every invariant after every tick,
 // and this file checks that the chef never moves faster than it can walk (but for the push off the
 // gangplank in the tick it retracts, a rule of the game).
-import { CHAPTERS, listLevels, type LevelDef } from "@kc/game-content";
+import { CHAPTERS, getLevel, type LevelDef } from "@kc/game-content";
 import { describe, expect, it } from "vitest";
 import { content } from "../content";
 import { cookAndServe, washReturned } from "../testing/bot";
 import { drive, expectCleanPlay, ofKind, playToTheEnd, seedFor, soloMatch } from "../testing/solo";
 import { buildResult } from "./result";
 
-const LEVELS = listLevels();
+const LEVELS = CHAPTERS.slice(0, 3)
+  .flatMap((c) => c.stages)
+  .map((id) => getLevel(id));
 /**
  * The scripted chef makes no mistakes, but makes one dish at a time and stands idle while it cooks.
  * It may use at most this share of a deadline, so that a slower human still has room.

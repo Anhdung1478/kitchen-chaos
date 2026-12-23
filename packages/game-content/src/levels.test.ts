@@ -4,7 +4,6 @@ import {
   CHAPTERS,
   MAP_SYMBOLS,
   TUNING,
-  UPCOMING_LEVELS,
   findTransition,
   getContainer,
   getCookware,
@@ -37,7 +36,7 @@ import { checkNewMechanics } from "./test-support/levelChecks";
 type Step = "chop" | CookMethod;
 
 const COUNTS: readonly PlayerCount[] = PLAYER_COUNTS;
-const ALL = [...listLevels({ includeTest: true }), ...UPCOMING_LEVELS];
+const ALL = listLevels({ includeTest: true });
 const REAL = ALL.filter((l) => !l.testOnly);
 const COOKWARE_IDS: readonly CookwareId[] = ["pot", "pan", "steamer"];
 

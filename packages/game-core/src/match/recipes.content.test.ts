@@ -5,7 +5,7 @@
 // matching order is open; the dirty container then comes back and is washed. Other chefs are either
 // removed, present and idle (testing/idlers.ts), or a second scripted role (testing/coop.ts). The
 // driver checks every invariant after every tick.
-import { listLevels, listRecipes, UPCOMING_LEVELS, type LevelDef } from "@kc/game-content";
+import { CHAPTERS, getLevel, listLevels, listRecipes, type LevelDef } from "@kc/game-content";
 import type { GameEvent, PlayerCount } from "@kc/shared";
 import { describe, expect, it } from "vitest";
 import { content, tuning } from "../content";
@@ -24,8 +24,11 @@ import { burningWork, expectFiresInBounds } from "../testing/solo";
 import { removePlayer } from "./players";
 import type { MatchState, Slot } from "./types";
 
-/** The open stages, and those of chapters 4 to 6 (milestone-12.md), which are built but not open yet. */
-const LEVELS = [...listLevels(), ...UPCOMING_LEVELS];
+const LEVELS = listLevels();
+/** The stages of chapters 4 to 6 (milestone-12.md): the ones with walkers, cars, planks or eruptions. */
+const NEW_STAGES = CHAPTERS.slice(3)
+  .flatMap((c) => c.stages)
+  .map((id) => getLevel(id));
 /** The dishes some real kitchen has on its menu: the only ones a real kitchen is stocked for. */
 const ON_MENU = listRecipes()
   .map((r) => r.id)
@@ -217,7 +220,7 @@ function cookServeWash(run: Run, recipeId: string): void {
 describe("every dish on a menu, by inputs on the first real level whose menu has it (2 players, seed 1)", () => {
   // Some stages only repeat dishes, so their own menus are cooked there as well: the last one of the
   // third chapter and all the stages with the mechanics of chapters 4 to 6.
-  const repeats = [levelById("floating-restaurant"), ...UPCOMING_LEVELS];
+  const repeats = [levelById("floating-restaurant"), ...NEW_STAGES];
   const cases = [
     ...ON_MENU.map((recipeId) => ({ recipeId, level: firstLevelWith(recipeId) })).filter(
       (c) => !repeats.includes(c.level),

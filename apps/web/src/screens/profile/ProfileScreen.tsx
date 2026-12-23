@@ -74,7 +74,7 @@ function Tile({
   statId: string;
   label: string;
   value: number;
-  /** Shown behind the number: "7 / 45". */
+  /** Shown behind the number: "7 / 90". */
   total?: number;
 }) {
   const lang = useLanguage((s) => s.lang);

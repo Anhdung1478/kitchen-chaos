@@ -1,9 +1,9 @@
 import { PLAYER_COUNTS } from "@kc/shared";
 import { describe, expect, it } from "vitest";
-import { getRecipe } from "../accessors";
+import { getLevel, getRecipe } from "../accessors";
+import { CHAPTERS } from "../chapters";
 import type { LevelDef, TurningPlanksDef } from "../schema";
 import { parseGrid, walkableTiles } from "../test-support/grid";
-import { UPCOMING_CHAPTERS, UPCOMING_LEVELS } from "./upcoming";
 
 /** The plan's table (docs/plans/milestone-12.md, Chapter 5): menu and time of each stage. */
 const PLAN = {
@@ -29,11 +29,7 @@ const PLAN = {
   },
 };
 
-const stage = (id: string): LevelDef => {
-  const level = UPCOMING_LEVELS.find((l) => l.id === id);
-  if (!level) throw new Error(`no level ${id}`);
-  return level;
-};
+const stage = (id: string): LevelDef => getLevel(id);
 const planks = (id: string): TurningPlanksDef => {
   const def = stage(id).environment.find((e): e is TurningPlanksDef => e.id === "turning-planks");
   if (!def) throw new Error(`${id} has no turning planks`);
@@ -66,7 +62,7 @@ function baskets(id: string): number {
 }
 
 it("lists the five stages of Sky Balloons in order", () => {
-  const chapter = UPCOMING_CHAPTERS.find((c) => c.id === "sky-balloons");
+  const chapter = CHAPTERS.find((c) => c.id === "sky-balloons");
   expect(chapter?.nameKey).toBe("chapter.sky-balloons");
   expect(chapter?.stages).toEqual(Object.keys(PLAN));
 });

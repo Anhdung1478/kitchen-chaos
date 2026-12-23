@@ -18,7 +18,7 @@ function Figures({ text, figures }: { text: string; figures: readonly string[] }
   ));
 }
 
-/** "Stage 2-3 · 7 of 45 stars": how far the player is in the campaign. */
+/** "Stage 2-3 · 7 of 90 stars": how far the player is in the campaign. */
 export function StageProgress({
   summary,
   "data-testid": testId,

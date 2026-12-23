@@ -32,6 +32,21 @@ describe("levels", () => {
     "wide-water",
     "dinner-rush",
     "floating-restaurant",
+    "street-corner",
+    "crowded-pavement",
+    "zebra-crossing",
+    "two-way-street",
+    "rush-hour",
+    "first-flight",
+    "two-planks",
+    "three-baskets",
+    "paper-windmill",
+    "above-the-clouds",
+    "warm-ground",
+    "ash-rain",
+    "hot-stones",
+    "lava-river",
+    "crater-kitchen",
   ];
   it("lists the real levels by default and with includeTest false", () => {
     expect(listLevels().map((l) => l.id)).toEqual(real);

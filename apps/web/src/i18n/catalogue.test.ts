@@ -5,8 +5,6 @@ import {
   listLevels,
   listRecipes,
   STATION_TYPES,
-  UPCOMING_CHAPTERS,
-  UPCOMING_LEVELS,
 } from "@kc/game-content";
 import { API_ERROR_CODES, FIELD_ERROR_CODES, SOCKET_ERROR_CODES } from "@kc/shared";
 import { describe, expect, it } from "vitest";
@@ -82,18 +80,8 @@ describe("game data coverage", () => {
   });
 
   it("names every chapter", () => {
-    expect(CHAPTERS).toHaveLength(3);
+    expect(CHAPTERS).toHaveLength(6);
     CHAPTERS.forEach((c) => has(c.nameKey));
-  });
-
-  it("names the chapters and stages that are not open yet, each with a blurb", () => {
-    expect(UPCOMING_CHAPTERS).toHaveLength(3);
-    UPCOMING_CHAPTERS.forEach((c) => has(c.nameKey));
-    expect(UPCOMING_LEVELS).toHaveLength(15);
-    UPCOMING_LEVELS.forEach((l) => {
-      has(`level.${l.id}`);
-      has(`levelBlurb.${l.id}`);
-    });
   });
 
   it("has the messages of a knock-out and an eruption", () => {

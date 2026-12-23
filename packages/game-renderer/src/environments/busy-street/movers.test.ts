@@ -1,4 +1,4 @@
-import { listLevels, TUNING, UPCOMING_LEVELS, VEHICLES } from "@kc/game-content";
+import { getLevel, listLevels, TUNING, VEHICLES } from "@kc/game-content";
 import { InstancedMesh, Matrix4, Vector3, type Object3D } from "three";
 import { afterEach, describe, expect, it } from "vitest";
 import { VEHICLE_IDS, WALKER_LOOKS, type IngredientId, type VehicleId } from "../../keys";
@@ -221,9 +221,9 @@ describe("the cars and their signs", () => {
       [0.14, 0, 4.95],
       [16.86, 0, 7.05],
     ]);
-    const twoWay = [...listLevels(), ...UPCOMING_LEVELS].find((l) => l.id === "two-way-street");
-    const cars = twoWay?.environment.find((e) => e.id === "cars");
-    if (twoWay === undefined || cars?.id !== "cars") throw new Error("no two-way-street");
+    const twoWay = getLevel("two-way-street");
+    const cars = twoWay.environment.find((e) => e.id === "cars");
+    if (cars?.id !== "cars") throw new Error("no two-way-street");
     const crates = twoWay.crates as Readonly<Record<string, IngredientId>>;
     const layout = layoutFromAscii(theme, twoWay.grid, crates, { lanes: cars.lanes });
     expect(posts(level(layout).view)).toEqual([
@@ -280,7 +280,7 @@ describe("the cars and their signs", () => {
 });
 
 describe("the pools", () => {
-  const stages = [...listLevels(), ...UPCOMING_LEVELS].filter((l) => l.theme === theme);
+  const stages = listLevels().filter((l) => l.theme === theme);
 
   it("hold every walker and car of every stage at every moment of its match, with plenty to spare", () => {
     expect(stages).toHaveLength(5);

@@ -1,4 +1,3 @@
-import { UPCOMING_LEVELS } from "@kc/game-content";
 import type * as Content from "@kc/game-content";
 import { render } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
@@ -98,9 +97,7 @@ describe("LevelMiniMap", () => {
 
 describe("LevelMiniMap of the new chapters", () => {
   const draw = (id: string) => {
-    const level = UPCOMING_LEVELS.find((l) => l.id === id);
-    if (!level) throw new Error(`No upcoming level ${id}`);
-    const { container } = render(<LevelMiniMap levelId={id} level={level} playerCount={2} />);
+    const { container } = render(<LevelMiniMap levelId={id} playerCount={2} />);
     return (kind: string) => container.querySelector(`[data-cell="${kind}"]`);
   };
 

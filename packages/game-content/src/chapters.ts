@@ -30,4 +30,19 @@ export const CHAPTERS: readonly ChapterDef[] = deepFreeze([
       "floating-restaurant",
     ],
   },
+  {
+    id: "busy-street",
+    nameKey: "chapter.busy-street",
+    stages: ["street-corner", "crowded-pavement", "zebra-crossing", "two-way-street", "rush-hour"],
+  },
+  {
+    id: "sky-balloons",
+    nameKey: "chapter.sky-balloons",
+    stages: ["first-flight", "two-planks", "three-baskets", "paper-windmill", "above-the-clouds"],
+  },
+  {
+    id: "volcano-rim",
+    nameKey: "chapter.volcano-rim",
+    stages: ["warm-ground", "ash-rain", "hot-stones", "lava-river", "crater-kitchen"],
+  },
 ]);

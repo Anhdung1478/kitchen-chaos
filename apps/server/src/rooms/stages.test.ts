@@ -97,6 +97,17 @@ describe("choosing a stage", () => {
     play(behind.rooms, behind.room);
   });
 
+  it("opens the first stage of Busy Street when 3-7 is won, and not before", () => {
+    const stages = listStages();
+    const earlier = stages.slice(0, stages.indexOf("floating-restaurant"));
+
+    const before = lobby(won(...earlier), won());
+    expect(codeOf(before.rooms.setLevel("host", "street-corner"))).toBe("level_locked");
+
+    const after = lobby(won(...earlier, "floating-restaurant"), won());
+    expect(codeOf(after.rooms.setLevel("host", "street-corner"))).toBe("ok");
+  });
+
   it("starts a player with every stage open on their first stage not won", () => {
     const { rooms } = manager();
     const created = rooms.create(member("host", { ...won(FIRST), allOpen: true }));

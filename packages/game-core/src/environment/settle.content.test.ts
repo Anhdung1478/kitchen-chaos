@@ -4,7 +4,7 @@
 // Row 5 is `#p......=..CC..W#`: the plank is (8, 5), the left deck ends at (7, 5), the right deck
 // starts at (9, 5); (8, 4) is a counter and (8, 6) is water. The target is the walkable, non-dynamic
 // tile whose centre is nearest to the chef's own position (ties: lower y, then lower x).
-import { getLevel, UPCOMING_LEVELS, type EnvMechanicId } from "@kc/game-content";
+import { getLevel, listLevels, type EnvMechanicId } from "@kc/game-content";
 import { describe, expect, it } from "vitest";
 import { tuning } from "../content";
 import { isWalkableTile, loadLevel, type LevelRuntime, type TilePos } from "../level";
@@ -67,9 +67,9 @@ describe("settleChefsOffTiles: the nearest deck tile to the chef", () => {
 });
 
 const withMechanic = (id: EnvMechanicId) =>
-  UPCOMING_LEVELS.filter((l) => l.environment.some((m) => m.id === id)).map(
-    (l) => [l.id, l] as const,
-  );
+  listLevels()
+    .filter((l) => l.environment.some((m) => m.id === id))
+    .map((l) => [l.id, l] as const);
 
 /** Places all over the tile where a chef can stand: as far off its centre as a solid neighbour allows, and further beside a free one. */
 function placesOn(level: LevelRuntime, tile: TilePos): { x: number; y: number }[] {

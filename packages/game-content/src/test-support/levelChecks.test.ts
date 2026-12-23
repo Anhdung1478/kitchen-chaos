@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { UPCOMING_LEVELS } from "../levels/upcoming";
+import { getLevel } from "../accessors";
 import type {
   CarsDef,
   EnvMechanicDef,
@@ -20,11 +20,9 @@ import {
 // The package compiles with lib ES2023 and no DOM or Node types, which leave out this global.
 declare function structuredClone<T>(value: T): T;
 
-/** A copy of an upcoming level that the test may break. */
+/** A copy of a level that the test may break. */
 function copyOf(id: string): LevelDef {
-  const level = UPCOMING_LEVELS.find((l) => l.id === id);
-  if (!level) throw new Error(`no level ${id}`);
-  return structuredClone(level);
+  return structuredClone(getLevel(id));
 }
 
 function setTile(level: LevelDef, x: number, y: number, ch: string): void {

@@ -20,7 +20,7 @@ const open = (stars: Record<string, number>, allOpen = false) =>
   openStages(stars, allOpen, chapters);
 
 describe("CHAPTERS", () => {
-  it("lists the three chapters in order, each with the stages that exist", () => {
+  it("lists the six chapters in order, each with the stages that exist", () => {
     expect(CHAPTERS.map((c) => [c.id, c.nameKey, c.stages])).toEqual([
       [
         "starter-kitchen",
@@ -44,6 +44,21 @@ describe("CHAPTERS", () => {
           "dinner-rush",
           "floating-restaurant",
         ],
+      ],
+      [
+        "busy-street",
+        "chapter.busy-street",
+        ["street-corner", "crowded-pavement", "zebra-crossing", "two-way-street", "rush-hour"],
+      ],
+      [
+        "sky-balloons",
+        "chapter.sky-balloons",
+        ["first-flight", "two-planks", "three-baskets", "paper-windmill", "above-the-clouds"],
+      ],
+      [
+        "volcano-rim",
+        "chapter.volcano-rim",
+        ["warm-ground", "ash-rain", "hot-stones", "lava-river", "crater-kitchen"],
       ],
     ]);
   });
@@ -82,6 +97,21 @@ describe("listStages", () => {
       "wide-water",
       "dinner-rush",
       "floating-restaurant",
+      "street-corner",
+      "crowded-pavement",
+      "zebra-crossing",
+      "two-way-street",
+      "rush-hour",
+      "first-flight",
+      "two-planks",
+      "three-baskets",
+      "paper-windmill",
+      "above-the-clouds",
+      "warm-ground",
+      "ash-rain",
+      "hot-stones",
+      "lava-river",
+      "crater-kitchen",
     ]);
   });
 });
@@ -134,6 +164,21 @@ describe("openStages", () => {
 
   it("opens everything with the all-open flag", () => {
     expect(open({}, true)).toEqual(["a", "b", "c", "d", "e"]);
+  });
+});
+
+describe("the chapters of the campaign", () => {
+  it.each([
+    ["floating-restaurant", "street-corner", "3-7", "4-1"],
+    ["rush-hour", "first-flight", "4-5", "5-1"],
+    ["above-the-clouds", "warm-ground", "5-5", "6-1"],
+  ])("opens the next chapter only when %s is won", (last, next, lastNumber, nextNumber) => {
+    expect([stageNumber(last), stageNumber(next)]).toEqual([lastNumber, nextNumber]);
+    const before = listStages().slice(0, listStages().indexOf(last));
+    const stars = Object.fromEntries(before.map((id) => [id, 1]));
+    expect(isStageOpen(next, stars, false)).toBe(false);
+    expect(isStageOpen(next, { ...stars, [last]: 0 }, false)).toBe(false);
+    expect(isStageOpen(next, { ...stars, [last]: 1 }, false)).toBe(true);
   });
 });
 

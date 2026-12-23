@@ -1,11 +1,11 @@
 // The walkers on the real stages where they walk beside a road, with the real content: no push may
 // bring a chef onto the road (milestone-12.md §B9, 2).
-import { UPCOMING_LEVELS, type LevelDef } from "@kc/game-content";
+import { listLevels, type LevelDef } from "@kc/game-content";
 import { describe, expect, it } from "vitest";
 import { pushedOntoRoad } from "../testing/street";
 
 /** Every stage with both walkers and cars. */
-const STAGES: LevelDef[] = UPCOMING_LEVELS.filter((l) =>
+const STAGES: LevelDef[] = listLevels().filter((l) =>
   (["walkers", "cars"] as const).every((id) => l.environment.some((m) => m.id === id)),
 );
 

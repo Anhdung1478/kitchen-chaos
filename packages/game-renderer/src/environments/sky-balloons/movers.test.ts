@@ -1,4 +1,4 @@
-import { listLevels, UPCOMING_LEVELS } from "@kc/game-content";
+import { listLevels } from "@kc/game-content";
 import { Box3, Mesh, Raycaster, Vector3, type Object3D } from "three";
 import { afterEach, describe, expect, it } from "vitest";
 import { triangleCount } from "../../geometry";
@@ -45,7 +45,7 @@ const part = (plank: Object3D | undefined, name: string): Mesh => {
   return found as Mesh;
 };
 const WAY = { E: [1, 0], S: [0, 1], W: [-1, 0], N: [0, -1] } as const;
-const STAGES = [...listLevels(), ...UPCOMING_LEVELS]
+const STAGES = listLevels()
   .filter((l) => l.theme === "sky-balloons")
   .map((l) => {
     const planks = l.environment.flatMap((e) => (e.id === "turning-planks" ? e.planks : []));

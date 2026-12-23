@@ -1,24 +1,10 @@
-import {
-  CHAPTERS,
-  UPCOMING_CHAPTERS,
-  UPCOMING_LEVELS,
-  getLevel,
-  getRecipe,
-} from "@kc/game-content";
-import type { LevelDef } from "@kc/game-content";
+import { CHAPTERS, getLevel, getRecipe } from "@kc/game-content";
 import { PLAYER_COUNTS } from "@kc/shared";
 import { describe, expect, it } from "vitest";
 import { tuning } from "../../src/content";
 import { FIRST_STAR, estimateLevel } from "./model";
 import type { LevelEstimate } from "./model";
 import { playSteadyTeam, worstSteadyMatch } from "./steadyTeam";
-
-const ALL_CHAPTERS = [...CHAPTERS, ...UPCOMING_CHAPTERS];
-
-/** A level of the campaign or of a chapter that is not open yet. */
-function findLevel(id: string): LevelDef {
-  return UPCOMING_LEVELS.find((l) => l.id === id) ?? getLevel(id);
-}
 
 /**
  * In these chapters the work of an order grows so much from stage to stage that the deadlines are
@@ -32,7 +18,7 @@ const MOST_END_SLACK = 1.2;
 const slack = (e: LevelEstimate): number => e.deadlineSeconds / e.labourSeconds;
 
 it("covers the six chapters", () => {
-  expect(ALL_CHAPTERS.map((c) => c.id)).toEqual([
+  expect(CHAPTERS.map((c) => c.id)).toEqual([
     "starter-kitchen",
     "night-market",
     "floating-restaurant",
@@ -40,8 +26,8 @@ it("covers the six chapters", () => {
   ]);
 });
 
-describe.each(ALL_CHAPTERS.map((c) => [c.id, c] as const))("chapter %s", (id, chapter) => {
-  const stages = chapter.stages.map(findLevel);
+describe.each(CHAPTERS.map((c) => [c.id, c] as const))("chapter %s", (id, chapter) => {
+  const stages = chapter.stages.map((id) => getLevel(id));
 
   it.each(PLAYER_COUNTS)("%i players: every stage is harder than the one before", (players) => {
     const estimates = stages.map((s) => estimateLevel(s, players));
@@ -97,8 +83,8 @@ describe.each(ALL_CHAPTERS.map((c) => [c.id, c] as const))("chapter %s", (id, ch
 });
 
 describe.each(PLAYER_COUNTS)("the whole campaign, %i players", (players) => {
-  const chapters = ALL_CHAPTERS.map((c) => {
-    const stages = c.stages.map((id) => estimateLevel(findLevel(id), players));
+  const chapters = CHAPTERS.map((c) => {
+    const stages = c.stages.map((id) => estimateLevel(getLevel(id), players));
     const start = stages[0];
     const end = stages[stages.length - 1];
     if (start === undefined || end === undefined) throw new Error("an empty chapter");
@@ -153,7 +139,7 @@ describe("chapters 1 to 3", () => {
     const old = CHAPTERS.filter((c) => !BY_WORK.has(c.id)).flatMap((c) => c.stages);
     expect(Object.keys(WORK)).toEqual(old);
     for (const [id, work] of Object.entries(WORK)) {
-      const now = PLAYER_COUNTS.map((n) => estimateLevel(findLevel(id), n).labourSeconds);
+      const now = PLAYER_COUNTS.map((n) => estimateLevel(getLevel(id), n).labourSeconds);
       expect(
         now.map((x) => Number(x.toFixed(3))),
         id,

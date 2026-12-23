@@ -1,4 +1,4 @@
-import { listLevels, UPCOMING_LEVELS } from "@kc/game-content";
+import { listLevels } from "@kc/game-content";
 import {
   Box2,
   Box3,
@@ -42,7 +42,7 @@ afterEach(() => {
 const create = (k: RendererKit, layout: LevelLayout): Object3D =>
   k.registry.createSync("env:sky-balloons", { theme: "sky-balloons", layout });
 
-const STAGES = [...listLevels(), ...UPCOMING_LEVELS]
+const STAGES = listLevels()
   .filter((l) => l.theme === "sky-balloons")
   .map((l): [string, LevelLayout] => {
     const planks = l.environment.flatMap((e) => (e.id === "turning-planks" ? e.planks : []));

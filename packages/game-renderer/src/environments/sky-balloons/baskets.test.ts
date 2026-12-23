@@ -1,4 +1,4 @@
-import { listLevels, UPCOMING_LEVELS } from "@kc/game-content";
+import { listLevels } from "@kc/game-content";
 import { describe, expect, it } from "vitest";
 import type { IngredientId } from "../../keys";
 import type { LevelLayout } from "../../types";
@@ -6,7 +6,7 @@ import { layoutFromAscii } from "../ascii-layout";
 import { southRuns } from "./basket-parts";
 import { findBaskets } from "./baskets";
 
-const STAGES = [...listLevels(), ...UPCOMING_LEVELS]
+const STAGES = listLevels()
   .filter((l) => l.theme === "sky-balloons")
   .map(
     (l) =>

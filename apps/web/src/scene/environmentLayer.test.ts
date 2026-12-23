@@ -1,6 +1,6 @@
 // The mechanics of a real match in the mounted kitchen: a real server and client (LiveScene) or a
 // scripted keyframe, the real renderer, and a list of what the audio bridge is asked for.
-import { UPCOMING_LEVELS, type LevelDef } from "@kc/game-content";
+import { getLevel, listLevels, type LevelDef } from "@kc/game-content";
 import { buildLevel, createRendererKit, type LevelView, type RendererKit } from "@kc/game-renderer";
 import { carsAt, walkersAt } from "@kc/game-core";
 import { InstancedMesh, Mesh, Scene, Vector3, type Object3D } from "three";
@@ -72,9 +72,9 @@ function joinRim(tick: number, snap: Omit<EnvSnap, "id">, level: LevelDef = LEVE
   return { rt, kitchen, frames };
 }
 
-/** The first of the new stages with this look. */
+/** The first stage with this look. */
 function realLevel(theme: string): LevelDef {
-  const level = UPCOMING_LEVELS.find((l) => l.theme === theme);
+  const level = listLevels().find((l) => l.theme === theme);
   if (level === undefined) throw new Error(theme);
   return level;
 }
@@ -249,12 +249,14 @@ function draws(root: Object3D): number {
 }
 
 describe("the draw calls of a street stage", () => {
-  const streets = UPCOMING_LEVELS.filter((l) => l.theme === "busy-street").map((l) => l.id);
+  const streets = listLevels()
+    .filter((l) => l.theme === "busy-street")
+    .map((l) => l.id);
 
   it.each(streets)("on %s are the level's and the chefs' alone, two more at a knock-out", (id) => {
-    const level = UPCOMING_LEVELS.find((l) => l.id === id);
+    const level = getLevel(id);
     const rt = makeTestRuntime({ level, playerCount: 4 });
-    const env = level?.environment.map((m) => ({ id: m.id, phase: 0, since: SINCE }));
+    const env = level.environment.map((m) => ({ id: m.id, phase: 0, since: SINCE }));
     undo.push(() => rt.dispose());
     const kitchen = mount(rt.runtime);
     const slots = [0, 1, 2, 3];

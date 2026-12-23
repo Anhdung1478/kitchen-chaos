@@ -1,4 +1,4 @@
-import { listLevels, UPCOMING_LEVELS, type LevelDef } from "@kc/game-content";
+import { listLevels, type LevelDef } from "@kc/game-content";
 import { PLAYER_COUNTS } from "@kc/shared";
 import { describe, expect, it } from "vitest";
 import { parseGrid } from "../../../game-content/src/test-support/grid";
@@ -7,7 +7,7 @@ import { loadLevel } from "./load";
 
 // Real content, no fixtures: the station ids must match the content package's own parser.
 const COUNTS = PLAYER_COUNTS;
-const levels = [...listLevels({ includeTest: true }), ...UPCOMING_LEVELS];
+const levels = listLevels({ includeTest: true });
 
 function brief(stations: { id: number; x: number; y: number; type: string }[]): unknown[] {
   return stations.map((s) => ({ id: s.id, x: s.x, y: s.y, type: s.type }));
@@ -60,7 +60,6 @@ describe("loadLevel on the real levels", () => {
       "wide-water",
       "dinner-rush",
       "floating-restaurant",
-      "test-kitchen",
       "street-corner",
       "crowded-pavement",
       "zebra-crossing",
@@ -76,6 +75,7 @@ describe("loadLevel on the real levels", () => {
       "hot-stones",
       "lava-river",
       "crater-kitchen",
+      "test-kitchen",
     ]);
   });
 

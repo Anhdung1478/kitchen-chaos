@@ -1,4 +1,4 @@
-import { listLevels, UPCOMING_LEVELS } from "@kc/game-content";
+import { getLevel, listLevels } from "@kc/game-content";
 import { OrthographicCamera, Scene } from "three";
 import { describe, expect, it } from "vitest";
 import { layoutFromAscii } from "../../environments/ascii-layout";
@@ -52,8 +52,7 @@ describe("the sky-balloons view", () => {
   it.each(STAGES.map((stage, i) => [stage.id, stage, i] as const))(
     "shows %s as the content has it, chosen by the time",
     async (id, stage, i) => {
-      const level = [...listLevels(), ...UPCOMING_LEVELS].find((l) => l.id === id);
-      if (level === undefined) throw new Error(`no level ${id}`);
+      const level = getLevel(id);
       expect(stage.rows).toEqual(level.grid);
       expect(stage.crates).toEqual(level.crates);
       const planks = level.environment.find((e) => e.id === "turning-planks");
@@ -70,7 +69,7 @@ describe("the sky-balloons view", () => {
   );
 
   it("shows all five stages of the chapter", () => {
-    const chapter = [...listLevels(), ...UPCOMING_LEVELS].filter((l) => l.theme === "sky-balloons");
+    const chapter = listLevels().filter((l) => l.theme === "sky-balloons");
     expect(STAGES.map((s) => s.id).sort()).toEqual(chapter.map((l) => l.id).sort());
   });
 
