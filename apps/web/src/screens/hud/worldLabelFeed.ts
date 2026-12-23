@@ -1,6 +1,7 @@
 // What the world labels show, derived from the entity view after each applied snapshot (never per
-// frame): which stations carry a ring and of which kind, the counts on plate and bowl stacks, which
-// chefs are present, and where an event's short-lived label belongs.
+// frame): which stations and burning tiles carry a ring and of which kind, the counts on plate and
+// bowl stacks, which chefs are on the field, and where an event's short-lived label belongs.
+import { isOut } from "../../game/coreAdapter";
 import type { EntityView, ItemView } from "../../game/entityView";
 import { isCookwareDef } from "../../game/view/cookware";
 import { burnOf, cookingProgress, stationIndicator } from "../../game/view/stationIndicators";
@@ -24,6 +25,15 @@ export interface HeldRingMark {
 export interface FloorRingMark {
   itemId: number;
   variant: RingVariant;
+  /** 0..1 */
+  progress: number;
+}
+
+export interface FireRingMark {
+  /** The tile, "x,y". */
+  key: string;
+  x: number;
+  y: number;
   /** 0..1 */
   progress: number;
 }
@@ -128,6 +138,20 @@ export function sameFloorRingSet(
   );
 }
 
+/** Every burning floor tile somebody has sprayed at, with how far it is put out. */
+export function fireRingsOf(view: EntityView): FireRingMark[] {
+  const out: FireRingMark[] = [];
+  for (const [key, { x, y, progress }] of view.floorFires) {
+    if (progress > 0) out.push({ key, x, y, progress: progress / 100 });
+  }
+  return out;
+}
+
+/** True when both lists ring the same tiles (progress is ignored). */
+export function sameFireRingSet(a: readonly FireRingMark[], b: readonly FireRingMark[]): boolean {
+  return a.length === b.length && a.every((r, i) => r.key === b[i]?.key);
+}
+
 /** How many plates or bowls a station has in its stack; 0 for any other station. */
 export function stackCount(s: { type: string; plates: number; bowls: number }): number {
   return s.type === "plate-stack" ? s.plates : s.type === "bowl-stack" ? s.bowls : 0;
@@ -150,9 +174,9 @@ export function sameStacks(a: readonly StackMark[], b: readonly StackMark[]): bo
   );
 }
 
-/** The slots of the present chefs, in slot order. */
-export function presentSlots(view: EntityView): number[] {
-  return [...view.players.keys()];
+/** The slots of the present chefs who are on the field (not knocked out), in slot order. */
+export function fieldSlots(view: EntityView): number[] {
+  return [...view.players.values()].filter((p) => !isOut(p)).map((p) => p.slot);
 }
 
 export function sameSlots(a: readonly number[], b: readonly number[]): boolean {

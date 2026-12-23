@@ -7,6 +7,7 @@ import { OrthographicCamera, Vector3 } from "three";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useRuntimeHolder } from "../../game/matchController";
 import type { MatchRuntime } from "../../game/runtime";
+import { LEVEL_QUIET_VOLCANO } from "../../game/testing/levels";
 import { makeDelta, makePlayerSnap } from "../../game/testing/snapshots";
 import { useLanguage } from "../../i18n/language";
 import { anchors } from "../../scene/anchors";
@@ -19,6 +20,7 @@ import {
   stationIdAt,
   type RuntimeAtOptions,
 } from "../../scene/testing/runtimeAt";
+import { PLAYER_FLAG } from "../../net/protocol";
 import { useMatchHud } from "../../state/matchHud";
 import { DEFAULT_SETTINGS, useSettings } from "../../state/settings";
 import { useTargetStore } from "../../state/target";
@@ -27,6 +29,8 @@ import {
   BUBBLE_PLACE,
   DONE_RING_MS,
   TAG_AGAIN_MS,
+  FIRE_RING_LIFT,
+  listObstacles,
   TAGS_WHOLE_MS,
   WorldLabels,
 } from "./WorldLabels";
@@ -446,5 +450,94 @@ describe("WorldLabels", () => {
     act(() => vi.advanceTimersByTime(BUBBLE_MS - DONE_RING_MS));
     expect(screen.queryByTestId("bubble-1")).toBeNull();
     expect(screen.queryByTestId("score-pop")).toBeNull();
+  });
+
+  describe("while a chef is knocked out", () => {
+    const { connected, out } = PLAYER_FLAG;
+    const players = (mine: number, other: number) => [
+      makePlayerSnap(0, { x: 350, y: 250, flags: mine }),
+      makePlayerSnap(1, { x: 1050, y: 650, flags: other }),
+    ];
+
+    it("has no name tag for it, and keeps the others' and the rest of the labels", () => {
+      const runtime = mount({ stations: [{ id: 1, plates: 0 }] });
+      render(<WorldLabels />);
+      expect(screen.getByTestId("nametag-1")).toBeInTheDocument();
+      act(() =>
+        runtime.onSnapshot(makeDelta(203, { players: players(connected, connected | out) })),
+      );
+      expect(screen.queryByTestId("nametag-1")).toBeNull();
+      expect(screen.getByTestId("nametag-0")).toBeInTheDocument();
+      // Mine goes the same way, and I still see everybody else's.
+      act(() =>
+        runtime.onSnapshot(makeDelta(206, { players: players(connected | out, connected) })),
+      );
+      expect(screen.queryByTestId("nametag-0")).toBeNull();
+      expect(screen.getByTestId("nametag-1")).toBeInTheDocument();
+      expect(screen.getByTestId("hud-prompt")).toBeEmptyDOMElement();
+    });
+
+    it("shows my whole tag again for a moment at my return", () => {
+      vi.useFakeTimers();
+      const runtime = mount();
+      render(<WorldLabels />);
+      act(() => vi.advanceTimersByTime(TAGS_WHOLE_MS + 500));
+      expect(screen.getByTestId("nametag-0").className).toContain("nametagLeaving");
+      act(() =>
+        runtime.onSnapshot(makeDelta(203, { players: players(connected | out, connected) })),
+      );
+      act(() => runtime.onSnapshot(makeDelta(206, { players: players(connected, connected) })));
+      expect(screen.getByTestId("nametag-0").className).not.toContain("nametagLeaving");
+      act(() => vi.advanceTimersByTime(TAG_AGAIN_MS));
+      expect(screen.getByTestId("nametag-0").className).toContain("nametagLeaving");
+    });
+
+    it("hides what hangs on it at once, and nothing makes room for it", () => {
+      const register = vi.spyOn(anchors, "register");
+      const runtime = mount();
+      render(<WorldLabels />);
+      act(() => runtime.onEvents([{ e: "dishRejected", slot: 1, reason: "no_order" } as never]));
+      act(() =>
+        runtime.onSnapshot(makeDelta(203, { players: players(connected, connected | out) })),
+      );
+      const frame = runtime.frame(1000);
+      publishFrame(frame);
+      const at = new Vector3();
+      const bubble = register.mock.calls.findLast(([id]) => id.startsWith("fx-"));
+      expect(bubble?.[2](at)).toBe(false);
+      const slots: unknown[] = [];
+      listObstacles(runtime.view, frame.chefs, (...a) => void slots.push(a[6]), null);
+      expect(slots).toEqual([0]);
+      register.mockRestore();
+    });
+  });
+
+  it("rings a burning floor tile while it is sprayed, over the tile, with its progress", () => {
+    const register = vi.spyOn(anchors, "register");
+    const env = (progress: number) => [
+      {
+        id: "eruption",
+        phase: 0,
+        since: 181,
+        fires: [[6, 5, progress] as [number, number, number]],
+      },
+    ];
+    const runtime = mount({ level: LEVEL_QUIET_VOLCANO, env: env(0) });
+    render(<WorldLabels />);
+    expect(screen.queryByTestId("fire-ring-6,5")).toBeNull();
+    act(() => runtime.onSnapshot(makeDelta(203, { env: env(20) })));
+    const ring = screen.getByTestId("fire-ring-6,5");
+    expect(ring).toHaveAttribute("data-variant", "progress"); // the green one
+    const at = new Vector3();
+    expect(register.mock.calls.find(([id]) => id === "fire-ring-6,5")?.[2](at)).toBe(true);
+    expect(at.toArray()).toEqual([6.5, FIRE_RING_LIFT, 5.5]);
+    const before = ring.innerHTML;
+    act(() => runtime.onSnapshot(makeDelta(206, { env: env(80) })));
+    expect(ring.innerHTML).not.toBe(before);
+    act(() =>
+      runtime.onSnapshot(makeDelta(209, { env: [{ id: "eruption", phase: 0, since: 181 }] })),
+    );
+    expect(screen.queryByTestId("fire-ring-6,5")).toBeNull();
+    register.mockRestore();
   });
 });

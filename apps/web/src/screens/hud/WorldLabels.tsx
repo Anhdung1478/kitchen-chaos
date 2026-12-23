@@ -12,9 +12,10 @@ import {
 } from "react";
 import { Vector3 } from "three";
 import { resolveBindings } from "../../game/bindings";
+import { isOut } from "../../game/coreAdapter";
 import { keyLabel } from "../../game/keyLabels";
 import { useRuntimeHolder } from "../../game/matchController";
-import type { MatchRuntime } from "../../game/runtime";
+import type { ChefFrame, MatchRuntime } from "../../game/runtime";
 import { exactDish } from "../../game/view/dishLookup";
 import { promptLabel } from "../../game/view/promptLabel";
 import type { T } from "../../i18n/types";
@@ -34,10 +35,12 @@ import { MOTION_MS } from "../../ui/theme";
 import { useViewport } from "../../ui/useViewport";
 import styles from "./WorldLabels.module.css";
 import {
+  fieldSlots,
+  fireRingsOf,
   floorRingsOf,
   heldRingsOf,
-  presentSlots,
   ringsOf,
+  sameFireRingSet,
   sameFloorRingSet,
   sameHeldRingSet,
   sameRingSet,
@@ -47,6 +50,7 @@ import {
   stackCount,
   stacksOf,
   stationOfItem,
+  type FireRingMark,
   type FloorRingMark,
   type HeldRingMark,
   type RingMark,
@@ -69,6 +73,8 @@ const OVER_CHEF_LIFT = 2.1;
 export const HELD_RING_LIFT = 1.05;
 export const HELD_RING_FORWARD = 0.42;
 const FLOOR_RING_LIFT = 0.55;
+/** In the upper half of the flames over a burning tile. */
+export const FIRE_RING_LIFT = 0.55;
 /** Height of a floor item's prompt point; a station's is its progress ring's centre. */
 export const PROMPT_LIFT = 0.3;
 /**
@@ -114,14 +120,15 @@ const FOOD_STORED = 3;
 const HOLD_FORWARD = 0.42;
 const HOLD_LIFT = 0.82;
 
-/** What the labels leave in sight: the chefs, what they hold, and what lies on or is in the stations. */
+/** What the labels leave in sight: the chefs on the field, what they hold, and what lies on or is in the stations. */
 export function listObstacles(
   view: MatchRuntime["view"],
-  chefs: readonly { slot: number; x: number; y: number; facing: number }[],
+  chefs: readonly Pick<ChefFrame, "slot" | "x" | "y" | "facing" | "flags">[],
   add: AddObstacle,
   lookup = sceneLookup(),
 ): void {
   for (const c of chefs) {
+    if (isOut(c)) continue;
     add(c.x, 0.6, c.y, 0.75, 1.1, null, c.slot);
     if (view.heldBy(c.slot) === null) continue;
     const x = c.x + Math.cos(c.facing) * HOLD_FORWARD;
@@ -142,33 +149,33 @@ type World = (out: Vector3) => boolean;
 const foodPoint = new Vector3();
 const HIDDEN = { visibility: "hidden" } as const;
 
+/** The chef as the last frame drew it; null for one who is away or knocked out. */
+function drawnChef(slot: number): ChefFrame | null {
+  const frame = latestFrame();
+  if (frame === null) return null;
+  for (const c of frame.chefs) if (c.slot === slot) return isOut(c) ? null : c;
+  return null;
+}
+
 function chefPoint(slot: number, lift: number): World {
   return (out) => {
-    const frame = latestFrame();
-    if (frame === null) return false;
-    for (const c of frame.chefs) {
-      if (c.slot !== slot) continue;
-      out.set(c.x, lift, c.y);
-      return true;
-    }
-    return false;
+    const c = drawnChef(slot);
+    if (c === null) return false;
+    out.set(c.x, lift, c.y);
+    return true;
   };
 }
 
 function heldCookwarePoint(slot: number): World {
   return (out) => {
-    const frame = latestFrame();
-    if (frame === null) return false;
-    for (const c of frame.chefs) {
-      if (c.slot !== slot) continue;
-      out.set(
-        c.x + Math.cos(c.facing) * HELD_RING_FORWARD,
-        HELD_RING_LIFT,
-        c.y + Math.sin(c.facing) * HELD_RING_FORWARD,
-      );
-      return true;
-    }
-    return false;
+    const c = drawnChef(slot);
+    if (c === null) return false;
+    out.set(
+      c.x + Math.cos(c.facing) * HELD_RING_FORWARD,
+      HELD_RING_LIFT,
+      c.y + Math.sin(c.facing) * HELD_RING_FORWARD,
+    );
+    return true;
   };
 }
 
@@ -438,6 +445,36 @@ function FloorRing({
   );
 }
 
+/** The green ring of a burning floor tile that is being sprayed, over the tile. */
+function FireRing({ mark, els }: { mark: FireRingMark; els: Map<string, SVGSVGElement> }) {
+  const { key, x, y } = mark;
+  const ringRef = useCallback(
+    (svg: SVGSVGElement | null) => {
+      if (svg === null) els.delete(key);
+      else els.set(key, svg);
+    },
+    [els, key],
+  );
+  const world = useCallback<World>(
+    (out) => {
+      out.set(x + 0.5, FIRE_RING_LIFT, y + 0.5);
+      return true;
+    },
+    [x, y],
+  );
+  return (
+    <Anchored
+      id={`fire-ring-${key}`}
+      world={world}
+      centred
+      data-testid={`fire-ring-${key}`}
+      data-variant="progress"
+    >
+      <ProgressRing variant="progress" size={32} initial={mark.progress} ringRef={ringRef} />
+    </Anchored>
+  );
+}
+
 type Transient =
   | { key: number; kind: "bubble"; slot: number; text: "hud.dishRejected" | "hud.needsPlate" }
   | { key: number; kind: "score"; stationId: number; total: number }
@@ -463,12 +500,12 @@ type TagState = "whole" | "leaving" | "gone";
 /**
  * My own name tag: whole when play starts for me (a rejoin too), then gone, as the ring under the chef
  * says who I am and the tag would hide what I hold. It is there again for a moment when I come back to
- * the window or my chef to the match.
+ * the window or my chef to the field.
  */
 function useOwnTag(present: boolean): { state: TagState; others: "whole" | "short" } {
   const [state, setState] = useState<TagState>("whole");
   const [others, setOthers] = useState<"whole" | "short">("whole");
-  /** Whether my chef has been in the match, and has left it. */
+  /** Whether my chef has been on the field, and has left it. */
   const been = useRef({ here: false, away: false });
   useEffect(() => {
     if (!present) {
@@ -525,18 +562,21 @@ function Labels({ runtime }: { runtime: MatchRuntime }) {
   const t = useT();
   const { compact } = hudLayoutFor(useViewport());
   const view = runtime.view;
-  const [slots, setSlots] = useState(() => presentSlots(view));
+  /** Whether my chef is in the match, also while it is knocked out. */
+  const [mine, setMine] = useState(() => view.players.has(runtime.mySlot));
+  const [slots, setSlots] = useState(() => fieldSlots(view));
   const [rings, setRings] = useState<RingMark[]>(() => ringsOf(view));
   const [heldRings, setHeldRings] = useState<HeldRingMark[]>(() => heldRingsOf(view));
   const [floorRings, setFloorRings] = useState<FloorRingMark[]>(() => floorRingsOf(view));
+  const [fireRings, setFireRings] = useState<FireRingMark[]>(() => fireRingsOf(view));
   const [stacks, setStacks] = useState<StackMark[]>(() => stacksOf(view));
   const [transients, setTransients] = useState<Transient[]>([]);
   const ringEls = useRef(new Map<number, SVGSVGElement>()).current;
   const heldRingEls = useRef(new Map<number, SVGSVGElement>()).current;
   const floorRingEls = useRef(new Map<number, SVGSVGElement>()).current;
+  const fireRingEls = useRef(new Map<string, SVGSVGElement>()).current;
 
-  const mine = slots.includes(runtime.mySlot);
-  const tags = useOwnTag(mine);
+  const tags = useOwnTag(slots.includes(runtime.mySlot));
 
   useLayoutEffect(() => {
     anchors.setObstacles((add) => {
@@ -560,7 +600,8 @@ function Labels({ runtime }: { runtime: MatchRuntime }) {
     const menu = runtime.level.def.menu.map((id) => getRecipe(id));
     const off = runtime.subscribe({
       onApplied: () => {
-        const nextSlots = presentSlots(view);
+        setMine(view.players.has(runtime.mySlot));
+        const nextSlots = fieldSlots(view);
         setSlots((prev) => (sameSlots(prev, nextSlots) ? prev : nextSlots));
         const nextRings = ringsOf(view);
         setRings((prev) => (sameRingSet(prev, nextRings) ? prev : nextRings));
@@ -578,6 +619,12 @@ function Labels({ runtime }: { runtime: MatchRuntime }) {
         setFloorRings((prev) => (sameFloorRingSet(prev, nextFloorRings) ? prev : nextFloorRings));
         for (const r of nextFloorRings) {
           const el = floorRingEls.get(r.itemId);
+          if (el !== undefined) setRingValue(el, r.progress);
+        }
+        const nextFireRings = fireRingsOf(view);
+        setFireRings((prev) => (sameFireRingSet(prev, nextFireRings) ? prev : nextFireRings));
+        for (const r of nextFireRings) {
+          const el = fireRingEls.get(r.key);
           if (el !== undefined) setRingValue(el, r.progress);
         }
         const nextStacks = stacksOf(view);
@@ -611,7 +658,7 @@ function Labels({ runtime }: { runtime: MatchRuntime }) {
       off();
       for (const timer of timers) clearTimeout(timer);
     };
-  }, [runtime, view, ringEls, heldRingEls, floorRingEls]);
+  }, [runtime, view, ringEls, heldRingEls, floorRingEls, fireRingEls]);
 
   // A spectator or a removed local player sees nothing.
   if (!mine) return null;
@@ -667,6 +714,9 @@ function Labels({ runtime }: { runtime: MatchRuntime }) {
           runtime={runtime}
           els={floorRingEls}
         />
+      ))}
+      {fireRings.map((mark) => (
+        <FireRing key={mark.key} mark={mark} els={fireRingEls} />
       ))}
       {stacks.map((s) => (
         <Anchored

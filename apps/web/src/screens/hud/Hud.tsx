@@ -10,6 +10,7 @@ import { ConnectionBadge } from "./ConnectionBadge";
 import { ControlsHint } from "./ControlsHint";
 import styles from "./Hud.module.css";
 import { HudFlash } from "./HudFlash";
+import { MatchNotices } from "./MatchNotices";
 import { OrderQueue } from "./OrderQueue";
 import { ScoreBox } from "./ScoreBox";
 import { TimerBox } from "./TimerBox";
@@ -18,7 +19,8 @@ import { useViewport } from "../../ui/useViewport";
 
 /**
  * The in-match HUD, drawn as DOM over the canvas: the orders hanging from a rail across the top, the
- * timer / score / connection / settings cluster top-right, the controls strip bottom-left. It never takes the
+ * timer / score / connection / settings cluster top-right, the notices of an eruption and of my own
+ * knock-out under the orders, the controls strip bottom-left. It never takes the
  * pointer or the keyboard from the game: the layer ignores the pointer and only the gear button
  * (which gives the focus back after a click) takes it. Navigation is not its business.
  */
@@ -66,6 +68,7 @@ export function Hud() {
           <ScoreBox pop={pop} />
         </Panel>
       </div>
+      <MatchNotices runtime={runtime} />
       <ControlsHint />
     </div>
   );

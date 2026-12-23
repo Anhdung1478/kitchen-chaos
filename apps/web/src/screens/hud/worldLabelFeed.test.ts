@@ -1,13 +1,21 @@
 import { describe, expect, it } from "vitest";
 import type { ItemLoc } from "../../net/protocol";
-import { makeItemSnap, makeStationSnap } from "../../game/testing/snapshots";
+import {
+  makeDelta,
+  makeItemSnap,
+  makePlayerSnap,
+  makeStationSnap,
+} from "../../game/testing/snapshots";
+import { PLAYER_FLAG } from "../../net/protocol";
 import { viewWith } from "../../game/view/testing";
 import {
   burnWarningActive,
+  fireRingsOf,
+  fieldSlots,
   floorRingsOf,
   heldRingsOf,
-  presentSlots,
   ringsOf,
+  sameFireRingSet,
   sameFloorRingSet,
   sameHeldRingSet,
   sameRingSet,
@@ -38,6 +46,32 @@ describe("worldLabelFeed", () => {
       { stationId: 3, variant: "burn", progress: 0.2 },
       { stationId: 4, variant: "warning", progress: 0.8 },
     ]);
+  });
+
+  it("rings the burning floor tiles that are being put out, by their tile", () => {
+    const view = viewWith(["counter"], []);
+    expect(fireRingsOf(view)).toEqual([]);
+    const fires: [number, number, number][] = [
+      [3, 2, 0],
+      [4, 2, 35],
+      [5, 2, 100],
+    ];
+    view.apply(makeDelta(4, { env: [{ id: "eruption", phase: 0, since: 1, fires }] }));
+    const rings = fireRingsOf(view);
+    expect(rings).toEqual([
+      { key: "4,2", x: 4, y: 2, progress: 0.35 },
+      { key: "5,2", x: 5, y: 2, progress: 1 },
+    ]);
+    expect(sameFireRingSet(rings, [{ ...rings[0]!, progress: 0.9 }, rings[1]!])).toBe(true);
+    expect(sameFireRingSet(rings, [rings[1]!, rings[0]!])).toBe(false);
+    expect(sameFireRingSet(rings, [rings[0]!])).toBe(false);
+  });
+
+  it("leaves a knocked-out chef out of those on the field", () => {
+    const view = viewWith(["counter"], []);
+    const flags = PLAYER_FLAG.connected | PLAYER_FLAG.out;
+    view.apply(makeDelta(4, { players: [makePlayerSnap(0, { flags }), makePlayerSnap(1)] }));
+    expect(fieldSlots(view)).toEqual([1]);
   });
 
   it("compares ring sets by station and variant, not progress", () => {
@@ -96,7 +130,7 @@ describe("worldLabelFeed", () => {
     const view = viewWith(["serving-window", "counter", "counter", "serving-window"], []);
     expect(servingWindowNear(view, 0)).toBe(1);
     expect(servingWindowNear(view, 1)).toBe(4);
-    expect(presentSlots(view)).toEqual([0, 1]);
+    expect(fieldSlots(view)).toEqual([0, 1]);
   });
 
   it("rings held cookware when contents have cooking progress or are cooked, skipping empty, raw and burnt", () => {

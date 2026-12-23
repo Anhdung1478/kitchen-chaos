@@ -3,6 +3,7 @@ import { loadLevel } from "@kc/game-core";
 import { fitGameCamera } from "@kc/game-renderer";
 import { OrthographicCamera, Vector3 } from "three";
 import { describe, expect, it } from "vitest";
+import { PLAYER_FLAG } from "../../net/protocol";
 import { AnchorRegistry, type AddObstacle, type AnchorOptions } from "../../scene/anchors";
 import { createBlockoutLookup } from "../../scene/blockoutLookup";
 import { hudFitOptions, levelBox } from "../../scene/cameraFit";
@@ -199,10 +200,11 @@ describe.each(["starter-kitchen", "night-market", "floating-restaurant"])("label
       ) => {
         const reg = new AnchorRegistry();
         const facing = Math.atan2(dir[1], dir[0]);
+        const flags = PLAYER_FLAG.connected;
         // Both face the same way: the worst case is a row of chefs at one counter.
         const chefs = [
-          { slot: 0, x: cx + 0.5, y: cy + 0.5, facing },
-          { slot: 1, x: mate[0] + 0.5, y: mate[1] + 0.5, facing },
+          { slot: 0, x: cx + 0.5, y: cy + 0.5, facing, flags },
+          { slot: 1, x: mate[0] + 0.5, y: mate[1] + 0.5, facing, flags },
         ];
         const foods: Food[] = [];
         const collect: AddObstacle = (x, y, z, w, h, food, slot = -1) => {

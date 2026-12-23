@@ -3,6 +3,7 @@ import { loadLevel } from "@kc/game-core";
 import { fitGameCamera } from "@kc/game-renderer";
 import { OrthographicCamera, Vector3 } from "three";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { PLAYER_FLAG } from "../../net/protocol";
 import { AnchorRegistry, type AddObstacle } from "../../scene/anchors";
 import { createBlockoutLookup } from "../../scene/blockoutLookup";
 import { hudFitOptions, levelBox } from "../../scene/cameraFit";
@@ -42,6 +43,7 @@ interface Walker {
   x: number;
   y: number;
   facing: number;
+  flags: number;
   holds: boolean;
   path: [number, number][];
 }
@@ -90,7 +92,8 @@ function simulate(id: string) {
   const full = new Set(level.stations.map((_, i) => i + 1).filter(() => random() < 0.4));
   const chefs: Walker[] = [1, 2, 3].map((slot) => {
     const [x, y] = pick(tiles);
-    return { slot, x: x + 0.5, y: y + 0.5, facing: 0, holds: slot % 2 === 1, path: [] };
+    const flags = PLAYER_FLAG.connected;
+    return { slot, x: x + 0.5, y: y + 0.5, facing: 0, flags, holds: slot % 2 === 1, path: [] };
   });
   const view = {
     stations: new Map(
