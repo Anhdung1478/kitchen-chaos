@@ -1,6 +1,6 @@
 # Kitchen Chaos Implementation Plan
 
-**Goal:** Build a complete, playable, online 3D co-op cooking game for 1–4 authenticated players, with 37 dishes, 15 stages in three chapters, persistent progress and a deployable server. **Platform:** PC (desktop and laptop) browsers only, by the owner's decision of 2026-12-17: no phone, tablet or touch support is planned or tested; small desktop windows, down to 640×360, remain supported as a PC case. Macs and the Safari browser are not supported and not tested for now (nobody in the owner's group plays on a Mac); the game is built and tested in Chromium only (the real-browser passes and the end-to-end suite run in Chromium), and Firefox and Edge were not tested. Support is deferred: it is to be added later, if it is needed (when someone in the group plays on a Mac).
+**Goal:** Build a complete, playable, online 3D co-op cooking game for 1–4 authenticated players, with 37 dishes, 30 stages in six chapters, persistent progress and a deployable server. **Platform:** PC (desktop and laptop) browsers only, by the owner's decision of 2026-12-17: no phone, tablet or touch support is planned or tested; small desktop windows, down to 640×360, remain supported as a PC case. Macs and the Safari browser are not supported and not tested for now (nobody in the owner's group plays on a Mac); the game is built and tested in Chromium only (the real-browser passes and the end-to-end suite run in Chromium), and Firefox and Edge were not tested. Support is deferred: it is to be added later, if it is needed (when someone in the group plays on a Mac).
 
 **Architecture:** A pnpm monorepo. A pure, deterministic simulation (`game-core`) runs on an authoritative Node server at 60 Hz. Browsers send one input per tick and receive snapshots at 20 Hz over Socket.IO, predict their own movement with the same code at the same fixed step, and render with React Three Fiber using procedural Three.js models. Accounts and finished match results are stored in PostgreSQL through Prisma.
 
@@ -300,6 +300,30 @@ Design, rules and tasks: [plans/milestone-10.md](plans/milestone-10.md). All tas
 ## Milestone 11 — Chapters and stages (done)
 
 Three chapters with 3, 5 and 7 stages that open one after another, filling grilled bread without a plate, and a flag that opens all stages for one account. Design, rules and tasks: [plans/milestone-11.md](plans/milestone-11.md). All tasks 11.1 to 11.9 are done; the owner's own try of Chapter 1 is still open. (Result: gate on 2026-12-22 at 3bf85b2, one run without retries: eslint, typecheck and prettier clean; `pnpm test` 386 files / 9130 tests; `pnpm test:integration` 16 files / 363 tests; `pnpm e2e` 28 of 28; `pnpm e2e:prod` 3/3; real-browser pass, scripted key presses, no defects. Not verified: human play, sound, 3 players, a reconnect in the new stages, a throw over the water in 3-5, a team win in Chapter 3, and full matches of 2-4, 2-5, 3-1 and 3-3 to 3-6.)
+
+## Milestone 12 — Chapters 4 to 6 (built; gate open)
+
+Three more chapters of five stages each: Busy Street (people walk through the kitchen and push; cars knock a chef out for 2 s), Sky Balloons (planks turn between baskets over open sky) and Volcano Rim (eruptions set floor tiles on fire). The game has six chapters, 30 stages and 90 stars; the dishes, ingredients and stations are unchanged. Design, rules and tasks: [plans/milestone-12.md](plans/milestone-12.md). Tasks 12.1 to 12.17 are done.
+
+- [x] **12.1 to 12.4 Simulation:** the shared shapes and seams; walkers, cars and the knock-out; turning planks; eruptions and floor fire.
+- [x] **12.5 Layouts:** the 15 stages.
+- [x] **12.6 to 12.11 Looks, sounds and texts:** what moves in the renderer and the three themes, the new sounds, texts in English and Vietnamese, menu screens.
+- [x] **12.12 and 12.15 In the client:** prediction beside walkers and on moving or burning tiles; the match on screen.
+- [x] **12.13 and 12.14 Proof and balance:** a scripted chef plays every stage alone; star scores and order numbers from the balance model.
+- [x] **12.16 and 12.17** The chapters opened in the campaign; server and end-to-end tests.
+- [ ] **12.18** *(gate)* Documents (written) and gate.
+
+Open:
+
+- The full gate has not run.
+- No real-browser pass: nothing of this milestone has been looked at in a running app by a person. Its pictures were checked in the renderer's gallery only.
+- Frame times on the three last stages (4-5, 5-5, 6-5) are not measured.
+- The balance has had no playtest; the star scores are estimates (`balance.md`).
+- The owner has not checked the Vietnamese texts.
+
+What is known to fall short: [known-limitations.md](known-limitations.md), "Chapters 4 to 6".
+
+**Done when:** all 15 new stages can be won alone and in a group; a stage opens only after the one before it; people, cars, planks and eruptions look the same on every screen of a match and after a reload; the old stages play as before; and the full gate passes.
 
 ## Risks
 

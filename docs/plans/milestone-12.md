@@ -1,6 +1,6 @@
 # Milestone 12: chapters 4, 5 and 6
 
-**Status:** planned on 2026-12-23. Nothing is built yet. Needs [Milestone 11](milestone-11.md).
+**Status:** planned on 2026-12-23; tasks 12.1 to 12.17 are built. The gate and the browser pass of 12.18 have not run. Where the build differs from this plan, the sentence says "(changed in the build: …)". Needs [Milestone 11](milestone-11.md).
 
 **Goal:** three new chapters with five stages each: a busy street, hot-air balloons and the rim of a volcano. The game then has six chapters, 30 stages and 90 stars. The food stays the same; the kitchens themselves are the new challenge.
 
@@ -27,9 +27,9 @@ Made on 2026-12-23. The owner left the open questions to us.
 ## Chapter 4: Phố Đông Người (Busy Street)
 
 - **People walk along fixed paths** through the kitchen, in at one gate and out at another. You cannot walk through them and they never stop for you: they push you aside. If there is no room beside you, they squeeze past while you hold your place.
-- They never push you onto the road, and they never touch food or stations.
+- They never push you onto the road, and they never touch food or stations. (changed in the build: this holds for a chef who walks or stands; a dashing chef can glance off a station's corner onto the road, and a walker's push can cause the same.)
 - **Cars drive on the road** on a fixed timetable. A sign at the road's end blinks and a horn sounds 2 seconds before a car comes.
-- **A car that touches you knocks you out.** What you hold falls on the nearest free floor beside the road, and you stand at your starting place again after 2 seconds. Food lying on the road is not harmed.
+- **A car that touches you on the road knocks you out.** (changed in the build: beside the road you are always safe.) What you hold falls on the nearest free floor beside the road, and you stand at your starting place again after 2 seconds. Food lying on the road is not harmed.
 - Stages 4-1 and 4-2 have only people. Cars come in 4-3.
 
 | Stage | Name | What is new | Dishes (ingredients) | Time |
@@ -45,7 +45,7 @@ Made on 2026-12-23. The owner left the open questions to us.
 - **Each balloon has its own job,** for example ingredients and boards on one, stoves on another, plates and the serving window on the third.
 - Between the balloons is **open sky.** You cannot walk there. What falls is lost, as in the water; plates, pots and the extinguisher come back after a moment.
 - **A plank is fixed at one end beside a balloon and turns a quarter turn at a time.** It rests for 5 to 8 seconds, then turns. You can cross only while it rests between two balloons.
-- A lamp on the plank blinks for the last 1.5 seconds. When the plank turns, a chef on it is put on the nearest balloon, and food lying on it is lost.
+- A lamp on the plank blinks for the last 1.5 seconds. (changed in the build: the lamp stands beside the fixed end of the plank, over the sky, and does not turn with it; every plank's lamp blinks before the turn, also one that joins nothing just then.) When the plank turns, a chef on it is put on the nearest balloon, and food lying on it is lost.
 - You can also throw ingredients from balloon to balloon.
 
 | Stage | Name | What is new | Dishes (ingredients) | Time |
@@ -64,6 +64,8 @@ Made on 2026-12-23. The owner left the open questions to us.
 - A floor fire can set a counter, board, stove or grill beside it on fire, like the fires of today.
 - **The extinguisher puts it out,** in the same 1.5 seconds as any fire. A floor fire also burns out alone after 30 seconds.
 - Embers never land on a starting place or in front of the extinguisher's counter.
+
+(changed in the build: "a chef is never trapped by a fire" now holds for station fires only. A chef whom an ember moves can land up to 2.4 tiles away, across a counter or a corner of lava when every nearer tile burns, and an extinguisher lying in a burning tile cannot be picked up until that fire is out.)
 
 | Stage | Name | What is new | Dishes (ingredients) | Time |
 |---|---|---|---|---|
@@ -93,7 +95,7 @@ All 15 new stages can be won alone and in a group; a stage opens only after the 
 
 Read this first in every task: `.orchestrator/orchestrator/core-context.md` (rules of the simulation), then the sections of this part that your task names. The rules of `contracts.md` stay in force; this document adds to them. The simulation stays pure: only `+ - * /`, `Math.sqrt/abs/min/max/floor/round/trunc`, no trigonometry, `Math.random` or `Date`; numbers of the game come from `tuning()`; seconds become ticks with `ticks()`.
 
-How far the drafts were checked: all 15 layouts below passed the present level checks and the spawn check for 1 to 4 players (with a road and a plank counted as floor, a gate as wall), and the starting numbers passed the balance checks with the changes of B8. The scripted solo chef won every stage in seeds 1 to 3 with at least 2 stars on a still copy (no walkers, no cars, no fire, and all planks of a stage in step like one gangplank). The walkers' and cars' timetables were simulated for the whole match. **Not checked:** the solo chef with the real mechanics. That is task 12.13.
+How far the drafts were checked: all 15 layouts below passed the present level checks and the spawn check for 1 to 4 players (with a road and a plank counted as floor, a gate as wall), and the starting numbers passed the balance checks with the changes of B8. The scripted solo chef won every stage in seeds 1 to 3 with at least 2 stars on a still copy (no walkers, no cars, no fire, and all planks of a stage in step like one gangplank). The walkers' and cars' timetables were simulated for the whole match. **Not checked:** the solo chef with the real mechanics. That is task 12.13. (changed in the build: checked; the results are in `docs/known-limitations.md`.)
 
 ## B1. Shared shapes
 
@@ -223,7 +225,7 @@ Steps 1 to 3 as today. Then:
 
 1. Step 4: `tickEnvironment` (planks turn, embers land, fires burn out).
 2. Step 4b, new: every present chef with `outUntilTick === t` comes back: `outUntilTick = null`, event `chefBack`. The body already stands at the spawn.
-3. Step 5: players in slot order. For a chef who is not out: remember the position before the tick's movement, step all inputs, then call `afterMoveStep` once **before** `resolvePrep`. For a chef who is out: take and acknowledge the inputs, but apply none of them (no move, no E, no throw, no Space), and set `lastPrep = false`.
+3. Step 5: players in slot order. For a chef who is not out: for each input remember the position before it, step it, resolve E and Q, then call `afterMoveStep`; without an input call it once; all of it **before** `resolvePrep`. (changed in the build: the push was once per tick; it is now applied after each input, as the client's prediction does it.) For a chef who is out: take and acknowledge the inputs, but apply none of them (no move, no E, no throw, no Space), and set `lastPrep = false`.
 4. Step 6: chef pushes, without the chefs who are out.
 5. Step 6b, new: `hitByCars(state, events)`.
 6. Steps 7 to 13 as today. `tickFire` also handles floor fires (B5).
@@ -239,18 +241,19 @@ Nothing of this runs in the countdown or after the finish, because the tick retu
 1. `a = d · h` (how far the chef is ahead), `l = d · side`.
 2. **Chef beside or behind** (`a ≤ 0`): the goal is the point at distance `R` from the walker in the direction of `d` (straight behind the walker when `d` is shorter than 1e-9).
 3. **Chef ahead** (`a > 0`): choose a side: the sign of `l`, `+1` when `l` is 0. A side is free when the tile next to the chef's own tile on that side is walkable, and is not road unless the chef's own tile is road. If it is not free, take the other side. If neither is free, there is no goal: the walker **squeezes past**. Otherwise the goal is `walker + h · a + side · sign · sqrt(R² − a²)`.
+   (changed in the build: in steps 2 and 3 alike, a goal that lies on a road tile is dropped when the chef's own tile is not road.)
 4. With a goal: move the body towards it by at most `walkerPushMax`, then `resolveTileCollision`.
-5. Then, or with no goal: if the chef is still closer than `R` to this walker **and** closer than `before` was, put the body back to `before` with speed 0. So nobody can walk through a walker, but the walker always gets past.
+5. Then, or with no goal: if the chef is still closer than `R − 1e-9` to this walker, closer than `before` was, **and** the chef's own movement (or an earlier walker's push) brought it closer, put the body back to `before` with speed 0. So nobody can walk through a walker, but the walker always gets past. (changed in the build: the third condition is new; a chef already deep inside a walker that is squeezing past can step out on the other side.)
 
 Speed, facing and dash are otherwise untouched. A chef who chops or washes keeps doing so if they can still reach the station.
 
-**Edge cases.** Two walkers meeting: the content must not allow it (B7, check 4); if it happened they would pass through each other. A disconnected chef is pushed like any other. A chef who is out is not. Items on the floor and flying food ignore walkers. Two walkers on one chef: both are applied, in order. A chef on the gate's neighbour tile when a walker enters: pushed aside, as anywhere. In one tick the server applies the push once, while the client applies it after each replayed input; reconciliation takes up the small difference when a tick had no input or two.
+**Edge cases.** Two walkers meeting: the content must not allow it (B7, check 4); if it happened they would pass through each other. A disconnected chef is pushed like any other. A chef who is out is not. Items on the floor and flying food ignore walkers. Two walkers on one chef: both are applied, in order. A chef on the gate's neighbour tile when a walker enters: pushed aside, as anywhere. The server and the client both apply the push after each input, and once in a tick without one. (changed in the build: the server applied it once a tick.)
 
 ## B3. Cars and the knock-out
 
 **Where they are.** Let `N` be the grid's length along the lane. Pass `n` starts at `T = offsetSeconds + n · everySeconds` after play begins. The car's centre runs at `carSpeed` from 2 tiles outside one end to 2 tiles outside the other: `u = −2 + carSpeed · (time − T)` for direction 1, and `N + 2 − carSpeed · (time − T)` for −1. It exists while `u` is between −2 and `N + 2`. The other coordinate is `at + 0.5`. Export `carsAt(level, def, ticksSinceStart): { lane; n; x; y; direction; vehicle }[]` and `carWarnings(level, def, ticksSinceStart): boolean[]` (per lane: true in the `carWarnSeconds` before each `T`).
 
-**The hit** (step 6b): for each present chef who is not out, in slot order: if the chef's centre is inside any car's box (its length along the lane, its width across) grown by `carHitMargin` on every side, the chef is knocked out:
+**The hit** (step 6b): for each present chef who is not out, in slot order: if the chef's centre is on a `road` tile and inside any car's box (its length along the lane, its width across) grown by `carHitMargin` on every side, the chef is knocked out (changed in the build: the road tile is new, so the pavement is always safe; on a two-lane road a van reaches 0.15 tiles, a scooter 0.05, into the next lane):
 
 1. Event `knockedOut` with the slot and the place.
 2. A held item goes to the nearest free floor tile that is **not road**: `dropHeldNearChef` with a new option `avoidRoad`. The search still walks over road tiles. If there is no such tile, the present rule holds (it is lost and equipment comes back at its home), so equipment is never lost.
@@ -270,7 +273,7 @@ A chef who is **out** cannot be pushed, hit, moved by a plank or an ember, catch
 
 **When it starts to turn** (server step 4, and `predictEnvStep` on the client, in one tick for all planks): the tiles become solid; chefs on them go to the nearest basket tile by `settleChefsOffTiles`; items lying on them get `loseToWater`. When the turn ends, the new direction's tiles become walkable. `settleChefsOffTiles` never puts a chef on a plank tile, because all plank tiles are dynamic tiles.
 
-**Edge cases.** A chef in the middle of a 3-tile plank is moved up to 2 tiles, to the nearer end (tie: the present rule, lower y, then lower x). A throw that ends over a plank tile lands on it while it can be walked, and is lost otherwise. A direction that does not join is only a picture: its tiles stay solid. Export `planksAt(level, def, ticksSinceStart): { index; from: Direction; to: Direction; turned: number; joined: boolean; warning: boolean }[]` (`turned` 0 to 1; `warning` in the last 90 ticks of a rest in a joining direction).
+**Edge cases.** A chef in the middle of a 3-tile plank is moved up to 2 tiles, to the nearer end (tie: the present rule, lower y, then lower x). A throw that ends over a plank tile lands on it while it can be walked, and is lost otherwise. A direction that does not join is only a picture: its tiles stay solid. Export `planksAt(level, def, ticksSinceStart): { index; from: Direction; to: Direction; turned: number; joined: boolean; warning: boolean }[]` (`turned` 0 to 1; `warning` in the last 90 ticks of a rest in a joining direction). (changed in the build: on screen every plank's lamp blinks in the last 90 ticks of a rest, joined or not.)
 
 ## B5. Eruptions and floor fires
 
@@ -304,7 +307,7 @@ export interface CarPose { vehicle: "van" | "scooter"; x: number; y: number; ang
 export interface PlankPose { angle: number; joined: boolean; warning: boolean }
 export interface EruptionPose {
   rumble: number; // 0 to 1
-  shadows: readonly { x: number; y: number; grown: number }[]; // tile, 0 to 1; the ember falls in the last 0.4
+  shadows: readonly { x: number; y: number; grown: number }[]; // tile, 0 to 1; the ember falls in the last 0.4 of the fall (changed in the build: 0.6 s of 1.5 s, not 0.4 s)
   fires: readonly { x: number; y: number }[]; // tiles
 }
 setWalkers(poses: readonly WalkerPose[]): void;
@@ -322,9 +325,9 @@ New model keys: `walker:shopper`, `walker:porter`, `walker:tourist`, `vehicle:va
 
 - **Prediction:** `applyEnvToWorld` before each step as today, `predictAfterMove` after it (live step and every replayed step), and the knocked-out rule of B3.
 - **Entity view:** an `EnvSnap` counts as changed when its `phase`, `since`, `embers` or `fires` differ. Export `burning tiles` as `view.floorFires: ReadonlyMap<string, { x; y; progress }>` with the key `"x,y"`.
-- **Time for looks:** walkers, cars, planks and embers are drawn at the tick of the local prediction (as the gangplank is), not the tick of the last snapshot.
+- **Time for looks:** walkers, cars, planks and embers are drawn at the tick of the local prediction (as the gangplank is), not the tick of the last snapshot. (changed in the build: at a smoothed time from 1 tick behind to 4 ticks ahead of it; a larger lead is set back in one step, and nothing moves after the match has ended. An ember's landing ring shows only in the last `emberFallSeconds`; `rumble` rises to 1 in 0.5 s, holds through the rumble and falls in 0.5 s.)
 - **A knocked-out chef** is not drawn, has no name label, shadow, prompt or target. At the event: a burst `dashPuff` and four stars (`sparkle`) at the place. At `chefBack`: `sparkle` at the spawn.
-- **HUD:** the own chef's knock-out shows the message `hud.knockedOut` until the return. The rumble shows the banner `hud.eruption` with a warning icon for the 3 s of phase 1 (also after a rejoin). A burning tile that is being sprayed shows the same green ring as a burning station; the prompt is the present `prompt.spray`.
+- **HUD:** the own chef's knock-out shows the message `hud.knockedOut` until the return. The rumble shows the banner `hud.eruption` with a warning icon for the 3 s of phase 1 (also after a rejoin). A burning tile that is being sprayed shows the same green ring as a burning station; the prompt is the present `prompt.spray`. (changed in the build: a burning tile shows the ring while its extinguishing progress is above 0, also after the spraying stops, and a burning station, which had no such ring, now shows it too, in every chapter. At most 8 fires burn at full strength; above that each gets 8/n of it. At most 2 floor-fire sound loops play, for the two fires nearest the own chef.)
 - **Reduced motion:** no camera shake at all, for anybody; the rumble is shown by the banner, the sound and stones that hop. With reduced motion the stones do not hop.
 - **Sounds** (`apps/web/src/audio`): one-shots `carHorn`, `carPass`, `knockout`, `chefBack`, `plankCreak`, `plankLock`, `rumble`, `emberLand`, `walkerStep`; loop `wind` (sky, level 0.12, quiet under the music). Events map: `knockedOut` → `knockout`, `chefBack` → `chefBack`, `rumble` → `rumble`, `emberLanded` → `emberLand`, `floorFireOut` → `fireOut`. The timed ones come from the look functions: horn when a warning begins, `carPass` when a car enters, `plankCreak` when a turn begins, `plankLock` when it ends, `walkerStep` every 0.45 s for the walker nearest to the own chef within 4 tiles. A floor fire uses the present `fire` loop with the key `floorfire:x,y`.
 - **Mini map:** colours for `road`, `gate`, `plank`; per theme, water is blue-green (floating), pale sky blue (sky) or orange (lava).
@@ -333,7 +336,7 @@ New model keys: `walker:shopper`, `walker:porter`, `walker:tourist`, `vehicle:va
 
 All models are our own low-poly designs. No picture, model, level or name of another game may be copied.
 
-- **Busy street:** late afternoon, warm low sun. Ground: grey paving with small coloured tiles; road: dark asphalt with a dashed line between two lanes and white bars where a walker's route crosses it. Walls are low planters and market barriers; a gate is an opening with two bollards and a rope. Round it: narrow house fronts with shutters, balconies with plants, power poles with cables, parked bicycles, sign boards without real brands. The car sign is a yellow lamp on a post at the lane's entry gate, with two lights that blink in turn.
+- **Busy street:** late afternoon, warm low sun. Ground: grey paving with small coloured tiles; road: dark asphalt with a dashed line between two lanes and white bars where a walker's route crosses it. (changed in the build: every stage with a road shows at least one painted crossing; where no walker route crosses, one is painted at the middle of each lane, on 4-3 and 4-4. A crossing does not protect from cars.) Walls are low planters and market barriers; a gate is an opening with two bollards and a rope. Round it: narrow house fronts with shutters, balconies with plants, power poles with cables, parked bicycles, sign boards without real brands. The car sign is a yellow lamp on a post at the lane's entry gate, with two lights that blink in turn.
 - **Sky balloons:** bright morning. The sky is one large plane far below with soft clouds that drift slowly (still at Low). Each basket is a floor of woven wicker with a wooden rim; above each group of baskets, outside the play field and never between the camera and a chef, ropes lead up to a striped balloon with a burner. The turning plank is a wooden board with rope rails on an iron pivot, with a lamp on the pivot that blinks as the warning.
 - **Volcano rim:** dusk, red light from below. Ground: dark basalt with glowing cracks; walls: rough rock. Lava uses the water plane's way of work with its own moving shader (bright crust plates that drift; flat colour at Low). Behind the kitchen stands the cone, with a glow that swells with `rumble`. Ember: a small glowing rock with a short trail. Shadow: a dark ring that fills. Floor fire: scorched tile with flames of the present effect.
 
@@ -376,6 +379,8 @@ Stage names and chapter names are in B7. Other keys:
 Coordinates are (column, row) from 0. New symbols: `:` road, `H` gate, `+` plank; `~` is sky in Chapter 5 and lava in Chapter 6. The numbers are **starting values** that pass the checks of B8; task 12.14 may change every number, but not the layouts, unless a stage cannot be won.
 
 A builder may change a layout when a check fails. Keep the idea, the size limits (17 × 11) and the jobs of the balloons.
+
+(changed in the build: task 12.14 retuned many of the numbers in the tables below. The level files in `packages/game-content/src/levels/` hold the final ones, and `docs/balance.md` lists them with the stars. The one change of rule is on 6-5, see there.)
 
 ### Checks for the new levels
 
@@ -959,6 +964,8 @@ environment: [{ id: "eruption", firstSeconds: 20, everySeconds: 38, embers: [4, 
 | 3 | 14.25 s | 4 | 1.4 | 20 / 20 / 20 / 20 / 20 | 160 / 405 / 710 | 5 | 0 |
 | 4 | 10.75 s | 5 | 1.33 | 20 / 20 / 20 / 20 / 20 | 220 / 550 / 975 | 6 | 0 |
 
+(changed in the build: a lone chef is never ordered `rice-pork-egg`. Profile "1" has the weights 25 / 0 / 25 / 25 / 25, deadline × 2.71 and the stars 65 / 120 / 215.)
+
 ## B8. Balance
 
 The model (`packages/game-core/scripts/balance/model.ts`) learns these costs. They are assumptions, listed in `MODEL` and in the report like the others.
@@ -985,7 +992,7 @@ A weak place to look at first: alone, the model's average player finishes only 3
 ## B9. Changes to the rulings
 
 1. **A walker never waits.** The ruling said two things that exclude each other: a walker's place depends only on the tick, and a walker waits when it cannot push a chef aside. We kept the first, because the client must predict it. When there is no room, the walker squeezes past and the chef holds their place (B2).
-2. **Walkers do not push a chef onto a road,** so nobody is run over without their own fault.
+2. **Walkers do not push a chef onto a road,** so nobody is run over without their own fault. (changed in the build: narrowed to a chef who walks or stands. A dashing chef can glance off a station's corner onto the road without steering there, by the movement rule of contracts §3.4, and a walker's push that presses a dashing chef into a corner can do the same on the next step: 0 to 4 of about 150 road crossings a match.)
 3. **The food in a plate or pot under an ember burns;** the plate or pot stays. That is what a station fire does today.
 4. **An ember also spares the free tiles beside the extinguisher's counter on all sides,** not only in front: the counter often stands in the middle.
 5. **Times:** 5-4, 5-5 and 6-5 last 5:30, longer than any stage of today, because each dish takes longer there.
@@ -1013,101 +1020,101 @@ Every task: test first; `pnpm exec prettier --check` and `pnpm exec eslint` on t
 
 Tasks of one wave own different paths. Run at most three or four at once. Start with 12.2, 12.4, 12.5 and 12.6: the rest waits for them.
 
-- [ ] **12.1 Contract, schema and seams** (hard)
+- [x] **12.1 Contract, schema and seams** (hard)
   - Owns: everything in `packages/shared/src/protocol`; in game-content `schema.ts`, `stations.ts`, `tuning.ts`, `vehicles.ts` (new), `modelKeys.ts`, `index.ts`, `test-support/grid.ts`, `levels/upcoming.ts` (new); in game-core `environment/types.ts`, `mechanics.ts`, `snaps.ts`, `index.ts` and one new stub file per mechanic (`walkers.ts`, `cars.ts`, `turningPlanks.ts`, `eruption.ts`), `level/load.ts`, `level/types.ts`, `match/types.ts`, `match/tick.ts`, `match/create.ts`, `snapshot/*`; and, only so that all packages compile, the lists that name every theme, tile, mechanic or event: renderer `keys.ts`, `blockout.ts`, `style/palette.ts`, `scene/lighting.ts`, `environments/fixtures.ts`, `environments/ascii-layout.ts`, `builtins.ts`, `stations/tiles.ts`, web `ui/theme.ts`, `ui/Backdrop.tsx`, `scene/blockout.ts`, `audio/events.ts`, `scene/effectsForEvents.ts`, `pictures/settings.ts`, and `scripts/balance/model.ts` (`FIRST_STAR` only).
   - Build: all shapes of B1. The loader reads the three new tiles (gate solid; road walkable; plank solid except in the first direction), works out each plank's joining directions, and reports `+` without `turning-planks`, `:` without `cars`, and `H` without either `walkers` or `cars`, as it does for `=`. The tick order of B1 with the calls in place; `hitByCars` and the four mechanics are stubs that do nothing and are typed fully. `envSnaps` uses `toSnap`. In the renderer and the web app the new themes look like the test kitchen (pictures: like the floating restaurant) until later tasks. New events make no sound and no effect yet. `upcoming.ts` exports `UPCOMING_LEVELS: readonly LevelDef[] = []` and `UPCOMING_CHAPTERS: readonly ChapterDef[] = []`; both leave the package through `index.ts`. `CHAPTERS` and `ALL_LEVELS` do not change.
   - Tests: every new shape accepted and each wrong field refused (diagonal route, speed 0, directions that jump half a turn, `everySeconds` 35 for an eruption, four ember numbers); a gangplank snapshot is unchanged; a small fixture level per mechanic loads with the right solid tiles; a joining and a non-joining direction; a full snapshot with embers and fires through the zod schema and back; the state digest of an old stage over 2,000 ticks is the same as before the change.
   - Check: `pnpm typecheck` for all packages; all test files of shared and game-content; `environment`, `level`, `match` and `snapshot` tests of game-core; renderer `keys`, `audit` tests; web tests of `game` and `ui`.
 
-- [ ] **12.2 Walkers, cars and the knock-out** (hard)
-  - Owns: game-core `environment/walkers.ts`, `environment/cars.ts`, `match/knockout.ts` (new), `match/tick.ts`, `match/players.ts`, `items/floor.ts`, `interaction/throw.ts`, `physics/push.ts`, `testing/street.ts` (new fixture level).
+- [x] **12.2 Walkers, cars and the knock-out** (hard)
+  - Owns: game-core `environment/walkers.ts`, `environment/cars.ts`, `match/knockout.ts` (new) (changed in the build: there is no such file; the knock-out is a private function of `environment/cars.ts`, and the shared road test is `isOnRoad` in `items/floor.ts`), `match/tick.ts`, `match/players.ts`, `items/floor.ts`, `interaction/throw.ts`, `physics/push.ts`, `testing/street.ts` (new fixture level).
   - Build: B2 and B3 completely, with the exported functions `walkersAt`, `carsAt`, `carWarnings`.
   - Tests: positions at the start, on a corner and at the end; the push from the front, the side and behind; the other side is taken when the first is blocked, and when it is road; a one-tile lane: the chef holds and the walker gets past within 1.5 s; no push ever puts a chef into a solid tile (10,000 random cases); nobody gets through a walker by walking or dashing; warnings start 120 ticks before the car; a hit on each side of the box and a miss just outside; the item of a chef in the middle of a two-lane road falls beside it; a pot is never lost; back after exactly 120 ticks at the own spawn; inputs while out are acknowledged and do nothing; a disconnected chef is hit once; an item on the road and a throw over a car are untouched; a chef who is out catches nothing. Fuzz: 8,000 ticks with four random chefs on the fixture level, all invariants hold.
   - Check: these files, `match/world.test.ts`, `match/determinism` tests, `fuzz-real.test.ts`.
 
-- [ ] **12.3 Turning planks** (medium)
+- [x] **12.3 Turning planks** (medium)
   - Owns: game-core `environment/turningPlanks.ts`, `environment/settle.ts`, `testing/balloons.ts` (new fixture level).
   - Build: B4 completely, with `planksAt`.
   - Tests: the directions over three full cycles; walkable tiles in each phase, with `isWalkableAt` equal to the server's tiles on every tick of 60 s; before play begins the first direction rests; a chef on each of the three tiles when it turns; an ingredient on the plank is destroyed, a pot comes back at its home after 3 s; a throw onto the plank resting and turning; two planks that change in the same tick; `predictEnvStep` moves the chef on the same tick to the same place as the server.
   - Check: `environment` tests, including the gangplank's.
 
-- [ ] **12.4 Eruptions and floor fire** (hard)
+- [x] **12.4 Eruptions and floor fire** (hard)
   - Owns: game-core `environment/eruption.ts`, `processing/*`, `interaction/targeting.ts`, `interaction/prep.ts`, `interaction/view.ts`, `interaction/prompt.ts`, `interaction/types.ts`, `testing/volcano.ts` (new fixture level).
   - Build: B5 completely.
   - Tests: the phases on the right ticks; the same seed gives the same tiles and another seed others; 2,000 eruptions never choose a spawn, a tile beside the extinguisher or a burning tile; an ember on a chef, a loose ingredient, bread with fillings, a plate of food, a pot with food, a dirty stack and the extinguisher; no walking, dropping or picking up on a burning tile; a throw onto it is lost; it lights a neighbour counter after 600 ticks; two chefs spraying one tile take 90 ticks; a stopped spray keeps its count; it goes out alone after 1,800 ticks and the item can be picked up; station before tile in the aim; the last eruption is left out near the end of the match; the prompt offers spraying a tile and never offers E on a burning tile.
   - Check: these files, the fire and prompt tests of today, `fuzz-real.test.ts`.
 
-- [ ] **12.5 The 15 layouts** (medium)
+- [x] **12.5 The 15 layouts** (medium)
   - Owns: game-content: 15 new level files in `levels/`, `levels/upcoming.ts`, `levels/chapter4.test.ts`, `chapter5.test.ts`, `chapter6.test.ts` (new), `levels.test.ts`, `levels/spawnAccess.test.ts`, `recipeReachability.test.ts`, `test-support/levelChecks.ts` (new).
   - Build: the levels of B7 exactly, each in its own file named after its id and written like `dinner-rush.ts`; the three chapters in `UPCOMING_CHAPTERS` and the levels in `UPCOMING_LEVELS`. The existing checks run over the old and the upcoming levels. The new checks of B7 are functions in `levelChecks.ts`.
   - Tests: each new check also has a test in which it fails on a broken copy of a level. The test "gives no other level an = tile or an environment mechanic" becomes: the levels of chapters 1 to 3 have only the mechanics they have today.
   - Check: the named test files.
 
-- [ ] **12.6 Renderer groundwork** (medium)
+- [x] **12.6 Renderer groundwork** (medium)
   - Owns: renderer `keys.ts`, `types.ts`, `builtins.ts`, `style/*`, `stations/tiles.ts`, `scene/*`, `environments/level-builder.ts`, `environments/fixtures.ts`, `environments/ascii-layout.ts`, `environments/index.ts`, `environments/facing.ts`, `environments/water-plane.ts`, `environments/floating-restaurant/*`, `audit/*`, `gallery/*`, `index.ts`, and three new folders `environments/busy-street`, `environments/sky-balloons`, `environments/volcano-rim` with placeholders.
   - Build: the API, model keys and budgets of B6. The special cases "is it the floating restaurant" become properties of a theme (`surroundings: "ground" | "water" | "sky" | "lava"`, wall heights, floor kind), so that each new theme only fills in its own folder: `palette.ts`, `lighting.ts`, `floor.ts`, `env.ts`, `register.ts`, `movers.ts`. The five `LevelView` methods work with plain block models in the placeholder files. A gallery view per theme moves the things on a timer.
   - Tests: each setter shows, moves and hides the right number of things and allocates nothing after the first call; `dispose` releases everything; the old three kitchens give the same static statistics as before; key, budget and coverage audits include the new keys.
   - Check: all renderer tests (they are fast), and `pnpm exec vitest run --project @kc/web apps/web/pictures` (old pictures unchanged).
 
-- [ ] **12.7 Sounds** (medium)
+- [x] **12.7 Sounds** (medium)
   - Owns: `apps/web/src/audio/**`.
   - Build: the sounds of B6 in new files `synth/street.ts`, `synth/sky.ts`, `synth/volcano.ts`, their levels, and the event map. All made from oscillators and noise like the others; the horn is two short notes, friendly and not loud; the walker's step is quieter than a chef's (level 0.12).
   - Tests: as for every present sound (peak within its level, ends, cleans up), the event map, the sound board lists them.
   - Check: audio tests.
 
-- [ ] **12.8 Texts and menu screens** (medium)
+- [x] **12.8 Texts and menu screens** (medium)
   - Owns: `apps/web/src/i18n/*`, `screens/howto/*`, `screens/lobby/*`, `screens/profile/*`, `screens/menu/*`, `campaign/*`, `ui/theme.ts`.
   - Build: all texts of B6 and the stage names and blurbs of B7, in both languages. How to play shows the four tips after `plank`. The picker with six chapter tabs, at 1280 × 720, 1920 × 1080 and 640 × 360, in both languages: no cut names; when they do not fit in one row, two rows of three. The mini map draws roads, gates and planks. `campaign/testing/fullCampaign.ts` (made-up stage ids) gets the three new chapters with five stages each, and the tests that use it count 90 stars. Tests that count the real campaign (3 chapters, 45 stars) stay as they are until 12.16.
   - Tests: catalogue and length tests; the picker with six chapters, 4-1 locked with "Win 3-7 first"; the mini map of an upcoming level of each new chapter (pass the level in, do not look it up).
   - Check: the tests of these folders.
 
-- [ ] **12.9 Look: Busy Street** (hard)
+- [x] **12.9 Look: Busy Street** (hard)
   - Owns: renderer `environments/busy-street/**`, `gallery/views/busy-street.view.ts`.
   - Build: the theme of B6: three walkers with a walk driven by `walked`, van, scooter with sidecar, car sign, road, crossing bars, gate, house fronts, light.
   - Tests: budgets; the environment leaves the play field free (`expectEnvRespectsGrid`); a walker's feet move with `walked` and stand still when it does not change; wheels turn; nothing hides a chef from the game camera.
   - Check: renderer tests of the folder and the audits; screenshots of the gallery at Low and High, looked at by the builder.
 
-- [ ] **12.10 Look: Sky Balloons** (hard)
+- [x] **12.10 Look: Sky Balloons** (hard)
   - Owns: renderer `environments/sky-balloons/**`, `gallery/views/sky-balloons.view.ts`.
   - Build: the theme of B6. Baskets are found from the grid (connected floor with its stations), each gets a rim, ropes and a balloon outside the camera's view of the play field. The plank turns by its `angle`, its rails are open only when `joined`, the lamp blinks by `warning`.
   - Tests and check: as 12.9; the plank covers exactly its tiles at each quarter; clouds do not move at Low.
 
-- [ ] **12.11 Look: Volcano Rim** (hard)
+- [x] **12.11 Look: Volcano Rim** (hard)
   - Owns: renderer `environments/volcano-rim/**`, `gallery/views/volcano-rim.view.ts`.
   - Build: the theme of B6: lava shader, cone with glow, stones, embers with trail, growing shadow, scorched tile. Colours of fire, shadow and lava must stay apart for a colour-blind player: the shadow is a ring that fills, not only a colour.
   - Tests and check: as 12.9; lava is flat at Low with 2 triangles; ten embers and forty fires stay inside the frame budget.
 
-- [ ] **12.12 Prediction and match view in the client** (hard)
+- [x] **12.12 Prediction and match view in the client** (hard)
   - Owns: web `game/coreAdapter.ts`, `game/prediction.ts`, `game/runtime.ts`, `game/entityView.ts`, `game/interpolation.ts`, `game/debugHook.ts`, `game/testing/*`, and new `game/streetAgreement.test.ts`, `plankAgreement.test.ts`, `eruptionAgreement.test.ts`.
   - Build: B6 "Web", first four points. The debug hook's `env` keeps `gangplank` and gets `walkers` (list of x, y), `cars` (list), `planks` (list of joined), `floorFires` (keys) and `out` (own chef).
   - Tests, in the pattern of `gangplankAgreement.test.ts` on the fixture levels with 0, 100 and 250 ms of delay: standing before, walking into and dashing at a walker: no correction above 0.2 tiles; crossing a plank and being on it when it turns: the same tile as the server; an ember landing on the own chef; a floor fire that is put out frees the tile; a knock-out and the return: exactly two jumps, inputs keep being acknowledged; a rejoin while out and in the middle of an eruption; a remote chef does not slide from the road to the spawn. Bad extra data in a snapshot gives one warning and no crash.
   - Check: all tests in `apps/web/src/game`.
 
-- [ ] **12.13 Bots and the solo check** (hard)
+- [x] **12.13 Bots and the solo check** (hard)
   - Owns: game-core `src/testing/*` (but not the three fixture levels), `match/solo.content.test.ts`, `match/fuzz-real.test.ts`, `match/recipes.content.test.ts`, `environment/settle.content.test.ts`, `level/load.content.test.ts`.
   - Build: the checks run over `[...listLevels(), ...UPCOMING_LEVELS]`. The map for planning counts road and planks as walkable; road and plank tiles are never a place to stand and work. The walker of the driver: before it enters a road it waits until `carsAt` shows no car within reach of the whole crossing for the time it needs plus 0.5 s; before it enters a plank it waits until the plank rests in the right direction for the time it needs plus 0.3 s, and it plans over the plank that comes first; a walker that blocks it is waited out, then planned round; a burning tile is walked round, and when there is no other way, or the station it needs burns, it puts its item down, fetches the extinguisher, sprays, brings the extinguisher back to its counter and goes on. The bot does not read the future of the random numbers: only embers that are already in the state. The wait limit comes from a new function `longestWait(level)` in place of `retractedSeconds`.
   - Tests: every dish of every new stage inside its deadline, with at most 60 % of it used; whole matches with seeds 1 to 3 on each of the 30 stages: no order runs out and at least 1 star; no knock-out of the bot in any match; the limit for the push off a plank becomes 2.2 tiles; four random chefs for 8,000 ticks on 4-5, 5-5 and 6-5: knock-outs, lost items, embers on chefs and sprayed tiles all occur, and all invariants hold. If a stage cannot be won, report which and why; do not lower the bar.
   - Check: the named tests, one file at a time.
 
-- [ ] **12.14 Balance** (hard)
+- [x] **12.14 Balance** (hard)
   - Owns: game-core `scripts/balance/**`, `scripts/balance.ts`, `docs/balance.md`, and the `profiles` in the 15 level files of 12.5.
   - Build: the costs and changed rules of B8. The model reads planks, lanes, routes and eruptions from the level. Then the numbers of all 15 stages for 1 to 4 players, the generated tables, and a short text for each new chapter. The tests run over `[...CHAPTERS, ...UPCOMING_CHAPTERS]` (levels by a small lookup over both lists).
   - Tests: each cost by hand on a small level; `chapter.test.ts` green for all six chapters; the numbers of the old 15 stages do not change.
   - Check: the balance tests; then 12.13's solo test once more. If 12.13 is still running, do that part after it.
 
-- [ ] **12.15 The match on screen** (hard)
+- [x] **12.15 The match on screen** (hard)
   - Owns: web `scene/*`, `screens/hud/*`, `screens/game/*`, `game/audioBridge.ts`, `game/soundDeriver.ts`, `game/view/*`.
   - Build: one file `scene/environmentLooks.ts` that turns the core's functions into the renderer's poses each frame, `levelLayout.ts` with lanes and planks, everything else of B6 "Web". The shader warm-up includes the new materials, so that the first eruption or car does not stutter.
   - Tests: looks at chosen ticks for each mechanic; the banner and the message appear and go, also after a rejoin; no prompt while out; the sounds start once per car, turn and rumble; reduced motion.
   - Check: tests of these folders. Because the levels are not open yet, the tests pass a level in by hand.
 
-- [ ] **12.16 Opening the chapters** (medium)
+- [x] **12.16 Opening the chapters** (medium)
   - Owns: game-content `chapters.ts`, `levels/index.ts`, `levels/upcoming.ts` (deleted), `index.ts` and every test there that counts; the imports of `UPCOMING_*` in game-core; renderer `audit/content-consistency.test.ts`; web `campaign/*`, `i18n/catalogue.test.ts`, the tests in `screens/lobby`, `screens/profile` and `screens/menu`, `ui/Backdrop.tsx`, `scene/GameCanvas.module.css`, `apps/web/pictures/*`, `src/assets/pictures/*`; server tests that count stages.
   - Build: the 15 levels in `ALL_LEVELS` and the three chapters in `CHAPTERS`, in campaign order. Then `pnpm pictures:build` for the three backdrops, with settings that suit each kitchen; look at the pictures.
   - Tests: the campaign has 3, 5, 7, 5, 5, 5 stages; 4-1 opens after 3-7 and not before; `campaign.complete.test.ts`; server `stages.test.ts` and `catalog.test.ts`; totals of 90.
   - Check: `pnpm typecheck`, all tests of game-content, server unit tests, web `campaign`, `screens/lobby`, `ui`, `pictures`.
 
-- [ ] **12.17 Server and end-to-end tests** (medium)
+- [x] **12.17 Server and end-to-end tests** (medium)
   - Owns: `tests/integration/*`, `tests/e2e/*`, `apps/server/src/**/*.test.ts`.
   - Build: no server code should be needed; if a test shows otherwise, report it. Integration: an account that has won 3-7 can start 4-1 and an account that has not cannot; a rejoin in 6-1 during an eruption gets embers and fires in its first snapshot. End to end: `levels-smoke.spec.ts` gets one stage of each new chapter with two players (4-3: a chef on the road is knocked out and back within 3 s on both screens; 5-1: both screens show the same resting direction and a chef crosses; 6-1: a floor fire shows on both screens and is sprayed out), and the medium-quality render check for the three themes.
   - Check: these specs alone. Browser windows of agents open only on the third Windows desktop: start `.orchestrator/orchestrator/desktop3.ps1` first and never call `bringToFront()`. Port 3000 belongs to another program.
@@ -1119,7 +1126,7 @@ Tasks of one wave own different paths. Run at most three or four at once. Start 
 
 ## B11. Risks and what could not be decided
 
-- **Winning alone with the real mechanics** is not proven, only on still copies (see the start of Part B). The stages to watch are 5-3 and 5-5, where the still copies scored lowest: 110 to 127 points with 1 star at 50 and 55. If one fails: first a longer rest of the planks, then a shorter menu.
+- **Winning alone with the real mechanics** is not proven, only on still copies (see the start of Part B). (changed in the build: proven for a scripted chef, with the limits listed in `docs/known-limitations.md`.) The stages to watch are 5-3 and 5-5, where the still copies scored lowest: 110 to 127 points with 1 star at 50 and 55. If one fails: first a longer rest of the planks, then a shorter menu.
 - **The bots of 12.13 are the largest single piece of work,** above all the fire-fighting. If it takes too long, split it: movement (road, planks, walkers) first, fire second.
 - **How it feels** cannot be read from code: the push of the walkers, the size of a car's hit box, the number of embers. All of these are single numbers in `tuning.ts` or in a level.
 - **The knock-out looks late on a slow connection** (change 6). If players complain, the client could freeze its own chef at the predicted hit; that needs a way back when the server disagrees.
