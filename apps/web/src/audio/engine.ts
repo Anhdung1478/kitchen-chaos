@@ -136,6 +136,14 @@ const MUSIC_FADE_MS = 600;
 const DEFAULT_MAX_ONE_SHOT_VOICES = 24;
 const DEFAULT_MAX_LOOP_VOICES = 10;
 
+/** Loops whose key starts with this are low priority: the fires on the volcano's floor. */
+const LOW_PRIORITY_LOOP_PREFIX = "floorfire:";
+const MAX_LOW_PRIORITY_LOOPS = 2;
+/** The loop under this key is never stolen. */
+const PROTECTED_LOOP_KEY = "wind";
+
+const isLowPriority = (key: string): boolean => key.startsWith(LOW_PRIORITY_LOOP_PREFIX);
+
 // ------------------------------------------------------------------ helpers
 
 function clamp(value: number, min: number, max: number): number {
@@ -234,13 +242,30 @@ export function createAudioEngine(options: AudioEngineOptions = {}): AudioEngine
       entry.control.fadeOut(STEAL_FADE_S, STEAL_STOP_AFTER_S);
     }
   }
-  const loopPool = createVoicePool<LoopEntry>(
-    options.maxLoopVoices ?? DEFAULT_MAX_LOOP_VOICES,
-    (entry) => {
-      loops.delete(entry.key);
-      entry.control.fadeOut(STEAL_FADE_S, STEAL_STOP_AFTER_S);
-    },
-  );
+  /*
+   * The loop pool is `loops`, in start order, and holds at most `maxLoopVoices`. Its rule:
+   * - a "floorfire:" loop is low priority: at most two sound at once, and starting one never steals,
+   *   so it is not started when two are live or the pool is full;
+   * - any other loop, when the pool is full, steals the earliest "floorfire:" loop, or without one the
+   *   earliest other loop, but never the key "wind". With nothing to steal it is not started.
+   * A loop that is refused or stolen is not restarted by the engine; stopping its key does nothing.
+   */
+  const maxLoopVoices = options.maxLoopVoices ?? DEFAULT_MAX_LOOP_VOICES;
+
+  /** True if a loop under `key` may start, after stealing another if the pool is full. */
+  function makeRoomForLoop(key: string): boolean {
+    const full = loops.size >= maxLoopVoices;
+    const keys = [...loops.keys()];
+    if (isLowPriority(key))
+      return !full && keys.filter(isLowPriority).length < MAX_LOW_PRIORITY_LOOPS;
+    if (!full) return true;
+    const victim = keys.find(isLowPriority) ?? keys.find((k) => k !== PROTECTED_LOOP_KEY);
+    const entry = victim === undefined ? undefined : loops.get(victim);
+    if (!entry) return false;
+    loops.delete(entry.key);
+    entry.control.fadeOut(STEAL_FADE_S, STEAL_STOP_AFTER_S);
+    return true;
+  }
 
   function build(): Graph {
     const ctx = createContext();
@@ -400,6 +425,7 @@ export function createAudioEngine(options: AudioEngineOptions = {}): AudioEngine
       const gain = clamp(opts.gain ?? 1, 0, 1);
       const pan = clamp(opts.pan ?? 0, -1, 1);
       if (Number.isNaN(gain) || Number.isNaN(pan)) return;
+      if (!makeRoomForLoop(key)) return;
 
       const control = newVoice(graph, pan, LOOP_FADE_IN, () => {});
       let handle: LoopHandle;
@@ -411,7 +437,6 @@ export function createAudioEngine(options: AudioEngineOptions = {}): AudioEngine
       }
       const entry: LoopEntry = { key, control, handle };
       loops.set(key, entry);
-      loopPool.add(key, entry);
       tickLoop(entry, control.voice.t0);
       tickTimerId ??= timer.set(tickLoops, LOOP_TICK_MS);
     },
@@ -420,7 +445,6 @@ export function createAudioEngine(options: AudioEngineOptions = {}): AudioEngine
       const entry = loops.get(key);
       if (!entry) return;
       loops.delete(key);
-      loopPool.remove(key);
       entry.control.fadeOut(LOOP_FADE_OUT_S, LOOP_STOP_AFTER_S);
       stopTickerIfIdle();
     },
@@ -484,7 +508,6 @@ export function createAudioEngine(options: AudioEngineOptions = {}): AudioEngine
     async dispose() {
       if (state === "disposed") return;
       state = "disposed";
-      for (const key of loops.keys()) loopPool.remove(key);
       loops.clear();
       stopTickerIfIdle();
       musicWanted = false;

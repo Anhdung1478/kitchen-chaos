@@ -732,6 +732,88 @@ describe("loops", () => {
     expect(gates(fake).filter((o) => !o.disconnected)).toHaveLength(2);
   });
 
+  describe("low-priority floor fires", () => {
+    const fire = (n: number) => `floorfire:${n},0`;
+
+    async function withLoops(maxLoopVoices = 4) {
+      loopRegistry.fire = testLoop();
+      loopRegistry.wind = testLoop();
+      return running({ maxLoopVoices });
+    }
+
+    it("plays at most two: a third is not started and builds nothing", async () => {
+      const { fake, engine } = await withLoops(10);
+      engine.startLoop("fire", fire(1));
+      engine.startLoop("fire", fire(2));
+      const before = fake.nodes.length;
+      engine.startLoop("fire", fire(3));
+      expect(engine.activeLoopKeys()).toEqual([fire(1), fire(2)]);
+      expect(fake.nodes.length).toBe(before);
+    });
+
+    it("has room for another once one of the two is stopped", async () => {
+      const { engine } = await withLoops(10);
+      for (const n of [1, 2]) engine.startLoop("fire", fire(n));
+      engine.stopLoop(fire(1));
+      engine.startLoop("fire", fire(3));
+      expect(engine.activeLoopKeys()).toEqual([fire(2), fire(3)]);
+    });
+
+    it("does not count the fires of stations", async () => {
+      const { engine } = await withLoops(10);
+      for (const key of ["fire:1", "fire:2", "fire:3", fire(1)]) engine.startLoop("fire", key);
+      expect(engine.activeLoopKeys()).toEqual(["fire:1", "fire:2", "fire:3", fire(1)]);
+    });
+
+    it("never steals a loop to start: not another kind, nor another floor fire", async () => {
+      const { engine } = await withLoops(3);
+      for (const key of ["a", "b", fire(1)]) engine.startLoop("boil", key);
+      engine.startLoop("fire", fire(2));
+      expect(engine.activeLoopKeys()).toEqual(["a", "b", fire(1)]);
+    });
+
+    it("is stolen first, the earliest of them, even when other loops are older", async () => {
+      const { fake, engine } = await withLoops(4);
+      engine.startLoop("boil", "a");
+      engine.startLoop("fire", fire(1));
+      const stolen = lastGate(fake);
+      engine.startLoop("fire", fire(2));
+      engine.startLoop("boil", "b");
+      engine.startLoop("boil", "c");
+      expect(engine.activeLoopKeys()).toEqual(["a", fire(2), "b", "c"]);
+      expect(isStolen(stolen)).toBe(true);
+      engine.startLoop("boil", "d");
+      expect(engine.activeLoopKeys()).toEqual(["a", "b", "c", "d"]);
+    });
+
+    it("never gives up the wind to a full pool", async () => {
+      const { engine } = await withLoops(3);
+      engine.startLoop("wind", "wind");
+      for (const key of ["a", "b", "c"]) engine.startLoop("boil", key);
+      expect(engine.activeLoopKeys()).toEqual(["wind", "b", "c"]);
+    });
+
+    it("does not start a loop when only the wind could make room", async () => {
+      const { engine } = await withLoops(1);
+      engine.startLoop("wind", "wind");
+      engine.startLoop("boil", "a");
+      expect(engine.activeLoopKeys()).toEqual(["wind"]);
+    });
+
+    it("ignores stopping a key that was refused or stolen", async () => {
+      const { engine } = await withLoops(2);
+      engine.startLoop("fire", fire(1));
+      engine.startLoop("boil", "a");
+      engine.startLoop("fire", fire(2)); // refused
+      engine.startLoop("boil", "b"); // steals fire 1
+      expect(() => {
+        engine.stopLoop(fire(1));
+        engine.stopLoop(fire(2));
+      }).not.toThrow();
+      expect(engine.activeLoopKeys()).toEqual(["a", "b"]);
+    });
+  });
+
   it("drives LoopHandle.tick from one 100 ms timer while loops run", async () => {
     const ticks: Array<[number, number]> = [];
     loopRegistry.fire = testLoop((now, until) => ticks.push([now, until]));

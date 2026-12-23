@@ -112,7 +112,11 @@ export interface AudioEngine {
   /** Plays a one-shot. Returns true if a voice started, false if skipped (locked, rate-limited, disposed). */
   play(name: OneShotName, options?: PlayOptions): boolean;
 
-  /** Starts a loop identified by `key` (for example "station:12"). A key that is already looping is left alone. */
+  /**
+   * Starts a loop identified by `key` (for example "station:12"). A key that is already looping is left alone.
+   * A key starting with "floorfire:" is low priority: at most two such loops sound, and one is not started
+   * when the loop pool is full. Other keys steal them first. The key "wind" is never stolen.
+   */
   startLoop(name: LoopName, key: string, options?: LoopOptions): void;
   /** Fades out (80 ms) and removes the loop with this key. Unknown keys are ignored. */
   stopLoop(key: string): void;
