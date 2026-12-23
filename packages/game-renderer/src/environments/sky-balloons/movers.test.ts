@@ -1,6 +1,8 @@
+import { listLevels, UPCOMING_LEVELS } from "@kc/game-content";
 import { Box3, Mesh, Raycaster, Vector3, type Object3D } from "three";
 import { afterEach, describe, expect, it } from "vitest";
 import { triangleCount } from "../../geometry";
+import type { IngredientId } from "../../keys";
 import { createRendererKit, type RendererKit } from "../../kit";
 import { getModelMeta } from "../../meta";
 import { BUDGETS } from "../../style/proportions";
@@ -29,6 +31,10 @@ afterEach(() => {
   for (const k of kits.splice(0)) k.dispose();
 });
 
+/** The lamps and their posts, one for each plank. */
+const signals = (view: LevelView): Object3D[] =>
+  (view.root.getObjectByName("movers")?.children ?? []).filter((o) => o.name === "signal");
+
 const planks = (view: LevelView): Object3D[] =>
   (view.root.getObjectByName("movers")?.children ?? []).filter(
     (o) => getModelMeta(o)?.key === "prop:turning-plank",
@@ -38,6 +44,18 @@ const part = (plank: Object3D | undefined, name: string): Mesh => {
   if (!(found instanceof Mesh)) throw new Error(`no ${name}`);
   return found as Mesh;
 };
+const WAY = { E: [1, 0], S: [0, 1], W: [-1, 0], N: [0, -1] } as const;
+const STAGES = [...listLevels(), ...UPCOMING_LEVELS]
+  .filter((l) => l.theme === "sky-balloons")
+  .map((l) => {
+    const planks = l.environment.flatMap((e) => (e.id === "turning-planks" ? e.planks : []));
+    const crates = l.crates as Record<string, IngredientId>;
+    return [
+      l.id,
+      { planks, layout: layoutFromAscii(l.theme, l.grid, crates, { planks }) },
+    ] as const;
+  });
+
 const rest: PlankPose = { angle: 0, joined: true, warning: false };
 
 /** One plank of `length` tiles in open sky, its pivot at (4, 4). */
@@ -70,6 +88,10 @@ describe("prop:turning-plank", () => {
 });
 
 describe("the turning planks", () => {
+  it("were tried in the five stages of the chapter", () => {
+    expect(STAGES).toHaveLength(5);
+  });
+
   it("lays one at each pivot, hidden until it gets a pose", () => {
     const { view } = level();
     const all = planks(view);
@@ -132,6 +154,63 @@ describe("the turning planks", () => {
     });
   });
 
+  it("shows and hides the lamp with its plank, and keeps it in place while the plank turns", () => {
+    const { view } = level();
+    expect(signals(view).map((s) => s.visible)).toEqual([false, false, false]);
+    view.setPlanks([rest, rest]);
+    expect(signals(view).map((s) => s.visible)).toEqual([true, true, false]);
+    const [signal] = signals(view);
+    const box = (): Box3 => {
+      view.root.updateMatrixWorld(true);
+      return new Box3().setFromObject(signal as Object3D);
+    };
+    const before = box();
+    view.setPlanks([{ angle: 1, joined: false, warning: false }]);
+    expect(box().equals(before)).toBe(true);
+    view.setPlanks([]);
+    expect(signals(view).map((s) => s.visible)).toEqual([false, false, false]);
+  });
+
+  it.each(STAGES)(
+    "%s: no lamp stands where a chef can walk, a plank can lie or a board turns",
+    (_id, stage) => {
+      const { view } = level(stage.layout);
+      view.setPlanks(stage.planks.map(() => ({ ...rest, joined: false })));
+      view.root.updateMatrixWorld(true);
+      // Every tile a plank covers at one of its rests, joined or not.
+      const taken = new Set(
+        stage.planks.flatMap(({ pivot, length, directions }) =>
+          directions.flatMap((way) =>
+            Array.from(
+              { length },
+              (_, i) => `${pivot.x + i * WAY[way][0]},${pivot.y + i * WAY[way][1]}`,
+            ),
+          ),
+        ),
+      );
+      expect(signals(view)).toHaveLength(stage.planks.length);
+      signals(view).forEach((signal, i) => {
+        // The lamp, lit, and what of its post stands higher than the floor.
+        const lamp = new Box3().setFromObject(part(signal, "lamp"));
+        expect(lamp.max.y).toBeGreaterThan(0.3);
+        const post = new Box3().setFromObject(part(signal, "post"));
+        expect(post.max.y).toBeLessThan(lamp.max.y);
+        for (let y = Math.floor(lamp.min.z); y < lamp.max.z; y += 1) {
+          for (let x = Math.floor(lamp.min.x); x < lamp.max.x; x += 1) {
+            const tile = stage.layout.tiles[y * stage.layout.width + x];
+            expect(tile, `lamp ${i} on ${x},${y}`).toBe("water");
+            expect(taken.has(`${x},${y}`), `lamp ${i} on ${x},${y}`).toBe(false);
+          }
+        }
+        // The corners of the pivot tile, as they turn, pass by the post.
+        const pivot = planks(view)[i]?.position ?? new Vector3();
+        expect(
+          Math.hypot(signal.position.x - pivot.x, signal.position.z - pivot.z),
+        ).toBeGreaterThan(Math.SQRT1_2 + 0.045);
+      });
+    },
+  );
+
   it("rises over the floor's edge in the middle of a turn and lies level at rest", () => {
     const { view } = level();
     const [plank] = planks(view);
@@ -158,6 +237,7 @@ describe("the turning planks", () => {
   it("blinks its lamp and rocks while it warns; dark while it can be walked, steady while it is closed", () => {
     const { kit, view } = level();
     const [plank] = planks(view);
+    const [signal] = signals(view);
     const over = (pose: PlankPose): { lit: number; changes: number; rocked: boolean } => {
       let lit = 0;
       let changes = 0;
@@ -165,7 +245,7 @@ describe("the turning planks", () => {
       let before: boolean | null = null;
       for (let i = 0; i < 60; i += 1) {
         view.setPlanks([pose]);
-        const now = part(plank, "lamp").visible;
+        const now = part(signal, "lamp").visible;
         lit += now ? 1 : 0;
         changes += before !== null && before !== now ? 1 : 0;
         before = now;

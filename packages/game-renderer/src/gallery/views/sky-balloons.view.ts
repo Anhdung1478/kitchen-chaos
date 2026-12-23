@@ -295,6 +295,19 @@ export const view: GalleryView = {
     preset(VIEW, "sky-balloons-low", { ...params, quality: "low", t: 1 }),
     // 5-5 again: the lamps blink, then half a turn, then the other rest.
     preset(VIEW, "sky-balloons-warning", { ...params, t: 4.1 }),
+    // The smallest a tile gets in a match, at the two ends of one rock of the planks about to turn.
+    preset(
+      VIEW,
+      "sky-balloons-rock-one",
+      { ...params, t: 4.1, px: 48 },
+      { width: 1280, height: 720 },
+    ),
+    preset(
+      VIEW,
+      "sky-balloons-rock-other",
+      { ...params, t: 4.212, px: 48 },
+      { width: 1280, height: 720 },
+    ),
     preset(VIEW, "sky-balloons-turning", { ...params, t: 5.4 }),
     preset(VIEW, "sky-balloons-turned", { ...params, t: 8 }),
     preset(VIEW, "sky-balloons-first-flight", { ...params, t: STAGE_SECONDS + 1 }),

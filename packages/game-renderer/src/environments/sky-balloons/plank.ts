@@ -4,7 +4,7 @@ import type { RendererKit } from "../../kit.js";
 import { markDynamic, setModelMeta } from "../../meta.js";
 import type { ModelContext } from "../../registry.js";
 import { boxFaces } from "../../stations/shared.js";
-import type { PlankLayout, Vec3 } from "../../types.js";
+import type { LevelLayout, PlankLayout, Vec3 } from "../../types.js";
 import { COLORS } from "./palette.js";
 
 type Length = PlankLayout["length"];
@@ -20,7 +20,12 @@ export const PLANK = {
   /** The rope rails stand along the tiles after the pivot tile: one can step on the pivot tile from three sides. */
   rail: { z: 0.45, height: 0.42, sag: 0.06, end: 0.56 },
   stop: { at: 0.45, heights: [0.2, 0.4], bar: 0.07, stripe: 0.15 },
-  lamp: { x: -0.4, z: -0.4, y: 0.72, radius: 0.095 },
+  /**
+   * The lamp stands on an arm of the hub over the open sky beside the pivot tile, where no chef can walk, and does not
+   * turn: this far from the pivot, just further than the corners of the turning board reach. It is low, so that at the
+   * front it does not hide who is on the plank.
+   */
+  lamp: { out: 0.76, y: 0.32, arm: -0.42, radius: 0.095 },
 } as const;
 
 const box = (
@@ -42,9 +47,9 @@ const post = (x: number, z: number, height: number, color: number): PartSpec => 
   position: [x, height / 2, z],
 });
 
-/** The board with its rope rails, the iron pivot under and in it, and the unlit lamp on its post. */
+/** The board with its rope rails, and the iron pivot under and in it. */
 function deckParts(length: Length): PartSpec[] {
-  const { thickness, boardsPerTile, gap, rail, lamp } = PLANK;
+  const { thickness, boardsPerTile, gap, rail } = PLANK;
   const end = length - 0.5;
   const parts: PartSpec[] = [
     // Seen in the gaps between the boards.
@@ -124,13 +129,59 @@ function deckParts(length: Length): PartSpec[] {
       });
     }
   }
-  // The lamp on the pivot.
-  parts.push(post(lamp.x, lamp.z, lamp.y - lamp.radius, COLORS.iron), {
-    shape: { kind: "sphere", radius: lamp.radius, widthSegments: 8, heightSegments: 6 },
-    color: COLORS.lampGlass,
-    position: [lamp.x, lamp.y, lamp.z],
-  });
   return parts;
+}
+
+/** The unlit lamp on its post, its origin in the middle of the lamp; the arm to the hub leads along -x. */
+function postParts(): PartSpec[] {
+  const { out, y, arm, radius } = PLANK.lamp;
+  const height = y - arm;
+  return [
+    {
+      shape: { kind: "roundedBox", size: [out, 0.08, 0.1], radius: 0.02, segments: 1 },
+      color: COLORS.iron,
+      position: [-out / 2 + 0.05, arm - y, 0],
+    },
+    {
+      shape: {
+        kind: "cylinder",
+        radiusTop: 0.032,
+        radiusBottom: 0.045,
+        height,
+        radialSegments: 6,
+      },
+      color: COLORS.iron,
+      position: [0, -height / 2, 0],
+    },
+    {
+      shape: { kind: "sphere", radius, widthSegments: 8, heightSegments: 6 },
+      color: COLORS.lampGlass,
+    },
+  ];
+}
+
+/**
+ * The side of a plank's pivot tile where its lamp stands, as a step in tiles: over open sky, and not where the plank
+ * comes to lie. A layout does not name a plank's directions, so where opposite sides are open this takes the west one,
+ * or the one nearer the grid's edge, where a plank has less room (movers.test.ts holds it against every stage).
+ */
+export function lampSide(
+  layout: LevelLayout,
+  { pivot: { x, y } }: PlankLayout,
+): readonly [number, number] {
+  const northFirst = y < layout.height / 2;
+  const sides = [
+    [-1, 0],
+    [0, northFirst ? -1 : 1],
+    [0, northFirst ? 1 : -1],
+    [1, 0],
+  ] as const;
+  const open = sides.find(([dx, dy]) => {
+    const [cx, cy] = [x + dx, y + dy];
+    if (cx < 0 || cy < 0 || cx >= layout.width || cy >= layout.height) return true;
+    return layout.tiles[cy * layout.width + cx] === "water";
+  });
+  return open ?? sides[0];
 }
 
 /** A red and white bar from (x0, z0) to (x1, z1), along x or z, its stripes `stripe` long. */
@@ -203,8 +254,9 @@ const stopGeometry = (kit: RendererKit, length: Length): BufferGeometry =>
   kit.geometries.get(`prop:turning-plank|stop|${length}`, () => bakeParts(stopParts(length)));
 
 /**
- * "prop:turning-plank", three tiles long until `fitPlank` gives it its length. Its children: "deck" (the board, rails,
- * pivot and lamp post), "stop" (the bars that close it: shown while it joins nothing) and "lamp" (the lamp's light).
+ * "prop:turning-plank", three tiles long until `fitPlank` gives it its length. Its children: "deck" (the board, rails
+ * and pivot), "stop" (the bars that close it: shown while it joins nothing), "post" (the lamp's post and unlit lamp)
+ * and "lamp" (its light). The last two do not turn with the board: a level takes them out (movers.ts).
  */
 export function createTurningPlank(ctx: ModelContext): Object3D {
   const { kit } = ctx;
@@ -221,18 +273,26 @@ export function createTurningPlank(ctx: ModelContext): Object3D {
   };
   add("deck", deckGeometry(kit, 3), kit.materials.matte);
   add("stop", stopGeometry(kit, 3), kit.materials.matte);
-  const { x, y, z } = PLANK.lamp;
+  const { out, y } = PLANK.lamp;
+  const post = add(
+    "post",
+    kit.geometries.get("prop:turning-plank|post", () => bakeParts(postParts())),
+    kit.materials.matte,
+  );
+  post.position.set(0, y, -out);
+  // Its arm leads back to the hub.
+  post.rotation.y = Math.PI / 2;
   add(
     "lamp",
     kit.geometries.get("prop:turning-plank|lamp", () => bakeParts(lampParts())),
     kit.materials.unlit,
-  ).position.set(x, y, z);
+  ).position.set(0, y, -out);
   setModelMeta(root, {
     key: ctx.key,
     family: "prop",
     blockout: false,
     anchors: {},
-    footprint: [2.5, 0.62],
+    footprint: [2.5, 0.98],
   });
   return root;
 }
@@ -242,6 +302,7 @@ export interface PlankParts {
   readonly root: Object3D;
   readonly stop: Object3D;
   readonly lamp: Object3D;
+  readonly post: Object3D;
 }
 
 /** Makes a plank model `length` tiles long: done once, when the level is built. */
@@ -256,5 +317,5 @@ export function fitPlank(kit: RendererKit, root: Object3D, length: Length): Plan
   stop.geometry = stopGeometry(kit, length);
   // The turn first, then the rocking about the plank's own length.
   root.rotation.order = "YXZ";
-  return { root, stop, lamp: part("lamp") };
+  return { root, stop, lamp: part("lamp"), post: part("post") };
 }
