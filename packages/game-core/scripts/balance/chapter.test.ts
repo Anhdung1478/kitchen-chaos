@@ -21,8 +21,9 @@ const slack = (e: LevelEstimate): number => e.deadlineSeconds / e.labourSeconds;
  * The one exception to the two rules about the deadline per second of work: 6-5 for a lone chef. The
  * model's work of an order counts neither the time that fires keep a lone chef away from the stations
  * nor the whole time spent putting them out. At the longest deadline the rules allow, the scripted chef
- * loses the stage alone far too often; with this one it seldom does, and 6-5 is still harder alone than
- * 6-4 (docs/balance.md, Chapter 6). All the other rules hold for it.
+ * does not win the stage alone in about 1 match of 4; with this one in about 1 of 8
+ * (docs/known-limitations.md), and 6-5 is still harder alone than 6-4 (docs/balance.md, Chapter 6). All
+ * the other rules hold for it.
  */
 const LONE_CHEF_IN_THE_CRATER = {
   levelId: "crater-kitchen",

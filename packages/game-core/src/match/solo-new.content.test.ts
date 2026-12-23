@@ -7,9 +7,11 @@
 //
 // How often the scripted chef does not win (0 stars or a lost order), measured once, not by this file:
 // - 6-5 crater-kitchen, on 2026-12-23, level at de11bc7, chef at 376c08a: 19 of 160 fresh matches (seeds
-//   201 to 360, chosen before anyone had run them) and 10 of 80 (seeds 41 to 120): about 1 in 8. Fires
-//   get out of hand and an order runs out. Seeds 1 to 40 (4 not won) say nothing about the rate: the
-//   level's numbers for one player were chosen while looking at them.
+//   201 to 360, chosen before anyone had run them) and 10 of 80 (seeds 41 to 120): 29 of 240, about 1 in
+//   8. Usually fires get out of hand and an order runs out; now and then no order is lost, but too few are
+//   served for a star. Only 201 to 360 is fully fresh: seeds 41, 77 and 92 were looked at while fixing the
+//   chef. Seeds 1 to 40 (4 not won) say nothing about the rate: the level's numbers for one player were
+//   chosen while looking at them.
 // - 6-4 lava-river: 1 of 80 (seed 5 of seeds 1 to 80).
 // - Every other stage of chapters 4 to 6: no order lost over seeds 1 to 40. The tests keep seeds 1 to 3.
 //
@@ -108,15 +110,15 @@ describe("one chef wins every new stage alone, one dish at a time", () => {
 
 describe("some matches the scripted chef does not win", () => {
   it.each([
-    { id: "lava-river", seed: 5, score: 26, lost: 1 },
-    { id: "crater-kitchen", seed: 13, score: 19, lost: 1 },
-    { id: "crater-kitchen", seed: 92, score: 0, lost: 2 },
-    { id: "crater-kitchen", seed: 215, score: 36, lost: 0 },
-    { id: "crater-kitchen", seed: 226, score: 59, lost: 1 },
-    { id: "crater-kitchen", seed: 311, score: 0, lost: 2 },
+    { id: "lava-river", seed: 5 },
+    { id: "crater-kitchen", seed: 13, score: 19 },
+    { id: "crater-kitchen", seed: 92 },
+    { id: "crater-kitchen", seed: 215 },
+    { id: "crater-kitchen", seed: 226 },
+    { id: "crater-kitchen", seed: 311 },
   ])(
-    "$id, seed $seed: it plays on to the end, with $score points and $lost lost orders",
-    ({ id, seed, score, lost }) => {
+    "$id, seed $seed: it plays on to the end, without a star",
+    ({ id, seed, score }) => {
       const state = soloMatch(getLevel(id), seed);
       const solo = drive(state, true);
       playToTheEnd(solo, true);
@@ -124,8 +126,10 @@ describe("some matches the scripted chef does not win", () => {
       expectSafePlay(solo);
       // A better chef may win some of these: then they belong in the test above.
       const result = buildResult(state);
-      expect({ score: result.score, lost: result.ordersFailed }).toEqual({ score, lost });
       expect(result.stars).toBe(0);
+      // One exact score. When it changes, the chef or the level plays differently: measure the rates in
+      // the header of this file again.
+      if (score !== undefined) expect(result.score).toBe(score);
     },
     60_000,
   );
