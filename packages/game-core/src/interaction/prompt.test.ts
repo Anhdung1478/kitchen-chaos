@@ -1,9 +1,9 @@
 import { itemKindOf, listIngredients, type CookMethod, type ItemState } from "@kc/game-content";
 import type { ItemSnap, StationSnap } from "@kc/shared";
 import { describe, expect, it } from "vitest";
-import { getItem } from "../items";
+import { getItem, moveItem } from "../items";
 import { isWalkableTile } from "../level";
-import { facingVector } from "../physics";
+import { facingVector, type ChefBody } from "../physics";
 import { getPlayer, type MatchState, type Slot } from "../match";
 import { componentOf, isExactDish } from "../recipes";
 import { createRng } from "../rng";
@@ -12,6 +12,8 @@ import { useFixtureContent } from "../testing/content";
 import { FIXTURE_COOKWARE, FIXTURE_INGREDIENTS, FIXTURE_RECIPES } from "../testing/fixtures";
 import { give, ingredientInit, putIn, putOn, putOnFloor } from "../testing/items";
 import { newMatch, placeChef } from "../testing/match";
+import { dropEmbers, LEVEL_QUIET_VOLCANO } from "../testing/volcano";
+import { startPlaying } from "../testing/run";
 import { resolveInteract } from "./apply";
 import { selectInteractRule, selectPrepKind } from "./rules";
 import { findFireTarget, findTarget } from "./targeting";
@@ -44,6 +46,7 @@ function inputFor(state: MatchState, slot: Slot): SnapViewInput {
     items: new Map((snap.items ?? []).map((i: ItemSnap) => [i.id, i])),
     stations: new Map((snap.stations ?? []).map((s: StationSnap) => [s.id, s])),
     menu: state.menu,
+    fires: (snap.env ?? []).flatMap((e) => (e.fires ?? []).map(([x, y]) => ({ x, y }))),
     justTook: took !== null && state.tick - took < 30,
   };
 }
@@ -129,6 +132,61 @@ describe("promptFor prep", () => {
     expect(prompt(state).prep).toBeNull();
     counter.fire = { spreadTicks: 0, sprayTicks: 0 };
     expect(prompt(state).prep).toBe("spray");
+  });
+});
+
+describe("promptFor at a burning floor tile", () => {
+  /** Tile (3,5) burns with the pot (item 2) on it; slot 0 stands right of it, facing it. */
+  function burning(): MatchState {
+    const state = newMatch({ level: LEVEL_QUIET_VOLCANO });
+    startPlaying(state);
+    moveItem(state, 2, { kind: "onFloor", tx: 3, ty: 5 });
+    dropEmbers(state, [3, 5]);
+    placeChef(state, 0, 4.5, 5.5, 128);
+    return state;
+  }
+
+  it("offers spraying it to a chef with the extinguisher, and to nobody else", () => {
+    const state = burning();
+    expect(prompt(state).prep).toBeNull();
+    moveItem(state, 1, { kind: "held", slot: 0 });
+    expect(prompt(state).prep).toBe("spray");
+    placeChef(state, 0, 4.5, 5.5, 0); // the back to it
+    expect(prompt(state).prep).toBeNull();
+  });
+
+  it("never offers E on it: no target, no pick up, and a drop goes to the own tile", () => {
+    const state = burning();
+    expect(prompt(state)).toMatchObject({
+      target: null,
+      interact: { kind: "reject", reason: "no_target" },
+      subject: null,
+    });
+    give(state, 0, ingredientInit("carrot"));
+    const p = prompt(state);
+    expect(p).toMatchObject({ target: null, interact: { kind: "drop" }, subject: "carrot" });
+    expect(p.interact).toEqual(selectInteractRule(buildInteractView(state, 0)));
+  });
+
+  it("offers no drop onto a burning tile even before the level's own map knows of the fire", () => {
+    const state = burning();
+    give(state, 0, ingredientInit("carrot"));
+    const input = inputFor(state, 0);
+    const own = { x: 4, y: 5 };
+    state.level.world.solid[5 * state.level.width + 3] = 0;
+    const fires = [...(input.fires ?? []), own];
+    expect(promptFor({ ...input, fires }).interact).toEqual({
+      kind: "reject",
+      reason: "no_target",
+    });
+  });
+
+  it("without the list of fires nothing burns", () => {
+    const state = burning();
+    moveItem(state, 1, { kind: "held", slot: 0 });
+    const { fires, ...rest } = inputFor(state, 0);
+    expect(fires).toEqual([{ x: 3, y: 5 }]);
+    expect(promptFor(rest).prep).toBeNull();
   });
 });
 
@@ -260,6 +318,16 @@ function randomState(rng: ReturnType<typeof createRng>): MatchState {
   return state;
 }
 
+/** What selectPrepKind gets: the id of the burning station in the aim (these states have no floor fires), or null. */
+function fireSignal(state: MatchState, body: ChefBody): number | null {
+  const t = findFireTarget(
+    body,
+    state.level.stations.filter((s) => s.fire !== null),
+    [],
+  );
+  return t?.kind === "station" ? t.id : null;
+}
+
 /** Asserts the snapshot prompt equals the server's selection for `slot`; returns the rule label. */
 function expectAgreement(state: MatchState, slot: Slot): string {
   const view = buildInteractView(state, slot);
@@ -272,13 +340,7 @@ function expectAgreement(state: MatchState, slot: Slot): string {
     ),
   });
   const serverRule = selectInteractRule(view);
-  const serverPrep = selectPrepKind(
-    view,
-    findFireTarget(
-      body,
-      state.level.stations.filter((s) => s.fire !== null),
-    ),
-  );
+  const serverPrep = selectPrepKind(view, fireSignal(state, body));
   const p = promptFor(inputFor(state, slot));
   expect(p.interact).toEqual(serverRule);
   expect(p.target).toEqual(serverTarget);
@@ -300,15 +362,7 @@ describe("promptFor agrees with the server's rule selection", () => {
         const view = buildInteractView(state, slot);
         const body = getPlayer(state, slot)?.body;
         if (body === undefined) throw new Error("no chef");
-        preps.add(
-          selectPrepKind(
-            view,
-            findFireTarget(
-              body,
-              state.level.stations.filter((s) => s.fire !== null),
-            ),
-          ),
-        );
+        preps.add(selectPrepKind(view, fireSignal(state, body)));
       }
     }
     expect(kinds.size).toBeGreaterThanOrEqual(12);

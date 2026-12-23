@@ -113,11 +113,13 @@ export function igniteStation(state: MatchState, stationId: number, events: Game
  */
 export function burnEverythingOn(state: MatchState, stationId: number): void {
   const item = stationItem(state, stationId); // throws on an unknown station
-  if (item === null) return;
+  if (item !== null) burnItem(state, item, station(state, stationId).type === "grill");
+}
+
+/** burnEverythingOn for one item, wherever it lies: a vessel stays and its food burns, an ingredient burns. */
+export function burnItem(state: MatchState, item: Item, onGrill: boolean): void {
   const hasTimer =
-    item.kind === "cookware"
-      ? item.contents.length > 0
-      : item.kind === "ingredient" && station(state, stationId).type === "grill";
+    item.kind === "cookware" ? item.contents.length > 0 : item.kind === "ingredient" && onGrill;
   if (hasTimer) item.burnTicks = Math.max(item.burnTicks, ticks(tuning().burnSeconds));
   if (item.kind === "ingredient") burn(state, item);
   else if (item.kind === "cookware" || item.kind === "container") {

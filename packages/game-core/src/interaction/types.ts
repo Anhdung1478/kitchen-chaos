@@ -13,6 +13,9 @@ import type { ChefBody } from "../physics";
 
 export type Target = { kind: "station"; stationId: number } | { kind: "floorItem"; itemId: number };
 
+/** What the extinguisher reaches: a burning station, or a burning floor tile. */
+export type FireTarget = { kind: "station"; id: number } | { kind: "tile"; x: number; y: number };
+
 export interface TargetCandidates {
   stations: readonly { id: number; x: number; y: number }[]; // tiles; every station (stations are never removed, G14)
   floorItems: readonly { id: number; tx: number; ty: number }[];
@@ -90,6 +93,8 @@ export interface SnapViewInput {
   items: ReadonlyMap<number, ItemSnap>; // the client's current item table
   stations: ReadonlyMap<number, StationSnap>;
   menu: RecipeDef[];
+  /** The burning floor tiles, from EnvSnap.fires of the eruption. Left out: none burns. */
+  fires?: readonly TilePos[];
   /** As InteractView.justTook. The snapshot does not carry it: the client notes when the held item changed. */
   justTook: boolean;
 }

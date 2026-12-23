@@ -4,9 +4,10 @@
 import type { GameEvent } from "@kc/shared";
 import { heldItem, playerOf } from "../items";
 import type { MatchState, Slot } from "../match";
-import { workChop, workSpray, workWash } from "../processing";
+import { floorFires, workChop, workSpray, workSprayTile, workWash } from "../processing";
 import { findFireTarget, findTarget } from "./targeting";
 import { selectPrepKind } from "./rules";
+import type { FireTarget } from "./types";
 import { buildInteractView } from "./view";
 
 /** The ids of the stations that are burning, as targeting candidates. */
@@ -14,9 +15,15 @@ function burningStations(state: MatchState): { id: number; x: number; y: number 
   return state.level.stations.filter((s) => s.fire !== null);
 }
 
-function fireTargetOf(state: MatchState, slot: Slot): number | null {
+function fireTargetOf(state: MatchState, slot: Slot): FireTarget | null {
   const player = playerOf(state, slot);
-  return player === null ? null : findFireTarget(player.body, burningStations(state));
+  if (player === null) return null;
+  return findFireTarget(player.body, burningStations(state), floorFires(state));
+}
+
+function isSameFire(a: FireTarget, b: FireTarget | null): boolean {
+  if (a.kind === "station") return b?.kind === "station" && b.id === a.id;
+  return b?.kind === "tile" && b.x === a.x && b.y === a.y;
 }
 
 /**
@@ -30,17 +37,16 @@ function workedStationOf(state: MatchState, slot: Slot): number | null {
   return target?.kind === "station" ? target.stationId : null;
 }
 
-/** Whether a slot before `slot` (in player order) has `flag` set and `targetOf` gives `id`. */
+/** Whether a slot before `slot` (in player order) has `flag` set and works at the same place. */
 function earlierWorker(
   state: MatchState,
   slot: Slot,
   flag: "chopping" | "washing" | "spraying",
-  id: number,
-  targetOf: (s: Slot) => number | null,
+  worksThere: (s: Slot) => boolean,
 ): boolean {
   for (const other of state.players) {
     if (other.slot === slot) return false;
-    if (other.present && other.activity[flag] && targetOf(other.slot) === id) return true;
+    if (other.present && other.activity[flag] && worksThere(other.slot)) return true;
   }
   return false;
 }
@@ -53,7 +59,7 @@ export function resolvePrep(
   events: GameEvent[],
 ): void {
   const player = playerOf(state, slot);
-  if (player === null || !player.present || !prep) return;
+  if (player === null || !player.present || player.outUntilTick !== null || !prep) return;
   const held = heldItem(state, slot);
 
   if (held !== null) {
@@ -63,8 +69,10 @@ export function resolvePrep(
     if (fire === null) return;
     // This dedupe exists for G4 only; after a fire goes out the recomputed target may differ from the one the
     // earlier slot used (harmless: at most one skipped spray tick).
-    if (earlierWorker(state, slot, "spraying", fire, (s) => fireTargetOf(state, s))) return;
-    workSpray(state, slot, fire, events);
+    const sprayed = (s: Slot): boolean => isSameFire(fire, fireTargetOf(state, s));
+    if (earlierWorker(state, slot, "spraying", sprayed)) return;
+    if (fire.kind === "station") workSpray(state, slot, fire.id, events);
+    else workSprayTile(state, fire.x, fire.y, events);
     return;
   }
 
@@ -73,11 +81,12 @@ export function resolvePrep(
   if (kind !== "chop" && kind !== "wash") return;
   const station = view.target?.kind === "station" ? view.target.station.id : null;
   if (station === null) return;
+  const worked = (s: Slot): boolean => workedStationOf(state, s) === station;
   if (kind === "chop") {
-    if (earlierWorker(state, slot, "chopping", station, (s) => workedStationOf(state, s))) return;
+    if (earlierWorker(state, slot, "chopping", worked)) return;
     player.activity.chopping = workChop(state, slot, station, events);
   } else {
-    if (earlierWorker(state, slot, "washing", station, (s) => workedStationOf(state, s))) return;
+    if (earlierWorker(state, slot, "washing", worked)) return;
     player.activity.washing = workWash(state, slot, station, events);
   }
 }

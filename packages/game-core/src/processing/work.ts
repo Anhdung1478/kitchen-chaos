@@ -3,6 +3,7 @@ import { content, tuning, ticks, transitionFor } from "../content";
 import { playerOf, stationItem, stationOf } from "../items";
 import type { MatchState, Slot } from "../match";
 import type { GameEvent } from "@kc/shared";
+import { endFloorFire, floorFires } from "./fire";
 import { canChop } from "./predicates";
 
 /** One tick of chopping at a board by `slot` (Space). Returns true if work was done. */
@@ -85,5 +86,19 @@ export function workSpray(
       vessel.burnTicks = Math.min(vessel.burnTicks, ticks(tuning().burnSeconds));
     }
   }
+  return true;
+}
+
+/** One tick of spraying at the burning floor tile (x, y) (Space). Returns true if work was done. */
+export function workSprayTile(
+  state: MatchState,
+  x: number,
+  y: number,
+  events: GameEvent[],
+): boolean {
+  const fire = floorFires(state).find((f) => f.x === x && f.y === y);
+  if (fire === undefined) return false;
+  fire.sprayTicks += 1;
+  if (fire.sprayTicks >= ticks(tuning().extinguishSeconds)) endFloorFire(state, x, y, true, events);
   return true;
 }

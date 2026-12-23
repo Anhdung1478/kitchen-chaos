@@ -128,14 +128,17 @@ function subjectOf(rule: InteractRule, view: InteractView): string | null {
 // On an exact tie the client's prompt may name a different station than the server acts on for a frame or two; latency is the larger source of disagreement.
 /** What E and Space would do for the local chef, from the client's snapshot tables. */
 export function promptFor(input: SnapViewInput): Prompt {
-  const { slot, body, level, items, stations, menu, justTook } = input;
+  const { slot, body, level, items, stations, menu, justTook, fires = [] } = input;
+  const burns = (x: number, y: number): boolean => fires.some((f) => f.x === x && f.y === y);
 
   let heldSnap: ItemSnap | null = null;
   const floorItems: { id: number; tx: number; ty: number }[] = [];
   for (const snap of items.values()) {
     if (snap.loc.t === "held" && snap.loc.slot === slot) heldSnap = snap;
     else if (snap.loc.t === "floor") {
-      floorItems.push({ id: snap.id, tx: (snap.loc.x - 50) / 100, ty: (snap.loc.y - 50) / 100 });
+      const tx = (snap.loc.x - 50) / 100;
+      const ty = (snap.loc.y - 50) / 100;
+      if (!burns(tx, ty)) floorItems.push({ id: snap.id, tx, ty }); // E takes nothing out of a fire
     }
   }
   // Every station is a candidate (G14), as on the server.
@@ -162,6 +165,7 @@ export function promptFor(input: SnapViewInput): Prompt {
       body,
       (x, y) =>
         isWalkableTile(level, x, y) &&
+        !burns(x, y) &&
         stationAt(level, x, y) === null &&
         !floorItems.some((f) => f.tx === x && f.ty === y),
     ),
@@ -171,7 +175,9 @@ export function promptFor(input: SnapViewInput): Prompt {
 
   const interact = selectInteractRule(view);
   const burning = level.stations.filter((s) => stations.get(s.id)?.onFire === true);
-  const fireTarget = findFireTarget(body, burning);
+  const fire = findFireTarget(body, burning, fires);
+  // selectPrepKind only asks whether there is a fire in the aim: a tile, which has no station id, is 0.
+  const fireTarget = fire === null ? null : fire.kind === "station" ? fire.id : 0;
   return {
     target,
     interact,

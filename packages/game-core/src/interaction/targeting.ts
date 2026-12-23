@@ -11,7 +11,7 @@ import { facingVector, type ChefBody } from "../physics";
 import { cosOfDegrees } from "../physics/angles";
 import { tuning } from "../content";
 import type { TilePos } from "../level";
-import type { Target, TargetCandidates } from "./types";
+import type { FireTarget, Target, TargetCandidates } from "./types";
 
 /**
  * Two scores closer than this count as equal. Cosines and distances come from sums and one square root of
@@ -89,13 +89,22 @@ export function findTarget(
   return findTargetIn(body, c, range);
 }
 
-/** The same geometry with range = extinguisherRange over the given (burning) stations: a station id or null. */
+/**
+ * The fire the extinguisher reaches: the same geometry and order with range = extinguisherRange over the given
+ * burning stations and burning floor tiles. On a tie a station comes before a tile, and tiles go row by row.
+ */
 export function findFireTarget(
   body: ChefBody,
   burning: readonly { id: number; x: number; y: number }[],
-): number | null {
-  const t = findTargetIn(body, { stations: burning, floorItems: [] }, tuning().extinguisherRange);
-  return t !== null && t.kind === "station" ? t.stationId : null;
+  burningTiles: readonly TilePos[],
+): FireTarget | null {
+  const rows = [...burningTiles].sort((a, b) => a.y - b.y || a.x - b.x);
+  const floorItems = rows.map((t, id) => ({ id, tx: t.x, ty: t.y }));
+  const t = findTargetIn(body, { stations: burning, floorItems }, tuning().extinguisherRange);
+  if (t === null) return null;
+  if (t.kind === "station") return { kind: "station", id: t.stationId };
+  const tile = rows[t.itemId];
+  return tile === undefined ? null : { kind: "tile", x: tile.x, y: tile.y };
 }
 
 /**

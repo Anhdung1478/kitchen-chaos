@@ -1,11 +1,14 @@
 import type { GameEvent } from "@kc/shared";
 import { describe, expect, it } from "vitest";
 import { checkInvariants, createItem, getItem, moveItem, stationOf } from "../items";
+import { isWalkableTile } from "../level";
 import type { MatchState, Slot } from "../match";
 import { stateDigest } from "../testing/digest";
 import { useFixtureContent } from "../testing/content";
 import { ingredientInit, putOn, putOnFloor } from "../testing/items";
 import { newMatch, placeChef } from "../testing/match";
+import { dropEmbers, eruptionOf, fireAt, LEVEL_QUIET_VOLCANO } from "../testing/volcano";
+import { startPlaying } from "../testing/run";
 import { resolvePrep } from "./prep";
 
 useFixtureContent();
@@ -308,5 +311,84 @@ describe("resolvePrep: spraying", () => {
     expect(stationOf(s, COUNTER).fire?.sprayTicks).toBe(0);
     expect(activity(s, 0).spraying).toBe(false);
     expect(getItem(s, 4).loc.kind).toBe("onStation");
+  });
+});
+
+describe("resolvePrep: spraying a burning floor tile", () => {
+  /** Tile (3,5) burns; slot 0 stands right of it with the extinguisher (item 1), facing it. */
+  function burning(): MatchState {
+    const s = newMatch({ level: LEVEL_QUIET_VOLCANO });
+    startPlaying(s);
+    dropEmbers(s, [3, 5]);
+    moveItem(s, 1, { kind: "held", slot: 0 });
+    placeChef(s, 0, 4.5, 5.5, 128);
+    placeChef(s, 1, 3.5, 6.5, 192);
+    return s;
+  }
+
+  it("puts it out in 90 ticks, with one event; the tile is walkable again", () => {
+    const s = burning();
+    const ev: GameEvent[] = [];
+    run(s, 89, { 0: true }, ev);
+    expect(fireAt(s, 3, 5)?.sprayTicks).toBe(89);
+    expect(isWalkableTile(s.level, 3, 5)).toBe(false);
+    expect(ev).toEqual([]);
+    tick(s, { 0: true }, ev);
+    expect(eruptionOf(s).fires).toEqual([]);
+    expect(isWalkableTile(s.level, 3, 5)).toBe(true);
+    expect(ev).toEqual([{ e: "floorFireOut", x: 3, y: 5, sprayed: true }]);
+    expect(activity(s, 0).spraying).toBe(true);
+  });
+
+  it("keeps the count when the chef stops", () => {
+    const s = burning();
+    run(s, 40, { 0: true }, []);
+    run(s, 100, { 0: false }, []);
+    expect(fireAt(s, 3, 5)?.sprayTicks).toBe(40);
+    run(s, 50, { 0: true }, []);
+    expect(fireAt(s, 3, 5)).toBeNull();
+  });
+
+  it("counts two chefs on one tile once per tick", () => {
+    const s = burning();
+    createItem(s, { kind: "extinguisher", def: "extinguisher", loc: { kind: "held", slot: 1 } });
+    const ev: GameEvent[] = [];
+    for (let i = 0; i < 89; i++) tick(s, { 0: true, 1: true }, ev, false);
+    expect(fireAt(s, 3, 5)?.sprayTicks).toBe(89);
+    expect(activity(s, 1).spraying).toBe(true);
+    tick(s, { 0: true, 1: true }, ev, false);
+    expect(ev).toEqual([{ e: "floorFireOut", x: 3, y: 5, sprayed: true }]);
+  });
+
+  it("lets two chefs spray two tiles at once", () => {
+    const s = burning();
+    dropEmbers(s, [3, 4]);
+    placeChef(s, 0, 4.5, 5.5, 128);
+    placeChef(s, 1, 4.5, 4.5, 128);
+    createItem(s, { kind: "extinguisher", def: "extinguisher", loc: { kind: "held", slot: 1 } });
+    tick(s, { 0: true, 1: true }, [], false);
+    expect(fireAt(s, 3, 5)?.sprayTicks).toBe(1);
+    expect(fireAt(s, 3, 4)?.sprayTicks).toBe(1);
+  });
+
+  it("sprays a burning station before a tile at the same angle and distance", () => {
+    const s = burning();
+    stationOf(s, 11).fire = { spreadTicks: 0, sprayTicks: 0 }; // counter (2,4)
+    dropEmbers(s, [2, 6]);
+    placeChef(s, 0, 3.5, 5.5, 128); // inside the fire tile: only the geometry counts here
+    eruptionOf(s).fires = eruptionOf(s).fires.filter((f) => f.y === 6);
+    tick(s, { 0: true }, []);
+    expect(stationOf(s, 11).fire?.sprayTicks).toBe(1);
+    expect(fireAt(s, 2, 6)?.sprayTicks).toBe(0);
+  });
+
+  it("does nothing for a chef who is out", () => {
+    const s = burning();
+    const p = s.players[0];
+    if (p === undefined) throw new Error("setup");
+    p.outUntilTick = s.tick + 10;
+    run(s, 5, { 0: true }, []);
+    expect(fireAt(s, 3, 5)?.sprayTicks).toBe(0);
+    expect(activity(s, 0).spraying).toBe(false);
   });
 });

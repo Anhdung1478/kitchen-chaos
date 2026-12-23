@@ -46,6 +46,11 @@ function stationById(state: MatchState, id: number): StationInstance | null {
   return s !== undefined && s.id === id ? s : null;
 }
 
+/** A floor tile an ember set on fire: it is solid, and what lay there stays (milestone-12.md §B5). */
+function isBurningTile(state: MatchState, x: number, y: number): boolean {
+  return state.env.some((e) => e.id === "eruption" && e.fires.some((f) => f.x === x && f.y === y));
+}
+
 function isCount(n: number): boolean {
   return Number.isInteger(n) && n >= 0;
 }
@@ -237,12 +242,12 @@ function checkLocation(
     case "onFloor": {
       addTo(slots, `floor tile (${loc.tx},${loc.ty})`, id);
       if (
-        !isWalkableTile(state.level, loc.tx, loc.ty) ||
+        !(isWalkableTile(state.level, loc.tx, loc.ty) || isBurningTile(state, loc.tx, loc.ty)) ||
         stationAt(state.level, loc.tx, loc.ty) !== null
       ) {
         v(
           "floor tile",
-          `item ${id} lies on (${loc.tx},${loc.ty}), which is not walkable floor without a station`,
+          `item ${id} lies on (${loc.tx},${loc.ty}), which is not walkable or burning floor without a station`,
         );
       }
       return;

@@ -4,6 +4,8 @@ import type { MatchState } from "../match";
 import { useFixtureContent } from "../testing/content";
 import { give, ingredientInit, putIn, putOn, putOnFloor } from "../testing/items";
 import { newMatch, placeChef } from "../testing/match";
+import { dropEmbers, LEVEL_QUIET_VOLCANO } from "../testing/volcano";
+import { startPlaying } from "../testing/run";
 import { buildInteractView } from "./view";
 
 useFixtureContent();
@@ -189,5 +191,21 @@ describe("buildInteractView", () => {
   it("throws for a slot that is not in the match", () => {
     const state = setup();
     expect(() => buildInteractView(state, 3)).toThrow();
+  });
+});
+
+describe("buildInteractView at a burning floor tile", () => {
+  it("does not see the pot that lies there, nor the tile as a place to drop on", () => {
+    const s = newMatch({ level: LEVEL_QUIET_VOLCANO });
+    startPlaying(s);
+    moveItem(s, 2, { kind: "onFloor", tx: 3, ty: 5 });
+    placeChef(s, 0, 4.5, 5.5, 128);
+    expect(buildInteractView(s, 0).target).toMatchObject({ kind: "floorItem", item: { id: 2 } });
+    dropEmbers(s, [3, 5]);
+    expect(buildInteractView(s, 0)).toMatchObject({ target: null, dropTile: { x: 4, y: 5 } });
+    // An item beside the fire is still a target.
+    const carrot = putOnFloor(s, 3, 4, ingredientInit("carrot"));
+    placeChef(s, 0, 4.4, 4.9, 144);
+    expect(buildInteractView(s, 0).target).toMatchObject({ item: { id: carrot.id } });
   });
 });

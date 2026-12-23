@@ -23,6 +23,7 @@ import { useFixtureContent } from "../testing/content";
 import { rngDraws } from "../testing/digest";
 import { ingredientInit, putIn, putOn } from "../testing/items";
 import { newMatch, placeChef } from "../testing/match";
+import { eruptionOf, LEVEL_QUIET_VOLCANO } from "../testing/volcano";
 import { tickFire } from "./fire";
 import { igniteStation, tickHeat } from "./heat";
 
@@ -415,5 +416,73 @@ describe("fire → spray → clamp → re-ignite, end to end", () => {
     expect(after).toEqual([{ call: 360, event: { e: "fireStart", stationId: PAN_STOVE } }]);
     expect(getItem(state, PAN).burnTicks).toBe(840);
     expect(rngDraws(state)).toBe(draws);
+  });
+});
+
+// LEVEL_QUIET_VOLCANO: 11 C (2,4) stands alone; 12 B (5,5) too; 17 U (5,7), 18 F (6,7), 19 M (7,7) and
+// 20 G (8,7) are side by side, and 13 C (1,7) has only the sink beside it.
+describe("tickFire: burning floor tiles", () => {
+  function burning(tiles: [number, number][], seed = 1): MatchState {
+    const state = newMatch({ level: LEVEL_QUIET_VOLCANO, seed });
+    eruptionOf(state).fires = tiles.map(([x, y]) => ({
+      x,
+      y,
+      sinceTick: 0,
+      spreadTicks: 0,
+      sprayTicks: 0,
+    }));
+    return state;
+  }
+  const fires = (state: MatchState) => eruptionOf(state).fires;
+
+  it("lights the counter beside it at call 600, with one draw, and the next call counts again", () => {
+    const state = burning([[3, 4]]);
+    expect(run(state, 599)).toEqual([]);
+    expect(rngDraws(state)).toBe(0);
+    expect(run(state, 1, { from: 600 })).toEqual([
+      { call: 600, event: { e: "fireStart", stationId: 11 } },
+    ]);
+    expect(rngDraws(state)).toBe(1);
+    expect(fires(state)[0]?.spreadTicks).toBe(0);
+    expect(fireOf(state, 11)).toEqual({ spreadTicks: 0, sprayTicks: 0 });
+    // Nothing is left to light: no more draws.
+    expect(run(state, 1200, { from: 601 })).toEqual([]);
+    expect(rngDraws(state)).toBe(1);
+  });
+
+  it("never lights another floor tile or a station that cannot burn; nor does a station fire", () => {
+    const state = burning([
+      [2, 6], // above the sink 14
+      [4, 2], // below the crate 4
+    ]);
+    ignite(state, 11);
+    expect(run(state, 1200)).toEqual([]);
+    expect(fires(state).map((f) => [f.x, f.y])).toEqual([
+      [2, 6],
+      [4, 2],
+    ]);
+    expect(burningIds(state)).toEqual([11]);
+    expect(rngDraws(state)).toBe(0);
+  });
+
+  it("comes after the burning stations, tile by tile", () => {
+    // 18 F has 17 and 19 beside it; tile (3,4) has 11; tile (4,5) has 12.
+    for (const seed of [1, 2, 3, 4, 5]) {
+      const state = burning(
+        [
+          [3, 4],
+          [4, 5],
+        ],
+        seed,
+      );
+      ignite(state, 18);
+      const first = createRng(seed).int(2) === 0 ? 17 : 19;
+      expect(run(state, 600).map((l) => l.event)).toEqual([
+        { e: "fireStart", stationId: first },
+        { e: "fireStart", stationId: 11 },
+        { e: "fireStart", stationId: 12 },
+      ]);
+      expect(rngDraws(state)).toBe(3);
+    }
   });
 });

@@ -3,6 +3,7 @@
 import type { StationInstance } from "../level";
 import type { MatchState, Slot } from "../match";
 import { contentsOf, getItem, isFreeFloorTile, playerOf, stationOf, type Item } from "../items";
+import { floorFires } from "../processing";
 import { SECOND_PRESS_TICKS } from "./rules";
 import { findDropTile, findTarget } from "./targeting";
 import type { InteractView, ItemView, StationView } from "./types";
@@ -32,11 +33,13 @@ function stationViewOf(state: MatchState, s: StationInstance): StationView {
   };
 }
 
-/** Floor-item candidates: only items lying on the floor, in id order. */
+/** Floor-item candidates: only items lying on the floor, in id order, and none that lies in a fire. */
 function floorCandidates(state: MatchState): { id: number; tx: number; ty: number }[] {
   const out: { id: number; tx: number; ty: number }[] = [];
-  for (const item of state.items.values()) {
-    if (item.loc.kind === "onFloor") out.push({ id: item.id, tx: item.loc.tx, ty: item.loc.ty });
+  const fires = floorFires(state);
+  for (const { id, loc } of state.items.values()) {
+    if (loc.kind !== "onFloor" || fires.some((f) => f.x === loc.tx && f.y === loc.ty)) continue;
+    out.push({ id, tx: loc.tx, ty: loc.ty });
   }
   return out;
 }

@@ -114,14 +114,34 @@ describe("findTarget: corner at exactly 45 degrees", () => {
 });
 
 describe("findFireTarget", () => {
-  it("reaches 1.9 tiles ahead and not 2.1", () => {
-    expect(findFireTarget(body(2.6, 2.5, 0), [st(7, 4, 2)])).toBe(7);
-    expect(findFireTarget(body(2.4, 2.5, 0), [st(7, 4, 2)])).toBeNull();
+  const onStation = (id: number) => ({ kind: "station", id });
+  const onTile = (x: number, y: number) => ({ kind: "tile", x, y });
+  it("reaches 1.9 tiles ahead and not 2.1, a station and a tile alike", () => {
+    expect(findFireTarget(body(2.6, 2.5, 0), [st(7, 4, 2)], [])).toEqual(onStation(7));
+    expect(findFireTarget(body(2.4, 2.5, 0), [st(7, 4, 2)], [])).toBeNull();
+    expect(findFireTarget(body(2.6, 2.5, 0), [], [{ x: 4, y: 2 }])).toEqual(onTile(4, 2));
+    expect(findFireTarget(body(2.4, 2.5, 0), [], [{ x: 4, y: 2 }])).toBeNull();
   });
   it("ignores stations that are not in the list and picks by the same order", () => {
-    expect(findFireTarget(body(2.5, 2.5, 0), [])).toBeNull();
-    expect(findFireTarget(body(2.5, 2.5, 0), [st(8, 4, 2), st(3, 3, 3)])).toBe(8);
-    expect(findFireTarget(body(2.5, 2.5, 0), [st(8, 3, 2), st(3, 3, 2)])).toBe(3);
+    const b = body(2.5, 2.5, 0);
+    expect(findFireTarget(b, [], [])).toBeNull();
+    expect(findFireTarget(b, [st(8, 4, 2), st(3, 3, 3)], [])).toEqual(onStation(8));
+    expect(findFireTarget(b, [st(8, 3, 2), st(3, 3, 2)], [])).toEqual(onStation(3));
+  });
+  it("angle, then distance, then a station before a tile, then row by row", () => {
+    const b = body(2.5, 2.5, 0);
+    // The tile is straight ahead, the station is not.
+    expect(findFireTarget(b, [st(1, 3, 3)], [{ x: 4, y: 2 }])).toEqual(onTile(4, 2));
+    // Both straight ahead: the nearer one.
+    expect(findFireTarget(b, [st(1, 4, 2)], [{ x: 3, y: 2 }])).toEqual(onTile(3, 2));
+    // The same angle and distance, up and down of the facing.
+    expect(findFireTarget(b, [st(1, 3, 3)], [{ x: 3, y: 1 }])).toEqual(onStation(1));
+    const [up, down] = [
+      { x: 3, y: 1 },
+      { x: 3, y: 3 },
+    ];
+    expect(findFireTarget(b, [], [up, down])).toEqual(onTile(3, 1));
+    expect(findFireTarget(b, [], [down, up])).toEqual(onTile(3, 1));
   });
 });
 

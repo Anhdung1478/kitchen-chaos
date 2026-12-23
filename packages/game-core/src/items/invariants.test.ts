@@ -4,6 +4,7 @@ import { useFixtureContent } from "../testing/content";
 import { LEVEL_KITCHEN, LEVEL_OPEN, LEVEL_WATER } from "../testing/fixtures";
 import { give, ingredientInit, putIn, putOn, putOnFloor } from "../testing/items";
 import { newMatch } from "../testing/match";
+import { eruptionOf, LEVEL_VOLCANO } from "../testing/volcano";
 import { checkInvariants } from "./invariants";
 import { getItem, stationOf } from "./store";
 import type { Item } from "./types";
@@ -66,6 +67,41 @@ function rich(): { s: MatchState; ids: Record<string, number> } {
 function item(s: MatchState, id: number | undefined): Item {
   return getItem(s, id ?? -1);
 }
+
+describe("a floor item on a burning floor tile", () => {
+  /** The pot (item 2) on floor tile (3,5) of the volcano, which is solid; fires on `burning`. */
+  function potOnSolidTile(burning: [number, number][]): MatchState {
+    const s = newMatch({ level: LEVEL_VOLCANO });
+    const pot = getItem(s, 2);
+    stationOf(s, 17).itemId = null;
+    pot.loc = { kind: "onFloor", tx: 3, ty: 5 };
+    expect(checkInvariants(s)).toEqual([]);
+    s.level.world.solid[5 * s.level.width + 3] = 1;
+    eruptionOf(s).fires = burning.map(([x, y]) => ({
+      x,
+      y,
+      sinceTick: 0,
+      spreadTicks: 0,
+      sprayTicks: 0,
+    }));
+    return s;
+  }
+
+  it("is sound on a tile that burns", () => {
+    expect(checkInvariants(potOnSolidTile([[3, 5]]))).toEqual([]);
+  });
+
+  it("is a violation on a solid tile without a fire, also when another tile burns", () => {
+    expect(rules(potOnSolidTile([]))).toEqual(["floor tile"]);
+    expect(rules(potOnSolidTile([[4, 5]]))).toEqual(["floor tile"]);
+  });
+
+  it("is a violation on a station, whatever burns", () => {
+    const s = potOnSolidTile([[5, 5]]);
+    getItem(s, 2).loc = { kind: "onFloor", tx: 5, ty: 5 }; // the board
+    expect(rules(s)).toEqual(["floor tile"]);
+  });
+});
 
 describe("checkInvariants on sound states", () => {
   it("returns [] for a fresh LEVEL_KITCHEN and LEVEL_WATER match, at every player count", () => {
