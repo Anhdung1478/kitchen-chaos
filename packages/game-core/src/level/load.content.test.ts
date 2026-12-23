@@ -1,4 +1,4 @@
-import { listLevels } from "@kc/game-content";
+import { listLevels, UPCOMING_LEVELS, type LevelDef } from "@kc/game-content";
 import { PLAYER_COUNTS } from "@kc/shared";
 import { describe, expect, it } from "vitest";
 import { parseGrid } from "../../../game-content/src/test-support/grid";
@@ -7,10 +7,39 @@ import { loadLevel } from "./load";
 
 // Real content, no fixtures: the station ids must match the content package's own parser.
 const COUNTS = PLAYER_COUNTS;
-const levels = listLevels({ includeTest: true });
+const levels = [...listLevels({ includeTest: true }), ...UPCOMING_LEVELS];
 
 function brief(stations: { id: number; x: number; y: number; type: string }[]): unknown[] {
   return stations.map((s) => ({ id: s.id, x: s.x, y: s.y, type: s.type }));
+}
+
+/** The tile of every map symbol that is not a station, a spawn or plain floor. */
+const TILES: Readonly<Record<string, string>> = {
+  "#": "wall",
+  "~": "water",
+  "=": "gangplank",
+  ":": "road",
+  H: "gate",
+  "+": "plank",
+};
+
+const UNIT = { N: [0, -1], E: [1, 0], S: [0, 1], W: [-1, 0] } as const;
+
+/**
+ * The plank tiles a chef can walk on at the start: those of each plank's first direction, when all of
+ * them are "+" and it ends beside a floor tile (milestone-12.md §B4).
+ */
+function planksDown(def: LevelDef, at: (x: number, y: number) => string | null): Set<string> {
+  const down = new Set<string>();
+  const planks = def.environment.find((m) => m.id === "turning-planks")?.planks ?? [];
+  for (const { pivot, length, directions } of planks) {
+    const [dx, dy] = UNIT[directions[0] ?? "N"];
+    const tiles = Array.from({ length }, (_, i) => [pivot.x + i * dx, pivot.y + i * dy] as const);
+    const end = at(pivot.x + length * dx, pivot.y + length * dy) ?? "";
+    if (!tiles.every(([x, y]) => at(x, y) === "+") || !/^[.1-4]$/.test(end)) continue;
+    for (const [x, y] of tiles) down.add(`${x},${y}`);
+  }
+  return down;
 }
 
 describe("loadLevel on the real levels", () => {
@@ -32,6 +61,21 @@ describe("loadLevel on the real levels", () => {
       "dinner-rush",
       "floating-restaurant",
       "test-kitchen",
+      "street-corner",
+      "crowded-pavement",
+      "zebra-crossing",
+      "two-way-street",
+      "rush-hour",
+      "first-flight",
+      "two-planks",
+      "three-baskets",
+      "paper-windmill",
+      "above-the-clouds",
+      "warm-ground",
+      "ash-rain",
+      "hot-stones",
+      "lava-river",
+      "crater-kitchen",
     ]);
   });
 
@@ -53,6 +97,7 @@ describe("loadLevel on the real levels", () => {
       const level = loadLevel(def, n);
       const parsed = parseGrid(def, n);
       const startsExtended = def.environment.find((m) => m.id === "gangplank")?.startsExtended;
+      const down = planksDown(def, parsed.at);
       const stationTiles = new Set(parsed.stations.map((s) => `${s.x},${s.y}`));
       let nonZero = 0;
       for (const s of level.stations) {
@@ -61,8 +106,7 @@ describe("loadLevel on the real levels", () => {
       for (let y = 0; y < level.height; y++) {
         for (let x = 0; x < level.width; x++) {
           const ch = parsed.at(x, y);
-          const expectedTile =
-            ch === "#" ? "wall" : ch === "~" ? "water" : ch === "=" ? "gangplank" : "floor";
+          const expectedTile = TILES[ch ?? ""] ?? "floor";
           expect(level.tiles[y * level.width + x], `tile (${x},${y})`).toBe(expectedTile);
           const isStation = stationTiles.has(`${x},${y}`);
           expect(level.stationIdAt[y * level.width + x] !== 0, `station (${x},${y})`).toBe(
@@ -70,7 +114,12 @@ describe("loadLevel on the real levels", () => {
           );
           if (isStation) nonZero++;
           const solid =
-            ch === "#" || ch === "~" || isStation || (ch === "=" && startsExtended === false);
+            ch === "#" ||
+            ch === "~" ||
+            ch === "H" ||
+            isStation ||
+            (ch === "=" && startsExtended === false) ||
+            (ch === "+" && !down.has(`${x},${y}`));
           expect(isSolid(level.world, x, y), `solid (${x},${y})`).toBe(solid);
         }
       }
