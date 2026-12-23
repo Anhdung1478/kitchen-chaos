@@ -46,9 +46,26 @@ const ONE_SHOT_GROUPS: Record<OneShotName, string> = {
   uiHover: "UI",
   playerLeft: "Players",
   playerBack: "Players",
+  carHorn: "Street",
+  carPass: "Street",
+  knockout: "Street",
+  chefBack: "Street",
+  walkerStep: "Street",
+  plankCreak: "Sky",
+  plankLock: "Sky",
+  rumble: "Volcano",
+  emberLand: "Volcano",
 };
 
-const LOOP_NAMES: readonly LoopName[] = ["boil", "fry", "steam", "grill", "fire", "extinguisher"];
+const LOOP_NAMES: readonly LoopName[] = [
+  "boil",
+  "fry",
+  "steam",
+  "grill",
+  "fire",
+  "extinguisher",
+  "wind",
+];
 const SPAM_NAMES: readonly OneShotName[] = ["footstep", "chop", "pickup"];
 const SPAM_COUNT = 10;
 const SPAM_GAP_MS = 50;
@@ -75,6 +92,11 @@ export const SAMPLE_EVENTS: readonly { label: string; event: GameEvent }[] = [
   { label: "countdown 3", event: { e: "countdown", n: 3 } },
   { label: "countdown 0 (go)", event: { e: "countdown", n: 0 } },
   { label: "playerLeft", event: { e: "playerLeft", slot: 1 } },
+  { label: "knockedOut", event: { e: "knockedOut", slot: 0, x: 850, y: 512 } },
+  { label: "chefBack", event: { e: "chefBack", slot: 0 } },
+  { label: "rumble", event: { e: "rumble" } },
+  { label: "emberLanded", event: { e: "emberLanded", x: 4, y: 6 } },
+  { label: "floorFireOut", event: { e: "floorFireOut", x: 4, y: 6, sprayed: true } },
 ];
 
 /** The local slot used for the sample events. */

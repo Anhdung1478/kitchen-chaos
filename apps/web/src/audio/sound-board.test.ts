@@ -3,7 +3,7 @@ import type { AudioEngine, LoopName } from "./types";
 import { buildSoundBoardModel, mountSoundBoard } from "./sound-board";
 import { SOUND_LEVELS } from "./synth/levels";
 
-const LOOPS: LoopName[] = ["boil", "fry", "steam", "grill", "fire", "extinguisher"];
+const LOOPS: LoopName[] = ["boil", "fry", "steam", "grill", "fire", "extinguisher", "wind"];
 
 function spyEngine() {
   const loops = new Set<string>();

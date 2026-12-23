@@ -35,4 +35,14 @@ export const SOUND_LEVELS = {
   uiHover: 0.1,
   playerLeft: 0.3,
   playerBack: 0.3,
+  // Milestone 12: chapters 4 to 6.
+  carHorn: 0.35,
+  carPass: 0.35,
+  knockout: 0.55,
+  chefBack: 0.4,
+  walkerStep: 0.12,
+  plankCreak: 0.3,
+  plankLock: 0.4,
+  rumble: 0.7,
+  emberLand: 0.45,
 } satisfies Record<OneShotName, number>;

@@ -29,7 +29,7 @@ afterEach(() => {
   Object.assign(loopRegistry, saved);
 });
 
-const LOOPS: LoopName[] = ["boil", "fry", "steam", "grill", "fire", "extinguisher"];
+const LOOPS: LoopName[] = ["boil", "fry", "steam", "grill", "fire", "extinguisher", "wind"];
 /** The loops with micro-events, and their gap range in ms. */
 const GAPS: Array<[LoopName, number, number]> = [
   ["boil", 60, 220],
@@ -38,7 +38,7 @@ const GAPS: Array<[LoopName, number, number]> = [
   ["fire", 40, 180],
 ];
 const EVENTFUL = GAPS.map(([name]) => name);
-const QUIET: LoopName[] = ["steam", "extinguisher"];
+const QUIET: LoopName[] = ["steam", "extinguisher", "wind"];
 
 /** One micro-event as the loop asked its voice for it, with the window of the tick that made it. */
 interface MicroEvent {
@@ -203,6 +203,7 @@ const LFO_COUNT: Record<LoopName, number> = {
   grill: 0,
   fire: 3,
   extinguisher: 2,
+  wind: 2,
 };
 
 /** The loop's LFO oscillators (oscillators made by the synth itself). */
@@ -647,6 +648,34 @@ const STRUCTURE: Array<[LoopName, PathRow[]]> = [
           filterRow("lowpass", 2500),
           { node: "gain", value: 0.4 },
           { node: "gain", value: 0.3, lfo: [{ rate: 14, depth: 0.3 * 0.1 }] },
+        ],
+      },
+    ],
+  ],
+  [
+    // The Sky Balloons' wind, at its level of 0.12.
+    "wind",
+    [
+      {
+        source: "pink",
+        loop: true,
+        start: 0,
+        stop: null,
+        nodes: [
+          { ...filterRow("bandpass", 500, 0.7), lfo: [{ rate: 0.13, depth: 220 }] },
+          { node: "gain", value: 0.7 },
+          { node: "gain", value: 0.12, lfo: [{ rate: 0.21, depth: 0.12 * 0.3 }] },
+        ],
+      },
+      {
+        source: "brown",
+        loop: true,
+        start: 0,
+        stop: null,
+        nodes: [
+          filterRow("lowpass", 350),
+          { node: "gain", value: 0.3 },
+          { node: "gain", value: 0.12, lfo: [{ rate: 0.21, depth: 0.12 * 0.3 }] },
         ],
       },
     ],

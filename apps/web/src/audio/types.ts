@@ -31,10 +31,20 @@ export type OneShotName =
   | "uiClick"
   | "uiHover"
   | "playerLeft"
-  | "playerBack";
+  | "playerBack"
+  // Milestone 12: chapters 4 to 6.
+  | "carHorn"
+  | "carPass"
+  | "knockout"
+  | "chefBack"
+  | "walkerStep"
+  | "plankCreak"
+  | "plankLock"
+  | "rumble"
+  | "emberLand";
 
 /** Looping sounds tied to something in the world. */
-export type LoopName = "boil" | "fry" | "steam" | "grill" | "fire" | "extinguisher";
+export type LoopName = "boil" | "fry" | "steam" | "grill" | "fire" | "extinguisher" | "wind";
 
 export interface PlayOptions {
   /** Extra gain multiplier, 0–1. Default 1. Use about 0.5 for other chefs' sounds. */

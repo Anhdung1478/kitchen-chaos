@@ -62,6 +62,17 @@ const table: ReadonlyArray<[string, GameEvent, SoundCue[]]> = [
   ["countdown 0", { e: "countdown", n: 0 }, [{ name: "countdownGo" }]],
   ["playerLeft", { e: "playerLeft", slot: 2 }, [{ name: "playerLeft" }]],
   ["playerBack", { e: "playerBack", slot: 2 }, [{ name: "playerBack" }]],
+  ["knockedOut local", { e: "knockedOut", slot: 1, x: 850, y: 512 }, [{ name: "knockout" }]],
+  ["knockedOut other", { e: "knockedOut", slot: 0, x: 850, y: 512 }, [{ name: "knockout" }]],
+  ["chefBack", { e: "chefBack", slot: 2 }, [{ name: "chefBack" }]],
+  ["rumble", { e: "rumble" }, [{ name: "rumble" }]],
+  ["emberLanded", { e: "emberLanded", x: 0, y: 6 }, [{ name: "emberLand" }]],
+  ["floorFireOut sprayed", { e: "floorFireOut", x: 4, y: 0, sprayed: true }, [{ name: "fireOut" }]],
+  [
+    "floorFireOut burnt out",
+    { e: "floorFireOut", x: 4, y: 6, sprayed: false },
+    [{ name: "fireOut" }],
+  ],
 ];
 
 describe("mapEvent table", () => {
@@ -117,6 +128,10 @@ describe("malformed events give no cue and do not throw", () => {
     bad({ e: "countdown", n: -1 }),
     bad({ e: "countdown" }),
     bad({ e: "explode" }),
+    bad({ e: "knockedOut", x: 1, y: 1 }),
+    bad({ e: "chefBack", slot: -1 }),
+    bad({ e: "emberLanded", x: -1, y: 2 }),
+    bad({ e: "floorFireOut", x: 1, sprayed: true }),
   ])("%j", (event) => {
     expect(mapEvent(event, local)).toEqual([]);
   });
@@ -151,9 +166,6 @@ describe("coverage of every GameEvent kind", () => {
     emberLanded: { e: "emberLanded", x: 4, y: 6 },
     floorFireOut: { e: "floorFireOut", x: 4, y: 6, sprayed: true },
   } satisfies Record<GameEvent["e"], GameEvent>;
-  /** Kinds that are silent for this event: those of Milestone 12, until their sounds are made (task 12.7). */
-  const silent = ["knockedOut", "chefBack", "rumble", "emberLanded", "floorFireOut"];
-
   it("lists exactly the kinds of the literal list below", () => {
     expect(Object.keys(examples).sort()).toEqual(
       [
@@ -177,16 +189,19 @@ describe("coverage of every GameEvent kind", () => {
         "countdown",
         "playerLeft",
         "playerBack",
-        ...silent,
+        "knockedOut",
+        "chefBack",
+        "rumble",
+        "emberLanded",
+        "floorFireOut",
       ].sort(),
     );
   });
 
-  it.each(Object.entries(examples))("%s is mapped", (kind, event) => {
+  it.each(Object.entries(examples))("%s is mapped", (_kind, event) => {
     const cues = mapEvent(event, local);
     expect(Array.isArray(cues)).toBe(true);
-    if (silent.includes(kind)) expect(cues).toEqual([]);
-    else expect(cues.length).toBeGreaterThan(0);
+    expect(cues.length).toBeGreaterThan(0);
   });
 });
 

@@ -25,7 +25,7 @@ function seeded(seed: number): () => number {
 }
 
 /** The loop's own random stream, seeded once from the injected `random` when the loop starts. */
-function loopRandom(p: SynthParams): () => number {
+export function loopRandom(p: SynthParams): () => number {
   return seeded(Math.floor(p.random() * 2 ** 32));
 }
 
@@ -34,7 +34,7 @@ function loopRandom(p: SynthParams): () => number {
  * phase φ: a periodic wave with real sin φ and imag cos φ on the first harmonic (not normalised) is
  * sin(ωt + φ), so two loops started together are not phase-locked and the modulation is there at once.
  */
-function lfo(
+export function lfo(
   v: Voice,
   random: () => number,
   rateHz: number,
@@ -57,7 +57,7 @@ function lfo(
 type FilterSpec = readonly [type: BiquadFilterType, hz: number, q?: number];
 
 /** `input` through the filters in series, then a fixed gain of `level` into `into`. */
-function chain(
+export function chain(
   v: Voice,
   input: AudioNode,
   filters: readonly FilterSpec[],
@@ -77,7 +77,7 @@ function chain(
 }
 
 /** A looping noise source started with the loop (at a random offset, chosen by the voice). */
-function bed(v: Voice, kind: "white" | "pink" | "brown"): AudioBufferSourceNode {
+export function bed(v: Voice, kind: "white" | "pink" | "brown"): AudioBufferSourceNode {
   const src = v.noise(kind, true);
   v.start(src, v.t0);
   return src;
@@ -270,4 +270,4 @@ export const cookingLoops = {
   grill,
   fire,
   extinguisher,
-} satisfies Record<LoopName, LoopSynth>;
+} satisfies Record<Exclude<LoopName, "wind">, LoopSynth>;

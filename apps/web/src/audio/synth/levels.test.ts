@@ -4,7 +4,7 @@ import { createFakeContext } from "../testing/fake-audio-context";
 import type { OneShotName, SynthParams } from "../types";
 import { SOUND_LEVELS } from "./levels";
 
-/** Every one-shot's level, the "Level" column of the plan's "Sound design" table, as literals. */
+/** Every one-shot's level, the "Level" column of the plan's "Sound design" table (the last nine: Milestone 12), as literals. */
 const TABLE: Record<OneShotName, number> = {
   footstep: 0.3,
   dash: 0.45,
@@ -35,11 +35,20 @@ const TABLE: Record<OneShotName, number> = {
   uiHover: 0.1,
   playerLeft: 0.3,
   playerBack: 0.3,
+  carHorn: 0.35,
+  carPass: 0.35,
+  knockout: 0.55,
+  chefBack: 0.4,
+  walkerStep: 0.12,
+  plankCreak: 0.3,
+  plankLock: 0.4,
+  rumble: 0.7,
+  emberLand: 0.45,
 };
 
 describe("SOUND_LEVELS", () => {
-  it("pins all 29 levels", () => {
-    expect(Object.keys(TABLE)).toHaveLength(29);
+  it("pins all 38 levels", () => {
+    expect(Object.keys(TABLE)).toHaveLength(38);
     expect(SOUND_LEVELS).toEqual(TABLE);
   });
 

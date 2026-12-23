@@ -42,6 +42,7 @@ const LOOP_LEVELS: Record<LoopName, number> = {
   grill: 0.28,
   fire: 0.45,
   extinguisher: 0.3,
+  wind: 0.12,
 };
 
 /**
@@ -78,6 +79,15 @@ export const ONE_SHOT_MAX_AT_ONCE: Record<OneShotName, number> = {
   uiHover: 1,
   playerLeft: 3,
   playerBack: 3,
+  carHorn: 2,
+  carPass: 2,
+  knockout: 3,
+  chefBack: 3,
+  walkerStep: 2,
+  plankCreak: 2,
+  plankLock: 2,
+  rumble: 1,
+  emberLand: 3,
 };
 
 /** Minimum gap between starts of one sound, in ms; every other sound has DEFAULT_MIN_GAP_MS. */
@@ -94,6 +104,8 @@ const MIN_GAP_MS: Partial<Record<OneShotName, number>> = {
   burnWarning: 250,
   serve: 120,
   success: 120,
+  // Two lanes warning together make one horn.
+  carHorn: 200,
 };
 const DEFAULT_MIN_GAP_MS = 20;
 /** One-shot starts allowed in any rolling second. */

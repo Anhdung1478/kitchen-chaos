@@ -963,7 +963,7 @@ describe("max at once per sound", () => {
   it("lists a limit for every one-shot", () => {
     for (const value of Object.values(ONE_SHOT_MAX_AT_ONCE))
       expect(value).toBeGreaterThanOrEqual(1);
-    expect(Object.keys(ONE_SHOT_MAX_AT_ONCE)).toHaveLength(29);
+    expect(Object.keys(ONE_SHOT_MAX_AT_ONCE)).toHaveLength(38);
   });
 });
 
