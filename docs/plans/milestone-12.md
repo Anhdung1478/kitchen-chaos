@@ -780,7 +780,7 @@ environment: [{
   restSeconds: 5,
   planks: [
     { pivot: { x: 6, y: 4 }, length: 3, directions: ["S", "E"] },
-    { pivot: { x: 10, y: 4 }, length: 3, directions: ["W", "S"] },
+    { pivot: { x: 10, y: 4 }, length: 3, directions: ["E", "S"] },
     { pivot: { x: 7, y: 8 }, length: 3, directions: ["E", "N"] },
   ],
 }]
