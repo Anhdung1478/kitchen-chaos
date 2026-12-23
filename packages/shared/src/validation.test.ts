@@ -160,12 +160,20 @@ describe("checkDisplayName", () => {
     ["\u200d\u00ad\u2060", "invalid_chars"],
     ["\u3164\ufe0f\u2800", "invalid_chars"],
     ["\u200b \u200b", "invalid_chars"],
+    // Marks with nothing to stand on, and signs that are blank by definition.
+    ["\u0301\u0301", "invalid_chars"],
+    ["\u200b\u0302\u0303", "invalid_chars"],
+    ["\u{1d159}\u{1d159}", "invalid_chars"],
+    ["\u{13441}\u{13442}", "invalid_chars"],
+    ["\u{16fe4}\u{16fe4}", "invalid_chars"],
     // Joiners and marks beside something visible stay allowed.
     ["Ng\u200buyễn", null],
     ["Nguye\u0302\u0303n Dũng", null],
     ["\u{1f468}\u200d\u{1f373}", null], // man, joiner, cooking
     ["\u2764\ufe0f\u{1f35c}", null], // red heart, bowl
     ["\u0646\u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645", null], // Persian, with a non-joiner
+    ["\u0939\u093f\u0928\u094d\u0926\u0940", null], // Hindi, with vowel signs and a virama
+    ["\u0645\u064f\u062d\u064e\u0645\u0651\u064e\u062f", null], // Arabic, with vowel marks
   ])("%j -> %s", (value, expected) => {
     expect(checkDisplayName(value)).toBe(expected);
   });

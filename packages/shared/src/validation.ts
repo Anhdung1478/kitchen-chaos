@@ -102,8 +102,12 @@ export function normalizeDisplayName(value: string): string {
   return value.trim();
 }
 
-/** What a reader cannot see: spaces, control and format characters, fillers and the Braille blank. */
-const UNSEEN = /[\p{Z}\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}\u2800]/gu;
+/**
+ * What a reader cannot see on its own: spaces, control and format characters, fillers, marks (they
+ * need a letter to stand on), and the blank signs of Braille, music, hieroglyphs and Khitan.
+ */
+const UNSEEN =
+  /[\p{Z}\p{Cc}\p{Cf}\p{M}\p{Default_Ignorable_Code_Point}\u2800\u{1d159}\u{13441}\u{13442}\u{16fe4}]/gu;
 
 /** For a name being chosen. Joiners inside a name (emoji, some scripts) are part of it and stay. */
 export function checkDisplayName(value: string): FieldErrorCode | null {
