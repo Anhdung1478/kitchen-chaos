@@ -145,6 +145,30 @@ describe("a hit", () => {
     expect(player(s, 0).body).toMatchObject({ x: 1.5, y: 1.5 });
   });
 
+  it("a chef who stands on the spawn at the return is pushed aside, softly and without a second hit", () => {
+    const s = beforeTheVan();
+    placeChef(s, 0, 5.5, 3.5, 0);
+    untilHit(s, 0);
+    placeChef(s, 1, 1.5, 1.5, 0); // the spawn of slot 0, one tile from two walls
+    expect(quiet(runTicks(s, 119))).toEqual([]);
+    expect(player(s, 1).body).toMatchObject({ x: 1.5, y: 1.5 }); // nobody is there to push yet
+    const events = runTicks(s, 1);
+    expect(quiet(events)).toEqual([{ e: "chefBack", slot: 0 }]);
+    const [a, b] = [player(s, 0).body, player(s, 1).body];
+    expect(b.x).toBeGreaterThan(a.x);
+    for (let i = 0; i < 120; i++) {
+      expect(quiet(runTicks(s, 1))).toEqual([]);
+      for (const body of [a, b]) {
+        // Clear of the walls of row 0 and column 0 by the chef's radius.
+        expect(body.x).toBeGreaterThanOrEqual(1.35 - 1e-9);
+        expect(body.y).toBeGreaterThanOrEqual(1.35 - 1e-9);
+      }
+    }
+    const apart = Math.sqrt((a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y));
+    expect(apart).toBeGreaterThanOrEqual(0.7 - 1e-6);
+    expect([player(s, 0).outUntilTick, player(s, 1).outUntilTick]).toEqual([null, null]);
+  });
+
   it("a player may leave while out, and never comes back", () => {
     const s = beforeTheVan();
     placeChef(s, 0, 5.5, 3.5, 0);

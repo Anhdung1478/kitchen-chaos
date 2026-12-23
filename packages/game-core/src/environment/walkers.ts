@@ -5,6 +5,7 @@ import type { EnvSnap } from "@kc/shared";
 import { TICK_RATE } from "@kc/shared";
 import type { EnvMechanicDef, WalkerLook, WalkerRoute, WalkersDef } from "@kc/game-content";
 import { ticks, tuning } from "../content";
+import { isOnRoad } from "../items";
 import { isWalkableTile, type LevelRuntime } from "../level";
 import { resolveTileCollision, type ChefBody } from "../physics";
 import type { EnvMechanic, EnvRuntime, WalkersRuntime } from "./types";
@@ -95,9 +96,7 @@ function entersRoad(
   from: { x: number; y: number },
   to: { x: number; y: number },
 ): boolean {
-  const isRoad = (p: { x: number; y: number }): boolean =>
-    level.tiles[Math.floor(p.y) * level.width + Math.floor(p.x)] === "road";
-  return isRoad(to) && !isRoad(from);
+  return isOnRoad(level, to) && !isOnRoad(level, from);
 }
 
 /**
@@ -153,8 +152,9 @@ function push(
     body.y += (goal.y - body.y) * k;
     resolveTileCollision(body, level.world);
   }
-  // Nobody walks through a walker: a chef whose own movement brought them closer goes back. Closer by
-  // the push alone is allowed: that is the way over the walker's line to the other side.
+  // Nobody walks through a walker: a chef whom their own movement and the pushes of earlier walkers
+  // brought closer goes back. Closer by this walker's push alone is allowed: that is the way over the
+  // walker's line to the other side.
   const was = distance(before, w);
   const now = distance(body, w);
   if (now < reach - EDGE_EPS && now < was && moved < was) {

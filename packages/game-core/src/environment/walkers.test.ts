@@ -216,6 +216,31 @@ describe("the push", () => {
     expect(b.y).toBeCloseTo(3.5 + 2 * PUSH, 9);
   });
 
+  it("puts a chef whom the first walker pushes towards the second back to where they stood", () => {
+    const crossing = street(FIELD, [
+      EAST,
+      route(
+        [
+          [4, 6],
+          [4, 0],
+        ],
+        { offsetSeconds: 1 },
+      ),
+    ]);
+    // After 140 ticks they stand at (4, 3.5), going east, and at (4.5, 4.5), going north. The first
+    // pushes the chef 0.12 down, from 0.67 to 0.57 of the second, whose own push of 0.12 to the west
+    // reaches only 0.64: still closer than 0.65 and than before.
+    const b = pushed(crossing, AT_FOUR, chef(4.2, 3.9, { vx: 1, facing: 77 }));
+    expect(b).toEqual(chef(4.2, 3.9, { facing: 77 }));
+    const [first, second] = crossing.environment.flatMap((m) =>
+      m.id === "walkers" ? m.routes : [],
+    );
+    if (first === undefined || second === undefined) throw new Error("no routes");
+    // Each walker alone moves the chef, or leaves them alone.
+    expect(pushed(street(FIELD, [first]), AT_FOUR, chef(4.2, 3.9)).y).toBeCloseTo(3.9 + PUSH, 9);
+    expect(pushed(street(FIELD, [second]), AT_FOUR, chef(4.2, 3.9))).toEqual(chef(4.2, 3.9));
+  });
+
   const cars: CarsDef = {
     id: "cars",
     lanes: [

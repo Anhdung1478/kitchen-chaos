@@ -1,7 +1,7 @@
 // Items on the floor and in the water (contracts §3.6, §5.8, O-21, G1, G6).
 import type { GameEvent } from "@kc/shared";
 import { ticks, tuning } from "../content";
-import { isWalkableTile, type TilePos } from "../level";
+import { isWalkableTile, type LevelRuntime, type TilePos } from "../level";
 import type { MatchState, PendingRespawn, Slot } from "../match";
 import { destroyItem, getItem, isFreeFloorTile, moveItem, playerOf } from "./store";
 
@@ -12,6 +12,14 @@ const STEPS: readonly (readonly [number, number])[] = [
   [-1, 0],
   [0, -1],
 ];
+
+/**
+ * Is the tile under this point road? The one road test of the cars' hit, the walkers' push and the
+ * drop beside the road: "the pavement is always safe" holds only while all three agree.
+ */
+export function isOnRoad(level: LevelRuntime, point: { x: number; y: number }): boolean {
+  return level.tiles[Math.floor(point.y) * level.width + Math.floor(point.x)] === "road";
+}
 
 /** avoidRoad: never a road tile. The search still walks over road tiles. */
 export interface FloorSearch {
@@ -30,8 +38,7 @@ export function findFreeFloorTile(
   options?: FloorSearch,
 ): TilePos | null {
   const level = state.level;
-  const allowed = (x: number, y: number): boolean =>
-    options?.avoidRoad !== true || level.tiles[y * level.width + x] !== "road";
+  const allowed = (tile: TilePos): boolean => options?.avoidRoad !== true || !isOnRoad(level, tile);
   const seen = new Uint8Array(level.width * level.height);
   const mark = (x: number, y: number): void => {
     if (x >= 0 && y >= 0 && x < level.width && y < level.height) seen[y * level.width + x] = 1;
@@ -41,7 +48,7 @@ export function findFreeFloorTile(
   for (let head = 0; head < queue.length; head++) {
     const tile = queue[head];
     if (tile === undefined) break;
-    if (allowed(tile.x, tile.y) && isFreeFloorTile(state, tile.x, tile.y)) return tile;
+    if (allowed(tile) && isFreeFloorTile(state, tile.x, tile.y)) return tile;
     for (const [dx, dy] of STEPS) {
       const x = tile.x + dx;
       const y = tile.y + dy;

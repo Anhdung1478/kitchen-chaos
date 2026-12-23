@@ -4,7 +4,7 @@ import type { EnvSnap, GameEvent } from "@kc/shared";
 import { TICK_RATE } from "@kc/shared";
 import type { CarLane, CarsDef, EnvMechanicDef, VehicleId } from "@kc/game-content";
 import { ticks, tuning, VEHICLES } from "../content";
-import { dropHeldNearChef } from "../items";
+import { dropHeldNearChef, isOnRoad } from "../items";
 import type { LevelRuntime } from "../level";
 import type { MatchState, PlayerState } from "../match";
 import type { CarsRuntime, EnvMechanic, EnvRuntime } from "./types";
@@ -69,10 +69,6 @@ export function carWarnings(level: LevelRuntime, def: CarsDef, ticksSinceStart: 
     while (startOf(lane, n) <= ticksSinceStart) n++;
     return startOf(lane, n) - ticksSinceStart <= warnTicks;
   });
-}
-
-function isOnRoad(level: LevelRuntime, point: { x: number; y: number }): boolean {
-  return level.tiles[Math.floor(point.y) * level.width + Math.floor(point.x)] === "road";
 }
 
 /** Is the point inside the car's box grown by carHitMargin on every side? */
