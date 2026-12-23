@@ -239,3 +239,12 @@ it("cuts no name: the tabs go in a grid of three, and a stage's name may take tw
   expect(name).toMatch(/white-space:\s*normal/);
   expect(name).not.toMatch(/ellipsis|nowrap/);
 });
+
+// jsdom lays nothing out: that all 30 names and their stars stay inside their nodes at 640 x 360, in
+// both languages, was measured in a real browser. This keeps the rule that does it.
+it("gives the name the node's whole width in a narrow window", () => {
+  const sheet = readFileSync(join(import.meta.dirname, "LevelPicker.module.css"), "utf8");
+  const narrow = sheet.slice(sheet.indexOf("@media (max-width: 799px)"));
+  expect(narrow).toMatch(/\.name\s*\{\s*grid-column:\s*1 \/ -1;/);
+  expect(narrow).toMatch(/\[role="option"\]\s*\{\s*height:\s*3\.75rem;/);
+});

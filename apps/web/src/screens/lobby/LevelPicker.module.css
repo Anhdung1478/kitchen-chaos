@@ -149,3 +149,41 @@
 :focus-visible > .node > .reason {
   opacity: 1;
 }
+
+/*
+ * A narrow window: a node of the seven-stage road is about 76 px, too little for the number and the
+ * name side by side. The number and the stars share a line, and the name has the whole width below.
+ */
+@media (max-width: 799px) {
+  .stages > [role="option"] {
+    height: 3.75rem;
+  }
+
+  .node,
+  .stages:has(> :nth-child(6)) .node {
+    column-gap: 0.125rem;
+    padding: 0 0.1875rem;
+  }
+
+  .number {
+    grid-area: 1 / 1;
+    padding-top: 0;
+    font-size: 1rem;
+  }
+
+  .marks,
+  .stages:has(> :nth-child(6)) .marks {
+    grid-area: 1 / 2;
+    justify-content: flex-end;
+    gap: 0.125rem;
+  }
+
+  .name {
+    grid-column: 1 / -1;
+  }
+
+  .stars svg {
+    width: 0.625rem;
+    height: 0.625rem;
+  }
+}
