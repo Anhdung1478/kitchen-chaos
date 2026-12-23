@@ -312,6 +312,8 @@ function expectSafe(level: LevelDef, seed: number): void {
     }
     if (pushes === INPUT_MAX_PER_TICK) pushedTwice += 1;
     if (ownStepOntoRoad) {
+      // Never by walking or standing: only a dash turns at a corner. The input is along the road.
+      expect(input.dash, `own step onto the road without a dash at tick ${s.tick}`).toBe(true);
       placed = false;
       continue;
     }
