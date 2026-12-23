@@ -563,6 +563,54 @@ describe("MatchRuntime: render frame", () => {
     expect(b.chefs[0]?.speed).toBeGreaterThan(1);
   });
 
+  it("does not slide a knocked-out chef to a spawn close by, nor away from it, nor measure the jump", () => {
+    const s = setup();
+    s.play();
+    const spawn1 = spawnSnap(1);
+    const OUT = PLAYER_FLAG.connected | PLAYER_FLAG.out;
+    const places: { x: number; flags: number }[] = [
+      { x: spawn1.x + 100, flags: PLAYER_FLAG.connected },
+      { x: spawn1.x, flags: OUT },
+      { x: spawn1.x - 80, flags: PLAYER_FLAG.connected },
+    ];
+    const seen = new Set<number>();
+    let fastestOut = 0;
+    for (let i = 0; i < 30; i++) {
+      const place = places[Math.floor(i / 10)]!;
+      s.snap(makeDelta(STARTS_AT + 3 * (i + 1), { players: players({}, place) }));
+      for (let k = 0; k < 3; k++) {
+        s.now.t += FRAME_MS;
+        const other = s.rt.frame(s.now.t).chefs[1]!;
+        if (i < 5) continue; // its way from the first place to the road
+        seen.add(Math.round(other.x * 100 - spawn1.x));
+        if ((other.flags & PLAYER_FLAG.out) !== 0) fastestOut = Math.max(fastestOut, other.speed);
+      }
+    }
+    expect([...seen]).toEqual([100, 0, -80]);
+    expect(fastestOut).toBe(0);
+  });
+
+  it("gives the tick of my drawn chef as the time for looks, between steps too", () => {
+    const s = setup();
+    s.play();
+    s.frames(10);
+    const tick = s.rt.predictor!.predictedTick();
+    expect(tick).toBe(STARTS_AT + 10);
+    const drawn = s.rt.lookTick;
+    expect(drawn).toBeGreaterThan(tick - 1.001);
+    expect(drawn).toBeLessThanOrEqual(tick);
+    s.now.t += FRAME_MS / 2;
+    s.rt.frame(s.now.t);
+    expect(s.rt.lookTick - drawn).toBeCloseTo(0.5, 2);
+  });
+
+  it("gives the newest snapshot's tick as the time for looks to a user without a chef", () => {
+    const s = setup({ myUserId: "00000000-0000-4000-8000-0000000000ff" });
+    s.play();
+    s.frames(1);
+    expect(s.rt.lookTick).toBe(STARTS_AT);
+  });
+
   it("draws a flying item along its flight", () => {
     const s = setup();
     s.play();

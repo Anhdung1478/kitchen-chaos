@@ -132,6 +132,28 @@ describe("PoseBuffer", () => {
     expect(sampled(buffer, 103).x).toBe(5);
   });
 
+  it("does not slide to a sample marked as a jump, however near it is", () => {
+    const buffer = new PoseBuffer();
+    buffer.push(100, pose(0));
+    buffer.push(103, pose(1), true);
+    buffer.push(103, pose(1)); // the same tick again (a resync keyframe) does not undo it
+    buffer.push(106, pose(1.2));
+    expect(sampled(buffer, 102.9).x).toBe(0);
+    expect(sampled(buffer, 103).x).toBe(1);
+    expect(sampled(buffer, 104.5).x).toBeCloseTo(1.1, 12);
+  });
+
+  it("forgets the jumps of samples it has dropped, and jumps at the end of a gap", () => {
+    const buffer = new PoseBuffer(3);
+    buffer.push(100, pose(0), true);
+    for (let i = 1; i <= 3; i++) buffer.push(100 + 3 * i, pose(i));
+    expect(sampled(buffer, 107.5).x).toBeCloseTo(2.5, 12);
+    buffer.push(130, pose(4), true); // fills 127 with a copy of the newest first
+    expect(sampled(buffer, 126).x).toBe(3);
+    expect(sampled(buffer, 129).x).toBe(3);
+    expect(sampled(buffer, 130).x).toBe(4);
+  });
+
   it("measures the teleport distance in both axes, and slides at exactly TELEPORT_DIST", () => {
     const buffer = new PoseBuffer();
     buffer.push(100, pose(0, 0));

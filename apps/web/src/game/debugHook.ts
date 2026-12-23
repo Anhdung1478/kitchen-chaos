@@ -1,7 +1,14 @@
 // The read-only `window.__kcDebug` hook for end-to-end tests (track-web.md "Test hooks"). Installed
 // only in test mode or with VITE_KC_DEBUG=1. Every getter returns a fresh deep-frozen copy, so
 // changing a result cannot change the game.
-import type { InteractRule, PrepKind, Target } from "@kc/game-core";
+import {
+  carsAt,
+  planksAt,
+  walkersAt,
+  type InteractRule,
+  type PrepKind,
+  type Target,
+} from "@kc/game-core";
 import type { GameEvent, GraphicsQuality, ItemLoc, MatchResult, RoomState } from "../net/protocol";
 import { TICK_RATE } from "../net/protocol";
 import { useMatchHud } from "../state/matchHud";
@@ -18,6 +25,7 @@ import {
   warmupDone,
   type ActiveGraphics,
 } from "./graphicsInfo";
+import { isOut } from "./coreAdapter";
 import { useRuntimeHolder } from "./matchController";
 import { gangplankLook } from "../scene/gangplank";
 import type { MatchRuntime, RuntimePhase, RuntimeStats } from "./runtime";
@@ -75,8 +83,23 @@ export interface DebugMatch {
   }[];
   target: DebugTarget | null;
   prompt: DebugPrompt;
-  /** Environment mechanics; null when the level has none of that kind. */
-  env: { gangplank: "extended" | "retracted" | null };
+  /**
+   * Environment mechanics at the tick the prediction is at; null or an empty list when the level has
+   * none of that kind. The burning tiles and `out` are the server's word in the last snapshot.
+   */
+  env: {
+    gangplank: "extended" | "retracted" | null;
+    /** The people on the field; centres in tiles. */
+    walkers: { x: number; y: number }[];
+    /** The cars on the field, or up to 2 tiles outside it; centres in tiles. */
+    cars: { x: number; y: number }[];
+    /** Per turning plank: it rests and joins two baskets. */
+    planks: boolean[];
+    /** The burning floor tiles, "x,y". */
+    floorFires: string[];
+    /** The local chef is knocked out. */
+    out: boolean;
+  };
 }
 
 export interface KcDebug {
@@ -137,6 +160,11 @@ function round1(n: number): number {
   return Math.round(n * 10) / 10;
 }
 
+/** The tick the prediction is at. */
+function tickOf(rt: MatchRuntime): number {
+  return Math.max(rt.view.tick, rt.predictor?.predictedTick() ?? 0);
+}
+
 const plankLooks = new WeakMap<MatchRuntime, ReturnType<typeof gangplankLook>>();
 
 /** The plank as the scene draws it: the latest EnvSnap at the tick the prediction is at. */
@@ -148,8 +176,30 @@ function gangplankOf(rt: MatchRuntime): "extended" | "retracted" | null {
   }
   const env = rt.view.env.get("gangplank");
   if (env === undefined) return null;
-  const v = look(env, Math.max(rt.view.tick, rt.predictor?.predictedTick() ?? 0));
+  const v = look(env, tickOf(rt));
   return v === null ? null : v.extension === 1 ? "extended" : "retracted";
+}
+
+function envOf(rt: MatchRuntime): DebugMatch["env"] {
+  const { level, view } = rt;
+  const env: DebugMatch["env"] = {
+    gangplank: gangplankOf(rt),
+    walkers: [],
+    cars: [],
+    planks: [],
+    floorFires: [...view.floorFires.keys()],
+    out: isOut(view.players.get(rt.mySlot) ?? { flags: 0 }),
+  };
+  for (const def of level.def.environment) {
+    const snap = view.env.get(def.id);
+    if (snap === undefined) continue;
+    const ticks = tickOf(rt) - snap.since;
+    if (def.id === "walkers")
+      env.walkers = walkersAt(level, def, ticks).map(({ x, y }) => ({ x, y }));
+    if (def.id === "cars") env.cars = carsAt(level, def, ticks).map(({ x, y }) => ({ x, y }));
+    if (def.id === "turning-planks") env.planks = planksAt(level, def, ticks).map((p) => p.joined);
+  }
+  return env;
 }
 
 function describeMatch(rt: MatchRuntime): DebugMatch {
@@ -220,7 +270,7 @@ function describeMatch(rt: MatchRuntime): DebugMatch {
       e: prompt === null || prompt.interact.kind === "reject" ? null : prompt.interact.kind,
       space: prompt?.prep ?? null,
     },
-    env: { gangplank: gangplankOf(rt) },
+    env: envOf(rt),
   };
 }
 

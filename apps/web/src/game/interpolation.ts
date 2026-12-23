@@ -56,6 +56,8 @@ export class PoseBuffer {
   private readonly xs: Float64Array;
   private readonly ys: Float64Array;
   private readonly facings: Float64Array;
+  /** 1 = the entity jumped to this sample: never slide to it. */
+  private readonly jumps: Uint8Array;
   private head = 0;
   private count = 0;
 
@@ -64,6 +66,7 @@ export class PoseBuffer {
     this.xs = new Float64Array(capacity);
     this.ys = new Float64Array(capacity);
     this.facings = new Float64Array(capacity);
+    this.jumps = new Uint8Array(capacity);
   }
 
   /**
@@ -71,14 +74,16 @@ export class PoseBuffer {
    * replaces it; a slightly older tick is ignored; a tick more than NEW_TIMELINE_TICKS older starts
    * a new timeline (the buffer is cleared first). A tick more than one snapshot after the newest
    * first gets a copy of the newest pose one snapshot before it, so the entity holds still across
-   * the gap and moves only over the last snapshot interval.
+   * the gap and moves only over the last snapshot interval. `jump`: the entity did not move here (a
+   * knocked-out chef at the spawn), so the pose before is held until this tick, however near it is.
    */
-  push(tick: number, pose: Readonly<Pose2D>): void {
+  push(tick: number, pose: Readonly<Pose2D>, jump = false): void {
     if (this.count > 0) {
       const newest = this.slot(this.count - 1);
       const newestTick = this.ticks[newest]!;
       if (tick === newestTick) {
-        this.write(newest, tick, pose.x, pose.y, pose.facing);
+        const jumped = jump || this.jumps[newest] === 1;
+        this.write(newest, tick, pose.x, pose.y, pose.facing, jumped);
         return;
       }
       if (tick < newestTick) {
@@ -86,17 +91,17 @@ export class PoseBuffer {
         this.clear();
       } else if (tick - newestTick > SNAPSHOT_EVERY_TICKS) {
         const fill = tick - SNAPSHOT_EVERY_TICKS;
-        this.append(fill, this.xs[newest]!, this.ys[newest]!, this.facings[newest]!);
+        this.append(fill, this.xs[newest]!, this.ys[newest]!, this.facings[newest]!, false);
       }
     }
-    this.append(tick, pose.x, pose.y, pose.facing);
+    this.append(tick, pose.x, pose.y, pose.facing, jump);
   }
 
   /**
    * Writes the pose at fractional `tick` into `out`, facing in [−π, π); returns false (out
    * untouched) when empty. Before the oldest sample: the oldest. After the newest: the newest. At
    * or between a and b: linear in tick for x and y, lerpAngle for facing; but a until b's tick
-   * when a and b are more than TELEPORT_DIST apart.
+   * when a and b are more than TELEPORT_DIST apart or b is a jump.
    */
   sample(tick: number, out: Pose2D): boolean {
     if (this.count === 0) return false;
@@ -111,6 +116,7 @@ export class PoseBuffer {
     while (this.ticks[this.slot(i)]! > tick) i--;
     const a = this.slot(i);
     const b = this.slot(i + 1);
+    if (this.jumps[b] === 1) return this.copy(a, out);
     const ax = this.xs[a]!;
     const ay = this.ys[a]!;
     const dx = this.xs[b]! - ax;
@@ -139,7 +145,7 @@ export class PoseBuffer {
   }
 
   /** Adds a sample newer than all others, dropping the oldest when full. */
-  private append(tick: number, x: number, y: number, facing: number): void {
+  private append(tick: number, x: number, y: number, facing: number, jump: boolean): void {
     let slot: number;
     if (this.count < this.ticks.length) {
       slot = this.slot(this.count++);
@@ -147,14 +153,22 @@ export class PoseBuffer {
       slot = this.head;
       this.head = (this.head + 1) % this.ticks.length;
     }
-    this.write(slot, tick, x, y, facing);
+    this.write(slot, tick, x, y, facing, jump);
   }
 
-  private write(slot: number, tick: number, x: number, y: number, facing: number): void {
+  private write(
+    slot: number,
+    tick: number,
+    x: number,
+    y: number,
+    facing: number,
+    jump: boolean,
+  ): void {
     this.ticks[slot] = tick;
     this.xs[slot] = x;
     this.ys[slot] = y;
     this.facings[slot] = wrapAngle(facing); // stored wrapped: every read returns [−π, π)
+    this.jumps[slot] = jump ? 1 : 0;
   }
 
   private copy(slot: number, out: Pose2D): true {
@@ -174,13 +188,13 @@ export class PoseBuffer {
 export class PoseBufferSet<K> {
   private readonly buffers = new Map<K, PoseBuffer>();
 
-  push(key: K, tick: number, pose: Readonly<Pose2D>): void {
+  push(key: K, tick: number, pose: Readonly<Pose2D>, jump = false): void {
     let buffer = this.buffers.get(key);
     if (buffer === undefined) {
       buffer = new PoseBuffer();
       this.buffers.set(key, buffer);
     }
-    buffer.push(tick, pose);
+    buffer.push(tick, pose, jump);
   }
 
   /** As PoseBuffer.sample; false for an unknown key. */

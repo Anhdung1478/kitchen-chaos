@@ -7,7 +7,7 @@
  *   object; an entity that did not change keeps the same object, so a view can skip work by identity.
  * - The arrays handed out (`orders`, contentsOf, floorItems, flyingItems) are never mutated either.
  *   A new array replaces one whose content changed; otherwise the same array is returned.
- * - The Maps (players, items, stations, env, itemSnaps, stationSnaps) are live: `apply` updates them
+ * - The Maps (players, items, stations, env, floorFires, itemSnaps, stationSnaps) are live: `apply` updates them
  *   in place. Hold the Map and read its entries, not a copy.
  * - Reads allocate nothing. All indexes are rebuilt inside `apply`.
  */
@@ -23,6 +23,7 @@ import type {
   Snapshot,
   StationSnap,
 } from "../net/protocol";
+import { warnBadEnv } from "./coreAdapter";
 
 export interface PlayerView {
   slot: number;
@@ -70,6 +71,15 @@ export interface OrderView {
   recipeId: string;
   duration: number;
   expiresAtTick: number;
+}
+
+/** A burning floor tile (milestone-12.md B5). */
+export interface FloorFireView {
+  /** The tile. */
+  x: number;
+  y: number;
+  /** How far it is put out, 0–100. */
+  progress: number;
 }
 
 /**
@@ -233,6 +243,22 @@ function withStationSnap(v: StationView, s: StationSnap | undefined): StationVie
   };
 }
 
+type EnvTile = [number, number, number];
+
+/** Equal as wire data: the same entries in the same order; an absent list is an empty one. */
+function sameTiles(a: readonly EnvTile[] = [], b: readonly EnvTile[] = []): boolean {
+  return a.length === b.length && a.every((t, i) => t.every((n, k) => n === b[i]?.[k]));
+}
+
+function sameEnvSnap(a: EnvSnap, b: EnvSnap): boolean {
+  return (
+    a.phase === b.phase &&
+    a.since === b.since &&
+    sameTiles(a.embers, b.embers) &&
+    sameTiles(a.fires, b.fires)
+  );
+}
+
 function byIndex(a: ItemView, b: ItemView): number {
   return (a.loc.t === "in" ? a.loc.index : 0) - (b.loc.t === "in" ? b.loc.index : 0);
 }
@@ -252,6 +278,9 @@ export class EntityView {
   private readonly stationMap = new Map<number, StationView>();
   private readonly stationSnapMap = new Map<number, StationSnap>();
   private readonly envMap = new Map<string, EnvSnap>();
+  private readonly fireMap = new Map<string, FloorFireView>();
+  /** The bad entries of the environment have been warned about. */
+  private envWarned = false;
 
   private readonly heldIndex = new Map<number, ItemView>();
   private readonly stationIndex = new Map<number, ItemView>();
@@ -270,7 +299,14 @@ export class EntityView {
   /** Whether the last applied snapshot was inconsistent. */
   private inconsistentNow = false;
 
-  constructor(stations: readonly { id: number; type: string; x: number; y: number }[]) {
+  /** `grid`: the level's size in tiles; embers and fires outside it are left out. */
+  constructor(
+    stations: readonly { id: number; type: string; x: number; y: number }[],
+    private readonly grid: { width: number; height: number } = {
+      width: Infinity,
+      height: Infinity,
+    },
+  ) {
     for (const s of stations) {
       this.stationMap.set(s.id, {
         id: s.id,
@@ -317,6 +353,10 @@ export class EntityView {
   }
   get env(): ReadonlyMap<string, EnvSnap> {
     return this.envMap;
+  }
+  /** The burning floor tiles by "x,y", row by row. */
+  get floorFires(): ReadonlyMap<string, FloorFireView> {
+    return this.fireMap;
   }
   /** The raw wire entries, for game-core promptFor (SnapViewInput.items). */
   get itemSnaps(): ReadonlyMap<number, ItemSnap> {
@@ -559,13 +599,56 @@ export class EntityView {
         }
       }
     }
-    for (const e of s.env) {
+    for (const raw of s.env) {
+      const e = this.withGoodTiles(raw);
       const prev = this.envMap.get(e.id);
-      if (prev !== undefined && prev.phase === e.phase && prev.since === e.since) continue;
+      if (prev !== undefined && sameEnvSnap(prev, e)) continue;
       this.envMap.set(e.id, e);
       changed = true;
     }
+    if (changed) this.updateFires();
     return changed;
+  }
+
+  /**
+   * The snap itself, or a copy without the embers and fires that cannot be used (malformed, or
+   * outside the grid), so that neither the prediction nor the scene ever sees them.
+   */
+  private withGoodTiles(e: EnvSnap): EnvSnap {
+    const embers = this.goodTiles(e.embers);
+    const fires = this.goodTiles(e.fires);
+    if (embers === e.embers && fires === e.fires) return e;
+    if (!this.envWarned) {
+      this.envWarned = true; // once per match, not once per snapshot
+      warnBadEnv(`${e.id} has embers or fires that name no tile of the level`);
+    }
+    const good: EnvSnap = { id: e.id, phase: e.phase, since: e.since };
+    if (embers !== undefined && embers.length > 0) good.embers = embers;
+    if (fires !== undefined && fires.length > 0) good.fires = fires;
+    return good;
+  }
+
+  /** The list itself when every entry is good, else a new one of the good entries. */
+  private goodTiles(list: unknown): EnvTile[] | undefined {
+    if (list === undefined) return undefined;
+    if (!Array.isArray(list)) return [];
+    const isGood = (t: unknown): t is EnvTile =>
+      Array.isArray(t) &&
+      t.length === 3 &&
+      t.every((n) => Number.isInteger(n) && n >= 0) &&
+      t[0] < this.grid.width &&
+      t[1] < this.grid.height;
+    return list.every(isGood) ? list : list.filter(isGood);
+  }
+
+  private updateFires(): void {
+    const old = new Map(this.fireMap);
+    this.fireMap.clear();
+    for (const [x, y, progress] of this.envMap.get("eruption")?.fires ?? []) {
+      const key = `${x},${y}`;
+      const prev = old.get(key);
+      this.fireMap.set(key, prev?.progress === progress ? prev : { x, y, progress });
+    }
   }
 
   /** Rebuilds the hand and station indexes and the changed lists, and checks every location. */

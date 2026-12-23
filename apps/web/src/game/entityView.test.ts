@@ -1,6 +1,6 @@
 import { getLevel } from "@kc/game-content";
 import { PLAYER_COUNTS } from "@kc/shared";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type {
   CookingMethod,
   EnvSnap,
@@ -853,6 +853,94 @@ describe("EntityView orders, env and HUD", () => {
     expect(view.timeLeft).toBe(98.9);
     expect(view.score).toBe(20);
     expect(view.combo).toBe(2);
+  });
+});
+
+describe("EntityView eruption", () => {
+  const eruption = (over: Partial<EnvSnap> = {}): EnvSnap => ({
+    id: "eruption",
+    phase: 2,
+    since: 5,
+    ...over,
+  });
+  const GRID = { width: 9, height: 6 };
+  const newGridView = (): EntityView => new EntityView(makeStations(), GRID);
+  afterEach(() => vi.restoreAllMocks());
+
+  it("counts an env entry as changed when its embers or its fires differ", () => {
+    const env = (e: EnvSnap): Partial<Snapshot> => ({ env: [e] });
+    const view = newGridView();
+    view.apply(makeKeyframe(10, env(eruption({ embers: [[3, 2, 90]] }))));
+    const changed = (tick: number, e: EnvSnap): boolean =>
+      view.apply(makeDelta(tick, env(e))).envChanged;
+    const before = view.env.get("eruption");
+    expect(changed(13, eruption({ embers: [[3, 2, 90]] }))).toBe(false);
+    expect(changed(16, eruption({ embers: [[3, 2, 90]], fires: [] }))).toBe(false);
+    expect(view.env.get("eruption")).toBe(before);
+    expect(changed(19, eruption({ embers: [[3, 2, 91]] }))).toBe(true);
+    expect(changed(22, eruption({ fires: [[3, 2, 0]] }))).toBe(true);
+    expect(changed(25, eruption({ fires: [[3, 2, 4]] }))).toBe(true);
+    expect(changed(28, eruption({ fires: [[3, 2, 4]] }))).toBe(false);
+    expect(changed(31, eruption())).toBe(true);
+    expect(changed(34, eruption({ phase: 0 }))).toBe(true);
+  });
+
+  it("lists the burning tiles row by row, keeps the ones that did not change and drops the rest", () => {
+    const view = newGridView();
+    const fires = (...list: [number, number, number][]): Partial<Snapshot> => ({
+      env: [eruption({ fires: list })],
+    });
+    view.apply(makeKeyframe(10, fires([3, 2, 0], [1, 4, 10])));
+    const { floorFires } = view;
+    expect([...floorFires]).toEqual([
+      ["3,2", { x: 3, y: 2, progress: 0 }],
+      ["1,4", { x: 1, y: 4, progress: 10 }],
+    ]);
+    const first = floorFires.get("3,2");
+    view.apply(makeDelta(13, fires([5, 1, 0], [3, 2, 0], [1, 4, 12])));
+    expect([...floorFires.keys()]).toEqual(["5,1", "3,2", "1,4"]);
+    expect(floorFires.get("3,2")).toBe(first);
+    expect(floorFires.get("1,4")).toEqual({ x: 1, y: 4, progress: 12 });
+    view.apply(makeDelta(16)); // no env: nothing changed
+    expect(floorFires.size).toBe(3);
+    view.apply(makeDelta(19, { env: [eruption()] }));
+    expect(floorFires.size).toBe(0);
+    view.apply(makeKeyframe(300, fires([3, 2, 0])));
+    view.apply(makeKeyframe(600, { env: [] }));
+    expect(floorFires.size).toBe(0);
+  });
+
+  it("leaves out bad entries with one warning per view", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const bad: unknown[] = [
+      5,
+      null,
+      "3,2",
+      { 0: 3 },
+      [7],
+      [null],
+      [[3, 2]],
+      [["3", "2", "0"]],
+      [[3.5, 2, 0]],
+      [[-1, 2, 0]],
+      [[9, 2, 0]],
+      [[3, 6, 0]],
+      [[3, NaN, 0]],
+    ];
+    const view = newGridView();
+    view.apply(makeKeyframe(10));
+    bad.forEach((list, i) => {
+      const e = { ...eruption(), embers: list, fires: list } as unknown as EnvSnap;
+      expect(() => view.apply(makeDelta(13 + 3 * i, { env: [e] }))).not.toThrow();
+      expect(view.floorFires.size).toBe(0);
+      expect(view.env.get("eruption")).toEqual(eruption());
+    });
+    expect(warn).toHaveBeenCalledTimes(1);
+    const good: [number, number, number] = [3, 2, 7];
+    view.apply(makeDelta(100, { env: [eruption({ fires: [[40, 2, 0], good] })] }));
+    expect(view.env.get("eruption")).toEqual(eruption({ fires: [good] }));
+    expect([...view.floorFires.keys()]).toEqual(["3,2"]);
+    expect(warn).toHaveBeenCalledTimes(1);
   });
 });
 

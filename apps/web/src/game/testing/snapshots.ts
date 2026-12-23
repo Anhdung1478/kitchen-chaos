@@ -1,5 +1,5 @@
 // Builders for test snapshots and MatchStarts. Test-only: no production module imports this file.
-import { getLevel } from "@kc/game-content";
+import { getLevel, type LevelDef } from "@kc/game-content";
 import { PLAYER_FLAG } from "../../net/protocol";
 import type {
   ItemLoc,
@@ -96,6 +96,8 @@ export function makeDelta(
 
 export interface MatchStartOptions {
   levelId?: string;
+  /** A level that getLevel does not know, in place of `levelId` (pass it to the runtime too). */
+  level?: LevelDef;
   playerCount?: PlayerCount;
   seed?: number;
   serverTime?: number;
@@ -108,9 +110,9 @@ export interface MatchStartOptions {
 
 /** A MatchStart on the starter kitchen for 2 players unless `opts` says otherwise; the profile is the level's own. */
 export function makeMatchStart(opts: MatchStartOptions = {}): MatchStart {
-  const levelId = opts.levelId ?? "starter-kitchen";
   const playerCount = opts.playerCount ?? 2;
-  const level = getLevel(levelId);
+  const level = opts.level ?? getLevel(opts.levelId ?? "starter-kitchen");
+  const levelId = level.id;
   const players: MatchStartPlayer[] = [];
   for (let slot = 0; slot < playerCount; slot++) {
     players.push({

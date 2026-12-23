@@ -2,14 +2,16 @@ import { getLevel } from "@kc/game-content";
 import {
   isWalkableTile,
   loadLevel,
+  predictAfterMove,
   stepMovement,
   TICK_DT,
   toMoveInput,
   type ChefBody,
 } from "@kc/game-core";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { InputMsg } from "../net/protocol";
+import type { EnvSnap, InputMsg } from "../net/protocol";
 import {
+  afterMoveInWorld,
   bodyFromOwnSnap,
   copyBody,
   applyEnvToWorld,
@@ -17,6 +19,7 @@ import {
   facingRadians,
   stepBody,
 } from "./coreAdapter";
+import { LEVEL_QUIET_VOLCANO, LEVEL_STREET } from "./testing/levels";
 
 function makeWorld() {
   return createPredictionWorld(loadLevel(getLevel("starter-kitchen"), 2));
@@ -138,6 +141,38 @@ function plankWorld() {
 /** since 0, extended 600 ticks (10 s), retracted 480 (8 s). */
 const EXTENDED_AT_0 = [{ id: "gangplank", phase: 0, since: 0 }];
 
+describe("afterMoveInWorld", () => {
+  afterEach(() => vi.restoreAllMocks());
+  const env: EnvSnap[] = [
+    { id: "walkers", phase: 0, since: 0 },
+    { id: "cars", phase: 0, since: 0 },
+  ];
+  /** The first porter of the street is at about (8.5, 8.5) and walks west. */
+  const AT = 240 + Math.round((3 / 1.4) * 60);
+  const beside = (): ChefBody => ({ ...spawnBody(), x: 8.1, y: 8.7 });
+
+  it("pushes the chef exactly as predictAfterMove does", () => {
+    const pw = createPredictionWorld(loadLevel(LEVEL_STREET, 2));
+    const a = beside();
+    const b = beside();
+    afterMoveInWorld(pw, env, AT, beside(), a);
+    predictAfterMove(loadLevel(LEVEL_STREET, 2), env, AT, beside(), b);
+    expect(a).toEqual(b);
+    expect(a.y).toBeGreaterThan(8.7);
+  });
+
+  it("skips a bad snapshot with a warning and still applies the good ones", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const pw = createPredictionWorld(loadLevel(LEVEL_STREET, 2));
+    const body = beside();
+    const bad = [{ id: "walkers", phase: 3, since: 0 }, ...env];
+    afterMoveInWorld(pw, bad, AT, beside(), body);
+    afterMoveInWorld(pw, bad, AT, beside(), body);
+    expect(body.y).toBeGreaterThan(8.7);
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("applyEnvToWorld", () => {
   afterEach(() => vi.restoreAllMocks());
 
@@ -203,6 +238,21 @@ describe("applyEnvToWorld", () => {
     expect(() => applyEnvToWorld(pw, bad, 701, spawnBody())).not.toThrow();
     expect(isWalkableTile(pw.level, t.x, t.y)).toBe(false); // the good snap: retracted at 700
     expect(warn).toHaveBeenCalledTimes(2);
+  });
+
+  it("survives malformed embers and fires, before and after a move, with one warning", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const pw = createPredictionWorld(loadLevel(LEVEL_QUIET_VOLCANO, 2));
+    const body = spawnBody();
+    const bad = [
+      { id: "eruption", phase: 2, since: 0, embers: 5, fires: [[99, 99, 0]] },
+    ] as unknown as EnvSnap[];
+    for (let t = 1; t < 20; t++) {
+      applyEnvToWorld(pw, bad, t, body);
+      afterMoveInWorld(pw, bad, t, spawnBody(), body);
+    }
+    expect(body).toEqual(spawnBody());
+    expect(warn).toHaveBeenCalledTimes(1);
   });
 
   it("does not throw on a level without a gangplank", () => {

@@ -25,16 +25,25 @@
 // - Dynamic tiles (the gangplank): pass the latest env to setEnv before reconciling, and the
 //   snapshot's tick to reconcile. Before each body step the tiles are set for the tick at which
 //   that input will be processed: replay k after a snapshot at T uses T + k, a live step uses
-//   T + the inputs sent since the snapshot's ack (the ring's size does not cap it). With no env nothing is called.
+//   T + the inputs sent since the snapshot's ack (the ring's size does not cap it). After the step
+//   the walkers of that tick push the chef. The server pushes once per tick, this once per input;
+//   a tick with no input or two leaves a small difference for the reconciliation. With no env
+//   nothing is called.
+// - A knocked-out own chef (PLAYER_FLAG.out, milestone-12.md B3): the hit itself is not predicted.
+//   From the first snapshot with the flag to the first without it the chef stands where the
+//   snapshot says; step goes on numbering inputs, so keep stepping and sending: the server
+//   acknowledges them. Both changes show at once, without a blend.
 // - Never buffer inputs across a disconnect: while the socket is down, do not step; on reconnect
 //   the rejoin keyframe starts a new Predictor.
 import type { EnvSnap } from "@kc/shared";
 import type { InputMsg, PlayerSnap } from "../net/protocol";
 import {
+  afterMoveInWorld,
   applyEnvToWorld,
   bodyFromOwnSnap,
   copyBody,
   facingRadians,
+  isOut,
   stepBody,
   type ChefBody,
   type PredictionWorld,
@@ -52,7 +61,8 @@ export const SMOOTH_MS = 100;
 /**
  * - none: the replay is within RECONCILE_EPS of the prediction, which is kept as it is;
  * - smoothed: the replay is adopted and the visible jump is blended out over SMOOTH_MS;
- * - snapped: the replay is adopted and shown at once (more than SNAP_DIST away);
+ * - snapped: the replay is adopted and shown at once: it is more than SNAP_DIST away, or the chef
+ *   was knocked out or came back (then at any distance);
  * - stale: the snapshot acknowledges less than one already reconciled; nothing changed;
  * - waiting: the snapshot's ack lies before inputs the full ring has overwritten, so its replay
  *   would aim at a state the server never reaches; nothing changed until an ack reaches the kept
@@ -106,6 +116,10 @@ export class Predictor {
   /** The latest EnvSnaps and the tick of the snapshot last reconciled (or the keyframe). */
   private env: readonly EnvSnap[] = [];
   private snapTick: number;
+  /** The own chef is knocked out in the last snapshot reconciled (or in the keyframe). */
+  private out: boolean;
+  /** Scratch: where the body stood before the input being stepped. */
+  private readonly before = { x: 0, y: 0 };
   /** The visual offset at `offsetAtMs`, decaying linearly to 0 over SMOOTH_MS. */
   private offsetX = 0;
   private offsetY = 0;
@@ -118,8 +132,11 @@ export class Predictor {
     capacity?: number /* 256 */;
     /** The tick of the keyframe `initial` comes from. */
     snapshotTick: number;
+    /** The keyframe shows the own chef knocked out (default false). */
+    out?: boolean;
   }) {
     this.snapTick = opts.snapshotTick;
+    this.out = opts.out ?? false;
     this.world = opts.world;
     this.cur = { ...opts.initial };
     this.prev = { ...opts.initial };
@@ -158,14 +175,16 @@ export class Predictor {
     this.env = env;
   }
 
-  /** Applies one input at once and keeps it until acknowledged; returns the message to send. */
+  /**
+   * Applies one input at once (not while the chef is knocked out) and keeps it until acknowledged;
+   * returns the message to send.
+   */
   step(input: InputFrame): InputMsg {
     const msg = buildInputMsg(this.seq, input);
     this.seq += 1;
     copyBody(this.cur, this.prev);
     // seq was just advanced, so unacked() already counts this input
-    this.applyEnv(this.cur, this.snapTick + this.unacked());
-    stepBody(this.cur, msg, this.world);
+    if (!this.out) this.stepAt(this.cur, msg, this.snapTick + this.unacked());
     const cap = this.ring.length;
     if (this.count < cap) {
       this.ring[(this.head + this.count) % cap] = msg;
@@ -184,7 +203,9 @@ export class Predictor {
     // too high and turn every later real ack stale.
     const ack = Math.min(rawAck, this.seq - 1);
     if (ack < this.ack) return { kind: "stale", error: 0, replayed: 0 };
-    if (ack < this.lostUpTo) return { kind: "waiting", error: 0, replayed: 0 };
+    const out = isOut(own);
+    // A knocked-out chef needs no replay, so lost inputs do not matter.
+    if (!out && ack < this.lostUpTo) return { kind: "waiting", error: 0, replayed: 0 };
     this.ack = ack;
     this.snapTick = snapshotTick;
     const cap = this.ring.length;
@@ -195,16 +216,17 @@ export class Predictor {
     }
 
     const replay = bodyFromOwnSnap(own);
-    for (let i = 0; i < this.count; i++) {
-      this.applyEnv(replay, snapshotTick + i + 1);
-      stepBody(replay, this.ring[(this.head + i) % cap]!, this.world);
+    const replayed = out ? 0 : this.count;
+    for (let i = 0; i < replayed; i++) {
+      this.stepAt(replay, this.ring[(this.head + i) % cap]!, snapshotTick + i + 1);
     }
 
     const dx = replay.x - this.cur.x;
     const dy = replay.y - this.cur.y;
     const error = Math.sqrt(dx * dx + dy * dy);
-    const replayed = this.count;
-    if (error <= RECONCILE_EPS) {
+    const jumped = out !== this.out; // knocked out, or back
+    this.out = out;
+    if (!jumped && error <= RECONCILE_EPS) {
       // Positions and velocity stay (nothing visible for so little); the facing and the timers follow
       // the server, so a dash press it never applied leaves no cooldown behind.
       this.cur.facing = replay.facing;
@@ -213,7 +235,7 @@ export class Predictor {
       return { kind: "none", error, replayed };
     }
 
-    if (error <= SNAP_DIST) {
+    if (!jumped && !out && error <= SNAP_DIST) {
       // Keep the drawn pose where it is: what is left of the old offset, plus old − new.
       const keep = this.offsetShare(nowMs);
       this.offsetX = this.offsetX * keep - dx;
@@ -264,8 +286,14 @@ export class Predictor {
     return this.count;
   }
 
-  private applyEnv(body: ChefBody, atTick: number): void {
-    if (this.env.length > 0) applyEnvToWorld(this.world, this.env, atTick, body);
+  /** One input of `body` as the server's tick `atTick` does it: tiles, movement, the walkers' push. */
+  private stepAt(body: ChefBody, msg: InputMsg, atTick: number): void {
+    const { env, before, world } = this;
+    if (env.length > 0) applyEnvToWorld(world, env, atTick, body);
+    before.x = body.x;
+    before.y = body.y;
+    stepBody(body, msg, world);
+    if (env.length > 0) afterMoveInWorld(world, env, atTick, before, body);
   }
 
   /** The share of the offset still shown at `nowMs`: 1 at the correction, 0 from SMOOTH_MS on. */

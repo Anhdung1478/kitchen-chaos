@@ -1,6 +1,7 @@
 import { getLevel } from "@kc/game-content";
 import { loadLevel } from "@kc/game-core";
 import { describe, expect, it } from "vitest";
+import { PLAYER_FLAG } from "../net/protocol";
 import type { InputMsg, PlayerSnap } from "../net/protocol";
 import {
   bodyFromOwnSnap,
@@ -19,7 +20,7 @@ import {
   SNAP_DIST,
   type Reconciliation,
 } from "./prediction";
-import { FakeServer } from "./testing/fakeServer";
+import { FakeServer, ownSnapOf } from "./testing/fakeServer";
 import {
   fixedLink,
   jitteredLink,
@@ -146,6 +147,99 @@ describe("buildInputMsg", () => {
     expect(
       buildInputMsg(8, { mx: 0, my: 0, dash: true, interact: false, throw: true, prep: true }),
     ).toStrictEqual({ seq: 8, mx: 0, my: 0, prep: true, dash: true, throw: true });
+  });
+});
+
+describe("Predictor: a knocked-out chef", () => {
+  const OUT = PLAYER_FLAG.connected | PLAYER_FLAG.out;
+  const outSnap: PlayerSnap = { slot: 0, x: 250, y: 250, facing: 64, flags: OUT };
+  const backSnap: PlayerSnap = { ...outSnap, flags: PLAYER_FLAG.connected };
+  const AT_SPAWN = { x: 2.5, y: 2.5, vx: 0, vy: 0, facing: 64, dashTicks: 0, dashCooldownTicks: 0 };
+
+  function walking(): { p: Predictor; world: PredictionWorld } {
+    const world = makeWorld();
+    const p = new Predictor({ world, initial: spawnBody(world), firstSeq: 1, snapshotTick: 0 });
+    for (let i = 0; i < 20; i++) p.step(frame(1, 0));
+    return { p, world };
+  }
+
+  function drawn(p: Predictor, nowMs: number): { x: number; y: number } {
+    const pose = { x: 0, y: 0, facing: 0 };
+    p.renderPose(0.5, nowMs, pose);
+    return { x: pose.x, y: pose.y };
+  }
+
+  it("goes to the snapshot's place at once and stays there, while inputs are still numbered", () => {
+    const { p } = walking();
+    const r = p.reconcile(outSnap, 12, 1000, 12);
+    expect(r).toMatchObject({ kind: "snapped", replayed: 0 });
+    expect(p.current).toEqual(AT_SPAWN);
+    expect(p.previous).toEqual(AT_SPAWN);
+    expect(drawn(p, 1000)).toEqual({ x: 2.5, y: 2.5 });
+    expect(p.pendingCount()).toBe(8);
+    expect(p.step(frame(1, 0, { dash: true })).seq).toBe(21);
+    expect(p.pendingCount()).toBe(9);
+    expect(p.predictedTick()).toBe(21);
+    expect(p.current).toEqual(AT_SPAWN);
+    expect(p.reconcile(outSnap, 15, 1050, 15)).toEqual({ kind: "none", error: 0, replayed: 0 });
+    expect(p.lastAck).toBe(15);
+    expect(p.pendingCount()).toBe(6);
+  });
+
+  it("shows a short jump at once too, without what is left of an earlier blend", () => {
+    const { p } = walking();
+    const near = p.current.x * 100 + 30;
+    const y = p.current.y * 100;
+    expect(p.reconcile({ ...backSnap, x: near, y }, 20, 1000, 20).kind).toBe("smoothed");
+    const place = { ...outSnap, x: near + 20, y };
+    expect(p.reconcile(place, 20, 1010, 23).kind).toBe("snapped");
+    expect(drawn(p, 1010).x).toBeCloseTo(place.x / 100, 12);
+  });
+
+  it("comes back at the place of the first snapshot without the flag, with the newer inputs replayed", () => {
+    const { p, world } = walking();
+    p.reconcile(outSnap, 12, 1000, 12);
+    const sent = [frame(1, 0), frame(0, 1)].map((f) => p.step(f));
+    const r = p.reconcile(backSnap, 20, 1050, 20);
+    expect(r).toMatchObject({ kind: "snapped", replayed: 2 });
+    const expected: ChefBody = { ...AT_SPAWN };
+    for (const msg of sent) stepBody(expected, msg, world);
+    expect(p.current).toEqual(expected);
+    expect(p.previous).toEqual(expected);
+    // and predicts as usual
+    const msg = p.step(frame(1, 0));
+    stepBody(expected, msg, world);
+    expect(p.current).toEqual(expected);
+    expect(p.reconcile(ownSnapOf(0, expected), 23, 1100, 23).kind).toBe("none");
+  });
+
+  it("counts the return as a jump even when the chef stands still", () => {
+    const { p } = walking();
+    p.reconcile(outSnap, 20, 1000, 20);
+    expect(p.reconcile(backSnap, 20, 1050, 23)).toEqual({ kind: "snapped", error: 0, replayed: 0 });
+    expect(p.reconcile(backSnap, 20, 1100, 26).kind).toBe("none");
+  });
+
+  it("starts out when its keyframe says so", () => {
+    const world = makeWorld();
+    const p = new Predictor({ world, initial: AT_SPAWN, firstSeq: 1, snapshotTick: 0, out: true });
+    p.step(frame(1, 0));
+    expect(p.current).toEqual(AT_SPAWN);
+    p.reconcile(backSnap, 0, 1000, 3);
+    expect(p.current.x).toBeGreaterThan(2.5);
+  });
+
+  it("takes the news of the knock-out even when the ring has lost inputs", () => {
+    const world = makeWorld();
+    const initial = spawnBody(world);
+    const p = new Predictor({ world, initial, firstSeq: 1, snapshotTick: 0, capacity: 4 });
+    for (let i = 0; i < 10; i++) p.step(frame(1, 0));
+    expect(p.reconcile(outSnap, 2, 1000, 2).kind).toBe("snapped");
+    expect(p.current).toEqual(AT_SPAWN);
+    // The return needs the inputs after the ack: it waits for an ack within the ring.
+    expect(p.reconcile(backSnap, 3, 1050, 3).kind).toBe("waiting");
+    expect(p.current).toEqual(AT_SPAWN);
+    expect(p.reconcile(backSnap, 6, 1100, 6).kind).toBe("snapped");
   });
 });
 

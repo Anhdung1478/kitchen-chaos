@@ -1,5 +1,6 @@
+import type { LevelDef } from "@kc/game-content";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { InputMsg } from "../net/protocol";
+import { PLAYER_FLAG, type EnvSnap, type InputMsg } from "../net/protocol";
 import { useMatchHud } from "../state/matchHud";
 import { useSettings } from "../state/settings";
 import { useRoom } from "../state/room";
@@ -19,6 +20,7 @@ import { installDebugHook, isDebugEnabled, type KcDebug } from "./debugHook";
 import { InputSampler } from "./inputSampler";
 import { useRuntimeHolder } from "./matchController";
 import { MatchRuntime } from "./runtime";
+import { LEVEL_BALLOONS, LEVEL_QUIET_VOLCANO, LEVEL_STREET } from "./testing/levels";
 import {
   TEST_MATCH_ID,
   TEST_USER_IDS,
@@ -43,13 +45,15 @@ const sent: InputMsg[] = [];
 function startRuntime(
   over: {
     levelId?: string;
+    level?: LevelDef;
     tick?: number;
-    env?: { id: string; phase: number; since: number }[];
+    env?: EnvSnap[];
   } = {},
 ): MatchRuntime {
   const players = [makePlayerSnap(0), makePlayerSnap(1)];
   const start = makeMatchStart({
     ...(over.levelId === undefined ? {} : { levelId: over.levelId }),
+    ...(over.level === undefined ? {} : { level: over.level }),
     keyframe: makeKeyframe(over.tick ?? 0, {
       ...(over.env === undefined ? {} : { env: over.env }),
       players,
@@ -59,6 +63,7 @@ function startRuntime(
   });
   runtime = new MatchRuntime({
     start,
+    ...(over.level === undefined ? {} : { level: over.level }),
     myUserId: USER.id,
     sampler: new InputSampler({ target: window, doc: document, bindings: DEFAULT_BINDINGS }),
     send: (m) => sent.push(m),
@@ -246,7 +251,14 @@ describe("KcDebug env", () => {
   // floating-restaurant: extended 600 ticks from 181, retracted 480 from 781.
   it("is null without a gangplank on the level", () => {
     startRuntime();
-    expect(hook().match()!.env).toEqual({ gangplank: null });
+    expect(hook().match()!.env).toEqual({
+      gangplank: null,
+      walkers: [],
+      cars: [],
+      planks: [],
+      floorFires: [],
+      out: false,
+    });
   });
 
   it("reads the gangplank phase at the tick the scene draws", () => {
@@ -255,14 +267,61 @@ describe("KcDebug env", () => {
       tick: 600,
       env: [{ id: "gangplank", phase: 0, since: 181 }],
     });
-    expect(hook().match()!.env).toEqual({ gangplank: "extended" });
+    expect(hook().match()!.env).toMatchObject({ gangplank: "extended" });
     runtime!.dispose();
     startRuntime({
       levelId: "floating-restaurant",
       tick: 800,
       env: [{ id: "gangplank", phase: 1, since: 781 }],
     });
-    expect(hook().match()!.env).toEqual({ gangplank: "retracted" });
+    expect(hook().match()!.env).toMatchObject({ gangplank: "retracted" });
+  });
+});
+
+describe("KcDebug env of the new mechanics", () => {
+  const SINCE = 181;
+
+  it("lists the walkers and the cars at the tick of the prediction", () => {
+    const rt = startRuntime({
+      level: LEVEL_STREET,
+      tick: 600,
+      env: [
+        { id: "walkers", phase: 0, since: SINCE },
+        { id: "cars", phase: 0, since: SINCE },
+      ],
+    });
+    now += 50.1;
+    rt.frame(now); // three steps on: tick 603
+    const { env } = hook().match()!;
+    const walked = ((603 - 301) * 1.4) / 60; // the first shopper, along row 3
+    expect(env.walkers).toHaveLength(3); // with the next shopper, at the gate, and the porter
+    expect(env.walkers[0]!.x).toBeCloseTo(0.5 + walked, 9);
+    expect(env.walkers[0]!.y).toBeCloseTo(3.5, 9);
+    expect(env.cars).toHaveLength(1);
+    expect(env.cars[0]!.x).toBeCloseTo(-2 + ((603 - 541) * 7) / 60, 9);
+    expect(env.cars[0]!.y).toBe(6.5);
+    expect(env.planks).toEqual([]);
+  });
+
+  it("says of each plank whether it joins two baskets", () => {
+    const env = [{ id: "turning-planks", phase: 0, since: SINCE }];
+    startRuntime({ level: LEVEL_BALLOONS, tick: 300, env });
+    expect(hook().match()!.env.planks).toEqual([true, true]);
+    runtime!.dispose();
+    startRuntime({ level: LEVEL_BALLOONS, tick: 500, env });
+    expect(hook().match()!.env.planks).toEqual([false, false]);
+  });
+
+  it("names the burning tiles and says whether my chef is out", () => {
+    const rt = startRuntime({
+      level: LEVEL_QUIET_VOLCANO,
+      tick: 300,
+      env: [{ id: "eruption", phase: 0, since: SINCE, fires: [[7, 2, 0]] }],
+    });
+    expect(hook().match()!.env).toMatchObject({ floorFires: ["7,2"], out: false });
+    const flags = PLAYER_FLAG.connected | PLAYER_FLAG.out;
+    rt.onSnapshot(makeDelta(303, { players: [makePlayerSnap(0, { flags }), makePlayerSnap(1)] }));
+    expect(hook().match()!.env.out).toBe(true);
   });
 });
 

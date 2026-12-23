@@ -9,7 +9,7 @@
 // builds a new runtime whose seq restarts at its keyframe's ack + 1; a stale runtime must not send
 // seqs above that ack meanwhile). No input delay: the server applies inputs on arrival and the
 // predictor blends the corrections (owner decision); stats() counts them.
-import { getLevel } from "@kc/game-content";
+import { getLevel, type LevelDef } from "@kc/game-content";
 import { loadLevel } from "@kc/game-core";
 import type {
   GameEvent,
@@ -34,6 +34,7 @@ import { INTERP_DELAY_TICKS, LAG_AFTER_MS, TickClock } from "./clock";
 import {
   bodyFromOwnSnap,
   createPredictionWorld,
+  isOut,
   type LevelRuntime,
   type PredictionWorld,
 } from "./coreAdapter";
@@ -107,6 +108,8 @@ export interface MatchRuntimeOptions {
   requestResync: () => void;
   /** A monotonic clock in milliseconds (performance.now in the app). */
   nowMs: () => number;
+  /** For tests: a level that getLevel does not know, in place of the one of `start.levelId`. */
+  level?: LevelDef;
 }
 
 interface SpeedTrack {
@@ -129,6 +132,8 @@ export class MatchRuntime {
   private phaseValue: RuntimePhase;
   private readonly opts: MatchRuntimeOptions;
   private readonly remoteChefs = new PoseBufferSet<number>();
+  /** The other chefs who are knocked out in the newest snapshot. */
+  private readonly remoteOut = new Set<number>();
   private readonly flights = new Flights();
   private readonly deriver = new SoundDeriver();
   private readonly activeLoops = new Set<string>();
@@ -151,6 +156,7 @@ export class MatchRuntime {
   private goShownAtMs: number | null = null;
   private disposed = false;
   private readonly unsubscribeFocus: () => void;
+  private lookTickValue = 0;
 
   private readonly frameOut: RenderFrame;
   private readonly chefFrames = new Map<number, ChefFrame>();
@@ -160,10 +166,10 @@ export class MatchRuntime {
     this.opts = opts;
     const { start } = opts;
     this.start = start;
-    this.level = loadLevel(getLevel(start.levelId), start.playerCount);
+    this.level = loadLevel(opts.level ?? getLevel(start.levelId), start.playerCount);
     this.world = createPredictionWorld(this.level);
     this.mySlot = start.players.find((p) => p.userId === opts.myUserId)?.slot ?? -1;
-    this.view = new EntityView(this.level.stations);
+    this.view = new EntityView(this.level.stations, this.level);
     this.clock = new TickClock();
 
     const now = opts.nowMs();
@@ -182,6 +188,7 @@ export class MatchRuntime {
             initial: bodyFromOwnSnap(own),
             firstSeq: keyframe.ack + 1,
             snapshotTick: keyframe.tick,
+            out: isOut(own),
           });
     this.predictor?.setEnv([...this.view.env.values()]);
 
@@ -209,6 +216,15 @@ export class MatchRuntime {
 
   get phase(): RuntimePhase {
     return this.phaseValue;
+  }
+
+  /**
+   * The server tick at which the last drawn frame shows walkers, cars, planks and embers:
+   * fractional, and the same moment as the drawn local chef, so that a walker who pushes it touches
+   * it on the screen. It goes on between snapshots. Not renderTick, which is in the past.
+   */
+  get lookTick(): number {
+    return this.lookTickValue;
   }
 
   /** The only per-frame entry point: steps and sends inputs, then fills the reused RenderFrame. */
@@ -437,10 +453,17 @@ export class MatchRuntime {
     const players = this.view.players;
     for (const p of players.values()) {
       if (p.slot === this.mySlot) continue;
-      this.remoteChefs.push(p.slot, tick, { x: p.x, y: p.y, facing: facingFromWire(p.facing) });
+      const pose = { x: p.x, y: p.y, facing: facingFromWire(p.facing) };
+      const out = isOut(p);
+      // Knocked out, or back: it did not walk between the road and the spawn.
+      this.remoteChefs.push(p.slot, tick, pose, out !== this.remoteOut.has(p.slot));
+      if (out) this.remoteOut.add(p.slot);
+      else this.remoteOut.delete(p.slot);
     }
     for (const slot of [...this.remoteChefs.keys()]) {
-      if (!players.has(slot)) this.remoteChefs.delete(slot);
+      if (players.has(slot)) continue;
+      this.remoteChefs.delete(slot);
+      this.remoteOut.delete(slot);
     }
 
     return this.flights.onSnapshot(this.view, tick, first);
@@ -453,6 +476,9 @@ export class MatchRuntime {
     out.renderTick = out.serverTick - INTERP_DELAY_TICKS;
     const renderTick = out.renderTick;
     const alpha = Math.min(1, Math.max(0, this.acc / STEP_MS));
+    // renderPose draws the chef between its last two steps.
+    const drawnTick = this.predictor === null ? 0 : this.predictor.predictedTick() - 1 + alpha;
+    this.lookTickValue = Math.max(this.view.tick, drawnTick);
 
     out.chefs.length = 0;
     for (const p of this.view.players.values()) {
@@ -494,6 +520,12 @@ export class MatchRuntime {
   }
 
   private measureSpeed(chef: ChefFrame, nowMs: number): void {
+    if (isOut(chef)) {
+      // Starts anew after the return: the jumps out and back are not movement.
+      this.speedTracks.delete(chef.slot);
+      chef.speed = 0;
+      return;
+    }
     const track = this.speedTracks.get(chef.slot);
     if (track === undefined) {
       this.speedTracks.set(chef.slot, { x: chef.x, y: chef.y, atMs: nowMs });
