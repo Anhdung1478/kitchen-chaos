@@ -33,17 +33,52 @@ describe("contrastRatio", () => {
   });
 });
 
-describe("the ground of text that stands on no plate", () => {
-  it("is no lighter than then-600 over any picture, a white one too", () => {
+/**
+ * The words that stand on no plate keep their contrast because the patch behind them is dark. This
+ * proves two halves of it: that the whole part of the patch is dark enough for any picture, and that
+ * the words are inside that part. It cannot see a page: where the words stand was measured in a
+ * browser (both languages, 1024x576 to 2560x1080, the longest name of the menu) and is copied here,
+ * so a screen that moves its words has to be measured again. The soft edges are not covered; no word
+ * was in one.
+ */
+describe("the dark patch behind words that stand on no plate", () => {
+  const sheet = read("./Backdrop.module.css");
+  /** The part of an axis where the mask is whole, in rem from the point it is measured from. */
+  function whole(name: string, axis: "across" | "down", from: string): [number, number] {
+    const rule = new RegExp(`\\n\\.${name} \\{\\s*(--across[^}]*)\\}`).exec(sheet)?.[1] ?? "";
+    const stops = new RegExp(`--${axis}:([^;]*);`).exec(rule)?.[1] ?? "";
+    const at = [...stops.matchAll(/black calc\(([\w%]+) ([+-]) ([\d.]+)rem\)/g)].map((m) => {
+      expect(m[1]).toBe(from);
+      return Number(`${m[2]}${m[3]}`);
+    });
+    expect(at).toHaveLength(2);
+    return at as [number, number];
+  }
+
+  it("is no lighter than then-600 where it is whole, over any picture", () => {
     const wash = /--kc-wash:\s*rgba\(18, 12, 10, ([\d.]+)\)/.exec(read("./tokens.css"))?.[1];
-    // The vignette under it is left out: it only makes the ground darker.
+    // Over pure white; the vignette under it is left out, it only makes the ground darker.
     expect(relativeLuminance(over(token("then-950"), Number(wash), "#ffffff"))).toBeLessThan(
       relativeLuminance(token("then-600")),
     );
-    const grounds = read("./Backdrop.module.css");
-    // As far as the middle of the menu, and past the top of the plate of the sign-in screens.
-    expect(grounds).toMatch(/linear-gradient\(90deg, var\(--kc-wash\) calc\(50% - 1rem\)/);
-    expect(grounds).toMatch(/var\(--kc-wash\) max\(12rem, calc\(18vh \+ 7rem\)\)/);
+    expect(sheet).toMatch(/\.top,\s*\.left \{\s*background: var\(--kc-wash\);/);
+  });
+
+  it.each([
+    // The logo and the greeting of the sign-in screens, from the middle and from 18vh.
+    ["top", "18vh", [-11.8, 11.8], [-2.72, 4]],
+    // The menu from the logo to Log out, from the middle of the window.
+    ["left", "50%", [-26, -2.1], [-15, 15.7]],
+  ] as const)("is whole behind the words of the %s ground", (name, from, across, down) => {
+    const x = whole(name, "across", "50%");
+    const y = whole(name, "down", from);
+    expect(x[0]).toBeLessThanOrEqual(across[0]);
+    expect(x[1]).toBeGreaterThanOrEqual(across[1]);
+    expect(y[0]).toBeLessThanOrEqual(down[0]);
+    expect(y[1]).toBeGreaterThanOrEqual(down[1]);
+  });
+
+  it("is on every screen with such words", () => {
     expect(read("../screens/menu/MainMenuScreen.tsx")).toContain('<Backdrop ground="left" />');
     expect(read("../screens/auth/AuthLayout.tsx")).toContain('<Backdrop ground="top" />');
     expect(read("../app/UnreachableScreen.tsx")).toContain('<Backdrop ground="top" />');
