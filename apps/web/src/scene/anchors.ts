@@ -8,11 +8,12 @@ import {
   placeCentred,
   placePrompt,
   placeTag,
-  tagSpot,
+  TAG_MARGIN,
+  TAG_STAYS_MS,
   type PlaceInput,
   type ScreenRect,
 } from "./promptPlacement";
-import { prefersReducedMotion } from "./reducedMotion";
+import { prefersReducedMotion, subscribeReducedMotion } from "./reducedMotion";
 
 /** A label box on screen, anchored at its bottom centre (x, y), in CSS pixels. */
 export interface TagBox {
@@ -63,8 +64,16 @@ interface Entry extends TagBox {
   wy: number;
   onScreen: boolean;
   shown: boolean | null;
-  /** For a name tag: which of its spots it has (-1 for none), and how far it is still from it. */
+  /** For a name tag: which of its spots it has (-1 for none), and since when. */
   spot: number;
+  since: number;
+  /** Where its chef was last seen to walk, and when. */
+  fromX: number;
+  fromY: number;
+  walkedAt: number;
+  /** Where that is from its point, and how far the tag is still from there. */
+  offX: number;
+  offY: number;
   lagX: number;
   lagY: number;
 }
@@ -129,6 +138,9 @@ interface Obstacle extends ScreenRect {
 }
 /** A name tag that takes another place glides there: what is left of the way after this long is 1/e. */
 const GLIDE_MS = 45;
+/** A chef who has not come this far for this long stands. */
+const STEP_PX = 4;
+const STANDS_MS = 200;
 /** Food this far from the prompt's target, in tiles, is no matter for the prompt. */
 const NEAR = { x: 2.2, y: 2.6 } as const;
 
@@ -138,7 +150,6 @@ const avoidPoint = new Vector3();
 const rectPool: ScreenRect[] = [];
 const rects: ScreenRect[] = [];
 const spot = { x: 0, y: 0 };
-const oldSpot = { x: 0, y: 0 };
 const NO_GROUPS: readonly string[] = [];
 const placeInput: PlaceInput = {
   x: 0,
@@ -161,6 +172,7 @@ function avoidBox(i: number, x: number, y: number, w: number, h: number, soft: b
   r.bottom = y + h / 2;
   r.soft = soft;
   r.food = undefined;
+  r.held = false;
   rects[i] = r;
 }
 
@@ -173,6 +185,7 @@ function avoidObstacle(i: number, o: Obstacle): void {
   r.bottom = o.bottom;
   r.soft = o.soft;
   r.food = o.food;
+  r.held = o.food !== undefined && o.slot >= 0;
   rects[i] = r;
 }
 
@@ -215,6 +228,12 @@ export class AnchorRegistry {
   private tile = 0;
   private lastFrame = 0;
   private readonly tags: Entry[] = [];
+  /** Under reduced motion no tag glides. */
+  private still = prefersReducedMotion();
+
+  constructor() {
+    subscribeReducedMotion((on) => (this.still = on));
+  }
 
   /** Says what name tags and the prompt leave in sight; it is asked every frame. Null for nothing. */
   setObstacles(list: ((add: AddObstacle) => void) | null): void {
@@ -252,6 +271,12 @@ export class AnchorRegistry {
       onScreen: false,
       shown: null,
       spot: -1,
+      since: 0,
+      fromX: 0,
+      fromY: 0,
+      walkedAt: 0,
+      offX: 0,
+      offY: 0,
       lagX: 0,
       lagY: 0,
     };
@@ -323,6 +348,7 @@ export class AnchorRegistry {
     placeInput.bottom = bottom;
     placeInput.width = width;
     this.look(camera, width, height);
+    const now = performance.now();
     // The name tags first: every other label keeps clear of them. The highest order chooses first, and
     // each of the others keeps clear of those before it.
     this.tags.length = 0;
@@ -333,7 +359,7 @@ export class AnchorRegistry {
     }
     this.tags.sort((a, b) => b.order - a.order);
     for (const e of this.tags) {
-      this.placeLabel(e, e.place!, camera, width, height);
+      this.placeLabel(e, e.place!, camera, width, height, now);
       this.enlist(e);
     }
     for (const list of this.grouped.values()) if (list.length > 1) separateTags(list);
@@ -341,16 +367,15 @@ export class AnchorRegistry {
     // The labels of a group first (the carried vessels' rings): the prompt keeps clear of them.
     for (const e of this.entries.values()) {
       if (e.place === null || !e.onScreen || e.group === null || e.place.at === "chef") continue;
-      this.placeLabel(e, e.place, camera, width, height);
+      this.placeLabel(e, e.place, camera, width, height, now);
       this.enlist(e);
     }
     for (const e of this.entries.values()) {
       if (e.place === null || !e.onScreen || e.group !== null) continue;
-      this.placeLabel(e, e.place, camera, width, height);
+      this.placeLabel(e, e.place, camera, width, height, now);
     }
 
-    const now = performance.now();
-    const left = prefersReducedMotion() ? 0 : Math.exp((this.lastFrame - now) / GLIDE_MS);
+    const left = this.still ? 0 : Math.exp((this.lastFrame - now) / GLIDE_MS);
     this.lastFrame = now;
     for (const e of this.entries.values()) {
       const visible = e.onScreen && e.y >= top && e.y <= bottom;
@@ -413,6 +438,7 @@ export class AnchorRegistry {
     camera: Camera,
     width: number,
     height: number,
+    now: number,
   ): void {
     let n = 0;
     if (place.avoidSize !== undefined && place.avoid?.(avoidPoint) === true) {
@@ -455,12 +481,23 @@ export class AnchorRegistry {
     );
     if (place.at === "chef") {
       const before = e.spot;
-      e.spot = placeTag(placeInput, this.tile, before, spot);
-      if (before >= 0 && e.spot !== before) {
-        tagSpot(placeInput, this.tile, before, oldSpot);
-        e.lagX += oldSpot.x - spot.x;
-        e.lagY += oldSpot.y - spot.y;
+      if (Math.hypot(e.x - e.fromX, e.y - e.fromY) > STEP_PX) {
+        e.fromX = e.x;
+        e.fromY = e.y;
+        e.walkedAt = now;
       }
+      const pace = now - e.walkedAt < STANDS_MS ? "walking" : "standing";
+      const margin = now - e.since < TAG_STAYS_MS ? Infinity : TAG_MARGIN[pace];
+      e.spot = placeTag(placeInput, this.tile, before, margin, spot);
+      if (e.spot !== before) e.since = now;
+      const offX = spot.x - e.x;
+      const offY = spot.y - e.y;
+      if (before >= 0 && e.spot !== before) {
+        e.lagX += e.offX - offX;
+        e.lagY += e.offY - offY;
+      }
+      e.offX = offX;
+      e.offY = offY;
       e.x = Math.round(spot.x);
       e.y = Math.round(spot.y);
       return;

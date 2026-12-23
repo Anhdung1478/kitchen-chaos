@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { placeCentred, placePrompt, placeTag, TAG_GAP, type PlaceInput } from "./promptPlacement";
+import {
+  placeCentred,
+  placePrompt,
+  placeTag,
+  TAG_GAP,
+  TAG_MARGIN,
+  type PlaceInput,
+  type ScreenRect,
+} from "./promptPlacement";
 
 const base: PlaceInput = {
   x: 400,
@@ -114,27 +122,37 @@ describe("placeTag", () => {
   const food = { left: 370, right: 430, top: 270, bottom: 310, food: 6 };
 
   it("sits over the chef when nothing is there", () => {
-    expect(placeTag(p, TILE, -1, spot)).toBe(0);
+    expect(placeTag(p, TILE, -1, TAG_MARGIN.standing, spot)).toBe(0);
     expect(spot).toEqual({ x: 400, y: 300 });
   });
 
   it("goes where it covers no food", () => {
-    placeTag({ ...p, avoid: [food] }, TILE, -1, spot);
+    placeTag({ ...p, avoid: [food] }, TILE, -1, TAG_MARGIN.standing, spot);
     expect(spot.y - 20 >= food.bottom || spot.y <= food.top).toBe(true);
   });
 
   it("keeps the place it has while another is no better, and leaves it for food", () => {
-    expect(placeTag(p, TILE, 1, spot)).toBe(1);
+    expect(placeTag(p, TILE, 1, TAG_MARGIN.standing, spot)).toBe(1);
     const under = { left: 370, right: 430, top: 400, bottom: 430, food: 6 };
-    expect(placeTag({ ...p, avoid: [under] }, TILE, 1, spot)).not.toBe(1);
+    expect(placeTag({ ...p, avoid: [under] }, TILE, 1, TAG_MARGIN.standing, spot)).not.toBe(1);
+  });
+
+  it("leaves its place for the edge of food only when that is in a hand", () => {
+    const edge = { left: 445, right: 505, top: 270, bottom: 310, food: 6 };
+    const stays = (r: ScreenRect, margin: number) =>
+      placeTag({ ...p, avoid: [r] }, TILE, 0, margin, spot) === 0;
+    expect(stays(edge, TAG_MARGIN.standing)).toBe(true);
+    expect(stays(food, TAG_MARGIN.standing)).toBe(false);
+    expect(stays(food, Infinity)).toBe(true);
+    expect(stays({ ...edge, food: 20, held: true }, Infinity)).toBe(false);
   });
 
   it("covers food rather than another tag", () => {
     const wall = { left: 0, right: 1280, top: 100, bottom: 700 };
     const only = { left: 0, right: 1280, top: 310, bottom: 700 };
-    placeTag({ ...p, avoid: [food, only] }, TILE, -1, spot);
+    placeTag({ ...p, avoid: [food, only] }, TILE, -1, TAG_MARGIN.standing, spot);
     expect(spot.y).toBeLessThanOrEqual(310);
-    expect(placeTag({ ...p, avoid: [wall] }, TILE, -1, spot)).toBe(0);
+    expect(placeTag({ ...p, avoid: [wall] }, TILE, -1, TAG_MARGIN.standing, spot)).toBe(0);
   });
 });
 

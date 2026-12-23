@@ -15,6 +15,8 @@ export interface ScreenRect {
   soft?: boolean;
   /** For something to eat, or that holds it: how much it matters that a name tag leaves it in sight. */
   food?: number;
+  /** For food in a hand: a name tag goes away from it at once. */
+  held?: boolean;
 }
 
 export interface PlaceInput {
@@ -136,8 +138,16 @@ const OVER_CHEF = 1.5;
 const OUT_OF_BAND = 60;
 /** Even the edge of a tag on food counts, as much as this share of it. */
 const TOUCH = 0.15;
-/** A tag changes its place only for one that is this much better: it must not hop about. */
-const SETTLED = 0.4;
+/** A tag that has to leave takes only a place that is this much better. */
+const BETTER = 0.4;
+/**
+ * How much better a place must be for a tag that need not leave its own. For a chef who stands: more
+ * than the edge of food on a counter and the dearest place together, so that a touch does not move it.
+ * For one who walks past, nearly the whole of such food.
+ */
+export const TAG_MARGIN = { standing: 1.5, walking: 6 } as const;
+/** And how long it stays there in any case. */
+export const TAG_STAYS_MS = 1500;
 
 /**
  * Where a name tag may be, from its place over the chef's head: `dx` and `dy` in tiles, and in widths
@@ -166,54 +176,58 @@ function covered(r: ScreenRect, x: number, y: number, w: number, h: number): num
   return (across * down) / ((r.right - r.left) * (r.bottom - r.top));
 }
 
-/** The bottom centre of the spot `i` of a name tag (placeTag). Writes into `out`. */
-export function tagSpot(
-  p: PlaceInput,
-  tile: number,
-  i: number,
-  out: { x: number; y: number },
-): void {
-  const s = TAG_SPOTS[i] ?? TAG_SPOTS[0];
-  out.x = clampX(p, p.x + s.dx * tile + s.w * p.w);
-  out.y = p.y + s.dy * tile + s.h * p.h;
-}
-
 /** Reused: nothing is allocated per frame. */
-const tried = { x: 0, y: 0 };
+const tried = { x: 0, y: 0, cost: 0, overHeld: false };
+
+/** Weighs the spot `i` of a name tag, into `tried`. */
+function tryTagSpot(p: PlaceInput, tile: number, i: number): void {
+  const s = TAG_SPOTS[i] ?? TAG_SPOTS[0];
+  tried.x = clampX(p, p.x + s.dx * tile + s.w * p.w);
+  tried.y = p.y + s.dy * tile + s.h * p.h;
+  tried.cost = s.cost;
+  tried.overHeld = false;
+  if (tried.y - p.h < p.top || tried.y > p.bottom) tried.cost += OUT_OF_BAND;
+  for (const r of p.avoid) {
+    const share = covered(r, tried.x, tried.y, p.w, p.h);
+    if (share === 0) continue;
+    if (r.held === true) tried.overHeld = true;
+    if (r.soft === true) tried.cost += OVER_CHEF * share;
+    else if (r.food !== undefined) tried.cost += r.food * (TOUCH + share);
+    else tried.cost += OVER_TAG;
+  }
+}
 
 /**
  * The place of a chef's name tag, as an index into its spots: where it covers no food, in a hand or on
  * a counter, no other tag and no other chef. `p` has the bottom centre of the first spot, `tile` is a
- * tile's width on screen, `now` the spot the tag has (-1 for none). Writes the bottom centre into `out`.
+ * tile's width on screen, `now` the spot the tag has (-1 for none). It keeps that one while no other is
+ * better by `margin`, unless food in a hand or another tag is there. Writes the bottom centre into `out`.
  */
 export function placeTag(
   p: PlaceInput,
   tile: number,
   now: number,
+  margin: number,
   out: { x: number; y: number },
 ): number {
   let chosen = 0;
   let least = Infinity;
-  TAG_SPOTS.forEach((s, i) => {
-    tagSpot(p, tile, i, tried);
-    const { x, y } = tried;
-    let cost = s.cost - (i === now ? SETTLED : 0);
-    if (y - p.h < p.top || y > p.bottom) cost += OUT_OF_BAND;
-    for (const r of p.avoid) {
-      const share = covered(r, x, y, p.w, p.h);
-      if (share === 0) continue;
-      cost +=
-        r.soft === true
-          ? OVER_CHEF * share
-          : r.food !== undefined
-            ? r.food * (TOUCH + share)
-            : OVER_TAG;
-    }
-    if (cost >= least) return;
-    least = cost;
+  if (now >= 0) {
+    tryTagSpot(p, tile, now);
+    const must = tried.overHeld || tried.cost >= OVER_TAG;
+    chosen = now;
+    least = tried.cost - (must ? BETTER : margin);
+    out.x = tried.x;
+    out.y = tried.y;
+  }
+  for (let i = 0; i < TAG_SPOTS.length && least > 0; i++) {
+    if (i === now) continue;
+    tryTagSpot(p, tile, i);
+    if (tried.cost >= least) continue;
+    least = tried.cost;
     chosen = i;
-    out.x = x;
-    out.y = y;
-  });
+    out.x = tried.x;
+    out.y = tried.y;
+  }
   return chosen;
 }
