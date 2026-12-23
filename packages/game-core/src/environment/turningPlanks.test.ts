@@ -16,7 +16,7 @@ import { give, ingredientInit, putIn, putOnFloor } from "../testing/items";
 import { newMatch, placeChef } from "../testing/match";
 import { LEVEL_PLANKS } from "../testing/mechanicLevels";
 import { feed, runTicks } from "../testing/run";
-import { predictEnvStep } from "./mechanics";
+import { applyEnvSnaps, predictEnvStep } from "./mechanics";
 import { envSnaps } from "./snaps";
 import { planksAt, turningPlanks } from "./turningPlanks";
 import type { TurningPlanksRuntime } from "./types";
@@ -75,9 +75,40 @@ describe("planksAt", () => {
       expect(at(start)).toEqual({ ...rest, warning: false });
       expect(at(start + 299)).toEqual({ ...rest, warning: joined });
       const turning = { index: 0, from, to, joined: false, warning: false };
-      expect(at(start + 300)).toEqual({ ...turning, turned: 1 / 48 });
-      expect(at(start + 323)).toEqual({ ...turning, turned: 0.5 });
-      expect(at(start + 347)).toEqual({ ...turning, turned: 1 });
+      expect(at(start + 300)).toEqual({ ...turning, turned: 0 });
+      expect(at(start + 324)).toEqual({ ...turning, turned: 0.5 });
+      expect(at(start + 347)).toEqual({ ...turning, turned: 47 / 48 });
+    }
+  });
+
+  it.each<[number, "E" | "S", number, boolean]>([
+    // ticks since start, from, turned, joined
+    [299, "E", 0, true],
+    [299.5, "E", 0, true], // still resting: the turn begins at 300
+    [300, "E", 0, false],
+    [300.5, "E", 0.5 / 48, false],
+    [347, "E", 47 / 48, false],
+    [347.5, "E", 47.5 / 48, false],
+    [347.99, "E", 47.99 / 48, false],
+    [348, "S", 0, true], // it has arrived: turned 1 from E is turned 0 from S
+    [348.5, "S", 0, true],
+  ])("at %d ticks is at %s, turned %d", (ticksSinceStart, from, turned, joined) => {
+    const plank = at(ticksSinceStart);
+    expect(plank).toMatchObject({ from, joined, warning: joined && ticksSinceStart % 348 >= 210 });
+    expect(plank?.to).toBe(from === "E" ? "S" : "E");
+    expect(plank?.turned).toBeCloseTo(turned, 9);
+  });
+
+  it("never turns past 1 or back, and tells a turning tick half a tick later", () => {
+    let before = 0;
+    for (let e = 300; e < 348; e += 0.125) {
+      const turned = at(e)?.turned ?? -1;
+      expect(turned).toBeGreaterThanOrEqual(before);
+      expect(turned).toBeLessThanOrEqual(1);
+      before = turned;
+    }
+    for (let tick = 0; tick < 3 * 348; tick++) {
+      expect((at(tick + 0.5)?.turned ?? 0) > 0).toBe(tick % 348 >= 300);
     }
   });
 
@@ -149,6 +180,20 @@ describe("the walkable tiles", () => {
       }
       if (tick % 397 === 0) snaps.push(...envSnaps(s));
     }
+  });
+
+  it.each<[number, string[]]>([
+    [500, []], // the middle of the first turn
+    [700, ["3,2", "3,3", "3,4"]], // resting to the south
+    [1000, ["3,2", "4,2", "5,2"]], // resting to the east again
+  ])("are the server's for a client that joins at tick %i", (tick, tiles) => {
+    const s = newMatch({ level: LEVEL_PLANKS });
+    runTicks(s, tick);
+    const client = loadLevel(LEVEL_PLANKS, 2);
+    applyEnvSnaps(client.world, client, envSnaps(s), tick);
+    expect(client.world.solid).toEqual(s.level.world.solid);
+    const open = planksOf(s).tiles.filter((t) => !isSolid(client.world, t.x, t.y));
+    expect(open.map((t) => `${t.x},${t.y}`).sort()).toEqual(tiles);
   });
 
   it("leave one plank and take the other in the same tick", () => {

@@ -21,7 +21,14 @@ export interface PlankAt {
   index: number; // in def.planks
   from: Direction; // the direction it rests in, or turns away from
   to: Direction; // the direction that comes next
-  turned: number; // 0 while it rests; above 0 while it turns, 1 on the last tick of the turn
+  /**
+   * How far the quarter turn from `from` to `to` has gone: 0 while it rests, then rising evenly from 0
+   * when the turn begins towards 1, which it reaches as the turn ends. That moment is already the next
+   * rest, reported as turned 0 with `from` the new direction: the same angle. Never above 1.
+   * At whole ticks it is 0, 1/T … (T−1)/T for the T ticks of a turn, so it is still 0 on the first
+   * one: ask half a tick later (turned > 0) to know whether the plank turns during tick t.
+   */
+  turned: number;
   joined: boolean; // it rests and joins two baskets
   warning: boolean; // in the last 90 ticks of a rest in a joining direction
 }
@@ -29,8 +36,8 @@ export interface PlankAt {
 /** Where the common clock of the planks stands. */
 interface Clock {
   step: number; // whole steps passed; each plank is at directions[step mod their number]
-  turning: number; // 0 while the planks rest, else the ticks of this turn so far, this one included
-  turnTicks: number;
+  turning: boolean;
+  turned: number; // as PlankAt.turned
   restLeft: number; // ticks of this rest still to come, this one included; 0 or less while turning
 }
 
@@ -44,10 +51,11 @@ function clockAt(def: TurningPlanksDef, elapsed: number): Clock {
   const e = Math.max(0, elapsed);
   const step = Math.floor(e / (rest + turn));
   const into = e - step * (rest + turn);
+  const turning = into >= rest;
   return {
     step,
-    turning: into < rest ? 0 : into - rest + 1,
-    turnTicks: turn,
+    turning,
+    turned: turning ? Math.min(1, (into - rest) / turn) : 0,
     restLeft: rest - into,
   };
 }
@@ -64,15 +72,15 @@ export function planksAt(
   def: TurningPlanksDef,
   ticksSinceStart: number,
 ): PlankAt[] {
-  const { step, turning, turnTicks, restLeft } = clockAt(def, ticksSinceStart);
+  const { step, turning, turned, restLeft } = clockAt(def, ticksSinceStart);
   return def.planks.map((plank, index) => {
     const at = step % plank.directions.length;
-    const joined = turning === 0 && (level.planks[index]?.joins[at] ?? null) !== null;
+    const joined = !turning && (level.planks[index]?.joins[at] ?? null) !== null;
     return {
       index,
       from: directionAt(plank.directions, step),
       to: directionAt(plank.directions, step + 1),
-      turned: turning / turnTicks,
+      turned,
       joined,
       warning: joined && restLeft <= ticks(WARNING_SECONDS),
     };
@@ -82,7 +90,7 @@ export function planksAt(
 /** Is (x, y) under a plank that rests in a joining direction at atTick? */
 function walkableAt(env: TurningPlanksRuntime, x: number, y: number, atTick: number): boolean {
   const { step, turning } = clockAt(env.def, atTick - env.sinceTick);
-  if (turning > 0) return false;
+  if (turning) return false;
   return env.planks.some((p) => {
     const tiles = p.joins[step % p.joins.length];
     return tiles?.some((t) => t.x === x && t.y === y) === true;
