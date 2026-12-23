@@ -5,7 +5,7 @@ import type { ModelContext } from "../../registry.js";
 import type { Vec3 } from "../../types.js";
 import { meshOf, withMeta } from "./model.js";
 import { COLORS } from "./palette.js";
-import { ball, box, tube } from "./shapes.js";
+import { ball, box, slab, tube } from "./shapes.js";
 
 /** The yellow lamp box leans back, so that its face looks up at the game's camera. */
 const BOX: { readonly at: Vec3; readonly tilt: number } = { at: [0, 1.22, 0], tilt: -0.6 };
@@ -24,7 +24,7 @@ const lying: Vec3 = [BOX.tilt + Math.PI / 2, 0, 0];
 /** The post, the yellow box with two dark lenses, and a plate with a car on it. */
 function postParts(): PartSpec[] {
   const plate = (w: number, h: number, x: number, y: number): PartSpec =>
-    box([w, h, 0.012], onBox(x, y - 0.27, 0.022), COLORS.signEdge, facing, 0.005);
+    slab([w, h, 0.012], onBox(x, y - 0.27, 0.022), COLORS.signEdge, facing);
   return [
     tube([0.1, 0.13], 0.06, [0, 0.03, 0], COLORS.post, [0, 0, 0], 12),
     tube(0.032, 1.12, [0, 0.6, 0], COLORS.post, [0, 0, 0], 8),
@@ -47,21 +47,26 @@ function postParts(): PartSpec[] {
   ];
 }
 
-/** A lit lamp, round the middle of its lens: a bright ball in a ring of short rays, so that light has a shape too. */
+/**
+ * A lit lamp, round the middle of its lens: a bright ball on a red disc with long rays, much larger than the lens. At
+ * 48 pixels a tile it must be seen at once, against the yellow box as against the pavement.
+ */
 function litParts(): PartSpec[] {
   const rays = 8;
+  const disc = 0.17;
+  const reach = 0.31;
   return [
-    ball(LAMP.radius * 1.08, [0, 0, 0], COLORS.lampOn, [1, 1, 0.6], [12, 8]),
-    ball(LAMP.radius * 0.62, [0, 0, 0.035], COLORS.lampCore, [1, 1, 0.5], [10, 6]),
+    tube(disc, 0.02, [0, 0, 0.045], COLORS.lampHalo, [Math.PI / 2, 0, 0], 16),
+    ball(LAMP.radius * 1.35, [0, 0, 0.05], COLORS.lampOn, [1, 1, 0.4], [12, 8]),
+    ball(LAMP.radius * 0.8, [0, 0, 0.085], COLORS.lampCore, [1, 1, 0.4], [10, 6]),
     ...Array.from({ length: rays }, (_, i): PartSpec => {
-      const a = (i / rays) * 2 * Math.PI;
-      const r = LAMP.radius * 1.5;
-      return box(
-        [0.05, 0.018, 0.012],
-        [Math.cos(a) * r, Math.sin(a) * r, 0.03],
-        COLORS.lampOn,
+      const a = ((i + 0.5) / rays) * 2 * Math.PI;
+      const r = (disc + reach) / 2;
+      return slab(
+        [reach - disc + 0.04, 0.045, 0.02],
+        [Math.cos(a) * r, Math.sin(a) * r, 0.045],
+        COLORS.lampHalo,
         [0, 0, a],
-        0.004,
       );
     }),
   ];
@@ -83,6 +88,8 @@ export function createCarSign(ctx: ModelContext): Object3D {
   post.castShadow = true;
   post.receiveShadow = true;
   root.add(post);
+  // The footprint is what stands there: the flash of a lamp, which is wider, is not part of it.
+  withMeta(ctx, root, "prop");
   for (const [name, x] of [
     ["lamp-a", -LAMP.x],
     ["lamp-b", LAMP.x],
@@ -99,7 +106,7 @@ export function createCarSign(ctx: ModelContext): Object3D {
     markDynamic(lamp);
     root.add(lamp);
   }
-  return withMeta(ctx, root, "prop");
+  return root;
 }
 
 /** The meshes of a sign. */

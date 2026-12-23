@@ -363,7 +363,8 @@ export const view: GalleryView = {
     show("van", 6.9),
     show("rush", 22.1),
     show("low", 22.1, undefined, { quality: "low" }),
-    show("game", 22.1, undefined, { size: HD }),
+    // The scooter's sign is lit while the van is still on the road, at the smallest scale of the game.
+    show("game", 19.6, undefined, { size: HD, px: 48 }),
     show("corner", 14, "chef"),
     show("pavement", 11.3, "dish"),
     show("crossing", 6.8, "station"),

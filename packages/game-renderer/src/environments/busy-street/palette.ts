@@ -159,4 +159,5 @@ export const COLORS = {
   lampOff: 0x8f5f26,
   lampOn: 0xffdf5a,
   lampCore: 0xfffbe0,
+  lampHalo: 0xd9361e,
 } as const;
