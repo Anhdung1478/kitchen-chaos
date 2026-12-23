@@ -1,12 +1,16 @@
 import {
   BoxGeometry,
+  Color,
+  DataTexture,
   Group,
   InstancedMesh,
   Matrix4,
   Mesh,
   PlaneGeometry,
+  Points,
   Vector3,
   type BufferGeometry,
+  type Material,
   type Object3D,
 } from "three";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -417,15 +421,85 @@ describe("buildLevel road, gates and planks", () => {
   });
 });
 
+/** FNV-1a over text. */
+function hashOf(parts: readonly string[]): string {
+  let h = 0x811c9dc5;
+  for (const part of parts) {
+    for (let i = 0; i < part.length; i += 1) h = Math.imul(h ^ part.charCodeAt(i), 0x01000193);
+    h = Math.imul(h ^ 59, 0x01000193);
+  }
+  return (h >>> 0).toString(16).padStart(8, "0");
+}
+
+/** To four decimals, so that the last bits of a sine do not count. */
+const numbers = (values: ArrayLike<number>): string =>
+  Array.from(values, (v) => Math.round(v * 1e4)).join();
+
+const colour = (value: unknown): string => (value instanceof Color ? numbers(value.toArray()) : "");
+
+/** A material by what it shows: its kind, colours and switches, and a shader's uniforms. */
+function lookOf(material: Material): string {
+  const m = material as Material & Partial<Record<string, unknown>>;
+  const fields = ["color", "emissive"].map((key) => colour(m[key]));
+  const settings = ["roughness", "metalness", "emissiveIntensity"].map((key) => String(m[key]));
+  const uniforms = Object.entries((m["uniforms"] ?? {}) as Record<string, { value: unknown }>).map(
+    ([key, { value }]) => {
+      if (value instanceof Color) return `${key}=${colour(value)}`;
+      if (typeof value === "number") return `${key}=${numbers([value])}`;
+      if (value instanceof DataTexture) return `${key}=${numbers(value.image.data ?? [])}`;
+      const vector = value as { toArray?: () => number[] };
+      return `${key}=${vector.toArray ? numbers(vector.toArray()) : ""}`;
+    },
+  );
+  return [
+    m.type,
+    m.name,
+    m.vertexColors,
+    m.transparent,
+    numbers([m.opacity]),
+    m.blending,
+    m.depthWrite,
+    m.side,
+    m.toneMapped,
+    ...fields,
+    ...settings,
+    ...uniforms,
+  ].join("|");
+}
+
+/** Everything a kitchen is drawn from: where each thing stands, its geometry and its material. */
+function lookOfLevel(level: LevelView): string {
+  const parts: string[] = [];
+  level.root.updateMatrixWorld(true);
+  level.root.traverse((o) => {
+    parts.push(`${o.visible} ${o.castShadow} ${o.receiveShadow}`, numbers(o.matrixWorld.elements));
+    if (o instanceof InstancedMesh) {
+      parts.push(String(o.count), numbers(o.instanceMatrix.array));
+      if (o.instanceColor !== null) parts.push(numbers(o.instanceColor.array));
+    }
+    if (!(o instanceof Mesh) && !(o instanceof Points)) return;
+    const geometry = o.geometry as BufferGeometry;
+    for (const name of Object.keys(geometry.attributes).sort()) {
+      parts.push(name, numbers(geometry.getAttribute(name).array));
+    }
+    if (geometry.index !== null) parts.push(numbers(geometry.index.array));
+    for (const material of [o.material].flat() as Material[]) parts.push(lookOf(material));
+  });
+  return hashOf(parts);
+}
+
 describe("buildLevel of the old kitchens", () => {
-  // Measured before the themes got their shapes: a change here is a change of their look.
+  // Measured before the themes got their shapes. A change here is a change of their look: only a task that means to
+  // change one of these kitchens may write new numbers.
   it.each([
-    ["starter-kitchen", 8, 54_166],
-    ["night-market", 14, 91_171],
-    ["floating-restaurant", 13, 118_239],
-    ["test-kitchen", 4, 21_373],
-  ] as const)("%s has the same static statistics as before", (theme, drawCalls_, triangles) => {
-    expect(buildLevel(kit(), layoutOf(theme)).stats).toEqual({ drawCalls: drawCalls_, triangles });
+    ["starter-kitchen", 8, 54_166, "7c460b47"],
+    ["night-market", 14, 91_171, "fc7bc728"],
+    ["floating-restaurant", 13, 118_239, "5e2e0634"],
+    ["test-kitchen", 4, 21_373, "fb3b090a"],
+  ] as const)("%s looks as before", (theme, drawCalls_, triangles, hash) => {
+    const level = buildLevel(kit(), layoutOf(theme));
+    expect(level.stats).toEqual({ drawCalls: drawCalls_, triangles });
+    expect(lookOfLevel(level)).toBe(hash);
   });
 });
 
