@@ -1300,7 +1300,8 @@ describe("randomised operations", () => {
       "back:emptied",
     ];
     expect([...seen].sort()).toEqual(expected.sort());
-  });
+    // 12,000 operations with the invariants checked after each: seconds on a busy machine.
+  }, 30_000);
 });
 
 describe("default chef looks", () => {

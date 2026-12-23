@@ -5,7 +5,7 @@ import { unexpectedConsoleProblems } from "./support/console";
 import { debugGraphics, debugMatch, debugRoom, waitForWarmScene } from "./support/debug";
 import { expect, test, type Player } from "./support/fixtures";
 import { assertFrameRate, meanFrameMs } from "./support/frames";
-import { Chef } from "./support/kitchen";
+import { Chef, heldBy, type Dir } from "./support/kitchen";
 import {
   gangplankCycle,
   getLevel,
@@ -21,6 +21,7 @@ import {
   startMatch,
   waitForPhase,
 } from "./support/rooms";
+import { routeBeside, sightsOf, waitForSights, watchSights, type Tile } from "./support/sights";
 
 // Plan item 5.10: each real level loads and plays with two players. Two accounts meet in a room,
 // the host picks the level (the difficulty panel follows), both reach the playing phase on that
@@ -29,6 +30,9 @@ import {
 //
 // At medium quality each level also shows no blockout (placeholder) model, and on the floating
 // restaurant the gangplank is reported and goes through its extended / retracted cycle.
+//
+// One stage of each of chapters 4 to 6 plays its own mechanic with two players (a car's knock-out,
+// a turning plank, a floor fire), and each of their themes gets the medium-quality check too.
 
 // As in the match specs: software WebGL renders every page on the CPU.
 test.use({ viewport: { width: 480, height: 270 } });
@@ -46,6 +50,8 @@ const QUALITY: Readonly<Record<string, "low" | "medium">> = {
 };
 
 const LEVELS = ["starter-kitchen", "night-market", "floating-restaurant"] as const;
+/** One stage of each of chapters 4 to 6, each in its chapter's theme. */
+const NEW_LEVELS = ["zebra-crossing", "first-flight", "warm-ground"] as const;
 
 for (const levelId of LEVELS) {
   test(`${levelId} loads and plays with two players`, async ({ openPlayer }) => {
@@ -185,13 +191,195 @@ for (const levelId of LEVELS) {
   });
 }
 
+// Chapters 4 to 6: the mechanic of one stage each, as both players see it. These run at low quality
+// (the steering is by key presses); the themes are checked at medium below. Every match is the 45 s
+// test match, and every wait is on what the pages report.
+
+/** Ticks a knocked-out chef may be away: 3 s (the game's knock-out is 2 s). */
+const BACK_WITHIN_TICKS = 180;
+
+test("zebra-crossing: a car knocks out a chef on the road, who is soon back", async ({
+  openPlayer,
+}) => {
+  test.setTimeout(120_000);
+  const { players, host, guest } = await startNewStage(openPlayer, "zebra-crossing");
+  const spawn = (await waitForPhase(host, "playing")).me;
+
+  // One tile down from the spawn is the road. A car comes every 12 s, the first 6 s into play.
+  await host.keyboard.down("ArrowDown");
+  await host.waitForFunction(
+    () => {
+      const match = (globalThis as MatchGlobals).__kcDebug?.match();
+      return match !== undefined && match !== null && (match.me.y >= 5.3 || match.env.out);
+    },
+    undefined,
+    { polling: "raf", timeout: 10_000 },
+  );
+  await host.keyboard.up("ArrowDown");
+
+  const mine = await waitForSights(
+    host,
+    "the host's chef to be knocked out and back",
+    (sights) => sights.some((s) => s.out) && sights.at(-1)?.out === false,
+    20_000,
+  );
+  const hit = mine.findIndex((s) => s.out);
+  const out = mine[hit];
+  const back = mine.slice(hit).find((s) => !s.out);
+  if (out === undefined || back === undefined) throw new Error("no knock-out noted");
+  expect(out.me.y, "knocked out: the chef stands at the spawn, unseen").toBeLessThan(5);
+  expect(out.knockedOutNotice, "the own player's message").toBe(true);
+  expect(out.nameTags, "the chef is gone from the field").toEqual([1]);
+  expect(mine.slice(0, hit).some((s) => s.knockedOutNotice)).toBe(false);
+  expect(back.tick - out.tick).toBeGreaterThan(60);
+  expect(back.tick - out.tick).toBeLessThanOrEqual(BACK_WITHIN_TICKS);
+  expect(back.knockedOutNotice).toBe(false);
+  expect([...back.nameTags].sort()).toEqual([0, 1]);
+  expect(Math.hypot(back.me.x - spawn.x, back.me.y - spawn.y), "back at the spawn").toBeLessThan(
+    0.1,
+  );
+
+  const seen = await waitForSights(
+    guest,
+    "the guest to see the chef go and return",
+    (sights) =>
+      sights.some((s) => !s.nameTags.includes(0)) && sights.at(-1)?.nameTags.includes(0) === true,
+    10_000,
+  );
+  const gone = seen.findIndex((s) => !s.nameTags.includes(0));
+  const left = seen[gone];
+  const returned = seen.slice(gone).find((s) => s.nameTags.includes(0));
+  if (left === undefined || returned === undefined) throw new Error("no absence noted");
+  expect(returned.tick - left.tick).toBeGreaterThan(60);
+  expect(returned.tick - left.tick).toBeLessThanOrEqual(BACK_WITHIN_TICKS);
+  const there = returned.players.find((p) => p.slot === 0);
+  expect(
+    there === undefined ? Infinity : Math.hypot(there.x - spawn.x, there.y - spawn.y),
+    "the guest sees the chef return at the spawn",
+  ).toBeLessThan(0.1);
+  expect(seen.some((s) => s.knockedOutNotice || s.out)).toBe(false);
+  expect(unexpectedConsoleProblems(players), "console problems").toEqual([]);
+});
+
+test("first-flight: both see the plank rest the same way, and a chef crosses it", async ({
+  openPlayer,
+}) => {
+  test.setTimeout(120_000);
+  const { players, host, guest } = await startNewStage(openPlayer, "first-flight");
+  const chef = new Chef("host", host, 0);
+  await chef.sampleFrames("the start");
+
+  // The plank joins the baskets for 8 s, then rests where it joins nothing. Waits for the start of a
+  // joined rest (the second is 17.6 s into play), so that the whole of it is there for the crossing.
+  const turnedBack = (sights: readonly { planks: boolean[] }[]) =>
+    sights.some((s, i) => sights[i - 1]?.planks[0] === false && s.planks[0] === true);
+  await waitForSights(host, "the plank to come to rest across", turnedBack, 30_000);
+  await chef.walk([9, 3]);
+  const arrived = await chef.state();
+  expect(arrived.env.planks, "still joined on arrival").toEqual([true]);
+  await expect
+    .poll(async () => {
+      const there = (await debugMatch(guest))?.players.find((p) => p.slot === 0);
+      return there === undefined ? Infinity : Math.hypot(there.x - 9.5, there.y - 3.5);
+    })
+    .toBeLessThan(0.5);
+
+  await waitForSights(guest, "the guest's plank to come to rest across", turnedBack, 5_000);
+  // Each change of the plank's rest, with its tick: the same on both screens.
+  const rests = async (page: Page) => {
+    const changes: { joined: boolean; tick: number }[] = [];
+    for (const { planks, tick } of await sightsOf(page)) {
+      const [joined] = planks;
+      if (joined !== undefined && joined !== changes.at(-1)?.joined) changes.push({ joined, tick });
+    }
+    return changes;
+  };
+  const [ofHost, ofGuest] = [await rests(host), await rests(guest)];
+  expect(ofHost.map((c) => c.joined)).toEqual(ofGuest.map((c) => c.joined));
+  expect(ofHost.map((c) => c.joined).slice(-2)).toEqual([false, true]);
+  for (const [i, change] of ofHost.entries()) {
+    expect(Math.abs(change.tick - (ofGuest[i]?.tick ?? Infinity))).toBeLessThanOrEqual(30);
+  }
+  expect(unexpectedConsoleProblems(players), "console problems").toEqual([]);
+});
+
+test("warm-ground: a floor fire shows on both screens and is sprayed out", async ({
+  openPlayer,
+}) => {
+  test.setTimeout(120_000);
+  const { players, host, guest } = await startNewStage(openPlayer, "warm-ground");
+  const level = getLevel("warm-ground");
+  const chef = new Chef("host", host, 0);
+
+  // Before the eruption: the extinguisher, from the counter in the middle (no ember lands beside it).
+  await chef.walk([2, 4], [7, 4]);
+  await chef.face("up");
+  await chef.interact("take the extinguisher", (m) => heldBy(m, chef.slot)?.def === "extinguisher");
+
+  // The first eruption: rumble 27 s into play, two embers (two players) down by 32 s.
+  await chef.waitFor("two floor fires", (m) => m.env.floorFires.length === 2, 40_000);
+  const burning = (await chef.state()).env.floorFires;
+  for (const page of [host, guest]) {
+    const sights = await waitForSights(
+      page,
+      "both floor fires",
+      (all) => all.at(-1)?.fires.length === 2,
+      5_000,
+    );
+    expect(
+      sights.some((s) => s.eruptionNotice),
+      "the eruption was announced",
+    ).toBe(true);
+    expect([...(sights.at(-1)?.fires ?? [])].sort()).toEqual([...burning].sort());
+  }
+
+  // To the nearer fire, round the other one.
+  const at = (await chef.state()).me;
+  const from: Tile = [Math.floor(at.x), Math.floor(at.y)];
+  const open = (x: number, y: number) =>
+    standableTile(level, x, y) && !burning.includes(`${x},${y}`);
+  const routes = burning.flatMap((key) => {
+    const [x, y] = key.split(",").map(Number) as [number, number];
+    const route = routeBeside(from, [x, y], open);
+    return route === null ? [] : [{ key, x, y, ...route }];
+  });
+  const fire = routes.sort((a, b) => a.corners.length - b.corners.length)[0];
+  if (fire === undefined) throw new Error(`no way to a fire: ${burning.join(" ")}`);
+  await chef.walk(...fire.corners);
+  const [bx, by] = fire.beside;
+  const toward: Dir = fire.x > bx ? "right" : fire.x < bx ? "left" : fire.y > by ? "down" : "up";
+  await chef.face(toward);
+  await expect(host.getByTestId("hud-prompt")).toHaveAttribute("data-space", "spray");
+  await chef.holdPrep("spray the floor fire", (m) => !m.env.floorFires.includes(fire.key));
+  // How close the run came to the end of the test match.
+  const { timeLeft } = await chef.state();
+  test.info().annotations.push({ type: "sprayed", description: `${timeLeft} s of the match left` });
+  console.log(`warm-ground: sprayed out with ${timeLeft} s of the match left`);
+
+  const other = burning.filter((key) => key !== fire.key);
+  for (const page of [host, guest]) {
+    const sights = await waitForSights(
+      page,
+      "the sprayed fire to be out",
+      (all) => all.at(-1)?.fires.includes(fire.key) === false,
+      5_000,
+    );
+    expect(sights.at(-1)?.fires, "the other one still burns").toEqual(other);
+    expect(
+      sights.some((s) => s.fireRings.includes(fire.key)),
+      "the spray ring over the fire",
+    ).toBe(true);
+  }
+  expect(unexpectedConsoleProblems(players), "console problems").toEqual([]);
+});
+
 // Every real level at the default (medium) quality, briefly: the walking tests above play the
 // night market and the floating restaurant at low, which skips the floating restaurant's wave-water
 // shader, shadows and antialias (and uses fewer particles). These start a match (a room needs two
 // players), wait for the scene to be built and drawn, and check the level, the canvas's quality,
 // shadows and antialias, that no placeholder model is shown, and the console. No walking, so no
 // frame-time limit: the mean frame time over about three seconds is reported, not asserted.
-for (const levelId of LEVELS) {
+for (const levelId of [...LEVELS, ...NEW_LEVELS]) {
   test(`${levelId} renders at medium quality`, async ({ openPlayer }) => {
     test.setTimeout(120_000);
     const players = await registerTwo(openPlayer);
@@ -289,6 +477,24 @@ async function watchGangplank(
     if (seen.length < 3) await new Promise((resolve) => setTimeout(resolve, 200));
   }
   return { seen, timeLeft };
+}
+
+/** The page's debug hook, as the functions run in the page see it. */
+interface MatchGlobals {
+  __kcDebug?: { match(): { me: { y: number }; env: { out: boolean } } | null };
+}
+
+/** Two new players at low quality in a match on the level, both playing, their sights noted. */
+async function startNewStage(openPlayer: () => Promise<Player>, levelId: string) {
+  const players = await registerTwo(openPlayer);
+  const [host, guest] = players.map((p) => p.page) as [Page, Page];
+  for (const page of [host, guest]) await setGraphicsQuality(page, "low");
+  await startMatch(host, [guest], { levelId });
+  for (const page of [host, guest]) {
+    expect((await waitForPhase(page, "playing", 20_000)).levelId).toBe(levelId);
+    await watchSights(page);
+  }
+  return { players, host, guest };
 }
 
 /** Two new accounts in their own contexts, each on the main menu with a clean console. */

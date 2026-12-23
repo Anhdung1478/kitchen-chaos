@@ -983,3 +983,64 @@ describe("real engine", () => {
     expect(seenByB).toEqual(seenByA);
   }, 30_000);
 });
+
+describe("a rejoin during an eruption", () => {
+  beforeEach(async () => {
+    closeSockets(sockets.splice(0));
+    await server.close();
+    // The level's own length: warm-ground's first eruption begins 30 s into play.
+    server = await startTestServer({
+      engine: new GameCoreEngine(),
+      catalog: createContentCatalog("test"),
+      config: { unlockAllStages: true },
+    });
+  });
+
+  const eruptionIn = (snap: Snapshot) => snap.env?.find((env) => env.id === "eruption");
+
+  it("gets the embers in the air and the burning tiles in its first snapshot", async () => {
+    const a = await player();
+    const b = await player();
+    const code = (await ack(a, "room:create")).room?.code ?? "";
+    expect((await ack(b, "room:join", { code })).ok).toBe(true);
+    expect(await ack(a, "room:setLevel", { levelId: "warm-ground" })).toEqual({ ok: true });
+    expect(await ack(a, "room:setReady", { ready: true })).toEqual({ ok: true });
+    expect(await ack(b, "room:setReady", { ready: true })).toEqual({ ok: true });
+    expect(await ack(a, "room:start")).toEqual({ ok: true });
+    const start = MatchStartSchema.parse(await nextEvent(a.socket, "match:start"));
+
+    // To shortly before the eruption (3 s of countdown, then 30 s of play), and then in steps until
+    // one ember has landed while another is still in the air (0.4 s apart for two players).
+    await server.clock.advanceAsync(3_000 + 29_000);
+    let seen: ReturnType<typeof eruptionIn>;
+    let rumbled = false;
+    for (let step = 0; step < 100 && seen === undefined; step += 1) {
+      await server.clock.advanceAsync(50);
+      await settle(5);
+      for (const raw of await takeAll<unknown>(a.socket, "match:snap")) {
+        const env = eruptionIn(SnapshotSchema.parse(raw));
+        if (env?.phase === 1) rumbled = true;
+        if ((env?.embers?.length ?? 0) > 0 && (env?.fires?.length ?? 0) > 0) seen = env;
+      }
+    }
+    // The rumble began 3 s before the eruption, so its snapshot is among the first ones taken.
+    expect(rumbled).toBe(true);
+    expect(seen).toBeDefined();
+
+    b.socket.close();
+    await until(() => server.services.rooms.get(code)?.connectedPlayers().length === 1);
+    const back = await connectSocket(server, { cookie: b.cookie });
+    sockets.push(back);
+    const { keyframe } = MatchStartSchema.parse(await nextEvent(back, "match:start"));
+
+    expect(keyframe.full).toBe(true);
+    const env = eruptionIn(keyframe);
+    expect(env?.phase).toBe(2);
+    expect(env?.fires?.length).toBeGreaterThanOrEqual(1);
+    expect(env?.embers?.length).toBeGreaterThanOrEqual(1);
+    // The same eruption as the player who never left was told about, and the ember is still to land.
+    expect(env).toEqual(seen);
+    expect(env?.since).toBe(start.startsAtTick + 30 * 60);
+    for (const [, , landTick] of env?.embers ?? []) expect(landTick).toBeGreaterThan(keyframe.tick);
+  }, 30_000);
+});

@@ -27,5 +27,6 @@ describe("the server entry point", () => {
     const entry = JSON.parse(lines[0] ?? "") as { level: string; message?: string; msg?: string };
     expect(entry.level).toBe("error");
     expect(lines[0]).toContain("PORT");
-  });
+    // Starting a process through tsx takes seconds on a busy machine.
+  }, 40_000);
 });

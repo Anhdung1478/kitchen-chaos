@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { listStages } from "../../packages/game-content/src";
 import {
   MatchSavedSchema,
+  MatchStartSchema,
   OkAckSchema,
   ProfileResponseSchema,
   RoomAckSchema,
@@ -14,7 +15,9 @@ import {
   type RoomState,
 } from "../../packages/shared/src";
 import { setAllStages } from "../../apps/server/src/cli/allStages";
+import { createContentCatalog } from "../../apps/server/src/content/catalog";
 import { FakeEngine } from "../../apps/server/src/match/fakeEngine";
+import { GameCoreEngine } from "../../apps/server/src/match/gameCoreEngine";
 import { MatchResultService } from "../../apps/server/src/persistence/matchResultService";
 import { ManualClock } from "../../apps/server/src/time/manualClock";
 import { silentLogger } from "../../apps/server/src/util/logger";
@@ -170,6 +173,47 @@ describe("a new account", () => {
     expect(started).toEqual({ ok: true });
     const state = await stateWhere(a, (s) => s.phase === "countdown");
     expect(state.levelId).toBe(FIRST);
+  });
+});
+
+describe("the first stage of chapter 4", () => {
+  const BEFORE = listStages().slice(0, listStages().indexOf("street-corner"));
+
+  beforeEach(async () => {
+    await server.close();
+    server = await startTestServer({
+      engine: new GameCoreEngine(),
+      catalog: createContentCatalog("test"),
+    });
+  });
+
+  it("can be chosen and started by an account that has won 3-7", async () => {
+    expect(BEFORE).toHaveLength(15);
+    expect(BEFORE.at(-1)).toBe("floating-restaurant");
+    const a = await player();
+    await hasWon(a, 1, ...BEFORE);
+    expect((await profile(a)).openStages).toEqual([...BEFORE, "street-corner"]);
+    await enter(a, "room:create");
+    expect(await request(a, "room:setLevel", { levelId: "street-corner" })).toEqual({ ok: true });
+    expect(await request(a, "room:start")).toEqual({ ok: true });
+    const start = MatchStartSchema.parse(await nextEvent(a.socket, "match:start"));
+    expect(start.levelId).toBe("street-corner");
+    expect(start.keyframe.env?.map((env) => env.id)).toContain("walkers");
+  });
+
+  it("is refused as any locked stage to an account that has not won 3-7", async () => {
+    const a = await player();
+    await hasWon(a, 1, ...BEFORE.slice(0, -1));
+    expect((await profile(a)).openStages).toEqual(BEFORE);
+    const room = await enter(a, "room:create");
+    expect(room.levelId).toBe("floating-restaurant");
+    expect(await request(a, "room:setLevel", { levelId: "street-corner" })).toEqual({
+      ok: false,
+      code: "level_locked",
+    });
+    expect(await request(a, "room:start")).toEqual({ ok: true });
+    const start = MatchStartSchema.parse(await nextEvent(a.socket, "match:start"));
+    expect(start.levelId).toBe("floating-restaurant");
   });
 });
 

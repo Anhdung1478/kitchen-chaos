@@ -49,8 +49,16 @@ export interface DebugMatch {
   me: { x: number; y: number; facing: number; seq: number };
   items: DebugItem[];
   stations: DebugStation[];
-  /** Environment mechanics; gangplank is null when the level has none. */
-  env: { gangplank: "extended" | "retracted" | null };
+  /** Environment mechanics; gangplank is null and the lists are empty when the level has none. */
+  env: {
+    gangplank: "extended" | "retracted" | null;
+    /** Per turning plank: it rests and joins two baskets. */
+    planks: boolean[];
+    /** The burning floor tiles, "x,y". */
+    floorFires: string[];
+    /** This page's own chef is knocked out. */
+    out: boolean;
+  };
 }
 
 export interface DebugResult {
