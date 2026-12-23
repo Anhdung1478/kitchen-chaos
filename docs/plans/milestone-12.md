@@ -1,6 +1,6 @@
 # Milestone 12: chapters 4, 5 and 6
 
-**Status:** planned on 2026-12-23; tasks 12.1 to 12.17 are built and reviewed; the first gate run passed, fixes from the browser pass are in, and the closing run is pending (results in [implementation-plan.md](../implementation-plan.md)). Where the build differs from this plan, the sentence says "(changed in the build: …)". Needs [Milestone 11](milestone-11.md).
+**Status:** planned on 2026-12-23; done; the gate passed on 2026-12-23 (results in [implementation-plan.md](../implementation-plan.md)). Where the build differs from this plan, the sentence says "(changed in the build: …)". Needs [Milestone 11](milestone-11.md).
 
 **Goal:** three new chapters with five stages each: a busy street, hot-air balloons and the rim of a volcano. The game then has six chapters, 30 stages and 90 stars. The food stays the same; the kitchens themselves are the new challenge.
 
@@ -1121,7 +1121,7 @@ Tasks of one wave own different paths. Run at most three or four at once. Start 
   - Build: no server code should be needed; if a test shows otherwise, report it. Integration: an account that has won 3-7 can start 4-1 and an account that has not cannot; a rejoin in 6-1 during an eruption gets embers and fires in its first snapshot. End to end: `levels-smoke.spec.ts` gets one stage of each new chapter with two players (4-3: a chef on the road is knocked out and back within 3 s on both screens; 5-1: both screens show the same resting direction and a chef crosses; 6-1: a floor fire shows on both screens and is sprayed out), and the medium-quality render check for the three themes.
   - Check: these specs alone. Browser windows of agents open only on the third Windows desktop: start `.orchestrator/orchestrator/desktop3.ps1` first and never call `bringToFront()`. Port 3000 belongs to another program.
 
-- [ ] **12.18 Documents and gate** (medium)
+- [x] **12.18 Documents and gate** (medium)
   - Owns: `docs/**`, `README.md`.
   - Build: `game-design.md` (§4 fire, §9 stages and layouts, the new mechanics), `contracts.md` (§2 symbols, §3.11, §3.15 tick order, §5.9 and new rules, events), `network-protocol.md`, `id-registry.md`, `known-limitations.md`, `implementation-plan.md`, README numbers, the ticks in this file. Then the gate: the full gate script; a real-browser pass with one stage of each new chapter alone and with 2 and 4 players, one reload in each; frame times at Medium and High in 4-5, 5-5 and 6-5 against 3-7.
   - Check: the gate passes. The orchestrator pushes.

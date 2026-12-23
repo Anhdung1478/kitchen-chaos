@@ -301,9 +301,9 @@ Design, rules and tasks: [plans/milestone-10.md](plans/milestone-10.md). All tas
 
 Three chapters with 3, 5 and 7 stages that open one after another, filling grilled bread without a plate, and a flag that opens all stages for one account. Design, rules and tasks: [plans/milestone-11.md](plans/milestone-11.md). All tasks 11.1 to 11.9 are done; the owner's own try of Chapter 1 is still open. (Result: gate on 2026-12-22 at 3bf85b2, one run without retries: eslint, typecheck and prettier clean; `pnpm test` 386 files / 9130 tests; `pnpm test:integration` 16 files / 363 tests; `pnpm e2e` 28 of 28; `pnpm e2e:prod` 3/3; real-browser pass, scripted key presses, no defects. Not verified: human play, sound, 3 players, a reconnect in the new stages, a throw over the water in 3-5, a team win in Chapter 3, and full matches of 2-4, 2-5, 3-1 and 3-3 to 3-6.)
 
-## Milestone 12 — Chapters 4 to 6 (built; gate open)
+## Milestone 12 — Chapters 4 to 6 (done)
 
-Three more chapters of five stages each: Busy Street (people walk through the kitchen and push; cars knock a chef out for 2 s), Sky Balloons (planks turn between baskets over open sky) and Volcano Rim (eruptions set floor tiles on fire). The game has six chapters, 30 stages and 90 stars; the dishes, ingredients and stations are unchanged. Design, rules and tasks: [plans/milestone-12.md](plans/milestone-12.md). Tasks 12.1 to 12.17 are built and reviewed. The first gate run passed, fixes from the browser pass are in, and the closing run is pending.
+Three more chapters of five stages each: Busy Street (people walk through the kitchen and push; cars knock a chef out for 2 s), Sky Balloons (planks turn between baskets over open sky) and Volcano Rim (eruptions set floor tiles on fire). The game has six chapters, 30 stages and 90 stars; the dishes, ingredients and stations are unchanged. Design, rules and tasks: [plans/milestone-12.md](plans/milestone-12.md). All tasks 12.1 to 12.18 are done, and the gate passed on 2026-12-23.
 
 - [x] **12.1 to 12.4 Simulation:** the shared shapes and seams; walkers, cars and the knock-out; turning planks; eruptions and floor fire.
 - [x] **12.5 Layouts:** the 15 stages.
@@ -312,7 +312,7 @@ Three more chapters of five stages each: Busy Street (people walk through the ki
 - [x] **12.13 and 12.14 Proof and balance:** a scripted chef plays every stage alone; star scores and order numbers from the balance model.
 - [x] **12.16** The chapters opened in the campaign.
 - [x] **12.17** Server and end-to-end tests.
-- [ ] **12.18** *(gate)* Documents (written) and gate.
+- [x] **12.18** *(gate)* Documents and gate.
 
 **First gate run** (2026-12-23, at 9fbf977, one run): eslint, typecheck and prettier clean; `pnpm test` 456 files / 12,233 tests passed (5 skipped); `pnpm test:integration` 16 files / 378 tests; `pnpm e2e` 34 of 34 (24 and 10); `pnpm e2e:prod` 3/3.
 
@@ -320,12 +320,14 @@ Three more chapters of five stages each: Busy Street (people walk through the ki
 
 **Fixed after the pass:** stage names and stars cut at 640×360 (73d4004); an outdated "disconnected" notice after the player was back, and the returning player being told so (96c2e00); the freeze when an order card's time bar or the eruption warning's plate was drawn, which Chromium pays once per drawing variant of a gradient in a rounded box (96b601b); colours of lava, flames, lamps and water at High (83b7f0a). Left open and listed in the known limitations: the key hint over the own chef while spraying upwards, and the loudness of the rumble.
 
+**Second gate run** (2026-12-23, at 474dde1, after the fixes): eslint, typecheck and prettier clean; `pnpm test` 457 files / 12,246 tests passed (5 skipped); `pnpm test:integration` 16 files / 378 tests; `pnpm e2e` 34 of 34 (12 stage tests, the other 12 of the first half, 10 in the second half); `pnpm e2e:prod` 3/3. The system stopped the run's background part for low memory during the browser tests, and those were then run again in full, in three pieces; no test failed in either run.
+
 Open:
 
-- The closing gate run, after the fixes above.
 - No person has played or looked at the chapters in a running app.
 - The balance has had no playtest; the star scores are estimates (`balance.md`).
 - The owner has not checked the Vietnamese texts.
+- Deferred, small: the CSS gradient test (`cssRules.test.ts`) does not scan the key-cap and icon-button sheets (both flat today); the rejoin test checks that tiles are distinct only among the fires; the wording of the comment at `SceneRenderPass.test.ts:88-89`.
 
 What is known to fall short: [known-limitations.md](known-limitations.md), "Chapters 4 to 6".
 

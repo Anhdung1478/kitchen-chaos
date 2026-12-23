@@ -8,7 +8,7 @@ The last three chapters make the kitchen itself the challenge:
 - **Sky Balloons:** the kitchen is split between baskets over open sky, joined by planks that keep turning.
 - **Volcano Rim:** eruptions drop embers that set the floor on fire, to be put out with the extinguisher.
 
-**Status (2026-12-23):** Milestones 1–11 complete. Milestone 12 (chapters 4 to 6) is built; its first gate run passed, fixes from the real-browser pass are in, and the closing run is pending. The production stack has been built, run and played through a Cloudflare quick tunnel; there is no public deployment.
+**Status (2026-12-23):** Milestones 1–12 complete. Milestone 12 (chapters 4 to 6) was built, gated and looked at in a real browser on 2026-12-23: the game has 6 chapters, 30 stages and 90 stars. The production stack has been built, run and played through a Cloudflare quick tunnel; there is no public deployment.
 
 ## Requirements
 
@@ -95,12 +95,12 @@ PostgreSQL, through Prisma (`prisma/schema.prisma`). Eight models: `User` (accou
 
 ## Test results
 
-These results are from the first gate run of Milestone 12 (chapters 4 to 6), on 2026-12-23 at commit 9fbf977, in one run. Fixes from the browser pass came after it, and the closing run is pending.
+These results are from the closing gate run of Milestone 12 (chapters 4 to 6), on 2026-12-23 at commit 474dde1. The system stopped the run's background part for low memory during the browser tests, and those were then run again in full, in three pieces; no test failed in either run.
 
 - `pnpm exec eslint .`, `pnpm typecheck` and `pnpm exec prettier --check .`: clean.
-- `pnpm test`: 456 files, 12,233 tests pass (5 skipped).
+- `pnpm test`: 457 files, 12,246 tests pass (5 skipped).
 - `pnpm test:integration`: 16 files, 378 tests pass.
-- `pnpm e2e`: 34 tests in 14 spec files pass (run as two invocations, 24 and 10).
+- `pnpm e2e`: 34 tests in 14 spec files pass (run in three pieces: 12 stage tests, the other 12 of the first half, the 10 of the second).
 - `pnpm e2e:prod` (the built app served by the real server): 3 tests pass.
 - Coverage: every case in the required-coverage table of [docs/implementation-plan.md](docs/implementation-plan.md) was covered (46 of 46, counted on 2026-12-22 at commit f1b717b; not measured again since).
 - Real-browser pass of Milestone 12 (at commit 9fbf977, Chromium on an RTX 2060 SUPER at 165 Hz, scripted key presses, not human play): no critical or important finding; four of its minor findings and a short freeze were fixed afterwards. Not checked: sound by ear, a match of chapters 4 to 6 to its natural end, stages 5-2, 5-4, 6-2 and 6-4 in play, a reload while embers fall, slow networks, other graphics cards and browsers.
@@ -125,7 +125,6 @@ The full list is in [docs/known-limitations.md](docs/known-limitations.md). The 
 
 ## Next steps
 
-- Run the closing gate of Milestone 12.
 - A human playtest of the stages to tune star thresholds, difficulty and burn timing.
 - Judge the sound by ear, and have the owner confirm the Vietnamese wording.
 - Try Firefox, and Macs and Safari if anyone needs them.
