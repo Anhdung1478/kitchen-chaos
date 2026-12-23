@@ -243,6 +243,50 @@ describe("AnchorRegistry placement", () => {
     const [dx] = placed(-9.9, 5)[0] as [number];
     expect(dx).toBeLessThan(0);
   });
+
+  it("gives the pointer no side once the label has gone past other food", () => {
+    // Tiles of 40 pixels, the target at (400, 300) with food of its own and beside it.
+    const placed = (chefZ: number, ...foods: [x: number, z: number][]) => {
+      const reg = new AnchorRegistry();
+      const onPlaced = vi.fn();
+      const el = sized();
+      const avoidSize = { w: 40, h: 80 };
+      reg.setObstacles((add) => {
+        for (const [x, z] of foods) add(x, 0, z, 0.68, 0.62, 6);
+      });
+      reg.register("prompt", el, at(0, 0, 0), {
+        place: {
+          at: "around",
+          clearance: 24,
+          avoidFood: true,
+          avoid: at(0, 0, chefZ),
+          avoidSize,
+          onPlaced,
+        },
+      });
+      reg.project(topDown(), SIZE);
+      const y = Number(/, (-?[\d.]+)px, 0px/.exec(el.style.transform)?.[1]);
+      return { side: onPlaced.mock.calls[0]?.[1] as unknown, y };
+    };
+    const row: [number, number][] = [
+      [0, 0],
+      [1, 0],
+    ];
+    const plain = placed(5, ...row);
+    expect(plain.side).toBe("below");
+    // The row behind has food and the chef stands in front: the prompt goes over that row.
+    const over = placed(1, ...row, [0, -1]);
+    expect(over.y).toBeLessThan(plain.y);
+    expect(over.side).toBeNull();
+    // The same with the food of that row beside the target's column, under the prompt's end.
+    expect(placed(1, ...row, [0.7, -1]).side).toBeNull();
+    // Food in front as well, and the chef behind: the prompt goes under it.
+    const under = placed(-1, ...row, [0, 1], [0, -1]);
+    expect(under.y).toBeGreaterThan(plain.y);
+    expect(under.side).toBeNull();
+    // Food behind and nobody in front: right under its target, which it points at.
+    expect(placed(5, ...row, [0, -1]).side).toBe("above");
+  });
 });
 
 /** An element whose box (a span inside, like the real labels) counts every size read. */

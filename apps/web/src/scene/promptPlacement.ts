@@ -111,6 +111,21 @@ export function placePrompt(p: PlaceInput, out = { x: 0, y: 0 }): { x: number; y
 }
 
 /**
+ * Whether a prompt with its bottom centre at (x, y) has gone past food on its way from the target: a
+ * pointer at its edge would then point at that food.
+ */
+export function isPastFood(p: PlaceInput, x: number, y: number): boolean {
+  const half = p.w / 2;
+  const above = p.y - p.clearance;
+  const below = p.y + p.clearance;
+  for (const r of p.avoid) {
+    if (r.food === undefined || x + half <= r.left || x - half >= r.right) continue;
+    if ((r.top >= y && r.top < above) || (r.bottom <= y - p.h && r.bottom > below)) return true;
+  }
+  return false;
+}
+
+/**
  * The centre of a label that belongs right on its point (a carried vessel's ring): there, or at the
  * nearest place clear of every name tag. Writes into `out` (no allocation).
  */

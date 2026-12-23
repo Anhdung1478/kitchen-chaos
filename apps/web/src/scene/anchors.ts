@@ -5,6 +5,7 @@ import type { Camera } from "three";
 import { Vector3 } from "three";
 import { hudLayoutFor } from "../ui/hudLayout";
 import {
+  isPastFood,
   placeCentred,
   placePrompt,
   placeTag,
@@ -102,8 +103,8 @@ export interface Placement {
   size?: { w: number; h: number };
   /**
    * Called when the label is placed, every frame, with where its point is from the label's middle:
-   * `dx` pixels to the right, and on which side, or null when the point is beside the label. For a
-   * pointer; it must not read the layout.
+   * `dx` pixels to the right, and on which side, or null when the point is beside the label or other
+   * food is between the two. For a pointer; it must not read the layout.
    */
   onPlaced?: (dx: number, side: "below" | "above" | null) => void;
 }
@@ -506,7 +507,8 @@ export class AnchorRegistry {
     else placePrompt(placeInput, spot);
     if (place.onPlaced !== undefined) {
       const dx = e.x - spot.x;
-      place.onPlaced(dx, Math.abs(dx) > e.w / 2 ? null : spot.y <= e.y ? "below" : "above");
+      const none = Math.abs(dx) > e.w / 2 || isPastFood(placeInput, spot.x, spot.y);
+      place.onPlaced(dx, none ? null : spot.y <= e.y ? "below" : "above");
     }
     e.x = spot.x;
     e.y = spot.y;
