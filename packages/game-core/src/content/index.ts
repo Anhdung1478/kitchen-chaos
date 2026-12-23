@@ -64,5 +64,8 @@ export function ticks(seconds: number): number {
   return Math.round(seconds * TICK_RATE);
 }
 
+/** The box of each vehicle seen from above, in tiles: length along its lane, width across it. */
+export { VEHICLES } from "@kc/game-content";
+
 /** The transition whose from and via both match, else undefined. */
 export { findTransition as transitionFor } from "@kc/game-content";

@@ -13,13 +13,25 @@ const STEPS: readonly (readonly [number, number])[] = [
   [0, -1],
 ];
 
+/** avoidRoad: never a road tile. The search still walks over road tiles. */
+export interface FloorSearch {
+  avoidRoad?: boolean;
+}
+
 /**
  * BFS from (tx, ty), which is always visited first even when it is not walkable. Neighbours are
  * visited in the order +x, +y, −x, −y, and only walkable in-bounds tiles are enqueued. Returns the
  * first free floor tile, or null.
  */
-export function findFreeFloorTile(state: MatchState, tx: number, ty: number): TilePos | null {
+export function findFreeFloorTile(
+  state: MatchState,
+  tx: number,
+  ty: number,
+  options?: FloorSearch,
+): TilePos | null {
   const level = state.level;
+  const allowed = (x: number, y: number): boolean =>
+    options?.avoidRoad !== true || level.tiles[y * level.width + x] !== "road";
   const seen = new Uint8Array(level.width * level.height);
   const mark = (x: number, y: number): void => {
     if (x >= 0 && y >= 0 && x < level.width && y < level.height) seen[y * level.width + x] = 1;
@@ -29,7 +41,7 @@ export function findFreeFloorTile(state: MatchState, tx: number, ty: number): Ti
   for (let head = 0; head < queue.length; head++) {
     const tile = queue[head];
     if (tile === undefined) break;
-    if (isFreeFloorTile(state, tile.x, tile.y)) return tile;
+    if (allowed(tile.x, tile.y) && isFreeFloorTile(state, tile.x, tile.y)) return tile;
     for (const [dx, dy] of STEPS) {
       const x = tile.x + dx;
       const y = tile.y + dy;
@@ -46,11 +58,16 @@ export function findFreeFloorTile(state: MatchState, tx: number, ty: number): Ti
  * place {slot, itemId} (G6). With no free tile at all it is lost to the water (O-21). A slot that
  * holds nothing, or is not in the match, is a no-op.
  */
-export function dropHeldNearChef(state: MatchState, slot: Slot, events: GameEvent[]): void {
+export function dropHeldNearChef(
+  state: MatchState,
+  slot: Slot,
+  events: GameEvent[],
+  options?: FloorSearch,
+): void {
   const p = playerOf(state, slot);
   if (p === null || p.heldItemId === null) return;
   const itemId = p.heldItemId;
-  const tile = findFreeFloorTile(state, Math.floor(p.body.x), Math.floor(p.body.y));
+  const tile = findFreeFloorTile(state, Math.floor(p.body.x), Math.floor(p.body.y), options);
   if (tile === null) {
     loseToWater(state, itemId);
     return;

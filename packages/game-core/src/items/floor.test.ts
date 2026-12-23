@@ -209,3 +209,50 @@ describe("loseToWater", () => {
     expect(stateDigest(s)).toBe(before);
   });
 });
+
+describe("avoidRoad", () => {
+  const ROAD = withLevel(LEVEL_OPEN, {
+    id: "fx-floor-road",
+    grid: [
+      "#####", // y 0
+      "H:::H", // y 1
+      "H:::H", // y 2
+      "#1.2#", // y 3
+      "#3.4#", // y 4
+      "#####", // y 5
+    ],
+    environment: [
+      {
+        id: "cars",
+        lanes: [
+          { axis: "x", at: 1, direction: 1, everySeconds: 9, offsetSeconds: 6, vehicle: "van" },
+        ],
+      },
+    ],
+  });
+
+  it("walks over road tiles to the nearest free tile that is not road", () => {
+    const s = newMatch({ level: ROAD });
+    expect(findFreeFloorTile(s, 2, 1)).toEqual({ x: 2, y: 1 });
+    expect(findFreeFloorTile(s, 2, 1, { avoidRoad: true })).toEqual({ x: 2, y: 3 });
+    expect(findFreeFloorTile(s, 1, 4, { avoidRoad: true })).toEqual({ x: 1, y: 4 });
+  });
+
+  it("drops there; with no such tile the item is lost, although the road is free", () => {
+    const s = newMatch({ level: ROAD });
+    placeChef(s, 0, 2.5, 1.5, 0);
+    const rice = give(s, 0, ingredientInit("rice"));
+    dropHeldNearChef(s, 0, [], { avoidRoad: true });
+    expect(rice.loc).toEqual({ kind: "onFloor", tx: 2, ty: 3 });
+    for (let y = 3; y <= 4; y++) {
+      for (let x = 1; x <= 3; x++) {
+        if (isFreeFloorTile(s, x, y)) putOnFloor(s, x, y, ingredientInit("egg"));
+      }
+    }
+    const lost = give(s, 0, ingredientInit("rice"));
+    const events: GameEvent[] = [];
+    dropHeldNearChef(s, 0, events, { avoidRoad: true });
+    expect(s.items.has(lost.id)).toBe(false);
+    expect(events).toEqual([]);
+  });
+});

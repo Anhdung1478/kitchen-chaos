@@ -160,9 +160,9 @@ function earliestCatch(
 
 /**
  * The catcher for this tick's step from `prev` to `flight` (§5.7 step 1, playtest ruling): among the
- * present, connected chefs, not the thrower, with empty hands, one for whom some point of the step
- * is within catchRadius, inside the facing cone and still approaching. The chef reached at the
- * smallest t catches; ties go to the lower slot.
+ * present, connected chefs who are not knocked out, not the thrower, with empty hands, one for whom
+ * some point of the step is within catchRadius, inside the facing cone and still approaching. The
+ * chef reached at the smallest t catches; ties go to the lower slot.
  */
 function findCatcher(state: MatchState, prev: Flight, flight: Flight): Slot | null {
   const cos = cosOfDegrees(tuning().targetHalfAngleDeg);
@@ -175,6 +175,7 @@ function findCatcher(state: MatchState, prev: Flight, flight: Flight): Slot | nu
     if (slot === flight.thrower) continue;
     const p = playerOf(state, slot);
     if (p === null || !p.present || !p.connected || p.heldItemId !== null) continue;
+    if (p.outUntilTick !== null) continue;
     const t = earliestCatch(prev, v, dir, p.body, facingVector(p.body.facing), limit);
     if (t !== null && t < bestT) {
       best = slot;
