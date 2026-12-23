@@ -68,7 +68,7 @@ export function drive(state: MatchState, stopAtEnd = false): Solo {
   const d: Driver = createDriver(state, {
     careful: true,
     onTick: (s) => {
-      const step = Math.hypot(chef.body.x - x, chef.body.y - y);
+      const step = Math.sqrt((chef.body.x - x) ** 2 + (chef.body.y - y) ** 2);
       const nowOpen = open();
       const left = wasOpen.some((was, i) => was && nowOpen[i] === false);
       const landed = d.events.slice(seen).some((e) => e.e === "emberLanded");
@@ -98,11 +98,14 @@ function pushLimit(state: MatchState): number {
   return state.env.some((e) => e.id === "gangplank") ? 1 : 2.2;
 }
 
-/** Nothing the chef did was refused, burnt or faster than walking, and no car hit it. */
+/**
+ * Nothing the chef did was refused, burnt or faster than walking, and no car hit it. Only on a volcano may
+ * food burn: a chef who has to fight a fire loses the pot that was on the stove, and cooks it again.
+ */
 export function expectCleanPlay({ d, longestStep, longestPush }: Solo): void {
   expect(ofKind(d, "interactRejected")).toEqual([]);
   expect(ofKind(d, "dishRejected")).toEqual([]);
-  expect(ofKind(d, "burnt")).toEqual([]);
+  if (!d.state.env.some((e) => e.id === "eruption")) expect(ofKind(d, "burnt")).toEqual([]);
   expect(ofKind(d, "knockedOut")).toEqual([]);
   expect(d.refused).toEqual([]);
   const { walkSpeed, walkerPushMax } = tuning();

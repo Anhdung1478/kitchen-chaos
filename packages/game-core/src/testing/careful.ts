@@ -15,6 +15,8 @@ const ARRIVE_DISTANCE = 0.08;
 const ARRIVE_SPEED = 0.3;
 /** A way is worked out anew after this many calls. */
 const REPLAN_EVERY = 30;
+/** With chefs in the way, a way that was not found is looked for again after this many calls. */
+const RETRY_EVERY = 10;
 /** As in the driver: how long a walk waits for a chef in the way before it pushes through. */
 const CHEF_PATIENCE = 90;
 
@@ -49,6 +51,8 @@ export function createCarefulNavigator(
   let legs: Leg[] | null = null;
   let calls = 0;
   let plannedAt = -REPLAN_EVERY;
+  let failedAt = -RETRY_EVERY;
+  let failure: "chefs" | "none" = "none";
   /** The crossing under way: nobody turns back on it. */
   let crossing: Crossing | null = null;
   let waypoint = 0;
@@ -183,7 +187,11 @@ export function createCarefulNavigator(
           ? Math.abs(next.to.x - at.x) + Math.abs(next.to.y - at.y) !== 1
           : !same(next.crossing.from, at));
       if (lost || calls - plannedAt >= REPLAN_EVERY) {
-        const found = plan(at);
+        // The search for a way that is not there is the dearest: not again every tick.
+        const again = opts?.avoidChefs !== true || calls - failedAt >= RETRY_EVERY;
+        const found = again ? plan(at) : failure;
+        if (found === "ok") failedAt = -RETRY_EVERY;
+        else if (calls - failedAt >= RETRY_EVERY) [failedAt, failure] = [calls, found];
         if (found === "chefs") {
           if (opts?.stats !== undefined) opts.stats.chefWaits += 1;
           waited += 1;

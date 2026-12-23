@@ -18,7 +18,7 @@ import {
 } from "../testing/solo";
 import { buildResult } from "./result";
 
-const LEVELS = UPCOMING_LEVELS.filter((l) => l.theme !== "volcano-rim");
+const LEVELS = UPCOMING_LEVELS;
 /** The scripted chef may use at most this share of a deadline: a slower human still has room. */
 const MAX_DEADLINE_SHARE = 0.6;
 

@@ -2,20 +2,23 @@
 // any level (core Task 27). It reads the state only to choose targets and to wait; every change to the
 // match is an input. Game data comes from content() only. Never imported by non-test source.
 import type { ContainerKind, CookwareDef, CookwareId, RecipeComponent } from "@kc/game-content";
-import type { GameEvent } from "@kc/shared";
 import { content, ticks, transitionFor, tuning } from "../content";
-import { buildInteractView } from "../interaction";
 import { contentsOf, heldItem, stationItem, type Item } from "../items";
 import type { StationInstance } from "../level";
 import type { MatchState, Slot } from "../match";
 import type { Driver } from "./driver";
-import { longestWait } from "./forecast";
-import { cheapest, createDistances, placeable, routeOf } from "./kitchenMap";
+import {
+  burntOnHeat,
+  mindTheFires,
+  nearestStation,
+  restingPlace,
+  waitCarefully,
+} from "./firefighter";
+import { cheapest, createDistances, placeable, routeOf, stationById } from "./kitchenMap";
+import { maxPathWait, press, targets, WALK_TICKS } from "./moves";
 
 /** Every wait for cooking, chopping or washing allows the content's time plus this many ticks. */
 const WAIT_MARGIN = 600;
-/** Upper bound for one walk to a station, a gangplank wait included. */
-const WALK_TICKS = 2400;
 
 // ---- the plan ----------------------------------------------------------------------------------
 
@@ -172,23 +175,18 @@ function planRecipe(state: MatchState, recipeId: string, careful: boolean): Plan
 
 // ---- moves -------------------------------------------------------------------------------------
 
-/** The longest a chef may wait for a walkable path: the level's longest wait, plus a second. */
-function maxPathWait(state: MatchState): number {
-  return longestWait(state.level) + 60;
-}
-
-function lastEvents(d: Driver, from: number): GameEvent[] {
-  return d.events.slice(from);
-}
-
 /**
  * Walks to the station (waiting for a gangplank to extend when no path exists yet, and re-planning
- * after a push-off, both through the driver's navigator) and faces it. Throws, naming `step`.
+ * after a push-off, both through the driver's navigator) and faces it. A careful chef sees to the fires
+ * first, and again when one closes the way. Throws, naming `step`.
  */
 function goTo(d: Driver, slot: Slot, stationId: number, step: string): void {
   try {
     if (d.careful) {
-      d.walkToStation(slot, stationId, WALK_TICKS + maxPathWait(d.state));
+      const station = stationById(d.state, stationId);
+      const maxTicks = WALK_TICKS + maxPathWait(d.state);
+      do mindTheFires(d, slot, stationId, step);
+      while (!d.reachStation(slot, stationId, maxTicks) || station.fire !== null);
       return;
     }
     d.until(() => d.accessTileFor(slot, stationId) !== null, maxPathWait(d.state));
@@ -198,26 +196,26 @@ function goTo(d: Driver, slot: Slot, stationId: number, step: string): void {
   }
 }
 
-/** goTo, then presses E. Throws, naming `step`, if the walk fails or the press is rejected. */
-export function useStation(d: Driver, slot: Slot, stationId: number, step: string): void {
-  const before = d.events.length;
-  goTo(d, slot, stationId, step);
-  d.interact(slot);
-  const rejected = lastEvents(d, before).find(
-    (e): e is Extract<GameEvent, { e: "interactRejected" }> =>
-      e.e === "interactRejected" && e.slot === slot,
-  );
-  if (rejected !== undefined) {
-    throw new Error(
-      `${step}: E at station ${stationId} rejected (${rejected.reason}) at tick ${d.state.tick}`,
-    );
-  }
+/** Something burnt while the chef was away: the dish is started again (only with a careful chef). */
+class Spoiled extends Error {}
+
+function expectFresh(d: Driver, step: string): void {
+  if (!d.careful) return;
+  const burnt = [...d.state.items.values()].find((i) => i.state === "burnt");
+  if (burnt !== undefined) throw new Spoiled(`${step}: ${burnt.def} is burnt (${d.state.tick})`);
 }
 
-/** Whether E and Space of the chef go to the station now: a walker or an ember may have moved the chef. */
-function targets(state: MatchState, slot: Slot, stationId: number): boolean {
-  const target = buildInteractView(state, slot).target;
-  return target?.kind === "station" && target.station.id === stationId;
+function isSpoiled(e: unknown): boolean {
+  let error = e;
+  while (error instanceof Error && !(error instanceof Spoiled)) error = error.cause;
+  return error instanceof Spoiled;
+}
+
+/** goTo, then presses E. Throws, naming `step`, if the walk fails or the press is rejected. */
+export function useStation(d: Driver, slot: Slot, stationId: number, step: string): void {
+  goTo(d, slot, stationId, step);
+  expectFresh(d, step);
+  press(d, slot, stationId, step);
 }
 
 /** Holds Space at the station until pred holds; throws, naming `step`, after maxTicks. */
@@ -232,12 +230,29 @@ function holdPrepUntil(
   for (let n = 0; !pred(d.state); n++) {
     if (n >= maxTicks) throw new Error(`${step}: not done within ${maxTicks} ticks`);
     if (d.careful && !targets(d.state, slot, stationId)) goTo(d, slot, stationId, step);
+    expectFresh(d, step);
     d.holdPrep(slot, 1);
   }
 }
 
-function waitUntil(d: Driver, pred: (s: MatchState) => boolean, maxTicks: number, step: string) {
+/** Waits until pred holds; a careful chef keeps off the embers and uses the time to fight fires. */
+function waitUntil(
+  d: Driver,
+  slot: Slot,
+  pred: (s: MatchState) => boolean,
+  maxTicks: number,
+  step: string,
+): void {
   try {
+    if (d.careful) {
+      const done = (): boolean => {
+        if (!pred(d.state)) mindTheFires(d, slot, null, step);
+        expectFresh(d, step);
+        return pred(d.state);
+      };
+      waitCarefully(d, slot, done, maxTicks, step);
+      return;
+    }
     d.until(pred, maxTicks);
   } catch (e) {
     throw new Error(`${step}: ${e instanceof Error ? e.message : String(e)}`, { cause: e });
@@ -278,9 +293,68 @@ function doneOnStove(state: MatchState, g: CookGroup): boolean {
   return inside.length > 0 && inside.every((i) => i.state === "cooked");
 }
 
+/** The next thing to do to get the kitchen back to how a dish finds it; null when it is. */
+function nextToClear(state: MatchState, slot: Slot): { id: number; what: string } | null {
+  const find = (ok: (s: StationInstance) => boolean, what: string) => {
+    // With every one cut off by fire, any will do: goTo fights its way there.
+    const s = nearestStation(state, slot, ok) ?? state.level.stations.find(ok);
+    if (s === undefined) throw new Error(`nowhere to ${what}`);
+    return { id: s.id, what };
+  };
+  const hot = burntOnHeat(state);
+  const held = heldItem(state, slot);
+  if (held === null) {
+    if (hot !== null) return { id: hot.id, what: "take it off the heat" };
+    const isLeft = (s: StationInstance): boolean => {
+      const item = stationItem(state, s.id);
+      if (item === null || item.kind === "extinguisher") return false;
+      return item.kind !== "cookware" || item.contents.length > 0 || s.type !== "stove";
+    };
+    return state.level.stations.some(isLeft) ? find(isLeft, "clear it") : null;
+  }
+  // Off the heat first, before the burnt food there lights the station once more.
+  const counter = hot === null ? null : restingPlace(state, slot);
+  if (counter !== null) return { id: counter.id, what: "put it aside" };
+  const isVessel = held.kind === "cookware" || held.kind === "container";
+  if (!isVessel || held.contents.length > 0) return find((s) => s.type === "trash", "bin it");
+  if (held.kind === "cookware") {
+    return find((s) => s.type === "stove" && s.itemId === null, "put the vessel on a stove");
+  }
+  const stack = held.def === "bowl" ? "bowl-stack" : "plate-stack";
+  return find((s) => s.type === stack, "put the container back");
+}
+
+/** After something burnt: bins all food, and puts every vessel back where a dish starts from. */
+function tidyUp(d: Driver, slot: Slot, step: string): void {
+  for (;;) {
+    const next = nextToClear(d.state, slot);
+    if (next === null) return;
+    goTo(d, slot, next.id, `${step}: ${next.what}`);
+    // A fire on the way may have changed what is to be done.
+    if (nextToClear(d.state, slot)?.what !== next.what) continue;
+    press(d, slot, next.id, `${step}: ${next.what}`);
+  }
+}
+
 /**
  * Cooks and serves one dish of recipeId with `slot`, by inputs only, through `driver`. Throws a message
- * naming the step that failed.
+ * naming the step that failed. A careful chef whose food burns, because of a fire, bins it all and
+ * starts the dish again, as a player would.
+ */
+export function cookAndServe(driver: Driver, slot: Slot, recipeId: string): void {
+  for (;;) {
+    try {
+      cookOnce(driver, slot, recipeId);
+      return;
+    } catch (e) {
+      if (!isSpoiled(e)) throw e;
+      tidyUp(driver, slot, `${recipeId}: tidy up`);
+    }
+  }
+}
+
+/**
+ * One try at the dish.
  *
  * Order (timing-safe, see the Task 27 report): the container goes on the assembly counter; the parts
  * used as is (raw or chopped) go on it; each grilled part is grilled and added; each cookware is lifted
@@ -288,8 +362,7 @@ function doneOnStove(state: MatchState, g: CookGroup): boolean {
  * their stoves together, and each is poured as soon as it is done, earliest first. Nothing waits on
  * the heat for a later ingredient, so nothing burns.
  */
-export function cookAndServe(driver: Driver, slot: Slot, recipeId: string): void {
-  const d = driver;
+function cookOnce(d: Driver, slot: Slot, recipeId: string): void {
   if (heldItem(d.state, slot) !== null)
     fail(recipeId, `slot ${slot} must start empty-handed`, d.state);
   const plan = planRecipe(d.state, recipeId, d.careful);
@@ -309,6 +382,7 @@ export function cookAndServe(driver: Driver, slot: Slot, recipeId: string): void
     useStation(d, slot, grill, `${name}: put on grill ${grill}`);
     waitUntil(
       d,
+      slot,
       (s) => stationItem(s, grill)?.state === "cooked",
       ticks(part.cookSeconds) + WAIT_MARGIN,
       `${name}: grill`,
@@ -337,7 +411,13 @@ export function cookAndServe(driver: Driver, slot: Slot, recipeId: string): void
     Math.max(0, ...plan.groups.flatMap((g) => g.parts.map((p) => ticks(p.cookSeconds)))) +
     WAIT_MARGIN;
   while (pending.length > 0) {
-    waitUntil(d, (s) => pending.some((g) => doneOnStove(s, g)), cookLimit, `${recipeId}: cook`);
+    waitUntil(
+      d,
+      slot,
+      (s) => pending.some((g) => doneOnStove(s, g)),
+      cookLimit,
+      `${recipeId}: cook`,
+    );
     const index = pending.findIndex((g) => doneOnStove(d.state, g));
     const g = pending[index];
     if (g === undefined) throw new Error(`${recipeId}: cook: nothing done`);
@@ -351,7 +431,7 @@ export function cookAndServe(driver: Driver, slot: Slot, recipeId: string): void
   useStation(d, slot, plan.counter, `${recipeId}: pick up the dish`);
   const before = d.events.length;
   useStation(d, slot, plan.hatch, `${recipeId}: serve at the hatch ${plan.hatch}`);
-  const served = lastEvents(d, before).some((e) => e.e === "orderServed" && e.slot === slot);
+  const served = d.events.slice(before).some((e) => e.e === "orderServed" && e.slot === slot);
   if (!served) fail(recipeId, `the dish was not accepted at tick ${d.state.tick}`, d.state);
 }
 
@@ -366,6 +446,7 @@ export function washReturned(driver: Driver, slot: Slot, kind: ContainerKind): v
   const count = (s: StationInstance) => (kind === "plate" ? s.dirtyPlates : s.dirtyBowls);
   waitUntil(
     d,
+    slot,
     () => returns.some((s) => count(s) > 0),
     ticks(t.dirtyReturnSeconds) + WAIT_MARGIN,
     `wash: the dirty ${kind} returns`,

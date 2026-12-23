@@ -280,6 +280,8 @@ export interface Driver {
   walkToStation(slot: Slot, stationId: number, maxTicks?: number): void;
   /** Whether the chefs walk carefully here: createDriver's `careful` on a level with something to care about. */
   readonly careful: boolean;
+  /** Walks a careful chef to the nearest of the tiles (asked again as it goes); false as soon as fire closes every way. */
+  reachTiles(slot: Slot, tiles: () => readonly TilePos[], maxTicks?: number): boolean;
   /** walkToStation for a careful chef; false as soon as burning tiles close every way to the station. */
   reachStation(slot: Slot, stationId: number, maxTicks?: number): boolean;
   interact(slot: Slot): void;
@@ -375,8 +377,8 @@ export function createDriver(
     walk(slot, walker, maxTicks, `(${tx}, ${ty})`);
   };
 
-  /** Turns to the station from a tile beside it; throws when it is not the chef's target then. */
-  const face = (slot: Slot, stationId: number): void => {
+  /** Turns to the station from a tile beside it; whether it is the chef's target then. */
+  const face = (slot: Slot, stationId: number): boolean => {
     const station = state.level.stations[stationId - 1];
     if (station === undefined) throw new Error(`driver.walkToStation: no station ${stationId}`);
     const body = playerIn(state, slot).body;
@@ -386,24 +388,32 @@ export function createDriver(
     step({ [slot]: { mx: (dx / d) * FACE_NUDGE, my: (dy / d) * FACE_NUDGE } });
     step({ [slot]: {} });
     const target = buildInteractView(state, slot).target;
-    if (target?.kind !== "station" || target.station.id !== stationId) {
-      throw new Error(
-        `driver.walkToStation: slot ${slot} does not target station ${stationId} (tick ${state.tick})`,
-      );
-    }
+    return target?.kind === "station" && target.station.id === stationId;
   };
 
-  const reachStation = (slot: Slot, stationId: number, maxTicks = DEFAULT_WALK_TICKS): boolean => {
-    const tiles = (): TilePos[] => workTilesOf(state, stationId);
+  const reachTiles = (
+    slot: Slot,
+    tiles: () => readonly TilePos[],
+    maxTicks = DEFAULT_WALK_TICKS,
+    goal = "any of the tiles",
+  ): boolean => {
     const cutOff = (): boolean => {
       const goals = tiles();
       const isGoal = (x: number, y: number) => goals.some((g) => g.x === x && g.y === y);
       return wayTo(state, chefTile(playerIn(state, slot)), isGoal) === null;
     };
-    const walker = createCarefulNavigator(state, slot, tiles, nav);
-    if (!walk(slot, walker, maxTicks, `station ${stationId}`, cutOff)) return false;
-    face(slot, stationId);
-    return true;
+    return walk(slot, createCarefulNavigator(state, slot, tiles, nav), maxTicks, goal, cutOff);
+  };
+
+  const reachStation = (slot: Slot, stationId: number, maxTicks = DEFAULT_WALK_TICKS): boolean => {
+    const until = state.tick + maxTicks;
+    // A walker or an ember may move the chef between the last step and the turn: then again.
+    do {
+      const tiles = (): TilePos[] => workTilesOf(state, stationId);
+      if (!reachTiles(slot, tiles, maxTicks, `station ${stationId}`)) return false;
+      if (face(slot, stationId)) return true;
+    } while (state.tick < until);
+    throw new Error(`driver.reachStation: slot ${slot} cannot stay at station ${stationId}`);
   };
 
   const press = (slot: Slot, fields: StepInput, ticks: number): void => {
@@ -424,6 +434,7 @@ export function createDriver(
     until,
     walkTo,
     careful,
+    reachTiles: (slot, tiles, maxTicks) => reachTiles(slot, tiles, maxTicks),
     reachStation,
     walkToStation(slot, stationId, maxTicks = DEFAULT_WALK_TICKS) {
       if (careful) {
@@ -433,7 +444,10 @@ export function createDriver(
       const tile = accessTileFor(slot, stationId);
       if (tile === null) throw new Error(`driver.walkToStation: no way to station ${stationId}`);
       walkTo(slot, tile.x, tile.y, maxTicks);
-      face(slot, stationId);
+      if (face(slot, stationId)) return;
+      throw new Error(
+        `driver.walkToStation: slot ${slot} does not target station ${stationId} (tick ${state.tick})`,
+      );
     },
     interact: (slot) => press(slot, { interact: true }, 1),
     throwItem: (slot) => press(slot, { throw: true }, 1),
