@@ -61,7 +61,8 @@ afterEach(() => vi.unstubAllGlobals());
 describe("RequireAuth and RequireGuest", () => {
   it("shows the loader while the session is being checked", () => {
     render(<Harness at="/profile" />);
-    expect(screen.getByTestId("app-loading")).toBeInTheDocument();
+    expect(screen.getByTestId("app-loading")).toHaveAttribute("data-waiting");
+    expect(screen.getByText(t("common.loading"))).toHaveClass("kc-late");
   });
 
   it("sends an anonymous visitor to the login screen and back after logging in", async () => {

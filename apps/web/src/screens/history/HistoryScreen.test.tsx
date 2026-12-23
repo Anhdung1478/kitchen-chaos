@@ -65,6 +65,14 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks());
 
 describe("HistoryScreen", () => {
+  it("marks the loading text as not ready, and what comes after it as ready", async () => {
+    vi.spyOn(api, "listMatches").mockResolvedValue(ok([]));
+    renderScreen();
+    expect(screen.getByTestId("history-loading")).toHaveAttribute("data-waiting");
+    expect(screen.getByTestId("history-loading")).toHaveClass("kc-late");
+    expect(await screen.findByTestId("history-empty")).not.toHaveAttribute("data-waiting");
+  });
+
   it("an empty history shows the cheerful line", async () => {
     vi.spyOn(api, "listMatches").mockResolvedValue(ok([]));
     renderScreen();

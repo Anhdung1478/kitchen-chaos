@@ -555,10 +555,12 @@ describe("ProfileScreen", () => {
     expect(getProfile).toHaveBeenCalledTimes(2);
   });
 
-  it("shows a loading state first", () => {
+  it("shows a loading state first, marked as not ready until the profile is there", async () => {
     mockApi();
     renderScreen();
-    expect(screen.getByTestId("profile-loading")).toBeInTheDocument();
+    expect(screen.getByTestId("profile-loading")).toHaveAttribute("data-waiting");
+    expect(screen.getByTestId("profile-loading")).toHaveClass("kc-late");
+    await waitFor(() => expect(screen.queryByTestId("profile-loading")).toBeNull());
   });
 
   it("is in Vietnamese when the language is", async () => {
