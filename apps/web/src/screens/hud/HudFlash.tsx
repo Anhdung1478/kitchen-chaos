@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import styles from "./Hud.module.css";
 
 /** How long the red flash stays up. */
-export const FLASH_MS = 600;
+export const FLASH_MS = 450;
 
 /** A full-screen red flash each time `trigger` changes to a new non-zero value. */
 export function HudFlash({ trigger }: { trigger: number }) {
