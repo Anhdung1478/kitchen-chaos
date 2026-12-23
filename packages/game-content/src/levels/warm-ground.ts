@@ -38,7 +38,7 @@ const raw = {
         "rice-pork-egg": 25,
       },
       deadlineMultiplier: 3,
-      // A starting value of docs/plans/milestone-12.md (B7): an estimate, to be retuned.
+      // From the balance model (docs/balance.md): an estimate, not a playtest. Easy to retune.
       starThresholds: [55, 135, 240],
       plateCount: 3,
       bowlCount: 0,
@@ -54,7 +54,7 @@ const raw = {
         "rice-pork-egg": 32,
       },
       deadlineMultiplier: 2.16,
-      // A starting value of docs/plans/milestone-12.md (B7): an estimate, to be retuned.
+      // From the balance model (docs/balance.md): an estimate, not a playtest. Easy to retune.
       starThresholds: [110, 275, 490],
       plateCount: 4,
       bowlCount: 0,
@@ -70,7 +70,7 @@ const raw = {
         "rice-pork-egg": 40,
       },
       deadlineMultiplier: 1.98,
-      // A starting value of docs/plans/milestone-12.md (B7): an estimate, to be retuned.
+      // From the balance model (docs/balance.md): an estimate, not a playtest. Easy to retune.
       starThresholds: [185, 460, 760],
       plateCount: 5,
       bowlCount: 0,
@@ -86,7 +86,7 @@ const raw = {
         "rice-pork-egg": 51,
       },
       deadlineMultiplier: 1.9,
-      // A starting value of docs/plans/milestone-12.md (B7): an estimate, to be retuned.
+      // From the balance model (docs/balance.md): an estimate, not a playtest. Easy to retune.
       starThresholds: [225, 615, 1000],
       plateCount: 6,
       bowlCount: 0,

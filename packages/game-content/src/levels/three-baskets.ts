@@ -33,7 +33,7 @@ const raw = {
   durationSeconds: 300,
   profiles: {
     "1": {
-      orderInterval: 74.5,
+      orderInterval: 55,
       maxActiveOrders: 2,
       recipeWeights: {
         "pho-bo": 25,
@@ -41,15 +41,15 @@ const raw = {
         "rolls-shrimp-lettuce": 25,
         "rolls-pork": 25,
       },
-      deadlineMultiplier: 3.93,
-      // A starting value of docs/plans/milestone-12.md (B7): an estimate, to be retuned.
-      starThresholds: [50, 95, 155],
+      deadlineMultiplier: 3.6,
+      // From the balance model (docs/balance.md): an estimate, not a playtest. Easy to retune.
+      starThresholds: [50, 95, 185],
       plateCount: 3,
       bowlCount: 2,
       extraStations: [],
     },
     "2": {
-      orderInterval: 33,
+      orderInterval: 28.5,
       maxActiveOrders: 3,
       recipeWeights: {
         "pho-bo": 25,
@@ -58,8 +58,8 @@ const raw = {
         "rolls-pork": 25,
       },
       deadlineMultiplier: 2.98,
-      // A starting value of docs/plans/milestone-12.md (B7): an estimate, to be retuned.
-      starThresholds: [75, 190, 340],
+      // From the balance model (docs/balance.md): an estimate, not a playtest. Easy to retune.
+      starThresholds: [90, 220, 385],
       plateCount: 3,
       bowlCount: 3,
       extraStations: [],
@@ -74,8 +74,8 @@ const raw = {
         "rolls-pork": 25,
       },
       deadlineMultiplier: 2.76,
-      // A starting value of docs/plans/milestone-12.md (B7): an estimate, to be retuned.
-      starThresholds: [115, 280, 525],
+      // From the balance model (docs/balance.md): an estimate, not a playtest. Easy to retune.
+      starThresholds: [125, 315, 570],
       plateCount: 4,
       bowlCount: 3,
       extraStations: [{ x: 9, y: 2, symbol: "U" }],
@@ -90,8 +90,8 @@ const raw = {
         "rolls-pork": 25,
       },
       deadlineMultiplier: 2.64,
-      // A starting value of docs/plans/milestone-12.md (B7): an estimate, to be retuned.
-      starThresholds: [165, 405, 730],
+      // From the balance model (docs/balance.md): an estimate, not a playtest. Easy to retune.
+      starThresholds: [175, 440, 770],
       plateCount: 5,
       bowlCount: 4,
       extraStations: [

@@ -35,14 +35,14 @@ const raw = {
       orderInterval: 53.5,
       maxActiveOrders: 2,
       recipeWeights: {
-        "curry-chicken": 25,
-        "curry-potato": 25,
-        "rice-pork-cucumber": 25,
-        "fried-rice-carrot": 25,
+        "curry-chicken": 30,
+        "curry-potato": 30,
+        "rice-pork-cucumber": 20,
+        "fried-rice-carrot": 20,
       },
       deadlineMultiplier: 3.2,
-      // A starting value of docs/plans/milestone-12.md (B7): an estimate, to be retuned.
-      starThresholds: [45, 90, 180],
+      // From the balance model (docs/balance.md): an estimate, not a playtest. Easy to retune.
+      starThresholds: [45, 120, 195],
       plateCount: 3,
       bowlCount: 0,
       extraStations: [],
@@ -51,14 +51,14 @@ const raw = {
       orderInterval: 26.5,
       maxActiveOrders: 3,
       recipeWeights: {
-        "curry-chicken": 25,
-        "curry-potato": 25,
-        "rice-pork-cucumber": 25,
-        "fried-rice-carrot": 25,
+        "curry-chicken": 30,
+        "curry-potato": 30,
+        "rice-pork-cucumber": 20,
+        "fried-rice-carrot": 20,
       },
       deadlineMultiplier: 2.44,
-      // A starting value of docs/plans/milestone-12.md (B7): an estimate, to be retuned.
-      starThresholds: [85, 210, 400],
+      // From the balance model (docs/balance.md): an estimate, not a playtest. Easy to retune.
+      starThresholds: [95, 235, 415],
       plateCount: 4,
       bowlCount: 0,
       extraStations: [],
@@ -73,7 +73,7 @@ const raw = {
         "fried-rice-carrot": 25,
       },
       deadlineMultiplier: 2.23,
-      // A starting value of docs/plans/milestone-12.md (B7): an estimate, to be retuned.
+      // From the balance model (docs/balance.md): an estimate, not a playtest. Easy to retune.
       starThresholds: [145, 355, 610],
       plateCount: 5,
       bowlCount: 0,
@@ -89,7 +89,7 @@ const raw = {
         "fried-rice-carrot": 25,
       },
       deadlineMultiplier: 2.12,
-      // A starting value of docs/plans/milestone-12.md (B7): an estimate, to be retuned.
+      // From the balance model (docs/balance.md): an estimate, not a playtest. Easy to retune.
       starThresholds: [190, 475, 800],
       plateCount: 6,
       bowlCount: 0,

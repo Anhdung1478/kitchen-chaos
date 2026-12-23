@@ -31,7 +31,7 @@ const raw = {
   durationSeconds: 270,
   profiles: {
     "1": {
-      orderInterval: 67,
+      orderInterval: 52,
       maxActiveOrders: 2,
       recipeWeights: {
         "ramen-chicken": 27,
@@ -39,9 +39,9 @@ const raw = {
         "rolls-shrimp-lettuce": 36,
         ramen: 19,
       },
-      deadlineMultiplier: 3.71,
-      // A starting value of docs/plans/milestone-12.md (B7): an estimate, to be retuned.
-      starThresholds: [45, 90, 150],
+      deadlineMultiplier: 3.4,
+      // From the balance model (docs/balance.md): an estimate, not a playtest. Easy to retune.
+      starThresholds: [45, 90, 175],
       plateCount: 3,
       bowlCount: 2,
       extraStations: [],
@@ -56,7 +56,7 @@ const raw = {
         ramen: 19,
       },
       deadlineMultiplier: 2.61,
-      // A starting value of docs/plans/milestone-12.md (B7): an estimate, to be retuned.
+      // From the balance model (docs/balance.md): an estimate, not a playtest. Easy to retune.
       starThresholds: [80, 205, 370],
       plateCount: 3,
       bowlCount: 3,
@@ -72,7 +72,7 @@ const raw = {
         ramen: 19,
       },
       deadlineMultiplier: 2.32,
-      // A starting value of docs/plans/milestone-12.md (B7): an estimate, to be retuned.
+      // From the balance model (docs/balance.md): an estimate, not a playtest. Easy to retune.
       starThresholds: [130, 320, 585],
       plateCount: 4,
       bowlCount: 3,
@@ -88,8 +88,8 @@ const raw = {
         ramen: 20,
       },
       deadlineMultiplier: 2.18,
-      // A starting value of docs/plans/milestone-12.md (B7): an estimate, to be retuned.
-      starThresholds: [175, 440, 805],
+      // From the balance model (docs/balance.md): an estimate, not a playtest. Easy to retune.
+      starThresholds: [175, 440, 835],
       plateCount: 5,
       bowlCount: 4,
       extraStations: [

@@ -32,17 +32,17 @@ const raw = {
   durationSeconds: 330,
   profiles: {
     "1": {
-      orderInterval: 80,
+      orderInterval: 60,
       maxActiveOrders: 2,
       recipeWeights: {
-        "curry-chicken": 25,
+        "curry-chicken": 35,
         "curry-rice": 25,
         "curry-veggie": 25,
-        "rice-pork-egg": 25,
+        "rice-pork-egg": 15,
       },
-      deadlineMultiplier: 3.44,
-      // A starting value of docs/plans/milestone-12.md (B7): an estimate, to be retuned.
-      starThresholds: [60, 110, 180],
+      deadlineMultiplier: 3.3,
+      // From the balance model (docs/balance.md): an estimate, not a playtest. Easy to retune.
+      starThresholds: [60, 110, 175],
       plateCount: 3,
       bowlCount: 0,
       extraStations: [],
@@ -51,14 +51,14 @@ const raw = {
       orderInterval: 32.5,
       maxActiveOrders: 3,
       recipeWeights: {
-        "curry-chicken": 25,
+        "curry-chicken": 35,
         "curry-rice": 25,
         "curry-veggie": 25,
-        "rice-pork-egg": 25,
+        "rice-pork-egg": 15,
       },
       deadlineMultiplier: 2.6,
-      // A starting value of docs/plans/milestone-12.md (B7): an estimate, to be retuned.
-      starThresholds: [90, 225, 385],
+      // From the balance model (docs/balance.md): an estimate, not a playtest. Easy to retune.
+      starThresholds: [85, 215, 380],
       plateCount: 4,
       bowlCount: 0,
       extraStations: [],
@@ -67,14 +67,14 @@ const raw = {
       orderInterval: 18.25,
       maxActiveOrders: 4,
       recipeWeights: {
-        "curry-chicken": 25,
+        "curry-chicken": 35,
         "curry-rice": 25,
         "curry-veggie": 25,
-        "rice-pork-egg": 25,
+        "rice-pork-egg": 15,
       },
       deadlineMultiplier: 2.38,
-      // A starting value of docs/plans/milestone-12.md (B7): an estimate, to be retuned.
-      starThresholds: [135, 335, 565],
+      // From the balance model (docs/balance.md): an estimate, not a playtest. Easy to retune.
+      starThresholds: [130, 325, 585],
       plateCount: 5,
       bowlCount: 0,
       extraStations: [{ x: 8, y: 1, symbol: "U" }],
@@ -83,14 +83,14 @@ const raw = {
       orderInterval: 13.75,
       maxActiveOrders: 5,
       recipeWeights: {
-        "curry-chicken": 25,
+        "curry-chicken": 35,
         "curry-rice": 25,
         "curry-veggie": 25,
-        "rice-pork-egg": 25,
+        "rice-pork-egg": 15,
       },
       deadlineMultiplier: 2.24,
-      // A starting value of docs/plans/milestone-12.md (B7): an estimate, to be retuned.
-      starThresholds: [180, 445, 775],
+      // From the balance model (docs/balance.md): an estimate, not a playtest. Easy to retune.
+      starThresholds: [190, 470, 805],
       plateCount: 6,
       bowlCount: 0,
       extraStations: [

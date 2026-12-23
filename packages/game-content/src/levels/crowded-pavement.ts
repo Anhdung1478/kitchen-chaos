@@ -41,7 +41,7 @@ const raw = {
         "rolls-veggie": 25,
       },
       deadlineMultiplier: 2.89,
-      // A starting value of docs/plans/milestone-12.md (B7): an estimate, to be retuned.
+      // From the balance model (docs/balance.md): an estimate, not a playtest. Easy to retune.
       starThresholds: [55, 145, 255],
       plateCount: 3,
       bowlCount: 2,
@@ -57,7 +57,7 @@ const raw = {
         "rolls-veggie": 25,
       },
       deadlineMultiplier: 2.2,
-      // A starting value of docs/plans/milestone-12.md (B7): an estimate, to be retuned.
+      // From the balance model (docs/balance.md): an estimate, not a playtest. Easy to retune.
       starThresholds: [115, 285, 510],
       plateCount: 3,
       bowlCount: 3,
@@ -73,7 +73,7 @@ const raw = {
         "rolls-veggie": 21,
       },
       deadlineMultiplier: 1.94,
-      // A starting value of docs/plans/milestone-12.md (B7): an estimate, to be retuned.
+      // From the balance model (docs/balance.md): an estimate, not a playtest. Easy to retune.
       starThresholds: [180, 455, 780],
       plateCount: 4,
       bowlCount: 3,
@@ -89,7 +89,7 @@ const raw = {
         "rolls-veggie": 17,
       },
       deadlineMultiplier: 1.84,
-      // A starting value of docs/plans/milestone-12.md (B7): an estimate, to be retuned.
+      // From the balance model (docs/balance.md): an estimate, not a playtest. Easy to retune.
       starThresholds: [145, 600, 1010],
       plateCount: 5,
       bowlCount: 4,

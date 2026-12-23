@@ -37,7 +37,7 @@ const raw = {
         "banh-mi": 25,
       },
       deadlineMultiplier: 2.57,
-      // A starting value of docs/plans/milestone-12.md (B7): an estimate, to be retuned.
+      // From the balance model (docs/balance.md): an estimate, not a playtest. Easy to retune.
       starThresholds: [50, 130, 235],
       plateCount: 3,
       bowlCount: 0,
@@ -53,7 +53,7 @@ const raw = {
         "banh-mi": 25,
       },
       deadlineMultiplier: 1.98,
-      // A starting value of docs/plans/milestone-12.md (B7): an estimate, to be retuned.
+      // From the balance model (docs/balance.md): an estimate, not a playtest. Easy to retune.
       starThresholds: [120, 295, 490],
       plateCount: 4,
       bowlCount: 0,
@@ -69,7 +69,7 @@ const raw = {
         "banh-mi": 25,
       },
       deadlineMultiplier: 1.77,
-      // A starting value of docs/plans/milestone-12.md (B7): an estimate, to be retuned.
+      // From the balance model (docs/balance.md): an estimate, not a playtest. Easy to retune.
       starThresholds: [155, 460, 740],
       plateCount: 5,
       bowlCount: 0,
@@ -85,7 +85,7 @@ const raw = {
         "banh-mi": 34,
       },
       deadlineMultiplier: 1.65,
-      // A starting value of docs/plans/milestone-12.md (B7): an estimate, to be retuned.
+      // From the balance model (docs/balance.md): an estimate, not a playtest. Easy to retune.
       starThresholds: [150, 670, 1025],
       plateCount: 6,
       bowlCount: 0,

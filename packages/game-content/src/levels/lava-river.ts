@@ -37,14 +37,14 @@ const raw = {
       orderInterval: 59.5,
       maxActiveOrders: 2,
       recipeWeights: {
-        "curry-rice": 25,
-        "curry-potato": 25,
-        "rice-pork-egg": 25,
-        "rolls-pork-noodles": 25,
+        "curry-rice": 22,
+        "curry-potato": 34,
+        "rice-pork-egg": 22,
+        "rolls-pork-noodles": 22,
       },
       deadlineMultiplier: 2.94,
-      // A starting value of docs/plans/milestone-12.md (B7): an estimate, to be retuned.
-      starThresholds: [60, 110, 175],
+      // From the balance model (docs/balance.md): an estimate, not a playtest. Easy to retune.
+      starThresholds: [60, 105, 175],
       plateCount: 3,
       bowlCount: 0,
       extraStations: [],
@@ -53,14 +53,14 @@ const raw = {
       orderInterval: 27,
       maxActiveOrders: 3,
       recipeWeights: {
-        "curry-rice": 25,
-        "curry-potato": 25,
-        "rice-pork-egg": 25,
-        "rolls-pork-noodles": 25,
+        "curry-rice": 22,
+        "curry-potato": 34,
+        "rice-pork-egg": 22,
+        "rolls-pork-noodles": 22,
       },
       deadlineMultiplier: 2.06,
-      // A starting value of docs/plans/milestone-12.md (B7): an estimate, to be retuned.
-      starThresholds: [90, 220, 380],
+      // From the balance model (docs/balance.md): an estimate, not a playtest. Easy to retune.
+      starThresholds: [85, 215, 375],
       plateCount: 4,
       bowlCount: 0,
       extraStations: [],
@@ -69,14 +69,14 @@ const raw = {
       orderInterval: 14.75,
       maxActiveOrders: 4,
       recipeWeights: {
-        "curry-rice": 25,
-        "curry-potato": 25,
-        "rice-pork-egg": 25,
-        "rolls-pork-noodles": 25,
+        "curry-rice": 22,
+        "curry-potato": 34,
+        "rice-pork-egg": 22,
+        "rolls-pork-noodles": 22,
       },
       deadlineMultiplier: 1.81,
-      // A starting value of docs/plans/milestone-12.md (B7): an estimate, to be retuned.
-      starThresholds: [145, 365, 635],
+      // From the balance model (docs/balance.md): an estimate, not a playtest. Easy to retune.
+      starThresholds: [140, 355, 625],
       plateCount: 5,
       bowlCount: 0,
       extraStations: [{ x: 14, y: 1, symbol: "F" }],
@@ -91,7 +91,7 @@ const raw = {
         "rolls-pork-noodles": 25,
       },
       deadlineMultiplier: 1.55,
-      // A starting value of docs/plans/milestone-12.md (B7): an estimate, to be retuned.
+      // From the balance model (docs/balance.md): an estimate, not a playtest. Easy to retune.
       starThresholds: [220, 550, 970],
       plateCount: 6,
       bowlCount: 0,

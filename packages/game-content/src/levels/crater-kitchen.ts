@@ -44,9 +44,9 @@ const raw = {
         "curry-rice": 20,
         "banh-mi": 20,
       },
-      deadlineMultiplier: 2.37,
-      // A starting value of docs/plans/milestone-12.md (B7): an estimate, to be retuned.
-      starThresholds: [65, 120, 185],
+      deadlineMultiplier: 2.4,
+      // From the balance model (docs/balance.md): an estimate, not a playtest. Easy to retune.
+      starThresholds: [65, 120, 220],
       plateCount: 3,
       bowlCount: 0,
       extraStations: [],
@@ -61,8 +61,8 @@ const raw = {
         "curry-rice": 20,
         "banh-mi": 20,
       },
-      deadlineMultiplier: 1.65,
-      // A starting value of docs/plans/milestone-12.md (B7): an estimate, to be retuned.
+      deadlineMultiplier: 1.68,
+      // From the balance model (docs/balance.md): an estimate, not a playtest. Easy to retune.
       starThresholds: [110, 275, 455],
       plateCount: 4,
       bowlCount: 0,
@@ -79,14 +79,14 @@ const raw = {
         "banh-mi": 20,
       },
       deadlineMultiplier: 1.4,
-      // A starting value of docs/plans/milestone-12.md (B7): an estimate, to be retuned.
+      // From the balance model (docs/balance.md): an estimate, not a playtest. Easy to retune.
       starThresholds: [160, 405, 710],
       plateCount: 5,
       bowlCount: 0,
       extraStations: [{ x: 6, y: 9, symbol: "U" }],
     },
     "4": {
-      orderInterval: 10.75,
+      orderInterval: 10.5,
       maxActiveOrders: 5,
       recipeWeights: {
         "banh-mi-pork-egg": 20,
@@ -95,9 +95,9 @@ const raw = {
         "curry-rice": 20,
         "banh-mi": 20,
       },
-      deadlineMultiplier: 1.33,
-      // A starting value of docs/plans/milestone-12.md (B7): an estimate, to be retuned.
-      starThresholds: [220, 550, 975],
+      deadlineMultiplier: 1.35,
+      // From the balance model (docs/balance.md): an estimate, not a playtest. Easy to retune.
+      starThresholds: [215, 540, 970],
       plateCount: 6,
       bowlCount: 0,
       extraStations: [
