@@ -216,7 +216,7 @@ Each eruption takes 4 s and 1.2 s for each ember from one chef. For 4 players th
 | 6-5 | 4 | 10.5 s | 5 | 128 s | 44.7 s | 108% | 298 | 215 / 540 / 970 |
 
 - 6-1 starts with long deadlines again: the first eruptions should be met without hurry.
-- **Alone, 6-5 has a shorter menu and longer deadlines than the model asks for,** because fires hold a lone chef off the stations. Pork rice with egg, its slowest dish, is never ordered alone; the other four dishes are ordered equally often. The multiplier of 2.71 is the largest that keeps the deadline for each second of work below that of 6-4. We measured it with the scripted chef over 40 seeds: 2 matches lose an order and 1 ends without a star. With all five dishes and a multiplier of 2.72 it was 11 and 9.
+- **Alone, 6-5 has a shorter menu and longer deadlines than the model asks for,** because fires hold a lone chef off the stations. Pork rice with egg, its slowest dish, is never ordered alone; the other four dishes are ordered equally often. The multiplier of 2.71 is the largest that keeps the deadline for each second of work below that of 6-4. We measured it with the scripted chef over 40 seeds: 1 match loses an order (seed 13), and it is also the one that ends without a star; on 6-4 it is likewise 1 of 40 (seed 5). With all five dishes and a multiplier of 2.72, 6-5 had 11 matches with a lost order and 9 without a star, as an earlier version of the script measured it.
 - The model does not know where the embers fall. An eruption in the narrow ways of 6-4 or 6-5 costs more than one in the open kitchen of 6-1.
 
 ## The campaign as a whole

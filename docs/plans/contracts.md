@@ -23,7 +23,7 @@ Built (foundation Task 6, server Tasks 1 and 3). Files: `packages/shared/src/con
 
 ### 1.1 Match additions (`protocol/match.ts`)
 
-`MatchStart` and `MatchResult` reference `DifficultyProfile`, `EnvSnap` and `PlayerMatchStats`; they are defined here (O-1). One `GameEvent` member is changed (O-2).
+`MatchStart` and `MatchResult` reference `DifficultyProfile`, `EnvSnap` and `PlayerMatchStats`; they are defined here (O-1). One `GameEvent` member is changed (O-2), and Milestone 12 added five.
 
 ```ts
 // packages/shared/src/protocol/match.ts — ADDITIONS (all other types as network-protocol.md §4)
@@ -47,12 +47,15 @@ export interface TileOverride {
   symbol: string;  // a station symbol from MAP_SYMBOLS, or a crate letter defined in the level's legend
 }
 
-/** One environment mechanic's state (Snapshot.env). Changes only when the phase changes. */
+/** One environment mechanic's state (Snapshot.env), sent when it changed. */
 export interface EnvSnap {
   id: string;     // mechanic id, e.g. "gangplank"
-  phase: number;  // mechanic-specific. gangplank: 0 = extended, 1 = retracted
-  since: number;  // tick at which this phase began
-}
+  phase: number;  // mechanic-specific. gangplank: 0 = extended, 1 = retracted.
+                  // eruption: 0 = calm, 1 = rumble, 2 = embers falling. walkers, cars, turning-planks: always 0
+  since: number;  // tick at which this phase began (walkers, cars, turning-planks: the start of play)
+  embers?: [number, number, number][];  // eruption only: [x, y, tick at which it lands], in landing order
+  fires?: [number, number, number][];   // eruption only: [x, y, extinguishing progress 0-100], row by row
+}  // each list: at most 40 entries of non-negative integers; left out when empty
 
 /** Per-player statistics (MatchResult.players[].stats). Names match MatchParticipant columns. */
 export interface PlayerMatchStats {
@@ -71,12 +74,20 @@ export const PLAYER_FLAG = {
   washing: 1 << 3,    // washed this tick
   spraying: 1 << 4,   // Space held while holding the extinguisher
   connected: 1 << 5,
+  out: 1 << 6,        // knocked out: not on the field; x and y are the chef's spawn
 } as const;
 
 // CHANGED member of the GameEvent union (Open point O-2). Washing works on counts, so there is no item id:
 //   was: | { e: "chopDone" | "cookDone" | "washDone"; itemId: number }
 //   now: | { e: "chopDone" | "cookDone"; itemId: number }
 //        | { e: "washDone"; stationId: number }      // the sink
+
+// ADDED members of the GameEvent union (Milestone 12):
+//   | { e: "knockedOut"; slot: number; x: number; y: number }          // where the car hit, centi-tiles
+//   | { e: "chefBack"; slot: number }
+//   | { e: "rumble" }
+//   | { e: "emberLanded"; x: number; y: number }                       // the tile
+//   | { e: "floorFireOut"; x: number; y: number; sprayed: boolean }    // the tile; false: it burnt out
 
 // CHANGED: MatchResult.players[] carries the chef each player used (§1.7, decision D-1):
 //   players: { userId: string; slot: number; chefId: string; displayName: string; stats: PlayerMatchStats }[];
@@ -207,7 +218,7 @@ As built, plus `room:none` (§1.7): `ROOM_PHASES` / `RoomPhase`, `RoomPlayer`, `
 - **Clock.** The client estimates the server-tick clock from snapshot arrival times (each snapshot's `tick` against its local receive time); it is not seeded from a server timestamp. `MatchStart` still carries a `serverTime` field, but the client does not use it for the clock. There is no ping event (ruling).
 - **Reconciliation.** ONE threshold: if the replayed own state is within **0.05 tiles** of the current prediction, nothing visible changes; otherwise the error is blended out over 100 ms, or snapped when it is over 1.5 tiles. No other tolerance exists (ruling).
 - **Rejoin during the results phase:** the server sends `room:state`, then resends `match:end` (the `MatchResult`), then `match:saved` if the result has been saved (ruling).
-- **Snapshots carry present players only** (G12): `Snapshot.players` has one entry per player who is still in the match, in slot order; a player who left with `room:leave` is absent. A disconnected player is still present (its `connected` flag is clear).
+- **Snapshots carry present players only** (G12): `Snapshot.players` has one entry per player who is still in the match, in slot order; a player who left with `room:leave` is absent. A disconnected player is still present (its `connected` flag is clear), and so is a knocked-out one (its `out` flag is set).
 
 ### 1.6 Wire field meanings
 
@@ -216,6 +227,8 @@ What some fixed wire fields mean, where `network-protocol.md` leaves it open:
 - `ItemLoc { t: "fly" }`: `dx`, `dy` are the velocity in centi-tiles per second (`Math.round(dir * 800)`).
 - `ItemLoc { t: "in" }`: `index` is the position in the container's or cookware's content list (0-based, in the order things were added).
 - `StationSnap.progress`: washing progress on a sink, **and** extinguishing progress on a burning station (O-3).
+- `EnvSnap.fires[i][2]`: the extinguishing progress of a burning floor tile, the same scale. An ember whose landing tick has passed blocks its tile in the client's prediction before the snapshot that lists it as a fire.
+- `knockedOut.x`, `.y`: centi-tiles, rounded. `emberLanded`, `floorFireOut`: tile coordinates.
 - `ItemSnap.def` is one of: an ingredient id, `pot`, `pan`, `steamer`, `plate`, `bowl`, `extinguisher`, `dirty-stack`.
 - `GameEvent { e: "interactRejected" }.reason` is a `RejectReason` (§3.9).
 - `GameEvent { e: "countdown" }.n`: 3, 2, 1, then `0` = "GO" ("COOK!"), sent at `startsAtTick`.
@@ -261,8 +274,9 @@ export type ItemKind = "ingredient" | "cookware" | "container" | "extinguisher" 
 export type StationType =
   | "counter" | "crate" | "board" | "stove" | "grill" | "sink"
   | "plate-stack" | "bowl-stack" | "dirty-return" | "serving-window" | "trash";
-export type TileType = "floor" | "wall" | "water" | "gangplank";
-export type EnvMechanicId = "gangplank";
+export type TileType = "floor" | "wall" | "water" | "gangplank" | "road" | "gate" | "plank";
+export type EnvMechanicId = "gangplank" | "walkers" | "cars" | "turning-planks" | "eruption";
+export type VehicleId = "van" | "scooter";
 export type SlotColorId = "coral" | "sky" | "lime" | "sun";
 
 // ---- ingredients ---------------------------------------------------------
@@ -312,7 +326,7 @@ export interface StationTypeDef {
 
 /** How one map character becomes a tile and, possibly, a station (§2.2). */
 export type MapSymbolDef =
-  | { kind: "tile"; tile: TileType }                      // '#', '.', '~', '='
+  | { kind: "tile"; tile: TileType }                      // '#', '.', '~', '=', ':', 'H', '+'
   | { kind: "spawn"; spawnIndex: 0 | 1 | 2 | 3 }          // '1'..'4': a floor tile that is also a spawn
   | {
       kind: "station";
@@ -370,11 +384,43 @@ export interface GangplankDef {
   retractedSeconds: number; // 8
   startsExtended: boolean;  // true
 }
-export type EnvMechanicDef = GangplankDef;
+export type WalkerLook = "shopper" | "porter" | "tourist";
+export interface WalkerRoute {
+  path: { x: number; y: number }[];  // tiles where it starts, turns and ends (at least 2); each leg straight
+  speed: number;                     // tiles/s, > 0 and ≤ 3
+  everySeconds: number;              // a new walker starts this often
+  offsetSeconds: number;             // the first one, this long after play begins (≥ 0)
+  looks: WalkerLook[];               // walker n looks like looks[n % looks.length]
+}
+export interface WalkersDef { id: "walkers"; routes: WalkerRoute[] }
+export interface CarLane {
+  axis: "x" | "y";                   // the direction the lane runs in
+  at: number;                        // its row (axis x) or column (axis y)
+  direction: 1 | -1;                 // 1 = towards larger x or y
+  everySeconds: number;
+  offsetSeconds: number;             // ≥ MIN_CAR_OFFSET_SECONDS = 5 (the warning plus 3 s)
+  vehicle: VehicleId;
+}
+export interface CarsDef { id: "cars"; lanes: CarLane[] }
+export type Direction = "N" | "E" | "S" | "W";   // N = y − 1
+export interface TurningPlank {
+  pivot: { x: number; y: number };   // a plank tile next to a basket floor tile
+  length: 2 | 3;                     // tiles, the pivot included
+  directions: Direction[];           // 2 to 4; neighbours, and last to first, differ by a quarter turn
+}
+export interface TurningPlanksDef { id: "turning-planks"; restSeconds: number; planks: TurningPlank[] }
+export interface EruptionDef {
+  id: "eruption";
+  firstSeconds: number;              // ≥ 15
+  everySeconds: number;              // ≥ 36: longer than a floor fire and the fall of the embers
+  embers: [number, number, number, number];   // per eruption for 1, 2, 3, 4 players; 1 to 10 each
+}
+export type EnvMechanicDef = GangplankDef | WalkersDef | CarsDef | TurningPlanksDef | EruptionDef;
 
 // ---- themes and chapters -------------------------------------------------
 /** A chapter's look. ThemeIdSchema. */
-export type ThemeId = "starter-kitchen" | "night-market" | "floating-restaurant";
+export type ThemeId = "starter-kitchen" | "night-market" | "floating-restaurant"
+  | "busy-street" | "sky-balloons" | "volcano-rim";
 /** A level's look: a chapter theme, or the plain grey of the test-only kitchen. LevelThemeSchema. */
 export type LevelTheme = ThemeId | "test-kitchen";
 
@@ -394,7 +440,7 @@ export interface LevelDef {
   /** Crate legend: lowercase letter → ingredient. Every lowercase letter in grid or extraStations is a key here. */
   crates: Record<string, IngredientId>;
   menu: RecipeId[];
-  durationSeconds: number;                  // 240, 270, 300
+  durationSeconds: number;                  // 240, 270, 300 or 330
   profiles: Record<`${PlayerCount}`, DifficultyProfile>;   // "1" to "4", all required
   environment: EnvMechanicDef[];            // at most one entry per mechanic id
   testOnly: boolean;                        // true only for "test-kitchen"
@@ -440,6 +486,18 @@ export interface Tuning {
   tipLow: number;                   // 4
   maxCombo: number;                 // 4
   expiryPenalty: number;            // 10
+  // walkers, cars, turning planks and eruptions (§5.11 to §5.14)
+  walkerRadius: number;             // 0.3 tiles
+  walkerPushMax: number;            // 0.12 tiles, per walker and push
+  carSpeed: number;                 // 7 tiles/s
+  carWarnSeconds: number;           // 2
+  carHitMargin: number;             // 0.2 tiles, added around a vehicle's box
+  knockoutSeconds: number;          // 2
+  plankTurnSeconds: number;         // 0.8
+  rumbleSeconds: number;            // 3
+  emberFallSeconds: number;         // 1.5
+  emberStaggerSeconds: number;      // 0.4, between two embers of one eruption
+  floorFireSeconds: number;         // 30
 }
 ```
 
@@ -459,6 +517,9 @@ export const STATION_TYPES: Readonly<Record<StationType, StationTypeDef>>;
 | `.` | floor | — | — |
 | `~` | water | — | — |
 | `=` | gangplank | — | — (a dynamic tile of the `gangplank` mechanic) |
+| `:` | road | — | — (walkable; needs `cars`) |
+| `H` | gate | — | — (solid; where a route or lane ends; needs `walkers` or `cars`) |
+| `+` | plank | — | — (a dynamic tile of the `turning-planks` mechanic) |
 | `1`–`4` | floor | — | spawn `spawnIndex` 0–3 |
 | `C` | floor | `counter` | — |
 | `X` | floor | `counter` | one `extinguisher` item on it, `home` = this station |
@@ -506,7 +567,7 @@ export function envModelKey(theme: LevelTheme): string;                         
 export function requiredModelKeys(): string[];
 ```
 
-`requiredModelKeys()` returns 128 keys as built: 6 chefs; for each of the 18 ingredients `raw`, `chopped` (if it has a chop transition), `cooked` (if it has a cook transition) and **`burnt` for every ingredient** (ruling: fire burns anything on a burning station, so every ingredient has a burnt look); 3 cookware; `container:<id>` and `container:<id>:dirty` for plate and bowl; `item:extinguisher`, `item:dirty-stack`; 37 dishes; 11 stations; 4 tiles; 4 envs (one per theme that a level uses, `env:test-kitchen` included). The method-specific keys (`ingredient:<id>:cooked:<method>`, `ingredient:<id>:burnt:<method>`) are optional looks; a caller tries the keys in order and uses the first one the renderer registry has. The renderer's own key list (`ALL_MODEL_KEYS`, 160 keys, `track-renderer.md` Task 1) is these 128 plus the two optional looks it draws, `ingredient:egg:cooked:fry` and `ingredient:egg:cooked:boil`, plus 30 of its own for bread with fillings, `filled-bread:<cooked|burnt>:<ingredient ids in alphabetical order, joined by +>`: every part of the fillings of a bánh mì (15 sets), grilled and burnt; its audit task (renderer Task 21) checks that it contains every `requiredModelKeys()` entry.
+`requiredModelKeys()` returns 134 keys as built: 6 chefs; for each of the 18 ingredients `raw`, `chopped` (if it has a chop transition), `cooked` (if it has a cook transition) and **`burnt` for every ingredient** (ruling: fire burns anything on a burning station, so every ingredient has a burnt look); 3 cookware; `container:<id>` and `container:<id>:dirty` for plate and bowl; `item:extinguisher`, `item:dirty-stack`; 37 dishes; 11 stations; 7 tiles; 7 envs (one per theme that a level uses, `env:test-kitchen` included). The method-specific keys (`ingredient:<id>:cooked:<method>`, `ingredient:<id>:burnt:<method>`) are optional looks; a caller tries the keys in order and uses the first one the renderer registry has. The renderer's own key list (`ALL_MODEL_KEYS`, 206 keys, `track-renderer.md` Task 1) is these 134 plus the two optional looks it draws, `ingredient:egg:cooked:fry` and `ingredient:egg:cooked:boil`, plus 30 of its own for bread with fillings, `filled-bread:<cooked|burnt>:<ingredient ids in alphabetical order, joined by +>`: every part of the fillings of a bánh mì (15 sets), grilled and burnt; 30 for the same sandwiches on a plate, `plated-bread:…`; and 10 for things that move or signal: `walker:<shopper|porter|tourist>`, `vehicle:<van|scooter>`, `hazard:<ember|shadow|floor-fire>`, `prop:<car-sign|turning-plank>`. Its audit task (renderer Task 21) checks that it contains every `requiredModelKeys()` entry.
 
 ### 2.5 Public API
 
@@ -515,6 +576,7 @@ export function requiredModelKeys(): string[];
 export * from "./schema";
 export { MAP_SYMBOLS, STATION_TYPES } from "./stations";
 export { TUNING } from "./tuning";
+export { VEHICLES } from "./vehicles";                     // van {length 1.9, width 0.9}, scooter {1.3, 0.7}
 export { CHEFS, SLOT_COLORS } from "./chefs";
 export { CHAPTERS } from "./chapters";                     // readonly ChapterDef[], in playing order
 export { listStages, stageNumber, openStages, furthestOpenStage, isStageOpen, stageAfter,
@@ -561,13 +623,19 @@ export function isStageOpen(levelId: LevelId, bestStars: BestStars, allOpen: boo
 export function stageAfter(levelId: LevelId, chapters?: readonly ChapterDef[]): LevelId | null;
 ```
 
-Also exported through `export * from "./schema"` (as built): the zod schemas `ItemStateSchema`, `CookMethodSchema`, `ProcessViaSchema`, `CookwareIdSchema`, `ContainerKindSchema`, `StationTypeSchema`, `TileTypeSchema`, `TransitionSchema`, `IngredientDefSchema`, `CookwareDefSchema`, `ContainerDefSchema`, `StationTypeDefSchema`, `MapSymbolDefSchema`, `RecipeComponentSchema`, `RecipeFamilySchema`, `RecipeDefSchema`, `ChefDefSchema`, `SlotColorDefSchema`, `GangplankDefSchema`, `EnvMechanicDefSchema`, `TileOverrideSchema`, `DifficultyProfileSchema`, `LevelDefSchema`, `TuningSchema`; the helpers `parseEntry(schema, value, label)` and `parseList(schema, values, kind)`, which throw an `Error` naming the bad entry; and the compile-time check type `SchemaTypeChecks`. Content's `TileOverrideSchema` and `DifficultyProfileSchema` are stricter than the shared ones of the same name (strict objects, first star threshold > 0) and are for content data only; a module that needs both packages imports these names from one package explicitly, never `import *` from both. `selectProfile` lives in game-core (§3.5), not in content. Every accessor that "throws on an unknown id" throws `Error("unknown <what>: <id>")`.
+Also exported through `export * from "./schema"` (as built): the zod schemas `ItemStateSchema`, `CookMethodSchema`, `ProcessViaSchema`, `CookwareIdSchema`, `ContainerKindSchema`, `StationTypeSchema`, `TileTypeSchema`, `TransitionSchema`, `IngredientDefSchema`, `CookwareDefSchema`, `ContainerDefSchema`, `StationTypeDefSchema`, `MapSymbolDefSchema`, `RecipeComponentSchema`, `RecipeFamilySchema`, `RecipeDefSchema`, `ChefDefSchema`, `SlotColorDefSchema`, `GangplankDefSchema`, `WalkerRouteSchema`, `WalkersDefSchema`, `CarLaneSchema`, `CarsDefSchema`, `TurningPlankSchema`, `TurningPlanksDefSchema`, `EruptionDefSchema`, `EnvMechanicDefSchema`, `TileOverrideSchema`, `DifficultyProfileSchema`, `LevelDefSchema`, `TuningSchema`; the helpers `parseEntry(schema, value, label)` and `parseList(schema, values, kind)`, which throw an `Error` naming the bad entry; and the compile-time check type `SchemaTypeChecks`. Content's `TileOverrideSchema` and `DifficultyProfileSchema` are stricter than the shared ones of the same name (strict objects, first star threshold > 0) and are for content data only; a module that needs both packages imports these names from one package explicitly, never `import *` from both. `selectProfile` lives in game-core (§3.5), not in content. Every accessor that "throws on an unknown id" throws `Error("unknown <what>: <id>")`.
 
 ### 2.6 Data invariants (content tests must check them)
-- Each grid is rectangular and its border is `#` or `~`. Every character is in `MAP_SYMBOLS` or is a lowercase letter defined in `crates`.
+- Each grid is rectangular and its border is `#`, `~` or a gate `H`. Every character is in `MAP_SYMBOLS` or is a lowercase letter defined in `crates`.
 - Spawns `1`–`4` each appear exactly once, on tiles that end up as floor. Every walkable tile can be reached from some spawn, also when every `=` is treated as water.
 - **Station reachability** (ruling): at every player count, with that count's overrides applied, every station that is not a plain counter (symbol `C`) is orthogonally adjacent to a walkable tile reachable from the spawn of a present player (spawns `1`…`n` for `n` players, gangplank treated as water; for one player, who has nobody to pass to, it is treated as floor). A plain counter `C` may be unreachable (the decorative corner counters of the real grids, kept as drawn in `game-design.md` §9) only if it holds nothing at match start and is not the target of a tile override.
-- A level with an `=` has the `gangplank` mechanic, and a level with the mechanic has at least one `=`.
+- A level with an `=` has the `gangplank` mechanic, and a level with the mechanic has at least one `=`. In the same way a `:` needs `cars`, a `+` needs `turning-planks`, and an `H` needs `walkers` or `cars` (`loadLevel` throws otherwise).
+- **Streets, balloons and volcano** (checked by `test-support/levelChecks.ts`):
+  - `:` is exactly where a lane runs, and each lane runs from gate to gate over road only. `H` is exactly at the ends of routes and lanes, on the border. A route starts and ends at a gate, runs over floor or road and enters no tile twice.
+  - A spawn is never on a road, a walker's route or a plank tile. Every station except a plain counter can be used from a floor tile (not road, not plank).
+  - Over the whole match two walkers are never closer than 0.7 tiles (centres), and a walker is never closer than 0.5 tiles to a car's box.
+  - `+` tiles are exactly the tiles of all joining directions. Every plank joins at least once and never waits longer than 20 s between two joins; its pivot is beside a basket floor tile; it points and sweeps over sky only; no tile belongs to two planks. With all joining directions as floor the baskets are one area, and without them 2 or 3 separate ones.
+  - An eruption level has no road, gangplank or plank; a fire on any one tile an ember may hit leaves the floor in one piece; and there are at least 4 such tiles for each ember of the largest eruption.
 - **Decks** (a level with a gangplank, ruling): the decks are the connected walkable areas with every `=` treated as water; a deck is manned at `n` players when a present player's spawn is on it. Items move between manned decks only in these ways: a counter-type station with walkable tiles of two manned decks on either side passes any item; a throw along one row or column, over at most `TUNING.throwRange` tiles that are all water or gangplank, passes ingredients only; cookware and containers (plates, bowls, dirty stacks) cross only on such counters. The dirty return and a sink must be reachable by the chefs of one deck, or the deck that has the dirty return must be linked to a deck with a sink by such a counter, so dirty plates can come back to be washed. A single player walks over the gangplank, so for one player it counts as floor and both sides are one deck.
 - `recipeWeights` keys are exactly `menu`. `starThresholds` are integers, the first > 0, strictly ascending (the wire schema accepts only integers, and content must never pass what the wire rejects). `plateCount > 0` if a menu recipe uses a plate, and `bowlCount > 0` if one uses a bowl; each is 0 otherwise.
 - `extraStations` follow §2.2 step 1: every override target is a plain counter `C` (ruling) and no tile is overridden twice for one player count, so the number of stations, and therefore every station id, is the same at every player count. The lists of 1 and 2 players are empty in the real levels, and the 3-player list is a prefix of the 4-player list.
@@ -658,12 +726,18 @@ export interface LevelRuntime {
   stationIdAt: number[];               // row-major; 0 = no station
   stations: StationInstance[];         // stations[id - 1]
   spawns: TilePos[];                   // length 4; spawns[i] = tile of symbol String(i + 1)
-  dynamicTiles: { pos: TilePos; mechanic: EnvMechanicId }[];   // row-major order
+  dynamicTiles: { pos: TilePos; mechanic: EnvMechanicId }[];   // gangplank and plank tiles, row-major order
+  planks: PlankRuntime[];              // in the order of the turning-planks def; empty without one
   initialEquipment: InitialEquipment[];                         // station id order
   world: CollisionWorld;               // solid map with dynamic tiles in their starting state
 }
 
 /** Pure. Applies the profile's extraStations for playerCount, then parses as in §2.2. Throws on an invalid grid. */
+/** joins[i] belongs to def.directions[i]: the tiles from the pivot outwards when the plank joins two
+ *  baskets there (all of them `+`, and the next tile a floor without a station), else null. */
+export interface PlankRuntime { def: TurningPlank; joins: (TilePos[] | null)[] }
+/** In the collision world at the start: walls, water, gates and stations are solid, a plank tile unless it
+ *  joins in its plank's first direction, a gangplank tile unless it starts extended. */
 export function loadLevel(def: LevelDef, playerCount: PlayerCount): LevelRuntime;
 export function stationAt(level: LevelRuntime, x: number, y: number): StationInstance | null;
 /** Walkable now: floor/spawn, or a dynamic tile that is currently walkable. Reads level.world. Out of bounds is false. */
@@ -839,9 +913,11 @@ export function contentsOf(state: MatchState, item: Item): Item[];
 /** Walkable now, not a station, and no item lying there. Chefs standing there do not matter. */
 export function isFreeFloorTile(state: MatchState, tx: number, ty: number): boolean;
 /** BFS over walkable tiles from (tx, ty), neighbours in the order +x, +y, −x, −y. First free floor tile, or null. */
-export function findFreeFloorTile(state: MatchState, tx: number, ty: number): TilePos | null;
+export function findFreeFloorTile(state: MatchState, tx: number, ty: number, options?: { avoidRoad?: boolean }): TilePos | null;
+/** Is the tile under this point road? The one test of the cars' hit, the walkers' push and the drop of a knocked-out chef. */
+export function isOnRoad(level: LevelRuntime, point: { x: number; y: number }): boolean;
 /** Drops the held item of a slot onto findFreeFloorTile(chef tile) and emits place {slot, itemId} (G6). With no free tile, loseToWater. */
-export function dropHeldNearChef(state: MatchState, slot: Slot, events: GameEvent[]): void;
+export function dropHeldNearChef(state: MatchState, slot: Slot, events: GameEvent[], options?: { avoidRoad?: boolean }): void;
 /** The player in a slot, present or not; null if the slot never was in the match. Lets modules below match/ find players (G11). */
 export function playerOf(state: MatchState, slot: Slot): PlayerState | null;
 /**
@@ -953,8 +1029,11 @@ export interface TargetCandidates {
  * then a station before a floor item, then the lowest id.
  */
 export function findTarget(body: ChefBody, c: TargetCandidates, range?: number /* default TUNING.targetRange */): Target | null;
-/** Same geometry with range = extinguisherRange, over burning stations only. Returns a station id. */
-export function findFireTarget(body: ChefBody, burning: readonly { id: number; x: number; y: number }[]): number | null;
+export type FireTarget = { kind: "station"; id: number } | { kind: "tile"; x: number; y: number };   // not in the public index
+/** Same geometry with range = extinguisherRange, over burning stations and burning floor tiles. The smallest
+ *  angle, then the smallest distance; on a tie a station before a tile, then the lower id, or tiles row by row. */
+export function findFireTarget(body: ChefBody, burning: readonly { id: number; x: number; y: number }[],
+  burningTiles: readonly TilePos[]): FireTarget | null;
 /** Tile containing centre + facing × dropReach if it is free floor; otherwise the chef's own tile if free; otherwise null. */
 export function findDropTile(body: ChefBody, isFree: (tx: number, ty: number) => boolean): TilePos | null;
 
@@ -1053,6 +1132,8 @@ export interface SnapViewInput {
   items: ReadonlyMap<number, ItemSnap>;      // the client's current item table
   stations: ReadonlyMap<number, StationSnap>;
   menu: RecipeDef[];
+  fires?: readonly TilePos[];                // burning floor tiles, from EnvSnap.fires. Left out: none burns, so a
+                                             // client on an eruption level must pass them or it offers no spray there
   justTook: boolean;                         // as InteractView.justTook; not in the snapshot, the client notes when the held item changed
 }
 export interface Prompt {
@@ -1130,13 +1211,14 @@ import type { LevelRuntime, TilePos } from "../level";
 import type { CollisionWorld } from "../physics";
 import type { MatchState } from "../match";
 
-export interface EnvRuntime {
-  id: EnvMechanicId;
-  def: EnvMechanicDef;
-  phase: number;            // as in EnvSnap.phase
-  sinceTick: number;        // as in EnvSnap.since
-  tiles: TilePos[];         // the dynamic tiles this mechanic controls (from LevelRuntime.dynamicTiles)
-}
+// environment/types.ts. Every runtime has: id, def, phase (as EnvSnap.phase), sinceTick (as EnvSnap.since)
+// and tiles (the tiles whose walkability the mechanic sets: its dynamic tiles; for an eruption every floor
+// tile without a station; none for walkers and cars).
+export type EnvRuntime =
+  | GangplankRuntime | WalkersRuntime | CarsRuntime
+  | TurningPlanksRuntime    // + planks: readonly PlankRuntime[]
+  | EruptionRuntime;        // + embers: { x, y, landTick }[] in landing order,
+                            //   fires: { x, y, sinceTick, spreadTicks, sprayTicks }[] sorted by y, then x
 
 /** A new mechanic = one EnvMechanicDef union member in content + one object implementing this + one entry in ENV_MECHANICS. */
 export interface EnvMechanic {
@@ -1148,6 +1230,8 @@ export interface EnvMechanic {
   isWalkableAt(env: EnvRuntime, x: number, y: number, atTick: number): boolean;
   toSnap(env: EnvRuntime): EnvSnap;
   fromSnap(snap: EnvSnap, level: LevelRuntime): EnvRuntime;
+  /** After a chef moved in tick atTick: may move this one body (walkers only). Pure apart from the body. */
+  afterMove?(env: EnvRuntime, level: LevelRuntime, atTick: number, before: { x: number; y: number }, body: ChefBody): void;
 }
 
 export const ENV_MECHANICS: Readonly<Record<EnvMechanicId, EnvMechanic>>;
@@ -1162,6 +1246,22 @@ export function applyEnvSnaps(world: CollisionWorld, level: LevelRuntime, snaps:
  * Exact for atTick > snap.since. Throws on an unknown mechanic id or a bad snap.
  */
 export function predictEnvStep(level: LevelRuntime, snaps: readonly EnvSnap[], atTick: number, body: ChefBody): void;
+/** Server, tick step 5: after each input of a chef, and once in a tick without one. `before` is where the chef
+ *  stood before that input. Calls each mechanic's afterMove in state.env order. */
+export function afterMoveStep(level: LevelRuntime, envs: readonly EnvRuntime[], atTick: number,
+  before: { x: number; y: number }, body: ChefBody): void;                        // not in the public index
+/** The client's half: the same from the latest EnvSnaps, after stepping the input processed at atTick. */
+export function predictAfterMove(level: LevelRuntime, snaps: readonly EnvSnap[], atTick: number,
+  before: { x: number; y: number }, body: ChefBody): void;
+/** What moves, as a function of the ticks since play began. The simulation and the client's drawing both use these. */
+export function walkersAt(level: LevelRuntime, def: WalkersDef, ticksSinceStart: number): WalkerAt[];
+  // WalkerAt { route, n, x, y, hx, hy, look, walked }
+export function carsAt(level: LevelRuntime, def: CarsDef, ticksSinceStart: number): CarAt[];
+  // CarAt { lane, n, x, y, direction, vehicle }
+export function carWarnings(level: LevelRuntime, def: CarsDef, ticksSinceStart: number): boolean[];  // one per lane
+export function planksAt(level: LevelRuntime, def: TurningPlanksDef, ticksSinceStart: number): PlankAt[];
+  // PlankAt { index, from, to, turned (0 at rest, up to 1 through a turn), joined, warning }
+export function hitByCars(state: MatchState, events: GameEvent[]): void;          // tick step 6b; not in the public index
 // environment/settle.ts: steps 2–3 of §5.9, shared by the server's mechanic tick and predictEnvStep.
 export function settleChefsOffTiles(level: LevelRuntime, tiles: readonly TilePos[], bodies: readonly ChefBody[]): void;
 ```
@@ -1171,6 +1271,7 @@ export function settleChefsOffTiles(level: LevelRuntime, tiles: readonly TilePos
 import type { EnvMechanic } from "./index";
 /** phase 0 = extended for extendedSeconds, phase 1 = retracted for retractedSeconds, repeating; the clock starts at startsAtTick. */
 export const gangplank: EnvMechanic;
+// walkers.ts, cars.ts, turningPlanks.ts, eruption.ts: walkers, cars, turningPlanks, eruption (§5.11 to §5.14).
 ```
 
 ### 3.12 `match/`
@@ -1214,6 +1315,7 @@ export interface PlayerState {
   connected: boolean;
   present: boolean;             // false after removePlayer: no body, no collision, not in snapshots
   disconnectedAtTick: number | null;
+  outUntilTick: number | null;  // knocked out by a car: the tick the chef comes back; null = on the field
   input: InputQueueState;
   activity: { chopping: boolean; washing: boolean; spraying: boolean };   // reset every tick
   stats: PlayerMatchStats;
@@ -1321,28 +1423,30 @@ export { findTarget, findFireTarget, findDropTile, selectInteractRule, SECOND_PR
   type RejectReason, type PrepKind, type SnapViewInput, type Prompt } from "./interaction";
 export { type Order } from "./orders";
 export { tipFor, starsFor, type ScoreState } from "./scoring";
-export { applyEnvSnaps, predictEnvStep, settleChefsOffTiles, ENV_MECHANICS, type EnvMechanic, type EnvRuntime } from "./environment";
+export { applyEnvSnaps, predictEnvStep, predictAfterMove, settleChefsOffTiles, walkersAt, carsAt, carWarnings, planksAt,
+  ENV_MECHANICS, type EnvMechanic, type EnvRuntime, type WalkerAt, type CarAt, type PlankAt } from "./environment";
 export { createMatch, queueInput, tickMatch, setPlayerConnected, removePlayer, buildResult, getPlayer,
   type MatchState, type MatchPhase, type MatchPlayerInit, type PlayerState, type Slot, type InputQueueState } from "./match";
 export { buildSnapshot, commitSnapshot } from "./snapshot";
 ```
 
-The public surface is exactly these 43 runtime names plus the listed types; nothing else is exported from the package index.
+The public surface is exactly these 49 runtime names plus the listed types; nothing else is exported from the package index.
 
 Who uses what from outside the package:
 - **server:** `createMatch`, `queueInput`, `tickMatch`, `buildSnapshot`, `commitSnapshot`, `setPlayerConnected`, `removePlayer`, `buildResult`, `getPlayer`, `selectProfile`, `TICK_DT`, `MatchState` (read-only: `phase`, `tick`, `startsAtTick`, `profile`, `players`).
-- **web:** `loadLevel`, `stepMovement`, `toMoveInput`, `bodyFromSnap`, `applyEnvSnaps`, `predictEnvStep`, `TICK_DT`, `promptFor`, `findTarget`, `finishedDishOf` (to choose a `dish:` model), `facingVector`.
+- **web:** `loadLevel`, `stepMovement`, `toMoveInput`, `bodyFromSnap`, `applyEnvSnaps`, `predictEnvStep`, `predictAfterMove`, `walkersAt`, `carsAt`, `carWarnings`, `planksAt`, `TICK_DT`, `promptFor`, `findTarget`, `finishedDishOf` (to choose a `dish:` model), `facingVector`.
 
 ### 3.15 Order of operations in one tick (`tickMatch`)
 
 1. If `phase === "finished"`, return `[]`. Check `dt === TICK_DT`. `tick += 1`, so `t = tick`. Take `pendingEvents` as the start of this tick's events.
 2. **Phase:** if `t === startsAtTick − 60·n` for n = 3, 2, 1, emit `countdown n`. If `t === startsAtTick`: phase becomes `playing`, emit `countdown 0`, `spawnOrder`, and `nextOrderTick = t + ticks(secondOrderDelaySeconds)`. If `t === endsAtTick`: phase becomes `finished`, return the events. Nothing else runs. If still in `countdown`, return the events.
 3. **Budget:** for each present player, `credits = min(INPUT_CREDITS_MAX, credits + 1)` and `ticksSinceReceived += 1`.
-4. **Environment:** `tickEnvironment` (mechanics in level order).
-5. **Players**, in slot order, present players only. Reset `activity`. A connected player takes 0, 1 or 2 inputs (§5.2), a disconnected one none. For each input in seq order:
-   `stepMovement(body, toMoveInput(input), level.world, dt)`. Then, if `interact`, `resolveInteract`. Then, if `throw`, `resolveThrow`. Then `ackSeq = input.seq`.
-   Without an input there is no step, except the braking of a chef nobody steers (§5.2), and `ackSeq` stays. After that player's inputs: `resolvePrep(state, slot, lastPrep)` (`false` for a chef nobody steers), exactly once, before the next player's inputs run.
-6. **Chef push:** `resolveChefPushes` over present players' bodies in slot order.
+4. **Environment:** `tickEnvironment` (mechanics in level order). Then, **4b**, each present chef with `outUntilTick === t` comes back: `outUntilTick = null`, emit `chefBack`.
+5. **Players**, in slot order, present players only. A knocked-out chef only has its inputs taken (below). Otherwise: reset `activity`. A connected player takes 0, 1 or 2 inputs (§5.2), a disconnected one none. For each input in seq order:
+   `stepMovement(body, toMoveInput(input), level.world, dt)`. Then, if `interact`, `resolveInteract`. Then, if `throw`, `resolveThrow`. Then `afterMoveStep` (the walkers' push, from where the chef stood before this input). Then `ackSeq = input.seq`.
+   Without an input there is no step, except the braking of a chef nobody steers (§5.2), `ackSeq` stays, and `afterMoveStep` runs once. After that player's inputs: `resolvePrep(state, slot, lastPrep)` (`false` for a chef nobody steers), exactly once, before the next player's inputs run.
+   A **knocked-out** chef: a connected one's inputs are taken as usual (same number, same credits) and only acknowledged, so it does not come back to a queue of old ones; no movement, no work, `lastPrep = false`.
+6. **Chef push:** `resolveChefPushes` over the bodies of present players who are not knocked out, in slot order. Then, **6b**, `hitByCars`.
 7. **Flights:** `stepFlights` (item id order).
 8. **Heat:** `tickHeat`.
 9. **Fire:** `tickFire`.
@@ -1366,9 +1470,9 @@ The server's `MatchRunner` calls `tickMatch`. Then, when `tick % SNAPSHOT_EVERY_
 | `Snapshot.timeLeft` | countdown: `(endsAtTick − startsAtTick) / 60`; playing: `(endsAtTick − tick) / 60`; finished: 0. Then `round1` |
 | `Snapshot.score`, `combo` | `scoring.score`, `scoring.combo` |
 | `PlayerSnap` | one per **present** player, in slot order (G12) |
-| `.x`, `.y` | `Math.round(body.x * 100)`, `Math.round(body.y * 100)`; when `slot === forSlot` `body.x * 100`, `body.y * 100`, unrounded |
+| `.x`, `.y` | (a knocked-out chef's body stands at its spawn) `Math.round(body.x * 100)`, `Math.round(body.y * 100)`; when `slot === forSlot` `body.x * 100`, `body.y * 100`, unrounded |
 | `.facing` | `body.facing` (already 0–255) |
-| `.flags` | `PLAYER_FLAG` bits: moving if `hypot(vx, vy) ≥ 0.1`; dashing if `dashTicks > 0`; chopping/washing/spraying from `activity`; connected |
+| `.flags` | `PLAYER_FLAG` bits: moving if `hypot(vx, vy) ≥ 0.1`; dashing if `dashTicks > 0`; chopping/washing/spraying from `activity`; connected; out if `outUntilTick !== null` |
 | `.vx`, `.vy`, `.dashT`, `.dashCd` | only when `slot === forSlot`: `v * 100` (unrounded), `dashTicks`, `dashCooldownTicks` |
 | `ItemSnap.id`, `def` | `item.id`, `item.def` |
 | `.state`, `.method` | ingredients: `state`; `method` when non-null. Omitted for other kinds |
@@ -1380,7 +1484,7 @@ The server's `MatchRunner` calls `tickMatch`. Then, when `tick % SNAPSHOT_EVERY_
 | `.progress` | sink with `workTicks > 0`: `floor(100 · workTicks / ticks(washSeconds))`. Burning station with `sprayTicks > 0`: `floor(100 · sprayTicks / ticks(extinguishSeconds))` |
 | `.plates`, `.bowls` | plate-stack: `plates = clean`; bowl-stack: `bowls = clean`; sink and dirty-return: `dirtyPlates`, `dirtyBowls` |
 | `OrderSnap` | `{ id, recipeId, timeLeft: round1((expiresAtTick − tick)/60), duration: round1(durationTicks/60) }`, oldest first |
-| `env` | `envSnaps(state)`: per mechanic `{ id, phase, since: sinceTick }` |
+| `env` | `envSnaps(state)`: per mechanic its `toSnap`: `{ id, phase, since: sinceTick }`, and for an eruption `embers` and `fires` (§1.1) |
 
 `round1(s) = Math.round(s * 10) / 10`. Optional fields are **omitted** when their value is 0, `false` or `null`. A missing field always means "0 / none". Each `ItemSnap` and `StationSnap` is always complete, never a partial patch. A client replaces the whole stored entry, so a field that is gone has been cleared.
 
@@ -1457,11 +1561,11 @@ Let H = held item, T = target (`findTarget`), S = T's station, I = the item on S
 Applying a rule is one atomic step (`moveItem`, `createItem`, `destroyItem`). Bread that goes onto a plate is emptied onto it first: its fillings and then the bread itself become direct contents of the plate. Rows 9 and 11 need nothing for filled bread: it has no transition on a board, in cookware or on a grill (`cannot_process`), and the serving window wants a container (`nothing_to_serve`). A `serve` whose dish matches no order produces `dishRejected`, not `interactRejected`. Two players in one tick: each player's rule is selected from the state **after** the earlier slots' actions. So the second player trying to take the same item sees an empty target and gets `interactRejected` (`nothing_to_take`).
 
 **Space (`resolvePrep`)**, at most once per player per tick:
-- Holding the extinguisher → `spraying` is set while prep is held, and `workSpray` runs on `findFireTarget`, if there is one.
+- Holding the extinguisher → `spraying` is set while prep is held, and `workSpray` (a station) or `workSprayTile` (a burning floor tile) runs on `findFireTarget`, if there is one. `selectPrepKind` only asks whether there is a fire in the aim; `promptFor` passes 0 for a tile.
 - Empty hands and T a non-burning board whose ingredient `canChop` → `workChop`.
 - Empty hands and T a sink with dirty dishes → `workWash`.
 
-Each station gets work from at most one player per tick: the first in slot order. Later players don't get the activity flag. No extra state field records this: `resolvePrep` recomputes the prep station of each earlier slot whose matching activity flag is set this tick (G4). Progress stays when work stops: on the item for chopping, on the station for washing and spraying. Space never produces `interactRejected`. **Q:** only a held ingredient (not in a container) without contents can be thrown. Anything else → `interactRejected not_throwable`.
+Each station, and each burning floor tile, gets work from at most one player per tick: the first in slot order. Later players don't get the activity flag. No extra state field records this: `resolvePrep` recomputes the prep station of each earlier slot whose matching activity flag is set this tick (G4). Progress stays when work stops: on the item for chopping, on the station for washing and spraying. Space never produces `interactRejected`. **Q:** only a held ingredient (not in a container) without contents can be thrown. Anything else → `interactRejected not_throwable`.
 
 **Events per rule.**
 - `pickup {slot, itemId}`: pickUp, takeFromCrate, takeClean, takeDirty. The item is the one now held.
@@ -1484,6 +1588,7 @@ Each station gets work from at most one player per tick: the first in slot order
 - **Ignition:** `fire = { spreadTicks: 0, sprayTicks: 0 }`, emit `fireStart`, then `burnEverythingOn` (every ingredient on the station, also inside cookware, a container or bread; the `burnTicks` of cookware with contents, or of the ingredient on a grill, goes up to 480 if it was lower, so burnt food neither warns nor emits `burnt` later). While a station is burning, `tickFire` calls `burnEverythingOn` every tick. A burning station heats nothing.
 - **Spread:** each burning station, in id order, does `spreadTicks += 1`. At `ticks(fireSpreadSeconds)` (600) it resets to 0. The candidates are its 4 orthogonal neighbours, in id order, that are `flammable` (counter, board, stove, grill) and not burning. With n ≥ 1 candidates, it ignites `candidates[rng.int(n)]`. A station ignited by a spread this tick doesn't spread this tick, so it spreads 600 ticks after it was lit; a station lit by heat (`tickHeat`, earlier in the same tick) is counted in the tick it was lit, so it spreads 599 ticks after its ignition tick. The sink is not `flammable` and never burns.
 - **Extinguish:** `workSpray` adds `sprayTicks += 1` on the target. At `ticks(extinguishSeconds)` (90): `fire = null`, emit `fireOut`.
+- **Burning floor tiles** (only an eruption lights the floor, §5.14): after the stations, `tickFire` counts each burning tile's spread in the same way, row by row. A tile lights flammable neighbour stations only, never another floor tile. `workSprayTile` adds `sprayTicks += 1`; at 90 the fire ends: the tile is walkable again, emit `floorFireOut {sprayed: true}`. A tile that nobody sprays out ends `ticks(floorFireSeconds)` (1800) after it began, `sprayed: false`. A tile lit at tick L therefore lights a neighbour at L + 599 (and L + 1199), and ends at L + 1800.
 - **Wash:** sink `workTicks += 1`. At 150: one plate is washed if `dirtyPlates > 0`, otherwise one bowl. `workTicks = 0`. The clean count goes up at the lowest-id stack of that kind. Emit `washDone {stationId}` and `stats[slot].dishesWashed += 1`.
 
 ### 5.6 Orders and scoring
@@ -1493,7 +1598,7 @@ Each station gets work from at most one player per tick: the first in slot order
   - Otherwise, if `t ≥ nextOrderTick`: spawn when `orders.length < maxActiveOrders`, and in any case set `nextOrderTick += ticks(orderInterval)`. A slot that is skipped because the list is full is not made up later (O-15).
   - The first order spawns at `startsAtTick` (step 2).
 - **Draw:** the weight of recipe r is `recipeWeights[r]`. If r is `lastRecipeId` and at least two menu recipes have a positive weight, it is multiplied by `repeatRecipeWeightFactor`. Then `x = rng.next() × Σw`, and the pick is the first recipe in menu order whose running total is `> x`. Set `lastRecipeId`. Emit `orderNew`.
-- **RNG use:** the rng is used exactly once per spawned order and once per fire spread with ≥ 1 candidate. Nowhere else.
+- **RNG use:** the rng is used exactly once per spawned order, once per fire spread with ≥ 1 candidate, and once for each ember an eruption throws (§5.14). Nowhere else.
 - **Expiry:** each order with `t ≥ expiresAtTick`, oldest first, is removed. `applyExpiry`, emit `orderExpired {penalty: points actually removed}`.
 - **Serve** (`tryServe`):
   - `dish = { container: H.def, contents: components of H.contents }`, then `matchOrder(dish, orders)`.
@@ -1509,7 +1614,7 @@ Each station gets work from at most one player per tick: the first in slot order
 - **Each tick:** step `d = min(throwSpeed/60, throwRange − travelled)`, advance by `dir × d`, `travelled += d`. Then check, in this order:
   1. **Catch:** among the present, connected chefs other than the thrower with empty hands, a chef catches the item if some point of the segment the item covered this tick (from its position at the start of the tick to its position after the step) is within `catchRadius` of the chef, within `targetHalfAngleDeg` of the chef's facing, and still approaching the chef (`dir · (point − chef) < 0`). If several can, the one reached earliest along the segment catches; ties go to the lower slot. The item → `held`, emit `catch {slot: catcher}`. Chefs who can't catch don't stop the item. Why a segment: a point test once per tick could step over a catch window narrower than one tick of flight (0.122 tile at a 0.37-tile lateral offset, against 8/60 = 0.133 tile per tick). The cone is tested as the intersection of two half-planes, which equals the angle test only while `targetHalfAngleDeg` < 90 (the tuning value is 60).
   2. The current tile has a **station**: if `canReceiveThrown`, the item goes onto it (into its cookware if it has one), emit `place {slot: thrower}`. Otherwise it lands (step 5).
-  3. The current tile is a **wall** or out of bounds → it lands (step 5).
+  3. The current tile is a **wall**, a **gate** or out of bounds → it lands (step 5).
   4. If the current tile is free floor, it becomes `lastFreeTile`. Water and retracted gangplank tiles don't change it. If `travelled ≥ throwRange`: when the current tile is water (or a retracted gangplank), `loseToWater`; otherwise it lands (step 5).
   5. **Land:** onto `lastFreeTile` if it is still free. Otherwise onto `findFreeFloorTile` from the current tile; if that finds nothing, `findFreeFloorTile` from `lastFreeTile` (G8). With none, `loseToWater`. A floor landing emits no event (the item's `loc` change shows it, G6).
   - Open note, not a rule: a flying item can clip diagonally between two diagonally touching walls or stations (only the tile holding its centre is tested). Recorded, not fixed; the 10 plain corner counters without a walkable side on the real levels are accepted for this reason.
@@ -1531,6 +1636,7 @@ Each station gets work from at most one player per tick: the first in slot order
   - Food in it is lost.
 
 ### 5.9 Gangplank and dynamic tiles
+The tiles of turning planks and of burning floor follow the same rules for settling chefs (§5.13, §5.14).
 - The cycle starts at `startsAtTick`, in phase 0 (extended) when `startsExtended`. During the countdown the tile is in its starting phase.
 - In `tick` (step 4), when `t − sinceTick ≥ ticks(duration of the current phase)`, toggle the phase and set `sinceTick = t`.
 - **On retract:**
@@ -1554,6 +1660,28 @@ Each station gets work from at most one player per tick: the first in slot order
 - **Leave:** the item is dropped immediately. The chef disappears from snapshots, collisions and targeting.
 - **Result:** `MatchResult` is `{ matchId, levelId, playerCount, score, stars, starThresholds: profile.starThresholds, ordersCompleted, ordersFailed, tipsTotal, bestCombo, players: every PlayerState (also removed) as { userId, slot, chefId, displayName, stats } }` (`chefId`: decision D-1, §1.7).
 
+### 5.11 Walkers
+- Walker n of a route starts at tick `ticks(offsetSeconds + n · everySeconds)` after play begins, walks the path from tile centre to tile centre at `speed` and is gone at its end. Its look is `looks[n % looks.length]`. Walkers are not stored: `walkersAt` computes them.
+- **Push** (`afterMove`, per walker within `chefRadius + walkerRadius` = 0.65 of the chef): beside or behind the walker the chef is moved straight away from it; ahead of it, to the side of its heading, the nearer side first, the other when the first is not walkable or would lead from the pavement onto the road; with neither, the walker squeezes past. A goal on the road is never applied to a chef on the pavement. The chef moves at most `walkerPushMax` (0.12), then tile collision runs.
+- **Nobody walks through a walker:** if after that the chef is still within 0.65, nearer than before its input, and its own movement and earlier pushes had already brought it nearer, it goes back to where it stood with `v = 0`.
+- Walkers move chefs only: not items, not flights.
+
+### 5.12 Cars and knock-out
+- Car n of a lane starts at `ticks(offsetSeconds + n · everySeconds)` after play begins and drives at `carSpeed` from 2 tiles outside one end to 2 tiles outside the other. `carWarnings` is true for a lane while its next car starts within `carWarnSeconds`.
+- **Hit** (step 6b): a present chef who is not out is knocked out when its centre is on a `road` tile **and** strictly inside a car's box (`VEHICLES`) grown by `carHitMargin` on every side. Beside the road a chef is safe, although the grown box of a van reaches 0.15 tiles past the edge of its lane (a scooter's 0.05).
+- **Knock-out:** emit `knockedOut` with the place; `dropHeldNearChef` from there with `avoidRoad` (its `place` event follows); the body goes to its spawn, facing 64, at rest, dash and cooldown 0; no activity; `outUntilTick = t + ticks(knockoutSeconds)`. While out the chef is not on the field: no inputs applied, no collision, no target for throws, not moved by planks or embers.
+- The knock-out is not predicted by the client.
+
+### 5.13 Turning planks
+- One clock for all planks of a level, from the start of play: rest `ticks(restSeconds)`, then a turn of `ticks(plankTurnSeconds)` (48), and so on. After k whole steps a plank points to `directions[k mod n]`.
+- A plank tile is walkable only while the planks rest and its plank points there and joins (`PlankRuntime.joins`).
+- In step 4 the tiles that are walkable at t − 1 and solid at t are set solid: their chefs are settled as on a retracting gangplank (§5.9), and floor items on them are lost to the water. `predictEnvStep` acts on the same tick.
+
+### 5.14 Eruption and floor fire
+- Eruption j starts at `S = startsAtTick + ticks(firstSeconds + j · everySeconds)`. `ticks(rumbleSeconds)` before it, phase becomes 1 and `rumble` is emitted. An eruption with less than 10 s left after S (`S + 600 > endsAtTick`) is left out altogether.
+- At S (phase 2) `embers[playerCount − 1]` tiles are drawn, one `rng.int` each and without putting back, from the floor tiles without a station that are no spawn, not one of the four tiles beside the counter that starts with the extinguisher, and not burning. Ember i lands at `S + i · ticks(emberStaggerSeconds) + ticks(emberFallSeconds)`. When none is left in the air, phase 0.
+- **Landing:** all tiles of the tick turn solid and burn; then chefs standing on them are settled (§5.9); then a loose ingredient lying there is destroyed (with its fillings), and food in anything else burns while the vessel stays. Emit `emberLanded` per tile. A burning tile is solid until it goes out (§5.5).
+
 ---
 
 ## 6. Renderer and audio public APIs (consumed by `@kc/web`)
@@ -1571,6 +1699,7 @@ The web picks a model key for each `ItemSnap` like this:
 - A container → `containerModelKey(def, false)`. If its contents form an exact dish of some menu recipe (game-core `finishedDishOf(container, items, menu)` returns that recipe), `dishModelKey(recipeId)` is drawn on it instead of the individual ingredients. The renderer holds no recipe rules.
 - The extinguisher or a dirty stack → `equipmentModelKey`.
 - Dirty plates and bowls on the dirty return or in the sink are drawn with the renderer's `setStackCounts`.
+- What moves has no `ItemSnap`: the web computes walkers, cars, warnings and planks with the functions of §3.11 from the latest `EnvSnap`s, takes embers and fires from the eruption's `EnvSnap`, and hands them to the renderer's `LevelView` (`track-renderer.md`).
 
 **Audio.** The public API of the audio engine (`apps/web/src/audio/index.ts`: `createAudioEngine`, `AudioEngine`, `mapEvent`, `attachVisibilityHandling`, `mountSoundBoard`, `OneShotName`, `LoopName`, `Volumes`, …) is owned by `track-audio.md`, section "## Public API", and is binding in the same way. Sounds with no `GameEvent` (footsteps, dash, chop hits, cooking and fire loops, the 30-second tempo change, the results fanfare) are triggered by the web track from snapshots and input, as that section describes. Saved volumes from `GET /api/settings` go to `setVolumes`.
 
@@ -1672,3 +1801,4 @@ The web picks a model key for each `ItemSnap` like this:
 - Socket event `room:none` (§1.4). `room:closed` reason `idle`.
 - Key action ids: `KEY_ACTIONS` (§1.3), i18n `bindings.<action>`.
 - Files: `packages/game-content/src/tuning.ts`, `packages/game-content/src/modelKeys.ts`, `packages/game-core/src/environment/gangplank.ts`.
+- Milestone 12: the ids of chapters 4 to 6, their themes, the mechanics `walkers`, `cars`, `turning-planks` and `eruption` and their events are listed in `id-registry.md`.

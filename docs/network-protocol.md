@@ -264,6 +264,7 @@ interface StationSnap {
   id: number;
   onFire?: boolean;
   progress?: number;              // 0–100: washing progress at a sink, or extinguishing progress on a burning station
+                                  // (a burning floor tile has its own, in EnvSnap.fires)
   plates?: number;                // clean count on a plate stack; dirty count on a sink or dirty return
   bowls?: number;                 // same, for bowls
 }
@@ -287,7 +288,12 @@ type GameEvent =
   | { e: "pickup" | "place" | "throw" | "catch" | "trash"; slot: number; itemId: number }
   | { e: "interactRejected"; slot: number; reason: string }   // a RejectReason (contracts.md §3.9)
   | { e: "countdown"; n: 3 | 2 | 1 | 0 }                      // 0 = "GO", sent at startsAtTick
-  | { e: "playerLeft" | "playerBack"; slot: number };
+  | { e: "playerLeft" | "playerBack"; slot: number }
+  | { e: "knockedOut"; slot: number; x: number; y: number }    // a car hit; where, in centi-tiles
+  | { e: "chefBack"; slot: number }                            // back at the spawn
+  | { e: "rumble" }                                            // an eruption is 3 s away
+  | { e: "emberLanded"; x: number; y: number }                 // the tile it set on fire
+  | { e: "floorFireOut"; x: number; y: number; sprayed: boolean };  // the tile; false: it burnt out
 
 interface MatchResult {
   matchId: string;
@@ -316,12 +322,15 @@ interface DifficultyProfile {
 }
 interface TileOverride { x: number; y: number; symbol: string }   // replaces the map symbol at (x, y)
 
-/** One environment mechanic's state. Changes only when its phase changes. */
+/** One environment mechanic's state, sent when it changed. */
 interface EnvSnap {
-  id: string;     // mechanic id, e.g. "gangplank"
-  phase: number;  // gangplank: 0 = extended, 1 = retracted
-  since: number;  // tick at which this phase began
-}
+  id: string;     // "gangplank", "walkers", "cars", "turning-planks" or "eruption"
+  phase: number;  // gangplank: 0 = extended, 1 = retracted. eruption: 0 = calm, 1 = rumble,
+                  // 2 = embers falling. walkers, cars, turning-planks: always 0
+  since: number;  // tick at which this phase began (walkers, cars, turning-planks: the start of play)
+  embers?: [number, number, number][];  // eruption: [x, y, tick at which it lands], in landing order
+  fires?: [number, number, number][];   // eruption: [x, y, extinguishing progress 0–100], row by row
+}                                       // at most 40 entries each; left out when empty
 
 /** Per-player statistics; the names match the MatchParticipant columns. */
 interface PlayerMatchStats {
@@ -340,10 +349,11 @@ const PLAYER_FLAG = {
   washing: 1 << 3,    // washed this tick
   spraying: 1 << 4,   // Space held while holding the extinguisher
   connected: 1 << 5,
+  out: 1 << 6,        // knocked out: not on the field; x and y are the chef's spawn
 };
 ```
 
-Units the types above leave open: `ItemLoc { t: "floor" }` is the tile centre in centi-tiles; `ItemLoc { t: "fly" }` `dx`, `dy` are centi-tiles per second; `ItemLoc { t: "in" }` `index` is the position in the parent's contents. Every `ItemSnap` and `StationSnap` in a delta is the entity's complete current state (a missing optional field means 0 / none / false), not a patch. Field-by-field derivation: `docs/plans/contracts.md` §4.
+Units the types above leave open: `ItemLoc { t: "floor" }` is the tile centre in centi-tiles; `ItemLoc { t: "fly" }` `dx`, `dy` are centi-tiles per second; `ItemLoc { t: "in" }` `index` is the position in the parent's contents. Walkers, cars and turning planks are not sent at all: both sides compute them from the level data and the ticks since `since`. Every `ItemSnap` and `StationSnap` in a delta is the entity's complete current state (a missing optional field means 0 / none / false), not a patch. Field-by-field derivation: `docs/plans/contracts.md` §4.
 
 ### Client → server
 
@@ -394,7 +404,18 @@ The client never sends positions, item ids or targets. The server works out the 
 
 For reconciliation to work, a snapshot's `PlayerSnap` for the receiving player's **own** slot also carries the movement state that doesn't show in a position: `vx`, `vy` (velocity, centi-tiles/s), `dashT` (dash time left, ticks) and `dashCd` (dash cooldown left, ticks). Other players' entries leave these out. The position and the velocity of the own entry are not rounded: at a tile corner a hundredth of a tile decides which way round a dash goes, and a replay from a rounded place could end up to 3 tiles away.
 
-Chef-to-chef pushing is not predicted. The server resolves it, and reconciliation absorbs the small difference. Dynamic tiles (the gangplank) are predicted from the snapshot's `env` state.
+Chef-to-chef pushing is not predicted. The server resolves it, and reconciliation absorbs the small difference. Dynamic tiles (the gangplank, turning planks, floor that embers are about to hit) are predicted from the snapshot's `env` state (`predictEnvStep` before each step), and so is the push of walkers (`predictAfterMove` after each step; the server pushes after each input too, so both push equally often).
+
+Moving things are not interpolated between snapshots as other chefs are. The client computes walkers, cars and planks for the moment at which its own predicted chef is drawn, so a walker who pushes it touches it on the screen. That time is smoothed and kept from 1 tick behind that moment to 4 ticks ahead of it; a larger lead is set back in one step. Nothing moves after the match has ended.
+
+**What prediction does not cover** (the measurements behind these numbers are of Milestone 12; "each way" is the one-way delay):
+
+- **The knock-out by a car is not predicted.** Until the server says so, a car seems to pass through the player's own chef.
+- **Beside walkers on an uneven connection** (messages late by 0 to 2 ticks): a chef who is pushed, walks against walkers or goes into a walker's back is corrected by at most 0.12 tiles; one who dashes back and forth against them by up to 0.45 (above 0.2 in under 0.1% of snapshots at 100 ms each way and under 2% at 250 ms). With rare long stalls (2% of messages 6 ticks late) at 250 ms: up to 1.3 tiles walking and 2.2 dashing; above 1.5 the correction is one visible jump.
+- **A floor fire going out under a chef who presses against it** gives exactly one correction, forward: 0.07–0.10, 0.23–0.37, 0.65–0.79 and 1.91–2.05 tiles at 0, 50, 100 and 250 ms each way. It needs no jitter. The end of a fire is not extrapolated.
+- **A dash beside a road** can glance off a station's corner onto the road, and a walker's push on a dashing chef can do the same a step later.
+- **After a stall** the client sends 15 queued inputs at once and the server takes at most 12: a correction of about 0.21 tiles.
+- **Moving things on a badly stalling connection** (2% of messages 12 ticks late): the drawn time is set back in 0.9% of frames, and a car visibly hops back by more than half a tile.
 
 ---
 

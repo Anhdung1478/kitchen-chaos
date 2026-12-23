@@ -19,9 +19,10 @@ The one list of identifiers every package and plan uses. Use these exact strings
 
 ## Stations and tiles
 - Station types: `counter`, `crate`, `board`, `stove`, `grill`, `sink`, `plate-stack`, `bowl-stack`, `dirty-return`, `serving-window`, `trash`
-- Tile types: `floor`, `wall`, `water`, `gangplank`
+- Tile types: `floor`, `wall`, `water`, `gangplank`, `road`, `gate`, `plank`
+- Map symbols of the tiles: `.` floor, `#` wall, `~` water, `=` gangplank, `:` road, `H` gate, `+` plank
 - Map symbols `U`, `F`, `M`, `S` are all a `stove`; they differ only in the cookware that starts on it (`pot`, `pan`, `steamer`, none). Map symbol `X` is a `counter` that starts with the `extinguisher` on it. A lowercase letter is a `crate` whose ingredient comes from the level's legend.
-- Station ids start at 1: copy the grid, apply the player-count profile's extra-station overrides (each replaces exactly a plain counter `C`), then scan row by row, then column by column; every station character (plain counters `C` and `X`, lettered stations and lowercase crate letters) gets the next id, the first being 1. Walls, floor, water, the gangplank and spawn digits are not stations. See `contracts.md` §2.2.
+- Station ids start at 1: copy the grid, apply the player-count profile's extra-station overrides (each replaces exactly a plain counter `C`), then scan row by row, then column by column; every station character (plain counters `C` and `X`, lettered stations and lowercase crate letters) gets the next id, the first being 1. Walls, floor, water, the gangplank, road, gates, planks and spawn digits are not stations. See `contracts.md` §2.2.
 
 ## Recipes
 Families (`RecipeDef.family`): `banh-mi`, `rice`, `pho`, `rolls`, `ramen`, `curry`
@@ -69,18 +70,27 @@ Recipe ids and their display names (`recipe.<id>`), per language (ruling; no sub
 | `curry-veggie` | `curry` | Veggie curry | Cà ri chay |
 
 ## Levels
-`first-grill`, `frying-corner`, `starter-kitchen`, `pho-stall`, `steam-corner`, `narrow-alley`, `busy-stalls`, `night-market`, `twin-decks`, `moving-plank`, `boiling-deck`, `slow-simmer`, `wide-water`, `dinner-rush`, `floating-restaurant`, and `test-kitchen` (test mode only)
+`first-grill`, `frying-corner`, `starter-kitchen`, `pho-stall`, `steam-corner`, `narrow-alley`, `busy-stalls`, `night-market`, `twin-decks`, `moving-plank`, `boiling-deck`, `slow-simmer`, `wide-water`, `dinner-rush`, `floating-restaurant`, `street-corner`, `crowded-pavement`, `zebra-crossing`, `two-way-street`, `rush-hour`, `first-flight`, `two-planks`, `three-baskets`, `paper-windmill`, `above-the-clouds`, `warm-ground`, `ash-rain`, `hot-stones`, `lava-river`, `crater-kitchen`, and `test-kitchen` (test mode only)
 
 ## Themes and chapters
-- Themes (a level's look): `starter-kitchen`, `night-market`, `floating-restaurant`, and `test-kitchen` (the test-only kitchen's).
-- Chapters, in order: `starter-kitchen`, `night-market`, `floating-restaurant`. A chapter's id is its theme. `test-kitchen` belongs to no chapter.
+- Themes (a level's look): `starter-kitchen`, `night-market`, `floating-restaurant`, `busy-street`, `sky-balloons`, `volcano-rim`, and `test-kitchen` (the test-only kitchen's).
+- Chapters, in order: `starter-kitchen`, `night-market`, `floating-restaurant`, `busy-street`, `sky-balloons`, `volcano-rim`. A chapter's id is its theme. `test-kitchen` belongs to no chapter.
 
 ## Chefs and slots
 - Chef presets: `tomato`, `basil`, `blueberry`, `mango`, `taro`, `peach`
 - Slot colours, slot 0–3: `coral`, `sky`, `lime`, `sun`
 
 ## Environment mechanics
-`gangplank`
+`gangplank`, `walkers`, `cars`, `turning-planks`, `eruption`
+
+- Walker looks: `shopper`, `porter`, `tourist`
+- Vehicles: `van`, `scooter`
+- Hazards (renderer): `ember`, `shadow`, `floor-fire`. Props (renderer): `car-sign`, `turning-plank`
+- Game events added with them: `knockedOut`, `chefBack`, `rumble`, `emberLanded`, `floorFireOut`. Player flag: `out`
+- Tuning keys: `walkerRadius`, `walkerPushMax`, `carSpeed`, `carWarnSeconds`, `carHitMargin`, `knockoutSeconds`, `plankTurnSeconds`, `rumbleSeconds`, `emberFallSeconds`, `emberStaggerSeconds`, `floorFireSeconds`
+
+## Sounds added with chapters 4 to 6
+One-shots: `carHorn`, `carPass`, `knockout`, `chefBack`, `walkerStep`, `plankCreak`, `plankLock`, `rumble`, `emberLand`. Loop: `wind`. A burning floor tile uses the `fire` loop with the key `floorfire:<x>,<y>`. The full list of sound names is in `track-audio.md`, "Public API".
 
 ## Model keys (renderer registry)
 | Key | Meaning |
@@ -95,11 +105,15 @@ Recipe ids and their display names (`recipe.<id>`), per language (ruling; no sub
 | `plated-bread:<cooked\|burnt>:<ids>` | The same 15 sets on a plate, for bread with fillings that is no dish of the menu: unfinished, or burnt. |
 | `dish:<recipeId>` | The finished dish, shown when a container's contents exactly match a recipe. Otherwise the contents are shown as individual ingredient models arranged on the container. |
 | `station:<stationType>` | A station. |
-| `tile:<tileType>` | A floor, wall, water or gangplank tile. |
+| `tile:<tileType>` | A floor, wall, water, gangplank, road, gate or plank tile. |
+| `walker:<look>` | A person walking through a street kitchen. |
+| `vehicle:<id>` | `van`, `scooter`. |
+| `hazard:<id>` | `ember`, `shadow`, `floor-fire`. |
+| `prop:<id>` | `car-sign`, `turning-plank`. |
 | `env:<theme>` | The decorative surroundings of a kitchen with that theme. |
 
 ## i18n keys
-`ingredient.<id>`, `ingredient.<id>.cooked` (only `soup-bones` = Broth and `curry-block` = Curry sauce), `recipe.<id>`, `level.<id>`, `chapter.<id>`, `chef.<id>`, `station.<type>`, `cookware.<id>`, `container.<id>`, `item.extinguisher`, `item.dirty-stack`, `method.<method>`, `state.<state>`, `prompt.<InteractRule kind>` and `prompt.chop` / `prompt.wash` / `prompt.spray`, `reject.<RejectReason>`, `bindings.<KeyAction>`, `fieldError.<FieldErrorCode>` (plus `fieldError.username_taken`, `fieldError.email_taken`), `error.<code>` (every REST code in `API_ERROR_CODES` and socket code in `SOCKET_ERROR_CODES`, `contracts.md` §1.3–§1.4). The `nameKey` fields in content data use exactly these keys.
+`levelBlurb.<levelId>`, `ingredient.<id>`, `ingredient.<id>.cooked` (only `soup-bones` = Broth and `curry-block` = Curry sauce), `recipe.<id>`, `level.<id>`, `chapter.<id>`, `chef.<id>`, `station.<type>`, `cookware.<id>`, `container.<id>`, `item.extinguisher`, `item.dirty-stack`, `method.<method>`, `state.<state>`, `prompt.<InteractRule kind>` and `prompt.chop` / `prompt.wash` / `prompt.spray`, `reject.<RejectReason>`, `bindings.<KeyAction>`, `fieldError.<FieldErrorCode>` (plus `fieldError.username_taken`, `fieldError.email_taken`), `error.<code>` (every REST code in `API_ERROR_CODES` and socket code in `SOCKET_ERROR_CODES`, `contracts.md` §1.3–§1.4). The `nameKey` fields in content data use exactly these keys.
 
 ## Protocol ids
 - Key actions (`KEY_ACTIONS` in `@kc/shared`): `moveUp`, `moveDown`, `moveLeft`, `moveRight`, `interact`, `prepare`, `dash`, `throw`, `settings`.

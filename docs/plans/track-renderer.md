@@ -358,6 +358,9 @@ export interface LevelLayout {
   /** Row-major, index y * width + x. A cell holding a station is "floor". */
   readonly tiles: readonly TileType[];
   readonly stations: readonly LevelStationLayout[];
+  /** Milestone 12: the car lanes, in the order of setCarWarnings, and the turning planks, in the order of setPlanks. */
+  readonly lanes?: readonly LaneLayout[];
+  readonly planks?: readonly PlankLayout[];
 }
 export interface LevelView {
   readonly root: Group;
@@ -372,6 +375,13 @@ export interface LevelView {
   /** World point of the progress ring above the station. */
   ringAnchor(id: number, out?: Vector3): Vector3;
   setGangplank(extension: number, warning: boolean): void; // no-op without a gangplank
+  /* Milestone 12, what moves. Each can be called every frame, allocates nothing, shows exactly what it is given
+     (the rest is hidden) and does nothing in a level without the thing. The pose types are in types.ts. */
+  setWalkers(poses: readonly WalkerPose[]): void;   // { look, x, y, angle, walked }
+  setCars(poses: readonly CarPose[]): void;         // { vehicle, x, y, angle }
+  setCarWarnings(lit: readonly boolean[]): void;    // one flag per lane of layout.lanes
+  setPlanks(poses: readonly PlankPose[]): void;     // { angle, joined, warning }, in the order of layout.planks
+  setEruption(pose: EruptionPose): void;            // { rumble 0-1, shadows: { x, y, grown }[], fires: { x, y }[] }
   readonly stats: { readonly drawCalls: number; readonly triangles: number };
   dispose(): void;
 }

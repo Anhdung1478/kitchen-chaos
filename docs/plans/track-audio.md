@@ -21,10 +21,15 @@ export type OneShotName =
   | "countdownTick" | "countdownGo"
   | "fanfare1" | "fanfare2" | "fanfare3"
   | "uiClick" | "uiHover"
-  | "playerLeft" | "playerBack";
+  | "playerLeft" | "playerBack"
+  // Milestone 12
+  | "carHorn" | "carPass" | "knockout" | "chefBack" | "walkerStep"
+  | "plankCreak" | "plankLock" | "rumble" | "emberLand";
 
 /** Looping sounds tied to something in the world. */
-export type LoopName = "boil" | "fry" | "steam" | "grill" | "fire" | "extinguisher";
+export type LoopName = "boil" | "fry" | "steam" | "grill" | "fire" | "extinguisher" | "wind";
+// A loop whose key starts with "floorfire:" has low priority: at most two sound, one is not started when the
+// pool is full, and other keys steal them first. The key "wind" is never stolen.
 
 export interface PlayOptions {
   /** Extra gain multiplier, 0–1. Default 1. Use about 0.5 for other chefs' sounds. */
@@ -144,6 +149,7 @@ The bridge from game events and snapshots to the engine (everything in this list
   - Cooking loops: for each station or cookware with something cooking, `startLoop("boil" | "fry" | "steam" | "grill", "cook:<stationId>")`; `stopLoop` when it stops. Fire: `startLoop("fire", "fire:<stationId>")` on `fireStart`, `stopLoop` on `fireOut`. Extinguisher: `startLoop("extinguisher", "spray:<slot>")` while a chef sprays.
   - Match timer: `setMusicTempo("final")` when 30 s remain; `startMusic()` at the match start (after the countdown's GO); `stopMusic()` at match end, then `play("fanfare1" | "fanfare2" | "fanfare3")` by stars (nothing for 0 stars).
   - Menu screens: `uiClick` and `uiHover` on buttons.
+  - Milestone 12: `carHorn`, `carPass`, `walkerStep`, `plankCreak`, `plankLock` and the `wind` loop are played by the web track from what it computes to draw; floor fires use `startLoop("fire", "floorfire:<x>,<y>")` for the two nearest to the own chef. `knockedOut`, `chefBack`, `rumble`, `emberLanded` and `floorFireOut` are mapped by `mapEvent`. The recipes of the new sounds are in `apps/web/src/audio/synth/` (`street.ts`, `sky.ts`, `volcano.ts`).
 
 ## Dependencies to install
 

@@ -38,7 +38,7 @@ All keys can be rebound in Settings, with up to two keys per action (moving uses
 - Tile size is 1 world unit. A chef is a circle with radius 0.35.
 - Walk speed is 4.2 units/s, reached with acceleration of 40 units/s².
 - A dash lasts 0.15 s at 11 units/s, with a 0.6 s cooldown. A dash ends at walking speed (no long slide).
-- Chefs collide with walls, stations and water. Chefs push each other gently instead of blocking.
+- Chefs collide with walls, stations, water and the gates of a street. Chefs push each other gently instead of blocking.
 
 ### Targeting
 A chef interacts with the **tile in front of it**: the station or floor item closest to the facing direction, within 1.1 units and 60°. The target gets a highlight outline, and a small prompt above it shows what E and Space would do (for example "E: Take Pork", "Space: Chop").
@@ -95,8 +95,11 @@ Each ingredient has a **state** — `raw`, `chopped`, `cooked` or `burnt` — an
 | Serving window | `O` | Put a finished dish here to serve it. |
 | Trash | `T` | Destroys an ingredient, or empties a plate, bowl or pot (you keep the container). The extinguisher put in it is back at its counter after 3 s, or as soon as that is free. |
 | Extinguisher | `X` | A counter that starts with the extinguisher on it. |
-| Water | `~` | Not walkable. Ingredients that land in it are lost. |
+| Water | `~` | Not walkable. Ingredients that land in it are lost. It is drawn as open sky in the Sky Balloons and as lava at the Volcano Rim, and works the same. |
 | Gangplank | `=` | Walkable only while extended (see Floating Restaurant). |
+| Road | `:` | Walkable. Cars drive on it (see Busy Street). |
+| Gate | `H` | Where walkers and cars come in and leave, on the border. Solid; a thrown ingredient stops at it as at a wall. |
+| Plank | `+` | Sky that a turning plank can lie on. Walkable only while a plank rests there between two balloons (see Sky Balloons). |
 | Spawn | `1`–`4` | Floor tile where chef 1–4 starts. |
 
 Cookware (pot, pan, steamer) is an item. It can be picked up, carried to a plate, and put on any stove. It keeps cooking only while it is on a stove. Food on a heat source keeps cooking when nobody is nearby, and can burn.
@@ -107,8 +110,16 @@ Cookware (pot, pan, steamer) is an item. It can be picked up, carried to a plate
 - Burnt cookware left on a stove for another 6 s, or a burnt item left on a grill for 6 s, sets the station on **fire**. The test is "at or past" that time: a burnt pot carried off a burning stove sets the next stove it is put on alight on its first heated tick.
 - Fire spreads to one random neighbouring counter-type station every 10 s (counted from the moment the station caught fire).
 - Fire spreads only to counters, chopping boards, stoves and grills. Crates, stacks, the sink, the dirty return, the trash and the serving window never burn.
+- Everything in this list up to the extinguisher is about burning **stations**. The floor burns only on the Volcano Rim (below).
 - A burning station can't be used and nothing can be put on it, except empty cookware on an empty stove. Any ingredient on it is burnt, and once the fire is out that food gives no burn warning again: left on the heat, it catches fire after another 6 s. **Items can still be taken off it**, so the extinguisher, a pot or a plate is never trapped by a fire. If the extinguisher falls in the water while its home counter is burning, it still reappears there when the counter is empty, so the extinguisher is never lost for good; other equipment waits for the fire to go out, and any occupied home waits.
-- The **extinguisher** is an item. Hold Space while facing a fire within 2 tiles: 1.5 s of spraying puts out one tile. A pot or pan whose food burnt keeps its "!" ring on the stove after the fire is out, until it is emptied (off the stove it shows no ring).
+- The **extinguisher** is an item. Hold Space while facing a fire within 2 tiles: 1.5 s of spraying puts out one tile. While it is being sprayed, a burning station or floor tile shows a green ring that fills (in every chapter). A pot or pan whose food burnt keeps its "!" ring on the stove after the fire is out, until it is emptied (off the stove it shows no ring).
+
+**Burning floor** (only where embers fall, see Volcano Rim):
+- A burning floor tile is solid. It burns for **30 s** and then goes out by itself, or 1.5 s of spraying ends it sooner.
+- It spreads like a station fire, every 10 s, but only to the counters, boards, stoves and grills beside it, never to another floor tile. So it lights a neighbour 10 s and 20 s after it began, if nobody stops it.
+- A loose ingredient lying on the tile is destroyed; food in a container or cookware burns, and the container or pot stays where it is.
+- A chef standing there is moved to the nearest free tile. That is at most 2.4 tiles, and it can be across a counter or a corner of lava only when every nearer tile is burning.
+- The extinguisher or a pot lying in a burning tile can't be picked up until the fire there is out (30 s at most). "Never trapped by a fire" above holds for station fires only.
 
 ## 5. Interactions (E)
 
@@ -155,6 +166,7 @@ The server resolves every interaction. The rules, in order of precedence (the ex
 - It lands at the first thing in its path:
   - A chef with empty hands, facing it, **catches** it, as long as it is still flying towards them (an item that has already passed a chef is not caught by that chef).
   - A station that can take it (empty counter, board, grill, or cookware that accepts it) **receives** it.
+  - A wall or the gate of a street stops it, and it drops before it.
   - Otherwise it drops on the last free floor tile, or is lost if that tile is water.
 
 ## 6. Recipes
@@ -232,7 +244,7 @@ Adding a recipe later only needs new data and, for new ingredients, a model gene
   - **Tip** depends on how much time was left: more than ⅔ left gives 12, more than ⅓ gives 8, otherwise 4.
   - **Combo:** serving the **oldest** open order raises the combo by 1, to at most ×4. Serving out of order resets it to ×1. Any expired order also resets it to ×1.
 - **Expired order:** −10 points (the score never drops below 0), a red flash and a buzzer.
-- **Stars:** the final score is compared with the level's three thresholds for this player count. The thresholds come from the balance model (`docs/balance.md`): an estimate, to be retuned by playtest. 1 star is set low and on its own: 25% of an average team's score in Chapter 1, rising to 40% in Chapter 3, but no more than a slow team of any size scores (its first dish by 40 s and then one every 40 s in Chapters 1 and 2, 35 s in Chapter 3, oldest order first), and never less than two served dishes. So it can be lower for a larger team. 2 stars is the average team's score and 3 stars is halfway from there to near-perfect play.
+- **Stars:** the final score is compared with the level's three thresholds for this player count. The thresholds come from the balance model (`docs/balance.md`): an estimate, to be retuned by playtest. 1 star is set low and on its own: 25% of an average team's score in Chapter 1, rising to 40% from Chapter 3 on, but no more than a slow team of any size scores (its first dish by 40 s and then one every 40 s in Chapters 1 and 2, 35 s from Chapter 3 on, oldest order first), and never less than two served dishes. So it can be lower for a larger team. 2 stars is the average team's score and 3 stars is halfway from there to near-perfect play.
 
 ## 8. Difficulty by player count
 
@@ -268,13 +280,16 @@ A level is data: an ASCII grid (legend in §4, with crate letters mapped per lev
 **Spawns** follow player order, not room slot: the players, sorted by slot, take spawns `1`, `2`, `3`, `4` in that order. So with two players in slots 0 and 2 they still start on spawns 1 and 2.
 
 ### Campaign: chapters and stages
-The game is played stage by stage ([Milestone 11](plans/milestone-11.md); no story). Three chapters, each with its own look, played in order:
+The game is played stage by stage ([Milestone 11](plans/milestone-11.md); no story). Six chapters, each with its own look, played in order (30 stages, 90 stars). Chapters 4 to 6 came with [Milestone 12](plans/milestone-12.md):
 
 | Chapter | Theme | Stages | Dishes |
 |---|---|---|---|
 | 1. Starter Kitchen (Bếp Tập Sự) | starter kitchen | 3 | 2 to 3 ingredients |
 | 2. Night Market (Chợ Đêm) | night market | 5 | 4 ingredients from stage 2-4 |
 | 3. Floating Restaurant (Nhà Hàng Nổi) | floating restaurant | 7 | 2 to 3, up to 4; only 4 in stage 3-7 |
+| 4. Busy Street (Phố Đông Người) | busy street: walkers and cars | 5 | 2 to 4 ingredients |
+| 5. Sky Balloons (Khinh Khí Cầu) | sky balloons: turning planks | 5 | 2 to 4 ingredients |
+| 6. Volcano Rim (Miệng Núi Lửa) | volcano rim: eruptions | 5 | 2 to 4 ingredients |
 
 A stage has a number, "2-3" being the third stage of chapter 2.
 
@@ -547,6 +562,298 @@ With one player nothing has to be handed over: the chef carries everything, cont
 
 The level is designed for passing ingredients across the middle counters: one cook who tops up a hot pot one trip at a time across the plank waits lets the dish burn, while two chefs, or filling the pot off the heat, manage comfortably.
 
+### Chapter 4 — Busy Street
+A kitchen on the pavement of a town street. Two things move through it, and both follow fixed timetables, so a team can learn them.
+
+- **Walkers** (shoppers, porters and tourists) walk fixed straight routes from gate to gate and push a chef aside. A chef cannot walk through one: walk round or behind. A walker never pushes a chef from the pavement onto a road, and it moves no items.
+- **Cars** drive along their lanes at 7 tiles/s, vans and scooters. A blinking sign at the gate warns 2 s before each car. A chef whose centre is **on the road** and within the car's reach (its size and 0.2 tiles more) is knocked out: what they hold drops on the nearest free tile that is not road, and they come back at their spawn after 2 s. On the pavement a chef is always safe. A painted crossing shows where to cross; it does not protect.
+
+### Stage 4-1 — Street Corner (15 × 9, 4 min)
+One walker route straight across the middle of a small kitchen, a walker every 7 s. Menu: **Special bánh mì**, **Pork & lettuce bánh mì**, **Pork & cucumber bánh mì**, **Egg & cucumber bánh mì**.
+Crates: `b` bread, `k` pork, `l` lettuce, `u` cucumber, `e` egg, `c` carrot.
+```
+###############
+#CukCGGCBBlbcC#
+#.............#
+#e.1.......2.X#
+H.............H
+#F.3.......4.T#
+#.............#
+#CDKCPCCOCCCCC#
+###############
+```
+A third grill joins at the top for 3 players, and a third board for 4.
+
+### Stage 4-2 — Crowded Pavement (15 × 11, 4.5 min)
+Two routes cross in the middle of the kitchen, a walker every 8 s on each. Menu: **Beef phở**, **Chicken phở**, **Grilled pork rolls**, **Veggie rolls**.
+Crates: `n` soup bones, `v` rice noodles, `h` chicken, `p` rice paper, `k` pork, `l` lettuce, `u` cucumber, `f` beef.
+```
+#######H#######
+#CnvhUU.CpkluC#
+#.............#
+#..1.......2..#
+#f..CB...BC..G#
+H.............H
+#X..CC...CC..T#
+#..3.......4..#
+#.............#
+#CDKCCW.PCCOCC#
+#######H#######
+```
+A third pot joins for 3 players and a board for 4.
+
+### Stage 4-3 — Crossing the Road (15 × 10, 4.5 min)
+The first road: one lane splits the kitchen into two halves, with a van every 12 s. Menu: **Pork & cucumber rice**, **Carrot fried rice**, **Onion fried rice**, **Pork & egg rice**.
+Crates: `r` rice, `k` pork, `e` egg, `c` carrot, `o` onion, `u` cucumber.
+```
+###############
+#CrkeCBBCcouCC#
+#.............#
+#X...CC.CC...C#
+#..1.......2..#
+H:::::::::::::H
+#..3.......4..#
+#...CC.C.CC...#
+#.............#
+#CUFGCPCOCDKTC#
+###############
+```
+A pan joins at the bottom for 3 players and a board for 4.
+
+### Stage 4-4 — Two-Way Street (17 × 11, 5 min)
+Two lanes from top to bottom, a van one way and a scooter the other, each every 10 s. Menu: **Special beef phở**, **Special chicken phở**, **Special bánh mì**, **Shrimp & lettuce rolls**.
+Crates: `n` soup bones, `v` rice noodles, `f` beef, `j` herbs, `h` chicken, `b` bread, `k` pork, `u` cucumber, `c` carrot, `p` rice paper, `s` shrimp, `l` lettuce.
+```
+########HH#######
+#CnvfjhC::CUUUMC#
+#C......::.....G#
+#b.1....::...2.G#
+#k...B..::..C..X#
+#u...B..::..C..O#
+#c...C..::..C..K#
+#p.3....::...4.D#
+#s......::.....T#
+#ClCCCCC::CWCPCC#
+########HH#######
+```
+A board joins for 3 players and a pot for 4.
+
+### Stage 4-5 — Rush Hour (17 × 11, 5 min)
+A road with two lanes (a van one way, a scooter the other, each every 12 s), a walker route that crosses it from top to bottom every 12 s and another along the lower pavement every 6 s. Menu: **Special bánh mì**, **Pork & egg bánh mì**, **Pork & egg rice**, **Special fried rice**, **Pork & noodle rolls**.
+Crates: `b` bread, `k` pork, `u` cucumber, `c` carrot, `e` egg, `o` onion, `l` lettuce, `r` rice, `p` rice paper, `v` rice noodles.
+```
+########H########
+#CbkuCBB.BBCceoC#
+#l.............r#
+#C.1.CC...CC.2.p#
+#X.3.........4.v#
+H:::::::::::::::H
+H:::::::::::::::H
+H...............H
+#T.............G#
+#CUUFFCP.COCKDGC#
+########H########
+```
+A pot joins for 3 players and a board for 4.
+
+### Chapter 5 — Sky Balloons
+The kitchen is split between baskets that hang under hot-air balloons, with open sky (`~`, `+`) between them.
+
+- **Turning planks** turn a quarter turn round their pivot, all on one clock: they rest, then turn for 0.8 s. A plank can be walked on only while it rests with its far end at a basket. The lamp beside each plank blinks during the last 1.5 s of every rest.
+- When a plank leaves, a chef on it is moved to the nearer basket floor, and anything lying on it falls: ingredients are lost, equipment returns to its home station. Throwing across the sky works as across water.
+
+### Stage 5-1 — First Flight (16 × 10, 4.5 min)
+Two baskets and one plank, which rests for 8 s; it joins them only at every other rest. Menu: **Egg ramen**, **Chicken ramen**, **Shrimp ramen**, **Veggie rolls**.
+Crates: `n` soup bones, `e` egg, `g` wheat noodles, `h` chicken, `s` shrimp, `p` rice paper, `l` lettuce, `u` cucumber.
+```
+~~~~~~~~~~~~~~~~
+~Cneg#~~~#UUMC#~
+~h...C~~~C....W~
+~s.1..+++..2..P~
+~p...C~~~C....O~
+~l...C~~~C....K~
+~u.3.B~~~C..4.D~
+~C...B~~~#....T~
+~#CCC#~~~#CXCC#~
+~~~~~~~~~~~~~~~~
+```
+A pot joins for 3 players and a board for 4.
+
+### Stage 5-2 — Two Planks (17 × 11, 4.5 min)
+Two baskets and two planks, resting 7 s. They take turns: one is there while the other is away. Menu: **Chicken curry**, **Potato curry**, **Pork & cucumber rice**, **Carrot fried rice**.
+Crates: `r` rice, `k` pork, `c` carrot, `h` chicken, `t` potato, `y` curry block, `e` egg, `u` cucumber.
+```
+~~~~~~~~~~~~~~~~~
+~Crkc#~~~#UUUFC#~
+~h....+++......F~
+~t.1.C~~~C..2..G~
+~y...C~~~C.....X~
+~e...B~~~C.CC..O~
+~u...B~~~C.CC..P~
+~C.3.C~~~C..4..K~
+~C....+++......D~
+~#CCC#~~~#CCCTC#~
+~~~~~~~~~~~~~~~~~
+```
+A pot joins for 3 players and a board for 4.
+
+### Stage 5-3 — Three Baskets (17 × 11, 5 min)
+Three baskets and two planks, resting 6 s. Menu: **Special beef phở**, **Chicken phở**, **Shrimp & lettuce rolls**, **Grilled pork rolls**.
+Crates: `n` soup bones, `v` rice noodles, `f` beef, `h` chicken, `j` herbs, `p` rice paper, `k` pork, `s` shrimp, `l` lettuce.
+```
+~~~~~~~~~~~~~~~~~
+~Cfhj#~~~#UUnvM#~
+~p...B~~~C.....X~
+~l.1.B~~~C.2...G~
+~C....+++......G~
+~CksC#+~~~~~~+~~~
+~~~~~~+~~~~~~+~~~
+~~~K....3.4....O~
+~~~D...........T~
+~~~#CCWCCCCPCCC#~
+~~~~~~~~~~~~~~~~~
+```
+A pot joins for 3 players and a board for 4.
+
+### Stage 5-4 — Paper Windmill (15 × 11, 5.5 min)
+Stoves in a middle basket, with four short planks round it, resting 5 s. At every rest one plank reaches each side basket. Menu: **Chicken curry**, **Chicken & potato curry**, **Veggie curry**, **Pork & egg rice**.
+Crates: `r` rice, `t` potato, `y` curry block, `h` chicken, `c` carrot, `e` egg, `k` pork, `u` cucumber.
+```
+~~~~~~~~~~~~~~~
+~#rt~~UUC~~CC#~
+~y..~~...~~..P~
+~h..++.2.++..C~
+~c..~~...~~..O~
+~B.1~~...~~4.C~
+~B..~~.3.~~..K~
+~e..++...++..D~
+~C..~~...~~..T~
+~#ku~~FGX~~CC#~
+~~~~~~~~~~~~~~~
+```
+A pot joins for 3 players and a board for 4.
+
+### Stage 5-5 — Above the Clouds (17 × 11, 5.5 min)
+Three baskets and three long planks, resting 5 s. Menu: **Special ramen**, **Shrimp & egg ramen**, **Special beef phở**, **Special chicken phở**, **Shrimp & lettuce rolls**.
+Crates: `n` soup bones, `e` egg, `g` wheat noodles, `v` rice noodles, `h` chicken, `s` shrimp, `f` beef, `j` herbs, `l` lettuce, `p` rice paper.
+```
+~~~~~~~~~~~~~~~~~
+~~~#hesCBBfjl#~~~
+~~~p.........v~~~
+~~~C...1.4...C~~~
+~~~~~~+~~~+~~~~~~
+~~~~~~+~~~+~~~~~~
+~#UUU#+~~~+#PWC#~
+~M...2.~~~.3...O~
+~M.....+++.....K~
+~#ngXC#~~~#CDTC#~
+~~~~~~~~~~~~~~~~~
+```
+A pot joins for 3 players and a board for 4.
+
+### Chapter 6 — Volcano Rim
+A stone kitchen on the edge of a volcano. Lava (`~`) works as water.
+
+- **Eruptions** come on a fixed clock. Three seconds of rumble (trembling stones, a sound and the message "Eruption! Watch the shadows!") warn of each. Then embers fall: a shadow grows on each tile about to be hit, and 1.5 s later the ember lands there, 0.4 s after the one before. More players get more embers. Which tiles are hit is drawn at random for every match; never a spawn, and never a tile beside the counter that starts with the extinguisher. An eruption with less than 10 s of the match left after it starts does not happen.
+- The tiles that are hit catch fire (see "Burning floor" in §4).
+
+| Stage | First eruption | Then every | Embers for 1 / 2 / 3 / 4 players |
+|---|---|---|---|
+| 6-1 | 30 s | 50 s | 2 / 2 / 3 / 4 |
+| 6-2 | 26 s | 47 s | 2 / 3 / 4 / 5 |
+| 6-3 | 24 s | 44 s | 3 / 4 / 5 / 6 |
+| 6-4 | 22 s | 41 s | 3 / 5 / 6 / 7 |
+| 6-5 | 20 s | 38 s | 4 / 6 / 7 / 8 |
+
+### Stage 6-1 — Warm Ground (15 × 10, 4.5 min)
+An open kitchen, to meet the eruption in. Menu: **Pork & cucumber rice**, **Pork & cucumber bánh mì**, **Pork & lettuce bánh mì**, **Pork & egg rice**.
+Crates: `r` rice, `k` pork, `b` bread, `u` cucumber, `l` lettuce, `e` egg.
+```
+###############
+#CrkbCGGCBBulC#
+#.............#
+#.1..CCXCC..2.#
+#.............#
+#~~.........~~#
+#.3.........4.#
+#.............#
+#CUUCPCOCDKTFe#
+###############
+```
+A grill joins at the top for 3 players and a pot for 4.
+
+### Stage 6-2 — Ash Rain (15 × 11, 4.5 min)
+A ring round a pool of lava. Menu: **Chicken ramen**, **Shrimp ramen**, **Shrimp & lettuce rolls**, **Special ramen**.
+Crates: `n` soup bones, `g` wheat noodles, `e` egg, `h` chicken, `s` shrimp, `p` rice paper, `l` lettuce.
+```
+###############
+#CngeUUhCMMCXC#
+#.............#
+#.1.........2.#
+#s..CC~~~CC..C#
+#p..BC~~~CB..C#
+#l..CC~~~CC..T#
+#.3.........4.#
+#.............#
+#CCPCWCOCCDKCC#
+###############
+```
+A pot joins for 3 players and a board for 4.
+
+### Stage 6-3 — Hot Stones (17 × 11, 5 min)
+Two pools and three ways between them. Menu: **Special beef phở**, **Special chicken phở**, **Fresh spring rolls**, **Pork & noodle rolls**.
+Crates: `n` soup bones, `v` rice noodles, `f` beef, `j` herbs, `h` chicken, `p` rice paper, `s` shrimp, `l` lettuce, `k` pork.
+```
+#################
+#CnvfjhCBBCpslkC#
+#...............#
+#.1...........2.#
+#..~~..CXC..~~..#
+#..~~.......~~..#
+#..~~..CCC..~~..#
+#.3...........4.#
+#...............#
+#CUUUMCGCWPCOKDT#
+#################
+```
+A pot joins for 3 players and a board for 4.
+
+### Stage 6-4 — Lava River (17 × 11, 5 min)
+A river of lava with two stone bridges. Menu: **Chicken & potato curry**, **Potato curry**, **Pork & egg rice**, **Pork & noodle rolls**.
+Crates: `r` rice, `k` pork, `e` egg, `u` cucumber, `p` rice paper, `l` lettuce, `v` rice noodles, `y` curry block, `h` chicken, `t` potato.
+```
+#################
+#CrkeuC~~CUUUFCC#
+#p.....~~......G#
+#l.1.........2.G#
+#v.............C#
+#y...B.~~.C....X#
+#h...B.~~.C....O#
+#t..3.......4..C#
+#C.............C#
+#CCCCTC~~CPCCKDC#
+#################
+```
+A pan joins for 3 players and a pot for 4.
+
+### Stage 6-5 — Crater Kitchen (17 × 11, 5.5 min)
+A ring round the crater, with narrow ways in. Menu: **Pork & egg bánh mì**, **Pork & egg rice**, **Special fried rice**, **Chicken & potato curry**, **Special bánh mì**. A lone player is never ordered the pork & egg rice.
+Crates: `b` bread, `k` pork, `e` egg, `l` lettuce, `r` rice, `u` cucumber, `c` carrot, `o` onion, `y` curry block, `h` chicken, `t` potato.
+```
+#################
+#CbkelCBBCrucoCC#
+#...............#
+#.1...~~~~~...2.#
+#y..~~.....~~..G#
+#h.....CXC.....G#
+#t..~~.....~~..C#
+#.3...~~~~~...4.#
+#...............#
+#CUUFFCPCOCKDTCC#
+#################
+```
+A pot joins for 3 players and a grill for 4.
+
 ## 10. Chefs
 
 Six original chef presets, chosen in the lobby and the profile. They differ in body colour, hat and face.
@@ -574,13 +881,16 @@ Chef build: a rounded capsule body with a short torso and a big head, stubby arm
   - **Starter Kitchen:** cream tiles and wooden counters.
   - **Night Market:** dark-blue night with string lights and stall awnings.
   - **Floating Restaurant:** wooden decks, water with a moving shader, lanterns.
+  - **Busy Street:** a paved town street in daylight, with a painted road, car signs and people passing through.
+  - **Sky Balloons:** wicker baskets with rope rails under striped balloons, clouds far below.
+  - **Volcano Rim:** dark stone, glowing lava and the cone of the volcano behind.
 - **Animations:** idle bob, walk and run cycles (leg swing, body sway), a dash stretch, pick-up and put-down arm moves, carry pose, chop loop, stir/cook loop, throw swing, serve push.
 - **Effects:** steam from pots and steamers, oil spatter on pans, chopping flecks, smoke and flames for burning and fire, an extinguisher spray, confetti and a "+points" pop for a served order, red flashes for expiry, and a big 3-2-1-COOK! countdown.
 - **Quality settings:**
   - **Low:** no shadows, no AO, fewer particles.
   - **Medium:** shadows on.
   - **High:** shadows and AO.
-  - Low also draws the Floating Restaurant's water flat. Edge smoothing changes from the next match; everything else applies at once. Looping decorative motion (twinkling lights, sway, water, steam) holds still when the operating system asks for reduced motion.
+  - Low also draws the Floating Restaurant's water flat. Edge smoothing changes from the next match; everything else applies at once. Looping decorative motion (twinkling lights, sway, water, steam, lava) holds still when the operating system asks for reduced motion.
 
 ## 12. Audio
 
@@ -591,6 +901,9 @@ All sound effects are made with the WebAudio API at runtime, with no audio files
 - serve ding, success jingle, expired-order buzzer
 - burn-warning beeps, fire crackle, extinguisher hiss
 - countdown ticks and GO
+- car horn and passing car, a knock-out and the chef's return, walkers' steps
+- wind, plank creak and lock
+- eruption rumble and ember impact
 - results fanfare (1, 2 or 3 stars)
 
 Background music is a light, generated loop that speeds up in the last 30 s. Volumes (master, music and SFX) are saved per account. Audio starts after the first click or key press, because browsers block autoplay.
@@ -600,7 +913,7 @@ Background music is a light, generated loop that speeds up in the last 30 s. Vol
 - **Authentication:** Login, Register and "Forgot password?" with errors shown inline. A forgotten password is reset on one screen: the player enters the account's email, and the page moves on only when an account uses it. Next it asks for the 6-digit code from the mail, and nothing else. After the right code the same box grows to take the new password. The player then logs in with it. If the server can't be reached, a "can't reach the server" screen with Retry is shown instead of the login form.
 - **Main menu:** Play (create or join a room), Profile, Match history, How to play, Settings, Logout.
 - **Lobby:** room code with a copy button, 4 slots (name, chef preview, ready, host crown), the map picker (host only) with that map's difficulty for the current player count, and the Start button (host; enabled when everyone who is in is ready; a host who is alone in the room can start at once, without the ready flag, but waits while a disconnected teammate still holds a slot).
-- **HUD:** orders across the top, then score with combo, the timer, a connection badge, name tags over chefs and progress rings over stations.
+- **HUD:** orders across the top, then score with combo, the timer, a connection badge, name tags over chefs and progress rings over stations. Messages in the middle of the screen say "Ouch! Back in a moment…" to a knocked-out chef and "Eruption! Watch the shadows!" when one starts.
 - **Results:** team score, stars, completed and failed orders, tips, a per-player table (Served, Chopped, Cooked, Washed), a personal-best badge, and for the host Play again and Back to lobby. Other players see "Waiting for host" and a Leave room button.
 - **Profile:** username, display name, chef, total matches, best score and stars per level, recent matches.
 - **Settings:** volumes, graphics quality, key bindings, fullscreen, language (English or Tiếng Việt).
