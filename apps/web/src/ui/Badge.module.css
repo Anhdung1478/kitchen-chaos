@@ -15,10 +15,6 @@
   --kc-badge-ink: var(--kc-good);
 }
 
-.warning {
-  --kc-badge-ink: var(--kc-warn);
-}
-
 .danger {
   --kc-badge-ink: var(--kc-bad);
 }
@@ -27,12 +23,7 @@
   --kc-badge-ink: var(--kc-egg-200);
 }
 
-.personalBest {
-  --kc-badge-ink: var(--kc-gold-400);
-}
-
 .success::before,
-.warning::before,
 .danger::before,
 .slot::before {
   content: "";
@@ -41,14 +32,4 @@
   height: calc(0.5 * var(--kc-unit));
   background: var(--kc-badge-mark, currentcolor);
   border-radius: 50%;
-}
-
-/* An icon says it already. */
-.badge:has(> svg)::before {
-  display: none;
-}
-
-.personalBest svg {
-  fill: currentcolor;
-  filter: drop-shadow(0 0 0.25em var(--kc-star-glow));
 }

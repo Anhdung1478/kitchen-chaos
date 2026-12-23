@@ -289,31 +289,10 @@
 /*
  * The names of the older, light theme. New styles do not use them: each screen's stylesheet moves to
  * the tokens above, and a name goes when nothing reads it. Until then they mean dark things here.
- * Note that --kc-ink-* is text (light now) and --kc-white a well (dark now).
+ * Note that --kc-white is a well (dark now).
  */
 :root {
-  --kc-ink-800: var(--kc-egg-50);
-  --kc-ink-600: var(--kc-egg-400);
-  --kc-cream-50: var(--kc-then-900);
-  --kc-cream-100: var(--kc-then-800);
-  --kc-cream-200: var(--kc-then-700);
-  --kc-cream-300: var(--kc-trim-dim);
   --kc-white: var(--kc-then-950);
-  --kc-tomato-400: var(--kc-son-400);
-  --kc-tomato-500: var(--kc-son-500);
-  --kc-tomato-600: var(--kc-son-600);
-  --kc-tomato-800: var(--kc-son-800);
-  --kc-chili-700: var(--kc-bad);
-  --kc-chili-900: var(--kc-son-800);
-  --kc-chili-200: rgba(255, 111, 88, 0.16);
-  --kc-basil-600: var(--kc-jade-700);
-  --kc-basil-500: var(--kc-jade-500);
-  --kc-basil-800: var(--kc-jade-900);
-  --kc-basil-200: var(--kc-jade-300);
-  --kc-yolk-400: var(--kc-gold-400);
-  --kc-yolk-700: var(--kc-gold-700);
-  --kc-yolk-200: var(--kc-gold-200);
-  --kc-blueberry-600: var(--kc-gold-200);
   --kc-disabled-bg: var(--kc-then-800);
   --kc-disabled-ink: var(--kc-egg-600);
   --kc-disabled-edge: var(--kc-then-600);
@@ -328,7 +307,6 @@
   --kc-radius-md: var(--kc-radius-control);
   --kc-radius-lg: var(--kc-radius-plate);
   --kc-radius-xl: var(--kc-radius-plate);
-  --kc-radius-pill: var(--kc-radius-cell);
 
   --kc-shadow-edge-sm: none;
   --kc-shadow-edge-md: none;

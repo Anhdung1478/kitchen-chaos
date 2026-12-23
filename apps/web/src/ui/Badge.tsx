@@ -1,11 +1,10 @@
 import type { CSSProperties, ReactNode } from "react";
 import { cx } from "./cx";
-import { Icon } from "./icons";
 import styles from "./Badge.module.css";
 
 const SLOT_COLOURS = ["coral", "sky", "lime", "sun"] as const;
 
-/** A small status: coloured text with a dot (a star for a personal best). It has no box. */
+/** A small status: coloured text with a dot. It has no box. */
 export function Badge({
   variant = "neutral",
   slot,
@@ -14,7 +13,7 @@ export function Badge({
   upper = false,
   "data-testid": testId,
 }: {
-  variant?: "neutral" | "success" | "warning" | "danger" | "slot" | "personalBest";
+  variant?: "neutral" | "success" | "danger" | "slot";
   slot?: number;
   children: ReactNode;
   className?: string;
@@ -32,7 +31,6 @@ export function Badge({
       style={style}
       data-testid={testId}
     >
-      {variant === "personalBest" ? <Icon name="star" size={14} /> : null}
       {children}
     </span>
   );
