@@ -17,11 +17,11 @@
 // every walker, car and plank to the tick; an ember it knows no earlier than a player, from the moment its
 // shadow shows. On the other hand it never dashes and makes one dish at a time. It was improved while
 // looking at seeds 1 to 6 of chapter 6.
-import { getLevel } from "@kc/game-content";
+import { CHAPTERS, getLevel } from "@kc/game-content";
 import { describe, expect, it } from "vitest";
 import { content } from "../content";
 import { cookAndServe, washReturned } from "../testing/bot";
-import { NEW_MECHANIC_STAGES } from "../testing/chapterGroups";
+import { chapterGroups } from "../testing/chapterGroups";
 import {
   burningWork,
   drive,
@@ -35,7 +35,7 @@ import {
 } from "../testing/solo";
 import { buildResult } from "./result";
 
-const LEVELS = NEW_MECHANIC_STAGES;
+const LEVELS = chapterGroups(CHAPTERS, getLevel).withNewMechanics;
 /** The scripted chef may use at most this share of a deadline: a slower human still has room. */
 const MAX_DEADLINE_SHARE = 0.6;
 
