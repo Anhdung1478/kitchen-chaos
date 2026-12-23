@@ -13,9 +13,14 @@ import {
 } from "../testing/model-assertions";
 import { floorGeometry, setGangplankState, THEME_SHAPES, wallGeometry } from "./tiles";
 
-/** Per-cell triangle ceilings: slabs, pavers and wall blocks stay near 100; the floating plank deck and railing are heavier. */
+/**
+ * Per-cell triangle ceilings: the old slabs, pavers and wall blocks stay near 100. The floating plank deck and railing
+ * are heavier, and the new themes have the same room (the level's static budget still holds).
+ */
 const tileTriangles = (theme: string): { floor: number; wall: number } =>
-  theme === "floating-restaurant" ? { floor: 340, wall: 240 } : { floor: 110, wall: 120 };
+  ["starter-kitchen", "night-market", "test-kitchen"].includes(theme)
+    ? { floor: 110, wall: 120 }
+    : { floor: 340, wall: 240 };
 
 const kits: RendererKit[] = [];
 function kit(): RendererKit {
