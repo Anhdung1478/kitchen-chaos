@@ -6,7 +6,7 @@ import { errorMessage } from "../../i18n/labels";
 import { useT } from "../../i18n/useT";
 import type { MatchResult } from "../../net/protocol";
 import { roomClient, type AckResult } from "../../net/roomClient";
-import { selectIsHost, useRoom } from "../../state/room";
+import { useRoom } from "../../state/room";
 import { useMatchHud } from "../../state/matchHud";
 import { useSession } from "../../state/session";
 import { prefersReducedMotion } from "../../scene/reducedMotion";
@@ -105,7 +105,10 @@ function Medal({ won }: { won: boolean }) {
 /** The results screen. The phase router decides when it shows; it never navigates by phase. */
 export function ResultsScreen() {
   const t = useT();
-  const room = useRoom((s) => s.room);
+  const live = useRoom((s) => s.room);
+  // Once the room is somewhere else this screen is about to go: it stays as it was until then.
+  const [room, setRoom] = useState(live);
+  if (live !== room && live?.phase === "results") setRoom(live);
   // A result or saved line from another match (a failed match leaves the old one behind) is absent.
   const currentMatch = room?.matchId ?? null;
   const result = useMatchHud((s) =>
@@ -115,7 +118,7 @@ export function ResultsScreen() {
     s.saved !== null && s.saved.matchId === currentMatch ? s.saved : null,
   );
   const userId = useSession((s) => s.user?.id);
-  const isHost = useRoom((s) => selectIsHost(s, userId));
+  const isHost = userId !== undefined && room?.hostUserId === userId;
   const restartReq = useRequest();
   const nextReq = useRequest();
   const lobbyReq = useRequest();

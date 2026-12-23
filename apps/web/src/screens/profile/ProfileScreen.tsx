@@ -13,6 +13,7 @@ import type { LevelProgressDto, MatchHistoryEntry, ProfileDto } from "../../net/
 import { useSession } from "../../state/session";
 import { useToasts } from "../../state/toasts";
 import { Button, ChefPortrait, Heading, Panel, ScreenFrame, StarRating, TextField } from "../../ui";
+import { cx } from "../../ui/cx";
 import { useLanguage } from "../../i18n/language";
 import { PersonalBestBadge } from "../history/PersonalBestBadge";
 import { stageLabel } from "../../campaign/stageLabel";
@@ -413,7 +414,12 @@ export function ProfileScreen() {
   return (
     <ScreenFrame title={t("profile.title")} onBack={() => void navigate(PATHS.menu)} fill>
       {load.status === "loading" ? (
-        <p className={styles.state} role="status" data-testid="profile-loading">
+        <p
+          className={cx("kc-late", styles.state)}
+          role="status"
+          data-testid="profile-loading"
+          data-waiting=""
+        >
           {t("common.loading")}
         </p>
       ) : load.status === "error" ? (

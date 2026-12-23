@@ -68,12 +68,28 @@ export class Glide {
   }
 }
 
-const NAMES = ["id", "role", "data-testid", "aria-labelledby", "aria-modal", "name"];
+const NAMES = ["id", "data-testid", "aria-labelledby", "aria-modal", "name"];
 
 /**
- * Fades out a picture of an element that has just left the page. The picture is dead: it takes no
- * press and no focus, says nothing, and no test or label finds it.
+ * Makes an element a picture: it takes no press and no focus, says nothing, and no test or label finds
+ * it. The roles stay, for the styles that go by them; what is hidden from everybody has none.
  */
+export function deaden(picture: HTMLElement): void {
+  for (const el of [picture, ...picture.querySelectorAll<HTMLElement>("*")])
+    for (const name of NAMES) el.removeAttribute(name);
+  // A page has one h1, and it is the living one.
+  for (const h1 of picture.querySelectorAll("h1")) {
+    const title = document.createElement("div");
+    for (const { name, value } of h1.attributes) title.setAttribute(name, value);
+    title.append(...h1.childNodes);
+    h1.replaceWith(title);
+  }
+  picture.setAttribute("aria-hidden", "true");
+  picture.setAttribute("inert", "");
+  picture.classList.add("kc-leaving");
+}
+
+/** Fades out a dead picture (`deaden`) of an element that has just left the page. */
 export function fadeAway(
   gone: HTMLElement,
   into: HTMLElement,
@@ -85,10 +101,7 @@ export function fadeAway(
   if (!motionOn()) return;
   const picture = gone.cloneNode(true) as HTMLElement;
   const copies = [picture, ...picture.querySelectorAll<HTMLElement>("*")];
-  for (const el of copies) for (const name of NAMES) el.removeAttribute(name);
-  picture.setAttribute("aria-hidden", "true");
-  picture.setAttribute("inert", "");
-  picture.classList.add("kc-leaving");
+  deaden(picture);
   Object.assign(picture.style, style);
   into.append(picture);
   if (scrolled && scrolled.size > 0) {

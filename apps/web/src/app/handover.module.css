@@ -1,0 +1,24 @@
+/* The picture of the screen before, over the one that has just come in (handover.ts). */
+.picture {
+  pointer-events: none;
+}
+
+/* Over a match and its layers, under a dialog and the toasts. */
+.page {
+  position: fixed;
+  inset: 0;
+  z-index: calc(var(--kc-z-modal) - 1);
+  overflow: hidden;
+}
+
+.page > div {
+  position: relative;
+  height: 100%;
+}
+
+/* Where the part stands: the next one may be taller or shorter. */
+.part {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+}

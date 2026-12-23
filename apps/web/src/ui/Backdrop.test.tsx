@@ -1,6 +1,6 @@
-import { render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
-import { Backdrop } from "./Backdrop";
+import { act, render, screen } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import { Backdrop, loadBackdrops } from "./Backdrop";
 
 const pictures = () => screen.getByTestId("backdrop").querySelectorAll('[class*="picture"]');
 
@@ -25,16 +25,16 @@ describe("Backdrop", () => {
     expect(screen.getByTestId("backdrop")).toHaveAttribute("data-chapter", "night-market");
   });
 
-  it("lets the ground of the last screen fade out, and draws one that stays only once", () => {
-    const grounds = () =>
-      [...screen.getByTestId("backdrop").querySelectorAll(".ground")].map((el) => el.className);
-    const { rerender } = render(<Backdrop key="login" ground="top" />);
-    expect(grounds()).toEqual(["ground top"]);
-    rerender(<Backdrop key="register" ground="top" />);
-    expect(grounds()).toEqual(["ground stood top"]);
-    rerender(<Backdrop key="menu" ground="left" />);
-    expect(grounds()).toEqual(["ground leaving top", "ground left"]);
-    rerender(<Backdrop key="profile" />);
-    expect(grounds()).toEqual(["ground leaving left"]);
+  it("says that it waits until the browser has its picture, or cannot get it", async () => {
+    const decode = vi.fn<() => Promise<void>>().mockResolvedValueOnce().mockRejectedValue("no");
+    HTMLImageElement.prototype.decode = decode;
+    const backdrop = render(<Backdrop chapter="starter-kitchen" />);
+    expect(screen.getByTestId("backdrop")).toHaveAttribute("data-waiting");
+    await act(async () => loadBackdrops());
+    expect(decode).toHaveBeenCalledTimes(3);
+    for (const chapter of ["starter-kitchen", "night-market", "floating-restaurant"] as const) {
+      backdrop.rerender(<Backdrop chapter={chapter} />);
+      expect(screen.getByTestId("backdrop")).not.toHaveAttribute("data-waiting");
+    }
   });
 });

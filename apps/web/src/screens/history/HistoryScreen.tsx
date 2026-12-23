@@ -5,6 +5,7 @@ import { useLanguage } from "../../i18n/language";
 import { formatDate, formatNumber } from "../../i18n/translate";
 import { useT } from "../../i18n/useT";
 import { Button, ChefPortrait, Panel, ScreenFrame, StarRating } from "../../ui";
+import { cx } from "../../ui/cx";
 import { SLOT_COLOR_NAMES } from "../../ui/theme";
 import { PersonalBestBadge } from "./PersonalBestBadge";
 import { stageLabel } from "../../campaign/stageLabel";
@@ -67,9 +68,10 @@ export function HistoryScreen() {
           <div
             key="message"
             ref={message}
-            className={styles.empty}
+            className={cx(styles.empty, none === "loading" && "kc-late")}
             tabIndex={-1}
             role={none === "loading" ? "status" : undefined}
+            data-waiting={none === "loading" ? "" : undefined}
             data-testid={`history-${none === "done" ? "empty" : none}`}
           >
             <p>

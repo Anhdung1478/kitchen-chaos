@@ -1,5 +1,5 @@
 import type { ChapterDef } from "@kc/game-content";
-import { useLayoutEffect, useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import floatingUrl from "../assets/pictures/backdrop-floating-restaurant.webp";
 import marketUrl from "../assets/pictures/backdrop-night-market.webp";
 import starterUrl from "../assets/pictures/backdrop-starter-kitchen.webp";
@@ -21,17 +21,33 @@ export const BACKDROP_URLS: Readonly<Partial<Record<Chapter, string>>> = {
 /** The brand picture: every screen that belongs to no chapter. */
 const DEFAULT_CHAPTER: Chapter = "night-market";
 
-/** The picture on the page now; while the next screen first renders, the one of the last screen. */
-let standing: Chapter | null = null;
+/** The pictures the browser has, and those that will not come: neither is waited for. */
+const settled = new Map<string, HTMLImageElement>();
+const listeners = new Set<() => void>();
+const subscribe = (listener: () => void): (() => void) => {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+};
+
+/** Fetches and unpacks the pictures. Called once, when the app starts, so that no screen waits for one. */
+export function loadBackdrops(): void {
+  for (const url of Object.values(BACKDROP_URLS)) {
+    const image = new Image();
+    image.src = url;
+    const settle = () => {
+      settled.set(url, image);
+      for (const listener of [...listeners]) listener();
+    };
+    image.decode().then(settle, settle);
+  }
+}
 
 /** Where text stands straight on the backdrop: across the top, or in a column at the left. */
 type Ground = "top" | "left";
-/** The same for the ground: the one of the last screen fades out under the next. */
-let standingGround: Ground | null = null;
 
 /**
  * A kitchen behind the whole window, under two gradients that keep the plates on it readable. When
- * the chapter changes, on the same screen or with the next one, the new picture fades in over the old one.
+ * the chapter changes on the same screen, the new picture fades in over the old one.
  */
 export function Backdrop({
   chapter = DEFAULT_CHAPTER,
@@ -44,25 +60,13 @@ export function Backdrop({
   /** The dark ground for a screen with text on no plate. */
   ground?: Ground | null;
 }) {
-  const [oldGround] = useState(() => (standingGround === ground ? null : standingGround));
-  const [groundStood] = useState(() => ground !== null && standingGround === ground);
-  const [shown, setShown] = useState<{ now: Chapter; before: Chapter | null }>(() => ({
+  const [shown, setShown] = useState<{ now: Chapter; before: Chapter | null }>({
     now: chapter,
-    before: standing === chapter ? null : standing,
-  }));
+    before: null,
+  });
   if (shown.now !== chapter) setShown({ now: chapter, before: shown.now });
-  useLayoutEffect(() => {
-    standing = chapter;
-    return () => {
-      standing = null;
-    };
-  }, [chapter]);
-  useLayoutEffect(() => {
-    standingGround = ground;
-    return () => {
-      standingGround = null;
-    };
-  }, [ground]);
+  const url = BACKDROP_URLS[chapter];
+  const here = useSyncExternalStore(subscribe, () => url === undefined || settled.has(url));
   const layers = shown.before === null ? [shown.now] : [shown.before, shown.now];
   return (
     <div
@@ -70,6 +74,7 @@ export function Backdrop({
       aria-hidden="true"
       data-testid="backdrop"
       data-chapter={chapter}
+      data-waiting={here ? undefined : ""}
     >
       {layers.map((id) => {
         const url = BACKDROP_URLS[id];
@@ -82,14 +87,8 @@ export function Backdrop({
         );
       })}
       <div className={strong ? styles.vignetteStrong : styles.vignette} />
-      {oldGround === null ? null : (
-        <div className={cx(styles.ground, styles.leaving, styles[oldGround])} />
-      )}
       {ground === null ? null : (
-        <div
-          className={cx(styles.ground, groundStood && styles.stood, styles[ground])}
-          data-ground={ground}
-        />
+        <div className={cx(styles.ground, styles[ground])} data-ground={ground} />
       )}
     </div>
   );

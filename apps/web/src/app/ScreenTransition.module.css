@@ -3,9 +3,8 @@
 }
 
 /*
- * A screen comes in: what is on it fades, and its plates rise as well, one after the other in reading
- * order (ScreenTransition numbers them). The kitchen behind it stays where it is, so that nothing
- * goes dark between two screens. The parts move and never the root: a transform there would make it
+ * The first screen comes in: what is on it fades, and its plates rise as well, one after the other in
+ * reading order (ScreenTransition numbers them), over the kitchen, which is there already. The parts move and never the root: a transform there would make it
  * the containing block of the fixed layers.
  */
 .enter > main > *:not([data-testid="backdrop"]) {

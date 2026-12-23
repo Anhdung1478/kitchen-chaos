@@ -3,6 +3,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./app/App";
 import "./ui/fonts";
+import { loadBackdrops } from "./ui/Backdrop";
 import { loadPictures } from "./ui/pictures";
 import "./ui/tokens.css";
 import "./ui/global.css";
@@ -12,6 +13,7 @@ if (!rootElement) {
   throw new Error("Missing #root element in index.html");
 }
 
+loadBackdrops();
 loadPictures();
 
 createRoot(rootElement).render(

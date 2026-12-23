@@ -23,7 +23,8 @@ export function devRoutesEnabled(): boolean {
   return import.meta.env.DEV && import.meta.env.MODE === "development";
 }
 
-const GUEST_PATHS: ReadonlySet<string> = new Set([
+/** The sign-in screens: one frame, in which only the plate and its greeting change. */
+export const GUEST_PATHS: ReadonlySet<string> = new Set([
   PATHS.login,
   PATHS.register,
   PATHS.forgotPassword,

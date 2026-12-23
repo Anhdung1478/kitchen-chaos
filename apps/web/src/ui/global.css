@@ -117,6 +117,17 @@ h1[tabindex="-1"]:focus-visible,
   display: inline-block;
 }
 
+/* Says that something is not here yet: only once that has lasted, as most of it comes sooner. */
+.kc-late {
+  animation: kc-late var(--kc-dur-fast) var(--kc-ease-out) 300ms backwards;
+}
+
+@keyframes kc-late {
+  from {
+    opacity: 0;
+  }
+}
+
 /* The picture of something that has just left, on its way out (motion.ts). */
 .kc-leaving {
   pointer-events: none;
@@ -125,6 +136,16 @@ h1[tabindex="-1"]:focus-visible,
 .kc-leaving,
 .kc-leaving * {
   animation: none !important;
+}
+
+/* A WebGL canvas that was taken out and put back has lost its picture: white is worse than none. */
+.kc-leaving canvas[data-engine] {
+  visibility: hidden;
+}
+
+/* Whether it was to be seen yet is not known here: better gone than new. */
+.kc-leaving .kc-late {
+  visibility: hidden;
 }
 
 /*
@@ -141,5 +162,10 @@ h1[tabindex="-1"]:focus-visible,
     animation-iteration-count: 1 !important;
     transition-duration: 1ms !important;
     scroll-behavior: auto !important;
+  }
+
+  /* No motion, but the wait stays. */
+  .kc-late {
+    animation-name: kc-late !important;
   }
 }

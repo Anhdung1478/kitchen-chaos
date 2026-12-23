@@ -29,6 +29,17 @@
     0 0 2rem var(--kc-glow-son);
 }
 
+.screen {
+  position: relative;
+  width: 100%;
+}
+
+.column {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
 .greeting {
   justify-content: center;
   width: 100%;

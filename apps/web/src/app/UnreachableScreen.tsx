@@ -1,6 +1,7 @@
 import { errorMessage } from "../i18n/labels";
 import { useT } from "../i18n/useT";
 import { useSession } from "../state/session";
+import { cx } from "../ui/cx";
 import { Backdrop, Button, LanguageSwitch, Panel } from "../ui";
 import styles from "./UnreachableScreen.module.css";
 
@@ -40,12 +41,12 @@ export function UnreachableScreen() {
 export function LoadingScreen() {
   const t = useT();
   return (
-    <div className={styles.center} role="status" data-testid="app-loading">
+    <div className={styles.center} role="status" data-testid="app-loading" data-waiting="">
       <Backdrop ground="top" />
       <div className={styles.language}>
         <LanguageSwitch />
       </div>
-      <p className={styles.loading}>{t("common.loading")}</p>
+      <p className={cx("kc-late", styles.loading)}>{t("common.loading")}</p>
     </div>
   );
 }

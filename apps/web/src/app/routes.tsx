@@ -1,5 +1,6 @@
 import { lazy, Suspense } from "react";
 import { Navigate, Outlet, Route, Routes, useLocation } from "react-router";
+import { AuthFrame } from "../screens/auth/AuthLayout";
 import { ForgotPasswordScreen } from "../screens/auth/ForgotPasswordScreen";
 import { LoginScreen } from "../screens/auth/LoginScreen";
 import { RegisterScreen } from "../screens/auth/RegisterScreen";
@@ -12,7 +13,7 @@ import { ProfileScreen } from "../screens/profile/ProfileScreen";
 import { ResultsScreen } from "../screens/results/ResultsScreen";
 import { SettingsScreen } from "../screens/settings/SettingsScreen";
 import { RequireAuth, RequireGuest } from "./guards";
-import { DEV_SOUND_PATH, devRoutesEnabled, PATHS } from "./paths";
+import { DEV_SOUND_PATH, devRoutesEnabled, GUEST_PATHS, PATHS } from "./paths";
 import { ScreenTransition } from "./ScreenTransition";
 
 /**
@@ -27,11 +28,15 @@ const SoundBoardScreen =
       )
     : null;
 
-/** Every screen's route element: the fade-in, and focus on the new screen's h1 after navigation. */
+/** Every screen's route element: the change from one to the next, and focus on the new screen's h1 after navigation. */
 function TransitionLayout() {
   const { pathname } = useLocation();
   return (
-    <ScreenTransition routeKey={pathname} animate={pathname !== PATHS.game}>
+    <ScreenTransition
+      routeKey={pathname}
+      frame={GUEST_PATHS.has(pathname) ? "guest" : pathname}
+      animate={pathname !== PATHS.game}
+    >
       <Outlet />
     </ScreenTransition>
   );
@@ -43,9 +48,11 @@ export function AppRoutes() {
     <Routes>
       <Route element={<TransitionLayout />}>
         <Route element={<RequireGuest />}>
-          <Route path={PATHS.login} element={<LoginScreen />} />
-          <Route path={PATHS.register} element={<RegisterScreen />} />
-          <Route path={PATHS.forgotPassword} element={<ForgotPasswordScreen />} />
+          <Route element={<AuthFrame />}>
+            <Route path={PATHS.login} element={<LoginScreen />} />
+            <Route path={PATHS.register} element={<RegisterScreen />} />
+            <Route path={PATHS.forgotPassword} element={<ForgotPasswordScreen />} />
+          </Route>
         </Route>
         <Route element={<RequireAuth />}>
           <Route path={PATHS.menu} element={<MainMenuScreen />} />

@@ -106,6 +106,21 @@ afterEach(() => {
 });
 
 describe("ResultsScreen", () => {
+  it("keeps showing the result while the room is already back in the lobby", () => {
+    setRoom(ME);
+    useMatchHud.setState({ result: result(2) });
+    render(<ResultsScreen />);
+    expect(screen.getByTestId("results-score")).toHaveTextContent("200");
+    const { room } = useRoom.getState();
+    act(() =>
+      useRoom.getState().setRoom({ ...(room as RoomState), phase: "lobby", matchId: null }),
+    );
+    expect(screen.getByTestId("results-score")).toHaveTextContent("200");
+    act(() => useRoom.getState().setRoom(null));
+    expect(screen.getByTestId("results-score")).toHaveTextContent("200");
+    expect(screen.getByTestId("results-play-again")).toBeInTheDocument();
+  });
+
   it("shows a 2-star result to the host and restarts on Play again", async () => {
     setRoom(ME);
     useMatchHud.getState().set({ result: result(2) });

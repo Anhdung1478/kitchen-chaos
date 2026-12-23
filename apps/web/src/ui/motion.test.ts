@@ -54,7 +54,7 @@ describe("motion", () => {
     const picture = document.body.firstElementChild as HTMLElement;
     expect(picture).toHaveAttribute("inert");
     expect(picture).toHaveAttribute("aria-hidden", "true");
-    expect(picture.querySelector("[id], [role], [data-testid]")).toBeNull();
+    expect(picture.querySelector("[id], [data-testid]")).toBeNull();
     vi.advanceTimersByTime(120);
     expect(document.body.childElementCount).toBe(0);
   });

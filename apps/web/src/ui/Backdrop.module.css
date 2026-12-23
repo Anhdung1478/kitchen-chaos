@@ -33,22 +33,9 @@
   background: var(--kc-vignette-strong);
 }
 
-/* The ground of text that stands on no plate, over whatever the picture shows. It comes and goes with
-   its screen, so that the kitchen does not jump from dark to light. */
 .ground {
   position: absolute;
   inset: 0;
-  animation: appear var(--kc-dur-base) var(--kc-ease-out) backwards;
-}
-
-/* The last screen had the same one. */
-.stood {
-  animation: none;
-}
-
-.leaving {
-  opacity: 0;
-  animation: leave var(--kc-dur-base) var(--kc-ease-out);
 }
 
 /* A dark patch with soft edges behind the words, and the kitchen in full light round it. Its numbers
@@ -77,12 +64,6 @@
   --down:
     transparent calc(50% - 20rem), black calc(50% - 15.5rem), black calc(50% + 17.5rem),
     transparent calc(50% + 22rem);
-}
-
-@keyframes leave {
-  from {
-    opacity: 1;
-  }
 }
 
 @keyframes appear {
