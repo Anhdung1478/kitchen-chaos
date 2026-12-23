@@ -15,10 +15,11 @@
 //   player: from the moment their shadow shows.
 // - Much about seeds 1 to 3 of chapter 6: they were among the seeds (1 to 6) the bot was improved on. The
 //   further seeds of 6-5 were not, and those that lost an order with earlier numbers of the level are there.
-import { CHAPTERS, getLevel, type LevelDef } from "@kc/game-content";
+import type { LevelDef } from "@kc/game-content";
 import { describe, expect, it } from "vitest";
 import { content } from "../content";
 import { cookAndServe, washReturned } from "../testing/bot";
+import { NEW_MECHANIC_STAGES } from "../testing/chapterGroups";
 import {
   drive,
   expectCleanPlay,
@@ -31,10 +32,7 @@ import {
 } from "../testing/solo";
 import { buildResult } from "./result";
 
-/** The stages of chapters 4 to 6 (milestone-12.md): the ones with walkers, cars, planks or eruptions. */
-const LEVELS = CHAPTERS.slice(3)
-  .flatMap((c) => c.stages)
-  .map((id) => getLevel(id));
+const LEVELS = NEW_MECHANIC_STAGES;
 /** The scripted chef may use at most this share of a deadline: a slower human still has room. */
 const MAX_DEADLINE_SHARE = 0.6;
 

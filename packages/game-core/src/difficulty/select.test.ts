@@ -1,4 +1,4 @@
-import { listLevels } from "@kc/game-content";
+import { listLevels, listStages } from "@kc/game-content";
 import { PLAYER_COUNTS } from "@kc/shared";
 import { describe, expect, it } from "vitest";
 import { LEVEL_KITCHEN } from "../testing/fixtures";
@@ -25,8 +25,8 @@ describe("selectProfile", () => {
 describe("selectProfile on every real level", () => {
   const levels = listLevels().filter((level) => !level.testOnly);
 
-  it("covers the three real levels", () => {
-    expect(levels.length).toBeGreaterThanOrEqual(3);
+  it("covers every stage of the campaign", () => {
+    expect(levels.map((level) => level.id)).toEqual(listStages());
   });
 
   describe.each(levels.map((level) => [level.id, level] as const))("%s", (_id, level) => {
