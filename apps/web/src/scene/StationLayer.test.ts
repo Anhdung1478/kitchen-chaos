@@ -222,4 +222,27 @@ describe("StationLayer", () => {
     layer.update(0.016);
     expect(lid.rotation.x).toBe(0);
   });
+
+  it("counts its fires and weakens their flames alone, also of one that starts later", () => {
+    const { level } = fakeLevel();
+    const { fx, handles } = fakeFx();
+    const layer = new StationLayer(level, fx, vi.fn());
+    const burning = (...ids: number[]) => ids.map((id) => makeStationSnap(id, { onFire: true }));
+    expect(layer.fires).toBe(0);
+    layer.sync(viewWith(TYPES, [], burning(3)));
+    expect(layer.fires).toBe(1);
+    layer.setFlames(0.5);
+    const [first] = handles.filter((h) => h.kind === "flames");
+    expect(first?.setIntensity).toHaveBeenLastCalledWith(0.5);
+    layer.sync(viewWith(TYPES, pan(20), burning(3, 5)));
+    expect(layer.fires).toBe(2);
+    const flames = handles.filter((h) => h.kind === "flames");
+    expect(flames).toHaveLength(2);
+    expect(flames[1]?.setIntensity).toHaveBeenLastCalledWith(0.5);
+    layer.setFlames(1);
+    for (const h of flames) expect(h.setIntensity).toHaveBeenLastCalledWith(1);
+    for (const h of handles) if (h.kind !== "flames") expect(h.setIntensity).not.toHaveBeenCalled();
+    layer.sync(viewWith(TYPES, [], burning(5)));
+    expect(layer.fires).toBe(1);
+  });
 });

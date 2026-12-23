@@ -8,12 +8,13 @@ import { createFxSystem, type FxSystem, type LevelView, type RendererKit } from 
 import { useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useRef, type JSX } from "react";
 import { Group, type Object3D } from "three";
-import { setLoop } from "../game/audioBridge";
+import { playSound, setLoop } from "../game/audioBridge";
 import type { ApplyResult, EntityView } from "../game/entityView";
 import type { MatchRuntime, RenderFrame } from "../game/runtime";
 import { CameraRig } from "./CameraRig";
 import { ChefsLayer } from "./ChefsLayer";
 import { effectsForEvents, nearestStationOfType } from "./effectsForEvents";
+import { EnvironmentLayer } from "./environmentLayer";
 import { latestFrame } from "./frameBus";
 import { gangplankLook } from "./gangplank";
 import { ItemLayer } from "./ItemLayer";
@@ -26,7 +27,7 @@ export interface Kitchen {
   readonly items: ItemLayer;
   readonly chefs: ChefsLayer;
   readonly fx: FxSystem;
-  /** Per frame: chefs, then flying items. */
+  /** Per frame: chefs, the level's mechanics, then flying items. */
   frame(frame: RenderFrame | null, dt: number): void;
   dispose(): void;
 }
@@ -82,6 +83,10 @@ export function mountKitchen(
   const menu = runtime.level.def.menu.map((id: RecipeId) => getRecipe(id));
   const items = new ItemLayer(itemsRoot, kit, levelView, menu, (id) => runtime.inFlight(id));
   const stations = new StationLayer(levelView, fx, setLoop, kit);
+  const environment = new EnvironmentLayer(runtime, levelView, fx, stations, {
+    play: playSound,
+    loop: setLoop,
+  });
   const rigOf = (slot: number) => chefs.rig(slot);
 
   const stationIds = new Set(levelView.layout.stations.map((s) => s.id));
@@ -144,13 +149,16 @@ export function mountKitchen(
       chefs.update(frame, dt, view);
       stations.update(dt);
       showGangplank();
-      if (frame !== null) items.update(frame);
+      if (frame === null) return;
+      environment.update(frame);
+      items.update(frame);
     },
     dispose() {
       if (disposed) return;
       disposed = true;
       unsubscribe();
       items.dispose();
+      environment.dispose();
       stations.dispose();
       chefs.dispose();
       fx.dispose();

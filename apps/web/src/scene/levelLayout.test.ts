@@ -1,6 +1,7 @@
 import { getLevel } from "@kc/game-content";
 import { loadLevel } from "@kc/game-core";
 import { describe, expect, it } from "vitest";
+import { LEVEL_BALLOONS, LEVEL_STREET } from "../game/testing/levels";
 import { levelLayoutFrom } from "./levelLayout";
 
 describe("levelLayoutFrom", () => {
@@ -28,5 +29,22 @@ describe("levelLayoutFrom", () => {
       theme: "night-market" as const,
     };
     expect(levelLayoutFrom(loadLevel(def, 2)).theme).toBe("night-market");
+  });
+
+  it("lists the car lanes and the turning planks in the level's order, and neither elsewhere", () => {
+    const street = levelLayoutFrom(loadLevel(LEVEL_STREET, 2));
+    expect(street.lanes).toEqual([
+      { axis: "x", at: 6, direction: 1, vehicle: "van" },
+      { axis: "x", at: 7, direction: -1, vehicle: "scooter" },
+    ]);
+    expect(street).not.toHaveProperty("planks");
+    const sky = LEVEL_BALLOONS.environment.find((m) => m.id === "turning-planks");
+    if (sky === undefined) throw new Error("no planks");
+    const layout = levelLayoutFrom(loadLevel(LEVEL_BALLOONS, 2));
+    expect(layout.planks).toEqual(sky.planks.map(({ pivot, length }) => ({ pivot, length })));
+    expect(layout).not.toHaveProperty("lanes");
+    const plain = levelLayoutFrom(loadLevel(getLevel("starter-kitchen"), 2));
+    expect(plain).not.toHaveProperty("lanes");
+    expect(plain).not.toHaveProperty("planks");
   });
 });

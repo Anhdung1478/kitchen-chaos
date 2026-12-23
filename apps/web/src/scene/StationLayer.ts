@@ -61,6 +61,8 @@ export class StationLayer {
   private loops: ReadonlyMap<string, LoopSpec> = NO_LOOPS;
   private readonly handles = new Map<string, FxLoopHandle>();
   private readonly swings = new Map<number, LidSwing>();
+  private burning = 0;
+  private flames = 1;
   private disposed = false;
 
   constructor(
@@ -73,6 +75,19 @@ export class StationLayer {
     this.fx = fx;
     this.sound = sound;
     this.kit = kit;
+  }
+
+  /** How many stations burn: they share the effects' flames with the burning floor (floorFlames.ts). */
+  get fires(): number {
+    return this.burning;
+  }
+
+  /** How strongly their flames burn from now on (0..1). */
+  setFlames(intensity: number): void {
+    this.flames = intensity;
+    for (const spec of this.loops.values()) {
+      if (spec.fx === "flames") this.handles.get(spec.id)?.setIntensity(intensity);
+    }
   }
 
   sync(view: EntityView): void {
@@ -148,7 +163,12 @@ export class StationLayer {
 
   private startLoop(spec: LoopSpec): void {
     if (spec.fx !== null) {
-      this.handles.set(spec.id, this.fx.loop(spec.fx, this.levelView.station(spec.stationId)));
+      const handle = this.fx.loop(spec.fx, this.levelView.station(spec.stationId));
+      this.handles.set(spec.id, handle);
+      if (spec.fx === "flames") {
+        this.burning += 1;
+        if (this.flames !== 1) handle.setIntensity(this.flames);
+      }
     }
     if (spec.sound !== null) this.sound(spec.id, spec.sound);
   }
@@ -156,6 +176,7 @@ export class StationLayer {
   private stopLoop(spec: LoopSpec): void {
     this.handles.get(spec.id)?.stop();
     this.handles.delete(spec.id);
+    if (spec.fx === "flames") this.burning -= 1;
     if (spec.sound !== null) this.sound(spec.id, null);
   }
 }
