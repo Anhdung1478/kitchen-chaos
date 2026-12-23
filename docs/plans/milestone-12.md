@@ -985,6 +985,8 @@ Two rules of `chapter.test.ts` change **for chapters 4 to 6 only**, because an o
 - Inside a chapter, not the deadline in seconds but the **deadline per second of work** falls from stage to stage. (Alone, the work of an order grows from 27 to 48 s in Chapter 4 and from 32 to 57 s in Chapter 5. With a deadline that shrinks in seconds, the first stage would be far too generous or orders would run out in the last.)
 - The last stage's deadline per second of work need not be shorter than that of the chapter before. It must be at most 1.2 times that of 3-7. (In the last stages the starting deadlines are at most 8 % above the shortest at which the model's average team loses no order, and in 5-5 only 2 %. So they cannot get much shorter.)
 
+(changed in the build: one named exception to these two rules, 6-5 `crater-kitchen` for one player only, with a deadline × of 3.4 at most. The model does not count the time that fires keep a lone chef off the stations; see the Chapter 6 note in `docs/balance.md`.)
+
 All other rules stay: work and load rise inside a chapter, and for 3 and 4 players orders come faster; each chapter starts harder than the chapter before started, with a step back, and its end has a higher load; no order runs out for the average team; a slow team wins every stage.
 
 A weak place to look at first: alone, the model's average player finishes only 3 dishes in most stages from 4-5 on, so 1 and 2 stars lie close together there.

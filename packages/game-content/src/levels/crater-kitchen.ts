@@ -38,16 +38,17 @@ const raw = {
       orderInterval: 47,
       maxActiveOrders: 2,
       recipeWeights: {
-        "banh-mi-pork-egg": 25,
-        // Never ordered alone: the slowest dish, too long between two eruptions for one chef.
-        "rice-pork-egg": 0,
-        "fried-rice": 25,
-        "curry-rice": 25,
-        "banh-mi": 25,
+        "banh-mi-pork-egg": 20,
+        "rice-pork-egg": 20,
+        "fried-rice": 20,
+        "curry-rice": 20,
+        "banh-mi": 20,
       },
-      deadlineMultiplier: 2.71,
+      // More than the balance rules allow: a named exception of the chapter test, for the time that
+      // fires keep a lone chef off the stations (docs/balance.md, Chapter 6).
+      deadlineMultiplier: 3.4,
       // From the balance model (docs/balance.md): an estimate, not a playtest. Easy to retune.
-      starThresholds: [65, 120, 215],
+      starThresholds: [65, 120, 220],
       plateCount: 3,
       bowlCount: 0,
       extraStations: [],

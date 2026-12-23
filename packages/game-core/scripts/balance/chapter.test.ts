@@ -17,6 +17,24 @@ const MOST_END_SLACK = 1.2;
 /** Seconds of deadline for each second of work: comparable between kitchens of different sizes. */
 const slack = (e: LevelEstimate): number => e.deadlineSeconds / e.labourSeconds;
 
+/**
+ * The one exception to the two rules about the deadline per second of work: 6-5 for a lone chef. The
+ * model's work of an order counts neither the time that fires keep a lone chef away from the stations
+ * nor the whole time spent putting them out. At the longest deadline the rules allow, the scripted chef
+ * loses the stage alone far too often; with this one it seldom does, and 6-5 is still harder alone than
+ * 6-4 (docs/balance.md, Chapter 6). All the other rules hold for it.
+ */
+const LONE_CHEF_IN_THE_CRATER = {
+  levelId: "crater-kitchen",
+  players: 1,
+  mostMultiplier: 3.4,
+} as const;
+
+function isExcepted(e: LevelEstimate): boolean {
+  const { levelId, players } = LONE_CHEF_IN_THE_CRATER;
+  return e.levelId === levelId && e.players === players;
+}
+
 it("covers the six chapters", () => {
   expect(CHAPTERS.map((c) => c.id)).toEqual([
     "starter-kitchen",
@@ -37,6 +55,7 @@ describe.each(CHAPTERS.map((c) => [c.id, c] as const))("chapter %s", (id, chapte
       // More work in an order, more of the team's time asked for, less time for each order.
       expect(e.labourSeconds, e.levelId).toBeGreaterThan(before.labourSeconds);
       expect(e.load, e.levelId).toBeGreaterThan(before.load);
+      if (isExcepted(e)) continue;
       if (BY_WORK.has(id)) expect(slack(e), e.levelId).toBeLessThan(slack(before));
       else expect(e.deadlineSeconds, e.levelId).toBeLessThan(before.deadlineSeconds);
     }
@@ -102,7 +121,9 @@ describe.each(PLAYER_COUNTS)("the whole campaign, %i players", (players) => {
       expect(slack(start), start.levelId).toBeLessThan(slack(before.start));
 
       expect(end.load, end.levelId).toBeGreaterThan(before.end.load);
-      if (BY_WORK.has(id)) {
+      if (isExcepted(end)) {
+        // Its own bound is tested below.
+      } else if (BY_WORK.has(id)) {
         const mostSlack = MOST_END_SLACK * slack(endOfOld);
         expect(slack(end), end.levelId).toBeLessThanOrEqual(mostSlack);
       } else {
@@ -113,6 +134,35 @@ describe.each(PLAYER_COUNTS)("the whole campaign, %i players", (players) => {
       expect(slack(start), start.levelId).toBeGreaterThan(slack(before.end));
     }
   });
+});
+
+describe("the exception for a lone chef in 6-5", () => {
+  it("gives no longer deadline than was agreed", () => {
+    const { levelId, players, mostMultiplier } = LONE_CHEF_IN_THE_CRATER;
+    const { deadlineMultiplier } = getLevel(levelId).profiles[players];
+    expect(deadlineMultiplier).toBeLessThanOrEqual(mostMultiplier);
+  });
+
+  it.each(PLAYER_COUNTS)(
+    "%i players: no other stage of chapters 4 to 6 breaks the two rules",
+    (n) => {
+      const endOfOld = CHAPTERS.filter((c) => !BY_WORK.has(c.id))
+        .at(-1)
+        ?.stages.at(-1);
+      if (endOfOld === undefined) throw new Error("no old chapter");
+      const most = MOST_END_SLACK * slack(estimateLevel(getLevel(endOfOld), n));
+      const breaking = CHAPTERS.filter((c) => BY_WORK.has(c.id)).flatMap(({ stages }) => {
+        const slacks = stages.map((id) => slack(estimateLevel(getLevel(id), n)));
+        return stages.filter((_, i) => {
+          const now = slacks[i] ?? Infinity;
+          const notLess = i > 0 && now >= (slacks[i - 1] ?? 0);
+          return notLess || (i === stages.length - 1 && now > most);
+        });
+      });
+      const { levelId, players } = LONE_CHEF_IN_THE_CRATER;
+      expect(breaking).toEqual(n === players ? [levelId] : []);
+    },
+  );
 });
 
 describe("chapters 1 to 3", () => {

@@ -210,26 +210,26 @@ Each eruption takes 4 s and 1.2 s for each ember from one chef. For 4 players th
 | 6-4 | 2 | 27 s | 3 | 177 s | 46.9 s | 94% | 370 | 85 / 215 / 375 |
 | 6-4 | 3 | 14.75 s | 4 | 156 s | 44.7 s | 104% | 284 | 140 / 355 / 625 |
 | 6-4 | 4 | 11.25 s | 5 | 136 s | 40.2 s | 90% | 239 | 220 / 550 / 970 |
-| 6-5 | 1 | 47 s | 2 | 257 s | 50.9 s | 123% | 594 | 65 / 120 / 215 |
+| 6-5 | 1 | 47 s | 2 | 323 s | 51.2 s | 124% | 597 | 65 / 120 / 220 |
 | 6-5 | 2 | 25 s | 3 | 160 s | 48.8 s | 103% | 465 | 110 / 275 / 455 |
 | 6-5 | 3 | 14.25 s | 4 | 133 s | 45.4 s | 110% | 323 | 160 / 405 / 710 |
 | 6-5 | 4 | 10.5 s | 5 | 128 s | 44.7 s | 108% | 298 | 215 / 540 / 970 |
 
 - 6-1 starts with long deadlines again: the first eruptions should be met without hurry.
-- **Alone, 6-5 has a shorter menu and longer deadlines than the model asks for,** because fires hold a lone chef off the stations. Pork rice with egg, its slowest dish, is never ordered alone; the other four dishes are ordered equally often. The multiplier of 2.71 is the largest that keeps the deadline for each second of work below that of 6-4. We measured it with the scripted chef over 40 seeds: 1 match loses an order (seed 13), and it is also the one that ends without a star; on 6-4 it is likewise 1 of 40 (seed 5). With all five dishes and a multiplier of 2.72, 6-5 had 11 matches with a lost order and 9 without a star, as an earlier version of the script measured it.
+- **Alone, 6-5 has longer deadlines than the rules allow.** This is the one exception, for this stage and one player only. The work of an order in the model counts neither the time that fires keep a lone chef away from the stations nor the whole time spent putting them out. The rules would end at a multiplier of about 2.7, and there the scripted chef loses the stage alone too often. So the multiplier is 3.4. That breaks two rules: the deadline for each second of work is not below that of 6-4, and it is more than 1.2 times that of 3-7. All the other rules hold. `chapter.test.ts` names the exception and fails above 3.4, or when another stage or team size breaks these rules. How often the scripted chef wins alone is in [known-limitations.md](known-limitations.md).
 - The model does not know where the embers fall. An eruption in the narrow ways of 6-4 or 6-5 costs more than one in the open kitchen of 6-1.
 
 ## The campaign as a whole
 
 Each chapter starts with a step back, but harder than the chapter before it started, and it ends harder than the chapter before it ended. `scripts/balance/chapter.test.ts` checks this at every player count, by load and by the deadline for each second of work (seconds alone do not compare kitchens of different sizes).
 
-For Chapters 4 to 6 one of these rules is looser: the last stage may give up to 1.2 times the deadline for each second of work that 3-7 gives. An average team loses its first order when the deadlines of these stages get 6% to 10% shorter (18% alone in 6-5), so they can't fall much further. Their load still rises from end to end: 3-7, 4-5, 5-5, 6-5.
+For Chapters 4 to 6 one of these rules is looser: the last stage may give up to 1.2 times the deadline for each second of work that 3-7 gives. An average team loses its first order when the deadlines of these stages get 6% to 10% shorter (35% alone in 6-5, the exception above), so they can't fall much further. Their load still rises from end to end: 3-7, 4-5, 5-5, 6-5.
 
 In Chapters 1 to 3 the seconds per dish that 2 and 3 stars ask for follow the work of the dishes at every player count. The one uneven place is 2 stars alone: 3-4 and 3-7 ask for about one dish every 92 and 100 s, 3-5 and 3-6 for one every 74 s. The average chef finishes 3 dishes in the first two and 4 in the others, and nothing lies between. It is left as it is.
 
 **Alone, 1 and 2 stars lie close together in the late stages.** The average player finishes 3 dishes in 4-5, 5-3 to 5-5 and 6-2 to 6-5, as in 3-4 and 3-7. 1 star is never less than two dishes served late, so there is exactly one dish between the two scores, 45 to 55 points. A fourth dish is out of reach: at the average player's pace even the nearest of these stages would have to last about half a minute longer. Only in 5-2 was it near enough: there the two curries, which take the least work, are ordered a little more often for 1 and 2 players, and the average player finishes 4. It does no harm: 2 stars always need one dish more than 1 star, and 1 star is what opens the next stage.
 
-**Alone, the load is above 100% in 4-5, 5-5 and 6-5** (112%, 119% and 123%). Load is the work of all scheduled orders over the team's whole time, so not even a chef who never pauses could make them all at the modelled work per order. The last order inflates the number, because it comes too late to be made: without it the loads are 96%, 102% and 108%. No order expires because of it: at the average player's pace every open order is still inside its deadline when the match ends, which the test checks.
+**Alone, the load is above 100% in 4-5, 5-5 and 6-5** (112%, 119% and 124%). Load is the work of all scheduled orders over the team's whole time, so not even a chef who never pauses could make them all at the modelled work per order. The last order inflates the number, because it comes too late to be made: without it the loads are 96%, 102% and 109%. No order expires because of it: at the average player's pace every open order is still inside its deadline when the match ends, which the test checks.
 
 ## Which numbers to trust
 
@@ -432,7 +432,7 @@ The first star, per theme:
 | lava-river | 2 | 6 | 9 | 214 | 536 | 370 | team | 85 / 215 / 375 | 85 / 215 / 375 |
 | lava-river | 3 | 10 | 15 | 356 | 894 | 284 | team | 140 / 355 / 625 | 140 / 355 / 625 |
 | lava-river | 4 | 15 | 23 | 548 | 1392 | 239 | team | 220 / 550 / 970 | 220 / 550 / 970 |
-| crater-kitchen | 1 | 3 | 5 | 118 | 316 | 594 | team | 65 / 120 / 215 | 65 / 120 / 215 |
+| crater-kitchen | 1 | 3 | 5 | 118 | 317 | 597 | team | 65 / 120 / 220 | 65 / 120 / 220 |
 | crater-kitchen | 2 | 7 | 10 | 276 | 634 | 465 | team | 110 / 275 / 455 | 110 / 275 / 455 |
 | crater-kitchen | 3 | 11 | 16 | 403 | 1014 | 323 | team | 160 / 405 / 710 | 160 / 405 / 710 |
 | crater-kitchen | 4 | 15 | 22 | 541 | 1395 | 298 | team | 215 / 540 / 970 | 215 / 540 / 970 |
@@ -557,7 +557,7 @@ The first star, per theme:
 | lava-river | 2 | 46.9 | 94% | 177 s | 94 s | 94% |
 | lava-river | 3 | 44.7 | 104% | 156 s | 90 s | 87% |
 | lava-river | 4 | 40.2 | 90% | 136 s | 82 s | 86% |
-| crater-kitchen | 1 | 50.9 | 123% | 257 s | 101 s | 100% |
+| crater-kitchen | 1 | 51.2 | 124% | 323 s | 101 s | 100% |
 | crater-kitchen | 2 | 48.8 | 103% | 160 s | 97 s | 96% |
 | crater-kitchen | 3 | 45.4 | 110% | 133 s | 91 s | 89% |
 | crater-kitchen | 4 | 44.7 | 108% | 128 s | 90 s | 88% |
