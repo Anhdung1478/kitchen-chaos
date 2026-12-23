@@ -70,8 +70,9 @@ void main() {
 
 /**
  * `falloff()`: the light at this pixel, from the middle to nothing at the rim. `shown()`: a colour as the frame holds
- * it, tone mapped, as display values on the screen and as linear light in the composer's buffer. Light is
- * added as shown(with) - shown(without), so that a pool looks the same at every quality.
+ * it, tone mapped, as display values on the screen and as linear light in the composer's buffer. Light is added as
+ * shown(with) - shown(without), which brings a pool close to the same look at every quality. Not equal: the floor under
+ * a lamp is a little cooler at High than at Medium.
  */
 export const LIGHT_FALLOFF = /* glsl */ `
 varying vec3 vLight;

@@ -1,15 +1,23 @@
 import { RENDER_SETTINGS } from "@kc/game-renderer";
 import { RenderPass } from "postprocessing";
 import {
+  BufferGeometry,
   Camera,
   LinearSRGBColorSpace,
+  type Material,
+  Mesh,
+  MeshBasicMaterial,
+  MeshStandardMaterial,
   NeutralToneMapping,
   NoToneMapping,
+  REVISION,
   Scene,
   type ToneMapping,
   type WebGLRenderer,
   WebGLRenderTarget,
 } from "three";
+import { WebGLLights } from "three/src/renderers/webgl/WebGLLights.js";
+import { WebGLPrograms } from "three/src/renderers/webgl/WebGLPrograms.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SceneRenderPass } from "./SceneRenderPass";
 import { withSceneToneMapping } from "./sceneToneMapping";
@@ -65,5 +73,68 @@ describe("SceneRenderPass", () => {
     expect(base.mock.calls).toEqual([[renderer, f.target, f.target, 0.016]]);
     expect(drawn).toEqual([MAPPED]);
     expect(f.gl.toneMapping).toBe(NoToneMapping);
+  });
+});
+
+/**
+ * The colours at High rest on a switch three has for headsets, not on a documented one: its own source
+ * marks it "TODO Remove this when possible" (WebXRManager).
+ */
+describe("three's switch for tone mapping into a buffer", () => {
+  /**
+   * Before raising it, play 6-1 (also while the volcano rumbles) and the night market at Medium and at
+   * High, side by side. The lava, the flames, the lanterns and the yellow serving hatch must have the
+   * same colours at both, with more glow at High. Pale or pink ones are tone mapped twice or with the
+   * whole picture; harsh, too bright walls and counters are not tone mapped at all. The test below
+   * reads only one of the two places in three that look at the switch (the other is in WebGLRenderer).
+   */
+  it("was last checked by eye with this three", () => {
+    expect(REVISION).toBe("187");
+  });
+
+  it("makes three's own program parameters tone map lit materials, not unlit ones, in linear light", () => {
+    const { gl, target } = fakes();
+    const extensions = { has: () => false, get: () => null, init: () => undefined };
+    const renderer = {
+      get toneMapping() {
+        return gl.toneMapping;
+      },
+      getRenderTarget: () => target,
+      state: { buffers: { depth: { getReversed: () => false } } },
+      shadowMap: { enabled: false, type: 0 },
+    };
+    // The installed three's code; what it asks of a real context is all in these stand-ins.
+    const programs = new WebGLPrograms(
+      renderer as never,
+      { get: () => null } as never,
+      extensions as never,
+      { precision: "highp", logarithmicDepthBuffer: false } as never,
+      {} as never,
+      { numPlanes: 0, numIntersection: 0 } as never,
+    );
+    const lights = new WebGLLights(extensions as never).state;
+    const parameters = (material: Material) => {
+      const mesh = new Mesh(new BufferGeometry(), material);
+      const p = programs.getParameters(material, lights, [], new Scene(), mesh, []);
+      return { toneMapping: p.toneMapping, outputColorSpace: p.outputColorSpace };
+    };
+    const lit = new MeshStandardMaterial();
+    const unlit = new MeshBasicMaterial({ toneMapped: false });
+
+    gl.toneMapping = NeutralToneMapping;
+    // Without the switch three leaves the tone mapping out of any buffer.
+    expect(parameters(lit).toneMapping).toBe(NoToneMapping);
+    gl.toneMapping = NoToneMapping;
+
+    withSceneToneMapping(gl, target, () => {
+      expect(parameters(lit)).toEqual({
+        toneMapping: NeutralToneMapping,
+        outputColorSpace: LinearSRGBColorSpace,
+      });
+      expect(parameters(unlit)).toEqual({
+        toneMapping: NoToneMapping,
+        outputColorSpace: LinearSRGBColorSpace,
+      });
+    });
   });
 });

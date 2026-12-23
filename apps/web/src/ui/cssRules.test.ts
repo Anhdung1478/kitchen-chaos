@@ -137,34 +137,76 @@ describe("screen headers do not float over the content", () => {
 });
 
 /**
- * The first time Chromium draws a gradient through rounded corners (its own, or those of the box that
- * clips it) it compiles a shader, and the whole window stands still meanwhile: 0.2 to 0.45 s, in the
- * middle of a match when the box first comes up there. A flat colour needs none. So the plates of the
- * HUD (order cards, the volcano's warning) and the time bars in their clipped tracks are flat.
+ * Chromium compiles a shader for each way it has to draw a gradient through rounded corners (at
+ * another place or size it may need another one), and the whole window stands still meanwhile: 0.2 to
+ * 0.45 s, seen with the first order card, with a later one and with the volcano's warning. A flat
+ * colour needs none. So what comes up by itself during play has no gradient but those allowed here.
+ * The corners may be those of a box around it that clips it, as with the time bar in its track, which
+ * a rule does not tell: so every gradient counts, and the ones without such corners are allowed.
+ *
+ * Not looked at: dialogs, buttons, tabs and key caps. They come up when the player opens them, or with
+ * the connection lost, and keep their gradients.
  */
-describe("what comes up during a match", () => {
-  const tokens = css("tokens.css").replace(/\/\*[\s\S]*?\*\//g, "");
-  it.each(["plate-hud-face", "bar-ok", "bar-warn", "bar-danger"])(
-    "has a flat --kc-%s, for a gradient in a rounded box stops the game",
-    (name) => {
-      const value = new RegExp(`--kc-${name}:\\s*([^;]+);`).exec(tokens)?.[1];
-      expect(value).toMatch(/^(#[0-9a-f]{6}|rgba\([\d., ]+\))$/);
-    },
-  );
-  it("fills its boxes with those", () => {
-    const fills = (name: string, selector: string) =>
-      [...css(name).matchAll(new RegExp(`${selector}[^{}]*\\{([^}]*)\\}`, "g"))].flatMap(
-        ([, rule]) => /background: ([^;]+);/.exec(rule ?? "")?.[1] ?? [],
-      );
-    expect(fills("OrderCard.module.css", "\\.card ")).toEqual(["var(--kc-plate-hud-face)"]);
-    expect(fills("../screens/hud/MatchNotices.module.css", "\\.notice")).toEqual([
-      "var(--kc-plate-hud-face)",
-    ]);
-    expect(fills("OrderCard.module.css", "\\.fill")).toEqual([
-      "var(--kc-bar-ok)",
-      "var(--kc-bar-warn)",
-      "var(--kc-bar-danger)",
-      "var(--kc-jade-300)",
-    ]);
+describe("what comes up by itself during a match", () => {
+  const ALLOWED = [
+    // No rounded corners, theirs or around them.
+    "CountdownOverlay.module.css .root::before background",
+    "Hud.module.css .root::before background",
+    "Hud.module.css .root::after background",
+    "Hud.module.css .flash background",
+    // Rounded: the picture wells of the order cards. No freeze came from them in the matches measured
+    // after the time bar was made flat (4-5 and 6-5, new browser profiles, windows of four sizes).
+    "ComponentCells.module.css .picture background",
+  ];
+
+  const plain = (source: string) => source.replace(/\/\*[\s\S]*?\*\//g, "");
+  const declarations = (source: string) =>
+    [...plain(source).matchAll(/([^{};]+)\{([^{}]*)\}/g)].flatMap(([, selector, body]) =>
+      [...(body ?? "").matchAll(/([\w-]+)\s*:\s*([^;]+)/g)].map(([, property, value]) => ({
+        selector: (selector ?? "").trim(),
+        property: property ?? "",
+        value: value ?? "",
+      })),
+    );
+  /** The tokens that are gradients, by themselves or through another token. */
+  const tokens = declarations(css("tokens.css"));
+  const gradients = new Set<string>();
+  const isGradient = (value: string) =>
+    value.includes("gradient(") ||
+    [...value.matchAll(/var\((--[\w-]+)/g)].some(([, name]) => gradients.has(name ?? ""));
+  for (let before = -1; before !== gradients.size;) {
+    before = gradients.size;
+    for (const { property, value } of tokens) if (isGradient(value)) gradients.add(property);
+  }
+
+  const hud = "../screens/hud";
+  const sheets = [
+    ...readdirSync(join(import.meta.dirname, hud))
+      .filter((name) => name.endsWith(".module.css"))
+      .map((name) => `${hud}/${name}`),
+    "OrderCard.module.css",
+    "ComponentCells.module.css",
+    "ModelIcon.module.css",
+    "SheetImage.module.css",
+    "stepIcons.module.css",
+    "ProgressRing.module.css",
+    "Badge.module.css",
+    "Toast.module.css",
+  ];
+
+  it("has no gradient but the allowed ones", () => {
+    const found = sheets.flatMap((sheet) =>
+      declarations(css(sheet))
+        .filter(({ value }) => isGradient(value))
+        .map(({ selector, property }) => `${sheet.split("/").at(-1)} ${selector} ${property}`),
+    );
+    // Equal, not only within: a line that is gone leaves the list too.
+    expect(found.sort()).toEqual([...ALLOWED].sort());
+  });
+
+  it("stands on flat plates (the HUD's panels, whose sheet holds the dialogs' too)", () => {
+    const plate = declarations(css("Panel.module.css")).filter((d) => d.selector === ".hud");
+    expect(plate.length).toBeGreaterThan(0);
+    expect(plate.filter(({ value }) => isGradient(value))).toEqual([]);
   });
 });
