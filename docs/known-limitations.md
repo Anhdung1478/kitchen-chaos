@@ -91,13 +91,17 @@ Network figures are from measurements made while the chapters were built; "each 
 - The renderer draws at most 12 walkers of one look and 4 vehicles per lane and kind; more would be left out without a warning, although they would still push and hit. The stages need at most 2 and 1, and a test guards it.
 - The 3-tile plank uses 1,498 of its 1,500 triangles and all 4 of its draw calls, and the busiest street frame in the renderer's audit uses 138 of 140 draw calls. There is almost no room to add to either.
 - Not measured: the cost of the lava and the sky on a weak graphics card.
+- At High the kitchen floor under lamps is cooler (greyer) than at Medium, most visibly on the volcano.
+- The colours at High rest on an internal switch of three.js (`isXRRenderTarget`, `apps/web/src/scene/sceneToneMapping.ts`), checked at r187; three is pinned to 0.187.0. When three is updated, look at lava, flames and lamps at High.
 - On 6-5, what happens on the front row is half hidden by the front counters.
 - On 5-5, the rail and rope of one turning plank cut visibly through the top of a corner counter for about 0.45 s of its turn.
 
 ## Graphics and performance
 
-- There are short stutters: the level build takes 230–530 ms at match entry, the first switch to High quality during a match leaves one frame gap of about 130–180 ms (about 0.24 s in one measurement of Milestone 12), and a switch to Medium costs one task of about 120–135 ms. In a cold browser at High the last countdown digit can appear up to about 170 ms late.
+- There are short stutters: the level build takes 230–530 ms at match entry, the first switch to High quality during a match leaves one frame gap of about 130–180 ms (one later run of Milestone 12 had about 0.24 s between opening Settings and the change), and a switch to Medium costs one task of about 120–135 ms. In a cold browser at High the last countdown digit can appear up to about 170 ms late.
 - A single long frame can still happen, rarely, on a fresh browser profile: in 1 of 9 four-player matches of 4-5 at 1366×768 the picture stood for about 1 s (and again for 0.4 s), with every WebGL program of the scene linked again while the PC was short of memory. It is not explained. The case of four windows on one PC was not measured again after the freeze fix.
+- In a new browser profile, the first opening of a dialog during a match (Settings, the reconnecting overlay) may pause the picture briefly: dialogs keep their gradients, and Chromium compiles a shader once per drawing variant of a gradient in a rounded box. This was not measured.
+- Frame times at High on 4-5 were not measured again after the two fixes of Milestone 12 (the order card's freeze and the colours at High).
 - Edge smoothing changes only from the next match (Settings says so). Everything else applies at once.
 - The Floating Restaurant look at High is the closest to the 300,000-triangle budget (268,155, measured before Milestone 11).
 - At the smallest supported window (640×360) the layout is cramped: the dish names on the order cards are very small (the pictures carry the meaning), the ingredient pictures are small, the "(you)" mark on the player's own name tag can be cut, Login, the Main menu, the lobby and the results scroll as pages, the small map does not draw the painted crossing of a road, and a toast can cover the controls hint or the Results title for a few seconds.
