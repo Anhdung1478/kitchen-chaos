@@ -15,6 +15,7 @@ import {
   type RoomState,
   type Snapshot,
 } from "../../packages/shared/src";
+import { getLevel } from "../../packages/game-content/src";
 import { createContentCatalog } from "../../apps/server/src/content/catalog";
 import { FakeEngine } from "../../apps/server/src/match/fakeEngine";
 import { GameCoreEngine } from "../../apps/server/src/match/gameCoreEngine";
@@ -1040,6 +1041,13 @@ describe("a rejoin during an eruption", () => {
     expect(env?.embers?.length).toBeGreaterThanOrEqual(1);
     // The same eruption as the player who never left was told about, and the ember is still to land.
     expect(env).toEqual(seen);
+    const { grid } = getLevel("warm-ground");
+    const inGrid = ([x, y]: readonly number[]) =>
+      x !== undefined && y !== undefined && grid[y]?.[x] !== undefined;
+    for (const tile of [...(env?.fires ?? []), ...(env?.embers ?? [])])
+      expect(inGrid(tile), `tile ${tile[0]},${tile[1]} is on the grid`).toBe(true);
+    const burning = (env?.fires ?? []).map(([x, y]) => `${x},${y}`);
+    expect(new Set(burning).size).toBe(burning.length);
     expect(env?.since).toBe(start.startsAtTick + 30 * 60);
     for (const [, , landTick] of env?.embers ?? []) expect(landTick).toBeGreaterThan(keyframe.tick);
   }, 30_000);

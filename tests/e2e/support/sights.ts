@@ -102,21 +102,23 @@ export async function waitForSights(
 export type Tile = readonly [number, number];
 
 /**
- * The corners of a shortest walk with the fewest turns from `from` to a tile beside `target`, over
- * tiles `open` accepts, and that tile; null when there is none. The walk is straight from each
- * corner to the next, as `Chef.walk` needs.
+ * The corners of the cheapest walk (tiles, and more for each turn) from `from` to a tile beside
+ * `target`, over tiles `open` accepts, and that tile; null when there is none. The walk is straight
+ * from each corner to the next, as `Chef.walk` needs. `straight`: its last leg leads at the target.
  */
 export function routeBeside(
   from: Tile,
   target: Tile,
   open: (x: number, y: number) => boolean,
-): { corners: Tile[]; beside: Tile } | null {
+): { corners: Tile[]; beside: Tile; straight: boolean; cost: number } | null {
   const steps = [
     [1, 0],
     [-1, 0],
     [0, 1],
     [0, -1],
   ] as const;
+  // A turn costs as much as a few tiles: it takes the walker longer.
+  const TURN = 3;
   interface Path {
     at: Tile;
     dir: number;
@@ -125,6 +127,7 @@ export function routeBeside(
   }
   const queue: Path[] = [{ at: from, dir: -1, cost: 0, tiles: [] }];
   const done = new Set<string>();
+  let best: { path: Path; straight: boolean; cost: number } | null = null;
   while (queue.length > 0) {
     queue.sort((a, b) => a.cost - b.cost);
     const path = queue.shift() as Path;
@@ -133,20 +136,25 @@ export function routeBeside(
     if (done.has(key)) continue;
     done.add(key);
     if (Math.abs(x - target[0]) + Math.abs(y - target[1]) === 1) {
-      const corners = path.tiles.filter((tile, i) => {
-        const before = path.tiles[i - 1] ?? from;
-        const after = path.tiles[i + 1];
-        return after === undefined || (after[0] !== before[0] && after[1] !== before[1]);
-      });
-      return { corners, beside: path.at };
+      const step = steps[path.dir];
+      const straight = step !== undefined && x + step[0] === target[0] && y + step[1] === target[1];
+      // Ahead, the walk can stop a tile short; from the side the chef has to turn to the target.
+      const cost = path.cost + (straight ? -1 : TURN);
+      if (best === null || cost < best.cost) best = { path, straight, cost };
     }
     for (const [dir, [dx, dy]] of steps.entries()) {
       const next: Tile = [x + dx, y + dy];
       if (!open(...next)) continue;
-      // A turn costs more than a few tiles: it takes the walker longer.
-      const turn = path.dir === -1 || path.dir === dir ? 0 : 3;
+      const turn = path.dir === -1 || path.dir === dir ? 0 : TURN;
       queue.push({ at: next, dir, cost: path.cost + 1 + turn, tiles: [...path.tiles, next] });
     }
   }
-  return null;
+  if (best === null) return null;
+  const { tiles, at } = best.path;
+  const corners = tiles.filter((tile, i) => {
+    const before = tiles[i - 1] ?? from;
+    const after = tiles[i + 1];
+    return after === undefined || (after[0] !== before[0] && after[1] !== before[1]);
+  });
+  return { corners, beside: at, straight: best.straight, cost: best.cost };
 }

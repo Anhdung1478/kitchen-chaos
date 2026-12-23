@@ -21,7 +21,14 @@ import {
   startMatch,
   waitForPhase,
 } from "./support/rooms";
-import { routeBeside, sightsOf, waitForSights, watchSights, type Tile } from "./support/sights";
+import {
+  routeBeside,
+  sightsOf,
+  waitForSights,
+  watchSights,
+  type Sight,
+  type Tile,
+} from "./support/sights";
 
 // Plan item 5.10: each real level loads and plays with two players. Two accounts meet in a room,
 // the host picks the level (the difficulty panel follows), both reach the playing phase on that
@@ -58,17 +65,7 @@ for (const levelId of LEVELS) {
     test.setTimeout(150_000);
     const players = await registerTwo(openPlayer);
     const [host, guest] = players.map((p) => p.page) as [Page, Page];
-    // Vite's own messages (hot updates, full reloads), as an annotation: another change to the
-    // shared tree landing mid-test shows here, which tells a disturbed run from a product failure.
-    const vite = { type: "vite", description: "" };
-    test.info().annotations.push(vite);
-    for (const [i, page] of [host, guest].entries()) {
-      page.on("console", (message) => {
-        const text = message.text();
-        if (text.startsWith("[vite]") && !/connect/.test(text))
-          vite.description += `client ${i}: ${text} | `;
-      });
-    }
+    noteViteMessages([host, guest]);
     const quality = QUALITY[levelId] ?? "medium";
     if (quality !== "medium")
       for (const page of [host, guest]) await setGraphicsQuality(page, quality);
@@ -197,6 +194,8 @@ for (const levelId of LEVELS) {
 
 /** Ticks a knocked-out chef may be away: 3 s (the game's knock-out is 2 s). */
 const BACK_WITHIN_TICKS = 180;
+/** Ticks the HUD and the name tags may lag behind the flag they are drawn from: half a second. */
+const AGREE_WITHIN_TICKS = 30;
 
 test("zebra-crossing: a car knocks out a chef on the road, who is soon back", async ({
   openPlayer,
@@ -217,24 +216,37 @@ test("zebra-crossing: a car knocks out a chef on the road, who is soon back", as
   );
   await host.keyboard.up("ArrowDown");
 
+  // The flag changes as the snapshot is applied, the name tags a React task later: each state is
+  // read from the first frame on which flag, message and tags agree, which must come within
+  // AGREE_WITHIN_TICKS of the flag.
+  const goneHere = (s: Sight) => s.out && s.knockedOutNotice && s.nameTags.join() === "1";
+  const backHere = (s: Sight) =>
+    !s.out && !s.knockedOutNotice && [...s.nameTags].sort().join() === "0,1";
   const mine = await waitForSights(
     host,
-    "the host's chef to be knocked out and back",
-    (sights) => sights.some((s) => s.out) && sights.at(-1)?.out === false,
+    "the host's chef to be knocked out and back, with the message and the tags",
+    (sights) => {
+      const gone = sights.findIndex(goneHere);
+      return gone >= 0 && sights.slice(gone).some(backHere);
+    },
     20_000,
   );
   const hit = mine.findIndex((s) => s.out);
   const out = mine[hit];
   const back = mine.slice(hit).find((s) => !s.out);
   if (out === undefined || back === undefined) throw new Error("no knock-out noted");
+  const shownGone = mine.slice(hit).find(goneHere);
+  const shownBack = mine.slice(mine.indexOf(back)).find(backHere);
+  expect((shownGone?.tick ?? Infinity) - out.tick, "gone, with the message").toBeLessThanOrEqual(
+    AGREE_WITHIN_TICKS,
+  );
+  expect((shownBack?.tick ?? Infinity) - back.tick, "back, without it").toBeLessThanOrEqual(
+    AGREE_WITHIN_TICKS,
+  );
   expect(out.me.y, "knocked out: the chef stands at the spawn, unseen").toBeLessThan(5);
-  expect(out.knockedOutNotice, "the own player's message").toBe(true);
-  expect(out.nameTags, "the chef is gone from the field").toEqual([1]);
   expect(mine.slice(0, hit).some((s) => s.knockedOutNotice)).toBe(false);
   expect(back.tick - out.tick).toBeGreaterThan(60);
   expect(back.tick - out.tick).toBeLessThanOrEqual(BACK_WITHIN_TICKS);
-  expect(back.knockedOutNotice).toBe(false);
-  expect([...back.nameTags].sort()).toEqual([0, 1]);
   expect(Math.hypot(back.me.x - spawn.x, back.me.y - spawn.y), "back at the spawn").toBeLessThan(
     0.1,
   );
@@ -297,7 +309,9 @@ test("first-flight: both see the plank rest the same way, and a chef crosses it"
   const [ofHost, ofGuest] = [await rests(host), await rests(guest)];
   expect(ofHost.map((c) => c.joined)).toEqual(ofGuest.map((c) => c.joined));
   expect(ofHost.map((c) => c.joined).slice(-2)).toEqual([false, true]);
+  // The first entry is when each page began to watch, not a change of the plank.
   for (const [i, change] of ofHost.entries()) {
+    if (i === 0) continue;
     expect(Math.abs(change.tick - (ofGuest[i]?.tick ?? Infinity))).toBeLessThanOrEqual(30);
   }
   expect(unexpectedConsoleProblems(players), "console problems").toEqual([]);
@@ -333,7 +347,7 @@ test("warm-ground: a floor fire shows on both screens and is sprayed out", async
     expect([...(sights.at(-1)?.fires ?? [])].sort()).toEqual([...burning].sort());
   }
 
-  // To the nearer fire, round the other one.
+  // To the fire with the shorter walk (a turn counts too), round the other one.
   const at = (await chef.state()).me;
   const from: Tile = [Math.floor(at.x), Math.floor(at.y)];
   const open = (x: number, y: number) =>
@@ -343,12 +357,18 @@ test("warm-ground: a floor fire shows on both screens and is sprayed out", async
     const route = routeBeside(from, [x, y], open);
     return route === null ? [] : [{ key, x, y, ...route }];
   });
-  const fire = routes.sort((a, b) => a.corners.length - b.corners.length)[0];
+  const fire = routes.sort((a, b) => a.cost - b.cost)[0];
   if (fire === undefined) throw new Error(`no way to a fire: ${burning.join(" ")}`);
-  await chef.walk(...fire.corners);
   const [bx, by] = fire.beside;
   const toward: Dir = fire.x > bx ? "right" : fire.x < bx ? "left" : fire.y > by ? "down" : "up";
-  await chef.face(toward);
+  if (fire.straight) {
+    // The last leg leads at the fire: it ends as soon as the extinguisher reaches, not beside it.
+    await chef.walk(...fire.corners.slice(0, -1));
+    await walkUntilSprayable(host, toward, fire);
+  } else {
+    await chef.walk(...fire.corners);
+    await chef.face(toward);
+  }
   await expect(host.getByTestId("hud-prompt")).toHaveAttribute("data-space", "spray");
   await chef.holdPrep("spray the floor fire", (m) => !m.env.floorFires.includes(fire.key));
   // How close the run came to the end of the test match.
@@ -481,13 +501,68 @@ async function watchGangplank(
 
 /** The page's debug hook, as the functions run in the page see it. */
 interface MatchGlobals {
-  __kcDebug?: { match(): { me: { y: number }; env: { out: boolean } } | null };
+  __kcDebug?: {
+    match(): {
+      me: { x: number; y: number };
+      env: { out: boolean };
+      prompt: { space: string | null };
+    } | null;
+  };
+}
+
+/**
+ * Holds the arrow toward the fire, straight ahead over free floor, until the extinguisher reaches it:
+ * well within its 2 tiles, and the spray prompt is shown. The other fire cannot be the one aimed at,
+ * as this one is dead ahead.
+ */
+async function walkUntilSprayable(
+  page: Page,
+  toward: Dir,
+  fire: { x: number; y: number },
+): Promise<void> {
+  const key = `Arrow${toward.charAt(0).toUpperCase()}${toward.slice(1)}`;
+  await page.keyboard.down(key);
+  try {
+    await page.waitForFunction(
+      ({ axis, at }) => {
+        const match = (globalThis as MatchGlobals).__kcDebug?.match();
+        if (match === undefined || match === null) return false;
+        return Math.abs(match.me[axis] - at) <= 1.85 && match.prompt.space === "spray";
+      },
+      toward === "left" || toward === "right"
+        ? { axis: "x" as const, at: fire.x + 0.5 }
+        : { axis: "y" as const, at: fire.y + 0.5 },
+      { polling: "raf", timeout: 5_000 },
+    );
+  } finally {
+    await page.keyboard.up(key);
+  }
+}
+
+/**
+ * Vite's own messages (hot updates, full reloads), as an annotation and in the run's output: another
+ * change to the shared tree landing mid-test shows there, which tells a disturbed run from a product
+ * failure.
+ */
+function noteViteMessages(pages: readonly Page[]): void {
+  const vite = { type: "vite", description: "" };
+  test.info().annotations.push(vite);
+  for (const [i, page] of pages.entries()) {
+    page.on("console", (message) => {
+      const text = message.text();
+      if (text.startsWith("[vite]") && !/connect/.test(text)) {
+        vite.description += `client ${i}: ${text} | `;
+        console.log(`client ${i}: ${text}`);
+      }
+    });
+  }
 }
 
 /** Two new players at low quality in a match on the level, both playing, their sights noted. */
 async function startNewStage(openPlayer: () => Promise<Player>, levelId: string) {
   const players = await registerTwo(openPlayer);
   const [host, guest] = players.map((p) => p.page) as [Page, Page];
+  noteViteMessages([host, guest]);
   for (const page of [host, guest]) await setGraphicsQuality(page, "low");
   await startMatch(host, [guest], { levelId });
   for (const page of [host, guest]) {
