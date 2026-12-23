@@ -1,6 +1,6 @@
 # Known limitations of Kitchen Chaos
 
-This is a game for friends, and everything below is known and accepted for the first release. It was last checked against the code on 2026-12-22; the fixed bugs are not listed.
+This is a game for friends, and everything below is known and accepted for the first release. It was last checked against the code on 2026-12-23; the fixed bugs are not listed.
 
 ## Hosting and scale
 
@@ -51,17 +51,46 @@ This is a game for friends, and everything below is known and accepted for the f
 - A thrown item can slip between two diagonally touching walls. Some plain corner counters have no walkable side, so an item that lands there is wasted.
 - On stages 3-2 and 3-7 the retracting plank moves a chef standing on it to the nearer deck, and food left on it falls into the water (the How to play screen says so). A chef standing on the plank's landing tile blocks the cook on the other side.
 - One-tile aisles, as in the Night Market stages, let two chefs block each other.
-- Burn timing is the same on every level, so new players will burn food.
+- Burn timing is the same on every level, so new players will burn food. So are the fire timings, the car's speed and the planks' turn.
 
 - Only a few pop-up notices are kept waiting. When the queue is full of more important ones, a new one of the lowest rank is dropped and never shown.
 - Solo play: the difficulty and star scores for one player are estimates that no person has tuned.
-- The 15 stages were balanced by calculation and scripted players, not by people. The model does not count throws, hand-offs or chefs in each other's way.
+- The 30 stages were balanced by calculation and scripted players, not by people. The model does not count throws, hand-offs or chefs in each other's way.
 - One star is low on purpose. 3 stars alone may be out of reach in some stages, also on purpose: split decks, gangplanks and long walks suit a team.
 - A guest does not see the host's stars: locks follow the host, the stars on the stage cards are the guest's own. So "Win 1-2 first" can name a stage the host has already won.
 - A match that could not be saved opens no stage.
 - While a guest is reloading, the lobby shows the difficulty figures for one chef, although the host cannot start until the guest is back or the slot hold ends.
 - Some texts still speak of a team when you play alone (for example "Team score" and "Great teamwork!" on Results, and the How to play tips about teammates).
 - When a player hides the tab right after a dash, or the connection stalls during one, the others see the chef stop in the middle of the dash and finish it about a quarter of a second later. A walking chef slides 0.13 tile after the same pause.
+
+## Chapters 4 to 6: walkers, cars, planks and fire
+
+Network figures are from measurements made while the chapters were built; "each way" is the one-way delay.
+
+**Playing and balance**
+
+- **Winning alone is proven only as far as a script goes.** A scripted chef that plays through a player's own inputs, never dashes and knows every timetable exactly wins every new stage on seeds 1 to 3. Over seeds 1 to 40 it loses no order on 6-1 to 6-3; on 6-4 one run in 40 is not won (seed 5) and on 6-5 one run in 40 is not won (seed 13), with 26 and 30 points and no star. That the script is never knocked out in these tests says nothing about how hard the roads are for a person.
+- **The 2 and 3 star scores of 5-2 and 5-4 may be too low,** by up to 16–33% and 32–55%: two planks take turns between the same baskets, which the balance model counts cautiously (`docs/balance.md`).
+- Alone, a player finishes only about 3 dishes in a match of 4-5, 5-3 to 5-5 and 6-2 to 6-5, so 1 and 2 stars lie one dish apart there.
+- A dashing chef can glance off the corner of a station onto a road without steering there, and a walker's push can do the same to a chef who is dashing into a corner. A chef who walks or stands is never pushed onto a road. In measurements this happened 0 to 4 times in about 150 road crossings a match.
+- A crossing painted on the road shows where to cross; it gives no protection from cars.
+- A chef whom an ember moves away can land across a counter or a corner of lava (at most 2.4 tiles), and an extinguisher or pot lying in a burning tile is out of reach until the fire ends (30 s at most).
+
+**Over the network** (`docs/network-protocol.md` §5)
+
+- **The knock-out is not predicted:** until the server's word arrives, a car seems to pass through your own chef. Fixing it means stopping the chef at the predicted hit and giving it a way back when the server disagrees.
+- **Beside walkers on an uneven connection** (messages late by 0 to 2 ticks of 1/60 s), a chef who is pushed or walks against walkers is corrected by at most 0.12 tiles; one who dashes back and forth against them by up to 0.45 (above 0.2 in under 0.1% of snapshots at 100 ms each way and under 2% at 250 ms). With rare long stalls (2% of messages 6 ticks late) at 250 ms: up to 1.3 tiles walking and 2.2 dashing, the larger ones as one visible jump.
+- **A floor fire going out while you press against it** moves your chef forward once: 0.07–0.10, 0.23–0.37, 0.65–0.79 and 1.91–2.05 tiles at 0, 50, 100 and 250 ms each way. The last is a visible jump, and it needs no jitter.
+- On a badly stalling connection (2% of messages 12 ticks late), cars and walkers are set back in 0.9% of frames, and a car visibly hops back by more than half a tile. Rarely, an ember's landing ring shows again for a few ticks.
+- After a stall the client sends 15 queued inputs at once but the server takes 12, which gives a correction of about 0.21 tiles. This is older than these chapters.
+
+**Graphics**
+
+- The renderer draws at most 12 walkers of one look and 4 vehicles per lane and kind; more would be left out without a warning, although they would still push and hit. The stages need at most 2 and 1, and a test guards it.
+- The 3-tile plank uses 1,498 of its 1,500 triangles and all 4 of its draw calls, and the busiest street frame in the renderer's audit uses 138 of 140 draw calls. There is almost no room to add to either.
+- Not measured: the cost of the lava and the sky on a weak graphics card, the look with the game's bloom, and more than 8 fires on screen at once. Above 8 fires, each one's flames are drawn weaker.
+- On 6-5, what happens on the front row is half hidden by the front counters.
+- On 5-5, one plank passes under the corner of a counter during its turn of 0.8 s.
 
 ## Graphics and performance
 
@@ -94,8 +123,9 @@ These need a human to look, listen or play; the automated checks cannot decide t
 
 - Sound: the "done" sounds are about 2.3 dB quieter than the others by the loudness rule, and the fanfare balance, the volume sliders and the audibility of music were never judged by ear.
 - Star thresholds and difficulty: a human team should play each stage with 2, 3 and 4 players and retune the numbers (they are data only). The same goes for the lone cook's burn pressure on the Floating Restaurant, the Night Market aisles and the burn timing.
-- The dishes of Milestone 10 and the stages of Milestone 11 have been played by test scripts only.
+- The dishes of Milestone 10 and the stages of Milestones 11 and 12 have been played by test scripts only.
+- Chapters 4 to 6 have not been looked at in a running game by a person: their pictures were checked in the renderer's gallery only, their sounds were never judged by ear, and the frame times on 4-5, 5-5 and 6-5 were not measured.
 - Some looks await the owner's eye: carried items facing up, the burn-warning badge over burnt food, the fire's smoke over a stove, and cooked rice and noodles on pale dishes.
 - Play over a real network, and the Low quality preset on a weak PC, were not tried.
-- Vietnamese wording: the strings in `apps/web/src/i18n/vi.ts` still await the owner's confirmation (prompts, How to play tips, lobby announcements, Settings, Results and History labels, dish, level and chef names).
+- Vietnamese wording: the strings in `apps/web/src/i18n/vi.ts` still await the owner's confirmation (prompts, How to play tips, lobby announcements, Settings, Results and History labels, dish, level and chef names, and the names, stage texts, tips and messages of chapters 4 to 6).
 - Never checked in a browser pass: the fullscreen toggle, Vietnamese room-code entry with a Telex input method, autofill, a catch on the Starter Kitchen, and three players on the Floating Restaurant.
