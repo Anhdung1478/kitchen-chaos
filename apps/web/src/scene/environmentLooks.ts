@@ -156,7 +156,7 @@ export class EnvironmentLooks {
     this.eruption = { rumble: 0, shadows: this.shadows.list, fires: this.fires };
   }
 
-  /** Shows the level as it is at `tick` (fractional). Once per frame, never with an earlier tick. */
+  /** Shows the level as it is at `tick` (fractional). Once per frame; the tick may be set back a little. */
   update(tick: number): void {
     if (this.walking !== null) this.showWalkers(this.walking, tick);
     if (this.driving !== null) this.showCars(this.driving, tick);

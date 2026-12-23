@@ -74,6 +74,21 @@ describe("cars", () => {
     expect(ticksOf("carPass")).toEqual([360]);
   });
 
+  it.each([
+    ["a horn", 240, "carHorn"],
+    ["a pass", 360, "carPass"],
+  ] as const)(
+    "sound %s once, wherever the clock is set back from and to round it",
+    (_, at, name) => {
+      for (const reached of [0, 0.3, 1, 3, 6]) {
+        const made = setUp(LEVEL_STREET);
+        made.run(at - 20, at + reached);
+        for (let t = at + reached - 7; t < at + 30; t += 0.7) made.at(t);
+        expect(made.ticksOf(name)).toHaveLength(1);
+      }
+    },
+  );
+
   it("are not heard twice when the clock stands still", () => {
     const { at, ticksOf } = setUp(LEVEL_STREET);
     at(239.5, FAR, true);
@@ -91,6 +106,18 @@ describe("planks", () => {
     // A turn begins at 300, 648 and 996 and takes 48 ticks; `turned` is still 0 on its first moment.
     expect(ticksOf("plankCreak")).toEqual([300.33, 648.33, 996.33]);
     expect(ticksOf("plankLock")).toEqual([348, 696, 1044]);
+  });
+
+  it("do not creak or lock again when the clock is set back over it", () => {
+    for (const [at, name] of [
+      [300, "plankCreak"],
+      [348, "plankLock"],
+    ] as const) {
+      const { run, at: show, ticksOf } = setUp(LEVEL_BALLOONS);
+      run(at - 20, at + 3);
+      for (let t = at - 6; t < at + 20; t += 0.7) show(t);
+      expect(ticksOf(name)).toHaveLength(1);
+    }
   });
 
   it("only lock when the player comes in the middle of a turn", () => {
@@ -119,6 +146,14 @@ describe("walkers", () => {
     const out = setUp(LEVEL_STREET);
     out.run(0, 200, null);
     expect(out.ticksOf("walkerStep")).toEqual([]);
+  });
+
+  it("do not step twice when the clock is set back", () => {
+    const { run, at, ticksOf } = setUp(LEVEL_STREET);
+    const me = { x: 2.5, y: 3.5 };
+    run(100, 121, me);
+    for (let t = 115; t < 160; t += 1) at(t, me);
+    expect(ticksOf("walkerStep")).toEqual([120, 147]);
   });
 
   it("do not patter when one hovers at the edge of 4 tiles", () => {

@@ -31,14 +31,19 @@ export class EnvironmentLayer {
     this.sounds = new EnvironmentSounds(level, sink);
   }
 
-  /** After runtime.frame(): it says the tick to draw. */
+  /**
+   * After runtime.frame(): it says the tick to draw. Once the match is over, everything stays where it
+   * was drawn last: the prediction is settled then, so the runtime's tick falls back by the round trip.
+   */
   update(frame: RenderFrame): void {
     const { clock, looks } = this;
+    const ended = this.runtime.phase === "ended";
+    if (ended) this.sounds.stop();
+    if (ended && !Number.isNaN(clock.tick)) return;
     const tick = clock.update(this.runtime.lookTick, frame.nowMs);
     looks.update(tick);
     this.flames?.update(looks.fires);
-    if (this.runtime.phase === "ended") this.sounds.stop();
-    else this.sounds.update(looks, tick, clock.jumped, myChef(frame));
+    this.sounds.update(looks, tick, clock.jumped, myChef(frame));
   }
 
   dispose(): void {

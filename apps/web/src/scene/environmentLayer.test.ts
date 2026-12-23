@@ -2,11 +2,13 @@
 // scripted keyframe, the real renderer, and a list of what the audio bridge is asked for.
 import { UPCOMING_LEVELS, type LevelDef } from "@kc/game-content";
 import { buildLevel, createRendererKit, type LevelView, type RendererKit } from "@kc/game-renderer";
-import { InstancedMesh, Mesh, Scene, type Object3D } from "three";
+import { carsAt, walkersAt } from "@kc/game-core";
+import { InstancedMesh, Mesh, Scene, Vector3, type Object3D } from "three";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { isOut } from "../game/coreAdapter";
 import type { MatchRuntime, RenderFrame } from "../game/runtime";
 import { LEVEL_BALLOONS, LEVEL_QUIET_VOLCANO, LEVEL_STREET } from "../game/testing/levels";
-import { LiveScene } from "../game/testing/liveScene";
+import { LiveScene, type LiveOptions } from "../game/testing/liveScene";
 import { makeDelta, makeKeyframe, makePlayerSnap } from "../game/testing/snapshots";
 import { PLAYER_FLAG, type EnvSnap } from "../net/protocol";
 import { mountKitchen, type Kitchen } from "./KitchenScene";
@@ -124,6 +126,117 @@ describe("a street in a real match", () => {
     expect(furthest).toBeLessThan(0.028);
     expect(objects()).toBe(before);
   });
+
+  /** A mounted match on the street, and one frame of it after each of the server's ticks. */
+  function liveStreet(opts: Omit<LiveOptions, "level">) {
+    const live = new LiveScene({ level: LEVEL_STREET, ...opts });
+    undo.push(() => live.dispose());
+    const kitchen = mount(live.runtime);
+    const drawn = vi.spyOn(live.runtime, "frame");
+    const tick = (): void => {
+      live.tick();
+      kitchen.frame(drawn.mock.results.at(-1)?.value as RenderFrame, 1 / 60);
+    };
+    return { live, kitchen, tick };
+  }
+
+  it("draws every walker and car where the core has it at the runtime's lookTick", () => {
+    const { live, tick } = liveStreet({ delay: 6 });
+    const setCars = vi.spyOn(levelView, "setCars");
+    const setWalkers = vi.spyOn(levelView, "setWalkers");
+    const { level, view } = live.runtime;
+    const walking = level.def.environment.find((m) => m.id === "walkers")!;
+    const driving = level.def.environment.find((m) => m.id === "cars")!;
+    let walkers = 0;
+    let cars = 0;
+    while (live.state.tick < SINCE + 900) {
+      tick();
+      const at = (id: string) => live.runtime.lookTick - view.env.get(id)!.since;
+      // The clock is a rounding error off: not at the very moment at which one comes or goes.
+      const count = (off: number) =>
+        walkersAt(level, walking, at("walkers") + off).length * 10 +
+        carsAt(level, driving, at("cars") + off).length;
+      if (count(-1e-6) !== count(1e-6)) continue;
+      const place = ({ x, y }: { x: number; y: number }) => [x.toFixed(4), y.toFixed(4)];
+      const shownWalkers = setWalkers.mock.lastCall![0].map(place);
+      expect(shownWalkers).toEqual(walkersAt(level, walking, at("walkers")).map(place));
+      const shownCars = setCars.mock.lastCall![0].map(place);
+      expect(shownCars).toEqual(carsAt(level, driving, at("cars")).map(place));
+      walkers += shownWalkers.length;
+      cars += shownCars.length;
+    }
+    expect(walkers).toBeGreaterThan(900);
+    expect(cars).toBeGreaterThan(200);
+  });
+
+  it("leaves everything where it was drawn last when the match ends, on a link of 250 ms", () => {
+    const { live, tick } = liveStreet({ delay: 15 });
+    const setters = (["setWalkers", "setCars", "setCarWarnings"] as const).map((name) =>
+      vi.spyOn(levelView, name),
+    );
+    while (live.runtime.lookTick < SINCE + 660) tick();
+    expect(setters[1]!.mock.lastCall?.[0]).not.toHaveLength(0); // the scooter is on the road
+    const before = live.runtime.lookTick;
+    live.runtime.onEnd({ reason: "time" } as never);
+    for (const s of setters) s.mockClear();
+    audio.shots.length = 0;
+    tick();
+    // The prediction is settled on the last snapshot: the round trip is gone from it.
+    expect(live.runtime.lookTick).toBeLessThan(before - 15);
+    for (let i = 0; i < 120; i++) tick();
+    for (const s of setters) expect(s).not.toHaveBeenCalled();
+    expect(audio.shots).toEqual([]);
+  });
+
+  it("hears no steps while my chef is knocked out, though a walker is beside it", () => {
+    const { live, tick } = liveStreet({ delay: 6, at: { 0: { x: 3.5, y: 4.5 } } });
+    while (count("walkerStep") === 0) tick();
+    live.player(0).outUntilTick = live.state.tick + 90;
+    while (!isOut(live.runtime.view.players.get(0)!)) tick();
+    audio.shots.length = 0;
+    for (let i = 0; i < 60; i++) tick();
+    expect(count("walkerStep")).toBe(0);
+    while (isOut(live.runtime.view.players.get(0)!)) tick();
+    for (let i = 0; i < 30; i++) tick();
+    expect(count("walkerStep")).toBeGreaterThan(0);
+  });
+
+  it.each([0, 1] as const)(
+    "leaves nothing in the air when a car hits chef %i with a pot",
+    (slot) => {
+      const { live, kitchen, tick } = liveStreet({
+        delay: 6,
+        at: { [slot]: { x: 5.5, y: 6.5 } }, // on the road, in the way of the first van
+        remote: () => ({}),
+      });
+      const { state } = live;
+      const pot = [...state.items.values()].find((i) => i.def === "pot")!;
+      pot.loc = { kind: "held", slot };
+      live.player(slot).heldItemId = pot.id;
+      const inHands = () => live.runtime.view.heldBy(slot) !== null;
+      while (!inHands()) tick();
+      tick();
+      const root = kitchen.chefs.rig(slot)!.root;
+      const at = new Vector3();
+      const under = (o: Object3D | null): boolean => o !== null && (o === root || under(o.parent));
+      expect(root.visible).toBe(true);
+      expect(under(kitchen.items.objectFor(pot.id))).toBe(true);
+      let frames = 0;
+      while (!isOut(live.runtime.view.players.get(slot)!)) tick();
+      while (isOut(live.runtime.view.players.get(slot)!)) {
+        expect(root.visible).toBe(false);
+        const item = kitchen.items.objectFor(pot.id);
+        // From the first frame without the chef the pot is on its way to the floor, or on it.
+        expect(under(item)).toBe(false);
+        if (frames > 30) expect(item!.getWorldPosition(at).y).toBeLessThan(0.2);
+        frames += 1;
+        tick();
+      }
+      expect(frames).toBeGreaterThan(100);
+      expect(inHands()).toBe(false);
+      expect(root.visible).toBe(true);
+    },
+  );
 });
 
 /** The draw calls under `root` as three would make them, the counting rule of the renderer's budget. */
@@ -175,6 +288,7 @@ describe("the draw calls of a street stage", () => {
     expect(most).toBeLessThan(60);
   });
 });
+
 describe("balloons in a match", () => {
   it("turns every plank from the first frame on", () => {
     const rt = makeTestRuntime({ level: LEVEL_BALLOONS });
@@ -257,7 +371,7 @@ describe("an eruption in a match", () => {
     expect(audio.loops.at(-1)).toEqual(["floorfire:3,2", null]);
   });
 
-  it("does not hear a knocked-out chef's place: steps wait, the fires stay", () => {
+  it("keeps the sound of its fires while my chef is knocked out", () => {
     const { rt, frames } = joinRim(1050, { phase: 0, since: 1000, fires: [[3, 2, 0]] });
     frames(1);
     const flags = PLAYER_FLAG.connected | PLAYER_FLAG.out;

@@ -1,7 +1,7 @@
 // The sounds that follow from the timetables and not from a server event (milestone-12.md §B6): the
 // horn and the pass of a car, the creak and the lock of the planks, a walker's steps, the wind of the
 // sky and the crackle of burning tiles. It listens to what EnvironmentLooks has just shown, on the
-// clock everything is drawn at. That clock never runs backwards, so each thing is heard once.
+// clock everything is drawn at. That clock may be set back by a few ticks: each thing is heard once.
 import type { LevelRuntime } from "@kc/game-core";
 import type { LoopName, OneShotName, PlayOptions } from "../game/audioBridge";
 import { TICK_RATE } from "../net/protocol";
@@ -34,6 +34,8 @@ export class EnvironmentSounds {
   private readonly warned: boolean[] = [];
   private readonly passed: number[] = [];
   private turning = false;
+  /** The latest tick listened to. */
+  private heardTo = Number.NEGATIVE_INFINITY;
   private nextStep = Number.NEGATIVE_INFINITY;
   /** Where my chef was last on the field. */
   private readonly ears = { x: 0, y: 0 };
@@ -67,8 +69,12 @@ export class EnvironmentSounds {
       this.ears.x = me.x;
       this.ears.y = me.y;
     }
-    this.hearCars(looks, jumped);
-    this.hearPlanks(looks, jumped);
+    // Set back, the clock comes to the same moments again: they wait, with what was on at the latest.
+    if (tick >= this.heardTo) {
+      this.heardTo = tick;
+      this.hearCars(looks, jumped);
+      this.hearPlanks(looks, jumped);
+    }
     if (me !== null) this.hearSteps(looks, tick);
     this.hearLoops(looks, tick, jumped);
   }
