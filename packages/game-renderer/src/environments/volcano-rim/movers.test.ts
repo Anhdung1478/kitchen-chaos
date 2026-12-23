@@ -1,4 +1,16 @@
-import { Box3, Color, InstancedMesh, Matrix4, Mesh, Vector3, type Object3D } from "three";
+import {
+  Box3,
+  Color,
+  InstancedMesh,
+  Matrix4,
+  Mesh,
+  Vector3,
+  type BufferAttribute,
+  type BufferGeometry,
+  type MeshBasicMaterial,
+  type Object3D,
+  type ShaderMaterial,
+} from "three";
 import { afterEach, describe, expect, it } from "vitest";
 import { triangleCount } from "../../geometry";
 import { createRendererKit, type RendererKit } from "../../kit";
@@ -9,7 +21,6 @@ import { fixtureLayoutOf } from "../fixtures";
 import { buildLevel, type LevelView } from "../level-builder";
 import { EMBER_RADIUS } from "./hazards";
 import { CAPACITY } from "./movers";
-import { COLORS, THEME } from "./palette";
 
 const kits: RendererKit[] = [];
 function kit(reducedMotion = false): RendererKit {
@@ -71,16 +82,65 @@ describe("the shadow", () => {
     expect(radius("shadow-fill")).toBeLessThan(radius("shadow-ring"));
     expect(radius("shadow-ring")).toBeLessThan(0.5);
   });
+});
 
-  it("stands out from the ground without any colour: its rim is far lighter, its inside far darker", () => {
-    const luminance = (hex: number): number => {
-      const c = new Color(hex);
-      return 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b + 0.05;
-    };
-    for (const floor of [THEME.floorA, THEME.floorB]) {
-      expect(luminance(COLORS.shadowRim) / luminance(floor)).toBeGreaterThan(4);
-      expect(luminance(floor) / luminance(COLORS.shadow)).toBeGreaterThan(2.5);
+/** What a player who sees no colours has to go by: measured on the colours that the drawn meshes carry. */
+describe("without any colour, by brightness alone", () => {
+  /** Relative luminance, with the offset of a contrast ratio. */
+  const brightness = ({ r, g, b }: Color): number => 0.2126 * r + 0.7152 * g + 0.0722 * b + 0.05;
+
+  /**
+   * The darkest and the lightest colour that the meshes of this name show to the sky, no further than `within` from
+   * their middle. The joints between the floor's stones lie deeper and do not count: they are thin, and darker still.
+   */
+  function tones(view: LevelView, name: string, within = 1): { dark: number; light: number } {
+    const seen: number[] = [];
+    view.root.traverse((mesh) => {
+      if (!(mesh instanceof Mesh) || mesh.name !== name) return;
+      const [at, normal, color] = ["position", "normal", "color"].map((attribute) =>
+        (mesh.geometry as BufferGeometry).getAttribute(attribute),
+      ) as [BufferAttribute, BufferAttribute, BufferAttribute];
+      const tint = (mesh.material as MeshBasicMaterial).color;
+      for (let i = 0; i < at.count; i += 1) {
+        if (normal.getY(i) < 0.9 || at.getY(i) < -1e-4) continue;
+        if (Math.hypot(at.getX(i), at.getZ(i)) > within) continue;
+        seen.push(brightness(new Color().fromBufferAttribute(color, i).multiply(tint)));
+      }
+    });
+    expect(seen.length, name).toBeGreaterThan(0);
+    return { dark: Math.min(...seen), light: Math.max(...seen) };
+  }
+
+  it("a shadow stands out from the floor: its rim is far lighter, its inside far darker", () => {
+    const view = level();
+    for (const floor of ["floor-a", "floor-b"].map((name) => tones(view, name))) {
+      for (const shadow of ["shadow-ring", "shadow-fill"].map((name) => tones(view, name))) {
+        expect(shadow.light / floor.light).toBeGreaterThan(4);
+        expect(floor.dark / shadow.dark).toBeGreaterThan(2.5);
+      }
     }
+  });
+
+  it.each(["high", "low"] as const)("lava stands out from the floor at %s quality", (quality) => {
+    const k = kit();
+    k.setQuality(quality);
+    const view = level(k);
+    const { uniforms } = (view.root.getObjectByName("env-lava") as Mesh).material as ShaderMaterial;
+    const lava = (name: string): number => brightness(uniforms[name]?.value as Color);
+    for (const { light } of ["floor-a", "floor-b"].map((name) => tones(view, name))) {
+      // The line along every shore, then the plates: even the duller of their two tones.
+      expect(lava("uSeam") / light).toBeGreaterThan(2.5);
+      expect(lava("uPlateA") / light).toBeGreaterThan(1.25);
+      expect(lava("uPlateB") / light).toBeGreaterThan(1.25);
+    }
+  });
+
+  it("a burnt tile is no landing shadow: a duller rim, and a glow where the shadow is black", () => {
+    const view = level();
+    const rim = (name: string): number => tones(view, name).light;
+    expect(rim("shadow-ring") / rim("hazard:floor-fire")).toBeGreaterThan(2);
+    const middle = (name: string): number => tones(view, name, 0.3).light;
+    expect(middle("hazard:floor-fire") / middle("shadow-fill")).toBeGreaterThan(5);
   });
 });
 

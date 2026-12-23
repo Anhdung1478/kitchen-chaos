@@ -21,42 +21,45 @@ export const EMBER_RADIUS = 0.22;
 /** The shadow's ring; the fill grows from nothing to its inner edge. */
 const RING = { inner: 0.35, rim: 0.415, outer: 0.47, segments: 32 } as const;
 
-/** A red-hot lump half covered by plates of dark crust, with a short trail over it. */
+/**
+ * A dark rock that has cracked open: three plates of crust round a hot core, so that the glow shows in the seams
+ * towards the camera. Over it, clear of the rock, thin pale streaks tell that it falls. No tongue of fire: that is the
+ * sign of a burning tile.
+ */
 function ember(): PartSpec[] {
-  const crust: readonly Vec3[] = [
-    [-0.1, 0.06, 0.12],
-    [0.13, -0.03, 0.1],
-    [0.04, 0.13, 0.04],
-    [-0.12, -0.05, -0.09],
-  ];
+  // Where the plates lie, as seen by the camera, which looks down at 55 degrees.
+  const plates = [0.35, 0.35 + (Math.PI * 2) / 3, 0.35 + (Math.PI * 4) / 3].map((a): Vec3 => {
+    const [right, up, near] = [0.155 * Math.cos(a), 0.155 * Math.sin(a), 0.07];
+    return [right, up * 0.57 + near * 0.82, near * 0.57 - up * 0.82];
+  });
   return [
     {
       shape: { kind: "geometry", geometry: lump(3) },
       color: COLORS.cinder,
       scale: EMBER_RADIUS,
     },
-    ...crust.map((position, i): PartSpec => ({
+    ...plates.map((position, i): PartSpec => ({
       shape: { kind: "geometry", geometry: lump(4 + i) },
       color: COLORS.cinderCrust,
+      gradient: { axis: "y", from: COLORS.cinderCrust, to: COLORS.cinderCrustTop },
       position,
-      scale: [0.12, 0.1, 0.1],
+      scale: 0.165,
     })),
     ...[
-      { at: 0, radius: 0.13, height: 0.8 },
-      { at: 0.1, radius: 0.05, height: 0.52 },
-      { at: -0.1, radius: 0.05, height: 0.42 },
-    ].map(({ at, radius, height }): PartSpec => ({
+      { at: 0, from: 0.44, height: 0.7 },
+      { at: 0.12, from: 0.52, height: 0.3 },
+      { at: -0.14, from: 0.36, height: 0.44 },
+    ].map(({ at, from, height }): PartSpec => ({
       shape: {
         kind: "cylinder",
-        radiusTop: 0.008,
-        radiusBottom: radius,
+        radiusTop: 0.006,
+        radiusBottom: 0.018,
         height,
-        radialSegments: 6,
+        radialSegments: 4,
         openEnded: true,
       },
-      color: COLORS.trailHot,
-      gradient: { axis: "y", from: COLORS.trailHot, to: COLORS.trailCold },
-      position: [at, 0.12 + height / 2, -0.04],
+      color: COLORS.streak,
+      position: [at, from + height / 2, 0],
     })),
   ];
 }

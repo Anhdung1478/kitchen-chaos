@@ -72,10 +72,11 @@ uniform float uTime;
 uniform float uMotion;
 uniform float uStillTime;
 ${COMMON}
-vec2 scatter(vec2 p) {
-  vec3 q = fract(p.xyx * vec3(0.1031, 0.1030, 0.0973));
-  q += dot(q, q.yzx + 33.33);
-  return fract((q.xx + q.yz) * q.zy);
+// Two numbers from 0 to 1 for a cell: its place along two skew lines, then each stretched by the other, twice.
+vec2 scatter(vec2 cell) {
+  vec2 dice = fract(vec2(dot(cell, vec2(0.618034, 0.414214)), dot(cell, vec2(0.732051, -0.236068))));
+  dice = fract(dice * (29.7 + 53.3 * dice.yx) + dice.yx);
+  return fract(dice * (29.7 + 53.3 * dice.yx) + dice.yx);
 }
 
 void main() {

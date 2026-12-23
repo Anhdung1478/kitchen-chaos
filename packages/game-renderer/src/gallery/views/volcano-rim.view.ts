@@ -180,6 +180,7 @@ export const view: GalleryView = {
     preset(VIEW, "volcano-rim-river", { ...p, keys: ["env:volcano-rim"], t: 4.35 }),
     // Close up, near the pixels a tile has in the game on a small screen, and a wide look at the surroundings.
     preset(VIEW, "volcano-rim-hazards", { ...p, keys: hazards, px: 130, t: 2 }),
+    preset(VIEW, "volcano-rim-hazards-low", { ...p, quality: "low", keys: hazards, px: 130, t: 2 }),
     preset(
       VIEW,
       "volcano-rim-game-scale",

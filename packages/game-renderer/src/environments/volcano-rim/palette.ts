@@ -3,9 +3,9 @@ import type { LampLight, ThemePalette } from "../../style/palette.js";
 /*
  * Every colour of the Volcano Rim: this file and style/palette.ts are the only ones that may name one.
  *
- * Five hot things must never be taken for one another, in greyscale either: the lava is a wide bright surface, the
- * cracks of the ground are thin and dim, a shadow is a pale ring on black, a burnt tile is black in an ash-grey rim,
- * and only a fire has flames. The lamps are cream, not orange.
+ * Six hot things must never be taken for one another, in greyscale either: the lava is a wide bright surface, the
+ * cracks of the ground are thin and dim, a shadow is a pale ring on black, an ember is a dark rock with glowing seams,
+ * a burnt tile is black in an ash-grey rim, and only a fire has flames. The lamps are cream, not orange.
  */
 
 /** The theme's entry of THEMES (style/palette.ts), for tiles and stations. */
@@ -48,7 +48,7 @@ export const COLORS = {
   /** The lava between its plates and along every shore; the two tones of the plates. */
   lavaSeam: 0xffb045,
   lavaPlateA: 0xe85a1a,
-  lavaPlateB: 0xcc4212,
+  lavaPlateB: 0xd9511a,
   /** Away from the kitchen the lava cools: dark plates, dull seams. */
   coolPlateA: 0x3a1a1a,
   coolPlateB: 0x2c1418,
@@ -72,11 +72,11 @@ export const COLORS = {
   lampPost: 0x2a2226,
   lampCap: 0x8a7440,
   lampGlass: 0xfff0cf,
-  /** The ember: a crust with a hot core, and its trail. */
-  cinder: 0xff7420,
-  cinderCrust: 0x4a1a12,
-  trailHot: 0xffc648,
-  trailCold: 0xa8300f,
+  /** The ember: a dark crust, lighter on top, over a hot core, and the pale streaks behind it. */
+  cinder: 0xff8a2a,
+  cinderCrust: 0x3a2226,
+  cinderCrustTop: 0x664a4c,
+  streak: 0xe2d3c4,
   /** A shadow: black, with a pale rim that shows on the dark ground. */
   shadow: 0x0e080b,
   shadowRim: 0xf6e7d2,
