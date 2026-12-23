@@ -4,6 +4,8 @@ import { content, tuning } from "../../src/content";
 import { selectProfile } from "../../src/difficulty";
 import { isWalkableTile, loadLevel } from "../../src/level";
 import type { LevelRuntime, StationInstance } from "../../src/level";
+import { MECHANIC_COSTS, crossingsOf, mechanicLoss } from "./mechanics";
+import type { Crossing } from "./mechanics";
 import { worstSteadyMatch } from "./steadyTeam";
 
 /** Every assumption constant of the model. They are written out in the report. */
@@ -28,6 +30,7 @@ export const MODEL = {
   oneStarMinDishes: 2,
   /** The third star sits this share of the way from the average score to the near-perfect score. */
   threeStarShareOfGap: 0.5,
+  ...MECHANIC_COSTS,
 } as const;
 
 /**
@@ -66,7 +69,7 @@ export interface LevelEstimate {
   scoreAverage: number;
   scoreFast: number;
   bottleneck: string;
-  /** Expected chef-seconds of work in one order. */
+  /** Expected chef-seconds of work in one order, its share of what the mechanics take included. */
   labourSeconds: number;
   /** Mean deadline of an order, with the profile's multiplier. */
   deadlineSeconds: number;
@@ -84,7 +87,7 @@ export interface LevelEstimate {
   skippedRecipes: string[];
 }
 
-/** A walk between two stations: BFS steps and the expected gangplank wait in seconds. */
+/** A walk between two stations: BFS steps and the expected wait at the crossings in seconds. */
 interface Leg {
   steps: number;
   wait: number;
@@ -113,33 +116,54 @@ const NEIGHBOURS: readonly (readonly [number, number])[] = [
   [0, 1],
 ];
 
-function isDynamic(level: LevelRuntime, x: number, y: number): boolean {
-  return level.dynamicTiles.some((t) => t.pos.x === x && t.pos.y === y);
+/** The crossings of a level, worked out once: a leg is asked for thousands of times. */
+const crossingCache = new WeakMap<LevelRuntime, Crossing[]>();
+
+function crossings(level: LevelRuntime): Crossing[] {
+  let found = crossingCache.get(level);
+  if (found === undefined) {
+    found = crossingsOf(level);
+    crossingCache.set(level, found);
+  }
+  return found;
 }
 
-function isPassable(level: LevelRuntime, x: number, y: number): boolean {
-  return isWalkableTile(level, x, y) || isDynamic(level, x, y);
+/**
+ * The ways to stand on tile i: 0 for plain floor, k + 1 for crossing k, none when it is solid. The
+ * tile of a plank's pivot has one for each direction it joins in.
+ */
+function layersAt(level: LevelRuntime, x: number, y: number): number[] {
+  const i = y * level.width + x;
+  const on = crossings(level).flatMap((c, k) => (c.tiles.has(i) ? [k + 1] : []));
+  if (on.length > 0) return on;
+  return isWalkableTile(level, x, y) ? [0] : [];
 }
 
-function accessTiles(level: LevelRuntime, station: StationInstance): number[] {
-  const out: number[] = [];
-  for (const [dx, dy] of NEIGHBOURS) {
+/**
+ * What it costs to step from one layer to another, Infinity when it can't be done. Two lanes lie
+ * side by side and are crossed one after the other; from one direction of a plank to another there
+ * is no way but over a basket.
+ */
+function enterWait(level: LevelRuntime, from: number, to: number): number {
+  if (to === 0 || to === from) return 0;
+  const all = crossings(level);
+  const next = all[to - 1] as Crossing;
+  const onLanes = next.kind === "lane" && all[from - 1]?.kind === "lane";
+  return from === 0 || onLanes ? next.wait : Infinity;
+}
+
+/** Where a chef can stand and use the station: on the floor or a gangplank, never on a road or a plank. */
+function accessPoints(level: LevelRuntime, station: StationInstance): { i: number; on: number }[] {
+  return NEIGHBOURS.flatMap(([dx, dy]) => {
     const x = station.x + dx;
     const y = station.y + dy;
-    if (isPassable(level, x, y)) out.push(y * level.width + x);
-  }
-  return out;
+    return layersAt(level, x, y)
+      .filter((k) => k === 0 || crossings(level)[k - 1]?.kind === "gangplank")
+      .map((on) => ({ i: y * level.width + x, on }));
+  });
 }
 
-/** Expected wait of one crossing: a chef arriving at a random moment of the cycle. */
-function crossingWait(level: LevelRuntime): number {
-  const plank = level.def.environment.find((m) => m.id === "gangplank");
-  if (plank === undefined) return 0;
-  const { extendedSeconds, retractedSeconds } = plank;
-  return (retractedSeconds * retractedSeconds) / (2 * (extendedSeconds + retractedSeconds));
-}
-
-/** Steps and expected gangplank wait of the walk between the closest access tiles of two stations. */
+/** Steps and expected wait at the crossings of the walk between the closest access tiles of two stations. */
 export function stationLeg(
   level: LevelRuntime,
   fromStationId: number,
@@ -149,45 +173,48 @@ export function stationLeg(
 }
 
 function legBetween(level: LevelRuntime, from: StationInstance, to: StationInstance): Leg {
+  // Shortest first by steps, then by wait. A node is a tile in one of its layers.
   const size = level.width * level.height;
-  const dist = new Array<number>(size).fill(-1);
-  const cross = new Array<number>(size).fill(0);
+  const nodes = size * (crossings(level).length + 1);
+  const dist = new Array<number>(nodes).fill(-1);
+  const wait = new Array<number>(nodes).fill(0);
   const queue: number[] = [];
-  const dynamicAt = (i: number): boolean =>
-    isDynamic(level, i % level.width, Math.floor(i / level.width));
-  for (const i of accessTiles(level, from)) {
-    dist[i] = 0;
-    cross[i] = dynamicAt(i) ? 1 : 0;
-    queue.push(i);
+  for (const { i, on } of accessPoints(level, from)) {
+    const node = on * size + i;
+    dist[node] = 0;
+    wait[node] = enterWait(level, 0, on);
+    queue.push(node);
   }
   for (let head = 0; head < queue.length; head += 1) {
     const u = queue[head] as number;
-    const ux = u % level.width;
-    const uy = Math.floor(u / level.width);
+    const layer = Math.floor(u / size);
+    const ux = (u % size) % level.width;
+    const uy = Math.floor((u % size) / level.width);
     const du = dist[u] as number;
     for (const [dx, dy] of NEIGHBOURS) {
       const x = ux + dx;
       const y = uy + dy;
-      if (!isPassable(level, x, y)) continue;
-      const v = y * level.width + x;
-      const entering = dynamicAt(v) && !dynamicAt(u) ? 1 : 0;
-      const c = (cross[u] as number) + entering;
-      if (dist[v] === -1) {
-        dist[v] = du + 1;
-        cross[v] = c;
-        queue.push(v);
-      } else if (dist[v] === du + 1 && c < (cross[v] as number)) {
-        cross[v] = c;
+      for (const to of layersAt(level, x, y)) {
+        const w = (wait[u] as number) + enterWait(level, layer, to);
+        if (w === Infinity) continue;
+        const v = to * size + y * level.width + x;
+        if (dist[v] === -1) {
+          dist[v] = du + 1;
+          wait[v] = w;
+          queue.push(v);
+        } else if (dist[v] === du + 1 && w < (wait[v] as number)) {
+          wait[v] = w;
+        }
       }
     }
   }
   let best: Leg = NO_LEG;
   let bestSeconds = Infinity;
-  const perCrossing = crossingWait(level);
-  for (const i of accessTiles(level, to)) {
-    const d = dist[i] as number;
+  for (const { i, on } of accessPoints(level, to)) {
+    const node = on * size + i;
+    const d = dist[node] as number;
     if (d < 0) continue;
-    const leg: Leg = { steps: d, wait: (cross[i] as number) * perCrossing };
+    const leg: Leg = { steps: d, wait: wait[node] as number };
     const seconds = legSeconds(leg);
     if (seconds < bestSeconds) {
       best = leg;
@@ -553,6 +580,8 @@ export function estimateLevel(def: LevelDef, players: PlayerCount): LevelEstimat
   // (cook wait plus labour shared by the team). Orders still open at the end cost nothing; an order
   // that was not served expires when its deadline falls inside the match.
   const scheduled = Math.ceil(def.durationSeconds / profile.orderInterval);
+  // What walkers, cars and eruptions take from the match, shared out over its orders.
+  labour += mechanicLoss(def, players) / scheduled;
   const expirable = Math.min(
     scheduled,
     Math.max(0, Math.ceil((def.durationSeconds - deadline) / profile.orderInterval)),
