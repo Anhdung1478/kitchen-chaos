@@ -170,32 +170,45 @@ describe("ChefsLayer", () => {
     expect(puffs[0]?.[1]).toMatchObject({ x: 4.5, y: 0, z: 2.5 });
   });
 
-  it("does not draw a knocked-out chef, wherever the frame puts it, and draws it again after", () => {
-    const stop = vi.fn();
-    const loop = vi.fn<NonNullable<ChefsLayerOptions["loop"]>>(() => ({
-      kind: "extinguisherSpray" as const,
-      active: true,
-      setPosition: vi.fn(),
-      setDirection: vi.fn(),
-      setIntensity: vi.fn(),
-      stop,
-    }));
-    const { connected, spraying, dashing, out } = PLAYER_FLAG;
-    const mine = new ChefsLayer({ parent, kit, players, level, levelView, burst, loop });
-    const root = mine.rig(0)?.root;
-    mine.update(frameOf([chefFrame(0, { flags: connected | spraying })]), 0.016, view);
-    expect(root?.visible).toBe(true);
-    mine.update(frameOf([chefFrame(0, { flags: connected | out })]), 0.016, view);
-    // The whole rig goes, its ring and contact shadow with it; so does what it was doing.
-    expect(root?.visible).toBe(false);
-    expect(stop).toHaveBeenCalledTimes(1);
-    burst.mockClear();
-    mine.update(frameOf([chefFrame(0, { flags: connected | out | dashing })]), 0.016, view);
-    expect(burst).not.toHaveBeenCalled();
-    mine.update(frameOf([chefFrame(0)]), 0.016, view);
-    expect(root?.visible).toBe(true);
-    mine.dispose();
-  });
+  it.each([0, 1])(
+    "does not draw chef %i while it is knocked out, and draws it again after",
+    (slot) => {
+      const stop = vi.fn();
+      const loop = vi.fn<NonNullable<ChefsLayerOptions["loop"]>>(() => ({
+        kind: "extinguisherSpray" as const,
+        active: true,
+        setPosition: vi.fn(),
+        setDirection: vi.fn(),
+        setIntensity: vi.fn(),
+        stop,
+      }));
+      const { connected, spraying, dashing, out } = PLAYER_FLAG;
+      const mine = new ChefsLayer({ parent, kit, players, level, levelView, burst, loop });
+      const root = mine.rig(slot)?.root;
+      const drawn = (): { ring: boolean; casters: number } => {
+        const found = { ring: false, casters: 0 };
+        root?.traverseVisible((o) => {
+          if (o.name === "chef-ring") found.ring = true;
+          if (o.castShadow) found.casters += 1;
+        });
+        return found;
+      };
+      mine.update(frameOf([chefFrame(slot, { flags: connected | spraying })]), 0.016, view);
+      expect(drawn().ring).toBe(true);
+      expect(drawn().casters).toBeGreaterThan(5);
+      mine.update(frameOf([chefFrame(slot, { flags: connected | out })]), 0.016, view);
+      // Its ring goes with it and nothing of it casts a shadow; what it was doing ends.
+      expect(drawn()).toEqual({ ring: false, casters: 0 });
+      expect(root?.visible).toBe(false);
+      expect(stop).toHaveBeenCalledTimes(1);
+      burst.mockClear();
+      mine.update(frameOf([chefFrame(slot, { flags: connected | out | dashing })]), 0.016, view);
+      expect(burst).not.toHaveBeenCalled();
+      mine.update(frameOf([chefFrame(slot)]), 0.016, view);
+      expect(root?.visible).toBe(true);
+      mine.dispose();
+    },
+  );
 
   it("starts, aims along the chef's facing, and stops the extinguisherSpray loop when spraying toggles", () => {
     const stop = vi.fn();

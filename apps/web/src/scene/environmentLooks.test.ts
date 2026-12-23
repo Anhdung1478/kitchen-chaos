@@ -84,6 +84,23 @@ describe("walkers", () => {
   });
 });
 
+describe("walkers heading north", () => {
+  it("face against y, a quarter turn the other way", () => {
+    const { show } = setUp({
+      ...LEVEL_STREET,
+      environment: LEVEL_STREET.environment.map((m) =>
+        m.id === "walkers"
+          ? { ...m, routes: m.routes.map((r) => ({ ...r, path: [...r.path].reverse() })) }
+          : m,
+      ),
+    });
+    const [first] = show(120 + 60).walkers;
+    expect(first?.x).toBe(9.5);
+    expect(first?.y).toBeCloseTo(12.5 - 1.4, 9);
+    expect(first?.angle).toBeCloseTo(-PI / 2, 9);
+  });
+});
+
 describe("cars", () => {
   it("drive along their lane, turned the way it runs", () => {
     const { show } = setUp(LEVEL_STREET);

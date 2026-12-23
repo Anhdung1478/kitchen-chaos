@@ -126,7 +126,7 @@ describe("both", () => {
     expect(screen.getByTestId("hud-notices")).toBeEmptyDOMElement();
   });
 
-  it("hang below the order cards, let the pointer through and are never under 14 px", () => {
+  it("have rules in the CSS source that put them below the cards, take no pointer and floor the type at 14 px", () => {
     const css = readFileSync(pathOf(import.meta.dirname, "MatchNotices.module.css"), "utf8");
     expect(css).toMatch(/top:\s*calc\(var\(--hud-top\) \+ 136px \* var\(--hud-scale\)\)/);
     expect(css).not.toMatch(/pointer-events:\s*auto/);

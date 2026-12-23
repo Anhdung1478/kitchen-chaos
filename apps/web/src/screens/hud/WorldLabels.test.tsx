@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useRuntimeHolder } from "../../game/matchController";
 import type { MatchRuntime } from "../../game/runtime";
 import { LEVEL_QUIET_VOLCANO } from "../../game/testing/levels";
-import { makeDelta, makePlayerSnap } from "../../game/testing/snapshots";
+import { makeDelta, makeItemSnap, makePlayerSnap } from "../../game/testing/snapshots";
 import { useLanguage } from "../../i18n/language";
 import { anchors } from "../../scene/anchors";
 import { clearFrame, publishFrame } from "../../scene/frameBus";
@@ -494,8 +494,16 @@ describe("WorldLabels", () => {
 
     it("hides what hangs on it at once, and nothing makes room for it", () => {
       const register = vi.spyOn(anchors, "register");
-      const runtime = mount();
+      const runtime = mount({
+        items: [
+          makeItemSnap(1, { t: "held", slot: 1 }, { def: "pot" }),
+          makeItemSnap(2, { t: "in", item: 1, index: 0 }, { def: "rice", progress: 40 }),
+        ],
+      });
       render(<WorldLabels />);
+      publishFrame(runtime.frame(1000));
+      const held = register.mock.calls.findLast(([id]) => id === "held-ring-1");
+      expect(held?.[2](new Vector3())).toBe(true);
       act(() => runtime.onEvents([{ e: "dishRejected", slot: 1, reason: "no_order" } as never]));
       act(() =>
         runtime.onSnapshot(makeDelta(203, { players: players(connected, connected | out) })),
@@ -505,6 +513,7 @@ describe("WorldLabels", () => {
       const at = new Vector3();
       const bubble = register.mock.calls.findLast(([id]) => id.startsWith("fx-"));
       expect(bubble?.[2](at)).toBe(false);
+      expect(held?.[2](at)).toBe(false);
       const slots: unknown[] = [];
       listObstacles(runtime.view, frame.chefs, (...a) => void slots.push(a[6]), null);
       expect(slots).toEqual([0]);
