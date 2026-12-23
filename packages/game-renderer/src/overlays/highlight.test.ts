@@ -67,13 +67,39 @@ describe("TargetHighlight", () => {
     kit.dispose();
   });
 
+  it("holds a hidden hull of each kind from the start, for the scene's compile to find both programs", () => {
+    const kit = createRendererKit();
+    const highlight = createTargetHighlight(kit);
+    expect(visible(highlight.root)).toEqual([]);
+    const names = ["overlay-hull", "overlay-hull-instanced"].map((name) =>
+      kit.materials.custom<ShaderMaterial>(name, () => {
+        throw new Error("must exist");
+      }),
+    );
+    const made = hulls(highlight.root);
+    expect(made.map((hull) => hull.material)).toEqual(names);
+    expect(made.map((hull) => (hull as InstancedMesh).isInstancedMesh === true)).toEqual([
+      false,
+      true,
+    ]);
+    // Without a position attribute three.js would compile them a program that no outline draws with.
+    for (const hull of made) expect(hull.geometry.getAttribute("position")).toBeDefined();
+    // The first targets take these, not others.
+    highlight.setTarget(boxes(1));
+    expect(hulls(highlight.root)).toEqual(made);
+    highlight.setTarget(new InstancedMesh(new BoxGeometry(), new MeshBasicMaterial(), 2));
+    expect(hulls(highlight.root)).toEqual(made);
+    kit.dispose();
+  });
+
   it("keeps the pool when the target shrinks, hides the extra and clears on null", () => {
     const kit = createRendererKit();
     const highlight = createTargetHighlight(kit);
+    // Four, and the instanced one that is there from the start.
     highlight.setTarget(boxes(4));
-    expect(hulls(highlight.root)).toHaveLength(4);
+    expect(hulls(highlight.root)).toHaveLength(5);
     highlight.setTarget(boxes(1));
-    expect(hulls(highlight.root)).toHaveLength(4);
+    expect(hulls(highlight.root)).toHaveLength(5);
     expect(visible(highlight.root)).toHaveLength(1);
     highlight.setTarget(null);
     expect(visible(highlight.root)).toHaveLength(0);
@@ -233,7 +259,7 @@ describe("TargetHighlight", () => {
       one.setTarget(boxes(1 + (i % 4)));
       if (i % 5 === 0) one.setTarget(null);
     }
-    expect(one.root.children.length).toBe(4);
+    expect(one.root.children.length).toBe(5);
     one.dispose();
     expect(objects()).toBe(startObjects);
     kit.dispose();

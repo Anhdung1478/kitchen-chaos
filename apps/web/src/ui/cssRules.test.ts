@@ -135,3 +135,36 @@ describe("screen headers do not float over the content", () => {
     expect(read("screens/auth/AuthLayout.module.css")).not.toMatch(/position:\s*absolute/);
   });
 });
+
+/**
+ * The first time Chromium draws a gradient through rounded corners (its own, or those of the box that
+ * clips it) it compiles a shader, and the whole window stands still meanwhile: 0.2 to 0.45 s, in the
+ * middle of a match when the box first comes up there. A flat colour needs none. So the plates of the
+ * HUD (order cards, the volcano's warning) and the time bars in their clipped tracks are flat.
+ */
+describe("what comes up during a match", () => {
+  const tokens = css("tokens.css").replace(/\/\*[\s\S]*?\*\//g, "");
+  it.each(["plate-hud-face", "bar-ok", "bar-warn", "bar-danger"])(
+    "has a flat --kc-%s, for a gradient in a rounded box stops the game",
+    (name) => {
+      const value = new RegExp(`--kc-${name}:\\s*([^;]+);`).exec(tokens)?.[1];
+      expect(value).toMatch(/^(#[0-9a-f]{6}|rgba\([\d., ]+\))$/);
+    },
+  );
+  it("fills its boxes with those", () => {
+    const fills = (name: string, selector: string) =>
+      [...css(name).matchAll(new RegExp(`${selector}[^{}]*\\{([^}]*)\\}`, "g"))].flatMap(
+        ([, rule]) => /background: ([^;]+);/.exec(rule ?? "")?.[1] ?? [],
+      );
+    expect(fills("OrderCard.module.css", "\\.card ")).toEqual(["var(--kc-plate-hud-face)"]);
+    expect(fills("../screens/hud/MatchNotices.module.css", "\\.notice")).toEqual([
+      "var(--kc-plate-hud-face)",
+    ]);
+    expect(fills("OrderCard.module.css", "\\.fill")).toEqual([
+      "var(--kc-bar-ok)",
+      "var(--kc-bar-warn)",
+      "var(--kc-bar-danger)",
+      "var(--kc-jade-300)",
+    ]);
+  });
+});

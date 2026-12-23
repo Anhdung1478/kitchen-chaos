@@ -1,5 +1,6 @@
 import {
   BackSide,
+  BufferAttribute,
   BufferGeometry,
   Color,
   Group,
@@ -112,7 +113,9 @@ export function createTargetHighlight(kit: RendererKit): TargetHighlight {
   const root = new Group();
   root.name = "target-highlight";
   // What an idle hull points at, so a hidden hull keeps no reference to a model that may be gone.
+  // It has a position like every hull: three.js picks the program by that too.
   const idle = new BufferGeometry();
+  idle.setAttribute("position", new BufferAttribute(new Float32Array(3), 3));
   const meshHulls: Mesh[] = [];
   const instancedHulls: InstancedMesh[] = [];
 
@@ -144,6 +147,30 @@ export function createTargetHighlight(kit: RendererKit): TargetHighlight {
   // An instanced hull's own matrices, swapped back whenever it stops sharing the source's.
   const ownMatrices = new WeakMap<InstancedMesh, InstancedBufferAttribute>();
 
+  const addHull = (hull: Mesh): void => {
+    hull.matrixAutoUpdate = false;
+    hull.frustumCulled = false;
+    hull.visible = false;
+    root.add(hull);
+  };
+  const addMeshHull = (): Mesh => {
+    const hull = new Mesh(idle, material);
+    meshHulls.push(hull);
+    addHull(hull);
+    return hull;
+  };
+  const addInstancedHull = (): InstancedMesh => {
+    const hull = new InstancedMesh(idle, instancedHullMaterial, 1);
+    ownMatrices.set(hull, hull.instanceMatrix);
+    instancedHulls.push(hull);
+    addHull(hull);
+    return hull;
+  };
+  // One of each from the start, hidden: compiling the scene ahead of a match then finds both programs. Without them
+  // the first outline of a match would wait for its own.
+  addMeshHull();
+  addInstancedHull();
+
   const hide = (hulls: readonly Mesh[], from: number): void => {
     for (let i = from; i < hulls.length; i += 1) {
       const hull = hulls[i];
@@ -167,29 +194,14 @@ export function createTargetHighlight(kit: RendererKit): TargetHighlight {
       let hull: Mesh | undefined;
       if ((source as InstancedMesh).isInstancedMesh === true) {
         const sourceInstanced = source as InstancedMesh;
-        let made = instancedHulls[instanced];
-        if (made === undefined) {
-          made = new InstancedMesh(idle, instancedHullMaterial, 1);
-          made.matrixAutoUpdate = false;
-          made.frustumCulled = false;
-          ownMatrices.set(made, made.instanceMatrix);
-          instancedHulls.push(made);
-          root.add(made);
-        }
+        const made = instancedHulls[instanced] ?? addInstancedHull();
         instanced += 1;
         // Shares the source's matrices, so the outline follows every instance without a copy.
         made.instanceMatrix = sourceInstanced.instanceMatrix;
         made.count = sourceInstanced.count;
         hull = made;
       } else {
-        let made = meshHulls[plain];
-        if (made === undefined) {
-          made = new Mesh(idle, material);
-          made.matrixAutoUpdate = false;
-          made.frustumCulled = false;
-          meshHulls.push(made);
-          root.add(made);
-        }
+        const made = meshHulls[plain] ?? addMeshHull();
         plain += 1;
         hull = made;
       }

@@ -59,7 +59,8 @@
   --kc-plate-face:
     linear-gradient(180deg, rgba(255, 233, 176, 0.055), rgba(255, 233, 176, 0) 3.5rem),
     linear-gradient(180deg, var(--kc-then-900), var(--kc-then-800));
-  --kc-plate-hud-face: linear-gradient(180deg, rgba(26, 18, 16, 0.95), rgba(37, 24, 19, 0.93));
+  /* Flat, not a gradient, for these plates come up during the match (cssRules.test.ts). */
+  --kc-plate-hud-face: rgba(32, 21, 18, 0.94);
   --kc-plate-quiet-face: rgba(18, 12, 10, 0.42);
   --kc-well-face: radial-gradient(120% 120% at 50% 20%, var(--kc-jade-800), var(--kc-jade-950));
   --kc-well-line: rgba(127, 220, 196, 0.28);
@@ -72,11 +73,11 @@
   --kc-cell-face: radial-gradient(120% 120% at 50% 15%, #175049, var(--kc-jade-950));
   --kc-cell-line: rgba(127, 220, 196, 0.34);
   --kc-cell-rule: rgba(127, 220, 196, 0.2);
-  /* The time left on an order. */
+  /* The time left on an order. Flat, not gradients, like the plates of the HUD (cssRules.test.ts). */
   --kc-bar-track: #0a0706;
-  --kc-bar-ok: linear-gradient(180deg, #8fe6b0, #4fbf7f);
-  --kc-bar-warn: linear-gradient(180deg, #ffe08a, #f0b53a);
-  --kc-bar-danger: linear-gradient(180deg, #ff8f73, #e2452c);
+  --kc-bar-ok: #6fd397;
+  --kc-bar-warn: #f8cb62;
+  --kc-bar-danger: #f16a50;
   /* Over the scene: a name tag or a count, the prompt, the strip of keys, a toast. */
   --kc-label-face: rgba(18, 12, 10, 0.92);
   --kc-prompt-face: rgba(18, 12, 10, 0.94);
