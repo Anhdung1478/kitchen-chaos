@@ -5,6 +5,8 @@ export interface ToastItem {
   id: number;
   variant: "info" | "success" | "warning" | "error";
   text: string;
+  /** What the news is about: only the newest toast about one thing is kept. */
+  about?: string;
 }
 
 /** How much a kind of news matters: in a match the highest is shown first. */
@@ -28,7 +30,7 @@ function kept(items: ToastItem[]): ToastItem[] {
 
 interface ToastState {
   items: ToastItem[];
-  push(variant: ToastItem["variant"], text: string): number;
+  push(variant: ToastItem["variant"], text: string, about?: string): number;
   dismiss(id: number): void;
 }
 
@@ -37,9 +39,14 @@ let nextId = 1;
 /** The toast queue. */
 export const useToasts = create<ToastState>()((set) => ({
   items: [],
-  push: (variant, text) => {
+  push: (variant, text, about) => {
     const id = nextId++;
-    set((s) => ({ items: kept([...s.items, { id, variant, text }]) }));
+    set((s) => {
+      // Older news of the same thing is no longer true: a toast still waiting for its turn must not
+      // be shown after the newer one.
+      const others = about === undefined ? s.items : s.items.filter((t) => t.about !== about);
+      return { items: kept([...others, { id, variant, text, about }]) };
+    });
     return id;
   },
   dismiss: (id) => set((s) => ({ items: s.items.filter((t) => t.id !== id) })),

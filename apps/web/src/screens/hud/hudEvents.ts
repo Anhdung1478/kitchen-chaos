@@ -5,7 +5,7 @@ import type { MessageKey, Params } from "../../i18n/types";
 
 /** What a batch of match events does to the HUD. */
 export interface HudEffects {
-  toasts: { variant: "info" | "warning"; key: MessageKey; params?: Params }[];
+  toasts: { variant: "info" | "warning"; key: MessageKey; params?: Params; about?: string }[];
   /** The red vignette (an order ran out). */
   flash: boolean;
   /** Orders that were served or ran out, to animate their cards out. */
@@ -24,14 +24,16 @@ export function orderFraction(order: OrderView, serverTick: number): number {
 /**
  * The HUD's reaction to match events. `names` maps a slot to the player's display name,
  * `prevCombo` is the combo before the batch and `gone` holds the slots the room no longer has:
- * their players left for good, the others only lost the connection. Fire and burn warnings appear
- * at most once per batch; the HUD limits them further over time.
+ * their players left for good, the others only lost the connection. `own` is this player's slot: they
+ * are not told that they left or came back. Fire and burn warnings appear at most once per batch; the
+ * HUD limits them further over time.
  */
 export function hudEffectsForEvents(
   events: readonly GameEvent[],
   names: ReadonlyMap<number, string>,
   prevCombo: number,
   gone: ReadonlySet<number> = new Set(),
+  own = -1,
 ): HudEffects {
   const out: HudEffects = {
     toasts: [],
@@ -56,6 +58,7 @@ export function hudEffectsForEvents(
         break;
       case "playerLeft":
       case "playerBack":
+        if (ev.slot === own) break;
         out.toasts.push({
           variant: "info",
           key:
@@ -65,6 +68,7 @@ export function hudEffectsForEvents(
                 ? "hud.playerQuit"
                 : "hud.playerLeft",
           params: { name: names.get(ev.slot) ?? `#${ev.slot + 1}` },
+          about: `player:${ev.slot}`,
         });
         break;
       case "fireStart":

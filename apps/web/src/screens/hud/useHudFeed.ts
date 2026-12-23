@@ -100,7 +100,7 @@ export function useHudFeed(runtime: MatchRuntime | null): HudFeed {
             .filter((p) => members && !members.some((m) => m.userId === p.userId))
             .map((p) => p.slot),
         );
-        const fx = hudEffectsForEvents(events, names, combo, gone);
+        const fx = hudEffectsForEvents(events, names, combo, gone, runtime.mySlot);
         combo = comboAfter(events, combo);
         const toasts = useToasts.getState();
         const now = Date.now();
@@ -110,7 +110,8 @@ export function useHudFeed(runtime: MatchRuntime | null): HudFeed {
             if (last !== undefined && now - last < WARNING_GAP_MS) continue;
             lastWarned.set(toast.key, now);
           }
-          const id = toasts.push(toast.variant, translate.current(toast.key, toast.params));
+          const text = translate.current(toast.key, toast.params);
+          const id = toasts.push(toast.variant, text, toast.about);
           if (toast.key === "hud.burnWarning") {
             burnToast = id;
             burnSeen = burnWarningActive(runtime.view);

@@ -71,6 +71,20 @@ describe("Hud", () => {
     expect(useToasts.getState().items.map((i) => i.text)).toContain(`${name} disconnected`);
   });
 
+  it("drops the older notice of a player who is back, so that it is not shown after", () => {
+    render(<Hud />);
+    const name = rt.runtime.start.players.find((p) => p.slot === 1)?.displayName ?? "";
+    emit({ e: "playerLeft", slot: 1 });
+    emit({ e: "playerBack", slot: 1 });
+    expect(useToasts.getState().items.map((i) => i.text)).toEqual([`${name} is back!`]);
+  });
+
+  it("does not tell a player that they themselves are back", () => {
+    render(<Hud />);
+    emit({ e: "playerBack", slot: rt.runtime.mySlot });
+    expect(useToasts.getState().items).toEqual([]);
+  });
+
   it("warns of fire at most once every 5 seconds", () => {
     vi.useFakeTimers();
     render(<Hud />);

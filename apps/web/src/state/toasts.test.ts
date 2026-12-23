@@ -10,6 +10,17 @@ describe("useToasts", () => {
     expect(useToasts.getState().items.map((i) => i.text)).toEqual(["t2", "t3", "t4"]);
   });
 
+  it("drops an older toast about the same thing when a newer one comes", () => {
+    const { push } = useToasts.getState();
+    push("info", "Minh disconnected", "player:1");
+    push("info", "Lan disconnected", "player:2");
+    push("info", "Minh is back!", "player:1");
+    expect(useToasts.getState().items.map((i) => i.text)).toEqual([
+      "Lan disconnected",
+      "Minh is back!",
+    ]);
+  });
+
   it("dismisses by id", () => {
     const id = useToasts.getState().push("error", "x");
     useToasts.getState().dismiss(id);

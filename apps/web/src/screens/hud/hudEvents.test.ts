@@ -49,7 +49,7 @@ describe("hudEffectsForEvents", () => {
   it("says who left the match for good", () => {
     const r = hudEffectsForEvents([{ e: "playerLeft", slot: 1 }], NAMES, 1, new Set([1]));
     expect(r.toasts).toEqual([
-      { variant: "info", key: "hud.playerQuit", params: { name: "Minh" } },
+      { variant: "info", key: "hud.playerQuit", params: { name: "Minh" }, about: "player:1" },
     ]);
   });
 
@@ -72,8 +72,8 @@ describe("hudEffectsForEvents", () => {
       1,
     );
     expect(r.toasts).toEqual([
-      { variant: "info", key: "hud.playerLeft", params: { name: "Minh" } },
-      { variant: "info", key: "hud.playerBack", params: { name: "Minh" } },
+      { variant: "info", key: "hud.playerLeft", params: { name: "Minh" }, about: "player:1" },
+      { variant: "info", key: "hud.playerBack", params: { name: "Minh" }, about: "player:1" },
     ]);
   });
 
