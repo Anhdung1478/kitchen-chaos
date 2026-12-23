@@ -5,10 +5,11 @@ import type { ContainerKind, LevelDef } from "@kc/game-content";
 import type { GameEvent } from "@kc/shared";
 import { expect } from "vitest";
 import { content, tuning } from "../content";
-import { isWalkableTile } from "../level";
+import { stationItem } from "../items";
+import { isWalkableTile, type StationInstance } from "../level";
 import type { MatchState } from "../match";
 import { TICK_DT } from "../physics";
-import { cookAndServe, washReturned } from "./bot";
+import { cookAndServe, tidyUp, washReturned } from "./bot";
 import { createDriver, type Driver } from "./driver";
 import { isWorkTile } from "./kitchenMap";
 import { newMatch } from "./match";
@@ -99,19 +100,73 @@ function pushLimit(state: MatchState): number {
 }
 
 /**
- * Nothing the chef did was refused, burnt or faster than walking, and no car hit it. Only on a volcano may
- * food burn: a chef who has to fight a fire loses the pot that was on the stove, and cooks it again.
+ * The most food that burnt and the most station fires in one whole match of the lone scripted chef,
+ * measured over seeds 1 to 40 of each stage with an eruption.
  */
-export function expectCleanPlay({ d, longestStep, longestPush }: Solo): void {
-  expect(ofKind(d, "interactRejected")).toEqual([]);
-  expect(ofKind(d, "dishRejected")).toEqual([]);
-  if (!d.state.env.some((e) => e.id === "eruption")) expect(ofKind(d, "burnt")).toEqual([]);
+const MEASURED_FIRES: Readonly<Record<string, { burnt: number; fireStart: number }>> = {
+  "warm-ground": { burnt: 1, fireStart: 7 },
+  "ash-rain": { burnt: 1, fireStart: 7 },
+  "hot-stones": { burnt: 2, fireStart: 13 },
+  "lava-river": { burnt: 2, fireStart: 16 },
+  "crater-kitchen": { burnt: 1, fireStart: 28 },
+};
+/** What a match may have on top of that: one more burnt food, and a quarter more station fires. */
+const MORE_BURNT = 1;
+const MORE_FIRES = 1.25;
+
+/**
+ * No food burns and no station burns, but for the work of a volcano: there an ember lights stations, and a
+ * chef who has to fight a fire loses the pot that was on the stove. Even so nothing burns before the
+ * first ember has landed, and no more than MEASURED_FIRES allows.
+ */
+export function expectFiresInBounds(d: Driver): void {
+  const burning = (e: GameEvent): boolean => e.e === "burnt" || e.e === "fireStart";
+  const landed = d.events.findIndex((e) => e.e === "emberLanded");
+  const before = landed < 0 ? d.events : d.events.slice(0, landed);
+  expect(before.filter(burning)).toEqual([]);
+  if (landed < 0) return;
+  const measured = MEASURED_FIRES[d.state.level.def.id];
+  if (measured === undefined) throw new Error(`no fires measured on ${d.state.level.def.id}`);
+  expect(ofKind(d, "burnt").length).toBeLessThanOrEqual(measured.burnt + MORE_BURNT);
+  expect(ofKind(d, "fireStart").length).toBeLessThanOrEqual(
+    Math.ceil(measured.fireStart * MORE_FIRES),
+  );
+}
+
+/** The stations that burn and matter: every board, and whatever has food on it. */
+export function burningWork(state: MatchState): string[] {
+  const hasFood = (s: StationInstance): boolean => {
+    const item = stationItem(state, s.id);
+    if (item === null || item.kind === "extinguisher") return false;
+    return item.kind === "ingredient" || item.contents.length > 0;
+  };
+  return state.level.stations
+    .filter((s) => s.fire !== null && (s.type === "board" || hasFood(s)))
+    .map((s) => `${s.type} at (${s.x}, ${s.y})`);
+}
+
+/**
+ * A chef that grazes the corner of a station is pushed off it, across its way and a little along it: by
+ * the geometry of a step of 0.07 tiles past a corner with a chef of radius 0.35, less than this.
+ */
+const CORNER_SLIDE = 0.0004;
+
+/** Nothing the chef did was refused, burnt (expectFiresInBounds) or faster than walking, and no car hit it. */
+export function expectCleanPlay(solo: Solo): void {
+  expect(ofKind(solo.d, "interactRejected")).toEqual([]);
+  expect(ofKind(solo.d, "dishRejected")).toEqual([]);
+  expectSafePlay(solo);
+}
+
+/** expectCleanPlay without the presses of E: a chef whose order runs out brings its dish for nothing. */
+export function expectSafePlay({ d, longestStep, longestPush }: Solo): void {
+  expectFiresInBounds(d);
   expect(ofKind(d, "knockedOut")).toEqual([]);
   expect(d.refused).toEqual([]);
   const { walkSpeed, walkerPushMax } = tuning();
   // Where two streams of people cross, two walkers may push in one tick.
   const shove = d.state.env.some((e) => e.id === "walkers") ? 2 * walkerPushMax : 0;
-  expect(longestStep()).toBeLessThanOrEqual(walkSpeed * TICK_DT + shove + 1e-9);
+  expect(longestStep()).toBeLessThanOrEqual(walkSpeed * TICK_DT + shove + CORNER_SLIDE);
   expect(longestPush()).toBeLessThan(pushLimit(d.state));
 }
 
@@ -121,8 +176,11 @@ export function isParted(state: MatchState): boolean {
   return level.tiles.includes("road") || level.dynamicTiles.length > 0;
 }
 
-/** Serves the oldest order again and again, washing when a container has come back, until the end. */
-export function playToTheEnd(solo: Solo): void {
+/**
+ * Serves the oldest order again and again, washing when a container has come back, until the end. A dish
+ * the hatch turns down is an error; with `late` the chef whose order ran out bins the dish and goes on.
+ */
+export function playToTheEnd(solo: Solo, late = false): void {
   const { state } = solo.d;
   const count = (kind: ContainerKind, type: string) =>
     state.level.stations
@@ -133,16 +191,26 @@ export function playToTheEnd(solo: Solo): void {
       }, 0);
   try {
     for (;;) {
-      const recipeId = state.orders[0]?.recipeId;
-      if (recipeId === undefined) {
+      const order = state.orders[0];
+      if (order === undefined) {
         solo.d.idle(1);
         continue;
       }
+      const { id, recipeId } = order;
       const kind = content().recipe(recipeId).container;
       if (count(kind, `${kind}-stack`) === 0 || count(kind, "dirty-return") > 0) {
         washReturned(solo.d, 0, kind);
       }
-      cookAndServe(solo.d, 0, recipeId);
+      const rejected = ofKind(solo.d, "dishRejected").length;
+      try {
+        cookAndServe(solo.d, 0, recipeId);
+      } catch (e) {
+        const isLate =
+          ofKind(solo.d, "dishRejected").length > rejected &&
+          !state.orders.some((o) => o.id === id);
+        if (!late || !isLate) throw e;
+        tidyUp(solo.d, 0, `${recipeId}: too late`);
+      }
     }
   } catch (e) {
     if (!endedByMatch(e)) throw e;

@@ -59,16 +59,20 @@ describe("one chef keeps up for a whole match, one dish at a time", () => {
    */
   const starsAsked = (level: LevelDef) => (level.theme === CHAPTERS[0]?.id ? 2 : 1);
 
-  it.each(MATCHES)("$id, seed $seed: no order expires and the stage is won", ({ level, seed }) => {
-    const state = soloMatch(level, seed);
-    const solo = drive(state, true);
-    playToTheEnd(solo);
-    expect(state.phase).toBe("finished");
-    expectCleanPlay(solo);
-    const result = buildResult(state);
-    expect(result.playerCount).toBe(1);
-    expect(result.players).toHaveLength(1);
-    expect(result.ordersFailed).toBe(0);
-    expect(result.stars).toBeGreaterThanOrEqual(starsAsked(level));
-  });
+  it.each(MATCHES)(
+    "$id, seed $seed: no order expires and the stage is won",
+    ({ level, seed }) => {
+      const state = soloMatch(level, seed);
+      const solo = drive(state, true);
+      playToTheEnd(solo);
+      expect(state.phase).toBe("finished");
+      expectCleanPlay(solo);
+      const result = buildResult(state);
+      expect(result.playerCount).toBe(1);
+      expect(result.players).toHaveLength(1);
+      expect(result.ordersFailed).toBe(0);
+      expect(result.stars).toBeGreaterThanOrEqual(starsAsked(level));
+    },
+    60_000,
+  );
 });

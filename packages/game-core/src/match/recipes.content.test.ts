@@ -20,6 +20,7 @@ import { withMenu } from "../testing/fixtures";
 import { idlers } from "../testing/idlers";
 import { newMatch } from "../testing/match";
 import { startPlaying } from "../testing/run";
+import { burningWork, expectFiresInBounds } from "../testing/solo";
 import { removePlayer } from "./players";
 import type { MatchState, Slot } from "./types";
 
@@ -198,11 +199,7 @@ function cookServeWash(run: Run, recipeId: string): void {
   expectScored(run, serve);
   expect(ofKind(d, "interactRejected").filter((e) => e.slot === 0)).toEqual([]);
   expect(ofKind(d, "dishRejected")).toEqual([]);
-  // On a volcano an ember may light a station, and the chef may lose a pot while it fights the fire.
-  if (!d.state.env.some((e) => e.id === "eruption")) {
-    expect(ofKind(d, "burnt")).toEqual([]);
-    expect(ofKind(d, "fireStart")).toEqual([]);
-  }
+  expectFiresInBounds(d);
   expect(ofKind(d, "knockedOut")).toEqual([]);
   expect(d.refused).toEqual([]);
   expect(heldItem(d.state, 0)).toBeNull();
@@ -213,6 +210,7 @@ function cookServeWash(run: Run, recipeId: string): void {
   for (const [id, clean] of run.cleanAtStart) {
     expect(d.state.level.stations[id - 1]?.clean, `stack ${id}`).toBe(clean);
   }
+  expect(burningWork(d.state)).toEqual([]);
   expect(ofKind(d, "interactRejected").filter((e) => e.slot === 0)).toEqual([]);
 }
 
