@@ -232,10 +232,9 @@ describe("Vietnamese terminology", () => {
   it("says đầu bếp and trận, never bếp trưởng or ván", () => {
     for (const [key, value] of viLeaves) {
       // "cầu ván" is a gangplank and "tấm ván" a plank, neither a match.
-      if (PLANK_TEXTS.has(key)) continue;
       const text = (value as string).replace(/(cầu|tấm) ván/gi, "");
       expect(text, key).not.toMatch(/bếp trưởng/i);
-      expect(text, key).not.toMatch(/(^|[^\p{L}])ván([^\p{L}]|$)/iu);
+      if (!PLANK_TEXTS.has(key)) expect(text, key).not.toMatch(/(^|[^\p{L}])ván([^\p{L}]|$)/iu);
     }
   });
 });

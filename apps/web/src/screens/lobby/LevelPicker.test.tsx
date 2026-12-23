@@ -32,7 +32,7 @@ beforeEach(() => {
   useLanguage.getState().setLang("en");
 });
 
-describe("LevelPicker with six chapters of 3, 5 and 7 stages", () => {
+describe("LevelPicker with six chapters of 3, 5, 7, 5, 5 and 5 stages", () => {
   it("opens on the chosen stage's chapter and lists its stages in order", () => {
     render(picker());
     expect(screen.getAllByRole("tab").map((x) => x.getAttribute("aria-label"))).toEqual([
