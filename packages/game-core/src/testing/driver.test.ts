@@ -52,6 +52,26 @@ describe("driver", () => {
     expect(Math.floor(chef(s, 0).y)).toBe(2);
   });
 
+  it("refuses to step once the match has finished", () => {
+    const s = playing();
+    const d = createDriver(s);
+    s.endsAtTick = s.tick + 3;
+    d.idle(3);
+    expect(s.phase).toBe("finished");
+    expect(d.steps).toBe(3);
+    expect(() => d.idle(1)).toThrow("the match has finished");
+    expect(d.steps).toBe(3);
+  });
+
+  it("names a chef that steers and gets nowhere, long before the time is up", () => {
+    const s = playing();
+    const at = { ...chef(s, 0) };
+    // Something holds the chef where it is.
+    const d = createDriver(s, { onTick: () => Object.assign(chef(s, 0), at) });
+    expect(() => d.walkTo(0, 7, 6)).toThrow("slot 0 is stuck at");
+    expect(d.steps).toBeLessThan(200);
+  });
+
   it("reports blocked for a tile that cannot be reached, and walkTo gives up after maxTicks", () => {
     const s = playing();
     expect(createNavigator(s, 0, 0, 0).next()).toBe("blocked"); // a wall

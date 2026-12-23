@@ -3,7 +3,7 @@
 // needs burns, or when the fire is about to spread to the stations (a station burns until somebody puts it
 // out, and lights the next one every ten seconds). To fight, it puts down what it holds, fetches the
 // extinguisher, sprays, brings the extinguisher back to its counter and picks its things up again.
-// It knows only what the state says: fires that burn and embers that are in the air.
+// It knows only what a player sees: fires that burn and embers whose shadow is on the floor.
 // Test support. Never imported by non-test source.
 import type { CookwareId } from "@kc/game-content";
 import { content, ticks, transitionFor, tuning } from "../content";
@@ -13,9 +13,9 @@ import { stationAt, type StationInstance, type TilePos } from "../level";
 import { getPlayer, type MatchState, type Slot } from "../match";
 import { quantizeFacing } from "../physics";
 import type { Driver } from "./driver";
-import { forecastOf, walkTicks } from "./forecast";
+import { embersInSight, forecastOf, walkTicks } from "./forecast";
 import { accessTiles, isWorkTile, STEPS, stationById } from "./kitchenMap";
-import { maxPathWait, press, WALK_TICKS } from "./moves";
+import { maxPathWait, press, stepLimit, WALK_TICKS } from "./moves";
 import { wayTo } from "./routes";
 
 /** What burns, or will when the ember on its way lands. */
@@ -31,6 +31,8 @@ const SPARE_TICKS = 90;
 const FOOD_LOSS_TICKS = 1500;
 /** An ember this close to landing sends a waiting chef off the tile, in ticks. */
 const DODGE_TICKS = 40;
+/** The limit for one fire, the walk to it included. */
+const PUT_OUT_TICKS = 2 * WALK_TICKS;
 const FACE_NUDGE = 0.05;
 
 function volcano(state: MatchState) {
@@ -102,7 +104,7 @@ export function dangers(state: MatchState): Blaze[] {
     const spreads = ticks(fireSpreadSeconds) - f.spreadTicks < left;
     if (spreads && lights(f)) found.push({ kind: "tile", x: f.x, y: f.y });
   }
-  for (const e of env.embers) if (lights(e)) found.push({ kind: "tile", x: e.x, y: e.y });
+  for (const e of embersInSight(state)) if (lights(e)) found.push({ kind: "tile", x: e.x, y: e.y });
   return found;
 }
 
@@ -164,8 +166,7 @@ function obstacle(state: MatchState, slot: Slot, stationId: number): Blaze | nul
 function sprayTiles(state: MatchState, at: Blaze): TilePos[] {
   const f = forecastOf(state);
   const stations = state.level.stations.filter((s) => s.fire !== null);
-  const env = volcano(state);
-  const tiles = [...(env?.fires ?? []), ...(env?.embers ?? [])];
+  const tiles = [...(volcano(state)?.fires ?? []), ...embersInSight(state)];
   const found: TilePos[] = [];
   for (let y = at.y - 2; y <= at.y + 2; y++) {
     for (let x = at.x - 2; x <= at.x + 2; x++) {
@@ -195,9 +196,7 @@ function burns(state: MatchState, b: Blaze): boolean {
 }
 
 function isComing(state: MatchState, b: Blaze): boolean {
-  return (
-    b.kind === "tile" && volcano(state)?.embers.some((e) => e.x === b.x && e.y === b.y) === true
-  );
+  return b.kind === "tile" && embersInSight(state).some((e) => e.x === b.x && e.y === b.y);
 }
 
 /** Steps off a tile on which an ember is about to land; true when it did something. */
@@ -223,11 +222,9 @@ export function waitCarefully(
   maxTicks: number,
   step: string,
 ): void {
-  const until = d.state.tick + maxTicks;
+  const limit = stepLimit(d, maxTicks, step);
   while (!pred()) {
-    if (d.state.tick >= until) {
-      throw new Error(`${step}: not done within ${maxTicks} ticks (tick ${d.state.tick})`);
-    }
+    limit();
     if (!dodge(d, slot)) d.idle(1);
   }
 }
@@ -264,7 +261,9 @@ export function restingPlace(state: MatchState, slot: Slot): StationInstance | n
 /** Walks to the blaze and holds Space at it until it is out. False when no way leads there. */
 function putOut(d: Driver, slot: Slot, b: Blaze): boolean {
   const { state } = d;
+  const limit = stepLimit(d, PUT_OUT_TICKS, `put out the fire at (${b.x}, ${b.y})`);
   while (burns(state, b) || isComing(state, b)) {
+    limit();
     if (!d.reachTiles(slot, () => sprayTiles(state, b), WALK_TICKS)) return false;
     const p = getPlayer(state, slot);
     if (p === null) return false;
@@ -277,8 +276,12 @@ function putOut(d: Driver, slot: Slot, b: Blaze): boolean {
       const aim = findFireTarget(p.body, burning, env?.fires ?? []);
       return aim !== null && isSame(aim, b);
     };
-    while (isComing(state, b)) if (!dodge(d, slot)) d.idle(1);
+    while (isComing(state, b)) {
+      limit();
+      if (!dodge(d, slot)) d.idle(1);
+    }
     while (burns(state, b) && aimed()) {
+      limit();
       if (dodge(d, slot)) break;
       d.holdPrep(slot, 1);
     }
@@ -300,7 +303,7 @@ function threat(state: MatchState, b: Blaze): { ticks: number; loss: number } | 
   if (b.kind === "station") {
     return { ticks: spread - (stationById(state, b.id).fire?.spreadTicks ?? 0), loss };
   }
-  const ember = env?.embers.find((e) => e.x === b.x && e.y === b.y);
+  const ember = embersInSight(state).find((e) => e.x === b.x && e.y === b.y);
   if (ember !== undefined) return { ticks: ember.landTick - state.tick + spread, loss };
   const fire = env?.fires.find((f) => f.x === b.x && f.y === b.y);
   return fire === undefined ? null : { ticks: spread - fire.spreadTicks, loss };
@@ -334,7 +337,10 @@ function planRound(
     }
     const next = left
       .map((x) => ({ x, way: wayTo(state, at, x.isGoal) }))
-      .sort((p, q) => (p.way?.length ?? Infinity) - (q.way?.length ?? Infinity));
+      .sort((p, q) => {
+        const far = (way: TilePos[] | null): number => way?.length ?? state.level.tiles.length + 1;
+        return far(p.way) - far(q.way) || p.x.b.y - q.x.b.y || p.x.b.x - q.x.b.x;
+      });
     for (const { x, way } of left.length > MAX_COMPARED ? next.slice(0, 1) : next) {
       const end = way?.at(-1);
       if (way === null || end === undefined) continue;
@@ -384,9 +390,9 @@ function homeOf(state: MatchState): StationInstance | null {
 /** One round with the extinguisher: every danger, and what stands between the chef and the station. */
 function fight(d: Driver, slot: Slot, stationId: number | null, step: string): boolean {
   const { state } = d;
-  const until = state.tick + 2 * WALK_TICKS + maxPathWait(state);
+  const limit = stepLimit(d, 2 * WALK_TICKS + maxPathWait(state), `${step}: put out the fires`);
   const wait = (): void => {
-    if (state.tick >= until) throw new Error(`${step}: the fires do not end (tick ${state.tick})`);
+    limit();
     if (!dodge(d, slot)) d.idle(1);
   };
   const reach = (s: StationInstance): boolean => d.reachStation(slot, s.id, WALK_TICKS);
@@ -408,6 +414,7 @@ function fight(d: Driver, slot: Slot, stationId: number | null, step: string): b
   use(home, "take the extinguisher");
 
   for (;;) {
+    limit();
     const wanted = dangers(state);
     for (const s of [stationId === null ? null : stationById(state, stationId), home, put]) {
       if (s === null) continue;
@@ -451,12 +458,12 @@ function fight(d: Driver, slot: Slot, stationId: number | null, step: string): b
 export function mindTheFires(d: Driver, slot: Slot, stationId: number | null, step: string): void {
   const { state } = d;
   if (volcano(state) === null && state.level.stations.every((s) => s.fire === null)) return;
-  const until = state.tick + WALK_TICKS + maxPathWait(state);
+  const limit = stepLimit(d, WALK_TICKS + maxPathWait(state), `${step}: get past the fires`);
   for (;;) {
     const must = stationId !== null && obstacle(state, slot, stationId) !== null;
     const risky = dangers(state);
     if (!must && (risky.length === 0 || !hasTime(state, slot, homeOf(state), risky))) return;
-    if (state.tick >= until) throw new Error(`${step}: the fires do not end (tick ${state.tick})`);
+    limit();
     if (fight(d, slot, stationId, step)) continue;
     if (!must) return;
     if (!dodge(d, slot)) d.idle(1); // cannot get at the extinguisher: the fire burns out alone

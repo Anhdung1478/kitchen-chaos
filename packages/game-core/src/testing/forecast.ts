@@ -1,9 +1,9 @@
 // What a careful chef knows of the near future (milestone-12.md §B10, 12.13): where cars and walkers
-// will be and when a plank rests, all of which follow from the clock, and the embers and floor fires
-// that are already in the state. Nothing here looks at the match's random numbers. Times are ticks of the
+// will be and when a plank rests, all of which follow from the clock, the floor fires, and the embers
+// whose shadow a player sees. Nothing here looks at the match's random numbers. Times are ticks of the
 // match. Test support for the scripted chef. Never imported by non-test source.
 import { ticks, tuning, VEHICLES } from "../content";
-import { carsAt, walkersAt } from "../environment";
+import { carsAt, ENV_MECHANICS, walkersAt, type Ember } from "../environment";
 import type { LevelRuntime } from "../level";
 import type { MatchState } from "../match";
 
@@ -65,6 +65,16 @@ export function longestWait(level: LevelRuntime): number {
     }
   }
   return wait;
+}
+
+/**
+ * The embers whose shadow a player can see. The state holds all embers of an eruption from its start,
+ * but each shows only for the time of its fall.
+ */
+export function embersInSight(state: MatchState): Ember[] {
+  const env = state.env.find((e) => e.id === "eruption");
+  if (env?.id !== "eruption") return [];
+  return env.embers.filter((e) => e.landTick - state.tick <= ticks(tuning().emberFallSeconds));
 }
 
 export interface Forecast {
@@ -146,14 +156,12 @@ function build(state: MatchState): Forecast {
 
   const plankRests = (x: number, y: number, from: number, to: number): boolean => {
     if (planksEnv?.id !== "turning-planks") return false;
-    const rest = ticks(planksEnv.def.restSeconds);
-    const step = rest + ticks(t.plankTurnSeconds);
-    const since = planksEnv.sinceTick;
-    const at = Math.floor(Math.max(0, from - since) / step);
-    if (to - since >= at * step + rest) return false;
-    return planksEnv.planks.some(
-      (p) => p.joins[at % p.joins.length]?.some((q) => q.x === x && q.y === y) === true,
-    );
+    const { isWalkableAt } = ENV_MECHANICS["turning-planks"];
+    // Looked at so often that no turn fits between two looks.
+    for (let tick = from; tick < to; tick += ticks(t.plankTurnSeconds)) {
+      if (!isWalkableAt(planksEnv, x, y, tick)) return false;
+    }
+    return isWalkableAt(planksEnv, x, y, to);
   };
 
   return {
@@ -163,7 +171,7 @@ function build(state: MatchState): Forecast {
     burnsFrom: (x, y) => {
       if (eruptionEnv?.id !== "eruption") return Infinity;
       if (eruptionEnv.fires.some((f) => f.x === x && f.y === y)) return 0;
-      return eruptionEnv.embers.find((e) => e.x === x && e.y === y)?.landTick ?? Infinity;
+      return embersInSight(state).find((e) => e.x === x && e.y === y)?.landTick ?? Infinity;
     },
   };
 }

@@ -32,6 +32,11 @@ const ARRIVE_SPEED = 0.3;
 const REPLAN_EVERY = 60;
 /** With avoidChefs, a walk blocked only by chefs waits this many next() calls, then walks through them. */
 const CHEF_PATIENCE = 90;
+/** A chef who steers for this many ticks and gets no further than STUCK_DISTANCE (tiles) is stuck. */
+const STUCK_TICKS = 180;
+const STUCK_DISTANCE = 0.1;
+/** The most times a chef who was moved off its tile turns to the station again. */
+const MAX_TURNS = 20;
 /** walkToStation's facing input: this long, towards the station's tile centre. */
 const FACE_NUDGE = 0.05;
 const DEFAULT_WALK_TICKS = 900;
@@ -269,7 +274,9 @@ export interface Driver {
   readonly navStats: NavStats;
   /** accessTile with this driver's navigation options. */
   accessTileFor(slot: Slot, stationId: number): TilePos | null;
-  /** One tick; each listed slot gets one input. */
+  /** The number of step() calls so far: a clock that runs on whatever the match does. */
+  readonly steps: number;
+  /** One tick; each listed slot gets one input. Throws once the match has finished: nothing happens any more. */
   step(inputs: Partial<Record<Slot, StepInput>>): void;
   idle(ticks: number): void;
   /** Idles until pred; throws after maxTicks. */
@@ -293,6 +300,8 @@ export interface Driver {
  * checkInvariants defaults to true: after every tick the driver throws on the first violation, naming the tick.
  * onTick, if given, is called after every tick (after the invariant check) with the state.
  * avoidChefs (default false): walks plan round the other present chefs, and wait when only chefs block the way.
+ * A step after the end of the match throws, so no wait can go on for ever on a match that stands still.
+ * To stop at the end instead, throw from onTick in the tick that finishes the match (solo.ts).
  * careful (default false): walks mind cars, walkers, turning planks and floor fires (careful.ts). On a
  * level with none of these it changes nothing.
  */
@@ -315,8 +324,13 @@ export function createDriver(
   const events: GameEvent[] = [];
   const eventTicks: number[] = [];
   const refused: { tick: number; slot: Slot }[] = [];
+  let steps = 0;
 
   const step = (inputs: Partial<Record<Slot, StepInput>>): void => {
+    if (state.phase === "finished") {
+      throw new Error(`driver: the match has finished (tick ${state.tick})`);
+    }
+    steps += 1;
     for (const slot of [0, 1, 2, 3] as const) {
       const fields = inputs[slot];
       if (fields === undefined) continue;
@@ -349,7 +363,10 @@ export function createDriver(
     }
   };
 
-  /** Steps the walker until it has arrived (true) or `cutOff` holds while it is blocked (false). */
+  /**
+   * Steps the walker until it has arrived (true) or `cutOff` holds while it is blocked (false). Throws
+   * after maxTicks, and when the chef steers but stays where it is.
+   */
   const walk = (
     slot: Slot,
     walker: Navigator,
@@ -357,10 +374,22 @@ export function createDriver(
     goal: string,
     cutOff: () => boolean = () => false,
   ): boolean => {
+    const { body } = playerIn(state, slot);
+    let from = { x: body.x, y: body.y };
+    let steered = 0;
     for (let n = 0; ; n++) {
       const move = walker.next();
       if (move === "arrived") return true;
       if (move === "blocked" && cutOff()) return false;
+      const steers = move !== "blocked" && move.mx * move.mx + move.my * move.my > 0.25;
+      if (!steers || distance(from.x, from.y, body.x, body.y) > STUCK_DISTANCE) {
+        from = { x: body.x, y: body.y };
+        steered = 0;
+      } else if (++steered > STUCK_TICKS) {
+        throw new Error(
+          `driver.walkTo: slot ${slot} is stuck at (${body.x}, ${body.y}) on the way to ${goal} (tick ${state.tick})`,
+        );
+      }
       if (n >= maxTicks) {
         throw new Error(
           `driver.walkTo: slot ${slot} did not reach ${goal} within ${maxTicks} ticks (tick ${state.tick})`,
@@ -406,13 +435,13 @@ export function createDriver(
   };
 
   const reachStation = (slot: Slot, stationId: number, maxTicks = DEFAULT_WALK_TICKS): boolean => {
-    const until = state.tick + maxTicks;
+    const until = steps + maxTicks;
     // A walker or an ember may move the chef between the last step and the turn: then again.
-    do {
+    for (let turns = 0; turns < MAX_TURNS && steps < until; turns++) {
       const tiles = (): TilePos[] => workTilesOf(state, stationId);
       if (!reachTiles(slot, tiles, maxTicks, `station ${stationId}`)) return false;
       if (face(slot, stationId)) return true;
-    } while (state.tick < until);
+    }
     throw new Error(`driver.reachStation: slot ${slot} cannot stay at station ${stationId}`);
   };
 
@@ -427,6 +456,9 @@ export function createDriver(
     refused,
     navStats,
     accessTileFor,
+    get steps() {
+      return steps;
+    },
     step,
     idle: (ticks) => {
       for (let i = 0; i < ticks; i++) step({});

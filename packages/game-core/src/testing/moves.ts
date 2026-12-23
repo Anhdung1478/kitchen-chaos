@@ -14,6 +14,26 @@ export function maxPathWait(state: MatchState): number {
   return longestWait(state.level) + 60;
 }
 
+/** The most rounds in a row a loop may go without a single step of the driver. */
+const MAX_STILL_ROUNDS = 100;
+
+/**
+ * The limit of a loop: call the result once a round. It throws, saying `what`, after maxSteps steps of the
+ * driver (steps, not ticks of the match: those stand still when the match is over), and when the loop
+ * goes round and round without any step.
+ */
+export function stepLimit(d: Driver, maxSteps: number, what: string): () => void {
+  const from = d.steps;
+  let last = from;
+  let still = 0;
+  return () => {
+    still = d.steps === last ? still + 1 : 0;
+    last = d.steps;
+    if (d.steps - from < maxSteps && still <= MAX_STILL_ROUNDS) return;
+    throw new Error(`${what}: not done within ${maxSteps} ticks (tick ${d.state.tick})`);
+  };
+}
+
 /** Whether E and Space of the chef go to the station now: a walker or an ember may have moved the chef. */
 export function targets(state: MatchState, slot: Slot, stationId: number): boolean {
   const target = buildInteractView(state, slot).target;

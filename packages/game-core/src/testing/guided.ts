@@ -608,7 +608,9 @@ function washerPlan(ctx: PlanCtx): Plan {
 
 /** The floor tile that has burnt for the shortest time, to be faced like an item on the floor; or null. */
 function burningTile(s: MatchState): FloorSpot | null {
-  const fires = [...floorFires(s)].sort((a, b) => b.sinceTick - a.sinceTick);
+  const fires = [...floorFires(s)].sort(
+    (a, b) => b.sinceTick - a.sinceTick || a.y - b.y || a.x - b.x,
+  );
   const [last] = fires;
   return last === undefined ? null : { kind: "floor", x: last.x, y: last.y };
 }

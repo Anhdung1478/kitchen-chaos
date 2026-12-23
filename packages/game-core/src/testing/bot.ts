@@ -15,10 +15,13 @@ import {
   waitCarefully,
 } from "./firefighter";
 import { cheapest, createDistances, placeable, routeOf, stationById } from "./kitchenMap";
-import { maxPathWait, press, targets, WALK_TICKS } from "./moves";
+import { maxPathWait, press, stepLimit, targets, WALK_TICKS } from "./moves";
 
 /** Every wait for cooking, chopping or washing allows the content's time plus this many ticks. */
 const WAIT_MARGIN = 600;
+/** The limit for clearing the kitchen after something burnt, and for the tries at one dish. */
+const TIDY_TICKS = 7200;
+const MAX_DISHES = 6;
 /** How often a chef sets out for a station again after fire closed the way or lit the station. */
 const MAX_TRIES = 20;
 
@@ -328,9 +331,11 @@ function nextToClear(state: MatchState, slot: Slot): { id: number; what: string 
   return find((s) => s.type === stack, "put the container back");
 }
 
-/** After something burnt: bins all food, and puts every vessel back where a dish starts from. */
-function tidyUp(d: Driver, slot: Slot, step: string): void {
+/** After something burnt or an order ran out: bins all food, and puts every vessel back where a dish starts from. */
+export function tidyUp(d: Driver, slot: Slot, step: string): void {
+  const limit = stepLimit(d, TIDY_TICKS, step);
   for (;;) {
+    limit();
     const next = nextToClear(d.state, slot);
     if (next === null) return;
     goTo(d, slot, next.id, `${step}: ${next.what}`);
@@ -346,12 +351,12 @@ function tidyUp(d: Driver, slot: Slot, step: string): void {
  * starts the dish again, as a player would.
  */
 export function cookAndServe(driver: Driver, slot: Slot, recipeId: string): void {
-  for (;;) {
+  for (let tries = 1; ; tries++) {
     try {
       cookOnce(driver, slot, recipeId);
       return;
     } catch (e) {
-      if (!isSpoiled(e)) throw e;
+      if (!isSpoiled(e) || tries >= MAX_DISHES) throw e;
       tidyUp(driver, slot, `${recipeId}: tidy up`);
     }
   }

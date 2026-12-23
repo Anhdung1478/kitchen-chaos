@@ -101,6 +101,19 @@ describe("crossings", () => {
   });
 });
 
+describe("the forecast of the planks", () => {
+  it("knows a rest to the tick", () => {
+    const s = playing(LEVEL_BALLOONS); // rests of 300 ticks, turns of 48
+    const { plankRests } = forecastOf(s);
+    const plank = s.level.planks[0]?.joins[0]?.[0];
+    if (plank === undefined) throw new Error("no plank joins at the start");
+    const from = s.startsAtTick;
+    expect(plankRests(plank.x, plank.y, from, from + 299)).toBe(true);
+    expect(plankRests(plank.x, plank.y, from, from + 300)).toBe(false);
+    expect(plankRests(plank.x, plank.y, from + 299, from + 349)).toBe(false);
+  });
+});
+
 describe("the careful walk", () => {
   it("crosses a road again and again without ever being hit or standing on it", () => {
     const s = playing(LEVEL_CARS);
@@ -219,6 +232,15 @@ describe("floor fires", () => {
     d.idle(20);
     expect(isWalkableTile(s.level, 4, 2)).toBe(false);
     expect(f.burnsFrom(4, 2)).toBe(0);
+  });
+
+  it("are unknown while the ember is too high for its shadow", () => {
+    const s = playing(LEVEL_ERUPTION);
+    const fall = 60 * tuning().emberFallSeconds;
+    burn(s, [[4, 2]], s.tick + fall + 1);
+    expect(forecastOf(s).burnsFrom(4, 2)).toBe(Infinity);
+    createDriver(s).idle(1);
+    expect(forecastOf(s).burnsFrom(4, 2)).toBe(s.tick + fall);
   });
 
   it("close a way: no route, but the way through the fire is known", () => {

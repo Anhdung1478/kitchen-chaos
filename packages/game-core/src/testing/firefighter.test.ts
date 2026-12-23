@@ -7,9 +7,10 @@ import { igniteStation } from "../processing";
 import { cookAndServe, useStation } from "./bot";
 import { useFixtureContent } from "./content";
 import { createDriver, type Driver } from "./driver";
-import { dangers, dodge } from "./firefighter";
+import { dangers, dodge, waitCarefully } from "./firefighter";
 import { stationById } from "./kitchenMap";
 import { newMatch } from "./match";
+import { stepLimit } from "./moves";
 import { startPlaying } from "./run";
 import { eruptionOf, fireAt, LEVEL_QUIET_VOLCANO } from "./volcano";
 
@@ -32,6 +33,23 @@ function throwEmbers(s: MatchState, ticks: number, ...tiles: [number, number][])
   env.phase = 2;
   env.sinceTick = s.tick;
   env.embers = tiles.map(([x, y]) => ({ x, y, landTick: s.tick + ticks }));
+}
+
+/** A careful chef; as soon as a plate or bowl with food stands on a station, that station burns, once. */
+function burnFirstDish(s: MatchState): Driver {
+  let lit = false;
+  const d = createDriver(s, {
+    careful: true,
+    onTick: () => {
+      const dish = [...s.items.values()].find(
+        (i) => i.kind === "container" && i.contents.length > 0,
+      );
+      if (lit || dish?.loc.kind !== "onStation") return;
+      igniteStation(s, dish.loc.stationId, d.events);
+      lit = true;
+    },
+  });
+  return d;
 }
 
 const eventsOf = (d: Driver, e: string) => d.events.filter((x) => x.e === e);
@@ -107,26 +125,97 @@ describe("the scripted chef and fires", () => {
   });
 
   it("bins a dish that burnt with its station and cooks it again", () => {
-    const { s, d } = kitchen();
+    const { s } = kitchen();
     const recipeId = s.orders[0]?.recipeId;
     if (recipeId === undefined) throw new Error("no order");
-    let lit = false;
-    // As soon as a plate or bowl with food stands on a station, that station burns.
-    const watched = createDriver(s, {
-      careful: true,
-      onTick: () => {
-        const dish = [...s.items.values()].find(
-          (i) => i.kind === "container" && i.contents.length > 0,
-        );
-        if (lit || dish?.loc.kind !== "onStation") return;
-        igniteStation(s, dish.loc.stationId, d.events);
-        lit = true;
-      },
-    });
+    const watched = burnFirstDish(s);
     cookAndServe(watched, 0, recipeId);
-    expect(lit).toBe(true);
+    expect(eventsOf(watched, "fireStart").length).toBeGreaterThan(0);
     expect(eventsOf(watched, "trash").length).toBeGreaterThan(0);
     expect(eventsOf(watched, "orderServed")).toHaveLength(1);
     expect(eventsOf(watched, "dishRejected")).toEqual([]);
+  });
+});
+
+describe("a match that ends under the chef", () => {
+  const FINISHED = "the match has finished";
+
+  /** The first error, which the bot wraps to name its step. */
+  function rootOf(e: unknown): unknown {
+    let error = e;
+    while (error instanceof Error && error.cause !== undefined) error = error.cause;
+    return error;
+  }
+
+  /**
+   * Plays the script again and again, the match ending `every` ticks later each time, until it is done
+   * before the end: so the end comes in every wait of the script. Returns how often it came first.
+   */
+  function endEverywhere(every: number, script: (s: MatchState, d: Driver) => void): number {
+    for (let n = 0; n < 200; n++) {
+      const { s, d } = kitchen();
+      s.endsAtTick = s.tick + 1 + n * every;
+      try {
+        script(s, d);
+        return n;
+      } catch (e) {
+        expect(String(rootOf(e))).toContain(FINISHED);
+        expect(s.phase).toBe("finished");
+      }
+    }
+    throw new Error("the script is never done");
+  }
+
+  it("ends a wait for something that never comes", () => {
+    const { s, d } = kitchen();
+    s.endsAtTick = s.tick + 50;
+    expect(() => waitCarefully(d, 0, () => false, 10_000, "wait")).toThrow(FINISHED);
+  });
+
+  it("ends the walk to a station", () => {
+    expect(endEverywhere(5, (_s, d) => d.walkToStation(0, LONE_COUNTER))).toBeGreaterThan(5);
+  });
+
+  it("ends the wait for an ember, the round with the extinguisher and the spraying", () => {
+    const ends = endEverywhere(7, (s, d) => {
+      useStation(d, 0, CARROTS, "take a carrot");
+      throwEmbers(s, 60, [4, 6], [6, 6]);
+      useStation(d, 0, 16, "bin it");
+    });
+    expect(ends).toBeGreaterThan(40);
+  });
+
+  it("ends a dish, and the tidying up after it burnt", () => {
+    const ends = endEverywhere(61, (s) => {
+      const recipeId = s.orders[0]?.recipeId;
+      if (recipeId === undefined) throw new Error("no order");
+      const d = burnFirstDish(s);
+      cookAndServe(d, 0, recipeId);
+      expect(eventsOf(d, "trash").length).toBeGreaterThan(0);
+    });
+    expect(ends).toBeGreaterThan(10);
+  });
+});
+
+describe("stepLimit", () => {
+  it("throws after so many steps, whatever the clock of the match says", () => {
+    const { s, d } = kitchen();
+    const limit = stepLimit(d, 30, "wait");
+    const start = s.tick;
+    expect(() => {
+      for (;;) {
+        limit();
+        d.idle(1);
+      }
+    }).toThrow("wait: not done within 30 ticks");
+    expect(s.tick - start).toBe(30);
+  });
+
+  it("throws when the loop goes round without a step", () => {
+    const { d } = kitchen();
+    const limit = stepLimit(d, 30, "wait");
+    expect(() => {
+      for (;;) limit();
+    }).toThrow("wait: not done");
   });
 });
