@@ -50,12 +50,15 @@ export function cucumberRaw(): LookBuild {
   return { parts: centred(parts), material: "matte", layer: "topping", pieces: 1 };
 }
 
-/** Lighter stripes on the body wherever cos(4 * angle around the axis) > 0.6. */
+/**
+ * Lighter stripes on the body wherever cos(4 * angle around the axis) > 0, half of it: the light half shows on a dark
+ * counter, the dark half on a pale one.
+ */
 export function stripeCucumber(baked: BufferGeometry): BufferGeometry {
   const stripe = linearRgb(C.stripe);
   return recolorBody(baked, C.raw, ([, y, z]) => {
     const angle = Math.atan2(z, y - AXIS_Y);
-    return Math.cos(4 * angle) > 0.6 ? stripe : linearRgb(C.raw);
+    return Math.cos(4 * angle) > 0 ? stripe : linearRgb(C.raw);
   });
 }
 

@@ -117,7 +117,7 @@ export function herbsChopped(): LookBuild {
       ] as const
     ).map(([x, turn]): PartSpec => ({
       shape: { kind: "extrude", outline: leafOutline(0.1, 0.056, 4), depth: 0.008 },
-      color: C.raw,
+      color: C.sprig,
       position: [x + 0.05 * Math.cos(rad(turn)), 0.004, -0.05 * Math.sin(rad(turn))],
       rotation: [-Math.PI / 2, 0, rad(turn)],
     })),

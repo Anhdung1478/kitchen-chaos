@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { linearRgb } from "../geometry.js";
 import {
   CHEF_IDS,
   INGREDIENT_IDS,
@@ -75,6 +76,24 @@ describe("palette contrast", () => {
       }
     });
   }
+
+  it("keeps the green food lighter than the night market's jade counter", () => {
+    const luminance = (hex: number): number => {
+      const [r, g, b] = linearRgb(hex);
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const counter = luminance(THEMES["night-market"].counterTop) + 0.05;
+    const { cucumber, herbs } = FOOD;
+    // The skin is half stripe, the heap a third each: by the light of the whole, at the size it has in the game.
+    for (const [name, colors] of Object.entries({
+      cucumber: [cucumber.raw, cucumber.stripe],
+      herbs: [herbs.raw],
+      "chopped herbs": [herbs.choppedMound, herbs.chopped, herbs.choppedLight],
+    })) {
+      const mean = colors.reduce((sum, hex) => sum + luminance(hex), 0) / colors.length;
+      expect((mean + 0.05) / counter, name).toBeGreaterThanOrEqual(1.6);
+    }
+  });
 
   it("keeps slot colours at least 80 apart", () => {
     for (const [i, a] of SLOT_COLORS.entries()) {

@@ -75,8 +75,8 @@ export const FOOD = {
     burntFat: 0x695a50,
   },
   cucumber: {
-    raw: 0x2f7d32,
-    stripe: 0x3f9a43,
+    raw: 0x2f8733,
+    stripe: 0x6ccb5a,
     bump: 0x24662a,
     flesh: 0xcfe9a0,
     seeds: 0xa8cf6f,
@@ -161,10 +161,12 @@ export const FOOD = {
     raw: 0x2fa84f,
     stem: 0x5fbf4a,
     mound: 0x2a9a48,
-    /** Chopped: deep greens, so that they are not lettuce. */
-    choppedMound: 0x1b713a,
-    chopped: 0x2a974b,
-    choppedLight: 0x4dbb66,
+    /** Chopped: cool greens, so that they are not lettuce, from dark to light, so that they show on any counter. */
+    choppedMound: 0x25884a,
+    chopped: 0x3dbd64,
+    choppedLight: 0x7ae695,
+    /** The whole sprig on the heap: a leaf green, off the cool greens under it. */
+    sprig: 0x4fca5c,
     twine: 0xe74c3c,
     burntLeaf: 0x38441b,
   },

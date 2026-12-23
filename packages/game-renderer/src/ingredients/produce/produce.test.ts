@@ -171,7 +171,7 @@ describe("produce family", () => {
     const kit = produceKit();
     // [id, chopped luminance relative to raw: min, max]
     const expected: [IngredientId, number, number][] = [
-      ["cucumber", 2.8, 4],
+      ["cucumber", 1.6, 4],
       ["onion", 1.3, 5],
       ["lettuce", 0.5, 5],
       ["herbs", 0.5, 5],
