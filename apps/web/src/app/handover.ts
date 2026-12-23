@@ -19,9 +19,9 @@ const isPicture = (node: Node): boolean =>
 
 /**
  * Cross-fades the one screen inside `host` to the next. The next is in place and takes the keyboard
- * and the pointer from the moment React puts it there; this only leaves the old one on the page over
- * it, dead (`deaden`), until the next has something to show (300 ms at most), and then fades it out.
- * Nothing waits for it, and under reduced motion there is none.
+ * from the moment React puts it there; this only leaves the old one on the page over it, dead
+ * (`deaden`), until the next has something to show (300 ms at most), and then fades it out. The next
+ * takes the pointer when the fade starts. Under reduced motion there is no picture.
  */
 export class Handover {
   /** How far things were scrolled: an element forgets it when it leaves the page. */
@@ -81,13 +81,17 @@ export class Handover {
 
   private hold(gone: HTMLElement[]): void {
     const picture = document.createElement("div");
-    picture.className = `${styles.picture} ${styles[this.size]}`;
+    picture.className = styles[this.size] ?? "";
     picture.dataset.handover = "";
     const stage = document.createElement("div");
     stage.append(...gone);
     picture.append(stage);
     if (this.size === "page") stage.style.top = `${-this.pageTop}px`;
-    deaden(picture);
+    deaden(stage);
+    picture.setAttribute("aria-hidden", "true");
+    // While it is whole nobody sees the next screen: a press meant for the old one goes nowhere, and
+    // leaves the focus where it is.
+    picture.addEventListener("mousedown", (e) => e.preventDefault());
     // Under those that already fade: what was seen is them over this.
     this.host.insertBefore(picture, [...this.host.children].find(isPicture) ?? null);
     for (const [el, { top, left }] of this.scrolled) {
@@ -119,6 +123,7 @@ export class Handover {
     const go = () => {
       if (going || !picture.isConnected) return;
       going = true;
+      picture.style.pointerEvents = "none";
       playMotion(picture, [{ opacity: 1 }, { opacity: 0 }], { fill: "both" });
       this.later(MOTION_MS.base, () => picture.remove());
     };

@@ -1,7 +1,4 @@
 /* The picture of the screen before, over the one that has just come in (handover.ts). */
-.picture {
-  pointer-events: none;
-}
 
 /* Over a match and its layers, under a dialog and the toasts. */
 .page {

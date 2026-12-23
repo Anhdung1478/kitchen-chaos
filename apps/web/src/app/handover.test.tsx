@@ -52,12 +52,26 @@ describe("Handover", () => {
     await drawn();
     expect(fades()).toBe(1);
     const picture = document.querySelector("[data-handover]");
-    expect(picture).toHaveAttribute("inert");
+    expect(picture?.firstElementChild).toHaveAttribute("inert");
     expect(picture).toHaveAttribute("aria-hidden", "true");
     expect(picture?.querySelector("[id], h1")).toBeNull();
     expect(document.querySelectorAll("h1")).toHaveLength(1);
     await userEvent.click(screen.getByRole("button", { name: "press B" }));
     expect(screen.getByRole("button", { name: "press B" })).toHaveFocus();
+  });
+
+  it("swallows the presses while it is whole, and lets them through when it fades", async () => {
+    const { rerender } = render(at("A"));
+    rerender(at("B"));
+    await settle();
+    const picture = document.querySelector<HTMLElement>("[data-handover]")!;
+    // An inert element takes no press, it goes to what is beneath: the cover itself must not be inert.
+    expect(picture).not.toHaveAttribute("inert");
+    expect(picture.style.pointerEvents).toBe("");
+    await userEvent.click(picture);
+    expect(screen.getByRole("heading", { name: "B" })).toHaveFocus();
+    await drawn();
+    expect(picture.style.pointerEvents).toBe("none");
   });
 
   it("takes the picture away by the clock, not by an event of the animation", async () => {
