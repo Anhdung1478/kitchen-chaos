@@ -1,8 +1,10 @@
 import { PLAYER_COUNTS, type PlayerCount } from "@kc/shared";
 import { describe, expect, it } from "vitest";
 import {
+  CHAPTERS,
   MAP_SYMBOLS,
   TUNING,
+  UPCOMING_LEVELS,
   findTransition,
   getContainer,
   getCookware,
@@ -30,11 +32,12 @@ import {
   type Pos,
   type StationInfo,
 } from "./test-support/grid";
+import { checkNewMechanics } from "./test-support/levelChecks";
 
 type Step = "chop" | CookMethod;
 
 const COUNTS: readonly PlayerCount[] = PLAYER_COUNTS;
-const ALL = listLevels({ includeTest: true });
+const ALL = [...listLevels({ includeTest: true }), ...UPCOMING_LEVELS];
 const REAL = ALL.filter((l) => !l.testOnly);
 const COOKWARE_IDS: readonly CookwareId[] = ["pot", "pan", "steamer"];
 
@@ -463,14 +466,14 @@ function checkDeckCompletable(
 
 describe("grid shape", () => {
   for (const level of ALL) {
-    it(`${level.id}: parses at every player count and has a wall or water border`, () => {
+    it(`${level.id}: parses at every player count and has a wall, gate or water border`, () => {
       for (const n of COUNTS) {
         const g = parseGrid(level, n);
         const border: string[] = [];
         for (let x = 0; x < g.width; x++) border.push(g.at(x, 0), g.at(x, g.height - 1));
         for (let y = 0; y < g.height; y++) border.push(g.at(0, y), g.at(g.width - 1, y));
         expect(
-          border.filter((ch) => ch !== "#" && ch !== "~"),
+          border.filter((ch) => ch !== "#" && ch !== "~" && ch !== "H"),
           `${level.id} ${n}`,
         ).toEqual([]);
         expect(level.grid.every((row) => row.length === g.width)).toBe(true);
@@ -657,16 +660,30 @@ describe("Floating Restaurant decks", () => {
     expect(checkDecks(first)).toEqual([]);
   });
 
-  it("gives no other level an = tile or an environment mechanic", () => {
-    for (const other of ALL.filter((l) => ![level.id, "moving-plank"].includes(l.id))) {
+  it("gives the levels of chapters 1 to 3 only the mechanics they have today", () => {
+    const ids = CHAPTERS.slice(0, 3).flatMap((c) => c.stages);
+    expect(ids).toHaveLength(15);
+    for (const id of ids) {
+      const stage = getLevel(id);
+      const planked = [level.id, "moving-plank"].includes(id);
       expect(
-        other.grid.some((row) => row.includes("=")),
-        other.id,
-      ).toBe(false);
-      expect(other.environment, other.id).toEqual([]);
-      expect(checkDecks(other), other.id).toEqual([]);
+        stage.grid.some((row) => row.includes("=")),
+        id,
+      ).toBe(planked);
+      expect(
+        stage.environment.map((e) => e.id),
+        id,
+      ).toEqual(planked ? ["gangplank"] : []);
     }
   });
+});
+
+describe("streets, balloons and volcano (milestone 12, B7)", () => {
+  for (const level of ALL) {
+    it(`${level.id}: passes the checks of roads, spawns, access, traffic, planks and eruptions`, () => {
+      expect(checkNewMechanics(level)).toEqual([]);
+    });
+  }
 });
 
 describe("required stations", () => {

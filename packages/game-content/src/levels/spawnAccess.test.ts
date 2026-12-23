@@ -1,6 +1,6 @@
 import { PLAYER_COUNTS, type PlayerCount } from "@kc/shared";
 import { describe, expect, it } from "vitest";
-import { listLevels } from "../index";
+import { listLevels, UPCOMING_LEVELS } from "../index";
 import { flood, parseGrid, type Pos, type StationInfo } from "../test-support/grid";
 
 const key = (p: Pos): string => `${p.x},${p.y}`;
@@ -13,7 +13,7 @@ const neighbours = (p: Pos): Pos[] => [
 ];
 
 // test-kitchen is exempt: the end-to-end tests walk from its spawns and its layout is deliberately tiny.
-const LEVELS = listLevels().filter((l) => !l.testOnly);
+const LEVELS = [...listLevels(), ...UPCOMING_LEVELS].filter((l) => !l.testOnly);
 
 /** Every station except a plain counter (the extinguisher home is a counter, but it counts). */
 const essential = (s: StationInfo): boolean => s.type !== "counter" || s.extinguisher;
