@@ -7,6 +7,10 @@ import { checkInvariants } from "../items";
 import { isWalkableTile, type TilePos } from "../level";
 import { getPlayer, tickMatch, type MatchState, type PlayerState, type Slot } from "../match";
 import { TICK_DT } from "../physics";
+import { createCarefulNavigator, needsCare } from "./careful";
+import { forecastOf } from "./forecast";
+import { accessTiles, isOnRoute, stationById } from "./kitchenMap";
+import { wayTo } from "./routes";
 import { feed } from "./run";
 
 /** Neighbour order for every BFS here: +x, +y, −x, −y. */
@@ -64,6 +68,8 @@ export interface NavStats {
   chefWaits: number;
   /** Walks that took the path through other chefs after waiting CHEF_PATIENCE calls. */
   pushThroughs: number;
+  /** The most next() calls in a row a careful walk stood still for a road, a plank or a walker. */
+  longestHold: number;
 }
 
 /** The tiles holding the centre of a present chef other than `slot`'s. */
@@ -234,6 +240,18 @@ export function accessTile(
   return path?.[path.length - 1] ?? null;
 }
 
+/**
+ * Where a careful chef works at the station: its tiles that do not burn and are not about to, those off
+ * the walkers' routes if there are any.
+ */
+function workTilesOf(state: MatchState, stationId: number): TilePos[] {
+  const tiles = accessTiles(state, stationById(state, stationId)).filter(
+    (t) => forecastOf(state).burnsFrom(t.x, t.y) === Infinity,
+  );
+  const quiet = tiles.filter((t) => !isOnRoute(state, t.x, t.y));
+  return quiet.length > 0 ? quiet : tiles;
+}
+
 type StepInput = Partial<Omit<InputMsg, "seq">>;
 
 export interface Driver {
@@ -260,6 +278,10 @@ export interface Driver {
   walkTo(slot: Slot, tx: number, ty: number, maxTicks?: number): void;
   /** To accessTile, then faces the station. */
   walkToStation(slot: Slot, stationId: number, maxTicks?: number): void;
+  /** Whether the chefs walk carefully here: createDriver's `careful` on a level with something to care about. */
+  readonly careful: boolean;
+  /** walkToStation for a careful chef; false as soon as burning tiles close every way to the station. */
+  reachStation(slot: Slot, stationId: number, maxTicks?: number): boolean;
   interact(slot: Slot): void;
   throwItem(slot: Slot): void;
   holdPrep(slot: Slot, ticks: number): void;
@@ -269,14 +291,22 @@ export interface Driver {
  * checkInvariants defaults to true: after every tick the driver throws on the first violation, naming the tick.
  * onTick, if given, is called after every tick (after the invariant check) with the state.
  * avoidChefs (default false): walks plan round the other present chefs, and wait when only chefs block the way.
+ * careful (default false): walks mind cars, walkers, turning planks and floor fires (careful.ts). On a
+ * level with none of these it changes nothing.
  */
 export function createDriver(
   state: MatchState,
-  opts?: { checkInvariants?: boolean; onTick?: (state: MatchState) => void; avoidChefs?: boolean },
+  opts?: {
+    checkInvariants?: boolean;
+    onTick?: (state: MatchState) => void;
+    avoidChefs?: boolean;
+    careful?: boolean;
+  },
 ): Driver {
   const check = opts?.checkInvariants ?? true;
   const onTick = opts?.onTick;
-  const navStats: NavStats = { detours: 0, chefWaits: 0, pushThroughs: 0 };
+  const careful = opts?.careful === true && needsCare(state);
+  const navStats: NavStats = { detours: 0, chefWaits: 0, pushThroughs: 0, longestHold: 0 };
   const nav: NavOptions = { avoidChefs: opts?.avoidChefs ?? false, stats: navStats };
   const accessTileFor = (slot: Slot, stationId: number): TilePos | null =>
     accessTile(state, slot, stationId, nav);
@@ -317,18 +347,63 @@ export function createDriver(
     }
   };
 
-  const walkTo = (slot: Slot, tx: number, ty: number, maxTicks = DEFAULT_WALK_TICKS): void => {
-    const walker = createNavigator(state, slot, tx, ty, nav);
+  /** Steps the walker until it has arrived (true) or `cutOff` holds while it is blocked (false). */
+  const walk = (
+    slot: Slot,
+    walker: Navigator,
+    maxTicks: number,
+    goal: string,
+    cutOff: () => boolean = () => false,
+  ): boolean => {
     for (let n = 0; ; n++) {
       const move = walker.next();
-      if (move === "arrived") return;
+      if (move === "arrived") return true;
+      if (move === "blocked" && cutOff()) return false;
       if (n >= maxTicks) {
         throw new Error(
-          `driver.walkTo: slot ${slot} did not reach (${tx}, ${ty}) within ${maxTicks} ticks (tick ${state.tick})`,
+          `driver.walkTo: slot ${slot} did not reach ${goal} within ${maxTicks} ticks (tick ${state.tick})`,
         );
       }
       step(move === "blocked" ? {} : { [slot]: move });
     }
+  };
+
+  const walkTo = (slot: Slot, tx: number, ty: number, maxTicks = DEFAULT_WALK_TICKS): void => {
+    const walker = careful
+      ? createCarefulNavigator(state, slot, () => [{ x: tx, y: ty }], nav)
+      : createNavigator(state, slot, tx, ty, nav);
+    walk(slot, walker, maxTicks, `(${tx}, ${ty})`);
+  };
+
+  /** Turns to the station from a tile beside it; throws when it is not the chef's target then. */
+  const face = (slot: Slot, stationId: number): void => {
+    const station = state.level.stations[stationId - 1];
+    if (station === undefined) throw new Error(`driver.walkToStation: no station ${stationId}`);
+    const body = playerIn(state, slot).body;
+    const dx = station.x + 0.5 - body.x;
+    const dy = station.y + 0.5 - body.y;
+    const d = Math.sqrt(dx * dx + dy * dy);
+    step({ [slot]: { mx: (dx / d) * FACE_NUDGE, my: (dy / d) * FACE_NUDGE } });
+    step({ [slot]: {} });
+    const target = buildInteractView(state, slot).target;
+    if (target?.kind !== "station" || target.station.id !== stationId) {
+      throw new Error(
+        `driver.walkToStation: slot ${slot} does not target station ${stationId} (tick ${state.tick})`,
+      );
+    }
+  };
+
+  const reachStation = (slot: Slot, stationId: number, maxTicks = DEFAULT_WALK_TICKS): boolean => {
+    const tiles = (): TilePos[] => workTilesOf(state, stationId);
+    const cutOff = (): boolean => {
+      const goals = tiles();
+      const isGoal = (x: number, y: number) => goals.some((g) => g.x === x && g.y === y);
+      return wayTo(state, chefTile(playerIn(state, slot)), isGoal) === null;
+    };
+    const walker = createCarefulNavigator(state, slot, tiles, nav);
+    if (!walk(slot, walker, maxTicks, `station ${stationId}`, cutOff)) return false;
+    face(slot, stationId);
+    return true;
   };
 
   const press = (slot: Slot, fields: StepInput, ticks: number): void => {
@@ -348,24 +423,17 @@ export function createDriver(
     },
     until,
     walkTo,
+    careful,
+    reachStation,
     walkToStation(slot, stationId, maxTicks = DEFAULT_WALK_TICKS) {
+      if (careful) {
+        if (reachStation(slot, stationId, maxTicks)) return;
+        throw new Error(`driver.walkToStation: fire closes every way to station ${stationId}`);
+      }
       const tile = accessTileFor(slot, stationId);
       if (tile === null) throw new Error(`driver.walkToStation: no way to station ${stationId}`);
       walkTo(slot, tile.x, tile.y, maxTicks);
-      const station = state.level.stations[stationId - 1];
-      if (station === undefined) throw new Error(`driver.walkToStation: no station ${stationId}`);
-      const body = playerIn(state, slot).body;
-      const dx = station.x + 0.5 - body.x;
-      const dy = station.y + 0.5 - body.y;
-      const d = Math.sqrt(dx * dx + dy * dy);
-      step({ [slot]: { mx: (dx / d) * FACE_NUDGE, my: (dy / d) * FACE_NUDGE } });
-      step({ [slot]: {} });
-      const target = buildInteractView(state, slot).target;
-      if (target?.kind !== "station" || target.station.id !== stationId) {
-        throw new Error(
-          `driver.walkToStation: slot ${slot} does not target station ${stationId} (tick ${state.tick})`,
-        );
-      }
+      face(slot, stationId);
     },
     interact: (slot) => press(slot, { interact: true }, 1),
     throwItem: (slot) => press(slot, { throw: true }, 1),

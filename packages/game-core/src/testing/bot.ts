@@ -1,13 +1,15 @@
 // A scripted chef that cooks and serves one whole recipe by inputs only, through the input driver, on
 // any level (core Task 27). It reads the state only to choose targets and to wait; every change to the
 // match is an input. Game data comes from content() only. Never imported by non-test source.
-import type { ContainerKind, CookwareId, RecipeComponent } from "@kc/game-content";
+import type { ContainerKind, CookwareDef, CookwareId, RecipeComponent } from "@kc/game-content";
 import type { GameEvent } from "@kc/shared";
 import { content, ticks, transitionFor, tuning } from "../content";
+import { buildInteractView } from "../interaction";
 import { contentsOf, heldItem, stationItem, type Item } from "../items";
 import type { StationInstance } from "../level";
 import type { MatchState, Slot } from "../match";
 import type { Driver } from "./driver";
+import { longestWait } from "./forecast";
 import { cheapest, createDistances, placeable, routeOf } from "./kitchenMap";
 
 /** Every wait for cooking, chopping or washing allows the content's time plus this many ticks. */
@@ -48,10 +50,20 @@ function fail(recipeId: string, what: string, state: MatchState): never {
   throw new Error(`cookAndServe(${recipeId}) on ${state.level.def.id}: ${what}`);
 }
 
-function planRecipe(state: MatchState, recipeId: string): Plan {
+function cookwareOn(state: MatchState, s: StationInstance): CookwareDef | null {
+  const item = stationItem(state, s.id);
+  return item?.kind === "cookware" ? content().cookware(item.def as CookwareId) : null;
+}
+
+/**
+ * Which stations the dish goes over. A careful chef weighs the waits at roads and planks, and puts the
+ * container where all the trips to it are shortest together, so that no pot crosses a plank twice; any
+ * other chef puts it beside the serving hatch.
+ */
+function planRecipe(state: MatchState, recipeId: string, careful: boolean): Plan {
   const recipe = content().recipe(recipeId);
   const stations = state.level.stations;
-  const dist = createDistances(state);
+  const dist = createDistances(state, careful);
   const ofType = (type: string) => stations.filter((s) => s.type === type);
 
   const stackType = recipe.container === "plate" ? "plate-stack" : "bowl-stack";
@@ -67,7 +79,28 @@ function planRecipe(state: MatchState, recipeId: string): Plan {
     ofType("counter").filter((s) => s.itemId === null && !used.has(s.id) && placeable(state, s));
   const toWindow = (s: StationInstance) =>
     Math.min(Infinity, ...windows.map((w) => dist(s.id, w.id)));
-  const counter = cheapest(freeCounters(), toWindow);
+  /** The ways to a counter of everything that goes into the container, and of the container itself. */
+  const trips = (s: StationInstance): number => {
+    const from = (list: StationInstance[]) => Math.min(...list.map((x) => dist(x.id, s.id)));
+    let sum = dist(stack.id, s.id) + toWindow(s);
+    for (const c of recipe.components) {
+      const { method } = c;
+      if (c.state !== "cooked") {
+        const { chop } = routeOf(recipeId, c, state);
+        sum += from(
+          chop
+            ? ofType("board")
+            : ofType("crate").filter((x) => x.crateIngredient === c.ingredient),
+        );
+      } else if (method === "grill") sum += from(ofType("grill"));
+      else {
+        // There with the food, and back to the stove with the empty vessel.
+        sum += 2 * from(ofType("stove").filter((x) => cookwareOn(state, x)?.method === method));
+      }
+    }
+    return sum;
+  };
+  const counter = cheapest(freeCounters(), careful ? trips : toWindow);
   if (counter === null) fail(recipeId, "no free counter that reaches a serving hatch", state);
   used.add(counter.id);
   const hatch = cheapest(windows, (w) => dist(counter.id, w.id));
@@ -139,14 +172,9 @@ function planRecipe(state: MatchState, recipeId: string): Plan {
 
 // ---- moves -------------------------------------------------------------------------------------
 
-/** The longest a chef may wait for a walkable path: one retracted phase of every mechanic, plus a second. */
+/** The longest a chef may wait for a walkable path: the level's longest wait, plus a second. */
 function maxPathWait(state: MatchState): number {
-  return (
-    state.level.def.environment.reduce(
-      (n, m) => n + (m.id === "gangplank" ? ticks(m.retractedSeconds) : 0),
-      0,
-    ) + 60
-  );
+  return longestWait(state.level) + 60;
 }
 
 function lastEvents(d: Driver, from: number): GameEvent[] {
@@ -155,17 +183,25 @@ function lastEvents(d: Driver, from: number): GameEvent[] {
 
 /**
  * Walks to the station (waiting for a gangplank to extend when no path exists yet, and re-planning
- * after a push-off, both through the driver's navigator), faces it, and presses E. Throws, naming
- * `step`, if the walk fails or the press is rejected.
+ * after a push-off, both through the driver's navigator) and faces it. Throws, naming `step`.
  */
-export function useStation(d: Driver, slot: Slot, stationId: number, step: string): void {
-  const before = d.events.length;
+function goTo(d: Driver, slot: Slot, stationId: number, step: string): void {
   try {
+    if (d.careful) {
+      d.walkToStation(slot, stationId, WALK_TICKS + maxPathWait(d.state));
+      return;
+    }
     d.until(() => d.accessTileFor(slot, stationId) !== null, maxPathWait(d.state));
     d.walkToStation(slot, stationId, WALK_TICKS);
   } catch (e) {
     throw new Error(`${step}: ${e instanceof Error ? e.message : String(e)}`, { cause: e });
   }
+}
+
+/** goTo, then presses E. Throws, naming `step`, if the walk fails or the press is rejected. */
+export function useStation(d: Driver, slot: Slot, stationId: number, step: string): void {
+  const before = d.events.length;
+  goTo(d, slot, stationId, step);
   d.interact(slot);
   const rejected = lastEvents(d, before).find(
     (e): e is Extract<GameEvent, { e: "interactRejected" }> =>
@@ -178,16 +214,24 @@ export function useStation(d: Driver, slot: Slot, stationId: number, step: strin
   }
 }
 
-/** Holds Space until pred holds; throws, naming `step`, after maxTicks. */
+/** Whether E and Space of the chef go to the station now: a walker or an ember may have moved the chef. */
+function targets(state: MatchState, slot: Slot, stationId: number): boolean {
+  const target = buildInteractView(state, slot).target;
+  return target?.kind === "station" && target.station.id === stationId;
+}
+
+/** Holds Space at the station until pred holds; throws, naming `step`, after maxTicks. */
 function holdPrepUntil(
   d: Driver,
   slot: Slot,
+  stationId: number,
   pred: (s: MatchState) => boolean,
   maxTicks: number,
   step: string,
 ): void {
   for (let n = 0; !pred(d.state); n++) {
     if (n >= maxTicks) throw new Error(`${step}: not done within ${maxTicks} ticks`);
+    if (d.careful && !targets(d.state, slot, stationId)) goTo(d, slot, stationId, step);
     d.holdPrep(slot, 1);
   }
 }
@@ -212,6 +256,7 @@ function prepare(d: Driver, slot: Slot, part: Part, recipeId: string): void {
   holdPrepUntil(
     d,
     slot,
+    board,
     (s) => stationItem(s, board)?.state === "chopped",
     ticks(seconds) + WAIT_MARGIN,
     `${name}: chop on board ${board}`,
@@ -247,7 +292,7 @@ export function cookAndServe(driver: Driver, slot: Slot, recipeId: string): void
   const d = driver;
   if (heldItem(d.state, slot) !== null)
     fail(recipeId, `slot ${slot} must start empty-handed`, d.state);
-  const plan = planRecipe(d.state, recipeId);
+  const plan = planRecipe(d.state, recipeId, d.careful);
   const recipe = content().recipe(recipeId);
 
   useStation(d, slot, plan.stack, `${recipeId}: take a clean ${recipe.container}`);
@@ -328,7 +373,7 @@ export function washReturned(driver: Driver, slot: Slot, kind: ContainerKind): v
   const ret = returns.find((s) => count(s) > 0);
   if (ret === undefined) throw new Error("wash: no dirty return");
   useStation(d, slot, ret.id, `wash: take the dirty stack at ${ret.id}`);
-  const dist = createDistances(d.state);
+  const dist = createDistances(d.state, d.careful);
   const sink = cheapest(
     d.state.level.stations.filter((s) => s.type === "sink"),
     (s) => dist(ret.id, s.id),
@@ -339,6 +384,7 @@ export function washReturned(driver: Driver, slot: Slot, kind: ContainerKind): v
   holdPrepUntil(
     d,
     slot,
+    sink.id,
     () => sink.dirtyPlates + sink.dirtyBowls === 0,
     dishes * ticks(t.washSeconds) + WAIT_MARGIN,
     `wash: at sink ${sink.id}`,

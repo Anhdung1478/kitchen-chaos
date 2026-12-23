@@ -1,6 +1,7 @@
-// The static map of a level for test planning (core Task 27): floor and dynamic tiles counted walkable
-// whatever their phase, stations excluded; path lengths between stations; the open tiles; and how a
-// recipe component is reached from a crate. Reads game data through content() only. Never imported by
+// The static map of a level for test planning (core Task 27): floor, road and dynamic tiles counted
+// walkable whatever their phase, stations excluded; the tiles to work from, which are never a road or a
+// dynamic tile; path lengths between stations; the open tiles; and how a recipe component is reached
+// from a crate. Reads game data through content() only. Never imported by
 // non-test source.
 import type { RecipeComponent } from "@kc/game-content";
 import { content, transitionFor } from "../content";
@@ -14,18 +15,28 @@ export const STEPS: readonly (readonly [number, number])[] = [
   [-1, 0],
   [0, -1],
 ];
-/** Floor or a dynamic tile (counted walkable whatever its phase), and no station: the map for planning. */
+/** Floor, road or a dynamic tile (counted walkable whatever its phase), and no station: the map for planning. */
 export function plannable(state: MatchState, x: number, y: number): boolean {
   const { level } = state;
   if (x < 0 || y < 0 || x >= level.width || y >= level.height) return false;
   const i = y * level.width + x;
   if (level.stationIdAt[i] !== 0) return false;
   const tile = level.tiles[i];
-  return tile === "floor" || tile === "gangplank";
+  return tile === "floor" || tile === "gangplank" || tile === "road" || tile === "plank";
 }
 
 export function isDynamic(state: MatchState, x: number, y: number): boolean {
   return state.level.dynamicTiles.some((d) => d.pos.x === x && d.pos.y === y);
+}
+
+export function isRoad(state: MatchState, x: number, y: number): boolean {
+  const { level } = state;
+  return x >= 0 && x < level.width && level.tiles[y * level.width + x] === "road";
+}
+
+/** A tile to stand and work on: plannable, and neither a road nor a dynamic tile. */
+export function isWorkTile(state: MatchState, x: number, y: number): boolean {
+  return plannable(state, x, y) && !isDynamic(state, x, y) && !isRoad(state, x, y);
 }
 
 export function stationById(state: MatchState, id: number): StationInstance {
@@ -34,10 +45,27 @@ export function stationById(state: MatchState, id: number): StationInstance {
   return s;
 }
 
-/** The plannable 4-neighbours of a station that are not dynamic tiles. */
+/** The 4-neighbours of a station to work from. */
 export function accessTiles(state: MatchState, s: StationInstance): TilePos[] {
-  return STEPS.map(([dx, dy]) => ({ x: s.x + dx, y: s.y + dy })).filter(
-    (t) => plannable(state, t.x, t.y) && !isDynamic(state, t.x, t.y),
+  return STEPS.map(([dx, dy]) => ({ x: s.x + dx, y: s.y + dy })).filter((t) =>
+    isWorkTile(state, t.x, t.y),
+  );
+}
+
+/** Whether a walker's route leads over tile (x, y). */
+export function isOnRoute(state: MatchState, x: number, y: number): boolean {
+  return state.level.def.environment.some(
+    (m) =>
+      m.id === "walkers" &&
+      m.routes.some((r) =>
+        r.path.some((a, i) => {
+          const b = r.path[i + 1];
+          if (b === undefined) return false;
+          const [x0, x1] = [Math.min(a.x, b.x), Math.max(a.x, b.x)];
+          const [y0, y1] = [Math.min(a.y, b.y), Math.max(a.y, b.y)];
+          return x >= x0 && x <= x1 && y >= y0 && y <= y1;
+        }),
+      ),
   );
 }
 
@@ -47,25 +75,43 @@ export function placeable(state: MatchState, s: StationInstance): boolean {
   return !nextToDynamic && accessTiles(state, s).length > 0;
 }
 
-/** Path lengths between stations on the planning map (BFS from every access tile of the source). */
-export function createDistances(state: MatchState): (a: number, b: number) => number {
+/** What it costs to step onto a road or a plank from beside it, in tiles walked: the wait to expect. */
+const WAIT_TILES = { road: 2, plank: 12 } as const;
+
+/**
+ * Path lengths between stations on the planning map (from every access tile of the source), in tiles.
+ * With `waits`, stepping onto a road or a turning plank costs more, for the time a chef waits there.
+ */
+export function createDistances(
+  state: MatchState,
+  waits = false,
+): (a: number, b: number) => number {
   const cache = new Map<number, number[]>();
+  const { width, height, tiles } = state.level;
+  const stepCost = (from: number, to: number): number => {
+    const type = tiles[to];
+    if (!waits || type === tiles[from] || (type !== "road" && type !== "plank")) return 1;
+    return 1 + WAIT_TILES[type];
+  };
   const fromStation = (id: number): number[] => {
     const hit = cache.get(id);
     if (hit !== undefined) return hit;
-    const { width, height } = state.level;
     const dist = new Array<number>(width * height).fill(Infinity);
+    // A tile goes back into the queue when a shorter way to it is found; without waits none ever is.
     const queue = accessTiles(state, stationById(state, id));
     for (const t of queue) dist[t.y * width + t.x] = 0;
     for (let head = 0; head < queue.length; head++) {
       const cur = queue[head];
       if (cur === undefined) break;
-      const base = dist[cur.y * width + cur.x] ?? Infinity;
+      const from = cur.y * width + cur.x;
       for (const [dx, dy] of STEPS) {
         const x = cur.x + dx;
         const y = cur.y + dy;
-        if (!plannable(state, x, y) || dist[y * width + x] !== Infinity) continue;
-        dist[y * width + x] = base + 1;
+        const to = y * width + x;
+        if (!plannable(state, x, y)) continue;
+        const cost = (dist[from] ?? Infinity) + stepCost(from, to);
+        if (cost >= (dist[to] ?? Infinity)) continue;
+        dist[to] = cost;
         queue.push({ x, y });
       }
     }
@@ -74,10 +120,9 @@ export function createDistances(state: MatchState): (a: number, b: number) => nu
   };
   return (a, b) => {
     const dist = fromStation(a);
-    const w = state.level.width;
     return Math.min(
       Infinity,
-      ...accessTiles(state, stationById(state, b)).map((t) => dist[t.y * w + t.x] ?? Infinity),
+      ...accessTiles(state, stationById(state, b)).map((t) => dist[t.y * width + t.x] ?? Infinity),
     );
   };
 }
@@ -128,10 +173,7 @@ export function routeOf(
 
 /** A tile with floor on all four sides: no station is reached from it and nobody needs to stand on it. */
 export function isOpenTile(state: MatchState, x: number, y: number): boolean {
-  if (!plannable(state, x, y) || isDynamic(state, x, y)) return false;
-  return STEPS.every(
-    ([dx, dy]) => plannable(state, x + dx, y + dy) && !isDynamic(state, x + dx, y + dy),
-  );
+  return isWorkTile(state, x, y) && STEPS.every(([dx, dy]) => isWorkTile(state, x + dx, y + dy));
 }
 
 /** The tile keys (y × width + x) reachable from `from` on the planning map without stepping on a dynamic tile. */
