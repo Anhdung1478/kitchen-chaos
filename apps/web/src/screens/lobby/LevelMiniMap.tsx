@@ -156,8 +156,7 @@ export function LevelMiniMap({
             y={y * cell}
             width={cell}
             height={cell}
-            style={{ fill: "var(--kc-then-950)" }}
-            opacity="0.1"
+            style={{ fill: "var(--kc-then-700)" }}
           />,
         );
       }

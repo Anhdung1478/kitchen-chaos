@@ -29,7 +29,7 @@ export const INK_800 = "#2E1F16";
 export const CHEF_FALLBACK_COLOR = "#C9CED6";
 
 export const MAP_COLORS: Readonly<Record<string, string>> = {
-  floor: "#F3E6CC",
+  floor: "#4A3328",
   wall: "#8B5E3C",
   water: "#4FA9D6",
   gangplank: "#B07B48",
@@ -46,15 +46,16 @@ export const MAP_COLORS: Readonly<Record<string, string>> = {
   trash: "#6B7A5A",
 };
 
-/** Mini-map palette overrides by level theme, so Lobby cards preview each kitchen's real atmosphere. */
+/**
+ * Mini-map palette overrides by level theme. The floor is the dark one of MAP_COLORS in every kitchen, so
+ * that the map lies in its plate and the stations are what is seen.
+ */
 export const LEVEL_MAP_THEMES: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   "starter-kitchen": {
-    floor: "#F5E7CB",
     counter: "#9FA89E",
     crate: "#B7773F",
   },
   "night-market": {
-    floor: "#364066",
     wall: "#5E3A2A",
     counter: "#3E8B84",
     crate: "#7A5238",
@@ -62,7 +63,6 @@ export const LEVEL_MAP_THEMES: Readonly<Record<string, Readonly<Record<string, s
     grill: "#2A242E",
   },
   "floating-restaurant": {
-    floor: "#BC8650",
     wall: "#7B4F2C",
     water: "#2A85A6",
     gangplank: "#D29B5E",

@@ -21,7 +21,7 @@ vi.mock("@kc/game-content", async (importOriginal) => {
 describe("LevelMiniMap", () => {
   it("takes its colours from the level's theme, not from its id", () => {
     const { container } = render(<LevelMiniMap levelId="first-grill" playerCount={1} />);
-    expect(container.querySelector('[data-cell="floor"]')).toHaveAttribute("fill", "#364066");
+    expect(container.querySelector('[data-cell="counter"]')).toHaveAttribute("fill", "#3E8B84");
   });
 
   it("draws starter-kitchen as 14 x 10 cells with a size from the cell prop", () => {
