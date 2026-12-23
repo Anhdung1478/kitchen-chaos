@@ -26,9 +26,10 @@
 //   snapshot's tick to reconcile. Before each body step the tiles are set for the tick at which
 //   that input will be processed: replay k after a snapshot at T uses T + k, a live step uses
 //   T + the inputs sent since the snapshot's ack (the ring's size does not cap it). After the step
-//   the walkers of that tick push the chef. The server pushes once per tick, this once per input;
-//   a tick with no input or two leaves a small difference for the reconciliation. With no env
-//   nothing is called.
+//   the walkers of that tick push the chef, as on the server after each input. What is left for the
+//   reconciliation: an input that is processed on another tick meets the walkers elsewhere, and in
+//   a tick without an input the server pushes the chef too, which the next snapshot tells. With no
+//   env nothing is called.
 // - A knocked-out own chef (PLAYER_FLAG.out, milestone-12.md B3): the hit itself is not predicted.
 //   From the first snapshot with the flag to the first without it the chef stands where the
 //   snapshot says; step goes on numbering inputs, so keep stepping and sending: the server

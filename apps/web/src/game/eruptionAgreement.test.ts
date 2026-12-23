@@ -1,6 +1,7 @@
 // The predicted chef against the REAL server under falling embers and beside burning floor tiles
 // (milestone-12.md B5), on game-core's volcano that never erupts by itself: the tests let the embers
 // fall where they need them. Row 2 is free floor from x 1 to 9; the extinguisher stands at (5, 3).
+import { TUNING } from "@kc/game-content";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { InputFrame } from "./inputSampler";
 import { RECONCILE_EPS } from "./prediction";
@@ -104,6 +105,46 @@ describe("a floor fire that is put out", () => {
       expect(Math.floor(s.server.get(720)!.x)).toBeGreaterThan(7); // over the tile
       expectAgreement(s);
     });
+  }
+});
+
+describe("a floor fire that goes out under a chef who presses against it", () => {
+  // A known limitation (docs/network-protocol.md): the snapshot does not say when a fire will end.
+  // The server lets the chef go at once, the client learns of it with the next snapshot.
+  const STEP = TUNING.walkSpeed / 60;
+
+  for (const delay of [0, 3, 6, 15]) {
+    for (const phase of [0, 1, 2]) {
+      it(`gives one correction of a round trip of walking (delay ${delay}, ${phase} ticks before a snapshot)`, () => {
+        const s = start({
+          delay,
+          at: { 0: { x: 5.5, y: 2.5 } },
+          drive: (t) => (t >= 420 ? { mx: 1 } : {}),
+        });
+        s.until(300);
+        erupt(s, [7, 2]);
+        s.until(500);
+        expect(Math.floor(s.server.get(500)!.x)).toBe(6); // the fire holds the chef
+        expect(shown(s.corrections)).toEqual([]);
+        const out = 600 - phase;
+        const [fire] = eruptionOf(s.state).fires;
+        fire!.sinceTick = out - TUNING.floorFireSeconds * 60; // it burns out alone on that tick
+        s.until(out - 1);
+        expect(eruptionOf(s.state).fires).toHaveLength(1);
+        s.tick();
+        expect(eruptionOf(s.state).fires).toEqual([]);
+        s.until(700);
+
+        expect(shown(s.corrections)).toHaveLength(1);
+        const roundTrip = delay + Math.max(1, delay);
+        expect(largestError(s.corrections)).toBeLessThanOrEqual((roundTrip + 3) * STEP);
+        expect(Math.floor(s.server.get(700)!.x)).toBe(9);
+        const server = s.server.get(700)!;
+        expect(Math.abs(s.runtime.predictor!.current.x - server.x)).toBeLessThanOrEqual(
+          RECONCILE_EPS,
+        );
+      });
+    }
   }
 });
 

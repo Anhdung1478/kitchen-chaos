@@ -35,7 +35,9 @@ export interface LiveOptions {
   delay: number;
   /** Up to this many ticks more, at random, both ways and in order. */
   jitter?: number;
-  /** Of the jitter (default 11). */
+  /** This share of the messages comes `ticks` later than the rest, both ways and in order. */
+  stalls?: { share: number; ticks: number };
+  /** Of the jitter and the stalls (default 11). */
   jitterSeed?: number;
   /** The chefs' places in tiles, by slot; a slot left out stays at its spawn. */
   at?: { [slot: number]: { x: number; y: number } };
@@ -76,6 +78,8 @@ export class LiveScene {
   /** Per tick that took inputs: tiles between where the client stood after the last of them and the server's body. */
   readonly drift = new Map<number, number>();
   private readonly predicted = new Map<number, { x: number; y: number }>();
+  /** The tab is in the background: messages arrive, but no frame is drawn and no input is sent. */
+  hidden = false;
   private readonly opts: LiveOptions;
   private readonly random: () => number;
   private live: MatchRuntime | null = null;
@@ -176,7 +180,7 @@ export class LiveScene {
     }
     this.now += MS_PER_TICK;
     this.deliver();
-    if (this.live === null) return;
+    if (this.live === null || this.hidden) return;
     const { chefs } = this.live.frame(this.now);
     const drawnAt = (slot: number) => {
       const chef = chefs.find((c) => c.slot === slot);
@@ -191,7 +195,9 @@ export class LiveScene {
   }
 
   private extra(): number {
-    return Math.floor(this.random() * ((this.opts.jitter ?? 0) + 1));
+    const { jitter = 0, stalls } = this.opts;
+    const extra = Math.floor(this.random() * (jitter + 1));
+    return stalls !== undefined && this.random() < stalls.share ? extra + stalls.ticks : extra;
   }
 
   private later(run: () => void): void {
