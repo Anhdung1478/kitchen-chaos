@@ -182,10 +182,12 @@ describe("target highlight on the kitchen scene", () => {
     const p = new Vector3(6.5, PROMPT_LIFT, 3.5).project(camera);
     const x = Math.round(((p.x + 1) / 2) * SIZE.width);
     const y = Math.round(((1 - p.y) / 2) * SIZE.height);
+    const tile =
+      Math.abs(p.x - new Vector3(5.5, PROMPT_LIFT, 3.5).project(camera).x) * (SIZE.width / 2);
     // Over the item's own position, moved up or down only by the clearance (and the prompt's height).
     const match = /translate3d\((-?\d+)px, (-?\d+)px/.exec(prompt.style.transform);
     expect(Number(match?.[1])).toBe(x);
-    expect(Math.abs(Number(match?.[2]) - y)).toBeLessThanOrEqual(PROMPT_CLEARANCE + 60);
+    expect(Math.abs(Number(match?.[2]) - y)).toBeLessThanOrEqual(PROMPT_CLEARANCE * tile + 60);
     expect(prompt.style.visibility).toBe("visible");
   });
 

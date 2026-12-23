@@ -3,24 +3,26 @@ import { loadLevel } from "@kc/game-core";
 import { fitGameCamera } from "@kc/game-renderer";
 import { OrthographicCamera, Vector3 } from "three";
 import { describe, expect, it } from "vitest";
-import { AnchorRegistry, type AnchorOptions } from "../../scene/anchors";
+import { AnchorRegistry, type AddObstacle, type AnchorOptions } from "../../scene/anchors";
 import { createBlockoutLookup } from "../../scene/blockoutLookup";
 import { hudFitOptions, levelBox } from "../../scene/cameraFit";
 import { hudLayoutFor } from "../../ui/hudLayout";
 import {
   CHEF_MID,
-  CHEF_SIZE,
   HELD_RING_FORWARD,
   HELD_RING_GROUP,
   HELD_RING_LIFT,
   HELD_RING_PLACE,
   NAME_LIFT,
   NAME_TAG_GROUP,
-  PROMPT_CLEARANCE,
+  NAME_TAG_PLACE,
+  PROMPT_PLACE,
+  listObstacles,
 } from "./WorldLabels";
 
 // Every place a chef can stand on the three levels, every station it can face from there, alone and
-// with a second chef on each side: what the player has to read is never under a name tag.
+// with a second chef on each side: what the player has to read is never under a name tag, and with
+// food in every hand and on every station the tags and the prompt leave it in sight.
 
 interface Box {
   x: number;
@@ -49,6 +51,10 @@ function boxOf(el: HTMLElement, w: number, h: number, centred = false): Box {
     /translate3d\((-?\d+(?:\.\d+)?)px, (-?\d+(?:\.\d+)?)px/.exec(el.style.transform) ?? [];
   const bottom = Number(y) + (centred ? h / 2 : 0);
   return { x: Number(x), top: bottom - h, bottom, w };
+}
+/** The food boxes the labels are told of, as they are on screen. */
+interface Food extends Box {
+  slot: number;
 }
 const touch = (a: Box, b: Box) =>
   Math.abs(a.x - b.x) < (a.w + b.w) / 2 && a.top < b.bottom && b.top < a.bottom;
@@ -89,7 +95,11 @@ describe.each(["starter-kitchen", "night-market", "floating-restaurant"])("label
         );
         const mine = label(tagW, tagH);
         const tags = [mine];
-        const tagOptions = (order: number): AnchorOptions => ({ group: NAME_TAG_GROUP, order });
+        const tagOptions = (order: number): AnchorOptions => ({
+          group: NAME_TAG_GROUP,
+          order,
+          place: NAME_TAG_PLACE,
+        });
         reg.register("name-0", mine, point(cx + 0.5, NAME_LIFT, cy + 0.5), tagOptions(0));
         if (mate !== null) {
           const theirs = label(tagW, tagH);
@@ -107,11 +117,8 @@ describe.each(["starter-kitchen", "night-market", "floating-restaurant"])("label
         if (target !== undefined) {
           reg.register("prompt", prompt, (out) => lookup.ringAnchor(target, out), {
             place: {
-              at: "around",
-              clearance: PROMPT_CLEARANCE,
+              ...PROMPT_PLACE,
               avoid: point(cx + 0.5, CHEF_MID, cy + 0.5),
-              avoidSize: CHEF_SIZE,
-              avoidGroups: [NAME_TAG_GROUP, HELD_RING_GROUP],
             },
           });
         }
@@ -153,6 +160,120 @@ describe.each(["starter-kitchen", "night-market", "floating-restaurant"])("label
           }
         }
       expect(checked).toBeGreaterThan(500);
+      expect(problems).toEqual([]);
+    },
+  );
+
+  // My own tag is gone by then, and the others are short (about six letters and the padding).
+  it.each([
+    [1024, 576, 90, 18],
+    [1280, 720, 112, 22],
+    [1920, 1080, 168, 33],
+  ])(
+    "%ix%i: food in every hand and on every station stays in sight",
+    (width, height, tagW, tagH) => {
+      const size = { width, height };
+      const camera = new OrthographicCamera();
+      fitGameCamera(camera, levelBox(level), size, hudFitOptions(size));
+      const layout = hudLayoutFor(size);
+      const point = new Vector3();
+      const across = (x: number) => ((point.set(x, 0, 0).project(camera).x + 1) / 2) * width;
+      const tile = across(1) - across(0);
+      const view = {
+        stations: new Map(level.stations.map((s, i) => [i + 1, { ...s, id: i + 1 }])),
+        onStation: () => ({}),
+        heldBy: () => ({}),
+      } as unknown as Parameters<typeof listObstacles>[0];
+      const problems: string[] = [];
+      let tags = 0;
+      let overLaid = 0;
+      let prompts = 0;
+      let overTarget = 0;
+      const run = (
+        cx: number,
+        cy: number,
+        dir: readonly [number, number],
+        mate: readonly [number, number],
+      ) => {
+        const reg = new AnchorRegistry();
+        const facing = Math.atan2(dir[1], dir[0]);
+        // Both face the same way: the worst case is a row of chefs at one counter.
+        const chefs = [
+          { slot: 0, x: cx + 0.5, y: cy + 0.5, facing },
+          { slot: 1, x: mate[0] + 0.5, y: mate[1] + 0.5, facing },
+        ];
+        const foods: Food[] = [];
+        const collect: AddObstacle = (x, y, z, w, h, food, slot = -1) => {
+          if (food === null) return;
+          point.set(x, y, z).project(camera);
+          const cyPx = ((1 - point.y) / 2) * height;
+          foods.push({
+            x: ((point.x + 1) / 2) * width,
+            top: cyPx - (h / 2) * tile,
+            bottom: cyPx + (h / 2) * tile,
+            w: w * tile,
+            slot,
+          });
+        };
+        listObstacles(view, chefs, collect, lookup);
+        reg.setObstacles((add) => listObstacles(view, chefs, add, lookup));
+        const theirs = label(tagW, tagH);
+        reg.register(
+          "name-1",
+          theirs,
+          (out) => (out.set(chefs[1]!.x, NAME_LIFT, chefs[1]!.y), true),
+          {
+            group: NAME_TAG_GROUP,
+            order: 1,
+            place: NAME_TAG_PLACE,
+          },
+        );
+        const target = stations.get(`${cx + dir[0]},${cy + dir[1]}`);
+        const promptW = Math.round(170 * Math.max(layout.scale, 0.8));
+        const promptH = Math.round(30 * layout.scale);
+        const prompt = label(promptW, promptH);
+        if (target !== undefined)
+          reg.register("prompt", prompt, (out) => lookup.ringAnchor(target, out), {
+            place: {
+              ...PROMPT_PLACE,
+              avoid: (out) => (out.set(chefs[0]!.x, CHEF_MID, chefs[0]!.y), true),
+            },
+          });
+        reg.project(camera, size);
+        const where = `chef ${cx},${cy} facing ${dir.join()} mate ${mate.join()}`;
+        const tag = boxOf(theirs, tagW, tagH);
+        tags += 1;
+        for (const f of foods)
+          if (touch(tag, f)) {
+            if (f.slot >= 0) problems.push(`${where}: a tag on the food in hand ${f.slot}`);
+            else overLaid += 1;
+          }
+        if (target === undefined) return;
+        prompts += 1;
+        const promptBox = boxOf(prompt, promptW, promptH);
+        lookup.itemAnchor(target, point);
+        point.y += 0.13;
+        point.project(camera);
+        const targetBox = {
+          x: ((point.x + 1) / 2) * width,
+          top: ((1 - point.y) / 2) * height - 0.31 * tile,
+          bottom: ((1 - point.y) / 2) * height + 0.31 * tile,
+          w: 0.68 * tile,
+        };
+        if (touch(promptBox, targetBox)) overTarget += 1;
+        for (const f of foods)
+          if (f.slot === 0 && touch(promptBox, f)) problems.push(`${where}: prompt on my food`);
+      };
+      for (let y = 0; y < level.height; y += 1)
+        for (let x = 0; x < level.width; x += 1) {
+          if (!open(x, y)) continue;
+          for (const dir of DIRS)
+            for (const [dx, dy] of DIRS) if (open(x + dx, y + dy)) run(x, y, dir, [x + dx, y + dy]);
+        }
+      // With food on every station a tag has not always a place that covers none of it.
+      expect(overLaid / tags).toBeLessThan(0.25);
+      expect(overTarget / prompts).toBe(0);
+      expect(prompts).toBeGreaterThan(100);
       expect(problems).toEqual([]);
     },
   );

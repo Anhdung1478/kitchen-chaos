@@ -4,7 +4,15 @@
 import type { Camera } from "three";
 import { Vector3 } from "three";
 import { hudLayoutFor } from "../ui/hudLayout";
-import { placeCentred, placePrompt, type PlaceInput, type ScreenRect } from "./promptPlacement";
+import {
+  placeCentred,
+  placePrompt,
+  placeTag,
+  tagSpot,
+  type PlaceInput,
+  type ScreenRect,
+} from "./promptPlacement";
+import { prefersReducedMotion } from "./reducedMotion";
 
 /** A label box on screen, anchored at its bottom centre (x, y), in CSS pixels. */
 export interface TagBox {
@@ -55,17 +63,26 @@ interface Entry extends TagBox {
   wy: number;
   onScreen: boolean;
   shown: boolean | null;
+  /** For a name tag: which of its spots it has (-1 for none), and how far it is still from it. */
+  spot: number;
+  lagX: number;
+  lagY: number;
 }
 
 /** Keeps a label where nothing painted over it hides it (promptPlacement.ts). */
 export interface Placement {
   /**
    * `around`: above or below its point, the prompt. `centred`: right on its point, moved only when a
-   * label of `avoidGroups` is in the way.
+   * label of `avoidGroups` is in the way. `chef`: over its point or elsewhere round the chef, a name
+   * tag, where it covers no food.
    */
-  at: "around" | "centred";
+  at: "around" | "centred" | "chef";
   /** For `around`: space kept between the label's point and the label (a ring's radius and a gap). */
   clearance?: number;
+  /** The same in tiles, as wide as one is on screen; `clearance` is then the least. */
+  clearanceTiles?: number;
+  /** For `around`: it also keeps clear of the food near its point (setObstacles). */
+  avoidFood?: boolean;
   /** The world point of the thing to keep clear (the acting chef), false to keep nothing clear. */
   avoid?: (out: Vector3) => boolean;
   /** How big that thing is drawn around its point, in CSS pixels. */
@@ -94,12 +111,34 @@ export interface AnchorOptions {
   place?: Placement;
 }
 
+/** Something that name tags and the prompt leave in sight: a box round a world point, in tiles. */
+export type AddObstacle = (
+  x: number,
+  y: number,
+  z: number,
+  /** Its size as it is seen. */
+  w: number,
+  h: number,
+  /** For food, how much it matters (ScreenRect); null for a chef. */
+  food: number | null,
+  /** The chef it is, or is held by. */
+  slot?: number,
+) => void;
+interface Obstacle extends ScreenRect {
+  slot: number;
+}
+/** A name tag that takes another place glides there: what is left of the way after this long is 1/e. */
+const GLIDE_MS = 45;
+/** Food this far from the prompt's target, in tiles, is no matter for the prompt. */
+const NEAR = { x: 2.2, y: 2.6 } as const;
+
 const point = new Vector3();
 const avoidPoint = new Vector3();
 /** Reused every frame: the rectangles a label keeps clear, and where it ends up. */
 const rectPool: ScreenRect[] = [];
 const rects: ScreenRect[] = [];
 const spot = { x: 0, y: 0 };
+const oldSpot = { x: 0, y: 0 };
 const NO_GROUPS: readonly string[] = [];
 const placeInput: PlaceInput = {
   x: 0,
@@ -121,6 +160,19 @@ function avoidBox(i: number, x: number, y: number, w: number, h: number, soft: b
   r.top = y - h / 2;
   r.bottom = y + h / 2;
   r.soft = soft;
+  r.food = undefined;
+  rects[i] = r;
+}
+
+/** Lists an obstacle for the label now being placed. */
+function avoidObstacle(i: number, o: Obstacle): void {
+  const r = rectAt(i);
+  r.left = o.left;
+  r.right = o.right;
+  r.top = o.top;
+  r.bottom = o.bottom;
+  r.soft = o.soft;
+  r.food = o.food;
   rects[i] = r;
 }
 
@@ -156,6 +208,17 @@ export class AnchorRegistry {
           }
         });
   private readonly boxes = new Map<Element, Entry>();
+  private obstacles: ((add: AddObstacle) => void) | null = null;
+  /** This frame's obstacles on screen (reused), how many there are, and a tile's width in pixels. */
+  private readonly seen: Obstacle[] = [];
+  private seenCount = 0;
+  private tile = 0;
+  private lastFrame = 0;
+
+  /** Says what name tags and the prompt leave in sight; it is asked every frame. Null for nothing. */
+  setObstacles(list: ((add: AddObstacle) => void) | null): void {
+    this.obstacles = list;
+  }
 
   get size(): number {
     return this.entries.size;
@@ -187,6 +250,9 @@ export class AnchorRegistry {
       wy: Number.NaN,
       onScreen: false,
       shown: null,
+      spot: -1,
+      lagX: 0,
+      lagY: 0,
     };
     this.entries.set(id, entry);
     return () => {
@@ -252,14 +318,25 @@ export class AnchorRegistry {
       if (e.onScreen && (e.group !== null || e.place !== null)) this.measure(e);
       if (e.onScreen && e.place === null) this.enlist(e);
     }
-    for (const list of this.grouped.values()) if (list.length > 1) separateTags(list);
-
     placeInput.top = top;
     placeInput.bottom = bottom;
     placeInput.width = width;
+    this.look(camera, width, height);
+    // The name tags first: every other label keeps clear of them.
+    for (const e of this.entries.values()) {
+      if (e.place?.at !== "chef") continue;
+      if (!e.onScreen) {
+        e.spot = -1;
+        continue;
+      }
+      this.placeLabel(e, e.place, camera, width, height);
+      this.enlist(e);
+    }
+    for (const list of this.grouped.values()) if (list.length > 1) separateTags(list);
+
     // The labels of a group first (the carried vessels' rings): the prompt keeps clear of them.
     for (const e of this.entries.values()) {
-      if (e.place === null || !e.onScreen || e.group === null) continue;
+      if (e.place === null || !e.onScreen || e.group === null || e.place.at === "chef") continue;
       this.placeLabel(e, e.place, camera, width, height);
       this.enlist(e);
     }
@@ -268,8 +345,17 @@ export class AnchorRegistry {
       this.placeLabel(e, e.place, camera, width, height);
     }
 
+    const now = performance.now();
+    const left = prefersReducedMotion() ? 0 : Math.exp((this.lastFrame - now) / GLIDE_MS);
+    this.lastFrame = now;
     for (const e of this.entries.values()) {
       const visible = e.onScreen && e.y >= top && e.y <= bottom;
+      if (e.lagX !== 0 || e.lagY !== 0) {
+        e.lagX = Math.abs(e.lagX * left) < 1 ? 0 : e.lagX * left;
+        e.lagY = Math.abs(e.lagY * left) < 1 ? 0 : e.lagY * left;
+        e.x = Math.round(e.x + e.lagX);
+        e.y = Math.round(e.y + e.lagY);
+      }
       if (visible && (e.x !== e.wx || e.y !== e.wy)) {
         e.wx = e.x;
         e.wy = e.y;
@@ -277,6 +363,32 @@ export class AnchorRegistry {
       }
       show(e, visible);
     }
+  }
+
+  /** Projects this frame's obstacles. */
+  private look(camera: Camera, width: number, height: number): void {
+    const across = (x: number) => (point.set(x, 0, 0).project(camera).x / 2) * width;
+    this.tile = Math.abs(across(1) - across(0));
+    this.seenCount = 0;
+    this.obstacles?.((x, y, z, w, h, food, slot = -1) => {
+      point.set(x, y, z).project(camera);
+      const cx = ((point.x + 1) / 2) * width;
+      const cy = ((1 - point.y) / 2) * height;
+      const o = (this.seen[this.seenCount++] ??= {
+        left: 0,
+        right: 0,
+        top: 0,
+        bottom: 0,
+        slot: -1,
+      });
+      o.left = cx - (w / 2) * this.tile;
+      o.right = cx + (w / 2) * this.tile;
+      o.top = cy - (h / 2) * this.tile;
+      o.bottom = cy + (h / 2) * this.tile;
+      o.soft = food === null;
+      o.food = food ?? undefined;
+      o.slot = slot;
+    });
   }
 
   /** Adds a label to its group's list for this frame. */
@@ -314,12 +426,41 @@ export class AnchorRegistry {
         avoidBox(n++, o.x, centre, o.w, o.h, false);
       }
     }
+    for (let i = 0; i < this.seenCount; i++) {
+      const o = this.seen[i]!;
+      if (place.at === "chef") {
+        // Its own chef is not in the way of it: no spot is over the face.
+        if (o.food !== undefined || o.slot !== e.order) avoidObstacle(n++, o);
+      } else if (
+        place.avoidFood === true &&
+        o.food !== undefined &&
+        Math.abs((o.left + o.right) / 2 - e.x) < NEAR.x * this.tile &&
+        Math.abs((o.top + o.bottom) / 2 - e.y) < NEAR.y * this.tile
+      ) {
+        avoidObstacle(n++, o);
+      }
+    }
     rects.length = n;
     placeInput.x = e.x;
     placeInput.y = e.y;
     placeInput.w = e.w;
     placeInput.h = e.h;
-    placeInput.clearance = place.clearance ?? 0;
+    placeInput.clearance = Math.max(
+      place.clearance ?? 0,
+      Math.round((place.clearanceTiles ?? 0) * this.tile),
+    );
+    if (place.at === "chef") {
+      const before = e.spot;
+      e.spot = placeTag(placeInput, this.tile, before, spot);
+      if (before >= 0 && e.spot !== before) {
+        tagSpot(placeInput, this.tile, before, oldSpot);
+        e.lagX += oldSpot.x - spot.x;
+        e.lagY += oldSpot.y - spot.y;
+      }
+      e.x = Math.round(spot.x);
+      e.y = Math.round(spot.y);
+      return;
+    }
     if (place.at === "centred") placeCentred(placeInput, spot);
     else placePrompt(placeInput, spot);
     if (place.onPlaced !== undefined) {

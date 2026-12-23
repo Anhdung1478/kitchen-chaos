@@ -21,7 +21,14 @@ import {
 import { useMatchHud } from "../../state/matchHud";
 import { DEFAULT_SETTINGS, useSettings } from "../../state/settings";
 import { useTargetStore } from "../../state/target";
-import { BUBBLE_MS, BUBBLE_PLACE, DONE_RING_MS, WorldLabels } from "./WorldLabels";
+import {
+  BUBBLE_MS,
+  BUBBLE_PLACE,
+  DONE_RING_MS,
+  TAG_AGAIN_MS,
+  TAGS_WHOLE_MS,
+  WorldLabels,
+} from "./WorldLabels";
 
 const takePork: Prompt = {
   target: { kind: "station", stationId: 4 },
@@ -102,6 +109,42 @@ describe("WorldLabels", () => {
     expect(layer("pop")).toBeGreaterThan(layer("prompt"));
     expect(layer("nametag")).toBeGreaterThan(layer("pop"));
     expect(layer("bubble")).toBeGreaterThan(layer("nametag"));
+  });
+
+  it("lets my own tag go once play is under way, and shows it again when I come back to the window", () => {
+    vi.useFakeTimers();
+    const register = vi.spyOn(anchors, "register");
+    const runtime = mount();
+    render(<WorldLabels />);
+    publishFrame(runtime.frame(1000));
+    const tag = screen.getByTestId("nametag-0");
+    const out = new Vector3();
+    /** Whether it is still a label that others keep clear of. */
+    const there = () => register.mock.calls.findLast(([id]) => id === "name-0")?.[2](out);
+    act(() => vi.advanceTimersByTime(TAGS_WHOLE_MS - 1));
+    expect(tag.className).not.toContain("nametagLeaving");
+    act(() => vi.advanceTimersByTime(1));
+    expect(tag.className).toContain("nametagLeaving");
+    expect(there()).toBe(true);
+    act(() => vi.advanceTimersByTime(180));
+    expect(there()).toBe(false);
+    act(() => void document.dispatchEvent(new Event("visibilitychange")));
+    expect(tag.className).not.toContain("nametagLeaving");
+    expect(there()).toBe(true);
+    act(() => vi.advanceTimersByTime(TAG_AGAIN_MS + 180));
+    expect(there()).toBe(false);
+    register.mockRestore();
+  });
+
+  it("shortens the other chefs' tags at the same time, never mine", () => {
+    vi.useFakeTimers();
+    const runtime = mount();
+    render(<WorldLabels />);
+    publishFrame(runtime.frame(1000));
+    expect(screen.getByTestId("nametag-1").className).not.toContain("nametagShort");
+    act(() => vi.advanceTimersByTime(TAGS_WHOLE_MS));
+    expect(screen.getByTestId("nametag-1").className).toContain("nametagShort");
+    expect(screen.getByTestId("nametag-0").className).not.toContain("nametagShort");
   });
 
   it("keeps the prompt clear of every chef's name tag, and of its own chef only when it has a target", () => {

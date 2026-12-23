@@ -10,7 +10,7 @@ import {
   type JSX,
   type ReactNode,
 } from "react";
-import type { Vector3 } from "three";
+import { Vector3 } from "three";
 import { resolveBindings } from "../../game/bindings";
 import { keyLabel } from "../../game/keyLabels";
 import { useRuntimeHolder } from "../../game/matchController";
@@ -19,7 +19,7 @@ import { exactDish } from "../../game/view/dishLookup";
 import { promptLabel } from "../../game/view/promptLabel";
 import type { T } from "../../i18n/types";
 import { useT } from "../../i18n/useT";
-import { anchors, type Placement } from "../../scene/anchors";
+import { anchors, type AddObstacle, type Placement } from "../../scene/anchors";
 import { latestFrame } from "../../scene/frameBus";
 import { sceneLookup } from "../../scene/sceneLookup";
 import { useMatchHud } from "../../state/matchHud";
@@ -30,6 +30,7 @@ import { cx } from "../../ui/cx";
 import { hudLayoutFor } from "../../ui/hudLayout";
 import { KeyCap } from "../../ui/KeyCap";
 import { ProgressRing, setRingValue } from "../../ui/ProgressRing";
+import { MOTION_MS } from "../../ui/theme";
 import { useViewport } from "../../ui/useViewport";
 import styles from "./WorldLabels.module.css";
 import {
@@ -56,22 +57,33 @@ export const BUBBLE_MS = 1500;
 export const DONE_RING_MS = 600;
 export const SCORE_POP_MS = 1000;
 
-/** Heights above the floor (world units). */
-export const NAME_LIFT = 1.55;
+/** Every tag is whole this long into play; then my own goes and the others shorten. */
+export const TAGS_WHOLE_MS = 4000;
+/** My tag comes back for this long when I may have lost sight of my chef. */
+export const TAG_AGAIN_MS = 2000;
+
+/** Heights above the floor (world units). A name tag's is over what a chef holds while facing up. */
+export const NAME_LIFT = 2.2;
 const OVER_CHEF_LIFT = 2.1;
 export const HELD_RING_LIFT = 1.05;
 export const HELD_RING_FORWARD = 0.42;
 const FLOOR_RING_LIFT = 0.55;
 /** Height of a floor item's prompt point; a station's is its progress ring's centre. */
 export const PROMPT_LIFT = 0.3;
-/** Screen space between the prompt and the target's ring (the ring's radius and a gap). */
-export const PROMPT_CLEARANCE = 28;
+/**
+ * Between the prompt and the middle of its target, in tiles as wide as one is on screen: the prompt's
+ * edge is on the border of the tile, and what is in the tile is whole. In pixels it is never less than
+ * the ring's radius and a gap.
+ */
+export const PROMPT_CLEARANCE = 0.6;
+const RING_CLEARANCE = 28;
 /** How big the acting chef is drawn, around the point `CHEF_MID` above the floor (CSS pixels). */
 export const CHEF_MID = 0.9;
 export const CHEF_SIZE = { w: 56, h: 100 } as const;
 const STACK_LIFT = 0.35;
 /** The anchor group of the chefs' name tags: kept apart from each other and clear of the prompt. */
 export const NAME_TAG_GROUP = "nametag";
+export const NAME_TAG_PLACE: Placement = { at: "chef" };
 /** The rings of carried vessels: kept clear of the name tags (painted above them) and of each other. */
 export const HELD_RING_GROUP = "held-ring";
 const RING_SIZE = 32;
@@ -83,8 +95,50 @@ export const HELD_RING_PLACE: Placement = {
 /** A bubble hangs over its chef's head, and moves clear of the name tags there. */
 export const BUBBLE_PLACE: Placement = { at: "around", avoidGroups: [NAME_TAG_GROUP] };
 
+/** How the prompt is placed; the caller adds the chef to keep clear of. */
+export const PROMPT_PLACE = {
+  at: "around",
+  clearance: RING_CLEARANCE,
+  clearanceTiles: PROMPT_CLEARANCE,
+  avoidSize: CHEF_SIZE,
+  avoidFood: true,
+  avoidGroups: [NAME_TAG_GROUP, HELD_RING_GROUP],
+} as const satisfies Placement;
+
+/** How much it matters that a name tag leaves these in sight: held, on a counter, in its crate. */
+const FOOD_HELD = 20;
+const FOOD_LAID = 6;
+const FOOD_CRATE = 3;
+/** Where a chef holds things: this far before the middle of the chef, and the middle of a thing there. */
+const HOLD_FORWARD = 0.42;
+const HOLD_LIFT = 0.82;
+
+/** What the labels leave in sight: the chefs, what they hold, and what lies on or is in the stations. */
+export function listObstacles(
+  view: MatchRuntime["view"],
+  chefs: readonly { slot: number; x: number; y: number; facing: number }[],
+  add: AddObstacle,
+  lookup = sceneLookup(),
+): void {
+  for (const c of chefs) {
+    add(c.x, 0.6, c.y, 0.75, 1.1, null, c.slot);
+    if (view.heldBy(c.slot) === null) continue;
+    const x = c.x + Math.cos(c.facing) * HOLD_FORWARD;
+    add(x, HOLD_LIFT, c.y + Math.sin(c.facing) * HOLD_FORWARD, 0.62, 0.6, FOOD_HELD, c.slot);
+  }
+  if (lookup === null) return;
+  for (const s of view.stations.values()) {
+    const laid = view.onStation(s.id) !== null;
+    if (!laid && s.type !== "crate") continue;
+    if (!lookup.itemAnchor(s.id, foodPoint)) continue;
+    const { x, y, z } = foodPoint;
+    add(x, y + 0.13, z, 0.68, 0.62, laid ? FOOD_LAID : FOOD_CRATE);
+  }
+}
+
 type World = (out: Vector3) => boolean;
 
+const foodPoint = new Vector3();
 const HIDDEN = { visibility: "hidden" } as const;
 
 function chefPoint(slot: number, lift: number): World {
@@ -239,17 +293,15 @@ function PromptTag({ runtime, t }: { runtime: MatchRuntime; t: T }) {
     [runtime],
   );
 
-  // Clear of the target's ring and of the chef who acts on it (above, or below when that is in the way).
+  // Clear of the target's tile, of the food round it and of the chef who acts on it (above, or below
+  // when that is in the way).
   // With no target the prompt hangs over the chef's own head, so there is nothing of the chef to
   // avoid. Every chef's name tag and carried vessel's ring is kept clear in both cases.
   const place = useMemo<Placement>(() => {
     const chef = chefPoint(runtime.mySlot, CHEF_MID);
     return {
-      at: "around",
-      clearance: PROMPT_CLEARANCE,
+      ...PROMPT_PLACE,
       avoid: (out) => useTargetStore.getState().prompt?.target != null && chef(out),
-      avoidSize: CHEF_SIZE,
-      avoidGroups: [NAME_TAG_GROUP, HELD_RING_GROUP],
       // The pointer on the prompt's edge: towards the target, wherever the prompt had to go.
       onPlaced: (dx, side) => {
         const el = tag.current;
@@ -405,6 +457,65 @@ function holdsDishWithoutPlate(
   return filling.length > 0 && exactDish("plate", [held, ...filling], menu) !== null;
 }
 
+type TagState = "whole" | "leaving" | "gone";
+
+/**
+ * My own name tag: whole when play starts for me (a rejoin too), then gone, as the ring under the chef
+ * says who I am and the tag would hide what I hold. It is there again for a moment when I come back to
+ * the window or my chef to the match.
+ */
+function useOwnTag(present: boolean): { state: TagState; others: "whole" | "short" } {
+  const [state, setState] = useState<TagState>("whole");
+  const [others, setOthers] = useState<"whole" | "short">("whole");
+  const first = useRef(true);
+  useEffect(() => {
+    if (!present) return;
+    const timers: ReturnType<typeof setTimeout>[] = [];
+    const show = (ms: number) => {
+      timers.splice(0).forEach(clearTimeout);
+      setState("whole");
+      timers.push(
+        setTimeout(() => setState("leaving"), ms),
+        setTimeout(() => setState("gone"), ms + MOTION_MS.base),
+      );
+    };
+    show(first.current ? TAGS_WHOLE_MS : TAG_AGAIN_MS);
+    const back = () => {
+      if (document.visibilityState === "visible") show(TAG_AGAIN_MS);
+    };
+    document.addEventListener("visibilitychange", back);
+    return () => {
+      first.current = false;
+      document.removeEventListener("visibilitychange", back);
+      timers.forEach(clearTimeout);
+    };
+  }, [present]);
+  useEffect(() => {
+    const timer = setTimeout(() => setOthers("short"), TAGS_WHOLE_MS);
+    return () => clearTimeout(timer);
+  }, []);
+  return { state, others };
+}
+
+/** A chef's name tag. Out of sight it stays in the document, but no other label makes room for it. */
+function NameTag({ slot, gone, children }: { slot: number; gone: boolean; children: ReactNode }) {
+  const world = useMemo<World>(() => {
+    const point = chefPoint(slot, NAME_LIFT);
+    return (out) => !gone && point(out);
+  }, [slot, gone]);
+  return (
+    <Anchored
+      id={`name-${slot}`}
+      world={world}
+      group={NAME_TAG_GROUP}
+      order={slot}
+      place={NAME_TAG_PLACE}
+    >
+      {children}
+    </Anchored>
+  );
+}
+
 function Labels({ runtime }: { runtime: MatchRuntime }) {
   const t = useT();
   const { compact } = hudLayoutFor(useViewport());
@@ -418,6 +529,17 @@ function Labels({ runtime }: { runtime: MatchRuntime }) {
   const ringEls = useRef(new Map<number, SVGSVGElement>()).current;
   const heldRingEls = useRef(new Map<number, SVGSVGElement>()).current;
   const floorRingEls = useRef(new Map<number, SVGSVGElement>()).current;
+
+  const mine = slots.includes(runtime.mySlot);
+  const tags = useOwnTag(mine);
+
+  useLayoutEffect(() => {
+    anchors.setObstacles((add) => {
+      const frame = latestFrame();
+      if (frame !== null) listObstacles(view, frame.chefs, add);
+    });
+    return () => anchors.setObstacles(null);
+  }, [view]);
 
   useEffect(() => {
     const timers = new Set<ReturnType<typeof setTimeout>>();
@@ -487,7 +609,7 @@ function Labels({ runtime }: { runtime: MatchRuntime }) {
   }, [runtime, view, ringEls, heldRingEls, floorRingEls]);
 
   // A spectator or a removed local player sees nothing.
-  if (!slots.includes(runtime.mySlot)) return null;
+  if (!mine) return null;
 
   // Assumes the suffix follows the name ("{name} (you)" / "{name} (bạn)"), true for both shipped
   // languages. "(you)" / "(bạn)" is what "{name} (you)" adds after the name; it never shrinks.
@@ -497,21 +619,18 @@ function Labels({ runtime }: { runtime: MatchRuntime }) {
     <>
       {slots.map((slot) => {
         const name = names.get(slot) ?? "";
+        const own = slot === runtime.mySlot;
         return (
-          <Anchored
-            key={`name-${slot}`}
-            id={`name-${slot}`}
-            world={chefPoint(slot, NAME_LIFT)}
-            group={NAME_TAG_GROUP}
-            order={slot}
-          >
+          <NameTag key={`name-${slot}`} slot={slot} gone={own && tags.state === "gone"}>
             <Badge
               variant="slot"
               slot={slot}
               className={cx(
                 styles.nametag,
                 compact && styles.nametagCompact,
-                slot === runtime.mySlot && styles.nametagOwn,
+                own && styles.nametagOwn,
+                own && tags.state !== "whole" && styles.nametagLeaving,
+                !own && tags.others === "short" && styles.nametagShort,
               )}
               upper={false}
               data-testid={`nametag-${slot}`}
@@ -519,14 +638,14 @@ function Labels({ runtime }: { runtime: MatchRuntime }) {
               <span className={styles.nametagText} title={name}>
                 {name}
               </span>
-              {slot === runtime.mySlot ? (
+              {own ? (
                 <>
                   {" "}
                   <span className={styles.nametagSuffix}>{youSuffix}</span>
                 </>
               ) : null}
             </Badge>
-          </Anchored>
+          </NameTag>
         );
       })}
       <PromptTag runtime={runtime} t={t} />

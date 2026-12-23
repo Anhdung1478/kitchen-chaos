@@ -159,6 +159,11 @@
   display: none;
 }
 
+.nametagLeaving {
+  opacity: 0;
+  transition: opacity var(--kc-dur-base) var(--kc-ease-in);
+}
+
 .nametagOwn {
   color: var(--kc-gold-200);
   border-color: var(--kc-gold-500);
@@ -208,4 +213,9 @@
 
 .nametagCompact .nametagText {
   max-width: 96px;
+}
+
+/* Once play is under way: about six letters, enough to tell four chefs apart. */
+.nametagShort .nametagText {
+  max-width: max(52px, calc(4.5 * var(--kc-unit)));
 }
