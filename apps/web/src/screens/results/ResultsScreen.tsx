@@ -21,7 +21,8 @@ import { useMoreBelow } from "./scrollCue";
 import { useRequest } from "../lobby/useRequest";
 import styles from "./ResultsScreen.module.css";
 
-const FANFARE_DELAY_MS = 300;
+/** The beat of the first star; the fanfare starts with it. */
+const STAR_BEAT = 2;
 
 /** A number of the match's rows; a zero is faint. */
 function Figure({ value }: { value: number }) {
@@ -70,8 +71,8 @@ const FANFARES = { 1: "fanfare1", 2: "fanfare2", 3: "fanfare3" } as const;
 /** The match whose fanfare played last; outside the component so a re-mount stays silent. */
 let lastFanfareMatch: string | null = null;
 
-/** Plays the star fanfare once per result, shortly after the screen shows it. */
-function useFanfare(result: MatchResult | null): void {
+/** Plays the star fanfare once per result, `delay` ms from now: when the first star lands. */
+function useFanfare(result: MatchResult | null, delay: number): void {
   const matchId = result?.matchId ?? null;
   const stars = result?.stars ?? 0;
   useEffect(() => {
@@ -79,9 +80,9 @@ function useFanfare(result: MatchResult | null): void {
     const id = setTimeout(() => {
       lastFanfareMatch = matchId;
       playSound(FANFARES[stars]);
-    }, FANFARE_DELAY_MS);
+    }, delay);
     return () => clearTimeout(id);
-  }, [matchId, stars]);
+  }, [matchId, stars, delay]);
 }
 
 /** The medal over the card: a steaming bowl for a stage passed, an empty one otherwise. */
@@ -131,7 +132,8 @@ export function ResultsScreen() {
   const missed = useElapsed(!hasResult, MISSED_AFTER_MS);
   const slow = useElapsed(hasResult, SAVING_SLOW_AFTER_MS);
   const moving = useBeats(result?.matchId ?? null);
-  useFanfare(result);
+  // The same time the star's own delay is made of; with no beats the stars are there now.
+  useFanfare(result, moving ? STAR_BEAT * MOTION_MS.story : 0);
 
   /** Shows a refusal; a store that is behind the server gets one resync, as in the lobby. */
   const fail = async (r: AckResult<unknown>) => {
@@ -169,8 +171,7 @@ export function ResultsScreen() {
   const alone = result?.playerCount === 1;
   // The beats, 450 ms apart: the verdict, the score, each star won, the new best, the match, the
   // team, the foot. The match waits only half a beat after the new best, which is often not there.
-  const starBeat = 2;
-  const bestBeat = starBeat + stars;
+  const bestBeat = STAR_BEAT + stars;
   const matchBeat = bestBeat + (won ? 0.5 : 0);
   const teamBeat = matchBeat + 1;
   const footBeat = teamBeat + (alone ? 0 : 1);
@@ -326,7 +327,7 @@ export function ResultsScreen() {
                     <StarRating
                       stars={result.stars}
                       size="lg"
-                      reveal={moving ? starBeat * MOTION_MS.story : undefined}
+                      reveal={moving ? STAR_BEAT * MOTION_MS.story : undefined}
                       captions={[
                         t("results.starThreshold", { score: result.starThresholds[0] }),
                         t("results.starThreshold", { score: result.starThresholds[1] }),

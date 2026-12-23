@@ -2094,7 +2094,7 @@ export const MISSED_AFTER_MS = 5000;   // results phase with no MatchResult for 
 **Behaviour:** (layout in "Screen layouts → Results"; `database-schema.md` §5 retry wording)
 - Reads `useMatchHud.result`, `saved`, the room and the session. Player names and chefs come from `useRoom` (`RoomPlayer.displayName`, `chefId`, by `userId`), because `MatchResult.players` has only `userId`, `slot` and `stats` and a reloaded player has no runtime.
 - Headline `results.headline.<stars>`; score counts up with `countUpValue`; `StarRating lg reveal` with `results.starThreshold` captions from `result.starThresholds`; stats; `results-personal-best` badge when `saved.personalBests[myUserId]`; saving line `saving` → `saved` when `saved.matchId === result.matchId`, `delayed` (`results.savingSlow`) after 10 s without it.
-- Plays `fanfare<stars>` once when the result is first shown, via `playSound` (nothing for 0 stars).
+- Plays `fanfare<stars>` once when the first star lands (at once where the stars do not come one by one), via `playSound` (nothing for 0 stars).
 - Ruling: `Play again` and `Back to lobby` are host-only. Host: `Play again` → `roomClient.restart()`, `Back to lobby` → `backToLobby()` (the phase router navigates). Others: `results-waiting-host` ("Waiting for the host…") and `Leave room` (`results-leave`) → `leave()`. Ack errors → error toast (`errorMessage`).
 - A player who reloads during the results phase gets `match:end` and `match:saved` again from the server (ruling), so the normal screen shows. Until the result arrives the score area shows `results.loading`; only if none has arrived `MISSED_AFTER_MS` after the screen opened does it show `results.missed` (`results-missed`) with the same footer — a fallback, not the normal path.
 

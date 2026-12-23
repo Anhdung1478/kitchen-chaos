@@ -306,12 +306,13 @@ describe("ResultsScreen", () => {
     expect(screen.getByTestId("results-stars")).toBeTruthy();
   });
 
-  it("plays the fanfare once, about 300 ms after showing, and not on re-render", () => {
+  it("plays the fanfare once, as the first star lands, and not on re-render", () => {
     setRoom(ME, F1);
     useMatchHud.getState().set({ result: result(3, F1) });
     const { rerender } = render(<ResultsScreen />);
+    act(() => void vi.advanceTimersByTime(800));
     expect(mocks.playSound).not.toHaveBeenCalled();
-    act(() => void vi.advanceTimersByTime(350));
+    act(() => void vi.advanceTimersByTime(150));
     expect(mocks.playSound).toHaveBeenCalledTimes(1);
     expect(mocks.playSound).toHaveBeenCalledWith("fanfare3");
     rerender(<ResultsScreen />);
@@ -324,11 +325,56 @@ describe("ResultsScreen", () => {
     expect(mocks.playSound).toHaveBeenCalledTimes(1);
   });
 
+  it("plays the fanfare at once with reduced motion, where the stars are there at once", () => {
+    const spy = vi
+      .spyOn(window, "matchMedia")
+      .mockReturnValue({ matches: true } as unknown as MediaQueryList);
+    const match = "f4f4f4f4-f4f4-4f4f-8f4f-f4f4f4f4f4f4";
+    setRoom(ME, match);
+    useMatchHud.getState().set({ result: result(2, match) });
+    render(<ResultsScreen />);
+    act(() => void vi.advanceTimersByTime(1));
+    expect(mocks.playSound).toHaveBeenCalledWith("fanfare2");
+    spy.mockRestore();
+  });
+
+  it("plays the fanfare at once when a press shows the stars early", () => {
+    const match = "f5f5f5f5-f5f5-4f5f-8f5f-f5f5f5f5f5f5";
+    setRoom(ME, match);
+    useMatchHud.getState().set({ result: result(1, match) });
+    render(<ResultsScreen />);
+    fireEvent.keyDown(window, { key: "Shift" });
+    act(() => void vi.advanceTimersByTime(1));
+    expect(mocks.playSound).toHaveBeenCalledWith("fanfare1");
+    act(() => void vi.advanceTimersByTime(2000));
+    expect(mocks.playSound).toHaveBeenCalledTimes(1);
+  });
+
+  it("plays no fanfare for a failed stage", () => {
+    const match = "f6f6f6f6-f6f6-4f6f-8f6f-f6f6f6f6f6f6";
+    setRoom(ME, match);
+    useMatchHud.getState().set({ result: result(0, match) });
+    render(<ResultsScreen />);
+    act(() => void vi.advanceTimersByTime(5000));
+    expect(mocks.playSound).not.toHaveBeenCalled();
+  });
+
+  it("drops the fanfare when the results are left before it starts", () => {
+    const match = "f7f7f7f7-f7f7-4f7f-8f7f-f7f7f7f7f7f7";
+    setRoom(ME, match);
+    useMatchHud.getState().set({ result: result(3, match) });
+    const view = render(<ResultsScreen />);
+    act(() => void vi.advanceTimersByTime(500));
+    view.unmount();
+    act(() => void vi.advanceTimersByTime(5000));
+    expect(mocks.playSound).not.toHaveBeenCalled();
+  });
+
   it("stays silent when the screen re-mounts with the same result, and plays for a new match", () => {
     setRoom(ME, F2);
     useMatchHud.getState().set({ result: result(2, F2) });
     const first = render(<ResultsScreen />);
-    act(() => void vi.advanceTimersByTime(400));
+    act(() => void vi.advanceTimersByTime(950));
     first.unmount();
     render(<ResultsScreen />).unmount();
     const again = render(<ResultsScreen />);
@@ -339,7 +385,7 @@ describe("ResultsScreen", () => {
     act(() => setRoom(ME, next));
     act(() => useMatchHud.getState().set({ result: result(2, next) }));
     render(<ResultsScreen />);
-    act(() => void vi.advanceTimersByTime(400));
+    act(() => void vi.advanceTimersByTime(950));
     expect(mocks.playSound).toHaveBeenCalledTimes(2);
   });
 
