@@ -108,6 +108,17 @@ describe("fixture tuning", () => {
       secondOrderDelaySeconds: 3,
       repeatRecipeWeightFactor: 0.35,
       disconnectDropSeconds: 3,
+      walkerRadius: 0.3,
+      walkerPushMax: 0.12,
+      carSpeed: 7,
+      carWarnSeconds: 2,
+      carHitMargin: 0.2,
+      knockoutSeconds: 2,
+      plankTurnSeconds: 0.8,
+      rumbleSeconds: 3,
+      emberFallSeconds: 1.5,
+      emberStaggerSeconds: 0.4,
+      floorFireSeconds: 30,
       tipHigh: 12,
       tipMid: 8,
       tipLow: 4,
@@ -269,7 +280,7 @@ describe("fixtures pass the content schemas", () => {
   });
 
   it("map symbols and station types equal the content tables", () => {
-    expect(Object.keys(FIXTURE_MAP_SYMBOLS)).toHaveLength(22);
+    expect(Object.keys(FIXTURE_MAP_SYMBOLS)).toHaveLength(25);
     expect(FIXTURE_MAP_SYMBOLS).toEqual(MAP_SYMBOLS);
     expect(FIXTURE_STATION_TYPES).toEqual(STATION_TYPES);
   });

@@ -4,6 +4,7 @@ import {
   ContainerDefSchema,
   CookwareDefSchema,
   DifficultyProfileSchema,
+  EnvMechanicDefSchema,
   GangplankDefSchema,
   IngredientDefSchema,
   LevelDefSchema,
@@ -260,6 +261,9 @@ describe("LevelDefSchema", () => {
   });
   it("takes only a known theme", () => {
     expect(LevelDefSchema.safeParse({ ...level, theme: "night-market" }).success).toBe(true);
+    for (const theme of ["busy-street", "sky-balloons", "volcano-rim"]) {
+      expect(LevelDefSchema.safeParse({ ...level, theme }).success, theme).toBe(true);
+    }
     expect(LevelDefSchema.safeParse({ ...level, theme: "attic" }).success).toBe(false);
   });
   it("rejects ragged grids", () => {
@@ -337,6 +341,17 @@ const tuning = {
   secondOrderDelaySeconds: 3,
   repeatRecipeWeightFactor: 0.35,
   disconnectDropSeconds: 3,
+  walkerRadius: 0.3,
+  walkerPushMax: 0.12,
+  carSpeed: 7,
+  carWarnSeconds: 2,
+  carHitMargin: 0.2,
+  knockoutSeconds: 2,
+  plankTurnSeconds: 0.8,
+  rumbleSeconds: 3,
+  emberFallSeconds: 1.5,
+  emberStaggerSeconds: 0.4,
+  floorFireSeconds: 30,
   tipHigh: 12,
   tipMid: 8,
   tipLow: 4,
@@ -350,6 +365,8 @@ describe("TuningSchema", () => {
     fails(TuningSchema, { ...tuning, burnWarnSeconds: 9 });
     fails(TuningSchema, { ...tuning, tipHigh: 4 });
     fails(TuningSchema, { ...tuning, maxCombo: 2.5 });
+    fails(TuningSchema, { ...tuning, carSpeed: 0 });
+    fails(TuningSchema, { ...tuning, floorFireSeconds: undefined });
   });
   it("targetHalfAngleDeg must be in (0, 90): the catch cone is two half-planes", () => {
     expect(TuningSchema.safeParse({ ...tuning, targetHalfAngleDeg: 89.9 }).success).toBe(true);
@@ -411,5 +428,135 @@ describe("GangplankDefSchema", () => {
   it("rejects a phase shorter than one tick", () => {
     fails(GangplankDefSchema, { ...plank, extendedSeconds: 0.01 });
     fails(GangplankDefSchema, { ...plank, retractedSeconds: 0.01 });
+  });
+});
+
+describe("EnvMechanicDefSchema", () => {
+  const route = {
+    path: [
+      { x: 0, y: 4 },
+      { x: 7, y: 4 },
+      { x: 7, y: 8 },
+    ],
+    speed: 1.4,
+    everySeconds: 7,
+    offsetSeconds: 0,
+    looks: ["shopper", "porter", "tourist"],
+  };
+  const lane = {
+    axis: "x",
+    at: 5,
+    direction: -1,
+    everySeconds: 12,
+    offsetSeconds: 5,
+    vehicle: "van",
+  };
+  const plank = { pivot: { x: 6, y: 3 }, length: 3, directions: ["E", "S"] };
+  const eruption = { id: "eruption", firstSeconds: 15, everySeconds: 36, embers: [1, 2, 3, 10] };
+  const walkers = (patch: object) => ({ id: "walkers", routes: [{ ...route, ...patch }] });
+  const cars = (patch: object) => ({ id: "cars", lanes: [{ ...lane, ...patch }] });
+  const planks = (patch: object) => ({
+    id: "turning-planks",
+    restSeconds: 5,
+    planks: [{ ...plank, ...patch }],
+  });
+
+  it.each<[string, unknown]>([
+    ["walkers", walkers({})],
+    ["walkers at the speed limit", walkers({ speed: 3 })],
+    ["cars", cars({})],
+    ["cars down a column", cars({ axis: "y", direction: 1, vehicle: "scooter" })],
+    ["turning planks", planks({})],
+    ["a plank that goes all the way round", planks({ directions: ["W", "N", "E", "S"] })],
+    ["a plank of two tiles that comes back", planks({ length: 2, directions: ["N", "W"] })],
+    ["an eruption", eruption],
+    ["a gangplank", { ...gangplank }],
+  ])("accepts %s", (_name, def) => {
+    expect(messages(EnvMechanicDefSchema, def)).toBe("");
+    expect(EnvMechanicDefSchema.parse(def)).toEqual(def);
+  });
+
+  it.each<[string, unknown]>([
+    ["an unknown mechanic", { id: "flood" }],
+    ["an unknown field", walkers({ colour: "red" })],
+    ["no routes", { id: "walkers", routes: [] }],
+    ["a route of one tile", walkers({ path: [{ x: 0, y: 4 }] })],
+    [
+      "a diagonal route",
+      walkers({
+        path: [
+          { x: 0, y: 4 },
+          { x: 3, y: 5 },
+        ],
+      }),
+    ],
+    [
+      "a leg without length",
+      walkers({
+        path: [
+          { x: 0, y: 4 },
+          { x: 0, y: 4 },
+        ],
+      }),
+    ],
+    [
+      "a path between tiles",
+      walkers({
+        path: [
+          { x: 0.5, y: 4 },
+          { x: 3.5, y: 4 },
+        ],
+      }),
+    ],
+    ["a walker that stands", walkers({ speed: 0 })],
+    ["a walker that runs", walkers({ speed: 3.1 })],
+    ["walkers all at once", walkers({ everySeconds: 0 })],
+    ["a walker before play", walkers({ offsetSeconds: -1 })],
+    ["walkers without a look", walkers({ looks: [] })],
+    ["an unknown look", walkers({ looks: ["ghost"] })],
+    ["no lanes", { id: "cars", lanes: [] }],
+    ["a diagonal lane", cars({ axis: "z" })],
+    ["a lane between rows", cars({ at: 5.5 })],
+    ["a car that stands", cars({ direction: 0 })],
+    ["cars all at once", cars({ everySeconds: 0 })],
+    ["a car without time for its warning", cars({ offsetSeconds: 4.9 })],
+    ["an unknown vehicle", cars({ vehicle: "tank" })],
+    ["no planks", { id: "turning-planks", restSeconds: 5, planks: [] }],
+    ["a plank that never rests", { id: "turning-planks", restSeconds: 0, planks: [plank] }],
+    ["a plank of one tile", planks({ length: 1 })],
+    ["a plank of four tiles", planks({ length: 4 })],
+    ["a plank with one direction", planks({ directions: ["E"] })],
+    ["a plank that jumps half a turn", planks({ directions: ["E", "W"] })],
+    ["a plank that stays", planks({ directions: ["E", "E"] })],
+    ["a plank that jumps back to its first direction", planks({ directions: ["N", "E", "S"] })],
+    ["five directions", planks({ directions: ["N", "E", "S", "W", "N"] })],
+    ["an early eruption", { ...eruption, firstSeconds: 14 }],
+    ["eruptions every 35 s", { ...eruption, everySeconds: 35 }],
+    ["three ember numbers", { ...eruption, embers: [1, 2, 3] }],
+    ["five ember numbers", { ...eruption, embers: [1, 2, 3, 4, 5] }],
+    ["an eruption without embers", { ...eruption, embers: [0, 2, 3, 4] }],
+    ["eleven embers", { ...eruption, embers: [1, 2, 3, 11] }],
+    ["half an ember", { ...eruption, embers: [1.5, 2, 3, 4] }],
+  ])("refuses %s", (_name, def) => {
+    fails(EnvMechanicDefSchema, def);
+  });
+
+  it("names what is wrong with a route and a plank", () => {
+    const diagonal = [
+      { x: 0, y: 4 },
+      { x: 3, y: 5 },
+    ];
+    fails(EnvMechanicDefSchema, walkers({ path: diagonal }), "each leg must be straight");
+    fails(EnvMechanicDefSchema, planks({ directions: ["E", "W"] }), "E to W is not a quarter turn");
+  });
+
+  it("lets a level have several mechanics, but each once", () => {
+    const both = [walkers({}), cars({})];
+    expect(messages(LevelDefSchema, { ...level, environment: both })).toBe("");
+    fails(
+      LevelDefSchema,
+      { ...level, environment: [...both, walkers({})] },
+      "duplicate environment mechanic walkers",
+    );
   });
 });

@@ -10,6 +10,9 @@ const TILE_SYMBOLS: Readonly<Record<string, TileType>> = {
   "4": "floor",
   "~": "water",
   "=": "gangplank",
+  ":": "road",
+  H: "gate",
+  "+": "plank",
 };
 
 const STATION_SYMBOLS: Readonly<Record<string, StationType>> = {

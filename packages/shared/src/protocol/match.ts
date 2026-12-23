@@ -36,6 +36,8 @@ export const PLAYER_FLAG = {
   /** Space held while holding the extinguisher */
   spraying: 1 << 4,
   connected: 1 << 5,
+  /** knocked out: not on the field; x and y are the chef's spawn */
+  out: 1 << 6,
 } as const;
 
 // ---------------------------------------------------------------- difficulty profile
@@ -190,19 +192,37 @@ export const OrderSnapSchema: z.ZodType<OrderSnap> = z.object({
   duration: z.number().positive(),
 });
 
-/** One environment mechanic's state (Snapshot.env). Changes only when the phase changes. */
+/** The most embers, and the most burning tiles, one EnvSnap can carry. */
+const ENV_LIST_MAX = 40;
+
+/** One environment mechanic's state (Snapshot.env), sent when it changed. */
 export interface EnvSnap {
   /** Mechanic id, e.g. "gangplank". */
   id: string;
-  /** Mechanic-specific. gangplank: 0 = extended, 1 = retracted. */
+  /**
+   * Mechanic-specific. gangplank: 0 = extended, 1 = retracted. eruption: 0 = calm, 1 = rumble,
+   * 2 = embers falling. walkers, cars and turning-planks: always 0.
+   */
   phase: number;
   /** Tick at which this phase began. */
   since: number;
+  /** Eruption only: embers in the air, [x, y, tick at which it lands], in landing order. */
+  embers?: [number, number, number][];
+  /** Eruption only: burning floor tiles, [x, y, extinguishing progress 0-100], row by row. */
+  fires?: [number, number, number][];
 }
 export const EnvSnapSchema: z.ZodType<EnvSnap> = z.object({
   id: z.string().min(1),
   phase: nonNegativeInt,
   since: nonNegativeInt,
+  embers: z
+    .array(z.tuple([nonNegativeInt, nonNegativeInt, nonNegativeInt]))
+    .max(ENV_LIST_MAX)
+    .optional(),
+  fires: z
+    .array(z.tuple([nonNegativeInt, nonNegativeInt, nonNegativeInt.max(100)]))
+    .max(ENV_LIST_MAX)
+    .optional(),
 });
 
 // ---------------------------------------------------------------- snapshot
@@ -309,7 +329,16 @@ export type GameEvent =
   | { e: "pickup" | "place" | "throw" | "catch" | "trash"; slot: number; itemId: number }
   | { e: "interactRejected"; slot: number; reason: string }
   | { e: "countdown"; n: 3 | 2 | 1 | 0 }
-  | { e: "playerLeft" | "playerBack"; slot: number };
+  | { e: "playerLeft" | "playerBack"; slot: number }
+  /** A car hit the chef at (x, y), in centi-tiles. */
+  | { e: "knockedOut"; slot: number; x: number; y: number }
+  /** A knocked-out chef stands at its spawn again. */
+  | { e: "chefBack"; slot: number }
+  | { e: "rumble" }
+  /** The tile the ember fell on. */
+  | { e: "emberLanded"; x: number; y: number }
+  /** A floor fire went out on the tile (x, y): sprayed, or alone. */
+  | { e: "floorFireOut"; x: number; y: number; sprayed: boolean };
 export const GameEventSchema: z.ZodType<GameEvent> = z.discriminatedUnion("e", [
   z.object({ e: z.literal("orderNew"), id: nonNegativeInt, recipeId: z.string().min(1) }),
   z.object({
@@ -335,6 +364,16 @@ export const GameEventSchema: z.ZodType<GameEvent> = z.discriminatedUnion("e", [
   z.object({ e: z.literal("interactRejected"), slot: slotNumber, reason: z.string().min(1) }),
   z.object({ e: z.literal("countdown"), n: z.literal([3, 2, 1, 0]) }),
   z.object({ e: z.enum(["playerLeft", "playerBack"]), slot: slotNumber }),
+  z.object({ e: z.literal("knockedOut"), slot: slotNumber, x: int, y: int }),
+  z.object({ e: z.literal("chefBack"), slot: slotNumber }),
+  z.object({ e: z.literal("rumble") }),
+  z.object({ e: z.literal("emberLanded"), x: nonNegativeInt, y: nonNegativeInt }),
+  z.object({
+    e: z.literal("floorFireOut"),
+    x: nonNegativeInt,
+    y: nonNegativeInt,
+    sprayed: z.boolean(),
+  }),
 ]);
 export const GameEventListSchema: z.ZodType<GameEvent[]> = z.array(GameEventSchema);
 

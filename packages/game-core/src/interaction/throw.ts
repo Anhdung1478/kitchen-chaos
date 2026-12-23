@@ -249,9 +249,10 @@ function stepFlight(state: MatchState, item: Item, prev: Flight, events: GameEve
     return;
   }
 
-  // 3. A wall, or out of bounds.
+  // 3. A wall, a gate, or out of bounds.
   const inBounds = tx >= 0 && ty >= 0 && tx < level.width && ty < level.height;
-  if (!inBounds || level.tiles[ty * level.width + tx] === "wall") {
+  const tile = level.tiles[ty * level.width + tx];
+  if (!inBounds || tile === "wall" || tile === "gate") {
     land(state, item, tx, ty, flight.lastFreeTile);
     return;
   }

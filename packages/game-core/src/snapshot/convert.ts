@@ -36,6 +36,7 @@ export function playerToSnap(state: MatchState, p: PlayerState, own: boolean): P
   if (p.activity.washing) flags |= PLAYER_FLAG.washing;
   if (p.activity.spraying) flags |= PLAYER_FLAG.spraying;
   if (p.connected) flags |= PLAYER_FLAG.connected;
+  if (p.outUntilTick !== null) flags |= PLAYER_FLAG.out;
   const snap: PlayerSnap = { slot: p.slot, x: centi(b.x), y: centi(b.y), facing: b.facing, flags };
   if (own) {
     // Unrounded: the client replays its inputs from here, and at a tile corner a hundredth of a

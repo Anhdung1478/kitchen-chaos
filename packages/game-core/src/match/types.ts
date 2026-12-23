@@ -40,6 +40,8 @@ export interface PlayerState {
   connected: boolean;
   present: boolean; // false after removePlayer: no body, no collision, not in snapshots
   disconnectedAtTick: number | null;
+  /** Knocked out by a car: the tick the chef comes back; null = on the field. The body already stands at the spawn. */
+  outUntilTick: number | null;
   input: InputQueueState;
   activity: { chopping: boolean; washing: boolean; spraying: boolean }; // reset every tick
   stats: PlayerMatchStats;

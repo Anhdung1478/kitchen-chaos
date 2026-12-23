@@ -61,10 +61,18 @@ export { tipFor, starsFor, type ScoreState } from "./scoring";
 export {
   applyEnvSnaps,
   predictEnvStep,
+  predictAfterMove,
   settleChefsOffTiles,
+  walkersAt,
+  carsAt,
+  carWarnings,
+  planksAt,
   ENV_MECHANICS,
   type EnvMechanic,
   type EnvRuntime,
+  type WalkerAt,
+  type CarAt,
+  type PlankAt,
 } from "./environment";
 export {
   createMatch,

@@ -18,6 +18,7 @@ import { stateDigest } from "../testing/digest";
 import { LEVEL_OPEN, LEVEL_WATER, withLevel } from "../testing/fixtures";
 import { give, ingredientInit, putOn } from "../testing/items";
 import { newMatch, placeChef } from "../testing/match";
+import { LEVEL_WALKERS } from "../testing/mechanicLevels";
 import { canReceiveThrown, resolveThrow, stepFlights } from "./throw";
 
 useFixtureContent();
@@ -239,6 +240,14 @@ describe("stepFlights", () => {
     expect(calls).toBe(12); // 1.5 tiles to x = 6, the wall: ceil(1.5 / (8/60)) = 12
     expect(events).toEqual([]);
     expect(getItem(state, id).loc).toEqual({ kind: "onFloor", tx: 5, ty: 1 });
+  });
+
+  it("LEVEL_WALKERS: a gate stops it exactly like a wall", () => {
+    const state = setup(LEVEL_WALKERS);
+    const id = throwPork(state, 4.5, 2.5, 0);
+    const { calls } = flyOut(state, id);
+    expect(calls).toBe(12); // as above: the gate is at x = 6
+    expect(getItem(state, id).loc).toEqual({ kind: "onFloor", tx: 5, ty: 2 });
   });
 
   it("ends over water at range: the pork is destroyed and nothing respawns", () => {

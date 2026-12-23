@@ -128,9 +128,13 @@ export function parseGrid(def: LevelDef, playerCount: PlayerCount | null): Parse
   };
 }
 
-/** Walkable for chefs: "." and spawn digits 1-4; "=" only when gangplankWalkable. */
+/**
+ * Walkable for chefs: ".", spawn digits 1-4 and the road ":"; "=" only when gangplankWalkable. A turning
+ * plank "+" counts as walkable: it joins again within seconds, so nothing has to be handed over.
+ */
 export function isWalkable(ch: string, gangplankWalkable: boolean): boolean {
   if (ch === "=") return gangplankWalkable;
+  if (ch === ":" || ch === "+") return true;
   return ch === "." || (ch >= "1" && ch <= "4" && ch.length === 1);
 }
 

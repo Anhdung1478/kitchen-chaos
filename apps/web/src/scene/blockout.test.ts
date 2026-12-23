@@ -69,6 +69,20 @@ describe("buildBlockoutLevel", () => {
     const root = buildBlockoutLevel(level);
     expect(mesh(root, "water").count).toBe(level.tiles.filter((t) => t === "water").length);
     expect(mesh(root, "gangplank").count).toBe(level.tiles.filter((t) => t === "gangplank").length);
+    for (const name of ["road", "gates", "turning-planks"]) {
+      expect(root.getObjectByName(name), name).toBeUndefined();
+    }
+    disposeObjectTree(root);
+  });
+
+  it("draws roads, gates and turning planks where a level has them", () => {
+    const tiles = [...starter.tiles];
+    tiles.splice(0, 6, "gate", "road", "road", "plank", "plank", "plank");
+    const root = buildBlockoutLevel({ ...starter, tiles });
+    expect(["gates", "road", "turning-planks"].map((name) => mesh(root, name).count)).toEqual([
+      1, 2, 3,
+    ]);
+    expect(colourOf(mesh(root, "road"))).toBe(new Color(MAP_COLORS.road).getHexString());
     disposeObjectTree(root);
   });
 });

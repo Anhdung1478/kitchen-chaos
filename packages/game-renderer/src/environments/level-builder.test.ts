@@ -97,9 +97,11 @@ describe.each(LEVEL_THEMES)("buildLevel %s", (id) => {
     if (water !== undefined) expect(water.parent).toBe(envLive);
     const waterCalls = water === undefined ? 0 : 1;
     const waterTriangles = water === undefined ? 0 : triangleCount(water.geometry);
-    // Every kitchen but the test kitchen has lamps: two calls for all their light.
+    // Every finished kitchen has lamps: two calls for all their light. The test kitchen has none, nor
+    // have the new themes until their looks are built.
     const pools = level.root.getObjectByName("light-pools")?.children.length ?? 0;
-    expect(pools).toBe(id === "test-kitchen" ? 0 : 2);
+    const lamps = ["starter-kitchen", "night-market", "floating-restaurant"].includes(id);
+    expect(pools).toBe(lamps ? 2 : 0);
     expect(level.stats.drawCalls).toBe(
       drawCalls(staticGroup(level)) + 2 + drawCalls(envLive) - waterCalls + pools,
     );

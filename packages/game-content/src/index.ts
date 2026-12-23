@@ -1,8 +1,10 @@
 export * from "./schema";
 export { MAP_SYMBOLS, STATION_TYPES } from "./stations";
 export { TUNING } from "./tuning";
+export { VEHICLES } from "./vehicles";
 export { CHEFS, SLOT_COLORS } from "./chefs";
 export { CHAPTERS } from "./chapters";
+export { UPCOMING_CHAPTERS, UPCOMING_LEVELS } from "./levels/upcoming";
 export {
   listStages,
   stageNumber,

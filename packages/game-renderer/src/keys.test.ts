@@ -12,9 +12,9 @@ import {
 } from "./keys.js";
 
 describe("model keys", () => {
-  it("lists 190 unique keys that round-trip", () => {
-    expect(ALL_MODEL_KEYS).toHaveLength(190);
-    expect(new Set(ALL_MODEL_KEYS).size).toBe(190);
+  it("lists 196 unique keys that round-trip", () => {
+    expect(ALL_MODEL_KEYS).toHaveLength(196);
+    expect(new Set(ALL_MODEL_KEYS).size).toBe(196);
     for (const key of ALL_MODEL_KEYS) {
       const parsed = parseModelKey(key);
       expect(parsed, key).not.toBeNull();

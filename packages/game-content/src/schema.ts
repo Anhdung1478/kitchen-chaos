@@ -32,8 +32,9 @@ export type StationType =
   | "dirty-return"
   | "serving-window"
   | "trash";
-export type TileType = "floor" | "wall" | "water" | "gangplank";
-export type EnvMechanicId = "gangplank";
+export type TileType = "floor" | "wall" | "water" | "gangplank" | "road" | "gate" | "plank";
+export type EnvMechanicId = "gangplank" | "walkers" | "cars" | "turning-planks" | "eruption";
+export type VehicleId = "van" | "scooter";
 export type SlotColorId = "coral" | "sky" | "lime" | "sun";
 
 // ---- ingredients ---------------------------------------------------------
@@ -83,7 +84,7 @@ export interface StationTypeDef {
 
 /** How one map character becomes a tile and, possibly, a station (§2.2). */
 export type MapSymbolDef =
-  | { kind: "tile"; tile: TileType } // '#', '.', '~', '='
+  | { kind: "tile"; tile: TileType } // '#', '.', '~', '=', ':', 'H', '+'
   | { kind: "spawn"; spawnIndex: 0 | 1 | 2 | 3 } // '1'..'4': a floor tile that is also a spawn
   | {
       kind: "station";
@@ -143,11 +144,65 @@ export interface GangplankDef {
   retractedSeconds: number; // 8
   startsExtended: boolean; // true
 }
-export type EnvMechanicDef = GangplankDef;
+
+export type WalkerLook = "shopper" | "porter" | "tourist";
+export interface WalkerRoute {
+  /** The tiles where the route starts, turns and ends, at least 2; each leg is straight along x or y. */
+  path: { x: number; y: number }[];
+  speed: number; // tiles per second, more than 0, at most 3
+  everySeconds: number; // a new walker starts this often
+  offsetSeconds: number; // the first one starts this long after play begins; 0 or more
+  looks: WalkerLook[]; // walker n looks like looks[n % looks.length]
+}
+export interface WalkersDef {
+  id: "walkers";
+  routes: WalkerRoute[];
+}
+
+export interface CarLane {
+  axis: "x" | "y"; // the direction the lane runs in
+  at: number; // its row (axis x) or column (axis y)
+  direction: 1 | -1; // 1 = towards larger x or y
+  everySeconds: number;
+  offsetSeconds: number; // at least carWarnSeconds + 3
+  vehicle: VehicleId;
+}
+export interface CarsDef {
+  id: "cars";
+  lanes: CarLane[];
+}
+
+export type Direction = "N" | "E" | "S" | "W"; // N = y - 1
+export interface TurningPlank {
+  pivot: { x: number; y: number }; // a plank tile next to a basket floor tile
+  length: 2 | 3; // tiles, the pivot tile included
+  /** 2 to 4; neighbours in the list, and last to first, differ by a quarter turn. */
+  directions: Direction[];
+}
+export interface TurningPlanksDef {
+  id: "turning-planks";
+  restSeconds: number;
+  planks: TurningPlank[];
+}
+
+export interface EruptionDef {
+  id: "eruption";
+  firstSeconds: number; // at least 15
+  everySeconds: number; // at least 36: longer than a floor fire and the fall of the embers
+  embers: [number, number, number, number]; // per eruption for 1, 2, 3, 4 players; 1 to 10 each
+}
+export type EnvMechanicDef = GangplankDef | WalkersDef | CarsDef | TurningPlanksDef | EruptionDef;
 
 // ---- themes and chapters -------------------------------------------------
 /** A chapter's look: kitchen, light, decoration and menu colours. Adding one is a renderer change. */
-export const ThemeIdSchema = z.enum(["starter-kitchen", "night-market", "floating-restaurant"]);
+export const ThemeIdSchema = z.enum([
+  "starter-kitchen",
+  "night-market",
+  "floating-restaurant",
+  "busy-street",
+  "sky-balloons",
+  "volcano-rim",
+]);
 export type ThemeId = z.infer<typeof ThemeIdSchema>;
 /** What a level may look like: a chapter theme, or the plain grey of the test-only kitchen. */
 export const LevelThemeSchema = z.enum([...ThemeIdSchema.options, "test-kitchen"]);
@@ -209,6 +264,19 @@ export interface Tuning {
   secondOrderDelaySeconds: number; // 3
   repeatRecipeWeightFactor: number; // 0.35: weight multiplier for the recipe that was drawn last
   disconnectDropSeconds: number; // 3
+  // walkers and cars (milestone 12)
+  walkerRadius: number; // 0.3 tiles
+  walkerPushMax: number; // 0.12 tiles: the most a walker moves a chef in one tick
+  carSpeed: number; // 7 tiles/s, every vehicle
+  carWarnSeconds: number; // 2: the sign blinks this long before a car
+  carHitMargin: number; // 0.2: a chef is hit when their centre is inside the car's box grown by this
+  knockoutSeconds: number; // 2: from the hit to standing at the spawn
+  // turning planks and eruptions (milestone 12)
+  plankTurnSeconds: number; // 0.8: one quarter turn
+  rumbleSeconds: number; // 3: rumble before an eruption
+  emberFallSeconds: number; // 1.5: from the shadow to the landing
+  emberStaggerSeconds: number; // 0.4: between two embers of one eruption
+  floorFireSeconds: number; // 30: a floor fire burns out alone
   // scoring (game-design §7)
   tipHigh: number; // 12 (more than 2/3 of the time left)
   tipMid: number; // 8  (more than 1/3 left)
@@ -242,7 +310,15 @@ export const StationTypeSchema = z.enum([
   "serving-window",
   "trash",
 ]);
-export const TileTypeSchema = z.enum(["floor", "wall", "water", "gangplank"]);
+export const TileTypeSchema = z.enum([
+  "floor",
+  "wall",
+  "water",
+  "gangplank",
+  "road",
+  "gate",
+  "plank",
+]);
 
 export const TransitionSchema = z
   .strictObject({
@@ -487,6 +563,8 @@ export const SlotColorDefSchema = z.strictObject({
 
 /** One simulation tick (60 per second): a shorter gangplank phase makes the simulation throw mid-match. */
 export const MIN_GANGPLANK_PHASE_SECONDS = 1 / 60;
+/** The first car of a lane comes no earlier: TUNING.carWarnSeconds and 3 seconds to look round. */
+export const MIN_CAR_OFFSET_SECONDS = 5;
 const gangplankPhaseSeconds = z.number().min(MIN_GANGPLANK_PHASE_SECONDS);
 
 export const GangplankDefSchema = z.strictObject({
@@ -495,7 +573,94 @@ export const GangplankDefSchema = z.strictObject({
   retractedSeconds: gangplankPhaseSeconds,
   startsExtended: z.boolean(),
 });
-export const EnvMechanicDefSchema = GangplankDefSchema;
+
+const tileCoordinate = z.number().int().min(0);
+const TilePosSchema = z.strictObject({ x: tileCoordinate, y: tileCoordinate });
+
+export const WalkerRouteSchema = z
+  .strictObject({
+    path: z.array(TilePosSchema).min(2),
+    speed: z.number().gt(0).max(3),
+    everySeconds: z.number().positive(),
+    offsetSeconds: z.number().min(0),
+    looks: z.array(z.enum(["shopper", "porter", "tourist"])).min(1),
+  })
+  .superRefine((r, ctx) => {
+    r.path.forEach((to, index) => {
+      const from = r.path[index - 1];
+      if (from === undefined) return;
+      if ((from.x === to.x) === (from.y === to.y)) {
+        ctx.addIssue({
+          code: "custom",
+          message: "each leg must be straight along x or y, and at least one tile long",
+          path: ["path", index],
+        });
+      }
+    });
+  });
+export const WalkersDefSchema = z.strictObject({
+  id: z.literal("walkers"),
+  routes: z.array(WalkerRouteSchema).min(1),
+});
+
+export const CarLaneSchema = z.strictObject({
+  axis: z.enum(["x", "y"]),
+  at: tileCoordinate,
+  direction: z.union([z.literal(1), z.literal(-1)]),
+  everySeconds: z.number().positive(),
+  offsetSeconds: z.number().min(MIN_CAR_OFFSET_SECONDS),
+  vehicle: z.enum(["van", "scooter"]),
+});
+export const CarsDefSchema = z.strictObject({
+  id: z.literal("cars"),
+  lanes: z.array(CarLaneSchema).min(1),
+});
+
+/** Clockwise: neighbours in it, and the last and the first, are a quarter turn apart. */
+const COMPASS: readonly Direction[] = ["N", "E", "S", "W"];
+
+export const TurningPlankSchema = z
+  .strictObject({
+    pivot: TilePosSchema,
+    length: z.union([z.literal(2), z.literal(3)]),
+    directions: z
+      .array(z.enum(["N", "E", "S", "W"]))
+      .min(2)
+      .max(4),
+  })
+  .superRefine((p, ctx) => {
+    p.directions.forEach((from, index) => {
+      const to = p.directions[(index + 1) % p.directions.length] ?? from;
+      if ((COMPASS.indexOf(from) + COMPASS.indexOf(to)) % 2 === 0) {
+        ctx.addIssue({
+          code: "custom",
+          message: `${from} to ${to} is not a quarter turn`,
+          path: ["directions", index],
+        });
+      }
+    });
+  });
+export const TurningPlanksDefSchema = z.strictObject({
+  id: z.literal("turning-planks"),
+  restSeconds: z.number().positive(),
+  planks: z.array(TurningPlankSchema).min(1),
+});
+
+const emberCount = z.number().int().min(1).max(10);
+export const EruptionDefSchema = z.strictObject({
+  id: z.literal("eruption"),
+  firstSeconds: z.number().min(15),
+  everySeconds: z.number().min(36),
+  embers: z.tuple([emberCount, emberCount, emberCount, emberCount]),
+});
+
+export const EnvMechanicDefSchema = z.discriminatedUnion("id", [
+  GangplankDefSchema,
+  WalkersDefSchema,
+  CarsDefSchema,
+  TurningPlanksDefSchema,
+  EruptionDefSchema,
+]);
 
 export const TileOverrideSchema = z.strictObject({
   x: z.number().int().min(0),
@@ -618,6 +783,17 @@ export const TuningSchema = z
     secondOrderDelaySeconds: positive,
     repeatRecipeWeightFactor: z.number().gt(0).max(1),
     disconnectDropSeconds: positive,
+    walkerRadius: positive,
+    walkerPushMax: positive,
+    carSpeed: positive,
+    carWarnSeconds: positive,
+    carHitMargin: positive,
+    knockoutSeconds: positive,
+    plankTurnSeconds: positive,
+    rumbleSeconds: positive,
+    emberFallSeconds: positive,
+    emberStaggerSeconds: positive,
+    floorFireSeconds: positive,
     tipHigh: positive,
     tipMid: positive,
     tipLow: positive,
@@ -701,6 +877,13 @@ export type SchemaTypeChecks = [
   Check<Mutual<z.infer<typeof ChefDefSchema>, ChefDef>>,
   Check<Mutual<z.infer<typeof SlotColorDefSchema>, SlotColorDef>>,
   Check<Mutual<z.infer<typeof GangplankDefSchema>, GangplankDef>>,
+  Check<Mutual<z.infer<typeof WalkersDefSchema>, WalkersDef>>,
+  Check<Mutual<z.infer<typeof CarsDefSchema>, CarsDef>>,
+  Check<Mutual<z.infer<typeof TurningPlanksDefSchema>, TurningPlanksDef>>,
+  Check<Mutual<z.infer<typeof EruptionDefSchema>, EruptionDef>>,
+  Check<Mutual<z.infer<typeof EnvMechanicDefSchema>, EnvMechanicDef>>,
+  Check<Mutual<EnvMechanicDef["id"], EnvMechanicId>>,
+  Check<Mutual<z.infer<typeof TileTypeSchema>, TileType>>,
   Check<Mutual<z.infer<typeof TileOverrideSchema>, TileOverride>>,
   Check<Mutual<z.infer<typeof DifficultyProfileSchema>, DifficultyProfile>>,
   Check<Mutual<z.infer<typeof TuningSchema>, Tuning>>,

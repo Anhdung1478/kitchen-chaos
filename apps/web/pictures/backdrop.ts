@@ -29,6 +29,10 @@ export type ChapterId = (typeof CHAPTERS)[number]["id"];
 
 export const BACKDROP_CHAPTERS: readonly ChapterId[] = CHAPTERS.map((c) => c.id);
 
+type KitchenSettings = (typeof BACKDROP.kitchens)[keyof typeof BACKDROP.kitchens];
+/** A chapter without settings of its own is framed and lit like the floating restaurant. */
+const KITCHENS: Readonly<Partial<Record<ChapterId, KitchenSettings>>> = BACKDROP.kitchens;
+
 /** Where a lamp hangs, how strong it is, and the size of the soft disc it makes out of focus. */
 interface Lamp {
   readonly at: Vector3Tuple;
@@ -132,7 +136,7 @@ export function createBackdropStage(chapter: ChapterId): {
   const stage = CHAPTERS.find((c) => c.id === chapter)?.stages.at(-1);
   if (stage === undefined) throw new Error(`no stage in chapter ${chapter}`);
   const { width, height, bleed } = BACKDROP;
-  const { fit, own, air, lamps } = BACKDROP.kitchens[chapter];
+  const { fit, own, air, lamps } = KITCHENS[chapter] ?? BACKDROP.kitchens["floating-restaurant"];
   const kit = createRendererKit({ quality: PICTURE_KIT, reducedMotion: true });
   const view = buildLevel(kit, levelLayoutFrom(loadLevel(getLevel(stage), 4)));
   const rig = createLightingRig(kit, chapter);

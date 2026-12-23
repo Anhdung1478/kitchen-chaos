@@ -1,8 +1,23 @@
-import type { IngredientId, LevelDef, MapSymbolDef, StationType, TileType } from "@kc/game-content";
+import type {
+  Direction,
+  EnvMechanicId,
+  IngredientId,
+  LevelDef,
+  MapSymbolDef,
+  StationType,
+  TileType,
+  TurningPlank,
+} from "@kc/game-content";
 import type { PlayerCount } from "@kc/shared";
 import { content } from "../content";
 import { createCollisionWorld } from "../physics";
-import type { InitialEquipment, LevelRuntime, StationInstance, TilePos } from "./types";
+import type {
+  InitialEquipment,
+  LevelRuntime,
+  PlankRuntime,
+  StationInstance,
+  TilePos,
+} from "./types";
 
 /** What one map character is, after the legend and the crate letters are applied. */
 type Resolved =
@@ -76,6 +91,45 @@ function stationTypeOf(r: Resolved): StationType | null {
   return null;
 }
 
+/** The tiles that stand for a mechanic: each needs one of these in the level's environment. */
+const TILE_MECHANICS: Readonly<Partial<Record<TileType, readonly EnvMechanicId[]>>> = {
+  gangplank: ["gangplank"],
+  road: ["cars"],
+  gate: ["walkers", "cars"],
+  plank: ["turning-planks"],
+};
+
+/** One tile in a direction; north is y − 1. */
+const UNIT_STEP: Readonly<Record<Direction, TilePos>> = {
+  N: { x: 0, y: -1 },
+  E: { x: 1, y: 0 },
+  S: { x: 0, y: 1 },
+  W: { x: -1, y: 0 },
+};
+
+/**
+ * Where a plank joins: in a direction whose tiles pivot + i · step (i < length) are all plank tiles
+ * and whose next tile is a basket's floor (no station).
+ */
+function plankRuntime(
+  def: TurningPlank,
+  tileAt: (x: number, y: number) => TileType | null,
+  isBasketFloor: (x: number, y: number) => boolean,
+): PlankRuntime {
+  const joins = def.directions.map((direction) => {
+    const step = UNIT_STEP[direction];
+    const tiles: TilePos[] = [];
+    for (let i = 0; i < def.length; i++) {
+      const pos = { x: def.pivot.x + i * step.x, y: def.pivot.y + i * step.y };
+      if (tileAt(pos.x, pos.y) !== "plank") return null;
+      tiles.push(pos);
+    }
+    const end = { x: def.pivot.x + def.length * step.x, y: def.pivot.y + def.length * step.y };
+    return isBasketFloor(end.x, end.y) ? tiles : null;
+  });
+  return { def, joins };
+}
+
 /** Pure. Applies the profile's extraStations for playerCount, then parses as in contracts §2.2. */
 export function loadLevel(def: LevelDef, playerCount: PlayerCount): LevelRuntime {
   const fail: Fail = (reason) => {
@@ -118,14 +172,15 @@ export function loadLevel(def: LevelDef, playerCount: PlayerCount): LevelRuntime
       let id = 0;
       if (r.kind === "def" && r.def.kind === "tile") {
         tile = r.def.tile;
-        if (tile === "gangplank") {
-          if (gangplankDef === undefined) {
-            fail(
-              `"${ch}" at (${x},${y}) needs a gangplank environment mechanic (rule: = only with a gangplank)`,
-            );
-          }
-          dynamicTiles.push({ pos: { x, y }, mechanic: "gangplank" });
+        const needed = TILE_MECHANICS[tile];
+        if (needed !== undefined && !def.environment.some((m) => needed.includes(m.id))) {
+          const names = needed.join(" or ");
+          fail(
+            `"${ch}" at (${x},${y}) needs a ${names} environment mechanic (rule: ${ch} only with ${names})`,
+          );
         }
+        if (tile === "gangplank") dynamicTiles.push({ pos: { x, y }, mechanic: "gangplank" });
+        if (tile === "plank") dynamicTiles.push({ pos: { x, y }, mechanic: "turning-planks" });
       } else if (r.kind === "def" && r.def.kind === "spawn") {
         const index = r.def.spawnIndex;
         const prev = spawns[index];
@@ -176,11 +231,29 @@ export function loadLevel(def: LevelDef, playerCount: PlayerCount): LevelRuntime
     else finalSpawns.push(p);
   });
 
+  const inBounds = (x: number, y: number): boolean => x >= 0 && y >= 0 && x < width && y < height;
+  const tileAt = (x: number, y: number): TileType | null =>
+    inBounds(x, y) ? (tiles[y * width + x] ?? null) : null;
+  const planksDef = def.environment.find((m) => m.id === "turning-planks");
+  const planks = (planksDef?.planks ?? []).map((plank) =>
+    plankRuntime(
+      plank,
+      tileAt,
+      (x, y) => tileAt(x, y) === "floor" && stationIdAt[y * width + x] === 0,
+    ),
+  );
+  // Before play begins every plank rests in its first direction.
+  const joinedAtStart = new Set<number>();
+  for (const { joins } of planks) {
+    for (const { x, y } of joins[0] ?? []) joinedAtStart.add(y * width + x);
+  }
+
   const startsExtended = gangplankDef?.startsExtended ?? true;
   const world = createCollisionWorld(width, height, (x, y) => {
     const i = y * width + x;
     const t = tiles[i];
-    if (t === "wall" || t === "water") return true;
+    if (t === "wall" || t === "water" || t === "gate") return true;
+    if (t === "plank") return !joinedAtStart.has(i);
     if (t === "gangplank" && !startsExtended) return true;
     return stationIdAt[i] !== 0;
   });
@@ -195,6 +268,7 @@ export function loadLevel(def: LevelDef, playerCount: PlayerCount): LevelRuntime
     stations,
     spawns: finalSpawns,
     dynamicTiles,
+    planks,
     initialEquipment,
     world,
   };

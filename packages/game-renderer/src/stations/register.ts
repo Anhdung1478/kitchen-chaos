@@ -8,7 +8,13 @@ import { createServingWindow } from "./serving-window.js";
 import { createSink } from "./sink.js";
 import { createStackStation } from "./stacks.js";
 import { createStove } from "./stove.js";
-import { createFloorTile, createGangplank, createWallTile, createWaterTile } from "./tiles.js";
+import {
+  createFloorTile,
+  createGangplank,
+  createRoadTile,
+  createWallTile,
+  createWaterTile,
+} from "./tiles.js";
 import { createTrash } from "./trash.js";
 
 /**
@@ -32,4 +38,8 @@ export function registerStations(registry: ModelRegistry): void {
   registry.register("tile:wall", createWallTile, options);
   registry.register("tile:water", createWaterTile, options);
   registry.register("tile:gangplank", createGangplank, options);
+  registry.register("tile:road", createRoadTile, options);
+  // Until their themes draw them: a gate is a piece of wall, a plank tile the water under the plank.
+  registry.register("tile:gate", createWallTile, options);
+  registry.register("tile:plank", createWaterTile, options);
 }

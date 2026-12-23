@@ -5,7 +5,9 @@ import { setContentSource } from "../content";
 import { isSolid, setTileSolid } from "../physics";
 import { FIXTURE_CONTENT, useFixtureContent } from "../testing/content";
 import { LEVEL_KITCHEN, LEVEL_OPEN, LEVEL_WATER, withLevel } from "../testing/fixtures";
+import { LEVEL_CARS, LEVEL_ERUPTION, LEVEL_PLANKS, LEVEL_WALKERS } from "../testing/mechanicLevels";
 import { loadLevel } from "./load";
+import type { LevelRuntime } from "./types";
 
 useFixtureContent();
 
@@ -392,6 +394,24 @@ describe("loadLevel: validation", () => {
       2,
       /"=" at \(4,2\) needs a gangplank/,
     ],
+    [
+      "a turning plank without the mechanic",
+      () => withLevel(LEVEL_PLANKS, { environment: [] }),
+      2,
+      /"\+" at \(3,2\) needs a turning-planks environment mechanic/,
+    ],
+    [
+      "a road without cars",
+      () => withLevel(LEVEL_CARS, { environment: LEVEL_WALKERS.environment }),
+      2,
+      /":" at \(1,2\) needs a cars environment mechanic/,
+    ],
+    [
+      "a gate without walkers or cars",
+      () => withLevel(LEVEL_WALKERS, { environment: LEVEL_ERUPTION.environment }),
+      2,
+      /"H" at \(0,2\) needs a walkers or cars environment mechanic/,
+    ],
   ];
 
   it.each(cases)("throws on %s", (_name, make, players, pattern) => {
@@ -467,5 +487,108 @@ describe("loadLevel: purity", () => {
     if (first !== undefined) first.clean = 5;
     expect(isSolid(b.world, 1, 2)).toBe(false);
     expect(b.stations[0]?.clean).toBe(0);
+  });
+});
+
+describe("loadLevel: the tiles of Milestone 12", () => {
+  /** The solid map as rows: "x" solid, "." walkable. */
+  const solidRows = (level: LevelRuntime): string[] =>
+    Array.from({ length: level.height }, (_, y) =>
+      Array.from({ length: level.width }, (_, x) => (isSolid(level.world, x, y) ? "x" : ".")).join(
+        "",
+      ),
+    );
+  /** LEVEL_PLANKS with other directions or another row. */
+  const planks = (directions: ("N" | "E" | "S" | "W")[], length: 2 | 3 = 3): LevelDef =>
+    withLevel(LEVEL_PLANKS, {
+      environment: [
+        {
+          id: "turning-planks",
+          restSeconds: 5,
+          planks: [{ pivot: { x: 3, y: 2 }, length, directions }],
+        },
+      ],
+    });
+  const EAST = [
+    { x: 3, y: 2 },
+    { x: 4, y: 2 },
+    { x: 5, y: 2 },
+  ];
+  const SOUTH = [
+    { x: 3, y: 2 },
+    { x: 3, y: 3 },
+    { x: 3, y: 4 },
+  ];
+
+  it("walkers: a gate is solid, the pavement is not", () => {
+    const level = loadLevel(LEVEL_WALKERS, 2);
+    expect(solidRows(level)).toEqual(["xxxxxxx", "x.....x", "x.....x", "x.....x", "xxxxxxx"]);
+    expect(level.tiles[2 * 7]).toBe("gate");
+    expect(level.dynamicTiles).toEqual([]);
+    expect(level.planks).toEqual([]);
+  });
+
+  it("cars: the road is walkable, its gates are solid", () => {
+    const level = loadLevel(LEVEL_CARS, 2);
+    expect(solidRows(level)).toEqual(["xxxxxxx", "x.....x", "x.....x", "x.....x", "xxxxxxx"]);
+    expect(level.tiles.slice(14, 21)).toEqual([
+      "gate",
+      "road",
+      "road",
+      "road",
+      "road",
+      "road",
+      "gate",
+    ]);
+    expect(level.dynamicTiles).toEqual([]);
+  });
+
+  it("an eruption: only walls, lava and the counter are solid, and no tile is dynamic", () => {
+    const level = loadLevel(LEVEL_ERUPTION, 2);
+    expect(solidRows(level)).toEqual(["xxxxxxx", "x..x..x", "x..x..x", "x.....x", "xxxxxxx"]);
+    expect(level.dynamicTiles).toEqual([]);
+  });
+
+  it("turning planks: only the tiles of the first direction are walkable, and all are dynamic", () => {
+    const level = loadLevel(LEVEL_PLANKS, 2);
+    expect(solidRows(level)).toEqual([
+      "xxxxxxxxx",
+      "x..xxx..x",
+      "x.......x",
+      "x..xxx..x",
+      "xxxxxxxxx",
+      "xxx.xxxxx",
+      "xxxxxxxxx",
+    ]);
+    expect(level.dynamicTiles).toEqual(
+      [...EAST, ...SOUTH.slice(1)].map((pos) => ({ pos, mechanic: "turning-planks" })),
+    );
+  });
+
+  it("works out where a plank joins: two directions do, one points into the sky", () => {
+    const def = LEVEL_PLANKS.environment[0];
+    expect(def?.id === "turning-planks" && def.planks[0]).toBe(
+      loadLevel(LEVEL_PLANKS, 2).planks[0]?.def,
+    );
+    expect(loadLevel(LEVEL_PLANKS, 2).planks[0]?.joins).toEqual([EAST, SOUTH, EAST, null]);
+  });
+
+  it("all planks are solid when the first direction does not join", () => {
+    const level = loadLevel(planks(["N", "E"]), 2);
+    expect(level.planks[0]?.joins).toEqual([null, EAST]);
+    expect(EAST.every((t) => isSolid(level.world, t.x, t.y))).toBe(true);
+  });
+
+  it("does not join when the plank is too short, or its end is a station, another plank or off the map", () => {
+    // Two tiles end over the third plank tile.
+    expect(loadLevel(planks(["E", "S"], 2), 2).planks[0]?.joins).toEqual([null, null]);
+    const counter = withGrid(LEVEL_PLANKS, [
+      ...LEVEL_PLANKS.grid.slice(0, 2),
+      "~..+++C.~",
+      ...LEVEL_PLANKS.grid.slice(3),
+    ]);
+    expect(loadLevel(counter, 2).planks[0]?.joins[0]).toBeNull();
+    const edge = withGrid(LEVEL_PLANKS, LEVEL_PLANKS.grid.slice(0, 5));
+    expect(loadLevel(edge, 2).planks[0]?.joins).toEqual([EAST, null, EAST, null]);
   });
 });

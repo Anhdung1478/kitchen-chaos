@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import * as api from "./index";
 import { createMatch, createRng, stepMovement, tickMatch } from "./index";
 import type {
+  CarAt,
   ChefBody,
   CollisionWorld,
   Component,
@@ -25,6 +26,7 @@ import type {
   MatchState,
   MoveInput,
   Order,
+  PlankAt,
   PlayerState,
   PrepKind,
   Prompt,
@@ -38,10 +40,12 @@ import type {
   Target,
   TargetCandidates,
   TilePos,
+  WalkerAt,
 } from "./index";
 
 // The full §3.14 run-time list: 43 names, all exported since the environment line (Milestone 5);
-// predictEnvStep and settleChefsOffTiles were added for the client's gangplank prediction.
+// predictEnvStep and settleChefsOffTiles were added for the client's gangplank prediction,
+// predictAfterMove, walkersAt, carsAt, carWarnings and planksAt for Milestone 12.
 const ALL = [
   "createRng",
   "loadLevel",
@@ -76,7 +80,12 @@ const ALL = [
   "starsFor",
   "applyEnvSnaps",
   "predictEnvStep",
+  "predictAfterMove",
   "settleChefsOffTiles",
+  "walkersAt",
+  "carsAt",
+  "carWarnings",
+  "planksAt",
   "ENV_MECHANICS",
   "createMatch",
   "queueInput",
@@ -98,7 +107,7 @@ describe("@kc/game-core public index", () => {
   });
 
   it("exports exactly the run-time names of contracts §3.14", () => {
-    expect(ALL).toHaveLength(44);
+    expect(ALL).toHaveLength(49);
     expect(Object.keys(api).sort()).toEqual([...ALL].sort());
     for (const value of Object.values(api)) expect(value).toBeDefined();
     expect(api.TICK_DT).toBe(1 / 60);
@@ -126,6 +135,11 @@ describe("@kc/game-core public index", () => {
       "finishedDishOf",
       "applyEnvSnaps",
       "predictEnvStep",
+      "predictAfterMove",
+      "walkersAt",
+      "carsAt",
+      "carWarnings",
+      "planksAt",
     ] as const) {
       expect(typeof api[name]).toBe("function");
     }
@@ -174,6 +188,9 @@ export type PublicTypes = [
   ScoreState,
   EnvMechanic,
   EnvRuntime,
+  WalkerAt,
+  CarAt,
+  PlankAt,
   MatchState,
   MatchPhase,
   MatchPlayerInit,

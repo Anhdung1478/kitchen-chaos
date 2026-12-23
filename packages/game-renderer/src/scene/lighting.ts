@@ -15,6 +15,16 @@ export interface LightingPreset {
   readonly fog: { readonly color: number; readonly near: number; readonly far: number } | null;
 }
 
+const TEST_PRESET: LightingPreset = {
+  keyColor: LIGHTING_COLORS["test-kitchen"].key,
+  keyIntensity: 2.4,
+  keyDirection: [-0.3, 1, 0.5],
+  skyColor: LIGHTING_COLORS["test-kitchen"].sky,
+  groundColor: LIGHTING_COLORS["test-kitchen"].ground,
+  fillIntensity: 1.2,
+  fog: null,
+};
+
 export const LIGHTING_PRESETS: Readonly<Record<LevelTheme, LightingPreset>> = Object.freeze({
   "starter-kitchen": {
     keyColor: LIGHTING_COLORS["starter-kitchen"].key,
@@ -43,15 +53,11 @@ export const LIGHTING_PRESETS: Readonly<Record<LevelTheme, LightingPreset>> = Ob
     fillIntensity: 1.0,
     fog: { color: LIGHTING_COLORS["floating-restaurant"].fog ?? 0, near: 45, far: 110 },
   },
-  "test-kitchen": {
-    keyColor: LIGHTING_COLORS["test-kitchen"].key,
-    keyIntensity: 2.4,
-    keyDirection: [-0.3, 1, 0.5],
-    skyColor: LIGHTING_COLORS["test-kitchen"].sky,
-    groundColor: LIGHTING_COLORS["test-kitchen"].ground,
-    fillIntensity: 1.2,
-    fog: null,
-  },
+  // Until their looks are built, the new themes have the light of the test kitchen.
+  "busy-street": TEST_PRESET,
+  "sky-balloons": TEST_PRESET,
+  "volcano-rim": TEST_PRESET,
+  "test-kitchen": TEST_PRESET,
 });
 
 export interface LightingRig {

@@ -145,9 +145,14 @@ describe("coverage of every GameEvent kind", () => {
     countdown: { e: "countdown", n: 3 },
     playerLeft: { e: "playerLeft", slot: 1 },
     playerBack: { e: "playerBack", slot: 1 },
+    knockedOut: { e: "knockedOut", slot: 0, x: 850, y: 512 },
+    chefBack: { e: "chefBack", slot: 0 },
+    rumble: { e: "rumble" },
+    emberLanded: { e: "emberLanded", x: 4, y: 6 },
+    floorFireOut: { e: "floorFireOut", x: 4, y: 6, sprayed: true },
   } satisfies Record<GameEvent["e"], GameEvent>;
-  /** Kinds that are deliberately silent for this event (none: every kind makes a sound for the local player). */
-  const silent: string[] = [];
+  /** Kinds that are silent for this event: those of Milestone 12, until their sounds are made (task 12.7). */
+  const silent = ["knockedOut", "chefBack", "rumble", "emberLanded", "floorFireOut"];
 
   it("lists exactly the kinds of the literal list below", () => {
     expect(Object.keys(examples).sort()).toEqual(
@@ -172,6 +177,7 @@ describe("coverage of every GameEvent kind", () => {
         "countdown",
         "playerLeft",
         "playerBack",
+        ...silent,
       ].sort(),
     );
   });
@@ -179,7 +185,8 @@ describe("coverage of every GameEvent kind", () => {
   it.each(Object.entries(examples))("%s is mapped", (kind, event) => {
     const cues = mapEvent(event, local);
     expect(Array.isArray(cues)).toBe(true);
-    if (!silent.includes(kind)) expect(cues.length).toBeGreaterThan(0);
+    if (silent.includes(kind)) expect(cues).toEqual([]);
+    else expect(cues.length).toBeGreaterThan(0);
   });
 });
 

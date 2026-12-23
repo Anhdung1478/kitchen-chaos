@@ -56,6 +56,9 @@ const CRATES: Record<LevelTheme, readonly IngredientId[]> = {
     "lettuce",
     "rice-noodles",
   ],
+  "busy-street": INGREDIENT_IDS,
+  "sky-balloons": INGREDIENT_IDS,
+  "volcano-rim": INGREDIENT_IDS,
   "test-kitchen": INGREDIENT_IDS,
 };
 

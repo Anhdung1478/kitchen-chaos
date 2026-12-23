@@ -4,12 +4,20 @@ import type { EnvMechanicId } from "@kc/game-content";
 import type { LevelRuntime, TilePos } from "../level";
 import type { MatchState } from "../match";
 import { setTileSolid, type ChefBody, type CollisionWorld } from "../physics";
+import { cars } from "./cars";
+import { eruption } from "./eruption";
 import { gangplank } from "./gangplank";
 import { settleChefsOffTiles } from "./settle";
+import { turningPlanks } from "./turningPlanks";
 import type { EnvMechanic, EnvRuntime } from "./types";
+import { walkers } from "./walkers";
 
 export const ENV_MECHANICS: Readonly<Record<EnvMechanicId, EnvMechanic>> = Object.freeze({
   gangplank,
+  walkers,
+  cars,
+  "turning-planks": turningPlanks,
+  eruption,
 });
 
 function mechanicFor(id: string): EnvMechanic {
@@ -67,5 +75,38 @@ export function predictEnvStep(
       if (!walkable && mechanic.isWalkableAt(env, t.x, t.y, atTick - 1)) flipped.push(t);
     }
     if (flipped.length > 0) settleChefsOffTiles(level, flipped, [body]);
+  }
+}
+
+/**
+ * Tick step 5: after all inputs of one chef were stepped in tick atTick, each mechanic may move that
+ * chef (a walker's push), in state.env order. `before` is where the chef stood before the tick's
+ * movement.
+ */
+export function afterMoveStep(
+  level: LevelRuntime,
+  envs: readonly EnvRuntime[],
+  atTick: number,
+  before: { x: number; y: number },
+  body: ChefBody,
+): void {
+  for (const env of envs) mechanicFor(env.id).afterMove?.(env, level, atTick, before, body);
+}
+
+/**
+ * Client prediction, after stepping the input processed at atTick: afterMoveStep from the latest
+ * EnvSnaps. `before` is where the body stood before that input. Throws on an unknown mechanic id, and
+ * on a bad snap of a mechanic that moves chefs.
+ */
+export function predictAfterMove(
+  level: LevelRuntime,
+  snaps: readonly EnvSnap[],
+  atTick: number,
+  before: { x: number; y: number },
+  body: ChefBody,
+): void {
+  for (const snap of snaps) {
+    const mechanic = mechanicFor(snap.id);
+    mechanic.afterMove?.(mechanic.fromSnap(snap, level), level, atTick, before, body);
   }
 }

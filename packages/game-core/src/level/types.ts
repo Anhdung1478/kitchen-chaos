@@ -5,6 +5,7 @@ import type {
   LevelDef,
   StationType,
   TileType,
+  TurningPlank,
 } from "@kc/game-content";
 import type { PlayerCount } from "@kc/shared";
 import type { CollisionWorld } from "../physics";
@@ -39,6 +40,16 @@ export interface InitialEquipment {
   def: CookwareId | "extinguisher";
 }
 
+/** One plank of the turning-planks mechanic, with where it joins (worked out once, by the loader). */
+export interface PlankRuntime {
+  def: TurningPlank;
+  /**
+   * joins[i] belongs to def.directions[i]: the plank's tiles from the pivot outwards when the plank
+   * joins two baskets in that direction, null when it does not (then its tiles stay solid).
+   */
+  joins: (TilePos[] | null)[];
+}
+
 export interface LevelRuntime {
   def: LevelDef;
   playerCount: PlayerCount;
@@ -48,7 +59,8 @@ export interface LevelRuntime {
   stationIdAt: number[]; // row-major; 0 = no station
   stations: StationInstance[]; // stations[id - 1]
   spawns: TilePos[]; // length 4; spawns[i] = tile of symbol String(i + 1)
-  dynamicTiles: { pos: TilePos; mechanic: EnvMechanicId }[]; // row-major order
+  dynamicTiles: { pos: TilePos; mechanic: EnvMechanicId }[]; // gangplank and plank tiles, row-major order
+  planks: PlankRuntime[]; // in the order of the turning-planks def; empty without one
   initialEquipment: InitialEquipment[]; // station id order
   world: CollisionWorld; // solid map with dynamic tiles in their starting state
 }

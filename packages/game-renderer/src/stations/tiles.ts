@@ -256,6 +256,23 @@ export function createWaterTile(ctx: ModelContext): Object3D {
   return tileRoot(ctx, [mesh], [0.5, 0.5]);
 }
 
+/** A road cell: the floor's slab in asphalt grey, until the busy street has its own. */
+export function createRoadTile(ctx: ModelContext): Object3D {
+  const { size, thickness } = TILE.floor;
+  const geometry = ctx.kit.geometries.get("tile:road", () =>
+    bakeParts([
+      {
+        shape: { kind: "roundedBox", size: [size, thickness, size], radius: 0.01, segments: 1 },
+        color: PALETTE.steelDark,
+        position: [0, -thickness / 2, 0],
+      },
+    ]),
+  );
+  const mesh = tileMesh(geometry, ctx.kit.materials.matte, "road");
+  mesh.castShadow = false;
+  return tileRoot(ctx, [mesh], [size / 2, size / 2]);
+}
+
 /** A gangplank: a sliding group of three planks, corner posts with sagging ropes, and two warning lamps. */
 export function createGangplank(ctx: ModelContext): Object3D {
   const theme = ctx.variant.theme;

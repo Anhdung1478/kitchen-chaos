@@ -56,9 +56,9 @@ describe("ingredientModelKeys", () => {
 
 describe("requiredModelKeys", () => {
   const keys = requiredModelKeys();
-  it("has 128 unique keys, first and last as specified", () => {
-    expect(keys).toHaveLength(128);
-    expect(new Set(keys).size).toBe(128);
+  it("has 131 unique keys, first and last as specified", () => {
+    expect(keys).toHaveLength(131);
+    expect(new Set(keys).size).toBe(131);
     expect(keys[0]).toBe("chef:tomato");
     expect(keys[keys.length - 1]).toBe("env:test-kitchen");
   });
@@ -132,7 +132,7 @@ describe("requiredModelKeys", () => {
       "serving-window",
       "trash",
     ]);
-    expect(ids("tile:")).toEqual(["floor", "wall", "water", "gangplank"]);
+    expect(ids("tile:")).toEqual(["floor", "wall", "water", "gangplank", "road", "gate", "plank"]);
     expect(ids("chef:")).toHaveLength(6);
     expect(ids("cookware:")).toEqual(["pot", "pan", "steamer"]);
     expect(ids("container:")).toEqual(["plate", "plate:dirty", "bowl", "bowl:dirty"]);

@@ -72,6 +72,7 @@ function newPlayer(init: MatchPlayerInit, spawnIndex: 0 | 1 | 2 | 3, spawn: Tile
     connected: true,
     present: true,
     disconnectedAtTick: null,
+    outUntilTick: null,
     input: {
       queue: [],
       lastQueuedSeq: 0,

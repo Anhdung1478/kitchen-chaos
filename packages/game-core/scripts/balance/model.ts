@@ -42,6 +42,9 @@ export const FIRST_STAR: Readonly<
   "starter-kitchen": { shareOfAverage: 0.25, slowSecondsPerDish: 40 },
   "night-market": { shareOfAverage: 0.33, slowSecondsPerDish: 40 },
   "floating-restaurant": { shareOfAverage: 0.4, slowSecondsPerDish: 35 },
+  "busy-street": { shareOfAverage: 0.4, slowSecondsPerDish: 35 },
+  "sky-balloons": { shareOfAverage: 0.4, slowSecondsPerDish: 35 },
+  "volcano-rim": { shareOfAverage: 0.4, slowSecondsPerDish: 35 },
   "test-kitchen": { shareOfAverage: 0.25, slowSecondsPerDish: 40 },
 };
 

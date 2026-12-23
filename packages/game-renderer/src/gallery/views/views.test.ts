@@ -64,6 +64,9 @@ describe("GALLERY_VIEWS", () => {
       "stations-starter-kitchen",
       "stations-night-market",
       "stations-floating-restaurant",
+      "stations-busy-street",
+      "stations-sky-balloons",
+      "stations-volcano-rim",
       "stations-test-kitchen",
     ]);
     for (const p of grid?.presets ?? []) {

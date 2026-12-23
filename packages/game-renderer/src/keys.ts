@@ -45,7 +45,7 @@ export const STATION_TYPES = [
   "trash",
 ] as const;
 export type StationType = (typeof STATION_TYPES)[number];
-export const TILE_TYPES = ["floor", "wall", "water", "gangplank"] as const;
+export const TILE_TYPES = ["floor", "wall", "water", "gangplank", "road", "gate", "plank"] as const;
 export type TileType = (typeof TILE_TYPES)[number];
 /** Every dish of DISH_TABLE (dishes/table.ts), in its order: by family, small dishes first. */
 export type RecipeId = DishId;
@@ -58,6 +58,9 @@ export const LEVEL_THEMES = [
   "starter-kitchen",
   "night-market",
   "floating-restaurant",
+  "busy-street",
+  "sky-balloons",
+  "volcano-rim",
   "test-kitchen",
 ] as const;
 export type LevelTheme = (typeof LEVEL_THEMES)[number];

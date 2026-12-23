@@ -114,6 +114,9 @@ const MAP_SYMBOL_KEYS = [
   ".",
   "~",
   "=",
+  ":",
+  "H",
+  "+",
   "1",
   "2",
   "3",
@@ -162,6 +165,17 @@ const TUNING_KEYS = [
   "secondOrderDelaySeconds",
   "repeatRecipeWeightFactor",
   "disconnectDropSeconds",
+  "walkerRadius",
+  "walkerPushMax",
+  "carSpeed",
+  "carWarnSeconds",
+  "carHitMargin",
+  "knockoutSeconds",
+  "plankTurnSeconds",
+  "rumbleSeconds",
+  "emberFallSeconds",
+  "emberStaggerSeconds",
+  "floorFireSeconds",
   "tipHigh",
   "tipMid",
   "tipLow",
@@ -201,10 +215,10 @@ describe("registry: ids", () => {
     ]);
   });
 
-  it("has exactly the 11 station types and the 22 map symbols", () => {
+  it("has exactly the 11 station types and the 25 map symbols", () => {
     expect(sorted(Object.keys(STATION_TYPES))).toEqual(sorted(STATION_TYPE_IDS));
     expect(sorted(Object.keys(MAP_SYMBOLS))).toEqual(sorted(MAP_SYMBOL_KEYS));
-    expect(Object.keys(MAP_SYMBOLS)).toHaveLength(22);
+    expect(Object.keys(MAP_SYMBOLS)).toHaveLength(25);
     for (const [type, def] of Object.entries(STATION_TYPES)) expect(def.type).toBe(type);
   });
 
@@ -258,9 +272,9 @@ describe("registry: item defs", () => {
 });
 
 describe("registry: tuning", () => {
-  it("has exactly the 31 keys of Tuning", () => {
+  it("has exactly the 42 keys of Tuning", () => {
     expect(sorted(Object.keys(TUNING))).toEqual(sorted(TUNING_KEYS));
-    expect(TUNING_KEYS).toHaveLength(31);
+    expect(TUNING_KEYS).toHaveLength(42);
   });
 });
 

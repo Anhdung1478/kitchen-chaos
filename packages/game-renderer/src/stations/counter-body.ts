@@ -144,6 +144,10 @@ export function counterFront(theme: LevelTheme): CounterFront {
       }));
       return { parts: [...grooves, toe], iconZ: COUNTER.bodyFront };
     }
+    // Until their looks are built, the new themes have the plain front.
+    case "busy-street":
+    case "sky-balloons":
+    case "volcano-rim":
     case "test-kitchen":
       return { parts: [toe], iconZ: COUNTER.bodyFront };
     case "starter-kitchen": {

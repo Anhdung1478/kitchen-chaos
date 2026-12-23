@@ -416,6 +416,9 @@ const short: Record<LevelTheme, string> = {
   "starter-kitchen": "starter",
   "night-market": "night",
   "floating-restaurant": "floating",
+  "busy-street": "street",
+  "sky-balloons": "sky",
+  "volcano-rim": "volcano",
   "test-kitchen": "test",
 };
 

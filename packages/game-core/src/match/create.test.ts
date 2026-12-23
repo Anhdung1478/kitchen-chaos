@@ -209,6 +209,7 @@ describe("createMatch: players", () => {
       connected: true,
       present: true,
       disconnectedAtTick: null,
+      outUntilTick: null,
       input: {
         queue: [],
         lastQueuedSeq: 0,

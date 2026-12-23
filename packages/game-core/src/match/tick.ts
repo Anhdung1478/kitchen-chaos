@@ -3,7 +3,7 @@
 import type { GameEvent } from "@kc/shared";
 import { INPUT_CREDITS_MAX, INPUT_STALE_TICKS } from "@kc/shared";
 import { ticks, tuning } from "../content";
-import { tickEnvironment } from "../environment";
+import { afterMoveStep, hitByCars, tickEnvironment } from "../environment";
 import { resolveInteract, resolvePrep, resolveThrow, stepFlights } from "../interaction";
 import { dropHeldNearChef } from "../items";
 import { spawnOrder, tickOrders } from "../orders";
@@ -29,8 +29,19 @@ function brake(state: MatchState, p: PlayerState, dt: number): void {
   stepMovement(b, NO_MOVE, state.level.world, dt);
 }
 
+/** Step 5 for a chef who is out: its inputs are taken and acknowledged, and do nothing. */
+function skipInputs(p: PlayerState): void {
+  p.activity.chopping = false;
+  p.activity.washing = false;
+  p.activity.spraying = false;
+  p.input.lastPrep = false;
+  if (!p.connected) return;
+  for (const input of takeTickInputs(p.input)) p.input.ackSeq = input.seq;
+}
+
 /**
- * Step 5 for one present player: its inputs in seq order, then prep once with the last input's prep.
+ * Step 5 for one present player who is not out: its inputs in seq order, then what the environment
+ * does to a chef who moved, then prep once with the last input's prep.
  * When none is there yet, the chef waits where it is and its work goes on: the late input still
  * moves it, so a step in its place would be one too many. Disconnected, or with nothing received
  * for INPUT_STALE_TICKS, it comes to rest and stops working.
@@ -40,6 +51,7 @@ function stepPlayer(state: MatchState, p: PlayerState, dt: number, events: GameE
   p.activity.washing = false;
   p.activity.spraying = false;
   const q = p.input;
+  const before = { x: p.body.x, y: p.body.y };
   const inputs = p.connected ? takeTickInputs(q) : [];
   for (const input of inputs) {
     stepMovement(p.body, toMoveInput(input), state.level.world, dt);
@@ -51,6 +63,7 @@ function stepPlayer(state: MatchState, p: PlayerState, dt: number, events: GameE
   const unsteered =
     inputs.length === 0 && (!p.connected || q.ticksSinceReceived >= INPUT_STALE_TICKS);
   if (unsteered) brake(state, p, dt);
+  afterMoveStep(state.level, state.env, state.tick, before, p.body);
   resolvePrep(state, p.slot, !unsteered && q.lastPrep, events);
 }
 
@@ -104,15 +117,26 @@ export function tickMatch(state: MatchState, dt: number): GameEvent[] {
   // EnvSnap, which only matches if each toggle happens exactly at sinceTick + duration.
   tickEnvironment(state, events);
 
-  // 5. Players, in slot order (state.players is sorted by slot).
+  // 4b. Knocked-out chefs whose time is over come back; their bodies already stand at the spawn.
   for (const p of state.players) {
-    if (p.present) stepPlayer(state, p, dt, events);
+    if (!p.present || p.outUntilTick !== t) continue;
+    p.outUntilTick = null;
+    events.push({ e: "chefBack", slot: p.slot });
   }
 
-  // 6. Chef push, after every chef has moved.
+  // 5. Players, in slot order (state.players is sorted by slot).
+  for (const p of state.players) {
+    if (!p.present) continue;
+    if (p.outUntilTick === null) stepPlayer(state, p, dt, events);
+    else skipInputs(p);
+  }
+
+  // 6. Chef push, after every chef has moved, without the chefs who are out.
   const bodies: ChefBody[] = [];
-  for (const p of state.players) if (p.present) bodies.push(p.body);
+  for (const p of state.players) if (p.present && p.outUntilTick === null) bodies.push(p.body);
   resolveChefPushes(bodies, state.level.world);
+
+  hitByCars(state, events); // 6b. Cars knock chefs out.
 
   stepFlights(state, events); // 7. Flights, in item id order.
   tickHeat(state, events); // 8. Heat.

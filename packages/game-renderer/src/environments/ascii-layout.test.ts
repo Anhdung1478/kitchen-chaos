@@ -66,6 +66,17 @@ describe("layoutFromAscii", () => {
     expect(floating.tiles[5 * floating.width + 8]).toBe("gangplank");
   });
 
+  it("reads the road, the gate and the turning plank as tiles", () => {
+    expect(layoutFromAscii("test-kitchen", ["H:.+~#"], {}).tiles).toEqual([
+      "gate",
+      "road",
+      "floor",
+      "plank",
+      "water",
+      "wall",
+    ]);
+  });
+
   it("maps every legend letter to its station type", () => {
     const layout = layoutFromAscii("test-kitchen", ["#CXBUFMSGKPWDOTa#"], { a: "egg" });
     expect(layout.stations.map((s) => s.type)).toEqual([

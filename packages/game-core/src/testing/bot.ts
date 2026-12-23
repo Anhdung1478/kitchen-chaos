@@ -141,7 +141,12 @@ function planRecipe(state: MatchState, recipeId: string): Plan {
 
 /** The longest a chef may wait for a walkable path: one retracted phase of every mechanic, plus a second. */
 function maxPathWait(state: MatchState): number {
-  return state.level.def.environment.reduce((n, m) => n + ticks(m.retractedSeconds), 0) + 60;
+  return (
+    state.level.def.environment.reduce(
+      (n, m) => n + (m.id === "gangplank" ? ticks(m.retractedSeconds) : 0),
+      0,
+    ) + 60
+  );
 }
 
 function lastEvents(d: Driver, from: number): GameEvent[] {

@@ -6,6 +6,9 @@ const SYMBOLS = [
   ".",
   "~",
   "=",
+  ":",
+  "H",
+  "+",
   "1",
   "2",
   "3",
@@ -40,7 +43,7 @@ const TYPES = [
 ];
 
 describe("MAP_SYMBOLS", () => {
-  it("has exactly the 22 symbols and no lowercase letter", () => {
+  it("has exactly the 25 symbols and no lowercase letter", () => {
     expect(Object.keys(MAP_SYMBOLS).sort()).toEqual([...SYMBOLS].sort());
     expect(Object.keys(MAP_SYMBOLS).some((k) => /^[a-z]$/.test(k))).toBe(false);
   });
@@ -50,6 +53,9 @@ describe("MAP_SYMBOLS", () => {
     [".", { kind: "tile", tile: "floor" }],
     ["~", { kind: "tile", tile: "water" }],
     ["=", { kind: "tile", tile: "gangplank" }],
+    [":", { kind: "tile", tile: "road" }],
+    ["H", { kind: "tile", tile: "gate" }],
+    ["+", { kind: "tile", tile: "plank" }],
     ["1", { kind: "spawn", spawnIndex: 0 }],
     ["2", { kind: "spawn", spawnIndex: 1 }],
     ["3", { kind: "spawn", spawnIndex: 2 }],

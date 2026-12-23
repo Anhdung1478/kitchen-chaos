@@ -6,9 +6,13 @@ import { isSolid } from "../physics";
 import { useFixtureContent } from "../testing/content";
 import { LEVEL_KITCHEN, LEVEL_WATER } from "../testing/fixtures";
 import { newMatch } from "../testing/match";
+import { cars } from "./cars";
+import { eruption } from "./eruption";
 import { gangplank } from "./gangplank";
 import { applyEnvSnaps, ENV_MECHANICS, initEnvironment, tickEnvironment } from "./mechanics";
 import { envSnaps } from "./snaps";
+import { turningPlanks } from "./turningPlanks";
+import { walkers } from "./walkers";
 
 useFixtureContent();
 
@@ -28,7 +32,14 @@ function runTo(s: MatchState, to: number): void {
 
 describe("ENV_MECHANICS", () => {
   it("maps each mechanic id to its plug-in", () => {
-    expect(ENV_MECHANICS).toEqual({ gangplank });
+    expect(ENV_MECHANICS).toEqual({
+      gangplank,
+      walkers,
+      cars,
+      "turning-planks": turningPlanks,
+      eruption,
+    });
+    for (const [id, mechanic] of Object.entries(ENV_MECHANICS)) expect(mechanic.id).toBe(id);
     expect(ENV_MECHANICS.gangplank.id).toBe("gangplank");
     expect(Object.isFrozen(ENV_MECHANICS)).toBe(true);
   });

@@ -5,6 +5,12 @@ export interface LevelFixture {
   readonly crates: Readonly<Record<string, IngredientId>>;
 }
 
+/** The content package's 8 x 6 test kitchen. */
+const TEST_KITCHEN: LevelFixture = {
+  rows: ["########", "##nU.O##", "#g1..4e#", "#K3.2.T#", "##WBhD##", "########"],
+  crates: { n: "soup-bones", g: "wheat-noodles", e: "egg", h: "chicken" },
+};
+
 /**
  * The levels as ASCII (legend in game-design.md §4), copied from the content package's level data, which the renderer
  * may not import: for tests and the gallery only. The game builds its layouts from game-core's level runtime.
@@ -82,9 +88,9 @@ export const LEVEL_FIXTURES: Readonly<Record<LevelTheme, LevelFixture>> = {
       k: "pork",
     },
   },
-  /** The content package's 8 x 6 test kitchen. */
-  "test-kitchen": {
-    rows: ["########", "##nU.O##", "#g1..4e#", "#K3.2.T#", "##WBhD##", "########"],
-    crates: { n: "soup-bones", g: "wheat-noodles", e: "egg", h: "chicken" },
-  },
+  // The new themes stand in the test kitchen until they have stages of their own.
+  "busy-street": TEST_KITCHEN,
+  "sky-balloons": TEST_KITCHEN,
+  "volcano-rim": TEST_KITCHEN,
+  "test-kitchen": TEST_KITCHEN,
 };

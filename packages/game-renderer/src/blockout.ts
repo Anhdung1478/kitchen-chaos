@@ -145,12 +145,16 @@ function shapeFor(ctx: ModelContext): Shape | null {
             parts: [box([1, 0.04, 1], THEMES[ctx.variant.theme].floorA, -0.02)],
             footprint: [0.5, 0.5],
           };
+        case "road":
+          return { parts: [box([1, 0.04, 1], PALETTE.steelDark, -0.02)], footprint: [0.5, 0.5] };
         case "wall":
+        case "gate":
           return {
             parts: [box([1, 1.3, 1], THEMES[ctx.variant.theme].wallBody, 0.65)],
             footprint: [0.5, 0.5],
           };
         case "water":
+        case "plank":
           return { parts: [box([1, 0.02, 1], PALETTE.water, -0.21)], footprint: [0.5, 0.5] };
         case "gangplank":
           return {

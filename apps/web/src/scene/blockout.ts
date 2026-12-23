@@ -67,6 +67,9 @@ export function buildBlockoutLevel(level: LevelRuntime): Group {
   const walls: BoxSpec[] = [];
   const water: BoxSpec[] = [];
   const planks: BoxSpec[] = [];
+  const road: BoxSpec[] = [];
+  const gates: BoxSpec[] = [];
+  const turning: BoxSpec[] = [];
   for (let ty = 0; ty < level.height; ty++) {
     for (let tx = 0; tx < level.width; tx++) {
       const tile = level.tiles[ty * level.width + tx];
@@ -84,6 +87,12 @@ export function buildBlockoutLevel(level: LevelRuntime): Group {
         });
       } else if (tile === "gangplank") {
         planks.push({ tx, ty, bottom: -PLANK_THICKNESS, height: PLANK_THICKNESS, footprint: 0.9 });
+      } else if (tile === "road") {
+        road.push({ tx, ty, bottom: -FLOOR_THICKNESS, height: FLOOR_THICKNESS, footprint: 1 });
+      } else if (tile === "gate") {
+        gates.push({ tx, ty, bottom: 0, height: DIMENSIONS.wallHeight.front, footprint: 1 });
+      } else if (tile === "plank") {
+        turning.push({ tx, ty, bottom: -PLANK_THICKNESS, height: PLANK_THICKNESS, footprint: 0.9 });
       }
     }
   }
@@ -107,6 +116,9 @@ export function buildBlockoutLevel(level: LevelRuntime): Group {
   root.add(instanced("walls", "wall", walls));
   if (water.length > 0) root.add(instanced("water", "water", water));
   if (planks.length > 0) root.add(instanced("gangplank", "gangplank", planks));
+  if (road.length > 0) root.add(instanced("road", "road", road));
+  if (gates.length > 0) root.add(instanced("gates", "gate", gates));
+  if (turning.length > 0) root.add(instanced("turning-planks", "plank", turning));
   for (const [type, boxes] of stationsByType) root.add(instanced(`station:${type}`, type, boxes));
   return root;
 }

@@ -40,6 +40,12 @@ const allEvents: GameEvent[] = [
   { e: "countdown", n: 0 },
   { e: "playerLeft", slot: 2 },
   { e: "playerBack", slot: 2 },
+  { e: "knockedOut", slot: 1, x: 850, y: 512 },
+  { e: "chefBack", slot: 1 },
+  { e: "rumble" },
+  { e: "emberLanded", x: 4, y: 6 },
+  { e: "floorFireOut", x: 4, y: 6, sprayed: true },
+  { e: "floorFireOut", x: 5, y: 6, sprayed: false },
 ];
 
 describe("match payload round trips", () => {
@@ -58,6 +64,33 @@ describe("match payload round trips", () => {
       players: [{ slot: 0, x: 251, y: 293, facing: 64, flags: 33 }],
     };
     expect(roundTrip(SnapshotSchema, delta)).toEqual(delta);
+  });
+
+  it("a keyframe with embers and fires survives JSON unchanged", () => {
+    const erupting = {
+      ...keyframe,
+      env: [
+        {
+          id: "eruption",
+          phase: 2,
+          since: 1981,
+          embers: [
+            [3, 2, 2071],
+            [9, 7, 2095],
+          ],
+          fires: [
+            [5, 1, 0],
+            [2, 4, 66],
+          ],
+        },
+      ],
+    };
+    expect(roundTrip(SnapshotSchema, erupting)).toEqual(erupting);
+  });
+
+  it("a gangplank keeps its three fields, and no list is added to it", () => {
+    const parsed = SnapshotSchema.parse(keyframe);
+    expect(JSON.stringify(parsed.env)).toBe('[{"id":"gangplank","phase":0,"since":0}]');
   });
 
   it("match:start survives JSON unchanged", () => {
@@ -178,6 +211,42 @@ describe("match payload rules", () => {
     expect(SnapshotSchema.safeParse({ ...keyframe, env }).success).toBe(false);
     const env2 = [{ id: "gangplank", phase: 1, since: -5 }];
     expect(SnapshotSchema.safeParse({ ...keyframe, env: env2 }).success).toBe(false);
+  });
+
+  it.each<[string, Record<string, unknown>]>([
+    ["a negative tile", { embers: [[-1, 2, 90]] }],
+    ["a fractional tile", { fires: [[1.5, 2, 0]] }],
+    ["a fractional tick", { embers: [[1, 2, 90.5]] }],
+    ["two numbers", { embers: [[1, 2]] }],
+    ["four numbers", { fires: [[1, 2, 3, 4]] }],
+    ["a progress over 100", { fires: [[1, 2, 101]] }],
+    ["41 embers", { embers: Array.from({ length: 41 }, () => [1, 2, 90]) }],
+    ["41 fires", { fires: Array.from({ length: 41 }, () => [1, 2, 0]) }],
+  ])("rejects an eruption env state with %s", (_name, extra) => {
+    const env = [{ id: "eruption", phase: 2, since: 60, ...extra }];
+    expect(SnapshotSchema.safeParse({ ...keyframe, env }).success).toBe(false);
+  });
+
+  it("accepts 40 embers and 40 fires", () => {
+    const list = Array.from({ length: 40 }, (_, i) => [i, 2, 90]);
+    const env = [{ id: "eruption", phase: 2, since: 60, embers: list, fires: list }];
+    expect(SnapshotSchema.safeParse({ ...keyframe, env }).success).toBe(true);
+  });
+
+  it("rejects the new events with a wrong field", () => {
+    for (const bad of [
+      { e: "knockedOut", slot: 4, x: 1, y: 1 },
+      { e: "knockedOut", slot: 1, x: 1.5, y: 1 },
+      { e: "chefBack" },
+      { e: "emberLanded", x: -1, y: 2 },
+      { e: "floorFireOut", x: 1, y: 2 },
+    ]) {
+      expect(GameEventSchema.safeParse(bad).success, JSON.stringify(bad)).toBe(false);
+    }
+  });
+
+  it("says that a chef is out with bit 6", () => {
+    expect(PLAYER_FLAG.out).toBe(64);
   });
 
   it("has distinct single-bit player flags", () => {

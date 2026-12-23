@@ -241,6 +241,24 @@ export interface ThemePalette {
   background: number;
 }
 
+const TEST_THEME: ThemePalette = {
+  floorA: 0xd9dde3,
+  floorB: 0xcfd4da,
+  floorSide: 0xaab2bc,
+  ground: 0xa3abb5,
+  wallBody: 0xe9ecef,
+  wallTrim: 0x4a5260,
+  counterBody: 0xbfc6ce,
+  counterTop: 0x8d97a5,
+  counterPanel: 0xa7b0ba,
+  stoveBody: 0xd7dde4,
+  servingTop: PALETTE.gold,
+  crateWood: 0xb7773f,
+  accentA: 0xe53935,
+  accentB: 0x4fb3ff,
+  background: 0x959ea9,
+};
+
 export const THEMES: Record<LevelTheme, ThemePalette> = {
   "starter-kitchen": {
     floorA: 0xf5e7cb,
@@ -294,24 +312,14 @@ export const THEMES: Record<LevelTheme, ThemePalette> = {
     accentB: 0x3fb5c4,
     background: 0xf1a877,
   },
-  "test-kitchen": {
-    floorA: 0xd9dde3,
-    floorB: 0xcfd4da,
-    floorSide: 0xaab2bc,
-    ground: 0xa3abb5,
-    wallBody: 0xe9ecef,
-    wallTrim: 0x4a5260,
-    counterBody: 0xbfc6ce,
-    counterTop: 0x8d97a5,
-    counterPanel: 0xa7b0ba,
-    stoveBody: 0xd7dde4,
-    servingTop: PALETTE.gold,
-    crateWood: 0xb7773f,
-    accentA: 0xe53935,
-    accentB: 0x4fb3ff,
-    background: 0x959ea9,
-  },
+  // Until their looks are built, the new themes have the colours of the test kitchen.
+  "busy-street": TEST_THEME,
+  "sky-balloons": TEST_THEME,
+  "volcano-rim": TEST_THEME,
+  "test-kitchen": TEST_THEME,
 };
+
+const TEST_LIGHT = { key: 0xffffff, sky: 0xffffff, ground: 0xbfbfbf, fog: null };
 
 /** Light and fog colours of each theme's lighting rig (scene/lighting.ts). */
 export const LIGHTING_COLORS: Record<
@@ -321,7 +329,10 @@ export const LIGHTING_COLORS: Record<
   "starter-kitchen": { key: 0xffe6bf, sky: 0xfff3df, ground: 0xc9a27a, fog: null },
   "night-market": { key: 0xffeed8, sky: 0xa098b8, ground: 0x3a2c34, fog: 0x0d1126 },
   "floating-restaurant": { key: 0xffd8aa, sky: 0xffe0c0, ground: 0x3f8fa3, fog: 0xf0b48a },
-  "test-kitchen": { key: 0xffffff, sky: 0xffffff, ground: 0xbfbfbf, fog: null },
+  "busy-street": TEST_LIGHT,
+  "sky-balloons": TEST_LIGHT,
+  "volcano-rim": TEST_LIGHT,
+  "test-kitchen": TEST_LIGHT,
 };
 
 /** The light of one kind of lamp on the kitchen (overlays/light-pool.ts): radius in tiles, strength 0 to 1. */

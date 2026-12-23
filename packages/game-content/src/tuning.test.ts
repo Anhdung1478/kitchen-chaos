@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { MIN_CAR_OFFSET_SECONDS } from "./schema";
 import { TUNING } from "./tuning";
 
 const ticks = (s: number): number => Math.round(s * 60);
@@ -32,6 +33,17 @@ describe("TUNING", () => {
       secondOrderDelaySeconds: 3,
       repeatRecipeWeightFactor: 0.35,
       disconnectDropSeconds: 3,
+      walkerRadius: 0.3,
+      walkerPushMax: 0.12,
+      carSpeed: 7,
+      carWarnSeconds: 2,
+      carHitMargin: 0.2,
+      knockoutSeconds: 2,
+      plankTurnSeconds: 0.8,
+      rumbleSeconds: 3,
+      emberFallSeconds: 1.5,
+      emberStaggerSeconds: 0.4,
+      floorFireSeconds: 30,
       tipHigh: 12,
       tipMid: 8,
       tipLow: 4,
@@ -58,5 +70,16 @@ describe("TUNING", () => {
     expect(ticks(TUNING.equipmentRespawnSeconds)).toBe(180);
     expect(ticks(TUNING.secondOrderDelaySeconds)).toBe(180);
     expect(ticks(TUNING.disconnectDropSeconds)).toBe(180);
+    expect(ticks(TUNING.carWarnSeconds)).toBe(120);
+    expect(ticks(TUNING.knockoutSeconds)).toBe(120);
+    expect(ticks(TUNING.plankTurnSeconds)).toBe(48);
+    expect(ticks(TUNING.rumbleSeconds)).toBe(180);
+    expect(ticks(TUNING.emberFallSeconds)).toBe(90);
+    expect(ticks(TUNING.emberStaggerSeconds)).toBe(24);
+    expect(ticks(TUNING.floorFireSeconds)).toBe(1800);
+  });
+
+  it("leaves 3 seconds before the warning of a lane's first car", () => {
+    expect(MIN_CAR_OFFSET_SECONDS).toBe(TUNING.carWarnSeconds + 3);
   });
 });

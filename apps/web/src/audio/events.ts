@@ -77,6 +77,13 @@ export function mapEvent(event: GameEvent, context: EventContext): SoundCue[] {
       return validSlot(event.slot) ? [{ name: "playerLeft" }] : [];
     case "playerBack":
       return validSlot(event.slot) ? [{ name: "playerBack" }] : [];
+    // Milestone 12: no sounds yet.
+    case "knockedOut":
+    case "chefBack":
+    case "rumble":
+    case "emberLanded":
+    case "floorFireOut":
+      return [];
     default: {
       // Compile-time exhaustiveness: a new GameEvent kind makes this assignment fail. At run time an
       // unknown kind (a newer server) makes no sound.

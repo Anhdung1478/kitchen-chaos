@@ -175,4 +175,18 @@ describe("walkability and flood", () => {
     expect(walkableTiles(plank, false)).toHaveLength(4);
     expect(walkableTiles(plank, true)).toHaveLength(5);
   });
+
+  it("walks on the road and on turning planks, never through a gate or over the sky", () => {
+    for (const gangplankWalkable of [false, true]) {
+      expect([":", "+", "H", "~"].map((ch) => isWalkable(ch, gangplankWalkable))).toEqual([
+        true,
+        true,
+        false,
+        false,
+      ]);
+    }
+    const g = parseGrid(makeLevel(["~~~~~~~", "H1:.++~", "~~~~~~~"]), null);
+    const from = [{ x: 1, y: 1 }];
+    expect([...flood(g, from, false)].sort()).toEqual(["1,1", "2,1", "3,1", "4,1", "5,1"]);
+  });
 });
