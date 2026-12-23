@@ -694,7 +694,7 @@ export const vi: Messages = {
     "crowded-pavement": "Vỉa Hè Đông",
     "zebra-crossing": "Qua Đường",
     "two-way-street": "Đường Hai Chiều",
-    "rush-hour": "Giờ Cao Điểm",
+    "rush-hour": "Giờ Tan Tầm",
     "first-flight": "Chuyến Bay Đầu",
     "two-planks": "Hai Tấm Ván",
     "three-baskets": "Ba Chiếc Giỏ",

@@ -101,6 +101,14 @@ describe("game data coverage", () => {
     has("hud.eruption");
   });
 
+  it.each([
+    ["en", en],
+    ["vi", vi],
+  ] as const)("gives no two levels the same name in %s", (_, catalogue) => {
+    const names = Object.values(catalogue.level);
+    expect(names.filter((name, i) => names.indexOf(name) !== i)).toEqual([]);
+  });
+
   it("names every chef", () => {
     expect(CHEFS).toHaveLength(6);
     CHEFS.forEach((c) => has(`chef.${c.id}`));
