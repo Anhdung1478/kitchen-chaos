@@ -48,6 +48,18 @@ describe("worldLabelFeed", () => {
     ]);
   });
 
+  it("rings a burning station that is being put out in the same green, not the pan burning on it", () => {
+    const burning = (progress: number) =>
+      viewWith(
+        ["stove"],
+        [makeItemSnap(1, on(1), { def: "pan", burn: 100 })],
+        [makeStationSnap(1, { onFire: true, progress })],
+      );
+    expect(ringsOf(burning(0))).toEqual([]);
+    expect(ringsOf(burning(35))).toEqual([{ stationId: 1, variant: "progress", progress: 0.35 }]);
+    expect(burnWarningActive(burning(35))).toBe(false);
+  });
+
   it("rings the burning floor tiles that are being put out, by their tile", () => {
     const view = viewWith(["counter"], []);
     expect(fireRingsOf(view)).toEqual([]);

@@ -77,6 +77,16 @@ describe("stationIndicator", () => {
     const v = viewWith(["counter"], [], [makeStationSnap(1, { onFire: true })]);
     expect(stationIndicator(1, v)).toEqual({ ring: null, warning: false, fire: true });
   });
+  it("shows how far a fire is put out once somebody sprays at it, whatever burns", () => {
+    for (const type of ["counter", "stove", "sink"]) {
+      const v = viewWith([type], [], [makeStationSnap(1, { onFire: true, progress: 40 })]);
+      expect(stationIndicator(1, v), type).toEqual({
+        ring: { kind: "extinguish", progress: 0.4 },
+        warning: false,
+        fire: true,
+      });
+    }
+  });
   it("shows washing on a sink", () => {
     const v = viewWith(["sink"], [], [makeStationSnap(1, { progress: 50 })]);
     expect(stationIndicator(1, v)?.ring).toEqual({ kind: "wash", progress: 0.5 });

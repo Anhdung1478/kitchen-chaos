@@ -1,11 +1,11 @@
 // What a station shows beside its model (game-design §3). Cookware has no progress of its own
 // (contracts §4.1): the ring comes from the item on the station and, for cookware and containers,
-// from the items inside. RingKind names are the renderer's; Task 18 draws them as DOM rings.
+// from the items inside. Drawn as DOM rings (screens/hud/WorldLabels.tsx).
 import { TUNING, itemKindOf } from "@kc/game-content";
 import type { EntityView, ItemView } from "../entityView";
 
 export interface Indicator {
-  ring: { kind: "chop" | "cook" | "wash" | "burn"; progress: number } | null;
+  ring: { kind: "chop" | "cook" | "wash" | "burn" | "extinguish"; progress: number } | null;
   warning: boolean;
   fire: boolean;
 }
@@ -50,7 +50,12 @@ export function cookingProgress(contents: readonly ItemView[]): number | null {
 export function stationIndicator(stationId: number, view: EntityView): Indicator | null {
   const station = view.stations.get(stationId);
   if (station === undefined) return null;
-  if (station.onFire) return { ring: null, warning: false, fire: true };
+  if (station.onFire) {
+    // Its progress is then how far the fire is put out, also on a sink.
+    const progress = station.progress / 100;
+    const ring = progress > 0 ? ({ kind: "extinguish", progress } as const) : null;
+    return { ring, warning: false, fire: true };
+  }
   if (station.type === "sink" && station.progress > 0) {
     return {
       ring: { kind: "wash", progress: station.progress / 100 },
