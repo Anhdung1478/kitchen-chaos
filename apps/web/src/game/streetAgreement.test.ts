@@ -3,7 +3,7 @@
 // pavement y 8 from tick 421 on, every 360 ticks; vans drive east on the road y 6 from tick 541 on.
 import { TUNING, type WalkersDef } from "@kc/game-content";
 import { walkersAt } from "@kc/game-core";
-import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import type { InputFrame } from "./inputSampler";
 import { RECONCILE_EPS } from "./prediction";
 import { LEVEL_STREET } from "./testing/levels";
@@ -148,22 +148,26 @@ describe("prediction beside walkers when ticks carry 0, 1 and 2 inputs", () => {
     },
   };
 
-  /** The largest correction over the seeds; the chef must touch walkers, and agree again at the end. */
-  function largestFight(
+  /**
+   * The largest correction over the seeds, and the share of the snapshots that corrected by more than
+   * the limit; the chef must touch walkers, and agree again at the end.
+   */
+  function fight(
     name: keyof typeof FIGHTS,
     seeds: readonly number[],
     link: Pick<LiveOptions, "delay" | "jitter" | "stalls">,
-  ): number {
-    let largest = 0;
+  ): { largest: number; share: number } {
+    const errors: number[] = [];
     for (const jitterSeed of seeds) {
       const { at, drive } = FIGHTS[name];
       const s = play({ ...link, jitterSeed, at: { 0: at }, drive });
       expect(touches(s, FROM)).toBeGreaterThan(10);
       expect(drift(s, TO - 20, TO)).toBeLessThanOrEqual(RECONCILE_EPS);
-      largest = Math.max(largest, largestError(s.corrections.filter((c) => c.tick >= FROM)));
+      errors.push(...s.corrections.filter((c) => c.tick >= FROM).map((c) => c.error));
       s.dispose();
     }
-    return largest;
+    const over = errors.filter((error) => error > LIMIT).length;
+    return { largest: Math.max(...errors), share: over / errors.length };
   }
 
   for (const [name, title] of [
@@ -173,34 +177,29 @@ describe("prediction beside walkers when ticks carry 0, 1 and 2 inputs", () => {
   ] as const) {
     for (const delay of DELAYS) {
       it(`a chef who ${title} is never corrected by more than 0.2 tiles (delay ${delay})`, () => {
-        expect(largestFight(name, SEEDS, { delay })).toBeLessThan(LIMIT);
+        expect(fight(name, SEEDS, { delay }).largest).toBeLessThan(LIMIT);
       });
     }
   }
 
   describe("a chef who dashes back and forth into the walkers", () => {
     it("is never corrected by more than 0.2 tiles (delay 0)", () => {
-      expect(largestFight("dashes", SEEDS, { delay: 0 })).toBeLessThan(LIMIT);
+      expect(fight("dashes", SEEDS, { delay: 0 }).largest).toBeLessThan(LIMIT);
     });
 
-    // Known: a tick more or less decides whether the walker stops a step of the dash or lets it pass.
-    // One such step is 0.18 tiles, so the limit does not hold here: 0.44 and 0.27 were measured. The
-    // errors come from outside the `it.fails`, so that it can fail for the limit only.
-    for (const [delay, seeds] of [
-      [6, [17]],
-      [15, SEEDS],
+    // Known limitation, see docs/network-protocol.md: a tick more or less decides whether the walker
+    // stops a step of the dash or lets it pass, and one such step is 0.18 tiles. Measured with these
+    // 20 seeds: 0.435 tiles at most, in 1 of 3,960 snapshots, at 100 ms; 0.268, in 65 of 3,900, at 250.
+    const DASH_SEEDS = Array.from({ length: 20 }, (_, i) => i + 1);
+    for (const [delay, share] of [
+      [6, 0.001],
+      [15, 0.02],
     ] as const) {
-      let largest: number | null = null;
-      beforeAll(() => {
-        largest = largestFight("dashes", seeds, { delay });
-      });
-      it(`agrees again when it stops (delay ${delay})`, () => {
-        expect(largest).not.toBeNull();
-        expect(largest).toBeLessThan(0.5);
-      });
-      it.fails(`is never corrected by more than 0.2 tiles (delay ${delay})`, () => {
-        expect(largest ?? 0).toBeLessThan(LIMIT);
-      });
+      it(`known: is off by up to 0.45 tiles, seldom by more than 0.2 (delay ${delay})`, () => {
+        const seen = fight("dashes", DASH_SEEDS, { delay });
+        expect(seen.largest).toBeLessThan(0.45);
+        expect(seen.share).toBeLessThan(share);
+      }, 20_000);
     }
   });
 
@@ -213,7 +212,7 @@ describe("prediction beside walkers when ticks carry 0, 1 and 2 inputs", () => {
     ["dashBack", 2.2],
   ] as const) {
     it(`known: rare stalls can put a chef at a walker's back off by up to ${most} tiles (${name})`, () => {
-      const largest = largestFight(name, [10, 11, 13, 16, 18, 19], {
+      const { largest } = fight(name, [10, 11, 13, 16, 18, 19], {
         delay: 15,
         jitter: 0,
         stalls: { share: 0.02, ticks: 6 },
