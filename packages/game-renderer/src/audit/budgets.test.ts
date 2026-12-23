@@ -1,7 +1,7 @@
 import { Group, Scene, type Object3D } from "three";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { setStackCounts } from "../cookware/stacks";
-import { buildLevel } from "../environments/level-builder";
+import { buildLevel, type LevelView } from "../environments/level-builder";
 import { findWaterPlanes } from "../environments/water-plane";
 import { triangleCount } from "../geometry";
 import { createChef } from "../animation/chef-rig";
@@ -9,9 +9,19 @@ import { createFxSystem } from "../fx/fx-system";
 import { FX_LOOP_KINDS } from "../fx/kinds";
 import { hostConsole } from "../host-console";
 import { createPrng } from "../prng";
-import { ALL_MODEL_KEYS, CHEF_IDS, LEVEL_THEMES, parseModelKey, type ModelKey } from "../keys";
+import {
+  ALL_MODEL_KEYS,
+  CHEF_IDS,
+  LEVEL_THEMES,
+  VEHICLE_IDS,
+  WALKER_LOOKS,
+  parseModelKey,
+  type LevelTheme,
+  type ModelKey,
+} from "../keys";
 import { createRendererKit, type RendererKit } from "../kit";
 import { createOverlayLayer } from "../overlays/overlay-layer";
+import { THEME_SHAPES } from "../stations/tiles";
 import { isDynamic } from "../meta";
 import { BUDGETS } from "../style/proportions";
 import { captureConsole, measure } from "../testing/model-assertions";
@@ -27,6 +37,14 @@ afterAll(() => {
   kit.dispose();
   console_.restore();
 });
+
+/** How many water planes the environment (or level) of `theme` may have; a model that is no environment has none. */
+function expectPlanes(count: number, theme: LevelTheme | null, name: string): void {
+  const around = theme === null ? "ground" : THEME_SHAPES[theme].surroundings;
+  if (around === "ground") expect(count, `${name} water planes`).toBe(0);
+  else if (around === "water") expect(count, `${name} water planes`).toBe(1);
+  else expect(count, `${name} water planes`).toBeLessThanOrEqual(1);
+}
 
 const reportOn =
   (globalThis as { process?: { env?: Record<string, string | undefined> } }).process?.env?.[
@@ -73,10 +91,13 @@ describe("budgets: every model is within its family", () => {
     const budget = BUDGETS[budgetOf(key)];
     const object = kit.registry.createSync(key, variantFor(key));
     const m = measure(object);
-    // The floating restaurant's water plane has a budget of its own (51,200 triangles at high, 2 at low): the
-    // environment budget leaves its triangles out, its draw call stays in. Only that environment has one.
+    // A water plane (water, or a sky or lava drawn the same way) has a budget of its own (51,200 triangles at high,
+    // 2 at low): the environment budget leaves its triangles out, its draw call stays in. A kitchen on the ground
+    // has none, the floating restaurant has one, a sky or lava kitchen may.
     const planes = findWaterPlanes(object);
-    expect(planes.length, `${key} water planes`).toBe(key === "env:floating-restaurant" ? 1 : 0);
+    const parsed = parseModelKey(key);
+    const theme = parsed?.family === "env" ? parsed.theme : null;
+    expectPlanes(planes.length, theme, key);
     const waterTriangles = planes.reduce((sum, plane) => sum + triangleCount(plane.geometry), 0);
     const triangles = m.triangles - waterTriangles;
     note(
@@ -120,12 +141,40 @@ describe("budgets: levels", () => {
   });
 });
 
+/** As much on the move as a stage can have: crowds, cars, planks, and a heavy eruption. */
+function moveEverything(level: LevelView): void {
+  const at = (i: number) => ({ x: 1.5 + (i % 12), y: 1.5 + (i % 7) });
+  level.setWalkers(
+    Array.from({ length: 9 }, (_, i) => ({
+      look: WALKER_LOOKS[i % 3] ?? "shopper",
+      ...at(i),
+      angle: 0,
+      walked: i,
+    })),
+  );
+  level.setCars(
+    Array.from({ length: 4 }, (_, i) => ({
+      vehicle: VEHICLE_IDS[i % 2] ?? "van",
+      ...at(i),
+      angle: 0,
+    })),
+  );
+  level.setCarWarnings([true, true]);
+  level.setPlanks(Array.from({ length: 4 }, () => ({ angle: 0, joined: false, warning: true })));
+  level.setEruption({
+    rumble: 1,
+    shadows: Array.from({ length: 10 }, (_, i) => ({ ...at(i), grown: 0.9 })),
+    fires: Array.from({ length: 40 }, (_, i) => at(i)),
+  });
+}
+
 describe("budgets: a busy frame", () => {
   // Every level, the whole frame: the floating restaurant's water plane (left out of the static stats) counts here.
   it.each(LEVEL_THEMES)("%s stays within 140 draw calls and 300,000 triangles", (id) => {
     const scene = new Scene();
     const level = buildLevel(kit, fixtureLayout(id));
     scene.add(level.root);
+    moveEverything(level);
     const chefs = CHEF_IDS.slice(0, 4).map((id, i) => {
       const chef = createChef(kit, id, { slot: i as 0 | 1 | 2 | 3 });
       chef.root.position.set(3 + i, 0, 4);
@@ -183,7 +232,7 @@ describe("budgets: a busy frame", () => {
     expect(stats.triangles).toBeLessThanOrEqual(BUDGETS.frame.triangles ?? Infinity);
     expect(fx.stats().live).toBeGreaterThan(0);
     expect(items.children).toHaveLength(40);
-    expect(findWaterPlanes(scene)).toHaveLength(id === "floating-restaurant" ? 1 : 0);
+    expectPlanes(findWaterPlanes(scene).length, id, id);
     level.dispose();
   });
 

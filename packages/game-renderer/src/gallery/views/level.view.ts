@@ -1,7 +1,6 @@
 import type { Box3 } from "three";
 import { createChef } from "../../animation/chef-rig";
-import { layoutFromAscii } from "../../environments/ascii-layout";
-import { LEVEL_FIXTURES } from "../../environments/fixtures";
+import { fixtureLayoutOf, LEVEL_FIXTURES } from "../../environments/fixtures";
 import { buildLevel, tileToWorld } from "../../environments/level-builder";
 import { CHEF_IDS, type LevelTheme, type ModelKey, type SlotIndex } from "../../keys";
 import { preset } from "./preset";
@@ -22,7 +21,7 @@ const ON_STATION: Readonly<Record<string, ModelKey>> = {
 async function build(ctx: GalleryContext): Promise<Box3> {
   const id: LevelTheme = ctx.params.level ?? "starter-kitchen";
   const fixture = LEVEL_FIXTURES[id];
-  const layout = layoutFromAscii(id, fixture.rows, fixture.crates);
+  const layout = fixtureLayoutOf(id);
   const level = buildLevel(ctx.kit, layout);
   ctx.scene.add(level.root);
   level.setGangplank(1, false);

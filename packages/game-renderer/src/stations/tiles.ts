@@ -3,9 +3,13 @@ import {
   Group,
   Mesh,
   PlaneGeometry,
+  type Box3,
   type BufferGeometry,
   type Object3D,
 } from "three";
+import { TILES as BUSY_STREET } from "../environments/busy-street/floor.js";
+import { TILES as SKY_BALLOONS } from "../environments/sky-balloons/floor.js";
+import { TILES as VOLCANO_RIM } from "../environments/volcano-rim/floor.js";
 import { bakeParts, createPrng, type PartSpec } from "../geometry.js";
 import type { LevelTheme } from "../keys.js";
 import type { RendererKit } from "../kit.js";
@@ -35,7 +39,64 @@ export const TILE = {
   },
 } as const;
 
-const isFloating = (theme: LevelTheme): boolean => theme === "floating-restaurant";
+/** What lies round a kitchen: ground, the level's own water, or a drop into sky or lava. */
+export type Surroundings = "ground" | "water" | "sky" | "lava";
+
+/** What a level builder needs to know of a theme besides its colours. */
+export interface ThemeShape {
+  readonly surroundings: Surroundings;
+  /**
+   * "deck": a platform above its surroundings. Its floor reaches under the walls, and a wall with the drop in front of
+   * it is as low as the front row.
+   */
+  readonly floorKind: "solid" | "deck";
+  /** Wall heights: the back row, the side columns (and any wall inside), the front row. */
+  readonly walls: { readonly back: number; readonly side: number; readonly front: number };
+}
+
+/** A theme that draws its own tiles (environments/<theme>/floor.ts). Each function returns the parts of one cell. */
+export interface ThemeTiles extends ThemeShape {
+  /** Half the width of a floor tile and of a wall block, for the models' footprints. */
+  readonly floorHalf: number;
+  readonly wallHalf: readonly [number, number];
+  floor(alternate: boolean): PartSpec[];
+  /** A wall block `height` tall. */
+  wall(height: number): PartSpec[];
+  /** A road cell of a lane along x, its top at y 0. */
+  road(): PartSpec[];
+  /** A gate in the border, its front (+z) facing into the kitchen. */
+  gate(): PartSpec[];
+  /** A cell that a turning plank covers at times; none draws nothing. */
+  plank(): PartSpec[];
+}
+
+const OWN_TILES: Partial<Record<LevelTheme, ThemeTiles>> = {
+  "busy-street": BUSY_STREET,
+  "sky-balloons": SKY_BALLOONS,
+  "volcano-rim": VOLCANO_RIM,
+};
+
+const KITCHEN: ThemeShape = {
+  surroundings: "ground",
+  floorKind: "solid",
+  walls: { back: 1.3, side: 0.9, front: 0.28 },
+};
+
+export const THEME_SHAPES: Readonly<Record<LevelTheme, ThemeShape>> = {
+  "starter-kitchen": KITCHEN,
+  "night-market": KITCHEN,
+  "floating-restaurant": {
+    surroundings: "water",
+    floorKind: "deck",
+    walls: { back: 0.55, side: 0.55, front: 0.28 },
+  },
+  "busy-street": BUSY_STREET,
+  "sky-balloons": SKY_BALLOONS,
+  "volcano-rim": VOLCANO_RIM,
+  "test-kitchen": KITCHEN,
+};
+
+const isDeck = (theme: LevelTheme): boolean => THEME_SHAPES[theme].floorKind === "deck";
 
 /**
  * The top of one paver: a flat square face with a 45° chamfer `bevel` wide all round (a four-sided frustum, flat
@@ -59,9 +120,11 @@ function paverTop(cell: number, bevel: number): BufferGeometry {
 }
 
 function floorParts(theme: LevelTheme, alternate: boolean): PartSpec[] {
+  const own = OWN_TILES[theme];
+  if (own !== undefined) return own.floor(alternate);
   const t = THEMES[theme];
   const main = alternate ? t.floorB : t.floorA;
-  if (isFloating(theme)) {
+  if (isDeck(theme)) {
     const { plank, xs, bottom, shade } = TILE.deck;
     const next = createPrng(alternate ? 2 : 1);
     const planks = xs.map((x, i): PartSpec => {
@@ -142,8 +205,10 @@ export function floorGeometry(
 }
 
 function wallParts(theme: LevelTheme, height: number): PartSpec[] {
+  const own = OWN_TILES[theme];
+  if (own !== undefined) return own.wall(height);
   const t = THEMES[theme];
-  if (isFloating(theme)) {
+  if (isDeck(theme)) {
     const { post, x, rail, middle } = TILE.railing;
     const railPart = (top: number): PartSpec => ({
       shape: {
@@ -224,17 +289,19 @@ export function createFloorTile(ctx: ModelContext): Object3D {
   const theme = ctx.variant.theme;
   const mesh = tileMesh(floorGeometry(ctx.kit, theme, false), ctx.kit.materials.matte, "floor");
   mesh.castShadow = false;
-  const half = isFloating(theme) ? 0.5 : TILE.floor.size / 2;
+  const half = OWN_TILES[theme]?.floorHalf ?? (isDeck(theme) ? 0.5 : TILE.floor.size / 2);
   return tileRoot(ctx, [mesh], [half, half]);
 }
 
 export function createWallTile(ctx: ModelContext): Object3D {
   const theme = ctx.variant.theme;
-  const height = isFloating(theme) ? TILE.railing.defaultHeight : TILE.wall.defaultHeight;
+  const height = THEME_SHAPES[theme].walls.back;
   const mesh = tileMesh(wallGeometry(ctx.kit, theme, height), ctx.kit.materials.matte, "wall");
-  const footprint = isFloating(theme)
-    ? ([0.5, TILE.railing.post / 2] as const)
-    : ([TILE.wall.trim.size / 2, TILE.wall.trim.size / 2] as const);
+  const footprint =
+    OWN_TILES[theme]?.wallHalf ??
+    (isDeck(theme)
+      ? ([0.5, TILE.railing.post / 2] as const)
+      : ([TILE.wall.trim.size / 2, TILE.wall.trim.size / 2] as const));
   return tileRoot(ctx, [mesh], footprint);
 }
 
@@ -256,21 +323,42 @@ export function createWaterTile(ctx: ModelContext): Object3D {
   return tileRoot(ctx, [mesh], [0.5, 0.5]);
 }
 
-/** A road cell: the floor's slab in asphalt grey, until the busy street has its own. */
-export function createRoadTile(ctx: ModelContext): Object3D {
-  const { size, thickness } = TILE.floor;
-  const geometry = ctx.kit.geometries.get("tile:road", () =>
-    bakeParts([
-      {
-        shape: { kind: "roundedBox", size: [size, thickness, size], radius: 0.01, segments: 1 },
-        color: PALETTE.steelDark,
-        position: [0, -thickness / 2, 0],
-      },
-    ]),
+/** The parts of a theme's own tile as a model, as wide as they are; no parts, no mesh. */
+function ownTile(ctx: ModelContext, name: "road" | "gate" | "plank", parts: PartSpec[]): Object3D {
+  if (parts.length === 0) return tileRoot(ctx, [], [0, 0]);
+  const geometry = ctx.kit.geometries.get(`tile:${name}|${ctx.variant.theme}`, () =>
+    bakeParts(parts),
   );
-  const mesh = tileMesh(geometry, ctx.kit.materials.matte, "road");
-  mesh.castShadow = false;
-  return tileRoot(ctx, [mesh], [size / 2, size / 2]);
+  geometry.computeBoundingBox();
+  const { min, max } = geometry.boundingBox as Box3;
+  const mesh = tileMesh(geometry, ctx.kit.materials.matte, name);
+  mesh.castShadow = name === "gate";
+  return tileRoot(ctx, [mesh], [Math.max(-min.x, max.x), Math.max(-min.z, max.z)]);
+}
+
+/** A road cell: the theme's, or the floor's slab in asphalt grey. */
+export function createRoadTile(ctx: ModelContext): Object3D {
+  const own = OWN_TILES[ctx.variant.theme];
+  if (own !== undefined) return ownTile(ctx, "road", own.road());
+  const { size, thickness } = TILE.floor;
+  const slab: PartSpec = {
+    shape: { kind: "roundedBox", size: [size, thickness, size], radius: 0.01, segments: 1 },
+    color: PALETTE.steelDark,
+    position: [0, -thickness / 2, 0],
+  };
+  return ownTile(ctx, "road", [slab]);
+}
+
+/** A gate: the theme's opening, or a piece of wall. */
+export function createGateTile(ctx: ModelContext): Object3D {
+  const own = OWN_TILES[ctx.variant.theme];
+  return own === undefined ? createWallTile(ctx) : ownTile(ctx, "gate", own.gate());
+}
+
+/** A cell under a turning plank: what the theme shows there, or water. */
+export function createPlankTile(ctx: ModelContext): Object3D {
+  const own = OWN_TILES[ctx.variant.theme];
+  return own === undefined ? createWaterTile(ctx) : ownTile(ctx, "plank", own.plank());
 }
 
 /** A gangplank: a sliding group of three planks, corner posts with sagging ropes, and two warning lamps. */

@@ -11,6 +11,8 @@ import { createStove } from "./stove.js";
 import {
   createFloorTile,
   createGangplank,
+  createGateTile,
+  createPlankTile,
   createRoadTile,
   createWallTile,
   createWaterTile,
@@ -39,7 +41,6 @@ export function registerStations(registry: ModelRegistry): void {
   registry.register("tile:water", createWaterTile, options);
   registry.register("tile:gangplank", createGangplank, options);
   registry.register("tile:road", createRoadTile, options);
-  // Until their themes draw them: a gate is a piece of wall, a plank tile the water under the plank.
-  registry.register("tile:gate", createWallTile, options);
-  registry.register("tile:plank", createWaterTile, options);
+  registry.register("tile:gate", createGateTile, options);
+  registry.register("tile:plank", createPlankTile, options);
 }

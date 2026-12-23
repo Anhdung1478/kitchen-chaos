@@ -5,6 +5,9 @@ import {
   type IngredientId,
   type LevelTheme,
 } from "../keys.js";
+import * as busyStreet from "../environments/busy-street/palette.js";
+import * as skyBalloons from "../environments/sky-balloons/palette.js";
+import * as volcanoRim from "../environments/volcano-rim/palette.js";
 
 export const PALETTE = {
   ink: 0x2b2230,
@@ -312,10 +315,9 @@ export const THEMES: Record<LevelTheme, ThemePalette> = {
     accentB: 0x3fb5c4,
     background: 0xf1a877,
   },
-  // Until their looks are built, the new themes have the colours of the test kitchen.
-  "busy-street": TEST_THEME,
-  "sky-balloons": TEST_THEME,
-  "volcano-rim": TEST_THEME,
+  "busy-street": busyStreet.THEME,
+  "sky-balloons": skyBalloons.THEME,
+  "volcano-rim": volcanoRim.THEME,
   "test-kitchen": TEST_THEME,
 };
 
@@ -329,9 +331,9 @@ export const LIGHTING_COLORS: Record<
   "starter-kitchen": { key: 0xffe6bf, sky: 0xfff3df, ground: 0xc9a27a, fog: null },
   "night-market": { key: 0xffeed8, sky: 0xa098b8, ground: 0x3a2c34, fog: 0x0d1126 },
   "floating-restaurant": { key: 0xffd8aa, sky: 0xffe0c0, ground: 0x3f8fa3, fog: 0xf0b48a },
-  "busy-street": TEST_LIGHT,
-  "sky-balloons": TEST_LIGHT,
-  "volcano-rim": TEST_LIGHT,
+  "busy-street": busyStreet.LIGHT,
+  "sky-balloons": skyBalloons.LIGHT,
+  "volcano-rim": volcanoRim.LIGHT,
   "test-kitchen": TEST_LIGHT,
 };
 

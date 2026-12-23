@@ -163,6 +163,17 @@ function shapeFor(ctx: ModelContext): Shape | null {
           };
       }
       return null;
+    case "walker":
+      return {
+        parts: [box([0.45, 1, 0.45], PALETTE.woodDark, 0.5)],
+        footprint: [0.25, 0.25],
+      };
+    case "vehicle":
+      return { parts: [box([0.9, 0.7, 0.9], PALETTE.steel, 0.35)], footprint: [0.45, 0.45] };
+    case "hazard":
+      return { parts: [box([0.4, 0.1, 0.4], PALETTE.ember, 0.05)], footprint: [0.2, 0.2] };
+    case "prop":
+      return { parts: [box([0.2, 1, 0.2], PALETTE.wood, 0.5)], footprint: [0.1, 0.1] };
     case "env":
       return null;
   }

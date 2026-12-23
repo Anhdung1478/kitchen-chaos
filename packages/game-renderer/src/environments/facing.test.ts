@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { layoutFromAscii } from "./ascii-layout";
-import { facingYaw, inferFacing } from "./facing";
+import { facingYaw, gateYaw, inferFacing, laneAt, walkerGates, yawOfAngle } from "./facing";
 import { LEVEL_FIXTURES } from "./fixtures";
 
 const f = LEVEL_FIXTURES["starter-kitchen"];
@@ -24,6 +24,49 @@ describe("inferFacing", () => {
     expect(inferFacing(layout, 2, 0)).toBe(1);
     const wet = layoutFromAscii("floating-restaurant", ["~C~", "~~~"], {});
     expect(inferFacing(wet, 1, 0)).toBe(0);
+  });
+});
+
+describe("inferFacing on the new tiles", () => {
+  it("faces a road and a plank, which are walked on, and not a gate", () => {
+    const road = layoutFromAscii("busy-street", ["#C:#", "####"], {});
+    expect(inferFacing(road, 1, 0)).toBe(1);
+    const plank = layoutFromAscii("sky-balloons", ["~+C~", "~~~~"], {});
+    expect(inferFacing(plank, 2, 0)).toBe(3);
+    const gate = layoutFromAscii("busy-street", ["HC#", "###"], {});
+    expect(inferFacing(gate, 1, 0)).toBe(0);
+  });
+});
+
+describe("lanes and gates", () => {
+  const layout = layoutFromAscii(
+    "busy-street",
+    ["#H#", "H:H", "#H#"],
+    {},
+    {
+      lanes: [{ axis: "x", at: 1, direction: 1, vehicle: "van" }],
+    },
+  );
+
+  it("turns a pose's angle into the yaw of a model that faces +z", () => {
+    expect(yawOfAngle(0)).toBeCloseTo(Math.PI / 2, 9);
+    expect(yawOfAngle(Math.PI / 2)).toBeCloseTo(0, 9);
+  });
+
+  it("turns a gate inwards on each border", () => {
+    expect(gateYaw(layout, 1, 0)).toBe(0);
+    expect(gateYaw(layout, 1, 2)).toBe(Math.PI);
+    expect(gateYaw(layout, 0, 1)).toBe(Math.PI / 2);
+    expect(gateYaw(layout, 2, 1)).toBe(-Math.PI / 2);
+  });
+
+  it("tells the ends of a lane from the gates of walkers", () => {
+    expect(laneAt(layout, 0, 1)?.vehicle).toBe("van");
+    expect(laneAt(layout, 1, 0)).toBeUndefined();
+    expect(walkerGates(layout)).toEqual([
+      [1, 0],
+      [1, 2],
+    ]);
   });
 });
 

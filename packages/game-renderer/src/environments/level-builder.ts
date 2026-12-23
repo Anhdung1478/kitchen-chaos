@@ -16,17 +16,32 @@ import { instancedMaterial } from "../materials.js";
 import { getModelMeta, isDynamic, setModelMeta } from "../meta.js";
 import type { ModelVariant } from "../registry.js";
 import { createLightPools, type LightPool } from "../overlays/light-pool.js";
-import { floorGeometry, setGangplankState, wallGeometry } from "../stations/tiles.js";
+import type { MoversFactory } from "../scene/theme-movers.js";
+import { floorGeometry, setGangplankState, THEME_SHAPES, wallGeometry } from "../stations/tiles.js";
 import { THEMES } from "../style/palette.js";
-import { DEFAULT_ANCHORS, DIMENSIONS } from "../style/proportions.js";
-import type { LevelLayout, LevelStationLayout, Vec3 } from "../types.js";
+import { DEFAULT_ANCHORS } from "../style/proportions.js";
+import type {
+  CarPose,
+  EruptionPose,
+  LevelLayout,
+  LevelStationLayout,
+  PlankPose,
+  Vec3,
+  WalkerPose,
+} from "../types.js";
+import { busyStreetPools } from "./busy-street/env.js";
+import { createBusyStreetMovers } from "./busy-street/movers.js";
 import { releaseAttached } from "./env-lifecycle.js";
-import { facingYaw, inferFacing } from "./facing.js";
+import { facingYaw, gateYaw, inferFacing, laneAt } from "./facing.js";
 import { floatingPools } from "./floating-restaurant/light-pools.js";
 import type { IsBurning } from "./lamps.js";
 import { mergeStatic } from "./merge-static.js";
 import { nightMarketPools } from "./night-market/light-pools.js";
+import { skyBalloonsPools } from "./sky-balloons/env.js";
+import { createSkyBalloonsMovers } from "./sky-balloons/movers.js";
 import { starterPools } from "./starter-kitchen/light-pools.js";
+import { volcanoRimPools } from "./volcano-rim/env.js";
+import { createVolcanoRimMovers } from "./volcano-rim/movers.js";
 import { isWaterPlane } from "./water-plane.js";
 
 export interface LevelView {
@@ -52,20 +67,25 @@ export interface LevelView {
   ringAnchor(id: number, out?: Vector3): Vector3;
   /** No-op without a gangplank. */
   setGangplank(extension: number, warning: boolean): void;
+  /*
+   * What moves in a level. Each method can be called every frame, allocates nothing, shows exactly what it is given
+   * (the rest is hidden) and does nothing in a level without the thing.
+   */
+  setWalkers(poses: readonly WalkerPose[]): void;
+  setCars(poses: readonly CarPose[]): void;
+  /** One flag per lane of `layout.lanes`. */
+  setCarWarnings(lit: readonly boolean[]): void;
+  /** In the order of `layout.planks`. */
+  setPlanks(poses: readonly PlankPose[]): void;
+  setEruption(pose: EruptionPose): void;
   /**
    * The static scenery measured when the level is built: floor, walls, stations and the whole environment (its merged
-   * meshes and its live parts). Station handles, gangplanks and the floating restaurant's water plane are excluded
-   * (they are budgeted separately).
+   * meshes and its live parts). Station handles, gangplanks, what moves and a water plane are excluded (they are
+   * budgeted separately).
    */
   readonly stats: { readonly drawCalls: number; readonly triangles: number };
   dispose(): void;
 }
-
-/** Wall heights: the back row, the side columns (and any wall inside), the front row. */
-const WALLS = {
-  standard: DIMENSIONS.wallHeight,
-  floating: { back: 0.55, side: 0.55, front: 0.28 },
-} as const;
 
 /** The light of each kitchen's lamps; none in the test kitchen. */
 const LIGHT_POOLS: Partial<
@@ -74,6 +94,16 @@ const LIGHT_POOLS: Partial<
   "starter-kitchen": starterPools,
   "night-market": nightMarketPools,
   "floating-restaurant": floatingPools,
+  "busy-street": busyStreetPools,
+  "sky-balloons": skyBalloonsPools,
+  "volcano-rim": volcanoRimPools,
+};
+
+/** What moves in each theme's kitchens. */
+const MOVERS: Partial<Record<LevelTheme, MoversFactory>> = {
+  "busy-street": createBusyStreetMovers,
+  "sky-balloons": createSkyBalloonsMovers,
+  "volcano-rim": createVolcanoRimMovers,
 };
 
 /** Centre of grid cell (x, y) at floor height. */
@@ -153,9 +183,9 @@ function floorInstances(
 }
 
 /**
- * A front railing hides the station behind it unless it is low. On the water a deck may end before the last row: its
- * last row of railing has water below, and a deck or more railing beside or above it (a side column that ends there
- * keeps its height).
+ * A front railing hides the station behind it unless it is low. A platform above water or a drop may end before the
+ * last row: its last row of walls has the drop below, and a platform or more wall beside or above it (a side column
+ * that ends there keeps its height).
  */
 function isFrontRailing(layout: LevelLayout, x: number, y: number): boolean {
   const at = (cx: number, cy: number) =>
@@ -165,11 +195,10 @@ function isFrontRailing(layout: LevelLayout, x: number, y: number): boolean {
 }
 
 function wallHeight(layout: LevelLayout, x: number, y: number): number {
-  const floating = layout.theme === "floating-restaurant";
-  const h = floating ? WALLS.floating : WALLS.standard;
-  if (y === 0) return h.back;
-  if (y === layout.height - 1) return h.front;
-  return floating && isFrontRailing(layout, x, y) ? h.front : h.side;
+  const { walls, floorKind } = THEME_SHAPES[layout.theme];
+  if (y === 0) return walls.back;
+  if (y === layout.height - 1) return walls.front;
+  return floorKind === "deck" && isFrontRailing(layout, x, y) ? walls.front : walls.side;
 }
 
 function stationVariant(layout: LevelLayout, s: LevelStationLayout): ModelVariant {
@@ -180,9 +209,10 @@ function stationVariant(layout: LevelLayout, s: LevelStationLayout): ModelVarian
 
 /**
  * Builds a level as one scene: (a) a checker floor of two instanced meshes, (b) walls tall at the back and low at the
- * front, (c) every station facing the floor, its live parts in a handle per station, (d) water quads (not on the
- * floating restaurant, whose environment draws the water), (e) live gangplanks, (f) the level's environment; the
- * static meshes of (b), (c), (d) and (f) are merged into one mesh per material. Owned by the kit: kit.dispose()
+ * front, (c) every station facing the floor, its live parts in a handle per station, (d) water quads (only where the
+ * surroundings are ground: else the environment draws the water, sky or lava), (e) live gangplanks, (f) the level's environment; the
+ * static meshes of (b), (c), (d) and (f) are merged into one mesh per material. Road, gate and plank cells are drawn
+ * by their tile models; a gate at a car lane's end is road. What moves (the theme's movers) stays apart. Owned by the kit: kit.dispose()
  * disposes it if the caller has not.
  */
 export function buildLevel(kit: RendererKit, layout: LevelLayout): LevelView {
@@ -190,7 +220,8 @@ export function buildLevel(kit: RendererKit, layout: LevelLayout): LevelView {
   if (layout.tiles.length !== width * height) {
     throw new Error(`buildLevel: ${layout.tiles.length} tiles for a ${width} x ${height} grid`);
   }
-  const floating = theme === "floating-restaurant";
+  const shape = THEME_SHAPES[theme];
+  const deck = shape.floorKind === "deck";
   const root = new Group();
   root.name = `level:${theme}`;
   const staging = new Group();
@@ -201,7 +232,7 @@ export function buildLevel(kit: RendererKit, layout: LevelLayout): LevelView {
   for (let y = 0; y < height; y += 1) {
     for (let x = 0; x < width; x += 1) {
       const tile = tileAt(x, y);
-      if (tile === "floor" || (floating && tile === "wall")) checker[(x + y) % 2]?.push([x, y]);
+      if (tile === "floor" || (deck && tile === "wall")) checker[(x + y) % 2]?.push([x, y]);
     }
   }
   const floors = [
@@ -224,10 +255,19 @@ export function buildLevel(kit: RendererKit, layout: LevelLayout): LevelView {
         );
         tileToWorld(x, y, wall.position);
         staging.add(wall);
-      } else if (tile === "water" && !floating) {
+      } else if (tile === "water" && shape.surroundings === "ground") {
         const water = kit.registry.createSync("tile:water", { theme });
         tileToWorld(x, y, water.position);
         staging.add(water);
+      } else if (tile === "road" || tile === "gate" || tile === "plank") {
+        // A lane runs out through its gates: the road goes on there.
+        const lane = tile === "plank" ? undefined : laneAt(layout, x, y);
+        const key = tile === "gate" && lane !== undefined ? "tile:road" : `tile:${tile}`;
+        const model = kit.registry.createSync(key, { theme });
+        tileToWorld(x, y, model.position);
+        if (key === "tile:road") model.rotation.y = lane?.axis === "y" ? Math.PI / 2 : 0;
+        else if (tile === "gate") model.rotation.y = gateYaw(layout, x, y);
+        staging.add(model);
       } else if (tile === "gangplank") {
         const plank = kit.registry.createSync("tile:gangplank", { theme });
         tileToWorld(x, y, plank.position);
@@ -271,6 +311,12 @@ export function buildLevel(kit: RendererKit, layout: LevelLayout): LevelView {
   const merged = mergeStatic(staging);
   root.add(merged.group, stations, live, envLive);
   const mergedGeometries: BufferGeometry[] = merged.group.children.map((c) => (c as Mesh).geometry);
+
+  const movers = MOVERS[theme]?.(kit, layout, envLive) ?? null;
+  if (movers !== null) {
+    movers.root.name = "movers";
+    root.add(movers.root);
+  }
 
   // (h) Lamp light, over everything built above.
   const heats = new Map<number, Object3D>();
@@ -316,10 +362,7 @@ export function buildLevel(kit: RendererKit, layout: LevelLayout): LevelView {
   const view: LevelView = {
     root,
     layout,
-    bounds: new Box3(
-      new Vector3(0, 0, 0),
-      new Vector3(width, floating ? WALLS.floating.back : WALLS.standard.back, height),
-    ),
+    bounds: new Box3(new Vector3(0, 0, 0), new Vector3(width, shape.walls.back, height)),
     station: handleOf,
     stationProxy(id) {
       const handle = handleOf(id);
@@ -340,12 +383,18 @@ export function buildLevel(kit: RendererKit, layout: LevelLayout): LevelView {
     setGangplank(extension, warning) {
       for (const plank of gangplanks) setGangplankState(plank, extension, warning, kit.time.value);
     },
+    setWalkers: (poses) => movers?.setWalkers?.(poses),
+    setCars: (poses) => movers?.setCars?.(poses),
+    setCarWarnings: (lit) => movers?.setCarWarnings?.(lit),
+    setPlanks: (poses) => movers?.setPlanks?.(poses),
+    setEruption: (pose) => movers?.setEruption?.(pose),
     stats,
     dispose() {
       if (disposed) return;
       disposed = true;
       untrack();
       pools?.dispose();
+      movers?.dispose?.();
       // The environment's own resources (its animation, the water's shore texture) go with the level.
       releaseAttached(root);
       for (const g of mergedGeometries) g.dispose();

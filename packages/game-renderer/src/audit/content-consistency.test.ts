@@ -92,9 +92,15 @@ describe("content consistency: model keys against content", () => {
   });
 
   it("has no renderer key the content does not require, except the method looks of the egg and filled bread", () => {
+    // What moves in a level is not in the content's list of keys: a mechanic has no model key of its own.
+    const moving = /^(walker|vehicle|hazard|prop):/;
     const upcoming = UPCOMING.map((theme) => `env:${theme}`);
     const extra = ALL_MODEL_KEYS.filter(
-      (k) => !required.includes(k) && !upcoming.includes(k) && !/^(filled|plated)-bread:/.test(k),
+      (k) =>
+        !required.includes(k) &&
+        !upcoming.includes(k) &&
+        !moving.test(k) &&
+        !/^(filled|plated)-bread:/.test(k),
     );
     expect(extra.sort()).toEqual(["ingredient:egg:cooked:boil", "ingredient:egg:cooked:fry"]);
     for (const key of extra) {

@@ -1,8 +1,12 @@
 import type { IngredientId, LevelTheme } from "../keys.js";
+import type { LevelLayout } from "../types.js";
+import { layoutFromAscii } from "./ascii-layout.js";
 
 export interface LevelFixture {
   readonly rows: readonly string[];
   readonly crates: Readonly<Record<string, IngredientId>>;
+  readonly lanes?: LevelLayout["lanes"];
+  readonly planks?: LevelLayout["planks"];
 }
 
 /** The content package's 8 x 6 test kitchen. */
@@ -88,9 +92,104 @@ export const LEVEL_FIXTURES: Readonly<Record<LevelTheme, LevelFixture>> = {
       k: "pork",
     },
   },
-  // The new themes stand in the test kitchen until they have stages of their own.
-  "busy-street": TEST_KITCHEN,
-  "sky-balloons": TEST_KITCHEN,
-  "volcano-rim": TEST_KITCHEN,
+  // Of the new themes, one stage each with all the things that move in it (milestone 12, B7): rush hour (4-5), above
+  // the clouds (5-5) and the crater kitchen (6-5).
+  "busy-street": {
+    rows: [
+      "########H########",
+      "#CbkuCBB.BBCceoC#",
+      "#l.............r#",
+      "#C.1.CC...CC.2.p#",
+      "#X.3.........4.v#",
+      "H:::::::::::::::H",
+      "H:::::::::::::::H",
+      "H...............H",
+      "#T.............G#",
+      "#CUUFFCP.COCKDGC#",
+      "########H########",
+    ],
+    crates: {
+      b: "bread",
+      k: "pork",
+      u: "cucumber",
+      c: "carrot",
+      e: "egg",
+      o: "onion",
+      l: "lettuce",
+      r: "rice",
+      p: "rice-paper",
+      v: "rice-noodles",
+    },
+    lanes: [
+      { axis: "x", at: 5, direction: 1, vehicle: "van" },
+      { axis: "x", at: 6, direction: -1, vehicle: "scooter" },
+    ],
+  },
+  "sky-balloons": {
+    rows: [
+      "~~~~~~~~~~~~~~~~~",
+      "~~~#hesCBBfjl#~~~",
+      "~~~p.........v~~~",
+      "~~~C...1.4...C~~~",
+      "~~~~~~+~~~+~~~~~~",
+      "~~~~~~+~~~+~~~~~~",
+      "~#UUU#+~~~+#PWC#~",
+      "~M...2.~~~.3...O~",
+      "~M.....+++.....K~",
+      "~#ngXC#~~~#CDTC#~",
+      "~~~~~~~~~~~~~~~~~",
+    ],
+    crates: {
+      n: "soup-bones",
+      e: "egg",
+      g: "wheat-noodles",
+      v: "rice-noodles",
+      h: "chicken",
+      s: "shrimp",
+      f: "beef",
+      j: "herbs",
+      l: "lettuce",
+      p: "rice-paper",
+    },
+    planks: [
+      { pivot: { x: 6, y: 4 }, length: 3 },
+      { pivot: { x: 10, y: 4 }, length: 3 },
+      { pivot: { x: 7, y: 8 }, length: 3 },
+    ],
+  },
+  "volcano-rim": {
+    rows: [
+      "#################",
+      "#CbkelCBBCrucoCC#",
+      "#...............#",
+      "#.1...~~~~~...2.#",
+      "#y..~~.....~~..G#",
+      "#h.....CXC.....G#",
+      "#t..~~.....~~..C#",
+      "#.3...~~~~~...4.#",
+      "#...............#",
+      "#CUUFFCPCOCKDTCC#",
+      "#################",
+    ],
+    crates: {
+      b: "bread",
+      k: "pork",
+      e: "egg",
+      l: "lettuce",
+      r: "rice",
+      u: "cucumber",
+      c: "carrot",
+      o: "onion",
+      y: "curry-block",
+      h: "chicken",
+      t: "potato",
+    },
+  },
   "test-kitchen": TEST_KITCHEN,
 };
+
+/** The layout of a theme's fixture, with its lanes and planks. */
+export function fixtureLayoutOf(theme: LevelTheme): LevelLayout {
+  const fixture = LEVEL_FIXTURES[theme];
+  return layoutFromAscii(theme, fixture.rows, fixture.crates, fixture);
+}

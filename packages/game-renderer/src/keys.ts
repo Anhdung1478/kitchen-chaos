@@ -64,6 +64,18 @@ export const LEVEL_THEMES = [
   "test-kitchen",
 ] as const;
 export type LevelTheme = (typeof LEVEL_THEMES)[number];
+/** The people who walk through a street kitchen (game-content's WalkerLook). */
+export const WALKER_LOOKS = ["shopper", "porter", "tourist"] as const;
+export type WalkerLook = (typeof WALKER_LOOKS)[number];
+/** What drives on a road (game-content's VehicleId). */
+export const VEHICLE_IDS = ["van", "scooter"] as const;
+export type VehicleId = (typeof VEHICLE_IDS)[number];
+/** What a volcano throws at a kitchen: the falling rock, its shadow and the burning tile. */
+export const HAZARD_IDS = ["ember", "shadow", "floor-fire"] as const;
+export type HazardId = (typeof HAZARD_IDS)[number];
+/** Things of a level that move or signal and are no station or tile. */
+export const PROP_IDS = ["car-sign", "turning-plank"] as const;
+export type PropId = (typeof PROP_IDS)[number];
 export const CHEF_IDS = ["tomato", "basil", "blueberry", "mango", "taro", "peach"] as const;
 export type ChefId = (typeof CHEF_IDS)[number];
 export const SLOT_COLORS = ["coral", "sky", "lime", "sun"] as const;
@@ -114,6 +126,10 @@ export type ModelFamily =
   | "dish"
   | "station"
   | "tile"
+  | "walker"
+  | "vehicle"
+  | "hazard"
+  | "prop"
   | "env";
 export type ParsedModelKey =
   | { readonly family: "chef"; readonly chef: ChefId }
@@ -134,6 +150,10 @@ export type ParsedModelKey =
   | { readonly family: "dish"; readonly recipe: RecipeId }
   | { readonly family: "station"; readonly station: StationType }
   | { readonly family: "tile"; readonly tile: TileType }
+  | { readonly family: "walker"; readonly look: WalkerLook }
+  | { readonly family: "vehicle"; readonly vehicle: VehicleId }
+  | { readonly family: "hazard"; readonly hazard: HazardId }
+  | { readonly family: "prop"; readonly prop: PropId }
   | { readonly family: "env"; readonly theme: LevelTheme };
 
 function isOneOf<T extends string>(list: readonly T[], value: string | undefined): value is T {
@@ -178,6 +198,14 @@ export function parseModelKey(key: string): ParsedModelKey | null {
       return parts.length === 2 && isOneOf(STATION_TYPES, id) ? { family, station: id } : null;
     case "tile":
       return parts.length === 2 && isOneOf(TILE_TYPES, id) ? { family, tile: id } : null;
+    case "walker":
+      return parts.length === 2 && isOneOf(WALKER_LOOKS, id) ? { family, look: id } : null;
+    case "vehicle":
+      return parts.length === 2 && isOneOf(VEHICLE_IDS, id) ? { family, vehicle: id } : null;
+    case "hazard":
+      return parts.length === 2 && isOneOf(HAZARD_IDS, id) ? { family, hazard: id } : null;
+    case "prop":
+      return parts.length === 2 && isOneOf(PROP_IDS, id) ? { family, prop: id } : null;
     case "env":
       return parts.length === 2 && isOneOf(LEVEL_THEMES, id) ? { family, theme: id } : null;
     default:
@@ -208,6 +236,14 @@ export function formatModelKey(parsed: ParsedModelKey): ModelKey {
       return `station:${parsed.station}`;
     case "tile":
       return `tile:${parsed.tile}`;
+    case "walker":
+      return `walker:${parsed.look}`;
+    case "vehicle":
+      return `vehicle:${parsed.vehicle}`;
+    case "hazard":
+      return `hazard:${parsed.hazard}`;
+    case "prop":
+      return `prop:${parsed.prop}`;
     case "env":
       return `env:${parsed.theme}`;
   }
@@ -240,12 +276,16 @@ function buildAllModelKeys(): readonly ModelKey[] {
   for (const id of RECIPE_IDS) keys.push(`dish:${id}`);
   for (const id of STATION_TYPES) keys.push(`station:${id}`);
   for (const id of TILE_TYPES) keys.push(`tile:${id}`);
+  for (const id of WALKER_LOOKS) keys.push(`walker:${id}`);
+  for (const id of VEHICLE_IDS) keys.push(`vehicle:${id}`);
+  for (const id of HAZARD_IDS) keys.push(`hazard:${id}`);
+  for (const id of PROP_IDS) keys.push(`prop:${id}`);
   for (const id of LEVEL_THEMES) keys.push(`env:${id}`);
   return keys;
 }
 
 /**
- * Every model key: the 93 of id-registry.md that are no dish, one per dish of DISH_TABLE (37), and four per set of
+ * Every model key: the 103 of id-registry.md that are no dish, one per dish of DISH_TABLE (37), and four per set of
  * bread fillings (15): grilled and burnt, without a plate and on one.
  */
 export const ALL_MODEL_KEYS: readonly ModelKey[] = buildAllModelKeys();

@@ -11,7 +11,7 @@ import {
   expectWithinBudget,
   measure,
 } from "../testing/model-assertions";
-import { floorGeometry, setGangplankState, wallGeometry } from "./tiles";
+import { floorGeometry, setGangplankState, THEME_SHAPES, wallGeometry } from "./tiles";
 
 /** Per-cell triangle ceilings: slabs, pavers and wall blocks stay near 100; the floating plank deck and railing are heavier. */
 const tileTriangles = (theme: string): { floor: number; wall: number } =>
@@ -43,9 +43,14 @@ describe.each(LEVEL_THEMES)("tiles, %s", (theme) => {
     it("is a real model in one tile, within its budget, with no new resources on repeat", () => {
       const k = kit();
       const model = k.registry.createSync(`tile:${type}`, { theme });
-      expectModelMeta(model, { key: `tile:${type}`, family: "tile" });
+      // A theme with a drop under its planks draws nothing in a plank cell.
+      expectModelMeta(model, {
+        key: `tile:${type}`,
+        family: "tile",
+        allowEmpty: type === "plank",
+      });
       // The wall's trim cap overhangs by 0.01 so neighbouring walls close up under it.
-      expectFitsFootprint(model, 0.51, 0.51, 1.31);
+      if (!measure(model).box.isEmpty()) expectFitsFootprint(model, 0.51, 0.51, 1.31);
       expectWithinBudget(model, type === "gangplank" ? "gangplank" : "tile");
       expectNoNewResources(k, `tile:${type}`, 5, { theme });
     });
@@ -62,9 +67,9 @@ describe.each(LEVEL_THEMES)("tiles, %s", (theme) => {
     expect(box.min.y).toBeGreaterThanOrEqual(-0.36);
   });
 
-  it("builds walls 1.3 tall, or railings 0.55 tall on the floating restaurant", () => {
+  it("builds walls as tall as the theme's back row", () => {
     const { box } = measure(kit().registry.createSync("tile:wall", { theme }));
-    const expected = theme === "floating-restaurant" ? 0.55 : 1.3;
+    const expected = THEME_SHAPES[theme].walls.back;
     expect(Math.abs(box.max.y - expected)).toBeLessThanOrEqual(0.07);
     expect(box.min.y).toBeCloseTo(0, 3);
   });
@@ -94,6 +99,29 @@ describe.each(LEVEL_THEMES)("tiles, %s", (theme) => {
     expect(front).not.toBe(back);
     front.computeBoundingBox();
     expect(front.boundingBox?.max.y).toBeCloseTo(0.28, 3);
+  });
+});
+
+describe("the shapes of the themes", () => {
+  it("keeps the three kitchens as they were", () => {
+    const kitchen = {
+      surroundings: "ground",
+      floorKind: "solid",
+      walls: { back: 1.3, side: 0.9, front: 0.28 },
+    };
+    expect(THEME_SHAPES["starter-kitchen"]).toEqual(kitchen);
+    expect(THEME_SHAPES["night-market"]).toEqual(kitchen);
+    expect(THEME_SHAPES["floating-restaurant"]).toEqual({
+      surroundings: "water",
+      floorKind: "deck",
+      walls: { back: 0.55, side: 0.55, front: 0.28 },
+    });
+  });
+
+  it("names the surroundings of the new themes", () => {
+    expect(THEME_SHAPES["busy-street"].surroundings).toBe("ground");
+    expect(THEME_SHAPES["sky-balloons"].surroundings).toBe("sky");
+    expect(THEME_SHAPES["volcano-rim"].surroundings).toBe("lava");
   });
 });
 

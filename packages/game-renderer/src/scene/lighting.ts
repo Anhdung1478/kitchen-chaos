@@ -1,4 +1,7 @@
 import { Box3, Color, DirectionalLight, Fog, Group, HemisphereLight, Vector3 } from "three";
+import { LIGHTING as BUSY_STREET } from "../environments/busy-street/lighting";
+import { LIGHTING as SKY_BALLOONS } from "../environments/sky-balloons/lighting";
+import { LIGHTING as VOLCANO_RIM } from "../environments/volcano-rim/lighting";
 import type { LevelTheme } from "../keys";
 import type { RendererKit } from "../kit";
 import { LIGHTING_COLORS, THEMES } from "../style/palette";
@@ -53,10 +56,9 @@ export const LIGHTING_PRESETS: Readonly<Record<LevelTheme, LightingPreset>> = Ob
     fillIntensity: 1.0,
     fog: { color: LIGHTING_COLORS["floating-restaurant"].fog ?? 0, near: 45, far: 110 },
   },
-  // Until their looks are built, the new themes have the light of the test kitchen.
-  "busy-street": TEST_PRESET,
-  "sky-balloons": TEST_PRESET,
-  "volcano-rim": TEST_PRESET,
+  "busy-street": BUSY_STREET,
+  "sky-balloons": SKY_BALLOONS,
+  "volcano-rim": VOLCANO_RIM,
   "test-kitchen": TEST_PRESET,
 });
 

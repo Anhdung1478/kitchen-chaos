@@ -7,15 +7,13 @@ import {
   type Object3D,
   type Texture,
 } from "three";
-import { layoutFromAscii } from "../environments/ascii-layout";
-import { LEVEL_FIXTURES } from "../environments/fixtures";
+import { fixtureLayoutOf } from "../environments/fixtures";
 import type { LevelTheme } from "../keys";
 import type { LevelLayout } from "../types";
 
 /** The layout of a level fixture. */
 export function fixtureLayout(id: LevelTheme): LevelLayout {
-  const fixture = LEVEL_FIXTURES[id];
-  return layoutFromAscii(id, fixture.rows, fixture.crates);
+  return fixtureLayoutOf(id);
 }
 
 /** Visible draw calls and triangles under `root`; every instance of an InstancedMesh counts, a drawless one does not. */

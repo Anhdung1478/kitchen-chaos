@@ -12,16 +12,17 @@ import {
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { setStackCounts } from "../cookware/stacks";
 import { triangleCount } from "../geometry";
-import { LEVEL_THEMES, type LevelTheme, type StationType } from "../keys";
+import { LEVEL_THEMES, type StationType } from "../keys";
 import { createRendererKit, type RendererKit } from "../kit";
 import { getModelMeta, isDynamic, markDynamic } from "../meta";
 import { setHeatActive } from "../stations/heat";
+import { THEME_SHAPES } from "../stations/tiles";
 import { captureConsole } from "../testing/model-assertions";
 import type { LevelLayout } from "../types";
 import { layoutFromAscii } from "./ascii-layout";
 import { expectEnvRespectsGrid } from "./env-guard";
 import { facingYaw, inferFacing } from "./facing";
-import { LEVEL_FIXTURES } from "./fixtures";
+import { fixtureLayoutOf } from "./fixtures";
 import { buildLevel, tileToWorld, type LevelView } from "./level-builder";
 import { findWaterPlanes, markWaterPlane } from "./water-plane";
 
@@ -35,10 +36,7 @@ afterEach(() => {
   for (const k of kits.splice(0)) k.dispose();
 });
 
-const layoutOf = (id: LevelTheme): LevelLayout => {
-  const f = LEVEL_FIXTURES[id];
-  return layoutFromAscii(id, f.rows, f.crates);
-};
+const layoutOf = fixtureLayoutOf;
 
 /** Visible draw calls under `object`. */
 function drawCalls(object: Object3D): number {
@@ -89,19 +87,21 @@ describe.each(LEVEL_THEMES)("buildLevel %s", (id) => {
     const envLive = level.root.getObjectByName("env-live");
     if (envLive === undefined) throw new Error("no env-live group");
     // The floating restaurant's water plane is budgeted on its own and left out of the stats.
-    // At most one water plane per level, and only the floating restaurant has one.
+    // At most one water plane per level: none on the ground, one on the water, sky and lava may have one.
     const planes = findWaterPlanes(level.root);
-    expect(planes.length).toBeLessThanOrEqual(1);
-    expect(planes.length).toBe(id === "floating-restaurant" ? 1 : 0);
+    const around = THEME_SHAPES[id].surroundings;
+    expect(planes.length).toBeLessThanOrEqual(around === "ground" ? 0 : 1);
+    if (around === "water") expect(planes.length).toBe(1);
     const water = planes[0];
     if (water !== undefined) expect(water.parent).toBe(envLive);
     const waterCalls = water === undefined ? 0 : 1;
     const waterTriangles = water === undefined ? 0 : triangleCount(water.geometry);
-    // Every finished kitchen has lamps: two calls for all their light. The test kitchen has none, nor
-    // have the new themes until their looks are built.
+    // Every old kitchen has lamps: two calls for all their light. The test kitchen has none, and a new theme may
+    // have them.
     const pools = level.root.getObjectByName("light-pools")?.children.length ?? 0;
-    const lamps = ["starter-kitchen", "night-market", "floating-restaurant"].includes(id);
-    expect(pools).toBe(lamps ? 2 : 0);
+    if (["starter-kitchen", "night-market", "floating-restaurant"].includes(id))
+      expect(pools).toBe(2);
+    else expect(id === "test-kitchen" ? [0] : [0, 2]).toContain(pools);
     expect(level.stats.drawCalls).toBe(
       drawCalls(staticGroup(level)) + 2 + drawCalls(envLive) - waterCalls + pools,
     );
@@ -362,6 +362,70 @@ describe("buildLevel anchors and dynamic parts", () => {
     level.setGangplank(0.5, false);
     expect(plank?.position.x).toBeCloseTo(0.49, 6);
     expect(() => buildLevel(k, layoutOf("starter-kitchen")).setGangplank(0, true)).not.toThrow();
+  });
+});
+
+describe("buildLevel road, gates and planks", () => {
+  /** The tile models a level asks for, with how each is turned. */
+  const tilesOf = (layout: LevelLayout): { key: string; yaw: number; x: number; z: number }[] => {
+    const k = kit();
+    const create = vi.spyOn(k.registry, "createSync");
+    buildLevel(k, layout);
+    return create.mock.calls.flatMap(([key], i) => {
+      const made = create.mock.results[i]?.value as Object3D;
+      return /^tile:(road|gate|plank)$/.test(key)
+        ? [{ key, yaw: made.rotation.y, x: made.position.x, z: made.position.z }]
+        : [];
+    });
+  };
+  const count = (tiles: readonly { key: string }[], key: string): number =>
+    tiles.filter((t) => t.key === key).length;
+
+  it("draws each road cell, road in the gates at a lane's ends and a gate in the others", () => {
+    const tiles = tilesOf(layoutOf("busy-street"));
+    // Two lanes of 15 road cells and 2 gates each; a walkers' gate in the back and the front wall, two at the pavement.
+    expect(count(tiles, "tile:road")).toBe(2 * 17);
+    expect(count(tiles, "tile:gate")).toBe(4);
+    expect(tiles.find((t) => t.key === "tile:gate" && t.x === 0.5)?.yaw).toBeCloseTo(Math.PI / 2);
+  });
+
+  it("turns the road of a lane along y", () => {
+    const layout = layoutFromAscii(
+      "busy-street",
+      ["#H#", "#:#", "#H#"],
+      {},
+      {
+        lanes: [{ axis: "y", at: 1, direction: 1, vehicle: "van" }],
+      },
+    );
+    const tiles = tilesOf(layout);
+    expect(tiles.map((t) => [t.key, t.yaw])).toEqual([
+      ["tile:road", Math.PI / 2],
+      ["tile:road", Math.PI / 2],
+      ["tile:road", Math.PI / 2],
+    ]);
+  });
+
+  it("draws each plank cell, and no water quad where the environment draws the drop", () => {
+    const layout = layoutOf("sky-balloons");
+    const tiles = tilesOf(layout);
+    expect(count(tiles, "tile:plank")).toBe(layout.tiles.filter((t) => t === "plank").length);
+    const k = kit();
+    const create = vi.spyOn(k.registry, "createSync");
+    buildLevel(k, layout);
+    expect(create.mock.calls.filter(([key]) => key === "tile:water")).toHaveLength(0);
+  });
+});
+
+describe("buildLevel of the old kitchens", () => {
+  // Measured before the themes got their shapes: a change here is a change of their look.
+  it.each([
+    ["starter-kitchen", 8, 54_166],
+    ["night-market", 14, 91_171],
+    ["floating-restaurant", 13, 118_239],
+    ["test-kitchen", 4, 21_373],
+  ] as const)("%s has the same static statistics as before", (theme, drawCalls_, triangles) => {
+    expect(buildLevel(kit(), layoutOf(theme)).stats).toEqual({ drawCalls: drawCalls_, triangles });
   });
 });
 

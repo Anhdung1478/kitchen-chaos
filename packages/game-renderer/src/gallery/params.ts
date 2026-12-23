@@ -52,6 +52,10 @@ export const GALLERY_FAMILIES: readonly ModelFamily[] = [
   "dish",
   "station",
   "tile",
+  "walker",
+  "vehicle",
+  "hazard",
+  "prop",
   "env",
 ];
 /** Every look an ingredient can have (the IngredientLook type), in display order. */

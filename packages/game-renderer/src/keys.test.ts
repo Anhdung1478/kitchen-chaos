@@ -12,9 +12,27 @@ import {
 } from "./keys.js";
 
 describe("model keys", () => {
-  it("lists 196 unique keys that round-trip", () => {
-    expect(ALL_MODEL_KEYS).toHaveLength(196);
-    expect(new Set(ALL_MODEL_KEYS).size).toBe(196);
+  it("knows the keys of the walkers, vehicles, hazards and props", () => {
+    const moving = ["walker", "vehicle", "hazard", "prop"];
+    expect(ALL_MODEL_KEYS.filter((k) => moving.includes(k.split(":")[0] ?? ""))).toEqual([
+      "walker:shopper",
+      "walker:porter",
+      "walker:tourist",
+      "vehicle:van",
+      "vehicle:scooter",
+      "hazard:ember",
+      "hazard:shadow",
+      "hazard:floor-fire",
+      "prop:car-sign",
+      "prop:turning-plank",
+    ]);
+    expect(parseModelKey("walker:postman")).toBeNull();
+    expect(parseModelKey("prop:car-sign:left")).toBeNull();
+  });
+
+  it("lists 206 unique keys that round-trip", () => {
+    expect(ALL_MODEL_KEYS).toHaveLength(206);
+    expect(new Set(ALL_MODEL_KEYS).size).toBe(206);
     for (const key of ALL_MODEL_KEYS) {
       const parsed = parseModelKey(key);
       expect(parsed, key).not.toBeNull();
