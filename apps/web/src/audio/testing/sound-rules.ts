@@ -1,6 +1,7 @@
 import { expect } from "vitest";
 import { createAudioEngine, oneShotRegistry } from "../engine";
 import type { NoiseBuffers, OneShotName, OneShotSynth, PlayOptions } from "../types";
+import { NOISE_MAX_OFFSET_S } from "../voice";
 import {
   createFakeContext,
   FakeBiquadFilterNode,
@@ -241,6 +242,23 @@ function checkSources(s: PlayedSound, maxSeconds: number): void {
   );
 }
 
+/**
+ * The "noise fits its buffer" rule: a noise source that does not loop must not outlive its buffer at
+ * the largest random offset it can start at, or it falls silent in mid-envelope with a click.
+ */
+export function checkNoiseFitsBuffer(s: Pick<SoundGraph, "nodes">): void {
+  for (const src of s.nodes) {
+    if (!(src instanceof FakeBufferSourceNode) || src.loop) continue;
+    const seconds = (src.stoppedAt ?? Infinity) - (src.startedAt ?? 0);
+    const duration = src.buffer?.duration ?? 0;
+    rule(
+      "noise fits its buffer",
+      NOISE_MAX_OFFSET_S + seconds <= duration + 1e-9,
+      `${seconds.toFixed(3)} s from an offset of up to ${NOISE_MAX_OFFSET_S} s in a ${duration} s buffer`,
+    );
+  }
+}
+
 function checkTimes(s: SoundGraph): void {
   for (const node of s.nodes) {
     for (const param of node.params()) {
@@ -456,6 +474,7 @@ export function checkGraphRules(s: SoundGraph): void {
   checkTimes(s);
   checkFrequencies(s);
   checkLevels(s);
+  checkNoiseFitsBuffer(s);
 }
 
 /** `nodes` pins the exact node count (voice set-up included); `maxNodes` only bounds it. */
@@ -476,7 +495,7 @@ export function frequencyLog(s: PlayedSound): number[] {
  * - Rule names (in the error message): "anchored ramps", "positive exponential endpoints", "sources",
  *   "sources started", "sources stopped", "sources stopped after the envelope floor", "nothing in the
  *   past", "length", "frequency range", "out untouched", "everything reaches out", "summed peak",
- *   "node count", "gain scaling".
+ *   "node count", "gain scaling", "noise fits its buffer".
  * - gain 1: anchored ramps (first event of each param is a set; every ramp starts at or after the
  *   previous event), exponential ramps start from and end at >= 0.0001, every source is started and
  *   stopped at a finite time not before its layer's envelope ends and no later than `maxSeconds`
@@ -489,6 +508,7 @@ export async function expectSoundRules(name: OneShotName, limits: SoundLimits): 
   const full = await playSound(name);
   checkAnchoring(full);
   checkSources(full, limits.maxSeconds);
+  checkNoiseFitsBuffer(full);
   checkTimes(full);
   checkFrequencies(full);
   checkLevels(full);

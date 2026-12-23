@@ -401,6 +401,7 @@ const RECIPES: Array<[OneShotName, PathRow[]]> = [
     [
       {
         source: "pink",
+        loop: true,
         start: 0,
         stop: 0.49 + 0.015,
         nodes: [

@@ -186,6 +186,8 @@ export interface PrimitiveRow {
   attack: number;
   decay: number;
   peak: number;
+  /** Looping noise only. */
+  loop?: true;
   /** Filters before the layer gain, as rows. */
   filters?: readonly NodeRow[];
 }
@@ -197,6 +199,7 @@ export function primitiveRow(o: PrimitiveRow): PathRow {
   return {
     source: o.source,
     ...(o.freq !== undefined ? { freq: o.freq } : {}),
+    ...(o.loop ? { loop: o.loop } : {}),
     start: o.at,
     stop: floorAt + 0.015,
     nodes: [...(o.filters ?? []), { node: "gain", value: env }],

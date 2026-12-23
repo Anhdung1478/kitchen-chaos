@@ -1,9 +1,12 @@
-import { EXP_FLOOR, MIN_ATTACK_S, type Voice } from "../voice";
+import { NOISE_SECONDS } from "../noise";
+import { EXP_FLOOR, MIN_ATTACK_S, NOISE_MAX_OFFSET_S, type Voice } from "../voice";
 
 /** How long a source runs on after its envelope reaches the floor, before `stop`. */
 export const STOP_TAIL_S = 0.015;
 /** Bright waveforms (triangles, broadband noise) go through a low-pass at this cutoff or lower (the plan's 8 kHz rule). */
 export const BRIGHT_LOWPASS_HZ = 8000;
+/** The longest a noise source can play from any random offset without reaching its buffer's end. */
+const NOISE_ALWAYS_LEFT_S = NOISE_SECONDS - NOISE_MAX_OFFSET_S;
 const MIN_HZ = 20;
 const MAX_HZ = 20000;
 
@@ -111,7 +114,8 @@ export interface NoiseBurstOptions {
 
 /**
  * A noise source (random buffer offset, chosen by the voice) through optional filters, with its own
- * layer gain; same envelope and stop rules as `tone`.
+ * layer gain; same envelope and stop rules as `tone`. A burst that the buffer cannot always finish
+ * loops it.
  */
 export function noiseBurst(v: Voice, o: NoiseBurstOptions): void {
   const t = v.t0 + (o.at ?? 0);
@@ -133,6 +137,7 @@ export function noiseBurst(v: Voice, o: NoiseBurstOptions): void {
   tail.connect(layer);
   layer.connect(v.out);
   const end = layerEnvelope(v, layer, t, o.attackMs, o.decayMs, o.peak);
+  src.loop = end + STOP_TAIL_S - t > NOISE_ALWAYS_LEFT_S;
   v.start(src, t);
   v.stop(src, end + STOP_TAIL_S);
 }

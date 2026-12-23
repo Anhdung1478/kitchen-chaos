@@ -171,7 +171,8 @@ const fireStart: OneShotSynth = (v, p) => {
 /** "Pssh-ahh": a held, band-passed pink hiss with a relieved falling sine under it. */
 const fireOut: OneShotSynth = (v, p) => {
   const t = v.t0;
-  const src = v.noise("pink");
+  // Looped: its 505 ms are a little more than the buffer can always give.
+  const src = v.noise("pink", true);
   const high = v.filter("highpass", clampHz(1500 * p.pitch));
   const band = v.filter("bandpass", clampHz(4000 * p.pitch), 0.8);
   const layer = v.gain(0);

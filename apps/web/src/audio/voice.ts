@@ -5,7 +5,7 @@ export const MIN_ATTACK_S = 0.003;
 /** Exponential ramps never go below this (they cannot reach 0). */
 export const EXP_FLOOR = 0.0001;
 /** Noise sources start at a random offset in [0, this) seconds into their 2 s buffer. */
-const NOISE_MAX_OFFSET_S = 1.5;
+export const NOISE_MAX_OFFSET_S = 1.5;
 
 export type EnvPoint = readonly ["set" | "lin" | "exp", number, number];
 

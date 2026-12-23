@@ -12,6 +12,7 @@ const SOUNDS: OneShotSpec[] = [
     rows: [
       primitiveRow({
         source: "brown",
+        loop: true,
         at: 0,
         attack: 0.9,
         decay: 2.1,
