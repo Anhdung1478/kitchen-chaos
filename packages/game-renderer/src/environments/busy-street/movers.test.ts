@@ -172,11 +172,17 @@ describe("the cars and their signs", () => {
       rig.root.rotation.y = yaw;
       rollWheels(rig, way);
       rig.root.updateMatrixWorld(true);
-      for (const part of [rig.body, rig.front, rig.rear]) {
-        const shown = copies(view, `vehicle:${id}|${part.name}`);
-        expect(shown).toHaveLength(1);
-        expectMatrix(shown[0], part.matrixWorld);
-      }
+      const bodies = copies(view, `vehicle:${id}|body`);
+      expect(bodies).toHaveLength(1);
+      expectMatrix(bodies[0], rig.body.matrixWorld);
+      // The axles of the van are alike and share a mesh, those of the scooter are not.
+      const axles =
+        id === "van"
+          ? copies(view, "vehicle:van|axle-front")
+          : ["axle-front", "axle-rear"].flatMap((name) => copies(view, `vehicle:scooter|${name}`));
+      expect(axles).toHaveLength(2);
+      expectMatrix(axles[0], rig.front.matrixWorld);
+      expectMatrix(axles[1], rig.rear.matrixWorld);
     }
     view.setCars([]);
     expect(copies(view, "vehicle:van|body")).toHaveLength(0);
@@ -226,6 +232,16 @@ describe("the cars and their signs", () => {
     ]);
   });
 
+  it("lights up well beyond the lamp box, within the budget of a prop", () => {
+    const sign = kit().registry.createSync("prop:car-sign", { theme });
+    const { lampA } = signParts(sign);
+    lampA.visible = true;
+    const { size } = measure(lampA);
+    // At 48 pixels a tile, 29 of them; the box is 0.27 tiles high.
+    expect(size.x).toBeGreaterThanOrEqual(0.6);
+    expectWithinBudget(sign, "prop");
+  });
+
   it("blinks the two lights of a sign in turn, only while its lane is lit", () => {
     const { kit: k, view } = level();
     const { lampA, lampB } = signParts(k.registry.createSync("prop:car-sign", { theme }));
@@ -266,7 +282,7 @@ describe("the cars and their signs", () => {
 describe("the pools", () => {
   const stages = [...listLevels(), ...UPCOMING_LEVELS].filter((l) => l.theme === theme);
 
-  it("hold every walker and car of every stage at every moment of its match, with one to spare", () => {
+  it("hold every walker and car of every stage at every moment of its match, with plenty to spare", () => {
     expect(stages).toHaveLength(5);
     let mostWalkers = 0;
     let mostCars = 0;
@@ -307,8 +323,7 @@ describe("the pools", () => {
       }
     }
     expect({ mostWalkers, mostCars }).toEqual({ mostWalkers: 2, mostCars: 1 });
-    expect(CAPACITY.walkersPerLook).toBeGreaterThan(mostWalkers);
-    expect(CAPACITY.carsPerLane).toBeGreaterThan(mostCars);
+    expect(CAPACITY).toEqual({ walkersPerLook: 12, carsPerLane: 4 });
   });
 
   it("makes as many as it says, and leaves out who comes after", () => {
@@ -325,11 +340,19 @@ describe("the pools", () => {
     );
     for (const look of WALKER_LOOKS)
       expect(copies(view, `walker:${look}|body`)).toHaveLength(crowd);
-    view.setCars(Array.from({ length: 6 }, (_, i) => ({ vehicle: "van", x: i, y: 2, angle: 0 })));
+    view.setCars(
+      Array.from({ length: CAPACITY.carsPerLane + 2 }, (_, i) => ({
+        vehicle: "van",
+        x: i,
+        y: 2,
+        angle: 0,
+      })),
+    );
     expect(copies(view, "vehicle:van|body")).toHaveLength(CAPACITY.carsPerLane);
+    expect(copies(view, "vehicle:van|axle-front")).toHaveLength(2 * CAPACITY.carsPerLane);
   });
 
-  it("costs a frame at most 17 draw calls, however many are on the move", () => {
+  it("costs a frame at most 16 draw calls, however many are on the move", () => {
     const { view } = level();
     const movers = view.root.getObjectByName("movers");
     const meshes: Object3D[] = [];
@@ -337,6 +360,6 @@ describe("the pools", () => {
       if (o instanceof InstancedMesh) meshes.push(o);
     });
     expect(movers?.children).toHaveLength(meshes.length);
-    expect(meshes).toHaveLength(17);
+    expect(meshes).toHaveLength(16);
   });
 });

@@ -12,13 +12,14 @@ import { rigVehicle, rollWheels, type VehicleRig } from "./vehicles.js";
 const THEME = "busy-street";
 /**
  * The most walkers of one look, and vehicles for each lane of their kind, that are drawn at once. In the five stages
- * there are never more than two walkers of a look and one car of a lane at a time (movers.test.ts).
+ * there are never more than two walkers of a look and one car of a lane at a time (movers.test.ts). Room costs no draw
+ * call, so there is plenty of it: whoever comes on top of that is not drawn, but still stands in the chefs' way.
  */
-export const CAPACITY = { walkersPerLook: 5, carsPerLane: 2 } as const;
+export const CAPACITY = { walkersPerLook: 12, carsPerLane: 4 } as const;
 /** Where the sign stands: just outside its lane's edge, and near the outer edge of the entry gate's cell. */
 const SIGN = { beside: 0.05, inset: 0.14 } as const;
 /** Flashes of the sign each second, one lamp after the other, and how much a lamp grows in its flash. */
-const FLASH = { perSecond: 4, from: 0.85, to: 1.2 } as const;
+const FLASH = { perSecond: 4, from: 0.9, to: 1.25 } as const;
 
 /**
  * Beside the lane's entry, on the side away from the other lanes. Its face is towards the camera whichever way the

@@ -17,6 +17,8 @@ interface Axle {
   readonly name: "axle-front" | "axle-rear";
   readonly z: number;
   readonly radius: number;
+  /** Axles of one vehicle with the same name here have the same wheels, and share their geometry. */
+  readonly wheels: string;
   /** The wheels, round the axle's own middle. */
   readonly parts: () => PartSpec[];
 }
@@ -62,8 +64,8 @@ const vanWheels = (): PartSpec[] => [
 /** A rounded little delivery van: teal below, cream above, a yellow stripe between. */
 const VAN: Vehicle = {
   axles: [
-    { name: "axle-front", z: 0.56, radius: VAN_WHEEL.radius, parts: vanWheels },
-    { name: "axle-rear", z: -0.56, radius: VAN_WHEEL.radius, parts: vanWheels },
+    { name: "axle-front", z: 0.56, radius: VAN_WHEEL.radius, wheels: "axle", parts: vanWheels },
+    { name: "axle-rear", z: -0.56, radius: VAN_WHEEL.radius, wheels: "axle", parts: vanWheels },
   ],
   body: () => {
     const side = 0.425;
@@ -150,12 +152,14 @@ const SCOOTER: Vehicle = {
     {
       name: "axle-front",
       z: 0.49,
+      wheels: "axle-front",
       radius: SCOOTER_WHEEL,
       parts: () => wheel(RIDE, SCOOTER_WHEEL, 0.075),
     },
     {
       name: "axle-rear",
       z: -0.4,
+      wheels: "axle-rear",
       radius: SCOOTER_WHEEL,
       parts: () => [...wheel(RIDE, SCOOTER_WHEEL, 0.075), ...wheel(-0.312, SCOOTER_WHEEL, 0.05)],
     },
@@ -238,9 +242,9 @@ export function createVehicle(ctx: ModelContext, id: VehicleId): Object3D {
   const root = new Group();
   root.name = ctx.key;
   const { body, axles } = VEHICLES[id];
-  const add = (name: string, parts: () => PartSpec[]): Mesh => {
+  const add = (name: string, parts: () => PartSpec[], shape = name): Mesh => {
     const mesh = new Mesh(
-      kit.geometries.get(`vehicle:${id}|${name}`, () => bakeParts(parts())),
+      kit.geometries.get(`vehicle:${id}|${shape}`, () => bakeParts(parts())),
       kit.materials.matte,
     );
     mesh.name = name;
@@ -250,7 +254,8 @@ export function createVehicle(ctx: ModelContext, id: VehicleId): Object3D {
     return mesh;
   };
   add("body", body);
-  for (const { name, z, radius, parts } of axles) add(name, parts).position.set(0, radius, z);
+  for (const { name, z, radius, wheels, parts } of axles)
+    add(name, parts, wheels).position.set(0, radius, z);
   return withMeta(ctx, root, "vehicle");
 }
 

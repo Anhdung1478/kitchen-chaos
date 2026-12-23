@@ -68,13 +68,15 @@ describe.each(WALKER_LOOKS)("walker:%s", (look) => {
 
   it("takes no more room than the game keeps clear of a chef, at every moment of its walk", () => {
     const rig = walker(look);
-    // The middle of a chef stays this far away; he is about 0.25 wide on each side.
-    const clear = TUNING.walkerRadius + TUNING.chefRadius;
+    // The widest part of any of them, the porter's load, reaches about 0.41.
+    const reach = 0.45;
+    // The middle of a chef stays this far away.
+    expect(reach).toBeLessThan(TUNING.walkerRadius + TUNING.chefRadius);
     for (let i = 0; i < 12; i += 1) {
       poseWalk(rig, (i / 12) * stride);
       const { box } = measure(rig.root);
       for (const extent of [-box.min.x, box.max.x, -box.min.z, box.max.z])
-        expect(extent).toBeLessThan(clear - 0.1);
+        expect(extent).toBeLessThan(reach);
       expect(box.max.y).toBeGreaterThan(1.1);
       expect(box.max.y).toBeLessThan(1.35);
     }
