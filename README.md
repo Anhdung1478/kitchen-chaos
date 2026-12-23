@@ -1,8 +1,14 @@
 # Kitchen Chaos
 
-An original online 3D co-op cooking game for 1–4 players, played in PC browsers (the interface is in English and Vietnamese). Alone or with friends in one shared kitchen, you chop, cook, plate and serve orders against the clock. There are three chapters with 3, 5 and 7 stages (15 kitchens). Winning a stage with 1 star opens the next one. In a room, the host's progress decides which stages can be played; everyone in the team keeps the stars in their own progress. Grilled bread can be filled without a plate, but serving needs a plate. There are 37 dishes of 2 to 4 ingredients in six families (bánh mì, rice, phở, rolls, ramen, curry); each stage offers two to six of them, and the first chapter only those of 2 or 3. A host who is alone in a room can start at once, without the ready flag. A forgotten password can be reset with a code sent by email.
+An original online 3D co-op cooking game for 1–4 players, played in PC browsers (the interface is in English and Vietnamese). Alone or with friends in one shared kitchen, you chop, cook, plate and serve orders against the clock. There are six chapters with 30 stages (90 stars): Starter Kitchen (Bếp Tập Sự), Night Market (Chợ Đêm), Floating Restaurant (Nhà Hàng Nổi), Busy Street (Phố Đông Người), Sky Balloons (Khinh Khí Cầu) and Volcano Rim (Miệng Núi Lửa). Winning a stage with 1 star opens the next one. In a room, the host's progress decides which stages can be played; everyone in the team keeps the stars in their own progress. Grilled bread can be filled without a plate, but serving needs a plate. There are 37 dishes of 2 to 4 ingredients in six families (bánh mì, rice, phở, rolls, ramen, curry); each stage offers two to six of them, and the first chapter only those of 2 or 3. A host who is alone in a room can start at once, without the ready flag. A forgotten password can be reset with a code sent by email.
 
-**Status (2026-12-22):** Milestones 1–11 complete. The production stack has been built, run and played through a Cloudflare quick tunnel; there is no public deployment.
+The last three chapters make the kitchen itself the challenge:
+
+- **Busy Street:** people walk through the kitchen and push chefs aside, and from the third stage cars knock out a chef on the road for 2 seconds.
+- **Sky Balloons:** the kitchen is split between baskets over open sky, joined by planks that keep turning.
+- **Volcano Rim:** eruptions drop embers that set the floor on fire, to be put out with the extinguisher.
+
+**Status (2026-12-23):** Milestones 1–11 complete. Milestone 12 (chapters 4 to 6) is built; its full gate and real-browser pass have not run yet. The production stack has been built, run and played through a Cloudflare quick tunnel; there is no public deployment.
 
 ## Requirements
 
@@ -89,6 +95,8 @@ PostgreSQL, through Prisma (`prisma/schema.prisma`). Eight models: `User` (accou
 
 ## Test results
 
+These results are from before Milestone 12 (chapters 4 to 6), which has not had its gate yet.
+
 The unit tests were run on 2026-12-23 at commit 9606cf3. The integration and end-to-end numbers are the tests there are at that commit, counted without running them; their last full run, without retries, was on 2026-12-22 at commit 3bf85b2 and all passed.
 
 - `pnpm exec eslint .`, `pnpm typecheck` and `pnpm exec prettier --check .`: clean.
@@ -113,10 +121,12 @@ The full list is in [docs/known-limitations.md](docs/known-limitations.md). The 
 - No email verification, so an account registered with an invented address cannot be recovered.
 - PC browsers only: no phone, tablet or touch support. Tested in Chromium only; Firefox was not tested, and Macs and Safari are not supported for now.
 - Star thresholds and difficulty are model estimates that no human team has tuned yet.
+- Chapters 4 to 6 have not been looked at in a running game by a person, and on a slow or uneven connection a chef beside walkers, cars or fire is corrected visibly at times.
 - Small stutters at match start and at the first quality switch during a match.
 
 ## Next steps
 
+- Run the gate of Milestone 12: all the tests, a real-browser pass of the new stages and frame times on 4-5, 5-5 and 6-5.
 - A human playtest of the stages to tune star thresholds, difficulty and burn timing.
 - Judge the sound by ear, and have the owner confirm the Vietnamese wording.
 - Try Firefox, and Macs and Safari if anyone needs them.
