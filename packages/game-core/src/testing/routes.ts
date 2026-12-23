@@ -180,6 +180,42 @@ export function findRoute(
   return null;
 }
 
+/**
+ * Whether fire leaves any way to a goal for a chef who starts now and never has to wait: false means that
+ * findRoute finds none either. It costs next to nothing, while a findRoute in vain looks through every tile
+ * at every moment of the next minute. A tile an ember is about to hit is open for who passes in time.
+ */
+export function mayReach(
+  state: MatchState,
+  from: TilePos,
+  isGoal: (x: number, y: number) => boolean,
+): boolean {
+  const { width } = state.level;
+  const f = forecastOf(state);
+  const seen = new Set([from.y * width + from.x]);
+  let ring: TilePos[] = [from];
+  for (let steps = 1; ring.length > 0; steps++) {
+    if (ring.some((t) => isGoal(t.x, t.y))) return true;
+    const arrive = state.tick + steps * STEP_SLICES * SLICE;
+    const next: TilePos[] = [];
+    const add = (t: TilePos): void => {
+      const key = t.y * width + t.x;
+      if (seen.has(key) || f.burnsFrom(t.x, t.y) <= arrive) return;
+      seen.add(key);
+      next.push(t);
+    };
+    for (const at of ring) {
+      for (const [dx, dy] of STEPS) {
+        const t = { x: at.x + dx, y: at.y + dy };
+        if (isWorkTile(state, t.x, t.y)) add(t);
+      }
+      for (const c of crossingsOf(state)) if (same(c.from, at)) add(c.to);
+    }
+    ring = next;
+  }
+  return false;
+}
+
 /** The legs of the way that ends in `node`; the waits on a tile go into the start of the next leg. */
 function legsTo(
   state: MatchState,

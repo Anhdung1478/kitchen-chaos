@@ -14,6 +14,14 @@ export function maxPathWait(state: MatchState): number {
   return longestWait(state.level) + 60;
 }
 
+/**
+ * The limit for fighting fires: a whole match. When half the kitchen burns, a chef may be at it until the
+ * end; it plays on, and the end of the match ends the script.
+ */
+export function fightTicks(state: MatchState): number {
+  return state.endsAtTick - state.startsAtTick;
+}
+
 /** The most rounds in a row a loop may go without a single step of the driver. */
 const MAX_STILL_ROUNDS = 100;
 

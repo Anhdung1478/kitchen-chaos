@@ -9,8 +9,8 @@ import { getPlayer, tickMatch, type MatchState, type PlayerState, type Slot } fr
 import { TICK_DT } from "../physics";
 import { createCarefulNavigator, needsCare } from "./careful";
 import { forecastOf } from "./forecast";
-import { accessTiles, isOnRoute, stationById } from "./kitchenMap";
-import { wayTo } from "./routes";
+import { accessTiles, isOnRoute, isWorkTile, stationById } from "./kitchenMap";
+import { mayReach, wayTo } from "./routes";
 import { feed } from "./run";
 
 /** Neighbour order for every BFS here: +x, +y, −x, −y. */
@@ -426,11 +426,15 @@ export function createDriver(
     maxTicks = DEFAULT_WALK_TICKS,
     goal = "any of the tiles",
   ): boolean => {
-    const cutOff = (): boolean => {
+    const goalsNow = (): ((x: number, y: number) => boolean) => {
       const goals = tiles();
-      const isGoal = (x: number, y: number) => goals.some((g) => g.x === x && g.y === y);
-      return wayTo(state, chefTile(playerIn(state, slot)), isGoal) === null;
+      return (x, y) => goals.some((g) => g.x === x && g.y === y);
     };
+    const here = chefTile(playerIn(state, slot));
+    const cutOff = (): boolean =>
+      wayTo(state, chefTile(playerIn(state, slot)), goalsNow()) === null;
+    // Closed in by fire: whoever waits for a way asks every tick, and the walker would look for one each time.
+    if (isWorkTile(state, here.x, here.y) && !mayReach(state, here, goalsNow())) return false;
     return walk(slot, createCarefulNavigator(state, slot, tiles, nav), maxTicks, goal, cutOff);
   };
 

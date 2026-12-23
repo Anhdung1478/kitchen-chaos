@@ -15,7 +15,7 @@ import { quantizeFacing } from "../physics";
 import type { Driver } from "./driver";
 import { embersInSight, forecastOf, walkTicks } from "./forecast";
 import { accessTiles, isWorkTile, STEPS, stationById } from "./kitchenMap";
-import { maxPathWait, press, stepLimit, WALK_TICKS } from "./moves";
+import { fightTicks, press, stepLimit, WALK_TICKS } from "./moves";
 import { wayTo } from "./routes";
 
 /** What burns, or will when the ember on its way lands. */
@@ -390,7 +390,7 @@ function homeOf(state: MatchState): StationInstance | null {
 /** One round with the extinguisher: every danger, and what stands between the chef and the station. */
 function fight(d: Driver, slot: Slot, stationId: number | null, step: string): boolean {
   const { state } = d;
-  const limit = stepLimit(d, 2 * WALK_TICKS + maxPathWait(state), `${step}: put out the fires`);
+  const limit = stepLimit(d, fightTicks(state), `${step}: put out the fires`);
   const wait = (): void => {
     limit();
     if (!dodge(d, slot)) d.idle(1);
@@ -458,7 +458,7 @@ function fight(d: Driver, slot: Slot, stationId: number | null, step: string): b
 export function mindTheFires(d: Driver, slot: Slot, stationId: number | null, step: string): void {
   const { state } = d;
   if (volcano(state) === null && state.level.stations.every((s) => s.fire === null)) return;
-  const limit = stepLimit(d, WALK_TICKS + maxPathWait(state), `${step}: get past the fires`);
+  const limit = stepLimit(d, fightTicks(state), `${step}: get past the fires`);
   for (;;) {
     const must = stationId !== null && obstacle(state, slot, stationId) !== null;
     const risky = dangers(state);

@@ -15,12 +15,11 @@ import {
   waitCarefully,
 } from "./firefighter";
 import { cheapest, createDistances, placeable, routeOf, stationById } from "./kitchenMap";
-import { maxPathWait, press, stepLimit, targets, WALK_TICKS } from "./moves";
+import { fightTicks, maxPathWait, press, stepLimit, targets, WALK_TICKS } from "./moves";
 
 /** Every wait for cooking, chopping or washing allows the content's time plus this many ticks. */
 const WAIT_MARGIN = 600;
-/** The limit for clearing the kitchen after something burnt, and for the tries at one dish. */
-const TIDY_TICKS = 7200;
+/** The limit for the tries at one dish. */
 const MAX_DISHES = 6;
 /** How often a chef sets out for a station again after fire closed the way or lit the station. */
 const MAX_TRIES = 20;
@@ -333,7 +332,7 @@ function nextToClear(state: MatchState, slot: Slot): { id: number; what: string 
 
 /** After something burnt or an order ran out: bins all food, and puts every vessel back where a dish starts from. */
 export function tidyUp(d: Driver, slot: Slot, step: string): void {
-  const limit = stepLimit(d, TIDY_TICKS, step);
+  const limit = stepLimit(d, fightTicks(d.state), step);
   for (;;) {
     limit();
     const next = nextToClear(d.state, slot);
