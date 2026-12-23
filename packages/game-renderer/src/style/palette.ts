@@ -162,7 +162,7 @@ export const FOOD = {
     stem: 0x5fbf4a,
     mound: 0x2a9a48,
     /** Chopped: cool greens, so that they are not lettuce, from dark to light, so that they show on any counter. */
-    choppedMound: 0x25884a,
+    choppedMound: 0x2a9450,
     chopped: 0x3dbd64,
     choppedLight: 0x7ae695,
     /** The whole sprig on the heap: a leaf green, off the cool greens under it. */
