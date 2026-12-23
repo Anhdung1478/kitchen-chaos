@@ -87,15 +87,15 @@ Workspace packages export their TypeScript source directly; there is no per-pack
 
 PostgreSQL, through Prisma (`prisma/schema.prisma`). Eight models: `User` (account, with the all-stages flag), `PlayerProfile` (display name, chef, lifetime totals), `PlayerSettings` (audio, graphics, key bindings, language), `Session` (a hashed session token per sign-in), `PasswordReset` (a user's one open password reset: a hashed code with its tries, or, once the right code was typed, a hashed token; each with an expiry), `Match` (one finished match: level, score, stars, times), `MatchParticipant` (each player's slot, chef, stats and personal-best flag in a match) and `LevelProgress` (best score, best stars and matches played per player and level). Positions, items, orders in progress and rooms are never stored. The tables, constraints and write rules are in [docs/database-schema.md](docs/database-schema.md).
 
-## Test results (2026-12-22, at commit 3bf85b2)
+## Test results
 
-One run without retries.
+The unit tests were run on 2026-12-23 at commit 9606cf3. The integration and end-to-end numbers are the tests there are at that commit, counted without running them; their last full run, without retries, was on 2026-12-22 at commit 3bf85b2 and all passed.
 
 - `pnpm exec eslint .`, `pnpm typecheck` and `pnpm exec prettier --check .`: clean.
-- `pnpm test`: 386 files, 9130 tests pass.
-- `pnpm test:integration`: 16 files, 363 tests pass.
-- `pnpm e2e`: 28 of 28 tests pass (14 spec files, run as 18 and 10).
-- `pnpm e2e:prod` (the built app served by the real server): 3 of 3 pass.
+- `pnpm test`: 405 files, 9541 tests pass.
+- `pnpm test:integration`: 16 files, 375 tests.
+- `pnpm e2e`: 28 tests in 14 spec files.
+- `pnpm e2e:prod` (the built app served by the real server): 3 tests.
 - Coverage: every case in the required-coverage table of [docs/implementation-plan.md](docs/implementation-plan.md) was covered (46 of 46, counted on 2026-12-22 at commit f1b717b; not measured again since).
 - Real-browser pass (headed Chromium on an RTX 2060 SUPER at 1280x720, scripted key presses, not human play): a new account won 1-1, 1-2 and 1-3 in order with the Next stage button; bread was filled without a plate, then plated and served; two players with a host change; the server refused a locked stage; four players in 2-1 (2 stars) and 3-2 (played to the end, 0 stars, not won); the all-stages flag; 3-7 won alone with 1 star. The first dish pictures appeared after 0 to 2 s. No defects. Median frame time 6.1 ms, 95th percentile at most 12.2 ms.
 - Not covered by that pass: 3 players, a reconnect in the new stages, a throw over the water in 3-5, a team win in Chapter 3, and full matches of 2-4, 2-5, 3-1 and 3-3 to 3-6. Sound, other browsers and human play were not checked. Password reset was last tried in the browser at commit c052600; sending real mail was not tried.
