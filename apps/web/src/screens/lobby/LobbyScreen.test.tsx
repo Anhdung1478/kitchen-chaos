@@ -312,6 +312,70 @@ describe("host-only rules", () => {
   });
 });
 
+describe("while the match starts", () => {
+  const marks = () =>
+    [0, 1].map((slot) => screen.getByTestId(`lobby-slot-${slot}`).getAttribute("data-ready"));
+  const held = () =>
+    ["lobby-leave", "lobby-ready", "lobby-start"].map(
+      (id) => screen.getByTestId(id).getAttribute("aria-disabled") === "true",
+    );
+  const readyRoom = (over: Partial<RoomState> = {}) =>
+    room([player(0, ME, { ready: true }), player(1, OTHER, { ready: true })], over);
+  /** What the server sends as the match begins: it has cleared the ready marks. */
+  const begun = (over: Partial<RoomState> = {}) =>
+    room(twoPlayers(), { phase: "countdown", matchId: THIRD, ...over });
+
+  it("keeps the ready marks and holds the buttons from the accepted start on", async () => {
+    const d = deferred<AckResult<null>>();
+    mocks.start.mockReturnValue(d.promise);
+    renderLobby(readyRoom());
+    const before = marks();
+    const readyText = screen.getByTestId("lobby-ready").textContent;
+    expect(before).toEqual(["true", "true"]);
+    expect(held()).toEqual([false, false, false]);
+    await userEvent.click(screen.getByTestId("lobby-start"));
+    setRoom(begun());
+    expect(marks()).toEqual(before);
+    await act(async () => d.resolve(ok));
+    setRoom(begun({ phase: "playing" }));
+    expect(marks()).toEqual(before);
+    expect(held()).toEqual([true, true, true]);
+    expect(screen.getByTestId("lobby-ready").textContent).toBe(readyText);
+    expect(screen.queryByTestId("lobby-start-hint")).toBeNull();
+    await userEvent.click(screen.getByTestId("lobby-ready"));
+    expect(mocks.setReady).not.toHaveBeenCalled();
+  });
+
+  it("keeps a guest's lobby too, and says nothing of marks that went", () => {
+    renderLobby(readyRoom({ hostUserId: OTHER }));
+    setRoom(begun({ hostUserId: OTHER }));
+    expect(marks()).toEqual(["true", "true"]);
+    expect(held()).toEqual([true, true, true]);
+    expect(screen.getByTestId("lobby-announcer")).toHaveTextContent(/^$/);
+  });
+
+  it("stays live after a refused start", async () => {
+    mocks.start.mockResolvedValue({ ok: false, code: "players_not_ready" });
+    renderLobby(readyRoom());
+    await userEvent.click(screen.getByTestId("lobby-start"));
+    expect(await screen.findByTestId("lobby-error")).toBeInTheDocument();
+    expect(held()).toEqual([false, false, false]);
+    setRoom(room([player(0, ME, { ready: true }), player(1, OTHER)]));
+    expect(marks()).toEqual(["true", "false"]);
+  });
+
+  it("is live again at once when the match does not begin", () => {
+    renderLobby(readyRoom());
+    setRoom(begun());
+    setRoom(room(twoPlayers()));
+    expect(marks()).toEqual(["false", "false"]);
+    expect(held()).toEqual([false, false, true]);
+    setRoom(begun());
+    act(() => useRoom.getState().setRoom(null));
+    expect(screen.queryByTestId("lobby")).toBeNull();
+  });
+});
+
 describe("own chef and ready state", () => {
   it("sets the chef, highlighting it at once and keeping it for the server's state", async () => {
     const d = deferred<AckResult<null>>();

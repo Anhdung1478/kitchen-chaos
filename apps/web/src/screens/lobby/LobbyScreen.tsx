@@ -41,12 +41,17 @@ function ErrorText({ code, testId }: { code: string | null; testId: string }) {
 export function LobbyScreen() {
   const t = useT();
   const navigate = useNavigate();
-  const room = useRoom((s) => s.room);
+  const live = useRoom((s) => s.room);
+  // The start of a match clears the ready marks before this screen goes: until then it stays as it was
+  // in the lobby. Any other news (the room is back in the lobby, or gone) shows at once.
+  const [room, setRoom] = useState(live);
+  if (live !== room && (live === null || live.phase === "lobby")) setRoom(live);
+  const starting = live !== null && live.phase !== "lobby";
   const connected = useRoom((s) => s.status === "connected");
   const user = useSession((s) => s.user);
   const userId = user?.id;
-  const isHost = useRoom((s) => selectIsHost(s, userId));
-  const me = useRoom((s) => selectMyPlayer(s, userId));
+  const isHost = selectIsHost({ room }, userId);
+  const me = selectMyPlayer({ room }, userId);
   const [errors, setErrors] = useState<Errors>(NO_ERRORS);
   const [chefChoice, setChefChoice] = useState<string | null>(null);
   const chefReq = useRequest();
@@ -219,7 +224,7 @@ export function LobbyScreen() {
                 value={chefChoice ?? myChef ?? ""}
                 onChange={pickChef}
                 testIdPrefix="lobby-chef"
-                disabled={me === null || chefReq.pending}
+                disabled={me === null || chefReq.pending || starting}
                 wornBy={wornByOthers}
               />
               <ErrorText code={errors.chef} testId="lobby-chef-error" />
@@ -242,7 +247,7 @@ export function LobbyScreen() {
               isHost={isHost}
               value={room.levelId}
               onChange={pickLevel}
-              disabled={!isHost || levelReq.pending}
+              disabled={!isHost || levelReq.pending || starting}
               describedBy={described.length > 0 ? described.join(" ") : undefined}
             />
             <ErrorText code={errors.level} testId="lobby-level-error" />
@@ -253,7 +258,7 @@ export function LobbyScreen() {
         <div className={styles.actions} data-plate="">
           <Button
             variant="ghost"
-            loading={leaveReq.pending}
+            loading={leaveReq.pending || starting}
             onClick={leave}
             data-testid="lobby-leave"
           >
@@ -269,7 +274,7 @@ export function LobbyScreen() {
           <Button
             variant={ready ? "ready" : canStart ? "secondary" : "primary"}
             size="lg"
-            loading={readyReq.pending}
+            loading={readyReq.pending || starting}
             disabled={me === null || !connected}
             onClick={toggleReady}
             data-testid="lobby-ready"
@@ -285,7 +290,7 @@ export function LobbyScreen() {
           <Button
             variant="primary"
             size="lg"
-            loading={startReq.pending}
+            loading={startReq.pending || (starting && isHost)}
             disabled={!canStart || !connected}
             onClick={start}
             data-testid="lobby-start"

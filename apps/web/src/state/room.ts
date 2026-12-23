@@ -51,12 +51,15 @@ export const useRoom: UseBoundStore<StoreApi<RoomStoreState>> = create<RoomStore
 }));
 
 /** This player's entry in the room (`userId` is the session user's `id`). */
-export function selectMyPlayer(s: RoomStoreState, userId: string | undefined): RoomPlayer | null {
+export function selectMyPlayer(
+  s: Pick<RoomStoreState, "room">,
+  userId: string | undefined,
+): RoomPlayer | null {
   if (userId === undefined || s.room === null) return null;
   return s.room.players.find((p) => p.userId === userId) ?? null;
 }
 
-export function selectIsHost(s: RoomStoreState, userId: string | undefined): boolean {
+export function selectIsHost(s: Pick<RoomStoreState, "room">, userId: string | undefined): boolean {
   return userId !== undefined && s.room !== null && s.room.hostUserId === userId;
 }
 
