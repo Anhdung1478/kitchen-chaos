@@ -116,8 +116,12 @@ describe.each(PLAYER_COUNTS)("the whole campaign, %i players", (players) => {
       expect(slack(start), start.levelId).toBeLessThan(slack(before.start));
 
       expect(end.load, end.levelId).toBeGreaterThan(before.end.load);
-      const mostSlack = BY_WORK.has(id) ? MOST_END_SLACK * slack(endOfOld) : slack(before.end);
-      expect(slack(end), end.levelId).toBeLessThanOrEqual(mostSlack);
+      if (BY_WORK.has(id)) {
+        const mostSlack = MOST_END_SLACK * slack(endOfOld);
+        expect(slack(end), end.levelId).toBeLessThanOrEqual(mostSlack);
+      } else {
+        expect(slack(end), end.levelId).toBeLessThan(slack(before.end));
+      }
 
       expect(start.load, start.levelId).toBeLessThan(before.end.load);
       expect(slack(start), start.levelId).toBeGreaterThan(slack(before.end));

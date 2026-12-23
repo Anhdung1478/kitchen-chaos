@@ -171,7 +171,20 @@ A plank is closed most of the time: with two directions a chef waits 2.6 s on av
 | 5-5 | 3 | 18 s | 4 | 188 s | 55.3 s | 106% | 337 | 125 / 310 / 535 |
 | 5-5 | 4 | 13 s | 5 | 172 s | 54.4 s | 107% | 300 | 160 / 405 / 725 |
 
-- **The model sees only the plank on the chef's way.** In 5-2 and 5-4 another plank joins the same two balloons while this one points away. A chef who walks to it waits less, so these two stages are easier than the table says. If planks that take turns closed the way only while they turn, an order would take about 29 s instead of 35 s in 5-2 and about a third less in 5-4. 2 and 3 stars there are the first numbers to look at after a playtest.
+- **The model sees only the plank on the chef's way.** In 5-2 and 5-4 another plank joins the same two balloons while this one points away. A chef who walks to it waits less, so these two stages are easier than the table says. The other limit is a second plank that costs nothing to reach, so that the way is closed only during the 0.8 s of each turn. We ran the model once with that wait, 0.8² / (2 × (rest + turn)) seconds for a crossing, and with everything else unchanged. An order then takes 28 s instead of 35 s in 5-2 and 36 s instead of 54 s in 5-4 (alone), and the stars would be:
+
+  | Stage | Players | Stars now | Stars with a free second plank |
+  | --- | --- | --- | --- |
+  | 5-2 | 1 | 45 / 120 / 195 | 60 / 150 / 260 |
+  | 5-2 | 2 | 95 / 235 / 415 | 120 / 295 / 495 |
+  | 5-2 | 3 | 145 / 355 / 610 | 180 / 445 / 705 |
+  | 5-2 | 4 | 190 / 475 / 800 | 210 / 565 / 930 |
+  | 5-4 | 1 | 60 / 110 / 175 | 60 / 145 / 255 |
+  | 5-4 | 2 | 85 / 215 / 380 | 130 / 325 / 555 |
+  | 5-4 | 3 | 130 / 325 / 585 | 200 / 505 / 855 |
+  | 5-4 | 4 | 190 / 470 / 805 | 275 / 685 / 1125 |
+
+  This is an upper bound, because the way to the other plank does cost time. By it, 2 and 3 stars could be 16% to 33% higher in 5-2 and 32% to 55% higher in 5-4 at most. A playtest has to settle it; these are the first numbers to look at.
 - Pork rice with egg takes 69 s in 5-4, far more than its other dishes. It is ordered less often there (15%), so that the step from 5-3 is not too large.
 - The model does not count throws from balloon to balloon, which save whole crossings.
 
@@ -213,7 +226,9 @@ For Chapters 4 to 6 one of these rules is looser: the last stage may give up to 
 
 In Chapters 1 to 3 the seconds per dish that 2 and 3 stars ask for follow the work of the dishes at every player count. The one uneven place is 2 stars alone: 3-4 and 3-7 ask for about one dish every 92 and 100 s, 3-5 and 3-6 for one every 74 s. The average chef finishes 3 dishes in the first two and 4 in the others, and nothing lies between. It is left as it is.
 
-**Alone, 1 and 2 stars lie close together in the late stages.** The average player finishes 3 dishes in 4-5, 5-3 to 5-5 and 6-2 to 6-5, as in 3-4 and 3-7. 1 star is never less than two dishes served late, so there is exactly one dish between the two scores, 45 to 55 points. A fourth dish is out of reach: at the average player's pace even the nearest of these stages would have to last about half a minute longer. Only in 5-2 was it near enough: there the two curries, which take the least work, are ordered a little more often for 1 and 2 players, and the average player finishes 4. It does no harm: 2 stars always need one dish more than 1 star, and 1 star is what opens the next stage. Above 100% load, as in 4-5, 5-5 and 6-5 alone, the average player cannot serve every order that is scheduled; none runs out before the match ends, or it would show in the test.
+**Alone, 1 and 2 stars lie close together in the late stages.** The average player finishes 3 dishes in 4-5, 5-3 to 5-5 and 6-2 to 6-5, as in 3-4 and 3-7. 1 star is never less than two dishes served late, so there is exactly one dish between the two scores, 45 to 55 points. A fourth dish is out of reach: at the average player's pace even the nearest of these stages would have to last about half a minute longer. Only in 5-2 was it near enough: there the two curries, which take the least work, are ordered a little more often for 1 and 2 players, and the average player finishes 4. It does no harm: 2 stars always need one dish more than 1 star, and 1 star is what opens the next stage.
+
+**Alone, the load is above 100% in 4-5, 5-5 and 6-5** (112%, 119% and 124%). Load is the work of all scheduled orders over the team's whole time, so not even a chef who never pauses could make them all at the modelled work per order. The last order inflates the number, because it comes too late to be made: without it the loads are 96%, 102% and 109%. No order expires because of it: at the average player's pace every open order is still inside its deadline when the match ends, which the test checks.
 
 ## Which numbers to trust
 
