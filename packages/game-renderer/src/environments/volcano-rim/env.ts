@@ -1,81 +1,78 @@
-import { Group, Mesh, PlaneGeometry, type Object3D } from "three";
-import { bakeParts } from "../../geometry.js";
+import { Group, Mesh, type Material, type Object3D } from "three";
+import { bakeParts, type PartSpec } from "../../geometry.js";
+import type { RendererKit } from "../../kit.js";
 import { markDynamic, setModelMeta } from "../../meta.js";
-import type { LightPool } from "../../overlays/light-pool.js";
+import { createGlowSprites } from "../../overlays/glow.js";
 import type { ModelContext } from "../../registry.js";
 import type { LevelLayout } from "../../types.js";
+import { ownWithObject } from "../env-lifecycle.js";
 import { fixtureLayoutOf } from "../fixtures.js";
-import type { IsBurning } from "../lamps.js";
-import { COLORS } from "./palette.js";
+import { createCone, createConeGlow } from "./cone.js";
+import { lampGlassParts, lampGlows, lampParts } from "./lamps.js";
+import { createLava } from "./lava.js";
+import { boulderParts, columnParts, crackParts } from "./rocks.js";
+import { ringPlan, SIDES } from "./ring.js";
+import { createStones } from "./stones.js";
 
-/** The light of this kitchen's lamps (overlays/light-pool.ts): none yet. */
-export const volcanoRimPools: (layout: LevelLayout, isBurning: IsBurning) => LightPool[] = () => [];
+export { volcanoRimPools } from "./lamps.js";
 
-/** The lava plane (below the floor), and the cone behind the kitchen. */
-export const VOLCANO = {
-  lava: { y: -0.3, size: 80 },
-  cone: { radius: 4, height: 4, behind: 6 },
-} as const;
+function layer(
+  kit: RendererKit,
+  layout: LevelLayout,
+  name: string,
+  material: Material,
+  parts: readonly PartSpec[],
+): Mesh[] {
+  if (parts.length === 0) return [];
+  // The outline of the lava pools decides where a crack may run, so the tiles are part of the name.
+  const outline = layout.tiles.map((t) => t.charAt(0)).join("");
+  const mesh = new Mesh(
+    kit.geometries.get(`env:volcano-rim|${layout.width}|${outline}|${name}`, () =>
+      bakeParts(parts),
+    ),
+    material,
+  );
+  mesh.name = name;
+  return [mesh];
+}
 
 /**
- * The crater round the kitchen, a placeholder: a flat lava plane, a cone behind and a glow on its top. The glow is the
- * dynamic mesh "cone-glow": movers.ts swells it with the rumble.
+ * The crater round the kitchen: the moving lava under and round it, the cone behind with its crater and streams,
+ * basalt columns out in the lava, boulders, loose stones and cream lanterns on the wall, and thin cracks in the floor.
+ * Live parts: the lava, the lanterns' halos, and what movers.ts drives in an eruption, "cone-glow" and "env-stones".
  */
 export function createVolcanoRimEnv(ctx: ModelContext): Object3D {
   const { kit } = ctx;
   const layout = ctx.variant.layout ?? fixtureLayoutOf("volcano-rim");
-  const { width, height } = layout;
-  const { lava, cone } = VOLCANO;
+  const { matte, unlit } = kit.materials;
   const root = new Group();
   root.name = ctx.key;
-  const pool = new Mesh(
-    kit.geometries.get(`env:volcano-rim|${width}x${height}|lava`, () =>
-      bakeParts([
-        {
-          shape: { kind: "geometry", geometry: new PlaneGeometry(lava.size, lava.size) },
-          color: COLORS.lava,
-          rotation: [-Math.PI / 2, 0, 0],
-          position: [width / 2, lava.y, height / 2],
-        },
-      ]),
-    ),
-    kit.materials.unlit,
+  const lava = createLava(kit, layout);
+  ownWithObject(kit, lava.mesh, { dispose: () => lava.dispose() });
+  const { lamps, boulders } = ringPlan(layout);
+  const columns = columnParts(layout);
+  const halos = createGlowSprites(kit, lampGlows(lamps));
+  markDynamic(halos);
+  root.add(
+    lava.mesh,
+    ...createCone(kit, layout),
+    createConeGlow(kit, layout),
+    // A mesh for each side of the kitchen, so that none reaches over the play field; the level merges them.
+    ...SIDES.flatMap((side) => {
+      const own = lamps.filter((l) => l.side === side);
+      return [
+        ...layer(kit, layout, `env-rocks-${side}`, matte, [
+          ...columns[side],
+          ...boulderParts(boulders.filter((b) => b.side === side)),
+          ...lampParts(own),
+        ]),
+        ...layer(kit, layout, `env-lamp-glass-${side}`, unlit, lampGlassParts(own)),
+      ];
+    }),
+    ...layer(kit, layout, "env-cracks", unlit, crackParts(layout)),
+    createStones(kit, layout),
+    halos,
   );
-  pool.name = "env-lava";
-  const mountain = new Mesh(
-    kit.geometries.get(`env:volcano-rim|${width}|cone`, () =>
-      bakeParts([
-        {
-          shape: {
-            kind: "cylinder",
-            radiusTop: 0.8,
-            radiusBottom: cone.radius,
-            height: cone.height,
-            radialSegments: 12,
-          },
-          color: COLORS.cone,
-          position: [width / 2, cone.height / 2 + lava.y, -cone.behind],
-        },
-      ]),
-    ),
-    kit.materials.matte,
-  );
-  mountain.name = "env-cone";
-  const glow = new Mesh(
-    kit.geometries.get("env:volcano-rim|glow", () =>
-      bakeParts([
-        {
-          shape: { kind: "sphere", radius: 0.7, widthSegments: 10, heightSegments: 6 },
-          color: COLORS.glow,
-        },
-      ]),
-    ),
-    kit.materials.unlit,
-  );
-  glow.name = "cone-glow";
-  glow.position.set(width / 2, cone.height + lava.y, -cone.behind);
-  markDynamic(glow);
-  root.add(pool, mountain, glow);
   setModelMeta(root, {
     key: ctx.key,
     family: "env",

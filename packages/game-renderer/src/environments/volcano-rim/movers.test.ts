@@ -1,60 +1,206 @@
-import { InstancedMesh, Matrix4, Vector3, type Object3D } from "three";
+import { Box3, Color, InstancedMesh, Matrix4, Mesh, Vector3, type Object3D } from "three";
 import { afterEach, describe, expect, it } from "vitest";
+import { triangleCount } from "../../geometry";
 import { createRendererKit, type RendererKit } from "../../kit";
+import { BUDGETS } from "../../style/proportions";
+import { measure } from "../../testing/model-assertions";
+import type { EruptionPose } from "../../types";
 import { fixtureLayoutOf } from "../fixtures";
 import { buildLevel, type LevelView } from "../level-builder";
+import { EMBER_RADIUS } from "./hazards";
+import { CAPACITY } from "./movers";
+import { COLORS, THEME } from "./palette";
 
 const kits: RendererKit[] = [];
-function level(): LevelView {
-  const kit = createRendererKit();
-  kits.push(kit);
-  return buildLevel(kit, fixtureLayoutOf("volcano-rim"));
+function kit(reducedMotion = false): RendererKit {
+  const k = createRendererKit({ reducedMotion });
+  kits.push(k);
+  return k;
 }
+const level = (k = kit()): LevelView => buildLevel(k, fixtureLayoutOf("volcano-rim"));
 afterEach(() => {
   for (const k of kits.splice(0)) k.dispose();
 });
 
-function instances(view: LevelView, key: string): Vector3[] {
-  const mesh = view.root.getObjectByName("movers")?.getObjectByName(key);
-  if (!(mesh instanceof InstancedMesh)) throw new Error(`no ${key}`);
+const pose = (part: Partial<EruptionPose>): EruptionPose => ({
+  rumble: 0,
+  shadows: [],
+  fires: [],
+  ...part,
+});
+
+function instanced(view: LevelView, name: string): InstancedMesh {
+  const mesh = view.root.getObjectByName(name);
+  if (!(mesh instanceof InstancedMesh)) throw new Error(`no ${name}`);
+  return mesh;
+}
+
+/** Where each drawn copy is, and how large. */
+function copies(view: LevelView, name: string): { at: number[]; scale: number }[] {
+  const mesh = instanced(view, name);
   if (!mesh.visible) return [];
   const matrix = new Matrix4();
   return Array.from({ length: mesh.count }, (_, i) => {
     mesh.getMatrixAt(i, matrix);
-    return new Vector3().setFromMatrixPosition(matrix);
+    return {
+      at: new Vector3().setFromMatrixPosition(matrix).toArray(),
+      scale: new Vector3().setFromMatrixScale(matrix).x,
+    };
   });
 }
 
-describe("the eruption", () => {
-  it("lays a shadow on every marked tile and drops the ember in the last of its growth", () => {
+describe("the shadow", () => {
+  it("rings every marked tile in full size and fills the ring as it grows", () => {
     const view = level();
-    view.setEruption({
-      rumble: 0,
-      shadows: [
-        { x: 2, y: 3, grown: 0.2 },
-        { x: 4, y: 5, grown: 0.8 },
-      ],
-      fires: [],
-    });
-    expect(instances(view, "hazard:shadow").map((p) => [p.x, p.z])).toEqual([
-      [2.5, 3.5],
-      [4.5, 5.5],
-    ]);
-    const [ember, ...others] = instances(view, "hazard:ember");
-    expect(others).toHaveLength(0);
-    expect([ember?.x, ember?.z]).toEqual([4.5, 5.5]);
-    expect(ember?.y).toBeCloseTo(3.2, 5);
+    const sizes: number[] = [];
+    for (const grown of [0, 0.25, 0.5, 0.75, 1]) {
+      view.setEruption(pose({ shadows: [{ x: 2, y: 3, grown }] }));
+      const [ring] = copies(view, "shadow-ring");
+      expect([ring?.at[0], ring?.at[2], ring?.scale]).toEqual([2.5, 3.5, 1]);
+      const [fill] = copies(view, "shadow-fill");
+      expect([fill?.at[0], fill?.at[2]]).toEqual([2.5, 3.5]);
+      expect(fill?.at[1] ?? 1).toBeLessThan(ring?.at[1] ?? 0);
+      sizes.push(fill?.scale ?? 0);
+    }
+    expect(sizes).toEqual([...sizes].sort((a, b) => a - b));
+    expect(new Set(sizes).size).toBe(5);
+    // Full, it reaches the ring's inner edge.
+    expect(sizes.at(-1)).toBe(1);
+    const radius = (name: string): number =>
+      new Box3().setFromObject(new Mesh(instanced(view, name).geometry)).max.x;
+    expect(radius("shadow-fill")).toBeLessThan(radius("shadow-ring"));
+    expect(radius("shadow-ring")).toBeLessThan(0.5);
   });
 
-  it("shows the burning tiles, swells the glow with the rumble, and clears everything again", () => {
+  it("stands out from the ground without any colour: its rim is far lighter, its inside far darker", () => {
+    const luminance = (hex: number): number => {
+      const c = new Color(hex);
+      return 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b + 0.05;
+    };
+    for (const floor of [THEME.floorA, THEME.floorB]) {
+      expect(luminance(COLORS.shadowRim) / luminance(floor)).toBeGreaterThan(4);
+      expect(luminance(floor) / luminance(COLORS.shadow)).toBeGreaterThan(2.5);
+    }
+  });
+});
+
+describe("the ember", () => {
+  it("falls onto its tile in the last 0.4 of the shadow's growth, and only then", () => {
+    const view = level();
+    const heightAt = (grown: number): number | undefined => {
+      view.setEruption(
+        pose({
+          shadows: [
+            { x: 2, y: 3, grown: 0.1 },
+            { x: 4, y: 5, grown },
+          ],
+        }),
+      );
+      const embers = copies(view, "hazard:ember");
+      expect(embers.length).toBeLessThanOrEqual(1);
+      if (embers[0] !== undefined) expect([embers[0].at[0], embers[0].at[2]]).toEqual([4.5, 5.5]);
+      return embers[0]?.at[1];
+    };
+    for (const grown of [0, 0.3, 0.59]) expect(heightAt(grown)).toBeUndefined();
+    const heights = [0.61, 0.7, 0.8, 0.9, 1].map((g) => heightAt(g) ?? 0);
+    expect(heights).toEqual([...heights].sort((a, b) => b - a));
+    expect(heights[0]).toBeGreaterThan(5);
+    // It lands on the floor, not in it.
+    expect(heights.at(-1)).toBeCloseTo(EMBER_RADIUS, 5);
+  });
+});
+
+describe("the burning tiles", () => {
+  it("lie on their tiles, and clear away with everything else", () => {
+    const view = level();
+    view.setEruption(
+      pose({ rumble: 1, shadows: [{ x: 1, y: 2, grown: 1 }], fires: [{ x: 7, y: 8 }] }),
+    );
+    expect(copies(view, "hazard:floor-fire")).toEqual([{ at: [7.5, 0, 8.5], scale: 1 }]);
+    view.setEruption(pose({}));
+    for (const name of ["shadow-ring", "shadow-fill", "hazard:ember", "hazard:floor-fire"])
+      expect(instanced(view, name).visible, name).toBe(false);
+  });
+
+  it("lie flat enough to walk past, inside their tile", () => {
+    const { box } = measure(kit().registry.createSync("hazard:floor-fire"));
+    expect(Math.max(box.max.x, -box.min.x, box.max.z, -box.min.z)).toBeLessThanOrEqual(0.5);
+    expect(box.min.y).toBeGreaterThanOrEqual(-0.03);
+    expect(box.max.y).toBeLessThan(0.2);
+  });
+
+  it("with ten embers and forty fires stay a small part of a frame", () => {
+    const view = level();
+    view.setEruption(
+      pose({
+        shadows: Array.from({ length: 10 }, (_, i) => ({ x: 1 + i, y: 2, grown: 0.9 })),
+        fires: Array.from({ length: CAPACITY }, (_, i) => ({ x: 1 + (i % 15), y: 3 + (i % 5) })),
+      }),
+    );
+    const movers = view.root.getObjectByName("movers") as Object3D;
+    expect(measure(movers).drawCalls).toBeLessThanOrEqual(5);
+    expect(triangleCount(movers)).toBeLessThanOrEqual((BUDGETS.frame.triangles ?? 0) * 0.1);
+    // More than there is room for: no error, and nothing over the capacity.
+    const many = Array.from({ length: CAPACITY + 5 }, () => ({ x: 1, y: 2, grown: 1 }));
+    expect(() => view.setEruption(pose({ shadows: many, fires: many }))).not.toThrow();
+    for (const name of ["shadow-ring", "shadow-fill", "hazard:ember", "hazard:floor-fire"])
+      expect(instanced(view, name).count, name).toBe(CAPACITY);
+  });
+});
+
+describe("the rumble", () => {
+  it("swells the glow on the cone, and lets it sink again", () => {
     const view = level();
     const glow = view.root.getObjectByName("cone-glow") as Object3D;
-    view.setEruption({ rumble: 1, shadows: [], fires: [{ x: 7, y: 8 }] });
-    expect(instances(view, "hazard:floor-fire").map((p) => p.toArray())).toEqual([[7.5, 0, 8.5]]);
-    expect(glow.scale.x).toBe(2);
-    view.setEruption({ rumble: 0, shadows: [], fires: [] });
-    for (const key of ["hazard:shadow", "hazard:ember", "hazard:floor-fire"])
-      expect(instances(view, key)).toEqual([]);
-    expect(glow.scale.x).toBe(1);
+    const scales = [0, 0.5, 1, 0].map((rumble) => {
+      view.setEruption(pose({ rumble }));
+      return glow.scale.x;
+    });
+    expect(scales).toEqual([1, 1.5, 2, 1]);
+  });
+
+  const heights = (view: LevelView): number[] =>
+    copies(view, "env-stones").map((s) => s.at[1] ?? 0);
+
+  it("makes the stones hop, higher with more of it, and lie down after it", () => {
+    const k = kit();
+    const view = level(k);
+    const rest = heights(view);
+    expect(rest.length).toBeGreaterThan(5);
+    const highest = (rumble: number): number => {
+      let top = 0;
+      for (let i = 0; i < 30; i += 1) {
+        k.time.value += 1 / 60;
+        view.setEruption(pose({ rumble }));
+        heights(view).forEach((y, s) => {
+          expect(y).toBeGreaterThanOrEqual((rest[s] ?? 0) - 1e-6);
+          top = Math.max(top, y - (rest[s] ?? 0));
+        });
+      }
+      return top;
+    };
+    expect(highest(0)).toBe(0);
+    const low = highest(0.3);
+    expect(low).toBeGreaterThan(0.03);
+    expect(highest(1)).toBeGreaterThan(2 * low);
+    view.setEruption(pose({}));
+    expect(heights(view)).toEqual(rest);
+  });
+
+  it("leaves the stones lying with reduced motion, also when it is turned on in mid-hop", () => {
+    const still = kit(true);
+    const view = level(still);
+    const rest = heights(view);
+    still.time.value = 1.23;
+    view.setEruption(pose({ rumble: 1 }));
+    expect(heights(view)).toEqual(rest);
+    still.setReducedMotion(false);
+    view.setEruption(pose({ rumble: 1 }));
+    expect(heights(view)).not.toEqual(rest);
+    still.setReducedMotion(true);
+    view.setEruption(pose({ rumble: 1 }));
+    expect(heights(view)).toEqual(rest);
+    // The glow still tells of it.
+    expect(view.root.getObjectByName("cone-glow")?.scale.x).toBe(2);
   });
 });
