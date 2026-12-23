@@ -8,7 +8,7 @@ The last three chapters make the kitchen itself the challenge:
 - **Sky Balloons:** the kitchen is split between baskets over open sky, joined by planks that keep turning.
 - **Volcano Rim:** eruptions drop embers that set the floor on fire, to be put out with the extinguisher.
 
-**Status (2026-12-23):** Milestones 1–11 complete. Milestone 12 (chapters 4 to 6) is built; its full gate and real-browser pass have not run yet. The production stack has been built, run and played through a Cloudflare quick tunnel; there is no public deployment.
+**Status (2026-12-23):** Milestones 1–11 complete. Milestone 12 (chapters 4 to 6) is built apart from its last server and end-to-end tests, which are being written; its full gate and real-browser pass have not run yet. The production stack has been built, run and played through a Cloudflare quick tunnel; there is no public deployment.
 
 ## Requirements
 
@@ -121,7 +121,7 @@ The full list is in [docs/known-limitations.md](docs/known-limitations.md). The 
 - No email verification, so an account registered with an invented address cannot be recovered.
 - PC browsers only: no phone, tablet or touch support. Tested in Chromium only; Firefox was not tested, and Macs and Safari are not supported for now.
 - Star thresholds and difficulty are model estimates that no human team has tuned yet.
-- Chapters 4 to 6 have not been looked at in a running game by a person, and on a slow or uneven connection a chef beside walkers, cars or fire is corrected visibly at times.
+- Chapters 4 to 6 have not been looked at in a running game by a person. On a slow or uneven connection a chef beside walkers or a floor fire is corrected visibly at times; the knock-out by a car is not predicted, and on a badly stalling connection cars hop back.
 - Small stutters at match start and at the first quality switch during a match.
 
 ## Next steps

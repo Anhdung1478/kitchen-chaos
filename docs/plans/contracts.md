@@ -732,10 +732,11 @@ export interface LevelRuntime {
   world: CollisionWorld;               // solid map with dynamic tiles in their starting state
 }
 
-/** Pure. Applies the profile's extraStations for playerCount, then parses as in §2.2. Throws on an invalid grid. */
 /** joins[i] belongs to def.directions[i]: the tiles from the pivot outwards when the plank joins two
  *  baskets there (all of them `+`, and the next tile a floor without a station), else null. */
 export interface PlankRuntime { def: TurningPlank; joins: (TilePos[] | null)[] }
+
+/** Pure. Applies the profile's extraStations for playerCount, then parses as in §2.2. Throws on an invalid grid. */
 /** In the collision world at the start: walls, water, gates and stations are solid, a plank tile unless it
  *  joins in its plank's first direction, a gangplank tile unless it starts extended. */
 export function loadLevel(def: LevelDef, playerCount: PlayerCount): LevelRuntime;
@@ -1588,7 +1589,7 @@ Each station, and each burning floor tile, gets work from at most one player per
 - **Ignition:** `fire = { spreadTicks: 0, sprayTicks: 0 }`, emit `fireStart`, then `burnEverythingOn` (every ingredient on the station, also inside cookware, a container or bread; the `burnTicks` of cookware with contents, or of the ingredient on a grill, goes up to 480 if it was lower, so burnt food neither warns nor emits `burnt` later). While a station is burning, `tickFire` calls `burnEverythingOn` every tick. A burning station heats nothing.
 - **Spread:** each burning station, in id order, does `spreadTicks += 1`. At `ticks(fireSpreadSeconds)` (600) it resets to 0. The candidates are its 4 orthogonal neighbours, in id order, that are `flammable` (counter, board, stove, grill) and not burning. With n ≥ 1 candidates, it ignites `candidates[rng.int(n)]`. A station ignited by a spread this tick doesn't spread this tick, so it spreads 600 ticks after it was lit; a station lit by heat (`tickHeat`, earlier in the same tick) is counted in the tick it was lit, so it spreads 599 ticks after its ignition tick. The sink is not `flammable` and never burns.
 - **Extinguish:** `workSpray` adds `sprayTicks += 1` on the target. At `ticks(extinguishSeconds)` (90): `fire = null`, emit `fireOut`.
-- **Burning floor tiles** (only an eruption lights the floor, §5.14): after the stations, `tickFire` counts each burning tile's spread in the same way, row by row. A tile lights flammable neighbour stations only, never another floor tile. `workSprayTile` adds `sprayTicks += 1`; at 90 the fire ends: the tile is walkable again, emit `floorFireOut {sprayed: true}`. A tile that nobody sprays out ends `ticks(floorFireSeconds)` (1800) after it began, `sprayed: false`. A tile lit at tick L therefore lights a neighbour at L + 599 (and L + 1199), and ends at L + 1800.
+- **Burning floor tiles** (only an eruption lights the floor, §5.14): after the stations, `tickFire` counts each burning tile's spread in the same way, row by row. A tile lights flammable neighbour stations only, never another floor tile. `workSprayTile` adds `sprayTicks += 1`; at 90 the fire ends: the tile is walkable again, emit `floorFireOut {sprayed: true}`. A tile that nobody sprays out ends `ticks(floorFireSeconds)` (1800) after it began, `sprayed: false`. A tile lit at tick L therefore spreads at L + 599, L + 1199 and L + 1799 (one tick before it ends at L + 1800), each time only if a flammable neighbour station is not burning.
 - **Wash:** sink `workTicks += 1`. At 150: one plate is washed if `dirtyPlates > 0`, otherwise one bowl. `workTicks = 0`. The clean count goes up at the lowest-id stack of that kind. Emit `washDone {stationId}` and `stats[slot].dishesWashed += 1`.
 
 ### 5.6 Orders and scoring

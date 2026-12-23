@@ -303,14 +303,15 @@ Three chapters with 3, 5 and 7 stages that open one after another, filling grill
 
 ## Milestone 12 — Chapters 4 to 6 (built; gate open)
 
-Three more chapters of five stages each: Busy Street (people walk through the kitchen and push; cars knock a chef out for 2 s), Sky Balloons (planks turn between baskets over open sky) and Volcano Rim (eruptions set floor tiles on fire). The game has six chapters, 30 stages and 90 stars; the dishes, ingredients and stations are unchanged. Design, rules and tasks: [plans/milestone-12.md](plans/milestone-12.md). Tasks 12.1 to 12.17 are done.
+Three more chapters of five stages each: Busy Street (people walk through the kitchen and push; cars knock a chef out for 2 s), Sky Balloons (planks turn between baskets over open sky) and Volcano Rim (eruptions set floor tiles on fire). The game has six chapters, 30 stages and 90 stars; the dishes, ingredients and stations are unchanged. Design, rules and tasks: [plans/milestone-12.md](plans/milestone-12.md). Tasks 12.1 to 12.16 are built and reviewed; the server and end-to-end tests of 12.17 are being written; the gate has not run.
 
 - [x] **12.1 to 12.4 Simulation:** the shared shapes and seams; walkers, cars and the knock-out; turning planks; eruptions and floor fire.
 - [x] **12.5 Layouts:** the 15 stages.
 - [x] **12.6 to 12.11 Looks, sounds and texts:** what moves in the renderer and the three themes, the new sounds, texts in English and Vietnamese, menu screens.
 - [x] **12.12 and 12.15 In the client:** prediction beside walkers and on moving or burning tiles; the match on screen.
 - [x] **12.13 and 12.14 Proof and balance:** a scripted chef plays every stage alone; star scores and order numbers from the balance model.
-- [x] **12.16 and 12.17** The chapters opened in the campaign; server and end-to-end tests.
+- [x] **12.16** The chapters opened in the campaign.
+- [ ] **12.17** Server and end-to-end tests (being written).
 - [ ] **12.18** *(gate)* Documents (written) and gate.
 
 Open:

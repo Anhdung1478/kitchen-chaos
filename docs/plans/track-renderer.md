@@ -105,13 +105,22 @@ export type EquipmentId = (typeof EQUIPMENT_IDS)[number];
 export const STATION_TYPES: readonly ["counter", "crate", "board", "stove", "grill", "sink",
   "plate-stack", "bowl-stack", "dirty-return", "serving-window", "trash"];
 export type StationType = (typeof STATION_TYPES)[number];
-export const TILE_TYPES: readonly ["floor", "wall", "water", "gangplank"];
+export const TILE_TYPES: readonly ["floor", "wall", "water", "gangplank", "road", "gate", "plank"];
 export type TileType = (typeof TILE_TYPES)[number];
 /** The 37 dishes of Milestone 10: the keys of DISH_TABLE in src/dishes/table.ts, by family. */
 export type RecipeId = "banh-mi-pork" | "banh-mi-egg" | "banh-mi" | /* ... */ "curry-veggie";
 export const RECIPE_IDS: readonly RecipeId[];
-export const LEVEL_THEMES: readonly ["starter-kitchen", "night-market", "floating-restaurant", "test-kitchen"];
+export const LEVEL_THEMES: readonly ["starter-kitchen", "night-market", "floating-restaurant", "busy-street",
+  "sky-balloons", "volcano-rim", "test-kitchen"];
 export type LevelTheme = (typeof LEVEL_THEMES)[number];
+export const WALKER_LOOKS: readonly ["shopper", "porter", "tourist"];
+export type WalkerLook = (typeof WALKER_LOOKS)[number];
+export const VEHICLE_IDS: readonly ["van", "scooter"];
+export type VehicleId = (typeof VEHICLE_IDS)[number];
+export const HAZARD_IDS: readonly ["ember", "shadow", "floor-fire"];
+export type HazardId = (typeof HAZARD_IDS)[number];
+export const PROP_IDS: readonly ["car-sign", "turning-plank"];
+export type PropId = (typeof PROP_IDS)[number];
 export const CHEF_IDS: readonly ["tomato", "basil", "blueberry", "mango", "taro", "peach"];
 export type ChefId = (typeof CHEF_IDS)[number];
 export const SLOT_COLORS: readonly ["coral", "sky", "lime", "sun"];
@@ -124,7 +133,7 @@ export type IngredientLook = "raw" | "chopped" | "cooked" | `cooked:${CookMethod
 export const INGREDIENT_LOOKS: Readonly<Record<IngredientId, readonly IngredientLook[]>>;
 
 export type ModelKey = string;
-export type ModelFamily = "chef" | "ingredient" | "filled-bread" | "plated-bread" | "cookware" | "container" | "item" | "dish" | "station" | "tile" | "env";
+export type ModelFamily = "chef" | "ingredient" | "filled-bread" | "plated-bread" | "cookware" | "container" | "item" | "dish" | "station" | "tile" | "walker" | "vehicle" | "hazard" | "prop" | "env";
 export type ParsedModelKey =
   | { readonly family: "chef"; readonly chef: ChefId }
   | { readonly family: "ingredient"; readonly ingredient: IngredientId; readonly state: IngredientState; readonly method: CookMethod | null }
@@ -135,13 +144,17 @@ export type ParsedModelKey =
   | { readonly family: "dish"; readonly recipe: RecipeId }
   | { readonly family: "station"; readonly station: StationType }
   | { readonly family: "tile"; readonly tile: TileType }
+  | { readonly family: "walker"; readonly look: WalkerLook }
+  | { readonly family: "vehicle"; readonly vehicle: VehicleId }
+  | { readonly family: "hazard"; readonly hazard: HazardId }
+  | { readonly family: "prop"; readonly prop: PropId }
   | { readonly family: "env"; readonly theme: LevelTheme };
 /** null for anything that is not a well-formed key with known ids. */
 export function parseModelKey(key: string): ParsedModelKey | null;
 export function formatModelKey(parsed: ParsedModelKey): ModelKey;
 /** [key, ...fallbacks]: "ingredient:x:cooked:<m>" → ["ingredient:x:cooked:<m>", "ingredient:x:cooked"]; others → [key]. */
 export function fallbackKeys(key: ModelKey): readonly ModelKey[];
-/** Every key in id-registry.md: 6 chefs + 59 ingredient looks + 30 filled breads + 30 plated breads + 3 cookware + 4 containers + 2 items + 37 dishes + 11 stations + 4 tiles + 4 envs = 190. */
+/** Every key in id-registry.md: 6 chefs + 59 ingredient looks + 30 filled breads + 30 plated breads + 3 cookware + 4 containers + 2 items + 37 dishes + 11 stations + 7 tiles + 3 walkers + 2 vehicles + 3 hazards + 2 props + 7 envs = 206. */
 export const ALL_MODEL_KEYS: readonly ModelKey[];
 /** "filled-bread:<state>:<ids sorted, joined by +>" for fillings in any order; null when no dish has them together (Milestone 11). */
 export function filledBreadKey(state: "cooked" | "burnt", fillings: readonly string[]): ModelKey | null;
@@ -542,11 +555,11 @@ These limits are enforced by tests (Tasks 3, 14 and 21). Triangles are counted f
 ### Task 1: Ids, model keys and visual-language constants
 **Status:** done (84fb182, 68c7d65)
 **As built:** as specified, with these differences later tasks rely on (ledger rulings on the Task 1 review):
-- `BUDGETS` keys are `ingredient, cookware, container, item, dish, station, tile, chef, env, gangplank, levelStatic, effects, frame`, each entry of the exported type `Budget = { readonly triangles: number | null; readonly drawCalls: number }` (`effects` is `{ triangles: null, drawCalls: 11 }`: capacity-bound, 6 particle + 2 text + 3 overlay). `keyof typeof BUDGETS` is therefore that key list; budget checks must treat `triangles: null` as "no triangle limit".
+- `BUDGETS` keys are `ingredient, filled-bread, plated-bread, cookware, container, item, dish, station, tile, chef, env, walker, vehicle, hazard, prop, gangplank, levelStatic, effects, frame`, each entry of the exported type `Budget = { readonly triangles: number | null; readonly drawCalls: number }` (`effects` is `{ triangles: null, drawCalls: 11 }`: capacity-bound, 6 particle + 2 text + 3 overlay). `keyof typeof BUDGETS` is therefore that key list; budget checks must treat `triangles: null` as "no triangle limit".
 - `PIECE_LAYOUTS.fan4`, `fan5` and `fan6` are re-centred so their centroid is the origin (mean x and z subtracted, rounded to 4 decimals); `scatter14`, the fans and `pile6` are pinned by `src/style/proportions.test.ts`. `pile6` centre pieces have yaw 20 and 65.
 - `DEFAULT_ANCHORS` is typed `Record<ModelFamily, DefaultAnchors>` with a local `DefaultAnchors` interface (`top?`, `contents?`, `contentScale?`, `ring?`), because `ModelAnchors` is a Task 3 type. Task 3 replaces it.
 - `ParsedModelKey` accepts a method segment only for state `cooked`. A key can parse while no look exists for it (for example `ingredient:bread:chopped`: bread is a known id and chopped a known state, but bread has no chopped look), and `modelKeyForItem` can return such a key for an impossible item. Nothing registers those keys, so the registry's `resolve` returns `null` for them (Task 3).
-- `ALL_MODEL_KEYS` has 190 keys (130 before Milestone 11, 99 before Milestone 10): content's 128 `requiredModelKeys()` plus 30 filled breads and 30 on a plate (Milestone 11: `filled-bread:<cooked|burnt>:<ids>` and `plated-bread:…`, in `dishes/filled-bread.ts`), `ingredient:egg:cooked:fry` and `ingredient:egg:cooked:boil` (Task 21 checks this).
+- `ALL_MODEL_KEYS` has 206 keys (190 before Milestone 12, 130 before Milestone 11, 99 before Milestone 10): content's 134 `requiredModelKeys()`, the 10 keys of what moves or signals (Milestone 12: `walker:…`, `vehicle:…`, `hazard:…`, `prop:…`) plus 30 filled breads and 30 on a plate (Milestone 11: `filled-bread:<cooked|burnt>:<ids>` and `plated-bread:…`, in `dishes/filled-bread.ts`), `ingredient:egg:cooked:fry` and `ingredient:egg:cooked:boil` (Task 21 checks this).
 **Difficulty:** medium. Several constant tables must exactly match the id registry and the art direction, and a contrast test pins the palette.
 **Milestone:** 4.8
 **Depends on:** Foundation 1.2 (package scaffold).
@@ -579,7 +592,7 @@ These limits are enforced by tests (Tasks 3, 14 and 21). Triangles are counted f
    ```
    That is 59 looks. `cooked` is the state after the ingredient's heat transition in `game-design.md` §3 (pork, carrot, chicken and potato are chopped before they are cooked). `burnt` exists for every ingredient because fire burns anything on a burning station (§4).
 3. `parseModelKey`, `formatModelKey` and `fallbackKeys` follow the formats in `id-registry.md` "Model keys". `ingredient:<id>:<state>:<method>` is valid only with state `cooked` and a known method. Containers take an optional `:dirty` suffix. Unknown ids, extra segments or empty segments return `null`.
-4. `ALL_MODEL_KEYS` lists, in this order: chefs, ingredient looks (in `INGREDIENT_IDS` order, then look order), filled breads, plated breads, cookware, containers (clean, then dirty), items, dishes, stations, tiles, envs. 190 keys.
+4. `ALL_MODEL_KEYS` lists, in this order: chefs, ingredient looks (in `INGREDIENT_IDS` order, then look order), filled breads, plated breads, cookware, containers (clean, then dirty), items, dishes, stations, tiles, walkers, vehicles, hazards, props, envs. 206 keys.
 5. `modelKeyForItem`:
    - an ingredient def gives `ingredient:<def>:<state ?? "raw">`, plus `:<method>` when `state === "cooked"` and a method is given and the look `cooked:<method>` exists, else plain `cooked`;
    - `pot`, `pan` and `steamer` give `cookware:*`;
@@ -657,7 +670,7 @@ These limits are enforced by tests (Tasks 3, 14 and 21). Triangles are counted f
 8. `style/index.ts` re-exports both files. `types.ts` holds `Vec3`, `Vec3Like`, `ColorValue`, `QualityLevel` and `Facing`.
 
 **Tests:**
-- `ALL_MODEL_KEYS` has 160 entries, all unique, and each one round-trips through `parseModelKey` and `formatModelKey`.
+- `ALL_MODEL_KEYS` has 206 entries, all unique, and each one round-trips through `parseModelKey` and `formatModelKey`.
 - `parseModelKey("ingredient:egg:cooked:fry")` gives `{ family: "ingredient", ingredient: "egg", state: "cooked", method: "fry" }`.
 - `parseModelKey("ingredient:egg:raw:fry")`, `"ingredient:tofu:raw"`, `"station:oven"`, `"chef:"` and `"container:plate:clean"` each give `null`.
 - `fallbackKeys("ingredient:pork:cooked:grill")` equals `["ingredient:pork:cooked:grill", "ingredient:pork:cooked"]`; `fallbackKeys("station:sink")` equals `["station:sink"]`.
@@ -2045,7 +2058,7 @@ Readability rules:
 5. **Content consistency:**
    - every chef id in content `CHEFS` is in `CHEF_IDS` and vice versa;
    - every content ingredient id is in `INGREDIENT_IDS`, and every state reachable through its transitions has a look (`raw` always; `chopped` if a transition with `via: "chop"` exists; `cooked` if a transition with another `via` exists; `cooked:<m>` keys exist only for methods `m` it has a transition `via: m` for);
-   - **model keys against content:** every key of `requiredModelKeys()` (128 since Milestone 10, 97 before) is in `ALL_MODEL_KEYS` and resolves in a fresh kit. Every key of `ALL_MODEL_KEYS` that is not in `requiredModelKeys()` must be an optional method-specific look `ingredient:<id>:cooked:<m>` whose ingredient has a transition `via: m`, and the test lists them: today exactly `ingredient:egg:cooked:fry` and `ingredient:egg:cooked:boil` (the egg is the one ingredient with two cook methods and a look per method; content's `requiredModelKeys()` leaves method-specific keys out by design, and `ingredientModelKeys("egg", "cooked", "fry")` asks for the method key first). The filled breads (Milestone 11) are checked on their own: exactly the sets of fillings that the recipes with bread reach. Any other extra renderer key fails the test, so it must be removed or explained here;
+   - **model keys against content:** every key of `requiredModelKeys()` (134 since Milestone 12, 128 since Milestone 10, 97 before) is in `ALL_MODEL_KEYS` and resolves in a fresh kit. Every key of `ALL_MODEL_KEYS` that is not in `requiredModelKeys()` must be an optional method-specific look `ingredient:<id>:cooked:<m>` whose ingredient has a transition `via: m`, and the test lists them: today exactly `ingredient:egg:cooked:fry` and `ingredient:egg:cooked:boil` (the egg is the one ingredient with two cook methods and a look per method; content's `requiredModelKeys()` leaves method-specific keys out by design, and `ingredientModelKeys("egg", "cooked", "fry")` asks for the method key first). The filled breads (Milestone 11) are checked on their own: exactly the sets of fillings that the recipes with bread reach. Any other extra renderer key fails the test, so it must be removed or explained here;
    - for every content ingredient, every state it can reach (plus `burnt`) and every method it has, at least one key of `ingredientModelKeys(id, state, method)` resolves in the registry. The renderer never registers `ingredient:<id>:burnt:<method>` (it does not parse, and every ingredient has one `burnt` look), so for burnt food the second key, `ingredient:<id>:burnt`, is the one that resolves;
    - the `LEVEL_FIXTURES` rows and crate legends equal the content level grids (`getLevel(id).grid` and `.crates` for every id in `listLevels({ includeTest: true })`), so the gallery shows the real levels.
 6. **Public API:** `src/index.ts` exports every value name listed in this plan's `## Public API` (check `typeof` is `function` or `object` for each).

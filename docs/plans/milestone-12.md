@@ -1,6 +1,6 @@
 # Milestone 12: chapters 4, 5 and 6
 
-**Status:** planned on 2026-12-23; tasks 12.1 to 12.17 are built. The gate and the browser pass of 12.18 have not run. Where the build differs from this plan, the sentence says "(changed in the build: …)". Needs [Milestone 11](milestone-11.md).
+**Status:** planned on 2026-12-23; tasks 12.1 to 12.16 are built and reviewed; the server and end-to-end tests of 12.17 are being written; the gate has not run. Where the build differs from this plan, the sentence says "(changed in the build: …)". Needs [Milestone 11](milestone-11.md).
 
 **Goal:** three new chapters with five stages each: a busy street, hot-air balloons and the rim of a volcano. The game then has six chapters, 30 stages and 90 stars. The food stays the same; the kitchens themselves are the new challenge.
 
@@ -337,7 +337,7 @@ New model keys: `walker:shopper`, `walker:porter`, `walker:tourist`, `vehicle:va
 All models are our own low-poly designs. No picture, model, level or name of another game may be copied.
 
 - **Busy street:** late afternoon, warm low sun. Ground: grey paving with small coloured tiles; road: dark asphalt with a dashed line between two lanes and white bars where a walker's route crosses it. (changed in the build: every stage with a road shows at least one painted crossing; where no walker route crosses, one is painted at the middle of each lane, on 4-3 and 4-4. A crossing does not protect from cars.) Walls are low planters and market barriers; a gate is an opening with two bollards and a rope. Round it: narrow house fronts with shutters, balconies with plants, power poles with cables, parked bicycles, sign boards without real brands. The car sign is a yellow lamp on a post at the lane's entry gate, with two lights that blink in turn.
-- **Sky balloons:** bright morning. The sky is one large plane far below with soft clouds that drift slowly (still at Low). Each basket is a floor of woven wicker with a wooden rim; above each group of baskets, outside the play field and never between the camera and a chef, ropes lead up to a striped balloon with a burner. The turning plank is a wooden board with rope rails on an iron pivot, with a lamp on the pivot that blinks as the warning.
+- **Sky balloons:** bright morning. The sky is one large plane far below with soft clouds that drift slowly (still at Low). Each basket is a floor of woven wicker with a wooden rim; above each group of baskets, outside the play field and never between the camera and a chef, ropes lead up to a striped balloon with a burner. The turning plank is a wooden board with rope rails on an iron pivot, with a lamp on the pivot that blinks as the warning (changed in the build: the lamp stands on a post beside the pivot tile, over the sky, and does not turn with the board).
 - **Volcano rim:** dusk, red light from below. Ground: dark basalt with glowing cracks; walls: rough rock. Lava uses the water plane's way of work with its own moving shader (bright crust plates that drift; flat colour at Low). Behind the kitchen stands the cone, with a glow that swells with `rumble`. Ember: a small glowing rock with a short trail. Shadow: a dark ring that fills. Floor fire: scorched tile with flames of the present effect.
 
 ### Texts
@@ -380,7 +380,7 @@ Coordinates are (column, row) from 0. New symbols: `:` road, `H` gate, `+` plank
 
 A builder may change a layout when a check fails. Keep the idea, the size limits (17 × 11) and the jobs of the balloons.
 
-(changed in the build: task 12.14 retuned many of the numbers in the tables below. The level files in `packages/game-content/src/levels/` hold the final ones, and `docs/balance.md` lists them with the stars. The one change of rule is on 6-5, see there.)
+(changed in the build: task 12.14 retuned many of the numbers in the tables below. The level files in `packages/game-content/src/levels/` hold the final ones, and `docs/balance.md` lists the order interval, the orders at once, the mean deadline and the stars. The one change of rule is on 6-5, see there.)
 
 ### Checks for the new levels
 
@@ -1114,7 +1114,7 @@ Tasks of one wave own different paths. Run at most three or four at once. Start 
   - Tests: the campaign has 3, 5, 7, 5, 5, 5 stages; 4-1 opens after 3-7 and not before; `campaign.complete.test.ts`; server `stages.test.ts` and `catalog.test.ts`; totals of 90.
   - Check: `pnpm typecheck`, all tests of game-content, server unit tests, web `campaign`, `screens/lobby`, `ui`, `pictures`.
 
-- [x] **12.17 Server and end-to-end tests** (medium)
+- [ ] **12.17 Server and end-to-end tests** (medium)
   - Owns: `tests/integration/*`, `tests/e2e/*`, `apps/server/src/**/*.test.ts`.
   - Build: no server code should be needed; if a test shows otherwise, report it. Integration: an account that has won 3-7 can start 4-1 and an account that has not cannot; a rejoin in 6-1 during an eruption gets embers and fires in its first snapshot. End to end: `levels-smoke.spec.ts` gets one stage of each new chapter with two players (4-3: a chef on the road is knocked out and back within 3 s on both screens; 5-1: both screens show the same resting direction and a chef crosses; 6-1: a floor fire shows on both screens and is sprayed out), and the medium-quality render check for the three themes.
   - Check: these specs alone. Browser windows of agents open only on the third Windows desktop: start `.orchestrator/orchestrator/desktop3.ps1` first and never call `bringToFront()`. Port 3000 belongs to another program.

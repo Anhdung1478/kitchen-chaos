@@ -74,12 +74,13 @@ Network figures are from measurements made while the chapters were built; "each 
 - Alone, a player finishes only about 3 dishes in a match of 4-5, 5-3 to 5-5 and 6-2 to 6-5, so 1 and 2 stars lie one dish apart there.
 - A dashing chef can glance off the corner of a station onto a road without steering there, and a walker's push can do the same to a chef who is dashing into a corner. A chef who walks or stands is never pushed onto a road. In measurements this happened 0 to 4 times in about 150 road crossings a match.
 - A crossing painted on the road shows where to cross; it gives no protection from cars.
+- A floor fire may light a neighbouring station in the very tick before it goes out by itself; whether that feels fair is for a playtest; removing it is a one-line change of the spread count.
 - A chef whom an ember moves away can land across a counter or a corner of lava (at most 2.4 tiles), and an extinguisher or pot lying in a burning tile is out of reach until the fire ends (30 s at most).
 
 **Over the network** (`docs/network-protocol.md` §5)
 
 - **The knock-out is not predicted:** until the server's word arrives, a car seems to pass through your own chef. Fixing it means stopping the chef at the predicted hit and giving it a way back when the server disagrees.
-- **Beside walkers on an uneven connection** (messages late by 0 to 2 ticks of 1/60 s), a chef who is pushed or walks against walkers is corrected by at most 0.12 tiles; one who dashes back and forth against them by up to 0.45 (above 0.2 in under 0.1% of snapshots at 100 ms each way and under 2% at 250 ms). With rare long stalls (2% of messages 6 ticks late) at 250 ms: up to 1.3 tiles walking and 2.2 dashing, the larger ones as one visible jump.
+- **Beside walkers on an uneven connection** (messages late by 0 to 2 ticks of 1/60 s), a chef who is pushed or walks against walkers is corrected by at most 0.12 tiles; one who dashes back and forth against them by up to 0.45 (above 0.2 in under 0.1% of snapshots at 100 ms each way and under 2% at 250 ms). With rare long stalls (2% of messages 6 ticks late) at 250 ms, a chef who walks or dashes against walkers or goes into a walker's back is corrected by up to 1.3 tiles walking and 2.2 dashing; above 1.5 tiles the correction is one visible jump.
 - **A floor fire going out while you press against it** moves your chef forward once: 0.07–0.10, 0.23–0.37, 0.65–0.79 and 1.91–2.05 tiles at 0, 50, 100 and 250 ms each way. The last is a visible jump, and it needs no jitter.
 - On a badly stalling connection (2% of messages 12 ticks late), cars and walkers are set back in 0.9% of frames, and a car visibly hops back by more than half a tile. Rarely, an ember's landing ring shows again for a few ticks.
 - After a stall the client sends 15 queued inputs at once but the server takes 12, which gives a correction of about 0.21 tiles. This is older than these chapters.

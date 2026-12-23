@@ -112,11 +112,11 @@ Cookware (pot, pan, steamer) is an item. It can be picked up, carried to a plate
 - Fire spreads only to counters, chopping boards, stoves and grills. Crates, stacks, the sink, the dirty return, the trash and the serving window never burn.
 - Everything in this list up to the extinguisher is about burning **stations**. The floor burns only on the Volcano Rim (below).
 - A burning station can't be used and nothing can be put on it, except empty cookware on an empty stove. Any ingredient on it is burnt, and once the fire is out that food gives no burn warning again: left on the heat, it catches fire after another 6 s. **Items can still be taken off it**, so the extinguisher, a pot or a plate is never trapped by a fire. If the extinguisher falls in the water while its home counter is burning, it still reappears there when the counter is empty, so the extinguisher is never lost for good; other equipment waits for the fire to go out, and any occupied home waits.
-- The **extinguisher** is an item. Hold Space while facing a fire within 2 tiles: 1.5 s of spraying puts out one tile. While it is being sprayed, a burning station or floor tile shows a green ring that fills (in every chapter). A pot or pan whose food burnt keeps its "!" ring on the stove after the fire is out, until it is emptied (off the stove it shows no ring).
+- The **extinguisher** is an item. Hold Space while facing a fire within 2 tiles: 1.5 s of spraying puts out one tile. While it is being sprayed, a burning station or floor tile shows a green ring that fills (in every chapter); if the spraying stops, the ring stays as far as it got until the fire is out. A pot or pan whose food burnt keeps its "!" ring on the stove after the fire is out, until it is emptied (off the stove it shows no ring).
 
 **Burning floor** (only where embers fall, see Volcano Rim):
 - A burning floor tile is solid. It burns for **30 s** and then goes out by itself, or 1.5 s of spraying ends it sooner.
-- It spreads like a station fire, every 10 s, but only to the counters, boards, stoves and grills beside it, never to another floor tile. So it lights a neighbour 10 s and 20 s after it began, if nobody stops it.
+- It spreads like a station fire, every 10 s, but only to the counters, boards, stoves and grills beside it, never to another floor tile. So it can light a neighbour about 10, 20 and 30 s after it began (the third time just before it goes out), each time only if a flammable station beside it is not burning yet, and only if nobody stops it.
 - A loose ingredient lying on the tile is destroyed; food in a container or cookware burns, and the container or pot stays where it is.
 - A chef standing there is moved to the nearest free tile. That is at most 2.4 tiles, and it can be across a counter or a corner of lava only when every nearer tile is burning.
 - The extinguisher or a pot lying in a burning tile can't be picked up until the fire there is out (30 s at most). "Never trapped by a fire" above holds for station fires only.
@@ -287,9 +287,9 @@ The game is played stage by stage ([Milestone 11](plans/milestone-11.md); no sto
 | 1. Starter Kitchen (Bếp Tập Sự) | starter kitchen | 3 | 2 to 3 ingredients |
 | 2. Night Market (Chợ Đêm) | night market | 5 | 4 ingredients from stage 2-4 |
 | 3. Floating Restaurant (Nhà Hàng Nổi) | floating restaurant | 7 | 2 to 3, up to 4; only 4 in stage 3-7 |
-| 4. Busy Street (Phố Đông Người) | busy street: walkers and cars | 5 | 2 to 4 ingredients |
-| 5. Sky Balloons (Khinh Khí Cầu) | sky balloons: turning planks | 5 | 2 to 4 ingredients |
-| 6. Volcano Rim (Miệng Núi Lửa) | volcano rim: eruptions | 5 | 2 to 4 ingredients |
+| 4. Busy Street (Phố Đông Người) | busy street: walkers and cars | 5 | 3 to 4 ingredients |
+| 5. Sky Balloons (Khinh Khí Cầu) | sky balloons: turning planks | 5 | 3 to 4 ingredients |
+| 6. Volcano Rim (Miệng Núi Lửa) | volcano rim: eruptions | 5 | 3 to 4 ingredients |
 
 A stage has a number, "2-3" being the third stage of chapter 2.
 
@@ -565,7 +565,7 @@ The level is designed for passing ingredients across the middle counters: one co
 ### Chapter 4 — Busy Street
 A kitchen on the pavement of a town street. Two things move through it, and both follow fixed timetables, so a team can learn them.
 
-- **Walkers** (shoppers, porters and tourists) walk fixed straight routes from gate to gate and push a chef aside. A chef cannot walk through one: walk round or behind. A walker never pushes a chef from the pavement onto a road, and it moves no items.
+- **Walkers** (shoppers, porters and tourists) walk fixed straight routes from gate to gate and push a chef aside. A chef cannot walk through one: walk round or behind. A walker never pushes a chef who walks or stands from the pavement onto a road (a dashing chef can be carried onto it), and it moves no items.
 - **Cars** drive along their lanes at 7 tiles/s, vans and scooters. A blinking sign at the gate warns 2 s before each car. A chef whose centre is **on the road** and within the car's reach (its size and 0.2 tiles more) is knocked out: what they hold drops on the nearest free tile that is not road, and they come back at their spawn after 2 s. On the pavement a chef is always safe. A painted crossing shows where to cross; it does not protect.
 
 ### Stage 4-1 — Street Corner (15 × 9, 4 min)
@@ -602,7 +602,7 @@ H.............H
 ```
 A third pot joins for 3 players and a board for 4.
 
-### Stage 4-3 — Crossing the Road (15 × 10, 4.5 min)
+### Stage 4-3 — Crossing the Road (15 × 11, 4.5 min)
 The first road: one lane splits the kitchen into two halves, with a van every 12 s. Menu: **Pork & cucumber rice**, **Carrot fried rice**, **Onion fried rice**, **Pork & egg rice**.
 Crates: `r` rice, `k` pork, `e` egg, `c` carrot, `o` onion, `u` cucumber.
 ```
