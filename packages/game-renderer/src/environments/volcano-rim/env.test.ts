@@ -115,6 +115,23 @@ describe("env:volcano-rim", () => {
     expect(look()).toEqual(look());
   });
 
+  it("builds anew for a level that has lava where another has wall", () => {
+    const k = kit();
+    // The back left corner carries a lamp when it is a wall.
+    const open: LevelLayout = {
+      ...fixture,
+      tiles: fixture.tiles.map((tile, i) => (i === 0 ? "water" : tile)),
+    };
+    const lampsAt = (layout: LevelLayout): number[] => {
+      const glass = create(k, layout).getObjectByName("env-lamp-glass-back");
+      if (!(glass instanceof Mesh)) throw new Error("no lamps");
+      return Array.from(glass.geometry.getAttribute("position").array);
+    };
+    const closed = lampsAt(fixture);
+    expect(lampsAt(open).length).toBeLessThan(closed.length);
+    expect(lampsAt(fixture)).toEqual(closed);
+  });
+
   it("keeps its cracks on the floor, off the lava and the walls", () => {
     const [part] = crackParts(fixture);
     if (part?.shape.kind !== "geometry") throw new Error("no cracks");

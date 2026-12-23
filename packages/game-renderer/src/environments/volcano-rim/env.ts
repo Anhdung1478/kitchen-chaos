@@ -24,12 +24,10 @@ function layer(
   parts: readonly PartSpec[],
 ): Mesh[] {
   if (parts.length === 0) return [];
-  // The outline of the lava pools decides where a crack may run, so the tiles are part of the name.
-  const outline = layout.tiles.map((t) => t.charAt(0)).join("");
+  // Where the floor, the walls and the lava lie decides what stands where, so the tiles are part of the name.
+  const tiles = layout.tiles.join();
   const mesh = new Mesh(
-    kit.geometries.get(`env:volcano-rim|${layout.width}|${outline}|${name}`, () =>
-      bakeParts(parts),
-    ),
+    kit.geometries.get(`env:volcano-rim|${layout.width}|${tiles}|${name}`, () => bakeParts(parts)),
     material,
   );
   mesh.name = name;
