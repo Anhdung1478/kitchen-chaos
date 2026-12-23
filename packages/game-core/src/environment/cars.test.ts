@@ -94,11 +94,11 @@ describe("carWarnings", () => {
 });
 
 describe("hitByCars", () => {
-  /** The state on the tick when the van's centre is at (1.5, 2.5): its box reaches 1.15 along x and 0.65 across. */
-  function vanAt(level: LevelDef = LEVEL_CARS): MatchState {
+  /** The state when the van's centre is at (1.5, 2.5), unless another tick is given: its box reaches 1.15 along x and 0.65 across. */
+  function vanAt(level: LevelDef = LEVEL_CARS, ticksSinceStart = 390): MatchState {
     const s = newMatch({ level });
     startPlaying(s);
-    s.tick = s.startsAtTick + 390;
+    s.tick = s.startsAtTick + ticksSinceStart;
     return s;
   }
   function hit(s: MatchState): number[] {
@@ -108,17 +108,17 @@ describe("hitByCars", () => {
   }
 
   it.each([
-    ["the front", 2.64, 2.5, 2.66, 2.5],
-    ["the back", 0.36, 2.5, 0.34, 2.5],
-    ["the near side", 1.5, 3.14, 1.5, 3.16],
-    ["the far side", 1.5, 1.86, 1.5, 1.84],
-    ["a corner", 2.64, 3.14, 2.66, 3.16],
+    ["the front", 4.39, 2.5, 4.41, 2.5],
+    ["the back", 2.11, 2.5, 2.09, 2.5],
+    ["the near side, on the next lane,", 3.25, 3.14, 3.25, 3.16],
+    ["the far side, on the next lane,", 3.25, 1.86, 3.25, 1.84],
+    ["a corner", 4.39, 3.14, 4.41, 3.16],
   ])("hits at %s of the box, and not just outside it", (_name, x, y, missX, missY) => {
-    const s = vanAt();
+    const s = vanAt(WIDE, 405); // its centre is at (3.25, 2.5)
     placeChef(s, 0, x, y, 0);
     placeChef(s, 1, 5.5, 1.5, 0);
     expect(hit(s)).toEqual([0]);
-    const missed = vanAt();
+    const missed = vanAt(WIDE, 405);
     placeChef(missed, 0, missX, missY, 0);
     placeChef(missed, 1, 5.5, 1.5, 0);
     expect(hit(missed)).toEqual([]);
@@ -135,9 +135,35 @@ describe("hitByCars", () => {
     };
     expect(at(4.5, 2.66)).toEqual([0]);
     expect(at(4.5, 2.64)).toEqual([]);
-    expect(at(3.96, 3.5)).toEqual([0]);
-    expect(at(3.94, 3.5)).toEqual([]);
+    expect(at(5.04, 3.5)).toEqual([0]); // column 5 is road too
+    expect(at(5.06, 3.5)).toEqual([]);
+    expect(at(3.96, 3.5)).toEqual([]); // column 3 is pavement
   });
+
+  it.each([
+    ["van", 0.65],
+    ["scooter", 0.55],
+  ] as const)(
+    "never hits on the pavement beside a passing %s, but as far away on the road",
+    (vehicle, reach) => {
+      // The lane is row 2 of a road of rows 1 and 2; row 3 is the pavement, from y 3 on.
+      const level = withLevel(LEVEL_CARS, {
+        id: "fx-cars-edge",
+        grid: ["#######", "H:::::H", "H:::::H", "#1...2#", "#3...4#", "#######"],
+        environment: [def({ ...VAN, vehicle })],
+      });
+      for (let away = 0.505; away < 1.2; away += 0.01) {
+        const pavement = vanAt(level);
+        placeChef(pavement, 0, 1.5, 2.5 + away, 0);
+        placeChef(pavement, 1, 5.5, 4.5, 0);
+        expect(hit(pavement), `${away} away, on the pavement`).toEqual([]);
+        const road = vanAt(level);
+        placeChef(road, 0, 1.5, 2.5 - away, 0);
+        placeChef(road, 1, 5.5, 4.5, 0);
+        expect(hit(road), `${away} away, on the road`).toEqual(away < reach ? [0] : []);
+      }
+    },
+  );
 
   it("hits two chefs in slot order, and nobody who is out or gone", () => {
     const s = vanAt();
@@ -162,15 +188,28 @@ describe("hitByCars", () => {
   });
 });
 
-/** LEVEL_CARS with the lane along column 4, driven upwards by a scooter. */
+/** LEVEL_CARS with road on both sides of the lane, so that the whole box of the van is over road. */
+const WIDE: LevelDef = withLevel(LEVEL_CARS, {
+  id: "fx-cars-wide",
+  grid: [
+    "#######", // y 0
+    "H:::::H", // y 1
+    "H:::::H", // y 2
+    "H:::::H", // y 3
+    "#1234.#", // y 4
+    "#######", // y 5
+  ],
+});
+
+/** The lane along column 4, driven upwards by a scooter; column 5 is road as well. */
 const DOWN: LevelDef = withLevel(LEVEL_CARS, {
   id: "fx-cars-y",
   grid: [
-    "####H##", // y 0
-    "#1..:2#", // y 1
-    "#...:.#", // y 2
-    "#3..:4#", // y 3
-    "####H##", // y 4
+    "####HH##", // y 0
+    "#1..::2#", // y 1
+    "#...::.#", // y 2
+    "#3..::4#", // y 3
+    "####HH##", // y 4
   ],
   environment: [def(SCOOTER)],
 });

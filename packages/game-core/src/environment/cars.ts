@@ -71,6 +71,10 @@ export function carWarnings(level: LevelRuntime, def: CarsDef, ticksSinceStart: 
   });
 }
 
+function isOnRoad(level: LevelRuntime, point: { x: number; y: number }): boolean {
+  return level.tiles[Math.floor(point.y) * level.width + Math.floor(point.x)] === "road";
+}
+
 /** Is the point inside the car's box grown by carHitMargin on every side? */
 function isHit(def: CarsDef, car: CarAt, point: { x: number; y: number }): boolean {
   const { length, width } = VEHICLES[car.vehicle];
@@ -110,7 +114,11 @@ function knockOut(state: MatchState, p: PlayerState, events: GameEvent[]): void 
   p.outUntilTick = state.tick + ticks(tuning().knockoutSeconds);
 }
 
-/** Tick step 6b: every chef on the field whose centre a car reaches is knocked out, in slot order. */
+/**
+ * Tick step 6b: every chef on the field whose centre is on a road tile and inside a car's grown box
+ * is knocked out, in slot order. The box reaches a little over the edge of the road, but beside the
+ * road a chef is always safe.
+ */
 export function hitByCars(state: MatchState, events: GameEvent[]): void {
   for (const env of state.env) {
     if (env.id !== "cars") continue;
@@ -118,7 +126,7 @@ export function hitByCars(state: MatchState, events: GameEvent[]): void {
     const driving = carsAt(state.level, def, state.tick - env.sinceTick);
     if (driving.length === 0) continue;
     for (const p of state.players) {
-      if (!p.present || p.outUntilTick !== null) continue;
+      if (!p.present || p.outUntilTick !== null || !isOnRoad(state.level, p.body)) continue;
       if (driving.some((car) => isHit(def, car, p.body))) knockOut(state, p, events);
     }
   }
