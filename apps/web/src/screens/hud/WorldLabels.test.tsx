@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Prompt } from "@kc/game-core";
 import { act, render, screen } from "@testing-library/react";
+import { StrictMode } from "react";
 import { OrthographicCamera, Vector3 } from "three";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useRuntimeHolder } from "../../game/matchController";
@@ -134,6 +135,18 @@ describe("WorldLabels", () => {
     act(() => vi.advanceTimersByTime(TAG_AGAIN_MS + 180));
     expect(there()).toBe(false);
     register.mockRestore();
+  });
+
+  it("keeps my tag its full time under StrictMode's second run of the effects", () => {
+    vi.useFakeTimers();
+    mount();
+    render(
+      <StrictMode>
+        <WorldLabels />
+      </StrictMode>,
+    );
+    act(() => vi.advanceTimersByTime(TAGS_WHOLE_MS - 1));
+    expect(screen.getByTestId("nametag-0").className).not.toContain("nametagLeaving");
   });
 
   it("shortens the other chefs' tags at the same time, never mine", () => {

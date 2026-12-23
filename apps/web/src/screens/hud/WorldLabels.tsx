@@ -468,9 +468,14 @@ type TagState = "whole" | "leaving" | "gone";
 function useOwnTag(present: boolean): { state: TagState; others: "whole" | "short" } {
   const [state, setState] = useState<TagState>("whole");
   const [others, setOthers] = useState<"whole" | "short">("whole");
-  const first = useRef(true);
+  /** Whether my chef has been in the match, and has left it. */
+  const been = useRef({ here: false, away: false });
   useEffect(() => {
-    if (!present) return;
+    if (!present) {
+      been.current.away = been.current.here;
+      return;
+    }
+    been.current.here = true;
     const timers: ReturnType<typeof setTimeout>[] = [];
     const show = (ms: number) => {
       timers.splice(0).forEach(clearTimeout);
@@ -480,13 +485,12 @@ function useOwnTag(present: boolean): { state: TagState; others: "whole" | "shor
         setTimeout(() => setState("gone"), ms + MOTION_MS.base),
       );
     };
-    show(first.current ? TAGS_WHOLE_MS : TAG_AGAIN_MS);
+    show(been.current.away ? TAG_AGAIN_MS : TAGS_WHOLE_MS);
     const back = () => {
       if (document.visibilityState === "visible") show(TAG_AGAIN_MS);
     };
     document.addEventListener("visibilitychange", back);
     return () => {
-      first.current = false;
       document.removeEventListener("visibilitychange", back);
       timers.forEach(clearTimeout);
     };

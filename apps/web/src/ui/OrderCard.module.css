@@ -151,6 +151,12 @@
   display: none;
 }
 
+/* The picture of a match that has just ended plays no animation: a card that was gone stays gone. */
+:global(.kc-leaving) .served,
+:global(.kc-leaving) .expired {
+  opacity: 0;
+}
+
 /* It comes along the rail from the right. */
 @keyframes arrive {
   from {

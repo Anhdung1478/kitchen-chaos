@@ -125,6 +125,11 @@
   animation: rise 1s var(--kc-ease-out) forwards;
 }
 
+/* The picture of a match that has just ended plays no animation: a score that was gone stays gone. */
+:global(.kc-leaving) .pop {
+  opacity: 0;
+}
+
 /* It rises at once and stays readable; only the end is a fade. */
 @keyframes rise {
   65% {

@@ -24,6 +24,13 @@ describe("LevelMiniMap", () => {
     expect(container.querySelector('[data-cell="counter"]')).toHaveAttribute("fill", "#3E8B84");
   });
 
+  it("has the one dark floor in every kitchen", () => {
+    for (const id of ["starter-kitchen", "night-market", "floating-restaurant"]) {
+      const { container } = render(<LevelMiniMap levelId={id} playerCount={1} />);
+      expect(container.querySelector('[data-cell="floor"]')).toHaveAttribute("fill", "#4A3328");
+    }
+  });
+
   it("draws starter-kitchen as 14 x 10 cells with a size from the cell prop", () => {
     const { container } = render(
       <LevelMiniMap levelId="starter-kitchen" playerCount={2} cell={6} />,
