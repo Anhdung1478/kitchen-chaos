@@ -59,8 +59,8 @@ export const BACKDROP = {
     },
     "volcano-rim": {
       fit: { margin: 0.4, hudTop: 0.1, hudBottom: 0.04 },
-      own: 0.3,
-      air: "#96707a",
+      own: 0.18,
+      air: "#462238",
       lamps: 0.3,
     },
   },
