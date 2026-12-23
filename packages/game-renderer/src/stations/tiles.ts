@@ -16,14 +16,15 @@ import type { RendererKit } from "../kit.js";
 import { markDynamic, setModelMeta } from "../meta.js";
 import type { ModelContext } from "../registry.js";
 import { FOOD, PALETTE, THEMES } from "../style/palette.js";
+import { DIMENSIONS } from "../style/proportions.js";
 import { boxFaces, darken, lighten, mix } from "./shared.js";
 
 export const TILE = {
   floor: { size: 0.98, thickness: 0.04 },
   pavers: { per: 2, bevel: 0.03, depth: 0.004 },
   deck: { plank: [0.32, 0.05, 0.98], xs: [-0.33, 0, 0.33], bottom: -0.35, shade: 0.04 },
-  wall: { radius: 0.04, trim: { size: 1.02, height: 0.06 }, defaultHeight: 1.3 },
-  railing: { post: 0.08, x: 0.46, rail: [1, 0.05, 0.06], middle: 0.55, defaultHeight: 0.55 },
+  wall: { radius: 0.04, trim: { size: 1.02, height: 0.06 } },
+  railing: { post: 0.08, x: 0.46, rail: [1, 0.05, 0.06], middle: 0.55 },
   water: { y: -0.2 },
   gangplank: {
     plank: [0.98, 0.05, 0.28],
@@ -79,7 +80,7 @@ const OWN_TILES: Partial<Record<LevelTheme, ThemeTiles>> = {
 const KITCHEN: ThemeShape = {
   surroundings: "ground",
   floorKind: "solid",
-  walls: { back: 1.3, side: 0.9, front: 0.28 },
+  walls: DIMENSIONS.wallHeight,
 };
 
 export const THEME_SHAPES: Readonly<Record<LevelTheme, ThemeShape>> = {

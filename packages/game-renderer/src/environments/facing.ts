@@ -18,7 +18,7 @@ function isWalkable(layout: LevelLayout, x: number, y: number): boolean {
 
 /**
  * The facing of the station at (x, y): towards its first walkable neighbour (floor, gangplank, road or plank, not a
- * station cell) * in the order south → 0, east → 1, west → 3, north → 2; 0 when it has none.
+ * station cell) in the order south → 0, east → 1, west → 3, north → 2; 0 when it has none.
  */
 export function inferFacing(layout: LevelLayout, x: number, y: number): Facing {
   for (const [dx, dy, facing] of NEIGHBOURS) {
