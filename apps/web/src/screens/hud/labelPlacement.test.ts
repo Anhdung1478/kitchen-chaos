@@ -194,6 +194,8 @@ describe.each(["starter-kitchen", "night-market", "floating-restaurant"])("label
         cy: number,
         dir: readonly [number, number],
         mate: readonly [number, number],
+        // Both are teammates with a tag, side by side; else the first is me, with the prompt.
+        both: boolean,
       ) => {
         const reg = new AnchorRegistry();
         const facing = Math.atan2(dir[1], dir[0]);
@@ -217,18 +219,16 @@ describe.each(["starter-kitchen", "night-market", "floating-restaurant"])("label
         };
         listObstacles(view, chefs, collect, lookup);
         reg.setObstacles((add) => listObstacles(view, chefs, add, lookup));
-        const theirs = label(tagW, tagH);
-        reg.register(
-          "name-1",
-          theirs,
-          (out) => (out.set(chefs[1]!.x, NAME_LIFT, chefs[1]!.y), true),
-          {
+        const named = chefs.slice(both ? 0 : 1).map((c) => {
+          const el = label(tagW, tagH);
+          reg.register(`name-${c.slot}`, el, (out) => (out.set(c.x, NAME_LIFT, c.y), true), {
             group: NAME_TAG_GROUP,
-            order: 1,
+            order: c.slot,
             place: NAME_TAG_PLACE,
-          },
-        );
-        const target = stations.get(`${cx + dir[0]},${cy + dir[1]}`);
+          });
+          return el;
+        });
+        const target = both ? undefined : stations.get(`${cx + dir[0]},${cy + dir[1]}`);
         const promptW = Math.round(170 * Math.max(layout.scale, 0.8));
         const promptH = Math.round(30 * layout.scale);
         const prompt = label(promptW, promptH);
@@ -241,13 +241,16 @@ describe.each(["starter-kitchen", "night-market", "floating-restaurant"])("label
           });
         reg.project(camera, size);
         const where = `chef ${cx},${cy} facing ${dir.join()} mate ${mate.join()}`;
-        const tag = boxOf(theirs, tagW, tagH);
-        tags += 1;
-        for (const f of foods)
-          if (touch(tag, f)) {
-            if (f.slot >= 0) problems.push(`${where}: a tag on the food in hand ${f.slot}`);
-            else overLaid += 1;
-          }
+        const boxes = named.map((el) => boxOf(el, tagW, tagH));
+        if (both && touch(boxes[0]!, boxes[1]!)) problems.push(`${where}: a tag on a tag`);
+        for (const tag of boxes) {
+          if (!both) tags += 1;
+          for (const f of foods)
+            if (touch(tag, f)) {
+              if (f.slot >= 0) problems.push(`${where}: a tag on the food in hand ${f.slot}`);
+              else if (!both) overLaid += 1;
+            }
+        }
         if (target === undefined) return;
         prompts += 1;
         const promptBox = boxOf(prompt, promptW, promptH);
@@ -268,7 +271,9 @@ describe.each(["starter-kitchen", "night-market", "floating-restaurant"])("label
         for (let x = 0; x < level.width; x += 1) {
           if (!open(x, y)) continue;
           for (const dir of DIRS)
-            for (const [dx, dy] of DIRS) if (open(x + dx, y + dy)) run(x, y, dir, [x + dx, y + dy]);
+            for (const [dx, dy] of DIRS)
+              if (open(x + dx, y + dy))
+                for (const both of [false, true]) run(x, y, dir, [x + dx, y + dy], both);
         }
       // With food on every station a tag has not always a place that covers none of it.
       expect(overLaid / tags).toBeLessThan(0.25);

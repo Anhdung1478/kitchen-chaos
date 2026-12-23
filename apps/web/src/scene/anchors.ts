@@ -214,6 +214,7 @@ export class AnchorRegistry {
   private seenCount = 0;
   private tile = 0;
   private lastFrame = 0;
+  private readonly tags: Entry[] = [];
 
   /** Says what name tags and the prompt leave in sight; it is asked every frame. Null for nothing. */
   setObstacles(list: ((add: AddObstacle) => void) | null): void {
@@ -322,14 +323,17 @@ export class AnchorRegistry {
     placeInput.bottom = bottom;
     placeInput.width = width;
     this.look(camera, width, height);
-    // The name tags first: every other label keeps clear of them.
+    // The name tags first: every other label keeps clear of them. The highest order chooses first, and
+    // each of the others keeps clear of those before it.
+    this.tags.length = 0;
     for (const e of this.entries.values()) {
       if (e.place?.at !== "chef") continue;
-      if (!e.onScreen) {
-        e.spot = -1;
-        continue;
-      }
-      this.placeLabel(e, e.place, camera, width, height);
+      if (e.onScreen) this.tags.push(e);
+      else e.spot = -1;
+    }
+    this.tags.sort((a, b) => b.order - a.order);
+    for (const e of this.tags) {
+      this.placeLabel(e, e.place!, camera, width, height);
       this.enlist(e);
     }
     for (const list of this.grouped.values()) if (list.length > 1) separateTags(list);

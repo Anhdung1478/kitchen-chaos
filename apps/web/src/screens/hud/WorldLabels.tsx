@@ -84,7 +84,7 @@ export const CHEF_SIZE = { w: 56, h: 100 } as const;
 const STACK_LIFT = 0.35;
 /** The anchor group of the chefs' name tags: kept apart from each other and clear of the prompt. */
 export const NAME_TAG_GROUP = "nametag";
-export const NAME_TAG_PLACE: Placement = { at: "chef" };
+export const NAME_TAG_PLACE: Placement = { at: "chef", avoidGroups: [NAME_TAG_GROUP] };
 /** The rings of carried vessels: kept clear of the name tags (painted above them) and of each other. */
 export const HELD_RING_GROUP = "held-ring";
 const RING_SIZE = 32;
