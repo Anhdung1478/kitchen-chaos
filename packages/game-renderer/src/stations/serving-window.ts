@@ -89,13 +89,13 @@ function detailParts(): PartSpec[] {
   ];
 }
 
-/** The pass: a gold satin shelf on the counter, two posts and a red header with a star, order tickets and a bell. */
+/** The pass: a golden satin shelf on the counter, two posts and a red header with a star, order tickets and a bell. */
 export function createServingWindow(ctx: ModelContext): Object3D {
-  const accent = THEMES[ctx.variant.theme].accentA;
+  const { accentA: accent, servingTop } = THEMES[ctx.variant.theme];
   return counterStation(ctx, {
     type: "serving-window",
     anchors: SERVING_WINDOW_ANCHORS,
-    top: PALETTE.gold,
+    top: servingTop,
     topMaterial: "satin",
     icon: null,
     layers: [

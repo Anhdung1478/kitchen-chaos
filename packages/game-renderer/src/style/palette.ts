@@ -233,6 +233,8 @@ export interface ThemePalette {
   counterTop: number;
   counterPanel: number;
   stoveBody: number;
+  /** The shelf of the serving window: the same yellow in every theme's light. */
+  servingTop: number;
   crateWood: number;
   accentA: number;
   accentB: number;
@@ -251,6 +253,7 @@ export const THEMES: Record<LevelTheme, ThemePalette> = {
     counterTop: 0x8f9b92,
     counterPanel: 0x7a4827,
     stoveBody: 0xd7dde4,
+    servingTop: PALETTE.gold,
     crateWood: 0xb7773f,
     accentA: 0xe8423b,
     accentB: 0x3e6fd8,
@@ -267,23 +270,25 @@ export const THEMES: Record<LevelTheme, ThemePalette> = {
     counterTop: 0x216c60,
     counterPanel: 0x4c2f23,
     stoveBody: 0xb84335,
+    servingTop: PALETTE.gold,
     crateWood: 0x7a5238,
     accentA: 0xb83a2c,
     accentB: 0x3fa7d6,
     background: 0x0d1126,
   },
   "floating-restaurant": {
-    floorA: 0xbc8650,
-    floorB: 0xaa743e,
+    floorA: 0xc08c6c,
+    floorB: 0xb07a5a,
     floorSide: 0x7a4f2c,
     ground: 0x1f6f8b,
     wallBody: 0x7b4f2c,
     wallTrim: 0xd8a83e,
     counterBody: 0xd8cdb8,
     // A light sea-glass top with warm teak cabinet framing.
-    counterTop: 0x84becc,
+    counterTop: 0x80c6de,
     counterPanel: 0xb5a68e,
     stoveBody: 0xeae2d0,
+    servingTop: 0xf0e25a,
     crateWood: 0xa8743f,
     accentA: 0xe74c3c,
     accentB: 0x3fb5c4,
@@ -300,6 +305,7 @@ export const THEMES: Record<LevelTheme, ThemePalette> = {
     counterTop: 0x8d97a5,
     counterPanel: 0xa7b0ba,
     stoveBody: 0xd7dde4,
+    servingTop: PALETTE.gold,
     crateWood: 0xb7773f,
     accentA: 0xe53935,
     accentB: 0x4fb3ff,
@@ -314,7 +320,7 @@ export const LIGHTING_COLORS: Record<
 > = {
   "starter-kitchen": { key: 0xffe6bf, sky: 0xfff3df, ground: 0xc9a27a, fog: null },
   "night-market": { key: 0xffeed8, sky: 0xa098b8, ground: 0x3a2c34, fog: 0x0d1126 },
-  "floating-restaurant": { key: 0xffc27a, sky: 0xffd9b0, ground: 0x3f8fa3, fog: 0xf0b48a },
+  "floating-restaurant": { key: 0xffd8aa, sky: 0xffe0c0, ground: 0x3f8fa3, fog: 0xf0b48a },
   "test-kitchen": { key: 0xffffff, sky: 0xffffff, ground: 0xbfbfbf, fog: null },
 };
 
@@ -337,7 +343,8 @@ export const LAMPS = {
   },
   "floating-restaurant": {
     lantern: { color: 0xffbe7a, radius: 3.6, strength: 0.4 },
-    serving: SERVING_LAMP,
+    // Stronger than the market's: the deck round the window is lit already.
+    serving: { ...SERVING_LAMP, strength: 0.9 },
   },
 } as const satisfies Partial<Record<LevelTheme, Record<string, LampLight>>>;
 

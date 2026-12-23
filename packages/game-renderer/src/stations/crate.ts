@@ -26,7 +26,9 @@ export const CRATE = {
   plank: { size: [0.94, 0.16, 0.06], rows: [0.08, 0.3] },
   post: { size: [0.08, 0.66, 0.08], at: 0.43 },
   floor: { size: [0.86, 0.08, 0.86] },
-  heap: { radius: 0.38, squash: 0.35, top: 0.5 },
+  heap: { radius: 0.34, squash: 0.35, top: 0.5 },
+  /** Under the heap, from plank to plank: its height, half its side, and half the side of the cream inside the hem. */
+  cloth: { y: 0.42, half: 0.41, cream: 0.385 },
   /** The three ingredients on the heap. */
   pile: { scale: 0.6, radius: 0.15, tilt: (15 * Math.PI) / 180, maxTop: 0.69 },
   label: { size: [0.5, 0.16, 0.02], y: 0.38 },
@@ -108,6 +110,16 @@ function heapPart(ingredient: IngredientId): PartSpec {
     scale: [1, squash, 1],
     position: [0, top - radius * squash, 0],
   };
+}
+
+/** The cloth the heap lies on, cream with a red hem: every heap has light round it, whatever the floor. */
+function clothParts(): PartSpec[] {
+  const { y, half, cream } = CRATE.cloth;
+  const sheet = (h: number, top: number, color: number): PartSpec => ({
+    shape: { kind: "geometry", geometry: boxFaces([-h, 0, -h], [h, top, h], ["py"]) },
+    color,
+  });
+  return [sheet(half, y - 0.004, PALETTE.red), sheet(cream, y, PALETTE.cream)];
 }
 
 /** Height of the heap's surface at distance r from the middle. */
@@ -221,9 +233,9 @@ function pileMaterials(ctx: ModelContext, ingredient: IngredientId): Material[] 
 }
 
 /**
- * An open wooden crate with tall dark corner posts, a heap in the ingredient's colour and three of the raw
- * ingredient on top. The ingredient is the variant's, carrot by default. The heap and the pile are baked into one
- * mesh per material (not outlined: they sit inside the crate's outline), shared by every theme.
+ * An open wooden crate with tall dark corner posts, lined with a cloth, a heap in the ingredient's colour and three of
+ * the raw ingredient on top. The ingredient is the variant's, carrot by default. The cloth, the heap and the pile are
+ * baked into one mesh per material (not outlined: they sit inside the crate's outline), shared by every theme.
  */
 export function createCrate(ctx: ModelContext): Object3D {
   const theme = ctx.variant.theme;
@@ -238,7 +250,9 @@ export function createCrate(ctx: ModelContext): Object3D {
       const mine = all.get(material) ?? [];
       for (const [other, list] of all) if (other !== material) for (const g of list) g.dispose();
       const parts =
-        material === matte ? [bakeParts([heapPart(ingredient), labelPart()]), ...mine] : mine;
+        material === matte
+          ? [bakeParts([...clothParts(), heapPart(ingredient), labelPart()]), ...mine]
+          : mine;
       const merged = mergeGeometries(parts, false);
       for (const g of parts) g.dispose();
       if (!merged) throw new Error(`crate: the ${ingredient} pile cannot be merged`);

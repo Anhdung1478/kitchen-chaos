@@ -8,7 +8,9 @@ import {
   type StationType,
 } from "../keys";
 import { createRendererKit, type RendererKit } from "../kit";
+import { linearRgb } from "../geometry";
 import { getModelMeta, type ModelAnchors } from "../meta";
+import { PALETTE } from "../style/palette";
 import { DIMENSIONS } from "../style/proportions";
 import {
   expectDeterministic,
@@ -24,6 +26,7 @@ import { fixtureLayout } from "../audit/helpers";
 import { setStackCounts } from "../cookware/stacks";
 import { buildLevel } from "../environments/level-builder";
 import { createTargetHighlight } from "../overlays/highlight";
+import { CRATE } from "./crate";
 import { setHeatActive } from "./heat";
 import { STATION_ICON_OUTLINES } from "./icons";
 
@@ -307,6 +310,29 @@ describe("crate", () => {
     expect(measure(k.registry.createSync("station:crate")).signature).toBe(
       measure(carrot).signature,
     );
+  });
+
+  it("shows a cream cloth between the heap and the planks, whatever the ingredient", () => {
+    const k = kit();
+    const cream = linearRgb(PALETTE.cream);
+    const { heap, cloth, plank } = CRATE;
+    // Where the cloth's height cuts the heap.
+    const rise = (cloth.y - heap.top + heap.radius * heap.squash) / (heap.radius * heap.squash);
+    const edge = heap.radius * Math.sqrt(1 - rise ** 2);
+    expect(cloth.cream - edge).toBeGreaterThanOrEqual(0.06);
+    expect(cloth.half).toBeLessThanOrEqual((plank.size[0] - 2 * plank.size[2]) / 2 + 1e-9);
+    for (const ingredient of INGREDIENT_IDS) {
+      const pile = child(k.registry.createSync("station:crate", { ingredient }), "pile-matte");
+      const { position, color } = (pile as Mesh).geometry.attributes;
+      let corners = 0;
+      for (let i = 0; i < (position?.count ?? 0); i += 1) {
+        const isCream = cream.every(
+          (v, c) => Math.abs((color?.getComponent(i, c) ?? 0) - v) < 1e-3,
+        );
+        if (isCream && Math.abs((position?.getY(i) ?? 0) - cloth.y) < 1e-6) corners += 1;
+      }
+      expect(corners, ingredient).toBe(6);
+    }
   });
 
   it("stays within budget and under 0.7 for every ingredient", () => {
