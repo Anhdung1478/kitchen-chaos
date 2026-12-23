@@ -38,7 +38,7 @@ Made on 2026-12-23. The owner left the open questions to us.
 | 4-2 | Vỉa Hè Đông (Crowded Pavement) | Two crossing streams of people | Phở bò (3), Phở gà (3), Cuốn thịt nướng (3), Cuốn chay (3) | 4:30 |
 | 4-3 | Qua Đường (Crossing the Road) | The first road, one lane | Cơm thịt nướng dưa chuột (3), Cơm chiên cà rốt (3), Cơm chiên hành (3), Cơm thịt nướng trứng (4) | 4:30 |
 | 4-4 | Đường Hai Chiều (Two-Way Street) | Two lanes, cars both ways | Phở bò đặc biệt (4), Phở gà đặc biệt (4), Bánh mì đặc biệt (4), Cuốn tôm xà lách (3) | 5:00 |
-| 4-5 | Giờ Cao Điểm (Rush Hour) | People and cars together | Bánh mì đặc biệt (4), Bánh mì thịt trứng (4), Cơm thịt nướng trứng (4), Cơm chiên thập cẩm (4), Cuốn thịt nướng bún (4) | 5:00 |
+| 4-5 | Giờ Tan Tầm (Rush Hour) | People and cars together | Bánh mì đặc biệt (4), Bánh mì thịt trứng (4), Cơm thịt nướng trứng (4), Cơm chiên thập cẩm (4), Cuốn thịt nướng bún (4) | 5:00 |
 
 ## Chapter 5: Khinh Khí Cầu (Sky Balloons)
 
@@ -542,7 +542,7 @@ environment: [{
 | 3 | 14.5 s | 4 | 1.43 | 25 / 25 / 25 / 25 | 185 / 470 / 835 | 4 | 3 |
 | 4 | 10.5 s | 5 | 1.3 | 25 / 25 / 25 / 25 | 200 / 685 / 1150 | 5 | 4 |
 
-#### 4-5 `rush-hour`: Rush Hour / Giờ Cao Điểm
+#### 4-5 `rush-hour`: Rush Hour / Giờ Tan Tầm
 
 17×11, 300 s. Two lanes, a stream of people over the crossing and another along the pavement. The chapter's hardest stage: everything at once, five dishes with four ingredients.
 
