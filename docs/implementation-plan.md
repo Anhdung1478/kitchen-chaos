@@ -218,7 +218,7 @@ Plan: `plans/m1-foundation.md`. Pushed to `origin/main` at `41e5647`.
 - A joining player whose chef look is already worn in the room gets the first unused look in content order, for that room only; the saved profile is untouched and an explicit `room:setChef` is always honoured, duplicates included.
 - The shared reduced-motion helper follows the operating system's preference (no setting of its own); the renderer kit holds looping decorative motion still while it is on.
 - The `/dev/sound` page exists only on the Vite dev server (`DEV` and mode `development`), is loaded with a dynamic import and is not re-exported from `audio/index.ts`.
-- Quality settings apply live except edge smoothing (next match); at High a NEUTRAL tone-mapping effect follows ambient occlusion; the match scene is held back behind the match backdrop until its shader programs (scene, shadow depth, composer) report ready (exits: play starts, a rejoin, a 6 s cap), and the order-card icons are drawn in staged, non-blocking slices on a context made at match entry (held until the scene has settled; no context is made during play; a page entering a match in play makes one at entry), so the first frames and the countdown no longer freeze.
+- Quality settings apply live except edge smoothing (next match); at High the post-processing chain is ambient occlusion and bloom, and the scene's materials do the tone mapping as at the other qualities (changed in Milestone 12: a NEUTRAL tone-mapping effect at the end of the chain was removed); the match scene is held back behind the match backdrop until its shader programs (scene, shadow depth, composer) report ready (exits: play starts, a rejoin, a 6 s cap), and the order-card icons are drawn in staged, non-blocking slices on a context made at match entry (held until the scene has settled; no context is made during play; a page entering a match in play makes one at entry), so the first frames and the countdown no longer freeze.
 - Carried items clear the counter top (anchor height 0.64; ingredients 1.2, containers and cookware 0.85); at 640×360 the HUD is compact and one toast is shown (the newest error, else the newest); a thrown item's flight may still clip a tile corner (accepted).
 - Scope (the owner, 2026-12-17): PC browsers only; no phone, tablet or touch support is planned or tested, and small desktop windows down to 640×360 remain supported. Safari and Macs: the owner decided on 2026-12-17 that they are out of scope for now and that support is to be added later, when needed; a small fallback that draws order-card icons in a browser without `requestIdleCallback` had already landed (commit 9799181) before the decision and stays in the code, unused and untested in a real Safari; no further Safari or Mac work is planned. Milestones 7 and 8 have no mobile or touch item; 8.2's known-limitations list now names this.
 - The prediction's tick keeps advancing when the input ring is full (it counts inputs sent since the last ack).
@@ -301,9 +301,9 @@ Design, rules and tasks: [plans/milestone-10.md](plans/milestone-10.md). All tas
 
 Three chapters with 3, 5 and 7 stages that open one after another, filling grilled bread without a plate, and a flag that opens all stages for one account. Design, rules and tasks: [plans/milestone-11.md](plans/milestone-11.md). All tasks 11.1 to 11.9 are done; the owner's own try of Chapter 1 is still open. (Result: gate on 2026-12-22 at 3bf85b2, one run without retries: eslint, typecheck and prettier clean; `pnpm test` 386 files / 9130 tests; `pnpm test:integration` 16 files / 363 tests; `pnpm e2e` 28 of 28; `pnpm e2e:prod` 3/3; real-browser pass, scripted key presses, no defects. Not verified: human play, sound, 3 players, a reconnect in the new stages, a throw over the water in 3-5, a team win in Chapter 3, and full matches of 2-4, 2-5, 3-1 and 3-3 to 3-6.)
 
-## Milestone 12 — Chapters 4 to 6 (written; gate open)
+## Milestone 12 — Chapters 4 to 6 (built; gate open)
 
-Three more chapters of five stages each: Busy Street (people walk through the kitchen and push; cars knock a chef out for 2 s), Sky Balloons (planks turn between baskets over open sky) and Volcano Rim (eruptions set floor tiles on fire). The game has six chapters, 30 stages and 90 stars; the dishes, ingredients and stations are unchanged. Design, rules and tasks: [plans/milestone-12.md](plans/milestone-12.md). Tasks 12.1 to 12.16 are built and reviewed; the server and end-to-end tests of 12.17 are written; the full gate has not run.
+Three more chapters of five stages each: Busy Street (people walk through the kitchen and push; cars knock a chef out for 2 s), Sky Balloons (planks turn between baskets over open sky) and Volcano Rim (eruptions set floor tiles on fire). The game has six chapters, 30 stages and 90 stars; the dishes, ingredients and stations are unchanged. Design, rules and tasks: [plans/milestone-12.md](plans/milestone-12.md). Tasks 12.1 to 12.17 are built and reviewed. The first gate run passed, fixes from the browser pass are in, and the closing run is pending.
 
 - [x] **12.1 to 12.4 Simulation:** the shared shapes and seams; walkers, cars and the knock-out; turning planks; eruptions and floor fire.
 - [x] **12.5 Layouts:** the 15 stages.
@@ -311,14 +311,19 @@ Three more chapters of five stages each: Busy Street (people walk through the ki
 - [x] **12.12 and 12.15 In the client:** prediction beside walkers and on moving or burning tiles; the match on screen.
 - [x] **12.13 and 12.14 Proof and balance:** a scripted chef plays every stage alone; star scores and order numbers from the balance model.
 - [x] **12.16** The chapters opened in the campaign.
-- [ ] **12.17** Server and end-to-end tests (written).
+- [x] **12.17** Server and end-to-end tests.
 - [ ] **12.18** *(gate)* Documents (written) and gate.
+
+**First gate run** (2026-12-23, at 9fbf977, one run): eslint, typecheck and prettier clean; `pnpm test` 456 files / 12,233 tests passed (5 skipped); `pnpm test:integration` 16 files / 378 tests; `pnpm e2e` 34 of 34 (24 and 10); `pnpm e2e:prod` 3/3.
+
+**Real-browser pass** (at 9fbf977; Playwright's Chromium on an RTX 2060 SUPER at 165 Hz, scripted key presses, not human play): no critical or important finding, seven minor ones. Frame times with four players at the screen's rate on 4-5, 5-5 and 6-5 were as on 3-7, apart from single freezes of about 0.4 s on 4-5; with one player and no frame cap a frame cost 0.9 to 1.1 ms (median) at Medium and 1.7 to 1.8 ms at High, the same as on 3-7. Not checked: how anything sounds; a match of chapters 4 to 6 played to its natural end in the browser, and its scoring; stages 5-2, 5-4, 6-2 and 6-4 in play; the new backdrops behind the title screen; a reload while embers fall; an item falling from a plank in motion; slow or stalling networks; other graphics cards and browsers.
+
+**Fixed after the pass:** stage names and stars cut at 640×360 (73d4004); an outdated "disconnected" notice after the player was back, and the returning player being told so (96c2e00); the freeze when the first order card or the eruption warning came up (96b601b); colours of lava, flames, lamps and water at High (83b7f0a). Left open and listed in the known limitations: the key hint over the own chef while spraying upwards, and the loudness of the rumble.
 
 Open:
 
-- The full gate has not run.
-- No real-browser pass: nothing of this milestone has been looked at in a running app by a person. Its pictures were checked in the renderer's gallery only.
-- Frame times on the three last stages (4-5, 5-5, 6-5) are not measured.
+- The closing gate run, after the fixes above.
+- No person has played or looked at the chapters in a running app.
 - The balance has had no playtest; the star scores are estimates (`balance.md`).
 - The owner has not checked the Vietnamese texts.
 

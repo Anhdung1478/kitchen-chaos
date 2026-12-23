@@ -74,6 +74,7 @@ Network figures are from measurements made while the chapters were built; "each 
 - Alone, a player finishes only about 3 dishes in a match of 4-5, 5-3 to 5-5 and 6-2 to 6-5, so 1 and 2 stars lie one dish apart there.
 - A dashing chef can glance off the corner of a station onto a road without steering there, and a walker's push can do the same to a chef who is dashing into a corner. A chef who walks or stands is never pushed onto a road. In measurements this happened 0 to 4 times in about 150 road crossings a match.
 - A crossing painted on the road shows where to cross; it gives no protection from cars.
+- While you spray upwards, the key hint is drawn over your own chef.
 - A floor fire may light a neighbouring station in the very tick before it goes out by itself; whether that feels fair is for a playtest; removing it is a one-line change of the spread count.
 - A chef whom an ember moves away can land across a counter or a corner of lava (at most 2.4 tiles), and an extinguisher or pot lying in a burning tile is out of reach until the fire ends (30 s at most).
 
@@ -89,16 +90,17 @@ Network figures are from measurements made while the chapters were built; "each 
 
 - The renderer draws at most 12 walkers of one look and 4 vehicles per lane and kind; more would be left out without a warning, although they would still push and hit. The stages need at most 2 and 1, and a test guards it.
 - The 3-tile plank uses 1,498 of its 1,500 triangles and all 4 of its draw calls, and the busiest street frame in the renderer's audit uses 138 of 140 draw calls. There is almost no room to add to either.
-- Not measured: the cost of the lava and the sky on a weak graphics card, the look with the game's bloom, and more than 8 fires on screen at once. Above 8 fires, each one's flames are drawn weaker.
+- Not measured: the cost of the lava and the sky on a weak graphics card.
 - On 6-5, what happens on the front row is half hidden by the front counters.
-- On 5-5, one plank passes under the corner of a counter during its turn of 0.8 s.
+- On 5-5, the rail and rope of one turning plank cut visibly through the top of a corner counter for about 0.45 s of its turn.
 
 ## Graphics and performance
 
-- There are short stutters: the level build takes 230–530 ms at match entry, the first switch to High quality during a match leaves one frame gap of about 130–180 ms, and a switch to Medium costs one task of about 120–135 ms. In a cold browser at High the last countdown digit can appear up to about 170 ms late.
+- There are short stutters: the level build takes 230–530 ms at match entry, the first switch to High quality during a match leaves one frame gap of about 130–180 ms (about 0.24 s in one measurement of Milestone 12), and a switch to Medium costs one task of about 120–135 ms. In a cold browser at High the last countdown digit can appear up to about 170 ms late.
+- A single long frame can still happen, rarely, on a fresh browser profile: in 1 of 9 four-player matches of 4-5 at 1366×768 the picture stood for about 1 s (and again for 0.4 s), with every WebGL program of the scene linked again while the PC was short of memory. It is not explained. The case of four windows on one PC was not measured again after the freeze fix.
 - Edge smoothing changes only from the next match (Settings says so). Everything else applies at once.
 - The Floating Restaurant look at High is the closest to the 300,000-triangle budget (268,155, measured before Milestone 11).
-- At the smallest supported window (640×360) the layout is cramped: the dish names on the order cards are very small (the pictures carry the meaning), the ingredient pictures are small, the "(you)" mark on the player's own name tag can be cut, Login, the Main menu and the lobby scroll as pages, and a toast can cover the controls hint or the Results title for a few seconds.
+- At the smallest supported window (640×360) the layout is cramped: the dish names on the order cards are very small (the pictures carry the meaning), the ingredient pictures are small, the "(you)" mark on the player's own name tag can be cut, Login, the Main menu, the lobby and the results scroll as pages, the small map does not draw the painted crossing of a road, and a toast can cover the controls hint or the Results title for a few seconds.
 - A walking chef's name tag may pass over food on a counter. Once the chef stops, the tag moves clear within about two seconds where there is room, though its edge may still touch the food.
 - The lighting was measured on one graphics card only. On weak integrated graphics, use the Low setting (not tried on such a machine).
 - The console shows a `THREE.Clock` deprecation warning on match pages. It comes from a library and is harmless.
@@ -125,7 +127,8 @@ These need a human to look, listen or play; the automated checks cannot decide t
 - Sound: the "done" sounds are about 2.3 dB quieter than the others by the loudness rule, and the fanfare balance, the volume sliders and the audibility of music were never judged by ear.
 - Star thresholds and difficulty: a human team should play each stage with 2, 3 and 4 players and retune the numbers (they are data only). The same goes for the lone cook's burn pressure on the Floating Restaurant, the Night Market aisles and the burn timing.
 - The dishes of Milestone 10 and the stages of Milestones 11 and 12 have been played by test scripts only.
-- Chapters 4 to 6 have not been looked at in a running game by a person: their pictures were checked in the renderer's gallery only, their sounds were never judged by ear, and the frame times on 4-5, 5-5 and 6-5 were not measured.
+- Chapters 4 to 6 have been run in a real browser by scripts only, never played or looked at in a running game by a person. That pass did not check: a match to its natural end, stages 5-2, 5-4, 6-2 and 6-4 in play, a reload while embers fall, a slow or stalling network, or another graphics card or browser.
+- The new sounds were measured but nobody has listened to them. The eruption rumble is 3.3 dB above the strongest older sound over 400 ms (−12.2 against −15.5 dBFS); its peaks are not higher.
 - Some looks await the owner's eye: carried items facing up, the burn-warning badge over burnt food, the fire's smoke over a stove, and cooked rice and noodles on pale dishes.
 - Play over a real network, and the Low quality preset on a weak PC, were not tried.
 - Vietnamese wording: the strings in `apps/web/src/i18n/vi.ts` still await the owner's confirmation (prompts, How to play tips, lobby announcements, Settings, Results and History labels, dish, level and chef names, and the names, stage texts, tips and messages of chapters 4 to 6).

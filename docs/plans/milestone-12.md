@@ -1,6 +1,6 @@
 # Milestone 12: chapters 4, 5 and 6
 
-**Status:** planned on 2026-12-23; tasks 12.1 to 12.16 are built and reviewed; the server and end-to-end tests of 12.17 are written; the full gate has not run. Where the build differs from this plan, the sentence says "(changed in the build: …)". Needs [Milestone 11](milestone-11.md).
+**Status:** planned on 2026-12-23; tasks 12.1 to 12.17 are built and reviewed; the first gate run passed, fixes from the browser pass are in, and the closing run is pending (results in [implementation-plan.md](../implementation-plan.md)). Where the build differs from this plan, the sentence says "(changed in the build: …)". Needs [Milestone 11](milestone-11.md).
 
 **Goal:** three new chapters with five stages each: a busy street, hot-air balloons and the rim of a volcano. The game then has six chapters, 30 stages and 90 stars. The food stays the same; the kitchens themselves are the new challenge.
 
@@ -1116,7 +1116,7 @@ Tasks of one wave own different paths. Run at most three or four at once. Start 
   - Tests: the campaign has 3, 5, 7, 5, 5, 5 stages; 4-1 opens after 3-7 and not before; `campaign.complete.test.ts`; server `stages.test.ts` and `catalog.test.ts`; totals of 90.
   - Check: `pnpm typecheck`, all tests of game-content, server unit tests, web `campaign`, `screens/lobby`, `ui`, `pictures`.
 
-- [ ] **12.17 Server and end-to-end tests** (medium)
+- [x] **12.17 Server and end-to-end tests** (medium)
   - Owns: `tests/integration/*`, `tests/e2e/*`, `apps/server/src/**/*.test.ts`.
   - Build: no server code should be needed; if a test shows otherwise, report it. Integration: an account that has won 3-7 can start 4-1 and an account that has not cannot; a rejoin in 6-1 during an eruption gets embers and fires in its first snapshot. End to end: `levels-smoke.spec.ts` gets one stage of each new chapter with two players (4-3: a chef on the road is knocked out and back within 3 s on both screens; 5-1: both screens show the same resting direction and a chef crosses; 6-1: a floor fire shows on both screens and is sprayed out), and the medium-quality render check for the three themes.
   - Check: these specs alone. Browser windows of agents open only on the third Windows desktop: start `.orchestrator/orchestrator/desktop3.ps1` first and never call `bringToFront()`. Port 3000 belongs to another program.
