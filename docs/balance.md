@@ -15,8 +15,8 @@ It is a deterministic **estimate**, not a playtest. It walks the real level grid
 ## The star rule
 
 - **1 star opens the next stage,** so it is low and set on its own (`FIRST_STAR` in `scripts/balance/model.ts`). It is the smaller of two scores, but never less than two served dishes:
-  - a share of the average team's score: 25% in Chapter 1, 33% in Chapter 2, 40% in Chapter 3;
-  - what a **slow team** scores, whatever its size: the first dish by 40 s and then one every 40 s in Chapters 1 and 2; the first by 35 s and then one every 35 s in Chapter 3. It always serves the oldest order. It is slow but steady: it burns and loses nothing, so it does not stand for every beginner. Its matches are played with the engine's own orders, tips, combo and expired orders (`scripts/balance/steadyTeam.ts`), and the worst of 200 draws of orders counts.
+  - a share of the average team's score: 25% in Chapter 1, 33% in Chapter 2, 40% from Chapter 3 on;
+  - what a **slow team** scores, whatever its size: the first dish by 40 s and then one every 40 s in Chapters 1 and 2; the first by 35 s and then one every 35 s from Chapter 3 on. It always serves the oldest order. It is slow but steady: it burns and loses nothing, so it does not stand for every beginner. Its matches are played with the engine's own orders, tips, combo and expired orders (`scripts/balance/steadyTeam.ts`), and the worst of 200 draws of orders counts.
 - The slow team serves no more dishes when it is larger, but more of its orders expire. So the first star can be lower for 4 players than for 2.
 - **2 and 3 stars are the challenge for teams** of 2 to 4: the average team's score, and halfway from there to the near-perfect score. They are not lowered so that one player can reach them.
 
@@ -111,22 +111,121 @@ A load above 100% in 3-7 means that the average team of 3 or 4 can't serve every
 
 The model walks every load. It does not see throws and hand-offs, which is what the water of 3-2, 3-5 and 3-7 asks for, so a team that throws well is faster than the table says and a team that gets in its own way is slower. 2 and 3 stars there are the first numbers to look at after a playtest.
 
+## Chapter 4: how the difficulty rises
+
+The people and the cars are part of the work (the costs are under Assumptions): people take 2% of everyone's time, every lane on the way costs about 0.4 s, and one car in ten knocks a chef out. In 4-5 alone, the people and the knock-outs together take 4 s of the 48 s of an order.
+
+From this chapter on, the work of an order grows much more inside a chapter than before. Alone it goes from 27 s to 48 s here. So the test compares not the deadline in seconds but the **deadline for each second of work**, and that falls from stage to stage. All the other rules hold, with a slow team that serves a dish every 35 s.
+
+| Stage | Players | Order every | Orders at once | Mean deadline | Work per order | Load | Slow team | Stars |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 4-1 | 1 | 47.5 s | 2 | 212 s | 26.8 s | 67% | 297 | 50 / 130 / 235 |
+| 4-1 | 2 | 26.5 s | 3 | 163 s | 27.0 s | 56% | 216 | 120 / 295 / 490 |
+| 4-1 | 3 | 16 s | 4 | 146 s | 25.9 s | 54% | 158 | 155 / 460 / 740 |
+| 4-1 | 4 | 12 s | 5 | 139 s | 25.6 s | 53% | 152 | 150 / 670 / 1025 |
+| 4-2 | 1 | 44.5 s | 2 | 195 s | 27.7 s | 72% | 351 | 55 / 145 / 255 |
+| 4-2 | 2 | 22 s | 3 | 149 s | 27.7 s | 67% | 259 | 115 / 285 / 510 |
+| 4-2 | 3 | 15.5 s | 4 | 132 s | 26.4 s | 59% | 183 | 180 / 455 / 780 |
+| 4-2 | 4 | 11.5 s | 5 | 126 s | 26.3 s | 58% | 149 | 145 / 600 / 1010 |
+| 4-3 | 1 | 44.5 s | 2 | 205 s | 32.4 s | 84% | 359 | 50 / 130 / 235 |
+| 4-3 | 2 | 22 s | 3 | 150 s | 31.6 s | 76% | 267 | 115 / 295 / 515 |
+| 4-3 | 3 | 15 s | 4 | 136 s | 30.5 s | 68% | 192 | 180 / 455 / 765 |
+| 4-3 | 4 | 11 s | 5 | 126 s | 29.7 s | 69% | 169 | 165 / 620 / 1015 |
+| 4-4 | 1 | 49.5 s | 2 | 209 s | 36.6 s | 85% | 444 | 60 / 145 / 250 |
+| 4-4 | 2 | 21 s | 3 | 146 s | 34.3 s | 86% | 308 | 130 / 325 / 550 |
+| 4-4 | 3 | 14.5 s | 4 | 133 s | 33.8 s | 79% | 247 | 200 / 505 / 850 |
+| 4-4 | 4 | 10.5 s | 5 | 121 s | 32.5 s | 79% | 199 | 195 / 685 / 1180 |
+| 4-5 | 1 | 49.5 s | 2 | 219 s | 47.8 s | 112% | 513 | 65 / 115 / 185 |
+| 4-5 | 2 | 24.5 s | 3 | 154 s | 46.2 s | 100% | 389 | 95 / 235 / 430 |
+| 4-5 | 3 | 14 s | 4 | 135 s | 43.2 s | 106% | 295 | 165 / 415 / 710 |
+| 4-5 | 4 | 10 s | 5 | 120 s | 41.9 s | 105% | 238 | 215 / 540 / 960 |
+
+- 4-1 has long deadlines: people get in the way everywhere, and nobody has learned to read them yet.
+- From 4-4 on an average team has 7% to 13% more time than it needs to lose no order. Both stages got a little more than the first draft had, because a badly timed car costs more than the average that the model counts.
+- The model walks every load over the road. A team that throws over it is faster than the table says.
+
+## Chapter 5: how the difficulty rises
+
+A plank is closed most of the time: with two directions a chef waits 2.6 s on average at the slow plank of 5-1 and 1.9 s at the fast ones of 5-5. A dish crosses many times when one chef carries everything, so this chapter has the most work in an order of all.
+
+| Stage | Players | Order every | Orders at once | Mean deadline | Work per order | Load | Slow team | Stars |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 5-1 | 1 | 53.5 s | 2 | 246 s | 32.2 s | 71% | 371 | 45 / 110 / 210 |
+| 5-1 | 2 | 29.5 s | 3 | 188 s | 32.2 s | 60% | 287 | 90 / 225 / 425 |
+| 5-1 | 3 | 19 s | 4 | 175 s | 32.2 s | 60% | 239 | 145 / 365 / 625 |
+| 5-1 | 4 | 14.5 s | 5 | 168 s | 31.9 s | 56% | 201 | 200 / 505 / 825 |
+| 5-2 | 1 | 53.5 s | 2 | 246 s | 35.4 s | 79% | 383 | 45 / 120 / 195 |
+| 5-2 | 2 | 26.5 s | 3 | 188 s | 35.4 s | 72% | 299 | 95 / 235 / 415 |
+| 5-2 | 3 | 18.75 s | 4 | 173 s | 35.2 s | 65% | 251 | 145 / 355 / 610 |
+| 5-2 | 4 | 14.25 s | 5 | 164 s | 34.7 s | 61% | 213 | 190 / 475 / 800 |
+| 5-3 | 1 | 55 s | 2 | 275 s | 44.9 s | 90% | 440 | 50 / 95 / 185 |
+| 5-3 | 2 | 28.5 s | 3 | 227 s | 44.9 s | 82% | 348 | 90 / 220 / 385 |
+| 5-3 | 3 | 18.5 s | 4 | 210 s | 44.9 s | 85% | 292 | 125 / 315 / 570 |
+| 5-3 | 4 | 14 s | 5 | 201 s | 44.9 s | 82% | 276 | 175 / 440 / 770 |
+| 5-4 | 1 | 60 s | 2 | 290 s | 53.6 s | 97% | 546 | 60 / 110 / 175 |
+| 5-4 | 2 | 32.5 s | 3 | 229 s | 53.6 s | 89% | 446 | 85 / 215 / 380 |
+| 5-4 | 3 | 18.25 s | 4 | 209 s | 53.0 s | 102% | 398 | 130 / 325 / 585 |
+| 5-4 | 4 | 13.75 s | 5 | 197 s | 52.9 s | 96% | 335 | 190 / 470 / 805 |
+| 5-5 | 1 | 54.5 s | 2 | 283 s | 56.1 s | 119% | 533 | 55 / 100 / 170 |
+| 5-5 | 2 | 29.5 s | 3 | 209 s | 56.1 s | 102% | 417 | 80 / 205 / 365 |
+| 5-5 | 3 | 18 s | 4 | 188 s | 55.3 s | 106% | 337 | 125 / 310 / 535 |
+| 5-5 | 4 | 13 s | 5 | 172 s | 54.4 s | 107% | 300 | 160 / 405 / 725 |
+
+- **The model sees only the plank on the chef's way.** In 5-2 and 5-4 another plank joins the same two balloons while this one points away. A chef who walks to it waits less, so these two stages are easier than the table says. If planks that take turns closed the way only while they turn, an order would take about 29 s instead of 35 s in 5-2 and about a third less in 5-4. 2 and 3 stars there are the first numbers to look at after a playtest.
+- Pork rice with egg takes 69 s in 5-4, far more than its other dishes. It is ordered less often there (15%), so that the step from 5-3 is not too large.
+- The model does not count throws from balloon to balloon, which save whole crossings.
+
+## Chapter 6: how the difficulty rises
+
+Each eruption takes 4 s and 1.2 s for each ember from one chef. For 4 players the losses grow from 44 s in a match of 6-1 to 109 s in 6-5. They are shared out over the orders, so alone, with few orders, they weigh the most: 9 s of the 51 s of an order in 6-5.
+
+| Stage | Players | Order every | Orders at once | Mean deadline | Work per order | Load | Slow team | Stars |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 6-1 | 1 | 53.5 s | 2 | 255 s | 34.6 s | 77% | 404 | 55 / 135 / 240 |
+| 6-1 | 2 | 26.5 s | 3 | 186 s | 32.8 s | 67% | 320 | 110 / 275 / 490 |
+| 6-1 | 3 | 16.25 s | 4 | 172 s | 32.8 s | 69% | 272 | 185 / 460 / 760 |
+| 6-1 | 4 | 12.75 s | 5 | 168 s | 33.1 s | 68% | 226 | 225 / 615 / 1000 |
+| 6-2 | 1 | 52 s | 2 | 255 s | 39.8 s | 88% | 373 | 45 / 90 / 175 |
+| 6-2 | 2 | 29.5 s | 3 | 196 s | 38.3 s | 71% | 289 | 80 / 205 / 370 |
+| 6-2 | 3 | 15.75 s | 4 | 174 s | 36.9 s | 82% | 241 | 130 / 320 / 585 |
+| 6-2 | 4 | 12.25 s | 5 | 164 s | 35.9 s | 76% | 195 | 175 / 440 / 835 |
+| 6-3 | 1 | 59.5 s | 2 | 268 s | 45.8 s | 92% | 497 | 60 / 110 / 210 |
+| 6-3 | 2 | 27 s | 3 | 186 s | 42.1 s | 84% | 400 | 105 / 260 / 465 |
+| 6-3 | 3 | 15.25 s | 4 | 156 s | 38.4 s | 85% | 320 | 180 / 445 / 770 |
+| 6-3 | 4 | 11.75 s | 5 | 145 s | 36.9 s | 80% | 260 | 250 / 630 / 1075 |
+| 6-4 | 1 | 59.5 s | 2 | 253 s | 49.9 s | 100% | 470 | 60 / 105 / 175 |
+| 6-4 | 2 | 27 s | 3 | 177 s | 46.9 s | 94% | 370 | 85 / 215 / 375 |
+| 6-4 | 3 | 14.75 s | 4 | 156 s | 44.7 s | 104% | 284 | 140 / 355 / 625 |
+| 6-4 | 4 | 11.25 s | 5 | 136 s | 40.2 s | 90% | 239 | 220 / 550 / 970 |
+| 6-5 | 1 | 47 s | 2 | 228 s | 51.2 s | 124% | 597 | 65 / 120 / 220 |
+| 6-5 | 2 | 25 s | 3 | 160 s | 48.8 s | 103% | 465 | 110 / 275 / 455 |
+| 6-5 | 3 | 14.25 s | 4 | 133 s | 45.4 s | 110% | 323 | 160 / 405 / 710 |
+| 6-5 | 4 | 10.5 s | 5 | 128 s | 44.7 s | 108% | 298 | 215 / 540 / 970 |
+
+- 6-1 starts with long deadlines again: the first eruptions should be met without hurry.
+- The model does not know where the embers fall. An eruption in the narrow ways of 6-4 or 6-5 costs more than one in the open kitchen of 6-1.
+
 ## The campaign as a whole
 
 Each chapter starts with a step back, but harder than the chapter before it started, and it ends harder than the chapter before it ended. `scripts/balance/chapter.test.ts` checks this at every player count, by load and by the deadline for each second of work (seconds alone do not compare kitchens of different sizes).
 
-The seconds per dish that 2 and 3 stars ask for follow the work of the dishes at every player count. The one uneven place is 2 stars alone: 3-4 and 3-7 ask for about one dish every 92 and 100 s, 3-5 and 3-6 for one every 74 s. The average chef finishes 3 dishes in the first two and 4 in the others, and nothing lies between. It is left as it is.
+For Chapters 4 to 6 one of these rules is looser: the last stage may give up to 1.2 times the deadline for each second of work that 3-7 gives. An average team loses its first order when the deadlines of these stages get 6% to 10% shorter, so they can't fall much further. Their load still rises from end to end: 3-7, 4-5, 5-5, 6-5.
+
+In Chapters 1 to 3 the seconds per dish that 2 and 3 stars ask for follow the work of the dishes at every player count. The one uneven place is 2 stars alone: 3-4 and 3-7 ask for about one dish every 92 and 100 s, 3-5 and 3-6 for one every 74 s. The average chef finishes 3 dishes in the first two and 4 in the others, and nothing lies between. It is left as it is.
+
+**Alone, 1 and 2 stars lie close together in the late stages.** The average player finishes 3 dishes in 4-5, 5-3 to 5-5 and 6-2 to 6-5, as in 3-4 and 3-7. 1 star is never less than two dishes served late, so there is exactly one dish between the two scores, 45 to 55 points. A fourth dish is out of reach: at the average player's pace even the nearest of these stages would have to last about half a minute longer. Only in 5-2 was it near enough: there the two curries, which take the least work, are ordered a little more often for 1 and 2 players, and the average player finishes 4. It does no harm: 2 stars always need one dish more than 1 star, and 1 star is what opens the next stage. Above 100% load, as in 4-5, 5-5 and 6-5 alone, the average player cannot serve every order that is scheduled; none runs out before the match ends, or it would show in the test.
 
 ## Which numbers to trust
 
 - **2 stars**, the average score, is the most reliable, and 1 star is a share of it. They rest on the per-dish labour (calibrated against the simulation's scripted two-chef fried rice: 33 to 47 chef-seconds measured, about 40 modelled) and on an efficiency of 0.55 that is an assumption.
 - **3 stars** is less reliable. The model's near-perfect score (efficiency 0.8, combo 3, high tip on every order) is an estimate of a fast team, not a limit and not a target: scripted chefs that never hesitate score more in most kitchens. The suggested 3 stars is therefore halfway between the average and the near-perfect score.
 - Where the bottleneck is **order supply**, the team can cook faster than orders arrive, so the estimate stops growing with skill there.
-- Not modelled: per-order deadlines beyond the expiry estimate, fire and burning, dropped items, chefs blocking each other, hand-offs, learning. A longer menu also costs a human time to read, which the model does not count.
+- The costs of people, cars, planks and eruptions in Chapters 4 to 6 are assumptions that nothing has measured yet.
+- Not modelled: per-order deadlines beyond the expiry estimate, station fires and burning, dropped items, chefs blocking each other, hand-offs, learning. A longer menu also costs a human time to read, which the model does not count.
 
 ## One scripted chef, whole matches
 
-A scripted chef in the real simulation cooks one dish at a time, with walking and the two action keys only, over 20 seeds per kitchen (one player, real profiles). No order expired in any of these matches. The table comes from a one-off script that is not in the repository; the committed check, `solo.content.test.ts`, covers seeds 1 to 3 and asks for 2 stars in Chapter 1 and 1 star later.
+This table has Chapters 1 to 3 only. A scripted chef in the real simulation cooks one dish at a time, with walking and the two action keys only, over 20 seeds per kitchen (one player, real profiles). No order expired in any of these matches. The table comes from a one-off script that is not in the repository; the committed check, `solo.content.test.ts`, covers seeds 1 to 3 and asks for 2 stars in Chapter 1 and 1 star later.
 
 | Kitchen | Score: lowest | median | highest | 1 / 2 / 3 stars at | Matches with 2 stars | with 3 stars |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -152,6 +251,8 @@ In 3-6 even this chef never reaches 3 stars. The script makes no mistakes and ne
 
 - This is a deterministic estimate from path distances and content timings, not a playtest. It only suggests star thresholds; real tuning needs real players.
 - Distances are BFS steps between the closest walkable neighbours of two stations on the level grid, with the extra stations of the player count applied. Gangplank tiles are walkable and each crossing adds the expected wait retracted² / (2 × (extended + retracted)) seconds.
+- Roads and turning planks are walkable too, but no chef stands on one to use a station. Entering a lane costs laneLookSeconds plus laneClosedSeconds² / (2 × the seconds between two cars). Stepping on a turning plank costs the sum of closed² / (2 × cycle) over the times in a cycle in which it does not join its two sides; the cycle is the number of its directions × (rest + turn). A chef waits at the plank on their way: that another plank may join the same two sides sooner is not counted, so kitchens with planks that take turns look slower than they are.
+- Walkers take walkerShare of every chef's time. Each car hits a chef with the chance knockoutsPerCar, and a hit costs knockoutCostSeconds of one chef. Each eruption costs one chef eruptionSeconds plus emberSeconds for each of its embers. These losses of a whole match are divided by the scheduled orders and added to the work of each. How a walker, a fire or a missed throw blocks the way is not modelled beyond that.
 - Walking costs steps × walkOverhead / walkSpeed seconds. Every pick up, put down, pour or serve costs interactSeconds.
 - The assembly point is the counter closest to a serving window. Each component walks nearest crate, a board if chopped, its grill or the stove holding the right cookware, then the assembly point. Each cookware adds a stove, assembly, stove round trip; the container adds stack to assembly and assembly to window; the dirty dish adds dirty-return to sink.
 - Hands-on time is the chop seconds plus the wash seconds. Cooking is passive: only the longest cook of a dish (the cook wait) is lost once at the start of the match.
@@ -161,9 +262,9 @@ In 3-6 even this chef never reaches 3 stars. The script makes no mistakes and ne
 - Score = orders × (expected base score + tip × combo) − expired × expiry penalty. Average teams earn the mid tip, near-perfect (fast) teams the high tip.
 - Suggested stars: 1 star = the smaller of the chapter's share of the average score and the slow team's score, but at least oneStarMinDishes average dishes served late (base + low tip); 2 stars = the average score; 3 stars = the average score plus threeStarShareOfGap of the way to the near-perfect score (the near-perfect score is an estimate of a fast team, not a limit and not a target). Each is rounded to a multiple of 5 and they are forced strictly ascending.
 - Slow team: a team of any size that has its first dish out after so many seconds (per theme, below) and then serves one every so many seconds, always the oldest open order; it never burns or loses anything, so it is a slow but steady team, not any beginner. Played with the engine's own orders, tips, combo and expiry; its score is the lowest over 200 draws of orders.
-- Difficulty: work is the expected labour of one order; load is the share of the team's whole time that the scheduled orders ask for; the deadline is the mean of the menu's, times the multiplier. One chef's order time is (labour + cookShare × cook wait) / averageEfficiency. Own order is the share of the match with at least as many open orders as chefs, when every chef makes one order alone in that time, oldest first.
+- Difficulty: work is the expected labour of one order, its share of the losses to walkers, cars and eruptions included; load is the share of the team's whole time that the scheduled orders ask for; the deadline is the mean of the menu's, times the multiplier. One chef's order time is (labour + cookShare × cook wait) / averageEfficiency. Own order is the share of the match with at least as many open orders as chefs, when every chef makes one order alone in that time, oldest first.
 - A dish is priced from its work in the kitchen that has every crate and station: labour (chop, walk, every press) plus cookShare of the longest cook. Points go by the number of ingredients and then by the work, the deadline is deadlinePerWork seconds for each second of work, and difficulty is 1 below 32 s of work, 2 below 40 s, 3 above.
-- Calibration: the scripted two-chef fried rice of the simulation tests takes 1,000 to 1,400 ticks, which at 60 ticks per second is 17 to 23 s of wall time or 33 to 47 chef-seconds; the model gives about 40 chef-seconds of labour for a fried rice, so the per-dish cost matches (the cook wait overlaps the other chef's work). A level that is not testOnly must be able to cook its whole menu, otherwise the script fails; for test levels the skipped recipes are listed. Per-order deadlines beyond the expiry estimate, fire, burning, dropped items, collisions between chefs and hand-offs are not modelled.
+- Calibration: the scripted two-chef fried rice of the simulation tests takes 1,000 to 1,400 ticks, which at 60 ticks per second is 17 to 23 s of wall time or 33 to 47 chef-seconds; the model gives about 40 chef-seconds of labour for a fried rice, so the per-dish cost matches (the cook wait overlaps the other chef's work). A level that is not testOnly must be able to cook its whole menu, otherwise the script fails; for test levels the skipped recipes are listed. Per-order deadlines beyond the expiry estimate, station fires, burning, dropped items, collisions between chefs and hand-offs are not modelled.
 
 Model constants:
 
@@ -177,12 +278,22 @@ Model constants:
 - `deadlinePerWork`: 2.1
 - `oneStarMinDishes`: 2
 - `threeStarShareOfGap`: 0.5
+- `walkerShare`: 0.02
+- `laneLookSeconds`: 0.3
+- `laneClosedSeconds`: 1.2
+- `knockoutsPerCar`: 0.1
+- `knockoutCostSeconds`: 5
+- `eruptionSeconds`: 4
+- `emberSeconds`: 1.2
 
 The first star, per theme:
 
 - `starter-kitchen`: 0.25 of the average score; the slow team serves its first dish after 40 s, then one every 40 s
 - `night-market`: 0.33 of the average score; the slow team serves its first dish after 40 s, then one every 40 s
 - `floating-restaurant`: 0.4 of the average score; the slow team serves its first dish after 35 s, then one every 35 s
+- `busy-street`: 0.4 of the average score; the slow team serves its first dish after 35 s, then one every 35 s
+- `sky-balloons`: 0.4 of the average score; the slow team serves its first dish after 35 s, then one every 35 s
+- `volcano-rim`: 0.4 of the average score; the slow team serves its first dish after 35 s, then one every 35 s
 - `test-kitchen`: 0.25 of the average score; the slow team serves its first dish after 40 s, then one every 40 s
 
 ## Estimates
@@ -249,6 +360,66 @@ The first star, per theme:
 | floating-restaurant | 2 | 7 | 10 | 239 | 596 | 308 | team | 95 / 240 / 420 | 95 / 240 / 420 |
 | floating-restaurant | 3 | 11 | 16 | 374 | 958 | 252 | team | 150 / 375 / 665 | 150 / 375 / 665 |
 | floating-restaurant | 4 | 15 | 21 | 512 | 1263 | 211 | team | 205 / 510 / 885 | 205 / 510 / 885 |
+| street-corner | 1 | 4 | 6 | 131 | 341 | 297 | team | 50 / 130 / 235 | 50 / 130 / 235 |
+| street-corner | 2 | 9 | 12 | 295 | 681 | 216 | team | 120 / 295 / 490 | 120 / 295 / 490 |
+| street-corner | 3 | 14 | 18 | 459 | 1022 | 158 | team | 155 / 460 / 740 | 155 / 460 / 740 |
+| street-corner | 4 | 20 | 24 | 671 | 1382 | 152 | team | 150 / 670 / 1025 | 150 / 670 / 1025 |
+| crowded-pavement | 1 | 5 | 7 | 143 | 368 | 351 | team | 55 / 145 / 255 | 55 / 145 / 255 |
+| crowded-pavement | 2 | 10 | 14 | 285 | 735 | 259 | team | 115 / 285 / 510 | 115 / 285 / 510 |
+| crowded-pavement | 3 | 16 | 21 | 457 | 1104 | 183 | team | 180 / 455 / 780 | 180 / 455 / 780 |
+| crowded-pavement | 4 | 21 | 27 | 602 | 1422 | 149 | team | 145 / 600 / 1010 | 145 / 600 / 1010 |
+| zebra-crossing | 1 | 4 | 6 | 130 | 339 | 359 | team | 50 / 130 / 235 | 50 / 130 / 235 |
+| zebra-crossing | 2 | 9 | 13 | 293 | 735 | 267 | team | 115 / 295 / 515 | 115 / 295 / 515 |
+| zebra-crossing | 3 | 14 | 19 | 455 | 1074 | 192 | team | 180 / 455 / 765 | 180 / 455 / 765 |
+| zebra-crossing | 4 | 19 | 25 | 618 | 1413 | 169 | team | 165 / 620 / 1015 | 165 / 620 / 1015 |
+| two-way-street | 1 | 4 | 6 | 144 | 360 | 444 | team | 60 / 145 / 250 | 60 / 145 / 250 |
+| two-way-street | 2 | 9 | 13 | 324 | 780 | 308 | team | 130 / 325 / 550 | 130 / 325 / 550 |
+| two-way-street | 3 | 14 | 20 | 504 | 1200 | 247 | team | 200 / 505 / 850 | 200 / 505 / 850 |
+| two-way-street | 4 | 19 | 28 | 684 | 1680 | 199 | team | 195 / 685 / 1180 | 195 / 685 / 1180 |
+| rush-hour | 1 | 3 | 4 | 116 | 251 | 513 | team | 65 / 115 / 185 | 65 / 115 / 185 |
+| rush-hour | 2 | 6 | 10 | 233 | 628 | 389 | team | 95 / 235 / 430 | 95 / 235 / 430 |
+| rush-hour | 3 | 11 | 16 | 417 | 1005 | 295 | team | 165 / 415 / 710 | 165 / 415 / 710 |
+| rush-hour | 4 | 15 | 22 | 542 | 1382 | 238 | team | 215 / 540 / 960 | 215 / 540 / 960 |
+| first-flight | 1 | 4 | 6 | 112 | 312 | 371 | team | 45 / 110 / 210 | 45 / 110 / 210 |
+| first-flight | 2 | 8 | 12 | 224 | 624 | 287 | team | 90 / 225 / 425 | 90 / 225 / 425 |
+| first-flight | 3 | 13 | 17 | 364 | 884 | 239 | team | 145 / 365 / 625 | 145 / 365 / 625 |
+| first-flight | 4 | 18 | 22 | 504 | 1144 | 201 | team | 200 / 505 / 825 | 200 / 505 / 825 |
+| two-planks | 1 | 4 | 5 | 118 | 268 | 383 | team | 45 / 120 / 195 | 45 / 120 / 195 |
+| two-planks | 2 | 8 | 11 | 237 | 590 | 299 | team | 95 / 235 / 415 | 95 / 235 / 415 |
+| two-planks | 3 | 12 | 16 | 357 | 860 | 251 | team | 145 / 355 / 610 | 145 / 355 / 610 |
+| two-planks | 4 | 16 | 21 | 476 | 1129 | 213 | team | 190 / 475 / 800 | 190 / 475 / 800 |
+| three-baskets | 1 | 3 | 5 | 94 | 276 | 440 | team | 50 / 95 / 185 | 50 / 95 / 185 |
+| three-baskets | 2 | 7 | 10 | 219 | 553 | 348 | team | 90 / 220 / 385 | 90 / 220 / 385 |
+| three-baskets | 3 | 10 | 15 | 313 | 829 | 292 | team | 125 / 315 / 570 | 125 / 315 / 570 |
+| three-baskets | 4 | 14 | 20 | 438 | 1105 | 276 | team | 175 / 440 / 770 | 175 / 440 / 770 |
+| paper-windmill | 1 | 3 | 4 | 108 | 241 | 546 | team | 60 / 110 / 175 | 60 / 110 / 175 |
+| paper-windmill | 2 | 6 | 9 | 217 | 541 | 446 | team | 85 / 215 / 380 | 85 / 215 / 380 |
+| paper-windmill | 3 | 9 | 14 | 325 | 842 | 398 | team | 130 / 325 / 585 | 130 / 325 / 585 |
+| paper-windmill | 4 | 13 | 19 | 470 | 1143 | 335 | team | 190 / 470 / 805 | 190 / 470 / 805 |
+| above-the-clouds | 1 | 3 | 4 | 102 | 233 | 533 | team | 55 / 100 / 170 | 55 / 100 / 170 |
+| above-the-clouds | 2 | 6 | 9 | 205 | 523 | 417 | team | 80 / 205 / 365 | 80 / 205 / 365 |
+| above-the-clouds | 3 | 9 | 13 | 312 | 763 | 337 | team | 125 / 310 / 535 | 125 / 310 / 535 |
+| above-the-clouds | 4 | 12 | 18 | 403 | 1051 | 300 | team | 160 / 405 / 725 | 160 / 405 / 725 |
+| warm-ground | 1 | 4 | 6 | 136 | 348 | 404 | team | 55 / 135 / 240 | 55 / 135 / 240 |
+| warm-ground | 2 | 8 | 12 | 276 | 703 | 320 | team | 110 / 275 / 490 | 110 / 275 / 490 |
+| warm-ground | 3 | 13 | 18 | 458 | 1066 | 272 | team | 185 / 460 / 760 | 185 / 460 / 760 |
+| warm-ground | 4 | 17 | 23 | 613 | 1382 | 226 | team | 225 / 615 / 1000 | 225 / 615 / 1000 |
+| ash-rain | 1 | 3 | 5 | 88 | 266 | 373 | team | 45 / 90 / 175 | 45 / 90 / 175 |
+| ash-rain | 2 | 7 | 10 | 205 | 532 | 289 | team | 80 / 205 / 370 | 80 / 205 / 370 |
+| ash-rain | 3 | 11 | 16 | 322 | 852 | 241 | team | 130 / 320 / 585 | 130 / 320 / 585 |
+| ash-rain | 4 | 15 | 23 | 440 | 1226 | 195 | team | 175 / 440 / 835 | 175 / 440 / 835 |
+| hot-stones | 1 | 3 | 5 | 111 | 305 | 497 | team | 60 / 110 / 210 | 60 / 110 / 210 |
+| hot-stones | 2 | 7 | 11 | 259 | 671 | 400 | team | 105 / 260 / 465 | 105 / 260 / 465 |
+| hot-stones | 3 | 12 | 18 | 444 | 1098 | 320 | team | 180 / 445 / 770 | 180 / 445 / 770 |
+| hot-stones | 4 | 17 | 25 | 629 | 1525 | 260 | team | 250 / 630 / 1075 | 250 / 630 / 1075 |
+| lava-river | 1 | 3 | 4 | 107 | 238 | 470 | team | 60 / 105 / 175 | 60 / 105 / 175 |
+| lava-river | 2 | 6 | 9 | 214 | 536 | 370 | team | 85 / 215 / 375 | 85 / 215 / 375 |
+| lava-river | 3 | 10 | 15 | 356 | 894 | 284 | team | 140 / 355 / 625 | 140 / 355 / 625 |
+| lava-river | 4 | 15 | 23 | 548 | 1392 | 239 | team | 220 / 550 / 970 | 220 / 550 / 970 |
+| crater-kitchen | 1 | 3 | 5 | 118 | 317 | 597 | team | 65 / 120 / 220 | 65 / 120 / 220 |
+| crater-kitchen | 2 | 7 | 10 | 276 | 634 | 465 | team | 110 / 275 / 455 | 110 / 275 / 455 |
+| crater-kitchen | 3 | 11 | 16 | 403 | 1014 | 323 | team | 160 / 405 / 710 | 160 / 405 / 710 |
+| crater-kitchen | 4 | 15 | 22 | 541 | 1395 | 298 | team | 215 / 540 / 970 | 215 / 540 / 970 |
 
 ## Difficulty
 
@@ -314,6 +485,66 @@ The first star, per theme:
 | floating-restaurant | 2 | 42.3 | 99% | 133 s | 86 s | 97% |
 | floating-restaurant | 3 | 42.2 | 103% | 122 s | 86 s | 87% |
 | floating-restaurant | 4 | 42.3 | 102% | 118 s | 86 s | 85% |
+| street-corner | 1 | 26.8 | 67% | 212 s | 56 s | 100% |
+| street-corner | 2 | 27.0 | 56% | 163 s | 56 s | 90% |
+| street-corner | 3 | 25.9 | 54% | 146 s | 54 s | 84% |
+| street-corner | 4 | 25.6 | 53% | 139 s | 53 s | 79% |
+| crowded-pavement | 1 | 27.7 | 72% | 195 s | 58 s | 100% |
+| crowded-pavement | 2 | 27.7 | 67% | 149 s | 58 s | 93% |
+| crowded-pavement | 3 | 26.4 | 59% | 132 s | 56 s | 84% |
+| crowded-pavement | 4 | 26.3 | 58% | 126 s | 56 s | 85% |
+| zebra-crossing | 1 | 32.4 | 84% | 205 s | 68 s | 100% |
+| zebra-crossing | 2 | 31.6 | 76% | 150 s | 67 s | 99% |
+| zebra-crossing | 3 | 30.5 | 68% | 136 s | 65 s | 86% |
+| zebra-crossing | 4 | 29.7 | 69% | 126 s | 63 s | 85% |
+| two-way-street | 1 | 36.6 | 85% | 209 s | 76 s | 100% |
+| two-way-street | 2 | 34.3 | 86% | 146 s | 72 s | 94% |
+| two-way-street | 3 | 33.8 | 79% | 133 s | 70 s | 90% |
+| two-way-street | 4 | 32.5 | 79% | 121 s | 68 s | 87% |
+| rush-hour | 1 | 47.8 | 112% | 219 s | 95 s | 100% |
+| rush-hour | 2 | 46.2 | 100% | 154 s | 92 s | 93% |
+| rush-hour | 3 | 43.2 | 106% | 135 s | 87 s | 88% |
+| rush-hour | 4 | 41.9 | 105% | 120 s | 84 s | 87% |
+| first-flight | 1 | 32.2 | 71% | 246 s | 67 s | 100% |
+| first-flight | 2 | 32.2 | 60% | 188 s | 67 s | 91% |
+| first-flight | 3 | 32.2 | 60% | 175 s | 67 s | 85% |
+| first-flight | 4 | 31.9 | 56% | 168 s | 66 s | 81% |
+| two-planks | 1 | 35.4 | 79% | 246 s | 73 s | 100% |
+| two-planks | 2 | 35.4 | 72% | 188 s | 73 s | 92% |
+| two-planks | 3 | 35.2 | 65% | 173 s | 73 s | 88% |
+| two-planks | 4 | 34.7 | 61% | 164 s | 72 s | 76% |
+| three-baskets | 1 | 44.9 | 90% | 275 s | 91 s | 100% |
+| three-baskets | 2 | 44.9 | 82% | 227 s | 91 s | 91% |
+| three-baskets | 3 | 44.9 | 85% | 210 s | 91 s | 89% |
+| three-baskets | 4 | 44.9 | 82% | 201 s | 91 s | 82% |
+| paper-windmill | 1 | 53.6 | 97% | 290 s | 107 s | 100% |
+| paper-windmill | 2 | 53.6 | 89% | 229 s | 107 s | 92% |
+| paper-windmill | 3 | 53.0 | 102% | 209 s | 105 s | 88% |
+| paper-windmill | 4 | 52.9 | 96% | 197 s | 105 s | 82% |
+| above-the-clouds | 1 | 56.1 | 119% | 283 s | 112 s | 100% |
+| above-the-clouds | 2 | 56.1 | 102% | 209 s | 112 s | 96% |
+| above-the-clouds | 3 | 55.3 | 106% | 188 s | 111 s | 86% |
+| above-the-clouds | 4 | 54.4 | 107% | 172 s | 109 s | 84% |
+| warm-ground | 1 | 34.6 | 77% | 255 s | 71 s | 100% |
+| warm-ground | 2 | 32.8 | 67% | 186 s | 68 s | 90% |
+| warm-ground | 3 | 32.8 | 69% | 172 s | 68 s | 83% |
+| warm-ground | 4 | 33.1 | 68% | 168 s | 69 s | 81% |
+| ash-rain | 1 | 39.8 | 88% | 255 s | 82 s | 100% |
+| ash-rain | 2 | 38.3 | 71% | 196 s | 79 s | 92% |
+| ash-rain | 3 | 36.9 | 82% | 174 s | 77 s | 89% |
+| ash-rain | 4 | 35.9 | 76% | 164 s | 75 s | 81% |
+| hot-stones | 1 | 45.8 | 92% | 268 s | 92 s | 100% |
+| hot-stones | 2 | 42.1 | 84% | 186 s | 86 s | 92% |
+| hot-stones | 3 | 38.4 | 85% | 156 s | 79 s | 87% |
+| hot-stones | 4 | 36.9 | 80% | 145 s | 76 s | 85% |
+| lava-river | 1 | 49.9 | 100% | 253 s | 99 s | 100% |
+| lava-river | 2 | 46.9 | 94% | 177 s | 94 s | 94% |
+| lava-river | 3 | 44.7 | 104% | 156 s | 90 s | 87% |
+| lava-river | 4 | 40.2 | 90% | 136 s | 82 s | 86% |
+| crater-kitchen | 1 | 51.2 | 124% | 228 s | 101 s | 100% |
+| crater-kitchen | 2 | 48.8 | 103% | 160 s | 97 s | 96% |
+| crater-kitchen | 3 | 45.4 | 110% | 133 s | 91 s | 89% |
+| crater-kitchen | 4 | 44.7 | 108% | 128 s | 90 s | 88% |
 
 ## Dishes
 
