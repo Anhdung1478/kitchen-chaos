@@ -1,7 +1,15 @@
-import { Group, InstancedMesh, Vector3, type Object3D } from "three";
+import {
+  BoxGeometry,
+  Group,
+  InstancedMesh,
+  MeshBasicMaterial,
+  Vector3,
+  type Object3D,
+} from "three";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { LEVEL_THEMES } from "../keys";
 import { createRendererKit, type RendererKit } from "../kit";
+import type { MoversFactory, ThemeMovers } from "../scene/theme-movers";
 import { captureConsole } from "../testing/model-assertions";
 import type { CarPose, EruptionPose, LevelLayout, PlankPose, WalkerPose } from "../types";
 import { fixtureLayoutOf } from "./fixtures";
@@ -83,6 +91,27 @@ function countingTypedArrays(fn: () => void): void {
     for (const [name, original] of originals) global[name] = original;
   }
 }
+
+/** The movers every level of this file was built with, in the order they were made. */
+const made = vi.hoisted((): { movers: unknown[] } => ({ movers: [] }));
+const recording = vi.hoisted(() => (factory: MoversFactory): MoversFactory => (...args) => {
+  const movers = factory(...args);
+  made.movers.push(movers);
+  return movers;
+});
+
+vi.mock("./busy-street/movers.js", async (importOriginal) => {
+  const own = await importOriginal<typeof import("./busy-street/movers")>();
+  return { ...own, createBusyStreetMovers: recording(own.createBusyStreetMovers) };
+});
+vi.mock("./sky-balloons/movers.js", async (importOriginal) => {
+  const own = await importOriginal<typeof import("./sky-balloons/movers")>();
+  return { ...own, createSkyBalloonsMovers: recording(own.createSkyBalloonsMovers) };
+});
+vi.mock("./volcano-rim/movers.js", async (importOriginal) => {
+  const own = await importOriginal<typeof import("./volcano-rim/movers")>();
+  return { ...own, createVolcanoRimMovers: recording(own.createVolcanoRimMovers) };
+});
 
 const kits: RendererKit[] = [];
 function kit(): RendererKit {
@@ -221,23 +250,51 @@ describe("a level without the thing", () => {
 
 describe("disposing what moves", () => {
   it.each(["busy-street", "sky-balloons", "volcano-rim"] as const)(
-    "%s disposes every instanced mesh of its movers once and leaves the scene",
+    "%s calls its movers' dispose once, releases every pooled thing, hidden ones too, and leaves the scene",
     (theme) => {
+      made.movers.length = 0;
       const level = buildLevel(kit(), fixtureLayoutOf(theme));
+      const movers = made.movers[0] as ThemeMovers;
+      expect(made.movers).toHaveLength(1);
+      const own = movers.dispose?.bind(movers);
+      const dispose = vi.fn(() => own?.());
+      movers.dispose = dispose;
+
       const scene = new Group();
       scene.add(level.root);
       moveAll(level, 2);
-      const disposed: number[] = [];
-      let instanced = 0;
-      level.root.getObjectByName("movers")?.traverse((o) => {
-        if (!(o instanceof InstancedMesh)) return;
-        const i = instanced++;
-        o.addEventListener("dispose", () => disposed.push(i));
-      });
+      // Nothing on the move: the pools are hidden when the level goes.
+      moveAll(level, 0);
+      // A hidden instanced mesh deep in a hidden group, as a pooled model could hold one: not every theme has one.
+      const probe = new InstancedMesh(new BoxGeometry(), new MeshBasicMaterial(), 1);
+      probe.visible = false;
+      const holder = new Group();
+      holder.visible = false;
+      holder.add(probe);
+      movers.root.add(holder);
+
+      const pooled: Object3D[] = [];
+      movers.root.traverse((o) => pooled.push(o));
+      expect(pooled.some((o) => o !== holder && o !== probe && !o.visible)).toBe(true);
+      const released = new Map<InstancedMesh, number>();
+      for (const o of pooled) {
+        if (!(o instanceof InstancedMesh)) continue;
+        released.set(o, 0);
+        o.addEventListener("dispose", () => released.set(o, (released.get(o) ?? 0) + 1));
+      }
+
       level.dispose();
       level.dispose();
-      expect(disposed).toHaveLength(instanced);
+
+      expect(dispose).toHaveBeenCalledTimes(1);
+      expect([...released.values()]).toEqual([...released.keys()].map(() => 1));
+      expect(released.get(probe)).toBe(1);
       expect(scene.children).toHaveLength(0);
+      for (const o of pooled) {
+        let top = o;
+        while (top.parent !== null) top = top.parent;
+        expect(top).toBe(level.root);
+      }
     },
   );
 });
