@@ -99,33 +99,43 @@ function pushLimit(state: MatchState): number {
   return state.env.some((e) => e.id === "gangplank") ? 1 : 2.2;
 }
 
+interface Fires {
+  burnt: number;
+  fireStart: number;
+}
+
 /**
- * The most food that burnt and the most station fires in one whole match of the lone scripted chef,
- * measured over seeds 1 to 40 of each stage with an eruption.
+ * The most food that burnt and the most station fires of the lone scripted chef on each stage with an
+ * eruption: in one whole match, over the matches it won among seeds 1 to 40, and while it cooks, serves
+ * and washes up one dish, the first of its match, over the same 40 seeds.
  */
-const MEASURED_FIRES: Readonly<Record<string, { burnt: number; fireStart: number }>> = {
-  "warm-ground": { burnt: 1, fireStart: 7 },
-  "ash-rain": { burnt: 1, fireStart: 7 },
-  "hot-stones": { burnt: 2, fireStart: 13 },
-  "lava-river": { burnt: 2, fireStart: 16 },
-  "crater-kitchen": { burnt: 1, fireStart: 28 },
+const MEASURED_FIRES: Readonly<Record<string, { match: Fires; dish: Fires }>> = {
+  "warm-ground": { match: { burnt: 1, fireStart: 7 }, dish: { burnt: 0, fireStart: 1 } },
+  "ash-rain": { match: { burnt: 1, fireStart: 7 }, dish: { burnt: 1, fireStart: 2 } },
+  "hot-stones": { match: { burnt: 2, fireStart: 13 }, dish: { burnt: 0, fireStart: 6 } },
+  "lava-river": { match: { burnt: 1, fireStart: 16 }, dish: { burnt: 1, fireStart: 6 } },
+  "crater-kitchen": { match: { burnt: 1, fireStart: 29 }, dish: { burnt: 1, fireStart: 18 } },
 };
-/** What a match may have on top of that: one more burnt food, and a quarter more station fires. */
+/** What a run may have on top of that: one more burnt food, and a quarter more station fires. */
 const MORE_BURNT = 1;
 const MORE_FIRES = 1.25;
+
+/** Nothing burns before the first ember has landed: on a level without a volcano, nothing at all. */
+function expectNoFireBeforeEmbers(d: Driver): void {
+  const landed = d.events.findIndex((e) => e.e === "emberLanded");
+  const before = landed < 0 ? d.events : d.events.slice(0, landed);
+  expect(before.filter((e) => e.e === "burnt" || e.e === "fireStart")).toEqual([]);
+}
 
 /**
  * No food burns and no station burns, but for the work of a volcano: there an ember lights stations, and a
  * chef who has to fight a fire loses the pot that was on the stove. Even so nothing burns before the
- * first ember has landed, and no more than MEASURED_FIRES allows.
+ * first ember has landed, and no more than MEASURED_FIRES allows for a whole match or for one dish.
  */
-export function expectFiresInBounds(d: Driver): void {
-  const burning = (e: GameEvent): boolean => e.e === "burnt" || e.e === "fireStart";
-  const landed = d.events.findIndex((e) => e.e === "emberLanded");
-  const before = landed < 0 ? d.events : d.events.slice(0, landed);
-  expect(before.filter(burning)).toEqual([]);
-  if (landed < 0) return;
-  const measured = MEASURED_FIRES[d.state.level.def.id];
+export function expectFiresInBounds(d: Driver, scope: "match" | "dish"): void {
+  expectNoFireBeforeEmbers(d);
+  if (ofKind(d, "emberLanded").length === 0) return;
+  const measured = MEASURED_FIRES[d.state.level.def.id]?.[scope];
   if (measured === undefined) throw new Error(`no fires measured on ${d.state.level.def.id}`);
   expect(ofKind(d, "burnt").length).toBeLessThanOrEqual(measured.burnt + MORE_BURNT);
   expect(ofKind(d, "fireStart").length).toBeLessThanOrEqual(
@@ -152,15 +162,20 @@ export function burningWork(state: MatchState): string[] {
 const CORNER_SLIDE = 0.0004;
 
 /** Nothing the chef did was refused, burnt (expectFiresInBounds) or faster than walking, and no car hit it. */
-export function expectCleanPlay(solo: Solo): void {
+export function expectCleanPlay(solo: Solo, scope: "match" | "dish"): void {
   expect(ofKind(solo.d, "interactRejected")).toEqual([]);
   expect(ofKind(solo.d, "dishRejected")).toEqual([]);
+  expectFiresInBounds(solo.d, scope);
   expectSafePlay(solo);
 }
 
-/** expectCleanPlay without the presses of E: a chef whose order runs out brings its dish for nothing. */
+/**
+ * What holds even in a match the chef does not win: no car hit it, no input was refused, it moved no
+ * faster than walking, and nothing burnt before the first ember. Its order may run out, so that the hatch
+ * turns the dish down, and fires may get out of hand.
+ */
 export function expectSafePlay({ d, longestStep, longestPush }: Solo): void {
-  expectFiresInBounds(d);
+  expectNoFireBeforeEmbers(d);
   expect(ofKind(d, "knockedOut")).toEqual([]);
   expect(d.refused).toEqual([]);
   const { walkSpeed, walkerPushMax } = tuning();

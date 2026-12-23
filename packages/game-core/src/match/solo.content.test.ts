@@ -43,7 +43,7 @@ describe("one chef cooks, serves and washes up every dish of every level inside 
     expect(ofKind(solo.d, "washDone")).toHaveLength(1);
     expect(state.level.stations.map((s) => s.clean)).toEqual(cleanBefore);
     expect(ofKind(solo.d, "orderExpired")).toEqual([]);
-    expectCleanPlay(solo);
+    expectCleanPlay(solo, "dish");
     // The crates and the hatch are on different decks: food crosses only with the chef.
     if (level.environment.length > 0) expect(solo.crossings()).toBeGreaterThan(0);
   });
@@ -67,7 +67,7 @@ describe("one chef keeps up for a whole match, one dish at a time", () => {
       const solo = drive(state, true);
       playToTheEnd(solo);
       expect(state.phase).toBe("finished");
-      expectCleanPlay(solo);
+      expectCleanPlay(solo, "match");
       const result = buildResult(state);
       expect(result.playerCount).toBe(1);
       expect(result.players).toHaveLength(1);

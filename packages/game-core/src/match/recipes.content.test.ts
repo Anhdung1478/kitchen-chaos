@@ -199,7 +199,7 @@ function cookServeWash(run: Run, recipeId: string): void {
   expectScored(run, serve);
   expect(ofKind(d, "interactRejected").filter((e) => e.slot === 0)).toEqual([]);
   expect(ofKind(d, "dishRejected")).toEqual([]);
-  expectFiresInBounds(d);
+  expectFiresInBounds(d, "dish");
   expect(ofKind(d, "knockedOut")).toEqual([]);
   expect(d.refused).toEqual([]);
   expect(heldItem(d.state, 0)).toBeNull();

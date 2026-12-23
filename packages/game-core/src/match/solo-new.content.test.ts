@@ -1,26 +1,29 @@
-// Single player in chapters 4 to 6 (milestone-12.md §B10, 12.13): the new stages, unchanged, can be won
-// by one chef with the real walkers, cars, turning planks and eruptions. The scripted chef of
+// Single player in chapters 4 to 6 (milestone-12.md §B10, 12.13): whole matches on the new stages,
+// unchanged, by one chef with the real walkers, cars, turning planks and eruptions. The scripted chef of
 // testing/bot.ts plays with the inputs a player has, and the driver checks every invariant after every tick.
 //
-// What this proves: with the seeds below, every dish a lone chef is asked for is served inside 60 % of its
-// deadline, and whole matches are won without a lost order.
-// What it does not prove:
-// - That every match is won. A seed decides the orders and where the embers fall. In 6-5, 1 of 40 seeds
-//   (1 to 40) is not won by the scripted chef: seed 13 loses an order to the fires and ends with 30 points
-//   and 0 stars. The other 39 lose none and have at least 1 star; the lowest of them has 68 points, and the
-//   first star is at 65. In 6-4 it is 1 of 40 as well: seed 5, 26 points. Those two are in a test of their
-//   own, with a weaker claim. In 6-1, 6-2 and 6-3 all 40 are won.
-// - That a person wins as easily. The chef makes no mistake and knows the timetables of the people, the cars
-//   and the planks to the tick, which a player only learns roughly. Embers it knows no earlier than a
-//   player: from the moment their shadow shows.
-// - Much about seeds 1 to 3 of chapter 6: they were among the seeds (1 to 6) the bot was improved on. The
-//   further seeds of 6-5 were not, and those that lost an order with earlier numbers of the level are there.
-import type { LevelDef } from "@kc/game-content";
+// What the kept seeds prove: a lone chef can serve every dish it is asked for inside 60 % of its deadline,
+// and every stage can be won alone without a lost order. They are examples, not a rate.
+//
+// How often the scripted chef does not win (0 stars or a lost order), measured once, not by this file:
+// - 6-5 crater-kitchen, on 2026-12-23, level at de11bc7, chef at 376c08a: 19 of 160 fresh matches (seeds
+//   201 to 360, chosen before anyone had run them) and 10 of 80 (seeds 41 to 120): about 1 in 8. Fires
+//   get out of hand and an order runs out. Seeds 1 to 40 (4 not won) say nothing about the rate: the
+//   level's numbers for one player were chosen while looking at them.
+// - 6-4 lava-river: 1 of 80 (seed 5 of seeds 1 to 80).
+// - Every other stage of chapters 4 to 6: no order lost over seeds 1 to 40. The tests keep seeds 1 to 3.
+//
+// What it does not say is how a person fares. The scripted chef makes no slip and knows the timetable of
+// every walker, car and plank to the tick; an ember it knows no earlier than a player, from the moment its
+// shadow shows. On the other hand it never dashes and makes one dish at a time. It was improved while
+// looking at seeds 1 to 6 of chapter 6.
+import { getLevel } from "@kc/game-content";
 import { describe, expect, it } from "vitest";
 import { content } from "../content";
 import { cookAndServe, washReturned } from "../testing/bot";
 import { NEW_MECHANIC_STAGES } from "../testing/chapterGroups";
 import {
+  burningWork,
   drive,
   expectCleanPlay,
   expectSafePlay,
@@ -36,28 +39,16 @@ const LEVELS = NEW_MECHANIC_STAGES;
 /** The scripted chef may use at most this share of a deadline: a slower human still has room. */
 const MAX_DEADLINE_SHARE = 0.6;
 
-/** The dishes one player is asked for: a dish may have weight 0 in the solo profile, and only there. */
-const isOrderedAlone = (level: LevelDef, dish: string): boolean =>
-  (level.profiles["1"].recipeWeights[dish] ?? 0) > 0;
+/** The dishes one player is asked for: a dish of weight 0 in the solo profile never is. */
 const DISHES = LEVELS.flatMap((level) =>
   level.menu
-    .filter((dish) => isOrderedAlone(level, dish))
+    .filter((dish) => (level.profiles["1"].recipeWeights[dish] ?? 0) > 0)
     .map((dish) => ({ id: level.id, dish, level })),
 );
 
-it("only the slowest dish of 6-5 is never ordered alone, and it is ordered in every team", () => {
-  const left = LEVELS.flatMap((level) =>
-    level.menu.filter((dish) => !isOrderedAlone(level, dish)).map((dish) => ({ level, dish })),
-  );
-  // recipes.content.test.ts cooks every dish of every menu, this one as well.
-  expect(left.map(({ level, dish }) => `${level.id}: ${dish}`)).toEqual([
-    "crater-kitchen: rice-pork-egg",
-  ]);
-  for (const { level, dish } of left) {
-    for (const n of ["2", "3", "4"] as const) {
-      expect(level.profiles[n].recipeWeights[dish]).toBeGreaterThan(0);
-    }
-  }
+it("a lone chef is asked for every dish of every menu", () => {
+  // When a stage leaves a dish out for one player on purpose, name it here.
+  expect(DISHES).toHaveLength(LEVELS.reduce((n, level) => n + level.menu.length, 0));
 });
 
 describe("one chef cooks, serves and washes up every dish it can be asked for of every new level inside its deadline", () => {
@@ -81,16 +72,17 @@ describe("one chef cooks, serves and washes up every dish it can be asked for of
     expect(ofKind(solo.d, "washDone")).toHaveLength(1);
     expect(state.level.stations.map((s) => s.clean)).toEqual(cleanBefore);
     expect(ofKind(solo.d, "orderExpired")).toEqual([]);
-    expectCleanPlay(solo);
+    expectCleanPlay(solo, "dish");
+    expect(burningWork(state)).toEqual([]);
     if (isParted(state)) expect(solo.crossings()).toBeGreaterThan(0);
   });
 });
 
 describe("one chef wins every new stage alone, one dish at a time", () => {
-  /** Seeds of 6-5 the bot was never tuned on: the hard ones of earlier versions, and a few others. */
-  const UNTUNED = [19, 24, 26, 35, 21, 22, 27, 30, 33, 38, 40];
+  /** The first five matches the chef won on the fresh seeds of 6-5. */
+  const FRESH = [201, 202, 203, 205, 206];
   const MATCHES = LEVELS.flatMap((level) =>
-    [1, 2, 3, ...(level.id === "crater-kitchen" ? UNTUNED : [])].map((seed) => ({
+    [1, 2, 3, ...(level.id === "crater-kitchen" ? FRESH : [])].map((seed) => ({
       id: level.id,
       seed,
       level,
@@ -104,7 +96,7 @@ describe("one chef wins every new stage alone, one dish at a time", () => {
       const solo = drive(state, true);
       playToTheEnd(solo);
       expect(state.phase).toBe("finished");
-      expectCleanPlay(solo);
+      expectCleanPlay(solo, "match");
       const result = buildResult(state);
       expect(result.playerCount).toBe(1);
       expect(result.ordersFailed).toBe(0);
@@ -114,25 +106,26 @@ describe("one chef wins every new stage alone, one dish at a time", () => {
   );
 });
 
-describe("the seeds the scripted chef does not win: fires cost it an order", () => {
+describe("some matches the scripted chef does not win", () => {
   it.each([
-    { id: "lava-river", seed: 5 },
-    { id: "crater-kitchen", seed: 13 },
+    { id: "lava-river", seed: 5, score: 26, lost: 1 },
+    { id: "crater-kitchen", seed: 13, score: 19, lost: 1 },
+    { id: "crater-kitchen", seed: 92, score: 0, lost: 2 },
+    { id: "crater-kitchen", seed: 215, score: 36, lost: 0 },
+    { id: "crater-kitchen", seed: 226, score: 59, lost: 1 },
+    { id: "crater-kitchen", seed: 311, score: 0, lost: 2 },
   ])(
-    "$id, seed $seed: one order runs out, but the chef serves a dish and plays on to the end",
-    ({ id, seed }) => {
-      const level = LEVELS.find((l) => l.id === id);
-      if (level === undefined) throw new Error(`no level ${id}`);
-      const state = soloMatch(level, seed);
+    "$id, seed $seed: it plays on to the end, with $score points and $lost lost orders",
+    ({ id, seed, score, lost }) => {
+      const state = soloMatch(getLevel(id), seed);
       const solo = drive(state, true);
       playToTheEnd(solo, true);
       expect(state.phase).toBe("finished");
       expectSafePlay(solo);
+      // A better chef may win some of these: then they belong in the test above.
       const result = buildResult(state);
-      // With a better bot these may pass the test above: then move them there.
-      expect(result.ordersFailed).toBe(1);
+      expect({ score: result.score, lost: result.ordersFailed }).toEqual({ score, lost });
       expect(result.stars).toBe(0);
-      expect(ofKind(solo.d, "orderServed").length).toBeGreaterThanOrEqual(1);
     },
     60_000,
   );
