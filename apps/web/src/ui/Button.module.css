@@ -76,7 +76,8 @@
   --btn-ink: var(--kc-bad);
 }
 
-.button[aria-disabled="true"] {
+/* A button just pressed takes no second press, but keeps its face until it has waited a while. */
+.button[aria-disabled="true"]:not([data-pressed]) {
   background: var(--kc-then-800);
   color: var(--kc-egg-600);
   border-color: var(--kc-then-600);

@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Button } from "./Button";
@@ -44,6 +44,30 @@ describe("Button", () => {
     expect(button).toHaveAttribute("aria-busy", "true");
     await userEvent.click(button);
     expect(onClick).not.toHaveBeenCalled();
+  });
+
+  it("looks as if it waits only once it has waited 250 ms, though it is dead at once", () => {
+    vi.useFakeTimers();
+    try {
+      const { rerender } = render(<Button>Go</Button>);
+      const button = screen.getByRole("button", { name: "Go" });
+      const looks = () => [button.hasAttribute("data-loading"), button.childElementCount];
+      rerender(<Button loading>Go</Button>);
+      expect(button).toHaveAttribute("aria-disabled", "true");
+      expect(button).toHaveAttribute("data-pressed");
+      act(() => vi.advanceTimersByTime(249));
+      expect(looks()).toEqual([false, 1]);
+      act(() => vi.advanceTimersByTime(1));
+      expect(looks()).toEqual([true, 2]);
+      expect(button).not.toHaveAttribute("data-pressed");
+      rerender(<Button>Go</Button>);
+      expect(looks()).toEqual([false, 1]);
+      // The next wait starts from nothing.
+      rerender(<Button loading>Go</Button>);
+      expect(looks()).toEqual([false, 1]);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("does not submit a form while loading", async () => {
