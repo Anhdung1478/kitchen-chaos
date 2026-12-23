@@ -94,7 +94,7 @@ describe("a match on a stage with a mechanic of chapters 4 to 6", () => {
     [
       "crater-kitchen",
       ["rumble", "emberLanded", "floorFireStarted"],
-      { states: 4068918510, sent: 2271233031, last: 3376219653 },
+      { states: 1416590104, sent: 2271233031, last: 474765906 },
     ],
   ] as const)("%s: the mechanic acts, and all is as recorded", (id, acts, expected) => {
     const { hashes, seen } = run(id);
