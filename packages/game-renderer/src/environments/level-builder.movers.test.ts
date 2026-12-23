@@ -1,4 +1,4 @@
-import { Group, InstancedMesh, type Object3D } from "three";
+import { Group, InstancedMesh, Vector3, type Object3D } from "three";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { LEVEL_THEMES } from "../keys";
 import { createRendererKit, type RendererKit } from "../kit";
@@ -6,6 +6,83 @@ import { captureConsole } from "../testing/model-assertions";
 import type { CarPose, EruptionPose, LevelLayout, PlankPose, WalkerPose } from "../types";
 import { fixtureLayoutOf } from "./fixtures";
 import { buildLevel, type LevelView } from "./level-builder";
+
+/**
+ * Constructions of maths classes and typed arrays, as fx/fx-alloc.test.ts counts them (what that cannot see, such as
+ * literals and closures, is left to review). The classes are replaced for every module that imports "three".
+ */
+const tally = vi.hoisted(() => {
+  const counts = new Map<string, number>();
+  return {
+    counts,
+    add(name: string): void {
+      counts.set(name, (counts.get(name) ?? 0) + 1);
+    },
+  };
+});
+
+vi.mock("three", async (importOriginal) => {
+  const three = await importOriginal<typeof import("three")>();
+  class Vector3 extends three.Vector3 {
+    constructor(...args: ConstructorParameters<typeof three.Vector3>) {
+      super(...args);
+      tally.add("Vector3");
+    }
+  }
+  class Quaternion extends three.Quaternion {
+    constructor(...args: ConstructorParameters<typeof three.Quaternion>) {
+      super(...args);
+      tally.add("Quaternion");
+    }
+  }
+  class Matrix4 extends three.Matrix4 {
+    constructor() {
+      super();
+      tally.add("Matrix4");
+    }
+  }
+  class Color extends three.Color {
+    constructor(...args: ConstructorParameters<typeof three.Color>) {
+      super(...args);
+      tally.add("Color");
+    }
+  }
+  class Euler extends three.Euler {
+    constructor(...args: ConstructorParameters<typeof three.Euler>) {
+      super(...args);
+      tally.add("Euler");
+    }
+  }
+  return { ...three, Vector3, Quaternion, Matrix4, Color, Euler };
+});
+
+const TYPED_ARRAYS = [
+  "Float32Array",
+  "Float64Array",
+  "Uint32Array",
+  "Uint16Array",
+  "Uint8Array",
+  "Int32Array",
+] as const;
+
+/** Runs fn with every typed-array constructor counting into tally. */
+function countingTypedArrays(fn: () => void): void {
+  const global = globalThis as unknown as Record<string, unknown>;
+  const originals = TYPED_ARRAYS.map((name) => [name, global[name]] as const);
+  for (const [name, original] of originals) {
+    global[name] = new Proxy(original as new (...args: unknown[]) => object, {
+      construct(target, args, newTarget) {
+        tally.add(name);
+        return Reflect.construct(target, args, newTarget) as object;
+      },
+    });
+  }
+  try {
+    fn();
+  } finally {
+    for (const [name, original] of originals) global[name] = original;
+  }
+}
 
 const kits: RendererKit[] = [];
 function kit(): RendererKit {
@@ -68,6 +145,47 @@ describe.each(LEVEL_THEMES)("what moves in %s", (theme) => {
     expect(picture(level)).toHaveLength(objects);
   });
 });
+
+describe.each(["busy-street", "sky-balloons", "volcano-rim"] as const)(
+  "the setters of %s, every frame",
+  (theme) => {
+    it("construct no maths objects and no typed arrays as their lists grow and shrink", () => {
+      const k = kit();
+      const level = buildLevel(k, fixtureLayoutOf(theme));
+      const looks = ["shopper", "porter", "tourist"] as const;
+      // The lists are made beforehand: only what the setters build is counted.
+      const loads = [1, 5, 12, 0, 3].map((n) => ({
+        walkers: walkers(n).map((w, i) => ({ ...w, look: looks[i % 3] ?? "shopper" })),
+        cars: cars(n).map((c, i) => ({ ...c, vehicle: i % 2 === 0 ? "van" : "scooter" }) as const),
+        lit: [n % 2 === 1, n % 2 === 0],
+        planks: planks(n).map((p) => ({ ...p, joined: n % 2 === 0, warning: n % 2 === 1 })),
+        eruption: eruption(n),
+      }));
+      const run = (frames: number): void => {
+        for (let frame = 0; frame < frames; frame += 1) {
+          const load = loads[frame % loads.length];
+          if (load === undefined) throw new Error("no load");
+          k.time.value += 1 / 60;
+          level.setWalkers(load.walkers);
+          level.setCars(load.cars);
+          level.setCarWarnings(load.lit);
+          level.setPlanks(load.planks);
+          level.setEruption(load.eruption);
+        }
+      };
+      run(20);
+      tally.counts.clear();
+      countingTypedArrays(() => run(300));
+      expect(Object.fromEntries(tally.counts)).toEqual({});
+      // The counting works: a construction is seen.
+      countingTypedArrays(() => {
+        new Float32Array(1);
+        new Vector3();
+      });
+      expect(Object.fromEntries(tally.counts)).toEqual({ Float32Array: 1, Vector3: 1 });
+    });
+  },
+);
 
 describe("a level without the thing", () => {
   it.each(["starter-kitchen", "night-market", "floating-restaurant", "test-kitchen"] as const)(
