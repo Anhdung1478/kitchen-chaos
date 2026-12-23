@@ -180,6 +180,18 @@ describe("checkDisplayName", () => {
   it("trims", () => {
     expect(normalizeDisplayName("  Chef Bob  ")).toBe("Chef Bob");
   });
+  it("takes a name typed with separate marks as the same name written with whole letters", () => {
+    const composed = "Nguyễn Thị Bích Ngọc".normalize("NFC");
+    const decomposed = composed.normalize("NFD");
+    expect([...composed]).toHaveLength(20);
+    expect([...decomposed]).toHaveLength(25);
+    for (const typed of [composed, decomposed]) {
+      expect(checkDisplayName(typed)).toBeNull();
+      expect(normalizeDisplayName(typed)).toBe(composed);
+      expect(displayNameSchema.parse(typed)).toBe(composed);
+    }
+    expect(checkDisplayName("e\u0301")).toBe("too_short");
+  });
 });
 
 describe("issuesToFieldErrors", () => {

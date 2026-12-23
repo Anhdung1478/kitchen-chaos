@@ -98,16 +98,18 @@ export function checkResetCode(value: string): FieldErrorCode | null {
   return RESET_CODE_PATTERN.test(code) ? null : "invalid_format";
 }
 
+/** Trimmed, and with whole letters: some keyboards type a letter and its marks separately. */
 export function normalizeDisplayName(value: string): string {
-  return value.trim();
+  return value.normalize("NFC").trim();
 }
 
 /**
  * What a reader cannot see on its own: spaces, control and format characters, fillers, marks (they
- * need a letter to stand on), and the blank signs of Braille, music, hieroglyphs and Khitan.
+ * need a letter to stand on; the blank Khitan sign is one too), and the blanks of Braille, music
+ * and hieroglyphs.
  */
 const UNSEEN =
-  /[\p{Z}\p{Cc}\p{Cf}\p{M}\p{Default_Ignorable_Code_Point}\u2800\u{1d159}\u{13441}\u{13442}\u{16fe4}]/gu;
+  /[\p{Z}\p{Cc}\p{Cf}\p{M}\p{Default_Ignorable_Code_Point}\u2800\u{1d159}\u{13441}\u{13442}]/gu;
 
 /** For a name being chosen. Joiners inside a name (emoji, some scripts) are part of it and stay. */
 export function checkDisplayName(value: string): FieldErrorCode | null {
@@ -150,8 +152,8 @@ export const resetCodeSchema: z.ZodType<string> = z
   .transform((value) => value.trim());
 
 /**
- * A display name being chosen: 2–24 characters after trimming, no control characters and at least
- * one visible one; the output is trimmed.
+ * A display name being chosen: 2–24 characters after `normalizeDisplayName`, no control characters
+ * and at least one visible one; the output is normalised.
  */
 export const displayNameSchema: z.ZodType<string> = z
   .string()

@@ -138,6 +138,21 @@ describe("profile and settings", () => {
     expect(again.body.profile.displayName).toBe("Chef Bob");
   });
 
+  it.each(["NFC", "NFD"])("stores a name typed in %s with whole letters", async (form) => {
+    const s = await start();
+    const { user, cookie } = await seedUser(s);
+    const composed = "Nguyễn Thị Bích Ngọc".normalize("NFC");
+    const res = await request(s.url)
+      .patch("/api/profile")
+      .set("Cookie", cookie)
+      .set("Origin", s.origin)
+      .send({ displayName: composed.normalize(form) });
+    expect(res.status).toBe(200);
+    expect(res.body.profile.displayName).toBe(composed);
+    const row = await prisma.playerProfile.findUniqueOrThrow({ where: { userId: user.id } });
+    expect(row.displayName).toBe(composed);
+  });
+
   it.each([
     [{ displayName: "A" }, { displayName: "too_short" }],
     [{ displayName: "\u200b\u200b" }, { displayName: "invalid_chars" }],
