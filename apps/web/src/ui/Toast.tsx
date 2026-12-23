@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type 
 import { createPortal } from "react-dom";
 import { useT } from "../i18n/useT";
 import { useMatchHud } from "../state/matchHud";
-import { useToasts, type ToastItem } from "../state/toasts";
+import { matchRuns, TOAST_RANK, useToasts, type ToastItem } from "../state/toasts";
 import { cx } from "./cx";
 import { hudLayoutFor, toastInBand, toastDock } from "./hudLayout";
 import { Icon } from "./icons";
@@ -13,6 +13,8 @@ import { useViewport } from "./useViewport";
 
 const DISMISS_MS = 4000;
 const DISMISS_ERROR_MS = 6000;
+/** A notice that is still waiting for its turn this long after its push is old news: it is dropped. */
+const STALE_MS = 8000;
 
 const MARKS = { info: "info", success: "check", warning: "alert", error: "cross" } as const;
 
@@ -35,6 +37,7 @@ function Toast({
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const hovered = useRef(false);
   const focused = useRef(false);
+  const pushedAt = useRef(0);
 
   const stop = () => {
     if (timer.current === null) return;
@@ -47,16 +50,26 @@ function Toast({
     startedAt.current = Date.now();
     timer.current = setTimeout(() => dismiss(id), Math.max(0, remaining.current));
   };
-  const update = () => (hovered.current || focused.current ? stop() : start());
+  const update = () => (hidden || hovered.current || focused.current ? stop() : start());
 
-  // Starts the countdown on mount; clears it on unmount, manual dismiss or being dropped from the queue.
+  // The countdown runs only while the toast is seen. Also cleared on unmount, manual dismiss or being
+  // dropped from the queue.
   useEffect(() => {
+    pushedAt.current ||= Date.now();
+    if (hidden) {
+      // What is hidden is neither pointed at nor focused, and may leave without saying so.
+      hovered.current = false;
+      focused.current = false;
+      if (TOAST_RANK[variant] > 0) return undefined;
+      const stale = setTimeout(
+        () => dismiss(id),
+        Math.max(0, pushedAt.current + STALE_MS - Date.now()),
+      );
+      return () => clearTimeout(stale);
+    }
     start();
-    return () => {
-      if (timer.current !== null) clearTimeout(timer.current);
-      timer.current = null;
-    };
-  }, [id, dismiss]);
+    return stop;
+  }, [id, variant, hidden, dismiss]);
 
   return (
     <div
@@ -198,10 +211,12 @@ function useToastMotion(
   };
 }
 
-/** The one toast a match shows: the newest error while there is one, else the newest. */
+/** The one toast a match shows: of the most important kind there is, the newest. */
 function matchToast(items: readonly ToastItem[]): number | undefined {
-  const newest = [...items].reverse();
-  return (newest.find((i) => i.variant === "error") ?? newest[0])?.id;
+  let best: ToastItem | undefined;
+  for (const item of items)
+    if (best === undefined || TOAST_RANK[item.variant] >= TOAST_RANK[best.variant]) best = item;
+  return best?.id;
 }
 
 /**
@@ -210,7 +225,7 @@ function matchToast(items: readonly ToastItem[]): number | undefined {
  */
 export function ToastHost() {
   const items = useToasts((s) => s.items);
-  const inMatch = useMatchHud((s) => s.phase === "countdown" || s.phase === "playing");
+  const inMatch = useMatchHud(matchRuns);
   const viewport = useViewport();
   const [container, setContainer] = useState<HTMLElement | null>(null);
   const [cardsRight, setCardsRight] = useState<number | null>(null);
@@ -255,12 +270,23 @@ export function ToastHost() {
     setClearOf(copy ? Math.ceil(copy.getBoundingClientRect().right) : null);
   }, [items, inMatch, viewport]);
   const refOf = useToastMotion(items, container, clearOf);
+  const visible = inMatch ? matchToast(items) : undefined;
+  // News of the kitchen that still waits when the match ends has nobody to tell; an error has.
+  const [waiting, setWaiting] = useState<readonly number[]>([]);
+  const waits = inMatch
+    ? items.filter((i) => i.id !== visible && i.variant !== "error").map((i) => i.id)
+    : [];
+  if (inMatch && waits.join() !== waiting.join()) setWaiting(waits);
+  useLayoutEffect(() => {
+    if (inMatch || waiting.length === 0) return;
+    for (const id of waiting) useToasts.getState().dismiss(id);
+    setWaiting([]);
+  }, [inMatch, waiting]);
   if (!container) return null;
   // A match shows one toast at a time (matchToast): two would stack up over the kitchen. The others
-  // stay mounted but hidden, so each one's timer still runs from its push and a toast that comes
-  // back is the same element (no second announcement).
+  // wait for their turn, mounted but hidden, so a toast that comes is the same element (no second
+  // announcement).
   const compact = inMatch && hudLayoutFor(viewport).compact;
-  const visible = inMatch ? matchToast(items) : undefined;
   const dock = toastDock(viewport);
   const dockStyle: CSSProperties =
     dock.edge === "bottom"
@@ -303,7 +329,7 @@ export function ToastHost() {
           ref={refOf(item.id)}
           item={item}
           compact={compact}
-          hidden={visible !== undefined && visible !== item.id}
+          hidden={inMatch ? visible !== item.id : waiting.includes(item.id)}
         />
       ))}
     </div>,

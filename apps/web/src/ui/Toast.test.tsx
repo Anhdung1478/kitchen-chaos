@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useMatchHud } from "../state/matchHud";
-import { useToasts } from "../state/toasts";
+import { useToasts, type ToastItem } from "../state/toasts";
 import { hudLayoutFor, TOAST_COMPACT_HEIGHT, toastDock } from "./hudLayout";
 import { Modal } from "./Modal";
 import { ToastHost } from "./Toast";
@@ -73,7 +73,84 @@ describe("ToastHost", () => {
     expect(visibleTexts()).toEqual(["Fire"]);
     act(() => useMatchHud.getState().reset());
     expect(host().style.top).toBe("");
-    expect(visibleTexts()).toEqual(["Hot", "Fire"]);
+    // What still waited then is old news.
+    expect(allTexts()).toEqual(["Fire"]);
+  });
+
+  describe("in a match", () => {
+    const push = (...news: [ToastItem["variant"], string][]) =>
+      act(() => {
+        for (const [variant, text] of news) useToasts.getState().push(variant, text);
+      });
+    const pass = (ms: number) => act(() => void vi.advanceTimersByTime(ms));
+    beforeEach(() => {
+      useMatchHud.getState().set({ phase: "playing" });
+      render(<ToastHost />);
+    });
+    afterEach(() => act(() => useMatchHud.getState().reset()));
+
+    it("shows a warning its full time before a notice of the same moment, then the notice", () => {
+      push(["warning", "Fire"], ["info", "Combo lost"]);
+      expect(announced()("status").textContent).toBe("FireCombo lost");
+      expect(visibleTexts()).toEqual(["Fire"]);
+      pass(3990);
+      expect(visibleTexts()).toEqual(["Fire"]);
+      pass(20);
+      expect(visibleTexts()).toEqual(["Combo lost"]);
+      pass(3980);
+      expect(visibleTexts()).toEqual(["Combo lost"]);
+      pass(20);
+      expect(allTexts()).toEqual([]);
+    });
+
+    it("shows the newer of two warnings first, and the older for the rest of its time", () => {
+      push(["warning", "Hot"]);
+      pass(1000);
+      push(["warning", "Fire"]);
+      expect(visibleTexts()).toEqual(["Fire"]);
+      pass(4000);
+      expect(visibleTexts()).toEqual(["Hot"]);
+      pass(2990);
+      expect(visibleTexts()).toEqual(["Hot"]);
+      pass(20);
+      expect(allTexts()).toEqual([]);
+    });
+
+    it("drops a notice that waited 8 s, and never a warning or an error", () => {
+      push(["warning", "One"], ["info", "Notice"], ["warning", "Two"], ["error", "Bad"]);
+      pass(6000);
+      expect(visibleTexts()).toEqual(["Two"]);
+      pass(1990);
+      expect(allTexts()).toContain("Notice");
+      pass(20);
+      expect(allTexts()).toEqual(["One", "Two"]);
+      pass(2000);
+      expect(visibleTexts()).toEqual(["One"]);
+    });
+
+    it("loses no warning to a run of notices", () => {
+      push(["warning", "Fire"], ["info", "A"], ["info", "B"], ["info", "C"], ["info", "D"]);
+      expect(visibleTexts()).toEqual(["Fire"]);
+    });
+
+    it("empties when the match ends: what waits goes at once, what is seen in its time", () => {
+      push(["warning", "Hot"], ["info", "Combo lost"], ["warning", "Fire"]);
+      pass(1000);
+      act(() => useMatchHud.getState().set({ phase: "ended" }));
+      expect(allTexts()).toEqual(["Fire"]);
+      pass(3010);
+      expect(allTexts()).toEqual([]);
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it("keeps an error that waits, and the news that comes as the match ends", () => {
+      push(["error", "First"], ["error", "Second"], ["info", "Combo lost"]);
+      act(() => {
+        useToasts.getState().push("warning", "Room closed");
+        useMatchHud.getState().reset();
+      });
+      expect(visibleTexts()).toEqual(["First", "Second", "Room closed"]);
+    });
   });
 
   describe("in a 640×360 window during a match", () => {
@@ -148,20 +225,25 @@ describe("ToastHost", () => {
       expect(visibleTexts()).toEqual(["Connection lost"]);
       act(() => void useToasts.getState().push("error", "Second error"));
       expect(visibleTexts()).toEqual(["Second error"]);
-      // the errors expire (6 s); the others (4 s) expired earlier, so nothing is left
-      act(() => void vi.advanceTimersByTime(6100));
+      // each error has its 6 s, then the warning its 4; the notice is too old by then
+      act(() => void vi.advanceTimersByTime(6000));
+      expect(visibleTexts()).toEqual(["Connection lost"]);
+      act(() => void vi.advanceTimersByTime(6000));
+      expect(visibleTexts()).toEqual(["Hot"]);
+      act(() => void vi.advanceTimersByTime(4000));
       expect(screen.queryAllByTestId("toast")).toHaveLength(0);
     });
 
-    it("counts a toast's lifetime from its push, shown or not, and never announces it again", () => {
+    it("counts a toast's lifetime only while it is shown", () => {
       render(<ToastHost />);
       act(() => void useToasts.getState().push("info", "Old"));
       act(() => void vi.advanceTimersByTime(3000));
       act(() => void useToasts.getState().push("info", "New"));
       expect(visibleTexts()).toEqual(["New"]);
-      act(() => void vi.advanceTimersByTime(1100)); // Old's 4 s are up
-      expect(allTexts()).toEqual(["New"]);
-      expect(visibleTexts()).toEqual(["New"]);
+      act(() => void vi.advanceTimersByTime(4000));
+      expect(visibleTexts()).toEqual(["Old"]); // it has 1 s left
+      act(() => void vi.advanceTimersByTime(1000));
+      expect(allTexts()).toEqual([]);
     });
 
     it("keeps the element of a hidden toast when it comes back (no second announcement)", () => {

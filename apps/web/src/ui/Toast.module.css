@@ -72,7 +72,7 @@
   white-space: nowrap;
 }
 
-/* A toast kept out of a compact window's single slot stays mounted (its timer runs from the push). */
+/* In a match a toast that waits for its turn is mounted but not seen. */
 .toast[hidden] {
   display: none;
 }
