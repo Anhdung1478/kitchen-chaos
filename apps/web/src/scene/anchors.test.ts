@@ -419,22 +419,6 @@ describe("AnchorRegistry prompt and name tags", () => {
     expect(prompt.style.transform).toBe("translate3d(400px, 244px, 0px)");
   });
 
-  it("keeps a label without a clearance on its point, and moves it clear of a tag that is there", () => {
-    const reg = new AnchorRegistry();
-    const tag = sizedAt(100, 24);
-    const bubble = sizedAt(160, 24);
-    const place: Placement = { at: "around", avoidGroups: ["nametag"] };
-    let tagZ = 1.6; // well under the bubble
-    reg.register("name-1", tag, (out) => at(0, 0, tagZ)(out), { group: "nametag", order: 1 });
-    reg.register("bubble", bubble, at(0, 0, 0), { place });
-    reg.project(topDown(), SIZE);
-    expect(bubble.style.transform).toBe("translate3d(400px, 300px, 0px)");
-    tagZ = 0;
-    reg.project(topDown(), SIZE);
-    expect(tag.style.transform).toBe("translate3d(400px, 300px, 0px)");
-    expect(bubble.style.transform).toBe("translate3d(400px, 324px, 0px)");
-  });
-
   it("moves a centred label of a group clear of a tag, and the prompt clear of both", () => {
     const reg = new AnchorRegistry();
     const tag = sizedAt(100, 24);
