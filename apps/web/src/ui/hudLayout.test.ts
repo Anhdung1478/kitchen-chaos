@@ -13,12 +13,10 @@ import {
   isSmallViewport,
   MORE_CHIP,
   QUEUE_GAP,
-  toastCapFor,
   toastInBand,
   TOAST_BAND_MIN_WIDTH,
   toastDock,
   TOAST_COMPACT_HEIGHT,
-  TOAST_STACK_GAP,
   TOAST_GAP,
   usableShare,
   visibleOrderCount,
@@ -107,20 +105,17 @@ describe("the compact layout (windows up to 400 px tall)", () => {
   });
 });
 
-describe("toastCapFor and toastDock", () => {
-  it("caps nothing where there is room, and shows one toast in every compact window", () => {
-    expect(toastCapFor({ width: 1280, height: 720 })).toBe(Infinity);
-    expect(toastCapFor({ width: 640, height: 360 })).toBe(1);
-    for (const height of [200, 300, 360, 400]) expect(toastCapFor({ width: 640, height })).toBe(1);
-  });
-
-  it("hangs below the HUD band where there is room", () => {
-    for (const vp of [
-      { width: 1280, height: 720 },
-      { width: 1920, height: 1080 },
-      { width: 800, height: 450 },
-    ]) {
-      expect(toastDock(vp)).toEqual({ edge: "top", offset: hudLayoutFor(vp).band + TOAST_GAP });
+describe("toastDock", () => {
+  it("hangs 8 px under the score cluster where there is room", () => {
+    for (const [width, height, offset] of [
+      [1280, 720, 144],
+      [1920, 1080, 212],
+      [800, 450, 93.5],
+    ] as const) {
+      const dock = toastDock({ width, height });
+      expect(dock).toEqual({ edge: "top", offset });
+      const { top, scale } = hudLayoutFor({ width, height });
+      expect(offset - TOAST_GAP).toBeGreaterThanOrEqual(top + scale * HUD_CLUSTER.height);
     }
   });
 
@@ -158,10 +153,6 @@ describe("toastCapFor and toastDock", () => {
 
   it("the compact toast height is what the stylesheet adds up to (padding, border, close button)", () => {
     const css = read("./Toast.module.css");
-    const tokens = read("./tokens.css");
-    // A spacing token counts in --kc-unit, which is 16 px inside the HUD (`.kc-px`).
-    const px = (name: string) =>
-      16 * Number(new RegExp(`${name}:\\s*calc\\(([\\d.]+) \\* var`).exec(tokens)?.[1]);
     const rule = /\.compact\s*\{([^}]*)\}/.exec(css)?.[1] ?? "";
     expect(rule).toMatch(/padding:\s*0 var\(--kc-space-1\) 0 var\(--kc-space-3\)/);
     const close = Number(/\.compact \.close\s*\{[^}]*height:\s*(\d+)px/.exec(css)?.[1]);
@@ -170,9 +161,7 @@ describe("toastCapFor and toastDock", () => {
     expect(rule).not.toMatch(/border/);
     // no vertical padding: the 28 px close button and the border make the height
     expect(TOAST_COMPACT_HEIGHT).toBe(close + 2 * border);
-    // the gap between two toasts, and the one-line clamp that makes the height above true
-    expect(css).toMatch(/\.host\s*\{[^}]*gap:\s*var\(--kc-space-2\)/);
-    expect(TOAST_STACK_GAP).toBe(px("--kc-space-2"));
+    // the one-line clamp that makes the height above true
     const text = /\.compact\s+\.text\s*\{([^}]*)\}/.exec(css)?.[1] ?? "";
     expect(text).toMatch(/white-space:\s*nowrap/);
     expect(text).toMatch(/overflow:\s*hidden/);

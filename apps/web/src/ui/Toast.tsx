@@ -4,7 +4,7 @@ import { useT } from "../i18n/useT";
 import { useMatchHud } from "../state/matchHud";
 import { useToasts, type ToastItem } from "../state/toasts";
 import { cx } from "./cx";
-import { hudLayoutFor, toastInBand, toastCapFor, toastDock } from "./hudLayout";
+import { hudLayoutFor, toastInBand, toastDock } from "./hudLayout";
 import { Icon } from "./icons";
 import { fadeAway, Glide, motionOn } from "./motion";
 import { MOTION_MS } from "./theme";
@@ -198,18 +198,15 @@ function useToastMotion(
   };
 }
 
-/** The toasts a window with room for `cap` of them shows: errors first, then the newest. */
-function visibleIds(items: readonly ToastItem[], cap: number): Set<number> | null {
-  if (items.length <= cap) return null;
-  const ranked = [...items]
-    .reverse()
-    .sort((a, b) => Number(b.variant === "error") - Number(a.variant === "error"));
-  return new Set(ranked.slice(0, cap).map((i) => i.id));
+/** The one toast a match shows: the newest error while there is one, else the newest. */
+function matchToast(items: readonly ToastItem[]): number | undefined {
+  const newest = [...items].reverse();
+  return (newest.find((i) => i.variant === "error") ?? newest[0])?.id;
 }
 
 /**
- * Renders the toast queue at the top centre; mount it once. It portals into its own body-level
- * container (marked `data-kc-live`) so an open Modal never makes it inert.
+ * Renders the toast queue at the top centre, or in a match under the clock; mount it once. It portals
+ * into its own body-level container (marked `data-kc-live`) so an open Modal never makes it inert.
  */
 export function ToastHost() {
   const items = useToasts((s) => s.items);
@@ -259,14 +256,22 @@ export function ToastHost() {
   }, [items, inMatch, viewport]);
   const refOf = useToastMotion(items, container, clearOf);
   if (!container) return null;
-  // A short window shows one toast (toastCapFor): the newest error while one is active, else the
-  // newest toast. The others stay mounted but hidden, so each one's timer still runs from its push
-  // and a toast that comes back is the same element (no second announcement).
+  // A match shows one toast at a time (matchToast): two would stack up over the kitchen. The others
+  // stay mounted but hidden, so each one's timer still runs from its push and a toast that comes
+  // back is the same element (no second announcement).
   const compact = inMatch && hudLayoutFor(viewport).compact;
-  const visible = inMatch ? visibleIds(items, toastCapFor(viewport)) : null;
+  const visible = inMatch ? matchToast(items) : undefined;
   const dock = toastDock(viewport);
   const dockStyle: CSSProperties =
-    dock.edge === "bottom" ? { top: "auto", bottom: dock.offset } : { top: dock.offset };
+    dock.edge === "bottom"
+      ? { top: "auto", bottom: dock.offset }
+      : {
+          top: dock.offset,
+          left: "auto",
+          right: hudLayoutFor(viewport).side,
+          marginInline: 0,
+          alignItems: "flex-end",
+        };
   const band = compact && cardsRight !== null ? toastInBand(viewport, cardsRight) : null;
   if (band !== null) {
     Object.assign(dockStyle, {
@@ -281,8 +286,8 @@ export function ToastHost() {
   return createPortal(
     <div
       className={cx(styles.host, !inMatch && clearOf !== null && styles.beside)}
-      // In a match the toasts sit below the HUD band (order cards and the score cluster), or on
-      // the bottom edge in a compact window: hudLayout says where.
+      // In a match the toast hangs under the score cluster, or on the bottom edge in a compact
+      // window: hudLayout says where.
       style={
         inMatch
           ? dockStyle
@@ -298,7 +303,7 @@ export function ToastHost() {
           ref={refOf(item.id)}
           item={item}
           compact={compact}
-          hidden={visible !== null && !visible.has(item.id)}
+          hidden={visible !== undefined && visible !== item.id}
         />
       ))}
     </div>,

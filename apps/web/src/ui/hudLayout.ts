@@ -95,28 +95,27 @@ export function hudLayoutFor(v: Viewport): HudLayout {
   };
 }
 
-/** Space between the HUD band and the first toast shown during a match. */
+/** Space between the score cluster, or the order cards, and a toast shown during a match. */
 export const TOAST_GAP = 8;
 /**
  * A one-line toast in the compact layout (Toast.module.css `.compact`): the 30 px close button plus
  * its 1 px border above and below.
  */
 export const TOAST_COMPACT_HEIGHT = 32;
-/** Space between two toasts (Toast.module.css `.host` gap, `--kc-space-2`). */
-export const TOAST_STACK_GAP = 8;
 
 /**
- * Where the toasts of a match sit. In a window with room they hang below the HUD band (the order
- * cards and the score cluster). A compact window (640×360) has no free band: the toast would cover
- * the kitchen's back row and a name tag there. Its single toast sits on the bottom edge instead, in
- * the strip the controls hint uses (the HUD's own bottom margin up), over the floor apron below the
- * kitchen on the three levels, and clear of the order cards and the timer.
+ * Where the toast of a match sits. In a window with room it hangs under the score cluster, its right
+ * edge in line with it: out of the middle, where the crates and the serving window are. A compact
+ * window (640×360) has no free band: the toast would cover the kitchen's back row and a name tag
+ * there. It sits on the bottom edge instead, in the strip the controls hint uses (the HUD's own
+ * bottom margin up), over the floor apron below the kitchen on the three levels, and clear of the
+ * order cards and the timer.
  */
 export function toastDock(v: Viewport): { edge: "top" | "bottom"; offset: number } {
   const l = hudLayoutFor(v);
   return l.compact
     ? { edge: "bottom", offset: l.bottom }
-    : { edge: "top", offset: l.band + TOAST_GAP };
+    : { edge: "top", offset: l.top + Math.ceil(l.scale * HUD_CLUSTER.height) + TOAST_GAP };
 }
 
 /** The narrowest compact toast worth showing in the HUD band (a one-line message, ellipsised). */
@@ -139,14 +138,6 @@ export function toastInBand(
   const clusterLeft = v.width - l.side - l.scale * HUD_CLUSTER.width;
   const right = Math.ceil(v.width - (clusterLeft - TOAST_GAP));
   return v.width - right - left >= TOAST_BAND_MIN_WIDTH ? { top: l.top, left, right } : null;
-}
-
-/**
- * How many toasts a match window shows at once: all of them, except in a compact window, where the
- * one slot on the bottom edge shows the newest (an error first). Two would stack up into the kitchen.
- */
-export function toastCapFor(v: Viewport): number {
-  return hudLayoutFor(v).compact ? 1 : Number.POSITIVE_INFINITY;
 }
 
 /** The share of the window's height the camera may use. */

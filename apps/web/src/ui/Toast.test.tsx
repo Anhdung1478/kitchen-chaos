@@ -59,17 +59,21 @@ describe("ToastHost", () => {
     expect(allTexts()).toEqual([]);
   });
 
-  it("sits below the HUD band during a match, clear of the order cards and the score cluster", () => {
+  it("hangs under the score cluster during a match, one toast at a time", () => {
     const { rerender } = render(<ToastHost />);
     const host = () => screen.getByTestId("toast-host").firstElementChild as HTMLElement;
     act(() => useToasts.getState().push("warning", "Hot"));
     expect(host().style.top).toBe("");
     act(() => useMatchHud.getState().set({ phase: "playing" }));
     rerender(<ToastHost />);
-    const band = hudLayoutFor({ width: window.innerWidth, height: window.innerHeight }).band;
-    expect(host().style.top).toBe(`${band + 8}px`);
+    const viewport = { width: window.innerWidth, height: window.innerHeight };
+    expect(host().style.top).toBe(`${toastDock(viewport).offset}px`);
+    expect(host().style.right).toBe(`${hudLayoutFor(viewport).side}px`);
+    act(() => useToasts.getState().push("warning", "Fire"));
+    expect(visibleTexts()).toEqual(["Fire"]);
     act(() => useMatchHud.getState().reset());
     expect(host().style.top).toBe("");
+    expect(visibleTexts()).toEqual(["Hot", "Fire"]);
   });
 
   describe("in a 640×360 window during a match", () => {
