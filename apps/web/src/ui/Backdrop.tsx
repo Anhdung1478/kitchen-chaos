@@ -1,8 +1,11 @@
 import type { ChapterDef } from "@kc/game-content";
 import { useState, useSyncExternalStore } from "react";
+import streetUrl from "../assets/pictures/backdrop-busy-street.webp";
 import floatingUrl from "../assets/pictures/backdrop-floating-restaurant.webp";
 import marketUrl from "../assets/pictures/backdrop-night-market.webp";
+import skyUrl from "../assets/pictures/backdrop-sky-balloons.webp";
 import starterUrl from "../assets/pictures/backdrop-starter-kitchen.webp";
+import volcanoUrl from "../assets/pictures/backdrop-volcano-rim.webp";
 import { cx } from "./cx";
 import styles from "./Backdrop.module.css";
 
@@ -16,6 +19,9 @@ export const BACKDROP_URLS: Readonly<Partial<Record<Chapter, string>>> = {
   "starter-kitchen": starterUrl,
   "night-market": marketUrl,
   "floating-restaurant": floatingUrl,
+  "busy-street": streetUrl,
+  "sky-balloons": skyUrl,
+  "volcano-rim": volcanoUrl,
 };
 
 /** The brand picture: every screen that belongs to no chapter. */

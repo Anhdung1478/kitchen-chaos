@@ -73,24 +73,30 @@ class Fingerprinter {
 const NOT_LOOK = new Set(["uuid", "id", "version", "needsUpdate", "name"]);
 
 /** What a shader is given besides its code: numbers, vectors, colours and textures made of data. */
+function printUniform(print: Fingerprinter, name: string, value: unknown): void {
+  if (typeof value === "number") print.numbers(name, [value]);
+  else if (value === null || typeof value === "boolean") print.text(`${name}=${value}`);
+  else if (value instanceof DataTexture) {
+    const { data, width, height } = value.image;
+    print.text(`${name} ${width}x${height}`);
+    print.numbers(name, data ?? []);
+  } else if (
+    value instanceof Color ||
+    value instanceof Vector2 ||
+    value instanceof Vector3 ||
+    value instanceof Vector4
+  ) {
+    print.numbers(name, value.toArray());
+  } else if (Array.isArray(value)) {
+    print.text(`${name} of ${value.length}`);
+    value.forEach((item, i) => printUniform(print, `${name}[${i}]`, item));
+  } else
+    throw new Error(`a fingerprint cannot see into uniform ${name}: teach fingerprint.ts first`);
+}
+
 function printUniforms(print: Fingerprinter, material: ShaderMaterial): void {
   for (const name of Object.keys(material.uniforms).sort()) {
-    const value: unknown = material.uniforms[name]?.value;
-    if (typeof value === "number") print.numbers(name, [value]);
-    else if (value === null || typeof value === "boolean") print.text(`${name}=${value}`);
-    else if (value instanceof DataTexture) {
-      const { data, width, height } = value.image;
-      print.text(`${name} ${width}x${height}`);
-      print.numbers(name, data ?? []);
-    } else if (
-      value instanceof Color ||
-      value instanceof Vector2 ||
-      value instanceof Vector3 ||
-      value instanceof Vector4
-    ) {
-      print.numbers(name, value.toArray());
-    } else
-      throw new Error(`a fingerprint cannot see into uniform ${name}: teach fingerprint.ts first`);
+    printUniform(print, name, material.uniforms[name]?.value);
   }
 }
 

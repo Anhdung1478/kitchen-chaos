@@ -1,5 +1,5 @@
 import { CHAPTERS, getLevel } from "@kc/game-content";
-import { loadLevel } from "@kc/game-core";
+import { loadLevel, planksAt, type LevelRuntime } from "@kc/game-core";
 import {
   buildLevel,
   createLightingRig,
@@ -76,6 +76,22 @@ function lampsOf(view: LevelView): Lamp[] {
   return lamps;
 }
 
+/** The renderer's angles: 0 = east, growing towards larger y (south). */
+const ANGLES = { E: 0, S: Math.PI / 2, W: Math.PI, N: -Math.PI / 2 } as const;
+
+/** Turning planks lie as they do when a match begins: the baskets of a chapter are joined by them. */
+function layPlanks(view: LevelView, level: LevelRuntime): void {
+  const def = level.def.environment.find((m) => m.id === "turning-planks");
+  if (def === undefined) return;
+  view.setPlanks(
+    planksAt(level, def, 0).map((p) => ({
+      angle: ANGLES[p.from],
+      joined: p.joined,
+      warning: false,
+    })),
+  );
+}
+
 /** Turns the kitchen's own light down to night. Water carries its colours itself, no light does. */
 function dim(rig: LightingRig, scene: Scene, level: Object3D, own: number, air: string): void {
   const night = new Color(air);
@@ -138,7 +154,9 @@ export function createBackdropStage(chapter: ChapterId): {
   const { width, height, bleed } = BACKDROP;
   const { fit, own, air, lamps } = KITCHENS[chapter] ?? BACKDROP.kitchens["floating-restaurant"];
   const kit = createRendererKit({ quality: PICTURE_KIT, reducedMotion: true });
-  const view = buildLevel(kit, levelLayoutFrom(loadLevel(getLevel(stage), 4)));
+  const level = loadLevel(getLevel(stage), 4);
+  const view = buildLevel(kit, levelLayoutFrom(level));
+  layPlanks(view, level);
   const rig = createLightingRig(kit, chapter);
   const scene = new Scene();
   scene.add(rig.root, view.root);

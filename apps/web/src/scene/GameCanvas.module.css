@@ -32,3 +32,15 @@
 .vignette[data-theme="floating-restaurant"] {
   --edge: rgba(70, 30, 20, 0.38);
 }
+
+.vignette[data-theme="busy-street"] {
+  --edge: rgba(30, 24, 44, 0.45);
+}
+
+.vignette[data-theme="sky-balloons"] {
+  --edge: rgba(24, 44, 110, 0.34);
+}
+
+.vignette[data-theme="volcano-rim"] {
+  --edge: rgba(40, 8, 6, 0.5);
+}

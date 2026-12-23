@@ -10,6 +10,7 @@ import {
   Mesh,
   MeshBasicMaterial,
   ShaderMaterial,
+  Vector4,
   type BufferGeometry,
 } from "three";
 import { describe, expect, it } from "vitest";
@@ -79,7 +80,8 @@ describe("the shipped pictures", () => {
     expect(changed, `these models look different now: ${REBUILD}`).toEqual([]);
   });
 
-  it("have a backdrop for every chapter, of its kitchen as it is now", () => {
+  // Six kitchens are built here: several seconds when other test files run beside it.
+  it("have a backdrop for every chapter, of its kitchen as it is now", { timeout: 30_000 }, () => {
     const now = backdropFingerprints();
     expect(Object.keys(now)).toEqual(CHAPTERS.map((c) => c.id));
     expect(Object.keys(BACKDROP_URLS).sort()).toEqual(Object.keys(now).sort());
@@ -133,6 +135,14 @@ describe("a fingerprint", () => {
     const mesh = new Mesh(new BoxGeometry(), material);
     const before = sceneFingerprint(mesh);
     change(material);
+    expect(sameFingerprint(before, sceneFingerprint(mesh))).toBe(false);
+  });
+
+  it("notices a change in a shader's list of vectors", () => {
+    const material = new ShaderMaterial({ uniforms: { spots: { value: [new Vector4()] } } });
+    const mesh = new Mesh(new BoxGeometry(), material);
+    const before = sceneFingerprint(mesh);
+    (material.uniforms["spots"]!.value as Vector4[])[0]!.w = 0.001;
     expect(sameFingerprint(before, sceneFingerprint(mesh))).toBe(false);
   });
 

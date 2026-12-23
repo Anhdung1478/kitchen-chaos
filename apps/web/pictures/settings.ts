@@ -45,6 +45,24 @@ export const BACKDROP = {
       air: "#2c3350",
       lamps: 0.38,
     },
+    "busy-street": {
+      fit: { margin: 0.4, hudTop: 0.1, hudBottom: 0.04 },
+      own: 0.22,
+      air: "#4d4a6e",
+      lamps: 0.4,
+    },
+    "sky-balloons": {
+      fit: { margin: 0.4, hudTop: 0.1, hudBottom: 0.04 },
+      own: 0.24,
+      air: "#6a70a8",
+      lamps: 0.3,
+    },
+    "volcano-rim": {
+      fit: { margin: 0.4, hudTop: 0.1, hudBottom: 0.04 },
+      own: 0.3,
+      air: "#96707a",
+      lamps: 0.3,
+    },
   },
   /** The colour of what is left of the chapter's own light. */
   moon: "#d6d0ea",

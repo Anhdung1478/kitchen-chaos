@@ -4,9 +4,12 @@
     "chefs": "b269f6cdc4fd30b6",
     "backdrop-starter-kitchen": "ebdd4e2f6bbf1b4e",
     "backdrop-night-market": "6705d6dc4ebb3fa8",
-    "backdrop-floating-restaurant": "e603584c1160ecaa"
+    "backdrop-floating-restaurant": "e603584c1160ecaa",
+    "backdrop-busy-street": "eecb3810e02f18fe",
+    "backdrop-sky-balloons": "fd03a673c3a6684f",
+    "backdrop-volcano-rim": "5cf7856ce297ee71"
   },
-  "drawing": "76e8d48c6967452f",
+  "drawing": "55ae9a086fe19934",
   "pictures": {
     "dish:banh-mi-pork": ["aaa2308e23842b15", 16155.650158, -2666.821992],
     "dish:banh-mi-egg": ["778f318495cc64f4", 34682.662743, -2923.985616],
@@ -92,6 +95,9 @@
   "backdrops": {
     "starter-kitchen": ["dde78f4097389a73", -48805.387872, -70436.387429],
     "night-market": ["d8238ec0853b2727", -35771.285586, 125823.470943],
-    "floating-restaurant": ["cbe9c92d8e813ac4", -21813.422834, 96314.244527]
+    "floating-restaurant": ["cbe9c92d8e813ac4", -21813.422834, 96314.244527],
+    "busy-street": ["2a702e7ed53ad8cf", 33138.566432, -70303.010125],
+    "sky-balloons": ["f8694c2edb4b2f8e", 71093.495915, 6677.40484],
+    "volcano-rim": ["d674a74eaee67707", 222411.504967, -64806.399225]
   }
 }

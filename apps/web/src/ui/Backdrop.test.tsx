@@ -1,3 +1,4 @@
+import { CHAPTERS } from "@kc/game-content";
 import { act, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { Backdrop, loadBackdrops } from "./Backdrop";
@@ -31,8 +32,8 @@ describe("Backdrop", () => {
     const backdrop = render(<Backdrop chapter="starter-kitchen" />);
     expect(screen.getByTestId("backdrop")).toHaveAttribute("data-waiting");
     await act(async () => loadBackdrops());
-    expect(decode).toHaveBeenCalledTimes(3);
-    for (const chapter of ["starter-kitchen", "night-market", "floating-restaurant"] as const) {
+    expect(decode).toHaveBeenCalledTimes(CHAPTERS.length);
+    for (const { id: chapter } of CHAPTERS) {
       backdrop.rerender(<Backdrop chapter={chapter} />);
       expect(screen.getByTestId("backdrop")).not.toHaveAttribute("data-waiting");
     }
