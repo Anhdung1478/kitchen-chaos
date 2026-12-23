@@ -25,12 +25,27 @@ export const GLOW = {
   /** The halo's radius, in radii of its lamp. */
   reach: 3,
   strength: 0.5,
+  /**
+   * Times as strong in the composer's buffer. The light added there is linear, and the same light on a lamp or a lit
+   * wall raises what the display shows by much less than light added to the finished picture.
+   */
+  composed: 2.6,
+  /**
+   * In the composer's buffer too: green light added over the lamp itself. The tone mapping turns a red lamp with orange
+   * light on it pink; with this it burns yellow, as in the finished picture.
+   */
+  core: 1.6,
 } as const;
 
 const FRAGMENT = /* glsl */ `
 ${LIGHT_FALLOFF}
 void main() {
-  gl_FragColor = vec4(shown(${glsl(GLOW.strength)} * falloff()), 1.0);
+  vec3 light = ${glsl(GLOW.strength)} * falloff();
+  #ifndef TONE_MAPPING
+  float near = max(0.0, 1.0 - dot(vAt, vAt));
+  light = light * ${glsl(GLOW.composed)} + vec3(0.0, ${glsl(GLOW.core)} * pow(near, 14.0), 0.0);
+  #endif
+  gl_FragColor = vec4(shown(light), 1.0);
 }
 `;
 
