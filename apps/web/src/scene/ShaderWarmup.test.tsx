@@ -35,6 +35,8 @@ interface CompileCall {
   root: Object3D;
   target: unknown;
   lights: Scene | undefined;
+  /** The renderer's tone mapping during the call, where the bound target lets materials use it. */
+  toneMapping: number;
   /** The materials of the meshes the call walks, taken during the call. */
   materials: unknown[];
 }
@@ -94,7 +96,10 @@ beforeEach(() => {
       root.traverse((o) => {
         if ((o as Mesh).isMesh) materials.push((o as Mesh).material);
       });
-      calls.push({ root, target: bound, lights, materials });
+      const inMaterials =
+        bound === null || (bound as { isXRRenderTarget?: boolean }).isXRRenderTarget === true;
+      const toneMapping = inMaterials ? gl.toneMapping : NoToneMapping;
+      calls.push({ root, target: bound, lights, toneMapping, materials });
     }),
     render: vi.fn(() => toneMappings.push(gl.toneMapping)),
     toneMapping: NoToneMapping,
@@ -288,6 +293,22 @@ describe("ShaderWarmup", () => {
     render(mount({ post: true }));
     frame();
     expect(sceneCompiles()[0]?.target).toBeInstanceOf(WebGLRenderTarget);
+    expect(bound).toBeNull();
+  });
+
+  it("compiles the scene as the composer draws it: tone mapped, and what is transparent once more without, for the ambient occlusion", () => {
+    const glass = new MeshStandardMaterial({ transparent: true });
+    scene.add(new Mesh(new BoxGeometry(), glass));
+    render(mount({ post: true }));
+    frame();
+    expect(calls.map((c) => [c.root === scene, c.toneMapping, c.materials.length])).toEqual([
+      [true, NeutralToneMapping, 3],
+      [false, NoToneMapping, 1],
+    ]);
+    expect(calls[1]?.materials).toEqual([glass]);
+    // With the scene's fog and lights, which are part of a program too.
+    expect(calls[1]?.lights).toBe(scene);
+    expect(calls.every((c) => c.target instanceof WebGLRenderTarget)).toBe(true);
     expect(bound).toBeNull();
   });
 

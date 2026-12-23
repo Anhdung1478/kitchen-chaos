@@ -19,11 +19,12 @@ import {
   type Side,
   type WebGLRenderer,
 } from "three";
+import { withSceneToneMapping } from "./sceneToneMapping";
 
 /** The part of the renderer the warm-up uses (a fake in tests). */
 export type CompilingRenderer = Pick<
   WebGLRenderer,
-  "compile" | "getRenderTarget" | "setRenderTarget"
+  "compile" | "getRenderTarget" | "setRenderTarget" | "toneMapping"
 >;
 
 /** Runs `work` with `target` bound (null: none), then restores what was bound. */
@@ -244,6 +245,30 @@ export function compileShadowDepth(
         c.material = originals[i] as Material | Material[];
       });
     }
+  });
+}
+
+/**
+ * Compiles the scene as the composer draws it: whole, by SceneRenderPass, and what is transparent
+ * once more, by the ambient occlusion into a buffer of its own that is not tone mapped.
+ */
+export function compileComposedScene(
+  gl: CompilingRenderer,
+  scene: Scene,
+  camera: Camera,
+  target: WebGLRenderTarget,
+): void {
+  const transparent: Drawable[] = [];
+  scene.traverse((o) => {
+    if (isDrawable(o) && [o.material].flat().some((m) => m.transparent)) transparent.push(o);
+  });
+  withTarget(gl, target, () => {
+    withSceneToneMapping(gl, target, () => gl.compile(scene, camera));
+    if (transparent.length === 0) return;
+    const root = new Object3D();
+    root.traverse = (visit) => transparent.forEach(visit);
+    root.traverseVisible = () => undefined;
+    gl.compile(root, camera, scene);
   });
 }
 

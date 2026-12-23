@@ -70,7 +70,7 @@ void main() {
 
 /**
  * `falloff()`: the light at this pixel, from the middle to nothing at the rim. `shown()`: a colour as the frame holds
- * it, tone mapped display values when drawn straight to the screen, linear light in the composer's buffer. Light is
+ * it, tone mapped, as display values on the screen and as linear light in the composer's buffer. Light is
  * added as shown(with) - shown(without), so that a pool looks the same at every quality.
  */
 export const LIGHT_FALLOFF = /* glsl */ `

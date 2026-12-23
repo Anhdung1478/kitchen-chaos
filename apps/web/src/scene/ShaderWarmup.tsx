@@ -4,6 +4,7 @@ import { useEffect, useRef } from "react";
 import { WebGLRenderTarget, type BufferGeometry } from "three";
 import { reportFailedPrograms, reportWarmup, setProgramCounter } from "../game/graphicsInfo";
 import {
+  compileComposedScene,
   compileComposer,
   compileShadowDepth,
   LinkCheck,
@@ -64,10 +65,11 @@ function composerBuilt(composer: ComposerLike | null | undefined): composer is C
  *
  * Issued programs: the scene's materials; at shadow qualities, the shadow pass's depth programs
  * (ShadowDepthStandIns); while the composer is on (`postprocessing`, High), its passes' programs, and
- * the scene's are keyed as drawn into a buffer. three keys a program on the output colour space and
- * tone mapping, which depend only on whether a render target is bound (with none, the renderer's
- * sRGB output and tone mapping; with any non-XR target, the linear working space and none), so a
- * small private target is bound where the real draw has one. The composer does the drawing at High;
+ * the scene's are keyed as the composer draws them (compileComposedScene). three keys a program on
+ * the output colour space and tone mapping, which depend only on whether a render target is bound
+ * (with none, the renderer's sRGB output and tone mapping; with a target, the linear working space
+ * and no tone mapping, but for SceneRenderPass), so a small private target is bound where the real
+ * draw has one. The composer does the drawing at High;
  * this component tells it when to start (`onPresented`).
  *
  * Shadow and composer toggles mid-match issue again but never hide the scene. Each program's link
@@ -178,7 +180,8 @@ export function ShaderWarmup({
       // The hold's cap counts from this level's first frame: a toggle during the hold does not extend it.
       if (newLevel) g.heldSince = performance.now();
       try {
-        withTarget(gl, postprocessing ? own.target : null, () => gl.compile(scene, camera));
+        if (postprocessing) compileComposedScene(gl, scene, camera, own.target);
+        else withTarget(gl, null, () => gl.compile(scene, camera));
         if (shadows) compileShadowDepth(gl, scene, camera, own.standIns, own.target);
         // The composer switched on mid-match: the plain scene drawn while it waits, as at Medium.
         if (postprocessing && g.shown) withToneMapping(gl, () => gl.compile(scene, camera));

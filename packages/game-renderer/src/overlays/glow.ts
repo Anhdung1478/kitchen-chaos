@@ -26,26 +26,26 @@ export const GLOW = {
   reach: 3,
   strength: 0.5,
   /**
-   * Times as strong in the composer's buffer. The light added there is linear, and the same light on a lamp or a lit
-   * wall raises what the display shows by much less than light added to the finished picture.
+   * Times as strong in the composer's buffer. The light added there is linear: on a lamp or a lit wall it raises what
+   * the display shows by less than light added to the finished picture. Much more than this turns the lamps white.
    */
-  composed: 2.6,
-  /**
-   * In the composer's buffer too: green light added over the lamp itself. The tone mapping turns a red lamp with orange
-   * light on it pink; with this it burns yellow, as in the finished picture.
-   */
-  core: 1.6,
+  composed: 1.5,
+  /** In the composer's buffer too: green light over the lamp itself, which burns yellow then, as in the finished picture. */
+  core: 0.25,
 } as const;
 
 const FRAGMENT = /* glsl */ `
 ${LIGHT_FALLOFF}
 void main() {
   vec3 light = ${glsl(GLOW.strength)} * falloff();
-  #ifndef TONE_MAPPING
-  float near = max(0.0, 1.0 - dot(vAt, vAt));
-  light = light * ${glsl(GLOW.composed)} + vec3(0.0, ${glsl(GLOW.core)} * pow(near, 14.0), 0.0);
-  #endif
-  gl_FragColor = vec4(shown(light), 1.0);
+  // The composer's buffer holds linear light: the colour space's encoding leaves a grey as it is.
+  bool composed = linearToOutputTexel(vec4(0.5)).r < 0.6;
+  light = shown(light);
+  if (composed) {
+    float near = max(0.0, 1.0 - dot(vAt, vAt));
+    light = ${glsl(GLOW.composed)} * light + vec3(0.0, ${glsl(GLOW.core)} * pow(near, 14.0), 0.0);
+  }
+  gl_FragColor = vec4(light, 1.0);
 }
 `;
 

@@ -1,14 +1,14 @@
-import { QUALITY_PRESETS, RENDER_SETTINGS } from "@kc/game-renderer";
+import { QUALITY_PRESETS } from "@kc/game-renderer";
 import { render } from "@testing-library/react";
-import { ToneMappingMode } from "postprocessing";
 import { createRef, type ReactNode, type Ref } from "react";
-import { NeutralToneMapping } from "three";
+import { Camera, Scene } from "three";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { useSettings } from "../state/settings";
 import { PostFx } from "./PostFx";
+import { SceneRenderPass } from "./SceneRenderPass";
 
 const spies = vi.hoisted(() => ({
-  tone: vi.fn<(p: Record<string, unknown>) => null>(() => null),
+  renderPass: vi.fn<(make: unknown) => void>(),
   n8ao: vi.fn<(p: Record<string, unknown>) => null>(() => null),
   bloom: vi.fn<(p: Record<string, unknown>) => null>(() => null),
 }));
@@ -18,22 +18,26 @@ vi.mock("@react-three/postprocessing", () => ({
     multisampling,
     enabled,
     ref,
+    renderPass,
   }: {
     children?: ReactNode;
     multisampling?: number;
     enabled?: boolean;
     ref?: Ref<HTMLDivElement>;
-  }) => (
-    <div
-      data-testid="composer"
-      data-multisampling={multisampling}
-      data-enabled={String(enabled)}
-      ref={ref}
-    >
-      {children}
-    </div>
-  ),
-  ToneMapping: (p: Record<string, unknown>) => spies.tone(p),
+    renderPass?: unknown;
+  }) => {
+    spies.renderPass(renderPass);
+    return (
+      <div
+        data-testid="composer"
+        data-multisampling={multisampling}
+        data-enabled={String(enabled)}
+        ref={ref}
+      >
+        {children}
+      </div>
+    );
+  },
   N8AO: (p: Record<string, unknown>) => spies.n8ao(p),
   Bloom: (p: Record<string, unknown>) => spies.bloom(p),
 }));
@@ -46,16 +50,20 @@ describe("PostFx", () => {
   afterEach(() => {
     useSettings.setState({ value: original });
     spies.n8ao.mockClear();
-    spies.tone.mockClear();
+    spies.renderPass.mockClear();
     spies.bloom.mockClear();
   });
 
-  it("applies the renderer's neutral tone mapping after N8AO at high, since the composer disables it", () => {
-    expect(RENDER_SETTINGS.toneMapping).toBe(NeutralToneMapping);
+  it("has the scene drawn tone mapped by its own materials at high, always with the same function", () => {
     setQuality("high");
-    render(<PostFx />);
-    expect(spies.tone).toHaveBeenCalledTimes(1);
-    expect(spies.tone.mock.calls[0]?.[0]).toMatchObject({ mode: ToneMappingMode.NEUTRAL });
+    const { rerender } = render(<PostFx />);
+    rerender(<PostFx enabled={false} />);
+    const made = spies.renderPass.mock.calls.map(
+      ([make]) => make as (scene: Scene, camera: Camera) => unknown,
+    );
+    expect(made[0]?.(new Scene(), new Camera())).toBeInstanceOf(SceneRenderPass);
+    // Another function would make the composer build itself anew.
+    expect(new Set(made).size).toBe(1);
   });
 
   it.each(["low", "medium"] as const)("renders nothing at %s", (q) => {
@@ -93,7 +101,7 @@ describe("PostFx", () => {
     });
   });
 
-  it("blooms with the preset's values between N8AO and the tone mapping at high", () => {
+  it("blooms with the preset's values after N8AO at high", () => {
     setQuality("high");
     render(<PostFx />);
     const bloom = QUALITY_PRESETS.high.bloom;
@@ -107,6 +115,5 @@ describe("PostFx", () => {
     const at = (spy: { mock: { invocationCallOrder: number[] } }) =>
       spy.mock.invocationCallOrder[0] ?? NaN;
     expect(at(spies.n8ao)).toBeLessThan(at(spies.bloom));
-    expect(at(spies.bloom)).toBeLessThan(at(spies.tone));
   });
 });

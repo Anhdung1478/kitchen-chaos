@@ -30,11 +30,13 @@ describe("createGlowSprites", () => {
     expect((mesh.material as ShaderMaterial).depthWrite).toBe(false);
   });
 
-  it("adds more light where the composer tone maps later: linear light shows less on a lit lamp", () => {
+  it("adds more light in the composer's buffer: linear light shows less on a lit lamp", () => {
     const { fragmentShader } = createGlowSprites(kit(), [LANTERN]).material as ShaderMaterial;
-    const composed = /#ifndef TONE_MAPPING([\s\S]*?)#endif/.exec(fragmentShader)?.[1];
-    expect(composed).toContain(`light * ${GLOW.composed}`);
-    expect(composed).toContain(`${GLOW.core} * pow(near`);
+    // Told by the encoding: both are tone mapped by the materials.
+    expect(fragmentShader).toContain("bool composed = linearToOutputTexel(vec4(0.5)).r < 0.6;");
+    const only = /if \(composed\) \{([\s\S]*?)\n {2}\}/.exec(fragmentShader)?.[1];
+    expect(only).toContain(`${GLOW.composed} * light`);
+    expect(only).toContain(`${GLOW.core} * pow(near`);
   });
 
   it("follows the quality until it is disposed", () => {
