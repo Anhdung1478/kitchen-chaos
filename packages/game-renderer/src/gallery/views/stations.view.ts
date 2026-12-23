@@ -11,7 +11,7 @@ import {
 import { getModelMeta } from "../../meta";
 import { createTargetHighlight } from "../../overlays/highlight";
 import { setHeatActive } from "../../stations/heat";
-import { floorGeometry, setGangplankState, wallGeometry } from "../../stations/tiles";
+import { floorGeometry, setGangplankState, THEME_SHAPES, wallGeometry } from "../../stations/tiles";
 import { DIMENSIONS } from "../../style/proportions";
 import { preset } from "./preset";
 import type { GalleryContext, GalleryPreset, GalleryView } from "./types";
@@ -349,7 +349,8 @@ async function buildKitchen(ctx: GalleryContext, content: Group): Promise<void> 
   const depth = 7;
   const x0 = -(width - 1) / 2;
   const z0 = -(depth - 1) / 2;
-  const floating = theme === "floating-restaurant";
+  const shape = THEME_SHAPES[theme];
+  const onWater = shape.surroundings === "water";
   const wall = (x: number, z: number, height: number): void => {
     const mesh = new Mesh(wallGeometry(ctx.kit, theme, height), ctx.kit.materials.matte);
     mesh.position.set(x0 + x, 0, z0 + z);
@@ -357,7 +358,7 @@ async function buildKitchen(ctx: GalleryContext, content: Group): Promise<void> 
     mesh.receiveShadow = true;
     content.add(mesh);
   };
-  const heights = floating ? { back: 0.55, side: 0.55, front: 0.28 } : DIMENSIONS.wallHeight;
+  const heights = shape.walls;
   const front = depth - 1;
   for (let i = 0; i < width; i += 1) wall(i, 0, heights.back);
   for (let j = 1; j < front; j += 1) {
@@ -365,7 +366,7 @@ async function buildKitchen(ctx: GalleryContext, content: Group): Promise<void> 
     wall(width - 1, j, heights.side);
   }
   for (let i = 0; i < width; i += 1) {
-    if (floating && i > 0 && i < width - 1) {
+    if (onWater && i > 0 && i < width - 1) {
       const key = i === 4 ? "tile:gangplank" : "tile:water";
       const tile = await ctx.kit.registry.create(key, { theme });
       tile.position.set(x0 + i, 0, z0 + front);
@@ -374,7 +375,7 @@ async function buildKitchen(ctx: GalleryContext, content: Group): Promise<void> 
       wall(i, front, heights.front);
     }
   }
-  tileFloor(ctx, content, x0, x0 + width - 1, z0, z0 + front - (floating ? 1 : 0));
+  tileFloor(ctx, content, x0, x0 + width - 1, z0, z0 + front - (onWater ? 1 : 0));
   for (const cell of KITCHEN) {
     const model = await station(ctx, cell.type, cell.type === "crate" ? { ingredient: "egg" } : {});
     model.position.set(x0 + cell.x, 0, z0 + cell.z);
