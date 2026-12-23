@@ -38,15 +38,16 @@ const raw = {
       orderInterval: 47,
       maxActiveOrders: 2,
       recipeWeights: {
-        "banh-mi-pork-egg": 20,
-        "rice-pork-egg": 20,
-        "fried-rice": 20,
-        "curry-rice": 20,
-        "banh-mi": 20,
+        "banh-mi-pork-egg": 25,
+        // Never ordered alone: the slowest dish, too long between two eruptions for one chef.
+        "rice-pork-egg": 0,
+        "fried-rice": 25,
+        "curry-rice": 25,
+        "banh-mi": 25,
       },
-      deadlineMultiplier: 2.72,
+      deadlineMultiplier: 2.71,
       // From the balance model (docs/balance.md): an estimate, not a playtest. Easy to retune.
-      starThresholds: [65, 120, 220],
+      starThresholds: [65, 120, 215],
       plateCount: 3,
       bowlCount: 0,
       extraStations: [],
