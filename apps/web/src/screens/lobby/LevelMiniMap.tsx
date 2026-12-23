@@ -1,4 +1,4 @@
-import { getLevel, hasLevel } from "@kc/game-content";
+import { getLevel, hasLevel, type LevelDef } from "@kc/game-content";
 import { loadLevel } from "@kc/game-core";
 import { useMemo, type ReactNode } from "react";
 import { useT } from "../../i18n/useT";
@@ -88,16 +88,19 @@ export function LevelMiniMap({
   levelId,
   playerCount,
   cell = DEFAULT_CELL,
+  level,
 }: {
   levelId: string;
   playerCount: PlayerCount;
   cell?: number;
+  /** The level itself, for one that is not in the list of levels. */
+  level?: LevelDef;
 }) {
   const t = useT();
-  const runtime = useMemo(
-    () => (hasLevel(levelId) ? loadLevel(getLevel(levelId), playerCount) : null),
-    [levelId, playerCount],
-  );
+  const runtime = useMemo(() => {
+    const def = level ?? (hasLevel(levelId) ? getLevel(levelId) : null);
+    return def === null ? null : loadLevel(def, playerCount);
+  }, [level, levelId, playerCount]);
   if (runtime === null) return null;
   const { def, width, height, tiles, stationIdAt, stations, spawns } = runtime;
   const nameKey = `level.${levelId}`;

@@ -1,4 +1,6 @@
-import { listStages, type BestStars } from "@kc/game-content";
+import { CHAPTERS, listStages, UPCOMING_CHAPTERS, type BestStars } from "@kc/game-content";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -30,13 +32,16 @@ beforeEach(() => {
   useLanguage.getState().setLang("en");
 });
 
-describe("LevelPicker with 3, 5 and 7 stages", () => {
+describe("LevelPicker with six chapters of 3, 5 and 7 stages", () => {
   it("opens on the chosen stage's chapter and lists its stages in order", () => {
     render(picker());
     expect(screen.getAllByRole("tab").map((x) => x.getAttribute("aria-label"))).toEqual([
       "1. Starter Kitchen, 6 of 9 stars",
       "2. Night Market, 1 of 15 stars",
       "3. Floating Restaurant, Locked, 0 of 21 stars",
+      "4. Busy Street, Locked, 0 of 15 stars",
+      "5. Sky Balloons, Locked, 0 of 15 stars",
+      "6. Volcano Rim, Locked, 0 of 15 stars",
     ]);
     expect(options()).toEqual([
       "2-1 s2-1, Your best: 1 of 3 stars",
@@ -176,4 +181,52 @@ it("keeps the test kitchen in a tab of its own, never locked and without a numbe
   expect(options()).toEqual(["Test Kitchen"]);
   await userEvent.click(screen.getByTestId("lobby-level-test-kitchen"));
   expect(onChange).toHaveBeenCalledExactlyOnceWith("test-kitchen");
+});
+
+it("keeps 4-1 locked until 3-7 is won", async () => {
+  const open = listStages(FULL_CAMPAIGN).slice(0, 15);
+  render(picker({ value: "s3-7", openStages: open, ownStars: {}, isHost: false }));
+  await userEvent.click(screen.getByTestId("lobby-chapter-busy-street"));
+  const first = screen.getByTestId("lobby-level-s4-1");
+  expect(first).toHaveAttribute("aria-disabled", "true");
+  expect(first).toHaveTextContent("Win 3-7 first");
+});
+
+const SIX = [...CHAPTERS, ...UPCOMING_CHAPTERS];
+
+it.each(["en", "vi"] as const)(
+  "names all six chapters and their new stages in %s",
+  async (lang) => {
+    useLanguage.getState().setLang(lang);
+    render(
+      picker({ chapters: SIX, value: "first-grill", openStages: listStages(SIX), ownStars: {} }),
+    );
+    expect(screen.getAllByRole("tab")).toHaveLength(6);
+    for (const chapter of UPCOMING_CHAPTERS) {
+      const tab = screen.getByTestId(`lobby-chapter-${chapter.id}`);
+      expect(tab.textContent).not.toContain(chapter.id);
+      await userEvent.click(tab);
+      for (const id of chapter.stages) {
+        expect(screen.getByTestId(`lobby-level-${id}`).textContent).not.toContain(id);
+      }
+    }
+  },
+);
+
+it("sets the tabs in two rows of three only when there are more than three chapters", () => {
+  const { unmount } = render(picker());
+  expect(screen.getByTestId("lobby-chapters").className).toMatch(/rows/);
+  unmount();
+  render(picker({ chapters: CHAPTERS, value: "first-grill", others: ["test-kitchen"] }));
+  expect(screen.getByTestId("lobby-chapters").className).not.toMatch(/rows/);
+});
+
+it("cuts no name: the tabs go in a grid of three, and a stage's name may take two lines", () => {
+  const sheet = readFileSync(join(import.meta.dirname, "LevelPicker.module.css"), "utf8");
+  expect(sheet).toMatch(
+    /\.rows \[role="tablist"\]\s*\{[^}]*grid-template-columns:\s*repeat\(3, minmax\(0, 1fr\)\)/,
+  );
+  const name = /^\.name\s*\{([^}]*)\}/m.exec(sheet)?.[1];
+  expect(name).toMatch(/white-space:\s*normal/);
+  expect(name).not.toMatch(/ellipsis|nowrap/);
 });

@@ -1,3 +1,4 @@
+import { UPCOMING_LEVELS } from "@kc/game-content";
 import type * as Content from "@kc/game-content";
 import { render } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
@@ -92,5 +93,35 @@ describe("LevelMiniMap", () => {
   it("names the map for one chef in the singular", () => {
     const { getByRole } = render(<LevelMiniMap levelId="starter-kitchen" playerCount={1} />);
     expect(getByRole("img", { name: "Map of Full Kitchen for 1 chef" })).toBeInTheDocument();
+  });
+});
+
+describe("LevelMiniMap of the new chapters", () => {
+  const draw = (id: string) => {
+    const level = UPCOMING_LEVELS.find((l) => l.id === id);
+    if (!level) throw new Error(`No upcoming level ${id}`);
+    const { container } = render(<LevelMiniMap levelId={id} level={level} playerCount={2} />);
+    return (kind: string) => container.querySelector(`[data-cell="${kind}"]`);
+  };
+
+  it("draws the road and the gates of the busy street", () => {
+    const cell = draw("zebra-crossing");
+    expect(cell("road")).toHaveAttribute("fill", "#6E6A70");
+    expect(cell("gate")).toHaveAttribute("fill", "#D8B45A");
+  });
+
+  it("draws the planks of the balloons over a pale sky", () => {
+    const cell = draw("first-flight");
+    expect(cell("plank")).toHaveAttribute("fill", "#C9925A");
+    expect(cell("water")).toHaveAttribute("fill", "#A9D6F0");
+  });
+
+  it("draws the lava of the volcano orange", () => {
+    expect(draw("ash-rain")("water")).toHaveAttribute("fill", "#E8741E");
+  });
+
+  it("keeps the floating restaurant's water blue-green", () => {
+    const { container } = render(<LevelMiniMap levelId="floating-restaurant" playerCount={2} />);
+    expect(container.querySelector('[data-cell="water"]')).toHaveAttribute("fill", "#2A85A6");
   });
 });

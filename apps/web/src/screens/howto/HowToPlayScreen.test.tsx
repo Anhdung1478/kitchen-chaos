@@ -166,6 +166,20 @@ describe("HowToPlayScreen", () => {
     expect(vi).toHaveTextContent("đẩy về bên gần nhất");
   });
 
+  it.each([
+    ["en", ["gangplank", "Busy Street", "A blinking sign", "Sky Balloons", "Volcano Rim"]],
+    ["vi", ["cầu ván", "Phố Đông Người", "Biển báo", "Khinh Khí Cầu", "Miệng Núi Lửa"]],
+  ] as const)("shows the four new tips after the gangplank's in %s", (lang, marks) => {
+    useLanguage.getState().setLang(lang);
+    renderScreen();
+    const tips = within(screen.getByTestId("howto-section-tips"))
+      .getAllByRole("listitem")
+      .map((li) => li.textContent ?? "");
+    const at = tips.findIndex((tip) => tip.includes(marks[0]));
+    marks.forEach((mark, i) => expect(tips[at + i]).toContain(mark));
+    expect(tips[at + 4]).not.toMatch(/\{prepare\}/);
+  });
+
   it("names the kitchens of a Vietnamese recipe card", () => {
     useLanguage.getState().setLang("vi");
     renderScreen();

@@ -4,10 +4,13 @@ import { stageThatOpens, starCount } from "../../campaign/progress";
 import { stageLabel, stageName } from "../../campaign/stageLabel";
 import { useT } from "../../i18n/useT";
 import { Icon, StarRating, Tabs } from "../../ui";
+import { cx } from "../../ui/cx";
 import { OptionList, type OptionItem } from "./OptionList";
 import styles from "./LevelPicker.module.css";
 
 const OTHERS = "others";
+/** More chapters than this do not fit in one row of tabs: they take rows of three. */
+const ONE_ROW = 3;
 
 /**
  * The campaign: a tab per chapter and its stages as a listbox. Everybody may look through the
@@ -135,7 +138,7 @@ export function LevelPicker({
       tabs={tabs}
       active={chapter?.id ?? OTHERS}
       onChange={setLooking}
-      className={styles.picker}
+      className={cx(styles.picker, chapters.length > ONE_ROW && styles.rows)}
       panelFocusable={false}
       data-testid="lobby-chapters"
     >

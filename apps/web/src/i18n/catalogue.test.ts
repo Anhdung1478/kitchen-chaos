@@ -5,6 +5,8 @@ import {
   listLevels,
   listRecipes,
   STATION_TYPES,
+  UPCOMING_CHAPTERS,
+  UPCOMING_LEVELS,
 } from "@kc/game-content";
 import { API_ERROR_CODES, FIELD_ERROR_CODES, SOCKET_ERROR_CODES } from "@kc/shared";
 import { describe, expect, it } from "vitest";
@@ -82,6 +84,21 @@ describe("game data coverage", () => {
   it("names every chapter", () => {
     expect(CHAPTERS).toHaveLength(3);
     CHAPTERS.forEach((c) => has(c.nameKey));
+  });
+
+  it("names the chapters and stages that are not open yet, each with a blurb", () => {
+    expect(UPCOMING_CHAPTERS).toHaveLength(3);
+    UPCOMING_CHAPTERS.forEach((c) => has(c.nameKey));
+    expect(UPCOMING_LEVELS).toHaveLength(15);
+    UPCOMING_LEVELS.forEach((l) => {
+      has(`level.${l.id}`);
+      has(`levelBlurb.${l.id}`);
+    });
+  });
+
+  it("has the messages of a knock-out and an eruption", () => {
+    has("hud.knockedOut");
+    has("hud.eruption");
   });
 
   it("names every chef", () => {
@@ -197,10 +214,18 @@ describe("dish names", () => {
 });
 
 describe("Vietnamese terminology", () => {
+  // These speak of a plank they have already named, so "ván" stands alone.
+  const PLANK_TEXTS = new Set([
+    "howto.tips.turningPlank",
+    "levelBlurb.first-flight",
+    "levelBlurb.two-planks",
+  ]);
+
   it("says đầu bếp and trận, never bếp trưởng or ván", () => {
     for (const [key, value] of viLeaves) {
-      // "cầu ván" is a gangplank, not a match.
-      const text = (value as string).replace(/cầu ván/gi, "");
+      // "cầu ván" is a gangplank and "tấm ván" a plank, neither a match.
+      if (PLANK_TEXTS.has(key)) continue;
+      const text = (value as string).replace(/(cầu|tấm) ván/gi, "");
       expect(text, key).not.toMatch(/bếp trưởng/i);
       expect(text, key).not.toMatch(/(^|[^\p{L}])ván([^\p{L}]|$)/iu);
     }

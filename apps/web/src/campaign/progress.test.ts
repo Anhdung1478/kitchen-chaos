@@ -12,13 +12,13 @@ const progress = (levelId: string, bestStars: 0 | 1 | 2 | 3) => ({
 
 describe("campaignSummary", () => {
   it("a new player is at 1-1 with no stars out of 3 per stage", () => {
-    expect(campaignSummary({}, FULL_CAMPAIGN)).toEqual({ stage: "1-1", stars: 0, total: 45 });
+    expect(campaignSummary({}, FULL_CAMPAIGN)).toEqual({ stage: "1-1", stars: 0, total: 90 });
     expect(campaignSummary({}).total).toBe(listStages(CHAPTERS).length * 3);
   });
 
   it("names the first stage not won, and counts the stars of every campaign stage", () => {
     const stars = { "s1-1": 1, "s1-2": 3, "s1-3": 2, "s2-1": 1, "s2-2": 0, "s2-4": 2 };
-    expect(campaignSummary(stars, FULL_CAMPAIGN)).toEqual({ stage: "2-2", stars: 9, total: 45 });
+    expect(campaignSummary(stars, FULL_CAMPAIGN)).toEqual({ stage: "2-2", stars: 9, total: 90 });
   });
 
   it("does not count the test kitchen or a level that is gone", () => {
@@ -27,7 +27,7 @@ describe("campaignSummary", () => {
 
   it("has no stage left when every stage is won", () => {
     const all = Object.fromEntries(listStages(FULL_CAMPAIGN).map((id) => [id, 3]));
-    expect(campaignSummary(all, FULL_CAMPAIGN)).toEqual({ stage: null, stars: 45, total: 45 });
+    expect(campaignSummary(all, FULL_CAMPAIGN)).toEqual({ stage: null, stars: 90, total: 90 });
   });
 });
 

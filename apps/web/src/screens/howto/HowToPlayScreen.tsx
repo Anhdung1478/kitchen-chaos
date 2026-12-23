@@ -53,7 +53,20 @@ function Legend() {
   );
 }
 
-const TIPS = ["burn", "fire", "combo", "bread", "throw", "dash", "plank", "stars"] as const;
+const TIPS = [
+  "burn",
+  "fire",
+  "combo",
+  "bread",
+  "throw",
+  "dash",
+  "plank",
+  "walkers",
+  "cars",
+  "turningPlank",
+  "eruption",
+  "stars",
+] as const;
 
 function RecipeCard({ card }: { card: RecipeCardInfo }) {
   const t = useT();
