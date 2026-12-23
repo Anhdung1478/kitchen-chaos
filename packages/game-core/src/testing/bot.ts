@@ -19,6 +19,8 @@ import { maxPathWait, press, targets, WALK_TICKS } from "./moves";
 
 /** Every wait for cooking, chopping or washing allows the content's time plus this many ticks. */
 const WAIT_MARGIN = 600;
+/** How often a chef sets out for a station again after fire closed the way or lit the station. */
+const MAX_TRIES = 20;
 
 // ---- the plan ----------------------------------------------------------------------------------
 
@@ -185,9 +187,11 @@ function goTo(d: Driver, slot: Slot, stationId: number, step: string): void {
     if (d.careful) {
       const station = stationById(d.state, stationId);
       const maxTicks = WALK_TICKS + maxPathWait(d.state);
-      do mindTheFires(d, slot, stationId, step);
-      while (!d.reachStation(slot, stationId, maxTicks) || station.fire !== null);
-      return;
+      for (let tries = 0; tries < MAX_TRIES; tries++) {
+        mindTheFires(d, slot, stationId, step);
+        if (d.reachStation(slot, stationId, maxTicks) && station.fire === null) return;
+      }
+      throw new Error(`station ${stationId} cannot be used for fire (tick ${d.state.tick})`);
     }
     d.until(() => d.accessTileFor(slot, stationId) !== null, maxPathWait(d.state));
     d.walkToStation(slot, stationId, WALK_TICKS);

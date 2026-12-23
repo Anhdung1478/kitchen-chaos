@@ -125,6 +125,11 @@ describe("runFuzz on the last stages of chapters 4 to 6 (real content), four che
     ] as const) {
       expect(sum(id, k), `${k} on ${id}`).toBeGreaterThan(0);
     }
+    // The embers draw the match rng as well: they are no spreads.
+    for (const { totals } of STAGE_RUNS.map(runStage)) {
+      expect(totals.fireSpreads).toBeGreaterThanOrEqual(0);
+      expect(totals.fireSpreads).toBeLessThanOrEqual(totals.fireStarts);
+    }
   });
 
   it("is deterministic: a run twice gives equal digests and event logs", () => {
