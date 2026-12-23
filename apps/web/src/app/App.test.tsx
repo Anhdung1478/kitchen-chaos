@@ -1,4 +1,4 @@
-import { act, render, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RoomState } from "../net/protocol";
@@ -94,5 +94,43 @@ describe("App", () => {
     act(() => socket.serverConnect());
     act(() => socket.fire("room:state", LOBBY));
     expect(window.location.pathname).toBe(PATHS.lobby);
+  });
+
+  it.each([
+    ["lobby", PATHS.lobby],
+    ["lobby", PATHS.settings],
+    ["lobby", PATHS.profile],
+    ["lobby", PATHS.howToPlay],
+    ["lobby", PATHS.history],
+    ["countdown", PATHS.game],
+    ["playing", PATHS.game],
+    ["results", PATHS.results],
+  ] as const)("says that the connection is gone, in a room in %s on %s", async (phase, path) => {
+    window.history.replaceState(null, "", path);
+    await renderApp();
+    act(() => useSession.setState({ status: "authenticated", user: USER }));
+    const socket = created[0];
+    if (!socket) throw new Error("no socket");
+    act(() => socket.serverConnect());
+    act(() => socket.fire("room:state", { ...LOBBY, phase }));
+    expect(window.location.pathname).toBe(path);
+    expect(screen.queryByTestId("reconnecting-overlay")).toBeNull();
+    act(() => socket.serverDisconnect());
+    const dialog = screen.getByTestId("reconnecting-overlay"); // one, or this throws
+    // Another screen does not bring another dialog.
+    act(() => window.history.pushState(null, "", PATHS.howToPlay));
+    act(() => window.dispatchEvent(new PopStateEvent("popstate")));
+    expect(screen.getByTestId("reconnecting-overlay")).toBe(dialog);
+    act(() => socket.serverConnect());
+    expect(screen.queryByTestId("reconnecting-overlay")).toBeNull();
+  });
+
+  it("says nothing about the connection to a player in no room", async () => {
+    await renderApp();
+    act(() => useSession.setState({ status: "authenticated", user: USER }));
+    act(() => created[0]?.serverConnect());
+    act(() => created[0]?.fire("room:none", {}));
+    act(() => created[0]?.serverDisconnect());
+    expect(screen.queryByTestId("reconnecting-overlay")).toBeNull();
   });
 });

@@ -26,15 +26,16 @@ function ReconnectingBody() {
 }
 
 /**
- * Over the match or the lobby while the socket is reconnecting ("Reconnecting…", the slow hint after 15 s) or
- * lost for good (the connection-lost message with a Reload action, never "Reconnecting…" for
- * ever). A dialog without a close button; it closes when the connection returns (in a match,
+ * Over whatever screen a player in a room is on (App mounts it once), while the socket is
+ * reconnecting ("Reconnecting…", the slow hint after 15 s) or lost for good (the connection-lost
+ * message with a Reload action, never "Reconnecting…" for ever). A dialog without a close button; it closes when the connection returns (in a match,
  * the rejoin's match:start rebuilds the scene).
  */
 export function ReconnectingOverlay({ reload = reloadPage }: { reload?: () => void } = {}) {
   const t = useT();
   const status = useRoom((s) => s.status);
-  if (status !== "reconnecting" && status !== "offline") return null;
+  const inRoom = useRoom((s) => s.room !== null);
+  if (!inRoom || (status !== "reconnecting" && status !== "offline")) return null;
   const offline = status === "offline";
   // The input sampler prevents the default of bound game keys (Space, Enter…), which would stop
   // the button's own keyboard activation; the sampler has no suspend reason of its own for this

@@ -402,7 +402,7 @@ Chef-to-chef pushing is not predicted. The server resolves it, and reconciliatio
 
 The server decides where a returning player belongs. The client keeps no room code of its own, so this works the same after a network drop, a page reload, or logging in on another device.
 
-1. The socket drops. Socket.IO reconnects automatically with backoff. The game shows a "Reconnecting…" overlay over the lobby or the match, and inputs are paused.
+1. The socket drops. Socket.IO reconnects automatically with backoff. The game shows a "Reconnecting…" overlay over whatever screen a player in a room is on, and inputs are paused.
 2. The new socket is authenticated by the same cookie.
 3. On connection, the server looks up whether this user owns a slot in a room. If so, it attaches the new socket to that slot, marks the player connected, and broadcasts `room:state` and, after a real disconnect, a `playerBack` event. When the new socket replaces a live one (a page reload or a second tab), the others see neither `playerLeft` nor `playerBack`.
 4. The returning client receives `room:state`. If the room is in `countdown` or `playing`, it also receives `match:start` built from the **current** state (a keyframe) and the current tick, on every reconnect including a takeover. It rebuilds the scene and resumes; its input `seq` restarts from the `ack` in that keyframe. Between a disconnect and the next `match:start` the client sends no inputs, and nothing it emitted before the disconnect (an input or a lobby request) is sent after it.

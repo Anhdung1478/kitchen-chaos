@@ -119,6 +119,7 @@ export function ResultsScreen() {
   );
   const userId = useSession((s) => s.user?.id);
   const isHost = userId !== undefined && room?.hostUserId === userId;
+  const connected = useRoom((s) => s.status === "connected");
   const restartReq = useRequest();
   const nextReq = useRequest();
   const lobbyReq = useRequest();
@@ -192,6 +193,7 @@ export function ResultsScreen() {
       <Button
         variant="ghost"
         loading={lobbyReq.pending}
+        disabled={!connected}
         onClick={toLobby}
         data-testid="results-back-to-lobby"
       >
@@ -200,6 +202,7 @@ export function ResultsScreen() {
       <Button
         variant={offersNext ? "secondary" : "primary"}
         loading={restartReq.pending}
+        disabled={!connected}
         onClick={playAgain}
         data-testid="results-play-again"
       >
@@ -211,7 +214,7 @@ export function ResultsScreen() {
         <Button
           variant="primary"
           loading={nextReq.pending}
-          disabled={!nextIsOpen}
+          disabled={!nextIsOpen || !connected}
           onClick={() => toNextStage(next as string)}
           data-testid="results-next-stage"
         >

@@ -249,21 +249,16 @@ describe("host-only rules", () => {
     expect(screen.getByTestId("lobby-start-hint")).toHaveTextContent(t("lobby.startNeedReady"));
   });
 
-  it("says at once that the connection is gone, and lets nobody get ready or start meanwhile", () => {
+  it("lets nobody get ready or start while the connection is gone", () => {
     const r = room([player(0, ME, { ready: true })]);
     renderLobby(r);
-    expect(screen.queryByTestId("reconnecting-overlay")).toBeNull();
     expect(screen.getByTestId("lobby-start")).not.toHaveAttribute("aria-disabled");
 
     act(() => useRoom.getState().setStatus("reconnecting"));
-    expect(screen.getByTestId("reconnecting-overlay")).toHaveTextContent(
-      t("game.reconnecting.title"),
-    );
     expect(screen.getByTestId("lobby-ready")).toHaveAttribute("aria-disabled", "true");
     expect(screen.getByTestId("lobby-start")).toHaveAttribute("aria-disabled", "true");
 
     act(() => useRoom.getState().setStatus("connected"));
-    expect(screen.queryByTestId("reconnecting-overlay")).toBeNull();
     expect(screen.getByTestId("lobby-ready")).not.toHaveAttribute("aria-disabled");
     expect(screen.getByTestId("lobby-start")).not.toHaveAttribute("aria-disabled");
   });

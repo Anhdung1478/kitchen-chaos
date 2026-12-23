@@ -2,17 +2,28 @@ import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useLanguage } from "../../i18n/language";
+import type { RoomState } from "../../net/protocol";
 import { useRoom } from "../../state/room";
 import { RECONNECT_SLOW_MS, ReconnectingOverlay } from "./ReconnectingOverlay";
+
+const ROOM: RoomState = {
+  code: "ABC234",
+  phase: "playing",
+  hostUserId: "11111111-1111-4111-8111-111111111111",
+  levelId: "starter-kitchen",
+  openStages: [],
+  players: [],
+  matchId: null,
+};
 
 describe("ReconnectingOverlay", () => {
   beforeEach(() => {
     useLanguage.getState().setLang("en");
-    useRoom.getState().setStatus("connected");
+    useRoom.setState({ status: "connected", room: ROOM });
   });
   afterEach(() => {
     vi.useRealTimers();
-    useRoom.getState().setStatus("idle");
+    useRoom.setState({ status: "idle", room: null });
   });
 
   it("waits 15 s before the slow hint", () => {
@@ -51,6 +62,13 @@ describe("ReconnectingOverlay", () => {
     act(() => useRoom.getState().setStatus("connected"));
     act(() => useRoom.getState().setStatus("reconnecting"));
     expect(screen.getByTestId("reconnecting-overlay")).not.toHaveTextContent("Still trying");
+  });
+
+  it("stays hidden from a player who is in no room", () => {
+    useRoom.setState({ room: null });
+    render(<ReconnectingOverlay />);
+    act(() => useRoom.getState().setStatus("reconnecting"));
+    expect(screen.queryByTestId("reconnecting-overlay")).toBeNull();
   });
 
   it("shows the connection-lost message with a Reload action when offline", async () => {

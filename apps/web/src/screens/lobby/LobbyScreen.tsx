@@ -11,7 +11,6 @@ import { selectIsHost, selectMyPlayer, useRoom } from "../../state/room";
 import { useSession } from "../../state/session";
 import { useToasts } from "../../state/toasts";
 import { Button, Heading, Icon, IconButton, Panel, PlayerSlot, ScreenFrame } from "../../ui";
-import { ReconnectingOverlay } from "../game/ReconnectingOverlay";
 import { ChefPicker } from "./ChefPicker";
 import { DifficultyPanel } from "./DifficultyPanel";
 import { LevelPicker } from "./LevelPicker";
@@ -303,7 +302,6 @@ export function LobbyScreen() {
           {announcement}
         </div>
       </div>
-      <ReconnectingOverlay />
     </ScreenFrame>
   );
 }

@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { listStages } from "@kc/game-content";
-import { act, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useLanguage } from "../../i18n/language";
@@ -56,6 +56,7 @@ function setRoom(hostUserId: string, matchId: string | null = MATCH) {
     matchId,
   };
   useRoom.getState().setRoom(r);
+  useRoom.getState().setStatus("connected");
 }
 
 function result(stars: 0 | 1 | 2 | 3, matchId = MATCH): MatchResult {
@@ -183,6 +184,27 @@ describe("ResultsScreen", () => {
     const headers = screen.getAllByRole("columnheader").map((h) => h.textContent);
     expect(headers).toContain("Đã nấu");
     useLanguage.getState().setLang("en");
+  });
+
+  it("holds the host's buttons while the connection is gone", async () => {
+    setRoom(ME);
+    const { room } = useRoom.getState();
+    useRoom.getState().setRoom({ ...(room as RoomState), openStages: ["pho-stall"] });
+    useMatchHud.getState().set({ result: result(2) });
+    render(<ResultsScreen />);
+    const buttons = ["results-back-to-lobby", "results-play-again", "results-next-stage"].map(
+      (id) => screen.getByTestId(id),
+    );
+    for (const button of buttons) expect(button).not.toHaveAttribute("aria-disabled");
+    act(() => useRoom.getState().setStatus("reconnecting"));
+    for (const button of buttons) {
+      expect(button).toHaveAttribute("aria-disabled", "true");
+      fireEvent.click(button);
+    }
+    expect(mocks.restart).not.toHaveBeenCalled();
+    expect(mocks.backToLobby).not.toHaveBeenCalled();
+    act(() => useRoom.getState().setStatus("connected"));
+    for (const button of buttons) expect(button).not.toHaveAttribute("aria-disabled");
   });
 
   it("shows a waiting line and Leave room to a guest", async () => {

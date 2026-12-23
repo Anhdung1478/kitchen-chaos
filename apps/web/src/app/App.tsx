@@ -6,6 +6,7 @@ import { installDebugHook } from "../game/debugHook";
 import { createMatchController, inputSampler } from "../game/matchController";
 import { connection } from "../net/connection";
 import { roomClient } from "../net/roomClient";
+import { ReconnectingOverlay } from "../screens/game/ReconnectingOverlay";
 import { useSession } from "../state/session";
 import { setSettingsApplier } from "../state/settings";
 import { setUiSoundHandler, ToastHost } from "../ui";
@@ -73,6 +74,8 @@ export function App() {
     <BrowserRouter>
       <AppRoutes />
       <RoomPhaseRouter />
+      {/* Outside the screens: once, and in its place while one screen follows another. */}
+      <ReconnectingOverlay />
       <ToastHost />
     </BrowserRouter>
   );

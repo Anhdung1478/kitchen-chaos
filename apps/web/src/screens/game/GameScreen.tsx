@@ -10,7 +10,6 @@ import { CountdownOverlay } from "../hud/CountdownOverlay";
 import { WorldLabels } from "../hud/WorldLabels";
 import styles from "./GameScreen.module.css";
 import { NoRuntimePanel } from "./NoRuntimePanel";
-import { ReconnectingOverlay } from "./ReconnectingOverlay";
 import { SceneErrorBoundary } from "./SceneErrorBoundary";
 
 // R3F and the scene live in their own chunk. The app fetches it in the background once it has
@@ -75,7 +74,6 @@ export function GameScreen() {
         <CountdownOverlay />
         <SettingsOverlay />
       </SceneErrorBoundary>
-      <ReconnectingOverlay />
     </div>
   );
 }
