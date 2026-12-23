@@ -66,7 +66,7 @@ export default defineConfig(
       "apps/server/src/generated/**",
       "playwright-report/**",
       "test-results/**",
-      ".superpowers/**",
+      ".orchestrator/**",
     ],
   },
   js.configs.recommended,

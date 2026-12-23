@@ -15,7 +15,7 @@ apps/server/src/generated
 
 # Repository, agent and test output; nothing the image needs.
 **/.git
-.superpowers
+.orchestrator
 .claude
 .vscode
 .idea

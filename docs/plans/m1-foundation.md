@@ -1,6 +1,6 @@
 # Milestone 1 — Project Foundation Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** Implement this plan task by task, by the process in `handoff.md` §6. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Turn the docs-only repository into a working pnpm monorepo where a fresh clone can run `pnpm install`, `pnpm db:up`, `pnpm db:migrate`, `pnpm dev` and `pnpm check` with no errors.
 
@@ -234,7 +234,7 @@ export default defineConfig(
       "apps/server/src/generated/**",
       "playwright-report/**",
       "test-results/**",
-      ".superpowers/**",
+      ".orchestrator/**",
     ],
   },
   js.configs.recommended,
@@ -397,7 +397,7 @@ blob-report/
 playwright/.cache/
 
 # Local agent workspace
-.superpowers/
+.orchestrator/
 ```
 
 - [ ] **Step 8: Write `scripts/postinstall.mjs`**
@@ -441,7 +441,7 @@ exit 0
 
 Run:
 ```bash
-cd /e/Project/kitchen-chaos && git ls-files --eol | grep -v "i/lf" ; git check-ignore -v .env .env.local apps/server/src/generated/prisma/client.ts test-results/x playwright-report/x .superpowers/x node_modules/x ; git check-ignore .env.example; echo "env.example ignored? exit $? (1 = not ignored)"
+cd /e/Project/kitchen-chaos && git ls-files --eol | grep -v "i/lf" ; git check-ignore -v .env .env.local apps/server/src/generated/prisma/client.ts test-results/x playwright-report/x .orchestrator/x node_modules/x ; git check-ignore .env.example; echo "env.example ignored? exit $? (1 = not ignored)"
 ```
 Expected: the first command prints nothing (every tracked file is LF); each of the seven `check-ignore -v` paths is printed with the `.gitignore` line that ignores it; the last line says `exit 1 (1 = not ignored)`.
 

@@ -26,7 +26,7 @@ blob-report/
 playwright/.cache/
 
 # Local agent workspace
-.superpowers/
+.orchestrator/
 .claude/
 handoff.md
 
