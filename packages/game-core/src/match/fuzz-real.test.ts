@@ -4,8 +4,10 @@
 // (milestone-12.md, 12.13) with four random chefs. Every invariant is checked after every tick.
 import { getLevel, UPCOMING_LEVELS, type LevelDef } from "@kc/game-content";
 import { describe, expect, it } from "vitest";
+import { ticks, tuning } from "../content";
+import { isWalkableTile } from "../level";
 import { runFuzz, type FuzzResult, type FuzzTotals, type Role } from "../testing/fuzz";
-import type { Slot } from "./types";
+import type { MatchState, Slot } from "./types";
 
 const LEVEL = getLevel("floating-restaurant");
 const TICKS = 8000;
@@ -66,7 +68,7 @@ describe("runFuzz on the Floating Restaurant (real content)", () => {
     ] as const) {
       expect(sum(k), `${k} in ${why}`).toBeGreaterThan(0);
     }
-  });
+  }, 60_000);
 
   it("is deterministic: a run twice gives equal digests and event logs", () => {
     const g = RUNS[3];
@@ -91,32 +93,64 @@ describe("runFuzz on the last stages of chapters 4 to 6 (real content), four che
   );
   const results = new Map<string, FuzzResult>();
 
+  /** Nobody on the field stands in a solid tile, and nobody is out for longer than a knock-out lasts. */
+  function strandedChefs(s: MatchState): string[] {
+    const outTicks = ticks(tuning().knockoutSeconds);
+    return s.players.flatMap((p) => {
+      if (!p.present) return [];
+      if (p.outUntilTick !== null) {
+        const left = p.outUntilTick - s.tick;
+        return left > 0 && left <= outTicks ? [] : [`slot ${p.slot} is out for ${left} ticks more`];
+      }
+      const { x, y } = p.body;
+      if (isWalkableTile(s.level, Math.floor(x), Math.floor(y))) return [];
+      return [`slot ${p.slot} stands in a solid tile at (${x}, ${y})`];
+    });
+  }
+
+  function fuzzStage({ id, seed, roles }: (typeof STAGE_RUNS)[number]): FuzzResult {
+    return runFuzz({
+      level: levelById(id),
+      slots: [...ALL_SLOTS],
+      seed,
+      ticks: TICKS,
+      roles,
+      check: strandedChefs,
+    });
+  }
+
   function levelById(id: string): LevelDef {
     const level = UPCOMING_LEVELS.find((l) => l.id === id);
     if (level === undefined) throw new Error(`no level ${id}`);
     return level;
   }
 
-  function runStage({ id, seed, roles }: (typeof STAGE_RUNS)[number]): FuzzResult {
-    const key = `${id} ${seed} ${roles.join()}`;
+  function runStage(g: (typeof STAGE_RUNS)[number]): FuzzResult {
+    const key = `${g.id} ${g.seed} ${g.roles.join()}`;
     const hit = results.get(key);
     if (hit !== undefined) return hit;
-    const r = runFuzz({ level: levelById(id), slots: [...ALL_SLOTS], seed, ticks: TICKS, roles });
+    const r = fuzzStage(g);
     results.set(key, r);
     return r;
   }
 
-  it.each(STAGE_RUNS)(`$id, seed $seed, $roles, ${TICKS} ticks: no invariant violation`, (g) => {
-    const r = runStage(g);
-    expect(r.violations, r.replay ?? "").toEqual([]);
-    expect(r.refusedInputs).toBe(0);
-  });
+  it.each(STAGE_RUNS)(
+    `$id, seed $seed, $roles, ${TICKS} ticks: no invariant violation, nobody stranded`,
+    (g) => {
+      const r = runStage(g);
+      expect(r.violations, r.replay ?? "").toEqual([]);
+      expect(r.refusedInputs).toBe(0);
+    },
+    60_000,
+  );
 
-  it("knock-outs, items lost to the sky, embers on chefs and sprayed tiles all occur", () => {
+  it("knock-outs, pushes, closed planks, items lost to the sky, embers on chefs and sprayed tiles all occur", () => {
     const sum = (id: string, k: keyof FuzzTotals): number =>
       STAGE_RUNS.filter((g) => g.id === id).reduce((n, g) => n + runStage(g).totals[k], 0);
     for (const [id, k] of [
       ["rush-hour", "knockOuts"],
+      ["rush-hour", "walkerPushes"],
+      ["above-the-clouds", "closedPlanks"],
       ["above-the-clouds", "crossings"],
       ["above-the-clouds", "lostToWater"],
       ["crater-kitchen", "embersOnChefs"],
@@ -130,18 +164,12 @@ describe("runFuzz on the last stages of chapters 4 to 6 (real content), four che
       expect(totals.fireSpreads).toBeGreaterThanOrEqual(0);
       expect(totals.fireSpreads).toBeLessThanOrEqual(totals.fireStarts);
     }
-  });
+  }, 60_000); // run alone it computes all ten runs
 
   it("is deterministic: a run twice gives equal digests and event logs", () => {
     const g = STAGE_RUNS.at(-1);
     if (g === undefined) throw new Error("no run");
-    const b = runFuzz({
-      level: levelById(g.id),
-      slots: [...ALL_SLOTS],
-      seed: g.seed,
-      ticks: TICKS,
-      roles: g.roles,
-    });
+    const b = fuzzStage(g);
     expect(b.digest).toBe(runStage(g).digest);
     expect(b.eventLog).toBe(runStage(g).eventLog);
   });

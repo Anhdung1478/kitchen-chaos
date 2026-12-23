@@ -3,8 +3,10 @@
 // from its own seeded generator, never from the match's rng, so a run replays exactly from its
 // options. Never imported by non-test source.
 import type { LevelDef } from "@kc/game-content";
+import { tuning } from "../content";
+import { walkersAt } from "../environment";
 import { checkInvariants } from "../items";
-import type { TilePos } from "../level";
+import { isWalkableTile, type TilePos } from "../level";
 import {
   removePlayer,
   setPlayerConnected,
@@ -64,6 +66,13 @@ export interface FuzzTotals {
   embersOnChefs: number;
   /** Burning floor tiles put out with the extinguisher. */
   sprayedTiles: number;
+  /**
+   * Ticks a chef ended at or inside the reach of a walker, summed over the chefs: one tick each in which
+   * a walker pushed the chef or would not let it through.
+   */
+  walkerPushes: number;
+  /** Ticks a chef steered at a dynamic tile beside it that was closed, and stayed off it, summed over the chefs. */
+  closedPlanks: number;
 }
 
 export interface FuzzResult {
@@ -123,6 +132,36 @@ function embersOverChefs(state: MatchState): number {
   return landing.filter(standsOn).length;
 }
 
+/** Chefs on the field who touch a walker now. */
+function chefsAtWalkers(state: MatchState): number {
+  const env = state.env.find((e) => e.id === "walkers");
+  if (env?.id !== "walkers") return 0;
+  const reach = tuning().chefRadius + tuning().walkerRadius + 1e-6;
+  const all = walkersAt(state.level, env.def, state.tick - env.sinceTick);
+  return state.players.filter(
+    ({ present, outUntilTick, body }) =>
+      present &&
+      outUntilTick === null &&
+      all.some((w) => (w.x - body.x) ** 2 + (w.y - body.y) ** 2 <= reach * reach),
+  ).length;
+}
+
+/** Chefs on the field whose input steers them at a closed dynamic tile right in front of them. */
+function chefsAtClosedPlanks(state: MatchState, inputs: Partial<Record<Slot, StepInput>>): number {
+  const near = tuning().chefRadius + 0.05;
+  return state.players.filter(({ present, outUntilTick, slot, body }) => {
+    const { mx = 0, my = 0 } = inputs[slot] ?? {};
+    if (!present || outUntilTick !== null) return false;
+    const isClosed = (x: number, y: number): boolean =>
+      isDynamicTile(state, Math.floor(x), Math.floor(y)) &&
+      !isWalkableTile(state.level, Math.floor(x), Math.floor(y));
+    return (
+      (mx !== 0 && isClosed(body.x + Math.sign(mx) * near, body.y)) ||
+      (my !== 0 && isClosed(body.x, body.y + Math.sign(my) * near))
+    );
+  }).length;
+}
+
 /** Embers in the air: drawn from the match rng, but not landed. */
 function embersInAir(state: MatchState): number {
   const env = state.env.find((e) => e.id === "eruption");
@@ -180,6 +219,8 @@ export function runFuzz(o: FuzzOptions): FuzzResult {
   let respawns = 0;
   let crossings = 0;
   let embersOnChefs = 0;
+  let walkerPushes = 0;
+  let closedPlanks = 0;
   const countCrossings = createCrossingCounter();
   // Players are never taken out of the array (removePlayer clears `present`): a flying item's
   // thrower slot must stay valid for the rest of the match.
@@ -256,6 +297,8 @@ export function runFuzz(o: FuzzOptions): FuzzResult {
     for (const r of waiting) if (!now.has(r)) respawns += 1;
     waiting = now;
     crossings += countCrossings(state);
+    walkerPushes += chefsAtWalkers(state);
+    closedPlanks += chefsAtClosedPlanks(state, inputs);
     const rosterNow = state.players.map((p) => p.slot).join(",");
     const broken = [
       ...checkInvariants(state),
@@ -292,6 +335,8 @@ export function runFuzz(o: FuzzOptions): FuzzResult {
       knockOuts: count("knockedOut"),
       embersOnChefs,
       sprayedTiles: d.events.filter((e) => e.e === "floorFireOut" && e.sprayed).length,
+      walkerPushes,
+      closedPlanks,
     },
   };
 }
