@@ -1,5 +1,5 @@
 // The steps Milestone 12 put into the tick (milestone-12.md §B1): a chef who is out, afterMoveStep
-// between the inputs and the held work, and hitByCars after the chef push. The two calls are watched;
+// after each input and before the held work, and hitByCars after the chef push. The two calls are watched;
 // what they do has its own tests.
 import type { GameEvent } from "@kc/shared";
 import { PLAYER_FLAG } from "@kc/shared";
@@ -9,7 +9,7 @@ import { TICK_DT, type ChefBody } from "../physics";
 import { buildSnapshot } from "../snapshot";
 import { useFixtureContent } from "../testing/content";
 import { LEVEL_KITCHEN, LEVEL_OPEN, withLevel } from "../testing/fixtures";
-import { ingredientInit, putOn } from "../testing/items";
+import { give, ingredientInit, putOn } from "../testing/items";
 import { newMatch, placeChef } from "../testing/match";
 import { feed, runTicks, startPlaying } from "../testing/run";
 import { getPlayer, setPlayerConnected } from "./players";
@@ -46,8 +46,8 @@ function playing(): MatchState {
   return s;
 }
 
-describe("the step after the inputs", () => {
-  it("comes once per chef and tick, with the place before all inputs, also without an input", () => {
+describe("the step after each input", () => {
+  it("comes after every input, with the place before that input, and once in a tick without one", () => {
     const s = playing();
     const seen: [number, { x: number; y: number }, { x: number; y: number }][] = [];
     afterMoveStep.mockImplementation((_level, _envs, atTick, before, body) => {
@@ -60,11 +60,46 @@ describe("the step after the inputs", () => {
     expect(player(s, 0).input.ackSeq).toBe(2);
     const other = { x: player(s, 1).body.x, y: player(s, 1).body.y };
     const to = { x: player(s, 0).body.x, y: player(s, 0).body.y };
-    expect(to.x).toBeGreaterThan(from.x);
+    const between = seen[0]?.[2] ?? from;
+    expect(between.x).toBeGreaterThan(from.x);
+    expect(to.x).toBeGreaterThan(between.x);
     expect(seen).toEqual([
-      [s.tick, from, to],
+      [s.tick, from, between],
+      [s.tick, between, to],
       [s.tick, other, other],
     ]);
+  });
+
+  it("comes after the brake of a chef nobody steers, with the place before the brake", () => {
+    const s = playing();
+    setPlayerConnected(s, 0, false);
+    placeChef(s, 0, 2.5, 1.5, 0);
+    player(s, 0).body.vx = 3;
+    tickMatch(s, TICK_DT);
+    const to = player(s, 0).body.x;
+    expect(to).toBeGreaterThan(2.5);
+    const mine = afterMoveStep.mock.calls.filter((call) => call[4] === player(s, 0).body);
+    expect(mine.map((call) => call[3])).toEqual([{ x: 2.5, y: 1.5 }]);
+  });
+
+  it("comes after E and Q of its input and before the next input, which acts from the pushed place", () => {
+    const s = playing();
+    placeChef(s, 0, 2.5, 1.5, 0);
+    give(s, 0, ingredientInit("pork"));
+    const held: boolean[] = [];
+    afterMoveStep.mockImplementation((_level, _envs, _t, _before, body: ChefBody) => {
+      if (body !== player(s, 0).body) return;
+      held.push(player(s, 0).heldItemId !== null);
+      body.y += 0.1;
+    });
+    // Of three waiting inputs the tick takes two; the second throws.
+    feed(s, 0);
+    feed(s, 0, { throw: true });
+    feed(s, 0);
+    tickMatch(s, TICK_DT);
+    expect(held).toEqual([true, false]);
+    const [item] = [...s.items.values()].filter((i) => i.def === "pork");
+    expect(item?.loc).toMatchObject({ kind: "flying", y: 1.6 });
   });
 
   it("comes before the held work: a chef pushed away from the board does not chop", () => {

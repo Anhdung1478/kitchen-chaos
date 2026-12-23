@@ -357,6 +357,7 @@ describe("10,000 random pushes on the street", () => {
     const rng = createRng(12);
     let cases = 0;
     let touched = 0;
+    let twice = 0; // pushes after a second input
     for (let tries = 0; cases < 10_000 && tries < 100_000; tries++) {
       const t = rng.int(3600);
       const people = walkersAt(s.level, def, t);
@@ -366,29 +367,35 @@ describe("10,000 random pushes on the street", () => {
       if (!isWalkableTile(s.level, Math.floor(b.x), Math.floor(b.y))) continue;
       resolveTileCollision(b, world);
       if (overlaps(b, world)) continue;
-      const before = { x: b.x, y: b.y };
       const move = toMoveInput({
         mx: rng.next() * 2 - 1,
         my: rng.next() * 2 - 1,
         ...(rng.next() < 0.5 ? { dash: true as const } : {}),
       });
-      for (let i = rng.int(3); i > 0; i--) stepMovement(b, move, world, TICK_DT);
-      const moved = { x: b.x, y: b.y };
-      afterMoveStep(s.level, s.env, s.startsAtTick + t, before, b);
       cases += 1;
-      if (dist(moved, b) > 1e-9) touched += 1;
-      expect(overlaps(b, world), `case ${cases}`).toBe(false);
-      expect(isWalkableTile(s.level, Math.floor(b.x), Math.floor(b.y))).toBe(true);
-      const close = people.filter((w) => dist(before, w) < 1.2);
-      for (const w of close.length === 1 ? close : []) {
-        if (dist(moved, w) >= dist(before, w)) continue; // closer by the push alone: over to the other side
-        expect(dist(b, w), `case ${cases}`).toBeGreaterThanOrEqual(
-          Math.min(R, dist(before, w)) - 1e-6,
-        );
+      // One tick as on the server: a push after each of 0 to 2 inputs, and one without an input.
+      const inputs = rng.int(3);
+      for (let i = 0; i < Math.max(1, inputs); i++) {
+        const before = { x: b.x, y: b.y };
+        if (inputs > 0) stepMovement(b, move, world, TICK_DT);
+        const moved = { x: b.x, y: b.y };
+        afterMoveStep(s.level, s.env, s.startsAtTick + t, before, b);
+        if (dist(moved, b) > 1e-9) touched += 1;
+        if (i > 0 && dist(moved, b) > 1e-9) twice += 1;
+        expect(overlaps(b, world), `case ${cases}`).toBe(false);
+        expect(isWalkableTile(s.level, Math.floor(b.x), Math.floor(b.y))).toBe(true);
+        const close = people.filter((w) => dist(before, w) < 1.2);
+        for (const w of close.length === 1 ? close : []) {
+          if (dist(moved, w) >= dist(before, w)) continue; // closer by the push alone: over to the other side
+          expect(dist(b, w), `case ${cases}`).toBeGreaterThanOrEqual(
+            Math.min(R, dist(before, w)) - 1e-6,
+          );
+        }
       }
     }
     expect(cases).toBe(10_000);
     expect(touched).toBeGreaterThan(2000);
+    expect(twice).toBeGreaterThan(500);
   });
 });
 

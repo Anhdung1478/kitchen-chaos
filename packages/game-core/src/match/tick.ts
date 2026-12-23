@@ -40,8 +40,10 @@ function skipInputs(p: PlayerState): void {
 }
 
 /**
- * Step 5 for one present player who is not out: its inputs in seq order, then what the environment
- * does to a chef who moved, then prep once with the last input's prep.
+ * Step 5 for one present player who is not out: its inputs in seq order, after each of them what the
+ * environment does to a chef who moved (as the client predicts it, input by input), then prep once
+ * with the last input's prep. A tick without an input has that push once, so a chef who is silent,
+ * standing or disconnected is still pushed.
  * When none is there yet, the chef waits where it is and its work goes on: the late input still
  * moves it, so a step in its place would be one too many. Disconnected, or with nothing received
  * for INPUT_STALE_TICKS, it comes to rest and stops working.
@@ -51,19 +53,23 @@ function stepPlayer(state: MatchState, p: PlayerState, dt: number, events: GameE
   p.activity.washing = false;
   p.activity.spraying = false;
   const q = p.input;
-  const before = { x: p.body.x, y: p.body.y };
   const inputs = p.connected ? takeTickInputs(q) : [];
   for (const input of inputs) {
+    const before = { x: p.body.x, y: p.body.y };
     stepMovement(p.body, toMoveInput(input), state.level.world, dt);
     if (input.interact === true) resolveInteract(state, p.slot, events);
     if (input.throw === true) resolveThrow(state, p.slot, events);
+    afterMoveStep(state.level, state.env, state.tick, before, p.body);
     q.ackSeq = input.seq;
     q.lastPrep = input.prep === true;
   }
   const unsteered =
     inputs.length === 0 && (!p.connected || q.ticksSinceReceived >= INPUT_STALE_TICKS);
-  if (unsteered) brake(state, p, dt);
-  afterMoveStep(state.level, state.env, state.tick, before, p.body);
+  if (inputs.length === 0) {
+    const before = { x: p.body.x, y: p.body.y };
+    if (unsteered) brake(state, p, dt);
+    afterMoveStep(state.level, state.env, state.tick, before, p.body);
+  }
   resolvePrep(state, p.slot, !unsteered && q.lastPrep, events);
 }
 

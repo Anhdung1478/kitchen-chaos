@@ -130,9 +130,9 @@ function goalFor(
 }
 
 /**
- * The push of one walker on one chef (§B2). `before` is where the chef stood before the tick's
- * movement. A goal on the road is dropped for a chef who is not on it: the walker squeezes past
- * instead, so no walker ever pushes a chef in front of a car.
+ * The push of one walker on one chef (§B2). `before` is where the chef stood before the input just
+ * applied (before the brake in a tick without one). A goal on the road is dropped for a chef who is
+ * not on it: the walker squeezes past instead, so no walker ever pushes a chef in front of a car.
  */
 function push(
   level: LevelRuntime,

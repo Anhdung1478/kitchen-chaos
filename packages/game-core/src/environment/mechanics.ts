@@ -79,9 +79,10 @@ export function predictEnvStep(
 }
 
 /**
- * Tick step 5: after all inputs of one chef were stepped in tick atTick, each mechanic may move that
- * chef (a walker's push), in state.env order. `before` is where the chef stood before the tick's
- * movement.
+ * Tick step 5: after each input of a chef in tick atTick (its move, E and Q), and once in a tick
+ * without an input, each mechanic may move that chef (a walker's push), in state.env order. `before`
+ * is where the chef stood before that input. The client's prediction does the same after each input
+ * (predictAfterMove), so both push a chef equally often.
  */
 export function afterMoveStep(
   level: LevelRuntime,
