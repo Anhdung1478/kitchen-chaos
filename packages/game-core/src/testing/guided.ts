@@ -10,7 +10,7 @@ import { content } from "../content";
 import { contentsOf, heldItem, stationItem, type Item } from "../items";
 import type { StationInstance } from "../level";
 import type { MatchState, Slot } from "../match";
-import { canChop, canGrill, cookwareRejects } from "../processing";
+import { canChop, canGrill, cookwareRejects, floorFires } from "../processing";
 import {
   componentMatches,
   componentOf,
@@ -606,15 +606,26 @@ function washerPlan(ctx: PlanCtx): Plan {
   return run(ctx, steps);
 }
 
-/** When a station burns: take the extinguisher, spray until out, put it back, trash the burnt food. */
+/** The floor tile that has burnt for the shortest time, to be faced like an item on the floor; or null. */
+function burningTile(s: MatchState): FloorSpot | null {
+  const fires = [...floorFires(s)].sort((a, b) => b.sinceTick - a.sinceTick);
+  const [last] = fires;
+  return last === undefined ? null : { kind: "floor", x: last.x, y: last.y };
+}
+
+/**
+ * When a station or, on a volcano, a floor tile burns: take the extinguisher, spray until out, put it
+ * back, trash the burnt food.
+ */
 function firefighterPlan(ctx: PlanCtx): Plan {
   const { state: s, slot } = ctx;
   const held = heldItem(s, slot);
-  const burning = firstStation(s, (st) => st.fire !== null);
-  if (held !== null && (burning === null || held.kind !== "extinguisher")) {
+  const tile = burningTile(s);
+  const station = firstStation(s, (st) => st.fire !== null);
+  if (held !== null && ((tile ?? station) === null || held.kind !== "extinguisher")) {
     return run(ctx, clearHands(s, slot, held));
   }
-  if (burning === null) return idlePlan(ctx, IDLE_TICKS);
+  if (tile === null && station === null) return idlePlan(ctx, IDLE_TICKS);
   const steps: Step[] = [];
   let home: number | null = held?.home ?? null;
   if (held === null) {
@@ -629,19 +640,24 @@ function firefighterPlan(ctx: PlanCtx): Plan {
     home = stationItem(s, where.id)?.home ?? null;
     steps.push(take(slot, ext));
   }
-  const out: Pred = (st) => byId(burning.id)(st)?.fire === null;
-  steps.push(
-    task({ station: byId(burning.id), act: { kind: "space", ticks: SPRAY_MAX_TICKS, until: out } }),
-    put(slot, emptyOf("counter", home)),
-  );
-  const food = stationItem(s, burning.id);
+  const spray = (target: Task["station"], out: Pred): Step =>
+    task({ station: target, act: { kind: "space", ticks: SPRAY_MAX_TICKS, until: out } });
+  const putBack = put(slot, emptyOf("counter", home));
+  if (tile !== null) {
+    const isOut: Pred = (st) => !floorFires(st).some((f) => f.x === tile.x && f.y === tile.y);
+    return run(ctx, [...steps, spray(() => tile, isOut), putBack]);
+  }
+  if (station === null) return idlePlan(ctx, IDLE_TICKS); // unreachable: one of the two burns
+  const out: Pred = (st) => byId(station.id)(st)?.fire === null;
+  steps.push(spray(byId(station.id), out), putBack);
+  const food = stationItem(s, station.id);
   if (food !== null) {
-    const pickable: Pred = (st) => out(st) && stationItem(st, burning.id) !== null;
+    const pickable: Pred = (st) => out(st) && stationItem(st, station.id) !== null;
     steps.push(
-      take(slot, byId(burning.id), { waitUntil: pickable, waitMax: 30 }),
+      take(slot, byId(station.id), { waitUntil: pickable, waitMax: 30 }),
       put(slot, ofType("trash")),
     );
-    if (food.kind === "cookware") steps.push(put(slot, emptyOf("stove", burning.id)));
+    if (food.kind === "cookware") steps.push(put(slot, emptyOf("stove", station.id)));
   }
   return run(ctx, steps);
 }

@@ -66,6 +66,9 @@ function sumTotals(results: FuzzResult[]): FuzzTotals {
     respawnsScheduled: 0,
     respawns: 0,
     crossings: 0,
+    knockOuts: 0,
+    embersOnChefs: 0,
+    sprayedTiles: 0,
   };
   for (const r of results) {
     for (const k of Object.keys(total) as (keyof FuzzTotals)[]) total[k] += r.totals[k];

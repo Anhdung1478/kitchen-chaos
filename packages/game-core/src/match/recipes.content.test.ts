@@ -5,7 +5,7 @@
 // matching order is open; the dirty container then comes back and is washed. Other chefs are either
 // removed, present and idle (testing/idlers.ts), or a second scripted role (testing/coop.ts). The
 // driver checks every invariant after every tick.
-import { listLevels, listRecipes, type LevelDef } from "@kc/game-content";
+import { listLevels, listRecipes, UPCOMING_LEVELS, type LevelDef } from "@kc/game-content";
 import type { GameEvent, PlayerCount } from "@kc/shared";
 import { describe, expect, it } from "vitest";
 import { content, tuning } from "../content";
@@ -23,7 +23,8 @@ import { startPlaying } from "../testing/run";
 import { removePlayer } from "./players";
 import type { MatchState, Slot } from "./types";
 
-const LEVELS = listLevels();
+/** The open stages, and those of chapters 4 to 6 (milestone-12.md), which are built but not open yet. */
+const LEVELS = [...listLevels(), ...UPCOMING_LEVELS];
 /** The dishes some real kitchen has on its menu: the only ones a real kitchen is stocked for. */
 const ON_MENU = listRecipes()
   .map((r) => r.id)
@@ -112,7 +113,7 @@ function setup(level: LevelDef, players: PlayerCount, seed: number, opts: SetupO
       .filter((s) => s.type === "plate-stack" || s.type === "bowl-stack")
       .map((s) => [s.id, s.clean]),
   );
-  const d = createDriver(state, { onTick, avoidChefs: opts.keep === true });
+  const d = createDriver(state, { onTick, avoidChefs: opts.keep === true, careful: true });
   if (opts.keep === true) {
     const idle = others.filter((slot) => opts.scripted?.includes(slot) !== true);
     background = idlers(
@@ -197,8 +198,12 @@ function cookServeWash(run: Run, recipeId: string): void {
   expectScored(run, serve);
   expect(ofKind(d, "interactRejected").filter((e) => e.slot === 0)).toEqual([]);
   expect(ofKind(d, "dishRejected")).toEqual([]);
-  expect(ofKind(d, "burnt")).toEqual([]);
-  expect(ofKind(d, "fireStart")).toEqual([]);
+  // On a volcano an ember may light a station, and the chef may lose a pot while it fights the fire.
+  if (!d.state.env.some((e) => e.id === "eruption")) {
+    expect(ofKind(d, "burnt")).toEqual([]);
+    expect(ofKind(d, "fireStart")).toEqual([]);
+  }
+  expect(ofKind(d, "knockedOut")).toEqual([]);
   expect(d.refused).toEqual([]);
   expect(heldItem(d.state, 0)).toBeNull();
 
@@ -212,11 +217,14 @@ function cookServeWash(run: Run, recipeId: string): void {
 }
 
 describe("every dish on a menu, by inputs on the first real level whose menu has it (2 players, seed 1)", () => {
-  // The last stage only repeats dishes, so its own menu is cooked there as well.
-  const last = levelById("floating-restaurant");
+  // Some stages only repeat dishes, so their own menus are cooked there as well: the last one of the
+  // third chapter and all the stages with the mechanics of chapters 4 to 6.
+  const repeats = [levelById("floating-restaurant"), ...UPCOMING_LEVELS];
   const cases = [
-    ...ON_MENU.map((recipeId) => ({ recipeId, level: firstLevelWith(recipeId) })),
-    ...last.menu.map((recipeId) => ({ recipeId, level: last })),
+    ...ON_MENU.map((recipeId) => ({ recipeId, level: firstLevelWith(recipeId) })).filter(
+      (c) => !repeats.includes(c.level),
+    ),
+    ...repeats.flatMap((level) => level.menu.map((recipeId) => ({ recipeId, level }))),
   ].map((c) => ({ ...c, id: c.level.id }));
 
   it("covers every real level", () => {
@@ -360,6 +368,9 @@ describe("the real levels unchanged (real menu and weights), one cook, the other
     { levelId: "floating-restaurant", players: 2, seed: 1 },
     { levelId: "floating-restaurant", players: 3, seed: 2 },
     { levelId: "floating-restaurant", players: 4, seed: 1 },
+    ...["rush-hour", "above-the-clouds", "crater-kitchen"].flatMap((levelId) =>
+      ([2, 3, 4] as const).map((players) => ({ levelId, players, seed: 1 })),
+    ),
   ];
   it.each(CASES)("$levelId, $players players, seed $seed: cooks what order 1 asks for", (c) => {
     const level = levelById(c.levelId);
@@ -369,7 +380,9 @@ describe("the real levels unchanged (real menu and weights), one cook, the other
     const first = run.d.state.orders[0];
     if (first === undefined) throw new Error("no order at the start of play");
     cookServeWash(run, first.recipeId);
-    if (level.environment.length > 0) expect(run.crossings(0)).toBeGreaterThan(0);
+    if (level.environment.some((m) => m.id === "gangplank")) {
+      expect(run.crossings(0)).toBeGreaterThan(0);
+    }
   });
 });
 
@@ -399,6 +412,18 @@ describe("the real levels unchanged, with 3 and 4 chefs present (the others idle
     // Slot 1, not 2: an idler of slot 2 on (2,8) waits on the cook in the one-tile column-2 corridor (the
     // helper steps aside to the nearest tile with floor on all four sides, which is far from here).
     "night-market": { 1: { x: 2, y: 8 } },
+    // Chapters 4 to 6: the tile of the bowls, the plates or the hatch. On the levels without an entry the
+    // others are in the cook's way at their spawns.
+    "street-corner": { 2: { x: 5, y: 6 } },
+    "crowded-pavement": { 2: { x: 11, y: 8 } },
+    "rush-hour": { 1: { x: 10, y: 8 } },
+    "first-flight": { 2: { x: 13, y: 2 } },
+    "two-planks": { 2: { x: 14, y: 5 } },
+    "paper-windmill": { 2: { x: 12, y: 4 } },
+    "warm-ground": { 2: { x: 5, y: 7 } },
+    "hot-stones": { 2: { x: 10, y: 8 } },
+    "lava-river": { 2: { x: 10, y: 8 } },
+    "crater-kitchen": { 2: { x: 9, y: 8 } },
   };
   const CASES: readonly { levelId: string; players: 3 | 4; seed: number }[] = LEVELS.flatMap((l) =>
     ([3, 4] as const).map((players) => ({ levelId: l.id, players, seed: 1 })),

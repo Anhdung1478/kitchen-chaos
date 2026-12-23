@@ -43,7 +43,7 @@ export interface FuzzTotals {
   catches: number;
   /** Every ignition: by heat or by a spread. */
   fireStarts: number;
-  /** Ignitions by a spread: each draws the match rng exactly once, and nothing but orders also draws (§5.6). */
+  /** Ignitions by a spread: each draws the match rng exactly once; only orders and embers also draw (§5.6). */
   fireSpreads: number;
   fireOuts: number;
   /**
@@ -58,6 +58,12 @@ export interface FuzzTotals {
   respawns: number;
   /** A chef who stepped onto a dynamic tile from one side and off it onto the other. */
   crossings: number;
+  /** Chefs hit by a car. */
+  knockOuts: number;
+  /** Embers that landed on the tile a chef stood on. */
+  embersOnChefs: number;
+  /** Burning floor tiles put out with the extinguisher. */
+  sprayedTiles: number;
 }
 
 export interface FuzzResult {
@@ -103,6 +109,24 @@ function itemsAtRisk(state: MatchState): number[] {
     }
   }
   return ids;
+}
+
+/** Embers that land in the next tick on a tile on which a chef stands now. */
+function embersOverChefs(state: MatchState): number {
+  const env = state.env.find((e) => e.id === "eruption");
+  if (env?.id !== "eruption") return 0;
+  const landing = env.embers.filter((e) => e.landTick === state.tick + 1);
+  const standsOn = (e: TilePos): boolean =>
+    state.players.some(
+      (p) => p.present && Math.floor(p.body.x) === e.x && Math.floor(p.body.y) === e.y,
+    );
+  return landing.filter(standsOn).length;
+}
+
+/** Embers in the air: drawn from the match rng, but not landed. */
+function embersInAir(state: MatchState): number {
+  const env = state.env.find((e) => e.id === "eruption");
+  return env?.id === "eruption" ? env.embers.length : 0;
 }
 
 /**
@@ -155,6 +179,7 @@ export function runFuzz(o: FuzzOptions): FuzzResult {
   let respawnsScheduled = 0;
   let respawns = 0;
   let crossings = 0;
+  let embersOnChefs = 0;
   const countCrossings = createCrossingCounter();
   // Players are never taken out of the array (removePlayer clears `present`): a flying item's
   // thrower slot must stay valid for the rest of the match.
@@ -218,6 +243,7 @@ export function runFuzz(o: FuzzOptions): FuzzResult {
     const next = state.tick + 1;
     for (const r of state.pendingReturns) if (r.atTick === next) dirtyReturns += 1;
     const atRisk = itemsAtRisk(state);
+    embersOnChefs += embersOverChefs(state);
     try {
       d.step(inputs);
     } catch (err) {
@@ -256,12 +282,16 @@ export function runFuzz(o: FuzzOptions): FuzzResult {
       throws: count("throw"),
       catches: count("catch"),
       fireStarts: count("fireStart"),
-      fireSpreads: (rngDraws(state) ?? 0) - count("orderNew"),
+      fireSpreads:
+        (rngDraws(state) ?? 0) - count("orderNew") - count("emberLanded") - embersInAir(state),
       fireOuts: count("fireOut"),
       lostToWater,
       respawnsScheduled,
       respawns,
       crossings,
+      knockOuts: count("knockedOut"),
+      embersOnChefs,
+      sprayedTiles: d.events.filter((e) => e.e === "floorFireOut" && e.sprayed).length,
     },
   };
 }
