@@ -128,11 +128,16 @@ export function sameFloorRingSet(
   );
 }
 
+/** How many plates or bowls a station has in its stack; 0 for any other station. */
+export function stackCount(s: { type: string; plates: number; bowls: number }): number {
+  return s.type === "plate-stack" ? s.plates : s.type === "bowl-stack" ? s.bowls : 0;
+}
+
 /** The clean count of every plate and bowl stack holding at least one. */
 export function stacksOf(view: EntityView): StackMark[] {
   const out: StackMark[] = [];
   for (const s of view.stations.values()) {
-    const count = s.type === "plate-stack" ? s.plates : s.type === "bowl-stack" ? s.bowls : 0;
+    const count = stackCount(s);
     if (count > 0) out.push({ stationId: s.id, count });
   }
   return out;

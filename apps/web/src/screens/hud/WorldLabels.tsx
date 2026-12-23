@@ -44,6 +44,7 @@ import {
   sameSlots,
   sameStacks,
   servingWindowNear,
+  stackCount,
   stacksOf,
   stationOfItem,
   type FloorRingMark,
@@ -105,10 +106,10 @@ export const PROMPT_PLACE = {
   avoidGroups: [NAME_TAG_GROUP, HELD_RING_GROUP],
 } as const satisfies Placement;
 
-/** How much it matters that a name tag leaves these in sight: held, on a counter, in its crate. */
+/** How much it matters that a name tag leaves these in sight: held, laid down, in a crate or a stack. */
 const FOOD_HELD = 20;
 const FOOD_LAID = 6;
-const FOOD_CRATE = 3;
+const FOOD_STORED = 3;
 /** Where a chef holds things: this far before the middle of the chef, and the middle of a thing there. */
 const HOLD_FORWARD = 0.42;
 const HOLD_LIFT = 0.82;
@@ -129,10 +130,10 @@ export function listObstacles(
   if (lookup === null) return;
   for (const s of view.stations.values()) {
     const laid = view.onStation(s.id) !== null;
-    if (!laid && s.type !== "crate") continue;
+    if (!laid && s.type !== "crate" && stackCount(s) === 0) continue;
     if (!lookup.itemAnchor(s.id, foodPoint)) continue;
     const { x, y, z } = foodPoint;
-    add(x, y + 0.13, z, 0.68, 0.62, laid ? FOOD_LAID : FOOD_CRATE);
+    add(x, y + 0.13, z, 0.68, 0.62, laid ? FOOD_LAID : FOOD_STORED);
   }
 }
 
