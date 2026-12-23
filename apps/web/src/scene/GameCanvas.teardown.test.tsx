@@ -153,9 +153,11 @@ describe("leaveStill", () => {
     return { host, canvas };
   };
   beforeEach(() => {
+    Element.prototype.animate = vi.fn() as never;
     vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(paper as never);
   });
   afterEach(() => {
+    delete (Element.prototype as { animate?: unknown }).animate;
     vi.restoreAllMocks();
   });
 
