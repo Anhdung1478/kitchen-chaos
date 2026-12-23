@@ -1,16 +1,29 @@
-import { Box3, type Object3D } from "three";
+import { Box3, Mesh, Raycaster, Vector3, type Object3D } from "three";
 import { afterEach, describe, expect, it } from "vitest";
+import { triangleCount } from "../../geometry";
 import { createRendererKit, type RendererKit } from "../../kit";
 import { getModelMeta } from "../../meta";
-import type { PlankPose } from "../../types";
+import { BUDGETS } from "../../style/proportions";
+import {
+  expectDeterministic,
+  expectModelMeta,
+  expectNoNewResources,
+  expectWithinBudget,
+} from "../../testing/model-assertions";
+import type { LevelLayout, PlankPose } from "../../types";
+import { layoutFromAscii } from "../ascii-layout";
 import { fixtureLayoutOf } from "../fixtures";
 import { buildLevel, type LevelView } from "../level-builder";
+import { TURN } from "./movers";
 
 const kits: RendererKit[] = [];
-function level(): { kit: RendererKit; view: LevelView } {
+function level(layout: LevelLayout = fixtureLayoutOf("sky-balloons")): {
+  kit: RendererKit;
+  view: LevelView;
+} {
   const kit = createRendererKit();
   kits.push(kit);
-  return { kit, view: buildLevel(kit, fixtureLayoutOf("sky-balloons")) };
+  return { kit, view: buildLevel(kit, layout) };
 }
 afterEach(() => {
   for (const k of kits.splice(0)) k.dispose();
@@ -20,10 +33,44 @@ const planks = (view: LevelView): Object3D[] =>
   (view.root.getObjectByName("movers")?.children ?? []).filter(
     (o) => getModelMeta(o)?.key === "prop:turning-plank",
   );
+const part = (plank: Object3D | undefined, name: string): Mesh => {
+  const found = plank?.getObjectByName(name);
+  if (!(found instanceof Mesh)) throw new Error(`no ${name}`);
+  return found as Mesh;
+};
 const rest: PlankPose = { angle: 0, joined: true, warning: false };
 
+/** One plank of `length` tiles in open sky, its pivot at (4, 4). */
+const open = (length: 2 | 3): LevelLayout =>
+  layoutFromAscii(
+    "sky-balloons",
+    Array.from({ length: 9 }, () => "~~~~~~~~~"),
+    {},
+    { planks: [{ pivot: { x: 4, y: 4 }, length }] },
+  );
+
+describe("prop:turning-plank", () => {
+  it("is a prop within its budget at both lengths", () => {
+    const { kit } = level();
+    const model = kit.registry.createSync("prop:turning-plank", { theme: "sky-balloons" });
+    expectModelMeta(model, { key: "prop:turning-plank", family: "prop" });
+    expectWithinBudget(model, "prop");
+    expectNoNewResources(kit, "prop:turning-plank", 5, { theme: "sky-balloons" });
+    for (const length of [2, 3] as const) {
+      const [plank] = planks(level(open(length)).view);
+      if (plank === undefined) throw new Error("no plank");
+      plank.visible = true;
+      expect(triangleCount(plank)).toBeLessThanOrEqual(BUDGETS.prop.triangles ?? 0);
+    }
+  });
+
+  it("is deterministic", () => {
+    expectDeterministic("prop:turning-plank", { theme: "sky-balloons" });
+  });
+});
+
 describe("the turning planks", () => {
-  it("lays one at each pivot, hidden until it gets a pose, and turns it by the angle", () => {
+  it("lays one at each pivot, hidden until it gets a pose", () => {
     const { view } = level();
     const all = planks(view);
     expect(all.map((p) => [p.position.x, p.position.z])).toEqual([
@@ -32,30 +79,112 @@ describe("the turning planks", () => {
       [7.5, 8.5],
     ]);
     expect(all.map((p) => p.visible)).toEqual([false, false, false]);
-    view.setPlanks([rest, { ...rest, angle: Math.PI / 2 }]);
+    view.setPlanks([rest, rest]);
     expect(all.map((p) => p.visible)).toEqual([true, true, false]);
-    view.root.updateMatrixWorld(true);
-    // Three tiles from the pivot: east of (6, 4), then south of (10, 4).
-    const deck = (i: number): Box3 =>
-      new Box3().setFromObject(all[i]?.getObjectByName("deck") as Object3D);
-    expect(deck(0).min.x).toBeCloseTo(6, 1);
-    expect(deck(0).max.x).toBeCloseTo(9, 1);
-    expect(deck(1).min.z).toBeCloseTo(4, 1);
-    expect(deck(1).max.z).toBeCloseTo(7, 1);
+    view.setPlanks([]);
+    expect(all.map((p) => p.visible)).toEqual([false, false, false]);
   });
 
-  it("closes the far end while it joins nothing, and blinks the lamp while it warns", () => {
+  describe.each([2, 3] as const)("%i tiles long", (length) => {
+    // East, south, west and north, and round again.
+    it.each([0, 1, 2, 3, -1, 4])("covers exactly its tiles at quarter %i", (quarter) => {
+      const { view } = level(open(length));
+      view.setPlanks([{ ...rest, angle: (quarter * Math.PI) / 2, joined: false }]);
+      view.root.updateMatrixWorld(true);
+      const step = [
+        [1, 0],
+        [0, 1],
+        [-1, 0],
+        [0, -1],
+      ][((quarter % 4) + 4) % 4] as [number, number];
+      const tiles = Array.from({ length }, (_, i) => [4 + i * step[0], 4 + i * step[1]] as const);
+      const [plank] = planks(view);
+      const box = new Box3().setFromObject(part(plank, "deck"));
+      expect(box.min.x).toBeCloseTo(Math.min(...tiles.map(([x]) => x)), 5);
+      expect(box.max.x).toBeCloseTo(Math.max(...tiles.map(([x]) => x)) + 1, 5);
+      expect(box.min.z).toBeCloseTo(Math.min(...tiles.map(([, y]) => y)), 5);
+      expect(box.max.z).toBeCloseTo(Math.max(...tiles.map(([, y]) => y)) + 1, 5);
+      // The bars that close it stay on it too.
+      const stop = new Box3().setFromObject(part(plank, "stop"));
+      expect(box.clone().expandByScalar(1e-6).containsPoint(stop.min)).toBe(true);
+      expect(stop.max.x).toBeLessThanOrEqual(box.max.x + 1e-6);
+      expect(stop.max.z).toBeLessThanOrEqual(box.max.z + 1e-6);
+      // Board at the height of the floor under every place of its tiles, and nothing on the tiles around them.
+      const ray = new Raycaster();
+      const down = new Vector3(0, -1, 0);
+      const own = new Set(tiles.map(([x, y]) => `${x},${y}`));
+      for (let y = 0; y < 9; y += 1) {
+        for (let x = 0; x < 9; x += 1) {
+          for (const [dx, dz] of [
+            [0.03, 0.2],
+            [0.97, 0.8],
+            [0.4, 0.03],
+            [0.6, 0.97],
+          ] as const) {
+            // From just over the floor: under the rails.
+            ray.set(new Vector3(x + dx, 0.01, y + dz), down);
+            const hit = ray.intersectObject(part(plank, "deck"), false)[0];
+            if (!own.has(`${x},${y}`)) expect(hit, `${x},${y}`).toBeUndefined();
+            else expect(hit?.point.y ?? -1, `${x},${y}`).toBeGreaterThan(-0.02);
+          }
+        }
+      }
+    });
+  });
+
+  it("rises over the floor's edge in the middle of a turn and lies level at rest", () => {
+    const { view } = level();
+    const [plank] = planks(view);
+    const heights = [0, 0.25, 0.5, 0.75, 1].map((turned) => {
+      view.setPlanks([{ ...rest, angle: (turned * Math.PI) / 2, joined: false }]);
+      return plank?.position.y ?? -1;
+    });
+    expect(heights[0]).toBeCloseTo(0, 6);
+    expect(heights[2]).toBeCloseTo(TURN.lift, 6);
+    expect(heights[4]).toBeCloseTo(0, 6);
+  });
+
+  it("opens its bars only while it joins two baskets", () => {
+    const { view } = level();
+    const [a, b] = planks(view);
+    view.setPlanks([rest, { ...rest, joined: false }]);
+    expect(part(a, "stop").visible).toBe(false);
+    expect(part(b, "stop").visible).toBe(true);
+    view.setPlanks([{ ...rest, joined: false }, rest]);
+    expect(part(a, "stop").visible).toBe(true);
+    expect(part(b, "stop").visible).toBe(false);
+  });
+
+  it("blinks its lamp and rocks while it warns; dark while it can be walked, steady while it is closed", () => {
     const { kit, view } = level();
     const [plank] = planks(view);
-    const stop = plank?.getObjectByName("stop");
-    const lamp = plank?.getObjectByName("lamp");
-    view.setPlanks([{ ...rest, joined: false }]);
-    expect(stop?.visible).toBe(true);
-    view.setPlanks([{ ...rest, warning: true }]);
-    expect(stop?.visible).toBe(false);
-    expect(lamp?.visible).toBe(true);
-    kit.update(0.3, null);
-    view.setPlanks([{ ...rest, warning: true }]);
-    expect(lamp?.visible).toBe(false);
+    const over = (pose: PlankPose): { lit: number; changes: number; rocked: boolean } => {
+      let lit = 0;
+      let changes = 0;
+      let rocked = false;
+      let before: boolean | null = null;
+      for (let i = 0; i < 60; i += 1) {
+        view.setPlanks([pose]);
+        const now = part(plank, "lamp").visible;
+        lit += now ? 1 : 0;
+        changes += before !== null && before !== now ? 1 : 0;
+        before = now;
+        rocked ||= plank?.rotation.x !== 0;
+        kit.update(1 / 60, null);
+      }
+      return { lit, changes, rocked };
+    };
+    expect(over(rest)).toEqual({ lit: 0, changes: 0, rocked: false });
+    expect(over({ ...rest, joined: false })).toEqual({ lit: 60, changes: 0, rocked: false });
+    const warning = over({ ...rest, warning: true });
+    expect(warning.changes).toBeGreaterThanOrEqual(3);
+    expect(warning.lit).toBeGreaterThan(20);
+    expect(warning.lit).toBeLessThan(40);
+    expect(warning.rocked).toBe(true);
+    // The blinking is a signal and goes on under reduced motion; the rocking stops.
+    kit.setReducedMotion(true);
+    const still = over({ ...rest, warning: true });
+    expect(still.changes).toBeGreaterThanOrEqual(3);
+    expect(still.rocked).toBe(false);
   });
 });
