@@ -72,6 +72,15 @@ export const LEVEL_MAP_THEMES: Readonly<Record<string, Readonly<Record<string, s
     counter: "#8CC4CC",
     crate: "#9E6B3B",
   },
+  // The floor stays dark here too, so the road is the pale grey of the arrows painted on it. The
+  // planters of the walls show their green, the gates the yellow band of the bollards.
+  "busy-street": {
+    wall: "#5D9470",
+    road: "#9AA1AD",
+    gate: "#F0D27A",
+    counter: "#5E84A6",
+    crate: "#B7773F",
+  },
   // In these two the "water" of the grid is the open sky and the lava.
   "sky-balloons": { water: "#A9D6F0" },
   "volcano-rim": { water: "#E8741E" },

@@ -103,8 +103,9 @@ describe("LevelMiniMap of the new chapters", () => {
 
   it("draws the road and the gates of the busy street", () => {
     const cell = draw("zebra-crossing");
-    expect(cell("road")).toHaveAttribute("fill", "#6E6A70");
-    expect(cell("gate")).toHaveAttribute("fill", "#D8B45A");
+    expect(cell("road")).toHaveAttribute("fill", "#9AA1AD");
+    expect(cell("gate")).toHaveAttribute("fill", "#F0D27A");
+    expect(cell("wall")).toHaveAttribute("fill", "#5D9470");
   });
 
   it("draws the planks of the balloons over a pale sky", () => {

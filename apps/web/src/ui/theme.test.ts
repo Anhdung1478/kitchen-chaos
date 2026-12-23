@@ -1,3 +1,4 @@
+import { listLevels } from "@kc/game-content";
 import { describe, expect, it } from "vitest";
 import css from "./tokens.css?raw";
 import {
@@ -6,6 +7,7 @@ import {
   MAP_FALLBACK_COLOR,
   HUD_SAFE_AREA,
   MAP_COLORS,
+  LEVEL_MAP_THEMES,
   MOTION_MS,
   SLOT_COLORS,
   slotColor,
@@ -60,5 +62,12 @@ describe("slotColor", () => {
   it("throws outside 0..3", () => {
     expect(() => slotColor(4)).toThrow();
     expect(() => slotColor(-1)).toThrow();
+  });
+});
+
+describe("LEVEL_MAP_THEMES", () => {
+  it("has colours of its own for every theme of the campaign", () => {
+    const themes = [...new Set(listLevels().map((level) => level.theme))];
+    expect(themes.filter((theme) => !(theme in LEVEL_MAP_THEMES))).toEqual([]);
   });
 });
