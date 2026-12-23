@@ -59,6 +59,25 @@ describe("SoundDeriver", () => {
     expect(oneShots(again, "footstep")).toHaveLength(1);
   });
 
+  it("is silent for a chef who is knocked out: no steps, no work, no dash of mine", () => {
+    const d = new SoundDeriver();
+    const flags = PLAYER_FLAG.out | moving | chopping | dashing;
+    const results = run(d, 0, 700, {
+      localDashSent: true,
+      chefs: [
+        { slot: 0, flags },
+        { slot: 1, flags },
+      ],
+    });
+    expect(results.flatMap((r) => r.oneShots)).toEqual([]);
+    // What it sprayed with stops as it is hit.
+    d.update(input({ nowMs: 710, chefs: [{ slot: 1, flags: spraying }] }));
+    const hit = d.update(
+      input({ nowMs: 720, chefs: [{ slot: 1, flags: spraying | PLAYER_FLAG.out }] }),
+    );
+    expect(hit.loopsOff).toEqual(["spray:1"]);
+  });
+
   it("plays dash once when my dash was sent, and once on another chef's dashing rising edge", () => {
     const d = new SoundDeriver();
     const mine = d.update(input({ nowMs: 0, localDashSent: true, chefs: [{ slot: 0, flags: 0 }] }));

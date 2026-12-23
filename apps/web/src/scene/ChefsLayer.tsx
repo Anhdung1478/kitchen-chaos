@@ -17,6 +17,7 @@ import {
   type Vec3Like,
 } from "@kc/game-renderer";
 import { Vector3, type Object3D } from "three";
+import { isOut } from "../game/coreAdapter";
 import type { EntityView } from "../game/entityView";
 import type { ChefFrame, RenderFrame } from "../game/runtime";
 import { isCookwareDef } from "../game/view/cookware";
@@ -92,7 +93,7 @@ export class ChefsLayer {
     return this.chefs[slot]?.object.rig ?? null;
   }
 
-  /** Per frame: chefs in the frame are shown and animated, the others hidden. */
+  /** Per frame: chefs in the frame are shown and animated, the others and the knocked out hidden. */
   update(frame: RenderFrame | null, dt: number, view: EntityView): void {
     if (this.disposed) return;
     for (let s = 0; s < MAX_SLOTS; s++) {
@@ -110,6 +111,12 @@ export class ChefsLayer {
       const c = chefs[i];
       const chef = c === undefined ? null : (this.chefs[c.slot] ?? null);
       if (c === undefined || chef === null) continue;
+      if (isOut(c)) {
+        // It comes back without what it was doing.
+        chef.cookLeft = 0;
+        chef.dashing = false;
+        continue;
+      }
       this.drive(chef, c, dt, view);
     }
     for (let s = 0; s < MAX_SLOTS; s++) {

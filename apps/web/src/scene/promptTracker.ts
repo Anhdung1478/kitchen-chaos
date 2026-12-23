@@ -8,7 +8,9 @@ import {
   type ChefBody,
   type Prompt,
   type SnapViewInput,
+  type TilePos,
 } from "@kc/game-core";
+import { isOut } from "../game/coreAdapter";
 import type { MatchRuntime } from "../game/runtime";
 
 export type PromptSource = Pick<MatchRuntime, "level" | "view" | "mySlot" | "predictor" | "phase">;
@@ -16,6 +18,8 @@ export type PromptSource = Pick<MatchRuntime, "level" | "view" | "mySlot" | "pre
 export class PromptTracker {
   private readonly src: PromptSource;
   private readonly input: SnapViewInput | null;
+  /** SnapViewInput.fires: the burning floor tiles of the view, filled again with every recompute. */
+  private readonly fires: TilePos[] = [];
   private last: Prompt | null = null;
   private stale = true;
   /** The item my chef held at the last update; undefined before the first one. */
@@ -42,6 +46,7 @@ export class PromptTracker {
             items: src.view.itemSnaps,
             stations: src.view.stationSnaps,
             menu,
+            fires: this.fires,
             justTook: false,
           };
   }
@@ -52,17 +57,19 @@ export class PromptTracker {
   }
 
   /**
-   * The prompt now, or null when nothing may be shown: no chef of mine (spectating or removed),
-   * the countdown, or the match over.
+   * The prompt now, or null when nothing may be shown: no chef of mine (spectating or removed) or a
+   * knocked-out one, the countdown, or the match over.
    */
   update(): Prompt | null {
     const { src, input } = this;
     const predictor = src.predictor;
+    const me = src.view.players.get(src.mySlot);
     if (
       input === null ||
       predictor === null ||
       src.phase !== "playing" ||
-      !src.view.players.has(src.mySlot)
+      me === undefined ||
+      isOut(me)
     ) {
       this.last = null;
       this.stale = true;
@@ -94,6 +101,8 @@ export class PromptTracker {
     input.body = body as ChefBody;
     input.items = src.view.itemSnaps;
     input.stations = src.view.stationSnaps;
+    this.fires.length = 0;
+    for (const fire of src.view.floorFires.values()) this.fires.push(fire);
     this.last = promptFor(input);
     return this.last;
   }

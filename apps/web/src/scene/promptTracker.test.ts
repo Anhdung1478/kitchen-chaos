@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { getLevel } from "@kc/game-content";
 import * as core from "@kc/game-core";
 import type { MatchRuntime } from "../game/runtime";
-import type { ItemSnap } from "../net/protocol";
+import { PLAYER_FLAG, type ItemSnap } from "../net/protocol";
 import { makeDelta, makeItemSnap, makePlayerSnap } from "../game/testing/snapshots";
 import { PromptTracker } from "./promptTracker";
 import {
@@ -88,6 +88,33 @@ describe("PromptTracker (real core, real content)", () => {
     tracker.invalidate();
     tracker.update();
     expect(core.promptFor).toHaveBeenCalledTimes(4);
+  });
+
+  it("offers to spray a burning floor tile, and no longer once it is out", () => {
+    const extinguisher = makeItemSnap(7, { t: "held", slot: 0 }, { def: "extinguisher" });
+    // Facing the free floor below, away from the crates.
+    const runtime = runtimeWith({ x: 3.5, y: 2.5, facing: 64, items: [extinguisher] });
+    const tracker = new PromptTracker(runtime);
+    expect(tracker.update()?.prep).toBeNull();
+    const players = [makePlayerSnap(0, { x: 350, y: 250, facing: 64 }), makePlayerSnap(1)];
+    const burn = (tick: number, fires: [number, number, number][]) =>
+      makeDelta(tick, { players, env: [{ id: "eruption", phase: 0, since: 181, fires }] });
+    runtime.onSnapshot(burn(203, [[3, 3, 0]]));
+    expect(tracker.update()?.prep).toBe("spray");
+    runtime.onSnapshot(burn(206, []));
+    expect(tracker.update()?.prep).toBeNull();
+  });
+
+  it("shows nothing while my chef is knocked out, and starts again when it is back", () => {
+    const runtime = runtimeWith({ x: 3.5, y: 2.5, facing: UP });
+    const tracker = new PromptTracker(runtime);
+    expect(tracker.update()).not.toBeNull();
+    const me = (flags: number) => makePlayerSnap(0, { x: 350, y: 250, facing: UP, flags });
+    const { connected, out } = PLAYER_FLAG;
+    runtime.onSnapshot(makeDelta(203, { players: [me(connected | out), makePlayerSnap(1)] }));
+    expect(tracker.update()).toBeNull();
+    runtime.onSnapshot(makeDelta(206, { players: [me(connected), makePlayerSnap(1)] }));
+    expect(tracker.update()?.interact.kind).toBe("takeFromCrate");
   });
 
   describe("with a plate at its stack", () => {

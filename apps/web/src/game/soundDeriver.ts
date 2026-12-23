@@ -4,6 +4,7 @@
 // fire loops are derived elsewhere (from snapshots) and do not pass through here.
 import { PLAYER_FLAG } from "../net/protocol";
 import type { LoopName, OneShotName, PlayOptions } from "./audioBridge";
+import { isOut } from "./coreAdapter";
 
 export interface DerivedSoundInput {
   nowMs: number;
@@ -59,6 +60,11 @@ function cadence(next: number | null, on: boolean, now: number, interval: number
   return { play: false, next };
 }
 
+function isMyChefOut(input: DerivedSoundInput): boolean {
+  for (const chef of input.chefs) if (chef.slot === input.mySlot) return isOut(chef);
+  return false;
+}
+
 export class SoundDeriver {
   private readonly chefs = new Map<number, ChefSoundState>();
   private tempoDone = false;
@@ -66,10 +72,11 @@ export class SoundDeriver {
   update(input: DerivedSoundInput): DerivedSounds {
     const out: DerivedSounds = { oneShots: [], loopsOn: [], loopsOff: [], finalTempo: false };
     const now = input.nowMs;
-    if (input.localDashSent) out.oneShots.push({ name: "dash" });
+    if (input.localDashSent && !isMyChefOut(input)) out.oneShots.push({ name: "dash" });
 
     const seen = new Set<number>();
     for (const chef of input.chefs) {
+      if (isOut(chef)) continue; // it does nothing, whatever keys are held
       seen.add(chef.slot);
       let st = this.chefs.get(chef.slot);
       if (st === undefined) {

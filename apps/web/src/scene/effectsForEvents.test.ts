@@ -66,6 +66,37 @@ describe("effectsForEvents", () => {
     ).toEqual([{ burst: "extinguish", at: { x: 20, y: 1, z: 0 } }]);
   });
 
+  it("puffs and throws four stars round the head where a car hit a chef", () => {
+    const calls = effectsForEvents(
+      [{ e: "knockedOut", slot: 0, x: 525, y: 650 }],
+      viewOf(["counter"]),
+      anchor,
+    );
+    expect(calls[0]).toEqual({ burst: "dashPuff", at: { x: 5.25, y: 0, z: 6.5 } });
+    const stars = calls.slice(1);
+    expect(stars.map((c) => c.burst)).toEqual(["sparkle", "sparkle", "sparkle", "sparkle"]);
+    for (const { at } of stars) {
+      expect(Math.hypot(at.x - 5.25, at.z - 6.5)).toBeCloseTo(0.35, 6);
+      expect(at.y).toBeGreaterThan(0.8);
+    }
+    expect(new Set(stars.map((c) => `${c.at.x},${c.at.z}`)).size).toBe(4);
+  });
+
+  it("sparkles at the spawn, where the body waits, when the chef is back; not for one who left", () => {
+    const view = viewOf(["counter"]);
+    expect(effectsForEvents([{ e: "chefBack", slot: 1 }], view, anchor)).toEqual([
+      { burst: "sparkle", at: { x: 7.5, y: 0.6, z: 2.5 } },
+    ]);
+    expect(effectsForEvents([{ e: "chefBack", slot: 3 }], view, anchor)).toEqual([]);
+  });
+
+  it("puffs over a burning tile that was sprayed out, not over one that burnt out", () => {
+    const out = (sprayed: boolean) =>
+      effectsForEvents([{ e: "floorFireOut", x: 3, y: 2, sprayed }], viewOf([]), anchor);
+    expect(out(true)).toEqual([{ burst: "extinguish", at: { x: 3.5, y: 0.1, z: 2.5 } }]);
+    expect(out(false)).toEqual([]);
+  });
+
   it("skips a chop whose item is not on a station, and an order served with no window or chef", () => {
     const view = viewOf(["counter"], [[4, { t: "held", slot: 0 }, { def: "pork" }]]);
     const served = {

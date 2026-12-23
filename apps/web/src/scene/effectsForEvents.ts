@@ -20,6 +20,14 @@ function copy(p: { x: number; y: number; z: number }): { x: number; y: number; z
   return { x: p.x, y: p.y, z: p.z };
 }
 
+/** Over the head of a chef who was hit: so many stars, in a ring of this radius, at this height. */
+const STARS = 4;
+const STAR_RADIUS = 0.35;
+const STAR_HEIGHT = 1.1;
+/** The middle of a chef who comes back. */
+const CHEF_HEIGHT = 0.6;
+const FLOOR_FIRE_HEIGHT = 0.1;
+
 /** The station of `type` whose tile centre is nearest the chef of `slot`; null without either. */
 export function nearestStationOfType(view: EntityView, slot: number, type: string): number | null {
   const chef = view.players.get(slot);
@@ -68,6 +76,35 @@ export function effectsForEvents(
       }
       case "fireOut":
         out.push({ burst: "extinguish", at: copy(anchor(e.stationId)) });
+        break;
+      case "knockedOut": {
+        const x = e.x / 100;
+        const z = e.y / 100;
+        out.push({ burst: "dashPuff", at: { x, y: 0, z } });
+        for (let i = 0; i < STARS; i++) {
+          const a = ((i + 0.5) * 2 * Math.PI) / STARS;
+          const at = {
+            x: x + Math.cos(a) * STAR_RADIUS,
+            y: STAR_HEIGHT,
+            z: z + Math.sin(a) * STAR_RADIUS,
+          };
+          out.push({ burst: "sparkle", at });
+        }
+        break;
+      }
+      case "chefBack": {
+        // The body has waited at its spawn since the hit.
+        const chef = view.players.get(e.slot);
+        if (chef === undefined) break;
+        out.push({ burst: "sparkle", at: { x: chef.x, y: CHEF_HEIGHT, z: chef.y } });
+        break;
+      }
+      case "floorFireOut":
+        if (!e.sprayed) break;
+        out.push({
+          burst: "extinguish",
+          at: { x: e.x + 0.5, y: FLOOR_FIRE_HEIGHT, z: e.y + 0.5 },
+        });
         break;
       default:
         break;

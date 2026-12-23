@@ -170,6 +170,33 @@ describe("ChefsLayer", () => {
     expect(puffs[0]?.[1]).toMatchObject({ x: 4.5, y: 0, z: 2.5 });
   });
 
+  it("does not draw a knocked-out chef, wherever the frame puts it, and draws it again after", () => {
+    const stop = vi.fn();
+    const loop = vi.fn<NonNullable<ChefsLayerOptions["loop"]>>(() => ({
+      kind: "extinguisherSpray" as const,
+      active: true,
+      setPosition: vi.fn(),
+      setDirection: vi.fn(),
+      setIntensity: vi.fn(),
+      stop,
+    }));
+    const { connected, spraying, dashing, out } = PLAYER_FLAG;
+    const mine = new ChefsLayer({ parent, kit, players, level, levelView, burst, loop });
+    const root = mine.rig(0)?.root;
+    mine.update(frameOf([chefFrame(0, { flags: connected | spraying })]), 0.016, view);
+    expect(root?.visible).toBe(true);
+    mine.update(frameOf([chefFrame(0, { flags: connected | out })]), 0.016, view);
+    // The whole rig goes, its ring and contact shadow with it; so does what it was doing.
+    expect(root?.visible).toBe(false);
+    expect(stop).toHaveBeenCalledTimes(1);
+    burst.mockClear();
+    mine.update(frameOf([chefFrame(0, { flags: connected | out | dashing })]), 0.016, view);
+    expect(burst).not.toHaveBeenCalled();
+    mine.update(frameOf([chefFrame(0)]), 0.016, view);
+    expect(root?.visible).toBe(true);
+    mine.dispose();
+  });
+
   it("starts, aims along the chef's facing, and stops the extinguisherSpray loop when spraying toggles", () => {
     const stop = vi.fn();
     const setPosition = vi.fn();
