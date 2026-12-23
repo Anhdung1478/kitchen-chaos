@@ -1,122 +1,162 @@
-import { Group, type Object3D } from "three";
+import { Group, Vector3 } from "three";
 import { VEHICLE_IDS, WALKER_LOOKS, type VehicleId, type WalkerLook } from "../../keys.js";
 import type { RendererKit } from "../../kit.js";
-import { createModelPool, hideFrom, type ThemeMovers } from "../../scene/theme-movers.js";
+import type { ThemeMovers } from "../../scene/theme-movers.js";
 import type { LaneLayout, LevelLayout } from "../../types.js";
 import { walkerGates, yawOfAngle } from "../facing.js";
+import { signParts } from "./car-sign.js";
+import { createCrowd, type Crowd } from "./crowd.js";
+import { poseWalk, rigWalker, type WalkerRig } from "./walkers.js";
+import { rigVehicle, rollWheels, type VehicleRig } from "./vehicles.js";
 
 const THEME = "busy-street";
-/** The most walkers of one look, and vehicles of one kind for each of its lanes, that are drawn at once. */
-export const CAPACITY = { walkersPerLook: 12, carsPerLane: 3 } as const;
-/** The sign stands this far beside the middle of its lane, on the entry gate. */
-const SIGN_OFFSET = 0.48;
-/** Lamp flashes each second. */
-const BLINK = 4;
+/**
+ * The most walkers of one look, and vehicles for each lane of their kind, that are drawn at once. In the five stages
+ * there are never more than two walkers of a look and one car of a lane at a time (movers.test.ts).
+ */
+export const CAPACITY = { walkersPerLook: 5, carsPerLane: 2 } as const;
+/** Where the sign stands: just outside its lane's edge, and near the outer edge of the entry gate's cell. */
+const SIGN = { beside: 0.05, inset: 0.14 } as const;
+/** Flashes of the sign each second, one lamp after the other, and how much a lamp grows in its flash. */
+const FLASH = { perSecond: 4, from: 0.85, to: 1.2 } as const;
 
-function placeSign(sign: Object3D, lane: LaneLayout, layout: LevelLayout): void {
+/**
+ * Beside the lane's entry, on the side away from the other lanes. Its face is towards the camera whichever way the
+ * lane runs.
+ */
+function signPlace(lane: LaneLayout, layout: LevelLayout): Vector3 {
   const length = lane.axis === "x" ? layout.width : layout.height;
-  const along = lane.direction === 1 ? 0.5 : length - 0.5;
-  const across = lane.at + 0.5 - SIGN_OFFSET;
-  if (lane.axis === "x") {
-    sign.position.set(along, 0, across);
-    sign.rotation.y = Math.PI / 2;
-  } else {
-    sign.position.set(across, 0, along);
-  }
+  const along = lane.direction === 1 ? SIGN.inset : length - SIGN.inset;
+  const laneBefore = (layout.lanes ?? []).some(
+    (other) => other.axis === lane.axis && other.at === lane.at - 1,
+  );
+  const across = laneBefore ? lane.at + 1 + SIGN.beside : lane.at - SIGN.beside;
+  return lane.axis === "x" ? new Vector3(along, 0, across) : new Vector3(across, 0, along);
+}
+
+/** One model that is posed for each walker or vehicle in turn, and the copies it leaves behind. */
+interface Cast<Rig> {
+  readonly rig: Rig;
+  readonly crowd: Crowd;
 }
 
 /**
- * The walkers (in a level with gates that are no lane's end), the vehicles and one sign for each lane. The car sign's
- * lamps blink in turn while its lane is warned of.
+ * The walkers (in a level with gates that are no lane's end), the vehicles and one sign for each lane. What a pose
+ * shows follows from the pose alone: a walk from its `walked`, the wheels from the place on the lane. The setters run
+ * every frame and make nothing.
  */
 export function createBusyStreetMovers(kit: RendererKit, layout: LevelLayout): ThemeMovers {
   const root = new Group();
   const lanes = layout.lanes ?? [];
 
-  const hasWalkers = walkerGates(layout).length > 0;
-  const walkers = new Map<WalkerLook, Object3D[]>(
-    WALKER_LOOKS.map((look) => [
-      look,
-      hasWalkers
-        ? createModelPool(kit, root, `walker:${look}`, THEME, CAPACITY.walkersPerLook)
-        : [],
-    ]),
-  );
-  const cars = new Map<VehicleId, Object3D[]>(
-    VEHICLE_IDS.map((id) => [
-      id,
-      createModelPool(
-        kit,
-        root,
-        `vehicle:${id}`,
-        THEME,
-        lanes.filter((l) => l.vehicle === id).length * CAPACITY.carsPerLane,
-      ),
-    ]),
-  );
-  const lamps = lanes.map((lane) => {
-    const sign = kit.registry.createSync("prop:car-sign", { theme: THEME });
-    placeSign(sign, lane, layout);
-    root.add(sign);
-    const a = sign.getObjectByName("lamp-a");
-    const b = sign.getObjectByName("lamp-b");
-    if (a) a.visible = false;
-    if (b) b.visible = false;
-    return { a, b };
-  });
+  const walkers: Partial<Record<WalkerLook, Cast<WalkerRig>>> = {};
+  if (walkerGates(layout).length > 0) {
+    for (const look of WALKER_LOOKS) {
+      const model = kit.registry.createSync(`walker:${look}`, { theme: THEME });
+      const rig = rigWalker(model, look);
+      const parts = [rig.body, rig.left, rig.right];
+      const crowd = createCrowd(kit, root, model, parts, CAPACITY.walkersPerLook);
+      walkers[look] = { rig, crowd };
+    }
+  }
 
-  // Reused by the setters: how many of each kind are drawn so far.
-  const used = { shopper: 0, porter: 0, tourist: 0, van: 0, scooter: 0 };
+  const vehicles: Partial<Record<VehicleId, Cast<VehicleRig>>> = {};
+  for (const id of VEHICLE_IDS) {
+    const count = lanes.filter((lane) => lane.vehicle === id).length;
+    if (count === 0) continue;
+    const model = kit.registry.createSync(`vehicle:${id}`, { theme: THEME });
+    const rig = rigVehicle(model);
+    const parts = [rig.body, rig.front, rig.rear];
+    vehicles[id] = {
+      rig,
+      crowd: createCrowd(kit, root, model, parts, count * CAPACITY.carsPerLane),
+    };
+  }
+
+  const signs = lanes.length > 0 ? createSigns(kit, root, layout, lanes) : undefined;
 
   return {
     root,
     setWalkers(poses) {
-      used.shopper = 0;
-      used.porter = 0;
-      used.tourist = 0;
+      for (let i = 0; i < WALKER_LOOKS.length; i += 1) {
+        const look = WALKER_LOOKS[i];
+        if (look !== undefined) walkers[look]?.crowd.clear();
+      }
       for (let i = 0; i < poses.length; i += 1) {
         const pose = poses[i];
-        if (pose === undefined) continue;
-        const model = walkers.get(pose.look)?.[used[pose.look]];
-        if (model === undefined) continue;
-        used[pose.look] += 1;
-        model.visible = true;
-        // A step's bob, from the distance walked.
-        model.position.set(pose.x, 0.05 * Math.abs(Math.sin(pose.walked * Math.PI * 2)), pose.y);
-        model.rotation.y = yawOfAngle(pose.angle);
+        const cast = pose && walkers[pose.look];
+        if (pose === undefined || cast === undefined) continue;
+        cast.rig.root.position.set(pose.x, 0, pose.y);
+        cast.rig.root.rotation.y = yawOfAngle(pose.angle);
+        poseWalk(cast.rig, pose.walked);
+        cast.crowd.add();
       }
       for (let i = 0; i < WALKER_LOOKS.length; i += 1) {
-        const look = WALKER_LOOKS[i] as WalkerLook;
-        hideFrom(walkers.get(look) as Object3D[], used[look]);
+        const look = WALKER_LOOKS[i];
+        if (look !== undefined) walkers[look]?.crowd.show();
       }
     },
     setCars(poses) {
-      used.van = 0;
-      used.scooter = 0;
+      for (let i = 0; i < VEHICLE_IDS.length; i += 1) {
+        const id = VEHICLE_IDS[i];
+        if (id !== undefined) vehicles[id]?.crowd.clear();
+      }
       for (let i = 0; i < poses.length; i += 1) {
         const pose = poses[i];
-        if (pose === undefined) continue;
-        const model = cars.get(pose.vehicle)?.[used[pose.vehicle]];
-        if (model === undefined) continue;
-        used[pose.vehicle] += 1;
-        model.visible = true;
-        model.position.set(pose.x, 0, pose.y);
-        model.rotation.y = yawOfAngle(pose.angle);
+        const cast = pose && vehicles[pose.vehicle];
+        if (pose === undefined || cast === undefined) continue;
+        cast.rig.root.position.set(pose.x, 0, pose.y);
+        cast.rig.root.rotation.y = yawOfAngle(pose.angle);
+        // The place along its heading is how far it has rolled, but for a constant.
+        rollWheels(cast.rig, pose.x * Math.cos(pose.angle) + pose.y * Math.sin(pose.angle));
+        cast.crowd.add();
       }
       for (let i = 0; i < VEHICLE_IDS.length; i += 1) {
-        const id = VEHICLE_IDS[i] as VehicleId;
-        hideFrom(cars.get(id) as Object3D[], used[id]);
+        const id = VEHICLE_IDS[i];
+        if (id !== undefined) vehicles[id]?.crowd.show();
       }
     },
     setCarWarnings(lit) {
-      const first = Math.floor(kit.time.value * BLINK) % 2 === 0;
-      for (let i = 0; i < lamps.length; i += 1) {
-        const pair = lamps[i];
-        if (pair === undefined) continue;
-        const on = lit[i] === true;
-        if (pair.a) pair.a.visible = on && first;
-        if (pair.b) pair.b.visible = on && !first;
+      signs?.light(lit);
+    },
+  };
+}
+
+/** A sign for each lane: the posts always stand there, and each lit sign shows one of its two lamps in turn. */
+function createSigns(
+  kit: RendererKit,
+  root: Group,
+  layout: LevelLayout,
+  lanes: readonly LaneLayout[],
+): { light(lit: readonly boolean[]): void } {
+  const model = kit.registry.createSync("prop:car-sign", { theme: THEME });
+  const { post, lampA, lampB } = signParts(model);
+  const places = lanes.map((lane) => signPlace(lane, layout));
+
+  const posts = createCrowd(kit, root, model, [post], lanes.length);
+  for (const place of places) {
+    model.position.copy(place);
+    posts.add();
+  }
+  posts.show();
+
+  // The two lamps are alike but for their place: one stands in for both.
+  const homes = [lampA.position.clone(), lampB.position.clone()] as const;
+  const lamps = createCrowd(kit, root, model, [lampA], lanes.length);
+  return {
+    light(lit) {
+      const flash = kit.time.value * FLASH.perSecond;
+      const turn = flash % 1;
+      lampA.position.copy(Math.floor(flash) % 2 === 0 ? homes[0] : homes[1]);
+      lampA.scale.setScalar(FLASH.from + (FLASH.to - FLASH.from) * Math.sin(turn * Math.PI));
+      lamps.clear();
+      for (let i = 0; i < places.length; i += 1) {
+        const place = places[i];
+        if (place === undefined || lit[i] !== true) continue;
+        model.position.copy(place);
+        lamps.add();
       }
+      lamps.show();
     },
   };
 }
