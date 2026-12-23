@@ -14,6 +14,7 @@ This is a game for friends, and everything below is known and accepted for the f
 - The Docker base images are pinned by tag (`node:24-bookworm-slim`, `postgres:17-alpine`), not by digest, so a rebuild can pick up a newer image with the same tag.
 - The production runtime image also contains the repository's development tools (pnpm's filtered install still installs the workspace root's development dependencies), so it is about 1 GB, roughly 300 MB more than it needs to be. It works.
 - All measurements were made on one PC with the server on the same machine. Play over a slow or unstable network was not measured, and there is no input buffer: a chef whose input is late waits for it, so the others see it pause and catch up. After a gap of more than about 200 ms the inputs beyond that are lost with their key presses, and the own chef is moved to its place on the server.
+- A network link that dies silently is noticed after about 7–8 s on average (5 to 10 s: the server pings every 5 s and each side allows 5 s more). A clean disconnect is noticed at once.
 - If the server meets an internal error during a match, the match ends without a result and the room goes back to the lobby. If a room cannot be recovered, everyone returns to the menu without an explanation.
 
 ## Accounts and security
@@ -31,7 +32,7 @@ This is a game for friends, and everything below is known and accepted for the f
 - Some limits are per address: 20 failed logins in 15 minutes, 5 new accounts an hour, 30 registration attempts an hour and 60 socket connections a minute. Friends behind one shared address share them: for example the sixth friend to register within an hour from the same house or LAN party is refused (`registrationsPerIp`). A refused registration (a taken name, say) does not count as one of the 5, only as an attempt (`registrationAttemptsPerIp`); a form with mistakes counts as neither. Workaround: register earlier, or from another connection. Everyone shares them when `TRUST_PROXY` is set too low (see `docs/deployment.md`).
 - The limits on messages and waiting requests are per connection. Many connections at once, from many addresses, can still slow the server and every match on it.
 - Logging in on a second device ends the first device's game connection within about a minute (the server re-checks sessions every 60 s; no end-to-end test covers this periodic re-check).
-- Display names may contain look-alike characters, or invisible ones beside visible ones, and two players may have the same name. Control characters, and names with nothing visible in them, are refused; a name that was saved before that rule stays until its owner changes it.
+- Display names may contain look-alike characters, invisible ones beside visible ones, or direction overrides, and two players may have the same name. Control characters, and names with nothing visible in them, are refused; a name that was saved before the "nothing visible" rule keeps working until its owner renames it.
 
 ## Saving and restarts
 
@@ -52,6 +53,7 @@ This is a game for friends, and everything below is known and accepted for the f
 - One-tile aisles, as in the Night Market stages, let two chefs block each other.
 - Burn timing is the same on every level, so new players will burn food.
 
+- Only a few pop-up notices are kept waiting. When the queue is full of more important ones, a new one of the lowest rank is dropped and never shown.
 - Solo play: the difficulty and star scores for one player are estimates that no person has tuned.
 - The 15 stages were balanced by calculation and scripted players, not by people. The model does not count throws, hand-offs or chefs in each other's way.
 - One star is low on purpose. 3 stars alone may be out of reach in some stages, also on purpose: split decks, gangplanks and long walks suit a team.
@@ -67,6 +69,8 @@ This is a game for friends, and everything below is known and accepted for the f
 - Edge smoothing changes only from the next match (Settings says so). Everything else applies at once.
 - The Floating Restaurant look at High is the closest to the 300,000-triangle budget (268,155, measured before Milestone 11).
 - At the smallest supported window (640×360) the layout is cramped: the dish names on the order cards are very small (the pictures carry the meaning), the ingredient pictures are small, the "(you)" mark on the player's own name tag can be cut, Login, the Main menu and the lobby scroll as pages, and a toast can cover the controls hint or the Results title for a few seconds.
+- A walking chef's name tag may pass over food on a counter. Once the chef stops, the tag moves clear within about two seconds where there is room, though its edge may still touch the food.
+- The lighting was measured on one graphics card only. On weak integrated graphics, use the Low setting (not tried on such a machine).
 - The console shows a `THREE.Clock` deprecation warning on match pages. It comes from a library and is harmless.
 
 ## Controls and accessibility

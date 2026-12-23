@@ -1,7 +1,8 @@
 // Client prompts (contracts §3.9, O-22): the E / Space labels built from snapshot data with the same
 // rules table the server's executor uses. The view built here must equal buildInteractView's (view.ts)
 // field for field, so the client label never disagrees with what pressing the key does.
-// Only justTook is not in the snapshot: the caller times it, and may be late with it but never early.
+// Only justTook is not in the snapshot: the caller counts SECOND_PRESS_TICKS from the snapshot that first
+// shows the item held, so the label appears once the key will work, as a rule a few ticks after.
 import type { ItemSnap, StationSnap } from "@kc/shared";
 import type { ItemKind, RecipeDef } from "@kc/game-content";
 import { isWalkableTile, stationAt, type StationInstance } from "../level";

@@ -108,7 +108,7 @@ Cookware (pot, pan, steamer) is an item. It can be picked up, carried to a plate
 - Fire spreads to one random neighbouring counter-type station every 10 s (counted from the moment the station caught fire).
 - Fire spreads only to counters, chopping boards, stoves and grills. Crates, stacks, the sink, the dirty return, the trash and the serving window never burn.
 - A burning station can't be used and nothing can be put on it, except empty cookware on an empty stove. Any ingredient on it is burnt, and once the fire is out that food gives no burn warning again: left on the heat, it catches fire after another 6 s. **Items can still be taken off it**, so the extinguisher, a pot or a plate is never trapped by a fire. If the extinguisher falls in the water while its home counter is burning, it still reappears there when the counter is empty, so the extinguisher is never lost for good; other equipment waits for the fire to go out, and any occupied home waits.
-- The **extinguisher** is an item. Hold Space while facing a fire within 2 tiles: 1.5 s of spraying puts out one tile.
+- The **extinguisher** is an item. Hold Space while facing a fire within 2 tiles: 1.5 s of spraying puts out one tile. A pot or pan whose food burnt keeps its "!" ring on the stove after the fire is out, until it is emptied (off the stove it shows no ring).
 
 ## 5. Interactions (E)
 
