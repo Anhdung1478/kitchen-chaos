@@ -18,7 +18,11 @@ export const KITCHEN_URLS: Readonly<Record<Chapter, string>> = {
   "volcano-rim": volcanoUrl,
 };
 
-/** What of each picture a small round one shows, as a CSS background-position: what it is known by. */
+/**
+ * What of each picture a small round one shows, as a CSS background-position: what it is known by.
+ * It follows the framing in pictures/kitchen-settings.ts: look at the six round pictures again after
+ * a change there.
+ */
 export const KITCHEN_FOCUS: Readonly<Record<Chapter, string>> = {
   "starter-kitchen": "84% 55%",
   "night-market": "52% 45%",

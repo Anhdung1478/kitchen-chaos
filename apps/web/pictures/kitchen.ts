@@ -135,6 +135,8 @@ export function createKitchenStage(chapter: ChapterId): {
   scene.add(rig.root, view.root);
   shot.chefs.forEach((chef, slot) => scene.add(createKitchenChef(kit, chef, slot)));
 
+  // After a change of `look` or `across`, check the lobby's round pictures too (KITCHEN_FOCUS in
+  // src/ui/kitchenPictures.ts): they show one spot of this picture.
   const camera = new OrthographicCamera();
   const [x, z] = shot.look;
   const half = shot.across / 2;
