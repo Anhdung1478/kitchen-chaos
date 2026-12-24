@@ -1,10 +1,19 @@
-import { Group, InstancedMesh, Scene, ShaderMaterial, Vector3, type Material } from "three";
+import {
+  Group,
+  InstancedMesh,
+  type Mesh,
+  Scene,
+  ShaderMaterial,
+  Vector3,
+  type Material,
+} from "three";
 import { describe, expect, it } from "vitest";
 import { linearRgb } from "../geometry";
 import { createRendererKit, type RendererKit } from "../kit";
 import { instancedMaterial } from "../materials";
 import { setModelMeta } from "../meta";
 import { createPrng } from "../prng";
+import { createSmokeWisp } from "../props/smoke-wisp";
 import { CAMERA_ELEVATION_DEG } from "../scene/camera";
 import { FOOD } from "../style/palette";
 import { FLAME, TONGUES } from "./flames";
@@ -73,16 +82,22 @@ const steps = (kit: RendererKit, n: number, dt = FRAME): void => {
 };
 
 describe("createFxSystem", () => {
-  it("draws with exactly 7 instanced meshes, one per look and one of flames, whatever is alive", () => {
+  it("draws with exactly 7 instanced meshes, one per look and one of flames, whatever is alive, and a hidden wisp", () => {
     const { kit, fx } = setup();
     const meshes = (): InstancedMesh[] =>
       fx.root.children.filter((c): c is InstancedMesh => c instanceof InstancedMesh);
     expect(meshes()).toHaveLength(7);
-    expect(fx.root.children).toHaveLength(7);
+    // The wisp of burnt food, never shown: its shader is compiled with the scene, not when the first food burns.
+    const rest = fx.root.children.filter((c) => !(c instanceof InstancedMesh));
+    expect(rest).toHaveLength(1);
+    expect(rest[0]?.visible).toBe(false);
+    const burnt = createSmokeWisp(kit.materials, kit.geometries);
+    expect((rest[0] as Mesh).material).toBe(burnt.material);
     for (const kind of FX_BURST_KINDS) fx.burst(kind, { x: 0, y: 0, z: 0 });
     for (const kind of FX_LOOP_KINDS) fx.loop(kind, { x: 1, y: 0, z: 0 });
     steps(kit, 60);
-    expect(fx.root.children).toHaveLength(7);
+    expect(fx.root.children).toHaveLength(8);
+    expect(rest[0]?.visible).toBe(false);
     expect(fx.stats().drawCalls).toBe(7);
     for (const mesh of meshes()) {
       expect(mesh.castShadow).toBe(false);

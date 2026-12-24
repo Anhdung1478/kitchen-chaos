@@ -20,6 +20,7 @@ import {
   type FxLoopKind,
   type ParticleLook,
 } from "./kinds.js";
+import { createSmokeWisp } from "../props/smoke-wisp.js";
 import { createFlames, fireShape, FLAME, type FireShape } from "./flames.js";
 import { lookGeometry, lookMaterial } from "./looks.js";
 import { instancedMaterial } from "../materials.js";
@@ -240,8 +241,9 @@ const finite = (v: Vec3Like): boolean =>
   Number.isFinite(v.x) && Number.isFinite(v.y) && Number.isFinite(v.z);
 
 /**
- * The particle effects: six pooled InstancedMeshes (one per look) and one of flames under `root`, so at most seven draw
- * calls, driven by `kit.update`. Nothing is allocated per particle or per frame; `loop` allocates its handle once.
+ * The particle effects: six pooled InstancedMeshes (one per look) and one of flames under `root` (and a hidden wisp that
+ * is never drawn), so at most seven draw calls, driven by `kit.update`. Nothing is allocated per particle or per frame;
+ * `loop` allocates its handle once.
  *
  * Determinism: the system's salt is the first draw of `createPrng(options.seed ?? 1)`. Each burst and each loop draws
  * from its own mulberry32 stream (the same algorithm), seeded by a hash of the salt, the kind, the start point and the
@@ -268,6 +270,11 @@ export function createFxSystem(kit: RendererKit, options?: { readonly seed?: num
   const poolList = PARTICLE_LOOKS.map((look) => pools[look]);
   const flames = createFlames(kit);
   root.add(flames.mesh);
+  // Burnt food smokes with a shader of its own (props/smoke-wisp.ts), and no burnt model is there when a match starts.
+  // One wisp, never shown, so that the shader is compiled with the scene and not when the first food burns.
+  const wisp = createSmokeWisp(kit.materials, kit.geometries);
+  wisp.visible = false;
+  root.add(wisp);
   const capacity = poolList.reduce(
     (sum, pool) => sum + pool.capacity,
     flames.mesh.instanceMatrix.count,
@@ -487,7 +494,7 @@ export function createFxSystem(kit: RendererKit, options?: { readonly seed?: num
     stats() {
       let live = flames.mesh.count;
       for (const pool of poolList) live += pool.live;
-      return { live, capacity, drawCalls: root.children.length };
+      return { live, capacity, drawCalls: poolList.length + 1 };
     },
     dispose() {
       if (disposed) return;
