@@ -191,7 +191,14 @@ describe("env:starter-kitchen", () => {
     const right = meshes(env).filter((m) => m.name === "env-right");
     // Only trees reach this height out there: the mop leans by the wall.
     const crowns = right.flatMap(vertices).filter((v) => v.x > w + 1 && v.y > 0.8);
-    expect(crowns.length).toBeGreaterThan(0);
+    // Both of them stand there.
+    for (const [x, z] of [
+      [w + 2.6, 3],
+      [w + 3.2, 6.6],
+    ] as const) {
+      const near = crowns.filter((v) => Math.hypot(v.x - x, v.z - z) < 1.5);
+      expect(near.length, `the tree at ${x}, ${z}`).toBeGreaterThan(100);
+    }
     for (const v of crowns) {
       const onLawn = v.clone().addScaledVector(light, -(v.y - LAWN_Y) / light.y);
       expect(frustum.containsPoint(v) && frustum.containsPoint(onLawn), v.toArray().join()).toBe(

@@ -351,55 +351,66 @@ describe("TargetHighlight", () => {
     expect(rim).toBeGreaterThan(24);
   });
 
-  it("marks a counter on all four edges of its top, also between two others", () => {
-    const kit = createRendererKit();
-    const highlight = createTargetHighlight(kit);
-    const row = new Group();
-    for (const [x, z] of [
-      [0, 0],
-      [-1, 0],
-      [1, 0],
-      [0, -1],
-      [0, 1],
-    ] as const) {
-      const counter = kit.registry.createSync("station:counter", { theme: "starter-kitchen" });
-      counter.position.set(x, 0, z);
-      row.add(counter);
-    }
-    highlight.setTarget(row.children[0] ?? null);
-    row.updateMatrixWorld(true);
-    const elevation = (CAMERA_ELEVATION_DEG * Math.PI) / 180;
-    const down = new Vector3(0, -Math.sin(elevation), -Math.cos(elevation));
-    /** What the match camera sees at a point at the height of the counter tops. */
-    const seen = (x: number, z: number): Object3D | undefined => {
-      const from = new Vector3(x, DIMENSIONS.counterTop, z).addScaledVector(down, -5);
-      return new Raycaster(from, down).intersectObjects([...visible(highlight.root), row])[0]
-        ?.object;
-    };
-    const [hull] = visible(highlight.root);
-    expect(visible(highlight.root)).toHaveLength(1);
-    // Just inside and just outside the edges, along the whole length of each.
-    for (const along of [-0.45, 0, 0.45]) {
-      for (const across of [0.47, 0.51]) {
-        expect(seen(across, along)).toBe(hull);
-        expect(seen(-across, along)).toBe(hull);
-        expect(seen(along, -across)).toBe(hull);
+  it.each([
+    ["the front", 0],
+    ["the right", 1],
+    ["the back", 2],
+    ["the left", 3],
+  ])(
+    "marks all four edges of a counter that faces %s, also between two others",
+    (_way, quarter) => {
+      const kit = createRendererKit();
+      const highlight = createTargetHighlight(kit);
+      const row = new Group();
+      for (const [x, z] of [
+        [0, 0],
+        [-1, 0],
+        [1, 0],
+        [0, -1],
+        [0, 1],
+      ] as const) {
+        const counter = kit.registry.createSync("station:counter", { theme: "starter-kitchen" });
+        counter.position.set(x, 0, z);
+        counter.rotation.y = (quarter * Math.PI) / 2;
+        row.add(counter);
       }
-      expect(seen(along, 0.52)).toBe(hull);
-    }
-    // The top itself and the neighbours' stay free.
-    for (const [x, z] of [
-      [0, 0],
-      [0.4, 0.4],
-      [-0.6, 0],
-      [0.6, 0],
-      [0, -0.6],
-      [0, 0.65],
-    ] as const) {
-      expect(seen(x, z)).not.toBe(hull);
-    }
-    kit.dispose();
-  });
+      highlight.setTarget(row.children[0] ?? null);
+      row.updateMatrixWorld(true);
+      const elevation = (CAMERA_ELEVATION_DEG * Math.PI) / 180;
+      const down = new Vector3(0, -Math.sin(elevation), -Math.cos(elevation));
+      /** What the match camera sees at a point at the height of the counter tops; +z is where the counter faces. */
+      const seen = (x: number, z: number): Object3D | undefined => {
+        const from = new Vector3(x, DIMENSIONS.counterTop, z)
+          .applyAxisAngle(new Vector3(0, 1, 0), (quarter * Math.PI) / 2)
+          .addScaledVector(down, -5);
+        return new Raycaster(from, down).intersectObjects([...visible(highlight.root), row])[0]
+          ?.object;
+      };
+      const [hull] = visible(highlight.root);
+      expect(visible(highlight.root)).toHaveLength(1);
+      // Just inside and just outside the edges, along the whole length of each.
+      for (const along of [-0.45, 0, 0.45]) {
+        for (const across of [0.47, 0.51]) {
+          expect(seen(across, along)).toBe(hull);
+          expect(seen(-across, along)).toBe(hull);
+          expect(seen(along, -across)).toBe(hull);
+        }
+        expect(seen(along, 0.52)).toBe(hull);
+      }
+      // The top itself and the neighbours' stay free.
+      for (const [x, z] of [
+        [0, 0],
+        [0.4, 0.4],
+        [-0.6, 0],
+        [0.6, 0],
+        [0, -0.6],
+        [0, 0.65],
+      ] as const) {
+        expect(seen(x, z)).not.toBe(hull);
+      }
+      kit.dispose();
+    },
+  );
 
   it("gives every station with a counter top one band of eight triangles, and the others none", () => {
     const kit = createRendererKit();
