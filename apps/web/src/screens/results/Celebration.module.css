@@ -1,0 +1,144 @@
+/* The people on the results card, and what falls when they have won. --start, set by the card, is
+   the moment the first star lands. */
+.team {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  height: 5.25rem;
+  transform: translate(-50%, -60%);
+}
+
+/* The light they stand in when they have won. */
+.team[data-won="true"]::before {
+  content: "";
+  position: absolute;
+  inset: -4.5rem -7rem;
+  background: radial-gradient(
+    closest-side,
+    var(--kc-star-glow),
+    var(--kc-lantern) 45%,
+    transparent
+  );
+  pointer-events: none;
+}
+
+.chef {
+  position: relative;
+  border-radius: 50%;
+  /* The player's ring keeps its colour, whatever becomes of the picture. */
+  box-shadow:
+    0 0 0 0.1875rem var(--slot),
+    0 0 0 0.375rem var(--kc-then-900),
+    0 0.5rem 1.125rem var(--kc-shadow-ring);
+}
+
+/* Each lies a little over the next one out from the middle; mine is over both. */
+.chef + .chef {
+  margin-left: -0.75rem;
+}
+
+.chef.mine {
+  z-index: 1;
+}
+
+.team .portrait {
+  box-shadow: none;
+}
+
+.team[data-won="false"] .portrait {
+  filter: grayscale(0.7) brightness(0.85);
+}
+
+.hopping .chef {
+  animation: hop 360ms calc(var(--start) + var(--chef) * 90ms) 2;
+}
+
+@keyframes hop {
+  0%,
+  100% {
+    transform: none;
+    animation-timing-function: cubic-bezier(0.2, 0.7, 0.4, 1);
+  }
+
+  50% {
+    transform: translateY(-0.5rem);
+    animation-timing-function: cubic-bezier(0.6, 0, 0.8, 0.3);
+  }
+}
+
+/* Clipped to the card, so that the paper comes out from under its top edge. */
+.paper {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: var(--kc-radius-plate);
+  pointer-events: none;
+}
+
+/* A strip as high as the card, that carries its piece from the top to the bottom. */
+.paper i {
+  position: absolute;
+  top: 0;
+  height: 100%;
+  animation: fall var(--fall) linear calc(var(--start) + var(--late)) both;
+}
+
+.paper b {
+  --face: var(--kc-gold-400);
+  display: block;
+  width: 0.75rem;
+  height: 1.125rem;
+  border-radius: 0.0625rem;
+  background: var(--face);
+  animation: tumble var(--fall) linear calc(var(--start) + var(--late)) both;
+}
+
+.paper i:nth-child(3n + 1) b {
+  --face: var(--kc-son-400);
+}
+
+.paper i:nth-child(3n + 2) b {
+  --face: var(--kc-jade-500);
+}
+
+.paper i:nth-child(4n) b {
+  width: 0.8125rem;
+  height: 0.8125rem;
+}
+
+@keyframes fall {
+  0% {
+    transform: translateY(-1.5rem);
+    opacity: 1;
+  }
+
+  70% {
+    opacity: 1;
+  }
+
+  100% {
+    transform: translateY(100%);
+    opacity: 0;
+  }
+}
+
+@keyframes tumble {
+  0% {
+    transform: none;
+  }
+
+  33% {
+    transform: translateX(var(--sway)) rotate(calc(var(--spin) * 0.33)) rotateX(150deg);
+  }
+
+  66% {
+    transform: translateX(0) rotate(calc(var(--spin) * 0.66)) rotateX(300deg);
+  }
+
+  100% {
+    transform: translateX(var(--sway)) rotate(var(--spin)) rotateX(450deg);
+  }
+}

@@ -12,17 +12,19 @@ import { useSession } from "../../state/session";
 import { prefersReducedMotion } from "../../scene/reducedMotion";
 import { useToasts } from "../../state/toasts";
 import { Backdrop, Button, ChefPortrait, Heading, Icon, Panel, StarRating } from "../../ui";
-import { CountNumber } from "../../ui/CountNumber";
 import { cx } from "../../ui/cx";
 import { MOTION_MS, SLOT_COLOR_NAMES } from "../../ui/theme";
 import { PersonalBestBadge } from "../history/PersonalBestBadge";
+import { Paper, PAPER_MS, TeamPortraits } from "./Celebration";
 import { MISSED_AFTER_MS, SAVING_SLOW_AFTER_MS, savingStatus } from "./countUp";
+import { ScoreCount } from "./ScoreCount";
 import { useMoreBelow } from "./scrollCue";
 import { useRequest } from "../lobby/useRequest";
 import styles from "./ResultsScreen.module.css";
 
-/** The beat of the first star; the fanfare starts with it. */
+/** The beat of the first star; the fanfare, the hop and the paper start with it. */
 const STAR_BEAT = 2;
+const FIRST_STAR_MS = STAR_BEAT * MOTION_MS.story;
 
 /** A number of the match's rows; a zero is faint. */
 function Figure({ value }: { value: number }) {
@@ -31,14 +33,18 @@ function Figure({ value }: { value: number }) {
 
 /**
  * True while the result may come in beat by beat: until the first key or press, which ends it at
- * once and does its own work as well. Never under reduced motion.
+ * once and does its own work as well. A key still held from the match does not count. Never under
+ * reduced motion.
  */
 function useBeats(key: string | null): boolean {
   const [ended, setEnded] = useState<string | null>(null);
   const moving = key !== null && ended !== key && !prefersReducedMotion();
   useEffect(() => {
     if (!moving) return undefined;
-    const end = () => setEnded(key);
+    const end = (event: Event) => {
+      if (event instanceof KeyboardEvent && event.repeat) return;
+      setEnded(key);
+    };
     window.addEventListener("keydown", end, true);
     window.addEventListener("pointerdown", end, true);
     return () => {
@@ -85,24 +91,6 @@ function useFanfare(result: MatchResult | null, delay: number): void {
   }, [matchId, stars, delay]);
 }
 
-/** The medal over the card: a steaming bowl for a stage passed, an empty one otherwise. */
-function Medal({ won }: { won: boolean }) {
-  return (
-    <div className={styles.medal} aria-hidden="true">
-      <svg viewBox="0 0 40 40" focusable="false">
-        <path className={styles.bowl} d="M6 19h28a14 13 0 0 1-28 0z" />
-        <path className={styles.foot} d="M14 36h12" />
-        {won ? (
-          <path
-            className={styles.steam}
-            d="M14 13c-2-3 2-4.5 0-8M20 13c-2-3 2-4.5 0-8M26 13c-2-3 2-4.5 0-8"
-          />
-        ) : null}
-      </svg>
-    </div>
-  );
-}
-
 /** The results screen. The phase router decides when it shows; it never navigates by phase. */
 export function ResultsScreen() {
   const t = useT();
@@ -133,7 +121,7 @@ export function ResultsScreen() {
   const slow = useElapsed(hasResult, SAVING_SLOW_AFTER_MS);
   const moving = useBeats(result?.matchId ?? null);
   // The same time the star's own delay is made of; with no beats the stars are there now.
-  useFanfare(result, moving ? STAR_BEAT * MOTION_MS.story : 0);
+  useFanfare(result, moving ? FIRST_STAR_MS : 0);
 
   /** Shows a refusal; a store that is behind the server gets one resync, as in the lobby. */
   const fail = async (r: AckResult<unknown>) => {
@@ -168,6 +156,9 @@ export function ResultsScreen() {
     userId !== undefined && saved !== null && saved.personalBests[userId] === true;
   const stars = result?.stars ?? 0;
   const won = stars >= 1;
+  // The hop and the paper hide nothing, so a key pressed too soon does not take them away.
+  const over = useElapsed(won, FIRST_STAR_MS + PAPER_MS);
+  const joy = won && !over && !prefersReducedMotion();
   const alone = result?.playerCount === 1;
   // The beats, 450 ms apart: the verdict, the score, each star won, the new best, the match, the
   // team, the foot. The match waits only half a beat after the new best, which is often not there.
@@ -243,7 +234,7 @@ export function ResultsScreen() {
   const number = result === null ? null : stageNumber(result.levelId);
 
   return (
-    <main className={styles.screen}>
+    <main className={styles.screen} style={{ "--start": `${FIRST_STAR_MS}ms` } as CSSProperties}>
       <Backdrop chapter={chapter} strong />
       <Panel
         variant="ornate"
@@ -267,8 +258,8 @@ export function ResultsScreen() {
           </>
         ) : (
           <>
-            <Medal won={won} />
             {won ? <div className={cx(styles.glow, styles.fade)} aria-hidden="true" /> : null}
+            <TeamPortraits players={players} me={userId} won={won} hopping={joy} />
             <div className={styles.summary} data-testid="results-summary">
               <h1
                 className={cx(styles.verdict, styles.settle)}
@@ -304,13 +295,11 @@ export function ResultsScreen() {
                     {t(alone ? "results.ownScore" : "results.teamScore")}
                   </p>
                   <p className={styles.score}>
-                    <CountNumber
+                    <ScoreCount
                       key={result.matchId}
-                      value={result.score}
-                      from={0}
+                      result={result}
                       delay={MOTION_MS.story}
                       still={!moving}
-                      data-testid="results-score-anim"
                     />
                     <span className="kc-visually-hidden" data-testid="results-score">
                       {result.score}
@@ -327,7 +316,7 @@ export function ResultsScreen() {
                     <StarRating
                       stars={result.stars}
                       size="lg"
-                      reveal={moving ? STAR_BEAT * MOTION_MS.story : undefined}
+                      reveal={moving ? FIRST_STAR_MS : undefined}
                       captions={[
                         t("results.starThreshold", { score: result.starThresholds[0] }),
                         t("results.starThreshold", { score: result.starThresholds[1] }),
@@ -449,6 +438,7 @@ export function ResultsScreen() {
                 </div>
               )}
             </div>
+            {joy ? <Paper /> : null}
           </>
         )}
 

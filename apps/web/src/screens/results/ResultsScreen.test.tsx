@@ -261,13 +261,98 @@ describe("ResultsScreen", () => {
     expect(screen.getByTestId("results-saving").dataset.status).toBe("saved");
   });
 
-  it("counts the score up to the final value", () => {
+  it("counts the score up, past the points of each star as it lands, to the final value", () => {
     setRoom(ME);
     useMatchHud.getState().set({ result: result(1) });
     render(<ResultsScreen />);
-    expect(screen.getByTestId("results-score-anim").textContent).toBe("0");
-    act(() => void vi.advanceTimersByTime(1000));
-    expect(screen.getByTestId("results-score-anim").textContent).toBe("200");
+    const shown = () => Number(screen.getByTestId("results-score-anim").textContent);
+    expect(shown()).toBe(0);
+    act(() => void vi.advanceTimersByTime(850));
+    expect(shown()).toBeLessThan(100);
+    act(() => void vi.advanceTimersByTime(100));
+    expect(shown()).toBeGreaterThanOrEqual(100);
+    act(() => void vi.advanceTimersByTime(450));
+    expect(shown()).toBe(200);
+  });
+
+  describe("the team over the card", () => {
+    const four = (stars: 0 | 1 | 2 | 3, me: 0 | 1 | 2 | 3): MatchResult => {
+      const base = result(stars);
+      const [first] = base.players;
+      return {
+        ...base,
+        playerCount: 4,
+        players: (["tomato", "basil", "mango", "peach"] as const).map((chefId, slot) => ({
+          ...(first as MatchResult["players"][number]),
+          slot,
+          chefId,
+          userId: slot === me ? ME : `${slot}4444444-4444-4444-8444-444444444444`,
+        })),
+      };
+    };
+    const chefs = () =>
+      [...screen.getByTestId("results-chefs").querySelectorAll<HTMLElement>("[data-chef]")].map(
+        (el) => [el.dataset.chef, el.style.getPropertyValue("--kc-portrait-size")],
+      );
+    const show = (r: MatchResult) => {
+      setRoom(ME);
+      useMatchHud.getState().set({ result: r });
+      return render(<ResultsScreen />);
+    };
+
+    it("shows everyone who cooked, me larger and in the middle", () => {
+      show(four(1, 3));
+      expect(chefs()).toEqual([
+        ["tomato", "72"],
+        ["peach", "84"],
+        ["basil", "72"],
+        ["mango", "72"],
+      ]);
+    });
+
+    it("hops and throws paper for a stage won, for 1.6 s from the first star, whatever is pressed", () => {
+      show(result(1));
+      expect(screen.getByTestId("results-chefs").className).toMatch(/hopping/);
+      expect(screen.getByTestId("results-paper").children).toHaveLength(24);
+      fireEvent.keyDown(window, { key: "w" });
+      act(() => void vi.advanceTimersByTime(2400));
+      expect(screen.getByTestId("results-paper")).toBeInTheDocument();
+      act(() => void vi.advanceTimersByTime(200));
+      expect(screen.queryByTestId("results-paper")).toBeNull();
+      expect(screen.getByTestId("results-chefs").className).not.toMatch(/hopping/);
+    });
+
+    it("stands still, in grey, with no star", () => {
+      show(result(0));
+      const team = screen.getByTestId("results-chefs");
+      expect(team).toHaveAttribute("data-won", "false");
+      expect(team.className).not.toMatch(/hopping/);
+      expect(screen.queryByTestId("results-paper")).toBeNull();
+      const css = readFileSync(join(import.meta.dirname, "Celebration.module.css"), "utf8");
+      expect(css).toMatch(/data-won="false"\] \.portrait\s*\{[^}]*grayscale/);
+    });
+
+    it("neither hops nor throws paper under reduced motion", () => {
+      const spy = vi
+        .spyOn(window, "matchMedia")
+        .mockReturnValue({ matches: true } as unknown as MediaQueryList);
+      show(result(3));
+      expect(screen.getByTestId("results-chefs")).toHaveAttribute("data-won", "true");
+      expect(screen.getByTestId("results-chefs").className).not.toMatch(/hopping/);
+      expect(screen.queryByTestId("results-paper")).toBeNull();
+      spy.mockRestore();
+    });
+  });
+
+  it("goes on beat by beat while a key is still held from the match", () => {
+    setRoom(ME);
+    useMatchHud.getState().set({ result: result(2) });
+    render(<ResultsScreen />);
+    const card = screen.getByTestId("results");
+    fireEvent.keyDown(window, { key: "w", repeat: true });
+    expect(card.className).toMatch(/beats/);
+    fireEvent.keyDown(window, { key: "w" });
+    expect(card.className).not.toMatch(/beats/);
   });
 
   it("shows everything at once on the first key or press, which still does its own work", async () => {
