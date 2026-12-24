@@ -29,7 +29,8 @@ test("settings: a language and a rebound key kept over a reload, then English ag
   await page.getByTestId("menu-settings").click();
   await expect(page).toHaveURL(/\/settings$/);
   const heading = page.locator("h1");
-  await expect(heading).toBeVisible();
+  // The address changes a moment before the screen does, and the menu has a heading too.
+  await expect(page.getByTestId("settings-tab-language")).toBeVisible();
   const english = ((await heading.textContent()) ?? "").trim();
 
   // Vietnamese: the heading follows.
