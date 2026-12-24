@@ -9,9 +9,12 @@ export interface SheetPlan {
   readonly keys: readonly string[];
 }
 
+/** What How to play shows on the way to a dish and no recipe asks for. */
+export const HOW_TO_KEYS: readonly string[] = ["ingredient:pork:chopped"];
+
 /**
  * Every dish, then every ingredient in each state a recipe asks for (raw, chopped, cooked and how),
- * then every ingredient raw, as it lies in its crate.
+ * then what How to play shows besides, then every ingredient raw, as it lies in its crate.
  */
 function foodKeys(): string[] {
   const recipes = listRecipes();
@@ -21,7 +24,10 @@ function foodKeys(): string[] {
     ),
   );
   const raw = listIngredients().map((i) => `ingredient:${i.id}:raw`);
-  return [...recipes.map((r) => `dish:${r.id}`), ...new Set([...ingredients, ...raw])];
+  return [
+    ...recipes.map((r) => `dish:${r.id}`),
+    ...new Set([...ingredients, ...HOW_TO_KEYS, ...raw]),
+  ];
 }
 
 const plan = (name: SheetPlan["name"], cell: number, keys: string[]): SheetPlan => ({

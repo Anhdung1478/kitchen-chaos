@@ -31,7 +31,7 @@ import {
   titleFingerprint,
   type Fingerprint,
 } from "./fingerprint";
-import { sheetPlans } from "./keys";
+import { HOW_TO_KEYS, sheetPlans } from "./keys";
 import { TITLE } from "./title-settings";
 import { createTitleStage } from "./title";
 
@@ -72,6 +72,7 @@ describe("the shipped pictures", () => {
       for (const c of dishContents(t, id)) asked.add(c.modelKey);
     }
     for (const { id } of listIngredients()) asked.add(`ingredient:${id}:raw`);
+    for (const key of HOW_TO_KEYS) asked.add(key);
     expect([...asked].sort()).toEqual(plans.flatMap((p) => p.keys).sort());
     expect(shipped, `the list of pictures changed: ${REBUILD}`).toEqual(plans);
   });
