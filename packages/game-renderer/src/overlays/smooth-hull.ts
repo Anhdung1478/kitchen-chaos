@@ -1,13 +1,86 @@
 import { BufferAttribute, BufferGeometry } from "three";
+import { DIMENSIONS } from "../style/proportions";
 
 const QUANTUM = 1e4;
 const clamp = (value: number): number => Math.min(Math.max(value, -1), 1);
+
+/**
+ * The band round the top of a counter. A hull shows only where it stands out over something lower, and the counters of
+ * a row are level and touch: their tops cover the hull of the one between them, and a wall covers its back. The band
+ * lies on the edge of the top, so nothing beside the counter can cover it. In front, where the hull shows below the
+ * edge, the band hangs over the rounded lip and meets it, so that both read as one line.
+ */
+const BAND = {
+  half: 0.5,
+  inside: 0.045,
+  outside: 0.03,
+  frontInside: 0.01,
+  frontOutside: 0.065,
+  lift: 0.012,
+} as const;
+
+/** Whether a geometry fills its tile up to the counter top: it has both back corners of the counter's slab. */
+function hasCounterTop(source: BufferGeometry): boolean {
+  const position = source.getAttribute("position");
+  // The slab's own top is up to 5 mm under the counter top: the coloured inset lies on it.
+  const near = (value: number, wanted: number): boolean => Math.abs(value - wanted) < 6e-3;
+  let left = false;
+  let right = false;
+  for (let i = 0; i < position.count; i += 1) {
+    if (!near(position.getY(i), DIMENSIONS.counterTop) || !near(position.getZ(i), -BAND.half))
+      continue;
+    left ||= near(position.getX(i), -BAND.half);
+    right ||= near(position.getX(i), BAND.half);
+  }
+  return left && right;
+}
+
+/** Adds the band to a hull: eight triangles that face down, because the hull's material draws back faces. */
+function addBand(hull: BufferGeometry): void {
+  const position = hull.getAttribute("position");
+  const smooth = hull.getAttribute("aSmooth");
+  const count = position.count;
+  const y = DIMENSIONS.counterTop + BAND.lift;
+  const out = BAND.half + BAND.outside;
+  const into = BAND.half - BAND.inside;
+  const front = BAND.half - BAND.frontInside;
+  const lip = BAND.half + BAND.frontOutside;
+  const corners = [
+    [-out, -out],
+    [out, -out],
+    [out, lip],
+    [-out, lip],
+    [-into, -into],
+    [into, -into],
+    [into, front],
+    [-into, front],
+  ] as const;
+  const points = new Float32Array((count + corners.length) * 3);
+  // The band stays where it is laid: its outline direction is zero.
+  const directions = new Float32Array(points.length);
+  for (let i = 0; i < count; i += 1) {
+    points.set([position.getX(i), position.getY(i), position.getZ(i)], i * 3);
+    directions.set([smooth.getX(i), smooth.getY(i), smooth.getZ(i)], i * 3);
+  }
+  corners.forEach(([x, z], i) => points.set([x, y, z], (count + i) * 3));
+  const index = hull.index;
+  const indices = Array.from({ length: index?.count ?? count }, (_, i) => index?.getX(i) ?? i);
+  for (let side = 0; side < 4; side += 1) {
+    const a = count + side;
+    const b = count + ((side + 1) % 4);
+    indices.push(a, b, b + 4, a, b + 4, a + 4);
+  }
+  hull.setAttribute("position", new BufferAttribute(points, 3));
+  hull.setAttribute("aSmooth", new BufferAttribute(directions, 3));
+  hull.setIndex(indices);
+}
 
 /**
  * A geometry for the outline hull: it shares `position` and `index` with `source` and adds `aSmooth`, the outline
  * direction of every vertex. Vertices at the same place (quantised to 1e-4) are welded, and their face normals are
  * added with the corner angle as weight (area weights let the big faces of a thin plate drown its rim), so a box corner grows along its diagonal instead of splitting into three faces, and
  * the rim of a thin plate points outwards and not only up or down.
+ * A geometry that fills its tile up to the counter top gets a band round that top too, and then its own positions.
  * Built once per source geometry (the caller caches it); it is a snapshot: a source whose vertices move needs a new one.
  */
 export function buildSmoothHull(source: BufferGeometry): BufferGeometry {
@@ -99,5 +172,6 @@ export function buildSmoothHull(source: BufferGeometry): BufferGeometry {
   hull.setAttribute("position", position);
   if (index !== null) hull.setIndex(index);
   hull.setAttribute("aSmooth", new BufferAttribute(smooth, 3));
+  if (hasCounterTop(source)) addBand(hull);
   return hull;
 }

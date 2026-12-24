@@ -1,11 +1,13 @@
 import {
   BoxGeometry,
+  type BufferGeometry,
   CylinderGeometry,
   Group,
   InstancedMesh,
   Matrix4,
   Mesh,
   MeshBasicMaterial,
+  Raycaster,
   Scene,
   ShaderChunk,
   ShaderMaterial,
@@ -15,6 +17,8 @@ import {
 } from "three";
 import { describe, expect, it } from "vitest";
 import { createRendererKit } from "../kit";
+import { CAMERA_ELEVATION_DEG } from "../scene/camera";
+import { DIMENSIONS } from "../style/proportions";
 import { createContactShadow } from "./contact-shadow";
 import {
   createTargetHighlight,
@@ -345,6 +349,88 @@ describe("TargetHighlight", () => {
       expect(outward).toBeGreaterThan(0.3);
     }
     expect(rim).toBeGreaterThan(24);
+  });
+
+  it("marks a counter on all four edges of its top, also between two others", () => {
+    const kit = createRendererKit();
+    const highlight = createTargetHighlight(kit);
+    const row = new Group();
+    for (const [x, z] of [
+      [0, 0],
+      [-1, 0],
+      [1, 0],
+      [0, -1],
+      [0, 1],
+    ] as const) {
+      const counter = kit.registry.createSync("station:counter", { theme: "starter-kitchen" });
+      counter.position.set(x, 0, z);
+      row.add(counter);
+    }
+    highlight.setTarget(row.children[0] ?? null);
+    row.updateMatrixWorld(true);
+    const elevation = (CAMERA_ELEVATION_DEG * Math.PI) / 180;
+    const down = new Vector3(0, -Math.sin(elevation), -Math.cos(elevation));
+    /** What the match camera sees at a point at the height of the counter tops. */
+    const seen = (x: number, z: number): Object3D | undefined => {
+      const from = new Vector3(x, DIMENSIONS.counterTop, z).addScaledVector(down, -5);
+      return new Raycaster(from, down).intersectObjects([...visible(highlight.root), row])[0]
+        ?.object;
+    };
+    const [hull] = visible(highlight.root);
+    expect(visible(highlight.root)).toHaveLength(1);
+    // Just inside and just outside the edges, along the whole length of each.
+    for (const along of [-0.45, 0, 0.45]) {
+      for (const across of [0.47, 0.51]) {
+        expect(seen(across, along)).toBe(hull);
+        expect(seen(-across, along)).toBe(hull);
+        expect(seen(along, -across)).toBe(hull);
+      }
+      expect(seen(along, 0.52)).toBe(hull);
+    }
+    // The top itself and the neighbours' stay free.
+    for (const [x, z] of [
+      [0, 0],
+      [0.4, 0.4],
+      [-0.6, 0],
+      [0.6, 0],
+      [0, -0.6],
+      [0, 0.65],
+    ] as const) {
+      expect(seen(x, z)).not.toBe(hull);
+    }
+    kit.dispose();
+  });
+
+  it("gives every station with a counter top one band of eight triangles, and the others none", () => {
+    const kit = createRendererKit();
+    const corners = (geometry: BufferGeometry): number =>
+      geometry.index?.count ?? geometry.getAttribute("position").count;
+    for (const [type, extra] of [
+      ["counter", 8],
+      ["board", 8],
+      ["stove", 8],
+      ["sink", 8],
+      ["plate-stack", 8],
+      ["bowl-stack", 8],
+      ["dirty-return", 8],
+      ["serving-window", 8],
+      ["grill", 0],
+      ["crate", 0],
+      ["trash", 0],
+    ] as const) {
+      const model = kit.registry.createSync(`station:${type}`, { theme: "night-market" });
+      let added = 0;
+      model.traverse((o) => {
+        const mesh = o as Mesh;
+        if (!mesh.isMesh || mesh.userData["noOutline"] === true) return;
+        const hull = buildSmoothHull(mesh.geometry);
+        added += (corners(hull) - corners(mesh.geometry)) / 3;
+        // One outline direction for every position, or the draw reads past the end of a buffer.
+        expect(hull.getAttribute("aSmooth").count).toBe(hull.getAttribute("position").count);
+      });
+      expect(added, type).toBe(extra);
+    }
+    kit.dispose();
   });
 
   it("does not dispose a hull that shares the source's matrices, and stops sharing when hidden", () => {
