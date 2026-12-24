@@ -77,6 +77,8 @@ export interface EmitterSpec {
    * camera, so from there nothing passes in front of the middle.
    */
   readonly rim: number;
+  /** Drifts this fast towards the front of the kitchen (world +z), so that it rises clear of what hangs over the back. */
+  readonly forward: number;
   /** Replaces the outward and upward velocity: `speed` along the effect's direction within a cone. */
   readonly cone: { readonly speed: number; readonly halfAngle: number } | null;
   readonly size: Range;
@@ -108,6 +110,7 @@ const BASE: Omit<EmitterSpec, "look" | "count" | "rgb" | "size" | "life"> = {
   back: 0,
   wide: 0,
   rim: 0,
+  forward: 0,
   cone: null,
   grow: 1,
   gravity: 0,
@@ -122,9 +125,13 @@ const emitter = (spec: EmitterInput): EmitterSpec => Object.freeze({ ...BASE, ..
 
 const WHITE = rgbOf([PALETTE.white]);
 const BURN_SMOKE = rgbOf([PALETTE.burnSmoke]);
-/** Steam never covers more than this of what is behind it; smoke no more than that. */
+/** Steam off food that lies open on the heat never covers more than this of what is behind it. */
 const STEAM_ALPHA = 0.35;
+/** Steam out of a pot or a steamer, beside and above the food: white enough on a dark kitchen not to look like smoke. */
+const FULL_STEAM_ALPHA = 0.95;
 const SMOKE_ALPHA = 0.6;
+/** The puffs that warn, denser: they have to show on a white awning as on a dark wall. */
+const WARNING_ALPHA = 0.8;
 
 /** Wisps of steam off the edge of what is on the heat. */
 const steamFrom = (rim: number, count: number, size: number): EmitterSpec =>
@@ -271,7 +278,23 @@ export const BURSTS: Readonly<Record<FxBurstKind, readonly EmitterSpec[]>> = {
 };
 
 export const LOOPS: Readonly<Record<FxLoopKind, readonly EmitterSpec[]>> = {
-  steam: [steamFrom(0.27, 6, 0.08)],
+  // A pot or a steamer at work. Born round the back of its rim, it comes out on both sides of the progress ring, which
+  // is drawn over it, and drifts forward as it rises: straight up it would be lost under the awning of the back row.
+  steam: [
+    emitter({
+      look: "haze",
+      count: 8,
+      rgb: rgbOf([PALETTE.steam]),
+      vy: [1.3, 1.5],
+      spread: 0.12,
+      rim: 0.27,
+      forward: 0.4,
+      size: [0.11, 0.13],
+      grow: 2,
+      life: [1.1, 1.3],
+      alpha: FULL_STEAM_ALPHA,
+    }),
+  ],
   frySpatter: [
     emitter({
       look: "spark",
@@ -289,20 +312,21 @@ export const LOOPS: Readonly<Record<FxLoopKind, readonly EmitterSpec[]>> = {
     steamFrom(0.28, 3, 0.06),
   ],
   grillSteam: [steamFrom(0.4, 4, 0.07)],
-  // Food that is about to burn, or burnt: small puffs from behind it.
+  // Food that is about to burn, or burnt: small puffs from behind it, which come forward over an awning as steam does.
   smoke: [
     emitter({
       look: "haze",
       count: 3,
       rgb: BURN_SMOKE,
-      vy: [0.89, 0.89],
+      vy: [1.7, 1.7],
       spread: 0.04,
       back: 0.42,
-      wide: 0.2,
-      size: [0.08, 0.09],
+      wide: 0.3,
+      forward: 0.8,
+      size: [0.09, 0.1],
       grow: 1.6,
       life: [0.9, 0.9],
-      alpha: SMOKE_ALPHA,
+      alpha: WARNING_ALPHA,
     }),
   ],
   // The flames themselves stand as long as the loop runs: flames.ts.
@@ -355,11 +379,12 @@ export const LOOPS: Readonly<Record<FxLoopKind, readonly EmitterSpec[]>> = {
 export const DEFAULT_FLECK_COLOR: ColorValue = PALETTE.cream;
 
 /**
- * The lowest particle scale a kind runs at, whatever the quality: fire, smoke and the extinguishing cloud tell the
- * players what is happening, so low quality thins them less.
+ * The lowest particle scale a kind runs at, whatever the quality: fire, smoke, the extinguishing cloud and the steam of
+ * a pot at work tell the players what is happening, so low quality thins them less.
  */
 export const QUALITY_FLOOR: Readonly<Partial<Record<FxBurstKind | FxLoopKind, number>>> = {
   flames: 0.75,
   smoke: 0.75,
+  steam: 0.75,
   extinguish: 0.75,
 };

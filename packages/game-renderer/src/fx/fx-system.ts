@@ -173,7 +173,7 @@ function fill(
     const azimuth = spec.ring ? ringPhase + (index / total) * Math.PI * 2 : azimuthDraw;
     SPAWN.vx = (Math.cos(azimuth) * outward + sx) * scale;
     SPAWN.vy = vy * scale;
-    SPAWN.vz = (Math.sin(azimuth) * outward + sz) * scale;
+    SPAWN.vz = (Math.sin(azimuth) * outward + sz + spec.forward) * scale;
   }
   SPAWN.life = life;
   SPAWN.size = size * scale;

@@ -5,6 +5,7 @@ import { createRendererKit, type RendererKit } from "../kit";
 import { instancedMaterial } from "../materials";
 import { setModelMeta } from "../meta";
 import { createPrng } from "../prng";
+import { CAMERA_ELEVATION_DEG } from "../scene/camera";
 import { FOOD } from "../style/palette";
 import { FLAME, TONGUES } from "./flames";
 import { createFxSystem, fxColorFor, type FxSystem } from "./fx-system";
@@ -142,7 +143,7 @@ describe("createFxSystem", () => {
     }
   });
 
-  it("runs a steam loop at 6 per second; after stop, live particles finish", () => {
+  it("runs a steam loop at 8 per second; after stop, live particles finish", () => {
     const { kit, fx } = setup();
     const handle = fx.loop("steam", new Vector3(0, 0, 0));
     expect(handle.kind).toBe("steam");
@@ -159,13 +160,13 @@ describe("createFxSystem", () => {
         wasLive[i] = isLive;
       }
     }
-    expect(births).toBeGreaterThanOrEqual(11);
-    expect(births).toBeLessThanOrEqual(13);
+    expect(births).toBeGreaterThanOrEqual(15);
+    expect(births).toBeLessThanOrEqual(17);
     handle.stop();
     expect(handle.active).toBe(false);
     steps(kit, 1);
     expect(fx.stats().live).toBeGreaterThan(0); // no pop
-    steps(kit, 77); // longer than any wisp lives
+    steps(kit, 80); // longer than any wisp lives
     expect(fx.stats().live).toBe(0);
     handle.stop();
     expect(handle.active).toBe(false);
@@ -178,11 +179,11 @@ describe("createFxSystem", () => {
       steps(kit, 46); // 0.77 s, shorter than the shortest life
       return fx.stats().live;
     };
-    expect(count("high", 1)).toBe(4); // 6 a second
-    expect(count("high", 0.5)).toBe(2);
+    expect(count("high", 1)).toBe(6); // 8 a second
+    expect(count("high", 0.5)).toBe(3);
     expect(count("high", 0)).toBe(0);
-    expect(count("high", 7)).toBe(4); // clamped to 1
-    expect(count("low", 1)).toBe(1); // 6 × 0.4 = 2.4 per second
+    expect(count("high", 7)).toBe(6); // clamped to 1
+    expect(count("low", 1)).toBe(4); // 8 × the floor of 0.75 = 6 per second
   });
 
   it("follows an object, plus its anchors.fx rotated by its world rotation", () => {
@@ -349,26 +350,44 @@ describe("createFxSystem", () => {
     expect(liveInstances(fx, "flame")).toHaveLength(0);
   });
 
-  it("keeps steam and smoke see-through, small and behind the middle of the station", () => {
-    // Largest radius at birth and opacity at birth (kinds.ts), and nothing nearer the camera than the point itself.
+  it("keeps steam and smoke see-through, small and above the middle of the station", () => {
+    // Opacity at birth and the largest radius (kinds.ts), and every wisp is born behind the point and only climbs in
+    // the picture from there: it never passes over the food.
+    const elevation = (CAMERA_ELEVATION_DEG * Math.PI) / 180;
     const limits = [
-      ["steam", 0.35],
-      ["grillSteam", 0.35],
-      ["smoke", 0.6],
+      ["steam", 0.95, 0.261],
+      ["grillSteam", 0.35, 0.141],
+      ["smoke", 0.8, 0.161],
     ] as const;
-    for (const [kind, opacity] of limits) {
+    for (const [kind, opacity, size] of limits) {
       const { kit, fx } = setup();
       fx.loop(kind, { x: 0, y: 0, z: 0 });
       for (let frame = 0; frame < 180; frame += 1) {
         steps(kit, 1);
         for (const p of liveInstances(fx, "haze")) {
           expect(p[3], kind).toBeLessThanOrEqual(opacity + 1e-6);
-          expect(p[14], kind).toBeLessThan(0);
+          const seenAt = (p[13] ?? 0) * Math.cos(elevation) - (p[14] ?? 0) * Math.sin(elevation);
+          expect(seenAt, kind).toBeGreaterThan(0.08);
           const radius = Math.hypot(p[4] ?? 0, p[5] ?? 0, p[6] ?? 0);
-          expect(radius, kind).toBeLessThanOrEqual(0.161);
+          expect(radius, kind).toBeLessThanOrEqual(size);
         }
       }
       expect(liveInstances(fx, "puff"), kind).toHaveLength(0);
+    }
+  });
+
+  it("brings steam and warning smoke out in front of an awning over the back row", () => {
+    // The Night Market's awning: 1.4 high at its front edge, 0.05 behind the middle of the station, whose top is at 0.8.
+    for (const kind of ["steam", "smoke"] as const) {
+      const { kit, fx } = setup();
+      fx.loop(kind, { x: 0, y: 0.8, z: 0 });
+      let seen = 0;
+      for (let frame = 0; frame < 180; frame += 1) {
+        steps(kit, 1);
+        for (const p of liveInstances(fx, "haze"))
+          if ((p[13] ?? 0) > 1.7 && (p[14] ?? 0) > -0.05) seen += 1;
+      }
+      expect(seen, kind).toBeGreaterThan(30);
     }
   });
 
@@ -396,8 +415,8 @@ describe("createFxSystem", () => {
     expect(handle.active).toBe(false);
   });
 
-  it("keeps fire, smoke and the extinguishing cloud thick at low quality", () => {
-    const steady = (quality: "low" | "high", kind: "flames" | "smoke"): FxSystem => {
+  it("keeps fire, smoke, steam and the extinguishing cloud thick at low quality", () => {
+    const steady = (quality: "low" | "high", kind: "flames" | "smoke" | "steam"): FxSystem => {
       const { kit, fx } = setup(quality);
       fx.loop(kind, { x: 0, y: 0, z: 0 });
       steps(kit, 180);
@@ -406,6 +425,8 @@ describe("createFxSystem", () => {
     expect(liveInstances(steady("low", "flames"), "flame")).toHaveLength(TONGUES);
     // 3 puffs a second living 0.9 s; the 0.75 floor keeps 2 of them.
     expect(liveInstances(steady("low", "smoke"), "haze").length).toBeGreaterThanOrEqual(2);
+    // 8 wisps a second living 1.1 s or more.
+    expect(liveInstances(steady("low", "steam"), "haze").length).toBeGreaterThanOrEqual(6);
     const { fx } = setup("low");
     fx.burst("extinguish", { x: 0, y: 0, z: 0 });
     expect(fx.stats().live).toBe(Math.round(14 * 0.75) + Math.round(6 * 0.75));

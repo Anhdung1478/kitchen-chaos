@@ -32,10 +32,10 @@ describe("activeLoops and diffLoops", () => {
     expect(diffLoops(done, burning).start.map((l) => l.id)).toEqual(["cook:1"]);
   });
   it("gives each cookware its sound and effect", () => {
-    for (const [def, sound, fx] of [
-      ["pot", "boil", "steam"],
-      ["pan", "fry", "frySpatter"],
-      ["steamer", "steam", "steam"],
+    for (const [def, sound, effects] of [
+      ["pot", "boil", { "steam:1": "steam" }],
+      ["pan", "fry", { "cook:1": "frySpatter" }],
+      ["steamer", "steam", { "steam:1": "steam" }],
     ] as const) {
       const v = viewWith(
         ["stove"],
@@ -44,7 +44,10 @@ describe("activeLoops and diffLoops", () => {
           makeItemSnap(2, { t: "in", item: 1, index: 0 }, { def: "rice", progress: 10 }),
         ],
       );
-      expect(activeLoops(v).get("cook:1")).toMatchObject({ sound, fx });
+      const loops = [...activeLoops(v).values()];
+      expect(loops.filter((l) => l.sound !== null)).toMatchObject([{ id: "cook:1", sound }]);
+      const shown = loops.filter((l) => l.fx !== null).map((l) => [l.id, l.fx]);
+      expect(Object.fromEntries(shown)).toEqual(effects);
     }
   });
   it("starts a grill loop for an item cooking on a grill", () => {
@@ -75,6 +78,23 @@ describe("activeLoops and diffLoops", () => {
       expect(loops(50).get("smoke:1")).toMatchObject({ sound: null, fx: "smoke" });
       expect(loops(50).has("cook:1")).toBe(true);
     }
+  });
+  it("ends the white steam where the smoke begins, and lets the sound run on", () => {
+    const potAt = (burn: number) =>
+      activeLoops(
+        viewWith(
+          ["stove"],
+          [
+            makeItemSnap(1, onS1, { def: "pot", burn }),
+            makeItemSnap(2, { t: "in", item: 1, index: 0 }, { def: "rice", state: "cooked" }),
+          ],
+        ),
+      );
+    expect([...potAt(49).keys()]).toEqual(["cook:1", "steam:1"]);
+    expect([...potAt(50).keys()]).toEqual(["cook:1", "smoke:1"]);
+    const d = diffLoops(potAt(49), potAt(50));
+    expect(d.stop.map((l) => l.id)).toEqual(["steam:1"]);
+    expect(d.start.map((l) => l.id)).toEqual(["smoke:1"]);
   });
   it("has a fire loop for a station on fire", () => {
     const v = viewWith(["counter"], [], [makeStationSnap(1, { onFire: true })]);

@@ -49,7 +49,17 @@ function stoveLoops(map: Map<string, LoopSpec>, s: StationView, view: EntityView
     if (c.state === "burnt") smokes = true;
   }
   if (active && spec !== undefined) {
-    add(map, { id: `cook:${s.id}`, sound: spec.sound, fx: spec.fx, stationId: s.id });
+    // White steam says that all is well: it ends where the smoke begins. A loop of its own, so that the sound runs on.
+    const steams = spec.fx === "steam";
+    add(map, {
+      id: `cook:${s.id}`,
+      sound: spec.sound,
+      fx: steams ? null : spec.fx,
+      stationId: s.id,
+    });
+    if (steams && !smokes) {
+      add(map, { id: `steam:${s.id}`, sound: null, fx: "steam", stationId: s.id });
+    }
   }
   if (smokes) add(map, { id: `smoke:${s.id}`, sound: null, fx: "smoke", stationId: s.id });
 }
