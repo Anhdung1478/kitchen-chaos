@@ -362,7 +362,8 @@ describe("budgets: a busy frame", () => {
     const roots = [createFxSystem(kit).root, createTextFx(kit).root, createOverlayLayer(kit).root];
     let drawables = 0;
     for (const root of roots) {
-      root.traverse((o) => {
+      // The pools count while they are empty too: they are never hidden. What is hidden from the start is never drawn.
+      root.traverseVisible((o) => {
         if ("isMesh" in o || "isPoints" in o) drawables += 1;
       });
     }
