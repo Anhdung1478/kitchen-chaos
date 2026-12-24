@@ -49,7 +49,10 @@ export function KitchenPreview({
       {looking ? (
         <p className={styles.looking} data-testid="lobby-looking">
           {t("lobby.lookingAt", {
-            stage: locked && chapterKey !== undefined && t.has(chapterKey) ? t(chapterKey) : stageLabel(t, levelId),
+            stage:
+              locked && chapterKey !== undefined && t.has(chapterKey)
+                ? t(chapterKey)
+                : stageLabel(t, levelId),
           })}
         </p>
       ) : null}
