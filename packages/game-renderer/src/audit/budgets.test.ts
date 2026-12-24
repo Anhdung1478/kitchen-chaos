@@ -274,13 +274,6 @@ const FULL_FIRES = 8;
 const burnable = ({ layout }: Stage): LevelStationLayout[] =>
   layout.stations.filter((s) => STATION_TYPES[s.type].flammable);
 
-/**
- * Over 300,000 triangles with four chefs, 40 items and all of it on fire: dinner-rush 307,732, floating-restaurant
- * 306,715.
- * When a stage fits, its test here fails: take it off this list.
- */
-const TOO_MANY_FIRES: readonly string[] = ["dinner-rush", "floating-restaurant"];
-
 describe("budgets: a busy frame", () => {
   // The whole frame, the floating restaurant's water plane (left out of the static stats) too. A kit for each: what a
   // stage before it did to the clock must not choose which lamps are lit.
@@ -302,46 +295,44 @@ describe("budgets: a busy frame", () => {
     const most = stages.reduce((a, b) => (burnable(b).length > burnable(a).length ? b : a));
     return [...new Set([most, ...stages.slice(-1)])];
   });
-  const expectAblaze = (stage: Stage): void => {
-    const own = createRendererKit();
-    const fires = burnable(stage);
-    const { stats } = busyFrame(own, stage.layout, fires);
-    note(
-      `ablaze ${stage.id.padEnd(20)} ${fires.length} fires ${stats.triangles} tri ${stats.drawCalls} calls`,
-    );
-    own.dispose();
-    expect(stats.drawCalls).toBeLessThanOrEqual(BUDGETS.frame.drawCalls);
-    expect(stats.triangles).toBeLessThanOrEqual(BUDGETS.frame.triangles ?? Infinity);
-  };
-  it.each(ABLAZE.filter((s) => !TOO_MANY_FIRES.includes(s.id)))(
+  it.each(ABLAZE)(
     "$id stays within them too with a fire on every station that can burn",
-    expectAblaze,
+    (stage) => {
+      const own = createRendererKit();
+      const fires = burnable(stage);
+      const { stats } = busyFrame(own, stage.layout, fires);
+      note(
+        `ablaze ${stage.id.padEnd(20)} ${fires.length} fires ${stats.triangles} tri ${stats.drawCalls} calls`,
+      );
+      own.dispose();
+      expect(stats.drawCalls).toBeLessThanOrEqual(BUDGETS.frame.drawCalls);
+      expect(stats.triangles).toBeLessThanOrEqual(BUDGETS.frame.triangles ?? Infinity);
+    },
   );
-  it.fails.each(ABLAZE.filter((s) => TOO_MANY_FIRES.includes(s.id)))(
-    "$id does not yet stay within them with a fire on every station that can burn",
-    expectAblaze,
-  );
-  it("tries every stage that is known to be over the budget when all of it burns", () => {
-    expect(ABLAZE.map((s) => s.id)).toEqual(expect.arrayContaining([...TOO_MANY_FIRES]));
-  });
 
-  it("draws as many fires as are ever drawn at once in three draw calls and 75,000 triangles", () => {
+  /** What so many fires add to a frame at the most, over the first four seconds, and the tiles that show flames. */
+  const burn = (count: number) => {
     const own = createRendererKit();
     const scene = new Scene();
     const fx = createFxSystem(own);
     scene.add(fx.root);
     own.update(1 / 60, null);
     const before = frameStats(scene);
-    const tiles = Array.from({ length: MAX_FIRES }, (_, i) => `${1 + (i % 12)},${1 + (i % 7)}`);
-    expect(new Set(tiles).size).toBe(MAX_FIRES);
+    const tiles = Array.from({ length: count }, (_, i) => `${1 + (i % 12)},${1 + (i % 7)}`);
+    expect(new Set(tiles).size).toBe(count);
     for (const tile of tiles) {
       const [x = 0, z = 0] = tile.split(",").map(Number);
       fx.loop("flames", { x, y: 0.7, z });
     }
-    for (let i = 0; i < 120; i += 1) own.update(1 / 60, null);
-    const ablaze = frameStats(scene);
-    note(`${MAX_FIRES} fires add ${ablaze.triangles - before.triangles} tri`);
-    // Every one of them has flames.
+    let triangles = 0;
+    let drawCalls = 0;
+    for (let i = 0; i < 240; i += 1) {
+      own.update(1 / 60, null);
+      const now = frameStats(scene);
+      triangles = Math.max(triangles, now.triangles - before.triangles);
+      drawCalls = Math.max(drawCalls, now.drawCalls - before.drawCalls);
+    }
+    note(`${count} fires add ${triangles} tri ${drawCalls} calls`);
     const flames = fx.root.getObjectByName("fx-flame");
     if (!(flames instanceof InstancedMesh)) throw new Error("no flames");
     const at = new Matrix4();
@@ -351,23 +342,39 @@ describe("budgets: a busy frame", () => {
       const { x, z } = new Vector3().setFromMatrixPosition(at);
       burning.add(`${Math.round(x)},${Math.round(z)}`);
     }
-    expect([...burning].sort()).toEqual([...tiles].sort());
-    // The flames, their sparks and their smoke, each in one draw call.
-    expect(ablaze.drawCalls - before.drawCalls).toBeLessThanOrEqual(3);
-    expect(ablaze.triangles - before.triangles).toBeLessThan(75_000);
     own.dispose();
+    return { triangles, drawCalls, tiles: tiles.sort(), burning: [...burning].sort() };
+  };
+
+  it("draws as many fires as are ever drawn at once in three draw calls and 23,000 triangles", () => {
+    const { triangles, drawCalls, tiles, burning } = burn(MAX_FIRES);
+    // Every one of them has flames.
+    expect(burning).toEqual(tiles);
+    // The flames, their sparks and their smoke, each in one draw call.
+    expect(drawCalls).toBeLessThanOrEqual(3);
+    expect(triangles).toBeLessThanOrEqual(23_000);
+  });
+
+  it("draws nine fires with fewer triangles than eight: all flames are simpler once so many burn", () => {
+    const [few, many] = [burn(FULL_FIRES), burn(FULL_FIRES + 1)];
+    expect(many.burning).toEqual(many.tiles);
+    expect(many.triangles).toBeLessThan(few.triangles);
   });
 
   it("keeps the effects within their own draw-call budget", () => {
     const roots = [createFxSystem(kit).root, createTextFx(kit).root, createOverlayLayer(kit).root];
-    let drawables = 0;
+    const drawables: Object3D[] = [];
     for (const root of roots) {
-      // The pools count while they are empty too: they are never hidden. What is hidden from the start is never drawn.
-      root.traverseVisible((o) => {
-        if ("isMesh" in o || "isPoints" in o) drawables += 1;
+      // Pools count while they are empty, and what starts hidden counts too: it may be shown later.
+      root.traverse((o) => {
+        if ("isMesh" in o || "isPoints" in o) drawables.push(o);
       });
     }
-    expect(drawables).toBeLessThanOrEqual(BUDGETS.effects.drawCalls);
+    // But for one: a wisp of smoke that is never shown, only there for its shader to be compiled. It costs no draw call.
+    const [wisp, ...more] = drawables.filter((o) => o.name === "smoke-wisp");
+    expect(wisp?.visible).toBe(false);
+    expect(more).toEqual([]);
+    expect(drawables.length - 1).toBeLessThanOrEqual(BUDGETS.effects.drawCalls);
   });
 
   it("prints the measurements only on request, and stays silent otherwise", () => {
