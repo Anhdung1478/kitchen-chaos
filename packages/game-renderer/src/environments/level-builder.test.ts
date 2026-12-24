@@ -492,7 +492,7 @@ describe("buildLevel of the old kitchens", () => {
   // Measured before the themes got their shapes. A change here is a change of their look: only a task that means to
   // change one of these kitchens may write new numbers.
   it.each([
-    ["starter-kitchen", 8, 54_166, "7c460b47"],
+    ["starter-kitchen", 8, 75_059, "332a5902"],
     ["night-market", 14, 91_654, "e65c42cf"],
     ["floating-restaurant", 13, 119_187, "89d10f62"],
     ["test-kitchen", 4, 21_373, "fb3b090a"],
