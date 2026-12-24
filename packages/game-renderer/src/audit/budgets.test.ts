@@ -217,8 +217,15 @@ const ITEM_KEYS = ALL_MODEL_KEYS.filter((k) => {
   );
 });
 
-/** A level with everything on the move, four chefs, 40 items, every effect, text and overlays, and the outline of the
- * station that takes the most draw calls to outline, after one second. */
+/**
+ * A level with everything on the move, four chefs, 40 items, every effect, text and overlays, and the outline of the
+ * station that takes the most draw calls to outline as the level starts, after one second.
+ *
+ * Left out: a faced sink holding dirty dishes, and lit stoves and grills. With the outline of such a sink, 14 of the
+ * 30 stages pass 140 draw calls (146 at the most); with every heat lit as well, 24 of 30 do (154 at the most). On
+ * the other side, a match has far fewer than 40 loose items: in the busiest real four-chef match measured (stage 5-5),
+ * this pass drew 87 calls.
+ */
 function busyFrame(kit: RendererKit, layout: LevelLayout, fires: readonly LevelStationLayout[]) {
   const scene = new Scene();
   const level = buildLevel(kit, layout);
