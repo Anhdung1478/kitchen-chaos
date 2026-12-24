@@ -5,9 +5,9 @@ import { setModelMeta } from "../../meta.js";
 import type { ModelContext } from "../../registry.js";
 import { panGeometry } from "../../cookware/pan.js";
 import type { LevelLayout } from "../../types.js";
-import { apronGround } from "../apron-ground.js";
 import { layoutFromAscii } from "../ascii-layout.js";
 import { LEVEL_FIXTURES } from "../fixtures.js";
+import { lawnParts } from "./garden-parts.js";
 import { outsideProps } from "./outside-parts.js";
 import { RAIL_Z, WALL, jarParts, paneParts, railParts, wallMatteParts } from "./wall-parts.js";
 
@@ -54,9 +54,10 @@ function placePan(geometry: BufferGeometry, tip: number, width: number, offset: 
 }
 
 /**
- * The Starter Kitchen around the play area: apron ground with a vignette, an upper back wall above the row-0 walls with
- * a picture rail, a window, a jar shelf, a utensil rail with two pans and a ladle and a clock; outside the grid four
- * potted plants (squat at the front), a crate stack and a mop bucket. Baked by material; no animation.
+ * The Starter Kitchen around the play area: a cottage kitchen in a garden. An upper back wall above the row-0 walls with
+ * a picture rail, a window, a jar shelf, a utensil rail with two pans and a ladle and a clock; outside the grid a mown
+ * lawn with a flowering hedge on three sides, four trees, a picket fence, a path of stepping stones and a picnic table,
+ * and by the walls two potted plants, a crate stack and a mop bucket. Baked by material; no animation.
  */
 export function createStarterEnv(ctx: ModelContext): Object3D {
   const { kit } = ctx;
@@ -66,8 +67,16 @@ export function createStarterEnv(ctx: ModelContext): Object3D {
   const { width } = layout;
   const root = new Group();
   root.name = ctx.key;
+  const lawn = layer(
+    kit,
+    layout,
+    "env-ground",
+    kit.materials.matte,
+    () => lawnParts(layout),
+    false,
+  );
   root.add(
-    apronGround(kit, layout),
+    lawn,
     layer(kit, layout, "env-wall", kit.materials.matte, () => wallMatteParts(width)),
     ...outsideProps(layout).map((prop) =>
       layer(kit, layout, prop.name, kit.materials.matte, () => prop.parts),

@@ -2,9 +2,7 @@ import { Euler, Quaternion, Vector3 } from "three";
 import type { PartSpec } from "../../geometry.js";
 import { FOOD, PALETTE, THEMES } from "../../style/palette.js";
 import type { LevelLayout } from "../../types.js";
-
-/** Pots in front of the front wall stay below this height. */
-export const FRONT_MAX_Y = 0.35;
+import { frontHedge, leftGarden, pathParts, rightGarden } from "./garden-parts.js";
 
 const POT_PROFILE: readonly (readonly [number, number])[] = [
   [0, 0],
@@ -15,13 +13,12 @@ const POT_PROFILE: readonly (readonly [number, number])[] = [
   [0, 0.27],
 ];
 
-/** A terracotta pot with five leaf capsules; `scale` shrinks the whole plant. */
-function plant(x: number, z: number, scale: number): PartSpec[] {
+/** A terracotta pot with five leaf capsules. */
+function plant(x: number, z: number): PartSpec[] {
   const parts: PartSpec[] = [
     {
       shape: { kind: "lathe", points: POT_PROFILE, segments: 12 },
       color: FOOD.carrot.groove,
-      scale,
       position: [x, 0, z],
     },
   ];
@@ -40,13 +37,8 @@ function plant(x: number, z: number, scale: number): PartSpec[] {
     parts.push({
       shape: { kind: "capsule", radius: 0.035, length, capSegments: 3, radialSegments: 6 },
       color: FOOD.carrot.leaf,
-      scale,
       rotation: [euler.x, euler.y, euler.z],
-      position: [
-        x + dir.x * reach * scale,
-        (0.27 + dir.y * reach) * scale,
-        z + dir.z * reach * scale,
-      ],
+      position: [x + dir.x * reach, 0.27 + dir.y * reach, z + dir.z * reach],
     });
   }
   return parts;
@@ -77,11 +69,8 @@ function crate(x: number, y: number, z: number, yaw: number): PartSpec[] {
   ];
 }
 
-/** Everything outside the grid, one group of matte parts per prop so each baked mesh keeps a tight box. */
-export function outsideProps(layout: LevelLayout): readonly { name: string; parts: PartSpec[] }[] {
-  const { width, height } = layout;
-  const out = 0.55;
-  const zc = height * 0.55;
+/** The mop bucket and its mop. */
+function mopBucket(x: number, z: number): PartSpec[] {
   const bucket: readonly (readonly [number, number])[] = [
     [0, 0],
     [0.14, 0],
@@ -90,42 +79,56 @@ export function outsideProps(layout: LevelLayout): readonly { name: string; part
     [0.13, 0.05],
     [0, 0.05],
   ];
-  const bx = width + 0.6;
-  const bz = height * 0.4;
   return [
-    { name: "env-plant-back-left", parts: plant(-out, -out, 1) },
-    { name: "env-plant-back-right", parts: plant(width + out, -out, 1) },
-    { name: "env-plant-front-left", parts: plant(-out, height + out, 0.4) },
-    { name: "env-plant-front-right", parts: plant(width + out, height + out, 0.4) },
     {
-      name: "env-crates",
+      shape: { kind: "lathe", points: bucket, segments: 14 },
+      color: THEMES["starter-kitchen"].accentB,
+      position: [x, 0, z],
+    },
+    {
+      shape: { kind: "capsule", radius: 0.02, length: 0.9, capSegments: 3, radialSegments: 6 },
+      color: PALETTE.wood,
+      rotation: [0.25, 0, 0.18],
+      position: [x + 0.1, 0.62, z + 0.05],
+    },
+    {
+      shape: { kind: "sphere", radius: 0.1, widthSegments: 10, heightSegments: 6 },
+      color: PALETTE.white,
+      scale: [1, 0.6, 1],
+      position: [x - 0.01, 0.3, z - 0.04],
+    },
+  ];
+}
+
+/**
+ * Everything outside the grid that stands on the lawn, one group of matte parts per side, so that no baked mesh has a
+ * box that reaches over the play field. The crates and the bucket stand between the wall and the hedge.
+ */
+export function outsideProps(layout: LevelLayout): readonly { name: string; parts: PartSpec[] }[] {
+  const { width, height } = layout;
+  const out = 0.55;
+  const zc = height * 0.55;
+  const xc = -0.33;
+  return [
+    {
+      name: "env-left",
       parts: [
-        ...crate(-0.7, 0.23, zc - 0.27, 0.06),
-        ...crate(-0.7, 0.23, zc + 0.27, -0.05),
-        ...crate(-0.7, 0.69, zc, 0.1),
+        ...plant(-out, -out),
+        ...crate(xc, 0.23, zc - 0.27, 0.06),
+        ...crate(xc, 0.23, zc + 0.27, -0.05),
+        ...crate(xc, 0.69, zc, 0.1),
+        ...leftGarden(layout),
       ],
     },
     {
-      name: "env-mop-bucket",
+      name: "env-right",
       parts: [
-        {
-          shape: { kind: "lathe", points: bucket, segments: 14 },
-          color: THEMES["starter-kitchen"].accentB,
-          position: [bx, 0, bz],
-        },
-        {
-          shape: { kind: "capsule", radius: 0.02, length: 0.9, capSegments: 3, radialSegments: 6 },
-          color: PALETTE.wood,
-          rotation: [0.25, 0, 0.18],
-          position: [bx + 0.1, 0.62, bz + 0.05],
-        },
-        {
-          shape: { kind: "sphere", radius: 0.1, widthSegments: 10, heightSegments: 6 },
-          color: PALETTE.white,
-          scale: [1, 0.6, 1],
-          position: [bx - 0.01, 0.3, bz - 0.04],
-        },
+        ...plant(width + out, -out),
+        ...mopBucket(width + 0.3, height * 0.4),
+        ...rightGarden(layout),
       ],
     },
+    { name: "env-front", parts: frontHedge(layout) },
+    { name: "env-path", parts: pathParts(layout) },
   ];
 }

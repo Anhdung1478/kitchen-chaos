@@ -274,21 +274,22 @@ const TEST_THEME: ThemePalette = {
 
 export const THEMES: Record<LevelTheme, ThemePalette> = {
   "starter-kitchen": {
-    floorA: 0xf5e7cb,
-    floorB: 0xebd7b2,
-    floorSide: 0xd0b080,
-    ground: 0xc9a882,
-    wallBody: 0xf4d8b8,
-    wallTrim: 0x9e5942,
-    counterBody: 0x9c623a,
-    counterTop: 0x8f9b92,
-    counterPanel: 0x7a4827,
+    floorA: 0xfbf1dc,
+    floorB: 0xe9c9a0,
+    floorSide: 0xb98f63,
+    ground: 0x86bf63,
+    wallBody: 0xfaf0e0,
+    wallTrim: 0xf1e2c8,
+    counterBody: 0xf3e7d3,
+    // A dusty blue that no food of the kitchen has: pale and brown food both stand out from it.
+    counterTop: 0x86aecb,
+    counterPanel: 0xdcc9a8,
     stoveBody: 0xd7dde4,
     servingTop: PALETTE.gold,
     crateWood: 0xb7773f,
     accentA: 0xe8423b,
     accentB: 0x3e6fd8,
-    background: 0xa88762,
+    background: 0x86bf63,
   },
   "night-market": {
     floorA: 0x3b3956,

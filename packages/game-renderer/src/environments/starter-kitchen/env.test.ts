@@ -10,6 +10,8 @@ import { layoutFromAscii } from "../ascii-layout";
 import { expectEnvRespectsGrid } from "../env-guard";
 import { LEVEL_FIXTURES } from "../fixtures";
 import { buildLevel } from "../level-builder";
+import { LAWN_Y } from "./garden-parts";
+import { GARDEN } from "./palette";
 import { wallPlan } from "./wall-parts";
 
 const kits: RendererKit[] = [];
@@ -109,39 +111,62 @@ describe("env:starter-kitchen", () => {
     expect(meshes(env).length).toBeLessThanOrEqual(BUDGETS.env.drawCalls);
   });
 
-  it("has an upper wall at the back and nothing tall in front of the front wall", () => {
+  it("has an upper wall at the back and nothing in front of the front wall that could hide a counter", () => {
     const env = kit().registry.createSync("env:starter-kitchen", { layout });
     const box = new Box3();
     for (const mesh of meshes(env)) box.union(new Box3().setFromObject(mesh));
     expect(box.max.y).toBeGreaterThanOrEqual(2.4);
-    const front = vertices(env).filter((v) => v.z > layout.height);
+    const front = vertices(env).filter(
+      (v) => v.z > layout.height && v.x >= 0 && v.x <= layout.width,
+    );
     expect(front.length).toBeGreaterThan(0);
-    expect(Math.max(...front.map((v) => v.y))).toBeLessThanOrEqual(0.35);
+    expect(Math.max(...front.map((v) => v.y))).toBeLessThanOrEqual(0.6);
   });
 
-  it("puts the apron ground 0.05 below the floor, 8 past the grid, darker at the edge", () => {
+  it("lays a striped lawn past the edge of the widest screens and sand under the floor", () => {
     const env = kit().registry.createSync("env:starter-kitchen", { layout });
-    const ground = meshes(env).find((m) => m.name === "env-ground");
-    expect(ground).toBeDefined();
-    const box = new Box3().setFromObject(ground as Mesh);
-    expect(box.min.x).toBeCloseTo(-8);
-    expect(box.max.x).toBeCloseTo(layout.width + 8);
-    expect(box.min.z).toBeCloseTo(-8);
-    expect(box.max.z).toBeCloseTo(layout.height + 8);
-    expect(box.max.y).toBeCloseTo(-0.05);
-    const pos = (ground as Mesh).geometry.getAttribute("position");
-    const color = (ground as Mesh).geometry.getAttribute("color");
-    let centre = Infinity;
-    let edge = Infinity;
-    for (let i = 0; i < pos.count; i += 1) {
-      const d = Math.hypot(pos.getX(i) - layout.width / 2, pos.getZ(i) - layout.height / 2);
-      if (d < 1) centre = color.getX(i);
-      if (d > 12) edge = Math.min(edge, color.getX(i));
+    const ground = meshes(env).find((m) => m.name === "env-ground") as Mesh;
+    const box = new Box3().setFromObject(ground);
+    expect(box.min.x).toBeLessThanOrEqual(-16);
+    expect(box.max.x).toBeGreaterThanOrEqual(layout.width + 16);
+    expect(box.min.z).toBeLessThanOrEqual(-8);
+    expect(box.max.z).toBeGreaterThanOrEqual(layout.height + 8);
+    expect(box.max.y).toBeLessThan(0);
+    const pos = ground.geometry.getAttribute("position");
+    const color = ground.geometry.getAttribute("color");
+    /** The colours of the flat pieces that have a corner at height `y`. */
+    const colorsAt = (y: number): Set<string> => {
+      const found = new Set<string>();
+      for (let i = 0; i < pos.count; i += 1) {
+        if (Math.abs(pos.getY(i) - y) > 0.001) continue;
+        found.add(new Color().setRGB(color.getX(i), color.getY(i), color.getZ(i)).getHexString());
+      }
+      return found;
+    };
+    const hex = (value: number): string => new Color(value).getHexString();
+    expect(colorsAt(LAWN_Y)).toEqual(
+      new Set([hex(THEMES["starter-kitchen"].ground), hex(GARDEN.lawnStripe)]),
+    );
+    expect(colorsAt(box.max.y)).toEqual(new Set([hex(GARDEN.sand)]));
+  });
+
+  it("grows a hedge on three sides, trees on both and lays a path at the back", () => {
+    const env = kit().registry.createSync("env:starter-kitchen", { layout });
+    const boxOf = (name: string): Box3 =>
+      new Box3().setFromObject(meshes(env).find((m) => m.name === name) as Mesh);
+    const { width, height } = layout;
+    const front = boxOf("env-front");
+    expect(front.min.x).toBeLessThan(0);
+    expect(front.max.x).toBeGreaterThan(width);
+    expect(front.min.z).toBeGreaterThan(height);
+    for (const box of [boxOf("env-left"), boxOf("env-right")]) {
+      expect(box.max.y).toBeGreaterThan(2);
+      expect(box.min.z).toBeLessThan(0);
+      expect(box.max.z).toBeGreaterThan(height - 1);
     }
-    const theme = THEMES["starter-kitchen"];
-    expect(edge / new Color(theme.ground).r).toBeCloseTo(0.8, 2);
-    // Under the grid the ground is the floor's side colour, so slab gaps read as grout.
-    expect(centre).toBeCloseTo(new Color(theme.floorSide).r, 5);
+    expect(boxOf("env-left").max.x).toBeLessThanOrEqual(0);
+    expect(boxOf("env-right").min.x).toBeGreaterThanOrEqual(width);
+    expect(boxOf("env-path").max.z).toBeLessThan(0);
   });
 
   it("dresses the back wall with jars, a window, a rail and a clock above 1.4", () => {
@@ -206,7 +231,9 @@ describe("env:starter-kitchen", () => {
       }),
       ...import.meta.glob("../apron-ground.ts", { query: "?raw", import: "default", eager: true }),
     };
-    const sources = Object.entries(files).filter(([name]) => !name.endsWith(".test.ts"));
+    const sources = Object.entries(files).filter(
+      ([name]) => !name.endsWith(".test.ts") && name !== "./palette.ts",
+    );
     expect(sources.length).toBeGreaterThanOrEqual(7);
     for (const [file, raw] of sources) {
       const src = String(raw)
