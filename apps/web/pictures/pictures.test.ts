@@ -1,15 +1,17 @@
 // @vitest-environment node
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { CHAPTERS, CHEFS, listIngredients, listRecipes } from "@kc/game-content";
 import { createRendererKit } from "@kc/game-renderer";
 import { isValidElement, type ReactNode } from "react";
 import {
+  Box3,
   BoxGeometry,
   Color,
   DataTexture,
   Mesh,
   MeshBasicMaterial,
   ShaderMaterial,
+  Vector3,
   Vector4,
   type BufferGeometry,
 } from "three";
@@ -25,11 +27,19 @@ import {
   fingerprints,
   sameFingerprint,
   sceneFingerprint,
+  TITLE_DRAWING_CODE,
+  titleFingerprint,
   type Fingerprint,
 } from "./fingerprint";
 import { sheetPlans } from "./keys";
+import { TITLE } from "./title-settings";
+import { createTitleStage } from "./title";
 
 const REBUILD = "run `pnpm pictures:build`, look at the pictures and commit the files it writes";
+
+/** The fingerprint of source files of this folder. */
+const codeMark = (names: readonly string[]): string =>
+  codeFingerprint(names.map((name) => readFileSync(at(`./${name}`), "utf8")).join("\n"));
 
 const at = (path: string): URL => new URL(path, import.meta.url);
 const json = (path: string): unknown =>
@@ -41,6 +51,7 @@ const saved = json("./fingerprints.json") as {
   drawing: string;
   pictures: Record<string, Fingerprint>;
   backdrops: Record<string, Fingerprint>;
+  title: { drawing: string; scene: Fingerprint };
 } | null;
 
 /** The model key of an icon element (a ModelIcon). */
@@ -91,14 +102,29 @@ describe("the shipped pictures", () => {
     expect(changed, `these kitchens look different now: ${REBUILD}`).toEqual([]);
   });
 
+  it(
+    "have a title picture of the chefs and the market as they are now",
+    { timeout: 30_000 },
+    () => {
+      expect(
+        sameFingerprint(titleFingerprint(), saved?.title.scene),
+        `the title picture looks different now: ${REBUILD}`,
+      ).toBe(true);
+    },
+  );
+
   it("were drawn by the drawing code as it is now", () => {
-    const code = DRAWING_CODE.map((name) => readFileSync(at(`./${name}`), "utf8")).join("\n");
-    const now = codeFingerprint(code);
-    expect(now, `the drawing code changed: ${REBUILD}`).toBe(saved?.drawing);
+    const changed = `the drawing code changed: ${REBUILD}`;
+    expect(codeMark(DRAWING_CODE), changed).toBe(saved?.drawing);
+    expect(codeMark(TITLE_DRAWING_CODE), changed).toBe(saved?.title.drawing);
   });
 
   it("are the files their list was written with", () => {
-    const names = [...plans.map((p) => p.name), ...CHAPTERS.map((c) => `backdrop-${c.id}`)];
+    const names = [
+      ...plans.map((p) => p.name),
+      ...CHAPTERS.map((c) => `backdrop-${c.id}`),
+      "title",
+    ];
     expect(Object.keys(saved?.files ?? {}).sort()).toEqual([...names].sort());
     for (const name of names) {
       const file = at(`../src/assets/pictures/${name}.webp`);
@@ -106,6 +132,40 @@ describe("the shipped pictures", () => {
       expect(mark, `${name}.webp does not belong to the list: ${REBUILD}`).toBe(saved?.files[name]);
     }
   });
+});
+
+describe("the title picture", () => {
+  it("is light enough for the first screen", () => {
+    expect(statSync(at("../src/assets/pictures/title.webp")).size).toBeLessThanOrEqual(600 * 1024);
+  });
+
+  it(
+    "keeps its chefs, faces and dishes, left of where the menu stands",
+    { timeout: 30_000 },
+    () => {
+      const { kit, scene, camera } = createTitleStage();
+      const chefs = scene.children.filter((o) => o.name.startsWith("chef:"));
+      expect(chefs).toHaveLength(TITLE.chefs.length);
+      for (const chef of chefs) {
+        const corner = new Vector3();
+        const seen = new Box3();
+        chef.traverseVisible((o) => {
+          if (!(o instanceof Mesh)) return;
+          const at = (o.geometry as BufferGeometry).getAttribute("position");
+          for (let i = 0; i < at.count; i += 1)
+            seen.expandByPoint(
+              corner.fromBufferAttribute(at, i).applyMatrix4(o.matrixWorld).project(camera),
+            );
+        });
+        // Shares of the picture's half: 0 is its middle. The plate begins at 59 % of the width.
+        expect(seen.min.x, chef.name).toBeGreaterThan(-1);
+        expect(seen.max.x, chef.name).toBeLessThan(0.18);
+        expect(seen.min.y, chef.name).toBeGreaterThan(-1);
+        expect(seen.max.y, chef.name).toBeLessThan(1);
+      }
+      kit.dispose();
+    },
+  );
 });
 
 describe("a fingerprint", () => {

@@ -1,6 +1,7 @@
-// Draws every picture the app shows (dishes, ingredients, chefs, the kitchens behind the menus) from
-// the game's own models:
-//   pnpm pictures:build
+// Draws every picture the app shows (dishes, ingredients, chefs, the kitchens behind the menus, the
+// title picture) from the game's own models:
+//   pnpm pictures:build            all of them
+//   pnpm pictures:build title      the title picture alone; the others and their fingerprints stay
 // Writes the sheets, their list and the backdrops to src/assets/pictures and the fingerprints
 // pictures.test.ts compares the models and the drawing code with. Run it after a change to a model,
 // a material, the light, a chapter's last stage or the drawing code.
@@ -15,6 +16,12 @@ import { createServer } from "vite";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const assets = join(root, "src/assets/pictures");
+const PARTS = ["sheets", "title"];
+const only = process.argv[2];
+if (only !== undefined && !PARTS.includes(only)) {
+  throw new Error(`"${only}" is no part of the pictures: ${PARTS.join(", ")}`);
+}
+const drawn = (part) => only === undefined || only === part;
 const PREFIX = "data:image/webp;base64,";
 
 const writeJson = async (path, value) =>
@@ -37,8 +44,15 @@ try {
   await server.listen();
   const { sheetPlans } = await server.ssrLoadModule("/pictures/keys.ts");
   const { BACKDROP_CHAPTERS } = await server.ssrLoadModule("/pictures/backdrop.ts");
-  const { fingerprints, backdropFingerprints, fileFingerprint, codeFingerprint, DRAWING_CODE } =
-    await server.ssrLoadModule("/pictures/fingerprint.ts");
+  const {
+    fingerprints,
+    backdropFingerprints,
+    titleFingerprint,
+    fileFingerprint,
+    codeFingerprint,
+    DRAWING_CODE,
+    TITLE_DRAWING_CODE,
+  } = await server.ssrLoadModule("/pictures/fingerprint.ts");
   const plans = sheetPlans();
 
   browser = await chromium.launch();
@@ -47,36 +61,43 @@ try {
   page.on("pageerror", (error) => problems.push(error.message));
   await page.goto(new URL("pictures/index.html", server.resolvedUrls.local[0]).href);
   await page
-    .waitForFunction(() => window.drawBackdrop !== undefined)
+    .waitForFunction(() => window.drawBackdrop !== undefined && window.drawTitle !== undefined)
     .catch((error) => {
       throw new Error(problems.join("\n") || error.message);
     });
 
-  const files = {};
+  const list = join(root, "pictures/fingerprints.json");
+  const marks = JSON.parse(readFileSync(list, "utf8"));
+  // Nothing is left of a picture that is no longer drawn.
+  if (only === undefined) marks.files = {};
+  const codeMark = (names) =>
+    codeFingerprint(names.map((n) => readFileSync(join(root, "pictures", n), "utf8")).join("\n"));
   const save = (name, url, what) => {
     if (!url.startsWith(PREFIX)) throw new Error("this browser cannot write WebP");
     const bytes = Buffer.from(url.slice(PREFIX.length), "base64");
     writeFileSync(join(assets, `${name}.webp`), bytes);
-    files[name] = fileFingerprint(bytes);
+    marks.files[name] = fileFingerprint(bytes);
     console.log(`${name}.webp: ${what}, ${Math.ceil(bytes.length / 1024)} KB`);
   };
-  for (const plan of plans) {
-    const url = await page.evaluate((p) => window.drawSheet(p), plan);
-    save(plan.name, url, `${plan.keys.length} pictures`);
+  if (drawn("sheets")) {
+    for (const plan of plans) {
+      const url = await page.evaluate((p) => window.drawSheet(p), plan);
+      save(plan.name, url, `${plan.keys.length} pictures`);
+    }
+    for (const chapter of BACKDROP_CHAPTERS) {
+      const url = await page.evaluate((c) => window.drawBackdrop(c), chapter);
+      save(`backdrop-${chapter}`, url, "the kitchen behind the menus");
+    }
+    await writeJson(join(assets, "sheets.json"), plans);
+    marks.drawing = codeMark(DRAWING_CODE);
+    marks.pictures = fingerprints(plans);
+    marks.backdrops = backdropFingerprints();
   }
-  for (const chapter of BACKDROP_CHAPTERS) {
-    const url = await page.evaluate((c) => window.drawBackdrop(c), chapter);
-    save(`backdrop-${chapter}`, url, "the kitchen behind the menus");
+  if (drawn("title")) {
+    save("title", await page.evaluate(() => window.drawTitle()), "the title picture");
+    marks.title = { drawing: codeMark(TITLE_DRAWING_CODE), scene: titleFingerprint() };
   }
-  await writeJson(join(assets, "sheets.json"), plans);
-  await writeJson(join(root, "pictures/fingerprints.json"), {
-    files,
-    drawing: codeFingerprint(
-      DRAWING_CODE.map((name) => readFileSync(join(root, "pictures", name), "utf8")).join("\n"),
-    ),
-    pictures: fingerprints(plans),
-    backdrops: backdropFingerprints(),
-  });
+  await writeJson(list, marks);
 } finally {
   await browser?.close();
   await server.close();

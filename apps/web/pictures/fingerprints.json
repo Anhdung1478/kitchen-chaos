@@ -7,7 +7,8 @@
     "backdrop-floating-restaurant": "e603584c1160ecaa",
     "backdrop-busy-street": "eecb3810e02f18fe",
     "backdrop-sky-balloons": "fd03a673c3a6684f",
-    "backdrop-volcano-rim": "1546fcd17942f3e2"
+    "backdrop-volcano-rim": "1546fcd17942f3e2",
+    "title": "dfceaece1457ba36"
   },
   "drawing": "fccfc10a12e22a56",
   "pictures": {
@@ -99,5 +100,9 @@
     "busy-street": ["2a702e7ed53ad8cf", 33138.566432, -70303.010125],
     "sky-balloons": ["f8694c2edb4b2f8e", 71093.495915, 6677.40484],
     "volcano-rim": ["d674a74eaee67707", 222411.197954, -64806.632497]
+  },
+  "title": {
+    "drawing": "9d803436c3763bb6",
+    "scene": ["aafc5bb5b6e1139c", 243849.608664, -58975.830939]
   }
 }

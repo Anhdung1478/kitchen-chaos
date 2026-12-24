@@ -20,6 +20,7 @@ import {
 } from "three";
 import { BACKDROP_CHAPTERS, createBackdropStage } from "./backdrop";
 import { PICTURE_KIT } from "./settings";
+import { createTitleStage } from "./title";
 import type { SheetPlan } from "./keys";
 
 /**
@@ -51,6 +52,7 @@ class Fingerprinter {
     this.text(`${name}[${values.length}]`);
     for (let i = 0; i < values.length; i += 1) {
       const value = values[i] ?? 0;
+      if (!Number.isFinite(value)) throw new Error(`a fingerprint cannot add up ${name}: ${value}`);
       this.sums[0] = (this.sums[0] ?? 0) + value * this.weight();
       this.sums[1] = (this.sums[1] ?? 0) + value * this.weight();
     }
@@ -116,8 +118,11 @@ function printSettings(print: Fingerprinter, object: object): void {
   }
 }
 
-/** All the picture camera sees: shapes, places, colours, materials and lights. */
-function printScene(print: Fingerprinter, root: Object3D): void {
+/**
+ * All the picture camera sees: shapes, places, colours, materials and lights; `shadows` where the
+ * picture is drawn with them.
+ */
+function printScene(print: Fingerprinter, root: Object3D, shadows = false): void {
   root.updateMatrixWorld(true);
   root.traverseVisible((o) => {
     print.text(o.type);
@@ -125,9 +130,15 @@ function printScene(print: Fingerprinter, root: Object3D): void {
     if (o instanceof Light) printSettings(print, o);
     if (o instanceof DirectionalLight) {
       print.numbers("target", o.target.matrixWorld.elements);
-      if (o.castShadow) throw new Error("the pictures are drawn without shadows");
+      if (o.castShadow && !shadows) throw new Error("this picture is drawn without shadows");
+      if (o.castShadow) {
+        const { mapSize, bias, normalBias, radius, camera } = o.shadow;
+        print.numbers("shadow", [...mapSize.toArray(), bias, normalBias, radius]);
+        print.numbers("shadow lens", camera.projectionMatrix.elements);
+      }
     }
     if (!(o instanceof Mesh || o instanceof Points)) return;
+    if (shadows) print.text(`casts ${o.castShadow} takes ${o.receiveShadow}`);
     if (o instanceof InstancedMesh) {
       print.numbers("instances", o.instanceMatrix.array.slice(0, o.count * 16));
       if (o.instanceColor !== null) print.numbers("tints", o.instanceColor.array);
@@ -171,6 +182,8 @@ function printAir(print: Fingerprinter, { background, fog }: Scene): void {
 
 /** The files in this folder that decide how a picture is drawn from its scene. */
 export const DRAWING_CODE = ["draw.ts", "settings.ts"];
+/** The same for the title picture, which is drawn by itself. */
+export const TITLE_DRAWING_CODE = ["draw-title.ts", "title-settings.ts"];
 
 /**
  * One fingerprint per picture, from what is drawn (the built model, the picture camera and lights,
@@ -208,6 +221,18 @@ export function backdropFingerprints(): Record<string, Fingerprint> {
     kit.dispose();
   }
   return out;
+}
+
+/** The fingerprint of the title picture's scene. */
+export function titleFingerprint(): Fingerprint {
+  const print = new Fingerprinter();
+  print.text(JSON.stringify([REVISION, RENDER_SETTINGS]));
+  const { kit, scene, camera } = createTitleStage();
+  printScene(print, scene, true);
+  printAir(print, scene);
+  printCamera(print, camera);
+  kit.dispose();
+  return print.result();
 }
 
 /** The fingerprint of a finished file: a sheet that was not made together with the list is noticed. */
