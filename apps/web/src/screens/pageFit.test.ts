@@ -57,6 +57,12 @@ describe("menu-level screens in a window 800 px tall or less (1280x720: no page 
       /--column-top:\s*max\(3\.6rem, 50vh - 21rem\)/,
     );
     expect(media(css("auth/AuthLayout.module.css"), "(max-height: 575px)")).toMatch(/--logo:/);
+    // 1024x576: the smallest words stop shrinking (tokens.css), and register is 9 px too high with
+    // the column at 3.6rem. The browser's word on it is in tests/e2e/auth.spec.ts.
+    const top = /--column-top:\s*([\d.]+)rem/.exec(
+      media(css("auth/AuthLayout.module.css"), "(max-height: 719px)"),
+    )?.[1];
+    expect(Number(top)).toBeLessThanOrEqual(2.8);
     // Placed from the top: a plate that grows (password reset) moves nothing above it.
     expect(css("auth/AuthLayout.module.css")).not.toMatch(/\.page\s*\{[^}]*justify-content/);
   });

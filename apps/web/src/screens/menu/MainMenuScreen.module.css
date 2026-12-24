@@ -80,21 +80,19 @@
   stroke-width: 1.8;
 }
 
-/* Quiet: words on the picture, no button's face. */
+/* Quiet: words on a soft dark patch, no button's face. The patch alone is dark enough for them, over
+   any picture. */
 .page .logout {
   grid-area: 2 / 1;
   justify-self: start;
   align-self: end;
   min-height: 2rem;
   padding: 0 0.25rem;
-  background: none;
+  background: rgba(10, 9, 22, 0.82);
   color: var(--kc-son-300);
   border-color: transparent;
   font-size: var(--kc-text-small-size);
-  text-shadow:
-    0 0.0625rem 0.375rem rgba(0, 0, 0, 0.9),
-    0 0 0.5rem rgba(10, 9, 22, 0.9),
-    0 0 0.75rem rgba(10, 9, 22, 0.8);
+  box-shadow: 0 0 0.5rem 0.25rem rgba(10, 9, 22, 0.82);
 }
 
 .page .logout:hover {

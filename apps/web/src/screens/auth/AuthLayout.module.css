@@ -88,6 +88,10 @@
   border-radius: 0.5rem;
 }
 
+.side input[readonly] {
+  border-color: var(--kc-jade-300);
+}
+
 .side input[aria-invalid="true"] {
   border-color: var(--kc-bad);
 }
@@ -127,7 +131,8 @@
   margin-top: 0.25rem;
 }
 
-/* A field says what it takes, or what is wrong, in the line of its label: the plate keeps its height. */
+/* A field says what it takes, or what is wrong, in the line of its label. One line of it changes no
+   height; a longer one wraps upwards from the field, and the plate grows by its lines. */
 .form .field {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
@@ -269,6 +274,14 @@
 
 .link:hover {
   text-decoration: underline;
+}
+
+/* Small words have a least size in px, so in these windows the plate is a little higher than its share:
+   the column begins higher, and the register screen fits. */
+@media (max-height: 719px) {
+  .page {
+    --column-top: 2.8rem;
+  }
 }
 
 /* A window too short for the root size to follow (global.css): the logo gives way to the plate, and

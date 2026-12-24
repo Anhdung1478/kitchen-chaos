@@ -44,6 +44,24 @@ test("registering a username that is taken shows an error", async ({ openPlayer 
   await expect(second.page).toHaveURL(/\/register/);
 });
 
+test("the register screen fits a window of 1024x576 in both languages", async ({ openPlayer }) => {
+  const { page } = await openPlayer();
+  await page.setViewportSize({ width: 1024, height: 576 });
+  await page.goto("/register");
+  for (const language of ["en", "vi"]) {
+    await page.getByTestId(`language-switch-${language}`).click();
+    await expect(page.getByTestId(`language-switch-${language}`)).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    await expect(page.getByTestId("register-submit")).toBeVisible();
+    const over = await page.evaluate(
+      () => document.documentElement.scrollHeight - document.documentElement.clientHeight,
+    );
+    expect(over, language).toBe(0);
+  }
+});
+
 test("logging in with a wrong password shows an error", async ({ openPlayer }) => {
   const { page } = await openPlayer();
   const creds = await registerNewAccount(page);
