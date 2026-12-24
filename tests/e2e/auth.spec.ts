@@ -55,9 +55,10 @@ test("the register screen fits a window of 1024x576 in both languages", async ({
       "true",
     );
     await expect(page.getByTestId("register-submit")).toBeVisible();
-    const over = await page.evaluate(
-      () => document.documentElement.scrollHeight - document.documentElement.clientHeight,
-    );
+    const over = await page.evaluate(() => {
+      const { documentElement: root } = (globalThis as unknown as PageGlobals).document;
+      return root.scrollHeight - root.clientHeight;
+    });
     expect(over, language).toBe(0);
   }
 });
@@ -132,6 +133,11 @@ test.describe("an expired session", () => {
     expect(await hasSessionCookie(context), "the 401 cleared the cookie").toBe(false);
   });
 });
+
+/** What the fit test reads of the page. */
+interface PageGlobals {
+  document: { documentElement: { scrollHeight: number; clientHeight: number } };
+}
 
 interface ExpiredPlayer {
   page: Page;
