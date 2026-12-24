@@ -1,0 +1,85 @@
+/* A lamp-lit shelf on the dark plate, over each step's words. */
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.1875rem;
+  height: 4rem;
+  margin-bottom: var(--kc-space-2);
+  background:
+    radial-gradient(70% 100% at 50% 55%, rgba(246, 200, 92, 0.2), transparent), var(--kc-row-face);
+  border: 1px solid var(--kc-row-line);
+  border-radius: var(--kc-radius-cell);
+  color: var(--kc-egg-200);
+}
+
+.food {
+  display: grid;
+  flex: none;
+  width: 3rem;
+  height: 3rem;
+}
+
+.dish {
+  width: 3.625rem;
+  height: 3.625rem;
+}
+
+.waiting {
+  width: 60%;
+  height: 60%;
+  background: var(--kc-hair);
+  border-radius: 50%;
+}
+
+/* The filled glyphs of the order card: the knife and the grate. */
+.row > svg[data-step] {
+  font-size: 1.75rem;
+}
+
+.glyph {
+  flex: none;
+  width: 2rem;
+  height: 2rem;
+}
+
+.plate {
+  flex: none;
+  width: 2.5rem;
+  height: 2.5rem;
+  overflow: visible;
+}
+
+.crumb {
+  fill: currentColor;
+  stroke: none;
+}
+
+.sparkle {
+  fill: var(--kc-gold-200);
+  stroke: none;
+}
+
+.arrow {
+  flex: none;
+  width: 0.875rem;
+  height: 0.875rem;
+  color: var(--kc-gold-400);
+}
+
+.plus {
+  color: var(--kc-gold-400);
+  font-family: var(--kc-font-display);
+  font-size: 1.125rem;
+  line-height: 1;
+  font-weight: 800;
+}
+
+.score {
+  color: var(--kc-gold-400);
+  font-family: var(--kc-font-display);
+  font-size: 1.75rem;
+  line-height: 1;
+  font-weight: 800;
+  text-shadow: 0 0 0.75rem rgba(246, 200, 92, 0.5);
+}

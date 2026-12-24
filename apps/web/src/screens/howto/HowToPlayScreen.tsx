@@ -10,6 +10,7 @@ import { ComponentCells } from "../../ui/ComponentCells";
 import { Heading, Icon, KeyCap, Panel, ScreenFrame, uiClick, type IconName } from "../../ui";
 import { StepIcon, type Step } from "../../ui/stepIcons";
 import { buildOrderCardData } from "../hud/orderCardData";
+import { LoopPictures } from "./LoopPictures";
 import { recipeFamilies, type RecipeCardInfo } from "./recipeCards";
 import styles from "./HowToPlayScreen.module.css";
 
@@ -189,6 +190,7 @@ export function HowToPlayScreen() {
             <ol className={styles.steps}>
               {LOOP_STEPS.map((step, i) => (
                 <li key={step.id} className={styles.step}>
+                  <LoopPictures step={step.id} />
                   <span className={styles.stepHead}>
                     <span className={styles.number}>{i + 1}</span>
                     {"step" in step ? (

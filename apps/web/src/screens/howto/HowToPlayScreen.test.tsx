@@ -6,6 +6,7 @@ import { AppRoutes } from "../../app/routes";
 import { useLanguage } from "../../i18n/language";
 import { useSession } from "../../state/session";
 import { useSettings } from "../../state/settings";
+import { sheetPlans } from "../../../pictures/keys";
 import { BINDING_ACTIONS } from "../../game/bindings";
 
 const USER = {
@@ -68,11 +69,43 @@ describe("HowToPlayScreen", () => {
     expect(within(dash).getAllByText("Shift")).toHaveLength(1);
   });
 
+  it("follows pork and bread from crate to window in five picture rows", () => {
+    renderScreen();
+    const rows = within(screen.getByTestId("howto-section-loop")).getAllByTestId(
+      /^howto-pictures-/,
+    );
+    const shown = rows.map((row) =>
+      [...row.querySelectorAll("[data-picture], [data-glyph], [data-step]")].map(
+        (el) =>
+          el.getAttribute("data-picture") ??
+          el.getAttribute("data-glyph") ??
+          el.getAttribute("data-step"),
+      ),
+    );
+    expect(shown).toEqual([
+      ["ingredient:pork:raw", "chop", "ingredient:pork:chopped"],
+      ["ingredient:pork:chopped", "grill", "ingredient:pork:cooked:grill"],
+      ["ingredient:bread:cooked:grill", "ingredient:pork:cooked:grill", "dish:banh-mi-pork"],
+      ["dish:banh-mi-pork", "window"],
+      ["dirtyPlate", "sink", "cleanPlate"],
+    ]);
+    expect(rows[3]).toHaveTextContent("+24");
+    // Every one of them is on the food sheet the pipeline draws.
+    const drawn = sheetPlans().find((plan) => plan.name === "food")?.keys;
+    for (const key of shown.flat().filter((k) => k?.includes(":"))) expect(drawn).toContain(key);
+    // The words under them say the same: the pictures are not read aloud.
+    for (const row of rows) expect(row).toHaveAttribute("aria-hidden", "true");
+  });
+
   it("shows preparing and cooking by the glyphs of the legend", () => {
     renderScreen();
     const loop = screen.getByTestId("howto-section-loop");
     expect(
-      [...loop.querySelectorAll("[data-step]")].map((el) => el.getAttribute("data-step")),
+      [...loop.querySelectorAll("h3")].flatMap((h) =>
+        [...(h.parentElement?.querySelectorAll("[data-step]") ?? [])].map((el) =>
+          el.getAttribute("data-step"),
+        ),
+      ),
     ).toEqual(["chop", "boil"]);
     expect(loop.querySelector('[data-icon="knife"], [data-icon="pot"]')).toBeNull();
   });
