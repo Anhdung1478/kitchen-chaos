@@ -3,8 +3,16 @@ import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
 
 const ROOT = import.meta.dirname;
-/** The only places a colour literal may live; the logo is a drawing, with colours that are nobody else's. */
-const ALLOWED = new Set(["ui/tokens.css", "ui/theme.ts", "ui/Logo.module.css"]);
+/**
+ * The only places a colour literal may live; the logo is a drawing and the order card a paper ticket,
+ * with colours that are nobody else's.
+ */
+const ALLOWED = new Set([
+  "ui/tokens.css",
+  "ui/theme.ts",
+  "ui/Logo.module.css",
+  "ui/OrderCard.module.css",
+]);
 const COLOUR = /#[0-9a-fA-F]{3,8}\b/;
 
 function sources(dir: string): string[] {
@@ -17,7 +25,7 @@ function sources(dir: string): string[] {
 }
 
 describe("colours", () => {
-  it("are written as hex literals only in tokens.css, theme.ts and the logo", () => {
+  it("are written as hex literals only in tokens.css, theme.ts, the logo and the ticket", () => {
     const offenders = sources(ROOT)
       .map((path) => relative(ROOT, path).replaceAll("\\", "/"))
       .filter((rel) => !ALLOWED.has(rel))

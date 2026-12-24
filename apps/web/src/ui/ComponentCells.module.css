@@ -62,19 +62,24 @@
   opacity: 0.7;
 }
 
-/* On the paper of an order card: the raw thing in a pale well, the steps on a strip of lacquer. */
+/* On the paper of an order card: the raw thing in a pale well, the steps on a strip of lacquer. The
+   paper colours are the card's (OrderCard.module.css). */
 .ticket .cell {
-  background: #fffaf0;
-  border-color: #cbb183;
+  background: var(--ticket-cell);
+  border-color: var(--ticket-cell-line);
 }
 
 .ticket .pointed:hover {
-  border-color: #8f6c2c;
+  border-color: var(--kc-gold-700);
 }
 
 .ticket .picture {
   height: 42px;
-  background: radial-gradient(120% 120% at 50% 20%, #fffdf6, #f1e2c4);
+  background: radial-gradient(
+    120% 120% at 50% 20%,
+    var(--ticket-well-light),
+    var(--ticket-well-dark)
+  );
 }
 
 /* Its own size in the well, whatever the width of the cell. */

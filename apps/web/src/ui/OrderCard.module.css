@@ -23,6 +23,11 @@
   --nail: var(--kc-gold-500);
   --nail-light: var(--kc-gold-200);
   --nail-shade: var(--kc-gold-700);
+  /* The ingredient cells on the paper (ComponentCells.module.css). */
+  --ticket-cell: #fffaf0;
+  --ticket-cell-line: #cbb183;
+  --ticket-well-light: #fffdf6;
+  --ticket-well-dark: #f1e2c4;
 }
 
 .card:hover {
