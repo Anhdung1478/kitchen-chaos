@@ -1,3 +1,4 @@
+import { getRecipe, TUNING } from "@kc/game-content";
 import type { ReactNode } from "react";
 import { cx } from "../../ui/cx";
 import { ModelIcon } from "../../ui/ModelIcon";
@@ -89,7 +90,10 @@ function Arrow() {
 }
 
 const PORK = "ingredient:pork";
-const DISH = "dish:banh-mi-pork";
+const RECIPE = "banh-mi-pork";
+const DISH = `dish:${RECIPE}`;
+/** What the dish scores when served at once, before any combo: its own points and the top tip. */
+const SERVED_SCORE = getRecipe(RECIPE).baseScore + TUNING.tipHigh;
 
 /** Pork and bread followed from crate to window, and the plate back to clean. */
 const ROWS: Record<LoopStep, ReactNode> = {
@@ -126,7 +130,7 @@ const ROWS: Record<LoopStep, ReactNode> = {
       <Arrow />
       <Glyph name="window" />
       <Arrow />
-      <span className={styles.score}>+24</span>
+      <span className={styles.score}>+{SERVED_SCORE}</span>
     </>
   ),
   wash: (

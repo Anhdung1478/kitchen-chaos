@@ -1,4 +1,4 @@
-import { listLevels, listRecipes } from "@kc/game-content";
+import { getRecipe, listLevels, listRecipes, TUNING } from "@kc/game-content";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it } from "vitest";
@@ -89,8 +89,10 @@ describe("HowToPlayScreen", () => {
       ["dish:banh-mi-pork", "window"],
       ["dirtyPlate", "sink", "cleanPlate"],
     ]);
-    expect(rows[3]).toHaveTextContent("+24");
-    // Every one of them is on the food sheet the pipeline draws.
+    const score = getRecipe("banh-mi-pork").baseScore + TUNING.tipHigh;
+    expect(rows[3]?.textContent).toBe(`+${score}`);
+    // Every one of them is in the pipeline's list for the food sheet. Whether the shipped sheet has
+    // them is for pictures.test.ts.
     const drawn = sheetPlans().find((plan) => plan.name === "food")?.keys;
     for (const key of shown.flat().filter((k) => k?.includes(":"))) expect(drawn).toContain(key);
     // The words under them say the same: the pictures are not read aloud.
