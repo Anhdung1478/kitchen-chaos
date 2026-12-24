@@ -70,7 +70,7 @@ export function fireShape(stream: Uint32Array): FireShape {
 const FINE = [9, 9] as const;
 /**
  * The same tongue in 60 triangles. Once more than LEAN_FROM fires burn, all are drawn with it: at the size of the game
- * the outlines differ by about two pixels at most, and a kitchen full of fires stays within the triangles of a frame.
+ * the outlines differ by two pixels at most in a 1280x720 window and three in a 1920x1080 one, and a kitchen full of fires stays within the triangles of a frame.
  */
 const COARSE = [6, 6] as const;
 export const LEAN_FROM = 8;
