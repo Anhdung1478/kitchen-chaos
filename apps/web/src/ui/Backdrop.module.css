@@ -39,31 +39,17 @@
 }
 
 /* A dark patch with soft edges behind the words, and the kitchen in full light round it. Its numbers
-   are where those words stand: the logo of the sign-in screens is centred at 18vh. */
-.top,
-.left {
+   are where those words stand: the logo of the screen that cannot reach the kitchen, about 18vh. */
+.top {
   background: var(--kc-wash);
   mask-image: linear-gradient(90deg, var(--across)), linear-gradient(180deg, var(--down));
   mask-composite: intersect;
-}
-
-.top {
   --across:
     transparent calc(50% - 23rem), black calc(50% - 17rem), black calc(50% + 17rem),
     transparent calc(50% + 23rem);
   --down:
-    transparent calc(18vh - 7rem), black calc(18vh - 2.75rem), black calc(18vh + 5.5rem),
-    transparent calc(18vh + 9rem);
-}
-
-/* The left column of the menu, which ends in the gap beside the play plate. */
-.left {
-  --across:
-    transparent calc(50% - 32rem), black calc(50% - 27rem), black calc(50% + 1rem),
-    transparent calc(50% + 8rem);
-  --down:
-    transparent calc(50% - 20rem), black calc(50% - 15.5rem), black calc(50% + 17.5rem),
-    transparent calc(50% + 22rem);
+    transparent calc(18vh - 8rem), black calc(18vh - 3.75rem), black calc(18vh + 9rem),
+    transparent calc(18vh + 12.5rem);
 }
 
 @keyframes appear {

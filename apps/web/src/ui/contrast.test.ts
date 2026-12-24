@@ -37,15 +37,14 @@ describe("contrastRatio", () => {
  * The words that stand on no plate keep their contrast because the patch behind them is dark. This
  * proves two halves of it: that the whole part of the patch is dark enough for any picture, and that
  * the words are inside that part. It cannot see a page: where the words stand was measured in a
- * browser (both languages, 1024x576 to 2560x1080, the longest name of the menu) and is copied here,
- * so a screen that moves its words has to be measured again. The soft edges are not covered; no word
- * was in one.
+ * browser (both languages, 640x360 to 3440x1440) and is copied here, so a screen that moves its words
+ * has to be measured again.
  */
 describe("the dark patch behind words that stand on no plate", () => {
   const sheet = read("./Backdrop.module.css");
   /** The part of an axis where the mask is whole, in rem from the point it is measured from. */
   function whole(name: string, axis: "across" | "down", from: string): [number, number] {
-    const rule = new RegExp(`\\n\\.${name} \\{\\s*(--across[^}]*)\\}`).exec(sheet)?.[1] ?? "";
+    const rule = new RegExp(`\\n\\.${name} \\{[^}]*?(--across[^}]*)\\}`).exec(sheet)?.[1] ?? "";
     const stops = new RegExp(`--${axis}:([^;]*);`).exec(rule)?.[1] ?? "";
     const at = [...stops.matchAll(/black calc\(([\w%]+) ([+-]) ([\d.]+)rem\)/g)].map((m) => {
       expect(m[1]).toBe(from);
@@ -61,21 +60,18 @@ describe("the dark patch behind words that stand on no plate", () => {
     expect(relativeLuminance(over(token("then-950"), Number(wash), "#ffffff"))).toBeLessThan(
       relativeLuminance(token("then-600")),
     );
-    expect(sheet).toMatch(/\.top,\s*\.left \{\s*background: var\(--kc-wash\);/);
+    expect(sheet).toMatch(/\n\.top \{\s*background: var\(--kc-wash\);/);
   });
 
-  it.each([
-    // The logo and the greeting of the sign-in screens, from the middle and from 18vh.
-    ["top", "18vh", [-11.8, 11.8], [-2.72, 4]],
-    // The menu from the logo to Log out, from the middle of the window.
-    ["left", "50%", [-26, -2.1], [-15, 15.7]],
-  ] as const)("is whole behind the words of the %s ground", (name, from, across, down) => {
-    const x = whole(name, "across", "50%");
-    const y = whole(name, "down", from);
-    expect(x[0]).toBeLessThanOrEqual(across[0]);
-    expect(x[1]).toBeGreaterThanOrEqual(across[1]);
-    expect(y[0]).toBeLessThanOrEqual(down[0]);
-    expect(y[1]).toBeGreaterThanOrEqual(down[1]);
+  it("is whole behind the logo of the screen that cannot reach the kitchen", () => {
+    // From the middle of the window, and from 18vh.
+    const [left, right, top, bottom] = [-9.2, 8.1, -3.7, 8.8];
+    const x = whole("top", "across", "50%");
+    const y = whole("top", "down", "18vh");
+    expect(x[0]).toBeLessThanOrEqual(left);
+    expect(x[1]).toBeGreaterThanOrEqual(right);
+    expect(y[0]).toBeLessThanOrEqual(top);
+    expect(y[1]).toBeGreaterThanOrEqual(bottom);
   });
 
   it("is on the screen with such words", () => {
@@ -84,32 +80,88 @@ describe("the dark patch behind words that stand on no plate", () => {
 });
 
 /**
- * The sign-in screens and the main menu stand on the title picture, which is sharp and light. Two of
- * their texts stand on no plate. The lightest point behind each was measured in a browser (both
- * languages, 640x360 to 3440x1440) through the scrims and the texts' own shadows, and is copied
- * here: a new title picture, scrim or place for these words has to be measured again.
+ * The sign-in screens and the main menu stand on the title picture, which is sharp and light. What
+ * lies behind their words was measured in a browser with the words hidden (both languages, 640x360 to
+ * 3440x1440), through the scrims and the shadows of the words: for each place the largest red, green
+ * and blue found in it, which is at least as light as any one point. All of it holds for one picture,
+ * known by its mark. Log out needs none of it: its own patch is dark enough over any picture.
  */
 describe("the words on the title picture", () => {
-  it.each([
-    ["the line under the logo", "gold-200", 0.125],
-    ["Log out", "son-300", 0.061],
-  ])("%s keeps 4.5 to 1 at the lightest point behind it", (_, colour, lightest) => {
-    const words = relativeLuminance(token(colour));
-    expect((words + 0.05) / (lightest + 0.05)).toBeGreaterThanOrEqual(4.5);
+  const MEASURED = {
+    picture: "dfceaece1457ba36",
+    tagline: "#6b6266",
+    plate: "#dbceb3",
+    door: "#665258",
+  };
+  const flat = (rel: string) => read(rel).replace(/\s+/g, " ");
+  const authCss = flat("../screens/auth/AuthLayout.module.css");
+  const menuCss = flat("../screens/menu/MainMenuScreen.module.css");
+
+  /** The see-through colours a rule paints its ground with, as `#rrggbb` and how much they cover. */
+  function faces(css: string, rule: string): [string, number][] {
+    const body = css.split(`${rule} {`)[1]?.split("}")[0] ?? "";
+    const background = /background: ([^;]*);/.exec(body)?.[1] ?? "";
+    const found = [...background.matchAll(/rgba\((\d+), (\d+), (\d+), ([\d.]+)\)/g)].map(
+      ([, r, g, b, alpha]): [string, number] => [
+        `#${[r, g, b].map((c) => Number(c).toString(16).padStart(2, "0")).join("")}`,
+        Number(alpha),
+      ],
+    );
+    expect(found.length, rule).toBeGreaterThan(0);
+    return found;
+  }
+
+  it("were measured on the picture that is shipped", () => {
+    const { files } = JSON.parse(read("../../pictures/fingerprints.json")) as {
+      files: Record<string, string>;
+    };
+    expect(
+      files.title,
+      "measure the title picture again: the lightest colours behind the line under the logo, the " +
+        "plate and the doors, then write them and the new mark into MEASURED",
+    ).toBe(MEASURED.picture);
   });
 
-  it("have the scrims and the shadows they were measured with", () => {
-    const flat = (rel: string) => read(rel).replace(/\s+/g, " ");
-    expect(flat("./TitleArt.module.css")).toContain(
+  it("have the scrims and the shadow they were measured with", () => {
+    const scrims = flat("./TitleArt.module.css");
+    expect(scrims).toContain(
       "linear-gradient( 270deg, rgba(10, 9, 22, 0.86), rgba(10, 9, 22, 0.7) 30%, rgba(10, 9, 22, 0) 56% )",
     );
-    expect(flat("./TitleArt.module.css")).toContain(
-      "rgba(10, 9, 22, 0) 74%, rgba(10, 9, 22, 0.6) )",
+    expect(scrims).toContain(
+      "linear-gradient( 180deg, rgba(10, 9, 22, 0.35), rgba(10, 9, 22, 0) 22%, rgba(10, 9, 22, 0) 74%, rgba(10, 9, 22, 0.6) )",
     );
-    const shadow =
-      /\.(tagline|page \.logout) \{[^}]*0 0 0\.5rem rgba\(10, 9, 22, 0\.9\), 0 0 0\.75rem rgba\(10, 9, 22, 0\.8\)/;
-    expect(flat("../screens/auth/AuthLayout.module.css")).toMatch(shadow);
-    expect(flat("../screens/menu/MainMenuScreen.module.css")).toMatch(shadow);
+    expect(authCss).toMatch(
+      /\.tagline \{[^}]*0 0 0\.5rem rgba\(10, 9, 22, 0\.9\), 0 0 0\.75rem rgba\(10, 9, 22, 0\.8\)/,
+    );
+  });
+
+  it("keep 4.5 to 1 in the line under the logo", () => {
+    expect(contrastRatio(token("gold-200"), MEASURED.tagline)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it("keep 5.5 to 1 in Log out over any picture, white too", () => {
+    for (const [colour, alpha] of faces(menuCss, ".page .logout"))
+      expect(
+        contrastRatio(token("son-300"), over(colour, alpha, "#ffffff")),
+      ).toBeGreaterThanOrEqual(5.5);
+  });
+
+  it.each(["egg-50", "egg-200", "egg-400", "gold-200", "gold-400", "bad", "good"])(
+    "keep 4.5 to 1 in %s on the see-through plate",
+    (colour) => {
+      for (const [face, alpha] of faces(authCss, ".side .plate"))
+        expect(
+          contrastRatio(token(colour), over(face, alpha, MEASURED.plate)),
+        ).toBeGreaterThanOrEqual(4.5);
+    },
+  );
+
+  it("keep 4.5 to 1 on the doors, under the pointer too", () => {
+    for (const rule of [".doors .door", ".doors .door:hover"])
+      for (const [face, alpha] of faces(menuCss, rule))
+        expect(
+          contrastRatio(token("gold-200"), over(face, alpha, MEASURED.door)),
+        ).toBeGreaterThanOrEqual(4.5);
   });
 
   it("are the only ones: these screens show the picture and no other backdrop", () => {

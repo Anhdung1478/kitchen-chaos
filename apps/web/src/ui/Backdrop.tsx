@@ -48,9 +48,6 @@ export function loadBackdrops(): void {
   }
 }
 
-/** Where text stands straight on the backdrop: across the top, or in a column at the left. */
-type Ground = "top" | "left";
-
 /**
  * A kitchen behind the whole window, under two gradients that keep the plates on it readable. When
  * the chapter changes on the same screen, the new picture fades in over the old one.
@@ -63,8 +60,8 @@ export function Backdrop({
   chapter?: Chapter;
   /** The darker edge, for a screen that is one card in the middle (the results). */
   strong?: boolean;
-  /** The dark ground for a screen with text on no plate. */
-  ground?: Ground | null;
+  /** The dark ground for a screen with words on no plate, across the top. */
+  ground?: "top" | null;
 }) {
   const [shown, setShown] = useState<{ now: Chapter; before: Chapter | null }>({
     now: chapter,
