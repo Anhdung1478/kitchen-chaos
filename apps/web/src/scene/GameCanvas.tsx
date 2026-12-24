@@ -27,9 +27,9 @@ import { shaderLogsWanted } from "./ShaderWarmupPrograms";
 import { TargetLayer } from "./TargetLayer";
 
 /**
- * Shader logs are read in every build but a production one (shaderLogsWanted): reading one waits for
- * the GPU, a stall behind every compile in flight at match start. ShaderWarmup's LinkCheck still
- * reports a failed link in production.
+ * Shader logs are read in development only (shaderLogsWanted): reading one waits for the GPU, a stall
+ * behind every compile in flight at match start. ShaderWarmup's LinkCheck still reports a failed link
+ * everywhere else.
  */
 function readShaderLogs(gl: WebGLRenderer): void {
   gl.debug.checkShaderErrors = shaderLogsWanted();
