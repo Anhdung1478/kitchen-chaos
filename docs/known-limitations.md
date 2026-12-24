@@ -115,6 +115,21 @@ Network figures are from measurements made while the chapters were built; "each 
 - The lighting was measured on one graphics card only. On weak integrated graphics, use the Low setting (not tried on such a machine).
 - The console shows a `THREE.Clock` deprecation warning on match pages. It comes from a library and is harmless.
 
+## Looks, round 4
+
+The looks were judged from screenshots and the model gallery only: no person has looked at or played the result. Sound was not judged, the later looks had at most two players in a match, and steam at Low was not looked at. These were noted and left (the pot's ring and the frame budget are above):
+
+- With all four vessels of the four-stove island (2-5) at work, its steam is at the upper limit of what was accepted; a puff can for a moment wash about half of an item held behind a pot pale.
+- A faced plate stack, sink or dirty return shows two outlines, the square and the object's own shape.
+- The pale warning smoke is faint under the cream and red awning; the red ring with the "!" carries the warning there.
+- The crate signs of pork, beef and shrimp are all reddish; their pictures tell them apart.
+- In the first seconds of a match a chef's name tag can lie over the crate signs.
+- The round pictures on the lobby's chapter tabs are too small to read, and the lobby picture shows a tight crop of the kitchen.
+- Profile, History, How to play and Settings are on a blurred backdrop, and an empty History is one line of text.
+- At 1920×1080 the large portrait on Results is slightly soft.
+- Not built: a reflection on steel, a lighter floor for the Night Market, stronger curry pictures, a smooth sticker edge on food pictures shown large, and a larger in-match display at 2560×1440 (it stops growing at 1.5 times).
+- Four game windows on one PC without a graphics card are not supported: drawn in software they share one graphics process, and a frame takes 0.2 to 0.5 s (seen in the end-to-end tests).
+
 ## Controls and accessibility
 
 - Tab, Escape, F1–F12, Ctrl, Alt, Meta, the context-menu key, Print Screen and the lock keys cannot be bound to an action; every other key can.

@@ -95,12 +95,12 @@ PostgreSQL, through Prisma (`prisma/schema.prisma`). Eight models: `User` (accou
 
 ## Test results
 
-These results are from the closing gate run of Milestone 12 (chapters 4 to 6), on 2026-12-23 at commit 474dde1. The system stopped the run's background part for low memory during the browser tests, and those were then run again in full, in three pieces; no test failed in either run.
+These results are from the gate run at the end of the fourth round on the game's looks, on 2026-12-25 at commit 9e9c40f, in one run without retries.
 
 - `pnpm exec eslint .`, `pnpm typecheck` and `pnpm exec prettier --check .`: clean.
-- `pnpm test`: 457 files, 12,246 tests pass (5 skipped). After the later redraw of the screens and models, on 2026-12-25 at commit 024929c: 464 files, 12,399 tests pass (5 skipped). The other lines of this section were not repeated then.
+- `pnpm test`: 464 files, 12,399 tests pass (5 skipped).
 - `pnpm test:integration`: 16 files, 378 tests pass.
-- `pnpm e2e`: 34 tests in 14 spec files pass (run in three pieces: 12 stage tests, the other 12 of the first half, the 10 of the second).
+- `pnpm e2e`: 35 tests pass (run in two pieces: 25 and 10).
 - `pnpm e2e:prod` (the built app served by the real server): 3 tests pass.
 - Coverage: every case in the required-coverage table of [docs/implementation-plan.md](docs/implementation-plan.md) was covered (46 of 46, counted on 2026-12-22 at commit f1b717b; not measured again since).
 - Real-browser pass of Milestone 12 (at commit 9fbf977, Chromium on an RTX 2060 SUPER at 165 Hz, scripted key presses, not human play): no critical or important finding; four of its minor findings and a short freeze were fixed afterwards. Not checked: sound by ear, a match of chapters 4 to 6 to its natural end, stages 5-2, 5-4, 6-2 and 6-4 in play, a reload while embers fall, slow networks, other graphics cards and browsers.

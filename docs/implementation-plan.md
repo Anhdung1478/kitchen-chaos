@@ -333,6 +333,50 @@ What is known to fall short: [known-limitations.md](known-limitations.md), "Chap
 
 **Done when:** all 15 new stages can be won alone and in a group; a stage opens only after the one before it; people, cars, planks and eruptions look the same on every screen of a match and after a reload; the old stages play as before; and the full gate passes.
 
+## Visual round 4 — looks judged until ready (done)
+
+The owner found the interface, the dishes and the ingredient models not attractive enough and asked for rounds of judging, by one judge, until that judge finds the game attractive and good enough to deploy. The round started on 2026-12-24 at b4f9fdf and was gated on 2026-12-25 at 9e9c40f (82 commits).
+
+**How:** the judge looked at every screen and model from its own pictures (headless Chromium on an RTX 2060 SUPER) and wrote twelve findings, the first eleven each with an "accepted when" line. Findings 1 to 9 were built as packages A to I, each code-reviewed, and a package J redrew the pictures and closed the build. The judge then judged again against its own lines. The first verdict was NOT YET. The second was READY TO DEPLOY at 371535a, with all nine built findings met. A polish batch followed, and the judge confirmed READY TO DEPLOY at 9e9c40f with nothing made worse.
+
+**What was built:**
+
+- A drawn title picture (a night market, four chefs holding dishes) and a logo behind the sign-in screens and the main menu.
+- The Starter Kitchen in new colours, with a garden, finished wall tops and tree shadows.
+- Order cards as paper tickets with the picture of the dish.
+- Chefs drawn 1.18 times larger in a match.
+- Fire, smoke and steam rebuilt: flames of several tongues, only thin pale wisps beside food that is cooking or done, steam in two plumes beside a pot, puffs drawn as shaded squares, and lighter flames once more than eight fires burn.
+- Cucumber, onion, shrimp and herbs remodelled; raw shrimp pale pink.
+- Kitchen pictures in the lobby, with a "Preview only, not chosen" strip on a kitchen only looked at.
+- Picture rows in How to play.
+- A results screen with the team's portraits, large stars, a counted score and falling paper.
+- Chef portraits drawn at 256 px.
+- The outline of a faced counter as a whole square.
+
+**Found and fixed on the way:**
+
+- Steam had been lost in the first rebuild of the effects.
+- The first burnt food of a match compiled a shader program in the middle of the match (older than this round).
+- The draw-call budget test for Sky Balloons passed or failed by the order of its cases, and its worst-case scene was over 140 (141 before the round, 142 in it). The test now holds every stage at its busiest, with four chefs, 40 loose items and one outline: the worst counts for chapters 1 to 6 are 128, 136, 138, 138, 138 and 139. This was reached by drawing each kitchen's floor as one mesh and repeated things together, and the redrawn pictures came out byte for byte the same.
+- The four-player lobby test stalled, because four software-drawn pages share one graphics process and a test build read shader logs at the first draw. The logs are now read in development only, and that test plays at Low. For a real player on this PC (a test build with the logs off) a match was playing 3.2 s after Start, against a countdown of 3 s.
+
+**Gate** (2026-12-25, at 9e9c40f, one run, no retries): eslint, typecheck and prettier clean; `pnpm test` 464 files / 12,399 tests passed (5 skipped); `pnpm test:integration` 16 files / 378 tests; `pnpm e2e` 35 of 35 (25 and 10); `pnpm e2e:prod` 3/3.
+
+**Frame times measured by the judge:** at 1920×1080 High about 19 to 20 ms a frame with no fire, with one fire and with eight to ten fires; at Low 16.6 ms at 1280×720.
+
+Open:
+
+- No person has looked at or played the result of this round.
+- Sound was not judged.
+- In the judge's second and third looks at most two players were in a match at once, not four.
+- Steam at Low was not looked at.
+- Three findings were never built: a reflection on steel; a lighter floor for the Night Market; and small things (the curry pictures, the stair-stepped sticker edge of the food pictures, the empty History screen, the size of the in-match display at 2560×1440).
+- What the judge lists as able to wait is in [known-limitations.md](known-limitations.md), "Looks, round 4".
+- A chef's larger head hides a quarter to a third of a plate on a back counter. The judge had asked for no more hiding than before and withdrew that clause.
+- Nothing was pushed or deployed at the time of writing.
+
+**Done when:** the judge that set the findings finds the game ready from its own pictures, nothing it passed before was lost, and the full gate passes.
+
 ## Risks
 
 | Risk | Handling |
