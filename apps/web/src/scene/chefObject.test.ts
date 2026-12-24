@@ -1,10 +1,15 @@
-import { createRendererKit } from "@kc/game-renderer";
-import { Color, Group, Mesh, MeshStandardMaterial, type Object3D } from "three";
+import { createRendererKit, DIMENSIONS } from "@kc/game-renderer";
+import { Color, Group, Mesh, MeshStandardMaterial, Object3D, Vector3 } from "three";
 import { describe, expect, it, vi } from "vitest";
 import type { ChefFrame } from "../game/runtime";
 import { PLAYER_FLAG } from "../net/protocol";
 import { CHEF_COLORS, SLOT_COLORS } from "../ui/theme";
-import { applyChefFrames, createBlockoutChef, createChefObject } from "./chefObject";
+import {
+  applyChefFrames,
+  createBlockoutChef,
+  createChefObject,
+  MATCH_CHEF_SCALE,
+} from "./chefObject";
 
 function colourOf(root: Object3D, name: string): string {
   const m = root.getObjectByName(name);
@@ -150,6 +155,37 @@ describe("createChefObject", () => {
     expect(chef.rig.chefId).toBe("basil");
     chef.drive(chefFrame({ x: 2.5, y: 3.5, facing: 0 }), 0.016, "none", false);
     expect(chef.root.position.toArray()).toEqual([2.5, 0, 3.5]);
+    chef.dispose();
+    kit.dispose();
+  });
+
+  it("draws the chef larger about its feet, and keeps the ground ring its own size", () => {
+    const kit = createRendererKit();
+    const chef = createChefObject(kit, "basil", 1);
+    chef.drive(chefFrame({ x: 2.5, y: 3.5 }), 0.016, "none", false);
+    chef.root.updateMatrixWorld(true);
+    expect(MATCH_CHEF_SCALE).toBe(1.18);
+    expect(chef.root.position.toArray()).toEqual([2.5, 0, 3.5]);
+    expect(chef.root.scale.toArray()).toEqual([1.18, 1.18, 1.18]);
+    const ring = chef.root.getObjectByName("chef-ring");
+    const size = ring!.getWorldScale(new Vector3());
+    for (const axis of size.toArray()) expect(axis).toBeCloseTo(1, 12);
+    chef.dispose();
+    kit.dispose();
+  });
+
+  it("grows what is carried with the chef: a dish comes out as wide as on a counter", () => {
+    const kit = createRendererKit();
+    const chef = createChefObject(kit, "tomato", 0);
+    const dish = new Object3D();
+    chef.rig.attach(dish);
+    chef.drive(chefFrame(), 0.016, "none", true);
+    chef.root.updateMatrixWorld(true);
+    const width = dish.getWorldScale(new Vector3()).x;
+    expect(width).toBeCloseTo(DIMENSIONS.carryScale * MATCH_CHEF_SCALE, 12);
+    expect(Math.abs(width - 1)).toBeLessThan(0.05);
+    chef.rig.attach(null);
+    expect(dish.scale.x).toBe(1);
     chef.dispose();
     kit.dispose();
   });

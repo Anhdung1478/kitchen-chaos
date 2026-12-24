@@ -232,6 +232,10 @@ describe("ChefsLayer", () => {
     expect(loop).toHaveBeenCalledTimes(1);
     expect(loop.mock.calls[0]?.[0]).toBe("extinguisherSpray");
     expect(loop.mock.calls[0]?.[2]?.direction).toMatchObject({ x: 1, z: 0 });
+    // From the extinguisher in the hands of the chef as drawn, larger than the model.
+    const nozzle = loop.mock.calls[0]?.[1] as { x: number; y: number; z: number };
+    expect(nozzle.x).toBeCloseTo(east.x + 0.5 * 1.18, 12);
+    expect(nozzle.y).toBeCloseTo(0.72 * 1.18, 12);
     sprayLayer.update(frameOf([south]), 0.016, view);
     expect(loop).toHaveBeenCalledTimes(1);
     expect(setDirection).toHaveBeenCalledWith(expect.objectContaining({ z: 1 }));

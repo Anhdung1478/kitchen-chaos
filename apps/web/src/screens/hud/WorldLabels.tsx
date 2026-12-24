@@ -21,6 +21,7 @@ import { promptLabel } from "../../game/view/promptLabel";
 import type { T } from "../../i18n/types";
 import { useT } from "../../i18n/useT";
 import { anchors, type AddObstacle, type Placement } from "../../scene/anchors";
+import { MATCH_CHEF_SCALE } from "../../scene/chefObject";
 import { latestFrame } from "../../scene/frameBus";
 import { sceneLookup } from "../../scene/sceneLookup";
 import { useMatchHud } from "../../state/matchHud";
@@ -67,11 +68,15 @@ export const TAGS_WHOLE_MS = 4000;
 /** My tag comes back for this long when I may have lost sight of my chef. */
 export const TAG_AGAIN_MS = 2000;
 
-/** Heights above the floor (world units). A name tag's is over what a chef holds while facing up. */
-export const NAME_LIFT = 2.2;
+/**
+ * Heights above the floor (world units). A name tag's is over what a chef holds while facing up, and
+ * well clear of the tallest hat of a chef drawn at MATCH_CHEF_SCALE; higher, it meets the food on the
+ * counter behind.
+ */
+export const NAME_LIFT = 2.35;
 const OVER_CHEF_LIFT = 2.1;
-export const HELD_RING_LIFT = 1.05;
-export const HELD_RING_FORWARD = 0.42;
+export const HELD_RING_LIFT = 1.05 * MATCH_CHEF_SCALE;
+export const HELD_RING_FORWARD = 0.42 * MATCH_CHEF_SCALE;
 const FLOOR_RING_LIFT = 0.55;
 /** In the upper half of the flames over a burning tile. */
 export const FIRE_RING_LIFT = 0.55;
@@ -117,8 +122,8 @@ const FOOD_HELD = 20;
 const FOOD_LAID = 6;
 const FOOD_STORED = 3;
 /** Where a chef holds things: this far before the middle of the chef, and the middle of a thing there. */
-const HOLD_FORWARD = 0.42;
-const HOLD_LIFT = 0.82;
+const HOLD_FORWARD = 0.42 * MATCH_CHEF_SCALE;
+const HOLD_LIFT = 0.82 * MATCH_CHEF_SCALE;
 
 /** What the labels leave in sight: the chefs on the field, what they hold, and what lies on or is in the stations. */
 export function listObstacles(
@@ -129,10 +134,12 @@ export function listObstacles(
 ): void {
   for (const c of chefs) {
     if (isOut(c)) continue;
-    add(c.x, 0.6, c.y, 0.75, 1.1, null, c.slot);
+    const s = MATCH_CHEF_SCALE;
+    add(c.x, 0.6 * s, c.y, 0.75 * s, 1.1 * s, null, c.slot);
     if (view.heldBy(c.slot) === null) continue;
     const x = c.x + Math.cos(c.facing) * HOLD_FORWARD;
-    add(x, HOLD_LIFT, c.y + Math.sin(c.facing) * HOLD_FORWARD, 0.62, 0.6, FOOD_HELD, c.slot);
+    const z = c.y + Math.sin(c.facing) * HOLD_FORWARD;
+    add(x, HOLD_LIFT, z, 0.62 * s, 0.6 * s, FOOD_HELD, c.slot);
   }
   if (lookup === null) return;
   for (const s of view.stations.values()) {

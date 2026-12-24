@@ -138,6 +138,13 @@ export function applyChefFrames(
 /** How fast the speed fed to the rig follows the measured one (1/s): its gait thresholds have no hysteresis. */
 export const SPEED_SMOOTHING_RATE = 10;
 
+/**
+ * How much larger than its model a chef is drawn in a match, so that its face is seen from above.
+ * Drawing only: where it stands, what it reaches and what it collides with are the simulation's.
+ * What it carries grows with it (a dish comes out at its size on a counter); the ground ring does not.
+ */
+export const MATCH_CHEF_SCALE = 1.18;
+
 /** A chef drawn by the renderer's rig. */
 export interface RigChefObject {
   readonly rig: ChefRig;
@@ -163,6 +170,10 @@ function slotIndexOf(slot: number): SlotIndex | null {
 export function createChefObject(kit: RendererKit, chefId: string, slot: number): RigChefObject {
   const rig = createChef(kit, chefIdOf(chefId), { slot: slotIndexOf(slot) });
   rig.root.name = `chef:${slot}`;
+  // About the feet: the root's origin is between them. The ring is a child of the root and is drawn
+  // as large as before.
+  rig.root.scale.setScalar(MATCH_CHEF_SCALE);
+  rig.root.getObjectByName("chef-ring")?.scale.setScalar(1 / MATCH_CHEF_SCALE);
   // One input object, rewritten every frame: the per-frame path allocates nothing.
   const input = {
     speed: 0,

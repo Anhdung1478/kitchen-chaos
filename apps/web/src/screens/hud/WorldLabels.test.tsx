@@ -30,10 +30,14 @@ import {
   DONE_RING_MS,
   TAG_AGAIN_MS,
   FIRE_RING_LIFT,
+  HELD_RING_FORWARD,
+  HELD_RING_LIFT,
   listObstacles,
+  NAME_LIFT,
   TAGS_WHOLE_MS,
   WorldLabels,
 } from "./WorldLabels";
+import { MATCH_CHEF_SCALE } from "../../scene/chefObject";
 
 const takePork: Prompt = {
   target: { kind: "station", stationId: 4 },
@@ -548,5 +552,16 @@ describe("WorldLabels", () => {
     );
     expect(screen.queryByTestId("fire-ring-6,5")).toBeNull();
     register.mockRestore();
+  });
+});
+
+describe("the labels of a chef drawn larger than its model", () => {
+  /** The top of the tallest hat of the chef models, above the floor. */
+  const HAT_TOP = 1.36;
+
+  it("puts the name tag well over the hat and the ring on the vessel where it is now held", () => {
+    expect(NAME_LIFT - HAT_TOP * MATCH_CHEF_SCALE).toBeGreaterThan(0.7);
+    expect(HELD_RING_LIFT).toBeCloseTo(1.05 * MATCH_CHEF_SCALE, 12);
+    expect(HELD_RING_FORWARD).toBeCloseTo(0.42 * MATCH_CHEF_SCALE, 12);
   });
 });

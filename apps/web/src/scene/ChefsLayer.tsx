@@ -22,7 +22,7 @@ import type { EntityView } from "../game/entityView";
 import type { ChefFrame, RenderFrame } from "../game/runtime";
 import { isCookwareDef } from "../game/view/cookware";
 import { PLAYER_FLAG, type GameEvent, type MatchStartPlayer } from "../net/protocol";
-import { createChefObject, type RigChefObject } from "./chefObject";
+import { createChefObject, MATCH_CHEF_SCALE, type RigChefObject } from "./chefObject";
 
 /** The renderer's suggested rule: a chef shows the "cook" activity this long after a place into cookware. */
 export const COOK_ACTIVITY_SECONDS = 1.0;
@@ -42,9 +42,9 @@ export interface ChefsLayerOptions {
   loop?: (kind: FxLoopKind, at: Vec3Like | Object3D, options?: FxOptions) => FxLoopHandle;
 }
 
-/** World-space nozzle offset in front of the chef and height above the floor. */
-const SPRAY_FORWARD = 0.5;
-const SPRAY_HEIGHT = 0.72;
+/** World-space nozzle offset in front of the chef and height above the floor, as large as the chef is drawn. */
+const SPRAY_FORWARD = 0.5 * MATCH_CHEF_SCALE;
+const SPRAY_HEIGHT = 0.72 * MATCH_CHEF_SCALE;
 const SPRAY_PITCH = 0.05;
 
 interface Chef {
