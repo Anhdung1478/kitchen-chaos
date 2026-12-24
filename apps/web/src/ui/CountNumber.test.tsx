@@ -58,17 +58,9 @@ describe("CountNumber", () => {
     expect(text()).toBe("600");
   });
 
-  it("waits for its delay, and ends at once when told to be still", () => {
-    const { rerender } = render(<CountNumber value={90} from={0} delay={450} data-testid="n" />);
-    act(() => void vi.advanceTimersByTime(400));
-    expect(text()).toBe("0");
-    rerender(<CountNumber value={90} from={0} delay={450} still data-testid="n" />);
-    expect(text()).toBe("90");
-  });
-
   it("shows the value at once under reduced motion", () => {
     vi.stubGlobal("matchMedia", () => ({ matches: true }));
-    const { rerender } = render(<CountNumber value={90} from={0} data-testid="n" />);
+    const { rerender } = render(<CountNumber value={90} data-testid="n" />);
     expect(text()).toBe("90");
     rerender(<CountNumber value={150} data-testid="n" />);
     expect(text()).toBe("150");

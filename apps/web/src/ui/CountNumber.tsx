@@ -30,26 +30,15 @@ export function countValue(
  */
 export function CountNumber({
   value,
-  from,
-  delay = 0,
-  still = false,
   className,
   "data-testid": testId,
 }: {
   value: number;
-  /** Where the first count starts; without it the number starts at its value. */
-  from?: number;
-  /** Milliseconds before the first count starts. */
-  delay?: number;
-  /** Shows the value at once: a count that is running ends. */
-  still?: boolean;
   className?: string;
   "data-testid"?: string;
 }) {
   const ref = useRef<HTMLSpanElement>(null);
-  const [first] = useState(() =>
-    from === undefined || still || prefersReducedMotion() ? value : from,
-  );
+  const [first] = useState(value);
   const shown = useRef(first);
 
   useLayoutEffect(() => {
@@ -61,12 +50,12 @@ export function CountNumber({
       el.textContent = String(n);
     };
     const start = shown.current;
-    if (still || start === value || prefersReducedMotion()) {
+    if (start === value || prefersReducedMotion()) {
       write(value);
       return undefined;
     }
     const ms = countMs(value - start);
-    const startAt = performance.now() + delay;
+    const startAt = performance.now();
     const step = () => {
       const elapsed = performance.now() - startAt;
       write(countValue(start, value, elapsed, ms));
@@ -79,7 +68,7 @@ export function CountNumber({
     };
     let frame = requestAnimationFrame(step);
     return () => cancelAnimationFrame(frame);
-  }, [value, still, delay]);
+  }, [value]);
 
   return (
     <span
