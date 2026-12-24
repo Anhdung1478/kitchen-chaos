@@ -138,7 +138,7 @@ export function dishLabel(title: string, contents: readonly DishIngredient[]): s
   return contents.length === 0 ? title : `${title}: ${contents.map((c) => c.name).join(", ")}`;
 }
 
-/** What an order card shows, and the picture of the dish, for the lists that have room for it. */
+/** What an order card shows, with the picture of its dish always there. */
 export interface DishCardData extends OrderCardData {
   icon: ReactNode;
 }

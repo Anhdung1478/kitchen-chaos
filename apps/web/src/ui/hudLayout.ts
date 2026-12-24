@@ -6,6 +6,7 @@
 export const HUD_CARD = { width: 204, height: 124 } as const;
 /** Inside the card: its side padding and border (OrderCard.module.css), in the card's own pixels. */
 export const CARD_PADDING = 7;
+export const CARD_TOP = 6;
 export const CARD_BORDER = 1.5;
 /** Ingredient cell and gap on the order card: large for up to three components, tighter for more. */
 const CELL = 56;
@@ -31,6 +32,19 @@ export function componentRow(count: number): { cell: number; gap: number; glyph:
     glyph: STEP_GLYPH.tight,
   };
 }
+
+/**
+ * The same for the order card, whose cells are wider: 60 px for a dish of up to three parts and 44 for
+ * more, less where the row would not fit (in quarter pixels).
+ */
+export function ticketRow(count: number): { cell: number; gap: number; glyph: number } {
+  const room = HUD_CARD.width - 2 * (CARD_PADDING + CARD_BORDER);
+  const n = Math.max(1, count);
+  const fit = Math.floor(((room - (n - 1) * TICKET_GAP) / n) * 4) / 4;
+  return { cell: Math.min(n <= 3 ? 60 : 44, fit), gap: TICKET_GAP, glyph: TICKET_GLYPH };
+}
+const TICKET_GAP = 4;
+const TICKET_GLYPH = 15;
 
 /** The top-right cluster (clock, settings, connection, score, combo). */
 export const HUD_CLUSTER = { width: 176, height: 124 } as const;

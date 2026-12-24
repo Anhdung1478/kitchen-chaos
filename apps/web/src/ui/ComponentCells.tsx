@@ -2,7 +2,7 @@ import { Fragment, type CSSProperties, type ReactNode } from "react";
 import { useT } from "../i18n/useT";
 import styles from "./ComponentCells.module.css";
 import { cx } from "./cx";
-import { componentRow } from "./hudLayout";
+import { componentRow, ticketRow } from "./hudLayout";
 import { StepArrow, StepIcon, type Step } from "./stepIcons";
 
 export interface ComponentCell {
@@ -26,26 +26,29 @@ const units = (px: number) => `calc(${px} / 16 * var(--kc-unit))`;
 /**
  * The ingredients of a dish: what to fetch, large, on a jade well, and under it what to do with it.
  * Who reads the pictures or the steps aloud already (the card's own label, a picture's name) hides
- * the other here, so that nothing is said twice.
+ * the other here, so that nothing is said twice. `ticket` draws them for the paper of the order card:
+ * pale wells over dark strips of steps.
  */
 export function ComponentCells({
   components,
   picturesHidden = false,
   stepsHidden = false,
   tooltip = false,
+  ticket = false,
   className,
 }: {
   components: readonly ComponentCell[];
   picturesHidden?: boolean;
   stepsHidden?: boolean;
   tooltip?: boolean;
+  ticket?: boolean;
   className?: string;
 }) {
   const t = useT();
-  const row = componentRow(components.length);
+  const row = (ticket ? ticketRow : componentRow)(components.length);
   return (
     <ul
-      className={cx(styles.cells, className)}
+      className={cx(styles.cells, ticket && styles.ticket, className)}
       style={
         {
           "--cell": units(row.cell),

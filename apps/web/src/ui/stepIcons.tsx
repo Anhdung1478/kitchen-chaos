@@ -93,30 +93,3 @@ export function StepArrow({ className }: { className?: string }) {
     </svg>
   );
 }
-
-/** What a dish is served in, as large as the font: a bowl from the side, a plate from above. */
-export function ContainerIcon({ kind }: { kind: "bowl" | "plate" }) {
-  return (
-    <svg
-      className={styles.icon}
-      viewBox="0 0 20 20"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.6"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-      focusable="false"
-      data-container={kind}
-    >
-      {kind === "bowl" ? (
-        <path d="M2.5 8.5h15a7.5 7 0 0 1-15 0zM7 17h6" />
-      ) : (
-        <>
-          <ellipse cx="10" cy="11" rx="8" ry="5" />
-          <ellipse cx="10" cy="11" rx="4.2" ry="2.3" strokeWidth="1.3" />
-        </>
-      )}
-    </svg>
-  );
-}

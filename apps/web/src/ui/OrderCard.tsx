@@ -1,8 +1,7 @@
-import type { Ref } from "react";
+import type { ReactNode, Ref } from "react";
 import { ComponentCells, type ComponentCell } from "./ComponentCells";
 import { cx } from "./cx";
 import styles from "./OrderCard.module.css";
-import { ContainerIcon } from "./stepIcons";
 
 export interface OrderCardData {
   id: number;
@@ -11,6 +10,8 @@ export interface OrderCardData {
   /** The card's accessible name: the dish and its ingredients. The title alone without it. */
   label?: string;
   container: "bowl" | "plate";
+  /** The picture of the dish (or what stands in for it until the pictures have loaded). */
+  icon?: ReactNode;
   components: readonly ComponentCell[];
 }
 
@@ -40,8 +41,8 @@ export function setOrderBar(el: HTMLDivElement, fractionLeft: number): void {
 }
 
 /**
- * A HUD order card: a ticket on the rail. It says what the dish is served in and is called, what to
- * fetch for it and what to do with that, and how much time is left. The `served` and `expired` states animate out by CSS, but the HUD must remove
+ * A HUD order card: a paper ticket on the rail. It shows the dish and its name, what to fetch for it
+ * and what to do with that, and how much time is left. The `served` and `expired` states animate out by CSS, but the HUD must remove
  * the card with its own timer: do not rely on `animationend` (it never fires under reduced motion).
  */
 export function OrderCard({
@@ -67,11 +68,14 @@ export function OrderCard({
       data-status={status}
       data-order-id={order.id}
       data-recipe={order.recipeId}
+      data-container={order.container}
       data-testid={testId}
     >
+      <span className={styles.paper} aria-hidden="true" />
       <div className={styles.head}>
-        <span className={styles.container}>
-          <ContainerIcon kind={order.container} />
+        {/* The name beside it says which dish it is: the picture is not read as well. */}
+        <span className={styles.dish} aria-hidden="true">
+          {order.icon}
         </span>
         {/* The card's label already says the dish and the ingredients: hidden here, read once. */}
         <span className={styles.title} aria-hidden={order.label ? true : undefined}>
@@ -83,6 +87,7 @@ export function OrderCard({
         components={order.components}
         picturesHidden={order.label !== undefined}
         tooltip
+        ticket
       />
       <div className={styles.track}>
         <div

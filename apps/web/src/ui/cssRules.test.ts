@@ -157,6 +157,10 @@ describe("what comes up by itself during a match", () => {
     // Rounded: the picture wells of the order cards. No freeze came from them in the matches measured
     // after the time bar was made flat (4-5 and 6-5, new browser profiles, windows of four sizes).
     "ComponentCells.module.css .picture background",
+    // The same wells on the paper of an order card.
+    "ComponentCells.module.css .ticket .picture background",
+    // No rounded corners: the paper's shade lies between the card's rounded ends.
+    "OrderCard.module.css .paper background",
   ];
 
   const plain = (source: string) => source.replace(/\/\*[\s\S]*?\*\//g, "");

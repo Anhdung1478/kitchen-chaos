@@ -5,6 +5,7 @@ import {
   CARD_BORDER,
   CARD_GAP,
   CARD_PADDING,
+  CARD_TOP,
   componentRow,
   HUD_CARD,
   HUD_CLUSTER,
@@ -18,6 +19,7 @@ import {
   toastDock,
   TOAST_COMPACT_HEIGHT,
   TOAST_GAP,
+  ticketRow,
   usableShare,
   visibleOrderCount,
 } from "./hudLayout";
@@ -275,7 +277,7 @@ describe("componentRow", () => {
   it("uses the same numbers as the stylesheet, so drift fails here", () => {
     const card = /\.card\s*\{[^}]*\}/.exec(read("./OrderCard.module.css"))?.[0] ?? "";
     const css = read("./ComponentCells.module.css");
-    expect(card).toContain(`padding: ${CARD_PADDING}px ${CARD_PADDING}px 0;`);
+    expect(card).toContain(`padding: ${CARD_TOP}px ${CARD_PADDING}px 0;`);
     expect(card).toContain(`border: ${CARD_BORDER}px solid`);
     expect(css).toMatch(new RegExp(`\\.steps\\s*\\{[^}]*gap: calc\\(${STEP_GAP} / 16`));
     expect(css).toMatch(new RegExp(`\\.arrow\\s*\\{[^}]*width: calc\\(${STEP_ARROW} / 16`));
@@ -288,5 +290,25 @@ describe("componentRow", () => {
     expect(componentRow(5)).toEqual({ cell: 35, gap: 3, glyph: 16 });
     const css = read("./ComponentCells.module.css");
     for (const v of ["--cell", "--cell-gap", "--glyph"]) expect(css).toContain(`var(${v})`);
+  });
+});
+
+describe("ticketRow", () => {
+  const MOST = Math.max(...listRecipes().map((r) => r.components.length));
+
+  it("keeps the order ticket's row inside the card, and two step glyphs inside a cell", () => {
+    const inner = HUD_CARD.width - 2 * (CARD_PADDING + CARD_BORDER);
+    for (let n = 1; n <= MOST; n++) {
+      const { cell, gap, glyph } = ticketRow(n);
+      expect(n * cell + (n - 1) * gap).toBeLessThanOrEqual(inner);
+      // chop, arrow, cook, with 3 px between, inside the cell's 1 px border
+      expect(2 * glyph + STEP_ARROW + 2 * 3).toBeLessThanOrEqual(cell - 2);
+    }
+  });
+
+  it("has wide cells for a dish of up to three parts and narrower ones for four", () => {
+    expect(ticketRow(2)).toEqual({ cell: 60, gap: 4, glyph: 15 });
+    expect(ticketRow(3)).toEqual({ cell: 59.5, gap: 4, glyph: 15 });
+    expect(ticketRow(4)).toEqual({ cell: 43.75, gap: 4, glyph: 15 });
   });
 });

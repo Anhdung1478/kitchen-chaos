@@ -5,6 +5,7 @@ import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import type { MessageKey } from "../i18n/types";
 import { createT } from "../i18n/translate";
+import { contrastRatio } from "./contrast";
 import { OrderCard, setOrderBar, type OrderCardData } from "./OrderCard";
 
 const ORDER: OrderCardData = {
@@ -98,7 +99,27 @@ describe("setOrderBar", () => {
 });
 
 describe("OrderCard", () => {
-  it("shows the dish, its container and the steps of each ingredient", () => {
+  it("shows the dish's picture beside its name, and no mark of a bowl or a plate", () => {
+    const icon = <span data-testid="dish">dish</span>;
+    render(<OrderCard order={{ ...ORDER, icon, label: "Fried rice: Egg" }} />);
+    const head = screen.getByTestId("dish").closest("[aria-hidden='true']");
+    expect(head?.nextElementSibling).toHaveTextContent("Fried rice");
+    expect(screen.getByText("Fried rice").parentElement?.querySelector("svg")).toBeNull();
+  });
+
+  it("keeps the dark ink of the ticket readable on every part of its paper", () => {
+    const css = readFileSync(join(import.meta.dirname, "OrderCard.module.css"), "utf8");
+    const ink = /\.card\s*\{[^}]*\n\s*color: (#[0-9a-f]{6});/.exec(css)?.[1] ?? "";
+    const paper = [
+      .../\.paper\s*\{[^}]*linear-gradient\(180deg, (#[0-9a-f]{6}), (#[0-9a-f]{6})\)/
+        .exec(css)!
+        .slice(1),
+    ];
+    expect(paper).toHaveLength(2);
+    for (const face of paper) expect(contrastRatio(ink, face)).toBeGreaterThanOrEqual(7);
+  });
+
+  it("shows the dish and the steps of each ingredient", () => {
     render(<OrderCard order={ORDER} testId="o" />);
     expect(screen.getByRole("group", { name: "Fried rice" })).toHaveAttribute(
       "data-status",
@@ -108,7 +129,7 @@ describe("OrderCard", () => {
     expect(screen.getByRole("img", { name: "Chopped" })).toBeInTheDocument();
     expect(screen.getByRole("img", { name: "Fry" })).toBeInTheDocument();
     expect(screen.queryByRole("img", { name: "Raw" })).not.toBeInTheDocument();
-    expect(screen.getByTestId("o").querySelector('[data-container="plate"]')).not.toBeNull();
+    expect(screen.getByTestId("o")).toHaveAttribute("data-container", "plate");
   });
 
   it("is named by its label (dish and ingredients) when it has one", () => {
@@ -178,18 +199,18 @@ describe("OrderCard", () => {
 });
 
 describe("OrderCard dish names", () => {
-  it("lists the longest dish names in English and Vietnamese and keeps them to one line", () => {
+  it("lists the longest dish names in English and Vietnamese and gives them two lines", () => {
     const names = (lang: "en" | "vi") => {
       const t = createT(lang);
       return listRecipes().map((r) => t(`recipe.${r.id}` as MessageKey));
     };
     const longest = (list: string[]) => list.reduce((a, b) => (b.length > a.length ? b : a));
-    // Both fit the 167 px beside the container's mark at 13 px (measured: 158 and 161 px).
+    // Two lines beside the dish's picture hold either at any HUD size.
     expect(longest(names("en"))).toBe("Pork & cucumber bánh mì"); // 23 characters
     expect(longest(names("vi"))).toBe("Cơm thịt nướng dưa chuột"); // 24 characters
     const css = readFileSync(join(import.meta.dirname, "OrderCard.module.css"), "utf8");
     const title = /\.title\s*\{[^}]*\}/.exec(css)?.[0] ?? "";
-    expect(title).toMatch(/font-size: max\(13px, calc\(11px \/ var\(--hud-scale, 1\)\)\)/);
-    expect(title).toMatch(/text-overflow: ellipsis/);
+    expect(title).toMatch(/font-size: max\(14px, calc\(11px \/ var\(--hud-scale, 1\)\)\)/);
+    expect(title).toMatch(/-webkit-line-clamp: 2/);
   });
 });
