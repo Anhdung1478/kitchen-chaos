@@ -1,5 +1,5 @@
 import { CHAPTERS } from "@kc/game-content";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { KITCHEN_URLS } from "../../ui/kitchenPictures";
 import { KitchenPreview } from "./KitchenPreview";
@@ -26,11 +26,14 @@ describe("KitchenPreview", () => {
     expect(new Set(Object.values(KITCHEN_URLS)).size).toBe(6);
   });
 
-  it("names the stage while the player looks through another chapter", () => {
+  it("says that a stage is not chosen while the player looks through another chapter", () => {
     show(previewOf("first-grill", "night-market", ["first-grill", "pho-stall"], []), true);
     expect(picture()).toBe(KITCHEN_URLS["night-market"]);
     expect(screen.getByTestId("lobby-minimap-pho-stall")).toBeInTheDocument();
-    expect(box()).toHaveTextContent("2-1 ");
+    const strip = screen.getByTestId("lobby-looking");
+    expect(strip).toHaveTextContent(/^Preview only, not chosen: 2-1 /);
+    const plan = screen.getByTestId("lobby-minimap-pho-stall");
+    expect(strip.compareDocumentPosition(plan)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
 
   it("puts a locked chapter in the dark under a lock, without a plan", () => {
@@ -38,8 +41,19 @@ describe("KitchenPreview", () => {
     expect(picture()).toBe(KITCHEN_URLS["volcano-rim"]);
     expect(box()).toHaveAttribute("data-locked", "true");
     expect(box().querySelector('[data-icon="lock"]')).not.toBeNull();
-    expect(box()).toHaveTextContent(/^Locked$/);
+    expect(box()).toHaveTextContent(/^Preview only, not chosen: Volcano RimLocked$/);
     expect(box().querySelector("[data-spawn]")).toBeNull();
+  });
+
+  it("fills the box with the plan when the picture does not load, and tries the next one", () => {
+    const { rerender } = show(previewOf("first-grill", null, [], []));
+    fireEvent.error(box().querySelector("img")!);
+    expect(picture()).toBeNull();
+    expect(box().className).toMatch(/planOnly/);
+    expect(screen.getByTestId("lobby-minimap-first-grill")).toBeInTheDocument();
+    rerender(<KitchenPreview preview={previewOf("pho-stall", null, [], [])} playerCount={3} />);
+    expect(picture()).toBe(KITCHEN_URLS["night-market"]);
+    expect(box().className).not.toMatch(/planOnly/);
   });
 
   it("fills the box with the plan of a kitchen of no chapter", () => {

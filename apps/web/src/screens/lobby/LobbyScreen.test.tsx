@@ -662,6 +662,37 @@ describe("stale errors", () => {
   });
 });
 
+describe("looking through another chapter", () => {
+  it.each([
+    ["the host", ME],
+    ["a guest", OTHER],
+  ])("shows %s its kitchen as a look, and chooses nothing", async (_, hostUserId) => {
+    renderLobby(room(twoPlayers(), { hostUserId }));
+    const preview = () => screen.getByTestId("lobby-preview");
+    const panel = within(screen.getByTestId("lobby-difficulty"));
+    expect(preview()).toHaveAttribute("data-chapter", "starter-kitchen");
+    expect(screen.queryByTestId("lobby-looking")).toBeNull();
+    expect(panel.queryByText(t("lobby.chosenStage"))).toBeNull();
+
+    await userEvent.click(screen.getByTestId("lobby-chapter-busy-street"));
+    expect(preview()).toHaveAttribute("data-chapter", "busy-street");
+    expect(screen.getByTestId("lobby-looking")).toHaveTextContent(
+      t("lobby.lookingAt", { stage: `4-1 ${t("level.street-corner")}` }),
+    );
+    expect(panel.getByRole("heading", { level: 3 })).toHaveAccessibleName(
+      `1-3 ${t("level.starter-kitchen")}`,
+    );
+    expect(panel.getByText(t("lobby.chosenStage"))).toBeInTheDocument();
+    expect(mocks.setLevel).not.toHaveBeenCalled();
+
+    setRoom(room(twoPlayers(), { hostUserId, levelId: "ash-rain" }));
+    expect(preview()).toHaveAttribute("data-chapter", "volcano-rim");
+    expect(screen.getByTestId("lobby-minimap-ash-rain")).toBeInTheDocument();
+    expect(screen.queryByTestId("lobby-looking")).toBeNull();
+    expect(panel.queryByText(t("lobby.chosenStage"))).toBeNull();
+  });
+});
+
 describe("level handling", () => {
   it("shows an unknown level id without a map and does not crash", () => {
     renderLobby(room(twoPlayers(), { levelId: "from-the-future" }));

@@ -183,7 +183,7 @@ main.frame {
   }
 
   .columns > * {
-    min-height: 39rem;
+    min-height: 41rem;
   }
 }
 
