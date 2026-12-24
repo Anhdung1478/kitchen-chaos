@@ -32,9 +32,12 @@ afterEach(() => {
 });
 
 /** The box of each lamp drawn lit now, or of each lamp's post, in the order of the planks. */
-const signals = (view: LevelView, name: "lamp" | "post"): Box3[] => {
-  const mesh = view.root.getObjectByName(`signal|${name}`);
-  if (!(mesh instanceof InstancedMesh)) throw new Error(`no ${name}s`);
+const signals = (view: LevelView, name: "lamp" | "post"): Box3[] => boxes(view, `signal|${name}`);
+/** The box of the bars of each closed plank of `length` tiles, in the order of the planks. */
+const bars = (view: LevelView, length: 2 | 3): Box3[] => boxes(view, `bars:${length}|stop`);
+const boxes = (view: LevelView, name: string): Box3[] => {
+  const mesh = view.root.getObjectByName(name);
+  if (!(mesh instanceof InstancedMesh)) throw new Error(`no ${name}`);
   if (!mesh.visible) return [];
   mesh.geometry.computeBoundingBox();
   return Array.from({ length: mesh.count }, (_, i) => {
@@ -136,10 +139,12 @@ describe("the turning planks", () => {
       expect(box.min.z).toBeCloseTo(Math.min(...tiles.map(([, y]) => y)), 5);
       expect(box.max.z).toBeCloseTo(Math.max(...tiles.map(([, y]) => y)) + 1, 5);
       // The bars that close it stay on it too.
-      const stop = new Box3().setFromObject(part(plank, "stop"));
-      expect(box.clone().expandByScalar(1e-6).containsPoint(stop.min)).toBe(true);
-      expect(stop.max.x).toBeLessThanOrEqual(box.max.x + 1e-6);
-      expect(stop.max.z).toBeLessThanOrEqual(box.max.z + 1e-6);
+      const [stop, ...more] = bars(view, length);
+      if (stop === undefined) throw new Error("no bars");
+      expect(more).toEqual([]);
+      expect(box.clone().expandByScalar(1e-5).containsPoint(stop.min)).toBe(true);
+      expect(stop.max.x).toBeLessThanOrEqual(box.max.x + 1e-5);
+      expect(stop.max.z).toBeLessThanOrEqual(box.max.z + 1e-5);
       // Board at the height of the floor under every place of its tiles, and nothing on the tiles around them.
       const ray = new Raycaster();
       const down = new Vector3(0, -1, 0);
@@ -185,20 +190,24 @@ describe("the turning planks", () => {
     expect(counts()).toEqual([0, 0]);
   });
 
-  it.each(STAGES)("%s: draws all posts in one call and all lit lamps in another", (_id, stage) => {
-    const { view } = level(stage.layout);
-    const drawn = (joined: boolean): number => {
-      view.setPlanks(stage.planks.map(() => ({ ...rest, joined })));
-      let calls = 0;
-      view.root.getObjectByName("movers")?.traverseVisible((o) => {
-        if (o instanceof Mesh) calls += 1;
-      });
-      return calls;
-    };
-    // The boards, the bars of the closed ones, and the lamps.
-    expect(drawn(true)).toBe(stage.planks.length + 1);
-    expect(drawn(false)).toBe(2 * stage.planks.length + 2);
-  });
+  it.each(STAGES)(
+    "%s: draws all posts in one call, all lit lamps in another, and the bars of a length in one",
+    (_id, stage) => {
+      const { view } = level(stage.layout);
+      const drawn = (joined: boolean): number => {
+        view.setPlanks(stage.planks.map(() => ({ ...rest, joined })));
+        let calls = 0;
+        view.root.getObjectByName("movers")?.traverseVisible((o) => {
+          if (o instanceof Mesh) calls += 1;
+        });
+        return calls;
+      };
+      // The boards, the bars of the closed ones, and the lamps.
+      expect(drawn(true)).toBe(stage.planks.length + 1);
+      const lengths = new Set(stage.planks.map((plank) => plank.length));
+      expect(drawn(false)).toBe(stage.planks.length + lengths.size + 2);
+    },
+  );
 
   it.each(STAGES)(
     "%s: no lamp stands where a chef can walk, a plank can lie or a board turns",
@@ -255,11 +264,18 @@ describe("the turning planks", () => {
     const { view } = level();
     const [a, b] = planks(view);
     view.setPlanks([rest, { ...rest, joined: false }]);
-    expect(part(a, "stop").visible).toBe(false);
-    expect(part(b, "stop").visible).toBe(true);
+    /** Which of the two has bars round its pivot tile. */
+    const closed = (): boolean[] =>
+      [a, b].map((plank) =>
+        bars(view, 3).some((box) =>
+          box.containsPoint(plank?.position.clone().setY(0.2) ?? box.max),
+        ),
+      );
+    expect(closed()).toEqual([false, true]);
     view.setPlanks([{ ...rest, joined: false }, rest]);
-    expect(part(a, "stop").visible).toBe(true);
-    expect(part(b, "stop").visible).toBe(false);
+    expect(closed()).toEqual([true, false]);
+    view.setPlanks([rest, rest]);
+    expect(bars(view, 3)).toEqual([]);
   });
 
   it("blinks its lamp and rocks while it warns; dark while it can be walked, steady while it is closed", () => {

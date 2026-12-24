@@ -256,7 +256,7 @@ const stopGeometry = (kit: RendererKit, length: Length): BufferGeometry =>
 /**
  * "prop:turning-plank", three tiles long until `fitPlank` gives it its length. Its children: "deck" (the board, rails
  * and pivot), "stop" (the bars that close it: shown while it joins nothing), "post" (the lamp's post and unlit lamp)
- * and "lamp" (its light). The last two do not turn with the board: a level takes them out (movers.ts).
+ * and "lamp" (its light). A level takes the last three out, to draw those of all its planks together (movers.ts).
  */
 export function createTurningPlank(ctx: ModelContext): Object3D {
   const { kit } = ctx;
@@ -300,7 +300,7 @@ export function createTurningPlank(ctx: ModelContext): Object3D {
 /** The moving parts of one plank. */
 export interface PlankParts {
   readonly root: Object3D;
-  readonly stop: Object3D;
+  readonly stop: Mesh;
   readonly lamp: Mesh;
   readonly post: Mesh;
 }

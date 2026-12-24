@@ -1,8 +1,8 @@
-import { Group } from "three";
+import { Group, type Object3D } from "three";
 import type { RendererKit } from "../../kit.js";
 import type { ThemeMovers } from "../../scene/theme-movers.js";
 import type { LevelLayout } from "../../types.js";
-import { createCrowd } from "../busy-street/crowd.js";
+import { createCrowd, type Crowd } from "../busy-street/crowd.js";
 import { fitPlank, lampSide, PLANK, type PlankParts } from "./plank.js";
 
 export const TURN = {
@@ -17,22 +17,36 @@ export const TURN = {
 
 /** A plank of the level, and where its lamp stands: it stays there while the plank turns. */
 interface LevelPlank extends PlankParts {
+  /** The bars of its length: a stand-in that is posed for each closed plank in turn, and the copies it leaves. */
+  readonly bars: { readonly stand: Object3D; readonly crowd: Crowd };
   readonly lampAt: { readonly x: number; readonly z: number; readonly turn: number };
 }
 
 /**
  * One turning plank for each of the layout's, hidden until its first pose. The lamps are alike, so all their posts are
- * one draw call and all that are lit another, however many planks a level has.
+ * one draw call and all that are lit another, however many planks a level has; so are the bars that close the planks of
+ * one length.
  */
 export function createSkyBalloonsMovers(kit: RendererKit, layout: LevelLayout): ThemeMovers {
   const root = new Group();
+  const barsOf = new Map<number, LevelPlank["bars"]>();
   const planks = (layout.planks ?? []).map((plankLayout): LevelPlank => {
     const { pivot, length } = plankLayout;
     const model = kit.registry.createSync("prop:turning-plank", { theme: "sky-balloons" });
     const plank = fitPlank(kit, model, length);
     model.position.set(pivot.x + 0.5, 0, pivot.y + 0.5);
     model.visible = false;
-    model.remove(plank.post, plank.lamp);
+    model.remove(plank.post, plank.lamp, plank.stop);
+    let bars = barsOf.get(length);
+    if (bars === undefined) {
+      const stand = new Group();
+      stand.name = `bars:${length}`;
+      stand.rotation.order = model.rotation.order;
+      stand.add(plank.stop);
+      const capacity = (layout.planks ?? []).filter((other) => other.length === length).length;
+      bars = { stand, crowd: createCrowd(kit, root, stand, [plank.stop], capacity) };
+      barsOf.set(length, bars);
+    }
     root.add(model);
     const [dx, dz] = lampSide(layout, plankLayout);
     const lampAt = {
@@ -41,7 +55,7 @@ export function createSkyBalloonsMovers(kit: RendererKit, layout: LevelLayout): 
       // The arm leads along -x to the hub.
       turn: Math.atan2(-dz, dx),
     };
-    return { ...plank, lampAt };
+    return { ...plank, bars, lampAt };
   });
   const [first] = planks;
   if (first === undefined) return { root };
@@ -66,6 +80,7 @@ export function createSkyBalloonsMovers(kit: RendererKit, layout: LevelLayout): 
       const rock = kit.reducedMotion ? 0 : TURN.rock * Math.sin(TURN.rockSpeed * time);
       posts.clear();
       lamps.clear();
+      for (let i = 0; i < planks.length; i += 1) planks[i]?.bars.crowd.clear();
       for (let i = 0; i < planks.length; i += 1) {
         const plank = planks[i];
         if (plank === undefined) continue;
@@ -78,7 +93,12 @@ export function createSkyBalloonsMovers(kit: RendererKit, layout: LevelLayout): 
         model.rotation.x = pose.warning ? rock : 0;
         // At a quarter turn (a rest) the board is level with the floor.
         model.position.y = TURN.lift * Math.abs(Math.sin(2 * pose.angle));
-        plank.stop.visible = !pose.joined;
+        if (!pose.joined) {
+          const { stand, crowd } = plank.bars;
+          stand.position.copy(model.position);
+          stand.rotation.copy(model.rotation);
+          crowd.add();
+        }
         // As on the gangplank: dark while it can be walked, blinking before it turns, steady while it is closed.
         const { x, z, turn } = plank.lampAt;
         signal.position.x = x;
@@ -89,6 +109,7 @@ export function createSkyBalloonsMovers(kit: RendererKit, layout: LevelLayout): 
       }
       posts.show();
       lamps.show();
+      for (let i = 0; i < planks.length; i += 1) planks[i]?.bars.crowd.show();
     },
   };
 }
