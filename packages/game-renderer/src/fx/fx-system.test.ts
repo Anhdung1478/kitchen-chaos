@@ -1,4 +1,4 @@
-import { Group, InstancedMesh, Scene, Vector3, type Material } from "three";
+import { Group, InstancedMesh, Scene, ShaderMaterial, Vector3, type Material } from "three";
 import { describe, expect, it } from "vitest";
 import { linearRgb } from "../geometry";
 import { createRendererKit, type RendererKit } from "../kit";
@@ -115,6 +115,16 @@ describe("createFxSystem", () => {
       instancedMaterial(kit.materials, kit.materials.unlit),
     );
     expect(meshOf(fx, "drop").material).toBe(variant(kit.materials.glossy));
+    // The haze: see-through and writing no depth, or steam would cut holes in what is drawn after it.
+    const haze = meshOf(fx, "haze").material;
+    expect(haze).toBe(variant(kit.materials.custom("fx-haze", () => kit.materials.unlit)));
+    if (!(haze instanceof ShaderMaterial)) throw new Error("the haze has a shader of its own");
+    expect(haze).toMatchObject({ transparent: true, depthWrite: false, depthTest: true });
+    expect(haze.vertexColors).toBe(true);
+    // Its shader takes the ball's positions for normals: a unit ball round the origin.
+    const ball = meshOf(fx, "haze").geometry.getAttribute("position");
+    for (let i = 0; i < ball.count; i += 1)
+      expect(Math.hypot(ball.getX(i), ball.getY(i), ball.getZ(i))).toBeCloseTo(1, 5);
     const confetti = meshOf(fx, "confetti").material;
     const base = kit.materials.custom("fx-confetti", () => kit.materials.unlit);
     expect(confetti).toBe(variant(base));

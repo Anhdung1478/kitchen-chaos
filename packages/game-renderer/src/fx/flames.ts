@@ -143,7 +143,14 @@ const TURN = new Quaternion();
 const TILT = new Quaternion();
 const MATRIX = new Matrix4();
 
-/** Every flame of the kitchen, in one InstancedMesh on the unlit material. Nothing is allocated after this call. */
+/**
+ * Every flame of the kitchen, in one InstancedMesh. Nothing is allocated after this call.
+ *
+ * It uses the instanced variant of the unlit material without an instance colour, unlike the particle pools: every
+ * flame has the same gradient, baked into its geometry, so a colour each would be a buffer of ones. That variant is a
+ * shader program of its own, which only some kitchens use elsewhere; like the haze's it is compiled with the scene at
+ * match start, as the empty mesh is in it from the first frame, so that a first fire waits for nothing.
+ */
 export function createFlames(kit: RendererKit): Flames {
   const mesh = new InstancedMesh(
     kit.geometries.get("fx:flame", tongueGeometry),
