@@ -21,6 +21,7 @@ export function TextField({
   onChange,
   kind = "text",
   hint,
+  placeholder,
   error,
   autoComplete,
   autoCapitalize,
@@ -42,6 +43,8 @@ export function TextField({
   onChange(v: string): void;
   kind?: "text" | "password" | "code";
   hint?: string;
+  /** What a value looks like; the label still says what it is. */
+  placeholder?: string;
   error?: string | null;
   autoComplete?: string;
   /** Overrides the kind's default (`characters` for a code). */
@@ -94,6 +97,7 @@ export function TextField({
           )}
           type={type}
           value={value}
+          placeholder={placeholder}
           onChange={(e) =>
             onChange(kind === "code" ? normaliseCode(e.target.value) : e.target.value)
           }
