@@ -142,6 +142,8 @@
 .form .field > :nth-child(n + 3) {
   grid-area: 1 / 2;
   justify-self: end;
+  /* No higher than the label, so a field with a hint stands where one without it does. */
+  line-height: 1.2;
   text-align: right;
 }
 
