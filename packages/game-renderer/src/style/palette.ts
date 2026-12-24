@@ -37,6 +37,14 @@ export const PALETTE = {
   smearDark: 0x6e6540,
   warning: 0xff4b3e,
   flame: 0xff8a2a,
+  /** A burning station or tile: each flame from its foot through its middle to its tip, the sparks and the smoke. */
+  fireFoot: 0xff5a1f,
+  fireBody: 0xffb020,
+  fireTip: 0xfff3a0,
+  fireSpark: 0xffd76a,
+  fireSmoke: 0x4a4541,
+  /** The puffs of food that burns or is about to. */
+  burnSmoke: 0x8a8580,
 } as const;
 
 export const SLOT_COLOR_HEX = {
