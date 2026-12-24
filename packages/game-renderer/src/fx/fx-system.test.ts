@@ -2,6 +2,7 @@ import {
   Group,
   InstancedMesh,
   type Mesh,
+  Raycaster,
   Scene,
   ShaderMaterial,
   Vector3,
@@ -16,6 +17,7 @@ import { createPrng } from "../prng";
 import { createSmokeWisp } from "../props/smoke-wisp";
 import { CAMERA_ELEVATION_DEG } from "../scene/camera";
 import { FOOD } from "../style/palette";
+import { HAZE_FORWARD } from "./looks";
 import { FLAME, LEAN_FROM, MAX_FIRES, TONGUES, tongueGeometry } from "./flames";
 import { createFxSystem, fxColorFor, type FxSystem } from "./fx-system";
 import {
@@ -494,6 +496,51 @@ describe("createFxSystem", () => {
     }
     places.forEach((place, k) => expect(sums[k], place.what).toBeLessThan(place.mean));
     expect(beside).toBeGreaterThan(0.2);
+  });
+
+  it("draws steam and warning smoke clear of the vessels they rise from, whose lid and handles would cut them", () => {
+    const elevation = (CAMERA_ELEVATION_DEG * Math.PI) / 180;
+    const toCamera = new Vector3(0, Math.sin(elevation), Math.cos(elevation));
+    const up = new Vector3(0, Math.cos(elevation), -Math.sin(elevation));
+    const away = toCamera.clone().negate();
+    const point = new Vector3();
+    const ray = new Raycaster();
+    let behind = 0;
+    for (const key of ["cookware:steamer", "cookware:pot"] as const)
+      for (const kind of ["steam", "smoke"] as const) {
+        const { kit, fx } = setup();
+        // Two stoves side by side: the vessels stand on their tops, the effects start at their fx anchor.
+        const vessels = [0, 1].map((x) => {
+          const vessel = kit.registry.createSync(key);
+          vessel.position.set(x, 0.66, 0);
+          vessel.updateMatrixWorld(true);
+          fx.loop(kind, { x, y: 0.8, z: 0 });
+          return vessel;
+        });
+        steps(kit, 60);
+        for (let i = 0; i < 12; i += 1) {
+          steps(kit, 7);
+          for (const p of liveInstances(fx, "haze")) {
+            const radius = Math.hypot(p[4] ?? 0, p[5] ?? 0, p[6] ?? 0);
+            for (let u = -2; u <= 2; u += 1)
+              for (let v = -2; v <= 2; v += 1) {
+                if (u * u + v * v > 5) continue;
+                point.set(p[12] ?? 0, p[13] ?? 0, p[14] ?? 0);
+                point.x += u * radius * 0.4;
+                point.addScaledVector(up, v * radius * 0.4).addScaledVector(toCamera, 10);
+                ray.set(point, away);
+                const hit = ray.intersectObjects(vessels, true)[0];
+                if (!hit) continue;
+                // How far the vessel stands in front of the wisp's middle.
+                const inFront = 10 - hit.distance;
+                expect(inFront, `${key} ${kind}`).toBeLessThan(HAZE_FORWARD);
+                if (inFront > 0) behind += 1;
+              }
+          }
+        }
+      }
+    // Without the step towards the camera the vessels would cut some of them.
+    expect(behind).toBeGreaterThan(5);
   });
 
   it("brings steam and warning smoke out in front of an awning over the back row", () => {

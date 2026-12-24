@@ -31,6 +31,13 @@ function puffBall(): BufferGeometry {
 }
 
 /**
+ * How far in front of its place (towards the camera, in tiles) a haze puff is drawn. Its square would be cut along a
+ * straight line where the lid of a steamer or the handle of a pot stands through it. This is the radius of the largest
+ * wisp of steam, just past the nearest part of those vessels, and too little to bring it in front of a chef before it.
+ */
+export const HAZE_FORWARD = 0.2;
+
+/**
  * The haze: a puff that is see-through, softer towards its edge, and as opaque as its pool says (pool.ts puts the
  * opacity where a transform has a 0, so it costs no buffer and no upload of its own). Each is one square that faces
  * the camera, on which the shader draws the ball: smoother than a mesh of a ball, and 2 triangles instead of 80.
@@ -49,6 +56,7 @@ void main() {
   vUp = normalize(mat3(viewMatrix) * vec3(0.0, 1.0, 0.0));
   vec4 middle = modelViewMatrix * place * vec4(0.0, 0.0, 0.0, 1.0);
   middle.xy += position.xy * length(place[1].xyz);
+  middle.z += ${HAZE_FORWARD.toFixed(2)};
   gl_Position = projectionMatrix * middle;
 }
 `;
