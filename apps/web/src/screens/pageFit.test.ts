@@ -51,8 +51,12 @@ describe("menu-level screens in a window 800 px tall or less (1280x720: no page 
       expect(css(rel)).not.toMatch(/position:\s*absolute/);
       expect(css(rel)).not.toMatch(/@media \(max-height: 800px\)/);
     }
-    // The root size follows the window (global.css), and the logo stands at 18 % of its height.
-    expect(css("auth/AuthLayout.module.css")).toMatch(/\.logo\s*\{[^}]*18vh/);
+    // The root size follows the window (global.css). In a window of the shape the screens are drawn
+    // for, the column begins 3.6rem from the top; the logo is whole in a small one too.
+    expect(css("auth/AuthLayout.module.css")).toMatch(
+      /--column-top:\s*max\(3\.6rem, 50vh - 21rem\)/,
+    );
+    expect(media(css("auth/AuthLayout.module.css"), "(max-height: 575px)")).toMatch(/--logo:/);
     // Placed from the top: a plate that grows (password reset) moves nothing above it.
     expect(css("auth/AuthLayout.module.css")).not.toMatch(/\.page\s*\{[^}]*justify-content/);
   });

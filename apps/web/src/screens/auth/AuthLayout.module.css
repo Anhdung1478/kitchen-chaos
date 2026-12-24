@@ -1,32 +1,95 @@
-/* A stacking context of its own, so that the backdrop lies behind the content and nothing else. */
+/*
+ * The title screens: the picture is free on the left, and one column on the right holds the logo and
+ * the plate. A stacking context of its own, so that the picture lies behind the content and nothing
+ * else. The main menu composes the same page, column, plate and lines.
+ */
 .page {
+  /* Of the logo: larger where the window is larger than the root size follows. */
+  --logo: max(1rem, min(1.25vw, 100vh / 45));
+  /* Where the column begins: 3.6rem in a window of the shape the menus are drawn for, and lower in a
+     taller one. */
+  --column-top: max(3.6rem, 50vh - 21rem);
   isolation: isolate;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  grid-template-rows: auto 1fr;
   min-height: 100%;
-  padding: 0.875rem 1.5rem 1rem;
+  padding: 1rem 1.5rem 0.75rem;
 }
 
-/* In the flow, not pinned over the logo. */
+/* In the corner beside the logo's lines, in the flow: nothing floats over the content. */
 .language {
-  align-self: flex-end;
+  grid-area: 1 / 2;
+  justify-self: end;
+  align-self: start;
+  z-index: 1;
 }
 
-/* Centred at 18 % of the window's height: under the padding and the language switch (3.375rem),
-   less half of its own line. */
-.logo {
-  margin: max(0px, calc(18vh - 5.125rem)) 0 0;
-  color: var(--kc-son-500);
-  font-family: var(--kc-font-display);
-  font-size: 3.5rem;
-  line-height: 1.1;
+/* Its middle is at 76.25 % of the window's width, as long as there is room beside it. */
+.side {
+  grid-area: 1 / 2 / 3 / 3;
+  width: 27rem;
+  margin-right: max(0px, 23.75vw - 15rem);
+  padding-top: calc(var(--column-top) - 1rem);
+}
+
+.tagline {
+  margin: 1.2rem 0 1.5rem;
+  color: var(--kc-gold-200);
+  font-size: 1.0625rem;
+  line-height: 1.35;
   font-weight: 800;
-  letter-spacing: 0.02em;
   text-align: center;
+  /* Dark enough by itself where a narrow window brings the lights of the market under it. */
   text-shadow:
-    0 0.125rem 0 var(--kc-gold-edge),
-    0 0 2rem var(--kc-glow-son);
+    0 0.125rem 0.375rem rgba(0, 0, 0, 0.8),
+    0 0 0.5rem rgba(10, 9, 22, 0.9),
+    0 0 0.75rem rgba(10, 9, 22, 0.8);
+}
+
+/* What stands under the logo comes in after it, once: the frame stays when a screen follows. */
+.rises {
+  animation: rise 240ms var(--kc-ease-out) 120ms backwards;
+}
+
+/* It has risen with what holds it. */
+.page .side [data-plate] {
+  animation: none;
+}
+
+.side .plate {
+  padding: 1.125rem 1.25rem 1rem;
+  background: linear-gradient(180deg, rgba(38, 24, 19, 0.88), rgba(26, 18, 16, 0.92));
+  border: 0.09375rem solid rgba(216, 165, 69, 0.85);
+  border-radius: 0.75rem;
+  box-shadow:
+    0 1.2rem 2.4rem rgba(0, 0, 0, 0.55),
+    inset 0 1px 0 rgba(255, 233, 176, 0.18);
+}
+
+/* The one action of a title screen: a thick key of lacquer. */
+.side .action {
+  --btn-shadow:
+    inset 0 1px 0 rgba(255, 220, 200, 0.5), 0 0.35rem 0 var(--kc-son-800),
+    0 0.9rem 1.4rem rgba(226, 69, 44, 0.35);
+  min-height: 3.5rem;
+  border-radius: 0.6rem;
+  font-size: 1.5rem;
+}
+
+.side .action:active {
+  --btn-shadow: inset 0 1px 0 rgba(255, 220, 200, 0.5), 0 0.2rem 0 var(--kc-son-800);
+}
+
+/* The wells of a title screen. */
+.side input {
+  background: var(--kc-jade-900);
+  border-color: rgba(127, 220, 196, 0.45);
+  border-radius: 0.5rem;
+}
+
+.side input[aria-invalid="true"] {
+  border-color: var(--kc-bad);
 }
 
 .screen {
@@ -34,31 +97,22 @@
   width: 100%;
 }
 
-.column {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-}
-
-.greeting {
+.title {
   justify-content: center;
-  width: 100%;
-  max-width: 30rem;
-  margin: 0.625rem 0 0.875rem;
+  margin: 0;
   text-align: center;
-  text-shadow: 0 0.0625rem 0.375rem var(--kc-then-950);
 }
 
-.panel {
-  width: 100%;
-  max-width: 26rem;
+.plate .title::before,
+.plate .title::after {
+  min-width: 0.75rem;
 }
 
 .subtitle {
-  margin-bottom: var(--kc-space-4);
+  margin: 0.375rem 0 0.75rem;
   color: var(--kc-egg-200);
   font-size: 0.9375rem;
-  line-height: 1.4;
+  line-height: 1.35;
   text-align: center;
   text-wrap: balance;
 }
@@ -66,7 +120,29 @@
 .form {
   display: flex;
   flex-direction: column;
-  gap: var(--kc-space-3);
+  gap: 0.6rem;
+}
+
+.form .action {
+  margin-top: 0.25rem;
+}
+
+/* A field says what it takes, or what is wrong, in the line of its label: the plate keeps its height. */
+.form .field {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: end;
+  gap: 0.25rem 0.75rem;
+}
+
+.form .field > :nth-child(2) {
+  grid-area: 2 / 1 / 3 / 3;
+}
+
+.form .field > :nth-child(n + 3) {
+  grid-area: 1 / 2;
+  justify-self: end;
+  text-align: right;
 }
 
 .formError {
@@ -91,6 +167,12 @@
   font-size: var(--kc-fs-small);
   font-weight: 800;
   text-align: center;
+}
+
+/* Beside a button it is a link of that row. */
+.actions .switch {
+  margin: 0;
+  align-self: center;
 }
 
 .hidden {
@@ -118,15 +200,11 @@
 
 /* Keeps the height of a labelled field (label, gap, input), so what follows stays put. */
 .form .send {
-  margin-bottom: max(0px, calc(var(--kc-fs-micro) * 1.45 - 0.25rem));
+  margin: 0 0 max(0px, calc(var(--kc-fs-micro) * 1.45 - 0.5rem));
 }
 
 /* The password reset's box growing: what is new below the password field opens downward. The
    global reduced-motion rule switches these animations off. */
-.added > p:last-child {
-  animation: open-hint var(--kc-dur-base) var(--kc-ease-out);
-}
-
 .grow {
   display: grid;
   grid-template-rows: 1fr;
@@ -141,16 +219,10 @@
   animation: clip var(--kc-dur-base);
 }
 
-@keyframes open-hint {
+@keyframes rise {
   from {
-    max-height: 0;
-    overflow: hidden;
     opacity: 0;
-  }
-
-  to {
-    max-height: 3em;
-    overflow: hidden;
+    transform: translateY(0.5rem);
   }
 }
 
@@ -170,14 +242,21 @@
 }
 
 .switch {
-  margin-top: var(--kc-space-3);
+  margin-top: 0.4rem;
   color: var(--kc-egg-400);
-  font-size: 0.875rem;
+  font-size: 0.9375rem;
+  line-height: 1.35;
+  font-weight: 700;
   text-align: center;
 }
 
-.switch + .switch {
-  margin-top: var(--kc-space-2);
+.form + .switch {
+  margin-top: 0.95rem;
+}
+
+/* The form's own gap is over it already. */
+.form > .switch {
+  margin-top: 0.35rem;
 }
 
 .link {
@@ -190,10 +269,28 @@
   text-decoration: underline;
 }
 
-/* In a window too short for the whole page, the scrollbar that appears when the password reset
-   grows must not push the page sideways. */
+/* A window too short for the root size to follow (global.css): the logo gives way to the plate, and
+   the scrollbar that appears when a plate grows must not push the page sideways. */
 @media (max-height: 575px) {
   :root:has(.page) {
     scrollbar-gutter: stable;
+  }
+
+  .page {
+    --logo: max(0.5rem, 100vh / 56);
+    --column-top: 1.6rem;
+  }
+
+  .side {
+    width: 24rem;
+  }
+
+  .plate .title {
+    letter-spacing: 0.06em;
+  }
+
+  .tagline {
+    margin: 0.6rem 0 0.75rem;
+    font-size: 0.9375rem;
   }
 }

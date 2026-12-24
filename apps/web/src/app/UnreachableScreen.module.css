@@ -15,12 +15,8 @@
 }
 
 .logo {
-  composes: logo from "../screens/auth/AuthLayout.module.css";
-}
-
-/* Where the logo of the sign-in screens stands (AuthLayout.module.css; the gap is 1.5rem here). */
-.center .logo {
-  margin: max(0px, calc(18vh - 6.625rem)) 0 0;
+  --logo: 0.8rem;
+  margin-top: max(0px, 18vh - 6.625rem);
 }
 
 .card {
@@ -51,8 +47,12 @@
   color: var(--kc-egg-200);
 }
 
+/* On the title picture, so on a ground of its own. */
 .loading {
   margin-block: auto;
+  padding: 0.375rem 1.25rem;
+  background: var(--kc-tag-face);
   color: var(--kc-egg-200);
+  border-radius: var(--kc-radius-control);
   font-weight: 800;
 }

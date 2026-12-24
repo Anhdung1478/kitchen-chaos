@@ -36,6 +36,14 @@ export function ForgotPasswordScreen() {
     void navigate({ search: location.search }, { replace: true, state: null });
   }, [location.state, location.search, navigate]);
 
+  const toLogin = (
+    <p className={styles.switch}>
+      <Link className={styles.link} to={withNext(PATHS.login, next)} data-testid="forgot-to-login">
+        {t("auth.forgot.backToLogin")}
+      </Link>
+    </p>
+  );
+
   return (
     <AuthLayout
       title={t(code ? "auth.reset.title" : "auth.forgot.title")}
@@ -54,6 +62,7 @@ export function ForgotPasswordScreen() {
         <ResetStep
           email={email}
           next={next}
+          toLogin={toLogin}
           onResent={() => {
             setExpired(false);
             setSent((n) => n + 1);
@@ -67,26 +76,20 @@ export function ForgotPasswordScreen() {
           }}
         />
       ) : (
-        <EmailStep
-          email={email}
-          onChange={setEmail}
-          focusOnMount={returned}
-          onSent={(address) => {
-            setEmail(address);
-            setSent(1);
-            setStep("code");
-          }}
-        />
+        <>
+          <EmailStep
+            email={email}
+            onChange={setEmail}
+            focusOnMount={returned}
+            onSent={(address) => {
+              setEmail(address);
+              setSent(1);
+              setStep("code");
+            }}
+          />
+          {toLogin}
+        </>
       )}
-      <p className={styles.switch}>
-        <Link
-          className={styles.link}
-          to={withNext(PATHS.login, next)}
-          data-testid="forgot-to-login"
-        >
-          {t("auth.forgot.backToLogin")}
-        </Link>
-      </p>
     </AuthLayout>
   );
 }

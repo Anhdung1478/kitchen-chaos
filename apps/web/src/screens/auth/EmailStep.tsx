@@ -85,6 +85,7 @@ export function EmailStep({
   return (
     <form ref={formRef} className={styles.form} onSubmit={(e) => void submit(e)} noValidate>
       <TextField
+        className={styles.field}
         label={t("auth.register.email")}
         value={email}
         onChange={change}
@@ -108,7 +109,14 @@ export function EmailStep({
           <span>{formError(t)}</span>
         </p>
       ) : null}
-      <Button type="submit" size="lg" block loading={busy} data-testid="forgot-submit">
+      <Button
+        className={styles.action}
+        type="submit"
+        size="lg"
+        block
+        loading={busy}
+        data-testid="forgot-submit"
+      >
         {t("auth.forgot.submit")}
       </Button>
     </form>

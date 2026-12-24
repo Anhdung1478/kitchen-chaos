@@ -78,6 +78,7 @@ export function LoginScreen() {
     <AuthLayout title={t("auth.login.title")} subtitle={t("auth.login.subtitle")}>
       <form ref={formRef} className={styles.form} onSubmit={(e) => void submit(e)} noValidate>
         <TextField
+          className={styles.field}
           label={t("auth.login.identifier")}
           value={identifier}
           onChange={setIdentifier}
@@ -88,6 +89,7 @@ export function LoginScreen() {
           errorTestId="login-identifier-error"
         />
         <TextField
+          className={styles.field}
           label={t("auth.login.password")}
           kind="password"
           value={password}
@@ -112,7 +114,14 @@ export function LoginScreen() {
             <span>{formError(t)}</span>
           </p>
         ) : null}
-        <Button type="submit" size="lg" block loading={busy} data-testid="login-submit">
+        <Button
+          className={styles.action}
+          type="submit"
+          size="lg"
+          block
+          loading={busy}
+          data-testid="login-submit"
+        >
           {t("auth.login.submit")}
         </Button>
       </form>

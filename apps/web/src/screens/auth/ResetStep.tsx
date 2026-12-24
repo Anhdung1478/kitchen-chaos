@@ -1,4 +1,11 @@
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+  type KeyboardEvent,
+  type ReactNode,
+} from "react";
 import { useNavigate } from "react-router";
 import { checkPassword, checkResetCode, PASSWORD_MAX_LENGTH } from "@kc/shared";
 import { PATHS, withNext } from "../../app/paths";
@@ -8,6 +15,7 @@ import { useT } from "../../i18n/useT";
 import { api, type ApiResult } from "../../net/api";
 import { useToasts } from "../../state/toasts";
 import { Button, Icon, TextField } from "../../ui";
+import { cx } from "../../ui/cx";
 import styles from "./AuthLayout.module.css";
 import { apiMessages, useFocusFirstInvalid, type Message } from "./formErrors";
 import { useCountdown } from "./useCountdown";
@@ -29,6 +37,7 @@ type Failure = Extract<ApiResult<unknown>, { ok: false }>;
 export function ResetStep({
   email,
   next,
+  toLogin,
   onResent,
   onExpired,
   onChangeEmail,
@@ -36,6 +45,8 @@ export function ResetStep({
   email: string;
   /** Where the player wanted to go before logging in. */
   next: string;
+  /** The way back: under the form, or in its last row once that has room. */
+  toLogin: ReactNode;
   onResent(): void;
   /** The accepted code has run out: a new one is needed. */
   onExpired(): void;
@@ -277,6 +288,7 @@ export function ResetStep({
         {token !== null ? t("auth.reset.codeAccepted") : ""}
       </p>
       <TextField
+        className={styles.field}
         label={t("auth.reset.code")}
         value={code}
         onChange={changeCode}
@@ -297,7 +309,7 @@ export function ResetStep({
             type="submit"
             size="lg"
             block
-            className={styles.send}
+            className={cx(styles.action, styles.send)}
             loading={busy === "verify"}
             disabled={busy === "resend"}
             data-testid="reset-verify"
@@ -308,7 +320,7 @@ export function ResetStep({
       ) : (
         <>
           <TextField
-            className={styles.added}
+            className={styles.field}
             label={t("auth.reset.password")}
             hint={t("auth.register.passwordHint")}
             kind="password"
@@ -330,6 +342,7 @@ export function ResetStep({
                 type="submit"
                 size="lg"
                 block
+                className={styles.action}
                 loading={busy === "save"}
                 data-testid="reset-submit"
               >
@@ -351,11 +364,14 @@ export function ResetStep({
           >
             {left > 0 ? t("auth.reset.resendIn", { n: left }) : t("auth.reset.resend")}
           </Button>
-        ) : null}
+        ) : (
+          toLogin
+        )}
         <Button variant="ghost" size="sm" onClick={onChangeEmail} data-testid="reset-change-email">
           {t("auth.reset.changeEmail")}
         </Button>
       </div>
+      {token === null ? toLogin : null}
     </form>
   );
 }

@@ -78,10 +78,45 @@ describe("the dark patch behind words that stand on no plate", () => {
     expect(y[1]).toBeGreaterThanOrEqual(down[1]);
   });
 
-  it("is on every screen with such words", () => {
-    expect(read("../screens/menu/MainMenuScreen.tsx")).toContain('<Backdrop ground="left" />');
-    expect(read("../screens/auth/AuthLayout.tsx")).toContain('<Backdrop ground="top" />');
+  it("is on the screen with such words", () => {
     expect(read("../app/UnreachableScreen.tsx")).toContain('<Backdrop ground="top" />');
+  });
+});
+
+/**
+ * The sign-in screens and the main menu stand on the title picture, which is sharp and light. Two of
+ * their texts stand on no plate. The lightest point behind each was measured in a browser (both
+ * languages, 640x360 to 3440x1440) through the scrims and the texts' own shadows, and is copied
+ * here: a new title picture, scrim or place for these words has to be measured again.
+ */
+describe("the words on the title picture", () => {
+  it.each([
+    ["the line under the logo", "gold-200", 0.125],
+    ["Log out", "son-300", 0.061],
+  ])("%s keeps 4.5 to 1 at the lightest point behind it", (_, colour, lightest) => {
+    const words = relativeLuminance(token(colour));
+    expect((words + 0.05) / (lightest + 0.05)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it("have the scrims and the shadows they were measured with", () => {
+    const flat = (rel: string) => read(rel).replace(/\s+/g, " ");
+    expect(flat("./TitleArt.module.css")).toContain(
+      "linear-gradient( 270deg, rgba(10, 9, 22, 0.86), rgba(10, 9, 22, 0.7) 30%, rgba(10, 9, 22, 0) 56% )",
+    );
+    expect(flat("./TitleArt.module.css")).toContain(
+      "rgba(10, 9, 22, 0) 74%, rgba(10, 9, 22, 0.6) )",
+    );
+    const shadow =
+      /\.(tagline|page \.logout) \{[^}]*0 0 0\.5rem rgba\(10, 9, 22, 0\.9\), 0 0 0\.75rem rgba\(10, 9, 22, 0\.8\)/;
+    expect(flat("../screens/auth/AuthLayout.module.css")).toMatch(shadow);
+    expect(flat("../screens/menu/MainMenuScreen.module.css")).toMatch(shadow);
+  });
+
+  it("are the only ones: these screens show the picture and no other backdrop", () => {
+    for (const rel of ["../screens/menu/MainMenuScreen.tsx", "../screens/auth/AuthLayout.tsx"]) {
+      expect(read(rel), rel).toContain("<TitleArt />");
+      expect(read(rel), rel).not.toContain("Backdrop");
+    }
   });
 });
 

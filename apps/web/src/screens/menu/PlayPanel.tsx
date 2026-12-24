@@ -7,6 +7,7 @@ import {
   type ClipboardEvent,
   type CompositionEvent,
   type FormEvent,
+  type ReactNode,
 } from "react";
 import { errorMessage } from "../../i18n/labels";
 import { useT } from "../../i18n/useT";
@@ -27,12 +28,12 @@ function normaliseCode(raw: string): string {
 
 /**
  * Create a room or join one by code. A success puts the room in the room store, and the phase
- * router then opens the lobby; this panel never navigates.
+ * router then opens the lobby; this panel never navigates. `children` stand at its head.
  *
  * The code field is a plain text field whose value is normalised here (not `kind="code"`), so that
  * text arriving through an input-method composition is left alone until the composition ends.
  */
-export function PlayPanel() {
+export function PlayPanel({ children }: { children?: ReactNode }) {
   const t = useT();
   const [code, setCode] = useState("");
   const [showHint, setShowHint] = useState(false);
@@ -129,15 +130,12 @@ export function PlayPanel() {
   };
 
   return (
-    <Panel
-      variant="ornate"
-      padding="lg"
-      title={t("menu.play")}
-      className={styles.panel}
-      data-testid="menu-play"
-    >
+    <Panel className={styles.panel} data-testid="menu-play">
+      <h2 className="kc-visually-hidden">{t("menu.play")}</h2>
+      {children}
       <div className={styles.create}>
         <Button
+          className={styles.createRoom}
           size="lg"
           block
           loading={create.pending}
@@ -175,6 +173,7 @@ export function PlayPanel() {
           <TextField
             className={styles.codeField}
             label={t("menu.joinCodeLabel")}
+            placeholder={t("menu.joinCodePlaceholder")}
             value={code}
             onChange={change}
             onEnter={() => {

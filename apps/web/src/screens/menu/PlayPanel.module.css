@@ -1,28 +1,30 @@
 .panel {
-  width: 100%;
+  composes: plate from "../auth/AuthLayout.module.css";
 }
 
-/* The heading stands off the large button under it. */
-.panel > h2 {
-  margin-bottom: 0.75rem;
-}
-
-.create,
-.join {
+.create {
   display: flex;
   flex-direction: column;
-  gap: var(--kc-space-2);
+  gap: 0.6rem;
+}
+
+.createRoom {
+  composes: action from "../auth/AuthLayout.module.css";
 }
 
 .join {
-  gap: var(--kc-gap-group);
-  margin-top: 2.25rem;
+  margin-top: 0.7rem;
+}
+
+.join > h3 {
+  color: var(--kc-gold-400);
+  margin-bottom: 0.55rem;
 }
 
 .joinRow {
   display: flex;
   align-items: flex-start;
-  gap: var(--kc-space-3);
+  gap: var(--kc-space-2);
 }
 
 .codeField {
@@ -30,19 +32,41 @@
   min-width: 0;
 }
 
+/* The hint stands clear of the field's focus ring. */
+.codeField p {
+  margin-top: 0.375rem;
+}
+
+/* The line over the field names it for the eye. */
+.codeField label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 .codeField input {
+  height: 3rem;
   font-family: var(--kc-font-display);
-  font-size: 1.5rem;
+  font-size: 1.375rem;
   font-weight: 800;
-  letter-spacing: 0.16em;
+  letter-spacing: 0.18em;
   text-transform: uppercase;
 }
 
-/* Level with the input, under the line of the field's label. */
+.codeField input::placeholder {
+  color: rgba(127, 220, 196, 0.6);
+}
+
 .joinRow > button {
   flex: none;
-  min-width: 6rem;
-  margin-top: calc(var(--kc-fs-micro) * 1.45 + 0.25rem);
+  min-width: 5.5rem;
+  min-height: 3rem;
+  border-radius: 0.5rem;
+  font-family: var(--kc-font-display);
+  font-size: 1.125rem;
 }
 
 .hint,

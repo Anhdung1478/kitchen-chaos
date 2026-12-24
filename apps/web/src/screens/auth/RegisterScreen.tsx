@@ -107,6 +107,7 @@ export function RegisterScreen() {
       <form ref={formRef} className={styles.form} onSubmit={(e) => void submit(e)} noValidate>
         <div onBlur={validateOnBlur("username")}>
           <TextField
+            className={styles.field}
             label={t("auth.register.username")}
             hint={t("auth.register.usernameHint")}
             value={values.username}
@@ -120,6 +121,7 @@ export function RegisterScreen() {
         </div>
         <div onBlur={validateOnBlur("email")}>
           <TextField
+            className={styles.field}
             label={t("auth.register.email")}
             hint={t("auth.register.emailHint")}
             value={values.email}
@@ -133,6 +135,7 @@ export function RegisterScreen() {
         </div>
         <div onBlur={validateOnBlur("password")}>
           <TextField
+            className={styles.field}
             label={t("auth.register.password")}
             hint={t("auth.register.passwordHint")}
             kind="password"
@@ -159,7 +162,14 @@ export function RegisterScreen() {
             <span>{formError(t)}</span>
           </p>
         ) : null}
-        <Button type="submit" size="lg" block loading={busy} data-testid="register-submit">
+        <Button
+          className={styles.action}
+          type="submit"
+          size="lg"
+          block
+          loading={busy}
+          data-testid="register-submit"
+        >
           {t("auth.register.submit")}
         </Button>
       </form>

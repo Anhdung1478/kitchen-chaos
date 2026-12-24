@@ -3,6 +3,8 @@ import { useT } from "../i18n/useT";
 import { useSession } from "../state/session";
 import { cx } from "../ui/cx";
 import { Backdrop, Button, LanguageSwitch, Panel } from "../ui";
+import { Logo } from "../ui/Logo";
+import { TitleArt } from "../ui/TitleArt";
 import styles from "./UnreachableScreen.module.css";
 
 /** Shown when the server could not be asked who is logged in: never a bare login form. */
@@ -21,7 +23,7 @@ export function UnreachableScreen() {
       <div className={styles.language}>
         <LanguageSwitch />
       </div>
-      <p className={styles.logo}>{t("common.appName")}</p>
+      <Logo as="p" className={styles.logo} />
       <Panel variant="ornate" padding="lg" className={styles.card}>
         <div className={styles.plate}>
           <h1 className={styles.title}>{t("app.unreachable.title")}</h1>
@@ -42,7 +44,7 @@ export function LoadingScreen() {
   const t = useT();
   return (
     <div className={styles.center} role="status" data-testid="app-loading" data-waiting="">
-      <Backdrop ground="top" />
+      <TitleArt />
       <div className={styles.language}>
         <LanguageSwitch />
       </div>
