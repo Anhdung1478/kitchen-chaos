@@ -5,6 +5,7 @@ import { buildLevel, type LevelView } from "../environments/level-builder";
 import { findWaterPlanes } from "../environments/water-plane";
 import { triangleCount } from "../geometry";
 import { createChef } from "../animation/chef-rig";
+import { MAX_FIRES } from "../fx/flames";
 import { createFxSystem } from "../fx/fx-system";
 import { FX_LOOP_KINDS } from "../fx/kinds";
 import { hostConsole } from "../host-console";
@@ -234,6 +235,32 @@ describe("budgets: a busy frame", () => {
     expect(items.children).toHaveLength(40);
     expectPlanes(findWaterPlanes(scene).length, id, id);
     level.dispose();
+  });
+
+  it("stays within the budget on a volcano where everything burns that can", () => {
+    // A kit of its own: its clock moves the lamps and lava of the frames above.
+    const own = createRendererKit();
+    const scene = new Scene();
+    const level = buildLevel(own, fixtureLayout("volcano-rim"));
+    scene.add(level.root);
+    moveEverything(level);
+    const fx = createFxSystem(own);
+    scene.add(fx.root);
+    own.update(1 / 60, null);
+    const before = frameStats(scene);
+    // As many fires as are ever drawn; no stage has so many places that can burn.
+    for (let i = 0; i < MAX_FIRES; i += 1)
+      fx.loop("flames", { x: 1 + (i % 12), y: 0.7, z: 1 + (i % 7) });
+    for (let i = 0; i < 120; i += 1) own.update(1 / 60, null);
+    const ablaze = frameStats(scene);
+    note(`${MAX_FIRES} fires add ${ablaze.triangles - before.triangles} tri to the volcano`);
+    // The flames, their sparks and their smoke, each in one draw call.
+    expect(ablaze.drawCalls - before.drawCalls).toBeLessThanOrEqual(3);
+    // 145,000 triangles were measured in a match on the last stage, with 25 fires among them.
+    expect(ablaze.triangles - before.triangles).toBeGreaterThan(MAX_FIRES * 700);
+    expect(ablaze.triangles - before.triangles).toBeLessThan(75_000);
+    level.dispose();
+    own.dispose();
   });
 
   it("keeps the effects within their own draw-call budget", () => {
