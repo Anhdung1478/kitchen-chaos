@@ -36,7 +36,7 @@ export function ScoreCount({
       const elapsed = performance.now() - startAt;
       el.textContent = String(tallyValue(result, elapsed, MOTION_MS.story));
       if (elapsed < tallyMs(stars, MOTION_MS.story)) frame = requestAnimationFrame(step);
-      else
+      else if (score > 0)
         playMotion(el, [{ color: "var(--kc-gold-200)", offset: 0 }], {
           duration: FLASH_MS,
           easing: "linear",
