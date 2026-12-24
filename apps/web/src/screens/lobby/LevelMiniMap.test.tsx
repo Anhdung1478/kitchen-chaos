@@ -3,6 +3,7 @@ import { render } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { PlayerCount } from "../../net/protocol";
 import { showPictures } from "../../test/pictures";
+import { contrastRatio } from "../../ui/contrast";
 import { LevelMiniMap } from "./LevelMiniMap";
 
 // A stage whose id is not its theme's name: the starter kitchen's grid with the night market's look.
@@ -47,7 +48,14 @@ describe("LevelMiniMap", () => {
       [...container.querySelectorAll("[data-cell]")].map((c) => c.getAttribute("data-cell")),
     );
     expect([...kinds]).toEqual(expect.arrayContaining(["wall", "floor", "counter", "stove"]));
-    expect(container.querySelector('[data-cell="wall"]')).toHaveAttribute("fill", "#8B5E3C");
+    expect(container.querySelector('[data-cell="wall"]')).toHaveAttribute("fill", "#E9D8BA");
+  });
+
+  it("tells the steel sink of the starter kitchen from its blue counters", () => {
+    const { container } = render(<LevelMiniMap levelId="starter-kitchen" playerCount={2} />);
+    const fill = (kind: string) =>
+      container.querySelector(`[data-cell="${kind}"]`)?.getAttribute("fill") ?? "";
+    expect(contrastRatio(fill("sink"), fill("counter"))).toBeGreaterThan(1.7);
   });
 
   it("puts the food of each crate on it, once the pictures have loaded", () => {

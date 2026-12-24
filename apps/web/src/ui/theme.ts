@@ -54,9 +54,12 @@ export const MAP_COLORS: Readonly<Record<string, string>> = {
  * that the map lies in its plate and the stations are what is seen.
  */
 export const LEVEL_MAP_THEMES: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+  // Its counters are blue, so its sink is the pale steel it is made of, not the blue of the others.
   "starter-kitchen": {
-    counter: "#9FA89E",
+    wall: "#E9D8BA",
+    counter: "#7CA3C0",
     crate: "#B7773F",
+    sink: "#CDD5DB",
   },
   "night-market": {
     wall: "#5E3A2A",
