@@ -66,8 +66,8 @@ export function createBusyStreetMovers(kit: RendererKit, layout: LevelLayout): T
     const count = lanes.filter((lane) => lane.vehicle === id).length;
     if (count === 0) continue;
     const model = kit.registry.createSync(`vehicle:${id}`, { theme: THEME });
-    const rig = rigVehicle(model);
-    const parts = [rig.body, rig.front, rig.rear];
+    const rig = rigVehicle(model, id);
+    const parts = [rig.body, rig.wheels];
     vehicles[id] = {
       rig,
       crowd: createCrowd(kit, root, model, parts, count * CAPACITY.carsPerLane),
@@ -78,6 +78,7 @@ export function createBusyStreetMovers(kit: RendererKit, layout: LevelLayout): T
 
   return {
     root,
+    ...(signs && { still: signs.posts }),
     setWalkers(poses) {
       for (let i = 0; i < WALKER_LOOKS.length; i += 1) {
         const look = WALKER_LOOKS[i];
@@ -123,28 +124,29 @@ export function createBusyStreetMovers(kit: RendererKit, layout: LevelLayout): T
   };
 }
 
-/** A sign for each lane: the posts always stand there, and each lit sign shows one of its two lamps in turn. */
+/** A sign for each lane: the posts always stand there and are part of the scenery, and each lit sign shows one of its two lamps in turn. */
 function createSigns(
   kit: RendererKit,
   root: Group,
   layout: LevelLayout,
   lanes: readonly LaneLayout[],
-): { light(lit: readonly boolean[]): void } {
+): { posts: Group; light(lit: readonly boolean[]): void } {
   const model = kit.registry.createSync("prop:car-sign", { theme: THEME });
   const { post, lampA, lampB } = signParts(model);
   const places = lanes.map((lane) => signPlace(lane, layout));
 
-  const posts = createCrowd(kit, root, model, [post], lanes.length);
+  const posts = new Group();
   for (const place of places) {
-    model.position.copy(place);
-    posts.add();
+    const standing = post.clone();
+    standing.position.copy(place);
+    posts.add(standing);
   }
-  posts.show();
 
   // The two lamps are alike but for their place: one stands in for both.
   const homes = [lampA.position.clone(), lampB.position.clone()] as const;
   const lamps = createCrowd(kit, root, model, [lampA], lanes.length);
   return {
+    posts,
     light(lit) {
       const flash = kit.time.value * FLASH.perSecond;
       const turn = flash % 1;

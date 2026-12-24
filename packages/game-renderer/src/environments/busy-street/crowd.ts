@@ -1,4 +1,4 @@
-import { InstancedMesh, type Material, type Mesh, type Object3D } from "three";
+import { InstancedMesh, Matrix4, type Material, type Mesh, type Object3D } from "three";
 import type { RendererKit } from "../../kit.js";
 import { instancedMaterial } from "../../materials.js";
 
@@ -12,10 +12,13 @@ export interface Crowd {
   show(): void;
 }
 
+const copiesOf = (part: Mesh): number => (part instanceof InstancedMesh ? part.count : 1);
+
 /**
  * Draws copies of the meshes `parts` of `model`, with one instanced mesh for each geometry among them however many
  * copies there are: nine walkers cost a frame no more draw calls than one of each look, and parts that share a geometry
- * (the axles of a van) share a mesh, called after the first. The model itself is never drawn. Whoever moves the
+ * (the legs of the porter) share a mesh, called after the first; a part that is instanced itself (the wheels of a van)
+ * leaves all its copies. The model itself is never drawn. Whoever moves the
  * copies poses the model, calls `add`, and poses it for the next one. Nothing is made after this function returns.
  */
 export function createCrowd(
@@ -28,12 +31,14 @@ export function createCrowd(
   const groups = parts
     .filter((part, i) => parts.findIndex((other) => other.geometry === part.geometry) === i)
     .map((first) => parts.filter((part) => part.geometry === first.geometry));
-  const meshes = groups.map((group) => {
+  const each = groups.map((group) => group.reduce((sum, part) => sum + copiesOf(part), 0));
+  const meshes = groups.map((group, i) => {
     const part = group[0] as Mesh;
+    const material = part.material as Material;
     const mesh = new InstancedMesh(
       part.geometry,
-      instancedMaterial(kit.materials, part.material as Material),
-      capacity * group.length,
+      part instanceof InstancedMesh ? material : instancedMaterial(kit.materials, material),
+      capacity * (each[i] ?? 1),
     );
     mesh.name = `${model.name}|${part.name}`;
     mesh.castShadow = part.castShadow;
@@ -45,6 +50,7 @@ export function createCrowd(
     parent.add(mesh);
     return mesh;
   });
+  const matrix = new Matrix4();
   let count = 0;
   return {
     add() {
@@ -52,11 +58,18 @@ export function createCrowd(
       model.updateMatrixWorld();
       for (let i = 0; i < meshes.length; i += 1) {
         const group = groups[i];
-        if (group === undefined) continue;
+        const mesh = meshes[i];
+        if (group === undefined || mesh === undefined) continue;
+        let at = count * (each[i] ?? 1);
         for (let j = 0; j < group.length; j += 1) {
           const part = group[j];
-          if (part !== undefined)
-            meshes[i]?.setMatrixAt(count * group.length + j, part.matrixWorld);
+          if (part === undefined) continue;
+          for (let k = 0; k < copiesOf(part); k += 1) {
+            if (part instanceof InstancedMesh) part.getMatrixAt(k, matrix);
+            else matrix.identity();
+            mesh.setMatrixAt(at, matrix.premultiply(part.matrixWorld));
+            at += 1;
+          }
         }
       }
       count += 1;
@@ -68,7 +81,7 @@ export function createCrowd(
       for (let i = 0; i < meshes.length; i += 1) {
         const mesh = meshes[i];
         if (mesh === undefined) continue;
-        mesh.count = count * (groups[i]?.length ?? 1);
+        mesh.count = count * (each[i] ?? 1);
         mesh.visible = count > 0;
         mesh.instanceMatrix.needsUpdate = true;
       }

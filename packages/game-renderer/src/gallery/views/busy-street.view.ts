@@ -299,7 +299,7 @@ function buildVehicles(ctx: GalleryContext): Box3 {
       [7.2 + i, 1.6, Math.PI],
     ] as const) {
       const vehicle = registry.createSync(`vehicle:${id}`, { theme: "busy-street" });
-      rollWheels(rigVehicle(vehicle), x * 0.31);
+      rollWheels(rigVehicle(vehicle, id), x * 0.31);
       vehicle.position.set(x, 0, z);
       vehicle.rotation.y = yaw;
       ctx.scene.add(vehicle);

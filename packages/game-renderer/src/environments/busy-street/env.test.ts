@@ -1,5 +1,5 @@
 import { listLevels, type LevelDef } from "@kc/game-content";
-import { Color, InstancedMesh, Mesh, Raycaster, Vector3, type Object3D } from "three";
+import { Color, Mesh, Raycaster, Vector3, type Object3D } from "three";
 import { afterEach, describe, expect, it } from "vitest";
 import { createRendererKit, type RendererKit } from "../../kit";
 import { getModelMeta } from "../../meta";
@@ -119,11 +119,10 @@ describe.each(STAGES.map((l) => [l.id, l] as const))("env:busy-street round %s",
     view.root.updateMatrixWorld(true);
     const solid: Object3D[] = [];
     view.root.traverseVisible((o) => {
-      // Of the instanced meshes the floor lies under everything; the signs' posts stand.
-      if (o instanceof InstancedMesh ? o.name === "prop:car-sign|post" : o instanceof Mesh)
-        solid.push(o);
+      // The floor lies under everything. The rest is one mesh, with the posts of the signs in it.
+      if (o instanceof Mesh && o.name !== "floor") solid.push(o);
     });
-    expect(solid).toHaveLength(layout.lanes === undefined ? 1 : 2);
+    expect(solid.map((o) => o.name)).toEqual(["static-matte"]);
     const elevation = (CAMERA_ELEVATION_DEG * Math.PI) / 180;
     const toCamera = new Vector3(0, Math.sin(elevation), Math.cos(elevation));
     const ray = new Raycaster();

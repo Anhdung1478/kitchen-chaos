@@ -1,5 +1,13 @@
 import { getLevel, listLevels, TUNING, VEHICLES } from "@kc/game-content";
-import { InstancedMesh, Matrix4, Vector3, type Object3D } from "three";
+import {
+  Box3,
+  InstancedMesh,
+  Matrix4,
+  Vector3,
+  type BufferAttribute,
+  type Mesh,
+  type Object3D,
+} from "three";
 import { afterEach, describe, expect, it } from "vitest";
 import { VEHICLE_IDS, WALKER_LOOKS, type IngredientId, type VehicleId } from "../../keys";
 import { createRendererKit, type RendererKit } from "../../kit";
@@ -16,7 +24,7 @@ import { layoutFromAscii } from "../ascii-layout";
 import { fixtureLayoutOf } from "../fixtures";
 import { buildLevel, type LevelView } from "../level-builder";
 import { signParts } from "./car-sign";
-import { CAPACITY } from "./movers";
+import { CAPACITY, createBusyStreetMovers } from "./movers";
 import { rigVehicle, rollWheels } from "./vehicles";
 import { poseWalk, rigWalker } from "./walkers";
 
@@ -92,21 +100,50 @@ describe("the models", () => {
   });
 
   it.each(VEHICLE_IDS)("the wheels of the %s roll forward without slipping, and stand", (id) => {
-    const rig = rigVehicle(kit().registry.createSync(`vehicle:${id}`, { theme }));
+    const rig = rigVehicle(kit().registry.createSync(`vehicle:${id}`, { theme }), id);
     rollWheels(rig, 0);
-    for (const axle of [rig.front, rig.rear]) {
-      // Wheels as big as the axle is high stand on the road.
-      expect(measure(axle).box.min.y).toBeCloseTo(0, 2);
-      const top = new Vector3(0, 0.1, 0);
+    // Wheels as big as the axle is high stand on the road.
+    expect(measure(rig.wheels).box.min.y).toBeCloseTo(0, 2);
+    expect(rig.wheels.count).toBe(id === "van" ? 4 : 3);
+    /** Where a point over a wheel's middle is, seen from there. */
+    const top = (i: number): Vector3 => {
+      const at = new Matrix4();
+      rig.wheels.getMatrixAt(i, at);
+      expect(new Vector3().setFromMatrixPosition(at).y).toBeCloseTo(rig.radius, 6);
+      return new Vector3(0, 0.1, 0).applyMatrix4(at.setPosition(0, 0, 0));
+    };
+    for (let i = 0; i < rig.wheels.count; i += 1) {
       rollWheels(rig, 0);
-      const before = top.clone().applyEuler(axle.rotation).z;
-      rollWheels(rig, 0.02);
-      // The model drives towards +z, and the top of a rolling wheel goes ahead of its middle.
-      expect(top.clone().applyEuler(axle.rotation).z).toBeGreaterThan(before);
-      expect(axle.rotation.x).toBeCloseTo(0.02 / axle.position.y, 9);
-      rollWheels(rig, 0.02);
-      expect(axle.rotation.x).toBeCloseTo(0.02 / axle.position.y, 9);
+      expect(top(i).toArray()).toEqual([0, expect.closeTo(0.1, 6), 0]);
+      for (let again = 0; again < 2; again += 1) {
+        rollWheels(rig, 0.02);
+        // The model drives towards +z, and the top of a rolling wheel goes ahead of its middle.
+        const { y, z } = top(i);
+        expect(Math.atan2(z, y)).toBeCloseTo(0.02 / rig.radius, 6);
+      }
     }
+  });
+
+  it("the sidecar's wheel is the scooter's, squeezed, and stands under its mudguard", () => {
+    const { wheels } = rigVehicle(
+      kit().registry.createSync("vehicle:scooter", { theme }),
+      "scooter",
+    );
+    const widths = Array.from({ length: wheels.count }, (_, i) => {
+      const at = new Matrix4();
+      wheels.getMatrixAt(i, at);
+      const box = new Box3().setFromBufferAttribute(
+        wheels.geometry.getAttribute("position") as BufferAttribute,
+      );
+      const { x } = box.applyMatrix4(at).getSize(new Vector3());
+      return [Number(at.elements[12]?.toFixed(3)), x];
+    });
+    // Each with the bar over its hub.
+    expect(widths).toEqual([
+      [0.17, expect.closeTo(0.095, 3)],
+      [0.17, expect.closeTo(0.095, 3)],
+      [-0.312, expect.closeTo(0.063, 3)],
+    ]);
   });
 });
 
@@ -125,12 +162,16 @@ describe("the walkers", () => {
     porter.root.rotation.y = 0;
     poseWalk(porter, 1.3);
     porter.root.updateMatrixWorld(true);
-    for (const part of [porter.body, porter.left, porter.right]) {
-      const shown = copies(view, `walker:porter|${part.name}`);
-      expect(shown).toHaveLength(1);
-      expectMatrix(shown[0], part.matrixWorld);
-      expect(copies(view, `walker:shopper|${part.name}`)).toHaveLength(2);
-      expect(copies(view, `walker:tourist|${part.name}`)).toHaveLength(0);
+    expect(copies(view, "walker:porter|body")).toHaveLength(1);
+    expectMatrix(copies(view, "walker:porter|body")[0], porter.body.matrixWorld);
+    // His legs are alike and share a mesh; the limbs of the others carry different things.
+    const legs = copies(view, "walker:porter|limbs-left");
+    expect(legs).toHaveLength(2);
+    expectMatrix(legs[0], porter.left.matrixWorld);
+    expectMatrix(legs[1], porter.right.matrixWorld);
+    for (const part of ["body", "limbs-left", "limbs-right"]) {
+      expect(copies(view, `walker:shopper|${part}`)).toHaveLength(2);
+      expect(copies(view, `walker:tourist|${part}`)).toHaveLength(0);
     }
     const [first, second] = copies(view, "walker:shopper|body").map(placeOf);
     expect([first?.[0], first?.[2]]).toEqual([3.5, 7.5]);
@@ -167,7 +208,7 @@ describe("the cars and their signs", () => {
       ["van", 3, 5.5, Math.PI / 2, 3],
       ["scooter", 9, 6.5, -Math.PI / 2, -9],
     ] as const) {
-      const rig = rigVehicle(k.registry.createSync(`vehicle:${id}`, { theme }));
+      const rig = rigVehicle(k.registry.createSync(`vehicle:${id}`, { theme }), id);
       rig.root.position.set(x, 0, y);
       rig.root.rotation.y = yaw;
       rollWheels(rig, way);
@@ -175,18 +216,17 @@ describe("the cars and their signs", () => {
       const bodies = copies(view, `vehicle:${id}|body`);
       expect(bodies).toHaveLength(1);
       expectMatrix(bodies[0], rig.body.matrixWorld);
-      // The axles of the van are alike and share a mesh, those of the scooter are not.
-      const axles =
-        id === "van"
-          ? copies(view, "vehicle:van|axle-front")
-          : ["axle-front", "axle-rear"].flatMap((name) => copies(view, `vehicle:scooter|${name}`));
-      expect(axles).toHaveLength(2);
-      expectMatrix(axles[0], rig.front.matrixWorld);
-      expectMatrix(axles[1], rig.rear.matrixWorld);
+      const wheels = copies(view, `vehicle:${id}|wheels`);
+      expect(wheels).toHaveLength(rig.wheels.count);
+      wheels.forEach((wheel, i) => {
+        const own = new Matrix4();
+        rig.wheels.getMatrixAt(i, own);
+        expectMatrix(wheel, own.premultiply(rig.wheels.matrixWorld));
+      });
     }
     view.setCars([]);
     expect(copies(view, "vehicle:van|body")).toHaveLength(0);
-    expect(copies(view, "vehicle:scooter|axle-front")).toHaveLength(0);
+    expect(copies(view, "vehicle:scooter|wheels")).toHaveLength(0);
   });
 
   it.each([
@@ -201,7 +241,7 @@ describe("the cars and their signs", () => {
       // The point above the axle's middle: where it is ahead of the axle, along the way the car drives.
       const ahead = (distance: number): number => {
         view.setCars([{ vehicle, x: 5 + dx * distance, y: 5 + dy * distance, angle }]);
-        const [matrix] = copies(view, `vehicle:${vehicle}|axle-front`);
+        const [matrix] = copies(view, `vehicle:${vehicle}|wheels`);
         if (matrix === undefined) throw new Error("no axle");
         const axle = new Vector3().setFromMatrixPosition(matrix);
         const top = new Vector3(0, 0.1, 0).applyMatrix4(matrix).sub(axle);
@@ -210,14 +250,39 @@ describe("the cars and their signs", () => {
       const start = ahead(0);
       // 0.04 tiles on, a turn of less than a third of a radian.
       const turned = Math.atan2(Math.sin(ahead(0.04) - start), Math.cos(ahead(0.04) - start));
-      const { radius } = rigVehicle(kit().registry.createSync(`vehicle:${vehicle}`, { theme }));
+      const { radius } = rigVehicle(
+        kit().registry.createSync(`vehicle:${vehicle}`, { theme }),
+        vehicle,
+      );
       expect(turned).toBeCloseTo(0.04 / radius, 3);
     },
   );
 
   it("stands a sign beside each lane's entry, clear of every lane and of the walkers' gates", () => {
-    const posts = (view: LevelView): number[][] => copies(view, "prop:car-sign|post").map(placeOf);
-    expect(posts(level().view)).toEqual([
+    const posts = (layout: LevelLayout): number[][] => {
+      const k = kit();
+      const { still } = createBusyStreetMovers(k, layout);
+      const standing = still?.children ?? [];
+      // They are part of the merged scenery: every corner of each is there.
+      const scenery = buildLevel(k, layout).root.getObjectByName("static-matte") as Mesh;
+      const corners = new Set<string>();
+      const at = (mesh: Mesh, i: number): string =>
+        new Vector3()
+          .fromBufferAttribute(mesh.geometry.getAttribute("position"), i)
+          .applyMatrix4(mesh.matrixWorld)
+          .toArray()
+          .map((v) => v.toFixed(3))
+          .join();
+      for (let i = 0; i < scenery.geometry.getAttribute("position").count; i += 1)
+        corners.add(at(scenery, i));
+      for (const post of standing as Mesh[]) {
+        post.updateMatrixWorld();
+        for (let i = 0; i < post.geometry.getAttribute("position").count; i += 1)
+          expect(corners.has(at(post, i))).toBe(true);
+      }
+      return standing.map((post) => post.position.toArray());
+    };
+    expect(posts(fixtureLayoutOf(theme))).toEqual([
       [0.14, 0, 4.95],
       [16.86, 0, 7.05],
     ]);
@@ -226,7 +291,7 @@ describe("the cars and their signs", () => {
     if (cars?.id !== "cars") throw new Error("no two-way-street");
     const crates = twoWay.crates as Readonly<Record<string, IngredientId>>;
     const layout = layoutFromAscii(theme, twoWay.grid, crates, { lanes: cars.lanes });
-    expect(posts(level(layout).view)).toEqual([
+    expect(posts(layout)).toEqual([
       [7.95, 0, 0.14],
       [10.05, 0, 10.86],
     ]);
@@ -349,10 +414,10 @@ describe("the pools", () => {
       })),
     );
     expect(copies(view, "vehicle:van|body")).toHaveLength(CAPACITY.carsPerLane);
-    expect(copies(view, "vehicle:van|axle-front")).toHaveLength(2 * CAPACITY.carsPerLane);
+    expect(copies(view, "vehicle:van|wheels")).toHaveLength(4 * CAPACITY.carsPerLane);
   });
 
-  it("costs a frame at most 16 draw calls, however many are on the move", () => {
+  it("costs a frame at most 13 draw calls, however many are on the move", () => {
     const { view } = level();
     const movers = view.root.getObjectByName("movers");
     const meshes: Object3D[] = [];
@@ -360,6 +425,6 @@ describe("the pools", () => {
       if (o instanceof InstancedMesh) meshes.push(o);
     });
     expect(movers?.children).toHaveLength(meshes.length);
-    expect(meshes).toHaveLength(16);
+    expect(meshes).toHaveLength(13);
   });
 });

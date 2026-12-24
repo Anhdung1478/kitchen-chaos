@@ -28,6 +28,8 @@ interface Look {
   readonly body: () => PartSpec[];
   /** The limbs of the left leg (x > 0) or the right one: side is 1 or -1. */
   readonly limbs: (side: 1 | -1) => PartSpec[];
+  /** The limbs are legs only, each the other one moved aside: both are drawn from the left one's geometry. */
+  readonly alike?: true;
 }
 
 /** A leg from the hip to the ground, in a shoe that points forward. */
@@ -232,6 +234,7 @@ const PORTER: Look = {
     ];
   },
   limbs: (side) => leg(side, COLORS.porterTrousers, COLORS.porterTrousers, COLORS.shoe),
+  alike: true,
 };
 
 /** A visitor under a very wide straw hat, a camera on his chest and a round pack on his back. */
@@ -341,14 +344,17 @@ export function createWalker(ctx: ModelContext, look: WalkerLook): Object3D {
   const { kit } = ctx;
   const root = new Group();
   root.name = ctx.key;
-  const { body, limbs } = LOOKS[look];
+  const { body, limbs, alike } = LOOKS[look];
   for (const [name, parts] of [
     ["body", body],
     ["limbs-left", () => limbs(1)],
     ["limbs-right", () => limbs(-1)],
   ] as const) {
+    const moved = alike === true && name === "limbs-right";
     const mesh = new Mesh(
-      kit.geometries.get(`walker:${look}|${name}`, () => bakeParts(parts())),
+      moved
+        ? kit.geometries.get(`walker:${look}|limbs-left`, () => bakeParts(limbs(1)))
+        : kit.geometries.get(`walker:${look}|${name}`, () => bakeParts(parts())),
       kit.materials.matte,
     );
     mesh.name = name;
@@ -356,6 +362,7 @@ export function createWalker(ctx: ModelContext, look: WalkerLook): Object3D {
     mesh.receiveShadow = true;
     // Limbs are slanted by their matrix (swing), which no position, rotation and scale could say.
     if (name !== "body") mesh.matrixAutoUpdate = false;
+    if (moved) mesh.matrix.setPosition(-2 * HIP.x, 0, 0);
     root.add(mesh);
   }
   return withMeta(ctx, root, "walker");
@@ -395,7 +402,8 @@ function swing(limbs: Object3D, side: 1 | -1, reach: number, lift: number): void
   const m = limbs.matrix.elements;
   m[2] = -k * side * JOINT_SLOPE;
   m[6] = -k;
-  m[14] = k * JOINT_MIDDLE;
+  // The slant is measured from the walker's middle, from which the limbs may stand aside (m[12]).
+  m[14] = k * JOINT_MIDDLE + m[2] * (m[12] ?? 0);
   m[13] = lift;
   limbs.matrixWorldNeedsUpdate = true;
 }

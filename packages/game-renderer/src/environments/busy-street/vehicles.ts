@@ -1,6 +1,7 @@
-import { Group, Mesh, type Object3D } from "three";
+import { Group, InstancedMesh, Matrix4, Mesh, Vector3, type Object3D } from "three";
 import { bakeParts, type PartSpec } from "../../geometry.js";
 import type { VehicleId } from "../../keys.js";
+import { instancedMaterial } from "../../materials.js";
 import type { ModelContext } from "../../registry.js";
 import type { ColorValue, Vec3 } from "../../types.js";
 import { meshOf, withMeta } from "./model.js";
@@ -9,23 +10,21 @@ import { ball, bar, block, box, slab, tube, wire } from "./shapes.js";
 
 /*
  * The van and the scooter with its sidecar. They face +z and stand on y 0, and just fill the box that knocks a chef
- * out: 1.9 x 0.9 tiles and 1.3 x 0.7 (VEHICLES in game-content). Each has three meshes: the body and two axles, whose
- * wheels turn.
+ * out: 1.9 x 0.9 tiles and 1.3 x 0.7 (VEHICLES in game-content). Each has two meshes: the body, and
+ * all its wheels in one, which turn.
  */
 
-interface Axle {
-  readonly name: "axle-front" | "axle-rear";
-  readonly z: number;
+interface Wheels {
   readonly radius: number;
-  /** Axles of one vehicle with the same name here have the same wheels, and share their geometry. */
-  readonly wheels: string;
-  /** The wheels, round the axle's own middle. */
-  readonly parts: () => PartSpec[];
+  /** The width the wheel is modelled with; one that is narrower is the same wheel, squeezed. */
+  readonly width: number;
+  /** Where each stands: across the vehicle, along it, and its width. */
+  readonly at: readonly (readonly [x: number, z: number, width: number])[];
 }
 
 interface Vehicle {
   readonly body: () => PartSpec[];
-  readonly axles: readonly Axle[];
+  readonly wheels: Wheels;
 }
 
 /** A shape drawn from the side, [z, y], across the vehicle from -half to half in x, its long edges softened. */
@@ -44,29 +43,26 @@ function profile(
   };
 }
 
-/** A wheel at `x`; a bar over its hub shows that it turns. `width` along the axle. */
-function wheel(x: number, radius: number, width: number): PartSpec[] {
+/** A wheel round its own middle; a bar over its hub shows that it turns. `width` along the axle. */
+function wheel({ radius, width }: Wheels): PartSpec[] {
   const across: Vec3 = [0, 0, Math.PI / 2];
   const hub = radius * 0.62;
   return [
-    tube(radius, width, [x, 0, 0], COLORS.tyre, across, 14),
-    tube(hub, width + 0.012, [x, 0, 0], COLORS.hub, across, 12),
-    slab([width + 0.02, hub * 0.4, hub * 1.8], [x, 0, 0], COLORS.hubMark),
+    tube(radius, width, [0, 0, 0], COLORS.tyre, across, 14),
+    tube(hub, width + 0.012, [0, 0, 0], COLORS.hub, across, 12),
+    slab([width + 0.02, hub * 0.4, hub * 1.8], [0, 0, 0], COLORS.hubMark),
   ];
 }
 
-const VAN_WHEEL = { radius: 0.17, x: 0.392, width: 0.09 } as const;
-const vanWheels = (): PartSpec[] => [
-  ...wheel(-VAN_WHEEL.x, VAN_WHEEL.radius, VAN_WHEEL.width),
-  ...wheel(VAN_WHEEL.x, VAN_WHEEL.radius, VAN_WHEEL.width),
-];
+const VAN_WHEELS: Wheels = {
+  radius: 0.17,
+  width: 0.09,
+  at: [0.56, -0.56].flatMap((z) => [-0.392, 0.392].map((x) => [x, z, 0.09] as const)),
+};
 
 /** A rounded little delivery van: teal below, cream above, a yellow stripe between. */
 const VAN: Vehicle = {
-  axles: [
-    { name: "axle-front", z: 0.56, radius: VAN_WHEEL.radius, wheels: "axle", parts: vanWheels },
-    { name: "axle-rear", z: -0.56, radius: VAN_WHEEL.radius, wheels: "axle", parts: vanWheels },
-  ],
+  wheels: VAN_WHEELS,
   body: () => {
     const side = 0.425;
     const glassY = 0.76;
@@ -144,26 +140,20 @@ const RIDE = 0.17;
 const SIDECAR = -0.165;
 /** The middle of the tub along the scooter: its wheel stands beside the back half. */
 const TUB = -0.16;
-const SCOOTER_WHEEL = 0.125;
+const SCOOTER_WHEELS: Wheels = {
+  radius: 0.125,
+  width: 0.075,
+  // The scooter's own two, and the sidecar's narrower one.
+  at: [
+    [RIDE, 0.49, 0.075],
+    [RIDE, -0.4, 0.075],
+    [-0.312, -0.4, 0.05],
+  ],
+};
 
 /** A scooter with a helmeted rider, and a dog in goggles in the sidecar on its right. */
 const SCOOTER: Vehicle = {
-  axles: [
-    {
-      name: "axle-front",
-      z: 0.49,
-      wheels: "axle-front",
-      radius: SCOOTER_WHEEL,
-      parts: () => wheel(RIDE, SCOOTER_WHEEL, 0.075),
-    },
-    {
-      name: "axle-rear",
-      z: -0.4,
-      wheels: "axle-rear",
-      radius: SCOOTER_WHEEL,
-      parts: () => [...wheel(RIDE, SCOOTER_WHEEL, 0.075), ...wheel(-0.312, SCOOTER_WHEEL, 0.05)],
-    },
-  ],
+  wheels: SCOOTER_WHEELS,
   body: () => {
     const x = RIDE;
     const limb = (from: Vec3, to: Vec3, radius: number, color: ColorValue): PartSpec =>
@@ -236,54 +226,65 @@ const SCOOTER: Vehicle = {
 
 const VEHICLES: Readonly<Record<VehicleId, Vehicle>> = { van: VAN, scooter: SCOOTER };
 
-/** "vehicle:<id>": its children "body", "axle-front" and "axle-rear". */
+/** "vehicle:<id>": its children "body" and "wheels", an instanced mesh with a copy for each wheel. */
 export function createVehicle(ctx: ModelContext, id: VehicleId): Object3D {
   const { kit } = ctx;
+  const { matte } = kit.materials;
   const root = new Group();
   root.name = ctx.key;
-  const { body, axles } = VEHICLES[id];
-  const add = (name: string, parts: () => PartSpec[], shape = name): Mesh => {
-    const mesh = new Mesh(
-      kit.geometries.get(`vehicle:${id}|${shape}`, () => bakeParts(parts())),
-      kit.materials.matte,
-    );
-    mesh.name = name;
+  const shape = VEHICLES[id];
+  const body = new Mesh(
+    kit.geometries.get(`vehicle:${id}|body`, () => bakeParts(shape.body())),
+    matte,
+  );
+  body.name = "body";
+  const wheels = new InstancedMesh(
+    kit.geometries.get(`vehicle:${id}|wheel`, () => bakeParts(wheel(shape.wheels))),
+    instancedMaterial(kit.materials, matte),
+    shape.wheels.at.length,
+  );
+  wheels.name = "wheels";
+  for (const mesh of [body, wheels]) {
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     root.add(mesh);
-    return mesh;
-  };
-  add("body", body);
-  for (const { name, z, radius, wheels, parts } of axles)
-    add(name, parts, wheels).position.set(0, radius, z);
+  }
+  turnWheels(wheels, shape.wheels, 0);
   return withMeta(ctx, root, "vehicle");
 }
 
-/** A vehicle and its axles, found once when the level is built. */
+const MATRIX = new Matrix4();
+const NARROW = new Vector3(1, 1, 1);
+
+function turnWheels(wheels: InstancedMesh, { radius, width, at }: Wheels, turn: number): void {
+  for (let i = 0; i < at.length; i += 1) {
+    const spot = at[i];
+    if (spot === undefined) continue;
+    NARROW.x = spot[2] / width;
+    // An axle is as high as its wheels are big.
+    MATRIX.makeRotationX(turn).scale(NARROW).setPosition(spot[0], radius, spot[1]);
+    wheels.setMatrixAt(i, MATRIX);
+  }
+  wheels.instanceMatrix.needsUpdate = true;
+}
+
+/** A vehicle and its wheels, found once when the level is built. */
 export interface VehicleRig {
   readonly root: Object3D;
   readonly body: Mesh;
-  readonly front: Mesh;
-  readonly rear: Mesh;
+  readonly wheels: InstancedMesh;
+  readonly id: VehicleId;
   /** The radius of the wheels: how far one radian rolls. */
   readonly radius: number;
 }
 
-export function rigVehicle(root: Object3D): VehicleRig {
-  const front = meshOf(root, "axle-front");
-  // The axle is as high as its wheels are big.
-  return {
-    root,
-    body: meshOf(root, "body"),
-    front,
-    rear: meshOf(root, "axle-rear"),
-    radius: front.position.y,
-  };
+export function rigVehicle(root: Object3D, id: VehicleId): VehicleRig {
+  const wheels = meshOf(root, "wheels");
+  if (!(wheels instanceof InstancedMesh)) throw new Error(`rigVehicle: no wheels in ${root.name}`);
+  return { root, body: meshOf(root, "body"), wheels, id, radius: VEHICLES[id].wheels.radius };
 }
 
 /** Turns the wheels as far as they roll over `distance` tiles. */
 export function rollWheels(rig: VehicleRig, distance: number): void {
-  const turn = distance / rig.radius;
-  rig.front.rotation.x = turn;
-  rig.rear.rotation.x = turn;
+  turnWheels(rig.wheels, VEHICLES[rig.id].wheels, distance / rig.radius);
 }
