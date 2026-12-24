@@ -67,6 +67,8 @@ function layout(
     const v = (i % perSegment) / perSegment;
     return ring(spine(f, height(f)), tangent(f), up, thickness(f) * swell(v), sides);
   });
+  // A last ring of one point closes the end of the tail.
+  shells.push(ring(spine(1, height(1)), tangent(1), up, 0, sides));
   const neck = spine(0, height(0));
   const back = tangent(0);
   const forward: Vec3 = [-back[0], 0, -back[2]];
@@ -140,7 +142,7 @@ function layout(
 
 /**
  * One shrimp model: its parts and the vertex-colour step, from a single layout. Raw and cooked are the same curl of six
- * segments, so that one is known by the other: blue-grey with dark bands and a pink tail, or orange with pale bands.
+ * segments, so that one is known by the other: pale pink with plum bands and a pink tail, or orange with pale bands.
  */
 export function shrimpModel(
   cooked: boolean,

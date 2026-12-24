@@ -313,7 +313,7 @@ describe("protein family", () => {
     kit.dispose();
   });
 
-  it("draws the raw shrimp as the cooked one in blue-grey: the same outline, two eyes, none of the reds", () => {
+  it("draws the raw shrimp as the cooked one in pale pink: the same outline, two eyes, none of the reds", () => {
     const kit = proteinKit();
     const { band, rawTail, cooked, cookedStripe, cookedTail } = FOOD.shrimp;
     for (const hex of [band, rawTail, PALETTE.ink]) {

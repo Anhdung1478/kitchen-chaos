@@ -493,8 +493,8 @@ describe("buildLevel of the old kitchens", () => {
   // change one of these kitchens may write new numbers.
   it.each([
     ["starter-kitchen", 8, 75_059, "0e120acd"],
-    ["night-market", 14, 91_654, "e65c42cf"],
-    ["floating-restaurant", 13, 119_187, "89d10f62"],
+    ["night-market", 14, 91_672, "8517ae6d"],
+    ["floating-restaurant", 13, 119_205, "9de301de"],
     ["test-kitchen", 4, 21_373, "fb3b090a"],
   ] as const)("%s looks as before", (theme, drawCalls_, triangles, hash) => {
     const level = buildLevel(kit(), layoutOf(theme));
