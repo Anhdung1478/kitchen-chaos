@@ -10,6 +10,7 @@ import { LEVEL_FIXTURES } from "../fixtures.js";
 import { lawnParts } from "./garden-parts.js";
 import { outsideProps } from "./outside-parts.js";
 import { RAIL_Z, WALL, jarParts, paneParts, railParts, wallMatteParts } from "./wall-parts.js";
+import { wallTops } from "./wall-top-parts.js";
 
 /** The two hanging pans: the pan lathe scaled down and turned to hang by its handle from the bar. */
 const PANS = {
@@ -55,7 +56,8 @@ function placePan(geometry: BufferGeometry, tip: number, width: number, offset: 
 
 /**
  * The Starter Kitchen around the play area: a cottage kitchen in a garden. An upper back wall above the row-0 walls with
- * a picture rail, a window, a jar shelf, a utensil rail with two pans and a ladle and a clock; outside the grid a mown
+ * a picture rail, a window, a jar shelf, a utensil rail with two pans and a ladle and a clock; a line of tiles between two ledges along
+ * the top of every wall, with two low flower boxes at the front; outside the grid a mown
  * lawn with a flowering hedge on three sides, four trees, a picket fence, a path of stepping stones and a picnic table,
  * and by the walls two potted plants, a crate stack and a mop bucket. Baked by material; no animation.
  */
@@ -78,7 +80,7 @@ export function createStarterEnv(ctx: ModelContext): Object3D {
   root.add(
     lawn,
     layer(kit, layout, "env-wall", kit.materials.matte, () => wallMatteParts(width)),
-    ...outsideProps(layout).map((prop) =>
+    ...[...outsideProps(layout), ...wallTops(layout)].map((prop) =>
       layer(kit, layout, prop.name, kit.materials.matte, () => prop.parts),
     ),
     layer(kit, layout, "env-jars", kit.materials.glossy, () => jarParts(width)),

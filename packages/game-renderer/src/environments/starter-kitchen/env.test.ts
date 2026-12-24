@@ -5,7 +5,7 @@ import { createRendererKit, type RendererKit } from "../../kit";
 import { getModelMeta } from "../../meta";
 import { createLightingRig } from "../../scene/lighting";
 import { THEMES } from "../../style/palette";
-import { BUDGETS } from "../../style/proportions";
+import { BUDGETS, DIMENSIONS } from "../../style/proportions";
 import { measure } from "../../testing/model-assertions";
 import { layoutFromAscii } from "../ascii-layout";
 import { expectEnvRespectsGrid } from "../env-guard";
@@ -14,6 +14,7 @@ import { buildLevel } from "../level-builder";
 import { LAWN_Y } from "./garden-parts";
 import { GARDEN } from "./palette";
 import { wallPlan } from "./wall-parts";
+import { FRONT_WALL_MAX_Y } from "./wall-top-parts";
 
 const kits: RendererKit[] = [];
 const kit = (): RendererKit => {
@@ -198,6 +199,28 @@ describe("env:starter-kitchen", () => {
       );
     }
     level.dispose();
+  });
+
+  it("finishes the top of every wall within its own cells, low at the front", () => {
+    const env = kit().registry.createSync("env:starter-kitchen", { layout });
+    const { back, side, front } = DIMENSIONS.wallHeight;
+    const { width, height } = layout;
+    for (const [name, y, top, cells] of [
+      ["env-top-back", back, back + 0.1, [0, 0, width, 1]],
+      ["env-top-left", side, side + 0.1, [0, 1, 1, height - 1]],
+      ["env-top-right", side, side + 0.1, [width - 1, 1, width, height - 1]],
+      ["env-top-front", front, FRONT_WALL_MAX_Y, [0, height - 1, width, height]],
+    ] as const) {
+      const box = new Box3().setFromObject(meshes(env).find((m) => m.name === name) as Mesh);
+      expect(box.min.y, name).toBeGreaterThanOrEqual(y - 0.1);
+      expect(box.max.y, name).toBeLessThanOrEqual(top);
+      expect(box.min.x, name).toBeGreaterThanOrEqual(cells[0]);
+      expect(box.min.z, name).toBeGreaterThanOrEqual(cells[1]);
+      expect(box.max.x, name).toBeLessThanOrEqual(cells[2]);
+      expect(box.max.z, name).toBeLessThanOrEqual(cells[3]);
+    }
+    // Lower than the worktops behind it: what lies on the front row is never hidden.
+    expect(FRONT_WALL_MAX_Y).toBeLessThan(0.62);
   });
 
   it("dresses the back wall with jars, a window, a rail and a clock above 1.4", () => {
