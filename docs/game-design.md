@@ -878,7 +878,7 @@ Chef build: a rounded capsule body with a short torso and a big head, stubby arm
 - **Lighting:** a warm key light with soft shadows (PCF), a hemisphere fill, and AO (N8AO) at the High setting.
 - **Readability:** stations have unique shapes and an icon decal. Ingredients are large and brightly coloured, and each state has a clearly different shape or colour. Progress rings float above stations.
 - **Level themes:**
-  - **Starter Kitchen:** cream tiles and wooden counters.
+  - **Starter Kitchen:** a cottage kitchen in a garden: a cream and sand checker floor, blue worktops on cream cabinets, and a mown lawn with a flowering hedge, trees and a picket fence around it.
   - **Night Market:** dark-blue night with string lights and stall awnings.
   - **Floating Restaurant:** wooden decks, water with a moving shader, lanterns.
   - **Busy Street:** a paved town street in daylight, with a painted road, car signs and people passing through.
