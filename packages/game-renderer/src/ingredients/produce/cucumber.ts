@@ -10,11 +10,11 @@ const C = FOOD.cucumber;
 const rad = (deg: number): number => (deg * Math.PI) / 180;
 
 const RADIUS = 0.08;
-const LENGTH = 0.4;
+const LENGTH = 0.385;
 /** How far each end turns off the middle. */
 const BEND = rad(12);
 /** The knife goes through at a slant, so that the cut end looks up at the camera and not only to the side. */
-const SLANT = Math.tan(rad(42));
+const SLANT = Math.tan(rad(48));
 /** Share of the full radius along the body, from the cut end to the stalk. */
 const GIRTH = [
   [0, 0.93],

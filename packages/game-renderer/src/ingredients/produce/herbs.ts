@@ -8,6 +8,9 @@ import { centred, leafOutline, placeGroup, rotationFromAxes, spread } from "./sh
 const C = FOOD.herbs;
 const rad = (deg: number): number => (deg * Math.PI) / 180;
 
+/** The bunch is laid out 0.4 long and drawn this much larger. */
+const SIZE = 1.1;
+
 /** One leaf along x from its stalk: a pointed oval, folded a little along its vein, its tip hanging. */
 function leaf(length: number, width: number, color: ColorValue): PartSpec[] {
   const rows = spread(5, 0, 1).map((t): Vec3[] => {
@@ -86,7 +89,11 @@ export function herbsRaw(): LookBuild {
       ),
     );
   }
-  return { parts: centred(parts), material: "matte", layer: "topping", pieces: 1 };
+  const sized = parts.map((part): PartSpec => {
+    const [x, y, z] = part.position ?? [0, 0, 0];
+    return { ...part, scale: SIZE, position: [x * SIZE, y * SIZE, z * SIZE] };
+  });
+  return { parts: centred(sized), material: "matte", layer: "topping", pieces: 1 };
 }
 
 /** Radius of the round heap of chopped herbs and how flat it is. */
