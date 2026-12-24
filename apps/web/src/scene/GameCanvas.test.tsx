@@ -94,7 +94,7 @@ describe("GameCanvas", () => {
   it.each([
     ["production", false],
     ["development", true],
-    ["test", true],
+    ["test", false],
   ] as const)(
     "lets three read shader logs in a %s build: %s (reading one waits for the GPU)",
     (mode, on) => {

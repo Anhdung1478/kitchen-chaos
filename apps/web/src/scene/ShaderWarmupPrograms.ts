@@ -62,13 +62,14 @@ export function programsReady(gl: { info: { programs: readonly object[] | null }
 }
 
 /**
- * Whether three reads the shader logs (`debug.checkShaderErrors`): every build but a production one
- * (development, the e2e `test` mode, unit tests). Keyed on the mode, not on DEV: the repo's .env sets
- * NODE_ENV=development, which makes DEV true in `vite build` too. Reading a log waits for the GPU, a
- * stall behind every compile in flight at match start; LinkCheck still reports failed links there.
+ * Whether three reads the shader logs (`debug.checkShaderErrors`): in development only. Keyed on the
+ * mode, not on DEV: the repo's .env sets NODE_ENV=development, which makes DEV true in `vite build`
+ * too. Reading a log waits for the GPU, a stall behind every compile in flight at match start; in the
+ * e2e `test` mode, where the pages share one software GPU, each read also waits for the other pages'
+ * frames (many seconds in all). LinkCheck reports failed links in every mode.
  */
 export function shaderLogsWanted(mode: string = import.meta.env.MODE): boolean {
-  return mode !== "production";
+  return mode === "development";
 }
 
 const LINK_STATUS = 0x8b82;
@@ -93,7 +94,7 @@ interface CheckedProgram {
 /**
  * Reads each program's link status once its compile has finished (then the read no longer waits for
  * the driver) and reports every failure on the console, with the program's name and material type.
- * Production builds do not let three read the logs (shaderLogsWanted), so a failed link would be
+ * Outside development three does not read the logs (shaderLogsWanted), so a failed link would be
  * silent: a blank kitchen or missing meshes. Where three reads them it reports the failure itself;
  * this then only counts it. `failed` is what the debug hook shows.
  */
