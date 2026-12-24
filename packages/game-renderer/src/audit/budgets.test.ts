@@ -24,6 +24,7 @@ import {
   type ModelKey,
 } from "../keys";
 import { createRendererKit, type RendererKit } from "../kit";
+import { createTargetHighlight } from "../overlays/highlight";
 import { createOverlayLayer } from "../overlays/overlay-layer";
 import { THEME_SHAPES } from "../stations/tiles";
 import { isDynamic } from "../meta";
@@ -216,7 +217,8 @@ const ITEM_KEYS = ALL_MODEL_KEYS.filter((k) => {
   );
 });
 
-/** A level with everything on the move, four chefs, 40 items, every effect, text and overlays, after one second. */
+/** A level with everything on the move, four chefs, 40 items, every effect, text and overlays, and the outline of the
+ * station that takes the most draw calls to outline, after one second. */
 function busyFrame(kit: RendererKit, layout: LevelLayout, fires: readonly LevelStationLayout[]) {
   const scene = new Scene();
   const level = buildLevel(kit, layout);
@@ -253,6 +255,15 @@ function busyFrame(kit: RendererKit, layout: LevelLayout, fires: readonly LevelS
   scene.add(overlays.root);
   overlays.setRing("a", { x: 4, y: 1, z: 4 }, { kind: "cook", progress: 0.5 });
   overlays.setWarning("a", { x: 4, y: 1.3, z: 4 });
+  // The outline of what the player faces: a match draws one, whoever else plays.
+  const highlight = createTargetHighlight(kit);
+  scene.add(highlight.root);
+  const cost = (s: LevelStationLayout | undefined): number => {
+    highlight.setTarget(s === undefined ? null : level.stationProxy(s.id));
+    return frameStats(highlight.root).drawCalls;
+  };
+  const faced = layout.stations.reduce((a, b) => (cost(b) > cost(a) ? b : a));
+  expect(cost(faced)).toBeGreaterThan(1);
   for (let i = 0; i < 60; i += 1) {
     for (const chef of chefs)
       chef.update(1 / 60, {
@@ -266,7 +277,7 @@ function busyFrame(kit: RendererKit, layout: LevelLayout, fires: readonly LevelS
   }
   expect(items.children).toHaveLength(40);
   expect(fx.stats().live).toBeGreaterThan(0);
-  return { scene, stats: frameStats(scene) };
+  return { scene, faced, outline: frameStats(highlight.root).drawCalls, stats: frameStats(scene) };
 }
 
 /** The game's rule: with more fires than this they share the smoke and the sparks of so many. */
@@ -279,9 +290,9 @@ describe("budgets: a busy frame", () => {
   // stage before it did to the clock must not choose which lamps are lit.
   it.each(STAGES)("$id stays within 140 draw calls and 300,000 triangles", ({ id, layout }) => {
     const own = createRendererKit();
-    const { scene, stats } = busyFrame(own, layout, []);
+    const { scene, stats, faced, outline } = busyFrame(own, layout, []);
     note(
-      `frame ${layout.theme.padEnd(20)} ${id.padEnd(20)} (level, 4 chefs, 40 items, fx, text, overlays) ${stats.triangles} tri ${stats.drawCalls} calls`,
+      `frame ${layout.theme.padEnd(20)} ${id.padEnd(20)} (level, 4 chefs, 40 items, fx, text, overlays, outline) ${stats.triangles} tri ${stats.drawCalls} calls (${outline} for the ${faced.type})`,
     );
     expect(stats.drawCalls).toBeLessThanOrEqual(BUDGETS.frame.drawCalls);
     expect(stats.triangles).toBeLessThanOrEqual(BUDGETS.frame.triangles ?? Infinity);
