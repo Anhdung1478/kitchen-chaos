@@ -66,8 +66,14 @@ export function fireShape(stream: Uint32Array): FireShape {
   return shape;
 }
 
-const RINGS = 9;
-const SIDES = 9;
+/** Rings and sides of a tongue: 144 triangles. */
+const FINE = [9, 9] as const;
+/**
+ * The same tongue in 60 triangles. Once more than LEAN_FROM fires burn, all are drawn with it: at the size of the game
+ * the outlines differ by about two pixels at most, and a kitchen full of fires stays within the triangles of a frame.
+ */
+const COARSE = [6, 6] as const;
+export const LEAN_FROM = 8;
 /** How far the tip leans to +x, against the height. */
 const LEAN = 0.2;
 
@@ -77,7 +83,7 @@ function teardrop(t: number): number {
 }
 
 /** One tongue, 1 high and about 1 wide, its foot at the origin, coloured from foot to tip. */
-export function tongueGeometry(): BufferGeometry {
+export function tongueGeometry([RINGS, SIDES]: readonly [number, number] = FINE): BufferGeometry {
   const stops = [
     [0, linearRgb(PALETTE.fireFoot)],
     [0.3, linearRgb(PALETTE.fireFoot)],
@@ -152,8 +158,10 @@ const MATRIX = new Matrix4();
  * match start, as the empty mesh is in it from the first frame, so that a first fire waits for nothing.
  */
 export function createFlames(kit: RendererKit): Flames {
+  const fine = kit.geometries.get("fx:flame", () => tongueGeometry(FINE));
+  const lean = kit.geometries.get("fx:flame-lean", () => tongueGeometry(COARSE));
   const mesh = new InstancedMesh(
-    kit.geometries.get("fx:flame", tongueGeometry),
+    fine,
     instancedMaterial(kit.materials, kit.materials.unlit),
     MAX_FIRES * TONGUES,
   );
@@ -194,6 +202,7 @@ export function createFlames(kit: RendererKit): Flames {
       // An empty kitchen uploads nothing.
       if (next > 0) mesh.instanceMatrix.needsUpdate = true;
       mesh.count = next;
+      mesh.geometry = next > LEAN_FROM * TONGUES ? lean : fine;
     },
     dispose() {
       mesh.dispose();

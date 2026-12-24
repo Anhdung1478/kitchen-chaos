@@ -8,7 +8,7 @@ import {
   type Material,
 } from "three";
 import { describe, expect, it } from "vitest";
-import { linearRgb } from "../geometry";
+import { linearRgb, triangleCount } from "../geometry";
 import { createRendererKit, type RendererKit } from "../kit";
 import { instancedMaterial } from "../materials";
 import { setModelMeta } from "../meta";
@@ -16,7 +16,7 @@ import { createPrng } from "../prng";
 import { createSmokeWisp } from "../props/smoke-wisp";
 import { CAMERA_ELEVATION_DEG } from "../scene/camera";
 import { FOOD } from "../style/palette";
-import { FLAME, TONGUES } from "./flames";
+import { FLAME, LEAN_FROM, MAX_FIRES, TONGUES, tongueGeometry } from "./flames";
 import { createFxSystem, fxColorFor, type FxSystem } from "./fx-system";
 import {
   FX_BURST_KINDS,
@@ -135,11 +135,11 @@ describe("createFxSystem", () => {
     expect(haze).toBe(variant(kit.materials.custom("fx-haze", () => kit.materials.unlit)));
     if (!(haze instanceof ShaderMaterial)) throw new Error("the haze has a shader of its own");
     expect(haze).toMatchObject({ transparent: true, depthWrite: false, depthTest: true });
-    expect(haze.vertexColors).toBe(true);
-    // Its shader takes the ball's positions for normals: a unit ball round the origin.
-    const ball = meshOf(fx, "haze").geometry.getAttribute("position");
-    for (let i = 0; i < ball.count; i += 1)
-      expect(Math.hypot(ball.getX(i), ball.getY(i), ball.getZ(i))).toBeCloseTo(1, 5);
+    // Its shader draws the unit ball on a square that reaches from -1 to 1 in x and y.
+    const square = meshOf(fx, "haze").geometry;
+    expect(triangleCount(square)).toBe(2);
+    expect(square.boundingBox?.min.toArray()).toEqual([-1, -1, 0]);
+    expect(square.boundingBox?.max.toArray()).toEqual([1, 1, 0]);
     const confetti = meshOf(fx, "confetti").material;
     const base = kit.materials.custom("fx-confetti", () => kit.materials.unlit);
     expect(confetti).toBe(variant(base));
@@ -357,6 +357,39 @@ describe("createFxSystem", () => {
     expect(liveInstances(fx, "flame")).toEqual(still);
     expect(liveInstances(fx, "spark")).toHaveLength(0);
     expect(liveInstances(fx, "haze").length).toBeGreaterThan(0);
+  });
+
+  it("draws many fires with leaner tongues of the same outline, and at most 64", () => {
+    const { kit, fx } = setup();
+    const loops = Array.from({ length: LEAN_FROM }, (_, i) =>
+      fx.loop("flames", { x: i, y: 0, z: 0 }),
+    );
+    steps(kit, 30);
+    const mesh = meshOf(fx, "flame");
+    expect(triangleCount(mesh.geometry)).toBe(144);
+    const last = fx.loop("flames", { x: 9, y: 0, z: 0 });
+    steps(kit, 30);
+    expect(triangleCount(mesh.geometry)).toBe(60);
+    last.stop();
+    steps(kit, 30);
+    expect(triangleCount(mesh.geometry)).toBe(144);
+    for (const loop of loops) loop.stop();
+    for (let i = 0; i < MAX_FIRES + 6; i += 1) fx.loop("flames", { x: i, y: 0, z: 2 });
+    steps(kit, 30);
+    expect(mesh.count).toBe(MAX_FIRES * TONGUES);
+
+    // The same outline: every side of the two within 0.07 of a tongue's height.
+    const box = (sides: readonly [number, number]) => {
+      const geometry = tongueGeometry(sides);
+      geometry.computeBoundingBox();
+      return geometry.boundingBox;
+    };
+    const fine = box([9, 9]);
+    const lean = box([6, 6]);
+    for (const axis of ["x", "y", "z"] as const) {
+      expect(Math.abs((fine?.min[axis] ?? 0) - (lean?.min[axis] ?? 1))).toBeLessThan(0.07);
+      expect(Math.abs((fine?.max[axis] ?? 0) - (lean?.max[axis] ?? 1))).toBeLessThan(0.07);
+    }
   });
 
   it("lets a fire die down where it stood when its loop stops or its object goes", () => {
