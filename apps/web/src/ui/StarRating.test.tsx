@@ -14,4 +14,13 @@ describe("StarRating", () => {
     render(<StarRating stars={1} captions={["100", "200", "300"]} />);
     expect(screen.getByText("200")).toBeInTheDocument();
   });
+
+  it("bursts round each star won as it comes, and round no other", () => {
+    const { container, rerender } = render(<StarRating stars={2} reveal={900} />);
+    const rays = container.querySelectorAll("path");
+    expect(rays).toHaveLength(2);
+    expect(rays[0]?.getAttribute("d")?.match(/M/g)).toHaveLength(12);
+    rerender(<StarRating stars={2} />);
+    expect(container.querySelectorAll("path")).toHaveLength(0);
+  });
 });
