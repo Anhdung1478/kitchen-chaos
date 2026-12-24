@@ -1,8 +1,9 @@
-import { Box3, Color, Mesh, Vector3, type Object3D } from "three";
+import { Box3, Color, Frustum, Matrix4, Mesh, Vector3, type Object3D } from "three";
 import { afterEach, describe, expect, it } from "vitest";
 import { triangleCount } from "../../geometry";
 import { createRendererKit, type RendererKit } from "../../kit";
 import { getModelMeta } from "../../meta";
+import { createLightingRig } from "../../scene/lighting";
 import { THEMES } from "../../style/palette";
 import { BUDGETS } from "../../style/proportions";
 import { measure } from "../../testing/model-assertions";
@@ -167,6 +168,36 @@ describe("env:starter-kitchen", () => {
     expect(boxOf("env-left").max.x).toBeLessThanOrEqual(0);
     expect(boxOf("env-right").min.x).toBeGreaterThanOrEqual(width);
     expect(boxOf("env-path").max.z).toBeLessThan(0);
+  });
+
+  it.each([
+    [12, 9],
+    [14, 10],
+  ])("has the trees on the right throw their whole shadow, in a kitchen of %i x %i", (w, h) => {
+    const wall = "#".repeat(w);
+    const rows = [wall, ...Array.from({ length: h - 2 }, () => `#${".".repeat(w - 2)}#`), wall];
+    const k = kit();
+    const level = buildLevel(k, layoutFromAscii("starter-kitchen", rows, {}));
+    const rig = createLightingRig(k, "starter-kitchen");
+    rig.fitShadow(level.bounds);
+    const camera = rig.key.shadow.camera;
+    camera.updateMatrixWorld(true);
+    const frustum = new Frustum().setFromProjectionMatrix(
+      new Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
+    );
+    const light = rig.key.position.clone().sub(rig.key.target.position).normalize();
+    const env = k.registry.createSync("env:starter-kitchen", { layout: level.layout });
+    const right = meshes(env).filter((m) => m.name === "env-right");
+    // Only trees reach this height out there: the mop leans by the wall.
+    const crowns = right.flatMap(vertices).filter((v) => v.x > w + 1 && v.y > 0.8);
+    expect(crowns.length).toBeGreaterThan(0);
+    for (const v of crowns) {
+      const onLawn = v.clone().addScaledVector(light, -(v.y - LAWN_Y) / light.y);
+      expect(frustum.containsPoint(v) && frustum.containsPoint(onLawn), v.toArray().join()).toBe(
+        true,
+      );
+    }
+    level.dispose();
   });
 
   it("dresses the back wall with jars, a window, a rail and a clock above 1.4", () => {

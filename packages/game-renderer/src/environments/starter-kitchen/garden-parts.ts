@@ -185,16 +185,17 @@ export function leftGarden({ height }: LevelLayout): PartSpec[] {
     ...sideHedge(-HEDGE.beside, 0),
     ...tree(-3.2, 1.5, 1.25, 0),
     ...tree(-3.6, height - 0.5, 1.1, 1),
+    ...picnicTable(-3.2, 5.2),
     ...fence(0, -1),
   ];
 }
 
+/** The sun throws the shadows out here to the right: its shadow map ends behind the trees, so they stand no further back. */
 export function rightGarden({ width }: LevelLayout): PartSpec[] {
   return [
     ...sideHedge(width + HEDGE.beside, 3),
-    ...tree(width + 3.4, 5.5, 1.35, 1),
-    ...tree(width + 2.9, -0.4, 1, 0),
+    ...tree(width + 2.6, 3, 1, 0),
+    ...tree(width + 3.2, 6.6, 1.3, 1),
     ...fence(width, 1),
-    ...picnicTable(width + 3.2, 2.6),
   ];
 }
