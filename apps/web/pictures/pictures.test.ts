@@ -228,6 +228,13 @@ describe("a fingerprint", () => {
     expect(sameFingerprint(before, sceneFingerprint(mesh))).toBe(false);
   });
 
+  it("notices a change of the order parts are drawn in", () => {
+    const mesh = new Mesh(new BoxGeometry(), new MeshBasicMaterial({ transparent: true }));
+    const before = sceneFingerprint(mesh);
+    mesh.renderOrder = 1;
+    expect(sameFingerprint(before, sceneFingerprint(mesh))).toBe(false);
+  });
+
   it("notices a change in a shader's list of vectors", () => {
     const material = new ShaderMaterial({ uniforms: { spots: { value: [new Vector4()] } } });
     const mesh = new Mesh(new BoxGeometry(), material);

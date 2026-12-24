@@ -61,6 +61,7 @@
       "ingredient:curry-block:cooked:boil",
       "ingredient:potato:cooked:boil",
       "ingredient:carrot:cooked:boil",
+      "ingredient:pork:chopped",
       "ingredient:bread:raw",
       "ingredient:pork:raw",
       "ingredient:cucumber:raw",
@@ -82,7 +83,7 @@
   },
   {
     "name": "chefs",
-    "cell": 176,
+    "cell": 256,
     "columns": 3,
     "keys": ["chef:tomato", "chef:basil", "chef:blueberry", "chef:mango", "chef:taro", "chef:peach"]
   }

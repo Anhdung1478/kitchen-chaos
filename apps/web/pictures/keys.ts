@@ -37,13 +37,13 @@ const plan = (name: SheetPlan["name"], cell: number, keys: string[]): SheetPlan 
   keys,
 });
 
-/** Everything the app shows a picture of. Food shows at up to 75 CSS pixels, chefs at up to 88. */
+/** Everything the app shows a picture of. Food shows at up to 75 CSS pixels, chefs at up to 128. */
 export function sheetPlans(): SheetPlan[] {
   return [
     plan("food", 160, foodKeys()),
     plan(
       "chefs",
-      176,
+      256,
       CHEFS.map((c) => `chef:${c.id}`),
     ),
   ];

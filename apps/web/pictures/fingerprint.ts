@@ -128,6 +128,8 @@ function printScene(print: Fingerprinter, root: Object3D, shadows = false): void
   root.traverseVisible((o) => {
     print.text(o.type);
     print.numbers("place", o.matrixWorld.elements);
+    // See-through parts lie over one another in this order.
+    print.numbers("order", [o.renderOrder]);
     if (o instanceof Light) printSettings(print, o);
     if (o instanceof DirectionalLight) {
       print.numbers("target", o.target.matrixWorld.elements);
