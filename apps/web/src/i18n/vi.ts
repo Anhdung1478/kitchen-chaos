@@ -57,7 +57,7 @@ export const vi: Messages = {
       username: "Tên đăng nhập",
       usernameHint: "3–20 ký tự: chữ, số hoặc _",
       email: "Email",
-      emailHint: "Để đăng nhập và đặt lại mật khẩu khi bạn quên.",
+      emailHint: "Để đăng nhập và đặt lại mật khẩu khi quên.",
       password: "Mật khẩu",
       passwordHint: "Ít nhất 8 ký tự",
       submit: "Tạo tài khoản",
