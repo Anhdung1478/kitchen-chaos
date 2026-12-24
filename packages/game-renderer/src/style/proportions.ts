@@ -96,6 +96,12 @@ function budgetTable<K extends string>(table: Record<K, Budget>): Readonly<Recor
   return table;
 }
 
+/**
+ * The budgets count the objects of the scene in a single pass, and so do the tests. A real frame draws more on top:
+ * the shadows, and at High ambient occlusion and bloom too. Do not hold what a browser draws against `frame`: four
+ * players on the last stage of the Floating Restaurant were measured at High, all passes, at 282,815 triangles and
+ * 142 draw calls at the start, and 294,755 and 165 with a fire on all 16 places that can burn there.
+ */
 export const BUDGETS = budgetTable({
   ingredient: { triangles: 1500, drawCalls: 2 },
   "filled-bread": { triangles: 5000, drawCalls: 3 },

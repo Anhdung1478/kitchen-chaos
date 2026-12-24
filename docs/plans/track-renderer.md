@@ -533,6 +533,8 @@ These limits are enforced by tests (Tasks 3, 14 and 21). Triangles are counted f
 | Effects (all pools) | capacity-bound | ≤ 6 particle draw calls + 2 text + 3 overlay |
 | Frame with 4 chefs, 40 items, effects | ≤ 300,000 | ≤ 140 |
 
+Both frame limits count the scene's objects in a single pass. A real frame draws more on top: the shadows, and at High ambient occlusion and bloom too. So these limits must not be compared with what a browser draws. Measured with four players on the last stage of the Floating Restaurant (1280×720 at High, all passes, 2026-12-25): 282,815 triangles and 142 draw calls at the start, 294,755 and 165 with a fire on all 16 places that can burn there.
+
 ## Parallelism map
 
 ```
