@@ -1,8 +1,8 @@
-import { Group, Mesh, type BufferGeometry } from "three";
+import { Matrix4, Mesh, type BufferGeometry, type InstancedMesh } from "three";
 import { bakeParts } from "../../geometry.js";
 import type { RendererKit } from "../../kit.js";
 import { markDynamic } from "../../meta.js";
-import { createGlowSprites } from "../../overlays/glow.js";
+import type { GlowSource } from "../../overlays/glow.js";
 import { createPrng } from "../../prng.js";
 import { mix } from "../../stations/shared.js";
 import type { ColorValue, LevelLayout, Vec3 } from "../../types.js";
@@ -136,13 +136,11 @@ export function createCone(kit: RendererKit, layout: LevelLayout): Mesh[] {
 }
 
 /**
- * "cone-glow": a dome of melt in the crater with a halo round it. movers.ts scales the whole of it with the rumble. The
- * halo is off at low quality, as every halo is; the dome shows the rumble there.
+ * "cone-glow": a dome of melt in the crater. movers.ts scales it with the rumble, and the halo round it (`swellHalo`),
+ * which is off at low quality, as every halo is; the dome shows the rumble there.
  */
-export function createConeGlow(kit: RendererKit, layout: LevelLayout): Group {
-  const glow = new Group();
-  glow.name = "cone-glow";
-  const dome = new Mesh(
+export function createConeGlow(kit: RendererKit, layout: LevelLayout): Mesh {
+  const glow = new Mesh(
     kit.geometries.get("env:volcano-rim|glow", () =>
       bakeParts([
         {
@@ -161,10 +159,30 @@ export function createConeGlow(kit: RendererKit, layout: LevelLayout): Group {
     ),
     kit.materials.unlit,
   );
-  dome.name = "cone-glow-dome";
-  const halo = createGlowSprites(kit, [{ at: [0, 0.1, 0], radius: 0.42, color: COLORS.halo }]);
-  glow.add(dome, halo);
+  glow.name = "cone-glow";
   glow.position.set(...craterOf(layout));
   markDynamic(glow);
   return glow;
+}
+
+/** The halo round the dome: the first of the kitchen's halos, which are drawn together ("env-halos"). */
+export function coneHalo(layout: LevelLayout): GlowSource {
+  const [x, y, z] = craterOf(layout);
+  return { at: [x, y + 0.1, z], radius: 0.42, color: COLORS.halo };
+}
+
+/** What makes that halo `size` times as large, growing out of the crater as the dome does. Allocates nothing. */
+export function swellHalo(halos: InstancedMesh, layout: LevelLayout): (size: number) => void {
+  const [x, y, z] = craterOf(layout);
+  const rest = new Matrix4();
+  halos.getMatrixAt(0, rest);
+  const matrix = new Matrix4();
+  let shown = 1;
+  return (size) => {
+    if (size === shown) return;
+    shown = size;
+    matrix.makeScale(size, size, size).setPosition(x * (1 - size), y * (1 - size), z * (1 - size));
+    halos.setMatrixAt(0, matrix.multiply(rest));
+    halos.instanceMatrix.needsUpdate = true;
+  };
 }

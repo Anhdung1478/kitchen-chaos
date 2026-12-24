@@ -1,6 +1,7 @@
 import {
   Box3,
   Color,
+  Group,
   InstancedMesh,
   Matrix4,
   Mesh,
@@ -14,6 +15,7 @@ import {
 import { afterEach, describe, expect, it } from "vitest";
 import { triangleCount } from "../../geometry";
 import { createRendererKit, type RendererKit } from "../../kit";
+import { floorGeometry } from "../../stations/tiles";
 import { BUDGETS } from "../../style/proportions";
 import { measure } from "../../testing/model-assertions";
 import type { EruptionPose } from "../../types";
@@ -93,7 +95,11 @@ describe("without any colour, by brightness alone", () => {
    * The darkest and the lightest colour that the meshes of this name show to the sky, no further than `within` from
    * their middle. The joints between the floor's stones lie deeper and do not count: they are thin, and darker still.
    */
-  function tones(view: LevelView, name: string, within = 1): { dark: number; light: number } {
+  function tones(
+    view: Pick<LevelView, "root">,
+    name: string,
+    within = 1,
+  ): { dark: number; light: number } {
     const seen: number[] = [];
     view.root.traverse((mesh) => {
       if (!(mesh instanceof Mesh) || mesh.name !== name) return;
@@ -111,9 +117,19 @@ describe("without any colour, by brightness alone", () => {
     return { dark: Math.min(...seen), light: Math.max(...seen) };
   }
 
+  /** Of each of the two tiles that the floor is laid of in turn. */
+  const floorTones = (): { dark: number; light: number }[] =>
+    [false, true].map((alternate) => {
+      const k = kit();
+      const root = new Group();
+      const tile = new Mesh(floorGeometry(k, "volcano-rim", alternate), k.materials.matte);
+      tile.name = "floor";
+      return tones({ root: root.add(tile) }, "floor");
+    });
+
   it("a shadow stands out from the floor: its rim is far lighter, its inside far darker", () => {
     const view = level();
-    for (const floor of ["floor-a", "floor-b"].map((name) => tones(view, name))) {
+    for (const floor of floorTones()) {
       for (const shadow of ["shadow-ring", "shadow-fill"].map((name) => tones(view, name))) {
         expect(shadow.light / floor.light).toBeGreaterThan(4);
         expect(floor.dark / shadow.dark).toBeGreaterThan(2.5);
@@ -127,7 +143,7 @@ describe("without any colour, by brightness alone", () => {
     const view = level(k);
     const { uniforms } = (view.root.getObjectByName("env-lava") as Mesh).material as ShaderMaterial;
     const lava = (name: string): number => brightness(uniforms[name]?.value as Color);
-    for (const { light } of ["floor-a", "floor-b"].map((name) => tones(view, name))) {
+    for (const { light } of floorTones()) {
       // The line along every shore, then the plates: even the duller of their two tones.
       expect(lava("uSeam") / light).toBeGreaterThan(2.5);
       expect(lava("uPlateA") / light).toBeGreaterThan(1.25);
@@ -217,6 +233,29 @@ describe("the rumble", () => {
       return glow.scale.x;
     });
     expect(scales).toEqual([1, 1.5, 2, 1]);
+  });
+
+  it("swells the halo with the glow, about the crater, and leaves the lamps' halos alone", () => {
+    const view = level();
+    const glow = view.root.getObjectByName("cone-glow") as Object3D;
+    const halos = view.root.getObjectByName("env-halos") as InstancedMesh;
+    const at = (i: number): Matrix4 => {
+      const matrix = new Matrix4();
+      halos.getMatrixAt(i, matrix);
+      return matrix;
+    };
+    const lamps = (): number[][] =>
+      Array.from({ length: halos.count - 1 }, (_, i) => at(i + 1).toArray());
+    const [rest, still] = [at(0), lamps()];
+    expect(still.length).toBeGreaterThan(5);
+    for (const rumble of [0.5, 1, 0]) {
+      view.setEruption(pose({ rumble }));
+      glow.updateMatrix();
+      const from = new Matrix4().makeTranslation(glow.position).invert();
+      const expected = glow.matrix.clone().multiply(from).multiply(rest);
+      at(0).elements.forEach((v, i) => expect(v).toBeCloseTo(expected.elements[i] ?? NaN, 5));
+      expect(lamps()).toEqual(still);
+    }
   });
 
   const heights = (view: LevelView): number[] =>

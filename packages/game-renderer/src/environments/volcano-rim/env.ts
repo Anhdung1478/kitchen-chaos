@@ -7,7 +7,7 @@ import type { ModelContext } from "../../registry.js";
 import type { LevelLayout } from "../../types.js";
 import { ownWithObject } from "../env-lifecycle.js";
 import { fixtureLayoutOf } from "../fixtures.js";
-import { createCone, createConeGlow } from "./cone.js";
+import { coneHalo, createCone, createConeGlow } from "./cone.js";
 import { lampGlassParts, lampGlows, lampParts } from "./lamps.js";
 import { createLava } from "./lava.js";
 import { boulderParts, columnParts, crackParts } from "./rocks.js";
@@ -37,7 +37,7 @@ function layer(
 /**
  * The crater round the kitchen: the moving lava under and round it, the cone behind with its crater and streams,
  * basalt columns out in the lava, boulders, loose stones and cream lanterns on the wall, and thin cracks in the floor.
- * Live parts: the lava, the lanterns' halos, and what movers.ts drives in an eruption, "cone-glow" and "env-stones".
+ * Live parts: the lava, and what movers.ts drives in an eruption, "cone-glow", the first of "env-halos" and "env-stones".
  */
 export function createVolcanoRimEnv(ctx: ModelContext): Object3D {
   const { kit } = ctx;
@@ -49,7 +49,10 @@ export function createVolcanoRimEnv(ctx: ModelContext): Object3D {
   ownWithObject(kit, lava.mesh, { dispose: () => lava.dispose() });
   const { lamps, boulders } = ringPlan(layout);
   const columns = columnParts(layout);
-  const halos = createGlowSprites(kit, lampGlows(lamps));
+  const halos = createGlowSprites(kit, [coneHalo(layout), ...lampGlows(lamps)]);
+  halos.name = "env-halos";
+  // The cone's grows: no bounding sphere to keep up to date.
+  halos.frustumCulled = false;
   markDynamic(halos);
   root.add(
     lava.mesh,

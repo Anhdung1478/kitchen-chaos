@@ -3,6 +3,7 @@ import type { RendererKit } from "../../kit.js";
 import { instancedMaterial } from "../../materials.js";
 import { createInstancePool, type ThemeMovers } from "../../scene/theme-movers.js";
 import type { LevelLayout } from "../../types.js";
+import { swellHalo } from "./cone.js";
 import { EMBER_RADIUS } from "./hazards.js";
 import { placeStones, stoneSpots } from "./stones.js";
 
@@ -46,6 +47,8 @@ export function createVolcanoRimMovers(
   const embers = createInstancePool(kit, root, "hazard:ember", THEME, CAPACITY);
   const fires = createInstancePool(kit, root, "hazard:floor-fire", THEME, CAPACITY);
   const glow = env.getObjectByName("cone-glow");
+  const halos = env.getObjectByName("env-halos");
+  const swell = halos instanceof InstancedMesh ? swellHalo(halos, layout) : null;
   const stones = env.getObjectByName("env-stones");
   const spots = stoneSpots(layout);
   const matrix = new Matrix4();
@@ -92,6 +95,7 @@ export function createVolcanoRimMovers(
       }
       fires.show(burning.length);
       glow?.scale.setScalar(1 + GLOW.swell * rumble);
+      swell?.(1 + GLOW.swell * rumble);
       hop(rumble);
     },
   };
