@@ -14,7 +14,7 @@ import type { Object3D } from "three";
 import { reportBlockouts } from "../game/graphicsInfo";
 import { levelLayoutFrom } from "./levelLayout";
 
-/** Merged static meshes and floors never move: their matrices are composed once, not every frame. */
+/** The merged static meshes and the floor never move: their matrices are composed once, not every frame. */
 export function freezeStatic(view: LevelView): void {
   const freeze = (o: Object3D): void => {
     o.updateMatrix();
@@ -22,7 +22,7 @@ export function freezeStatic(view: LevelView): void {
   };
   freeze(view.root);
   for (const child of view.root.children) {
-    if (child.name === "floor-a" || child.name === "floor-b") freeze(child);
+    if (child.name === "floor") freeze(child);
     if (child.name === "static") {
       freeze(child);
       for (const mesh of child.children) freeze(mesh);

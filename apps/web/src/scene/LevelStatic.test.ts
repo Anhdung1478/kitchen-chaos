@@ -7,14 +7,15 @@ import { levelLayoutFrom } from "./levelLayout";
 import { countLevelBlockouts, freezeStatic } from "./LevelStatic";
 
 describe("freezeStatic", () => {
-  it("stops matrix updates on the level root, the floors and the merged statics only", () => {
+  it("stops matrix updates on the level root, the floor and the merged statics only", () => {
     const kit = createRendererKit();
     const view = buildLevel(kit, levelLayoutFrom(loadLevel(getLevel("starter-kitchen"), 2)));
     freezeStatic(view);
     const frozen = [
       view.root,
-      ...view.root.children.filter((c) => /^floor-|^static$/.test(c.name)),
+      ...view.root.children.filter((c) => /^(floor|static)$/.test(c.name)),
     ];
+    expect(frozen.map((o) => o.name)).toContain("floor");
     const merged = view.root.getObjectByName("static");
     expect(merged).toBeDefined();
     frozen.push(...(merged?.children ?? []));
