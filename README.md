@@ -56,7 +56,7 @@ On a machine with many CPU cores and 16 GB of RAM, `pnpm test` starts one worker
 
 ### Pictures of dishes, ingredients and chefs
 
-The pictures in the lobby, on the order cards and in How to play are files in `apps/web/src/assets/pictures`, drawn beforehand from the game's own 3D models, and so are the kitchens behind the menus and the title picture behind the main menu and the sign-in screens. After a change to a model, a colour or the light, `pnpm test` fails and names the command: run `pnpm pictures:build`, look at the new pictures and commit the files it wrote. It needs Playwright's Chromium (`pnpm exec playwright install chromium`), no database and no running game.
+The pictures in the lobby, on the order cards and in How to play are files in `apps/web/src/assets/pictures`, drawn beforehand from the game's own 3D models, and so are the kitchens behind the menus, the sharp ones in the lobby and the title picture behind the main menu and the sign-in screens. After a change to a model, a colour or the light, `pnpm test` fails and names the command: run `pnpm pictures:build`, look at the new pictures and commit the files it wrote. It needs Playwright's Chromium (`pnpm exec playwright install chromium`), no database and no running game.
 
 ### End-to-end tests
 

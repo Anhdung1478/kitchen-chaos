@@ -19,6 +19,7 @@ import {
   type Scene,
 } from "three";
 import { BACKDROP_CHAPTERS, createBackdropStage } from "./backdrop";
+import { createKitchenStage } from "./kitchen";
 import { PICTURE_KIT } from "./settings";
 import { createTitleStage } from "./title";
 import type { SheetPlan } from "./keys";
@@ -184,6 +185,8 @@ function printAir(print: Fingerprinter, { background, fog }: Scene): void {
 export const DRAWING_CODE = ["draw.ts", "settings.ts"];
 /** The same for the title picture, which is drawn by itself. */
 export const TITLE_DRAWING_CODE = ["draw-title.ts", "title-settings.ts"];
+/** The same for the kitchens in the lobby. */
+export const KITCHEN_DRAWING_CODE = ["draw-kitchen.ts", "kitchen-settings.ts"];
 
 /**
  * One fingerprint per picture, from what is drawn (the built model, the picture camera and lights,
@@ -204,6 +207,22 @@ export function fingerprints(plans: readonly SheetPlan[]): Record<string, Finger
     }
   }
   kit.dispose();
+  return out;
+}
+
+/** One fingerprint per chapter: its kitchen as the lobby's picture shows it. */
+export function kitchenFingerprints(): Record<string, Fingerprint> {
+  const out: Record<string, Fingerprint> = {};
+  for (const chapter of BACKDROP_CHAPTERS) {
+    const print = new Fingerprinter();
+    print.text(JSON.stringify([REVISION, RENDER_SETTINGS]));
+    const { kit, scene, camera } = createKitchenStage(chapter);
+    printScene(print, scene, true);
+    printAir(print, scene);
+    printCamera(print, camera);
+    out[chapter] = print.result();
+    kit.dispose();
+  }
   return out;
 }
 

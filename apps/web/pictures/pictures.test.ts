@@ -19,12 +19,15 @@ import { describe, expect, it } from "vitest";
 import { createT } from "../src/i18n/translate";
 import { buildOrderCardData, dishContents } from "../src/screens/hud/orderCardData";
 import { BACKDROP_URLS } from "../src/ui/Backdrop";
+import { KITCHEN_URLS } from "../src/ui/kitchenPictures";
 import {
   backdropFingerprints,
   codeFingerprint,
   DRAWING_CODE,
   fileFingerprint,
   fingerprints,
+  KITCHEN_DRAWING_CODE,
+  kitchenFingerprints,
   sameFingerprint,
   sceneFingerprint,
   TITLE_DRAWING_CODE,
@@ -32,6 +35,7 @@ import {
   type Fingerprint,
 } from "./fingerprint";
 import { HOW_TO_KEYS, sheetPlans } from "./keys";
+import { KITCHEN_SHOTS } from "./kitchen-settings";
 import { TITLE } from "./title-settings";
 import { createTitleStage } from "./title";
 
@@ -52,6 +56,7 @@ const saved = json("./fingerprints.json") as {
   pictures: Record<string, Fingerprint>;
   backdrops: Record<string, Fingerprint>;
   title: { drawing: string; scene: Fingerprint };
+  kitchens: { drawing: string; scenes: Record<string, Fingerprint> };
 } | null;
 
 /** The model key of an icon element (a ModelIcon). */
@@ -114,16 +119,27 @@ describe("the shipped pictures", () => {
     },
   );
 
+  it("have a kitchen for the lobby per chapter, as it is now", { timeout: 30_000 }, () => {
+    const now = kitchenFingerprints();
+    expect(Object.keys(now)).toEqual(CHAPTERS.map((c) => c.id));
+    expect(Object.keys(KITCHEN_URLS).sort()).toEqual(Object.keys(now).sort());
+    const changed = Object.keys(now).filter(
+      (chapter) => !sameFingerprint(now[chapter], saved?.kitchens.scenes[chapter]),
+    );
+    expect(changed, `these kitchens look different now: ${REBUILD}`).toEqual([]);
+  });
+
   it("were drawn by the drawing code as it is now", () => {
     const changed = `the drawing code changed: ${REBUILD}`;
     expect(codeMark(DRAWING_CODE), changed).toBe(saved?.drawing);
     expect(codeMark(TITLE_DRAWING_CODE), changed).toBe(saved?.title.drawing);
+    expect(codeMark(KITCHEN_DRAWING_CODE), changed).toBe(saved?.kitchens.drawing);
   });
 
   it("are the files their list was written with", () => {
     const names = [
       ...plans.map((p) => p.name),
-      ...CHAPTERS.map((c) => `backdrop-${c.id}`),
+      ...CHAPTERS.flatMap((c) => [`backdrop-${c.id}`, `kitchen-${c.id}`]),
       "title",
     ];
     expect(Object.keys(saved?.files ?? {}).sort()).toEqual([...names].sort());
@@ -132,6 +148,19 @@ describe("the shipped pictures", () => {
       const mark = existsSync(file) ? fileFingerprint(readFileSync(file)) : "missing";
       expect(mark, `${name}.webp does not belong to the list: ${REBUILD}`).toBe(saved?.files[name]);
     }
+  });
+});
+
+describe.each(CHAPTERS.map((c) => c.id))("the lobby's picture of %s", (chapter) => {
+  it("is light", () => {
+    const { size } = statSync(at(`../src/assets/pictures/kitchen-${chapter}.webp`));
+    expect(size).toBeLessThanOrEqual(90 * 1024);
+  });
+
+  it("shows two chefs and three dishes on the counters", () => {
+    const { chefs, laid } = KITCHEN_SHOTS[chapter];
+    expect(chefs).toHaveLength(2);
+    expect(laid.filter(([, , key]) => key.startsWith("dish:"))).toHaveLength(3);
   });
 });
 

@@ -8,7 +8,13 @@
     "backdrop-busy-street": "eecb3810e02f18fe",
     "backdrop-sky-balloons": "fd03a673c3a6684f",
     "backdrop-volcano-rim": "1546fcd17942f3e2",
-    "title": "dfceaece1457ba36"
+    "title": "dfceaece1457ba36",
+    "kitchen-starter-kitchen": "a84d037e86baa362",
+    "kitchen-night-market": "af8f11eb1cd422b7",
+    "kitchen-floating-restaurant": "3e4cc2783da2c825",
+    "kitchen-busy-street": "0ee14d88eca4f19a",
+    "kitchen-sky-balloons": "d23af3e00b4ff50e",
+    "kitchen-volcano-rim": "ac8456150ef74d65"
   },
   "drawing": "fccfc10a12e22a56",
   "pictures": {
@@ -104,5 +110,16 @@
   "title": {
     "drawing": "9d803436c3763bb6",
     "scene": ["aafc5bb5b6e1139c", 243849.608664, -58975.830939]
+  },
+  "kitchens": {
+    "drawing": "974a0240c97219a5",
+    "scenes": {
+      "starter-kitchen": ["342a7160bdaa4216", -77197.219465, 236003.079359],
+      "night-market": ["01504d03ff5882b7", -59137.819671, 2789.622451],
+      "floating-restaurant": ["b84ed14a576b03ac", 20511.783479, 12150.605919],
+      "busy-street": ["df429cb0c01db127", -6833.209882, -150667.105018],
+      "sky-balloons": ["61996e97e3a435d2", -54483.234102, -98805.433301],
+      "volcano-rim": ["2a92f48cc2381ae2", 39390.283109, -166677.412473]
+    }
   }
 }
