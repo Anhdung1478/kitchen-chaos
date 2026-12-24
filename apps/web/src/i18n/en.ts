@@ -193,6 +193,8 @@ export const en = {
     waitingForHost: "Waiting for the host to start…",
     leave: "Leave room",
     roomCodeSpoken: "Room code {code}",
+    lookingAt: "Preview only, not chosen: {stage}",
+    chosenStage: "Chosen stage",
     miniMapLabel: {
       one: "Map of {level} for {count} chef",
       other: "Map of {level} for {count} chefs",

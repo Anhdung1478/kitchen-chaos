@@ -195,6 +195,8 @@ export const vi: Messages = {
     waitingForHost: "Đang chờ chủ phòng bắt đầu…",
     leave: "Rời phòng",
     roomCodeSpoken: "Mã phòng {code}",
+    lookingAt: "Chỉ xem thử, chưa chọn: {stage}",
+    chosenStage: "Màn đã chọn",
     miniMapLabel: {
       one: "Bản đồ {level} cho {count} đầu bếp",
       other: "Bản đồ {level} cho {count} đầu bếp",
