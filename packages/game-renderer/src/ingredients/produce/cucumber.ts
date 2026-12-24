@@ -1,65 +1,98 @@
+import { type PartSpec } from "../../geometry";
 import { FOOD } from "../../style/palette";
+import type { Vec3 } from "../../types";
 import { pieces } from "../common";
 import type { LookBuild } from "../common";
-import { type PartSpec, linearRgb } from "../../geometry";
-import type { BufferGeometry } from "three";
-import { centred, placeGroup, recolorBody } from "./shared";
+import { ring, skin } from "../skin";
+import { centred, placeGroup } from "./shared";
 
 const C = FOOD.cucumber;
-const RADIUS = 0.08;
-const AXIS_Y = RADIUS;
 const rad = (deg: number): number => (deg * Math.PI) / 180;
 
-/** Whole cucumber: a long dark-green capsule along x with lighter stripes, six bumps and a stem nub. */
-export function cucumberRaw(): LookBuild {
-  const parts: PartSpec[] = [
-    {
-      shape: { kind: "capsule", radius: RADIUS, length: 0.3, capSegments: 4, radialSegments: 16 },
-      color: C.raw,
-      position: [0, AXIS_Y, 0],
-      rotation: [0, 0, Math.PI / 2],
-    },
-  ];
-  const bumps: readonly (readonly [number, number])[] = [
-    [-0.15, 20],
-    [-0.08, 135],
-    [-0.02, 250],
-    [0.05, 70],
-    [0.11, 200],
-    [0.17, 310],
-  ];
-  for (const [x, deg] of bumps) {
-    parts.push({
-      shape: { kind: "icosahedron", radius: 0.012, detail: 0 },
-      color: C.bump,
-      position: [x, AXIS_Y + RADIUS * Math.cos(rad(deg)), RADIUS * Math.sin(rad(deg))],
-    });
-  }
-  parts.push({
-    shape: {
-      kind: "cylinder",
-      radiusTop: 0.02,
-      radiusBottom: 0.02,
-      height: 0.02,
-      radialSegments: 8,
-    },
-    color: C.stem,
-    position: [0.3 / 2 + RADIUS + 0.004, AXIS_Y, 0],
-    rotation: [0, 0, Math.PI / 2],
-  });
-  return { parts: centred(parts), material: "matte", layer: "topping", pieces: 1 };
+const RADIUS = 0.08;
+const LENGTH = 0.4;
+/** How far each end turns off the middle. */
+const BEND = rad(12);
+/** The knife goes through at a slant, so that the cut end looks up at the camera and not only to the side. */
+const SLANT = Math.tan(rad(42));
+/** Share of the full radius along the body, from the cut end to the stalk. */
+const GIRTH = [
+  [0, 0.93],
+  [0.14, 1],
+  [0.3, 1.02],
+  [0.46, 1],
+  [0.62, 0.96],
+  [0.75, 0.88],
+  [0.86, 0.74],
+  [0.94, 0.54],
+  [0.985, 0.32],
+  [1, 0.17],
+] as const;
+const STRIPES = 5;
+/** Half the width of a stripe in degrees: widest in the middle of the cucumber, pointed towards the stalk. */
+const stripeAt = (u: number): number => 15 * Math.min(1, 0.72 + u, 1.9 * (1 - u) + 0.12);
+
+/** The bent middle line at a fraction of the length, and the way it runs there. */
+function spine(u: number): { at: Vec3; along: Vec3 } {
+  const bend = BEND * (2 * u - 1);
+  const r = LENGTH / 2 / BEND;
+  return {
+    at: [r * Math.sin(bend), RADIUS, r * (1 - Math.cos(bend))],
+    along: [Math.cos(bend), 0, Math.sin(bend)],
+  };
 }
 
-/**
- * Lighter stripes on the body wherever cos(4 * angle around the axis) > 0, half of it: the light half shows on a dark
- * counter, the dark half on a pale one.
- */
-export function stripeCucumber(baked: BufferGeometry): BufferGeometry {
-  const stripe = linearRgb(C.stripe);
-  return recolorBody(baked, C.raw, ([, y, z]) => {
-    const angle = Math.atan2(z, y - AXIS_Y);
-    return Math.cos(4 * angle) > 0 ? stripe : linearRgb(C.raw);
+/** Whole cucumber: a gently bent body along x with five pale stripes, its -x end cut open, a short stalk at the other. */
+export function cucumberRaw(): LookBuild {
+  const body = GIRTH.map(([u, girth]) => {
+    const { at, along } = spine(u);
+    const radius = RADIUS * girth;
+    const half = stripeAt(u);
+    const gap = (360 / STRIPES - 2 * half) / 3;
+    const angles = Array.from({ length: STRIPES }, (_, k) =>
+      [-half, half, half + gap, half + 2 * gap].map((deg) => rad((360 / STRIPES) * k + 12 + deg)),
+    ).flat();
+    // The slant moves the upper side along, less and less towards the stalk.
+    return ring(at, along, [0, 1, 0], radius, angles).map((p): Vec3 => {
+      const shift = (p[1] - at[1]) * SLANT * (1 - u) ** 2;
+      return [p[0] + along[0] * shift, p[1], p[2] + along[2] * shift];
+    });
   });
+  const rim = body[0] ?? [];
+  const middle = [0, 1, 2].map(
+    (k) => rim.reduce((sum, p) => sum + (p[k] ?? 0), 0) / rim.length,
+  ) as unknown as Vec3;
+  const inner = (share: number): Vec3[] =>
+    rim.map((p) =>
+      p.map((v, k) => (middle[k] ?? 0) + (v - (middle[k] ?? 0)) * share),
+    ) as unknown as Vec3[];
+  const end = spine(1);
+  const stalk = (length: number, lift: number): Vec3 => [
+    end.at[0] + end.along[0] * length,
+    end.at[1] + lift,
+    end.at[2] + end.along[2] * length,
+  ];
+  const parts: PartSpec[] = [
+    ...skin(body, (row, column) => (column % 4 === 0 && row < GIRTH.length - 2 ? C.stripe : C.raw)),
+    ...skin([0, 0.5, 0.7, 1].map(inner), (row) => (row === 1 ? C.cutRing : C.cut)),
+    {
+      shape: {
+        kind: "tube",
+        points: [stalk(-0.01, 0), stalk(0.018, 0.004), stalk(0.042, 0.016)],
+        radius: 0.012,
+        radiusEnd: 0.016,
+        tubularSegments: 3,
+        radialSegments: 7,
+      },
+      color: C.stem,
+    },
+  ];
+  return {
+    parts: centred(placeGroup(parts, [0, rad(16), 0])),
+    material: "matte",
+    layer: "topping",
+    pieces: 1,
+  };
 }
 
 const TILTS = [8, 16, 12, 20, 10, 14] as const;

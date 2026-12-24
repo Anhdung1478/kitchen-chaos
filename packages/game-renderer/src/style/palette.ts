@@ -78,12 +78,15 @@ export const FOOD = {
     burntFat: 0x695a50,
   },
   cucumber: {
-    raw: 0x2f8733,
-    stripe: 0x6ccb5a,
-    bump: 0x24662a,
+    raw: 0x2f8a3a,
+    stripe: 0x8ccf66,
+    /** The cut end of the whole cucumber, and the ring of seeds in it. */
+    cut: 0xdff0b8,
+    cutRing: 0xa9d27a,
+    burntCut: 0x6f6233,
     flesh: 0xcfe9a0,
     seeds: 0xa8cf6f,
-    stem: 0x8a9a3a,
+    stem: 0x5a7a2a,
   },
   carrot: {
     raw: 0xf26b1d,
@@ -102,11 +105,15 @@ export const FOOD = {
     burntCore: 0x8a4512,
   },
   onion: {
-    raw: 0x8e3b6e,
-    streak: 0xa8558a,
+    raw: 0xa8386e,
+    /** The skin round the neck, and the thin lines from top to bottom. */
+    crown: 0xc4558a,
+    line: 0x7c2452,
     flesh: 0xf1d7ea,
-    tip: 0xc8a27a,
-    root: 0xd8c0a0,
+    /** The dry paper of the neck and the creases in it. */
+    neck: 0xe8d2b0,
+    neckFold: 0xcfa878,
+    root: 0xd9c7a0,
     /** Diced in fried rice: almost white, because pink or purple bits look like meat there. */
     served: 0xfcf7fd,
     servedEdge: 0xc79bc0,
@@ -161,7 +168,10 @@ export const FOOD = {
   },
   beef: { raw: 0xc8323c, marbling: 0xffd9d9, rim: 0xf2c2b0, slice: 0xc02833, sliceEdge: 0xf3cdbd },
   herbs: {
-    raw: 0x2fa84f,
+    raw: 0x3f9a44,
+    /** The younger leaves at the ends of the stems, and the vein of every leaf. */
+    leafLight: 0x6cbf58,
+    vein: 0x9ad07c,
     stem: 0x5fbf4a,
     mound: 0x2a9a48,
     /** Chopped: cool greens, so that they are not lettuce, from dark to light, so that they show on any counter. */
@@ -170,14 +180,14 @@ export const FOOD = {
     choppedLight: 0x7ae695,
     /** The whole sprig on the heap: a leaf green, off the cool greens under it. */
     sprig: 0x4fca5c,
-    twine: 0xe74c3c,
+    string: 0xe8d9b0,
     burntLeaf: 0x38441b,
   },
   "rice-paper": { raw: 0xe6ece4, ridge: 0x9db0a9, rim: 0xfafcf6 },
   shrimp: {
-    raw: 0xc4d3ea,
-    band: 0x5d7fb0,
-    rawTail: 0x86a2c8,
+    raw: 0xb8d0ea,
+    band: 0x5f7fa6,
+    rawTail: 0xe7a090,
     cooked: 0xff6e48,
     cookedStripe: 0xffd1c1,
     cookedTail: 0xff5230,

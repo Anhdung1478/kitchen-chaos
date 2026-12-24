@@ -183,8 +183,8 @@ describe("protein family", () => {
       ["beef", "raw", 0.12],
       ["beef", "chopped", 0.07],
       ["chicken", "raw", 0.26],
-      ["shrimp", "raw", 0.12],
-      ["shrimp", "cooked", 0.12],
+      ["shrimp", "raw", 0.14],
+      ["shrimp", "cooked", 0.14],
       ["egg", "cooked:fry", 0.1],
       ["egg", "cooked:boil", 0.12],
       ["soup-bones", "raw", 0.18],
@@ -308,24 +308,34 @@ describe("protein family", () => {
 
   it("paints six body bands on the cooked shrimp and none on its head", () => {
     const kit = proteinKit();
-    // 6 bands x 6 sides x 2 triangles.
-    expect(trianglesOfColor(kit, "shrimp", "cooked", FOOD.shrimp.cookedStripe)).toBe(72);
+    // 6 bands x 10 sides x 2 triangles.
+    expect(trianglesOfColor(kit, "shrimp", "cooked", FOOD.shrimp.cookedStripe)).toBe(120);
     kit.dispose();
   });
 
-  it("draws the raw shrimp as the cooked one in blue-grey: the same outline, no eyes, none of the reds", () => {
+  it("draws the raw shrimp as the cooked one in blue-grey: the same outline, two eyes, none of the reds", () => {
     const kit = proteinKit();
     const { band, rawTail, cooked, cookedStripe, cookedTail } = FOOD.shrimp;
-    for (const hex of [band, rawTail]) {
+    for (const hex of [band, rawTail, PALETTE.ink]) {
       expect(trianglesOfColor(kit, "shrimp", "raw", hex)).toBeGreaterThan(20);
     }
-    for (const hex of [cooked, cookedStripe, cookedTail, PALETTE.ink]) {
+    for (const hex of [cooked, cookedStripe, cookedTail]) {
       expect(trianglesOfColor(kit, "shrimp", "raw", hex)).toBe(0);
     }
     const [a, b] = ["raw", "cooked"].map(
       (look) => measure(kit.registry.createSync(key("shrimp", look))).size,
     );
     expect(a && b && a.distanceTo(b)).toBeLessThan(0.002);
+    kit.dispose();
+  });
+
+  it("makes the shrimp as large as the egg from above", () => {
+    const kit = proteinKit();
+    const [shrimp, egg] = (["shrimp", "egg"] as const).map(
+      (id) => measure(kit.registry.createSync(key(id, "raw"))).size,
+    );
+    expect(shrimp?.x).toBeGreaterThanOrEqual(egg?.x ?? Infinity);
+    expect(shrimp?.z).toBeGreaterThanOrEqual(egg?.z ?? Infinity);
     kit.dispose();
   });
 

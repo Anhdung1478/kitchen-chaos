@@ -1,4 +1,4 @@
-import { Mesh } from "three";
+import { Mesh, Vector3 } from "three";
 import { describe, expect, it } from "vitest";
 import { linearRgb } from "../../geometry";
 import { createRendererKit, type RendererKit } from "../../kit";
@@ -234,6 +234,68 @@ describe("produce family", () => {
       }
     }
     kit.dispose();
+  });
+
+  /** The triangles of a look that have this colour: their area, middle height and mean normal. */
+  function facing(id: IngredientId, look: string, hex: number) {
+    const kit = produceKit();
+    const mean = new Vector3();
+    let [area, height, count] = [0, 0, 0];
+    kit.registry.createSync(key(id, look)).traverse((child) => {
+      if (!(child instanceof Mesh) || child.name === "smoke-wisp") return;
+      const [position, color] = [
+        child.geometry.getAttribute("position"),
+        child.geometry.getAttribute("color"),
+      ];
+      const wanted = rounded(linearRgb(hex));
+      for (let i = 0; i < position.count; i += 3) {
+        if (rounded([color.getX(i), color.getY(i), color.getZ(i)]) !== wanted) continue;
+        const [a, b, c] = [0, 1, 2].map((k) => new Vector3().fromBufferAttribute(position, i + k));
+        if (!a || !b || !c) continue;
+        const cross = b.clone().sub(a).cross(c.clone().sub(a));
+        mean.addScaledVector(cross, 0.5);
+        height += ((a.y + b.y + c.y) / 3) * (cross.length() / 2);
+        area += cross.length() / 2;
+        count += 1;
+      }
+    });
+    kit.dispose();
+    return { area, count, height: height / area, normal: mean.normalize() };
+  }
+
+  it("turns the cut end of the raw cucumber to the camera, which looks down from the front", () => {
+    const camera = new Vector3(0, Math.sin((55 * Math.PI) / 180), Math.cos((55 * Math.PI) / 180));
+    const cut = facing("cucumber", "raw", FOOD.cucumber.cut);
+    const seeds = facing("cucumber", "raw", FOOD.cucumber.cutRing);
+    expect(cut.normal.dot(camera)).toBeGreaterThan(0.6);
+    expect(cut.area).toBeGreaterThan(0.01);
+    expect(seeds.normal.dot(cut.normal)).toBeGreaterThan(0.99);
+    // Dark skin and pale stripes are both plain to see.
+    const [dark, pale] = [FOOD.cucumber.raw, FOOD.cucumber.stripe].map(
+      (hex) => facing("cucumber", "raw", hex).area,
+    );
+    expect((pale ?? 0) / (dark ?? 1)).toBeGreaterThan(0.4);
+    expect((pale ?? 0) / (dark ?? 1)).toBeLessThan(1);
+  });
+
+  it("gives the raw onion a paper neck above its bulb, dark lines and roots under it", () => {
+    const { raw: bulbHigh, line, neck, root } = FOOD.onion;
+    const lines = facing("onion", "raw", line);
+    expect(lines.count).toBeGreaterThan(8 * 16);
+    expect(facing("onion", "raw", neck).height).toBeGreaterThan(lines.height + 0.08);
+    expect(facing("onion", "raw", root).height).toBeLessThan(lines.height - 0.05);
+    expect(facing("onion", "chopped", bulbHigh).count).toBeGreaterThan(0);
+  });
+
+  it("spreads the raw herbs into a fan of large leaves in two greens, tied with a pale string", () => {
+    const { raw, leafLight, string, burntLeaf } = FOOD.herbs;
+    // Leaves seen from above: more than a third of a tile square, most of the bunch.
+    const leaves = [raw, leafLight].map((hex) => facing("herbs", "raw", hex));
+    for (const leaf of leaves) expect(leaf.area).toBeGreaterThan(0.05);
+    expect(facing("herbs", "raw", string).count).toBeGreaterThan(20);
+    expect(facing("herbs", "burnt", burntLeaf).count).toBe(
+      leaves.reduce((sum, leaf) => sum + leaf.count, 0),
+    );
   });
 
   it("cooks the carrot darker than the chopped carrot", () => {

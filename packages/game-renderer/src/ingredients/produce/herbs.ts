@@ -1,72 +1,91 @@
 import { type PartSpec } from "../../geometry";
 import { FOOD } from "../../style/palette";
+import type { ColorValue, Vec3 } from "../../types";
 import type { LookBuild } from "../common";
-import { centred, leafOutline, placeGroup, rotationFromAxes } from "./shared";
+import { skin } from "../skin";
+import { centred, leafOutline, placeGroup, rotationFromAxes, spread } from "./shared";
 
 const C = FOOD.herbs;
 const rad = (deg: number): number => (deg * Math.PI) / 180;
 
-const STEM_LENGTH = 0.3;
-const YAWS = [-38, -19, 0, 19, 38] as const;
-
-/** Height of a stem above the table at fraction t of its length: a gentle arch. */
-const archAt = (t: number): number => 0.02 + 0.1 * t * (1 - 0.5 * t);
-
-/** Bunch of herbs along x: five curved stems tied with red twine at the -x end, each with three leaves. */
-export function herbsRaw(): LookBuild {
-  const parts: PartSpec[] = [
-    {
-      shape: { kind: "torus", radius: 0.04, tube: 0.02, radialSegments: 4, tubularSegments: 12 },
-      color: C.twine,
-      position: [0.05, 0.03, 0],
-      rotation: [0, Math.PI / 2, 0],
-    },
-  ];
-  YAWS.forEach((yawDeg, s) => {
-    const a = rad(yawDeg);
-    const at = (t: number): [number, number, number] => [
-      STEM_LENGTH * t * Math.cos(a),
-      archAt(t),
-      STEM_LENGTH * t * Math.sin(a),
+/** One leaf along x from its stalk: a pointed oval, folded a little along its vein, its tip hanging. */
+function leaf(length: number, width: number, color: ColorValue): PartSpec[] {
+  const rows = spread(5, 0, 1).map((t): Vec3[] => {
+    const half = (width / 2) * Math.sin(Math.PI * t ** 0.8) ** 0.85;
+    const x = length * t;
+    const y = length * 0.16 * Math.sin(Math.PI * t * 0.9) - length * 0.05 * t;
+    const vein = Math.min(half * 0.3, 0.0035);
+    const rise = half * 0.3;
+    return [
+      [x, y - 0.006, 0],
+      [x, y + rise, half],
+      [x, y, vein],
+      [x, y, -vein],
+      [x, y + rise, -half],
     ];
-    parts.push({
-      shape: {
-        kind: "tube",
-        points: [at(0), at(0.35), at(0.7), at(1)],
-        radius: 0.008,
-        tubularSegments: 6,
-        radialSegments: 4,
-      },
-      color: C.stem,
-    });
-    [0.45, 0.7, 0.95].forEach((t, j) => {
-      const side = (j + s) % 2 === 0 ? 1 : -1;
-      const beta = rad(30 + 10 * j);
-      const tangent: [number, number, number] = [
-        Math.cos(a) * STEM_LENGTH,
-        (archAt(t + 0.01) - archAt(t - 0.01)) / 0.02,
-        Math.sin(a) * STEM_LENGTH,
-      ];
-      const width: [number, number, number] = [
-        -Math.sin(a) * side * Math.cos(beta),
-        Math.sin(beta),
-        Math.cos(a) * side * Math.cos(beta),
-      ];
-      const norm = Math.hypot(...tangent);
-      const along = tangent.map((v) => v / norm) as [number, number, number];
-      const [px, py, pz] = at(t);
-      parts.push({
-        shape: { kind: "extrude", outline: leafOutline(0.105, 0.064), depth: 0.008 },
-        color: C.raw,
-        position: [
-          px + along[0] * 0.045 + width[0] * 0.03,
-          py + along[1] * 0.045 + width[1] * 0.03,
-          pz + along[2] * 0.045 + width[2] * 0.03,
-        ],
-        rotation: rotationFromAxes(along, width),
-      });
-    });
   });
+  return skin(rows, (_row, column) => (column === 2 ? C.vein : color));
+}
+
+/** The leaves of the fan: where the stalk starts, the way it points (degrees), how much it rises, its size, young or not. */
+const LEAVES: readonly (readonly [
+  x: number,
+  y: number,
+  z: number,
+  yaw: number,
+  rise: number,
+  size: number,
+  young: boolean,
+])[] = [
+  // the undermost ones, spread widest
+  [-0.02, 0.03, 0.045, 74, 4, 0.95, false],
+  [-0.02, 0.03, -0.045, -74, 4, 0.95, false],
+  [0.045, 0.03, 0.075, 42, 4, 1, false],
+  [0.045, 0.03, -0.075, -42, 4, 1, false],
+  [0.075, 0.035, 0.03, 14, 4, 1, false],
+  [0.075, 0.035, -0.03, -14, 4, 1, false],
+  // the young ones on top of them
+  [-0.03, 0.065, 0.03, 50, 14, 0.86, true],
+  [-0.03, 0.065, -0.03, -50, 14, 0.86, true],
+  [0.04, 0.07, 0.035, 25, 10, 0.86, true],
+  [0.04, 0.07, -0.035, -25, 10, 0.86, true],
+  [-0.03, 0.085, 0, 0, 20, 0.95, true],
+];
+
+/** Bunch of herbs along x: three stems tied with string at the -x end, spreading into a fan of large leaves. */
+export function herbsRaw(): LookBuild {
+  const tie: Vec3 = [-0.1, 0.03, 0];
+  const parts: PartSpec[] = [-1, 0, 1].map((side) => ({
+    shape: {
+      kind: "tube",
+      points: [
+        [-0.185, 0.014 + (side === 0 ? 0.012 : 0), side * 0.03],
+        [tie[0], tie[1], side * 0.012],
+        [-0.01, 0.045, side * 0.05],
+        [0.08, 0.04, side * 0.1],
+      ],
+      radius: 0.011,
+      radiusEnd: 0.007,
+      tubularSegments: 6,
+      radialSegments: 6,
+    },
+    color: C.stem,
+  }));
+  parts.push({
+    shape: { kind: "torus", radius: 0.022, tube: 0.011, radialSegments: 5, tubularSegments: 10 },
+    color: C.string,
+    position: tie,
+    rotation: [0, Math.PI / 2, 0],
+  });
+  for (const [x, y, z, yaw, rise, size, young] of LEAVES) {
+    parts.push(
+      ...placeGroup(
+        leaf(0.145 * size, 0.1 * size, young ? C.leafLight : C.raw),
+        [0, rad(-yaw), rad(rise)],
+        [x, y, z],
+      ),
+    );
+  }
   return { parts: centred(parts), material: "matte", layer: "topping", pieces: 1 };
 }
 

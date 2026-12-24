@@ -2,10 +2,10 @@ import { burntModel, ingredientModel, registerIngredient } from "../common";
 import type { ModelRegistry } from "../../registry";
 import { FOOD } from "../../style/palette";
 import { carrotCoins, carrotRaw } from "./carrot";
-import { cucumberRaw, cucumberSlices, stripeCucumber } from "./cucumber";
+import { cucumberRaw, cucumberSlices } from "./cucumber";
 import { herbsChopped, herbsRaw } from "./herbs";
 import { lettuceChopped, lettuceRaw } from "./lettuce";
-import { onionChopped, onionRaw, streakOnion } from "./onion";
+import { onionChopped, onionRaw } from "./onion";
 import { mottlePotato, potatoChunks, potatoRaw } from "./potato";
 import { shadedModel } from "./shared";
 
@@ -22,12 +22,13 @@ export function registerProduce(registry: ModelRegistry): void {
       ]),
   });
   registerIngredient(registry, "cucumber", {
-    raw: (ctx) => shadedModel(ctx, "cucumber", "raw", cucumberRaw, stripeCucumber),
+    raw: (ctx) => ingredientModel(ctx, "cucumber", "raw", cucumberRaw),
     chopped: (ctx) => ingredientModel(ctx, "cucumber", "chopped", cucumberSlices),
-    burnt: (ctx) => burntModel(ctx, "cucumber", cucumberRaw),
+    burnt: (ctx) =>
+      burntModel(ctx, "cucumber", cucumberRaw, [[FOOD.cucumber.cut, FOOD.cucumber.burntCut]]),
   });
   registerIngredient(registry, "onion", {
-    raw: (ctx) => shadedModel(ctx, "onion", "raw", onionRaw, streakOnion),
+    raw: (ctx) => ingredientModel(ctx, "onion", "raw", onionRaw),
     chopped: (ctx) => ingredientModel(ctx, "onion", "chopped", onionChopped),
     burnt: (ctx) => burntModel(ctx, "onion", onionRaw),
   });
@@ -40,7 +41,11 @@ export function registerProduce(registry: ModelRegistry): void {
   registerIngredient(registry, "herbs", {
     raw: (ctx) => ingredientModel(ctx, "herbs", "raw", herbsRaw),
     chopped: (ctx) => ingredientModel(ctx, "herbs", "chopped", herbsChopped),
-    burnt: (ctx) => burntModel(ctx, "herbs", herbsRaw, [[FOOD.herbs.raw, FOOD.herbs.burntLeaf]]),
+    burnt: (ctx) =>
+      burntModel(ctx, "herbs", herbsRaw, [
+        [FOOD.herbs.raw, FOOD.herbs.burntLeaf],
+        [FOOD.herbs.leafLight, FOOD.herbs.burntLeaf],
+      ]),
   });
   registerIngredient(registry, "potato", {
     raw: (ctx) => shadedModel(ctx, "potato", "raw", potatoRaw, mottlePotato),
