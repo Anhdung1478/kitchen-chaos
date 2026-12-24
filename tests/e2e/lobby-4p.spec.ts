@@ -1,4 +1,4 @@
-import { registerNewAccount } from "./support/accounts";
+import { registerNewAccount, setGraphicsQuality } from "./support/accounts";
 import { unexpectedConsoleProblems } from "./support/console";
 import { debugMatch, debugResult, debugStats, type DebugMatch } from "./support/debug";
 import { expect, test, type Player } from "./support/fixtures";
@@ -38,6 +38,8 @@ test("four players in one room all see each other's chefs move and reach the res
   for (let i = 0; i < 4; i += 1) {
     const player = await openPlayer();
     await registerNewAccount(player.page);
+    // Low, as in match-4p.spec.ts: the four software-drawn pages share one graphics process.
+    await setGraphicsQuality(player.page, "low");
     // The logged-out session check on the register page answers 401, which Chromium logs as a
     // "Failed to load resource" error; the console is watched from the main menu on.
     player.consoleProblems.length = 0;
