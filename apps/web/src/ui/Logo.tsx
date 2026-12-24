@@ -6,10 +6,10 @@ import styles from "./Logo.module.css";
 /** The game's name as its logo: two lines of drawn letters with an ink edge, a chef's hat on the first. */
 export function Logo({ as: Tag = "h1", className }: { as?: "h1" | "p"; className?: string }) {
   const [first, ...rest] = useT()("common.appName").split(" ");
-  const enters = useEntry("logo");
+  const animationDelay = `${useEntry("logo")}ms`;
   return (
     <Tag className={cx(styles.logo, className)} data-testid="logo">
-      <span className={cx(styles.drawn, enters && styles.enters)}>
+      <span className={styles.drawn} style={{ animationDelay }}>
         <svg className={styles.hat} viewBox="0 0 64 56" aria-hidden="true" focusable="false">
           <path
             className={styles.cloth}

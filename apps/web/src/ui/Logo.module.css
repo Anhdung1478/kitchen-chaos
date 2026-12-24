@@ -13,9 +13,6 @@
   position: relative;
   display: inline-block;
   transform: rotate(-3deg);
-}
-
-.enters {
   animation: drop 420ms var(--kc-ease-out) backwards;
 }
 

@@ -1,17 +1,24 @@
 import { useEffect, useState } from "react";
 
-/** How many of a thing are on the page: two while one screen takes over from another. */
-const shown = new Map<string, number>();
+/** The things on the page that came in with a motion: how many there are, and since when. */
+const shown = new Map<string, { count: number; since: number }>();
 
 /**
- * Whether a thing that several screens share comes in with its entry motion: not when the screen
- * before had it too, for then it is already there.
+ * How long ago a thing that several screens share came in, in ms, as the delay of its entry motion: 0
+ * where it comes in now, less where the screen before had it too. So the motion runs through a change
+ * of screens and is not played again.
  */
-export function useEntry(name: string): boolean {
-  const [enters] = useState(() => (shown.get(name) ?? 0) === 0);
+export function useEntry(name: string): number {
+  const [{ since, delay }] = useState(() => {
+    const now = performance.now();
+    const before = shown.get(name);
+    const start = before !== undefined && before.count > 0 ? before.since : now;
+    return { since: start, delay: start - now };
+  });
   useEffect(() => {
-    shown.set(name, (shown.get(name) ?? 0) + 1);
-    return () => void shown.set(name, (shown.get(name) ?? 1) - 1);
-  }, [name]);
-  return enters;
+    // One that takes over comes after the last one has gone, in the same commit: it keeps the start.
+    shown.set(name, { count: (shown.get(name)?.count ?? 0) + 1, since });
+    return () => void shown.set(name, { count: (shown.get(name)?.count ?? 1) - 1, since });
+  }, [name, since]);
+  return delay;
 }

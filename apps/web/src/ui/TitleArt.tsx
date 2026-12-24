@@ -1,6 +1,5 @@
 import { useSyncExternalStore } from "react";
 import titleUrl from "../assets/pictures/title.webp";
-import { cx } from "./cx";
 import { useEntry } from "./entry";
 import styles from "./TitleArt.module.css";
 
@@ -23,6 +22,11 @@ export function loadTitleArt(): void {
   image.decode().then(settle, settle);
 }
 
+function Picture() {
+  const animationDelay = `${useEntry("title-picture")}ms`;
+  return <img className={styles.picture} src={titleUrl} alt="" style={{ animationDelay }} />;
+}
+
 /**
  * The title picture behind the sign-in screens and the main menu: chefs with their dishes at the
  * night market, sharp. Two gradients lie on it, under the column on the right and along the top and
@@ -30,7 +34,6 @@ export function loadTitleArt(): void {
  */
 export function TitleArt() {
   const here = useSyncExternalStore(subscribe, () => settled !== null);
-  const enters = useEntry("title-art");
   return (
     <div
       className={styles.art}
@@ -39,9 +42,7 @@ export function TitleArt() {
       data-picture="title"
       data-waiting={here ? undefined : ""}
     >
-      {here ? (
-        <img className={cx(styles.picture, enters && styles.enters)} src={titleUrl} alt="" />
-      ) : null}
+      {here ? <Picture /> : null}
       <div className={styles.scrims} />
     </div>
   );
