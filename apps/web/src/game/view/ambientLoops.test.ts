@@ -24,12 +24,15 @@ describe("activeLoops and diffLoops", () => {
       stationId: 1,
     });
     expect(diffLoops(idle, frying).start.map((l) => l.id)).toEqual(["cook:1"]);
+    // The burn timer still reads 0 for the first snapshots after the food is done: nothing stops there.
     const done = activeLoops(viewWith(["stove"], panWith({ state: "cooked", method: "fry" })));
-    expect(diffLoops(frying, done)).toEqual({ start: [], stop: [frying.get("cook:1")] });
+    expect(diffLoops(frying, done)).toEqual({ start: [], stop: [] });
     const burning = activeLoops(
       viewWith(["stove"], panWith({ state: "cooked", method: "fry" }, 20)),
     );
-    expect(diffLoops(done, burning).start.map((l) => l.id)).toEqual(["cook:1"]);
+    expect(diffLoops(done, burning)).toEqual({ start: [], stop: [] });
+    const empty = activeLoops(viewWith(["stove"], [makeItemSnap(1, onS1, { def: "pan" })]));
+    expect(diffLoops(burning, empty)).toEqual({ start: [], stop: [frying.get("cook:1")] });
   });
   it("gives each cookware its sound and effect", () => {
     for (const [def, sound, effects] of [
@@ -48,6 +51,28 @@ describe("activeLoops and diffLoops", () => {
       expect(loops.filter((l) => l.sound !== null)).toMatchObject([{ id: "cook:1", sound }]);
       const shown = loops.filter((l) => l.fx !== null).map((l) => [l.id, l.fx]);
       expect(Object.fromEntries(shown)).toEqual(effects);
+    }
+  });
+  it("keeps the sound and the steam of a pot and the sound of a grill when their food is done", () => {
+    const pot = (over: Partial<ItemSnap>, burn?: number) =>
+      activeLoops(
+        viewWith(
+          ["stove"],
+          [
+            makeItemSnap(1, onS1, { def: "pot", burn }),
+            makeItemSnap(2, { t: "in", item: 1, index: 0 }, { def: "rice", ...over }),
+          ],
+        ),
+      );
+    const grill = (over: Partial<ItemSnap>) =>
+      activeLoops(viewWith(["grill"], [makeItemSnap(1, onS1, { def: "pork", ...over })]));
+    for (const [cooking, done, burning] of [
+      [pot({ progress: 99 }), pot({ state: "cooked" }), pot({ state: "cooked" }, 1)],
+      [grill({ progress: 99 }), grill({ state: "cooked" }), grill({ state: "cooked", burn: 1 })],
+    ] as const) {
+      expect(cooking.size).toBeGreaterThan(0);
+      expect(diffLoops(cooking, done)).toEqual({ start: [], stop: [] });
+      expect(diffLoops(done, burning)).toEqual({ start: [], stop: [] });
     }
   });
   it("starts a grill loop for an item cooking on a grill", () => {

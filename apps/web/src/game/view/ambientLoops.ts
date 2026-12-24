@@ -13,8 +13,12 @@ export interface LoopSpec {
   stationId: number;
 }
 
+/**
+ * On the heat and not burnt. Cooked food counts even while its burn timer still reads 0, as it does for the first
+ * moments after it is done: the loop must not stop and start again there.
+ */
 function cooking(it: ItemView): boolean {
-  return (it.progress > 0 && it.progress < 100) || it.burn > 0;
+  return (it.progress > 0 && it.progress < 100) || it.burn > 0 || it.state === "cooked";
 }
 
 function kindOf(def: string): string | null {
