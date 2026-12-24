@@ -15,6 +15,9 @@ export interface OrderCardData {
   components: readonly ComponentCell[];
 }
 
+/** From this many characters a name needs more width than it has in a small window. */
+const LONG_NAME = 22;
+
 const BAR_CLASSES = ["ok", "warn", "danger", "urgent"] as const;
 
 /**
@@ -69,6 +72,7 @@ export function OrderCard({
       data-order-id={order.id}
       data-recipe={order.recipeId}
       data-container={order.container}
+      data-long={order.title.length >= LONG_NAME || undefined}
       data-testid={testId}
     >
       <span className={styles.paper} aria-hidden="true" />

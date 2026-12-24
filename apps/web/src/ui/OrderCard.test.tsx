@@ -119,6 +119,18 @@ describe("OrderCard", () => {
     for (const face of paper) expect(contrastRatio(ink, face)).toBeGreaterThanOrEqual(7);
   });
 
+  it("marks a long name, which gets more room in a small window", () => {
+    const card = (title: string) => {
+      const { unmount } = render(<OrderCard order={{ ...ORDER, title }} testId="o" />);
+      const long = screen.getByTestId("o").hasAttribute("data-long");
+      unmount();
+      return long;
+    };
+    expect(card("Cơm thịt nướng dưa chuột")).toBe(true);
+    expect(card("Pork & cucumber bánh mì")).toBe(true);
+    expect(card("Fried rice")).toBe(false);
+  });
+
   it("shows the dish and the steps of each ingredient", () => {
     render(<OrderCard order={ORDER} testId="o" />);
     expect(screen.getByRole("group", { name: "Fried rice" })).toHaveAttribute(

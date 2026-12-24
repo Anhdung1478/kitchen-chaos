@@ -129,6 +129,22 @@
   -webkit-line-clamp: 2;
 }
 
+/* In a small window the name is drawn large for the card (above): a long one takes a little from the
+   picture and the margins, or its second line would be cut. */
+:global([data-size="small"]) .card[data-long] .head {
+  gap: 4px;
+}
+
+:global([data-size="small"]) .card[data-long] .dish {
+  width: 36px;
+  height: 36px;
+}
+
+:global([data-size="small"]) .card[data-long] .title {
+  margin-right: -6px;
+  letter-spacing: -0.035em;
+}
+
 .components {
   margin-top: 3px;
 }
