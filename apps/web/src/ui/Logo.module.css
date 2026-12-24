@@ -1,0 +1,85 @@
+/* Every size hangs on --logo: 1rem unless the screen sets it. */
+.logo {
+  --logo-unit: var(--logo, 1rem);
+  --ink: #2a120c;
+  margin: 0;
+  font-family: var(--kc-font-display);
+  font-weight: 800;
+  text-align: center;
+  letter-spacing: -0.01em;
+}
+
+.drawn {
+  position: relative;
+  display: inline-block;
+  transform: rotate(-3deg);
+}
+
+.enters {
+  animation: drop 420ms var(--kc-ease-out) backwards;
+}
+
+/* The ink is painted first and the letter over it; the hard drop and the shadow lie under both. */
+.first,
+.second {
+  display: block;
+  line-height: 0.86;
+  paint-order: stroke fill;
+  -webkit-text-stroke: calc(0.5 * var(--logo-unit)) var(--ink);
+  text-shadow:
+    0 calc(0.42 * var(--logo-unit)) 0 var(--ink),
+    0 calc(0.9 * var(--logo-unit)) calc(1.2 * var(--logo-unit)) rgba(0, 0, 0, 0.55);
+}
+
+.first {
+  color: #fff2d2;
+  font-size: calc(5.6 * var(--logo-unit));
+}
+
+.second {
+  margin-top: calc(0.2 * var(--logo-unit));
+  color: #ff6a3d;
+  font-size: calc(6.6 * var(--logo-unit));
+}
+
+/* Sits on the K. */
+.hat {
+  position: absolute;
+  z-index: 1;
+  left: calc(-0.95 * var(--logo-unit));
+  top: calc(-2.3 * var(--logo-unit));
+  width: calc(4 * var(--logo-unit));
+  overflow: visible;
+  transform: rotate(-14deg);
+}
+
+.cloth {
+  fill: #fff8ea;
+  stroke: var(--ink);
+  stroke-width: 5;
+  stroke-linejoin: round;
+}
+
+.band,
+.fold {
+  fill: none;
+  stroke: var(--kc-egg-200);
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+
+.fold {
+  stroke-width: 2;
+}
+
+@keyframes drop {
+  from {
+    opacity: 0;
+    transform: translateY(calc(-0.75 * var(--logo-unit))) rotate(-3deg) scale(0.9);
+  }
+
+  60% {
+    opacity: 1;
+    transform: rotate(-3deg) scale(1.03);
+  }
+}

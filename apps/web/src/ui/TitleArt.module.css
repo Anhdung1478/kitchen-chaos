@@ -1,0 +1,47 @@
+/* Behind the content of the screen that holds it: that screen isolates its own stacking. */
+.art {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  background: var(--kc-ground);
+  pointer-events: none;
+}
+
+/* The chefs stand at the left: a window of another shape cuts the calm side. */
+.picture {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: left center;
+}
+
+.enters {
+  animation: ease-back 1200ms var(--kc-ease-out) backwards;
+}
+
+.scrims {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(
+      270deg,
+      rgba(10, 9, 22, 0.86),
+      rgba(10, 9, 22, 0.7) 30%,
+      rgba(10, 9, 22, 0) 56%
+    ),
+    linear-gradient(
+      180deg,
+      rgba(10, 9, 22, 0.35),
+      rgba(10, 9, 22, 0) 22%,
+      rgba(10, 9, 22, 0) 74%,
+      rgba(10, 9, 22, 0.6)
+    );
+}
+
+@keyframes ease-back {
+  from {
+    transform: scale(1.04);
+  }
+}
