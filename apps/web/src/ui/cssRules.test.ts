@@ -157,8 +157,6 @@ describe("what comes up by itself during a match", () => {
     // Rounded: the picture wells of the order cards. No freeze came from them in the matches measured
     // after the time bar was made flat (4-5 and 6-5, new browser profiles, windows of four sizes).
     "ComponentCells.module.css .picture background",
-    // The same wells on the paper of an order card.
-    "ComponentCells.module.css .ticket .picture background",
     // No rounded corners: the paper's shade lies between the card's rounded ends.
     "OrderCard.module.css .paper background",
   ];
@@ -206,6 +204,19 @@ describe("what comes up by itself during a match", () => {
     );
     // Equal, not only within: a line that is gone leaves the list too.
     expect(found.sort()).toEqual([...ALLOWED].sort());
+  });
+
+  it("keeps the shade of the order ticket's paper clear of the card's rounded corners", () => {
+    const card = css("OrderCard.module.css");
+    const paper = declarations(card).filter((d) => d.selector === ".paper");
+    expect(paper.find((d) => d.property === "inset")?.value).toBe("6px 0");
+    expect(paper.some((d) => d.property === "border-radius")).toBe(false);
+    // 6 px is more than the card's inner corner: its radius less its border.
+    const rule = /\.card\s*\{[^}]*\}/.exec(plain(card))?.[0] ?? "";
+    const radius = Number(/border-radius:\s*([\d.]+)px/.exec(rule)?.[1]);
+    const border = Number(/border:\s*([\d.]+)px/.exec(rule)?.[1]);
+    expect(radius - border).toBeGreaterThan(0);
+    expect(radius - border).toBeLessThan(6);
   });
 
   it("stands on flat plates (the HUD's panels, whose sheet holds the dialogs' too)", () => {

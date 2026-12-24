@@ -26,8 +26,9 @@
   /* The ingredient cells on the paper (ComponentCells.module.css). */
   --ticket-cell: #fffaf0;
   --ticket-cell-line: #cbb183;
-  --ticket-well-light: #fffdf6;
-  --ticket-well-dark: #f1e2c4;
+  --ticket-well-light: #fefbf1;
+  --ticket-well-mid: #fbf4e2;
+  --ticket-well-dark: #f6ebd1;
 }
 
 .card:hover {
@@ -150,8 +151,11 @@
   letter-spacing: -0.035em;
 }
 
+/* Stood on the time bar, not hung from the head: in a small window borders are drawn thicker than they
+   measure, and the row must still end above the bar. */
 .components {
-  margin-top: 3px;
+  margin-top: auto;
+  margin-bottom: 6px;
 }
 
 /* On the card's bottom edge, over its whole width. */
