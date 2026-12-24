@@ -1,7 +1,8 @@
-import { Group, type Object3D } from "three";
+import { Group } from "three";
 import type { RendererKit } from "../../kit.js";
 import type { ThemeMovers } from "../../scene/theme-movers.js";
 import type { LevelLayout } from "../../types.js";
+import { createCrowd } from "../busy-street/crowd.js";
 import { fitPlank, lampSide, PLANK, type PlankParts } from "./plank.js";
 
 export const TURN = {
@@ -14,12 +15,15 @@ export const TURN = {
   lift: 0.05,
 } as const;
 
-/** A plank of the level, and its lamp on its post, which stays where it is while the plank turns. */
+/** A plank of the level, and where its lamp stands: it stays there while the plank turns. */
 interface LevelPlank extends PlankParts {
-  readonly signal: Object3D;
+  readonly lampAt: { readonly x: number; readonly z: number; readonly turn: number };
 }
 
-/** One turning plank for each of the layout's, hidden until its first pose. */
+/**
+ * One turning plank for each of the layout's, hidden until its first pose. The lamps are alike, so all their posts are
+ * one draw call and all that are lit another, however many planks a level has.
+ */
 export function createSkyBalloonsMovers(kit: RendererKit, layout: LevelLayout): ThemeMovers {
   const root = new Group();
   const planks = (layout.planks ?? []).map((plankLayout): LevelPlank => {
@@ -28,25 +32,31 @@ export function createSkyBalloonsMovers(kit: RendererKit, layout: LevelLayout): 
     const plank = fitPlank(kit, model, length);
     model.position.set(pivot.x + 0.5, 0, pivot.y + 0.5);
     model.visible = false;
+    model.remove(plank.post, plank.lamp);
+    root.add(model);
     const [dx, dz] = lampSide(layout, plankLayout);
-    const signal = new Group();
-    signal.name = "signal";
-    signal.position.set(
-      model.position.x + dx * PLANK.lamp.out,
-      PLANK.lamp.y,
-      model.position.z + dz * PLANK.lamp.out,
-    );
-    // The arm leads along -x to the hub.
-    signal.rotation.y = Math.atan2(-dz, dx);
-    signal.add(plank.post, plank.lamp);
-    for (const part of signal.children) {
-      part.position.set(0, 0, 0);
-      part.rotation.set(0, 0, 0);
-    }
-    signal.visible = false;
-    root.add(model, signal);
-    return { ...plank, signal };
+    const lampAt = {
+      x: model.position.x + dx * PLANK.lamp.out,
+      z: model.position.z + dz * PLANK.lamp.out,
+      // The arm leads along -x to the hub.
+      turn: Math.atan2(-dz, dx),
+    };
+    return { ...plank, lampAt };
   });
+  const [first] = planks;
+  if (first === undefined) return { root };
+
+  // The first plank's lamp stands in for all of them.
+  const signal = new Group();
+  signal.name = "signal";
+  signal.position.y = PLANK.lamp.y;
+  signal.add(first.post, first.lamp);
+  for (const part of signal.children) {
+    part.position.set(0, 0, 0);
+    part.rotation.set(0, 0, 0);
+  }
+  const posts = createCrowd(kit, root, signal, [first.post], planks.length);
+  const lamps = createCrowd(kit, root, signal, [first.lamp], planks.length);
 
   return {
     root,
@@ -54,13 +64,14 @@ export function createSkyBalloonsMovers(kit: RendererKit, layout: LevelLayout): 
       const time = kit.time.value;
       const lit = Math.floor(time * TURN.blink) % 2 === 0;
       const rock = kit.reducedMotion ? 0 : TURN.rock * Math.sin(TURN.rockSpeed * time);
+      posts.clear();
+      lamps.clear();
       for (let i = 0; i < planks.length; i += 1) {
         const plank = planks[i];
         if (plank === undefined) continue;
         const pose = poses[i];
         const model = plank.root;
         model.visible = pose !== undefined;
-        plank.signal.visible = pose !== undefined;
         if (pose === undefined) continue;
         // The model points along +x; a pose's angle grows from +x towards +z.
         model.rotation.y = -pose.angle;
@@ -69,8 +80,15 @@ export function createSkyBalloonsMovers(kit: RendererKit, layout: LevelLayout): 
         model.position.y = TURN.lift * Math.abs(Math.sin(2 * pose.angle));
         plank.stop.visible = !pose.joined;
         // As on the gangplank: dark while it can be walked, blinking before it turns, steady while it is closed.
-        plank.lamp.visible = pose.warning ? lit : !pose.joined;
+        const { x, z, turn } = plank.lampAt;
+        signal.position.x = x;
+        signal.position.z = z;
+        signal.rotation.y = turn;
+        posts.add();
+        if (pose.warning ? lit : !pose.joined) lamps.add();
       }
+      posts.show();
+      lamps.show();
     },
   };
 }

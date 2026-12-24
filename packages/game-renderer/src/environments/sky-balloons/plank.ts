@@ -301,8 +301,8 @@ export function createTurningPlank(ctx: ModelContext): Object3D {
 export interface PlankParts {
   readonly root: Object3D;
   readonly stop: Object3D;
-  readonly lamp: Object3D;
-  readonly post: Object3D;
+  readonly lamp: Mesh;
+  readonly post: Mesh;
 }
 
 /** Makes a plank model `length` tiles long: done once, when the level is built. */
