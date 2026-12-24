@@ -7,11 +7,13 @@ import type { CarPose, EruptionPose, LevelLayout, PlankPose, WalkerPose } from "
 /**
  * What a theme's movers.ts builds for one level: the things that move or signal in it. A theme implements only the
  * setters of the things it has. Every object is made when the level is built, so that a setter allocates nothing, and
- * starts hidden unless it always stands there (a sign's post).
+ * starts hidden unless it is always there.
  */
 export interface ThemeMovers {
   /** Added to the level's root. The level disposes the instanced meshes under it. */
   readonly root: Group;
+  /** What belongs to them but never moves or changes (a sign's post): the level merges it with the scenery. */
+  readonly still?: Object3D;
   setWalkers?(poses: readonly WalkerPose[]): void;
   setCars?(poses: readonly CarPose[]): void;
   setCarWarnings?(lit: readonly boolean[]): void;

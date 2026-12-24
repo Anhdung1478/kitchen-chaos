@@ -8,7 +8,9 @@ import {
   Mesh,
   PlaneGeometry,
   Points,
+  Raycaster,
   Vector3,
+  type BufferAttribute,
   type BufferGeometry,
   type Material,
   type Object3D,
@@ -20,7 +22,7 @@ import { LEVEL_THEMES, type StationType } from "../keys";
 import { createRendererKit, type RendererKit } from "../kit";
 import { getModelMeta, isDynamic, markDynamic } from "../meta";
 import { setHeatActive } from "../stations/heat";
-import { THEME_SHAPES } from "../stations/tiles";
+import { floorGeometry, THEME_SHAPES } from "../stations/tiles";
 import { captureConsole } from "../testing/model-assertions";
 import type { LevelLayout } from "../types";
 import { layoutFromAscii } from "./ascii-layout";
@@ -66,6 +68,12 @@ const staticGroup = (level: LevelView): Group => {
   return group;
 };
 
+const floorOf = (level: LevelView): Mesh => {
+  const floor = level.root.getObjectByName("floor");
+  if (!(floor instanceof Mesh)) throw new Error("no floor");
+  return floor as Mesh;
+};
+
 describe("tileToWorld", () => {
   it("is the centre of the cell at floor height", () => {
     expect(tileToWorld(5, 4).toArray()).toEqual([5.5, 0, 4.5]);
@@ -107,15 +115,13 @@ describe.each(LEVEL_THEMES)("buildLevel %s", (id) => {
       expect(pools).toBe(2);
     else expect(id === "test-kitchen" ? [0] : [0, 2]).toContain(pools);
     expect(level.stats.drawCalls).toBe(
-      drawCalls(staticGroup(level)) + 2 + drawCalls(envLive) - waterCalls + pools,
+      drawCalls(staticGroup(level)) + 1 + drawCalls(envLive) - waterCalls + pools,
     );
     expect(level.stats.triangles).toBe(
       triangleCount(staticGroup(level)) +
         triangleCount(envLive) -
         waterTriangles +
-        level.root.children
-          .filter((c): c is InstancedMesh => c instanceof InstancedMesh)
-          .reduce((sum, m) => sum + triangleCount(m), 0),
+        triangleCount(floorOf(level)),
     );
   });
 
@@ -179,41 +185,60 @@ describe.each(LEVEL_THEMES)("buildLevel %s", (id) => {
 });
 
 describe("buildLevel layers", () => {
-  it("lays a checker floor of two instanced meshes over floor and station cells", () => {
-    const k = kit();
-    const layout = layoutOf("starter-kitchen");
-    const level = buildLevel(k, layout);
-    const floors = level.root.children.filter(
-      (c): c is InstancedMesh => c instanceof InstancedMesh,
-    );
-    expect(floors).toHaveLength(2);
-    const floorCells = layout.tiles.filter((t) => t === "floor").length;
-    expect(floors.reduce((n, m) => n + m.count, 0)).toBe(floorCells);
-    expect(floors[0]?.geometry).not.toBe(floors[1]?.geometry);
-    const m = new Matrix4();
-    const p = new Vector3();
-    for (const floor of floors) {
-      expect(floor.receiveShadow).toBe(true);
-      const parity = new Set<number>();
-      for (let i = 0; i < floor.count; i += 1) {
-        floor.getMatrixAt(i, m);
-        p.setFromMatrixPosition(m);
-        parity.add((Math.floor(p.x) + Math.floor(p.z)) % 2);
-      }
-      expect(parity.size).toBe(1);
-    }
-  });
+  /** The kind of tile the floor shows on each cell, "" where it has none: found by the corners of both kinds. */
+  const tilesOf = (level: LevelView, layout: LevelLayout, k: RendererKit): string[] => {
+    const cornersOf = (geometry: BufferGeometry, x: number, y: number): string[] => {
+      const p = new Vector3();
+      const colour = new Color();
+      const at = geometry.getAttribute("position");
+      const paint = geometry.getAttribute("color");
+      return Array.from({ length: at.count }, (_, i) => {
+        p.fromBufferAttribute(at, i);
+        colour.fromBufferAttribute(paint as BufferAttribute, i);
+        return [p.x + x, p.y, p.z + y, colour.r, colour.g, colour.b]
+          .map((v) => (Math.round(v * 1000) / 1000 + 0).toFixed(3))
+          .join();
+      });
+    };
+    const laid = new Set(cornersOf(floorOf(level).geometry, 0, 0));
+    return layout.tiles.map((_, i) => {
+      const [x, y] = [(i % layout.width) + 0.5, Math.floor(i / layout.width) + 0.5];
+      const kinds = [false, true].filter((alternate) =>
+        cornersOf(floorGeometry(k, layout.theme, alternate), x, y).every((c) => laid.has(c)),
+      );
+      expect(kinds.length).toBeLessThanOrEqual(1);
+      return kinds.map((alternate) => (alternate ? "B" : "A")).join("");
+    });
+  };
 
-  it("covers the wall cells too on the floating restaurant, but not water or gangplank", () => {
-    const k = kit();
-    const layout = layoutOf("floating-restaurant");
-    const level = buildLevel(k, layout);
-    const floors = level.root.children.filter(
-      (c): c is InstancedMesh => c instanceof InstancedMesh,
-    );
-    const expected = layout.tiles.filter((t) => t === "floor" || t === "wall").length;
-    expect(floors.reduce((n, m) => n + m.count, 0)).toBe(expected);
-  });
+  it.each(["starter-kitchen", "floating-restaurant"] as const)(
+    "%s: lays a checker floor in one mesh over floor and station cells, on a deck under the walls too",
+    (theme) => {
+      const k = kit();
+      const layout = layoutOf(theme);
+      const level = buildLevel(k, layout);
+      const floor = floorOf(level);
+      expect(floor.receiveShadow).toBe(true);
+      // It would darken itself.
+      expect(floor.castShadow).toBe(false);
+      const covered = layout.tiles.map(
+        (t) => t === "floor" || (theme === "floating-restaurant" && t === "wall"),
+      );
+      expect(tilesOf(level, layout, k)).toEqual(
+        covered.map((yes, i) =>
+          yes ? (((i % layout.width) + Math.floor(i / layout.width)) % 2 === 0 ? "A" : "B") : "",
+        ),
+      );
+      const count = (kind: number): number =>
+        covered.filter(
+          (yes, i) => yes && ((i % layout.width) + Math.floor(i / layout.width)) % 2 === kind,
+        ).length;
+      expect(triangleCount(floor)).toBe(
+        count(0) * triangleCount(floorGeometry(k, theme, false)) +
+          count(1) * triangleCount(floorGeometry(k, theme, true)),
+      );
+    },
+  );
 
   it("builds walls tall at the back, middling at the sides, low at the front", () => {
     const k = kit();
@@ -365,6 +390,11 @@ describe("buildLevel anchors and dynamic parts", () => {
     expect(plank?.position.x).toBe(0);
     level.setGangplank(0.5, false);
     expect(plank?.position.x).toBeCloseTo(0.49, 6);
+    // Its posts always stand there and are part of the scenery.
+    expect(gangplank?.getObjectByName("frame")).toBeUndefined();
+    const down = new Raycaster(new Vector3(8.04, 5, 5.04), new Vector3(0, -1, 0));
+    level.root.updateMatrixWorld(true);
+    expect(down.intersectObject(staticGroup(level))[0]?.point.y).toBeGreaterThan(0.1);
     expect(() => buildLevel(k, layoutOf("starter-kitchen")).setGangplank(0, true)).not.toThrow();
   });
 });
@@ -492,10 +522,10 @@ describe("buildLevel of the old kitchens", () => {
   // Measured before the themes got their shapes. A change here is a change of their look: only a task that means to
   // change one of these kitchens may write new numbers.
   it.each([
-    ["starter-kitchen", 8, 77_619, "bac529f4"],
-    ["night-market", 14, 91_672, "8517ae6d"],
-    ["floating-restaurant", 13, 119_205, "9de301de"],
-    ["test-kitchen", 4, 21_373, "fb3b090a"],
+    ["starter-kitchen", 7, 77_619, "85a70a2b"],
+    ["night-market", 13, 91_672, "f8efeece"],
+    ["floating-restaurant", 11, 119_813, "478b751f"],
+    ["test-kitchen", 3, 21_373, "afad9ec7"],
   ] as const)("%s looks as before", (theme, drawCalls_, triangles, hash) => {
     const level = buildLevel(kit(), layoutOf(theme));
     expect(level.stats).toEqual({ drawCalls: drawCalls_, triangles });

@@ -2,7 +2,6 @@ import {
   Box3,
   Group,
   InstancedMesh,
-  Matrix4,
   Mesh,
   Points,
   Vector3,
@@ -12,7 +11,6 @@ import {
 import { triangleCount } from "../geometry.js";
 import type { LevelTheme } from "../keys.js";
 import type { RendererKit } from "../kit.js";
-import { instancedMaterial } from "../materials.js";
 import { getModelMeta, isDynamic, setModelMeta } from "../meta.js";
 import type { ModelVariant } from "../registry.js";
 import { createLightPools, type LightPool } from "../overlays/light-pool.js";
@@ -157,31 +155,6 @@ function detachLive(model: Object3D, live: Object3D): void {
   }
 }
 
-function floorInstances(
-  kit: RendererKit,
-  layout: LevelLayout,
-  cells: readonly (readonly [number, number])[],
-  alternate: boolean,
-): InstancedMesh {
-  const geometry = floorGeometry(kit, layout.theme, alternate);
-  const mesh = new InstancedMesh(
-    geometry,
-    instancedMaterial(kit.materials, kit.materials.matte),
-    Math.max(cells.length, 1),
-  );
-  mesh.name = alternate ? "floor-b" : "floor-a";
-  const m = new Matrix4();
-  cells.forEach(([x, y], i) => mesh.setMatrixAt(i, m.makeTranslation(x + 0.5, 0, y + 0.5)));
-  mesh.count = cells.length;
-  mesh.visible = cells.length > 0;
-  mesh.instanceMatrix.needsUpdate = true;
-  mesh.receiveShadow = true;
-  mesh.castShadow = false;
-  mesh.computeBoundingBox();
-  mesh.computeBoundingSphere();
-  return mesh;
-}
-
 /**
  * A front railing hides the station behind it unless it is low. A platform above water or a drop may end before the
  * last row: its last row of walls has the drop below, and a platform or more wall beside or above it (a side column
@@ -208,7 +181,7 @@ function stationVariant(layout: LevelLayout, s: LevelStationLayout): ModelVarian
 }
 
 /**
- * Builds a level as one scene: (a) a checker floor of two instanced meshes, (b) walls tall at the back and low at the
+ * Builds a level as one scene: (a) a checker floor in one mesh, (b) walls tall at the back and low at the
  * front, (c) every station facing the floor, its live parts in a handle per station, (d) water quads (only where the
  * surroundings are ground: else the environment draws the water, sky or lava), (e) live gangplanks, (f) the level's environment; the
  * static meshes of (b), (c), (d) and (f) are merged into one mesh per material. Road, gate and plank cells are drawn
@@ -227,19 +200,23 @@ export function buildLevel(kit: RendererKit, layout: LevelLayout): LevelView {
   const staging = new Group();
   const tileAt = (x: number, y: number): string | undefined => layout.tiles[y * width + x];
 
-  // (a) Floor.
-  const checker: [number, number][][] = [[], []];
+  // (a) Floor, one mesh of its own: it lies lowest and throws no shadow, and would only darken itself.
+  const tiles = new Group();
   for (let y = 0; y < height; y += 1) {
     for (let x = 0; x < width; x += 1) {
       const tile = tileAt(x, y);
-      if (tile === "floor" || (deck && tile === "wall")) checker[(x + y) % 2]?.push([x, y]);
+      if (tile !== "floor" && !(deck && tile === "wall")) continue;
+      const floor = new Mesh(floorGeometry(kit, theme, (x + y) % 2 === 1), kit.materials.matte);
+      tileToWorld(x, y, floor.position);
+      tiles.add(floor);
     }
   }
-  const floors = [
-    floorInstances(kit, layout, checker[0] ?? [], false),
-    floorInstances(kit, layout, checker[1] ?? [], true),
-  ];
-  root.add(...floors);
+  const ground = mergeStatic(tiles);
+  for (const floor of [...ground.group.children]) {
+    floor.name = "floor";
+    floor.castShadow = false;
+    root.add(floor);
+  }
 
   // (b) Walls, (d) water, (e) gangplanks.
   const gangplanks: Object3D[] = [];
@@ -269,8 +246,14 @@ export function buildLevel(kit: RendererKit, layout: LevelLayout): LevelView {
         else if (tile === "gate") model.rotation.y = gateYaw(layout, x, y);
         staging.add(model);
       } else if (tile === "gangplank") {
-        const plank = kit.registry.createSync("tile:gangplank", { theme });
-        tileToWorld(x, y, plank.position);
+        // The planks, the lamps and the chains live; the posts always stand there.
+        const model = kit.registry.createSync("tile:gangplank", { theme });
+        const plank = new Group();
+        plank.name = model.name;
+        detachLive(model, plank);
+        tileToWorld(x, y, model.position);
+        plank.position.copy(model.position);
+        staging.add(model);
         gangplanks.push(plank);
         live.add(plank);
       }
@@ -307,12 +290,15 @@ export function buildLevel(kit: RendererKit, layout: LevelLayout): LevelView {
   detachLive(env, envLive);
   staging.add(env);
 
+  const movers = MOVERS[theme]?.(kit, layout, envLive) ?? null;
+  if (movers?.still !== undefined) staging.add(movers.still);
+
   // (g) Merge.
   const merged = mergeStatic(staging);
+  const mergedGeometries: BufferGeometry[] = [...root.children, ...merged.group.children].map(
+    (c) => (c as Mesh).geometry,
+  );
   root.add(merged.group, stations, live, envLive);
-  const mergedGeometries: BufferGeometry[] = merged.group.children.map((c) => (c as Mesh).geometry);
-
-  const movers = MOVERS[theme]?.(kit, layout, envLive) ?? null;
   if (movers !== null) {
     movers.root.name = "movers";
     root.add(movers.root);
@@ -329,19 +315,12 @@ export function buildLevel(kit: RendererKit, layout: LevelLayout): LevelView {
     poolList.length > 0 ? createLightPools(kit, poolList, THEMES[theme].background) : null;
   if (pools !== null) root.add(pools.root);
 
-  let floorCalls = 0;
-  let floorTriangles = 0;
-  for (const floor of floors) {
-    if (!floor.visible) continue;
-    floorCalls += 1;
-    floorTriangles += triangleCount(floor);
-  }
   // The environment's live parts (instanced scenery, lamps) are scenery too: they count towards the static budget.
   const envStats = liveSceneryStats(envLive);
   const stats = {
     drawCalls:
-      merged.drawCalls + floorCalls + envStats.drawCalls + (pools?.root.children.length ?? 0),
-    triangles: merged.triangles + floorTriangles + envStats.triangles,
+      merged.drawCalls + ground.drawCalls + envStats.drawCalls + (pools?.root.children.length ?? 0),
+    triangles: merged.triangles + ground.triangles + envStats.triangles,
   };
 
   const handleOf = (id: number): Object3D => {

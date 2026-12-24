@@ -1,5 +1,6 @@
 import { listLevels } from "@kc/game-content";
 import {
+  Box3,
   Color,
   InstancedMesh,
   Matrix4,
@@ -79,6 +80,26 @@ function instancePositions(mesh: InstancedMesh): Vector3[] {
   });
 }
 
+/** The middle of each lantern post, found under the lanterns: something of a post must stand under each, and only there. */
+function postPositions(env: Object3D): Vector3[] {
+  const lanterns = instancePositions(named<InstancedMesh>(env, "env-lanterns"));
+  const under = lanterns.map(() => new Box3());
+  env.traverse((mesh) => {
+    if (!(mesh instanceof Mesh) || mesh.name !== "env-lantern-posts") return;
+    const corners = (mesh.geometry as BufferGeometry).getAttribute("position");
+    for (let i = 0; i < corners.count; i += 1) {
+      const p = new Vector3().fromBufferAttribute(corners, i);
+      const at = lanterns.findIndex((l) => Math.hypot(l.x - p.x, l.z - p.z) < 0.09);
+      expect(at, `a post at ${p.x}, ${p.z} without a lantern`).toBeGreaterThanOrEqual(0);
+      under[at]?.expandByPoint(p);
+    }
+  });
+  return under.map((box) => {
+    expect(box.max.y - box.min.y).toBeGreaterThan(1.6);
+    return box.getCenter(new Vector3()).setY(0);
+  });
+}
+
 describe("env:floating-restaurant", () => {
   it("is registered, fresh, not a blockout, and tagged as an env", () => {
     const k = kit();
@@ -153,7 +174,8 @@ describe("env:floating-restaurant", () => {
 
   it("puts six lantern posts around the decks and one behind the serving window, each with a halo", () => {
     const env = create(kit());
-    for (const name of ["env-lantern-posts", "env-lanterns", "glow-sprites"]) {
+    expect(postPositions(env)).toHaveLength(7);
+    for (const name of ["env-lanterns", "glow-sprites"]) {
       expect(named<InstancedMesh>(env, name).count, name).toBe(7);
     }
   });
@@ -261,7 +283,7 @@ describe.each(Object.entries(SHAPES))(
     });
 
     it("stands every lantern post in open water or on a railing, never on a deck", () => {
-      const posts = instancePositions(named<InstancedMesh>(make(kit()), "env-lantern-posts"));
+      const posts = postPositions(make(kit()));
       const onRailing = servingPostSpots(shape);
       expect(posts.length).toBeGreaterThanOrEqual(4 + onRailing.length);
       for (const p of posts.slice(0, posts.length - onRailing.length)) {

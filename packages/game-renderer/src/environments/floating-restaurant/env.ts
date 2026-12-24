@@ -149,37 +149,38 @@ function pilings(kit: RendererKit, layout: LevelLayout): InstancedMesh {
   );
 }
 
+/** Where something stands on the ground. */
+type Spot = readonly [x: number, y: number, z: number];
+
 /** Lantern posts: a capsule post standing in the water with gold caps above and below the lantern; the lanterns and their halos. */
-function lanternPosts(kit: RendererKit, layout: LevelLayout): InstancedMesh[] {
+function lanternPosts(kit: RendererKit, layout: LevelLayout): Mesh[] {
   const { post, lantern } = FLOATING;
   const base = WATER.y;
   const lanternY = base + post.height + lantern.height / 2;
-  const posts = kit.geometries.get("env:floating-restaurant|lantern-post", () =>
-    bakeParts([
-      {
-        shape: {
-          kind: "capsule",
-          radius: post.radius,
-          length: post.height - 2 * post.radius,
-          capSegments: 2,
-          radialSegments: 8,
-        },
-        color: THEME.floorSide,
-        position: [0, base + post.height / 2, 0],
+  const postParts = ([x, , z]: Spot): PartSpec[] => [
+    {
+      shape: {
+        kind: "capsule",
+        radius: post.radius,
+        length: post.height - 2 * post.radius,
+        capSegments: 2,
+        radialSegments: 8,
       },
-      ...[-1, 1].map((side): PartSpec => ({
-        shape: {
-          kind: "cylinder",
-          radiusTop: 0.07,
-          radiusBottom: 0.08,
-          height: 0.035,
-          radialSegments: 10,
-        },
-        color: PALETTE.gold,
-        position: [0, lanternY + side * (lantern.height / 2 + 0.012), 0],
-      })),
-    ]),
-  );
+      color: THEME.floorSide,
+      position: [x, base + post.height / 2, z],
+    },
+    ...[-1, 1].map((side): PartSpec => ({
+      shape: {
+        kind: "cylinder",
+        radiusTop: 0.07,
+        radiusBottom: 0.08,
+        height: 0.035,
+        radialSegments: 10,
+      },
+      color: PALETTE.gold,
+      position: [x, lanternY + side * (lantern.height / 2 + 0.012), z],
+    })),
+  ];
   const r = lantern.radius;
   const h = lantern.height / 2;
   const body = kit.geometries.get("env:floating-restaurant|lantern", () =>
@@ -203,9 +204,15 @@ function lanternPosts(kit: RendererKit, layout: LevelLayout): InstancedMesh[] {
       },
     ]),
   );
-  const spots = [...postSpots(layout), ...servingPostSpots(layout)].map(
-    ([x, z]) => [x, 0, z] as const,
-  );
+  const around = postSpots(layout).map(([x, z]): Spot => [x, 0, z]);
+  const passes = servingPostSpots(layout).map(([x, z]): Spot => [x, 0, z]);
+  const spots = [...around, ...passes];
+  // The posts never move and are merged into the level: a mesh for each row, so that none reaches over the decks.
+  const rows = [
+    around.filter(([, , z]) => z < 0),
+    around.filter(([, , z]) => z >= 0),
+    ...passes.map((spot) => [spot]),
+  ];
   const halos = createGlowSprites(
     kit,
     spots.map(([x, , z]) => ({
@@ -216,13 +223,18 @@ function lanternPosts(kit: RendererKit, layout: LevelLayout): InstancedMesh[] {
   );
   markDynamic(halos);
   return [
-    instanced(
-      posts,
-      instancedMaterial(kit.materials, kit.materials.matte),
-      "env-lantern-posts",
-      spots,
-      true,
-    ),
+    ...rows.map((row) => {
+      const mesh = new Mesh(
+        kit.geometries.get(`env:floating-restaurant|lantern-posts|${row.join(";")}`, () =>
+          bakeParts(row.flatMap(postParts)),
+        ),
+        kit.materials.matte,
+      );
+      mesh.name = "env-lantern-posts";
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      return mesh;
+    }),
     instanced(
       body,
       instancedMaterial(kit.materials, kit.materials.unlit),
