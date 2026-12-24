@@ -22,7 +22,19 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  vertical-align: middle;
   gap: 0.5rem;
+}
+
+/* The chosen chapter's kitchen, as high as the tab. */
+.thumbnail {
+  flex: none;
+  width: 1.75rem;
+  height: 1.75rem;
+  margin-block: -0.5rem;
+  background-size: 5rem auto;
+  border: 1px solid var(--kc-gold-400);
+  border-radius: 50%;
 }
 
 .count {
@@ -155,6 +167,20 @@
  * name side by side. The number and the stars share a line, and the name has the whole width below.
  */
 @media (max-width: 799px) {
+  .picker [role="tab"] {
+    padding: 0 0.25rem;
+  }
+
+  .tab {
+    gap: 0.25rem;
+  }
+
+  .thumbnail {
+    width: 1.375rem;
+    height: 1.375rem;
+    background-size: 4rem auto;
+  }
+
   .stages > [role="option"] {
     height: 3.75rem;
   }

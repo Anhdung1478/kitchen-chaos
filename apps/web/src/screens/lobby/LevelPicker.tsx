@@ -1,14 +1,14 @@
 import { CHAPTERS, stageNumber, type BestStars, type ChapterDef } from "@kc/game-content";
-import { useState } from "react";
 import { stageThatOpens, starCount } from "../../campaign/progress";
 import { stageLabel, stageName } from "../../campaign/stageLabel";
 import { useT } from "../../i18n/useT";
 import { Icon, StarRating, Tabs } from "../../ui";
 import { cx } from "../../ui/cx";
+import { KITCHEN_FOCUS, KITCHEN_URLS } from "../../ui/kitchenPictures";
 import { OptionList, type OptionItem } from "./OptionList";
+import { OTHERS, tabOf } from "./stagePreview";
 import styles from "./LevelPicker.module.css";
 
-const OTHERS = "others";
 /** More chapters than this do not fit in one row of tabs: they take rows of three. */
 const ONE_ROW = 3;
 
@@ -19,6 +19,8 @@ const ONE_ROW = 3;
 export function LevelPicker({
   value,
   onChange,
+  looking,
+  onLook,
   openStages,
   ownStars,
   isHost,
@@ -29,6 +31,9 @@ export function LevelPicker({
 }: {
   value: string;
   onChange(id: string): void;
+  /** The tab looked at instead of the chosen stage's (useLookedAt). */
+  looking: string | null;
+  onLook(tab: string): void;
   /** The stages the host may choose. */
   openStages: readonly string[];
   /** This player's best stars; null while they are not known. */
@@ -41,16 +46,7 @@ export function LevelPicker({
   describedBy?: string;
 }) {
   const t = useT();
-  const home = chapters.find((c) => c.stages.includes(value))?.id ?? OTHERS;
-  // The chapter looked at instead of the chosen stage's. Every new choice brings its own chapter
-  // up and forgets it, so that a choice that comes back does not bring it back too.
-  const [looking, setLooking] = useState<string | null>(null);
-  const [chosen, setChosen] = useState(value);
-  if (chosen !== value) {
-    setChosen(value);
-    setLooking(null);
-  }
-  const wanted = looking ?? home;
+  const wanted = looking ?? tabOf(value, chapters);
   const chapter = chapters.find((c) => c.id === wanted);
   const stages = chapter?.stages ?? others;
 
@@ -68,6 +64,16 @@ export function LevelPicker({
       ].join(", "),
       content: (
         <span className={styles.tab}>
+          {c === chapter ? (
+            <span
+              className={styles.thumbnail}
+              style={{
+                backgroundImage: `url("${KITCHEN_URLS[c.id]}")`,
+                backgroundPosition: KITCHEN_FOCUS[c.id],
+              }}
+              data-thumbnail={c.id}
+            />
+          ) : null}
           <span className={styles.tabName}>
             {i + 1} · {name}
           </span>
@@ -137,7 +143,7 @@ export function LevelPicker({
     <Tabs
       tabs={tabs}
       active={chapter?.id ?? OTHERS}
-      onChange={setLooking}
+      onChange={onLook}
       className={cx(styles.picker, chapters.length > ONE_ROW && styles.rows)}
       panelFocusable={false}
       data-testid="lobby-chapters"

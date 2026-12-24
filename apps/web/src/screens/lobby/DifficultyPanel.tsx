@@ -7,8 +7,8 @@ import type { PlayerCount } from "../../net/protocol";
 import { Heading, StarRating } from "../../ui";
 import { ModelIcon } from "../../ui/ModelIcon";
 import { dishContents } from "../hud/orderCardData";
-import { SLOT_COLOR_NAMES } from "../../ui/theme";
-import { LevelMiniMap } from "./LevelMiniMap";
+import { KitchenPreview } from "./KitchenPreview";
+import { previewOf, type StagePreview } from "./stagePreview";
 import styles from "./DifficultyPanel.module.css";
 
 function find<T>(read: () => T): T | null {
@@ -36,7 +36,7 @@ function Heat({ difficulty }: { difficulty: RecipeDef["difficulty"] }) {
 }
 
 /**
- * What the chosen kitchen asks of this many chefs (game-design §8): its map, pace, order
+ * What the chosen kitchen asks of this many chefs (game-design §8): its picture and map, pace, order
  * limits, star targets, equipment, match length and the menu with a picture, the ingredients as they
  * lie in their crates and a difficulty for each dish.
  * An unknown level shows its name only.
@@ -44,9 +44,12 @@ function Heat({ difficulty }: { difficulty: RecipeDef["difficulty"] }) {
 export function DifficultyPanel({
   levelId,
   playerCount,
+  preview = previewOf(levelId, null, [], []),
 }: {
   levelId: string;
   playerCount: PlayerCount;
+  /** What the picture shows while the player looks through another chapter. */
+  preview?: StagePreview;
 }) {
   const t = useT();
   const blurbKey = `levelBlurb.${levelId}`;
@@ -71,19 +74,11 @@ export function DifficultyPanel({
         {t.has(blurbKey) ? <p className={styles.blurb}>{t(blurbKey)}</p> : null}
         {level && profile ? (
           <>
-            <div className={styles.picture}>
-              <LevelMiniMap levelId={levelId} playerCount={playerCount} />
-              <h4 className={styles.forPlayers}>
-                {SLOT_COLOR_NAMES.slice(0, playerCount).map((colour) => (
-                  <i
-                    key={colour}
-                    aria-hidden="true"
-                    style={{ background: `var(--kc-slot-${colour})` }}
-                  />
-                ))}
-                {t.plural("difficulty.forPlayers", playerCount)}
-              </h4>
-            </div>
+            <KitchenPreview
+              preview={preview}
+              playerCount={playerCount}
+              looking={preview.levelId !== levelId}
+            />
             <ul className={styles.facts}>
               <li>{t("difficulty.orderEvery", { s: profile.orderInterval })}</li>
               <li>{t("difficulty.maxOrders", { n: profile.maxActiveOrders })}</li>

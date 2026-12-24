@@ -11,10 +11,12 @@ import { selectIsHost, selectMyPlayer, useRoom } from "../../state/room";
 import { useSession } from "../../state/session";
 import { useToasts } from "../../state/toasts";
 import { Button, Heading, Icon, IconButton, Panel, PlayerSlot, ScreenFrame } from "../../ui";
+import { loadKitchenPictures } from "../../ui/kitchenPictures";
 import { ChefPicker } from "./ChefPicker";
 import { DifficultyPanel } from "./DifficultyPanel";
 import { LevelPicker } from "./LevelPicker";
 import { effectivePlayerCount, startState } from "./lobbyRules";
+import { previewOf, useLookedAt } from "./stagePreview";
 import { useRequest } from "./useRequest";
 import { useRoomAnnouncements } from "./useRoomAnnouncements";
 import styles from "./LobbyScreen.module.css";
@@ -72,6 +74,8 @@ export function LobbyScreen() {
     setErrors((e) => (e.chef === null ? e : { ...e, chef: null }));
   }, [myChef]);
   const levelId = room?.levelId;
+  const [looking, setLooking] = useLookedAt(levelId ?? "");
+  useEffect(loadKitchenPictures, []);
   useEffect(() => {
     setErrors((e) => (e.level === null ? e : { ...e, level: null }));
   }, [levelId]);
@@ -156,6 +160,7 @@ export function LobbyScreen() {
           ? "lobby.startNeedReady"
           : null;
 
+  const others = otherLevels(import.meta.env.MODE, room.levelId);
   const wornByOthers = new Map(
     room.players.filter((p) => p.userId !== userId).map((p) => [p.chefId, p.slot]),
   );
@@ -241,17 +246,23 @@ export function LobbyScreen() {
               )}
             </div>
             <LevelPicker
-              others={otherLevels(import.meta.env.MODE, room.levelId)}
+              others={others}
               openStages={room.openStages}
               ownStars={ownStars}
               isHost={isHost}
               value={room.levelId}
               onChange={pickLevel}
+              looking={looking}
+              onLook={setLooking}
               disabled={!isHost || levelReq.pending || starting}
               describedBy={described.length > 0 ? described.join(" ") : undefined}
             />
             <ErrorText code={errors.level} testId="lobby-level-error" />
-            <DifficultyPanel levelId={room.levelId} playerCount={effectivePlayerCount(room)} />
+            <DifficultyPanel
+              levelId={room.levelId}
+              playerCount={effectivePlayerCount(room)}
+              preview={previewOf(room.levelId, looking, room.openStages, others)}
+            />
           </Panel>
         </div>
 

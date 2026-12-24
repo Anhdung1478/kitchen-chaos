@@ -8,6 +8,7 @@ import { useLanguage } from "../../i18n/language";
 import { createT } from "../../i18n/translate";
 import type { MessageKey } from "../../i18n/types";
 import { LevelPicker } from "./LevelPicker";
+import { useLookedAt } from "./stagePreview";
 
 const STARS: BestStars = {
   "first-grill": 3,
@@ -21,18 +22,25 @@ const onChange = vi.fn();
 const stageName = (id: string) => createT("en")(`level.${id}` as MessageKey);
 
 type Props = Partial<Parameters<typeof LevelPicker>[0]>;
-const picker = (over: Props = {}) => (
-  <LevelPicker
-    chapters={CHAPTERS}
-    value="steam-corner"
-    onChange={onChange}
-    openStages={OPEN}
-    ownStars={STARS}
-    isHost
-    disabled={false}
-    {...over}
-  />
-);
+/** The picker in a lobby, which keeps the tab looked at. */
+function Picker({ value = "steam-corner", ...over }: Props) {
+  const [looking, onLook] = useLookedAt(value);
+  return (
+    <LevelPicker
+      chapters={CHAPTERS}
+      value={value}
+      onChange={onChange}
+      looking={looking}
+      onLook={onLook}
+      openStages={OPEN}
+      ownStars={STARS}
+      isHost
+      disabled={false}
+      {...over}
+    />
+  );
+}
+const picker = (over: Props = {}) => <Picker {...over} />;
 const options = () => screen.getAllByRole("option").map((o) => o.getAttribute("aria-label"));
 
 beforeEach(() => {
@@ -130,6 +138,17 @@ describe("LevelPicker with six chapters of 3, 5, 7, 5, 5 and 5 stages", () => {
     screen.getByTestId("lobby-level-starter-kitchen").focus();
     rerender(picker({ value: "frying-corner" }));
     expect(screen.getByTestId("lobby-level-starter-kitchen")).toHaveFocus();
+  });
+
+  it("puts the picture of its kitchen on the tab that is up, and on no other", async () => {
+    render(picker());
+    const pictures = () =>
+      [...screen.getByRole("tablist").querySelectorAll<HTMLElement>("[data-thumbnail]")].map(
+        (picture) => picture.dataset["thumbnail"],
+      );
+    expect(pictures()).toEqual(["night-market"]);
+    await userEvent.click(screen.getByTestId("lobby-chapter-volcano-rim"));
+    expect(pictures()).toEqual(["volcano-rim"]);
   });
 
   it("lets a guest look through the chapters but pick nothing", async () => {
