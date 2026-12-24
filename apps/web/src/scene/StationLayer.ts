@@ -77,12 +77,12 @@ export class StationLayer {
     this.kit = kit;
   }
 
-  /** How many stations burn: they share the effects' flames with the burning floor (floorFlames.ts). */
+  /** How many stations burn: they share the smoke and the sparks of fires with the burning floor (floorFlames.ts). */
   get fires(): number {
     return this.burning;
   }
 
-  /** How strongly their flames burn from now on (0..1). */
+  /** How strongly their fires smoke and spark from now on (0..1). */
   setFlames(intensity: number): void {
     this.flames = intensity;
     for (const spec of this.loops.values()) {

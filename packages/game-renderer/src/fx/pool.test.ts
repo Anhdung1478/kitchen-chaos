@@ -1,6 +1,12 @@
 import { BoxGeometry, MeshBasicMaterial } from "three";
 import { describe, expect, it } from "vitest";
-import { createParticlePool, sizeAt, type ParticlePool, type ParticleSpawn } from "./pool";
+import {
+  createParticlePool,
+  hazeSizeAt,
+  sizeAt,
+  type ParticlePool,
+  type ParticleSpawn,
+} from "./pool";
 
 function spawnAt(x: number, overrides: Partial<ParticleSpawn> = {}): ParticleSpawn {
   return {
@@ -19,6 +25,7 @@ function spawnAt(x: number, overrides: Partial<ParticleSpawn> = {}): ParticleSpa
     r: 1,
     g: 1,
     b: 1,
+    alpha: 1,
     ...overrides,
   };
 }
@@ -39,6 +46,29 @@ describe("sizeAt", () => {
     expect(sizeAt(0.65, 2, 3)).toBeCloseTo(6, 10);
     expect(sizeAt(0.825, 2, 3)).toBeCloseTo(3, 10);
     expect(sizeAt(1, 2, 3)).toBe(0);
+  });
+});
+
+describe("a fading pool", () => {
+  it("grows evenly to size·grow, at full size from its birth", () => {
+    expect(hazeSizeAt(0, 2, 1.5)).toBe(2);
+    expect(hazeSizeAt(0.5, 2, 1.5)).toBeCloseTo(2.5, 10);
+    expect(hazeSizeAt(1, 2, 1.5)).toBe(0);
+  });
+
+  it("carries each particle's opacity, falling evenly to 0, where a transform has a 0", () => {
+    const pool = createParticlePool(new BoxGeometry(), new MeshBasicMaterial(), 2, true);
+    pool.spawn(spawnAt(0, { alpha: 0.6, grow: 2 }));
+    expect(matrixOf(pool, 0)[3]).toBeCloseTo(0.6, 5);
+    pool.step(0.5);
+    expect(matrixOf(pool, 0)[3]).toBeCloseTo(0.3, 5);
+    expect(matrixOf(pool, 0)[0]).toBeCloseTo(0.15, 5);
+    pool.step(0.6);
+    expect(pool.live).toBe(0);
+    const solid = makePool(1);
+    solid.spawn(spawnAt(0, { alpha: 0.6 }));
+    solid.step(0.5);
+    expect(matrixOf(solid, 0)[3]).toBe(0);
   });
 });
 

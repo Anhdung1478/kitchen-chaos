@@ -6,6 +6,7 @@ import { instancedMaterial } from "../materials";
 import { setModelMeta } from "../meta";
 import { createPrng } from "../prng";
 import { FOOD } from "../style/palette";
+import { FLAME, TONGUES } from "./flames";
 import { createFxSystem, fxColorFor, type FxSystem } from "./fx-system";
 import {
   FX_BURST_KINDS,
@@ -26,14 +27,18 @@ function setup(quality: "low" | "medium" | "high" = "high", seed?: number) {
   return { kit, fx, scene };
 }
 
-function meshOf(fx: FxSystem, look: ParticleLook): InstancedMesh {
+/** A particle look, or the flames, which are drawn by a mesh of their own. */
+type Drawn = ParticleLook | "flame";
+const ALL_DRAWN: readonly Drawn[] = [...PARTICLE_LOOKS, "flame"];
+
+function meshOf(fx: FxSystem, look: Drawn): InstancedMesh {
   const mesh = fx.root.getObjectByName(`fx-${look}`);
   if (!(mesh instanceof InstancedMesh)) throw new Error(`no mesh for ${look}`);
   return mesh;
 }
 
 /** Live instances of one look: [m0..m15, r, g, b] per live slot. */
-function liveInstances(fx: FxSystem, look: ParticleLook): number[][] {
+function liveInstances(fx: FxSystem, look: Drawn): number[][] {
   const mesh = meshOf(fx, look);
   const m = mesh.instanceMatrix.array;
   const c = mesh.instanceColor?.array ?? new Float32Array(0);
@@ -50,7 +55,7 @@ function liveInstances(fx: FxSystem, look: ParticleLook): number[][] {
 
 /** Copies of every pool's buffers (typed arrays: comparing them is cheap even on a loaded machine). */
 function snapshot(fx: FxSystem): Float32Array[] {
-  return PARTICLE_LOOKS.flatMap((look) => {
+  return ALL_DRAWN.flatMap((look) => {
     const mesh = meshOf(fx, look);
     return [
       Float32Array.from(mesh.instanceMatrix.array),
@@ -67,28 +72,29 @@ const steps = (kit: RendererKit, n: number, dt = FRAME): void => {
 };
 
 describe("createFxSystem", () => {
-  it("draws with exactly 6 instanced meshes, one per look, whatever is alive", () => {
+  it("draws with exactly 7 instanced meshes, one per look and one of flames, whatever is alive", () => {
     const { kit, fx } = setup();
     const meshes = (): InstancedMesh[] =>
       fx.root.children.filter((c): c is InstancedMesh => c instanceof InstancedMesh);
-    expect(meshes()).toHaveLength(6);
-    expect(fx.root.children).toHaveLength(6);
+    expect(meshes()).toHaveLength(7);
+    expect(fx.root.children).toHaveLength(7);
     for (const kind of FX_BURST_KINDS) fx.burst(kind, { x: 0, y: 0, z: 0 });
     for (const kind of FX_LOOP_KINDS) fx.loop(kind, { x: 1, y: 0, z: 0 });
     steps(kit, 60);
-    expect(fx.root.children).toHaveLength(6);
-    expect(fx.stats().drawCalls).toBe(6);
+    expect(fx.root.children).toHaveLength(7);
+    expect(fx.stats().drawCalls).toBe(7);
     for (const mesh of meshes()) {
       expect(mesh.castShadow).toBe(false);
       expect(mesh.frustumCulled).toBe(false);
     }
   });
 
-  it("reports live particles, total capacity and 6 draw calls", () => {
+  it("reports live particles, total capacity and at most 7 draw calls", () => {
     const { fx } = setup();
-    const capacity = PARTICLE_LOOKS.reduce((sum, look) => sum + LOOK_CAPACITY[look], 0);
-    expect(capacity).toBe(1248);
-    expect(fx.stats()).toEqual({ live: 0, capacity, drawCalls: 6 });
+    const flames = meshOf(fx, "flame").instanceMatrix.count;
+    const capacity = PARTICLE_LOOKS.reduce((sum, look) => sum + LOOK_CAPACITY[look], flames);
+    expect(capacity).toBe(1824);
+    expect(fx.stats()).toEqual({ live: 0, capacity, drawCalls: 7 });
     fx.burst("sparkle", { x: 0, y: 0, z: 0 });
     expect(fx.stats().live).toBe(12);
   });
@@ -104,7 +110,9 @@ describe("createFxSystem", () => {
     expect(meshOf(fx, "puff").material).toBe(variant(kit.materials.unlit));
     expect(meshOf(fx, "fleck").material).toBe(variant(kit.materials.matte));
     expect(meshOf(fx, "spark").material).toBe(variant(kit.materials.unlit));
-    expect(meshOf(fx, "flame").material).toBe(variant(kit.materials.unlit));
+    expect(meshOf(fx, "flame").material).toBe(
+      instancedMaterial(kit.materials, kit.materials.unlit),
+    );
     expect(meshOf(fx, "drop").material).toBe(variant(kit.materials.glossy));
     const confetti = meshOf(fx, "confetti").material;
     const base = kit.materials.custom("fx-confetti", () => kit.materials.unlit);
@@ -140,12 +148,12 @@ describe("createFxSystem", () => {
     expect(handle.kind).toBe("steam");
     expect(handle.active).toBe(true);
     // A birth is a slot going from a zero matrix to a live one (slots are reused only once dead).
-    const mesh = meshOf(fx, "puff");
-    const wasLive = new Uint8Array(LOOK_CAPACITY.puff);
+    const mesh = meshOf(fx, "haze");
+    const wasLive = new Uint8Array(LOOK_CAPACITY.haze);
     let births = 0;
     for (let frame = 0; frame < 120; frame += 1) {
       kit.update(FRAME, null);
-      for (let i = 0; i < LOOK_CAPACITY.puff; i += 1) {
+      for (let i = 0; i < LOOK_CAPACITY.haze; i += 1) {
         const isLive = mesh.instanceMatrix.array[i * 16 + 15] === 1 ? 1 : 0;
         if (isLive === 1 && wasLive[i] === 0) births += 1;
         wasLive[i] = isLive;
@@ -157,7 +165,7 @@ describe("createFxSystem", () => {
     expect(handle.active).toBe(false);
     steps(kit, 1);
     expect(fx.stats().live).toBeGreaterThan(0); // no pop
-    steps(kit, 77); // 1.3 s in all
+    steps(kit, 77); // longer than any wisp lives
     expect(fx.stats().live).toBe(0);
     handle.stop();
     expect(handle.active).toBe(false);
@@ -167,14 +175,14 @@ describe("createFxSystem", () => {
     const count = (quality: "low" | "high", intensity: number): number => {
       const { kit, fx } = setup(quality);
       fx.loop("steam", { x: 0, y: 0, z: 0 }).setIntensity(intensity);
-      steps(kit, 60); // 1 s, shorter than the shortest life
+      steps(kit, 46); // 0.77 s, shorter than the shortest life
       return fx.stats().live;
     };
-    expect(count("high", 1)).toBe(6);
-    expect(count("high", 0.5)).toBe(3);
+    expect(count("high", 1)).toBe(4); // 6 a second
+    expect(count("high", 0.5)).toBe(2);
     expect(count("high", 0)).toBe(0);
-    expect(count("high", 7)).toBe(6); // clamped to 1
-    expect(count("low", 1)).toBe(2); // 6 × 0.4 = 2.4 per second
+    expect(count("high", 7)).toBe(4); // clamped to 1
+    expect(count("low", 1)).toBe(1); // 6 × 0.4 = 2.4 per second
   });
 
   it("follows an object, plus its anchors.fx rotated by its world rotation", () => {
@@ -189,8 +197,8 @@ describe("createFxSystem", () => {
       expect(handle.active).toBe(true);
       return fx;
     };
-    const still = liveInstances(run(false), "puff");
-    const moved = liveInstances(run(true), "puff");
+    const still = liveInstances(run(false), "haze");
+    const moved = liveInstances(run(true), "haze");
     expect(moved).toHaveLength(still.length);
     let shifted = 0;
     for (let i = 0; i < still.length; i += 1) {
@@ -220,11 +228,13 @@ describe("createFxSystem", () => {
     scene.add(pot);
     fx.loop("steam", pot);
     steps(kit, 12);
-    const [first] = liveInstances(fx, "puff");
-    // Within the steam's ±0.06 jitter and its drift over a fraction of a second.
-    expect(first?.[12]).toBeCloseTo(2, 0);
-    expect(Math.abs((first?.[12] ?? 0) - 2)).toBeLessThan(0.1);
-    expect(Math.abs((first?.[14] ?? 0) - 2.5)).toBeLessThan(0.1);
+    const [first] = liveInstances(fx, "haze");
+    // On the back half (world -z) of the steam's circle of 0.27 round the anchor, and its drift over a fraction of a
+    // second.
+    const dx = (first?.[12] ?? 0) - 2;
+    const dz = (first?.[14] ?? 0) - 2.5;
+    expect(dz).toBeLessThan(-0.08);
+    expect(Math.abs(Math.hypot(dx, dz) - 0.27)).toBeLessThan(0.03);
     expect(first?.[13]).toBeGreaterThan(1.3);
   });
 
@@ -263,22 +273,103 @@ describe("createFxSystem", () => {
       footprint: [0.3, 0.3],
     });
     hand.add(pot);
-    fx.loop("flames", pot); // flames: jitter ±0.1, no lift, 26 a second
-    steps(kit, 3);
-    // (1, 0, 0) scaled by 0.65 and turned a quarter about y: (0, 0, -0.65), from (1, 0.5, 0).
+    fx.loop("flames", pot);
+    steps(kit, 30);
+    // (1, 0, 0) scaled by 0.65 and turned a quarter about y: (0, 0, -0.65), from (1, 0.5, 0). The ring keeps its size.
     const flames = liveInstances(fx, "flame");
-    expect(flames.length).toBeGreaterThan(0);
-    for (const p of flames) {
-      expect(Math.abs((p[12] ?? 0) - 1)).toBeLessThanOrEqual(0.1 + 1e-6);
-      expect(Math.abs((p[14] ?? 0) + 0.65)).toBeLessThanOrEqual(0.1 + 1e-6);
-      expect(p[13]).toBeGreaterThan(0.5);
+    expect(flames).toHaveLength(TONGUES);
+    for (const [i, p] of flames.entries()) {
+      const radius = Math.hypot((p[12] ?? 0) - 1, (p[14] ?? 0) + 0.65);
+      if (i === 0) expect(radius).toBeCloseTo(0, 5);
+      else expect(Math.abs(radius - FLAME.ring)).toBeLessThan(0.03);
+      expect(p[13]).toBeCloseTo(0.5, 5);
     }
-    // Particles keep their own size: some flame flares past 0.65 × the largest it could be (0.26 × 1.5).
-    steps(kit, 27);
-    const scales = liveInstances(fx, "flame").map((p) =>
-      Math.hypot(p[4] ?? 0, p[5] ?? 0, p[6] ?? 0),
+  });
+
+  /** Height of each tongue of the only fire: the length of its up axis. */
+  const heights = (fx: FxSystem): number[] =>
+    liveInstances(fx, "flame").map((p) => Math.hypot(p[4] ?? 0, p[5] ?? 0, p[6] ?? 0));
+  /** How far each tongue leans off upright, in degrees. */
+  const tilts = (fx: FxSystem): number[] =>
+    liveInstances(fx, "flame").map(
+      (p) => (Math.atan2(Math.hypot(p[4] ?? 0, p[6] ?? 0), p[5] ?? 0) * 180) / Math.PI,
     );
-    expect(Math.max(...scales)).toBeGreaterThan(0.65 * 0.26 * 1.5);
+
+  it("burns as five swaying tongues, the tallest in the middle, another outline every 100 ms", () => {
+    const { kit, fx } = setup();
+    fx.loop("flames", { x: 0, y: 0, z: 0 });
+    steps(kit, 30);
+    const range = FLAME.stretch + 1e-6;
+    const seen: number[][] = [];
+    for (let frame = 0; frame < 120; frame += 1) {
+      steps(kit, 1);
+      const now = heights(fx);
+      expect(now).toHaveLength(TONGUES);
+      expect(Math.abs((now[0] ?? 0) / FLAME.middle - 1)).toBeLessThanOrEqual(range);
+      for (const h of now.slice(1)) {
+        expect(h).toBeGreaterThanOrEqual(FLAME.outer[0] * (1 - range));
+        expect(h).toBeLessThanOrEqual(FLAME.outer[1] * (1 + range));
+      }
+      for (const tilt of tilts(fx)) expect(tilt).toBeLessThanOrEqual(8 + 1e-3);
+      if (frame % 6 === 0) seen.push([...now, ...tilts(fx)]);
+    }
+    for (let i = 1; i < seen.length; i += 1) {
+      const moved = (seen[i] ?? []).map((v, k) => Math.abs(v - (seen[i - 1]?.[k] ?? 0)));
+      expect(Math.max(...moved.slice(TONGUES))).toBeGreaterThan(1);
+    }
+  });
+
+  it("holds the flames still at full height under reduced motion, without sparks but with smoke", () => {
+    const { kit, fx } = setup();
+    kit.setReducedMotion(true);
+    fx.loop("flames", { x: 0, y: 0, z: 0 });
+    steps(kit, 30);
+    const still = liveInstances(fx, "flame");
+    expect(heights(fx)[0]).toBeCloseTo(FLAME.middle, 5);
+    for (const tilt of tilts(fx)) expect(tilt).toBeCloseTo(0, 5);
+    steps(kit, 90);
+    expect(liveInstances(fx, "flame")).toEqual(still);
+    expect(liveInstances(fx, "spark")).toHaveLength(0);
+    expect(liveInstances(fx, "haze").length).toBeGreaterThan(0);
+  });
+
+  it("lets a fire die down where it stood when its loop stops or its object goes", () => {
+    const { kit, fx, scene } = setup();
+    const stove = new Group();
+    stove.position.set(3, 1, 2);
+    scene.add(stove);
+    const handle = fx.loop("flames", stove);
+    steps(kit, 60);
+    scene.remove(stove);
+    steps(kit, 1);
+    expect(handle.active).toBe(false);
+    const [middle] = liveInstances(fx, "flame");
+    expect(middle?.slice(12, 15)).toEqual([3, 1, 2]);
+    steps(kit, 30);
+    expect(liveInstances(fx, "flame")).toHaveLength(0);
+  });
+
+  it("keeps steam and smoke see-through, small and behind the middle of the station", () => {
+    // Largest radius at birth and opacity at birth (kinds.ts), and nothing nearer the camera than the point itself.
+    const limits = [
+      ["steam", 0.35],
+      ["grillSteam", 0.35],
+      ["smoke", 0.6],
+    ] as const;
+    for (const [kind, opacity] of limits) {
+      const { kit, fx } = setup();
+      fx.loop(kind, { x: 0, y: 0, z: 0 });
+      for (let frame = 0; frame < 180; frame += 1) {
+        steps(kit, 1);
+        for (const p of liveInstances(fx, "haze")) {
+          expect(p[3], kind).toBeLessThanOrEqual(opacity + 1e-6);
+          expect(p[14], kind).toBeLessThan(0);
+          const radius = Math.hypot(p[4] ?? 0, p[5] ?? 0, p[6] ?? 0);
+          expect(radius, kind).toBeLessThanOrEqual(0.161);
+        }
+      }
+      expect(liveInstances(fx, "puff"), kind).toHaveLength(0);
+    }
   });
 
   it("turns a followed spray with its object", () => {
@@ -306,15 +397,15 @@ describe("createFxSystem", () => {
   });
 
   it("keeps fire, smoke and the extinguishing cloud thick at low quality", () => {
-    const steady = (quality: "low" | "high"): number => {
+    const steady = (quality: "low" | "high", kind: "flames" | "smoke"): FxSystem => {
       const { kit, fx } = setup(quality);
-      fx.loop("flames", { x: 0, y: 0, z: 0 });
+      fx.loop(kind, { x: 0, y: 0, z: 0 });
       steps(kit, 180);
-      return liveInstances(fx, "flame").length;
+      return fx;
     };
-    // 20 flames a second living 0.5 to 0.7 s: about 12 at high; the 0.75 floor keeps at least 8 at low.
-    expect(steady("high")).toBeGreaterThanOrEqual(10);
-    expect(steady("low")).toBeGreaterThanOrEqual(8);
+    expect(liveInstances(steady("low", "flames"), "flame")).toHaveLength(TONGUES);
+    // 3 puffs a second living 0.9 s; the 0.75 floor keeps 2 of them.
+    expect(liveInstances(steady("low", "smoke"), "haze").length).toBeGreaterThanOrEqual(2);
     const { fx } = setup("low");
     fx.burst("extinguish", { x: 0, y: 0, z: 0 });
     expect(fx.stats().live).toBe(Math.round(14 * 0.75) + Math.round(6 * 0.75));
@@ -359,7 +450,7 @@ describe("createFxSystem", () => {
     scene.remove(obj);
     steps(kit, 30);
     expect(handle.active).toBe(true);
-    for (const p of liveInstances(fx, "puff")) expect(p[12]).toBeGreaterThan(4.5);
+    for (const p of liveInstances(fx, "haze")) expect(p[12]).toBeGreaterThan(4.5);
   });
 
   it("sprays along the direction within an 18 degree cone", () => {
@@ -512,7 +603,7 @@ describe("createFxSystem", () => {
         expect(liveInstances(extra.fx, look), look).toEqual(liveInstances(base.fx, look));
       }
       // Shared pools: every particle of the shared effects is there, unchanged (slots may differ).
-      for (const look of ["spark", "puff"] as const) {
+      for (const look of ["spark", "puff", "haze"] as const) {
         const pool = new Map<string, number>();
         for (const p of liveInstances(extra.fx, look)) {
           const key = p.join(",");
@@ -555,13 +646,13 @@ describe("createFxSystem", () => {
     fx.burst("sparkle", { x: 0, y: 0, z: 0 });
     steps(kit, 10);
     const disposed: string[] = [];
-    for (const look of PARTICLE_LOOKS) {
+    for (const look of ALL_DRAWN) {
       meshOf(fx, look).addEventListener("dispose", () => disposed.push(look));
     }
     const geometries = kit.geometries.stats();
     const materials = kit.materials.stats();
     fx.dispose();
-    expect(disposed.sort()).toEqual([...PARTICLE_LOOKS].sort());
+    expect(disposed.sort()).toEqual([...ALL_DRAWN].sort());
     expect(scene.children).not.toContain(fx.root);
     expect(fx.stats().live).toBe(0);
     expect(kit.geometries.stats()).toEqual(geometries);

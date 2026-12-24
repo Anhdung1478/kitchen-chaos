@@ -20,6 +20,7 @@ import {
   type FxLoopKind,
   type ParticleLook,
 } from "./kinds.js";
+import { createFlames, fireShape, FLAME, type FireShape } from "./flames.js";
 import { lookGeometry, lookMaterial } from "./looks.js";
 import { instancedMaterial } from "../materials.js";
 import { createParticlePool, type ParticlePool, type ParticleSpawn } from "./pool.js";
@@ -43,9 +44,9 @@ export interface FxLoopHandle {
   /** Emits from this point from now on; a loop that followed an object stops following it. */
   setPosition(position: Vec3Like): void;
   setDirection(direction: Vec3Like): void;
-  /** 0..1, scales the emission rate. */
+  /** 0..1, scales the emission rate. A fire's flames keep their size; they go out at 0. */
   setIntensity(intensity: number): void;
-  /** Stops emitting; live particles finish. Idempotent. */
+  /** Stops emitting; live particles finish and flames die down. Idempotent. */
   stop(): void;
 }
 
@@ -97,6 +98,7 @@ const SPAWN: ParticleSpawn = {
   r: 1,
   g: 1,
   b: 1,
+  alpha: 1,
 };
 const ORIGIN = new Vector3();
 const OFFSET = new Vector3();
@@ -108,6 +110,8 @@ const ACROSS_A = new Vector3();
 const ACROSS_B = new Vector3();
 const UP = new Vector3(0, 1, 0);
 const SIDE = new Vector3(1, 0, 0);
+/** The rim an emitter spawns on stops this far (radians) short of the point's own sides. */
+const RIM_END = (25 * Math.PI) / 180;
 const DEFAULT_DIRECTION: Vec3Like = { x: 0, y: 0, z: 1 };
 
 /** Draws one value of [min, max] (one draw even when min = max, so the sequence never depends on the values). */
@@ -138,7 +142,8 @@ function fill(
   scale: number,
   tint: Float32Array,
 ): void {
-  const jx = between(state, -spec.jitter, spec.jitter);
+  const halfWidth = spec.jitter + spec.wide;
+  const jx = between(state, -halfWidth, halfWidth);
   const jz = between(state, -spec.jitter, spec.jitter);
   const azimuthDraw = nextRandom(state) * Math.PI * 2;
   const outward = between(state, spec.outward[0], spec.outward[1]);
@@ -150,9 +155,10 @@ function fill(
   const life = between(state, spec.life[0], spec.life[1]);
   const pick = nextRandom(state);
 
-  SPAWN.x = origin.x + jx * scale;
+  const rimAngle = RIM_END + (azimuthDraw / (Math.PI * 2)) * (Math.PI - 2 * RIM_END);
+  SPAWN.x = origin.x + (jx + spec.rim * Math.cos(rimAngle)) * scale;
   SPAWN.y = origin.y + spec.lift * scale;
-  SPAWN.z = origin.z + jz * scale;
+  SPAWN.z = origin.z + (jz - spec.back - spec.rim * Math.sin(rimAngle)) * scale;
   if (spec.cone !== null) {
     // Uniform over the cone's cap: cos θ uniform in [cos half, 1], azimuth uniform.
     const cos = 1 - coneCos * (1 - Math.cos(spec.cone.halfAngle));
@@ -175,6 +181,7 @@ function fill(
   SPAWN.gravity = spec.gravity * scale;
   SPAWN.drag = spec.drag;
   SPAWN.spin = spec.spin;
+  SPAWN.alpha = spec.alpha;
   const colours = spec.rgb ?? tint;
   const c = Math.min(Math.floor(pick * (colours.length / 3)), colours.length / 3 - 1) * 3;
   SPAWN.r = colours[c] ?? 1;
@@ -199,6 +206,18 @@ interface LoopState {
   readonly stream: Uint32Array;
   /** Fractional particles owed, per emitter. */
   readonly owed: Float64Array;
+  /** The flames of a fire; null for every other kind. They stand as long as the loop runs. */
+  readonly fire: Fire | null;
+}
+
+interface Fire {
+  readonly shape: FireShape;
+  /** Seconds since it started. */
+  age: number;
+  /** 0..1: how far it has risen, or has yet to die down once its loop has stopped. */
+  level: number;
+  /** Where it was seen last: it dies down there after what it follows is gone. */
+  readonly at: Vector3;
 }
 
 function isObject3D(value: Vec3Like | Object3D): value is Object3D {
@@ -221,8 +240,8 @@ const finite = (v: Vec3Like): boolean =>
   Number.isFinite(v.x) && Number.isFinite(v.y) && Number.isFinite(v.z);
 
 /**
- * The particle effects: six pooled InstancedMeshes (one per look, so six draw calls) under `root`, driven by
- * `kit.update`. Nothing is allocated per particle or per frame; `loop` allocates its handle once.
+ * The particle effects: six pooled InstancedMeshes (one per look) and one of flames under `root`, so at most seven draw
+ * calls, driven by `kit.update`. Nothing is allocated per particle or per frame; `loop` allocates its handle once.
  *
  * Determinism: the system's salt is the first draw of `createPrng(options.seed ?? 1)`. Each burst and each loop draws
  * from its own mulberry32 stream (the same algorithm), seeded by a hash of the salt, the kind, the start point and the
@@ -240,13 +259,19 @@ export function createFxSystem(kit: RendererKit, options?: { readonly seed?: num
       lookGeometry(kit, look),
       instancedMaterial(kit.materials, lookMaterial(kit, look), true),
       LOOK_CAPACITY[look],
+      look === "haze",
     );
     pool.mesh.name = `fx-${look}`;
     pools[look] = pool;
     root.add(pool.mesh);
   }
   const poolList = PARTICLE_LOOKS.map((look) => pools[look]);
-  const capacity = poolList.reduce((sum, pool) => sum + pool.capacity, 0);
+  const flames = createFlames(kit);
+  root.add(flames.mesh);
+  const capacity = poolList.reduce(
+    (sum, pool) => sum + pool.capacity,
+    flames.mesh.instanceMatrix.count,
+  );
 
   let particleScale = QUALITY_PRESETS[kit.quality].particleScale;
   let disposed = false;
@@ -300,11 +325,12 @@ export function createFxSystem(kit: RendererKit, options?: { readonly seed?: num
 
   const emitLoop = (loop: LoopState, dt: number): void => {
     if (!emissionPoint(loop)) return;
+    loop.fire?.at.copy(ORIGIN);
     setFrame(OFFSET);
     const rate = loop.intensity * Math.max(particleScale, loop.minScale) * dt;
     for (let e = 0; e < loop.specs.length; e += 1) {
       const spec = loop.specs[e];
-      if (spec === undefined) continue;
+      if (spec === undefined || (spec.lively && kit.reducedMotion)) continue;
       let owed = (loop.owed[e] ?? 0) + spec.count * rate;
       const pool = pools[spec.look];
       // The epsilon keeps a rate that sums to a whole number per second (0.1 × 10) from losing a particle to rounding.
@@ -317,22 +343,39 @@ export function createFxSystem(kit: RendererKit, options?: { readonly seed?: num
     }
   };
 
+  /** Raises or lowers a fire by `step` seconds and draws it. */
+  const burn = (loop: LoopState, fire: Fire, step: number): void => {
+    // Not yet where it is to burn, or told to burn at nothing.
+    const lit = loop.active && loop.intensity > 0 && (loop.follow === null || loop.attached);
+    fire.level = lit
+      ? Math.min(1, fire.level + step / FLAME.rise)
+      : Math.max(0, fire.level - step / FLAME.fall);
+    fire.age += step;
+    if (fire.level > 0)
+      flames.add(fire.shape, fire.at, loop.scale, fire.level, fire.age, kit.reducedMotion);
+  };
+
   const update = (dt: number): void => {
     if (disposed || !(dt > 0)) return;
     const step = Math.min(dt, FX_MAX_DT);
     clock += step;
     startCount = 0;
     // Index loops throughout: no iterator objects per frame.
+    flames.begin();
     for (let i = 0; i < loops.length; i += 1) {
       const loop = loops[i];
-      if (loop?.active === true) emitLoop(loop, step);
+      if (loop === undefined) continue;
+      if (loop.active) emitLoop(loop, step);
+      if (loop.fire !== null) burn(loop, loop.fire, step);
     }
+    flames.end();
     for (let i = 0; i < poolList.length; i += 1) poolList[i]?.step(step);
-    // Drop stopped loops in place.
+    // Drop stopped loops in place; a fire goes once it has died down.
     let kept = 0;
     for (let i = 0; i < loops.length; i += 1) {
       const loop = loops[i];
-      if (loop?.active === true) loops[kept++] = loop;
+      if (loop === undefined) continue;
+      if (loop.active || (loop.fire?.level ?? 0) > 0) loops[kept++] = loop;
     }
     loops.length = kept;
   };
@@ -348,6 +391,8 @@ export function createFxSystem(kit: RendererKit, options?: { readonly seed?: num
   const stopAll = (): void => {
     for (const loop of loops) loop.active = false;
     loops.length = 0;
+    flames.begin();
+    flames.end();
   };
 
   const system: FxSystem = {
@@ -390,6 +435,10 @@ export function createFxSystem(kit: RendererKit, options?: { readonly seed?: num
       const direction = new Vector3();
       const d = loopOptions?.direction ?? DEFAULT_DIRECTION;
       if (finite(d)) direction.set(d.x, d.y, d.z);
+      const stream = new Uint32Array(1);
+      if (!disposed) {
+        seedStream(stream, effectSeed(1, FX_LOOP_KINDS.indexOf(kind), position));
+      }
       const state: LoopState = {
         kind,
         specs: LOOPS[kind],
@@ -401,8 +450,12 @@ export function createFxSystem(kit: RendererKit, options?: { readonly seed?: num
         intensity: 1,
         scale: scaleOf(loopOptions),
         minScale: QUALITY_FLOOR[kind] ?? 0,
-        stream: new Uint32Array(1),
+        stream,
         owed: new Float64Array(LOOPS[kind].length),
+        fire:
+          kind === "flames"
+            ? { shape: fireShape(stream), age: 0, level: 0, at: position.clone() }
+            : null,
         handle: {
           kind,
           get active() {
@@ -424,10 +477,7 @@ export function createFxSystem(kit: RendererKit, options?: { readonly seed?: num
           },
         },
       };
-      if (!disposed) {
-        seedStream(state.stream, effectSeed(1, FX_LOOP_KINDS.indexOf(kind), position));
-        loops.push(state);
-      }
+      if (!disposed) loops.push(state);
       return state.handle;
     },
     clear() {
@@ -435,9 +485,9 @@ export function createFxSystem(kit: RendererKit, options?: { readonly seed?: num
       for (const pool of poolList) pool.clear();
     },
     stats() {
-      let live = 0;
+      let live = flames.mesh.count;
       for (const pool of poolList) live += pool.live;
-      return { live, capacity, drawCalls: poolList.length };
+      return { live, capacity, drawCalls: root.children.length };
     },
     dispose() {
       if (disposed) return;
@@ -448,6 +498,8 @@ export function createFxSystem(kit: RendererKit, options?: { readonly seed?: num
         root.remove(pool.mesh);
         pool.mesh.dispose();
       }
+      root.remove(flames.mesh);
+      flames.dispose();
       unsubscribe();
       untrack();
     },

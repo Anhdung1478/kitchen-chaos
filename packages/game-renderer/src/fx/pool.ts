@@ -31,6 +31,8 @@ export interface ParticleSpawn {
   r: number;
   g: number;
   b: number;
+  /** Opacity at birth; read by a fading pool only. */
+  alpha: number;
 }
 
 /**
@@ -53,12 +55,17 @@ const GROW_IN = 0.2;
 /** Share of the life at which the scale peaks at size·grow. */
 const PEAK = 0.65;
 
-/** Scale at life fraction f: 0 → size by 20 %, → size·grow by 65 %, → 0 at the end. Particles fade by shrinking. */
+/** Scale at life fraction f in a shrinking pool: 0 → size by 20 %, → size·grow by 65 %, → 0 at the end. */
 export function sizeAt(f: number, size: number, grow: number): number {
   if (f <= 0 || f >= 1) return 0;
   if (f < GROW_IN) return size * (f / GROW_IN);
   if (f < PEAK) return size * (1 + (grow - 1) * ((f - GROW_IN) / (PEAK - GROW_IN)));
   return size * grow * (1 - (f - PEAK) / (1 - PEAK));
+}
+
+/** Scale at life fraction f in a fading pool: evenly from size to size·grow, at full size until it is gone. */
+export function hazeSizeAt(f: number, size: number, grow: number): number {
+  return f >= 1 ? 0 : size * (1 + (grow - 1) * Math.max(0, f));
 }
 
 interface UploadRange {
@@ -83,10 +90,16 @@ function markDirty(attribute: BufferAttribute, range: UploadRange, count: number
   attribute.needsUpdate = true;
 }
 
+/**
+ * A pool's particles vanish by shrinking (opaque materials) or, with `fades`, by losing their opacity while they
+ * grow. A fading pool writes each particle's opacity into the instance matrix, at row 4 of column 1 (always 0 in a
+ * transform): its material must read it there and take it out (looks.ts, the haze).
+ */
 export function createParticlePool(
   geometry: BufferGeometry,
   material: Material,
   capacity: number,
+  fades = false,
 ): ParticlePool {
   if (!Number.isInteger(capacity) || capacity < 1) {
     throw new RangeError(
@@ -118,6 +131,7 @@ export function createParticlePool(
   const gravity = new Float32Array(capacity);
   const drag = new Float32Array(capacity);
   const spin = new Float32Array(capacity);
+  const alpha = new Float32Array(capacity);
   /** Spin axis (unit) and starting angle, derived from the spawn velocity so they need no randomness of their own. */
   const ax = new Float32Array(capacity);
   const ay = new Float32Array(capacity);
@@ -142,8 +156,8 @@ export function createParticlePool(
   /** Column-major translation · rotation(axis, angle) · uniform scale, as Matrix4.compose writes it. */
   const write = (i: number): void => {
     const o = i * 16;
-    const lifeI = life[i] ?? 1;
-    const s = sizeAt((age[i] ?? 0) / lifeI, size[i] ?? 0, grow[i] ?? 1);
+    const f = (age[i] ?? 0) / (life[i] ?? 1);
+    const s = (fades ? hazeSizeAt : sizeAt)(f, size[i] ?? 0, grow[i] ?? 1);
     const spinI = spin[i] ?? 0;
     let qx = 0;
     let qy = 0;
@@ -172,7 +186,7 @@ export function createParticlePool(
     matrices[o] = (1 - (yy + zz)) * s;
     matrices[o + 1] = (xy + wz) * s;
     matrices[o + 2] = (xz - wy) * s;
-    matrices[o + 3] = 0;
+    matrices[o + 3] = fades ? (alpha[i] ?? 0) * Math.max(0, 1 - f) : 0;
     matrices[o + 4] = (xy - wz) * s;
     matrices[o + 5] = (1 - (xx + zz)) * s;
     matrices[o + 6] = (yz + wx) * s;
@@ -238,6 +252,7 @@ export function createParticlePool(
       gravity[i] = p.gravity;
       drag[i] = p.drag;
       spin[i] = p.spin;
+      alpha[i] = p.alpha;
       // A tumble axis that differs from particle to particle without drawing randomness.
       const axisX = p.vz + 0.31;
       const axisY = 0.77 + 0.5 * Math.abs(p.vy);

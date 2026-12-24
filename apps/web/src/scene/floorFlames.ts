@@ -4,19 +4,18 @@ import type { FxLoopHandle, FxSystem } from "@kc/game-renderer";
 import type { Tile } from "./environmentLooks";
 
 /**
- * So many fires burn at full strength at once. All flames share 128 particles and one loop keeps
- * about 16 of them alive at High (26 a second for 0.6 s), so with more fires the oldest flames would
- * be cut off and some tiles would show none.
+ * So many fires smoke and spark at full strength at once; with more they share that much, so that the
+ * smoke of a burning floor does not hide the kitchen. The flames themselves are as large in every fire.
  */
 export const FULL_FLAMES = 8;
 const FLAME_HEIGHT = 0.1;
 
-/** How strongly each of `fires` flames burns, so that every one of them shows. */
+/** How strongly each of `fires` fires smokes and sparks. */
 export function flameIntensity(fires: number): number {
   return fires <= FULL_FLAMES ? 1 : FULL_FLAMES / fires;
 }
 
-/** The burning stations: they share the particles (StationLayer). */
+/** The burning stations: they share the smoke and the sparks (StationLayer). */
 export interface StationFlames {
   readonly fires: number;
   setFlames(intensity: number): void;

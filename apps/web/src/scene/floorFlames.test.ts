@@ -52,7 +52,7 @@ describe("FloorFlames", () => {
     for (const l of loops) expect(l.handle.stop).toHaveBeenCalledTimes(1);
   });
 
-  it("burns up to 8 fires at full strength and shares that strength among more, stations included", () => {
+  it("lets up to 8 fires smoke and spark at full strength and shares that strength among more, stations included", () => {
     expect([1, 8, 10, 16, 40].map(flameIntensity)).toEqual([1, 1, 0.8, 0.5, 0.2]);
     const { flames, loops, stations } = setUp();
     stations.fires = 2;

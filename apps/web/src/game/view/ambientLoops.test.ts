@@ -49,7 +49,7 @@ describe("activeLoops and diffLoops", () => {
   });
   it("starts a grill loop for an item cooking on a grill", () => {
     const v = viewWith(["grill"], [makeItemSnap(1, onS1, { def: "pork", progress: 20 })]);
-    expect(activeLoops(v).get("cook:1")).toMatchObject({ sound: "grill", fx: "grillSmoke" });
+    expect(activeLoops(v).get("cook:1")).toMatchObject({ sound: "grill", fx: "grillSteam" });
   });
   it("adds a silent smoke loop for burnt food on a heat station", () => {
     const g = viewWith(["grill"], [makeItemSnap(1, onS1, { def: "pork", state: "burnt" })]);
@@ -61,6 +61,20 @@ describe("activeLoops and diffLoops", () => {
     });
     const s = viewWith(["stove"], panWith({ state: "burnt" }));
     expect(activeLoops(s).get("smoke:1")?.fx).toBe("smoke");
+  });
+  it("smokes from the moment the ring warns, on a grill and on a stove, not before", () => {
+    const grilled = (burn: number) =>
+      activeLoops(
+        viewWith(["grill"], [makeItemSnap(1, onS1, { def: "pork", state: "cooked", burn })]),
+      );
+    const fried = (burn: number) =>
+      activeLoops(viewWith(["stove"], panWith({ state: "cooked", method: "fry" }, burn)));
+    for (const loops of [grilled, fried]) {
+      expect(loops(0).has("smoke:1")).toBe(false);
+      expect(loops(49).has("smoke:1")).toBe(false);
+      expect(loops(50).get("smoke:1")).toMatchObject({ sound: null, fx: "smoke" });
+      expect(loops(50).has("cook:1")).toBe(true);
+    }
   });
   it("has a fire loop for a station on fire", () => {
     const v = viewWith(["counter"], [], [makeStationSnap(1, { onFire: true })]);

@@ -4,11 +4,12 @@ import { itemKindOf } from "@kc/game-content";
 import type { CookwareId } from "@kc/game-content";
 import type { LoopName } from "../../audio";
 import type { EntityView, ItemView, StationView } from "../entityView";
+import { burnOf } from "./stationIndicators";
 
 export interface LoopSpec {
   id: string;
   sound: LoopName | null;
-  fx: "steam" | "frySpatter" | "grillSmoke" | "smoke" | "flames" | null;
+  fx: "steam" | "frySpatter" | "grillSteam" | "smoke" | "flames" | null;
   stationId: number;
 }
 
@@ -41,24 +42,25 @@ function stoveLoops(map: Map<string, LoopSpec>, s: StationView, view: EntityView
   if (item === null || kindOf(item.def) !== "cookware") return;
   const spec = COOKWARE_LOOPS[item.def as CookwareId];
   let active = item.burn > 0;
-  let burnt = false;
+  // It smokes from the moment the ring warns.
+  let smokes = burnOf(item)?.warning === true;
   for (const c of view.contentsOf(item.id)) {
     if (cooking(c)) active = true;
-    if (c.state === "burnt") burnt = true;
+    if (c.state === "burnt") smokes = true;
   }
   if (active && spec !== undefined) {
     add(map, { id: `cook:${s.id}`, sound: spec.sound, fx: spec.fx, stationId: s.id });
   }
-  if (burnt) add(map, { id: `smoke:${s.id}`, sound: null, fx: "smoke", stationId: s.id });
+  if (smokes) add(map, { id: `smoke:${s.id}`, sound: null, fx: "smoke", stationId: s.id });
 }
 
 function grillLoops(map: Map<string, LoopSpec>, s: StationView, view: EntityView): void {
   const item = view.onStation(s.id);
   if (item === null) return;
   if (cooking(item)) {
-    add(map, { id: `cook:${s.id}`, sound: "grill", fx: "grillSmoke", stationId: s.id });
+    add(map, { id: `cook:${s.id}`, sound: "grill", fx: "grillSteam", stationId: s.id });
   }
-  if (item.state === "burnt") {
+  if (item.state === "burnt" || burnOf(item)?.warning === true) {
     add(map, { id: `smoke:${s.id}`, sound: null, fx: "smoke", stationId: s.id });
   }
 }

@@ -52,7 +52,7 @@ const VESSEL: Readonly<Partial<Record<FxLoopKind, string>>> = {
 const LOOP_HEIGHT: Readonly<Record<FxLoopKind, number>> = {
   steam: 0.3,
   frySpatter: 0.1,
-  grillSmoke: 0.1,
+  grillSteam: 0.1,
   smoke: 0.2,
   flames: 0.02,
   extinguisherSpray: 0.15,

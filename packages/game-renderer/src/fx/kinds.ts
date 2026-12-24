@@ -2,23 +2,26 @@ import { linearRgb } from "../geometry.js";
 import { CHEF_STYLES, FOOD, PALETTE, SLOT_COLOR_HEX } from "../style/palette.js";
 import type { ColorValue } from "../types.js";
 
-/** The six particle looks: one InstancedMesh, so one draw call, each. */
-export type ParticleLook = "puff" | "spark" | "fleck" | "confetti" | "flame" | "drop";
+/**
+ * The six particle looks: one InstancedMesh, so one draw call, each. A `puff` is solid and shrinks away; a `haze` is
+ * see-through and fades: steam and smoke, which must never hide the food under them.
+ */
+export type ParticleLook = "puff" | "haze" | "spark" | "fleck" | "confetti" | "drop";
 export const PARTICLE_LOOKS: readonly ParticleLook[] = [
   "puff",
+  "haze",
   "spark",
   "fleck",
   "confetti",
-  "flame",
   "drop",
 ];
 /** Particles per look at every quality: a quality change scales emission, never the pools. */
 export const LOOK_CAPACITY: Readonly<Record<ParticleLook, number>> = {
   puff: 384,
+  haze: 384,
   spark: 256,
   fleck: 128,
   confetti: 256,
-  flame: 128,
   drop: 96,
 };
 
@@ -35,7 +38,7 @@ export type FxBurstKind = (typeof FX_BURST_KINDS)[number];
 export const FX_LOOP_KINDS = [
   "steam",
   "frySpatter",
-  "grillSmoke",
+  "grillSteam",
   "smoke",
   "flames",
   "extinguisherSpray",
@@ -65,6 +68,15 @@ export interface EmitterSpec {
   readonly jitter: number;
   /** Spawn height above the emission point. */
   readonly lift: number;
+  /** Moves the spawn point this far towards the back of the kitchen (world -z), whichever way the object faces. */
+  readonly back: number;
+  /** Extra spawn offset, uniform in ±wide on x. */
+  readonly wide: number;
+  /**
+   * Spawn on the back half of a circle of this radius round the point (at world -z). What rises climbs away from the
+   * camera, so from there nothing passes in front of the middle.
+   */
+  readonly rim: number;
   /** Replaces the outward and upward velocity: `speed` along the effect's direction within a cone. */
   readonly cone: { readonly speed: number; readonly halfAngle: number } | null;
   readonly size: Range;
@@ -73,6 +85,10 @@ export interface EmitterSpec {
   readonly gravity: number;
   readonly drag: number;
   readonly spin: number;
+  /** Opacity at birth, falling evenly to 0 over the life. The haze only: the other looks are solid. */
+  readonly alpha: number;
+  /** Not emitted under reduced motion. */
+  readonly lively: boolean;
 }
 
 /** Linear rgb triples. */
@@ -80,17 +96,6 @@ function rgbOf(colors: readonly ColorValue[]): Float32Array {
   return new Float32Array(colors.flatMap((hex) => linearRgb(hex)));
 }
 
-/** The hex colour moved `amount` of the way to white, channel by channel in sRGB. */
-function lighten(hex: ColorValue, amount: number): ColorValue {
-  const channel = (shift: number): number => {
-    const c = (hex >> shift) & 255;
-    return Math.round(c + (255 - c) * amount) << shift;
-  };
-  return channel(16) | channel(8) | channel(0);
-}
-
-/** White in linear space: the instance colour that leaves the vertex colours (the flame gradient) as they are. */
-const UNTINTED = new Float32Array([1, 1, 1]);
 const DEG = Math.PI / 180;
 
 const BASE: Omit<EmitterSpec, "look" | "count" | "rgb" | "size" | "life"> = {
@@ -100,18 +105,41 @@ const BASE: Omit<EmitterSpec, "look" | "count" | "rgb" | "size" | "life"> = {
   spread: 0,
   jitter: 0,
   lift: 0,
+  back: 0,
+  wide: 0,
+  rim: 0,
   cone: null,
   grow: 1,
   gravity: 0,
   drag: 0,
   spin: 0,
+  alpha: 1,
+  lively: false,
 };
 type EmitterInput = Partial<EmitterSpec> &
   Pick<EmitterSpec, "look" | "count" | "rgb" | "size" | "life">;
 const emitter = (spec: EmitterInput): EmitterSpec => Object.freeze({ ...BASE, ...spec });
 
 const WHITE = rgbOf([PALETTE.white]);
-const SMOKE = rgbOf([lighten(PALETTE.smoke, 0.14)]);
+const BURN_SMOKE = rgbOf([PALETTE.burnSmoke]);
+/** Steam never covers more than this of what is behind it; smoke no more than that. */
+const STEAM_ALPHA = 0.35;
+const SMOKE_ALPHA = 0.6;
+
+/** Wisps of steam off the edge of what is on the heat. */
+const steamFrom = (rim: number, count: number, size: number): EmitterSpec =>
+  emitter({
+    look: "haze",
+    count,
+    rgb: rgbOf([PALETTE.steam]),
+    vy: [0.7, 0.9],
+    spread: 0.05,
+    rim,
+    size: [size, size],
+    grow: 2,
+    life: [0.8, 1.1],
+    alpha: STEAM_ALPHA,
+  });
 
 export const BURSTS: Readonly<Record<FxBurstKind, readonly EmitterSpec[]>> = {
   chopFlecks: [
@@ -212,17 +240,17 @@ export const BURSTS: Readonly<Record<FxBurstKind, readonly EmitterSpec[]>> = {
       spin: 1,
     }),
     emitter({
-      look: "puff",
+      look: "haze",
       count: 6,
-      rgb: SMOKE,
+      rgb: BURN_SMOKE,
       vy: [0.6, 0.9],
       spread: 0.2,
       lift: 0.1,
       drag: 0.5,
       size: [0.1, 0.1],
-      grow: 3,
+      grow: 2.5,
       life: [1.6, 2],
-      spin: 1,
+      alpha: SMOKE_ALPHA,
     }),
   ],
   sparkle: [
@@ -243,20 +271,7 @@ export const BURSTS: Readonly<Record<FxBurstKind, readonly EmitterSpec[]>> = {
 };
 
 export const LOOPS: Readonly<Record<FxLoopKind, readonly EmitterSpec[]>> = {
-  steam: [
-    emitter({
-      look: "puff",
-      count: 6,
-      rgb: rgbOf([PALETTE.steam]),
-      vy: [0.9, 0.9],
-      spread: 0.1,
-      jitter: 0.06,
-      size: [0.08, 0.08],
-      grow: 2.75,
-      life: [0.9, 1.3],
-      spin: 1.2,
-    }),
-  ],
+  steam: [steamFrom(0.27, 6, 0.08)],
   frySpatter: [
     emitter({
       look: "spark",
@@ -266,88 +281,59 @@ export const LOOPS: Readonly<Record<FxLoopKind, readonly EmitterSpec[]>> = {
       outward: [0.5, 1.1],
       jitter: 0.08,
       gravity: -6,
-      size: [0.045, 0.07],
+      // Small enough to dance over the food without covering it.
+      size: [0.03, 0.045],
       life: [0.35, 0.55],
       spin: 10,
     }),
-    emitter({
-      look: "puff",
-      count: 3,
-      rgb: WHITE,
-      vy: [0.5, 0.5],
-      spread: 0.1,
-      jitter: 0.08,
-      size: [0.06, 0.06],
-      grow: 2,
-      life: [0.6, 0.6],
-      spin: 1.5,
-    }),
+    steamFrom(0.28, 3, 0.06),
   ],
-  grillSmoke: [
-    emitter({
-      look: "puff",
-      count: 3,
-      rgb: rgbOf([lighten(PALETTE.ash, 0.3)]),
-      vy: [0.6, 0.6],
-      spread: 0.1,
-      jitter: 0.12,
-      size: [0.1, 0.1],
-      grow: 2.5,
-      life: [1.4, 1.4],
-      spin: 1,
-    }),
-  ],
+  grillSteam: [steamFrom(0.4, 4, 0.07)],
+  // Food that is about to burn, or burnt: small puffs from behind it.
   smoke: [
     emitter({
-      look: "puff",
-      count: 5,
-      rgb: SMOKE,
-      vy: [0.6, 0.6],
-      spread: 0.08,
-      jitter: 0.05,
-      size: [0.1, 0.1],
-      grow: 3.5,
-      life: [1.6, 2.2],
-      spin: 1,
+      look: "haze",
+      count: 3,
+      rgb: BURN_SMOKE,
+      vy: [0.89, 0.89],
+      spread: 0.04,
+      back: 0.42,
+      wide: 0.2,
+      size: [0.08, 0.09],
+      grow: 1.6,
+      life: [0.9, 0.9],
+      alpha: SMOKE_ALPHA,
     }),
   ],
+  // The flames themselves stand as long as the loop runs: flames.ts.
   flames: [
     emitter({
-      look: "flame",
-      count: 26,
-      rgb: UNTINTED,
-      vy: [1, 1],
-      jitter: 0.1,
-      size: [0.24, 0.26],
-      // Flaring mid-life, so a burning station reads as fire from the elevated camera.
-      grow: 1.5,
-      life: [0.5, 0.7],
-    }),
-    emitter({
       look: "spark",
-      count: 2,
-      rgb: rgbOf([PALETTE.glow]),
-      vy: [1.5, 2.2],
-      outward: [0.1, 0.3],
-      jitter: 0.08,
-      gravity: -2,
-      size: [0.025, 0.035],
-      life: [0.5, 0.7],
+      count: 4,
+      rgb: rgbOf([PALETTE.fireSpark]),
+      vy: [1.67, 1.67],
+      outward: [0, 0.35],
+      jitter: 0.14,
+      lift: 0.2,
+      size: [0.02, 0.02],
+      life: [0.6, 0.6],
       spin: 8,
+      lively: true,
     }),
     emitter({
-      look: "puff",
+      look: "haze",
       count: 3,
-      rgb: SMOKE,
-      vy: [0.7, 0.7],
+      rgb: rgbOf([PALETTE.fireSmoke]),
+      vy: [0.5, 0.6],
       spread: 0.08,
       jitter: 0.08,
-      // Above the flames, so from the elevated camera the smoke does not hide the fire.
-      lift: 0.95,
-      size: [0.08, 0.08],
-      grow: 2.5,
-      life: [1.4, 1.8],
-      spin: 1,
+      // Off the tips, so the smoke does not hide the fire.
+      lift: 0.8,
+      back: 0.1,
+      size: [0.1, 0.12],
+      grow: 2,
+      life: [1.1, 1.3],
+      alpha: SMOKE_ALPHA,
     }),
   ],
   extinguisherSpray: [
