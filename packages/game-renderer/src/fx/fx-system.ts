@@ -111,8 +111,6 @@ const ACROSS_A = new Vector3();
 const ACROSS_B = new Vector3();
 const UP = new Vector3(0, 1, 0);
 const SIDE = new Vector3(1, 0, 0);
-/** The rim an emitter spawns on stops this far (radians) short of the point's own sides. */
-const RIM_END = (25 * Math.PI) / 180;
 const DEFAULT_DIRECTION: Vec3Like = { x: 0, y: 0, z: 1 };
 
 /** Draws one value of [min, max] (one draw even when min = max, so the sequence never depends on the values). */
@@ -156,8 +154,13 @@ function fill(
   const life = between(state, spec.life[0], spec.life[1]);
   const pick = nextRandom(state);
 
-  const rimAngle = RIM_END + (azimuthDraw / (Math.PI * 2)) * (Math.PI - 2 * RIM_END);
-  SPAWN.x = origin.x + (jx + spec.rim * Math.cos(rimAngle)) * scale;
+  // The first half of the draw's turn is the arc on the right, the second the one on the left.
+  const turn = azimuthDraw / Math.PI;
+  const left = turn >= 1;
+  const [from, to] = spec.arc;
+  const rimAngle = ((from + (to - from) * (left ? turn - 1 : turn)) * Math.PI) / 180;
+  const across = spec.rim * Math.cos(rimAngle) * (left ? -1 : 1);
+  SPAWN.x = origin.x + (jx + across) * scale;
   SPAWN.y = origin.y + spec.lift * scale;
   SPAWN.z = origin.z + (jz - spec.back - spec.rim * Math.sin(rimAngle)) * scale;
   if (spec.cone !== null) {

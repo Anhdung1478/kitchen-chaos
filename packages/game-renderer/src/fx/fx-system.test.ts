@@ -255,12 +255,12 @@ describe("createFxSystem", () => {
     fx.loop("steam", pot);
     steps(kit, 12);
     const [first] = liveInstances(fx, "haze");
-    // On the back half (world -z) of the steam's circle of 0.27 round the anchor, and its drift over a fraction of a
+    // On the back half (world -z) of the steam's circle of 0.36 round the anchor, and its drift over a fraction of a
     // second.
     const dx = (first?.[12] ?? 0) - 2;
     const dz = (first?.[14] ?? 0) - 2.5;
-    expect(dz).toBeLessThan(-0.08);
-    expect(Math.abs(Math.hypot(dx, dz) - 0.27)).toBeLessThan(0.03);
+    expect(dz).toBeLessThan(0);
+    expect(Math.abs(Math.hypot(dx, dz) - 0.36)).toBeLessThan(0.05);
     expect(first?.[13]).toBeGreaterThan(1.3);
   });
 
@@ -375,30 +375,92 @@ describe("createFxSystem", () => {
     expect(liveInstances(fx, "flame")).toHaveLength(0);
   });
 
-  it("keeps steam and smoke see-through, small and above the middle of the station", () => {
-    // Opacity at birth and the largest radius (kinds.ts), and every wisp is born behind the point and only climbs in
-    // the picture from there: it never passes over the food.
+  /** Up in the picture: how high a point is seen above the origin by the game's camera, in tiles. */
+  const seenAt = (y: number, z: number): number => {
     const elevation = (CAMERA_ELEVATION_DEG * Math.PI) / 180;
+    return y * Math.cos(elevation) - z * Math.sin(elevation);
+  };
+
+  it("keeps the steam of a grill and the warning smoke off the food on the heat", () => {
+    // Every wisp whole, not its middle alone: its lower edge is never seen below the middle of the station.
     const limits = [
-      ["steam", 0.95, 0.261],
-      ["grillSteam", 0.35, 0.141],
-      ["smoke", 0.8, 0.161],
+      ["grillSteam", 0.35],
+      ["smoke", 0.8],
     ] as const;
-    for (const [kind, opacity, size] of limits) {
+    for (const [kind, opacity] of limits) {
       const { kit, fx } = setup();
       fx.loop(kind, { x: 0, y: 0, z: 0 });
+      let seen = 0;
       for (let frame = 0; frame < 180; frame += 1) {
         steps(kit, 1);
         for (const p of liveInstances(fx, "haze")) {
+          seen += 1;
           expect(p[3], kind).toBeLessThanOrEqual(opacity + 1e-6);
-          const seenAt = (p[13] ?? 0) * Math.cos(elevation) - (p[14] ?? 0) * Math.sin(elevation);
-          expect(seenAt, kind).toBeGreaterThan(0.08);
           const radius = Math.hypot(p[4] ?? 0, p[5] ?? 0, p[6] ?? 0);
-          expect(radius, kind).toBeLessThanOrEqual(size);
+          expect(seenAt(p[13] ?? 0, p[14] ?? 0) - radius, kind).toBeGreaterThan(0);
         }
       }
+      expect(seen).toBeGreaterThan(100);
       expect(liveInstances(fx, "puff"), kind).toHaveLength(0);
     }
+  });
+
+  it("lets steam hide neither the food in the pot nor what is held or lies behind the stove", () => {
+    // Two pots at work side by side, seen by the game's camera. How much of a place is covered: every wisp over it
+    // counted, each as dense there as the haze's shader draws it, averaged over a disc the size of the food.
+    const { kit, fx } = setup();
+    for (const x of [0, 1]) fx.loop("steam", { x, y: 0, z: 0 });
+    const cover = (wisps: readonly number[][], x: number, up: number, size: number): number => {
+      let sum = 0;
+      let points = 0;
+      for (let i = -2; i <= 2; i += 1)
+        for (let j = -2; j <= 2; j += 1) {
+          if (i * i + j * j > 4) continue;
+          let clear = 1;
+          for (const p of wisps) {
+            const radius = Math.hypot(p[4] ?? 0, p[5] ?? 0, p[6] ?? 0);
+            const dx = x + (i * size) / 2 - (p[12] ?? 0);
+            const dy = up + (j * size) / 2 - seenAt(p[13] ?? 0, p[14] ?? 0);
+            const facing = Math.sqrt(Math.max(0, 1 - (dx * dx + dy * dy) / (radius * radius)));
+            clear *= 1 - (p[3] ?? 0) * facing * facing * (3 - 2 * facing);
+          }
+          sum += 1 - clear;
+          points += 1;
+        }
+      return sum / points;
+    };
+    // Heights from the stove's top (0.8): the pot's food 0.1 above it; food held by a chef who faces the stove from
+    // behind, 0.1 below it and 0.3 back, straight behind a pot or on to the middle between two; food on a counter
+    // one tile behind.
+    const places = [
+      { what: "in the pot", x: 0, up: seenAt(0.1, 0), size: 0.2, mean: 0.02, most: 0.1 },
+      ...[0, 0.25, 0.5].map((x) => ({
+        what: `held behind, ${x} to the side`,
+        x,
+        up: seenAt(-0.1, -0.4),
+        size: 0.18,
+        mean: 0.25,
+        most: 0.5,
+      })),
+      { what: "on a counter", x: 0, up: seenAt(-0.1, -1), size: 0.2, mean: 0.02, most: 0.1 },
+    ];
+    const sums = places.map(() => 0);
+    let beside = 0;
+    steps(kit, 90);
+    const samples = 400;
+    for (let i = 0; i < samples; i += 1) {
+      steps(kit, 4);
+      const wisps = liveInstances(fx, "haze");
+      places.forEach((place, k) => {
+        const covered = cover(wisps, place.x, place.up, place.size);
+        expect(covered, place.what).toBeLessThan(place.most);
+        sums[k] = (sums[k] ?? 0) + covered / samples;
+      });
+      // Beside the ring on the free side of the first pot the steam is there to be seen.
+      beside += cover(wisps, -0.38, 0.25, 0.1) / samples;
+    }
+    places.forEach((place, k) => expect(sums[k], place.what).toBeLessThan(place.mean));
+    expect(beside).toBeGreaterThan(0.2);
   });
 
   it("brings steam and warning smoke out in front of an awning over the back row", () => {
@@ -450,8 +512,8 @@ describe("createFxSystem", () => {
     expect(liveInstances(steady("low", "flames"), "flame")).toHaveLength(TONGUES);
     // 3 puffs a second living 0.9 s; the 0.75 floor keeps 2 of them.
     expect(liveInstances(steady("low", "smoke"), "haze").length).toBeGreaterThanOrEqual(2);
-    // 8 wisps a second living 1.1 s or more.
-    expect(liveInstances(steady("low", "steam"), "haze").length).toBeGreaterThanOrEqual(6);
+    // 6 wisps a second living 0.8 s or more.
+    expect(liveInstances(steady("low", "steam"), "haze").length).toBeGreaterThanOrEqual(4);
     const { fx } = setup("low");
     fx.burst("extinguish", { x: 0, y: 0, z: 0 });
     expect(fx.stats().live).toBe(Math.round(14 * 0.75) + Math.round(6 * 0.75));

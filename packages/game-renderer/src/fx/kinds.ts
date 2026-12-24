@@ -77,6 +77,8 @@ export interface EmitterSpec {
    * camera, so from there nothing passes in front of the middle.
    */
   readonly rim: number;
+  /** The part of that half circle used, on both sides alike: degrees from the point's own side towards the back. */
+  readonly arc: Range;
   /** Drifts this fast towards the front of the kitchen (world +z), so that it rises clear of what hangs over the back. */
   readonly forward: number;
   /** Replaces the outward and upward velocity: `speed` along the effect's direction within a cone. */
@@ -110,6 +112,7 @@ const BASE: Omit<EmitterSpec, "look" | "count" | "rgb" | "size" | "life"> = {
   back: 0,
   wide: 0,
   rim: 0,
+  arc: [25, 90],
   forward: 0,
   cone: null,
   grow: 1,
@@ -127,8 +130,8 @@ const WHITE = rgbOf([PALETTE.white]);
 const BURN_SMOKE = rgbOf([PALETTE.burnSmoke]);
 /** Steam off food that lies open on the heat never covers more than this of what is behind it. */
 const STEAM_ALPHA = 0.35;
-/** Steam out of a pot or a steamer, beside and above the food: white enough on a dark kitchen not to look like smoke. */
-const FULL_STEAM_ALPHA = 0.95;
+/** Steam out of a pot or a steamer, beside the food: white enough on a dark kitchen not to look like smoke. */
+const FULL_STEAM_ALPHA = 0.7;
 const SMOKE_ALPHA = 0.6;
 /** The puffs that warn, denser: they have to show on a white awning as on a dark wall. */
 const WARNING_ALPHA = 0.8;
@@ -278,20 +281,23 @@ export const BURSTS: Readonly<Record<FxBurstKind, readonly EmitterSpec[]>> = {
 };
 
 export const LOOPS: Readonly<Record<FxLoopKind, readonly EmitterSpec[]>> = {
-  // A pot or a steamer at work. Born round the back of its rim, it comes out on both sides of the progress ring, which
-  // is drawn over it, and drifts forward as it rises: straight up it would be lost under the awning of the back row.
+  // A pot or a steamer at work: two plumes, one on either side of it and of the progress ring over it. They are white
+  // where they come out and gone a little above the ring, so that neither the food in the pot nor what lies or is held
+  // behind the stove is hidden (in the picture that is right above it). They drift forward as they rise: straight up
+  // they would be lost under the awning of the back row.
   steam: [
     emitter({
       look: "haze",
       count: 8,
       rgb: rgbOf([PALETTE.steam]),
-      vy: [1.3, 1.5],
-      spread: 0.12,
-      rim: 0.27,
+      vy: [1.6, 1.8],
+      spread: 0.06,
+      rim: 0.36,
+      arc: [5, 35],
       forward: 0.4,
-      size: [0.11, 0.13],
+      size: [0.08, 0.1],
       grow: 2,
-      life: [1.1, 1.3],
+      life: [0.8, 1],
       alpha: FULL_STEAM_ALPHA,
     }),
   ],
