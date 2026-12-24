@@ -1,6 +1,6 @@
 # Known limitations of Kitchen Chaos
 
-This is a game for friends, and everything below is known and accepted for the first release. It was last checked against the code on 2026-12-23; the fixed bugs are not listed.
+This is a game for friends, and everything below is known and accepted for the first release. It was last checked against the code on 2026-12-24; the fixed bugs are not listed.
 
 ## Hosting and scale
 
@@ -103,8 +103,11 @@ Network figures are from measurements made while the chapters were built; "each 
 - In a new browser profile, the first opening of a dialog during a match (Settings, the reconnecting overlay) may pause the picture briefly: dialogs keep their gradients, and Chromium compiles a shader once per drawing variant of a gradient in a rounded box. This was not measured.
 - Frame times at High on 4-5 were not measured again after the two fixes of Milestone 12 (the order card's freeze and the colours at High).
 - Edge smoothing changes only from the next match (Settings says so). Everything else applies at once.
-- The Floating Restaurant look at High is the closest to the 300,000-triangle budget (268,155, measured before Milestone 11).
-- At the smallest supported window (640×360) the layout is cramped: the dish names on the order cards are very small (the pictures carry the meaning), the ingredient pictures are small, the "(you)" mark on the player's own name tag can be cut, Login, the Main menu, the lobby and the results scroll as pages, the small map does not draw the painted crossing of a road, and a toast can cover the controls hint or the Results title for a few seconds.
+- The Floating Restaurant look at High is the closest to the 300,000-triangle budget (about 259,000 in one frame at the start of its last stage, playing alone; measured again on 2026-12-25).
+- At the smallest supported window (640×360) the layout is cramped: the dish names on the order tickets are very small (the dish and ingredient pictures carry the meaning), the ingredient pictures are small, the "(you)" mark on the player's own name tag can be cut, Login, the Main menu, the lobby and the results scroll as pages, the sign-in plate covers one of the four chefs of the title picture, the small map does not draw the painted crossing of a road, and a toast can cover the controls hint or the Results title for a few seconds.
+- The ring of a carried pot sits over the face of a chef who faces the camera.
+- The lobby shows one picture per chapter, of its last stage's kitchen (1-1 shows the same picture as 1-3). The picture is cut a little at the top and the bottom, and the floor plan covers its lower right corner.
+- Results does not say which dishes were served, only how many orders.
 - A walking chef's name tag may pass over food on a counter. Once the chef stops, the tag moves clear within about two seconds where there is room, though its edge may still touch the food.
 - The lighting was measured on one graphics card only. On weak integrated graphics, use the Low setting (not tried on such a machine).
 - The console shows a `THREE.Clock` deprecation warning on match pages. It comes from a library and is harmless.
@@ -133,7 +136,7 @@ These need a human to look, listen or play; the automated checks cannot decide t
 - The dishes of Milestone 10 and the stages of Milestones 11 and 12 have been played by test scripts only.
 - Chapters 4 to 6 have been run in a real browser by scripts only, never played or looked at in a running game by a person. That pass did not check: a match to its natural end, stages 5-2, 5-4, 6-2 and 6-4 in play, a reload while embers fall, a slow or stalling network, or another graphics card or browser.
 - The new sounds were measured but nobody has listened to them. The eruption rumble is 3.3 dB above the strongest older sound over 400 ms (−12.2 against −15.5 dBFS); its peaks are not higher.
-- Some looks await the owner's eye: carried items facing up, the burn-warning badge over burnt food, the fire's smoke over a stove, and cooked rice and noodles on pale dishes.
+- Some looks await the owner's eye: carried items facing up, the burn-warning badge over burnt food, the dark smoke above a fire, and cooked rice and noodles on pale dishes.
 - Play over a real network, and the Low quality preset on a weak PC, were not tried.
 - Vietnamese wording: the strings in `apps/web/src/i18n/vi.ts` still await the owner's confirmation (prompts, How to play tips, lobby announcements, Settings, Results and History labels, dish, level and chef names, and the names, stage texts, tips and messages of chapters 4 to 6).
 - Never checked in a browser pass: the fullscreen toggle, Vietnamese room-code entry with a Telex input method, autofill, a catch on the Starter Kitchen, and three players on the Floating Restaurant.
