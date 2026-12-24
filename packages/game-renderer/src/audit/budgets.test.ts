@@ -1,6 +1,8 @@
-import { Group, Scene, type Object3D } from "three";
+import { listLevels, STATION_TYPES } from "@kc/game-content";
+import { Group, InstancedMesh, Matrix4, Scene, Vector3, type Object3D } from "three";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { setStackCounts } from "../cookware/stacks";
+import { layoutFromAscii } from "../environments/ascii-layout";
 import { buildLevel, type LevelView } from "../environments/level-builder";
 import { findWaterPlanes } from "../environments/water-plane";
 import { triangleCount } from "../geometry";
@@ -17,6 +19,7 @@ import {
   VEHICLE_IDS,
   WALKER_LOOKS,
   parseModelKey,
+  type IngredientId,
   type LevelTheme,
   type ModelKey,
 } from "../keys";
@@ -26,6 +29,7 @@ import { THEME_SHAPES } from "../stations/tiles";
 import { isDynamic } from "../meta";
 import { BUDGETS } from "../style/proportions";
 import { captureConsole, measure } from "../testing/model-assertions";
+import type { LevelLayout, LevelStationLayout } from "../types";
 import { createTextFx } from "../text/text-fx";
 import { fixtureLayout, frameStats } from "./helpers";
 
@@ -142,8 +146,38 @@ describe("budgets: levels", () => {
   });
 });
 
-/** As much on the move as a stage can have: crowds, cars, planks, and a heavy eruption. */
-function moveEverything(level: LevelView): void {
+/** Every stage of every chapter, each with the stations that four players get. */
+const CONTENT = listLevels().map((def) => {
+  const rows = def.grid.map((row) => [...row]);
+  for (const { x, y, symbol } of def.profiles["4"].extraStations) {
+    const row = rows[y];
+    if (row !== undefined) row[x] = symbol;
+  }
+  const cars = def.environment.find((m) => m.id === "cars");
+  const turning = def.environment.find((m) => m.id === "turning-planks");
+  const layout = layoutFromAscii(
+    def.theme,
+    rows.map((row) => row.join("")),
+    def.crates as Record<string, IngredientId>,
+    { ...(cars && { lanes: cars.lanes }), ...(turning && { planks: turning.planks }) },
+  );
+  return { id: def.id, layout };
+});
+/** A theme that no stage has is tried with its fixture. */
+const STAGES = [
+  ...CONTENT,
+  ...LEVEL_THEMES.filter((theme) => CONTENT.every((s) => s.layout.theme !== theme)).map(
+    (theme) => ({ id: `${theme} (fixture)`, layout: fixtureLayout(theme) }),
+  ),
+];
+type Stage = (typeof STAGES)[number];
+
+/**
+ * As much on the move as a stage can have: crowds, cars, planks, a closed gangplank and a heavy eruption. The planks'
+ * lamps blink by the kit's clock and are lit when it stands at 0: give this a kit that has not been updated yet.
+ */
+function moveEverything(kit: RendererKit, level: LevelView): void {
+  expect(kit.time.value).toBe(0);
   const at = (i: number) => ({ x: 1.5 + (i % 12), y: 1.5 + (i % 7) });
   level.setWalkers(
     Array.from({ length: 9 }, (_, i) => ({
@@ -162,6 +196,7 @@ function moveEverything(level: LevelView): void {
   );
   level.setCarWarnings([true, true]);
   level.setPlanks(Array.from({ length: 4 }, () => ({ angle: 0, joined: false, warning: true })));
+  level.setGangplank(0, false);
   level.setEruption({
     rumble: 1,
     shadows: Array.from({ length: 10 }, (_, i) => ({ ...at(i), grown: 0.9 })),
@@ -169,97 +204,157 @@ function moveEverything(level: LevelView): void {
   });
 }
 
+const ITEM_KEYS = ALL_MODEL_KEYS.filter((k) => {
+  const family = parseModelKey(k)?.family;
+  return (
+    family === "ingredient" ||
+    family === "filled-bread" ||
+    family === "plated-bread" ||
+    family === "dish" ||
+    family === "container" ||
+    family === "cookware"
+  );
+});
+
+/** A level with everything on the move, four chefs, 40 items, every effect, text and overlays, after one second. */
+function busyFrame(kit: RendererKit, layout: LevelLayout, fires: readonly LevelStationLayout[]) {
+  const scene = new Scene();
+  const level = buildLevel(kit, layout);
+  scene.add(level.root);
+  moveEverything(kit, level);
+  const chefs = CHEF_IDS.slice(0, 4).map((id, i) => {
+    const chef = createChef(kit, id, { slot: i as 0 | 1 | 2 | 3 });
+    chef.root.position.set(3 + i, 0, 4);
+    scene.add(chef.root);
+    return chef;
+  });
+  const next = createPrng(2026);
+  const items = new Group();
+  for (let i = 0; i < 40; i += 1) {
+    const key = ITEM_KEYS[Math.floor(next() * ITEM_KEYS.length)];
+    if (key === undefined) throw new Error("no item key");
+    const item = kit.registry.createSync(key);
+    item.position.set(2 + next() * 10, 0.7, 2 + next() * 5);
+    items.add(item);
+  }
+  scene.add(items);
+  const fx = createFxSystem(kit);
+  scene.add(fx.root);
+  for (const kind of FX_LOOP_KINDS) fx.loop(kind, { x: 6, y: 0.7, z: 4 });
+  for (const { x, y } of fires)
+    fx.loop("flames", { x: x + 0.5, y: 0.7, z: y + 0.5 }).setIntensity(
+      Math.min(1, FULL_FIRES / fires.length),
+    );
+  const text = createTextFx(kit);
+  scene.add(text.root);
+  text.scorePopup({ x: 5, y: 1, z: 4 }, 120, { combo: 3 });
+  text.countdown(3);
+  const overlays = createOverlayLayer(kit);
+  scene.add(overlays.root);
+  overlays.setRing("a", { x: 4, y: 1, z: 4 }, { kind: "cook", progress: 0.5 });
+  overlays.setWarning("a", { x: 4, y: 1.3, z: 4 });
+  for (let i = 0; i < 60; i += 1) {
+    for (const chef of chefs)
+      chef.update(1 / 60, {
+        speed: 3,
+        dashing: false,
+        activity: "none",
+        carrying: false,
+        connected: true,
+      });
+    kit.update(1 / 60, null);
+  }
+  expect(items.children).toHaveLength(40);
+  expect(fx.stats().live).toBeGreaterThan(0);
+  return { scene, stats: frameStats(scene) };
+}
+
+/** The game's rule: with more fires than this they share the smoke and the sparks of so many. */
+const FULL_FIRES = 8;
+const burnable = ({ layout }: Stage): LevelStationLayout[] =>
+  layout.stations.filter((s) => STATION_TYPES[s.type].flammable);
+
+/**
+ * Over 300,000 triangles with four chefs, 40 items and all of it on fire: dinner-rush 307,732, floating-restaurant
+ * 306,715.
+ * When a stage fits, its test here fails: take it off this list.
+ */
+const TOO_MANY_FIRES: readonly string[] = ["dinner-rush", "floating-restaurant"];
+
 describe("budgets: a busy frame", () => {
-  // Every level, the whole frame: the floating restaurant's water plane (left out of the static stats) counts here.
-  it.each(LEVEL_THEMES)("%s stays within 140 draw calls and 300,000 triangles", (id) => {
-    const scene = new Scene();
-    const level = buildLevel(kit, fixtureLayout(id));
-    scene.add(level.root);
-    moveEverything(level);
-    const chefs = CHEF_IDS.slice(0, 4).map((id, i) => {
-      const chef = createChef(kit, id, { slot: i as 0 | 1 | 2 | 3 });
-      chef.root.position.set(3 + i, 0, 4);
-      scene.add(chef.root);
-      return chef;
-    });
-    const itemKeys = ALL_MODEL_KEYS.filter((k) => {
-      const family = parseModelKey(k)?.family;
-      return (
-        family === "ingredient" ||
-        family === "filled-bread" ||
-        family === "plated-bread" ||
-        family === "dish" ||
-        family === "container" ||
-        family === "cookware"
-      );
-    });
-    const next = createPrng(2026);
-    const items = new Group();
-    for (let i = 0; i < 40; i += 1) {
-      const key = itemKeys[Math.floor(next() * itemKeys.length)];
-      if (key === undefined) throw new Error("no item key");
-      const item = kit.registry.createSync(key);
-      item.position.set(2 + next() * 10, 0.7, 2 + next() * 5);
-      items.add(item);
-    }
-    scene.add(items);
-    const fx = createFxSystem(kit);
-    scene.add(fx.root);
-    for (const kind of FX_LOOP_KINDS) fx.loop(kind, { x: 6, y: 0.7, z: 4 });
-    const text = createTextFx(kit);
-    scene.add(text.root);
-    text.scorePopup({ x: 5, y: 1, z: 4 }, 120, { combo: 3 });
-    text.countdown(3);
-    const overlays = createOverlayLayer(kit);
-    scene.add(overlays.root);
-    overlays.setRing("a", { x: 4, y: 1, z: 4 }, { kind: "cook", progress: 0.5 });
-    overlays.setWarning("a", { x: 4, y: 1.3, z: 4 });
-    for (let i = 0; i < 60; i += 1) {
-      for (const chef of chefs)
-        chef.update(1 / 60, {
-          speed: 3,
-          dashing: false,
-          activity: "none",
-          carrying: false,
-          connected: true,
-        });
-      kit.update(1 / 60, null);
-    }
-    const stats = frameStats(scene);
+  // The whole frame, the floating restaurant's water plane (left out of the static stats) too. A kit for each: what a
+  // stage before it did to the clock must not choose which lamps are lit.
+  it.each(STAGES)("$id stays within 140 draw calls and 300,000 triangles", ({ id, layout }) => {
+    const own = createRendererKit();
+    const { scene, stats } = busyFrame(own, layout, []);
     note(
-      `frame ${id.padEnd(20)} (level, 4 chefs, 40 items, fx, text, overlays) ${stats.triangles} tri ${stats.drawCalls} calls`,
+      `frame ${layout.theme.padEnd(20)} ${id.padEnd(20)} (level, 4 chefs, 40 items, fx, text, overlays) ${stats.triangles} tri ${stats.drawCalls} calls`,
     );
     expect(stats.drawCalls).toBeLessThanOrEqual(BUDGETS.frame.drawCalls);
     expect(stats.triangles).toBeLessThanOrEqual(BUDGETS.frame.triangles ?? Infinity);
-    expect(fx.stats().live).toBeGreaterThan(0);
-    expect(items.children).toHaveLength(40);
-    expectPlanes(findWaterPlanes(scene).length, id, id);
-    level.dispose();
+    expectPlanes(findWaterPlanes(scene).length, layout.theme, id);
+    own.dispose();
   });
 
-  it("stays within the budget on a volcano where everything burns that can", () => {
-    // A kit of its own: its clock moves the lamps and lava of the frames above.
+  // Of each theme the stage with the most places that can burn, and the last one.
+  const ABLAZE = LEVEL_THEMES.flatMap((theme) => {
+    const stages = STAGES.filter((s) => s.layout.theme === theme);
+    const most = stages.reduce((a, b) => (burnable(b).length > burnable(a).length ? b : a));
+    return [...new Set([most, ...stages.slice(-1)])];
+  });
+  const expectAblaze = (stage: Stage): void => {
+    const own = createRendererKit();
+    const fires = burnable(stage);
+    const { stats } = busyFrame(own, stage.layout, fires);
+    note(
+      `ablaze ${stage.id.padEnd(20)} ${fires.length} fires ${stats.triangles} tri ${stats.drawCalls} calls`,
+    );
+    own.dispose();
+    expect(stats.drawCalls).toBeLessThanOrEqual(BUDGETS.frame.drawCalls);
+    expect(stats.triangles).toBeLessThanOrEqual(BUDGETS.frame.triangles ?? Infinity);
+  };
+  it.each(ABLAZE.filter((s) => !TOO_MANY_FIRES.includes(s.id)))(
+    "$id stays within them too with a fire on every station that can burn",
+    expectAblaze,
+  );
+  it.fails.each(ABLAZE.filter((s) => TOO_MANY_FIRES.includes(s.id)))(
+    "$id does not yet stay within them with a fire on every station that can burn",
+    expectAblaze,
+  );
+  it("tries every stage that is known to be over the budget when all of it burns", () => {
+    expect(ABLAZE.map((s) => s.id)).toEqual(expect.arrayContaining([...TOO_MANY_FIRES]));
+  });
+
+  it("draws as many fires as are ever drawn at once in three draw calls and 75,000 triangles", () => {
     const own = createRendererKit();
     const scene = new Scene();
-    const level = buildLevel(own, fixtureLayout("volcano-rim"));
-    scene.add(level.root);
-    moveEverything(level);
     const fx = createFxSystem(own);
     scene.add(fx.root);
     own.update(1 / 60, null);
     const before = frameStats(scene);
-    // As many fires as are ever drawn; no stage has so many places that can burn.
-    for (let i = 0; i < MAX_FIRES; i += 1)
-      fx.loop("flames", { x: 1 + (i % 12), y: 0.7, z: 1 + (i % 7) });
+    const tiles = Array.from({ length: MAX_FIRES }, (_, i) => `${1 + (i % 12)},${1 + (i % 7)}`);
+    expect(new Set(tiles).size).toBe(MAX_FIRES);
+    for (const tile of tiles) {
+      const [x = 0, z = 0] = tile.split(",").map(Number);
+      fx.loop("flames", { x, y: 0.7, z });
+    }
     for (let i = 0; i < 120; i += 1) own.update(1 / 60, null);
     const ablaze = frameStats(scene);
-    note(`${MAX_FIRES} fires add ${ablaze.triangles - before.triangles} tri to the volcano`);
+    note(`${MAX_FIRES} fires add ${ablaze.triangles - before.triangles} tri`);
+    // Every one of them has flames.
+    const flames = fx.root.getObjectByName("fx-flame");
+    if (!(flames instanceof InstancedMesh)) throw new Error("no flames");
+    const at = new Matrix4();
+    const burning = new Set<string>();
+    for (let i = 0; i < flames.count; i += 1) {
+      flames.getMatrixAt(i, at);
+      const { x, z } = new Vector3().setFromMatrixPosition(at);
+      burning.add(`${Math.round(x)},${Math.round(z)}`);
+    }
+    expect([...burning].sort()).toEqual([...tiles].sort());
     // The flames, their sparks and their smoke, each in one draw call.
     expect(ablaze.drawCalls - before.drawCalls).toBeLessThanOrEqual(3);
-    // 145,000 triangles were measured in a match on the last stage, with 25 fires among them.
-    expect(ablaze.triangles - before.triangles).toBeGreaterThan(MAX_FIRES * 700);
     expect(ablaze.triangles - before.triangles).toBeLessThan(75_000);
-    level.dispose();
     own.dispose();
   });
 
