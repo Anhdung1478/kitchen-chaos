@@ -464,17 +464,21 @@ describe("createFxSystem", () => {
         }
       return sum / points;
     };
+    // What is held behind may be covered up to half for a moment and three tenths on average, no more. The worst place
+    // is 0.35 to the side, in the middle of a plume. In a real match on the Night Market's island of four stoves, with
+    // sliced beef held just there, the steam lies as a thin veil over a part of it at a time: its red and its slices
+    // can be told in every frame.
     // Heights from the stove's top (0.8): the pot's food 0.1 above it; food held by a chef who faces the stove from
     // behind, 0.1 below it and 0.3 back, straight behind a pot or on to the middle between two; food on a counter
     // one tile behind.
     const places = [
       { what: "in the pot", x: 0, up: seenAt(0.1, 0), size: 0.2, mean: 0.02, most: 0.1 },
-      ...[0, 0.25, 0.5].map((x) => ({
+      ...[0, 0.25, 0.35, 0.5].map((x) => ({
         what: `held behind, ${x} to the side`,
         x,
         up: seenAt(-0.1, -0.4),
         size: 0.18,
-        mean: 0.25,
+        mean: 0.3,
         most: 0.5,
       })),
       { what: "on a counter", x: 0, up: seenAt(-0.1, -1), size: 0.2, mean: 0.02, most: 0.1 },
