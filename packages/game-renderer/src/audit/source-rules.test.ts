@@ -63,7 +63,8 @@ describe("source rules", () => {
   });
 
   // A new theme keeps its colours in its own folder, so that its look is built without touching shared files.
-  const PALETTES = /^src\/environments\/(busy-street|sky-balloons|volcano-rim)\/palette\.ts$/;
+  const PALETTES =
+    /^src\/environments\/(busy-street|sky-balloons|starter-kitchen|volcano-rim)\/palette\.ts$/;
 
   it("has no colour literal outside src/style and a theme's palette.ts", () => {
     const colour = /0x[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{6}\b/;
