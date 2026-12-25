@@ -377,6 +377,52 @@ Open:
 
 **Done when:** the judge that set the findings finds the game ready from its own pictures, nothing it passed before was lost, and the full gate passes.
 
+## Play notes 1 — the owner's seven changes (done)
+
+The owner played the game at f67cacf on 2026-12-25 and asked for seven changes to how it plays. They are built, up to 6385706 (2026-12-26). The rules as they now stand are in [game-design.md](game-design.md), the numbers in [balance.md](balance.md).
+
+**What the owner asked, and what was built:**
+
+1. **Nothing is thrown or dropped onto the floor.** E with something in hand and nothing in front does nothing. A throw that nobody and no station takes goes on to a free counter on the side where it ended, the one with the shortest walk from the last floor it flew over; the homes of the extinguisher and of cookware stay free, and an ingredient is lost only when no counter can take it. A chef hit by a car keeps what they hold, and the item of a player who leaves or disconnects goes to the nearest free counter. A "Q Throw" label shows over a teammate who would catch, a station that would use the ingredient, or a counter across a gap. Every throw is seen to leave the hands and arrive.
+2. **English dish names put the Vietnamese dish word first,** in 13 names ("Bánh mì pork", "Phở beef special"). The Vietnamese names are unchanged.
+3. **Cooking takes longer:** every grill, pan, pot and steamer time is 2 s longer. The longer cooking changes neither the points nor the wait of a dish.
+4. **Orders wait half as long.** Alone, seven stages keep more than half: 2-5 (51% of the old wait), 6-4 (55%), 3-6 (60%), 4-5 (62%), 5-5 (65%), 3-7 (75%) and 6-5 (the whole of it). The star scores were worked out again by a balance model that now plays average and fast teams with the game's own orders, tips, combo and lost orders.
+5. **A dish rack stands beside every sink,** joined to it as one washing place. A washed dish hops onto it, and a chef takes it from there. With plates and bowls both on it, it gives the kind that the oldest order without a dish needs. The last plate or bowl of a stack takes food where it stands, and the piles of dishes were redrawn taller so that they can be told apart. All 30 stages have one plain counter fewer.
+6. **An arrow over the serving window** shows while your chef holds a dish that an open order wants.
+7. **The music hurries:** the last 30 s play at 150 beats per minute (before, 132) with a kick on every beat, and a short rising "hurry" cue sounds once at the 30 s mark.
+
+With these, the lobby says how long orders wait in seconds instead of as a multiplier, its floor plan draws the rack, "How to play" shows the rack and has a tip about the last dish of a stack, and the pictures of the kitchens and the title picture were drawn again.
+
+**Decided by the owner:**
+
+- A missed throw goes to a counter.
+- Every dish with a Vietnamese name gets the dish word first.
+- Orders wait about half as long, instead of the 3 s less first asked for.
+- Faster music and also a "hurry" cue.
+- The harder tuning stays as built, after seeing what it does to the stages (below).
+
+**Decided for the owner, who may overturn any of these:**
+
+- A chef hit by a car keeps what they hold.
+- The arrow is 70% opaque (the "30% transparent" asked for), and shows only for a dish that an open order wants, not for any dish on the menu.
+- The rack takes a clean, empty plate or bowl back from a chef's hands, so that hands can always be freed.
+- Which kind the rack gives, as above.
+- The piles keep their small counts, although the owner said the number need not be shown.
+- Twelve kitchens changed by more than one counter: another station moved too.
+- The lobby's close-up pictures of the kitchens keep their framing, so most do not show the rack.
+- The star model was rewritten. For teams of two to four, 2 stars is a median 34% lower than before and 3 stars 39% lower, for two reasons: the shorter waits, and a model that now takes a team to be slower and plays its matches out.
+
+**What the tuning does:** orders that used to be safe now run out. In the model an average team loses some on the later stages, an average player alone mostly gets no star on 5-5 and 6-4, and several late stages are on a knife edge for one who is a little slower. The scripted solo chef of the tests now has to make every dish with 15% of its wait to spare instead of half. See [known-limitations.md](known-limitations.md), "Gameplay and balance".
+
+**Gate:** not run yet.
+
+Open:
+
+- No person has played or listened to the result.
+- What is known and left is in [known-limitations.md](known-limitations.md): "Play notes 1", "Gameplay and balance" and "Graphics and performance".
+
+**Done when:** the seven changes work as the owner asked and the full gate passes.
+
 ## Risks
 
 | Risk | Handling |
