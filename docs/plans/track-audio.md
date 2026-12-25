@@ -539,7 +539,7 @@ Second time through the loop (every odd pass, counted from 0) the melody is tran
   export type PartKind = "melody" | "pad" | "bass" | "kick" | "snare" | "hat";
   export interface SongEvent { beat: number; kind: PartKind; midi: number; length: number }   // beat 0..32
   export const BARS = 8; export const BEATS_PER_BAR = 4; export const SONG: readonly SongEvent[];
-  export const NORMAL_BPM = 108; export const FINAL_BPM = 132;
+  export const NORMAL_BPM = 108; export const FINAL_BPM = 150;
   // sequencer.ts
   export interface Sequencer {
     start(): void; stop(fadeMs: number): void;
@@ -557,7 +557,7 @@ Second time through the loop (every odd pass, counted from 0) the melody is tran
 - Bar 1 melody equals `[69@0, 72@0.5, 77@1, 76@2, 72@2.5, 69@3]` (spot check against the table); bar 8 chord events are C7sus4 at beat 28 then C7 at beat 29; the bass root of bar 6 is 46.
 - Counts: exactly 16 kick events (beats 1 and 3 of each bar), 16 brush snare events, 32 off-beat hat events.
 - Sequencer with a manual timer and fake context: `start()` then ticks schedule events whose absolute times equal `beat × 60/108` within 1 ms; nothing is scheduled more than 150 ms ahead of `currentTime`; after 32 beats the loop wraps and bar 1 events appear again with a counter of 1.
-- `setTempo("final")`: the live bpm moves from 108 to 132 over 2 s (check 50% at 1 s ≈ 120 bpm ± 1, 132 by 2 s) and does not exceed 132; event times after the glide use `60/132` per beat; `final` adds sixteenth hats (event count per loop increases); `setTempo("normal")` returns to 108.
+- `setTempo("final")`: the live bpm moves from 108 to 150 over 2 s (check 50% at 1 s ≈ 129 bpm ± 1, 150 by 2 s) and does not exceed 150; event times after the glide use `60/150` per beat; `final` adds sixteenth hats (event count per loop increases); `setTempo("normal")` returns to 108.
 - `stop(600)`: music gain ramps to 0 over 0.6 s, no new events scheduled after the stop call, all sources are stopped and disconnected after `advance(1)`, `isPlaying()` is false; `start()` after `stop()` restarts at bar 1.
 - `start()` twice does not double-schedule (event count equals a single start's).
 - Engine integration: `startMusic()` before unlock creates nothing and then plays after `unlock()`; `stopMusic()` before unlock cancels that pending start; `dispose()` stops the sequencer and clears its timer.
