@@ -312,7 +312,10 @@ describe("an average player alone", () => {
 });
 
 describe("chapters 1 to 3", () => {
-  /** Work of an order for 1, 2, 3 and 4 players, as it was before the model learned chapters 4 to 6. */
+  /**
+   * Work of an order for 1, 2, 3 and 4 players, as it was before the model learned chapters 4 to 6. The dish racks
+   * changed it on two stages: busy-stalls has its third and fourth board elsewhere, floating-restaurant its sink.
+   */
   const WORK: Record<string, [number, number, number, number]> = {
     "first-grill": [17.515, 18.033, 18.292, 18.551],
     "frying-corner": [19.794, 20.071, 20.257, 20.442],
@@ -320,7 +323,7 @@ describe("chapters 1 to 3", () => {
     "pho-stall": [18.225, 18.713, 18.985, 19.455],
     "steam-corner": [19.196, 20.029, 20.429, 20.376],
     "narrow-alley": [21.996, 22.518, 21.613, 21.659],
-    "busy-stalls": [25.787, 26.582, 26.968, 27.298],
+    "busy-stalls": [25.787, 26.582, 27.129, 27.465],
     "night-market": [27.724, 27.783, 27.477, 27.559],
     "twin-decks": [23.625, 24.044, 24.527, 24.846],
     "moving-plank": [27.254, 27.843, 28.431, 28.146],
@@ -328,7 +331,7 @@ describe("chapters 1 to 3", () => {
     "slow-simmer": [36.212, 36.959, 35.882, 36.219],
     "wide-water": [37.207, 38.215, 39.749, 40.223],
     "dinner-rush": [38.519, 39.391, 40.401, 41.334],
-    "floating-restaurant": [42.072, 42.283, 42.153, 42.294],
+    "floating-restaurant": [42.37, 42.581, 42.451, 42.591],
   };
 
   it("keep the work of an order they always had: the new costs do not touch them", () => {
