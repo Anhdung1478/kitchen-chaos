@@ -56,7 +56,8 @@ This is a game for friends, and everything below is known and accepted for the f
 - Only a few pop-up notices are kept waiting. When the queue is full of more important ones, a new one of the lowest rank is dropped and never shown.
 - Solo play: the difficulty and star scores for one player are estimates that no person has tuned.
 - The 30 stages were balanced by calculation and scripted players, not by people. The model does not count throws, hand-offs or chefs in each other's way.
-- One star is low on purpose. 3 stars alone may be out of reach in some stages, also on purpose: split decks, gangplanks and long walks suit a team.
+- One star is low on purpose. 3 stars alone is nearly out of reach for an average player on every stage, also on purpose: the model gives them in at most 1% of the matches, and in at most 10% (on 2-1) to a player who always serves the oldest order first. It can be done: the scripted chef of the tests, who never hesitates, gets 3 stars on every stage, but in only 6 of 80 matches on 6-5.
+- 3 stars is easy on some early stages with 3 or 4 players: an average team that always serves the oldest order first gets them in at least half of its matches on 1-1, 1-2 and 2-2, and with 4 players also on 2-1 and 3-1. Not tuned until people have played them (`docs/balance.md`).
 - A guest does not see the host's stars: locks follow the host, the stars on the stage cards are the guest's own. So "Win 1-2 first" can name a stage the host has already won.
 - A match that could not be saved opens no stage.
 - While a guest is reloading, the lobby shows the difficulty figures for one chef, although the host cannot start until the guest is back or the slot hold ends.
