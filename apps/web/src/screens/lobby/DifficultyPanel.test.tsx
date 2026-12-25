@@ -2,7 +2,7 @@ import { render, screen, within } from "@testing-library/react";
 import { getLevel, getRecipe } from "@kc/game-content";
 import { selectProfile } from "@kc/game-core";
 import { act } from "react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { useLanguage } from "../../i18n/language";
 import { createT } from "../../i18n/translate";
 import type { MessageKey } from "../../i18n/types";
@@ -10,9 +10,24 @@ import { showPictures } from "../../test/pictures";
 import { buildOrderCardData } from "../hud/orderCardData";
 import { DifficultyPanel } from "./DifficultyPanel";
 
+/** Star scores that a test shows instead of the level's own. */
+const shown = vi.hoisted(() => ({ stars: null as [number, number, number] | null }));
+
+vi.mock("@kc/game-core", async (importOriginal) => {
+  const core = await importOriginal<typeof import("@kc/game-core")>();
+  const selectProfileShown: typeof core.selectProfile = (...args) => {
+    const profile = core.selectProfile(...args);
+    return shown.stars === null ? profile : { ...profile, starThresholds: shown.stars };
+  };
+  return { ...core, selectProfile: selectProfileShown };
+});
+
 const ORDER = { id: 0, recipeId: "", duration: 0, expiresAtTick: 0 };
 
-afterEach(() => act(() => useLanguage.getState().setLang("en")));
+afterEach(() => {
+  shown.stars = null;
+  act(() => useLanguage.getState().setLang("en"));
+});
 
 describe("DifficultyPanel", () => {
   it("shows the starter kitchen's numbers for three chefs", () => {
@@ -123,11 +138,13 @@ describe("DifficultyPanel", () => {
   });
 
   it("groups the thousands of a star threshold as the language does", () => {
+    // No stage asks for a thousand points now, but one may.
+    shown.stars = [60, 655, 1210];
     const { container } = render(<DifficultyPanel levelId="night-market" playerCount={4} />);
     const last = () => container.querySelector(".targets li:last-child .kc-num");
-    expect(last()?.textContent).toMatch(/^\d,\d{3}$/);
+    expect(last()?.textContent).toBe("1,210");
     act(() => useLanguage.getState().setLang("vi"));
-    expect(last()?.textContent).toMatch(/^\d\.\d{3}$/);
+    expect(last()?.textContent).toBe("1.210");
   });
 
   it("does not throw for a level the content does not know", () => {
