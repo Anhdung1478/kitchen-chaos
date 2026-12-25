@@ -38,6 +38,8 @@ const MIXED: readonly { seed: number; roles: Role[] }[] = [
   { seed: 4, roles: ["thrower", "thrower", "catcher", "random"] },
   { seed: 5, roles: ["thrower", "catcher"] },
   { seed: 6, roles: ["thrower", "catcher", "random", "random"] },
+  { seed: 7, roles: ["thrower", "catcher", "random"] },
+  { seed: 10, roles: ["thrower", "catcher", "random", "random"] },
 ];
 
 function mixed(seed: number, roles: Role[]): FuzzResult {
