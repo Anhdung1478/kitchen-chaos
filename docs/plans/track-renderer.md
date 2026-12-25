@@ -1419,9 +1419,10 @@ Readability rules:
    - Anchors: fx = nozzle tip. Height ≤ 0.5.
 8. **dirty-stack**: a group with one pile, `createPile(kit, { dirty: true, plates: 10, bowls: 8 })`. Default counts: 3 plates and 1 bowl.
    - **Every pile** (carried, clean stacks, dirty return, sink, dish rack) is one mesh and one draw call, plates and bowls together, in the glossy (clean) or matte (dirty) material that single dishes have. Its geometry is joined once per pair of counts and kept by the kit.
-   - Each further dish stands `STACK_STEPS` higher: a plate 0.039, a clean bowl 0.0585, a dirty bowl 0.078. The bowls start above the top plate, or beside the plates where the pile is `apart` (the dish rack).
+   - Each further dish stands `STACK_STEPS` higher: 0.075, a dirty bowl 0.078. That is at least 2 pixels on the screen in the largest kitchen of a 1280x720 window (52.7 pixels a tile), for clean dishes whichever way their station faces; `pile-on-screen.test.ts` holds it. The bowls start above the top plate, or beside the plates where the pile is `apart` (the dish rack).
+   - Above 7 clean dishes of a kind, or 9 dirty ones (more than any stage has), a pile packs closer, down to 72% of the step.
    - Only the top dish of each kind is whole. Of the others the pile shows the outside, a bright lip and a dark gap: from the game's camera only what faces up is brightly lit, so the lines between dishes must be light over dark. Every second one is 12% darker.
-   - Each dish lies a little askew, by the golden angle from the one below: clean plates by up to 0.012, bowls 0.007, dirty plates 0.024 and bowls 0.02, which are also turned by up to 0.3 rad.
+   - Each dish lies a little askew (0.005, a dirty one 0.012) and 60 degrees on from the one below, so a pile winds up slowly. A dish that leans towards the camera hides some of its own rise, so the lean must stay small. Dirty dishes are also turned by up to 0.3 rad.
 9. **Helpers:**
    - `setStackCounts` finds the child named `stack` and gives it the geometry of `min(n, capacity)` dishes of each kind; with none it hides it. A no-op on models without a pile.
    - `setCookwareLiquid` swaps the `liquid` child's geometry and visibility (`none` hides it).
@@ -1438,7 +1439,7 @@ Readability rules:
 - `container:plate` and `container:plate:dirty` have different signatures, and their `meanLuminance` differs by ≥ 15%; the same holds for the bowl.
 - The pot has 4 content anchors, the pan 1, the steamer 2, the plate 5 and the bowl 4.
 - `setCookwareLiquid(pot, "broth")` shows the liquid with the broth geometry; `"none"` hides it.
-- `setStackCounts(dirtyStack, { plates: 12, bowls: 2 })` shows 10 plates and 2 bowls, the first bowl at 10 × 0.039.
+- `setStackCounts(dirtyStack, { plates: 12, bowls: 2 })` shows 10 plates and 2 bowls.
 - Two clones of `item:dirty-stack` have independent counts.
 - `liquidFor` table: `("pot", [])` → none; `("pot", [{rice, raw}])` → water; `("pot", [{soup-bones, cooked}, {rice-noodles, cooked}])` → broth; `("pot", [{curry-block, cooked}])` → curry; `("pan", [{egg, raw}])` → oil; `("pot", [{rice, burnt}])` → none.
 
@@ -1522,11 +1523,11 @@ Readability rules:
 7. **sink**:
    - the counter base, but the top is four strips around a 0.62 × 0.5 opening (`PALETTE.steel`, satin);
    - a basin of four inner walls and a floor at y 0.42 (`PALETTE.steel` darkened 15%);
-   - a faucet tube (radius 0.03) through `(0,0.62,-0.38) (0,1.02,-0.38) (0,1.04,-0.25) (0,0.99,-0.12) (0,0.91,-0.1)` with two tap cylinders, high enough for a full pile under it;
+   - a faucet tube (radius 0.03) through `(0,0.62,-0.38) (0,1.1,-0.38) (0,1.12,-0.25) (0,1.07,-0.12) (0,0.99,-0.1)` with two tap cylinders, high enough for a full pile under it;
    - dynamic `water`: plane 0.6 × 0.48 at y 0.52, `materials.translucent`, `PALETTE.water`, hidden;
    - a dynamic dirty pile (capacity 6 and 4, scale 0.68) at the basin floor.
    - Beside a **dish-rack** (letter `R`) the two read as one washing place: `buildLevel` finds the neighbour, turns the rack the way its sink faces where the cell ahead can be walked on, and gives both the variant `joined` (the side on which the other stands, seen from the model's own front). A low steel lip then runs round the pair, open where they meet.
-   - The rack is a steel draining top, level with the sink's, with five grooves that draw together towards the sink, a wooden rail of six pegs at the back (on the right when the sink is at the back), and a clean pile at scale 0.8 with plates and bowls apart (capacity 10 and 8, empty at first). Anchors: top `[0, 0.62, 0]`, ring `[0, 1.2, 0]`.
+   - The rack is a steel draining top, level with the sink's, with five grooves that draw together towards the sink, a wooden rail of six pegs at the back (on the right when the sink is at the back), and a clean pile at scale 0.8, rising as much a dish as elsewhere, with plates and bowls apart (capacity 10 and 8, empty at first). Anchors: top `[0, 0.62, 0]`, ring `[0, 1.2, 0]`.
    - Anchors: top `[0, 0.62, 0]`, ring `[0, 1.2, 0]`, fx `[0, 0.6, 0]`.
 8. **plate-stack** and **bowl-stack**: the counter base plus a back rack (two vertical capsules and one bar, `PALETTE.steel`), and a dynamic clean stack: up to 10 plates (default 4) or 8 bowls (default 3) from y 0.62.
 9. **dirty-return**:
