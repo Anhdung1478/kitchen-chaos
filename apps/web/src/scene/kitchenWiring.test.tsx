@@ -288,13 +288,22 @@ describe("mountKitchen wiring", () => {
     });
 
     it("lands at once when the next one comes or a chef takes one from the rack", () => {
-      const { rt, k, rack, model } = washed({ plates: 1 });
-      snapshot(rt.runtime, { stations: [makeStationSnap(rack, { plates: 2 })] });
+      const { rt, k, sink, rack, model } = washed({ plates: 1 });
+      snapshot(rt.runtime, {
+        stations: [makeStationSnap(sink, { plates: 0 }), makeStationSnap(rack, { plates: 2 })],
+      });
       expect(getStackCounts(model)).toEqual({ plates: 1, bowls: 0 });
       snapshot(rt.runtime, { stations: [makeStationSnap(rack, { plates: 1 })] });
       expect(getStackCounts(model)).toEqual({ plates: 1, bowls: 0 });
       k.frame(null, 1);
       expect(getStackCounts(model)).toEqual({ plates: 1, bowls: 0 });
+    });
+
+    it("stays where a chef puts a clean one back on the rack: no dish left the sink", () => {
+      const { rt, k, rack, model } = washed({ plates: 1 });
+      k.frame(null, HOP_SECONDS);
+      snapshot(rt.runtime, { stations: [makeStationSnap(rack, { plates: 2 })] });
+      expect(getStackCounts(model)).toEqual({ plates: 2, bowls: 0 });
     });
 
     it("leaves nothing in the air when the kitchen goes", () => {

@@ -142,6 +142,8 @@
 
 .stack {
   display: grid;
+  /* As wide as its words in the smallest windows too: the anchor has no width of its own. */
+  flex: none;
   place-items: center;
   min-width: calc(1.75 * var(--kc-unit));
   height: max(16px, calc(1.125 * var(--kc-unit)));

@@ -89,6 +89,8 @@ export class StationLayer {
   /** The counts of each stack station as of the last sync. */
   private readonly stacks = new Map<number, Counts>();
   private readonly hops = new Map<number, Hop>();
+  /** The dirty dishes each sink had at the last sync. */
+  private readonly basins = new Map<number, Counts>();
   private readonly at = new Vector3();
   private readonly heat = new Map<number, boolean>();
   private loops: ReadonlyMap<string, LoopSpec> = NO_LOOPS;
@@ -130,6 +132,9 @@ export class StationLayer {
       if (STACK_TYPES.has(s.type)) this.showStack(s, view);
       if (s.type === "stove") this.showHeat(s.id, next.has(`cook:${s.id}`));
       else if (s.type === "grill") this.showHeat(s.id, view.onStation(s.id) !== null);
+    }
+    for (const s of view.stations.values()) {
+      if (s.type === "sink") this.basins.set(s.id, { plates: s.plates, bowls: s.bowls });
     }
     const { start, stop } = diffLoops(this.loops, next);
     for (const spec of stop) this.stopLoop(spec);
@@ -199,7 +204,10 @@ export class StationLayer {
     this.land(s.id, now);
   }
 
-  /** Lets the dish just washed jump from the sink beside the rack onto its pile; false when it cannot. */
+  /**
+   * Lets the dish just washed jump from the sink beside the rack onto its pile; false when it cannot, or
+   * when no dish left the sink: then a chef has put a clean one back.
+   */
   private startHop(
     rack: StationView,
     view: EntityView,
@@ -212,6 +220,8 @@ export class StationLayer {
       if (s.type === "sink" && Math.abs(s.x - rack.x) + Math.abs(s.y - rack.y) === 1) sink = s;
     }
     if (sink === null) return false;
+    const dishes = kind === "plate" ? "plates" : "bowls";
+    if ((this.basins.get(sink.id)?.[dishes] ?? 0) <= sink[dishes]) return false;
     // A dish still on its way is there first.
     this.land(rack.id, before);
     const from = stackPoint(this.levelView.station(sink.id), kind);

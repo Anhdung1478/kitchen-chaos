@@ -7,7 +7,7 @@ import { PLAYER_FLAG } from "../../net/protocol";
 import { AnchorRegistry } from "../../scene/anchors";
 import { hudFitOptions, levelBox } from "../../scene/cameraFit";
 import { levelLayoutFrom } from "../../scene/levelLayout";
-import { levelViewLookup, registerSceneLookup, sceneLookup } from "../../scene/sceneLookup";
+import { levelViewLookup, registerSceneLookup } from "../../scene/sceneLookup";
 import { hudLayoutFor } from "../../ui/hudLayout";
 import {
   CHEF_MID,
@@ -16,6 +16,7 @@ import {
   PROMPT_PLACE,
   countPoint,
   listObstacles,
+  promptPoint,
 } from "./WorldLabels";
 
 // The counts over the clean dishes, on the drawn kitchen of every stage: none lies on a pile, however
@@ -148,7 +149,7 @@ describe.each([
           const chefs = [{ ...chef, flags: PLAYER_FLAG.connected }];
           reg.setObstacles((add) => listObstacles(seen, chefs, add));
           const el = label(w, h);
-          reg.register("prompt", el, (out) => sceneLookup()!.ringAnchor(rack.id, out), {
+          reg.register("prompt", el, promptPoint(rack.id, "dish-rack"), {
             place: {
               ...PROMPT_PLACE,
               avoid: (out) => (out.set(chef.x, CHEF_MID, chef.y), true),

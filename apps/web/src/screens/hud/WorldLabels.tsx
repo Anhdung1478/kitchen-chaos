@@ -85,6 +85,11 @@ export const FIRE_RING_LIFT = 0.55;
  */
 export const PROMPT_CLEARANCE = 0.6;
 const RING_CLEARANCE = 28;
+/**
+ * The front pile of a rack stands nearer to the camera than what lies on a counter. The prompt is placed
+ * from a point so much lower, and finds room just below that pile and not two tiles above the rack.
+ */
+const RACK_PROMPT_DROP = 0.25;
 /** How big the acting chef is drawn, around the point `CHEF_MID` above the floor (CSS pixels). */
 export const CHEF_MID = 0.9;
 export const CHEF_SIZE = { w: 56, h: 100 } as const;
@@ -220,6 +225,11 @@ function stationPoint(id: number, at: "item" | "ring", lift: number): World {
   };
 }
 
+/** Where the prompt over a station is placed from. */
+export function promptPoint(id: number, type: string | undefined): World {
+  return stationPoint(id, "ring", type === "dish-rack" ? -RACK_PROMPT_DROP : 0);
+}
+
 /** Over the pile of `kind` on a station; with a pile of the other kind there too, a little away from that one. */
 export function countPoint(id: number, kind: ContainerKind, lift: number): World {
   return (out) => {
@@ -333,7 +343,10 @@ function PromptTag({ runtime, t }: { runtime: MatchRuntime; t: T }) {
       if (!shown.current) return false;
       const target = useTargetStore.getState().prompt?.target ?? null;
       if (target === null) return chefPoint(runtime.mySlot, OVER_CHEF_LIFT)(out);
-      if (target.kind === "station") return stationPoint(target.stationId, "ring", 0)(out);
+      if (target.kind === "station") {
+        const type = runtime.view.stations.get(target.stationId)?.type;
+        return promptPoint(target.stationId, type)(out);
+      }
       return false; // nothing lies on the floor
     },
     [runtime],
