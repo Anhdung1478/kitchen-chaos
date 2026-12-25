@@ -175,7 +175,7 @@ describe("a thrown item is drawn to the end of its flight", () => {
   it("over water just short of a counter: it goes straight on to it", () => {
     const s = open({ levelId: "floating-restaurant" });
     const id = s.takeFromCrate(0);
-    s.stand(0, { x: 6.4, y: 2.36, facing: 46 });
+    s.stand(0, { x: 6.13, y: 2.35, facing: 48 });
     const drawn = throwIt(s, id, 90);
     const { last, path } = flight(drawn);
     expect(s.runtime.view.items.get(id)?.loc.t).toBe("station");
