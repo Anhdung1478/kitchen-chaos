@@ -144,12 +144,11 @@ export interface DishCardData extends OrderCardData {
 }
 
 /**
- * What an order card shows: the dish name (`recipe.<id>`; dish names stay Vietnamese in English,
- * as the catalogue has them), what it is served in, and for each recipe component what to fetch and
- * what to do with it. The picture is always the raw thing, as it lies in its crate: what the player
- * looks for, and the one state in which every ingredient has a shape of its own. The coloured dot
- * shows until the pictures have loaded; the picture swaps in inside the icon, so the card itself
- * never re-renders for it.
+ * What an order card shows: the dish name (`recipe.<id>`, in the UI language), what it is served
+ * in, and for each recipe component what to fetch and what to do with it. The picture is always the
+ * raw thing, as it lies in its crate: what the player looks for, and the one state in which every
+ * ingredient has a shape of its own. The coloured dot shows until the pictures have loaded; the
+ * picture swaps in inside the icon, so the card itself never re-renders for it.
  */
 export function buildOrderCardData(t: T, order: OrderView): DishCardData {
   const key = `recipe.${order.recipeId}`;

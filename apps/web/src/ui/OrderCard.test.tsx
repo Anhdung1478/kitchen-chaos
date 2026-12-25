@@ -127,7 +127,7 @@ describe("OrderCard", () => {
       return long;
     };
     expect(card("Cơm thịt nướng dưa chuột")).toBe(true);
-    expect(card("Pork & cucumber bánh mì")).toBe(true);
+    expect(card("Bánh mì pork & cucumber")).toBe(true);
     expect(card("Fried rice")).toBe(false);
   });
 
@@ -218,7 +218,7 @@ describe("OrderCard dish names", () => {
     };
     const longest = (list: string[]) => list.reduce((a, b) => (b.length > a.length ? b : a));
     // Two lines beside the dish's picture hold either at any HUD size.
-    expect(longest(names("en"))).toBe("Pork & cucumber bánh mì"); // 23 characters
+    expect(longest(names("en"))).toBe("Bánh mì pork & cucumber"); // 23 characters
     expect(longest(names("vi"))).toBe("Cơm thịt nướng dưa chuột"); // 24 characters
     const css = readFileSync(join(import.meta.dirname, "OrderCard.module.css"), "utf8");
     const title = /\.title\s*\{[^}]*\}/.exec(css)?.[0] ?? "";
