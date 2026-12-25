@@ -441,7 +441,7 @@ describe("the real levels but for longer deadlines, with 3 and 4 chefs present (
     "street-corner": { 2: { x: 5, y: 6 } },
     "crowded-pavement": { 2: { x: 11, y: 8 } },
     "rush-hour": { 1: { x: 10, y: 8 } },
-    "first-flight": { 2: { x: 10, y: 5 } },
+    "first-flight": { 2: { x: 13, y: 2 } },
     "two-planks": { 2: { x: 14, y: 5 } },
     "paper-windmill": { 2: { x: 12, y: 4 } },
     "warm-ground": { 2: { x: 5, y: 7 } },

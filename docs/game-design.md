@@ -675,11 +675,11 @@ Crates: `n` soup bones, `e` egg, `g` wheat noodles, `h` chicken, `s` shrimp, `p`
 ~Cneg#~~~#UUMC#~
 ~h...C~~~C....W~
 ~s.1..+++..2..P~
-~p...C~~~C....R~
-~l...C~~~O....K~
-~u.3.B~~~C..4.D~
-~C...B~~~#....T~
-~#CCC#~~~#CXCC#~
+~p...C~~~C....O~
+~l...C~~~C....R~
+~u.3.B~~~C..4.K~
+~C...B~~~#....D~
+~#CCC#~~~#CXTC#~
 ~~~~~~~~~~~~~~~~
 ```
 A pot joins for 3 players and a board for 4.
@@ -782,7 +782,7 @@ Crates: `r` rice, `k` pork, `b` bread, `u` cucumber, `l` lettuce, `e` egg.
 #~~.........~~#
 #.3.........4.#
 #.............#
-#CUUCPCODKRTFe#
+#TUUCPCOCDKRFe#
 ###############
 ```
 A grill joins at the top for 3 players and a pot for 4.
