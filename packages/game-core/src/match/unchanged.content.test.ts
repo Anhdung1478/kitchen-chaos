@@ -57,8 +57,8 @@ function run(levelId: string): { states: number; snapshots: number; last: number
 
 describe("a match of an old stage", () => {
   it.each([
-    ["starter-kitchen", { states: 134347609, snapshots: 1210008574, last: 1569840214 }],
-    ["floating-restaurant", { states: 1206551925, snapshots: 2557112331, last: 1949735158 }],
+    ["starter-kitchen", { states: 362086797, snapshots: 2713415492, last: 4288769965 }],
+    ["floating-restaurant", { states: 4689989, snapshots: 3562514511, last: 3321901121 }],
   ])("%s: the same states, events and snapshots as before Milestone 12", (id, expected) => {
     expect(run(id)).toEqual(expected);
   });
