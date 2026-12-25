@@ -205,8 +205,8 @@ export class MatchCoordinator implements MatchLauncher, RoomManagerListener {
 
   /**
    * A slot owner's current socket went away during the countdown or play: the slot is held, the
-   * chef stops (no inputs), core queues `playerLeft` for the next tick and drops a held item after
-   * 3 s, and the slot gets no snapshots until the player is back.
+   * chef stops (no inputs), core queues `playerLeft` for the next tick and puts a held item on the
+   * nearest free counter after 3 s, and the slot gets no snapshots until the player is back.
    */
   playerDisconnected(userId: string): void {
     const found = this.#live(userId);

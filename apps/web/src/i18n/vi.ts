@@ -515,7 +515,7 @@ export const vi: Messages = {
       combo: "Trả đơn cũ nhất trước để tăng combo và nhận thêm tiền boa.",
       bread: "Bánh mì nướng kẹp được tối đa 3 món mà chưa cần đĩa. Lúc trả món vẫn phải có đĩa.",
       throw:
-        "Bấm {throw} để ném một nguyên liệu thẳng về phía trước. Đồng đội quay mặt về phía đó và đang tay không sẽ bắt được; quầy, thớt, vỉ nướng hoặc nồi chảo còn chỗ cũng nhận. Nhãn hiện ở đâu thì nơi đó sẽ nhận. Không có nhãn, nguyên liệu nảy về quầy trống gần nhất.",
+        "Bấm {throw} để ném một nguyên liệu thẳng về phía trước. Đồng đội quay mặt về phía đó và đang tay không sẽ bắt được; quầy, thớt, vỉ nướng hoặc nồi chảo còn chỗ cũng nhận. Nếu không ai và không gì nhận, nguyên liệu rơi xuống một quầy trống gần đó, ở phía nó rơi. Hết quầy trống thì mất luôn.",
       dash: "Bấm {dash} để lướt qua chỗ đông người.",
       plank:
         "Ở Nhà Hàng Nổi, cầu ván cứ một lúc lại thu về rồi mở ra. Đầu bếp đứng trên đó sẽ bị đẩy về bên gần nhất. Lúc cầu thu về, hãy ném nguyên liệu sang hoặc chuyền qua các quầy ở giữa.",

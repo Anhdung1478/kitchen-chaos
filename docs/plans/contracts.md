@@ -743,6 +743,10 @@ export function loadLevel(def: LevelDef, playerCount: PlayerCount): LevelRuntime
 export function stationAt(level: LevelRuntime, x: number, y: number): StationInstance | null;
 /** Walkable now: floor/spawn, or a dynamic tile that is currently walkable. Reads level.world. Out of bounds is false. */
 export function isWalkableTile(level: LevelRuntime, x: number, y: number): boolean;
+/** Tiles a chef walks from `from` to stand beside a station, over tiles where `open` holds; Infinity without a way. One look through the kitchen per call. */
+export function walkFrom(level: LevelRuntime, from: TilePos, open: (x: number, y: number) => boolean): (station: TilePos) => number;
+/** Floor without a station: not a road, the gangplank or a plank. */
+export function isFirmFloor(level: LevelRuntime, x: number, y: number): boolean;
 ```
 
 ### 3.4 `physics/` (also run by the web client for prediction)
@@ -914,13 +918,17 @@ export function contentsOf(state: MatchState, item: Item): Item[];
 export function isFreeFloorTile(state: MatchState, tx: number, ty: number): boolean;
 /** Is the tile under this point road? The one test of the cars' hit and the walkers' push. */
 export function isOnRoad(level: LevelRuntime, point: { x: number; y: number }): boolean;
+/** How far a station is, in whatever counts first; Infinity for one that is out of the question. */
+export type Way = (s: StationInstance) => number;
 /**
- * The counter (type "counter" only) whose centre is nearest to (x, y), of those isFree accepts and that
- * have a floor or road tile without a station on one of their four sides; ties go to the lower id.
+ * The counter (type "counter" only) with the shortest way (default: all equal), of those isFree accepts,
+ * that have a floor or road tile without a station on one of their four sides and are not in
+ * level.initialEquipment, but for `home`, the item's own; then the one whose centre is nearest to (x, y),
+ * then the lower id.
  */
-export function nearestCounter(level: LevelRuntime, x: number, y: number, isFree: (s: StationInstance) => boolean): StationInstance | null;
-/** Puts an item onto the nearest counter that is empty and not burning, lastHandler = slot, and emits place {slot, itemId} (G6). With none, loseToWater. */
-export function putOnNearestCounter(state: MatchState, itemId: number, from: { x: number; y: number }, slot: Slot, events: GameEvent[]): void;
+export function nearestCounter(level: LevelRuntime, x: number, y: number, isFree: (s: StationInstance) => boolean, options?: { home?: number | null; way?: Way }): StationInstance | null;
+/** Puts an item onto the nearest counter that is empty and not burning, lastHandler = slot, and emits place {slot, itemId} (G6). Tries each of `ways` in order, then the straight distance. With none, loseToWater. */
+export function putOnNearestCounter(state: MatchState, itemId: number, from: { x: number; y: number }, slot: Slot, events: GameEvent[], ways?: Iterable<Way>): void;
 /** The same for what the slot holds, measured from its chef. */
 export function putDownForChef(state: MatchState, slot: Slot, events: GameEvent[]): void;
 /** Test helper: a line for every item on the floor. Always empty in play (§5.7). */
@@ -1619,9 +1627,9 @@ Each station, and each burning floor tile, gets work from at most one player per
   2. The current tile has a **station**: if `canReceiveThrown`, the item goes onto it (into its cookware if it has one), emit `place {slot: thrower}`. Otherwise it is a miss (step 5).
   3. The current tile is a **wall**, a **gate** or out of bounds → a miss (step 5).
   4. `travelled ≥ throwRange` → a miss (step 5), over floor and water alike.
-  5. **Miss:** `putOnNearestCounter` from the point the flight ended at (G8), with `slot: thrower`. With no free counter, `loseToWater`.
+  5. **Miss:** `putOnNearestCounter` from the point the flight ended at, with `slot: thrower` and these ways (G8): first the walk over `isFirmFloor` tiles from the last such tile the flight passed (else the thrower's tile), then the walk over what is walkable now from the last such tile (else the thrower's). So it stays on its side of water, sky, roads and planks while a counter there is free. With no free counter anywhere, `loseToWater`.
 - **No item is ever on the floor** (ruling): E, a throw, a knock-out, a disconnect and a leave are the ways an item could have come there, and none does. `onFloor` stays in the types and the snapshot, and the fuzz runs check `itemsOnFloor` after every tick on every stage.
-- **Before the throw:** `throwAimFor` runs steps 1 to 4 from the predicted chef over the client's snapshot, with everybody else standing still. The client shows the throw key over the chef or station it names, and nothing for a miss.
+- **Before the throw:** `throwAimFor` runs steps 1 to 4 from the predicted chef over the client's snapshot, with everybody else standing still. The client shows the throw key over the chef it names, or over the station if that is a board, a grill, cookware or a counter across something that is not floor, and out of E's reach (`throwTakerFor`).
 - **Drawing a miss:** the client draws the item hopping in an arc from where the flight ended to the counter, and holds the `place` event back until it is there.
   - Open note, not a rule: a flying item can clip diagonally between two diagonally touching walls or stations (only the tile holding its centre is tested). Recorded, not fixed; the 10 plain corner counters without a walkable side on the real levels are accepted for this reason.
 
@@ -1763,7 +1771,7 @@ The web picks a model key for each `ItemSnap` like this:
 - **O-16** Equipment respawn when its home station is occupied or burning. **Decision:** it waits and is retried every tick, except that the extinguisher respawns onto its home even while that home is burning if the home holds no item (otherwise a fire on the flammable home would leave the kitchen with no way to put any fire out). An occupied home waits for everyone. A respawned item gets a new id. Washed dishes go to the lowest-id stack, plates first.
 - **O-17** "Prediction is exact" (architecture §5) is not quite true: `Math.atan2` may differ across JS engines, and two catch-up inputs in one server tick share one environment state. **Decision:** accept it. Facing is stored quantised so it restores exactly, and the 0.05-tile reconciliation tolerance absorbs the rest. The own chef's position and velocity were first rounded to 1/100 on the wire; a dash almost head-on into a tile corner then replayed up to 3 tiles away, so they are now sent unrounded. An ack that falls inside overwritten input history makes the predictor wait (`CorrectionKind` "waiting"); stale same-ack snapshots are dropped by the runtime (the snapshot tick must increase).
 - **O-18** Countdown numbering. **Decision:** `createMatch` is tick 0, `countdown 3` comes at tick 1, and `startsAtTick = 181`. The phase changes at the start of that tick. `queueInput` accepts inputs only once the phase is `playing`, so the first input is applied in tick 182 (tick 181 runs with empty queues).
-- **O-19** Thrown items: the spec doesn't say what a chef who can't catch does, or what landing over water and walls means. **Decision:** as in §5.7. Non-catching chefs don't stop the item, and an item that nothing takes goes to the free counter nearest to where its flight ended, over water too. Otherwise thrown items land only on the targets the spec lists (counter, board, grill, cookware), never directly on a plate.
+- **O-19** Thrown items: the spec doesn't say what a chef who can't catch does, or what landing over water and walls means. **Decision:** as in §5.7. Non-catching chefs don't stop the item, and an item that nothing takes goes to a free counter on the side where its flight ended, over water too. Otherwise thrown items land only on the targets the spec lists (counter, board, grill, cookware), never directly on a plate.
 - **O-20** "Stations needed" for a recipe: cookware isn't a station type. **Decision:** `RecipeDef` has both `stations` and `cookware`.
 - **O-21** The disconnect drop place isn't specified. **Decision:** the free counter nearest to the chef, else water rules.
 - **O-22** The client prompt ("E: Take Pork") would otherwise mean writing the rules twice. **Decision:** core exports `promptFor` over snapshot data, using the same `selectInteractRule` as the server.
@@ -1776,7 +1784,7 @@ The web picks a model key for each `ItemSnap` like this:
 - **G5** (§3.6, §5.5) `moveItem` resets `burnTicks` of an ingredient leaving a grill by any route; an invariant checks it.
 - **G6** (§3.6, §5.7) a disconnect or leave put-down emits `place`, and so does a missed throw reaching its counter.
 - **G7** (§3.8) `tickFire` iterates the stations burning when it starts; `igniteStation` on a burning or non-flammable station is a no-op.
-- **G8** (§5.7) the counter for a miss is measured from the point where the flight ended, not from the thrower.
+- **G8** (§5.7) the counter for a miss is chosen from where the flight ended, not from the thrower: by the walk from the last floor passed, then by the straight distance from the end.
 - **G9** (§3.4) a dash whose speed a wall reduced to |v| ≤ 1e-9 tiles/s continues along `facingVector(facing)`.
 - **G10** (§3.4) two chefs on the same centre separate along (1, 0), lower array index to higher.
 - **G11** (§3.6) `items/` exports `playerOf(state, slot)` (package-internal, not in the public index).

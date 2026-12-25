@@ -513,7 +513,7 @@ export const en = {
       bread:
         "Grilled bread holds up to 3 fillings without a plate. You still need a plate to serve it.",
       throw:
-        "Press {throw} to toss a single ingredient straight ahead. A teammate who is facing it with empty hands catches it, and a free counter, board, grill or cookware takes it too. A label shows who or what will take it. With no label, it hops to the nearest free counter.",
+        "Press {throw} to toss a single ingredient straight ahead. A teammate who is facing it with empty hands catches it, and a free counter, board, grill or cookware takes it too. If nobody and nothing takes it, it lands on a free counter nearby, on the side where it came down. With no counter free, it is lost.",
       dash: "Press {dash} to dash past traffic.",
       plank:
         "On the Floating Restaurant the gangplank pulls in every so often and comes back later. A chef on it is pushed to the nearer deck. While it is away, throw ingredients across or pass them over the middle counters.",
