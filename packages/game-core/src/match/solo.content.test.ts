@@ -13,6 +13,7 @@ import { describe, expect, it } from "vitest";
 import { content } from "../content";
 import { cookAndServe, washReturned } from "../testing/bot";
 import { chapterGroups } from "../testing/chapterGroups";
+import { cleanDishes } from "../testing/kitchenMap";
 import {
   drive,
   expectCleanPlay,
@@ -44,7 +45,8 @@ describe("one chef cooks, serves and washes up every dish of every level inside 
     if (order === undefined) throw new Error("no order at the start of play");
     const start = state.tick;
     const { id, durationTicks, expiresAtTick } = order;
-    const cleanBefore = state.level.stations.map((s) => s.clean);
+    const { container } = content().recipe(dish);
+    const { all } = cleanDishes(state, container);
     const solo = drive(state);
 
     cookAndServe(solo.d, 0, dish);
@@ -55,9 +57,9 @@ describe("one chef cooks, serves and washes up every dish of every level inside 
       MAX_DEADLINE_SHARE,
     );
 
-    washReturned(solo.d, 0, content().recipe(dish).container);
+    washReturned(solo.d, 0, container);
     expect(ofKind(solo.d, "washDone")).toHaveLength(1);
-    expect(state.level.stations.map((s) => s.clean)).toEqual(cleanBefore);
+    expect(cleanDishes(state, container)).toEqual({ all, racked: 1 });
     expect(ofKind(solo.d, "orderExpired")).toEqual([]);
     expectCleanPlay(solo, "dish");
     // The crates and the hatch are on different decks: food crosses only with the chef.

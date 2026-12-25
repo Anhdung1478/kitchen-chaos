@@ -8,7 +8,7 @@ import { tuning } from "../content";
 import { walkersAt } from "../environment";
 import { advanceFlight } from "../interaction";
 import { checkInvariants, itemsOnFloor } from "../items";
-import { isWalkableTile, type TilePos } from "../level";
+import { isWalkableTile, stackKind, type TilePos } from "../level";
 import {
   removePlayer,
   setPlayerConnected,
@@ -56,6 +56,12 @@ export interface FuzzTotals {
   lostToWater: number;
   /** Items taken out of the hands of a player who had been away for 3 s, or who left. */
   absentPutDowns: number;
+  /** Washed dishes taken from a dish rack. */
+  rackTakes: number;
+  /** Times food went onto the last dish of a stack, which then stood on the stack station with it. */
+  lastDishes: number;
+  /** Clean dishes put back on their stack. */
+  dishesBack: number;
   /** Pending respawns that were scheduled, and those that came back. */
   respawnsScheduled: number;
   respawns: number;
@@ -203,6 +209,16 @@ function createCrossingCounter(): (state: MatchState) => number {
   };
 }
 
+/** The clean dishes of every station: on its stack, on its rack, and whether a stack holds its last dish filled. */
+function dishPlaces(state: MatchState) {
+  return state.level.stations.map((s) => ({
+    id: s.id,
+    clean: s.clean,
+    racked: s.rackPlates + s.rackBowls,
+    filled: stackKind(s.type) !== null && s.itemId !== null,
+  }));
+}
+
 /** Runs a fuzz match (see the brief of Task 20): ticks of play after the countdown, inputs only. */
 export function runFuzz(o: FuzzOptions): FuzzResult {
   const state = newMatch({ level: o.level, slots: o.slots, seed: o.seed });
@@ -222,6 +238,7 @@ export function runFuzz(o: FuzzOptions): FuzzResult {
   let missesOnCounters = 0;
   let lostToWater = 0;
   let absentPutDowns = 0;
+  const dishes = { rackTakes: 0, lastDishes: 0, dishesBack: 0 };
   let respawnsScheduled = 0;
   let respawns = 0;
   let crossings = 0;
@@ -293,6 +310,7 @@ export function runFuzz(o: FuzzOptions): FuzzResult {
     for (const r of state.pendingReturns) if (r.atTick === next) dirtyReturns += 1;
     const flying = flights(state);
     const absent = absentHolders(state);
+    const before = dishPlaces(state);
     embersOnChefs += embersOverChefs(state);
     try {
       d.step(inputs);
@@ -312,8 +330,17 @@ export function runFuzz(o: FuzzOptions): FuzzResult {
     }
     const now = new Set<PendingRespawn>(state.pendingRespawns);
     for (const r of now) if (!waiting.has(r)) respawnsScheduled += 1;
-    for (const r of waiting) if (!now.has(r)) respawns += 1;
+    const back = [...waiting].filter((r) => !now.has(r));
+    respawns += back.length;
     waiting = now;
+    for (const [i, s] of dishPlaces(state).entries()) {
+      const was = before[i];
+      if (was === undefined) continue;
+      if (s.racked < was.racked) dishes.rackTakes += 1;
+      if (s.filled && !was.filled) dishes.lastDishes += 1;
+      if (s.clean > was.clean && !back.some((r) => r.homeStationId === s.id))
+        dishes.dishesBack += 1;
+    }
     crossings += countCrossings(state);
     walkerPushes += chefsAtWalkers(state);
     closedPlanks += chefsAtClosedPlanks(state, inputs);
@@ -350,6 +377,7 @@ export function runFuzz(o: FuzzOptions): FuzzResult {
       missesOnCounters,
       lostToWater,
       absentPutDowns,
+      ...dishes,
       respawnsScheduled,
       respawns,
       crossings,

@@ -5,7 +5,14 @@
 // matching order is open; the dirty container then comes back and is washed. Other chefs are either
 // removed, present and idle (testing/idlers.ts), or a second scripted role (testing/coop.ts). The
 // driver checks every invariant after every tick.
-import { CHAPTERS, getLevel, listLevels, listRecipes, type LevelDef } from "@kc/game-content";
+import {
+  CHAPTERS,
+  getLevel,
+  listLevels,
+  listRecipes,
+  type ContainerKind,
+  type LevelDef,
+} from "@kc/game-content";
 import type { GameEvent, PlayerCount } from "@kc/shared";
 import { describe, expect, it } from "vitest";
 import { content, tuning } from "../content";
@@ -19,6 +26,7 @@ import { createDriver, type Driver } from "../testing/driver";
 import { ALL_KITCHEN } from "../testing/allKitchen";
 import { withMenu } from "../testing/fixtures";
 import { idlers } from "../testing/idlers";
+import { cleanDishes } from "../testing/kitchenMap";
 import { newMatch } from "../testing/match";
 import { startPlaying } from "../testing/run";
 import { burningWork, expectFiresInBounds } from "../testing/solo";
@@ -46,7 +54,7 @@ interface Run {
   /** Ticks the chef of `slot` ended on a dynamic tile. */
   onPlank: (slot: Slot) => number;
   /** Clean containers per stack station at the start of play. */
-  cleanAtStart: Map<number, number>;
+  cleanAtStart: Record<ContainerKind, number>;
   /** The recipe of every order seen so far, by order id. */
   orders: () => Map<number, string>;
   /** Score, combo and open orders at the end of each tick, by tick. */
@@ -109,11 +117,10 @@ function setup(level: LevelDef, players: PlayerCount, seed: number, opts: SetupO
     }
   };
   onTick(state);
-  const cleanAtStart = new Map(
-    state.level.stations
-      .filter((s) => s.type === "plate-stack" || s.type === "bowl-stack")
-      .map((s) => [s.id, s.clean]),
-  );
+  const cleanAtStart = {
+    plate: cleanDishes(state, "plate").all,
+    bowl: cleanDishes(state, "bowl").all,
+  };
   const d = createDriver(state, { onTick, avoidChefs: opts.keep === true, careful: true });
   if (opts.keep === true) {
     const idle = others.filter((slot) => opts.scripted?.includes(slot) !== true);
@@ -218,11 +225,13 @@ function cookServeWash(run: Run, recipeId: string): void {
   expect(d.refused).toEqual([]);
   expect(heldItem(d.state, 0)).toBeNull();
 
-  // The dirty container comes back, is washed, and its stack is full again.
-  washReturned(d, 0, content().recipe(recipeId).container);
+  // The dirty container comes back, is washed, and stands on the rack: no dish is missing.
+  const { container } = content().recipe(recipeId);
+  washReturned(d, 0, container);
   expect(ofKind(d, "washDone")).toHaveLength(1);
-  for (const [id, clean] of run.cleanAtStart) {
-    expect(d.state.level.stations[id - 1]?.clean, `stack ${id}`).toBe(clean);
+  for (const kind of ["plate", "bowl"] as const) {
+    const racked = kind === container ? 1 : 0;
+    expect(cleanDishes(d.state, kind), kind).toEqual({ all: run.cleanAtStart[kind], racked });
   }
   expect(burningWork(d.state)).toEqual([]);
   expect(ofKind(d, "interactRejected").filter((e) => e.slot === 0)).toEqual([]);
@@ -432,7 +441,7 @@ describe("the real levels but for longer deadlines, with 3 and 4 chefs present (
     "street-corner": { 2: { x: 5, y: 6 } },
     "crowded-pavement": { 2: { x: 11, y: 8 } },
     "rush-hour": { 1: { x: 10, y: 8 } },
-    "first-flight": { 2: { x: 13, y: 2 } },
+    "first-flight": { 2: { x: 10, y: 5 } },
     "two-planks": { 2: { x: 14, y: 5 } },
     "paper-windmill": { 2: { x: 12, y: 4 } },
     "warm-ground": { 2: { x: 5, y: 7 } },
@@ -684,8 +693,10 @@ describe("a washed container is used again (night-market, pho bo, 2 bowls)", () 
     cookAndServe(d, 0, "pho-bo");
     expect(d.state.level.stations[bowls - 1]?.clean).toBe(0);
     washReturned(d, 0, "bowl");
-    expect(d.state.level.stations[bowls - 1]?.clean).toBe(1);
+    expect(d.state.level.stations[bowls - 1]?.clean).toBe(0);
+    expect(cleanDishes(d.state, "bowl")).toEqual({ all: 1, racked: 1 });
     cookAndServe(d, 0, "pho-bo");
+    expect(cleanDishes(d.state, "bowl")).toEqual({ all: 0, racked: 0 });
     expect(d.state.level.stations[bowls - 1]?.clean).toBe(0);
     const served = ofKind(d, "orderServed");
     expect(served).toHaveLength(2);

@@ -9,6 +9,7 @@ import type { MatchState, Slot } from "../match";
 import { quantizeFacing } from "../physics";
 import type { Rng } from "../rng";
 import { accessTile, createNavigator } from "./driver";
+import { cleanOn } from "./kitchenMap";
 
 export type StepInput = Partial<Omit<InputMsg, "seq">>;
 
@@ -291,8 +292,8 @@ const REVISIT_CHANCE = 0.5;
  */
 const FOCUS_CHANCE = 0.85;
 const FOCUS_TYPES: Readonly<Record<ItemKind, readonly StationType[]>> = {
-  ingredient: ["board", "stove", "grill", "trash"],
-  container: ["counter", "stove", "serving-window"],
+  ingredient: ["board", "stove", "grill", "trash", "plate-stack", "bowl-stack"],
+  container: ["counter", "stove", "serving-window", "plate-stack", "bowl-stack"],
   cookware: ["counter", "stove", "trash"],
   extinguisher: ["stove", "grill", "counter"],
   "dirty-stack": ["sink"],
@@ -323,7 +324,7 @@ function hasWork(state: MatchState, s: StationInstance): boolean {
 /** Whether E with empty hands can take something at the station. */
 function hasSomethingToTake(state: MatchState, s: StationInstance): boolean {
   if (s.type === "crate" || stationItem(state, s.id) !== null) return true;
-  if (s.type === "plate-stack" || s.type === "bowl-stack") return s.clean > 0;
+  if (cleanOn(s, "plate") + cleanOn(s, "bowl") > 0) return true;
   return s.type === "dirty-return" && s.dirtyPlates + s.dirtyBowls > 0;
 }
 

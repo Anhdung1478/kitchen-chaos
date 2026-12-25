@@ -11,7 +11,15 @@ import { contentsOf, heldItem, stationItem, type Item } from "../items";
 import type { StationInstance, TilePos } from "../level";
 import { getPlayer, type MatchState, type Slot } from "../match";
 import { createNavigator, type Driver } from "./driver";
-import { accessOnDeck, cheapest, createDistances, deckOf, placeable, routeOf } from "./kitchenMap";
+import {
+  accessOnDeck,
+  cheapest,
+  createDistances,
+  deckOf,
+  placeable,
+  routeOf,
+  withCleanDish,
+} from "./kitchenMap";
 
 export type StepInput = Partial<Omit<InputMsg, "seq">>;
 /** One input per tick; a role reads the live state between ticks. */
@@ -204,10 +212,8 @@ export function* cook(d: Driver, slot: Slot, recipeId: string, pass: readonly nu
   const dist = createDistances(state);
   const onDeck = (type: string) =>
     state.level.stations.filter((s) => s.type === type && deck.tileFor(s) !== null);
-  const stackType = recipe.container === "plate" ? "plate-stack" : "bowl-stack";
-  const stack = onDeck(stackType).find((s) => s.clean > 0);
-  if (stack === undefined)
-    throw new Error(`cook: no ${stackType} with a clean ${recipe.container}`);
+  const clean = withCleanDish(state, recipe.container).find((s) => deck.tileFor(s) !== null);
+  if (clean === undefined) throw new Error(`cook: no clean ${recipe.container} on the deck`);
   const hatches = onDeck("serving-window");
   const counter = cheapest(
     onDeck("counter").filter(
@@ -219,7 +225,7 @@ export function* cook(d: Driver, slot: Slot, recipeId: string, pass: readonly nu
   const hatch = cheapest(hatches, (h) => dist(counter.id, h.id));
   if (hatch === null) throw new Error("cook: no serving hatch on the cook's deck");
 
-  yield* press(d, deck, stack, `cook: take a ${recipe.container}`);
+  yield* press(d, deck, clean, `cook: take a ${recipe.container}`);
   yield* press(d, deck, counter, `cook: put the ${recipe.container} down`);
 
   const remaining = [...recipe.components];

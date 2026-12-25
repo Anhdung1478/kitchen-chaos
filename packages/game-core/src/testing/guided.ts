@@ -8,7 +8,7 @@
 import type { CookMethod, CookwareId, RecipeComponent, StationType } from "@kc/game-content";
 import { content } from "../content";
 import { contentsOf, heldItem, stationItem, type Item } from "../items";
-import type { StationInstance } from "../level";
+import { stackKind, type StationInstance } from "../level";
 import type { MatchState, Slot } from "../match";
 import { canChop, canGrill, cookwareRejects, floorFires } from "../processing";
 import {
@@ -19,6 +19,7 @@ import {
   isValidPartial,
   takesFillings,
 } from "../recipes";
+import { withCleanDish } from "./kitchenMap";
 import {
   between,
   busyRandomPlan,
@@ -69,6 +70,8 @@ const WASH_MAX_TICKS = 1500;
 const SPRAY_MAX_TICKS = 400;
 const SERVE_WAIT_MAX = 1500;
 const PLATE_WAIT_MAX = 900;
+/** A washer this often brings a washed dish back to its stack. */
+const BACK_TO_STACK = 0.4;
 /** A baker this often plays at random for a while, and this often does a wrong thing with what it holds. */
 const BAKER_RANDOM = 0.01;
 const BAKER_RANDOM_TICKS = 120;
@@ -132,19 +135,25 @@ const crateFor =
   (s: MatchState): StationInstance | null =>
     firstStation(s, (st) => st.type === "crate" && st.crateIngredient === ingredient);
 
-/** The counter holding a plate, the fullest first (ties: lowest id). */
+/**
+ * Where a plate stands for food: the counter or plate stack with the fullest plate on it (ties: lowest id),
+ * else a plate stack with one plate left, which takes food as it is.
+ */
 function plateCounter(s: MatchState): StationInstance | null {
   let best: StationInstance | null = null;
   let most = -1;
   for (const st of s.level.stations) {
-    const item = st.type === "counter" ? stationItem(s, st.id) : null;
+    const item = st.type === "counter" || st.type === "plate-stack" ? stationItem(s, st.id) : null;
     if (item?.def === "plate" && item.contents.length > most) {
       best = st;
       most = item.contents.length;
     }
   }
-  return best;
+  return best ?? firstStation(s, (st) => st.type === "plate-stack" && st.clean === 1);
 }
+
+/** Where a clean plate can be taken: from the stack, or washed from a rack. */
+const cleanPlates = (s: MatchState): StationInstance | null => withCleanDish(s, "plate")[0] ?? null;
 
 function components(): readonly RecipeComponent[] {
   return content().recipe(RECIPE).components;
@@ -340,11 +349,15 @@ function cookPlan(ctx: PlanCtx): Plan {
   }
 
   if (counter === null) {
-    const hasClean: Pred = (st) => (ofType("plate-stack")(st)?.clean ?? 0) > 0;
+    const hasClean: Pred = (st) => cleanPlates(st) !== null;
     if (claimedByOthers("plate")) return idlePlan(ctx, IDLE_TICKS);
     claim("plate");
     return run(ctx, [
-      take(slot, ofType("plate-stack"), { waitUntil: hasClean, waitMax: PLATE_WAIT_MAX }),
+      // Resolved when the plan starts: without a clean plate it is the stack, where the chef waits for one.
+      take(slot, (st) => cleanPlates(st) ?? ofType("plate-stack")(st), {
+        waitUntil: hasClean,
+        waitMax: PLATE_WAIT_MAX,
+      }),
       put(slot, emptyOf("counter")),
     ]);
   }
@@ -531,14 +544,17 @@ function bakerPlan(ctx: PlanCtx): Plan {
     if (next !== undefined) then.push([take(slot, crateFor(next))]);
   }
   if (!lying.some((i) => i.def === "plate")) {
-    then.push([take(slot, ofType("plate-stack")), put(slot, emptyOf("counter"))]);
+    then.push([take(slot, cleanPlates), put(slot, emptyOf("counter"))]);
   }
   const errands = first.length > 0 ? first : then;
   const errand = errands[rng.int(Math.max(1, errands.length))];
   return errand === undefined ? idlePlan(ctx, IDLE_TICKS) : run(ctx, errand);
 }
 
-/** Dirty return → sink → Space until the sink is empty (washed plates go back to their stack). */
+/**
+ * Dirty return → sink → Space until the sink is empty: every dish stands on the rack then. Now and then the
+ * washer brings one from there back to its stack.
+ */
 function washerPlan(ctx: PlanCtx): Plan {
   const { state: s, slot } = ctx;
   const held = heldItem(s, slot);
@@ -564,6 +580,13 @@ function washerPlan(ctx: PlanCtx): Plan {
   steps.push(
     task({ station: byId(sink.id), act: { kind: "space", ticks: WASH_MAX_TICKS, until: washed } }),
   );
+  if (ctx.rng.next() < BACK_TO_STACK) {
+    const itsStack = (st: MatchState): StationInstance | null => {
+      const dish = heldItem(st, slot)?.def;
+      return firstStation(st, (x) => stackKind(x.type) === dish);
+    };
+    steps.push(take(slot, ofType("dish-rack")), put(slot, itsStack));
+  }
   return run(ctx, steps);
 }
 
@@ -652,7 +675,7 @@ function throwerPlan(ctx: PlanCtx): Plan {
     const source =
       rng.next() < 0.5
         ? holding((i) => i.kind === "cookware" || i.kind === "extinguisher")
-        : ofType("plate-stack");
+        : cleanPlates;
     return run(ctx, [take(slot, source), put(slot, () => spot)]);
   }
   if (held === null) {

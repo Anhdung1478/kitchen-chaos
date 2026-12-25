@@ -11,7 +11,7 @@ import type { MatchState } from "../match";
 import { TICK_DT } from "../physics";
 import { cookAndServe, tidyUp, washReturned } from "./bot";
 import { createDriver, type Driver } from "./driver";
-import { isWorkTile } from "./kitchenMap";
+import { isWorkTile, withCleanDish } from "./kitchenMap";
 import { newMatch } from "./match";
 import { startPlaying } from "./run";
 
@@ -197,13 +197,10 @@ export function isParted(state: MatchState): boolean {
  */
 export function playToTheEnd(solo: Solo, late = false): void {
   const { state } = solo.d;
-  const count = (kind: ContainerKind, type: string) =>
-    state.level.stations
-      .filter((s) => s.type === type)
-      .reduce((n, s) => {
-        if (type !== "dirty-return") return n + s.clean;
-        return n + (kind === "plate" ? s.dirtyPlates : s.dirtyBowls);
-      }, 0);
+  const dirtyBack = (kind: ContainerKind): boolean =>
+    state.level.stations.some(
+      (s) => s.type === "dirty-return" && (kind === "plate" ? s.dirtyPlates : s.dirtyBowls) > 0,
+    );
   try {
     for (;;) {
       const order = state.orders[0];
@@ -213,7 +210,7 @@ export function playToTheEnd(solo: Solo, late = false): void {
       }
       const { id, recipeId } = order;
       const kind = content().recipe(recipeId).container;
-      if (count(kind, `${kind}-stack`) === 0 || count(kind, "dirty-return") > 0) {
+      if (withCleanDish(state, kind).length === 0 || dirtyBack(kind)) {
         washReturned(solo.d, 0, kind);
       }
       const rejected = ofKind(solo.d, "dishRejected").length;

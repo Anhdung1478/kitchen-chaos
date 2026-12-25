@@ -3,9 +3,9 @@
 // dynamic tile; path lengths between stations; the open tiles; and how a recipe component is reached
 // from a crate. Reads game data through content() only. Never imported by
 // non-test source.
-import type { RecipeComponent } from "@kc/game-content";
+import type { ContainerKind, RecipeComponent } from "@kc/game-content";
 import { content, transitionFor } from "../content";
-import type { StationInstance, TilePos } from "../level";
+import { stackKind, type StationInstance, type TilePos } from "../level";
 import type { MatchState } from "../match";
 
 /** Neighbour order, as in the driver: +x, +y, −x, −y. */
@@ -125,6 +125,29 @@ export function createDistances(
       ...accessTiles(state, stationById(state, b)).map((t) => dist[t.y * width + t.x] ?? Infinity),
     );
   };
+}
+
+/** How many clean dishes of a kind stand on the station: on its stack, or washed on a dish rack. */
+export function cleanOn(s: StationInstance, kind: ContainerKind): number {
+  if (s.type === "dish-rack") return kind === "plate" ? s.rackPlates : s.rackBowls;
+  return stackKind(s.type) === kind ? s.clean : 0;
+}
+
+/** The clean dishes of a kind: all of them, and those of them that stand washed on a dish rack. */
+export function cleanDishes(
+  state: MatchState,
+  kind: ContainerKind,
+): { all: number; racked: number } {
+  const { stations } = state.level;
+  const sum = (list: readonly StationInstance[]) => list.reduce((n, s) => n + cleanOn(s, kind), 0);
+  return { all: sum(stations), racked: sum(stations.filter((s) => s.type === "dish-rack")) };
+}
+
+/** Where a chef finds a clean dish of a kind: a stack while one has any, else a dish rack. In id order. */
+export function withCleanDish(state: MatchState, kind: ContainerKind): StationInstance[] {
+  const have = state.level.stations.filter((s) => cleanOn(s, kind) > 0);
+  const stacks = have.filter((s) => s.type !== "dish-rack");
+  return stacks.length > 0 ? stacks : have;
 }
 
 /** The candidate with the lowest cost (ties: lower station id); null if none is finite. */

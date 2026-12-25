@@ -4,7 +4,7 @@
 import type { ContainerKind, CookwareDef, CookwareId, RecipeComponent } from "@kc/game-content";
 import { content, ticks, transitionFor, tuning } from "../content";
 import { contentsOf, heldItem, stationItem, type Item } from "../items";
-import type { StationInstance } from "../level";
+import { homeStack, stackKind, type StationInstance } from "../level";
 import type { MatchState, Slot } from "../match";
 import type { Driver } from "./driver";
 import {
@@ -14,7 +14,14 @@ import {
   restingPlace,
   waitCarefully,
 } from "./firefighter";
-import { cheapest, createDistances, placeable, routeOf, stationById } from "./kitchenMap";
+import {
+  cheapest,
+  createDistances,
+  placeable,
+  routeOf,
+  stationById,
+  withCleanDish,
+} from "./kitchenMap";
 import { fightTicks, maxPathWait, press, stepLimit, targets, WALK_TICKS } from "./moves";
 
 /** Every wait for cooking, chopping or washing allows the content's time plus this many ticks. */
@@ -45,7 +52,6 @@ interface CookGroup {
 }
 
 interface Plan {
-  stack: number;
   counter: number;
   hatch: number; // the serving-window station
   asIs: Part[];
@@ -62,6 +68,13 @@ function cookwareOn(state: MatchState, s: StationInstance): CookwareDef | null {
   return item?.kind === "cookware" ? content().cookware(item.def as CookwareId) : null;
 }
 
+/** The station the chef gets its next clean dish from. */
+function cleanDish(state: MatchState, kind: ContainerKind): StationInstance {
+  const [s] = withCleanDish(state, kind);
+  if (s === undefined) throw new Error(`no clean ${kind} on ${state.level.def.id}`);
+  return s;
+}
+
 /**
  * Which stations the dish goes over. A careful chef weighs the waits at roads and planks, and puts the
  * container where all the trips to it are shortest together, so that no pot crosses a plank twice; any
@@ -73,12 +86,7 @@ function planRecipe(state: MatchState, recipeId: string, careful: boolean): Plan
   const dist = createDistances(state, careful);
   const ofType = (type: string) => stations.filter((s) => s.type === type);
 
-  const stackType = recipe.container === "plate" ? "plate-stack" : "bowl-stack";
-  const stack = cheapest(
-    ofType(stackType).filter((s) => s.clean > 0),
-    () => 0,
-  );
-  if (stack === null) fail(recipeId, `no ${stackType} with a clean ${recipe.container}`, state);
+  const clean = cleanDish(state, recipe.container);
 
   const windows = ofType("serving-window");
   const used = new Set<number>();
@@ -89,7 +97,7 @@ function planRecipe(state: MatchState, recipeId: string, careful: boolean): Plan
   /** The ways to a counter of everything that goes into the container, and of the container itself. */
   const trips = (s: StationInstance): number => {
     const from = (list: StationInstance[]) => Math.min(...list.map((x) => dist(x.id, s.id)));
-    let sum = dist(stack.id, s.id) + toWindow(s);
+    let sum = dist(clean.id, s.id) + toWindow(s);
     for (const c of recipe.components) {
       const { method } = c;
       if (c.state !== "cooked") {
@@ -174,7 +182,7 @@ function planRecipe(state: MatchState, recipeId: string, careful: boolean): Plan
       return { cookware: v.item.id, stove: v.stove, staging: staging.id, parts: v.parts };
     });
 
-  return { stack: stack.id, counter: counter.id, hatch: hatch.id, asIs, grilled, groups };
+  return { counter: counter.id, hatch: hatch.id, asIs, grilled, groups };
 }
 
 // ---- moves -------------------------------------------------------------------------------------
@@ -285,6 +293,23 @@ function prepare(d: Driver, slot: Slot, part: Part, recipeId: string): void {
   useStation(d, slot, board, `${name}: pick up from board ${board}`);
 }
 
+/**
+ * Takes a clean dish from a stack or a rack. A rack with both kinds may give the other one first: that one
+ * goes onto its own stack, and then the rack gives what the kitchen lacks.
+ */
+function takeClean(d: Driver, slot: Slot, kind: ContainerKind, recipeId: string): void {
+  for (;;) {
+    const from = cleanDish(d.state, kind);
+    useStation(d, slot, from.id, `${recipeId}: take a clean ${kind}`);
+    const got = heldItem(d.state, slot);
+    if (got === null || got.def === kind) return;
+    const other: ContainerKind = kind === "plate" ? "bowl" : "plate";
+    const stack = homeStack(d.state.level, other);
+    if (stack === null) throw new Error(`${recipeId}: no stack for a ${other}`);
+    useStation(d, slot, stack.id, `${recipeId}: put the ${other} on its stack`);
+  }
+}
+
 function cookwareItem(state: MatchState, id: number): Item {
   const item = state.items.get(id);
   if (item === undefined) throw new Error(`bot: cookware ${id} is gone`);
@@ -326,8 +351,7 @@ function nextToClear(state: MatchState, slot: Slot): { id: number; what: string 
   if (held.kind === "cookware") {
     return find((s) => s.type === "stove" && s.itemId === null, "put the vessel on a stove");
   }
-  const stack = held.def === "bowl" ? "bowl-stack" : "plate-stack";
-  return find((s) => s.type === stack, "put the container back");
+  return find((s) => stackKind(s.type) === held.def, "put the container back");
 }
 
 /** After something burnt or an order ran out: bins all food, and puts every vessel back where a dish starts from. */
@@ -376,7 +400,7 @@ function cookOnce(d: Driver, slot: Slot, recipeId: string): void {
   const plan = planRecipe(d.state, recipeId, d.careful);
   const recipe = content().recipe(recipeId);
 
-  useStation(d, slot, plan.stack, `${recipeId}: take a clean ${recipe.container}`);
+  takeClean(d, slot, recipe.container, recipeId);
   useStation(d, slot, plan.counter, `${recipeId}: put the ${recipe.container} on counter`);
 
   for (const part of plan.asIs) {
@@ -445,7 +469,7 @@ function cookOnce(d: Driver, slot: Slot, recipeId: string): void {
 
 /**
  * Waits for the dirty container to reach the dirty return, takes the stack, loads the nearest sink
- * and washes until the sink is empty. Throws, naming the step, on failure.
+ * and washes until the sink is empty and every dish stands on the rack beside it. Throws, naming the step, on failure.
  */
 export function washReturned(driver: Driver, slot: Slot, kind: ContainerKind): void {
   const d = driver;
