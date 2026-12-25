@@ -8,7 +8,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useRuntimeHolder } from "../../game/matchController";
 import type { MatchRuntime } from "../../game/runtime";
 import { LEVEL_QUIET_VOLCANO } from "../../game/testing/levels";
-import { makeDelta, makeItemSnap, makePlayerSnap } from "../../game/testing/snapshots";
+import {
+  makeDelta,
+  makeItemSnap,
+  makeOrderSnap,
+  makePlayerSnap,
+} from "../../game/testing/snapshots";
 import { useLanguage } from "../../i18n/language";
 import { anchors } from "../../scene/anchors";
 import { clearFrame, publishFrame } from "../../scene/frameBus";
@@ -30,6 +35,7 @@ import {
   DONE_RING_MS,
   TAG_AGAIN_MS,
   FIRE_RING_LIFT,
+  HAND_IN_LIFT,
   HELD_RING_FORWARD,
   HELD_RING_LIFT,
   listObstacles,
@@ -182,7 +188,9 @@ describe("WorldLabels", () => {
     expect(place?.avoid?.(out)).toBe(true);
     // no target: the prompt already sits over the chef's head, so there is no chef to avoid
     act(() =>
-      useTargetStore.getState().set({ ...takePork, target: null, interact: { kind: "drop" } }),
+      useTargetStore
+        .getState()
+        .set({ ...takePork, target: null, interact: { kind: "reject", reason: "no_target" } }),
     );
     expect(place?.avoid?.(out)).toBe(false);
     register.mockRestore();
@@ -454,6 +462,67 @@ describe("WorldLabels", () => {
     act(() => vi.advanceTimersByTime(BUBBLE_MS - DONE_RING_MS));
     expect(screen.queryByTestId("bubble-1")).toBeNull();
     expect(screen.queryByTestId("score-pop")).toBeNull();
+  });
+
+  describe("the arrow over the serving window", () => {
+    const eggRoll = [
+      makeItemSnap(1, { t: "held", slot: 0 }, { def: "plate" }),
+      makeItemSnap(
+        2,
+        { t: "in", item: 1, index: 0 },
+        { def: "bread", state: "cooked", method: "grill" },
+      ),
+      makeItemSnap(
+        3,
+        { t: "in", item: 1, index: 1 },
+        { def: "egg", state: "cooked", method: "fry" },
+      ),
+    ];
+    const order = makeOrderSnap(1, { recipeId: "banh-mi-egg" });
+    const arrows = () => screen.queryAllByTestId("hand-in-arrow");
+    const shown = () => arrows().map((a) => a.dataset.shown);
+
+    it("has one arrow for the two windows side by side, shown only while the dish is ordered", () => {
+      const runtime = mount({ items: eggRoll });
+      render(<WorldLabels />);
+      expect(shown()).toEqual(["false"]);
+      act(() => runtime.onSnapshot(makeDelta(201, { orders: [order] })));
+      expect(shown()).toEqual(["true"]);
+      act(() => runtime.onSnapshot(makeDelta(202, { orders: [] })));
+      expect(shown()).toEqual(["false"]);
+    });
+
+    it("goes while the prompt at that window offers to serve", () => {
+      const runtime = mount({ items: eggRoll });
+      render(<WorldLabels />);
+      act(() => runtime.onSnapshot(makeDelta(201, { orders: [order] })));
+      const serveAt = (x: number, y: number): Prompt => ({
+        target: { kind: "station", stationId: stationIdAt(runtime, x, y) },
+        interact: { kind: "serve" },
+        prep: null,
+        subject: null,
+      });
+      act(() => useTargetStore.getState().set(serveAt(7, 1)));
+      expect(shown()).toEqual(["false"]);
+      act(() => useTargetStore.getState().set(takePork));
+      expect(shown()).toEqual(["true"]);
+    });
+
+    it("follows the middle of the pair, above the counters", () => {
+      const runtime = mount({ items: eggRoll });
+      const register = vi.spyOn(anchors, "register");
+      render(<WorldLabels />);
+      const call = register.mock.calls.find((c) => c[0].startsWith("hand-in-"));
+      const at = new Vector3();
+      expect(call?.[2](at)).toBe(true);
+      const lookup = createBlockoutLookup(runtime.level);
+      const top = new Vector3();
+      lookup.itemAnchor(stationIdAt(runtime, 7, 1), top);
+      expect(at.x).toBeCloseTo(7); // the windows are tiles 6 and 7
+      expect(at.y).toBeCloseTo(top.y + HAND_IN_LIFT);
+      lookup.dispose();
+      register.mockRestore();
+    });
   });
 
   describe("while a chef is knocked out", () => {

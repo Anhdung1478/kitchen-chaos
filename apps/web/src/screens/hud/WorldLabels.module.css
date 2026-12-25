@@ -83,6 +83,44 @@
   gap: calc(0.4375 * var(--kc-unit));
 }
 
+/* The arrow over the serving window while the dish in my hands is wanted there: a small plate that
+   lets the kitchen through, and bobs. It stands above its point and never dips below it. */
+.handIn {
+  opacity: 0;
+  transition: opacity var(--kc-dur-base) var(--kc-ease-out);
+}
+
+.handInShown {
+  opacity: 0.7;
+}
+
+.handInPlate {
+  display: grid;
+  place-items: center;
+  width: max(26px, calc(2.25 * var(--kc-unit)));
+  height: max(26px, calc(2.25 * var(--kc-unit)));
+  background: var(--kc-egg-50);
+  border: calc(0.1875 * var(--kc-unit)) solid var(--kc-gold-500);
+  border-radius: 50%;
+  box-shadow: 0 calc(0.25 * var(--kc-unit)) calc(0.75 * var(--kc-unit)) var(--kc-shade-line);
+  animation: bob 1.2s ease-in-out infinite alternate;
+}
+
+.handInPlate svg {
+  width: 72%;
+  height: 72%;
+  fill: var(--kc-son-500);
+  stroke: var(--kc-then-950);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
+
+@keyframes bob {
+  to {
+    transform: translateY(calc(-0.375 * var(--kc-unit)));
+  }
+}
+
 .bubble {
   padding: calc(0.25 * var(--kc-unit)) calc(0.625 * var(--kc-unit));
   background: var(--kc-tag-face);

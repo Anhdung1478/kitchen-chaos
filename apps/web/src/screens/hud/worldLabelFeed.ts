@@ -1,9 +1,12 @@
 // What the world labels show, derived from the entity view after each applied snapshot (never per
 // frame): which stations and burning tiles carry a ring and of which kind, the counts on plate and
-// bowl stacks, which chefs are on the field, and where an event's short-lived label belongs.
+// bowl stacks, which chefs are on the field, where an event's short-lived label belongs, and whether
+// the serving window would take what a chef holds.
+import { getRecipe } from "@kc/game-content";
 import { isOut } from "../../game/coreAdapter";
 import type { EntityView, ItemView } from "../../game/entityView";
 import { isCookwareDef } from "../../game/view/cookware";
+import { exactDish } from "../../game/view/dishLookup";
 import { burnOf, cookingProgress, stationIndicator } from "../../game/view/stationIndicators";
 
 export type RingVariant = "progress" | "burn" | "warning";
@@ -208,4 +211,39 @@ export function servingWindowNear(view: EntityView, slot: number): number | null
     }
   }
   return best;
+}
+
+/**
+ * Whether a serving window would take what `slot` holds now: a plate or a bowl whose contents are
+ * exactly the dish of an open order, matched by the core's own test (as the serve rule matches it).
+ * Filled bread without a plate is refused there, and a knocked-out chef cannot hand anything in.
+ */
+export function canHandIn(view: EntityView, slot: number): boolean {
+  const chef = view.players.get(slot);
+  const held = view.heldBy(slot);
+  if (chef === undefined || isOut(chef) || held === null) return false;
+  if (held.def !== "plate" && held.def !== "bowl") return false;
+  const ordered = view.orders.map((o) => getRecipe(o.recipeId));
+  return exactDish(held.def, view.contentsOf(held.id), ordered) !== null;
+}
+
+/** The serving windows as the player sees them: the ids of each, neighbouring cells as one. */
+export function windowPassesOf(
+  stations: readonly { id: number; type: string; x: number; y: number }[],
+): number[][] {
+  const left = stations.filter((s) => s.type === "serving-window");
+  const passes: number[][] = [];
+  while (left.length > 0) {
+    const run = left.splice(0, 1);
+    for (const at of run) {
+      for (let k = left.length - 1; k >= 0; k -= 1) {
+        const other = left[k]!;
+        if (Math.abs(other.x - at.x) + Math.abs(other.y - at.y) === 1) {
+          run.push(...left.splice(k, 1));
+        }
+      }
+    }
+    passes.push(run.map((s) => s.id));
+  }
+  return passes;
 }

@@ -3,6 +3,7 @@ import type { ItemLoc } from "../../net/protocol";
 import {
   makeDelta,
   makeItemSnap,
+  makeOrderSnap,
   makePlayerSnap,
   makeStationSnap,
 } from "../../game/testing/snapshots";
@@ -10,6 +11,7 @@ import { PLAYER_FLAG } from "../../net/protocol";
 import { viewWith } from "../../game/view/testing";
 import {
   burnWarningActive,
+  canHandIn,
   fireRingsOf,
   fieldSlots,
   floorRingsOf,
@@ -23,6 +25,7 @@ import {
   servingWindowNear,
   stacksOf,
   stationOfItem,
+  windowPassesOf,
 } from "./worldLabelFeed";
 
 const on = (id: number) => ({ t: "station", id }) as const;
@@ -240,5 +243,95 @@ describe("worldLabelFeed", () => {
       expect(pot(type, { progress: 2 }), type).toBeCloseTo(0.31, 9);
       expect(pot(type, { state: "cooked" }), type).toBeCloseTo(0.8, 9);
     }
+  });
+});
+
+describe("canHandIn: what the serving window would take from a chef", () => {
+  const held = (slot: number) => ({ t: "held", slot }) as const;
+  const inside = (item: number, index: number) => ({ t: "in", item, index }) as const;
+  /** The parts of a banh-mi-egg, inside item 1. */
+  const eggRoll = [
+    makeItemSnap(2, inside(1, 0), { def: "bread", state: "cooked", method: "grill" }),
+    makeItemSnap(3, inside(1, 1), { def: "egg", state: "cooked", method: "fry" }),
+  ];
+  const plate = makeItemSnap(1, held(0), { def: "plate" });
+  const ordered = (items: Parameters<typeof viewWith>[1], recipes: string[]) => {
+    const view = viewWith(["counter"], items);
+    view.apply(
+      makeDelta(2, {
+        orders: recipes.map((recipeId, i) => makeOrderSnap(i + 1, { recipeId })),
+      }),
+    );
+    return view;
+  };
+
+  it("takes a plate with exactly an ordered dish, also when it is not the oldest order", () => {
+    expect(canHandIn(ordered([plate, ...eggRoll], ["banh-mi-egg"]), 0)).toBe(true);
+    expect(canHandIn(ordered([plate, ...eggRoll], ["rice-egg", "banh-mi-egg"]), 0)).toBe(true);
+  });
+
+  it("does not take a dish of the menu that nobody has ordered", () => {
+    expect(canHandIn(ordered([plate, ...eggRoll], ["rice-egg"]), 0)).toBe(false);
+    expect(canHandIn(ordered([plate, ...eggRoll], []), 0)).toBe(false);
+  });
+
+  it("does not take an unfinished plate, a plate with too much, or an empty one", () => {
+    const [bread, egg] = eggRoll as [(typeof eggRoll)[number], (typeof eggRoll)[number]];
+    expect(canHandIn(ordered([plate, bread], ["banh-mi-egg"]), 0)).toBe(false);
+    const raw = { ...egg, state: "raw" as const, method: undefined };
+    expect(canHandIn(ordered([plate, bread, raw], ["banh-mi-egg"]), 0)).toBe(false);
+    const more = makeItemSnap(4, inside(1, 2), { def: "cucumber", state: "chopped" });
+    expect(canHandIn(ordered([plate, ...eggRoll, more], ["banh-mi-egg"]), 0)).toBe(false);
+    expect(canHandIn(ordered([plate], ["banh-mi-egg"]), 0)).toBe(false);
+  });
+
+  it("does not take a raw ingredient, filled bread without a plate, or empty hands", () => {
+    const pork = makeItemSnap(1, held(0), { def: "pork", state: "raw" });
+    expect(canHandIn(ordered([pork], ["banh-mi-egg"]), 0)).toBe(false);
+    const bread = makeItemSnap(1, held(0), { def: "bread", state: "cooked", method: "grill" });
+    const egg = makeItemSnap(2, inside(1, 0), { def: "egg", state: "cooked", method: "fry" });
+    expect(canHandIn(ordered([bread, egg], ["banh-mi-egg"]), 0)).toBe(false);
+    expect(canHandIn(ordered([], ["banh-mi-egg"]), 0)).toBe(false);
+  });
+
+  it("looks only at the hands of the chef asked about", () => {
+    const theirs = makeItemSnap(1, held(1), { def: "plate" });
+    const view = ordered([theirs, ...eggRoll], ["banh-mi-egg"]);
+    expect(canHandIn(view, 0)).toBe(false);
+    expect(canHandIn(view, 1)).toBe(true);
+  });
+
+  it("stops when the order expires while the dish is held", () => {
+    const view = ordered([plate, ...eggRoll], ["banh-mi-egg"]);
+    view.apply(makeDelta(3, { orders: [] }));
+    expect(canHandIn(view, 0)).toBe(false);
+  });
+
+  it("is false for a knocked-out chef, who keeps the plate but cannot use it", () => {
+    const view = ordered([plate, ...eggRoll], ["banh-mi-egg"]);
+    view.apply(makeDelta(3, { players: [makePlayerSnap(0, { flags: PLAYER_FLAG.out })] }));
+    expect(canHandIn(view, 0)).toBe(false);
+  });
+});
+
+describe("windowPassesOf", () => {
+  const window = (id: number, x: number, y: number) => ({ id, type: "serving-window", x, y });
+
+  it("makes one of two windows side by side or one above the other, and keeps others apart", () => {
+    const stations = [
+      window(1, 8, 1),
+      { id: 2, type: "counter", x: 9, y: 1 },
+      window(3, 9, 8),
+      window(4, 9, 1),
+      window(5, 14, 2),
+      window(6, 14, 3),
+      window(7, 3, 8),
+    ];
+    expect(windowPassesOf(stations).map((ids) => [...ids].sort())).toEqual([
+      [1, 4],
+      [3],
+      [5, 6],
+      [7],
+    ]);
   });
 });

@@ -36,6 +36,7 @@ import { MOTION_MS } from "../../ui/theme";
 import { useViewport } from "../../ui/useViewport";
 import styles from "./WorldLabels.module.css";
 import {
+  canHandIn,
   fieldSlots,
   fireRingsOf,
   floorRingsOf,
@@ -51,6 +52,7 @@ import {
   stackCount,
   stacksOf,
   stationOfItem,
+  windowPassesOf,
   type FireRingMark,
   type FloorRingMark,
   type HeldRingMark,
@@ -93,6 +95,8 @@ const RING_CLEARANCE = 28;
 export const CHEF_MID = 0.9;
 export const CHEF_SIZE = { w: 56, h: 100 } as const;
 const STACK_LIFT = 0.35;
+/** The tip of the hand-in arrow, above the top of a window's counter. */
+export const HAND_IN_LIFT = 0.75;
 /** The anchor group of the chefs' name tags: kept apart from each other and clear of the prompt. */
 export const NAME_TAG_GROUP = "nametag";
 export const NAME_TAG_PLACE: Placement = { at: "chef", avoidGroups: [NAME_TAG_GROUP] };
@@ -482,6 +486,76 @@ function FireRing({ mark, els }: { mark: FireRingMark; els: Map<string, SVGSVGEl
   );
 }
 
+/** Over the middle of one window, or of two that stand together. */
+function HandInArrow({ ids, shown }: { ids: readonly number[]; shown: boolean }) {
+  // At the window itself the prompt says what to do, in the same place: the arrow makes way.
+  const offered = useTargetStore(
+    (s) =>
+      s.prompt?.interact.kind === "serve" &&
+      s.prompt.target?.kind === "station" &&
+      ids.includes(s.prompt.target.stationId),
+  );
+  const world = useCallback<World>(
+    (out) => {
+      const lookup = sceneLookup();
+      if (lookup === null) return false;
+      let x = 0;
+      let y = 0;
+      let z = 0;
+      for (const id of ids) {
+        if (!lookup.itemAnchor(id, out)) return false;
+        x += out.x;
+        y += out.y;
+        z += out.z;
+      }
+      out.set(x / ids.length, y / ids.length + HAND_IN_LIFT, z / ids.length);
+      return true;
+    },
+    [ids],
+  );
+  const visible = shown && !offered;
+  return (
+    <Anchored
+      id={`hand-in-${ids.join("-")}`}
+      world={world}
+      data-testid="hand-in-arrow"
+      data-shown={String(visible)}
+    >
+      <span className={cx(styles.handIn, visible && styles.handInShown)}>
+        <span className={styles.handInPlate}>
+          <svg viewBox="0 0 24 24" focusable="false">
+            <path d="M8.5 3h7v8.5H21L12 21l-9-9.5h5.5z" />
+          </svg>
+        </span>
+      </span>
+    </Anchored>
+  );
+}
+
+/** The arrows that say where the dish in my hands is wanted: only while a window would take it. */
+function HandInArrows({ runtime }: { runtime: MatchRuntime }) {
+  const passes = useMemo(() => windowPassesOf(runtime.level.stations), [runtime]);
+  const [shown, setShown] = useState(() => canHandIn(runtime.view, runtime.mySlot));
+  useEffect(() => {
+    const { view, mySlot } = runtime;
+    let last: readonly unknown[] = [];
+    const update = () => {
+      // The view hands out the same object for what did not change: match the dish only when
+      // the hands, the plate's contents or the orders did.
+      const chef = view.players.get(mySlot);
+      const held = view.heldBy(mySlot);
+      const contents = held === null ? null : view.contentsOf(held.id);
+      const next = [view.orders, held, contents, chef?.flags];
+      if (next.every((v, i) => v === last[i])) return;
+      last = next;
+      setShown(canHandIn(view, mySlot));
+    };
+    update();
+    return runtime.subscribe({ onApplied: update });
+  }, [runtime]);
+  return passes.map((ids) => <HandInArrow key={ids.join("-")} ids={ids} shown={shown} />);
+}
+
 type Transient =
   | { key: number; kind: "bubble"; slot: number; text: "hud.dishRejected" | "hud.needsPlate" }
   | { key: number; kind: "score"; stationId: number; total: number }
@@ -676,6 +750,7 @@ function Labels({ runtime }: { runtime: MatchRuntime }) {
   const names = new Map(runtime.start.players.map((p) => [p.slot, p.displayName]));
   return (
     <>
+      <HandInArrows runtime={runtime} />
       {slots.map((slot) => {
         const name = names.get(slot) ?? "";
         const own = slot === runtime.mySlot;
