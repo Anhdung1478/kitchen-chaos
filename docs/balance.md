@@ -138,8 +138,8 @@ The same rules hold in Chapter 2, checked by the same test, with a slow team tha
 | 2-3 | 4 | 10 s | 5 | 53 s | 21.7 s | 54% | 0 | 45 / 405 / 750 |
 | 2-4 | 1 | 40 s | 2 | 78 s | 25.8 s | 67% | 139 | 50 / 90 / 130 |
 | 2-4 | 2 | 19 s | 3 | 58 s | 26.6 s | 74% | 74 | 65 / 200 / 310 |
-| 2-4 | 3 | 12 s | 4 | 55 s | 27.0 s | 77% | 41 | 55 / 350 / 495 |
-| 2-4 | 4 | 9 s | 5 | 51 s | 27.3 s | 76% | 12 | 55 / 465 / 675 |
+| 2-4 | 3 | 12 s | 4 | 55 s | 27.1 s | 77% | 41 | 55 / 350 / 495 |
+| 2-4 | 4 | 9 s | 5 | 51 s | 27.5 s | 76% | 12 | 55 / 460 / 670 |
 | 2-5 | 1 | 38 s | 2 | 77 s | 27.7 s | 82% | 178 | 55 / 95 / 155 |
 | 2-5 | 2 | 18 s | 3 | 56 s | 27.8 s | 77% | 86 | 70 / 205 / 315 |
 | 2-5 | 3 | 11 s | 4 | 55 s | 27.5 s | 85% | 51 | 60 / 325 / 490 |
@@ -177,10 +177,10 @@ The same rules hold in Chapter 3, checked by the same test, with a slow team tha
 | 3-6 | 2 | 22 s | 3 | 71 s | 39.4 s | 92% | 197 | 70 / 175 / 260 |
 | 3-6 | 3 | 14.5 s | 4 | 69 s | 40.4 s | 94% | 160 | 105 / 265 / 400 |
 | 3-6 | 4 | 11 s | 5 | 67 s | 41.3 s | 96% | 129 | 125 / 360 / 535 |
-| 3-7 | 1 | 45 s | 2 | 136 s | 42.1 s | 98% | 420 | 55 / 80 / 105 |
-| 3-7 | 2 | 22 s | 3 | 66 s | 42.3 s | 99% | 187 | 60 / 135 / 205 |
-| 3-7 | 3 | 14 s | 4 | 61 s | 42.2 s | 103% | 146 | 80 / 195 / 320 |
-| 3-7 | 4 | 10.5 s | 5 | 59 s | 42.3 s | 102% | 94 | 90 / 305 / 460 |
+| 3-7 | 1 | 45 s | 2 | 136 s | 42.4 s | 99% | 420 | 55 / 80 / 105 |
+| 3-7 | 2 | 22 s | 3 | 66 s | 42.6 s | 99% | 187 | 60 / 135 / 205 |
+| 3-7 | 3 | 14 s | 4 | 61 s | 42.5 s | 104% | 146 | 80 / 195 / 320 |
+| 3-7 | 4 | 10.5 s | 5 | 59 s | 42.6 s | 103% | 94 | 90 / 305 / 455 |
 
 A load above 100% in 3-7 means that the average team of 3 or 4 can't serve every order that is scheduled. In the model up to 7 or 9 of them run out at its pace.
 
@@ -431,8 +431,8 @@ The first star, per theme:
 | narrow-alley | 4 | 18 | 23 | 408 | 1097 | 0 | team | 45 / 405 / 750 | 45 / 405 / 750 |
 | busy-stalls | 1 | 4 | 6 | 92 | 176 | 139 | team | 50 / 90 / 130 | 50 / 90 / 130 |
 | busy-stalls | 2 | 8 | 12 | 201 | 420 | 74 | team | 65 / 200 / 310 | 65 / 200 / 310 |
-| busy-stalls | 3 | 13 | 18 | 350 | 645 | 41 | team | 55 / 350 / 495 | 55 / 350 / 495 |
-| busy-stalls | 4 | 17 | 24 | 468 | 888 | 12 | team | 55 / 465 / 675 | 55 / 465 / 675 |
+| busy-stalls | 3 | 13 | 18 | 350 | 642 | 41 | team | 55 / 350 / 495 | 55 / 350 / 495 |
+| busy-stalls | 4 | 17 | 24 | 461 | 882 | 12 | team | 55 / 460 / 670 | 55 / 460 / 670 |
 | night-market | 1 | 4 | 6 | 96 | 220 | 178 | team | 55 / 95 / 155 | 55 / 95 / 155 |
 | night-market | 2 | 8 | 12 | 206 | 424 | 86 | team | 70 / 205 / 315 | 70 / 205 / 315 |
 | night-market | 3 | 12 | 18 | 325 | 659 | 51 | team | 60 / 325 / 490 | 60 / 325 / 490 |
@@ -461,10 +461,10 @@ The first star, per theme:
 | dinner-rush | 2 | 7 | 10 | 177 | 346 | 197 | team | 70 / 175 / 260 | 70 / 175 / 260 |
 | dinner-rush | 3 | 10 | 15 | 268 | 532 | 160 | team | 105 / 265 / 400 | 105 / 265 / 400 |
 | dinner-rush | 4 | 13 | 19 | 360 | 714 | 129 | team | 125 / 360 / 535 | 125 / 360 / 535 |
-| floating-restaurant | 1 | 3 | 4 | 81 | 137 | 420 | team | 55 / 80 / 105 | 55 / 80 / 105 |
-| floating-restaurant | 2 | 6 | 9 | 136 | 275 | 187 | team | 60 / 135 / 205 | 60 / 135 / 205 |
-| floating-restaurant | 3 | 9 | 14 | 199 | 441 | 146 | team | 80 / 195 / 320 | 80 / 195 / 320 |
-| floating-restaurant | 4 | 13 | 19 | 305 | 617 | 94 | team | 90 / 305 / 460 | 90 / 305 / 460 |
+| floating-restaurant | 1 | 3 | 4 | 81 | 134 | 420 | team | 55 / 80 / 105 | 55 / 80 / 105 |
+| floating-restaurant | 2 | 6 | 9 | 136 | 280 | 187 | team | 60 / 135 / 205 | 60 / 135 / 205 |
+| floating-restaurant | 3 | 9 | 14 | 199 | 444 | 146 | team | 80 / 195 / 320 | 80 / 195 / 320 |
+| floating-restaurant | 4 | 13 | 19 | 305 | 613 | 94 | team | 90 / 305 / 455 | 90 / 305 / 455 |
 | street-corner | 1 | 4 | 6 | 111 | 235 | 225 | team | 50 / 110 / 170 | 50 / 110 / 170 |
 | street-corner | 2 | 8 | 10 | 219 | 458 | 128 | team | 90 / 215 / 335 | 90 / 215 / 335 |
 | street-corner | 3 | 12 | 15 | 346 | 788 | 91 | team | 90 / 345 / 565 | 90 / 345 / 565 |
@@ -556,8 +556,8 @@ The first star, per theme:
 | narrow-alley | 4 | 21.7 | 54% | 53 s | 49 s | 87% |
 | busy-stalls | 1 | 25.8 | 67% | 78 s | 58 s | 100% |
 | busy-stalls | 2 | 26.6 | 74% | 58 s | 59 s | 93% |
-| busy-stalls | 3 | 27.0 | 77% | 55 s | 60 s | 94% |
-| busy-stalls | 4 | 27.3 | 76% | 51 s | 61 s | 87% |
+| busy-stalls | 3 | 27.1 | 77% | 55 s | 60 s | 94% |
+| busy-stalls | 4 | 27.5 | 76% | 51 s | 61 s | 88% |
 | night-market | 1 | 27.7 | 82% | 77 s | 61 s | 100% |
 | night-market | 2 | 27.8 | 77% | 56 s | 61 s | 95% |
 | night-market | 3 | 27.5 | 85% | 55 s | 61 s | 91% |
@@ -586,10 +586,10 @@ The first star, per theme:
 | dinner-rush | 2 | 39.4 | 92% | 71 s | 81 s | 95% |
 | dinner-rush | 3 | 40.4 | 94% | 69 s | 83 s | 87% |
 | dinner-rush | 4 | 41.3 | 96% | 67 s | 85 s | 86% |
-| floating-restaurant | 1 | 42.1 | 98% | 136 s | 87 s | 100% |
-| floating-restaurant | 2 | 42.3 | 99% | 66 s | 88 s | 99% |
-| floating-restaurant | 3 | 42.2 | 103% | 61 s | 88 s | 87% |
-| floating-restaurant | 4 | 42.3 | 102% | 59 s | 88 s | 85% |
+| floating-restaurant | 1 | 42.4 | 99% | 136 s | 88 s | 100% |
+| floating-restaurant | 2 | 42.6 | 99% | 66 s | 88 s | 99% |
+| floating-restaurant | 3 | 42.5 | 104% | 61 s | 88 s | 88% |
+| floating-restaurant | 4 | 42.6 | 103% | 59 s | 88 s | 86% |
 | street-corner | 1 | 26.8 | 67% | 106 s | 57 s | 100% |
 | street-corner | 2 | 27.0 | 56% | 82 s | 58 s | 90% |
 | street-corner | 3 | 25.9 | 54% | 73 s | 56 s | 85% |
