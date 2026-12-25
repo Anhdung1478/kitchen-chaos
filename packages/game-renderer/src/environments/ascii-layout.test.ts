@@ -78,7 +78,7 @@ describe("layoutFromAscii", () => {
   });
 
   it("maps every legend letter to its station type", () => {
-    const layout = layoutFromAscii("test-kitchen", ["#CXBUFMSGKPWDOTa#"], { a: "egg" });
+    const layout = layoutFromAscii("test-kitchen", ["#CXBUFMSGKRPWDOTa#"], { a: "egg" });
     expect(layout.stations.map((s) => s.type)).toEqual([
       "counter",
       "counter",
@@ -89,6 +89,7 @@ describe("layoutFromAscii", () => {
       "stove",
       "grill",
       "sink",
+      "dish-rack",
       "plate-stack",
       "bowl-stack",
       "dirty-return",

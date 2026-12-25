@@ -103,6 +103,9 @@ async function dress(ctx: GalleryContext, type: StationType, model: Object3D): P
       setStackCounts(model, { plates: 2, bowls: 1 });
       setHeatActive(model, true);
       break;
+    case "dish-rack":
+      setStackCounts(model, { plates: 3, bowls: 2 });
+      break;
     case "plate-stack":
       setStackCounts(model, { plates: 6, bowls: 0 });
       break;

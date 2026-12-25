@@ -1,5 +1,5 @@
-import { Group, Mesh, PlaneGeometry, type Object3D } from "three";
-import { createStackMesh, setStackCounts } from "../cookware/stacks.js";
+import { Mesh, PlaneGeometry, type Object3D } from "three";
+import { createPile } from "../cookware/stacks.js";
 import { bakeParts, type PartSpec } from "../geometry.js";
 import type { RendererKit } from "../kit.js";
 import { markDynamic, type ModelAnchors } from "../meta.js";
@@ -9,6 +9,7 @@ import type { Vec3 } from "../types.js";
 import { COUNTER } from "./counter-body.js";
 import { counterStation } from "./counter.js";
 import { boxFaces, darken, turnInside } from "./shared.js";
+import { lipParts } from "./washing.js";
 
 export const SINK_ANCHORS = {
   top: [0, 0.62, 0],
@@ -22,10 +23,10 @@ export const SINK = {
   water: { width: 0.6, depth: 0.48, y: 0.52 },
   faucet: [
     [0, 0.62, -0.38],
-    [0, 0.95, -0.38],
-    [0, 0.97, -0.25],
-    [0, 0.92, -0.12],
-    [0, 0.84, -0.1],
+    [0, 1.02, -0.38],
+    [0, 1.04, -0.25],
+    [0, 0.99, -0.12],
+    [0, 0.91, -0.1],
   ] as const satisfies readonly Vec3[],
   /** Dirty dishes in the basin are drawn at this scale so a plate fits the opening. */
   dishScale: 0.68,
@@ -134,28 +135,31 @@ function water(kit: RendererKit): Mesh {
 }
 
 /** Dirty plates and bowls on the basin floor, empty at first. */
-function dishes(kit: RendererKit): Group {
-  const group = new Group();
-  group.name = "sink-dishes";
-  group.position.set(0, SINK.basinFloor, 0);
-  group.scale.setScalar(SINK.dishScale);
-  group.add(
-    createStackMesh(kit, "plate", true, SINK.capacity.plates, 0.03),
-    createStackMesh(kit, "bowl", true, SINK.capacity.bowls, 0.06),
-  );
-  setStackCounts(group, { plates: 0, bowls: 0 });
-  markDynamic(group);
-  return group;
+function dishes(kit: RendererKit): Mesh {
+  const pile = createPile(kit, { dirty: true, ...SINK.capacity });
+  pile.position.set(0, SINK.basinFloor, 0);
+  pile.scale.setScalar(SINK.dishScale);
+  return pile;
 }
 
-/** The counter with a steel top around a deep basin, an arched faucet with two taps, water and dirty dishes. */
+/**
+ * The counter with a steel top around a deep basin, an arched faucet with two taps, water and dirty dishes. Beside a
+ * dish rack a low steel lip runs round the top and on round the rack's, so that the two are one washing place.
+ */
 export function createSink(ctx: ModelContext): Object3D {
+  const { joined } = ctx.variant;
   return counterStation(ctx, {
     type: "sink",
     anchors: SINK_ANCHORS,
     top: null,
     details: () => [basinPart()],
-    layers: [{ name: "steel", material: "satin", parts: () => [stripsPart(), ...faucetParts()] }],
+    layers: [
+      {
+        name: "steel",
+        material: "satin",
+        parts: () => [stripsPart(), ...faucetParts(), ...(joined === null ? [] : lipParts(joined))],
+      },
+    ],
     extras: () => [water(ctx.kit), dishes(ctx.kit)],
   });
 }

@@ -106,7 +106,12 @@ describe("create", () => {
       return new Group();
     });
     registry.createSync("station:crate");
-    expect(seen).toEqual({ theme: "starter-kitchen", ingredient: null, layout: null });
+    expect(seen).toEqual({
+      theme: "starter-kitchen",
+      ingredient: null,
+      layout: null,
+      joined: null,
+    });
   });
 
   it("calls a fresh factory every time", () => {

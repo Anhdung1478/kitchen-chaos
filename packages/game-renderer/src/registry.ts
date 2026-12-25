@@ -13,6 +13,9 @@ import type { RendererKit } from "./kit";
 import { DEFAULT_ANCHORS } from "./style/proportions";
 import type { LevelLayout } from "./types";
 
+/** A side of a model as it faces: its front is +z, its right +x. */
+export type ModelSide = "front" | "right" | "back" | "left";
+
 export interface ModelVariant {
   /** Default "starter-kitchen"; stations, tiles, env. */
   readonly theme?: LevelTheme;
@@ -20,12 +23,15 @@ export interface ModelVariant {
   readonly ingredient?: IngredientId;
   /** Env models. */
   readonly layout?: LevelLayout;
+  /** The sink and the dish rack: the side, as the model faces, on which the other one stands. */
+  readonly joined?: ModelSide;
 }
 
 export interface ResolvedVariant {
   readonly theme: LevelTheme;
   readonly ingredient: IngredientId | null;
   readonly layout: LevelLayout | null;
+  readonly joined: ModelSide | null;
 }
 
 export interface ModelContext {
@@ -44,7 +50,7 @@ export interface RegisterOptions {
   /** Default false: registering an existing key throws. */
   readonly replace?: boolean;
   /**
-   * "template" (default): build once per (key, theme, ingredient), then clone; clones share geometry and materials.
+   * "template" (default): build once per (key, theme, ingredient, joined side), then clone; clones share geometry and materials.
    * "fresh": call the factory every time (chefs, envs, anything with per-instance runtime state).
    */
   readonly mode?: "template" | "fresh";
@@ -181,6 +187,7 @@ export function createModelRegistry(
       theme: variant?.theme ?? "starter-kitchen",
       ingredient: variant?.ingredient ?? null,
       layout: variant?.layout ?? null,
+      joined: variant?.joined ?? null,
     };
     const ctx: ModelContext = { key: resolved, parsed, variant: resolvedVariant, kit: getKit() };
     const complete = (object: Object3D): Object3D => finish(object, requested, parsed);
@@ -188,7 +195,7 @@ export function createModelRegistry(
       const made = entry.factory(ctx);
       return isPromise(made) ? made.then(complete) : complete(made);
     }
-    const templateKey = `${resolved}|${resolvedVariant.theme}|${resolvedVariant.ingredient ?? "-"}`;
+    const templateKey = `${resolved}|${resolvedVariant.theme}|${resolvedVariant.ingredient ?? "-"}|${resolvedVariant.joined ?? "-"}`;
     const cached = templates.get(templateKey);
     if (cached !== undefined) {
       return isPromise(cached)

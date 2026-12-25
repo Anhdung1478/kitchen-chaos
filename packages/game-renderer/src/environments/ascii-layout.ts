@@ -25,6 +25,7 @@ const STATION_SYMBOLS: Readonly<Record<string, StationType>> = {
   S: "stove",
   G: "grill",
   K: "sink",
+  R: "dish-rack",
   P: "plate-stack",
   W: "bowl-stack",
   D: "dirty-return",

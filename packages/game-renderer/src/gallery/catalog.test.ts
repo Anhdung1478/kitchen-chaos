@@ -32,8 +32,8 @@ describe("catalog", () => {
     expect(chopped.map((c) => c.row)).toEqual(chopped.map((_, i) => i));
   });
 
-  it("gives 11 stations", () => {
-    expect(cells("?family=station")).toHaveLength(11);
+  it("gives 12 stations", () => {
+    expect(cells("?family=station")).toHaveLength(12);
   });
 
   it("covers every key once for family all", () => {

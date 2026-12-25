@@ -1,5 +1,5 @@
 import type { Object3D } from "three";
-import { createStackMesh, setStackCounts } from "../cookware/stacks.js";
+import { createPile, setStackCounts } from "../cookware/stacks.js";
 import type { PartSpec } from "../geometry.js";
 import type { ModelAnchors } from "../meta.js";
 import type { ModelContext } from "../registry.js";
@@ -14,8 +14,8 @@ export const STACK_STATION_ANCHORS = {
 
 export const STACK_STATIONS = {
   /** The plate rack stands taller than the bowl rack, so the two read apart even when empty. */
-  plate: { capacity: 10, step: 0.03, count: 4, rack: 0.42 },
-  bowl: { capacity: 8, step: 0.045, count: 3, rack: 0.27 },
+  plate: { capacity: 10, count: 4, rack: 0.42 },
+  bowl: { capacity: 8, count: 3, rack: 0.27 },
   /** Where the stack stands: a little forward, clear of the rack. */
   z: 0.04,
 } as const;
@@ -60,12 +60,11 @@ export function createStackStation(ctx: ModelContext, kind: "plate" | "bowl"): O
     anchors: STACK_STATION_ANCHORS,
     bodyExtras: () => rackParts(spec.rack),
     extras: () => {
-      const stack = createStackMesh(ctx.kit, kind, false, spec.capacity, spec.step);
+      const only = (n: number) =>
+        kind === "plate" ? { plates: n, bowls: 0 } : { plates: 0, bowls: n };
+      const stack = createPile(ctx.kit, { dirty: false, ...only(spec.capacity) });
       stack.position.set(0, COUNTER.top, STACK_STATIONS.z);
-      setStackCounts(
-        stack,
-        kind === "plate" ? { plates: spec.count, bowls: 0 } : { plates: 0, bowls: spec.count },
-      );
+      setStackCounts(stack, only(spec.count));
       return [stack];
     },
   });

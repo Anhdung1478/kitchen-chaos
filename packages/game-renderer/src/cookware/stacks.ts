@@ -1,16 +1,16 @@
 import {
-  Color,
-  InstancedMesh,
-  Matrix4,
-  Quaternion,
+  BufferAttribute,
+  BufferGeometry,
+  Mesh,
   Vector3,
-  type BufferGeometry,
   type Object3D,
+  type TypedArray,
 } from "three";
 import { createPrng } from "../geometry.js";
+import type { ContainerId } from "../keys.js";
 import type { RendererKit } from "../kit.js";
-import { instancedMaterial } from "../materials.js";
 import { markDynamic } from "../meta.js";
+import { buildSmoothHull, provideDirections } from "../overlays/smooth-hull.js";
 import {
   bowlGeometry,
   bowlRimGeometry,
@@ -22,166 +22,292 @@ import {
 
 export { bowlGeometry, plateGeometry } from "./containers.js";
 
-const Y_AXIS = new Vector3(0, 1, 0);
-const YAW_JITTER = 0.3;
-const OFFSET_JITTER = 0.015;
-/** Every other piece is a little darker so the rims read as separate pieces. */
-const ODD_TINT = new Color(0.85, 0.85, 0.85);
-const EVEN_TINT = new Color(1, 1, 1);
-/** The rim-only pieces are a hair narrower, so the top one hides inside the full piece drawn over it. */
-const RIM_SHRINK = 0.996;
+/** How much higher each further dish of a pile stands than the one under it. */
+export const STACK_STEPS = {
+  clean: { plate: 0.039, bowl: 0.0585 },
+  dirty: { plate: 0.039, bowl: 0.078 },
+} as const;
 
-interface StackInfo {
-  readonly step: number;
+/**
+ * The dishes of a pile lie a little askew, each its own way: how far out of line they are at the most. Bowls sit deep
+ * in each other: any further and the lip of one would show inside the next.
+ */
+const ASKEW = {
+  clean: { plate: 0.012, bowl: 0.007 },
+  dirty: { plate: 0.024, bowl: 0.02 },
+} as const;
+/** The angle from one dish's lean to the next: the golden angle, so that no two neighbours lean the same way. */
+const LEAN_TURN = 2.4;
+/** Only a dirty dish is seen to be turned: by its leftovers. */
+const DIRTY_YAW = 0.3;
+/** Every other dish, from the top down, is a little darker. */
+const ODD_TINT = 0.88;
+
+/** Name of the one mesh that draws a pile. */
+const STACK = "stack";
+
+export interface PileOptions {
   readonly dirty: boolean;
+  /** The most plates and bowls it shows; 0 for a pile without the kind. */
+  readonly plates: number;
+  readonly bowls: number;
+  /** Where the middle of each kind's own pile is (x, z). Without it the bowls stand on the plates. */
+  readonly apart?: {
+    readonly plates: readonly [number, number];
+    readonly bowls: readonly [number, number];
+  };
 }
 
-function stackInfo(mesh: Object3D): StackInfo | null {
-  const info: unknown = mesh.userData["stack"];
-  if (
-    typeof info === "object" &&
-    info !== null &&
-    "step" in info &&
-    typeof info.step === "number" &&
-    "dirty" in info &&
-    typeof info.dirty === "boolean"
-  ) {
-    return { step: info.step, dirty: info.dirty };
-  }
-  return null;
-}
-
-/** Piece `index` of a stack: its height, and for a dirty stack a deterministic yaw and offset. */
-function pieceMatrix(index: number, step: number, dirty: boolean, shrink: number): Matrix4 {
-  let yaw = 0;
-  let dx = 0;
-  let dz = 0;
-  if (dirty) {
-    const next = createPrng(index);
-    yaw = (next() * 2 - 1) * YAW_JITTER;
-    dx = (next() * 2 - 1) * OFFSET_JITTER;
-    dz = (next() * 2 - 1) * OFFSET_JITTER;
-  }
-  return new Matrix4().compose(
-    new Vector3(dx, index * step, dz),
-    new Quaternion().setFromAxisAngle(Y_AXIS, yaw),
-    new Vector3(shrink, 1, shrink),
-  );
-}
-
-/** Which rim-only geometry goes with a full geometry; found through the geometry so clones need no extra state. */
-const RIM_OF = new WeakMap<BufferGeometry, BufferGeometry>();
-
-/** The top piece is never tinted; pieces alternate downwards by their distance from it. */
-const tintOf = (fromTop: number): Color => (fromTop % 2 === 1 ? ODD_TINT : EVEN_TINT);
-
-function topOf(stack: InstancedMesh): InstancedMesh | null {
-  const top = stack.children.find((child) => child instanceof InstancedMesh);
-  return top instanceof InstancedMesh ? top : null;
-}
-
-/** Sets how many pieces are drawn: the rim-only pieces below, one full piece on top. */
-function showCount(stack: InstancedMesh, wanted: number, force = false): void {
-  const info = stackInfo(stack);
-  const count = Math.max(
-    0,
-    Math.min(Math.floor(Number.isFinite(wanted) ? wanted : 0), stack.instanceMatrix.count),
-  );
-  const changed = force || count !== stack.count;
-  stack.count = count;
-  stack.visible = count > 0;
-  if (changed) {
-    for (let i = 0; i < count; i += 1) stack.setColorAt(i, tintOf(count - 1 - i));
-    if (stack.instanceColor) stack.instanceColor.needsUpdate = true;
-  }
-  const top = topOf(stack);
-  if (!top || !info) return;
-  // With one piece the stack mesh itself draws it in full and the top mesh rests; otherwise the stack mesh draws
-  // rims and the top mesh draws the full top piece.
-  const rim = RIM_OF.get(top.geometry);
-  if (rim) stack.geometry = count === 1 ? top.geometry : rim;
-  top.visible = count > 1;
-  top.count = count > 1 ? 1 : 0;
-  if (count < 2) return;
-  top.setMatrixAt(0, pieceMatrix(count - 1, info.step, info.dirty, 1));
-  top.setColorAt(0, EVEN_TINT);
-  top.instanceMatrix.needsUpdate = true;
-  if (top.instanceColor) top.instanceColor.needsUpdate = true;
+/** What a pile shows and can show; plain numbers in the mesh's userData, so that a clone has its own. */
+interface StackInfo {
+  readonly plates: number;
+  readonly bowls: number;
+  readonly maxPlates: number;
+  readonly maxBowls: number;
 }
 
 /**
- * An instanced stack of `capacity` plates or bowls, `step` apart in y from the mesh's own origin (the caller positions
- * the mesh at the bottom of the stack), named "stack-plate" or "stack-bowl" and marked dynamic. `count` is the number of
- * pieces. The pieces below the top one use a rim-only geometry (they are covered by the piece above); the top one is a
- * full-geometry child mesh ("stack-plate-top"), kept in step by setStackCounts. Every instance is drawn at first:
- * lower the count with setStackCounts. A dirty stack is messy: each index gets a deterministic yaw (±0.3 rad) and an
- * xz offset (±0.015) from createPrng(index); a clean stack is neat. Odd pieces are tinted 0.85 so rims read apart.
+ * Every pile of one make: its geometry by count, each built when it is first shown and kept by the kit. Found through
+ * the geometry of the mesh, so a clone needs no more state than its counts.
  */
-export function createStackMesh(
-  kit: RendererKit,
-  kind: "plate" | "bowl",
+interface Make {
+  readonly kit: RendererKit;
+  readonly options: PileOptions;
+  readonly lacquer: boolean;
+}
+const MAKE_OF = new WeakMap<BufferGeometry, Make>();
+
+/** One dish of a pile. */
+interface Piece {
+  readonly geometry: BufferGeometry;
+  readonly at: readonly [number, number, number];
+  readonly yaw: number;
+  readonly tint: number;
+}
+
+const stepsOf = (dirty: boolean) => STACK_STEPS[dirty ? "dirty" : "clean"];
+
+/** Dish `index` of a pile, counted from the bottom: how far it lies out of line, and how it is turned. */
+function pose(
+  kind: ContainerId,
+  index: number,
   dirty: boolean,
-  capacity: number,
-  step: number,
-): InstancedMesh {
-  const rim: BufferGeometry =
-    kind === "plate" ? plateRimGeometry(kit, dirty) : bowlRimGeometry(kit, dirty);
-  const full: BufferGeometry =
-    kind === "plate" ? plateGeometry(kit, dirty) : bowlGeometry(kit, dirty);
-  const material = instancedMaterial(
-    kit.materials,
-    dirty ? kit.materials.matte : kit.materials.glossy,
-    true,
-  );
-  const mesh = new InstancedMesh(rim, material, capacity);
-  mesh.name = `stack-${kind}`;
-  for (let i = 0; i < capacity; i += 1) {
-    mesh.setMatrixAt(i, pieceMatrix(i, step, dirty, RIM_SHRINK));
+): { x: number; z: number; yaw: number } {
+  const next = createPrng(index);
+  const far = ASKEW[dirty ? "dirty" : "clean"][kind] * (0.7 + 0.3 * next());
+  const angle = index * LEAN_TURN;
+  return {
+    x: far * Math.cos(angle),
+    z: far * Math.sin(angle),
+    yaw: dirty ? (next() * 2 - 1) * DIRTY_YAW : 0,
+  };
+}
+
+/** Where the foot of dish `index` of a kind is, when `plates` plates lie in the pile: [x, y, z] in the pile's space. */
+function footOf(
+  options: PileOptions,
+  kind: ContainerId,
+  index: number,
+  plates: number,
+): [number, number, number] {
+  const steps = stepsOf(options.dirty);
+  const { apart } = options;
+  const [x, z] = apart === undefined ? [0, 0] : kind === "plate" ? apart.plates : apart.bowls;
+  const under = kind === "bowl" && apart === undefined ? plates * steps.plate : 0;
+  const { x: dx, z: dz } = pose(kind, index, options.dirty);
+  return [x + dx, under + index * steps[kind], z + dz];
+}
+
+/** One geometry of all the pieces, each moved, turned and tinted. */
+function join(pieces: readonly Piece[]): BufferGeometry {
+  const total = pieces.reduce((sum, p) => sum + p.geometry.getAttribute("position").count, 0);
+  const position = new Float32Array(total * 3);
+  const normal = new Float32Array(total * 3);
+  const color = new Float32Array(total * 3);
+  const uv = new Float32Array(total * 2);
+  let start = 0;
+  for (const { geometry, at, yaw, tint } of pieces) {
+    const from = (name: string): TypedArray => geometry.getAttribute(name).array as TypedArray;
+    const [p, n, c] = [from("position"), from("normal"), from("color")];
+    const [cos, sin] = [Math.cos(yaw), Math.sin(yaw)];
+    for (let i = 0; i < p.length; i += 3) {
+      const px = p[i] ?? 0;
+      const pz = p[i + 2] ?? 0;
+      const nx = n[i] ?? 0;
+      const nz = n[i + 2] ?? 0;
+      const to = start * 3 + i;
+      position[to] = px * cos + pz * sin + at[0];
+      position[to + 1] = (p[i + 1] ?? 0) + at[1];
+      position[to + 2] = pz * cos - px * sin + at[2];
+      normal[to] = nx * cos + nz * sin;
+      normal[to + 1] = n[i + 1] ?? 0;
+      normal[to + 2] = nz * cos - nx * sin;
+      for (let k = 0; k < 3; k += 1) color[to + k] = (c[i + k] ?? 0) * tint;
+    }
+    uv.set(from("uv"), start * 2);
+    start += p.length / 3;
   }
-  mesh.instanceMatrix.needsUpdate = true;
-  const top = new InstancedMesh(full, material, 1);
-  top.name = `stack-${kind}-top`;
-  for (const part of [mesh, top]) {
-    part.castShadow = true;
-    part.receiveShadow = true;
-    // The count changes at runtime, so a culling sphere of the full stack would be stale.
-    part.frustumCulled = false;
-    markDynamic(part);
+  const out = new BufferGeometry();
+  out.setAttribute("position", new BufferAttribute(position, 3));
+  out.setAttribute("normal", new BufferAttribute(normal, 3));
+  out.setAttribute("uv", new BufferAttribute(uv, 2));
+  out.setAttribute("color", new BufferAttribute(color, 3));
+  return out;
+}
+
+/** The outline directions of the pieces, once per geometry of a piece. */
+const PIECE_DIRECTIONS = new WeakMap<BufferGeometry, ArrayLike<number>>();
+function directionsOf(piece: BufferGeometry): ArrayLike<number> {
+  let directions = PIECE_DIRECTIONS.get(piece);
+  if (directions === undefined) {
+    directions = buildSmoothHull(piece).getAttribute("aSmooth").array;
+    PIECE_DIRECTIONS.set(piece, directions);
   }
-  RIM_OF.set(full, rim);
-  mesh.add(top);
-  mesh.userData["stack"] = { step, dirty };
-  showCount(mesh, capacity, true);
+  return directions;
+}
+
+/** The outline directions of a joined pile: those of its pieces, turned as they are. */
+function joinDirections(pieces: readonly Piece[]): Float32Array {
+  const parts = pieces.map((p) => directionsOf(p.geometry));
+  const out = new Float32Array(parts.reduce((sum, p) => sum + p.length, 0));
+  let start = 0;
+  parts.forEach((d, piece) => {
+    const yaw = pieces[piece]?.yaw ?? 0;
+    const [cos, sin] = [Math.cos(yaw), Math.sin(yaw)];
+    for (let i = 0; i < d.length; i += 3) {
+      const x = d[i] ?? 0;
+      const z = d[i + 2] ?? 0;
+      out[start + i] = x * cos + z * sin;
+      out[start + i + 1] = d[i + 1] ?? 0;
+      out[start + i + 2] = z * cos - x * sin;
+    }
+    start += d.length;
+  });
+  return out;
+}
+
+/** The dishes of one kind: only the rims of those below, the top one whole. */
+function piecesOf(make: Make, kind: ContainerId, count: number, plates: number): Piece[] {
+  const { kit, options, lacquer } = make;
+  const { dirty } = options;
+  const [rim, full] =
+    kind === "plate"
+      ? [plateRimGeometry(kit, dirty), plateGeometry(kit, dirty)]
+      : lacquer
+        ? [lacquerRimGeometry(kit, dirty), lacquerBowlGeometry(kit, dirty)]
+        : [bowlRimGeometry(kit, dirty), bowlGeometry(kit, dirty)];
+  return Array.from({ length: count }, (_, i) => ({
+    geometry: i === count - 1 ? full : rim,
+    at: footOf(options, kind, i, plates),
+    yaw: pose(kind, i, dirty).yaw,
+    tint: (count - 1 - i) % 2 === 1 ? ODD_TINT : 1,
+  }));
+}
+
+/** The geometry of a make with so many dishes (at least one), from the kit's cache. */
+function pileGeometry(make: Make, plates: number, bowls: number): BufferGeometry {
+  const { dirty, apart } = make.options;
+  const id = [
+    "stack",
+    dirty ? "dirty" : "clean",
+    ...(make.lacquer ? ["lacquer"] : []),
+    ...(apart === undefined ? [] : [apart.plates.join(","), apart.bowls.join(",")]),
+    `${plates}+${bowls}`,
+  ].join(":");
+  const pieces = (): Piece[] => [
+    ...piecesOf(make, "plate", plates, plates),
+    ...piecesOf(make, "bowl", bowls, plates),
+  ];
+  const geometry = make.kit.geometries.get(id, () => join(pieces()));
+  if (!MAKE_OF.has(geometry)) {
+    MAKE_OF.set(geometry, make);
+    provideDirections(geometry, () => joinDirections(pieces()));
+  }
+  return geometry;
+}
+
+function pileOf(object: Object3D): Mesh | null {
+  const stack = object.getObjectByName(STACK);
+  return stack instanceof Mesh && stack.userData["stack"] !== undefined ? stack : null;
+}
+const infoOf = (stack: Mesh): StackInfo => stack.userData["stack"] as StackInfo;
+
+/** How many of a kind to draw: whole, not below 0, not above what the pile holds. */
+const shown = (wanted: number, most: number): number =>
+  Math.max(0, Math.min(Math.floor(Number.isFinite(wanted) ? wanted : 0), most));
+
+function show(stack: Mesh, make: Make, plates: number, bowls: number): void {
+  stack.userData["stack"] = { ...infoOf(stack), plates, bowls };
+  stack.visible = plates + bowls > 0;
+  // An empty pile is hidden and keeps the geometry it had.
+  if (stack.visible) stack.geometry = pileGeometry(make, plates, bowls);
+}
+
+/**
+ * A pile of plates and bowls, drawn in one call: a mesh named "stack", marked dynamic and empty at first (fill it with
+ * setStackCounts), standing on its own origin. Each dish shows a bright rim over a dark gap and lies a little askew;
+ * dirty ones lie further out of line. Only the top dish of a kind is a whole one: of the others the rim shows.
+ */
+export function createPile(kit: RendererKit, options: PileOptions): Mesh {
+  const make: Make = { kit, options, lacquer: false };
+  const { dirty, plates: maxPlates, bowls: maxBowls } = options;
+  const first = pileGeometry(make, maxPlates > 0 ? 1 : 0, maxPlates > 0 ? 0 : 1);
+  const mesh = new Mesh(first, dirty ? kit.materials.matte : kit.materials.glossy);
+  mesh.name = STACK;
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  mesh.visible = false;
+  mesh.userData["stack"] = { plates: 0, bowls: 0, maxPlates, maxBowls } satisfies StackInfo;
+  markDynamic(mesh);
   return mesh;
 }
 
-/** Turns the bowls of a stack, clean or dirty, into the dark bowls of ramen. A no-op on models without such a stack. */
+/** Turns the bowls of a pile, clean or dirty, into the dark bowls of ramen. A no-op on models without a pile. */
 export function darkenStackedBowls(object: Object3D, kit: RendererKit): void {
-  const bowls = object.getObjectByName("stack-bowl");
-  if (!(bowls instanceof InstancedMesh)) return;
-  const top = topOf(bowls);
-  const info = stackInfo(bowls);
-  if (top === null || info === null) return;
-  const full = lacquerBowlGeometry(kit, info.dirty);
-  RIM_OF.set(full, lacquerRimGeometry(kit, info.dirty));
-  top.geometry = full;
-  showCount(bowls, bowls.count, true);
+  const stack = pileOf(object);
+  const make = stack === null ? undefined : MAKE_OF.get(stack.geometry);
+  if (stack === null || make === undefined || infoOf(stack).maxBowls === 0) return;
+  const { plates, bowls } = infoOf(stack);
+  const dark: Make = { ...make, kit, lacquer: true };
+  stack.geometry = pileGeometry(dark, plates, plates + bowls > 0 ? bowls : 1);
 }
 
-/**
- * Sets the visible count of the children named "stack-plate" and "stack-bowl" (capped at their capacity) and, when
- * both exist, rests the bowls' base on the top plate. A no-op on models without stacks.
- */
+/** Shows so many plates and bowls (capped at what the pile holds). A no-op on models without a pile. */
 export function setStackCounts(
   object: Object3D,
   counts: { readonly plates: number; readonly bowls: number },
 ): void {
-  const plates = object.getObjectByName("stack-plate");
-  const bowls = object.getObjectByName("stack-bowl");
-  if (plates instanceof InstancedMesh) showCount(plates, counts.plates);
-  if (bowls instanceof InstancedMesh) showCount(bowls, counts.bowls);
-  if (plates instanceof InstancedMesh && bowls instanceof InstancedMesh) {
-    const step = stackInfo(plates)?.step ?? 0;
-    bowls.position.y = plates.position.y + plates.count * step;
-  }
+  const stack = pileOf(object);
+  const make = stack === null ? undefined : MAKE_OF.get(stack.geometry);
+  if (stack === null || make === undefined) return;
+  const info = infoOf(stack);
+  const plates = shown(counts.plates, info.maxPlates);
+  const bowls = shown(counts.bowls, info.maxBowls);
+  if (plates !== info.plates || bowls !== info.bowls) show(stack, make, plates, bowls);
+}
+
+/** How many plates and bowls a model shows; null for a model without a pile. */
+export function getStackCounts(object: Object3D): { plates: number; bowls: number } | null {
+  const stack = pileOf(object);
+  if (stack === null) return null;
+  const { plates, bowls } = infoOf(stack);
+  return { plates, bowls };
+}
+
+/**
+ * The world point on which the next plate or bowl of a model's pile would rest: where a dish on its way there lands,
+ * and how high the pile is now. Null for a model without a pile.
+ */
+export function stackPoint(
+  object: Object3D,
+  kind: ContainerId,
+  out: Vector3 = new Vector3(),
+): Vector3 | null {
+  const stack = pileOf(object);
+  const make = stack === null ? undefined : MAKE_OF.get(stack.geometry);
+  if (stack === null || make === undefined) return null;
+  const { plates, bowls } = infoOf(stack);
+  stack.updateWorldMatrix(true, false);
+  const foot = footOf(make.options, kind, kind === "plate" ? plates : bowls, plates);
+  return out.set(...foot).applyMatrix4(stack.matrixWorld);
 }

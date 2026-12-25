@@ -30,9 +30,9 @@ describe("model keys", () => {
     expect(parseModelKey("prop:car-sign:left")).toBeNull();
   });
 
-  it("lists 206 unique keys that round-trip", () => {
-    expect(ALL_MODEL_KEYS).toHaveLength(206);
-    expect(new Set(ALL_MODEL_KEYS).size).toBe(206);
+  it("lists 207 unique keys that round-trip", () => {
+    expect(ALL_MODEL_KEYS).toHaveLength(207);
+    expect(new Set(ALL_MODEL_KEYS).size).toBe(207);
     for (const key of ALL_MODEL_KEYS) {
       const parsed = parseModelKey(key);
       expect(parsed, key).not.toBeNull();

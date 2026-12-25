@@ -105,12 +105,17 @@ function plateClean(): BufferGeometry {
   );
 }
 
+/** The gap under each dish of a pile: the line that parts it from the next. */
+const GAP = lighten(PALETTE.ink, 0.12);
+
 /** The two kinds of bowl: what the outside, the band round it, the lip and the inside are painted with. */
 interface BowlPaint {
   readonly outside: ColorValue;
   readonly band: ColorValue;
   readonly lip: ColorValue;
   readonly inside: ColorValue;
+  /** The lip of a bowl with another in it: bright, because only what faces up is in the light. */
+  readonly pileLip: ColorValue;
 }
 
 const BLUE_AND_WHITE: BowlPaint = {
@@ -118,6 +123,7 @@ const BLUE_AND_WHITE: BowlPaint = {
   band: CHEF_STYLES.blueberry.uniform,
   lip: LINE,
   inside: PALETTE.white,
+  pileLip: PALETTE.white,
 };
 /** Dark outside, red inside. */
 const LACQUER: BowlPaint = {
@@ -125,6 +131,7 @@ const LACQUER: BowlPaint = {
   band: PALETTE.ink,
   lip: PALETTE.ink,
   inside: THEMES["starter-kitchen"].accentA,
+  pileLip: THEMES["starter-kitchen"].accentA,
 };
 
 function bowlOf({ outside, band, lip, inside }: BowlPaint): BufferGeometry {
@@ -152,36 +159,46 @@ function bowlOf({ outside, band, lip, inside }: BowlPaint): BufferGeometry {
 
 const bowlClean = (): BufferGeometry => bowlOf(BLUE_AND_WHITE);
 
-const RIM_SEGMENTS = 24;
+/** Fewer than a whole dish has: at most a line or two of each shows, and a pile has many. */
+const RIM_SEGMENTS = 20;
+
+/** A ring of one colour from one point (radius, height) of a profile to the next. */
+interface Band {
+  readonly from: readonly [number, number];
+  readonly to: readonly [number, number];
+  readonly color: ColorValue;
+}
+
+/** Bands with hard edges and hard colours between them, bottom outside first. */
+const bandsOf = (bands: readonly Band[]): BufferGeometry =>
+  bakeParts(
+    bands.map(({ from, to, color }) => ({
+      shape: { kind: "lathe", points: [from, to], segments: RIM_SEGMENTS },
+      color,
+    })),
+  );
 
 /**
- * What shows of a plate once another sits on it: the outside of the rim, its tip and a strip of the inside. Pieces below
- * the top of a stack use this; its colours match plateClean so the top piece blends in.
+ * What shows of a plate once another sits on it: the outside, a bright lip, and the dark gap under the plate above.
+ * Pieces below the top of a stack use this; the lip has the height of the full plate's.
  */
 function plateRim(): BufferGeometry {
   const w = PALETTE.white;
-  return sharpLathe(
-    [
-      { r: 0.24, y: 0, color: w },
-      { r: 0.3, y: 0.034, color: w },
-      { r: 0.335, y: 0.05, color: w },
-      { r: 0.335, y: 0.05, color: w },
-      { r: 0.28, y: 0.035, color: w },
-    ],
-    RIM_SEGMENTS,
-  );
+  return bandsOf([
+    { from: [0.24, 0], to: [0.335, 0.045], color: w },
+    { from: [0.335, 0.045], to: [0.325, 0.055], color: w },
+    { from: [0.325, 0.055], to: [0.27, 0.028], color: GAP },
+  ]);
 }
 
-/** The top 0.06 of a bowl wall, the only part of a nested bowl that shows: the blue band and the lip. */
-function bowlRim({ band, lip }: BowlPaint): BufferGeometry {
-  return paintedLathe(
-    [
-      { r: 0.2533, y: 0.13, color: band },
-      { r: 0.2633, y: 0.16, color: band },
-      { r: 0.27, y: 0.18, color: lip },
-    ],
-    RIM_SEGMENTS,
-  );
+/** What shows of a bowl with another in it: the wall, the lip and the dark gap inside. */
+function bowlRim({ band, pileLip }: BowlPaint): BufferGeometry {
+  return bandsOf([
+    { from: [0.247, 0.115], to: [0.269, 0.172], color: band },
+    { from: [0.269, 0.172], to: [0.256, 0.18], color: pileLip },
+    // Flatter than the camera looks down, so it closes the gap; steeper than the wall above, so it stays under it.
+    { from: [0.256, 0.18], to: [0.13, 0.06], color: GAP },
+  ]);
 }
 
 /** How far every vertex of a dirty piece moves towards grime: a flat, even dinginess, no noise patterns. */

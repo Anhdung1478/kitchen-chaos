@@ -38,6 +38,7 @@ export const STATION_TYPES = [
   "stove",
   "grill",
   "sink",
+  "dish-rack",
   "plate-stack",
   "bowl-stack",
   "dirty-return",

@@ -1,7 +1,7 @@
-import { Group, PlaneGeometry, type Object3D } from "three";
-import { createStackMesh, setStackCounts } from "../cookware/stacks.js";
+import { PlaneGeometry, type Object3D } from "three";
+import { createPile } from "../cookware/stacks.js";
 import type { PartSpec } from "../geometry.js";
-import { markDynamic, type ModelAnchors } from "../meta.js";
+import type { ModelAnchors } from "../meta.js";
 import type { ModelContext } from "../registry.js";
 import { PALETTE } from "../style/palette.js";
 import { COUNTER } from "./counter-body.js";
@@ -79,15 +79,8 @@ export function createDirtyReturn(ctx: ModelContext): Object3D {
       },
     ],
     extras: () => {
-      const pile = new Group();
-      pile.name = "return-dishes";
+      const pile = createPile(ctx.kit, { dirty: true, ...capacity });
       pile.position.set(0, COUNTER.top + tray.size[1], tray.z);
-      pile.add(
-        createStackMesh(ctx.kit, "plate", true, capacity.plates, 0.03),
-        createStackMesh(ctx.kit, "bowl", true, capacity.bowls, 0.06),
-      );
-      setStackCounts(pile, { plates: 0, bowls: 0 });
-      markDynamic(pile);
       return [pile];
     },
   });

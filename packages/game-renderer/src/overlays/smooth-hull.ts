@@ -75,6 +75,17 @@ function addBand(hull: BufferGeometry): void {
   hull.setIndex(indices);
 }
 
+/** Outline directions that are known without welding, by source geometry. */
+const KNOWN = new WeakMap<BufferGeometry, () => Float32Array>();
+
+/**
+ * For a geometry joined from pieces that touch nowhere: says how to get its outline directions from those of the
+ * pieces. Welding a full pile of dishes takes longer than a frame may, and a pile changes while its station is faced.
+ */
+export function provideDirections(source: BufferGeometry, directions: () => Float32Array): void {
+  KNOWN.set(source, directions);
+}
+
 /**
  * A geometry for the outline hull: it shares `position` and `index` with `source` and adds `aSmooth`, the outline
  * direction of every vertex. Vertices at the same place (quantised to 1e-4) are welded, and their face normals are
@@ -87,6 +98,14 @@ export function buildSmoothHull(source: BufferGeometry): BufferGeometry {
   const position = source.getAttribute("position");
   const index = source.index;
   const count = position.count;
+  const known = KNOWN.get(source);
+  if (known !== undefined) {
+    const hull = new BufferGeometry();
+    hull.setAttribute("position", position);
+    if (index !== null) hull.setIndex(index);
+    hull.setAttribute("aSmooth", new BufferAttribute(known(), 3));
+    return hull;
+  }
   const welds = new Map<string, number>();
   const weldOf = new Int32Array(count);
   for (let i = 0; i < count; i += 1) {

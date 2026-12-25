@@ -104,7 +104,7 @@ describe("shadedModel", () => {
     const ctx: ModelContext = {
       key,
       parsed,
-      variant: { theme: "starter-kitchen", ingredient: null, layout: null },
+      variant: { theme: "starter-kitchen", ingredient: null, layout: null, joined: null },
       kit,
     };
     const build = (): LookBuild => ({

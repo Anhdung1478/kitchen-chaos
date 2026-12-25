@@ -40,6 +40,7 @@ import { createSkyBalloonsMovers } from "./sky-balloons/movers.js";
 import { starterPools } from "./starter-kitchen/light-pools.js";
 import { volcanoRimPools } from "./volcano-rim/env.js";
 import { createVolcanoRimMovers } from "./volcano-rim/movers.js";
+import { joinedSide } from "./washing.js";
 import { isWaterPlane } from "./water-plane.js";
 
 export interface LevelView {
@@ -174,15 +175,21 @@ function wallHeight(layout: LevelLayout, x: number, y: number): number {
   return floorKind === "deck" && isFrontRailing(layout, x, y) ? walls.front : walls.side;
 }
 
+const facingOf = (layout: LevelLayout, s: LevelStationLayout) =>
+  s.facing ?? inferFacing(layout, s.x, s.y);
+
 function stationVariant(layout: LevelLayout, s: LevelStationLayout): ModelVariant {
-  return s.ingredient !== undefined
-    ? { theme: layout.theme, ingredient: s.ingredient }
-    : { theme: layout.theme };
+  const joined = joinedSide(layout, s, facingOf(layout, s));
+  return {
+    theme: layout.theme,
+    ...(s.ingredient !== undefined ? { ingredient: s.ingredient } : {}),
+    ...(joined !== undefined ? { joined } : {}),
+  };
 }
 
 /**
  * Builds a level as one scene: (a) a checker floor in one mesh, (b) walls tall at the back and low at the
- * front, (c) every station facing the floor, its live parts in a handle per station, (d) water quads (only where the
+ * front, (c) every station facing the floor (a sink and the dish rack beside it joined), its live parts in a handle per station, (d) water quads (only where the
  * surroundings are ground: else the environment draws the water, sky or lava), (e) live gangplanks, (f) the level's environment; the
  * static meshes of (b), (c), (d) and (f) are merged into one mesh per material. Road, gate and plank cells are drawn
  * by their tile models; a gate at a car lane's end is road. What moves (the theme's movers) stays apart. Owned by the kit: kit.dispose()
@@ -274,7 +281,7 @@ export function buildLevel(kit: RendererKit, layout: LevelLayout): LevelView {
     handle.name = `station-${s.id}`;
     handle.userData["stationId"] = s.id;
     tileToWorld(s.x, s.y, model.position);
-    model.rotation.y = facingYaw(s.facing ?? inferFacing(layout, s.x, s.y));
+    model.rotation.y = facingYaw(facingOf(layout, s));
     handle.position.copy(model.position);
     handle.rotation.copy(model.rotation);
     staging.add(model);

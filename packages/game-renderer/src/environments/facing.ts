@@ -1,7 +1,7 @@
 import type { Facing, LaneLayout, LevelLayout } from "../types.js";
 
 /** South (y + 1), east, west, north: the order in which a station looks for floor to face. */
-const NEIGHBOURS: readonly (readonly [dx: number, dy: number, facing: Facing])[] = [
+export const NEIGHBOURS: readonly (readonly [dx: number, dy: number, facing: Facing])[] = [
   [0, 1, 0],
   [1, 0, 1],
   [-1, 0, 3],
@@ -18,9 +18,19 @@ function isWalkable(layout: LevelLayout, x: number, y: number): boolean {
 
 /**
  * The facing of the station at (x, y): towards its first walkable neighbour (floor, gangplank, road or plank, not a
- * station cell) in the order south → 0, east → 1, west → 3, north → 2; 0 when it has none.
+ * station cell) in the order south → 0, east → 1, west → 3, north → 2; 0 when it has none. A dish rack faces the way
+ * its sink does wherever it can, so that the two stand as one.
  */
 export function inferFacing(layout: LevelLayout, x: number, y: number): Facing {
+  const at = (cx: number, cy: number) => layout.stations.find((s) => s.x === cx && s.y === cy);
+  if (at(x, y)?.type === "dish-rack") {
+    const sink = NEIGHBOURS.map(([dx, dy]) => at(x + dx, y + dy)).find((s) => s?.type === "sink");
+    if (sink !== undefined) {
+      const facing = sink.facing ?? inferFacing(layout, sink.x, sink.y);
+      const ahead = NEIGHBOURS.find((n) => n[2] === facing);
+      if (ahead !== undefined && isWalkable(layout, x + ahead[0], y + ahead[1])) return facing;
+    }
+  }
   for (const [dx, dy, facing] of NEIGHBOURS) {
     if (isWalkable(layout, x + dx, y + dy)) return facing;
   }

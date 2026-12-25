@@ -22,11 +22,15 @@ import {
   expectWithinBudget,
   measure,
 } from "../testing/model-assertions";
-import { triangleCount } from "../geometry";
 import { PALETTE } from "../style/palette";
 import { setSteamerLid } from "./steamer";
-import { createStackMesh, plateGeometry, bowlGeometry, setStackCounts } from "./stacks";
-import { bowlRimGeometry, lacquerBowlGeometry, plateRimGeometry } from "./containers";
+import {
+  bowlGeometry,
+  bowlRimGeometry,
+  lacquerBowlGeometry,
+  plateGeometry,
+  plateRimGeometry,
+} from "./containers";
 
 const kits: RendererKit[] = [];
 function kit(): RendererKit {
@@ -182,93 +186,6 @@ describe("container normals", () => {
       }
       expect(wrong, `${_name} dirty=${dirty}: vertex normals against their face`).toBe(0);
     }
-  });
-});
-
-const countOf = (o: Object3D | undefined): number => (o instanceof InstancedMesh ? o.count : -1);
-
-describe("stacks", () => {
-  it("the dirty stack starts at 3 plates and 1 bowl, the bowl above the top plate", () => {
-    const k = kit();
-    const stack = k.registry.createSync("item:dirty-stack");
-    expect(countOf(stack.getObjectByName("stack-plate"))).toBe(3);
-    expect(countOf(stack.getObjectByName("stack-bowl"))).toBe(1);
-    expect(stack.getObjectByName("stack-bowl")?.position.y).toBeCloseTo(0.09, 9);
-  });
-
-  it("setStackCounts caps at the capacity and rests the bowls on the plates", () => {
-    const k = kit();
-    const stack = k.registry.createSync("item:dirty-stack");
-    setStackCounts(stack, { plates: 12, bowls: 2 });
-    expect(countOf(stack.getObjectByName("stack-plate"))).toBe(10);
-    expect(countOf(stack.getObjectByName("stack-bowl"))).toBe(2);
-    expect(stack.getObjectByName("stack-bowl")?.position.y).toBeCloseTo(10 * 0.03, 9);
-    setStackCounts(stack, { plates: -3, bowls: 99 });
-    expect(countOf(stack.getObjectByName("stack-plate"))).toBe(0);
-    expect(countOf(stack.getObjectByName("stack-bowl"))).toBe(8);
-  });
-
-  it("is idempotent and a no-op on models without stacks", () => {
-    const k = kit();
-    const stack = k.registry.createSync("item:dirty-stack");
-    setStackCounts(stack, { plates: 5, bowls: 3 });
-    const once = [...(stack.getObjectByName("stack-bowl")?.position.toArray() ?? [])];
-    setStackCounts(stack, { plates: 5, bowls: 3 });
-    expect(stack.getObjectByName("stack-bowl")?.position.toArray()).toEqual(once);
-    const pot = k.registry.createSync("cookware:pot");
-    expect(() => setStackCounts(pot, { plates: 3, bowls: 1 })).not.toThrow();
-  });
-
-  it("two clones have independent counts and their own instance matrices", () => {
-    const k = kit();
-    const a = k.registry.createSync("item:dirty-stack");
-    const b = k.registry.createSync("item:dirty-stack");
-    setStackCounts(a, { plates: 9, bowls: 6 });
-    expect(countOf(b.getObjectByName("stack-plate"))).toBe(3);
-    expect(countOf(b.getObjectByName("stack-bowl"))).toBe(1);
-    const ma = (a.getObjectByName("stack-plate") as InstancedMesh).instanceMatrix;
-    const mb = (b.getObjectByName("stack-plate") as InstancedMesh).instanceMatrix;
-    expect(ma).not.toBe(mb);
-    expect(ma.array).not.toBe(mb.array);
-    expect(Array.from(ma.array)).toEqual(Array.from(mb.array));
-    expect((a.getObjectByName("stack-plate") as InstancedMesh).geometry).toBe(
-      (b.getObjectByName("stack-plate") as InstancedMesh).geometry,
-    );
-  });
-
-  it("disposing a clone leaves shared geometry and materials alone", () => {
-    const k = kit();
-    const a = k.registry.createSync("item:dirty-stack");
-    const before = k.geometries.stats().disposed + k.materials.stats().disposed;
-    a.traverse((o) => {
-      if (o instanceof InstancedMesh) o.dispose();
-    });
-    expect(k.geometries.stats().disposed + k.materials.stats().disposed).toBe(before);
-    const b = k.registry.createSync("item:dirty-stack");
-    expect(measure(b).triangles).toBeGreaterThan(0);
-  });
-
-  it("jitters a dirty stack deterministically within the promised bounds and keeps a clean one neat", () => {
-    const k = kit();
-    const dirty = createStackMesh(k, "plate", true, 10, 0.03);
-    const clean = createStackMesh(k, "plate", false, 10, 0.03);
-    expect(dirty.name).toBe("stack-plate");
-    expect(createStackMesh(k, "bowl", true, 8, 0.06).name).toBe("stack-bowl");
-    const again = createStackMesh(k, "plate", true, 10, 0.03);
-    expect(Array.from(again.instanceMatrix.array)).toEqual(Array.from(dirty.instanceMatrix.array));
-    const e = dirty.instanceMatrix.array;
-    for (let i = 0; i < 10; i += 1) {
-      expect(Math.abs(e[i * 16 + 12] ?? 9)).toBeLessThanOrEqual(0.015);
-      expect(Math.abs(e[i * 16 + 14] ?? 9)).toBeLessThanOrEqual(0.015);
-      expect(e[i * 16 + 13]).toBeCloseTo(i * 0.03, 6);
-      // m[0] is cos(yaw): at most 0.3 rad of jitter
-      expect(e[i * 16] ?? 0).toBeGreaterThanOrEqual(Math.cos(0.3) * 0.996 - 1e-6);
-    }
-    expect(
-      Array.from(clean.instanceMatrix.array)
-        .filter((_, j) => j % 16 === 12)
-        .every((v) => v === 0),
-    ).toBe(true);
   });
 });
 
@@ -434,105 +351,5 @@ describe("steamer lid", () => {
     setSteamerLid(a, false);
     expect(lidBox(b).max.x).toBeLessThanOrEqual(-0.04);
     expect(() => setSteamerLid(k.registry.createSync("cookware:pot"), false)).not.toThrow();
-  });
-});
-
-describe("stack cost and look", () => {
-  const stackTris = (kind: "plate" | "bowl", dirty: boolean, n: number): number => {
-    const k = kit();
-    const mesh = createStackMesh(
-      k,
-      kind,
-      dirty,
-      kind === "plate" ? 10 : 8,
-      kind === "plate" ? 0.03 : 0.06,
-    );
-    setStackCounts(mesh, { plates: n, bowls: n });
-    return triangleCount(mesh);
-  };
-
-  it("10 clean plates and 8 clean bowls stay under 1800 triangles", () => {
-    expect(stackTris("plate", false, 10)).toBeLessThanOrEqual(1800);
-    expect(stackTris("bowl", false, 8)).toBeLessThanOrEqual(1800);
-  });
-
-  it("the full dirty stack (10 plates and 8 bowls) stays under 3500", () => {
-    const k = kit();
-    const stack = k.registry.createSync("item:dirty-stack");
-    setStackCounts(stack, { plates: 10, bowls: 8 });
-    expect(triangleCount(stack)).toBeLessThanOrEqual(3500);
-  });
-
-  it("keeps the silhouette height of a stack of full pieces", () => {
-    const k = kit();
-    for (const [kind, step, top] of [
-      ["plate", 0.03, 0.055],
-      ["bowl", 0.06, 0.18],
-    ] as const) {
-      for (const dirty of [false, true]) {
-        for (const n of [1, 2, 3, kind === "plate" ? 10 : 8]) {
-          const mesh = createStackMesh(k, kind, dirty, kind === "plate" ? 10 : 8, step);
-          setStackCounts(mesh, { plates: n, bowls: n });
-          expect(measure(mesh).box.max.y).toBeCloseTo((n - 1) * step + top, 3);
-        }
-      }
-    }
-  });
-
-  it("draws one full piece on top of rim-only pieces, and 0 draws nothing", () => {
-    const k = kit();
-    const mesh = createStackMesh(k, "plate", false, 10, 0.03);
-    setStackCounts(mesh, { plates: 4, bowls: 0 });
-    const top = mesh.getObjectByName("stack-plate-top") as InstancedMesh;
-    expect(top.geometry).toBe(plateGeometry(k, false));
-    expect(mesh.geometry).toBe(k.geometries.peek("container:plate:rim"));
-    expect(top.count).toBe(1);
-    setStackCounts(mesh, { plates: 1, bowls: 0 });
-    expect(mesh.geometry).toBe(plateGeometry(k, false));
-    expect(top.count).toBe(0);
-    setStackCounts(mesh, { plates: 0, bowls: 0 });
-    expect(mesh.visible).toBe(false);
-    expect(triangleCount(mesh)).toBe(0);
-  });
-
-  it("never tints the top piece and alternates the tint downwards, at every count", () => {
-    const k = kit();
-    const red = (m: InstancedMesh, i: number): number => {
-      const c = new Color();
-      m.getColorAt(i, c);
-      return c.r;
-    };
-    for (const [kind, capacity, step] of [
-      ["plate", 10, 0.03],
-      ["bowl", 8, 0.06],
-    ] as const) {
-      for (const dirty of [false, true]) {
-        const mesh = createStackMesh(k, kind, dirty, capacity, step);
-        for (let n = 1; n <= capacity; n += 1) {
-          setStackCounts(mesh, { plates: n, bowls: n });
-          const top = mesh.getObjectByName(`stack-${kind}-top`) as InstancedMesh;
-          expect(red(n === 1 ? mesh : top, 0), `${kind} ${n}: top tinted`).toBe(1);
-          for (let i = 0; i < n; i += 1) {
-            expect(red(mesh, i)).toBeCloseTo((n - 1 - i) % 2 === 1 ? 0.85 : 1, 6);
-            if (i + 1 < n) expect(red(mesh, i)).not.toBeCloseTo(red(mesh, i + 1), 3);
-          }
-        }
-      }
-    }
-  });
-
-  it("pins draw calls: default dirty stack 3, full dirty stack 4 (recorded exception), clean stacks 2", () => {
-    const k = kit();
-    const stack = k.registry.createSync("item:dirty-stack");
-    expect(measure(stack).drawCalls).toBeLessThanOrEqual(3);
-    setStackCounts(stack, { plates: 10, bowls: 8 });
-    expect(measure(stack).drawCalls).toBeLessThanOrEqual(4);
-    for (const kind of ["plate", "bowl"] as const) {
-      const mesh = createStackMesh(k, kind, false, 10, 0.03);
-      for (const n of [1, 5, 10]) {
-        setStackCounts(mesh, { plates: n, bowls: n });
-        expect(measure(mesh).drawCalls).toBeLessThanOrEqual(2);
-      }
-    }
   });
 });

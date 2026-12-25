@@ -16,7 +16,7 @@ import {
   type Object3D,
 } from "three";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { setStackCounts } from "../cookware/stacks";
+import { getStackCounts, setStackCounts } from "../cookware/stacks";
 import { triangleCount } from "../geometry";
 import { LEVEL_THEMES, type StationType } from "../keys";
 import { createRendererKit, type RendererKit } from "../kit";
@@ -367,12 +367,9 @@ describe("buildLevel anchors and dynamic parts", () => {
     const layout = layoutOf("starter-kitchen");
     const level = buildLevel(k, layout);
     const plates = level.station(stationOf(layout, "plate-stack"));
-    const stack = plates.getObjectByName("stack-plate");
-    if (!(stack instanceof InstancedMesh)) throw new Error("no plate stack");
-    const before = stack.count;
+    expect(getStackCounts(plates)).toEqual({ plates: 4, bowls: 0 });
     setStackCounts(plates, { plates: 2, bowls: 0 });
-    expect(before).not.toBe(2);
-    expect(stack.count).toBe(2);
+    expect(getStackCounts(plates)).toEqual({ plates: 2, bowls: 0 });
     const stove = level.station(stationOf(layout, "stove"));
     const heat = stove.getObjectByName("heat");
     expect(heat?.visible).toBe(false);
@@ -519,13 +516,13 @@ function lookOfLevel(level: LevelView): string {
 }
 
 describe("buildLevel of the old kitchens", () => {
-  // Measured before the themes got their shapes. A change here is a change of their look: only a task that means to
-  // change one of these kitchens may write new numbers.
+  // Measured with taller piles of dishes and a higher faucet. A change here is a change of their look:
+  // only a task that means to change one of these kitchens may write new numbers.
   it.each([
-    ["starter-kitchen", 7, 77_619, "85a70a2b"],
-    ["night-market", 13, 91_672, "f8efeece"],
-    ["floating-restaurant", 11, 119_813, "478b751f"],
-    ["test-kitchen", 3, 21_373, "afad9ec7"],
+    ["starter-kitchen", 7, 77_619, "514fe5f2"],
+    ["night-market", 13, 91_672, "a1c379ac"],
+    ["floating-restaurant", 11, 119_813, "40e307f3"],
+    ["test-kitchen", 3, 21_373, "ca2cb534"],
   ] as const)("%s looks as before", (theme, drawCalls_, triangles, hash) => {
     const level = buildLevel(kit(), layoutOf(theme));
     expect(level.stats).toEqual({ drawCalls: drawCalls_, triangles });

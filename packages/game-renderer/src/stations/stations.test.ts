@@ -1,4 +1,4 @@
-import { Box3, InstancedMesh, Mesh, Raycaster, Vector3, type Object3D } from "three";
+import { Box3, Mesh, Raycaster, Vector3, type Object3D } from "three";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   INGREDIENT_IDS,
@@ -10,6 +10,7 @@ import {
 import { createRendererKit, type RendererKit } from "../kit";
 import { linearRgb } from "../geometry";
 import { getModelMeta, type ModelAnchors } from "../meta";
+import type { ModelSide } from "../registry";
 import { PALETTE } from "../style/palette";
 import { DIMENSIONS } from "../style/proportions";
 import {
@@ -23,11 +24,13 @@ import {
   measure,
 } from "../testing/model-assertions";
 import { fixtureLayout } from "../audit/helpers";
-import { setStackCounts } from "../cookware/stacks";
+import { getStackCounts, setStackCounts, stackPoint } from "../cookware/stacks";
 import { buildLevel } from "../environments/level-builder";
 import { createTargetHighlight } from "../overlays/highlight";
 import { CRATE } from "./crate";
+import { DISH_RACK } from "./dish-rack";
 import { setHeatActive } from "./heat";
+import { SINK } from "./sink";
 import { STATION_ICON_OUTLINES } from "./icons";
 
 const kits: RendererKit[] = [];
@@ -54,6 +57,7 @@ const ANCHORS: Readonly<Record<StationType, ModelAnchors>> = {
   stove: { top: [0, 0.66, 0], ring: [0, 1.15, 0], fx: [0, 0.8, 0] },
   grill: { top: [0, 0.65, 0], ring: [0, 1.15, 0], fx: [0, 0.7, 0] },
   sink: { top: [0, 0.62, 0], ring: [0, 1.2, 0], fx: [0, 0.6, 0] },
+  "dish-rack": { top: [0, 0.62, 0], ring: [0, 1.2, 0] },
   "plate-stack": { top: [0, 0.62, 0], ring: [0, 1.15, 0] },
   "bowl-stack": { top: [0, 0.62, 0], ring: [0, 1.15, 0] },
   "dirty-return": { top: [0, 0.65, 0.12], ring: [0, 1.15, 0] },
@@ -67,6 +71,7 @@ const COUNTER_TOPPED: readonly StationType[] = [
   "board",
   "stove",
   "sink",
+  "dish-rack",
   "plate-stack",
   "bowl-stack",
   "dirty-return",
@@ -74,16 +79,7 @@ const COUNTER_TOPPED: readonly StationType[] = [
 ];
 
 /** Mesh names that may be outlined by the target highlight: the silhouette only, never decals or effects. */
-const OUTLINED = new Set([
-  "body",
-  "top",
-  "steel",
-  "lid-mesh",
-  "stack-plate",
-  "stack-plate-top",
-  "stack-bowl",
-  "stack-bowl-top",
-]);
+const OUTLINED = new Set(["body", "top", "steel", "lid-mesh", "stack"]);
 
 /** The measured half-extents of a model on x and z (its footprint, from the box, not from the metadata). */
 const halfExtents = (model: Object3D): [number, number] => {
@@ -139,14 +135,7 @@ describe.each(LEVEL_THEMES)("stations, %s", (theme) => {
 
     it("marks every dynamic child and outlines only its silhouette", () => {
       const model = station(kit(), type, theme);
-      for (const name of [
-        "heat",
-        "water",
-        "sink-dishes",
-        "return-dishes",
-        "stack-plate",
-        "stack-bowl",
-      ]) {
+      for (const name of ["heat", "water", "stack"]) {
         const part = model.getObjectByName(name);
         if (part !== undefined) expect(isDynamic(part), name).toBe(true);
       }
@@ -185,7 +174,7 @@ describe.each(LEVEL_THEMES)("stations, %s", (theme) => {
     });
   });
 
-  it("gives the eleven stations eleven different looks", () => {
+  it("gives the twelve stations twelve different looks", () => {
     const k = kit();
     expectDistinctLooks(
       Object.fromEntries(STATION_TYPES.map((type) => [type, station(k, type, theme)])),
@@ -397,18 +386,15 @@ describe("setHeatActive", () => {
 });
 
 describe("stacks on stations", () => {
-  const count = (root: Object3D, name: string): number => {
-    const mesh = child(root, name);
-    if (!(mesh instanceof InstancedMesh)) throw new Error(`${name} is not instanced`);
-    return mesh.count;
-  };
-
-  it("start with 4 plates, 3 bowls, and empty sink and dirty return", () => {
+  it("start with 4 plates, 3 bowls, and an empty sink, dirty return and dish rack", () => {
     const k = kit();
-    expect(count(station(k, "plate-stack"), "stack-plate")).toBe(4);
-    expect(count(station(k, "bowl-stack"), "stack-bowl")).toBe(3);
-    expect(child(station(k, "sink"), "stack-plate").visible).toBe(false);
-    expect(child(station(k, "dirty-return"), "stack-bowl").visible).toBe(false);
+    const at = (type: StationType) => getStackCounts(station(k, type));
+    expect(at("plate-stack")).toEqual({ plates: 4, bowls: 0 });
+    expect(at("bowl-stack")).toEqual({ plates: 0, bowls: 3 });
+    for (const type of ["sink", "dirty-return", "dish-rack"] as const) {
+      expect(at(type), type).toEqual({ plates: 0, bowls: 0 });
+      expect(child(station(k, type), "stack").visible, type).toBe(false);
+    }
   });
 
   it("follow setStackCounts, one clone at a time", () => {
@@ -416,54 +402,130 @@ describe("stacks on stations", () => {
     const a = station(k, "plate-stack");
     const b = station(k, "plate-stack");
     setStackCounts(a, { plates: 3, bowls: 0 });
-    expect(count(a, "stack-plate")).toBe(3);
-    expect(count(b, "stack-plate")).toBe(4);
+    expect(getStackCounts(a)).toEqual({ plates: 3, bowls: 0 });
+    expect(getStackCounts(b)).toEqual({ plates: 4, bowls: 0 });
     const sink = station(k, "sink");
     setStackCounts(sink, { plates: 2, bowls: 1 });
-    expect(count(sink, "stack-plate")).toBe(2);
-    expect(count(sink, "stack-bowl")).toBe(1);
-    expect(count(station(k, "sink"), "stack-plate")).toBe(0);
+    expect(getStackCounts(sink)).toEqual({ plates: 2, bowls: 1 });
+    expect(getStackCounts(station(k, "sink"))).toEqual({ plates: 0, bowls: 0 });
   });
 
-  it("keep a full dirty return and a full sink within the static and stack budgets", () => {
+  it("keep their full piles within the stack budget and the rest within the station's", () => {
     const k = kit();
-    const dirty = station(k, "dirty-return");
-    setStackCounts(dirty, { plates: 10, bowls: 8 });
-    const sink = station(k, "sink");
-    setStackCounts(sink, { plates: 6, bowls: 4 });
-    setHeatActive(sink, true);
-    // Static meshes (no `stack-` prefix) have the station budget; the live stack meshes are budgeted separately.
-    for (const [name, model] of [
-      ["dirty return", dirty],
-      ["sink", sink],
-    ] as const) {
-      const all = meshes(model);
-      const only = (stackMeshes: boolean): ReturnType<typeof measure> => {
-        const was = all.map((m) => m.visible);
-        all.forEach((m) => {
-          m.visible = m.visible && m.name.startsWith("stack-") === stackMeshes;
-        });
-        const result = measure(model);
-        all.forEach((m, i) => {
-          m.visible = was[i] ?? true;
-        });
-        return result;
-      };
-      const statics = only(false);
-      const stacks = only(true);
-      expect(statics.triangles, `${name} static triangles`).toBeLessThanOrEqual(3500);
-      expect(statics.drawCalls, `${name} static draw calls`).toBeLessThanOrEqual(5);
-      expect(stacks.triangles, `${name} stack triangles`).toBeLessThanOrEqual(3500);
-      expect(stacks.drawCalls, `${name} stack draw calls`).toBeLessThanOrEqual(4);
+    for (const type of ["dirty-return", "sink", "dish-rack"] as const) {
+      const model = station(k, type);
+      setStackCounts(model, { plates: 99, bowls: 99 });
+      setHeatActive(model, true);
+      const pile = child(model, "stack");
+      const stacks = measure(pile);
+      expect(stacks.triangles, `${type} stack triangles`).toBeLessThanOrEqual(3500);
+      expect(stacks.drawCalls, `${type} stack draw calls`).toBe(1);
+      pile.visible = false;
+      const statics = measure(model);
+      expect(statics.triangles, `${type} static triangles`).toBeLessThanOrEqual(3500);
+      expect(statics.drawCalls, `${type} static draw calls`).toBeLessThanOrEqual(5);
     }
+  });
+
+  it("leave room under the faucet for a full sink", () => {
+    const sink = station(kit(), "sink");
+    setStackCounts(sink, { plates: 6, bowls: 4 });
+    const end = SINK.faucet[SINK.faucet.length - 1]?.[1] ?? 0;
+    expect(new Box3().setFromObject(child(sink, "stack"), true).max.y).toBeLessThan(end - 0.03);
+  });
+});
+
+describe("the dish rack", () => {
+  const SIDES = ["front", "right", "back", "left"] as const;
+  const joined = (k: RendererKit, type: StationType, side: ModelSide): Object3D =>
+    k.registry.createSync(`station:${type}`, { joined: side });
+  /** The height of the steel just inside the middle of a side. */
+  const edge = (model: Object3D, side: ModelSide): number => {
+    const [x, z] = { front: [0, 1], right: [1, 0], back: [0, -1], left: [-1, 0] }[side] as [
+      number,
+      number,
+    ];
+    model.updateMatrixWorld(true);
+    // Off the middle, clear of the pegs and of the faucet.
+    const from = new Vector3(x * 0.48 + z * 0.08, 3, z * 0.48 + x * 0.08);
+    const hits = new Raycaster(from, new Vector3(0, -1, 0)).intersectObject(
+      child(model, "steel"),
+      true,
+    );
+    return hits[0]?.point.y ?? 0;
+  };
+
+  it.each(SIDES)("shares one lip with the sink, open where they meet: %s", (side) => {
+    const k = kit();
+    for (const type of ["dish-rack", "sink"] as const) {
+      const model = joined(k, type, side);
+      for (const at of SIDES) {
+        const height = edge(model, at);
+        if (at === side) expect(height, `${type} ${at}`).toBeCloseTo(DIMENSIONS.counterTop, 4);
+        else expect(height, `${type} ${at}`).toBeGreaterThan(DIMENSIONS.counterTop + 0.01);
+      }
+      expectFitsFootprint(model, 0.5, 0.5, 1.6);
+      expectWithinBudget(model, "station");
+    }
+  });
+
+  it("keeps a sink without a rack as it is: no lip", () => {
+    const sink = station(kit(), "sink");
+    for (const side of SIDES) expect(edge(sink, side)).toBeCloseTo(DIMENSIONS.counterTop, 4);
+  });
+
+  it.each(SIDES)("keeps full piles apart, on the tile and clear of the pegs: %s", (side) => {
+    const k = kit();
+    const rack = joined(k, "dish-rack", side);
+    const boxOf = (plates: number, bowls: number): Box3 => {
+      setStackCounts(rack, { plates, bowls });
+      return new Box3().setFromObject(child(rack, "stack"), true);
+    };
+    const [plates, bowls] = [boxOf(10, 0), boxOf(0, 8)];
+    const middle = [plates, bowls].map((b) => b.getCenter(new Vector3()).setY(0));
+    const radius = [plates, bowls].map((b) => (b.max.x - b.min.x) / 2);
+    expect(middle[0]?.distanceTo(middle[1] ?? new Vector3())).toBeGreaterThan(
+      (radius[0] ?? 1) + (radius[1] ?? 1),
+    );
+    for (const box of [plates, bowls]) {
+      for (const v of [box.min.x, box.max.x, box.min.z, box.max.z])
+        expect(Math.abs(v)).toBeLessThanOrEqual(0.48);
+    }
+    // No taller than a chef's shoulders stand over a counter: 1.15 is where a station's ring floats.
+    expect(plates.max.y).toBeLessThan(1);
+    expect(bowls.max.y).toBeLessThan(1.15);
+    // Walk down from above every peg: a dish must not be hit first.
+    boxOf(10, 8);
+    rack.updateMatrixWorld(true);
+    const pegs = Array.from({ length: 6 }, (_, i) => -0.37 + (i * 0.74) / 5).map((along) =>
+      side === "back" ? [0.45, along] : [along, -0.45],
+    );
+    for (const [x = 0, z = 0] of pegs) {
+      const ray = new Raycaster(new Vector3(x, 3, z), new Vector3(0, -1, 0));
+      expect(ray.intersectObject(child(rack, "stack"))).toHaveLength(0);
+      expect(ray.intersectObject(child(rack, "body"))[0]?.point.y).toBeGreaterThan(0.75);
+    }
+  });
+
+  it("says where the next washed dish of each kind lands", () => {
+    const rack = station(kit(), "dish-rack");
+    setStackCounts(rack, { plates: 2, bowls: 0 });
+    const { plates, bowls, dishScale } = DISH_RACK;
+    const plate = stackPoint(rack, "plate");
+    expect(plate?.y).toBeCloseTo(0.62 + 2 * 0.039 * dishScale, 6);
+    expect(plate?.x).toBeCloseTo(plates[0], 1);
+    expect(plate?.z).toBeCloseTo(plates[1], 1);
+    const bowl = stackPoint(rack, "bowl");
+    expect(bowl?.y).toBeCloseTo(0.62, 6);
+    expect(bowl?.x).toBeCloseTo(bowls[0], 1);
   });
 });
 
 describe("icons", () => {
   const typesWithIcons = STATION_TYPES.filter((type) => STATION_ICON_OUTLINES[type] !== null);
 
-  it("give nine station types an outline, and none to the counter and the crate", () => {
-    expect(typesWithIcons).toHaveLength(9);
+  it("give ten station types an outline, and none to the counter and the crate", () => {
+    expect(typesWithIcons).toHaveLength(10);
     expect(STATION_ICON_OUTLINES.counter).toBeNull();
     expect(STATION_ICON_OUTLINES.crate).toBeNull();
   });

@@ -131,7 +131,7 @@ function heatLines(): Outline {
 
 /** A droplet: a round bottom and straight sides meeting in a point at the top. */
 function droplet(): Outline {
-  const r = 0.33;
+  const r = 0.31;
   const cy = -0.17;
   const tip: Point = [0, 0.5];
   // The sides touch the circle where the radius makes this angle with the vertical.
@@ -166,6 +166,29 @@ function bowl(): Outline {
     [-foot, footBottom],
     [foot, footBottom],
     ...arc(0, rimY, r, (3 * Math.PI) / 2 + footAngle, 2 * Math.PI, 8),
+  ]);
+}
+
+/** A plate standing in a rack: a disc between two posts on a bar. */
+function rackedPlate(): Outline {
+  const [half, post, bar] = [0.5, 0.1, 0.12];
+  const bottom = -0.42;
+  const floor = bottom + bar;
+  const top = floor + 0.36;
+  const r = 0.31;
+  const cy = floor + 0.29;
+  // The disc sinks into the bar: its outline starts and ends where it meets the bar's top.
+  const side = Math.acos((cy - floor) / r);
+  return normalise([
+    [-half, bottom],
+    [half, bottom],
+    [half, top],
+    [half - post, top],
+    [half - post, floor],
+    ...arc(0, cy, r, -Math.PI / 2 + side, (3 * Math.PI) / 2 - side, 20),
+    [-half + post, floor],
+    [-half + post, top],
+    [-half, top],
   ]);
 }
 
@@ -228,6 +251,7 @@ export const STATION_ICON_OUTLINES: Readonly<Record<StationType, Outline | null>
   stove: flame(),
   grill: heatLines(),
   sink: droplet(),
+  "dish-rack": rackedPlate(),
   "plate-stack": ring(),
   "bowl-stack": bowl(),
   "dirty-return": downArrow(),

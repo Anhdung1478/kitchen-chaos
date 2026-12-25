@@ -3,6 +3,7 @@ import { createBoard } from "./board.js";
 import { createCounter } from "./counter.js";
 import { createCrate } from "./crate.js";
 import { createDirtyReturn } from "./dirty-return.js";
+import { createDishRack } from "./dish-rack.js";
 import { createGrill } from "./grill.js";
 import { createServingWindow } from "./serving-window.js";
 import { createSink } from "./sink.js";
@@ -20,7 +21,7 @@ import {
 import { createTrash } from "./trash.js";
 
 /**
- * Every "station:<type>" and "tile:<type>" key, in template mode: built once per theme (and per crate ingredient),
+ * Every "station:<type>" and "tile:<type>" key, in template mode: built once per theme (and per crate ingredient, and per side on which a sink and its rack meet),
  * then cloned; clones share geometry and materials and own their dynamic children (heat, water, stacks, planks).
  */
 export function registerStations(registry: ModelRegistry): void {
@@ -31,6 +32,7 @@ export function registerStations(registry: ModelRegistry): void {
   registry.register("station:stove", createStove, options);
   registry.register("station:grill", createGrill, options);
   registry.register("station:sink", createSink, options);
+  registry.register("station:dish-rack", createDishRack, options);
   registry.register("station:plate-stack", (ctx) => createStackStation(ctx, "plate"), options);
   registry.register("station:bowl-stack", (ctx) => createStackStation(ctx, "bowl"), options);
   registry.register("station:dirty-return", createDirtyReturn, options);

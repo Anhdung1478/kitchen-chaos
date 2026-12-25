@@ -15,7 +15,7 @@ function contextFor(kit: ReturnType<typeof createRendererKit>, key: string): Mod
   return {
     key,
     parsed,
-    variant: { theme: "starter-kitchen", ingredient: null, layout: null },
+    variant: { theme: "starter-kitchen", ingredient: null, layout: null, joined: null },
     kit,
   };
 }

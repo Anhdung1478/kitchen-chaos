@@ -79,7 +79,9 @@ export function counterStation(ctx: ModelContext, spec: CounterStationSpec): Obj
   if (icon !== null && STATION_ICON_OUTLINES[spec.type] !== null)
     layers.push(iconLayer(spec.type, icon, icon.scale));
   layers.push(...(spec.layers ?? []));
-  return modelRoot(ctx, `station:${spec.type}|${theme}`, layers, spec.extras?.() ?? [], {
+  const { joined } = ctx.variant;
+  const id = `station:${spec.type}|${theme}${joined === null ? "" : `|${joined}`}`;
+  return modelRoot(ctx, id, layers, spec.extras?.() ?? [], {
     anchors: spec.anchors,
     footprint: COUNTER_FOOTPRINT,
   });

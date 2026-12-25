@@ -1,12 +1,13 @@
-import { InstancedMesh, Mesh, type BufferGeometry, type Object3D } from "three";
+import { Mesh, type BufferGeometry, type Object3D } from "three";
 import { describe, expect, it } from "vitest";
 import {
   bowlGeometry,
   lacquerBowlGeometry,
   lacquerRimGeometry,
   plateGeometry,
+  plateRimGeometry,
 } from "../cookware/containers";
-import { setStackCounts } from "../cookware/stacks";
+import { getStackCounts, setStackCounts } from "../cookware/stacks";
 import { createRendererKit, type RendererKit } from "../kit";
 import { dressBowls } from "./bowls";
 
@@ -60,29 +61,41 @@ describe("dressBowls", () => {
     ["station:dirty-return", true],
     ["station:sink", true],
     ["station:bowl-stack", false],
+    ["station:dish-rack", false],
   ] as const)("darkens the bowls of %s, not its plates, and keeps their counts", (key, dirty) => {
     const kit = createRendererKit();
-    const parts = (model: Object3D, kind: "plate" | "bowl") => {
-      const all: { geometry: unknown; count: number; visible: boolean }[] = [];
-      model.traverse((o) => {
-        if (o instanceof InstancedMesh && o.name.startsWith(`stack-${kind}`)) {
-          all.push({ geometry: o.geometry, count: o.count, visible: o.visible });
-        }
-      });
-      return all;
-    };
-    const counts = (list: ReturnType<typeof parts>) => list.map((p) => [p.count, p.visible]);
     const [dressed, plain] = [kit.registry.createSync(key), kit.registry.createSync(key)];
+    const colorsOf = (model: Object3D): number[] => {
+      const pile = model.getObjectByName("stack");
+      if (!(pile instanceof Mesh)) throw new Error("no pile");
+      return Array.from((pile.geometry as BufferGeometry).getAttribute("color").array);
+    };
+    // The pile holds its bowls last, the top one at the very end.
+    const top = Array.from(lacquerBowlGeometry(kit, dirty).getAttribute("color").array);
+    const rim = lacquerRimGeometry(kit, dirty).getAttribute("color").count * 3;
     for (const s of [dressed, plain]) setStackCounts(s, { plates: 2, bowls: 3 });
+    const counts = getStackCounts(plain);
     dressBowls(dressed, kit, RAMEN);
-    const [full, rim] = [lacquerBowlGeometry(kit, dirty), lacquerRimGeometry(kit, dirty)];
-    expect(parts(dressed, "bowl").map((p) => p.geometry)).toEqual([rim, full]);
-    expect(counts(parts(dressed, "bowl"))).toEqual(counts(parts(plain, "bowl")));
-    expect(parts(dressed, "plate")).toEqual(parts(plain, "plate"));
-    // One bowl left: drawn whole, still dark.
+    expect(getStackCounts(dressed)).toEqual(counts);
+    const [dark, light] = [colorsOf(dressed), colorsOf(plain)];
+    expect(dark).toHaveLength(light.length);
+    expect(dark.slice(-top.length)).toEqual(top);
+    expect(light.slice(-top.length)).not.toEqual(top);
+    const bowls = top.length + 2 * rim;
+    expect(dark.slice(-bowls, -top.length)).not.toEqual(light.slice(-bowls, -top.length));
+    // The plates under them are as they were.
+    const plates =
+      counts?.plates === 0
+        ? 0
+        : 3 *
+          (plateRimGeometry(kit, dirty).getAttribute("color").count +
+            plateGeometry(kit, dirty).getAttribute("color").count);
+    expect(dark.slice(0, plates)).toEqual(light.slice(0, plates));
+    expect(dark).toHaveLength(plates + bowls);
+    // One bowl left, and one that comes after an empty pile: drawn whole, still dark.
+    setStackCounts(dressed, { plates: 0, bowls: 0 });
     setStackCounts(dressed, { plates: 0, bowls: 1 });
-    expect(parts(dressed, "bowl")[0]).toEqual({ geometry: full, count: 1, visible: true });
-    expect(parts(plain, "bowl").map((p) => p.geometry)).not.toContain(full);
+    expect(colorsOf(dressed)).toEqual(top);
     kit.dispose();
   });
 });

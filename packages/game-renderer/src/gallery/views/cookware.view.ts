@@ -9,7 +9,7 @@ import {
 } from "three";
 import { setCookwareLiquid, type LiquidKind } from "../../cookware/liquid";
 import { setSteamerLid } from "../../cookware/steamer";
-import { createStackMesh, setStackCounts } from "../../cookware/stacks";
+import { createPile, setStackCounts } from "../../cookware/stacks";
 import { bakeParts } from "../../geometry";
 import { getModelMeta } from "../../meta";
 import { FOOD, THEMES } from "../../style/palette";
@@ -213,13 +213,11 @@ async function buildStacks(ctx: GalleryContext, content: Group): Promise<void> {
   };
   for (const [r, row] of STACK_ROWS.entries()) {
     row.forEach((cell, c) => {
-      const mesh = createStackMesh(
-        ctx.kit,
-        cell.kind,
-        cell.dirty,
-        cell.kind === "plate" ? 10 : 8,
-        cell.kind === "plate" ? 0.03 : 0.06,
-      );
+      const mesh = createPile(ctx.kit, {
+        dirty: cell.dirty,
+        plates: cell.kind === "plate" ? 10 : 0,
+        bowls: cell.kind === "bowl" ? 8 : 0,
+      });
       setStackCounts(mesh, { plates: cell.count, bowls: cell.count });
       place(mesh, cell.label, c, r);
     });
