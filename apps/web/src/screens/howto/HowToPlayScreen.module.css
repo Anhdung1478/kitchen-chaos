@@ -145,16 +145,17 @@
   font-weight: 800;
 }
 
+/* Each column runs on by itself, so that a short tip beside a long one leaves no hole. */
 .tips {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(26rem, 1fr));
-  gap: var(--kc-space-2) var(--kc-space-5);
+  columns: 26rem 2;
+  column-gap: var(--kc-space-5);
 }
 
 /* A brass bead before each. */
 .tips li {
   position: relative;
-  padding-left: var(--kc-space-4);
+  break-inside: avoid;
+  padding: 0 0 var(--kc-space-2) var(--kc-space-4);
 }
 
 .tips li::before {
@@ -303,8 +304,11 @@
 }
 
 @media (max-width: 900px) {
-  .recipes,
-  .tips {
+  .recipes {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .tips {
+    columns: 1;
   }
 }

@@ -231,7 +231,7 @@ export const vi: Messages = {
     },
     orderEvery: "Cứ {s} giây có đơn mới",
     maxOrders: "Tối đa {n} đơn cùng lúc",
-    orderTime: "Mỗi đơn chờ {s} giây",
+    orderTime: "Đơn chờ {s} giây",
     stars: "Mốc điểm sao",
     plates: "Đĩa: {n}",
     bowls: "Tô: {n}",
