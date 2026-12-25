@@ -1,4 +1,4 @@
-// Which dish a chef gets from a dish rack (contracts §5.4). The rack holds washed plates and washed bowls
+// Which dish a chef gets from a dish rack (contracts §5.4). The rack holds clean plates and clean bowls
 // at once, and one key press takes one dish: the one that the oldest order without a dish needs. Server and
 // client count from the same things, so that the prompt names the dish the key gives.
 import type { ContainerKind, RecipeDef } from "@kc/game-content";

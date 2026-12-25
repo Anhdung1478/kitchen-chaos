@@ -30,8 +30,8 @@ export interface StationInstance {
   /** The one item on top (holdsItem types). On a stack: its last dish, with food on it, while clean is 0. Index maintained only by items/ */
   itemId: number | null;
   clean: number; // plate-stack / bowl-stack: clean containers
-  rackPlates: number; // dish-rack: washed plates
-  rackBowls: number; // dish-rack: washed bowls
+  rackPlates: number; // dish-rack: clean plates
+  rackBowls: number; // dish-rack: clean bowls
   dirtyPlates: number; // sink, dirty-return
   dirtyBowls: number; // sink, dirty-return
   workTicks: number; // sink: washing work toward the next dish

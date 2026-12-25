@@ -35,7 +35,7 @@ export interface StationView {
   type: StationType;
   onFire: boolean;
   item: ItemView | null;
-  /** plate-stack, bowl-stack: clean count. dish-rack: washed plates + bowls. sink, dirty-return: dirtyPlates + dirtyBowls. Otherwise 0. */
+  /** plate-stack, bowl-stack: clean count. dish-rack: clean plates + bowls. sink, dirty-return: dirtyPlates + dirtyBowls. Otherwise 0. */
   count: number;
   /** plate-stack, bowl-stack, dish-rack: the kind of clean dish E takes here, null when there is none. Otherwise null. */
   gives: ContainerKind | null;
