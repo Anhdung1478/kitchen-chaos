@@ -258,7 +258,7 @@ describe("stepFlights", () => {
 
 // ---- a miss ----------------------------------------------------------------------------------
 
-describe("stepFlights: a throw that nothing takes goes to the nearest free counter", () => {
+describe("stepFlights: a throw that nothing takes goes to a free counter on its side", () => {
   it("at the end of its range over the floor", () => {
     const state = setup();
     const id = throwPork(state, 1.5, 2.5, 0);

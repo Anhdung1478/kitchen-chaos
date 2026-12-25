@@ -50,7 +50,7 @@ export interface FuzzTotals {
   /** Ignitions by a spread: each draws the match rng exactly once; only orders and embers also draw (§5.6). */
   fireSpreads: number;
   fireOuts: number;
-  /** Throws nothing took that went to the nearest free counter. */
+  /** Throws nothing took that went to a free counter. */
   missesOnCounters: number;
   /** Throws nothing took while no counter in the kitchen was free: the item is lost (O-21). */
   lostToWater: number;

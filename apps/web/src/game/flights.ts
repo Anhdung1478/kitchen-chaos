@@ -29,7 +29,7 @@ const FALL_TICKS = 6;
 /** The way from the last known position to the landing place takes at most this long, in ticks. */
 const LANDING_MAX_TICKS = 12;
 /**
- * The hop of a missed throw to the nearest free counter: at the speed of the throw, but never shorter
+ * The hop of a missed throw to the counter the server chose: at the speed of the throw, but never shorter
  * than an eye needs to follow it, and never so long that the item seems to be nowhere; in ticks.
  */
 const HOP_MIN_TICKS = 15;
