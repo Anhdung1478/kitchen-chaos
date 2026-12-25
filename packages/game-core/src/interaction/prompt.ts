@@ -39,6 +39,14 @@ function kindOfDef(def: string): ItemKind {
   }
 }
 
+/** What the chef in `slot` holds, or null. */
+export function heldSnapOf(items: ReadonlyMap<number, ItemSnap>, slot: number): ItemSnap | null {
+  for (const snap of items.values()) {
+    if (snap.loc.t === "held" && snap.loc.slot === slot) return snap;
+  }
+  return null;
+}
+
 /** The snaps lying inside item `id`, in `index` order. */
 function childrenOf(items: ReadonlyMap<number, ItemSnap>, id: number): ItemSnap[] {
   const out: ItemSnap[] = [];
@@ -52,7 +60,7 @@ function indexOf(snap: ItemSnap): number {
   return snap.loc.t === "in" ? snap.loc.index : 0;
 }
 
-function itemViewOf(items: ReadonlyMap<number, ItemSnap>, snap: ItemSnap): ItemView {
+export function itemViewOf(items: ReadonlyMap<number, ItemSnap>, snap: ItemSnap): ItemView {
   return {
     id: snap.id,
     kind: kindOfDef(snap.def),
@@ -63,7 +71,7 @@ function itemViewOf(items: ReadonlyMap<number, ItemSnap>, snap: ItemSnap): ItemV
   };
 }
 
-function stationViewOf(
+export function stationViewOf(
   items: ReadonlyMap<number, ItemSnap>,
   s: StationInstance,
   snap: StationSnap | undefined,
@@ -130,11 +138,10 @@ export function promptFor(input: SnapViewInput): Prompt {
   const { slot, body, level, items, stations, menu, justTook, fires = [] } = input;
   const burns = (x: number, y: number): boolean => fires.some((f) => f.x === x && f.y === y);
 
-  let heldSnap: ItemSnap | null = null;
+  const heldSnap = heldSnapOf(items, slot);
   const floorItems: { id: number; tx: number; ty: number }[] = [];
   for (const snap of items.values()) {
-    if (snap.loc.t === "held" && snap.loc.slot === slot) heldSnap = snap;
-    else if (snap.loc.t === "floor") {
+    if (snap.loc.t === "floor") {
       const tx = (snap.loc.x - 50) / 100;
       const ty = (snap.loc.y - 50) / 100;
       if (!burns(tx, ty)) floorItems.push({ id: snap.id, tx, ty }); // E takes nothing out of a fire

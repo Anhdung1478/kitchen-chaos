@@ -44,6 +44,7 @@ export {
   selectPrepKind,
   promptFor,
   finishedDishOf,
+  throwAimFor,
   type Target,
   type TargetCandidates,
   type ItemView,
@@ -54,6 +55,8 @@ export {
   type PrepKind,
   type SnapViewInput,
   type Prompt,
+  type ThrowAimInput,
+  type FlightEnd,
 } from "./interaction";
 export { type Order } from "./orders";
 export { tipFor, starsFor, type ScoreState } from "./scoring";

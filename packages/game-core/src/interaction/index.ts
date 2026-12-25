@@ -7,3 +7,4 @@ export * from "./prep";
 export * from "./throw";
 export * from "./flight";
 export * from "./prompt";
+export * from "./aim";
