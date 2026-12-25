@@ -115,8 +115,8 @@ describe("budgets: every model is within its family", () => {
     expect(m.drawCalls, `${key} draw calls`).toBeLessThanOrEqual(budget.drawCalls);
   });
 
-  it("keeps each live stack of a station within 3,500 triangles and 4 draw calls", () => {
-    for (const type of ["plate-stack", "bowl-stack", "dirty-return", "sink"]) {
+  it("keeps the live dishes of each station within 3,500 triangles and one draw call", () => {
+    for (const type of ["plate-stack", "bowl-stack", "dirty-return", "sink", "dish-rack"]) {
       const object = kit.registry.createSync(`station:${type}`);
       setStackCounts(object, { plates: 99, bowls: 99 });
       const parts = liveParts(object);
@@ -124,7 +124,7 @@ describe("budgets: every model is within its family", () => {
       expect(parts.length, `${type} dynamic parts`).toBeGreaterThan(0);
       for (const part of parts) {
         expect(part.triangles, `${type} ${part.name} live triangles`).toBeLessThanOrEqual(3500);
-        expect(part.drawCalls, `${type} ${part.name} live draw calls`).toBeLessThanOrEqual(4);
+        expect(part.drawCalls, `${type} ${part.name} live draw calls`).toBeLessThanOrEqual(1);
       }
     }
   });
@@ -147,7 +147,36 @@ describe("budgets: levels", () => {
   });
 });
 
-/** Every stage of every chapter, each with the stations that four players get. */
+/**
+ * The layout with a dish rack beside its sink. A stage that has none yet gets one: in the place of a plain counter,
+ * else on the floor, as one more station.
+ */
+function withRack(layout: LevelLayout): LevelLayout {
+  if (layout.stations.some((s) => s.type === "dish-rack")) return layout;
+  const sink = layout.stations.find((s) => s.type === "sink");
+  if (sink === undefined) throw new Error("no sink");
+  const beside = [
+    [0, -1],
+    [0, 1],
+    [-1, 0],
+    [1, 0],
+  ].map(([dx = 0, dy = 0]) => ({ x: sink.x + dx, y: sink.y + dy }));
+  const at = (x: number, y: number) => layout.stations.find((s) => s.x === x && s.y === y);
+  const counter = beside.map(({ x, y }) => at(x, y)).find((s) => s?.type === "counter");
+  if (counter !== undefined)
+    return {
+      ...layout,
+      stations: layout.stations.map((s) => (s === counter ? { ...s, type: "dish-rack" } : s)),
+    };
+  const floor = beside.find(
+    ({ x, y }) => layout.tiles[y * layout.width + x] === "floor" && at(x, y) === undefined,
+  );
+  if (floor === undefined) throw new Error("no room for a dish rack");
+  const id = Math.max(...layout.stations.map((s) => s.id)) + 1;
+  return { ...layout, stations: [...layout.stations, { id, type: "dish-rack", ...floor }] };
+}
+
+/** Every stage of every chapter, each with a dish rack and with the stations that four players get. */
 const CONTENT = listLevels().map((def) => {
   const rows = def.grid.map((row) => [...row]);
   for (const { x, y, symbol } of def.profiles["4"].extraStations) {
@@ -162,13 +191,18 @@ const CONTENT = listLevels().map((def) => {
     def.crates as Record<string, IngredientId>,
     { ...(cars && { lanes: cars.lanes }), ...(turning && { planks: turning.planks }) },
   );
-  return { id: def.id, layout };
+  const { plateCount: plates, bowlCount: bowls } = def.profiles["4"];
+  return { id: def.id, layout: withRack(layout), dishes: { plates, bowls } };
 });
 /** A theme that no stage has is tried with its fixture. */
 const STAGES = [
   ...CONTENT,
   ...LEVEL_THEMES.filter((theme) => CONTENT.every((s) => s.layout.theme !== theme)).map(
-    (theme) => ({ id: `${theme} (fixture)`, layout: fixtureLayout(theme) }),
+    (theme) => ({
+      id: `${theme} (fixture)`,
+      layout: withRack(fixtureLayout(theme)),
+      dishes: { plates: 6, bowls: 5 },
+    }),
   ),
 ];
 type Stage = (typeof STAGES)[number];
@@ -218,19 +252,28 @@ const ITEM_KEYS = ALL_MODEL_KEYS.filter((k) => {
 });
 
 /**
- * A level with everything on the move, four chefs, 40 items, every effect, text and overlays, and the outline of the
- * station that takes the most draw calls to outline as the level starts, after one second.
+ * A level with everything on the move, all the dishes of the stage in every place that can hold them (the clean
+ * stacks, the dirty return, the sink and the dish rack, all at once), four chefs, 40 items, every effect, text and
+ * overlays, and the outline of the station that takes the most draw calls to outline, after one second.
  *
- * Left out: a faced sink holding dirty dishes, and lit stoves and grills. With the outline of such a sink, 14 of the
- * 30 stages pass 140 draw calls (146 at the most); with every heat lit as well, 24 of 30 do (154 at the most). On
- * the other side, a match has far fewer than 40 loose items: in the busiest real four-chef match measured (stage 5-5),
- * this pass drew 87 calls.
+ * Left out: the running water of the sink, and lit stoves and grills. With the water, 2 of the 30 stages pass 140 draw
+ * calls (141 both); with every heat lit as well, 23 of 30 do (148 at the most). On the other side, a match has far
+ * fewer than 40 loose items, and each dish in one place only: in the busiest real four-chef match measured (stage
+ * 5-5), this pass drew 87 calls.
  */
-function busyFrame(kit: RendererKit, layout: LevelLayout, fires: readonly LevelStationLayout[]) {
+function busyFrame(
+  kit: RendererKit,
+  { layout, dishes }: Stage,
+  fires: readonly LevelStationLayout[],
+) {
   const scene = new Scene();
   const level = buildLevel(kit, layout);
   scene.add(level.root);
   moveEverything(kit, level);
+  for (const s of layout.stations) {
+    setStackCounts(level.station(s.id), dishes);
+    setStackCounts(level.stationProxy(s.id), dishes);
+  }
   const chefs = CHEF_IDS.slice(0, 4).map((id, i) => {
     const chef = createChef(kit, id, { slot: i as 0 | 1 | 2 | 3 });
     chef.root.position.set(3 + i, 0, 4);
@@ -290,14 +333,17 @@ function busyFrame(kit: RendererKit, layout: LevelLayout, fires: readonly LevelS
 /** The game's rule: with more fires than this they share the smoke and the sparks of so many. */
 const FULL_FIRES = 8;
 const burnable = ({ layout }: Stage): LevelStationLayout[] =>
-  layout.stations.filter((s) => STATION_TYPES[s.type].flammable);
+  layout.stations.filter(
+    ({ type }) => (STATION_TYPES as Partial<typeof STATION_TYPES>)[type as "sink"]?.flammable,
+  );
 
 describe("budgets: a busy frame", () => {
   // The whole frame, the floating restaurant's water plane (left out of the static stats) too. A kit for each: what a
   // stage before it did to the clock must not choose which lamps are lit.
-  it.each(STAGES)("$id stays within 140 draw calls and 300,000 triangles", ({ id, layout }) => {
+  it.each(STAGES)("$id stays within 140 draw calls and 300,000 triangles", (stage) => {
+    const { id, layout } = stage;
     const own = createRendererKit();
-    const { scene, stats, faced, outline } = busyFrame(own, layout, []);
+    const { scene, stats, faced, outline } = busyFrame(own, stage, []);
     note(
       `frame ${layout.theme.padEnd(20)} ${id.padEnd(20)} (level, 4 chefs, 40 items, fx, text, overlays, outline) ${stats.triangles} tri ${stats.drawCalls} calls (${outline} for the ${faced.type})`,
     );
@@ -318,7 +364,7 @@ describe("budgets: a busy frame", () => {
     (stage) => {
       const own = createRendererKit();
       const fires = burnable(stage);
-      const { stats } = busyFrame(own, stage.layout, fires);
+      const { stats } = busyFrame(own, stage, fires);
       note(
         `ablaze ${stage.id.padEnd(20)} ${fires.length} fires ${stats.triangles} tri ${stats.drawCalls} calls`,
       );
