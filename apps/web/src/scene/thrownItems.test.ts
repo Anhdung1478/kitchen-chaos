@@ -3,7 +3,7 @@
 import { buildLevel, createRendererKit, type LevelView, type RendererKit } from "@kc/game-renderer";
 import { Scene, Vector3, type Object3D } from "three";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ThrowScene } from "../game/testing/throwScene";
+import { ThrowScene, type Stand } from "../game/testing/throwScene";
 import { FLOOR_ITEM_Y, FLY_Y } from "./coords";
 import { mountKitchen, type Kitchen } from "./KitchenScene";
 import { levelLayoutFrom } from "./levelLayout";
@@ -25,9 +25,12 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function open(levelId?: string): { game: ThrowScene; kitchen: Kitchen; level: LevelView } {
+function open(
+  levelId?: string,
+  mine: 0 | 1 = 0,
+): { game: ThrowScene; kitchen: Kitchen; level: LevelView } {
   const scene = new Scene();
-  game = new ThrowScene(levelId === undefined ? {} : { levelId });
+  game = new ThrowScene({ mine, ...(levelId === undefined ? {} : { levelId }) });
   level = buildLevel(kit, levelLayoutFrom(game.runtime.level));
   scene.add(level.root);
   kitchen = mountKitchen(kit, scene, game.runtime, level);
@@ -133,6 +136,76 @@ describe("a thrown item in the scene", () => {
     const at = k.items.objectFor(id)!.getWorldPosition(new Vector3());
     expect(at.distanceTo(l.itemAnchor(loc.id, new Vector3()))).toBeLessThan(1e-6);
   });
+
+  /** A chef touching the station of that type, facing it: the flight is over in three ticks. */
+  function against(g: ThrowScene, type: string): { stand: Stand; id: number } {
+    const { stations, stationIdAt, tiles, width } = g.runtime.level;
+    for (const s of stations.filter((x) => x.type === type)) {
+      for (const [dx, dy, facing] of [
+        [-1, 0, 0],
+        [0, -1, 64],
+        [1, 0, 128],
+        [0, 1, 192],
+      ] as const) {
+        const i = (s.y + dy) * width + s.x + dx;
+        if (stationIdAt[i] !== 0 || tiles[i] !== "floor") continue;
+        const stand = { x: s.x + 0.5 + dx * 0.86, y: s.y + 0.5 + dy * 0.86, facing };
+        return { stand, id: s.id };
+      }
+    }
+    throw new Error(`nobody can stand at the ${type}`);
+  }
+
+  const TOUCHED = [
+    "trash",
+    "stove",
+    "serving-window",
+    "sink",
+    "counter",
+    "board",
+    "full counter",
+    "chef",
+  ];
+  const CASES = TOUCHED.flatMap((what) =>
+    [0, 1, 2].flatMap((phase) => ([0, 1] as const).map((mine) => ({ what, phase, mine }))),
+  );
+  it.each(CASES)(
+    "thrown right up against a $what, $phase ticks after a snapshot, seen by slot $mine: it leaves the hands and arrives",
+    ({ what, phase, mine }) => {
+      const { game: g, kitchen: k, level: l } = open(undefined, mine);
+      const id = g.takeFromCrate(0);
+      if (what === "chef") {
+        g.stand(0, { x: 4.5, y: 2.5, facing: 0 });
+        g.stand(1, { x: 5.2, y: 2.5, facing: 128 });
+      } else {
+        const { stand, id: at } = against(g, what === "full counter" ? "counter" : what);
+        g.stand(0, stand);
+        g.stand(1, { x: 10.5, y: 6.5, facing: 0 });
+        // On fire it takes nothing, as a full one.
+        const s = g.state.level.stations[at - 1]!;
+        if (what === "full counter") s.fire = { spreadTicks: 0, sprayTicks: 0 };
+      }
+      for (let i = 0; i < 12 || g.state.tick % 3 !== phase; i++) k.frame(g.tick(), 1 / 60);
+      const seen = throwAndWatch(g, k, id);
+      const air = seen.flatMap((s, i) => (s.inHandsOf === null && s.at !== null ? [i] : []));
+      const loc = g.runtime.view.items.get(id)?.loc;
+      expect(loc?.t).toBe(what === "chef" ? "held" : "station");
+      if (loc?.t === "station") {
+        const end = l.itemAnchor(loc.id, new Vector3());
+        const first = seen.findIndex((s) => s.at !== null && s.at.distanceTo(end) < 1e-6);
+        const way = air.filter((i) => i < first);
+        expect(way.length).toBeGreaterThanOrEqual(5);
+        expect(seen.at(-1)!.at!.distanceTo(end)).toBeLessThan(1e-6);
+      } else {
+        expect(air.length).toBeGreaterThanOrEqual(5);
+        expect(seen.at(-1)!.inHandsOf).toBe(1);
+      }
+      expect(seen.every((s) => s.at !== null)).toBe(true);
+      for (let i = 1; i < seen.length; i++) {
+        expect(flat(seen[i]!.at!, seen[i - 1]!.at!), `frame ${i}`).toBeLessThan(0.5);
+      }
+    },
+  );
 
   /** Every item of the view stands in the scene, visible (contents of a dish may be hidden). */
   function expectAllDrawn(g: ThrowScene, k: Kitchen): void {

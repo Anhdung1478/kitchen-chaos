@@ -226,6 +226,47 @@ describe("a thrown item is drawn to the end of its flight", () => {
     expect(drawn[last]!.at!.fall).toBeGreaterThan(0.7);
   });
 
+  describe("from right beside a trash can, over before a snapshot shows it", () => {
+    /** Slot 0 touches the trash can, and the next tick is the one after a snapshot. */
+    function atTheTrash(s: ThrowScene): void {
+      const trash = s.state.level.stations.find((x) => x.type === "trash")!;
+      const side = s.state.level.stationIdAt[trash.y * s.state.level.width + trash.x + 1] === 0;
+      s.stand(0, {
+        x: trash.x + 0.5 + (side ? 0.86 : -0.86),
+        y: trash.y + 0.5,
+        facing: side ? 128 : 0,
+      });
+      do s.tick();
+      while (s.state.tick % 3 !== 0);
+    }
+
+    it("is heard to land when it is seen to, after a hop", () => {
+      const s = open();
+      const id = s.takeFromCrate(0);
+      atTheTrash(s);
+      const drawn = throwIt(s, id);
+      expect(drawn.some((d) => d.view?.loc.t === "fly")).toBe(false); // the case this test is about
+      const { last } = flight(drawn);
+      expect(Math.max(...drawn.map((d) => d.at?.hop ?? 0))).toBeGreaterThan(0.3);
+      expect(tickOf(drawn, "throw")).toBe(0);
+      expect(tickOf(drawn, "place")).toBe(last + 1);
+      expect(drawn.flatMap((d) => d.seen).filter((e) => e === "place")).toHaveLength(1);
+      expect(s.runtime.inFlight(id)).toBe(false);
+    });
+
+    it("with no free counter it falls from the hands", () => {
+      const s = open();
+      for (const st of s.state.level.stations) {
+        if (st.type === "counter") st.fire = { spreadTicks: 0, sprayTicks: 0 };
+      }
+      const id = s.takeFromCrate(0);
+      atTheTrash(s);
+      const drawn = throwIt(s, id);
+      expect(s.runtime.view.items.has(id)).toBe(false);
+      expect(Math.max(...drawn.map((d) => d.at?.fall ?? 0))).toBeGreaterThan(0.7);
+    });
+  });
+
   it("picked up again at once: it goes on to the chef who took it, and the sounds keep their order", () => {
     const s = open();
     const id = s.takeFromCrate(0);

@@ -5,7 +5,10 @@
 // one it goes on to its landing place at the speed of the throw; a throw nothing took goes there in a
 // second hop, to the counter the server chose. What the server says happened to
 // the item in the meantime (a catch, a landing on a station) is held back until it is seen.
+// A throw from right beside a station can start and end between two snapshots: the event tells of it, and
+// its way is drawn from the hands of the chef.
 // Pure: no clock and no DOM; the caller passes the ticks.
+import { TUNING } from "@kc/game-content";
 import { SNAPSHOT_EVERY_TICKS } from "@kc/shared";
 import type { GameEvent } from "../net/protocol";
 import { TICK_RATE } from "../net/protocol";
@@ -31,6 +34,8 @@ const LANDING_MAX_TICKS = 12;
  */
 const HOP_MIN_TICKS = 15;
 const HOP_MAX_TICKS = 30;
+/** A throw is seen in the air at least this long, however near the place that takes it; in ticks. */
+const FLIGHT_MIN_TICKS = 6;
 /** The height of the hop over its middle, in tiles: a part of it for every tile it goes, up to a limit. */
 const HOP_HEIGHT = 0.4;
 const HOP_HEIGHT_PER_TILE = 0.1;
@@ -62,8 +67,16 @@ interface HeldEvent {
   atTick: number;
 }
 
+/** A throw the server told of, until the next snapshot shows what became of it. */
+interface Launch {
+  slot: number;
+  readonly held: HeldEvent[];
+}
+
 interface Flight {
   readonly poses: PoseBuffer;
+  /** No snapshot showed it in the air: it starts from the hands of this slot, where they are drawn. */
+  hands: number | null;
   /** The slot whose hands it left, or −1. */
   readonly from: number;
   /** Nothing of the flight has been drawn yet: the item is still where it was. */
@@ -107,6 +120,16 @@ function isAhead(f: Flight, tile: { x: number; y: number }): boolean {
   return false;
 }
 
+/** Where a chef holds an item, and which way a throw leaves from there. */
+function handsOf(chef: Chefs[number]): Pose2D {
+  const { x, y, facing } = chef;
+  return {
+    x: x + Math.cos(facing) * HAND_REACH,
+    y: y + Math.sin(facing) * HAND_REACH,
+    facing,
+  };
+}
+
 /** The item an event is about, when what it tells is seen on that item. */
 function handledItem(e: GameEvent): number | null {
   switch (e.e) {
@@ -123,6 +146,7 @@ function handledItem(e: GameEvent): number | null {
 
 export class Flights {
   private readonly flights = new Map<number, Flight>();
+  private readonly launches = new Map<number, Launch>();
   /** Who held each item in the newest snapshot. */
   private readonly holders = new Map<number, number>();
 
@@ -152,18 +176,10 @@ export class Flights {
       let f = this.flights.get(item.id);
       if (f === undefined) {
         f = {
-          poses: new PoseBuffer(),
-          from: this.holders.get(item.id) ?? -1,
+          ...this.newFlight(item.id, tick, { x, y, facing }),
           waiting: !first,
-          firstTick: tick,
-          lastTick: tick,
           airborne: true,
-          landed: false,
-          landing: null,
-          speed: 0,
-          pose: { x, y, facing, fall: 0, hop: 0 },
-          drawnTick: tick,
-          held: [],
+          held: this.launches.get(item.id)?.held ?? [],
         };
         this.flights.set(item.id, f);
       } else if (!f.airborne) {
@@ -181,6 +197,12 @@ export class Flights {
       f.lastTick = tick;
       f.speed = Math.hypot(dx, dy) / TICK_RATE;
     }
+    for (const [id, { slot, held }] of this.launches) {
+      if (first || this.flights.has(id)) continue;
+      const f = this.newFlight(id, tick, { x: 0, y: 0, facing: 0 });
+      this.flights.set(id, { ...f, hands: slot, speed: TUNING.throwSpeed / TICK_RATE, held });
+    }
+    this.launches.clear();
     for (const [id, f] of this.flights) {
       const item = view.items.get(id);
       if (item?.loc.t === "fly") continue;
@@ -195,12 +217,34 @@ export class Flights {
     return over;
   }
 
+  private newFlight(id: number, tick: number, at: Pose2D): Flight {
+    return {
+      poses: new PoseBuffer(),
+      hands: null,
+      from: this.holders.get(id) ?? -1,
+      waiting: true,
+      firstTick: tick,
+      lastTick: tick,
+      airborne: false,
+      landed: false,
+      landing: null,
+      speed: 0,
+      pose: { ...at, fall: 0, hop: 0 },
+      drawnTick: tick,
+      held: [],
+    };
+  }
+
   /** Keeps an event about an item in flight until it is seen; false = nothing to wait for. */
   hold(event: GameEvent, atTick: number): boolean {
     const id = handledItem(event);
-    const f = id === null ? undefined : this.flights.get(id);
-    if (f === undefined) return false;
-    f.held.push({ event, atTick });
+    if (id === null) return false;
+    const waiting = (this.flights.get(id) ?? this.launches.get(id))?.held;
+    if (waiting === undefined) {
+      if (event.e === "throw") this.launches.set(id, { slot: event.slot, held: [] });
+      return false;
+    }
+    waiting.push({ event, atTick });
     return true;
   }
 
@@ -221,6 +265,16 @@ export class Flights {
     };
     for (const [id, f] of this.flights) {
       if (f.waiting && renderTick < f.firstTick) continue;
+      if (f.waiting && f.hands !== null) {
+        const thrower = chefs.find((c) => c.slot === f.hands);
+        if (thrower === undefined) {
+          f.held.forEach(see);
+          this.flights.delete(id);
+          continue;
+        }
+        Object.assign(f.pose, handsOf(thrower));
+        f.poses.push(f.lastTick, f.pose);
+      }
       f.waiting = false;
       if (f.airborne || renderTick <= f.lastTick) {
         f.poses.sample(renderTick, f.pose);
@@ -264,7 +318,11 @@ export class Flights {
       // Only a place the flight was not heading for is hopped to; whoever takes the item on its way
       // there gets it straight into the hands.
       const hops = f.landing === null && place.tile !== undefined && !isAhead(f, place.tile);
-      const least = hops ? HOP_MIN_TICKS : place.fall === 1 || pose.fall > 0 ? FALL_TICKS : 0;
+      const least = hops
+        ? HOP_MIN_TICKS
+        : place.fall === 1 || pose.fall > 0
+          ? FALL_TICKS
+          : FLIGHT_MIN_TICKS - (f.drawnTick - f.firstTick);
       const most = hops ? HOP_MAX_TICKS : LANDING_MAX_TICKS;
       f.landing = {
         to: place.to,
@@ -313,8 +371,7 @@ export class Flights {
       case "held": {
         const chef = chefs.find((c) => c.slot === loc.slot);
         if (chef === undefined) return null;
-        const x = chef.x + Math.cos(chef.facing) * HAND_REACH;
-        const y = chef.y + Math.sin(chef.facing) * HAND_REACH;
+        const { x, y } = handsOf(chef);
         return { to: `chef ${loc.slot}`, x, y, fall: 0 };
       }
       case "in": {
