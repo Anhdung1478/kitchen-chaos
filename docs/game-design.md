@@ -186,14 +186,14 @@ Points, deadline and difficulty follow the **work** of a dish: the balance model
 
 | Family | Dish | Vietnamese | Container | Components | Base | Deadline | Difficulty |
 |---|---|---|---|---|---|---|---|
-| Bánh mì | **Pork bánh mì** | Bánh mì thịt | plate | bread cooked (grill), pork cooked (grill) | 12 | 65 s | 1 |
-| Bánh mì | **Egg bánh mì** | Bánh mì trứng | plate | bread cooked (grill), egg cooked (fry) | 10 | 50 s | 1 |
-| Bánh mì | **Pork & lettuce bánh mì** | Bánh mì thịt xà lách | plate | bread cooked (grill), pork cooked (grill), lettuce chopped | 20 | 80 s | 2 |
-| Bánh mì | **Pork & cucumber bánh mì** | Bánh mì thịt dưa chuột | plate | bread cooked (grill), pork cooked (grill), cucumber chopped | 20 | 80 s | 2 |
-| Bánh mì | **Egg & cucumber bánh mì** | Bánh mì trứng dưa chuột | plate | bread cooked (grill), egg cooked (fry), cucumber chopped | 15 | 70 s | 2 |
-| Bánh mì | **Veggie bánh mì** | Bánh mì rau | plate | bread cooked (grill), cucumber chopped, lettuce chopped | 17 | 70 s | 2 |
-| Bánh mì | **Special bánh mì** | Bánh mì đặc biệt | plate | bread cooked (grill), pork cooked (grill), cucumber chopped, carrot chopped | 28 | 100 s | 3 |
-| Bánh mì | **Pork & egg bánh mì** | Bánh mì thịt trứng | plate | bread cooked (grill), pork cooked (grill), egg cooked (fry), lettuce chopped | 28 | 95 s | 3 |
+| Bánh mì | **Bánh mì pork** | Bánh mì thịt | plate | bread cooked (grill), pork cooked (grill) | 12 | 65 s | 1 |
+| Bánh mì | **Bánh mì egg** | Bánh mì trứng | plate | bread cooked (grill), egg cooked (fry) | 10 | 50 s | 1 |
+| Bánh mì | **Bánh mì pork & lettuce** | Bánh mì thịt xà lách | plate | bread cooked (grill), pork cooked (grill), lettuce chopped | 20 | 80 s | 2 |
+| Bánh mì | **Bánh mì pork & cucumber** | Bánh mì thịt dưa chuột | plate | bread cooked (grill), pork cooked (grill), cucumber chopped | 20 | 80 s | 2 |
+| Bánh mì | **Bánh mì egg & cucumber** | Bánh mì trứng dưa chuột | plate | bread cooked (grill), egg cooked (fry), cucumber chopped | 15 | 70 s | 2 |
+| Bánh mì | **Bánh mì veggie** | Bánh mì rau | plate | bread cooked (grill), cucumber chopped, lettuce chopped | 17 | 70 s | 2 |
+| Bánh mì | **Bánh mì special** | Bánh mì đặc biệt | plate | bread cooked (grill), pork cooked (grill), cucumber chopped, carrot chopped | 28 | 100 s | 3 |
+| Bánh mì | **Bánh mì pork & egg** | Bánh mì thịt trứng | plate | bread cooked (grill), pork cooked (grill), egg cooked (fry), lettuce chopped | 28 | 95 s | 3 |
 | Rice | **Egg rice** | Cơm trứng | plate | rice cooked (boil), egg cooked (fry) | 10 | 55 s | 1 |
 | Rice | **Grilled pork rice** | Cơm thịt nướng | plate | rice cooked (boil), pork cooked (grill) | 12 | 65 s | 1 |
 | Rice | **Carrot fried rice** | Cơm chiên cà rốt | plate | rice cooked (boil), egg cooked (fry), carrot chopped | 17 | 75 s | 2 |
@@ -201,11 +201,11 @@ Points, deadline and difficulty follow the **work** of a dish: the balance model
 | Rice | **Pork & cucumber rice** | Cơm thịt nướng dưa chuột | plate | rice cooked (boil), pork cooked (grill), cucumber chopped | 20 | 85 s | 2 |
 | Rice | **Special fried rice** | Cơm chiên thập cẩm | plate | rice cooked (boil), egg cooked (fry), carrot chopped, onion chopped | 25 | 90 s | 3 |
 | Rice | **Pork & egg rice** | Cơm thịt nướng trứng | plate | rice cooked (boil), pork cooked (grill), egg cooked (fry), cucumber chopped | 28 | 95 s | 3 |
-| Phở | **Plain phở** | Phở không người lái | bowl | broth (soup bones cooked, boil), rice noodles cooked (boil) | 10 | 50 s | 1 |
-| Phở | **Beef phở** | Phở bò | bowl | broth (soup bones cooked, boil), rice noodles cooked (boil), beef chopped | 17 | 70 s | 2 |
-| Phở | **Chicken phở** | Phở gà | bowl | broth (soup bones cooked, boil), rice noodles cooked (boil), chicken cooked (boil) | 17 | 70 s | 2 |
-| Phở | **Special beef phở** | Phở bò đặc biệt | bowl | broth (soup bones cooked, boil), rice noodles cooked (boil), beef chopped, herbs chopped | 28 | 95 s | 3 |
-| Phở | **Special chicken phở** | Phở gà đặc biệt | bowl | broth (soup bones cooked, boil), rice noodles cooked (boil), chicken cooked (boil), herbs chopped | 25 | 90 s | 3 |
+| Phở | **Phở plain** | Phở không người lái | bowl | broth (soup bones cooked, boil), rice noodles cooked (boil) | 10 | 50 s | 1 |
+| Phở | **Phở beef** | Phở bò | bowl | broth (soup bones cooked, boil), rice noodles cooked (boil), beef chopped | 17 | 70 s | 2 |
+| Phở | **Phở chicken** | Phở gà | bowl | broth (soup bones cooked, boil), rice noodles cooked (boil), chicken cooked (boil) | 17 | 70 s | 2 |
+| Phở | **Phở beef special** | Phở bò đặc biệt | bowl | broth (soup bones cooked, boil), rice noodles cooked (boil), beef chopped, herbs chopped | 28 | 95 s | 3 |
+| Phở | **Phở chicken special** | Phở gà đặc biệt | bowl | broth (soup bones cooked, boil), rice noodles cooked (boil), chicken cooked (boil), herbs chopped | 25 | 90 s | 3 |
 | Rolls | **Shrimp rolls** | Cuốn tôm | plate | rice paper raw, shrimp cooked (steam) | 10 | 50 s | 1 |
 | Rolls | **Shrimp & lettuce rolls** | Cuốn tôm xà lách | plate | rice paper raw, shrimp cooked (steam), lettuce chopped | 15 | 70 s | 2 |
 | Rolls | **Veggie rolls** | Cuốn chay | plate | rice paper raw, lettuce chopped, cucumber chopped | 15 | 60 s | 1 |
@@ -225,7 +225,7 @@ Points, deadline and difficulty follow the **work** of a dish: the balance model
 | Curry | **Veggie curry** | Cà ri chay | plate | rice cooked (boil), curry sauce (curry block cooked, boil), potato cooked (boil), carrot cooked (boil) | 28 | 95 s | 3 |
 
 Example sequences:
-- **Special bánh mì:** grill the bread · chop the pork, then grill it · chop the cucumber · chop the carrot · put all four on a plate · serve.
+- **Bánh mì special:** grill the bread · chop the pork, then grill it · chop the cucumber · chop the carrot · put all four on a plate · serve.
 - **Chicken & potato curry:** boil rice in one pot · chop the chicken and potato, then boil them with a curry block in a second pot · empty both pots onto a plate · serve.
 
 Dish names on screen are the English and Vietnamese names of the table, per UI language. There are no subtitles.
@@ -302,7 +302,7 @@ A stage has a number, "2-3" being the third stage of chapter 2.
 The stages are described below in the order they are played.
 
 ### Stage 1-1 — First Grill (12 × 9, 3 min)
-A small kitchen that teaches chop, grill, serve. Menu (two or three ingredients): **Pork bánh mì**, **Pork & cucumber bánh mì**.
+A small kitchen that teaches chop, grill, serve. Menu (two or three ingredients): **Bánh mì pork**, **Bánh mì pork & cucumber**.
 Crates: `b` bread, `k` pork, `u` cucumber.
 ```
 ############
@@ -318,7 +318,7 @@ Crates: `b` bread, `k` pork, `u` cucumber.
 Everything is a few steps apart: crates and boards on the left, two grills on the island below the serving window, plates and washing on the right. Every way is two tiles wide, so nobody blocks anybody. A third grill joins below the boards for 3 players, and a fourth at the front for 4.
 
 ### Stage 1-2 — Frying Corner (12 × 9, 3.5 min)
-The frying pan joins the grill. Menu (two or three ingredients): **Egg bánh mì**, **Pork & lettuce bánh mì**, **Veggie bánh mì**, **Egg & cucumber bánh mì**.
+The frying pan joins the grill. Menu (two or three ingredients): **Bánh mì egg**, **Bánh mì pork & lettuce**, **Bánh mì veggie**, **Bánh mì egg & cucumber**.
 Crates: `b` bread, `k` pork, `l` lettuce, `u` cucumber, `e` egg.
 ```
 ############
@@ -334,7 +334,7 @@ Crates: `b` bread, `k` pork, `l` lettuce, `u` cucumber, `e` egg.
 Vegetables and boards on the left, eggs and the pan in the right corner, and between them an island with two grills and two counters where both sides put their part on the plate. There is always a second way round the island. A second pan joins for 3 players, and a third grill below the boards for 4.
 
 ### Stage 1-3 — Full Kitchen (14 × 10, 4 min)
-The pot joins, and two families of dishes are cooked at once. Menu (two or three ingredients): **Egg rice**, **Grilled pork rice**, **Carrot fried rice**, **Egg bánh mì**, **Pork & cucumber bánh mì**.
+The pot joins, and two families of dishes are cooked at once. Menu (two or three ingredients): **Egg rice**, **Grilled pork rice**, **Carrot fried rice**, **Bánh mì egg**, **Bánh mì pork & cucumber**.
 Crates: `b` bread, `k` pork, `u` cucumber, `c` carrot, `r` rice, `e` egg.
 ```
 ##############
@@ -351,7 +351,7 @@ Crates: `b` bread, `k` pork, `u` cucumber, `c` carrot, `r` rice, `e` egg.
 A walking loop around a central counter island. Prep is on the left, cooking on the right, and the serving window is at the top.
 
 ### Stage 2-1 — Phở Stall (13 × 9, 4 min)
-Bowls and broth. A counter of pots juts into the room and splits it into two bays. Menu (two or three ingredients): **Plain phở**, **Beef phở**, **Chicken phở**.
+Bowls and broth. A counter of pots juts into the room and splits it into two bays. Menu (two or three ingredients): **Phở plain**, **Phở beef**, **Phở chicken**.
 Crates: `f` beef, `n` soup bones, `v` rice noodles, `g` chicken.
 ```
 #############
@@ -367,7 +367,7 @@ Crates: `f` beef, `n` soup bones, `v` rice noodles, `g` chicken.
 The pots can be used from both sides: crates and boards are in the left bay, bowls, washing and the serving window in the right one. A team fills on the left and ladles on the right; one chef walks round the tip of the counter. A third board joins for 3 players, and a third pot at the tip for 4.
 
 ### Stage 2-2 — Steam Corner (14 × 10, 4 min)
-The steamer joins in an L-shaped kitchen. Menu (two or three ingredients): **Shrimp rolls**, **Shrimp & lettuce rolls**, **Veggie rolls**, **Pork & lettuce bánh mì**.
+The steamer joins in an L-shaped kitchen. Menu (two or three ingredients): **Shrimp rolls**, **Shrimp & lettuce rolls**, **Veggie rolls**, **Bánh mì pork & lettuce**.
 Crates: `b` bread, `k` pork, `u` cucumber, `p` rice paper, `s` shrimp, `l` lettuce.
 ```
 ##############
@@ -384,7 +384,7 @@ Crates: `b` bread, `k` pork, `u` cucumber, `p` rice paper, `s` shrimp, `l` lettu
 Rolls are made in the wing going down, bánh mì in the wing going right, and the steamers and the serving window are where the wings meet. Lettuce, plates and washing are in the lower wing, so bánh mì is a long walk for one chef and a hand-over for two. A third steamer joins for 3 players, and a grill nearer the corner for 4.
 
 ### Stage 2-3 — Narrow Alley (17 × 7, 4 min)
-Two long lanes, one tile wide, with stalls between them. Menu (three ingredients): **Beef phở**, **Chicken phở**, **Veggie rolls**, **Grilled pork rolls**.
+Two long lanes, one tile wide, with stalls between them. Menu (three ingredients): **Phở beef**, **Phở chicken**, **Veggie rolls**, **Grilled pork rolls**.
 Crates: `k` pork, `u` cucumber, `f` beef, `n` soup bones, `v` rice noodles, `p` rice paper, `l` lettuce, `g` chicken.
 ```
 #################
@@ -398,7 +398,7 @@ Crates: `k` pork, `u` cucumber, `f` beef, `n` soup bones, `v` rice noodles, `p` 
 The phở crates are on the left and the pots on the right; the pork is on the right and the grills on the left. Every station between the lanes can be used from both, so food is handed across instead of carried round. The lanes meet at both ends and in the middle: two chefs face to face always have another way. A third pot joins for 3 players, and a third grill for 4.
 
 ### Stage 2-4 — Busy Stalls (17 × 11, 4.5 min)
-The first dishes with four ingredients. The kitchen is a crossing with a stall in each arm. Menu (three or four ingredients): **Beef phở**, **Special beef phở**, **Shrimp & lettuce rolls**, **Special bánh mì**.
+The first dishes with four ingredients. The kitchen is a crossing with a stall in each arm. Menu (three or four ingredients): **Phở beef**, **Phở beef special**, **Shrimp & lettuce rolls**, **Bánh mì special**.
 Crates: `b` bread, `k` pork, `u` cucumber, `c` carrot, `f` beef, `h` herbs, `n` soup bones, `v` rice noodles, `p` rice paper, `s` shrimp, `l` lettuce.
 ```
 #################
@@ -416,7 +416,7 @@ Crates: `b` bread, `k` pork, `u` cucumber, `c` carrot, `f` beef, `h` herbs, `n` 
 Bánh mì is made on the left, rolls on the right, phở at the bottom; dishes, washing and the serving window are at the top. The table in the middle is where the parts come together. One chef crosses the square again and again; a team gives each arm a cook. A board on the left joins for 3 players, and a third pot for 4.
 
 ### Stage 2-5 — Market Night (16 × 11, 4.5 min)
-Street-food stalls with one-tile aisles. Players get in each other's way, share stations and fight for counter space. Menu (three or four ingredients): **Special beef phở**, **Special chicken phở**, **Special bánh mì**, **Grilled pork rolls**, **Fresh spring rolls**.
+Street-food stalls with one-tile aisles. Players get in each other's way, share stations and fight for counter space. Menu (three or four ingredients): **Phở beef special**, **Phở chicken special**, **Bánh mì special**, **Grilled pork rolls**, **Fresh spring rolls**.
 Crates: `b` bread, `k` pork, `u` cucumber, `c` carrot, `f` beef, `h` herbs, `n` soup bones, `v` rice noodles, `p` rice paper, `s` shrimp, `l` lettuce, `g` chicken.
 ```
 ################
@@ -522,7 +522,7 @@ Crates: `n` soup bones, `g` wheat noodles, `e` egg, `h` chicken, `s` shrimp, `v`
 The crates and boards are on the left pier, the stoves on the right one, and dishes and serving on the walkway that joins them. Only a throw from the last tile before the water gets across: in the middle row it lands on a counter of the right pier, in the rows above and below it in the hands of a chef or on the floor there. From one step further back it is lost in the river. Alone it is a long walk round, over and over. Pots can't be thrown, so cooked food is carried up the right pier. A fourth pot joins for 3 players and a board at the water's edge of the right pier for 4.
 
 ### Stage 3-6 — Dinner Rush (17 × 11, 5 min)
-Orders come faster than in the stages before it on the river, for five dishes from three families. The kitchen is a ring around a pool. Menu: **Pork & egg bánh mì**, **Pork & egg rice**, **Special fried rice**, **Pork & noodle rolls**, **Shrimp & lettuce rolls**.
+Orders come faster than in the stages before it on the river, for five dishes from three families. The kitchen is a ring around a pool. Menu: **Bánh mì pork & egg**, **Pork & egg rice**, **Special fried rice**, **Pork & noodle rolls**, **Shrimp & lettuce rolls**.
 Crates: `b` bread, `k` pork, `e` egg, `r` rice, `u` cucumber, `c` carrot, `o` onion, `p` rice paper, `l` lettuce, `s` shrimp, `v` rice noodles.
 ```
 #################
@@ -569,7 +569,7 @@ A kitchen on the pavement of a town street. Two things move through it, and both
 - **Cars** drive along their lanes at 7 tiles/s, vans and scooters. A blinking sign at the gate warns 2 s before each car. A chef whose centre is **on the road** and within the car's reach (its size and 0.2 tiles more) is knocked out: what they hold drops on the nearest free tile that is not road, and they come back at their spawn after 2 s. On the pavement a chef is always safe. A painted crossing shows where to cross; it does not protect.
 
 ### Stage 4-1 — Street Corner (15 × 9, 4 min)
-One walker route straight across the middle of a small kitchen, a walker every 7 s. Menu: **Special bánh mì**, **Pork & lettuce bánh mì**, **Pork & cucumber bánh mì**, **Egg & cucumber bánh mì**.
+One walker route straight across the middle of a small kitchen, a walker every 7 s. Menu: **Bánh mì special**, **Bánh mì pork & lettuce**, **Bánh mì pork & cucumber**, **Bánh mì egg & cucumber**.
 Crates: `b` bread, `k` pork, `l` lettuce, `u` cucumber, `e` egg, `c` carrot.
 ```
 ###############
@@ -585,7 +585,7 @@ H.............H
 A third grill joins at the top for 3 players, and a third board for 4.
 
 ### Stage 4-2 — Crowded Pavement (15 × 11, 4.5 min)
-Two routes cross in the middle of the kitchen, a walker every 8 s on each. Menu: **Beef phở**, **Chicken phở**, **Grilled pork rolls**, **Veggie rolls**.
+Two routes cross in the middle of the kitchen, a walker every 8 s on each. Menu: **Phở beef**, **Phở chicken**, **Grilled pork rolls**, **Veggie rolls**.
 Crates: `n` soup bones, `v` rice noodles, `h` chicken, `p` rice paper, `k` pork, `l` lettuce, `u` cucumber, `f` beef.
 ```
 #######H#######
@@ -621,7 +621,7 @@ H:::::::::::::H
 A pan joins at the bottom for 3 players and a board for 4.
 
 ### Stage 4-4 — Two-Way Street (17 × 11, 5 min)
-Two lanes from top to bottom, a van one way and a scooter the other, each every 10 s. Menu: **Special beef phở**, **Special chicken phở**, **Special bánh mì**, **Shrimp & lettuce rolls**.
+Two lanes from top to bottom, a van one way and a scooter the other, each every 10 s. Menu: **Phở beef special**, **Phở chicken special**, **Bánh mì special**, **Shrimp & lettuce rolls**.
 Crates: `n` soup bones, `v` rice noodles, `f` beef, `j` herbs, `h` chicken, `b` bread, `k` pork, `u` cucumber, `c` carrot, `p` rice paper, `s` shrimp, `l` lettuce.
 ```
 ########HH#######
@@ -639,7 +639,7 @@ Crates: `n` soup bones, `v` rice noodles, `f` beef, `j` herbs, `h` chicken, `b` 
 A board joins for 3 players and a pot for 4.
 
 ### Stage 4-5 — Rush Hour (17 × 11, 5 min)
-A road with two lanes (a van one way, a scooter the other, each every 12 s), a walker route that crosses it from top to bottom every 12 s and another along the lower pavement every 6 s. Menu: **Special bánh mì**, **Pork & egg bánh mì**, **Pork & egg rice**, **Special fried rice**, **Pork & noodle rolls**.
+A road with two lanes (a van one way, a scooter the other, each every 12 s), a walker route that crosses it from top to bottom every 12 s and another along the lower pavement every 6 s. Menu: **Bánh mì special**, **Bánh mì pork & egg**, **Pork & egg rice**, **Special fried rice**, **Pork & noodle rolls**.
 Crates: `b` bread, `k` pork, `u` cucumber, `c` carrot, `e` egg, `o` onion, `l` lettuce, `r` rice, `p` rice paper, `v` rice noodles.
 ```
 ########H########
@@ -698,7 +698,7 @@ Crates: `r` rice, `k` pork, `c` carrot, `h` chicken, `t` potato, `y` curry block
 A pot joins for 3 players and a board for 4.
 
 ### Stage 5-3 — Three Baskets (17 × 11, 5 min)
-Three baskets and two planks, resting 6 s. Menu: **Special beef phở**, **Chicken phở**, **Shrimp & lettuce rolls**, **Grilled pork rolls**.
+Three baskets and two planks, resting 6 s. Menu: **Phở beef special**, **Phở chicken**, **Shrimp & lettuce rolls**, **Grilled pork rolls**.
 Crates: `n` soup bones, `v` rice noodles, `f` beef, `h` chicken, `j` herbs, `p` rice paper, `k` pork, `s` shrimp, `l` lettuce.
 ```
 ~~~~~~~~~~~~~~~~~
@@ -734,7 +734,7 @@ Crates: `r` rice, `t` potato, `y` curry block, `h` chicken, `c` carrot, `e` egg,
 A pot joins for 3 players and a board for 4.
 
 ### Stage 5-5 — Above the Clouds (17 × 11, 5.5 min)
-Three baskets and three long planks, resting 5 s. Menu: **Special ramen**, **Shrimp & egg ramen**, **Special beef phở**, **Special chicken phở**, **Shrimp & lettuce rolls**.
+Three baskets and three long planks, resting 5 s. Menu: **Special ramen**, **Shrimp & egg ramen**, **Phở beef special**, **Phở chicken special**, **Shrimp & lettuce rolls**.
 Crates: `n` soup bones, `e` egg, `g` wheat noodles, `v` rice noodles, `h` chicken, `s` shrimp, `f` beef, `j` herbs, `l` lettuce, `p` rice paper.
 ```
 ~~~~~~~~~~~~~~~~~
@@ -766,7 +766,7 @@ A stone kitchen on the edge of a volcano. Lava (`~`) works as water.
 | 6-5 | 20 s | 38 s | 4 / 6 / 7 / 8 |
 
 ### Stage 6-1 — Warm Ground (15 × 10, 4.5 min)
-An open kitchen, to meet the eruption in. Menu: **Pork & cucumber rice**, **Pork & cucumber bánh mì**, **Pork & lettuce bánh mì**, **Pork & egg rice**.
+An open kitchen, to meet the eruption in. Menu: **Pork & cucumber rice**, **Bánh mì pork & cucumber**, **Bánh mì pork & lettuce**, **Pork & egg rice**.
 Crates: `r` rice, `k` pork, `b` bread, `u` cucumber, `l` lettuce, `e` egg.
 ```
 ###############
@@ -801,7 +801,7 @@ Crates: `n` soup bones, `g` wheat noodles, `e` egg, `h` chicken, `s` shrimp, `p`
 A pot joins for 3 players and a board for 4.
 
 ### Stage 6-3 — Hot Stones (17 × 11, 5 min)
-Two pools and three ways between them. Menu: **Special beef phở**, **Special chicken phở**, **Fresh spring rolls**, **Pork & noodle rolls**.
+Two pools and three ways between them. Menu: **Phở beef special**, **Phở chicken special**, **Fresh spring rolls**, **Pork & noodle rolls**.
 Crates: `n` soup bones, `v` rice noodles, `f` beef, `j` herbs, `h` chicken, `p` rice paper, `s` shrimp, `l` lettuce, `k` pork.
 ```
 #################
@@ -837,7 +837,7 @@ Crates: `r` rice, `k` pork, `e` egg, `u` cucumber, `p` rice paper, `l` lettuce, 
 A pan joins for 3 players and a pot for 4.
 
 ### Stage 6-5 — Crater Kitchen (17 × 11, 5.5 min)
-A ring round the crater, with narrow ways in. Menu: **Pork & egg bánh mì**, **Pork & egg rice**, **Special fried rice**, **Chicken & potato curry**, **Special bánh mì**. A lone player is ordered all five dishes too, with much longer deadlines (× 3.4, more than the balance rules otherwise allow), because fires keep a single chef away from the stations.
+A ring round the crater, with narrow ways in. Menu: **Bánh mì pork & egg**, **Pork & egg rice**, **Special fried rice**, **Chicken & potato curry**, **Bánh mì special**. A lone player is ordered all five dishes too, with much longer deadlines (× 3.4, more than the balance rules otherwise allow), because fires keep a single chef away from the stations.
 Crates: `b` bread, `k` pork, `e` egg, `l` lettuce, `r` rice, `u` cucumber, `c` carrot, `o` onion, `y` curry block, `h` chicken, `t` potato.
 ```
 #################
