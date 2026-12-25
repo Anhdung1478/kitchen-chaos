@@ -5,6 +5,7 @@ import {
   createChef,
   createRendererKit,
   getModelMeta,
+  getStackCounts,
   type ChefRig,
   type LevelView,
   type RendererKit,
@@ -318,9 +319,9 @@ describe("ItemLayer", () => {
     keyframe([
       makeItemSnap(1, onStation(COUNTER), { def: "dirty-stack", stack: { plates: 2, bowls: 0 } }),
     ]);
-    const stack = layer.objectFor(1)?.getObjectByName("stack-plate");
-    expect(stack).toBeInstanceOf(InstancedMesh);
-    expect((stack as InstancedMesh).count).toBe(2);
+    const shown = layer.objectFor(1);
+    if (shown === null) throw new Error("no stack");
+    expect(getStackCounts(shown)).toEqual({ plates: 2, bowls: 0 });
   });
 
   it("shows an empty bowl dark in a kitchen of ramen, and blue and white in any other", () => {
@@ -447,11 +448,12 @@ describe("ItemLayer", () => {
   it("removes every holder, lets go of the chefs and frees instance buffers on dispose", () => {
     keyframe([
       makeItemSnap(1, held(0), { def: "onion" }),
-      makeItemSnap(2, onStation(COUNTER), { def: "dirty-stack", stack: { plates: 1, bowls: 1 } }),
+      makeItemSnap(2, onStation(COUNTER), { def: "egg" }),
     ]);
-    const stack = layer.objectFor(2)?.getObjectByName("stack-plate") as InstancedMesh;
+    const instanced = new InstancedMesh(undefined, undefined, 1);
     const freed = vi.fn();
-    stack.addEventListener("dispose", freed);
+    instanced.addEventListener("dispose", freed);
+    layer.objectFor(2)?.children[0]?.add(instanced);
     layer.dispose();
     expect(freed).toHaveBeenCalled();
     expect(rigs[0]?.carryAnchor.children).toHaveLength(0);
