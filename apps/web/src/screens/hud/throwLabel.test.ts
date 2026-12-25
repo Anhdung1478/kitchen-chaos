@@ -1,21 +1,34 @@
-import { getLevel, TUNING } from "@kc/game-content";
+import { getLevel, listLevels, TUNING } from "@kc/game-content";
 import { isWalkableTile, loadLevel } from "@kc/game-core";
-import { DIMENSIONS, fitGameCamera } from "@kc/game-renderer";
+import {
+  buildLevel,
+  createRendererKit,
+  DIMENSIONS,
+  fitGameCamera,
+  setStackCounts,
+} from "@kc/game-renderer";
 import { OrthographicCamera, Vector3 } from "three";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { PLAYER_FLAG } from "../../net/protocol";
 import { AnchorRegistry, type PointerSide } from "../../scene/anchors";
 import { createBlockoutLookup } from "../../scene/blockoutLookup";
 import { hudFitOptions, levelBox } from "../../scene/cameraFit";
 import { MATCH_CHEF_SCALE } from "../../scene/chefObject";
+import { levelLayoutFrom } from "../../scene/levelLayout";
+import { levelViewLookup, registerSceneLookup } from "../../scene/sceneLookup";
 import { hudLayoutFor } from "../../ui/hudLayout";
 import {
   CHEF_MID,
+  COUNT_GROUP,
+  COUNT_LIFT,
   HELD_RING_GROUP,
   NAME_LIFT,
   NAME_TAG_GROUP,
   NAME_TAG_PLACE,
+  PROMPT_PLACE,
   THROW_TAG_PLACE,
+  countPlace,
+  countPoint,
   listObstacles,
 } from "./WorldLabels";
 
@@ -191,3 +204,140 @@ describe.each(["starter-kitchen", "night-market", "floating-restaurant", "wide-w
     });
   },
 );
+
+/** A sliver: the most that the throw label may hide of a count, by its area. */
+const SLIVER = 0.1;
+const kit = createRendererKit();
+afterAll(() => kit.dispose());
+
+// The counts of the clean dishes give way to it, over a teammate and over a station: every straight throw
+// to a chef within two tiles of a stack or a dish rack, on the drawn kitchen of every stage.
+describe.each([
+  [640, 360, 60, 17, 64, 17],
+  [1280, 720, 93, 22, 88, 28],
+  [2560, 1440, 186, 44, 175, 56],
+])("the throw label and the counts at %ix%i", (width, height, tagW, tagH, cueW, cueH) => {
+  const size = { width, height };
+  const unit = 16 * hudLayoutFor(size).scale;
+
+  it.each(listLevels().map((l) => l.id))("lie apart on %s", (id) => {
+    const level = loadLevel(getLevel(id), 4);
+    const drawn = buildLevel(kit, levelLayoutFrom(level));
+    const lookup = levelViewLookup(drawn, () => null);
+    const off = registerSceneLookup(lookup, 9);
+    const camera = new OrthographicCamera();
+    fitGameCamera(camera, levelBox(level), size, hudFitOptions(size));
+    drawn.root.updateMatrixWorld(true);
+    const view = {
+      stations: new Map(level.stations.map((s) => [s.id, { ...s, plates: 2, bowls: 2 }])),
+      onStation: () => null,
+      heldBy: (slot: number) => (slot === 0 ? {} : null),
+    } as unknown as Parameters<typeof listObstacles>[0];
+    try {
+      const reg = new AnchorRegistry();
+      const counts: { el: HTMLElement; w: number; h: number; name: string }[] = [];
+      const piles = level.stations.filter((s) =>
+        ["dish-rack", "plate-stack", "bowl-stack"].includes(s.type),
+      );
+      for (const s of piles) {
+        const rack = s.type === "dish-rack";
+        setStackCounts(drawn.station(s.id), { plates: 2, bowls: 2 });
+        for (const kind of ["plate", "bowl"] as const) {
+          if (!rack && s.type !== `${kind}-stack`) continue;
+          const w = rack ? Math.max(19, 1.375 * unit) : Math.max(21, 1.75 * unit);
+          const h = Math.max(16, 1.125 * unit);
+          const el = label(w, h);
+          reg.register(
+            `${s.id}-${kind}`,
+            el,
+            countPoint(s.id, kind, COUNT_LIFT[rack ? "rack" : "stack"]),
+            { group: COUNT_GROUP, place: countPlace(level, s.id, kind) },
+          );
+          counts.push({ el, w, h, name: `${s.type} ${s.id} ${kind}` });
+        }
+      }
+      const problems: string[] = [];
+      let throws = 0;
+      let hidden = 0;
+      const check = (where: string, cue: HTMLElement) => {
+        reg.project(camera, size);
+        if (cue.style.visibility !== "visible") return;
+        throws += 1;
+        const a = boxOf(cue, cueW, cueH);
+        for (const { el, w, h, name } of counts) {
+          if (el.style.visibility !== "visible") {
+            hidden += 1;
+            continue;
+          }
+          const b = boxOf(el, w, h);
+          const across = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+          const down = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+          const share = (Math.max(0, across) * Math.max(0, down)) / (w * h);
+          if (share > SLIVER) problems.push(`${where}: hides ${share.toFixed(2)} of ${name}`);
+        }
+      };
+      const flags = PLAYER_FLAG.connected;
+      const near = (x: number, y: number) =>
+        piles.some((s) => Math.abs(s.x - x) <= 2 && Math.abs(s.y - y) <= 2);
+      for (let y = 0; y < level.height; y += 1)
+        for (let x = 0; x < level.width; x += 1)
+          for (const [dx, dy] of DIRS)
+            for (let d = 1; d <= TUNING.throwRange; d += 1) {
+              const [fx, fy] = [x - dx * d, y - dy * d];
+              if (!near(x, y) || !isWalkableTile(level, x, y) || !isWalkableTile(level, fx, fy))
+                continue;
+              const me = {
+                ...{ slot: 0, x: fx + 0.5, y: fy + 0.5, flags },
+                facing: Math.atan2(dy, dx),
+              };
+              const mate = { slot: 1, x: x + 0.5, y: y + 0.5, facing: 0, flags };
+              reg.setObstacles((add) => listObstacles(view, [me, mate], add, lookup));
+              const offTag = reg.register(
+                "name-1",
+                label(tagW, tagH),
+                (out) => (out.set(mate.x, NAME_LIFT, mate.y), true),
+                { group: NAME_TAG_GROUP, order: 1, place: NAME_TAG_PLACE },
+              );
+              const cue = label(cueW, cueH);
+              const offCue = reg.register(
+                "throw-cue",
+                cue,
+                (out) => (out.set(mate.x, 2.1, mate.y), true),
+                {
+                  group: HELD_RING_GROUP,
+                  place: {
+                    ...THROW_TAG_PLACE,
+                    on: 1,
+                    avoid: (out) => (out.set(me.x, CHEF_MID, me.y), true),
+                  },
+                },
+              );
+              check(`from ${fx},${fy} to ${x},${y}`, cue);
+              offCue();
+              offTag();
+            }
+      expect(throws).toBeGreaterThan(0);
+      const seen = throws * counts.length;
+      // And over each station next to them that takes a throw, as the prompt hangs there.
+      reg.setObstacles((add) => listObstacles(view, [], add, lookup));
+      for (const s of level.stations) {
+        if (!["counter", "board", "grill", "stove"].includes(s.type) || !near(s.x, s.y)) continue;
+        const cue = label(cueW, cueH);
+        const offCue = reg.register("throw-cue", cue, (out) => lookup.ringAnchor(s.id, out), {
+          group: HELD_RING_GROUP,
+          place: PROMPT_PLACE,
+        });
+        const before = hidden;
+        check(`to ${s.type} ${s.id}`, cue);
+        hidden = before;
+        offCue();
+      }
+      expect(problems).toEqual([]);
+      // To hide is a count's last way out.
+      expect(hidden / seen).toBeLessThan(0.1);
+    } finally {
+      off();
+      drawn.dispose();
+    }
+  });
+});

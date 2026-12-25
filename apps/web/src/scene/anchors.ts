@@ -286,6 +286,8 @@ export class AnchorRegistry {
   private unit = 0;
   /** The prompt, once it is placed: name tags and counts give way to it. */
   private readonly prompts: Entry[] = [];
+  /** The throw label, once it is placed: the counts give way to it too, but not to a carried ring. */
+  private readonly cues: Entry[] = [];
   private lastFrame = 0;
   private readonly tags: Entry[] = [];
   /** Under reduced motion no tag glides. */
@@ -413,6 +415,7 @@ export class AnchorRegistry {
     placeInput.width = width;
     this.unit = 16 * layout.scale;
     this.prompts.length = 0;
+    this.cues.length = 0;
     this.look(camera, width, height);
     const now = performance.now();
     // The name tags first: every other label keeps clear of them. The highest order chooses first, and
@@ -436,6 +439,7 @@ export class AnchorRegistry {
       if (e.place.at === "chef" || e.place.at === "pile") continue;
       this.placeLabel(e, e.place, camera, width, height, now);
       this.enlist(e);
+      if (e.place.at === "station" || e.place.at === "tag") this.cues.push(e);
     }
     for (const e of this.entries.values()) {
       if (e.place === null || !e.onScreen || e.group !== null) continue;
@@ -551,6 +555,7 @@ export class AnchorRegistry {
     if (place.at !== "around" && place.at !== "station") {
       for (const o of this.prompts) n = this.avoidLabel(n, o);
     }
+    if (place.at === "pile") for (const o of this.cues) n = this.avoidLabel(n, o);
     for (let i = 0; i < this.seenCount; i++) {
       const o = this.seen[i]!;
       if (o.food !== undefined && o.food < 0 && place.at !== "tag") continue;
