@@ -4,7 +4,7 @@ import { buildLevel, createRendererKit, type LevelView, type RendererKit } from 
 import { Scene, Vector3, type Object3D } from "three";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ThrowScene } from "../game/testing/throwScene";
-import { FLOOR_ITEM_Y } from "./coords";
+import { FLOOR_ITEM_Y, FLY_Y } from "./coords";
 import { mountKitchen, type Kitchen } from "./KitchenScene";
 import { levelLayoutFrom } from "./levelLayout";
 
@@ -90,8 +90,28 @@ describe("a thrown item in the scene", () => {
     expect(flat(seen[caught]!.at!, seen[caught - 1]!.at!)).toBeLessThan(0.3);
   });
 
-  it("falls into the water and is then gone from the scene", () => {
+  it("thrown over the water at nothing, it hops to a counter in one arc and lies there", () => {
+    const { game: g, kitchen: k, level: l } = open("floating-restaurant");
+    const id = g.takeFromCrate(0);
+    g.stand(0, { x: 5.5, y: 3.5, facing: 0 });
+    g.stand(1, { x: 14.5, y: 7.5, facing: 0 });
+    const seen = throwAndWatch(g, k, id, 90);
+    const loc = g.runtime.view.items.get(id)?.loc;
+    if (loc?.t !== "station") throw new Error(`landed ${loc?.t}`);
+    expect(g.runtime.level.stations[loc.id - 1]?.type).toBe("counter");
+    expect(seen.at(-1)!.at!.distanceTo(l.itemAnchor(loc.id, new Vector3()))).toBeLessThan(1e-6);
+    expect(Math.max(...seen.map((s) => s.at!.y))).toBeGreaterThan(FLY_Y + 0.3);
+    const leaves = seen.findIndex((s) => s.inHandsOf === null);
+    for (let i = leaves + 1; i < seen.length; i++) {
+      expect(flat(seen[i]!.at!, seen[i - 1]!.at!), `frame ${i}`).toBeLessThan(0.4);
+    }
+  });
+
+  it("with no free counter it falls into the water and is then gone from the scene", () => {
     const { game: g, kitchen: k } = open("floating-restaurant");
+    for (const st of g.state.level.stations) {
+      if (st.type === "counter") st.fire = { spreadTicks: 0, sprayTicks: 0 };
+    }
     const id = g.takeFromCrate(0);
     g.stand(0, { x: 6.4, y: 2.36, facing: 46 });
     const seen = throwAndWatch(g, k, id);
@@ -101,14 +121,17 @@ describe("a thrown item in the scene", () => {
   });
 
   it("is not lost when no frame was drawn during its flight (a hidden tab)", () => {
-    const { game: g, kitchen: k } = open("floating-restaurant");
+    const { game: g, kitchen: k, level: l } = open("floating-restaurant");
     const id = g.takeFromCrate(0);
     g.stand(0, { x: 6.4, y: 2.36, facing: 46 });
     g.tick({ 0: { throw: true } });
     let frame = g.tick();
     for (let i = 0; i < 80; i++) frame = g.tick();
     k.frame(frame, 1 / 60);
-    expect(k.items.objectFor(id)).toBeNull();
+    const loc = g.runtime.view.items.get(id)?.loc;
+    if (loc?.t !== "station") throw new Error(`landed ${loc?.t}`);
+    const at = k.items.objectFor(id)!.getWorldPosition(new Vector3());
+    expect(at.distanceTo(l.itemAnchor(loc.id, new Vector3()))).toBeLessThan(1e-6);
   });
 
   /** Every item of the view stands in the scene, visible (contents of a dish may be hidden). */

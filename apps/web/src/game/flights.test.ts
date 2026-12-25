@@ -14,7 +14,7 @@ const STEP = 8 / 60;
 interface Drawn {
   tick: number;
   /** Where the item is drawn in flight; null when it is drawn at its place in the view. */
-  at: { x: number; y: number; fall: number } | null;
+  at: { x: number; y: number; fall: number; hop: number } | null;
   view: ItemView | undefined;
   /** The events that reached the scene in this tick. */
   seen: GameEvent["e"][];
@@ -52,7 +52,7 @@ function throwIt(
     const p = frame.flying.get(id);
     out.push({
       tick: s.state.tick,
-      at: p === undefined ? null : { x: p.x, y: p.y, fall: p.fall },
+      at: p === undefined ? null : { x: p.x, y: p.y, fall: p.fall, hop: p.hop },
       view: s.runtime.view.items.get(id),
       seen,
     });
@@ -92,6 +92,7 @@ describe("a thrown item is drawn to the end of its flight", () => {
     const moved = steps(path);
     expect(Math.min(...moved)).toBeGreaterThan(STEP * 0.8);
     expect(Math.max(...moved)).toBeLessThan(STEP * 1.2);
+    expect(drawn.every((d) => (d.at?.hop ?? 0) === 0)).toBe(true);
     // Its last frame in the air is at most a step from the middle of the counter tile.
     expect(Math.hypot(path.at(-1)!.x - 12.5, path.at(-1)!.y - 2.5)).toBeLessThan(STEP * 1.2);
 
@@ -143,25 +144,76 @@ describe("a thrown item is drawn to the end of its flight", () => {
     expect(s.runtime.carrying(1)).toBe(true);
   });
 
-  it("onto the floor: it falls over its last way", () => {
+  it("nothing takes it: it hops on to the nearest free counter, and is heard when it is there", () => {
     const s = open();
     const id = s.takeFromCrate(0);
     s.stand(0, { x: 3.7, y: 2.5, facing: 0 });
     s.stand(1, { x: 10.5, y: 6.5, facing: 0 });
-    const drawn = throwIt(s, id);
-    const { path } = flight(drawn);
+    const drawn = throwIt(s, id, 90);
+    const { last, path } = flight(drawn);
     const loc = s.runtime.view.items.get(id)?.loc;
-    if (loc?.t !== "floor") throw new Error(`landed ${loc?.t}`);
-    expect(Math.max(...steps(path))).toBeLessThan(STEP * 1.2);
-    expect(Math.hypot(path.at(-1)!.x - loc.x, path.at(-1)!.y - loc.y)).toBeLessThan(STEP * 1.2);
-    const falls = drawn.flatMap((d) => (d.at === null ? [] : [d.at.fall]));
-    expect(falls.at(-1)).toBeGreaterThan(0.7);
-    expect(falls).toEqual([...falls].sort((a, b) => a - b));
-    expect(falls.filter((f) => f > 0).length).toBeGreaterThanOrEqual(5);
+    const at = loc?.t === "station" ? s.runtime.view.stations.get(loc.id) : undefined;
+    if (at === undefined) throw new Error(`landed ${loc?.t}`);
+    expect(at.type).toBe("counter");
+    // It is on the way for a while, in steps an eye can follow, and ends on the counter.
+    const hops = drawn.flatMap((d) => (d.at === null ? [] : [d.at.hop]));
+    const up = hops.findIndex((h) => h > 0);
+    expect(hops.length - up).toBeGreaterThanOrEqual(12);
+    expect(hops.length - up).toBeLessThanOrEqual(31);
+    expect(Math.max(...steps(path))).toBeLessThan(0.4);
+    expect(Math.hypot(path.at(-1)!.x - at.x - 0.5, path.at(-1)!.y - at.y - 0.5)).toBeLessThan(0.4);
+    // One arc: up, then down.
+    const top = hops.indexOf(Math.max(...hops));
+    expect(hops[top]).toBeGreaterThan(0.3);
+    expect(hops.slice(up, top + 1)).toEqual([...hops.slice(up, top + 1)].sort((a, b) => a - b));
+    expect(hops.slice(top)).toEqual([...hops.slice(top)].sort((a, b) => b - a));
+    expect(hops.at(-1)).toBeLessThan(0.25);
+    expect(drawn.every((d) => (d.at?.fall ?? 0) === 0)).toBe(true);
+    expect(tickOf(drawn, "place")).toBe(last + 1);
   });
 
-  it("into the water: it is drawn falling after the view has forgotten it", () => {
+  it("over water just short of a counter: it goes straight on to it", () => {
     const s = open({ levelId: "floating-restaurant" });
+    const id = s.takeFromCrate(0);
+    s.stand(0, { x: 6.4, y: 2.36, facing: 46 });
+    const drawn = throwIt(s, id, 90);
+    const { last, path } = flight(drawn);
+    expect(s.runtime.view.items.get(id)?.loc.t).toBe("station");
+    expect(drawn.every((d) => (d.at?.hop ?? 0) === 0)).toBe(true);
+    expect(Math.max(...steps(path))).toBeLessThan(STEP * 1.2);
+    expect(tickOf(drawn, "place")).toBe(last + 1);
+  });
+
+  it("picked up in the middle of the hop: it comes down into the hands of who took it", () => {
+    const s = open();
+    const id = s.takeFromCrate(0);
+    s.stand(0, { x: 3.7, y: 2.5, facing: 0 });
+    s.stand(1, { x: 10.5, y: 6.5, facing: 0 });
+    let pressed = false;
+    const drawn = throwIt(s, id, 90, (): Presses => {
+      const loc = s.state.items.get(id)?.loc;
+      if (pressed || loc?.kind !== "onStation") return {};
+      const at = s.state.level.stations[loc.stationId - 1]!;
+      const below = s.state.level.stationIdAt[(at.y + 1) * s.state.level.width + at.x] === 0;
+      s.stand(1, { x: at.x + 0.5, y: at.y + (below ? 1.4 : -0.4), facing: below ? 192 : 64 });
+      pressed = true;
+      return { 1: { interact: true } };
+    });
+    const { path } = flight(drawn);
+    expect(s.runtime.view.heldBy(1)?.id).toBe(id);
+    expect(Math.max(...steps(path))).toBeLessThan(0.6);
+    const hops = drawn.flatMap((d) => (d.at === null ? [] : [d.at.hop]));
+    for (let i = 1; i < hops.length; i++)
+      expect(Math.abs(hops[i]! - hops[i - 1]!)).toBeLessThan(0.2);
+    const order = drawn.flatMap((d) => d.seen).filter((e) => e === "place" || e === "pickup");
+    expect(order).toEqual(["place", "pickup"]);
+  });
+
+  it("with no free counter it is lost: drawn falling after the view has forgotten it", () => {
+    const s = open({ levelId: "floating-restaurant" });
+    for (const st of s.state.level.stations) {
+      if (st.type === "counter") st.fire = { spreadTicks: 0, sprayTicks: 0 }; // none is free
+    }
     const id = s.takeFromCrate(0);
     s.stand(0, { x: 6.4, y: 2.36, facing: 46 });
     const drawn = throwIt(s, id);

@@ -2,7 +2,8 @@
 // INTERP_DELAY_TICKS in the past, from the thrower's hands to where the item ends up, although the
 // view already has the newest state. Until its flight is drawn an item stays in the hands (the
 // chef's throwing arm swings meanwhile), then it follows the snapshots' positions, and from the last
-// one it goes on to its landing place at the speed of the throw. What the server says happened to
+// one it goes on to its landing place at the speed of the throw; a throw nothing took goes there in a
+// second hop, to the counter the server chose. What the server says happened to
 // the item in the meantime (a catch, a landing on a station) is held back until it is seen.
 // Pure: no clock and no DOM; the caller passes the ticks.
 import { SNAPSHOT_EVERY_TICKS } from "@kc/shared";
@@ -14,14 +15,28 @@ import { PoseBuffer, type Pose2D } from "./interpolation";
 
 /** Where a flying item is drawn; positions in tiles, facing = direction of flight in radians. */
 export interface FlyingPose extends Pose2D {
-  /** How far it has fallen from flying height to the floor or the water, 0 to 1. */
+  /** How far it has fallen from flying height into the water, 0 to 1. */
   fall: number;
+  /** How far above flying height it is on its hop to a counter after a miss, in tiles. */
+  hop: number;
 }
 
-/** Falling to the floor or into the water takes at least this long, in ticks. */
+/** Falling into the water takes at least this long, in ticks. */
 const FALL_TICKS = 6;
 /** The way from the last known position to the landing place takes at most this long, in ticks. */
 const LANDING_MAX_TICKS = 12;
+/**
+ * The hop of a missed throw to the nearest free counter: at the speed of the throw, but never shorter
+ * than an eye needs to follow it, and never so long that the item seems to be nowhere; in ticks.
+ */
+const HOP_MIN_TICKS = 15;
+const HOP_MAX_TICKS = 30;
+/** The height of the hop over its middle, in tiles: a part of it for every tile it goes, up to a limit. */
+const HOP_HEIGHT = 0.4;
+const HOP_HEIGHT_PER_TILE = 0.1;
+const HOP_HEIGHT_MAX = 0.9;
+/** Positions come in hundredths of a tile, so a flight along the edge of a tile may be drawn just beside it. */
+const EDGE = 0.02;
 /**
  * An event held back longer than this, in ticks, is not worth a sound or an effect any more. Only a
  * tab that draws no frames (a hidden one) holds them that long.
@@ -34,8 +49,11 @@ const HAND_REACH = 0.5;
 interface Landing {
   /** The kind and id of the place; another place (the item was picked up meanwhile) starts anew. */
   to: string;
+  startsAt: number;
   /** The render tick at which the item is there. */
   arrivesAt: number;
+  /** The height of its hop, 0 for a landing on the line of the flight. */
+  hop: number;
 }
 
 interface HeldEvent {
@@ -74,6 +92,19 @@ interface Place {
   y: number;
   /** The FlyingPose.fall it ends with. */
   fall: 0 | 1;
+  /** The tile of a station. */
+  tile?: { x: number; y: number };
+}
+
+/** The flight, had it gone straight on from its last snapshot until the next one, comes over the tile. */
+function isAhead(f: Flight, tile: { x: number; y: number }): boolean {
+  const { x, y, facing } = f.pose;
+  for (let i = 0; i <= SNAPSHOT_EVERY_TICKS; i++) {
+    const dx = x + Math.cos(facing) * f.speed * i - tile.x;
+    const dy = y + Math.sin(facing) * f.speed * i - tile.y;
+    if (dx >= -EDGE && dx <= 1 + EDGE && dy >= -EDGE && dy <= 1 + EDGE) return true;
+  }
+  return false;
 }
 
 /** The item an event is about, when what it tells is seen on that item. */
@@ -130,7 +161,7 @@ export class Flights {
           landed: false,
           landing: null,
           speed: 0,
-          pose: { x, y, facing, fall: 0 },
+          pose: { x, y, facing, fall: 0, hop: 0 },
           drawnTick: tick,
           held: [],
         };
@@ -194,6 +225,7 @@ export class Flights {
       if (f.airborne || renderTick <= f.lastTick) {
         f.poses.sample(renderTick, f.pose);
         f.pose.fall = 0;
+        f.pose.hop = 0;
         // A catch that was thrown on at once: seen when the drawn time reaches it.
         while (f.airborne && f.held.length > 0 && f.held[0]!.atTick <= renderTick) {
           see(f.held.shift()!);
@@ -227,19 +259,28 @@ export class Flights {
     const dx = place.x - pose.x;
     const dy = place.y - pose.y;
     if (f.landing?.to !== place.to) {
-      const ticks = f.speed > 0 ? Math.hypot(dx, dy) / f.speed : 0;
-      const least = place.fall === 1 || pose.fall > 0 ? FALL_TICKS : 0;
+      const way = Math.hypot(dx, dy);
+      const ticks = f.speed > 0 ? way / f.speed : 0;
+      // Only a place the flight was not heading for is hopped to; whoever takes the item on its way
+      // there gets it straight into the hands.
+      const hops = f.landing === null && place.tile !== undefined && !isAhead(f, place.tile);
+      const least = hops ? HOP_MIN_TICKS : place.fall === 1 || pose.fall > 0 ? FALL_TICKS : 0;
+      const most = hops ? HOP_MAX_TICKS : LANDING_MAX_TICKS;
       f.landing = {
         to: place.to,
-        arrivesAt: f.drawnTick + Math.min(LANDING_MAX_TICKS, Math.max(least, ticks)),
+        startsAt: f.drawnTick,
+        arrivesAt: f.drawnTick + Math.min(most, Math.max(least, ticks)),
+        hop: hops ? Math.min(HOP_HEIGHT_MAX, HOP_HEIGHT + HOP_HEIGHT_PER_TILE * way) : 0,
       };
     }
-    const { arrivesAt } = f.landing;
+    const { startsAt, arrivesAt, hop } = f.landing;
     if (renderTick >= arrivesAt) return true;
     const share = (renderTick - f.drawnTick) / (arrivesAt - f.drawnTick);
     pose.x += dx * share;
     pose.y += dy * share;
     pose.fall += (place.fall - pose.fall) * share;
+    const done = (renderTick - startsAt) / (arrivesAt - startsAt);
+    pose.hop = hop > 0 ? hop * 4 * done * (1 - done) : pose.hop * (1 - share);
     return false;
   }
 
@@ -267,7 +308,7 @@ export class Flights {
         const s = view.stations.get(loc.id);
         return s === undefined
           ? null
-          : { to: `station ${loc.id}`, x: s.x + 0.5, y: s.y + 0.5, fall: 0 };
+          : { to: `station ${loc.id}`, x: s.x + 0.5, y: s.y + 0.5, fall: 0, tile: s };
       }
       case "held": {
         const chef = chefs.find((c) => c.slot === loc.slot);

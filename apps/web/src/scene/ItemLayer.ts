@@ -196,7 +196,7 @@ export class ItemLayer {
     if (entry === undefined) return;
     entry.away = true;
     if (!entry.loose) this.setLoose(entry);
-    const y = FLY_Y + (FLOOR_ITEM_Y - FLY_Y) * pose.fall * pose.fall;
+    const y = FLY_Y + pose.hop + (FLOOR_ITEM_Y - FLY_Y) * pose.fall * pose.fall;
     entry.holder.position.set(pose.x, y, pose.y);
   };
 
