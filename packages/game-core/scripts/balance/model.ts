@@ -23,7 +23,7 @@ export const MODEL = {
   averageCombo: 1.5,
   /** The same for a fast team. */
   fastCombo: 3,
-  /** Share of the longest cook that counts as work when a dish is priced. */
+  /** Share of the longest cook that counts as time spent on a dish: in its price and in every team's pace. */
   cookShare: 0.5,
   /**
    * Seconds of the longest cook that a dish is not priced for. Cooking takes 2 s longer than when the

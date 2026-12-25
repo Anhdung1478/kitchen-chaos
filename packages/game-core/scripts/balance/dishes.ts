@@ -8,7 +8,7 @@ import { MODEL, estimateRecipe } from "./model";
 
 /**
  * The model's labour (chop, walk, every press) plus a share of the longest cook, without the seconds
- * of it that are not priced: a lone cook waits for it, a team does something else meanwhile.
+ * of it that are not priced. The share is what the cooks lose by waiting; in the rest they do something else.
  */
 export function workSeconds(recipe: RecipeDef): number {
   const e = estimateRecipe(loadLevel(ALL_KITCHEN, 1), recipe);

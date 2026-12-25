@@ -19,7 +19,9 @@ It is a deterministic **estimate**, not a playtest. It walks the real level grid
   - what a **slow team** scores, whatever its size: the first dish by 40 s and then one every 40 s in Chapters 1 and 2; the first by 35 s and then one every 35 s from Chapter 3 on. It always serves the oldest order. It is slow but steady: it burns and loses nothing, so it does not stand for every beginner. Its matches are played with the engine's own orders, tips, combo and expired orders (`scripts/balance/steadyTeam.ts`), and the worst of 200 draws of orders counts.
 - The slow team serves no more dishes when it is larger, but more of its orders expire. So the first star can be lower for 4 players than for 2.
 - **Two dishes are the floor of the first star, and a slow team of 2 to 4 does not always reach it.** Where orders come every 8 to 20 s and wait about a minute, a team that serves one dish every 40 s loses more orders than it serves. That is so in 19 of the 120 combinations of stage and team size, all but two of them in Chapters 1 and 2; `chapter.test.ts` lists them. There a team wins that is 4 s a dish faster for each chef after the first (36, 32 and 28 s for 2, 3 and 4 chefs in Chapters 1 and 2).
-- **2 and 3 stars are the challenge for teams** of 2 to 4: what the average team scores in half of its matches, and halfway from there to what a fast team scores in half of its own. Both teams are played with the engine's own orders, tips, combo and lost orders, like the slow team. They always serve the oldest order, which people do not, so their combo multiplies a tip by 1.5 at most for the average team and by 3 for the fast one. An average team that never breaks its streak scores more. `chapter.test.ts` checks both meanings on every stage.
+- **2 and 3 stars are the challenge for teams** of 2 to 4: what the average team scores in half of its matches, and halfway from there to what a fast team scores in half of its own. Both teams are played with the engine's own orders, tips, combo and lost orders, like the slow team. `chapter.test.ts` checks both meanings on every stage.
+- **The combo of these teams has a cap.** In the game each oldest-first serve in a row multiplies its tip by 1, 2, 3 and then 4; a dish served out of order, or an order that runs out, puts it back to 1. The model's teams always serve the oldest order, which people do not, so their combo multiplies a tip by at most 1.5 for the average team and 3 for the fast one. It is one number for all kitchens and team sizes, and nothing has measured it.
+- **So 3 stars is soft on some early stages.** An average team that does serve every order oldest first, and so has the whole combo, gets 3 stars in at least half of its matches on eight combinations: 1-1, 1-2 and 2-2 with 3 or 4 players, and 2-1 and 3-1 with 4. On 1-1 with four it scores 816, and 3 stars asks 575. On 1-1 with two it gets there in 41% of the matches, on 2-1 with three in 35%, and nowhere else in more than 10%. This is known and left as it is until people have played these stages; a higher third star there is a change of data only.
 - Alone, 2 stars is the average player's score too, but for 5-5 and 6-4: there that player mostly gets no star at all, and 2 stars is the lowest score above 1 star.
 
 ## How long orders wait
@@ -30,8 +32,27 @@ Cooking takes 2 s longer than when the dishes were priced (`unpricedCookSeconds`
 
 Two older rules gave way to the shorter waits:
 
-- **An average team now loses orders.** Before, none ran out at its pace. Now `chapter.test.ts` asks that it never loses more than it serves. In the worst of 200 draws it loses up to 3 alone, 6 with two players, 7 with three and 10 with four; the most in 2-4, 2-5, 3-5 to 3-7, 4-5 and 6-5. A lost order costs 10 points and the combo, and the later dishes earn lower tips. The scores for 2 and 3 stars are lower than before by that much.
+- **An average team now loses orders.** Before, none ran out at its pace. Now `chapter.test.ts` asks that it never loses more than it serves. In the worst of 200 draws it loses up to 3 alone, 6 with two players, 8 with three and 10 with four; the most in 2-4, 2-5, 3-5 to 3-7, 4-4, 4-5 and 6-5. A lost order costs 10 points and the combo, and the later dishes earn lower tips.
 - **The scripted chef alone** makes every dish with at least 15% of its deadline to spare. It used to need less than half (60% in Chapters 4 to 6).
+
+### Why 2 and 3 stars are lower
+
+For teams of 2 to 4, 2 stars is a median 34% lower than before 2026-12-25 and 3 stars 39% lower. **The shorter waits are only one of two causes.** The other is that the model now thinks of a team as slower and plays its matches:
+
+- **A slower team.** Before, a team was idle while food cooked only once a match. Now half of the longest cook of every dish counts in its pace, and cooking takes 2 s longer. With a pace of labour alone, 2 stars would be a median 27% higher than now (2% to 62%) and 3 stars 17% higher (1% to 42%).
+- **Matches that are played.** Before, the average team earned the middle tip and the fast team the highest tip for every dish. Now each dish earns the tip that its order still has, and the combo starts again after a lost order.
+
+With this new reckoning but the old waits, 2 stars would already be a median 17% lower than before and 3 stars 23% lower; the shorter waits take a median 21% and 22% off that. It differs from stage to stage. With four players:
+
+| Stage | 2 and 3 stars before | new reckoning, old waits | now | now, with a pace of labour alone |
+| --- | --- | --- | --- | --- |
+| 1-1 | 475 / 760 | 470 / 580 | 460 / 575 | 470 / 580 |
+| 1-2 | 590 / 945 | 605 / 775 | 500 / 725 | 610 / 780 |
+| 4-4 | 685 / 1180 | 545 / 875 | 455 / 695 | 570 / 955 |
+| 5-3 | 440 / 770 | 385 / 645 | 300 / 505 | 370 / 635 |
+| 6-3 | 630 / 1075 | 510 / 810 | 400 / 640 | 515 / 855 |
+
+On 1-1 with four the third star fell from 760 to 580 by the new reckoning and only from 580 to 575 by the shorter waits. So 2 and 3 stars are easier to reach than they would be if only the waits had changed.
 
 ### Longer waits alone
 
@@ -73,7 +94,7 @@ The waits are short on purpose. This is what the model says of people who are no
 | 3-4 | 100% | 98% | 100% | 79% | 99% | 100% |
 | 3-5 | 100% | 98% | 100% | 95% | 100% | 98% |
 | 3-6 | 100% | 92% | 100% | 80% | 100% | 50% |
-| 3-7 | 100% | 100% | 100% | 100% | 100% | 58% |
+| 3-7 | 100% | 100% | 100% | 100% | 100% | 63% |
 | 4-1 | 100% | 100% | 100% | 100% | 100% | 97% |
 | 4-2 | 100% | 100% | 100% | 100% | 100% | 100% |
 | 4-3 | 100% | 100% | 100% | 100% | 100% | 100% |
@@ -92,7 +113,7 @@ The waits are short on purpose. This is what the model says of people who are no
 
 - **Alone, 5-5 and 6-4 are mostly lost** by an average player, and 1-3, the third stage of the game, about once in five matches.
 - **4-5, 5-3, 5-4, 6-2 and 6-3 are on a knife edge alone:** the average player makes the third dish just before the end, and one who is 10% slower does not.
-- **A slow pair mostly loses 5-5** and is about even in 3-6 and 3-7. Four players at that pace win everywhere (5-5 in 91% of the draws).
+- **A slow pair mostly loses 5-5,** is about even in 3-6 and wins 3-7 in about six matches out of ten. Four players at that pace win everywhere (5-5 in 91% of the draws).
 - `chapter.test.ts` holds the chance of an average player alone as a floor for every stage, so that no later change makes one harder unnoticed. It is a record, not a goal.
 
 ## Chapter 1: how the difficulty rises
@@ -305,10 +326,11 @@ For Chapters 4 to 6 one of these rules is looser: the last stage may give up to 
 
 ## Which numbers to trust
 
-- **2 stars** is what the model's average team really scores under these waits, lost orders included, and 1 star is at most a share of it. It rests on the per-dish labour (calibrated against the simulation's scripted two-chef fried rice: 33 to 47 chef-seconds measured, about 40 modelled) and on two assumptions that nothing has measured: an efficiency of 0.55, and a combo that counts for 1.5 at most.
-- **3 stars** is less reliable. The fast team (efficiency 0.8, combo 3 at most) is an estimate, not a limit and not a target. 3 stars is therefore only halfway from the average to its score.
+- **2 stars** is what the model's average team really scores under these waits, lost orders included, and 1 star is at most a share of it. It rests on the per-dish labour (calibrated against the simulation's scripted two-chef fried rice: 33 to 47 chef-seconds measured, about 40 modelled) and on three assumptions that nothing has measured: an efficiency of 0.55, half of the longest cook lost for every dish, and a combo that counts for 1.5 at most in every kitchen.
+- **3 stars** is less reliable. The fast team (efficiency 0.8, combo 3 at most) is an estimate, not a limit and not a target. 3 stars is therefore only halfway from the average to its score. It is soft on the early stages for 3 and 4 players (see "The star rule"); a playtest has to settle it.
 - Where the bottleneck is **order supply**, the team can cook faster than orders arrive, so the estimate stops growing with skill there.
 - The costs of people, cars, planks and eruptions in Chapters 4 to 6 are assumptions that nothing has measured yet.
+- **The model does not know the dish rack.** It takes the dish of every order from the stack, but once a stack is empty the chefs carry washed dishes from the rack beside the sink. If every single dish came from the rack, one chef's time for an order would be up to 3% shorter (2-5) or 10% longer (3-2). An average player alone would still get a star as often as `chapter.test.ts` asks; the largest changes are 3-4 from 98% to 95% and 3-6 from 92% to 91%. The 2 or 3 stars of a single team would move by up to about a fifth. The truth lies between, because the first dishes do come from the stack.
 - Not modelled: station fires and burning, dropped items, chefs blocking each other, hand-offs, learning. A longer menu also costs a human time to read, which the model does not count.
 
 ## One scripted chef, whole matches
@@ -357,10 +379,10 @@ This chef makes no mistakes and never hesitates, so a person loses more often th
 - Roads and turning planks are walkable too, but no chef stands on one to use a station. Entering a lane costs laneLookSeconds plus laneClosedSeconds² / (2 × the seconds between two cars). Stepping on a turning plank costs the sum of closed² / (2 × cycle) over the times in a cycle in which it does not join its two sides; the cycle is the number of its directions × (rest + turn). A chef waits at the plank on their way: that another plank may join the same two sides sooner is not counted, so kitchens with planks that take turns look slower than they are.
 - Walkers take walkerShare of every chef's time. Each car hits a chef with the chance knockoutsPerCar, and a hit costs knockoutCostSeconds of one chef. Each eruption costs one chef eruptionSeconds plus emberSeconds for each of its embers. These losses of a whole match are divided by the scheduled orders and added to the work of each. How a walker, a fire or a missed throw blocks the way is not modelled beyond that.
 - Walking costs steps × walkOverhead / walkSpeed seconds. Every pick up, put down, pour or serve costs interactSeconds.
-- The assembly point is the counter closest to a serving window. Each component walks nearest crate, a board if chopped, its grill or the stove holding the right cookware, then the assembly point. Each cookware adds a stove, assembly, stove round trip; the container adds stack to assembly and assembly to window; the dirty dish adds dirty-return to sink.
-- Hands-on time is the chop seconds plus the wash seconds. Cooking is passive: one chef who makes a dish alone loses cookShare of its longest cook (the cook wait); a team does something else meanwhile.
-- The average team and the fast team are played, not worked out: the engine draws the orders, lets them run out, and gives the tips, the combo and the penalties (steadyTeam.ts). A team serves the oldest order every (labour + cookShare × cook wait) / (players × efficiency) seconds, or as fast as its busiest group of stations allows. No order is served sooner than the whole team can make it (cook wait + labour / (players × efficiency)), but for the one after an order that ran out: what was begun for that goes into the next.
-- Combo: these teams always serve the oldest order, which people do not. So the combo of an average team multiplies a tip by averageCombo at most, and that of a fast team by fastCombo. A lost order ends it as in the game. The tip itself is the one that the rest of the order's time earns.
+- The assembly point is the counter closest to a serving window. Each component walks nearest crate, a board if chopped, its grill or the stove holding the right cookware, then the assembly point. Each cookware adds a stove, assembly, stove round trip; the container adds stack to assembly and assembly to window; the dirty dish adds dirty-return to sink. The model does not know the dish rack: it takes the dish of every order from the stack, though in a match the washed ones are carried from the rack beside the sink once the stack is empty.
+- Hands-on time is the chop seconds plus the wash seconds. Cooking is passive, but some of it is lost: every dish costs its cooks cookShare of its longest cook (the cook wait) on top of the labour, whether one chef makes it or a team. In the rest of the cook wait they do something else.
+- The average team and the fast team are played, not worked out: the engine draws the orders, lets them run out, and gives the tips, the combo and the penalties (steadyTeam.ts). A team serves the oldest order every (labour + cookShare × cook wait) / (players × efficiency) seconds, or as fast as its busiest group of stations allows. That is slower than its labour alone would allow, and it lowers 2 and 3 stars, and the first star where that is a share of the average score. No order is served sooner than the whole team can make it (cook wait + labour / (players × efficiency)), but for the one after an order that ran out: what was begun for that goes into the next.
+- Combo: in the game each oldest-first serve in a row multiplies its tip by 1, 2, 3 and then 4, and a dish served out of order or an order that runs out puts it back to 1. These teams always serve the oldest order, which people do not. So the combo of an average team multiplies a tip by averageCombo at most, and that of a fast team by fastCombo. Each is one number for all kitchens and team sizes, which nothing has measured: it is probably low for a calm stage and high for a late one. So an average team that does keep the order reaches 3 stars more easily on the early stages with 3 or 4 players than the rule for 3 stars means. A lost order ends the combo as in the game. The tip itself is the one that the rest of the order's time earns.
 - Orders (contracts 5.6): one order spawns at the start and one every orderInterval, and one at once when none is open. The bottleneck "order supply" means that an average team sometimes waits for an order; otherwise its own pace or a group of stations limits it.
 - Orders still open when the match ends cost nothing. An order that runs out costs the expiry penalty.
 - Average and near-perfect score: what the average and the fast team reach in half of 200 draws of orders. The numbers of orders are found the same way.
