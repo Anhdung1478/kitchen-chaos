@@ -10,8 +10,8 @@ import { Chef, contentsOf, heldBy, itemOn } from "./kitchen";
 // previous one to park. Grid (x right, y down):
 //
 //   ########      n soup bones (2,1)   U stove with pot (3,1)   O serving window (5,1)
-//   ##nU.O##      g wheat noodles (1,2)   e eggs (6,2)
-//   #g1..4e#      K sink (1,3)   T trash (6,3)
+//   ##nUgO##      g wheat noodles (4,1)   e eggs (6,2)   R dish rack (1,2)
+//   #R1..4e#      K sink (1,3)   T trash (6,3)
 //   #K3.2.T#      W bowls (2,4)   B board (3,4)   h chicken (4,4)   D dirty return (5,4)
 //   ##WBhD##
 //   ########
@@ -56,10 +56,10 @@ async function bones(c: Chef): Promise<void> {
   await c.interact("bones into the pot", potHolds("soup-bones"));
 }
 
-/** From (3,2): noodles from (2,2), back to (3,2), into the pot. */
+/** From (3,2): noodles from (4,2), back to (3,2), into the pot. */
 async function noodles(c: Chef): Promise<void> {
-  await c.walk([2, 2]);
-  await c.face("left");
+  await c.walk([4, 2]);
+  await c.face("up");
   await c.interact("takes wheat noodles", holds(c.slot, "wheat-noodles"));
   await c.walk([3, 2]);
   await c.face("up");

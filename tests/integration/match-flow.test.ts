@@ -904,9 +904,8 @@ describe("real engine", () => {
     await statePhase(a, "playing");
 
     // One input per client per tick, each followed by 17 ms, so the input budget drops none.
-    // Slot 0 (starts at tile (2, 2)) walks east, then north; slot 1 (starts at (4, 3)) walks north
-    // along column 4, then west. Both end up next to the stove, facing it: slot 0 below it, slot 1
-    // to its right.
+    // Slot 0 (starts at tile (2, 2)) walks east, then north; slot 1 (starts at (4, 3)) a little west,
+    // then north, and turns north-west. Both end up beside each other below the stove, facing it.
     let seq = startA.keyframe.ack;
     const step = async (
       mine: Partial<InputMsg>,
@@ -919,22 +918,22 @@ describe("real engine", () => {
       if (extra?.settle === true) await settle(50);
       await server.clock.advanceAsync(17);
     };
-    for (let tick = 0; tick < 36; tick += 1) {
-      await step(tick < 10 ? { mx: 1 } : { my: -1 }, tick < 30 ? { my: -1 } : { mx: -1 });
+    for (let tick = 0; tick < 39; tick += 1) {
+      await step(tick < 10 ? { mx: 1 } : { my: -1 }, tick < 6 ? { mx: -1 } : { my: -1 });
     }
-    for (let tick = 0; tick < 20; tick += 1) await step({ my: -1 }, { mx: -1 });
+    await step({ my: -1 }, { mx: -1, my: -1 });
     await server.clock.advanceAsync(200);
     const placed = await snapWhere(a, (snap) => snap.ack >= seq);
     const where = (slot: number) => placed.players.find((p) => p.slot === slot);
-    // Slot 0 stands in tile (3, 2) looking north; slot 1 in tile (4, 1) looking west.
+    // Slot 0 stands in tile (3, 2) looking north; slot 1 in tile (4, 2) looking north-west.
     expect([Math.floor((where(0)?.x ?? 0) / 100), Math.floor((where(0)?.y ?? 0) / 100)]).toEqual([
       3, 2,
     ]);
     expect(where(0)?.facing).toBe(192);
     expect([Math.floor((where(1)?.x ?? 0) / 100), Math.floor((where(1)?.y ?? 0) / 100)]).toEqual([
-      4, 1,
+      4, 2,
     ]);
-    expect(where(1)?.facing).toBe(128);
+    expect(where(1)?.facing).toBe(160);
     for (const p of [a, b]) await takeAll(p.socket, "match:events");
 
     // Both press E in the same tick. The clock is manual, so no tick runs between the two emits:
