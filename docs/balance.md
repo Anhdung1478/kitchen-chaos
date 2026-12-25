@@ -44,10 +44,10 @@ A lone chef has two orders open and makes one dish at a time, so in the late sta
 | 3-7 | 2.17 | 3.25 | 75% | 9 of 20 | 2 of 40 | 9 of 80 | 0 of 80 |
 | 4-5 | 2.36 | 2.92 | 62% | 26 of 40 | 6 of 40 | 16 of 80 | 0 of 80 |
 | 5-5 | 3.38 | 4.39 | 65% | 14 of 20 | 4 of 40 | 14 of 80 | 0 of 80 |
-| 6-4 | 2.94 | 3.23 | 55% | 9 of 40 | 5 of 40 | 8 of 80 | 0 of 80 |
+| 6-4 | 2.94 | 3.23 | 55% | 9 of 40 | 5 of 40 | 9 of 80 | 0 of 80 |
 | 6-5 | 3.4 | 6.8 | 100% | 12 of 20 | 2 of 40 | 10 of 80 | 5 of 80 |
 
-The stages without a longer wait where the scripted chef also went home without a star on the fresh seeds: 1-3 (1 of 80), 3-4 (4 of 80), 6-1 (5 of 80), 6-2 (2 of 80), 6-3 (12 of 80). All 30 stages are in "One scripted chef, whole matches" below.
+The stages without a longer wait where the scripted chef also went home without a star on the fresh seeds: 1-3 (1 of 80), 3-4 (4 of 80), 6-1 (4 of 80), 6-2 (2 of 80), 6-3 (13 of 80). All 30 stages are in "One scripted chef, whole matches" below.
 
 In 3-7 the longer wait is also needed for the pork rolls with noodles, which take the scripted chef 86 s: at half the old wait they would use 94% of their deadline.
 
@@ -313,40 +313,40 @@ For Chapters 4 to 6 one of these rules is looser: the last stage may give up to 
 
 ## One scripted chef, whole matches
 
-A scripted chef in the real simulation, alone, with the real profiles. It cooks one dish at a time, with walking and the two action keys only. The table has 80 matches a stage on seeds 1001 to 1080, which were not used to choose any number, with the cooking times, waits and star scores from before the waits were halved and with those of now. The columns count matches of the 80.
+A scripted chef in the real simulation, alone, with the real profiles. It cooks one dish at a time, with walking and the two action keys only. The table has 80 matches a stage on seeds 1001 to 1080, which were not used to choose any number, with the cooking times, waits and star scores from before the waits were halved and with those of now. "Now" also has the dish rack beside each sink: the chef carries washed dishes from there, which changed no stage by more than one match without a star. The columns count matches of the 80.
 
 | Stage | No star before | now | Lost an order before | now | Median score before | now | 2 stars now | 3 stars now |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | 1-1 first-grill | 0 | 0 | 0 | 0 | 304 | 192 | 0 | 80 |
-| 1-2 frying-corner | 0 | 0 | 0 | 4 | 329 | 226 | 8 | 72 |
+| 1-2 frying-corner | 0 | 0 | 0 | 5 | 329 | 226 | 8 | 72 |
 | 1-3 starter-kitchen | 0 | 1 | 0 | 39 | 245 | 129 | 10 | 67 |
 | 2-1 pho-stall | 0 | 0 | 0 | 0 | 352 | 219 | 1 | 79 |
-| 2-2 steam-corner | 0 | 0 | 0 | 3 | 427 | 305 | 1 | 79 |
-| 2-3 narrow-alley | 0 | 0 | 0 | 0 | 414 | 294 | 0 | 80 |
-| 2-4 busy-stalls | 0 | 0 | 0 | 57 | 323 | 158 | 22 | 55 |
-| 2-5 night-market | 0 | 11 | 0 | 76 | 298 | 118 | 24 | 29 |
+| 2-2 steam-corner | 0 | 0 | 0 | 3 | 427 | 308 | 1 | 79 |
+| 2-3 narrow-alley | 0 | 0 | 0 | 0 | 414 | 285 | 0 | 80 |
+| 2-4 busy-stalls | 0 | 0 | 0 | 60 | 323 | 153 | 22 | 55 |
+| 2-5 night-market | 0 | 11 | 0 | 74 | 298 | 124 | 22 | 31 |
 | 3-1 twin-decks | 0 | 0 | 0 | 0 | 338 | 223 | 0 | 80 |
-| 3-2 moving-plank | 0 | 0 | 0 | 24 | 258 | 156 | 11 | 65 |
-| 3-3 boiling-deck | 0 | 0 | 0 | 52 | 217 | 107 | 35 | 35 |
-| 3-4 slow-simmer | 0 | 4 | 0 | 64 | 249 | 158 | 15 | 60 |
-| 3-5 wide-water | 0 | 0 | 0 | 37 | 310 | 206 | 7 | 73 |
-| 3-6 dinner-rush | 0 | 10 | 0 | 72 | 223 | 97 | 37 | 20 |
-| 3-7 floating-restaurant | 0 | 9 | 0 | 39 | 166 | 135 | 13 | 55 |
-| 4-1 street-corner | 0 | 0 | 0 | 0 | 334 | 190 | 10 | 70 |
-| 4-2 crowded-pavement | 0 | 0 | 0 | 0 | 428 | 313 | 0 | 80 |
-| 4-3 zebra-crossing | 0 | 0 | 0 | 46 | 242 | 126 | 43 | 37 |
-| 4-4 two-way-street | 0 | 0 | 0 | 52 | 297 | 171 | 14 | 62 |
-| 4-5 rush-hour | 0 | 16 | 0 | 53 | 190 | 93 | 33 | 30 |
+| 3-2 moving-plank | 0 | 0 | 0 | 28 | 258 | 146 | 13 | 62 |
+| 3-3 boiling-deck | 0 | 0 | 0 | 52 | 217 | 107 | 34 | 35 |
+| 3-4 slow-simmer | 0 | 4 | 0 | 64 | 249 | 157 | 15 | 60 |
+| 3-5 wide-water | 0 | 0 | 0 | 38 | 310 | 206 | 6 | 74 |
+| 3-6 dinner-rush | 0 | 10 | 0 | 72 | 223 | 96 | 37 | 20 |
+| 3-7 floating-restaurant | 0 | 9 | 0 | 39 | 166 | 134 | 14 | 54 |
+| 4-1 street-corner | 0 | 0 | 0 | 0 | 334 | 190 | 9 | 71 |
+| 4-2 crowded-pavement | 0 | 0 | 0 | 0 | 428 | 312 | 0 | 80 |
+| 4-3 zebra-crossing | 0 | 0 | 0 | 46 | 242 | 124 | 45 | 35 |
+| 4-4 two-way-street | 0 | 0 | 0 | 52 | 297 | 170 | 14 | 62 |
+| 4-5 rush-hour | 0 | 16 | 0 | 51 | 190 | 92 | 31 | 32 |
 | 5-1 first-flight | 0 | 0 | 0 | 0 | 363 | 258 | 0 | 80 |
-| 5-2 two-planks | 0 | 0 | 0 | 7 | 232 | 155 | 5 | 75 |
-| 5-3 three-baskets | 0 | 0 | 0 | 18 | 234 | 158 | 8 | 65 |
-| 5-4 paper-windmill | 0 | 0 | 0 | 15 | 296 | 210 | 7 | 73 |
+| 5-2 two-planks | 0 | 0 | 0 | 7 | 232 | 154 | 5 | 75 |
+| 5-3 three-baskets | 0 | 0 | 0 | 19 | 234 | 160 | 8 | 65 |
+| 5-4 paper-windmill | 0 | 0 | 0 | 15 | 296 | 212 | 7 | 73 |
 | 5-5 above-the-clouds | 0 | 14 | 0 | 25 | 126 | 95 | 10 | 51 |
-| 6-1 warm-ground | 0 | 5 | 0 | 23 | 228 | 144 | 16 | 53 |
-| 6-2 ash-rain | 0 | 2 | 0 | 12 | 308 | 194 | 7 | 70 |
-| 6-3 hot-stones | 1 | 12 | 1 | 32 | 241 | 149 | 18 | 50 |
-| 6-4 lava-river | 0 | 8 | 0 | 46 | 194 | 102 | 29 | 42 |
-| 6-5 crater-kitchen | 5 | 10 | 3 | 9 | 130 | 123 | 35 | 8 |
+| 6-1 warm-ground | 0 | 4 | 0 | 32 | 228 | 124 | 28 | 39 |
+| 6-2 ash-rain | 0 | 2 | 0 | 11 | 308 | 197 | 6 | 71 |
+| 6-3 hot-stones | 1 | 13 | 1 | 31 | 241 | 150 | 12 | 54 |
+| 6-4 lava-river | 0 | 9 | 0 | 41 | 194 | 122 | 23 | 48 |
+| 6-5 crater-kitchen | 5 | 10 | 3 | 10 | 130 | 122 | 37 | 6 |
 
 This chef makes no mistakes and never hesitates, so a person loses more often than this. The table comes from a one-off script that is not in the repository. The committed checks, `solo.content.test.ts` and `solo-new.content.test.ts`, keep a few matches a stage that are won and some that are not, and cook every dish of every menu, which has to be served with at least 15% of its deadline to spare.
 

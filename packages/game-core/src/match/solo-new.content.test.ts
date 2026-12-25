@@ -7,11 +7,12 @@
 //
 // How often the scripted chef gets no star, measured once, not by this file, on 2026-12-25 with the
 // deadlines of the levels as they are now, on seeds 1001 to 1080, which were not used to choose them:
-// rush-hour 16, above-the-clouds 14, hot-stones 12, crater-kitchen 10, lava-river 8, warm-ground 5,
-// ash-rain 2 of 80 matches; every other stage of chapters 4 to 6 none. With the deadlines from before
-// they were halved: hot-stones 1, crater-kitchen 5, and none elsewhere. On seeds 1 to 80, where the
-// deadlines of rush-hour, above-the-clouds and lava-river were chosen in part, it is 14, 7 and 8, and
-// crater-kitchen lost 18 of 160 on seeds 201 to 360: a few dozen seeds say little.
+// rush-hour 16, above-the-clouds 14, hot-stones 13, crater-kitchen 10, lava-river 9, warm-ground 4,
+// ash-rain 2 of 80 matches; every other stage of chapters 4 to 6 none. Before washed dishes went onto a
+// rack beside the sink it was hot-stones 12, lava-river 8, warm-ground 5 and the same elsewhere. With the
+// deadlines from before they were halved: hot-stones 1, crater-kitchen 5, and none elsewhere. A few dozen
+// seeds say little: on seeds 1 to 80 rush-hour, above-the-clouds and lava-river had 14, 7 and 8 before
+// the rack, and crater-kitchen 18 of 160 on seeds 201 to 360.
 // An order runs out in many of the matches that are won: with two open orders and one chef who makes one
 // dish at a time, the second often waits too long.
 //
@@ -24,6 +25,7 @@ import { describe, expect, it } from "vitest";
 import { content } from "../content";
 import { cookAndServe, washReturned } from "../testing/bot";
 import { chapterGroups } from "../testing/chapterGroups";
+import { cleanDishes } from "../testing/kitchenMap";
 import {
   burningWork,
   drive,
@@ -82,7 +84,8 @@ describe("one chef cooks, serves and washes up every dish it can be asked for of
     if (order === undefined) throw new Error("no order at the start of play");
     const start = state.tick;
     const { id, durationTicks, expiresAtTick } = order;
-    const cleanBefore = state.level.stations.map((s) => s.clean);
+    const { container } = content().recipe(dish);
+    const { all } = cleanDishes(state, container);
     const solo = drive(state);
 
     try {
@@ -96,9 +99,9 @@ describe("one chef cooks, serves and washes up every dish it can be asked for of
     expect(state.tick).toBeLessThan(expiresAtTick);
     const share = (state.tick - start) / durationTicks;
 
-    washReturned(solo.d, 0, content().recipe(dish).container);
+    washReturned(solo.d, 0, container);
     expect(ofKind(solo.d, "washDone")).toHaveLength(1);
-    expect(state.level.stations.map((s) => s.clean)).toEqual(cleanBefore);
+    expect(cleanDishes(state, container)).toEqual({ all, racked: 1 });
     expectCleanPlay(solo, "dish");
     expect(burningWork(state)).toEqual([]);
     if (isParted(state)) expect(solo.crossings()).toBeGreaterThan(0);
@@ -117,8 +120,8 @@ describe("one chef cooks, serves and washes up every dish it can be asked for of
 });
 
 describe("one chef wins every new stage alone, one dish at a time", () => {
-  /** The first five matches the chef won on the fresh seeds of 6-5. */
-  const FRESH = [201, 202, 203, 205, 206];
+  /** Matches the chef won on the fresh seeds of 6-5: the first five, and one it lost before the dish rack. */
+  const FRESH = [201, 202, 203, 205, 206, 226];
   /** Seeds 1 to 3, but for the match that is among those not won below. */
   const seedsOf = (id: string): number[] => {
     if (id === "warm-ground") return [1, 3, 4];
@@ -155,7 +158,6 @@ describe("some matches the scripted chef does not win", () => {
     { id: "crater-kitchen", seed: 13, score: 19 },
     { id: "crater-kitchen", seed: 22 },
     { id: "crater-kitchen", seed: 215 },
-    { id: "crater-kitchen", seed: 226 },
   ])(
     "$id, seed $seed: it plays on to the end, without a star",
     ({ id, seed, score }) => {
