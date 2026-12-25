@@ -17,39 +17,62 @@ import { hudLayoutFor } from "../../ui/hudLayout";
 import { KeyCap } from "../../ui/KeyCap";
 import { useViewport } from "../../ui/useViewport";
 import styles from "./ThrowCue.module.css";
-import { HELD_RING_GROUP, PROMPT_PLACE } from "./WorldLabels";
+import { CHEF_MID, CHEF_SIZE, HELD_RING_GROUP, PROMPT_PLACE } from "./WorldLabels";
 
 type Taker = Exclude<FlightEnd, { by: "miss" }>;
 
-/** Over the head of a catching chef, under the name tag's usual place. */
+/** Over the head of a catching chef, at the usual place of the name tag, which it keeps clear of. */
 const OVER_CHEF_LIFT = 2.1;
 
-/**
- * Placed like the action prompt, clear of the station's own tile and of the name tags. It is in the
- * group of the carried vessels' rings, because that group is what the action prompt keeps clear of.
- */
-const OVER_STATION: Placement = { ...PROMPT_PLACE, avoidSize: undefined };
-const OVER_CHEF: Placement = { at: "around", avoidGroups: PROMPT_PLACE.avoidGroups };
-
-/** The point the cue hangs over; false while the taker is not on the field. */
-function takerPoint(taker: Taker, out: Vector3): boolean {
-  if (taker.by === "station") return sceneLookup()?.ringAnchor(taker.stationId, out) === true;
-  const chef = latestFrame()?.chefs.find((c) => c.slot === taker.slot);
+/** The chef's point at a height, or false while that chef is not on the field. */
+function chefPoint(slot: number, lift: number, out: Vector3): boolean {
+  const chef = latestFrame()?.chefs.find((c) => c.slot === slot);
   if (chef === undefined || isOut(chef)) return false;
-  out.set(chef.x, OVER_CHEF_LIFT, chef.y);
+  out.set(chef.x, lift, chef.y);
   return true;
+}
+
+function takerPoint(taker: Taker, out: Vector3): boolean {
+  if (taker.by === "chef") return chefPoint(taker.slot, OVER_CHEF_LIFT, out);
+  return sceneLookup()?.ringAnchor(taker.stationId, out) === true;
+}
+
+/**
+ * Placed like the action prompt: clear of the station's tile and food, or of the catching chef, and of
+ * the name tags.
+ */
+function placeOf(taker: Taker, onPlaced: Placement["onPlaced"]): Placement {
+  if (taker.by === "station") return { ...PROMPT_PLACE, onPlaced };
+  return {
+    at: "around",
+    avoid: (out) => chefPoint(taker.slot, CHEF_MID, out),
+    avoidSize: CHEF_SIZE,
+    avoidGroups: PROMPT_PLACE.avoidGroups,
+    onPlaced,
+  };
 }
 
 function Cue({ taker }: { taker: Taker }) {
   const t = useT();
   const stored = useSettings((s) => s.value.keyBindings);
   const ref = useRef<HTMLDivElement>(null);
+  const tag = useRef<HTMLSpanElement>(null);
   useLayoutEffect(() => {
     const el = ref.current;
     if (el === null) return;
+    // The pointer on the cue's edge, as the action prompt has it.
+    const point: Placement["onPlaced"] = (dx, side) => {
+      if (tag.current === null) return;
+      const { style, dataset } = tag.current;
+      const at = `${Math.round(dx)}px`;
+      if (style.getPropertyValue("--point") !== at) style.setProperty("--point", at);
+      const to = side ?? "none";
+      if (dataset.point !== to) dataset.point = to;
+    };
+    // In the group of the carried vessels' rings: that is what the action prompt keeps clear of.
     return anchors.register("throw-cue", el, (out) => takerPoint(taker, out), {
       group: HELD_RING_GROUP,
-      place: taker.by === "station" ? OVER_STATION : OVER_CHEF,
+      place: placeOf(taker, point),
     });
   }, [taker]);
   const key = resolveBindings(stored).throw[0];
@@ -61,7 +84,7 @@ function Cue({ taker }: { taker: Taker }) {
       data-testid="throw-cue"
       data-taker={taker.by === "chef" ? `chef ${taker.slot}` : `station ${taker.stationId}`}
     >
-      <span className={styles.cue}>
+      <span ref={tag} className={styles.cue} data-point="none">
         <KeyCap size="small" label={keyLabel(key, t("keys.space"))} />
         {t("prompt.throw")}
       </span>

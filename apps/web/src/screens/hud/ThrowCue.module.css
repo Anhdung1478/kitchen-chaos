@@ -22,6 +22,7 @@
 }
 
 .cue {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: calc(0.4375 * var(--kc-unit));
@@ -37,6 +38,31 @@
   font-weight: 700;
   /* It waits a moment, so that turning round in the kitchen does not make it flash over everything. */
   animation: appear var(--kc-dur-fast) 180ms var(--kc-ease-out) backwards;
+}
+
+/* The pointer towards whoever or whatever takes it (scene/anchors.ts). */
+.cue::after {
+  position: absolute;
+  bottom: calc(-0.25 * var(--kc-unit) - 1px);
+  left: clamp(0.75 * var(--kc-unit), 50% + var(--point, 0px), 100% - 0.75 * var(--kc-unit));
+  width: calc(0.5 * var(--kc-unit));
+  height: calc(0.5 * var(--kc-unit));
+  margin-left: calc(-0.25 * var(--kc-unit));
+  background: var(--kc-then-950);
+  border: solid var(--kc-trim-dim);
+  border-width: 0 1px 1px 0;
+  transform: rotate(45deg);
+  content: "";
+}
+
+.cue[data-point="above"]::after {
+  top: calc(-0.25 * var(--kc-unit) - 1px);
+  bottom: auto;
+  border-width: 1px 0 0 1px;
+}
+
+.cue[data-point="none"]::after {
+  display: none;
 }
 
 @keyframes appear {
