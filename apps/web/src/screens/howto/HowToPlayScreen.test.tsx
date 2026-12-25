@@ -48,7 +48,7 @@ describe("HowToPlayScreen", () => {
     renderScreen();
     expect(screen.getByTestId("howto-section-tips")).toHaveTextContent("Bấm Q để ném");
     expect(screen.getByTestId("howto-section-tips")).toHaveTextContent(
-      "nguyên liệu rơi xuống một quầy trống gần đó, ở phía nó rơi. Hết quầy trống thì mất luôn.",
+      "nguyên liệu rơi xuống một quầy trống ở phía nó rơi. Hết quầy trống thì mất luôn.",
     );
     expect(screen.getByTestId("howto-section-tips")).not.toHaveTextContent("nhãn");
   });
@@ -193,7 +193,7 @@ describe("HowToPlayScreen", () => {
     const { unmount } = renderScreen();
     const tips = screen.getByTestId("howto-section-tips");
     expect(tips).toHaveTextContent("catches it");
-    expect(tips).toHaveTextContent("on a free counter nearby, on the side where it came down");
+    expect(tips).toHaveTextContent("on a free counter on the side where it came down");
     expect(tips).toHaveTextContent("With no counter free, it is lost.");
     expect(tips).not.toHaveTextContent("label");
     expect(tips).toHaveTextContent("pushed to the nearer deck");
