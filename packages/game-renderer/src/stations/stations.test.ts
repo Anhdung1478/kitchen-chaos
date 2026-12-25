@@ -10,6 +10,7 @@ import {
 import { createRendererKit, type RendererKit } from "../kit";
 import { linearRgb } from "../geometry";
 import { getModelMeta, type ModelAnchors } from "../meta";
+import { buildSmoothHull } from "../overlays/smooth-hull";
 import type { ModelSide } from "../registry";
 import { PALETTE } from "../style/palette";
 import { DIMENSIONS } from "../style/proportions";
@@ -467,6 +468,20 @@ describe("the dish rack", () => {
       expectFitsFootprint(model, 0.5, 0.5, 1.6);
       expectWithinBudget(model, "station");
     }
+  });
+
+  it("wears its outline over the lip, not under it", () => {
+    const k = kit();
+    const topOf = (model: Object3D): number => {
+      const steel = child(model, "steel") as Mesh;
+      const at = buildSmoothHull(steel.geometry).getAttribute("position");
+      // The band comes last: eight corners, all of one height.
+      return at.getY(at.count - 1);
+    };
+    const lip = edge(joined(k, "dish-rack", "right"), "left");
+    expect(topOf(joined(k, "dish-rack", "right"))).toBeGreaterThan(lip);
+    expect(topOf(joined(k, "sink", "left"))).toBeGreaterThan(lip);
+    expect(topOf(station(k, "sink"))).toBeCloseTo(DIMENSIONS.counterTop + 0.012, 5);
   });
 
   it("keeps a sink without a rack as it is: no lip", () => {

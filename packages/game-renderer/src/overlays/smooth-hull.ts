@@ -17,6 +17,9 @@ const BAND = {
   frontInside: 0.01,
   frontOutside: 0.065,
   lift: 0.012,
+  /** What stands so high over the edge of the counter top is its lip. */
+  lipLeast: 0.005,
+  lipMost: 0.03,
 } as const;
 
 /** Whether a geometry fills its tile up to the counter top: it has both back corners of the counter's slab. */
@@ -35,15 +38,36 @@ function hasCounterTop(source: BufferGeometry): boolean {
   return left && right;
 }
 
+/**
+ * How high the edge of the top stands: the counter top, or the lip on it (a sink with its dish rack has one), which
+ * would cover a band laid under it.
+ */
+function edgeTop(source: BufferGeometry): number {
+  const position = source.getAttribute("position");
+  let top: number = DIMENSIONS.counterTop;
+  for (let i = 0; i < position.count; i += 1) {
+    const y = position.getY(i);
+    const out = Math.max(Math.abs(position.getX(i)), Math.abs(position.getZ(i)));
+    if (
+      y > Math.max(top, DIMENSIONS.counterTop + BAND.lipLeast) &&
+      y < DIMENSIONS.counterTop + BAND.lipMost &&
+      out > BAND.half - BAND.inside
+    )
+      top = y;
+  }
+  return top;
+}
+
 /** Adds the band to a hull: eight triangles that face down, because the hull's material draws back faces. */
-function addBand(hull: BufferGeometry): void {
+function addBand(hull: BufferGeometry, edge: number): void {
   const position = hull.getAttribute("position");
   const smooth = hull.getAttribute("aSmooth");
   const count = position.count;
-  const y = DIMENSIONS.counterTop + BAND.lift;
+  const y = edge + BAND.lift;
   const out = BAND.half + BAND.outside;
   const into = BAND.half - BAND.inside;
-  const front = BAND.half - BAND.frontInside;
+  // A lip is covered whole: the hull shows behind it, and would draw a second line.
+  const front = BAND.half - (edge > DIMENSIONS.counterTop ? BAND.inside : BAND.frontInside);
   const lip = BAND.half + BAND.frontOutside;
   const corners = [
     [-out, -out],
@@ -191,6 +215,6 @@ export function buildSmoothHull(source: BufferGeometry): BufferGeometry {
   hull.setAttribute("position", position);
   if (index !== null) hull.setIndex(index);
   hull.setAttribute("aSmooth", new BufferAttribute(smooth, 3));
-  if (hasCounterTop(source)) addBand(hull);
+  if (hasCounterTop(source)) addBand(hull, edgeTop(source));
   return hull;
 }

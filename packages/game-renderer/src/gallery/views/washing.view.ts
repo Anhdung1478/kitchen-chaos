@@ -1,6 +1,7 @@
 import { Box3, Group, Mesh, Vector3, type Object3D } from "three";
 import { createChef } from "../../animation/chef-rig";
 import { setStackCounts } from "../../cookware/stacks";
+import { dressBowls } from "../../dishes/bowls";
 import { layoutFromAscii } from "../../environments/ascii-layout";
 import { facingYaw } from "../../environments/facing";
 import { LEVEL_FIXTURES } from "../../environments/fixtures";
@@ -23,6 +24,7 @@ import type { GalleryContext, GalleryPreset, GalleryView } from "./types";
 /**
  * Everything about washing dishes. The `family` parameter picks the sheet:
  * - container: every pile of dishes in the game, a row each, growing from left to right;
+ * - dish: the same with the dark bowls of a kitchen that serves ramen;
  * - station: the sink and its dish rack joined on each side, with 0, 1, 3 and all the dishes the rack can hold;
  * - env: a whole kitchen with a dish rack beside its sink, framed as in the game.
  */
@@ -227,6 +229,7 @@ async function buildPiles(ctx: GalleryContext, content: Group): Promise<void> {
       const x = c * 2 - 4;
       let model: Object3D = await ctx.kit.registry.create(row.key, { theme });
       setStackCounts(model, counts);
+      if (ctx.params.family === "dish") dressBowls(model, ctx.kit, ["ramen"]);
       if (getModelMeta(model)?.family === "item") {
         const pile = model;
         model = await ctx.kit.registry.create("station:counter", { theme });
@@ -285,6 +288,7 @@ export const view: GalleryView = {
       { width: 1280, height: 720 },
     ),
     p("piles", { family: "container", px: 150 }, { width: 1700, height: 1500 }),
+    p("piles-ramen", { family: "dish", px: 90 }, { width: 1020, height: 900 }),
     p("piles-game", { family: "container", px: 70 }, { width: 800, height: 700 }),
     p(
       "piles-night",

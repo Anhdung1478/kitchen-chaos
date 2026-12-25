@@ -105,7 +105,7 @@ function grooveParts(joined: ModelSide | null): PartSpec[] {
   });
 }
 
-/** The full steel top. */
+/** The full steel top, with its underside: that is what the outline draws below the edge in front. */
 function topPart(): PartSpec {
   const h = COUNTER.half;
   return {
@@ -114,7 +114,7 @@ function topPart(): PartSpec {
       geometry: boxFaces(
         [-h, COUNTER.slabBottom, -h],
         [h, COUNTER.top, h],
-        ["px", "nx", "py", "pz", "nz"],
+        ["px", "nx", "py", "ny", "pz", "nz"],
       ),
     },
     color: PALETTE.steel,

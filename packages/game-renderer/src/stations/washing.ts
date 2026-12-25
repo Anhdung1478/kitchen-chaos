@@ -3,7 +3,7 @@ import type { ModelSide } from "../registry.js";
 import { PALETTE } from "../style/palette.js";
 import type { Vec3 } from "../types.js";
 import { COUNTER } from "./counter-body.js";
-import { boxFaces } from "./shared.js";
+import { boxFaces, type Face } from "./shared.js";
 
 /**
  * What the sink and the dish rack share: both have a steel top at counter height, and a low lip runs round the two
@@ -21,6 +21,8 @@ export function lipParts(joined: ModelSide | null): PartSpec[] {
   const x1 = joined === "right" ? COUNTER.half : outside;
   const z0 = joined === "back" ? -COUNTER.half : -outside;
   const z1 = joined === "front" ? COUNTER.half : outside;
+  // The low inner faces are left out: nobody sees them, and the outline would draw a second line along them.
+  const inner: Record<ModelSide, Face> = { front: "nz", back: "pz", left: "px", right: "nx" };
   const bars: Record<ModelSide, readonly [Vec3, Vec3]> = {
     front: [
       [x0, y0, inside],
@@ -44,7 +46,10 @@ export function lipParts(joined: ModelSide | null): PartSpec[] {
     .map((side) => ({
       shape: {
         kind: "geometry",
-        geometry: boxFaces(...bars[side], ["px", "nx", "py", "pz", "nz"]),
+        geometry: boxFaces(
+          ...bars[side],
+          (["px", "nx", "py", "pz", "nz"] as const).filter((face) => face !== inner[side]),
+        ),
       },
       color: PALETTE.steel,
     }));
