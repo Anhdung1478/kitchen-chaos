@@ -900,13 +900,13 @@ All sound effects are made with the WebAudio API at runtime, with no audio files
 - pick-up pop, put-down tap
 - serve ding, success jingle, expired-order buzzer
 - burn-warning beeps, fire crackle, extinguisher hiss
-- countdown ticks and GO
+- countdown ticks and GO, and the "hurry" figure at 30 s left
 - car horn and passing car, a knock-out and the chef's return, walkers' steps
 - wind, plank creak and lock
 - eruption rumble and ember impact
 - results fanfare (1, 2 or 3 stars)
 
-Background music is a light, generated loop that speeds up in the last 30 s. Volumes (master, music and SFX) are saved per account. Audio starts after the first click or key press, because browsers block autoplay.
+Background music is a light, generated loop. When the match reaches its last 30 s, a short rising "hurry" figure sounds (on the effects volume) and the music glides from 108 to 150 beats per minute, with a kick on every beat and a shaker. A player who joins or rejoins after that moment starts in the fast music and hears no figure, and neither does anyone in a match shorter than 30 s. Volumes (master, music and SFX) are saved per account. Audio starts after the first click or key press, because browsers block autoplay.
 
 ## 13. Screens
 

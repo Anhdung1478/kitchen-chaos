@@ -18,7 +18,7 @@ export type OneShotName =
   | "pickup" | "place" | "throw" | "catch" | "trash"
   | "orderNew" | "serve" | "success" | "expired" | "reject"
   | "burnWarning" | "burnt" | "fireStart" | "fireOut"
-  | "countdownTick" | "countdownGo"
+  | "countdownTick" | "countdownGo" | "hurry"
   | "fanfare1" | "fanfare2" | "fanfare3"
   | "uiClick" | "uiHover"
   | "playerLeft" | "playerBack"
@@ -100,7 +100,7 @@ export interface AudioEngine {
   startMusic(): void;
   /** Fades the music out over `fadeMs` (default 600; a non-finite value such as NaN also means the default, Milestone 6) and stops the scheduler. */
   stopMusic(options?: { fadeMs?: number }): void;
-  /** "normal" = 108 BPM, "final" = 132 BPM (last 30 s). The change ramps over 2 s. */
+  /** "normal" = 108 BPM, "final" = 150 BPM (last 30 s). The change ramps over 2 s. */
   setMusicTempo(mode: "normal" | "final"): void;
   isMusicPlaying(): boolean;
 
@@ -224,6 +224,7 @@ None. The engine uses only the browser's Web Audio API. Tests use a small hand-w
 | **fireOut** | "Pssh-ahh": pink noise highpass 1500 Hz then bandpass 4000 Hz Q 0.8, env 10/—/ hold 180 ms / exp release over 300 ms; a sine glide 700 → 300 Hz over 400 ms at 0.2 relative (relief). | 0.40 |
 | **countdownTick** | Sine 660 Hz (E5) 100 ms, env 3/100/0/25 with a 1320 Hz partial at 0.2. The same sound is used for 3, 2 and 1. | 0.55 |
 | **countdownGo** | Brighter and longer: sine 1047 Hz (C6) plus triangle 1319 Hz (E6) at 0.5 and sine 1568 Hz (G6) at 0.3, all together, env 3/—/0 with exp decay over 450 ms; rising pitch sweep of the fundamental from 880 → 1047 Hz in the first 40 ms. | 0.80 |
+| **hurry** | 30 seconds left. Seven notes, three quick pairs climbing into a held one: G5 784 Hz @0 and @70 ms, B flat 5 932 Hz @170 and @240 ms, C6 1047 Hz @340 and @410 ms (each 3/50), F6 1397 Hz @520 ms (3/320). Each note a triangle (0.7) through an 8 kHz lowpass with a sine an octave below (0.3). Total about 0.85 s. Played once, by the web track, when a running match crosses 30 s; one at a time. | 0.80 |
 | **fanfare1** | One star, modest. Notes (triangle + sine octave-up at 0.25, each 3/—/0 exp decay): G4 392 Hz @0 (160 ms), C5 523 Hz @170 (160 ms), E5 659 Hz @340 (500 ms), with a quiet C4+E4 pad (sine, 0.2) under the last note for 500 ms. Total about 0.9 s. | 0.75 |
 | **fanfare2** | Two stars. `fanfare1`'s three notes then continue: G5 784 Hz @500 (160 ms), C6 1047 Hz @670 (700 ms). A C-major pad C4 E4 G4 (sine, 0.2) under the last note. Total about 1.4 s. | 0.80 |
 | **fanfare3** | Three stars, the big one. Run: C5 @0, E5 @120, G5 @240, C6 @360 (each 130 ms, triangle with sine octave-up), then a held chord C5 E5 G5 C6 (triangle, 0.6 each) from 520 ms for 1100 ms, with a shimmer: sine 2093 Hz and 2637 Hz at 0.15 with a 7 Hz amplitude tremolo (depth 0.5); three bell "ding"s (the `serve` recipe at 0.5, pitched ×1.5) at 560, 760 and 960 ms. Total about 1.8 s. | 0.85 |
@@ -264,7 +265,7 @@ The whole engine also allows at most 30 one-shot starts in any rolling 1000 ms; 
 
 An original 8-bar loop. Nothing is based on an existing tune.
 
-- **Key and mode:** F major. **Time:** 4/4. **Tempo:** 108 BPM normal, 132 BPM in the last 30 s (ratio 1.222). One loop is 8 bars = 32 beats = 17.8 s at 108 BPM, 14.5 s at 132 BPM.
+- **Key and mode:** F major. **Time:** 4/4. **Tempo:** 108 BPM normal, 150 BPM in the last 30 s (ratio 1.389). One loop is 8 bars = 32 beats = 17.8 s at 108 BPM, 12.8 s at 150 BPM.
 - **Chord progression** (one chord per bar unless stated): `Fmaj7 | Am7 | Dm7 | Gm7 (beats 1-2) C7 (beats 3-4) | Fmaj7 | Bbmaj7 | Gm7 | C7sus4 (beat 1) C7 (beats 2-4)`. The last bar ends on the dominant so the loop lands back on `Fmaj7` with a lift.
 - **Note data** as MIDI numbers (60 = C4, A4 = 69). Positions and lengths are in beats from the start of the bar.
 
@@ -304,7 +305,7 @@ Second time through the loop (every odd pass, counted from 0) the melody is tran
 | **Melody** ("marimba-pluck") | Sine at the note's frequency plus a triangle at 2× frequency at 0.25 and a sine at 4× frequency at 0.08 (decays faster); env 4 ms attack, exp decay over `min(length × beat, 420 ms)`, release 60 ms; the whole voice through lowpass at 4500 Hz. Notes at or above 77 (F5) get 10% more decay time. | 0.20 |
 | **Pad** | Three triangles per chord note at `f`, `f × 1.004` and `f × 0.996` (slow detune chorus), summed through lowpass 1400 Hz, Q 0.5; attack 220 ms, sustain, release 350 ms; chord changes crossfade because release overlaps the next attack. | 0.05 per note (3 notes) |
 | **Bass** | Triangle at the note frequency plus a sine at the same frequency at 0.6, through lowpass 600 Hz; env 6/(length × beat × 0.85)/0.4 sustain/80 release. | 0.28 |
-| **Kick** | Sine 120 → 45 Hz over 120 ms, env 2/130/0/10. On beats 1 and 3. | 0.30 |
+| **Kick** | Sine 120 → 45 Hz over 120 ms, env 2/130/0/10. On beats 1 and 3; in the last 30 s also on beats 2 and 4, at 0.20. | 0.30 |
 | **Brush snare** | White noise through bandpass 2800 Hz Q 0.7, env 3/110/0/20, on beats 2 and 4. | 0.07 |
 | **Hat** | White noise through highpass 7000 Hz, env 1/35/0/10, on every off-beat eighth (beat + 0.5), alternating peak 0.05 and 0.03. | 0.05 |
 
@@ -312,7 +313,7 @@ Second time through the loop (every odd pass, counted from 0) the melody is tran
 
 - A lookahead scheduler runs every 25 ms from the injected timer and schedules every event whose start time is before `ctx.currentTime + 0.15 s`. Each scheduled note is created and stopped with absolute times, so a late timer tick never glitches.
 - The song position is kept as an event index (a flattened, sorted list of `{ beat, kind, midi, length }` for the 32 beats) plus a loop counter. `secondsPerBeat = 60 / (bpm × tempoScale)`.
-- `setMusicTempo("final")` sets a target scale of 132/108 = 1.2222 and the live scale moves toward it by linear interpolation over 2 seconds measured in the scheduler (each scheduling pass advances the live scale by `elapsed / 2 s` of the difference, so tempo glides rather than jumps). Pitch does not change. In `final` mode the hat also plays on the on-beat sixteenths ("1e&a" shaker layer) at peak 0.025, and the pad lowpass opens from 1400 to 2200 Hz, so the music sounds more urgent as well as faster. `setMusicTempo("normal")` reverses it and is used at the start of every match so a previous final state does not leak.
+- `setMusicTempo("final")` sets a target scale of 150/108 = 1.3889 and the live scale moves toward it by linear interpolation over 2 seconds measured in the scheduler (each scheduling pass advances the live scale by `elapsed / 2 s` of the difference, so tempo glides rather than jumps). Pitch does not change. In `final` mode the hat also plays on the on-beat sixteenths ("1e&a" shaker layer) at peak 0.045, the kick also plays on beats 2 and 4, and the pad lowpass opens from 1400 to 2200 Hz, so the music sounds more urgent as well as faster. `setMusicTempo("normal")` reverses it and is used at the start of every match so a previous final state does not leak.
 - `startMusic()` fades in over 400 ms from bar 1; `stopMusic()` fades the music bus gain to 0 over `fadeMs` and then clears the scheduler and stops every live node. Calling `startMusic()` while already playing is a no-op.
 
 ## Engineering notes
