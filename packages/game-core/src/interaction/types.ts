@@ -71,7 +71,7 @@ export type InteractRule =
   | { kind: "takeDirty" } // the whole dirty stack from the dirty return (merged into a held dirty stack)
   | { kind: "loadSink" } // held dirty stack into the sink
   // held item onto the empty target station (counter, crate top, board, grill, stove), or an empty plate or bowl back
-  // on its stack
+  // on its stack or onto a dish rack
   | { kind: "putDown" }
   | { kind: "sendBack" } // the extinguisher into the trash, from where it goes back to its home
   | { kind: "addToCookware" } // held ingredient into the target cookware

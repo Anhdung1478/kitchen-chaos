@@ -208,14 +208,15 @@ const HELD: readonly Row<ItemView>[] = [
     return null;
   },
   // 9. S is the stack of H, an empty plate or bowl, not just taken → putDown (back on the stack), but not while the
-  //    last dish of the stack stands there with food on it.
+  //    last dish of the stack stands there with food on it; or S is a dish rack → putDown, always. So a chef in a
+  //    full kitchen can always free the hands.
   ({ view, S, I }, H) => {
     if (S === null || I !== null || H.kind !== "container") return null;
     if (H.contents.length > 0 || view.justTook) return null;
-    return stackKind(S.type) === H.def ? rule("putDown") : null;
+    return stackKind(S.type) === H.def || S.type === "dish-rack" ? rule("putDown") : null;
   },
   //    S is a stack with exactly one dish → addToContainer and pourIntoContainer of row 10, as if that dish lay there.
-  //    Never on a dish rack.
+  //    Never a dish on a rack.
   ({ view, S, I }, H) => {
     const kind = S === null ? null : stackKind(S.type);
     if (kind === null || I !== null || S?.count !== 1) return null;

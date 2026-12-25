@@ -92,6 +92,14 @@ function takeDish(state: MatchState, from: StationInstance, dish: ContainerKind)
   return home.id;
 }
 
+/** A clean empty plate or bowl in the hands onto a stack or a rack, where it is one more on the count. */
+function stackDish(state: MatchState, dish: Item, to: StationInstance): void {
+  destroyItem(state, dish.id);
+  if (to.type !== "dish-rack") to.clean += 1;
+  else if (dish.def === "plate") to.rackPlates += 1;
+  else to.rackBowls += 1;
+}
+
 /** An ingredient, or everything in cookware, into bread. Returns the item of the place event. */
 function putIntoBread(state: MatchState, from: Item, bread: Item, slot: Slot): number {
   if (from.kind === "cookware") {
@@ -206,9 +214,8 @@ export function resolveInteract(state: MatchState, slot: Slot, events: GameEvent
     case "putDown": {
       const item = held();
       const to = station();
-      if (to.type === "plate-stack" || to.type === "bowl-stack") {
-        destroyItem(state, item.id);
-        to.clean += 1;
+      if (stackKind(to.type) !== null || to.type === "dish-rack") {
+        stackDish(state, item, to);
       } else {
         handTo(state, item.id, slot, { kind: "onStation", stationId: to.id });
       }

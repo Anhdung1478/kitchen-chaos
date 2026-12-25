@@ -15,22 +15,32 @@ describe("rackGives", () => {
     expect(rackGives(0, 1, needs(["plate"], 0, 5))).toBe("bowl");
   });
 
-  it("of two kinds gives the one of which more are missing for the open orders", () => {
+  it("gives the kind of the oldest order that has no dish yet", () => {
     expect(rackGives(1, 1, needs(["plate", "bowl", "bowl"], 1, 1))).toBe("bowl");
-    expect(rackGives(1, 1, needs(["bowl", "bowl"], 0, 3))).toBe("plate");
-    expect(rackGives(3, 1, needs([], 2, 1))).toBe("bowl");
+    expect(rackGives(1, 1, needs(["bowl", "plate"], 0, 0))).toBe("bowl");
+    expect(rackGives(1, 1, needs(["bowl", "bowl", "plate"], 0, 2))).toBe("plate");
+    expect(rackGives(1, 1, needs(["bowl", "plate"], 5, 0))).toBe("bowl");
   });
 
-  it("when equally many are missing, gives what the oldest order is served on, without an order a plate", () => {
+  it("gives the oldest order its bowl first, however many newer ones want plates", () => {
+    const ordered: ContainerKind[] = ["bowl", "plate", "plate", "plate"];
+    expect(rackGives(3, 1, needs(ordered, 0, 0))).toBe("bowl");
+    // The bowl is about now, and so is each plate after it is taken.
+    expect(rackGives(3, 1, needs(ordered, 0, 1))).toBe("plate");
+    expect(rackGives(2, 1, needs(ordered, 1, 1))).toBe("plate");
+  });
+
+  it("when every order has its dish, gives what the oldest one is served on; without an order a plate", () => {
     expect(rackGives(1, 1, needs(["bowl", "plate"], 1, 1))).toBe("bowl");
-    expect(rackGives(1, 1, needs(["plate", "bowl"], 1, 1))).toBe("plate");
-    expect(rackGives(1, 1, needs([], 1, 1))).toBe("plate");
+    expect(rackGives(1, 1, needs(["plate", "bowl"], 3, 1))).toBe("plate");
+    expect(rackGives(1, 1, needs([], 1, 0))).toBe("plate");
+    expect(rackGives(3, 1, needs([], 2, 1))).toBe("plate");
   });
 
-  it("gives the other kind once the first is back on its stack or on its way", () => {
-    const ordered: ContainerKind[] = ["plate", "bowl"];
-    expect(rackGives(2, 2, needs(ordered, 0, 0))).toBe("plate");
-    expect(rackGives(1, 2, needs(ordered, 1, 0))).toBe("bowl");
+  it("changes nothing in what it is given", () => {
+    const n = needs(["bowl", "plate"], 1, 1);
+    rackGives(1, 1, n);
+    expect(n).toEqual(needs(["bowl", "plate"], 1, 1));
   });
 });
 

@@ -186,14 +186,23 @@ describe("resolveInteract: each rule kind", () => {
     });
   });
 
-  it("takeClean: washed dishes from the rack, the kind the orders lack first, with the stack as home", () => {
+  it("takeClean: washed dishes from the rack, the kind of the oldest order without a dish first, with the stack as home", () => {
     const state = setup();
     const rack = station(state, 19);
     rack.rackPlates = 1;
     rack.rackBowls = 1;
     station(state, 7).clean -= 1;
-    station(state, 8).clean -= 1;
-    state.orders = []; // fewer bowls than plates are about
+    const dirty = state.level.stations.find((s) => s.type === "sink");
+    if (dirty === undefined) throw new Error("no sink");
+    dirty.dirtyBowls = 1; // no bowl is about, but plates are
+    station(state, 8).clean = 0;
+    state.orders = ["fried-rice", "ramen"].map((recipeId, i) => ({
+      id: i + 1,
+      recipeId,
+      spawnTick: 0,
+      durationTicks: 3600,
+      expiresAtTick: 3600,
+    }));
     stand(state, 0, "rack19");
     expect(press(state)).toEqual([{ e: "pickup", slot: 0, itemId: 5 }]);
     expect(getItem(state, 5)).toMatchObject({ def: "bowl", home: 8, contents: [] });
@@ -204,12 +213,31 @@ describe("resolveInteract: each rule kind", () => {
     expect(getItem(state, 6)).toMatchObject({ def: "plate", home: 7 });
     expect([rack.rackPlates, rack.rackBowls]).toEqual([0, 0]);
 
-    // The plate goes back on its stack as before, not on the rack.
+    // A second press right away keeps the plate; later it goes back on its stack.
     expect(press(state, 1)[0]).toMatchObject({ e: "interactRejected", reason: "not_accepted" });
     stand(state, 1, "plates7");
     state.tick += 60;
     expect(press(state, 1)).toEqual([{ e: "place", slot: 1, itemId: 6 }]);
     expect(station(state, 7).clean).toBe(3);
+  });
+
+  it("putDown: a clean plate or bowl onto the rack, wherever it was taken from", () => {
+    const state = setup();
+    const rack = station(state, 19);
+    for (const [slot, def, home] of [
+      [0, "plate", 7],
+      [1, "bowl", 8],
+    ] as const) {
+      station(state, home).clean -= 1;
+      const dish = give(state, slot, { kind: "container", def, home });
+      stand(state, slot, "rack19");
+      expect(press(state, slot)).toEqual([{ e: "place", slot, itemId: dish.id }]);
+      expect(state.items.has(dish.id)).toBe(false);
+      expect(heldItem(state, slot)).toBeNull();
+    }
+    expect([rack.rackPlates, rack.rackBowls]).toEqual([1, 1]);
+    expect([station(state, 7).clean, station(state, 8).clean]).toEqual([2, 1]);
+    expect(checkInvariants(state)).toEqual([]);
   });
 
   it("addToContainer: onto the last plate of the stack, which then stands there with the food", () => {

@@ -222,11 +222,19 @@ describe("selectInteractRule, holding something", () => {
       expect(rule(at(h, st("plate-stack", { count: 1 })))).toEqual(rej("not_accepted"));
     }
   });
-  it("row 14: nothing goes onto a dish rack, and no food into a dish on it", () => {
+  it("row 9: a clean empty plate or bowl goes onto a dish rack, whatever stands there", () => {
+    for (const h of [ct("plate"), ct("bowl")]) {
+      for (const count of [0, 1, 2]) {
+        const rack = st("dish-rack", { count, ...(count > 0 ? { gives: "plate" } : {}) });
+        expect(rule(at(h, rack))).toEqual(ok("putDown"));
+        expect(rule({ ...at(h, rack), justTook: true })).toEqual(rej("not_accepted"));
+      }
+    }
+  });
+  it("row 14: nothing else goes onto a dish rack, and no food into a dish on it", () => {
     const held = [
-      ct("plate"),
-      ct("bowl"),
       ct("plate", [ing("carrot", "chopped")]),
+      ct("bowl", [ing("rice", "burnt")]),
       ing("carrot", "chopped"),
       cw("pot", [ing("rice", "cooked")]),
       cw("pan"),
@@ -774,7 +782,7 @@ function feasibleRules(view: InteractView): InteractRule["kind"][] {
   when(
     H.kind === "container" &&
       H.contents.length === 0 &&
-      S?.type === `${H.def}-stack` &&
+      (S?.type === `${H.def}-stack` || S?.type === "dish-rack") &&
       I === null &&
       !view.justTook,
     "putDown",
