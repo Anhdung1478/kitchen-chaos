@@ -42,7 +42,7 @@ export interface FlightScene {
   receives: (stationId: number) => boolean;
 }
 
-/** How a flight ends. "miss": nothing took it, and it goes to the free counter nearest to its last point. */
+/** How a flight ends. "miss": nothing took it, and it goes to a free counter on the side where it ended (throw.ts). */
 export type FlightEnd =
   { by: "chef"; slot: Slot } | { by: "station"; stationId: number } | { by: "miss" };
 
