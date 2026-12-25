@@ -235,8 +235,8 @@ function checkDecks(level: LevelDef): string[] {
  *     TUNING.throwRange apart, with only water or gangplank tiles strictly between them (a station,
  *     wall or floor tile would stop the flight); the chef on the far tile catches. Only a single
  *     loose ingredient can be thrown (game-design §5), so this link carries ingredients only.
- *     The link relies on a catcher standing on the receiving tile: an uncaught throw flies on to
- *     the end of its range, and one that ends over water is lost (contracts §5.7).
+ *     The link relies on a catcher standing on the receiving tile: an uncaught throw goes to the
+ *     nearest free counter, which may be on either deck (contracts §5.7).
  *   "Ingredient groups" are the connected groups of manned decks under both links, "carry groups"
  *   under counter links only.
  * - A menu recipe is completable when some carry group H has a usable stack of the recipe's container
