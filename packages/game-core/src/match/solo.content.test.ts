@@ -73,10 +73,13 @@ describe("one chef keeps up for a whole match, one dish at a time", () => {
   );
 
   /**
-   * 1 star wins a stage. 2 and 3 stars are for teams and are not promised to one chef, but the first
-   * chapter has no obstacles, so there the chef earns 2: far less would be a regression.
+   * 1 star wins a stage; 2 and 3 are for teams and are not promised to one chef. The first chapter has no
+   * obstacles and its orders wait long enough, so there one chef also keeps up: it serves 5 dishes, where
+   * the first star asks for the points of about 2, and no order runs out. Counted in dishes, not in
+   * stars, so that this still proves it when the scores for the stars move.
    */
-  const starsAsked = (level: LevelDef) => (level.theme === CHAPTERS[0]?.id ? 2 : 1);
+  const DISHES_IN_CHAPTER_1 = 5;
+  const isInChapter1 = (level: LevelDef) => level.theme === CHAPTERS[0]?.id;
 
   it.each(MATCHES)(
     "$id, seed $seed: the stage is won",
@@ -93,7 +96,11 @@ describe("one chef keeps up for a whole match, one dish at a time", () => {
       expect(result.playerCount).toBe(1);
       expect(result.players).toHaveLength(1);
       expect(ofKind(solo.d, "dishRejected").length).toBeLessThanOrEqual(result.ordersFailed);
-      expect(result.stars).toBeGreaterThanOrEqual(starsAsked(level));
+      expect(result.stars).toBeGreaterThanOrEqual(1);
+      if (isInChapter1(level)) {
+        expect(result.ordersCompleted).toBeGreaterThanOrEqual(DISHES_IN_CHAPTER_1);
+        expect(result.ordersFailed).toBe(0);
+      }
     },
     60_000,
   );
