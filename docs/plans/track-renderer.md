@@ -103,7 +103,7 @@ export type ContainerId = (typeof CONTAINER_IDS)[number];
 export const EQUIPMENT_IDS: readonly ["extinguisher", "dirty-stack"];
 export type EquipmentId = (typeof EQUIPMENT_IDS)[number];
 export const STATION_TYPES: readonly ["counter", "crate", "board", "stove", "grill", "sink",
-  "plate-stack", "bowl-stack", "dirty-return", "serving-window", "trash"];
+  "dish-rack", "plate-stack", "bowl-stack", "dirty-return", "serving-window", "trash"];
 export type StationType = (typeof STATION_TYPES)[number];
 export const TILE_TYPES: readonly ["floor", "wall", "water", "gangplank", "road", "gate", "plank"];
 export type TileType = (typeof TILE_TYPES)[number];
@@ -313,8 +313,12 @@ export type LiquidKind = "none" | "water" | "broth" | "curry" | "oil";
 /** Presentation only: water if anything is inside a pot or steamer; broth if soup-bones (cooked) are inside; curry if curry-block (cooked) is inside; oil in a pan with anything inside; burnt contents → "none". */
 export function liquidFor(holder: CookwareId, contents: readonly { readonly ingredient: IngredientId; readonly state: IngredientState }[]): LiquidKind;
 export function setCookwareLiquid(cookware: Object3D, liquid: LiquidKind): void;
-/** plate-stack (plates), bowl-stack (bowls), dirty-return, sink, item:dirty-stack (both). Visible count is capped (plates 10, bowls 8). */
+/** plate-stack (plates), bowl-stack (bowls), dirty-return, sink, dish-rack, item:dirty-stack (both). Visible count is capped (plates 10, bowls 8; the sink 6 and 4). */
 export function setStackCounts(object: Object3D, counts: { readonly plates: number; readonly bowls: number }): void;
+/** What it shows now; null for a model without a pile. */
+export function getStackCounts(object: Object3D): { plates: number; bowls: number } | null;
+/** The world point on which the next dish of a kind would rest: where one on its way there lands. Null without a pile. */
+export function stackPoint(object: Object3D, kind: ContainerId, out?: Vector3): Vector3 | null;
 /** stove burner glow, grill coal glow, sink water. No-op on other models. */
 export function setHeatActive(object: Object3D, active: boolean): void;
 /** Parents and positions items (ingredient models) on a container or in cookware, by layer: liquids fill, bases centre (lifted clear of the liquid top when a liquid is present), toppings around. It never removes items that have left; the caller detaches them. */
@@ -524,7 +528,7 @@ These limits are enforced by tests (Tasks 3, 14 and 21). Triangles are counted f
 | Ingredient look | ≤ 1,500 | ≤ 2 (baked mesh + smoke wisp when burnt) |
 | Cookware, container, equipment | ≤ 2,500 | ≤ 3 (body, liquid, dynamic stack) |
 | Dish | ≤ 5,000 | ≤ 3 |
-| Station | ≤ 3,500 | ≤ 5 (it merges into the level's static meshes); applies to the model at rest, live stacks are budgeted separately (≤ 3,500 triangles, ≤ 4 calls) |
+| Station | ≤ 3,500 | ≤ 5 (it merges into the level's static meshes); applies to the model at rest, the live dishes are budgeted separately (≤ 3,500 triangles, 1 call) |
 | Floor or wall tile | ≤ 400 | ≤ 2 |
 | Gangplank | ≤ 1,500 | ≤ 3 |
 | Chef | ≤ 4,000 | ≤ 9 (body, head, eyes, armL, armR, legL, legR, ring, tool) |
@@ -1386,7 +1390,7 @@ Readability rules:
   export function registerCookware(registry: ModelRegistry): void;
   export function plateGeometry(kit: RendererKit, dirty: boolean): BufferGeometry;   // cached; reused by stations (Task 12) and dishes (Task 13)
   export function bowlGeometry(kit: RendererKit, dirty: boolean): BufferGeometry;
-  export function createStackMesh(kit: RendererKit, kind: "plate" | "bowl", dirty: boolean, capacity: number, step: number): InstancedMesh; // named "stack-plate"/"stack-bowl", marked dynamic
+  export function createPile(kit: RendererKit, options: { dirty: boolean; plates: number; bowls: number; apart?: … }): Mesh; // named "stack", marked dynamic; plates and bowls are the most it holds
   ```
 
 **Behaviour:**
@@ -1413,9 +1417,13 @@ Readability rules:
 7. **extinguisher**
    - A capsule body (radius 0.085, straight 0.22, upright) in `PALETTE.red` on a base ring of `PALETTE.ink`; a label band (cylinder radius 0.087, height 0.08) in `PALETTE.white` at y 0.18; a valve (cylinder radius 0.03, height 0.05, `PALETTE.steel`); a lever (rounded box 0.12 × 0.02 × 0.03, `PALETTE.ink`); a hose tube (radius 0.012) from the valve curving down and forward to a nozzle cone (`PALETTE.ink`) at (0.1, 0.3, 0.12).
    - Anchors: fx = nozzle tip. Height ≤ 0.5.
-8. **dirty-stack**: a group with two dynamic stack meshes, `createStackMesh(kit, "plate", true, 10, 0.03)` and `createStackMesh(kit, "bowl", true, 8, 0.06)`. The bowls start above the top plate. Each index gets a deterministic yaw jitter of ±0.3 rad and an xz offset of ±0.015 (`createPrng(index)`), so the pile looks messy. Default counts: 3 plates and 1 bowl.
+8. **dirty-stack**: a group with one pile, `createPile(kit, { dirty: true, plates: 10, bowls: 8 })`. Default counts: 3 plates and 1 bowl.
+   - **Every pile** (carried, clean stacks, dirty return, sink, dish rack) is one mesh and one draw call, plates and bowls together, in the glossy (clean) or matte (dirty) material that single dishes have. Its geometry is joined once per pair of counts and kept by the kit.
+   - Each further dish stands `STACK_STEPS` higher: a plate 0.039, a clean bowl 0.0585, a dirty bowl 0.078. The bowls start above the top plate, or beside the plates where the pile is `apart` (the dish rack).
+   - Only the top dish of each kind is whole. Of the others the pile shows the outside, a bright lip and a dark gap: from the game's camera only what faces up is brightly lit, so the lines between dishes must be light over dark. Every second one is 12% darker.
+   - Each dish lies a little askew, by the golden angle from the one below: clean plates by up to 0.012, bowls 0.007, dirty plates 0.024 and bowls 0.02, which are also turned by up to 0.3 rad.
 9. **Helpers:**
-   - `setStackCounts` finds the children named `stack-plate` and `stack-bowl` and sets `count` to `min(n, capacity)`. It repositions the bowl base to sit on the plates, and a no-op on models without stacks.
+   - `setStackCounts` finds the child named `stack` and gives it the geometry of `min(n, capacity)` dishes of each kind; with none it hides it. A no-op on models without a pile.
    - `setCookwareLiquid` swaps the `liquid` child's geometry and visibility (`none` hides it).
    - `liquidFor`:
      - burnt contents → `none`;
@@ -1430,8 +1438,8 @@ Readability rules:
 - `container:plate` and `container:plate:dirty` have different signatures, and their `meanLuminance` differs by ≥ 15%; the same holds for the bowl.
 - The pot has 4 content anchors, the pan 1, the steamer 2, the plate 5 and the bowl 4.
 - `setCookwareLiquid(pot, "broth")` shows the liquid with the broth geometry; `"none"` hides it.
-- `setStackCounts(dirtyStack, { plates: 12, bowls: 2 })` gives plate count 10 and bowl count 2, with the bowl base y equal to 10 × 0.03.
-- Two clones of `item:dirty-stack` have independent counts (each has its own `instanceMatrix`).
+- `setStackCounts(dirtyStack, { plates: 12, bowls: 2 })` shows 10 plates and 2 bowls, the first bowl at 10 × 0.039.
+- Two clones of `item:dirty-stack` have independent counts.
 - `liquidFor` table: `("pot", [])` → none; `("pot", [{rice, raw}])` → water; `("pot", [{soup-bones, cooked}, {rice-noodles, cooked}])` → broth; `("pot", [{curry-block, cooked}])` → curry; `("pan", [{egg, raw}])` → oil; `("pot", [{rice, burnt}])` → none.
 
 **Look checks** (preset `cookware`): the red pot, the dark pan with its handle, and the bamboo steamer with its lid ajar are told apart instantly; dirty plates look grimy without being black; the extinguisher reads as a red extinguisher with a hose.
@@ -1440,7 +1448,7 @@ Readability rules:
 ### Task 12: Stations and tiles
 **Difficulty:** medium. Eleven stations and four tiles across four themes, with a unique silhouette per station type, icon decals, dynamic parts and anchors.
 **Milestone:** 4.8, 5.9, 6.1
-**Depends on:** Tasks 3, 5, 11 (`plateGeometry`, `bowlGeometry`, `createStackMesh`).
+**Depends on:** Tasks 3, 5, 11 (`plateGeometry`, `bowlGeometry`, `createPile`).
 **Files:**
 - `packages/game-renderer/src/stations/counter-body.ts` (shared themed counter base)
 - `packages/game-renderer/src/stations/icons.ts`
@@ -1469,7 +1477,7 @@ Readability rules:
 - top surface at `DIMENSIONS.counterTop` (0.62) unless stated, with anchors top `[0, top, 0]` and ring `[0, 1.15, 0]` unless stated;
 - built with the theme variant's colours (`ctx.variant.theme`);
 - matte, unless a part is named satin, glossy or unlit;
-- dynamic children (`heat`, `water`, `stack-*`, `plank`, `warning`) marked with `markDynamic`.
+- dynamic children (`heat`, `water`, `stack`, `plank`, `warning`) marked with `markDynamic`.
 
 1. **Counter base** (`counter-body.ts`, used by most stations):
    - body: rounded box 0.96 × 0.56 × 0.92 (radius 0.05) in `counterBody`;
@@ -1514,17 +1522,19 @@ Readability rules:
 7. **sink**:
    - the counter base, but the top is four strips around a 0.62 × 0.5 opening (`PALETTE.steel`, satin);
    - a basin of four inner walls and a floor at y 0.42 (`PALETTE.steel` darkened 15%);
-   - a faucet tube (radius 0.03) through `(0,0.62,-0.38) (0,0.95,-0.38) (0,0.97,-0.25) (0,0.92,-0.12) (0,0.84,-0.1)` with two tap cylinders;
+   - a faucet tube (radius 0.03) through `(0,0.62,-0.38) (0,1.02,-0.38) (0,1.04,-0.25) (0,0.99,-0.12) (0,0.91,-0.1)` with two tap cylinders, high enough for a full pile under it;
    - dynamic `water`: plane 0.6 × 0.48 at y 0.52, `materials.translucent`, `PALETTE.water`, hidden;
-   - dynamic `stack-plate` and `stack-bowl` (dirty, capacity 6 and 4) at the basin floor.
+   - a dynamic dirty pile (capacity 6 and 4, scale 0.68) at the basin floor.
+   - Beside a **dish-rack** (letter `R`) the two read as one washing place: `buildLevel` finds the neighbour, turns the rack the way its sink faces where the cell ahead can be walked on, and gives both the variant `joined` (the side on which the other stands, seen from the model's own front). A low steel lip then runs round the pair, open where they meet.
+   - The rack is a steel draining top, level with the sink's, with five grooves that draw together towards the sink, a wooden rail of six pegs at the back (on the right when the sink is at the back), and a clean pile at scale 0.8 with plates and bowls apart (capacity 10 and 8, empty at first). Anchors: top `[0, 0.62, 0]`, ring `[0, 1.2, 0]`.
    - Anchors: top `[0, 0.62, 0]`, ring `[0, 1.2, 0]`, fx `[0, 0.6, 0]`.
-8. **plate-stack** and **bowl-stack**: the counter base plus a back rack (two vertical capsules and one bar, `PALETTE.steel`), and a dynamic clean stack: `createStackMesh(kit, "plate", false, 10, 0.03)` from y 0.62 (default count 4), or `createStackMesh(kit, "bowl", false, 8, 0.045)` (default 3).
+8. **plate-stack** and **bowl-stack**: the counter base plus a back rack (two vertical capsules and one bar, `PALETTE.steel`), and a dynamic clean stack: up to 10 plates (default 4) or 8 bowls (default 3) from y 0.62.
 9. **dirty-return**:
    - the counter base;
    - a hatch frame extruded from a rounded rectangle 0.7 × 0.5 with a 0.5 × 0.34 hole (depth 0.08, `PALETTE.steel` darkened 20%), standing at z -0.38 from y 0.62 to 1.12;
    - a dark opening (a plane in `PALETTE.ink`) with three hanging flap strips (`PALETTE.steelDark`);
    - a drip tray (0.8 × 0.03 × 0.5, `PALETTE.steel`);
-   - dynamic dirty stacks (capacity 10 plates and 8 bowls) on the tray.
+   - a dynamic dirty pile (capacity 10 plates and 8 bowls) on the tray.
    - Anchors: top `[0, 0.65, 0.12]`. Height ≤ 1.15.
 10. **serving-window**:
     - the counter base with `counterTop` replaced by `PALETTE.gold` (satin) for the pass shelf;
@@ -1649,7 +1659,7 @@ Readability rules:
 **Behaviour:**
 1. `layoutFromAscii` follows the legend in `game-design.md` §4:
    - `#` wall; `.` and `1`–`4` floor; `~` water; `=` gangplank;
-   - `C` and `X` counter; `B` board; `U`, `F`, `M`, `S` stove; `G` grill; `K` sink; `P` plate-stack; `W` bowl-stack; `D` dirty-return; `O` serving-window; `T` trash;
+   - `C` and `X` counter; `B` board; `U`, `F`, `M`, `S` stove; `G` grill; `K` sink; `R` dish-rack; `P` plate-stack; `W` bowl-stack; `D` dirty-return; `O` serving-window; `T` trash;
    - a lowercase letter is a crate whose ingredient is `crates[letter]`.
    - Station ids follow contracts §2.2: copy the grid, apply the player-count profile's extra-station overrides (each replaces exactly a plain counter `C`), then scan row by row, then column by column; every station character (plain counters `C` and `X`, the lettered stations and lowercase crate letters) gets the next id, **the first being 1**. Walls, floor, water, the gangplank and the spawn digits are not stations. A station cell's tile is `floor`. It throws on an unknown symbol or ragged rows.
    - `layoutFromAscii` is for development, tests and the gallery only and applies no player-count overrides. The game builds its `LevelLayout` from the simulation's `loadLevel(def, playerCount)` runtime, so ids and station types always match `StationSnap.id`.
