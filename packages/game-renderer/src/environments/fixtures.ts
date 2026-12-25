@@ -11,7 +11,7 @@ export interface LevelFixture {
 
 /** The content package's 8 x 6 test kitchen. */
 const TEST_KITCHEN: LevelFixture = {
-  rows: ["########", "##nU.O##", "#g1..4e#", "#K3.2.T#", "##WBhD##", "########"],
+  rows: ["########", "##nUgO##", "#R1..4e#", "#K3.2.T#", "##WBhD##", "########"],
   crates: { n: "soup-bones", g: "wheat-noodles", e: "egg", h: "chicken" },
 };
 
@@ -30,7 +30,7 @@ export const LEVEL_FIXTURES: Readonly<Record<LevelTheme, LevelFixture>> = {
       "#B...CCCC...G#",
       "#C.3......4.G#",
       "#T..........C#",
-      "#CPCKCDCXCCCC#",
+      "#CPRKCDCXCCCC#",
       "##############",
     ],
     crates: { b: "bread", k: "pork", u: "cucumber", c: "carrot", r: "rice", e: "egg" },
@@ -43,7 +43,7 @@ export const LEVEL_FIXTURES: Readonly<Record<LevelTheme, LevelFixture>> = {
       "#..BBGG..UUMM..#",
       "#p............l#",
       "#s.CCCC..CCCC.g#",
-      "#C.3........4.C#",
+      "#R.3........4.C#",
       "#K.CC..CC..BB.T#",
       "#D............W#",
       "#CPCCXCCCCCCCCC#",
@@ -69,9 +69,9 @@ export const LEVEL_FIXTURES: Readonly<Record<LevelTheme, LevelFixture>> = {
       "#################",
       "#CngehrC~CUUUMOC#",
       "#t......C......C#",
-      "#C.BB.1.~.2....K#",
+      "#C.BB.1.~.2....C#",
       "#y......C..CC..D#",
-      "#p......=..CC..W#",
+      "#p......=..RK..W#",
       "#s.BB.3.~.4....P#",
       "#l......C......T#",
       "#CvkCCCC~CUMGXCC#",
@@ -105,7 +105,7 @@ export const LEVEL_FIXTURES: Readonly<Record<LevelTheme, LevelFixture>> = {
       "H:::::::::::::::H",
       "H...............H",
       "#T.............G#",
-      "#CUUFFCP.COCKDGC#",
+      "#CUUFFCP.CORKDGC#",
       "########H########",
     ],
     crates: {
@@ -135,8 +135,8 @@ export const LEVEL_FIXTURES: Readonly<Record<LevelTheme, LevelFixture>> = {
       "~~~~~~+~~~+~~~~~~",
       "~#UUU#+~~~+#PWC#~",
       "~M...2.~~~.3...O~",
-      "~M.....+++.....K~",
-      "~#ngXC#~~~#CDTC#~",
+      "~M.....+++.....C~",
+      "~#ngXC#~~~#DTKR#~",
       "~~~~~~~~~~~~~~~~~",
     ],
     crates: {
@@ -168,7 +168,7 @@ export const LEVEL_FIXTURES: Readonly<Record<LevelTheme, LevelFixture>> = {
       "#t..~~.....~~..C#",
       "#.3...~~~~~...4.#",
       "#...............#",
-      "#CUUFFCPCOCKDTCC#",
+      "#CUUFFCPCORKDTCC#",
       "#################",
     ],
     crates: {

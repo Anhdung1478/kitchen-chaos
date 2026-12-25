@@ -77,8 +77,8 @@ describe("content consistency: chefs and ingredients", () => {
 describe("content consistency: model keys against content", () => {
   const required = requiredModelKeys();
 
-  it("requires 134 keys, every one of them a renderer key", () => {
-    expect(required).toHaveLength(134);
+  it("requires 135 keys, every one of them a renderer key", () => {
+    expect(required).toHaveLength(135);
     expect(required.filter((k) => !ALL_MODEL_KEYS.includes(k))).toEqual([]);
   });
 
@@ -89,15 +89,11 @@ describe("content consistency: model keys against content", () => {
     expect(required.filter((k) => kit.registry.isBlockout(k))).toEqual([]);
   });
 
-  it("has no renderer key the content does not require, except the method looks of the egg, filled bread and the dish rack", () => {
+  it("has no renderer key the content does not require, except the method looks of the egg and filled bread", () => {
     // What moves in a level is not in the content's list of keys: a mechanic has no model key of its own.
     const moving = /^(walker|vehicle|hazard|prop):/;
     const extra = ALL_MODEL_KEYS.filter(
-      (k) =>
-        !required.includes(k) &&
-        !moving.test(k) &&
-        !/^(filled|plated)-bread:/.test(k) &&
-        k !== "station:dish-rack",
+      (k) => !required.includes(k) && !moving.test(k) && !/^(filled|plated)-bread:/.test(k),
     );
     expect(extra.sort()).toEqual(["ingredient:egg:cooked:boil", "ingredient:egg:cooked:fry"]);
     for (const key of extra) {

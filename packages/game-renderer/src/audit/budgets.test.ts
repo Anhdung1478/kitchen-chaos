@@ -30,7 +30,7 @@ import { THEME_SHAPES } from "../stations/tiles";
 import { isDynamic } from "../meta";
 import { BUDGETS } from "../style/proportions";
 import { captureConsole, measure } from "../testing/model-assertions";
-import type { LevelLayout, LevelStationLayout } from "../types";
+import type { LevelStationLayout } from "../types";
 import { createTextFx } from "../text/text-fx";
 import { fixtureLayout, frameStats } from "./helpers";
 
@@ -147,36 +147,7 @@ describe("budgets: levels", () => {
   });
 });
 
-/**
- * The layout with a dish rack beside its sink. A stage that has none yet gets one: in the place of a plain counter,
- * else on the floor, as one more station.
- */
-function withRack(layout: LevelLayout): LevelLayout {
-  if (layout.stations.some((s) => s.type === "dish-rack")) return layout;
-  const sink = layout.stations.find((s) => s.type === "sink");
-  if (sink === undefined) throw new Error("no sink");
-  const beside = [
-    [0, -1],
-    [0, 1],
-    [-1, 0],
-    [1, 0],
-  ].map(([dx = 0, dy = 0]) => ({ x: sink.x + dx, y: sink.y + dy }));
-  const at = (x: number, y: number) => layout.stations.find((s) => s.x === x && s.y === y);
-  const counter = beside.map(({ x, y }) => at(x, y)).find((s) => s?.type === "counter");
-  if (counter !== undefined)
-    return {
-      ...layout,
-      stations: layout.stations.map((s) => (s === counter ? { ...s, type: "dish-rack" } : s)),
-    };
-  const floor = beside.find(
-    ({ x, y }) => layout.tiles[y * layout.width + x] === "floor" && at(x, y) === undefined,
-  );
-  if (floor === undefined) throw new Error("no room for a dish rack");
-  const id = Math.max(...layout.stations.map((s) => s.id)) + 1;
-  return { ...layout, stations: [...layout.stations, { id, type: "dish-rack", ...floor }] };
-}
-
-/** Every stage of every chapter, each with a dish rack and with the stations that four players get. */
+/** Every stage of every chapter, with the stations that four players get. */
 const CONTENT = listLevels().map((def) => {
   const rows = def.grid.map((row) => [...row]);
   for (const { x, y, symbol } of def.profiles["4"].extraStations) {
@@ -192,7 +163,7 @@ const CONTENT = listLevels().map((def) => {
     { ...(cars && { lanes: cars.lanes }), ...(turning && { planks: turning.planks }) },
   );
   const { plateCount: plates, bowlCount: bowls } = def.profiles["4"];
-  return { id: def.id, layout: withRack(layout), dishes: { plates, bowls } };
+  return { id: def.id, layout, dishes: { plates, bowls } };
 });
 /** A theme that no stage has is tried with its fixture. */
 const STAGES = [
@@ -200,7 +171,7 @@ const STAGES = [
   ...LEVEL_THEMES.filter((theme) => CONTENT.every((s) => s.layout.theme !== theme)).map(
     (theme) => ({
       id: `${theme} (fixture)`,
-      layout: withRack(fixtureLayout(theme)),
+      layout: fixtureLayout(theme),
       dishes: { plates: 6, bowls: 5 },
     }),
   ),
@@ -347,6 +318,10 @@ const burnable = ({ layout }: Stage): LevelStationLayout[] =>
   );
 
 describe("budgets: a busy frame", () => {
+  it.each(STAGES)("$id has the dish rack that its frame is drawn with", ({ layout }) => {
+    expect(layout.stations.filter((s) => s.type === "dish-rack")).toHaveLength(1);
+  });
+
   // The whole frame, the floating restaurant's water plane (left out of the static stats) too. A kit for each: what a
   // stage before it did to the clock must not choose which lamps are lit.
   it.each(STAGES)("$id stays within 140 draw calls and 300,000 triangles", (stage) => {

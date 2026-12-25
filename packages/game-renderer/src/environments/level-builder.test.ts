@@ -28,7 +28,7 @@ import type { LevelLayout } from "../types";
 import { layoutFromAscii } from "./ascii-layout";
 import { expectEnvRespectsGrid } from "./env-guard";
 import { facingYaw, inferFacing } from "./facing";
-import { fixtureLayoutOf, LEVEL_FIXTURES } from "./fixtures";
+import { fixtureLayoutOf } from "./fixtures";
 import { buildLevel, tileToWorld, type LevelView } from "./level-builder";
 import { findWaterPlanes, markWaterPlane } from "./water-plane";
 
@@ -516,13 +516,13 @@ function lookOfLevel(level: LevelView): string {
 }
 
 describe("buildLevel of the old kitchens", () => {
-  // Measured with taller piles of dishes and a higher faucet. A change here is a change of their look:
+  // Measured with a dish rack beside each sink. A change here is a change of their look:
   // only a task that means to change one of these kitchens may write new numbers.
   it.each([
-    ["starter-kitchen", 7, 77_619, "eb039d46"],
-    ["night-market", 13, 91_672, "088bde01"],
-    ["floating-restaurant", 11, 119_813, "ca7e563c"],
-    ["test-kitchen", 3, 21_373, "9c91decd"],
+    ["starter-kitchen", 7, 78_375, "683ff59a"],
+    ["night-market", 13, 92_428, "c8db63c6"],
+    ["floating-restaurant", 11, 120_569, "b1247050"],
+    ["test-kitchen", 3, 22_191, "78e4e65f"],
   ] as const)("%s looks as before", (theme, drawCalls_, triangles, hash) => {
     const level = buildLevel(kit(), layoutOf(theme));
     expect(level.stats).toEqual({ drawCalls: drawCalls_, triangles });
@@ -715,12 +715,7 @@ describe("expectEnvRespectsGrid", () => {
   });
 
   it("and so does one with a dish rack beside its sink and dishes in every pile", () => {
-    const { rows, crates } = LEVEL_FIXTURES["starter-kitchen"];
-    const layout = layoutFromAscii(
-      "starter-kitchen",
-      rows.map((row) => row.replace("CKC", "RKC")),
-      crates,
-    );
+    const layout = layoutOf("starter-kitchen");
     expect(layout.stations.filter((s) => s.type === "dish-rack")).toHaveLength(1);
     const level = buildLevel(kit(), layout);
     for (const s of layout.stations) setStackCounts(level.station(s.id), { plates: 3, bowls: 2 });

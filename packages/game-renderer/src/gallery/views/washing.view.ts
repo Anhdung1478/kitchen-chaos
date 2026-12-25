@@ -113,19 +113,10 @@ async function buildPairs(ctx: GalleryContext, content: Group): Promise<void> {
   PAIRS.forEach((pair, r) => ctx.addLabel(pair.label, new Vector3(0.6, 0, 4 * r + 3)));
 }
 
-/** A kitchen of each kind with a counter beside its sink made the rack. */
-const KITCHENS: Partial<Record<LevelTheme, readonly [row: number, from: string, to: string]>> = {
-  "starter-kitchen": [8, "#CPCKCDCXCCCC#", "#CPRKDCCXCCCC#"],
-  "night-market": [6, "#C.3........4.C#", "#R.3........4.C#"],
-  "floating-restaurant": [2, "#t......C......C#", "#t......C......R#"],
-};
-
 function buildKitchen(ctx: GalleryContext): Box3 {
   const theme = ctx.params.theme;
-  const fixture = LEVEL_FIXTURES[theme];
-  const [at, from, to] = KITCHENS[theme] ?? [-1, "", ""];
-  const rows = fixture.rows.map((row, y) => (y === at ? row.replace(from, to) : row));
-  const layout = layoutFromAscii(theme, rows, fixture.crates);
+  const { rows, crates } = LEVEL_FIXTURES[theme];
+  const layout = layoutFromAscii(theme, rows, crates);
   const level = buildLevel(ctx.kit, layout);
   ctx.scene.add(level.root);
   level.setGangplank(1, false);

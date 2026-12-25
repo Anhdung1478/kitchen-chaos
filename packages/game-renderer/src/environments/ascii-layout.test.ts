@@ -23,7 +23,7 @@ describe("layoutFromAscii", () => {
     expect(layout.tiles).toHaveLength(140);
     expect(layout.tiles[0]).toBe("wall");
     expect(countByType(layout.stations.map((s) => s.type))).toEqual({
-      counter: 26,
+      counter: 25,
       crate: 6,
       "serving-window": 2,
       stove: 2,
@@ -32,6 +32,7 @@ describe("layoutFromAscii", () => {
       trash: 1,
       "plate-stack": 1,
       sink: 1,
+      "dish-rack": 1,
       "dirty-return": 1,
     });
     const crate = layout.stations.find((s) => s.x === 2 && s.y === 1);

@@ -57,7 +57,7 @@ const RIVER: Stage = {
     "#h...B.~~.C....O#",
     "#t..3.......4..C#",
     "#C.............C#",
-    "#CCCCTC~~CPCCKDC#",
+    "#CCCCTC~~CPCRKDC#",
     "#################",
   ],
   crates: {
