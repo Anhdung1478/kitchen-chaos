@@ -48,6 +48,26 @@ const DETAILS: Readonly<Record<string, ReactNode>> = {
       opacity="0.4"
     />
   ),
+  // The tray of the sink, with clean plates that stand in it: the two are one washing place.
+  "dish-rack": (
+    <g data-detail="dish-rack">
+      <rect
+        x="0.12"
+        y="0.16"
+        width="0.76"
+        height="0.44"
+        rx="0.1"
+        style={{ fill: "var(--kc-then-950)" }}
+        opacity="0.4"
+      />
+      <path
+        d="M0.3 0.15v0.38M0.5 0.15v0.38M0.7 0.15v0.38"
+        style={{ stroke: "var(--kc-egg-50)" }}
+        strokeWidth="0.11"
+        strokeLinecap="round"
+      />
+    </g>
+  ),
   trash: <circle cx="0.5" cy="0.4" r="0.26" style={{ fill: "var(--kc-then-950)" }} opacity="0.5" />,
   "plate-stack": <Dishes colour="var(--kc-egg-50)" />,
   "bowl-stack": <Dishes colour="var(--kc-slot-sky)" />,

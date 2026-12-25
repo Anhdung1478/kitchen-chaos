@@ -42,7 +42,8 @@ export const MAP_COLORS: Readonly<Record<string, string>> = {
   stove: "#5B5F66",
   grill: "#3D3A3A",
   sink: "#7FB8D8",
-  "dish-rack": "#B9D9D3",
+  // The rack is of the sink's steel: the two stand side by side and are one washing place.
+  "dish-rack": "#7FB8D8",
   "plate-stack": "#F4F1EA",
   "bowl-stack": "#EFE6D6",
   "dirty-return": "#9C8E7A",
@@ -55,12 +56,13 @@ export const MAP_COLORS: Readonly<Record<string, string>> = {
  * that the map lies in its plate and the stations are what is seen.
  */
 export const LEVEL_MAP_THEMES: Readonly<Record<string, Readonly<Record<string, string>>>> = {
-  // Its counters are blue, so its sink is the pale steel it is made of, not the blue of the others.
+  // Its counters are blue, so its sink and rack are the pale steel they are made of, not the blue of the others.
   "starter-kitchen": {
     wall: "#E9D8BA",
     counter: "#7CA3C0",
     crate: "#B7773F",
     sink: "#CDD5DB",
+    "dish-rack": "#CDD5DB",
   },
   "night-market": {
     wall: "#5E3A2A",

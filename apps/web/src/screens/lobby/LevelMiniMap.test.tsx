@@ -1,4 +1,5 @@
 import type * as Content from "@kc/game-content";
+import { listLevels } from "@kc/game-content";
 import { render } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { PlayerCount } from "../../net/protocol";
@@ -56,6 +57,17 @@ describe("LevelMiniMap", () => {
     const fill = (kind: string) =>
       container.querySelector(`[data-cell="${kind}"]`)?.getAttribute("fill") ?? "";
     expect(contrastRatio(fill("sink"), fill("counter"))).toBeGreaterThan(1.7);
+  });
+
+  it("draws the rack in the sink's colour in every kitchen, with plates that stand in it", () => {
+    for (const { id } of listLevels()) {
+      const { container, unmount } = render(<LevelMiniMap levelId={id} playerCount={2} />);
+      const fill = (kind: string) =>
+        container.querySelector(`[data-cell="${kind}"]`)?.getAttribute("fill");
+      expect(fill("dish-rack"), id).toBe(fill("sink"));
+      expect(container.querySelectorAll('[data-detail="dish-rack"]'), id).toHaveLength(1);
+      unmount();
+    }
   });
 
   it("puts the food of each crate on it, once the pictures have loaded", () => {
