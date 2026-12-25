@@ -2,13 +2,21 @@
  * The music's clock, with no Web Audio: which song events fall in a window of audio time, and when.
  *
  * Position is a cursor (pass, index) into one sorted list of every event of a pass (the song plus the
- * final-mode shaker); it only moves forward, so no event of a pass is ever scheduled twice. Times come
+ * final-mode shaker and kicks); it only moves forward, so no event of a pass is ever scheduled twice. Times come
  * from a tempo map anchored at an (audio time, beat) point and recomputed from the event's absolute beat
  * each time (pass x 32 + beat), never by adding step lengths, so nothing drifts. A tempo change re-anchors
  * the map at the moment of the change (the beat reached by then) and glides the tempo linearly over 2 s,
  * so the music keeps its place and never jumps back to bar 1.
  */
-import { FINAL_BPM, FINAL_SHAKER, LOOP_BEATS, NORMAL_BPM, SONG, type SongEvent } from "./song";
+import {
+  FINAL_BPM,
+  FINAL_KICKS,
+  FINAL_SHAKER,
+  LOOP_BEATS,
+  NORMAL_BPM,
+  SONG,
+  type SongEvent,
+} from "./song";
 
 export type TempoMode = "normal" | "final";
 
@@ -28,7 +36,7 @@ export interface ScheduledEvent {
   time: number;
   /** Seconds from `time` to the end of the event's written length, on the tempo map. */
   duration: number;
-  /** Final mode was on when it was scheduled (shaker on, pad brighter). */
+  /** Final mode was on when it was scheduled (shaker and extra kicks on, pad brighter). */
   final: boolean;
 }
 
@@ -53,10 +61,10 @@ interface StreamEvent {
   finalOnly: boolean;
 }
 
-/** One pass, sorted by beat (stable: song events before shaker hits on the same beat). */
+/** One pass, sorted by beat (stable: song events before the final layers on the same beat). */
 const STREAM: readonly StreamEvent[] = [
   ...SONG.map((event) => ({ event, finalOnly: false })),
-  ...FINAL_SHAKER.map((event) => ({ event, finalOnly: true })),
+  ...[...FINAL_SHAKER, ...FINAL_KICKS].map((event) => ({ event, finalOnly: true })),
 ].sort((a, b) => a.event.beat - b.event.beat);
 
 /**

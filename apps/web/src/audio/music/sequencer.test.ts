@@ -18,9 +18,9 @@ import { createSequencer } from "./sequencer";
 
 // ---------------------------------------------------------------- literal tables
 
-/** Seconds per beat at 108 and 132 BPM; one pass is 32 beats. */
+/** Seconds per beat at 108 and 150 BPM; one pass is 32 beats. */
 const SPB = 60 / 108;
-const SPB_FINAL = 60 / 132;
+const SPB_FINAL = 60 / 150;
 const PASS = 32;
 /** The scheduler's tick and window. */
 const TICK = 0.025;
@@ -42,10 +42,12 @@ const FMAJ7_HZ = [220, 261.6256, 329.6276];
 const MIX = 0.8;
 const PEAKS = {
   kick: 0.3 * MIX,
+  /** The extra final-mode kicks, on beats 2 and 4. */
+  kickExtra: 0.2 * MIX,
   snare: 0.07 * MIX,
   hatLoud: 0.05 * MIX,
   hatSoft: 0.03 * MIX,
-  shaker: 0.025 * MIX,
+  shaker: 0.045 * MIX,
   bassEnvelope: 0.28 * MIX,
   bassShares: [0.625, 0.375],
   padEnvelope: 0.05 * MIX,
@@ -308,7 +310,7 @@ describe("scheduling on the audio clock", () => {
 });
 
 describe("tempo", () => {
-  it("glides from 108 to 132 BPM over 2 s, then plays at 60/132 with shakers and a brighter pad", () => {
+  it("glides from 108 to 150 BPM over 2 s, then plays at 60/150 with shakers, four kicks a bar and a brighter pad", () => {
     const { fake, timer, seq } = setup();
     seq.start();
     run(fake, timer, 3);
@@ -317,26 +319,23 @@ describe("tempo", () => {
     const t0 = fake.currentTime;
     let top = 0;
     run(fake, timer, 1, () => (top = Math.max(top, seq.currentBpm())));
-    expect(seq.currentBpm()).toBeGreaterThanOrEqual(119);
-    expect(seq.currentBpm()).toBeLessThanOrEqual(121);
+    expect(seq.currentBpm()).toBeGreaterThanOrEqual(128);
+    expect(seq.currentBpm()).toBeLessThanOrEqual(130);
     run(fake, timer, 1, () => (top = Math.max(top, seq.currentBpm())));
-    expect(seq.currentBpm()).toBeCloseTo(132, 6);
+    expect(seq.currentBpm()).toBeCloseTo(150, 6);
     run(fake, timer, 2 * PASS * SPB_FINAL, () => (top = Math.max(top, seq.currentBpm())));
-    expect(top).toBeLessThanOrEqual(132 + 1e-9);
+    expect(top).toBeLessThanOrEqual(150 + 1e-9);
 
     const afterGlide = startsOf(fake.nodes, "kick").filter((t) => t > t0 + 2.1);
     for (let i = 1; i < afterGlide.length; i++) {
-      expect((afterGlide[i] as number) - (afterGlide[i - 1] as number)).toBeCloseTo(
-        2 * SPB_FINAL,
-        9,
-      );
+      expect((afterGlide[i] as number) - (afterGlide[i - 1] as number)).toBeCloseTo(SPB_FINAL, 9);
     }
     // One pass after the glide: 32 off-beat hats plus 96 shaker sixteenths.
     const from = afterGlide[0] as number;
     const pass = (part: Part) =>
       startsOf(fake.nodes, part).filter((t) => t >= from && t < from + PASS * SPB_FINAL - 1e-6);
     expect(pass("hat")).toHaveLength(128);
-    expect(pass("kick")).toHaveLength(16);
+    expect(pass("kick")).toHaveLength(32);
     const padCutoffs = new Set(
       ofPart(fake.nodes, "pad")
         .filter((s) => (s.startedAt as number) > t0 + 0.2)
@@ -346,11 +345,37 @@ describe("tempo", () => {
     expect(firstFilter(ofPart(fake.nodes, "pad")[0] as FakeSourceNode)?.frequency.value).toBe(1400);
   });
 
+  it("never sounds a part twice at one instant through the glide and two passes at 150", () => {
+    const { fake, timer, seq } = setup(() => 0.999999);
+    seq.start();
+    run(fake, timer, 3);
+    seq.setTempo("final");
+    run(fake, timer, 2 + 2 * PASS * SPB_FINAL);
+    // Melody has partials and bass two layers per note: sources starting together are one note. Melody
+    // starts are humanised by up to 8 ms each way. The pad crossfades its chords on purpose.
+    for (const part of ["melody", "bass", "kick", "snare", "hat"] as const) {
+      const spans = ofPart(fake.nodes, part)
+        .map((s) => [s.startedAt as number, s.stoppedAt as number] as const)
+        .sort((a, b) => a[0] - b[0]);
+      let busyUntil = 0;
+      let start = -1;
+      for (const [from, to] of spans) {
+        if (from - start > 1e-9) {
+          expect(from, `${part} at ${from}`).toBeGreaterThanOrEqual(busyUntil - 1e-9);
+          start = from;
+        }
+        // A source runs on for 15 ms after its envelope has reached the floor.
+        busyUntil = Math.max(busyUntil, to - 0.015);
+      }
+      expect(spans.length).toBeGreaterThan(0);
+    }
+  });
+
   it("setTempo('normal') glides back to 108 and drops the shakers", () => {
     const { fake, timer, seq } = setup();
     seq.setTempo("final");
     seq.start();
-    expect(seq.currentBpm()).toBe(132);
+    expect(seq.currentBpm()).toBe(150);
     run(fake, timer, 3);
     seq.setTempo("normal");
     const t0 = fake.currentTime;
@@ -428,9 +453,9 @@ describe("stop and clean-up", () => {
     seq.stop(100);
     const mid = seq.currentBpm();
     expect(mid).toBeGreaterThan(108);
-    expect(mid).toBeLessThan(132);
+    expect(mid).toBeLessThan(150);
     fake.advance(3);
-    expect(seq.currentBpm()).toBe(132);
+    expect(seq.currentBpm()).toBe(150);
     seq.setTempo("normal");
     fake.advance(3);
     expect(seq.currentBpm()).toBe(108);
@@ -576,7 +601,9 @@ describe("levels", () => {
           Number(peakOf(layerOfSource(s) as FakeGainNode).toFixed(9)),
         ),
       );
-    expect([...peaksOf("kick")]).toEqual([Number(PEAKS.kick.toFixed(9))]);
+    expect([...peaksOf("kick")].sort()).toEqual(
+      [PEAKS.kickExtra, PEAKS.kick].map((p) => Number(p.toFixed(9))).sort(),
+    );
     expect([...peaksOf("snare")]).toEqual([Number(PEAKS.snare.toFixed(9))]);
     expect([...peaksOf("hat")].sort()).toEqual(
       [PEAKS.shaker, PEAKS.hatSoft, PEAKS.hatLoud].map((p) => Number(p.toFixed(9))).sort(),
@@ -702,9 +729,10 @@ describe("engine integration", () => {
     await engine.unlock();
     run(harness.fake, timer, 1);
     const kicks = startsOf(musicNodes(), "kick");
-    expect(kicks).toHaveLength(2);
+    // Final mode has a kick on every beat: beats 0, 1 and 2 are inside the first second.
+    expect(kicks).toHaveLength(3);
     expect(kicks[0]).toBe(0);
-    expect(kicks[1]).toBeCloseTo(2 * SPB_FINAL, 9);
+    expect(kicks[1]).toBeCloseTo(SPB_FINAL, 9);
   });
 
   it("dispose() stops the sequencer, clears its timer and makes the music calls no-ops", async () => {

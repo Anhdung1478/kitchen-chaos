@@ -4,13 +4,13 @@ import { createMusicScheduler, type MusicScheduler, type ScheduledEvent } from "
 /** The scheduler's window, as the sequencer uses it: 25 ms ticks, 150 ms ahead. */
 const TICK = 0.025;
 const AHEAD = 0.15;
-/** Seconds per beat at 108 and 132 BPM, and beats per pass. */
+/** Seconds per beat at 108 and 150 BPM, and beats per pass. */
 const SPB_NORMAL = 60 / 108;
-const SPB_FINAL = 60 / 132;
+const SPB_FINAL = 60 / 150;
 const PASS = 32;
-/** Events in one pass: melody 39, pad 30, bass 32, kick 16, snare 16, hat 32; final adds 96 shakers. */
+/** Events in one pass: melody 39, pad 30, bass 32, kick 16, snare 16, hat 32; final adds 96 shakers and 16 kicks. */
 const NORMAL_EVENTS = 165;
-const FINAL_EVENTS = 165 + 96;
+const FINAL_EVENTS = 165 + 96 + 16;
 
 /** Ticks from `from` to `to` every `step` s and returns everything scheduled, with the tick's time. */
 function run(
@@ -119,20 +119,19 @@ describe("a late or frozen clock", () => {
 });
 
 describe("tempo glide", () => {
-  it("glides linearly from 108 to 132 BPM over 2 s and never past 132", () => {
+  it("glides linearly from 108 to 150 BPM over 2 s and never past 150", () => {
     const s = createMusicScheduler();
     s.start(0);
     run(s, 0, 4);
     s.setMode("final", 4);
     expect(s.mode).toBe("final");
     expect(s.bpmAt(4)).toBeCloseTo(108, 9);
-    expect(s.bpmAt(5)).toBeGreaterThanOrEqual(119);
-    expect(s.bpmAt(5)).toBeLessThanOrEqual(121);
-    expect(s.bpmAt(6)).toBeCloseTo(132, 9);
+    expect(s.bpmAt(5)).toBeCloseTo(129, 9);
+    expect(s.bpmAt(6)).toBeCloseTo(150, 9);
     let previous = 108;
     for (let t = 4; t <= 9; t += 0.01) {
       const bpm = s.bpmAt(t);
-      expect(bpm).toBeLessThanOrEqual(132 + 1e-9);
+      expect(bpm).toBeLessThanOrEqual(150 + 1e-9);
       expect(bpm).toBeGreaterThanOrEqual(previous - 1e-9);
       previous = bpm;
     }
@@ -159,7 +158,7 @@ describe("tempo glide", () => {
     }
   });
 
-  it("after the glide, kicks are 2 x 60/132 apart, shakers play and the pad opens", () => {
+  it("after the glide, kicks are one beat of 60/150 apart, shakers play and the pad opens", () => {
     const s = createMusicScheduler();
     s.start(0);
     run(s, 0, 1);
@@ -168,7 +167,7 @@ describe("tempo glide", () => {
     const late = kicks(events).filter((e) => e.time > 3.5);
     for (let i = 1; i < late.length; i++) {
       expect((late[i] as ScheduledEvent).time - (late[i - 1] as ScheduledEvent).time).toBeCloseTo(
-        2 * SPB_FINAL,
+        SPB_FINAL,
         9,
       );
     }
@@ -177,14 +176,14 @@ describe("tempo glide", () => {
     expect(fullPass.every((e) => e.final)).toBe(true);
   });
 
-  it("returns to 108 with setMode('normal'), without the shakers", () => {
+  it("returns to 108 with setMode('normal'), without the final layers", () => {
     const s = createMusicScheduler();
     s.start(0);
     s.setMode("final", 0);
     run(s, 0, 5);
     s.setMode("normal", 5);
     expect(s.mode).toBe("normal");
-    expect(s.bpmAt(6)).toBeCloseTo(120, 9);
+    expect(s.bpmAt(6)).toBeCloseTo(129, 9);
     expect(s.bpmAt(7)).toBeCloseTo(108, 9);
     expect(s.bpmAt(60)).toBeCloseTo(108, 9);
     const events = run(s, 5 + TICK, 5 + 3 * PASS * SPB_NORMAL);
@@ -213,17 +212,17 @@ describe("tempo glide", () => {
     s.start(0);
     s.setMode("final", 0);
     s.setMode("final", 1);
-    expect(s.bpmAt(2)).toBeCloseTo(132, 9);
+    expect(s.bpmAt(2)).toBeCloseTo(150, 9);
   });
 
   it("a mode set before start() starts at that tempo with no glide", () => {
     const s = createMusicScheduler();
     s.setMode("final", 0);
     s.start(10);
-    expect(s.bpmAt(10)).toBe(132);
+    expect(s.bpmAt(10)).toBe(150);
     const events = kicks(run(s, 10, 12));
     expect((events[1] as ScheduledEvent).time - (events[0] as ScheduledEvent).time).toBeCloseTo(
-      2 * SPB_FINAL,
+      SPB_FINAL,
       9,
     );
   });
@@ -250,7 +249,11 @@ describe("tempo glide", () => {
     }
     expect(new Set(seen.map(key)).size).toBe(seen.length);
     // Every event that is not final-only appears, in order, with times that never go backwards.
-    const core = seen.filter((e) => !(e.event.kind === "hat" && e.event.beat % 1 !== 0.5));
+    const core = seen.filter(
+      (e) =>
+        !(e.event.kind === "hat" && e.event.beat % 1 !== 0.5) &&
+        !(e.event.kind === "kick" && e.event.beat % 2 === 1),
+    );
     const passes = Math.max(...core.map((e) => e.pass));
     for (let p = 0; p < passes; p++) {
       expect(core.filter((e) => e.pass === p)).toHaveLength(NORMAL_EVENTS);

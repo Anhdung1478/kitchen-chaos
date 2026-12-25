@@ -3,6 +3,7 @@ import {
   BARS,
   BEATS_PER_BAR,
   FINAL_BPM,
+  FINAL_KICKS,
   FINAL_SHAKER,
   NORMAL_BPM,
   passMidi,
@@ -119,7 +120,7 @@ describe("SONG", () => {
     expect(BARS).toBe(8);
     expect(BEATS_PER_BAR).toBe(4);
     expect(NORMAL_BPM).toBe(108);
-    expect(FINAL_BPM).toBe(132);
+    expect(FINAL_BPM).toBe(150);
   });
 
   it("is sorted by beat with every beat in [0, 32)", () => {
@@ -198,6 +199,14 @@ describe("FINAL_SHAKER", () => {
         (FINAL_SHAKER[i - 1] as SongEvent).beat,
       );
     }
+  });
+});
+
+describe("FINAL_KICKS", () => {
+  it("adds a kick on beats 2 and 4, so the final section has one on every beat", () => {
+    expect(FINAL_KICKS.map((e) => e.kind)).toEqual(Array.from({ length: 16 }, () => "kick"));
+    const beats = [...of("kick"), ...FINAL_KICKS].map((e) => e.beat).sort((a, b) => a - b);
+    expect(beats).toEqual(Array.from({ length: 32 }, (_, i) => i));
   });
 });
 

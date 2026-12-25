@@ -20,11 +20,12 @@ import type { PartKind } from "./song";
  *   pad: two chords crossfading, 2 x 3 x 0.05   = 0.30
  *   bass                                        = 0.28
  *   kick                                        = 0.30
- *   shaker on the downbeat                      = 0.025
- *   total 1.125; x 0.8 = 0.90 (normal mode, no shaker: 1.10 x 0.8 = 0.88).
- * Snare (0.07) and kick never sound together (beats 2 and 4 against 1 and 3, each over in 143 ms, a beat
- * is at least 455 ms), and the off-beat hat (0.05) starts after the kick has ended (a half beat is at
- * least 227 ms); so neither adds to the bar line. 0.8 leaves 10% of headroom for the humanised timing.
+ *   shaker on the downbeat                      = 0.045
+ *   total 1.145; x 0.8 = 0.92 (normal mode, no shaker: 1.10 x 0.8 = 0.88).
+ * On beats 2 and 4 of final mode the snare (0.07) sounds with the softer extra kick (0.2): together less
+ * than the downbeat's kick. A beat is at least 400 ms and a kick is over in 157 ms, so the off-beat hat
+ * (0.05) starts after it has ended (a half beat is at least 200 ms) and adds nothing to it. 0.8 leaves
+ * 8% of headroom for the humanised timing.
  */
 export const MUSIC_MIX = 0.8;
 
@@ -35,12 +36,14 @@ const PEAK = {
   padNote: 0.05,
   bass: 0.28,
   kick: 0.3,
+  /** The final-mode kick on beats 2 and 4, softer than the one on 1 and 3. */
+  kickExtra: 0.2,
   snare: 0.07,
   /** The off-beat hat alternates loud and soft by beat. */
   hat: 0.05,
   hatSoft: 0.03,
   /** The final-mode sixteenths. */
-  shaker: 0.025,
+  shaker: 0.045,
 } as const;
 
 /** Melody notes start up to this much early or late (random), for a human feel. */
@@ -55,7 +58,7 @@ export interface PartNote {
   kind: PartKind;
   /** The MIDI note played (after the pass's octave lift); unused for drums. */
   midi: number;
-  /** Beat within the loop: the hat's accent depends on it. */
+  /** Beat within the loop: the hat's accent and the kick's strength depend on it. */
   beat: number;
   /** Seconds from the note's start to the end of its written length. */
   duration: number;
@@ -185,7 +188,7 @@ function bass(v: Voice, n: PartNote): void {
 
 // ------------------------------------------------------------------ drums
 
-function kick(v: Voice): void {
+function kick(v: Voice, n: PartNote): void {
   tone(v, {
     type: "sine",
     from: 120,
@@ -193,7 +196,7 @@ function kick(v: Voice): void {
     sweepMs: 120,
     attackMs: 2,
     decayMs: 140,
-    peak: PEAK.kick * MUSIC_MIX,
+    peak: (n.beat % 2 === 0 ? PEAK.kick : PEAK.kickExtra) * MUSIC_MIX,
   });
 }
 

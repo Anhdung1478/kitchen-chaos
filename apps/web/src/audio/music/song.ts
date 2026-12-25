@@ -17,7 +17,7 @@ export interface SongEvent {
 export const BARS = 8;
 export const BEATS_PER_BAR = 4;
 export const NORMAL_BPM = 108;
-export const FINAL_BPM = 132;
+export const FINAL_BPM = 150;
 /** Beats in one pass of the loop. */
 export const LOOP_BEATS = BARS * BEATS_PER_BAR;
 
@@ -184,6 +184,14 @@ export const FINAL_SHAKER: readonly SongEvent[] = Array.from({ length: LOOP_BEAT
     length: 0.25,
   })),
 ).flat();
+
+/** The other layer of the final 30 s: a kick on beats 2 and 4, so there is one on every beat. */
+export const FINAL_KICKS: readonly SongEvent[] = Array.from({ length: LOOP_BEATS / 2 }, (_, i) => ({
+  beat: 2 * i + 1,
+  kind: "kick" as const,
+  midi: UNPITCHED,
+  length: 0.25,
+}));
 
 /** Bars 5-6 (beats 16 to 24) of the melody go up an octave on every odd pass, for variety. */
 const LIFT_FROM = 4 * BEATS_PER_BAR;

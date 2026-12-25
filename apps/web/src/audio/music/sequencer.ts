@@ -19,7 +19,7 @@ export interface Sequencer {
   start(): void;
   /** Fades out over `fadeMs` (at least 15 ms) and stops scheduling. A no-op while stopped. */
   stop(fadeMs: number): void;
-  /** Glides to 108 ("normal") or 132 ("final") BPM over 2 s; remembered while stopped. */
+  /** Glides to 108 ("normal") or 150 ("final") BPM over 2 s; remembered while stopped. */
   setTempo(mode: TempoMode): void;
   isPlaying(): boolean;
   /** The live tempo (mid-glide values included). */
