@@ -66,6 +66,7 @@ export class TargetDriver {
   frame(camera: Camera, size: { width: number; height: number }): void {
     const prompt = this.tracker.update();
     useTargetStore.getState().set(prompt);
+    useTargetStore.getState().aim(this.tracker.throwAim);
     this.aim(prompt?.target ?? null);
     anchors.project(camera, size);
   }
@@ -76,6 +77,7 @@ export class TargetDriver {
     this.unregister();
     this.blockout.dispose();
     useTargetStore.getState().set(null);
+    useTargetStore.getState().aim(null);
   }
 
   /**

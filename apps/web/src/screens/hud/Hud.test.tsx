@@ -134,7 +134,7 @@ describe("Hud", () => {
     expect(screen.queryByTestId("hud-controls")).toBeNull();
     act(() => useMatchHud.getState().set({ phase: "playing" }));
     const hint = screen.getByTestId("hud-controls");
-    expect(hint).toHaveTextContent("Grab / drop");
+    expect(hint).toHaveTextContent("Grab / put down");
     expect(hint.textContent).toMatch(/E/);
     act(() => vi.advanceTimersByTime(CONTROLS_HINT_MS + 1000));
     expect(screen.queryByTestId("hud-controls")).toBeNull();

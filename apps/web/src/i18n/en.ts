@@ -274,7 +274,7 @@ export const en = {
     openSettings: "Settings",
     controls: {
       move: "Move",
-      interact: "Grab / drop",
+      interact: "Grab / put down",
       prepare: "Chop / wash (hold)",
       dash: "Dash",
       throw: "Throw",
@@ -301,7 +301,7 @@ export const en = {
     serve: "Serve!",
     trash: "Throw away",
     empty: "Empty it",
-    drop: "Drop",
+    throw: "Throw",
     chop: "Chop",
     wash: "Wash",
     spray: "Spray",
@@ -513,15 +513,15 @@ export const en = {
       bread:
         "Grilled bread holds up to 3 fillings without a plate. You still need a plate to serve it.",
       throw:
-        "Press {throw} to toss a single ingredient straight ahead. A teammate who is facing it with empty hands catches it; otherwise it lands on a counter, board, grill or in cookware, or drops to the floor.",
+        "Press {throw} to toss a single ingredient straight ahead. A label over a teammate, a counter, a board, a grill or cookware shows what will take it. With no label, it bounces to the nearest free counter.",
       dash: "Press {dash} to dash past traffic.",
       plank:
-        "On the Floating Restaurant the gangplank pulls in every so often and comes back later. A chef on it is pushed to the nearer deck, but food left on it is lost in the water. Pass ingredients across the middle counters instead.",
+        "On the Floating Restaurant the gangplank pulls in every so often and comes back later. A chef on it is pushed to the nearer deck. While it is away, throw ingredients across or pass them over the middle counters.",
       walkers:
         "On the Busy Street people walk through the kitchen and push you aside. Walk around them or behind them.",
-      cars: "A blinking sign means a car is coming. If it hits you, you drop what you hold and come back after 2 seconds.",
+      cars: "A blinking sign means a car is coming. If it hits you, you are out for 2 seconds. You keep what you hold.",
       turningPlank:
-        "On the Sky Balloons the planks keep turning. Cross only while a plank rests between two balloons: food left on it falls.",
+        "On the Sky Balloons the planks keep turning. Cross only while a plank rests between two balloons.",
       eruption:
         "On the Volcano Rim embers fall where shadows grow. The floor then burns for 30 seconds, or until you put it out with the extinguisher (hold {prepare}).",
       stars: "Score enough points for 1, 2 or 3 stars. One star wins the stage and opens the next.",

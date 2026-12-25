@@ -163,6 +163,19 @@ describe("TargetDriver", () => {
     unregister();
   });
 
+  it("publishes how a throw would end, and takes it back when the scene goes", () => {
+    const { driver } = driverAt({
+      x: 3.5,
+      y: 2.5,
+      facing: FACING_UP,
+      items: [{ id: 40, def: "pork", loc: { t: "held", slot: 0 } }],
+    });
+    driver.frame(camera, SIZE);
+    expect(useTargetStore.getState().throwAim).not.toBeNull();
+    driver.dispose();
+    expect(useTargetStore.getState().throwAim).toBeNull();
+  });
+
   it("gives a plate stack's proxy the live count before outlining it, and again only on change", () => {
     const { driver, runtime } = driverAt({ x: 2.5, y: 7.5, facing: DOWN });
     const stack = stationIdAt(runtime, 2, 8);

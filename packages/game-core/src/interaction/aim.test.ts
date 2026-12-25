@@ -25,7 +25,7 @@ function aim(state: MatchState): FlightEnd | null {
     level: state.level,
     items: new Map((snap.items ?? []).map((i: ItemSnap) => [i.id, i])),
     stations: new Map((snap.stations ?? []).map((s: StationSnap) => [s.id, s])),
-    players: snap.players,
+    chefs: snap.players.map((p) => ({ ...p, x: p.x / 100, y: p.y / 100 })),
   });
 }
 

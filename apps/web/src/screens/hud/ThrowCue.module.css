@@ -1,0 +1,46 @@
+/* Over whoever or whatever would take a throw: the look of the action prompt (WorldLabels.module.css),
+   a little quieter, as it is an offer some way off. */
+.root {
+  position: fixed;
+  inset: 0;
+  z-index: var(--kc-z-world-labels);
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+}
+
+.anchor {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  width: 0;
+  height: 0;
+  white-space: nowrap;
+}
+
+.cue {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(0.4375 * var(--kc-unit));
+  min-height: calc(1.75 * var(--kc-unit));
+  padding: 0 calc(0.5625 * var(--kc-unit)) 0 calc(0.25 * var(--kc-unit));
+  background: var(--kc-prompt-face);
+  color: var(--kc-egg-50);
+  border: 1px solid var(--kc-trim-dim);
+  border-radius: calc(0.3125 * var(--kc-unit));
+  box-shadow: 0 calc(0.1875 * var(--kc-unit)) calc(0.5 * var(--kc-unit)) var(--kc-shade-line);
+  font-size: max(12px, calc(0.8125 * var(--kc-unit)));
+  line-height: 1.3;
+  font-weight: 700;
+  /* It waits a moment, so that turning round in the kitchen does not make it flash over everything. */
+  animation: appear var(--kc-dur-fast) 180ms var(--kc-ease-out) backwards;
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}

@@ -303,7 +303,7 @@ export const vi: Messages = {
     serve: "Trả món!",
     trash: "Vứt đi",
     empty: "Đổ bỏ",
-    drop: "Thả xuống đất",
+    throw: "Ném",
     chop: "Thái",
     wash: "Rửa",
     spray: "Xịt",
@@ -515,15 +515,15 @@ export const vi: Messages = {
       combo: "Trả đơn cũ nhất trước để tăng combo và nhận thêm tiền boa.",
       bread: "Bánh mì nướng kẹp được tối đa 3 món mà chưa cần đĩa. Lúc trả món vẫn phải có đĩa.",
       throw:
-        "Bấm {throw} để ném một nguyên liệu thẳng về phía trước. Đồng đội quay mặt về phía đó và đang tay không sẽ bắt được; nếu không, nó rơi lên quầy, thớt, vỉ nướng, vào nồi, chảo hoặc xuống sàn.",
+        "Bấm {throw} để ném một nguyên liệu thẳng về phía trước. Nhãn hiện trên đồng đội, quầy, thớt, vỉ nướng hoặc nồi chảo nào thì chỗ đó sẽ nhận. Không có nhãn thì nguyên liệu nảy về quầy trống gần nhất.",
       dash: "Bấm {dash} để lướt qua chỗ đông người.",
       plank:
-        "Ở Nhà Hàng Nổi, cầu ván cứ một lúc lại thu về rồi mở ra. Đầu bếp đứng trên đó sẽ bị đẩy về bên gần nhất, còn đồ ăn để lại trên cầu sẽ rơi xuống nước. Hãy chuyền nguyên liệu qua các quầy ở giữa.",
+        "Ở Nhà Hàng Nổi, cầu ván cứ một lúc lại thu về rồi mở ra. Đầu bếp đứng trên đó sẽ bị đẩy về bên gần nhất. Lúc cầu thu về, hãy ném nguyên liệu sang hoặc chuyền qua các quầy ở giữa.",
       walkers:
         "Ở Phố Đông Người, người qua đường đi xuyên qua bếp và đẩy bạn sang bên. Hãy đi vòng hoặc đi phía sau họ.",
-      cars: "Biển báo nhấp nháy là sắp có xe. Bị xe tông, bạn làm rơi đồ đang cầm và quay lại sau 2 giây.",
+      cars: "Biển báo nhấp nháy là sắp có xe. Bị xe tông, bạn phải nghỉ 2 giây nhưng vẫn giữ đồ đang cầm.",
       turningPlank:
-        "Trên Khinh Khí Cầu, các tấm ván luôn xoay. Chỉ qua được khi ván nằm yên giữa hai khinh khí cầu: đồ ăn để trên ván sẽ rơi mất.",
+        "Trên Khinh Khí Cầu, các tấm ván luôn xoay. Chỉ qua được khi ván nằm yên giữa hai khinh khí cầu.",
       eruption:
         "Ở Miệng Núi Lửa, tàn lửa rơi vào chỗ có bóng đen lớn dần. Sàn sẽ cháy 30 giây, hoặc đến khi bạn dập bằng bình chữa cháy (giữ {prepare}).",
       stars: "Ghi đủ điểm để nhận 1, 2 hoặc 3 sao. Có 1 sao là thắng màn và mở màn tiếp theo.",

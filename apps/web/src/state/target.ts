@@ -1,4 +1,4 @@
-import type { Prompt, Target } from "@kc/game-core";
+import type { FlightEnd, Prompt, Target } from "@kc/game-core";
 import { create, type StoreApi, type UseBoundStore } from "zustand";
 
 export interface TargetState {
@@ -6,6 +6,10 @@ export interface TargetState {
   prompt: Prompt | null;
   /** A no-op when target, interact kind, prep and subject are unchanged (no notification). */
   set(p: Prompt | null): void;
+  /** Who or what would take a throw made now, or "miss"; null when there is nothing to throw. */
+  throwAim: FlightEnd | null;
+  /** A no-op when the aim is unchanged (no notification). */
+  aim(a: FlightEnd | null): void;
 }
 
 function sameTarget(a: Target | null, b: Target | null): boolean {
@@ -24,13 +28,25 @@ function samePrompt(a: Prompt | null, b: Prompt | null): boolean {
   );
 }
 
-/** The local chef's action prompt, written by the scene when it changes and read by the labels. */
+function sameAim(a: FlightEnd | null, b: FlightEnd | null): boolean {
+  if (a === null || b === null) return a === b;
+  if (a.by === "chef") return b.by === "chef" && a.slot === b.slot;
+  if (a.by === "station") return b.by === "station" && a.stationId === b.stationId;
+  return b.by === "miss";
+}
+
+/** The local chef's action prompt and throw, written by the scene when it changes and read by the labels. */
 export const useTargetStore: UseBoundStore<StoreApi<TargetState>> = create<TargetState>()(
   (set, get) => ({
     prompt: null,
     set: (p) => {
       if (samePrompt(get().prompt, p)) return;
       set({ prompt: p });
+    },
+    throwAim: null,
+    aim: (a) => {
+      if (sameAim(get().throwAim, a)) return;
+      set({ throwAim: a });
     },
   }),
 );

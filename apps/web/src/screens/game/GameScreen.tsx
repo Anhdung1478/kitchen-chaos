@@ -7,6 +7,7 @@ import { Backdrop } from "../../ui";
 import { Hud } from "../hud/Hud";
 import { SettingsOverlay } from "../settings/SettingsOverlay";
 import { CountdownOverlay } from "../hud/CountdownOverlay";
+import { ThrowCue } from "../hud/ThrowCue";
 import { WorldLabels } from "../hud/WorldLabels";
 import styles from "./GameScreen.module.css";
 import { NoRuntimePanel } from "./NoRuntimePanel";
@@ -69,6 +70,7 @@ export function GameScreen() {
             <GameCanvas key={generation} runtime={runtime} />
           </Suspense>
         </div>
+        <ThrowCue />
         <WorldLabels />
         <Hud />
         <CountdownOverlay />
