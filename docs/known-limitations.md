@@ -48,16 +48,18 @@ This is a game for friends, and everything below is known and accepted for the f
 - Star thresholds are estimates from a model (`docs/balance.md`), not tuned by real play, and may be too hard or too easy. In the Milestone 7 browser check no match reached a star, so stars on Profile and History were seen only as 0; the total-stars rule is proven by the integration tests.
 - Results has no Thrown column; thrown items are saved but not shown.
 - Chefs push each other, and the server alone decides the pushes, so a chef can look overlapped with another for a moment.
-- A thrown item can slip between two diagonally touching walls. Some plain corner counters have no walkable side, so an item thrown straight at one is wasted (a missed throw never goes there). While the counters of a kitchen are all full, a missed throw is lost.
+- A thrown item can slip between two diagonally touching walls. Some plain corner counters have no walkable side, so an item thrown straight at one is wasted (a missed throw never goes there). A missed ingredient is lost when no counter can take it: all are full, or the only free ones are the home places of the extinguisher or of cookware.
 - On stages 3-2 and 3-7 the retracting plank moves a chef standing on it to the nearer deck (the How to play screen says so). A chef standing on the plank's landing tile blocks the cook on the other side.
 - One-tile aisles, as in the Night Market stages, let two chefs block each other.
 - Burn timing is the same on every level, so new players will burn food. So are the fire timings, the car's speed and the planks' turn.
 
 - Only a few pop-up notices are kept waiting. When the queue is full of more important ones, a new one of the lowest rank is dropped and never shown.
 - Solo play: the difficulty and star scores for one player are estimates that no person has tuned.
-- The 30 stages were balanced by calculation and scripted players, not by people. The model does not count throws, hand-offs or chefs in each other's way.
+- The 30 stages were balanced by calculation and scripted players, not by people. The model does not count throws, hand-offs or chefs in each other's way. It also does not know the dish rack: it takes every dish from the stack. If every dish came from the rack, the 2 and 3 star scores of a team would move by up to about a fifth (on 3-2 with two players, the longest carry, they would be that much lower), and a lone player 5% slower than average would get a star on 6-2 in 10.5% of matches instead of all of them.
 - One star is low on purpose. 3 stars alone is nearly out of reach for an average player on every stage, also on purpose: the model gives them in at most 1% of the matches, and in at most 10% (on 2-1) to a player who always serves the oldest order first. It can be done: the scripted chef of the tests, who never hesitates, gets 3 stars on every stage, but in only 6 of 80 matches on 6-5.
 - 3 stars is easy on some early stages with 3 or 4 players: an average team that always serves the oldest order first gets them in at least half of its matches on 1-1, 1-2 and 2-2, and with 4 players also on 2-1 and 3-1. Not tuned until people have played them (`docs/balance.md`).
+- **Alone, a slightly slower pace can cost the star altogether.** In the model the chance of a star for an average player alone goes from 23% to 0% on 6-4 when the player is 1% slower, from 97% to 0% on 5-4 at 2% slower, and from 100% to 0% on 4-5 at 5% slower.
+- 6-1 is harder alone than before the dish rack, because its bin now stands farther from the boards: over 80 matches the scripted chef's median score fell from 144 to 124. The sink of 3-7 was moved too, to keep the stages in order of difficulty.
 - A guest does not see the host's stars: locks follow the host, the stars on the stage cards are the guest's own. So "Win 1-2 first" can name a stage the host has already won.
 - A match that could not be saved opens no stage.
 - While a guest is reloading, the lobby shows the difficulty figures for one chef, although the host cannot start until the guest is back or the slot hold ends.
@@ -70,14 +72,14 @@ Network figures are from measurements made while the chapters were built; "each 
 
 **Playing and balance**
 
-- **Winning alone is proven only as far as a script goes, and the late stages are sometimes not won by it.** The scripted chef plays through a player's own inputs, never dashes, makes one dish at a time, knows the timetable of every walker, car and plank, and knows of an ember only once its shadow shows. Orders wait about as long as one chef needs for one dish or two, so it loses an order in many matches it wins. On 80 seeds that were not used to choose any number, it ends without a star in 16 matches on 4-5, 14 on 5-5, 12 on 6-3, 11 on 2-5, 10 on 3-6, 10 on 6-5, 9 on 3-7, 8 on 6-4, 5 on 6-1, 4 on 3-4, 2 on 6-2 and 1 on 1-3, and in none on the other 18 stages. With the waits from before they were halved it was 1 on 6-3 and 5 on 6-5, and none elsewhere. These are one-off measurements (`docs/balance.md` has all 30 stages): the tests in the repository keep only 3 matches a stage, 5 more of 6-5 and a few matches that are not won. Nothing is locked behind 6-5, the last stage. Left for a playtest: fewer embers on 6-5 (3 instead of 4 about halved the failures in one measurement, but changes the stage for every team size), the time between a lone chef's orders, and the deadlines of a lone chef (seven stages already give more than the rest, `docs/balance.md`). By the balance model a person of average speed alone loses 1 to 3 orders a match on most stages. They get a star on 6-4 in only about 1 match of 4 and on 5-5 in 1 of 3, and lose 1-3 about once in five matches. Someone 10% slower hardly ever wins 4-5, 5-3, 5-4, 6-2, 6-3 or 6-4 alone. A slow pair (one and a half times the average time for a dish) mostly loses 5-5. The waits are this short on purpose; the tests hold the chances of an average player alone so that they get no worse unnoticed. That the script is never knocked out in the tests says nothing about how hard the roads are for a person.
+- **Winning alone is proven only as far as a script goes, and the late stages are sometimes not won by it.** The scripted chef plays through a player's own inputs, never dashes, makes one dish at a time, knows the timetable of every walker, car and plank, and knows of an ember only once its shadow shows. Orders wait about as long as one chef needs for one dish or two, so it loses an order in many matches it wins. On 80 seeds that were not used to choose any number, it ends without a star in 16 matches on 4-5, 14 on 5-5, 13 on 6-3, 11 on 2-5, 10 on 3-6, 10 on 6-5, 9 on 3-7, 9 on 6-4, 4 on 3-4, 4 on 6-1, 2 on 6-2 and 1 on 1-3, and in none on the other 18 stages: 103 of 2400 matches. With the waits from before they were halved it was 6 (1 on 6-3 and 5 on 6-5). These are one-off measurements (`docs/balance.md` has all 30 stages): the tests in the repository keep only 3 matches a stage, 5 more of 6-5 and a few matches that are not won. Nothing is locked behind 6-5, the last stage. Left for a playtest: fewer embers on 6-5 (3 instead of 4 about halved the failures in one measurement, but changes the stage for every team size), the time between a lone chef's orders, and the deadlines of a lone chef (seven stages already give more than the rest, `docs/balance.md`). By the balance model a person of average speed alone loses 1 to 3 orders a match on most stages. They get a star on 6-4 in only about 1 match of 4 and on 5-5 in 1 of 3, and lose 1-3 about once in five matches. Someone 10% slower hardly ever wins 4-5, 5-3, 5-4, 6-2, 6-3 or 6-4 alone. A slow pair (one and a half times the average time for a dish) mostly loses 5-5. The waits are this short on purpose; the tests hold the chances of an average player alone so that they get no worse unnoticed. That the script is never knocked out in the tests says nothing about how hard the roads are for a person.
 - **The 2 and 3 star scores of 5-2 and 5-4 may be too low,** by up to 16–52% and 56–95%: two planks take turns between the same baskets, which the balance model counts cautiously (`docs/balance.md`).
 - Alone, an average player finishes only about 3 dishes in a match on most stages from 3-4 on (4 in 4-1 and 4-2, 2 in 5-5 and 6-4), so 1 and 2 stars lie close together: 5 to 40 points apart on most stages.
 - A dashing chef can glance off the corner of a station onto a road without steering there, and a walker's push can do the same to a chef who is dashing into a corner. A chef who walks or stands is never pushed onto a road. In measurements this happened 0 to 4 times in about 150 road crossings a match.
 - A crossing painted on the road shows where to cross; it gives no protection from cars.
 - While you spray upwards, the key hint is drawn over your own chef.
 - A floor fire may light a neighbouring station in the very tick before it goes out by itself; whether that feels fair is for a playtest; removing it is a one-line change of the spread count.
-- A chef whom an ember moves away can land across a counter or a corner of lava (at most 2.4 tiles), and an extinguisher or pot lying in a burning tile is out of reach until the fire ends (30 s at most).
+- A chef whom an ember moves away can land across a counter or a corner of lava (at most 2.4 tiles).
 
 **Over the network** (`docs/network-protocol.md` §5)
 
@@ -90,7 +92,7 @@ Network figures are from measurements made while the chapters were built; "each 
 **Graphics**
 
 - The renderer draws at most 12 walkers of one look and 4 vehicles per lane and kind; more would be left out without a warning, although they would still push and hit. The stages need at most 2 and 1, and a test guards it.
-- The 3-tile plank uses 1,498 of its 1,500 triangles and all 4 of its draw calls, and the busiest frames in the renderer's audit use 138 or 139 of 140 draw calls from chapter 3 on. There is almost no room to add to either.
+- The 3-tile plank uses 1,498 of its 1,500 triangles and all 4 of its draw calls, and the busiest frames in the renderer's audit use 139 or 140 of 140 draw calls from chapter 3 on. There is almost no room to add to either.
 - Not measured: the cost of the lava and the sky on a weak graphics card.
 - At High the kitchen floor under lamps is cooler (greyer) than at Medium, most visibly on the volcano.
 - The colours at High rest on an internal switch of three.js (`isXRRenderTarget`, `apps/web/src/scene/sceneToneMapping.ts`), checked at r187; three is pinned to 0.187.0. When three is updated, look at lava, flames and lamps at High.
@@ -104,13 +106,13 @@ Network figures are from measurements made while the chapters were built; "each 
 - In a new browser profile, the first opening of a dialog during a match (Settings, the reconnecting overlay) may pause the picture briefly: dialogs keep their gradients, and Chromium compiles a shader once per drawing variant of a gradient in a rounded box. This was not measured.
 - Frame times at High on 4-5 were not measured again after the two fixes of Milestone 12 (the order card's freeze and the colours at High).
 - Edge smoothing changes only from the next match (Settings says so). Everything else applies at once.
-- The frame budget of 300,000 triangles and 140 draw calls counts the scene's objects in a single pass, and the tests hold it that way, in a busy frame of each stage with four chefs, 40 loose items and the outline of the station the player faces as the level starts. That frame leaves out a faced sink holding dirty dishes and lit stoves and grills: with the sink, 14 of the 30 stages would pass 140 draw calls (146 at the most), and with every heat lit as well 24 (154 at the most); on the other side, the busiest real four-chef match measured (5-5) drew only 87 calls in that pass. The highest count of the test's frame in chapters 1 to 6 is 128, 136, 138, 138, 138 and 139. With a fire on every place that can burn, the two heaviest stages draw 291,426 triangles in 133 calls (dinner-rush, 37 fires) and 292,041 in 138 (floating-restaurant, 33 fires). A real frame draws more on top: the shadows, and at High ambient occlusion and bloom too. The figures measured in a browser, here and below, are for all passes, so they are not the numbers the budget limits.
-- The Floating Restaurant look at High draws the most (about 259,000 in one frame at the start of its last stage, playing alone; measured again on 2026-12-25).
-- Measured with four players on that stage, 1280×720 at High, all passes, on 2026-12-25: 282,815 triangles and 142 draw calls at the start; with a fire on all 16 places that can burn there, 294,755 and 165. (33 places could take fire, but only a stove or a grill lights one by itself, and fire passes only between places side by side that can burn, so 17 are never reached.) Only 11 things were in the kitchen: each food, pot or plate that is carried or lies about costs up to a few thousand triangles more, so a busy kitchen there can draw over 300,000 in all passes, with or without a fire.
+- **The frame budget is used up.** The budget of 300,000 triangles and 140 draw calls counts the scene's objects in a single pass, and the tests hold it that way, in a busy frame of each stage with four chefs, 40 loose items, every one of the stage's dishes on the stacks, in the dirty return, the sink and the dish rack, one washed dish on its way to the rack, and the outline of the station that costs most. The most draw calls in chapters 1 to 6 are 130, 137, 139, 140, 139 and 140, so chapters 4 and 6 have none to spare. With a fire on every place that can burn, 3-7 draws 299,755 triangles, 245 under the limit. The next thing added to a station will not fit without saving elsewhere. The count leaves out running water in the sink, which the game does not show (with it, 4-5, 6-2 and 6-3 would draw 141 calls), and lit stoves and grills (with them as well, 23 of the 30 stages would pass 140, 148 at the most). On the other side, the busiest real four-chef match measured (5-5, before the dish rack) drew only 87 calls in that pass. A real frame draws more on top: the shadows, and at High ambient occlusion and bloom too. The figures measured in a browser, here and below, are for all passes, so they are not the numbers the budget limits.
+- The Floating Restaurant look at High draws the most (about 259,000 in one frame at the start of its last stage, playing alone; measured again on 2026-12-25, before the dish rack and the taller piles).
+- Measured with four players on that stage, 1280×720 at High, all passes, on 2026-12-25 (before the dish rack and the taller piles): 282,815 triangles and 142 draw calls at the start; with a fire on all 16 places that can burn there, 294,755 and 165. (33 places could take fire, but only a stove or a grill lights one by itself, and fire passes only between places side by side that can burn, so 17 are never reached.) Only 11 things were in the kitchen: each food, pot or plate that is carried or lies about costs up to a few thousand triangles more, so a busy kitchen there can draw over 300,000 in all passes, with or without a fire.
 - A fire costs about 750 triangles while at most eight burn, and all of them are drawn with leaner flames once more do: about 300 each, and at most 64 are drawn. On the last stage of the Volcano Rim (6-5), four players and 29 fires were measured at 157,581 triangles and 131 draw calls; all 31 that are possible there would be about 158,000, and 64 fires about 168,000, by calculation.
 - At the smallest supported window (640×360) the layout is cramped: the dish names on the order tickets are very small (the dish and ingredient pictures carry the meaning), the ingredient pictures are small, the "(you)" mark on the player's own name tag can be cut, Login, the Main menu, the lobby and the results scroll as pages, the sign-in plate covers one of the four chefs of the title picture, the small map does not draw the painted crossing of a road, and a toast can cover the controls hint or the Results title for a few seconds.
 - The ring of a carried pot sits over the face of a chef who faces the camera.
-- The lobby shows one picture per chapter, of its last stage's kitchen (1-1 shows the same picture as 1-3). The picture is cut a little at the top and the bottom, and the floor plan covers its lower right corner.
+- The lobby shows one picture per chapter, of its last stage's kitchen (1-1 shows the same picture as 1-3). The picture is cut a little at the top and the bottom, and the floor plan covers its lower right corner. These close-ups do not show the dish rack, except at the edge of the Night Market's; the floor plan does.
 - Results does not say which dishes were served, only how many orders.
 - A walking chef's name tag may pass over food on a counter. Once the chef stops, the tag moves clear within about two seconds where there is room, though its edge may still touch the food.
 - The lighting was measured on one graphics card only. On weak integrated graphics, use the Low setting (not tried on such a machine).
@@ -130,6 +132,37 @@ The looks were judged from screenshots and the model gallery only: no person has
 - At 1920×1080 the large portrait on Results is slightly soft.
 - Not built: a reflection on steel, a lighter floor for the Night Market, stronger curry pictures, a smooth sticker edge on food pictures shown large, and a larger in-match display at 2560×1440 (it stops growing at 1.5 times).
 - Four game windows on one PC without a graphics card are not supported: drawn in software they share one graphics process, and a frame takes 0.2 to 0.5 s (seen in the end-to-end tests).
+
+## Play notes 1: throws, washing, labels and sound
+
+The changes made after the owner first played the game. No person has played or listened to the result yet. Balance is under "Gameplay and balance" and the frame budget under "Graphics and performance".
+
+**Throws**
+
+- From a balloon basket that has no counter of its own (5-4 with four players, 5-5 with three or four), a missed throw crosses the sky to another basket. This can save up to 6.5 s of walking on 5-4 and 15.7 s on 5-5, as an aimed throw on 5-5 already does.
+- The item of a player who leaves or disconnects jumps to its counter without being seen on the way.
+- Another player's missed throw can be drawn leaving from the wrong side if they turn within a twentieth of a second of throwing, and a thrown item can jump sideways for one frame after a quick turn.
+- The "Q Throw" label takes everyone else as standing still, so it can be wrong about a teammate who is moving.
+- The label over a teammate can touch a chopping board, grill or stove beside them: in 12 to 27% of throws at 640×360, and up to 17% in larger windows. Its pointer stays on the teammate.
+
+**Washing place, labels and prompts**
+
+- In the sink, one, two and three dishes look alike: the edge of the basin and the faucet hide the lower ones.
+- The 8th and 9th clean dish of a kind add no height to their pile. No stage has that many.
+- A washed dish can be taken in the 0.45 s before it lands on the rack: it vanishes from the air into the chef's hands.
+- When the rack chooses which kind of dish to give, a filled dish that is burnt, wrong or too late for its order still counts as a dish already about.
+- In the smallest windows a dish count may hide while the key prompt is up (20 of 1,287 places a chef can stand, almost all at 640×360). On the Night Market at 640×360 the lower of the rack's two counts then hangs beside the sink instead.
+- A dish count may cover part of your own chef's hat. Prompts at other stations hang up to about 0.6 tile above them. At 640×360 the key bar covers the prompts of the bottom row for about the first 20 s of a match.
+- The arrow over the serving window may cover a teammate who stands at a window in the bottom row or on a side wall, and a teammate's score crosses it. At 640×360 it reaches about 5 px into the band of the top display.
+
+**Sound**
+
+- The "hurry" cue can be late or lost if the browser tab is hidden while the match passes the 30 s mark. Nobody has listened to it yet.
+
+**Left in the code**
+
+- The floor item is still part of the types and the network protocol, although nothing can lie on the floor, and the tuning value `dropReach` is no longer used.
+- Two tests of the simulation and one of the renderer can need more than Vitest's default 5 s on a busy machine; `pnpm test` allows 20 s.
 
 ## Controls and accessibility
 
