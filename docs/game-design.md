@@ -26,7 +26,7 @@ All chefs have exactly the same abilities. There are no roles; the team decides 
 | Action | Default key | Notes |
 |---|---|---|
 | Move | WASD / arrow keys | 8 directions. The chef faces the way it moves. |
-| Interact | E | Pick up, put down, take from a crate, combine, serve, drop on the floor. |
+| Interact | E | Pick up, put down, take from a crate, combine, serve. With something in hand and nothing in front, it does nothing. |
 | Prepare | Space (hold) | Chop at a board, wash at the sink, spray the extinguisher. |
 | Dash | Shift | A short burst of speed with a cooldown. |
 | Throw | Q | Throws a single ingredient forward. |
@@ -41,7 +41,7 @@ All keys can be rebound in Settings, with up to two keys per action (moving uses
 - Chefs collide with walls, stations, water and the gates of a street. Chefs push each other gently instead of blocking.
 
 ### Targeting
-A chef interacts with the **tile in front of it**: the station or floor item closest to the facing direction, within 1.1 units and 60°. The target gets a highlight outline, and a small prompt above it shows what E and Space would do (for example "E: Take Pork", "Space: Chop").
+A chef interacts with the **tile in front of it**: the station closest to the facing direction, within 1.1 units and 60°. The target gets a highlight outline, and a small prompt above it shows what E and Space would do (for example "E: Take Pork", "Space: Chop").
 
 ## 3. Ingredients and states
 
@@ -79,7 +79,7 @@ Each ingredient has a **state** — `raw`, `chopped`, `cooked` or `burnt` — an
 | Station | Map symbol | What it does |
 |---|---|---|
 | Wall | `#` | Blocks movement. |
-| Floor | `.` | Walkable. Items can be dropped on it. |
+| Floor | `.` | Walkable. No item ever lies on it. |
 | Counter | `C` | Holds one item. |
 | Ingredient crate | lowercase letter | E with empty hands gives a fresh raw ingredient. Holds one item on top like a counter. Never runs out. |
 | Chopping board | `B` | Holds one ingredient. Hold Space to chop it, if it can be chopped. Progress stays if you leave. |
@@ -104,7 +104,9 @@ Each ingredient has a **state** — `raw`, `chopped`, `cooked` or `burnt` — an
 
 Cookware (pot, pan, steamer) is an item. It can be picked up, carried to a plate, and put on any stove. It keeps cooking only while it is on a stove. Food on a heat source keeps cooking when nobody is nearby, and can burn.
 
-**Equipment is never lost.** The number of plates, bowls, pots, pans and steamers in a match never changes, so a kitchen can't become unwinnable. Even when every counter and floor tile is full, a chef can always free their hands: an ingredient goes in the trash, a clean plate or bowl back on its stack, a dirty stack in the sink, empty cookware on a stove (there is a stove for each piece, and it may be burning), and the extinguisher in the trash, from where it goes back to its own counter. Plates and bowls only cycle: clean stack → dish → dirty return → sink → clean stack. If a plate, bowl, piece of cookware or the extinguisher would fall into water, it reappears at its home station 3 s later (and any food in it is lost). Only ingredients can be destroyed, and crates never run out.
+**No item ever lies on the floor.** Things are put down on stations only. Where something has to leave a chef's hands without one (a throw nobody takes, a chef who left or lost the connection), it goes to the nearest free **counter** a chef can stand beside, or is lost if no counter in the kitchen is free: an ingredient for good, equipment back to its home.
+
+**Equipment is never lost.** The number of plates, bowls, pots, pans and steamers in a match never changes, so a kitchen can't become unwinnable. Even when every counter is full, a chef can always free their hands: an ingredient goes in the trash, a clean plate or bowl back on its stack, a dirty stack in the sink, empty cookware on a stove (there is a stove for each piece, and it may be burning), and the extinguisher in the trash, from where it goes back to its own counter. Plates and bowls only cycle: clean stack → dish → dirty return → sink → clean stack. If a plate, bowl, piece of cookware or the extinguisher would fall into water, it reappears at its home station 3 s later (and any food in it is lost). Only ingredients can be destroyed, and crates never run out.
 
 ### Fire
 - Burnt cookware left on a stove for another 6 s, or a burnt item left on a grill for 6 s, sets the station on **fire**. The test is "at or past" that time: a burnt pot carried off a burning stove sets the next stove it is put on alight on its first heated tick.
@@ -127,7 +129,7 @@ The server resolves every interaction. The rules, in order of precedence (the ex
 
 | Holding | Target | Result |
 |---|---|---|
-| nothing | station or floor with an item (including an item lying on top of a crate) | Pick the item up. An item on a crate is picked up before the crate gives anything. |
+| nothing | station with an item (including an item lying on top of a crate) | Pick the item up. An item on a crate is picked up before the crate gives anything. |
 | nothing | empty crate | Get a raw ingredient. |
 | nothing | plate or bowl stack | Take one clean container. |
 | clean, empty plate or bowl | its own stack | Put it back. Refused in the first 0.5 s after taking something, so that a double press keeps the plate. |
@@ -143,19 +145,19 @@ The server resolves every interaction. The rules, in order of precedence (the ex
 | ingredient | plate or bowl | Add it, if the result is still part of a recipe this level can serve. |
 | cookware with cooked food | plate or bowl | Move all the contents in, if the result is still a valid partial recipe. |
 | plate or bowl | cookware with cooked food | Same, in the other direction. |
-| plate or bowl | ingredient on any station that holds items (counter, board, grill, crate top; a stove top holds cookware, so it does not apply) or on the floor | Scoop the ingredient onto it, with the same check as adding it. |
+| plate or bowl | ingredient on any station that holds items (counter, board, grill, crate top; a stove top holds cookware, so it does not apply) | Scoop the ingredient onto it, with the same check as adding it. |
 | plate or bowl with a dish | serving window | Serve (see §7). |
 | anything | trash | Ingredient is destroyed, bread with what is in it; containers and cookware are emptied; the extinguisher goes back to its counter. |
-| anything | empty floor in front | Dropped on the floor. |
+| anything | nothing in front | Nothing happens: the chef keeps it. |
 
 **Space** (hold) chops at a board and washes at the sink only with **empty hands**, and only one chef works a station in a given tick. Holding the extinguisher, Space sprays.
 
 "Still part of a recipe" means the plate's contents, as a multiset of (ingredient, state, method), fit inside some recipe that is on this level's menu and uses that container. This stops pointless combinations and tells players what fits.
 
 ### Filling bread
-- **Grilled bread holds fillings without a plate**, in the hands, on a counter, on a crate or on the floor. No other ingredient does, and neither does raw or burnt bread.
+- **Grilled bread holds fillings without a plate**, in the hands, on a counter or on a crate. No other ingredient does, and neither does raw or burnt bread.
 - What fits is what would fit on a plate: the bread with everything in it must be part of a dish on this kitchen's menu. So only grilled, fried or chopped food that a bánh mì there needs, never raw or burnt food, each filling once and at most **3**.
-- Bread with fillings is one thing: it is picked up, put down and dropped as a whole. It can't go on a board, a grill or into cookware, and it can't be thrown. Bread takes no filling while it lies on a grill, and two breads never combine. The trash and a fire take the bread and everything in it.
+- Bread with fillings is one thing: it is picked up and put down as a whole. It can't go on a board, a grill or into cookware, and it can't be thrown. Bread takes no filling while it lies on a grill, and two breads never combine. The trash and a fire take the bread and everything in it.
 - It goes onto a plate, or a plate scoops it up, with all its fillings at once if they fit with what is on the plate; if not, nothing moves. From then on it is an ordinary plate of food.
 - **Serving still needs a plate.** Bread without one is refused at the serving window, and it earns nothing extra.
 - It looks like the open bánh mì of the finished dish with exactly its fillings, on a plate too, finished or not.
@@ -166,8 +168,9 @@ The server resolves every interaction. The rules, in order of precedence (the ex
 - It lands at the first thing in its path:
   - A chef with empty hands, facing it, **catches** it, as long as it is still flying towards them (an item that has already passed a chef is not caught by that chef).
   - A station that can take it (empty counter, board, grill, or cookware that accepts it) **receives** it.
-  - A wall or the gate of a street stops it, and it drops before it.
-  - Otherwise it drops on the last free floor tile, or is lost if that tile is water.
+  - A station that can't take it, a wall or the gate of a street stops it.
+- A throw that nothing takes, stopped or at the end of its range, over floor, water or sky, **hops on to the nearest free counter** (measured from where the flight ended), and is seen to do so. Only when no counter in the kitchen is free is the ingredient lost.
+- **Before the throw:** while a chef holds something to throw, a small label with the throw key hangs over the teammate or the station that would take it. No label means that nothing in the line would. At the station right in front, the prompt for E stands there instead.
 
 ## 6. Recipes
 
@@ -467,7 +470,7 @@ Crates: `r` rice, `y` curry block, `t` potato, `h` chicken, `p` rice paper, `l` 
 #CCKCBCCplkC#
 #############
 ```
-The **pier** has the crates (curry on the upper arm, rolls on the lower one), the boards, washing and the trash. The **boat** has two pots, a grill, the plates and the serving window. The crates are far out on the arms: a lone chef carries them back to the gangplank in the middle of the pier, while two chefs throw over the one-tile gaps or use the four counters between pier and boat. A throw from an arm of the pier that nobody on the boat catches flies over the boat and is lost in the water. With the plank in, both decks can always work this way. A third board joins on the upper arm for 3 players; for 4, a counter on the lower side becomes a grill that both decks can use. Spawns 1 and 3 are on the pier, 2 and 4 on the boat.
+The **pier** has the crates (curry on the upper arm, rolls on the lower one), the boards, washing and the trash. The **boat** has two pots, a grill, the plates and the serving window. The crates are far out on the arms: a lone chef carries them back to the gangplank in the middle of the pier, while two chefs throw over the one-tile gaps or use the four counters between pier and boat. A throw from an arm of the pier that nobody on the boat catches flies over the boat and comes back to the nearest free counter. With the plank in, both decks can always work this way. A third board joins on the upper arm for 3 players; for 4, a counter on the lower side becomes a grill that both decks can use. Spawns 1 and 3 are on the pier, 2 and 4 on the boat.
 
 ### Stage 3-3 — Boiling Deck (16 × 10, 4.5 min)
 One broad hull with cut corners, and more pots than before: four pots, a steamer and a pan, scattered over a block in the middle. Menu: **Shrimp ramen**, **Chicken ramen**, **Special ramen**, **Onion fried rice**.
@@ -519,7 +522,7 @@ Crates: `n` soup bones, `g` wheat noodles, `e` egg, `h` chicken, `s` shrimp, `v`
 #Cpl#~~~~#CCC#
 #####~~~~#####
 ```
-The crates and boards are on the left pier, the stoves on the right one, and dishes and serving on the walkway that joins them. Only a throw from the last tile before the water gets across: in the middle row it lands on a counter of the right pier, in the rows above and below it in the hands of a chef or on the floor there. From one step further back it is lost in the river. Alone it is a long walk round, over and over. Pots can't be thrown, so cooked food is carried up the right pier. A fourth pot joins for 3 players and a board at the water's edge of the right pier for 4.
+The crates and boards are on the left pier, the stoves on the right one, and dishes and serving on the walkway that joins them. Only a throw from the last tile before the water gets across: in the middle row it lands on a counter of the right pier, in the rows above and below it in the hands of a chef, or else on the free counter nearest to where it came down. From one step further back it ends over the river, and goes to the counter nearest to that point. Alone it is a long walk round, over and over. Pots can't be thrown, so cooked food is carried up the right pier. A fourth pot joins for 3 players and a board at the water's edge of the right pier for 4.
 
 ### Stage 3-6 — Dinner Rush (17 × 11, 5 min)
 Orders come faster than in the stages before it on the river, for five dishes from three families. The kitchen is a ring around a pool. Menu: **Bánh mì pork & egg**, **Pork & egg rice**, **Special fried rice**, **Pork & noodle rolls**, **Shrimp & lettuce rolls**.
@@ -566,7 +569,7 @@ The level is designed for passing ingredients across the middle counters: one co
 A kitchen on the pavement of a town street. Two things move through it, and both follow fixed timetables, so a team can learn them.
 
 - **Walkers** (shoppers, porters and tourists) walk fixed straight routes from gate to gate and push a chef aside. A chef cannot walk through one: walk round or behind. A walker never pushes a chef who walks or stands from the pavement onto a road (a dashing chef can be carried onto it), and it moves no items.
-- **Cars** drive along their lanes at 7 tiles/s, vans and scooters. A blinking sign at the gate warns 2 s before each car. A chef whose centre is **on the road** and within the car's reach (its size and 0.2 tiles more) is knocked out: what they hold drops on the nearest free tile that is not road, and they come back at their spawn after 2 s. On the pavement a chef is always safe. A painted crossing shows where to cross; it does not protect.
+- **Cars** drive along their lanes at 7 tiles/s, vans and scooters. A blinking sign at the gate warns 2 s before each car. A chef whose centre is **on the road** and within the car's reach (its size and 0.2 tiles more) is knocked out and comes back at their spawn after 2 s. They keep what they hold, but can't use it while they are out. On the pavement a chef is always safe. A painted crossing shows where to cross; it does not protect.
 
 ### Stage 4-1 — Street Corner (15 × 9, 4 min)
 One walker route straight across the middle of a small kitchen, a walker every 7 s. Menu: **Bánh mì special**, **Bánh mì pork & lettuce**, **Bánh mì pork & cucumber**, **Bánh mì egg & cucumber**.
@@ -660,7 +663,7 @@ A pot joins for 3 players and a board for 4.
 The kitchen is split between baskets that hang under hot-air balloons, with open sky (`~`, `+`) between them.
 
 - **Turning planks** turn a quarter turn round their pivot, all on one clock: they rest, then turn for 0.8 s. A plank can be walked on only while it rests with its far end at a basket. The lamp beside each plank blinks during the last 1.5 s of every rest.
-- When a plank leaves, a chef on it is moved to the nearer basket floor, and anything lying on it falls: ingredients are lost, equipment returns to its home station. Throwing across the sky works as across water.
+- When a plank leaves, a chef on it is moved to the nearer basket floor, with what they hold. Throwing across the sky works as across water.
 
 ### Stage 5-1 — First Flight (16 × 10, 4.5 min)
 Two baskets and one plank, which rests for 8 s; it joins them only at every other rest. Menu: **Egg ramen**, **Chicken ramen**, **Shrimp ramen**, **Veggie rolls**.

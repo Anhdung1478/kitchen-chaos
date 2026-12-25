@@ -48,7 +48,7 @@ This is a game for friends, and everything below is known and accepted for the f
 - Star thresholds are estimates from a model (`docs/balance.md`), not tuned by real play, and may be too hard or too easy. In the Milestone 7 browser check no match reached a star, so stars on Profile and History were seen only as 0; the total-stars rule is proven by the integration tests.
 - Results has no Thrown column; thrown items are saved but not shown.
 - Chefs push each other, and the server alone decides the pushes, so a chef can look overlapped with another for a moment.
-- A thrown item can slip between two diagonally touching walls. Some plain corner counters have no walkable side, so an item that lands there is wasted.
+- A thrown item can slip between two diagonally touching walls. Some plain corner counters have no walkable side, so an item thrown straight at one is wasted (a missed throw never goes there). While the counters of a kitchen are all full, a missed throw is lost.
 - On stages 3-2 and 3-7 the retracting plank moves a chef standing on it to the nearer deck, and food left on it falls into the water (the How to play screen says so). A chef standing on the plank's landing tile blocks the cook on the other side.
 - One-tile aisles, as in the Night Market stages, let two chefs block each other.
 - Burn timing is the same on every level, so new players will burn food. So are the fire timings, the car's speed and the planks' turn.
