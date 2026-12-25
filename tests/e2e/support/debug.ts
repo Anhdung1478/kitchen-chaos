@@ -33,6 +33,9 @@ export interface DebugStation {
   type: string;
   x: number;
   y: number;
+  /** Clean dishes on a stack and on a dish rack, dirty ones in the return and the sink. */
+  plates: number;
+  bowls: number;
 }
 
 export interface DebugMatch {

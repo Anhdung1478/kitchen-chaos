@@ -4,16 +4,27 @@ import { parseEnv } from "node:util";
 // Everything the e2e run needs from the machine, in one place: the ports, the database and the
 // optional match length. playwright.config.ts and the specs both read it from here.
 
+/** A port of the run: its usual one, or that of the variable, for a second run beside another. */
+function port(variable: string, usual: number): number {
+  const asked = process.env[variable];
+  if (asked === undefined) return usual;
+  const chosen = Number(asked);
+  if (!Number.isInteger(chosen) || chosen < 1024 || chosen > 65_535) {
+    throw new Error(`e2e: ${variable} must be a port from 1024 to 65535, got "${asked}".`);
+  }
+  return chosen;
+}
+
 /** The e2e game server. Not 122 (dev server), never 3000 (the owner's unrelated app). */
-export const E2E_SERVER_PORT = 4122;
+export const E2E_SERVER_PORT = port("KC_E2E_SERVER_PORT", 4122);
 /** The e2e Vite server (`vite --mode test`). Not 5173 (dev Vite) or 1278 (the live site). */
-export const E2E_WEB_PORT = 4173;
+export const E2E_WEB_PORT = port("KC_E2E_WEB_PORT", 4173);
 export const E2E_BASE_URL = `http://localhost:${E2E_WEB_PORT}`;
 /**
  * The game-server supervisor's control port (support/gameServerSupervisor.ts), on 127.0.0.1 only:
  * the persistence spec asks it to restart the game server.
  */
-export const E2E_CONTROL_PORT = 4124;
+export const E2E_CONTROL_PORT = port("KC_E2E_CONTROL_PORT", 4124);
 export const E2E_CONTROL_URL = `http://127.0.0.1:${E2E_CONTROL_PORT}`;
 /**
  * The production-mode smoke suite (playwright.prod.config.ts): the real server entry with
@@ -27,8 +38,8 @@ export const E2E_DATABASE_NAME = "kitchen_chaos_test";
 const DEFAULT_TEST_DATABASE_URL = `postgresql://kitchen:kitchen@localhost:5432/${E2E_DATABASE_NAME}`;
 
 const FORBIDDEN_PORTS: ReadonlySet<number> = new Set([3000, 122, 5173, 1278]);
-for (const port of [E2E_SERVER_PORT, E2E_WEB_PORT, E2E_CONTROL_PORT, E2E_PROD_PORT]) {
-  if (FORBIDDEN_PORTS.has(port)) throw new Error(`e2e: port ${port} is reserved; pick another.`);
+for (const used of [E2E_SERVER_PORT, E2E_WEB_PORT, E2E_CONTROL_PORT, E2E_PROD_PORT]) {
+  if (FORBIDDEN_PORTS.has(used)) throw new Error(`e2e: port ${used} is reserved; pick another.`);
 }
 
 const LOCAL_DATABASE_HOSTS: ReadonlySet<string> = new Set(["localhost", "127.0.0.1"]);
