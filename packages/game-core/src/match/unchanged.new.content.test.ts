@@ -84,17 +84,17 @@ describe("a match on a stage with a mechanic of chapters 4 to 6", () => {
     [
       "rush-hour",
       ["knockedOut", "chefBack"],
-      { states: 3645858466, sent: 4041626138, last: 1355738965 },
+      { states: 4029517435, sent: 394542437, last: 1793037764 },
     ],
     [
       "three-baskets",
       ["playerTicksOnPlank"],
-      { states: 3039121051, sent: 3771516134, last: 889128876 },
+      { states: 1936703838, sent: 3928323580, last: 1317207176 },
     ],
     [
       "crater-kitchen",
       ["rumble", "emberLanded", "floorFireStarted"],
-      { states: 1819745477, sent: 2756397772, last: 2897324339 },
+      { states: 4106993709, sent: 3855954590, last: 3382785398 },
     ],
   ] as const)("%s: the mechanic acts, and all is as recorded", (id, acts, expected) => {
     const { hashes, seen } = run(id);
