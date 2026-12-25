@@ -95,8 +95,11 @@ const RING_CLEARANCE = 28;
 export const CHEF_MID = 0.9;
 export const CHEF_SIZE = { w: 56, h: 100 } as const;
 const STACK_LIFT = 0.35;
-/** The tip of the hand-in arrow, above the top of a window's counter. */
-export const HAND_IN_LIFT = 0.75;
+/**
+ * The tip of the hand-in arrow, above the top of a window's counter: high enough that the whole arrow
+ * stands clear of the header and its posts.
+ */
+export const HAND_IN_LIFT = 1.6;
 /** The anchor group of the chefs' name tags: kept apart from each other and clear of the prompt. */
 export const NAME_TAG_GROUP = "nametag";
 export const NAME_TAG_PLACE: Placement = { at: "chef", avoidGroups: [NAME_TAG_GROUP] };
