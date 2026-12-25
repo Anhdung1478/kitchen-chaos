@@ -16,7 +16,7 @@ export function createDirtyStack(ctx: ModelContext): Object3D {
     family: "item",
     blockout: false,
     anchors: {},
-    footprint: [0.36, 0.36],
+    footprint: [0.35, 0.35],
   });
   return group;
 }

@@ -5,7 +5,7 @@ import { createRendererKit, type RendererKit } from "../kit";
 import { isDynamic } from "../meta";
 import { measure } from "../testing/model-assertions";
 import { buildSmoothHull } from "../overlays/smooth-hull";
-import { bowlGeometry, plateGeometry } from "./containers";
+import { bowlGeometry, bowlRimGeometry, plateGeometry, plateRimGeometry } from "./containers";
 import {
   createPile,
   getStackCounts,
@@ -123,17 +123,24 @@ describe("a pile", () => {
     expect(triangleCount(filled(k, DIRTY, 10, 8))).toBeLessThanOrEqual(3500);
   });
 
-  it("rises 30% more with each dish than the 0.03 of a plate, 0.045 of a bowl and 0.06 of a dirty bowl it had", () => {
-    expect(STACK_STEPS.clean.plate / 0.03).toBeCloseTo(1.3, 6);
-    expect(STACK_STEPS.clean.bowl / 0.045).toBeCloseTo(1.3, 6);
-    expect(STACK_STEPS.dirty.plate / 0.03).toBeCloseTo(1.3, 6);
-    expect(STACK_STEPS.dirty.bowl / 0.06).toBeCloseTo(1.3, 6);
+  it("packs closer above 7 clean or 9 dirty dishes, all of it alike, but not too close", () => {
+    const k = kit();
+    const top = (options: PileOptions, plates: number, bowls: number) =>
+      measure(filled(k, options, plates, bowls)).box.max.y;
+    const { clean, dirty } = STACK_STEPS;
+    for (const n of [7, 8, 9])
+      expect(top(PLATES, n, 0)).toBeCloseTo(6 * clean.plate + LIP.plate, 3);
+    expect(top(PLATES, 10, 0)).toBeCloseTo(9 * 0.72 * clean.plate + LIP.plate, 3);
+    // The next plate lies where it will once the pile has packed closer for it.
+    expect(stackPoint(filled(k, PLATES, 7, 0), "plate")?.y).toBeCloseTo(6 * clean.plate, 6);
+    expect(top(DIRTY, 5, 4)).toBeCloseTo(5 * dirty.plate + 3 * dirty.bowl + LIP.bowl, 3);
+    expect(top(DIRTY, 10, 8)).toBeCloseTo(0.72 * (10 * dirty.plate + 7 * dirty.bowl) + LIP.bowl, 3);
   });
 
   it("is as high as its dishes, whatever is drawn of those below", () => {
     const k = kit();
     const top = (pile: Mesh): number => measure(pile).box.max.y;
-    for (const n of [1, 2, 3, 8]) {
+    for (const n of [1, 2, 3, 4]) {
       const { clean, dirty } = STACK_STEPS;
       expect(top(filled(k, PLATES, n, 0))).toBeCloseTo((n - 1) * clean.plate + LIP.plate, 3);
       expect(top(filled(k, BOWLS, 0, n))).toBeCloseTo((n - 1) * clean.bowl + LIP.bowl, 3);
@@ -144,11 +151,11 @@ describe("a pile", () => {
     }
   });
 
-  it("lies a little askew, no two neighbours alike, and never further than a dish may", () => {
+  it("winds up a little askew, each dish as far from the one under it, and no further than a dish may", () => {
     const k = kit();
     for (const [options, most, radius] of [
-      [PLATES, 0.012, 0.335],
-      [{ ...DIRTY, bowls: 0 }, 0.024, 0.335],
+      [PLATES, 0.005, 0.335],
+      [{ ...DIRTY, bowls: 0 }, 0.012, 0.335],
     ] as const) {
       const pile = createPile(k, options);
       const feet = Array.from({ length: 10 }, (_, plates) => {
@@ -156,13 +163,13 @@ describe("a pile", () => {
         return stackPoint(pile, "plate") ?? new Vector3();
       });
       feet.forEach((foot, i) => {
-        expect(Math.hypot(foot.x, foot.z)).toBeLessThanOrEqual(most);
+        expect(Math.hypot(foot.x, foot.z)).toBeCloseTo(most, 6);
         const next = feet[i + 1];
         if (next !== undefined)
-          expect(Math.hypot(foot.x - next.x, foot.z - next.z)).toBeGreaterThan(most);
+          expect(Math.hypot(foot.x - next.x, foot.z - next.z)).toBeCloseTo(most, 6);
       });
       setStackCounts(pile, { plates: 10, bowls: 0 });
-      expect(measure(pile).box.max.x).toBeLessThanOrEqual(radius + most);
+      expect(measure(pile).box.max.x).toBeLessThanOrEqual(radius + most + 1e-6);
     }
   });
 
@@ -184,6 +191,53 @@ describe("a pile", () => {
       expect(position?.count).toBeGreaterThan(360);
       // Grime takes some of the contrast.
       expect(Math.max(...lights)).toBeGreaterThan((options.dirty ? 4 : 8) * Math.min(...lights));
+    }
+  });
+
+  it("never tints the top dish and makes every other one below it darker, at every count", () => {
+    const k = kit();
+    for (const [kind, most] of [
+      ["plate", 10],
+      ["bowl", 8],
+    ] as const) {
+      for (const dirty of [false, true]) {
+        const [rim, whole] =
+          kind === "plate"
+            ? [plateRimGeometry(k, dirty), plateGeometry(k, dirty)]
+            : [bowlRimGeometry(k, dirty), bowlGeometry(k, dirty)];
+        const first = (g: typeof rim): number => g.getAttribute("color").getX(0);
+        const size = rim.getAttribute("position").count;
+        const pile = createPile(k, { dirty, plates: 10, bowls: 8 });
+        for (let n = 1; n <= most; n += 1) {
+          setStackCounts(
+            pile,
+            kind === "plate" ? { plates: n, bowls: 0 } : { plates: 0, bowls: n },
+          );
+          const colors = pile.geometry.getAttribute("color");
+          for (let i = 0; i < n; i += 1) {
+            const own = first(i === n - 1 ? whole : rim);
+            const shade = (n - 1 - i) % 2 === 1 ? 0.88 : 1;
+            expect(colors.getX(i * size), `${kind} ${i + 1} of ${n}`).toBeCloseTo(own * shade, 5);
+          }
+        }
+      }
+    }
+  });
+
+  it("turns a dirty dish by at most 0.3 rad, each its own way, and a clean one not at all", () => {
+    const k = kit();
+    for (const dirty of [false, true]) {
+      const rim = plateRimGeometry(k, dirty).getAttribute("normal");
+      const pile = filled(k, { dirty, plates: 10, bowls: 0 }, 10, 0);
+      const normals = pile.geometry.getAttribute("normal");
+      const turns = Array.from({ length: 9 }, (_, i) => {
+        const at = i * rim.count;
+        const turn =
+          Math.atan2(normals.getX(at), normals.getZ(at)) - Math.atan2(rim.getX(0), rim.getZ(0));
+        return Math.atan2(Math.sin(turn), Math.cos(turn));
+      });
+      for (const turn of turns) expect(Math.abs(turn)).toBeLessThanOrEqual(dirty ? 0.3 : 1e-5);
+      if (dirty) expect(new Set(turns.map((t) => t.toFixed(3))).size).toBe(turns.length);
     }
   });
 

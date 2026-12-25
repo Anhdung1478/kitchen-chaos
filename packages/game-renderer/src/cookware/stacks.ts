@@ -22,22 +22,32 @@ import {
 
 export { bowlGeometry, plateGeometry } from "./containers.js";
 
-/** How much higher each further dish of a pile stands than the one under it. */
-export const STACK_STEPS = {
-  clean: { plate: 0.039, bowl: 0.0585 },
-  dirty: { plate: 0.039, bowl: 0.078 },
-} as const;
+/** How much higher one dish of each kind stands than the one under it. */
+export type PileSteps = Readonly<Record<ContainerId, number>>;
 
 /**
- * The dishes of a pile lie a little askew, each its own way: how far out of line they are at the most. Bowls sit deep
- * in each other: any further and the lip of one would show inside the next.
+ * How much higher each further dish of a pile stands than the one under it. The camera looks down so steeply that a
+ * rise shows as little more than half of itself: this one is two pixels in the largest kitchen of a 1280x720 window.
  */
-const ASKEW = {
-  clean: { plate: 0.012, bowl: 0.007 },
-  dirty: { plate: 0.024, bowl: 0.02 },
-} as const;
-/** The angle from one dish's lean to the next: the golden angle, so that no two neighbours lean the same way. */
-const LEAN_TURN = 2.4;
+export const STACK_STEPS = {
+  clean: { plate: 0.075, bowl: 0.075 },
+  dirty: { plate: 0.075, bowl: 0.078 },
+} as const satisfies Record<string, PileSteps>;
+/**
+ * So many steps are drawn in full, enough for all the dishes of any stage: 7 clean ones of a kind, or 9 dirty ones. A
+ * higher pile packs closer, all of it alike, so that it still fits its station and hides no chef.
+ */
+const FULL_STEPS = { clean: 6, dirty: 8 } as const;
+/** The closest that dishes are packed: any closer and the lip of a bowl would show inside the next one. */
+const CLOSEST = 0.72;
+
+/**
+ * The dishes of a pile lie a little out of line, on a circle this wide. A dish that lies nearer to the camera than the
+ * one under it hides some of its own rise, so this must stay small beside the step.
+ */
+const ASKEW = { clean: 0.005, dirty: 0.012 } as const;
+/** The angle from one dish's lean to the next: small, so that a pile winds up slowly and no dish jumps out of line. */
+const LEAN_TURN = Math.PI / 3;
 /** Only a dirty dish is seen to be turned: by its leftovers. */
 const DIRTY_YAW = 0.3;
 /** Every other dish, from the top down, is a little darker. */
@@ -56,6 +66,8 @@ export interface PileOptions {
     readonly plates: readonly [number, number];
     readonly bowls: readonly [number, number];
   };
+  /** The rise of each dish in the pile's own space, where the usual one does not suit the scale it is drawn at. */
+  readonly steps?: PileSteps;
 }
 
 /** What a pile shows and can show; plain numbers in the mesh's userData, so that a clone has its own. */
@@ -85,37 +97,40 @@ interface Piece {
   readonly tint: number;
 }
 
-const stepsOf = (dirty: boolean) => STACK_STEPS[dirty ? "dirty" : "clean"];
+type DishCounts = Readonly<Record<ContainerId, number>>;
+
+/** The rise of each dish of a kind in a pile of so many. */
+function stepOf(options: PileOptions, kind: ContainerId, counts: DishCounts): number {
+  const make = options.dirty ? "dirty" : "clean";
+  const dishes = options.apart === undefined ? counts.plate + counts.bowl : counts[kind];
+  const pack = Math.max(CLOSEST, Math.min(1, FULL_STEPS[make] / Math.max(1, dishes - 1)));
+  return (options.steps ?? STACK_STEPS[make])[kind] * pack;
+}
 
 /** Dish `index` of a pile, counted from the bottom: how far it lies out of line, and how it is turned. */
-function pose(
-  kind: ContainerId,
-  index: number,
-  dirty: boolean,
-): { x: number; z: number; yaw: number } {
-  const next = createPrng(index);
-  const far = ASKEW[dirty ? "dirty" : "clean"][kind] * (0.7 + 0.3 * next());
+function pose(index: number, dirty: boolean): { x: number; z: number; yaw: number } {
+  const far = ASKEW[dirty ? "dirty" : "clean"];
   const angle = index * LEAN_TURN;
   return {
     x: far * Math.cos(angle),
     z: far * Math.sin(angle),
-    yaw: dirty ? (next() * 2 - 1) * DIRTY_YAW : 0,
+    yaw: dirty ? (createPrng(index)() * 2 - 1) * DIRTY_YAW : 0,
   };
 }
 
-/** Where the foot of dish `index` of a kind is, when `plates` plates lie in the pile: [x, y, z] in the pile's space. */
+/** Where the foot of dish `index` of a kind is in a pile of so many dishes: [x, y, z] in the pile's space. */
 function footOf(
   options: PileOptions,
   kind: ContainerId,
   index: number,
-  plates: number,
+  counts: DishCounts,
 ): [number, number, number] {
-  const steps = stepsOf(options.dirty);
   const { apart } = options;
   const [x, z] = apart === undefined ? [0, 0] : kind === "plate" ? apart.plates : apart.bowls;
-  const under = kind === "bowl" && apart === undefined ? plates * steps.plate : 0;
-  const { x: dx, z: dz } = pose(kind, index, options.dirty);
-  return [x + dx, under + index * steps[kind], z + dz];
+  const under =
+    kind === "bowl" && apart === undefined ? counts.plate * stepOf(options, "plate", counts) : 0;
+  const { x: dx, z: dz } = pose(index, options.dirty);
+  return [x + dx, under + index * stepOf(options, kind, counts), z + dz];
 }
 
 /** One geometry of all the pieces, each moved, turned and tinted. */
@@ -187,7 +202,8 @@ function joinDirections(pieces: readonly Piece[]): Float32Array {
 }
 
 /** The dishes of one kind: only the rims of those below, the top one whole. */
-function piecesOf(make: Make, kind: ContainerId, count: number, plates: number): Piece[] {
+function piecesOf(make: Make, kind: ContainerId, counts: DishCounts): Piece[] {
+  const count = counts[kind];
   const { kit, options, lacquer } = make;
   const { dirty } = options;
   const [rim, full] =
@@ -198,25 +214,27 @@ function piecesOf(make: Make, kind: ContainerId, count: number, plates: number):
         : [bowlRimGeometry(kit, dirty), bowlGeometry(kit, dirty)];
   return Array.from({ length: count }, (_, i) => ({
     geometry: i === count - 1 ? full : rim,
-    at: footOf(options, kind, i, plates),
-    yaw: pose(kind, i, dirty).yaw,
+    at: footOf(options, kind, i, counts),
+    yaw: pose(i, dirty).yaw,
     tint: (count - 1 - i) % 2 === 1 ? ODD_TINT : 1,
   }));
 }
 
 /** The geometry of a make with so many dishes (at least one), from the kit's cache. */
 function pileGeometry(make: Make, plates: number, bowls: number): BufferGeometry {
-  const { dirty, apart } = make.options;
+  const { dirty, apart, steps } = make.options;
+  const counts = { plate: plates, bowl: bowls };
   const id = [
     "stack",
     dirty ? "dirty" : "clean",
     ...(make.lacquer ? ["lacquer"] : []),
     ...(apart === undefined ? [] : [apart.plates.join(","), apart.bowls.join(",")]),
+    ...(steps === undefined ? [] : [`${steps.plate},${steps.bowl}`]),
     `${plates}+${bowls}`,
   ].join(":");
   const pieces = (): Piece[] => [
-    ...piecesOf(make, "plate", plates, plates),
-    ...piecesOf(make, "bowl", bowls, plates),
+    ...piecesOf(make, "plate", counts),
+    ...piecesOf(make, "bowl", counts),
   ];
   const geometry = make.kit.geometries.get(id, () => join(pieces()));
   if (!MAKE_OF.has(geometry)) {
@@ -308,6 +326,8 @@ export function stackPoint(
   if (stack === null || make === undefined) return null;
   const { plates, bowls } = infoOf(stack);
   stack.updateWorldMatrix(true, false);
-  const foot = footOf(make.options, kind, kind === "plate" ? plates : bowls, plates);
+  const counts = { plate: plates, bowl: bowls };
+  // Where it lies once it counts: a high pile packs closer for it.
+  const foot = footOf(make.options, kind, counts[kind], { ...counts, [kind]: counts[kind] + 1 });
   return out.set(...foot).applyMatrix4(stack.matrixWorld);
 }

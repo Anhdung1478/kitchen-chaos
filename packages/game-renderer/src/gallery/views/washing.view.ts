@@ -171,64 +171,32 @@ function tileFloor(ctx: GalleryContext, content: Group, box: Box3): void {
   }
 }
 
+const only = (kind: "plates" | "bowls") => (n: number) => ({ plates: 0, bowls: 0, [kind]: n });
+const both = (n: number): Counts => ({ plates: n, bowls: n });
+/** Every pile there is, a row each: 1 to 5 dishes and all it holds, of the kind or kinds named. */
 const PILE_ROWS: readonly {
   readonly key: ModelKey;
   readonly label: string;
-  readonly counts: readonly Counts[];
+  readonly of: (n: number) => Counts;
 }[] = [
-  {
-    key: "station:plate-stack",
-    label: "clean plates",
-    counts: [1, 2, 3, 5, 10].map((plates) => ({ plates, bowls: 0 })),
-  },
-  {
-    key: "station:bowl-stack",
-    label: "clean bowls",
-    counts: [1, 2, 3, 5, 8].map((bowls) => ({ plates: 0, bowls })),
-  },
-  {
-    key: "station:dirty-return",
-    label: "dirty return",
-    counts: [
-      { plates: 1, bowls: 0 },
-      { plates: 2, bowls: 1 },
-      { plates: 3, bowls: 2 },
-      { plates: 5, bowls: 3 },
-      { plates: 10, bowls: 8 },
-    ],
-  },
-  {
-    key: "station:sink",
-    label: "sink",
-    counts: [
-      { plates: 1, bowls: 0 },
-      { plates: 2, bowls: 1 },
-      { plates: 3, bowls: 2 },
-      { plates: 4, bowls: 3 },
-      { plates: 6, bowls: 4 },
-    ],
-  },
-  {
-    key: "item:dirty-stack",
-    label: "carried",
-    counts: [
-      { plates: 1, bowls: 0 },
-      { plates: 2, bowls: 1 },
-      { plates: 3, bowls: 2 },
-      { plates: 5, bowls: 3 },
-      { plates: 10, bowls: 8 },
-    ],
-  },
+  { key: "station:plate-stack", label: "clean plates", of: only("plates") },
+  { key: "station:bowl-stack", label: "clean bowls", of: only("bowls") },
+  { key: "station:dish-rack", label: "dish rack", of: both },
+  { key: "station:dirty-return", label: "dirty plates", of: only("plates") },
+  { key: "station:dirty-return", label: "dirty bowls", of: only("bowls") },
+  { key: "station:sink", label: "sink", of: only("plates") },
+  { key: "item:dirty-stack", label: "carried", of: both },
 ];
+const PILE_COUNTS = [1, 2, 3, 4, 5, 99];
 
+/** The piles on stations that face south, and on the right the same facing north. */
 async function buildPiles(ctx: GalleryContext, content: Group): Promise<void> {
   const theme = ctx.params.theme;
   for (const [r, row] of PILE_ROWS.entries()) {
-    const z = (r - (PILE_ROWS.length - 1) / 2) * 2;
-    for (const [c, counts] of row.counts.entries()) {
-      const x = c * 2 - 4;
+    const z = r * 2 - 6;
+    for (let c = 0; c < 2 * PILE_COUNTS.length; c += 1) {
       let model: Object3D = await ctx.kit.registry.create(row.key, { theme });
-      setStackCounts(model, counts);
+      setStackCounts(model, row.of(PILE_COUNTS[c % PILE_COUNTS.length] ?? 0));
       if (ctx.params.family === "dish") dressBowls(model, ctx.kit, ["ramen"]);
       if (getModelMeta(model)?.family === "item") {
         const pile = model;
@@ -236,10 +204,11 @@ async function buildPiles(ctx: GalleryContext, content: Group): Promise<void> {
         pile.position.y = DIMENSIONS.counterTop;
         model.add(pile);
       }
-      model.position.set(x, 0, z);
+      model.position.set(c * 1.75 - 9.5, 0, z);
+      model.rotation.y = c < PILE_COUNTS.length ? 0 : Math.PI;
       content.add(model);
     }
-    ctx.addLabel(row.label, new Vector3(-5.2, 0, z));
+    ctx.addLabel(row.label, new Vector3(-10.6, 0, z));
   }
 }
 
@@ -287,19 +256,15 @@ export const view: GalleryView = {
       { family: "env", t: 1, theme: "floating-restaurant" },
       { width: 1280, height: 720 },
     ),
-    p("piles", { family: "container", px: 150 }, { width: 1700, height: 1500 }),
-    p("piles-ramen", { family: "dish", px: 90 }, { width: 1020, height: 900 }),
-    p("piles-game", { family: "container", px: 70 }, { width: 800, height: 700 }),
+    // As large as in the largest kitchen of a window of this size.
+    p("piles", { family: "container", px: 53 }, { width: 1280, height: 720 }),
     p(
       "piles-night",
-      { family: "container", px: 150, theme: "night-market" },
-      { width: 1700, height: 1500 },
+      { family: "container", px: 53, theme: "night-market" },
+      { width: 1280, height: 720 },
     ),
-    p(
-      "piles-game-night",
-      { family: "container", px: 70, theme: "night-market" },
-      { width: 800, height: 700 },
-    ),
+    p("piles-ramen", { family: "dish", px: 53 }, { width: 1280, height: 720 }),
+    p("piles-zoom", { family: "container", px: 159 }, { width: 3840, height: 2160 }),
   ],
   build,
 };

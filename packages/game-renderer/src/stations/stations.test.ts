@@ -25,7 +25,7 @@ import {
   measure,
 } from "../testing/model-assertions";
 import { fixtureLayout } from "../audit/helpers";
-import { getStackCounts, setStackCounts, stackPoint } from "../cookware/stacks";
+import { getStackCounts, setStackCounts, stackPoint, STACK_STEPS } from "../cookware/stacks";
 import { buildLevel } from "../environments/level-builder";
 import { createTargetHighlight } from "../overlays/highlight";
 import { CRATE } from "./crate";
@@ -506,9 +506,9 @@ describe("the dish rack", () => {
       for (const v of [box.min.x, box.max.x, box.min.z, box.max.z])
         expect(Math.abs(v)).toBeLessThanOrEqual(0.48);
     }
-    // No taller than a chef's shoulders stand over a counter: 1.15 is where a station's ring floats.
-    expect(plates.max.y).toBeLessThan(1);
-    expect(bowls.max.y).toBeLessThan(1.15);
+    // Under the ring, which floats at 1.2, but for the last of the 8 bowls.
+    expect(plates.max.y).toBeLessThan(1.16);
+    expect(bowls.max.y).toBeLessThan(1.22);
     // Walk down from above every peg: a dish must not be hit first.
     boxOf(10, 8);
     rack.updateMatrixWorld(true);
@@ -525,9 +525,9 @@ describe("the dish rack", () => {
   it("says where the next washed dish of each kind lands", () => {
     const rack = station(kit(), "dish-rack");
     setStackCounts(rack, { plates: 2, bowls: 0 });
-    const { plates, bowls, dishScale } = DISH_RACK;
+    const { plates, bowls } = DISH_RACK;
     const plate = stackPoint(rack, "plate");
-    expect(plate?.y).toBeCloseTo(0.62 + 2 * 0.039 * dishScale, 6);
+    expect(plate?.y).toBeCloseTo(0.62 + 2 * STACK_STEPS.clean.plate, 6);
     expect(plate?.x).toBeCloseTo(plates[0], 1);
     expect(plate?.z).toBeCloseTo(plates[1], 1);
     const bowl = stackPoint(rack, "bowl");

@@ -186,8 +186,8 @@ function plateRim(): BufferGeometry {
   const w = PALETTE.white;
   return bandsOf([
     { from: [0.24, 0], to: [0.335, 0.045], color: w },
-    { from: [0.335, 0.045], to: [0.325, 0.055], color: w },
-    { from: [0.325, 0.055], to: [0.27, 0.028], color: GAP },
+    { from: [0.335, 0.045], to: [0.318, 0.056], color: w },
+    { from: [0.318, 0.056], to: [0.25, 0.02], color: GAP },
   ]);
 }
 

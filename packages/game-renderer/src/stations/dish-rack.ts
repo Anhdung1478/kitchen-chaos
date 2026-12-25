@@ -1,5 +1,5 @@
 import type { Object3D } from "three";
-import { createPile } from "../cookware/stacks.js";
+import { createPile, STACK_STEPS } from "../cookware/stacks.js";
 import type { PartSpec } from "../geometry.js";
 import type { ModelAnchors } from "../meta.js";
 import type { ModelContext, ModelSide } from "../registry.js";
@@ -141,6 +141,11 @@ export function createDishRack(ctx: ModelContext): Object3D {
         dirty: false,
         ...capacity,
         apart: { plates: scaled(plates), bowls: scaled(bowls) },
+        // The dishes are smaller here, their piles rise as elsewhere.
+        steps: {
+          plate: STACK_STEPS.clean.plate / dishScale,
+          bowl: STACK_STEPS.clean.bowl / dishScale,
+        },
       });
       pile.position.set(0, COUNTER.top, 0);
       pile.scale.setScalar(dishScale);

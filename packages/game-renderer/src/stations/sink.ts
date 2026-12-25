@@ -23,10 +23,10 @@ export const SINK = {
   water: { width: 0.6, depth: 0.48, y: 0.52 },
   faucet: [
     [0, 0.62, -0.38],
-    [0, 1.02, -0.38],
-    [0, 1.04, -0.25],
-    [0, 0.99, -0.12],
-    [0, 0.91, -0.1],
+    [0, 1.1, -0.38],
+    [0, 1.12, -0.25],
+    [0, 1.07, -0.12],
+    [0, 0.99, -0.1],
   ] as const satisfies readonly Vec3[],
   /** Dirty dishes in the basin are drawn at this scale so a plate fits the opening. */
   dishScale: 0.68,
