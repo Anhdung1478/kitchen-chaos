@@ -155,7 +155,7 @@ describe("a pile", () => {
     const k = kit();
     for (const [options, most, radius] of [
       [PLATES, 0.005, 0.335],
-      [{ ...DIRTY, bowls: 0 }, 0.012, 0.335],
+      [{ ...DIRTY, bowls: 0 }, 0.006, 0.335],
     ] as const) {
       const pile = createPile(k, options);
       const feet = Array.from({ length: 10 }, (_, plates) => {

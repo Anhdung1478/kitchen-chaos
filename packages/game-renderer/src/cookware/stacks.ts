@@ -45,7 +45,7 @@ const CLOSEST = 0.72;
  * The dishes of a pile lie a little out of line, on a circle this wide. A dish that lies nearer to the camera than the
  * one under it hides some of its own rise, so this must stay small beside the step.
  */
-const ASKEW = { clean: 0.005, dirty: 0.012 } as const;
+const ASKEW = { clean: 0.005, dirty: 0.006 } as const;
 /** The angle from one dish's lean to the next: small, so that a pile winds up slowly and no dish jumps out of line. */
 const LEAN_TURN = Math.PI / 3;
 /** Only a dirty dish is seen to be turned: by its leftovers. */

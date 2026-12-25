@@ -14,7 +14,7 @@ export const DIRTY_RETURN_ANCHORS = {
 } as const satisfies ModelAnchors;
 
 export const DIRTY_RETURN = {
-  frame: { width: 0.7, height: 0.5, hole: [0.5, 0.34], depth: 0.08, z: -0.38 },
+  frame: { width: 0.7, height: 0.385, hole: [0.5, 0.245], depth: 0.05, z: -0.445 },
   tray: { size: [0.8, 0.03, 0.5], z: 0.12 },
   capacity: { plates: 10, bowls: 8 },
 } as const;

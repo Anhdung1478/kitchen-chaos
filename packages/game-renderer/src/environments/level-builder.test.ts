@@ -519,10 +519,10 @@ describe("buildLevel of the old kitchens", () => {
   // Measured with taller piles of dishes and a higher faucet. A change here is a change of their look:
   // only a task that means to change one of these kitchens may write new numbers.
   it.each([
-    ["starter-kitchen", 7, 77_619, "24744e58"],
-    ["night-market", 13, 91_672, "04bcf7b7"],
-    ["floating-restaurant", 11, 119_813, "d7927cfc"],
-    ["test-kitchen", 3, 21_373, "ae1e62e9"],
+    ["starter-kitchen", 7, 77_619, "eb039d46"],
+    ["night-market", 13, 91_672, "088bde01"],
+    ["floating-restaurant", 11, 119_813, "ca7e563c"],
+    ["test-kitchen", 3, 21_373, "9c91decd"],
   ] as const)("%s looks as before", (theme, drawCalls_, triangles, hash) => {
     const level = buildLevel(kit(), layoutOf(theme));
     expect(level.stats).toEqual({ drawCalls: drawCalls_, triangles });
@@ -724,6 +724,6 @@ describe("expectEnvRespectsGrid", () => {
     expect(layout.stations.filter((s) => s.type === "dish-rack")).toHaveLength(1);
     const level = buildLevel(kit(), layout);
     for (const s of layout.stations) setStackCounts(level.station(s.id), { plates: 3, bowls: 2 });
-    expect(lookOfLevel(level)).toBe("808788dd");
+    expect(lookOfLevel(level)).toBe("9b66b185");
   });
 });

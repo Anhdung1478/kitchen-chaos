@@ -4,6 +4,7 @@ import type { ContainerId, ModelKey } from "../keys";
 import { createRendererKit } from "../kit";
 import { fitGameCamera, pixelsPerTile } from "../scene/camera";
 import { DIMENSIONS } from "../style/proportions";
+import { bowlRimGeometry, plateRimGeometry } from "./containers";
 import { setStackCounts, stackPoint } from "./stacks";
 
 /**
@@ -33,21 +34,70 @@ interface Pile {
   readonly key: ModelKey;
   readonly kind: ContainerId;
   readonly most: number;
-  /** The least that each further dish must show, in pixels. */
+  /** The least by which the foot of each further dish rises, in pixels. */
   readonly step: number;
+  /** The least of a rim, and of the line over it, that counts as seen, in pixels: half of one if not given. */
+  readonly seen?: number;
+  /** Where the station stands before its own pile: in how many of the columns each dish is still seen at the least. */
+  readonly behind?: Partial<Record<(typeof FACINGS)[number][0], number>>;
+  /** The most of the pile that the station's own parts hide in any column, in pixels: nothing if not given. */
+  readonly hidden?: Partial<Record<(typeof FACINGS)[number][0], number>>;
 }
 const PILES: readonly Pile[] = [
-  { name: "clean plates", key: "station:plate-stack", kind: "plate", most: 10, step: 2 },
+  {
+    name: "clean plates",
+    key: "station:plate-stack",
+    kind: "plate",
+    most: 10,
+    step: 2,
+    // The bar of the frame crosses the pile.
+    behind: { north: 3 },
+    hidden: { north: 1.75 },
+  },
   { name: "clean bowls", key: "station:bowl-stack", kind: "bowl", most: 8, step: 2 },
   { name: "plates on the rack", key: "station:dish-rack", kind: "plate", most: 10, step: 2 },
-  { name: "bowls on the rack", key: "station:dish-rack", kind: "bowl", most: 8, step: 2 },
-  { name: "dirty plates", key: "station:dirty-return", kind: "plate", most: 10, step: 1.7 },
-  { name: "dirty bowls", key: "station:dirty-return", kind: "bowl", most: 8, step: 1.7 },
-  { name: "carried plates", key: "item:dirty-stack", kind: "plate", most: 10, step: 1.7 },
-  { name: "carried bowls", key: "item:dirty-stack", kind: "bowl", most: 8, step: 1.7 },
-  // Drawn at two thirds of their size, to go into the basin.
-  { name: "plates in the sink", key: "station:sink", kind: "plate", most: 6, step: 1 },
-  { name: "bowls in the sink", key: "station:sink", kind: "bowl", most: 4, step: 1 },
+  {
+    name: "bowls on the rack",
+    key: "station:dish-rack",
+    kind: "bowl",
+    most: 8,
+    step: 2,
+    hidden: { north: 1 },
+  },
+  {
+    name: "dirty plates",
+    key: "station:dirty-return",
+    kind: "plate",
+    most: 10,
+    step: 2,
+    hidden: { north: 0.5 },
+  },
+  { name: "dirty bowls", key: "station:dirty-return", kind: "bowl", most: 8, step: 2 },
+  { name: "carried plates", key: "item:dirty-stack", kind: "plate", most: 10, step: 2 },
+  { name: "carried bowls", key: "item:dirty-stack", kind: "bowl", most: 8, step: 2 },
+  // Drawn at two thirds of their size, to go into the basin. Its edge hides the lowest plate, and most of the second
+  // one, from the south and the north: there a pile is told from a single plate from the fourth plate on. From the north the faucet
+  // stands before the middle of the pile as well, and hides it there from top to bottom.
+  {
+    name: "plates in the sink",
+    key: "station:sink",
+    kind: "plate",
+    most: 6,
+    step: 1.3,
+    seen: 0.25,
+    behind: { south: 0, east: 3, north: 0, west: 2 },
+    hidden: { south: 4.25, east: 1.5, north: 23, west: 1.75 },
+  },
+  {
+    name: "bowls in the sink",
+    key: "station:sink",
+    kind: "bowl",
+    most: 4,
+    step: 1.3,
+    seen: 0.25,
+    behind: { north: 6 },
+    hidden: { south: 0.25, north: 20 },
+  },
 ];
 /** So many dishes a player counts by eye; the match shows a number too. */
 const COUNTED = 5;
@@ -82,43 +132,85 @@ function steps(pile: Pile, yaw: number): number[] {
 /** A chef's head without its hat (chefs/parts.ts), and how far from the middle of a counter one can stand. */
 const CHEF = { chin: 0.63, crown: 1.09, behind: 0.85 };
 
-const PER_PIXEL = 8;
+/** The screen is felt out in steps of a quarter of a pixel, up through each of these columns: parts of the half width. */
+const PER_PIXEL = 4;
+const COLUMNS = [-0.6, -0.4, -0.2, 0, 0.2, 0.4, 0.6];
+
+/** Every mesh of a station that is drawn, the pile among them. */
+function drawn(model: Object3D): Mesh[] {
+  const meshes: Mesh[] = [];
+  model.traverseVisible((o) => {
+    if (o instanceof Mesh) meshes.push(o);
+  });
+  return meshes;
+}
+
 /**
- * The bright and the dark runs met going up the screen through the middle of a pile, from its lowest edge until the
- * inside of the top dish: their lengths in pixels.
+ * For each dish below the top one, in how many of the columns a player sees both its bright rim and the dark line over
+ * it, with all that the station itself puts in front of the pile.
  */
-function runs(pile: Pile, yaw: number, count: number): { bright: boolean; length: number }[] {
+function seenDishes(pile: Pile, yaw: number, count: number): number[] {
+  const least = pile.seen ?? 0.5;
   const model = place(pile.key, yaw);
   setStackCounts(model, only(pile.kind, count - 1));
   const top = stackPoint(model, pile.kind);
   setStackCounts(model, only(pile.kind, count));
-  const mesh = model.getObjectByName("stack");
-  if (!(mesh instanceof Mesh) || top === null) throw new Error("no pile");
+  const stack = model.getObjectByName("stack");
+  if (!(stack instanceof Mesh) || top === null) throw new Error("no pile");
   model.updateMatrixWorld(true);
-  const colors = mesh.geometry.getAttribute("color");
+  const colors = stack.geometry.getAttribute("color");
+  const dirty = stack.material === kit.materials.matte;
+  const rim = pile.kind === "plate" ? plateRimGeometry(kit, dirty) : bowlRimGeometry(kit, dirty);
+  const corners = rim.getAttribute("position").count;
+  const meshes = drawn(model);
   const ray = new Raycaster();
   const middle = top.clone().project(camera);
-  const found: { bright: boolean; length: number }[] = [];
-  /** A glint thinner than this between two dark parts is part of the line. */
-  const glint = 0.35;
-  const least = screenY(top) - 40;
-  for (let y = least; y <= screenY(top); y += 1 / PER_PIXEL) {
-    ray.setFromCamera(new Vector2(middle.x, (2 * y) / VIEW.height), camera);
-    const face = ray.intersectObject(mesh)[0]?.face;
-    if (face === undefined || face === null) continue;
-    const { a } = face;
-    const bright = colors.getX(a) + colors.getY(a) + colors.getZ(a) > 1;
-    const last = found.at(-1);
-    if (last?.bright === bright) last.length += 1 / PER_PIXEL;
-    else found.push({ bright, length: 1 / PER_PIXEL });
+  const scale = stack.getWorldScale(new Vector3()).x;
+  const half = (pile.kind === "plate" ? 0.335 : 0.269) * scale * (2 / (camera.right - camera.left));
+  const seen = Array.from({ length: count - 1 }, () => 0);
+  for (const column of COLUMNS) {
+    const lengths = seen.map(() => ({ bright: 0, dark: 0 }));
+    for (let y = screenY(top) - 35; y <= screenY(top); y += 1 / PER_PIXEL) {
+      ray.setFromCamera(new Vector2(middle.x + column * half, (2 * y) / VIEW.height), camera);
+      const hit = ray.intersectObjects(meshes, false)[0];
+      if (hit?.object !== stack || !hit.face) continue;
+      const { a } = hit.face;
+      // The dishes lie in the pile from the bottom up, all but the top one as a rim.
+      const dish = lengths[Math.floor(a / corners)];
+      if (dish === undefined) continue;
+      const bright = colors.getX(a) + colors.getY(a) + colors.getZ(a) > 1;
+      dish[bright ? "bright" : "dark"] += 1 / PER_PIXEL;
+    }
+    lengths.forEach(({ bright, dark }, i) => {
+      if (bright >= least && dark >= least) seen[i] = (seen[i] ?? 0) + 1;
+    });
   }
-  return found.reduce<{ bright: boolean; length: number }[]>((all, run) => {
-    const last = all.at(-1);
-    if (last !== undefined && !last.bright && (run.length < glint || !run.bright))
-      last.length += run.length;
-    else all.push({ ...run });
-    return all;
-  }, []);
+  return seen;
+}
+
+/** The most of a pile of three that the station's own parts hide in any column, in pixels. */
+function hiddenPixels(pile: Pile, yaw: number): number {
+  const model = place(pile.key, yaw);
+  setStackCounts(model, only(pile.kind, 3));
+  model.updateMatrixWorld(true);
+  const stack = model.getObjectByName("stack");
+  const top = stackPoint(model, pile.kind);
+  if (!(stack instanceof Mesh) || top === null) throw new Error("no pile");
+  const meshes = drawn(model);
+  const ray = new Raycaster();
+  const middle = top.clone().project(camera);
+  const scale = stack.getWorldScale(new Vector3()).x;
+  const half = (pile.kind === "plate" ? 0.335 : 0.269) * scale * (2 / (camera.right - camera.left));
+  const hidden = COLUMNS.map((column) => {
+    let pixels = 0;
+    for (let y = screenY(top) - 35; y <= screenY(top) + 20; y += 1 / PER_PIXEL) {
+      ray.setFromCamera(new Vector2(middle.x + column * half, (2 * y) / VIEW.height), camera);
+      if (ray.intersectObject(stack, false).length === 0) continue;
+      if (ray.intersectObjects(meshes, false)[0]?.object !== stack) pixels += 1 / PER_PIXEL;
+    }
+    return pixels;
+  });
+  return Math.max(...hidden);
 }
 
 describe("a pile on the screen of a 1280x720 window", () => {
@@ -126,35 +218,51 @@ describe("a pile on the screen of a 1280x720 window", () => {
     expect(pixelsPerTile(camera, VIEW.height)).toBeCloseTo(52.7, 1);
   });
 
-  it.each(PILES)("$name: each of the first dishes adds a step, whichever way it faces", (pile) => {
-    for (const [name, yaw] of FACINGS) {
-      const each = steps(pile, yaw);
-      expect(Math.min(...each), `${pile.name}, ${name}: ${each.join(" ")}`).toBeGreaterThanOrEqual(
-        pile.step,
-      );
-    }
-  });
+  it.each(PILES)(
+    "$name: the foot of each further dish rises by the step, whichever way the station faces",
+    (pile) => {
+      for (const [name, yaw] of FACINGS) {
+        const each = steps(pile, yaw);
+        expect(
+          Math.min(...each),
+          `${pile.name}, ${name}: ${each.join(" ")}`,
+        ).toBeGreaterThanOrEqual(pile.step);
+      }
+    },
+  );
 
   it.each(PILES)(
-    "$name: a bright rim under a dark line for each dish below the top one",
+    "$name: a rim and a line are seen of each dish below the top one, past the station's own parts",
     (pile) => {
-      // In the sink a dish has two thirds of its size.
-      const least = pile.step < 1.5 ? 0.35 : 0.5;
       for (const [name, yaw] of FACINGS) {
+        const least = pile.behind?.[name] ?? COLUMNS.length;
         for (let n = 2; n <= Math.min(COUNTED, pile.most); n += 1) {
-          const seen = runs(pile, yaw, n);
-          // Going up, the wall of the lowest bowl is dark; a plate starts with its rim.
-          if (seen[0]?.bright === false) seen.shift();
-          for (let i = 0; i < n - 1; i += 1) {
-            const [rim, line] = [seen[2 * i], seen[2 * i + 1]];
-            const what = `${pile.name}, ${name}, dish ${i + 1} of ${n}`;
-            expect(rim?.length, `${what}: rim`).toBeGreaterThanOrEqual(least);
-            expect(line?.length, `${what}: line`).toBeGreaterThanOrEqual(least);
-          }
+          const seen = seenDishes(pile, yaw, n);
+          const what = `${pile.name}, ${name}, ${n}: columns ${seen.join(" ")}`;
+          expect(Math.min(...seen), what).toBeGreaterThanOrEqual(least);
         }
       }
     },
   );
+
+  it.each(PILES)(
+    "$name: the station's own parts hide no more of the pile than is said here",
+    (pile) => {
+      for (const [name, yaw] of FACINGS)
+        expect(hiddenPixels(pile, yaw), `${pile.name}, ${name}`).toBeLessThanOrEqual(
+          pile.hidden?.[name] ?? 0,
+        );
+    },
+  );
+
+  it("shows three plates of a pile of five in the sink, whichever way it faces", () => {
+    const pile = PILES.find((p) => p.name === "plates in the sink");
+    if (pile === undefined) throw new Error("no sink");
+    for (const [name, yaw] of FACINGS) {
+      const majority = seenDishes(pile, yaw, 5).filter((columns) => columns > COLUMNS.length / 2);
+      expect(majority.length + 1, name).toBeGreaterThanOrEqual(3);
+    }
+  });
 
   it.each(PILES)(
     "$name: a pile of all that a stage has hides no more than a third of the head of a chef behind it",

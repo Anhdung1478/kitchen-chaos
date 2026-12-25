@@ -1419,10 +1419,10 @@ Readability rules:
    - Anchors: fx = nozzle tip. Height ≤ 0.5.
 8. **dirty-stack**: a group with one pile, `createPile(kit, { dirty: true, plates: 10, bowls: 8 })`. Default counts: 3 plates and 1 bowl.
    - **Every pile** (carried, clean stacks, dirty return, sink, dish rack) is one mesh and one draw call, plates and bowls together, in the glossy (clean) or matte (dirty) material that single dishes have. Its geometry is joined once per pair of counts and kept by the kit.
-   - Each further dish stands `STACK_STEPS` higher: 0.075, a dirty bowl 0.078. That is at least 2 pixels on the screen in the largest kitchen of a 1280x720 window (52.7 pixels a tile), for clean dishes whichever way their station faces; `pile-on-screen.test.ts` holds it. The bowls start above the top plate, or beside the plates where the pile is `apart` (the dish rack).
+   - Each further dish stands `STACK_STEPS` higher: 0.075, a dirty bowl 0.078. That is at least 2 pixels on the screen in the largest kitchen of a 1280x720 window (52.7 pixels a tile), whichever way the station faces, but for the sink, which draws its dishes at two thirds of their size. `pile-on-screen.test.ts` holds it, and that the station's own parts leave a rim and a line of each dish in sight; it names the piles that a part still crosses (clean plates facing north, the sink). The bowls start above the top plate, or beside the plates where the pile is `apart` (the dish rack).
    - Above 7 clean dishes of a kind, or 9 dirty ones (more than any stage has), a pile packs closer, down to 72% of the step.
    - Only the top dish of each kind is whole. Of the others the pile shows the outside, a bright lip and a dark gap: from the game's camera only what faces up is brightly lit, so the lines between dishes must be light over dark. Every second one is 12% darker.
-   - Each dish lies a little askew (0.005, a dirty one 0.012) and 60 degrees on from the one below, so a pile winds up slowly. A dish that leans towards the camera hides some of its own rise, so the lean must stay small. Dirty dishes are also turned by up to 0.3 rad.
+   - Each dish lies a little askew (0.005, a dirty one 0.006) and 60 degrees on from the one below, so a pile winds up slowly. A dish that leans towards the camera hides some of its own rise, so the lean must stay small. Dirty dishes are also turned by up to 0.3 rad.
 9. **Helpers:**
    - `setStackCounts` finds the child named `stack` and gives it the geometry of `min(n, capacity)` dishes of each kind; with none it hides it. A no-op on models without a pile.
    - `setCookwareLiquid` swaps the `liquid` child's geometry and visibility (`none` hides it).
@@ -1532,7 +1532,7 @@ Readability rules:
 8. **plate-stack** and **bowl-stack**: the counter base plus a back rack (two vertical capsules and one bar, `PALETTE.steel`), and a dynamic clean stack: up to 10 plates (default 4) or 8 bowls (default 3) from y 0.62.
 9. **dirty-return**:
    - the counter base;
-   - a hatch frame extruded from a rounded rectangle 0.7 × 0.5 with a 0.5 × 0.34 hole (depth 0.08, `PALETTE.steel` darkened 20%), standing at z -0.38 from y 0.62 to 1.12;
+   - a hatch frame extruded from a rounded rectangle 0.7 × 0.385 with a 0.5 × 0.245 hole (depth 0.05, `PALETTE.steel` darkened 20%), standing at z -0.445 from y 0.62 to 1.005. It is this low and this far back so that it hides no more than half a pixel of the pile when the station faces north;
    - a dark opening (a plane in `PALETTE.ink`) with three hanging flap strips (`PALETTE.steelDark`);
    - a drip tray (0.8 × 0.03 × 0.5, `PALETTE.steel`);
    - a dynamic dirty pile (capacity 10 plates and 8 bowls) on the tray.
