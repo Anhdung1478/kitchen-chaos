@@ -56,8 +56,11 @@ export interface FuzzTotals {
   lostToWater: number;
   /** Items taken out of the hands of a player who had been away for 3 s, or who left. */
   absentPutDowns: number;
-  /** Washed dishes taken from a dish rack. */
+  /** Dishes taken from a dish rack, and those takes that emptied it. */
   rackTakes: number;
+  rackEmptied: number;
+  /** Clean dishes that a chef put onto a dish rack. */
+  rackReturns: number;
   /** Times food went onto the last dish of a stack, which then stood on the stack station with it. */
   lastDishes: number;
   /** Clean dishes put back on their stack. */
@@ -213,6 +216,7 @@ function createCrossingCounter(): (state: MatchState) => number {
 function dishPlaces(state: MatchState) {
   return state.level.stations.map((s) => ({
     id: s.id,
+    type: s.type,
     clean: s.clean,
     racked: s.rackPlates + s.rackBowls,
     filled: stackKind(s.type) !== null && s.itemId !== null,
@@ -238,7 +242,7 @@ export function runFuzz(o: FuzzOptions): FuzzResult {
   let missesOnCounters = 0;
   let lostToWater = 0;
   let absentPutDowns = 0;
-  const dishes = { rackTakes: 0, lastDishes: 0, dishesBack: 0 };
+  const dishes = { rackTakes: 0, rackEmptied: 0, rackReturns: 0, lastDishes: 0, dishesBack: 0 };
   let respawnsScheduled = 0;
   let respawns = 0;
   let crossings = 0;
@@ -311,6 +315,7 @@ export function runFuzz(o: FuzzOptions): FuzzResult {
     const flying = flights(state);
     const absent = absentHolders(state);
     const before = dishPlaces(state);
+    const eventsBefore = d.events.length;
     embersOnChefs += embersOverChefs(state);
     try {
       d.step(inputs);
@@ -333,10 +338,16 @@ export function runFuzz(o: FuzzOptions): FuzzResult {
     const back = [...waiting].filter((r) => !now.has(r));
     respawns += back.length;
     waiting = now;
+    const washes = d.events.slice(eventsBefore).filter((e) => e.e === "washDone").length;
     for (const [i, s] of dishPlaces(state).entries()) {
       const was = before[i];
       if (was === undefined) continue;
-      if (s.racked < was.racked) dishes.rackTakes += 1;
+      if (s.type === "dish-rack") {
+        const byChefs = s.racked - was.racked - washes; // every level here has one sink and one rack
+        if (byChefs < 0) dishes.rackTakes -= byChefs;
+        if (byChefs > 0) dishes.rackReturns += byChefs;
+        if (s.racked === 0 && was.racked > 0) dishes.rackEmptied += 1;
+      }
       if (s.filled && !was.filled) dishes.lastDishes += 1;
       if (s.clean > was.clean && !back.some((r) => r.homeStationId === s.id))
         dishes.dishesBack += 1;

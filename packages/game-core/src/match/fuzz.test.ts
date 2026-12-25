@@ -153,7 +153,7 @@ describe("runFuzz with guided chefs (cook, washer, firefighter) on the fixture k
     }
     expect(returns, why).toBeGreaterThanOrEqual(1);
     // Washed dishes leave the rack, some go back on their stack, and food goes onto the last dish of a stack.
-    for (const k of ["rackTakes", "dishesBack", "lastDishes"] as const) {
+    for (const k of ["rackTakes", "rackReturns", "dishesBack", "lastDishes"] as const) {
       const n = results.reduce((m, r) => m + r.totals[k], 0);
       expect(n, k).toBeGreaterThanOrEqual(1);
     }

@@ -3,9 +3,17 @@
 // seeded perturbations. A cook makes fried rice, a washer brings dirty plates through the sink, a
 // firefighter puts fires out (a late one only once a fire has spread), a thrower throws ingredients
 // at its teammates and at stations, a catcher faces whoever holds an ingredient, and a baker fills
-// bread. They only read the state; every effect goes through their inputs.
+// bread. A dish runner carries dishes between the stacks, the rack and the sink on any level, and puts food
+// that lies ready onto the last dish of a stack. They only read the state; every effect goes through their
+// inputs.
 // Test support for fuzz.ts. Never imported by non-test source.
-import type { CookMethod, CookwareId, RecipeComponent, StationType } from "@kc/game-content";
+import type {
+  ContainerKind,
+  CookMethod,
+  CookwareId,
+  RecipeComponent,
+  StationType,
+} from "@kc/game-content";
 import { content } from "../content";
 import { contentsOf, heldItem, stationItem, type Item } from "../items";
 import { stackKind, type StationInstance } from "../level";
@@ -44,6 +52,7 @@ export type Role =
   | "cook"
   | "baker"
   | "washer"
+  | "dishRunner"
   | "firefighter"
   | "lateFirefighter"
   | "thrower"
@@ -67,11 +76,15 @@ const FORGET_MAX_TICKS = 1400;
 const IDLE_TICKS = 30;
 const CHOP_MAX_TICKS = 400;
 const WASH_MAX_TICKS = 1500;
+const WASH_MIN_TICKS = 160;
 const SPRAY_MAX_TICKS = 400;
 const SERVE_WAIT_MAX = 1500;
 const PLATE_WAIT_MAX = 900;
 /** A washer this often brings a washed dish back to its stack. */
 const BACK_TO_STACK = 0.4;
+/** A dish runner this often plays at random instead, and this often brings a dish where it is less needed. */
+const RUNNER_RANDOM = 0.15;
+const RUNNER_OTHER_PLACE = 0.25;
 /** A baker this often plays at random for a while, and this often does a wrong thing with what it holds. */
 const BAKER_RANDOM = 0.01;
 const BAKER_RANDOM_TICKS = 120;
@@ -590,6 +603,70 @@ function washerPlan(ctx: PlanCtx): Plan {
   return run(ctx, steps);
 }
 
+/** The food may go on an empty dish of that kind: it is part of a dish of the menu as it is. */
+function fitsEmpty(s: MatchState, kind: ContainerKind, food: Item): boolean {
+  const c = food.contents.length === 0 ? componentOf(food) : null;
+  return c !== null && isValidPartial([c], kind, s.menu);
+}
+
+/** The stacks with one clean dish left that takes the food as it is. */
+function lastDishFor(s: MatchState, food: Item): StationInstance[] {
+  return s.level.stations.filter((st) => {
+    const kind = stackKind(st.type);
+    return kind !== null && st.clean === 1 && st.itemId === null && fitsEmpty(s, kind, food);
+  });
+}
+
+/**
+ * One errand of a dish runner, at random among those that make sense now: food that lies ready onto the last
+ * dish of a stack; that dish into the bin and back; dishes from a full stack to the rack and from the rack to
+ * a stack that has none; dirty ones into the sink; washing. Works on every level, whatever its menu.
+ */
+function dishRunnerPlan(ctx: PlanCtx): Plan {
+  const { state: s, slot, rng } = ctx;
+  if (rng.next() < RUNNER_RANDOM) return randomPlan(ctx);
+  const pick = <T>(list: readonly T[]): T | undefined => list[rng.int(Math.max(1, list.length))];
+  const stations = s.level.stations;
+  const held = heldItem(s, slot);
+  if (held?.kind === "ingredient") {
+    const last = pick(lastDishFor(s, held));
+    return run(ctx, [put(slot, last === undefined ? ofType("trash") : byId(last.id))]);
+  }
+  if (held?.kind === "container") {
+    if (held.contents.length > 0) return run(ctx, [put(slot, ofType("trash"))]);
+    const stack = stations.find((st) => stackKind(st.type) === held.def);
+    // A stack without a dish wants one; else the rack takes it.
+    const wants = stack !== undefined && stack.itemId === null && stack.clean === 0;
+    const toStack = wants !== rng.next() < RUNNER_OTHER_PLACE;
+    return run(ctx, [
+      put(slot, toStack && stack !== undefined ? byId(stack.id) : ofType("dish-rack")),
+    ]);
+  }
+  if (held !== null) return run(ctx, clearHands(s, slot, held));
+
+  const errands: Step[] = [];
+  for (const st of stations) {
+    const food = stationItem(s, st.id);
+    const racked = st.rackPlates + st.rackBowls;
+    const filled = stackKind(st.type) !== null && food !== null;
+    const ready = food?.kind === "ingredient" && lastDishFor(s, food).length > 0;
+    const dirtyReturn = st.type === "dirty-return" && st.dirtyPlates + st.dirtyBowls > 0;
+    if (filled || ready || racked > 0 || st.clean > 1 || dirtyReturn) {
+      errands.push(take(slot, byId(st.id)));
+    }
+    if (st.type === "sink" && st.dirtyPlates + st.dirtyBowls > 0) {
+      const act = { kind: "space", ticks: between(rng, WASH_MIN_TICKS, WASH_MAX_TICKS) } as const;
+      const until: Pred = (x) => {
+        const sink = byId(st.id)(x);
+        return sink === null || sink.dirtyPlates + sink.dirtyBowls === 0;
+      };
+      errands.push(task({ station: byId(st.id), act: { ...act, until } }));
+    }
+  }
+  const errand = pick(errands);
+  return errand === undefined ? randomPlan(ctx) : run(ctx, [errand]);
+}
+
 /** The floor tile that has burnt for the shortest time, to be faced like a station; or null. */
 function burningTile(s: MatchState): FloorSpot | null {
   const fires = [...floorFires(s)].sort(
@@ -725,6 +802,8 @@ export function rolePlan(role: Role, ctx: PlanCtx): Plan {
       return bakerPlan(ctx);
     case "washer":
       return washerPlan(ctx);
+    case "dishRunner":
+      return dishRunnerPlan(ctx);
     case "firefighter":
       return firefighterPlan(ctx);
     case "lateFirefighter":

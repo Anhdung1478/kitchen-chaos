@@ -293,7 +293,7 @@ const REVISIT_CHANCE = 0.5;
 const FOCUS_CHANCE = 0.85;
 const FOCUS_TYPES: Readonly<Record<ItemKind, readonly StationType[]>> = {
   ingredient: ["board", "stove", "grill", "trash", "plate-stack", "bowl-stack"],
-  container: ["counter", "stove", "serving-window", "plate-stack", "bowl-stack"],
+  container: ["counter", "stove", "serving-window", "plate-stack", "bowl-stack", "dish-rack"],
   cookware: ["counter", "stove", "trash"],
   extinguisher: ["stove", "grill", "counter"],
   "dirty-stack": ["sink"],

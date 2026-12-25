@@ -68,6 +68,8 @@ function sumTotals(results: FuzzResult[]): FuzzTotals {
     lostToWater: 0,
     absentPutDowns: 0,
     rackTakes: 0,
+    rackEmptied: 0,
+    rackReturns: 0,
     lastDishes: 0,
     dishesBack: 0,
     respawnsScheduled: 0,
