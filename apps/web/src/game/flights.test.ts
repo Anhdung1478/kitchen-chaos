@@ -184,6 +184,92 @@ describe("a thrown item is drawn to the end of its flight", () => {
     expect(tickOf(drawn, "place")).toBe(last + 1);
   });
 
+  describe("with the thrower turning away right after the throw", () => {
+    /** Slot 0 touches a counter, the trash or slot 1, to its left; the trash takes nothing. */
+    function touching(s: ThrowScene, what: "counter" | "chef" | "trash"): number {
+      const id = s.takeFromCrate(0);
+      const at = s.state.level.stations.find((x) => x.type === what && x.x === 1 && x.y > 1);
+      if (what === "chef") s.stand(1, { x: 4.8, y: 2.5, facing: 0 });
+      s.stand(0, { x: 5.5, y: 2.5, facing: 128 });
+      if (at !== undefined) s.stand(0, { x: at.x + 1.36, y: at.y + 0.5, facing: 128 });
+      return id;
+    }
+    const phases = [0, 1, 2];
+
+    it.each(
+      (["counter", "chef"] as const).flatMap((what) =>
+        phases.flatMap((phase) =>
+          ([0, 1] as const).flatMap((mine) =>
+            [1, 2, 4, 7].map((after) => ({ what, phase, mine, after })),
+          ),
+        ),
+      ),
+    )(
+      "the $what that took it is flown to, $phase ticks after a snapshot, turned after $after, seen by slot $mine",
+      ({ what, phase, mine, after }) => {
+        const s = open({ mine });
+        const id = touching(s, what);
+        for (let i = 0; i < 12 || s.state.tick % 3 !== phase; i++) s.tick();
+        const from = s.body(0).x;
+        const drawn = throwIt(s, id, 60, (i) => {
+          if (i === after) s.body(0).facing = 0;
+          return {};
+        });
+        const { first, last, path } = flight(drawn);
+        expect(s.runtime.view.items.get(id)?.loc.t).toBe(what === "chef" ? "held" : "station");
+        expect(drawn.every((d) => (d.at?.hop ?? 0) === 0)).toBe(true);
+        expect(path[0]!.x).toBeLessThan(from);
+        expect(last - first).toBeLessThan(12);
+      },
+    );
+
+    it("a throw right after a turn is flown to the counter as well, for who watches", () => {
+      for (const phase of phases) {
+        const s = open({ mine: 1 });
+        const id = touching(s, "counter");
+        s.body(0).facing = 0;
+        for (let i = 0; i < 12 || s.state.tick % 3 !== phase; i++) s.tick();
+        s.body(0).facing = 128;
+        const drawn = throwIt(s, id, 60);
+        expect(s.runtime.view.items.get(id)?.loc.t).toBe("station");
+        expect(drawn.every((d) => (d.at?.hop ?? 0) === 0)).toBe(true);
+        s.dispose();
+      }
+    });
+
+    const press = (type: "keydown" | "keyup", code: string) =>
+      window.dispatchEvent(new KeyboardEvent(type, { code }));
+
+    it.each(
+      (["counter", "trash"] as const).flatMap((what) =>
+        phases.flatMap((phase) => [0, 3, 9].map((lag) => ({ what, phase, lag }))),
+      ),
+    )(
+      "with keys, $lag ticks from the server, $phase after a snapshot: it leaves towards the $what",
+      ({ what, phase, lag }) => {
+        const s = open({ lag });
+        const id = touching(s, what);
+        for (let i = 0; i < 40 || s.state.tick % 3 !== phase; i++) s.tick();
+        const from = s.body(0).x;
+        press("keydown", "KeyQ");
+        const out: { x: number; hop: number }[] = [];
+        for (let i = 0; i < 90; i++) {
+          if (i === 1) {
+            press("keyup", "KeyQ");
+            press("keydown", "ArrowRight");
+          }
+          if (i === 12) press("keyup", "ArrowRight");
+          const p = s.tick().flying.get(id);
+          if (p !== undefined) out.push({ x: p.x, hop: p.hop });
+        }
+        expect(s.runtime.view.items.get(id)?.loc.t).toBe("station");
+        expect(s.body(0).x).toBeGreaterThan(from + 0.3); // it did turn and go
+        expect(out[0]!.x).toBeLessThan(from);
+        expect(Math.max(...out.map((p) => p.hop)) > 0).toBe(what === "trash");
+      },
+    );
+  });
+
   it("picked up in the middle of the hop: it comes down into the hands of who took it", () => {
     const s = open();
     const id = s.takeFromCrate(0);

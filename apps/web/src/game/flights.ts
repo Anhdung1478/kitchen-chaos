@@ -6,7 +6,7 @@
 // second hop, to the counter the server chose. What the server says happened to
 // the item in the meantime (a catch, a landing on a station) is held back until it is seen.
 // A throw from right beside a station can start and end between two snapshots: the event tells of it, and
-// its way is drawn from the hands of the chef.
+// its way is drawn from the hands of the chef as it stood at the throw, wherever it has turned since.
 // Pure: no clock and no DOM; the caller passes the ticks.
 import { TUNING } from "@kc/game-content";
 import { SNAPSHOT_EVERY_TICKS } from "@kc/shared";
@@ -14,7 +14,7 @@ import type { GameEvent } from "../net/protocol";
 import { TICK_RATE } from "../net/protocol";
 import { INTERP_DELAY_TICKS } from "./clock";
 import type { EntityView, ItemView } from "./entityView";
-import { PoseBuffer, type Pose2D } from "./interpolation";
+import { facingFromWire, PoseBuffer, type Pose2D } from "./interpolation";
 
 /** Where a flying item is drawn; positions in tiles, facing = direction of flight in radians. */
 export interface FlyingPose extends Pose2D {
@@ -69,14 +69,25 @@ interface HeldEvent {
 
 /** A throw the server told of, until the next snapshot shows what became of it. */
 interface Launch {
-  slot: number;
+  readonly slot: number;
+  /** Where the chef may have stood when it threw: at the press, or in the snapshots before and after. */
+  readonly stood: Pose2D[];
+  /** `stood` is from the press itself. */
+  readonly exact: boolean;
   readonly held: HeldEvent[];
+}
+
+/** The own chef as it threw, until the server has answered that input. */
+interface Press {
+  readonly slot: number;
+  readonly seq: number;
+  readonly stood: Pose2D;
 }
 
 interface Flight {
   readonly poses: PoseBuffer;
-  /** No snapshot showed it in the air: it starts from the hands of this slot, where they are drawn. */
-  hands: number | null;
+  /** No snapshot showed it in the air: it starts from the hands of the chef that stood in one of these. */
+  stood: readonly Pose2D[] | null;
   /** The slot whose hands it left, or −1. */
   readonly from: number;
   /** Nothing of the flight has been drawn yet: the item is still where it was. */
@@ -121,13 +132,18 @@ function isAhead(f: Flight, tile: { x: number; y: number }): boolean {
 }
 
 /** Where a chef holds an item, and which way a throw leaves from there. */
-function handsOf(chef: Chefs[number]): Pose2D {
+function handsOf(chef: Pose2D): Pose2D {
   const { x, y, facing } = chef;
   return {
     x: x + Math.cos(facing) * HAND_REACH,
     y: y + Math.sin(facing) * HAND_REACH,
     facing,
   };
+}
+
+function standing(view: EntityView, slot: number): Pose2D | null {
+  const p = view.players.get(slot);
+  return p === undefined ? null : { x: p.x, y: p.y, facing: facingFromWire(p.facing) };
 }
 
 /** The item an event is about, when what it tells is seen on that item. */
@@ -147,6 +163,7 @@ function handledItem(e: GameEvent): number | null {
 export class Flights {
   private readonly flights = new Map<number, Flight>();
   private readonly launches = new Map<number, Launch>();
+  private presses: Press[] = [];
   /** Who held each item in the newest snapshot. */
   private readonly holders = new Map<number, number>();
 
@@ -197,10 +214,13 @@ export class Flights {
       f.lastTick = tick;
       f.speed = Math.hypot(dx, dy) / TICK_RATE;
     }
-    for (const [id, { slot, held }] of this.launches) {
+    for (const [id, { slot, stood, exact, held }] of this.launches) {
       if (first || this.flights.has(id)) continue;
+      // Another chef may have turned to throw since the snapshot before, or away before this one.
+      const now = exact ? null : standing(view, slot);
+      if (now !== null) stood.push(now);
       const f = this.newFlight(id, tick, { x: 0, y: 0, facing: 0 });
-      this.flights.set(id, { ...f, hands: slot, speed: TUNING.throwSpeed / TICK_RATE, held });
+      this.flights.set(id, { ...f, stood, speed: TUNING.throwSpeed / TICK_RATE, held });
     }
     this.launches.clear();
     for (const [id, f] of this.flights) {
@@ -220,7 +240,7 @@ export class Flights {
   private newFlight(id: number, tick: number, at: Pose2D): Flight {
     return {
       poses: new PoseBuffer(),
-      hands: null,
+      stood: null,
       from: this.holders.get(id) ?? -1,
       waiting: true,
       firstTick: tick,
@@ -235,13 +255,36 @@ export class Flights {
     };
   }
 
-  /** Keeps an event about an item in flight until it is seen; false = nothing to wait for. */
-  hold(event: GameEvent, atTick: number): boolean {
+  /** The own chef, standing like this, pressed to throw with input `seq`. */
+  press(slot: number, seq: number, stood: Pose2D): void {
+    this.presses.push({ slot, seq, stood });
+  }
+
+  /** The server has answered every input up to `ack`: their events have come. */
+  answered(ack: number): void {
+    if (this.presses.length > 0) this.presses = this.presses.filter((p) => p.seq > ack);
+  }
+
+  /**
+   * Keeps an event about an item in flight until it is seen; false = nothing to wait for. `view` is that
+   * of the snapshot before the event.
+   */
+  hold(event: GameEvent, atTick: number, view: EntityView): boolean {
     const id = handledItem(event);
     if (id === null) return false;
     const waiting = (this.flights.get(id) ?? this.launches.get(id))?.held;
     if (waiting === undefined) {
-      if (event.e === "throw") this.launches.set(id, { slot: event.slot, held: [] });
+      if (event.e === "throw") {
+        const { slot } = event;
+        const pressed = this.presses.find((p) => p.slot === slot);
+        const stood = pressed?.stood ?? standing(view, slot);
+        this.launches.set(id, {
+          slot,
+          stood: stood === null ? [] : [stood],
+          exact: pressed !== undefined,
+          held: [],
+        });
+      }
       return false;
     }
     waiting.push({ event, atTick });
@@ -265,14 +308,14 @@ export class Flights {
     };
     for (const [id, f] of this.flights) {
       if (f.waiting && renderTick < f.firstTick) continue;
-      if (f.waiting && f.hands !== null) {
-        const thrower = chefs.find((c) => c.slot === f.hands);
-        if (thrower === undefined) {
+      if (f.waiting && f.stood !== null) {
+        const from = this.handsAtThrow(f, f.stood, view.items.get(id), view, chefs);
+        if (from === null) {
           f.held.forEach(see);
           this.flights.delete(id);
           continue;
         }
-        Object.assign(f.pose, handsOf(thrower));
+        Object.assign(f.pose, from);
         f.poses.push(f.lastTick, f.pose);
       }
       f.waiting = false;
@@ -293,6 +336,24 @@ export class Flights {
       out.set(id, f.pose);
     }
     return seen;
+  }
+
+  /** The hands it left: of the ways the chef may have stood, those nearest to where the item went. */
+  private handsAtThrow(
+    f: Flight,
+    stood: readonly Pose2D[],
+    item: ItemView | undefined,
+    view: EntityView,
+    chefs: Chefs,
+  ): Pose2D | null {
+    const hands = stood.map(handsOf);
+    const place =
+      hands.length > 1 && item !== undefined ? this.placeOf(f, item, view, chefs) : null;
+    let best = hands[0] ?? null;
+    if (best === null || place === null) return best;
+    const way = (h: Pose2D): number => Math.hypot(place.x - h.x, place.y - h.y);
+    for (const h of hands) if (way(h) < way(best)) best = h;
+    return best;
   }
 
   /** Moves the item on to its landing place; true once it is there. */

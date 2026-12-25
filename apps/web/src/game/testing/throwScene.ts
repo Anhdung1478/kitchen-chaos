@@ -35,9 +35,15 @@ export class ThrowScene {
   private readonly sampler: InputSampler;
   private readonly seq = [0, 0];
   private now = 1000;
+  /** Messages under way, with the tick they arrive at. */
+  private readonly toServer: { at: number; msg: InputMsg }[] = [];
+  private readonly toClient: { at: number; give: () => void }[] = [];
 
-  /** Slot `mine` (default 0) is the local player. */
-  constructor(opts: { levelId?: string; mine?: ChefSlot } = {}) {
+  /**
+   * Slot `mine` (default 0) is the local player. With `lag` its chef is played with real keys on the
+   * window, and every message takes that many ticks each way; without, tests press for it in tick().
+   */
+  constructor(private readonly opts: { levelId?: string; mine?: ChefSlot; lag?: number } = {}) {
     const levelId = opts.levelId ?? "starter-kitchen";
     const mine = opts.mine ?? 0;
     this.mine = mine;
@@ -54,11 +60,14 @@ export class ThrowScene {
     });
     while (this.state.phase === "countdown") tickMatch(this.state, TICK_DT);
     this.sampler = new InputSampler({ target: window, doc: document, bindings: DEFAULT_BINDINGS });
+    if (opts.lag !== undefined) this.sampler.attach();
     this.runtime = new MatchRuntime({
       start: makeMatchStart({ levelId, keyframe: buildSnapshot(this.state, mine, true) }),
       myUserId: TEST_USER_IDS[mine],
       sampler: this.sampler,
-      send: () => undefined,
+      send: (msg) => {
+        if (opts.lag !== undefined) this.toServer.push({ at: this.state.tick + 1 + opts.lag, msg });
+      },
       isConnected: () => true,
       requestResync: () => {
         throw new Error("the view asked for a resync");
@@ -100,14 +109,23 @@ export class ThrowScene {
       this.seq[slot]! += 1;
       queueInput(this.state, slot, { seq: this.seq[slot]!, mx: 0, my: 0, prep: false, ...press });
     }
+    while ((this.toServer[0]?.at ?? Infinity) <= this.state.tick + 1) {
+      queueInput(this.state, this.mine, this.toServer.shift()!.msg);
+    }
     this.now += 1000 / TICK_RATE;
     const events = tickMatch(this.state, TICK_DT);
     for (const event of events) this.events.push({ tick: this.state.tick, event });
-    if (events.length > 0) this.runtime.onEvents(events);
+    if (events.length > 0) this.deliver(() => this.runtime.onEvents(events));
     if (this.state.tick % SNAPSHOT_EVERY_TICKS === 0) {
-      this.runtime.onSnapshot(buildSnapshot(this.state, this.mine, false));
+      const snapshot = buildSnapshot(this.state, this.mine, false);
+      this.deliver(() => this.runtime.onSnapshot(snapshot));
       commitSnapshot(this.state);
     }
+    while ((this.toClient[0]?.at ?? Infinity) <= this.state.tick) this.toClient.shift()!.give();
+  }
+
+  private deliver(give: () => void): void {
+    this.toClient.push({ at: this.state.tick + (this.opts.lag ?? 0), give });
   }
 
   dispose(): void {

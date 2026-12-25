@@ -247,6 +247,10 @@ export class MatchRuntime {
       }
       for (let i = 0; i < steps; i++) {
         const msg = predictor.step(this.opts.sampler.sample());
+        if (msg.throw === true) {
+          const { x, y, facing } = predictor.current;
+          this.flights.press(this.mySlot, msg.seq, { x, y, facing: facingFromWire(facing) });
+        }
         this.sendInput(msg);
         if (msg.dash === true) dashSent = true;
       }
@@ -289,6 +293,7 @@ export class MatchRuntime {
     }
 
     const over = this.pushInterpolation(s.tick, false);
+    this.flights.answered(s.ack);
 
     if (this.phaseValue === "countdown" && s.tick >= this.start.startsAtTick) {
       this.phaseValue = "playing";
@@ -329,7 +334,7 @@ export class MatchRuntime {
       if (this.log.length > EVENT_LOG_SIZE) this.log.shift();
     }
     const tick = this.clock.serverTick(this.opts.nowMs());
-    this.deliver(events.filter((e) => !this.flights.hold(e, tick)));
+    this.deliver(events.filter((e) => !this.flights.hold(e, tick, this.view)));
   }
 
   /** The item is drawn by its flight, not yet at its place in the view. */
