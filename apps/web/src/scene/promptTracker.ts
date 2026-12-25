@@ -1,19 +1,19 @@
-// The local chef's action prompt and the aim of a throw, from game-core's promptFor and throwAimFor (the
-// server's own targeting, rules table and flight) on the runtime's snapshot tables and the predicted body. promptFor allocates a little, so
-// it runs only when the snapshot or the chef's position or facing changed; the input is reused.
+// The local chef's action prompt and who a throw is worth it for, from game-core's promptFor and
+// throwAimFor (the server's own targeting, rules table and flight) on the runtime's snapshot tables and
+// the predicted body. promptFor allocates a little, so it runs only when the snapshot or the chef's
+// position or facing changed; the input is reused.
 import { getRecipe, type RecipeDef } from "@kc/game-content";
 import {
   promptFor,
   SECOND_PRESS_TICKS,
-  throwAimFor,
   type ChefBody,
-  type FlightEnd,
   type Prompt,
   type SnapViewInput,
   type TilePos,
 } from "@kc/game-core";
 import { isOut } from "../game/coreAdapter";
 import type { MatchRuntime } from "../game/runtime";
+import { throwTakerFor, type ThrowTaker } from "../game/view/throwTaker";
 
 export type PromptSource = Pick<MatchRuntime, "level" | "view" | "mySlot" | "predictor" | "phase">;
 
@@ -23,11 +23,8 @@ export class PromptTracker {
   /** SnapViewInput.fires: the burning floor tiles of the view, filled again with every recompute. */
   private readonly fires: TilePos[] = [];
   private last: Prompt | null = null;
-  /**
-   * How a throw made now would end, as of the last update; null when I hold nothing to throw, and
-   * whenever there is no prompt.
-   */
-  throwAim: FlightEnd | null = null;
+  /** Who or what a throw made now is worth it for, as of the last update; null whenever there is no prompt. */
+  throwTaker: ThrowTaker | null = null;
   private stale = true;
   /** The item my chef held at the last update; undefined before the first one. */
   private heldId: number | null | undefined = undefined;
@@ -79,7 +76,7 @@ export class PromptTracker {
       isOut(me)
     ) {
       this.last = null;
-      this.throwAim = null;
+      this.throwTaker = null;
       this.stale = true;
       return null;
     }
@@ -112,7 +109,7 @@ export class PromptTracker {
     this.fires.length = 0;
     for (const fire of src.view.floorFires.values()) this.fires.push(fire);
     this.last = promptFor(input);
-    this.throwAim = throwAimFor({ ...input, chefs: src.view.players.values() });
+    this.throwTaker = throwTakerFor({ ...input, chefs: src.view.players.values() });
     return this.last;
   }
 }

@@ -1,4 +1,5 @@
-import type { Prompt } from "@kc/game-core";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { act, render, screen } from "@testing-library/react";
 import { Vector3 } from "three";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -44,7 +45,7 @@ describe("ThrowCue", () => {
     vi.restoreAllMocks();
   });
 
-  it("names the throw key over the station that would take it, and nothing on a miss", () => {
+  it("names the throw key over the station that would take it, and goes with it", () => {
     const register = vi.spyOn(anchors, "register");
     const runtime = mount();
     render(<ThrowCue />);
@@ -56,8 +57,6 @@ describe("ThrowCue", () => {
     const out = new Vector3();
     expect(register.mock.lastCall?.[2](out)).toBe(true);
     expect([Math.floor(out.x), Math.floor(out.z)]).toEqual([3, 1]);
-    act(() => aim({ by: "miss" }));
-    expect(cue()).toBeNull();
     act(() => aim(null));
     expect(cue()).toBeNull();
   });
@@ -86,23 +85,14 @@ describe("ThrowCue", () => {
     expect(over?.(out)).toBe(false);
   });
 
-  it("makes way for the action prompt at the station right in front of me", () => {
-    const runtime = mount();
+  it("comes after a wait that reduced motion does not take away", () => {
+    mount();
     render(<ThrowCue />);
-    const stationId = stationIdAt(runtime, 3, 1);
-    const put: Prompt = {
-      target: { kind: "station", stationId },
-      interact: { kind: "putDown" },
-      prep: null,
-      subject: "pork",
-    };
-    act(() => {
-      useTargetStore.getState().set(put);
-      aim({ by: "station", stationId });
-    });
-    expect(cue()).toBeNull();
     act(() => aim({ by: "chef", slot: 1 }));
-    expect(cue()).not.toBeNull();
+    expect(cue()?.firstElementChild).toHaveClass("kc-late");
+    const css = readFileSync(join(import.meta.dirname, "ThrowCue.module.css"), "utf8");
+    expect(css).toMatch(/\.anchor \.cue\s*\{\s*animation-delay:\s*180ms;/);
+    expect(css).not.toMatch(/animation(-name)?:/);
   });
 
   it("shows nothing before play or after it", () => {

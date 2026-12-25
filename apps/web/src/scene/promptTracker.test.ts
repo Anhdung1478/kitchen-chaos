@@ -196,29 +196,27 @@ describe("PromptTracker (real core, real content)", () => {
     expect(t2.update()).toBeNull();
   });
 
-  it("says how a throw made now would end, and nothing with empty hands or once I am out", () => {
+  it("says who a throw is worth it for, and nothing with empty hands or once I am out", () => {
     const held = makeItemSnap(40, { t: "held", slot: 0 }, { def: "pork" });
     const empty = new PromptTracker(runtimeWith({ x: 3.5, y: 2.5, facing: UP }));
     empty.update();
-    expect(empty.throwAim).toBeNull();
+    expect(empty.throwTaker).toBeNull();
 
     // Facing +x with the other chef two tiles on, first with its back to me, then facing me.
     const runtime = runtimeWith({ x: 3.5, y: 2.5, facing: 0, items: [held] });
     const tracker = new PromptTracker(runtime);
-    tracker.update();
-    expect(tracker.throwAim).not.toBeNull();
     const me = makePlayerSnap(0, { x: 350, y: 250, facing: 0 });
     const mate = { x: 550, y: 250 };
     runtime.onSnapshot(
       makeDelta(201, { players: [me, makePlayerSnap(1, { ...mate, facing: 0 })] }),
     );
     tracker.update();
-    expect(tracker.throwAim).not.toEqual({ by: "chef", slot: 1 });
+    expect(tracker.throwTaker).toBeNull();
     runtime.onSnapshot(
       makeDelta(202, { players: [me, makePlayerSnap(1, { ...mate, facing: 128 })] }),
     );
     tracker.update();
-    expect(tracker.throwAim).toEqual({ by: "chef", slot: 1 });
+    expect(tracker.throwTaker).toEqual({ by: "chef", slot: 1 });
 
     runtime.onSnapshot(
       makeDelta(203, {
@@ -226,6 +224,6 @@ describe("PromptTracker (real core, real content)", () => {
       }),
     );
     expect(tracker.update()).toBeNull();
-    expect(tracker.throwAim).toBeNull();
+    expect(tracker.throwTaker).toBeNull();
   });
 });

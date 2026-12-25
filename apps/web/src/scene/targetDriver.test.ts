@@ -163,17 +163,18 @@ describe("TargetDriver", () => {
     unregister();
   });
 
-  it("publishes how a throw would end, and takes it back when the scene goes", () => {
+  it("publishes who a throw is worth it for, and takes it back when the scene goes", () => {
+    // Two tiles from the board at (1, 4), facing it.
     const { driver } = driverAt({
       x: 3.5,
-      y: 2.5,
-      facing: FACING_UP,
-      items: [{ id: 40, def: "pork", loc: { t: "held", slot: 0 } }],
+      y: 4.5,
+      facing: 128,
+      items: [{ id: 40, def: "pork", state: "raw", loc: { t: "held", slot: 0 } }],
     });
     driver.frame(camera, SIZE);
-    expect(useTargetStore.getState().throwAim).not.toBeNull();
+    expect(useTargetStore.getState().throwTaker).not.toBeNull();
     driver.dispose();
-    expect(useTargetStore.getState().throwAim).toBeNull();
+    expect(useTargetStore.getState().throwTaker).toBeNull();
   });
 
   it("gives a plate stack's proxy the live count before outlining it, and again only on change", () => {
