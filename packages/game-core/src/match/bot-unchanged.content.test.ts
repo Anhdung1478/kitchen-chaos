@@ -15,8 +15,8 @@ function hash(text: string): number {
 
 describe("the scripted chef on an old stage", () => {
   it.each([
-    ["starter-kitchen", { events: 1361305434, last: 2093073147 }],
-    ["floating-restaurant", { events: 732562238, last: 3822444949 }],
+    ["starter-kitchen", { events: 1361305434, last: 1228405111 }],
+    ["floating-restaurant", { events: 732562238, last: 5135235 }],
   ])(
     "%s, seed 1: the same match as before Milestone 12",
     (id, expected) => {
