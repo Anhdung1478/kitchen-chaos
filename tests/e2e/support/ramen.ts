@@ -185,6 +185,39 @@ export async function cookRamen(chefs: readonly Chef[]): Promise<void> {
 }
 
 /**
+ * Two chefs, some five seconds of the match sooner than cookRamen: the chicken, which boils longer than
+ * the egg, goes in while chef 1 fetches that. For a spec that has more to do after the serve. Each chef
+ * waits until the other is off (3,2); chef 1 ends on (5,3), chef 2 on (5,2).
+ */
+export async function cookRamenSooner(c1: Chef, c2: Chef): Promise<void> {
+  const noodlesIn = new Gate();
+  const chickenIn = new Gate();
+  const eggIn = new Gate();
+  const chef1 = async () => {
+    await bonesAndNoodles(c1);
+    await c1.walk([4, 2], [5, 2]);
+    noodlesIn.open();
+    await c1.face("right");
+    await c1.interact("takes an egg", holds(c1.slot, "egg"));
+    await chickenIn.opened;
+    await c1.walk([4, 2], [3, 2]);
+    await c1.face("up");
+    await c1.interact("egg into the pot", potHolds("egg"));
+    await c1.walk([4, 2], [5, 2], [5, 3]);
+    eggIn.open();
+  };
+  const chef2 = async () => {
+    await chicken(c2, noodlesIn.opened);
+    await c2.walk([3, 3], [2, 3]);
+    chickenIn.open();
+    await takeBowl(c2);
+    await eggIn.opened;
+    await pourAndServe(c2);
+  };
+  await Promise.all([chef1(), chef2()]);
+}
+
+/**
  * One chef alone, from spawn 1. The bones boil longest and go in first; each later ingredient
  * reaches the pot before the burn timer of the ones already cooked runs out, which adding it resets.
  */

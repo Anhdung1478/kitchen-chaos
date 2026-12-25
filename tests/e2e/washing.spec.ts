@@ -4,7 +4,7 @@ import { unexpectedConsoleProblems } from "./support/console";
 import { debugMatch, type DebugMatch } from "./support/debug";
 import { expect, test } from "./support/fixtures";
 import { contentsOf, heldBy, itemOn, type Chef } from "./support/kitchen";
-import { chefsBySpawn, cookRamen } from "./support/ramen";
+import { chefsBySpawn, cookRamenSooner } from "./support/ramen";
 import { startMatch, waitForPhase } from "./support/rooms";
 
 // Where the dishes are, in the test kitchen (its plan is in support/ramen.ts): washed ones come to the
@@ -46,11 +46,11 @@ test("a washed bowl comes to the rack beside the sink, and a chef takes it from 
   for (const page of pages) await waitForPhase(page, "playing", 20_000);
   const chefs = await chefsBySpawn(pages);
   // Chef 1 ends in front of the dirty return, chef 2 at the window.
-  const washer = chefs[0]!;
+  const [washer, cook] = [chefs[0]!, chefs[1]!];
   const m = await washer.state();
   expect(cleanBowls(m)).toEqual({ rack: 0, stack: 2 });
   try {
-    await cookRamen(chefs);
+    await cookRamenSooner(washer, cook);
     expect(cleanBowls(await washer.state())).toEqual({ rack: 0, stack: 1 });
     await washer.waitFor(
       "the dirty bowl",
