@@ -544,11 +544,11 @@ function HandInArrows({ runtime }: { runtime: MatchRuntime }) {
     let last: readonly unknown[] = [];
     const update = () => {
       // The view hands out the same object for what did not change: match the dish only when
-      // the hands, the plate's contents or the orders did.
+      // the orders, what the held thing contains (null for empty hands) or my chef's state did.
       const chef = view.players.get(mySlot);
       const held = view.heldBy(mySlot);
       const contents = held === null ? null : view.contentsOf(held.id);
-      const next = [view.orders, held, contents, chef?.flags];
+      const next = [view.orders, contents, chef?.flags];
       if (next.every((v, i) => v === last[i])) return;
       last = next;
       setShown(canHandIn(view, mySlot));

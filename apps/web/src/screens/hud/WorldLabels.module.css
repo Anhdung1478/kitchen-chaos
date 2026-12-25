@@ -107,6 +107,11 @@
   animation: bob 1.2s ease-in-out infinite alternate;
 }
 
+/* Unseen, it does not move. */
+.handIn:not(.handInShown) .handInPlate {
+  animation-play-state: paused;
+}
+
 .handInPlate svg {
   width: 74%;
   height: 74%;

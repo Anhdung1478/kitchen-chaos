@@ -492,6 +492,45 @@ describe("WorldLabels", () => {
       expect(shown()).toEqual(["false"]);
     });
 
+    it("comes when my chef picks the dish up, and goes when it is put down", () => {
+      const [plate, ...filling] = eggRoll as [(typeof eggRoll)[number], ...typeof eggRoll];
+      const onCounter = (id: number) => ({ ...plate, loc: { t: "station" as const, id } });
+      const counter = 1;
+      const runtime = mount({ items: [onCounter(counter), ...filling] });
+      render(<WorldLabels />);
+      act(() => runtime.onSnapshot(makeDelta(201, { orders: [order] })));
+      expect(shown()).toEqual(["false"]);
+      act(() => runtime.onSnapshot(makeDelta(202, { items: [plate] })));
+      expect(shown()).toEqual(["true"]);
+      act(() => runtime.onSnapshot(makeDelta(203, { items: [onCounter(counter)] })));
+      expect(shown()).toEqual(["false"]);
+    });
+
+    it("comes when the last ingredient goes onto the plate already in my hands", () => {
+      const [plate, bread, egg] = eggRoll as [
+        (typeof eggRoll)[number],
+        (typeof eggRoll)[number],
+        (typeof eggRoll)[number],
+      ];
+      const runtime = mount({ items: [plate, bread] });
+      render(<WorldLabels />);
+      act(() => runtime.onSnapshot(makeDelta(201, { orders: [order] })));
+      expect(shown()).toEqual(["false"]);
+      act(() => runtime.onSnapshot(makeDelta(202, { items: [egg] })));
+      expect(shown()).toEqual(["true"]);
+    });
+
+    it("goes while my chef is knocked out, the dish still in hand", () => {
+      const runtime = mount({ items: eggRoll });
+      render(<WorldLabels />);
+      act(() => runtime.onSnapshot(makeDelta(201, { orders: [order] })));
+      expect(shown()).toEqual(["true"]);
+      const flags = PLAYER_FLAG.connected | PLAYER_FLAG.out;
+      const players = [makePlayerSnap(0, { flags }), makePlayerSnap(1)];
+      act(() => runtime.onSnapshot(makeDelta(202, { players })));
+      expect(shown()).toEqual(["false"]);
+    });
+
     it("goes while the prompt at that window offers to serve", () => {
       const runtime = mount({ items: eggRoll });
       render(<WorldLabels />);
