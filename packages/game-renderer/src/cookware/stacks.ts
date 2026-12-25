@@ -239,11 +239,16 @@ function wholeDish({ kit, options, lacquer }: Make, kind: ContainerId): BufferGe
 
 /** The camera looks down so steeply that it never sees a face of a dish that looks further down than this. */
 const UNSEEN_NORMAL = -0.6;
+/**
+ * How far below the foot of a bowl the point of the cone is that stands in for its underside: so deep that the cone runs
+ * below the inside of the bowl, which it would shade, and so shallow that the camera does not see it either.
+ */
+const CONE_DEPTH = 0.1;
 
 /**
- * The top bowl of a pile without the faces under it that no one sees: while a dish is on its way there are two whole ones
- * in place of one, and the frame of the largest kitchen has few triangles to spare. A plate keeps its underside, which
- * casts its shadow.
+ * The top bowl of a pile with a plain cone in place of the faces under it that no one sees: while a dish is on its way
+ * there are two whole ones in place of one, and the frame of the largest kitchen has few triangles to spare. The cone is
+ * there for the shadow, which is drawn from the faces turned away from the light. A plate keeps its underside.
  */
 function dishFromAbove(make: Make, kind: ContainerId): BufferGeometry {
   const whole = wholeDish(make, kind);
@@ -251,10 +256,21 @@ function dishFromAbove(make: Make, kind: ContainerId): BufferGeometry {
   const id = `stack:above:${make.lacquer ? "lacquer" : "bowl"}:${String(make.options.dirty)}`;
   return make.kit.geometries.get(id, () => {
     const [p, n] = [whole.getAttribute("position"), whole.getAttribute("normal")];
-    const keep: number[] = [];
+    const [keep, cut]: [number[], number[]] = [[], []];
     for (let i = 0; i < p.count; i += 3) {
       const down = (n.getY(i) + n.getY(i + 1) + n.getY(i + 2)) / 3;
-      if (down > UNSEEN_NORMAL) keep.push(i, i + 1, i + 2);
+      (down > UNSEEN_NORMAL ? keep : cut).push(i, i + 1, i + 2);
+    }
+    // Round the edge of the hole, its widest circle: each face there gives its outer side and one corner to the cone.
+    const reach = (v: number) => Math.hypot(p.getX(v), p.getZ(v));
+    const edge = Math.max(...cut.map(reach)) - 1e-4;
+    const points: number[] = [];
+    for (let i = 0; i < cut.length; i += 3) {
+      const face = cut.slice(i, i + 3);
+      const inner = face.filter((v) => reach(v) < edge);
+      if (inner.length !== 1) continue;
+      points.push(keep.length + face.indexOf(inner[0]!));
+      keep.push(...face);
     }
     const out = new BufferGeometry();
     for (const name of ["position", "normal", "uv", "color"]) {
@@ -263,6 +279,7 @@ function dishFromAbove(make: Make, kind: ContainerId): BufferGeometry {
       const data = keep.flatMap((v) => Array.from(from.array.slice(v * size, (v + 1) * size)));
       out.setAttribute(name, new BufferAttribute(new Float32Array(data), size));
     }
+    for (const v of points) out.getAttribute("position").setXYZ(v, 0, -CONE_DEPTH, 0);
     return out;
   });
 }

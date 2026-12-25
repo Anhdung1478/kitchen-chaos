@@ -1,11 +1,19 @@
-import { Mesh, Vector3, type Object3D } from "three";
+import { Mesh, Vector3, type BufferGeometry, type Object3D } from "three";
 import { afterEach, describe, expect, it } from "vitest";
 import { triangleCount } from "../geometry";
 import { createRendererKit, type RendererKit } from "../kit";
+import { LEVEL_THEMES } from "../keys";
 import { isDynamic } from "../meta";
+import { LIGHTING_PRESETS } from "../scene/lighting";
 import { measure } from "../testing/model-assertions";
 import { buildSmoothHull } from "../overlays/smooth-hull";
-import { bowlGeometry, bowlRimGeometry, plateGeometry, plateRimGeometry } from "./containers";
+import {
+  bowlGeometry,
+  bowlRimGeometry,
+  lacquerBowlGeometry,
+  plateGeometry,
+  plateRimGeometry,
+} from "./containers";
 import {
   createPile,
   darkenStackedBowls,
@@ -39,6 +47,27 @@ const pileOf = (model: Object3D): Mesh => {
   if (!(pile instanceof Mesh)) throw new Error("no pile");
   return pile;
 };
+
+/** A cell of the floor for a shadow, in tiles. */
+const CELL = 0.01;
+/** How the camera looks down. */
+const [COS55, SIN55] = [Math.cos((55 * Math.PI) / 180), Math.sin((55 * Math.PI) / 180)];
+
+/** Calls `each` with the corners of every face and where it looks, as it is wound. */
+function eachFace(
+  g: BufferGeometry,
+  each: (a: Vector3, b: Vector3, c: Vector3, normal: Vector3) => void,
+): void {
+  const p = g.getAttribute("position");
+  for (let i = 0; i < p.count; i += 3) {
+    const [a, b, c] = [0, 1, 2].map((k) => new Vector3().fromBufferAttribute(p, i + k)) as [
+      Vector3,
+      Vector3,
+      Vector3,
+    ];
+    each(a, b, c, b.clone().sub(a).cross(c.clone().sub(a)).normalize());
+  }
+}
 
 function filled(k: RendererKit, options: PileOptions, plates: number, bowls: number): Mesh {
   const pile = createPile(k, options);
@@ -384,6 +413,60 @@ describe("setArrivingDish", () => {
     expect(pile.visible).toBe(false);
     setStackCounts(pile, { plates: 1, bowls: 0 });
     expect(getStackCounts(pile)).toEqual({ plates: 1, bowls: 0 });
+  });
+
+  it("casts the shadow of a whole bowl in the air, and shows no face the whole one lacks", () => {
+    const k = kit();
+    const sun = new Vector3();
+    /** The cells of the floor that the faces turned away from `light` cover: three.js draws shadows from these. */
+    const shadow = (g: BufferGeometry, light: Vector3): Set<string> => {
+      const cells = new Set<string>();
+      eachFace(g, (a, b, c, n) => {
+        if (n.dot(light) >= 0) return;
+        const [p, q, o] = [a, b, c].map((v) => [
+          (v.x - (light.x / light.y) * v.y) / CELL,
+          (v.z - (light.z / light.y) * v.y) / CELL,
+        ]) as [[number, number], [number, number], [number, number]];
+        const side = (u: number[], v: number[], x: number, z: number) =>
+          (v[0]! - u[0]!) * (z - u[1]!) - (v[1]! - u[1]!) * (x - u[0]!);
+        const [xs, zs] = [0, 1].map((i) => [p[i]!, q[i]!, o[i]!]) as [number[], number[]];
+        for (let x = Math.ceil(Math.min(...xs)); x <= Math.max(...xs); x += 1)
+          for (let z = Math.ceil(Math.min(...zs)); z <= Math.max(...zs); z += 1) {
+            const sides = [side(p, q, x, z), side(q, o, x, z), side(o, p, x, z)];
+            if (sides.every((d) => d >= 0) || sides.every((d) => d <= 0)) cells.add(`${x},${z}`);
+          }
+      });
+      return cells;
+    };
+    /** The area that looks at the camera, from wherever the pile is turned to. */
+    const seen = (g: BufferGeometry): number => {
+      let area = 0;
+      for (let turn = 0; turn < 8; turn += 1) {
+        const yaw = (turn * Math.PI) / 4;
+        sun.set(Math.sin(yaw) * COS55, SIN55, Math.cos(yaw) * COS55);
+        eachFace(g, (a, b, c, n) => {
+          const twice = b.clone().sub(a).cross(c.clone().sub(a)).length();
+          area += Math.max(0, n.dot(sun)) * twice;
+        });
+      }
+      return area;
+    };
+    for (const dark of [false, true]) {
+      const pile = createPile(k, RACK);
+      if (dark) darkenStackedBowls(pile, k);
+      setArrivingDish(pile, { kind: "bowl", at: new Vector3() });
+      const whole = dark ? lacquerBowlGeometry(k) : bowlGeometry(k, false);
+      expect(seen(pile.geometry)).toBeCloseTo(seen(whole), 5);
+      expect(triangleCount(pile)).toBeLessThan(triangleCount(new Mesh(whole)));
+      for (const theme of LEVEL_THEMES) {
+        const light = new Vector3(...LIGHTING_PRESETS[theme].keyDirection).normalize();
+        const [cut, full] = [shadow(pile.geometry, light), shadow(whole, light)];
+        const missing = [...full].filter((cell) => !cut.has(cell)).length;
+        const extra = [...cut].filter((cell) => !full.has(cell)).length;
+        expect(missing / full.size, `${theme}: missing`).toBeLessThan(0.02);
+        expect(extra / full.size, `${theme}: too much`).toBeLessThan(0.02);
+      }
+    }
   });
 
   it("keeps the dark bowls of ramen", () => {
