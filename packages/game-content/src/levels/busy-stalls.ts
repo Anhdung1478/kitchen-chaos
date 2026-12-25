@@ -9,7 +9,7 @@ const raw = {
     "#################",
     "######PWOOC######",
     "#####D.....T#####",
-    "#CbkCK.1.2.XpsCC#",
+    "#CbkRK.1.2.XpsCC#",
     "#G.............M#",
     "#G.....CCC.....M#",
     "#u.............l#",
@@ -65,7 +65,7 @@ const raw = {
       starThresholds: [55, 350, 495],
       plateCount: 4,
       bowlCount: 3,
-      extraStations: [{ x: 4, y: 3, symbol: "B" }],
+      extraStations: [{ x: 4, y: 7, symbol: "B" }],
     },
     "4": {
       orderInterval: 9,
@@ -73,11 +73,11 @@ const raw = {
       recipeWeights: { "pho-beef": 22, "pho-bo": 29, "rolls-shrimp-lettuce": 21, "banh-mi": 28 },
       deadlineMultiplier: 1.2,
       // From the balance model (docs/balance.md): an estimate, not a playtest. Easy to retune.
-      starThresholds: [55, 465, 675],
+      starThresholds: [55, 460, 670],
       plateCount: 5,
       bowlCount: 4,
       extraStations: [
-        { x: 4, y: 3, symbol: "B" },
+        { x: 4, y: 7, symbol: "B" },
         { x: 5, y: 8, symbol: "U" },
       ],
     },

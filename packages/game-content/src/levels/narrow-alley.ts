@@ -11,7 +11,7 @@ const raw = {
     "#1.............2#",
     "#.GGCCBC.CBCCUU.#",
     "#3.............4#",
-    "#CTCKDCWPCCXCCCC#",
+    "#CTRKDCWPCCXCCCC#",
     "#################",
   ],
   crates: {

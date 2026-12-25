@@ -5,9 +5,9 @@ const GRID = [
   "#################",
   "#CngehrC~CUUUMOC#",
   "#t......C......C#",
-  "#C.BB.1.~.2....K#",
+  "#C.BB.1.~.2....C#",
   "#y......C..CC..D#",
-  "#p......=..CC..W#",
+  "#p......=..RK..W#",
   "#s.BB.3.~.4....P#",
   "#l......C......T#",
   "#CvkCCCC~CUMGXCC#",
@@ -131,7 +131,7 @@ describe("FLOATING_RESTAURANT", () => {
         "rolls-pork-noodles": 23,
       },
       deadlineMultiplier: 1.38,
-      starThresholds: [90, 305, 460],
+      starThresholds: [90, 305, 455],
       plateCount: 5,
       bowlCount: 3,
       extraStations: [
@@ -210,7 +210,7 @@ describe("FLOATING_RESTAURANT", () => {
 
   it("keeps the boards on the left deck and the cooking and service stations on the right", () => {
     for (const p of positions("B")) expect(p.x).toBeLessThanOrEqual(7);
-    for (const s of ["O", "K", "D", "P", "W", "T", "G"]) {
+    for (const s of ["O", "K", "R", "D", "P", "W", "T", "G"]) {
       for (const p of positions(s)) expect(p.x, s).toBeGreaterThanOrEqual(9);
     }
   });

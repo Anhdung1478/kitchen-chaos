@@ -118,6 +118,7 @@ const STATION_TYPE_IDS = [
   "stove",
   "grill",
   "sink",
+  "dish-rack",
   "plate-stack",
   "bowl-stack",
   "dirty-return",
@@ -145,6 +146,7 @@ const MAP_SYMBOL_KEYS = [
   "S",
   "G",
   "K",
+  "R",
   "P",
   "W",
   "D",
@@ -230,10 +232,10 @@ describe("registry: ids", () => {
     ]);
   });
 
-  it("has exactly the 11 station types and the 25 map symbols", () => {
+  it("has exactly the 12 station types and the 26 map symbols", () => {
     expect(sorted(Object.keys(STATION_TYPES))).toEqual(sorted(STATION_TYPE_IDS));
     expect(sorted(Object.keys(MAP_SYMBOLS))).toEqual(sorted(MAP_SYMBOL_KEYS));
-    expect(Object.keys(MAP_SYMBOLS)).toHaveLength(25);
+    expect(Object.keys(MAP_SYMBOLS)).toHaveLength(26);
     for (const [type, def] of Object.entries(STATION_TYPES)) expect(def.type).toBe(type);
   });
 

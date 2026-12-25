@@ -305,6 +305,33 @@ describe("LevelDefSchema", () => {
       "profile 2: at least one recipe weight must be greater than 0",
     );
   });
+  it("wants one dish rack beside every sink, and one sink beside every rack", () => {
+    const problems = (...rows: string[]) => messages(LevelDefSchema, { ...level, grid: rows });
+    expect(problems("#KR##", "#...#", "#####")).toBe("");
+    expect(problems("#RK##", "#...#", "#####")).toBe("");
+    expect(problems("#K###", "#R..#", "#####")).toBe("");
+    expect(problems("#KR##", "#...#", "#RK##")).toBe("");
+    expect(problems("#K.R#", "#...#", "#####")).toContain(
+      "sink at (1,0) has 0 dish racks beside it, not 1 with 1 players",
+    );
+    // Not over the corner.
+    expect(problems("#K..#", "#.R.#", "#####")).toContain(
+      "dish rack at (2,1) has 0 sinks beside it, not 1 with 1 players",
+    );
+    expect(problems("#RKR#", "#...#", "#####")).toContain("sink at (2,0) has 2 dish racks");
+    expect(problems("#KRK#", "#...#", "#####")).toContain("dish rack at (2,0) has 2 sinks");
+  });
+  it("wants the rack at every player count, with the stations that count adds", () => {
+    const more = { ...profile, extraStations: [{ x: 2, y: 0, symbol: "K" }] };
+    const profiles = { ...level.profiles, "4": more };
+    const found = messages(LevelDefSchema, {
+      ...level,
+      grid: ["#C.##", "#...#", "#####"],
+      profiles,
+    });
+    expect(found).toContain("sink at (2,0) has 0 dish racks beside it, not 1 with 4 players");
+    expect(found).not.toContain("with 3 players");
+  });
   it("rejects duplicate environment mechanics", () => {
     fails(LevelDefSchema, { ...level, environment: [gangplank, gangplank] });
     expect(LevelDefSchema.safeParse({ ...level, environment: [gangplank] }).success).toBe(true);

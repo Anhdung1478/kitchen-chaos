@@ -27,6 +27,7 @@ export type StationType =
   | "stove"
   | "grill"
   | "sink"
+  | "dish-rack"
   | "plate-stack"
   | "bowl-stack"
   | "dirty-return"
@@ -304,6 +305,7 @@ export const StationTypeSchema = z.enum([
   "stove",
   "grill",
   "sink",
+  "dish-rack",
   "plate-stack",
   "bowl-stack",
   "dirty-return",
@@ -684,6 +686,31 @@ export const DifficultyProfileSchema = z.strictObject({
   extraStations: z.array(TileOverrideSchema),
 });
 
+/** The map letters of the sink and of the dish rack that stands beside it. */
+const SINK = "K";
+const DISH_RACK = "R";
+
+/**
+ * A washed dish goes onto the rack beside its sink: every sink has exactly one rack among its four neighbours,
+ * and every rack exactly one sink. One message per station that breaks this.
+ */
+function washingPlaceProblems(rows: readonly string[]): string[] {
+  const at = (x: number, y: number): string => rows[y]?.charAt(x) ?? "";
+  const problems: string[] = [];
+  rows.forEach((row, y) => {
+    [...row].forEach((ch, x) => {
+      if (ch !== SINK && ch !== DISH_RACK) return;
+      const [name, other, wanted] =
+        ch === SINK ? ["sink", "dish racks", DISH_RACK] : ["dish rack", "sinks", SINK];
+      const beside = [at(x, y - 1), at(x + 1, y), at(x, y + 1), at(x - 1, y)];
+      const count = beside.filter((c) => c === wanted).length;
+      if (count !== 1)
+        problems.push(`${name} at (${x},${y}) has ${count} ${other} beside it, not 1`);
+    });
+  });
+  return problems;
+}
+
 export const LevelDefSchema = z
   .strictObject({
     id: kebab,
@@ -723,6 +750,14 @@ export const LevelDefSchema = z
     checkNoDuplicates(d.menu, "menu", ctx);
     const menu = new Set(d.menu);
     for (const n of PLAYER_COUNTS) {
+      const rows = d.grid.map((row, y) => {
+        const letters = [...row];
+        for (const o of d.profiles[`${n}`].extraStations) if (o.y === y) letters[o.x] = o.symbol;
+        return letters.join("");
+      });
+      for (const message of washingPlaceProblems(rows)) {
+        ctx.addIssue({ code: "custom", message: `${message} with ${n} players`, path: ["grid"] });
+      }
       const weights = d.profiles[`${n}`].recipeWeights;
       const keys = Object.keys(weights);
       if (keys.length !== menu.size || !keys.every((k) => menu.has(k))) {

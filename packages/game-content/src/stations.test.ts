@@ -22,6 +22,7 @@ const SYMBOLS = [
   "S",
   "G",
   "K",
+  "R",
   "P",
   "W",
   "D",
@@ -35,6 +36,7 @@ const TYPES = [
   "stove",
   "grill",
   "sink",
+  "dish-rack",
   "plate-stack",
   "bowl-stack",
   "dirty-return",
@@ -43,7 +45,7 @@ const TYPES = [
 ];
 
 describe("MAP_SYMBOLS", () => {
-  it("has exactly the 25 symbols and no lowercase letter", () => {
+  it("has exactly the 26 symbols and no lowercase letter", () => {
     expect(Object.keys(MAP_SYMBOLS).sort()).toEqual([...SYMBOLS].sort());
     expect(Object.keys(MAP_SYMBOLS).some((k) => /^[a-z]$/.test(k))).toBe(false);
   });
@@ -69,6 +71,7 @@ describe("MAP_SYMBOLS", () => {
     ["S", { kind: "station", station: "stove" }],
     ["G", { kind: "station", station: "grill" }],
     ["K", { kind: "station", station: "sink" }],
+    ["R", { kind: "station", station: "dish-rack" }],
     ["P", { kind: "station", station: "plate-stack" }],
     ["W", { kind: "station", station: "bowl-stack" }],
     ["D", { kind: "station", station: "dirty-return" }],
@@ -89,7 +92,7 @@ describe("MAP_SYMBOLS", () => {
 });
 
 describe("STATION_TYPES", () => {
-  it("has the 11 types with matching nameKeys", () => {
+  it("has the 12 types with matching nameKeys", () => {
     expect(Object.keys(STATION_TYPES).sort()).toEqual([...TYPES].sort());
     for (const [type, def] of Object.entries(STATION_TYPES)) {
       expect(def.type).toBe(type);
@@ -97,7 +100,7 @@ describe("STATION_TYPES", () => {
     }
   });
 
-  it("flammable types are counter board stove grill; holdsItem adds crate", () => {
+  it("flammable types are counter board stove grill; holdsItem adds the crate and the stacks", () => {
     const flammable = Object.values(STATION_TYPES)
       .filter((d) => d.flammable)
       .map((d) => d.type);
@@ -105,7 +108,15 @@ describe("STATION_TYPES", () => {
       .filter((d) => d.holdsItem)
       .map((d) => d.type);
     expect(flammable.sort()).toEqual(["board", "counter", "grill", "stove"]);
-    expect(holds.sort()).toEqual(["board", "counter", "crate", "grill", "stove"]);
+    expect(holds.sort()).toEqual([
+      "board",
+      "bowl-stack",
+      "counter",
+      "crate",
+      "grill",
+      "plate-stack",
+      "stove",
+    ]);
   });
 
   it("is frozen", () => {

@@ -126,6 +126,30 @@ function unreachableTiles(g: ParsedGrid): Pos[] {
   return walkableTiles(g, false).filter((p) => !reach.has(key(p)));
 }
 
+/** The parts of the kitchen between water, sky and road: sets of floor tiles that hang together. */
+function floorParts(g: ParsedGrid): Set<string>[] {
+  const left = new Map(
+    walkableTiles(g, false)
+      .filter((p) => /^[.1-4]$/.test(g.at(p.x, p.y)))
+      .map((p) => [key(p), p]),
+  );
+  const parts: Set<string>[] = [];
+  for (const start of [...left.values()]) {
+    if (!left.delete(key(start))) continue;
+    const part = new Set([key(start)]);
+    const todo = [start];
+    for (let p = todo.pop(); p !== undefined; p = todo.pop()) {
+      for (const next of neighbours(p)) {
+        if (!left.delete(key(next))) continue;
+        part.add(key(next));
+        todo.push(next);
+      }
+    }
+    parts.push(part);
+  }
+  return parts;
+}
+
 /** A counter that starts empty: no extinguisher ("X"), no cookware, nothing placed on it. */
 const isPlainCounter = (s: StationInfo): boolean =>
   s.type === "counter" && s.symbol === "C" && !s.extinguisher && s.cookware === null;
@@ -249,10 +273,10 @@ function checkDecks(level: LevelDef): string[] {
  *   loose ingredient, which reaches H because H lies inside G. Capacity: for each cookware, the
  *   recipe's cooked components with its method fit in capacity × the stoves holding it that are
  *   usable from a deck of H (cooked food reaches the container only in cookware H can carry).
- * - Dish cycle: served dishes arrive at the lowest-id dirty return and washed dishes go to the
- *   lowest-id stack of their kind (contracts §3 washing, O-16). So some carry group must use that
- *   dirty return and a sink ("wash group"), and for each container kind the menu uses, that home
- *   stack must be usable from a deck of a wash group.
+ * - Dish cycle: served dishes arrive at the lowest-id dirty return and washed dishes go onto the
+ *   rack beside the sink (contracts §3 washing). So some carry group must use that dirty return and a
+ *   sink ("wash group"), and that rack must be usable from a deck of a wash group that can also carry a
+ *   dish to a serving window.
  */
 interface DeckModel {
   deckOf: Map<string, number>;
@@ -352,7 +376,7 @@ function checkDeckCompletable(
     new Set([...decks].map((d) => m.carryGroup.get(d) ?? -1));
   const problems: string[] = [];
 
-  // The dish cycle (see the rule above): the lowest-id dirty return, a sink, and the home stacks.
+  // The dish cycle (see the rule above): the lowest-id dirty return, a sink, and the rack beside it.
   const firstOf = (type: StationType): StationInfo | undefined =>
     g.stations.find((s) => s.type === type);
   const returnHome = firstOf("dirty-return");
@@ -364,13 +388,12 @@ function checkDeckCompletable(
       `${where}: no manned decks can carry the dirty stack from a dirty return to a sink`,
     );
   }
-  for (const kind of ["plate", "bowl"] as const) {
-    if (!usesContainer(level, kind)) continue;
-    const home = firstOf(getContainer(kind).stack);
-    const groupsOfHome = carryGroupsOf(decksFor((s) => s.id === home?.id));
-    if (![...groupsOfHome].some((h) => washGroups.has(h))) {
+  const servers = carryGroupsOf(decksFor((s) => s.type === "serving-window"));
+  for (const rack of g.stations.filter((s) => s.type === "dish-rack")) {
+    const groupsOfRack = carryGroupsOf(decksFor((s) => s.id === rack.id));
+    if (![...groupsOfRack].some((h) => washGroups.has(h) && servers.has(h))) {
       problems.push(
-        `${where}: washed ${kind}s return to ${home ? `${home.symbol}${show(home)}` : "no stack"}, which the chefs who wash cannot reach`,
+        `${where}: washed dishes go onto R${show(rack)}, from where the chefs who wash cannot bring them to a serving window`,
       );
     }
   }
@@ -692,7 +715,7 @@ describe("required stations", () => {
       const bowl = usesContainer(level, "bowl");
       for (const n of COUNTS) {
         const types = new Set(parseGrid(level, n).stations.map((s) => s.type));
-        for (const t of ["sink", "dirty-return", "serving-window", "trash"] as const) {
+        for (const t of ["sink", "dish-rack", "dirty-return", "serving-window", "trash"] as const) {
           expect(types.has(t), `${level.id} ${n} ${t}`).toBe(true);
         }
         expect(types.has("plate-stack"), `${level.id} ${n} plate-stack`).toBe(plate);
@@ -702,6 +725,44 @@ describe("required stations", () => {
         expect(p.bowlCount > 0, `${level.id} ${n} bowlCount`).toBe(bowl);
       }
     });
+  }
+});
+
+describe("the washing place", () => {
+  for (const level of ALL) {
+    it(`${level.id}: the rack is beside its sink, and never between it and the dirty return`, () => {
+      for (const n of COUNTS) {
+        const { stations } = parseGrid(level, n);
+        const beside = (s: Pos) =>
+          neighbours(s).flatMap((p) => stations.filter((o) => o.x === p.x && o.y === p.y));
+        const racks = stations.filter((s) => s.type === "dish-rack");
+        expect(racks).toHaveLength(stations.filter((s) => s.type === "sink").length);
+        for (const rack of racks) {
+          const types = beside(rack).map((s) => s.type);
+          expect(types.filter((t) => t === "sink")).toHaveLength(1);
+          expect(types).not.toContain("dirty-return");
+        }
+      }
+    });
+
+    /*
+     * What nobody catches goes to a free counter on its own side of the water, the sky or the road
+     * (contracts §5.7), and a dish is put together on one. The rack took a counter of its part of the
+     * kitchen: it was not the last one. The test kitchen never had any.
+     */
+    it.skipIf(level.testOnly)(
+      `${level.id}: a plain counter is left on the side of the sink`,
+      () => {
+        for (const n of COUNTS) {
+          const g = parseGrid(level, n);
+          const [side] = floorParts(g).filter((part) =>
+            stationsTouching(g, part).some((s) => s.type === "sink"),
+          );
+          if (side === undefined) throw new Error(`${level.id}: no floor beside the sink`);
+          expect(stationsTouching(g, side).filter(isPlainCounter), `${n}`).not.toEqual([]);
+        }
+      },
+    );
   }
 });
 
@@ -788,15 +849,23 @@ describe("completability", () => {
       ]);
     });
 
-    it("fails when washed bowls return to a stack the washers cannot reach", () => {
+    it("fails when the washers cannot reach the rack beside their sink", () => {
       const copy = editable(level);
-      for (const y of [2, 4, 7]) setTile(copy, 8, y, "#");
-      // A second bowl stack on the left deck at (7,1) gets a lower id than the one at (15,5), so
-      // washed bowls go there; the right deck still serves ramen from its own stack.
-      setTile(copy, 7, 1, "W");
-      expect(checkDeckCompletable(copy, 2)).toEqual([
-        "floating-restaurant with 2 players (gangplank retracted): washed bowls return to W(7,1), which the chefs who wash cannot reach",
-      ]);
+      // The sink at (15,3) and its rack at (15,2), with a wall on the floor tile in front of the rack; that
+      // tile was also the way to the window, so there is another one.
+      for (const [x, y, symbol] of [
+        [12, 5, "C"],
+        [11, 5, "C"],
+        [15, 3, "K"],
+        [15, 2, "R"],
+        [14, 2, "#"],
+        [10, 1, "O"],
+      ] as const) {
+        setTile(copy, x, y, symbol);
+      }
+      expect(checkDeckCompletable(copy, 2)).toContain(
+        "floating-restaurant with 2 players (gangplank retracted): washed dishes go onto R(15,2), from where the chefs who wash cannot bring them to a serving window",
+      );
       expect(checkDeckCompletable(editable(level), 2)).toEqual([]);
     });
 

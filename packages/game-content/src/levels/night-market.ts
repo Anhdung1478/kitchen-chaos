@@ -12,7 +12,7 @@ const raw = {
     "#..BBGG..UUMM..#",
     "#p............l#",
     "#s.CCCC..CCCC.g#",
-    "#C.3........4.C#",
+    "#R.3........4.C#",
     "#K.CC..CC..BB.T#",
     "#D............W#",
     "#CPCCXCCCCCCCCC#",

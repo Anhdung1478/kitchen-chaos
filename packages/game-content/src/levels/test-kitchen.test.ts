@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { TEST_KITCHEN } from "./test-kitchen";
 
-const GRID = ["########", "##nU.O##", "#g1..4e#", "#K3.2.T#", "##WBhD##", "########"];
+const GRID = ["########", "##nUgO##", "#R1..4e#", "#K3.2.T#", "##WBhD##", "########"];
 
 const PROFILE = {
   orderInterval: 30,
@@ -64,10 +64,9 @@ describe("TEST_KITCHEN", () => {
     const right = [1, 0] as const;
     const rows: [number, number, readonly [number, number], string][] = [
       [2, 2, up, "n"],
-      [2, 2, left, "g"],
+      [2, 2, left, "R"],
       [3, 2, up, "U"],
-      [4, 1, left, "U"],
-      [4, 1, right, "O"],
+      [4, 2, up, "g"],
       [5, 2, right, "e"],
       [5, 2, up, "O"],
       [4, 3, down, "h"],
@@ -83,30 +82,9 @@ describe("TEST_KITCHEN", () => {
     }
   });
 
-  it("has a nook at (4,1) reachable only from (4,2)", () => {
-    expect(at(4, 1)).toBe(".");
-    const walkable = [up(), down(), left(), right()].filter(([x, y]) =>
-      /^[.1-4]$/.test(at(x, y) ?? "#"),
-    );
-    expect(walkable).toEqual([[4, 2]]);
-
-    function up(): [number, number] {
-      return [4, 0];
-    }
-    function down(): [number, number] {
-      return [4, 2];
-    }
-    function left(): [number, number] {
-      return [3, 1];
-    }
-    function right(): [number, number] {
-      return [5, 1];
-    }
-  });
-
   it("uses only the allowed characters and a wall border", () => {
     for (const ch of TEST_KITCHEN.grid.join("")) {
-      expect("#.1234ngehUOKBWDT").toContain(ch);
+      expect("#.1234ngehUOKRBWDT").toContain(ch);
     }
     const last = TEST_KITCHEN.grid.length - 1;
     expect(TEST_KITCHEN.grid[0]).toBe("#".repeat(8));

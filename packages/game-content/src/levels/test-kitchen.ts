@@ -16,7 +16,7 @@ const raw = {
   id: "test-kitchen",
   nameKey: "level.test-kitchen",
   theme: "test-kitchen",
-  grid: ["########", "##nU.O##", "#g1..4e#", "#K3.2.T#", "##WBhD##", "########"],
+  grid: ["########", "##nUgO##", "#R1..4e#", "#K3.2.T#", "##WBhD##", "########"],
   crates: { n: "soup-bones", g: "wheat-noodles", e: "egg", h: "chicken" },
   menu: ["ramen"],
   durationSeconds: 60,

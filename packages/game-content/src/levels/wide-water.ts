@@ -7,7 +7,7 @@ const raw = {
   theme: "floating-restaurant",
   grid: [
     "##############",
-    "#CCPWCOOCKCDC#",
+    "#CCPWCOORKCDC#",
     "#v..........X#",
     "#u..........T#",
     "#n..B~~~~C..U#",

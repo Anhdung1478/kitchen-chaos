@@ -9,9 +9,9 @@ const raw = {
     "#################",
     "#CngehrC~CUUUMOC#",
     "#t......C......C#",
-    "#C.BB.1.~.2....K#",
+    "#C.BB.1.~.2....C#",
     "#y......C..CC..D#",
-    "#p......=..CC..W#",
+    "#p......=..RK..W#",
     "#s.BB.3.~.4....P#",
     "#l......C......T#",
     "#CvkCCCC~CUMGXCC#",
@@ -98,7 +98,7 @@ const raw = {
       },
       deadlineMultiplier: 1.38,
       // From the balance model (docs/balance.md): an estimate, not a playtest. Easy to retune.
-      starThresholds: [90, 305, 460],
+      starThresholds: [90, 305, 455],
       plateCount: 5,
       bowlCount: 3,
       extraStations: [
