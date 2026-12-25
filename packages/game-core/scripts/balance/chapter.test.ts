@@ -209,7 +209,7 @@ describe("playSteadyTeam", () => {
   });
 
   it("scores with the engine's tips and combo", () => {
-    // One pork bánh mì (12) after 100 of its 188 s: the middle tip (8), no combo yet.
+    // One Bánh mì pork (12) after 100 of its 188 s: the middle tip (8), no combo yet.
     expect(playSteadyTeam(level, 1, 100, 1).score).toBe(20);
   });
 
