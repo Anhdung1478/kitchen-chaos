@@ -104,8 +104,8 @@ describe.each([
           for (const kind of ["plate", "bowl"] as const) {
             const none = counts[kind === "plate" ? "plates" : "bowls"] === 0;
             if (none || (!rack && s.type !== `${kind}-stack`)) continue;
-            // As wide and as high as WorldLabels.module.css makes them with one figure.
-            const w = Math.max(17, (rack ? 1.25 : 1.75) * unit);
+            // As wide and as high as a browser makes them with one figure.
+            const w = rack ? Math.max(19, 1.375 * unit) : Math.max(21, 1.75 * unit);
             const h = Math.max(16, 1.125 * unit);
             const el = label(w, h);
             const lift = COUNT_LIFT[rack ? "rack" : "stack"];

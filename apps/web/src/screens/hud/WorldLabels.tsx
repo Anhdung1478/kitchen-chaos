@@ -97,9 +97,9 @@ export const CHEF_SIZE = { w: 56, h: 100 } as const;
  * A count hangs over the middle of its pile, this far above where the next dish would lie: clear of the
  * far edge of the top dish, which the slanting camera shows higher up. The dishes on a rack are smaller.
  */
-export const COUNT_LIFT = { stack: 0.58, rack: 0.42 } as const;
+export const COUNT_LIFT = { stack: 0.58, rack: 0.44 } as const;
 /** The two counts of a rack are this much further apart than its two piles, in tiles for each. */
-export const COUNT_SPREAD = 0.26;
+export const COUNT_SPREAD = 0.28;
 /** The counts of the dishes: the prompt keeps clear of them, and they of each other. */
 export const COUNT_GROUP = "count";
 /**
