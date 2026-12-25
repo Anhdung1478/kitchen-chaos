@@ -72,6 +72,40 @@ describe.each(SOUNDS)("%s", (name, seconds, nodeCount) => {
   });
 });
 
+describe("hurry", () => {
+  /** [Hz, start s] of the figure: three quick pairs climbing, then one held note. */
+  const NOTES = [
+    [784, 0],
+    [784, 0.07],
+    [932, 0.17],
+    [932, 0.24],
+    [1047, 0.34],
+    [1047, 0.41],
+    [1397, 0.52],
+  ] as const;
+
+  it("climbs G5, B flat 5, C6 in pairs to a held F6, each a triangle with a sine an octave down", async () => {
+    const s = await playSound("hurry");
+    const of = (type: OscillatorType) => oscillatorsOf(s).filter((o) => o.type === type);
+    expect(of("triangle").map((o) => o.frequency.value)).toEqual(NOTES.map(([f]) => f));
+    expect(of("sine").map((o) => o.frequency.value)).toEqual(NOTES.map(([f]) => f / 2));
+    expect(of("triangle").map((o) => (o.startedAt as number) - s.t0)).toEqual(
+      NOTES.map(([, at]) => expect.closeTo(at, 9)),
+    );
+  });
+
+  it("is over in under a second and obeys every sound rule", async () => {
+    // Seven notes of two layers each (source, filter and gain for the triangle), plus out and gate.
+    await expectSoundRules("hurry", { nodes: 37, maxSeconds: 0.87 });
+    checkSummedPeak(await playSound("hurry"));
+  });
+
+  it("is louder than every other sound but the serve ding", () => {
+    const louder = Object.entries(SOUND_LEVELS).filter(([, v]) => v > SOUND_LEVELS.hurry);
+    expect(louder.map(([name]) => name).sort()).toEqual(["fanfare3", "serve"]);
+  });
+});
+
 describe("uiHover variation", () => {
   it("has a different frequency for a different seed", async () => {
     const a = frequencyLog(await playSound("uiHover", { random: seededRandom(11) }));

@@ -1055,6 +1055,7 @@ describe("max at once per sound", () => {
   it.each([
     ["walkerStep", 2],
     ["emberLand", 3],
+    ["hurry", 1],
   ] as const)("%s sounds at most %i times at once", async (name, limit) => {
     oneShotRegistry[name] = toneSound(1);
     const { fake, engine } = await running();
@@ -1070,7 +1071,7 @@ describe("max at once per sound", () => {
   it("lists a limit for every one-shot", () => {
     for (const value of Object.values(ONE_SHOT_MAX_AT_ONCE))
       expect(value).toBeGreaterThanOrEqual(1);
-    expect(Object.keys(ONE_SHOT_MAX_AT_ONCE)).toHaveLength(38);
+    expect(Object.keys(ONE_SHOT_MAX_AT_ONCE)).toHaveLength(39);
   });
 });
 

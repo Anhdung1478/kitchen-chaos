@@ -25,6 +25,7 @@ export type OneShotName =
   | "fireOut"
   | "countdownTick"
   | "countdownGo"
+  | "hurry"
   | "fanfare1"
   | "fanfare2"
   | "fanfare3"
@@ -135,7 +136,7 @@ export interface AudioEngine {
   startMusic(): void;
   /** Fades the music out over `fadeMs` (default 600) and stops the scheduler. Before unlock(), cancels a pending start. */
   stopMusic(options?: { fadeMs?: number }): void;
-  /** "normal" = 108 BPM, "final" = 132 BPM (last 30 s). The change ramps over 2 s; remembered while stopped. */
+  /** "normal" = 108 BPM, "final" = 150 BPM (last 30 s). The change ramps over 2 s; remembered while stopped. */
   setMusicTempo(mode: "normal" | "final"): void;
   isMusicPlaying(): boolean;
 

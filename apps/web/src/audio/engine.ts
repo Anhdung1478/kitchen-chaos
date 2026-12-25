@@ -88,6 +88,7 @@ export const ONE_SHOT_MAX_AT_ONCE: Record<OneShotName, number> = {
   plankLock: 2,
   rumble: 1,
   emberLand: 3,
+  hurry: 1,
 };
 
 /** Minimum gap between starts of one sound, in ms; every other sound has DEFAULT_MIN_GAP_MS. */

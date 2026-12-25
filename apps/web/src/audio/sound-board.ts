@@ -39,6 +39,7 @@ const ONE_SHOT_GROUPS: Record<OneShotName, string> = {
   fireOut: "Fire",
   countdownTick: "Countdown",
   countdownGo: "Countdown",
+  hurry: "Countdown",
   fanfare1: "Fanfares",
   fanfare2: "Fanfares",
   fanfare3: "Fanfares",

@@ -44,11 +44,12 @@ const TABLE: Record<OneShotName, number> = {
   plankLock: 0.4,
   rumble: 0.7,
   emberLand: 0.45,
+  hurry: 0.8,
 };
 
 describe("SOUND_LEVELS", () => {
-  it("pins all 38 levels", () => {
-    expect(Object.keys(TABLE)).toHaveLength(38);
+  it("pins all 39 levels", () => {
+    expect(Object.keys(TABLE)).toHaveLength(39);
     expect(SOUND_LEVELS).toEqual(TABLE);
   });
 

@@ -130,6 +130,53 @@ describe("SoundDeriver", () => {
     expect(d.update(input({ nowMs: 10, timeLeft: 20, playing: true })).finalTempo).toBe(true);
   });
 
+  describe("the hurry cue", () => {
+    /** The cues given over these frames: each entry is [timeLeft, playing]. */
+    function cues(d: SoundDeriver, frames: readonly (readonly [number, boolean?])[]) {
+      const results = frames.map(([timeLeft, playing = true], i) =>
+        d.update(input({ nowMs: i * 10, timeLeft, playing })),
+      );
+      return oneShots(results, "hurry");
+    }
+
+    it("plays once when a running match crosses from more than 30 s to 30 s", () => {
+      const got = cues(new SoundDeriver(), [[31], [30.05], [30], [29.9], [10], [0]]);
+      expect(got).toEqual([{ name: "hurry" }]);
+    });
+
+    it("plays when a snapshot jumps from 40 s to 20 s", () => {
+      expect(cues(new SoundDeriver(), [[40], [20], [19]])).toHaveLength(1);
+    });
+
+    it.each([30, 25, 0.5])("is silent for somebody who joins with %s s left", (timeLeft) => {
+      const d = new SoundDeriver();
+      expect(cues(d, [[timeLeft], [timeLeft - 0.1]])).toEqual([]);
+    });
+
+    it("is silent in a match that never has more than 30 s, though the tempo is final", () => {
+      const d = new SoundDeriver();
+      const countdown = d.update(input({ timeLeft: 25, playing: false }));
+      const first = d.update(input({ nowMs: 10, timeLeft: 25 }));
+      expect([...countdown.oneShots, ...first.oneShots]).toEqual([]);
+      expect(first.finalTempo).toBe(true);
+    });
+
+    it("does not count the time seen before the match is running", () => {
+      expect(cues(new SoundDeriver(), [[60, false], [20]])).toEqual([]);
+    });
+
+    it("does not play again when the time goes back above 30 s and down again", () => {
+      expect(cues(new SoundDeriver(), [[31], [29], [31], [28]])).toHaveLength(1);
+    });
+
+    it("is silent after reset until the time has been above 30 s again", () => {
+      const d = new SoundDeriver();
+      cues(d, [[31]]);
+      d.reset();
+      expect(cues(d, [[20]])).toEqual([]);
+    });
+  });
+
   it("reset forgets every chef and the tempo", () => {
     const d = new SoundDeriver();
     d.update(input({ nowMs: 0, timeLeft: 20, chefs: [{ slot: 1, flags: spraying | moving }] }));

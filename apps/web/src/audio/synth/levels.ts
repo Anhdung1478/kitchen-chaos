@@ -45,4 +45,6 @@ export const SOUND_LEVELS = {
   plankLock: 0.4,
   rumble: 0.7,
   emberLand: 0.45,
+  // 30 seconds left: it has to be heard over the music.
+  hurry: 0.8,
 } satisfies Record<OneShotName, number>;

@@ -156,6 +156,36 @@ const countdownGo: OneShotSynth = (v, p) => {
   tone(v, { ...go, type: "sine", from: 1568 * p.pitch, peak: peak * 0.3 });
 };
 
+/**
+ * The hurry figure: three quick pairs climbing (G5, B flat 5, C6) into a held F6, all in the music's
+ * key. [frequency, start (s), decay (ms)]. A short note ends before the next one starts, so the summed
+ * peak is one note's and no mix factor is needed.
+ */
+const HURRY_NOTES = [
+  [784, 0, 50],
+  [784, 0.07, 50],
+  [932, 0.17, 50],
+  [932, 0.24, 50],
+  [1047, 0.34, 50],
+  [1047, 0.41, 50],
+  [1397, 0.52, 320],
+] as const;
+
+/** Each note: a triangle for the edge and a sine an octave below for body (shares 0.7 and 0.3). */
+const hurry: OneShotSynth = (v, p) => {
+  for (const [hz, at, decayMs] of HURRY_NOTES) {
+    const note = { at, attackMs: 3, decayMs };
+    tone(v, {
+      ...note,
+      type: "triangle",
+      from: hz * p.pitch,
+      peak: p.gain * 0.7,
+      lowpass: BRIGHT_LOWPASS_HZ,
+    });
+    tone(v, { ...note, type: "sine", from: (hz / 2) * p.pitch, peak: p.gain * 0.3 });
+  }
+};
+
 /** Soft pop: a falling sine plus a 25 ms triangle tick. */
 const uiClick: OneShotSynth = (v, p) => {
   tone(v, {
@@ -205,6 +235,7 @@ export const feedbackSynths = {
   reject,
   countdownTick,
   countdownGo,
+  hurry,
   uiClick,
   uiHover,
   playerLeft,

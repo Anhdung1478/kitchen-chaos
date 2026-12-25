@@ -1,6 +1,6 @@
 // Sounds no server event announces (track-audio.md "How the web track should call it"): footsteps,
 // dash, chop hits and the extinguisher loop from the chefs' flags, and the 30-seconds-left tempo
-// change from the time left. Pure: the caller passes the time and plays what comes out. Cooking and
+// change and hurry cue from the time left. Pure: the caller passes the time and plays what comes out. Cooking and
 // fire loops are derived elsewhere (from snapshots) and do not pass through here.
 import { PLAYER_FLAG } from "../net/protocol";
 import type { LoopName, OneShotName, PlayOptions } from "./audioBridge";
@@ -68,6 +68,8 @@ function isMyChefOut(input: DerivedSoundInput): boolean {
 export class SoundDeriver {
   private readonly chefs = new Map<number, ChefSoundState>();
   private tempoDone = false;
+  /** The running match has been seen with more time than that: the mark can still be crossed. */
+  private sawEarlier = false;
 
   update(input: DerivedSoundInput): DerivedSounds {
     const out: DerivedSounds = { oneShots: [], loopsOn: [], loopsOff: [], finalTempo: false };
@@ -121,9 +123,13 @@ export class SoundDeriver {
       this.chefs.delete(slot);
     }
 
-    if (!this.tempoDone && input.playing && input.timeLeft <= FINAL_TEMPO_AT_SECONDS) {
+    if (input.playing && input.timeLeft > FINAL_TEMPO_AT_SECONDS) {
+      this.sawEarlier = true;
+    } else if (input.playing && !this.tempoDone) {
       this.tempoDone = true;
       out.finalTempo = true;
+      // Only for who was here before the mark: a late join or a rejoin after it is not told to hurry.
+      if (this.sawEarlier) out.oneShots.push({ name: "hurry" });
     }
     return out;
   }
@@ -136,5 +142,6 @@ export class SoundDeriver {
   reset(): void {
     this.chefs.clear();
     this.tempoDone = false;
+    this.sawEarlier = false;
   }
 }
