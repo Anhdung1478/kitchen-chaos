@@ -109,7 +109,7 @@ Tasks 2 to 6 only need Task 1 and can run at the same time. Tasks 7 and 9 can ru
    export const ProcessViaSchema = z.enum(["chop", "boil", "fry", "grill", "steam"]);
    export const CookwareIdSchema = z.enum(["pot", "pan", "steamer"]);
    export const ContainerKindSchema = z.enum(["plate", "bowl"]);
-   export const StationTypeSchema = z.enum(["counter", "crate", "board", "stove", "grill", "sink",
+   export const StationTypeSchema = z.enum(["counter", "crate", "board", "stove", "grill", "sink", "dish-rack",
      "plate-stack", "bowl-stack", "dirty-return", "serving-window", "trash"]);
    export const TileTypeSchema = z.enum(["floor", "wall", "water", "gangplank"]);
    ```
@@ -277,8 +277,9 @@ Example entry shape: `{ id: "pork", nameKey: "ingredient.pork", transitions: [{ 
 | `stove` | true | true |
 | `grill` | true | true |
 | `sink` | false | false |
-| `plate-stack` | false | false |
-| `bowl-stack` | false | false |
+| `dish-rack` | false | false |
+| `plate-stack` | true (its last dish) | false |
+| `bowl-stack` | true (its last dish) | false |
 | `dirty-return` | false | false |
 | `serving-window` | false | false |
 | `trash` | false | false |
@@ -301,6 +302,7 @@ Example entry shape: `{ id: "pork", nameKey: "ingredient.pork", transitions: [{ 
 | `S` | `{ kind: "station", station: "stove" }` |
 | `G` | `{ kind: "station", station: "grill" }` |
 | `K` | `{ kind: "station", station: "sink" }` |
+| `R` | `{ kind: "station", station: "dish-rack" }` |
 | `P` | `{ kind: "station", station: "plate-stack" }` |
 | `W` | `{ kind: "station", station: "bowl-stack" }` |
 | `D` | `{ kind: "station", station: "dirty-return" }` |
@@ -340,7 +342,7 @@ Example entry shape: `{ id: "pork", nameKey: "ingredient.pork", transitions: [{ 
 **Tests:**
 - `Object.keys(MAP_SYMBOLS).sort()` equals the 22 symbols `# . ~ = 1 2 3 4 C X B U F M S G K P W D O T` sorted; no key is a lowercase letter.
 - Each row of the table: e.g. `MAP_SYMBOLS.X` is a counter with `extinguisher: true`; `U`/`F`/`M` carry `pot`/`pan`/`steamer`; `S` has no `cookware`; `MAP_SYMBOLS["3"]` is spawn index 2; `MAP_SYMBOLS["="]` is tile gangplank.
-- `Object.keys(STATION_TYPES)` has the 11 types of the registry; the holdsItem/flammable table matches; `flammable` types are exactly `counter board stove grill`; `holdsItem` types are those plus `crate`.
+- `Object.keys(STATION_TYPES)` has the 12 types of the registry; the holdsItem/flammable table matches; `flammable` types are exactly `counter board stove grill`; `holdsItem` types are those plus `crate` and the two stacks.
 - `TUNING` equals the object above (deep equality) and is frozen. Tick conversions with `Math.round(s * 60)`: `dashSeconds` 9, `dashCooldownSeconds` 36, `burnWarnSeconds` 240, `burnSeconds` 480, `burnSeconds + igniteSeconds` 840, `fireSpreadSeconds` 600, `extinguishSeconds` 90, `washSeconds` 150, `dirtyReturnSeconds` 420, `countdownSeconds` 180, `equipmentRespawnSeconds` 180, `secondOrderDelaySeconds` 180, `disconnectDropSeconds` 180.
 - `CHEFS.map(c => c.id)` equals the registry order; every field matches the table; all six hats and all six faces are distinct; all six colours distinct.
 - `SLOT_COLORS.map(s => s.id)` equals `["coral","sky","lime","sun"]` and `SLOT_COLORS[i].slot === i`.
@@ -405,8 +407,8 @@ Why Ramen: it is the real recipe that needs the fewest steps. All four component
 Grid:
 ```
 ########
-##nU.O##
-#g1..4e#
+##nUgO##
+#R1..4e#
 #K3.2.T#
 ##WBhD##
 ########
@@ -420,12 +422,11 @@ Layout facts the E2E script relies on (tile `(x, y)`, `x` right, `y` down; "up" 
 | Standing on | Facing | Touches |
 |---|---|---|
 | (2,2) | up | `n` soup-bones crate at (2,1) |
-| (2,2) | left | `g` wheat-noodles crate at (1,2) |
+| (2,2) | left | `R` dish rack at (1,2) |
 | (3,2) | up | `U` stove with pot at (3,1) |
-| (4,1) | left | `U` pot |
-| (4,1) | right | `O` serving window at (5,1) |
+| (4,2) | up | `g` wheat-noodles crate at (4,1) |
 | (5,2) | right | `e` egg crate at (6,2) |
-| (5,2) | up | `O` serving window |
+| (5,2) | up | `O` serving window at (5,1) |
 | (4,3) | down | `h` chicken crate at (4,4) |
 | (3,3) | down | `B` chopping board at (3,4) |
 | (2,3) | down | `W` bowl stack at (2,4) |
@@ -433,7 +434,7 @@ Layout facts the E2E script relies on (tile `(x, y)`, `x` right, `y` down; "up" 
 | (5,3) | down | `D` dirty return at (5,4) |
 | (5,3) | right | `T` trash at (6,3) |
 
-The pot can be reached from two tiles, (3,2) and the nook (4,1), so two chefs can load it at once. The nook also touches the serving window.
+The pot can be reached from one tile, (3,2), so one chef at a time loads it.
 
 Key-press script for ONE chef (any player count; the others stand still). A chef faces the way it last moved, and pressing a direction against a solid station only turns it, so "face X" means "tap that direction key". Stand within about 0.3 tiles of a tile centre. `E` is interact, `Space` is held.
 
@@ -441,22 +442,22 @@ Key-press script for ONE chef (any player count; the others stand still). A chef
 |---|---|---|---|
 | 1 | spawn 1 at (2,2) | face up, `E` | takes soup bones |
 | 2 | move to (3,2) | face up, `E` | bones into the pot |
-| 3 | move to (2,2) | face left, `E` | takes wheat noodles |
+| 3 | move to (4,2) | face up, `E` | takes wheat noodles |
 | 4 | move to (3,2) | face up, `E` | noodles into the pot |
 | 5 | move to (5,2) | face right, `E` | takes an egg |
-| 6 | move to (4,2), then (4,1) | face left, `E` | egg into the pot |
+| 6 | move to (3,2) | face up, `E` | egg into the pot |
 | 7 | move to (4,3) | face down, `E` | takes chicken |
 | 8 | move to (3,3) | face down, `E` | chicken onto the board |
 | 9 | same | hold `Space` for 2.6 s | chicken chopped (150 ticks) |
 | 10 | same | `E` | picks the chopped chicken up |
 | 11 | move to (3,2) | face up, `E` | chopped chicken into the pot (the pot now has 4 items, full) |
 | 12 | move to (2,3) | face down, `E` | takes a bowl |
-| 13 | move to (4,1) via (3,3), (4,3), (4,2) | face left, `E` (repeat every 0.5 s until the bowl has contents) | pours all four into the bowl; rejected with `not_cooked` until the chicken, the last ingredient, has boiled for 11 s (harmless) |
-| 14 | same | face right, `E` | serves at the window: `orderServed`, score 34 |
+| 13 | move to (3,2) | face up, `E` (repeat every 0.5 s until the bowl has contents) | pours all four into the bowl; rejected with `not_cooked` until the chicken, the last ingredient, has boiled for 11 s (harmless) |
+| 14 | move to (5,2) | face up, `E` | serves at the window: `orderServed`, score 34 |
 
 That is 13 `E` presses and one `Space` hold, about 27 s of match time for one chef. The pot must be poured within 8 s after everything is cooked (burn timer, `burnSeconds`), so keep pressing `E` at step 13.
 
-Split between chefs (each starts next to what it needs): chef 1 (2,2) does steps 1 to 4; chef 4 (5,2) does steps 5 and 6; chef 2 (4,3) does steps 7 to 11, using the nook (4,1) instead of (3,2) if chef 1 is still at (3,2); chef 3 (2,3) does step 12 and then 13 and 14 once chef 4 has left the nook. With 2 players, chef 1 does steps 1 to 6 and chef 2 does 7 to 14. Count of `E` presses summed over chefs is 13 in every split.
+Split between chefs (each starts next to what it needs): chef 1 (2,2) does steps 1 to 4; chef 4 (5,2) does steps 5 and 6; chef 2 (4,3) does steps 7 to 11, and chef 3 (2,3) does step 12 and then 13 and 14. Only (3,2) reaches the pot, so each waits until the one before has left that tile. With 2 players, chef 1 does steps 1 to 6 and chef 2 does 7 to 14. Count of `E` presses summed over chefs is 13 in every split.
 
 **Tests:**
 - `STARTER_KITCHEN.grid` equals the ten literal rows above (`toEqual`), 14 wide, 10 tall, every row 14 characters. `crates`, `menu`, `durationSeconds`, `environment` equal the values above.
@@ -464,8 +465,8 @@ Split between chefs (each starts next to what it needs): chef 1 (2,2) does steps
 - Symbol counts on the base grid (do not count `C`): `O` 2, `U` 1, `F` 1, `G` 2, `B` 2, `P` 1, `K` 1, `D` 1, `T` 1, `X` 1, and none of `W`, `M`, `S`. Spawn tiles: `1` at (2,2), `2` at (11,2), `3` at (2,7), `4` at (11,7).
 - `TEST_KITCHEN.grid` equals the six literal rows above; `testOnly` is true; `durationSeconds` is 60; `menu` is `["ramen"]`; the three profiles are identical and equal the values above.
 - Spawn positions: `"1"` at (2,2), `"2"` at (4,3), `"3"` at (2,3), `"4"` at (5,2) (search the grid).
-- Adjacency table: for every row of the "Layout facts" table, the symbol of the neighbouring tile in that direction equals the one listed (`n`, `g`, `U`, `U`, `O`, `e`, `O`, `h`, `B`, `W`, `K`, `D`, `T`), and the standing tile itself is `.` or a spawn digit. Also `(4,1)` is `.` and its only walkable neighbour is `(4,2)`.
-- Every character of the test-kitchen grid is in `# . 1 2 3 4 n g e h U O K B W D T`; border characters are all `#`.
+- Adjacency table: for every row of the "Layout facts" table, the symbol of the neighbouring tile in that direction equals the one listed (`n`, `R`, `U`, `g`, `e`, `O`, `h`, `B`, `W`, `K`, `D`, `T`), and the standing tile itself is `.` or a spawn digit.
+- Every character of the test-kitchen grid is in `# . 1 2 3 4 n g e h U O K R B W D T`; border characters are all `#`.
 - Both level exports are frozen; mutating `STARTER_KITCHEN.grid.push("x")` throws `TypeError`.
 
 **Done when:** `pnpm exec vitest run --project @kc/game-content packages/game-content/src/levels/starter-kitchen.test.ts packages/game-content/src/levels/test-kitchen.test.ts` passes; `pnpm --filter @kc/game-content typecheck` clean. One commit.
@@ -690,7 +691,7 @@ Override tiles: row 4 is `#y......C..CC..D#`, so (11,4) and (12,4) are the top t
   4. 4 container keys (`container:plate`, `container:plate:dirty`, `container:bowl`, `container:bowl:dirty`);
   5. 2 equipment keys (`item:extinguisher`, `item:dirty-stack`);
   6. 6 dish keys (registry order);
-  7. 11 station keys (registry order of station types: counter, crate, board, stove, grill, sink, plate-stack, bowl-stack, dirty-return, serving-window, trash);
+  7. 12 station keys (registry order of station types: counter, crate, board, stove, grill, sink, dish-rack, plate-stack, bowl-stack, dirty-return, serving-window, trash);
   8. 4 tile keys (floor, wall, water, gangplank);
   9. 4 env keys, one per level in `ALL_LEVELS` including `env:test-kitchen`.
   Method-specific keys (`ingredient:egg:cooked:fry`) are NOT in this list.

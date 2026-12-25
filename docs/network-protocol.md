@@ -265,9 +265,11 @@ interface StationSnap {
   onFire?: boolean;
   progress?: number;              // 0–100: washing progress at a sink, or extinguishing progress on a burning station
                                   // (a burning floor tile has its own, in EnvSnap.fires)
-  plates?: number;                // clean count on a plate stack; dirty count on a sink or dirty return
+  plates?: number;                // clean count on a plate stack or dish rack; dirty count on a sink or dirty return
   bowls?: number;                 // same, for bowls
 }
+// The last dish of a stack that has food on it is an item like any other: an ItemSnap with loc { t: "station", id } of
+// that stack, whose own count is then 0. A dish rack never has an item.
 
 interface OrderSnap {
   id: number;

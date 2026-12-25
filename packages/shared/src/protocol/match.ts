@@ -164,7 +164,7 @@ export interface StationSnap {
   onFire?: boolean;
   /** The station's work progress, 0–100; for a station on fire, the extinguishing progress. */
   progress?: number;
-  /** Clean count on a plate stack; dirty count on a sink or dirty return. */
+  /** Clean count on a plate stack or dish rack; dirty count on a sink or dirty return. */
   plates?: number;
   /** Same, for bowls. */
   bowls?: number;

@@ -272,7 +272,7 @@ export type ContainerKind = "plate" | "bowl";
 export type EquipmentId = "extinguisher" | "dirty-stack";
 export type ItemKind = "ingredient" | "cookware" | "container" | "extinguisher" | "dirty-stack";
 export type StationType =
-  | "counter" | "crate" | "board" | "stove" | "grill" | "sink"
+  | "counter" | "crate" | "board" | "stove" | "grill" | "sink" | "dish-rack"
   | "plate-stack" | "bowl-stack" | "dirty-return" | "serving-window" | "trash";
 export type TileType = "floor" | "wall" | "water" | "gangplank" | "road" | "gate" | "plank";
 export type EnvMechanicId = "gangplank" | "walkers" | "cars" | "turning-planks" | "eruption";
@@ -318,7 +318,7 @@ export interface ContainerDef {
 export interface StationTypeDef {
   type: StationType;
   nameKey: string;          // "station.<type>"
-  /** Holds at most one item on top: counter, crate, board, stove, grill. */
+  /** Holds at most one item on top: counter, crate, board, stove, grill. plate-stack and bowl-stack: only their last dish, with food on it. */
   holdsItem: boolean;
   /** Can catch fire: counter, board, stove, grill. */
   flammable: boolean;
@@ -528,6 +528,7 @@ export const STATION_TYPES: Readonly<Record<StationType, StationTypeDef>>;
 | `S` | floor | `stove` | — |
 | `G` | floor | `grill` | — |
 | `K` | floor | `sink` | — |
+| `R` | floor | `dish-rack` | — (beside a sink) |
 | `P` | floor | `plate-stack` | clean plates (see `createMatch`) |
 | `W` | floor | `bowl-stack` | clean bowls |
 | `D` | floor | `dirty-return` | — |
@@ -567,7 +568,7 @@ export function envModelKey(theme: LevelTheme): string;                         
 export function requiredModelKeys(): string[];
 ```
 
-`requiredModelKeys()` returns 134 keys as built: 6 chefs; for each of the 18 ingredients `raw`, `chopped` (if it has a chop transition), `cooked` (if it has a cook transition) and **`burnt` for every ingredient** (ruling: fire burns anything on a burning station, so every ingredient has a burnt look); 3 cookware; `container:<id>` and `container:<id>:dirty` for plate and bowl; `item:extinguisher`, `item:dirty-stack`; 37 dishes; 11 stations; 7 tiles; 7 envs (one per theme that a level uses, `env:test-kitchen` included). The method-specific keys (`ingredient:<id>:cooked:<method>`, `ingredient:<id>:burnt:<method>`) are optional looks; a caller tries the keys in order and uses the first one the renderer registry has. The renderer's own key list (`ALL_MODEL_KEYS`, 206 keys, `track-renderer.md` Task 1) is these 134 plus the two optional looks it draws, `ingredient:egg:cooked:fry` and `ingredient:egg:cooked:boil`, plus 30 of its own for bread with fillings, `filled-bread:<cooked|burnt>:<ingredient ids in alphabetical order, joined by +>`: every part of the fillings of a bánh mì (15 sets), grilled and burnt; 30 for the same sandwiches on a plate, `plated-bread:…`; and 10 for things that move or signal: `walker:<shopper|porter|tourist>`, `vehicle:<van|scooter>`, `hazard:<ember|shadow|floor-fire>`, `prop:<car-sign|turning-plank>`. Its audit task (renderer Task 21) checks that it contains every `requiredModelKeys()` entry.
+`requiredModelKeys()` returns 135 keys as built: 6 chefs; for each of the 18 ingredients `raw`, `chopped` (if it has a chop transition), `cooked` (if it has a cook transition) and **`burnt` for every ingredient** (ruling: fire burns anything on a burning station, so every ingredient has a burnt look); 3 cookware; `container:<id>` and `container:<id>:dirty` for plate and bowl; `item:extinguisher`, `item:dirty-stack`; 37 dishes; 12 stations; 7 tiles; 7 envs (one per theme that a level uses, `env:test-kitchen` included). The method-specific keys (`ingredient:<id>:cooked:<method>`, `ingredient:<id>:burnt:<method>`) are optional looks; a caller tries the keys in order and uses the first one the renderer registry has. The renderer's own key list (`ALL_MODEL_KEYS`, 206 keys, `track-renderer.md` Task 1) is these 135 plus the two optional looks it draws, `ingredient:egg:cooked:fry` and `ingredient:egg:cooked:boil`, plus 30 of its own for bread with fillings, `filled-bread:<cooked|burnt>:<ingredient ids in alphabetical order, joined by +>`: every part of the fillings of a bánh mì (15 sets), grilled and burnt; 30 for the same sandwiches on a plate, `plated-bread:…`; and 10 for things that move or signal: `walker:<shopper|porter|tourist>`, `vehicle:<van|scooter>`, `hazard:<ember|shadow|floor-fire>`, `prop:<car-sign|turning-plank>`. Its audit task (renderer Task 21) checks that it contains every `requiredModelKeys()` entry.
 
 ### 2.5 Public API
 
@@ -640,7 +641,7 @@ Also exported through `export * from "./schema"` (as built): the zod schemas `It
 - `recipeWeights` keys are exactly `menu`. `starThresholds` are integers, the first > 0, strictly ascending (the wire schema accepts only integers, and content must never pass what the wire rejects). `plateCount > 0` if a menu recipe uses a plate, and `bowlCount > 0` if one uses a bowl; each is 0 otherwise.
 - `extraStations` follow §2.2 step 1: every override target is a plain counter `C` (ruling) and no tile is overridden twice for one player count, so the number of stations, and therefore every station id, is the same at every player count. The lists of 1 and 2 players are empty in the real levels, and the 3-player list is a prefix of the 4-player list.
 - Every level ships its final menu from the start (ruling): the menus of Milestone 10 are those of game-design §9. A milestone that needs fewer dishes restricts them in its own tests, not in content.
-- After overrides, at every player count, the level has: a `plate-stack` if any menu recipe uses a plate, and a `bowl-stack` if any uses a bowl; and at least one `sink`, `dirty-return`, `serving-window` and `trash`.
+- After overrides, at every player count, the level has: a `plate-stack` if any menu recipe uses a plate, and a `bowl-stack` if any uses a bowl; and at least one `sink`, `dirty-return`, `serving-window` and `trash`. Every sink has exactly one `dish-rack` on its four sides, and every rack exactly one sink; `LevelDefSchema` refuses a map without that. A chef can stand beside the rack, and the chefs who wash can bring a dish from it to a serving window.
 - **Completability:** for each menu recipe and component, the level has a crate of that ingredient and a sequence of transitions from `raw` to the required state. Each step must have its station: a `board` for chop; for a cook method, a `grill` (grill) or a stove that starts with cookware of that method (`U`/`F`/`M`). Also, the set of `cooked` components that use the same cookware type fits that cookware's capacity × the number of such stoves.
 - **Chapters:** every level that is not `testOnly` is listed in exactly one chapter, once, and no test level is listed. A stage's `theme` is its chapter's id. Chapter ids are unique.
 - A recipe has 2 to 4 components. No two recipes have the same container and component multiset, and all recipes of a family share its container.
@@ -707,8 +708,10 @@ export interface StationInstance {
   y: number;
   symbol: string;                      // map character after overrides
   crateIngredient: IngredientId | null;  // crates only
-  itemId: number | null;               // the one item on top (holdsItem types). Index maintained only by items/
+  itemId: number | null;               // the one item on top (holdsItem types); on a stack its last dish with food, while clean is 0. Index maintained only by items/
   clean: number;                       // plate-stack / bowl-stack: clean containers
+  rackPlates: number;                  // dish-rack: washed plates
+  rackBowls: number;                   // dish-rack: washed bowls
   dirtyPlates: number;                 // sink, dirty-return
   dirtyBowls: number;                  // sink, dirty-return
   workTicks: number;                   // sink: washing work toward the next dish
@@ -996,7 +999,7 @@ export function cookwareRejects(cookware: Pick<Item, "def">, contents: Pick<Item
 
 /** One tick of chopping at a board by `slot` (Space). Returns true if work was done. Emits chopDone when finished. */
 export function workChop(state: MatchState, slot: Slot, stationId: number, events: GameEvent[]): boolean;
-/** One tick of washing at a sink. When a dish finishes: plates first, then bowls; it goes to the lowest-id stack of its kind; emits washDone. */
+/** One tick of washing at a sink. When a dish finishes: plates first, then bowls; it goes onto the dish rack beside the sink; emits washDone. */
 export function workWash(state: MatchState, slot: Slot, stationId: number, events: GameEvent[]): boolean;
 /** One tick of spraying a burning station. At extinguishSeconds the fire goes out (fireOut). */
 export function workSpray(state: MatchState, slot: Slot, stationId: number, events: GameEvent[]): boolean;
@@ -1063,8 +1066,10 @@ export interface StationView {
   type: StationType;
   onFire: boolean;
   item: ItemView | null;
-  /** plate-stack/bowl-stack: clean count. sink/dirty-return: dirtyPlates + dirtyBowls. Otherwise 0. */
+  /** plate-stack/bowl-stack: clean count. dish-rack: washed plates + bowls. sink/dirty-return: dirtyPlates + dirtyBowls. Otherwise 0. */
   count: number;
+  /** plate-stack, bowl-stack, dish-rack: the kind of clean dish E takes here, null when there is none. Otherwise null. */
+  gives: ContainerKind | null;
   crateIngredient: IngredientId | null;
 }
 export interface InteractView {
@@ -1076,7 +1081,7 @@ export interface InteractView {
 
 export type RejectReason =
   | "no_target"          // nothing in front
-  | "nothing_to_take"    // empty hands and nothing here to take (empty stack, empty return, bare counter)
+  | "nothing_to_take"    // empty hands and nothing here to take (empty stack, rack or return, bare counter)
   | "occupied"           // the target holds an item that does not combine with the held one
   | "not_accepted"       // this station never takes this item (a plate on a stove, a pot in the sink, ...)
   | "on_fire"
@@ -1092,7 +1097,7 @@ export type RejectReason =
 export type InteractRule =
   | { kind: "takeFromCrate" }        // new raw ingredient into hands
   | { kind: "pickUp" }               // the target item into hands
-  | { kind: "takeClean" }            // one clean container from a stack
+  | { kind: "takeClean"; dish: ContainerKind }   // one clean container from a stack or a dish rack
   | { kind: "takeDirty" }            // the whole dirty stack from the dirty return (merged into a held dirty stack)
   | { kind: "loadSink" }             // held dirty stack into the sink
   // held item onto the empty target station (counter, crate top, board, grill, stove), or an empty plate or bowl back
@@ -1100,11 +1105,11 @@ export type InteractRule =
   | { kind: "putDown" }
   | { kind: "sendBack" }             // the extinguisher into the trash, from where it goes back to its home
   | { kind: "addToCookware" }        // held ingredient into the target cookware
-  | { kind: "addToContainer" }       // held ingredient (bread with its fillings) onto the target plate/bowl
+  | { kind: "addToContainer" }       // held ingredient (bread with its fillings) onto the target plate/bowl, or onto the last dish of a stack
   | { kind: "scoopIngredient" }      // target ingredient (bread with its fillings) onto the held plate/bowl (O-11)
   | { kind: "addToBread" }           // held ingredient, or held cookware's contents, into the target bread
   | { kind: "fillBread" }            // target ingredient, or target cookware's contents, into the held bread
-  | { kind: "pourIntoContainer" }    // held cookware's contents onto the target plate/bowl
+  | { kind: "pourIntoContainer" }    // held cookware's contents onto the target plate/bowl, or onto the last dish of a stack
   | { kind: "pourFromCookware" }     // target cookware's contents onto the held plate/bowl
   | { kind: "serve" }
   | { kind: "trash" }
@@ -1143,6 +1148,7 @@ export interface SnapViewInput {
   items: ReadonlyMap<number, ItemSnap>;      // the client's current item table
   stations: ReadonlyMap<number, StationSnap>;
   menu: RecipeDef[];
+  orders: readonly { recipeId: string }[];   // the open orders, oldest first: which dish a rack gives
   fires?: readonly TilePos[];                // burning floor tiles, from EnvSnap.fires. Left out: none burns, so a
                                              // client on an eruption level must pass them or it offers no spray there
   justTook: boolean;                         // as InteractView.justTook; not in the snapshot, the client notes when the held item changed
@@ -1493,7 +1499,7 @@ The server's `MatchRunner` calls `tickMatch`. Then, when `tick % SNAPSHOT_EVERY_
 | `.loc` | `held` → `{t:"held", slot}`; `onStation` → `{t:"station", id}`; `inContainer` → `{t:"in", item: containerId, index: parent.contents.indexOf(id)}`; `onFloor` → `{t:"floor", x: tx*100+50, y: ty*100+50}`; `flying` → `{t:"fly", x: round(x*100), y: round(y*100), dx: round(dirX*800), dy: round(dirY*800)}` |
 | `StationSnap.onFire` | `fire !== null` (omitted when false) |
 | `.progress` | sink with `workTicks > 0`: `floor(100 · workTicks / ticks(washSeconds))`. Burning station with `sprayTicks > 0`: `floor(100 · sprayTicks / ticks(extinguishSeconds))` |
-| `.plates`, `.bowls` | plate-stack: `plates = clean`; bowl-stack: `bowls = clean`; sink and dirty-return: `dirtyPlates`, `dirtyBowls` |
+| `.plates`, `.bowls` | plate-stack: `plates = clean`; bowl-stack: `bowls = clean`; dish-rack: `rackPlates`, `rackBowls`; sink and dirty-return: `dirtyPlates`, `dirtyBowls` |
 | `OrderSnap` | `{ id, recipeId, timeLeft: round1((expiresAtTick − tick)/60), duration: round1(durationTicks/60) }`, oldest first |
 | `env` | `envSnaps(state)`: per mechanic its `toSnap`: `{ id, phase, since: sinceTick }`, and for an eruption `embers` and `fires` (§1.1) |
 
@@ -1541,14 +1547,14 @@ Let H = held item, T = target (`findTarget`), S = T's station, I = the item on S
 1. S burning: if I exists, `pickUp`; else `reject on_fire`.
 2. S is a crate: if I exists, `pickUp`; else `takeFromCrate` (O-7).
 3. I exists → `pickUp`.
-4. S is a plate/bowl stack: `takeClean` if count > 0, else `reject nothing_to_take`.
+4. S is a plate/bowl stack or a dish rack: `takeClean` if it has a dish to give, else `reject nothing_to_take`. A rack with both kinds gives the one with the larger number of (open orders served on it − dishes of that kind that are clean on a stack or are items); when these are equal, the kind of the oldest order; without an order a plate (`rackGives`).
 5. S is a dirty-return: `takeDirty` if count > 0, else `reject nothing_to_take`.
 6. T null → `reject no_target`. Otherwise → `reject nothing_to_take`.
 
 **H held**
 7. S burning: S an empty stove and H cookware without contents → `putDown`; else `reject on_fire`.
 8. H is a dirty stack: S sink → `loadSink`; S dirty-return with count > 0 → `takeDirty` (merge, O-9); otherwise continue with the following rows.
-9. S is a plate stack and H a plate without contents, or S a bowl stack and H a bowl without contents → `putDown` (H is destroyed, the clean count of S goes up by 1). S holds items and is empty:
+9. S is a plate stack and H a plate without contents, or S a bowl stack and H a bowl without contents and I null → `putDown` (H is destroyed, the clean count of S goes up by 1). S a stack with a clean count of exactly 1 and I null, H an ingredient or cookware with contents → `addToContainer` or `pourIntoContainer` with the checks of row 10, as if that dish lay there without contents: the dish becomes an item on S with the food in it, and the count goes to 0. With any other count the stack takes no food (row 14). S holds items, is no stack and is empty:
    - counter or crate → `putDown`;
    - board → `putDown` if H is an ingredient and `canChop`, else `cannot_process` (non-ingredient: `not_accepted`);
    - grill → `putDown` if H is an ingredient and `canGrill`, else as above;
@@ -1565,7 +1571,7 @@ Let H = held item, T = target (`findTarget`), S = T's station, I = the item on S
 11. S serving-window: H is a container with contents → `serve`; else `reject nothing_to_serve`.
 12. S trash: H ingredient → `trash` (destroyed, bread with its fillings); H container or cookware with contents → `trash` (contents destroyed, H kept, cookware `burnTicks = 0`); H the extinguisher → `sendBack` (as if it fell into water: it respawns at its home, §5.8); else `reject nothing_to_trash`.
 13. T null: `reject no_target` (the item stays in the hands).
-14. Otherwise → `reject not_accepted`.
+14. Otherwise → `reject not_accepted`. A dish rack takes nothing, whatever H is.
 
 **A second press:** within 0.5 s (30 ticks) after a chef's `pickUp` or `takeClean` (`tookAtTick`), `justTook` holds and that chef's `putDown` on a stack (`not_accepted`) or on a burning stove (`on_fire`) is refused, so an accidental double press keeps the item. The snapshot does not carry `tookAtTick`: the client counts from the first snapshot in which its chef holds another item, so its prompt offers the key once it will work, as a rule a few ticks after the server first allows it. An item held when the client joins counts as taken long ago.
 
@@ -1600,7 +1606,7 @@ Each station, and each burning floor tile, gets work from at most one player per
 - **Spread:** each burning station, in id order, does `spreadTicks += 1`. At `ticks(fireSpreadSeconds)` (600) it resets to 0. The candidates are its 4 orthogonal neighbours, in id order, that are `flammable` (counter, board, stove, grill) and not burning. With n ≥ 1 candidates, it ignites `candidates[rng.int(n)]`. A station ignited by a spread this tick doesn't spread this tick, so it spreads 600 ticks after it was lit; a station lit by heat (`tickHeat`, earlier in the same tick) is counted in the tick it was lit, so it spreads 599 ticks after its ignition tick. The sink is not `flammable` and never burns.
 - **Extinguish:** `workSpray` adds `sprayTicks += 1` on the target. At `ticks(extinguishSeconds)` (90): `fire = null`, emit `fireOut`.
 - **Burning floor tiles** (only an eruption lights the floor, §5.14): after the stations, `tickFire` counts each burning tile's spread in the same way, row by row. A tile lights flammable neighbour stations only, never another floor tile. `workSprayTile` adds `sprayTicks += 1`; at 90 the fire ends: the tile is walkable again, emit `floorFireOut {sprayed: true}`. A tile that nobody sprays out ends `ticks(floorFireSeconds)` (1800) after it began, `sprayed: false`. A tile lit at tick L therefore spreads at L + 599, L + 1199 and L + 1799 (one tick before it ends at L + 1800), each time only if a flammable neighbour station is not burning.
-- **Wash:** sink `workTicks += 1`. At 150: one plate is washed if `dirtyPlates > 0`, otherwise one bowl. `workTicks = 0`. The clean count goes up at the lowest-id stack of that kind. Emit `washDone {stationId}` and `stats[slot].dishesWashed += 1`.
+- **Wash:** sink `workTicks += 1`. At 150: one plate is washed if `dirtyPlates > 0`, otherwise one bowl. `workTicks = 0`. `rackPlates` or `rackBowls` goes up at the dish rack beside the sink. Emit `washDone {stationId}` and `stats[slot].dishesWashed += 1`.
 
 ### 5.6 Orders and scoring
 - **Durations:** `durationTicks = ticks(recipe.deadlineSeconds × profile.deadlineMultiplier)`.
@@ -1636,15 +1642,17 @@ Each station, and each burning floor tile, gets work from at most one player per
 ### 5.8 Plates, equipment and respawn
 - **Plate count invariant (also for bowls):** at every tick, these add up to `profile.plateCount`:
   - clean counts on plate stacks;
+  - `rackPlates` on dish racks;
   - plate items;
   - pending returns of plates;
   - `dirtyPlates` on dirty returns and sinks;
   - `dirty.plates` of dirty-stack items;
   - pending respawns of plates;
   - `dirty.plates` of pending respawns of dirty stacks (a dirty stack lost in water carries its counts, G1).
+- **The last dish of a stack:** an item on a stack station is a container of that stack's kind with contents, and the clean count of the stack is 0. No throw and no chef who leaves puts anything on a stack or a dish rack.
 - **takeDirty** creates a dirty-stack item (`home` = that dirty-return) with all of its counts, and zeroes the counts. Merging into a held stack adds the counts to it instead. **loadSink** adds the counts to the sink and destroys the item.
 - **Respawn** (`PendingRespawn`, due `atTick = t + ticks(equipmentRespawnSeconds)`):
-  - A plate or bowl adds 1 to `clean` on its home stack.
+  - A plate or bowl adds 1 to `clean` on its home stack. Its home is the lowest-id stack of its kind when it came from a dish rack. While the last dish of the home stack stands there with food, it waits.
   - A dirty stack adds its counts to its home dirty-return.
   - Cookware and the extinguisher become a **new item** (new id) on their home station. If that station holds an item, the respawn waits and is retried every tick; if it is burning, cookware also waits, but the extinguisher respawns onto its burning home when that home holds no item (O-16).
   - Food in it is lost.
@@ -1730,7 +1738,7 @@ The web picks a model key for each `ItemSnap` like this:
   1. `serve`: `tryServe` → `matchOrder` → the oldest match. Score is added, the plate and its contents are destroyed (`removedItems`), and a `PendingReturn{plate, t+420}` is created.
   2. At t+420 the dirty-return gets `dirtyPlates += 1` (StationSnap `plates`).
   3. `takeDirty` → a dirty-stack item `{plates:1, bowls:0}` is held. `loadSink` → the sink's `dirtyPlates = 1`.
-  4. Space ×150 ticks → the plate-stack's `clean += 1`, and `washDone {stationId: sink}`. The invariant in §5.8 holds at every step.
+  4. Space ×150 ticks → the `rackPlates += 1` of the dish rack beside the sink, and `washDone {stationId: sink}`. The invariant in §5.8 holds at every step.
 - **Catch.**
   1. A holds chopped pork. Q → `flying`.
   2. Each tick the item moves 0.133 tiles. B has empty hands, is within 0.5, and faces the item → `held{B}`, `catch`.
@@ -1768,7 +1776,7 @@ The web picks a model key for each `ItemSnap` like this:
 - **O-13** Burn timings are global (game-design §3), so `IngredientDef` has no burn fields. **Decision:** the burn timer pauses off heat and is kept, and extinguishing clamps it to 480 ticks. Fire also burns ingredients **inside** cookware or containers on a burning station.
 - **O-14** Combo: whether the multiplier applies before or after the increment is unstated. **Decision:** an in-order serve uses the current combo and then raises it. An out-of-order serve resets to ×1 and uses ×1. `tipsTotal` = Σ tip × multiplier. `bestCombo` = the highest multiplier applied.
 - **O-15** Order spawning when the list is full. **Decision:** that slot is skipped and the timer keeps its rhythm. An empty list spawns immediately without moving the timer. Expiry happens after inputs, so a serve on the expiry tick still counts (tip 4).
-- **O-16** Equipment respawn when its home station is occupied or burning. **Decision:** it waits and is retried every tick, except that the extinguisher respawns onto its home even while that home is burning if the home holds no item (otherwise a fire on the flammable home would leave the kitchen with no way to put any fire out). An occupied home waits for everyone. A respawned item gets a new id. Washed dishes go to the lowest-id stack, plates first.
+- **O-16** Equipment respawn when its home station is occupied or burning. **Decision:** it waits and is retried every tick, except that the extinguisher respawns onto its home even while that home is burning if the home holds no item (otherwise a fire on the flammable home would leave the kitchen with no way to put any fire out). An occupied home waits for everyone. A respawned item gets a new id. Washed dishes go onto the dish rack beside the sink, plates first.
 - **O-17** "Prediction is exact" (architecture §5) is not quite true: `Math.atan2` may differ across JS engines, and two catch-up inputs in one server tick share one environment state. **Decision:** accept it. Facing is stored quantised so it restores exactly, and the 0.05-tile reconciliation tolerance absorbs the rest. The own chef's position and velocity were first rounded to 1/100 on the wire; a dash almost head-on into a tile corner then replayed up to 3 tiles away, so they are now sent unrounded. An ack that falls inside overwritten input history makes the predictor wait (`CorrectionKind` "waiting"); stale same-ack snapshots are dropped by the runtime (the snapshot tick must increase).
 - **O-18** Countdown numbering. **Decision:** `createMatch` is tick 0, `countdown 3` comes at tick 1, and `startsAtTick = 181`. The phase changes at the start of that tick. `queueInput` accepts inputs only once the phase is `playing`, so the first input is applied in tick 182 (tick 181 runs with empty queues).
 - **O-19** Thrown items: the spec doesn't say what a chef who can't catch does, or what landing over water and walls means. **Decision:** as in §5.7. Non-catching chefs don't stop the item, and an item that nothing takes goes to a free counter on the side where its flight ended, over water too. Otherwise thrown items land only on the targets the spec lists (counter, board, grill, cookware), never directly on a plate.

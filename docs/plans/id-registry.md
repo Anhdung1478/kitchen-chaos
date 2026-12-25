@@ -18,7 +18,7 @@ The one list of identifiers every package and plan uses. Use these exact strings
 - Equipment: `extinguisher`, `dirty-stack`
 
 ## Stations and tiles
-- Station types: `counter`, `crate`, `board`, `stove`, `grill`, `sink`, `plate-stack`, `bowl-stack`, `dirty-return`, `serving-window`, `trash`
+- Station types: `counter`, `crate`, `board`, `stove`, `grill`, `sink`, `dish-rack`, `plate-stack`, `bowl-stack`, `dirty-return`, `serving-window`, `trash`
 - Tile types: `floor`, `wall`, `water`, `gangplank`, `road`, `gate`, `plank`
 - Map symbols of the tiles: `.` floor, `#` wall, `~` water, `=` gangplank, `:` road, `H` gate, `+` plank
 - Map symbols `U`, `F`, `M`, `S` are all a `stove`; they differ only in the cookware that starts on it (`pot`, `pan`, `steamer`, none). Map symbol `X` is a `counter` that starts with the `extinguisher` on it. A lowercase letter is a `crate` whose ingredient comes from the level's legend.

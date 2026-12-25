@@ -15,7 +15,7 @@ All numbers below are starting values. They live in data files (`packages/game-c
 3. They **prepare** them: chop on a board, then boil, fry, grill or steam.
 4. They **assemble** the dish on a clean plate or bowl.
 5. They **serve** it at the serving window before the order runs out.
-6. Plates come back **dirty**, get **washed** at the sink, and go back on the stack.
+6. Plates come back **dirty**, get **washed** at the sink, and stand on the **dish rack** beside it, ready to be used again.
 
 A match lasts 4–5 minutes. Score enough points for 1, 2 or 3 stars.
 
@@ -88,8 +88,9 @@ Each ingredient has a **state** — `raw`, `chopped`, `cooked` or `burnt` — an
 | Stove + steamer | `M` | Heat source with a steamer basket (steam, holds 2 ingredients). |
 | Empty stove | `S` | Heat source. Any cookware placed on it starts cooking. |
 | Grill | `G` | Cooks 1 ingredient placed directly on it. Only takes ingredients that can be grilled in their current state. |
-| Sink | `K` | Put a dirty stack in. Hold Space to wash one dish every 2.5 s. Each washed dish goes straight back to its plate or bowl stack, so nobody has to carry clean dishes. |
-| Plate stack | `P` | Clean plates. E takes one, and puts a clean, empty one back. Shows how many are left. Washed plates return here on their own. |
+| Sink | `K` | Put a dirty stack in. Hold Space to wash one dish every 2.5 s. Each washed dish goes straight onto the dish rack beside this sink. |
+| Dish rack | `R` | Beside every sink stands exactly one. It holds the dishes washed there, plates and bowls. E with empty hands takes one. With both kinds on it, it gives the kind of which more are missing for the open orders; when that is equal, the kind of the oldest order. Nothing can be put on it, and it never burns. |
+| Plate stack | `P` | The clean plates of the start. E takes one, and puts a clean, empty one back. Shows how many are left. The **last plate** takes food where it stands, like a plate on a counter: it then stays there with the food on it until someone picks it up, and nothing else goes there until then. |
 | Bowl stack | `W` | Clean bowls. Same as the plate stack. |
 | Dirty return | `D` | Each served plate or bowl appears here dirty 7 s later. They pile into one **dirty stack** (plates and bowls together). |
 | Serving window | `O` | Put a finished dish here to serve it. |
@@ -106,12 +107,12 @@ Cookware (pot, pan, steamer) is an item. It can be picked up, carried to a plate
 
 **No item ever lies on the floor.** Things are put down on stations only. Where something has to leave a chef's hands without one (a throw nobody takes, a chef who left or lost the connection), it goes to a free **counter** that a chef can stand beside, or is lost if no counter in the kitchen is free: an ingredient for good, equipment back to its home. The home of the extinguisher or of cookware takes nothing but its own item this way, so that this can always come back.
 
-**Equipment is never lost.** The number of plates, bowls, pots, pans and steamers in a match never changes, so a kitchen can't become unwinnable. Even when every counter is full, a chef can always free their hands: an ingredient goes in the trash, a clean plate or bowl back on its stack, a dirty stack in the sink, empty cookware on a stove (there is a stove for each piece, and it may be burning), and the extinguisher in the trash, from where it goes back to its own counter. Plates and bowls only cycle: clean stack → dish → dirty return → sink → clean stack. If a plate, bowl, piece of cookware or the extinguisher would fall into water, it reappears at its home station 3 s later (and any food in it is lost). Only ingredients can be destroyed, and crates never run out.
+**Equipment is never lost.** The number of plates, bowls, pots, pans and steamers in a match never changes, so a kitchen can't become unwinnable. Even when every counter is full, a chef can always free their hands: an ingredient goes in the trash, a clean plate or bowl back on its stack, a dirty stack in the sink, empty cookware on a stove (there is a stove for each piece, and it may be burning), and the extinguisher in the trash, from where it goes back to its own counter. Plates and bowls only cycle: clean stack → dish → dirty return → sink → dish rack → dish. If a plate, bowl, piece of cookware or the extinguisher would fall into water, it reappears at its home station 3 s later (and any food in it is lost). The home of a plate or bowl is its stack, wherever it was taken from; it waits while the last dish of that stack still stands there with food. Only ingredients can be destroyed, and crates never run out.
 
 ### Fire
 - Burnt cookware left on a stove for another 6 s, or a burnt item left on a grill for 6 s, sets the station on **fire**. The test is "at or past" that time: a burnt pot carried off a burning stove sets the next stove it is put on alight on its first heated tick.
 - Fire spreads to one random neighbouring counter-type station every 10 s (counted from the moment the station caught fire).
-- Fire spreads only to counters, chopping boards, stoves and grills. Crates, stacks, the sink, the dirty return, the trash and the serving window never burn.
+- Fire spreads only to counters, chopping boards, stoves and grills. Crates, stacks, the sink, the dish rack, the dirty return, the trash and the serving window never burn.
 - Everything in this list up to the extinguisher is about burning **stations**. The floor burns only on the Volcano Rim (below).
 - A burning station can't be used and nothing can be put on it, except empty cookware on an empty stove. Any ingredient on it is burnt, and once the fire is out that food gives no burn warning again: left on the heat, it catches fire after another 6 s. **Items can still be taken off it**, so the extinguisher, a pot or a plate is never trapped by a fire. If the extinguisher falls in the water while its home counter is burning, it still reappears there when the counter is empty, so the extinguisher is never lost for good; other equipment waits for the fire to go out, and any occupied home waits.
 - The **extinguisher** is an item. Hold Space while facing a fire within 2 tiles: 1.5 s of spraying puts out one tile. While it is being sprayed, a burning station or floor tile shows a green ring that fills (in every chapter); if the spraying stops, the ring stays as far as it got until the fire is out. A pot or pan whose food burnt keeps its "!" ring on the stove after the fire is out, until it is emptied (off the stove it shows no ring).
@@ -131,8 +132,9 @@ The server resolves every interaction. The rules, in order of precedence (the ex
 |---|---|---|
 | nothing | station with an item (including an item lying on top of a crate) | Pick the item up. An item on a crate is picked up before the crate gives anything. |
 | nothing | empty crate | Get a raw ingredient. |
-| nothing | plate or bowl stack | Take one clean container. |
-| clean, empty plate or bowl | its own stack | Put it back. Refused in the first 0.5 s after taking something, so that a double press keeps the plate. |
+| nothing | plate or bowl stack, or dish rack | Take one clean container. |
+| ingredient, or cookware with cooked food | plate or bowl stack with exactly one dish | Put it into that dish, with the same check as for a plate or bowl. With two or more, take one first. |
+| clean, empty plate or bowl | its own stack | Put it back, but not while a dish with food stands there. Refused in the first 0.5 s after taking something, so that a double press keeps the plate. |
 | nothing | dirty return | Pick up the whole dirty stack. |
 | dirty stack | sink | Put all of it in the sink. |
 | dirty stack | dirty return with dishes | Add those dishes to the held stack. |
@@ -310,7 +312,7 @@ Crates: `b` bread, `k` pork, `u` cucumber.
 ```
 ############
 #CbkuCOOCPC#
-#C........C#
+#C........R#
 #B.1....2.K#
 #B..GCCG..D#
 #C.3....4.C#
@@ -331,7 +333,7 @@ Crates: `b` bread, `k` pork, `l` lettuce, `u` cucumber, `e` egg.
 #B...GC...C#
 #B.3.CG.4.C#
 #C........T#
-#CCXCCCDKCC#
+#CCXCCCDKRC#
 ############
 ```
 Vegetables and boards on the left, eggs and the pan in the right corner, and between them an island with two grills and two counters where both sides put their part on the plate. There is always a second way round the island. A second pan joins for 3 players, and a third grill below the boards for 4.
@@ -348,7 +350,7 @@ Crates: `b` bread, `k` pork, `u` cucumber, `c` carrot, `r` rice, `e` egg.
 #B...CCCC...G#
 #C.3......4.G#
 #T..........C#
-#CPCKCDCXCCCC#
+#CPRKCDCXCCCC#
 ##############
 ```
 A walking loop around a central counter island. Prep is on the left, cooking on the right, and the serving window is at the top.
@@ -361,7 +363,7 @@ Crates: `f` beef, `n` soup bones, `v` rice noodles, `g` chicken.
 #Cnvgf#CCOOC#
 #C....U....C#
 #B.1..U..2.W#
-#B....C....C#
+#B....C....R#
 #C.3.....4.K#
 #C.........D#
 #CCTCCXCCCCC#
@@ -378,7 +380,7 @@ Crates: `b` bread, `k` pork, `u` cucumber, `p` rice paper, `s` shrimp, `l` lettu
 #C..........G#
 #p.1...4..2.B#
 #s....CCCCCXC#
-#l....C#######
+#l....R#######
 #u.3..K#######
 #B....C#######
 #CBTDP########
@@ -395,7 +397,7 @@ Crates: `k` pork, `u` cucumber, `f` beef, `n` soup bones, `v` rice noodles, `p` 
 #1.............2#
 #.GGCCBC.CBCCUU.#
 #3.............4#
-#CTCKDCWPCCXCCCC#
+#CTRKDCWPCCXCCCC#
 #################
 ```
 The phở crates are on the left and the pots on the right; the pork is on the right and the grills on the left. Every station between the lanes can be used from both, so food is handed across instead of carried round. The lanes meet at both ends and in the middle: two chefs face to face always have another way. A third pot joins for 3 players, and a third grill for 4.
@@ -407,7 +409,7 @@ Crates: `b` bread, `k` pork, `u` cucumber, `c` carrot, `f` beef, `h` herbs, `n` 
 #################
 ######PWOOC######
 #####D.....T#####
-#CbkCK.1.2.XpsCC#
+#CbkRK.1.2.XpsCC#
 #G.............M#
 #G.....CCC.....M#
 #u.............l#
@@ -428,7 +430,7 @@ Crates: `b` bread, `k` pork, `u` cucumber, `c` carrot, `f` beef, `h` herbs, `n` 
 #..BBGG..UUMM..#
 #p............l#
 #s.CCCC..CCCC.g#
-#C.3........4.C#
+#R.3........4.C#
 #K.CC..CC..BB.T#
 #D............W#
 #CPCCXCCCCCCCCC#
@@ -447,9 +449,9 @@ Crates: `n` soup bones, `g` wheat noodles, `e` egg, `h` chicken, `p` rice paper,
 #s....C#~#......#
 #l...........2.D#
 #B..3..........K#
-#B.....#~#..4..W#
+#B.....#~#..4..R#
 #CCXCCC#~#C....P#
-########~#CCTCCC#
+########~#CCTWCC#
 ~~~~~~~~~########
 ```
 The **left deck** has the crates and boards, the **right deck** the stoves, the bowls and plates, washing and the serving window. Everything goes over the bridge, so a chef on each side who meets the other on it saves the walk. A third board joins on the left for 3 players, and a third pot at the front of the right deck for 4.
@@ -467,7 +469,7 @@ Crates: `r` rice, `y` curry block, `t` potato, `h` chicken, `p` rice paper, `l` 
 #T.3~U.4..P~~
 #C..~~C~~C~~~
 #D.........C#
-#CCKCBCCplkC#
+#CCKRBCCplkC#
 #############
 ```
 The **pier** has the crates (curry on the upper arm, rolls on the lower one), the boards, washing and the trash. The **boat** has two pots, a grill, the plates and the serving window. The crates are far out on the arms: a lone chef carries them back to the gangplank in the middle of the pier, while two chefs throw over the one-tile gaps or use the four counters between pier and boat. A throw from an arm of the pier that nobody on the boat catches flies over the boat and lands on a counter at the boat's far side. With the plank in, both decks can always work this way. A third board joins on the upper arm for 3 players; for 4, a counter on the lower side becomes a grill that both decks can use. Spawns 1 and 3 are on the pier, 2 and 4 on the boat.
@@ -484,7 +486,7 @@ Crates: `n` soup bones, `g` wheat noodles, `e` egg, `h` chicken, `r` rice, `o` o
 #s...CUCMCF...W#
 #o.3........4.P#
 #T............C#
-~#CCKDCCXCCCCC#~
+~#CRKDCCXCCCCC#~
 ~~############~~
 ```
 Half of the stoves are used from the upper aisle and half from the lower one, so no single chef sees to all of them: someone has to go round, or friends take a side each. Crates and boards are at the left end, bowls, plates and the serving window at the right end. A fifth pot joins for 3 players and a second steamer for 4.
@@ -500,7 +502,7 @@ Crates: `r` rice, `y` curry block, `t` potato, `h` chicken, `k` pork, `u` cucumb
 #k..CCCC...F#
 #u..CCCC...U#
 #e.3.....4.G#
-#c.......CK##
+#c.......RK##
 #CoCXCDCTC#~~
 ###########~~
 ```
@@ -511,7 +513,7 @@ Two piers joined only at the top, with four tiles of open water between them: ex
 Crates: `n` soup bones, `g` wheat noodles, `e` egg, `h` chicken, `s` shrimp, `v` rice noodles, `u` cucumber, `p` rice paper, `l` lettuce.
 ```
 ##############
-#CCPWCOOCKCDC#
+#CCPWCOORKCDC#
 #v..........X#
 #u..........T#
 #n..B~~~~C..U#
@@ -530,11 +532,11 @@ Crates: `b` bread, `k` pork, `e` egg, `r` rice, `u` cucumber, `c` carrot, `o` on
 ```
 #################
 #CbkeCCOOCPCrucC#
-#C.............C#
+#X.............C#
 #G.1.........2.U#
 #G..CB~~~~~BC..F#
 #C..C~~~~~~~C..M#
-#X..CB~~~~~BC..U#
+#R..CB~~~~~BC..U#
 #K.3.........4.C#
 #D.............C#
 #CTCplsvCCCoCCCC#
@@ -549,9 +551,9 @@ Crates: `n` soup bones, `g` wheat noodles, `e` egg, `h` chicken, `r` rice, `t` p
 #################
 #CngehrC~CUUUMOC#
 #t......C......C#
-#C.BB.1.~.2....K#
+#C.BB.1.~.2....C#
 #y......C..CC..D#
-#p......=..CC..W#
+#p......=..RK..W#
 #s.BB.3.~.4....P#
 #l......C......T#
 #CvkCCCC~CUMGXCC#
@@ -582,7 +584,7 @@ Crates: `b` bread, `k` pork, `l` lettuce, `u` cucumber, `e` egg, `c` carrot.
 H.............H
 #F.3.......4.T#
 #.............#
-#CDKCPCCOCCCCC#
+#CDKRPCCOCCCCC#
 ###############
 ```
 A third grill joins at the top for 3 players, and a third board for 4.
@@ -600,7 +602,7 @@ H.............H
 #X..CC...CC..T#
 #..3.......4..#
 #.............#
-#CDKCCW.PCCOCC#
+#CDKRCW.PCCOCC#
 #######H#######
 ```
 A third pot joins for 3 players and a board for 4.
@@ -618,7 +620,7 @@ H:::::::::::::H
 #..3.......4..#
 #...CC.C.CC...#
 #.............#
-#CUFGCPCOCDKTC#
+#CUFGCPCOCDKRT#
 ###############
 ```
 A pan joins at the bottom for 3 players and a board for 4.
@@ -633,8 +635,8 @@ Crates: `n` soup bones, `v` rice noodles, `f` beef, `j` herbs, `h` chicken, `b` 
 #b.1....::...2.G#
 #k...B..::..C..X#
 #u...B..::..C..O#
-#c...C..::..C..K#
-#p.3....::...4.D#
+#c...C..::..D..K#
+#p.3....::...4.R#
 #s......::.....T#
 #ClCCCCC::CWCPCC#
 ########HH#######
@@ -654,7 +656,7 @@ H:::::::::::::::H
 H:::::::::::::::H
 H...............H
 #T.............G#
-#CUUFFCP.COCKDGC#
+#CUUFFCP.CORKDGC#
 ########H########
 ```
 A pot joins for 3 players and a board for 4.
@@ -673,8 +675,8 @@ Crates: `n` soup bones, `e` egg, `g` wheat noodles, `h` chicken, `s` shrimp, `p`
 ~Cneg#~~~#UUMC#~
 ~h...C~~~C....W~
 ~s.1..+++..2..P~
-~p...C~~~C....O~
-~l...C~~~C....K~
+~p...C~~~C....R~
+~l...C~~~O....K~
 ~u.3.B~~~C..4.D~
 ~C...B~~~#....T~
 ~#CCC#~~~#CXCC#~
@@ -694,8 +696,8 @@ Crates: `r` rice, `k` pork, `c` carrot, `h` chicken, `t` potato, `y` curry block
 ~e...B~~~C.CC..O~
 ~u...B~~~C.CC..P~
 ~C.3.C~~~C..4..K~
-~C....+++......D~
-~#CCC#~~~#CCCTC#~
+~C....+++......R~
+~#CCC#~~~#CCCTD#~
 ~~~~~~~~~~~~~~~~~
 ```
 A pot joins for 3 players and a board for 4.
@@ -712,8 +714,8 @@ Crates: `n` soup bones, `v` rice noodles, `f` beef, `h` chicken, `j` herbs, `p` 
 ~CksC#+~~~~~~+~~~
 ~~~~~~+~~~~~~+~~~
 ~~~K....3.4....O~
-~~~D...........T~
-~~~#CCWCCCCPCCC#~
+~~~R...........T~
+~~~#DCWCCCCPCCC#~
 ~~~~~~~~~~~~~~~~~
 ```
 A pot joins for 3 players and a board for 4.
@@ -727,7 +729,7 @@ Crates: `r` rice, `t` potato, `y` curry block, `h` chicken, `c` carrot, `e` egg,
 ~y..~~...~~..P~
 ~h..++.2.++..C~
 ~c..~~...~~..O~
-~B.1~~...~~4.C~
+~B.1~~...~~4.R~
 ~B..~~.3.~~..K~
 ~e..++...++..D~
 ~C..~~...~~..T~
@@ -748,8 +750,8 @@ Crates: `n` soup bones, `e` egg, `g` wheat noodles, `v` rice noodles, `h` chicke
 ~~~~~~+~~~+~~~~~~
 ~#UUU#+~~~+#PWC#~
 ~M...2.~~~.3...O~
-~M.....+++.....K~
-~#ngXC#~~~#CDTC#~
+~M.....+++.....C~
+~#ngXC#~~~#DTKR#~
 ~~~~~~~~~~~~~~~~~
 ```
 A pot joins for 3 players and a board for 4.
@@ -780,7 +782,7 @@ Crates: `r` rice, `k` pork, `b` bread, `u` cucumber, `l` lettuce, `e` egg.
 #~~.........~~#
 #.3.........4.#
 #.............#
-#CUUCPCOCDKTFe#
+#CUUCPCODKRTFe#
 ###############
 ```
 A grill joins at the top for 3 players and a pot for 4.
@@ -798,7 +800,7 @@ Crates: `n` soup bones, `g` wheat noodles, `e` egg, `h` chicken, `s` shrimp, `p`
 #l..CC~~~CC..T#
 #.3.........4.#
 #.............#
-#CCPCWCOCCDKCC#
+#CCPCWCOCCDKRC#
 ###############
 ```
 A pot joins for 3 players and a board for 4.
@@ -816,7 +818,7 @@ Crates: `n` soup bones, `v` rice noodles, `f` beef, `j` herbs, `h` chicken, `p` 
 #..~~..CCC..~~..#
 #.3...........4.#
 #...............#
-#CUUUMCGCWPCOKDT#
+#CUUUMCGTWPCORKD#
 #################
 ```
 A pot joins for 3 players and a board for 4.
@@ -834,7 +836,7 @@ Crates: `r` rice, `k` pork, `e` egg, `u` cucumber, `p` rice paper, `l` lettuce, 
 #h...B.~~.C....O#
 #t..3.......4..C#
 #C.............C#
-#CCCCTC~~CPCCKDC#
+#CCCCTC~~CPCRKDC#
 #################
 ```
 A pan joins for 3 players and a pot for 4.
@@ -852,7 +854,7 @@ Crates: `b` bread, `k` pork, `e` egg, `l` lettuce, `r` rice, `u` cucumber, `c` c
 #t..~~.....~~..C#
 #.3...~~~~~...4.#
 #...............#
-#CUUFFCPCOCKDTCC#
+#CUUFFCPCORKDTCC#
 #################
 ```
 A pot joins for 3 players and a grill for 4.

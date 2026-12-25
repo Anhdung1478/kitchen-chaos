@@ -836,7 +836,7 @@ export function putOnFloor(state: MatchState, tx: number, ty: number, init: Omit
   3. The reverse direction: every `heldItemId`, `station.itemId` and `contents` id points back to an item with that location. A non-present player holds nothing. Stations that don't hold items have `itemId null`. No id appears in two `contents` lists.
   4. Cookware has `contents.length ≤ capacity`; ingredients have no contents; a dirty stack has `dirty` with `plates + bowls ≥ 1`, and every other item has `dirty null`.
   5. An ingredient not lying directly on a grill has `burnTicks 0`; containers, the extinguisher and dirty stacks have `burnTicks 0`.
-  6. Plate and bowl conservation, contracts §5.8 plus G1: clean on stacks + live container items + `pendingReturns` + dirty counts on dirty returns and sinks + `dirty` of dirty-stack items + plate (bowl) respawns + `dirty.plates` (`bowls`) of pending dirty-stack respawns equals `profile.plateCount` (`bowlCount`).
+  6. Plate and bowl conservation, contracts §5.8 plus G1: clean on stacks + washed on racks + live container items + `pendingReturns` + dirty counts on dirty returns and sinks + `dirty` of dirty-stack items + plate (bowl) respawns + `dirty.plates` (`bowls`) of pending dirty-stack respawns equals `profile.plateCount` (`bowlCount`).
   7. Equipment: for each def in `level.initialEquipment`, live items of that def plus pending respawns of that def equal the initial count.
   8. Every station count (`clean`, `dirtyPlates`, `dirtyBowls`, `workTicks`) is ≥ 0.
 
@@ -986,7 +986,7 @@ export function putOnFloor(state: MatchState, tx: number, ty: number, init: Omit
   - Returns `true`.
 - `workWash`:
   - Returns `false` unless the station is a sink with `dirtyPlates + dirtyBowls > 0`.
-  - `workTicks += 1`. At `ticks(washSeconds)`: wash a plate if `dirtyPlates > 0`, else a bowl. Decrement that count, add 1 to `clean` on the lowest-id stack of that kind (it throws if there is none), set `workTicks = 0`, emit `washDone {stationId}`, and add 1 to `dishesWashed` of `slot`.
+  - `workTicks += 1`. At `ticks(washSeconds)`: wash a plate if `dirtyPlates > 0`, else a bowl. Decrement that count, add 1 to `rackPlates` or `rackBowls` of the dish rack beside the sink (it throws if there is none), set `workTicks = 0`, emit `washDone {stationId}`, and add 1 to `dishesWashed` of `slot`.
   - Returns `true`.
 - `workSpray`:
   - Returns `false` unless the station is burning.
@@ -997,8 +997,8 @@ export function putOnFloor(state: MatchState, tx: number, ty: number, init: Omit
 **Tests** (`useFixtureContent()`; LEVEL_KITCHEN; helpers from `testing/items.ts`):
 - A raw carrot on board 9: 89 calls leave it raw with `progressTicks 89`; the 90th chops it, with exactly one `chopDone` and `stats[0].itemsChopped === 1`. 45 calls, a pause, then 45 more also chop it.
 - A raw rice on a board → `false` (no chop transition). A chopped carrot → `false`. A burning board → `false`. An empty board → `false`. A counter → `false`.
-- Sink 20 with `dirtyPlates 1` and `dirtyBowls 1`: 150 calls → plate stack 7 `clean +1`, `dirtyPlates 0`, one `washDone {stationId 20}`. 150 more → bowl stack 8 `clean +1`. An empty sink → `false`. `stats[0].dishesWashed === 2`.
-- With two plate stacks (a test-local grid), the washed plate goes to the lower id.
+- Sink 20 with `dirtyPlates 1` and `dirtyBowls 1`: 150 calls → dish rack 19 `rackPlates +1`, `dirtyPlates 0`, one `washDone {stationId 20}`. 150 more → `rackBowls +1`. An empty sink → `false`. `stats[0].dishesWashed === 2`.
+- With two sinks (a test-local grid), each fills the dish rack beside it.
 - A burning counter: 89 calls leave it burning with `sprayTicks 89`; the 90th → `fire null` and `fireOut`. A non-burning station → `false`.
 - Extinguishing stove 16 with a pan at `burnTicks 840` → 480; with `burnTicks 300` → it stays 300.
 
@@ -1070,7 +1070,7 @@ export function addIngredientToCookware(state: MatchState, ingredientId: number,
 - `buildInteractView(state, slot)`:
   - `held`: the item view of the held item (recursive `contents`), or `null`.
   - Candidates: every station `{id, x, y}`, and every `onFloor` item `{id, tx, ty}`. `target = findTarget(body, candidates)`.
-  - A station view is `{ id, type, onFire: fire !== null, item, count, crateIngredient }`. `count` is `clean` for plate and bowl stacks, `dirtyPlates + dirtyBowls` for the sink and dirty return, and 0 otherwise.
+  - A station view is `{ id, type, onFire: fire !== null, item, count, crateIngredient }`. `count` is `clean` for plate and bowl stacks, `rackPlates + rackBowls` for a dish rack, `dirtyPlates + dirtyBowls` for the sink and dirty return, and 0 otherwise.
   - `dropTile = findDropTile(body, (x, y) => isFreeFloorTile(state, x, y))`; `menu = state.menu`.
 - `resolveInteract(state, slot, events)` does nothing for a non-present slot. Otherwise it builds the view, selects the rule, and applies it. In the list below, H = the held item, I = the target item and S = the target station; "pickup" and "place" mean the events `{slot, itemId}`; `lastHandler = slot` is set on every item that moves.
   - `takeFromCrate`: `createItem({ ingredient, def: S.crateIngredient, state: raw, loc: held, lastHandler })` → pickup.
@@ -1175,7 +1175,7 @@ crate 1 from (1.5, 2.5) facing 192; serving window 6 from (6.5, 2.5) facing 192;
   1. A fried-rice plate is served with `tryServe`.
   2. 420 ticks of `tickReturnsAndRespawns` (with `state.tick` advanced) bring `dirtyPlates 1` to 21.
   3. `resolveInteract` `takeDirty` at 21, then `loadSink` at 20.
-  4. 150 `workWash` calls → plate stack 7 `clean` is back to 3, with `washDone {20}`.
+  4. 150 `workWash` calls → dish rack 19 has the plate, with `washDone {20}`; taken from there and put on stack 7 its `clean` is back to 3.
   - `checkInvariants` is `[]` after every tick of the sequence, including the conservation sum (3 plates).
 
 **Done when:** `pnpm exec vitest run --project @kc/game-core packages/game-core/src/processing` passes, and `pnpm typecheck` and `pnpm lint` pass.
@@ -1365,7 +1365,7 @@ export function runFuzz(o: FuzzOptions): FuzzResult;
 
 **Tests** (`useFixtureContent()`; LEVEL_KITCHEN; seed s; `igniteStation` used to start fires):
 - Stove 16 burning: 599 calls spread nothing. Call 600 ignites `[12, 18][createRng(s).int(2)]` for s = 1, 2, 3 (the expectation is computed in the test with a fresh rng, because nothing else has used `state.rng`).
-- Counter 19 burning (its only neighbour station is sink 20): after 1200 calls nothing else burns, and `state.rng.next()` equals `createRng(s).next()` (the rng was untouched).
+- A counter whose only neighbour station is the trash burning: after 1200 calls nothing else burns, and `state.rng.next()` equals `createRng(s).next()` (the rng was untouched).
 - A station ignited during a call (by the spread) has `spreadTicks 0` after that call.
 - A raw carrot put on burning counter 10 is `burnt` after one call.
 - Fire never reaches a station that can't burn: for 20 seeds, ignite a random flammable station and run 6000 calls. Every burning station is a counter, board, stove or grill.
