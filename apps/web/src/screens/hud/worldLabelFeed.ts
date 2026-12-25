@@ -1,8 +1,8 @@
 // What the world labels show, derived from the entity view after each applied snapshot (never per
-// frame): which stations and burning tiles carry a ring and of which kind, the counts on plate and
-// bowl stacks, which chefs are on the field, where an event's short-lived label belongs, and whether
+// frame): which stations and burning tiles carry a ring and of which kind, the counts of the clean
+// plates and bowls on their stacks and on the dish racks, which chefs are on the field, where an event's short-lived label belongs, and whether
 // the serving window would take what a chef holds.
-import { getRecipe } from "@kc/game-content";
+import { getRecipe, type ContainerKind } from "@kc/game-content";
 import { isOut } from "../../game/coreAdapter";
 import type { EntityView, ItemView } from "../../game/entityView";
 import { isCookwareDef } from "../../game/view/cookware";
@@ -25,13 +25,6 @@ export interface HeldRingMark {
   progress: number;
 }
 
-export interface FloorRingMark {
-  itemId: number;
-  variant: RingVariant;
-  /** 0..1 */
-  progress: number;
-}
-
 export interface FireRingMark {
   /** The tile, "x,y". */
   key: string;
@@ -41,8 +34,10 @@ export interface FireRingMark {
   progress: number;
 }
 
+/** A pile of clean dishes of one kind; a dish rack has one of each. */
 export interface StackMark {
   stationId: number;
+  kind: ContainerKind;
   count: number;
 }
 
@@ -119,28 +114,6 @@ export function sameHeldRingSet(a: readonly HeldRingMark[], b: readonly HeldRing
   );
 }
 
-/** Every cookware vessel on the floor with partially or fully cooked contents, in item id order. */
-export function floorRingsOf(view: EntityView): FloorRingMark[] {
-  const out: FloorRingMark[] = [];
-  for (const item of view.items.values()) {
-    if (item.loc.t !== "floor") continue;
-    const ring = vesselRing(item, view);
-    if (ring !== null) out.push({ itemId: item.id, ...ring });
-  }
-  return out;
-}
-
-/** True when both lists ring the same floor cookware items with the same variants (progress is ignored). */
-export function sameFloorRingSet(
-  a: readonly FloorRingMark[],
-  b: readonly FloorRingMark[],
-): boolean {
-  return (
-    a.length === b.length &&
-    a.every((r, i) => r.itemId === b[i]?.itemId && r.variant === b[i]?.variant)
-  );
-}
-
 /** Every burning floor tile somebody has sprayed at, with how far it is put out. */
 export function fireRingsOf(view: EntityView): FireRingMark[] {
   const out: FireRingMark[] = [];
@@ -155,17 +128,20 @@ export function sameFireRingSet(a: readonly FireRingMark[], b: readonly FireRing
   return a.length === b.length && a.every((r, i) => r.key === b[i]?.key);
 }
 
-/** How many plates or bowls a station has in its stack; 0 for any other station. */
-export function stackCount(s: { type: string; plates: number; bowls: number }): number {
-  return s.type === "plate-stack" ? s.plates : s.type === "bowl-stack" ? s.bowls : 0;
+/** The clean dishes on a stack or a dish rack; null for any other station (the sink's are dirty). */
+export function cleanDishes<S extends { type: string; plates: number; bowls: number }>(
+  s: S,
+): S | null {
+  return s.type === "plate-stack" || s.type === "bowl-stack" || s.type === "dish-rack" ? s : null;
 }
 
-/** The clean count of every plate and bowl stack holding at least one. */
+/** Every pile of clean plates and of clean bowls with at least one dish. */
 export function stacksOf(view: EntityView): StackMark[] {
   const out: StackMark[] = [];
   for (const s of view.stations.values()) {
-    const count = stackCount(s);
-    if (count > 0) out.push({ stationId: s.id, count });
+    const { plates, bowls } = cleanDishes(s) ?? { plates: 0, bowls: 0 };
+    if (plates > 0) out.push({ stationId: s.id, kind: "plate", count: plates });
+    if (bowls > 0) out.push({ stationId: s.id, kind: "bowl", count: bowls });
   }
   return out;
 }
@@ -173,7 +149,10 @@ export function stacksOf(view: EntityView): StackMark[] {
 export function sameStacks(a: readonly StackMark[], b: readonly StackMark[]): boolean {
   return (
     a.length === b.length &&
-    a.every((s, i) => s.stationId === b[i]?.stationId && s.count === b[i]?.count)
+    a.every((s, i) => {
+      const o = b[i];
+      return s.stationId === o?.stationId && s.kind === o.kind && s.count === o.count;
+    })
   );
 }
 

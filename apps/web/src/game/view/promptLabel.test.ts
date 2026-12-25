@@ -59,6 +59,23 @@ describe("promptLabel", () => {
     expect(promptLabel(tEn, prompt({}), viewWith(["board"], []), 0).spaceKey).toBeNull();
   });
 
+  it("names the dish a rack gives, and the last dish of a stack like one on a counter", () => {
+    const take = prompt({
+      target: crate,
+      interact: { kind: "takeClean", dish: "bowl" },
+      subject: "bowl",
+    });
+    expect(eText("en", take, viewWith(["dish-rack"], []))).toBe("Take a Bowl");
+    expect(eText("vi", take, viewWith(["dish-rack"], []))).toBe("Lấy một Tô");
+    const pick = prompt({ target: crate, interact: { kind: "pickUp" }, subject: "plate" });
+    const plate = [makeItemSnap(5, { t: "station", id: 1 }, { def: "plate" })];
+    for (const lang of ["en", "vi"] as const) {
+      expect(eText(lang, pick, viewWith(["plate-stack"], plate))).toBe(
+        eText(lang, pick, viewWith(["counter"], plate)),
+      );
+    }
+  });
+
   it("names the target item in its state (pick up chopped pork from a board)", () => {
     const view = viewWith(
       ["board"],

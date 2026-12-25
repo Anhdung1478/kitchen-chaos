@@ -1,4 +1,4 @@
-import { getRecipe, type RecipeDef } from "@kc/game-content";
+import { getRecipe, type ContainerKind, type RecipeDef } from "@kc/game-content";
 import {
   useCallback,
   useEffect,
@@ -37,24 +37,21 @@ import { useViewport } from "../../ui/useViewport";
 import styles from "./WorldLabels.module.css";
 import {
   canHandIn,
+  cleanDishes,
   fieldSlots,
   fireRingsOf,
-  floorRingsOf,
   heldRingsOf,
   ringsOf,
   sameFireRingSet,
-  sameFloorRingSet,
   sameHeldRingSet,
   sameRingSet,
   sameSlots,
   sameStacks,
   servingWindowNear,
-  stackCount,
   stacksOf,
   stationOfItem,
   windowPassesOf,
   type FireRingMark,
-  type FloorRingMark,
   type HeldRingMark,
   type RingMark,
   type StackMark,
@@ -79,11 +76,8 @@ export const NAME_LIFT = 2.35;
 const OVER_CHEF_LIFT = 2.1;
 export const HELD_RING_LIFT = 1.05 * MATCH_CHEF_SCALE;
 export const HELD_RING_FORWARD = 0.42 * MATCH_CHEF_SCALE;
-const FLOOR_RING_LIFT = 0.55;
 /** In the upper half of the flames over a burning tile. */
 export const FIRE_RING_LIFT = 0.55;
-/** Height of a floor item's prompt point; a station's is its progress ring's centre. */
-export const PROMPT_LIFT = 0.3;
 /**
  * Between the prompt and the middle of its target, in tiles as wide as one is on screen: the prompt's
  * edge is on the border of the tile, and what is in the tile is whole. In pixels it is never less than
@@ -94,7 +88,15 @@ const RING_CLEARANCE = 28;
 /** How big the acting chef is drawn, around the point `CHEF_MID` above the floor (CSS pixels). */
 export const CHEF_MID = 0.9;
 export const CHEF_SIZE = { w: 56, h: 100 } as const;
-const STACK_LIFT = 0.35;
+/**
+ * A count hangs over the middle of its pile, this far above where the next dish would lie: clear of the
+ * far edge of the top dish, which the slanting camera shows higher up. The dishes on a rack are smaller.
+ */
+export const COUNT_LIFT = { stack: 0.58, rack: 0.42 } as const;
+/** The two counts of a rack are this much further apart than its two piles, in tiles for each. */
+export const COUNT_SPREAD = 0.26;
+/** The counts of the dishes: the prompt keeps clear of them, and they of each other. */
+export const COUNT_GROUP = "count";
 /**
  * The tip of the hand-in arrow, above the top of a window's counter: high enough that the whole arrow
  * stands clear of the header and its posts.
@@ -121,7 +123,7 @@ export const PROMPT_PLACE = {
   clearanceTiles: PROMPT_CLEARANCE,
   avoidSize: CHEF_SIZE,
   avoidFood: true,
-  avoidGroups: [NAME_TAG_GROUP, HELD_RING_GROUP],
+  avoidGroups: [NAME_TAG_GROUP, HELD_RING_GROUP, COUNT_GROUP],
 } as const satisfies Placement;
 
 /** How much it matters that a name tag leaves these in sight: held, laid down, in a crate or a stack. */
@@ -151,16 +153,30 @@ export function listObstacles(
   if (lookup === null) return;
   for (const s of view.stations.values()) {
     const laid = view.onStation(s.id) !== null;
-    if (!laid && s.type !== "crate" && stackCount(s) === 0) continue;
+    const dishes = cleanDishes(s);
+    const stacked = dishes !== null && dishes.plates + dishes.bowls > 0;
+    if (!laid && s.type !== "crate" && !stacked) continue;
     if (!lookup.itemAnchor(s.id, foodPoint)) continue;
     const { x, y, z } = foodPoint;
-    add(x, y + 0.13, z, 0.68, 0.62, laid ? FOOD_LAID : FOOD_STORED);
+    // A pile hides nothing of itself: the box is as much higher as the pile is, as the camera shows it.
+    let rise = 0;
+    for (const kind of stacked ? DISH_KINDS : []) {
+      if (lookup.pileTop(s.id, kind, pilePoint)) rise = Math.max(rise, pilePoint.y - y);
+    }
+    const seen = rise * UPRIGHT_SHOWN;
+    // The two piles of a rack stand towards two corners of its tile.
+    if (s.type === "dish-rack") add(x, y + rise / 2, z, 0.9, 0.78 + seen, FOOD_STORED);
+    else add(x, y + 0.13 + rise / 2, z, 0.68, 0.62 + seen, laid ? FOOD_LAID : FOOD_STORED);
   }
 }
 
 type World = (out: Vector3) => boolean;
 
 const foodPoint = new Vector3();
+const pilePoint = new Vector3();
+const DISH_KINDS: readonly ContainerKind[] = ["plate", "bowl"];
+/** How much of a height the camera shows, which looks down at 55 degrees. */
+const UPRIGHT_SHOWN = Math.cos((55 * Math.PI) / 180);
 const HIDDEN = { visibility: "hidden" } as const;
 
 /** The chef as the last frame drew it; null for one who is away or knocked out. */
@@ -199,6 +215,19 @@ function stationPoint(id: number, at: "item" | "ring", lift: number): World {
     if (lookup === null) return false;
     const found = at === "item" ? lookup.itemAnchor(id, out) : lookup.ringAnchor(id, out);
     if (!found) return false; // a station the level does not have: hidden, not at the origin
+    out.y += lift;
+    return true;
+  };
+}
+
+/** Over the pile of `kind` on a station; with a pile of the other kind there too, a little away from that one. */
+export function countPoint(id: number, kind: ContainerKind, lift: number): World {
+  return (out) => {
+    const lookup = sceneLookup();
+    if (lookup === null || !lookup.pileTop(id, kind, out)) return false;
+    if (lookup.pileTop(id, kind === "plate" ? "bowl" : "plate", pilePoint)) {
+      out.x += COUNT_SPREAD * Math.sign(out.x - pilePoint.x);
+    }
     out.y += lift;
     return true;
   };
@@ -304,13 +333,8 @@ function PromptTag({ runtime, t }: { runtime: MatchRuntime; t: T }) {
       if (!shown.current) return false;
       const target = useTargetStore.getState().prompt?.target ?? null;
       if (target === null) return chefPoint(runtime.mySlot, OVER_CHEF_LIFT)(out);
-      if (target.kind === "station") {
-        return stationPoint(target.stationId, "ring", 0)(out);
-      }
-      const item = runtime.view.items.get(target.itemId);
-      if (item === undefined || item.loc.t !== "floor") return false;
-      out.set(item.loc.x, PROMPT_LIFT, item.loc.y);
-      return true;
+      if (target.kind === "station") return stationPoint(target.stationId, "ring", 0)(out);
+      return false; // nothing lies on the floor
     },
     [runtime],
   );
@@ -415,46 +439,6 @@ function HeldRing({ mark, els }: { mark: HeldRingMark; els: Map<number, SVGSVGEl
         initial={mark.progress}
         ringRef={ringRef}
       />
-    </Anchored>
-  );
-}
-
-/** A ring over cookware sitting on a floor tile when its contents have cooking progress or are cooked. */
-function FloorRing({
-  mark,
-  runtime,
-  els,
-}: {
-  mark: FloorRingMark;
-  runtime: MatchRuntime;
-  els: Map<number, SVGSVGElement>;
-}) {
-  const { itemId } = mark;
-  const ringRef = useCallback(
-    (svg: SVGSVGElement | null) => {
-      if (svg === null) els.delete(itemId);
-      else els.set(itemId, svg);
-    },
-    [els, itemId],
-  );
-  const world = useCallback<World>(
-    (out) => {
-      const item = runtime.view.items.get(itemId);
-      if (item === undefined || item.loc.t !== "floor") return false;
-      out.set(item.loc.x, FLOOR_RING_LIFT, item.loc.y);
-      return true;
-    },
-    [runtime, itemId],
-  );
-  return (
-    <Anchored
-      id={`floor-ring-${itemId}`}
-      world={world}
-      centred
-      data-testid={`floor-ring-${itemId}`}
-      data-variant={mark.variant}
-    >
-      <ProgressRing variant={mark.variant} size={32} initial={mark.progress} ringRef={ringRef} />
     </Anchored>
   );
 }
@@ -651,13 +635,11 @@ function Labels({ runtime }: { runtime: MatchRuntime }) {
   const [slots, setSlots] = useState(() => fieldSlots(view));
   const [rings, setRings] = useState<RingMark[]>(() => ringsOf(view));
   const [heldRings, setHeldRings] = useState<HeldRingMark[]>(() => heldRingsOf(view));
-  const [floorRings, setFloorRings] = useState<FloorRingMark[]>(() => floorRingsOf(view));
   const [fireRings, setFireRings] = useState<FireRingMark[]>(() => fireRingsOf(view));
   const [stacks, setStacks] = useState<StackMark[]>(() => stacksOf(view));
   const [transients, setTransients] = useState<Transient[]>([]);
   const ringEls = useRef(new Map<number, SVGSVGElement>()).current;
   const heldRingEls = useRef(new Map<number, SVGSVGElement>()).current;
-  const floorRingEls = useRef(new Map<number, SVGSVGElement>()).current;
   const fireRingEls = useRef(new Map<string, SVGSVGElement>()).current;
 
   const tags = useOwnTag(slots.includes(runtime.mySlot));
@@ -699,12 +681,6 @@ function Labels({ runtime }: { runtime: MatchRuntime }) {
           const el = heldRingEls.get(r.slot);
           if (el !== undefined) setRingValue(el, r.progress);
         }
-        const nextFloorRings = floorRingsOf(view);
-        setFloorRings((prev) => (sameFloorRingSet(prev, nextFloorRings) ? prev : nextFloorRings));
-        for (const r of nextFloorRings) {
-          const el = floorRingEls.get(r.itemId);
-          if (el !== undefined) setRingValue(el, r.progress);
-        }
         const nextFireRings = fireRingsOf(view);
         setFireRings((prev) => (sameFireRingSet(prev, nextFireRings) ? prev : nextFireRings));
         for (const r of nextFireRings) {
@@ -742,7 +718,7 @@ function Labels({ runtime }: { runtime: MatchRuntime }) {
       off();
       for (const timer of timers) clearTimeout(timer);
     };
-  }, [runtime, view, ringEls, heldRingEls, floorRingEls, fireRingEls]);
+  }, [runtime, view, ringEls, heldRingEls, fireRingEls]);
 
   // A spectator or a removed local player sees nothing.
   if (!mine) return null;
@@ -792,27 +768,26 @@ function Labels({ runtime }: { runtime: MatchRuntime }) {
       {heldRings.map((mark) => (
         <HeldRing key={`${mark.slot}:${mark.variant}`} mark={mark} els={heldRingEls} />
       ))}
-      {floorRings.map((mark) => (
-        <FloorRing
-          key={`${mark.itemId}:${mark.variant}`}
-          mark={mark}
-          runtime={runtime}
-          els={floorRingEls}
-        />
-      ))}
       {fireRings.map((mark) => (
         <FireRing key={mark.key} mark={mark} els={fireRingEls} />
       ))}
-      {stacks.map((s) => (
-        <Anchored
-          key={`stack-${s.stationId}`}
-          id={`stack-${s.stationId}`}
-          world={stationPoint(s.stationId, "ring", -STACK_LIFT)}
-          data-testid={`stack-${s.stationId}`}
-        >
-          <span className={styles.stack}>{t("hud.stackCount", { n: s.count })}</span>
-        </Anchored>
-      ))}
+      {stacks.map(({ stationId, kind, count }) => {
+        const on = view.stations.get(stationId)?.type === "dish-rack" ? "rack" : "stack";
+        const id = `${on}-${stationId}-${kind}`;
+        return (
+          <Anchored
+            key={id}
+            id={id}
+            world={countPoint(stationId, kind, COUNT_LIFT[on])}
+            group={COUNT_GROUP}
+            data-testid={id}
+          >
+            <span className={cx(styles.stack, on === "rack" && styles.onRack)}>
+              {t("hud.stackCount", { n: count })}
+            </span>
+          </Anchored>
+        );
+      })}
       {transients.map((x) => {
         const id = `fx-${x.key}`;
         if (x.kind === "bubble") {

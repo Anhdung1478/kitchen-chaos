@@ -1,9 +1,16 @@
 // How the kitchen scene is wired to the runtime: effects from events, the gangplank, when the
 // station layer runs, StrictMode and a new runtime (rejoin).
 import { render } from "@testing-library/react";
-import { buildLevel, createRendererKit, type LevelView, type RendererKit } from "@kc/game-renderer";
+import {
+  buildLevel,
+  createRendererKit,
+  getStackCounts,
+  stackPoint,
+  type LevelView,
+  type RendererKit,
+} from "@kc/game-renderer";
 import { StrictMode } from "react";
-import { OrthographicCamera, Scene } from "three";
+import { Box3, OrthographicCamera, Scene, Vector3, type Mesh } from "three";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MatchRuntime } from "../game/runtime";
 import {
@@ -18,7 +25,7 @@ import { clearFrame, publishFrame } from "./frameBus";
 import { KitContext } from "./kit";
 import { KitchenScene, mountKitchen, type Kitchen } from "./KitchenScene";
 import { levelLayoutFrom } from "./levelLayout";
-import { StationLayer } from "./StationLayer";
+import { HOP_SECONDS, StationLayer } from "./StationLayer";
 import { makeTestRuntime, type TestRuntime } from "./testing/testRuntime";
 
 type FrameCallback = (state: unknown, dt: number) => void;
@@ -216,6 +223,114 @@ describe("mountKitchen wiring", () => {
     const stack = stationOf(rt.runtime, "plate-stack");
     snapshot(rt.runtime, { stations: [makeStationSnap(stack, { plates: 2 })] });
     expect(sync).toHaveBeenCalledTimes(3);
+  });
+
+  describe("a washed dish", () => {
+    /** The kitchen after a dish was washed into the rack beside the sink. */
+    function washed(over: { plates?: number; bowls?: number }, before = {}) {
+      const rt = newRuntime();
+      const sink = stationOf(rt.runtime, "sink");
+      const rack = stationOf(rt.runtime, "dish-rack");
+      const k = mountOn(rt);
+      snapshot(rt.runtime, {
+        stations: [makeStationSnap(sink, { plates: 2 }), makeStationSnap(rack, before)],
+      });
+      const start = stackPoint(level.station(sink), "plate")!;
+      snapshot(rt.runtime, {
+        stations: [makeStationSnap(sink, { plates: 1 }), makeStationSnap(rack, over)],
+      });
+      const model = level.station(rack);
+      const pile = model.getObjectByName("stack") as Mesh;
+      /** The middle of the dish on its way: that of the last corners of the pile, a whole plate. */
+      const corners = 3 * 336;
+      const dish = () => {
+        const p = pile.geometry.getAttribute("position");
+        const box = new Box3();
+        for (let i = p.count - corners; i < p.count; i += 1) {
+          box.expandByPoint(new Vector3().fromBufferAttribute(p, i).applyMatrix4(pile.matrixWorld));
+        }
+        return box.getCenter(new Vector3());
+      };
+      return { rt, k, sink, rack, model, pile, start, dish };
+    }
+
+    it("jumps from the basin onto the rack's pile of its kind, and counts there once it has landed", () => {
+      const { k, model, pile, start, dish } = washed({ plates: 1, bowls: 2 }, { bowls: 2 });
+      const end = stackPoint(model, "plate")!;
+      expect(getStackCounts(model)).toEqual({ plates: 0, bowls: 2 });
+      expect(pile.visible).toBe(true);
+      expect(Math.hypot(dish().x - start.x, dish().z - start.z)).toBeLessThan(0.05);
+      let highest = 0;
+      let before = Infinity;
+      for (let t = 0; t < HOP_SECONDS - 0.02; t += 1 / 60) {
+        k.frame(null, 1 / 60);
+        const at = dish();
+        highest = Math.max(highest, at.y);
+        const left = Math.hypot(at.x - end.x, at.z - end.z);
+        expect(left).toBeLessThan(before);
+        before = left;
+      }
+      expect(highest).toBeGreaterThan(end.y + 0.3);
+      expect(before).toBeLessThan(0.1);
+      k.frame(null, 0.05);
+      expect(getStackCounts(model)).toEqual({ plates: 1, bowls: 2 });
+    });
+
+    it("is simply there under reduced motion, and in a match joined or synchronised again", () => {
+      kit.setReducedMotion(true);
+      const still = washed({ plates: 1 });
+      expect(getStackCounts(still.model)).toEqual({ plates: 1, bowls: 0 });
+      kit.setReducedMotion(false);
+      snapshot(still.rt.runtime, {
+        stations: [makeStationSnap(still.rack, { plates: 3, bowls: 1 })],
+      });
+      expect(getStackCounts(still.model)).toEqual({ plates: 3, bowls: 1 });
+    });
+
+    it("lands at once when the next one comes or a chef takes one from the rack", () => {
+      const { rt, k, rack, model } = washed({ plates: 1 });
+      snapshot(rt.runtime, { stations: [makeStationSnap(rack, { plates: 2 })] });
+      expect(getStackCounts(model)).toEqual({ plates: 1, bowls: 0 });
+      snapshot(rt.runtime, { stations: [makeStationSnap(rack, { plates: 1 })] });
+      expect(getStackCounts(model)).toEqual({ plates: 1, bowls: 0 });
+      k.frame(null, 1);
+      expect(getStackCounts(model)).toEqual({ plates: 1, bowls: 0 });
+    });
+
+    it("leaves nothing in the air when the kitchen goes", () => {
+      const { k, model } = washed({ plates: 1 });
+      k.dispose();
+      kitchen = null;
+      expect(getStackCounts(model)).toEqual({ plates: 1, bowls: 0 });
+    });
+  });
+
+  it("stands the last plate of a stack, with food in it, where it stood as a clean one", () => {
+    const rt = newRuntime();
+    const stack = stationOf(rt.runtime, "plate-stack");
+    const k = mountOn(rt);
+    snapshot(rt.runtime, { stations: [makeStationSnap(stack, { plates: 1 })] });
+    const model = level.station(stack);
+    scene.updateMatrixWorld(true);
+    const box = new Box3().setFromObject(model.getObjectByName("stack")!);
+    const inside = (index: number) => ({ t: "in", item: 40, index }) as const;
+    snapshot(rt.runtime, {
+      stations: [makeStationSnap(stack)],
+      items: [
+        makeItemSnap(40, { t: "station", id: stack }, { def: "plate" }),
+        makeItemSnap(41, inside(0), { def: "bread", state: "cooked", method: "grill" }),
+        makeItemSnap(42, inside(1), { def: "pork", state: "cooked", method: "grill" }),
+      ],
+    });
+    expect(getStackCounts(model)).toEqual({ plates: 0, bowls: 0 });
+    const dish = k.items.objectFor(40)!;
+    expect(dish.visible).toBe(true);
+    scene.updateMatrixWorld(true);
+    const at = new Box3().setFromObject(dish);
+    expect(at.min.y).toBeCloseTo(box.min.y, 2);
+    for (const axis of ["x", "z"] as const) {
+      expect((at.min[axis] + at.max[axis]) / 2).toBeCloseTo((box.min[axis] + box.max[axis]) / 2, 1);
+    }
   });
 });
 

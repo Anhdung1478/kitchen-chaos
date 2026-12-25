@@ -155,6 +155,12 @@
   font-weight: 800;
 }
 
+/* Two of them stand side by side over one tile. */
+.onRack {
+  min-width: calc(1.25 * var(--kc-unit));
+  padding: 0 calc(0.1875 * var(--kc-unit));
+}
+
 .pop {
   color: var(--kc-gold-200);
   font-family: var(--kc-font-display);

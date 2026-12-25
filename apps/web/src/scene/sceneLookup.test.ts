@@ -1,4 +1,9 @@
-import type { LevelView } from "@kc/game-renderer";
+import {
+  createRendererKit,
+  setArrivingDish,
+  setStackCounts,
+  type LevelView,
+} from "@kc/game-renderer";
 import { Mesh, Vector3 } from "three";
 import { describe, expect, it } from "vitest";
 import {
@@ -14,6 +19,7 @@ const make = (): SceneLookup => ({
   itemObject: () => null,
   itemAnchor: () => true,
   ringAnchor: () => true,
+  pileTop: () => true,
 });
 
 describe("scene lookup registry", () => {
@@ -48,6 +54,7 @@ describe("levelViewLookup", () => {
     const lookup = levelViewLookup(
       {
         layout: { stations: [{ id: 3 }, { id: 5 }] } as unknown as LevelView["layout"],
+        station: () => new Mesh(),
         stationProxy: (id) => (id === 3 ? proxy : new Mesh()),
         itemAnchor: (id, out = new Vector3()) => out.set(id, 0.62, 0),
         ringAnchor: (id, out = new Vector3()) => out.set(id, 1.2, 0),
@@ -71,6 +78,7 @@ describe("levelViewLookup", () => {
     const lookup = levelViewLookup(
       {
         layout: { stations: [{ id: 3 }] } as unknown as LevelView["layout"],
+        station: fail,
         stationProxy: fail,
         itemAnchor: fail,
         ringAnchor: fail,
@@ -81,6 +89,42 @@ describe("levelViewLookup", () => {
     expect(lookup.stationProxy(99)).toBeNull();
     expect(lookup.itemAnchor(99, out)).toBe(false);
     expect(lookup.ringAnchor(99, out)).toBe(false);
+    expect(lookup.pileTop(99, "plate", out)).toBe(false);
     expect(out.toArray()).toEqual([1, 2, 3]);
+  });
+
+  it("finds the top of each pile as it is drawn, and none where no such dish is seen", () => {
+    const kit = createRendererKit();
+    const rack = kit.registry.createSync("station:dish-rack");
+    const plain = kit.registry.createSync("station:counter");
+    const none = () => {
+      throw new Error("not asked for");
+    };
+    const lookup = levelViewLookup(
+      {
+        layout: { stations: [{ id: 3 }, { id: 4 }] } as unknown as LevelView["layout"],
+        station: (id) => (id === 3 ? rack : plain),
+        stationProxy: none,
+        itemAnchor: none,
+        ringAnchor: none,
+      },
+      () => null,
+    );
+    const height = (kind: "plate" | "bowl") => {
+      const out = new Vector3();
+      return lookup.pileTop(3, kind, out) ? out.y : null;
+    };
+    expect([height("plate"), height("bowl")]).toEqual([null, null]);
+    setArrivingDish(rack, { kind: "plate", at: new Vector3(1, 1, 0) });
+    expect(height("plate")).toBeNull();
+    setStackCounts(rack, { plates: 1, bowls: 0 });
+    const one = height("plate") ?? 0;
+    expect(one).toBeGreaterThan(0.62);
+    expect(height("bowl")).toBeNull();
+    setStackCounts(rack, { plates: 4, bowls: 2 });
+    expect(height("plate")).toBeGreaterThan(one + 0.2);
+    expect(height("bowl")).toBeGreaterThan(one);
+    expect(lookup.pileTop(4, "plate", new Vector3())).toBe(false);
+    kit.dispose();
   });
 });

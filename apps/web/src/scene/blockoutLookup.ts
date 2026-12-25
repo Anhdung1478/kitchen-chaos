@@ -49,6 +49,13 @@ export function createBlockoutLookup(level: LevelRuntime): BlockoutLookup {
       out.set(s.x + 0.5, DIMENSIONS.counterTop + RING_LIFT, s.y + 0.5);
       return true;
     },
+    // Blocks show no dishes: a count hangs over the middle of its station.
+    pileTop(id, _kind, out: Vector3) {
+      const s = tile(id);
+      if (s === null) return false;
+      out.set(s.x + 0.5, DIMENSIONS.counterTop, s.y + 0.5);
+      return true;
+    },
     dispose() {
       proxies.clear();
       geometry.dispose();

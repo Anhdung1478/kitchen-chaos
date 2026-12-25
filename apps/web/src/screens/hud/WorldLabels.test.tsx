@@ -181,7 +181,7 @@ describe("WorldLabels", () => {
     act(() => useTargetStore.getState().set(takePork));
     publishFrame(runtime.frame(1000));
     const place = register.mock.calls.find(([id]) => id === "prompt")?.[3]?.place;
-    expect(place?.avoidGroups).toEqual(["nametag", "held-ring"]);
+    expect(place?.avoidGroups).toEqual(["nametag", "held-ring", "count"]);
     expect(register.mock.calls.find(([id]) => id === "name-0")?.[3]?.group).toBe("nametag");
     const out = new Vector3();
     // a target at a station: the acting chef is drawn near it, so the prompt keeps clear of the chef
@@ -346,7 +346,21 @@ describe("WorldLabels", () => {
     const stack = stationIdAt(runtime, 2, 8);
     render(<WorldLabels />);
     act(() => runtime.onSnapshot(makeDelta(201, { stations: [{ id: stack, plates: 3 }] })));
-    expect(screen.getByTestId(`stack-${stack}`)).toHaveTextContent("×3");
+    expect(screen.getByTestId(`stack-${stack}-plate`)).toHaveTextContent("×3");
+  });
+
+  it("counts the plates and the bowls on a dish rack, each kind on its own", () => {
+    const runtime = mount();
+    const rack = stationIdAt(runtime, 3, 8);
+    render(<WorldLabels />);
+    act(() =>
+      runtime.onSnapshot(makeDelta(201, { stations: [{ id: rack, plates: 2, bowls: 3 }] })),
+    );
+    expect(screen.getByTestId(`rack-${rack}-plate`)).toHaveTextContent("×2");
+    expect(screen.getByTestId(`rack-${rack}-bowl`)).toHaveTextContent("×3");
+    act(() => runtime.onSnapshot(makeDelta(204, { stations: [{ id: rack, bowls: 1 }] })));
+    expect(screen.queryByTestId(`rack-${rack}-plate`)).toBeNull();
+    expect(screen.getByTestId(`rack-${rack}-bowl`)).toHaveTextContent("×1");
   });
 
   it("hides a station label the scene lookup does not know instead of drawing it at the origin", () => {
@@ -354,7 +368,7 @@ describe("WorldLabels", () => {
     const stack = stationIdAt(runtime, 2, 8);
     render(<WorldLabels />);
     act(() => runtime.onSnapshot(makeDelta(201, { stations: [{ id: stack, plates: 3 }] })));
-    const label = screen.getByTestId(`stack-${stack}`);
+    const label = screen.getByTestId(`stack-${stack}-plate`);
     anchors.project(camera(), { width: 1280, height: 720 });
     expect(label.style.visibility).toBe("visible");
     const off = registerSceneLookup(
@@ -363,6 +377,7 @@ describe("WorldLabels", () => {
         itemObject: () => null,
         itemAnchor: () => false,
         ringAnchor: () => false,
+        pileTop: () => false,
       },
       1,
     );

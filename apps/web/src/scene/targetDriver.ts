@@ -23,6 +23,7 @@ const STACK_TYPES: ReadonlySet<string> = new Set([
   "bowl-stack",
   "sink",
   "dirty-return",
+  "dish-rack",
 ]);
 
 function sameTarget(a: Target | null, b: Target | null): boolean {

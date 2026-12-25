@@ -1,7 +1,8 @@
 // How the scene's label and highlight layer finds the 3D things a prompt is about, whichever level
 // view is mounted: the blockout's (registered by TargetLayer at priority 0) or the renderer's
 // LevelView with the item layer (registered by the kitchen scene at a higher priority).
-import type { LevelView } from "@kc/game-renderer";
+import type { ContainerKind } from "@kc/game-content";
+import { getStackCounts, stackPoint, type LevelView } from "@kc/game-renderer";
 import type { Object3D, Vector3 } from "three";
 
 export interface SceneLookup {
@@ -16,6 +17,11 @@ export interface SceneLookup {
   itemAnchor(id: number, out: Vector3): boolean;
   /** Writes the world point of the station's progress ring (LevelView.ringAnchor); false if unknown. */
   ringAnchor(id: number, out: Vector3): boolean;
+  /**
+   * Writes the world point just above the station's pile of clean dishes of that kind as it is drawn now
+   * (stackPoint); false when no such dish is seen there, a dish that is still on its way included.
+   */
+  pileTop(id: number, kind: ContainerKind, out: Vector3): boolean;
 }
 
 interface Registration {
@@ -68,7 +74,7 @@ export function sceneLookupVersion(): number {
  * items.objectFor(id)), 1)`, and the returned function called on unmount.
  */
 export function levelViewLookup(
-  levelView: Pick<LevelView, "layout" | "stationProxy" | "itemAnchor" | "ringAnchor">,
+  levelView: Pick<LevelView, "layout" | "station" | "stationProxy" | "itemAnchor" | "ringAnchor">,
   objectFor: (itemId: number) => Object3D | null,
 ): SceneLookup {
   // The level view throws for a station it does not have; the lookup reports it instead.
@@ -85,6 +91,13 @@ export function levelViewLookup(
       if (!known.has(id)) return false;
       levelView.ringAnchor(id, out);
       return true;
+    },
+    pileTop(id, kind, out) {
+      if (!known.has(id)) return false;
+      const model = levelView.station(id);
+      const counts = getStackCounts(model);
+      if (counts === null || (kind === "plate" ? counts.plates : counts.bowls) === 0) return false;
+      return stackPoint(model, kind, out) !== null;
     },
   };
 }
