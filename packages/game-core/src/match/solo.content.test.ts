@@ -4,6 +4,10 @@
 // weights and the deadlines are those of one player; the driver checks every invariant after every tick,
 // and this file checks that the chef never moves faster than it can walk (but for the push off the
 // gangplank in the tick it retracts, a rule of the game).
+//
+// The seeds here are examples, not a rate. Measured once, not by this file, on 2026-12-25 on seeds 1001
+// to 1080: no star in night-market 11, dinner-rush 10, floating-restaurant 9, slow-simmer 4,
+// starter-kitchen 1 of 80 matches, and in none on the other stages of these chapters.
 import { CHAPTERS, getLevel, type LevelDef } from "@kc/game-content";
 import { describe, expect, it } from "vitest";
 import { content } from "../content";

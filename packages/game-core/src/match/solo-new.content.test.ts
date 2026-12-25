@@ -6,13 +6,12 @@
 // spare, and every stage can be won alone. They are examples, not a rate.
 //
 // How often the scripted chef gets no star, measured once, not by this file, on 2026-12-25 with the
-// deadlines of the levels as they are now:
-// - 6-5 crater-kitchen: 18 of 160 matches (seeds 201 to 360), about 1 in 9. Fires get out of hand and
-//   too few dishes are served.
-// - rush-hour 13 of 80, above-the-clouds 7, lava-river 8 (seeds 1 to 80). The deadlines a lone chef has
-//   there were chosen on seeds 1 to 40.
-// - warm-ground 3 of 40, ash-rain 1, hot-stones 3 (seeds 1 to 40).
-// - Every other stage of chapters 4 and 5: none in seeds 1 to 40.
+// deadlines of the levels as they are now, on seeds 1001 to 1080, which were not used to choose them:
+// rush-hour 16, above-the-clouds 14, hot-stones 12, crater-kitchen 10, lava-river 8, warm-ground 5,
+// ash-rain 2 of 80 matches; every other stage of chapters 4 to 6 none. With the deadlines from before
+// they were halved: hot-stones 1, crater-kitchen 5, and none elsewhere. On seeds 1 to 80, where the
+// deadlines of rush-hour, above-the-clouds and lava-river were chosen in part, it is 14, 7 and 8, and
+// crater-kitchen lost 18 of 160 on seeds 201 to 360: a few dozen seeds say little.
 // An order runs out in many of the matches that are won: with two open orders and one chef who makes one
 // dish at a time, the second often waits too long.
 //
