@@ -44,11 +44,10 @@ const raw = {
         "curry-rice": 20,
         "banh-mi": 20,
       },
-      // More than the balance rules allow: a named exception of the chapter test, for the time that
-      // fires keep a lone chef off the stations (docs/balance.md, Chapter 6).
-      deadlineMultiplier: 3.4,
+      // Longer for a lone chef than in the other stages (docs/balance.md, "Longer waits alone").
+      deadlineMultiplier: 6.8,
       // From the balance model (docs/balance.md): an estimate, not a playtest. Easy to retune.
-      starThresholds: [65, 120, 220],
+      starThresholds: [65, 120, 185],
       plateCount: 3,
       bowlCount: 0,
       extraStations: [],
@@ -65,7 +64,7 @@ const raw = {
       },
       deadlineMultiplier: 1.68,
       // From the balance model (docs/balance.md): an estimate, not a playtest. Easy to retune.
-      starThresholds: [110, 275, 455],
+      starThresholds: [95, 235, 430],
       plateCount: 4,
       bowlCount: 0,
       extraStations: [],
@@ -82,7 +81,7 @@ const raw = {
       },
       deadlineMultiplier: 1.4,
       // From the balance model (docs/balance.md): an estimate, not a playtest. Easy to retune.
-      starThresholds: [160, 405, 710],
+      starThresholds: [140, 355, 670],
       plateCount: 5,
       bowlCount: 0,
       extraStations: [{ x: 6, y: 9, symbol: "U" }],
@@ -99,7 +98,7 @@ const raw = {
       },
       deadlineMultiplier: 1.35,
       // From the balance model (docs/balance.md): an estimate, not a playtest. Easy to retune.
-      starThresholds: [215, 540, 970],
+      starThresholds: [160, 480, 920],
       plateCount: 6,
       bowlCount: 0,
       extraStations: [

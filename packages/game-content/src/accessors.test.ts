@@ -128,10 +128,10 @@ describe("itemKindOf", () => {
 
 describe("findTransition", () => {
   it("finds by from and via", () => {
-    expect(findTransition(getIngredient("egg"), "raw", "fry")?.seconds).toBe(6);
-    expect(findTransition(getIngredient("egg"), "raw", "boil")?.seconds).toBe(7);
+    expect(findTransition(getIngredient("egg"), "raw", "fry")?.seconds).toBe(8);
+    expect(findTransition(getIngredient("egg"), "raw", "boil")?.seconds).toBe(9);
     expect(findTransition(getIngredient("pork"), "raw", "grill")).toBeUndefined();
-    expect(findTransition(getIngredient("pork"), "chopped", "grill")?.seconds).toBe(8);
+    expect(findTransition(getIngredient("pork"), "chopped", "grill")?.seconds).toBe(10);
     expect(findTransition(getIngredient("rice-paper"), "raw", "chop")).toBeUndefined();
     expect(findTransition(getIngredient("rice"), "cooked", "boil")).toBeUndefined();
     expect(findTransition(getIngredient("rice"), "burnt", "boil")).toBeUndefined();

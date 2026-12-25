@@ -42,7 +42,8 @@ const raw = {
         "rice-pork-egg": 22,
         "rolls-pork-noodles": 22,
       },
-      deadlineMultiplier: 2.94,
+      // Longer for a lone chef than in the other stages (docs/balance.md, "Longer waits alone").
+      deadlineMultiplier: 3.23,
       // From the balance model (docs/balance.md): an estimate, not a playtest. Easy to retune.
       starThresholds: [60, 105, 175],
       plateCount: 3,
@@ -60,7 +61,7 @@ const raw = {
       },
       deadlineMultiplier: 2.06,
       // From the balance model (docs/balance.md): an estimate, not a playtest. Easy to retune.
-      starThresholds: [85, 215, 375],
+      starThresholds: [75, 195, 365],
       plateCount: 4,
       bowlCount: 0,
       extraStations: [],
@@ -76,7 +77,7 @@ const raw = {
       },
       deadlineMultiplier: 1.81,
       // From the balance model (docs/balance.md): an estimate, not a playtest. Easy to retune.
-      starThresholds: [140, 355, 625],
+      starThresholds: [120, 295, 590],
       plateCount: 5,
       bowlCount: 0,
       extraStations: [{ x: 14, y: 1, symbol: "F" }],
@@ -92,7 +93,7 @@ const raw = {
       },
       deadlineMultiplier: 1.55,
       // From the balance model (docs/balance.md): an estimate, not a playtest. Easy to retune.
-      starThresholds: [220, 550, 970],
+      starThresholds: [125, 490, 910],
       plateCount: 6,
       bowlCount: 0,
       extraStations: [

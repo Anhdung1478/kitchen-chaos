@@ -7,12 +7,13 @@ import { ALL_KITCHEN } from "../../src/testing/allKitchen";
 import { MODEL, estimateRecipe } from "./model";
 
 /**
- * The model's labour (chop, walk, every press) plus a share of the longest cook: a lone cook waits
- * for it, a team does something else meanwhile.
+ * The model's labour (chop, walk, every press) plus a share of the longest cook, without the seconds
+ * of it that are not priced: a lone cook waits for it, a team does something else meanwhile.
  */
 export function workSeconds(recipe: RecipeDef): number {
   const e = estimateRecipe(loadLevel(ALL_KITCHEN, 1), recipe);
-  return e.labourSeconds + MODEL.cookShare * e.cookWaitSeconds;
+  const pricedCook = Math.max(0, e.cookWaitSeconds - MODEL.unpricedCookSeconds);
+  return e.labourSeconds + MODEL.cookShare * pricedCook;
 }
 
 export interface DishValues {
@@ -44,7 +45,7 @@ export function dishValues(work: number, ingredients: number): DishValues {
   if (step === undefined) throw new Error(`no points for ${ingredients} ingredients`);
   return {
     baseScore: step[1],
-    deadlineSeconds: Math.round((MODEL.deadlinePerWork * work) / 5) * 5,
+    deadlineSeconds: Math.round((MODEL.deadlinePerWork * work) / 2.5) * 2.5,
     difficulty: work < 32 ? 1 : work < 40 ? 2 : 3,
   };
 }

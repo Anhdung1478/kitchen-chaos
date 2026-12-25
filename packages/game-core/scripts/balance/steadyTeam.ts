@@ -62,18 +62,20 @@ export function playSteadyTeam(
   return { score, served: ordersCompleted, expired: ordersFailed };
 }
 
-/** The lowest score and the most expired orders over many draws of orders. */
+/** The lowest score, the fewest served and the most expired orders over many draws of orders. */
 export function worstSteadyMatch(
   level: LevelDef,
   players: PlayerCount,
   secondsPerDish: number,
-): { score: number; expired: number } {
+): SteadyMatch {
   let score = Infinity;
+  let served = Infinity;
   let expired = 0;
   for (let seed = 1; seed <= SEEDS; seed += 1) {
     const match = playSteadyTeam(level, players, secondsPerDish, seed);
     score = Math.min(score, match.score);
+    served = Math.min(served, match.served);
     expired = Math.max(expired, match.expired);
   }
-  return { score, expired };
+  return { score, served, expired };
 }

@@ -51,7 +51,7 @@ const raw = {
       recipeWeights: { "pho-beef": 27, "pho-bo": 21, "rolls-shrimp-lettuce": 28, "banh-mi": 24 },
       deadlineMultiplier: 1.4,
       // From the balance model (docs/balance.md): an estimate, not a playtest. Easy to retune.
-      starThresholds: [110, 335, 595],
+      starThresholds: [70, 315, 585],
       plateCount: 3,
       bowlCount: 3,
       extraStations: [],
@@ -62,7 +62,7 @@ const raw = {
       recipeWeights: { "pho-beef": 24, "pho-bo": 25, "rolls-shrimp-lettuce": 24, "banh-mi": 27 },
       deadlineMultiplier: 1.3,
       // From the balance model (docs/balance.md): an estimate, not a playtest. Easy to retune.
-      starThresholds: [100, 515, 925],
+      starThresholds: [55, 485, 880],
       plateCount: 4,
       bowlCount: 3,
       extraStations: [{ x: 4, y: 3, symbol: "B" }],
@@ -73,7 +73,7 @@ const raw = {
       recipeWeights: { "pho-beef": 22, "pho-bo": 29, "rolls-shrimp-lettuce": 21, "banh-mi": 28 },
       deadlineMultiplier: 1.2,
       // From the balance model (docs/balance.md): an estimate, not a playtest. Easy to retune.
-      starThresholds: [80, 695, 1230],
+      starThresholds: [55, 645, 1205],
       plateCount: 5,
       bowlCount: 4,
       extraStations: [

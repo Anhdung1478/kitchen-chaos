@@ -24,8 +24,13 @@ export const MODEL = {
   fastCombo: 3,
   /** Share of the longest cook that counts as work when a dish is priced. */
   cookShare: 0.5,
-  /** Seconds of deadline for each second of work a dish takes. */
-  deadlinePerWork: 2.1,
+  /**
+   * Seconds of the longest cook that a dish is not priced for. Cooking takes 2 s longer than when the
+   * dishes were priced; that is for the rhythm of the kitchen, and no points or deadline follow it.
+   */
+  unpricedCookSeconds: 2,
+  /** Seconds of deadline for each second of priced work. */
+  deadlinePerWork: 1.05,
   /** The first star is never less than this many average dishes served late (the low tip). */
   oneStarMinDishes: 2,
   /** The third star sits this share of the way from the average score to the near-perfect score. */

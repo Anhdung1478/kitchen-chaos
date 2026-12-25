@@ -110,11 +110,11 @@ interface Fires {
  * and washes up one dish, the first of its match, over the same 40 seeds.
  */
 const MEASURED_FIRES: Readonly<Record<string, { match: Fires; dish: Fires }>> = {
-  "warm-ground": { match: { burnt: 1, fireStart: 7 }, dish: { burnt: 0, fireStart: 1 } },
-  "ash-rain": { match: { burnt: 1, fireStart: 7 }, dish: { burnt: 1, fireStart: 2 } },
-  "hot-stones": { match: { burnt: 2, fireStart: 13 }, dish: { burnt: 0, fireStart: 6 } },
-  "lava-river": { match: { burnt: 1, fireStart: 16 }, dish: { burnt: 1, fireStart: 6 } },
-  "crater-kitchen": { match: { burnt: 1, fireStart: 29 }, dish: { burnt: 1, fireStart: 18 } },
+  "warm-ground": { match: { burnt: 1, fireStart: 9 }, dish: { burnt: 0, fireStart: 1 } },
+  "ash-rain": { match: { burnt: 1, fireStart: 7 }, dish: { burnt: 0, fireStart: 4 } },
+  "hot-stones": { match: { burnt: 1, fireStart: 13 }, dish: { burnt: 0, fireStart: 6 } },
+  "lava-river": { match: { burnt: 0, fireStart: 14 }, dish: { burnt: 0, fireStart: 8 } },
+  "crater-kitchen": { match: { burnt: 1, fireStart: 29 }, dish: { burnt: 1, fireStart: 14 } },
 };
 /** What a run may have on top of that: one more burnt food, and a quarter more station fires. */
 const MORE_BURNT = 1;
