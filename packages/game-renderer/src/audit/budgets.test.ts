@@ -254,12 +254,14 @@ const ITEM_KEYS = ALL_MODEL_KEYS.filter((k) => {
 /**
  * A level with everything on the move, all the dishes of the stage in every place that can hold them (the clean
  * stacks, the dirty return, the sink and the dish rack, all at once), four chefs, 40 items, every effect, text and
- * overlays, and the outline of the station that takes the most draw calls to outline, after one second.
+ * overlays, and an outline, after one second. The outline counts with the most draw calls that any station of the stage
+ * takes and with the most triangles, though these may be two stations.
  *
- * Left out: the running water of the sink, and lit stoves and grills. With the water, 2 of the 30 stages pass 140 draw
- * calls (141 both); with every heat lit as well, 23 of 30 do (148 at the most). On the other side, a match has far
- * fewer than 40 loose items, and each dish in one place only: in the busiest real four-chef match measured (stage
- * 5-5), this pass drew 87 calls.
+ * Left out: the running water of the sink, and lit stoves and grills. With the water, 3 of the 30 stages would pass 140
+ * draw calls (141 each: rush-hour, ash-rain and hot-stones); the game never shows it, and whoever turns it on must find
+ * a call first. With every heat lit as well, 23 of 30 do (148 at the most). On the other side, a match has far fewer
+ * than 40 loose items, and each dish in one place only: in the busiest real four-chef match measured (stage 5-5), this
+ * pass drew 87 calls.
  */
 function busyFrame(
   kit: RendererKit,
@@ -308,12 +310,14 @@ function busyFrame(
   // The outline of what the player faces: a match draws one, whoever else plays.
   const highlight = createTargetHighlight(kit);
   scene.add(highlight.root);
-  const cost = (s: LevelStationLayout | undefined): number => {
-    highlight.setTarget(s === undefined ? null : level.stationProxy(s.id));
-    return frameStats(highlight.root).drawCalls;
-  };
-  const faced = layout.stations.reduce((a, b) => (cost(b) > cost(a) ? b : a));
-  expect(cost(faced)).toBeGreaterThan(1);
+  const costs = layout.stations.map((station) => {
+    highlight.setTarget(level.stationProxy(station.id));
+    return { station, ...frameStats(highlight.root) };
+  });
+  const most = (of: "drawCalls" | "triangles") => costs.reduce((x, y) => (y[of] > x[of] ? y : x));
+  const [calls, triangles] = [most("drawCalls"), most("triangles")];
+  expect(calls.drawCalls).toBeGreaterThan(1);
+  highlight.setTarget(level.stationProxy(triangles.station.id));
   for (let i = 0; i < 60; i += 1) {
     for (const chef of chefs)
       chef.update(1 / 60, {
@@ -327,7 +331,12 @@ function busyFrame(
   }
   expect(items.children).toHaveLength(40);
   expect(fx.stats().live).toBeGreaterThan(0);
-  return { scene, faced, outline: frameStats(highlight.root).drawCalls, stats: frameStats(scene) };
+  const drawn = frameStats(scene);
+  const stats = {
+    drawCalls: drawn.drawCalls - triangles.drawCalls + calls.drawCalls,
+    triangles: drawn.triangles,
+  };
+  return { scene, faced: triangles.station, stats };
 }
 
 /** The game's rule: with more fires than this they share the smoke and the sparks of so many. */
@@ -343,9 +352,9 @@ describe("budgets: a busy frame", () => {
   it.each(STAGES)("$id stays within 140 draw calls and 300,000 triangles", (stage) => {
     const { id, layout } = stage;
     const own = createRendererKit();
-    const { scene, stats, faced, outline } = busyFrame(own, stage, []);
+    const { scene, stats, faced } = busyFrame(own, stage, []);
     note(
-      `frame ${layout.theme.padEnd(20)} ${id.padEnd(20)} (level, 4 chefs, 40 items, fx, text, overlays, outline) ${stats.triangles} tri ${stats.drawCalls} calls (${outline} for the ${faced.type})`,
+      `frame ${layout.theme.padEnd(20)} ${id.padEnd(20)} (level, 4 chefs, 40 items, fx, text, overlays, outline) ${stats.triangles} tri ${stats.drawCalls} calls (faced: ${faced.type})`,
     );
     expect(stats.drawCalls).toBeLessThanOrEqual(BUDGETS.frame.drawCalls);
     expect(stats.triangles).toBeLessThanOrEqual(BUDGETS.frame.triangles ?? Infinity);
@@ -353,13 +362,7 @@ describe("budgets: a busy frame", () => {
     own.dispose();
   });
 
-  // Of each theme the stage with the most places that can burn, and the last one.
-  const ABLAZE = LEVEL_THEMES.flatMap((theme) => {
-    const stages = STAGES.filter((s) => s.layout.theme === theme);
-    const most = stages.reduce((a, b) => (burnable(b).length > burnable(a).length ? b : a));
-    return [...new Set([most, ...stages.slice(-1)])];
-  });
-  it.each(ABLAZE)(
+  it.each(STAGES)(
     "$id stays within them too with a fire on every station that can burn",
     (stage) => {
       const own = createRendererKit();
