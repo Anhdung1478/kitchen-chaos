@@ -1,8 +1,9 @@
 // Throwing and catching (contracts §3.9, §5.7, O-19, G6, G8): Q launches a held ingredient, and every
 // tick each flying item moves one step (flight.ts) until a chef or a station takes it. What nothing
-// takes goes to the nearest free counter, never onto the floor.
+// takes goes to a free counter on the side where it ended, never onto the floor.
 import type { StationType } from "@kc/game-content";
-import type { GameEvent } from "@kc/shared";
+import { TICK_RATE, type GameEvent } from "@kc/shared";
+import { tuning } from "../content";
 import {
   contentsOf,
   getItem,
@@ -13,7 +14,9 @@ import {
   stationItem,
   type Item,
   type ItemLocation,
+  type Way,
 } from "../items";
+import { isFirmFloor, isWalkableTile, walkFrom, type TilePos } from "../level";
 import type { MatchState, Slot } from "../match";
 import { facingVector } from "../physics";
 import { canChop, canGrill, cookwareRejects } from "../processing";
@@ -110,6 +113,36 @@ function catchersOf(state: MatchState, thrower: Slot): Catcher[] {
   return out;
 }
 
+/** The last tile the flight passed that `accepts`, or null. */
+function lastTile(flight: Flight, accepts: (x: number, y: number) => boolean): TilePos | null {
+  const step = tuning().throwSpeed / TICK_RATE;
+  const passed = Math.ceil(flight.travelled / step);
+  for (let i = 0; i <= passed; i++) {
+    const back = Math.min(flight.travelled, i * step);
+    const x = Math.floor(flight.x - flight.dirX * back);
+    const y = Math.floor(flight.y - flight.dirY * back);
+    if (accepts(x, y)) return { x, y };
+  }
+  return null;
+}
+
+/**
+ * A miss does not cross water, sky or a road: it goes to the counter with the shortest walk from the last
+ * floor its flight passed over (else from the thrower), on that side. When none is free there, to the one
+ * a chef could walk to from there as the kitchen is now, over a plank or a road.
+ */
+function* waysOfMiss(state: MatchState, flight: Flight): Generator<Way> {
+  const { level } = state;
+  const body = playerOf(state, flight.thrower)?.body;
+  const chef = body === undefined ? null : { x: Math.floor(body.x), y: Math.floor(body.y) };
+  const isFirm = (x: number, y: number): boolean => isFirmFloor(level, x, y);
+  const isOpen = (x: number, y: number): boolean => isWalkableTile(level, x, y);
+  const floor = lastTile(flight, isFirm) ?? (chef !== null && isFirm(chef.x, chef.y) ? chef : null);
+  if (floor !== null) yield walkFrom(level, floor, isFirm);
+  const open = lastTile(flight, isOpen) ?? chef;
+  if (open !== null) yield walkFrom(level, open, isOpen);
+}
+
 /** One tick of one flying item (§5.7). */
 function stepFlight(state: MatchState, item: Item, prev: Flight, events: GameEvent[]): void {
   const flight: Flight = { ...prev, ...advanceFlight(prev) };
@@ -138,7 +171,14 @@ function stepFlight(state: MatchState, item: Item, prev: Flight, events: GameEve
       return;
     }
     case "miss":
-      putOnNearestCounter(state, item.id, flight, flight.thrower, events);
+      putOnNearestCounter(
+        state,
+        item.id,
+        flight,
+        flight.thrower,
+        events,
+        waysOfMiss(state, flight),
+      );
   }
 }
 

@@ -293,16 +293,14 @@ describe("stepFlights: a throw that nothing takes goes to the nearest free count
     expectOnCounter(state, id, 1, events);
   });
 
-  it("over water, onto the deck nearest to where it ended", () => {
+  it("over water, back to the deck it left; across only when that has no free counter", () => {
     const state = setup(LEVEL_WATER_RUN);
-    const far = throwPork(state, 2.5, 1.5, 0);
-    const { calls, events } = flyOut(state, far);
-    expect(calls).toBe(38); // ceil(5 / (8/60)); it ended at (7.5, 1.5)
-    expectOnCounter(state, far, 2, events);
-    // From 1.6 tiles further back it ends at (5.4, 2.5): the left deck is nearer. Then (7.5, 2.5) once
-    // more, whose counter is taken now.
-    const near = throwPork(state, 0.4, 2.5, 0);
-    expectOnCounter(state, near, 1, flyOut(state, near).events);
+    const first = throwPork(state, 2.5, 1.5, 0);
+    const { calls, events } = flyOut(state, first);
+    expect(calls).toBe(38); // ceil(5 / (8/60)); it ended at (7.5, 1.5), nearer to the other deck
+    expectOnCounter(state, first, 1, events);
+    const second = throwPork(state, 2.5, 1.5, 0);
+    expectOnCounter(state, second, 2, flyOut(state, second).events);
     const lost = throwPork(state, 2.5, 2.5, 0);
     expect(flyOut(state, lost).events).toEqual([]);
     expect(state.items.has(lost)).toBe(false);

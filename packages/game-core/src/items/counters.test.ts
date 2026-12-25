@@ -8,7 +8,7 @@ import { give, ingredientInit, putIn, putOn } from "../testing/items";
 import { newMatch, placeChef } from "../testing/match";
 import { nearestCounter, putDownForChef, putOnNearestCounter } from "./counters";
 import { checkInvariants, itemsOnFloor } from "./invariants";
-import { contentsOf, getItem, heldItem, stationItem, stationOf } from "./store";
+import { contentsOf, getItem, heldItem, moveItem, stationItem, stationOf } from "./store";
 
 useFixtureContent();
 
@@ -95,6 +95,43 @@ describe("putOnNearestCounter", () => {
     expect(s.pendingRespawns).toEqual([]);
     expect(events).toEqual([]);
     expect(checkInvariants(s)).toEqual([]);
+  });
+});
+
+describe("the home of the extinguisher", () => {
+  /** Slot 1 has the extinguisher in the hands; its home 23 (5,7) is empty. */
+  function away() {
+    const s = newMatch();
+    const extinguisher = stationItem(s, 23)!;
+    moveItem(s, extinguisher.id, { kind: "held", slot: 1 });
+    return { s, extinguisher };
+  }
+
+  it("is no place for anything else while the extinguisher is away", () => {
+    const { s } = away();
+    const rice = give(s, 0, ingredientInit("rice"));
+    putOnNearestCounter(s, rice.id, { x: 5.5, y: 6.9 }, 0, []);
+    expect(rice.loc).not.toEqual({ kind: "onStation", stationId: 23 });
+    placeChef(s, 0, 5.5, 6.5, 64);
+    const egg = give(s, 0, ingredientInit("egg"));
+    putDownForChef(s, 0, []);
+    expect(egg.loc.kind).toBe("onStation");
+    expect(egg.loc).not.toEqual({ kind: "onStation", stationId: 23 });
+  });
+
+  it("with only that one empty an ingredient is lost", () => {
+    const { s } = away();
+    for (const id of COUNTERS) putOn(s, id, ingredientInit("egg"));
+    const rice = give(s, 0, ingredientInit("rice"));
+    putOnNearestCounter(s, rice.id, { x: 5.5, y: 6.9 }, 0, []);
+    expect(s.items.has(rice.id)).toBe(false);
+  });
+
+  it("takes the extinguisher itself when its chef leaves beside it", () => {
+    const { s, extinguisher } = away();
+    placeChef(s, 1, 5.5, 6.5, 64);
+    putDownForChef(s, 1, []);
+    expect(extinguisher.loc).toEqual({ kind: "onStation", stationId: 23 });
   });
 });
 
