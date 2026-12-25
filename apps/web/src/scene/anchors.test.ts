@@ -209,7 +209,7 @@ describe("AnchorRegistry placement", () => {
     const reg = new AnchorRegistry();
     const label = sized();
     reg.register("prompt", label, at(0, 0, 0), {
-      place: { at: "around", clearance: 28, avoid: at(5, 0, 5), avoidSize: { w: 40, h: 80 } },
+      place: { at: "around", clearance: 28, avoid: at(5, 0, 5), avoidSize: { w: 1, h: 2 } },
     });
     reg.project(topDown(), SIZE);
     expect(label.style.transform).toBe("translate3d(400px, 272px, 0px)");
@@ -220,72 +220,113 @@ describe("AnchorRegistry placement", () => {
     const label = sized();
     // the chef is drawn 10 px above the target on screen (0.25 units), so the prompt above hits it
     reg.register("prompt", label, at(0, 0, 0), {
-      place: { at: "around", clearance: 28, avoid: at(0, 0, -0.5), avoidSize: { w: 40, h: 80 } },
+      place: { at: "around", clearance: 28, avoid: at(0, 0, -0.5), avoidSize: { w: 1, h: 2 } },
     });
     reg.project(topDown(), SIZE);
     expect(label.style.transform).toBe("translate3d(400px, 352px, 0px)");
   });
 
-  it("says on which side of a placed label its point is, for the label's pointer", () => {
-    const placed = (x: number, chefZ: number) => {
-      const reg = new AnchorRegistry();
-      const onPlaced = vi.fn();
-      const avoidSize = { w: 40, h: 80 };
-      reg.register("prompt", sized(), at(x, 0, 0), {
-        place: { at: "around", clearance: 28, avoid: at(x, 0, chefZ), avoidSize, onPlaced },
-      });
-      reg.project(topDown(), SIZE);
-      return onPlaced.mock.calls;
-    };
-    expect(placed(0, 5)).toEqual([[0, "below"]]); // the prompt hangs over its target
-    expect(placed(0, -0.5)).toEqual([[0, "above"]]); // the chef is there: the prompt goes under it
+  const pointed = (
+    x: number,
+    chefZ: number,
+    foods: [x: number, z: number][],
+    options: Partial<Placement> = {},
+  ) => {
+    const reg = new AnchorRegistry();
+    const onPlaced = vi.fn();
+    const el = sized();
+    // Tiles of 40 pixels.
+    reg.setObstacles((add) => {
+      for (const [fx, fz] of foods) add(fx, 0, fz, 0.68, 0.62, 6);
+    });
+    reg.register("prompt", el, at(x, 0, 0), {
+      place: {
+        at: "station",
+        clearance: 28,
+        avoid: at(x, 0, chefZ),
+        avoidSize: { w: 1, h: 2 },
+        avoidFood: true,
+        onPlaced,
+        ...options,
+      },
+    });
+    reg.project(topDown(), SIZE);
+    const [, px, py] =
+      /translate3d\((-?[\d.]+)px, (-?[\d.]+)px, 0px/.exec(el.style.transform) ?? [];
+    return { calls: onPlaced.mock.calls, x: Number(px), y: Number(py) };
+  };
+
+  it("says on which side of the prompt its station is, for the prompt's pointer", () => {
+    expect(pointed(0, 5, []).calls).toEqual([[0, "below"]]); // the prompt hangs over its target
+    expect(pointed(0, -0.5, []).calls).toEqual([[0, "above"]]); // the chef is there: it goes under it
     // At the window's edge the label is pushed in and its point is left of its middle.
-    const [dx] = placed(-9.9, 5)[0] as [number];
+    const [dx] = pointed(-9.9, 5, []).calls[0] as [number];
     expect(dx).toBeLessThan(0);
   });
 
-  it("gives the pointer no side once the label has gone past other food", () => {
-    // Tiles of 40 pixels, the target at (400, 300) with food of its own and beside it.
-    const placed = (chefZ: number, ...foods: [x: number, z: number][]) => {
-      const reg = new AnchorRegistry();
-      const onPlaced = vi.fn();
-      const el = sized();
-      const avoidSize = { w: 40, h: 80 };
-      reg.setObstacles((add) => {
-        for (const [x, z] of foods) add(x, 0, z, 0.68, 0.62, 6);
-      });
-      reg.register("prompt", el, at(0, 0, 0), {
-        place: {
-          at: "around",
-          clearance: 24,
-          avoidFood: true,
-          avoid: at(0, 0, chefZ),
-          avoidSize,
-          onPlaced,
-        },
-      });
-      reg.project(topDown(), SIZE);
-      const y = Number(/, (-?[\d.]+)px, 0px/.exec(el.style.transform)?.[1]);
-      return { side: onPlaced.mock.calls[0]?.[1] as unknown, y };
-    };
-    const row: [number, number][] = [
+  it("keeps the prompt at its station: beside it where there is food over and under it", () => {
+    const full: [number, number][] = [
       [0, 0],
-      [1, 0],
+      [0, -1],
+      [0, 1],
     ];
-    const plain = placed(5, ...row);
-    expect(plain.side).toBe("below");
-    // The row behind has food and the chef stands in front: the prompt goes over that row.
-    const over = placed(1, ...row, [0, -1]);
-    expect(over.y).toBeLessThan(plain.y);
-    expect(over.side).toBeNull();
-    // The same with the food of that row beside the target's column, under the prompt's end.
-    expect(placed(1, ...row, [0.7, -1]).side).toBeNull();
-    // Food in front as well, and the chef behind: the prompt goes under it.
-    const under = placed(-1, ...row, [0, 1], [0, -1]);
-    expect(under.y).toBeGreaterThan(plain.y);
-    expect(under.side).toBeNull();
-    // Food behind and nobody in front: right under its target, which it points at.
-    expect(placed(5, ...row, [0, -1]).side).toBe("above");
+    const beside = pointed(0, 5, full);
+    expect(beside.calls[0]?.[1]).toBe("right");
+    expect(beside.x + 50).toBeGreaterThan(400 - 20 - 12);
+    expect(beside.y).toBe(300 + 12);
+    // With food all round it stays all the same.
+    const all = [-3, -2, -1, 0, 1, 2, 3].flatMap((x) =>
+      [-1, 0, 1].map((z): [number, number] => [x, z]),
+    );
+    expect(Math.abs(pointed(0, 5, all).x - 400)).toBeLessThanOrEqual(80);
+  });
+
+  it("sends a name tag, a carried ring and a count out of the prompt's way", () => {
+    const reg = new AnchorRegistry();
+    const wide = (w: number, h: number) => {
+      const el = document.createElement("div");
+      Object.defineProperty(el, "offsetWidth", { value: w });
+      Object.defineProperty(el, "offsetHeight", { value: h });
+      return el;
+    };
+    // Two tags so wide that there is nothing free over, beside or under the station at (400, 300).
+    const [prompt, tag, other] = [sized(), wide(300, 60), wide(300, 40)];
+    const [ring, count] = [document.createElement("div"), sized()];
+    const tagPlace = { at: "chef", avoidGroups: ["tags"] } as const;
+    reg.register("name", tag, at(0, 0, -0.2), { group: "tags", place: tagPlace });
+    reg.register("other", other, at(0, 0, 1.5), { group: "tags", order: 1, place: tagPlace });
+    reg.register("ring", ring, at(0.5, 0, -1), {
+      group: "rings",
+      place: { at: "centred", size: { w: 32, h: 32 }, avoidGroups: ["tags"] },
+    });
+    const spots = [{ at: "over", cost: 0 }] as const;
+    const pile = { station: 1, middle: at(0, 0, 0), other: () => false, spots };
+    reg.register("count", count, at(0, 0, -0.8), { group: "counts", place: { at: "pile", pile } });
+    const place = {
+      at: "station",
+      clearance: 28,
+      avoidFood: true,
+      avoidGroups: ["tags", "rings"],
+    } as const;
+    const box = (el: HTMLElement, w: number, h: number, down = 0) => {
+      const [, x, y] =
+        /translate3d\((-?[\d.]+)px, (-?[\d.]+)px, 0px/.exec(el.style.transform) ?? [];
+      return { x: Number(x), y: Number(y) + down, w, h, order: 0 };
+    };
+    const apart = (a: TagBox, b: TagBox) =>
+      Math.abs(a.x - b.x) >= (a.w + b.w) / 2 || a.y - a.h >= b.y || b.y - b.h >= a.y;
+    reg.project(topDown(), SIZE);
+    expect(count.style.visibility).toBe("visible");
+    reg.register("prompt", prompt, at(0, 0, 0), { place });
+    // The tag glides to its new place, and is there in the end.
+    vi.spyOn(performance, "now").mockReturnValue(performance.now() + 5000);
+    reg.project(topDown(), SIZE);
+    const at0 = box(prompt, 100, 24);
+    expect(Math.abs(at0.x - 400)).toBeLessThan(50);
+    expect(at0.y).toBe(272);
+    expect(apart(at0, box(tag, 300, 60))).toBe(true);
+    expect(apart(at0, box(ring, 32, 32, 16))).toBe(true);
+    expect(count.style.visibility).toBe("hidden");
   });
 });
 
@@ -319,7 +360,7 @@ describe("AnchorRegistry measuring", () => {
     const prompt = counted(120, 28);
     reg.register("name-0", tag.el, at(0, 0, 0), { group: "nametag", order: 0 });
     reg.register("prompt", prompt.el, at(0, 0, 0), {
-      place: { at: "around", clearance: 28, avoid: () => false, avoidSize: { w: 40, h: 80 } },
+      place: { at: "around", clearance: 28, avoid: () => false, avoidSize: { w: 1, h: 2 } },
     });
     const camera = topDown();
     reg.project(camera, SIZE);
@@ -359,7 +400,7 @@ describe("AnchorRegistry measuring", () => {
     at: "around",
     clearance: 28,
     avoid: () => false,
-    avoidSize: { w: 40, h: 80 },
+    avoidSize: { w: 1, h: 2 },
   };
 
   it("follows a size change reported by the ResizeObserver, without reading the layout", () => {
@@ -415,7 +456,7 @@ describe("AnchorRegistry prompt and name tags", () => {
     at: "around",
     clearance: 28,
     avoid: () => false,
-    avoidSize: { w: 40, h: 80 },
+    avoidSize: { w: 1, h: 2 },
   };
 
   it("drops the prompt below its point when a name tag (any chef's) sits where it would be", () => {

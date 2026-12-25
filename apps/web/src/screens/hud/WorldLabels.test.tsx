@@ -181,7 +181,7 @@ describe("WorldLabels", () => {
     act(() => useTargetStore.getState().set(takePork));
     publishFrame(runtime.frame(1000));
     const place = register.mock.calls.find(([id]) => id === "prompt")?.[3]?.place;
-    expect(place?.avoidGroups).toEqual(["nametag", "held-ring", "count"]);
+    expect(place?.avoidGroups).toEqual(["nametag", "held-ring"]);
     expect(register.mock.calls.find(([id]) => id === "name-0")?.[3]?.group).toBe("nametag");
     const out = new Vector3();
     // a target at a station: the acting chef is drawn near it, so the prompt keeps clear of the chef
@@ -363,6 +363,39 @@ describe("WorldLabels", () => {
     expect(screen.getByTestId(`rack-${rack}-bowl`)).toHaveTextContent("×1");
   });
 
+  it("counts a washed dish when it lies on the pile, not while it is on its way there", () => {
+    const runtime = mount();
+    const rack = stationIdAt(runtime, 3, 8);
+    const drawn = { plate: 1, bowl: 0 };
+    const off = registerSceneLookup(
+      {
+        stationProxy: () => null,
+        itemObject: () => null,
+        itemAnchor: (_id, out) => (out.set(3.5, 0.8, 8.5), true),
+        ringAnchor: () => false,
+        pileTop: (_id, kind, out) => (out.set(3.5, 0.8, 8.5), drawn[kind] > 0),
+        pileCount: (_id, kind) => drawn[kind],
+      },
+      1,
+    );
+    disposers.push(off);
+    const frame = () => act(() => anchors.project(camera(), { width: 1280, height: 720 }));
+    render(<WorldLabels />);
+    act(() => runtime.onSnapshot(makeDelta(201, { stations: [{ id: rack, plates: 1 }] })));
+    frame();
+    act(() =>
+      runtime.onSnapshot(makeDelta(204, { stations: [{ id: rack, plates: 2, bowls: 1 }] })),
+    );
+    frame();
+    expect(screen.getByTestId(`rack-${rack}-plate`)).toHaveTextContent("×1");
+    expect(screen.getByTestId(`rack-${rack}-bowl`).style.visibility).toBe("hidden");
+    Object.assign(drawn, { plate: 2, bowl: 1 });
+    frame();
+    expect(screen.getByTestId(`rack-${rack}-plate`)).toHaveTextContent("×2");
+    expect(screen.getByTestId(`rack-${rack}-bowl`).style.visibility).toBe("visible");
+    expect(screen.getByTestId(`rack-${rack}-bowl`)).toHaveTextContent("×1");
+  });
+
   it("hides a station label the scene lookup does not know instead of drawing it at the origin", () => {
     const runtime = mount();
     const stack = stationIdAt(runtime, 2, 8);
@@ -378,6 +411,7 @@ describe("WorldLabels", () => {
         itemAnchor: () => false,
         ringAnchor: () => false,
         pileTop: () => false,
+        pileCount: () => null,
       },
       1,
     );

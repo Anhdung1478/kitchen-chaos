@@ -123,6 +123,7 @@ describe("TargetDriver", () => {
       itemAnchor: () => false,
       ringAnchor: () => false,
       pileTop: () => false,
+      pileCount: () => null,
     };
     const unregister = registerSceneLookup(real, 1);
     driver.frame(camera, SIZE);
@@ -148,6 +149,7 @@ describe("TargetDriver", () => {
         itemAnchor: () => false,
         ringAnchor: () => false,
         pileTop: () => false,
+        pileCount: () => null,
       },
       1,
     );

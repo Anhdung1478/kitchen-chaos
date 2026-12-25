@@ -1,4 +1,5 @@
 import { getRecipe, type ContainerKind, type RecipeDef } from "@kc/game-content";
+import { isWalkableTile, type LevelRuntime } from "@kc/game-core";
 import {
   useCallback,
   useEffect,
@@ -21,9 +22,11 @@ import { promptLabel } from "../../game/view/promptLabel";
 import type { T } from "../../i18n/types";
 import { useT } from "../../i18n/useT";
 import { anchors, type AddObstacle, type Placement } from "../../scene/anchors";
+import type { PileSpot } from "../../scene/promptPlacement";
 import { MATCH_CHEF_SCALE } from "../../scene/chefObject";
 import { latestFrame } from "../../scene/frameBus";
 import { sceneLookup } from "../../scene/sceneLookup";
+import { stationIndicator } from "../../game/view/stationIndicators";
 import { useMatchHud } from "../../state/matchHud";
 import { useSettings } from "../../state/settings";
 import { useTargetStore } from "../../state/target";
@@ -85,14 +88,16 @@ export const FIRE_RING_LIFT = 0.55;
  */
 export const PROMPT_CLEARANCE = 0.6;
 const RING_CLEARANCE = 28;
-/**
- * The front pile of a rack stands nearer to the camera than what lies on a counter. The prompt is placed
- * from a point so much lower, and finds room just below that pile and not two tiles above the rack.
- */
-const RACK_PROMPT_DROP = 0.25;
-/** How big the acting chef is drawn, around the point `CHEF_MID` above the floor (CSS pixels). */
+/** The stations of the dishes: the prompt hangs right on their edge, or on the pile that stands on them. */
+const DISH_STATIONS: ReadonlySet<string | undefined> = new Set([
+  "sink",
+  "dish-rack",
+  "plate-stack",
+  "bowl-stack",
+]);
+/** How big the acting chef is drawn, around the point `CHEF_MID` above the floor, in tiles as one is on screen. */
 export const CHEF_MID = 0.9;
-export const CHEF_SIZE = { w: 56, h: 100 } as const;
+export const CHEF_SIZE = { w: 1.05, h: 1.9 } as const;
 /**
  * A count hangs over the middle of its pile, this far above where the next dish would lie: clear of the
  * far edge of the top dish, which the slanting camera shows higher up. The dishes on a rack are smaller.
@@ -100,7 +105,7 @@ export const CHEF_SIZE = { w: 56, h: 100 } as const;
 export const COUNT_LIFT = { stack: 0.58, rack: 0.44 } as const;
 /** The two counts of a rack are this much further apart than its two piles, in tiles for each. */
 export const COUNT_SPREAD = 0.28;
-/** The counts of the dishes: the prompt keeps clear of them, and they of each other. */
+/** The counts of the dishes: they keep clear of the prompt and of each other. */
 export const COUNT_GROUP = "count";
 /**
  * The tip of the hand-in arrow, above the top of a window's counter: high enough that the whole arrow
@@ -123,18 +128,75 @@ export const BUBBLE_PLACE: Placement = { at: "around", avoidGroups: [NAME_TAG_GR
 
 /** How the prompt is placed; the caller adds the chef to keep clear of. */
 export const PROMPT_PLACE = {
-  at: "around",
+  at: "station",
   clearance: RING_CLEARANCE,
   clearanceTiles: PROMPT_CLEARANCE,
   avoidSize: CHEF_SIZE,
   avoidFood: true,
-  avoidGroups: [NAME_TAG_GROUP, HELD_RING_GROUP, COUNT_GROUP],
+  avoidGroups: [NAME_TAG_GROUP, HELD_RING_GROUP],
 } as const satisfies Placement;
+
+/** The throw label over a teammate; the caller says which one, and adds the chef who throws. */
+export const THROW_TAG_PLACE = {
+  at: "tag",
+  avoidSize: CHEF_SIZE,
+  avoidFood: true,
+  avoidGroups: [NAME_TAG_GROUP, HELD_RING_GROUP],
+} as const satisfies Placement;
+
+/** The sides a count goes to when its first one is taken, or would hide what is on a neighbour. */
+const STACK_SPOTS: readonly PileSpot[] = [
+  { at: "over", cost: 0 },
+  { at: "front", cost: 0.3 },
+  { at: "left", cost: 0.4 },
+  { at: "right", cost: 0.4 },
+];
+
+/**
+ * Where the counts of a station may be. A rack is small and stands among crates: with a wall at its left
+ * or right the counts go there before they hide anything.
+ */
+export function countSpots(level: LevelRuntime, stationId: number): readonly PileSpot[] {
+  const s = level.stations[stationId - 1];
+  if (s?.type !== "dish-rack") return STACK_SPOTS;
+  const isWall = (dx: number) =>
+    !isWalkableTile(level, s.x + dx, s.y) &&
+    !level.stations.some((o) => o.x === s.x + dx && o.y === s.y);
+  const at = isWall(-1) ? "left" : isWall(1) ? "right" : null;
+  if (at === null) return STACK_SPOTS;
+  // The prompt may hang there too: then they are higher or lower than that.
+  return [
+    ...STACK_SPOTS,
+    { at, cost: 0.1 },
+    { at, past: -1, cost: 0.2 },
+    { at, past: 1, cost: 0.2 },
+  ];
+}
+
+/** How the count of the dishes of one kind on a station is placed. */
+export function countPlace(level: LevelRuntime, stationId: number, kind: ContainerKind): Placement {
+  return {
+    at: "pile",
+    avoidGroups: [COUNT_GROUP],
+    pile: {
+      station: stationId,
+      middle: (out) => sceneLookup()?.itemAnchor(stationId, out) === true,
+      other: (out) =>
+        sceneLookup()?.pileTop(stationId, kind === "plate" ? "bowl" : "plate", out) === true,
+      spots: countSpots(level, stationId),
+    },
+  };
+}
 
 /** How much it matters that a name tag leaves these in sight: held, laid down, in a crate or a stack. */
 const FOOD_HELD = 20;
 const FOOD_LAID = 6;
 const FOOD_STORED = 3;
+/** The basin of a sink: the prompt of another station leaves it in sight, a name tag need not. */
+const BASIN = 0;
+/** What a throw can go to: the throw label over a chef must not seem to mean it. */
+const TAKES_THROW = -1;
+const THROW_STATIONS: ReadonlySet<string> = new Set(["board", "grill", "stove"]);
 /** Where a chef holds things: this far before the middle of the chef, and the middle of a thing there. */
 const HOLD_FORWARD = 0.42 * MATCH_CHEF_SCALE;
 const HOLD_LIFT = 0.82 * MATCH_CHEF_SCALE;
@@ -157,6 +219,14 @@ export function listObstacles(
   }
   if (lookup === null) return;
   for (const s of view.stations.values()) {
+    if (s.type === "sink" && lookup.itemAnchor(s.id, foodPoint)) {
+      const { x, y, z } = foodPoint;
+      add(x, y, z, 0.6, 0.5, BASIN, -1, s.id);
+    }
+    if (THROW_STATIONS.has(s.type) && lookup.itemAnchor(s.id, foodPoint)) {
+      const { x, y, z } = foodPoint;
+      add(x, y, z, 0.9, 0.8, TAKES_THROW, -1, s.id);
+    }
     const laid = view.onStation(s.id) !== null;
     const dishes = cleanDishes(s);
     const stacked = dishes !== null && dishes.plates + dishes.bowls > 0;
@@ -170,8 +240,9 @@ export function listObstacles(
     }
     const seen = rise * UPRIGHT_SHOWN;
     // The two piles of a rack stand towards two corners of its tile.
-    if (s.type === "dish-rack") add(x, y + rise / 2, z, 0.9, 0.78 + seen, FOOD_STORED);
-    else add(x, y + 0.13 + rise / 2, z, 0.68, 0.62 + seen, laid ? FOOD_LAID : FOOD_STORED);
+    if (s.type === "dish-rack") add(x, y + rise / 2, z, 0.9, 0.78 + seen, FOOD_STORED, -1, s.id);
+    else
+      add(x, y + 0.13 + rise / 2, z, 0.68, 0.62 + seen, laid ? FOOD_LAID : FOOD_STORED, -1, s.id);
   }
 }
 
@@ -227,7 +298,16 @@ function stationPoint(id: number, at: "item" | "ring", lift: number): World {
 
 /** Where the prompt over a station is placed from. */
 export function promptPoint(id: number, type: string | undefined): World {
-  return stationPoint(id, "ring", type === "dish-rack" ? -RACK_PROMPT_DROP : 0);
+  return stationPoint(id, DISH_STATIONS.has(type) ? "item" : "ring", 0);
+}
+
+/**
+ * The least room between a station and its prompt: for the ring, which in a small window is wider than
+ * the tile. The dishes have none, but for a sink while someone washes there.
+ */
+export function ringClearance(view: MatchRuntime["view"], id: number): number {
+  const none = DISH_STATIONS.has(view.stations.get(id)?.type);
+  return none && (stationIndicator(id, view)?.ring ?? null) === null ? 0 : RING_CLEARANCE;
 }
 
 /** Over the pile of `kind` on a station; with a pile of the other kind there too, a little away from that one. */
@@ -352,23 +432,26 @@ function PromptTag({ runtime, t }: { runtime: MatchRuntime; t: T }) {
     [runtime],
   );
 
-  // Clear of the target's tile, of the food round it and of the chef who acts on it (above, or below
-  // when that is in the way).
+  // At the target's station, clear of its tile, of the food round it and of the chef who acts on it
+  // (above, or below or beside it when that is in the way).
   // With no target the prompt hangs over the chef's own head, so there is nothing of the chef to
-  // avoid. Every chef's name tag and carried vessel's ring is kept clear in both cases.
+  // avoid. Name tags and the rings of carried vessels are kept clear too, or give way.
   const place = useMemo<Placement>(() => {
     const chef = chefPoint(runtime.mySlot, CHEF_MID);
     return {
       ...PROMPT_PLACE,
       avoid: (out) => useTargetStore.getState().prompt?.target != null && chef(out),
+      clearance: () => {
+        const target = useTargetStore.getState().prompt?.target;
+        return target?.kind === "station" ? ringClearance(runtime.view, target.stationId) : 0;
+      },
       // The pointer on the prompt's edge: towards the target, wherever the prompt had to go.
       onPlaced: (dx, side) => {
         const el = tag.current;
         if (el === null) return;
         const at = `${Math.round(dx)}px`;
         if (el.style.getPropertyValue("--point") !== at) el.style.setProperty("--point", at);
-        const to = side ?? "none";
-        if (el.dataset.point !== to) el.dataset.point = to;
+        if (el.dataset.point !== side) el.dataset.point = side;
       },
     };
   }, [runtime]);
@@ -639,6 +722,41 @@ function NameTag({ slot, gone, children }: { slot: number; gone: boolean; childr
   );
 }
 
+/**
+ * How many clean dishes of a kind are on a station: as many as are drawn there, so one that is still on
+ * its way through the air does not count before it lands.
+ */
+function DishCount({
+  id,
+  level,
+  stationId,
+  kind,
+  count,
+  on,
+}: StackMark & { id: string; level: LevelRuntime; on: "rack" | "stack" }) {
+  const t = useT();
+  const [drawn, setDrawn] = useState<number | null>(null);
+  const place = useMemo(() => countPlace(level, stationId, kind), [level, stationId, kind]);
+  const point = countPoint(stationId, kind, COUNT_LIFT[on]);
+  return (
+    <Anchored
+      id={id}
+      world={(out) => {
+        // Asked every frame; the state changes with the pile only.
+        setDrawn(sceneLookup()?.pileCount(stationId, kind) ?? null);
+        return point(out);
+      }}
+      group={COUNT_GROUP}
+      place={place}
+      data-testid={id}
+    >
+      <span className={cx(styles.stack, on === "rack" && styles.onRack)}>
+        {t("hud.stackCount", { n: drawn ?? count })}
+      </span>
+    </Anchored>
+  );
+}
+
 function Labels({ runtime }: { runtime: MatchRuntime }) {
   const t = useT();
   const { compact } = hudLayoutFor(useViewport());
@@ -788,17 +906,15 @@ function Labels({ runtime }: { runtime: MatchRuntime }) {
         const on = view.stations.get(stationId)?.type === "dish-rack" ? "rack" : "stack";
         const id = `${on}-${stationId}-${kind}`;
         return (
-          <Anchored
+          <DishCount
             key={id}
             id={id}
-            world={countPoint(stationId, kind, COUNT_LIFT[on])}
-            group={COUNT_GROUP}
-            data-testid={id}
-          >
-            <span className={cx(styles.stack, on === "rack" && styles.onRack)}>
-              {t("hud.stackCount", { n: count })}
-            </span>
-          </Anchored>
+            level={runtime.level}
+            stationId={stationId}
+            kind={kind}
+            count={count}
+            on={on}
+          />
         );
       })}
       {transients.map((x) => {

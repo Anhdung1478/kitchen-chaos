@@ -20,6 +20,7 @@ const make = (): SceneLookup => ({
   itemAnchor: () => true,
   ringAnchor: () => true,
   pileTop: () => true,
+  pileCount: () => null,
 });
 
 describe("scene lookup registry", () => {

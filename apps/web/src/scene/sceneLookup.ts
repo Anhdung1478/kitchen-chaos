@@ -22,6 +22,11 @@ export interface SceneLookup {
    * (stackPoint); false when no such dish is seen there, a dish that is still on its way included.
    */
   pileTop(id: number, kind: ContainerKind, out: Vector3): boolean;
+  /**
+   * How many clean dishes of that kind are drawn on the station's pile now, one on its way not
+   * included; null where no pile is drawn.
+   */
+  pileCount(id: number, kind: ContainerKind): number | null;
 }
 
 interface Registration {
@@ -98,6 +103,10 @@ export function levelViewLookup(
       const counts = getStackCounts(model);
       if (counts === null || (kind === "plate" ? counts.plates : counts.bowls) === 0) return false;
       return stackPoint(model, kind, out) !== null;
+    },
+    pileCount(id, kind) {
+      const counts = known.has(id) ? getStackCounts(levelView.station(id)) : null;
+      return counts === null ? null : kind === "plate" ? counts.plates : counts.bowls;
     },
   };
 }

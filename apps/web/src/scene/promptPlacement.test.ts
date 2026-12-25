@@ -1,10 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
+  placeAtStation,
   placeCentred,
+  placeCount,
+  placeOnTag,
   placePrompt,
   placeTag,
   TAG_GAP,
   TAG_MARGIN,
+  type OnTag,
   type PlaceInput,
   type ScreenRect,
 } from "./promptPlacement";
@@ -180,5 +184,169 @@ describe("placeCentred", () => {
         at.x + 16 <= t.left || at.x - 16 >= t.right || at.y + 16 <= t.top || at.y - 16 >= t.bottom;
       expect(apart).toBe(true);
     }
+  });
+});
+
+describe("placeAtStation", () => {
+  const hold = { slide: 50, lift: 30, beside: 30 };
+  const food = (left: number, right: number, top: number, bottom: number): ScreenRect => ({
+    left,
+    right,
+    top,
+    bottom,
+    food: 6,
+  });
+  const put = (avoid: ScreenRect[], more: Partial<PlaceInput> = {}) =>
+    placeAtStation({ ...base, avoid, ...more }, hold);
+
+  it("is over the station, or under it where the chef stands", () => {
+    expect(put([])).toEqual({ x: 400, y: 270 });
+    expect(put([{ left: 370, right: 430, top: 200, bottom: 290, soft: true }])).toEqual({
+      x: 400,
+      y: 358,
+    });
+  });
+
+  it("goes higher only over what is piled on the station itself", () => {
+    const pile = food(380, 420, 255, 320);
+    expect(put([pile, food(380, 420, 330, 380)])).toEqual({ x: 400, y: 255 - TAG_GAP });
+    // What is on the station behind does not lift it: it goes under its own.
+    expect(put([food(380, 420, 230, 265)])).toEqual({ x: 400, y: 358 });
+  });
+
+  it("goes beside the station where food is over and under it, on the side that is free", () => {
+    const both = [food(300, 500, 230, 268), food(300, 500, 332, 380)];
+    expect(put([...both, food(430, 470, 280, 320)])).toEqual({ x: 400 - 30 - 60, y: 314 });
+  });
+
+  it("slides aside only as far as its pointer reaches the station", () => {
+    // A name tag over and one under, both to the left: a little to the right is free of them.
+    const [over, under] = [240, 330].map((top) => ({
+      left: 300,
+      right: 380,
+      top,
+      bottom: top + 25,
+    }));
+    expect(put([over!, under!])).toEqual({ x: 380 + TAG_GAP + 60, y: 270 });
+    // Tags all along both ways: it stays, and they have to go.
+    const row = [240, 285, 330].map((top) => ({ left: 0, right: 800, top, bottom: top + 25 }));
+    expect(Math.abs(put(row).x - 400)).toBeLessThanOrEqual(90);
+  });
+
+  it("covers what lies on two stations rather than what is in a hand", () => {
+    const held = { ...food(380, 420, 332, 380), held: true };
+    const row = food(0, 800, 230, 268);
+    const beside = food(0, 800, 290, 312);
+    expect(put([held, row, beside])).toEqual({ x: 400, y: 270 });
+  });
+});
+
+describe("placeOnTag", () => {
+  const tag: ScreenRect = { left: 350, right: 450, top: 240, bottom: 262 };
+  const input = { ...base, w: 80, h: 24, y: 270, clearance: 6 };
+  const own = { left: 370, right: 430, top: 265, bottom: 360, soft: true };
+  const put = (
+    on: ScreenRect | null,
+    avoid: ScreenRect[],
+    more: Partial<PlaceInput> = {},
+    now = -1,
+  ) => {
+    const out: OnTag = { x: 0, y: 0, spot: -1, aim: 0 };
+    placeOnTag({ ...input, avoid, ...more }, on, 360, 30, now, out);
+    return out;
+  };
+
+  it("stands on the tag, its pointer on the middle", () => {
+    expect(put(tag, [])).toEqual({ x: 400, y: 234, spot: 0, aim: 400 });
+  });
+
+  it("stands on the near end of a tag beside the catcher", () => {
+    const aside = { left: 430, right: 530, top: 290, bottom: 312 };
+    expect(put(aside, [])).toMatchObject({ x: 470, y: 284, aim: 470 });
+  });
+
+  it("slides aside to leave the thrower in sight, or goes to the catcher's feet", () => {
+    const thrower = (left: number) => ({
+      left,
+      right: left + 60,
+      top: 150,
+      bottom: 236,
+      soft: true,
+    });
+    expect(put(tag, [thrower(310)])).toMatchObject({ x: 370 + 1 + 40, y: 234, spot: 0 });
+    expect(put(tag, [own, thrower(370)])).toEqual({ x: 400, y: 390, spot: 3, aim: 400 });
+  });
+
+  it("goes under the tag or the feet where the HUD leaves no room over it", () => {
+    expect(put(tag, [own], { top: 230 }).spot).toBe(3);
+    expect(put({ ...tag, top: 362, bottom: 384 }, [own], { top: 365 })).toMatchObject({
+      y: 414,
+      spot: 1,
+    });
+  });
+
+  it("keeps its side when food comes in the way for a moment", () => {
+    const food = { left: 380, right: 420, top: 215, bottom: 230, food: 6 };
+    const wide = { ...food, left: 340, right: 460 };
+    expect(put(tag, [own, wide]).spot).toBe(3);
+    expect(put(tag, [own, wide], {}, 0).spot).toBe(0);
+  });
+
+  it("is over the head when no tag is there", () => {
+    expect(put(null, [])).toMatchObject({ x: 400, y: 264, spot: 2 });
+  });
+});
+
+describe("placeCount", () => {
+  const spots = [
+    { at: "left", cost: 0 },
+    { at: "over", cost: 0.2 },
+    { at: "front", cost: 0.5 },
+  ] as const;
+  const station = { cx: 400, cy: 300, beside: 25, front: 22, row: 0, column: 0 };
+  const input = { ...base, x: 405, y: 280, w: 20, h: 16 };
+  const put = (avoid: ScreenRect[], of = station) => {
+    const out = { x: 0, y: 0 };
+    return { spot: placeCount({ ...input, avoid }, spots, of, out), ...out };
+  };
+  const prompt = (left: number, right: number, top: number, bottom: number) => ({
+    left,
+    right,
+    top,
+    bottom,
+  });
+
+  it("is on the first side of its list, two of them one over the other", () => {
+    expect(put([])).toEqual({ spot: 0, x: 365, y: 308 });
+    expect(put([], { ...station, row: 0.5 }).y - put([], { ...station, row: -0.5 }).y).toBe(17);
+  });
+
+  it("leaves a neighbour's picture in sight", () => {
+    expect(put([{ ...prompt(350, 372, 290, 320), food: 3 }])).toEqual({ spot: 1, x: 405, y: 280 });
+  });
+
+  it("goes higher or lower on its side past a prompt that hangs there, the upper of two up", () => {
+    const wall = [
+      { at: "left", cost: 0 },
+      { at: "left", past: -1, cost: 0.2 },
+      { at: "left", past: 1, cost: 0.2 },
+    ] as const;
+    const at = (row: number) => {
+      const out = { x: 0, y: 0 };
+      const avoid = [prompt(270, 373, 291, 309)];
+      placeCount({ ...input, avoid }, wall, { ...station, row }, out);
+      return out;
+    };
+    expect(at(-0.5)).toEqual({ x: 365, y: 283 });
+    expect(at(0.5)).toEqual({ x: 365, y: 333 });
+  });
+
+  it("gives way to the prompt, and is gone when no side is left", () => {
+    expect(put([prompt(340, 380, 290, 320)]).spot).toBe(1);
+    expect(put([prompt(300, 500, 250, 320)]).spot).toBe(2);
+    expect(put([prompt(300, 500, 250, 360)]).spot).toBe(-1);
+    // A picture is not hidden for it either.
+    const picture = { ...prompt(380, 420, 315, 345), food: 3 };
+    expect(put([prompt(300, 500, 250, 320), picture]).spot).toBe(-1);
   });
 });

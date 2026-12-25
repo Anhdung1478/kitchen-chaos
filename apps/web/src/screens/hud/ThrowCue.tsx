@@ -17,9 +17,9 @@ import { hudLayoutFor } from "../../ui/hudLayout";
 import { KeyCap } from "../../ui/KeyCap";
 import { useViewport } from "../../ui/useViewport";
 import styles from "./ThrowCue.module.css";
-import { CHEF_MID, CHEF_SIZE, HELD_RING_GROUP, PROMPT_PLACE } from "./WorldLabels";
+import { CHEF_MID, HELD_RING_GROUP, PROMPT_PLACE, THROW_TAG_PLACE } from "./WorldLabels";
 
-/** Over the head of a catching chef, at the usual place of the name tag, which it keeps clear of. */
+/** Over the head of a catching chef, at the usual place of the name tag. */
 const OVER_CHEF_LIFT = 2.1;
 
 /** The chef's point at a height, or false while that chef is not on the field. */
@@ -36,21 +36,20 @@ function takerPoint(taker: ThrowTaker, out: Vector3): boolean {
 }
 
 /**
- * Placed like the action prompt: clear of the station's tile and food, or of the catching chef, and of
- * the name tags.
+ * Placed like the action prompt over a station; over a teammate it hangs on the name tag, and leaves my
+ * own chef, who throws, in sight.
  */
-function placeOf(taker: ThrowTaker, onPlaced: Placement["onPlaced"]): Placement {
+function placeOf(taker: ThrowTaker, mySlot: number, onPlaced: Placement["onPlaced"]): Placement {
   if (taker.by === "station") return { ...PROMPT_PLACE, onPlaced };
   return {
-    at: "around",
-    avoid: (out) => chefPoint(taker.slot, CHEF_MID, out),
-    avoidSize: CHEF_SIZE,
-    avoidGroups: PROMPT_PLACE.avoidGroups,
+    ...THROW_TAG_PLACE,
+    on: taker.slot,
+    avoid: (out) => chefPoint(mySlot, CHEF_MID, out),
     onPlaced,
   };
 }
 
-function Cue({ taker }: { taker: ThrowTaker }) {
+function Cue({ taker, mySlot }: { taker: ThrowTaker; mySlot: number }) {
   const t = useT();
   const stored = useSettings((s) => s.value.keyBindings);
   const ref = useRef<HTMLDivElement>(null);
@@ -64,15 +63,14 @@ function Cue({ taker }: { taker: ThrowTaker }) {
       const { style, dataset } = tag.current;
       const at = `${Math.round(dx)}px`;
       if (style.getPropertyValue("--point") !== at) style.setProperty("--point", at);
-      const to = side ?? "none";
-      if (dataset.point !== to) dataset.point = to;
+      if (dataset.point !== side) dataset.point = side;
     };
     // In the group of the carried vessels' rings: that is what the action prompt keeps clear of.
     return anchors.register("throw-cue", el, (out) => takerPoint(taker, out), {
       group: HELD_RING_GROUP,
-      place: placeOf(taker, point),
+      place: placeOf(taker, mySlot, point),
     });
-  }, [taker]);
+  }, [taker, mySlot]);
   const key = resolveBindings(stored).throw[0];
   return (
     <div
@@ -106,7 +104,11 @@ export function ThrowCue(): JSX.Element {
       style={{ "--kc-unit": `${16 * scale}px` } as CSSProperties}
     >
       {runtime !== null && playing && taker !== null ? (
-        <Cue key={taker.by === "chef" ? `c${taker.slot}` : `s${taker.stationId}`} taker={taker} />
+        <Cue
+          key={taker.by === "chef" ? `c${taker.slot}` : `s${taker.stationId}`}
+          taker={taker}
+          mySlot={runtime.mySlot}
+        />
       ) : null}
     </div>
   );

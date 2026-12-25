@@ -80,6 +80,9 @@ describe.each(["starter-kitchen", "night-market", "floating-restaurant"])("label
       const camera = new OrthographicCamera();
       fitGameCamera(camera, levelBox(level), size, hudFitOptions(size));
       const layout = hudLayoutFor(size);
+      const at = new Vector3();
+      const across = (x: number) => (at.set(x, 0, 0).project(camera).x / 2) * width;
+      const tile = across(1) - across(0);
       const problems: string[] = [];
       let checked = 0;
       const run = (
@@ -144,6 +147,14 @@ describe.each(["starter-kitchen", "night-market", "floating-restaurant"])("label
         if (ring.style.visibility !== "visible") problems.push(`${where}: ring hidden`);
         if (target === undefined) return;
         if (touch(promptBox, ringBox)) problems.push(`${where}: ring under the prompt`);
+        // Whatever is in its way: over or under its station, or right beside it.
+        lookup.ringAnchor(target, at);
+        at.project(camera);
+        const aside = Math.abs(promptBox.x - ((at.x + 1) / 2) * width) - promptW / 2;
+        const down = (promptBox.top + promptBox.bottom) / 2 - ((1 - at.y) / 2) * height;
+        const clear = Math.max(PROMPT_PLACE.clearance, 0.6 * tile);
+        if (aside > 0.5 * tile + 12 || Math.abs(down) > clear + promptH / 2 + 0.6 * tile + 1)
+          problems.push(`${where}: prompt away from its station`);
         if (
           promptBox.x - promptW / 2 < 0 ||
           promptBox.x + promptW / 2 > width ||
@@ -208,7 +219,8 @@ describe.each(["starter-kitchen", "night-market", "floating-restaurant"])("label
         ];
         const foods: Food[] = [];
         const collect: AddObstacle = (x, y, z, w, h, food, slot = -1) => {
-          if (food === null) return;
+          // A basin and an empty board, which only some labels mind, are no food.
+          if (food === null || food <= 0) return;
           point.set(x, y, z).project(camera);
           const cyPx = ((1 - point.y) / 2) * height;
           foods.push({

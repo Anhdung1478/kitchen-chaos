@@ -56,6 +56,7 @@ export function createBlockoutLookup(level: LevelRuntime): BlockoutLookup {
       out.set(s.x + 0.5, DIMENSIONS.counterTop, s.y + 0.5);
       return true;
     },
+    pileCount: () => null,
     dispose() {
       proxies.clear();
       geometry.dispose();

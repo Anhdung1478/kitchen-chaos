@@ -65,6 +65,22 @@
   border-width: 1px 0 0 1px;
 }
 
+.cue[data-point="left"]::after,
+.cue[data-point="right"]::after {
+  top: calc(50% - 0.25 * var(--kc-unit));
+  bottom: auto;
+  border-width: 0 0 1px 1px;
+}
+
+.cue[data-point="left"]::after {
+  left: -1px;
+}
+
+.cue[data-point="right"]::after {
+  left: calc(100% + 1px);
+  border-width: 1px 1px 0 0;
+}
+
 .cue[data-point="none"]::after {
   display: none;
 }

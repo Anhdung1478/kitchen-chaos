@@ -1,7 +1,7 @@
 // What the world labels show, derived from the entity view after each applied snapshot (never per
 // frame): which stations and burning tiles carry a ring and of which kind, the counts of the clean
-// plates and bowls on their stacks and on the dish racks, which chefs are on the field, where an event's short-lived label belongs, and whether
-// the serving window would take what a chef holds.
+// plates and bowls on their stacks and on the dish racks, which chefs are on the field, where an
+// event's short-lived label belongs, and whether the serving window would take what a chef holds.
 import { getRecipe, type ContainerKind } from "@kc/game-content";
 import { isOut } from "../../game/coreAdapter";
 import type { EntityView, ItemView } from "../../game/entityView";
