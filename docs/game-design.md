@@ -49,24 +49,24 @@ Each ingredient has a **state** — `raw`, `chopped`, `cooked` or `burnt` — an
 
 | Ingredient | Crate gives | Transitions |
 |---|---|---|
-| Bread (baguette) | raw | raw →grill (5 s)→ cooked |
-| Pork | raw | raw →chop (2 s)→ chopped →grill (8 s)→ cooked |
+| Bread (baguette) | raw | raw →grill (7 s)→ cooked |
+| Pork | raw | raw →chop (2 s)→ chopped →grill (10 s)→ cooked |
 | Cucumber | raw | raw →chop (1.5 s)→ chopped |
-| Carrot | raw | raw →chop (1.5 s)→ chopped →boil (6 s)→ cooked |
+| Carrot | raw | raw →chop (1.5 s)→ chopped →boil (8 s)→ cooked |
 | Onion | raw | raw →chop (1.5 s)→ chopped |
-| Rice | raw | raw →boil (10 s)→ cooked |
-| Egg | raw | raw →fry (6 s)→ cooked (fried egg); raw →boil (7 s)→ cooked (boiled egg) |
-| Soup bones | raw | raw →boil (12 s)→ cooked, shown as **Broth** |
-| Rice noodles | raw | raw →boil (6 s)→ cooked |
+| Rice | raw | raw →boil (12 s)→ cooked |
+| Egg | raw | raw →fry (8 s)→ cooked (fried egg); raw →boil (9 s)→ cooked (boiled egg) |
+| Soup bones | raw | raw →boil (14 s)→ cooked, shown as **Broth** |
+| Rice noodles | raw | raw →boil (8 s)→ cooked |
 | Beef | raw | raw →chop (2.5 s)→ chopped |
 | Herbs | raw | raw →chop (1 s)→ chopped |
 | Rice paper | raw | used as is |
-| Shrimp | raw | raw →steam (8 s)→ cooked |
+| Shrimp | raw | raw →steam (10 s)→ cooked |
 | Lettuce | raw | raw →chop (1.5 s)→ chopped |
-| Wheat noodles | raw | raw →boil (8 s)→ cooked |
-| Chicken | raw | raw →chop (2.5 s)→ chopped →boil (9 s)→ cooked |
-| Potato | raw | raw →chop (2 s)→ chopped →boil (9 s)→ cooked |
-| Curry block | raw | raw →boil (6 s)→ cooked, shown as **Curry sauce** |
+| Wheat noodles | raw | raw →boil (10 s)→ cooked |
+| Chicken | raw | raw →chop (2.5 s)→ chopped →boil (11 s)→ cooked |
+| Potato | raw | raw →chop (2 s)→ chopped →boil (11 s)→ cooked |
+| Curry block | raw | raw →boil (8 s)→ cooked, shown as **Curry sauce** |
 
 - A cooked item remembers **how** it was cooked (`fry`, `boil` and so on). Recipes can require a specific method, and models use it (a fried egg looks different from a boiled egg).
 - **Burning:** once everything on the heat is cooked, a burn timer starts. After **4 s** the warning starts: the progress ring flashes red, a "!" icon pops up and a warning beep plays. After **8 s** the contents become `burnt`. Burnt food can't go on a plate or bowl; it must go in the trash.
@@ -185,7 +185,7 @@ There are 37 dishes in six families (bánh mì, rice, phở, rolls, ramen, curry
 
 A kitchen's menu holds a few of them (§9).
 
-Points, deadline and difficulty follow the **work** of a dish: the balance model's labour (chop, walk, every press) plus half the longest cook, measured in a kitchen that has everything (`docs/balance.md` lists it per dish). Points are 10 or 12 for two ingredients, 15, 17 or 20 for three and 22, 25 or 28 for four; the deadline is 2.1 s per second of work, to the nearest 5 s; difficulty is 1 below 32 s of work, 2 below 40 s and 3 above. Within a family more work is never worth less.
+Points, deadline and difficulty follow the **work** of a dish: the balance model's labour (chop, walk, every press) plus half the longest cook without its last 2 s, measured in a kitchen that has everything (`docs/balance.md` lists it per dish). Points are 10 or 12 for two ingredients, 15, 17 or 20 for three and 22, 25 or 28 for four; the deadline is 1.05 s per second of work, to the nearest 2.5 s; difficulty is 1 below 32 s of work, 2 below 40 s and 3 above. Within a family more work is never worth less.
 
 | Family | Dish | Vietnamese | Container | Components | Base | Deadline | Difficulty |
 |---|---|---|---|---|---|---|---|
@@ -247,7 +247,7 @@ Adding a recipe later only needs new data and, for new ingredients, a model gene
   - **Tip** depends on how much time was left: more than ⅔ left gives 12, more than ⅓ gives 8, otherwise 4.
   - **Combo:** serving the **oldest** open order raises the combo by 1, to at most ×4. Serving out of order resets it to ×1. Any expired order also resets it to ×1.
 - **Expired order:** −10 points (the score never drops below 0), a red flash and a buzzer.
-- **Stars:** the final score is compared with the level's three thresholds for this player count. The thresholds come from the balance model (`docs/balance.md`): an estimate, to be retuned by playtest. 1 star is set low and on its own: 25% of an average team's score in Chapter 1, rising to 40% from Chapter 3 on, but no more than a slow team of any size scores (its first dish by 40 s and then one every 40 s in Chapters 1 and 2, 35 s from Chapter 3 on, oldest order first), and never less than two served dishes. So it can be lower for a larger team. 2 stars is the average team's score and 3 stars is halfway from there to near-perfect play.
+- **Stars:** the final score is compared with the level's three thresholds for this player count. The thresholds come from the balance model (`docs/balance.md`): an estimate, to be retuned by playtest. 1 star is set low and on its own: 25% of an average team's score in Chapter 1, rising to 40% from Chapter 3 on, but no more than a slow team of any size scores (its first dish by 40 s and then one every 40 s in Chapters 1 and 2, 35 s from Chapter 3 on, oldest order first), and never less than two served dishes. So it can be lower for a larger team. Where orders come so fast that such a slow team of 2 to 4 cannot reach two dishes' worth, the team has to be a little faster (`docs/balance.md`). 2 stars is the average team's score and 3 stars is halfway from there to near-perfect play.
 
 ## 8. Difficulty by player count
 
@@ -271,10 +271,10 @@ Full Kitchen (`starter-kitchen`) example:
 | maxActiveOrders | 2 | 3 | 4 | 5 |
 | deadlineMultiplier | 2.8 | 1.9 | 1.8 | 1.7 |
 | plates | 3 | 4 | 5 | 6 |
-| stars (from the balance model, `docs/balance.md`; an estimate, to be retuned by playtest) | 35 / 100 / 195 | 50 / 200 / 395 | 60 / 335 / 640 | 40 / 470 / 860 |
+| stars (from the balance model, `docs/balance.md`; an estimate, to be retuned by playtest) | 35 / 100 / 195 | 35 / 190 / 390 | 40 / 325 / 635 | 40 / 460 / 855 |
 | extra stations | — | — | board at island | board + grill at island |
 
-**One player.** A lone chef does every step of a dish, so the profiles for one player send about one order per dish of work, never more than two at once, with long deadlines (×1.6 to ×2.9). A test plays every dish of every level with one scripted chef, using only walking and the two action keys, and requires each to be served well inside its deadline (`packages/game-core/src/match/solo.content.test.ts`).
+**One player.** A lone chef does every step of a dish, so the profiles for one player send about one order per dish of work, never more than two at once, with longer deadlines than a team (×1.83 to ×6.8). A test plays every dish of every level with one scripted chef, using only walking and the two action keys, and requires each to be served with at least 15% of its deadline to spare (`packages/game-core/src/match/solo.content.test.ts`).
 
 ## 9. Levels
 
@@ -840,7 +840,7 @@ Crates: `r` rice, `k` pork, `e` egg, `u` cucumber, `p` rice paper, `l` lettuce, 
 A pan joins for 3 players and a pot for 4.
 
 ### Stage 6-5 — Crater Kitchen (17 × 11, 5.5 min)
-A ring round the crater, with narrow ways in. Menu: **Bánh mì pork & egg**, **Pork & egg rice**, **Special fried rice**, **Chicken & potato curry**, **Bánh mì special**. A lone player is ordered all five dishes too, with much longer deadlines (× 3.4, more than the balance rules otherwise allow), because fires keep a single chef away from the stations.
+A ring round the crater, with narrow ways in. Menu: **Bánh mì pork & egg**, **Pork & egg rice**, **Special fried rice**, **Chicken & potato curry**, **Bánh mì special**. A lone player is ordered all five dishes too, with much longer deadlines (× 6.8, more than the balance rules otherwise allow), because fires keep a single chef away from the stations.
 Crates: `b` bread, `k` pork, `e` egg, `l` lettuce, `r` rice, `u` cucumber, `c` carrot, `o` onion, `y` curry block, `h` chicken, `t` potato.
 ```
 #################
