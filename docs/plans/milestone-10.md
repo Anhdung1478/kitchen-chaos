@@ -17,14 +17,14 @@ Six families, 37 dishes: 8 with two ingredients, 17 with three, 12 with four. Al
 
 | Vietnamese | English | On top of the bread | Total |
 |---|---|---|---|
-| Bánh mì thịt | Pork bánh mì | grilled pork | 2 |
-| Bánh mì trứng | Egg bánh mì | fried egg | 2 |
-| Bánh mì thịt xà lách | Pork & lettuce bánh mì | grilled pork, lettuce | 3 |
-| Bánh mì thịt dưa chuột | Pork & cucumber bánh mì | grilled pork, cucumber | 3 |
-| Bánh mì trứng dưa chuột | Egg & cucumber bánh mì | fried egg, cucumber | 3 |
-| Bánh mì rau | Veggie bánh mì | cucumber, lettuce | 3 |
-| Bánh mì đặc biệt (today's bánh mì) | Special bánh mì | grilled pork, cucumber, carrot | 4 |
-| Bánh mì thịt trứng | Pork & egg bánh mì | grilled pork, fried egg, lettuce | 4 |
+| Bánh mì thịt | Bánh mì pork | grilled pork | 2 |
+| Bánh mì trứng | Bánh mì egg | fried egg | 2 |
+| Bánh mì thịt xà lách | Bánh mì pork & lettuce | grilled pork, lettuce | 3 |
+| Bánh mì thịt dưa chuột | Bánh mì pork & cucumber | grilled pork, cucumber | 3 |
+| Bánh mì trứng dưa chuột | Bánh mì egg & cucumber | fried egg, cucumber | 3 |
+| Bánh mì rau | Bánh mì veggie | cucumber, lettuce | 3 |
+| Bánh mì đặc biệt (today's bánh mì) | Bánh mì special | grilled pork, cucumber, carrot | 4 |
+| Bánh mì thịt trứng | Bánh mì pork & egg | grilled pork, fried egg, lettuce | 4 |
 
 ### Rice (plate, starts with boiled rice)
 
@@ -42,11 +42,11 @@ Six families, 37 dishes: 8 with two ingredients, 17 with three, 12 with four. Al
 
 | Vietnamese | English | In the bowl besides | Total |
 |---|---|---|---|
-| Phở không người lái | Plain phở | nothing | 2 |
-| Phở bò | Beef phở | beef | 3 |
-| Phở gà | Chicken phở | boiled chicken | 3 |
-| Phở bò đặc biệt (today's phở bò) | Special beef phở | beef, herbs | 4 |
-| Phở gà đặc biệt | Special chicken phở | boiled chicken, herbs | 4 |
+| Phở không người lái | Phở plain | nothing | 2 |
+| Phở bò | Phở beef | beef | 3 |
+| Phở gà | Phở chicken | boiled chicken | 3 |
+| Phở bò đặc biệt (today's phở bò) | Phở beef special | beef, herbs | 4 |
+| Phở gà đặc biệt | Phở chicken special | boiled chicken, herbs | 4 |
 
 ### Rolls (plate, starts with rice paper)
 

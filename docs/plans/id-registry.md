@@ -31,14 +31,14 @@ Recipe ids and their display names (`recipe.<id>`), per language (ruling; no sub
 
 | Id | Family | English UI | Vietnamese UI |
 |---|---|---|---|
-| `banh-mi-pork` | `banh-mi` | Pork bánh mì | Bánh mì thịt |
-| `banh-mi-egg` | `banh-mi` | Egg bánh mì | Bánh mì trứng |
-| `banh-mi-pork-lettuce` | `banh-mi` | Pork & lettuce bánh mì | Bánh mì thịt xà lách |
-| `banh-mi-pork-cucumber` | `banh-mi` | Pork & cucumber bánh mì | Bánh mì thịt dưa chuột |
-| `banh-mi-egg-cucumber` | `banh-mi` | Egg & cucumber bánh mì | Bánh mì trứng dưa chuột |
-| `banh-mi-veggie` | `banh-mi` | Veggie bánh mì | Bánh mì rau |
-| `banh-mi` | `banh-mi` | Special bánh mì | Bánh mì đặc biệt |
-| `banh-mi-pork-egg` | `banh-mi` | Pork & egg bánh mì | Bánh mì thịt trứng |
+| `banh-mi-pork` | `banh-mi` | Bánh mì pork | Bánh mì thịt |
+| `banh-mi-egg` | `banh-mi` | Bánh mì egg | Bánh mì trứng |
+| `banh-mi-pork-lettuce` | `banh-mi` | Bánh mì pork & lettuce | Bánh mì thịt xà lách |
+| `banh-mi-pork-cucumber` | `banh-mi` | Bánh mì pork & cucumber | Bánh mì thịt dưa chuột |
+| `banh-mi-egg-cucumber` | `banh-mi` | Bánh mì egg & cucumber | Bánh mì trứng dưa chuột |
+| `banh-mi-veggie` | `banh-mi` | Bánh mì veggie | Bánh mì rau |
+| `banh-mi` | `banh-mi` | Bánh mì special | Bánh mì đặc biệt |
+| `banh-mi-pork-egg` | `banh-mi` | Bánh mì pork & egg | Bánh mì thịt trứng |
 | `rice-egg` | `rice` | Egg rice | Cơm trứng |
 | `rice-pork` | `rice` | Grilled pork rice | Cơm thịt nướng |
 | `fried-rice-carrot` | `rice` | Carrot fried rice | Cơm chiên cà rốt |
@@ -46,11 +46,11 @@ Recipe ids and their display names (`recipe.<id>`), per language (ruling; no sub
 | `rice-pork-cucumber` | `rice` | Pork & cucumber rice | Cơm thịt nướng dưa chuột |
 | `fried-rice` | `rice` | Special fried rice | Cơm chiên thập cẩm |
 | `rice-pork-egg` | `rice` | Pork & egg rice | Cơm thịt nướng trứng |
-| `pho-plain` | `pho` | Plain phở | Phở không người lái |
-| `pho-beef` | `pho` | Beef phở | Phở bò |
-| `pho-chicken` | `pho` | Chicken phở | Phở gà |
-| `pho-bo` | `pho` | Special beef phở | Phở bò đặc biệt |
-| `pho-chicken-herbs` | `pho` | Special chicken phở | Phở gà đặc biệt |
+| `pho-plain` | `pho` | Phở plain | Phở không người lái |
+| `pho-beef` | `pho` | Phở beef | Phở bò |
+| `pho-chicken` | `pho` | Phở chicken | Phở gà |
+| `pho-bo` | `pho` | Phở beef special | Phở bò đặc biệt |
+| `pho-chicken-herbs` | `pho` | Phở chicken special | Phở gà đặc biệt |
 | `rolls-shrimp` | `rolls` | Shrimp rolls | Cuốn tôm |
 | `rolls-shrimp-lettuce` | `rolls` | Shrimp & lettuce rolls | Cuốn tôm xà lách |
 | `rolls-veggie` | `rolls` | Veggie rolls | Cuốn chay |

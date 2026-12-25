@@ -88,7 +88,7 @@ These i18n key patterns exist in the catalogues or are added by the task named: 
 - **Import boundaries.** `apps/web/src/net/protocol.ts` is the only file that imports protocol **types and schemas** from `@kc/shared` (it re-exports them; each task that needs a new wire name adds it there). Constants and field validators (`TICK_RATE`, `MIN_PLAYERS`, `checkUsername`, the length limits, …) may be imported from `@kc/shared` directly. `@kc/game-renderer` is imported only under `apps/web/src/scene/`. `../audio` is imported only by `game/audioBridge.ts` and `screens/dev/SoundBoardScreen.tsx` (Task 28). Movement code from `@kc/game-core` only in `game/coreAdapter.ts`; other game-core helpers (`promptFor`, `isExactDish`, `componentOf`, `loadLevel`, `selectProfile`) may be imported where they are used.
 - **Rules are never written twice.** Targeting, the E/Space prompt rules and the finished-dish check come from game-core (`promptFor`, `findTarget`, `isExactDish`, `componentOf`); movement from `stepMovement`/`toMoveInput`; dynamic tiles from `applyEnvSnaps`.
 - Prediction uses exactly one fixed `TICK_DT` step per input message, the same `toMoveInput` + `stepMovement` as the server, and replays from the server's own-slot state on every snapshot. One correction threshold: 0.05 tiles.
-- All visible text goes through `useT()` / `t()`; no literal UI strings in components except the brand name "Kitchen Chaos", numbers, and key symbols. Every key exists in both `en.ts` and `vi.ts` (enforced by types and the parity test). Dish names are `recipe.<id>`, which follow the owner's ruling (English UI: Phở bò, Bánh mì, Fried rice, Ramen, Fresh spring rolls, Curry rice; Vietnamese UI: Phở bò, Bánh mì, Cơm chiên, Mì ramen, Gỏi cuốn, Cơm cà ri). No subtitles.
+- All visible text goes through `useT()` / `t()`; no literal UI strings in components except the brand name "Kitchen Chaos", numbers, and key symbols. Every key exists in both `en.ts` and `vi.ts` (enforced by types and the parity test). Dish names are `recipe.<id>`, which follow the owner's ruling (English UI: Phở beef, Bánh mì egg, Carrot fried rice, Special ramen, Fresh spring rolls, Curry rice; Vietnamese UI: Phở bò, Bánh mì trứng, Cơm chiên cà rốt, Mì ramen đặc biệt, Gỏi cuốn, Cơm cà ri). No subtitles.
 - Styling uses CSS Modules (`<Component>.module.css`) and the `--kc-*` tokens from the "UI design system" section by name. No raw hex colours outside `ui/tokens.css` and `ui/theme.ts`. Class names are joined with `cx` from `ui/cx.ts`.
 - No runtime requests to third-party hosts (fonts, icons and models are bundled or generated).
 - Every interactive element carries its `data-testid` from the "Test hooks" list.
@@ -763,9 +763,9 @@ Both columns are binding. Keys are relative to the namespace in each heading.
 | `family.rolls` | Rolls | Cuốn |
 | `family.ramen` | Ramen | Mì |
 | `family.curry` | Curry | Cà ri |
-| `recipe.banh-mi` | Special bánh mì | Bánh mì đặc biệt |
+| `recipe.banh-mi` | Bánh mì special | Bánh mì đặc biệt |
 | `recipe.fried-rice` | Special fried rice | Cơm chiên thập cẩm |
-| `recipe.pho-bo` | Special beef phở | Phở bò đặc biệt |
+| `recipe.pho-bo` | Phở beef special | Phở bò đặc biệt |
 | `recipe.spring-rolls` | Fresh spring rolls | Gỏi cuốn |
 | `recipe.ramen` | Special ramen | Mì ramen đặc biệt |
 | `recipe.curry-rice` | Chicken & potato curry | Cà ri gà khoai tây |
