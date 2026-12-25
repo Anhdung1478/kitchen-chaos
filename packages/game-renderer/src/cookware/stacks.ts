@@ -207,11 +207,16 @@ function joinDirections(pieces: readonly Piece[]): Float32Array {
 }
 
 /** The dishes of one kind: only the rims of those below, the top one whole. */
-function piecesOf(make: Make, kind: ContainerId, counts: DishCounts): Piece[] {
+function piecesOf(
+  make: Make,
+  kind: ContainerId,
+  counts: DishCounts,
+  top: typeof wholeDish = wholeDish,
+): Piece[] {
   const count = counts[kind];
   const { kit, options, lacquer } = make;
   const { dirty } = options;
-  const full = wholeDish(make, kind);
+  const full = top(make, kind);
   const rim =
     kind === "plate"
       ? plateRimGeometry(kit, dirty)
@@ -232,23 +237,24 @@ function wholeDish({ kit, options, lacquer }: Make, kind: ContainerId): BufferGe
   return lacquer ? lacquerBowlGeometry(kit, options.dirty) : bowlGeometry(kit, options.dirty);
 }
 
-/** The steepest that a face of the foot of a bowl looks: its wall looks less far down. */
-const FOOT_NORMAL = -0.75;
+/** The camera looks down so steeply that it never sees a face of a dish that looks further down than this. */
+const UNSEEN_NORMAL = -0.6;
 
 /**
- * A dish in the air. The foot of a bowl is left out: it is never seen from above, and the frame of the largest kitchen
- * has no triangles to spare for it.
+ * The top bowl of a pile without the faces under it that no one sees: while a dish is on its way there are two whole ones
+ * in place of one, and the frame of the largest kitchen has few triangles to spare. A plate keeps its underside, which
+ * casts its shadow.
  */
-function dishAloft(make: Make, kind: ContainerId): BufferGeometry {
+function dishFromAbove(make: Make, kind: ContainerId): BufferGeometry {
   const whole = wholeDish(make, kind);
   if (kind === "plate") return whole;
-  const id = `stack:aloft:${make.lacquer ? "lacquer" : "bowl"}:${String(make.options.dirty)}`;
+  const id = `stack:above:${make.lacquer ? "lacquer" : "bowl"}:${String(make.options.dirty)}`;
   return make.kit.geometries.get(id, () => {
     const [p, n] = [whole.getAttribute("position"), whole.getAttribute("normal")];
     const keep: number[] = [];
     for (let i = 0; i < p.count; i += 3) {
       const down = (n.getY(i) + n.getY(i + 1) + n.getY(i + 2)) / 3;
-      if (down > FOOT_NORMAL) keep.push(i, i + 1, i + 2);
+      if (down > UNSEEN_NORMAL) keep.push(i, i + 1, i + 2);
     }
     const out = new BufferGeometry();
     for (const name of ["position", "normal", "uv", "color"]) {
@@ -376,10 +382,10 @@ export function setArrivingDish(
   }
   if (arrival?.kind !== arriving.kind) {
     const counts = { plate: plates, bowl: bowls };
-    const dish = dishAloft(make, arriving.kind);
+    const dish = dishFromAbove(make, arriving.kind);
     const geometry = join([
-      ...piecesOf(make, "plate", counts),
-      ...piecesOf(make, "bowl", counts),
+      ...piecesOf(make, "plate", counts, dishFromAbove),
+      ...piecesOf(make, "bowl", counts, dishFromAbove),
       { geometry: dish, at: [0, 0, 0], yaw: 0, tint: 1 },
     ]);
     (geometry.getAttribute("position") as BufferAttribute).setUsage(DynamicDrawUsage);

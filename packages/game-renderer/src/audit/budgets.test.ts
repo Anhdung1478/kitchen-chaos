@@ -225,8 +225,9 @@ const ITEM_KEYS = ALL_MODEL_KEYS.filter((k) => {
 /**
  * A level with everything on the move, all the dishes of the stage in every place that can hold them (the clean
  * stacks, the dirty return, the sink and the dish rack, all at once), four chefs, 40 items, every effect, text and
- * overlays, and an outline, after one second. The last dish of the rack is still on its way there from the sink. The outline counts with the most draw calls that any station of the stage
- * takes and with the most triangles, though these may be two stations.
+ * overlays, and an outline, after one second. The last dish of the rack is still on its way there from the sink. The
+ * outline counts with the most draw calls that any station of the stage takes and with the most triangles, though these
+ * may be two stations.
  *
  * Left out: the running water of the sink, and lit stoves and grills. With the water, 3 of the 30 stages would pass 140
  * draw calls (141 each: rush-hour, ash-rain and hot-stones); the game never shows it, and whoever turns it on must find
