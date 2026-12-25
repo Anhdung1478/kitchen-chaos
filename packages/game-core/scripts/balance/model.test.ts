@@ -70,6 +70,11 @@ describe("suggestStars", () => {
   it("asks no more for the first star than a slow team scores, rounded down", () => {
     expect(suggestStars("starter-kitchen", { ...scores, slow: 79 }, 15)).toEqual([75, 400, 700]);
   });
+  it("asks no more for the second and third star than those teams score, rounded down", () => {
+    const odd = { average: 404, nearPerfect: 1004, slow: 300 };
+    expect(suggestStars("starter-kitchen", odd, 15)).toEqual([100, 400, 700]);
+    expect(suggestStars("starter-kitchen", { ...odd, average: 409 }, 15)).toEqual([100, 405, 705]);
+  });
   it("never asks for less than two dishes for the first star", () => {
     // 2 x (15 + 4) = 38 -> 40, above 0.25 x 100.
     const low = { average: 100, nearPerfect: 300, slow: 90 };
@@ -113,17 +118,20 @@ describe("estimateLevel", () => {
     }
   });
   it("pins the numbers of the fixture kitchen with 2 players", () => {
-    // 9 orders served by an average team: 9 x (20 + 8 x 1.5) = 288. The 12 scheduled orders
-    // (ceil(240 / 20)) are not all served, but only those whose deadline (80 s) falls inside the
-    // match expire: ceil((240 - 80) / 20) = 8 < 9, so no penalty. A fast team: 12 x (20 + 12 x 3) = 672.
+    // An average team has a dish every 29.8 s of the 240 s, but the first after 34.9 s: 7 dishes. With the
+    // tips of the engine, times 1.5 at most, that is 202 points in half of the draws. A fast team: one
+    // every 20.5 s, the first after 26.9 s, times 3 at most: 11 dishes, 490 points.
     const e = estimateLevel(LEVEL_KITCHEN, 2);
-    expect(e.ordersAverage).toBe(9);
-    expect(e.ordersFast).toBe(12);
-    expect(e.scoreAverage).toBe(288);
-    expect(e.scoreFast).toBe(672);
+    expect(e.averageTeam.secondsPerDish).toBeCloseTo(29.849, 3);
+    expect(e.averageTeam.leastSeconds).toBeCloseTo(34.94, 3);
+    expect(e.averageTeam.mostCombo).toBe(MODEL.averageCombo);
+    expect(e.ordersAverage).toBe(7);
+    expect(e.ordersFast).toBe(11);
+    expect(e.scoreAverage).toBe(202);
+    expect(e.scoreFast).toBe(490);
     expect(e.bottleneck).toBe("team");
-    // 0.25 x 288 = 72 -> 70; 288 -> 290; 288 + 0.5 x (672 - 288) = 480.
-    expect(e.suggested).toEqual([70, 290, 480]);
+    // 0.25 x 202 = 50.5 -> 50; 202 -> 200; 202 + 0.5 x (490 - 202) = 346 -> 345.
+    expect(e.suggested).toEqual([50, 200, 345]);
     expect(e.skippedRecipes).toEqual(["ramen"]);
   });
   it("pins the walk of one fried rice", () => {

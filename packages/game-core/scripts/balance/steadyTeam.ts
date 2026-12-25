@@ -11,7 +11,19 @@ import { applyServe, tipFor } from "../../src/scoring";
 
 const SLOTS: readonly Slot[] = [0, 1, 2, 3];
 /** The draws of orders a team is judged on. */
-const SEEDS = 200;
+const DRAWS = 200;
+
+export interface SteadyTeam {
+  /** The first dish is served after this many seconds, and then one every so many seconds. */
+  secondsPerDish: number;
+  /**
+   * No order is served sooner than this many seconds after it appeared (none by default), but for the one
+   * after an order that ran out: what was begun for that goes into the next.
+   */
+  leastSeconds?: number;
+  /** The combo never multiplies a tip by more than this. The engine's own limit by default. */
+  mostCombo?: number;
+}
 
 export interface SteadyMatch {
   score: number;
@@ -22,7 +34,7 @@ export interface SteadyMatch {
 export function playSteadyTeam(
   level: LevelDef,
   players: PlayerCount,
-  secondsPerDish: number,
+  team: SteadyTeam,
   seed: number,
 ): SteadyMatch {
   const state = createMatch({
@@ -37,22 +49,31 @@ export function playSteadyTeam(
     seed,
   });
   while (state.phase === "countdown") tickMatch(state, TICK_DT);
-  const perDish = ticks(secondsPerDish);
+  const perDish = ticks(team.secondsPerDish);
+  const least = ticks(team.leastSeconds ?? 0);
+  const mostCombo = team.mostCombo ?? Infinity;
   let nextServe = state.tick + perDish;
+  let failedBefore = 0;
   for (;;) {
+    const [oldest, ...rest] = state.orders;
+    const isFresh = oldest !== undefined && state.scoring.ordersFailed === failedBefore;
+    const serveAt = isFresh
+      ? Math.max(nextServe, oldest.expiresAtTick - oldest.durationTicks + least)
+      : nextServe;
     // Nothing happens between a serve, an expiry and the next scheduled order: go to the first.
     state.tick = Math.min(
-      nextServe,
+      serveAt,
       Math.max(state.nextOrderTick, state.tick + 1),
       ...state.orders.map((o) => o.expiresAtTick),
     );
     if (state.tick >= state.endsAtTick) break;
-    if (state.tick === nextServe) {
-      nextServe += perDish;
-      const [oldest, ...rest] = state.orders;
+    if (state.tick === serveAt) {
+      nextServe = serveAt + perDish;
+      failedBefore = state.scoring.ordersFailed;
       if (oldest !== undefined) {
         const tip = tipFor(oldest.expiresAtTick - state.tick, oldest.durationTicks);
         applyServe(state.scoring, true, content().recipe(oldest.recipeId).baseScore, tip);
+        state.scoring.combo = Math.min(state.scoring.combo, mostCombo);
         state.orders = rest;
       }
     }
@@ -62,20 +83,39 @@ export function playSteadyTeam(
   return { score, served: ordersCompleted, expired: ordersFailed };
 }
 
+/** One match for each of many draws of orders. */
+export function steadyMatches(
+  level: LevelDef,
+  players: PlayerCount,
+  team: SteadyTeam,
+): SteadyMatch[] {
+  return Array.from({ length: DRAWS }, (_, i) => playSteadyTeam(level, players, team, i + 1));
+}
+
 /** The lowest score, the fewest served and the most expired orders over many draws of orders. */
 export function worstSteadyMatch(
   level: LevelDef,
   players: PlayerCount,
-  secondsPerDish: number,
+  team: SteadyTeam,
 ): SteadyMatch {
-  let score = Infinity;
-  let served = Infinity;
-  let expired = 0;
-  for (let seed = 1; seed <= SEEDS; seed += 1) {
-    const match = playSteadyTeam(level, players, secondsPerDish, seed);
-    score = Math.min(score, match.score);
-    served = Math.min(served, match.served);
-    expired = Math.max(expired, match.expired);
-  }
-  return { score, served, expired };
+  const matches = steadyMatches(level, players, team);
+  return {
+    score: Math.min(...matches.map((m) => m.score)),
+    served: Math.min(...matches.map((m) => m.served)),
+    expired: Math.max(...matches.map((m) => m.expired)),
+  };
+}
+
+/** What the team reaches in half of the draws: its score and the orders served, each on its own. */
+export function usualSteadyMatch(
+  level: LevelDef,
+  players: PlayerCount,
+  team: SteadyTeam,
+): { score: number; served: number } {
+  const matches = steadyMatches(level, players, team);
+  const middle = (values: number[]) => values.sort((a, b) => b - a)[DRAWS / 2 - 1] ?? 0;
+  return {
+    score: middle(matches.map((m) => m.score)),
+    served: middle(matches.map((m) => m.served)),
+  };
 }

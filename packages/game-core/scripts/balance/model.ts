@@ -6,7 +6,8 @@ import { isWalkableTile, loadLevel } from "../../src/level";
 import type { LevelRuntime, StationInstance } from "../../src/level";
 import { MECHANIC_COSTS, crossingsOf, mechanicLoss } from "./mechanics";
 import type { Crossing } from "./mechanics";
-import { worstSteadyMatch } from "./steadyTeam";
+import { usualSteadyMatch, worstSteadyMatch } from "./steadyTeam";
+import type { SteadyTeam } from "./steadyTeam";
 
 /** Every assumption constant of the model. They are written out in the report. */
 export const MODEL = {
@@ -18,9 +19,9 @@ export const MODEL = {
   averageEfficiency: 0.55,
   /** The same for a fast team. */
   fastEfficiency: 0.8,
-  /** Average combo multiplier of an average team. */
+  /** An average team often serves out of order: its combo never multiplies a tip by more than this. */
   averageCombo: 1.5,
-  /** Average combo multiplier of a fast team. */
+  /** The same for a fast team. */
   fastCombo: 3,
   /** Share of the longest cook that counts as work when a dish is priced. */
   cookShare: 0.5,
@@ -84,6 +85,10 @@ export interface LevelEstimate {
   soloOrderSeconds: number;
   /** Share of the match in which every chef of an average team has an order of their own. */
   ownOrder: number;
+  /** The average team, whose usual score is the second star. */
+  averageTeam: SteadyTeam;
+  /** The fast team: the third star lies halfway to its usual score. */
+  fastTeam: SteadyTeam;
   /** The lowest score of the chapter's slow team (FIRST_STAR) over many draws of orders. */
   slowScore: number;
   suggested: [number, number, number];
@@ -461,10 +466,15 @@ function round5(x: number): number {
   return Math.round(x / 5) * 5;
 }
 
+/** Down to a multiple of 5: a team that scores x still reaches it. */
+function floor5(x: number): number {
+  return Math.floor(x / 5) * 5;
+}
+
 /**
  * The three stars, rising multiples of 5. 1 star: the smaller of the chapter's share of the average
- * score and the slow team's score, but at least two dishes. 2 stars: the average score. 3 stars:
- * part of the way to the near-perfect score.
+ * score and the slow team's score, but at least two dishes. 2 stars: what an average team
+ * usually scores. 3 stars: part of the way from there to what a fast team usually scores.
  */
 export function suggestStars(
   theme: LevelTheme,
@@ -474,11 +484,11 @@ export function suggestStars(
   const { average, nearPerfect, slow } = scores;
   const twoDishes = MODEL.oneStarMinDishes * (meanBase + tuning().tipLow);
   const first = Math.max(
-    Math.min(round5(FIRST_STAR[theme].shareOfAverage * average), Math.floor(slow / 5) * 5),
+    Math.min(round5(FIRST_STAR[theme].shareOfAverage * average), floor5(slow)),
     Math.ceil(twoDishes / 5) * 5,
   );
-  const second = Math.max(round5(average), first + 5);
-  const third = round5(average + MODEL.threeStarShareOfGap * (nearPerfect - average));
+  const second = Math.max(floor5(average), first + 5);
+  const third = floor5(average + MODEL.threeStarShareOfGap * (nearPerfect - average));
   return [first, second, Math.max(third, second + 5)];
 }
 
@@ -536,7 +546,6 @@ function groupCount(level: LevelRuntime, group: string): number {
 export function estimateLevel(def: LevelDef, players: PlayerCount): LevelEstimate {
   const level = loadLevel(def, players);
   const profile = selectProfile(def, players);
-  const t = tuning();
   const weighted = def.menu
     .map((id) => ({ recipe: content().recipe(id), weight: profile.recipeWeights[id] ?? 0 }))
     .filter((e) => e.weight > 0);
@@ -568,7 +577,7 @@ export function estimateLevel(def: LevelDef, players: PlayerCount): LevelEstimat
   }
 
   let stationRate = Infinity;
-  let limiter = "team";
+  let limiter = "";
   for (const group of Object.keys(busy).sort()) {
     const seconds = busy[group] ?? 0;
     if (seconds <= 0) continue;
@@ -579,51 +588,53 @@ export function estimateLevel(def: LevelDef, players: PlayerCount): LevelEstimat
     }
   }
 
-  // Orders: one spawns at the start and one every orderInterval (contracts 5.6), so `scheduled`
-  // arrive whatever the team does. A team that serves them all early finds the queue empty and an
-  // order spawns at once, but one at a time: each extra order then takes the single-order latency
-  // (cook wait plus labour shared by the team). Orders still open at the end cost nothing; an order
-  // that was not served expires when its deadline falls inside the match.
+  // One order spawns at the start and one every orderInterval (contracts 5.6), so `scheduled` arrive
+  // whatever the team does.
   const scheduled = Math.ceil(def.durationSeconds / profile.orderInterval);
   // What walkers, cars and eruptions take from the match, shared out over its orders.
   labour += mechanicLoss(def, players) / scheduled;
-  const expirable = Math.min(
-    scheduled,
-    Math.max(0, Math.ceil((def.durationSeconds - deadline) / profile.orderInterval)),
-  );
-  const play = (efficiency: number, combo: number, tip: number) => {
-    const teamRate = (players * efficiency) / labour;
-    const rate = Math.min(teamRate, stationRate);
-    const made = Math.max(0, Math.floor((def.durationSeconds - cookWait) * rate));
-    let orders = made;
-    if (made > scheduled) {
-      const latency = cookWait + labour / (players * efficiency);
-      const leftover = def.durationSeconds - cookWait - scheduled / rate;
-      orders = Math.min(made, scheduled + Math.max(0, Math.floor(leftover / latency)));
-    }
-    const expired = Math.max(0, expirable - orders);
-    const score = Math.max(0, orders * (base + tip * combo) - expired * t.expiryPenalty);
-    const bottleneck = orders < made ? "order supply" : teamRate <= stationRate ? "team" : limiter;
-    return { orders, score, bottleneck };
+
+  // One chef makes an order alone in soloSeconds. The whole team on one order needs the longest cook and
+  // its share of the labour: a team can't serve an order sooner than the quicker of the two.
+  const teamOf = (efficiency: number, mostCombo: number) => {
+    const soloSeconds = (labour + MODEL.cookShare * cookWait) / efficiency;
+    return {
+      secondsPerDish: Math.max(soloSeconds / players, 1 / stationRate),
+      leastSeconds: Math.min(soloSeconds, cookWait + labour / (players * efficiency)),
+      mostCombo,
+    };
   };
-  const slowScore = worstSteadyMatch(def, players, FIRST_STAR[def.theme].slowSecondsPerDish).score;
+  const averageTeam = teamOf(MODEL.averageEfficiency, MODEL.averageCombo);
+  const fastTeam = teamOf(MODEL.fastEfficiency, MODEL.fastCombo);
+  const avg = usualSteadyMatch(def, players, averageTeam);
+  const fast = usualSteadyMatch(def, players, fastTeam);
+  const { slowSecondsPerDish } = FIRST_STAR[def.theme];
+  const slowScore = worstSteadyMatch(def, players, { secondsPerDish: slowSecondsPerDish }).score;
   const soloOrderSeconds = (labour + MODEL.cookShare * cookWait) / MODEL.averageEfficiency;
-  const avg = play(MODEL.averageEfficiency, MODEL.averageCombo, t.tipMid);
-  const fast = play(MODEL.fastEfficiency, MODEL.fastCombo, t.tipHigh);
+
+  // What an average team would serve if it never had to wait for an order.
+  const { secondsPerDish, leastSeconds } = averageTeam;
+  const afterFirst = def.durationSeconds - Math.max(secondsPerDish, leastSeconds);
+  const nonStop = 1 + Math.floor(afterFirst / secondsPerDish);
+  let bottleneck = "team";
+  if (avg.served < nonStop) bottleneck = "order supply";
+  else if (secondsPerDish > soloOrderSeconds / players) bottleneck = limiter;
 
   return {
     levelId: def.id,
     players,
-    ordersAverage: avg.orders,
-    ordersFast: fast.orders,
+    ordersAverage: avg.served,
+    ordersFast: fast.served,
     scoreAverage: avg.score,
     scoreFast: fast.score,
-    bottleneck: avg.bottleneck,
+    bottleneck,
     labourSeconds: labour,
     deadlineSeconds: deadline,
     load: (scheduled * labour) / (players * def.durationSeconds),
     soloOrderSeconds,
     ownOrder: ownOrderShare(def.durationSeconds, profile, players, soloOrderSeconds),
+    averageTeam,
+    fastTeam,
     slowScore,
     suggested: suggestStars(
       def.theme,

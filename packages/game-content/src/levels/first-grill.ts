@@ -33,7 +33,7 @@ const raw = {
       },
       deadlineMultiplier: 2.9,
       // From the balance model (docs/balance.md): an estimate, not a playtest. Easy to retune.
-      starThresholds: [40, 130, 215],
+      starThresholds: [40, 95, 170],
       plateCount: 3,
       bowlCount: 0,
       extraStations: [],
@@ -47,7 +47,7 @@ const raw = {
       },
       deadlineMultiplier: 2.2,
       // From the balance model (docs/balance.md): an estimate, not a playtest. Easy to retune.
-      starThresholds: [55, 245, 430],
+      starThresholds: [55, 210, 310],
       plateCount: 4,
       bowlCount: 0,
       extraStations: [],
@@ -61,7 +61,7 @@ const raw = {
       },
       deadlineMultiplier: 2.0,
       // From the balance model (docs/balance.md): an estimate, not a playtest. Easy to retune.
-      starThresholds: [60, 360, 590],
+      starThresholds: [60, 340, 435],
       plateCount: 5,
       bowlCount: 0,
       extraStations: [{ x: 1, y: 5, symbol: "G" }],
@@ -75,7 +75,7 @@ const raw = {
       },
       deadlineMultiplier: 2.0,
       // From the balance model (docs/balance.md): an estimate, not a playtest. Easy to retune.
-      starThresholds: [40, 450, 720],
+      starThresholds: [40, 460, 575],
       plateCount: 6,
       bowlCount: 0,
       extraStations: [
