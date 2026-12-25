@@ -3,6 +3,7 @@ import { registerNewAccount } from "./support/accounts";
 import { unexpectedConsoleProblems } from "./support/console";
 import { debugMatch, type DebugMatch } from "./support/debug";
 import { expect, test } from "./support/fixtures";
+import { assertFrameRate, meanFrameMs } from "./support/frames";
 import { contentsOf, heldBy, itemOn, type Chef } from "./support/kitchen";
 import { chefsBySpawn, cookRamenSooner } from "./support/ramen";
 import { startMatch, waitForPhase } from "./support/rooms";
@@ -22,6 +23,17 @@ function cleanBowls(m: DebugMatch): { rack: number; stack: number } {
 async function countOver(page: Page, on: "rack" | "stack"): Promise<string | null> {
   const label = page.locator(`[data-testid^="${on}-"][data-testid$="-bowl"]`);
   return (await label.count()) === 0 ? null : label.innerText();
+}
+
+/**
+ * Lets every page draw the kitchen for a second, for its first frame can take that long, and then holds
+ * the next second to the helpers' frame limit.
+ */
+async function drawsSteadily(pages: readonly Page[]): Promise<void> {
+  await Promise.all(pages.map((page) => meanFrameMs(page)));
+  const frames = await Promise.all(pages.map((page) => meanFrameMs(page)));
+  test.info().annotations.push({ type: "frame-ms", description: `start: ${frames.join(" ")}` });
+  frames.forEach((ms, i) => assertFrameRate(ms, `client ${i} at the start of the match`));
 }
 
 function report(chefs: readonly Chef[]): void {
@@ -44,6 +56,7 @@ test("a washed bowl comes to the rack beside the sink, and a chef takes it from 
   const pages = players.map((p) => p.page);
   await startMatch(pages[0]!, [pages[1]!], { levelId: "test-kitchen" });
   for (const page of pages) await waitForPhase(page, "playing", 20_000);
+  await drawsSteadily(pages);
   const chefs = await chefsBySpawn(pages);
   // Chef 1 ends in front of the dirty return, chef 2 at the window.
   const [washer, cook] = [chefs[0]!, chefs[1]!];
@@ -52,12 +65,20 @@ test("a washed bowl comes to the rack beside the sink, and a chef takes it from 
   try {
     await cookRamenSooner(washer, cook);
     expect(cleanBowls(await washer.state())).toEqual({ rack: 0, stack: 1 });
-    await washer.waitFor(
-      "the dirty bowl",
-      (now) => now.stations.some((s) => s.type === "dirty-return" && s.bowls === 1),
-      12_000,
-    );
-    await washer.face("down");
+    // While the dirty bowl is on its way back, the cook goes to the rack: the match is short.
+    const cookAtRack = async () => {
+      await cook.walk([4, 2], [3, 2], [2, 2]);
+      await cook.face("left");
+    };
+    const dirtyBowl = async () => {
+      await washer.face("down");
+      await washer.waitFor(
+        "the dirty bowl",
+        (now) => now.stations.some((s) => s.type === "dirty-return" && s.bowls === 1),
+        12_000,
+      );
+    };
+    await Promise.all([cookAtRack(), dirtyBowl()]);
     await washer.interact(
       "takes the dirty bowl",
       (now) => heldBy(now, washer.slot)?.def === "dirty-stack",
@@ -74,14 +95,14 @@ test("a washed bowl comes to the rack beside the sink, and a chef takes it from 
       expect(await countOver(page, "stack")).toBe("×1");
     }
 
-    await washer.walk([2, 2]);
-    await washer.face("left");
-    await expect(washer.page.getByTestId("hud-prompt")).toContainText("Take a Bowl");
-    await washer.interact("takes the clean bowl from the rack", (now) => {
-      return heldBy(now, washer.slot)?.def === "bowl" && cleanBowls(now).rack === 0;
+    await expect(cook.page.getByTestId("hud-prompt")).toContainText("Take a Bowl");
+    await cook.interact("takes the clean bowl from the rack", (now) => {
+      return heldBy(now, cook.slot)?.def === "bowl" && cleanBowls(now).rack === 0;
     });
-    expect(cleanBowls(await washer.state())).toEqual({ rack: 0, stack: 1 });
-    await expect.poll(() => countOver(washer.page, "rack"), { timeout: 3_000 }).toBeNull();
+    expect(cleanBowls(await cook.state())).toEqual({ rack: 0, stack: 1 });
+    await expect.poll(() => countOver(cook.page, "rack"), { timeout: 3_000 }).toBeNull();
+    // The labels go with the match: it still runs.
+    expect((await debugMatch(cook.page))?.phase).toBe("playing");
   } finally {
     report(chefs);
   }
@@ -96,6 +117,7 @@ test("the last bowl of a stack takes food where it stands", async ({ openPlayer 
   player.consoleProblems.length = 0;
   await startMatch(page, [], { levelId: "test-kitchen" });
   await waitForPhase(page, "playing", 20_000);
+  await drawsSteadily([page]);
   const [chef] = await chefsBySpawn([page]);
   if (chef === undefined) throw new Error("no chef");
   const holds = (def: string) => (m: DebugMatch) => heldBy(m, chef.slot)?.def === def;
