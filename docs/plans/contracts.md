@@ -710,8 +710,8 @@ export interface StationInstance {
   crateIngredient: IngredientId | null;  // crates only
   itemId: number | null;               // the one item on top (holdsItem types); on a stack its last dish with food, while clean is 0. Index maintained only by items/
   clean: number;                       // plate-stack / bowl-stack: clean containers
-  rackPlates: number;                  // dish-rack: washed plates
-  rackBowls: number;                   // dish-rack: washed bowls
+  rackPlates: number;                  // dish-rack: clean plates
+  rackBowls: number;                   // dish-rack: clean bowls
   dirtyPlates: number;                 // sink, dirty-return
   dirtyBowls: number;                  // sink, dirty-return
   workTicks: number;                   // sink: washing work toward the next dish
@@ -1066,7 +1066,7 @@ export interface StationView {
   type: StationType;
   onFire: boolean;
   item: ItemView | null;
-  /** plate-stack/bowl-stack: clean count. dish-rack: washed plates + bowls. sink/dirty-return: dirtyPlates + dirtyBowls. Otherwise 0. */
+  /** plate-stack/bowl-stack: clean count. dish-rack: clean plates + bowls. sink/dirty-return: dirtyPlates + dirtyBowls. Otherwise 0. */
   count: number;
   /** plate-stack, bowl-stack, dish-rack: the kind of clean dish E takes here, null when there is none. Otherwise null. */
   gives: ContainerKind | null;
@@ -1101,7 +1101,7 @@ export type InteractRule =
   | { kind: "takeDirty" }            // the whole dirty stack from the dirty return (merged into a held dirty stack)
   | { kind: "loadSink" }             // held dirty stack into the sink
   // held item onto the empty target station (counter, crate top, board, grill, stove), or an empty plate or bowl back
-  // on its stack
+  // on its stack or onto a dish rack
   | { kind: "putDown" }
   | { kind: "sendBack" }             // the extinguisher into the trash, from where it goes back to its home
   | { kind: "addToCookware" }        // held ingredient into the target cookware
@@ -1547,14 +1547,14 @@ Let H = held item, T = target (`findTarget`), S = T's station, I = the item on S
 1. S burning: if I exists, `pickUp`; else `reject on_fire`.
 2. S is a crate: if I exists, `pickUp`; else `takeFromCrate` (O-7).
 3. I exists → `pickUp`.
-4. S is a plate/bowl stack or a dish rack: `takeClean` if it has a dish to give, else `reject nothing_to_take`. A rack with both kinds gives the one with the larger number of (open orders served on it − dishes of that kind that are clean on a stack or are items); when these are equal, the kind of the oldest order; without an order a plate (`rackGives`).
+4. S is a plate/bowl stack or a dish rack: `takeClean` if it has a dish to give, else `reject nothing_to_take`. A rack with both kinds gives one of them (`rackGives`): walk the open orders from the oldest; for each, cross off one dish of its kind that is about (clean on a stack, or an item, with contents or without; not those on a rack); give the kind of the first order left without a dish. If none is left: the kind of the oldest order; without an order a plate.
 5. S is a dirty-return: `takeDirty` if count > 0, else `reject nothing_to_take`.
 6. T null → `reject no_target`. Otherwise → `reject nothing_to_take`.
 
 **H held**
 7. S burning: S an empty stove and H cookware without contents → `putDown`; else `reject on_fire`.
 8. H is a dirty stack: S sink → `loadSink`; S dirty-return with count > 0 → `takeDirty` (merge, O-9); otherwise continue with the following rows.
-9. S is a plate stack and H a plate without contents, or S a bowl stack and H a bowl without contents and I null → `putDown` (H is destroyed, the clean count of S goes up by 1). S a stack with a clean count of exactly 1 and I null, H an ingredient or cookware with contents → `addToContainer` or `pourIntoContainer` with the checks of row 10, as if that dish lay there without contents: the dish becomes an item on S with the food in it, and the count goes to 0. With any other count the stack takes no food (row 14). S holds items, is no stack and is empty:
+9. S is a plate stack and H a plate without contents, or S a bowl stack and H a bowl without contents and I null → `putDown` (H is destroyed, the clean count of S goes up by 1). S a dish rack and H a plate or bowl without contents → `putDown`, always (H is destroyed, `rackPlates` or `rackBowls` of S goes up by 1). S a stack with a clean count of exactly 1 and I null, H an ingredient or cookware with contents → `addToContainer` or `pourIntoContainer` with the checks of row 10, as if that dish lay there without contents: the dish becomes an item on S with the food in it, and the count goes to 0. With any other count the stack takes no food (row 14). S holds items, is no stack and is empty:
    - counter or crate → `putDown`;
    - board → `putDown` if H is an ingredient and `canChop`, else `cannot_process` (non-ingredient: `not_accepted`);
    - grill → `putDown` if H is an ingredient and `canGrill`, else as above;
@@ -1571,9 +1571,9 @@ Let H = held item, T = target (`findTarget`), S = T's station, I = the item on S
 11. S serving-window: H is a container with contents → `serve`; else `reject nothing_to_serve`.
 12. S trash: H ingredient → `trash` (destroyed, bread with its fillings); H container or cookware with contents → `trash` (contents destroyed, H kept, cookware `burnTicks = 0`); H the extinguisher → `sendBack` (as if it fell into water: it respawns at its home, §5.8); else `reject nothing_to_trash`.
 13. T null: `reject no_target` (the item stays in the hands).
-14. Otherwise → `reject not_accepted`. A dish rack takes nothing, whatever H is.
+14. Otherwise → `reject not_accepted`. A dish rack takes nothing but the empty plate or bowl of row 9.
 
-**A second press:** within 0.5 s (30 ticks) after a chef's `pickUp` or `takeClean` (`tookAtTick`), `justTook` holds and that chef's `putDown` on a stack (`not_accepted`) or on a burning stove (`on_fire`) is refused, so an accidental double press keeps the item. The snapshot does not carry `tookAtTick`: the client counts from the first snapshot in which its chef holds another item, so its prompt offers the key once it will work, as a rule a few ticks after the server first allows it. An item held when the client joins counts as taken long ago.
+**A second press:** within 0.5 s (30 ticks) after a chef's `pickUp` or `takeClean` (`tookAtTick`), `justTook` holds and that chef's `putDown` on a stack or a dish rack (`not_accepted`) or on a burning stove (`on_fire`) is refused, so an accidental double press keeps the item. The snapshot does not carry `tookAtTick`: the client counts from the first snapshot in which its chef holds another item, so its prompt offers the key once it will work, as a rule a few ticks after the server first allows it. An item held when the client joins counts as taken long ago.
 
 Applying a rule is one atomic step (`moveItem`, `createItem`, `destroyItem`). Bread that goes onto a plate is emptied onto it first: its fillings and then the bread itself become direct contents of the plate. Rows 9 and 11 need nothing for filled bread: it has no transition on a board, in cookware or on a grill (`cannot_process`), and the serving window wants a container (`nothing_to_serve`). A `serve` whose dish matches no order produces `dishRejected`, not `interactRejected`. Two players in one tick: each player's rule is selected from the state **after** the earlier slots' actions. So the second player trying to take the same item sees an empty target and gets `interactRejected` (`nothing_to_take`).
 
@@ -1738,7 +1738,7 @@ The web picks a model key for each `ItemSnap` like this:
   1. `serve`: `tryServe` → `matchOrder` → the oldest match. Score is added, the plate and its contents are destroyed (`removedItems`), and a `PendingReturn{plate, t+420}` is created.
   2. At t+420 the dirty-return gets `dirtyPlates += 1` (StationSnap `plates`).
   3. `takeDirty` → a dirty-stack item `{plates:1, bowls:0}` is held. `loadSink` → the sink's `dirtyPlates = 1`.
-  4. Space ×150 ticks → the `rackPlates += 1` of the dish rack beside the sink, and `washDone {stationId: sink}`. The invariant in §5.8 holds at every step.
+  4. Space for 150 ticks: `rackPlates` of the dish rack beside the sink goes up by 1, and `washDone {stationId: sink}` is emitted. The invariant in §5.8 holds at every step.
 - **Catch.**
   1. A holds chopped pork. Q → `flying`.
   2. Each tick the item moves 0.133 tiles. B has empty hands, is within 0.5, and faces the item → `held{B}`, `catch`.
@@ -1771,7 +1771,7 @@ The web picks a model key for each `ItemSnap` like this:
 - **O-8** "Within 1.1 units and 60°". **Decision:** 60° is the largest angle on each side of facing (a 120° cone). Distance is to the tile centre. With no target, E does nothing for a full hand.
 - **O-9** Holding a dirty stack at a dirty return that has dishes isn't in the table. **Decision:** merge into the held stack.
 - **O-10** Chopping and washing with something in hands isn't specified. **Decision:** they need empty hands. Only one worker per station per tick.
-- **O-11** The table has no "holding a plate, target an ingredient on a counter or board". Players expect it. **Decision:** added as `scoopIngredient`, with the same checks as `addToContainer`. Putting a clean plate back on its stack is **not** added.
+- **O-11** The table has no "holding a plate, target an ingredient on a counter or board". Players expect it. **Decision:** added as `scoopIngredient`, with the same checks as `addToContainer`. An empty plate or bowl can also be put back: on its own stack or on a dish rack (row 9).
 - **O-12** Spawn by slot breaks with sparse slots (players in slots 0 and 2 would both start on the Floating Restaurant's left deck). **Decision:** spawn by the player's index in slot order.
 - **O-13** Burn timings are global (game-design §3), so `IngredientDef` has no burn fields. **Decision:** the burn timer pauses off heat and is kept, and extinguishing clamps it to 480 ticks. Fire also burns ingredients **inside** cookware or containers on a burning station.
 - **O-14** Combo: whether the multiplier applies before or after the increment is unstated. **Decision:** an in-order serve uses the current combo and then raises it. An out-of-order serve resets to ×1 and uses ×1. `tipsTotal` = Σ tip × multiplier. `bestCombo` = the highest multiplier applied.
