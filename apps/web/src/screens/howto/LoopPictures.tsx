@@ -46,21 +46,21 @@ const LINE_SHAPES = {
       />
     </>
   ),
-  // The same plate washed, and it shines.
-  cleanPlate: (
+  // The rack beside the sink: the washed plate stands in it, and it shines.
+  rack: (
     <>
-      <path d="M13 2.05A10 10 0 1 0 21.950 11" />
-      <circle cx="12" cy="12" r="6.5" />
+      <path d="M12 2.5A8 8 0 1 0 18.500 8.500" />
+      <circle cx="11" cy="10.500" r="4.500" />
+      <path d="M1.500 22h19M4 22v-5M18 22v-5" />
       <path className={styles.sparkle} d="M19 0q.7 4.3 5 5q-4.3.7-5 5q-.7-4.3-5-5q4.3-.7 5-5z" />
     </>
   ),
 } satisfies Record<string, ReactNode>;
 
 function Glyph({ name }: { name: keyof typeof LINE_SHAPES }) {
-  const plate = name === "dirtyPlate" || name === "cleanPlate";
   return (
     <svg
-      className={plate ? styles.plate : styles.glyph}
+      className={name === "dirtyPlate" || name === "rack" ? styles.plate : styles.glyph}
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
@@ -95,7 +95,7 @@ const DISH = `dish:${RECIPE}`;
 /** What the dish scores when served at once, before any combo: its own points and the top tip. */
 const SERVED_SCORE = getRecipe(RECIPE).baseScore + TUNING.tipHigh;
 
-/** Pork and bread followed from crate to window, and the plate back to clean. */
+/** Pork and bread followed from crate to window, and the plate washed and onto the rack. */
 const ROWS: Record<LoopStep, ReactNode> = {
   prep: (
     <>
@@ -139,7 +139,7 @@ const ROWS: Record<LoopStep, ReactNode> = {
       <Arrow />
       <Glyph name="sink" />
       <Arrow />
-      <Glyph name="cleanPlate" />
+      <Glyph name="rack" />
     </>
   ),
 };

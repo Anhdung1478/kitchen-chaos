@@ -1,4 +1,11 @@
-import { getLevel, getRecipe, stageNumber, type LevelDef, type RecipeDef } from "@kc/game-content";
+import {
+  getLevel,
+  getRecipe,
+  stageNumber,
+  type DifficultyProfile,
+  type LevelDef,
+  type RecipeDef,
+} from "@kc/game-content";
 import { selectProfile } from "@kc/game-core";
 import { stageName } from "../../campaign/stageLabel";
 import { formatDuration, formatNumber } from "../../i18n/translate";
@@ -17,6 +24,18 @@ function find<T>(read: () => T): T | null {
   } catch {
     return null;
   }
+}
+
+/** How long the orders of a kitchen wait, in whole seconds: the shortest and the longest of its menu. */
+function orderWait(
+  level: LevelDef,
+  profile: Pick<DifficultyProfile, "deadlineMultiplier">,
+): string {
+  const waits = level.menu.map((id) =>
+    Math.round(getRecipe(id).deadlineSeconds * profile.deadlineMultiplier),
+  );
+  const [least, most] = [Math.min(...waits), Math.max(...waits)];
+  return least === most ? `${least}` : `${least}–${most}`;
 }
 
 /** How hard a dish is: one, two or three lit chilies, with the word for a screen reader. */
@@ -87,7 +106,7 @@ export function DifficultyPanel({
             <ul className={styles.facts}>
               <li>{t("difficulty.orderEvery", { s: profile.orderInterval })}</li>
               <li>{t("difficulty.maxOrders", { n: profile.maxActiveOrders })}</li>
-              <li>{t("difficulty.orderTime", { x: profile.deadlineMultiplier })}</li>
+              <li>{t("difficulty.orderTime", { s: orderWait(level, profile) })}</li>
               <li>{t("difficulty.duration", { time: formatDuration(level.durationSeconds) })}</li>
               <li>
                 {t("difficulty.plates", { n: profile.plateCount })} ·{" "}

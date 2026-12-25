@@ -88,7 +88,7 @@ describe("HowToPlayScreen", () => {
       ["ingredient:pork:chopped", "grill", "ingredient:pork:cooked:grill"],
       ["ingredient:bread:cooked:grill", "ingredient:pork:cooked:grill", "dish:banh-mi-pork"],
       ["dish:banh-mi-pork", "window"],
-      ["dirtyPlate", "sink", "cleanPlate"],
+      ["dirtyPlate", "sink", "rack"],
     ]);
     const score = getRecipe("banh-mi-pork").baseScore + TUNING.tipHigh;
     expect(rows[3]?.textContent).toBe(`+${score}`);
@@ -99,6 +99,19 @@ describe("HowToPlayScreen", () => {
     // The words under them say the same: the pictures are not read aloud.
     for (const row of rows) expect(row).toHaveAttribute("aria-hidden", "true");
   });
+
+  it.each([
+    ["en", "Clean ones land on the rack beside it.", "takes food right where it stands"],
+    ["vi", "Chén sạch sẽ nằm trên kệ úp bên cạnh.", "nhận đồ ăn ngay tại chỗ"],
+  ] as const)(
+    "says where washed dishes go and what the last of a stack does in %s",
+    (lang, rack, last) => {
+      useLanguage.getState().setLang(lang);
+      renderScreen();
+      expect(screen.getByTestId("howto-section-loop")).toHaveTextContent(rack);
+      expect(screen.getByTestId("howto-section-tips")).toHaveTextContent(last);
+    },
+  );
 
   it("shows preparing and cooking by the glyphs of the legend", () => {
     renderScreen();

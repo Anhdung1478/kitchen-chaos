@@ -231,7 +231,7 @@ export const vi: Messages = {
     },
     orderEvery: "Cứ {s} giây có đơn mới",
     maxOrders: "Tối đa {n} đơn cùng lúc",
-    orderTime: "Thời gian mỗi đơn ×{x}",
+    orderTime: "Mỗi đơn chờ {s} giây",
     stars: "Mốc điểm sao",
     plates: "Đĩa: {n}",
     bowls: "Tô: {n}",
@@ -505,7 +505,7 @@ export const vi: Messages = {
       },
       wash: {
         title: "Rửa chén",
-        body: "Chén bẩn sẽ quay về. Ôm chúng tới bồn rửa rồi giữ {prepare} để rửa.",
+        body: "Chén bẩn sẽ quay về. Ôm chúng tới bồn rửa rồi giữ {prepare} để rửa. Chén sạch sẽ nằm trên kệ úp bên cạnh.",
       },
     },
     tips: {
@@ -514,6 +514,7 @@ export const vi: Messages = {
       fire: "Chảo cháy khét có thể bén lửa. Cầm bình chữa cháy, quay về phía lửa rồi giữ {prepare}.",
       combo: "Trả đơn cũ nhất trước để tăng combo và nhận thêm tiền boa.",
       bread: "Bánh mì nướng kẹp được tối đa 3 món mà chưa cần đĩa. Lúc trả món vẫn phải có đĩa.",
+      lastDish: "Cái đĩa hoặc tô cuối cùng trong chồng nhận đồ ăn ngay tại chỗ.",
       throw:
         "Bấm {throw} để ném một nguyên liệu thẳng về phía trước. Đồng đội quay mặt về phía đó và đang tay không sẽ bắt được; quầy, thớt, vỉ nướng hoặc nồi chảo còn chỗ cũng nhận. Nếu không ai và không gì nhận, nguyên liệu rơi xuống một quầy trống ở phía nó rơi. Hết quầy trống thì mất luôn.",
       dash: "Bấm {dash} để lướt qua chỗ đông người.",

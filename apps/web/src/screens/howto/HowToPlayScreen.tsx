@@ -59,6 +59,7 @@ const TIPS = [
   "fire",
   "combo",
   "bread",
+  "lastDish",
   "throw",
   "dash",
   "plank",

@@ -229,7 +229,7 @@ export const en = {
     },
     orderEvery: "New order every {s} s",
     maxOrders: "Up to {n} orders at once",
-    orderTime: "Order time ×{x}",
+    orderTime: "Orders wait {s} s",
     stars: "Star targets",
     plates: "Plates: {n}",
     bowls: "Bowls: {n}",
@@ -502,7 +502,7 @@ export const en = {
       },
       wash: {
         title: "Wash",
-        body: "Dirty dishes come back. Carry them to the sink and hold {prepare} to wash.",
+        body: "Dirty dishes come back. Carry them to the sink and hold {prepare} to wash. Clean ones land on the rack beside it.",
       },
     },
     tips: {
@@ -512,6 +512,7 @@ export const en = {
       combo: "Serve the oldest order first to grow your combo and earn bigger tips.",
       bread:
         "Grilled bread holds up to 3 fillings without a plate. You still need a plate to serve it.",
+      lastDish: "The last plate or bowl of a stack takes food right where it stands.",
       throw:
         "Press {throw} to toss a single ingredient straight ahead. A teammate who is facing it with empty hands catches it, and a free counter, board, grill or cookware takes it too. If nobody and nothing takes it, it lands on a free counter on the side where it came down. With no counter free, it is lost.",
       dash: "Press {dash} to dash past traffic.",

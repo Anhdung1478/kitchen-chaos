@@ -61,6 +61,20 @@ describe("DifficultyPanel", () => {
     expect(within(panel).getByText(/Match length: \d+:\d\d/)).toBeInTheDocument();
   });
 
+  it.each([
+    ["starter-kitchen", 2, "Orders wait 48–76 s"],
+    // A factor of 6.8 on the recipes' own times: it says nothing without them.
+    ["crater-kitchen", 1, "Orders wait 306–340 s"],
+  ] as const)("says in seconds how long the orders of %s wait for %i", (id, count, text) => {
+    const waits = getLevel(id).menu.map(
+      (dish) =>
+        getRecipe(dish).deadlineSeconds * selectProfile(getLevel(id), count).deadlineMultiplier,
+    );
+    expect(text).toContain(` ${Math.round(Math.min(...waits))}–${Math.round(Math.max(...waits))} `);
+    render(<DifficultyPanel levelId={id} playerCount={count} />);
+    expect(screen.getByText(text)).toBeInTheDocument();
+  });
+
   it("shows one chef the one-player numbers, in the singular", () => {
     render(<DifficultyPanel levelId="starter-kitchen" playerCount={1} />);
     const profile = selectProfile(getLevel("starter-kitchen"), 1);
