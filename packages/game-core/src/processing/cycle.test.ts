@@ -12,7 +12,7 @@ import { workWash } from "./work";
 useFixtureContent();
 
 describe("the plate cycle", () => {
-  it("serve, dirty return, take, load sink, wash: 3 plates again", () => {
+  it("serve, dirty return, take, load sink, wash, rack, stack: 3 plates again", () => {
     const s = newMatch();
     const ok = () => expect(checkInvariants(s)).toEqual([]);
     ok();
@@ -64,7 +64,19 @@ describe("the plate cycle", () => {
       tickReturnsAndRespawns(s, wash);
       ok();
     }
-    expect(plates.clean).toBe(3);
+    const rack = stationOf(s, 19);
+    expect([plates.clean, rack.rackPlates]).toEqual([2, 1]);
     expect(wash).toEqual([{ e: "washDone", stationId: 20 }]);
+
+    // From the rack into the hands, and back on the stack.
+    placeChef(s, 0, 1.5, 6.5, 64);
+    resolveInteract(s, 0, e);
+    ok();
+    expect(heldItem(s, 0)).toMatchObject({ def: "plate", home: 7 });
+    s.tick += 60;
+    placeChef(s, 0, 7.5, 2.5, 192);
+    resolveInteract(s, 0, e);
+    ok();
+    expect([plates.clean, rack.rackPlates]).toEqual([3, 0]);
   });
 });

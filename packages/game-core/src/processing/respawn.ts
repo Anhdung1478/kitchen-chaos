@@ -17,6 +17,8 @@ function lowestStation(state: MatchState, type: StationInstance["type"]): Statio
 function respawn(state: MatchState, r: PendingRespawn): boolean {
   const home = stationOf(state, r.homeStationId);
   if (r.def === "plate" || r.def === "bowl") {
+    // Not onto the stack while its last dish stands there with food on it.
+    if (home.itemId !== null) return false;
     home.clean += 1;
     return true;
   }

@@ -45,6 +45,7 @@ describe("buildInteractView", () => {
           contents: [],
         },
         count: 0,
+        gives: null,
         crateIngredient: null,
       },
     });

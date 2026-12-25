@@ -50,7 +50,7 @@ const KITCHEN_STATIONS: [number, string, number, number][] = [
   [16, "stove", 8, 4],
   [17, "grill", 1, 5],
   [18, "stove", 8, 5],
-  [19, "counter", 1, 7],
+  [19, "dish-rack", 1, 7],
   [20, "sink", 2, 7],
   [21, "dirty-return", 3, 7],
   [22, "trash", 4, 7],
@@ -71,7 +71,7 @@ describe("loadLevel: LEVEL_KITCHEN at 2 players", () => {
   });
 
   it("pins symbols, crate ingredients and the blank state", () => {
-    expect(level.stations.map((s) => s.symbol).join("")).toBe("recokOPWBCCUBCCFGMCKDTXbuS");
+    expect(level.stations.map((s) => s.symbol).join("")).toBe("recokOPWBCCUBCCFGMRKDTXbuS");
     expect(level.stations[0]?.crateIngredient).toBe("rice");
     expect(level.stations[24]?.crateIngredient).toBe("cucumber");
     expect(level.stations[8]?.crateIngredient).toBeNull();
@@ -84,6 +84,8 @@ describe("loadLevel: LEVEL_KITCHEN at 2 players", () => {
       crateIngredient: "rice",
       itemId: null,
       clean: 0,
+      rackPlates: 0,
+      rackBowls: 0,
       dirtyPlates: 0,
       dirtyBowls: 0,
       workTicks: 0,

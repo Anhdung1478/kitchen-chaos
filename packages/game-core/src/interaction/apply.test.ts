@@ -47,6 +47,7 @@ const AT = {
   stove16: [7.5, 4.5, 0],
   grill17: [2.5, 5.5, 128],
   steamer18: [7.5, 5.5, 0],
+  rack19: [1.5, 6.5, 64],
   sink20: [2.5, 6.5, 64],
   return21: [3.5, 6.5, 64],
   trash22: [4.5, 6.5, 64],
@@ -76,6 +77,15 @@ function container(state: MatchState, def: ContainerKind, loc: ItemLocation): It
 }
 const heldPlate = (state: MatchState, slot: Slot = 0) =>
   container(state, "plate", { kind: "held", slot });
+function heldPlateFromRack(state: MatchState, slot: Slot): Item {
+  station(state, 19).rackPlates -= 1;
+  return createItem(state, {
+    kind: "container",
+    def: "plate",
+    home: 7,
+    loc: { kind: "held", slot },
+  });
+}
 const platedOn = (state: MatchState, stationId: number) =>
   container(state, "plate", { kind: "onStation", stationId });
 
@@ -174,6 +184,80 @@ describe("resolveInteract: each rule kind", () => {
       home: 8,
       loc: { kind: "held", slot: 1 },
     });
+  });
+
+  it("takeClean: washed dishes from the rack, the kind the orders lack first, with the stack as home", () => {
+    const state = setup();
+    const rack = station(state, 19);
+    rack.rackPlates = 1;
+    rack.rackBowls = 1;
+    station(state, 7).clean -= 1;
+    station(state, 8).clean -= 1;
+    state.orders = []; // fewer bowls than plates are about
+    stand(state, 0, "rack19");
+    expect(press(state)).toEqual([{ e: "pickup", slot: 0, itemId: 5 }]);
+    expect(getItem(state, 5)).toMatchObject({ def: "bowl", home: 8, contents: [] });
+    expect([rack.rackPlates, rack.rackBowls]).toEqual([1, 0]);
+
+    stand(state, 1, "rack19");
+    expect(press(state, 1)).toEqual([{ e: "pickup", slot: 1, itemId: 6 }]);
+    expect(getItem(state, 6)).toMatchObject({ def: "plate", home: 7 });
+    expect([rack.rackPlates, rack.rackBowls]).toEqual([0, 0]);
+
+    // The plate goes back on its stack as before, not on the rack.
+    expect(press(state, 1)[0]).toMatchObject({ e: "interactRejected", reason: "not_accepted" });
+    stand(state, 1, "plates7");
+    state.tick += 60;
+    expect(press(state, 1)).toEqual([{ e: "place", slot: 1, itemId: 6 }]);
+    expect(station(state, 7).clean).toBe(3);
+  });
+
+  it("addToContainer: onto the last plate of the stack, which then stands there with the food", () => {
+    const state = setup();
+    station(state, 7).clean = 1;
+    station(state, 19).rackPlates = 2;
+    const carrot = give(state, 0, ingredientInit("carrot", "chopped"));
+    stand(state, 0, "plates7");
+    expect(press(state)).toEqual([{ e: "place", slot: 0, itemId: carrot.id }]);
+    expect(station(state, 7).clean).toBe(0);
+    const plate = stationItem(state, 7);
+    expect(plate).toMatchObject({ def: "plate", home: 7, contents: [carrot.id] });
+
+    // Nothing else goes there: no clean plate, no raw food. More food for the dish does.
+    const spare = heldPlateFromRack(state, 1);
+    stand(state, 1, "plates7");
+    expect(press(state, 1)[0]).toMatchObject({ e: "interactRejected", reason: "occupied" });
+    expect(heldItem(state, 1)?.id).toBe(spare.id);
+
+    // Picked up as from a counter; the stack takes plates again.
+    expect(press(state)).toEqual([{ e: "pickup", slot: 0, itemId: plate?.id }]);
+    expect(stationItem(state, 7)).toBeNull();
+    expect(press(state, 1)[0]).toMatchObject({ e: "place" });
+    expect(station(state, 7).clean).toBe(1);
+  });
+
+  it("pourIntoContainer: from the pot onto the last plate of the stack", () => {
+    const state = setup();
+    station(state, 7).clean = 1;
+    station(state, 19).rackPlates = 2;
+    const rice = putIn(state, POT, ingredientInit("rice"));
+    rice.state = "cooked";
+    rice.method = "boil";
+    moveItem(state, POT, { kind: "held", slot: 0 });
+    stand(state, 0, "plates7");
+    expect(press(state)).toHaveLength(1);
+    expect(stationItem(state, 7)).toMatchObject({ def: "plate", contents: [rice.id] });
+    expect(getItem(state, POT).contents).toEqual([]);
+  });
+
+  it("with two plates on the stack food needs a plate in the hands first", () => {
+    const state = setup();
+    station(state, 7).clean = 2;
+    station(state, 19).rackPlates = 1;
+    give(state, 0, ingredientInit("carrot", "chopped"));
+    stand(state, 0, "plates7");
+    expect(press(state)[0]).toMatchObject({ e: "interactRejected", reason: "not_accepted" });
+    expect(station(state, 7).clean).toBe(2);
   });
 
   it("takeDirty: the whole stack into empty hands, then a merge into the held stack (O-9)", () => {
@@ -788,7 +872,7 @@ describe("curry rice with two pots (contracts §7)", () => {
         "#B..CC..U#",
         "#G......M#",
         "#3......4#",
-        "#CKDTXbuS#",
+        "#RKDTXbuS#",
         "##########",
       ],
     });

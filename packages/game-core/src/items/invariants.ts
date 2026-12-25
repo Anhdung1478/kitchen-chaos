@@ -3,7 +3,7 @@
 // players, so tests can run it after every tick and every operation.
 import type { ContainerKind, CookwareId } from "@kc/game-content";
 import { content } from "../content";
-import { isWalkableTile, stationAt, type StationInstance } from "../level";
+import { isWalkableTile, stackKind, stationAt, type StationInstance } from "../level";
 import type { MatchState } from "../match";
 import { isBread, isReadyFilling, MAX_FILLINGS } from "../recipes";
 import { playerOf } from "./store";
@@ -175,6 +175,22 @@ function checkFilledBread(
   }
 }
 
+/** What stands on a stack station is the last dish of that stack, with food on it, and nothing else. */
+function checkLastDish(
+  item: Item,
+  s: StationInstance,
+  dish: ContainerKind,
+  v: (rule: string, detail: string) => void,
+): void {
+  const where = `on station ${s.id} (${s.type})`;
+  if (item.kind !== "container" || item.def !== dish) {
+    v("last dish", `item ${item.id} (${item.def}) is ${where}`);
+  } else if (item.contents.length === 0) {
+    v("last dish", `${dish} ${item.id} is ${where} without food`);
+  }
+  if (s.clean !== 0) v("last dish", `item ${item.id} is ${where}, which has ${s.clean} clean`);
+}
+
 /** Rule 2 for one item: its location agrees with its index. */
 function checkLocation(
   state: MatchState,
@@ -211,6 +227,8 @@ function checkLocation(
       }
       if (!holdsItem(s))
         v("station holds no items", `item ${id} is on station ${s.id} (${s.type})`);
+      const dish = stackKind(s.type);
+      if (dish !== null) checkLastDish(item, s, dish, v);
       if (s.itemId !== id) {
         v(
           "station does not point back",
@@ -324,9 +342,11 @@ function conserved(state: MatchState, kind: ContainerKind): { total: number; par
   const dirtyOf = (d: { plates: number; bowls: number } | null) =>
     d === null ? 0 : kind === "plate" ? d.plates : d.bowls;
   let clean = 0;
+  let racked = 0;
   let dirtyOnStations = 0;
   for (const s of state.level.stations) {
     if (s.type === stack) clean += s.clean;
+    if (s.type === "dish-rack") racked += kind === "plate" ? s.rackPlates : s.rackBowls;
     if (s.type === "dirty-return" || s.type === "sink") {
       dirtyOnStations += kind === "plate" ? s.dirtyPlates : s.dirtyBowls;
     }
@@ -343,10 +363,23 @@ function conserved(state: MatchState, kind: ContainerKind): { total: number; par
     if (r.def === kind) respawns += 1;
     if (r.def === "dirty-stack") respawns += dirtyOf(r.dirty);
   }
-  const total = clean + live + returns + dirtyOnStations + dirtyStacks + respawns;
-  const parts = `${clean} clean + ${live} items + ${returns} returning + ${dirtyOnStations} dirty on stations + ${dirtyStacks} in dirty stacks + ${respawns} respawning`;
+  const total = clean + racked + live + returns + dirtyOnStations + dirtyStacks + respawns;
+  const parts = `${clean} clean + ${racked} on racks + ${live} items + ${returns} returning + ${dirtyOnStations} dirty on stations + ${dirtyStacks} in dirty stacks + ${respawns} respawning`;
   return { total, parts };
 }
+
+/** Every count of a station, and the types that may have more than 0 of it. */
+const COUNTED: readonly (readonly [
+  "clean" | "rackPlates" | "rackBowls" | "dirtyPlates" | "dirtyBowls" | "workTicks",
+  readonly StationInstance["type"][],
+])[] = [
+  ["clean", ["plate-stack", "bowl-stack"]],
+  ["rackPlates", ["dish-rack"]],
+  ["rackBowls", ["dish-rack"]],
+  ["dirtyPlates", ["sink", "dirty-return"]],
+  ["dirtyBowls", ["sink", "dirty-return"]],
+  ["workTicks", ["sink"]],
+];
 
 /** Rules 6–8: counts that must add up. */
 function checkCounts(state: MatchState, v: (rule: string, detail: string) => void): void {
@@ -389,8 +422,11 @@ function checkCounts(state: MatchState, v: (rule: string, detail: string) => voi
 
   // Rule 8.
   for (const s of state.level.stations) {
-    for (const field of ["clean", "dirtyPlates", "dirtyBowls", "workTicks"] as const) {
-      if (!isCount(s[field])) v("station count", `station ${s.id} has ${field} ${s[field]}`);
+    for (const [field, on] of COUNTED) {
+      const n = s[field];
+      if (!isCount(n) || (n > 0 && !on.includes(s.type))) {
+        v("station count", `station ${s.id} (${s.type}) has ${field} ${n}`);
+      }
     }
   }
 }

@@ -12,8 +12,8 @@ import { contentsOf, getItem, heldItem, moveItem, stationItem, stationOf } from 
 
 useFixtureContent();
 
-// LEVEL_KITCHEN's counters: 10 (4,3), 11 (5,3), 14 (4,4), 15 (5,4), 19 (1,7), 23 (5,7) with the extinguisher.
-const COUNTERS = [10, 11, 14, 15, 19];
+// LEVEL_KITCHEN's counters: 10 (4,3), 11 (5,3), 14 (4,4), 15 (5,4), 23 (5,7) with the extinguisher.
+const COUNTERS = [10, 11, 14, 15];
 const BURNING = { spreadTicks: 0, sprayTicks: 0 };
 
 /** The nearest free counter to a point of the match, as the match sees it now. */
@@ -28,7 +28,7 @@ describe("nearestCounter", () => {
     const s = newMatch();
     expect(near(s, 3.9, 3.4)).toBe(10);
     expect(near(s, 6.1, 3.4)).toBe(11);
-    expect(near(s, 1.2, 6.1)).toBe(19);
+    expect(near(s, 3.9, 6.1)).toBe(14);
   });
 
   it("of counters at the same distance, the one with the lower id, whichever way the point was reached", () => {
@@ -44,14 +44,16 @@ describe("nearestCounter", () => {
     putOn(s, 10, ingredientInit("egg"));
     stationOf(s, 14).fire = { ...BURNING };
     expect(near(s, 3.9, 3.9)).toBe(11);
-    for (const id of [11, 15, 19]) putOn(s, id, ingredientInit("egg"));
+    for (const id of [11, 15]) putOn(s, id, ingredientInit("egg"));
     expect(near(s, 3.9, 3.9)).toBeNull(); // 23 has the extinguisher
   });
 
-  it("never takes a crate, a board or a stove, however near", () => {
+  it("never takes a crate, a board, a stove, a dish rack or a stack, however near", () => {
     const s = newMatch();
     expect(near(s, 1.5, 1.5)).toBe(10); // over the rice crate
     expect(near(s, 1.5, 3.5)).toBe(10); // over the board
+    expect(near(s, 1.5, 7.5)).toBe(14); // over the dish rack
+    expect(near(s, 7.5, 1.5)).toBe(11); // over the plate stack
   });
 
   it("never takes a counter that no chef can stand beside", () => {

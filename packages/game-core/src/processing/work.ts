@@ -1,5 +1,6 @@
 import type { ContainerKind } from "@kc/game-content";
 import { content, tuning, ticks, transitionFor } from "../content";
+import { rackBeside } from "../level";
 import { playerOf, stationItem, stationOf } from "../items";
 import type { MatchState, Slot } from "../match";
 import type { GameEvent } from "@kc/shared";
@@ -36,14 +37,7 @@ export function workChop(
   return true;
 }
 
-/** The lowest-id stack station of `kind`; throws if the level has none. */
-function lowestStack(state: MatchState, kind: ContainerKind) {
-  const type = kind === "plate" ? "plate-stack" : "bowl-stack";
-  for (const s of state.level.stations) if (s.type === type) return s;
-  throw new Error(`workWash: no ${type} to receive the clean ${kind}`);
-}
-
-/** One tick of washing at a sink by `slot` (Space). Returns true if work was done. */
+/** One tick of washing at a sink by `slot` (Space). A washed dish goes onto the rack beside it. Returns true if work was done. */
 export function workWash(
   state: MatchState,
   slot: Slot,
@@ -55,10 +49,15 @@ export function workWash(
   sink.workTicks += 1;
   if (sink.workTicks >= ticks(tuning().washSeconds)) {
     const kind: ContainerKind = sink.dirtyPlates > 0 ? "plate" : "bowl";
-    const stack = lowestStack(state, kind);
-    if (kind === "plate") sink.dirtyPlates -= 1;
-    else sink.dirtyBowls -= 1;
-    stack.clean += 1;
+    const rack = rackBeside(state.level, sink);
+    if (rack === null) throw new Error(`workWash: no dish rack beside sink ${sink.id}`);
+    if (kind === "plate") {
+      sink.dirtyPlates -= 1;
+      rack.rackPlates += 1;
+    } else {
+      sink.dirtyBowls -= 1;
+      rack.rackBowls += 1;
+    }
     sink.workTicks = 0;
     events.push({ e: "washDone", stationId });
     const player = playerOf(state, slot);

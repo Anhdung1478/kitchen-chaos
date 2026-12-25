@@ -4,6 +4,7 @@
 import type { ContainerKind } from "@kc/game-content";
 import { TICK_RATE } from "@kc/shared";
 import { content } from "../content";
+import { stackKind } from "../level";
 import { canChop, canGrill, cookwareRejects } from "../processing";
 import {
   componentOf,
@@ -36,7 +37,9 @@ interface Terms {
 }
 type Row<H> = (t: Terms, H: H) => InteractRule | null;
 
-const rule = (kind: Exclude<InteractRule["kind"], "reject">): InteractRule => ({ kind });
+const rule = (kind: Exclude<InteractRule["kind"], "reject" | "takeClean">): InteractRule => ({
+  kind,
+});
 const reject = (reason: RejectReason): InteractRule => ({ kind: "reject", reason });
 
 function stationOf(view: InteractView): StationView | null {
@@ -133,6 +136,11 @@ function intoBread(
   return ok;
 }
 
+/** A clean dish of a stack as an item: it is none yet, so it has no id. */
+function emptyDish(def: ContainerKind): ItemView {
+  return { id: 0, kind: "container", def, state: null, method: null, contents: [] };
+}
+
 /** What can go into bread: an ingredient that is no bread itself, or cookware with contents. */
 function givesFilling(item: ItemView): boolean {
   return item.kind === "ingredient"
@@ -163,11 +171,11 @@ const EMPTY_HANDS: readonly Row<null>[] = [
       : null,
   // 3. I exists → pickUp.
   ({ I }) => (I !== null ? rule("pickUp") : null),
-  // 4. S is a plate/bowl stack: takeClean if count > 0, else reject nothing_to_take.
+  // 4. S is a plate/bowl stack or a dish rack: takeClean if it has a dish to give, else reject nothing_to_take.
   ({ S }) =>
-    S?.type === "plate-stack" || S?.type === "bowl-stack"
-      ? S.count > 0
-        ? rule("takeClean")
+    S !== null && (stackKind(S.type) !== null || S.type === "dish-rack")
+      ? S.gives !== null
+        ? { kind: "takeClean", dish: S.gives }
         : reject("nothing_to_take")
       : null,
   // 5. S is a dirty-return: takeDirty if count > 0, else reject nothing_to_take.
@@ -199,10 +207,24 @@ const HELD: readonly Row<ItemView>[] = [
     if (S?.type === "dirty-return" && S.count > 0) return rule("takeDirty");
     return null;
   },
-  // 9. S is the stack of H, an empty plate or bowl, not just taken → putDown (back on the stack).
-  ({ view, S }, H) => {
-    if (H.kind !== "container" || H.contents.length > 0 || view.justTook) return null;
-    return S?.type === (H.def === "bowl" ? "bowl-stack" : "plate-stack") ? rule("putDown") : null;
+  // 9. S is the stack of H, an empty plate or bowl, not just taken → putDown (back on the stack), but not while the
+  //    last dish of the stack stands there with food on it.
+  ({ view, S, I }, H) => {
+    if (S === null || I !== null || H.kind !== "container") return null;
+    if (H.contents.length > 0 || view.justTook) return null;
+    return stackKind(S.type) === H.def ? rule("putDown") : null;
+  },
+  //    S is a stack with exactly one dish → addToContainer and pourIntoContainer of row 10, as if that dish lay there.
+  //    Never on a dish rack.
+  ({ view, S, I }, H) => {
+    const kind = S === null ? null : stackKind(S.type);
+    if (kind === null || I !== null || S?.count !== 1) return null;
+    const dish = emptyDish(kind);
+    if (H.kind === "ingredient") return placeIngredient(dish, H, view.menu, rule("addToContainer"));
+    if (H.kind === "cookware" && H.contents.length > 0) {
+      return pour(dish, H, view.menu, rule("pourIntoContainer"));
+    }
+    return null;
   },
   //    S holds items and is empty.
   ({ S, I }, H) => {

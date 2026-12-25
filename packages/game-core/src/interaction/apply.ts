@@ -4,7 +4,8 @@
 // The rule is selected on the state as it is now, so a player later in slot order sees what earlier
 // players did in the same tick (§5.4).
 import type { GameEvent } from "@kc/shared";
-import type { StationInstance } from "../level";
+import type { ContainerKind } from "@kc/game-content";
+import { homeStack, stackKind, type StationInstance } from "../level";
 import type { MatchState, Slot } from "../match";
 import {
   createItem,
@@ -62,6 +63,35 @@ function plateIngredient(state: MatchState, item: Item, into: Item, slot: Slot):
   }
 }
 
+/** The one dish left on a stack becomes an item that stands on the stack station, for the food that goes on it now. */
+function lastDishOf(state: MatchState, stack: StationInstance, slot: Slot): Item {
+  const kind = stackKind(stack.type);
+  if (kind === null || stack.clean !== 1) {
+    throw new Error(`resolveInteract: station ${stack.id} (${stack.type}) has no last dish`);
+  }
+  stack.clean = 0;
+  return createItem(state, {
+    kind: "container",
+    def: kind,
+    loc: { kind: "onStation", stationId: stack.id },
+    home: stack.id,
+    lastHandler: slot,
+  });
+}
+
+/** Takes a dish off the count of a stack or a rack. Returns its home, the stack a lost dish comes back to. */
+function takeDish(state: MatchState, from: StationInstance, dish: ContainerKind): number {
+  if (from.type !== "dish-rack") {
+    from.clean -= 1;
+    return from.id;
+  }
+  const home = homeStack(state.level, dish);
+  if (home === null) throw new Error(`resolveInteract: the level has no stack for a ${dish}`);
+  if (dish === "plate") from.rackPlates -= 1;
+  else from.rackBowls -= 1;
+  return home.id;
+}
+
 /** An ingredient, or everything in cookware, into bread. Returns the item of the place event. */
 function putIntoBread(state: MatchState, from: Item, bread: Item, slot: Slot): number {
   if (from.kind === "cookware") {
@@ -101,6 +131,8 @@ export function resolveInteract(state: MatchState, slot: Slot, events: GameEvent
   const station = () => required(S, "a target station", kind);
   const target = () => required(I, "a target item", kind);
   const held = () => required(H, "a held item", kind);
+  /** The dish that food goes into: the one lying there, or the last one of a stack. */
+  const dish = () => I ?? lastDishOf(state, station(), slot);
   const pickup = (itemId: number) => events.push({ e: "pickup", slot, itemId });
   const place = (itemId: number) => events.push({ e: "place", slot, itemId });
 
@@ -126,15 +158,13 @@ export function resolveInteract(state: MatchState, slot: Slot, events: GameEvent
       return;
     }
     case "takeClean": {
-      const stack = station();
       const item = createItem(state, {
         kind: "container",
-        def: stack.type === "bowl-stack" ? "bowl" : "plate",
+        def: rule.dish,
         loc: { kind: "held", slot },
-        home: stack.id,
+        home: takeDish(state, station(), rule.dish),
         lastHandler: slot,
       });
-      stack.clean -= 1;
       player.tookAtTick = state.tick;
       pickup(item.id);
       return;
@@ -199,7 +229,7 @@ export function resolveInteract(state: MatchState, slot: Slot, events: GameEvent
     }
     case "addToContainer": {
       const item = held();
-      plateIngredient(state, item, target(), slot);
+      plateIngredient(state, item, dish(), slot);
       place(item.id);
       return;
     }
@@ -216,7 +246,7 @@ export function resolveInteract(state: MatchState, slot: Slot, events: GameEvent
       return;
     }
     case "pourIntoContainer": {
-      const into = target();
+      const into = dish();
       pourAll(state, held(), into, slot);
       place(into.id);
       return;

@@ -42,8 +42,8 @@ const LEVEL_WATER_RUN: LevelDef = withLevel(LEVEL_OPEN, {
     "###########", // y 4
   ],
 });
-/** The counters of LEVEL_KITCHEN without the extinguisher's: 10 (4,3), 11 (5,3), 14 (4,4), 15 (5,4), 19 (1,7). */
-const KITCHEN_COUNTERS = [10, 11, 14, 15, 19];
+/** The counters of LEVEL_KITCHEN without the extinguisher's: 10 (4,3), 11 (5,3), 14 (4,4), 15 (5,4). */
+const KITCHEN_COUNTERS = [10, 11, 14, 15];
 
 function setup(level?: LevelDef): MatchState {
   const state = newMatch(level === undefined ? undefined : { level });
@@ -617,6 +617,18 @@ describe("canReceiveThrown", () => {
     expect(canReceiveThrown(state, 10, held(state, "pork"))).toBe(false);
   });
 
+  it("the last plate of a stack, clean or with food on it: false, also for food that a chef can put there", () => {
+    const state = setup();
+    const plates = state.level.stations[7 - 1];
+    if (plates === undefined) throw new Error("no plates");
+    plates.clean = 1;
+    const carrot = held(state, "carrot", "chopped");
+    expect(canReceiveThrown(state, 7, carrot)).toBe(false);
+    plates.clean = 0;
+    plate(state, { stationId: 7 });
+    expect(canReceiveThrown(state, 7, carrot)).toBe(false);
+  });
+
   it("an empty board: only an ingredient it can chop", () => {
     const state = setup();
     expect(canReceiveThrown(state, 9, held(state, "carrot", "chopped"))).toBe(false);
@@ -640,9 +652,9 @@ describe("canReceiveThrown", () => {
     expect(canReceiveThrown(empty, 26, held(empty, "rice"))).toBe(false); // stove S, no cookware
   });
 
-  it("other stations (serving window, trash, plate stack): false", () => {
+  it("other stations (serving window, trash, plate stack, dish rack): false", () => {
     const state = setup();
     const pork = held(state, "pork");
-    for (const id of [6, 7, 22]) expect(canReceiveThrown(state, id, pork)).toBe(false);
+    for (const id of [6, 7, 19, 22]) expect(canReceiveThrown(state, id, pork)).toBe(false);
   });
 });

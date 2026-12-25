@@ -1,7 +1,7 @@
 import { itemKindOf, listIngredients, type CookMethod, type ItemState } from "@kc/game-content";
 import type { ItemSnap, StationSnap } from "@kc/shared";
 import { describe, expect, it } from "vitest";
-import { getItem, moveItem } from "../items";
+import { getItem, heldItem, moveItem } from "../items";
 import { isWalkableTile } from "../level";
 import { facingVector, type ChefBody } from "../physics";
 import { getPlayer, type MatchState, type Slot } from "../match";
@@ -46,6 +46,7 @@ function inputFor(state: MatchState, slot: Slot): SnapViewInput {
     items: new Map((snap.items ?? []).map((i: ItemSnap) => [i.id, i])),
     stations: new Map((snap.stations ?? []).map((s: StationSnap) => [s.id, s])),
     menu: state.menu,
+    orders: snap.orders ?? [],
     fires: (snap.env ?? []).flatMap((e) => (e.fires ?? []).map(([x, y]) => ({ x, y }))),
     justTook: took !== null && state.tick - took < 30,
   };
@@ -225,8 +226,33 @@ function placeSomewhere(state: MatchState, slot: Slot, rng: ReturnType<typeof cr
   }
 }
 
+function orderAll(state: MatchState, recipes: readonly string[]): void {
+  state.orders = recipes.map((recipeId, i) => ({
+    id: i + 1,
+    recipeId,
+    spawnTick: 0,
+    durationTicks: 3600,
+    expiresAtTick: 3600,
+  }));
+}
+
+/** A dish with 1 to 3 things on it for a stack station without clean dishes. */
+function randomLastDish(state: MatchState, stationId: number, rng: ReturnType<typeof createRng>) {
+  const def = stationId === 7 ? "plate" : "bowl";
+  const c = putOn(state, stationId, { kind: "container", def });
+  const n = 1 + rng.int(3);
+  for (let i = 0; i < n; i++) {
+    const { init, method } = randomIngredient(rng);
+    putIn(state, c.id, init, method === null ? undefined : { method });
+  }
+}
+
 function randomState(rng: ReturnType<typeof createRng>): MatchState {
   const state = newMatch();
+  orderAll(
+    state,
+    Array.from({ length: rng.int(4) }, () => state.menu[rng.int(state.menu.length)]?.id ?? ""),
+  );
   const level = state.level;
   const holders = level.stations.filter((s) =>
     ["counter", "board", "stove", "grill", "crate"].includes(s.type),
@@ -280,6 +306,10 @@ function randomState(rng: ReturnType<typeof createRng>): MatchState {
       s.dirtyBowls = Math.floor(rng.next() * 2);
     } else if (s.type === "plate-stack" || s.type === "bowl-stack") {
       s.clean = Math.floor(rng.next() * 3);
+      if (s.clean === 0 && rng.next() < 0.5) randomLastDish(state, s.id, rng);
+    } else if (s.type === "dish-rack") {
+      s.rackPlates = rng.int(3);
+      s.rackBowls = rng.int(3);
     }
     if (rng.next() < 0.04) s.fire = { spreadTicks: 0, sprayTicks: 0 };
   }
@@ -338,6 +368,32 @@ function expectAgreement(state: MatchState, slot: Slot): string {
 }
 
 describe("promptFor agrees with the server's rule selection", () => {
+  it("names the dish the rack gives, for every mix of dishes and orders", () => {
+    const seen = new Set<string>();
+    for (const [plates, bowls] of [
+      [2, 0],
+      [0, 2],
+      [2, 2],
+    ] as const) {
+      for (const recipes of [[], ["ramen"], ["fried-rice", "ramen"], ["ramen", "ramen"]]) {
+        const state = newMatch();
+        const [rack] = state.level.stations.filter((s) => s.type === "dish-rack");
+        if (rack === undefined) throw new Error("no rack");
+        Object.assign(rack, { rackPlates: plates, rackBowls: bowls });
+        for (const s of state.level.stations) if (s.clean > 0) s.clean = 1;
+        orderAll(state, recipes);
+        placeChef(state, 0, 1.5, 6.5, 64);
+        expect(expectAgreement(state, 0)).toBe("takeClean");
+        const { subject, interact } = prompt(state);
+        expect(interact).toEqual({ kind: "takeClean", dish: subject });
+        resolveInteract(state, 0, []);
+        expect(heldItem(state, 0)?.def).toBe(subject);
+        seen.add(`${plates}/${bowls} ${subject}`);
+      }
+    }
+    expect([...seen].sort()).toEqual(["0/2 bowl", "2/0 plate", "2/2 bowl", "2/2 plate"]);
+  });
+
   it("names the same rule, target and prep over 300 random states", () => {
     const rng = createRng(11);
     const kinds = new Set<string>();
@@ -456,6 +512,16 @@ describe("promptFor agrees with the server's rule selection", () => {
         putOn(st, 10, { kind: "container", def: "plate" });
         give(st, 0, ingredientInit("carrot", "chopped"));
         placeChef(st, 0, 3.5, 3.5, 0);
+      },
+    ],
+    [
+      "addToContainer",
+      (st) => {
+        const [plates] = st.level.stations.filter((s) => s.type === "plate-stack");
+        if (plates === undefined) throw new Error("no plates");
+        plates.clean = 1;
+        give(st, 0, ingredientInit("carrot", "chopped"));
+        placeChef(st, 0, 7.5, 2.5, 192);
       },
     ],
     [

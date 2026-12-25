@@ -131,7 +131,10 @@ export function stationToSnap(station: StationInstance): StationSnap {
   let bowls = 0;
   if (station.type === "plate-stack") plates = station.clean;
   else if (station.type === "bowl-stack") bowls = station.clean;
-  else if (station.type === "sink" || station.type === "dirty-return") {
+  else if (station.type === "dish-rack") {
+    plates = station.rackPlates;
+    bowls = station.rackBowls;
+  } else if (station.type === "sink" || station.type === "dirty-return") {
     plates = station.dirtyPlates;
     bowls = station.dirtyBowls;
   }

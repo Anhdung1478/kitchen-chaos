@@ -4,7 +4,7 @@
 // everything that could fail and only then writes, so a throw leaves the state unchanged.
 import type { CookwareId } from "@kc/game-content";
 import { content } from "../content";
-import { isWalkableTile, stationAt, type StationInstance } from "../level";
+import { isWalkableTile, stackKind, stationAt, type StationInstance } from "../level";
 import type { MatchState, PlayerState, Slot } from "../match";
 import { isReadyFilling, MAX_FILLINGS, takesFillings } from "../recipes";
 import type { Item, ItemLocation, NewItem } from "./types";
@@ -141,6 +141,10 @@ function destinationWrite(
         return `station ${s.id} (${s.type}) does not hold items`;
       }
       if (s.itemId !== null) return `station ${s.id} already holds item ${s.itemId}`;
+      const dish = stackKind(s.type);
+      if (dish !== null && (what.kind !== "container" || what.def !== dish || s.clean > 0)) {
+        return `station ${s.id} (${s.type}) holds only its last ${dish}`;
+      }
       return () => {
         s.itemId = id;
       };

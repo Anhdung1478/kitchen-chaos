@@ -28,7 +28,7 @@ export const ALL_KITCHEN: LevelDef = {
     "#g.3.......4.G#",
     "#a...........G#",
     "#t...........T#",
-    "#CyBBPWKCDCCCC#",
+    "#CyBBPWKRDCCCC#",
     "###############",
   ],
   crates: {

@@ -28,6 +28,7 @@ const COUNTER = 10;
 const POT_STOVE = 12;
 const PAN_STOVE = 16;
 const SINK = 20;
+const RACK = 19;
 const DIRTY_RETURN = 21;
 const EXTINGUISHER = 23;
 
@@ -212,10 +213,11 @@ describe("heat, returns and the plate cycle through the tick", () => {
     expect(stationOf(d.state, SINK).dirtyPlates).toBe(1);
     d.holdPrep(0, ticks(tuning().washSeconds));
     expect(ofKind(d, "washDone")).toEqual([{ e: "washDone", stationId: SINK }]);
-    expect(plates.clean).toBe(3);
-    use(d, PLATES);
+    const rack = stationOf(d.state, RACK);
+    expect([plates.clean, rack.rackPlates]).toEqual([2, 1]);
+    use(d, RACK);
     expect(heldItem(d.state, 0)?.def).toBe("plate");
-    expect(plates.clean).toBe(2);
+    expect([plates.clean, rack.rackPlates]).toEqual([2, 0]);
   });
 
   it("burns a pan left on the stove, ignites it, sprays it out, and re-ignites 360 heated ticks later", () => {

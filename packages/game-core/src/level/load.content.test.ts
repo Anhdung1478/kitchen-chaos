@@ -151,20 +151,21 @@ describe("real level station ids pinned by hand", () => {
   it("test-kitchen: rows scanned top to bottom, left to right", () => {
     const def = levels.find((l) => l.id === "test-kitchen");
     if (def === undefined) throw new Error("test-kitchen missing");
-    // Grid: ##nU.O## / #g1..4e# / #K3.2.T# / ##WBhD##
+    // Grid: ##nUgO## / #R1..4e# / #K3.2.T# / ##WBhD##
     const level = loadLevel(def, 2);
     expect(level.stations.map((s) => [s.id, s.symbol, s.type, s.x, s.y])).toEqual([
       [1, "n", "crate", 2, 1],
       [2, "U", "stove", 3, 1],
-      [3, "O", "serving-window", 5, 1],
-      [4, "g", "crate", 1, 2],
-      [5, "e", "crate", 6, 2],
-      [6, "K", "sink", 1, 3],
-      [7, "T", "trash", 6, 3],
-      [8, "W", "bowl-stack", 2, 4],
-      [9, "B", "board", 3, 4],
-      [10, "h", "crate", 4, 4],
-      [11, "D", "dirty-return", 5, 4],
+      [3, "g", "crate", 4, 1],
+      [4, "O", "serving-window", 5, 1],
+      [5, "R", "dish-rack", 1, 2],
+      [6, "e", "crate", 6, 2],
+      [7, "K", "sink", 1, 3],
+      [8, "T", "trash", 6, 3],
+      [9, "W", "bowl-stack", 2, 4],
+      [10, "B", "board", 3, 4],
+      [11, "h", "crate", 4, 4],
+      [12, "D", "dirty-return", 5, 4],
     ]);
     expect(level.initialEquipment).toEqual([{ stationId: 2, def: "pot" }]);
   });
@@ -210,7 +211,7 @@ describe("starter-kitchen ids pinned by hand", () => {
     [32, "C", 12, 7],
     [33, "C", 1, 8],
     [34, "P", 2, 8],
-    [35, "C", 3, 8],
+    [35, "R", 3, 8],
     [36, "K", 4, 8],
     [37, "C", 5, 8],
     [38, "D", 6, 8],

@@ -1,4 +1,5 @@
 import type {
+  ContainerKind,
   CookMethod,
   ItemState,
   RecipeComponent,
@@ -62,8 +63,16 @@ const dirty = (): ItemView => ({
 });
 function st(
   type: StationType,
-  opts: { item?: ItemView | null; count?: number; onFire?: boolean; crate?: string | null } = {},
+  opts: {
+    item?: ItemView | null;
+    count?: number;
+    onFire?: boolean;
+    crate?: string | null;
+    gives?: ContainerKind;
+  } = {},
 ): StationView {
+  const kind = type === "plate-stack" ? "plate" : type === "bowl-stack" ? "bowl" : null;
+  const gives = opts.gives ?? ((opts.count ?? 0) > 0 ? kind : null);
   return {
     id: id(),
     type,
@@ -71,6 +80,7 @@ function st(
     item: opts.item ?? null,
     count: opts.count ?? 0,
     crateIngredient: opts.crate ?? null,
+    gives,
   };
 }
 
@@ -101,7 +111,10 @@ const nowhere = (held: ItemView | null): InteractView => ({
 });
 
 const rule = (view: InteractView) => selectInteractRule(view);
-const ok = (kind: Exclude<InteractRule["kind"], "reject">): InteractRule => ({ kind });
+const ok = (kind: Exclude<InteractRule["kind"], "reject" | "takeClean">): InteractRule => ({
+  kind,
+});
+const takes = (dish: ContainerKind): InteractRule => ({ kind: "takeClean", dish });
 const rej = (reason: RejectReason): InteractRule => ({ kind: "reject", reason });
 
 // ---- one test per row and branch -------------------------------------------------------------
@@ -130,11 +143,21 @@ describe("selectInteractRule, empty hands", () => {
     expect(rule(onFloor(null, ing("carrot", "raw")))).toEqual(ok("pickUp"));
   });
   it("row 4: plate stack with 2 → takeClean; with 0 → nothing_to_take", () => {
-    expect(rule(at(null, st("plate-stack", { count: 2 })))).toEqual(ok("takeClean"));
+    expect(rule(at(null, st("plate-stack", { count: 2 })))).toEqual(takes("plate"));
     expect(rule(at(null, st("plate-stack", { count: 0 })))).toEqual(rej("nothing_to_take"));
   });
   it("row 4: bowl stack with 1 → takeClean", () => {
-    expect(rule(at(null, st("bowl-stack", { count: 1 })))).toEqual(ok("takeClean"));
+    expect(rule(at(null, st("bowl-stack", { count: 1 })))).toEqual(takes("bowl"));
+  });
+  it("row 4: a dish rack gives the kind it says; an empty one → nothing_to_take", () => {
+    for (const gives of ["plate", "bowl"] as const) {
+      expect(rule(at(null, st("dish-rack", { count: 3, gives })))).toEqual(takes(gives));
+    }
+    expect(rule(at(null, st("dish-rack")))).toEqual(rej("nothing_to_take"));
+  });
+  it("row 3: a dish with food on it is picked up from its stack station", () => {
+    const filled = ct("plate", [ing("carrot", "chopped")]);
+    expect(rule(at(null, st("plate-stack", { item: filled })))).toEqual(ok("pickUp"));
   });
   it("row 5: dirty return with 3 → takeDirty; with 0 → nothing_to_take", () => {
     expect(rule(at(null, st("dirty-return", { count: 3 })))).toEqual(ok("takeDirty"));
@@ -170,7 +193,52 @@ describe("selectInteractRule, holding something", () => {
     expect(rule(at(ct("plate"), st("bowl-stack", { count: 2 })))).toEqual(rej("not_accepted"));
     expect(rule(at(ct("bowl"), st("plate-stack", { count: 2 })))).toEqual(rej("not_accepted"));
     const used = ct("plate", [ing("carrot", "chopped")]);
-    expect(rule(at(used, st("plate-stack", { count: 2 })))).toEqual(rej("not_accepted"));
+    for (const count of [0, 1, 2]) {
+      expect(rule(at(used, st("plate-stack", { count })))).toEqual(rej("not_accepted"));
+    }
+    expect(rule(at(ct("plate"), st("plate-stack", { item: used })))).toEqual(rej("occupied"));
+  });
+  it("row 9: the last dish of a stack takes food like a dish on a counter", () => {
+    const cooked = (def: string): ItemView => ({ ...ing(def, "cooked"), method: "boil" });
+    const held = [
+      ing("carrot", "chopped"),
+      ing("carrot", "raw"),
+      ing("rice", "burnt"),
+      cw("pot", [cooked("rice")]),
+      cw("pot", [ing("rice", "raw")]),
+      cw("pot", [ing("rice", "burnt")]),
+    ];
+    const answers = held.map((h) => rule(at(h, st("plate-stack", { count: 1 }))));
+    expect(answers).toEqual(held.map((h) => rule(at(h, st("counter", { item: ct("plate") })))));
+    expect(answers.map((r) => r.kind)).toContain("addToContainer");
+    expect(answers.map((r) => r.kind)).toContain("pourIntoContainer");
+  });
+  it("row 9: a stack with no dish or more than one takes no food, nor does it take anything else", () => {
+    for (const count of [0, 2, 3]) {
+      const carrot = ing("carrot", "chopped");
+      expect(rule(at(carrot, st("plate-stack", { count })))).toEqual(rej("not_accepted"));
+    }
+    for (const h of [cw("pot"), ext(), dirty()]) {
+      expect(rule(at(h, st("plate-stack", { count: 1 })))).toEqual(rej("not_accepted"));
+    }
+  });
+  it("row 14: nothing goes onto a dish rack, and no food into a dish on it", () => {
+    const held = [
+      ct("plate"),
+      ct("bowl"),
+      ct("plate", [ing("carrot", "chopped")]),
+      ing("carrot", "chopped"),
+      cw("pot", [ing("rice", "cooked")]),
+      cw("pan"),
+      ext(),
+      dirty(),
+    ];
+    for (const h of held) {
+      for (const count of [0, 1, 2]) {
+        const rack = st("dish-rack", { count, ...(count > 0 ? { gives: "plate" } : {}) });
+        expect(rule(at(h, rack))).toEqual(rej("not_accepted"));
+      }
+    }
   });
 
   describe("row 8: holding a dirty stack", () => {
@@ -402,7 +470,7 @@ describe("selectInteractRule, the earlier row wins", () => {
     expect(rule(at(null, st("counter", { item: ext() })))).toEqual(ok("pickUp"));
   });
   it("rows 4 and 5 over row 6: a stack or return with dishes gives them", () => {
-    expect(rule(at(null, st("bowl-stack", { count: 2 })))).toEqual(ok("takeClean"));
+    expect(rule(at(null, st("bowl-stack", { count: 2 })))).toEqual(takes("bowl"));
     expect(rule(at(null, st("dirty-return", { count: 1 })))).toEqual(ok("takeDirty"));
   });
   it("row 7 over row 9: a plate at a burning empty counter is on_fire, not putDown", () => {
@@ -569,7 +637,14 @@ const ALL_ITEMS: ItemView[] = [
 const HELD: (ItemView | null)[] = [null, ...ALL_ITEMS];
 
 /** Station types whose count field means something (StationView.count). */
-const COUNTED: readonly StationType[] = ["plate-stack", "bowl-stack", "sink", "dirty-return"];
+const COUNTED: readonly StationType[] = [
+  "plate-stack",
+  "bowl-stack",
+  "dish-rack",
+  "sink",
+  "dirty-return",
+];
+const STACKS: readonly StationType[] = ["plate-stack", "bowl-stack"];
 
 function stationStates(): StationView[] {
   const out: StationView[] = [];
@@ -578,10 +653,15 @@ function stationStates(): StationView[] {
     const def = FIXTURE_STATION_TYPES[type];
     const fires = def.flammable ? [false, true] : [false];
     const items = def.holdsItem ? [null, ...ALL_ITEMS] : [null];
-    const counts = COUNTED.includes(type) ? [0, 2] : [0];
+    const counts = COUNTED.includes(type) ? [0, 1, 2] : [0];
     for (const onFire of fires) {
       for (const item of items) {
         for (const count of counts) {
+          if (STACKS.includes(type) && item !== null && count > 0) continue; // its last dish only
+          if (type === "dish-rack" && count > 0) {
+            out.push(st(type, { count, gives: "plate" }), st(type, { count, gives: "bowl" }));
+            continue;
+          }
           if (type !== "crate") {
             out.push(st(type, { onFire, item, count }));
             continue;
@@ -669,7 +749,12 @@ function feasibleRules(view: InteractView): InteractRule["kind"][] {
     when(I !== null, "pickUp");
     when(S?.type === "crate" && calm && I === null && S.crateIngredient !== null, "takeFromCrate");
     when(
-      (S?.type === "plate-stack" || S?.type === "bowl-stack") && calm && S.count > 0,
+      S !== null &&
+        [...STACKS, "dish-rack"].includes(S.type) &&
+        calm &&
+        I === null &&
+        S.count > 0 &&
+        S.gives !== null,
       "takeClean",
     );
     when(S?.type === "dirty-return" && calm && S.count > 0, "takeDirty");
@@ -690,6 +775,7 @@ function feasibleRules(view: InteractView): InteractRule["kind"][] {
     H.kind === "container" &&
       H.contents.length === 0 &&
       S?.type === `${H.def}-stack` &&
+      I === null &&
       !view.justTook,
     "putDown",
   );
@@ -704,8 +790,14 @@ function feasibleRules(view: InteractView): InteractRule["kind"][] {
           ? hasVia(H, "grill")
           : S.type === "stove"
             ? H.kind === "cookware"
-            : true;
+            : !STACKS.includes(S.type);
     when(accepts, "putDown");
+  }
+  if (S !== null && STACKS.includes(S.type) && I === null && S.count === 1) {
+    const kind = S.type === "plate-stack" ? "plate" : "bowl";
+    const poured = H.kind === "cookware" && H.contents.length > 0 && allCooked(H.contents);
+    when(isIng(H) && H.state !== "burnt" && fitsMenu(kind, [H, ...H.contents]), "addToContainer");
+    when(poured && fitsMenu(kind, H.contents), "pourIntoContainer");
   }
   if (I !== null) {
     if (isIng(H) && I.kind === "cookware") {

@@ -4,9 +4,10 @@
 // Only justTook is not in the snapshot: the caller counts SECOND_PRESS_TICKS from the snapshot that first
 // shows the item held, so the label appears once the key will work, as a rule a few ticks after.
 import type { ItemSnap, StationSnap } from "@kc/shared";
-import type { ItemKind, RecipeDef } from "@kc/game-content";
-import type { StationInstance } from "../level";
+import type { ContainerKind, ItemKind, RecipeDef } from "@kc/game-content";
+import { stackKind, type StationInstance } from "../level";
 import { componentOf, isExactDish, type Component } from "../recipes";
+import { orderedOn, rackGives, type DishNeeds } from "./rack";
 import { selectInteractRule, selectPrepKind } from "./rules";
 import { findFireTarget, findTarget } from "./targeting";
 import type {
@@ -71,16 +72,32 @@ export function itemViewOf(items: ReadonlyMap<number, ItemSnap>, snap: ItemSnap)
   };
 }
 
+/** What decides which dish a rack gives (rack.ts), counted from the snapshot tables. */
+function dishNeeds(input: SnapViewInput): DishNeeds {
+  const about: Record<ContainerKind, number> = { plate: 0, bowl: 0 };
+  for (const s of input.level.stations) {
+    const kind = stackKind(s.type);
+    const snap = input.stations.get(s.id);
+    if (kind !== null) about[kind] += (kind === "plate" ? snap?.plates : snap?.bowls) ?? 0;
+  }
+  for (const { def } of input.items.values())
+    if (def === "plate" || def === "bowl") about[def] += 1;
+  return { ordered: orderedOn(input.orders, input.menu), about };
+}
+
+/** `gives` of a dish rack needs more than its own snapshot: it is null here, and promptFor fills it in. */
 export function stationViewOf(
   items: ReadonlyMap<number, ItemSnap>,
   s: StationInstance,
   snap: StationSnap | undefined,
 ): StationView {
+  const plates = snap?.plates ?? 0;
+  const bowls = snap?.bowls ?? 0;
+  const stack = stackKind(s.type);
   let count = 0;
-  if (s.type === "plate-stack") count = snap?.plates ?? 0;
-  else if (s.type === "bowl-stack") count = snap?.bowls ?? 0;
-  else if (s.type === "sink" || s.type === "dirty-return") {
-    count = (snap?.plates ?? 0) + (snap?.bowls ?? 0);
+  if (stack !== null) count = stack === "plate" ? plates : bowls;
+  else if (s.type === "sink" || s.type === "dirty-return" || s.type === "dish-rack") {
+    count = plates + bowls;
   }
   let top: ItemSnap | null = null;
   for (const it of items.values()) {
@@ -95,6 +112,7 @@ export function stationViewOf(
     onFire: snap?.onFire === true,
     item: top === null ? null : itemViewOf(items, top),
     count,
+    gives: stack !== null && count > 0 ? stack : null,
     crateIngredient: s.crateIngredient,
   };
 }
@@ -112,9 +130,7 @@ function subjectOf(rule: InteractRule, view: InteractView): string | null {
     case "pourFromCookware":
       return targetItem?.def ?? null;
     case "takeClean":
-      return t !== null && t.kind === "station" && t.station.type === "bowl-stack"
-        ? "bowl"
-        : "plate";
+      return rule.dish;
     case "takeDirty":
     case "loadSink":
       return "dirty-stack";
@@ -154,10 +170,12 @@ export function promptFor(input: SnapViewInput): Prompt {
   if (target?.kind === "station") {
     const s = level.stations[target.stationId - 1];
     if (s !== undefined) {
-      targetView = {
-        kind: "station",
-        station: stationViewOf(items, s, stations.get(s.id)),
-      };
+      const snap = stations.get(s.id);
+      const station = stationViewOf(items, s, snap);
+      if (s.type === "dish-rack") {
+        station.gives = rackGives(snap?.plates ?? 0, snap?.bowls ?? 0, dishNeeds(input));
+      }
+      targetView = { kind: "station", station };
     }
   } else if (target?.kind === "floorItem") {
     const snap = items.get(target.itemId);

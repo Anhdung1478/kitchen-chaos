@@ -92,6 +92,7 @@ export const FIXTURE_MAP_SYMBOLS: Readonly<Record<string, MapSymbolDef>> = deepF
   S: { kind: "station", station: "stove" },
   G: { kind: "station", station: "grill" },
   K: { kind: "station", station: "sink" },
+  R: { kind: "station", station: "dish-rack" },
   P: { kind: "station", station: "plate-stack" },
   W: { kind: "station", station: "bowl-stack" },
   D: { kind: "station", station: "dirty-return" },
@@ -110,8 +111,9 @@ export const FIXTURE_STATION_TYPES: Readonly<Record<StationType, StationTypeDef>
   stove: stationType("stove", true, true),
   grill: stationType("grill", true, true),
   sink: stationType("sink", false, false),
-  "plate-stack": stationType("plate-stack", false, false),
-  "bowl-stack": stationType("bowl-stack", false, false),
+  "dish-rack": stationType("dish-rack", false, false),
+  "plate-stack": stationType("plate-stack", true, false),
+  "bowl-stack": stationType("bowl-stack", true, false),
   "dirty-return": stationType("dirty-return", false, false),
   "serving-window": stationType("serving-window", false, false),
   trash: stationType("trash", false, false),
@@ -403,7 +405,7 @@ const KITCHEN_BASE = {
  * A full kitchen: every station type, one stove of each cookware, an empty stove, a grill and an
  * extinguisher. Station ids: 1 r (1,1), 2 e (2,1), 3 c (3,1), 4 o (4,1), 5 k (5,1), 6 O (6,1), 7 P (7,1),
  * 8 W (8,1), 9 B (1,3), 10 C (4,3), 11 C (5,3), 12 U (8,3), 13 B (1,4), 14 C (4,4), 15 C (5,4),
- * 16 F (8,4), 17 G (1,5), 18 M (8,5), 19 C (1,7), 20 K (2,7), 21 D (3,7), 22 T (4,7), 23 X (5,7),
+ * 16 F (8,4), 17 G (1,5), 18 M (8,5), 19 R (1,7), 20 K (2,7), 21 D (3,7), 22 T (4,7), 23 X (5,7),
  * 24 b (6,7), 25 u (7,7), 26 S (8,7). Spawns (1,2), (8,2), (1,6), (8,6).
  *
  * Lacks (deliberately; it cannot complete its menu): crates for soup-bones, wheat-noodles and
@@ -421,7 +423,7 @@ export const LEVEL_KITCHEN: LevelDef = deepFreeze({
     "#B..CC..F#", // y 4
     "#G......M#", // y 5
     "#3......4#", // y 6
-    "#CKDTXbuS#", // y 7
+    "#RKDTXbuS#", // y 7
     "##########", // y 8
   ],
   crates: { r: "rice", e: "egg", c: "carrot", o: "onion", k: "pork", b: "bread", u: "cucumber" },

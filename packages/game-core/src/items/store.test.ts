@@ -294,6 +294,23 @@ describe("moveItem: rejected moves throw by name and change nothing", () => {
     );
   });
 
+  it("onto a stack that has clean dishes, or anything but its own dish; and onto a dish rack", () => {
+    const s = newMatch();
+    stationOf(s, 7).clean -= 1;
+    const plate = give(s, 0, { kind: "container", def: "plate", home: 7 });
+    const rice = give(s, 1, ingredientInit("rice"));
+    const to = (id: number, stationId: number) => () =>
+      moveItem(s, id, { kind: "onStation", stationId });
+    expectRejected(s, to(plate.id, 7), /station 7 \(plate-stack\) holds only its last plate/);
+    stationOf(s, 7).clean = 0;
+    stationOf(s, 8).clean = 0;
+    expectRejected(s, to(plate.id, 8), /station 8 \(bowl-stack\) holds only its last bowl/);
+    expectRejected(s, to(rice.id, 7), /holds only its last plate/);
+    expectRejected(s, to(plate.id, 19), /station 19 \(dish-rack\)/);
+    to(plate.id, 7)();
+    expect(stationItem(s, 7)?.id).toBe(plate.id);
+  });
+
   it("into a full pan (capacity 1)", () => {
     const s = newMatch();
     putIn(s, 2, ingredientInit("egg"));

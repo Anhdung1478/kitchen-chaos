@@ -423,6 +423,53 @@ describe("checkInvariants names each corruption", () => {
       },
       ["station count"],
     ],
+    [
+      "a dish more on the rack than there are",
+      (s) => {
+        stationOf(s, 19).rackBowls += 1;
+      },
+      ["bowl count"],
+    ],
+    [
+      "clean dishes on a station that has no place for them",
+      (s) => {
+        stationOf(s, 7).clean -= 1;
+        stationOf(s, 10).rackPlates = 1;
+      },
+      ["plate count", "station count"],
+    ],
+    [
+      "a dish with food on a stack that has clean dishes",
+      (s, ids) => {
+        player(s, 0).heldItemId = null;
+        item(s, ids.plate).loc = { kind: "onStation", stationId: 7 };
+        stationOf(s, 7).itemId = ids.plate ?? 0;
+      },
+      ["last dish"],
+    ],
+    [
+      "a dish without food on a stack station",
+      (s) => {
+        stationOf(s, 8).clean = 0;
+        stationOf(s, 19).rackBowls = 1;
+        const bowl = putOn(s, 11, { kind: "container", def: "bowl", home: 8 });
+        stationOf(s, 11).itemId = null;
+        bowl.loc = { kind: "onStation", stationId: 8 };
+        stationOf(s, 8).itemId = bowl.id;
+      },
+      ["last dish"],
+    ],
+    [
+      "food by itself on a stack station",
+      (s, ids) => {
+        stationOf(s, 8).clean = 0;
+        stationOf(s, 19).rackBowls = 2;
+        stationOf(s, 10).itemId = null;
+        item(s, ids.carrot).loc = { kind: "onStation", stationId: 8 };
+        stationOf(s, 8).itemId = ids.carrot ?? 0;
+      },
+      ["last dish"],
+    ],
     // Places.
     [
       "a floor item on a wall",
@@ -469,8 +516,18 @@ describe("checkInvariants names each corruption", () => {
     putOnFloor(s, 6, 6, { kind: "container", def: "bowl", home: 8 });
     expect(rules(s)).toEqual(["bowl count"]);
     expect(checkInvariants(s)).toEqual([
-      "bowl count: 2 clean + 1 items + 0 returning + 0 dirty on stations + 0 in dirty stacks + 0 respawning = 3, expected profile.bowlCount 2",
+      "bowl count: 2 clean + 0 on racks + 1 items + 0 returning + 0 dirty on stations + 0 in dirty stacks + 0 respawning = 3, expected profile.bowlCount 2",
     ]);
+  });
+
+  it("has nothing against washed dishes on the rack and the last dish of a stack with food on it", () => {
+    const { s } = rich();
+    stationOf(s, 7).clean -= 1;
+    stationOf(s, 8).clean -= 2;
+    Object.assign(stationOf(s, 19), { rackPlates: 1, rackBowls: 1 });
+    const bowl = putOn(s, 8, { kind: "container", def: "bowl", home: 8 });
+    putIn(s, bowl.id, ingredientInit("egg", "cooked"));
+    expect(checkInvariants(s)).toEqual([]);
   });
 
   it("names the places in its messages", () => {

@@ -27,8 +27,11 @@ export interface StationInstance {
   y: number;
   symbol: string; // map character after overrides
   crateIngredient: IngredientId | null; // crates only
-  itemId: number | null; // the one item on top (holdsItem types). Index maintained only by items/
+  /** The one item on top (holdsItem types). On a stack: its last dish, with food on it, while clean is 0. Index maintained only by items/ */
+  itemId: number | null;
   clean: number; // plate-stack / bowl-stack: clean containers
+  rackPlates: number; // dish-rack: washed plates
+  rackBowls: number; // dish-rack: washed bowls
   dirtyPlates: number; // sink, dirty-return
   dirtyBowls: number; // sink, dirty-return
   workTicks: number; // sink: washing work toward the next dish

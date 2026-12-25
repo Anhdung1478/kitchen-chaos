@@ -60,7 +60,7 @@ describe("fixture levels", () => {
     expect([LEVEL_KITCHEN.grid[0]?.length, LEVEL_KITCHEN.grid.length]).toEqual([10, 9]);
     expect([LEVEL_WATER.grid[0]?.length, LEVEL_WATER.grid.length]).toEqual([9, 6]);
     expect(LEVEL_OPEN.grid[3]?.[3]).toBe("C");
-    expect(LEVEL_KITCHEN.grid[7]).toBe("#CKDTXbuS#");
+    expect(LEVEL_KITCHEN.grid[7]).toBe("#RKDTXbuS#");
     expect(LEVEL_WATER.grid[2]?.[4]).toBe("=");
     for (const level of LEVELS) {
       expect(level.nameKey).toBe(`level.${level.id}`);
@@ -280,7 +280,7 @@ describe("fixtures pass the content schemas", () => {
   });
 
   it("map symbols and station types equal the content tables", () => {
-    expect(Object.keys(FIXTURE_MAP_SYMBOLS)).toHaveLength(25);
+    expect(Object.keys(FIXTURE_MAP_SYMBOLS)).toHaveLength(26);
     expect(FIXTURE_MAP_SYMBOLS).toEqual(MAP_SYMBOLS);
     expect(FIXTURE_STATION_TYPES).toEqual(STATION_TYPES);
   });

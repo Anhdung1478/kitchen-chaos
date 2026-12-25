@@ -13,6 +13,7 @@ const BOARD = 9;
 const COUNTER = 10;
 const STOVE_PAN = 16;
 const SINK = 20;
+const RACK = 19;
 
 function repeat(n: number, fn: () => boolean): boolean[] {
   return Array.from({ length: n }, fn);
@@ -114,14 +115,14 @@ describe("workWash", () => {
     expect(stationOf(s, SINK).dirtyPlates).toBe(0);
   });
 
-  it("throws when the level has no stack of that kind", () => {
+  it("throws when no dish rack stands beside the sink", () => {
     const s = newMatch();
-    stationOf(s, 7).type = "counter";
+    stationOf(s, RACK).type = "counter";
     stationOf(s, SINK).dirtyPlates = 1;
-    expect(() => repeat(150, () => workWash(s, 0, SINK, []))).toThrow(/plate-stack/);
+    expect(() => repeat(150, () => workWash(s, 0, SINK, []))).toThrow(/no dish rack/);
   });
 
-  it("washes the plate first, then the bowl", () => {
+  it("washes the plate first, then the bowl, and puts both on the rack beside the sink", () => {
     const s = newMatch();
     const sink = stationOf(s, SINK);
     sink.dirtyPlates = 1;
@@ -132,17 +133,17 @@ describe("workWash", () => {
     repeat(149, () => workWash(s, 0, SINK, ev));
     expect(sink.workTicks).toBe(149);
     expect(ev).toEqual([]);
-    const plates = stationOf(s, 7).clean;
-    const bowls = stationOf(s, 8).clean;
+    const rack = stationOf(s, RACK);
+    const stacks = [stationOf(s, 7).clean, stationOf(s, 8).clean];
     workWash(s, 0, SINK, ev);
-    expect(stationOf(s, 7).clean).toBe(plates + 1);
-    expect(stationOf(s, 8).clean).toBe(bowls);
+    expect([rack.rackPlates, rack.rackBowls]).toEqual([1, 0]);
     expect(sink.dirtyPlates).toBe(0);
     expect(sink.dirtyBowls).toBe(1);
     expect(sink.workTicks).toBe(0);
     expect(ev).toEqual([{ e: "washDone", stationId: SINK }]);
     repeat(150, () => workWash(s, 0, SINK, ev));
-    expect(stationOf(s, 8).clean).toBe(bowls + 1);
+    expect([rack.rackPlates, rack.rackBowls]).toEqual([1, 1]);
+    expect([stationOf(s, 7).clean, stationOf(s, 8).clean]).toEqual(stacks);
     expect(sink.dirtyBowls).toBe(0);
     expect(ev).toHaveLength(2);
     expect(s.players[0]?.stats.dishesWashed).toBe(2);
@@ -157,33 +158,30 @@ describe("workWash", () => {
     expect(workWash(s, 0, COUNTER, [])).toBe(false);
   });
 
-  it("gives the clean plate to the lower-id stack", () => {
+  it("of two sinks, each fills the rack beside it", () => {
     const level = withLevel(LEVEL_KITCHEN, {
       grid: [
         "##########",
         "#recokOPW#",
         "#1......2#",
-        "#B..CC..U#",
-        "#B..CC..F#",
+        "#B..CC..R#",
+        "#B..CC..K#",
         "#G......M#",
         "#3......4#",
-        "#CKDTXPuS#",
+        "#RKDTXFuS#",
         "##########",
       ],
     });
     const s = newMatch({ level });
-    const plateStacks = s.level.stations.filter((st) => st.type === "plate-stack");
-    expect(plateStacks.length).toBe(2);
-    const [low, high] = plateStacks;
-    const sink = s.level.stations.find((st) => st.type === "sink");
-    if (low === undefined || high === undefined || sink === undefined) throw new Error("setup");
-    const lowBefore = low.clean;
-    const highBefore = high.clean;
-    sink.dirtyPlates = 1;
-    repeat(150, () => workWash(s, 0, sink.id, []));
-    expect(low.id).toBeLessThan(high.id);
-    expect(low.clean).toBe(lowBefore + 1);
-    expect(high.clean).toBe(highBefore);
+    const sinks = s.level.stations.filter((st) => st.type === "sink");
+    expect(sinks).toHaveLength(2);
+    for (const sink of sinks) {
+      sink.dirtyPlates = 1;
+      repeat(150, () => workWash(s, 0, sink.id, []));
+      const racks = s.level.stations.filter((st) => st.type === "dish-rack" && st.rackPlates > 0);
+      expect(racks.map((r) => Math.abs(r.x - sink.x) + Math.abs(r.y - sink.y))).toEqual([1]);
+      for (const r of racks) r.rackPlates = 0;
+    }
   });
 });
 

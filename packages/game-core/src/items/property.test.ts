@@ -30,9 +30,32 @@ const RESPAWN_TICKS = 180; // FIXTURE_TUNING.equipmentRespawnSeconds 3 × 60
 
 const CAPACITY = new Map(FIXTURE_COOKWARE.map((c) => [c.id as string, c.capacity]));
 
-function holdsItems(s: MatchState, stationId: number): boolean {
+/** Free, and of a type that holds items; a stack holds only its own kind of dish, when it has no clean one left. */
+function holdsItem(s: MatchState, stationId: number, item: Food): boolean {
   const st = s.level.stations.find((x) => x.id === stationId);
-  return st !== undefined && FIXTURE_STATION_TYPES[st.type].holdsItem && st.itemId === null;
+  if (st === undefined || !FIXTURE_STATION_TYPES[st.type].holdsItem || st.itemId !== null) {
+    return false;
+  }
+  const own = st.type === "plate-stack" ? "plate" : st.type === "bowl-stack" ? "bowl" : null;
+  return own === null || (item.kind === "container" && item.def === own && st.clean === 0);
+}
+
+const onStack = (s: MatchState, item: Item | undefined): boolean =>
+  item?.loc.kind === "onStation" &&
+  s.level.stations[item.loc.stationId - 1]?.type.endsWith("-stack") === true;
+
+/** `item` is the only food in a dish on a stack station: without it the dish would be a clean one of the stack. */
+function onlyFoodOnStack(s: MatchState, item: Item): boolean {
+  const dish = item.loc.kind === "inContainer" ? s.items.get(item.loc.containerId) : undefined;
+  return dish?.contents.length === 1 && onStack(s, dish);
+}
+
+/** The move would bring a dish without food onto a stack station. No press of a key does that. */
+function emptyOntoStack(s: MatchState, item: Item, to: ItemLocation): boolean {
+  const type = to.kind === "onStation" ? s.level.stations[to.stationId - 1]?.type : undefined;
+  return (
+    item.kind === "container" && item.contents.length === 0 && type?.endsWith("-stack") === true
+  );
 }
 
 function freeFloor(s: MatchState, tx: number, ty: number): boolean {
@@ -75,7 +98,7 @@ function legalPlace(s: MatchState, item: Food, selfId: number | null, to: ItemLo
       return p !== undefined && p.present && p.heldItemId === null;
     }
     case "onStation":
-      return holdsItems(s, to.stationId);
+      return holdsItem(s, to.stationId, item);
     case "inContainer": {
       const parent = s.items.get(to.containerId);
       if (parent === undefined || parent.id === selfId || kind !== "ingredient") return false;
@@ -194,7 +217,7 @@ function nextOp(s: MatchState, rng: Rng, model: Model): Op | null {
   if (r < 400) {
     const item = pick(rng, items);
     const to = randomLoc(s, rng);
-    if (item === undefined) return null;
+    if (item === undefined || onlyFoodOnStack(s, item) || emptyOntoStack(s, item, to)) return null;
     const legal = !sameLoc(item.loc, to) && legalPlace(s, item, item.id, to);
     return {
       desc: `move ${item.id} ${JSON.stringify(to)}`,
@@ -218,7 +241,7 @@ function nextOp(s: MatchState, rng: Rng, model: Model): Op | null {
   if (r < 700) {
     const item = pick(
       rng,
-      items.filter((i) => i.kind === "ingredient"),
+      items.filter((i) => i.kind === "ingredient" && !onlyFoodOnStack(s, i)),
     );
     if (item === undefined) return null;
     const ids = subtreeIds(s, item.id);

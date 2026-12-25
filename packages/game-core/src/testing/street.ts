@@ -74,7 +74,7 @@ export const LEVEL_STREET: LevelDef = withLevel(LEVEL_KITCHEN, {
     "H..........H", // y 8
     "#G........M#", // y 9
     "#3........4#", // y 10
-    "#CKDTXbuS.C#", // y 11
+    "#RKDTXbuS.C#", // y 11
     "#########H##", // y 12
   ],
   profiles: {

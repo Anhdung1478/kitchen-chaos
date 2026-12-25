@@ -97,6 +97,7 @@ function clientRule(state: MatchState, slot: Slot): InteractRule {
     items: new Map((snap.items ?? []).map((i: ItemSnap) => [i.id, i])),
     stations: new Map((snap.stations ?? []).map((s: StationSnap) => [s.id, s])),
     menu: state.menu,
+    orders: snap.orders ?? [],
     justTook: false,
   }).interact;
 }
@@ -291,7 +292,7 @@ const at = (held: ItemView, type: "counter" | "grill" | "board", item: ItemView 
   held,
   target: {
     kind: "station" as const,
-    station: { id: 1, type, onFire: false, item, count: 0, crateIngredient: null },
+    station: { id: 1, type, onFire: false, item, count: 0, gives: null, crateIngredient: null },
   },
   menu: BREADS,
   justTook: false,

@@ -208,6 +208,8 @@ export function loadLevel(def: LevelDef, playerCount: PlayerCount): LevelRuntime
           crateIngredient: r.kind === "crate" ? r.ingredient : null,
           itemId: null,
           clean: 0,
+          rackPlates: 0,
+          rackBowls: 0,
           dirtyPlates: 0,
           dirtyBowls: 0,
           workTicks: 0,

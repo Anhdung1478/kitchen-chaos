@@ -6,13 +6,14 @@ import {
   getItem,
   heldItem,
   loseToWater,
+  moveItem,
   stationItem,
   stationOf,
 } from "../items";
 import { removePlayer, type MatchState } from "../match";
 import { useFixtureContent } from "../testing/content";
 import { createDriver } from "../testing/driver";
-import { ingredientInit, putOn } from "../testing/items";
+import { ingredientInit, putIn, putOn } from "../testing/items";
 import { newMatch } from "../testing/match";
 import { igniteStation } from "./heat";
 import { tickReturnsAndRespawns } from "./respawn";
@@ -90,6 +91,22 @@ describe("tickReturnsAndRespawns: respawns", () => {
     expect(stationOf(s, PLATES).clean).toBe(2);
     step(s, 10);
     expect(stationOf(s, PLATES).clean).toBe(3);
+    expect(s.pendingRespawns).toEqual([]);
+  });
+
+  it("a plate waits while the last plate of its stack stands there with food on it", () => {
+    const s = newMatch();
+    takePlates(s, 3);
+    stationOf(s, 19).rackPlates = 1;
+    const plate = putOn(s, PLATES, { kind: "container", def: "plate", home: PLATES });
+    putIn(s, plate.id, ingredientInit("carrot", "chopped"));
+    s.pendingRespawns.push({ def: "plate", homeStationId: PLATES, atTick: 10, dirty: null });
+    step(s, 10);
+    step(s, 200);
+    expect(s.pendingRespawns).toHaveLength(1);
+    moveItem(s, plate.id, { kind: "held", slot: 0 });
+    step(s, 201);
+    expect(stationOf(s, PLATES).clean).toBe(1);
     expect(s.pendingRespawns).toEqual([]);
   });
 

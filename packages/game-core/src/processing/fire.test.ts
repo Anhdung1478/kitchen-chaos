@@ -3,9 +3,9 @@
 // extinguishSeconds 1.5 (90), burnSeconds 8 (480), igniteSeconds 6 (840). "Call n" is the n-th tickFire
 // (or tickHeat + tickFire pair) of a scenario.
 // LEVEL_KITCHEN stations: 9 B (1,3), 10 C (4,3), 11 C (5,3), 12 U (8,3, pot), 13 B (1,4), 14 C (4,4),
-// 15 C (5,4), 16 F (8,4, pan), 17 G (1,5), 18 M (8,5, steamer), 19 C (1,7), 20 K (2,7, sink), 23 X (5,7,
+// 15 C (5,4), 16 F (8,4, pan), 17 G (1,5), 18 M (8,5, steamer), 19 R (1,7, dish rack), 20 K (2,7, sink), 23 X (5,7,
 // counter with the extinguisher), 26 S (8,7, empty stove). Orthogonal neighbour stations: 16 → 12, 18;
-// 12 → 16; 18 → 16; 19 → 20 (the sink, not flammable).
+// 12 → 16; 18 → 16.
 import type { GameEvent } from "@kc/shared";
 import { describe, expect, it } from "vitest";
 import { content } from "../content";
@@ -16,11 +16,12 @@ import {
   selectInteractRule,
 } from "../interaction";
 import { checkInvariants, getItem, heldItem, moveItem, stationItem } from "../items";
-import { isWalkableTile } from "../level";
+import { isWalkableTile, stationAt } from "../level";
 import type { MatchState } from "../match";
 import { createRng } from "../rng";
 import { useFixtureContent } from "../testing/content";
 import { rngDraws } from "../testing/digest";
+import { LEVEL_KITCHEN, withLevel } from "../testing/fixtures";
 import { ingredientInit, putIn, putOn } from "../testing/items";
 import { newMatch, placeChef } from "../testing/match";
 import { eruptionOf, LEVEL_QUIET_VOLCANO } from "../testing/volcano";
@@ -35,8 +36,6 @@ const COUNTER = 10;
 const POT_STOVE = 12;
 const PAN_STOVE = 16;
 const STEAMER_STOVE = 18;
-const LONE_COUNTER = 19;
-const SINK = 20;
 const EXTINGUISHER_COUNTER = 23;
 const FLAMMABLE_TYPES = ["counter", "board", "stove", "grill"];
 
@@ -166,13 +165,15 @@ describe("tickFire: spread timing and the rng", () => {
   );
 
   it.each([1, 2, 3])(
-    "seed %i: counter 19 (only neighbour: the sink) burns 1200 calls alone and never touches the rng",
+    "seed %i: a counter whose only neighbour is the trash burns 1200 calls alone and never touches the rng",
     (seed) => {
-      const state = fresh(seed);
-      ignite(state, LONE_COUNTER);
+      const grid = LEVEL_KITCHEN.grid.map((row) => (row === "#3......4#" ? "#3..C...4#" : row));
+      const state = newMatch({ seed, level: withLevel(LEVEL_KITCHEN, { grid }) });
+      const lone = stationAt(state.level, 4, 6)?.id ?? 0;
+      expect(stationAt(state.level, 4, 7)?.type).toBe("trash");
+      ignite(state, lone);
       expect(run(state, 1200)).toEqual([]);
-      expect(burningIds(state)).toEqual([LONE_COUNTER]);
-      expect(fireOf(state, SINK)).toBeNull();
+      expect(burningIds(state)).toEqual([lone]);
       expect(rngDraws(state)).toBe(0);
       expect(state.rng.next()).toBe(createRng(seed).next());
     },

@@ -1,3 +1,4 @@
+import type { ContainerKind, StationType } from "@kc/game-content";
 import { isSolid } from "../physics";
 import type { LevelRuntime, StationInstance } from "./types";
 
@@ -15,4 +16,29 @@ export function isWalkableTile(level: LevelRuntime, x: number, y: number): boole
   if (!Number.isInteger(x) || !Number.isInteger(y)) return false;
   if (x < 0 || y < 0 || x >= level.width || y >= level.height) return false;
   return !isSolid(level.world, x, y);
+}
+
+/** The kind of dish a stack station holds, or null for a station that is no stack. */
+export function stackKind(type: StationType): ContainerKind | null {
+  return type === "plate-stack" ? "plate" : type === "bowl-stack" ? "bowl" : null;
+}
+
+/** Where clean dishes of a kind stand at the start and come back to when they are lost: the lowest-id stack of it. */
+export function homeStack(level: LevelRuntime, kind: ContainerKind): StationInstance | null {
+  return level.stations.find((s) => stackKind(s.type) === kind) ?? null;
+}
+
+/** The dish rack beside a sink, where its washed dishes go; the schema of a level sees to it that there is one. */
+export function rackBeside(level: LevelRuntime, sink: StationInstance): StationInstance | null {
+  const sides = [
+    [0, -1],
+    [1, 0],
+    [0, 1],
+    [-1, 0],
+  ] as const;
+  for (const [dx, dy] of sides) {
+    const s = stationAt(level, sink.x + dx, sink.y + dy);
+    if (s?.type === "dish-rack") return s;
+  }
+  return null;
 }

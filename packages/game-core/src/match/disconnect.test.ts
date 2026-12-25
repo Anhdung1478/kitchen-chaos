@@ -114,7 +114,7 @@ describe("what an absent chef holds", () => {
   it("with no free counter an ingredient is lost, and a plate goes back to its stack", () => {
     const s = newMatch();
     startPlaying(s);
-    for (const id of [10, 11, 14, 15, 19]) putOn(s, id, ingredientInit("egg"));
+    for (const id of [10, 11, 14, 15]) putOn(s, id, ingredientInit("egg"));
     const clean = stationOf(s, 7).clean;
     const plate = takePlate(s, 0);
     const pork = give(s, 1, ingredientInit("pork"));

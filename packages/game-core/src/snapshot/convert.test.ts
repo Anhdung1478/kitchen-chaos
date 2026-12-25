@@ -337,6 +337,27 @@ describe("stationToSnap", () => {
     expect(stationToSnap(station(s, 7))).toEqual({ id: 7 });
   });
 
+  it("a dish rack → plates and bowls (the washed dishes on it)", () => {
+    const s = newMatch();
+    const rack = station(s, 19);
+    expect(stationToSnap(rack)).toEqual({ id: 19 });
+    rack.rackPlates = 2;
+    rack.rackBowls = 1;
+    expect(stationToSnap(rack)).toEqual({ id: 19, plates: 2, bowls: 1 });
+  });
+
+  it("the last dish of a stack with food on it travels as an item on the stack station", () => {
+    const s = newMatch();
+    station(s, 7).clean = 0;
+    const plate = putOn(s, 7, { kind: "container", def: "plate", home: 7 });
+    expect(stationToSnap(station(s, 7))).toEqual({ id: 7 });
+    expect(itemToSnap(s, plate)).toEqual({
+      id: plate.id,
+      def: "plate",
+      loc: { t: "station", id: 7 },
+    });
+  });
+
   it("a dirty return → plates and bowls (the dirty counts)", () => {
     const s = newMatch();
     const ret = station(s, 21);
