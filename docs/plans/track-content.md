@@ -23,7 +23,7 @@ Versions checked with `npm view <pkg> version` on 2026-12-10 (all are the stable
 
 - **game-core:** `getLevel`, `listLevels`, `getRecipe`, `getIngredient`, `findTransition`, `itemKindOf`, `TUNING`, `MAP_SYMBOLS`, `STATION_TYPES` as in contracts.md §2.5. The `test-kitchen` key-press script in Task 4 can be reused by core's headless "serve every recipe" test (master task 5.1).
 - **renderer / web:** `requiredModelKeys()` returns exactly 97 keys (breakdown in Task 8). It includes `burnt` for every ingredient (fire burns raw food too) and `env:test-kitchen`.
-- **server / E2E:** `listLevels({ includeTest: true })`, and the `test-kitchen` level (60 s, one order at a time, 300 s order deadline) with the exact script in Task 4.
+- **server / E2E:** `listLevels({ includeTest: true })`, and the `test-kitchen` level (60 s, one order at a time, 127.5 s order deadline) with the exact script in Task 4.
 
 ## Assumptions to reconcile
 
@@ -413,7 +413,7 @@ Grid:
 ```
 `crates`: `{ n: "soup-bones", g: "wheat-noodles", e: "egg", h: "chicken" }`.
 
-Profile (the same for 2, 3 and 4 players, so every E2E run sees the same numbers): `orderInterval: 30`, `maxActiveOrders: 1` (one order at a time: after a serve the next order appears at once), `recipeWeights: { ramen: 1 }`, `deadlineMultiplier: 3` (Ramen's 100 s becomes 300 s, longer than the match, so nothing expires), `starThresholds: [40, 90, 150]`, `plateCount: 0`, `bowlCount: 2`, `extraStations: []`. Expected score of the first served order, served early: 30 base + 12 tip × combo 1 = 42, which is 1 star; a second order served in order scores 30 + 12 × 2 = 54 more.
+Profile (the same for 2, 3 and 4 players, so every E2E run sees the same numbers): `orderInterval: 30`, `maxActiveOrders: 1` (one order at a time: after a serve the next order appears at once), `recipeWeights: { ramen: 1 }`, `deadlineMultiplier: 3` (Ramen's 42.5 s becomes 127.5 s, longer than the match, so nothing expires), `starThresholds: [30, 90, 150]`, `plateCount: 0`, `bowlCount: 2`, `extraStations: []`. Expected score of the first served order, served early: 22 base + 12 tip × combo 1 = 34, which is 1 star; a second order served in order scores 22 + 12 × 2 = 46 more.
 
 Layout facts the E2E script relies on (tile `(x, y)`, `x` right, `y` down; "up" is `y - 1`). Spawn `1` is at (2,2), `2` at (4,3), `3` at (2,3), `4` at (5,2).
 
@@ -451,10 +451,10 @@ Key-press script for ONE chef (any player count; the others stand still). A chef
 | 10 | same | `E` | picks the chopped chicken up |
 | 11 | move to (3,2) | face up, `E` | chopped chicken into the pot (the pot now has 4 items, full) |
 | 12 | move to (2,3) | face down, `E` | takes a bowl |
-| 13 | move to (4,1) via (3,3), (4,3), (4,2) | face left, `E` (repeat every 0.5 s until the bowl has contents) | pours all four into the bowl; rejected with `not_cooked` until the chicken, the last ingredient, has boiled for 9 s (harmless) |
-| 14 | same | face right, `E` | serves at the window: `orderServed`, score 42 |
+| 13 | move to (4,1) via (3,3), (4,3), (4,2) | face left, `E` (repeat every 0.5 s until the bowl has contents) | pours all four into the bowl; rejected with `not_cooked` until the chicken, the last ingredient, has boiled for 11 s (harmless) |
+| 14 | same | face right, `E` | serves at the window: `orderServed`, score 34 |
 
-That is 13 `E` presses and one `Space` hold, about 25 s of match time for one chef. The pot must be poured within 8 s after everything is cooked (burn timer, `burnSeconds`), so keep pressing `E` at step 13.
+That is 13 `E` presses and one `Space` hold, about 27 s of match time for one chef. The pot must be poured within 8 s after everything is cooked (burn timer, `burnSeconds`), so keep pressing `E` at step 13.
 
 Split between chefs (each starts next to what it needs): chef 1 (2,2) does steps 1 to 4; chef 4 (5,2) does steps 5 and 6; chef 2 (4,3) does steps 7 to 11, using the nook (4,1) instead of (3,2) if chef 1 is still at (3,2); chef 3 (2,3) does step 12 and then 13 and 14 once chef 4 has left the nook. With 2 players, chef 1 does steps 1 to 6 and chef 2 does 7 to 14. Count of `E` presses summed over chefs is 13 in every split.
 
@@ -505,7 +505,7 @@ Grid (copy exactly; `game-design.md` §9 level 2):
 ```
 `crates`: `{ b: "bread", k: "pork", u: "cucumber", c: "carrot", f: "beef", h: "herbs", n: "soup-bones", v: "rice-noodles", p: "rice-paper", s: "shrimp", l: "lettuce" }`.
 
-Reasoning behind the profiles. The level is harder than the Starter Kitchen: three dishes, a 12 s broth, one sink and one dirty return for the whole kitchen, aisles one tile wide and little counter space, so values start gentler for 2 players and the deadline multiplier is above 1 there. Pho and spring rolls are difficulty 2, Bánh mì difficulty 1, so the Bánh mì share falls as players are added. The level has 4 boards, 2 grills, 2 pots, 2 steamers, so extra capacity goes where more players will crowd: a board in the cooking corner, then a third pot (Pho and spring rolls, 80% of orders at 4 players, both boil noodles). Bowls are scarce on purpose (there is one bowl stack). Star thresholds assume an average order is worth about 35 points (base about 24 plus about 11 tip and combo) and that a good team finishes about 5.4, 7.1 and 9.3 orders at 2, 3 and 4 players (45%, 55%, 55% of the orders offered); 1 star is about 0.35 and 2 stars about 0.66 of the 3-star score. They are placeholders for the balance model (master task 5.8) and are easy to edit.
+Reasoning behind the profiles. The level is harder than the Starter Kitchen: three dishes, a slow broth (14 s now), one sink and one dirty return for the whole kitchen, aisles one tile wide and little counter space, so values start gentler for 2 players and the deadline multiplier is above 1 there. Pho and spring rolls are difficulty 2, Bánh mì difficulty 1, so the Bánh mì share falls as players are added. The level has 4 boards, 2 grills, 2 pots, 2 steamers, so extra capacity goes where more players will crowd: a board in the cooking corner, then a third pot (Pho and spring rolls, 80% of orders at 4 players, both boil noodles). Bowls are scarce on purpose (there is one bowl stack). Star thresholds assume an average order is worth about 35 points (base about 24 plus about 11 tip and combo) and that a good team finishes about 5.4, 7.1 and 9.3 orders at 2, 3 and 4 players (45%, 55%, 55% of the orders offered); 1 star is about 0.35 and 2 stars about 0.66 of the 3-star score. They are placeholders for the balance model (master task 5.8) and are easy to edit.
 
 | | 2 players | 3 players | 4 players |
 |---|---|---|---|
