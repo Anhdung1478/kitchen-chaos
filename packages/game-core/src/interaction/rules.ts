@@ -281,9 +281,8 @@ const HELD: readonly Row<ItemView>[] = [
     }
     return reject("nothing_to_trash");
   },
-  // 13. T null: dropTile → drop; else reject no_target.
-  ({ view }) =>
-    view.target === null ? (view.dropTile !== null ? rule("drop") : reject("no_target")) : null,
+  // 13. T null → reject no_target: the item stays in the hands, nothing is ever put on the floor.
+  ({ view }) => (view.target === null ? reject("no_target") : null),
 ];
 // 14. Otherwise → reject not_accepted.
 const HELD_OTHERWISE = (): InteractRule => reject("not_accepted");

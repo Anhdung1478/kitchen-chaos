@@ -5,10 +5,10 @@
 // shows the item held, so the label appears once the key will work, as a rule a few ticks after.
 import type { ItemSnap, StationSnap } from "@kc/shared";
 import type { ItemKind, RecipeDef } from "@kc/game-content";
-import { isWalkableTile, stationAt, type StationInstance } from "../level";
+import type { StationInstance } from "../level";
 import { componentOf, isExactDish, type Component } from "../recipes";
 import { selectInteractRule, selectPrepKind } from "./rules";
-import { findDropTile, findFireTarget, findTarget } from "./targeting";
+import { findFireTarget, findTarget } from "./targeting";
 import type {
   InteractRule,
   InteractView,
@@ -112,7 +112,6 @@ function subjectOf(rule: InteractRule, view: InteractView): string | null {
       return "dirty-stack";
     case "putDown":
     case "sendBack":
-    case "drop":
     case "addToCookware":
     case "addToContainer":
     case "addToBread":
@@ -161,14 +160,6 @@ export function promptFor(input: SnapViewInput): Prompt {
   const view: InteractView = {
     held: heldSnap === null ? null : itemViewOf(items, heldSnap),
     target: targetView,
-    dropTile: findDropTile(
-      body,
-      (x, y) =>
-        isWalkableTile(level, x, y) &&
-        !burns(x, y) &&
-        stationAt(level, x, y) === null &&
-        !floorItems.some((f) => f.tx === x && f.ty === y),
-    ),
     menu,
     justTook,
   };

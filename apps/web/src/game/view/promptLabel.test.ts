@@ -182,7 +182,6 @@ describe("promptLabel", () => {
         "pourFromCookware",
         "serve",
         "trash",
-        "drop",
       ].sort(),
     );
     const keys = [...Object.values(PROMPT_KEYS), ...Object.values(PREP_KEYS), "prompt.empty"];

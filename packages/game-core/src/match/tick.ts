@@ -5,7 +5,7 @@ import { INPUT_CREDITS_MAX, INPUT_STALE_TICKS } from "@kc/shared";
 import { ticks, tuning } from "../content";
 import { afterMoveStep, hitByCars, tickEnvironment } from "../environment";
 import { resolveInteract, resolvePrep, resolveThrow, stepFlights } from "../interaction";
-import { dropHeldNearChef } from "../items";
+import { putDownForChef } from "../items";
 import { spawnOrder, tickOrders } from "../orders";
 import { resolveChefPushes, stepMovement, TICK_DT, toMoveInput, type ChefBody } from "../physics";
 import { tickFire, tickHeat, tickReturnsAndRespawns } from "../processing";
@@ -75,14 +75,15 @@ function stepPlayer(state: MatchState, p: PlayerState, dt: number, events: GameE
 
 /**
  * Step 11: each present, disconnected player with t − disconnectedAtTick ≥
- * ticks(disconnectDropSeconds) who holds an item drops it (dropHeldNearChef), in slot order.
+ * ticks(disconnectDropSeconds) who holds an item puts it on the nearest free counter
+ * (putDownForChef), in slot order.
  */
-function dropDisconnectedItems(state: MatchState, t: number, events: GameEvent[]): void {
+function putDownDisconnectedItems(state: MatchState, t: number, events: GameEvent[]): void {
   const dropAfter = ticks(tuning().disconnectDropSeconds);
   for (const p of state.players) {
     const since = p.disconnectedAtTick;
     if (!p.present || p.connected || since === null || p.heldItemId === null) continue;
-    if (t - since >= dropAfter) dropHeldNearChef(state, p.slot, events);
+    if (t - since >= dropAfter) putDownForChef(state, p.slot, events);
   }
 }
 
@@ -148,7 +149,7 @@ export function tickMatch(state: MatchState, dt: number): GameEvent[] {
   tickHeat(state, events); // 8. Heat.
   tickFire(state, events); // 9. Fire: burn, then spread (one rng draw per spread with a candidate).
   tickReturnsAndRespawns(state, events); // 10. Returns and respawns.
-  dropDisconnectedItems(state, t, events); // 11. Disconnect drops.
+  putDownDisconnectedItems(state, t, events); // 11. What disconnected chefs hold.
   tickOrders(state, events); // 12. Orders: expire, then spawn.
 
   // 13. The events of this tick.

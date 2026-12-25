@@ -9,9 +9,9 @@ import {
   checkInvariants,
   contentsOf,
   createItem,
-  dropHeldNearChef,
   heldItem,
   moveItem,
+  putDownForChef,
   stationItem,
   type Item,
 } from "../items";
@@ -284,7 +284,6 @@ const vessel = (kind: "cookware" | "container", def: string, contents: Look[] = 
 const onFloor = (held: ItemView, item: ItemView): InteractView => ({
   held,
   target: { kind: "floorItem", item },
-  dropTile: null,
   menu: BREADS,
   justTook: false,
 });
@@ -294,7 +293,6 @@ const at = (held: ItemView, type: "counter" | "grill" | "board", item: ItemView 
     kind: "station" as const,
     station: { id: 1, type, onFire: false, item, count: 0, crateIngredient: null },
   },
-  dropTile: null,
   menu: BREADS,
   justTook: false,
 });
@@ -511,7 +509,7 @@ describe("filled bread as one thing", () => {
     expect(state.snapshot.removedItems).toEqual(gone);
   });
 
-  it("stays together when put down, picked up, dropped and dropped near a chef who leaves", () => {
+  it("stays together when put down, picked up, and put on a counter for a chef who leaves", () => {
     const state = kitchen();
     const bread = fill(state, hold(state, BREAD), PORK, EGG);
     const inside = [...bread.contents];
@@ -519,12 +517,8 @@ describe("filled bread as one thing", () => {
     standAt(state, counter);
     expect(press(state).rule).toEqual({ kind: "putDown" });
     expect(press(state).rule).toEqual({ kind: "pickUp" });
-    placeChef(state, 0, 3.5, 2.5, 64);
-    expect(press(state).rule).toEqual({ kind: "drop" });
-    expect(bread.loc.kind).toBe("onFloor");
-    expect(press(state).rule).toEqual({ kind: "pickUp" });
-    dropHeldNearChef(state, 0, []);
-    expect(bread.loc.kind).toBe("onFloor");
+    putDownForChef(state, 0, []);
+    expect(bread.loc.kind).toBe("onStation");
     expect(bread.contents).toEqual(inside);
     expect(checkInvariants(state)).toEqual([]);
   });

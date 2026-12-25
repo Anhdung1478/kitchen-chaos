@@ -184,7 +184,6 @@ describe("itemToSnap: locations", () => {
         dirY: 0,
         travelled: 1,
         thrower: 0,
-        lastFreeTile: null,
       },
     });
     expect(itemToSnap(s, item).loc).toEqual({ t: "fly", x: 346, y: 250, dx: 800, dy: 0 });
@@ -202,7 +201,6 @@ describe("itemToSnap: locations", () => {
         dirY: -0.00001,
         travelled: 0,
         thrower: 0,
-        lastFreeTile: null,
       },
     });
     const loc = itemToSnap(s, item).loc;

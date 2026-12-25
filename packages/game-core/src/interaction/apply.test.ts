@@ -405,16 +405,6 @@ describe("resolveInteract: each rule kind", () => {
     expect(state.items.has(rice.id)).toBe(false);
     expect(heldItem(state, 0)?.id).toBe(POT);
   });
-
-  it("drop: facing open floor, the held item goes onto the drop tile", () => {
-    const state = setup();
-    const carrot = give(state, 0, ingredientInit("carrot"));
-    placeChef(state, 0, 2.5, 2.5, 64);
-    expect(press(state)).toEqual([{ e: "place", slot: 0, itemId: carrot.id }]);
-    expect(carrot.loc).toEqual({ kind: "onFloor", tx: 2, ty: 3 });
-    expect(carrot.lastHandler).toBe(0);
-    expect(heldItem(state, 0)).toBeNull();
-  });
 });
 
 // ---- rejections ------------------------------------------------------------------------------
@@ -635,12 +625,27 @@ const REJECTS: RejectCase[] = [
     },
     reason: "nothing_to_trash",
   },
-  // Row 13: held, no target, no free tile to drop on.
+  // Row 13: held, no target.
   {
-    name: "row 13: facing a wall with an item on the chef's own tile",
+    name: "row 13: a carrot over open floor",
     arrange: (s) => {
       give(s, 0, ingredientInit("carrot"));
-      putOnFloor(s, 1, 2, ingredientInit("onion"));
+      placeChef(s, 0, 2.5, 2.5, 64);
+    },
+    reason: "no_target",
+  },
+  {
+    name: "row 13: a pot over open floor",
+    arrange: (s) => {
+      moveItem(s, POT, { kind: "held", slot: 0 });
+      placeChef(s, 0, 2.5, 2.5, 64);
+    },
+    reason: "no_target",
+  },
+  {
+    name: "row 13: a plate at a wall",
+    arrange: (s) => {
+      heldPlate(s);
       placeChef(s, 0, 1.4, 2.5, 128);
     },
     reason: "no_target",

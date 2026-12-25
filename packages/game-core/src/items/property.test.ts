@@ -9,7 +9,8 @@ import { createRng, type Rng } from "../rng";
 import { useFixtureContent } from "../testing/content";
 import { FIXTURE_COOKWARE, FIXTURE_STATION_TYPES, LEVEL_KITCHEN } from "../testing/fixtures";
 import { newMatch } from "../testing/match";
-import { dropHeldNearChef, loseToWater } from "./floor";
+import { putDownForChef } from "./counters";
+import { loseToWater } from "./floor";
 import { checkInvariants } from "./invariants";
 import { createItem, destroyItem, moveItem } from "./store";
 import type { Item, ItemLocation } from "./types";
@@ -84,9 +85,7 @@ function legalPlace(s: MatchState, item: Food, selfId: number | null, to: ItemLo
     case "onFloor":
       return freeFloor(s, to.tx, to.ty);
     case "flying": {
-      const free = to.lastFreeTile;
       const nums = [to.x, to.y, to.dirX, to.dirY, to.travelled, to.thrower];
-      if (free !== null) nums.push(free.x, free.y);
       return nums.every(Number.isFinite) && s.players.some((p) => p.slot === to.thrower);
     }
   }
@@ -130,7 +129,6 @@ function randomLoc(s: MatchState, rng: Rng): ItemLocation {
         dirY: 0,
         travelled: rng.next() * 5,
         thrower: SLOTS[rng.int(4)] ?? 0,
-        lastFreeTile: rng.int(2) === 0 ? null : { x: rng.int(width), y: rng.int(height) },
       };
       if (bad !== null && bad !== undefined) loc.y = bad;
       return loc;
@@ -298,7 +296,7 @@ function nextOp(s: MatchState, rng: Rng, model: Model): Op | null {
       after: () => undefined,
     };
   }
-  // A drop (dropHeldNearChef) or, rarely, a leave (removePlayer drops first).
+  // The hands emptied onto a counter (putDownForChef) or, rarely, a leave (removePlayer does it first).
   const slot = SLOTS[rng.int(4)] ?? 0;
   const held = s.players.find((q) => q.slot === slot)?.heldItemId ?? null;
   const heldKind = held === null ? null : (s.items.get(held)?.kind ?? null);
@@ -306,7 +304,7 @@ function nextOp(s: MatchState, rng: Rng, model: Model): Op | null {
   const remove = r >= 998;
   const events: GameEvent[] = [];
   return {
-    desc: `${remove ? "removePlayer" : "dropHeldNearChef"} ${slot}`,
+    desc: `${remove ? "removePlayer" : "putDownForChef"} ${slot}`,
     legal: true,
     run: () => {
       if (remove) {
@@ -314,17 +312,20 @@ function nextOp(s: MatchState, rng: Rng, model: Model): Op | null {
         removePlayer(s, slot);
         events.push(...s.pendingEvents.slice(queued).filter((e) => e.e === "place"));
       } else {
-        dropHeldNearChef(s, slot, events);
+        putDownForChef(s, slot, events);
       }
     },
     after: (at) => {
       if (held !== null && s.items.has(held)) {
-        expect(events, `${at}: the drop`).toEqual([{ e: "place", slot, itemId: held }]);
+        expect(events, `${at}: put down`).toEqual([{ e: "place", slot, itemId: held }]);
+        const loc = s.items.get(held)?.loc;
+        const type = loc?.kind === "onStation" ? s.level.stations[loc.stationId - 1]?.type : null;
+        expect(type, `${at}: on a counter`).toBe("counter");
         return;
       }
       expect(events, `${at}: no place event`).toEqual([]);
       if (held === null) return;
-      forget(model, ids); // no free floor tile: lost to the water
+      forget(model, ids); // no free counter: lost to the water
       if (heldKind !== "ingredient") model.respawns += 1;
     },
   };

@@ -1,11 +1,13 @@
 // The match fuzz harness: chefs, random or guided (guided.ts), play through queueInput + tickMatch
-// only (via the driver), and every invariant is checked after every tick. All its randomness comes
+// only (via the driver), and every invariant is checked after every tick, and that nothing lies on the
+// floor. All its randomness comes
 // from its own seeded generator, never from the match's rng, so a run replays exactly from its
 // options. Never imported by non-test source.
 import type { LevelDef } from "@kc/game-content";
 import { tuning } from "../content";
 import { walkersAt } from "../environment";
-import { checkInvariants } from "../items";
+import { advanceFlight } from "../interaction";
+import { checkInvariants, itemsOnFloor } from "../items";
 import { isWalkableTile, type TilePos } from "../level";
 import {
   removePlayer,
@@ -48,13 +50,12 @@ export interface FuzzTotals {
   /** Ignitions by a spread: each draws the match rng exactly once; only orders and embers also draw (§5.6). */
   fireSpreads: number;
   fireOuts: number;
-  /**
-   * Flying items and floor items on a dynamic tile that loseToWater took: a flight ending over water
-   * or a retracted plank, a floor item on a retracting plank, or (O-21, any level) a flight landing
-   * with no free floor tile left at all. A held item dropped with no free floor tile left (a
-   * disconnect drop, O-21) is lost too, but is not counted here.
-   */
+  /** Throws nothing took that went to the nearest free counter. */
+  missesOnCounters: number;
+  /** Throws nothing took while no counter in the kitchen was free: the item is lost (O-21). */
   lostToWater: number;
+  /** Items taken out of the hands of a player who had been away for 3 s, or who left. */
+  absentPutDowns: number;
   /** Pending respawns that were scheduled, and those that came back. */
   respawnsScheduled: number;
   respawns: number;
@@ -108,16 +109,20 @@ function isDynamicTile(state: MatchState, x: number, y: number): boolean {
   return state.level.dynamicTiles.some((d) => d.pos.x === x && d.pos.y === y);
 }
 
-/** Ids of the items water can take in the next tick: flying ones, and floor items on a dynamic tile. */
-function itemsAtRisk(state: MatchState): number[] {
-  const ids: number[] = [];
-  for (const item of state.items.values()) {
-    const loc = item.loc;
-    if (loc.kind === "flying" || (loc.kind === "onFloor" && isDynamicTile(state, loc.tx, loc.ty))) {
-      ids.push(item.id);
-    }
+/** The items in the air now, with the tile each reaches in the next tick if nothing catches it. */
+function flights(state: MatchState): Map<number, TilePos> {
+  const out = new Map<number, TilePos>();
+  for (const { id, loc } of state.items.values()) {
+    if (loc.kind !== "flying") continue;
+    const next = advanceFlight(loc);
+    out.set(id, { x: Math.floor(next.x), y: Math.floor(next.y) });
   }
-  return ids;
+  return out;
+}
+
+/** Slots of players who are not connected and hold something. */
+function absentHolders(state: MatchState): Slot[] {
+  return state.players.filter((p) => !p.connected && p.heldItemId !== null).map((p) => p.slot);
 }
 
 /** Embers that land in the next tick on a tile on which a chef stands now. */
@@ -214,7 +219,9 @@ export function runFuzz(o: FuzzOptions): FuzzResult {
   const hashes: number[] = [];
   let replay: string | null = null;
   let dirtyReturns = 0;
+  let missesOnCounters = 0;
   let lostToWater = 0;
+  let absentPutDowns = 0;
   let respawnsScheduled = 0;
   let respawns = 0;
   let crossings = 0;
@@ -259,6 +266,7 @@ export function runFuzz(o: FuzzOptions): FuzzResult {
     if (i === o.removeAtTick) {
       const last = state.players.filter((p) => p.present).at(-1);
       if (last !== undefined) {
+        if (last.heldItemId !== null) absentPutDowns += 1;
         removePlayer(state, last.slot);
         plans.delete(last.slot);
       }
@@ -283,7 +291,8 @@ export function runFuzz(o: FuzzOptions): FuzzResult {
     o.before?.(state);
     const next = state.tick + 1;
     for (const r of state.pendingReturns) if (r.atTick === next) dirtyReturns += 1;
-    const atRisk = itemsAtRisk(state);
+    const flying = flights(state);
+    const absent = absentHolders(state);
     embersOnChefs += embersOverChefs(state);
     try {
       d.step(inputs);
@@ -291,7 +300,16 @@ export function runFuzz(o: FuzzOptions): FuzzResult {
       fail(i, [`threw ${err instanceof Error ? err.message : String(err)}`]);
       break;
     }
-    for (const id of atRisk) if (!state.items.has(id)) lostToWater += 1;
+    for (const [id, tile] of flying) {
+      const loc = state.items.get(id)?.loc;
+      if (loc === undefined) lostToWater += 1;
+      if (loc?.kind !== "onStation") continue;
+      const station = state.level.stations[loc.stationId - 1];
+      if (station?.x !== tile.x || station.y !== tile.y) missesOnCounters += 1;
+    }
+    for (const p of state.players) {
+      if (absent.includes(p.slot) && p.heldItemId === null) absentPutDowns += 1;
+    }
     const now = new Set<PendingRespawn>(state.pendingRespawns);
     for (const r of now) if (!waiting.has(r)) respawnsScheduled += 1;
     for (const r of waiting) if (!now.has(r)) respawns += 1;
@@ -302,6 +320,7 @@ export function runFuzz(o: FuzzOptions): FuzzResult {
     const rosterNow = state.players.map((p) => p.slot).join(",");
     const broken = [
       ...checkInvariants(state),
+      ...itemsOnFloor(state),
       ...(rosterNow === roster ? [] : [`players changed from [${roster}] to [${rosterNow}]`]),
       ...(o.check?.(state) ?? []),
     ];
@@ -328,7 +347,9 @@ export function runFuzz(o: FuzzOptions): FuzzResult {
       fireSpreads:
         (rngDraws(state) ?? 0) - count("orderNew") - count("emberLanded") - embersInAir(state),
       fireOuts: count("fireOut"),
+      missesOnCounters,
       lostToWater,
+      absentPutDowns,
       respawnsScheduled,
       respawns,
       crossings,

@@ -229,7 +229,7 @@ describe("throwing by input", () => {
     expect(heldItem(d.state, 0)?.id).toBe(plate?.id);
   });
 
-  it("a thrower who leaves mid-flight stays in the players array; the item still lands", () => {
+  it("a thrower who leaves mid-flight stays in the players array; the item still gets to a counter", () => {
     const d = createDriver(newMatch({ level: LEVEL_KITCHEN }));
     d.until((s) => s.phase === "playing", 200);
     placeChef(d.state, 0, 1.5, 2.5, 0);
@@ -242,7 +242,7 @@ describe("throwing by input", () => {
       [1, true],
     ]);
     d.until(() => getItem(d.state, pork.id).loc.kind !== "flying", 60);
-    expect(getItem(d.state, pork.id).loc).toEqual({ kind: "onFloor", tx: 6, ty: 2 });
+    expect(getItem(d.state, pork.id).loc).toEqual({ kind: "onStation", stationId: 11 });
     expect(checkInvariants(d.state)).toEqual([]);
   });
 });

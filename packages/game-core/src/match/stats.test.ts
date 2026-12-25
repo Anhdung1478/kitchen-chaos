@@ -1,6 +1,6 @@
 // Player statistics end to end (contracts §3.12): a scripted fried-rice match driven by inputs only
-// (queueInput + tickMatch, through the driver), then buildResult. Slot 1 throws one extra onion onto
-// the floor, so itemsThrown is credited once, to slot 1, by a real Q input.
+// (queueInput + tickMatch, through the driver), then buildResult. Slot 1 throws one extra onion that
+// nobody catches, so itemsThrown is credited once, to slot 1, by a real Q input.
 import type { GameEvent } from "@kc/shared";
 import { describe, expect, it } from "vitest";
 import { contentsOf, stationItem } from "../items";
@@ -62,15 +62,15 @@ describe("player statistics by inputs only", () => {
     use(d, COUNTER, 0);
     chopOntoPlate(d, CARROT);
     chopOntoPlate(d, ONION);
-    // Slot 1: an extra onion, thrown along row 6 onto the floor (it lands on (7, 6)).
+    // Slot 1: an extra onion, thrown along row 6 at nothing: it goes to a counter.
     use(d, ONION, 1);
     d.walkTo(1, 2, 6);
     d.step({ 1: { mx: 0.05, my: 0 } }); // face +x
     d.throwItem(1);
     const thrown = d.events.find((e) => e.e === "throw");
     const onion = thrown !== undefined && "itemId" in thrown ? thrown.itemId : -1;
-    d.until((s) => s.items.get(onion)?.loc.kind === "onFloor", 60);
-    expect(d.state.items.get(onion)?.loc).toEqual({ kind: "onFloor", tx: 7, ty: 6 });
+    d.until((s) => s.items.get(onion)?.loc.kind === "onStation", 60);
+    expect(d.state.items.get(onion)?.loc).toEqual({ kind: "onStation", stationId: 15 });
     // Slot 1: the rice into the pot, then out of slot 0's way. The rice goes in shortly before the
     // egg, or it burns before the egg is cooked.
     use(d, RICE, 1);

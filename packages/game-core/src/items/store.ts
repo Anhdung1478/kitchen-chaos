@@ -191,11 +191,9 @@ function destinationWrite(
       if (item !== null && item.kind === "ingredient" && item.contents.length > 0) {
         return `bread with fillings is not thrown`;
       }
-      const free = to.lastFreeTile;
-      const ok =
-        finite(to.x, to.y, to.dirX, to.dirY, to.travelled, to.thrower) &&
-        (free === null || finite(free.x, free.y));
-      if (!ok) return "a flying location needs finite numbers";
+      if (!finite(to.x, to.y, to.dirX, to.dirY, to.travelled, to.thrower)) {
+        return "a flying location needs finite numbers";
+      }
       if (playerOf(state, to.thrower) === null) return `thrower ${to.thrower} is not in the match`;
       return () => undefined;
     }
@@ -256,18 +254,14 @@ function sameLocation(a: ItemLocation, b: ItemLocation): boolean {
         a.dirX === b.dirX &&
         a.dirY === b.dirY &&
         a.travelled === b.travelled &&
-        a.thrower === b.thrower &&
-        a.lastFreeTile?.x === b.lastFreeTile?.x &&
-        a.lastFreeTile?.y === b.lastFreeTile?.y
+        a.thrower === b.thrower
       );
   }
 }
 
 /** A copy of a location, so the caller's object never becomes part of the state. */
 function copyLocation(loc: ItemLocation): ItemLocation {
-  if (loc.kind !== "flying") return { ...loc };
-  const free = loc.lastFreeTile;
-  return { ...loc, lastFreeTile: free === null ? null : { x: free.x, y: free.y } };
+  return { ...loc };
 }
 
 const ITEM_KINDS: readonly string[] = [

@@ -33,7 +33,6 @@ export const PROMPT_KEYS: Readonly<Record<ActionKind, MessageKey>> = {
   pourFromCookware: "prompt.pourFromCookware",
   serve: "prompt.serve",
   trash: "prompt.trash",
-  drop: "prompt.drop",
 };
 
 export const PREP_KEYS: Readonly<Record<PrepKind, MessageKey>> = {
@@ -68,7 +67,6 @@ function itemOf(p: Prompt, view: EntityView, slot: number): ItemView | null {
     }
     case "putDown":
     case "sendBack":
-    case "drop":
     case "addToCookware":
     case "addToContainer":
     case "addToBread":

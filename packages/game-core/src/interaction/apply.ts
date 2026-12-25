@@ -191,13 +191,6 @@ export function resolveInteract(state: MatchState, slot: Slot, events: GameEvent
       place(item.id);
       return;
     }
-    case "drop": {
-      const item = held();
-      const tile = required(view.dropTile, "a drop tile", kind);
-      handTo(state, item.id, slot, { kind: "onFloor", tx: tile.x, ty: tile.y });
-      place(item.id);
-      return;
-    }
     case "addToCookware": {
       const item = held();
       addIngredientToCookware(state, item.id, target().id, slot);

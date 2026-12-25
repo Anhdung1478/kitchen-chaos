@@ -55,7 +55,6 @@ function flying(x: number): Item["loc"] {
     dirY: 0,
     travelled: 0,
     thrower: 0,
-    lastFreeTile: null,
   };
 }
 

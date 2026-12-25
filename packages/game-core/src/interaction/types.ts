@@ -41,14 +41,13 @@ export interface StationView {
 export interface InteractView {
   held: ItemView | null;
   target: { kind: "station"; station: StationView } | { kind: "floorItem"; item: ItemView } | null;
-  dropTile: TilePos | null; // only looked at when target is null
   menu: RecipeDef[];
   /** The chef took the held item less than SECOND_PRESS_TICKS ago: it does not go back on a stack or a burning stove yet. */
   justTook: boolean;
 }
 
 export type RejectReason =
-  | "no_target" // nothing in front and no free floor to drop on
+  | "no_target" // nothing in front
   | "nothing_to_take" // empty hands and nothing here to take (empty stack, empty return, bare counter)
   | "occupied" // the target holds an item that does not combine with the held one
   | "not_accepted" // this station never takes this item (a plate on a stove, a pot in the sink, ...)
@@ -81,7 +80,6 @@ export type InteractRule =
   | { kind: "pourFromCookware" } // target cookware's contents onto the held plate/bowl
   | { kind: "serve" }
   | { kind: "trash" }
-  | { kind: "drop" } // held item onto dropTile
   | { kind: "reject"; reason: RejectReason };
 
 export type PrepKind = "chop" | "wash" | "spray";

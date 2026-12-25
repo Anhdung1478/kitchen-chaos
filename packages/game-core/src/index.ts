@@ -39,7 +39,6 @@ export {
 export {
   findTarget,
   findFireTarget,
-  findDropTile,
   selectInteractRule,
   SECOND_PRESS_TICKS,
   selectPrepKind,

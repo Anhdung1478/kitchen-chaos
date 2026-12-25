@@ -43,7 +43,7 @@ import type {
   WalkerAt,
 } from "./index";
 
-// The full §3.14 run-time list: 49 names. Most are exported since the environment line (Milestone 5);
+// The full §3.14 run-time list: 48 names. Most are exported since the environment line (Milestone 5);
 // predictEnvStep and settleChefsOffTiles were added for the client's gangplank prediction,
 // predictAfterMove, walkersAt, carsAt, carWarnings and planksAt for Milestone 12.
 const ALL = [
@@ -70,7 +70,6 @@ const ALL = [
   "matchOrder",
   "findTarget",
   "findFireTarget",
-  "findDropTile",
   "selectInteractRule",
   "SECOND_PRESS_TICKS",
   "selectPrepKind",
@@ -107,7 +106,7 @@ describe("@kc/game-core public index", () => {
   });
 
   it("exports exactly the run-time names of contracts §3.14", () => {
-    expect(ALL).toHaveLength(49);
+    expect(ALL).toHaveLength(48);
     expect(Object.keys(api).sort()).toEqual([...ALL].sort());
     for (const value of Object.values(api)) expect(value).toBeDefined();
     expect(api.TICK_DT).toBe(1 / 60);

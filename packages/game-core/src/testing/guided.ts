@@ -35,7 +35,6 @@ import {
   type Plan,
   type PlanCtx,
   type Pred,
-  type Target,
   type Task,
 } from "./plans";
 
@@ -76,15 +75,14 @@ const BAKER_RANDOM_TICKS = 120;
 const BAKER_WRONG = 0.06;
 /** A baker starts nothing new while this many ingredients lie about: it throws one away. */
 const BAKER_CLUTTER = 9;
-/** Where a baker puts its bread: cumulative chances of the floor and a crate, else a counter. */
-const BREAD_ON_FLOOR = 0.2;
-const BREAD_ON_CRATE = 0.45;
+/** A baker puts its bread on a crate this often, else on a counter. */
+const BREAD_ON_CRATE = 0.3;
 /** A thrower aims at a teammate this often, else at a random station. */
 const AIM_AT_CHEF = 0.6;
 const CATCH_MIN_TICKS = 60;
 const CATCH_MAX_TICKS = 240;
-/** On a level with a dynamic tile, a thrower this often carries equipment or a plate onto it instead. */
-const DROP_ON_PLANK = 0.25;
+/** On a level with a dynamic tile, a thrower this often carries equipment or a plate there instead and presses E over it. */
+const PRESS_ON_PLANK = 0.25;
 /** A late firefighter starts only when this many stations burn: one fire has spread. */
 const LATE_FIRE_COUNT = 2;
 
@@ -254,25 +252,6 @@ function vesselFor(
   return def === null ? null : holding((i) => i.def === def);
 }
 
-/** Where an item matching `pred` lies on the floor (lowest id first), or null. */
-function onFloor(s: MatchState, pred: (item: Item) => boolean): FloorSpot | null {
-  for (const item of s.items.values()) {
-    if (item.loc.kind === "onFloor" && pred(item))
-      return { kind: "floor", x: item.loc.tx, y: item.loc.ty };
-  }
-  return null;
-}
-
-/** Take the matching item off the floor and put it on a free station of the type. */
-function pickUpFloor(
-  slot: Slot,
-  spot: FloorSpot,
-  type: StationType,
-  prefer: number | null,
-): Step[] {
-  return [take(slot, () => spot), put(slot, emptyOf(type, prefer))];
-}
-
 /** The vessel's contents, or null when it is not on a station. */
 function vesselContents(
   s: MatchState,
@@ -364,8 +343,6 @@ function cookPlan(ctx: PlanCtx): Plan {
     const hasClean: Pred = (st) => (ofType("plate-stack")(st)?.clean ?? 0) > 0;
     if (claimedByOthers("plate")) return idlePlan(ctx, IDLE_TICKS);
     claim("plate");
-    const dropped = onFloor(s, (i) => i.def === "plate");
-    if (dropped !== null) return run(ctx, pickUpFloor(slot, dropped, "counter", null));
     return run(ctx, [
       take(slot, ofType("plate-stack"), { waitUntil: hasClean, waitMax: PLATE_WAIT_MAX }),
       put(slot, emptyOf("counter")),
@@ -392,15 +369,8 @@ function cookPlan(ctx: PlanCtx): Plan {
   for (const comp of need) {
     const vessel = vesselFor(s, comp);
     const inside = vessel === null ? null : vesselContents(s, vessel);
-    if (vessel === null || claimedByOthers(comp.ingredient)) continue;
-    if (inside === null) {
-      // Not on a station: dropped on the floor (or in someone's hands, then wait).
-      const def = comp.method === undefined ? null : cookwareFor(s, comp.method);
-      const spot = def === null ? null : onFloor(s, (i) => i.def === def);
-      if (spot === null) continue;
-      claim(comp.ingredient);
-      return run(ctx, pickUpFloor(slot, spot, "stove", null));
-    }
+    // Not on a station: in someone's hands, or on its way home. Wait.
+    if (vessel === null || inside === null || claimedByOthers(comp.ingredient)) continue;
     const home = vessel(s)?.id ?? null;
     if (vessel(s)?.type !== "stove") {
       // Someone left it off the heat: back onto a stove (food and all).
@@ -438,18 +408,17 @@ function cookPlan(ctx: PlanCtx): Plan {
   return idlePlan(ctx, IDLE_TICKS); // waiting for the vessels
 }
 
-/** Where an item lies, on a station or on the floor; null when it is held, flying or inside something. */
+/** The station an item lies on; null when it is held, flying or inside something. */
 const placeOf =
   (id: number) =>
-  (s: MatchState): Target | null => {
+  (s: MatchState): StationInstance | null => {
     const loc = s.items.get(id)?.loc;
-    if (loc?.kind === "onStation") return byId(loc.stationId)(s);
-    return loc?.kind === "onFloor" ? { kind: "floor", x: loc.tx, y: loc.ty } : null;
+    return loc?.kind === "onStation" ? byId(loc.stationId)(s) : null;
   };
 
 /** The bread takes `from` (an ingredient, or cookware with cooked contents) by the menu. */
 function fillsBread(s: MatchState, bread: Item, from: Item): boolean {
-  if (!takesFillings(bread) || isBread(from)) return false;
+  if (!takesFillings(bread) || isBread(from) || from.kind === "container") return false;
   const added = from.kind === "cookware" ? contentsOf(s, from) : [from];
   const all = [bread, ...contentsOf(s, bread), ...added].map(componentOf);
   return (
@@ -501,14 +470,7 @@ function bakerHeldSteps(ctx: PlanCtx, held: Item, lying: Item[]): Step[] {
     if (fillings.length > 0) return onto(pick(fillings));
     const plate = pick(lying.filter((i) => i.def === "plate"));
     if (held.contents.length > 0 && plate !== undefined) return onto(plate);
-    const r = rng.next();
-    if (r < BREAD_ON_FLOOR) {
-      const body = s.players.find((p) => p.slot === slot)?.body;
-      const x = Math.floor(body?.x ?? 0);
-      const y = Math.floor(body?.y ?? 0);
-      return [put(slot, () => ({ kind: "floor", x: x + 1, y }))];
-    }
-    return [put(slot, emptyOf(r < BREAD_ON_CRATE ? "crate" : "counter"))];
+    return [put(slot, emptyOf(rng.next() < BREAD_ON_CRATE ? "crate" : "counter"))];
   }
   const breads = lying.filter((i) => fillsBread(s, i, held));
   if (breads.length > 0) return onto(pick(breads));
@@ -521,8 +483,8 @@ function bakerHeldSteps(ctx: PlanCtx, held: Item, lying: Item[]): Step[] {
 }
 
 /**
- * Banh mi without a plate until the end: grills bread, prepares fillings, puts them into bread that lies on a counter,
- * a crate or the floor or that it holds, then brings bread and plate together and serves. Each plan is one errand,
+ * Banh mi without a plate until the end: grills bread, prepares fillings, puts them into bread that lies on a counter
+ * or a crate or that it holds, then brings bread and plate together and serves. Each plan is one errand,
  * chosen at random among those that make sense now (food in work first), so bakers share the work without claims.
  */
 function bakerPlan(ctx: PlanCtx): Plan {
@@ -539,8 +501,7 @@ function bakerPlan(ctx: PlanCtx): Plan {
   const first: Step[][] = []; // would burn, or is half done
   const then: Step[][] = [];
   for (const item of lying) {
-    const at = placeOf(item.id)(s);
-    const on = at !== null && "type" in at ? at.type : "floor";
+    const on = placeOf(item.id)(s)?.type;
     const inside = contentsOf(s, item);
     if (item.kind === "container") {
       if (dishOn(s, item) !== null) first.push(get(item));
@@ -606,7 +567,7 @@ function washerPlan(ctx: PlanCtx): Plan {
   return run(ctx, steps);
 }
 
-/** The floor tile that has burnt for the shortest time, to be faced like an item on the floor; or null. */
+/** The floor tile that has burnt for the shortest time, to be faced like a station; or null. */
 function burningTile(s: MatchState): FloorSpot | null {
   const fires = [...floorFires(s)].sort(
     (a, b) => b.sinceTick - a.sinceTick || a.y - b.y || a.x - b.x,
@@ -633,12 +594,7 @@ function firefighterPlan(ctx: PlanCtx): Plan {
   if (held === null) {
     const ext = holding((i) => i.kind === "extinguisher");
     const where = ext(s);
-    if (where === null) {
-      const dropped = onFloor(s, (i) => i.kind === "extinguisher");
-      return dropped === null
-        ? idlePlan(ctx, IDLE_TICKS)
-        : run(ctx, pickUpFloor(slot, dropped, "counter", null));
-    }
+    if (where === null) return idlePlan(ctx, IDLE_TICKS); // someone holds it, or it is on its way home
     home = stationItem(s, where.id)?.home ?? null;
     steps.push(take(slot, ext));
   }
@@ -683,15 +639,15 @@ function nearestChef(
 
 /**
  * Takes an ingredient from a random crate, then throws it from a random tile at a teammate or a
- * station. On a level with a dynamic tile it sometimes drops cookware, the extinguisher or a plate on
- * that tile instead (where a retracting plank sends it to the water, and it respawns).
+ * station. On a level with a dynamic tile it sometimes carries cookware, the extinguisher or a plate
+ * there instead and presses E over that tile, which must leave the item in its hands.
  */
 function throwerPlan(ctx: PlanCtx): Plan {
   const { state: s, slot, rng } = ctx;
   const held = heldItem(s, slot);
   if (held !== null && held.kind !== "ingredient") return run(ctx, clearHands(s, slot, held));
   const plank = s.level.dynamicTiles[0];
-  if (held === null && plank !== undefined && rng.next() < DROP_ON_PLANK) {
+  if (held === null && plank !== undefined && rng.next() < PRESS_ON_PLANK) {
     const spot: FloorSpot = { kind: "floor", x: plank.pos.x, y: plank.pos.y };
     const source =
       rng.next() < 0.5

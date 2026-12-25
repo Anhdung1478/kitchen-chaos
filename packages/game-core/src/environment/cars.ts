@@ -4,7 +4,7 @@ import type { EnvSnap, GameEvent } from "@kc/shared";
 import { TICK_RATE } from "@kc/shared";
 import type { CarLane, CarsDef, EnvMechanicDef, VehicleId } from "@kc/game-content";
 import { ticks, tuning, VEHICLES } from "../content";
-import { dropHeldNearChef, isOnRoad } from "../items";
+import { isOnRoad } from "../items";
 import type { LevelRuntime } from "../level";
 import type { MatchState, PlayerState } from "../match";
 import type { CarsRuntime, EnvMechanic, EnvRuntime } from "./types";
@@ -82,9 +82,9 @@ function isHit(def: CarsDef, car: CarAt, point: { x: number; y: number }): boole
 }
 
 /**
- * Knocks out a chef who is on the field: event knockedOut with the place, the held item to the
- * nearest free floor tile that is not road, the body to the own spawn at rest, no work this tick,
- * and out until tick + ticks(knockoutSeconds).
+ * Knocks out a chef who is on the field: event knockedOut with the place, the body to the own spawn at
+ * rest, no work this tick, and out until tick + ticks(knockoutSeconds). What the chef holds stays in
+ * the hands: it cannot be used until the chef is back on its feet.
  */
 function knockOut(state: MatchState, p: PlayerState, events: GameEvent[]): void {
   const spawn = state.level.spawns[p.spawnIndex];
@@ -96,7 +96,6 @@ function knockOut(state: MatchState, p: PlayerState, events: GameEvent[]): void 
     x: Math.round(body.x * 100),
     y: Math.round(body.y * 100),
   });
-  dropHeldNearChef(state, p.slot, events, { avoidRoad: true }); // from where the car hit
   body.x = spawn.x + 0.5;
   body.y = spawn.y + 0.5;
   body.vx = 0;

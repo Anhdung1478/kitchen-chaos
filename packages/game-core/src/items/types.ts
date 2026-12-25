@@ -1,5 +1,4 @@
 import type { CookMethod, ItemKind, ItemState, ProcessVia } from "@kc/game-content";
-import type { TilePos } from "../level";
 import type { Slot } from "../match";
 
 export interface DirtyCounts {
@@ -21,7 +20,6 @@ export type ItemLocation =
       dirY: number;
       travelled: number; // tiles so far (≤ throwRange)
       thrower: Slot;
-      lastFreeTile: TilePos | null; // last free walkable floor tile passed over
     };
 
 export interface Item {

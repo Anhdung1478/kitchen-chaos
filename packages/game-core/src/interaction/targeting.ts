@@ -1,5 +1,5 @@
-// Targeting geometry (contracts §3.9): which station or floor item a chef is aiming at, where a dropped
-// item lands, and which fire the extinguisher reaches. Pure arithmetic; no trigonometry (the cone limit's
+// Targeting geometry (contracts §3.9): which station or floor item a chef is aiming at,
+// and which fire the extinguisher reaches. Pure arithmetic; no trigonometry (the cone limit's
 // cosine is a series in + - * /), so the server and every client choose the same target.
 //
 // Order of preference among the candidates that pass the range and cone tests (a total order):
@@ -105,24 +105,4 @@ export function findFireTarget(
   if (t.kind === "station") return { kind: "station", id: t.stationId };
   const tile = rows[t.itemId];
   return tile === undefined ? null : { kind: "tile", x: tile.x, y: tile.y };
-}
-
-/**
- * The tile containing centre + facing × dropReach if isFree says so; otherwise the chef's own tile if free;
- * otherwise null. isFree owns the map bounds and solidity, so a tile outside the map is never returned
- * unless isFree accepts it.
- */
-export function findDropTile(
-  body: ChefBody,
-  isFree: (tx: number, ty: number) => boolean,
-): TilePos | null {
-  const f = facingVector(body.facing);
-  const reach = tuning().dropReach;
-  const fx = Math.floor(body.x + f.x * reach);
-  const fy = Math.floor(body.y + f.y * reach);
-  if (isFree(fx, fy)) return { x: fx, y: fy };
-  const ox = Math.floor(body.x);
-  const oy = Math.floor(body.y);
-  if ((ox !== fx || oy !== fy) && isFree(ox, oy)) return { x: ox, y: oy };
-  return null;
 }

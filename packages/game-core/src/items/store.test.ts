@@ -42,7 +42,6 @@ const FLYING: ItemLocation = {
   dirY: 0,
   travelled: 0,
   thrower: 0,
-  lastFreeTile: null,
 };
 
 describe("the initial equipment", () => {
@@ -132,12 +131,10 @@ describe("createItem", () => {
 
   it("copies the location, so the caller's object never becomes part of the state", () => {
     const s = newMatch();
-    const loc: ItemLocation = { ...FLYING, lastFreeTile: { x: 3, y: 2 } };
+    const loc: ItemLocation = { ...FLYING };
     const item = createItem(s, { ...ingredientInit("rice"), loc });
     expect(item.loc).toEqual(loc);
     expect(item.loc).not.toBe(loc);
-    if (item.loc.kind === "flying" && loc.kind === "flying")
-      expect(item.loc.lastFreeTile).not.toBe(loc.lastFreeTile);
   });
 
   it.each<[string, (s: MatchState) => void, ItemLocation, RegExp]>([

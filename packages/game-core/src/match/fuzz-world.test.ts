@@ -30,7 +30,7 @@ function run(level: (typeof LEVELS)[number], players: number, seed: number): Fuz
   return r;
 }
 
-/** Throwers, catchers and random chefs on the gangplank level: throws over water, drops on the plank. */
+/** Throwers, catchers and random chefs on the gangplank level: throws over water, E over the plank. */
 const MIXED: readonly { seed: number; roles: Role[] }[] = [
   { seed: 1, roles: ["thrower", "catcher", "random"] },
   { seed: 2, roles: ["thrower", "catcher", "random"] },
@@ -62,7 +62,9 @@ function sumTotals(results: FuzzResult[]): FuzzTotals {
     fireStarts: 0,
     fireSpreads: 0,
     fireOuts: 0,
+    missesOnCounters: 0,
     lostToWater: 0,
+    absentPutDowns: 0,
     respawnsScheduled: 0,
     respawns: 0,
     crossings: 0,
@@ -122,12 +124,13 @@ describe("throwers and catchers on LEVEL_WATER", () => {
     },
   );
 
-  it("throws, catches, losses to the water, respawns and crossings all occur", () => {
+  it("throws, catches, misses onto a counter and with none free, respawns and crossings all occur", () => {
     const t = sumTotals(MIXED.map(({ seed, roles }) => mixed(seed, roles)));
     const why = JSON.stringify(t);
     for (const k of [
       "throws",
       "catches",
+      "missesOnCounters",
       "lostToWater",
       "respawnsScheduled",
       "respawns",

@@ -24,7 +24,7 @@ export function canGrill(item: IngredientLike): boolean {
 /** null = accepted. Checks in order: cookware contents not burnt ("burnt"), room left ("full"), transition (state, cookware method) exists ("cannot_process"). */
 export function cookwareRejects(
   cookware: Pick<Item, "def">,
-  contents: Pick<Item, "state">[],
+  contents: readonly Pick<Item, "state">[],
   ingredient: IngredientLike,
 ): RejectReason | null {
   if (contents.some((c) => c.state === "burnt")) return "burnt";

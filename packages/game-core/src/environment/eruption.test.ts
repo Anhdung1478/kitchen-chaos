@@ -338,7 +338,7 @@ describe("an ember lands", () => {
     expect(checkInvariants(s)).toEqual([]);
   });
 
-  it("nobody can walk, drop or pick up there while it burns", () => {
+  it("nobody can walk or pick up there while it burns, and E with full hands changes nothing", () => {
     const s = quiet();
     moveItem(s, 2, { kind: "onFloor", tx: 3, ty: 5 });
     dropEmbers(s, [3, 5]);
@@ -356,27 +356,28 @@ describe("an ember lands", () => {
     });
     const carrot = give(s, 0, ingredientInit("carrot"));
     feed(s, 0, { interact: true });
-    runTicks(s, 1);
-    expect(carrot.loc).toEqual({ kind: "onFloor", tx: 4, ty: 5 }); // the own tile, not the one in front
+    expect(runTicks(s, 1)).toContainEqual({ e: "interactRejected", slot: 0, reason: "no_target" });
+    expect(carrot.loc).toEqual({ kind: "held", slot: 0 });
   });
 
-  it("a throw that ends there is lost, and one that flies over it is not", () => {
-    const thrown = (burning: [number, number]) => {
+  it("a throw that ends over it goes to a counter, and so does one that flies over it", () => {
+    for (const burning of [
+      [3, 5],
+      [6, 2],
+      [3, 2],
+    ] as [number, number][]) {
       const s = quiet();
       placeChef(s, 1, 8.5, 6.5, 0);
       dropEmbers(s, burning);
       placeChef(s, 0, 1.5, 2.5, 0);
       const carrot = give(s, 0, ingredientInit("carrot"));
       feed(s, 0, { throw: true });
-      runTicks(s, 60);
-      return { s, carrot };
-    };
-    const free = thrown([3, 5]);
-    const loc = free.carrot.loc;
-    if (loc.kind !== "onFloor") throw new Error(`the throw ended ${loc.kind}`);
-    expect(loc.ty).toBe(2);
-    expect(thrown([loc.tx, 2]).s.items.has(free.carrot.id)).toBe(false);
-    expect(thrown([3, 2]).carrot.loc).toEqual(loc);
+      const events = runTicks(s, 60);
+      expect(events).toContainEqual({ e: "place", slot: 0, itemId: carrot.id });
+      const { loc } = carrot;
+      const at = loc.kind === "onStation" ? s.level.stations[loc.stationId - 1] : undefined;
+      expect(at, `fire on ${burning.join()}`).toMatchObject({ type: "counter", x: 2, y: 4 });
+    }
   });
 });
 

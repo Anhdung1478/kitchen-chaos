@@ -253,9 +253,7 @@ function checkLocation(
       return;
     }
     case "flying": {
-      const free = loc.lastFreeTile;
       const numbers = [loc.x, loc.y, loc.dirX, loc.dirY, loc.travelled, loc.thrower];
-      if (free !== null) numbers.push(free.x, free.y);
       if (!numbers.every((n) => Number.isFinite(n)))
         v("flying", `item ${id} has a non-finite flight field`);
       else if (playerOf(state, loc.thrower) === null) {
@@ -410,5 +408,19 @@ export function checkInvariants(state: MatchState): string[] {
   checkItems(state, v);
   checkIndexes(state, v);
   checkCounts(state, v);
+  return out;
+}
+
+/**
+ * In play nothing ever lies on the floor: a miss, a disconnect and a leave go to a counter. One
+ * "on the floor: …" per item that does. Not part of checkInvariants, which also holds for a state that
+ * was put together by hand.
+ */
+export function itemsOnFloor(state: MatchState): string[] {
+  const out: string[] = [];
+  for (const { id, def, loc } of state.items.values()) {
+    if (loc.kind !== "onFloor") continue;
+    out.push(`on the floor: item ${id} (${def}) lies on (${loc.tx},${loc.ty})`);
+  }
   return out;
 }

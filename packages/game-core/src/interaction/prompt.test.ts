@@ -155,7 +155,7 @@ describe("promptFor at a burning floor tile", () => {
     expect(prompt(state).prep).toBeNull();
   });
 
-  it("never offers E on it: no target, no pick up, and a drop goes to the own tile", () => {
+  it("never offers E on it, with empty hands or full ones", () => {
     const state = burning();
     expect(prompt(state)).toMatchObject({
       target: null,
@@ -163,21 +163,10 @@ describe("promptFor at a burning floor tile", () => {
       subject: null,
     });
     give(state, 0, ingredientInit("carrot"));
-    const p = prompt(state);
-    expect(p).toMatchObject({ target: null, interact: { kind: "drop" }, subject: "carrot" });
-    expect(p.interact).toEqual(selectInteractRule(buildInteractView(state, 0)));
-  });
-
-  it("offers no drop onto a burning tile even before the level's own map knows of the fire", () => {
-    const state = burning();
-    give(state, 0, ingredientInit("carrot"));
-    const input = inputFor(state, 0);
-    const own = { x: 4, y: 5 };
-    state.level.world.solid[5 * state.level.width + 3] = 0;
-    const fires = [...(input.fires ?? []), own];
-    expect(promptFor({ ...input, fires }).interact).toEqual({
-      kind: "reject",
-      reason: "no_target",
+    expect(prompt(state)).toMatchObject({
+      target: null,
+      interact: { kind: "reject", reason: "no_target" },
+      subject: null,
     });
   });
 
@@ -509,15 +498,15 @@ describe("promptFor agrees with the server's rule selection", () => {
         placeChef(st, 0, 4.5, 6.5, 64);
       },
     ],
+    ["reject:nothing_to_take", (st) => placeChef(st, 0, 3.5, 6.5, 64)],
+    ["reject:no_target", (st) => placeChef(st, 0, 5.5, 5.5, 0)],
     [
-      "drop",
+      "reject:no_target",
       (st) => {
         give(st, 0, ingredientInit("carrot"));
         placeChef(st, 0, 5.5, 5.5, 0);
       },
     ],
-    ["reject:nothing_to_take", (st) => placeChef(st, 0, 3.5, 6.5, 64)],
-    ["reject:no_target", (st) => placeChef(st, 0, 5.5, 5.5, 0)],
     [
       "pickUp",
       (st) => {

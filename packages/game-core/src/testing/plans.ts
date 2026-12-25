@@ -21,7 +21,7 @@ export type Pred = (state: MatchState) => boolean;
 export type Act =
   { kind: "e" } | { kind: "q" } | { kind: "space"; ticks: number; until?: Pred } | { kind: "none" };
 
-/** An item lying on floor tile (x, y), faced from a free side like a station. */
+/** Floor tile (x, y), faced from a free side like a station: a burning tile, or a plank to press E over. */
 export interface FloorSpot {
   kind: "floor";
   x: number;

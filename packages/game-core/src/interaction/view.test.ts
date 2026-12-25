@@ -95,24 +95,11 @@ describe("buildInteractView", () => {
     expectSound(state);
   });
 
-  it("has no target and the tile in front as dropTile when facing open floor", () => {
+  it("has no target when facing open floor", () => {
     const state = setup();
     placeChef(state, 0, 2.5, 2.5, 64);
     const view = buildInteractView(state, 0);
     expect(view.target).toBeNull();
-    expect(view.dropTile).toEqual({ x: 2, y: 3 });
-    expectSound(state);
-  });
-
-  it("falls back to the chef's own tile, then null, when the tile in front is taken", () => {
-    const state = setup();
-    putOnFloor(state, 2, 3, ingredientInit("onion"));
-    placeChef(state, 0, 2.5, 2.5, 64);
-    // The onion is a floor item in front, so it is the target; dropTile is still computed.
-    const view = buildInteractView(state, 0);
-    expect(view.dropTile).toEqual({ x: 2, y: 2 });
-    putOnFloor(state, 2, 2, ingredientInit("onion"));
-    expect(buildInteractView(state, 0).dropTile).toBeNull();
     expectSound(state);
   });
 
@@ -195,14 +182,14 @@ describe("buildInteractView", () => {
 });
 
 describe("buildInteractView at a burning floor tile", () => {
-  it("does not see the pot that lies there, nor the tile as a place to drop on", () => {
+  it("does not see the pot that lies there", () => {
     const s = newMatch({ level: LEVEL_QUIET_VOLCANO });
     startPlaying(s);
     moveItem(s, 2, { kind: "onFloor", tx: 3, ty: 5 });
     placeChef(s, 0, 4.5, 5.5, 128);
     expect(buildInteractView(s, 0).target).toMatchObject({ kind: "floorItem", item: { id: 2 } });
     dropEmbers(s, [3, 5]);
-    expect(buildInteractView(s, 0)).toMatchObject({ target: null, dropTile: { x: 4, y: 5 } });
+    expect(buildInteractView(s, 0).target).toBeNull();
     // An item beside the fire is still a target.
     const carrot = putOnFloor(s, 3, 4, ingredientInit("carrot"));
     placeChef(s, 0, 4.4, 4.9, 144);

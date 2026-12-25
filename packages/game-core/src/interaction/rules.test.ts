@@ -6,7 +6,6 @@ import type {
   StationType,
 } from "@kc/game-content";
 import { describe, expect, it } from "vitest";
-import type { TilePos } from "../level";
 import { useFixtureContent } from "../testing/content";
 import {
   FIXTURE_COOKWARE,
@@ -85,21 +84,18 @@ const MENU = [recipe("fried-rice"), recipe("banh-mi"), recipe("ramen")];
 const at = (held: ItemView | null, station: StationView): InteractView => ({
   held,
   target: { kind: "station", station },
-  dropTile: null,
   menu: MENU,
   justTook: false,
 });
 const onFloor = (held: ItemView | null, item: ItemView): InteractView => ({
   held,
   target: { kind: "floorItem", item },
-  dropTile: null,
   menu: MENU,
   justTook: false,
 });
-const nowhere = (held: ItemView | null, dropTile: TilePos | null = null) => ({
+const nowhere = (held: ItemView | null): InteractView => ({
   held,
   target: null,
-  dropTile,
   menu: MENU,
   justTook: false,
 });
@@ -146,7 +142,6 @@ describe("selectInteractRule, empty hands", () => {
   });
   it("row 6: no target → no_target", () => {
     expect(rule(nowhere(null))).toEqual(rej("no_target"));
-    expect(rule(nowhere(null, { x: 2, y: 2 }))).toEqual(rej("no_target"));
   });
   it("row 6: empty sink, serving window, bare counter → nothing_to_take", () => {
     expect(rule(at(null, st("sink", { count: 0 })))).toEqual(rej("nothing_to_take"));
@@ -368,9 +363,10 @@ describe("selectInteractRule, holding something", () => {
     expect(rule(at(ext(), st("trash")))).toEqual(ok("sendBack"));
   });
 
-  it("row 13: no target: drop tile → drop; none → no_target", () => {
-    expect(rule(nowhere(ing("carrot", "raw"), { x: 2, y: 2 }))).toEqual(ok("drop"));
-    expect(rule(nowhere(ing("carrot", "raw")))).toEqual(rej("no_target"));
+  it("row 13: no target → no_target, whatever is held: nothing is put on the floor", () => {
+    for (const held of [ing("carrot", "raw"), ct("plate"), cw("pot"), ext(), dirty()]) {
+      expect(rule(nowhere(held))).toEqual(rej("no_target"));
+    }
   });
 
   it("just after taking something: nothing goes back on a stack or a burning stove, all else is as before", () => {
@@ -431,11 +427,6 @@ describe("selectInteractRule, the earlier row wins", () => {
   });
   it("row 12 over row 14: an empty pot at the trash is nothing_to_trash", () => {
     expect(rule(at(cw("pot"), st("trash")))).toEqual(rej("nothing_to_trash"));
-  });
-  it("row 10 over row 13: a floor item in front is combined with, never dropped onto", () => {
-    expect(
-      rule({ ...onFloor(ing("carrot", "raw"), ing("egg", "raw")), dropTile: { x: 1, y: 1 } }),
-    ).toEqual(rej("occupied"));
   });
 });
 
@@ -604,15 +595,11 @@ function stationStates(): StationView[] {
   return out;
 }
 
-function allTargets(): Pick<InteractView, "target" | "dropTile">[] {
+function allTargets(): Pick<InteractView, "target">[] {
   return [
-    { target: null, dropTile: null },
-    { target: null, dropTile: { x: 2, y: 2 } },
-    ...ALL_ITEMS.map((item) => ({ target: { kind: "floorItem" as const, item }, dropTile: null })),
-    ...stationStates().map((station) => ({
-      target: { kind: "station" as const, station },
-      dropTile: null,
-    })),
+    { target: null },
+    ...ALL_ITEMS.map((item) => ({ target: { kind: "floorItem" as const, item } })),
+    ...stationStates().map((station) => ({ target: { kind: "station" as const, station } })),
   ];
 }
 
@@ -769,7 +756,6 @@ function feasibleRules(view: InteractView): InteractRule["kind"][] {
       (isIng(H) || ((H.kind === "container" || H.kind === "cookware") && H.contents.length > 0)),
     "trash",
   );
-  when(view.target === null && view.dropTile !== null, "drop");
   return out;
 }
 
@@ -792,7 +778,6 @@ const RULE_KINDS: Record<InteractRule["kind"], true> = {
   pourFromCookware: true,
   serve: true,
   trash: true,
-  drop: true,
   reject: true,
 };
 const REASONS: Record<RejectReason, true> = {

@@ -1,5 +1,5 @@
-// The fuzz of filled bread (contracts §5.4, row 10): bakers fill grilled bread on counters, crates, the floor and in
-// their hands, bring it onto plates and serve it, among random chefs, throwers and fires, with the real content and a
+// The fuzz of filled bread (contracts §5.4, row 10): bakers fill grilled bread on counters, crates and in their
+// hands, bring it onto plates and serve it, among random chefs, throwers and fires, with the real content and a
 // menu of every banh mi; in two runs a fire comes to it. Every invariant is checked after every tick, and that filled
 // bread is only where it may be; the client's prompt is compared with the server's rule on the way.
 import { listRecipes } from "@kc/game-content";
@@ -22,7 +22,7 @@ const TICKS = 12000;
 /** The prompt is compared every this many ticks. */
 const PROMPT_EVERY = 7;
 /** Where bread with fillings may be. */
-const PLACES = ["held", "counter", "crate", "onFloor"];
+const PLACES = ["held", "counter", "crate"];
 const ALL_SLOTS: readonly Slot[] = [0, 1, 2, 3];
 interface Run {
   seed: number;

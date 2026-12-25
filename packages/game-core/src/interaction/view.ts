@@ -1,11 +1,10 @@
-// The server's E view (contracts §3.9): what a chef holds, what it is aiming at and where it would drop,
-// built from MatchState for selectInteractRule. The client builds the same view from snapshots (prompt.ts).
+// The server's E view (contracts §3.9): what a chef holds, and what it is aiming at, built from MatchState for selectInteractRule. The client builds the same view from snapshots (prompt.ts).
 import type { StationInstance } from "../level";
 import type { MatchState, Slot } from "../match";
-import { contentsOf, getItem, isFreeFloorTile, playerOf, stationOf, type Item } from "../items";
+import { contentsOf, getItem, playerOf, stationOf, type Item } from "../items";
 import { floorFires } from "../processing";
 import { SECOND_PRESS_TICKS } from "./rules";
-import { findDropTile, findTarget } from "./targeting";
+import { findTarget } from "./targeting";
 import type { InteractView, ItemView, StationView } from "./types";
 
 function itemViewOf(state: MatchState, item: Item): ItemView {
@@ -69,7 +68,6 @@ export function buildInteractView(state: MatchState, slot: Slot): InteractView {
   return {
     held: held === null ? null : itemViewOf(state, held),
     target: targetView,
-    dropTile: findDropTile(body, (tx, ty) => isFreeFloorTile(state, tx, ty)),
     menu: state.menu,
     justTook: player.tookAtTick !== null && state.tick - player.tookAtTick < SECOND_PRESS_TICKS,
   };

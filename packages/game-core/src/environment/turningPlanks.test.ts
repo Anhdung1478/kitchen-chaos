@@ -306,10 +306,13 @@ describe("a plank that starts to turn under things", () => {
   });
 });
 
-describe("a throw onto a plank", () => {
+describe("a throw that ends over a plank", () => {
   /** Chef 0 throws east from (1.5, 1.5) after tick `after`: 5 tiles, so it ends over (6,1). */
   function throwAfter(after: number): { s: MatchState; itemId: number } {
     const s = newMatch({ level: LEVEL_BALLOONS });
+    const extinguisher = stationItem(s, 1);
+    if (extinguisher === null) throw new Error("no extinguisher");
+    moveItem(s, extinguisher.id, { kind: "held", slot: 1 }); // the level's one counter is free
     runTicks(s, after);
     placeChef(s, 0, 1.5, 1.5, 0);
     const pork = give(s, 0, ingredientInit("pork"));
@@ -318,15 +321,14 @@ describe("a throw onto a plank", () => {
     return { s, itemId: pork.id };
   }
 
-  it("lands on it while it rests in a joining direction", () => {
-    const { s, itemId } = throwAfter(200);
-    expect(s.items.get(itemId)?.loc).toEqual({ kind: "onFloor", tx: 6, ty: 1 });
-  });
-
-  it("is lost while it turns", () => {
-    const { s, itemId } = throwAfter(481);
-    expect(s.tick).toBeLessThan(529);
-    expect(s.items.has(itemId)).toBe(false);
+  it.each([
+    ["rests in a joining direction", 200],
+    ["turns", 481],
+  ])("goes to the counter while the plank %s", (_name, after) => {
+    const { s, itemId } = throwAfter(after);
+    if (after === 481) expect(s.tick).toBeLessThan(529);
+    expect(s.items.get(itemId)?.loc).toEqual({ kind: "onStation", stationId: 1 });
+    expect(checkInvariants(s)).toEqual([]);
   });
 });
 

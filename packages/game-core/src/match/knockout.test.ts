@@ -1,16 +1,16 @@
-// A chef hit by a car, through the real tick (milestone-12.md §B3): out for 120 ticks, the item beside
-// the road, the body at the own spawn; and what may not happen to a chef who is out.
+// A chef hit by a car, through the real tick (milestone-12.md §B3): out for 120 ticks, the body at the
+// own spawn, the item still in the hands; and what may not happen to a chef who is out.
 import type { LevelDef } from "@kc/game-content";
 import type { GameEvent } from "@kc/shared";
 import { PLAYER_FLAG } from "@kc/shared";
 import { describe, expect, it } from "vitest";
-import { checkInvariants, getItem, heldItem, isFreeFloorTile, stationItem } from "../items";
+import { checkInvariants, getItem, heldItem, moveItem } from "../items";
 import { TICK_DT } from "../physics";
 import { buildSnapshot } from "../snapshot";
 import { useFixtureContent } from "../testing/content";
 import { LEVEL_OPEN, withLevel } from "../testing/fixtures";
 import { runFuzz } from "../testing/fuzz";
-import { give, ingredientInit, putIn, putOnFloor } from "../testing/items";
+import { give, ingredientInit, putIn } from "../testing/items";
 import { newMatch, placeChef } from "../testing/match";
 import { feed, runTicks, startPlaying } from "../testing/run";
 import { LEVEL_STREET } from "../testing/street";
@@ -20,18 +20,18 @@ import type { MatchState, PlayerState, Slot } from "./types";
 
 useFixtureContent();
 
-/** Two lanes, rows 3 and 4. The van of row 3 starts 360 ticks into play and hits a chef at x 5.5 first. */
+/** Two lanes, rows 3 and 4, and counters 1 (5,0) and 2 (6,7). The van of row 3 starts 360 ticks into play and hits a chef at x 5.5 first. */
 const ROAD: LevelDef = withLevel(LEVEL_OPEN, {
   id: "fx-road",
   grid: [
-    "###########", // y 0
+    "#####C#####", // y 0
     "#1.......2#", // y 1
     "#.........#", // y 2
     "H:::::::::H", // y 3
     "H:::::::::H", // y 4
     "#.........#", // y 5
     "#3.......4#", // y 6
-    "###########", // y 7
+    "######C####", // y 7
   ],
   environment: [
     {
@@ -131,7 +131,7 @@ describe("a hit", () => {
     expect(player(s, 0).body.x).toBeGreaterThan(spawn.x);
   });
 
-  it("a disconnected chef is hit once, drops the item at once, and stays at the spawn", () => {
+  it("a disconnected chef is hit once and stays at the spawn; after 3 s away the item goes to a counter", () => {
     const s = beforeTheVan();
     placeChef(s, 0, 5.5, 3.5, 0);
     const pork = give(s, 0, ingredientInit("pork"));
@@ -139,9 +139,10 @@ describe("a hit", () => {
     const events = [...untilHit(s, 0), ...runTicks(s, 700)];
     expect(quiet(events)).toEqual([
       { e: "knockedOut", slot: 0, x: 550, y: 350 },
-      { e: "place", slot: 0, itemId: pork.id },
       { e: "chefBack", slot: 0 },
+      { e: "place", slot: 0, itemId: pork.id },
     ]);
+    expect(getItem(s, pork.id).loc).toEqual({ kind: "onStation", stationId: 1 });
     expect(player(s, 0).body).toMatchObject({ x: 1.5, y: 1.5 });
   });
 
@@ -179,57 +180,52 @@ describe("a hit", () => {
 });
 
 describe("the item of a chef who is hit", () => {
-  it("falls beside a two-lane road, past the road tiles", () => {
-    for (const [y, row] of [
-      [3.5, 2],
-      [4.4, 5],
-    ] as const) {
+  it("stays in the hands on either lane, and nothing is placed", () => {
+    for (const y of [3.5, 4.4]) {
       const s = beforeTheVan();
       placeChef(s, 0, 5.5, y, 0);
       const pork = give(s, 0, ingredientInit("pork"));
-      const events = untilHit(s, 0, 800);
-      expect(quiet(events).map((e) => e.e)).toEqual(["knockedOut", "place"]);
-      expect(getItem(s, pork.id).loc).toEqual({ kind: "onFloor", tx: 5, ty: row });
-      expect(getItem(s, pork.id).lastHandler).toBe(0);
-      expect(heldItem(s, 0)).toBeNull();
+      expect(quiet(untilHit(s, 0, 800)).map((e) => e.e)).toEqual(["knockedOut"]);
+      expect(heldItem(s, 0)).toBe(pork);
       expect(checkInvariants(s)).toEqual([]);
     }
   });
 
-  it("a pot is never lost: with nothing but road left it comes back at its stove", () => {
-    const s = beforeTheVan(LEVEL_STREET);
-    const pot = [...s.items.values()].find((i) => i.def === "pot");
-    if (pot === undefined || pot.home === null) throw new Error("no pot");
-    const home = pot.home;
-    for (let y = 2; y <= 11; y++) {
-      if (y === 6 || y === 7) continue;
-      for (let x = 1; x <= 10; x++) {
-        if (isFreeFloorTile(s, x, y)) putOnFloor(s, x, y, ingredientInit("rice"));
-      }
+  it("cannot be thrown, put down or served while the chef is out, and works again after", () => {
+    const s = beforeTheVan();
+    placeChef(s, 0, 5.5, 3.5, 0);
+    const pork = give(s, 0, ingredientInit("pork"));
+    untilHit(s, 0);
+    for (let i = 1; i < 120; i++) {
+      feed(s, 0, { interact: true, throw: true, prep: true });
+      expect(quiet(tickMatch(s, TICK_DT)), `tick ${i}`).toEqual([]);
     }
-    // Into the hands of the chef who stands on the road.
-    const station = s.level.stations[home - 1];
-    if (station === undefined) throw new Error("no stove");
-    station.itemId = null;
-    pot.loc = { kind: "held", slot: 0 };
-    player(s, 0).heldItemId = pot.id;
-    putIn(s, pot.id, ingredientInit("rice"));
-    placeChef(s, 0, 5.5, 6.5, 0);
-    expect(checkInvariants(s)).toEqual([]);
-
-    const events = untilHit(s, 0);
-    expect(quiet(events).map((e) => e.e)).toEqual(["knockedOut"]);
-    expect(s.pendingRespawns.map((r) => r.def)).toEqual(["pot"]);
-    expect(checkInvariants(s)).toEqual([]);
-    runTicks(s, 180);
-    expect(stationItem(s, home)?.def).toBe("pot");
+    expect(heldItem(s, 0)).toBe(pork);
+    feed(s, 0, { throw: true });
+    expect(quiet(tickMatch(s, TICK_DT)).map((e) => e.e)).toEqual(["chefBack", "throw"]);
   });
 
-  it("an item that lies on the road stays there under the cars", () => {
+  it("a pot keeps its food and is not lost, with nothing but road around", () => {
+    const s = beforeTheVan(LEVEL_STREET);
+    const pot = [...s.items.values()].find((i) => i.def === "pot");
+    if (pot === undefined) throw new Error("no pot");
+    moveItem(s, pot.id, { kind: "held", slot: 0 });
+    const rice = putIn(s, pot.id, ingredientInit("rice"));
+    placeChef(s, 0, 5.5, 6.5, 0);
+    expect(quiet(untilHit(s, 0)).map((e) => e.e)).toEqual(["knockedOut"]);
+    expect(heldItem(s, 0)).toBe(pot);
+    expect(pot.contents).toEqual([rice.id]);
+    expect(s.pendingRespawns).toEqual([]);
+    expect(checkInvariants(s)).toEqual([]);
+  });
+
+  it("goes to the counter nearest to the spawn when the player leaves while out", () => {
     const s = beforeTheVan();
-    const pork = putOnFloor(s, 5, 3, ingredientInit("pork"));
-    runTicks(s, 1300); // two vans and a scooter
-    expect(getItem(s, pork.id).loc).toEqual({ kind: "onFloor", tx: 5, ty: 3 });
+    placeChef(s, 0, 5.5, 4.4, 0); // nearer to counter 2; the spawn (1,1) is nearer to counter 1
+    const pork = give(s, 0, ingredientInit("pork"));
+    untilHit(s, 0, 800);
+    removePlayer(s, 0);
+    expect(getItem(s, pork.id).loc).toEqual({ kind: "onStation", stationId: 1 });
   });
 });
 
@@ -242,9 +238,9 @@ describe("throwing", () => {
     const pork = give(s, 0, ingredientInit("pork"));
     feed(s, 0, { throw: true });
     const events = runTicks(s, 60);
-    expect(quiet(events).map((e) => e.e)).toEqual(["throw"]);
-    // 5 tiles down from y 2.4 is the bottom wall; it lands before it.
-    expect(getItem(s, pork.id).loc).toEqual({ kind: "onFloor", tx: 4, ty: 6 });
+    expect(quiet(events).map((e) => e.e)).toEqual(["throw", "place"]);
+    // It flies as far as the bottom wall, and goes to the counter there.
+    expect(getItem(s, pork.id).loc).toEqual({ kind: "onStation", stationId: 2 });
   });
 
   it("a chef who is out catches nothing, and catches again when back", () => {
@@ -257,7 +253,7 @@ describe("throwing", () => {
       feed(s, 0, { throw: true });
       const caught = runTicks(s, 40).some((e) => e.e === "catch");
       expect(caught).toBe(!out);
-      expect(getItem(s, pork.id).loc.kind).toBe(out ? "onFloor" : "held");
+      expect(getItem(s, pork.id).loc.kind).toBe(out ? "onStation" : "held");
     }
   });
 });
@@ -276,7 +272,6 @@ describe("the fuzz on the street", () => {
           const bad: string[] = [];
           if (p.body.x !== spawn.x + 0.5 || p.body.y !== spawn.y + 0.5)
             bad.push("out, not at spawn");
-          if (p.heldItemId !== null) bad.push("out with an item");
           return bad;
         }),
     });

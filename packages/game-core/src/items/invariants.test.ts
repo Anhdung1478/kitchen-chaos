@@ -442,7 +442,6 @@ describe("checkInvariants names each corruption", () => {
           dirY: 0,
           travelled: 0,
           thrower: 0,
-          lastFreeTile: null,
         };
       },
       ["flying"],

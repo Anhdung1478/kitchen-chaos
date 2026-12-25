@@ -1,12 +1,12 @@
 import { listLevels } from "@kc/game-content";
 import { beforeEach, describe, expect, it } from "vitest";
 import { setContentSource } from "../content";
-import { isWalkableTile, loadLevel, stationAt, type LevelRuntime } from "../level";
+import { isWalkableTile, loadLevel, type LevelRuntime } from "../level";
 import { facingVector, isSolid, type ChefBody } from "../physics";
 import { createRng, type Rng } from "../rng";
 import { useFixtureContent } from "../testing/content";
 import { LEVEL_KITCHEN } from "../testing/fixtures";
-import { findDropTile, findFireTarget, findTarget } from "./targeting";
+import { findFireTarget, findTarget } from "./targeting";
 import type { Target, TargetCandidates } from "./types";
 
 useFixtureContent();
@@ -142,33 +142,6 @@ describe("findFireTarget", () => {
     ];
     expect(findFireTarget(b, [], [up, down])).toEqual(onTile(3, 1));
     expect(findFireTarget(b, [], [down, up])).toEqual(onTile(3, 1));
-  });
-});
-
-describe("findDropTile", () => {
-  const b = body(2.5, 2.5, 64);
-  it("drops in front when free", () => {
-    expect(findDropTile(b, () => true)).toEqual({ x: 2, y: 3 });
-  });
-  it("falls back to the chef's own tile", () => {
-    expect(findDropTile(b, (x, y) => !(x === 2 && y === 3))).toEqual({ x: 2, y: 2 });
-  });
-  it("is null when neither is free", () => {
-    expect(findDropTile(b, () => false)).toBeNull();
-  });
-  it("uses the tile containing centre + facing x dropReach, also for negative reach and the edge", () => {
-    expect(findDropTile(body(2.5, 2.5, 0), () => true)).toEqual({ x: 3, y: 2 });
-    expect(findDropTile(body(2.5, 2.5, 128), () => true)).toEqual({ x: 1, y: 2 });
-    expect(findDropTile(body(2.5, 2.5, 192), () => true)).toEqual({ x: 2, y: 1 });
-    expect(findDropTile(body(0.1, 0.1, 160), () => true)).toEqual({ x: -1, y: -1 });
-  });
-  it("asks isFree at most for the front tile and the own tile", () => {
-    const asked: string[] = [];
-    findDropTile(b, (x, y) => {
-      asked.push(`${x},${y}`);
-      return false;
-    });
-    expect(asked).toEqual(["2,3", "2,2"]);
   });
 });
 
@@ -309,21 +282,6 @@ describe.each(REAL.map((l) => [l.id, l] as const))("real level %s", (_id, def) =
       }
     }
   }, 30_000); // ~3 s alone, more on a busy machine
-
-  it("drops only on free, in-bounds floor tiles", () => {
-    const level = loadLevel(def, 2);
-    const rng = createRng(77);
-    const free = (x: number, y: number) =>
-      isWalkableTile(level, x, y) && stationAt(level, x, y) === null;
-    for (let i = 0; i < 400; i++) {
-      const x = rng.next() * level.width;
-      const y = rng.next() * level.height;
-      for (let f = 0; f < 256; f += 3) {
-        const t = findDropTile(body(x, y, f), free);
-        if (t !== null) expect(free(t.x, t.y)).toBe(true);
-      }
-    }
-  });
 });
 
 describe("symmetry", () => {
