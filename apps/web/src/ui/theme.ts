@@ -42,6 +42,7 @@ export const MAP_COLORS: Readonly<Record<string, string>> = {
   stove: "#5B5F66",
   grill: "#3D3A3A",
   sink: "#7FB8D8",
+  "dish-rack": "#B9D9D3",
   "plate-stack": "#F4F1EA",
   "bowl-stack": "#EFE6D6",
   "dirty-return": "#9C8E7A",

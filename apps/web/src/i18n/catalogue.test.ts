@@ -104,7 +104,7 @@ describe("game data coverage", () => {
 
   it("names stations, states, methods, equipment and errors", () => {
     const stations = Object.keys(STATION_TYPES);
-    expect(stations).toHaveLength(11);
+    expect(stations).toHaveLength(12);
     stations.forEach((s) => has(`station.${s}`));
     ["raw", "chopped", "cooked", "burnt"].forEach((s) => {
       has(`state.${s}`);

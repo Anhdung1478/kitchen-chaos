@@ -50,6 +50,7 @@ export class PromptTracker {
             items: src.view.itemSnaps,
             stations: src.view.stationSnaps,
             menu,
+            orders: src.view.orders,
             fires: this.fires,
             justTook: false,
           };
@@ -106,6 +107,7 @@ export class PromptTracker {
     input.body = body as ChefBody;
     input.items = src.view.itemSnaps;
     input.stations = src.view.stationSnaps;
+    input.orders = src.view.orders;
     this.fires.length = 0;
     for (const fire of src.view.floorFires.values()) this.fires.push(fire);
     this.last = promptFor(input);

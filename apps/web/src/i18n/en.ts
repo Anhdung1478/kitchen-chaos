@@ -612,6 +612,7 @@ export const en = {
     stove: "Stove",
     grill: "Grill",
     sink: "Sink",
+    "dish-rack": "Dish Rack",
     "plate-stack": "Plate Stack",
     "bowl-stack": "Bowl Stack",
     "dirty-return": "Dirty Dish Return",

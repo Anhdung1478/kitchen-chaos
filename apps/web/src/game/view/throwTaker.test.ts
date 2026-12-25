@@ -53,15 +53,20 @@ describe("throwTakerFor", () => {
 
   it("names a counter across the water, and none on this side of it", () => {
     expect(taker("wide-water", [4.5, 6.5, RIGHT], "rice")).toBe("counter (9,6)");
+    expect(taker("starter-kitchen", [5.5, 6.5, DOWN])).toBeNull();
+  });
+
+  it("names no dish rack and no stack of plates", () => {
     expect(taker("starter-kitchen", [3.5, 6.5, DOWN])).toBeNull();
+    expect(taker("starter-kitchen", [2.5, 6.5, DOWN])).toBeNull();
   });
 
   it("names a counter with a pan on it that would take it", () => {
     const pan = makeItemSnap(91, { t: "station", id: 0 }, { def: "pan" });
     const level = loadLevel(getLevel("starter-kitchen"), 2);
-    const counter = level.stations.find((s) => s.x === 3 && s.y === 8);
+    const counter = level.stations.find((s) => s.x === 5 && s.y === 8);
     pan.loc = { t: "station", id: counter?.id ?? 0 };
-    expect(taker("starter-kitchen", [3.5, 6.5, DOWN], "egg", [pan])).toBe("counter (3,8)");
+    expect(taker("starter-kitchen", [5.5, 6.5, DOWN], "egg", [pan])).toBe("counter (5,8)");
   });
 
   it("names nothing for a miss", () => {

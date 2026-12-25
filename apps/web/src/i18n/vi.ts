@@ -614,6 +614,7 @@ export const vi: Messages = {
     stove: "Bếp lò",
     grill: "Vỉ nướng",
     sink: "Bồn rửa",
+    "dish-rack": "Kệ úp chén",
     "plate-stack": "Chồng đĩa",
     "bowl-stack": "Chồng tô",
     "dirty-return": "Chỗ trả chén bẩn",

@@ -49,7 +49,7 @@ describe("PromptTracker (real core, real content)", () => {
     expect(prompt?.target).toEqual({ kind: "station", stationId: crateId });
   });
 
-  it("passes the predicted body, my slot, the level, the snapshot tables and the level's menu", () => {
+  it("passes the predicted body, my slot, the level, the snapshot tables, the orders and the level's menu", () => {
     const runtime = runtimeWith({ x: 3.5, y: 2.5, facing: UP });
     new PromptTracker(runtime).update();
     const input = vi.mocked(core.promptFor).mock.calls[0]?.[0];
@@ -58,6 +58,7 @@ describe("PromptTracker (real core, real content)", () => {
     expect(input?.level).toBe(runtime.level);
     expect(input?.items).toBe(runtime.view.itemSnaps);
     expect(input?.stations).toBe(runtime.view.stationSnaps);
+    expect(input?.orders).toBe(runtime.view.orders);
     expect(input?.menu.map((r) => r.id)).toEqual(getLevel("starter-kitchen").menu);
   });
 

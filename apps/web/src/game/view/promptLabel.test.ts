@@ -151,7 +151,11 @@ describe("promptLabel", () => {
   });
 
   it("names equipment by its catalogue name (take a plate, scoop from the pan)", () => {
-    const stack = prompt({ target: crate, interact: { kind: "takeClean" }, subject: "plate" });
+    const stack = prompt({
+      target: crate,
+      interact: { kind: "takeClean", dish: "plate" },
+      subject: "plate",
+    });
     expect(eText("en", stack)).toBe("Take a Plate");
     const view = viewWith(["stove"], [makeItemSnap(1, { t: "station", id: 1 }, { def: "pan" })]);
     const pour = prompt({
