@@ -155,7 +155,7 @@ describe("resolvePrep: chopping", () => {
 });
 
 describe("resolvePrep: one worker per station, edge cases", () => {
-  it("is not fooled by a floor item that lands in the earlier chopper's cone", () => {
+  it("is not fooled by a floor item that comes to lie in the earlier chopper's cone", () => {
     const s = newMatch();
     const carrot = putOn(s, BOARD, ingredientInit("carrot"));
     placeChef(s, 0, 2.5, 3.5, 128);
@@ -164,7 +164,8 @@ describe("resolvePrep: one worker per station, edge cases", () => {
     const ev: GameEvent[] = [];
     resolvePrep(s, 0, true, ev);
     expect(carrot.progressTicks).toBe(1);
-    // Slot 1 drops an item right in front of slot 0, nearer than the board, before its own prep runs.
+    // Play puts nothing on the floor, but the state can hold it: right in front of slot 0, nearer than the
+    // board, before slot 1's own prep runs.
     putOnFloor(s, 2, 3, ingredientInit("onion"));
     resolvePrep(s, 1, true, ev);
     expect(carrot.progressTicks).toBe(1);

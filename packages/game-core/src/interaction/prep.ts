@@ -27,8 +27,8 @@ function isSameFire(a: FireTarget, b: FireTarget | null): boolean {
 }
 
 /**
- * The station `slot` works at when its chop/wash flag is set. Stations only, no floor items: an item that
- * landed in its cone after it worked (another chef's E) must not hide the station it really worked.
+ * The station `slot` works at when its chop/wash flag is set. Stations only, no floor items: one that
+ * came to lie in its cone after it worked must not hide the station it really worked.
  */
 function workedStationOf(state: MatchState, slot: Slot): number | null {
   const player = playerOf(state, slot);

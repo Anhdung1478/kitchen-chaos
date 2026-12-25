@@ -3,7 +3,7 @@
 import { getLevel, listLevels, type LevelDef } from "@kc/game-content";
 import { buildLevel, createRendererKit, type LevelView, type RendererKit } from "@kc/game-renderer";
 import { carsAt, walkersAt } from "@kc/game-core";
-import { InstancedMesh, Mesh, Scene, Vector3, type Object3D } from "three";
+import { InstancedMesh, Mesh, Scene, type Object3D } from "three";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { isOut } from "../game/coreAdapter";
 import type { MatchRuntime, RenderFrame } from "../game/runtime";
@@ -202,7 +202,7 @@ describe("a street in a real match", () => {
   });
 
   it.each([0, 1] as const)(
-    "leaves nothing in the air when a car hits chef %i with a pot",
+    "hides the pot of chef %i with the chef a car hits, and shows it in the hands again at the spawn",
     (slot) => {
       const { live, kitchen, tick } = liveStreet({
         delay: 6,
@@ -217,7 +217,6 @@ describe("a street in a real match", () => {
       while (!inHands()) tick();
       tick();
       const root = kitchen.chefs.rig(slot)!.root;
-      const at = new Vector3();
       const under = (o: Object3D | null): boolean => o !== null && (o === root || under(o.parent));
       expect(root.visible).toBe(true);
       expect(under(kitchen.items.objectFor(pot.id))).toBe(true);
@@ -225,16 +224,15 @@ describe("a street in a real match", () => {
       while (!isOut(live.runtime.view.players.get(slot)!)) tick();
       while (isOut(live.runtime.view.players.get(slot)!)) {
         expect(root.visible).toBe(false);
-        const item = kitchen.items.objectFor(pot.id);
-        // From the first frame without the chef the pot is on its way to the floor, or on it.
-        expect(under(item)).toBe(false);
-        if (frames > 30) expect(item!.getWorldPosition(at).y).toBeLessThan(0.2);
+        // It stays in the hands of the chef nobody sees: nothing in the air, nothing on the road.
+        expect(under(kitchen.items.objectFor(pot.id))).toBe(true);
         frames += 1;
         tick();
       }
       expect(frames).toBeGreaterThan(100);
-      expect(inHands()).toBe(false);
+      expect(inHands()).toBe(true);
       expect(root.visible).toBe(true);
+      expect(under(kitchen.items.objectFor(pot.id))).toBe(true);
     },
   );
 });

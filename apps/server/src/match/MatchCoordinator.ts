@@ -223,8 +223,9 @@ export class MatchCoordinator implements MatchLauncher, RoomManagerListener {
 
   /**
    * `room:leave` during the countdown or play, called while the user is still in the room (just
-   * before `rooms.leave`): the chef is removed for good (core drops its held item at once and
-   * queues `playerLeft`), and the slot gets no further snapshots. The player stays in the result.
+   * before `rooms.leave`): the chef is removed for good (core puts what it holds on the nearest free
+   * counter at once and queues `playerLeft`), and the slot gets no further snapshots. The player
+   * stays in the result.
    * Ignored when `slot` is not the user's slot in the room's current match.
    */
   playerLeft(userId: string, slot: number): void {

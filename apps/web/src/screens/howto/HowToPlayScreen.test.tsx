@@ -48,7 +48,7 @@ describe("HowToPlayScreen", () => {
     renderScreen();
     expect(screen.getByTestId("howto-section-tips")).toHaveTextContent("Bấm Q để ném");
     expect(screen.getByTestId("howto-section-tips")).toHaveTextContent(
-      "nếu không, nó rơi lên quầy, thớt, vỉ nướng, vào nồi, chảo hoặc xuống sàn.",
+      "Không có nhãn, nguyên liệu nảy về quầy trống gần nhất.",
     );
   });
 
