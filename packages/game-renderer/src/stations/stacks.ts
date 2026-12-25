@@ -8,7 +8,8 @@ import { COUNTER } from "./counter-body.js";
 import { counterStation } from "./counter.js";
 
 export const STACK_STATION_ANCHORS = {
-  top: [0, 0.62, 0],
+  /** Where the stack stands: its last dish, once it has food in it, is an item on the station and must not move. */
+  top: [0, 0.62, 0.04],
   ring: [0, 1.15, 0],
 } as const satisfies ModelAnchors;
 
@@ -17,7 +18,7 @@ export const STACK_STATIONS = {
   plate: { capacity: 10, count: 4, rack: 0.42 },
   bowl: { capacity: 8, count: 3, rack: 0.27 },
   /** Where the stack stands: a little forward, clear of the rack. */
-  z: 0.04,
+  z: STACK_STATION_ANCHORS.top[2],
 } as const;
 
 const RACK = { x: 0.36, z: -0.42, post: 0.018, bar: 0.015 } as const;

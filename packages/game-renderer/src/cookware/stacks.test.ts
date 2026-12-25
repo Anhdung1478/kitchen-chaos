@@ -8,7 +8,9 @@ import { buildSmoothHull } from "../overlays/smooth-hull";
 import { bowlGeometry, bowlRimGeometry, plateGeometry, plateRimGeometry } from "./containers";
 import {
   createPile,
+  darkenStackedBowls,
   getStackCounts,
+  setArrivingDish,
   setStackCounts,
   stackPoint,
   STACK_STEPS,
@@ -304,5 +306,102 @@ describe("stackPoint", () => {
     expect(bowl?.y).toBeCloseTo(0, 9);
     expect(bowl?.x).toBeCloseTo(0.3, 1);
     expect(stackPoint(pile, "plate")?.x).toBeCloseTo(-0.3, 1);
+  });
+});
+
+describe("setArrivingDish", () => {
+  const RACK: PileOptions = {
+    ...BOWLS,
+    plates: 10,
+    apart: { plates: [-0.3, 0.2], bowls: [0.3, -0.2] },
+  };
+  /** The lowest and highest point of the last `count` corners of the pile, in the world. */
+  const ends = (pile: Mesh, count: number) => {
+    const p = pile.geometry.getAttribute("position");
+    const box = { min: new Vector3(9, 9, 9), max: new Vector3(-9, -9, -9) };
+    pile.updateWorldMatrix(true, false);
+    for (let i = p.count - count; i < p.count; i += 1) {
+      const v = new Vector3().fromBufferAttribute(p, i).applyMatrix4(pile.matrixWorld);
+      box.min.min(v);
+      box.max.max(v);
+    }
+    return box;
+  };
+
+  it("draws the dish at its point in the pile's one call, whatever stands there", () => {
+    const k = kit();
+    for (const [plates, bowls] of [
+      [0, 0],
+      [3, 0],
+      [2, 3],
+    ] as const) {
+      const pile = filled(k, RACK, plates, bowls);
+      pile.position.set(3, 0.62, 5);
+      pile.scale.setScalar(0.8);
+      const material = pile.material;
+      setArrivingDish(pile, { kind: "plate", at: new Vector3(2, 1.5, 4) });
+      expect(pile.visible).toBe(true);
+      expect(measure(pile).drawCalls).toBe(1);
+      expect(pile.material).toBe(material);
+      const corners = plateGeometry(k, false).getAttribute("position").count;
+      const { min, max } = ends(pile, corners);
+      expect((min.x + max.x) / 2).toBeCloseTo(2, 5);
+      expect((min.z + max.z) / 2).toBeCloseTo(4, 5);
+      expect(min.y).toBeCloseTo(1.5, 5);
+      expect(max.x - min.x).toBeCloseTo(0.8 * 2 * 0.335, 2);
+      // It does not count until it has landed.
+      expect(getStackCounts(pile)).toEqual({ plates, bowls });
+    }
+  });
+
+  it("moves without another geometry, and is gone when its place is counted or it is taken away", () => {
+    const k = kit();
+    const pile = filled(k, RACK, 2, 0);
+    const standing = pile.geometry;
+    setArrivingDish(pile, { kind: "plate", at: new Vector3(1, 1, 0) });
+    const { geometry } = pile;
+    let freed = 0;
+    geometry.addEventListener("dispose", () => (freed += 1));
+    setArrivingDish(pile, { kind: "plate", at: new Vector3(0, 1, 0) });
+    expect(pile.geometry).toBe(geometry);
+    expect(ends(pile, 3).max.x).toBeLessThan(0.5);
+    setArrivingDish(pile, null);
+    expect(pile.geometry).toBe(standing);
+    expect(freed).toBe(1);
+
+    setArrivingDish(pile, { kind: "bowl", at: new Vector3(0, 1, 0) });
+    const again = pile.geometry;
+    again.addEventListener("dispose", () => (freed += 1));
+    setStackCounts(pile, { plates: 2, bowls: 1 });
+    expect(freed).toBe(2);
+    expect(pile.geometry).toBe(filled(k, RACK, 2, 1).geometry);
+  });
+
+  it("leaves an empty pile hidden once more when the dish is taken away", () => {
+    const pile = createPile(kit(), RACK);
+    setArrivingDish(pile, { kind: "bowl", at: new Vector3() });
+    setArrivingDish(pile, null);
+    expect(pile.visible).toBe(false);
+    setStackCounts(pile, { plates: 1, bowls: 0 });
+    expect(getStackCounts(pile)).toEqual({ plates: 1, bowls: 0 });
+  });
+
+  it("keeps the dark bowls of ramen", () => {
+    const k = kit();
+    const pile = filled(k, RACK, 0, 1);
+    darkenStackedBowls(pile, k);
+    const colour = () => pile.geometry.getAttribute("color");
+    const dark = colour().getX(0);
+    setArrivingDish(pile, { kind: "bowl", at: new Vector3() });
+    const aloft = colour();
+    let light = 0;
+    for (let i = aloft.count / 2; i < aloft.count; i += 1) light = Math.max(light, aloft.getZ(i));
+    expect(dark).toBeLessThan(0.2);
+    expect(light).toBeLessThan(0.3);
+  });
+
+  it("is a no-op on models without a pile", () => {
+    const pot = kit().registry.createSync("cookware:pot");
+    expect(() => setArrivingDish(pot, { kind: "plate", at: new Vector3() })).not.toThrow();
   });
 });

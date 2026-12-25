@@ -1,7 +1,9 @@
 import {
   BufferAttribute,
   BufferGeometry,
+  DynamicDrawUsage,
   Mesh,
+  Sphere,
   Vector3,
   type Object3D,
   type TypedArray,
@@ -52,6 +54,9 @@ const LEAN_TURN = Math.PI / 3;
 const DIRTY_YAW = 0.3;
 /** Every other dish, from the top down, is a little darker. */
 const ODD_TINT = 0.88;
+
+/** How far from its pile an arriving dish may be, in the pile's space. */
+const ARRIVAL_REACH = 4;
 
 /** Name of the one mesh that draws a pile. */
 const STACK = "stack";
@@ -206,18 +211,54 @@ function piecesOf(make: Make, kind: ContainerId, counts: DishCounts): Piece[] {
   const count = counts[kind];
   const { kit, options, lacquer } = make;
   const { dirty } = options;
-  const [rim, full] =
+  const full = wholeDish(make, kind);
+  const rim =
     kind === "plate"
-      ? [plateRimGeometry(kit, dirty), plateGeometry(kit, dirty)]
+      ? plateRimGeometry(kit, dirty)
       : lacquer
-        ? [lacquerRimGeometry(kit, dirty), lacquerBowlGeometry(kit, dirty)]
-        : [bowlRimGeometry(kit, dirty), bowlGeometry(kit, dirty)];
+        ? lacquerRimGeometry(kit, dirty)
+        : bowlRimGeometry(kit, dirty);
   return Array.from({ length: count }, (_, i) => ({
     geometry: i === count - 1 ? full : rim,
     at: footOf(options, kind, i, counts),
     yaw: pose(i, dirty).yaw,
     tint: (count - 1 - i) % 2 === 1 ? ODD_TINT : 1,
   }));
+}
+
+/** The whole dish of a kind: the top one of a pile. */
+function wholeDish({ kit, options, lacquer }: Make, kind: ContainerId): BufferGeometry {
+  if (kind === "plate") return plateGeometry(kit, options.dirty);
+  return lacquer ? lacquerBowlGeometry(kit, options.dirty) : bowlGeometry(kit, options.dirty);
+}
+
+/** The steepest that a face of the foot of a bowl looks: its wall looks less far down. */
+const FOOT_NORMAL = -0.75;
+
+/**
+ * A dish in the air. The foot of a bowl is left out: it is never seen from above, and the frame of the largest kitchen
+ * has no triangles to spare for it.
+ */
+function dishAloft(make: Make, kind: ContainerId): BufferGeometry {
+  const whole = wholeDish(make, kind);
+  if (kind === "plate") return whole;
+  const id = `stack:aloft:${make.lacquer ? "lacquer" : "bowl"}:${String(make.options.dirty)}`;
+  return make.kit.geometries.get(id, () => {
+    const [p, n] = [whole.getAttribute("position"), whole.getAttribute("normal")];
+    const keep: number[] = [];
+    for (let i = 0; i < p.count; i += 3) {
+      const down = (n.getY(i) + n.getY(i + 1) + n.getY(i + 2)) / 3;
+      if (down > FOOT_NORMAL) keep.push(i, i + 1, i + 2);
+    }
+    const out = new BufferGeometry();
+    for (const name of ["position", "normal", "uv", "color"]) {
+      const from = whole.getAttribute(name);
+      const size = from.itemSize;
+      const data = keep.flatMap((v) => Array.from(from.array.slice(v * size, (v + 1) * size)));
+      out.setAttribute(name, new BufferAttribute(new Float32Array(data), size));
+    }
+    return out;
+  });
 }
 
 /** The geometry of a make with so many dishes (at least one), from the kit's cache. */
@@ -248,6 +289,15 @@ function pileOf(object: Object3D): Mesh | null {
   const stack = object.getObjectByName(STACK);
   return stack instanceof Mesh && stack.userData["stack"] !== undefined ? stack : null;
 }
+/** A dish on its way to a pile: the pile's own geometry with that dish as its last piece. */
+interface Arrival {
+  readonly kind: ContainerId;
+  readonly geometry: BufferGeometry;
+  readonly dish: BufferGeometry;
+}
+const ARRIVALS = new WeakMap<Mesh, Arrival>();
+const arrivalPoint = new Vector3();
+
 const infoOf = (stack: Mesh): StackInfo => stack.userData["stack"] as StackInfo;
 
 /** How many of a kind to draw: whole, not below 0, not above what the pile holds. */
@@ -255,6 +305,8 @@ const shown = (wanted: number, most: number): number =>
   Math.max(0, Math.min(Math.floor(Number.isFinite(wanted) ? wanted : 0), most));
 
 function show(stack: Mesh, make: Make, plates: number, bowls: number): void {
+  ARRIVALS.get(stack)?.geometry.dispose();
+  ARRIVALS.delete(stack);
   stack.userData["stack"] = { ...infoOf(stack), plates, bowls };
   stack.visible = plates + bowls > 0;
   // An empty pile is hidden and keeps the geometry it had.
@@ -302,6 +354,55 @@ export function setStackCounts(
   const plates = shown(counts.plates, info.maxPlates);
   const bowls = shown(counts.bowls, info.maxBowls);
   if (plates !== info.plates || bowls !== info.bowls) show(stack, make, plates, bowls);
+}
+
+/**
+ * Draws one more dish on its way to a model's pile, its foot at the world point `at`; null when there is none any more.
+ * It is part of the pile's one mesh, in the pile's own scale, so it costs no draw call and no shader. The counts do not
+ * include it: set them when it has landed (that takes it away as well). A no-op on models without a pile.
+ */
+export function setArrivingDish(
+  object: Object3D,
+  arriving: { readonly kind: ContainerId; readonly at: Vector3 } | null,
+): void {
+  const stack = pileOf(object);
+  const make = stack === null ? undefined : MAKE_OF.get(stack.geometry);
+  if (stack === null || make === undefined) return;
+  const { plates, bowls } = infoOf(stack);
+  let arrival = ARRIVALS.get(stack);
+  if (arriving === null) {
+    if (arrival !== undefined) show(stack, make, plates, bowls);
+    return;
+  }
+  if (arrival?.kind !== arriving.kind) {
+    const counts = { plate: plates, bowl: bowls };
+    const dish = dishAloft(make, arriving.kind);
+    const geometry = join([
+      ...piecesOf(make, "plate", counts),
+      ...piecesOf(make, "bowl", counts),
+      { geometry: dish, at: [0, 0, 0], yaw: 0, tint: 1 },
+    ]);
+    (geometry.getAttribute("position") as BufferAttribute).setUsage(DynamicDrawUsage);
+    // Wide enough for the whole way: it must not be left out for being where it was.
+    geometry.boundingSphere = new Sphere(new Vector3(), ARRIVAL_REACH);
+    MAKE_OF.set(geometry, make);
+    ARRIVALS.get(stack)?.geometry.dispose();
+    arrival = { kind: arriving.kind, geometry, dish };
+    ARRIVALS.set(stack, arrival);
+    stack.geometry = geometry;
+    stack.visible = true;
+  }
+  stack.updateWorldMatrix(true, false);
+  const { x, y, z } = stack.worldToLocal(arrivalPoint.copy(arriving.at));
+  const position = arrival.geometry.getAttribute("position") as BufferAttribute;
+  const from = arrival.dish.getAttribute("position").array;
+  const start = position.array.length - from.length;
+  for (let i = 0; i < from.length; i += 3) {
+    position.array[start + i] = (from[i] ?? 0) + x;
+    position.array[start + i + 1] = (from[i + 1] ?? 0) + y;
+    position.array[start + i + 2] = (from[i + 2] ?? 0) + z;
+  }
+  position.needsUpdate = true;
 }
 
 /** How many plates and bowls a model shows; null for a model without a pile. */

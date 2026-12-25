@@ -1,7 +1,7 @@
 import { listLevels, STATION_TYPES } from "@kc/game-content";
 import { Group, InstancedMesh, Matrix4, Scene, Vector3, type Object3D } from "three";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { setStackCounts } from "../cookware/stacks";
+import { setArrivingDish, setStackCounts, stackPoint } from "../cookware/stacks";
 import { layoutFromAscii } from "../environments/ascii-layout";
 import { buildLevel, type LevelView } from "../environments/level-builder";
 import { findWaterPlanes } from "../environments/water-plane";
@@ -225,7 +225,7 @@ const ITEM_KEYS = ALL_MODEL_KEYS.filter((k) => {
 /**
  * A level with everything on the move, all the dishes of the stage in every place that can hold them (the clean
  * stacks, the dirty return, the sink and the dish rack, all at once), four chefs, 40 items, every effect, text and
- * overlays, and an outline, after one second. The outline counts with the most draw calls that any station of the stage
+ * overlays, and an outline, after one second. The last dish of the rack is still on its way there from the sink. The outline counts with the most draw calls that any station of the stage
  * takes and with the most triangles, though these may be two stations.
  *
  * Left out: the running water of the sink, and lit stoves and grills. With the water, 3 of the 30 stages would pass 140
@@ -246,6 +246,18 @@ function busyFrame(
   for (const s of layout.stations) {
     setStackCounts(level.station(s.id), dishes);
     setStackCounts(level.stationProxy(s.id), dishes);
+    // The last dish of the rack is still on its way there, from the sink.
+    if (s.type !== "dish-rack") continue;
+    const rack = level.station(s.id);
+    const kind = dishes.bowls > 0 ? "bowl" : "plate";
+    const { plates, bowls } = dishes;
+    setStackCounts(
+      rack,
+      kind === "bowl" ? { plates, bowls: bowls - 1 } : { plates: plates - 1, bowls },
+    );
+    const at = stackPoint(rack, kind);
+    if (at === null) throw new Error("the dish rack has no pile");
+    setArrivingDish(rack, { kind, at: at.setY(at.y + 0.4) });
   }
   const chefs = CHEF_IDS.slice(0, 4).map((id, i) => {
     const chef = createChef(kit, id, { slot: i as 0 | 1 | 2 | 3 });

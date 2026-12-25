@@ -15,6 +15,7 @@ const FUNCTIONS = [
   "setCookwareLiquid",
   "setStackCounts",
   "getStackCounts",
+  "setArrivingDish",
   "stackPoint",
   "setHeatActive",
   "arrangeContents",
