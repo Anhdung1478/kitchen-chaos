@@ -2,11 +2,10 @@ import { Group, Mesh, type BufferGeometry, type Material, type Object3D } from "
 import { plateGeometry } from "../cookware/containers";
 import { charredCopy } from "../geometry";
 import { formatModelKey, type FilledBreadState } from "../keys";
-import type { RendererKit } from "../kit";
 import { setModelMeta } from "../meta";
 import { createSmokeWisp } from "../props/smoke-wisp";
 import type { ModelContext, ModelRegistry } from "../registry";
-import { banhMiFood, openBanhMi } from "./banh-mi";
+import { banhMiFood, looseBanhMi } from "./banh-mi";
 import type { Has } from "./build";
 import { DISH_FOOTPRINT } from "./shared";
 import { BREAD_FILLINGS, DISH_COMPONENTS, type DishComponentName } from "./table";
@@ -28,13 +27,9 @@ function centred(geometry: BufferGeometry): BufferGeometry {
 type BreadFamily = "filled-bread" | "plated-bread";
 
 /** The sandwich on the ground, or where it lies on the plate of a finished banh mi. */
-function sandwich(
-  kit: RendererKit,
-  family: BreadFamily,
-  fillings: readonly DishComponentName[],
-): BufferGeometry {
+function sandwich(family: BreadFamily, fillings: readonly DishComponentName[]): BufferGeometry {
   const has: Has = (component) => component === "bread" || fillings.includes(component);
-  return family === "plated-bread" ? banhMiFood(kit, has) : centred(openBanhMi(kit, has));
+  return family === "plated-bread" ? banhMiFood(has) : centred(looseBanhMi(has));
 }
 
 function shaded(name: string, geometry: BufferGeometry, material: Material): Mesh {
@@ -47,7 +42,7 @@ function shaded(name: string, geometry: BufferGeometry, material: Material): Mes
 
 /**
  * The open banh mi of the dishes with exactly these fillings, alone or on a plate; burnt, the food is charred like any
- * food.
+ * food, from the geometry of the grilled bread, `grilledKey`.
  */
 function createFilledBread(
   ctx: ModelContext,
@@ -55,14 +50,17 @@ function createFilledBread(
   state: FilledBreadState,
   fillings: readonly DishComponentName[],
   seed: number,
+  grilledKey: string,
 ): Object3D {
   const { geometries, materials } = ctx.kit;
   const plated = family === "plated-bread";
   const geometry = geometries.get(ctx.key, () => {
-    const fresh = sandwich(ctx.kit, family, fillings);
-    if (state === "cooked") return fresh;
-    const burnt = charredCopy(fresh, seed);
-    fresh.dispose();
+    if (state === "cooked") return sandwich(family, fillings);
+    // A bread that burns was grilled before, so what it is burnt from is there, as a rule; it is not changed.
+    const grilled = geometries.peek(grilledKey);
+    const source = grilled ?? sandwich(family, fillings);
+    const burnt = charredCopy(source, seed);
+    if (source !== grilled) source.dispose();
     return plated ? burnt : centred(burnt);
   });
   const group = new Group();
@@ -89,10 +87,11 @@ export function registerFilledBread(registry: ModelRegistry): void {
   for (const [seed, names] of BREAD_FILLINGS.entries()) {
     const fillings = names.map((name) => DISH_COMPONENTS[name].ingredient);
     for (const family of ["filled-bread", "plated-bread"] as const) {
+      const grilledKey = formatModelKey({ family, state: "cooked", fillings });
       for (const state of ["cooked", "burnt"] as const) {
         registry.register(
           formatModelKey({ family, state, fillings }),
-          (ctx) => createFilledBread(ctx, family, state, names, seed),
+          (ctx) => createFilledBread(ctx, family, state, names, seed, grilledKey),
           { replace: true, mode: "template" },
         );
       }

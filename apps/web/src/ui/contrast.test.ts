@@ -88,10 +88,10 @@ describe("the dark patch behind words that stand on no plate", () => {
  */
 describe("the words on the title picture", () => {
   const MEASURED = {
-    picture: "3349fe30029ac251",
-    tagline: "#706167",
-    plate: "#dfd8d4",
-    door: "#665159",
+    picture: "e2edc9eb6f3f66bb",
+    tagline: "#706168",
+    plate: "#dfdddb",
+    door: "#66525e",
   };
   const flat = (rel: string) => read(rel).replace(/\s+/g, " ");
   const authCss = flat("../screens/auth/AuthLayout.module.css");

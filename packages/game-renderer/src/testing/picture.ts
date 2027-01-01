@@ -2,9 +2,12 @@ import { Mesh, Vector3, type Object3D } from "three";
 import { CAMERA_ELEVATION_DEG } from "../scene/camera";
 import type { Vec3 } from "../types";
 
-/** What one pixel of a picture shows: the name of the mesh and the corner colours (linear rgb) of the triangle in front. */
+/** What one pixel of a picture shows: the triangle in front. */
 export interface PicturePixel {
+  /** The name of its mesh, and which triangle of that mesh it is, counted from 0. */
   readonly mesh: string;
+  readonly triangle: number;
+  /** The colours of its corners (linear rgb). */
   readonly corners: readonly [Vec3, Vec3, Vec3];
 }
 
@@ -67,7 +70,7 @@ export function takePicture(
           const slot = y * size + x;
           if (depth <= (depths[slot] ?? 0)) continue;
           depths[slot] = depth;
-          pixel ??= { mesh: node.name, corners: [rgb(ia), rgb(ib), rgb(ic)] };
+          pixel ??= { mesh: node.name, triangle: t / 3, corners: [rgb(ia), rgb(ib), rgb(ic)] };
           pixels[slot] = pixel;
         }
       }

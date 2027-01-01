@@ -1,23 +1,19 @@
 import { Box3, Mesh, type BufferGeometry } from "three";
 import { describe, expect, it } from "vitest";
-import { bakeParts, linearRgb, type PartSpec } from "../geometry";
+import { bakeParts, type PartSpec } from "../geometry";
 import { createRendererKit } from "../kit";
 import { parseModelKey } from "../keys";
 import { getModelMeta } from "../meta";
 import type { ModelContext } from "../registry";
-import type { Vec3 } from "../types";
 import { ingredientModel, type LookBuild } from "./common";
 import { Euler, Vector3 } from "three";
 import {
   centred,
   leafOutline,
   placeGroup,
-  recolorBody,
   rotationFromAxes,
   rotationTo,
   shadedModel,
-  sheet,
-  spread,
 } from "./helpers";
 
 const RED = 0xff0000;
@@ -47,15 +43,6 @@ describe("centred", () => {
   });
 });
 
-describe("sheet", () => {
-  it("faces the side from which its rows run to the right and each row upwards", () => {
-    const flat = sheet(spread(2, -1, 1).map((x) => spread(3, 0, 1).map((y): Vec3 => [x, y, 0])));
-    const normals = flat.getAttribute("normal");
-    expect(normals.count).toBe(2 * 3 * 2 * 3);
-    for (let i = 0; i < normals.count; i += 1) expect(normals.getZ(i)).toBeCloseTo(1, 5);
-  });
-});
-
 describe("placeGroup", () => {
   it("keeps the distances between the parts of the group", () => {
     const group = [box(0, 0, 0), box(0.2, 0, 0, BLUE)];
@@ -68,30 +55,6 @@ describe("placeGroup", () => {
       );
     expect(distance(moved[0] as PartSpec, moved[1] as PartSpec)).toBeCloseTo(0.2, 5);
     expect(moved[0]?.position).toEqual([1, 2, 3]);
-  });
-});
-
-describe("recolorBody", () => {
-  it("changes only the vertices of the base colour", () => {
-    const baked = bakeParts([box(0, 0, 0), box(0.3, 0, 0, BLUE)]);
-    const out = recolorBody(baked, RED, () => [0, 1, 0]);
-    const color = out.getAttribute("color");
-    const pos = out.getAttribute("position");
-    const blue = linearRgb(BLUE);
-    let greens = 0;
-    let blues = 0;
-    for (let i = 0; i < color.count; i += 1) {
-      const rgb = [color.getX(i), color.getY(i), color.getZ(i)];
-      if (pos.getX(i) < 0.15) {
-        expect(rgb).toEqual([0, 1, 0]);
-        greens += 1;
-      } else {
-        expect(rgb[2]).toBeCloseTo(blue[2], 5);
-        blues += 1;
-      }
-    }
-    expect(greens).toBeGreaterThan(0);
-    expect(blues).toBeGreaterThan(0);
   });
 });
 

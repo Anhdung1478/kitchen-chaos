@@ -16,6 +16,7 @@ import {
   SLOT_COLOR_HEX,
   THEMES,
 } from "./palette.js";
+import { CUCUMBER_PAINT, HERBS_HEAP_PAINT } from "./paint-produce.js";
 import { PIECE_LAYOUTS } from "./proportions.js";
 
 function distance(a: number, b: number): number {
@@ -62,6 +63,11 @@ const CRATES: Record<LevelTheme, readonly IngredientId[]> = {
   "test-kitchen": INGREDIENT_IDS,
 };
 
+/** A `"#rrggbb"` colour of a paint file as the number the other tables hold. */
+function asNumber(hex: string): number {
+  return Number.parseInt(hex.slice(1), 16);
+}
+
 function dominantCooked(id: IngredientId): number | undefined {
   const food: Readonly<Record<string, number>> = FOOD[id];
   return food["cooked"] ?? food["broth"] ?? food["sauce"];
@@ -86,12 +92,15 @@ describe("palette contrast", () => {
       return 0.2126 * r + 0.7152 * g + 0.0722 * b;
     };
     const counter = luminance(THEMES["night-market"].counterTop) + 0.05;
-    const { cucumber, herbs } = FOOD;
     // The skin is half stripe, the heap a third each: by the light of the whole, at the size it has in the game.
     for (const [name, colors] of Object.entries({
-      cucumber: [cucumber.raw, cucumber.stripe],
-      herbs: [herbs.raw],
-      "chopped herbs": [herbs.choppedMound, herbs.chopped, herbs.choppedLight],
+      cucumber: [CUCUMBER_PAINT.skin, CUCUMBER_PAINT.stripe].map(asNumber),
+      herbs: [FOOD.herbs.raw],
+      "chopped herbs": [
+        HERBS_HEAP_PAINT.choppedDeep,
+        HERBS_HEAP_PAINT.chopped,
+        HERBS_HEAP_PAINT.choppedLight,
+      ].map(asNumber),
     })) {
       const mean = colors.reduce((sum, hex) => sum + luminance(hex), 0) / colors.length;
       expect((mean + 0.05) / counter, name).toBeGreaterThanOrEqual(1.6);

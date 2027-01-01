@@ -1,5 +1,4 @@
 import type { BufferGeometry } from "three";
-import type { RendererKit } from "../kit";
 import { banhMiFood } from "./banh-mi";
 import { curryFood } from "./curry";
 import { phoBroth, phoFood } from "./pho";
@@ -12,12 +11,12 @@ import { dishComponents, type DishComponentName, type DishFamily, type DishId } 
 export type Has = (component: DishComponentName) => boolean;
 
 export interface FamilyBuilder {
-  readonly food: (kit: RendererKit, has: Has) => BufferGeometry;
+  readonly food: (has: Has) => BufferGeometry;
   /** The broth of a soup, drawn with the liquid material as its own mesh: the same for the whole family. */
-  readonly broth?: (kit: RendererKit) => BufferGeometry;
+  readonly broth?: () => BufferGeometry;
 }
 
-/** One builder per family. */
+/** One builder per family. Every call makes a new geometry. */
 export const FAMILY_BUILDERS: Readonly<Record<DishFamily, FamilyBuilder>> = {
   "banh-mi": { food: banhMiFood },
   rice: { food: riceFood },

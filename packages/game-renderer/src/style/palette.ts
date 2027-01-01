@@ -67,50 +67,19 @@ export type ChefStyle = (typeof CHEF_STYLES)[ChefId];
 export const FOOD = {
   bread: {
     raw: 0xf0bb68,
-    rawUnder: 0xcf8f42,
-    slash: 0xffefcf,
-    /** The cut face of bread that is open: warmer than the slashes, so that egg white stands off it. */
-    crumb: 0xf7d695,
-    cooked: 0xd08a34,
-    cookedUnder: 0x9c5a22,
-    grillMark: 0x5a3114,
   },
   pork: {
     raw: 0xf4a3a0,
-    fat: 0xfff0e6,
-    rind: 0xdb9a72,
-    /** Slices of grilled pork, loose or in a finished dish: pink with white fat, so that they stand off brown bread. */
-    served: 0xea7f78,
-    servedFat: 0xffeee0,
-    grillMark: 0x4a2a1a,
-    burntFat: 0x695a50,
   },
   cucumber: {
     raw: 0x2f8a3a,
-    stripe: 0x8ccf66,
-    /** The cut end of the whole cucumber, and the ring of seeds in it. */
-    cut: 0xdff0b8,
-    cutRing: 0xa9d27a,
-    burntCut: 0x6f6233,
     flesh: 0xcfe9a0,
-    seeds: 0xa8cf6f,
-    stem: 0x5a7a2a,
   },
   carrot: {
     raw: 0xf26b1d,
-    tip: 0xe85d12,
     groove: 0xd4550f,
     flesh: 0xff8c2e,
-    core: 0xffcf7d,
-    cooked: 0xc94a10,
-    cookedFlesh: 0xe2601a,
-    cookedCore: 0xffab45,
-    /** The cut faces of boiled carrot in a finished curry: brighter than the sauce round them. */
-    served: 0xff6420,
     leaf: 0x4fae3b,
-    /** What is left of a colour on burnt food, here and below: enough to tell what it was. */
-    burntLeaf: 0x45561f,
-    burntCore: 0x8a4512,
   },
   onion: {
     raw: 0xa8386e,
@@ -122,76 +91,32 @@ export const FOOD = {
     neck: 0xe8d2b0,
     neckFold: 0xcfa878,
     root: 0xd9c7a0,
-    /** Diced in fried rice: almost white, because pink or purple bits look like meat there. */
-    served: 0xfcf7fd,
-    servedEdge: 0xc79bc0,
   },
   rice: {
     raw: 0xbf9f70,
     rim: 0xdcc79c,
     band: 0xc0392b,
-    grain: 0xfbfaf4,
-    /** Between the grains, in the sack and in the bowl. */
-    grainShade: 0xded4bd,
     cooked: 0xfffdf6,
     cookedShade: 0xe8e0d0,
-    /** The foot of a dome on a plate, and the shadow it throws there: they make it stand up seen from above. */
-    cookedFoot: 0x9f9680,
-    shadow: 0x7f8590,
-    fried: 0xfff2bd,
-    friedShade: 0xf2c65a,
-    friedFoot: 0xb98a35,
   },
   egg: {
     raw: 0xf5d5b0,
-    shine: 0xffffff,
-    white: 0xffffff,
     crisp: 0xf3d9a0,
     yolk: 0xffbf1f,
-    boiledWhite: 0xfdfaf2,
-    boiledYolk: 0xf7c548,
-    burntYolk: 0x82490c,
   },
   "soup-bones": {
     raw: 0xefe3c6,
-    marrow: 0xd8a483,
     broth: 0xe9c160,
-    fat: 0xfff0b4,
-    /** Inside a drop of fat: between the broth and its pale ring. */
-    eye: 0xf1d07c,
-    /** The soup of pho, a stronger amber, so that pale noodles stand off it. */
-    amber: 0xe0a83e,
-    amberEye: 0xe9b04c,
-    /** The cloudy soup of ramen, tan where pho is clear amber. */
-    rich: 0xbd7f45,
-    richEye: 0xcd965c,
   },
   "rice-noodles": {
     raw: 0xf6f1e2,
-    /** The sides of a ribbon, here and below: they draw a line between one noodle and the next. */
-    rawEdge: 0xa9aca8,
-    band: 0x3e6fd8,
-    cooked: 0xfbf8ef,
-    cookedEdge: 0xb8b3a4,
   },
-  beef: { raw: 0xc8323c, marbling: 0xffd9d9, rim: 0xf2c2b0, slice: 0xc02833, sliceEdge: 0xf3cdbd },
+  beef: { raw: 0xc8323c },
   herbs: {
     raw: 0x3f9a44,
-    /** The younger leaves at the ends of the stems, and the vein of every leaf. */
-    leafLight: 0x6cbf58,
-    vein: 0x9ad07c,
-    stem: 0x5fbf4a,
     mound: 0x2a9a48,
-    /** Chopped: cool greens, so that they are not lettuce, from dark to light, so that they show on any counter. */
-    choppedMound: 0x2a9450,
-    chopped: 0x3dbd64,
-    choppedLight: 0x7ae695,
-    /** The whole sprig on the heap: a leaf green, off the cool greens under it. */
-    sprig: 0x4fca5c,
-    string: 0xe8d9b0,
-    burntLeaf: 0x38441b,
   },
-  "rice-paper": { raw: 0xe6ece4, ridge: 0x9db0a9, rim: 0xfafcf6 },
+  "rice-paper": { raw: 0xe6ece4 },
   shrimp: {
     raw: 0xf6d3cf,
     band: 0x5e3550,
@@ -200,38 +125,18 @@ export const FOOD = {
     cookedStripe: 0xffd1c1,
     cookedTail: 0xff5230,
   },
-  lettuce: { raw: 0x8fd14f, inner: 0xc9ef8a, rib: 0xf3fbd9, outer: 0x5fae34, burntRib: 0x6b6636 },
-  "wheat-noodles": { raw: 0xf2c75c, wave: 0xe8b847, cooked: 0xffe48f },
+  lettuce: { raw: 0x8fd14f },
+  "wheat-noodles": { raw: 0xf2c75c },
   chicken: {
     raw: 0xf5cb8c,
-    streak: 0xfde6c6,
-    bone: 0xfffaee,
-    cooked: 0xecb97e,
-    cookedSkin: 0xc9803a,
-    burntBone: 0x5e564c,
-    /** Boiled chicken in a finished dish: paler than on its own, so that it stands off broth, curry and both kinds of noodles. */
-    served: 0xf4cf9a,
-    servedShade: 0xd09a58,
   },
   potato: {
     raw: 0xb27b42,
-    mottle: 0x946332,
-    eye: 0x6b4626,
     flesh: 0xfff3cf,
-    cooked: 0xffe8a0,
-    cookedSkin: 0x94632f,
-    burntFlesh: 0x59400f,
-    /** Boiled potato in a finished curry: a clearer yellow than the sauce round it. */
-    served: 0xffd65a,
   },
   "curry-block": {
     raw: 0xdd9f1f,
-    base: 0xa66a10,
-    foil: 0xdfe4ea,
-    foilShade: 0xaab2bd,
     sauce: 0xb95f16,
-    /** Coconut cream stirred into the sauce. */
-    swirl: 0xffe2a8,
   },
 } as const;
 

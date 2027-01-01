@@ -26,13 +26,13 @@ function createDish(ctx: ModelContext, id: DishId): Object3D {
   const container = DISH_FAMILIES[family].container === "plate" ? plateGeometry(kit, false) : bowl;
   dish.add(part("container", container, materials.glossy));
   if (broth) {
-    const surface = geometries.get(`dish:${family}:broth`, () => broth(kit));
+    const surface = geometries.get(`dish:${family}:broth`, broth);
     dish.add(part("broth", surface, materials.liquid));
   }
   dish.add(
     part(
       "food",
-      geometries.get(`dish:${id}:food`, () => food(kit, hasOf(id))),
+      geometries.get(`dish:${id}:food`, () => food(hasOf(id))),
       materials.glossy,
     ),
   );

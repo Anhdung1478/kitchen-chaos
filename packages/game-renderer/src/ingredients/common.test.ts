@@ -1,7 +1,7 @@
 import { Mesh } from "three";
 import { describe, expect, it } from "vitest";
 import { createRendererKit } from "../kit";
-import { linearRgb, triangleCount } from "../geometry";
+import { triangleCount } from "../geometry";
 import { getModelMeta } from "../meta";
 import { measure } from "../testing/model-assertions";
 import { burntModel, ingredientModel, pieces, registerIngredient } from "./common";
@@ -76,28 +76,6 @@ describe("burntModel", () => {
     expect(meshes).toBe(2);
     expect(getModelMeta(object)).toMatchObject({ layer: "base", pieces: 1 });
     expect(m.box.min.y).toBeCloseTo(0, 5);
-    kit.dispose();
-  });
-
-  it("leaves the parts named as cues in their scorched colour", () => {
-    const kit = createRendererKit();
-    const [bone, ash] = [0xffffff, 0x5e564c];
-    const twoParts = () => {
-      const { parts, ...rest } = lowBox();
-      return { ...rest, parts: [...parts, ...parts.map((part) => ({ ...part, color: bone }))] };
-    };
-    const object = burntModel(contextFor(kit, "ingredient:bread:burnt"), "bread", twoParts, [
-      [bone, ash],
-    ]);
-    const color = (object.children[0] as Mesh).geometry.getAttribute("color");
-    const [r] = linearRgb(ash);
-    const painted = Array.from(
-      { length: color.count },
-      (_, i) => Math.abs(color.getX(i) - r) < 1e-3,
-    );
-    // The second box is the bone: all of it is ash, and nothing before it is painted.
-    expect(painted.slice(color.count / 2).every(Boolean)).toBe(true);
-    expect(painted.slice(0, color.count / 2).some(Boolean)).toBe(false);
     kit.dispose();
   });
 });

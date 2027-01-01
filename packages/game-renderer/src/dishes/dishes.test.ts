@@ -5,7 +5,9 @@ import { linearRgb, triangleCount } from "../geometry";
 import { RECIPE_IDS, type RecipeId } from "../keys";
 import { createRendererKit, type RendererKit } from "../kit";
 import { getModelMeta } from "../meta";
-import { FOOD, PALETTE } from "../style/palette";
+import { tones, type Rgb } from "../paint";
+import { FOOD } from "../style/palette";
+import { PAINT_EGG, PAINT_PORK } from "../style/paint-proteins";
 import {
   expectDeterministic,
   expectFitsFootprint,
@@ -17,7 +19,7 @@ import {
 } from "../testing/model-assertions";
 import { takePicture } from "../testing/picture";
 import type { Vec3 } from "../types";
-import { tint } from "./compose";
+import { componentRanges } from "./serve";
 import {
   BREAD_FILLINGS,
   DISH_COMPONENTS,
@@ -47,46 +49,47 @@ const inBowl = (recipe: RecipeId): boolean =>
  * BUDGETS.dish (5000).
  */
 const TRIANGLES: Readonly<Record<RecipeId, number>> = {
-  "banh-mi-pork": 2896,
-  "banh-mi-egg": 2216,
-  "banh-mi-pork-lettuce": 3092,
-  "banh-mi-pork-cucumber": 3576,
-  "banh-mi-egg-cucumber": 2332,
-  "banh-mi-veggie": 2236,
-  "banh-mi": 3002,
-  "banh-mi-pork-egg": 3168,
-  "rice-egg": 1322,
-  "rice-pork": 2430,
-  "fried-rice-carrot": 3090,
-  "fried-rice-onion": 1914,
-  "rice-pork-cucumber": 2726,
-  "fried-rice": 3294,
-  "rice-pork-egg": 3018,
-  "pho-plain": 2148,
-  "pho-beef": 3348,
-  "pho-chicken": 2812,
-  "pho-bo": 3308,
-  "pho-chicken-herbs": 3372,
-  "rolls-shrimp": 3432,
-  "rolls-shrimp-lettuce": 3960,
-  "rolls-veggie": 2976,
-  "rolls-pork": 3840,
-  "spring-rolls": 4542,
-  "rolls-pork-noodles": 4422,
-  "ramen-plain": 2352,
-  "ramen-egg": 2940,
-  "ramen-chicken": 3016,
-  "ramen-shrimp": 3564,
-  ramen: 3604,
-  "ramen-shrimp-egg": 3748,
-  "curry-plain": 1474,
-  "curry-chicken": 1878,
-  "curry-potato": 2294,
-  "curry-rice": 2526,
-  "curry-veggie": 2598,
+  "banh-mi-pork": 2549,
+  "banh-mi-egg": 2102,
+  "banh-mi-pork-lettuce": 2973,
+  "banh-mi-pork-cucumber": 2632,
+  "banh-mi-egg-cucumber": 2222,
+  "banh-mi-veggie": 2367,
+  "banh-mi": 3313,
+  "banh-mi-pork-egg": 2750,
+  "rice-egg": 1850,
+  "rice-pork": 2523,
+  "fried-rice-carrot": 3302,
+  "fried-rice-onion": 2597,
+  "rice-pork-cucumber": 3060,
+  "fried-rice": 3298,
+  "rice-pork-egg": 2977,
+  "pho-plain": 2003,
+  "pho-beef": 2867,
+  "pho-chicken": 2610,
+  "pho-bo": 3044,
+  "pho-chicken-herbs": 2787,
+  "rolls-shrimp": 2157,
+  "rolls-shrimp-lettuce": 2793,
+  "rolls-veggie": 2528,
+  "rolls-pork": 2412,
+  "spring-rolls": 3261,
+  "rolls-pork-noodles": 2880,
+  "ramen-plain": 2339,
+  "ramen-egg": 3023,
+  "ramen-chicken": 3079,
+  "ramen-shrimp": 3206,
+  ramen: 3421,
+  "ramen-shrimp-egg": 3259,
+  "curry-plain": 1987,
+  "curry-chicken": 2614,
+  "curry-potato": 2584,
+  "curry-rice": 3036,
+  "curry-veggie": 2938,
 };
 const GROWTH = 1.1;
-const MEDIAN_CEILING = 3300;
+/** The dishes stand between rice with a fried egg (1850) and a full bowl of ramen (3421): the one in the middle has 2787. */
+const MEDIAN_CEILING = 2850;
 
 function child(dish: Object3D, name: string): Mesh {
   const found = dish.getObjectByName(name);
@@ -94,115 +97,43 @@ function child(dish: Object3D, name: string): Mesh {
   return found;
 }
 
-const isColor = (rgb: Vec3, hex: number): boolean => {
-  const want = linearRgb(hex);
-  return want.every((v, i) => Math.abs(v - (rgb[i] ?? 0)) < 1e-3);
-};
-
-/** Number of vertices whose colour is `hex`. */
-function vertices(geometry: BufferGeometry, hex: number): number {
-  const color = geometry.getAttribute("color");
-  let n = 0;
-  for (let i = 0; i < color.count; i += 1) {
-    if (isColor([color.getX(i), color.getY(i), color.getZ(i)], hex)) n += 1;
-  }
-  return n;
-}
-
-/** The colours only this component has, whatever the dish: a dish shows a component exactly when it shows these. */
-const MARKS: Readonly<Record<Exclude<DishComponentName, "broth">, readonly number[]>> = {
-  bread: [
-    FOOD.bread.slash,
-    FOOD.bread.crumb,
-    FOOD.bread.raw,
-    FOOD.bread.grillMark,
-    FOOD.bread.cooked,
-  ],
-  pork: [FOOD.pork.served, FOOD.pork.servedFat, FOOD.pork.grillMark],
-  "fried-egg": [FOOD.egg.yolk, FOOD.egg.white, FOOD.egg.crisp],
-  "boiled-egg": [FOOD.egg.boiledYolk, FOOD.egg.boiledWhite],
-  rice: [FOOD.rice.cooked],
-  "rice-noodles": [FOOD["rice-noodles"].cooked],
-  "wheat-noodles": [FOOD["wheat-noodles"].cooked],
-  chicken: [FOOD.chicken.served, FOOD.chicken.servedShade],
-  potato: [FOOD.potato.served, FOOD.potato.cookedSkin],
-  "boiled-carrot": [FOOD.carrot.served, FOOD.carrot.cooked],
-  curry: [FOOD["curry-block"].sauce, FOOD["curry-block"].swirl],
-  shrimp: [FOOD.shrimp.cookedStripe, FOOD.shrimp.cookedTail, FOOD.shrimp.cooked],
-  paper: [FOOD["rice-paper"].raw],
-  beef: [FOOD.beef.slice, FOOD.beef.sliceEdge],
-  herbs: [
-    FOOD.herbs.choppedMound,
-    FOOD.herbs.chopped,
-    FOOD.herbs.choppedLight,
-    FOOD.herbs.raw,
-    FOOD.herbs.stem,
-  ],
-  lettuce: [FOOD.lettuce.raw, FOOD.lettuce.inner, FOOD.lettuce.outer],
-  cucumber: [FOOD.cucumber.raw, FOOD.cucumber.flesh, FOOD.cucumber.seeds],
-  carrot: [FOOD.carrot.raw],
-  onion: [FOOD.onion.raw, FOOD.onion.flesh, FOOD.onion.served, FOOD.onion.servedEdge],
-};
-type Marked = keyof typeof MARKS;
-const MARKED = Object.keys(MARKS) as Marked[];
-
-/** Components painted with a gradient: every colour between these two is theirs too. */
-const BLENDS: Partial<Record<Marked, readonly [number, number]>> = {
-  lettuce: [FOOD.lettuce.raw, FOOD.lettuce.outer],
-  shrimp: [FOOD.shrimp.cooked, FOOD.shrimp.cookedTail],
-  chicken: [FOOD.chicken.servedShade, FOOD.chicken.served],
-};
-
-const isBetween = (rgb: Vec3, [a, b]: readonly [number, number]): boolean => {
-  const from = linearRgb(a);
-  const step = linearRgb(b).map((v, i) => v - (from[i] ?? 0));
-  const along = step.reduce((s, d, i) => s + d * ((rgb[i] ?? 0) - (from[i] ?? 0)), 0);
-  const t = Math.min(1, Math.max(0, along / step.reduce((s, d) => s + d * d, 0)));
-  return step.every((d, i) => Math.abs((from[i] ?? 0) + d * t - (rgb[i] ?? 0)) < 1e-3);
-};
+type Marked = Exclude<DishComponentName, "broth">;
+/** Every component that is part of a food mesh. */
+const MARKED = (Object.keys(DISH_COMPONENTS) as DishComponentName[]).filter(
+  (c): c is Marked => c !== "broth",
+);
 
 type Pixel = ReturnType<typeof takePicture>[number];
-
-/** Whether an icon's pixel shows this component. */
-function isOf(pixel: Pixel, component: Marked): boolean {
-  if (pixel?.mesh !== "food") return false;
-  const blend = BLENDS[component];
-  return pixel.corners.some(
-    (c) =>
-      MARKS[component].some((hex) => isColor(c, hex)) ||
-      (blend !== undefined && isBetween(c, blend)),
-  );
+type Seen = NonNullable<Pixel>;
+/** A picture of a model at the size of an order card's icon, and which component each pixel of its food shows. */
+interface Icon {
+  readonly pixels: readonly Pixel[];
+  /** The component of a pixel; undefined beside the food. */
+  readonly component: (pixel: Pixel) => DishComponentName | undefined;
+  /** The pixels that show a component. */
+  readonly of: (component: DishComponentName) => readonly Seen[];
 }
-
-/** The small part that names a component: without its yolk an egg is a white patch, without its marks pork is a slab. */
-const DETAILS: Partial<Record<DishComponentName, number>> = {
-  "fried-egg": FOOD.egg.yolk,
-  "boiled-egg": FOOD.egg.boiledYolk,
-  pork: FOOD.pork.grillMark,
-  shrimp: FOOD.shrimp.cookedStripe,
-};
-/** The least of such a detail: a dot of about 3.5 x 3.5 pixels, the size of a full stop that can still be seen. */
-const MIN_DETAIL = 12;
-
-/** Fried rice is golden, so it shows no plain rice colour. */
-const isFried = (recipe: RecipeId): boolean =>
-  dishComponents(recipe).some((c) => c === "carrot" || c === "onion") &&
-  DISH_TABLE[recipe].family === "rice";
 
 /** An order card's icon: 56 pixels wide, the plate (0.67 tiles) and a small margin inside. */
 const ICON_PX = 56;
 const ICON_SPAN = 0.78;
-/** The least a component may cover of the 56 x 56 icon: about 5 x 5 pixels. */
-const MIN_PIXELS = 24;
-/**
- * What tells a dish from the same dish without one component must be a patch of at least 10 x 10 pixels, the size of the
- * smallest letter that is read at a glance, and of plainly another colour than what the other dish shows there: 20 units
- * of CIE L*a*b*, where 2 can just be told side by side and 10 is a lighter or darker shade of the same.
- */
-const MIN_PATCH = 100;
-const MIN_COLOR = 20;
-/** Less for the vegetables in fried rice: small dice all over it, because larger pieces look like meat. */
-const MIN_DICED = 60;
+
+/** The food geometry says which of its triangles are whose (`componentRanges`), the picture which triangle is in front. */
+function iconOf(model: Object3D): Icon {
+  const pixels = takePicture(model, ICON_PX, ICON_SPAN);
+  const ranges = componentRanges(child(model, "food").geometry);
+  const component: Icon["component"] = (pixel) => {
+    if (pixel === null || pixel.mesh === "container") return undefined;
+    if (pixel.mesh === "broth") return "broth";
+    return ranges.find(({ from, to }) => pixel.triangle >= from && pixel.triangle < to)?.component;
+  };
+  return {
+    pixels,
+    component,
+    of: (wanted) =>
+      pixels.filter((pixel): pixel is Seen => pixel !== null && component(pixel) === wanted),
+  };
+}
 
 /** The mean colour of a pixel in CIE L*a*b* (D65). */
 function lab(corners: readonly Vec3[]): Vec3 {
@@ -214,6 +145,66 @@ function lab(corners: readonly Vec3[]): Vec3 {
   const z = f((0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.089);
   return [116 * y - 16, 500 * (x - y), 200 * (y - z)];
 }
+/** How far two colours are from each other to the eye. */
+function apart(one: readonly Vec3[], other: readonly Vec3[]): number {
+  const [a, b] = [lab(one), lab(other)];
+  return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+}
+
+const EGG = tones(PAINT_EGG);
+const PORK = tones(PAINT_PORK);
+/**
+ * The small part that names a component: without its yolk an egg is a white patch, without its marks pork is a slab. A
+ * pixel of the component shows it when its colour is nearer to one of `own` than to any colour of the `rest`.
+ */
+const DETAILS: Partial<
+  Record<DishComponentName, { readonly own: readonly Rgb[]; readonly rest: readonly Rgb[] }>
+> = {
+  "fried-egg": {
+    own: [EGG.yolk, EGG.yolkRim, EGG.yolkTop],
+    rest: [EGG.white, EGG.whiteWarm, EGG.cream, EGG.crisp, EGG.brown, EGG.burnt],
+  },
+  "boiled-egg": {
+    own: [EGG.yolkChalk, EGG.yolkSet, EGG.yolkSoft],
+    rest: [EGG.boiledFace, EGG.boiledSkin, EGG.boiledShade],
+  },
+  pork: {
+    own: [PORK.char],
+    rest: [PORK.sear, PORK.roastDeep, PORK.roast, PORK.roastLight, PORK.crackle, PORK.crust],
+  },
+  shrimp: {
+    own: [linearRgb(FOOD.shrimp.cookedStripe)],
+    rest: [linearRgb(FOOD.shrimp.cooked), linearRgb(FOOD.shrimp.cookedTail)],
+  },
+};
+function showsDetail(pixel: Seen, { own, rest }: NonNullable<(typeof DETAILS)["pork"]>): boolean {
+  const nearest = (colours: readonly Rgb[]): number =>
+    Math.min(...colours.map((c) => apart(pixel.corners, [c])));
+  return nearest(own) < nearest(rest);
+}
+/** The least of such a detail: a dot of about 3.5 x 3.5 pixels, the size of a full stop that can still be seen. */
+const MIN_DETAIL = 12;
+
+/** What is green: no dish without one of `GREENS` may have any, whatever it says of its triangles. */
+const isGreen = ([, a, b]: Vec3): boolean => a < -18 && b > 8;
+const GREENS: readonly DishComponentName[] = ["lettuce", "cucumber", "herbs"];
+
+/** Whether the rice of a dish is fried: then its vegetables are small dice all over it. */
+const isFried = (recipe: RecipeId): boolean =>
+  dishComponents(recipe).some((c) => c === "carrot" || c === "onion") &&
+  DISH_TABLE[recipe].family === "rice";
+
+/** The least a component may cover of the 56 x 56 icon: about 5 x 5 pixels. */
+const MIN_PIXELS = 24;
+/**
+ * What tells a dish from the same dish without one component must be a patch of at least 10 x 10 pixels, the size of the
+ * smallest letter that is read at a glance, and of plainly another colour than what the other dish shows there: 20 units
+ * of CIE L*a*b*, where 2 can just be told side by side and 10 is a lighter or darker shade of the same.
+ */
+const MIN_PATCH = 100;
+const MIN_COLOR = 20;
+/** Less for the vegetables in fried rice: small dice all over it, because larger pieces look like meat. */
+const MIN_DICED = 60;
 
 /** Every dish that is another dish of its family and one component more. */
 const STEPS = RECIPE_IDS.flatMap((dish) =>
@@ -293,43 +284,46 @@ describe.each(RECIPE_IDS)("dish:%s", (recipe) => {
   });
 
   it("shows every component it has from the game camera, at the size of an order card's icon", () => {
-    const picture = takePicture(kit().registry.createSync(key(recipe)), ICON_PX, ICON_SPAN);
+    const icon = iconOf(kit().registry.createSync(key(recipe)));
     for (const component of dishComponents(recipe)) {
-      const seen = picture.filter((pixel) => {
-        if (pixel === null) return false;
-        if (component === "broth") return pixel.mesh === "broth";
-        if (pixel.mesh !== "food") return false;
-        if (component === "rice" && isFried(recipe)) {
-          return pixel.corners.every(
-            (c) => !MARKED.some((m) => MARKS[m].some((h) => isColor(c, h))),
-          );
-        }
-        return isOf(pixel, component);
-      }).length;
-      expect(seen, `${recipe}: visible pixels of ${component}`).toBeGreaterThanOrEqual(MIN_PIXELS);
+      const seen = icon.of(component);
+      expect(seen.length, `${recipe}: visible pixels of ${component}`).toBeGreaterThanOrEqual(
+        MIN_PIXELS,
+      );
       const detail = DETAILS[component];
       if (detail === undefined) continue;
-      const dots = picture.filter(
-        (pixel) => pixel?.mesh === "food" && pixel.corners.some((c) => isColor(c, detail)),
-      ).length;
+      const dots = seen.filter((pixel) => showsDetail(pixel, detail)).length;
       expect(dots, `${recipe}: visible detail of ${component}`).toBeGreaterThanOrEqual(MIN_DETAIL);
     }
   });
 
   it("shows nothing it does not have", () => {
-    const food = child(kit().registry.createSync(key(recipe)), "food").geometry;
-    const has = new Set<DishComponentName>(dishComponents(recipe));
-    for (const component of MARKED) {
-      if (has.has(component)) continue;
-      for (const hex of MARKS[component]) {
-        expect(vertices(food, hex), `${recipe} has no ${component}`).toBe(0);
-      }
-    }
-    // The looks of the pantry that a dish never uses as they are.
-    expect(vertices(food, FOOD.chicken.cooked)).toBe(0);
-    expect(vertices(food, FOOD.potato.cooked)).toBe(0);
+    const model = kit().registry.createSync(key(recipe));
+    expectOnlyComponents(model, dishComponents(recipe));
   });
 });
+
+/** Every triangle of the food belongs to one of these components, every one of them has some, and no green comes from elsewhere. */
+function expectOnlyComponents(model: Object3D, components: readonly DishComponentName[]): void {
+  const food = child(model, "food").geometry;
+  const ranges = componentRanges(food);
+  let at = 0;
+  for (const { from, to } of ranges) {
+    expect(from).toBe(at);
+    expect(to).toBeGreaterThan(from);
+    at = to;
+  }
+  expect(at).toBe(triangleCount(food));
+  expect([...new Set(ranges.map((r) => r.component))].sort()).toEqual(
+    components.filter((c) => c !== "broth").sort(),
+  );
+  if (components.some((c) => GREENS.includes(c))) return;
+  const color = food.getAttribute("color");
+  for (let i = 0; i < color.count; i += 1) {
+    const rgb: Vec3 = [color.getX(i), color.getY(i), color.getZ(i)];
+    if (isGreen(lab([rgb]))) expect.fail(`a green vertex: ${rgb.join(" ")}`);
+  }
+}
 
 /** Radius of the inside of the vessel at height y (the plate's rim at 0.045, the bowl's wall climbing to 0.18). */
 function plateInner(y: number): number {
@@ -366,18 +360,16 @@ describe("a dish against the same dish without one component", () => {
 
   it.each(STEPS)("$dish shows its $added, which $without has not", ({ dish, added, without }) => {
     const k = kit();
-    const other = takePicture(k.registry.createSync(key(without)), ICON_PX, ICON_SPAN);
+    const other = iconOf(k.registry.createSync(key(without)));
+    const icon = iconOf(k.registry.createSync(key(dish)));
     // Noodles in a roll are white on white paper and a white plate, in life too: there the patch alone has to do.
     const anyColor = added === "rice-noodles" && DISH_TABLE[dish].family === "rolls";
-    const patch = takePicture(k.registry.createSync(key(dish)), ICON_PX, ICON_SPAN).filter(
-      (pixel, i) => {
-        if (pixel === null || !isOf(pixel, added)) return false;
-        const there = other[i];
-        if (anyColor || there === null || there === undefined) return true;
-        const [a, b] = [lab(pixel.corners), lab(there.corners)];
-        return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) >= MIN_COLOR;
-      },
-    ).length;
+    const patch = icon.pixels.filter((pixel, i) => {
+      if (pixel === null || icon.component(pixel) !== added) return false;
+      const there = other.pixels[i];
+      if (anyColor || there === null || there === undefined) return true;
+      return apart(pixel.corners, there.corners) >= MIN_COLOR;
+    }).length;
     expect(patch, `${dish}: clear pixels of ${added}`).toBeGreaterThanOrEqual(
       isFried(dish) ? MIN_DICED : MIN_PATCH,
     );
@@ -385,10 +377,8 @@ describe("a dish against the same dish without one component", () => {
 });
 
 describe("what names a dish at a glance", () => {
-  const seen = (recipe: RecipeId, component: Marked): number =>
-    takePicture(kit().registry.createSync(key(recipe)), ICON_PX, ICON_SPAN).filter((pixel) =>
-      isOf(pixel, component),
-    ).length;
+  const seen = (recipe: RecipeId, component: DishComponentName): number =>
+    iconOf(kit().registry.createSync(key(recipe))).of(component).length;
 
   it.each(["banh-mi-pork-lettuce", "banh-mi-pork-egg", "banh-mi-veggie"] as const)(
     "%s shows a broad band of its lettuce, not only an edge",
@@ -405,7 +395,7 @@ describe("what names a dish at a glance", () => {
     "%s has more curry with what is in it than rice",
     (recipe) => {
       const curry = dishComponents(recipe)
-        .filter((c): c is Marked => c !== "rice" && c !== "broth")
+        .filter((c) => c !== "rice")
         .reduce((sum, c) => sum + seen(recipe, c), 0);
       expect(curry).toBeGreaterThan(seen(recipe, "rice") * 1.5);
     },
@@ -414,8 +404,8 @@ describe("what names a dish at a glance", () => {
 
 const breadKey = (state: "cooked" | "burnt", set: readonly DishComponentName[]): string =>
   `filled-bread:${state}:${set.map((name) => DISH_COMPONENTS[name].ingredient).join("+")}`;
-/** The largest filled bread measures 3216: a tenth more before this asks. */
-const BREAD_TRIANGLES = 3540;
+/** The largest filled bread, the one with pork, cucumber and a heap of carrot, measures 2977. */
+const BREAD_TRIANGLES = 3000;
 
 describe.each(BREAD_FILLINGS.map((set) => [set.join(" + "), set] as const))(
   "bread with %s, without a plate",
@@ -465,16 +455,14 @@ describe.each(BREAD_FILLINGS.map((set) => [set.join(" + "), set] as const))(
 
     it("shows its bread and every filling from the game camera, and nothing else", () => {
       const model = kit().registry.createSync(breadKey("cooked", set));
-      const picture = takePicture(model, ICON_PX, ICON_SPAN);
-      const food = child(model, "food").geometry;
-      for (const component of MARKED) {
-        if (component === "bread" || set.includes(component)) {
-          const seen = picture.filter((pixel) => isOf(pixel, component)).length;
-          expect(seen, `visible pixels of ${component}`).toBeGreaterThanOrEqual(MIN_PIXELS);
-        } else {
-          for (const hex of MARKS[component]) expect(vertices(food, hex), component).toBe(0);
-        }
+      const icon = iconOf(model);
+      const components: readonly DishComponentName[] = ["bread", ...set];
+      for (const component of components) {
+        expect(icon.of(component).length, `visible pixels of ${component}`).toBeGreaterThanOrEqual(
+          MIN_PIXELS,
+        );
       }
+      expectOnlyComponents(model, components);
     });
   },
 );
@@ -564,8 +552,13 @@ describe("all dishes together", () => {
       child(k.registry.createSync(key(id)), "broth").geometry;
     expect(broth("pho-plain")).toBe(broth("pho-bo"));
     expect(broth("ramen-plain")).toBe(broth("ramen"));
-    expect(vertices(broth("pho-bo"), FOOD["soup-bones"].amber)).toBeGreaterThan(100);
-    expect(vertices(broth("ramen"), FOOD["soup-bones"].amber)).toBe(0);
+    // What of it the player sees: amber against a pale, milky tan.
+    const colour = (id: RecipeId): Vec3[] =>
+      iconOf(k.registry.createSync(key(id)))
+        .of("broth")
+        .flatMap((pixel) => pixel.corners);
+    // A lighter or darker shade of the same would be 10.
+    expect(apart(colour("pho-bo"), colour("ramen"))).toBeGreaterThan(15);
   });
 
   it("are released with the kit", () => {
@@ -597,17 +590,5 @@ describe("all dishes together", () => {
       expect(String(source), name).not.toMatch(/rgba?\(/);
       expect(String(source), name).not.toMatch(/Math\.random/);
     }
-  });
-});
-
-describe("compose helpers", () => {
-  it("tint moves only the colour it is given", () => {
-    const k = kit();
-    k.registry.createSync("ingredient:rice:cooked");
-    const rice = k.geometries.peek("ingredient:rice:cooked");
-    if (rice === undefined) throw new Error("no rice");
-    const gold = tint(rice, FOOD.rice.cooked, PALETTE.gold, 0.5);
-    expect(vertices(gold, FOOD.rice.cooked)).toBe(0);
-    expect(vertices(gold, FOOD.rice.cookedShade)).toBe(vertices(rice, FOOD.rice.cookedShade));
   });
 });

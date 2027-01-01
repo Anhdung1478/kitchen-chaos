@@ -1,37 +1,78 @@
-import { burntModel, ingredientModel, inVessel, registerIngredient } from "../common";
-import type { ModelRegistry } from "../../registry";
-import { FOOD } from "../../style/palette";
+import { Color, type BufferGeometry } from "three";
+import type { ModelContext, ModelRegistry } from "../../registry";
+import type { RendererKit } from "../../kit";
+import { merge } from "../../paint";
+import { PAINT_BROTH_POT_FLOOR } from "../../style/paint-proteins";
+import { burntModel, inVessel, registerIngredient } from "../common";
 import { shadedModel } from "../helpers";
+import { burntPainted, paintedModel, type PaintedLook } from "../painted";
 import { ENAMEL, smallPot } from "../vessels";
-import { beefRaw, beefSlices } from "./beef";
-import { chickenPieces, chickenRaw } from "./chicken";
-import { crispEgg, eggBoiled, eggFried, eggRaw } from "./egg";
-import { porkRaw, porkSlices } from "./pork";
+import { beefChopped, beefRaw } from "./paint/beef";
+import { bonesInPot, bonesRaw, brothInPot } from "./paint/bones";
+import { chickenChopped, chickenCooked, chickenRaw } from "./paint/chicken";
+import { eggBoiled, eggFried } from "./paint/egg";
+import { porkChopped, porkCooked, porkRaw } from "./paint/pork";
+import { toyEggRaw } from "./paint/toy-egg";
 import { shrimpModel } from "./shrimp";
-import { bonesRaw, broth, sunkBone } from "./soup-bones";
+
+/** A look that lies on top of what holds it, as every protein but the broth does. */
+const topping = (
+  build: () => BufferGeometry,
+  material: PaintedLook["material"],
+  light: PaintedLook["light"],
+  pieces = 1,
+): PaintedLook => ({ build, material, light, layer: "topping", pieces });
+
+const PORK_RAW = topping(porkRaw, "matte", { reach: 0.035, shade: 0.75 });
+const PORK_CHOPPED = topping(porkChopped, "matte", { reach: 0.02 }, 3);
+const PORK_COOKED = topping(porkCooked, "glossy", { reach: 0.02 }, 3);
+const BEEF_RAW = topping(beefRaw, "matte", { reach: 0.03 });
+const BEEF_CHOPPED = topping(beefChopped, "matte", { reach: 0.012, shade: 0.8 }, 4);
+const CHICKEN_RAW = topping(chickenRaw, "matte", { reach: 0.06, shade: 0.7 });
+const CHICKEN_CHOPPED = topping(chickenChopped, "matte", { reach: 0.035, shade: 0.8 }, 4);
+// The shade is light enough that boiled chicken is clearly brighter than the chopped raw pieces of the same shape.
+const CHICKEN_COOKED = topping(chickenCooked, "glossy", { reach: 0.022, shade: 0.85 }, 4);
+// The owner chose this raw egg: it brings its own shading and is glossy, unlike every other raw look.
+const EGG_RAW = topping(toyEggRaw, "glossy", false);
+const EGG_BOILED = topping(eggBoiled, "glossy", { reach: 0.04, shade: 0.8, glow: 0.4 }, 2);
+const EGG_FRIED = topping(eggFried, "glossy", { reach: 0.012, shade: 0.6 });
+const BONES_RAW = topping(bonesRaw, "matte", { reach: 0.04 });
+const BROTH: PaintedLook = {
+  build: brothInPot,
+  material: "liquid",
+  light: { reach: 0.02, shade: 0.5 },
+  layer: "liquid",
+  pieces: 1,
+};
+
+/** The small enamel pot the broth stands in, with the boiled bones that stand in it: both are the vessel. */
+function brothPot(kit: RendererKit): BufferGeometry {
+  return kit.geometries.get("ingredient:vessel:pot:broth-and-bones", () =>
+    merge([
+      smallPot(kit, "painted-broth", ENAMEL, new Color(PAINT_BROTH_POT_FLOOR).getHex()).clone(),
+      bonesInPot(),
+    ]),
+  );
+}
 
 /** Registers every look of pork, beef, chicken, shrimp, egg and soup-bones (blockouts replaced). */
 export function registerProteins(registry: ModelRegistry): void {
   registerIngredient(registry, "pork", {
-    raw: (ctx) => ingredientModel(ctx, "pork", "raw", porkRaw),
-    chopped: (ctx) => ingredientModel(ctx, "pork", "chopped", () => porkSlices(false)),
-    cooked: (ctx) => ingredientModel(ctx, "pork", "cooked", () => porkSlices(true)),
-    burnt: (ctx) =>
-      burntModel(ctx, "pork", () => porkSlices(true), [[FOOD.pork.servedFat, FOOD.pork.burntFat]]),
+    raw: (ctx) => paintedModel(ctx, "pork", "raw", PORK_RAW),
+    chopped: (ctx) => paintedModel(ctx, "pork", "chopped", PORK_CHOPPED),
+    cooked: (ctx) => paintedModel(ctx, "pork", "cooked", PORK_COOKED),
+    burnt: (ctx) => burntPainted(ctx, "pork", "cooked", PORK_COOKED),
   });
   registerIngredient(registry, "beef", {
-    raw: (ctx) => ingredientModel(ctx, "beef", "raw", beefRaw),
-    chopped: (ctx) => ingredientModel(ctx, "beef", "chopped", beefSlices),
-    burnt: (ctx) => burntModel(ctx, "beef", beefRaw),
+    raw: (ctx) => paintedModel(ctx, "beef", "raw", BEEF_RAW),
+    chopped: (ctx) => paintedModel(ctx, "beef", "chopped", BEEF_CHOPPED),
+    burnt: (ctx) => burntPainted(ctx, "beef", "raw", BEEF_RAW),
   });
   registerIngredient(registry, "chicken", {
-    raw: (ctx) => ingredientModel(ctx, "chicken", "raw", chickenRaw),
-    chopped: (ctx) => ingredientModel(ctx, "chicken", "chopped", () => chickenPieces(false)),
-    cooked: (ctx) => ingredientModel(ctx, "chicken", "cooked", () => chickenPieces(true)),
-    burnt: (ctx) =>
-      burntModel(ctx, "chicken", () => chickenPieces(true), [
-        [FOOD.chicken.bone, FOOD.chicken.burntBone],
-      ]),
+    raw: (ctx) => paintedModel(ctx, "chicken", "raw", CHICKEN_RAW),
+    chopped: (ctx) => paintedModel(ctx, "chicken", "chopped", CHICKEN_CHOPPED),
+    cooked: (ctx) => paintedModel(ctx, "chicken", "cooked", CHICKEN_COOKED),
+    burnt: (ctx) => burntPainted(ctx, "chicken", "cooked", CHICKEN_COOKED),
   });
   registerIngredient(registry, "shrimp", {
     raw: (ctx) => {
@@ -45,29 +86,18 @@ export function registerProteins(registry: ModelRegistry): void {
     burnt: (ctx) => burntModel(ctx, "shrimp", shrimpModel(true).build),
   });
   // "cooked" is the fallback look for a method without its own model: it is the boiled egg, sharing its geometry.
-  const boiled = (ctx: Parameters<typeof ingredientModel>[0]): ReturnType<typeof ingredientModel> =>
-    ingredientModel(ctx, "egg", "cooked:boil", eggBoiled);
+  const boiled = (ctx: ModelContext) => paintedModel(ctx, "egg", "cooked:boil", EGG_BOILED);
   registerIngredient(registry, "egg", {
-    raw: (ctx) => ingredientModel(ctx, "egg", "raw", eggRaw),
+    raw: (ctx) => paintedModel(ctx, "egg", "raw", EGG_RAW),
     cooked: boiled,
     "cooked:boil": boiled,
-    "cooked:fry": (ctx) => shadedModel(ctx, "egg", "cooked:fry", eggFried, crispEgg),
-    burnt: (ctx) => burntModel(ctx, "egg", eggFried, [[FOOD.egg.yolk, FOOD.egg.burntYolk]]),
+    "cooked:fry": (ctx) => paintedModel(ctx, "egg", "cooked:fry", EGG_FRIED),
+    burnt: (ctx) => burntPainted(ctx, "egg", "cooked:fry", EGG_FRIED),
   });
   registerIngredient(registry, "soup-bones", {
-    raw: (ctx) => ingredientModel(ctx, "soup-bones", "raw", bonesRaw),
+    raw: (ctx) => paintedModel(ctx, "soup-bones", "raw", BONES_RAW),
     cooked: (ctx) =>
-      inVessel(
-        ingredientModel(ctx, "soup-bones", "cooked", broth),
-        ctx,
-        smallPot(
-          ctx.kit,
-          "broth",
-          ENAMEL,
-          FOOD["soup-bones"].broth,
-          sunkBone(0.82, [0, 0.055, 0], 0.5),
-        ),
-      ),
-    burnt: (ctx) => burntModel(ctx, "soup-bones", bonesRaw),
+      inVessel(paintedModel(ctx, "soup-bones", "cooked", BROTH), ctx, brothPot(ctx.kit)),
+    burnt: (ctx) => burntPainted(ctx, "soup-bones", "raw", BONES_RAW),
   });
 }

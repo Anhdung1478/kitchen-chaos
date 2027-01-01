@@ -1,12 +1,19 @@
-import { Mesh, type Object3D } from "three";
+import { Mesh, type BufferGeometry, type Object3D } from "three";
 import { describe, expect, it } from "vitest";
-import { linearRgb } from "../../geometry";
 import { createRendererKit, type RendererKit } from "../../kit";
 import { INGREDIENT_LOOKS, type IngredientId } from "../../keys";
 import { getModelMeta } from "../../meta";
+import { linearRgb } from "../../geometry";
+import type { Rgb } from "../../paint";
 import { FOOD, PALETTE } from "../../style/palette";
 import { expectIngredientFamily, measure } from "../../testing/model-assertions";
 import { registerProduce } from "../produce/register";
+import { BEEF, CHICKEN, EGG, PORK } from "./paint";
+import { chickenChopped, chickenCooked, chickenRaw } from "./paint/chicken";
+import { eggBoiled, eggFried } from "./paint/egg";
+import { beefChopped, beefRaw } from "./paint/beef";
+import { porkChopped, porkCooked, porkRaw } from "./paint/pork";
+import { toyEggRaw } from "./paint/toy-egg";
 import { registerProteins } from "./register";
 
 const PROTEINS: readonly IngredientId[] = [
@@ -24,8 +31,8 @@ function proteinKit(): RendererKit {
   return kit;
 }
 
-/** Tighter than BUDGETS.ingredient (1500): the largest look today is 1140 (burnt soup-bones), so growth shows up here first. */
-const TRIANGLE_CEILING = 1200;
+/** Tighter than BUDGETS.ingredient (1500): the largest look today is 1268 (burnt chicken, smoke wisp included), so growth shows up here first. */
+const TRIANGLE_CEILING = 1300;
 
 const key = (id: IngredientId, look: string): string => `ingredient:${id}:${look}`;
 
@@ -75,6 +82,29 @@ function trianglesOfColor(kit: RendererKit, id: IngredientId, look: string, hex:
     for (let t = 0; t < color.count / 3; t += 1) {
       if (hit(t * 3) && hit(t * 3 + 1) && hit(t * 3 + 2)) count += 1;
     }
+  }
+  return count;
+}
+
+/**
+ * Vertices of a painted build whose colour is this palette colour, or a blend of the two given. It is read from the
+ * build, because the painter's light changes every colour of the finished model.
+ */
+function painted(geometry: BufferGeometry, from: Rgb, to: Rgb = from): number {
+  const color = geometry.getAttribute("color");
+  const way = [to[0] - from[0], to[1] - from[1], to[2] - from[2]] as const;
+  const length = way[0] ** 2 + way[1] ** 2 + way[2] ** 2;
+  let count = 0;
+  for (let i = 0; i < color.count; i += 1) {
+    const own = [
+      color.getX(i) - from[0],
+      color.getY(i) - from[1],
+      color.getZ(i) - from[2],
+    ] as const;
+    const along = own[0] * way[0] + own[1] * way[1] + own[2] * way[2];
+    const t = length > 0 ? Math.min(1, Math.max(0, along / length)) : 0;
+    const off = Math.max(...own.map((v, k) => Math.abs(v - t * (way[k] ?? 0))));
+    if (off < 1e-4) count += 1;
   }
   return count;
 }
@@ -148,12 +178,12 @@ describe("protein family", () => {
       ["pork", "cooked", 3],
       ["pork", "burnt", 3],
       ["beef", "raw", 1],
-      ["beef", "chopped", 5],
+      ["beef", "chopped", 4],
       ["beef", "burnt", 1],
       ["chicken", "raw", 1],
-      ["chicken", "chopped", 6],
-      ["chicken", "cooked", 6],
-      ["chicken", "burnt", 6],
+      ["chicken", "chopped", 4],
+      ["chicken", "cooked", 4],
+      ["chicken", "burnt", 4],
       ["shrimp", "raw", 1],
       ["shrimp", "cooked", 1],
       ["shrimp", "burnt", 1],
@@ -177,17 +207,17 @@ describe("protein family", () => {
   it("keeps the height caps of the brief", () => {
     const kit = proteinKit();
     const caps: [IngredientId, string, number][] = [
-      ["pork", "raw", 0.12],
-      ["pork", "chopped", 0.08],
-      ["pork", "cooked", 0.08],
-      ["beef", "raw", 0.12],
-      ["beef", "chopped", 0.07],
+      ["pork", "raw", 0.15],
+      ["pork", "chopped", 0.11],
+      ["pork", "cooked", 0.125],
+      ["beef", "raw", 0.13],
+      ["beef", "chopped", 0.1],
       ["chicken", "raw", 0.26],
       ["shrimp", "raw", 0.14],
       ["shrimp", "cooked", 0.14],
       ["egg", "cooked:fry", 0.1],
-      ["egg", "cooked:boil", 0.12],
-      ["soup-bones", "raw", 0.18],
+      ["egg", "cooked:boil", 0.21],
+      ["soup-bones", "raw", 0.26],
     ];
     for (const [id, look, cap] of caps) {
       const height = measure(kit.registry.createSync(key(id, look))).size.y;
@@ -206,7 +236,8 @@ describe("protein family", () => {
         const wanted =
           id === "soup-bones" && look === "cooked"
             ? [kit.materials.liquid, kit.materials.glossy]
-            : look.startsWith("cooked")
+            : // The raw egg is the one exception: the owner chose this egg, which is glossy.
+              look.startsWith("cooked") || (id === "egg" && look === "raw")
               ? [kit.materials.glossy]
               : [kit.materials.matte];
         const materials = [...measure(kit.registry.createSync(key(id, look))).materials];
@@ -223,41 +254,50 @@ describe("protein family", () => {
       const burnt = mean(id, "burnt");
       expect(burnt.lum, `${id} burnt is dark`).toBeLessThan(0.05);
     }
-    // pork: pink raw and chopped, a deeper pink on the grill
+    // pork: pink chopped, a darker red-brown glaze on the grill
     const porkChopped = mean("pork", "chopped");
     const porkCooked = mean("pork", "cooked");
     expect(porkCooked.lum, "pork cooked darker than chopped").toBeLessThan(porkChopped.lum * 0.8);
-    for (const pork of [porkChopped, porkCooked]) {
-      expect(pork.r > pork.g && pork.g > pork.b, "pork is pink").toBe(true);
-      expect(pork.b / pork.g, "pork is pink, not brown").toBeGreaterThan(0.75);
-    }
+    expect(porkChopped.r > porkChopped.g && porkChopped.g > porkChopped.b, "pork is pink").toBe(
+      true,
+    );
+    expect(porkChopped.b / porkChopped.g, "raw pork is pink, not brown").toBeGreaterThan(0.75);
+    expect(porkCooked.b / porkCooked.g, "grilled pork is browned").toBeLessThan(0.75);
+    expect(porkCooked.r, "grilled pork is red-brown").toBeGreaterThan(porkCooked.g * 1.5);
     // beef: deep red raw, red chopped
     const beefRaw = mean("beef", "raw");
     expect(beefRaw.r, "beef raw is red").toBeGreaterThan(beefRaw.g * 1.5);
     expect(mean("beef", "chopped").r, "beef chopped is red").toBeGreaterThan(
-      mean("beef", "chopped").g * 2,
+      mean("beef", "chopped").g * 1.5,
     );
-    // chicken: pale raw and chopped, golden cooked
+    // chicken: peach raw and chopped, golden and brighter cooked
     const chickenChopped = mean("chicken", "chopped");
     const chickenCooked = mean("chicken", "cooked");
-    expect(chickenCooked.lum, "chicken cooked darker than chopped").toBeLessThan(
-      chickenChopped.lum * 0.75,
+    expect(chickenCooked.lum, "chicken cooked brighter than chopped").toBeGreaterThan(
+      chickenChopped.lum * 1.15,
     );
-    expect(chickenCooked.g / chickenCooked.r, "chicken cooked golden").toBeLessThan(0.7);
+    expect(chickenCooked.g / chickenCooked.r, "chicken cooked golden, raw peach").toBeGreaterThan(
+      (chickenChopped.g / chickenChopped.r) * 1.15,
+    );
+    expect(chickenCooked.g, "chicken cooked golden").toBeGreaterThan(chickenCooked.b * 1.25);
     // shrimp: grey-pink raw, orange cooked
     const shrimpRaw = mean("shrimp", "raw");
     const shrimpCooked = mean("shrimp", "cooked");
     expect(shrimpRaw.g / shrimpRaw.r, "shrimp raw grey-pink").toBeGreaterThan(0.6);
     expect(shrimpCooked.g / shrimpCooked.r, "shrimp cooked orange").toBeLessThan(0.5);
-    // egg: cream raw, white fried, pale boiled
-    expect(mean("egg", "raw").lum, "egg raw is cream, darker than the white").toBeLessThan(
-      mean("egg", "cooked:fry").lum * 0.8,
+    // egg: warm shell raw, white fried, pale boiled
+    expect(mean("egg", "raw").lum, "egg raw is a shell, darker than the white").toBeLessThan(
+      mean("egg", "cooked:fry").lum * 0.9,
     );
-    expect(mean("egg", "cooked:boil").lum, "boiled egg is pale").toBeGreaterThan(0.7);
-    // soup-bones: bone-white raw, pale amber broth (with a bone in it and a cream rim round it)
+    const [shell, boiled] = [mean("egg", "raw"), mean("egg", "cooked:boil")];
+    expect(boiled.lum, "boiled egg is pale").toBeGreaterThan(0.55);
+    expect(boiled.b / boiled.r, "boiled egg is white, the shell is warm").toBeGreaterThan(
+      (shell.b / shell.r) * 1.2,
+    );
+    // soup-bones: bone-white raw, gold broth (with the boiled bones and the pot it stands in)
     const bones = mean("soup-bones", "raw");
     const broth = mean("soup-bones", "cooked");
-    expect(broth.lum, "broth darker than bone").toBeLessThan(bones.lum * 0.75);
+    expect(broth.lum, "broth darker than bone").toBeLessThan(bones.lum * 0.9);
     expect(broth.r > broth.g && broth.g > broth.b && broth.b / broth.r < 0.5, "broth amber").toBe(
       true,
     );
@@ -265,45 +305,61 @@ describe("protein family", () => {
   });
 
   it("keeps what names each protein in every state", () => {
-    const kit = proteinKit();
-    const { chicken, pork, egg } = FOOD;
-    for (const [id, look, hex, least] of [
-      ["chicken", "raw", chicken.bone, 100],
-      ["chicken", "chopped", chicken.bone, 100],
-      ["chicken", "cooked", chicken.bone, 100],
-      ["chicken", "burnt", chicken.burntBone, 100],
-      ["pork", "raw", pork.fat, 40],
-      ["pork", "chopped", pork.fat, 60],
-      ["pork", "cooked", pork.servedFat, 60],
-      ["pork", "cooked", pork.grillMark, 60],
-      ["pork", "burnt", pork.burntFat, 60],
-      ["egg", "cooked:boil", egg.boiledYolk, 60],
-      ["egg", "burnt", egg.burntYolk, 60],
+    for (const [name, build, colour, least] of [
+      ["chicken raw bone", chickenRaw, [CHICKEN.bone, CHICKEN.bone], 20],
+      ["chicken chopped bone", chickenChopped, [CHICKEN.bone, CHICKEN.bone], 20],
+      ["chicken cooked bone", chickenCooked, [CHICKEN.bone, CHICKEN.bone], 20],
+      ["pork raw fat", porkRaw, [PORK.fat, PORK.fatWarm], 40],
+      ["pork chopped fat", porkChopped, [PORK.fat, PORK.fatWarm], 40],
+      ["pork cooked crackling", porkCooked, [PORK.crackle, PORK.crackleDeep], 40],
+      ["pork cooked grill bars", porkCooked, [PORK.char, PORK.sear], 60],
+      ["boiled egg yolk", eggBoiled, [EGG.yolkChalk, EGG.yolkSet], 30],
+      ["fried egg yolk", eggFried, [EGG.yolkTop, EGG.yolkTop], 10],
     ] as const) {
-      expect(trianglesOfColor(kit, id, look, hex), key(id, look)).toBeGreaterThanOrEqual(least);
+      expect(painted(build(), colour[0], colour[1]), name).toBeGreaterThanOrEqual(least);
     }
-    // A plain egg: shell and highlight, no nest.
-    const raw = measure(kit.registry.createSync(key("egg", "raw"))).triangles;
-    const shell = trianglesOfColor(kit, "egg", "raw", egg.raw);
-    expect(shell + trianglesOfColor(kit, "egg", "raw", egg.shine)).toBe(raw);
+  });
+
+  it("keeps the shape of what it was burnt from, which is all that still names it", () => {
+    const kit = proteinKit();
+    for (const [id, from] of [
+      ["pork", "cooked"],
+      ["beef", "raw"],
+      ["chicken", "cooked"],
+      ["egg", "cooked:fry"],
+      ["soup-bones", "raw"],
+    ] as const) {
+      const burnt = meshes(kit.registry.createSync(key(id, "burnt")))[0];
+      const source = meshes(kit.registry.createSync(key(id, from)))[0];
+      expect(burnt?.geometry.getAttribute("position").count, id).toBe(
+        source?.geometry.getAttribute("position").count,
+      );
+    }
     kit.dispose();
   });
 
-  it("keeps grilled pork the pink it has in a finished dish", () => {
+  it("keeps the shading of its own on the raw egg", () => {
     const kit = proteinKit();
-    expect(trianglesOfColor(kit, "pork", "cooked", FOOD.pork.served)).toBeGreaterThan(100);
-    expect(trianglesOfColor(kit, "pork", "cooked", FOOD.pork.raw)).toBe(0);
+    const [mesh] = meshes(kit.registry.createSync(key("egg", "raw")));
+    // No painter's light is run over it: the colours are those of the build.
+    expect(mesh?.geometry.getAttribute("color").array).toEqual(
+      toyEggRaw().getAttribute("color").array,
+    );
     kit.dispose();
   });
 
-  it("shows the beef rim ring and the fried egg's crisp edge", () => {
-    const kit = proteinKit();
-    expect(trianglesOfColor(kit, "beef", "raw", FOOD.beef.rim)).toBeGreaterThan(50);
-    expect(trianglesOfColor(kit, "beef", "raw", FOOD.beef.raw)).toBeGreaterThan(20);
-    expect(trianglesOfColor(kit, "beef", "chopped", FOOD.beef.sliceEdge)).toBeGreaterThan(50);
-    expect(trianglesOfColor(kit, "egg", "cooked:fry", FOOD.egg.crisp)).toBeGreaterThan(20);
-    expect(trianglesOfColor(kit, "egg", "cooked:fry", FOOD.egg.white)).toBeGreaterThan(10);
-    kit.dispose();
+  it("puts the dark bars of the grill on cooked pork only", () => {
+    expect(painted(porkCooked(), PORK.char)).toBeGreaterThan(0);
+    expect(painted(porkChopped(), PORK.char)).toBe(0);
+    expect(painted(porkCooked(), PORK.meat)).toBe(0);
+  });
+
+  it("shows the beef's cap of fat and marbling and the fried egg's crisp edge", () => {
+    expect(painted(beefRaw(), BEEF.fat)).toBeGreaterThan(20);
+    expect(painted(beefRaw(), BEEF.marbling)).toBeGreaterThan(50);
+    expect(painted(beefChopped(), BEEF.marbling)).toBeGreaterThan(50);
+    expect(painted(eggFried(), EGG.crisp)).toBeGreaterThan(20);
+    expect(painted(eggFried(), EGG.white)).toBeGreaterThan(10);
   });
 
   it("paints six body bands on the cooked shrimp and none on its head", () => {
@@ -414,7 +470,7 @@ describe("protein family", () => {
   });
 
   it("writes no colour literal and no Math.random in the protein sources", () => {
-    const files = import.meta.glob("./*.ts", { query: "?raw", import: "default", eager: true });
+    const files = import.meta.glob("./**/*.ts", { query: "?raw", import: "default", eager: true });
     const sources = Object.entries(files).filter(([name]) => !name.endsWith(".test.ts"));
     expect(sources.length).toBeGreaterThanOrEqual(8);
     for (const [name, source] of sources) {

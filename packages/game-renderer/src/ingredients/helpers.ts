@@ -1,19 +1,18 @@
 import {
-  BufferGeometry,
   Euler,
-  Float32BufferAttribute,
   Matrix4,
   Mesh,
   Quaternion,
   Vector3,
+  type BufferGeometry,
   type Object3D,
 } from "three";
-import { bakeParts, deform, linearRgb, recolor, type PartSpec } from "../geometry";
+import { bakeParts, type PartSpec } from "../geometry";
 import type { IngredientId, IngredientLook } from "../keys";
 import { setModelMeta } from "../meta";
 import type { ModelContext } from "../registry";
 import { DEFAULT_ANCHORS } from "../style/proportions";
-import type { ColorValue, Vec3 } from "../types";
+import type { Vec3 } from "../types";
 import type { LookBuild } from "./common";
 
 /** Family-neutral helpers for building ingredient models, next to `common.ts` (which stays as it is). */
@@ -84,26 +83,6 @@ export function centred(parts: readonly PartSpec[]): PartSpec[] {
 }
 
 /**
- * Recolours the vertices whose colour is `base` (the ones of one body part), leaving the other parts of a baked model
- * alone. Contract: vertices are matched by colour equality (1e-3 in linear rgb), so it fails (recolours the other part
- * too) if two parts of the model share the base colour. `shade` gets the vertex position (before the model is grounded) and returns a linear rgb colour.
- */
-export function recolorBody(
-  geometry: BufferGeometry,
-  base: ColorValue,
-  shade: (p: Vec3) => readonly [number, number, number],
-): BufferGeometry {
-  const [br, bg, bb] = linearRgb(base);
-  return recolor(geometry, (rgb, p) => {
-    const same =
-      Math.abs(rgb[0] - br) < 1e-3 && Math.abs(rgb[1] - bg) < 1e-3 && Math.abs(rgb[2] - bb) < 1e-3;
-    if (!same) return rgb;
-    const [r, g, b] = shade(p);
-    return [r, g, b];
-  });
-}
-
-/**
  * Like `ingredientModel` from common.ts, with one extra step: `shade` may recolour the baked geometry per vertex
  * (stripes, streaks, mottling), which a part's flat colour cannot do. The geometry id is "ingredient:<id>:<look>" as there.
  */
@@ -134,33 +113,6 @@ export function shadedModel(
   });
   return mesh;
 }
-
-/**
- * A smooth sheet through a grid of points. Its outside is the side from which the rows follow each other to the right
- * and each row runs upwards.
- */
-export function sheet(rows: readonly (readonly Vec3[])[]): BufferGeometry {
-  const points: number[] = [];
-  const add = (...corners: readonly (Vec3 | undefined)[]): void => {
-    for (const corner of corners) if (corner !== undefined) points.push(...corner);
-  };
-  for (const [i, row] of rows.slice(1).entries()) {
-    const before = rows[i] ?? [];
-    for (let k = 1; k < row.length; k += 1) {
-      add(before[k - 1], row[k - 1], row[k]);
-      add(before[k - 1], row[k], before[k]);
-    }
-  }
-  const flat = new BufferGeometry();
-  flat.setAttribute("position", new Float32BufferAttribute(points, 3));
-  const smooth = deform(flat, (p) => p);
-  flat.dispose();
-  return smooth;
-}
-
-/** `count` + 1 evenly spaced numbers from one value to another. */
-export const spread = (count: number, from: number, to: number): number[] =>
-  Array.from({ length: count + 1 }, (_, i) => from + ((to - from) * i) / count);
 
 /** A flat pointed-ellipse outline (a leaf), long axis along x, `half` points per side. */
 export function leafOutline(length: number, width: number, half = 6): [number, number][] {

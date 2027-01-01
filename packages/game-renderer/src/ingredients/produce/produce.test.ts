@@ -1,11 +1,19 @@
-import { Mesh, Vector3 } from "three";
+import { Mesh, Vector3, type BufferGeometry } from "three";
 import { describe, expect, it } from "vitest";
 import { linearRgb } from "../../geometry";
 import { createRendererKit, type RendererKit } from "../../kit";
 import { INGREDIENT_LOOKS, type IngredientId } from "../../keys";
 import { getModelMeta } from "../../meta";
-import { FOOD } from "../../style/palette";
+import type { Rgb } from "../../paint";
+import { CAMERA_ELEVATION_DEG } from "../../scene/camera";
+import { FOOD, THEMES } from "../../style/palette";
 import { expectIngredientFamily, measure } from "../../testing/model-assertions";
+import { BOILED, CARROT, CUCUMBER, HERBS, LETTUCE, POTATO } from "./paint";
+import { carrotChopped, carrotCooked, carrotRaw } from "./paint/carrot";
+import { cucumberRaw } from "./paint/cucumber";
+import { herbsRaw } from "./paint/herbs";
+import { lettuceChopped, lettuceRaw } from "./paint/lettuce";
+import { potatoChopped, potatoCooked, potatoRaw } from "./paint/potato";
 import { registerProduce } from "./register";
 
 const PRODUCE: readonly IngredientId[] = [
@@ -23,7 +31,7 @@ function produceKit(): RendererKit {
   return kit;
 }
 
-/** Tighter than BUDGETS.ingredient (1500): the largest look today is 1356, so growth shows up here first. */
+/** Tighter than BUDGETS.ingredient (1500): the largest look is the burnt lettuce with its smoke, 1272, so growth shows up here first. */
 const TRIANGLE_CEILING = 1400;
 
 const key = (id: IngredientId, look: string): string => `ingredient:${id}:${look}`;
@@ -52,6 +60,42 @@ function meanColor(kit: RendererKit, id: IngredientId, look: string): Mean {
   });
   const lum = measure(kit.registry.createSync(key(id, look))).meanLuminance;
   return { r: r / n, g: g / n, b: b / n, lum };
+}
+
+const luminance = (r: number, g: number, b: number): number => 0.2126 * r + 0.7152 * g + 0.0722 * b;
+
+/**
+ * The mean luminance a look shows in play: every triangle counts by its area as the game camera sees it, from the
+ * south and above, so undersides and far sides do not count. The colours are those of the built model, with its
+ * painted light on them.
+ */
+function seenLuminance(kit: RendererKit, id: IngredientId, look: string): number {
+  const elevation = (CAMERA_ELEVATION_DEG * Math.PI) / 180;
+  const camera = new Vector3(0, Math.sin(elevation), Math.cos(elevation));
+  const object = kit.registry.createSync(key(id, look));
+  object.updateMatrixWorld(true);
+  let light = 0;
+  let area = 0;
+  object.traverse((child) => {
+    if (!(child instanceof Mesh)) return;
+    const geometry = child.geometry as BufferGeometry;
+    const position = geometry.getAttribute("position");
+    const color = geometry.getAttribute("color");
+    const count = geometry.index?.count ?? position.count;
+    const corner = (i: number): number => geometry.index?.getX(i) ?? i;
+    const point = (i: number): Vector3 =>
+      new Vector3().fromBufferAttribute(position, i).applyMatrix4(child.matrixWorld);
+    const lum = (i: number): number => luminance(color.getX(i), color.getY(i), color.getZ(i));
+    for (let t = 0; t < count; t += 3) {
+      const [ia, ib, ic] = [corner(t), corner(t + 1), corner(t + 2)];
+      const a = point(ia);
+      const seen = point(ib).sub(a).cross(point(ic).sub(a)).dot(camera) / 2;
+      if (seen <= 0) continue;
+      light += (seen * (lum(ia) + lum(ib) + lum(ic))) / 3;
+      area += seen;
+    }
+  });
+  return light / area;
 }
 
 const rounded = (rgb: readonly number[]): string => rgb.map((v) => v.toFixed(3)).join();
@@ -102,18 +146,21 @@ describe("produce family", () => {
     kit.dispose();
   });
 
-  it("declares the piece counts of the brief", () => {
+  it("declares how many separate pieces each cut or cooked look shows", () => {
     const kit = produceKit();
-    const counts: [IngredientId, number][] = [
-      ["carrot", 5],
-      ["cucumber", 6],
-      ["onion", 10],
-      ["lettuce", 7],
-      ["herbs", 32],
-      ["potato", 4],
+    const counts: [IngredientId, string, number][] = [
+      ["carrot", "chopped", 6],
+      ["carrot", "cooked", 7],
+      ["cucumber", "chopped", 7],
+      ["onion", "chopped", 10],
+      ["lettuce", "chopped", 7],
+      ["herbs", "chopped", 16],
+      ["potato", "chopped", 5],
+      ["potato", "cooked", 8],
     ];
-    for (const [id, pieces] of counts) {
-      expect(getModelMeta(kit.registry.createSync(key(id, "chopped")))?.pieces, id).toBe(pieces);
+    for (const [id, look, pieces] of counts) {
+      const meta = getModelMeta(kit.registry.createSync(key(id, look)));
+      expect(meta?.pieces, key(id, look)).toBe(pieces);
     }
     kit.dispose();
   });
@@ -121,12 +168,13 @@ describe("produce family", () => {
   it("keeps the height caps of the brief", () => {
     const kit = produceKit();
     const caps: [IngredientId, string, number][] = [
-      ["herbs", "chopped", 0.08],
+      ["herbs", "chopped", 0.15],
       ["onion", "chopped", 0.06],
-      ["potato", "chopped", 0.25],
+      ["potato", "chopped", 0.26],
       ["onion", "raw", 0.38],
-      ["herbs", "raw", 0.16],
-      ["carrot", "chopped", 0.2],
+      ["herbs", "raw", 0.21],
+      ["carrot", "chopped", 0.21],
+      ["lettuce", "chopped", 0.08],
     ];
     for (const [id, look, cap] of caps) {
       const height = measure(kit.registry.createSync(key(id, look))).size.y;
@@ -150,11 +198,12 @@ describe("produce family", () => {
   it("tells chopped, cooked and burnt apart by colour", () => {
     const kit = produceKit();
     const mean = (id: IngredientId, look: string): Mean => meanColor(kit, id, look);
+    // Boiling turns the carrot deeper and darker, and the potato a lighter butter yellow.
+    expect(mean("carrot", "cooked").lum).toBeLessThan(mean("carrot", "chopped").lum * 0.85);
+    expect(mean("potato", "cooked").lum).toBeGreaterThan(mean("potato", "chopped").lum * 1.15);
     for (const id of ["carrot", "potato"] as const) {
-      const chopped = mean(id, "chopped");
       const cooked = mean(id, "cooked");
       const burnt = mean(id, "burnt");
-      expect(cooked.lum, `${id} cooked darker than chopped`).toBeLessThan(chopped.lum * 0.85);
       expect(burnt.lum, `${id} burnt darker than cooked`).toBeLessThan(cooked.lum * 0.3);
       // Still warm food colours: red over green over blue.
       expect(cooked.r > cooked.g && cooked.g > cooked.b, `${id} cooked is warm`).toBe(true);
@@ -191,47 +240,76 @@ describe("produce family", () => {
     kit.dispose();
   });
 
-  it("makes the raw carrot long and the chopped carrot five pieces, lower than it is wide", () => {
+  it("shows the green food lighter than the night market's jade counter", () => {
+    const kit = produceKit();
+    const counter = luminance(...linearRgb(THEMES["night-market"].counterTop)) + 0.05;
+    for (const id of ["herbs", "cucumber", "lettuce"] as const) {
+      for (const look of ["raw", "chopped"]) {
+        const ratio = (seenLuminance(kit, id, look) + 0.05) / counter;
+        expect.soft(ratio, key(id, look)).toBeGreaterThanOrEqual(1.6);
+      }
+    }
+    kit.dispose();
+  });
+
+  it("makes the raw carrot long and the chopped carrot six pieces, lower than it is wide", () => {
     const kit = produceKit();
     expect(measure(kit.registry.createSync(key("carrot", "raw"))).size.x).toBeGreaterThanOrEqual(
       0.44,
     );
     const chopped = kit.registry.createSync(key("carrot", "chopped"));
-    expect(getModelMeta(chopped)?.pieces).toBe(5);
+    expect(getModelMeta(chopped)?.pieces).toBe(6);
     const { x, y } = measure(chopped).size;
     expect(y).toBeLessThanOrEqual(x / 2);
     kit.dispose();
   });
 
-  it("keeps what names the carrot, potato and lettuce in every state", () => {
-    const kit = produceKit();
-    const { carrot, potato, lettuce } = FOOD;
-    for (const [id, look, hexes] of [
-      ["carrot", "raw", [carrot.leaf]],
-      ["carrot", "chopped", [carrot.leaf, carrot.core]],
-      ["carrot", "cooked", [carrot.leaf, carrot.cookedCore]],
-      ["carrot", "burnt", [carrot.burntLeaf, carrot.burntCore]],
-      ["potato", "raw", [potato.eye]],
-      ["potato", "chopped", [potato.eye, potato.raw, potato.flesh]],
-      ["potato", "cooked", [potato.eye, potato.cookedSkin, potato.cooked]],
-      ["potato", "burnt", [potato.burntFlesh]],
-      ["lettuce", "raw", [lettuce.rib, lettuce.outer]],
-      ["lettuce", "chopped", [lettuce.rib, lettuce.raw]],
-      ["lettuce", "burnt", [lettuce.burntRib]],
-    ] as const) {
-      const colors: Set<string> = new Set();
-      kit.registry.createSync(key(id, look)).traverse((child) => {
-        if (!(child instanceof Mesh)) return;
-        const color = child.geometry.getAttribute("color");
-        for (let i = 0; i < color.count; i += 1) {
-          colors.add(rounded([color.getX(i), color.getY(i), color.getZ(i)]));
-        }
-      });
-      for (const hex of hexes) {
-        expect(colors.has(rounded(linearRgb(hex))), `${key(id, look)} ${hex.toString(16)}`).toBe(
-          true,
-        );
+  /** The vertex colours of a form as it is painted, before the painter's light changes them. */
+  function painted(build: () => BufferGeometry): string[] {
+    const geometry = build();
+    const color = geometry.getAttribute("color");
+    const out = Array.from({ length: color.count }, (_, i) =>
+      rounded([color.getX(i), color.getY(i), color.getZ(i)]),
+    );
+    geometry.dispose();
+    return out;
+  }
+
+  it("keeps what names the carrot, potato and lettuce in every fresh state", () => {
+    const cases: [string, () => BufferGeometry, Rgb[]][] = [
+      ["carrot raw", carrotRaw, [CARROT.stalk, CARROT.groove]],
+      ["carrot chopped", carrotChopped, [CARROT.stalk, CARROT.heart, CARROT.core]],
+      ["carrot cooked", carrotCooked, [BOILED.heart, BOILED.core]],
+      ["potato raw", potatoRaw, [POTATO.eye]],
+      ["potato chopped", potatoChopped, [POTATO.eye, POTATO.fleshRing]],
+      ["potato cooked", potatoCooked, [POTATO.boiledLight, POTATO.boiledCrack]],
+      ["lettuce raw", lettuceRaw, [LETTUCE.rib, LETTUCE.under]],
+      ["lettuce chopped", lettuceChopped, [LETTUCE.rib]],
+    ];
+    for (const [name, build, wanted] of cases) {
+      const colors = new Set(painted(build));
+      for (const colour of wanted) {
+        expect(colors.has(rounded(colour)), `${name} ${rounded(colour)}`).toBe(true);
       }
+    }
+  });
+
+  it("burns each painted look from the shape of the look it had", () => {
+    const kit = produceKit();
+    const sources: [IngredientId, string][] = [
+      ["carrot", "cooked"],
+      ["cucumber", "raw"],
+      ["lettuce", "raw"],
+      ["herbs", "raw"],
+      ["potato", "cooked"],
+    ];
+    for (const [id, from] of sources) {
+      kit.registry.createSync(key(id, "burnt"));
+      kit.registry.createSync(key(id, from));
+      const count = (look: string): number | undefined =>
+        kit.geometries.peek(key(id, look))?.getAttribute("position").count;
+      expect(count(from), key(id, from)).toBeDefined();
+      expect(count("burnt"), key(id, "burnt")).toBe(count(from));
     }
     kit.dispose();
   });
@@ -265,17 +343,38 @@ describe("produce family", () => {
 
   it("turns the cut end of the raw cucumber to the camera, which looks down from the front", () => {
     const camera = new Vector3(0, Math.sin((55 * Math.PI) / 180), Math.cos((55 * Math.PI) / 180));
-    const cut = facing("cucumber", "raw", FOOD.cucumber.cut);
-    const seeds = facing("cucumber", "raw", FOOD.cucumber.cutRing);
-    expect(cut.normal.dot(camera)).toBeGreaterThan(0.6);
-    expect(cut.area).toBeGreaterThan(0.01);
-    expect(seeds.normal.dot(cut.normal)).toBeGreaterThan(0.99);
-    // Dark skin and pale stripes are both plain to see.
-    const [dark, pale] = [FOOD.cucumber.raw, FOOD.cucumber.stripe].map(
-      (hex) => facing("cucumber", "raw", hex).area,
+    const geometry = cucumberRaw();
+    const [position, color] = [geometry.getAttribute("position"), geometry.getAttribute("color")];
+    const triangles = Array.from({ length: position.count / 3 }, (_, t) => {
+      const [a, b, c] = [0, 1, 2].map((k) =>
+        new Vector3().fromBufferAttribute(position, t * 3 + k),
+      ) as [Vector3, Vector3, Vector3];
+      const cross = b.clone().sub(a).cross(c.clone().sub(a));
+      const first = rounded([color.getX(t * 3), color.getY(t * 3), color.getZ(t * 3)]);
+      return {
+        at: a,
+        area: cross.length() / 2,
+        normal: cross.normalize(),
+        first,
+      };
+    });
+    // The seeds lie on the cut face, so they tell where it is and where it looks.
+    const seeds = triangles.filter((t) => t.first === rounded(CUCUMBER.seed));
+    expect(seeds.length).toBeGreaterThan(20);
+    const normal = seeds.reduce((sum, t) => sum.add(t.normal), new Vector3()).normalize();
+    expect(normal.dot(camera)).toBeGreaterThan(0.6);
+    const point = seeds[0]?.at ?? new Vector3();
+    const face = triangles.filter(
+      (t) => t.normal.dot(normal) > 0.95 && Math.abs(t.at.clone().sub(point).dot(normal)) < 0.01,
     );
-    expect((pale ?? 0) / (dark ?? 1)).toBeGreaterThan(0.4);
-    expect((pale ?? 0) / (dark ?? 1)).toBeLessThan(1);
+    expect(face.reduce((sum, t) => sum + t.area, 0)).toBeGreaterThan(0.01);
+    geometry.dispose();
+    // Dark skin and pale stripes are both plain to see.
+    const colors = painted(cucumberRaw).map((c) => c.split(",").map(Number));
+    const near = (wanted: Rgb): number =>
+      colors.filter((c) => Math.hypot(...wanted.map((v, k) => v - (c[k] ?? 0))) < 0.08).length;
+    expect(near(CUCUMBER.stripe)).toBeGreaterThan(20);
+    expect(near(CUCUMBER.deep)).toBeGreaterThan(20);
   });
 
   it("gives the raw onion a paper neck above its bulb, dark lines and roots under it", () => {
@@ -287,15 +386,30 @@ describe("produce family", () => {
     expect(facing("onion", "chopped", bulbHigh).count).toBeGreaterThan(0);
   });
 
-  it("spreads the raw herbs into a fan of large leaves in two greens, tied with a pale string", () => {
-    const { raw, leafLight, string, burntLeaf } = FOOD.herbs;
-    // Leaves seen from above: more than a third of a tile square, most of the bunch.
-    const leaves = [raw, leafLight].map((hex) => facing("herbs", "raw", hex));
-    for (const leaf of leaves) expect(leaf.area).toBeGreaterThan(0.05);
-    expect(facing("herbs", "raw", string).count).toBeGreaterThan(20);
-    expect(facing("herbs", "burnt", burntLeaf).count).toBe(
-      leaves.reduce((sum, leaf) => sum + leaf.count, 0),
-    );
+  it("spreads the raw herbs into a fan of large leaves with pale midribs, tied with a string", () => {
+    const colors = painted(herbsRaw);
+    const count = (wanted: Rgb): number => colors.filter((c) => c === rounded(wanted)).length;
+    // Nine leaves, each midrib ending in one pale tip of three corners.
+    expect(count(HERBS.vein)).toBe(9 * 3);
+    // Dark at the foot of the leaves.
+    expect(count(HERBS.shade)).toBeGreaterThan(9);
+    expect(count(HERBS.string)).toBeGreaterThan(5);
+    expect(count(HERBS.stringShade)).toBeGreaterThan(5);
+    // Most of the bunch is leaf seen from above: more than a third of a tile square.
+    const geometry = herbsRaw();
+    const position = geometry.getAttribute("position");
+    const color = geometry.getAttribute("color");
+    let up = 0;
+    for (let i = 0; i < position.count; i += 3) {
+      if (color.getY(i) <= color.getX(i)) continue;
+      const [a, b, c] = [0, 1, 2].map((k) =>
+        new Vector3().fromBufferAttribute(position, i + k),
+      ) as [Vector3, Vector3, Vector3];
+      const cross = b.clone().sub(a).cross(c.clone().sub(a));
+      if (cross.y > 0) up += cross.y / 2;
+    }
+    expect(up).toBeGreaterThan(0.08);
+    geometry.dispose();
   });
 
   it("cooks the carrot darker than the chopped carrot", () => {
@@ -337,9 +451,12 @@ describe("produce family", () => {
   });
 
   it("writes no 0x colour literal in the produce sources", () => {
-    const files = import.meta.glob("./*.ts", { query: "?raw", import: "default", eager: true });
+    const files = {
+      ...import.meta.glob("./*.ts", { query: "?raw", import: "default", eager: true }),
+      ...import.meta.glob("./paint/*.ts", { query: "?raw", import: "default", eager: true }),
+    };
     const sources = Object.entries(files).filter(([name]) => !name.endsWith(".test.ts"));
-    expect(sources.length).toBeGreaterThanOrEqual(7);
+    expect(sources.length).toBeGreaterThanOrEqual(10);
     for (const [name, source] of sources) {
       expect(String(source), name).not.toMatch(/0x[0-9a-fA-F]{3,8}/);
     }

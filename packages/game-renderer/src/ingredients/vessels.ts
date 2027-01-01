@@ -47,7 +47,6 @@ export function smallPot(
   name: string,
   paint: PotPaint,
   floor: ColorValue,
-  more: readonly PartSpec[] = [],
 ): BufferGeometry {
   return kit.geometries.get(`ingredient:vessel:pot:${name}`, () => {
     const wall = paintedLathe(
@@ -86,7 +85,6 @@ export function smallPot(
         position: [side * 0.197, 0.07, 0],
         rotation: [Math.PI / 2, 0, (-side * Math.PI) / 2],
       })),
-      ...more,
     ]);
     const merged = mergeGeometries([wall, rest], false);
     if (!merged) throw new Error("the pot cannot be merged");

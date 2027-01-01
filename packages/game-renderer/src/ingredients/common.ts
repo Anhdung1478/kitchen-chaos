@@ -1,11 +1,10 @@
 import { Euler, Group, Mesh, Quaternion, Vector3, type BufferGeometry, type Object3D } from "three";
-import { bakeParts, charredCopy, linearRgb, recolor, type PartSpec } from "../geometry";
+import { bakeParts, charredCopy, type PartSpec } from "../geometry";
 import { INGREDIENT_IDS, INGREDIENT_LOOKS, type IngredientId, type IngredientLook } from "../keys";
 import { setModelMeta, type ContentLayer } from "../meta";
 import { createSmokeWisp } from "../props/smoke-wisp";
 import type { ModelContext, ModelRegistry } from "../registry";
 import { DEFAULT_ANCHORS, PIECE_LAYOUTS } from "../style/proportions";
-import type { ColorValue } from "../types";
 
 export interface LookBuild {
   parts: readonly PartSpec[];
@@ -68,41 +67,14 @@ export function inVessel(food: Object3D, ctx: ModelContext, vessel: BufferGeomet
   return food;
 }
 
-/** The charred copy with each part of a colour in `cues` painted in its scorched colour instead of black. */
-function charred(
-  source: BufferGeometry,
-  seed: number,
-  cues: readonly (readonly [part: ColorValue, scorched: ColorValue])[],
-): BufferGeometry {
-  const black = charredCopy(source, seed);
-  if (cues.length === 0) return black;
-  // The copy keeps the order of the vertices, so the source still tells which part each one belongs to.
-  const fresh = source.getAttribute("color");
-  const paints = cues.map(([part, scorched]) => [linearRgb(part), linearRgb(scorched)] as const);
-  const painted = recolor(black, (rgb, _p, i) => {
-    const own = [fresh.getX(i), fresh.getY(i), fresh.getZ(i)];
-    const cue = paints.find(([part]) => part.every((v, k) => Math.abs(v - (own[k] ?? 0)) < 1e-3));
-    return cue ? [...cue[1]] : rgb;
-  });
-  painted.computeBoundingBox();
-  black.dispose();
-  return painted;
-}
-
 /**
  * charredCopy of the source geometry (seed = index of the id in INGREDIENT_IDS) with matte, plus a smoke wisp at the
- * top centre. `cues` are the parts that still tell what it was (a tuft, a bone): each part's colour and what is left of it.
- * Pieces and layer come from the source. The geometry id is "ingredient:<id>:burnt".
+ * top centre. Pieces and layer come from the source. The geometry id is "ingredient:<id>:burnt".
  */
-export function burntModel(
-  ctx: ModelContext,
-  id: IngredientId,
-  source: () => LookBuild,
-  cues: readonly (readonly [part: ColorValue, scorched: ColorValue])[] = [],
-): Object3D {
+export function burntModel(ctx: ModelContext, id: IngredientId, source: () => LookBuild): Object3D {
   const spec = source();
   const geometry = ctx.kit.geometries.get(`ingredient:${id}:burnt`, () =>
-    charred(ground(bakeParts(spec.parts)), INGREDIENT_IDS.indexOf(id), cues),
+    charredCopy(ground(bakeParts(spec.parts)), INGREDIENT_IDS.indexOf(id)),
   );
   const mesh = new Mesh(geometry, ctx.kit.materials.matte);
   mesh.castShadow = true;
