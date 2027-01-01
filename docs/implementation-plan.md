@@ -423,6 +423,55 @@ Open:
 
 **Done when:** the seven changes work as the owner asked and the full gate passes.
 
+## Food redesign — every ingredient and dish painted (built)
+
+The owner asked for a redesign of every ingredient and dish so that the food looks better, chosen by them from options. It is built in `packages/game-renderer/src/` (2027-01-01).
+
+**How it was chosen:**
+
+1. Four looks on twelve samples. The owner chose the hand-painted look, with three exceptions: the red onion and the shrimp keep their old models in every state, and the raw egg is a plain glossy "toy" egg.
+2. The whole set, 36 ingredient looks and 6 dishes (one per family), shown before and after. The owner accepted all of it.
+3. The look built into the game, with the other 31 dishes and the filled breads laid out in the same way. The owner accepted all 31 dishes and all 15 filled breads on 2027-01-01.
+
+**What was built:**
+
+- `paint.ts`, the toolkit of the look: lofted and revolved surfaces with a handmade wobble, colour ramps painted per vertex, crisp marks as ribbons and dabs 1.6 mm above the surface in the same mesh, and one baked "painter's light" per model.
+- The painted ingredients and the pieces that the dishes use (`ingredients/painted.ts` and the `paint/` folders of `ingredients/`), with their colours in `style/`.
+- Every dish family rebuilt from the painted pieces. A dish is still one food mesh, lit and held inside its plate or bowl, and keeps its draw calls: 2 on a plate, 3 in a bowl. Faces that the camera can never see are dropped.
+- 16 files of the old ingredient models and the helpers only they used (about 2,400 lines), about 95 colours of the `FOOD` palette, and `dishes/compose.ts`, `parts.ts` and `soup.ts` were removed.
+- The dish tests find a component by its range of triangles instead of an exact vertex colour, because painted food has gradients. A new test holds on the built models that green food is lighter than the Night Market's jade counter.
+- The menu pictures were built again (`pnpm pictures:build`).
+
+**What differs from what the owner accepted in step 2.** Both were shown to them in step 3, and they kept both:
+
+- Bánh mì special: the carrot is a heap of pickled shreds that spills from the loaf onto the plate. The accepted tangle showed 59 clear pixels on the order icon, the rule asks for 100, and it now shows 106.
+- Chopped herbs on a counter have lighter greens. On the Night Market's jade counter the accepted heap measured 1.29 times the counter's luminance by the rule's formula (1.6 asked); it is now 1.91. The herbs on the two phở dishes keep the accepted tones.
+
+**Measured** on 2027-01-01 (vitest, one PC):
+
+| | Before | As first built | Now |
+|---|---|---|---|
+| The 37 dishes together, triangles | 108,466 | 124,110 | 101,343 |
+| The 59 ingredient looks, triangles | — | 60,501 | about 55,900 |
+| Building 156 food models, each once | 2,081 ms | 4,206 ms | 2,248 ms |
+| The slowest model to build | 44 ms | about 100 ms (a ramen bowl) | 37 ms |
+
+- The 30 filled breads have 65,110 triangles and the 30 plated breads 75,190. The largest dish is the special ramen (3,421), and the largest food of a filled bread has 2,977. Build times are the least of three fresh kits for each model.
+- To fit the budget, forms got fewer segments where the screen does not show them, undersides became plain, and dishes lost the faces that look further down than the camera can see. Before this, the painted food put four frames over 300,000 triangles, up to 317,185.
+- All stages pass the frame audit. The busiest frame (3-7 with a fire on every place that can burn) draws 299,784 triangles and 139 calls; 3-6 with fires draws 296,653 and 3-7 without fires 290,348. The most draw calls are still 140.
+- The whole kitchens without players, because each crate shows its raw ingredient three times: Starter Kitchen from 78,375 to 80,343 triangles, Night Market from 92,428 to 95,620, Floating Restaurant from 120,569 to 123,950. The test kitchen draws 4 calls instead of 3.
+- The renderer's tests pass (89 files, 3,121 tests) and the web app type-checks.
+
+**Gate:** run in pieces on 2027-01-01 on the uncommitted tree, on a busy PC (another game's client open). Passed: eslint, typecheck, prettier; the unit tests (481 files; the title picture's contrast was measured again first); the integration tests (16 files, 378 tests); the production-build tests (3 of 3); and all browser tests but two. Not passed: `match-3p` and `levels-smoke` "starter-kitchen loads and plays with two players". Both were stopped by the test helper's speed guard (202 to 290 ms a frame with software drawing, limit 200), never by an assertion, and both were stopped the same way at the commit before this work on a busy PC. The other five kitchens drew at the same speed as on that day. Run again the same evening with the other game closed (2 to 10 % load): `match-3p` passed at once. The Starter Kitchen test was stopped again, so it ran in turns on a copy of the commit before this work and on this tree, four times each: the old code was stopped four times (201 to 229 ms), the new code three times (210 to 266 ms) and passed once (191 ms). After the first second both draw the Starter Kitchen at the same speed (old 149 to 167 ms, new 146 to 165 ms, two pages at medium). So every test of the gate has passed on this tree, and this one test sits at its limit on this PC with or without the redesign.
+
+Open:
+
+- `levels-smoke` "starter-kitchen loads and plays with two players" measures the first second of a match at about 190 to 270 ms a frame on this PC even when it is idle, against a limit of 200. It passes or not by chance. Nobody has found out why the first second is slower than the rest.
+- No person has played with the result.
+- What is known and left is in [known-limitations.md](known-limitations.md): "Food models" and "Graphics and performance".
+
+**Done when:** the owner has seen the 31 dishes, the filled breads and the two changes, and the full gate passes.
+
 ## Risks
 
 | Risk | Handling |
